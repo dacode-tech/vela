@@ -237,6 +237,19 @@
 | DEC-108 | FFI Bridge via WASM | PROPOSED |
 | DEC-109 | Standard Library JS Shim Layer | PROPOSED |
 
+### Compiler-Essential Standard Library Primitives — [28.md](28.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-110 | String — One Type, No Confusion | PROPOSED |
+| DEC-111 | Collections — Arena-Backed, Generic, in Prelude | PROPOSED |
+| DEC-112 | Core Traits — Minimal Composition Backbone | PROPOSED |
+| DEC-113 | Formatting and Diagnostics — `std.fmt` | PROPOSED |
+| DEC-114 | File I/O — `std.os.file` | PROPOSED |
+| DEC-115 | Process and Environment — `std.os` | PROPOSED |
+| DEC-116 | Hashing and String Interning — `std.hash` / `std.intern` | PROPOSED |
+| DEC-117 | Bytes and Unicode — `std.bytes` / `std.unicode` | PROPOSED |
+
 ---
 
 ## Research Documents & Strategic Designs
