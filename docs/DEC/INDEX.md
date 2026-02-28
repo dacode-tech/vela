@@ -12,6 +12,7 @@
 |----------|-------------|
 | [overview.md](overview.md) | Language Vision & Core Principles |
 | [skills.md](skills.md) | Language Specification Summary (quick-reference) |
+| [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Deferred & unresolved design questions (OQ-001–OQ-005) |
 
 ---
 
