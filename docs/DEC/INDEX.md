@@ -1,6 +1,6 @@
 # Vela Language — Design Decision Index
 
-> Master index of all **104+ Design Decisions (DECs)** for the Vela programming language.
+> Master index of all **109+ Design Decisions (DECs)** for the Vela programming language.
 > Each DEC is a self-contained, approved-or-proposed design decision with rationale,
 > alternatives considered, and implementation notes.
 
@@ -226,6 +226,16 @@
 | DEC-102 | Synchronization & Thread Barriers | PROPOSED |
 | DEC-103 | Host-Device Communication & Signaling | PROPOSED |
 | DEC-104 | Platform-Specific Compilation & Optimization Hints | PROPOSED |
+
+### JavaScript Transpilation Backend — [27.md](27.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-105 | JavaScript Transpilation Backend — Architecture & Rationale | PROPOSED |
+| DEC-106 | Vela-to-JavaScript Construct Mapping | PROPOSED |
+| DEC-107 | Arena Semantics in JavaScript | PROPOSED |
+| DEC-108 | FFI Bridge via WASM | PROPOSED |
+| DEC-109 | Standard Library JS Shim Layer | PROPOSED |
 
 ---
 
