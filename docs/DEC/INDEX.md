@@ -1,6 +1,6 @@
 # Vela Language — Design Decision Index
 
-> Master index of all **109+ Design Decisions (DECs)** for the Vela programming language.
+> Master index of all **125 Design Decisions (DECs)** for the Vela programming language.
 > Each DEC is a self-contained, approved-or-proposed design decision with rationale,
 > alternatives considered, and implementation notes.
 
@@ -249,6 +249,24 @@
 | DEC-115 | Process and Environment — `std.os` | PROPOSED |
 | DEC-116 | Hashing and String Interning — `std.hash` / `std.intern` | PROPOSED |
 | DEC-117 | Bytes and Unicode — `std.bytes` / `std.unicode` | PROPOSED |
+
+### Threading, Synchronization, TLS & IPC — [29.md](29.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-118 | Threading Model — Scoped Threads, Join & Thread Builder | PROPOSED |
+| DEC-119 | Synchronization Primitives — Mutex, RwLock, Condvar, Semaphore, Futex, Barriers | PROPOSED |
+| DEC-120 | Thread-Local Storage & Arena Integration | PROPOSED |
+| DEC-121 | Inter-Process Communication (IPC) | PROPOSED |
+
+### Runtime Implementation & MMU-less Memory Safety — [30.md](30.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-122 | Runtime Implementation — OS vs. Bare-Metal/Embedded Lifecycle | PROPOSED |
+| DEC-123 | MMU-less Memory Safety — MPU, PMP, TrustZone, CHERI | PROPOSED |
+| DEC-124 | Thread-Aware Arena Strategies for Embedded Multi-Core | PROPOSED |
+| DEC-125 | Async Runtime on Bare-Metal — Interrupt-Driven Executor Detail | PROPOSED |
 
 ---
 

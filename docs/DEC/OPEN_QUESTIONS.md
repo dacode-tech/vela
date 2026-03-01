@@ -199,6 +199,20 @@ design questions remain:
 | Can a `gpu fn` be `async`? | Device kernels have no concept of suspending; but host-side launch is inherently async. Separation of concerns needs formal expression. |
 | Executor API surface on bare-metal vs. WASM vs. OS | DEC-024 says "pluggable" but the abstraction boundary isn't defined |
 
+### Partially Addressed
+
+Several sub-questions in OQ-005 are now addressed by newer DECs:
+
+| Sub-question | Addressed by |
+|---|---|
+| Can `taskgroup` tasks share an arena? | DEC-118 ([29.md](29.md)) defines shared vs. per-thread arenas; DEC-124 ([30.md](30.md)) covers multi-core arena strategies |
+| Executor API on bare-metal vs. OS | DEC-122 ([30.md](30.md)) defines runtime lifecycle per profile; DEC-125 ([30.md](30.md)) details the bare-metal interrupt-driven executor |
+
+**Remaining open sub-questions** still require OQ-004 resolution:
+- Channel send/recv on taskgroup cancellation
+- Postfix `await` precedence with `??`
+- Can a `gpu fn` be `async`?
+
 ### Why Deferred
 
 The async model directly depends on OQ-004 (capture semantics). Until closures
