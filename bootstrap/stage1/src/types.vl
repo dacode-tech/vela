@@ -1,0 +1,200 @@
+// types.vl — Type definitions for Vela Subset 1 type system
+// Defines the internal type representation used by the type checker.
+
+// Type is the internal representation of a Vela type.
+pub enum Type {
+    Prim(PrimType)
+    Void
+    Ref(RefTypeInfo)
+    Slice(SliceTypeInfo)
+    Array(ArrayTypeInfo)
+    Struct(StructTypeInfo)
+    Enum(EnumTypeInfo)
+    Func(FuncTypeInfo)
+    GenericInst(GenericInstInfo)
+    TypeParam(TypeParamInfo)
+    Trait(TraitTypeInfo)
+    Error
+}
+
+pub struct PrimType {
+    name: string
+}
+
+pub struct RefTypeInfo {
+    mutable: bool
+    elem: Type
+}
+
+pub struct SliceTypeInfo {
+    elem: Type
+}
+
+pub struct ArrayTypeInfo {
+    size: i64
+    elem: Type
+}
+
+pub struct StructTypeInfo {
+    name: string
+    fields: List<FieldInfo>
+    type_params: List<string>
+}
+
+pub struct FieldInfo {
+    name: string
+    typ: Type
+    has_default: bool
+}
+
+pub struct EnumTypeInfo {
+    name: string
+    variants: List<VariantInfo>
+    type_params: List<string>
+}
+
+pub struct VariantInfo {
+    name: string
+    types: List<Type>
+}
+
+pub struct FuncTypeInfo {
+    name: string
+    params: List<Type>
+    ret: Type
+    type_params: List<string>
+    effects: List<string>
+}
+
+pub struct GenericInstInfo {
+    name: string
+    args: List<Type>
+}
+
+pub struct TypeParamInfo {
+    name: string
+    bounds: List<Type>
+}
+
+pub struct TraitTypeInfo {
+    name: string
+    methods: List<FuncTypeInfo>
+    type_params: List<string>
+}
+
+// type_name returns the display name for a Type.
+pub fn type_name(t: &Type) string {
+    match t {
+        Type.Prim(p) => return p.name
+        Type.Void => return "void"
+        Type.Ref(r) => {
+            if r.mutable {
+                return "&mut {type_name(&r.elem)}"
+            }
+            return "&{type_name(&r.elem)}"
+        }
+        Type.Slice(s) => return "&[{type_name(&s.elem)}]"
+        Type.Array(a) => return "[{a.size}]{type_name(&a.elem)}"
+        Type.Struct(s) => return s.name
+        Type.Enum(e) => return e.name
+        Type.Func(_) => return "fn(...)"
+        Type.GenericInst(g) => return "{g.name}<...>"
+        Type.TypeParam(tp) => return tp.name
+        Type.Trait(tr) => return tr.name
+        Type.Error => return "<error>"
+    }
+}
+
+// Predefined primitive types
+pub const TYPE_I8 = Type.Prim(PrimType{ name: "i8" })
+pub const TYPE_I16 = Type.Prim(PrimType{ name: "i16" })
+pub const TYPE_I32 = Type.Prim(PrimType{ name: "i32" })
+pub const TYPE_I64 = Type.Prim(PrimType{ name: "i64" })
+pub const TYPE_U8 = Type.Prim(PrimType{ name: "u8" })
+pub const TYPE_U16 = Type.Prim(PrimType{ name: "u16" })
+pub const TYPE_U32 = Type.Prim(PrimType{ name: "u32" })
+pub const TYPE_U64 = Type.Prim(PrimType{ name: "u64" })
+pub const TYPE_F32 = Type.Prim(PrimType{ name: "f32" })
+pub const TYPE_F64 = Type.Prim(PrimType{ name: "f64" })
+pub const TYPE_BOOL = Type.Prim(PrimType{ name: "bool" })
+pub const TYPE_STRING = Type.Prim(PrimType{ name: "string" })
+pub const TYPE_BYTE = Type.Prim(PrimType{ name: "byte" })
+pub const TYPE_VOID = Type.Void
+
+// types_equal checks if two types are structurally equal.
+pub fn types_equal(a: &Type, b: &Type) bool {
+    match a {
+        Type.Void => {
+            match b {
+                Type.Void => return true
+                _ => return false
+            }
+        }
+        Type.Error => return true
+        Type.Prim(pa) => {
+            match b {
+                Type.Prim(pb) => return pa.name == pb.name
+                _ => return false
+            }
+        }
+        Type.Ref(ra) => {
+            match b {
+                Type.Ref(rb) => return ra.mutable == rb.mutable and types_equal(&ra.elem, &rb.elem)
+                _ => return false
+            }
+        }
+        Type.Struct(sa) => {
+            match b {
+                Type.Struct(sb) => return sa.name == sb.name
+                _ => return false
+            }
+        }
+        Type.Enum(ea) => {
+            match b {
+                Type.Enum(eb) => return ea.name == eb.name
+                _ => return false
+            }
+        }
+        Type.GenericInst(ga) => {
+            match b {
+                Type.GenericInst(gb) => {
+                    if ga.name != gb.name {
+                        return false
+                    }
+                    if ga.args.len() != gb.args.len() {
+                        return false
+                    }
+                    for i in 0..ga.args.len() {
+                        if not types_equal(&ga.args[i], &gb.args[i]) {
+                            return false
+                        }
+                    }
+                    return true
+                }
+                _ => return false
+            }
+        }
+        Type.TypeParam(tpa) => {
+            match b {
+                Type.TypeParam(tpb) => return tpa.name == tpb.name
+                _ => return false
+            }
+        }
+        _ => return false
+    }
+}
+
+// compatible checks basic type compatibility (with void acting as wildcard for unresolved).
+pub fn compatible(a: &Type, b: &Type) bool {
+    match a {
+        Type.Void => return true
+        Type.Error => return true
+        _ => {}
+    }
+    match b {
+        Type.Void => return true
+        Type.Error => return true
+        _ => {}
+    }
+    return types_equal(a, b)
+}

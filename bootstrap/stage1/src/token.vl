@@ -1,0 +1,296 @@
+// token.vl — Token types and source position for velac1
+// This module defines the complete token set for Vela Subset 1.
+
+// Pos represents a source position.
+pub struct Pos {
+    file: string
+    line: u32
+    col: u32
+    offset: u32
+
+    pub fn new(file: string, line: u32, col: u32, offset: u32) Pos {
+        return Pos{ file: file, line: line, col: col, offset: offset }
+    }
+
+    pub fn format(self: &Pos) string {
+        return "{self.file}:{self.line}:{self.col}"
+    }
+}
+
+// TokenKind enumerates all token types for Vela Subset 1.
+pub enum TokenKind {
+    // Special
+    Illegal
+    EOF
+    Newline
+
+    // Literals
+    Ident
+    IntLit
+    FloatLit
+    StringLit
+    RawStringLit
+    MultiLineStringLit
+    MultiLineRawStringLit
+
+    // Keywords — Subset 0
+    KwFn
+    KwConst
+    KwVar
+    KwStruct
+    KwEnum
+    KwPub
+    KwReturn
+    KwIf
+    KwElse
+    KwMatch
+    KwFor
+    KwIn
+    KwBreak
+    KwContinue
+    KwDefer
+    KwUse
+    KwAnd
+    KwOr
+    KwNot
+    KwTrue
+    KwFalse
+    KwUndefined
+    KwMut
+    KwImpl
+
+    // Keywords — Subset 1 additions
+    KwErrdefer
+    KwTest
+    KwTrait
+    KwSelf
+    KwType
+    KwWhere
+
+    // Delimiters
+    LParen
+    RParen
+    LBrace
+    RBrace
+    LBracket
+    RBracket
+    Comma
+    Dot
+    Colon
+    Semicolon
+    Arrow
+    FatArrow
+    DotDotDot
+
+    // Operators
+    Assign
+    Eq
+    NotEq
+    Lt
+    Gt
+    LtEq
+    GtEq
+    Plus
+    Minus
+    Star
+    Slash
+    Percent
+    Amp
+    Pipe
+    Caret
+    Tilde
+    Shl
+    Shr
+    PlusEq
+    MinusEq
+    StarEq
+    SlashEq
+    PercentEq
+    AmpEq
+    PipeEq
+    CaretEq
+    ShlEq
+    ShrEq
+    Question2
+    DotDot
+    DotDotEq
+
+    // Wrapping/Checked/Saturating arithmetic (Subset 1 — DEC-029)
+    PlusPercent
+    MinusPercent
+    StarPercent
+    PlusPipe
+    MinusPipe
+    StarPipe
+}
+
+// Token represents a single lexical token.
+pub struct Token {
+    kind: TokenKind
+    lexeme: string
+    pos: Pos
+
+    pub fn new(kind: TokenKind, lexeme: string, pos: Pos) Token {
+        return Token{ kind: kind, lexeme: lexeme, pos: pos }
+    }
+}
+
+// keyword_lookup returns the keyword TokenKind for a given identifier string,
+// or Ident if it is not a keyword.
+pub fn keyword_lookup(name: string) TokenKind {
+    match name {
+        "fn" => TokenKind.KwFn
+        "const" => TokenKind.KwConst
+        "var" => TokenKind.KwVar
+        "struct" => TokenKind.KwStruct
+        "enum" => TokenKind.KwEnum
+        "pub" => TokenKind.KwPub
+        "return" => TokenKind.KwReturn
+        "if" => TokenKind.KwIf
+        "else" => TokenKind.KwElse
+        "match" => TokenKind.KwMatch
+        "for" => TokenKind.KwFor
+        "in" => TokenKind.KwIn
+        "break" => TokenKind.KwBreak
+        "continue" => TokenKind.KwContinue
+        "defer" => TokenKind.KwDefer
+        "use" => TokenKind.KwUse
+        "and" => TokenKind.KwAnd
+        "or" => TokenKind.KwOr
+        "not" => TokenKind.KwNot
+        "true" => TokenKind.KwTrue
+        "false" => TokenKind.KwFalse
+        "undefined" => TokenKind.KwUndefined
+        "mut" => TokenKind.KwMut
+        "impl" => TokenKind.KwImpl
+        "errdefer" => TokenKind.KwErrdefer
+        "test" => TokenKind.KwTest
+        "trait" => TokenKind.KwTrait
+        "self" => TokenKind.KwSelf
+        "type" => TokenKind.KwType
+        "where" => TokenKind.KwWhere
+        _ => TokenKind.Ident
+    }
+}
+
+// token_name returns a human-readable name for a token kind.
+pub fn token_name(kind: TokenKind) string {
+    match kind {
+        TokenKind.Illegal => "<illegal>"
+        TokenKind.EOF => "EOF"
+        TokenKind.Newline => "newline"
+        TokenKind.Ident => "identifier"
+        TokenKind.IntLit => "integer"
+        TokenKind.FloatLit => "float"
+        TokenKind.StringLit => "string"
+        TokenKind.RawStringLit => "raw string"
+        TokenKind.MultiLineStringLit => "multi-line string"
+        TokenKind.MultiLineRawStringLit => "multi-line raw string"
+        TokenKind.KwFn => "fn"
+        TokenKind.KwConst => "const"
+        TokenKind.KwVar => "var"
+        TokenKind.KwStruct => "struct"
+        TokenKind.KwEnum => "enum"
+        TokenKind.KwPub => "pub"
+        TokenKind.KwReturn => "return"
+        TokenKind.KwIf => "if"
+        TokenKind.KwElse => "else"
+        TokenKind.KwMatch => "match"
+        TokenKind.KwFor => "for"
+        TokenKind.KwIn => "in"
+        TokenKind.KwBreak => "break"
+        TokenKind.KwContinue => "continue"
+        TokenKind.KwDefer => "defer"
+        TokenKind.KwUse => "use"
+        TokenKind.KwAnd => "and"
+        TokenKind.KwOr => "or"
+        TokenKind.KwNot => "not"
+        TokenKind.KwTrue => "true"
+        TokenKind.KwFalse => "false"
+        TokenKind.KwUndefined => "undefined"
+        TokenKind.KwMut => "mut"
+        TokenKind.KwImpl => "impl"
+        TokenKind.KwErrdefer => "errdefer"
+        TokenKind.KwTest => "test"
+        TokenKind.KwTrait => "trait"
+        TokenKind.KwSelf => "self"
+        TokenKind.KwType => "type"
+        TokenKind.KwWhere => "where"
+        TokenKind.LParen => "("
+        TokenKind.RParen => ")"
+        TokenKind.LBrace => "{"
+        TokenKind.RBrace => "}"
+        TokenKind.LBracket => "["
+        TokenKind.RBracket => "]"
+        TokenKind.Comma => ","
+        TokenKind.Dot => "."
+        TokenKind.Colon => ":"
+        TokenKind.Semicolon => ";"
+        TokenKind.Arrow => "->"
+        TokenKind.FatArrow => "=>"
+        TokenKind.DotDotDot => "..."
+        TokenKind.Assign => "="
+        TokenKind.Eq => "=="
+        TokenKind.NotEq => "!="
+        TokenKind.Lt => "<"
+        TokenKind.Gt => ">"
+        TokenKind.LtEq => "<="
+        TokenKind.GtEq => ">="
+        TokenKind.Plus => "+"
+        TokenKind.Minus => "-"
+        TokenKind.Star => "*"
+        TokenKind.Slash => "/"
+        TokenKind.Percent => "%"
+        TokenKind.Amp => "&"
+        TokenKind.Pipe => "|"
+        TokenKind.Caret => "^"
+        TokenKind.Tilde => "~"
+        TokenKind.Shl => "<<"
+        TokenKind.Shr => ">>"
+        TokenKind.PlusEq => "+="
+        TokenKind.MinusEq => "-="
+        TokenKind.StarEq => "*="
+        TokenKind.SlashEq => "/="
+        TokenKind.PercentEq => "%="
+        TokenKind.AmpEq => "&="
+        TokenKind.PipeEq => "|="
+        TokenKind.CaretEq => "^="
+        TokenKind.ShlEq => "<<="
+        TokenKind.ShrEq => ">>="
+        TokenKind.Question2 => "??"
+        TokenKind.DotDot => ".."
+        TokenKind.DotDotEq => "..="
+        TokenKind.PlusPercent => "+%"
+        TokenKind.MinusPercent => "-%"
+        TokenKind.StarPercent => "*%"
+        TokenKind.PlusPipe => "+|"
+        TokenKind.MinusPipe => "-|"
+        TokenKind.StarPipe => "*|"
+        _ => "<unknown>"
+    }
+}
+
+// ends_stmt returns true if a token kind can end a statement (for ASI).
+pub fn ends_stmt(kind: TokenKind) bool {
+    match kind {
+        TokenKind.Ident => true
+        TokenKind.IntLit => true
+        TokenKind.FloatLit => true
+        TokenKind.StringLit => true
+        TokenKind.RawStringLit => true
+        TokenKind.MultiLineStringLit => true
+        TokenKind.MultiLineRawStringLit => true
+        TokenKind.KwTrue => true
+        TokenKind.KwFalse => true
+        TokenKind.KwUndefined => true
+        TokenKind.KwReturn => true
+        TokenKind.KwBreak => true
+        TokenKind.KwContinue => true
+        TokenKind.KwSelf => true
+        TokenKind.RParen => true
+        TokenKind.RBrace => true
+        TokenKind.RBracket => true
+        TokenKind.Question2 => true
+        _ => false
+    }
+}

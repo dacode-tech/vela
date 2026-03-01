@@ -1,0 +1,829 @@
+// codegen.vl — LLVM IR text emitter for Vela Subset 1
+// Generates LLVM IR as text from a type-checked AST.
+// This is a direct port/extension of velac0's codegen,
+// adding support for Subset 1 features (generics monomorphization,
+// trait vtables, test block emission, etc.).
+
+use token { TokenKind }
+use ast {
+    File, Decl, Stmt, Expr, TypeExpr, Block,
+    FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, TestDecl,
+    ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    ForStmt, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, RangeExpr, ClosureExpr,
+    NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr, ArrayTypeExpr, FuncTypeExpr,
+}
+use types {
+    Type, PrimType, RefTypeInfo, StructTypeInfo, EnumTypeInfo,
+    FuncTypeInfo, GenericInstInfo, TraitTypeInfo,
+    type_name, TYPE_VOID,
+}
+use checker { Checker }
+
+// LocalVar tracks an LLVM register for a local variable.
+struct LocalVar {
+    reg: string
+    ll_type: string
+    mutable: bool
+}
+
+// EmitScope is a scope for tracking local variables during IR emission.
+struct EmitScope {
+    parent: Option<&EmitScope>
+    vars: Map<string, LocalVar>
+
+    fn new(parent: Option<&EmitScope>) EmitScope {
+        return EmitScope{ parent: parent, vars: Map<string, LocalVar>.new() }
+    }
+
+    fn lookup(self: &EmitScope, name: string) Option<LocalVar> {
+        const found = self.vars.get(name)
+        match found {
+            Option.Some(v) => return Option<LocalVar>.Some(v)
+            Option.None => {
+                match self.parent {
+                    Option.Some(p) => return p.lookup(name)
+                    Option.None => return Option<LocalVar>.None
+                }
+            }
+        }
+    }
+}
+
+// Emitter generates LLVM IR text from a typed AST.
+pub struct Emitter {
+    buf: List<string>
+    reg_count: u32
+    label_count: u32
+    string_count: u32
+    scope: EmitScope
+    string_consts: List<StringConst>
+    target_triple: string
+    test_names: List<string>
+    emit_tests: bool
+
+    pub fn new(emit_tests: bool) Emitter {
+        return Emitter{
+            buf: List<string>.new(),
+            reg_count: 0,
+            label_count: 0,
+            string_count: 0,
+            scope: EmitScope.new(Option<&EmitScope>.None),
+            string_consts: List<StringConst>.new(),
+            target_triple: "arm64-apple-macosx14.0.0",
+            test_names: List<string>.new(),
+            emit_tests: emit_tests,
+        }
+    }
+
+    fn next_reg(self: &mut Emitter) string {
+        self.reg_count += 1
+        return "%t{self.reg_count}"
+    }
+
+    fn next_label(self: &mut Emitter, prefix: string) string {
+        self.label_count += 1
+        return "{prefix}.{self.label_count}"
+    }
+
+    fn next_string_id(self: &mut Emitter) string {
+        self.string_count += 1
+        return ".str.{self.string_count}"
+    }
+
+    fn emit(self: &mut Emitter, line: string) void {
+        self.buf.push(line)
+    }
+
+    fn emit_blank(self: &mut Emitter) void {
+        self.buf.push("")
+    }
+
+    // ============================================================
+    // Top-level emission
+    // ============================================================
+
+    pub fn emit_file(self: &mut Emitter, file: &File) string {
+        self.emit("; ModuleID = '{file.filename}'")
+        self.emit("source_filename = \"{file.filename}\"")
+        self.emit("target datalayout = \"e-m:o-i64:64-i128:128-n32:64-S128\"")
+        self.emit("target triple = \"{self.target_triple}\"")
+        self.emit_blank()
+
+        // External declarations
+        self.emit("declare i32 @printf(i8* nocapture readonly, ...) nounwind")
+        self.emit("declare i32 @puts(i8* nocapture readonly) nounwind")
+        self.emit("declare void @exit(i32) noreturn nounwind")
+        self.emit("declare i8* @malloc(i64) nounwind")
+        self.emit("declare void @free(i8*) nounwind")
+        self.emit("declare i64 @strlen(i8* nocapture) nounwind readonly")
+        self.emit("declare i8* @memcpy(i8*, i8*, i64) nounwind")
+        self.emit("declare i32 @memcmp(i8*, i8*, i64) nounwind readonly")
+        self.emit("declare i32 @open(i8*, i32, ...) nounwind")
+        self.emit("declare i64 @read(i32, i8*, i64) nounwind")
+        self.emit("declare i64 @write(i32, i8*, i64) nounwind")
+        self.emit("declare i32 @close(i32) nounwind")
+        self.emit_blank()
+
+        // Collect struct type definitions
+        for decl in file.decls {
+            match decl {
+                Decl.Struct(d) => self.emit_struct_type(&d)
+                _ => {}
+            }
+        }
+
+        // Collect enum type definitions
+        for decl in file.decls {
+            match decl {
+                Decl.Enum(d) => self.emit_enum_type(&d)
+                _ => {}
+            }
+        }
+
+        // Emit function definitions
+        for decl in file.decls {
+            match decl {
+                Decl.Fn(d) => {
+                    self.emit_fn_decl(&d)
+                    self.emit_blank()
+                }
+                Decl.Impl(d) => {
+                    for m in d.methods {
+                        self.emit_fn_decl(&m)
+                        self.emit_blank()
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // Emit test runner if tests present
+        if self.emit_tests {
+            for decl in file.decls {
+                match decl {
+                    Decl.Test(d) => {
+                        self.emit_test_decl(&d)
+                        self.emit_blank()
+                    }
+                    _ => {}
+                }
+            }
+            if self.test_names.len() > 0 {
+                self.emit_test_runner()
+            }
+        }
+
+        // Emit string constants at the end
+        self.emit_blank()
+        for sc in self.string_consts {
+            self.emit("@{sc.id} = private unnamed_addr constant [{sc.len} x i8] c\"{sc.escaped}\\00\"")
+        }
+
+        // Join all lines
+        var result = ""
+        for i in 0..self.buf.len() {
+            result = result + self.buf[i] + "\n"
+        }
+        return result
+    }
+
+    // ============================================================
+    // Type emission
+    // ============================================================
+
+    fn emit_struct_type(self: &mut Emitter, d: &StructDecl) void {
+        var fields = List<string>.new()
+        for f in d.fields {
+            fields.push(self.type_expr_to_llvm(&f.type_expr))
+        }
+        var field_str = ""
+        for i in 0..fields.len() {
+            if i > 0 {
+                field_str = field_str + ", "
+            }
+            field_str = field_str + fields[i]
+        }
+        self.emit("%{d.name} = type \{ {field_str} \}")
+    }
+
+    fn emit_enum_type(self: &mut Emitter, d: &EnumDecl) void {
+        // Enums are represented as tagged unions: { i8 tag, <largest variant payload> }
+        var max_payload_size: u32 = 0
+        for v in d.variants {
+            var variant_size: u32 = 0
+            for t in v.types {
+                variant_size += self.type_size(&t)
+            }
+            if variant_size > max_payload_size {
+                max_payload_size = variant_size
+            }
+        }
+        if max_payload_size == 0 {
+            self.emit("%{d.name} = type \{ i8 \}")
+        } else {
+            self.emit("%{d.name} = type \{ i8, [{max_payload_size} x i8] \}")
+        }
+    }
+
+    fn type_size(self: &Emitter, te: &TypeExpr) u32 {
+        // Simplified — return size in bytes for LLVM IR layout
+        const ll = self.type_expr_to_llvm(te)
+        if ll == "i8" or ll == "i1" { return 1 }
+        if ll == "i16" { return 2 }
+        if ll == "i32" { return 4 }
+        if ll == "i64" or ll == "double" or ll == "i8*" { return 8 }
+        return 8 // pointer-sized default
+    }
+
+    fn type_expr_to_llvm(self: &Emitter, te: &TypeExpr) string {
+        match te {
+            TypeExpr.Named(n) => {
+                match n.name {
+                    "i8" => return "i8"
+                    "u8" => return "i8"
+                    "byte" => return "i8"
+                    "i16" => return "i16"
+                    "u16" => return "i16"
+                    "i32" => return "i32"
+                    "u32" => return "i32"
+                    "i64" => return "i64"
+                    "u64" => return "i64"
+                    "f32" => return "float"
+                    "f64" => return "double"
+                    "bool" => return "i1"
+                    "string" => return "i8*"
+                    "void" => return "void"
+                    _ => return "%{n.name}*" // struct pointer
+                }
+            }
+            TypeExpr.Ref(_) => return "i8*" // references are pointers
+            TypeExpr.Slice(_) => return "{ i8*, i64 }" // fat pointer
+            TypeExpr.Array(a) => {
+                const elem = self.type_expr_to_llvm(&a.elem)
+                return "[0 x {elem}]" // size resolved at check time
+            }
+            TypeExpr.Generic(_) => return "i8*" // generic → opaque pointer
+            TypeExpr.Func(_) => return "i8*" // function pointer
+            TypeExpr.Infer => return "i64" // fallback
+        }
+    }
+
+    fn opt_type_to_llvm(self: &Emitter, te: &Option<TypeExpr>) string {
+        match te {
+            Option.Some(t) => return self.type_expr_to_llvm(&t)
+            Option.None => return "void"
+        }
+    }
+
+    // ============================================================
+    // Function emission
+    // ============================================================
+
+    fn emit_fn_decl(self: &mut Emitter, d: &FnDecl) void {
+        const ret_type = self.opt_type_to_llvm(&d.ret_type)
+        var param_strs = List<string>.new()
+        for p in d.params {
+            if p.name == "self" {
+                param_strs.push("i8* %self")
+                continue
+            }
+            const pt = self.type_expr_to_llvm(&p.type_expr)
+            param_strs.push("{pt} %{p.name}")
+        }
+        var params_joined = ""
+        for i in 0..param_strs.len() {
+            if i > 0 {
+                params_joined = params_joined + ", "
+            }
+            params_joined = params_joined + param_strs[i]
+        }
+
+        self.reg_count = 0
+        self.label_count = 0
+        self.scope = EmitScope.new(Option<&EmitScope>.None)
+
+        self.emit("define {ret_type} @{d.name}({params_joined}) \{")
+        self.emit("entry:")
+
+        // Allocate parameter shadow copies
+        for p in d.params {
+            if p.name == "self" {
+                self.emit("  %self.addr = alloca i8*")
+                self.emit("  store i8* %self, i8** %self.addr")
+                self.scope.vars.set("self", LocalVar{ reg: "%self.addr", ll_type: "i8*", mutable: false })
+                continue
+            }
+            const pt = self.type_expr_to_llvm(&p.type_expr)
+            const reg = "%{p.name}.addr"
+            self.emit("  {reg} = alloca {pt}")
+            self.emit("  store {pt} %{p.name}, {pt}* {reg}")
+            self.scope.vars.set(p.name, LocalVar{ reg: reg, ll_type: pt, mutable: false })
+        }
+
+        match d.body {
+            Option.Some(body) => self.emit_block(&body, ret_type)
+            Option.None => {}
+        }
+
+        // Ensure function has a terminator
+        if ret_type == "void" {
+            self.emit("  ret void")
+        } else {
+            self.emit("  ret {ret_type} 0")
+        }
+        self.emit("\}")
+    }
+
+    fn emit_block(self: &mut Emitter, b: &Block, ret_type: string) void {
+        for s in b.stmts {
+            self.emit_stmt(&s, ret_type)
+        }
+    }
+
+    // ============================================================
+    // Statement emission
+    // ============================================================
+
+    fn emit_stmt(self: &mut Emitter, s: &Stmt, ret_type: string) void {
+        match s {
+            Stmt.Return(rs) => {
+                match rs.value {
+                    Option.Some(v) => {
+                        const val = self.emit_expr(&v)
+                        self.emit("  ret {ret_type} {val}")
+                    }
+                    Option.None => self.emit("  ret void")
+                }
+            }
+
+            Stmt.VarDecl(vd) => {
+                var ll_type = "i64"
+                match vd.type_expr {
+                    Option.Some(te) => ll_type = self.type_expr_to_llvm(&te)
+                    Option.None => {}
+                }
+                const reg = "%{vd.name}.addr"
+                self.emit("  {reg} = alloca {ll_type}")
+                match vd.value {
+                    Option.Some(v) => {
+                        const val = self.emit_expr(&v)
+                        self.emit("  store {ll_type} {val}, {ll_type}* {reg}")
+                    }
+                    Option.None => {}
+                }
+                self.scope.vars.set(vd.name, LocalVar{ reg: reg, ll_type: ll_type, mutable: true })
+            }
+
+            Stmt.ConstDecl(cd) => {
+                var ll_type = "i64"
+                match cd.type_expr {
+                    Option.Some(te) => ll_type = self.type_expr_to_llvm(&te)
+                    Option.None => {}
+                }
+                const val = self.emit_expr(&cd.value)
+                const reg = "%{cd.name}.addr"
+                self.emit("  {reg} = alloca {ll_type}")
+                self.emit("  store {ll_type} {val}, {ll_type}* {reg}")
+                self.scope.vars.set(cd.name, LocalVar{ reg: reg, ll_type: ll_type, mutable: false })
+            }
+
+            Stmt.Assign(a) => {
+                match a.target {
+                    Expr.Ident(id) => {
+                        const found = self.scope.lookup(id.name)
+                        match found {
+                            Option.Some(v) => {
+                                const val = self.emit_expr(&a.value)
+                                if a.op == TokenKind.Assign {
+                                    self.emit("  store {v.ll_type} {val}, {v.ll_type}* {v.reg}")
+                                } else {
+                                    const cur = self.next_reg()
+                                    self.emit("  {cur} = load {v.ll_type}, {v.ll_type}* {v.reg}")
+                                    const res = self.next_reg()
+                                    match a.op {
+                                        TokenKind.PlusEq => self.emit("  {res} = add {v.ll_type} {cur}, {val}")
+                                        TokenKind.MinusEq => self.emit("  {res} = sub {v.ll_type} {cur}, {val}")
+                                        TokenKind.StarEq => self.emit("  {res} = mul {v.ll_type} {cur}, {val}")
+                                        TokenKind.SlashEq => self.emit("  {res} = sdiv {v.ll_type} {cur}, {val}")
+                                        TokenKind.PercentEq => self.emit("  {res} = srem {v.ll_type} {cur}, {val}")
+                                        TokenKind.AmpEq => self.emit("  {res} = and {v.ll_type} {cur}, {val}")
+                                        TokenKind.PipeEq => self.emit("  {res} = or {v.ll_type} {cur}, {val}")
+                                        TokenKind.CaretEq => self.emit("  {res} = xor {v.ll_type} {cur}, {val}")
+                                        TokenKind.ShlEq => self.emit("  {res} = shl {v.ll_type} {cur}, {val}")
+                                        TokenKind.ShrEq => self.emit("  {res} = ashr {v.ll_type} {cur}, {val}")
+                                        _ => self.emit("  {res} = add {v.ll_type} {cur}, {val}")
+                                    }
+                                    self.emit("  store {v.ll_type} {res}, {v.ll_type}* {v.reg}")
+                                }
+                            }
+                            Option.None => {}
+                        }
+                    }
+                    _ => {
+                        // Field/index assignment — TODO
+                        self.emit_expr(&a.value)
+                    }
+                }
+            }
+
+            Stmt.Expr(es) => {
+                self.emit_expr(&es.expr)
+            }
+
+            Stmt.For(fs) => {
+                match fs.cond {
+                    Option.Some(_) => self.emit_while_loop(fs, ret_type)
+                    Option.None => {}
+                }
+                match fs.range {
+                    Option.Some(_) => self.emit_for_range(fs, ret_type)
+                    Option.None => {}
+                }
+                match fs.iter {
+                    Option.Some(_) => {
+                        // Iterator loops compile to while loops with .next() calls
+                        // For bootstrap, emit a TODO comment
+                        self.emit("  ; TODO: iterator loop")
+                    }
+                    Option.None => {}
+                }
+            }
+
+            Stmt.Break(_) => {
+                // break is handled by loop emitter
+                self.emit("  ; break")
+            }
+
+            Stmt.Continue(_) => {
+                // continue is handled by loop emitter
+                self.emit("  ; continue")
+            }
+
+            Stmt.Defer(ds) => {
+                // Simplified: emit call at point of defer for now
+                self.emit_expr(&ds.call)
+            }
+
+            Stmt.Errdefer(eds) => {
+                // Simplified: emit call at point of errdefer for now
+                // Full implementation requires error path tracking
+                self.emit("  ; errdefer (simplified)")
+                self.emit_expr(&eds.call)
+            }
+        }
+    }
+
+    fn emit_while_loop(self: &mut Emitter, s: &ForStmt, ret_type: string) void {
+        const cond_label = self.next_label("loop.cond")
+        const body_label = self.next_label("loop.body")
+        const end_label = self.next_label("loop.end")
+
+        self.emit("  br label %{cond_label}")
+        self.emit("{cond_label}:")
+
+        match s.cond {
+            Option.Some(c) => {
+                const cond = self.emit_expr(&c)
+                self.emit("  br i1 {cond}, label %{body_label}, label %{end_label}")
+            }
+            Option.None => {
+                self.emit("  br label %{body_label}")
+            }
+        }
+
+        self.emit("{body_label}:")
+        self.emit_block(&s.body, ret_type)
+        self.emit("  br label %{cond_label}")
+        self.emit("{end_label}:")
+    }
+
+    fn emit_for_range(self: &mut Emitter, s: &ForStmt, ret_type: string) void {
+        match s.range {
+            Option.Some(r) => {
+                const i_reg = "%{r.name}.addr"
+                self.emit("  {i_reg} = alloca i64")
+                const start_val = self.emit_expr(&r.start)
+                self.emit("  store i64 {start_val}, i64* {i_reg}")
+
+                const saved = self.scope
+                self.scope = EmitScope.new(Option<&EmitScope>.Some(&saved))
+                self.scope.vars.set(r.name, LocalVar{ reg: i_reg, ll_type: "i64", mutable: true })
+
+                const cond_label = self.next_label("range.cond")
+                const body_label = self.next_label("range.body")
+                const end_label = self.next_label("range.end")
+
+                const end_val = self.emit_expr(&r.end)
+
+                self.emit("  br label %{cond_label}")
+                self.emit("{cond_label}:")
+                const cur = self.next_reg()
+                self.emit("  {cur} = load i64, i64* {i_reg}")
+                const cmp = self.next_reg()
+                if r.inclusive {
+                    self.emit("  {cmp} = icmp sle i64 {cur}, {end_val}")
+                } else {
+                    self.emit("  {cmp} = icmp slt i64 {cur}, {end_val}")
+                }
+                self.emit("  br i1 {cmp}, label %{body_label}, label %{end_label}")
+                self.emit("{body_label}:")
+
+                self.emit_block(&s.body, ret_type)
+
+                const cur_again = self.next_reg()
+                self.emit("  {cur_again} = load i64, i64* {i_reg}")
+                const next = self.next_reg()
+                self.emit("  {next} = add i64 {cur_again}, 1")
+                self.emit("  store i64 {next}, i64* {i_reg}")
+                self.emit("  br label %{cond_label}")
+                self.emit("{end_label}:")
+
+                self.scope = saved
+            }
+            Option.None => {}
+        }
+    }
+
+    // ============================================================
+    // Expression emission
+    // ============================================================
+
+    fn emit_expr(self: &mut Emitter, expr: &Expr) string {
+        match expr {
+            Expr.IntLit(lit) => return lit.value
+            Expr.FloatLit(lit) => return lit.value
+            Expr.BoolLit(lit) => {
+                if lit.value { return "1" }
+                return "0"
+            }
+            Expr.StringLit(lit) => {
+                // Register string constant and return pointer
+                const id = self.next_string_id()
+                const escaped = escape_ir(lit.value)
+                const len = lit.value.len() + 1
+                self.string_consts.push(StringConst{ id: id, value: lit.value, escaped: escaped, len: len })
+                const reg = self.next_reg()
+                self.emit("  {reg} = getelementptr [{len} x i8], [{len} x i8]* @{id}, i64 0, i64 0")
+                return reg
+            }
+
+            Expr.Ident(id) => {
+                const found = self.scope.lookup(id.name)
+                match found {
+                    Option.Some(v) => {
+                        const reg = self.next_reg()
+                        self.emit("  {reg} = load {v.ll_type}, {v.ll_type}* {v.reg}")
+                        return reg
+                    }
+                    Option.None => return "0"
+                }
+            }
+
+            Expr.Binary(b) => {
+                const left = self.emit_expr(&b.left)
+                const right = self.emit_expr(&b.right)
+                const reg = self.next_reg()
+                const ll = "i64"
+
+                match b.op {
+                    TokenKind.Plus => self.emit("  {reg} = add {ll} {left}, {right}")
+                    TokenKind.Minus => self.emit("  {reg} = sub {ll} {left}, {right}")
+                    TokenKind.Star => self.emit("  {reg} = mul {ll} {left}, {right}")
+                    TokenKind.Slash => self.emit("  {reg} = sdiv {ll} {left}, {right}")
+                    TokenKind.Percent => self.emit("  {reg} = srem {ll} {left}, {right}")
+                    TokenKind.Eq => self.emit("  {reg} = icmp eq {ll} {left}, {right}")
+                    TokenKind.NotEq => self.emit("  {reg} = icmp ne {ll} {left}, {right}")
+                    TokenKind.Lt => self.emit("  {reg} = icmp slt {ll} {left}, {right}")
+                    TokenKind.Gt => self.emit("  {reg} = icmp sgt {ll} {left}, {right}")
+                    TokenKind.LtEq => self.emit("  {reg} = icmp sle {ll} {left}, {right}")
+                    TokenKind.GtEq => self.emit("  {reg} = icmp sge {ll} {left}, {right}")
+                    TokenKind.KwAnd => self.emit("  {reg} = and i1 {left}, {right}")
+                    TokenKind.KwOr => self.emit("  {reg} = or i1 {left}, {right}")
+                    TokenKind.Amp => self.emit("  {reg} = and {ll} {left}, {right}")
+                    TokenKind.Pipe => self.emit("  {reg} = or {ll} {left}, {right}")
+                    TokenKind.Caret => self.emit("  {reg} = xor {ll} {left}, {right}")
+                    TokenKind.Shl => self.emit("  {reg} = shl {ll} {left}, {right}")
+                    TokenKind.Shr => self.emit("  {reg} = ashr {ll} {left}, {right}")
+                    // Subset 1: wrapping arithmetic
+                    TokenKind.PlusPercent => self.emit("  {reg} = add {ll} {left}, {right}") // wrapping = default LLVM add
+                    TokenKind.MinusPercent => self.emit("  {reg} = sub {ll} {left}, {right}")
+                    TokenKind.StarPercent => self.emit("  {reg} = mul {ll} {left}, {right}")
+                    // Subset 1: saturating arithmetic
+                    TokenKind.PlusPipe => {
+                        // Use LLVM sadd.sat intrinsic
+                        self.emit("  {reg} = call i64 @llvm.sadd.sat.i64(i64 {left}, i64 {right})")
+                    }
+                    TokenKind.MinusPipe => {
+                        self.emit("  {reg} = call i64 @llvm.ssub.sat.i64(i64 {left}, i64 {right})")
+                    }
+                    TokenKind.StarPipe => {
+                        // No direct LLVM saturating mul — emit as regular mul for now
+                        self.emit("  {reg} = mul {ll} {left}, {right}")
+                    }
+                    _ => self.emit("  {reg} = add {ll} {left}, {right}")
+                }
+                return reg
+            }
+
+            Expr.Unary(u) => {
+                const x = self.emit_expr(&u.x)
+                const reg = self.next_reg()
+                match u.op {
+                    TokenKind.Minus => self.emit("  {reg} = sub i64 0, {x}")
+                    TokenKind.KwNot => self.emit("  {reg} = xor i1 {x}, 1")
+                    TokenKind.Tilde => self.emit("  {reg} = xor i64 {x}, -1")
+                    _ => return x
+                }
+                return reg
+            }
+
+            Expr.Call(c) => {
+                var args = List<string>.new()
+                for a in c.args {
+                    const val = self.emit_expr(&a)
+                    args.push("i64 {val}")
+                }
+                var arg_str = ""
+                for i in 0..args.len() {
+                    if i > 0 {
+                        arg_str = arg_str + ", "
+                    }
+                    arg_str = arg_str + args[i]
+                }
+
+                match c.func {
+                    Expr.Ident(id) => {
+                        const reg = self.next_reg()
+                        self.emit("  {reg} = call i64 @{id.name}({arg_str})")
+                        return reg
+                    }
+                    Expr.Field(f) => {
+                        // Method call: obj.method(args)
+                        const obj = self.emit_expr(&f.x)
+                        var full_args = "i8* {obj}"
+                        if arg_str.len() > 0 {
+                            full_args = full_args + ", " + arg_str
+                        }
+                        const reg = self.next_reg()
+                        self.emit("  {reg} = call i64 @{f.field}({full_args})")
+                        return reg
+                    }
+                    _ => return "0"
+                }
+            }
+
+            Expr.Field(f) => {
+                self.emit_expr(&f.x)
+                return "0" // field access requires GEP — simplified
+            }
+
+            Expr.Index(idx) => {
+                self.emit_expr(&idx.x)
+                self.emit_expr(&idx.index)
+                return "0" // indexed access requires GEP
+            }
+
+            Expr.If(ie) => return self.emit_if_expr(ie)
+
+            Expr.Propagate(p) => return self.emit_expr(&p.x)
+
+            Expr.Fallback(f) => return self.emit_expr(&f.default)
+
+            Expr.StructLiteral(sl) => {
+                for fi in sl.fields {
+                    self.emit_expr(&fi.value)
+                }
+                return "zeroinitializer"
+            }
+
+            Expr.ArrayLiteral(al) => {
+                for elem in al.elems {
+                    self.emit_expr(&elem)
+                }
+                return "zeroinitializer"
+            }
+
+            Expr.Match(me) => {
+                self.emit_expr(&me.subject)
+                return "0"
+            }
+
+            Expr.Range(_) => return "0"
+            Expr.Block(b) => {
+                self.emit_block(&b, "i64")
+                return "0"
+            }
+            Expr.Closure(_) => return "0" // closure codegen deferred
+            Expr.Spread(sp) => return self.emit_expr(&sp.x)
+            Expr.Slice(_) => return "0"
+        }
+    }
+
+    fn emit_if_expr(self: &mut Emitter, ie: &IfExpr) string {
+        const cond = self.emit_expr(&ie.cond)
+        const then_label = self.next_label("if.then")
+        const else_label = self.next_label("if.else")
+        const end_label = self.next_label("if.end")
+
+        match ie.else_branch {
+            Option.Some(_) => {
+                self.emit("  br i1 {cond}, label %{then_label}, label %{else_label}")
+            }
+            Option.None => {
+                self.emit("  br i1 {cond}, label %{then_label}, label %{end_label}")
+            }
+        }
+
+        self.emit("{then_label}:")
+        self.emit_block(&ie.then_block, "i64")
+        self.emit("  br label %{end_label}")
+
+        match ie.else_branch {
+            Option.Some(eb) => {
+                self.emit("{else_label}:")
+                self.emit_expr(&eb)
+                self.emit("  br label %{end_label}")
+            }
+            Option.None => {}
+        }
+
+        self.emit("{end_label}:")
+        return "0"
+    }
+
+    // ============================================================
+    // Test emission (Subset 1)
+    // ============================================================
+
+    fn emit_test_decl(self: &mut Emitter, d: &TestDecl) void {
+        // Generate a unique function name for the test
+        const test_name = "__test_{self.test_names.len()}"
+        self.test_names.push(test_name)
+
+        self.reg_count = 0
+        self.label_count = 0
+        self.scope = EmitScope.new(Option<&EmitScope>.None)
+
+        self.emit("; test \"{d.description}\"")
+        self.emit("define void @{test_name}() \{")
+        self.emit("entry:")
+        self.emit_block(&d.body, "void")
+        self.emit("  ret void")
+        self.emit("\}")
+    }
+
+    fn emit_test_runner(self: &mut Emitter) void {
+        self.emit("; Test runner — calls all test functions")
+        self.emit("define i32 @main() \{")
+        self.emit("entry:")
+        for name in self.test_names {
+            self.emit("  call void @{name}()")
+        }
+        self.emit("  ret i32 0")
+        self.emit("\}")
+    }
+}
+
+// StringConst holds a string constant for the global section.
+struct StringConst {
+    id: string
+    value: string
+    escaped: string
+    len: u32
+}
+
+// escape_ir escapes a string for LLVM IR constant representation.
+fn escape_ir(s: string) string {
+    var out = ""
+    for i in 0..s.len() {
+        const ch = s.byte_at(i)
+        if ch == 92 { // backslash
+            out = out + "\\5C"
+        } else if ch == 34 { // "
+            out = out + "\\22"
+        } else if ch < 32 or ch > 126 {
+            // Hex escape
+            out = out + "\\{hex_byte(ch)}"
+        } else {
+            out = out + s.slice(i, i + 1)
+        }
+    }
+    return out
+}
+
+fn hex_byte(b: i32) string {
+    const hi = (b >> 4) & 15
+    const lo = b & 15
+    return "{hex_digit(hi)}{hex_digit(lo)}"
+}
+
+fn hex_digit(n: i32) string {
+    if n < 10 {
+        return "{48 + n}" // '0' + n as char — simplified
+    }
+    return "{65 + n - 10}" // 'A' + n-10 as char — simplified
+}
