@@ -827,7 +827,39 @@ test "handle_get_user returns user" async with test_server() -> ctx {
 
 ## Design Decision Reference
 
-All decisions are documented in the `docs/DEC/` directory as numbered DECs (DEC-001 through DEC-093).
+All decisions are documented in the `docs/DEC/` directory as numbered DECs (DEC-001 through DEC-126).
 See `docs/DEC/INDEX.md` for the full index with status (ACCEPTED / PROPOSED).
 See `docs/DEC/skills.md` for a condensed quick-reference.
 See `docs/DEC/overview.md` for the language vision and design rationale.
+
+### Compiler Source Organization (DEC-126)
+
+When writing or modifying **compiler** source code (stage1/stage2), follow these conventions:
+
+- **200–500 LOC per file** — the sweet spot for agent `read_file` calls; hard limit 800 LOC
+- **One subdirectory per compiler phase** — `lexer/`, `parser/`, `checker/`, `codegen/`, `ast/`, `types/`, `diagnostic/`
+- **Consistent split by AST node category** — `decl.vl`, `stmt.vl`, `expr.vl` appear in parser/, checker/, and codegen/
+- **Max depth: `src/phase/file.vl`** — one level of subdirectories, no deeper nesting
+- **Directory = namespace** — use `parser/expr.vl` not `parser/parser_expr.vl`
+- **Module mapping** — `src/parser/expr.vl` → `use parser.expr { parse_expression }`
+
+Reference layout for stage 2:
+
+```
+src/
+├── main.vl                 # CLI driver
+├── token/token.vl          # Token types, keyword table
+├── lexer/                  # lexer.vl, string.vl, number.vl
+├── ast/                    # decl.vl, stmt.vl, expr.vl, type_expr.vl
+├── parser/                 # parser.vl, decl.vl, stmt.vl, expr.vl, type_expr.vl, pattern.vl
+├── types/                  # types.vl, display.vl, builtin.vl
+├── checker/                # checker.vl, decl.vl, stmt.vl, expr.vl, resolve.vl, generics.vl
+├── codegen/                # codegen.vl, decl.vl, stmt.vl, expr.vl, intrinsics.vl
+├── mir/                    # mir.vl, builder.vl, analysis.vl
+├── optimize/               # passes.vl, dead_code.vl, inline.vl
+├── driver/                 # incremental.vl, cache.vl, parallel.vl
+├── diagnostic/             # diagnostic.vl, report.vl, span.vl
+└── lsp/                    # server.vl, completion.vl, diagnostics.vl, hover.vl
+```
+
+See `docs/DEC/31.md` for full rationale, alternatives considered, and migration path.

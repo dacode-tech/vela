@@ -154,20 +154,24 @@ Native Code
 
 ```
 /Users/mouse/RPM/vela/
-├── docs/DEC/                          # Design Decision documents (93 DECs total)
+├── docs/DEC/                          # Design Decision documents (126 DECs total)
 │   ├── overview.md                    # Language Vision & Core Principles (START HERE)
 │   ├── INDEX.md                       # Master index of all DECs
 │   ├── skills.md                      # Quick-reference language syntax
-│   ├── compiler.md                    # Compiler architecture (this file)
-│   ├── 00.md–33.md                    # Individual DEC documents (check INDEX for mapping)
+│   ├── compiler.md                    # Compiler architecture
+│   ├── 00.md–31.md                    # Individual DEC documents (check INDEX for mapping)
 │   ├── research/                      # Supporting analysis (dead-stores, measured-boot, etc.)
 │   └── _REORGANIZATION_PLAN.md        # Current state of DECs + numbering conflicts
+├── bootstrap/
+│   ├── BOOTSTRAP.md                   # Three-stage bootstrap plan
+│   ├── stage0/                        # Go bootstrap compiler (velac0)
+│   └── stage1/                        # Self-hosting compiler in Vela Subset 0
 ├── .agents/skills/
 │   └── vela-language/SKILL.md         # Complete language specification for code generation
 ├── .github/
 │   ├── instructions/vela.instructions.md  # Original design instructions
 │   └── copilot-instructions.md        # THIS FILE — for AI agent productivity
-└── [Compiler implementation — TBD, likely Rust or Go bootstrap]
+└── [stage2 — production compiler, layout per DEC-126]
 ```
 
 ### Documentation Patterns
@@ -175,7 +179,7 @@ Native Code
 - **[overview.md](../docs/DEC/overview.md)** — Read first. Explains the "why" behind design choices; compares to Go/Rust/Python
 - **[DEC-NNN.md](../docs/DEC/00.md)** — Narrow, self-contained design decisions with rationale, alternatives, implementation notes
 - **[SKILL.md](../../../.agents/skills/vela-language/SKILL.md)** — Complete language reference; use for code generation specifics (types, syntax patterns, standard library)
-- **[INDEX.md](../docs/DEC/INDEX.md)** — Master index showing all 93 DECs and their status (ACCEPTED / PROPOSED)
+- **[INDEX.md](../docs/DEC/INDEX.md)** — Master index showing all 126 DECs and their status (ACCEPTED / PROPOSED)
 
 **When working on a feature:**
 1. Check [INDEX.md](../docs/DEC/INDEX.md) for relevant DECs
@@ -298,7 +302,22 @@ impl Reader for MyReader {
 | [DEC-040–052](../docs/DEC/05.md) OR [25.md](../docs/DEC/25.md) | Dependency management, supply-chain security | Package management, imports |
 | [DEC-053–064](../docs/DEC/13.md) | Safety-critical profiles, panic freedom, contracts | Safety constraints, assertions |
 
+| [DEC-126](../docs/DEC/31.md) | Compiler source tree organization | File sizes, directory layout, LLM ergonomics |
+
 **Note on conflicts**: [_REORGANIZATION_PLAN.md](../docs/DEC/_REORGANIZATION_PLAN.md) lists duplicate DECs and numbering conflicts. When in doubt, prefer the later document (higher number or filename) as it likely contains corrections. Check INDEX.md for status (ACCEPTED vs. PROPOSED).
+
+---
+
+### Compiler Source Organization (DEC-126)
+
+When writing or modifying compiler source code:
+
+- **Target 200–500 LOC per file** — agents must read entire files in one call
+- **One subdirectory per compiler phase** — `lexer/`, `parser/`, `checker/`, `codegen/`, etc.
+- **Split by AST node category** — `decl.vl`, `stmt.vl`, `expr.vl` consistently across phases
+- **Never deeper than `src/phase/file.vl`** — one level of subdirectories only
+- **File name = directory provides namespace** — use `parser/expr.vl`, not `parser/parser_expr.vl`
+- **Hard limit: 800 LOC per file** — split before reaching this
 
 ---
 

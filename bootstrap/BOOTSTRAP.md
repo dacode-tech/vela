@@ -690,6 +690,67 @@ Written in Vela Subset 1, compiled by velac1. Supports the **full Vela language*
 | Optimization | Rely on LLVM `-O2` | Custom Vela passes + LLVM `-O2` |
 | Concurrency | Single-threaded | Parallel compilation of independent modules |
 | Caching | None | Content-addressed artifact cache |
+| Source layout | 8 flat files | Subdirectory per phase (DEC-126) |
+
+### Source Tree Structure (DEC-126)
+
+Stage 2 adopts a **shallow subdirectory layout** optimized for LLM/agent workflows.
+Each compiler phase gets its own directory; files within are split by AST node category
+(declarations, statements, expressions). Target: **200–500 LOC per file**, hard limit 800.
+
+```
+stage2/src/
+├── main.vl                     # CLI driver (~150 LOC)
+├── diagnostic/                 # Error/warning reporting, source spans
+├── token/                      # Token types, keyword table
+├── lexer/                      # Scanner: core loop, strings, numbers
+│   ├── lexer.vl
+│   ├── string.vl
+│   └── number.vl
+├── ast/                        # AST node definitions
+│   ├── decl.vl                 # fn, struct, enum, trait, impl, test
+│   ├── stmt.vl                 # var, const, assign, for, defer, return
+│   ├── expr.vl                 # binary, unary, call, field, index, literal
+│   └── type_expr.vl            # named, generic, ref, slice, array, fn types
+├── parser/                     # Recursive descent parser
+│   ├── parser.vl               # Entry point, error recovery, utilities
+│   ├── decl.vl                 # Parse declarations
+│   ├── stmt.vl                 # Parse statements
+│   ├── expr.vl                 # Parse expressions (precedence climbing)
+│   ├── type_expr.vl            # Parse type expressions
+│   └── pattern.vl              # Parse match patterns
+├── types/                      # Internal type representation
+│   ├── types.vl
+│   ├── display.vl
+│   └── builtin.vl
+├── checker/                    # Type checker
+│   ├── checker.vl              # Entry point, scope management
+│   ├── decl.vl                 # Type-check declarations
+│   ├── stmt.vl                 # Type-check statements
+│   ├── expr.vl                 # Type-check expressions
+│   ├── resolve.vl              # Name resolution, symbol tables
+│   └── generics.vl             # Monomorphization, trait resolution
+├── codegen/                    # LLVM IR emission
+│   ├── codegen.vl              # Entry point, module emission
+│   ├── decl.vl                 # Emit functions, structs, enums, vtables
+│   ├── stmt.vl                 # Emit statements
+│   ├── expr.vl                 # Emit expressions
+│   └── intrinsics.vl           # Built-in functions, runtime helpers
+├── mir/                        # Mid-level IR (stage2 addition)
+│   ├── mir.vl
+│   ├── builder.vl
+│   └── analysis.vl
+├── optimize/                   # Vela-level optimization passes
+├── driver/                     # Incremental compilation, caching, parallelism
+└── lsp/                        # Language Server Protocol implementation
+```
+
+**Rationale:** Agents navigate by file name, read files in single calls, and edit with
+string-matching tools. Files over ~500 LOC require multiple reads and create edit ambiguity.
+The `decl.vl/stmt.vl/expr.vl` split is consistent across parser/checker/codegen, so an
+agent working on any feature knows exactly which 3–4 files to touch.
+
+See [DEC-126](../docs/DEC/31.md) for full rationale, alternatives considered, and migration path.
 
 ---
 

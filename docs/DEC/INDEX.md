@@ -1,6 +1,6 @@
 # Vela Language — Design Decision Index
 
-> Master index of all **125 Design Decisions (DECs)** for the Vela programming language.
+> Master index of all **126 Design Decisions (DECs)** for the Vela programming language.
 > Each DEC is a self-contained, approved-or-proposed design decision with rationale,
 > alternatives considered, and implementation notes.
 
@@ -267,6 +267,12 @@
 | DEC-123 | MMU-less Memory Safety — MPU, PMP, TrustZone, CHERI | PROPOSED |
 | DEC-124 | Thread-Aware Arena Strategies for Embedded Multi-Core | PROPOSED |
 | DEC-125 | Async Runtime on Bare-Metal — Interrupt-Driven Executor Detail | PROPOSED |
+
+### Compiler Source Organization — [31.md](31.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-126 | Compiler Source Tree Organization for LLM/Agent Ergonomics | PROPOSED |
 
 ---
 
