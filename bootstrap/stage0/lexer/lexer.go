@@ -54,6 +54,19 @@ func (l *Lexer) peek() rune {
 	return r
 }
 
+func (l *Lexer) peek2() rune {
+	if l.readPos >= len(l.source) {
+		return -1
+	}
+	_, size := utf8.DecodeRuneInString(l.source[l.readPos:])
+	p2 := l.readPos + size
+	if p2 >= len(l.source) {
+		return -1
+	}
+	r, _ := utf8.DecodeRuneInString(l.source[p2:])
+	return r
+}
+
 func (l *Lexer) curPos() token.Pos {
 	return token.Pos{File: l.filename, Line: l.line, Col: l.col, Offset: l.pos}
 }
@@ -136,18 +149,46 @@ func (l *Lexer) NextToken() (token.Token, error) {
 	case l.ch == '~':
 		t = l.tok(token.Tilde, "~", pos)
 		l.advance()
+
 	case l.ch == '%':
-		t = l.tok(token.Percent, "%", pos)
-		l.advance()
+		if l.peek() == '=' {
+			l.advance()
+			t = l.tok(token.PercentEq, "%=", pos)
+			l.advance()
+		} else {
+			t = l.tok(token.Percent, "%", pos)
+			l.advance()
+		}
+
 	case l.ch == '^':
-		t = l.tok(token.Caret, "^", pos)
-		l.advance()
+		if l.peek() == '=' {
+			l.advance()
+			t = l.tok(token.CaretEq, "^=", pos)
+			l.advance()
+		} else {
+			t = l.tok(token.Caret, "^", pos)
+			l.advance()
+		}
+
 	case l.ch == '&':
-		t = l.tok(token.Amp, "&", pos)
-		l.advance()
+		if l.peek() == '=' {
+			l.advance()
+			t = l.tok(token.AmpEq, "&=", pos)
+			l.advance()
+		} else {
+			t = l.tok(token.Amp, "&", pos)
+			l.advance()
+		}
+
 	case l.ch == '|':
-		t = l.tok(token.Pipe, "|", pos)
-		l.advance()
+		if l.peek() == '=' {
+			l.advance()
+			t = l.tok(token.PipeEq, "|=", pos)
+			l.advance()
+		} else {
+			t = l.tok(token.Pipe, "|", pos)
+			l.advance()
+		}
 
 	case l.ch == '.':
 		if l.peek() == '.' {
@@ -155,6 +196,10 @@ func (l *Lexer) NextToken() (token.Token, error) {
 			if l.peek() == '=' {
 				l.advance()
 				t = l.tok(token.DotDotEq, "..=", pos)
+				l.advance()
+			} else if l.peek() == '.' {
+				l.advance()
+				t = l.tok(token.DotDotDot, "...", pos)
 				l.advance()
 			} else {
 				t = l.tok(token.DotDot, "..", pos)
@@ -197,8 +242,14 @@ func (l *Lexer) NextToken() (token.Token, error) {
 			l.advance()
 		} else if l.peek() == '<' {
 			l.advance()
-			t = l.tok(token.Shl, "<<", pos)
-			l.advance()
+			if l.peek() == '=' {
+				l.advance()
+				t = l.tok(token.ShlEq, "<<=", pos)
+				l.advance()
+			} else {
+				t = l.tok(token.Shl, "<<", pos)
+				l.advance()
+			}
 		} else {
 			t = l.tok(token.Lt, "<", pos)
 			l.advance()
@@ -211,8 +262,14 @@ func (l *Lexer) NextToken() (token.Token, error) {
 			l.advance()
 		} else if l.peek() == '>' {
 			l.advance()
-			t = l.tok(token.Shr, ">>", pos)
-			l.advance()
+			if l.peek() == '=' {
+				l.advance()
+				t = l.tok(token.ShrEq, ">>=", pos)
+				l.advance()
+			} else {
+				t = l.tok(token.Shr, ">>", pos)
+				l.advance()
+			}
 		} else {
 			t = l.tok(token.Gt, ">", pos)
 			l.advance()
@@ -222,6 +279,14 @@ func (l *Lexer) NextToken() (token.Token, error) {
 		if l.peek() == '=' {
 			l.advance()
 			t = l.tok(token.PlusEq, "+=", pos)
+			l.advance()
+		} else if l.peek() == '%' {
+			l.advance()
+			t = l.tok(token.PlusPercent, "+%", pos)
+			l.advance()
+		} else if l.peek() == '|' {
+			l.advance()
+			t = l.tok(token.PlusPipe, "+|", pos)
 			l.advance()
 		} else {
 			t = l.tok(token.Plus, "+", pos)
@@ -237,6 +302,14 @@ func (l *Lexer) NextToken() (token.Token, error) {
 			l.advance()
 			t = l.tok(token.MinusEq, "-=", pos)
 			l.advance()
+		} else if l.peek() == '%' {
+			l.advance()
+			t = l.tok(token.MinusPercent, "-%", pos)
+			l.advance()
+		} else if l.peek() == '|' {
+			l.advance()
+			t = l.tok(token.MinusPipe, "-|", pos)
+			l.advance()
 		} else {
 			t = l.tok(token.Minus, "-", pos)
 			l.advance()
@@ -246,6 +319,14 @@ func (l *Lexer) NextToken() (token.Token, error) {
 		if l.peek() == '=' {
 			l.advance()
 			t = l.tok(token.StarEq, "*=", pos)
+			l.advance()
+		} else if l.peek() == '%' {
+			l.advance()
+			t = l.tok(token.StarPercent, "*%", pos)
+			l.advance()
+		} else if l.peek() == '|' {
+			l.advance()
+			t = l.tok(token.StarPipe, "*|", pos)
 			l.advance()
 		} else {
 			t = l.tok(token.Star, "*", pos)
@@ -274,10 +355,25 @@ func (l *Lexer) NextToken() (token.Token, error) {
 		}
 
 	case l.ch == '"':
-		t, err = l.scanString(pos)
+		if l.peek() == '"' && l.peek2() == '"' {
+			t, err = l.scanMultiLineString(pos)
+		} else {
+			t, err = l.scanString(pos)
+		}
 
 	case l.ch == 'r' && l.peek() == '"':
-		t, err = l.scanRawString(pos)
+		if l.peek2() == '"' {
+			// Could be r"""...""" — need more lookahead
+			l.advance() // skip 'r'
+			if l.peek() == '"' && l.peek2() == '"' {
+				t, err = l.scanMultiLineRawString(pos)
+			} else {
+				t, err = l.scanRawString(pos)
+			}
+		} else {
+			l.advance() // skip 'r'
+			t, err = l.scanRawString(pos)
+		}
 
 	case isDigit(l.ch):
 		t, err = l.scanNumber(pos)
@@ -306,9 +402,32 @@ func (l *Lexer) skipSpaceAndComments() {
 		for l.ch == ' ' || l.ch == '\t' || l.ch == '\r' {
 			l.advance()
 		}
+		// Single-line comment
 		if l.ch == '/' && l.peek() == '/' {
 			for l.ch != '\n' && l.ch != -1 {
 				l.advance()
+			}
+			continue
+		}
+		// Multi-line nestable comment /* ... */
+		if l.ch == '/' && l.peek() == '*' {
+			l.advance() // /
+			l.advance() // *
+			depth := 1
+			for depth > 0 && l.ch != -1 {
+				if l.ch == '/' && l.peek() == '*' {
+					l.advance()
+					l.advance()
+					depth++
+				} else if l.ch == '*' && l.peek() == '/' {
+					l.advance()
+					l.advance()
+					depth--
+				} else if l.ch == '\n' {
+					l.consumeNewline()
+				} else {
+					l.advance()
+				}
 			}
 			continue
 		}
@@ -424,7 +543,7 @@ func (l *Lexer) scanString(startPos token.Pos) (token.Token, error) {
 }
 
 func (l *Lexer) scanRawString(startPos token.Pos) (token.Token, error) {
-	l.advance() // r
+	// 'r' already consumed, we're at opening "
 	l.advance() // opening "
 	start := l.pos
 
@@ -441,13 +560,67 @@ func (l *Lexer) scanRawString(startPos token.Pos) (token.Token, error) {
 	return l.tok(token.RawString, lit, startPos), nil
 }
 
+func (l *Lexer) scanMultiLineString(startPos token.Pos) (token.Token, error) {
+	l.advance() // "
+	l.advance() // "
+	l.advance() // "
+	start := l.pos
+
+	for {
+		if l.ch == -1 {
+			return l.tok(token.Illegal, l.source[start:l.pos], startPos),
+				l.errf(startPos, "unterminated multi-line string literal")
+		}
+		if l.ch == '"' && l.peek() == '"' && l.peek2() == '"' {
+			lit := l.source[start:l.pos]
+			l.advance() // "
+			l.advance() // "
+			l.advance() // "
+			return l.tok(token.MultiLineString, lit, startPos), nil
+		}
+		if l.ch == '\n' {
+			l.line++
+			l.col = 0
+		}
+		l.advance()
+	}
+}
+
+func (l *Lexer) scanMultiLineRawString(startPos token.Pos) (token.Token, error) {
+	// 'r' already consumed, we're at """
+	l.advance() // "
+	l.advance() // "
+	l.advance() // "
+	start := l.pos
+
+	for {
+		if l.ch == -1 {
+			return l.tok(token.Illegal, l.source[start:l.pos], startPos),
+				l.errf(startPos, "unterminated multi-line raw string literal")
+		}
+		if l.ch == '"' && l.peek() == '"' && l.peek2() == '"' {
+			lit := l.source[start:l.pos]
+			l.advance() // "
+			l.advance() // "
+			l.advance() // "
+			return l.tok(token.MultiLineRawString, lit, startPos), nil
+		}
+		if l.ch == '\n' {
+			l.line++
+			l.col = 0
+		}
+		l.advance()
+	}
+}
+
 func endsStmt(t token.Type) bool {
 	switch t {
 	case token.Ident, token.Int, token.Float, token.String, token.RawString,
-		token.True, token.False, token.Undefined,
+		token.MultiLineString, token.MultiLineRawString,
+		token.True, token.False, token.Undefined, token.Self,
 		token.Return, token.Break, token.Continue,
 		token.RParen, token.RBrace, token.RBracket,
-		token.Question2:
+		token.Question2, token.Gt:
 		return true
 	}
 	return false

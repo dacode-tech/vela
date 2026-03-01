@@ -2,30 +2,39 @@ package ast
 
 import "github.com/vela-lang/vela/bootstrap/stage0/token"
 
+// Node is the base interface for all AST nodes.
 type Node interface {
 	Pos() token.Pos
 	nodeTag()
 }
 
+// Expr is the interface for expression nodes.
 type Expr interface {
 	Node
 	exprTag()
 }
 
+// Stmt is the interface for statement nodes.
 type Stmt interface {
 	Node
 	stmtTag()
 }
 
+// Decl is the interface for declaration nodes.
 type Decl interface {
 	Node
 	declTag()
 }
 
+// TypeExpr is the interface for type expression nodes.
 type TypeExpr interface {
 	Node
 	typeExprTag()
 }
+
+// ============================================================
+// Type Expressions
+// ============================================================
 
 type NamedType struct {
 	Name    string
@@ -55,22 +64,51 @@ type ArrayType struct {
 	Elem       TypeExpr
 }
 
-func (n *NamedType) Pos() token.Pos   { return n.NamePos }
-func (n *GenericType) Pos() token.Pos { return n.NamePos }
-func (n *RefType) Pos() token.Pos     { return n.RefPos }
-func (n *SliceType) Pos() token.Pos   { return n.BracketPos }
-func (n *ArrayType) Pos() token.Pos   { return n.BracketPos }
+type FuncTypeExpr struct {
+	FnPos  token.Pos
+	Params []TypeExpr
+	Ret    TypeExpr
+}
 
-func (*NamedType) nodeTag()       {}
-func (*GenericType) nodeTag()     {}
-func (*RefType) nodeTag()         {}
-func (*SliceType) nodeTag()       {}
-func (*ArrayType) nodeTag()       {}
-func (*NamedType) typeExprTag()   {}
-func (*GenericType) typeExprTag() {}
-func (*RefType) typeExprTag()     {}
-func (*SliceType) typeExprTag()   {}
-func (*ArrayType) typeExprTag()   {}
+func (n *NamedType) Pos() token.Pos    { return n.NamePos }
+func (n *GenericType) Pos() token.Pos  { return n.NamePos }
+func (n *RefType) Pos() token.Pos      { return n.RefPos }
+func (n *SliceType) Pos() token.Pos    { return n.BracketPos }
+func (n *ArrayType) Pos() token.Pos    { return n.BracketPos }
+func (n *FuncTypeExpr) Pos() token.Pos { return n.FnPos }
+
+func (*NamedType) nodeTag()        {}
+func (*GenericType) nodeTag()      {}
+func (*RefType) nodeTag()          {}
+func (*SliceType) nodeTag()        {}
+func (*ArrayType) nodeTag()        {}
+func (*FuncTypeExpr) nodeTag()     {}
+func (*NamedType) typeExprTag()    {}
+func (*GenericType) typeExprTag()  {}
+func (*RefType) typeExprTag()      {}
+func (*SliceType) typeExprTag()    {}
+func (*ArrayType) typeExprTag()    {}
+func (*FuncTypeExpr) typeExprTag() {}
+
+// ============================================================
+// Helper types for generics
+// ============================================================
+
+type TypeParam struct {
+	Name    string
+	NamePos token.Pos
+	Bounds  []TypeExpr
+}
+
+type WhereClause struct {
+	TypeName string
+	NamePos  token.Pos
+	Bounds   []TypeExpr
+}
+
+// ============================================================
+// Expressions
+// ============================================================
 
 type Ident struct {
 	Name    string
@@ -88,9 +126,10 @@ type FloatLit struct {
 }
 
 type StringLit struct {
-	Value    string
-	ValuePos token.Pos
-	Raw      bool
+	Value     string
+	ValuePos  token.Pos
+	Raw       bool
+	MultiLine bool
 }
 
 type BoolLit struct {
@@ -112,10 +151,11 @@ type UnaryExpr struct {
 }
 
 type CallExpr struct {
-	Func   Expr
-	LParen token.Pos
-	Args   []Expr
-	RParen token.Pos
+	Func     Expr
+	LParen   token.Pos
+	Args     []Expr
+	RParen   token.Pos
+	TypeArgs []TypeExpr
 }
 
 type FieldExpr struct {
@@ -156,6 +196,7 @@ type StructLiteral struct {
 	TypePos  token.Pos
 	LBrace   token.Pos
 	Fields   []FieldInit
+	Spread   Expr
 	RBrace   token.Pos
 }
 
@@ -175,7 +216,7 @@ type IfExpr struct {
 	IfPos token.Pos
 	Cond  Expr
 	Then  *Block
-	Else  Node
+	Else  Node // *Block or *IfExpr
 }
 
 type MatchExpr struct {
@@ -187,7 +228,7 @@ type MatchExpr struct {
 type MatchArm struct {
 	Pattern  Expr
 	ArrowPos token.Pos
-	Body     Node
+	Body     Node // Expr or *Block
 }
 
 type Block struct {
@@ -203,6 +244,25 @@ type RangeExpr struct {
 	End       Expr
 }
 
+type ClosureExpr struct {
+	PipePos token.Pos
+	Params  []ClosureParam
+	RetType TypeExpr
+	Body    Expr
+}
+
+type ClosureParam struct {
+	Name    string
+	NamePos token.Pos
+	Type    TypeExpr
+}
+
+type SpreadExpr struct {
+	DotDotDotPos token.Pos
+	X            Expr
+}
+
+// Pos methods
 func (n *Ident) Pos() token.Pos         { return n.NamePos }
 func (n *IntLit) Pos() token.Pos        { return n.ValuePos }
 func (n *FloatLit) Pos() token.Pos      { return n.ValuePos }
@@ -222,6 +282,8 @@ func (n *IfExpr) Pos() token.Pos        { return n.IfPos }
 func (n *MatchExpr) Pos() token.Pos     { return n.MatchPos }
 func (n *Block) Pos() token.Pos         { return n.LBrace }
 func (n *RangeExpr) Pos() token.Pos     { return n.Start.Pos() }
+func (n *ClosureExpr) Pos() token.Pos   { return n.PipePos }
+func (n *SpreadExpr) Pos() token.Pos    { return n.DotDotDotPos }
 
 func (*Ident) nodeTag()         {}
 func (*IntLit) nodeTag()        {}
@@ -242,6 +304,8 @@ func (*IfExpr) nodeTag()        {}
 func (*MatchExpr) nodeTag()     {}
 func (*Block) nodeTag()         {}
 func (*RangeExpr) nodeTag()     {}
+func (*ClosureExpr) nodeTag()   {}
+func (*SpreadExpr) nodeTag()    {}
 
 func (*Ident) exprTag()         {}
 func (*IntLit) exprTag()        {}
@@ -262,6 +326,12 @@ func (*IfExpr) exprTag()        {}
 func (*MatchExpr) exprTag()     {}
 func (*Block) exprTag()         {}
 func (*RangeExpr) exprTag()     {}
+func (*ClosureExpr) exprTag()   {}
+func (*SpreadExpr) exprTag()    {}
+
+// ============================================================
+// Statements
+// ============================================================
 
 type ExprStmt struct{ X Expr }
 
@@ -278,6 +348,7 @@ type AssignStmt struct {
 }
 
 type VarDecl struct {
+	Pub    bool
 	VarPos token.Pos
 	Name   string
 	Type   TypeExpr
@@ -285,6 +356,7 @@ type VarDecl struct {
 }
 
 type ConstDecl struct {
+	Pub      bool
 	ConstPos token.Pos
 	Name     string
 	Type     TypeExpr
@@ -321,6 +393,11 @@ type DeferStmt struct {
 	Call     Expr
 }
 
+type ErrdeferStmt struct {
+	ErrdeferPos token.Pos
+	Call        Expr
+}
+
 func (n *ExprStmt) Pos() token.Pos     { return n.X.Pos() }
 func (n *ReturnStmt) Pos() token.Pos   { return n.ReturnPos }
 func (n *AssignStmt) Pos() token.Pos   { return n.Target.Pos() }
@@ -330,6 +407,7 @@ func (n *ForStmt) Pos() token.Pos      { return n.ForPos }
 func (n *BreakStmt) Pos() token.Pos    { return n.BreakPos }
 func (n *ContinueStmt) Pos() token.Pos { return n.ContinuePos }
 func (n *DeferStmt) Pos() token.Pos    { return n.DeferPos }
+func (n *ErrdeferStmt) Pos() token.Pos { return n.ErrdeferPos }
 
 func (*ExprStmt) nodeTag()     {}
 func (*ReturnStmt) nodeTag()   {}
@@ -340,6 +418,7 @@ func (*ForStmt) nodeTag()      {}
 func (*BreakStmt) nodeTag()    {}
 func (*ContinueStmt) nodeTag() {}
 func (*DeferStmt) nodeTag()    {}
+func (*ErrdeferStmt) nodeTag() {}
 
 func (*ExprStmt) stmtTag()     {}
 func (*ReturnStmt) stmtTag()   {}
@@ -350,41 +429,53 @@ func (*ForStmt) stmtTag()      {}
 func (*BreakStmt) stmtTag()    {}
 func (*ContinueStmt) stmtTag() {}
 func (*DeferStmt) stmtTag()    {}
+func (*ErrdeferStmt) stmtTag() {}
+
+// ============================================================
+// Declarations
+// ============================================================
 
 type FnDecl struct {
-	Pub     bool
-	FnPos   token.Pos
-	Name    string
-	Params  []Param
-	RetType TypeExpr
-	Body    *Block
+	Pub          bool
+	FnPos        token.Pos
+	Name         string
+	TypeParams   []TypeParam
+	Params       []Param
+	RetType      TypeExpr
+	WhereClauses []WhereClause
+	Body         *Block
 }
 
 type Param struct {
 	Name    string
 	NamePos token.Pos
 	Type    TypeExpr
+	Default Expr
 }
 
 type StructDecl struct {
-	Pub       bool
-	StructPos token.Pos
-	Name      string
-	Fields    []Field
-	Methods   []*FnDecl
+	Pub        bool
+	StructPos  token.Pos
+	Name       string
+	TypeParams []TypeParam
+	Fields     []Field
+	Methods    []*FnDecl
+	Embeds     []TypeExpr
 }
 
 type Field struct {
 	Name    string
 	NamePos token.Pos
 	Type    TypeExpr
+	Default Expr
 }
 
 type EnumDecl struct {
-	Pub      bool
-	EnumPos  token.Pos
-	Name     string
-	Variants []Variant
+	Pub        bool
+	EnumPos    token.Pos
+	Name       string
+	TypeParams []TypeParam
+	Variants   []Variant
 }
 
 type Variant struct {
@@ -394,10 +485,35 @@ type Variant struct {
 }
 
 type ImplDecl struct {
-	ImplPos   token.Pos
-	TraitName string
-	TypeName  string
-	Methods   []*FnDecl
+	ImplPos      token.Pos
+	TypeParams   []TypeParam
+	TraitName    string
+	TypeName     string
+	WhereClauses []WhereClause
+	Methods      []*FnDecl
+}
+
+type TraitDecl struct {
+	Pub          bool
+	TraitPos     token.Pos
+	Name         string
+	TypeParams   []TypeParam
+	Methods      []*FnDecl
+	WhereClauses []WhereClause
+}
+
+type TestDecl struct {
+	TestPos     token.Pos
+	Description string
+	Body        *Block
+}
+
+type TypeAliasDecl struct {
+	Pub        bool
+	TypePos    token.Pos
+	Name       string
+	TypeParams []TypeParam
+	Alias      TypeExpr
 }
 
 type UseDecl struct {
@@ -406,23 +522,38 @@ type UseDecl struct {
 	Names  []string
 }
 
-func (n *FnDecl) Pos() token.Pos     { return n.FnPos }
-func (n *StructDecl) Pos() token.Pos { return n.StructPos }
-func (n *EnumDecl) Pos() token.Pos   { return n.EnumPos }
-func (n *ImplDecl) Pos() token.Pos   { return n.ImplPos }
-func (n *UseDecl) Pos() token.Pos    { return n.UsePos }
+func (n *FnDecl) Pos() token.Pos        { return n.FnPos }
+func (n *StructDecl) Pos() token.Pos    { return n.StructPos }
+func (n *EnumDecl) Pos() token.Pos      { return n.EnumPos }
+func (n *ImplDecl) Pos() token.Pos      { return n.ImplPos }
+func (n *TraitDecl) Pos() token.Pos     { return n.TraitPos }
+func (n *TestDecl) Pos() token.Pos      { return n.TestPos }
+func (n *TypeAliasDecl) Pos() token.Pos { return n.TypePos }
+func (n *UseDecl) Pos() token.Pos       { return n.UsePos }
 
-func (*FnDecl) nodeTag()     {}
-func (*StructDecl) nodeTag() {}
-func (*EnumDecl) nodeTag()   {}
-func (*ImplDecl) nodeTag()   {}
-func (*UseDecl) nodeTag()    {}
+func (*FnDecl) nodeTag()        {}
+func (*StructDecl) nodeTag()    {}
+func (*EnumDecl) nodeTag()      {}
+func (*ImplDecl) nodeTag()      {}
+func (*TraitDecl) nodeTag()     {}
+func (*TestDecl) nodeTag()      {}
+func (*TypeAliasDecl) nodeTag() {}
+func (*UseDecl) nodeTag()       {}
 
-func (*FnDecl) declTag()     {}
-func (*StructDecl) declTag() {}
-func (*EnumDecl) declTag()   {}
-func (*ImplDecl) declTag()   {}
-func (*UseDecl) declTag()    {}
+func (*FnDecl) declTag()        {}
+func (*StructDecl) declTag()    {}
+func (*EnumDecl) declTag()      {}
+func (*ImplDecl) declTag()      {}
+func (*TraitDecl) declTag()     {}
+func (*TestDecl) declTag()      {}
+func (*TypeAliasDecl) declTag() {}
+func (*UseDecl) declTag()       {}
+func (*ConstDecl) declTag()     {}
+func (*VarDecl) declTag()       {}
+
+// ============================================================
+// File (top-level)
+// ============================================================
 
 type File struct {
 	Filename string

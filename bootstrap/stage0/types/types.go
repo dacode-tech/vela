@@ -16,30 +16,54 @@ type Type interface {
 // Primitive types
 type PrimType struct{ Name string }
 type VoidType struct{}
-type RefType struct{ Mutable bool; Elem Type }
+type RefType struct {
+	Mutable bool
+	Elem    Type
+}
 type SliceType struct{ Elem Type }
-type ArrayType struct{ Size int; Elem Type }
-type StructType struct{ Name string; Fields []FieldInfo }
-type EnumType struct{ Name string; Variants []VariantInfo }
-type FuncType struct{ Params []Type; Ret Type }
-type GenericInst struct{ Name string; Args []Type }
+type ArrayType struct {
+	Size int
+	Elem Type
+}
+type StructType struct {
+	Name   string
+	Fields []FieldInfo
+}
+type EnumType struct {
+	Name     string
+	Variants []VariantInfo
+}
+type FuncType struct {
+	Params []Type
+	Ret    Type
+}
+type GenericInst struct {
+	Name string
+	Args []Type
+}
 
-type FieldInfo struct{ Name string; Type Type }
-type VariantInfo struct{ Name string; Types []Type }
+type FieldInfo struct {
+	Name string
+	Type Type
+}
+type VariantInfo struct {
+	Name  string
+	Types []Type
+}
 
-func (t *PrimType) String() string   { return t.Name }
-func (t *VoidType) String() string   { return "void" }
+func (t *PrimType) String() string { return t.Name }
+func (t *VoidType) String() string { return "void" }
 func (t *RefType) String() string {
 	if t.Mutable {
 		return "&mut " + t.Elem.String()
 	}
 	return "&" + t.Elem.String()
 }
-func (t *SliceType) String() string  { return "[" + t.Elem.String() + "]" }
-func (t *ArrayType) String() string  { return fmt.Sprintf("[%d]%s", t.Size, t.Elem.String()) }
-func (t *StructType) String() string { return t.Name }
-func (t *EnumType) String() string   { return t.Name }
-func (t *FuncType) String() string   { return "fn(...)" }
+func (t *SliceType) String() string   { return "[" + t.Elem.String() + "]" }
+func (t *ArrayType) String() string   { return fmt.Sprintf("[%d]%s", t.Size, t.Elem.String()) }
+func (t *StructType) String() string  { return t.Name }
+func (t *EnumType) String() string    { return t.Name }
+func (t *FuncType) String() string    { return "fn(...)" }
 func (t *GenericInst) String() string { return t.Name + "<...>" }
 
 func (*PrimType) typeNode()    {}
@@ -54,19 +78,19 @@ func (*GenericInst) typeNode() {}
 
 // Predefined types
 var (
-	I8     = &PrimType{"i8"}
-	I16    = &PrimType{"i16"}
-	I32    = &PrimType{"i32"}
-	I64    = &PrimType{"i64"}
-	U8     = &PrimType{"u8"}
-	U16    = &PrimType{"u16"}
-	U32    = &PrimType{"u32"}
-	U64    = &PrimType{"u64"}
-	F64    = &PrimType{"f64"}
-	Bool   = &PrimType{"bool"}
+	I8      = &PrimType{"i8"}
+	I16     = &PrimType{"i16"}
+	I32     = &PrimType{"i32"}
+	I64     = &PrimType{"i64"}
+	U8      = &PrimType{"u8"}
+	U16     = &PrimType{"u16"}
+	U32     = &PrimType{"u32"}
+	U64     = &PrimType{"u64"}
+	F64     = &PrimType{"f64"}
+	Bool    = &PrimType{"bool"}
 	String_ = &PrimType{"string"}
-	Byte   = &PrimType{"byte"}
-	Void   = &VoidType{}
+	Byte    = &PrimType{"byte"}
+	Void    = &VoidType{}
 )
 
 // Scope is a symbol table scope.
@@ -103,10 +127,10 @@ func (s *Scope) Lookup(name string) (Symbol, bool) {
 
 // Checker performs type checking on a Vela AST.
 type Checker struct {
-	errors []error
-	scope  *Scope
-	types  map[string]Type // named type definitions (struct, enum)
-	funcs  map[string]*FuncType
+	errors  []error
+	scope   *Scope
+	types   map[string]Type // named type definitions (struct, enum)
+	funcs   map[string]*FuncType
 	retType Type // current function return type
 }
 
@@ -131,20 +155,34 @@ func (c *Checker) defineBuiltins() {
 
 func (c *Checker) resolveBuiltinType(name string) Type {
 	switch name {
-	case "i8": return I8
-	case "i16": return I16
-	case "i32": return I32
-	case "i64": return I64
-	case "u8": return U8
-	case "u16": return U16
-	case "u32": return U32
-	case "u64": return U64
-	case "f64": return F64
-	case "bool": return Bool
-	case "string": return String_
-	case "byte": return Byte
-	case "void": return Void
-	default: return nil
+	case "i8":
+		return I8
+	case "i16":
+		return I16
+	case "i32":
+		return I32
+	case "i64":
+		return I64
+	case "u8":
+		return U8
+	case "u16":
+		return U16
+	case "u32":
+		return U32
+	case "u64":
+		return U64
+	case "f64":
+		return F64
+	case "bool":
+		return Bool
+	case "string":
+		return String_
+	case "byte":
+		return Byte
+	case "void":
+		return Void
+	default:
+		return nil
 	}
 }
 
@@ -159,6 +197,27 @@ func (c *Checker) Check(file *ast.File) []error {
 			c.registerEnum(d)
 		case *ast.FnDecl:
 			c.registerFunc(d)
+		case *ast.TraitDecl:
+			// Register trait as a type
+			c.types[d.Name] = &StructType{Name: d.Name}
+		case *ast.TypeAliasDecl:
+			if d.Alias != nil {
+				c.types[d.Name] = c.resolveType(d.Alias)
+			}
+		case *ast.ConstDecl:
+			// Top-level const
+			var t Type = Void
+			if d.Type != nil {
+				t = c.resolveType(d.Type)
+			}
+			c.scope.Define(d.Name, Symbol{Name: d.Name, Type: t, Mutable: false})
+		case *ast.VarDecl:
+			// Top-level var
+			var t Type = Void
+			if d.Type != nil {
+				t = c.resolveType(d.Type)
+			}
+			c.scope.Define(d.Name, Symbol{Name: d.Name, Type: t, Mutable: true})
 		}
 	}
 
@@ -169,6 +228,12 @@ func (c *Checker) Check(file *ast.File) []error {
 			c.checkFnDecl(d)
 		case *ast.ImplDecl:
 			c.checkImplDecl(d)
+		case *ast.TraitDecl:
+			for _, m := range d.Methods {
+				if m.Body != nil {
+					c.checkFnDecl(m)
+				}
+			}
 		}
 	}
 
@@ -244,6 +309,17 @@ func (c *Checker) resolveType(te ast.TypeExpr) Type {
 		return &SliceType{Elem: c.resolveType(te.Elem)}
 	case *ast.ArrayType:
 		return &ArrayType{Elem: c.resolveType(te.Elem)}
+	case *ast.FuncTypeExpr:
+		ft := &FuncType{}
+		for _, p := range te.Params {
+			ft.Params = append(ft.Params, c.resolveType(p))
+		}
+		if te.Ret != nil {
+			ft.Ret = c.resolveType(te.Ret)
+		} else {
+			ft.Ret = Void
+		}
+		return ft
 	default:
 		return Void
 	}
@@ -368,6 +444,8 @@ func (c *Checker) checkStmt(s ast.Stmt) {
 		// Valid in loop context (not checked here for simplicity)
 	case *ast.DeferStmt:
 		c.checkExpr(s.Call)
+	case *ast.ErrdeferStmt:
+		c.checkExpr(s.Call)
 	}
 }
 
@@ -476,6 +554,8 @@ func (c *Checker) checkExpr(e ast.Expr) Type {
 				c.checkBlock(b)
 			case ast.Expr:
 				c.checkExpr(b)
+			case ast.Stmt:
+				c.checkStmt(b)
 			}
 		}
 		return Void
@@ -485,6 +565,12 @@ func (c *Checker) checkExpr(e ast.Expr) Type {
 	case *ast.RangeExpr:
 		c.checkExpr(e.Start)
 		c.checkExpr(e.End)
+		return Void
+	case *ast.ClosureExpr:
+		c.checkExpr(e.Body)
+		return Void
+	case *ast.SpreadExpr:
+		c.checkExpr(e.X)
 		return Void
 	default:
 		return Void

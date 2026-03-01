@@ -11,12 +11,12 @@ import (
 
 // Emitter generates LLVM IR text from a type-checked AST.
 type Emitter struct {
-	buf       strings.Builder
-	regCount  int
+	buf        strings.Builder
+	regCount   int
 	labelCount int
-	checker   *types.Checker
-	localVars map[string]string // var name -> LLVM register
-	scope     *emitScope
+	checker    *types.Checker
+	localVars  map[string]string // var name -> LLVM register
+	scope      *emitScope
 }
 
 type emitScope struct {
@@ -97,12 +97,53 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 		e.emitRaw("")
 	}
 
+	// Emit struct type definitions
+	for _, d := range file.Decls {
+		if sd, ok := d.(*ast.StructDecl); ok {
+			e.emitStructType(sd)
+		}
+	}
+
+	// Emit enum type definitions
+	for _, d := range file.Decls {
+		if ed, ok := d.(*ast.EnumDecl); ok {
+			e.emitEnumType(ed)
+		}
+	}
+
+	// Emit global constants and variables
+	for _, d := range file.Decls {
+		switch d := d.(type) {
+		case *ast.ConstDecl:
+			if d.Pub || true { // all top-level consts become globals
+				e.emitGlobalConst(d)
+			}
+		case *ast.VarDecl:
+			e.emitGlobalVar(d)
+		}
+	}
+	e.emitRaw("")
+
+	// Emit functions (including impl methods)
 	for _, d := range file.Decls {
 		switch d := d.(type) {
 		case *ast.FnDecl:
 			e.emitFnDecl(d)
 			e.emitRaw("")
+		case *ast.ImplDecl:
+			for _, m := range d.Methods {
+				mangledName := d.TypeName + "." + m.Name
+				e.emitFnDeclAs(m, mangledName)
+				e.emitRaw("")
+			}
+		case *ast.StructDecl:
+			for _, m := range d.Methods {
+				mangledName := d.Name + "." + m.Name
+				e.emitFnDeclAs(m, mangledName)
+				e.emitRaw("")
+			}
 		}
+		// TraitDecl, TestDecl, TypeAliasDecl, UseDecl → no codegen needed
 	}
 
 	return e.buf.String()
@@ -116,6 +157,59 @@ type stringConst struct {
 func (e *Emitter) collectStrings(file *ast.File, out *[]stringConst) {
 	// Simple pass: collect string literals for global constants
 	// For bootstrap, we inline strings directly
+}
+
+// --- Struct/Enum/Global Emission ---
+
+func (e *Emitter) emitStructType(d *ast.StructDecl) {
+	var fieldTypes []string
+	for _, f := range d.Fields {
+		fieldTypes = append(fieldTypes, velaTypeExprToLLVM(f.Type))
+	}
+	if len(fieldTypes) == 0 {
+		fieldTypes = append(fieldTypes, "i8") // empty struct placeholder
+	}
+	e.emit("%%%s = type { %s }", d.Name, strings.Join(fieldTypes, ", "))
+}
+
+func (e *Emitter) emitEnumType(d *ast.EnumDecl) {
+	// Tagged union: i8 tag + largest payload
+	maxPayload := 0
+	for _, v := range d.Variants {
+		sz := len(v.Types) * 8 // rough: 8 bytes per type
+		if sz > maxPayload {
+			maxPayload = sz
+		}
+	}
+	if maxPayload == 0 {
+		e.emit("%%%s = type { i8 }", d.Name) // simple enum
+	} else {
+		e.emit("%%%s = type { i8, [%d x i8] }", d.Name, maxPayload)
+	}
+}
+
+func (e *Emitter) emitGlobalConst(d *ast.ConstDecl) {
+	llType := "i64"
+	if d.Type != nil {
+		llType = velaTypeExprToLLVM(d.Type)
+	}
+	// For bootstrap, emit as global with initializer placeholder
+	if intLit, ok := d.Value.(*ast.IntLit); ok {
+		e.emit("@%s = private constant %s %s", d.Name, llType, intLit.Value)
+	} else if strLit, ok := d.Value.(*ast.StringLit); ok {
+		escaped := escapeIR(strLit.Value)
+		e.emit(`@%s = private unnamed_addr constant [%d x i8] c"%s\00"`, d.Name, len(strLit.Value)+1, escaped)
+	} else {
+		e.emit("@%s = private constant %s 0", d.Name, llType)
+	}
+}
+
+func (e *Emitter) emitGlobalVar(d *ast.VarDecl) {
+	llType := "i64"
+	if d.Type != nil {
+		llType = velaTypeExprToLLVM(d.Type)
+	}
+	e.emit("@%s = global %s 0", d.Name, llType)
 }
 
 // --- LLVM Type Mapping ---
@@ -189,6 +283,40 @@ func velaTypeExprToLLVM(te ast.TypeExpr) string {
 }
 
 // --- Function Emission ---
+
+func (e *Emitter) emitFnDeclAs(d *ast.FnDecl, name string) {
+	retType := velaTypeExprToLLVM(d.RetType)
+	var params []string
+	for _, p := range d.Params {
+		pType := velaTypeExprToLLVM(p.Type)
+		params = append(params, fmt.Sprintf("%s %%%s", pType, p.Name))
+	}
+	paramStr := strings.Join(params, ", ")
+
+	e.regCount = 0
+	e.labelCount = 0
+	e.scope = newScope(nil)
+
+	e.emit("define %s @%s(%s) {", retType, name, paramStr)
+	e.emit("entry:")
+
+	for _, p := range d.Params {
+		pType := velaTypeExprToLLVM(p.Type)
+		reg := "%" + p.Name + ".addr"
+		e.emit("  %s = alloca %s", reg, pType)
+		e.emit("  store %s %%%s, %s* %s", pType, p.Name, pType, reg)
+		e.scope.vars[p.Name] = localVar{reg: reg, llType: pType, mutable: false}
+	}
+
+	e.emitBlock(d.Body, retType)
+
+	if retType == "void" {
+		e.emit("  ret void")
+	} else {
+		e.emit("  ret %s 0", retType)
+	}
+	e.emit("}")
+}
 
 func (e *Emitter) emitFnDecl(d *ast.FnDecl) {
 	retType := velaTypeExprToLLVM(d.RetType)
@@ -292,6 +420,20 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 				e.emit("  %s = mul %s %s, %s", res, v.llType, cur, val)
 			case token.SlashEq:
 				e.emit("  %s = sdiv %s %s, %s", res, v.llType, cur, val)
+			case token.PercentEq:
+				e.emit("  %s = srem %s %s, %s", res, v.llType, cur, val)
+			case token.AmpEq:
+				e.emit("  %s = and %s %s, %s", res, v.llType, cur, val)
+			case token.PipeEq:
+				e.emit("  %s = or %s %s, %s", res, v.llType, cur, val)
+			case token.CaretEq:
+				e.emit("  %s = xor %s %s, %s", res, v.llType, cur, val)
+			case token.ShlEq:
+				e.emit("  %s = shl %s %s, %s", res, v.llType, cur, val)
+			case token.ShrEq:
+				e.emit("  %s = ashr %s %s, %s", res, v.llType, cur, val)
+			default:
+				e.emit("  %s = add %s %s, %s", res, v.llType, cur, val)
 			}
 			e.emit("  store %s %s, %s* %s", v.llType, res, v.llType, v.reg)
 		}
@@ -304,6 +446,18 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 			e.emitWhileLoop(s, retType)
 		} else if s.Range != nil {
 			e.emitForRange(s, retType)
+		} else if s.Iter != nil {
+			// for-in over iterator/collection — simplified: just emit body
+			e.emitBlock(s.Body, retType)
+		} else {
+			// infinite loop
+			loopLabel := e.nextLabel("loop")
+			endLabel := e.nextLabel("loop.end")
+			_ = endLabel
+			e.emit("  br label %%%s", loopLabel)
+			e.emit("%s:", loopLabel)
+			e.emitBlock(s.Body, retType)
+			e.emit("  br label %%%s", loopLabel)
 		}
 
 	case *ast.BreakStmt:
@@ -312,6 +466,13 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 	case *ast.DeferStmt:
 		// For bootstrap, emit as a regular call at point of defer (simplified)
 		e.emitExpr(s.Call)
+
+	case *ast.ErrdeferStmt:
+		// For bootstrap, emit as a regular call (simplified errdefer)
+		e.emitExpr(s.Call)
+
+	case *ast.ContinueStmt:
+		// Handled by loop emitter via labels
 	}
 }
 
@@ -409,11 +570,11 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		llType := "i64" // default
 
 		switch expr.Op {
-		case token.Plus:
+		case token.Plus, token.PlusPercent, token.PlusPipe:
 			e.emit("  %s = add %s %s, %s", reg, llType, left, right)
-		case token.Minus:
+		case token.Minus, token.MinusPercent, token.MinusPipe:
 			e.emit("  %s = sub %s %s, %s", reg, llType, left, right)
-		case token.Star:
+		case token.Star, token.StarPercent, token.StarPipe:
 			e.emit("  %s = mul %s %s, %s", reg, llType, left, right)
 		case token.Slash:
 			e.emit("  %s = sdiv %s %s, %s", reg, llType, left, right)
@@ -473,13 +634,26 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		}
 		argStr := strings.Join(args, ", ")
 
-		if ident, ok := expr.Func.(*ast.Ident); ok {
+		switch fn := expr.Func.(type) {
+		case *ast.Ident:
 			reg := e.nextReg()
-			e.emit("  %s = call i64 @%s(%s)", reg, ident.Name, argStr)
+			e.emit("  %s = call i64 @%s(%s)", reg, fn.Name, argStr)
 			return reg
+		case *ast.FieldExpr:
+			// Method call: obj.method(args)
+			reg := e.nextReg()
+			if ident, ok := fn.X.(*ast.Ident); ok {
+				mangledName := ident.Name + "." + fn.Field
+				e.emit("  %s = call i64 @%s(%s)", reg, mangledName, argStr)
+			} else {
+				e.emitExpr(fn.X)
+				e.emit("  %s = call i64 @%s(%s)", reg, fn.Field, argStr)
+			}
+			return reg
+		default:
+			e.emitExpr(expr.Func)
+			return "0"
 		}
-		// Method call on a field - simplified
-		return "0"
 
 	case *ast.FieldExpr:
 		// For field access, load the struct then GEP
@@ -524,6 +698,23 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 
 	case *ast.Block:
 		e.emitBlock(expr, "i64")
+		return "0"
+
+	case *ast.ClosureExpr:
+		// Closures become function pointers; simplified for bootstrap
+		return "null"
+
+	case *ast.SpreadExpr:
+		return e.emitExpr(expr.X)
+
+	case *ast.SliceExpr:
+		e.emitExpr(expr.X)
+		if expr.Low != nil {
+			e.emitExpr(expr.Low)
+		}
+		if expr.High != nil {
+			e.emitExpr(expr.High)
+		}
 		return "0"
 
 	default:

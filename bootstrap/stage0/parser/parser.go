@@ -8,7 +8,7 @@ import (
 	"github.com/vela-lang/vela/bootstrap/stage0/token"
 )
 
-// Parser is a recursive descent parser for Vela Subset 0.
+// Parser is a recursive descent parser for Vela.
 type Parser struct {
 	tokens []token.Token
 	pos    int
@@ -27,6 +27,7 @@ func New(source, filename string) *Parser {
 func (p *Parser) ParseFile(filename string) (*ast.File, []error) {
 	file := &ast.File{Filename: filename}
 	for !p.atEnd() {
+		startPos := p.pos
 		p.skipNewlines()
 		if p.atEnd() {
 			break
@@ -35,9 +36,16 @@ func (p *Parser) ParseFile(filename string) (*ast.File, []error) {
 		if d != nil {
 			file.Decls = append(file.Decls, d)
 		}
+		// Stuck detection
+		if p.pos == startPos {
+			p.advance()
+		}
 	}
 	return file, p.errors
 }
+
+// Errors returns parse errors.
+func (p *Parser) Errors() []error { return p.errors }
 
 // --- Token access ---
 
@@ -76,6 +84,8 @@ func (p *Parser) expect(typ token.Type) token.Token {
 	return p.advance()
 }
 
+const maxErrors = 1000
+
 func (p *Parser) check(typ token.Type) bool {
 	return p.cur().Type == typ
 }
@@ -110,10 +120,31 @@ func (p *Parser) expectNewline() {
 }
 
 func (p *Parser) errorf(pos token.Pos, format string, args ...interface{}) {
+	if len(p.errors) >= maxErrors {
+		return
+	}
 	p.errors = append(p.errors, fmt.Errorf("%s: %s", pos, fmt.Sprintf(format, args...)))
 }
 
-// --- Declarations ---
+// checkContextual checks if the current token is an identifier with the given name.
+// Used for contextual keywords like "test" and "where" that can also be identifiers.
+func (p *Parser) checkContextual(name string) bool {
+	return p.cur().Type == token.Ident && p.cur().Literal == name
+}
+
+// expectIdent expects an identifier or a contextual keyword used as an identifier.
+func (p *Parser) expectIdent() token.Token {
+	t := p.cur()
+	if t.Type == token.Ident {
+		return p.advance()
+	}
+	p.errorf(t.Pos, "expected identifier, got %s", t.Type)
+	return t
+}
+
+// ============================================================
+// Declarations
+// ============================================================
 
 func (p *Parser) parseDecl() ast.Decl {
 	pub := false
@@ -133,6 +164,22 @@ func (p *Parser) parseDecl() ast.Decl {
 		return p.parseUseDecl()
 	case token.Impl:
 		return p.parseImplDecl()
+	case token.Trait:
+		return p.parseTraitDecl(pub)
+	case token.TypeKw:
+		return p.parseTypeAlias(pub)
+	case token.Const:
+		// Top-level const declaration (wrapped as FnDecl with init)
+		return p.parseTopLevelConst(pub)
+	case token.Var:
+		// Top-level var declaration (wrapped as FnDecl with init)
+		return p.parseTopLevelVar(pub)
+	case token.Ident:
+		// Handle contextual keyword "test"
+		if p.cur().Literal == "test" {
+			return p.parseTestDecl()
+		}
+		fallthrough
 	default:
 		p.errorf(p.cur().Pos, "expected declaration, got %s", p.cur().Type)
 		p.advance()
@@ -143,35 +190,131 @@ func (p *Parser) parseDecl() ast.Decl {
 func (p *Parser) parseFnDecl(pub bool) *ast.FnDecl {
 	fnPos := p.expect(token.Fn).Pos
 	name := p.expect(token.Ident).Literal
+
+	// Optional type parameters <T, U: Trait>
+	typeParams := p.parseTypeParams()
+
 	p.expect(token.LParen)
 	params := p.parseParams()
 	p.expect(token.RParen)
 
+	// Optional return type
 	var retType ast.TypeExpr
-	if !p.check(token.LBrace) && !p.check(token.Newline) && !p.check(token.EOF) {
+	if !p.check(token.LBrace) && !p.check(token.Newline) && !p.check(token.EOF) && !p.checkContextual("where") {
 		retType = p.parseType()
 	}
 
+	// Optional where clauses
+	var whereClauses []ast.WhereClause
+	if p.checkContextual("where") {
+		whereClauses = p.parseWhereClauses()
+	}
+
+	// Optional body (trait method declarations may omit body)
+	var body *ast.Block
 	p.skipNewlines()
-	body := p.parseBlock()
+	if p.check(token.LBrace) {
+		body = p.parseBlock()
+	}
 
 	return &ast.FnDecl{
 		Pub: pub, FnPos: fnPos, Name: name,
-		Params: params, RetType: retType, Body: body,
+		TypeParams: typeParams, Params: params, RetType: retType,
+		WhereClauses: whereClauses, Body: body,
 	}
 }
 
-func (p *Parser) parseParams() []ast.Param {
-	var params []ast.Param
-	for !p.check(token.RParen) && !p.atEnd() {
+func (p *Parser) parseTypeParams() []ast.TypeParam {
+	if !p.check(token.Lt) {
+		return nil
+	}
+	p.advance() // <
+	var params []ast.TypeParam
+	for !p.check(token.Gt) && !p.atEnd() {
 		if len(params) > 0 {
 			p.expect(token.Comma)
 		}
 		namePos := p.cur().Pos
 		name := p.expect(token.Ident).Literal
+		var bounds []ast.TypeExpr
+		if p.check(token.Colon) {
+			p.advance()
+			bounds = append(bounds, p.parseType())
+			for p.check(token.Plus) {
+				p.advance()
+				bounds = append(bounds, p.parseType())
+			}
+		}
+		params = append(params, ast.TypeParam{Name: name, NamePos: namePos, Bounds: bounds})
+	}
+	p.expect(token.Gt)
+	return params
+}
+
+func (p *Parser) parseWhereClauses() []ast.WhereClause {
+	var clauses []ast.WhereClause
+	if !p.checkContextual("where") {
+		return nil
+	}
+	p.advance() // consume "where"
+	for {
+		namePos := p.cur().Pos
+		tname := p.expect(token.Ident).Literal
+		p.expect(token.Colon)
+		var bounds []ast.TypeExpr
+		bounds = append(bounds, p.parseType())
+		for p.check(token.Plus) {
+			p.advance()
+			bounds = append(bounds, p.parseType())
+		}
+		clauses = append(clauses, ast.WhereClause{TypeName: tname, NamePos: namePos, Bounds: bounds})
+		if !p.check(token.Comma) {
+			break
+		}
+		p.advance()
+	}
+	return clauses
+}
+
+func (p *Parser) parseParams() []ast.Param {
+	var params []ast.Param
+	for !p.check(token.RParen) && !p.atEnd() {
+		startPos := p.pos
+		if len(params) > 0 {
+			p.expect(token.Comma)
+		}
+		namePos := p.cur().Pos
+
+		// Handle 'self' parameter
+		if p.check(token.Self) {
+			p.advance()
+			var selfType ast.TypeExpr
+			if p.check(token.Colon) {
+				p.advance()
+				selfType = p.parseType()
+			} else {
+				selfType = &ast.NamedType{Name: "Self", NamePos: namePos}
+			}
+			params = append(params, ast.Param{Name: "self", NamePos: namePos, Type: selfType})
+			continue
+		}
+
+		name := p.expect(token.Ident).Literal
 		p.expect(token.Colon)
 		typ := p.parseType()
-		params = append(params, ast.Param{Name: name, NamePos: namePos, Type: typ})
+
+		// Optional default value
+		var def ast.Expr
+		if p.check(token.Assign) {
+			p.advance()
+			def = p.parseExpr()
+		}
+
+		params = append(params, ast.Param{Name: name, NamePos: namePos, Type: typ, Default: def})
+		// Stuck detection
+		if p.pos == startPos {
+			p.advance()
+		}
 	}
 	return params
 }
@@ -179,11 +322,12 @@ func (p *Parser) parseParams() []ast.Param {
 func (p *Parser) parseStructDecl(pub bool) *ast.StructDecl {
 	structPos := p.expect(token.Struct).Pos
 	name := p.expect(token.Ident).Literal
+	typeParams := p.parseTypeParams()
 	p.skipNewlines()
 	p.expect(token.LBrace)
 	p.skipNewlines()
 
-	decl := &ast.StructDecl{Pub: pub, StructPos: structPos, Name: name}
+	decl := &ast.StructDecl{Pub: pub, StructPos: structPos, Name: name, TypeParams: typeParams}
 
 	for !p.check(token.RBrace) && !p.atEnd() {
 		p.skipNewlines()
@@ -200,10 +344,16 @@ func (p *Parser) parseStructDecl(pub bool) *ast.StructDecl {
 			decl.Methods = append(decl.Methods, m)
 		} else {
 			namePos := p.cur().Pos
-			name := p.expect(token.Ident).Literal
+			fName := p.expect(token.Ident).Literal
 			p.expect(token.Colon)
-			typ := p.parseType()
-			decl.Fields = append(decl.Fields, ast.Field{Name: name, NamePos: namePos, Type: typ})
+			fType := p.parseType()
+			// Optional default value
+			var def ast.Expr
+			if p.check(token.Assign) {
+				p.advance()
+				def = p.parseExpr()
+			}
+			decl.Fields = append(decl.Fields, ast.Field{Name: fName, NamePos: namePos, Type: fType, Default: def})
 			p.expectNewline()
 		}
 	}
@@ -215,11 +365,12 @@ func (p *Parser) parseStructDecl(pub bool) *ast.StructDecl {
 func (p *Parser) parseEnumDecl(pub bool) *ast.EnumDecl {
 	enumPos := p.expect(token.Enum).Pos
 	name := p.expect(token.Ident).Literal
+	typeParams := p.parseTypeParams()
 	p.skipNewlines()
 	p.expect(token.LBrace)
 	p.skipNewlines()
 
-	decl := &ast.EnumDecl{Pub: pub, EnumPos: enumPos, Name: name}
+	decl := &ast.EnumDecl{Pub: pub, EnumPos: enumPos, Name: name, TypeParams: typeParams}
 
 	for !p.check(token.RBrace) && !p.atEnd() {
 		p.skipNewlines()
@@ -259,11 +410,17 @@ func (p *Parser) parseUseDecl() *ast.UseDecl {
 	var names []string
 	if p.check(token.LBrace) {
 		p.advance()
+		p.skipNewlines()
 		for !p.check(token.RBrace) && !p.atEnd() {
-			if len(names) > 0 {
-				p.expect(token.Comma)
+			p.skipNewlines()
+			if p.check(token.RBrace) {
+				break
 			}
-			names = append(names, p.expect(token.Ident).Literal)
+			names = append(names, p.expectIdent().Literal)
+			if p.check(token.Comma) {
+				p.advance()
+			}
+			p.skipNewlines()
 		}
 		p.expect(token.RBrace)
 	}
@@ -274,9 +431,10 @@ func (p *Parser) parseUseDecl() *ast.UseDecl {
 
 func (p *Parser) parseImplDecl() *ast.ImplDecl {
 	implPos := p.expect(token.Impl).Pos
+	typeParams := p.parseTypeParams()
 	firstName := p.expect(token.Ident).Literal
 
-	decl := &ast.ImplDecl{ImplPos: implPos}
+	decl := &ast.ImplDecl{ImplPos: implPos, TypeParams: typeParams}
 
 	// impl Trait for Type OR impl Type
 	if p.check(token.For) {
@@ -285,6 +443,11 @@ func (p *Parser) parseImplDecl() *ast.ImplDecl {
 		decl.TypeName = p.expect(token.Ident).Literal
 	} else {
 		decl.TypeName = firstName
+	}
+
+	// Optional where clauses
+	if p.checkContextual("where") {
+		decl.WhereClauses = p.parseWhereClauses()
 	}
 
 	p.skipNewlines()
@@ -296,12 +459,12 @@ func (p *Parser) parseImplDecl() *ast.ImplDecl {
 		if p.check(token.RBrace) {
 			break
 		}
-		pub := false
+		mpub := false
 		if p.check(token.Pub) {
-			pub = true
+			mpub = true
 			p.advance()
 		}
-		m := p.parseFnDecl(pub)
+		m := p.parseFnDecl(mpub)
 		decl.Methods = append(decl.Methods, m)
 	}
 
@@ -309,7 +472,91 @@ func (p *Parser) parseImplDecl() *ast.ImplDecl {
 	return decl
 }
 
-// --- Types ---
+func (p *Parser) parseTraitDecl(pub bool) *ast.TraitDecl {
+	traitPos := p.expect(token.Trait).Pos
+	name := p.expect(token.Ident).Literal
+	typeParams := p.parseTypeParams()
+
+	var whereClauses []ast.WhereClause
+	if p.checkContextual("where") {
+		whereClauses = p.parseWhereClauses()
+	}
+
+	p.skipNewlines()
+	p.expect(token.LBrace)
+	p.skipNewlines()
+
+	var methods []*ast.FnDecl
+	for !p.check(token.RBrace) && !p.atEnd() {
+		p.skipNewlines()
+		if p.check(token.RBrace) {
+			break
+		}
+		methods = append(methods, p.parseFnDecl(false))
+	}
+
+	p.expect(token.RBrace)
+	return &ast.TraitDecl{
+		Pub: pub, TraitPos: traitPos, Name: name,
+		TypeParams: typeParams, Methods: methods, WhereClauses: whereClauses,
+	}
+}
+
+func (p *Parser) parseTestDecl() *ast.TestDecl {
+	testPos := p.advance().Pos // consume "test" identifier
+	desc := p.expect(token.String).Literal
+	p.skipNewlines()
+	body := p.parseBlock()
+	return &ast.TestDecl{TestPos: testPos, Description: desc, Body: body}
+}
+
+func (p *Parser) parseTypeAlias(pub bool) *ast.TypeAliasDecl {
+	typePos := p.expect(token.TypeKw).Pos
+	name := p.expect(token.Ident).Literal
+	typeParams := p.parseTypeParams()
+	p.expect(token.Assign)
+	aliasType := p.parseType()
+	p.expectNewline()
+	return &ast.TypeAliasDecl{
+		Pub: pub, TypePos: typePos, Name: name,
+		TypeParams: typeParams, Alias: aliasType,
+	}
+}
+
+func (p *Parser) parseTopLevelConst(pub bool) *ast.ConstDecl {
+	pos := p.expect(token.Const).Pos
+	name := p.expectIdent().Literal
+	var typ ast.TypeExpr
+	if p.check(token.Colon) {
+		p.advance()
+		typ = p.parseType()
+	}
+	p.expect(token.Assign)
+	val := p.parseExpr()
+	p.expectNewline()
+	return &ast.ConstDecl{Pub: pub, ConstPos: pos, Name: name, Type: typ, Value: val}
+}
+
+func (p *Parser) parseTopLevelVar(pub bool) *ast.VarDecl {
+	pos := p.expect(token.Var).Pos
+	name := p.expectIdent().Literal
+	var typ ast.TypeExpr
+	if p.check(token.Colon) {
+		p.advance()
+		typ = p.parseType()
+	}
+	var val ast.Expr
+	if p.check(token.Assign) {
+		p.advance()
+		val = p.parseExpr()
+	}
+	p.expectNewline()
+	return &ast.VarDecl{Pub: pub, VarPos: pos, Name: name, Type: typ, Value: val}
+}
+
+// ============================================================
+// Types
+// ============================================================
 
 func (p *Parser) parseType() ast.TypeExpr {
 	if p.check(token.Amp) {
@@ -317,6 +564,9 @@ func (p *Parser) parseType() ast.TypeExpr {
 	}
 	if p.check(token.LBracket) {
 		return p.parseArrayOrSliceType()
+	}
+	if p.check(token.Fn) {
+		return p.parseFuncType()
 	}
 	return p.parseNamedType()
 }
@@ -332,7 +582,8 @@ func (p *Parser) parseRefType() ast.TypeExpr {
 		bracketPos := p.advance().Pos // [
 		elem := p.parseType()
 		p.expect(token.RBracket)
-		return &ast.SliceType{BracketPos: bracketPos, Elem: elem}
+		inner := &ast.SliceType{BracketPos: bracketPos, Elem: elem}
+		return &ast.RefType{RefPos: refPos, Mutable: mut, Elem: inner}
 	}
 	elem := p.parseType()
 	return &ast.RefType{RefPos: refPos, Mutable: mut, Elem: elem}
@@ -344,6 +595,25 @@ func (p *Parser) parseArrayOrSliceType() ast.TypeExpr {
 	p.expect(token.RBracket)
 	elem := p.parseType()
 	return &ast.ArrayType{BracketPos: bracketPos, Size: size, Elem: elem}
+}
+
+func (p *Parser) parseFuncType() ast.TypeExpr {
+	fnPos := p.expect(token.Fn).Pos
+	p.expect(token.LParen)
+	var params []ast.TypeExpr
+	for !p.check(token.RParen) && !p.atEnd() {
+		if len(params) > 0 {
+			p.expect(token.Comma)
+		}
+		params = append(params, p.parseType())
+	}
+	p.expect(token.RParen)
+	var ret ast.TypeExpr
+	if !p.check(token.Newline) && !p.check(token.EOF) && !p.check(token.Comma) &&
+		!p.check(token.RParen) && !p.check(token.Gt) && !p.check(token.LBrace) {
+		ret = p.parseType()
+	}
+	return &ast.FuncTypeExpr{FnPos: fnPos, Params: params, Ret: ret}
 }
 
 func (p *Parser) parseNamedType() ast.TypeExpr {
@@ -366,7 +636,9 @@ func (p *Parser) parseNamedType() ast.TypeExpr {
 	return &ast.NamedType{Name: name, NamePos: namePos}
 }
 
-// --- Statements ---
+// ============================================================
+// Statements
+// ============================================================
 
 func (p *Parser) parseStmt() ast.Stmt {
 	switch p.cur().Type {
@@ -388,6 +660,8 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return &ast.ContinueStmt{ContinuePos: pos}
 	case token.Defer:
 		return p.parseDeferStmt()
+	case token.Errdefer:
+		return p.parseErrdeferStmt()
 	default:
 		return p.parseExprOrAssignStmt()
 	}
@@ -469,12 +743,21 @@ func (p *Parser) parseDeferStmt() ast.Stmt {
 	return &ast.DeferStmt{DeferPos: pos, Call: call}
 }
 
+func (p *Parser) parseErrdeferStmt() ast.Stmt {
+	pos := p.expect(token.Errdefer).Pos
+	call := p.parseExpr()
+	p.expectNewline()
+	return &ast.ErrdeferStmt{ErrdeferPos: pos, Call: call}
+}
+
 func (p *Parser) parseExprOrAssignStmt() ast.Stmt {
 	expr := p.parseExpr()
 
-	// Check for assignment operators
+	// Check for assignment operators (including Subset 1 additions)
 	switch p.cur().Type {
-	case token.Assign, token.PlusEq, token.MinusEq, token.StarEq, token.SlashEq:
+	case token.Assign, token.PlusEq, token.MinusEq, token.StarEq, token.SlashEq,
+		token.PercentEq, token.AmpEq, token.PipeEq, token.CaretEq,
+		token.ShlEq, token.ShrEq:
 		op := p.cur().Type
 		opPos := p.advance().Pos
 		val := p.parseExpr()
@@ -485,7 +768,6 @@ func (p *Parser) parseExprOrAssignStmt() ast.Stmt {
 	// Self-delimiting expressions (if, match, block) don't need newline terminator
 	switch expr.(type) {
 	case *ast.IfExpr, *ast.MatchExpr, *ast.Block:
-		// Already consumed closing brace; newline is optional
 		if p.check(token.Newline) {
 			p.advance()
 		}
@@ -501,6 +783,7 @@ func (p *Parser) parseBlock() *ast.Block {
 
 	block := &ast.Block{LBrace: lbrace}
 	for !p.check(token.RBrace) && !p.atEnd() {
+		startPos := p.pos
 		p.skipNewlines()
 		if p.check(token.RBrace) {
 			break
@@ -509,13 +792,19 @@ func (p *Parser) parseBlock() *ast.Block {
 		if s != nil {
 			block.Stmts = append(block.Stmts, s)
 		}
+		// Stuck detection
+		if p.pos == startPos {
+			p.advance()
+		}
 	}
 
 	block.RBrace = p.expect(token.RBrace).Pos
 	return block
 }
 
-// --- Expressions (Pratt parser) ---
+// ============================================================
+// Expressions (Pratt parser)
+// ============================================================
 
 func (p *Parser) parseExpr() ast.Expr {
 	return p.parseOr()
@@ -525,9 +814,6 @@ func (p *Parser) parseOr() ast.Expr {
 	left := p.parseAnd()
 	for p.check(token.Or) {
 		opPos := p.advance().Pos
-		// Disambiguate: "or" as logical vs fallback
-		// In Vela, "or" after Option<T> is fallback, otherwise logical
-		// For simplicity in bootstrap, treat as logical operator in expressions
 		right := p.parseAnd()
 		left = &ast.BinaryExpr{Left: left, Op: token.Or, OpPos: opPos, Right: right}
 	}
@@ -609,7 +895,8 @@ func (p *Parser) parseRange() ast.Expr {
 
 func (p *Parser) parseAddSub() ast.Expr {
 	left := p.parseMulDiv()
-	for p.match(token.Plus, token.Minus) {
+	for p.match(token.Plus, token.Minus, token.PlusPercent, token.MinusPercent,
+		token.PlusPipe, token.MinusPipe) {
 		op := p.cur().Type
 		opPos := p.advance().Pos
 		right := p.parseMulDiv()
@@ -620,7 +907,7 @@ func (p *Parser) parseAddSub() ast.Expr {
 
 func (p *Parser) parseMulDiv() ast.Expr {
 	left := p.parseUnary()
-	for p.match(token.Star, token.Slash, token.Percent) {
+	for p.match(token.Star, token.Slash, token.Percent, token.StarPercent, token.StarPipe) {
 		op := p.cur().Type
 		opPos := p.advance().Pos
 		right := p.parseUnary()
@@ -649,8 +936,6 @@ func (p *Parser) parseUnary() ast.Expr {
 		opPos := p.advance().Pos
 		if p.check(token.Mut) {
 			p.advance()
-			x := p.parseUnary()
-			return &ast.UnaryExpr{Op: token.Amp, OpPos: opPos, X: x}
 		}
 		x := p.parseUnary()
 		return &ast.UnaryExpr{Op: token.Amp, OpPos: opPos, X: x}
@@ -665,8 +950,22 @@ func (p *Parser) parsePostfix() ast.Expr {
 		switch {
 		case p.check(token.Dot):
 			dot := p.advance().Pos
-			field := p.expect(token.Ident).Literal
+			field := p.expectIdent().Literal
 			expr = &ast.FieldExpr{X: expr, Field: field, Dot: dot}
+
+		case p.check(token.Lt):
+			// Possible generic args: Expr<Types>.method(...)
+			// Only try if the expression is an identifier that looks like a type
+			if ident, ok := expr.(*ast.Ident); ok && len(ident.Name) > 0 && ident.Name[0] >= 'A' && ident.Name[0] <= 'Z' {
+				saved := p.pos
+				typeArgs := p.tryParseGenericArgs()
+				if typeArgs != nil {
+					expr = &ast.CallExpr{Func: expr, TypeArgs: typeArgs}
+					continue
+				}
+				p.pos = saved
+			}
+			return expr
 
 		case p.check(token.LParen):
 			lp := p.advance().Pos
@@ -691,6 +990,10 @@ func (p *Parser) parsePostfix() ast.Expr {
 			// Check if followed by value (fallback) or nothing (propagate)
 			if p.check(token.Newline) || p.check(token.RBrace) || p.check(token.RParen) || p.check(token.EOF) {
 				expr = &ast.PropagateExpr{X: expr, QuesPos: qPos}
+			} else if p.check(token.LBrace) {
+				// ?? { block fallback }
+				blk := p.parseBlock()
+				expr = &ast.FallbackExpr{X: expr, OpPos: qPos, Default: blk}
 			} else {
 				def := p.parseExpr()
 				expr = &ast.FallbackExpr{X: expr, OpPos: qPos, Default: def}
@@ -720,6 +1023,14 @@ func (p *Parser) parsePrimary() ast.Expr {
 		t := p.advance()
 		return &ast.StringLit{Value: t.Literal, ValuePos: t.Pos, Raw: true}
 
+	case token.MultiLineString:
+		t := p.advance()
+		return &ast.StringLit{Value: t.Literal, ValuePos: t.Pos, MultiLine: true}
+
+	case token.MultiLineRawString:
+		t := p.advance()
+		return &ast.StringLit{Value: t.Literal, ValuePos: t.Pos, Raw: true, MultiLine: true}
+
 	case token.True:
 		t := p.advance()
 		return &ast.BoolLit{Value: true, ValuePos: t.Pos}
@@ -731,6 +1042,10 @@ func (p *Parser) parsePrimary() ast.Expr {
 	case token.Undefined:
 		t := p.advance()
 		return &ast.Ident{Name: "undefined", NamePos: t.Pos}
+
+	case token.Self:
+		t := p.advance()
+		return &ast.Ident{Name: "self", NamePos: t.Pos}
 
 	case token.Ident:
 		t := p.advance()
@@ -755,6 +1070,14 @@ func (p *Parser) parsePrimary() ast.Expr {
 	case token.Match:
 		return p.parseMatchExpr()
 
+	case token.Pipe:
+		return p.parseClosure()
+
+	case token.DotDotDot:
+		pos := p.advance().Pos
+		x := p.parseExpr()
+		return &ast.SpreadExpr{DotDotDotPos: pos, X: x}
+
 	default:
 		p.errorf(p.cur().Pos, "expected expression, got %s", p.cur().Type)
 		p.advance()
@@ -762,10 +1085,9 @@ func (p *Parser) parsePrimary() ast.Expr {
 	}
 }
 
-// isStructLiteral uses a simple heuristic: if the next non-newline token
+// isStructLiteral uses a heuristic: if the next non-newline token
 // after { is Ident followed by :, it's a struct literal.
 func (p *Parser) isStructLiteral() bool {
-	// Save position and look ahead
 	saved := p.pos
 	p.advance() // skip {
 	p.skipNewlines()
@@ -776,8 +1098,10 @@ func (p *Parser) isStructLiteral() bool {
 			result = true
 		}
 	}
-	// Also: empty struct literal Type{}
 	if p.check(token.RBrace) {
+		result = true
+	}
+	if p.check(token.DotDotDot) {
 		result = true
 	}
 	p.pos = saved
@@ -789,10 +1113,21 @@ func (p *Parser) parseStructLiteral(name string, namePos token.Pos) ast.Expr {
 	p.skipNewlines()
 
 	var fields []ast.FieldInit
+	var spread ast.Expr
 	for !p.check(token.RBrace) && !p.atEnd() {
 		p.skipNewlines()
 		if p.check(token.RBrace) {
 			break
+		}
+		// Spread: ...expr
+		if p.check(token.DotDotDot) {
+			p.advance()
+			spread = p.parseExpr()
+			if p.check(token.Comma) {
+				p.advance()
+			}
+			p.skipNewlines()
+			continue
 		}
 		fPos := p.cur().Pos
 		fName := p.expect(token.Ident).Literal
@@ -810,7 +1145,7 @@ func (p *Parser) parseStructLiteral(name string, namePos token.Pos) ast.Expr {
 	rb := p.expect(token.RBrace).Pos
 	return &ast.StructLiteral{
 		TypeName: name, TypePos: namePos,
-		LBrace: lb, Fields: fields, RBrace: rb,
+		LBrace: lb, Fields: fields, Spread: spread, RBrace: rb,
 	}
 }
 
@@ -866,8 +1201,28 @@ func (p *Parser) parseMatchExpr() ast.Expr {
 		var body ast.Node
 		if p.check(token.LBrace) {
 			body = p.parseBlock()
+		} else if p.check(token.Return) {
+			// return statement in match arm
+			retPos := p.advance().Pos
+			var val ast.Expr
+			if !p.check(token.Newline) && !p.check(token.RBrace) && !p.check(token.EOF) {
+				val = p.parseExpr()
+			}
+			body = &ast.ReturnStmt{ReturnPos: retPos, Value: val}
 		} else {
-			body = p.parseExpr()
+			expr := p.parseExpr()
+			// Check for assignment in match arm body
+			switch p.cur().Type {
+			case token.Assign, token.PlusEq, token.MinusEq, token.StarEq, token.SlashEq,
+				token.PercentEq, token.AmpEq, token.PipeEq, token.CaretEq,
+				token.ShlEq, token.ShrEq:
+				op := p.cur().Type
+				opPos := p.advance().Pos
+				val := p.parseExpr()
+				body = &ast.AssignStmt{Target: expr, Op: op, OpPos: opPos, Value: val}
+			default:
+				body = expr
+			}
 		}
 		arms = append(arms, ast.MatchArm{Pattern: pattern, ArrowPos: arrowPos, Body: body})
 		p.expectNewline()
@@ -875,4 +1230,60 @@ func (p *Parser) parseMatchExpr() ast.Expr {
 
 	p.expect(token.RBrace)
 	return &ast.MatchExpr{MatchPos: matchPos, Subject: subject, Arms: arms}
+}
+
+func (p *Parser) parseClosure() ast.Expr {
+	pipePos := p.expect(token.Pipe).Pos
+	var params []ast.ClosureParam
+	for !p.check(token.Pipe) && !p.atEnd() {
+		if len(params) > 0 {
+			p.expect(token.Comma)
+		}
+		namePos := p.cur().Pos
+		name := p.expect(token.Ident).Literal
+		var typ ast.TypeExpr
+		if p.check(token.Colon) {
+			p.advance()
+			typ = p.parseType()
+		}
+		params = append(params, ast.ClosureParam{Name: name, NamePos: namePos, Type: typ})
+	}
+	p.expect(token.Pipe)
+
+	body := p.parseExpr()
+	return &ast.ClosureExpr{PipePos: pipePos, Params: params, Body: body}
+}
+
+// tryParseGenericArgs tries to parse <Type, Type, ...>.
+// Returns the type args on success, nil on failure (restoring position).
+func (p *Parser) tryParseGenericArgs() []ast.TypeExpr {
+	if !p.check(token.Lt) {
+		return nil
+	}
+	saved := p.pos
+	savedErrors := len(p.errors)
+	p.advance() // skip <
+
+	var args []ast.TypeExpr
+	for !p.check(token.Gt) && !p.atEnd() {
+		if len(args) > 0 {
+			if !p.check(token.Comma) {
+				// Not a valid generic arg list
+				p.pos = saved
+				p.errors = p.errors[:savedErrors]
+				return nil
+			}
+			p.advance()
+		}
+		args = append(args, p.parseType())
+	}
+	if !p.check(token.Gt) {
+		p.pos = saved
+		p.errors = p.errors[:savedErrors]
+		return nil
+	}
+	p.advance() // skip >
+	// Discard any errors that were generated during the trial parse
+	p.errors = p.errors[:savedErrors]
+	return args
 }

@@ -44,6 +44,14 @@ const (
 	Mut
 	Impl
 
+	// Keywords — Subset 1 additions
+	Errdefer
+	Test
+	Trait
+	Self
+	TypeKw
+	Where
+
 	// Delimiters
 	LParen
 	RParen
@@ -56,6 +64,8 @@ const (
 	Colon
 	Arrow
 	FatArrow
+	DotDotDot
+	Semicolon
 
 	// Operators
 	Assign
@@ -80,10 +90,27 @@ const (
 	MinusEq
 	StarEq
 	SlashEq
+	PercentEq
+	AmpEq
+	PipeEq
+	CaretEq
+	ShlEq
+	ShrEq
 	Question2
 	DotDot
 	DotDotEq
-	Semicolon
+
+	// Wrapping/Saturating arithmetic (Subset 1 — DEC-029)
+	PlusPercent
+	MinusPercent
+	StarPercent
+	PlusPipe
+	MinusPipe
+	StarPipe
+
+	// Multiline string literals
+	MultiLineString
+	MultiLineRawString
 )
 
 var tokenNames = map[Type]string{
@@ -91,11 +118,13 @@ var tokenNames = map[Type]string{
 	EOF:     "EOF",
 	Newline: "Newline",
 
-	Ident:     "Ident",
-	Int:       "Int",
-	Float:     "Float",
-	String:    "String",
-	RawString: "RawString",
+	Ident:              "Ident",
+	Int:                "Int",
+	Float:              "Float",
+	String:             "String",
+	RawString:          "RawString",
+	MultiLineString:    "MultiLineString",
+	MultiLineRawString: "MultiLineRawString",
 
 	Fn:        "fn",
 	Const:     "const",
@@ -121,45 +150,64 @@ var tokenNames = map[Type]string{
 	Undefined: "undefined",
 	Mut:       "mut",
 	Impl:      "impl",
+	Errdefer:  "errdefer",
+	Test:      "test",
+	Trait:     "trait",
+	Self:      "self",
+	TypeKw:    "type",
+	Where:     "where",
 
-	LParen:   "(",
-	RParen:   ")",
-	LBrace:   "{",
-	RBrace:   "}",
-	LBracket: "[",
-	RBracket: "]",
-	Comma:    ",",
-	Dot:      ".",
-	Colon:    ":",
-	Arrow:    "->",
-	FatArrow: "=>",
-
-	Assign:    "=",
-	Eq:        "==",
-	NotEq:     "!=",
-	Lt:        "<",
-	Gt:        ">",
-	LtEq:      "<=",
-	GtEq:      ">=",
-	Plus:      "+",
-	Minus:     "-",
-	Star:      "*",
-	Slash:     "/",
-	Percent:   "%",
-	Amp:       "&",
-	Pipe:      "|",
-	Caret:     "^",
-	Tilde:     "~",
-	Shl:       "<<",
-	Shr:       ">>",
-	PlusEq:    "+=",
-	MinusEq:   "-=",
-	StarEq:    "*=",
-	SlashEq:   "/=",
-	Question2: "??",
-	DotDot:    "..",
-	DotDotEq:  "..=",
+	LParen:    "(",
+	RParen:    ")",
+	LBrace:    "{",
+	RBrace:    "}",
+	LBracket:  "[",
+	RBracket:  "]",
+	Comma:     ",",
+	Dot:       ".",
+	Colon:     ":",
+	Arrow:     "->",
+	FatArrow:  "=>",
+	DotDotDot: "...",
 	Semicolon: ";",
+
+	Assign:       "=",
+	Eq:           "==",
+	NotEq:        "!=",
+	Lt:           "<",
+	Gt:           ">",
+	LtEq:         "<=",
+	GtEq:         ">=",
+	Plus:         "+",
+	Minus:        "-",
+	Star:         "*",
+	Slash:        "/",
+	Percent:      "%",
+	Amp:          "&",
+	Pipe:         "|",
+	Caret:        "^",
+	Tilde:        "~",
+	Shl:          "<<",
+	Shr:          ">>",
+	PlusEq:       "+=",
+	MinusEq:      "-=",
+	StarEq:       "*=",
+	SlashEq:      "/=",
+	PercentEq:    "%=",
+	AmpEq:        "&=",
+	PipeEq:       "|=",
+	CaretEq:      "^=",
+	ShlEq:        "<<=",
+	ShrEq:        ">>=",
+	Question2:    "??",
+	DotDot:       "..",
+	DotDotEq:     "..=",
+	PlusPercent:  "+%",
+	MinusPercent: "-%",
+	StarPercent:  "*%",
+	PlusPipe:     "+|",
+	MinusPipe:    "-|",
+	StarPipe:     "*|",
 }
 
 // String returns the name of the token type.
@@ -196,6 +244,10 @@ var Keywords = map[string]Type{
 	"undefined": Undefined,
 	"mut":       Mut,
 	"impl":      Impl,
+	"errdefer":  Errdefer,
+	"trait":     Trait,
+	"self":      Self,
+	"type":      TypeKw,
 }
 
 // LookupIdent checks if an identifier is a keyword.
@@ -232,4 +284,17 @@ type Token struct {
 // String formats the token for debugging.
 func (t Token) String() string {
 	return fmt.Sprintf("%s(%q at %s)", t.Type, t.Literal, t.Pos)
+}
+
+// IsIdent returns true if the token is an identifier or a contextual keyword
+// that can be used as an identifier in some positions.
+func (t Token) IsIdent() bool {
+	return t.Type == Ident
+}
+
+// IsIdentOrKeyword returns true if the token is an Ident or a keyword that is
+// contextual (test, where). Used where identifiers are expected but contextual
+// keywords should also be accepted.
+func (t Token) IsIdentOrKeyword() bool {
+	return t.Type == Ident || t.Type == Test || t.Type == Where
 }
