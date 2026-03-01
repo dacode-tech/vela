@@ -1,4 +1,4 @@
-// ast.vl — Abstract Syntax Tree nodes for Vela Subset 1
+// ast/ast.vl — Abstract Syntax Tree nodes for Vela Subset 1
 // Covers all Subset 0 constructs plus Subset 1 additions:
 //   - User-defined generics, trait declarations, test blocks,
 //     errdefer, closures, struct embedding, field defaults, spread,

@@ -1,0 +1,91 @@
+// parser/type_expr.vl — Parse type expressions for Vela Subset 1
+// Handles: named types, generic types, reference types, slice/array types,
+// function types.
+
+use token { TokenKind }
+use ast {
+    TypeExpr,
+    NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr, ArrayTypeExpr, FuncTypeExpr,
+}
+use parser { Parser }
+
+// Extension methods on Parser for type expression parsing.
+impl Parser {
+
+    fn parse_type(self: &mut Parser) TypeExpr {
+        if self.check(TokenKind.Amp) {
+            return self.parse_ref_type()
+        }
+        if self.check(TokenKind.LBracket) {
+            return self.parse_array_or_slice_type()
+        }
+        if self.check(TokenKind.KwFn) {
+            return self.parse_func_type()
+        }
+        return self.parse_named_type()
+    }
+
+    fn parse_ref_type(self: &mut Parser) TypeExpr {
+        const ref_pos = self.advance().pos // &
+        var mutable = false
+        if self.check(TokenKind.KwMut) {
+            mutable = true
+            self.advance()
+        }
+        if self.check(TokenKind.LBracket) {
+            const bracket_pos = self.advance().pos
+            const elem = self.parse_type()
+            self.expect(TokenKind.RBracket)
+            return TypeExpr.Slice(SliceTypeExpr{ pos: bracket_pos, elem: elem })
+        }
+        const elem = self.parse_type()
+        return TypeExpr.Ref(RefTypeExpr{ pos: ref_pos, mutable: mutable, elem: elem })
+    }
+
+    fn parse_array_or_slice_type(self: &mut Parser) TypeExpr {
+        const bracket_pos = self.advance().pos // [
+        const size = self.parse_expr()
+        self.expect(TokenKind.RBracket)
+        const elem = self.parse_type()
+        return TypeExpr.Array(ArrayTypeExpr{ pos: bracket_pos, size: size, elem: elem })
+    }
+
+    fn parse_func_type(self: &mut Parser) TypeExpr {
+        const fn_pos = self.expect(TokenKind.KwFn).pos
+        self.expect(TokenKind.LParen)
+        var params = List<TypeExpr>.new()
+        for not self.check(TokenKind.RParen) and not self.at_end() {
+            if params.len() > 0 {
+                self.expect(TokenKind.Comma)
+            }
+            params.push(self.parse_type())
+        }
+        self.expect(TokenKind.RParen)
+        var ret = TypeExpr.Named(NamedTypeExpr{ name: "void", pos: fn_pos })
+        if not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) and not self.check(TokenKind.Comma) and not self.check(TokenKind.RParen) and not self.check(TokenKind.Gt) {
+            ret = self.parse_type()
+        }
+        return TypeExpr.Func(FuncTypeExpr{ pos: fn_pos, params: params, ret: ret })
+    }
+
+    fn parse_named_type(self: &mut Parser) TypeExpr {
+        const name_pos = self.cur().pos
+        const name = self.expect(TokenKind.Ident).lexeme
+
+        // Generic type: Type<Arg1, Arg2>
+        if self.check(TokenKind.Lt) {
+            self.advance()
+            var args = List<TypeExpr>.new()
+            for not self.check(TokenKind.Gt) and not self.at_end() {
+                if args.len() > 0 {
+                    self.expect(TokenKind.Comma)
+                }
+                args.push(self.parse_type())
+            }
+            self.expect(TokenKind.Gt)
+            return TypeExpr.Generic(GenericTypeExpr{ name: name, pos: name_pos, type_args: args })
+        }
+
+        return TypeExpr.Named(NamedTypeExpr{ name: name, pos: name_pos })
+    }
+}

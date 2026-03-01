@@ -1,0 +1,231 @@
+// parser/parser.vl — Parser struct, entry point, token access, and utilities
+// Recursive descent parser for Vela Subset 1. The main Parser struct and
+// shared infrastructure live here; declaration, statement, expression, and
+// type parsing are in sibling files (decl.vl, stmt.vl, expr.vl, type_expr.vl).
+
+use token { Token, TokenKind, Pos, token_name }
+use ast {
+    File, Decl, Block, Stmt,
+    FnDecl, TypeParam, WhereClause, Param,
+}
+use lexer { Lexer }
+
+pub struct Parser {
+    tokens: List<Token>
+    pos: u32
+    errors: List<string>
+
+    pub fn new(source: string, filename: string) Parser {
+        var lex = Lexer.new(source, filename)
+        const tokens = lex.tokenize()
+        return Parser{
+            tokens: tokens,
+            pos: 0,
+            errors: List<string>.new(),
+        }
+    }
+
+    // parse_file parses a complete Vela source file.
+    pub fn parse_file(self: &mut Parser, filename: string) File {
+        var file = File{ filename: filename, decls: List<Decl>.new() }
+        for not self.at_end() {
+            self.skip_newlines()
+            if self.at_end() {
+                break
+            }
+            const d = self.parse_decl()
+            file.decls.push(d)
+        }
+        return file
+    }
+
+    pub fn get_errors(self: &Parser) List<string> {
+        return self.errors
+    }
+
+    // ============================================================
+    // Token access
+    // ============================================================
+
+    fn cur(self: &Parser) Token {
+        if self.pos >= self.tokens.len() {
+            return Token.new(TokenKind.EOF, "", Pos.new("", 0, 0, 0))
+        }
+        return self.tokens[self.pos]
+    }
+
+    fn peek(self: &Parser) Token {
+        var next = self.pos + 1
+        for next < self.tokens.len() and self.tokens[next].kind == TokenKind.Newline {
+            next += 1
+        }
+        if next >= self.tokens.len() {
+            return Token.new(TokenKind.EOF, "", Pos.new("", 0, 0, 0))
+        }
+        return self.tokens[next]
+    }
+
+    fn advance(self: &mut Parser) Token {
+        const t = self.cur()
+        if self.pos < self.tokens.len() {
+            self.pos += 1
+        }
+        return t
+    }
+
+    fn expect(self: &mut Parser, kind: TokenKind) Token {
+        const t = self.cur()
+        if t.kind != kind {
+            self.error(t.pos, "expected {token_name(kind)}, got {token_name(t.kind)}")
+            return t
+        }
+        return self.advance()
+    }
+
+    fn check(self: &Parser, kind: TokenKind) bool {
+        return self.cur().kind == kind
+    }
+
+    fn match_any(self: &Parser, k1: TokenKind, k2: TokenKind) bool {
+        return self.cur().kind == k1 or self.cur().kind == k2
+    }
+
+    fn at_end(self: &Parser) bool {
+        return self.cur().kind == TokenKind.EOF
+    }
+
+    fn skip_newlines(self: &mut Parser) void {
+        for self.cur().kind == TokenKind.Newline {
+            self.advance()
+        }
+    }
+
+    fn expect_newline(self: &mut Parser) void {
+        if self.check(TokenKind.Newline) or self.check(TokenKind.EOF) or self.check(TokenKind.RBrace) {
+            if self.check(TokenKind.Newline) {
+                self.advance()
+            }
+            return
+        }
+        self.error(self.cur().pos, "expected newline or '}', got {token_name(self.cur().kind)}")
+    }
+
+    fn error(self: &mut Parser, pos: Pos, msg: string) void {
+        self.errors.push("{pos.format()}: {msg}")
+    }
+
+    // ============================================================
+    // Block parsing (shared by decl, stmt, expr)
+    // ============================================================
+
+    fn parse_block(self: &mut Parser) Block {
+        const lb = self.expect(TokenKind.LBrace).pos
+        self.skip_newlines()
+
+        var stmts = List<Stmt>.new()
+        for not self.check(TokenKind.RBrace) and not self.at_end() {
+            self.skip_newlines()
+            if self.check(TokenKind.RBrace) {
+                break
+            }
+            stmts.push(self.parse_stmt())
+        }
+
+        const rb = self.expect(TokenKind.RBrace).pos
+        return Block{ lb_pos: lb, stmts: stmts, rb_pos: rb }
+    }
+
+    // ============================================================
+    // Shared parsing helpers
+    // ============================================================
+
+    fn parse_type_params(self: &mut Parser) List<TypeParam> {
+        var params = List<TypeParam>.new()
+        if not self.check(TokenKind.Lt) {
+            return params
+        }
+        self.advance() // <
+        for not self.check(TokenKind.Gt) and not self.at_end() {
+            if params.len() > 0 {
+                self.expect(TokenKind.Comma)
+            }
+            const name_pos = self.cur().pos
+            const name = self.expect(TokenKind.Ident).lexeme
+            var bounds = List<TypeExpr>.new()
+            if self.check(TokenKind.Colon) {
+                self.advance()
+                bounds.push(self.parse_type())
+                for self.check(TokenKind.Plus) {
+                    self.advance()
+                    bounds.push(self.parse_type())
+                }
+            }
+            params.push(TypeParam{ name: name, pos: name_pos, bounds: bounds })
+        }
+        self.expect(TokenKind.Gt)
+        return params
+    }
+
+    fn parse_where_clauses(self: &mut Parser) List<WhereClause> {
+        var clauses = List<WhereClause>.new()
+        self.expect(TokenKind.KwWhere)
+        for true {
+            const tp = self.cur().pos
+            const tname = self.expect(TokenKind.Ident).lexeme
+            self.expect(TokenKind.Colon)
+            var bounds = List<TypeExpr>.new()
+            bounds.push(self.parse_type())
+            for self.check(TokenKind.Plus) {
+                self.advance()
+                bounds.push(self.parse_type())
+            }
+            clauses.push(WhereClause{ type_name: tname, pos: tp, bounds: bounds })
+            if not self.check(TokenKind.Comma) {
+                break
+            }
+            self.advance()
+        }
+        return clauses
+    }
+
+    fn parse_params(self: &mut Parser) List<Param> {
+        var params = List<Param>.new()
+        for not self.check(TokenKind.RParen) and not self.at_end() {
+            if params.len() > 0 {
+                self.expect(TokenKind.Comma)
+            }
+            const name_pos = self.cur().pos
+
+            // Handle 'self' parameter
+            if self.check(TokenKind.KwSelf) {
+                const self_tok = self.advance()
+                params.push(Param{
+                    name: "self",
+                    pos: name_pos,
+                    type_expr: TypeExpr.Named(NamedTypeExpr{ name: "Self", pos: name_pos }),
+                    default_value: Option<Expr>.None,
+                })
+                continue
+            }
+
+            const name = self.expect(TokenKind.Ident).lexeme
+            self.expect(TokenKind.Colon)
+            const typ = self.parse_type()
+
+            // Optional default value (Subset 1)
+            var default_val = Option<Expr>.None
+            if self.check(TokenKind.Assign) {
+                self.advance()
+                default_val = Option<Expr>.Some(self.parse_expr())
+            }
+
+            params.push(Param{
+                name: name,
+                pos: name_pos,
+                type_expr: typ,
+                default_value: default_val,
+            })
+        }
+        return params
+    }
+}

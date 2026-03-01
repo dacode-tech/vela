@@ -1,0 +1,105 @@
+// checker/decl.vl — Type-check declarations for Vela Subset 1
+// Handles: function declarations, impl blocks, test blocks.
+
+use token { Pos }
+use ast {
+    FnDecl, ImplDecl, TestDecl, TypeParam,
+}
+use types {
+    Type, TypeParamInfo,
+    type_name, TYPE_VOID,
+}
+use checker { Checker, Scope, Symbol, ImplRecord }
+
+// Extension methods on Checker for declaration checking.
+impl Checker {
+
+    fn check_fn_decl(self: &mut Checker, d: &FnDecl) void {
+        var child = Scope.new(Option<&Scope>.Some(&self.scope))
+
+        // Register type parameters in scope
+        for tp in d.type_params {
+            var bounds = List<Type>.new()
+            for b in tp.bounds {
+                bounds.push(self.resolve_type(&b))
+            }
+            child.define(tp.name, Symbol{
+                name: tp.name,
+                typ: Type.TypeParam(TypeParamInfo{ name: tp.name, bounds: bounds }),
+                mutable: false,
+            })
+        }
+
+        // Register parameters
+        for p in d.params {
+            const pt = self.resolve_type(&p.type_expr)
+            child.define(p.name, Symbol{ name: p.name, typ: pt, mutable: false })
+        }
+
+        var ret = TYPE_VOID
+        match d.ret_type {
+            Option.Some(rt) => ret = self.resolve_type(&rt)
+            Option.None => {}
+        }
+
+        const saved_scope = self.scope
+        const saved_ret = self.ret_type
+        self.scope = child
+        self.ret_type = ret
+
+        match d.body {
+            Option.Some(body) => self.check_block(&body)
+            Option.None => {} // abstract method (trait declaration)
+        }
+
+        self.scope = saved_scope
+        self.ret_type = saved_ret
+    }
+
+    fn check_impl_decl(self: &mut Checker, d: &ImplDecl) void {
+        const found = self.types.get(d.type_name)
+        match found {
+            Option.None => {
+                self.error(d.pos, "unknown type '{d.type_name}' in impl")
+                return
+            }
+            Option.Some(_) => {}
+        }
+
+        // Check trait conformance
+        match d.trait_name {
+            Option.Some(tname) => {
+                const trait_found = self.traits.get(tname)
+                match trait_found {
+                    Option.None => self.error(d.pos, "unknown trait '{tname}'")
+                    Option.Some(_) => {}
+                }
+            }
+            Option.None => {}
+        }
+
+        // Record impl for later use
+        self.impls.push(ImplRecord{
+            type_name: d.type_name,
+            trait_name: d.trait_name,
+        })
+
+        for m in d.methods {
+            self.check_fn_decl(&m)
+        }
+    }
+
+    fn check_test_decl(self: &mut Checker, d: &TestDecl) void {
+        // Test blocks are checked like function bodies with void return type
+        var child = Scope.new(Option<&Scope>.Some(&self.scope))
+        const saved_scope = self.scope
+        const saved_ret = self.ret_type
+        self.scope = child
+        self.ret_type = TYPE_VOID
+
+        self.check_block(&d.body)
+
+        self.scope = saved_scope
+        self.ret_type = saved_ret
+    }
+}

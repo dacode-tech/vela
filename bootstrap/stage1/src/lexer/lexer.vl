@@ -1,4 +1,4 @@
-// lexer.vl — Lexer for Vela Subset 1
+// lexer/lexer.vl — Lexer core for Vela Subset 1
 // Tokenizes Vela source code into a stream of tokens.
 // Supports all Subset 0 features plus Subset 1 additions:
 //   - Multi-line strings (""" ... """)
@@ -511,92 +511,6 @@ pub struct Lexer {
             return self.make_token(TokenKind.FloatLit, lit, start_pos)
         }
         return self.make_token(TokenKind.IntLit, lit, start_pos)
-    }
-
-    fn scan_string(self: &mut Lexer, start_pos: Pos) Token {
-        self.advance() // opening "
-        const start = self.pos
-        for self.ch != 34 {
-            if self.ch == -1 or self.ch == 10 {
-                return self.make_token(TokenKind.Illegal, self.source.slice(start, self.pos), start_pos)
-            }
-            if self.ch == 92 { // backslash
-                self.advance() // skip escaped char
-            }
-            self.advance()
-        }
-        const lit = self.source.slice(start, self.pos)
-        self.advance() // closing "
-        return self.make_token(TokenKind.StringLit, lit, start_pos)
-    }
-
-    fn scan_raw_string(self: &mut Lexer, start_pos: Pos) Token {
-        // 'r' already consumed, we're at opening "
-        self.advance() // opening "
-        const start = self.pos
-        for self.ch != 34 {
-            if self.ch == -1 or self.ch == 10 {
-                return self.make_token(TokenKind.Illegal, self.source.slice(start, self.pos), start_pos)
-            }
-            self.advance()
-        }
-        const lit = self.source.slice(start, self.pos)
-        self.advance() // closing "
-        return self.make_token(TokenKind.RawStringLit, lit, start_pos)
-    }
-
-    // scan_multi_line_string handles """...""" strings (Subset 1 — DEC-041)
-    fn scan_multi_line_string(self: &mut Lexer, start_pos: Pos) Token {
-        self.advance() // "
-        self.advance() // "
-        self.advance() // "
-        const start = self.pos
-        for true {
-            if self.ch == -1 {
-                return self.make_token(TokenKind.Illegal, self.source.slice(start, self.pos), start_pos)
-            }
-            if self.ch == 34 and self.peek() == 34 and self.peek2() == 34 {
-                const lit = self.source.slice(start, self.pos)
-                self.advance() // "
-                self.advance() // "
-                self.advance() // "
-                return self.make_token(TokenKind.MultiLineStringLit, lit, start_pos)
-            }
-            if self.ch == 10 {
-                self.line += 1
-                self.col = 0
-            }
-            self.advance()
-        }
-        // unreachable
-        return self.make_token(TokenKind.Illegal, "", start_pos)
-    }
-
-    // scan_multi_line_raw_string handles r"""...""" strings (Subset 1)
-    fn scan_multi_line_raw_string(self: &mut Lexer, start_pos: Pos) Token {
-        // 'r' already consumed, we're at """
-        self.advance() // "
-        self.advance() // "
-        self.advance() // "
-        const start = self.pos
-        for true {
-            if self.ch == -1 {
-                return self.make_token(TokenKind.Illegal, self.source.slice(start, self.pos), start_pos)
-            }
-            if self.ch == 34 and self.peek() == 34 and self.peek2() == 34 {
-                const lit = self.source.slice(start, self.pos)
-                self.advance() // "
-                self.advance() // "
-                self.advance() // "
-                return self.make_token(TokenKind.MultiLineRawStringLit, lit, start_pos)
-            }
-            if self.ch == 10 {
-                self.line += 1
-                self.col = 0
-            }
-            self.advance()
-        }
-        return self.make_token(TokenKind.Illegal, "", start_pos)
     }
 }
 

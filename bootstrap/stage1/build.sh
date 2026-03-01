@@ -47,15 +47,43 @@ fi
 # Create build directory
 mkdir -p "$BUILD_DIR"
 
-# Source files in compilation order (dependencies first)
+# Source files in compilation order (dependencies first).
+# Each entry is "subdir/basename" relative to $SRC_DIR.
+# Modules within a phase are ordered so the core struct file comes first.
 SOURCES=(
-    "token"
-    "lexer"
-    "ast"
-    "parser"
-    "types"
-    "checker"
-    "codegen"
+    # --- token ---
+    "token/token"
+
+    # --- ast ---
+    "ast/ast"
+
+    # --- types ---
+    "types/types"
+
+    # --- lexer ---
+    "lexer/lexer"
+    "lexer/string"
+
+    # --- parser ---
+    "parser/parser"
+    "parser/type_expr"
+    "parser/decl"
+    "parser/stmt"
+    "parser/expr"
+
+    # --- checker ---
+    "checker/checker"
+    "checker/decl"
+    "checker/stmt"
+    "checker/expr"
+
+    # --- codegen ---
+    "codegen/codegen"
+    "codegen/decl"
+    "codegen/stmt"
+    "codegen/expr"
+
+    # --- driver ---
     "main"
 )
 
@@ -63,23 +91,26 @@ SOURCES=(
 info "Compiling Vela sources to LLVM IR..."
 for mod in "${SOURCES[@]}"; do
     src="$SRC_DIR/${mod}.vl"
-    ll="$BUILD_DIR/${mod}.ll"
+    # Flatten subdir/file to subdir_file to avoid collisions in build/
+    flat="${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
 
     if [ ! -f "$src" ]; then
         error "Source file not found: $src"
     fi
 
-    info "  velac0: ${mod}.vl → ${mod}.ll"
+    info "  velac0: ${mod}.vl → ${flat}.ll"
     "$VELAC0" "$src" -o "$ll" --emit llvm-ir
 done
 
 # Step 2: Compile each .ll to .o using llc
 info "Assembling LLVM IR to object files..."
 for mod in "${SOURCES[@]}"; do
-    ll="$BUILD_DIR/${mod}.ll"
-    obj="$BUILD_DIR/${mod}.o"
+    flat="${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+    obj="$BUILD_DIR/${flat}.o"
 
-    info "  llc: ${mod}.ll → ${mod}.o"
+    info "  llc: ${flat}.ll → ${flat}.o"
     llc -filetype=obj -relocation-model=pic "$ll" -o "$obj"
 done
 
@@ -87,7 +118,8 @@ done
 info "Linking velac1..."
 OBJECTS=()
 for mod in "${SOURCES[@]}"; do
-    OBJECTS+=("$BUILD_DIR/${mod}.o")
+    flat="${mod//\//_}"
+    OBJECTS+=("$BUILD_DIR/${flat}.o")
 done
 
 clang "${OBJECTS[@]}" -o "$OUTPUT" -lc

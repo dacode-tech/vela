@@ -1,4 +1,4 @@
-// types.vl — Type definitions for Vela Subset 1 type system
+// types/types.vl — Type definitions for Vela Subset 1 type system
 // Defines the internal type representation used by the type checker.
 
 // Type is the internal representation of a Vela type.

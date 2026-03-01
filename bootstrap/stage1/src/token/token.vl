@@ -1,4 +1,4 @@
-// token.vl — Token types and source position for velac1
+// token/token.vl — Token types and source position for velac1
 // This module defines the complete token set for Vela Subset 1.
 
 // Pos represents a source position.

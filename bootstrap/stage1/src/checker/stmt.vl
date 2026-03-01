@@ -1,0 +1,151 @@
+// checker/stmt.vl — Type-check statements for Vela Subset 1
+// Handles: blocks, return, var/const decl, assignment, for, break, continue,
+// defer, errdefer.
+
+use token { Pos, TokenKind }
+use ast {
+    Stmt, Expr, Block,
+    ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    ForStmt, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+    IdentExpr,
+}
+use types {
+    Type,
+    type_name, compatible,
+    TYPE_I64, TYPE_VOID,
+}
+use checker { Checker, Scope, Symbol }
+
+// Extension methods on Checker for statement checking.
+impl Checker {
+
+    fn check_block(self: &mut Checker, b: &Block) void {
+        for s in b.stmts {
+            self.check_stmt(&s)
+        }
+    }
+
+    fn check_stmt(self: &mut Checker, s: &Stmt) void {
+        match s {
+            Stmt.Expr(es) => {
+                self.check_expr(&es.expr)
+            }
+            Stmt.Return(rs) => {
+                match rs.value {
+                    Option.Some(v) => {
+                        const vt = self.check_expr(&v)
+                        if not compatible(&self.ret_type, &vt) {
+                            self.error(rs.pos, "return type mismatch: expected {type_name(&self.ret_type)}, got {type_name(&vt)}")
+                        }
+                    }
+                    Option.None => {}
+                }
+            }
+            Stmt.VarDecl(vd) => {
+                var decl_type = TYPE_VOID
+                match vd.type_expr {
+                    Option.Some(te) => decl_type = self.resolve_type(&te)
+                    Option.None => {}
+                }
+                match vd.value {
+                    Option.Some(val) => {
+                        const val_type = self.check_expr(&val)
+                        match vd.type_expr {
+                            Option.Some(_) => {
+                                if not compatible(&decl_type, &val_type) {
+                                    self.error(vd.pos, "type mismatch in var '{vd.name}': {type_name(&decl_type)} vs {type_name(&val_type)}")
+                                }
+                            }
+                            Option.None => decl_type = val_type
+                        }
+                    }
+                    Option.None => {}
+                }
+                self.scope.define(vd.name, Symbol{ name: vd.name, typ: decl_type, mutable: true })
+            }
+            Stmt.ConstDecl(cd) => {
+                var decl_type = TYPE_VOID
+                match cd.type_expr {
+                    Option.Some(te) => decl_type = self.resolve_type(&te)
+                    Option.None => {}
+                }
+                const val_type = self.check_expr(&cd.value)
+                match cd.type_expr {
+                    Option.Some(_) => {
+                        if not compatible(&decl_type, &val_type) {
+                            self.error(cd.pos, "type mismatch in const '{cd.name}': {type_name(&decl_type)} vs {type_name(&val_type)}")
+                        }
+                    }
+                    Option.None => decl_type = val_type
+                }
+                self.scope.define(cd.name, Symbol{ name: cd.name, typ: decl_type, mutable: false })
+            }
+            Stmt.Assign(a) => {
+                self.check_expr(&a.target)
+                self.check_expr(&a.value)
+                // Check mutability
+                match a.target {
+                    Expr.Ident(id) => {
+                        const sym = self.scope.lookup(id.name)
+                        match sym {
+                            Option.Some(s) => {
+                                if not s.mutable {
+                                    self.error(a.op_pos, "cannot assign to immutable variable '{id.name}'")
+                                }
+                            }
+                            Option.None => {}
+                        }
+                    }
+                    _ => {} // field/index assignment checked elsewhere
+                }
+            }
+            Stmt.For(fs) => {
+                var child = Scope.new(Option<&Scope>.Some(&self.scope))
+                const saved_scope = self.scope
+                const saved_loop = self.in_loop
+                self.scope = child
+                self.in_loop = true
+
+                match fs.iter {
+                    Option.Some(iter) => {
+                        self.check_expr(&iter.expr)
+                        self.scope.define(iter.name, Symbol{ name: iter.name, typ: TYPE_VOID, mutable: false })
+                    }
+                    Option.None => {}
+                }
+                match fs.range {
+                    Option.Some(r) => {
+                        self.check_expr(&r.start)
+                        self.check_expr(&r.end)
+                        self.scope.define(r.name, Symbol{ name: r.name, typ: TYPE_I64, mutable: false })
+                    }
+                    Option.None => {}
+                }
+                match fs.cond {
+                    Option.Some(c) => self.check_expr(&c)
+                    Option.None => {}
+                }
+                self.check_block(&fs.body)
+
+                self.scope = saved_scope
+                self.in_loop = saved_loop
+            }
+            Stmt.Break(bs) => {
+                if not self.in_loop {
+                    self.error(bs.pos, "break outside of loop")
+                }
+            }
+            Stmt.Continue(cs) => {
+                if not self.in_loop {
+                    self.error(cs.pos, "continue outside of loop")
+                }
+            }
+            Stmt.Defer(ds) => {
+                self.check_expr(&ds.call)
+            }
+            Stmt.Errdefer(eds) => {
+                self.check_expr(&eds.call)
+            }
+        }
+    }
+}

@@ -1,0 +1,323 @@
+// codegen/codegen.vl — LLVM IR emitter struct, entry point, type emission, helpers
+// Generates LLVM IR as text from a type-checked AST. Function, statement,
+// and expression emission are in sibling files (decl.vl, stmt.vl, expr.vl).
+
+use token { TokenKind }
+use ast {
+    File, Decl, TypeExpr, Block,
+    StructDecl, EnumDecl,
+    NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr, ArrayTypeExpr, FuncTypeExpr,
+}
+use types {
+    Type, PrimType, RefTypeInfo, StructTypeInfo, EnumTypeInfo,
+    FuncTypeInfo, GenericInstInfo, TraitTypeInfo,
+    type_name, TYPE_VOID,
+}
+use checker { Checker }
+
+// LocalVar tracks an LLVM register for a local variable.
+pub struct LocalVar {
+    reg: string
+    ll_type: string
+    mutable: bool
+}
+
+// EmitScope is a scope for tracking local variables during IR emission.
+pub struct EmitScope {
+    parent: Option<&EmitScope>
+    vars: Map<string, LocalVar>
+
+    pub fn new(parent: Option<&EmitScope>) EmitScope {
+        return EmitScope{ parent: parent, vars: Map<string, LocalVar>.new() }
+    }
+
+    pub fn lookup(self: &EmitScope, name: string) Option<LocalVar> {
+        const found = self.vars.get(name)
+        match found {
+            Option.Some(v) => return Option<LocalVar>.Some(v)
+            Option.None => {
+                match self.parent {
+                    Option.Some(p) => return p.lookup(name)
+                    Option.None => return Option<LocalVar>.None
+                }
+            }
+        }
+    }
+}
+
+// StringConst holds a string constant for the global section.
+pub struct StringConst {
+    id: string
+    value: string
+    escaped: string
+    len: u32
+}
+
+// Emitter generates LLVM IR text from a typed AST.
+pub struct Emitter {
+    buf: List<string>
+    reg_count: u32
+    label_count: u32
+    string_count: u32
+    scope: EmitScope
+    string_consts: List<StringConst>
+    target_triple: string
+    test_names: List<string>
+    emit_tests: bool
+
+    pub fn new(emit_tests: bool) Emitter {
+        return Emitter{
+            buf: List<string>.new(),
+            reg_count: 0,
+            label_count: 0,
+            string_count: 0,
+            scope: EmitScope.new(Option<&EmitScope>.None),
+            string_consts: List<StringConst>.new(),
+            target_triple: "arm64-apple-macosx14.0.0",
+            test_names: List<string>.new(),
+            emit_tests: emit_tests,
+        }
+    }
+
+    fn next_reg(self: &mut Emitter) string {
+        self.reg_count += 1
+        return "%t{self.reg_count}"
+    }
+
+    fn next_label(self: &mut Emitter, prefix: string) string {
+        self.label_count += 1
+        return "{prefix}.{self.label_count}"
+    }
+
+    fn next_string_id(self: &mut Emitter) string {
+        self.string_count += 1
+        return ".str.{self.string_count}"
+    }
+
+    fn emit(self: &mut Emitter, line: string) void {
+        self.buf.push(line)
+    }
+
+    fn emit_blank(self: &mut Emitter) void {
+        self.buf.push("")
+    }
+
+    // ============================================================
+    // Top-level emission
+    // ============================================================
+
+    pub fn emit_file(self: &mut Emitter, file: &File) string {
+        self.emit("; ModuleID = '{file.filename}'")
+        self.emit("source_filename = \"{file.filename}\"")
+        self.emit("target datalayout = \"e-m:o-i64:64-i128:128-n32:64-S128\"")
+        self.emit("target triple = \"{self.target_triple}\"")
+        self.emit_blank()
+
+        // External declarations
+        self.emit("declare i32 @printf(i8* nocapture readonly, ...) nounwind")
+        self.emit("declare i32 @puts(i8* nocapture readonly) nounwind")
+        self.emit("declare void @exit(i32) noreturn nounwind")
+        self.emit("declare i8* @malloc(i64) nounwind")
+        self.emit("declare void @free(i8*) nounwind")
+        self.emit("declare i64 @strlen(i8* nocapture) nounwind readonly")
+        self.emit("declare i8* @memcpy(i8*, i8*, i64) nounwind")
+        self.emit("declare i32 @memcmp(i8*, i8*, i64) nounwind readonly")
+        self.emit("declare i32 @open(i8*, i32, ...) nounwind")
+        self.emit("declare i64 @read(i32, i8*, i64) nounwind")
+        self.emit("declare i64 @write(i32, i8*, i64) nounwind")
+        self.emit("declare i32 @close(i32) nounwind")
+        self.emit_blank()
+
+        // Collect struct type definitions
+        for decl in file.decls {
+            match decl {
+                Decl.Struct(d) => self.emit_struct_type(&d)
+                _ => {}
+            }
+        }
+
+        // Collect enum type definitions
+        for decl in file.decls {
+            match decl {
+                Decl.Enum(d) => self.emit_enum_type(&d)
+                _ => {}
+            }
+        }
+
+        // Emit function definitions
+        for decl in file.decls {
+            match decl {
+                Decl.Fn(d) => {
+                    self.emit_fn_decl(&d)
+                    self.emit_blank()
+                }
+                Decl.Impl(d) => {
+                    for m in d.methods {
+                        self.emit_fn_decl(&m)
+                        self.emit_blank()
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // Emit test runner if tests present
+        if self.emit_tests {
+            for decl in file.decls {
+                match decl {
+                    Decl.Test(d) => {
+                        self.emit_test_decl(&d)
+                        self.emit_blank()
+                    }
+                    _ => {}
+                }
+            }
+            if self.test_names.len() > 0 {
+                self.emit_test_runner()
+            }
+        }
+
+        // Emit string constants at the end
+        self.emit_blank()
+        for sc in self.string_consts {
+            self.emit("@{sc.id} = private unnamed_addr constant [{sc.len} x i8] c\"{sc.escaped}\\00\"")
+        }
+
+        // Join all lines
+        var result = ""
+        for i in 0..self.buf.len() {
+            result = result + self.buf[i] + "\n"
+        }
+        return result
+    }
+
+    // ============================================================
+    // Type emission
+    // ============================================================
+
+    fn emit_struct_type(self: &mut Emitter, d: &StructDecl) void {
+        var fields = List<string>.new()
+        for f in d.fields {
+            fields.push(self.type_expr_to_llvm(&f.type_expr))
+        }
+        var field_str = ""
+        for i in 0..fields.len() {
+            if i > 0 {
+                field_str = field_str + ", "
+            }
+            field_str = field_str + fields[i]
+        }
+        self.emit("%{d.name} = type \{ {field_str} \}")
+    }
+
+    fn emit_enum_type(self: &mut Emitter, d: &EnumDecl) void {
+        // Enums are represented as tagged unions: { i8 tag, <largest variant payload> }
+        var max_payload_size: u32 = 0
+        for v in d.variants {
+            var variant_size: u32 = 0
+            for t in v.types {
+                variant_size += self.type_size(&t)
+            }
+            if variant_size > max_payload_size {
+                max_payload_size = variant_size
+            }
+        }
+        if max_payload_size == 0 {
+            self.emit("%{d.name} = type \{ i8 \}")
+        } else {
+            self.emit("%{d.name} = type \{ i8, [{max_payload_size} x i8] \}")
+        }
+    }
+
+    fn type_size(self: &Emitter, te: &TypeExpr) u32 {
+        // Simplified — return size in bytes for LLVM IR layout
+        const ll = self.type_expr_to_llvm(te)
+        if ll == "i8" or ll == "i1" { return 1 }
+        if ll == "i16" { return 2 }
+        if ll == "i32" { return 4 }
+        if ll == "i64" or ll == "double" or ll == "i8*" { return 8 }
+        return 8 // pointer-sized default
+    }
+
+    pub fn type_expr_to_llvm(self: &Emitter, te: &TypeExpr) string {
+        match te {
+            TypeExpr.Named(n) => {
+                match n.name {
+                    "i8" => return "i8"
+                    "u8" => return "i8"
+                    "byte" => return "i8"
+                    "i16" => return "i16"
+                    "u16" => return "i16"
+                    "i32" => return "i32"
+                    "u32" => return "i32"
+                    "i64" => return "i64"
+                    "u64" => return "i64"
+                    "f32" => return "float"
+                    "f64" => return "double"
+                    "bool" => return "i1"
+                    "string" => return "i8*"
+                    "void" => return "void"
+                    _ => return "%{n.name}*" // struct pointer
+                }
+            }
+            TypeExpr.Ref(_) => return "i8*" // references are pointers
+            TypeExpr.Slice(_) => return "{ i8*, i64 }" // fat pointer
+            TypeExpr.Array(a) => {
+                const elem = self.type_expr_to_llvm(&a.elem)
+                return "[0 x {elem}]" // size resolved at check time
+            }
+            TypeExpr.Generic(_) => return "i8*" // generic → opaque pointer
+            TypeExpr.Func(_) => return "i8*" // function pointer
+            TypeExpr.Infer => return "i64" // fallback
+        }
+    }
+
+    pub fn opt_type_to_llvm(self: &Emitter, te: &Option<TypeExpr>) string {
+        match te {
+            Option.Some(t) => return self.type_expr_to_llvm(&t)
+            Option.None => return "void"
+        }
+    }
+
+    fn emit_block(self: &mut Emitter, b: &Block, ret_type: string) void {
+        for s in b.stmts {
+            self.emit_stmt(&s, ret_type)
+        }
+    }
+}
+
+// ============================================================
+// Module-level helpers
+// ============================================================
+
+// escape_ir escapes a string for LLVM IR constant representation.
+pub fn escape_ir(s: string) string {
+    var out = ""
+    for i in 0..s.len() {
+        const ch = s.byte_at(i)
+        if ch == 92 { // backslash
+            out = out + "\\5C"
+        } else if ch == 34 { // "
+            out = out + "\\22"
+        } else if ch < 32 or ch > 126 {
+            // Hex escape
+            out = out + "\\{hex_byte(ch)}"
+        } else {
+            out = out + s.slice(i, i + 1)
+        }
+    }
+    return out
+}
+
+fn hex_byte(b: i32) string {
+    const hi = (b >> 4) & 15
+    const lo = b & 15
+    return "{hex_digit(hi)}{hex_digit(lo)}"
+}
+
+fn hex_digit(n: i32) string {
+    if n < 10 {
+        return "{48 + n}" // '0' + n as char — simplified
+    }
+    return "{65 + n - 10}" // 'A' + n-10 as char — simplified
+}
