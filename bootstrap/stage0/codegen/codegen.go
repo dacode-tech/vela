@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/vela-lang/vela/bootstrap/stage0/ast"
@@ -78,8 +79,9 @@ func (e *Emitter) emitRaw(s string) {
 func (e *Emitter) EmitFile(file *ast.File) string {
 	e.emit("; ModuleID = '%s'", file.Filename)
 	e.emit(`source_filename = "%s"`, file.Filename)
-	e.emit(`target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"`)
-	e.emit(`target triple = "arm64-apple-macosx14.0.0"`)
+	datalayout, triple := llvmTarget()
+	e.emit(`target datalayout = "%s"`, datalayout)
+	e.emit(`target triple = "%s"`, triple)
 	e.emitRaw("")
 
 	// Declare external functions
@@ -758,6 +760,74 @@ func (e *Emitter) exprName(expr ast.Expr) string {
 		return id.Name
 	}
 	return ""
+}
+
+// llvmTarget returns the LLVM datalayout and target triple matching the
+// current Go build target (runtime.GOARCH / runtime.GOOS).
+func llvmTarget() (datalayout, triple string) {
+	arch := runtime.GOARCH
+	os := runtime.GOOS
+
+	switch os {
+	case "darwin":
+		switch arch {
+		case "arm64":
+			return "e-m:o-i64:64-i128:128-n32:64-S128",
+				"arm64-apple-macosx14.0.0"
+		case "amd64":
+			return "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+				"x86_64-apple-macosx14.0.0"
+		}
+	case "linux":
+		switch arch {
+		case "amd64":
+			return "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+				"x86_64-unknown-linux-gnu"
+		case "arm64":
+			return "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128",
+				"aarch64-unknown-linux-gnu"
+		case "386":
+			return "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i128:128-f64:32:64-f80:32-n8:16:32-S128",
+				"i386-unknown-linux-gnu"
+		case "riscv64":
+			return "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+				"riscv64-unknown-linux-gnu"
+		}
+	case "windows":
+		switch arch {
+		case "amd64":
+			return "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+				"x86_64-pc-windows-msvc"
+		case "386":
+			return "e-m:x-p:32:32-p270:32:32-p271:32:32-p272:64:64-i128:128-f64:32:64-f80:32-n8:16:32-S128",
+				"i386-pc-windows-msvc"
+		case "arm64":
+			return "e-m:w-p:64:64-i32:32-i64:64-i128:128-n32:64-S128",
+				"aarch64-pc-windows-msvc"
+		}
+	case "freebsd":
+		switch arch {
+		case "amd64":
+			return "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+				"x86_64-unknown-freebsd"
+		case "arm64":
+			return "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128",
+				"aarch64-unknown-freebsd"
+		}
+	}
+
+	// Fallback: best-effort mapping for unknown combinations
+	llArch := arch
+	switch arch {
+	case "amd64":
+		llArch = "x86_64"
+	case "arm64":
+		llArch = "aarch64"
+	case "386":
+		llArch = "i386"
+	}
+	return "e-m:e-i64:64-n32:64-S128",
+		fmt.Sprintf("%s-unknown-%s", llArch, os)
 }
 
 func escapeIR(s string) string {
