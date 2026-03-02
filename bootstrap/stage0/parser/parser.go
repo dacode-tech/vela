@@ -330,6 +330,7 @@ func (p *Parser) parseStructDecl(pub bool) *ast.StructDecl {
 	decl := &ast.StructDecl{Pub: pub, StructPos: structPos, Name: name, TypeParams: typeParams}
 
 	for !p.check(token.RBrace) && !p.atEnd() {
+		startPos := p.pos
 		p.skipNewlines()
 		if p.check(token.RBrace) {
 			break
@@ -342,6 +343,18 @@ func (p *Parser) parseStructDecl(pub bool) *ast.StructDecl {
 		if p.check(token.Fn) {
 			m := p.parseFnDecl(isPub)
 			decl.Methods = append(decl.Methods, m)
+		} else if p.check(token.Const) || p.check(token.Var) {
+			// Associated constant or variable in struct — parse like top-level const/var
+			if p.check(token.Const) {
+				s := p.parseConstDecl()
+				if cd, ok := s.(*ast.ConstDecl); ok {
+					// Store as a method with init (same as top-level const)
+					_ = cd
+				}
+			} else {
+				s := p.parseVarDecl()
+				_ = s
+			}
 		} else {
 			namePos := p.cur().Pos
 			fName := p.expect(token.Ident).Literal
@@ -355,6 +368,10 @@ func (p *Parser) parseStructDecl(pub bool) *ast.StructDecl {
 			}
 			decl.Fields = append(decl.Fields, ast.Field{Name: fName, NamePos: namePos, Type: fType, Default: def})
 			p.expectNewline()
+		}
+		// Stuck detection
+		if p.pos == startPos {
+			p.advance()
 		}
 	}
 
@@ -373,6 +390,7 @@ func (p *Parser) parseEnumDecl(pub bool) *ast.EnumDecl {
 	decl := &ast.EnumDecl{Pub: pub, EnumPos: enumPos, Name: name, TypeParams: typeParams}
 
 	for !p.check(token.RBrace) && !p.atEnd() {
+		startPos := p.pos
 		p.skipNewlines()
 		if p.check(token.RBrace) {
 			break
@@ -391,7 +409,15 @@ func (p *Parser) parseEnumDecl(pub bool) *ast.EnumDecl {
 			p.expect(token.RParen)
 		}
 		decl.Variants = append(decl.Variants, ast.Variant{Name: vName, NamePos: vPos, Types: types})
-		p.expectNewline()
+		// Accept optional comma between variants
+		if p.check(token.Comma) {
+			p.advance()
+		}
+		p.skipNewlines()
+		// Stuck detection: if we didn't advance, skip the current token
+		if p.pos == startPos {
+			p.advance()
+		}
 	}
 
 	p.expect(token.RBrace)
@@ -940,6 +966,11 @@ func (p *Parser) parseUnary() ast.Expr {
 		x := p.parseUnary()
 		return &ast.UnaryExpr{Op: token.Amp, OpPos: opPos, X: x}
 	}
+	if p.check(token.Star) {
+		opPos := p.advance().Pos
+		x := p.parseUnary()
+		return &ast.UnaryExpr{Op: token.Star, OpPos: opPos, X: x}
+	}
 	return p.parsePostfix()
 }
 
@@ -960,6 +991,10 @@ func (p *Parser) parsePostfix() ast.Expr {
 				saved := p.pos
 				typeArgs := p.tryParseGenericArgs()
 				if typeArgs != nil {
+					// Check for struct literal: Type<Args>{ field: value }
+					if p.check(token.LBrace) && p.isStructLiteral() {
+						return p.parseStructLiteral(ident.Name, ident.NamePos)
+					}
 					expr = &ast.CallExpr{Func: expr, TypeArgs: typeArgs}
 					continue
 				}

@@ -1,0 +1,93 @@
+// intern/intern_test.vl — Tests for string interning
+
+test "Interner.intern returns same handle for same string" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var pool = Interner.new(&arena)
+    const a = pool.intern("hello")
+    const b = pool.intern("hello")
+
+    assert(a.id == b.id)
+}
+
+test "Interner.intern returns different handles for different strings" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var pool = Interner.new(&arena)
+    const a = pool.intern("hello")
+    const b = pool.intern("world")
+
+    assert(a.id != b.id)
+}
+
+test "Interner.resolve roundtrips" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var pool = Interner.new(&arena)
+    const h = pool.intern("test_string")
+    const resolved = pool.resolve(h)
+
+    assert(eq(resolved, "test_string"))
+}
+
+test "Interner.len tracks unique strings" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var pool = Interner.new(&arena)
+    pool.intern("a")
+    pool.intern("b")
+    pool.intern("a")  // duplicate
+    pool.intern("c")
+
+    assert(pool.len() == 3)
+}
+
+test "Interner handles many strings" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var pool = Interner.new(&arena)
+
+    // Intern enough strings to trigger rehash (default 256 slots)
+    var i: u64 = 0
+    while i < 200 {
+        var sb = StringBuilder.new(&arena)
+        sb.write("sym_")
+        sb.write_u64(i)
+        pool.intern(sb.to_string())
+        i = i + 1
+    }
+
+    assert(pool.len() == 200)
+
+    // Verify they all resolve correctly
+    i = 0
+    while i < 200 {
+        var sb = StringBuilder.new(&arena)
+        sb.write("sym_")
+        sb.write_u64(i)
+        const expected = sb.to_string()
+        const h = pool.intern(expected)
+        const resolved = pool.resolve(h)
+        assert(eq(resolved, expected))
+        i = i + 1
+    }
+}
+
+test "InternedStr equality" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var pool = Interner.new(&arena)
+    const a = pool.intern("same")
+    const b = pool.intern("same")
+    const c = pool.intern("diff")
+
+    // Interned strings compare by handle ID (O(1))
+    assert(a.id == b.id)
+    assert(a.id != c.id)
+}

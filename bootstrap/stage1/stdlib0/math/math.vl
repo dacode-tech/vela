@@ -1,0 +1,148 @@
+// math/math.vl — Integer math utilities (Stage 1)
+// No floating point in Stage 1 — compiler only needs integer math.
+// Stage 2 adds f32/f64 operations (sqrt, sin, cos, etc.).
+
+// min returns the smaller of two i64 values.
+pub fn min(a: i64, b: i64) i64 {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+// max returns the larger of two i64 values.
+pub fn max(a: i64, b: i64) i64 {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+// min_u64 returns the smaller of two u64 values.
+pub fn min_u64(a: u64, b: u64) u64 {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+// max_u64 returns the larger of two u64 values.
+pub fn max_u64(a: u64, b: u64) u64 {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+// abs returns the absolute value of an i64.
+// Note: abs(I64_MIN) wraps to I64_MIN on overflow (defined behavior per DEC-030).
+pub fn abs(x: i64) i64 {
+    if x < 0 {
+        return 0 - x
+    }
+    return x
+}
+
+// clamp restricts value to [lo, hi] range.
+pub fn clamp(value: i64, lo: i64, hi: i64) i64 {
+    if value < lo {
+        return lo
+    }
+    if value > hi {
+        return hi
+    }
+    return value
+}
+
+// clamp_u64 restricts unsigned value to [lo, hi] range.
+pub fn clamp_u64(value: u64, lo: u64, hi: u64) u64 {
+    if value < lo {
+        return lo
+    }
+    if value > hi {
+        return hi
+    }
+    return value
+}
+
+// align_up rounds n up to the next multiple of align.
+// align must be a power of two.
+pub fn align_up(n: u64, align: u64) u64 {
+    return (n + align - 1) & ~(align - 1)
+}
+
+// is_power_of_two checks if n is a power of two.
+pub fn is_power_of_two(n: u64) bool {
+    return n > 0 and (n & (n - 1)) == 0
+}
+
+// log2 returns the floor of log base 2 of n.
+// Precondition: n > 0
+pub fn log2(n: u64) u64 {
+    var result: u64 = 0
+    var v = n
+    while v > 1 {
+        v = v >> 1
+        result = result + 1
+    }
+    return result
+}
+
+// next_power_of_two returns the smallest power of two >= n.
+// Returns n if n is already a power of two.
+// Stage 1: loop-based. Stage 2 can use CLZ intrinsic.
+pub fn next_power_of_two(n: u64) u64 {
+    if n <= 1 {
+        return 1
+    }
+    var v = n - 1
+    v = v | (v >> 1)
+    v = v | (v >> 2)
+    v = v | (v >> 4)
+    v = v | (v >> 8)
+    v = v | (v >> 16)
+    v = v | (v >> 32)
+    return v + 1
+}
+
+// count_ones returns the number of set bits (population count).
+// Stage 1: loop-based. Stage 2 uses LLVM ctpop intrinsic.
+pub fn count_ones(n: u64) u64 {
+    var v = n
+    var count: u64 = 0
+    while v > 0 {
+        count = count + (v & 1)
+        v = v >> 1
+    }
+    return count
+}
+
+// leading_zeros returns the number of leading zero bits.
+// Stage 1: loop-based. Stage 2 uses LLVM ctlz intrinsic.
+pub fn leading_zeros(n: u64) u64 {
+    if n == 0 {
+        return 64
+    }
+    var count: u64 = 0
+    var v = n
+    while (v & (1 << 63)) == 0 {
+        count = count + 1
+        v = v << 1
+    }
+    return count
+}
+
+// trailing_zeros returns the number of trailing zero bits.
+// Stage 1: loop-based. Stage 2 uses LLVM cttz intrinsic.
+pub fn trailing_zeros(n: u64) u64 {
+    if n == 0 {
+        return 64
+    }
+    var count: u64 = 0
+    var v = n
+    while (v & 1) == 0 {
+        count = count + 1
+        v = v >> 1
+    }
+    return count
+}

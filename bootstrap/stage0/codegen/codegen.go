@@ -3,6 +3,7 @@ package codegen
 import (
 	"fmt"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/vela-lang/vela/bootstrap/stage0/ast"
@@ -12,14 +13,88 @@ import (
 
 // Emitter generates LLVM IR text from a type-checked AST.
 type Emitter struct {
-	buf        strings.Builder
-	regCount   int
-	labelCount int
-	checker    *types.Checker
-	localVars  map[string]string // var name -> LLVM register
-	scope      *emitScope
-	funcTypes  map[string]string // function name -> LLVM return type
-	curRetType string            // return type of the function currently being emitted
+	buf              strings.Builder
+	regCount         int
+	labelCount       int
+	checker          *types.Checker
+	localVars        map[string]string // var name -> LLVM register
+	scope            *emitScope
+	funcTypes        map[string]string            // function name -> LLVM return type
+	curRetType       string                       // return type of the function currently being emitted
+	currentStruct    string                       // struct name during method emission (for self.method → Struct.method)
+	varTypes         map[string]string            // variable name -> Vela type name (for UFCS resolution)
+	structFieldTypes map[string]map[string]string // struct_name -> field_name -> field_type_name
+}
+
+// extractTypeName returns the base type name from a TypeExpr, unwrapping references and generics.
+// For example: &mut List<T> → "List", &Arena → "Arena", string → "string".
+func extractTypeName(t ast.TypeExpr) string {
+	if t == nil {
+		return ""
+	}
+	switch t := t.(type) {
+	case *ast.NamedType:
+		return t.Name
+	case *ast.GenericType:
+		return t.Name
+	case *ast.RefType:
+		return extractTypeName(t.Elem)
+	case *ast.SliceType:
+		return ""
+	case *ast.ArrayType:
+		return ""
+	default:
+		return ""
+	}
+}
+
+// extractInitTypeName tries to extract the type name from an init expression.
+// Handles: Type.method(), Type<Args>.method(), Type{...} struct literal patterns.
+func extractInitTypeName(expr ast.Expr) string {
+	// Struct literal: Type { fields... }
+	if sl, ok := expr.(*ast.StructLiteral); ok {
+		return sl.TypeName
+	}
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return ""
+	}
+	field, ok := call.Func.(*ast.FieldExpr)
+	if !ok {
+		// Direct call: Type(args) — possibly a type constructor
+		if ident, ok := call.Func.(*ast.Ident); ok {
+			if len(ident.Name) > 0 && ident.Name[0] >= 'A' && ident.Name[0] <= 'Z' {
+				return ident.Name
+			}
+		}
+		return ""
+	}
+	// Type.method()
+	if ident, ok := field.X.(*ast.Ident); ok {
+		if len(ident.Name) > 0 && ident.Name[0] >= 'A' && ident.Name[0] <= 'Z' {
+			return ident.Name
+		}
+	}
+	// Type<Args>.method()
+	if innerCall, ok := field.X.(*ast.CallExpr); ok {
+		if typeIdent, ok := innerCall.Func.(*ast.Ident); ok {
+			if len(typeIdent.Name) > 0 && typeIdent.Name[0] >= 'A' && typeIdent.Name[0] <= 'Z' {
+				return typeIdent.Name
+			}
+		}
+	}
+	return ""
+}
+
+// populateVarTypes extracts type info from function parameters.
+func (e *Emitter) populateVarTypes(d *ast.FnDecl) {
+	e.varTypes = make(map[string]string)
+	for _, p := range d.Params {
+		tn := extractTypeName(p.Type)
+		if tn != "" {
+			e.varTypes[p.Name] = tn
+		}
+	}
 }
 
 type emitScope struct {
@@ -130,10 +205,14 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	e.emitRaw("")
 
 	// Pre-pass: collect function signatures for return type inference
+	// Also collect struct field types for self.field.method() resolution
+	e.structFieldTypes = make(map[string]map[string]string)
 	for _, d := range file.Decls {
 		switch d := d.(type) {
 		case *ast.FnDecl:
-			e.funcTypes[d.Name] = velaTypeExprToLLVM(d.RetType)
+			if d.Body != nil {
+				e.funcTypes[d.Name] = velaTypeExprToLLVM(d.RetType)
+			}
 		case *ast.ImplDecl:
 			for _, m := range d.Methods {
 				e.funcTypes[d.TypeName+"."+m.Name] = velaTypeExprToLLVM(m.RetType)
@@ -142,6 +221,25 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 			for _, m := range d.Methods {
 				e.funcTypes[d.Name+"."+m.Name] = velaTypeExprToLLVM(m.RetType)
 			}
+			// Collect field types for this struct
+			fields := make(map[string]string)
+			for _, f := range d.Fields {
+				tn := extractTypeName(f.Type)
+				if tn != "" {
+					fields[f.Name] = tn
+				}
+			}
+			if len(fields) > 0 {
+				e.structFieldTypes[d.Name] = fields
+			}
+		}
+	}
+
+	// Collect bodyless FnDecl names (extern declarations with typed signatures)
+	bodylessFns := make(map[string]bool)
+	for _, d := range file.Decls {
+		if fd, ok := d.(*ast.FnDecl); ok && fd.Body == nil {
+			bodylessFns[fd.Name] = true
 		}
 	}
 
@@ -154,30 +252,64 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 			if name == "printf" || name == "puts" {
 				continue
 			}
+			// Skip functions that have typed bodyless declarations
+			if bodylessFns[name] {
+				continue
+			}
+			// Skip built-in type conversions and functions
+			switch name {
+			case "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize",
+				"bool", "f32", "f64", "string", "is_some",
+				"Option", "Result", "Some", "None", "Ok", "Err":
+				continue
+			}
 			// Emit a generic extern declaration (i64 return, variadic)
 			e.emit("declare i64 @%s(...)", name)
 		}
 	}
 	e.emitRaw("")
 
+	// Emit explicit declare for bodyless function declarations (extern FFI)
+	for _, d := range file.Decls {
+		if fd, ok := d.(*ast.FnDecl); ok && fd.Body == nil {
+			retType := velaTypeExprToLLVM(fd.RetType)
+			var params []string
+			for _, p := range fd.Params {
+				pType := velaTypeExprToLLVM(p.Type)
+				params = append(params, pType)
+			}
+			paramStr := strings.Join(params, ", ")
+			e.emit("declare %s @%s(%s)", retType, fd.Name, paramStr)
+		}
+	}
+
 	// Emit functions (including impl methods)
 	for _, d := range file.Decls {
 		switch d := d.(type) {
 		case *ast.FnDecl:
+			if d.Body == nil {
+				// Extern declaration (no body) — skip, already handled by declare
+				continue
+			}
+			e.currentStruct = ""
 			e.emitFnDecl(d)
 			e.emitRaw("")
 		case *ast.ImplDecl:
 			for _, m := range d.Methods {
 				mangledName := d.TypeName + "." + m.Name
+				e.currentStruct = d.TypeName
 				e.emitFnDeclAs(m, mangledName)
 				e.emitRaw("")
 			}
+			e.currentStruct = ""
 		case *ast.StructDecl:
 			for _, m := range d.Methods {
 				mangledName := d.Name + "." + m.Name
+				e.currentStruct = d.Name
 				e.emitFnDeclAs(m, mangledName)
 				e.emitRaw("")
 			}
+			e.currentStruct = ""
 		}
 		// TraitDecl, TestDecl, TypeAliasDecl, UseDecl → no codegen needed
 	}
@@ -200,15 +332,23 @@ func (e *Emitter) collectCalledFuncs(file *ast.File, out map[string]bool) {
 	for _, d := range file.Decls {
 		switch d := d.(type) {
 		case *ast.FnDecl:
+			e.currentStruct = ""
+			e.populateVarTypes(d)
 			e.collectCallsInBlock(d.Body, out)
 		case *ast.ImplDecl:
+			e.currentStruct = d.TypeName
 			for _, m := range d.Methods {
+				e.populateVarTypes(m)
 				e.collectCallsInBlock(m.Body, out)
 			}
+			e.currentStruct = ""
 		case *ast.StructDecl:
+			e.currentStruct = d.Name
 			for _, m := range d.Methods {
+				e.populateVarTypes(m)
 				e.collectCallsInBlock(m.Body, out)
 			}
+			e.currentStruct = ""
 		}
 	}
 }
@@ -234,9 +374,29 @@ func (e *Emitter) collectCallsInStmt(s ast.Stmt, out map[string]bool) {
 		if s.Value != nil {
 			e.collectCallsInExpr(s.Value, out)
 		}
+		// Track variable type for UFCS resolution during collection
+		if s.Type != nil {
+			if tn := extractTypeName(s.Type); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
+		} else if s.Value != nil {
+			if tn := extractInitTypeName(s.Value); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
+		}
 	case *ast.ConstDecl:
 		if s.Value != nil {
 			e.collectCallsInExpr(s.Value, out)
+		}
+		// Track variable type for UFCS resolution during collection
+		if s.Type != nil {
+			if tn := extractTypeName(s.Type); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
+		} else if s.Value != nil {
+			if tn := extractInitTypeName(s.Value); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
 		}
 	case *ast.AssignStmt:
 		e.collectCallsInExpr(s.Target, out)
@@ -271,7 +431,58 @@ func (e *Emitter) collectCallsInExpr(expr ast.Expr, out map[string]bool) {
 			out[fn.Name] = true
 		case *ast.FieldExpr:
 			if ident, ok := fn.X.(*ast.Ident); ok {
-				out[ident.Name+"."+fn.Field] = true
+				isLower := len(ident.Name) > 0 && ident.Name[0] >= 'a' && ident.Name[0] <= 'z'
+				if ident.Name == "self" && e.currentStruct != "" {
+					out[e.currentStruct+"."+fn.Field] = true
+				} else if isLower {
+					// Check if ident is a known variable (in varTypes = has param or tracked init)
+					_, isKnownVar := e.varTypes[ident.Name]
+					if !isKnownVar && ident.Name != "self" {
+						// Not a known variable → module prefix: io.println → println
+						out[fn.Field] = true
+					} else if typeName, ok := e.varTypes[ident.Name]; ok && len(typeName) > 0 && typeName[0] >= 'A' && typeName[0] <= 'Z' {
+						// Known struct type: Type.method
+						out[typeName+"."+fn.Field] = true
+					} else {
+						// UFCS: lowercase type or self in free function
+						out[fn.Field] = true
+					}
+				} else {
+					out[ident.Name+"."+fn.Field] = true
+				}
+			} else if call, ok := fn.X.(*ast.CallExpr); ok {
+				// Handle Type<Args>.Method() — extract the base type name
+				if typeIdent, ok := call.Func.(*ast.Ident); ok {
+					out[typeIdent.Name+"."+fn.Field] = true
+				} else {
+					// Chained call: expr().method() — e.g., self.find(needle).is_some()
+					out[fn.Field] = true
+				}
+			} else if innerField, ok := fn.X.(*ast.FieldExpr); ok {
+				// Handle expr.field.method() — e.g., self.arena.alloc()
+				qualifiedName := fn.Field
+				if innerIdent, ok := innerField.X.(*ast.Ident); ok {
+					var structType string
+					if innerIdent.Name == "self" && e.currentStruct != "" {
+						structType = e.currentStruct
+					} else if vt, ok := e.varTypes[innerIdent.Name]; ok {
+						structType = vt
+					}
+					if structType != "" {
+						if fields, ok := e.structFieldTypes[structType]; ok {
+							if fieldType, ok := fields[innerField.Field]; ok && len(fieldType) > 0 && fieldType[0] >= 'A' && fieldType[0] <= 'Z' {
+								qualifiedName = fieldType + "." + fn.Field
+							}
+						}
+					}
+				}
+				// Fallback: guess type from method name
+				if qualifiedName == fn.Field {
+					if guessed := guessTypeFromMethod(fn.Field); guessed != "" {
+						qualifiedName = guessed + "." + fn.Field
+					}
+				}
+				out[qualifiedName] = true
 			} else {
 				out[fn.Field] = true
 			}
@@ -279,7 +490,10 @@ func (e *Emitter) collectCallsInExpr(expr ast.Expr, out map[string]bool) {
 		for _, a := range expr.Args {
 			e.collectCallsInExpr(a, out)
 		}
-		e.collectCallsInExpr(expr.Func, out)
+		// Don't recurse into expr.Func for FieldExpr — we already collected the qualified name
+		if _, isField := expr.Func.(*ast.FieldExpr); !isField {
+			e.collectCallsInExpr(expr.Func, out)
+		}
 	case *ast.BinaryExpr:
 		e.collectCallsInExpr(expr.Left, out)
 		e.collectCallsInExpr(expr.Right, out)
@@ -378,7 +592,19 @@ func (e *Emitter) emitGlobalConst(d *ast.ConstDecl) {
 	}
 	// For bootstrap, emit as global with initializer placeholder
 	if intLit, ok := d.Value.(*ast.IntLit); ok {
-		e.emit("@%s = private constant %s %s", d.Name, llType, intLit.Value)
+		val := intLit.Value
+		if strings.HasPrefix(val, "0x") || strings.HasPrefix(val, "0X") ||
+			strings.HasPrefix(val, "0o") || strings.HasPrefix(val, "0O") ||
+			strings.HasPrefix(val, "0b") || strings.HasPrefix(val, "0B") {
+			cleaned := strings.ReplaceAll(val, "_", "")
+			n, err := strconv.ParseInt(cleaned, 0, 64)
+			if err == nil {
+				val = fmt.Sprintf("%d", n)
+			}
+		} else {
+			val = strings.ReplaceAll(val, "_", "")
+		}
+		e.emit("@%s = private constant %s %s", d.Name, llType, val)
 	} else if strLit, ok := d.Value.(*ast.StringLit); ok {
 		escaped := escapeIR(strLit.Value)
 		e.emit(`@%s = private unnamed_addr constant [%d x i8] c"%s\00"`, d.Name, len(strLit.Value)+1, escaped)
@@ -468,6 +694,7 @@ func velaTypeExprToLLVM(te ast.TypeExpr) string {
 // --- Function Emission ---
 
 func (e *Emitter) emitFnDeclAs(d *ast.FnDecl, name string) {
+	e.populateVarTypes(d)
 	retType := velaTypeExprToLLVM(d.RetType)
 	var params []string
 	for _, p := range d.Params {
@@ -503,6 +730,7 @@ func (e *Emitter) emitFnDeclAs(d *ast.FnDecl, name string) {
 }
 
 func (e *Emitter) emitFnDecl(d *ast.FnDecl) {
+	e.populateVarTypes(d)
 	retType := velaTypeExprToLLVM(d.RetType)
 	var params []string
 	for _, p := range d.Params {
@@ -515,7 +743,11 @@ func (e *Emitter) emitFnDecl(d *ast.FnDecl) {
 	e.labelCount = 0
 	e.scope = newScope(nil)
 
-	e.emit("define %s @%s(%s) {", retType, d.Name, paramStr)
+	linkage := "define"
+	if !d.Pub && d.Name != "main" {
+		linkage = "define internal"
+	}
+	e.emit("%s %s @%s(%s) {", linkage, retType, d.Name, paramStr)
 	e.emit("entry:")
 
 	e.curRetType = retType
@@ -577,6 +809,16 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 			e.emit("  store %s %s, ptr %s", llType, val, reg)
 		}
 		e.scope.vars[s.Name] = localVar{reg: reg, llType: llType, mutable: true}
+		// Track variable type for UFCS resolution
+		if s.Type != nil {
+			if tn := extractTypeName(s.Type); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
+		} else if s.Value != nil {
+			if tn := extractInitTypeName(s.Value); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
+		}
 
 	case *ast.ConstDecl:
 		llType := "i64"
@@ -591,8 +833,40 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 		e.emit("  %s = alloca %s", reg, llType)
 		e.emit("  store %s %s, ptr %s", llType, val, reg)
 		e.scope.vars[s.Name] = localVar{reg: reg, llType: llType, mutable: false}
+		// Track variable type for UFCS resolution
+		if s.Type != nil {
+			if tn := extractTypeName(s.Type); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
+		} else if s.Value != nil {
+			if tn := extractInitTypeName(s.Value); tn != "" {
+				e.varTypes[s.Name] = tn
+			}
+		}
 
 	case *ast.AssignStmt:
+		// Handle pointer dereference assignment: *(ptr + offset) = val
+		if unary, ok := s.Target.(*ast.UnaryExpr); ok && unary.Op == token.Star {
+			ptrVal := e.emitExpr(unary.X)
+			ptrValType := e.inferExprType(unary.X)
+			val := e.emitExpr(s.Value)
+			valType := e.inferExprType(s.Value)
+			// If inner expression is already ptr, use directly; otherwise inttoptr
+			var ptrReg string
+			if ptrValType == "ptr" {
+				ptrReg = ptrVal
+			} else {
+				ptrReg = e.nextReg()
+				e.emit("  %s = inttoptr i64 %s to ptr", ptrReg, ptrVal)
+			}
+			// Default to i8 store for byte-level access
+			storeType := "i8"
+			if valType != "i8" {
+				val = e.emitCoerce(val, valType, storeType)
+			}
+			e.emit("  store %s %s, ptr %s", storeType, val, ptrReg)
+			return
+		}
 		v, ok := e.scope.lookup(e.exprName(s.Target))
 		if !ok {
 			return
@@ -739,7 +1013,19 @@ func (e *Emitter) emitForRange(s *ast.ForStmt, retType string) {
 func (e *Emitter) emitExpr(expr ast.Expr) string {
 	switch expr := expr.(type) {
 	case *ast.IntLit:
-		return expr.Value
+		// Convert hex/octal/binary literals to decimal for LLVM IR
+		val := expr.Value
+		if strings.HasPrefix(val, "0x") || strings.HasPrefix(val, "0X") ||
+			strings.HasPrefix(val, "0o") || strings.HasPrefix(val, "0O") ||
+			strings.HasPrefix(val, "0b") || strings.HasPrefix(val, "0B") {
+			// Remove underscores (e.g. 1_000_000)
+			cleaned := strings.ReplaceAll(val, "_", "")
+			n, err := strconv.ParseInt(cleaned, 0, 64)
+			if err == nil {
+				return fmt.Sprintf("%d", n)
+			}
+		}
+		return strings.ReplaceAll(val, "_", "")
 
 	case *ast.FloatLit:
 		return expr.Value
@@ -838,6 +1124,20 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 			e.emit("  %s = xor i1 %s, 1", reg, x)
 		case token.Tilde:
 			e.emit("  %s = xor %s %s, -1", reg, xType, x)
+		case token.Star:
+			// Pointer dereference: load byte from pointer, then zero-extend to i64.
+			// If inner expression is already ptr type, use it directly; otherwise inttoptr.
+			ptrReg := reg
+			if xType == "ptr" {
+				ptrReg = x
+			} else {
+				e.emit("  %s = inttoptr i64 %s to ptr", reg, x)
+			}
+			reg2 := e.nextReg()
+			e.emit("  %s = load i8, ptr %s", reg2, ptrReg)
+			reg3 := e.nextReg()
+			e.emit("  %s = zext i8 %s to i64", reg3, reg2)
+			return reg3
 		default:
 			return x
 		}
@@ -854,6 +1154,28 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 
 		switch fn := expr.Func.(type) {
 		case *ast.Ident:
+			// Type conversion builtins: u64(val), u8(val), i32(val), etc.
+			switch fn.Name {
+			case "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize":
+				if len(expr.Args) > 0 {
+					val := e.emitExpr(expr.Args[0])
+					srcType := e.inferExprType(expr.Args[0])
+					// Coerce to i64 for the bootstrap's uniform representation
+					return e.emitCoerce(val, srcType, "i64")
+				}
+				return "0"
+			case "is_some":
+				// is_some(val) → val != 0
+				if len(expr.Args) > 0 {
+					val := e.emitExpr(expr.Args[0])
+					reg := e.nextReg()
+					e.emit("  %s = icmp ne i64 %s, 0", reg, val)
+					reg2 := e.nextReg()
+					e.emit("  %s = zext i1 %s to i64", reg2, reg)
+					return reg2
+				}
+				return "0"
+			}
 			rType := "i64"
 			if rt, ok := e.funcTypes[fn.Name]; ok {
 				rType = rt
@@ -868,15 +1190,114 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		case *ast.FieldExpr:
 			// Method call: obj.method(args)
 			var mangledName string
+			prependReceiver := false // if true, prepend receiver as first arg (UFCS)
 			if ident, ok := fn.X.(*ast.Ident); ok {
-				mangledName = ident.Name + "." + fn.Field
+				isLower := len(ident.Name) > 0 && ident.Name[0] >= 'a' && ident.Name[0] <= 'z'
+				if ident.Name == "self" && e.currentStruct != "" {
+					// Inside impl/struct block: self.method() → CurrentStruct.method()
+					mangledName = e.currentStruct + "." + fn.Field
+				} else if isLower {
+					// Check if ident is a local variable in scope
+					_, inScope := e.scope.lookup(ident.Name)
+					if !inScope {
+						// Not in scope → module prefix: io.println → println
+						mangledName = fn.Field
+					} else if typeName, ok := e.varTypes[ident.Name]; ok && len(typeName) > 0 && typeName[0] >= 'A' && typeName[0] <= 'Z' {
+						// Known struct type: variable.method → Type.method(variable, args)
+						mangledName = typeName + "." + fn.Field
+						prependReceiver = true
+					} else {
+						// Lowercase type (string, etc.) or no tracked type → UFCS
+						mangledName = fn.Field
+						prependReceiver = true
+					}
+				} else {
+					// Uppercase or other — Type.method() static call
+					mangledName = ident.Name + "." + fn.Field
+				}
+			} else if callExpr, ok := fn.X.(*ast.CallExpr); ok {
+				// Handle Type<Args>.Method() — extract the base type name
+				if typeIdent, ok := callExpr.Func.(*ast.Ident); ok {
+					mangledName = typeIdent.Name + "." + fn.Field
+				} else {
+					// Chained call: result_expr.method() — e.g., self.find(needle).is_some()
+					chainedVal := e.emitExpr(fn.X)
+					// Built-in methods on return values
+					if fn.Field == "is_some" {
+						reg := e.nextReg()
+						e.emit("  %s = icmp ne i64 %s, 0", reg, chainedVal)
+						reg2 := e.nextReg()
+						e.emit("  %s = zext i1 %s to i64", reg2, reg)
+						return reg2
+					}
+					mangledName = fn.Field
+				}
+			} else if innerField, ok := fn.X.(*ast.FieldExpr); ok {
+				// Handle expr.field.method() — e.g., self.arena.alloc(), self.errors.push()
+				// Try to resolve field type from struct definitions
+				mangledName = fn.Field
+				prependReceiver = true
+				resolved := false
+				if innerIdent, ok := innerField.X.(*ast.Ident); ok {
+					// Determine the struct type of the inner identifier
+					var structType string
+					if innerIdent.Name == "self" && e.currentStruct != "" {
+						structType = e.currentStruct
+					} else if vt, ok := e.varTypes[innerIdent.Name]; ok {
+						structType = vt
+					}
+					// Look up the field's type in struct definitions
+					if structType != "" {
+						if fields, ok := e.structFieldTypes[structType]; ok {
+							if fieldType, ok := fields[innerField.Field]; ok && len(fieldType) > 0 && fieldType[0] >= 'A' && fieldType[0] <= 'Z' {
+								mangledName = fieldType + "." + fn.Field
+								resolved = true
+							}
+						}
+					}
+				}
+				// Fallback: guess type from method name (bootstrap heuristic)
+				if !resolved {
+					if guessed := guessTypeFromMethod(fn.Field); guessed != "" {
+						mangledName = guessed + "." + fn.Field
+					}
+				}
 			} else {
 				e.emitExpr(fn.X)
 				mangledName = fn.Field
 			}
+
+			// If UFCS, prepend receiver value as first argument
+			if prependReceiver {
+				receiverVal := e.emitExpr(fn.X)
+				receiverType := e.inferExprType(fn.X)
+				rcvArg := receiverType + " " + receiverVal
+				if argStr != "" {
+					argStr = rcvArg + ", " + argStr
+				} else {
+					argStr = rcvArg
+				}
+			}
+
 			rType := "i64"
 			if rt, ok := e.funcTypes[mangledName]; ok {
 				rType = rt
+			}
+			// Enum variant constructors: Ok(val), Err(val), Some(val) etc.
+			// are identity wrappers — just return the argument directly.
+			if isEnumConstructor(mangledName) {
+				if len(expr.Args) > 0 {
+					val := e.emitExpr(expr.Args[0])
+					valType := e.inferExprType(expr.Args[0])
+					// Coerce to i64 if needed (e.g., ptr → i64)
+					if valType == "ptr" {
+						coerced := e.nextReg()
+						e.emit("  %s = ptrtoint ptr %s to i64", coerced, val)
+						return coerced
+					}
+					return val
+				}
+				return "0"
 			}
 			if rType == "void" {
 				e.emit("  call void @%s(%s)", mangledName, argStr)
@@ -891,8 +1312,15 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		}
 
 	case *ast.FieldExpr:
-		// For field access, load the struct then GEP
-		// Simplified: just emit the sub-expression
+		// Field access: expr.field
+		// Handle Option<T>.None, Result<T,E>.Err, etc. — enum variant without args
+		if call, ok := expr.X.(*ast.CallExpr); ok {
+			if _, ok := call.Func.(*ast.Ident); ok {
+				// This is Type<Args>.Variant — return 0 for nullary variants like None
+				return "0"
+			}
+		}
+		// For other field access, just emit the sub-expression
 		e.emitExpr(expr.X)
 		return "0"
 
@@ -1064,6 +1492,42 @@ func llvmTarget() (datalayout, triple string) {
 		fmt.Sprintf("%s-unknown-%s", llArch, os)
 }
 
+// isEnumConstructor returns true for Type.Variant patterns where both parts
+// start with an uppercase letter, indicating an enum variant constructor.
+// These are identity wrappers in bootstrap codegen.
+func isEnumConstructor(name string) bool {
+	parts := strings.SplitN(name, ".", 2)
+	if len(parts) != 2 {
+		return false
+	}
+	return len(parts[0]) > 0 && parts[0][0] >= 'A' && parts[0][0] <= 'Z' &&
+		len(parts[1]) > 0 && parts[1][0] >= 'A' && parts[1][0] <= 'Z'
+}
+
+// guessTypeFromMethod returns the likely owner type for a method name.
+// Bootstrap heuristic: each method in stdlib0 is unique to its type.
+func guessTypeFromMethod(method string) string {
+	switch method {
+	case "push", "pop", "get", "is_empty", "clear", "last", "first",
+		"contains", "reverse":
+		return "List"
+	case "set", "contains_key", "remove", "keys", "values", "entries", "rehash":
+		return "Map"
+	case "alloc", "alloc_zeroed", "destroy", "bytes_allocated",
+		"chunk_count", "grow":
+		return "Arena"
+	case "write", "write_byte", "write_i64", "write_u64", "write_string",
+		"to_string", "ensure_capacity":
+		return "StringBuilder"
+	case "define", "lookup":
+		return "Scope"
+	case "intern":
+		return "Interner"
+	default:
+		return ""
+	}
+}
+
 func escapeIR(s string) string {
 	var b strings.Builder
 	for _, c := range s {
@@ -1115,6 +1579,10 @@ func (e *Emitter) inferExprType(expr ast.Expr) string {
 		if expr.Op == token.Not {
 			return "i1"
 		}
+		if expr.Op == token.Star {
+			// Dereference always produces i64 (load i8 + zext to i64)
+			return "i64"
+		}
 		return e.inferExprType(expr.X)
 	case *ast.BinaryExpr:
 		switch expr.Op {
@@ -1140,8 +1608,32 @@ func (e *Emitter) inferExprType(expr ast.Expr) string {
 			}
 		case *ast.FieldExpr:
 			if ident, ok := fn.X.(*ast.Ident); ok {
-				if rt, ok := e.funcTypes[ident.Name+"."+fn.Field]; ok {
-					return rt
+				isLower := len(ident.Name) > 0 && ident.Name[0] >= 'a' && ident.Name[0] <= 'z'
+				if ident.Name == "self" && e.currentStruct != "" {
+					if rt, ok := e.funcTypes[e.currentStruct+"."+fn.Field]; ok {
+						return rt
+					}
+				} else if isLower {
+					// UFCS: check same-file function first
+					if rt, ok := e.funcTypes[fn.Field]; ok {
+						return rt
+					}
+					// Then check type-qualified
+					if typeName, ok := e.varTypes[ident.Name]; ok {
+						if rt, ok := e.funcTypes[typeName+"."+fn.Field]; ok {
+							return rt
+						}
+					}
+				} else {
+					if rt, ok := e.funcTypes[ident.Name+"."+fn.Field]; ok {
+						return rt
+					}
+				}
+			} else if call, ok := fn.X.(*ast.CallExpr); ok {
+				if typeIdent, ok := call.Func.(*ast.Ident); ok {
+					if rt, ok := e.funcTypes[typeIdent.Name+"."+fn.Field]; ok {
+						return rt
+					}
 				}
 			}
 		}

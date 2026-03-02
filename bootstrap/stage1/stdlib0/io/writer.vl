@@ -1,0 +1,45 @@
+// io/writer.vl — Writer trait for output sinks
+// Any type that can receive bytes implements Writer.
+// Used by fmt, StringBuilder, File, stdout/stderr.
+
+// Writer is the universal output sink trait.
+pub trait Writer {
+    fn write(self: &mut Self, data: &[u8]) Result<u64, string>
+    fn write_string(self: &mut Self, s: string) Result<u64, string>
+    fn flush(self: &mut Self) Result<void, string>
+}
+
+// FdWriter wraps a file descriptor for writing.
+// Used for stdout (fd=1) and stderr (fd=2).
+pub struct FdWriter {
+    fd: i32
+
+    pub fn new(fd: i32) FdWriter {
+        return FdWriter{ fd: fd }
+    }
+
+    pub fn write(self: &mut FdWriter, data: &[u8]) Result<u64, string> {
+        const written = __libc_write(self.fd, data.ptr, data.len)
+        if written < 0 {
+            return Result<u64, string>.Err("write error")
+        }
+        return Result<u64, string>.Ok(written)
+    }
+
+    pub fn write_string(self: &mut FdWriter, s: string) Result<u64, string> {
+        const written = __libc_write(self.fd, s.ptr, s.len)
+        if written < 0 {
+            return Result<u64, string>.Err("write error")
+        }
+        return Result<u64, string>.Ok(written)
+    }
+
+    pub fn flush(self: &mut FdWriter) Result<void, string> {
+        // For fd-based writers, write() goes directly to kernel.
+        // No user-space buffering in stage1.
+        return Result<void, string>.Ok(void)
+    }
+}
+
+// --- External declarations ---
+fn __libc_write(fd: i32, buf: &u8, len: u64) i64

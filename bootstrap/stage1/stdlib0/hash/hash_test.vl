@@ -1,0 +1,70 @@
+// hash/hash_test.vl — Tests for FNV-1a hashing
+
+test "Hasher produces consistent output" {
+    var h1 = Hasher.new()
+    h1.write_string("hello")
+    const hash1 = h1.finish()
+
+    var h2 = Hasher.new()
+    h2.write_string("hello")
+    const hash2 = h2.finish()
+
+    assert(hash1 == hash2)
+}
+
+test "Hasher produces different output for different input" {
+    var h1 = Hasher.new()
+    h1.write_string("hello")
+
+    var h2 = Hasher.new()
+    h2.write_string("world")
+
+    assert(h1.finish() != h2.finish())
+}
+
+test "hash_string convenience function" {
+    const h1 = hash_string("test")
+    const h2 = hash_string("test")
+    const h3 = hash_string("other")
+
+    assert(h1 == h2)
+    assert(h1 != h3)
+}
+
+test "hash_u64 convenience function" {
+    const h1 = hash_u64(42)
+    const h2 = hash_u64(42)
+    const h3 = hash_u64(43)
+
+    assert(h1 == h2)
+    assert(h1 != h3)
+}
+
+test "Hasher reset" {
+    var h = Hasher.new()
+    h.write_string("first")
+    const first = h.finish()
+
+    h.reset()
+    h.write_string("first")
+    const second = h.finish()
+
+    assert(first == second)
+}
+
+test "empty string hash equals FNV offset basis" {
+    const h = hash_string("")
+    // FNV-1a with no input = offset basis
+    assert(h == 14695981039346656037)
+}
+
+test "Hasher incremental equals whole" {
+    var h_whole = Hasher.new()
+    h_whole.write_string("helloworld")
+
+    var h_parts = Hasher.new()
+    h_parts.write_string("hello")
+    h_parts.write_string("world")
+
+    assert(h_whole.finish() == h_parts.finish())
+}

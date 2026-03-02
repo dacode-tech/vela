@@ -1,0 +1,154 @@
+// os/process.vl — Child process execution (Stage 1)
+// The compiler needs to invoke external tools: llc, clang, ld.
+// Stage 1: synchronous execution via fork+exec (posix_spawn on macOS).
+// No stdin piping — all tool invocations are fire-and-wait.
+
+// Command describes a process to execute.
+pub struct Command {
+    program: string
+    args: List<string>
+    arena: &Arena
+
+    // new creates a Command for the given program.
+    pub fn new(arena: &Arena, program: string) Command {
+        return Command{
+            program: program,
+            args: List<string>.new(arena),
+            arena: arena,
+        }
+    }
+
+    // arg adds a single argument.
+    pub fn arg(self: &mut Command, a: string) &mut Command {
+        self.args.push(a)
+        return self
+    }
+
+    // run executes the command and waits for completion.
+    // Returns the exit code, or Err on failure to spawn.
+    pub fn run(self: &Command) Result<i32, string> {
+        // Build null-terminated argv array for execvp.
+        // argv = [program, arg0, arg1, ..., null]
+        const total = 2 + self.args.len()  // program + args + null terminator
+        const argv = self.arena.alloc(total * 8) ?? {
+            return Result<i32, string>.Err("allocation failed")
+        }
+
+        // Set program as first element
+        const argv_ptrs = argv
+        argv_ptrs[0] = self.program.ptr
+        var i: u64 = 0
+        while i < self.args.len() {
+            argv_ptrs[i + 1] = self.args.get(i).ptr
+            i = i + 1
+        }
+        argv_ptrs[total - 1] = null
+
+        // Fork
+        const pid = __libc_fork()
+        if pid < 0 {
+            return Result<i32, string>.Err("fork failed")
+        }
+
+        if pid == 0 {
+            // Child process: exec
+            __libc_execvp(self.program.ptr, argv_ptrs)
+            // If execvp returns, it failed
+            __libc_exit(127)
+        }
+
+        // Parent: wait for child
+        var status: i32 = 0
+        const waited = __libc_waitpid(pid, &status, 0)
+        if waited < 0 {
+            return Result<i32, string>.Err("waitpid failed")
+        }
+
+        // Extract exit code from status (WEXITSTATUS macro)
+        const exit_code = (status >> 8) & 0xFF
+        return Result<i32, string>.Ok(exit_code)
+    }
+
+    // run_capture executes the command and captures stdout.
+    // Stage 1: uses a pipe to capture output.
+    pub fn run_capture(self: &Command) Result<Output, string> {
+        var pipe_fds: [2]i32 = undefined
+        const pipe_result = __libc_pipe(&pipe_fds[0])
+        if pipe_result < 0 {
+            return Result<Output, string>.Err("pipe failed")
+        }
+
+        // Build argv (same as run)
+        const total = 2 + self.args.len()
+        const argv = self.arena.alloc(total * 8) ?? {
+            return Result<Output, string>.Err("allocation failed")
+        }
+        const argv_ptrs = argv
+        argv_ptrs[0] = self.program.ptr
+        var i: u64 = 0
+        while i < self.args.len() {
+            argv_ptrs[i + 1] = self.args.get(i).ptr
+            i = i + 1
+        }
+        argv_ptrs[total - 1] = null
+
+        const pid = __libc_fork()
+        if pid < 0 {
+            __libc_close(pipe_fds[0])
+            __libc_close(pipe_fds[1])
+            return Result<Output, string>.Err("fork failed")
+        }
+
+        if pid == 0 {
+            // Child: redirect stdout to pipe write end
+            __libc_close(pipe_fds[0])  // Close read end
+            __libc_dup2(pipe_fds[1], 1)  // stdout -> pipe
+            __libc_close(pipe_fds[1])
+            __libc_execvp(self.program.ptr, argv_ptrs)
+            __libc_exit(127)
+        }
+
+        // Parent: read from pipe
+        __libc_close(pipe_fds[1])  // Close write end
+
+        var sb = StringBuilder.new(self.arena)
+        var buf: [4096]u8 = undefined
+        while true {
+            const n = __libc_read(pipe_fds[0], &buf[0], 4096)
+            if n <= 0 {
+                break
+            }
+            sb.write_bytes(&buf[0], u64(n))
+        }
+        __libc_close(pipe_fds[0])
+
+        var status: i32 = 0
+        __libc_waitpid(pid, &status, 0)
+        const exit_code = (status >> 8) & 0xFF
+
+        return Result<Output, string>.Ok(Output{
+            exit_code: exit_code,
+            stdout: sb.to_string(),
+        })
+    }
+}
+
+// Output holds the result of a captured process execution.
+pub struct Output {
+    exit_code: i32
+    stdout: string
+
+    pub fn success(self: &Output) bool {
+        return self.exit_code == 0
+    }
+}
+
+// --- External declarations (libc/POSIX) ---
+fn __libc_fork() i32
+fn __libc_execvp(file: &u8, argv: &&u8) i32
+fn __libc_waitpid(pid: i32, status: &i32, options: i32) i32
+fn __libc_pipe(fds: &i32) i32
+fn __libc_dup2(oldfd: i32, newfd: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_exit(code: i32) void

@@ -1,0 +1,106 @@
+// ascii/ascii.vl — ASCII character classification functions
+// Pure functions, no allocation, no state.
+// Stage 1: All string/char ops are ASCII-only.
+// Stage 2: These become the fast path; Unicode ops live in std.unicode.
+
+// is_letter returns true if c is an ASCII letter (a-z, A-Z).
+pub fn is_letter(c: u8) bool {
+    return (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+}
+
+// is_digit returns true if c is an ASCII decimal digit (0-9).
+pub fn is_digit(c: u8) bool {
+    return c >= 48 and c <= 57
+}
+
+// is_hex_digit returns true if c is a hexadecimal digit (0-9, a-f, A-F).
+pub fn is_hex_digit(c: u8) bool {
+    return (c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)
+}
+
+// is_oct_digit returns true if c is an octal digit (0-7).
+pub fn is_oct_digit(c: u8) bool {
+    return c >= 48 and c <= 55
+}
+
+// is_bin_digit returns true if c is a binary digit (0-1).
+pub fn is_bin_digit(c: u8) bool {
+    return c == 48 or c == 49
+}
+
+// is_whitespace returns true if c is ASCII whitespace.
+// Space (0x20), tab (0x09), newline (0x0A), carriage return (0x0D).
+pub fn is_whitespace(c: u8) bool {
+    return c == 32 or c == 9 or c == 10 or c == 13
+}
+
+// is_alphanumeric returns true if c is a letter or digit.
+pub fn is_alphanumeric(c: u8) bool {
+    return is_letter(c) or is_digit(c)
+}
+
+// is_id_start returns true if c can start an identifier (letter or underscore).
+pub fn is_id_start(c: u8) bool {
+    return is_letter(c) or c == 95  // '_' = 95
+}
+
+// is_id_continue returns true if c can continue an identifier.
+pub fn is_id_continue(c: u8) bool {
+    return is_letter(c) or is_digit(c) or c == 95
+}
+
+// is_upper returns true if c is an uppercase ASCII letter (A-Z).
+pub fn is_upper(c: u8) bool {
+    return c >= 65 and c <= 90
+}
+
+// is_lower returns true if c is a lowercase ASCII letter (a-z).
+pub fn is_lower(c: u8) bool {
+    return c >= 97 and c <= 122
+}
+
+// to_upper converts lowercase ASCII to uppercase. Other bytes unchanged.
+pub fn to_upper(c: u8) u8 {
+    if c >= 97 and c <= 122 {
+        return c - 32
+    }
+    return c
+}
+
+// to_lower converts uppercase ASCII to lowercase. Other bytes unchanged.
+pub fn to_lower(c: u8) u8 {
+    if c >= 65 and c <= 90 {
+        return c + 32
+    }
+    return c
+}
+
+// is_printable returns true if c is a printable ASCII character (0x20..0x7E).
+pub fn is_printable(c: u8) bool {
+    return c >= 32 and c <= 126
+}
+
+// is_ascii returns true if c is in the ASCII range (0x00..0x7F).
+pub fn is_ascii(c: u8) bool {
+    return c <= 127
+}
+
+// is_newline returns true if c is a line-ending byte.
+pub fn is_newline(c: u8) bool {
+    return c == 10 or c == 13
+}
+
+// hex_value returns the numeric value of a hex digit (0-15).
+// Returns -1 if c is not a hex digit.
+pub fn hex_value(c: u8) i32 {
+    if c >= 48 and c <= 57 {
+        return (c - 48)
+    }
+    if c >= 65 and c <= 70 {
+        return (c - 55)  // 'A'=65, value=10 → 65-55=10
+    }
+    if c >= 97 and c <= 102 {
+        return (c - 87)  // 'a'=97, value=10 → 97-87=10
+    }
+    return -1
+}

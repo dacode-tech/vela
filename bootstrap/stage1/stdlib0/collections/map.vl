@@ -1,0 +1,224 @@
+// collections/map.vl — Hash map (Map<K,V>)
+// Arena-backed open-addressing hash map with linear probing.
+// Stage 1: monomorphized by compiler. K must support hash + equality.
+//
+// Layout: entries array of { hash: u64, key: K, value: V, occupied: bool }
+// Load factor target: 75%. Rehash by doubling when exceeded.
+// No tombstones needed — we never deallocate individual entries
+// (arena-backed, so rehash just allocates a new table).
+
+use hash.hash { hash_string, hash_u64 }
+
+// MapEntry is a single slot in the hash table.
+struct MapEntry<K, V> {
+    hash: u64
+    key: K
+    value: V
+    occupied: bool
+}
+
+// Map<K,V> is a generic hash map.
+// Stage 1: K and V are monomorphized by the compiler.
+pub struct Map<K, V> {
+    entries: &MapEntry<K, V>
+    cap: u64          // number of slots (always power of 2)
+    len: u64          // number of occupied entries
+    mask: u64         // cap - 1 (for fast modulo)
+
+    // new creates an empty map.
+    pub fn new() Map<K, V> {
+        return Map<K, V>{
+            entries: 0,
+            cap: 0,
+            len: 0,
+            mask: 0,
+        }
+    }
+
+    // get returns a reference to the value for the given key, or None.
+    pub fn get(self: &Map<K, V>, key: &K) Option<&V> {
+        if self.cap == 0 {
+            return Option<&V>.None
+        }
+        const h = __hash_key(key)
+        var idx = h & self.mask
+        var probes: u64 = 0
+        for probes < self.cap {
+            const entry = &self.entries[idx]
+            if not entry.occupied {
+                return Option<&V>.None
+            }
+            if entry.hash == h and entry.key == *key {
+                return Option<&V>.Some(&entry.value)
+            }
+            idx = (idx + 1) & self.mask
+            probes += 1
+        }
+        return Option<&V>.None
+    }
+
+    // set inserts or updates a key-value pair.
+    pub fn set(self: &mut Map<K, V>, key: K, value: V) void {
+        // Initialize or grow if needed
+        if self.cap == 0 {
+            self.init_table(16)
+        } else if self.len * 4 >= self.cap * 3 {
+            // Load factor > 75%, rehash
+            self.rehash()
+        }
+
+        const h = __hash_key(&key)
+        var idx = h & self.mask
+        for true {
+            const entry = &self.entries[idx]
+            if not entry.occupied {
+                // Empty slot — insert
+                entry.hash = h
+                entry.key = key
+                entry.value = value
+                entry.occupied = true
+                self.len += 1
+                return
+            }
+            if entry.hash == h and entry.key == key {
+                // Key exists — update value
+                entry.value = value
+                return
+            }
+            idx = (idx + 1) & self.mask
+        }
+    }
+
+    // contains returns true if the map contains the given key.
+    pub fn contains(self: &Map<K, V>, key: &K) bool {
+        return self.get(key).is_some()
+    }
+
+    // remove deletes a key from the map. Returns the removed value, or None.
+    // Uses backward-shift deletion to avoid tombstones.
+    pub fn remove(self: &mut Map<K, V>, key: &K) Option<V> {
+        if self.cap == 0 {
+            return Option<V>.None
+        }
+        const h = __hash_key(key)
+        var idx = h & self.mask
+        var probes: u64 = 0
+        for probes < self.cap {
+            const entry = &self.entries[idx]
+            if not entry.occupied {
+                return Option<V>.None
+            }
+            if entry.hash == h and entry.key == *key {
+                const removed = entry.value
+                entry.occupied = false
+                self.len -= 1
+                // Backward-shift: move subsequent entries back
+                self.shift_back(idx)
+                return Option<V>.Some(removed)
+            }
+            idx = (idx + 1) & self.mask
+            probes += 1
+        }
+        return Option<V>.None
+    }
+
+    // len returns the number of entries in the map.
+    pub fn len(self: &Map<K, V>) u64 {
+        return self.len
+    }
+
+    // is_empty returns true if the map has no entries.
+    pub fn is_empty(self: &Map<K, V>) bool {
+        return self.len == 0
+    }
+
+    // keys returns a list of all keys in the map.
+    pub fn keys(self: &Map<K, V>) List<K> {
+        var result = List<K>.new()
+        var i: u64 = 0
+        for i < self.cap {
+            if self.entries[i].occupied {
+                result.push(self.entries[i].key)
+            }
+            i += 1
+        }
+        return result
+    }
+
+    // values returns a list of all values in the map.
+    pub fn values(self: &Map<K, V>) List<V> {
+        var result = List<V>.new()
+        var i: u64 = 0
+        for i < self.cap {
+            if self.entries[i].occupied {
+                result.push(self.entries[i].value)
+            }
+            i += 1
+        }
+        return result
+    }
+
+    // --- Internal ---
+
+    fn init_table(self: &mut Map<K, V>, initial_cap: u64) void {
+        const entry_size = __sizeof_MapEntry()
+        const buf = __arena_alloc(initial_cap * entry_size, 8)
+        __vela_memset(buf, 0, initial_cap * entry_size)
+        self.entries = buf
+        self.cap = initial_cap
+        self.mask = initial_cap - 1
+        self.len = 0
+    }
+
+    fn rehash(self: &mut Map<K, V>) void {
+        const old_entries = self.entries
+        const old_cap = self.cap
+        const new_cap = self.cap * 2
+        self.init_table(new_cap)
+
+        // Re-insert all existing entries
+        var i: u64 = 0
+        for i < old_cap {
+            if old_entries[i].occupied {
+                self.set(old_entries[i].key, old_entries[i].value)
+            }
+            i += 1
+        }
+        // Old table is abandoned in arena
+    }
+
+    fn shift_back(self: &mut Map<K, V>, empty_idx: u64) void {
+        var idx = (empty_idx + 1) & self.mask
+        for true {
+            const entry = &self.entries[idx]
+            if not entry.occupied {
+                return
+            }
+            // Check if this entry's ideal position is at or before empty_idx
+            const ideal = entry.hash & self.mask
+            // If the entry is not in its ideal position and moving it
+            // closer would help, shift it back.
+            if self.should_shift(empty_idx, ideal, idx) {
+                self.entries[empty_idx] = *entry
+                entry.occupied = false
+                empty_idx = idx
+            }
+            idx = (idx + 1) & self.mask
+        }
+    }
+
+    fn should_shift(self: &Map<K, V>, empty: u64, ideal: u64, current: u64) bool {
+        // In a circular buffer, check if 'ideal' is between 'empty' and 'current'
+        if empty <= current {
+            return ideal <= empty or ideal > current
+        }
+        return ideal <= empty and ideal > current
+    }
+}
+
+// --- External declarations ---
+fn __hash_key(key: &K) u64          // Compiler intrinsic: hash for monomorphized K
+fn __sizeof_MapEntry() u64          // Compiler intrinsic
+fn __arena_alloc(size: u64, align: u64) &u8
+fn __vela_memcpy(dst: &u8, src: &u8, n: u64) &u8
+fn __vela_memset(dst: &u8, val: i32, n: u64) &u8

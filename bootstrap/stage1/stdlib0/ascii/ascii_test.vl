@@ -1,0 +1,100 @@
+// ascii/ascii_test.vl — Tests for ASCII character classification
+
+test "is_letter" {
+    assert(is_letter(65))   // 'A'
+    assert(is_letter(90))   // 'Z'
+    assert(is_letter(97))   // 'a'
+    assert(is_letter(122))  // 'z'
+    assert(!is_letter(48))  // '0'
+    assert(!is_letter(32))  // ' '
+    assert(!is_letter(64))  // '@'
+}
+
+test "is_digit" {
+    assert(is_digit(48))   // '0'
+    assert(is_digit(57))   // '9'
+    assert(!is_digit(47))  // '/'
+    assert(!is_digit(58))  // ':'
+    assert(!is_digit(65))  // 'A'
+}
+
+test "is_hex_digit" {
+    assert(is_hex_digit(48))   // '0'
+    assert(is_hex_digit(57))   // '9'
+    assert(is_hex_digit(65))   // 'A'
+    assert(is_hex_digit(70))   // 'F'
+    assert(is_hex_digit(97))   // 'a'
+    assert(is_hex_digit(102))  // 'f'
+    assert(!is_hex_digit(71))  // 'G'
+    assert(!is_hex_digit(103)) // 'g'
+}
+
+test "is_whitespace" {
+    assert(is_whitespace(32))   // ' '
+    assert(is_whitespace(9))    // '\t'
+    assert(is_whitespace(10))   // '\n'
+    assert(is_whitespace(13))   // '\r'
+    assert(!is_whitespace(65))  // 'A'
+    assert(!is_whitespace(0))
+}
+
+test "is_alphanumeric" {
+    assert(is_alphanumeric(65))   // 'A'
+    assert(is_alphanumeric(48))   // '0'
+    assert(!is_alphanumeric(32))  // ' '
+    assert(!is_alphanumeric(33))  // '!'
+}
+
+test "is_id_start" {
+    assert(is_id_start(65))    // 'A'
+    assert(is_id_start(97))    // 'a'
+    assert(is_id_start(95))    // '_'
+    assert(!is_id_start(48))   // '0'
+    assert(!is_id_start(32))   // ' '
+}
+
+test "is_id_continue" {
+    assert(is_id_continue(65))    // 'A'
+    assert(is_id_continue(48))    // '0'
+    assert(is_id_continue(95))    // '_'
+    assert(!is_id_continue(32))   // ' '
+    assert(!is_id_continue(33))   // '!'
+}
+
+test "to_upper and to_lower" {
+    assert(to_upper(97) == 65)    // 'a' -> 'A'
+    assert(to_upper(122) == 90)   // 'z' -> 'Z'
+    assert(to_upper(65) == 65)    // 'A' unchanged
+    assert(to_upper(48) == 48)    // '0' unchanged
+
+    assert(to_lower(65) == 97)    // 'A' -> 'a'
+    assert(to_lower(90) == 122)   // 'Z' -> 'z'
+    assert(to_lower(97) == 97)    // 'a' unchanged
+    assert(to_lower(48) == 48)    // '0' unchanged
+}
+
+test "is_printable" {
+    assert(is_printable(32))    // ' '
+    assert(is_printable(126))   // '~'
+    assert(is_printable(65))    // 'A'
+    assert(!is_printable(0))    // NUL
+    assert(!is_printable(31))   // control char
+    assert(!is_printable(127))  // DEL
+}
+
+test "is_ascii" {
+    assert(is_ascii(0))
+    assert(is_ascii(127))
+    assert(!is_ascii(128))
+    assert(!is_ascii(255))
+}
+
+test "hex_value" {
+    assert(hex_value(48) == 0)    // '0'
+    assert(hex_value(57) == 9)    // '9'
+    assert(hex_value(65) == 10)   // 'A'
+    assert(hex_value(70) == 15)   // 'F'
+    assert(hex_value(97) == 10)   // 'a'
+    assert(hex_value(102) == 15)  // 'f'
+    assert(hex_value(71) == -1)   // 'G' invalid
+}

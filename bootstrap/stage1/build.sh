@@ -15,6 +15,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 STAGE0_DIR="$SCRIPT_DIR/../stage0"
 SRC_DIR="$SCRIPT_DIR/src"
+STDLIB_DIR="$SCRIPT_DIR/stdlib0"
 BUILD_DIR="$SCRIPT_DIR/build"
 VELAC0="$STAGE0_DIR/velac0"
 
@@ -50,6 +51,41 @@ mkdir -p "$BUILD_DIR"
 # Source files in compilation order (dependencies first).
 # Each entry is "subdir/basename" relative to $SRC_DIR.
 # Modules within a phase are ordered so the core struct file comes first.
+
+# --- stdlib0 modules (compiled by velac0, linked before compiler sources) ---
+STDLIB_SOURCES=(
+    "runtime/runtime"
+    "mem/alloc"
+    "mem/arena"
+    "ascii/ascii"
+    "hash/hash"
+    "string/string"
+    "string/builder"
+    "string/conv"
+    "collections/list"
+    "collections/map"
+    "intern/intern"
+    "fmt/fmt"
+    "io/io"
+    "io/writer"
+    "fs/fs"
+    "os/os"
+    "os/process"
+    "path/path"
+    "math/math"
+)
+
+# --- Hand-written LLVM IR runtime files (no velac0 compilation) ---
+RUNTIME_LL=(
+    "runtime/entry"
+    "runtime/panic"
+    "runtime/platform"
+    "runtime/args"
+    "runtime/libc_shims"
+    "runtime/intrinsics"
+)
+
+# --- Compiler sources ---
 SOURCES=(
     # --- token ---
     "token/token"
@@ -87,7 +123,37 @@ SOURCES=(
     "main"
 )
 
-# Step 1: Compile each .vl to .ll using velac0
+# Step 1a: Compile stdlib0 .vl files to .ll using velac0
+info "Compiling stdlib0 sources to LLVM IR..."
+for mod in "${STDLIB_SOURCES[@]}"; do
+    src="$STDLIB_DIR/${mod}.vl"
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+
+    if [ ! -f "$src" ]; then
+        error "stdlib0 source file not found: $src"
+    fi
+
+    info "  velac0: stdlib0/${mod}.vl → ${flat}.ll"
+    "$VELAC0" -o "$ll" -emit llvm-ir "$src"
+done
+
+# Step 1b: Copy hand-written runtime .ll files to build/
+info "Copying runtime LLVM IR files..."
+for mod in "${RUNTIME_LL[@]}"; do
+    src="$STDLIB_DIR/${mod}.ll"
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+
+    if [ ! -f "$src" ]; then
+        error "Runtime .ll file not found: $src"
+    fi
+
+    info "  copy: stdlib0/${mod}.ll → ${flat}.ll"
+    cp "$src" "$ll"
+done
+
+# Step 1c: Compile compiler .vl sources to .ll using velac0
 info "Compiling Vela sources to LLVM IR..."
 for mod in "${SOURCES[@]}"; do
     src="$SRC_DIR/${mod}.vl"
@@ -103,8 +169,30 @@ for mod in "${SOURCES[@]}"; do
     "$VELAC0" -o "$ll" -emit llvm-ir "$src"
 done
 
-# Step 2: Compile each .ll to .o using llc
+# Step 2: Compile all .ll files to .o using llc (stdlib0 + runtime + compiler)
 info "Assembling LLVM IR to object files..."
+
+# stdlib0 .vl-compiled modules
+for mod in "${STDLIB_SOURCES[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+    obj="$BUILD_DIR/${flat}.o"
+
+    info "  llc: ${flat}.ll → ${flat}.o"
+    llc -filetype=obj -relocation-model=pic "$ll" -o "$obj"
+done
+
+# Hand-written runtime .ll files
+for mod in "${RUNTIME_LL[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+    obj="$BUILD_DIR/${flat}.o"
+
+    info "  llc: ${flat}.ll → ${flat}.o"
+    llc -filetype=obj -relocation-model=pic "$ll" -o "$obj"
+done
+
+# Compiler modules
 for mod in "${SOURCES[@]}"; do
     flat="${mod//\//_}"
     ll="$BUILD_DIR/${flat}.ll"
@@ -117,6 +205,20 @@ done
 # Step 3: Link all object files into the velac1 binary
 info "Linking velac1..."
 OBJECTS=()
+
+# stdlib0 objects first (dependencies before consumers)
+for mod in "${STDLIB_SOURCES[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    OBJECTS+=("$BUILD_DIR/${flat}.o")
+done
+
+# Runtime .ll objects
+for mod in "${RUNTIME_LL[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    OBJECTS+=("$BUILD_DIR/${flat}.o")
+done
+
+# Compiler objects
 for mod in "${SOURCES[@]}"; do
     flat="${mod//\//_}"
     OBJECTS+=("$BUILD_DIR/${flat}.o")

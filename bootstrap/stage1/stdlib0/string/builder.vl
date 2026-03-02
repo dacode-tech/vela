@@ -1,0 +1,160 @@
+// string/builder.vl — StringBuilder for incremental string construction
+// Arena-backed growable byte buffer that produces a string at the end.
+// The only way to build strings incrementally in Vela (no string + string).
+
+use mem.arena { Arena }
+
+// Initial capacity for new StringBuilders
+const BUILDER_INITIAL_CAP: u64 = 256
+
+// StringBuilder accumulates bytes and produces a string.
+// Backed by the arena — grows by allocating new chunks when needed.
+pub struct StringBuilder {
+    arena: &mut Arena
+    buf: &u8          // current buffer
+    len: u64          // bytes written
+    cap: u64          // buffer capacity
+
+    // new creates a StringBuilder backed by the given arena.
+    pub fn new(arena: &mut Arena) StringBuilder {
+        const buf = arena.alloc(BUILDER_INITIAL_CAP, 1)
+        return StringBuilder{
+            arena: arena,
+            buf: buf,
+            len: 0,
+            cap: BUILDER_INITIAL_CAP,
+        }
+    }
+
+    // with_capacity creates a StringBuilder with an initial capacity hint.
+    pub fn with_capacity(arena: &mut Arena, cap: u64) StringBuilder {
+        const actual_cap = if cap < 64 { 64 } else { cap }
+        const buf = arena.alloc(actual_cap, 1)
+        return StringBuilder{
+            arena: arena,
+            buf: buf,
+            len: 0,
+            cap: actual_cap,
+        }
+    }
+
+    // write appends a string to the builder.
+    pub fn write(self: &mut StringBuilder, s: string) void {
+        if s.len == 0 {
+            return
+        }
+        self.ensure_capacity(s.len)
+        __vela_memcpy(self.buf + self.len, s.ptr, s.len)
+        self.len += s.len
+    }
+
+    // write_byte appends a single byte to the builder.
+    pub fn write_byte(self: &mut StringBuilder, b: u8) void {
+        self.ensure_capacity(1)
+        *(self.buf + self.len) = b
+        self.len += 1
+    }
+
+    // write_bytes appends a byte slice to the builder.
+    pub fn write_bytes(self: &mut StringBuilder, data: &[u8]) void {
+        if data.len == 0 {
+            return
+        }
+        self.ensure_capacity(data.len)
+        __vela_memcpy(self.buf + self.len, data.ptr, data.len)
+        self.len += data.len
+    }
+
+    // write_i64 writes an integer as decimal ASCII.
+    pub fn write_i64(self: &mut StringBuilder, value: i64) void {
+        if value == 0 {
+            self.write_byte(48) // '0'
+            return
+        }
+        var v = value
+        if v < 0 {
+            self.write_byte(45) // '-'
+            v = -v
+        }
+        // Write digits in reverse, then reverse them
+        const start = self.len
+        for v > 0 {
+            const digit = (v % 10) + 48
+            self.write_byte(digit)
+            v = v / 10
+        }
+        // Reverse the digits we just wrote
+        self.reverse_bytes(start, self.len)
+    }
+
+    // write_u64 writes an unsigned integer as decimal ASCII.
+    pub fn write_u64(self: &mut StringBuilder, value: u64) void {
+        if value == 0 {
+            self.write_byte(48) // '0'
+            return
+        }
+        var v = value
+        const start = self.len
+        for v > 0 {
+            const digit = (v % 10) + 48
+            self.write_byte(digit)
+            v = v / 10
+        }
+        self.reverse_bytes(start, self.len)
+    }
+
+    // to_string returns the accumulated content as an immutable string.
+    // The returned string points into arena memory — valid until arena destroy.
+    pub fn to_string(self: &StringBuilder) string {
+        return string{ ptr: self.buf, len: self.len }
+    }
+
+    // len returns the current number of bytes in the builder.
+    pub fn len(self: &StringBuilder) u64 {
+        return self.len
+    }
+
+    // reset clears the builder for reuse (same buffer, length → 0).
+    pub fn reset(self: &mut StringBuilder) void {
+        self.len = 0
+    }
+
+    // --- Internal ---
+
+    // ensure_capacity grows the buffer if needed to fit `additional` bytes.
+    fn ensure_capacity(self: &mut StringBuilder, additional: u64) void {
+        const needed = self.len + additional
+        if needed <= self.cap {
+            return
+        }
+        // Double capacity until sufficient
+        var new_cap = self.cap * 2
+        for new_cap < needed {
+            new_cap = new_cap * 2
+        }
+        // Allocate new buffer from arena and copy
+        const new_buf = self.arena.alloc(new_cap, 1)
+        if self.len > 0 {
+            __vela_memcpy(new_buf, self.buf, self.len)
+        }
+        // Old buffer is abandoned in the arena (no per-object free)
+        self.buf = new_buf
+        self.cap = new_cap
+    }
+
+    // reverse_bytes reverses bytes in buf[start..end].
+    fn reverse_bytes(self: &mut StringBuilder, start: u64, end: u64) void {
+        var lo = start
+        var hi = end - 1
+        for lo < hi {
+            const tmp = *(self.buf + lo)
+            *(self.buf + lo) = *(self.buf + hi)
+            *(self.buf + hi) = tmp
+            lo += 1
+            hi -= 1
+        }
+    }
+}
+
+// --- External declarations ---
+fn __vela_memcpy(dst: &u8, src: &u8, n: u64) &u8

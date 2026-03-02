@@ -1,0 +1,64 @@
+// mem/alloc.vl — Page-level memory allocation
+// Wraps OS memory mapping (mmap/munmap via platform.ll) for the arena.
+// Stage 1: All page operations go through __vela_page_alloc/free.
+
+// Default chunk size for arenas: 256KB
+pub const DEFAULT_CHUNK_SIZE: u64 = 262144
+
+// Minimum alignment for all allocations: 8 bytes (64-bit aligned)
+pub const MIN_ALIGN: u64 = 8
+
+// AllocError represents a memory allocation failure.
+pub enum AllocError {
+    OutOfMemory
+    InvalidLayout
+}
+
+// page_alloc requests `size` bytes of zeroed memory from the OS.
+// Returns a pointer to the allocated memory, or AllocError on failure.
+// Memory is page-aligned and zeroed by the OS (mmap semantics).
+pub fn page_alloc(size: u64) Result<&u8, AllocError> {
+    if size == 0 {
+        return Result<&u8, AllocError>.Err(AllocError.InvalidLayout)
+    }
+    // Round up to page boundary
+    const page_sz = page_size()
+    const aligned_size = align_up(size, page_sz)
+
+    const ptr = __vela_page_alloc(aligned_size)
+    if ptr == 0 {
+        return Result<&u8, AllocError>.Err(AllocError.OutOfMemory)
+    }
+    return Result<&u8, AllocError>.Ok(ptr)
+}
+
+// page_free returns `size` bytes of memory starting at `ptr` to the OS.
+pub fn page_free(ptr: &u8, size: u64) void {
+    if ptr != 0 and size > 0 {
+        const page_sz = page_size()
+        const aligned_size = align_up(size, page_sz)
+        __vela_page_free(ptr, aligned_size)
+    }
+}
+
+// page_size returns the system page size (typically 4096).
+pub fn page_size() u64 {
+    return __vela_page_size()
+}
+
+// align_up rounds `value` up to the nearest multiple of `alignment`.
+// `alignment` must be a power of two.
+fn align_up(value: u64, alignment: u64) u64 {
+    const mask = alignment - 1
+    return (value + mask) & (~mask)
+}
+
+// is_power_of_two checks if n is a power of two.
+fn is_power_of_two(n: u64) bool {
+    return n > 0 and (n & (n - 1)) == 0
+}
+
+// --- External declarations (defined in platform.ll) ---
+fn __vela_page_alloc(size: u64) &u8
+fn __vela_page_free(ptr: &u8, size: u64) void
+fn __vela_page_size() u64

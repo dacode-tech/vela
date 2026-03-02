@@ -1,0 +1,186 @@
+// mem/arena.vl — Bump-pointer arena allocator
+// The primary allocation strategy for Stage 1. Simple, fast, deterministic.
+//
+// Design:
+//   - Arena owns a linked list of chunks (pages from the OS)
+//   - alloc() bumps a pointer forward in the current chunk
+//   - When current chunk is full, allocate a new chunk
+//   - Oversized allocations (> chunk_size/2) get their own chunk
+//   - destroy() returns all chunks to the OS at once
+//   - No per-object deallocation — everything freed at arena scope end
+//
+// This is sufficient for a single-threaded compiler that processes
+// files sequentially. Stage 2 adds per-thread arenas, reset, and
+// sub-arenas with scoped lifetimes.
+
+use mem.alloc { page_alloc, page_free, align_up, DEFAULT_CHUNK_SIZE, MIN_ALIGN }
+
+// Chunk is a single contiguous block of memory in the arena.
+// Chunks form a singly-linked list.
+struct Chunk {
+    data: &u8           // base pointer (start of usable memory)
+    size: u64           // total bytes in this chunk
+    used: u64           // bytes consumed so far
+    next: Option<&Chunk> // next chunk in the list (or None)
+}
+
+// Arena is a bump-pointer allocator that owns a list of memory chunks.
+pub struct Arena {
+    current: Option<&Chunk>   // active chunk for allocations
+    first: Option<&Chunk>     // head of chunk list (for destroy)
+    chunk_size: u64           // default size for new chunks
+    total_allocated: u64      // total bytes requested by user
+    total_chunks: u64         // number of chunks allocated
+
+    // empty returns an uninitialized arena (used for zero-init).
+    pub fn empty() Arena {
+        return Arena{
+            current: Option<&Chunk>.None,
+            first: Option<&Chunk>.None,
+            chunk_size: 0,
+            total_allocated: 0,
+            total_chunks: 0,
+        }
+    }
+
+    // create allocates a new arena with the default chunk size (256KB).
+    pub fn create() Arena {
+        return Arena.create_with_size(DEFAULT_CHUNK_SIZE)
+    }
+
+    // create_with_size allocates a new arena with a specified chunk size.
+    pub fn create_with_size(chunk_size: u64) Arena {
+        var arena = Arena{
+            current: Option<&Chunk>.None,
+            first: Option<&Chunk>.None,
+            chunk_size: chunk_size,
+            total_allocated: 0,
+            total_chunks: 0,
+        }
+        // Pre-allocate the first chunk
+        arena.grow(chunk_size)
+        return arena
+    }
+
+    // alloc allocates `size` bytes with `align` alignment from the arena.
+    // Returns a pointer to zeroed memory.
+    // Panics on out-of-memory (stage1: compiler just aborts).
+    pub fn alloc(self: &mut Arena, size: u64, align: u64) &u8 {
+        if size == 0 {
+            return 0  // null for zero-size alloc
+        }
+
+        const actual_align = if align < MIN_ALIGN {
+            MIN_ALIGN
+        } else {
+            align
+        }
+
+        // Try to allocate from the current chunk
+        match self.current {
+            Option.Some(chunk) => {
+                const aligned_offset = align_up(chunk.used, actual_align)
+                if aligned_offset + size <= chunk.size {
+                    // Fast path: fits in current chunk
+                    const ptr = chunk.data + aligned_offset
+                    chunk.used = aligned_offset + size
+                    self.total_allocated += size
+                    return ptr
+                }
+            }
+            Option.None => {}
+        }
+
+        // Doesn't fit: allocate a new chunk
+        // For oversized allocations, use the exact size
+        const needed = size + actual_align
+        const new_chunk_size = if needed > self.chunk_size {
+            needed
+        } else {
+            self.chunk_size
+        }
+
+        self.grow(new_chunk_size)
+
+        // Now allocate from the new (current) chunk
+        match self.current {
+            Option.Some(chunk) => {
+                const aligned_offset = align_up(chunk.used, actual_align)
+                const ptr = chunk.data + aligned_offset
+                chunk.used = aligned_offset + size
+                self.total_allocated += size
+                return ptr
+            }
+            Option.None => {
+                // This should not happen after grow()
+                __vela_panic("arena: allocation failed after grow", 37)
+            }
+        }
+    }
+
+    // alloc_zeroed allocates zeroed memory. Since mmap returns zeroed
+    // pages, this is the same as alloc() in stage1.
+    pub fn alloc_zeroed(self: &mut Arena, size: u64, align: u64) &u8 {
+        return self.alloc(size, align)
+    }
+
+    // destroy frees all memory owned by this arena back to the OS.
+    // After calling destroy, the arena must not be used.
+    pub fn destroy(self: &mut Arena) void {
+        var chunk = self.first
+        for true {
+            match chunk {
+                Option.Some(c) => {
+                    const next = c.next
+                    // The chunk header is at the start of the allocated page
+                    // We need to free the entire page, including the header
+                    const page_ptr = c  // chunk struct is at base of page
+                    const page_size = c.size + 64  // header + data
+                    page_free(page_ptr, page_size)
+                    chunk = next
+                }
+                Option.None => { break }
+            }
+        }
+        self.current = Option<&Chunk>.None
+        self.first = Option<&Chunk>.None
+        self.total_allocated = 0
+        self.total_chunks = 0
+    }
+
+    // bytes_allocated returns the total bytes requested by the user.
+    pub fn bytes_allocated(self: &Arena) u64 {
+        return self.total_allocated
+    }
+
+    // chunk_count returns the number of chunks in this arena.
+    pub fn chunk_count(self: &Arena) u64 {
+        return self.total_chunks
+    }
+
+    // --- Internal ---
+
+    // grow allocates a new chunk from the OS and prepends it to the list.
+    fn grow(self: &mut Arena, min_size: u64) void {
+        // Layout: [Chunk header (64 bytes) | data (min_size bytes)]
+        const header_size: u64 = 64  // sizeof(Chunk), rounded to align
+        const total = header_size + min_size
+        const page = page_alloc(total) ?? {
+            __vela_panic("arena: out of memory", 20)
+        }
+
+        // Place the Chunk header at the start of the page
+        const chunk = page  // reinterpret as &Chunk
+        chunk.data = page + header_size
+        chunk.size = min_size
+        chunk.used = 0
+        chunk.next = self.first
+
+        self.first = Option<&Chunk>.Some(chunk)
+        self.current = Option<&Chunk>.Some(chunk)
+        self.total_chunks += 1
+    }
+}
+
+// --- External declarations ---
+fn __vela_panic(msg: &u8, len: u64) void

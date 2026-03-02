@@ -1,0 +1,72 @@
+// path/path_test.vl — Tests for path manipulation
+
+test "path.join basic" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(join(&arena, "src", "main.vl"), "src/main.vl"))
+}
+
+test "path.join trailing separator" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(join(&arena, "src/", "main.vl"), "src/main.vl"))
+}
+
+test "path.join empty base" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(join(&arena, "", "main.vl"), "main.vl"))
+}
+
+test "path.join empty child" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(join(&arena, "src", ""), "src"))
+}
+
+test "path.dir" {
+    assert(eq(dir("src/main.vl"), "src"))
+    assert(eq(dir("main.vl"), "."))
+    assert(eq(dir("/usr/bin/ls"), "/usr/bin"))
+    assert(eq(dir("/"), "/"))
+    assert(eq(dir(""), "."))
+}
+
+test "path.base" {
+    assert(eq(base("src/main.vl"), "main.vl"))
+    assert(eq(base("main.vl"), "main.vl"))
+    assert(eq(base("/usr/bin/ls"), "ls"))
+    assert(eq(base(""), ""))
+}
+
+test "path.ext" {
+    assert(eq(ext("main.vl"), ".vl"))
+    assert(eq(ext("archive.tar.gz"), ".gz"))
+    assert(eq(ext("Makefile"), ""))
+    assert(eq(ext(""), ""))
+}
+
+test "path.strip_ext" {
+    assert(eq(strip_ext("main.vl"), "main"))
+    assert(eq(strip_ext("src/main.vl"), "src/main"))
+    assert(eq(strip_ext("Makefile"), "Makefile"))
+    assert(eq(strip_ext(""), ""))
+}
+
+test "path.is_absolute" {
+    assert(is_absolute("/usr/bin"))
+    assert(!is_absolute("src/main.vl"))
+    assert(!is_absolute(""))
+}
+
+test "path.replace_ext" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(replace_ext(&arena, "main.vl", ".ll"), "main.ll"))
+    assert(eq(replace_ext(&arena, "src/file.vl", ".o"), "src/file.o"))
+}

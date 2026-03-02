@@ -1,0 +1,76 @@
+// string/conv_test.vl — Tests for number-string conversion
+
+test "i64_to_string positive" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(i64_to_string(&arena, 42), "42"))
+    assert(eq(i64_to_string(&arena, 0), "0"))
+    assert(eq(i64_to_string(&arena, 12345), "12345"))
+}
+
+test "i64_to_string negative" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(i64_to_string(&arena, -1), "-1"))
+    assert(eq(i64_to_string(&arena, -42), "-42"))
+}
+
+test "u64_to_string" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(u64_to_string(&arena, 0), "0"))
+    assert(eq(u64_to_string(&arena, 999), "999"))
+}
+
+test "i64_to_hex" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(eq(i64_to_hex(&arena, 0), "0"))
+    assert(eq(i64_to_hex(&arena, 255), "ff"))
+    assert(eq(i64_to_hex(&arena, 16), "10"))
+}
+
+test "string_to_i64 valid" {
+    const a = string_to_i64("42") ?? {
+        assert(false)
+        return
+    }
+    assert(a == 42)
+
+    const b = string_to_i64("-123") ?? {
+        assert(false)
+        return
+    }
+    assert(b == -123)
+
+    const c = string_to_i64("0") ?? {
+        assert(false)
+        return
+    }
+    assert(c == 0)
+}
+
+test "string_to_i64 invalid" {
+    const result = string_to_i64("abc")
+    assert(result.is_err())
+
+    const empty = string_to_i64("")
+    assert(empty.is_err())
+}
+
+test "string_to_u64 valid" {
+    const a = string_to_u64("100") ?? {
+        assert(false)
+        return
+    }
+    assert(a == 100)
+}
+
+test "string_to_u64 invalid" {
+    const result = string_to_u64("-1")
+    assert(result.is_err())
+}

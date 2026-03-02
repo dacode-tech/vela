@@ -1,0 +1,66 @@
+// os/os.vl — OS interface: args, environment, exit (Stage 1)
+// Provides the minimal OS interaction needed by the compiler:
+// - Command-line argument parsing
+// - Environment variable access
+// - Process exit
+
+// args returns the command-line arguments as a list of strings.
+// The runtime stores argc/argv during __vela_runtime_init.
+// This function reads from the global storage set by entry.ll.
+pub fn args(arena: &Arena) List<string> {
+    const argc = __vela_get_argc()
+    const argv = __vela_get_argv()
+    var result = List<string>.with_capacity(arena, u64(argc))
+
+    var i: i32 = 0
+    while i < argc {
+        const raw = argv[i]
+        const len = __libc_strlen(raw)
+        result.push(string{ ptr: raw, len: len })
+        i = i + 1
+    }
+
+    return result
+}
+
+// env_get reads an environment variable.
+// Returns Option<string> — None if the variable is not set.
+pub fn env_get(name: string) Option<string> {
+    // libc getenv expects null-terminated string.
+    // Stage 1 assumption: string literals are null-terminated in LLVM IR.
+    const raw = __libc_getenv(name.ptr)
+    if raw == null {
+        return Option<string>.None
+    }
+    const len = __libc_strlen(raw)
+    return Option<string>.Some(string{ ptr: raw, len: len })
+}
+
+// exit terminates the process with the given status code.
+pub fn exit(code: i32) void {
+    __libc_exit(code)
+}
+
+// getcwd returns the current working directory.
+pub fn getcwd(arena: &Arena) Result<string, string> {
+    var buf: [1024]u8 = undefined
+    const result = __libc_getcwd(&buf[0], 1024)
+    if result == null {
+        return Result<string, string>.Err("getcwd failed")
+    }
+    const len = __libc_strlen(result)
+    const copy = arena.alloc(len) ?? {
+        return Result<string, string>.Err("allocation failed")
+    }
+    __vela_memcpy(copy, result, len)
+    return Result<string, string>.Ok(string{ ptr: copy, len: len })
+}
+
+// --- External declarations ---
+fn __vela_get_argc() i32
+fn __vela_get_argv() &&u8
+fn __libc_strlen(s: &u8) u64
+fn __libc_getenv(name: &u8) &u8
+fn __libc_exit(code: i32) void
+fn __libc_getcwd(buf: &u8, size: u64) &u8
+fn __vela_memcpy(dst: &u8, src: &u8, len: u64) void

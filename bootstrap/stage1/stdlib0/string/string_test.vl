@@ -1,0 +1,85 @@
+// string/string_test.vl — Tests for string operations
+
+test "string len and is_empty" {
+    assert(len("hello") == 5)
+    assert(len("") == 0)
+    assert(is_empty(""))
+    assert(!is_empty("x"))
+}
+
+test "string byte_at" {
+    const s = "abc"
+    assert(byte_at(s, 0) == 97)   // 'a'
+    assert(byte_at(s, 1) == 98)   // 'b'
+    assert(byte_at(s, 2) == 99)   // 'c'
+}
+
+test "string eq" {
+    assert(eq("hello", "hello"))
+    assert(!eq("hello", "world"))
+    assert(!eq("hello", "hell"))
+    assert(!eq("", "x"))
+    assert(eq("", ""))
+}
+
+test "string contains" {
+    assert(contains("hello world", "world"))
+    assert(contains("hello world", "hello"))
+    assert(contains("hello", "hello"))
+    assert(contains("hello", ""))
+    assert(!contains("hello", "xyz"))
+    assert(!contains("", "x"))
+}
+
+test "string starts_with" {
+    assert(starts_with("hello world", "hello"))
+    assert(starts_with("hello", ""))
+    assert(starts_with("hello", "hello"))
+    assert(!starts_with("hello", "world"))
+    assert(!starts_with("hi", "hello"))
+}
+
+test "string ends_with" {
+    assert(ends_with("hello world", "world"))
+    assert(ends_with("hello", ""))
+    assert(ends_with("hello", "hello"))
+    assert(!ends_with("hello", "xyz"))
+}
+
+test "string find" {
+    assert(find("hello world", "world") == 6)
+    assert(find("hello", "hello") == 0)
+    assert(find("hello", "xyz") == -1)
+    assert(find("hello", "") == 0)
+}
+
+test "string rfind" {
+    assert(rfind("abcabc", "abc") == 3)
+    assert(rfind("abcabc", "xyz") == -1)
+    assert(rfind("hello", "lo") == 3)
+}
+
+test "string slice" {
+    assert(eq(slice("hello world", 0, 5), "hello"))
+    assert(eq(slice("hello world", 6, 11), "world"))
+    assert(eq(slice("hello", 0, 0), ""))
+}
+
+test "string trim" {
+    assert(eq(trim("  hello  "), "hello"))
+    assert(eq(trim("hello"), "hello"))
+    assert(eq(trim("   "), ""))
+    assert(eq(trim(""), ""))
+}
+
+test "string trim_start" {
+    assert(eq(trim_start("  hello"), "hello"))
+    assert(eq(trim_start("hello"), "hello"))
+    assert(eq(trim_start("  "), ""))
+}
+
+test "string trim_end" {
+    assert(eq(trim_end("hello  "), "hello"))
+    assert(eq(trim_end("hello"), "hello"))
+    assert(eq(trim_end("  "), ""))
+}

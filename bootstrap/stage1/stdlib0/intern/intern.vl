@@ -1,0 +1,166 @@
+// intern/intern.vl — String interning for fast identity comparison
+// An Interner stores unique copies of strings and returns lightweight
+// handles (InternedStr) that can be compared in O(1) by ID equality.
+//
+// Critical for compiler performance:
+//   - Token identifiers are interned during lexing
+//   - Symbol table lookups compare InternedStr IDs (integer compare)
+//   - Type names are interned for fast type equality
+//
+// Stage 1: single-threaded, arena-backed, FNV-1a hashed.
+// Stage 2: may add concurrent interner for parallel compilation.
+
+use mem.arena { Arena }
+use hash.hash { hash_string }
+
+// InternedStr is a lightweight handle to an interned string.
+// Comparing two InternedStr values is a u32 comparison — O(1).
+pub struct InternedStr {
+    id: u32
+
+    // as_id returns the numeric identifier.
+    pub fn as_id(self: InternedStr) u32 {
+        return self.id
+    }
+
+    // eq compares two interned strings by ID.
+    pub fn eq(self: InternedStr, other: InternedStr) bool {
+        return self.id == other.id
+    }
+
+    // ne returns true if the two interned strings are different.
+    pub fn ne(self: InternedStr, other: InternedStr) bool {
+        return self.id != other.id
+    }
+}
+
+// InternEntry is a slot in the interner's hash table.
+struct InternEntry {
+    hash: u64
+    str_ptr: &u8
+    str_len: u64
+    id: u32
+    occupied: bool
+}
+
+// Interner stores unique strings and returns InternedStr handles.
+pub struct Interner {
+    arena: &mut Arena
+    strings: List<string>     // id → string (indexed by InternedStr.id)
+    table: &InternEntry       // hash table for dedup lookup
+    table_cap: u64
+    table_mask: u64
+    count: u64                // number of unique strings
+
+    // new creates an Interner backed by the given arena.
+    pub fn new(arena: &mut Arena) Interner {
+        const initial_cap: u64 = 256
+        const entry_size: u64 = 32  // approximate sizeof(InternEntry)
+        const table = arena.alloc(initial_cap * entry_size, 8)
+        __vela_memset(table, 0, initial_cap * entry_size)
+
+        return Interner{
+            arena: arena,
+            strings: List<string>.new(),
+            table: table,
+            table_cap: initial_cap,
+            table_mask: initial_cap - 1,
+            count: 0,
+        }
+    }
+
+    // intern returns the InternedStr for the given string.
+    // If the string was seen before, returns the existing handle.
+    // If new, stores a copy and returns a new handle.
+    pub fn intern(self: &mut Interner, s: string) InternedStr {
+        // Check table load factor
+        if self.count * 4 >= self.table_cap * 3 {
+            self.rehash()
+        }
+
+        const h = hash_string(s)
+        var idx = h & self.table_mask
+
+        for true {
+            const entry = &self.table[idx]
+            if not entry.occupied {
+                // New string — store it
+                const id = self.count
+                // Copy string data into arena
+                const copy = self.arena.alloc(s.len, 1)
+                __vela_memcpy(copy, s.ptr, s.len)
+                const interned = string{ ptr: copy, len: s.len }
+                self.strings.push(interned)
+
+                entry.hash = h
+                entry.str_ptr = copy
+                entry.str_len = s.len
+                entry.id = id
+                entry.occupied = true
+                self.count += 1
+
+                return InternedStr{ id: id }
+            }
+            // Check if this slot matches
+            if entry.hash == h and entry.str_len == s.len {
+                if __vela_memcmp(entry.str_ptr, s.ptr, s.len) == 0 {
+                    return InternedStr{ id: entry.id }
+                }
+            }
+            idx = (idx + 1) & self.table_mask
+        }
+    }
+
+    // resolve returns the string for an InternedStr handle.
+    pub fn resolve(self: &Interner, id: InternedStr) string {
+        if id.id >= self.count {
+            __vela_panic("interner: invalid id", 21)
+        }
+        return self.strings[id.id]
+    }
+
+    // len returns the number of unique strings interned.
+    pub fn len(self: &Interner) u64 {
+        return self.count
+    }
+
+    // --- Internal ---
+
+    fn rehash(self: &mut Interner) void {
+        const old_table = self.table
+        const old_cap = self.table_cap
+        const new_cap = old_cap * 2
+        const entry_size: u64 = 32
+        const new_table = self.arena.alloc(new_cap * entry_size, 8)
+        __vela_memset(new_table, 0, new_cap * entry_size)
+
+        self.table = new_table
+        self.table_cap = new_cap
+        self.table_mask = new_cap - 1
+
+        // Re-insert all existing entries
+        var i: u64 = 0
+        for i < old_cap {
+            const entry = &old_table[i]
+            if entry.occupied {
+                var idx = entry.hash & self.table_mask
+                for true {
+                    const slot = &self.table[idx]
+                    if not slot.occupied {
+                        *slot = *entry
+                        break
+                    }
+                    idx = (idx + 1) & self.table_mask
+                }
+            }
+            i += 1
+        }
+        // Old table abandoned in arena
+    }
+}
+
+// --- External declarations ---
+fn __vela_memcpy(dst: &u8, src: &u8, n: u64) &u8
+fn __vela_memcmp(a: &u8, b: &u8, n: u64) i32
+fn __vela_memset(dst: &u8, val: i32, n: u64) &u8
+fn __vela_panic(msg: &u8, len: u64) void

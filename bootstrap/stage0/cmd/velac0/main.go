@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/vela-lang/vela/bootstrap/stage0/ast"
 	"github.com/vela-lang/vela/bootstrap/stage0/codegen"
@@ -12,6 +13,9 @@ import (
 )
 
 func main() {
+	// Limit memory to 2GB to prevent runaway allocation from parser bugs
+	debug.SetMemoryLimit(2 * 1024 * 1024 * 1024)
+
 	emit := flag.String("emit", "llvm-ir", "Output format: llvm-ir, ast")
 	output := flag.String("o", "", "Output file (default: stdout)")
 	flag.Parse()

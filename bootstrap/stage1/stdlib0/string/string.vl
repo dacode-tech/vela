@@ -1,0 +1,226 @@
+// string/string.vl — Core string type and operations
+// Stage 1: ASCII-only. string = { ptr: &u8, len: u64 }
+//
+// Immutable after creation. Points to either:
+//   - Static data (.rodata for string literals) — zero alloc
+//   - Arena-allocated memory (for dynamic strings)
+//
+// All methods that produce new strings require an arena parameter.
+// Slicing and trimming are zero-copy (return views into existing data).
+
+// len returns the byte length of the string.
+// For ASCII, byte length == character count.
+pub fn len(self: string) u64 {
+    // Built-in: string is { ptr, len }, this extracts the len field
+    return self.len
+}
+
+// is_empty returns true if the string has zero length.
+pub fn is_empty(self: string) bool {
+    return self.len == 0
+}
+
+// byte_at returns the byte at the given index.
+// Panics if index >= len (bounds-checked).
+pub fn byte_at(self: string, index: u64) u8 {
+    if index >= self.len {
+        __vela_panic_bounds(index, self.len)
+    }
+    return *(self.ptr + index)
+}
+
+// contains returns true if needle appears anywhere in self.
+pub fn contains(self: string, needle: string) bool {
+    return self.find(needle).is_some()
+}
+
+// starts_with returns true if self begins with prefix.
+pub fn starts_with(self: string, prefix: string) bool {
+    if prefix.len > self.len {
+        return false
+    }
+    return __vela_memcmp(self.ptr, prefix.ptr, prefix.len) == 0
+}
+
+// ends_with returns true if self ends with suffix.
+pub fn ends_with(self: string, suffix: string) bool {
+    if suffix.len > self.len {
+        return false
+    }
+    const offset = self.len - suffix.len
+    return __vela_memcmp(self.ptr + offset, suffix.ptr, suffix.len) == 0
+}
+
+// find returns the byte offset of the first occurrence of needle,
+// or None if not found. Simple brute-force search (sufficient for stage1).
+pub fn find(self: string, needle: string) Option<u64> {
+    if needle.len == 0 {
+        return Option<u64>.Some(0)
+    }
+    if needle.len > self.len {
+        return Option<u64>.None
+    }
+    const limit = self.len - needle.len
+    var i: u64 = 0
+    for i <= limit {
+        if __vela_memcmp(self.ptr + i, needle.ptr, needle.len) == 0 {
+            return Option<u64>.Some(i)
+        }
+        i += 1
+    }
+    return Option<u64>.None
+}
+
+// rfind returns the byte offset of the last occurrence of needle.
+pub fn rfind(self: string, needle: string) Option<u64> {
+    if needle.len == 0 {
+        return Option<u64>.Some(self.len)
+    }
+    if needle.len > self.len {
+        return Option<u64>.None
+    }
+    var i = self.len - needle.len
+    for true {
+        if __vela_memcmp(self.ptr + i, needle.ptr, needle.len) == 0 {
+            return Option<u64>.Some(i)
+        }
+        if i == 0 {
+            break
+        }
+        i -= 1
+    }
+    return Option<u64>.None
+}
+
+// slice returns a zero-copy view of self from start (inclusive) to end (exclusive).
+// Panics if start > end or end > len.
+pub fn slice(self: string, start: u64, end: u64) string {
+    if start > end or end > self.len {
+        __vela_panic_bounds(end, self.len)
+    }
+    return string{ ptr: self.ptr + start, len: end - start }
+}
+
+// trim returns a view with leading and trailing ASCII whitespace removed.
+pub fn trim(self: string) string {
+    const s = self.trim_start()
+    return s.trim_end()
+}
+
+// trim_start returns a view with leading ASCII whitespace removed.
+pub fn trim_start(self: string) string {
+    var i: u64 = 0
+    for i < self.len {
+        const c = *(self.ptr + i)
+        if c != 32 and c != 9 and c != 10 and c != 13 {
+            break
+        }
+        i += 1
+    }
+    return string{ ptr: self.ptr + i, len: self.len - i }
+}
+
+// trim_end returns a view with trailing ASCII whitespace removed.
+pub fn trim_end(self: string) string {
+    var end = self.len
+    for end > 0 {
+        const c = *(self.ptr + end - 1)
+        if c != 32 and c != 9 and c != 10 and c != 13 {
+            break
+        }
+        end -= 1
+    }
+    return string{ ptr: self.ptr, len: end }
+}
+
+// eq compares two strings by content.
+pub fn eq(self: string, other: string) bool {
+    if self.len != other.len {
+        return false
+    }
+    if self.len == 0 {
+        return true
+    }
+    return __vela_memcmp(self.ptr, other.ptr, self.len) == 0
+}
+
+// split divides self by separator and returns a list of substrings.
+// The separator itself is not included in the results.
+pub fn split(self: string, arena: &mut Arena, sep: string) List<string> {
+    var result = List<string>.new()
+    if sep.len == 0 {
+        // Split into individual characters (bytes for ASCII)
+        var i: u64 = 0
+        for i < self.len {
+            result.push(self.slice(i, i + 1))
+            i += 1
+        }
+        return result
+    }
+    var start: u64 = 0
+    var pos: u64 = 0
+    for pos <= self.len - sep.len {
+        if __vela_memcmp(self.ptr + pos, sep.ptr, sep.len) == 0 {
+            result.push(self.slice(start, pos))
+            pos += sep.len
+            start = pos
+        } else {
+            pos += 1
+        }
+    }
+    // Push the remaining part
+    result.push(self.slice(start, self.len))
+    return result
+}
+
+// join concatenates a list of strings with a separator between them.
+pub fn join(arena: &mut Arena, parts: &[string], sep: string) string {
+    if parts.len == 0 {
+        return ""
+    }
+    // Calculate total length
+    var total: u64 = 0
+    var i: u64 = 0
+    for i < parts.len {
+        total += parts[i].len
+        if i > 0 {
+            total += sep.len
+        }
+        i += 1
+    }
+    // Allocate and fill
+    const buf = arena.alloc(total, 1)
+    var offset: u64 = 0
+    i = 0
+    for i < parts.len {
+        if i > 0 and sep.len > 0 {
+            __vela_memcpy(buf + offset, sep.ptr, sep.len)
+            offset += sep.len
+        }
+        __vela_memcpy(buf + offset, parts[i].ptr, parts[i].len)
+        offset += parts[i].len
+        i += 1
+    }
+    return string{ ptr: buf, len: total }
+}
+
+// concat appends two strings, allocating the result from the arena.
+pub fn concat(arena: &mut Arena, a: string, b: string) string {
+    const total = a.len + b.len
+    if total == 0 {
+        return ""
+    }
+    const buf = arena.alloc(total, 1)
+    if a.len > 0 {
+        __vela_memcpy(buf, a.ptr, a.len)
+    }
+    if b.len > 0 {
+        __vela_memcpy(buf + a.len, b.ptr, b.len)
+    }
+    return string{ ptr: buf, len: total }
+}
+
+// --- External declarations ---
+fn __vela_memcmp(a: &u8, b: &u8, n: u64) i32
+fn __vela_memcpy(dst: &u8, src: &u8, n: u64) &u8
+fn __vela_panic_bounds(index: u64, length: u64) void

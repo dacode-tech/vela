@@ -1,0 +1,110 @@
+// collections/map_test.vl — Tests for Map<K,V>
+
+test "Map.new creates empty map" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var m = Map<string, i64>.new(&arena)
+    assert(m.len() == 0)
+    assert(m.is_empty())
+}
+
+test "Map set and get" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var m = Map<string, i64>.new(&arena)
+    m.set("x", 10)
+    m.set("y", 20)
+
+    const x = m.get("x") ?? {
+        assert(false)
+        return
+    }
+    assert(x == 10)
+
+    const y = m.get("y") ?? {
+        assert(false)
+        return
+    }
+    assert(y == 20)
+}
+
+test "Map overwrite value" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var m = Map<string, i64>.new(&arena)
+    m.set("key", 1)
+    m.set("key", 2)
+
+    assert(m.len() == 1)
+    const val = m.get("key") ?? return
+    assert(val == 2)
+}
+
+test "Map contains" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var m = Map<string, i64>.new(&arena)
+    m.set("present", 42)
+
+    assert(m.contains("present"))
+    assert(!m.contains("absent"))
+}
+
+test "Map remove" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var m = Map<string, i64>.new(&arena)
+    m.set("a", 1)
+    m.set("b", 2)
+
+    assert(m.remove("a"))
+    assert(!m.contains("a"))
+    assert(m.len() == 1)
+    assert(!m.remove("nonexistent"))
+}
+
+test "Map get missing key returns None" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var m = Map<string, i64>.new(&arena)
+    const result = m.get("missing")
+    assert(result.is_none())
+}
+
+test "Map rehash on load" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var m = Map<string, i64>.new(&arena)
+    // Insert enough entries to trigger rehash (default capacity 16, load 75%)
+    var i: i64 = 0
+    while i < 20 {
+        var sb = StringBuilder.new(&arena)
+        sb.write("key_")
+        sb.write_i64(i)
+        m.set(sb.to_string(), i)
+        i = i + 1
+    }
+
+    assert(m.len() == 20)
+
+    // Verify all entries are still accessible after rehash
+    i = 0
+    while i < 20 {
+        var sb = StringBuilder.new(&arena)
+        sb.write("key_")
+        sb.write_i64(i)
+        const val = m.get(sb.to_string()) ?? {
+            assert(false)
+            return
+        }
+        assert(val == i)
+        i = i + 1
+    }
+}

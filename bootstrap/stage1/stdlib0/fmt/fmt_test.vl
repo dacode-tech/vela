@@ -1,0 +1,74 @@
+// fmt/fmt_test.vl — Tests for formatting utilities
+
+test "format_i64 positive" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const result = format_i64(&arena, 42)
+    assert(eq(result, "42"))
+}
+
+test "format_i64 negative" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const result = format_i64(&arena, -123)
+    assert(eq(result, "-123"))
+}
+
+test "format_i64 zero" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const result = format_i64(&arena, 0)
+    assert(eq(result, "0"))
+}
+
+test "format_u64" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const result = format_u64(&arena, 999)
+    assert(eq(result, "999"))
+}
+
+test "format_hex" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const result = format_hex(&arena, 255)
+    assert(eq(result, "0xff"))
+}
+
+test "format_hex zero" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const result = format_hex(&arena, 0)
+    assert(eq(result, "0x0"))
+}
+
+test "format_bool" {
+    assert(eq(format_bool(true), "true"))
+    assert(eq(format_bool(false), "false"))
+}
+
+test "Formatter write_binary" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var sb = StringBuilder.new(&arena)
+    var f = Formatter.new(&mut sb)
+    f.write_binary(10)
+    assert(eq(sb.to_string(), "0b1010"))
+}
+
+test "Formatter write_binary zero" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var sb = StringBuilder.new(&arena)
+    var f = Formatter.new(&mut sb)
+    f.write_binary(0)
+    assert(eq(sb.to_string(), "0b0"))
+}

@@ -1,0 +1,161 @@
+// path/path.vl — File path manipulation (Stage 1)
+// Pure string operations over '/' separated paths.
+// No OS calls — all path logic is character-based.
+// Stage 1: ASCII-only, Unix paths only (macOS/Linux).
+// Stage 2 adds Windows backslash support.
+
+const SEPARATOR: u8 = 47  // '/'
+
+// join combines two path segments with a separator.
+// join("src", "main.vl") => "src/main.vl"
+// join("src/", "main.vl") => "src/main.vl"
+// join("", "main.vl") => "main.vl"
+fn join(arena: &Arena, base: string, child: string) string {
+    if base.len == 0 {
+        return child
+    }
+    if child.len == 0 {
+        return base
+    }
+
+    // Check if base already ends with /
+    const has_sep = base.ptr[base.len - 1] == SEPARATOR
+
+    if has_sep {
+        // base/ + child
+        const total = base.len + child.len
+        const buf = arena.alloc(total) ?? { return "" }
+        __vela_memcpy(buf, base.ptr, base.len)
+        __vela_memcpy(buf + base.len, child.ptr, child.len)
+        return string{ ptr: buf, len: total }
+    }
+
+    // base + / + child
+    const total = base.len + 1 + child.len
+    const buf = arena.alloc(total) ?? { return "" }
+    __vela_memcpy(buf, base.ptr, base.len)
+    buf[base.len] = SEPARATOR
+    __vela_memcpy(buf + base.len + 1, child.ptr, child.len)
+    return string{ ptr: buf, len: total }
+}
+
+// dir returns the directory portion of a path.
+// dir("src/main.vl") => "src"
+// dir("main.vl") => "."
+// dir("/") => "/"
+pub fn dir(path: string) string {
+    if path.len == 0 {
+        return "."
+    }
+
+    // Find last separator
+    var i = path.len
+    while i > 0 {
+        i = i - 1
+        if path.ptr[i] == SEPARATOR {
+            if i == 0 {
+                return "/"
+            }
+            return string{ ptr: path.ptr, len: i }
+        }
+    }
+    return "."
+}
+
+// base returns the last element of a path (the filename).
+// base("src/main.vl") => "main.vl"
+// base("main.vl") => "main.vl"
+// base("src/") => ""
+pub fn base(path: string) string {
+    if path.len == 0 {
+        return ""
+    }
+
+    // Find last separator
+    var i = path.len
+    while i > 0 {
+        i = i - 1
+        if path.ptr[i] == SEPARATOR {
+            return string{
+                ptr: path.ptr + i + 1,
+                len: path.len - i - 1,
+            }
+        }
+    }
+    return path
+}
+
+// ext returns the file extension including the dot.
+// ext("main.vl") => ".vl"
+// ext("archive.tar.gz") => ".gz"
+// ext("Makefile") => ""
+pub fn ext(path: string) string {
+    const filename = base(path)
+    if filename.len == 0 {
+        return ""
+    }
+
+    // Find last dot
+    var i = filename.len
+    while i > 0 {
+        i = i - 1
+        if filename.ptr[i] == 46 {  // '.'
+            return string{
+                ptr: filename.ptr + i,
+                len: filename.len - i,
+            }
+        }
+    }
+    return ""
+}
+
+// strip_ext removes the file extension from a path.
+// strip_ext("main.vl") => "main"
+// strip_ext("src/main.vl") => "src/main"
+// strip_ext("Makefile") => "Makefile"
+pub fn strip_ext(path: string) string {
+    if path.len == 0 {
+        return ""
+    }
+
+    // Find last dot, but not before last separator
+    var last_sep: u64 = 0
+    var last_dot: u64 = 0
+    var has_dot = false
+
+    var i: u64 = 0
+    while i < path.len {
+        if path.ptr[i] == SEPARATOR {
+            last_sep = i
+        }
+        if path.ptr[i] == 46 {  // '.'
+            last_dot = i
+            has_dot = true
+        }
+        i = i + 1
+    }
+
+    if has_dot and last_dot > last_sep {
+        return string{ ptr: path.ptr, len: last_dot }
+    }
+    return path
+}
+
+// is_absolute returns true if the path starts with '/'.
+pub fn is_absolute(path: string) bool {
+    return path.len > 0 and path.ptr[0] == SEPARATOR
+}
+
+// replace_ext replaces the file extension.
+// replace_ext(arena, "main.vl", ".ll") => "main.ll"
+pub fn replace_ext(arena: &Arena, path: string, new_ext: string) string {
+    const stem = strip_ext(path)
+    const total = stem.len + new_ext.len
+    const buf = arena.alloc(total) ?? { return "" }
+    __vela_memcpy(buf, stem.ptr, stem.len)
+    __vela_memcpy(buf + stem.len, new_ext.ptr, new_ext.len)
+    return string{ ptr: buf, len: total }
+}
+
+// --- External declarations ---
+fn __vela_memcpy(dst: &u8, src: &u8, len: u64) void

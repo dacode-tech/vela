@@ -1,0 +1,152 @@
+// fmt/fmt.vl — String formatting (Stage 1)
+// The compiler desugars "text {expr}" interpolation into StringBuilder calls.
+// This module provides the explicit sprintf() function form and the
+// Format trait that types implement for custom formatting.
+//
+// Stage 1 supports: {}, {:d}, {:x}, {:s}, {:b} format specifiers.
+// Stage 2 adds: width, padding, precision, alignment.
+
+// Format is the trait for types that can format themselves.
+pub trait Format {
+    fn format(self: &Self, f: &mut Formatter) void
+}
+
+// Formatter wraps a StringBuilder and applies format specifiers.
+pub struct Formatter {
+    builder: &mut StringBuilder
+
+    pub fn new(builder: &mut StringBuilder) Formatter {
+        return Formatter{ builder: builder }
+    }
+
+    // write_string appends a raw string.
+    pub fn write_string(self: &mut Formatter, s: string) void {
+        self.builder.write(s)
+    }
+
+    // write_i64 formats an integer as decimal.
+    pub fn write_i64(self: &mut Formatter, value: i64) void {
+        self.builder.write_i64(value)
+    }
+
+    // write_u64 formats an unsigned integer as decimal.
+    pub fn write_u64(self: &mut Formatter, value: u64) void {
+        self.builder.write_u64(value)
+    }
+
+    // write_bool formats a boolean as "true" or "false".
+    pub fn write_bool(self: &mut Formatter, value: bool) void {
+        if value {
+            self.builder.write("true")
+        } else {
+            self.builder.write("false")
+        }
+    }
+
+    // write_hex formats u64 as hexadecimal with 0x prefix.
+    pub fn write_hex(self: &mut Formatter, value: u64) void {
+        self.builder.write("0x")
+        if value == 0 {
+            self.builder.write_byte(48)  // '0'
+            return
+        }
+
+        // Write hex digits into stack buffer, then reverse
+        var buf: [16]u8 = undefined
+        var pos: u64 = 0
+        var v = value
+
+        while v > 0 {
+            const digit = u8(v & 0xF)
+            if digit < 10 {
+                buf[pos] = 48 + digit
+            } else {
+                buf[pos] = 97 + digit - 10  // 'a'..'f'
+            }
+            pos = pos + 1
+            v = v >> 4
+        }
+
+        // Write reversed
+        var i = pos
+        while i > 0 {
+            i = i - 1
+            self.builder.write_byte(buf[i])
+        }
+    }
+
+    // write_binary formats u64 as binary with 0b prefix.
+    pub fn write_binary(self: &mut Formatter, value: u64) void {
+        self.builder.write("0b")
+        if value == 0 {
+            self.builder.write_byte(48)  // '0'
+            return
+        }
+
+        var buf: [64]u8 = undefined
+        var pos: u64 = 0
+        var v = value
+
+        while v > 0 {
+            buf[pos] = u8(48 + (v & 1))
+            pos = pos + 1
+            v = v >> 1
+        }
+
+        var i = pos
+        while i > 0 {
+            i = i - 1
+            self.builder.write_byte(buf[i])
+        }
+    }
+}
+
+// sprintf formats a string using positional arguments.
+// Stage 1 limitation: only supports string arguments via varargs simulation.
+// The compiler generates direct StringBuilder code for interpolated strings,
+// so sprintf is mainly used for runtime-constructed format strings.
+//
+// Format specifiers:
+//   {}   — next argument (string)
+//   {0}  — argument by index
+//
+// In Stage 1, the compiler desugars interpolation like:
+//   "Hello, {name}! Count: {count}"
+// into:
+//   var __sb = StringBuilder.new(arena)
+//   __sb.write("Hello, ")
+//   __sb.write(name)
+//   __sb.write("! Count: ")
+//   __sb.write_i64(count)
+//   __sb.to_string()
+
+// format_i64 returns a decimal string for an integer.
+// Allocates from the given arena.
+pub fn format_i64(arena: &Arena, value: i64) string {
+    var sb = StringBuilder.new(arena)
+    sb.write_i64(value)
+    return sb.to_string()
+}
+
+// format_u64 returns a decimal string for an unsigned integer.
+pub fn format_u64(arena: &Arena, value: u64) string {
+    var sb = StringBuilder.new(arena)
+    sb.write_u64(value)
+    return sb.to_string()
+}
+
+// format_hex returns a hex string like "0x1a3f".
+pub fn format_hex(arena: &Arena, value: u64) string {
+    var sb = StringBuilder.with_capacity(arena, 18)
+    var f = Formatter.new(&mut sb)
+    f.write_hex(value)
+    return sb.to_string()
+}
+
+// format_bool returns "true" or "false".
+pub fn format_bool(value: bool) string {
+    if value {
+        return "true"
+    }
+    return "false"
+}

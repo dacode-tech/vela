@@ -1,0 +1,161 @@
+// fs/fs.vl — File system operations (Stage 1)
+// Wraps libc open/read/write/close for host-based OS targets.
+// The compiler (velac1) needs: read_file, write_file, file_exists.
+// Stage 1: synchronous, blocking I/O. No buffering.
+
+// FileMode specifies how a file is opened.
+pub enum FileMode {
+    Read,       // O_RDONLY (0)
+    Write,      // O_WRONLY | O_CREAT | O_TRUNC (0x601)
+    Append,     // O_WRONLY | O_CREAT | O_APPEND (0x209)
+    ReadWrite,  // O_RDWR (2)
+}
+
+// File represents an open file descriptor.
+pub struct File {
+    fd: i32
+
+    // open opens a file with the given mode.
+    // Returns Err on failure (e.g., file not found).
+    pub fn open(path: string, mode: FileMode) Result<File, string> {
+        const flags = file_mode_to_flags(mode)
+        // 0o644 = user rw, group r, other r
+        const fd = __libc_open(path.ptr, flags, 420)  // 420 = 0o644
+        if fd < 0 {
+            return Result<File, string>.Err("failed to open file")
+        }
+        return Result<File, string>.Ok(File{ fd: fd })
+    }
+
+    // read reads up to buf.len bytes into buf.
+    // Returns number of bytes read, or 0 at EOF.
+    pub fn read(self: &File, buf: &mut [u8]) Result<u64, string> {
+        const n = __libc_read(self.fd, buf.ptr, buf.len)
+        if n < 0 {
+            return Result<u64, string>.Err("read error")
+        }
+        return Result<u64, string>.Ok(u64(n))
+    }
+
+    // write writes all bytes in data to the file.
+    pub fn write(self: &File, data: &[u8]) Result<u64, string> {
+        var total: u64 = 0
+        while total < data.len {
+            const n = __libc_write(self.fd, &data[total], data.len - total)
+            if n < 0 {
+                return Result<u64, string>.Err("write error")
+            }
+            total = total + u64(n)
+        }
+        return Result<u64, string>.Ok(total)
+    }
+
+    // write_string writes a string to the file.
+    pub fn write_string(self: &File, s: string) Result<u64, string> {
+        var total: u64 = 0
+        while total < s.len {
+            const n = __libc_write(self.fd, s.ptr + total, s.len - total)
+            if n < 0 {
+                return Result<u64, string>.Err("write error")
+            }
+            total = total + u64(n)
+        }
+        return Result<u64, string>.Ok(total)
+    }
+
+    // close closes the file descriptor.
+    pub fn close(self: &File) void {
+        __libc_close(self.fd)
+    }
+
+    // size returns the file size in bytes via lseek.
+    pub fn size(self: &File) Result<u64, string> {
+        const cur = __libc_lseek(self.fd, 0, 1)   // SEEK_CUR
+        if cur < 0 {
+            return Result<u64, string>.Err("lseek error")
+        }
+        const end = __libc_lseek(self.fd, 0, 2)   // SEEK_END
+        if end < 0 {
+            return Result<u64, string>.Err("lseek error")
+        }
+        __libc_lseek(self.fd, cur, 0)  // SEEK_SET — restore position
+        return Result<u64, string>.Ok(u64(end))
+    }
+}
+
+// read_file reads an entire file into a string, allocated from the arena.
+// This is the primary API the compiler uses to load source files.
+pub fn read_file(arena: &Arena, path: string) Result<string, string> {
+    const file = File.open(path, FileMode.Read) ?? {
+        return Result<string, string>.Err("could not open file")
+    }
+    defer file.close()
+
+    const file_size = file.size() ?? {
+        return Result<string, string>.Err("could not get file size")
+    }
+
+    if file_size == 0 {
+        return Result<string, string>.Ok("")
+    }
+
+    // Allocate buffer from arena
+    const buf = arena.alloc(file_size) ?? {
+        return Result<string, string>.Err("allocation failed")
+    }
+
+    // Read entire file
+    var total: u64 = 0
+    while total < file_size {
+        const n = __libc_read(file.fd, buf + total, file_size - total)
+        if n <= 0 {
+            break
+        }
+        total = total + u64(n)
+    }
+
+    return Result<string, string>.Ok(string{ ptr: buf, len: total })
+}
+
+// write_file writes a string to a file, creating or truncating it.
+pub fn write_file(path: string, data: string) Result<void, string> {
+    const file = File.open(path, FileMode.Write) ?? {
+        return Result<void, string>.Err("could not open file for writing")
+    }
+    defer file.close()
+
+    file.write_string(data) ?? {
+        return Result<void, string>.Err("write failed")
+    }
+
+    return Result<void, string>.Ok(void)
+}
+
+// file_exists checks whether a file can be opened for reading.
+// Stage 1 simplification: uses open/close. Stage 2 uses stat().
+pub fn file_exists(path: string) bool {
+    const fd = __libc_open(path.ptr, 0, 0)  // O_RDONLY
+    if fd < 0 {
+        return false
+    }
+    __libc_close(fd)
+    return true
+}
+
+// --- Helper ---
+
+fn file_mode_to_flags(mode: FileMode) i32 {
+    match mode {
+        FileMode.Read => { return 0 }
+        FileMode.Write => { return 0x601 }
+        FileMode.Append => { return 0x209 }
+        FileMode.ReadWrite => { return 2 }
+    }
+}
+
+// --- External declarations (libc) ---
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_write(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64

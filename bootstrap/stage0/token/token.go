@@ -231,6 +231,7 @@ var Keywords = map[string]Type{
 	"else":      Else,
 	"match":     Match,
 	"for":       For,
+	"while":     For,
 	"in":        In,
 	"break":     Break,
 	"continue":  Continue,

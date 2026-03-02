@@ -1,0 +1,152 @@
+// string/conv.vl — Number-to-string and string-to-number conversion
+// ASCII-only for Stage 1. Supports decimal and hexadecimal.
+
+use mem.arena { Arena }
+
+// i64_to_string converts a signed 64-bit integer to its decimal ASCII representation.
+pub fn i64_to_string(arena: &mut Arena, value: i64) string {
+    if value == 0 {
+        return "0"
+    }
+
+    // Maximum i64 decimal digits: 19 + sign = 20
+    var buf: [21]u8 = undefined
+    var pos: u64 = 20
+    var v = value
+    const negative = v < 0
+    if negative {
+        v = -v
+    }
+
+    for v > 0 {
+        pos -= 1
+        buf[pos] = (v % 10) + 48  // '0' = 48
+        v = v / 10
+    }
+
+    if negative {
+        pos -= 1
+        buf[pos] = 45  // '-'
+    }
+
+    const len = 21 - pos
+    const result = arena.alloc(len, 1)
+    __vela_memcpy(result, &buf[pos], len)
+    return string{ ptr: result, len: len }
+}
+
+// u64_to_string converts an unsigned 64-bit integer to decimal ASCII.
+pub fn u64_to_string(arena: &mut Arena, value: u64) string {
+    if value == 0 {
+        return "0"
+    }
+
+    var buf: [20]u8 = undefined
+    var pos: u64 = 20
+    var v = value
+
+    for v > 0 {
+        pos -= 1
+        buf[pos] = (v % 10) + 48
+        v = v / 10
+    }
+
+    const len = 20 - pos
+    const result = arena.alloc(len, 1)
+    __vela_memcpy(result, &buf[pos], len)
+    return string{ ptr: result, len: len }
+}
+
+// i64_to_hex converts a signed 64-bit integer to hexadecimal ASCII (no "0x" prefix).
+pub fn i64_to_hex(arena: &mut Arena, value: i64) string {
+    if value == 0 {
+        return "0"
+    }
+
+    const hex_chars = "0123456789abcdef"
+    var buf: [18]u8 = undefined  // sign + 16 hex digits + null
+    var pos: u64 = 17
+    var v = value
+    const negative = v < 0
+    if negative {
+        v = -v
+    }
+
+    for v > 0 {
+        pos -= 1
+        const nibble = v & 15
+        buf[pos] = hex_chars.byte_at(nibble)
+        v = v >> 4
+    }
+
+    if negative {
+        pos -= 1
+        buf[pos] = 45  // '-'
+    }
+
+    const len = 18 - pos
+    const result = arena.alloc(len, 1)
+    __vela_memcpy(result, &buf[pos], len)
+    return string{ ptr: result, len: len }
+}
+
+// string_to_i64 parses a decimal integer from a string.
+// Accepts optional leading '-' sign.
+pub fn string_to_i64(s: string) Result<i64, string> {
+    if s.len == 0 {
+        return Result<i64, string>.Err("empty string")
+    }
+
+    var pos: u64 = 0
+    var negative = false
+
+    if s.byte_at(0) == 45 {  // '-'
+        negative = true
+        pos = 1
+    } else if s.byte_at(0) == 43 {  // '+'
+        pos = 1
+    }
+
+    if pos >= s.len {
+        return Result<i64, string>.Err("no digits")
+    }
+
+    var result: i64 = 0
+    for pos < s.len {
+        const c = s.byte_at(pos)
+        if c < 48 or c > 57 {  // not '0'-'9'
+            return Result<i64, string>.Err("invalid digit")
+        }
+        const digit = (c - 48)
+        result = result * 10 + digit
+        pos += 1
+    }
+
+    if negative {
+        result = -result
+    }
+    return Result<i64, string>.Ok(result)
+}
+
+// string_to_u64 parses an unsigned decimal integer from a string.
+pub fn string_to_u64(s: string) Result<u64, string> {
+    if s.len == 0 {
+        return Result<u64, string>.Err("empty string")
+    }
+
+    var result: u64 = 0
+    var pos: u64 = 0
+    for pos < s.len {
+        const c = s.byte_at(pos)
+        if c < 48 or c > 57 {
+            return Result<u64, string>.Err("invalid digit")
+        }
+        const digit = (c - 48)
+        result = result * 10 + digit
+        pos += 1
+    }
+    return Result<u64, string>.Ok(result)
+}
+
+// --- External declarations ---
+fn __vela_memcpy(dst: &u8, src: &u8, n: u64) &u8

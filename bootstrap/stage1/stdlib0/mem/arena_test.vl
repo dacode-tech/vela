@@ -1,0 +1,111 @@
+// mem/arena_test.vl — Tests for arena allocator
+
+test "Arena.create returns valid arena" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    assert(arena.bytes_allocated() == 0)
+    assert(arena.chunk_count() == 1)
+}
+
+test "Arena.alloc returns aligned pointer" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const ptr = arena.alloc(64) ?? {
+        assert(false)
+        return
+    }
+    assert(ptr != null)
+    // Default alignment is 8 bytes
+    assert(u64(ptr) % 8 == 0)
+}
+
+test "Arena.alloc tracks bytes" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    arena.alloc(100) ?? return
+    assert(arena.bytes_allocated() >= 100)
+
+    arena.alloc(200) ?? return
+    assert(arena.bytes_allocated() >= 300)
+}
+
+test "Arena.alloc_zeroed returns zeroed memory" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    const ptr = arena.alloc_zeroed(128) ?? {
+        assert(false)
+        return
+    }
+
+    var i: u64 = 0
+    while i < 128 {
+        assert(ptr[i] == 0)
+        i = i + 1
+    }
+}
+
+test "Arena grows when chunk is full" {
+    var small = Arena.create_with_size(256)
+    defer small.destroy()
+
+    assert(small.chunk_count() == 1)
+
+    // Allocate more than one chunk can hold
+    small.alloc(200) ?? return
+    small.alloc(200) ?? return
+
+    assert(small.chunk_count() >= 2)
+}
+
+test "Arena multiple small allocations" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    var i: u64 = 0
+    while i < 100 {
+        const ptr = arena.alloc(16) ?? return
+        assert(ptr != null)
+        i = i + 1
+    }
+
+    assert(arena.bytes_allocated() >= 1600)
+}
+
+test "Arena.alloc zero size" {
+    var arena = Arena.create()
+    defer arena.destroy()
+
+    // Zero-size allocation should succeed (returns aligned pointer)
+    const ptr = arena.alloc(0) ?? {
+        assert(false)
+        return
+    }
+    assert(ptr != null)
+}
+
+test "align_up basic cases" {
+    assert(align_up(0, 8) == 0)
+    assert(align_up(1, 8) == 8)
+    assert(align_up(7, 8) == 8)
+    assert(align_up(8, 8) == 8)
+    assert(align_up(9, 8) == 16)
+    assert(align_up(15, 16) == 16)
+    assert(align_up(16, 16) == 16)
+    assert(align_up(17, 16) == 32)
+}
+
+test "is_power_of_two" {
+    assert(is_power_of_two(1))
+    assert(is_power_of_two(2))
+    assert(is_power_of_two(4))
+    assert(is_power_of_two(256))
+    assert(is_power_of_two(4096))
+    assert(!is_power_of_two(0))
+    assert(!is_power_of_two(3))
+    assert(!is_power_of_two(6))
+    assert(!is_power_of_two(255))
+}
