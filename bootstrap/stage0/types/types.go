@@ -465,6 +465,10 @@ func (c *Checker) checkExpr(e ast.Expr) Type {
 	case *ast.BoolLit:
 		return Bool
 	case *ast.Ident:
+		// "_" is the wildcard/discard identifier — always valid, no lookup needed.
+		if e.Name == "_" {
+			return Void
+		}
 		sym, ok := c.scope.Lookup(e.Name)
 		if !ok {
 			// Check if it's a type name (for enum variant access, etc.)

@@ -100,7 +100,7 @@ for mod in "${SOURCES[@]}"; do
     fi
 
     info "  velac0: ${mod}.vl → ${flat}.ll"
-    "$VELAC0" "$src" -o "$ll" --emit llvm-ir
+    "$VELAC0" -o "$ll" -emit llvm-ir "$src"
 done
 
 # Step 2: Compile each .ll to .o using llc
