@@ -11,6 +11,13 @@ import (
 	"github.com/vela-lang/vela/bootstrap/stage0/types"
 )
 
+// structFieldEntry stores metadata for one field of a struct type.
+type structFieldEntry struct {
+	name   string
+	llType string
+	index  int
+}
+
 // Emitter generates LLVM IR text from a type-checked AST.
 type Emitter struct {
 	buf              strings.Builder
@@ -19,11 +26,27 @@ type Emitter struct {
 	checker          *types.Checker
 	localVars        map[string]string // var name -> LLVM register
 	scope            *emitScope
-	funcTypes        map[string]string            // function name -> LLVM return type
-	curRetType       string                       // return type of the function currently being emitted
-	currentStruct    string                       // struct name during method emission (for self.method → Struct.method)
-	varTypes         map[string]string            // variable name -> Vela type name (for UFCS resolution)
-	structFieldTypes map[string]map[string]string // struct_name -> field_name -> field_type_name
+	funcTypes        map[string]string             // function name -> LLVM return type
+	curRetType       string                        // return type of the function currently being emitted
+	currentStruct    string                        // struct name during method emission (for self.method → Struct.method)
+	varTypes         map[string]string             // variable name -> Vela type name (for UFCS resolution)
+	structFieldTypes map[string]map[string]string  // struct_name -> field_name -> field_type_name
+	knownStructs     map[string]bool               // struct names declared in this module
+	structFieldList  map[string][]structFieldEntry // struct_name -> ordered field list (for GEP)
+	stringMap        map[string]string             // string value -> global name (for dedup)
+	stringID         int                           // counter for generating unique string global names
+
+	// Cross-module function declaration support.
+	// On ARM64, variadic `(...)` declarations use a different ABI than
+	// fixed-parameter definitions, causing crashes. We defer declaration
+	// emission until call sites reveal the actual parameter types.
+	crossModuleFuncs map[string]bool   // names needing extern declarations
+	externSigs       map[string]string // name → param type list (e.g. "ptr, ptr")
+	externRetTypes   map[string]string // name → return type (e.g. "i64")
+
+	// Loop label stacks for break/continue.
+	breakLabels    []string
+	continueLabels []string
 }
 
 // extractTypeName returns the base type name from a TypeExpr, unwrapping references and generics.
@@ -51,6 +74,17 @@ func extractTypeName(t ast.TypeExpr) string {
 // extractInitTypeName tries to extract the type name from an init expression.
 // Handles: Type.method(), Type<Args>.method(), Type{...} struct literal patterns.
 func extractInitTypeName(expr ast.Expr) string {
+	// Unwrap ?? and or expressions to get the inner call
+	if fb, ok := expr.(*ast.FallbackExpr); ok {
+		return extractInitTypeName(fb.X)
+	}
+	if pp, ok := expr.(*ast.PropagateExpr); ok {
+		return extractInitTypeName(pp.X)
+	}
+	// Unwrap & and &mut (address-of): &self.entries[idx] → recurse on inner
+	if ue, ok := expr.(*ast.UnaryExpr); ok {
+		return extractInitTypeName(ue.X)
+	}
 	// Struct literal: Type { fields... }
 	if sl, ok := expr.(*ast.StructLiteral); ok {
 		return sl.TypeName
@@ -126,10 +160,15 @@ func (s *emitScope) lookup(name string) (localVar, bool) {
 // New creates a new LLVM IR emitter.
 func New(checker *types.Checker) *Emitter {
 	return &Emitter{
-		checker:   checker,
-		localVars: make(map[string]string),
-		scope:     newScope(nil),
-		funcTypes: make(map[string]string),
+		checker:          checker,
+		localVars:        make(map[string]string),
+		scope:            newScope(nil),
+		funcTypes:        make(map[string]string),
+		knownStructs:     make(map[string]bool),
+		structFieldList:  make(map[string][]structFieldEntry),
+		crossModuleFuncs: make(map[string]bool),
+		externSigs:       make(map[string]string),
+		externRetTypes:   make(map[string]string),
 	}
 }
 
@@ -141,6 +180,30 @@ func (e *Emitter) nextReg() string {
 func (e *Emitter) nextLabel(prefix string) string {
 	e.labelCount++
 	return fmt.Sprintf("%s.%d", prefix, e.labelCount)
+}
+
+// recordExternSig captures the parameter types and return type for a
+// cross-module function the first time it is actually called. This
+// information is used later to emit a properly-typed declaration
+// instead of a variadic (...) one, avoiding the ARM64 ABI mismatch.
+func (e *Emitter) recordExternSig(name string, argStr string, retType string) {
+	if !e.crossModuleFuncs[name] {
+		return
+	}
+	if _, exists := e.externSigs[name]; exists {
+		return // already recorded from an earlier call site
+	}
+	var types []string
+	if argStr != "" {
+		for _, part := range strings.Split(argStr, ", ") {
+			spaceIdx := strings.Index(part, " ")
+			if spaceIdx > 0 {
+				types = append(types, part[:spaceIdx])
+			}
+		}
+	}
+	e.externSigs[name] = strings.Join(types, ", ")
+	e.externRetTypes[name] = retType
 }
 
 func (e *Emitter) emit(format string, args ...interface{}) {
@@ -165,6 +228,8 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	// Declare external functions (opaque pointers for LLVM 15+)
 	e.emit(`declare i32 @printf(ptr nocapture readonly, ...) nounwind`)
 	e.emit(`declare i32 @puts(ptr nocapture readonly) nounwind`)
+	e.emit(`declare i64 @strlen(ptr) nounwind`)
+	e.emit(`declare ptr @malloc(i64) nounwind`)
 	e.emitRaw("")
 
 	// String constants
@@ -210,9 +275,8 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	for _, d := range file.Decls {
 		switch d := d.(type) {
 		case *ast.FnDecl:
-			if d.Body != nil {
-				e.funcTypes[d.Name] = velaTypeExprToLLVM(d.RetType)
-			}
+			// Record return type for ALL functions (including bodyless extern declarations)
+			e.funcTypes[d.Name] = velaTypeExprToLLVM(d.RetType)
 		case *ast.ImplDecl:
 			for _, m := range d.Methods {
 				e.funcTypes[d.TypeName+"."+m.Name] = velaTypeExprToLLVM(m.RetType)
@@ -263,8 +327,9 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 				"Option", "Result", "Some", "None", "Ok", "Err":
 				continue
 			}
-			// Emit a generic extern declaration (i64 return, variadic)
-			e.emit("declare i64 @%s(...)", name)
+			// Record for deferred declaration — actual param types
+			// will be captured at call sites to avoid ARM64 variadic ABI mismatch.
+			e.crossModuleFuncs[name] = true
 		}
 	}
 	e.emitRaw("")
@@ -314,6 +379,19 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 		// TraitDecl, TestDecl, TypeAliasDecl, UseDecl → no codegen needed
 	}
 
+	// Emit deferred cross-module extern declarations with proper types.
+	// These are placed at the end of the module; LLVM allows declarations
+	// after usage as long as they exist somewhere in the module.
+	for name := range e.crossModuleFuncs {
+		if sig, ok := e.externSigs[name]; ok {
+			rt := e.externRetTypes[name]
+			e.emit("declare %s @%s(%s)", rt, name, sig)
+		} else {
+			// Never actually called — emit a safe default
+			e.emit("declare i64 @%s()", name)
+		}
+	}
+
 	return e.buf.String()
 }
 
@@ -323,8 +401,142 @@ type stringConst struct {
 }
 
 func (e *Emitter) collectStrings(file *ast.File, out *[]stringConst) {
-	// Simple pass: collect string literals for global constants
-	// For bootstrap, we inline strings directly
+	e.stringMap = make(map[string]string)
+	e.stringID = 0
+	for _, d := range file.Decls {
+		switch d := d.(type) {
+		case *ast.FnDecl:
+			if d.Body != nil {
+				e.collectStringsInBlock(d.Body, out)
+			}
+		case *ast.ImplDecl:
+			for _, m := range d.Methods {
+				if m.Body != nil {
+					e.collectStringsInBlock(m.Body, out)
+				}
+			}
+		case *ast.StructDecl:
+			for _, m := range d.Methods {
+				if m.Body != nil {
+					e.collectStringsInBlock(m.Body, out)
+				}
+			}
+		}
+	}
+}
+
+func (e *Emitter) collectStringsInBlock(b *ast.Block, out *[]stringConst) {
+	if b == nil {
+		return
+	}
+	for _, s := range b.Stmts {
+		e.collectStringsInStmt(s, out)
+	}
+}
+
+func (e *Emitter) collectStringsInStmt(s ast.Stmt, out *[]stringConst) {
+	switch s := s.(type) {
+	case *ast.ExprStmt:
+		e.collectStringsInExpr(s.X, out)
+	case *ast.ReturnStmt:
+		if s.Value != nil {
+			e.collectStringsInExpr(s.Value, out)
+		}
+	case *ast.VarDecl:
+		if s.Value != nil {
+			e.collectStringsInExpr(s.Value, out)
+		}
+	case *ast.ConstDecl:
+		if s.Value != nil {
+			e.collectStringsInExpr(s.Value, out)
+		}
+	case *ast.AssignStmt:
+		e.collectStringsInExpr(s.Target, out)
+		e.collectStringsInExpr(s.Value, out)
+	case *ast.ForStmt:
+		if s.Cond != nil {
+			e.collectStringsInExpr(s.Cond, out)
+		}
+		if s.Range != nil {
+			e.collectStringsInExpr(s.Range.Start, out)
+			e.collectStringsInExpr(s.Range.End, out)
+		}
+		e.collectStringsInBlock(s.Body, out)
+	case *ast.DeferStmt:
+		e.collectStringsInExpr(s.Call, out)
+	case *ast.ErrdeferStmt:
+		e.collectStringsInExpr(s.Call, out)
+	}
+}
+
+func (e *Emitter) collectStringsInExpr(expr ast.Expr, out *[]stringConst) {
+	if expr == nil {
+		return
+	}
+	switch expr := expr.(type) {
+	case *ast.StringLit:
+		val := expr.Value
+		if _, exists := e.stringMap[val]; !exists {
+			name := fmt.Sprintf(".str.%d", e.stringID)
+			e.stringID++
+			e.stringMap[val] = name
+			*out = append(*out, stringConst{name: name, value: val})
+		}
+	case *ast.CallExpr:
+		e.collectStringsInExpr(expr.Func, out)
+		for _, a := range expr.Args {
+			e.collectStringsInExpr(a, out)
+		}
+	case *ast.BinaryExpr:
+		e.collectStringsInExpr(expr.Left, out)
+		e.collectStringsInExpr(expr.Right, out)
+	case *ast.UnaryExpr:
+		e.collectStringsInExpr(expr.X, out)
+	case *ast.IfExpr:
+		e.collectStringsInExpr(expr.Cond, out)
+		e.collectStringsInBlock(expr.Then, out)
+		if expr.Else != nil {
+			switch el := expr.Else.(type) {
+			case *ast.Block:
+				e.collectStringsInBlock(el, out)
+			case *ast.IfExpr:
+				e.collectStringsInExpr(el, out)
+			}
+		}
+	case *ast.FallbackExpr:
+		e.collectStringsInExpr(expr.X, out)
+		e.collectStringsInExpr(expr.Default, out)
+	case *ast.PropagateExpr:
+		e.collectStringsInExpr(expr.X, out)
+	case *ast.StructLiteral:
+		for _, f := range expr.Fields {
+			e.collectStringsInExpr(f.Value, out)
+		}
+	case *ast.ArrayLiteral:
+		for _, el := range expr.Elems {
+			e.collectStringsInExpr(el, out)
+		}
+	case *ast.FieldExpr:
+		e.collectStringsInExpr(expr.X, out)
+	case *ast.IndexExpr:
+		e.collectStringsInExpr(expr.X, out)
+		e.collectStringsInExpr(expr.Index, out)
+	case *ast.MatchExpr:
+		e.collectStringsInExpr(expr.Subject, out)
+		for _, arm := range expr.Arms {
+			e.collectStringsInExpr(arm.Pattern, out)
+			switch b := arm.Body.(type) {
+			case *ast.Block:
+				e.collectStringsInBlock(b, out)
+			case ast.Expr:
+				e.collectStringsInExpr(b, out)
+			}
+		}
+	case *ast.Block:
+		e.collectStringsInBlock(expr, out)
+	case *ast.SpreadExpr:
+		e.collectStringsInExpr(expr.X, out)
+	}
 }
 
 // collectCalledFuncs walks the AST to collect all function names referenced in call expressions.
@@ -560,13 +772,18 @@ func (e *Emitter) collectCallsInExpr(expr ast.Expr, out map[string]bool) {
 
 func (e *Emitter) emitStructType(d *ast.StructDecl) {
 	var fieldTypes []string
-	for _, f := range d.Fields {
-		fieldTypes = append(fieldTypes, velaTypeExprToLLVM(f.Type))
+	var fieldList []structFieldEntry
+	for i, f := range d.Fields {
+		lt := velaTypeExprToLLVM(f.Type)
+		fieldTypes = append(fieldTypes, lt)
+		fieldList = append(fieldList, structFieldEntry{name: f.Name, llType: lt, index: i})
 	}
 	if len(fieldTypes) == 0 {
 		fieldTypes = append(fieldTypes, "i8") // empty struct placeholder
 	}
 	e.emit("%%%s = type { %s }", d.Name, strings.Join(fieldTypes, ", "))
+	e.knownStructs[d.Name] = true
+	e.structFieldList[d.Name] = fieldList
 }
 
 func (e *Emitter) emitEnumType(d *ast.EnumDecl) {
@@ -743,11 +960,19 @@ func (e *Emitter) emitFnDecl(d *ast.FnDecl) {
 	e.labelCount = 0
 	e.scope = newScope(nil)
 
+	// Determine linkage and symbol name.
+	// User's fn main() is emitted as @__vela_user_main so that
+	// the runtime entry point (entry.ll) can own the @main symbol
+	// and initialise the Vela runtime before calling user code.
+	symbolName := d.Name
+	if d.Name == "main" {
+		symbolName = "__vela_user_main"
+	}
 	linkage := "define"
 	if !d.Pub && d.Name != "main" {
 		linkage = "define internal"
 	}
-	e.emit("%s %s @%s(%s) {", linkage, retType, d.Name, paramStr)
+	e.emit("%s %s @%s(%s) {", linkage, retType, symbolName, paramStr)
 	e.emit("entry:")
 
 	e.curRetType = retType
@@ -925,15 +1150,21 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 			// infinite loop
 			loopLabel := e.nextLabel("loop")
 			endLabel := e.nextLabel("loop.end")
-			_ = endLabel
+			e.breakLabels = append(e.breakLabels, endLabel)
+			e.continueLabels = append(e.continueLabels, loopLabel)
 			e.emit("  br label %%%s", loopLabel)
 			e.emit("%s:", loopLabel)
 			e.emitBlock(s.Body, retType)
 			e.emit("  br label %%%s", loopLabel)
+			e.emit("%s:", endLabel)
+			e.breakLabels = e.breakLabels[:len(e.breakLabels)-1]
+			e.continueLabels = e.continueLabels[:len(e.continueLabels)-1]
 		}
 
 	case *ast.BreakStmt:
-		// Handled by loop emitter via labels
+		if len(e.breakLabels) > 0 {
+			e.emit("  br label %%%s", e.breakLabels[len(e.breakLabels)-1])
+		}
 
 	case *ast.DeferStmt:
 		// For bootstrap, emit as a regular call at point of defer (simplified)
@@ -944,7 +1175,9 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 		e.emitExpr(s.Call)
 
 	case *ast.ContinueStmt:
-		// Handled by loop emitter via labels
+		if len(e.continueLabels) > 0 {
+			e.emit("  br label %%%s", e.continueLabels[len(e.continueLabels)-1])
+		}
 	}
 }
 
@@ -952,6 +1185,8 @@ func (e *Emitter) emitWhileLoop(s *ast.ForStmt, retType string) {
 	condLabel := e.nextLabel("loop.cond")
 	bodyLabel := e.nextLabel("loop.body")
 	endLabel := e.nextLabel("loop.end")
+	e.breakLabels = append(e.breakLabels, endLabel)
+	e.continueLabels = append(e.continueLabels, condLabel)
 
 	e.emit("  br label %%%s", condLabel)
 	e.emit("%s:", condLabel)
@@ -962,6 +1197,8 @@ func (e *Emitter) emitWhileLoop(s *ast.ForStmt, retType string) {
 	e.emitBlock(s.Body, retType)
 	e.emit("  br label %%%s", condLabel)
 	e.emit("%s:", endLabel)
+	e.breakLabels = e.breakLabels[:len(e.breakLabels)-1]
+	e.continueLabels = e.continueLabels[:len(e.continueLabels)-1]
 }
 
 func (e *Emitter) emitForRange(s *ast.ForStmt, retType string) {
@@ -978,6 +1215,8 @@ func (e *Emitter) emitForRange(s *ast.ForStmt, retType string) {
 	condLabel := e.nextLabel("range.cond")
 	bodyLabel := e.nextLabel("range.body")
 	endLabel := e.nextLabel("range.end")
+	e.breakLabels = append(e.breakLabels, endLabel)
+	e.continueLabels = append(e.continueLabels, condLabel)
 
 	endVal := e.emitExpr(s.Range.End)
 
@@ -1004,6 +1243,8 @@ func (e *Emitter) emitForRange(s *ast.ForStmt, retType string) {
 	e.emit("  store i64 %s, ptr %s", next, iReg)
 	e.emit("  br label %%%s", condLabel)
 	e.emit("%s:", endLabel)
+	e.breakLabels = e.breakLabels[:len(e.breakLabels)-1]
+	e.continueLabels = e.continueLabels[:len(e.continueLabels)-1]
 
 	e.scope = saved
 }
@@ -1037,7 +1278,10 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		return "0"
 
 	case *ast.StringLit:
-		return `null` // Placeholder for string handling (ptr type)
+		if name, ok := e.stringMap[expr.Value]; ok {
+			return fmt.Sprintf("@%s", name)
+		}
+		return `null` // fallback if string not collected
 
 	case *ast.Ident:
 		v, ok := e.scope.lookup(expr.Name)
@@ -1180,6 +1424,7 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 			if rt, ok := e.funcTypes[fn.Name]; ok {
 				rType = rt
 			}
+			e.recordExternSig(fn.Name, argStr, rType)
 			if rType == "void" {
 				e.emit("  call void @%s(%s)", fn.Name, argStr)
 				return "0"
@@ -1194,8 +1439,9 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 			if ident, ok := fn.X.(*ast.Ident); ok {
 				isLower := len(ident.Name) > 0 && ident.Name[0] >= 'a' && ident.Name[0] <= 'z'
 				if ident.Name == "self" && e.currentStruct != "" {
-					// Inside impl/struct block: self.method() → CurrentStruct.method()
+					// Inside impl/struct block: self.method() → CurrentStruct.method(self, ...)
 					mangledName = e.currentStruct + "." + fn.Field
+					prependReceiver = true
 				} else if isLower {
 					// Check if ident is a local variable in scope
 					_, inScope := e.scope.lookup(ident.Name)
@@ -1299,6 +1545,7 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 				}
 				return "0"
 			}
+			e.recordExternSig(mangledName, argStr, rType)
 			if rType == "void" {
 				e.emit("  call void @%s(%s)", mangledName, argStr)
 				return "0"
@@ -1320,25 +1567,252 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 				return "0"
 			}
 		}
-		// For other field access, just emit the sub-expression
-		e.emitExpr(expr.X)
-		return "0"
+
+		// --- Struct field access via GEP ---
+		if ident, ok := expr.X.(*ast.Ident); ok {
+			// Determine the struct type of the receiver
+			var structType string
+			if ident.Name == "self" && e.currentStruct != "" {
+				structType = e.currentStruct
+			} else if vt, ok := e.varTypes[ident.Name]; ok {
+				structType = vt
+			}
+
+			// Special case: string.ptr = identity (strings are ptrs)
+			if expr.Field == "ptr" {
+				v, ok := e.scope.lookup(ident.Name)
+				if ok {
+					reg := e.nextReg()
+					e.emit("  %s = load %s, ptr %s", reg, v.llType, v.reg)
+					return reg
+				}
+			}
+			// Special case: string.len / slice.len = call strlen
+			if expr.Field == "len" {
+				v, ok := e.scope.lookup(ident.Name)
+				if ok {
+					ptrReg := e.nextReg()
+					e.emit("  %s = load %s, ptr %s", ptrReg, v.llType, v.reg)
+					if v.llType != "ptr" {
+						tmp := e.nextReg()
+						e.emit("  %s = inttoptr %s %s to ptr", tmp, v.llType, ptrReg)
+						ptrReg = tmp
+					}
+					lenReg := e.nextReg()
+					e.emit("  %s = call i64 @strlen(ptr %s)", lenReg, ptrReg)
+					return lenReg
+				}
+			}
+
+			// Struct field access with GEP
+			if structType != "" {
+				if fields, ok := e.structFieldList[structType]; ok {
+					for _, f := range fields {
+						if f.name == expr.Field {
+							v, ok := e.scope.lookup(ident.Name)
+							if ok {
+								var structPtr string
+								if v.llType == "ptr" {
+									// Variable stores a pointer to the struct — load it
+									structPtr = e.nextReg()
+									e.emit("  %s = load ptr, ptr %s", structPtr, v.reg)
+								} else if intBits(v.llType) > 0 {
+									// Variable stores an int that's really a struct pointer (from ?? unwrap)
+									tmp := e.nextReg()
+									e.emit("  %s = load %s, ptr %s", tmp, v.llType, v.reg)
+									structPtr = e.nextReg()
+									e.emit("  %s = inttoptr %s %s to ptr", structPtr, v.llType, tmp)
+								} else {
+									// Direct alloca of struct type — use register directly
+									structPtr = v.reg
+								}
+								gepReg := e.nextReg()
+								e.emit("  %s = getelementptr %%%s, ptr %s, i32 0, i32 %d", gepReg, structType, structPtr, f.index)
+								loadReg := e.nextReg()
+								e.emit("  %s = load %s, ptr %s", loadReg, f.llType, gepReg)
+								return loadReg
+							}
+						}
+					}
+				}
+			}
+		}
+
+		// Non-Ident receiver: handle .ptr / .len on expression results
+		// (e.g. parts[i].len, some_call().ptr, etc.)
+		if _, isIdent := expr.X.(*ast.Ident); !isIdent {
+			val := e.emitExpr(expr.X)
+			valType := e.inferExprType(expr.X)
+			if expr.Field == "ptr" {
+				// .ptr on a value that's already a ptr → return as-is
+				if valType == "ptr" {
+					return val
+				}
+				// inttoptr if needed
+				reg := e.nextReg()
+				e.emit("  %s = inttoptr %s %s to ptr", reg, valType, val)
+				return reg
+			}
+			if expr.Field == "len" {
+				// .len → call strlen on ptr
+				var ptrReg string
+				if valType == "ptr" {
+					ptrReg = val
+				} else {
+					ptrReg = e.nextReg()
+					e.emit("  %s = inttoptr %s %s to ptr", ptrReg, valType, val)
+				}
+				lenReg := e.nextReg()
+				e.emit("  %s = call i64 @strlen(ptr %s)", lenReg, ptrReg)
+				return lenReg
+			}
+			// Unknown field on non-Ident receiver: coerce to i64 for consistency
+			if valType == "ptr" {
+				reg := e.nextReg()
+				e.emit("  %s = ptrtoint ptr %s to i64", reg, val)
+				return reg
+			}
+			return val
+		}
+
+		// Fallback: emit sub-expression (module-qualified identifiers, etc.)
+		// Coerce to i64 for consistency with inferExprType default
+		val := e.emitExpr(expr.X)
+		valType := e.inferExprType(expr.X)
+		if valType == "ptr" {
+			reg := e.nextReg()
+			e.emit("  %s = ptrtoint ptr %s to i64", reg, val)
+			return reg
+		}
+		return val
 
 	case *ast.IndexExpr:
-		e.emitExpr(expr.X)
-		e.emitExpr(expr.Index)
-		return "0"
+		// Array/slice indexing: base[index]
+		base := e.emitExpr(expr.X)
+		baseType := e.inferExprType(expr.X)
+		idx := e.emitExpr(expr.Index)
+		idxType := e.inferExprType(expr.Index)
+
+		// Coerce base to ptr
+		var basePtr string
+		if baseType == "ptr" {
+			basePtr = base
+		} else {
+			basePtr = e.nextReg()
+			e.emit("  %s = inttoptr %s %s to ptr", basePtr, baseType, base)
+		}
+		// Coerce index to i64
+		idx = e.emitCoerce(idx, idxType, "i64")
+
+		// GEP: assume elements are ptr-sized (for string/ptr arrays)
+		// This handles &[string], argv arrays, etc.
+		gepReg := e.nextReg()
+		e.emit("  %s = getelementptr ptr, ptr %s, i64 %s", gepReg, basePtr, idx)
+		loadReg := e.nextReg()
+		e.emit("  %s = load ptr, ptr %s", loadReg, gepReg)
+		return loadReg
 
 	case *ast.IfExpr:
 		return e.emitIfExpr(expr)
 
 	case *ast.PropagateExpr:
-		return e.emitExpr(expr.X)
+		val := e.emitExpr(expr.X)
+		// Bootstrap ?? : error-check + early return on error
+		// In bootstrap codegen: Ok(struct) → 0, Err(string_ptr) → non-zero
+		// So non-zero = error
+		cmp := e.nextReg()
+		okLabel := e.nextLabel("prop.ok")
+		errLabel := e.nextLabel("prop.err")
+		// Convert value to comparable form
+		cmpVal := val
+		if strings.HasPrefix(val, "ptr ") {
+			tmp := e.nextReg()
+			e.emit("  %s = ptrtoint %s to i64", tmp, val)
+			cmpVal = tmp
+		}
+		e.emit("  %s = icmp ne i64 %s, 0", cmp, cmpVal)
+		e.emit("  br i1 %s, label %%%s, label %%%s", cmp, errLabel, okLabel)
+		e.emit("%s:", errLabel)
+		if e.curRetType == "void" {
+			e.emit("  ret void")
+		} else {
+			e.emit("  ret %s %s", e.curRetType, llvmZero(e.curRetType))
+		}
+		e.emit("%s:", okLabel)
+		return val
 
 	case *ast.FallbackExpr:
-		return e.emitExpr(expr.Default)
+		val := e.emitExpr(expr.X)
+		// Bootstrap ?? { block } : error-check, fallback block on error
+		// In bootstrap codegen: Ok(struct) → 0, Err(string_ptr) → non-zero
+		// So non-zero = error
+		cmp := e.nextReg()
+		okLabel := e.nextLabel("fb.ok")
+		errLabel := e.nextLabel("fb.err")
+		cmpVal := val
+		if strings.HasPrefix(val, "ptr ") {
+			tmp := e.nextReg()
+			e.emit("  %s = ptrtoint %s to i64", tmp, val)
+			cmpVal = tmp
+		}
+		e.emit("  %s = icmp ne i64 %s, 0", cmp, cmpVal)
+		e.emit("  br i1 %s, label %%%s, label %%%s", cmp, errLabel, okLabel)
+		e.emit("%s:", errLabel)
+		// Emit the fallback block (typically contains eprintln + exit)
+		if block, ok := expr.Default.(*ast.Block); ok {
+			e.emitBlock(block, e.curRetType)
+		} else {
+			e.emitExpr(expr.Default)
+		}
+		// If fallback block doesn't terminate (no exit/return), branch to ok
+		e.emit("  br label %%%s", okLabel)
+		e.emit("%s:", okLabel)
+		return val
 
 	case *ast.StructLiteral:
+		// Struct literal: Type { field: value, ... }
+		if fields, ok := e.structFieldList[expr.TypeName]; ok {
+			// Calculate struct size for heap allocation
+			structSize := 0
+			for _, f := range fields {
+				switch f.llType {
+				case "i1":
+					structSize += 1
+				case "i8":
+					structSize += 1
+				case "i16":
+					structSize += 2
+				case "i32":
+					structSize += 4
+				default:
+					structSize += 8 // i64, ptr, double, etc.
+				}
+			}
+			// Round up to 8-byte alignment, minimum 8
+			structSize = (structSize + 7) & ^7
+			if structSize < 8 {
+				structSize = 8
+			}
+			// Heap-allocate the struct to prevent dangling stack pointers
+			// when the struct's address is returned from a function.
+			allocReg := e.nextReg()
+			e.emit("  %s = call ptr @malloc(i64 %d)", allocReg, structSize)
+			for _, init := range expr.Fields {
+				for _, f := range fields {
+					if f.name == init.Name {
+						val := e.emitExpr(init.Value)
+						valType := e.inferExprType(init.Value)
+						val = e.emitCoerce(val, valType, f.llType)
+						gepReg := e.nextReg()
+						e.emit("  %s = getelementptr %%%s, ptr %s, i32 0, i32 %d", gepReg, expr.TypeName, allocReg, f.index)
+						e.emit("  store %s %s, ptr %s", f.llType, val, gepReg)
+						break
+					}
+				}
+			}
+			return allocReg
+		}
+		// Fallback for unknown struct types
 		for _, f := range expr.Fields {
 			e.emitExpr(f.Value)
 		}
@@ -1638,6 +2112,38 @@ func (e *Emitter) inferExprType(expr ast.Expr) string {
 			}
 		}
 		return "i64"
+	case *ast.StructLiteral:
+		return "ptr" // struct literals produce pointers to stack-allocated structs
+	case *ast.FieldExpr:
+		// Try to determine field type for struct field access
+		if ident, ok := expr.X.(*ast.Ident); ok {
+			var structType string
+			if ident.Name == "self" && e.currentStruct != "" {
+				structType = e.currentStruct
+			} else if vt, ok := e.varTypes[ident.Name]; ok {
+				structType = vt
+			}
+			if structType != "" {
+				if fields, ok := e.structFieldList[structType]; ok {
+					for _, f := range fields {
+						if f.name == expr.Field {
+							return f.llType
+						}
+					}
+				}
+			}
+		}
+		// .ptr on any expression returns ptr
+		if expr.Field == "ptr" {
+			return "ptr"
+		}
+		// .len on any expression returns i64
+		if expr.Field == "len" {
+			return "i64"
+		}
+		return "i64"
+	case *ast.IndexExpr:
+		return "ptr" // bootstrap: indexed elements are ptr-sized
 	default:
 		return "i64"
 	}

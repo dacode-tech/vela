@@ -26,8 +26,8 @@ func emitSrc(t *testing.T, src string) string {
 
 func TestEmitSimpleFunction(t *testing.T) {
 	ir := emitSrc(t, "fn add(a: i32, b: i32) i32 {\nreturn a + b\n}")
-	if !strings.Contains(ir, "define i32 @add") {
-		t.Error("missing define i32 @add")
+	if !strings.Contains(ir, "define internal i32 @add") {
+		t.Error("missing define internal i32 @add")
 	}
 	if !strings.Contains(ir, "ret i32") {
 		t.Error("missing ret")
@@ -36,8 +36,8 @@ func TestEmitSimpleFunction(t *testing.T) {
 
 func TestEmitVoidFunction(t *testing.T) {
 	ir := emitSrc(t, "fn noop() void {}")
-	if !strings.Contains(ir, "define void @noop") {
-		t.Error("missing define void @noop")
+	if !strings.Contains(ir, "define internal void @noop") {
+		t.Error("missing define internal void @noop")
 	}
 	if !strings.Contains(ir, "ret void") {
 		t.Error("missing ret void")

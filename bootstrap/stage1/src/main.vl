@@ -1,144 +1,114 @@
 // main.vl — CLI driver for velac1 (Vela Subset 1 compiler)
-// Reads a .vl source file, parses, type-checks, and emits LLVM IR.
+// Bootstrap version: uses low-level primitives for file I/O because velac0
+// cannot compile complex slice/iterator code. Pipeline stages (Parser,
+// Checker, Emitter) are called via cross-module UFCS.
 
-use std.fs
-use std.os
-use std.io
+// --- External runtime/libc declarations ---
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(index: i32) &u8
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __libc_exit(code: i32) void
+fn __vela_page_alloc(size: u64) &u8
 
-use token.token { TokenKind }
-use lexer.lexer { Lexer }
-use parser.parser { Parser }
-use checker.checker { Checker }
-use codegen.codegen { Emitter }
-
-struct Args {
-    input_file: string
-    output_file: string
-    emit_mode: string   // "llvm-ir", "ast", "tokens"
-    emit_tests: bool
-}
-
-fn parse_args(argv: &[string]) Result<Args, string> {
-    var input = ""
-    var output = ""
-    var emit_mode = "llvm-ir"
-    var emit_tests = false
-    var i: u32 = 1 // skip program name
-
-    for i < argv.len() {
-        const arg = argv[i]
-        if arg == "--emit" {
-            i += 1
-            if i >= argv.len() {
-                return Result<Args, string>.Err("--emit requires an argument (llvm-ir, ast, tokens)")
-            }
-            emit_mode = argv[i]
-        } else if arg == "-o" {
-            i += 1
-            if i >= argv.len() {
-                return Result<Args, string>.Err("-o requires an output filename")
-            }
-            output = argv[i]
-        } else if arg == "--test" {
-            emit_tests = true
-        } else if arg == "--help" or arg == "-h" {
-            print_usage()
-            os.exit(0)
-        } else if arg.starts_with("-") {
-            return Result<Args, string>.Err("unknown flag: {arg}")
-        } else {
-            input = arg
-        }
-        i += 1
-    }
-
-    if input == "" {
-        return Result<Args, string>.Err("no input file specified")
-    }
-
-    if output == "" {
-        // Default output: replace .vl with .ll
-        if input.ends_with(".vl") {
-            output = input.slice(0, input.len() - 3) + ".ll"
-        } else {
-            output = input + ".ll"
-        }
-    }
-
-    return Result<Args, string>.Ok(Args{
-        input_file: input,
-        output_file: output,
-        emit_mode: emit_mode,
-        emit_tests: emit_tests,
-    })
-}
-
-fn print_usage() void {
-    io.println("Usage: velac1 [options] <input.vl>")
-    io.println("")
-    io.println("Options:")
-    io.println("  --emit <mode>   Output mode: llvm-ir (default), ast, tokens")
-    io.println("  -o <file>       Output filename (default: input with .ll extension)")
-    io.println("  --test          Include test blocks in output")
-    io.println("  -h, --help      Print this help message")
-}
+// --- I/O (hand-written in io.ll) ---
+fn eprintln(s: &u8) void
+fn eprint(s: &u8) void
+fn println(s: &u8) void
+fn print(s: &u8) void
+fn print_i64(value: i64) void
 
 fn main() void {
-    const argv = os.args()
-    const args = parse_args(&argv) ?? {
-        io.eprintln("velac1: error: {err}")
-        os.exit(1)
+    const argc = __vela_get_argc()
+    if argc < 2 {
+        eprintln("velac1: error: no input file specified")
+        eprintln("Usage: velac1 [options] <input.vl>")
+        __libc_exit(1)
     }
 
-    // Read input file
-    const source = fs.read_file(args.input_file) ?? {
-        io.eprintln("velac1: error: could not read '{args.input_file}': {err}")
-        os.exit(1)
+    // Get input filename from argv[1]
+    const path = __vela_get_arg_cstr(1)
+
+    // Open the file
+    const fd = __libc_open(path, 0, 0)
+    if fd < 0 {
+        eprintln("velac1: error: could not open file")
+        __libc_exit(1)
     }
 
-    // Lex
-    if args.emit_mode == "tokens" {
-        var lex = Lexer.new(source, args.input_file)
-        for true {
-            const tok = lex.next_token()
-            io.println("{tok.kind}: '{tok.lit}'")
-            if tok.kind == TokenKind.EOF {
-                break
-            }
+    // Get file size via lseek(fd, 0, SEEK_END) then lseek(fd, 0, SEEK_SET)
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+
+    if size <= 0 {
+        eprintln("velac1: error: empty or unreadable file")
+        __libc_close(fd)
+        __libc_exit(1)
+    }
+
+    // Allocate buffer (page-aligned, zeroed by OS)
+    const buf = __vela_page_alloc(u64(size + 1))
+    if buf == 0 {
+        eprintln("velac1: error: out of memory")
+        __libc_close(fd)
+        __libc_exit(1)
+    }
+
+    // Read file contents into null-terminated buffer
+    __libc_read(fd, buf, u64(size))
+    __libc_close(fd)
+
+    // ================================================================
+    // Phase 1: Parse
+    // ================================================================
+    eprintln("velac1: [1/3] parsing...")
+    var parser = Parser.new(buf, path)
+    eprintln("velac1: parser created")
+    const file = parser.parse_file(path)
+    eprintln("velac1: parse complete")
+    const parse_errors = parser.get_errors()
+    const num_parse_errors = List.len(parse_errors)
+    if num_parse_errors > 0 {
+        var i: i64 = 0
+        for i < num_parse_errors {
+            const err = List.get(parse_errors, i)
+            eprintln(err)
+            i = i + 1
         }
-        return
+        eprint("velac1: ")
+        print_i64(num_parse_errors)
+        eprintln(" parse error(s)")
+        __libc_exit(1)
     }
 
-    // Parse
-    var lex = Lexer.new(source, args.input_file)
-    var p = Parser.new(&mut lex)
-    const file = p.parse_file() ?? {
-        io.eprintln("velac1: parse error: {err}")
-        os.exit(1)
+    // ================================================================
+    // Phase 2: Type check
+    // ================================================================
+    var checker = Checker.new()
+    checker.check(file)
+    const check_errors = checker.get_errors()
+    const num_check_errors = List.len(check_errors)
+    if num_check_errors > 0 {
+        var i: i64 = 0
+        for i < num_check_errors {
+            const err = List.get(check_errors, i)
+            eprintln(err)
+            i = i + 1
+        }
+        eprint("velac1: ")
+        print_i64(num_check_errors)
+        eprintln(" type error(s)")
+        __libc_exit(1)
     }
 
-    if args.emit_mode == "ast" {
-        // TODO: pretty-print AST
-        io.println("AST dump not yet implemented")
-        return
-    }
+    // ================================================================
+    // Phase 3: Emit LLVM IR
+    // ================================================================
+    var emitter = Emitter.new(false)
+    const ir = emitter.emit_file(file)
 
-    // Type-check
-    var chk = Checker.new()
-    chk.check_file(&file) ?? {
-        io.eprintln("velac1: type error: {err}")
-        os.exit(1)
-    }
-
-    // Codegen
-    var emitter = Emitter.new(args.emit_tests)
-    const ir = emitter.emit_file(&file)
-
-    // Write output
-    fs.write_file(args.output_file, ir) ?? {
-        io.eprintln("velac1: error: could not write '{args.output_file}': {err}")
-        os.exit(1)
-    }
-
-    io.println("wrote {args.output_file}")
+    // Write LLVM IR to stdout
+    print(ir)
 }

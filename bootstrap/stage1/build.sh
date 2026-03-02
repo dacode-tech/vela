@@ -66,8 +66,6 @@ STDLIB_SOURCES=(
     "collections/map"
     "intern/intern"
     "fmt/fmt"
-    "io/io"
-    "io/writer"
     "fs/fs"
     "os/os"
     "os/process"
@@ -83,6 +81,7 @@ RUNTIME_LL=(
     "runtime/args"
     "runtime/libc_shims"
     "runtime/intrinsics"
+    "io/io"
 )
 
 # --- Compiler sources ---

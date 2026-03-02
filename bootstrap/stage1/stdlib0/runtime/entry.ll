@@ -19,24 +19,24 @@ declare void @__vela_runtime_shutdown()
 ; Args storage (defined in args.ll)
 declare void @__vela_store_args(i32, ptr)
 
-; User's main function (compiled from main.vl)
-declare void @main()
+; User's main function (compiled from main.vl as @__vela_user_main)
+declare void @__vela_user_main()
 
 ; libc
 declare void @exit(i32) noreturn
 
 ; --- Entry point ---
 
-; _main is called by the macOS C runtime.
+; @main is called by the macOS C runtime (symbol _main in Mach-O).
 ; argc = number of arguments, argv = pointer to argument strings
-define i32 @main.entry(i32 %argc, ptr %argv) {
+define i32 @main(i32 %argc, ptr %argv) {
 entry:
     ; Phase 0: Store args and initialize Vela runtime
     call void @__vela_store_args(i32 %argc, ptr %argv)
     call void @__vela_runtime_init(i32 %argc, ptr %argv)
 
     ; Phase 1: Call user's main()
-    call void @main()
+    call void @__vela_user_main()
 
     ; Phase 2: Shutdown runtime (destroy arenas, flush I/O)
     call void @__vela_runtime_shutdown()

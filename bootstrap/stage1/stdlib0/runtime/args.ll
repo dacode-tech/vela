@@ -26,3 +26,13 @@ define ptr @__vela_get_argv() {
     %r = load ptr, ptr @__vela_argv
     ret ptr %r
 }
+
+; Returns a pointer to the null-terminated C string at argv[index].
+; Used by os.args() because velac0 cannot compile pointer-to-pointer indexing.
+define ptr @__vela_get_arg_cstr(i32 %index) {
+    %argv = load ptr, ptr @__vela_argv
+    %idx64 = sext i32 %index to i64
+    %slot = getelementptr ptr, ptr %argv, i64 %idx64
+    %str = load ptr, ptr %slot
+    ret ptr %str
+}

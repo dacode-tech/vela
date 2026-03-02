@@ -1,0 +1,144 @@
+// main.vl — CLI driver for velac1 (Vela Subset 1 compiler)
+// Reads a .vl source file, parses, type-checks, and emits LLVM IR.
+
+use std.fs
+use std.os
+use std.io
+
+use token.token { TokenKind }
+use lexer.lexer { Lexer }
+use parser.parser { Parser }
+use checker.checker { Checker }
+use codegen.codegen { Emitter }
+
+struct Args {
+    input_file: string
+    output_file: string
+    emit_mode: string   // "llvm-ir", "ast", "tokens"
+    emit_tests: bool
+}
+
+fn parse_args(argv: &[string]) Result<Args, string> {
+    var input = ""
+    var output = ""
+    var emit_mode = "llvm-ir"
+    var emit_tests = false
+    var i: u32 = 1 // skip program name
+
+    for i < argv.len() {
+        const arg = argv[i]
+        if arg == "--emit" {
+            i += 1
+            if i >= argv.len() {
+                return Result<Args, string>.Err("--emit requires an argument (llvm-ir, ast, tokens)")
+            }
+            emit_mode = argv[i]
+        } else if arg == "-o" {
+            i += 1
+            if i >= argv.len() {
+                return Result<Args, string>.Err("-o requires an output filename")
+            }
+            output = argv[i]
+        } else if arg == "--test" {
+            emit_tests = true
+        } else if arg == "--help" or arg == "-h" {
+            print_usage()
+            os.exit(0)
+        } else if arg.starts_with("-") {
+            return Result<Args, string>.Err("unknown flag: {arg}")
+        } else {
+            input = arg
+        }
+        i += 1
+    }
+
+    if input == "" {
+        return Result<Args, string>.Err("no input file specified")
+    }
+
+    if output == "" {
+        // Default output: replace .vl with .ll
+        if input.ends_with(".vl") {
+            output = input.slice(0, input.len() - 3) + ".ll"
+        } else {
+            output = input + ".ll"
+        }
+    }
+
+    return Result<Args, string>.Ok(Args{
+        input_file: input,
+        output_file: output,
+        emit_mode: emit_mode,
+        emit_tests: emit_tests,
+    })
+}
+
+fn print_usage() void {
+    io.println("Usage: velac1 [options] <input.vl>")
+    io.println("")
+    io.println("Options:")
+    io.println("  --emit <mode>   Output mode: llvm-ir (default), ast, tokens")
+    io.println("  -o <file>       Output filename (default: input with .ll extension)")
+    io.println("  --test          Include test blocks in output")
+    io.println("  -h, --help      Print this help message")
+}
+
+fn main() void {
+    const argv = os.args()
+    const args = parse_args(&argv) ?? {
+        io.eprintln("velac1: error: {err}")
+        os.exit(1)
+    }
+
+    // Read input file
+    const source = fs.read_file(args.input_file) ?? {
+        io.eprintln("velac1: error: could not read '{args.input_file}': {err}")
+        os.exit(1)
+    }
+
+    // Lex
+    if args.emit_mode == "tokens" {
+        var lex = Lexer.new(source, args.input_file)
+        for true {
+            const tok = lex.next_token()
+            io.println("{tok.kind}: '{tok.lit}'")
+            if tok.kind == TokenKind.EOF {
+                break
+            }
+        }
+        return
+    }
+
+    // Parse
+    var lex = Lexer.new(source, args.input_file)
+    var p = Parser.new(&mut lex)
+    const file = p.parse_file() ?? {
+        io.eprintln("velac1: parse error: {err}")
+        os.exit(1)
+    }
+
+    if args.emit_mode == "ast" {
+        // TODO: pretty-print AST
+        io.println("AST dump not yet implemented")
+        return
+    }
+
+    // Type-check
+    var chk = Checker.new()
+    chk.check(&file) ?? {
+        io.eprintln("velac1: type error: {err}")
+        os.exit(1)
+    }
+
+    // Codegen
+    var emitter = Emitter.new(args.emit_tests)
+    const ir = emitter.emit_file(&file)
+
+    // Write output
+    fs.write_file(args.output_file, ir) ?? {
+        io.eprintln("velac1: error: could not write '{args.output_file}': {err}")
+        os.exit(1)
+    }
+
+    io.println("wrote {args.output_file}")
+}

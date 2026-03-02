@@ -11,7 +11,7 @@ declare i64 @read(i32, ptr, i64)
 declare i64 @write(i32, ptr, i64)
 declare i32 @close(i32)
 declare i64 @lseek(i32, i64, i32)
-declare void @exit(i32) noreturn
+declare void @_exit(i32) noreturn   ; POSIX _exit (avoids collision with Vela @exit wrapper)
 declare ptr @getcwd(ptr, i64)
 declare ptr @getenv(ptr)
 declare i64 @strlen(ptr)
@@ -49,7 +49,7 @@ define i64 @__libc_lseek(i32 %fd, i64 %offset, i32 %whence) {
 }
 
 define void @__libc_exit(i32 %code) noreturn {
-    call void @exit(i32 %code)
+    call void @_exit(i32 %code)
     unreachable
 }
 
