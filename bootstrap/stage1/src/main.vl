@@ -14,10 +14,10 @@ fn __libc_exit(code: i32) void
 fn __vela_page_alloc(size: u64) &u8
 
 // --- I/O (hand-written in io.ll) ---
-fn eprintln(s: &u8) void
-fn eprint(s: &u8) void
-fn println(s: &u8) void
-fn print(s: &u8) void
+fn eprintln(s: i64) void
+fn eprint(s: i64) void
+fn println(s: i64) void
+fn print(s: i64) void
 fn print_i64(value: i64) void
 
 fn main() void {
@@ -29,10 +29,11 @@ fn main() void {
     }
 
     // Get input filename from argv[1]
-    const path = __vela_get_arg_cstr(1)
+    const path_cstr = __vela_get_arg_cstr(1)
+    const path = path_cstr
 
     // Open the file
-    const fd = __libc_open(path, 0, 0)
+    const fd = __libc_open(path_cstr, 0, 0)
     if fd < 0 {
         eprintln("velac1: error: could not open file")
         __libc_exit(1)
@@ -57,26 +58,27 @@ fn main() void {
     }
 
     // Read file contents into null-terminated buffer
-    __libc_read(fd, buf, u64(size))
+    const bytes_read = __libc_read(fd, buf, u64(size))
     __libc_close(fd)
+
+    if bytes_read < 0 {
+        eprintln("velac1: error: failed to read input file")
+        __libc_exit(1)
+    }
+
+    const source = buf
 
     // ================================================================
     // Phase 1: Parse
     // ================================================================
     eprintln("velac1: [1/3] parsing...")
-    var parser = Parser.new(buf, path)
+    var parser = Parser.new(source, path)
     eprintln("velac1: parser created")
     const file = parser.parse_file(path)
     eprintln("velac1: parse complete")
     const parse_errors = parser.get_errors()
     const num_parse_errors = List.len(parse_errors)
     if num_parse_errors > 0 {
-        var i: i64 = 0
-        for i < num_parse_errors {
-            const err = List.get(parse_errors, i)
-            eprintln(err)
-            i = i + 1
-        }
         eprint("velac1: ")
         print_i64(num_parse_errors)
         eprintln(" parse error(s)")
@@ -91,12 +93,6 @@ fn main() void {
     const check_errors = checker.get_errors()
     const num_check_errors = List.len(check_errors)
     if num_check_errors > 0 {
-        var i: i64 = 0
-        for i < num_check_errors {
-            const err = List.get(check_errors, i)
-            eprintln(err)
-            i = i + 1
-        }
         eprint("velac1: ")
         print_i64(num_check_errors)
         eprintln(" type error(s)")

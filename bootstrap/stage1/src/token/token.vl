@@ -13,7 +13,7 @@ pub struct Pos {
     }
 
     pub fn format(self: &Pos) string {
-        return "{self.file}:{self.line}:{self.col}"
+        return "{self.line}:{self.col}"
     }
 }
 

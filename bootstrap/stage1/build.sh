@@ -62,8 +62,6 @@ STDLIB_SOURCES=(
     "string/string"
     "string/builder"
     "string/conv"
-    "collections/list"
-    "collections/map"
     "intern/intern"
     "fmt/fmt"
     "fs/fs"
@@ -81,6 +79,10 @@ RUNTIME_LL=(
     "runtime/args"
     "runtime/libc_shims"
     "runtime/intrinsics"
+    "runtime/string_ops"
+    "runtime/option_result"
+    "collections/list"
+    "collections/map"
     "io/io"
 )
 
