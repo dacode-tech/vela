@@ -274,6 +274,18 @@
 |-----|-------|--------|
 | DEC-126 | Compiler Source Tree Organization for LLM/Agent Ergonomics | PROPOSED |
 
+### String Encoding, Conversion & Embedded Profiles — [32.md](32.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-127 | String Encoding, Bytes↔String Conversion & Embedded String Profiles | PROPOSED |
+
+### Error Model — Trait, Wrapping & Error Chains — [33.md](33.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-128 | Error Model — `Error` Trait, Wrapping, and Error Chains | PROPOSED |
+
 ---
 
 ## Research Documents & Strategic Designs
