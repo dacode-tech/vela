@@ -88,7 +88,10 @@ func TestStringLiteral(t *testing.T) {
 }
 
 func TestBoolLiterals(t *testing.T) {
-	for _, tc := range []struct{ src string; val bool }{
+	for _, tc := range []struct {
+		src string
+		val bool
+	}{
 		{"true", true},
 		{"false", false},
 	} {
@@ -248,6 +251,39 @@ func TestParenExpr(t *testing.T) {
 	}
 	if bin.Op != token.Star {
 		t.Errorf("expected *, got %s (parens should override precedence)", bin.Op)
+	}
+}
+
+func TestForeignDecl(t *testing.T) {
+	src := `foreign "C" link("png") {
+    fn png_decode(src: &u8, len: u64, out: &u8) i32
+    fn png_free(p: &u8) void
+}
+`
+
+	file := parseFile(t, src)
+	if len(file.Decls) != 1 {
+		t.Fatalf("expected 1 decl, got %d", len(file.Decls))
+	}
+
+	fr, ok := file.Decls[0].(*ast.ForeignDecl)
+	if !ok {
+		t.Fatalf("expected ForeignDecl, got %T", file.Decls[0])
+	}
+	if fr.ABI != "C" {
+		t.Fatalf("expected ABI C, got %q", fr.ABI)
+	}
+	if fr.LinkName != "png" {
+		t.Fatalf("expected link png, got %q", fr.LinkName)
+	}
+	if len(fr.Funcs) != 2 {
+		t.Fatalf("expected 2 foreign funcs, got %d", len(fr.Funcs))
+	}
+	if fr.Funcs[0].Name != "png_decode" {
+		t.Fatalf("expected first foreign fn png_decode, got %q", fr.Funcs[0].Name)
+	}
+	if fr.Funcs[1].Name != "png_free" {
+		t.Fatalf("expected second foreign fn png_free, got %q", fr.Funcs[1].Name)
 	}
 }
 

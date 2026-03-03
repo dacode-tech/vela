@@ -59,9 +59,8 @@ func main() {
 		for _, e := range tyErrs {
 			fmt.Fprintf(os.Stderr, "type error: %s\n", e)
 		}
-		// Continue anyway for bootstrap — type errors are expected
-		// since the type checker is simplified
-		fmt.Fprintf(os.Stderr, "warning: %d type errors (continuing for bootstrap)\n", len(tyErrs))
+		fmt.Fprintf(os.Stderr, "error: %d type errors\n", len(tyErrs))
+		os.Exit(1)
 	}
 
 	var out string

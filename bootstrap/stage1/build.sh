@@ -45,8 +45,45 @@ if ! command -v clang &>/dev/null; then
     error "clang not found — install LLVM toolchain"
 fi
 
+TARGET_TRIPLE="${VELA_TARGET_TRIPLE:-}"
+if [ -z "$TARGET_TRIPLE" ]; then
+    TARGET_TRIPLE="$(clang -print-target-triple 2>/dev/null || true)"
+fi
+if [ -z "$TARGET_TRIPLE" ]; then
+    error "could not determine target triple (set VELA_TARGET_TRIPLE)"
+fi
+TARGET_DATALAYOUT="${VELA_TARGET_DATALAYOUT:-}"
+
+normalize_ll_target() {
+    local ll="$1"
+    local tmp="${ll}.tmp"
+
+    awk -v triple="$TARGET_TRIPLE" -v datalayout="$TARGET_DATALAYOUT" '
+    /^target triple = "[^"]*"$/ {
+        print "target triple = \"" triple "\""
+        next
+    }
+    /^target datalayout = "[^"]*"$/ {
+        if (datalayout != "") {
+            print "target datalayout = \"" datalayout "\""
+        } else {
+            print
+        }
+        next
+    }
+    { print }
+    ' "$ll" > "$tmp"
+
+    mv "$tmp" "$ll"
+}
+
 # Create build directory
 mkdir -p "$BUILD_DIR"
+
+info "Target triple: $TARGET_TRIPLE"
+if [ -n "$TARGET_DATALAYOUT" ]; then
+    info "Target datalayout override enabled"
+fi
 
 # Source files in compilation order (dependencies first).
 # Each entry is "subdir/basename" relative to $SRC_DIR.
@@ -55,6 +92,10 @@ mkdir -p "$BUILD_DIR"
 # --- stdlib0 modules (compiled by velac0, linked before compiler sources) ---
 STDLIB_SOURCES=(
     "runtime/runtime"
+    "runtime/libc"
+    "runtime/panic"
+    "runtime/intrinsics"
+    "runtime/option_result"
     "mem/alloc"
     "mem/arena"
     "ascii/ascii"
@@ -74,13 +115,10 @@ STDLIB_SOURCES=(
 # --- Hand-written LLVM IR runtime files (no velac0 compilation) ---
 RUNTIME_LL=(
     "runtime/entry"
-    "runtime/panic"
     "runtime/platform"
     "runtime/args"
-    "runtime/libc_shims"
-    "runtime/intrinsics"
+    "runtime/libc_strlen"
     "runtime/string_ops"
-    "runtime/option_result"
     "collections/list"
     "collections/map"
     "io/io"
@@ -137,6 +175,7 @@ for mod in "${STDLIB_SOURCES[@]}"; do
 
     info "  velac0: stdlib0/${mod}.vl → ${flat}.ll"
     "$VELAC0" -o "$ll" -emit llvm-ir "$src"
+    normalize_ll_target "$ll"
 done
 
 # Step 1b: Copy hand-written runtime .ll files to build/
@@ -152,6 +191,7 @@ for mod in "${RUNTIME_LL[@]}"; do
 
     info "  copy: stdlib0/${mod}.ll → ${flat}.ll"
     cp "$src" "$ll"
+    normalize_ll_target "$ll"
 done
 
 # Step 1c: Compile compiler .vl sources to .ll using velac0
@@ -168,6 +208,7 @@ for mod in "${SOURCES[@]}"; do
 
     info "  velac0: ${mod}.vl → ${flat}.ll"
     "$VELAC0" -o "$ll" -emit llvm-ir "$src"
+    normalize_ll_target "$ll"
 done
 
 # Step 2: Compile all .ll files to .o using llc (stdlib0 + runtime + compiler)
@@ -180,7 +221,7 @@ for mod in "${STDLIB_SOURCES[@]}"; do
     obj="$BUILD_DIR/${flat}.o"
 
     info "  llc: ${flat}.ll → ${flat}.o"
-    llc -filetype=obj -relocation-model=pic "$ll" -o "$obj"
+    llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic "$ll" -o "$obj"
 done
 
 # Hand-written runtime .ll files
@@ -190,7 +231,7 @@ for mod in "${RUNTIME_LL[@]}"; do
     obj="$BUILD_DIR/${flat}.o"
 
     info "  llc: ${flat}.ll → ${flat}.o"
-    llc -filetype=obj -relocation-model=pic "$ll" -o "$obj"
+    llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic "$ll" -o "$obj"
 done
 
 # Compiler modules
@@ -200,7 +241,7 @@ for mod in "${SOURCES[@]}"; do
     obj="$BUILD_DIR/${flat}.o"
 
     info "  llc: ${flat}.ll → ${flat}.o"
-    llc -filetype=obj -relocation-model=pic "$ll" -o "$obj"
+    llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic "$ll" -o "$obj"
 done
 
 # Step 3: Link all object files into the velac1 binary

@@ -9,7 +9,6 @@
 ; Callers pass self as i64 (ptrtoint), items as i64 or ptr (ABI-compatible).
 
 target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
-target triple = "arm64-apple-macosx14.0.0"
 
 %List = type { ptr, i64, i64 }
 

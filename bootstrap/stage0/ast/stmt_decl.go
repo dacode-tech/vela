@@ -195,6 +195,13 @@ type UseDecl struct {
 	Names  []string
 }
 
+type ForeignDecl struct {
+	ForeignPos token.Pos
+	ABI        string
+	LinkName   string
+	Funcs      []*FnDecl
+}
+
 func (n *FnDecl) Pos() token.Pos        { return n.FnPos }
 func (n *StructDecl) Pos() token.Pos    { return n.StructPos }
 func (n *EnumDecl) Pos() token.Pos      { return n.EnumPos }
@@ -203,6 +210,7 @@ func (n *TraitDecl) Pos() token.Pos     { return n.TraitPos }
 func (n *TestDecl) Pos() token.Pos      { return n.TestPos }
 func (n *TypeAliasDecl) Pos() token.Pos { return n.TypePos }
 func (n *UseDecl) Pos() token.Pos       { return n.UsePos }
+func (n *ForeignDecl) Pos() token.Pos   { return n.ForeignPos }
 
 func (*FnDecl) nodeTag()        {}
 func (*StructDecl) nodeTag()    {}
@@ -212,6 +220,7 @@ func (*TraitDecl) nodeTag()     {}
 func (*TestDecl) nodeTag()      {}
 func (*TypeAliasDecl) nodeTag() {}
 func (*UseDecl) nodeTag()       {}
+func (*ForeignDecl) nodeTag()   {}
 
 func (*FnDecl) declTag()        {}
 func (*StructDecl) declTag()    {}
@@ -221,6 +230,7 @@ func (*TraitDecl) declTag()     {}
 func (*TestDecl) declTag()      {}
 func (*TypeAliasDecl) declTag() {}
 func (*UseDecl) declTag()       {}
+func (*ForeignDecl) declTag()   {}
 func (*ConstDecl) declTag()     {}
 func (*VarDecl) declTag()       {}
 

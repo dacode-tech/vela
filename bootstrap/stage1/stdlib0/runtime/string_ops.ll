@@ -7,7 +7,6 @@
 ; All returned strings are heap-allocated (malloc) and null-terminated.
 
 target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
-target triple = "arm64-apple-macosx14.0.0"
 
 declare i64 @strlen(ptr)
 declare ptr @malloc(i64)

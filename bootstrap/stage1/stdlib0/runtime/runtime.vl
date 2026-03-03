@@ -25,6 +25,8 @@ var __runtime: RuntimeState = RuntimeState{
 // __vela_runtime_init is called by the entry point before main().
 // It initializes the global arena and captures CLI arguments.
 pub fn __vela_runtime_init(argc: i32, argv: &&u8) void {
+    __vela_store_args(argc, argv)
+
     // Create the global arena with 256KB default chunks.
     __runtime.global_arena = Arena.create()
     __runtime.argc = argc
@@ -45,9 +47,21 @@ pub fn __vela_runtime_shutdown() void {
     }
 }
 
+// __vela_bootstrap_main is called by the minimal platform entry shim.
+// It keeps startup/shutdown orchestration in Vela code.
+pub fn __vela_bootstrap_main(argc: i32, argv: &&u8) i32 {
+    __vela_runtime_init(argc, argv)
+    __vela_user_main()
+    __vela_runtime_shutdown()
+    return 0
+}
+
 // global_arena returns a reference to the process-wide arena.
 // Used by stdlib modules that need allocation outside of user arenas
 // (e.g., os.args, env_get).
 pub fn global_arena() &mut Arena {
     return &mut __runtime.global_arena
 }
+
+fn __vela_store_args(argc: i32, argv: &&u8) void
+fn __vela_user_main() void

@@ -1,0 +1,12 @@
+// runtime/option_result.vl — Minimal enums to emit Option/Result variant accessors.
+// stage0 codegen emits @Option.None(), @Option.Some(), @Result.Ok(), @Result.Err().
+
+enum Option {
+    None
+    Some
+}
+
+enum Result {
+    Ok
+    Err
+}

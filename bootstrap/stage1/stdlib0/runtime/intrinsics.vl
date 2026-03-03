@@ -1,0 +1,32 @@
+// runtime/intrinsics.vl — Compiler intrinsic stubs for stage1 bootstrap.
+
+const FNV_OFFSET_BASIS: u64 = 14695981039346656037
+const FNV_PRIME: u64 = 1099511628211
+
+pub fn __sizeof_T() u64 {
+    return 8
+}
+
+pub fn __sizeof_MapEntry() u64 {
+    return 24
+}
+
+pub fn __arena_alloc(size: u64, align: u64) &u8 {
+    if size < 4096 {
+        return __vela_page_alloc(4096)
+    }
+    return __vela_page_alloc(size)
+}
+
+pub fn __hash_key(key_ptr: &u8) u64 {
+    var h: u64 = FNV_OFFSET_BASIS
+    var i: u64 = 0
+    while i < 8 {
+        const b = u64(*(key_ptr + i))
+        h = (h ^ b) *% FNV_PRIME
+        i = i + 1
+    }
+    return h
+}
+
+fn __vela_page_alloc(size: u64) &u8

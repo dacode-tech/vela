@@ -426,6 +426,13 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 			if len(fields) > 0 {
 				e.structFieldTypes[d.Name] = fields
 			}
+		case *ast.ForeignDecl:
+			for _, f := range d.Funcs {
+				e.funcTypes[f.Name] = velaTypeExprToLLVM(f.RetType)
+				if tn := extractTypeName(f.RetType); tn != "" {
+					e.funcRetTypeNames[f.Name] = tn
+				}
+			}
 		}
 	}
 
@@ -434,6 +441,11 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	for _, d := range file.Decls {
 		if fd, ok := d.(*ast.FnDecl); ok && fd.Body == nil {
 			bodylessFns[fd.Name] = true
+		}
+		if fr, ok := d.(*ast.ForeignDecl); ok {
+			for _, fd := range fr.Funcs {
+				bodylessFns[fd.Name] = true
+			}
 		}
 	}
 
@@ -476,6 +488,18 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 			paramStr := strings.Join(params, ", ")
 			e.emit("declare %s @%s(%s)", retType, fd.Name, paramStr)
 		}
+		if fr, ok := d.(*ast.ForeignDecl); ok {
+			for _, fd := range fr.Funcs {
+				retType := velaTypeExprToLLVM(fd.RetType)
+				var params []string
+				for _, p := range fd.Params {
+					pType := velaTypeExprToLLVM(p.Type)
+					params = append(params, pType)
+				}
+				paramStr := strings.Join(params, ", ")
+				e.emit("declare %s @%s(%s)", retType, fd.Name, paramStr)
+			}
+		}
 	}
 
 	// Emit functions (including impl methods)
@@ -506,7 +530,7 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 			}
 			e.currentStruct = ""
 		}
-		// TraitDecl, TestDecl, TypeAliasDecl, UseDecl → no codegen needed
+		// TraitDecl, TestDecl, TypeAliasDecl, UseDecl, ForeignDecl → no codegen needed
 	}
 
 	// Emit enum variant accessor functions (for cross-module enum resolution).

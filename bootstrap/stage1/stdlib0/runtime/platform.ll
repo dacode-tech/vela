@@ -5,7 +5,6 @@
 ; Stage 2: Direct syscalls (no libc dependency on Linux).
 
 target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
-target triple = "arm64-apple-macosx14.0.0"
 
 ; --- libc declarations ---
 ; void *mmap(void *addr, size_t len, int prot, int flags, int fd, off_t offset)

@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	"unicode"
 
 	"github.com/vela-lang/vela/bootstrap/stage0/ast"
 	"github.com/vela-lang/vela/bootstrap/stage0/token"
@@ -73,12 +74,18 @@ func (c *Checker) Check(file *ast.File) []error {
 	// First pass: register all type and function declarations
 	for _, d := range file.Decls {
 		switch d := d.(type) {
+		case *ast.UseDecl:
+			c.registerUse(d)
 		case *ast.StructDecl:
 			c.registerStruct(d)
 		case *ast.EnumDecl:
 			c.registerEnum(d)
 		case *ast.FnDecl:
 			c.registerFunc(d)
+		case *ast.ForeignDecl:
+			for _, fn := range d.Funcs {
+				c.registerFunc(fn)
+			}
 		case *ast.TraitDecl:
 			// Register trait as a type
 			c.types[d.Name] = &StructType{Name: d.Name}
@@ -120,6 +127,69 @@ func (c *Checker) Check(file *ast.File) []error {
 	}
 
 	return c.errors
+}
+
+func isUpperIdent(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		return unicode.IsUpper(r)
+	}
+	return false
+}
+
+func isPrimNamed(t Type, names ...string) bool {
+	p, ok := t.(*PrimType)
+	if !ok {
+		return false
+	}
+	for _, name := range names {
+		if p.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func isNumericType(t Type) bool {
+	return isPrimNamed(t,
+		"i8", "i16", "i32", "i64",
+		"u8", "u16", "u32", "u64",
+		"f64", "byte",
+	)
+}
+
+func isPointerLikeType(t Type) bool {
+	switch t.(type) {
+	case *RefType, *SliceType:
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *Checker) registerUse(d *ast.UseDecl) {
+	if len(d.Names) > 0 {
+		for _, name := range d.Names {
+			if _, found := c.scope.Lookup(name); !found {
+				c.scope.Define(name, Symbol{Name: name, Type: Void, Mutable: false})
+			}
+			if isUpperIdent(name) {
+				if _, ok := c.types[name]; !ok {
+					c.types[name] = &StructType{Name: name}
+				}
+			}
+		}
+		return
+	}
+
+	if len(d.Path) > 0 {
+		alias := d.Path[len(d.Path)-1]
+		if _, found := c.scope.Lookup(alias); !found {
+			c.scope.Define(alias, Symbol{Name: alias, Type: Void, Mutable: false})
+		}
+	}
 }
 
 func (c *Checker) errorf(pos token.Pos, format string, args ...interface{}) {
@@ -175,6 +245,11 @@ func (c *Checker) resolveType(te ast.TypeExpr) Type {
 			return t
 		}
 		if t, ok := c.types[te.Name]; ok {
+			return t
+		}
+		if isUpperIdent(te.Name) {
+			t := &StructType{Name: te.Name}
+			c.types[te.Name] = t
 			return t
 		}
 		c.errorf(te.NamePos, "unknown type %q", te.Name)
@@ -235,11 +310,53 @@ func (c *Checker) checkFnDecl(d *ast.FnDecl) {
 func (c *Checker) checkImplDecl(d *ast.ImplDecl) {
 	_, ok := c.types[d.TypeName]
 	if !ok {
-		c.errorf(d.ImplPos, "unknown type %q in impl", d.TypeName)
-		return
+		if isUpperIdent(d.TypeName) {
+			c.types[d.TypeName] = &StructType{Name: d.TypeName}
+		} else {
+			c.errorf(d.ImplPos, "unknown type %q in impl", d.TypeName)
+			return
+		}
 	}
 	for _, m := range d.Methods {
 		c.checkFnDecl(m)
+	}
+}
+
+func (c *Checker) bindPatternVars(scope *Scope, e ast.Expr) {
+	if e == nil {
+		return
+	}
+	switch e := e.(type) {
+	case *ast.Ident:
+		if e.Name == "_" || isUpperIdent(e.Name) {
+			return
+		}
+		if _, exists := scope.Lookup(e.Name); !exists {
+			scope.Define(e.Name, Symbol{Name: e.Name, Type: Void, Mutable: false})
+		}
+	case *ast.CallExpr:
+		c.bindPatternVars(scope, e.Func)
+		for _, a := range e.Args {
+			c.bindPatternVars(scope, a)
+		}
+	case *ast.FieldExpr:
+		c.bindPatternVars(scope, e.X)
+	case *ast.StructLiteral:
+		for _, f := range e.Fields {
+			c.bindPatternVars(scope, f.Value)
+		}
+		if e.Spread != nil {
+			c.bindPatternVars(scope, e.Spread)
+		}
+	case *ast.ArrayLiteral:
+		for _, el := range e.Elems {
+			c.bindPatternVars(scope, el)
+		}
+	case *ast.UnaryExpr:
+		c.bindPatternVars(scope, e.X)
+	case *ast.BinaryExpr:
+		c.bindPatternVars(scope, e.Left)
+		c.bindPatternVars(scope, e.Right)
 	}
 }
 
@@ -351,11 +468,20 @@ func (c *Checker) checkExpr(e ast.Expr) Type {
 		if e.Name == "_" {
 			return Void
 		}
+		if e.Name == "undefined" || e.Name == "null" {
+			return Void
+		}
 		sym, ok := c.scope.Lookup(e.Name)
 		if !ok {
 			// Check if it's a type name (for enum variant access, etc.)
 			if _, ok := c.types[e.Name]; ok {
 				return Void // type namespace, not a value
+			}
+			if isUpperIdent(e.Name) {
+				if _, ok := c.types[e.Name]; !ok {
+					c.types[e.Name] = &StructType{Name: e.Name}
+				}
+				return Void
 			}
 			c.errorf(e.NamePos, "undefined variable %q", e.Name)
 			return Void
@@ -369,6 +495,17 @@ func (c *Checker) checkExpr(e ast.Expr) Type {
 			return Bool
 		case token.Eq, token.NotEq, token.Lt, token.Gt, token.LtEq, token.GtEq:
 			return Bool
+		case token.Plus, token.Minus, token.PlusPercent, token.MinusPercent, token.PlusPipe, token.MinusPipe:
+			if isPointerLikeType(lt) && isNumericType(rt) {
+				return lt
+			}
+			if isNumericType(lt) && isPointerLikeType(rt) {
+				return rt
+			}
+			if !c.compatible(lt, rt) {
+				c.errorf(e.OpPos, "type mismatch in binary op: %s vs %s", lt, rt)
+			}
+			return lt
 		default:
 			if !c.compatible(lt, rt) {
 				c.errorf(e.OpPos, "type mismatch in binary op: %s vs %s", lt, rt)
@@ -434,6 +571,10 @@ func (c *Checker) checkExpr(e ast.Expr) Type {
 	case *ast.MatchExpr:
 		c.checkExpr(e.Subject)
 		for _, arm := range e.Arms {
+			armScope := NewScope(c.scope)
+			saved := c.scope
+			c.scope = armScope
+			c.bindPatternVars(armScope, arm.Pattern)
 			c.checkExpr(arm.Pattern)
 			switch b := arm.Body.(type) {
 			case *ast.Block:
@@ -443,6 +584,7 @@ func (c *Checker) checkExpr(e ast.Expr) Type {
 			case ast.Stmt:
 				c.checkStmt(b)
 			}
+			c.scope = saved
 		}
 		return Void
 	case *ast.Block:
@@ -470,6 +612,9 @@ func (c *Checker) compatible(a, b Type) bool {
 	}
 	if a == Void || b == Void {
 		return true // Void is compatible with anything (for unresolved types)
+	}
+	if isNumericType(a) && isNumericType(b) {
+		return true
 	}
 	return a.String() == b.String()
 }

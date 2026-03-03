@@ -42,12 +42,83 @@ func (p *Parser) parseDecl() ast.Decl {
 		if p.cur().Literal == "test" {
 			return p.parseTestDecl()
 		}
+		// Handle contextual keyword "foreign"
+		if p.cur().Literal == "foreign" {
+			return p.parseForeignDecl()
+		}
 		fallthrough
 	default:
 		p.errorf(p.cur().Pos, "expected declaration, got %s", p.cur().Type)
 		p.advance()
 		return nil
 	}
+}
+
+func (p *Parser) parseForeignDecl() *ast.ForeignDecl {
+	foreignPos := p.cur().Pos
+	p.advance() // consume contextual "foreign"
+
+	abiTok := p.cur()
+	if !p.check(token.String) && !p.check(token.RawString) {
+		p.errorf(p.cur().Pos, "expected ABI string after foreign")
+		return &ast.ForeignDecl{ForeignPos: foreignPos}
+	}
+	abi := abiTok.Literal
+	p.advance()
+
+	linkName := ""
+	if p.check(token.Ident) && p.cur().Literal == "link" {
+		p.advance()
+		p.expect(token.LParen)
+		if p.check(token.String) || p.check(token.RawString) {
+			linkName = p.cur().Literal
+			p.advance()
+		} else {
+			p.errorf(p.cur().Pos, "expected string in link(...) clause")
+		}
+		p.expect(token.RParen)
+	}
+
+	p.skipNewlines()
+	p.expect(token.LBrace)
+	p.skipNewlines()
+
+	decl := &ast.ForeignDecl{ForeignPos: foreignPos, ABI: abi, LinkName: linkName}
+	for !p.check(token.RBrace) && !p.atEnd() {
+		startPos := p.pos
+		p.skipNewlines()
+		if p.check(token.RBrace) {
+			break
+		}
+
+		isPub := false
+		if p.check(token.Pub) {
+			isPub = true
+			p.advance()
+		}
+
+		if !p.check(token.Fn) {
+			p.errorf(p.cur().Pos, "expected fn declaration inside foreign block")
+			p.advance()
+			continue
+		}
+
+		fd := p.parseFnDecl(isPub)
+		if fd.Body != nil {
+			p.errorf(fd.FnPos, "foreign function declarations cannot have bodies")
+			fd.Body = nil
+		}
+		decl.Funcs = append(decl.Funcs, fd)
+
+		p.skipNewlines()
+		if p.pos == startPos {
+			p.advance()
+		}
+	}
+
+	p.expect(token.RBrace)
+	p.expectNewline()
+	return decl
 }
 
 func (p *Parser) parseFnDecl(pub bool) *ast.FnDecl {

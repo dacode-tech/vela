@@ -1,0 +1,72 @@
+// runtime/libc.vl — Simplified always-trusted Stage 1 libc FFI wrappers.
+//
+// Stage 1 profile: this module is the single libc bridge used by stdlib0
+// and compiler code. It intentionally provides thin wrappers only.
+
+// --- libc declarations ---
+fn open(path: &u8, flags: i32, mode: i32) i32
+fn read(fd: i32, buf: &u8, count: u64) i64
+fn write(fd: i32, buf: &u8, len: u64) i64
+fn close(fd: i32) i32
+fn lseek(fd: i32, offset: i64, whence: i32) i64
+fn _exit(code: i32) void
+fn getcwd(buf: &u8, size: u64) &u8
+fn getenv(name: &u8) &u8
+fn pipe(fds: &i32) i32
+fn fork() i32
+fn execvp(file: &u8, argv: &&u8) i32
+fn waitpid(pid: i32, status: &i32, options: i32) i32
+fn dup2(oldfd: i32, newfd: i32) i32
+
+// --- wrapper exports ---
+pub fn __libc_open(path: &u8, flags: i32, mode: i32) i32 {
+    return open(path, flags, mode)
+}
+
+pub fn __libc_read(fd: i32, buf: &u8, count: u64) i64 {
+    return read(fd, buf, count)
+}
+
+pub fn __libc_write(fd: i32, buf: &u8, len: u64) i64 {
+    return write(fd, buf, len)
+}
+
+pub fn __libc_close(fd: i32) i32 {
+    return close(fd)
+}
+
+pub fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64 {
+    return lseek(fd, offset, whence)
+}
+
+pub fn __libc_exit(code: i32) void {
+    _exit(code)
+}
+
+pub fn __libc_getcwd(buf: &u8, size: u64) &u8 {
+    return getcwd(buf, size)
+}
+
+pub fn __libc_getenv(name: &u8) &u8 {
+    return getenv(name)
+}
+
+pub fn __libc_pipe(fds: &i32) i32 {
+    return pipe(fds)
+}
+
+pub fn __libc_fork() i32 {
+    return fork()
+}
+
+pub fn __libc_execvp(file: &u8, argv: &&u8) i32 {
+    return execvp(file, argv)
+}
+
+pub fn __libc_waitpid(pid: i32, status: &i32, options: i32) i32 {
+    return waitpid(pid, status, options)
+}
+
+pub fn __libc_dup2(oldfd: i32, newfd: i32) i32 {
+    return dup2(oldfd, newfd)
+}

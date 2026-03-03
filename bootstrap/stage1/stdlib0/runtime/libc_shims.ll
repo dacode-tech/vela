@@ -3,7 +3,6 @@
 ; per-platform remapping without changing Vela source.
 
 target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
-target triple = "arm64-apple-macosx14.0.0"
 
 ; --- libc declarations ---
 declare i32 @open(ptr, i32, i32)
