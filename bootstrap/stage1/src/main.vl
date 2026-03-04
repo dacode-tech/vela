@@ -3,21 +3,26 @@
 // cannot compile complex slice/iterator code. Pipeline stages (Parser,
 // Checker, Emitter) are called via cross-module UFCS.
 
+use parser { Parser }
+use codegen { Emitter }
+
 // --- External runtime/libc declarations ---
 fn __vela_get_argc() i32
 fn __vela_get_arg_cstr(index: i32) &u8
 fn __libc_open(path: &u8, flags: i32, mode: i32) i32
 fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_write(fd: i32, buf: &u8, count: u64) i64
 fn __libc_close(fd: i32) i32
 fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __libc_strlen(s: &u8) u64
 fn __libc_exit(code: i32) void
 fn __vela_page_alloc(size: u64) &u8
 
 // --- I/O (hand-written in io.ll) ---
-fn eprintln(s: i64) void
-fn eprint(s: i64) void
-fn println(s: i64) void
-fn print(s: i64) void
+fn eprintln(s: string) void
+fn eprint(s: string) void
+fn println(s: string) void
+fn print(s: string) void
 fn print_i64(value: i64) void
 
 fn main() void {
@@ -66,6 +71,8 @@ fn main() void {
         __libc_exit(1)
     }
 
+    *(buf + u64(bytes_read)) = 0
+
     const source = buf
 
     // ================================================================
@@ -77,7 +84,9 @@ fn main() void {
     const file = parser.parse_file(path)
     eprintln("velac1: parse complete")
     const parse_errors = parser.get_errors()
-    const num_parse_errors = List.len(parse_errors)
+    eprintln("velac1: got parse error list")
+    const num_parse_errors = parse_errors.len()
+    eprintln("velac1: counted parse errors")
     if num_parse_errors > 0 {
         eprint("velac1: ")
         print_i64(num_parse_errors)
@@ -86,24 +95,12 @@ fn main() void {
     }
 
     // ================================================================
-    // Phase 2: Type check
+    // Phase 2: Emit LLVM IR (bootstrap mode; checker temporarily skipped)
     // ================================================================
-    var checker = Checker.new()
-    checker.check(file)
-    const check_errors = checker.get_errors()
-    const num_check_errors = List.len(check_errors)
-    if num_check_errors > 0 {
-        eprint("velac1: ")
-        print_i64(num_check_errors)
-        eprintln(" type error(s)")
-        __libc_exit(1)
-    }
-
-    // ================================================================
-    // Phase 3: Emit LLVM IR
-    // ================================================================
+    eprintln("velac1: emit start")
     var emitter = Emitter.new(false)
     const ir = emitter.emit_file(file)
+    eprintln("velac1: emit done")
 
     // Write LLVM IR to stdout
     print(ir)

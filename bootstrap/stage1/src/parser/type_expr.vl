@@ -2,7 +2,7 @@
 // Handles: named types, generic types, reference types, slice/array types,
 // function types.
 
-use token { TokenKind }
+use token { Token, TokenKind }
 use ast {
     TypeExpr,
     NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr, ArrayTypeExpr, FuncTypeExpr,
@@ -26,14 +26,14 @@ impl Parser {
     }
 
     fn parse_ref_type(self: &mut Parser) TypeExpr {
-        const ref_pos = self.advance().pos // &
+        const ref_pos = self.advance_pos() // &
         var mutable = false
         if self.check(TokenKind.KwMut) {
             mutable = true
             self.advance()
         }
         if self.check(TokenKind.LBracket) {
-            const bracket_pos = self.advance().pos
+            const bracket_pos = self.advance_pos()
             const elem = self.parse_type()
             self.expect(TokenKind.RBracket)
             return TypeExpr.Slice(SliceTypeExpr{ pos: bracket_pos, elem: elem })
@@ -43,7 +43,7 @@ impl Parser {
     }
 
     fn parse_array_or_slice_type(self: &mut Parser) TypeExpr {
-        const bracket_pos = self.advance().pos // [
+        const bracket_pos = self.advance_pos() // [
         const size = self.parse_expr()
         self.expect(TokenKind.RBracket)
         const elem = self.parse_type()
@@ -51,7 +51,7 @@ impl Parser {
     }
 
     fn parse_func_type(self: &mut Parser) TypeExpr {
-        const fn_pos = self.expect(TokenKind.KwFn).pos
+        const fn_pos = self.expect_pos(TokenKind.KwFn)
         self.expect(TokenKind.LParen)
         var params = List<TypeExpr>.new()
         for not self.check(TokenKind.RParen) and not self.at_end() {
@@ -69,8 +69,8 @@ impl Parser {
     }
 
     fn parse_named_type(self: &mut Parser) TypeExpr {
-        const name_pos = self.cur().pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const name_pos = self.cur_pos()
+        const name = self.expect_lexeme(TokenKind.Ident)
 
         // Generic type: Type<Arg1, Arg2>
         if self.check(TokenKind.Lt) {

@@ -2,7 +2,7 @@
 // Handles: return, var/const decl, for, break, continue, defer, errdefer,
 // expression statements, assignment statements.
 
-use token { TokenKind, token_name }
+use token { Token, TokenKind, token_name }
 use ast {
     Stmt, Expr, Block,
     ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
@@ -14,18 +14,18 @@ use parser { Parser }
 impl Parser {
 
     fn parse_stmt(self: &mut Parser) Stmt {
-        match self.cur().kind {
+        match self.cur_kind() {
             TokenKind.KwReturn => return self.parse_return_stmt()
             TokenKind.KwVar => return self.parse_var_decl()
             TokenKind.KwConst => return self.parse_const_decl()
             TokenKind.KwFor => return self.parse_for_stmt()
             TokenKind.KwBreak => {
-                const pos = self.advance().pos
+                const pos = self.advance_pos()
                 self.expect_newline()
                 return Stmt.Break(BreakStmt{ pos: pos })
             }
             TokenKind.KwContinue => {
-                const pos = self.advance().pos
+                const pos = self.advance_pos()
                 self.expect_newline()
                 return Stmt.Continue(ContinueStmt{ pos: pos })
             }
@@ -36,7 +36,7 @@ impl Parser {
     }
 
     fn parse_return_stmt(self: &mut Parser) Stmt {
-        const pos = self.expect(TokenKind.KwReturn).pos
+        const pos = self.expect_pos(TokenKind.KwReturn)
         var val = Option<Expr>.None
         if not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.check(TokenKind.EOF) {
             val = Option<Expr>.Some(self.parse_expr())
@@ -46,8 +46,8 @@ impl Parser {
     }
 
     fn parse_var_decl(self: &mut Parser) Stmt {
-        const pos = self.expect(TokenKind.KwVar).pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const pos = self.expect_pos(TokenKind.KwVar)
+        const name = self.expect_lexeme(TokenKind.Ident)
         var typ = Option<TypeExpr>.None
         if self.check(TokenKind.Colon) {
             self.advance()
@@ -63,8 +63,8 @@ impl Parser {
     }
 
     fn parse_const_decl(self: &mut Parser) Stmt {
-        const pos = self.expect(TokenKind.KwConst).pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const pos = self.expect_pos(TokenKind.KwConst)
+        const name = self.expect_lexeme(TokenKind.Ident)
         var typ = Option<TypeExpr>.None
         if self.check(TokenKind.Colon) {
             self.advance()
@@ -77,12 +77,12 @@ impl Parser {
     }
 
     fn parse_for_stmt(self: &mut Parser) Stmt {
-        const for_pos = self.expect(TokenKind.KwFor).pos
+        const for_pos = self.expect_pos(TokenKind.KwFor)
 
         // Detect form: for <ident> in <expr>
-        if self.check(TokenKind.Ident) and self.peek().kind == TokenKind.KwIn {
-            const name = self.advance().lexeme
-            const name_pos = self.tokens[self.pos - 1].pos
+        if self.check(TokenKind.Ident) and self.peek_kind() == TokenKind.KwIn {
+            const name_pos = self.cur_pos()
+            const name = self.advance_lexeme()
             self.expect(TokenKind.KwIn)
             const iter_expr = self.parse_expr()
 
@@ -136,7 +136,7 @@ impl Parser {
     }
 
     fn parse_defer_stmt(self: &mut Parser) Stmt {
-        const pos = self.expect(TokenKind.KwDefer).pos
+        const pos = self.expect_pos(TokenKind.KwDefer)
         const call = self.parse_expr()
         self.expect_newline()
         return Stmt.Defer(DeferStmt{ pos: pos, call: call })
@@ -144,7 +144,7 @@ impl Parser {
 
     // Subset 1: errdefer
     fn parse_errdefer_stmt(self: &mut Parser) Stmt {
-        const pos = self.expect(TokenKind.KwErrdefer).pos
+        const pos = self.expect_pos(TokenKind.KwErrdefer)
         const call = self.parse_expr()
         self.expect_newline()
         return Stmt.Errdefer(ErrdeferStmt{ pos: pos, call: call })
@@ -154,69 +154,69 @@ impl Parser {
         const expr = self.parse_expr()
 
         // Check for assignment operators (including Subset 1 additions)
-        match self.cur().kind {
+        match self.cur_kind() {
             TokenKind.Assign => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.Assign, op_pos: op_pos, value: val })
             }
             TokenKind.PlusEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.PlusEq, op_pos: op_pos, value: val })
             }
             TokenKind.MinusEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.MinusEq, op_pos: op_pos, value: val })
             }
             TokenKind.StarEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.StarEq, op_pos: op_pos, value: val })
             }
             TokenKind.SlashEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.SlashEq, op_pos: op_pos, value: val })
             }
             TokenKind.PercentEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.PercentEq, op_pos: op_pos, value: val })
             }
             TokenKind.AmpEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.AmpEq, op_pos: op_pos, value: val })
             }
             TokenKind.PipeEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.PipeEq, op_pos: op_pos, value: val })
             }
             TokenKind.CaretEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.CaretEq, op_pos: op_pos, value: val })
             }
             TokenKind.ShlEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.ShlEq, op_pos: op_pos, value: val })
             }
             TokenKind.ShrEq => {
-                const op_pos = self.advance().pos
+                const op_pos = self.advance_pos()
                 const val = self.parse_expr()
                 self.expect_newline()
                 return Stmt.Assign(AssignStmt{ target: expr, op: TokenKind.ShrEq, op_pos: op_pos, value: val })

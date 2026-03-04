@@ -1,7 +1,7 @@
 // parser/decl.vl — Parse declarations for Vela Subset 1
 // Handles: fn, struct, enum, impl, trait, use, test, type alias declarations.
 
-use token { TokenKind, Pos, token_name }
+use token { Token, TokenKind, Pos, token_name }
 use ast {
     Decl, Expr, TypeExpr, Block,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, UseDecl, TestDecl, TypeAliasDecl,
@@ -9,6 +9,10 @@ use ast {
     NamedTypeExpr,
 }
 use parser { Parser }
+
+fn eprint(s: i64) void
+fn eprintln(s: i64) void
+fn print_i64(value: i64) void
 
 // Extension methods on Parser for declaration parsing.
 impl Parser {
@@ -20,37 +24,50 @@ impl Parser {
             self.advance()
         }
 
-        match self.cur().kind {
-            TokenKind.KwFn => return Decl.Fn(self.parse_fn_decl(is_pub))
-            TokenKind.KwStruct => return Decl.Struct(self.parse_struct_decl(is_pub))
-            TokenKind.KwEnum => return Decl.Enum(self.parse_enum_decl(is_pub))
-            TokenKind.KwImpl => return Decl.Impl(self.parse_impl_decl())
-            TokenKind.KwTrait => return Decl.Trait(self.parse_trait_decl(is_pub))
-            TokenKind.KwUse => return Decl.Use(self.parse_use_decl())
-            TokenKind.KwTest => return Decl.Test(self.parse_test_decl())
-            TokenKind.KwType => return Decl.TypeAlias(self.parse_type_alias(is_pub))
-            _ => {
-                self.error(self.cur().pos, "expected declaration, got {token_name(self.cur().kind)}")
-                self.advance()
-                // Return a dummy fn decl
-                return Decl.Fn(FnDecl{
-                    is_pub: false,
-                    pos: self.cur().pos,
-                    name: "<error>",
-                    type_params: List<TypeParam>.new(),
-                    params: List<Param>.new(),
-                    ret_type: Option<TypeExpr>.None,
-                    where_clauses: List<WhereClause>.new(),
-                    body: Option<Block>.None,
-                    effect: Option<string>.None,
-                })
-            }
+        const k = self.cur_kind()
+
+        if k == TokenKind.KwFn {
+            return Decl.Fn(self.parse_fn_decl(is_pub))
+        } else if k == TokenKind.KwStruct {
+            return Decl.Struct(self.parse_struct_decl(is_pub))
+        } else if k == TokenKind.KwEnum {
+            return Decl.Enum(self.parse_enum_decl(is_pub))
+        } else if k == TokenKind.KwImpl {
+            return Decl.Impl(self.parse_impl_decl())
+        } else if k == TokenKind.KwTrait {
+            return Decl.Trait(self.parse_trait_decl(is_pub))
+        } else if k == TokenKind.KwUse {
+            return Decl.Use(self.parse_use_decl())
+        } else if k == TokenKind.KwTest {
+            return Decl.Test(self.parse_test_decl())
+        } else if k == TokenKind.KwType {
+            return Decl.TypeAlias(self.parse_type_alias(is_pub))
         }
+
+        eprint("expected declaration, got ")
+        eprintln(token_name(k))
+        eprint("kind=")
+        print_i64(i64(k))
+        eprintln("")
+        self.error(self.cur_pos(), "expected declaration")
+        self.advance()
+
+        return Decl.Fn(FnDecl{
+            is_pub: false,
+            pos: self.cur_pos(),
+            name: "<error>",
+            type_params: List<TypeParam>.new(),
+            params: List<Param>.new(),
+            ret_type: Option<TypeExpr>.None,
+            where_clauses: List<WhereClause>.new(),
+            body: Option<Block>.None,
+            effect: Option<string>.None,
+        })
     }
 
     fn parse_fn_decl(self: &mut Parser, is_pub: bool) FnDecl {
-        const fn_pos = self.expect(TokenKind.KwFn).pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const fn_pos = self.expect_pos(TokenKind.KwFn)
+        const name = self.expect_lexeme(TokenKind.Ident)
 
         // Optional type parameters <T, U: Trait>
         var type_params = self.parse_type_params()
@@ -92,8 +109,8 @@ impl Parser {
     }
 
     fn parse_struct_decl(self: &mut Parser, is_pub: bool) StructDecl {
-        const struct_pos = self.expect(TokenKind.KwStruct).pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const struct_pos = self.expect_pos(TokenKind.KwStruct)
+        const name = self.expect_lexeme(TokenKind.Ident)
         var type_params = self.parse_type_params()
         self.skip_newlines()
         self.expect(TokenKind.LBrace)
@@ -123,8 +140,8 @@ impl Parser {
                 const m = self.parse_fn_decl(field_pub)
                 decl.methods.push(m)
             } else {
-                const field_pos = self.cur().pos
-                const field_name = self.expect(TokenKind.Ident).lexeme
+                const field_pos = self.cur_pos()
+                const field_name = self.expect_lexeme(TokenKind.Ident)
                 self.expect(TokenKind.Colon)
                 const field_type = self.parse_type()
                 // Subset 1: optional default value
@@ -148,8 +165,8 @@ impl Parser {
     }
 
     fn parse_enum_decl(self: &mut Parser, is_pub: bool) EnumDecl {
-        const enum_pos = self.expect(TokenKind.KwEnum).pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const enum_pos = self.expect_pos(TokenKind.KwEnum)
+        const name = self.expect_lexeme(TokenKind.Ident)
         var type_params = self.parse_type_params()
         self.skip_newlines()
         self.expect(TokenKind.LBrace)
@@ -168,8 +185,8 @@ impl Parser {
             if self.check(TokenKind.RBrace) {
                 break
             }
-            const v_pos = self.cur().pos
-            const v_name = self.expect(TokenKind.Ident).lexeme
+            const v_pos = self.cur_pos()
+            const v_name = self.expect_lexeme(TokenKind.Ident)
             var types = List<TypeExpr>.new()
             if self.check(TokenKind.LParen) {
                 self.advance()
@@ -190,9 +207,9 @@ impl Parser {
     }
 
     fn parse_impl_decl(self: &mut Parser) ImplDecl {
-        const impl_pos = self.expect(TokenKind.KwImpl).pos
+        const impl_pos = self.expect_pos(TokenKind.KwImpl)
         var type_params = self.parse_type_params()
-        const first_name = self.expect(TokenKind.Ident).lexeme
+        const first_name = self.expect_lexeme(TokenKind.Ident)
 
         var trait_name = Option<string>.None
         var type_name = first_name
@@ -201,7 +218,7 @@ impl Parser {
         if self.check(TokenKind.KwFor) {
             self.advance()
             trait_name = Option<string>.Some(first_name)
-            type_name = self.expect(TokenKind.Ident).lexeme
+            type_name = self.expect_lexeme(TokenKind.Ident)
         }
 
         var where_clauses = List<WhereClause>.new()
@@ -240,8 +257,8 @@ impl Parser {
 
     // Subset 1: trait declarations
     fn parse_trait_decl(self: &mut Parser, is_pub: bool) TraitDecl {
-        const trait_pos = self.expect(TokenKind.KwTrait).pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const trait_pos = self.expect_pos(TokenKind.KwTrait)
+        const name = self.expect_lexeme(TokenKind.Ident)
         var type_params = self.parse_type_params()
 
         var where_clauses = List<WhereClause>.new()
@@ -274,12 +291,12 @@ impl Parser {
     }
 
     fn parse_use_decl(self: &mut Parser) UseDecl {
-        const use_pos = self.expect(TokenKind.KwUse).pos
+        const use_pos = self.expect_pos(TokenKind.KwUse)
         var path = List<string>.new()
-        path.push(self.expect(TokenKind.Ident).lexeme)
+        path.push(self.expect_lexeme(TokenKind.Ident))
         for self.check(TokenKind.Dot) {
             self.advance()
-            path.push(self.expect(TokenKind.Ident).lexeme)
+            path.push(self.expect_lexeme(TokenKind.Ident))
         }
 
         var names = List<string>.new()
@@ -289,7 +306,7 @@ impl Parser {
                 if names.len() > 0 {
                     self.expect(TokenKind.Comma)
                 }
-                names.push(self.expect(TokenKind.Ident).lexeme)
+                names.push(self.expect_lexeme(TokenKind.Ident))
             }
             self.expect(TokenKind.RBrace)
         }
@@ -300,8 +317,8 @@ impl Parser {
 
     // Subset 1: test blocks
     fn parse_test_decl(self: &mut Parser) TestDecl {
-        const test_pos = self.expect(TokenKind.KwTest).pos
-        const desc = self.expect(TokenKind.StringLit).lexeme
+        const test_pos = self.expect_pos(TokenKind.KwTest)
+        const desc = self.expect_lexeme(TokenKind.StringLit)
         self.skip_newlines()
         const body = self.parse_block()
         return TestDecl{ pos: test_pos, description: desc, body: body }
@@ -309,8 +326,8 @@ impl Parser {
 
     // Subset 1: type aliases
     fn parse_type_alias(self: &mut Parser, is_pub: bool) TypeAliasDecl {
-        const type_pos = self.expect(TokenKind.KwType).pos
-        const name = self.expect(TokenKind.Ident).lexeme
+        const type_pos = self.expect_pos(TokenKind.KwType)
+        const name = self.expect_lexeme(TokenKind.Ident)
         var type_params = self.parse_type_params()
         self.expect(TokenKind.Assign)
         const type_expr = self.parse_type()

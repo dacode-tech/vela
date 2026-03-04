@@ -139,158 +139,155 @@ pub struct Token {
 // or Ident if it is not a keyword.
 pub fn keyword_lookup(name: string) TokenKind {
     match name {
-        "fn" => TokenKind.KwFn
-        "const" => TokenKind.KwConst
-        "var" => TokenKind.KwVar
-        "struct" => TokenKind.KwStruct
-        "enum" => TokenKind.KwEnum
-        "pub" => TokenKind.KwPub
-        "return" => TokenKind.KwReturn
-        "if" => TokenKind.KwIf
-        "else" => TokenKind.KwElse
-        "match" => TokenKind.KwMatch
-        "for" => TokenKind.KwFor
-        "in" => TokenKind.KwIn
-        "break" => TokenKind.KwBreak
-        "continue" => TokenKind.KwContinue
-        "defer" => TokenKind.KwDefer
-        "use" => TokenKind.KwUse
-        "and" => TokenKind.KwAnd
-        "or" => TokenKind.KwOr
-        "not" => TokenKind.KwNot
-        "true" => TokenKind.KwTrue
-        "false" => TokenKind.KwFalse
-        "undefined" => TokenKind.KwUndefined
-        "mut" => TokenKind.KwMut
-        "impl" => TokenKind.KwImpl
-        "errdefer" => TokenKind.KwErrdefer
-        "test" => TokenKind.KwTest
-        "trait" => TokenKind.KwTrait
-        "self" => TokenKind.KwSelf
-        "type" => TokenKind.KwType
-        "where" => TokenKind.KwWhere
-        _ => TokenKind.Ident
+        "fn" => { return TokenKind.KwFn }
+        "const" => { return TokenKind.KwConst }
+        "var" => { return TokenKind.KwVar }
+        "struct" => { return TokenKind.KwStruct }
+        "enum" => { return TokenKind.KwEnum }
+        "pub" => { return TokenKind.KwPub }
+        "return" => { return TokenKind.KwReturn }
+        "if" => { return TokenKind.KwIf }
+        "else" => { return TokenKind.KwElse }
+        "match" => { return TokenKind.KwMatch }
+        "for" => { return TokenKind.KwFor }
+        "in" => { return TokenKind.KwIn }
+        "break" => { return TokenKind.KwBreak }
+        "continue" => { return TokenKind.KwContinue }
+        "defer" => { return TokenKind.KwDefer }
+        "use" => { return TokenKind.KwUse }
+        "and" => { return TokenKind.KwAnd }
+        "or" => { return TokenKind.KwOr }
+        "not" => { return TokenKind.KwNot }
+        "true" => { return TokenKind.KwTrue }
+        "false" => { return TokenKind.KwFalse }
+        "undefined" => { return TokenKind.KwUndefined }
+        "mut" => { return TokenKind.KwMut }
+        "impl" => { return TokenKind.KwImpl }
+        "errdefer" => { return TokenKind.KwErrdefer }
+        "test" => { return TokenKind.KwTest }
+        "trait" => { return TokenKind.KwTrait }
+        "self" => { return TokenKind.KwSelf }
+        "type" => { return TokenKind.KwType }
+        "where" => { return TokenKind.KwWhere }
+        _ => {}
     }
+    return TokenKind.Ident
 }
 
 // token_name returns a human-readable name for a token kind.
 pub fn token_name(kind: TokenKind) string {
-    match kind {
-        TokenKind.Illegal => "<illegal>"
-        TokenKind.EOF => "EOF"
-        TokenKind.Newline => "newline"
-        TokenKind.Ident => "identifier"
-        TokenKind.IntLit => "integer"
-        TokenKind.FloatLit => "float"
-        TokenKind.StringLit => "string"
-        TokenKind.RawStringLit => "raw string"
-        TokenKind.MultiLineStringLit => "multi-line string"
-        TokenKind.MultiLineRawStringLit => "multi-line raw string"
-        TokenKind.KwFn => "fn"
-        TokenKind.KwConst => "const"
-        TokenKind.KwVar => "var"
-        TokenKind.KwStruct => "struct"
-        TokenKind.KwEnum => "enum"
-        TokenKind.KwPub => "pub"
-        TokenKind.KwReturn => "return"
-        TokenKind.KwIf => "if"
-        TokenKind.KwElse => "else"
-        TokenKind.KwMatch => "match"
-        TokenKind.KwFor => "for"
-        TokenKind.KwIn => "in"
-        TokenKind.KwBreak => "break"
-        TokenKind.KwContinue => "continue"
-        TokenKind.KwDefer => "defer"
-        TokenKind.KwUse => "use"
-        TokenKind.KwAnd => "and"
-        TokenKind.KwOr => "or"
-        TokenKind.KwNot => "not"
-        TokenKind.KwTrue => "true"
-        TokenKind.KwFalse => "false"
-        TokenKind.KwUndefined => "undefined"
-        TokenKind.KwMut => "mut"
-        TokenKind.KwImpl => "impl"
-        TokenKind.KwErrdefer => "errdefer"
-        TokenKind.KwTest => "test"
-        TokenKind.KwTrait => "trait"
-        TokenKind.KwSelf => "self"
-        TokenKind.KwType => "type"
-        TokenKind.KwWhere => "where"
-        TokenKind.LParen => "("
-        TokenKind.RParen => ")"
-        TokenKind.LBrace => "{"
-        TokenKind.RBrace => "}"
-        TokenKind.LBracket => "["
-        TokenKind.RBracket => "]"
-        TokenKind.Comma => ","
-        TokenKind.Dot => "."
-        TokenKind.Colon => ":"
-        TokenKind.Semicolon => ";"
-        TokenKind.Arrow => "->"
-        TokenKind.FatArrow => "=>"
-        TokenKind.DotDotDot => "..."
-        TokenKind.Assign => "="
-        TokenKind.Eq => "=="
-        TokenKind.NotEq => "!="
-        TokenKind.Lt => "<"
-        TokenKind.Gt => ">"
-        TokenKind.LtEq => "<="
-        TokenKind.GtEq => ">="
-        TokenKind.Plus => "+"
-        TokenKind.Minus => "-"
-        TokenKind.Star => "*"
-        TokenKind.Slash => "/"
-        TokenKind.Percent => "%"
-        TokenKind.Amp => "&"
-        TokenKind.Pipe => "|"
-        TokenKind.Caret => "^"
-        TokenKind.Tilde => "~"
-        TokenKind.Shl => "<<"
-        TokenKind.Shr => ">>"
-        TokenKind.PlusEq => "+="
-        TokenKind.MinusEq => "-="
-        TokenKind.StarEq => "*="
-        TokenKind.SlashEq => "/="
-        TokenKind.PercentEq => "%="
-        TokenKind.AmpEq => "&="
-        TokenKind.PipeEq => "|="
-        TokenKind.CaretEq => "^="
-        TokenKind.ShlEq => "<<="
-        TokenKind.ShrEq => ">>="
-        TokenKind.Question2 => "??"
-        TokenKind.DotDot => ".."
-        TokenKind.DotDotEq => "..="
-        TokenKind.PlusPercent => "+%"
-        TokenKind.MinusPercent => "-%"
-        TokenKind.StarPercent => "*%"
-        TokenKind.PlusPipe => "+|"
-        TokenKind.MinusPipe => "-|"
-        TokenKind.StarPipe => "*|"
-        _ => "<unknown>"
-    }
+    if kind == TokenKind.Illegal { return "<illegal>" }
+    if kind == TokenKind.EOF { return "EOF" }
+    if kind == TokenKind.Newline { return "newline" }
+    if kind == TokenKind.Ident { return "identifier" }
+    if kind == TokenKind.IntLit { return "integer" }
+    if kind == TokenKind.FloatLit { return "float" }
+    if kind == TokenKind.StringLit { return "string" }
+    if kind == TokenKind.RawStringLit { return "raw string" }
+    if kind == TokenKind.MultiLineStringLit { return "multi-line string" }
+    if kind == TokenKind.MultiLineRawStringLit { return "multi-line raw string" }
+    if kind == TokenKind.KwFn { return "fn" }
+    if kind == TokenKind.KwConst { return "const" }
+    if kind == TokenKind.KwVar { return "var" }
+    if kind == TokenKind.KwStruct { return "struct" }
+    if kind == TokenKind.KwEnum { return "enum" }
+    if kind == TokenKind.KwPub { return "pub" }
+    if kind == TokenKind.KwReturn { return "return" }
+    if kind == TokenKind.KwIf { return "if" }
+    if kind == TokenKind.KwElse { return "else" }
+    if kind == TokenKind.KwMatch { return "match" }
+    if kind == TokenKind.KwFor { return "for" }
+    if kind == TokenKind.KwIn { return "in" }
+    if kind == TokenKind.KwBreak { return "break" }
+    if kind == TokenKind.KwContinue { return "continue" }
+    if kind == TokenKind.KwDefer { return "defer" }
+    if kind == TokenKind.KwUse { return "use" }
+    if kind == TokenKind.KwAnd { return "and" }
+    if kind == TokenKind.KwOr { return "or" }
+    if kind == TokenKind.KwNot { return "not" }
+    if kind == TokenKind.KwTrue { return "true" }
+    if kind == TokenKind.KwFalse { return "false" }
+    if kind == TokenKind.KwUndefined { return "undefined" }
+    if kind == TokenKind.KwMut { return "mut" }
+    if kind == TokenKind.KwImpl { return "impl" }
+    if kind == TokenKind.KwErrdefer { return "errdefer" }
+    if kind == TokenKind.KwTest { return "test" }
+    if kind == TokenKind.KwTrait { return "trait" }
+    if kind == TokenKind.KwSelf { return "self" }
+    if kind == TokenKind.KwType { return "type" }
+    if kind == TokenKind.KwWhere { return "where" }
+    if kind == TokenKind.LParen { return "(" }
+    if kind == TokenKind.RParen { return ")" }
+    if kind == TokenKind.LBrace { return "{" }
+    if kind == TokenKind.RBrace { return "}" }
+    if kind == TokenKind.LBracket { return "[" }
+    if kind == TokenKind.RBracket { return "]" }
+    if kind == TokenKind.Comma { return "," }
+    if kind == TokenKind.Dot { return "." }
+    if kind == TokenKind.Colon { return ":" }
+    if kind == TokenKind.Semicolon { return ";" }
+    if kind == TokenKind.Arrow { return "->" }
+    if kind == TokenKind.FatArrow { return "=>" }
+    if kind == TokenKind.DotDotDot { return "..." }
+    if kind == TokenKind.Assign { return "=" }
+    if kind == TokenKind.Eq { return "==" }
+    if kind == TokenKind.NotEq { return "!=" }
+    if kind == TokenKind.Lt { return "<" }
+    if kind == TokenKind.Gt { return ">" }
+    if kind == TokenKind.LtEq { return "<=" }
+    if kind == TokenKind.GtEq { return ">=" }
+    if kind == TokenKind.Plus { return "+" }
+    if kind == TokenKind.Minus { return "-" }
+    if kind == TokenKind.Star { return "*" }
+    if kind == TokenKind.Slash { return "/" }
+    if kind == TokenKind.Percent { return "%" }
+    if kind == TokenKind.Amp { return "&" }
+    if kind == TokenKind.Pipe { return "|" }
+    if kind == TokenKind.Caret { return "^" }
+    if kind == TokenKind.Tilde { return "~" }
+    if kind == TokenKind.Shl { return "<<" }
+    if kind == TokenKind.Shr { return ">>" }
+    if kind == TokenKind.PlusEq { return "+=" }
+    if kind == TokenKind.MinusEq { return "-=" }
+    if kind == TokenKind.StarEq { return "*=" }
+    if kind == TokenKind.SlashEq { return "/=" }
+    if kind == TokenKind.PercentEq { return "%=" }
+    if kind == TokenKind.AmpEq { return "&=" }
+    if kind == TokenKind.PipeEq { return "|=" }
+    if kind == TokenKind.CaretEq { return "^=" }
+    if kind == TokenKind.ShlEq { return "<<=" }
+    if kind == TokenKind.ShrEq { return ">>=" }
+    if kind == TokenKind.Question2 { return "??" }
+    if kind == TokenKind.DotDot { return ".." }
+    if kind == TokenKind.DotDotEq { return "..=" }
+    if kind == TokenKind.PlusPercent { return "+%" }
+    if kind == TokenKind.MinusPercent { return "-%" }
+    if kind == TokenKind.StarPercent { return "*%" }
+    if kind == TokenKind.PlusPipe { return "+|" }
+    if kind == TokenKind.MinusPipe { return "-|" }
+    if kind == TokenKind.StarPipe { return "*|" }
+    return "<unknown>"
 }
 
 // ends_stmt returns true if a token kind can end a statement (for ASI).
 pub fn ends_stmt(kind: TokenKind) bool {
-    match kind {
-        TokenKind.Ident => true
-        TokenKind.IntLit => true
-        TokenKind.FloatLit => true
-        TokenKind.StringLit => true
-        TokenKind.RawStringLit => true
-        TokenKind.MultiLineStringLit => true
-        TokenKind.MultiLineRawStringLit => true
-        TokenKind.KwTrue => true
-        TokenKind.KwFalse => true
-        TokenKind.KwUndefined => true
-        TokenKind.KwReturn => true
-        TokenKind.KwBreak => true
-        TokenKind.KwContinue => true
-        TokenKind.KwSelf => true
-        TokenKind.RParen => true
-        TokenKind.RBrace => true
-        TokenKind.RBracket => true
-        TokenKind.Question2 => true
-        _ => false
-    }
+    if kind == TokenKind.Ident { return true }
+    if kind == TokenKind.IntLit { return true }
+    if kind == TokenKind.FloatLit { return true }
+    if kind == TokenKind.StringLit { return true }
+    if kind == TokenKind.RawStringLit { return true }
+    if kind == TokenKind.MultiLineStringLit { return true }
+    if kind == TokenKind.MultiLineRawStringLit { return true }
+    if kind == TokenKind.KwTrue { return true }
+    if kind == TokenKind.KwFalse { return true }
+    if kind == TokenKind.KwUndefined { return true }
+    if kind == TokenKind.KwReturn { return true }
+    if kind == TokenKind.KwBreak { return true }
+    if kind == TokenKind.KwContinue { return true }
+    if kind == TokenKind.KwSelf { return true }
+    if kind == TokenKind.RParen { return true }
+    if kind == TokenKind.RBrace { return true }
+    if kind == TokenKind.RBracket { return true }
+    if kind == TokenKind.Question2 { return true }
+    return false
 }

@@ -10,6 +10,9 @@ use ast {
 }
 use lexer { Lexer }
 
+fn eprint(s: i64) void
+fn eprintln(s: i64) void
+
 pub struct Parser {
     tokens: List<Token>
     pos: u32
@@ -35,6 +38,9 @@ pub struct Parser {
             }
             const d = self.parse_decl()
             file.decls.push(d)
+            if self.errors.len() > 256 {
+                break
+            }
         }
         return file
     }
@@ -73,6 +79,41 @@ pub struct Parser {
         return t
     }
 
+    fn cur_kind(self: &Parser) TokenKind {
+        const t = self.cur()
+        return t.kind
+    }
+
+    fn cur_pos(self: &Parser) Pos {
+        const t = self.cur()
+        return t.pos
+    }
+
+    fn peek_kind(self: &Parser) TokenKind {
+        const t = self.peek()
+        return t.kind
+    }
+
+    fn expect_pos(self: &mut Parser, kind: TokenKind) Pos {
+        const t = self.expect(kind)
+        return t.pos
+    }
+
+    fn expect_lexeme(self: &mut Parser, kind: TokenKind) string {
+        const t = self.expect(kind)
+        return t.lexeme
+    }
+
+    fn advance_pos(self: &mut Parser) Pos {
+        const t = self.advance()
+        return t.pos
+    }
+
+    fn advance_lexeme(self: &mut Parser) string {
+        const t = self.advance()
+        return t.lexeme
+    }
+
     fn expect(self: &mut Parser, kind: TokenKind) Token {
         const t = self.cur()
         if t.kind != kind {
@@ -83,19 +124,19 @@ pub struct Parser {
     }
 
     fn check(self: &Parser, kind: TokenKind) bool {
-        return self.cur().kind == kind
+        return self.cur_kind() == kind
     }
 
     fn match_any(self: &Parser, k1: TokenKind, k2: TokenKind) bool {
-        return self.cur().kind == k1 or self.cur().kind == k2
+        return self.cur_kind() == k1 or self.cur_kind() == k2
     }
 
     fn at_end(self: &Parser) bool {
-        return self.cur().kind == TokenKind.EOF
+        return self.cur_kind() == TokenKind.EOF
     }
 
     fn skip_newlines(self: &mut Parser) void {
-        for self.cur().kind == TokenKind.Newline {
+        for self.cur_kind() == TokenKind.Newline {
             self.advance()
         }
     }
@@ -107,7 +148,7 @@ pub struct Parser {
             }
             return
         }
-        self.error(self.cur().pos, "expected newline or '}', got {token_name(self.cur().kind)}")
+        self.error(self.cur_pos(), "expected newline or '}', got {token_name(self.cur_kind())}")
     }
 
     fn error(self: &mut Parser, pos: Pos, msg: string) void {
