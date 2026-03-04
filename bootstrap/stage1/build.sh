@@ -1,13 +1,14 @@
 #!/bin/bash
-# build.sh — Build velac1 from Vela Subset 0 sources using velac0
+# build.sh — Build velac1 using a bootstrap compiler (stage0 or stage1)
 #
 # This script compiles the stage1 compiler (velac1) by:
-# 1. Using velac0 to compile each .vl module to LLVM IR (.ll)
+# 1. Using the selected bootstrap compiler to compile each .vl module to LLVM IR (.ll)
 # 2. Using llc to convert .ll to .o object files
 # 3. Linking all object files into the velac1 binary
 #
 # Prerequisites:
-#   - velac0 binary at ../stage0/velac0
+#   - stage0 velac0 at ../stage0/velac0 (default bootstrap compiler)
+#   - or stage1 velac1 at ./velac1 (set VELA_BOOTSTRAP_STAGE=stage1)
 #   - LLVM toolchain (llc, clang) version 17+
 
 set -euo pipefail
@@ -17,7 +18,29 @@ STAGE0_DIR="$SCRIPT_DIR/../stage0"
 SRC_DIR="$SCRIPT_DIR/src"
 STDLIB_DIR="$SCRIPT_DIR/stdlib0"
 BUILD_DIR="$SCRIPT_DIR/build"
-VELAC0="$STAGE0_DIR/velac0"
+DEFAULT_VELAC0="$STAGE0_DIR/velac0"
+DEFAULT_VELAC1="$SCRIPT_DIR/velac1"
+
+BOOTSTRAP_STAGE="${VELA_BOOTSTRAP_STAGE:-stage0}"
+BOOTSTRAP_COMPILER="${VELA_BOOTSTRAP_COMPILER:-}"
+if [ -z "$BOOTSTRAP_COMPILER" ]; then
+    if [ "$BOOTSTRAP_STAGE" = "stage1" ]; then
+        BOOTSTRAP_COMPILER="$DEFAULT_VELAC1"
+    else
+        BOOTSTRAP_COMPILER="$DEFAULT_VELAC0"
+    fi
+fi
+
+# If compiler path was explicitly provided and stage was not, infer stage from binary name.
+if [ -n "${VELA_BOOTSTRAP_COMPILER:-}" ] && [ -z "${VELA_BOOTSTRAP_STAGE:-}" ]; then
+    case "$(basename "$BOOTSTRAP_COMPILER")" in
+        velac1) BOOTSTRAP_STAGE="stage1" ;;
+        *) BOOTSTRAP_STAGE="stage0" ;;
+    esac
+fi
+BOOTSTRAP_LABEL="$(basename "$BOOTSTRAP_COMPILER")"
+ALLOW_STAGE0_FALLBACK="${VELA_BOOTSTRAP_ALLOW_STAGE0_FALLBACK:-1}"
+FALLBACK_COUNT=0
 
 # Output binary name
 OUTPUT="$SCRIPT_DIR/velac1"
@@ -33,8 +56,12 @@ warn() { echo -e "${YELLOW}[stage1]${NC} $1"; }
 error() { echo -e "${RED}[stage1]${NC} $1"; exit 1; }
 
 # Check prerequisites
-if [ ! -x "$VELAC0" ]; then
-    error "velac0 not found at $VELAC0 — build stage0 first"
+if [ "$BOOTSTRAP_STAGE" != "stage0" ] && [ "$BOOTSTRAP_STAGE" != "stage1" ]; then
+    error "invalid VELA_BOOTSTRAP_STAGE='$BOOTSTRAP_STAGE' (expected stage0 or stage1)"
+fi
+
+if [ ! -x "$BOOTSTRAP_COMPILER" ]; then
+    error "bootstrap compiler not found/executable: $BOOTSTRAP_COMPILER"
 fi
 
 if ! command -v llc &>/dev/null; then
@@ -59,6 +86,9 @@ normalize_ll_target() {
     local tmp="${ll}.tmp"
 
     awk -v triple="$TARGET_TRIPLE" -v datalayout="$TARGET_DATALAYOUT" '
+    {
+        gsub(/\\"/, "\"")
+    }
     /^target triple = "[^"]*"$/ {
         print "target triple = \"" triple "\""
         next
@@ -77,10 +107,40 @@ normalize_ll_target() {
     mv "$tmp" "$ll"
 }
 
+compile_vl_to_ll() {
+    local src="$1"
+    local ll="$2"
+    if [ "$BOOTSTRAP_STAGE" = "stage1" ]; then
+        if "$BOOTSTRAP_COMPILER" "$src" > "$ll"; then
+            normalize_ll_target "$ll"
+            if grep -q '^define ' "$ll"; then
+                return
+            fi
+            warn "  ${BOOTSTRAP_LABEL} produced no definitions for ${src}; retrying with velac0"
+        fi
+
+        if [ "$ALLOW_STAGE0_FALLBACK" = "1" ] && [ -x "$DEFAULT_VELAC0" ]; then
+            warn "  ${BOOTSTRAP_LABEL} failed for ${src}; retrying with velac0"
+            "$DEFAULT_VELAC0" -o "$ll" -emit llvm-ir "$src"
+            normalize_ll_target "$ll"
+            FALLBACK_COUNT=$((FALLBACK_COUNT + 1))
+            return
+        fi
+        error "bootstrap compile failed for $src with $BOOTSTRAP_COMPILER"
+    else
+        "$BOOTSTRAP_COMPILER" -o "$ll" -emit llvm-ir "$src"
+        normalize_ll_target "$ll"
+    fi
+}
+
 # Create build directory
 mkdir -p "$BUILD_DIR"
 
 info "Target triple: $TARGET_TRIPLE"
+info "Bootstrap compiler: $BOOTSTRAP_COMPILER ($BOOTSTRAP_STAGE)"
+if [ "$BOOTSTRAP_STAGE" = "stage1" ] && [ "$ALLOW_STAGE0_FALLBACK" = "1" ]; then
+    info "Stage0 fallback enabled for failed stage1 compilations"
+fi
 if [ -n "$TARGET_DATALAYOUT" ]; then
     info "Target datalayout override enabled"
 fi
@@ -89,7 +149,7 @@ fi
 # Each entry is "subdir/basename" relative to $SRC_DIR.
 # Modules within a phase are ordered so the core struct file comes first.
 
-# --- stdlib0 modules (compiled by velac0, linked before compiler sources) ---
+# --- stdlib0 modules (compiled by bootstrap compiler, linked before compiler sources) ---
 STDLIB_SOURCES=(
     "runtime/runtime"
     "runtime/libc"
@@ -112,7 +172,7 @@ STDLIB_SOURCES=(
     "math/math"
 )
 
-# --- Hand-written LLVM IR runtime files (no velac0 compilation) ---
+# --- Hand-written LLVM IR runtime files (no bootstrap compilation) ---
 RUNTIME_LL=(
     "runtime/entry"
     "runtime/platform"
@@ -162,7 +222,7 @@ SOURCES=(
     "main"
 )
 
-# Step 1a: Compile stdlib0 .vl files to .ll using velac0
+# Step 1a: Compile stdlib0 .vl files to .ll using the bootstrap compiler
 info "Compiling stdlib0 sources to LLVM IR..."
 for mod in "${STDLIB_SOURCES[@]}"; do
     src="$STDLIB_DIR/${mod}.vl"
@@ -173,9 +233,8 @@ for mod in "${STDLIB_SOURCES[@]}"; do
         error "stdlib0 source file not found: $src"
     fi
 
-    info "  velac0: stdlib0/${mod}.vl → ${flat}.ll"
-    "$VELAC0" -o "$ll" -emit llvm-ir "$src"
-    normalize_ll_target "$ll"
+    info "  ${BOOTSTRAP_LABEL}: stdlib0/${mod}.vl → ${flat}.ll"
+    compile_vl_to_ll "$src" "$ll"
 done
 
 # Step 1b: Copy hand-written runtime .ll files to build/
@@ -194,7 +253,7 @@ for mod in "${RUNTIME_LL[@]}"; do
     normalize_ll_target "$ll"
 done
 
-# Step 1c: Compile compiler .vl sources to .ll using velac0
+# Step 1c: Compile compiler .vl sources to .ll using the bootstrap compiler
 info "Compiling Vela sources to LLVM IR..."
 for mod in "${SOURCES[@]}"; do
     src="$SRC_DIR/${mod}.vl"
@@ -206,9 +265,8 @@ for mod in "${SOURCES[@]}"; do
         error "Source file not found: $src"
     fi
 
-    info "  velac0: ${mod}.vl → ${flat}.ll"
-    "$VELAC0" -o "$ll" -emit llvm-ir "$src"
-    normalize_ll_target "$ll"
+    info "  ${BOOTSTRAP_LABEL}: ${mod}.vl → ${flat}.ll"
+    compile_vl_to_ll "$src" "$ll"
 done
 
 # Step 2: Compile all .ll files to .o using llc (stdlib0 + runtime + compiler)
@@ -273,6 +331,9 @@ info "Built: $OUTPUT"
 # Verify the binary
 if [ -x "$OUTPUT" ]; then
     info "Success! velac1 is ready at $OUTPUT"
+    if [ "$FALLBACK_COUNT" -gt 0 ]; then
+        warn "Used stage0 fallback for $FALLBACK_COUNT module(s)"
+    fi
     ls -lh "$OUTPUT"
 else
     error "Build failed — output binary not found"

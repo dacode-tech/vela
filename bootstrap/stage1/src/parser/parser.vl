@@ -131,7 +131,7 @@ pub struct Parser {
             if t.lexeme == token_name(kind) {
                 return self.advance()
             }
-            self.error(t.pos, "expected token")
+            self.error(t.pos, "expected {token_name(kind)}, got {token_name(t.kind)}")
             if not self.at_end() {
                 self.advance()
             }

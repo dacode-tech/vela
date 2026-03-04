@@ -5,6 +5,7 @@
 use token { TokenKind }
 use ast {
     File, Decl, TypeExpr, Block,
+    FnDecl,
     StructDecl, EnumDecl,
     NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr, ArrayTypeExpr, FuncTypeExpr,
 }
@@ -22,6 +23,12 @@ pub struct LocalVar {
     reg: string
     ll_type: string
     mutable: bool
+}
+
+// FnSig tracks LLVM signature information for function calls.
+pub struct FnSig {
+    ret_type: string
+    param_types: List<string>
 }
 
 // EmitScope is a scope for tracking local variables during IR emission.
@@ -66,6 +73,7 @@ pub struct Emitter {
     target_triple: string
     test_names: List<string>
     emit_tests: bool
+    fn_sigs: Map<string, FnSig>
 
     pub fn new(emit_tests: bool) Emitter {
         return Emitter{
@@ -78,6 +86,7 @@ pub struct Emitter {
             target_triple: "arm64-apple-macosx14.0.0",
             test_names: List<string>.new(),
             emit_tests: emit_tests,
+            fn_sigs: Map<string, FnSig>.new(),
         }
     }
 
@@ -109,6 +118,8 @@ pub struct Emitter {
     // ============================================================
 
     pub fn emit_file(self: &mut Emitter, file: File) string {
+        self.collect_fn_sigs(&file)
+
         self.emit("; ModuleID = '{file.filename}'")
         self.emit("source_filename = \"{file.filename}\"")
         self.emit("target datalayout = \"e-m:o-i64:64-i128:128-n32:64-S128\"")
@@ -131,11 +142,18 @@ pub struct Emitter {
         self.emit_blank()
 
         // Emit function definitions
-        for decl in file.decls {
+        for i in 0..file.decls.len() {
+            const decl = file.decls[i]
             match decl {
                 Decl.Fn(d) => {
                     self.emit_fn_decl(&d)
                     self.emit_blank()
+                }
+                Decl.Struct(d) => {
+                    for m in d.methods {
+                        self.emit_fn_decl(&m)
+                        self.emit_blank()
+                    }
                 }
                 Decl.Impl(d) => {
                     for m in d.methods {
@@ -149,7 +167,8 @@ pub struct Emitter {
 
         // Emit test runner if tests present
         if self.emit_tests {
-            for decl in file.decls {
+            for i in 0..file.decls.len() {
+                const decl = file.decls[i]
                 match decl {
                     Decl.Test(d) => {
                         self.emit_test_decl(&d)
@@ -173,6 +192,45 @@ pub struct Emitter {
             println(self.buf[i])
         }
         return ""
+    }
+
+    fn collect_fn_sigs(self: &mut Emitter, file: &File) void {
+        for i in 0..file.decls.len() {
+            const decl = file.decls[i]
+            match decl {
+                Decl.Fn(d) => self.record_fn_sig(&d)
+                Decl.Struct(d) => {
+                    for m in d.methods {
+                        self.record_fn_sig(&m)
+                    }
+                }
+                Decl.Impl(d) => {
+                    for m in d.methods {
+                        self.record_fn_sig(&m)
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn record_fn_sig(self: &mut Emitter, d: &FnDecl) void {
+        var param_types = List<string>.new()
+        for p in d.params {
+            if p.name == "self" {
+                param_types.push("i8*")
+            } else {
+                param_types.push(self.type_expr_to_llvm(&p.type_expr))
+            }
+        }
+        self.fn_sigs.set(d.name, FnSig{
+            ret_type: self.opt_type_to_llvm(&d.ret_type),
+            param_types: param_types,
+        })
+    }
+
+    fn signature_for(self: &Emitter, name: string) Option<FnSig> {
+        return self.fn_sigs.get(name)
     }
 
     // ============================================================

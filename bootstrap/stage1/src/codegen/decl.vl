@@ -30,6 +30,14 @@ impl Emitter {
             params_joined = params_joined + param_strs[i]
         }
 
+        match d.body {
+            Option.None => {
+                self.emit("declare {ret_type} @{d.name}({params_joined})")
+                return
+            }
+            Option.Some(_) => {}
+        }
+
         self.reg_count = 0
         self.label_count = 0
         self.scope = EmitScope.new(Option<&EmitScope>.None)

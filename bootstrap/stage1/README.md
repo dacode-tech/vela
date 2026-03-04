@@ -43,7 +43,7 @@ src/
 
 ### Prerequisites
 
-- **velac0** binary at `../stage0/velac0`
+- **velac0** binary at `../stage0/velac0` (default bootstrap compiler)
 - **LLVM toolchain** (llc, clang) version 17+
 
 ### Build
@@ -52,8 +52,23 @@ src/
 ./build.sh
 ```
 
-This compiles each `.vl` source to LLVM IR using velac0, assembles to
-object files with `llc`, and links with `clang` to produce the `velac1` binary.
+This compiles each `.vl` source to LLVM IR using a bootstrap compiler, assembles
+to object files with `llc`, and links with `clang` to produce `velac1`.
+
+Use stage1 as bootstrap compiler:
+
+```bash
+VELA_BOOTSTRAP_STAGE=stage1 ./build.sh
+```
+
+Use an explicit compiler path:
+
+```bash
+VELA_BOOTSTRAP_COMPILER=/path/to/velac1 ./build.sh
+```
+
+When bootstrapping with stage1, stage0 fallback is enabled by default for files
+that fail under stage1 (`VELA_BOOTSTRAP_ALLOW_STAGE0_FALLBACK=1`).
 
 ### Manual Build
 

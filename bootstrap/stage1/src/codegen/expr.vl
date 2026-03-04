@@ -106,34 +106,87 @@ impl Emitter {
             }
 
             Expr.Call(c) => {
-                var args = List<string>.new()
+                var arg_vals = List<string>.new()
                 for a in c.args {
                     const val = self.emit_expr(&a)
-                    args.push("i64 {val}")
-                }
-                var arg_str = ""
-                for i in 0..args.len() {
-                    if i > 0 {
-                        arg_str = arg_str + ", "
-                    }
-                    arg_str = arg_str + args[i]
+                    arg_vals.push(val)
                 }
 
                 match c.func {
                     Expr.Ident(id) => {
+                        const sig = self.signature_for(id.name)
+                        var arg_str = ""
+                        for i in 0..arg_vals.len() {
+                            if i > 0 {
+                                arg_str = arg_str + ", "
+                            }
+                            var arg_type = "i64"
+                            match sig {
+                                Option.Some(s) => {
+                                    if i < s.param_types.len() {
+                                        arg_type = s.param_types[i]
+                                    }
+                                }
+                                Option.None => {}
+                            }
+                            arg_str = arg_str + "{arg_type} {arg_vals[i]}"
+                        }
+
+                        var ret_type = "i64"
+                        match sig {
+                            Option.Some(s) => ret_type = s.ret_type
+                            Option.None => {}
+                        }
+
+                        if ret_type == "void" {
+                            self.emit("  call void @{id.name}({arg_str})")
+                            return "0"
+                        }
                         const reg = self.next_reg()
-                        self.emit("  {reg} = call i64 @{id.name}({arg_str})")
+                        self.emit("  {reg} = call {ret_type} @{id.name}({arg_str})")
                         return reg
                     }
                     Expr.Field(f) => {
                         // Method call: obj.method(args)
                         const obj = self.emit_expr(&f.x)
-                        var full_args = "i8* {obj}"
-                        if arg_str.len() > 0 {
-                            full_args = full_args + ", " + arg_str
+                        var full_arg_vals = List<string>.new()
+                        full_arg_vals.push(obj)
+                        for v in arg_vals {
+                            full_arg_vals.push(v)
+                        }
+
+                        const sig = self.signature_for(f.field)
+                        var full_args = ""
+                        for i in 0..full_arg_vals.len() {
+                            if i > 0 {
+                                full_args = full_args + ", "
+                            }
+                            var arg_type = "i64"
+                            if i == 0 {
+                                arg_type = "i8*"
+                            }
+                            match sig {
+                                Option.Some(s) => {
+                                    if i < s.param_types.len() {
+                                        arg_type = s.param_types[i]
+                                    }
+                                }
+                                Option.None => {}
+                            }
+                            full_args = full_args + "{arg_type} {full_arg_vals[i]}"
+                        }
+
+                        var ret_type = "i64"
+                        match sig {
+                            Option.Some(s) => ret_type = s.ret_type
+                            Option.None => {}
+                        }
+                        if ret_type == "void" {
+                            self.emit("  call void @{f.field}({full_args})")
+                            return "0"
                         }
                         const reg = self.next_reg()
-                        self.emit("  {reg} = call i64 @{f.field}({full_args})")
+                        self.emit("  {reg} = call {ret_type} @{f.field}({full_args})")
                         return reg
                     }
                     _ => return "0"
