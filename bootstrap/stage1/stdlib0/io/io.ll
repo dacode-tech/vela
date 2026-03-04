@@ -29,6 +29,14 @@ done:
     ret void
 }
 
+; print_raw_i64(value: i64) — interpret integer as C-string pointer and print
+define void @print_raw_i64(i64 %value) {
+entry:
+    %s = inttoptr i64 %value to ptr
+    call void @print(ptr %s)
+    ret void
+}
+
 ; println(s: ptr) — write C string to stdout, then newline
 define void @println(ptr %s) {
 entry:

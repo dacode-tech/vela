@@ -10,9 +10,6 @@ use ast {
 }
 use lexer { Lexer }
 
-fn eprint(s: i64) void
-fn eprintln(s: i64) void
-
 pub struct Parser {
     tokens: List<Token>
     pos: u32
@@ -31,13 +28,27 @@ pub struct Parser {
     // parse_file parses a complete Vela source file.
     pub fn parse_file(self: &mut Parser, filename: string) File {
         var file = File{ filename: filename, decls: List<Decl>.new() }
+        var steps: u64 = 0
         for not self.at_end() {
+            if steps > 200000 {
+                self.error(self.cur_pos(), "parser exceeded step budget")
+                break
+            }
+            steps += 1
+
             self.skip_newlines()
             if self.at_end() {
                 break
             }
-            const d = self.parse_decl()
-            file.decls.push(d)
+
+            const before = self.pos
+            file.decls.push(self.parse_decl())
+
+            if self.pos <= before {
+                self.error(self.cur_pos(), "parser made no progress")
+                self.advance()
+            }
+
             if self.errors.len() > 256 {
                 break
             }
@@ -117,7 +128,13 @@ pub struct Parser {
     fn expect(self: &mut Parser, kind: TokenKind) Token {
         const t = self.cur()
         if t.kind != kind {
-            self.error(t.pos, "expected {token_name(kind)}, got {token_name(t.kind)}")
+            if t.lexeme == token_name(kind) {
+                return self.advance()
+            }
+            self.error(t.pos, "expected token")
+            if not self.at_end() {
+                self.advance()
+            }
             return t
         }
         return self.advance()
@@ -148,11 +165,14 @@ pub struct Parser {
             }
             return
         }
-        self.error(self.cur_pos(), "expected newline or '}', got {token_name(self.cur_kind())}")
+        self.error(self.cur_pos(), "expected newline")
+        if not self.at_end() {
+            self.advance()
+        }
     }
 
     fn error(self: &mut Parser, pos: Pos, msg: string) void {
-        self.errors.push("{pos.format()}: {msg}")
+        self.errors.push(msg)
     }
 
     // ============================================================
@@ -160,19 +180,53 @@ pub struct Parser {
     // ============================================================
 
     fn parse_block(self: &mut Parser) Block {
-        const lb = self.expect(TokenKind.LBrace).pos
+        var lb = self.cur_pos()
+        if self.check(TokenKind.LBrace) {
+            lb = self.advance_pos()
+        } else {
+            for not self.check(TokenKind.LBrace) and not self.at_end() {
+                self.advance()
+            }
+            if self.check(TokenKind.LBrace) {
+                lb = self.advance_pos()
+            }
+        }
         self.skip_newlines()
 
         var stmts = List<Stmt>.new()
+        var block_steps: u64 = 0
         for not self.check(TokenKind.RBrace) and not self.at_end() {
+            if block_steps > 5000 {
+                self.error(self.cur_pos(), "block parser exceeded step budget")
+                break
+            }
+            block_steps += 1
+
             self.skip_newlines()
             if self.check(TokenKind.RBrace) {
                 break
             }
+            const before = self.pos
             stmts.push(self.parse_stmt())
+            if self.pos <= before {
+                self.error(self.cur_pos(), "parser statement made no progress")
+                if not self.at_end() {
+                    self.advance()
+                }
+            }
         }
 
-        const rb = self.expect(TokenKind.RBrace).pos
+        var rb = self.cur_pos()
+        if self.check(TokenKind.RBrace) {
+            rb = self.advance_pos()
+        } else {
+            for not self.check(TokenKind.RBrace) and not self.at_end() {
+                self.advance()
+            }
+            if self.check(TokenKind.RBrace) {
+                rb = self.advance_pos()
+            }
+        }
         return Block{ lb_pos: lb, stmts: stmts, rb_pos: rb }
     }
 
@@ -231,15 +285,52 @@ pub struct Parser {
 
     fn parse_params(self: &mut Parser) List<Param> {
         var params = List<Param>.new()
-        for not self.check(TokenKind.RParen) and not self.at_end() {
+        if self.check(TokenKind.RParen) {
+            return params
+        }
+
+        var param_steps: u64 = 0
+        for not self.at_end() {
+            if self.check(TokenKind.RParen) {
+                break
+            }
+            if param_steps > 512 {
+                self.error(self.cur_pos(), "parameter parser exceeded step budget")
+                break
+            }
+            param_steps += 1
+
             if params.len() > 0 {
                 self.expect(TokenKind.Comma)
+                if self.check(TokenKind.RParen) {
+                    break
+                }
             }
+
+            if not self.check(TokenKind.Ident) and not self.check(TokenKind.KwSelf) {
+                self.error(self.cur_pos(), "invalid parameter")
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    self.advance()
+                }
+                break
+            }
+
             const name_pos = self.cur().pos
 
             // Handle 'self' parameter
             if self.check(TokenKind.KwSelf) {
-                const self_tok = self.advance()
+                self.advance()
+                if self.check(TokenKind.Colon) {
+                    self.advance()
+                    const typed_self = self.parse_type()
+                    params.push(Param{
+                        name: "self",
+                        pos: name_pos,
+                        type_expr: typed_self,
+                        default_value: Option<Expr>.None,
+                    })
+                    continue
+                }
                 params.push(Param{
                     name: "self",
                     pos: name_pos,
@@ -250,8 +341,17 @@ pub struct Parser {
             }
 
             const name = self.expect(TokenKind.Ident).lexeme
-            self.expect(TokenKind.Colon)
-            const typ = self.parse_type()
+            var typ = TypeExpr.Named(NamedTypeExpr{ name: "<error>", pos: name_pos })
+            if self.check(TokenKind.Colon) {
+                self.advance()
+                if self.check(TokenKind.Ident) or self.check(TokenKind.Amp) or self.check(TokenKind.LBracket) or self.check(TokenKind.KwFn) {
+                    typ = self.parse_type()
+                } else {
+                    self.error(self.cur_pos(), "invalid parameter type")
+                }
+            } else {
+                self.error(self.cur_pos(), "expected ':' in parameter")
+            }
 
             // Optional default value (Subset 1)
             var default_val = Option<Expr>.None

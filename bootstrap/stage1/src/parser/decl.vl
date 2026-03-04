@@ -10,10 +10,6 @@ use ast {
 }
 use parser { Parser }
 
-fn eprint(s: i64) void
-fn eprintln(s: i64) void
-fn print_i64(value: i64) void
-
 // Extension methods on Parser for declaration parsing.
 impl Parser {
 
@@ -44,11 +40,6 @@ impl Parser {
             return Decl.TypeAlias(self.parse_type_alias(is_pub))
         }
 
-        eprint("expected declaration, got ")
-        eprintln(token_name(k))
-        eprint("kind=")
-        print_i64(i64(k))
-        eprintln("")
         self.error(self.cur_pos(), "expected declaration")
         self.advance()
 
@@ -66,19 +57,53 @@ impl Parser {
     }
 
     fn parse_fn_decl(self: &mut Parser, is_pub: bool) FnDecl {
-        const fn_pos = self.expect_pos(TokenKind.KwFn)
-        const name = self.expect_lexeme(TokenKind.Ident)
+        var fn_pos = self.cur_pos()
+        if self.check(TokenKind.KwFn) or self.cur().lexeme == "fn" {
+            fn_pos = self.advance_pos()
+        } else {
+            if not self.at_end() {
+                fn_pos = self.advance_pos()
+            }
+        }
+        var name = "<error>"
+        if self.check(TokenKind.Ident) {
+            name = self.advance_lexeme()
+        } else if self.cur().lexeme != "" {
+            name = self.advance_lexeme()
+        } else {
+            if not self.at_end() {
+                self.advance()
+            }
+        }
 
         // Optional type parameters <T, U: Trait>
         var type_params = self.parse_type_params()
 
-        self.expect(TokenKind.LParen)
+        if self.check(TokenKind.LParen) {
+            self.advance()
+        } else {
+            for not self.check(TokenKind.LParen) and not self.at_end() {
+                self.advance()
+            }
+            if self.check(TokenKind.LParen) {
+                self.advance()
+            }
+        }
         const params = self.parse_params()
-        self.expect(TokenKind.RParen)
+        if self.check(TokenKind.RParen) {
+            self.advance()
+        } else {
+            for not self.check(TokenKind.RParen) and not self.at_end() {
+                self.advance()
+            }
+            if self.check(TokenKind.RParen) {
+                self.advance()
+            }
+        }
 
         // Optional return type
         var ret_type = Option<TypeExpr>.None
-        if not self.check(TokenKind.LBrace) and not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) and not self.check(TokenKind.KwWhere) {
+        if not self.check(TokenKind.LBrace) and not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) and not (self.check(TokenKind.Ident) and self.cur().lexeme == "where") {
             ret_type = Option<TypeExpr>.Some(self.parse_type())
         }
 
@@ -127,18 +152,31 @@ impl Parser {
         }
 
         for not self.check(TokenKind.RBrace) and not self.at_end() {
+            const before_member = self.pos
             self.skip_newlines()
             if self.check(TokenKind.RBrace) {
                 break
             }
+
+            // Recovery: if we see what looks like a top-level declaration,
+            // this struct likely missed its closing brace.
+            if self.check(TokenKind.KwEnum) or self.check(TokenKind.KwStruct) or self.check(TokenKind.KwTrait) or self.check(TokenKind.KwImpl) or self.check(TokenKind.KwUse) or self.check(TokenKind.KwTest) or self.check(TokenKind.KwType) {
+                self.error(self.cur_pos(), "missing '}' before declaration")
+                break
+            }
+            const next_is_top_decl = self.peek_kind() == TokenKind.KwEnum or self.peek_kind() == TokenKind.KwStruct or self.peek_kind() == TokenKind.KwTrait or self.peek_kind() == TokenKind.KwImpl or self.peek_kind() == TokenKind.KwUse or self.peek_kind() == TokenKind.KwTest or self.peek_kind() == TokenKind.KwType
+            if self.check(TokenKind.KwPub) and next_is_top_decl {
+                self.error(self.cur_pos(), "missing '}' before declaration")
+                break
+            }
+
             var field_pub = false
             if self.check(TokenKind.KwPub) {
                 field_pub = true
                 self.advance()
             }
             if self.check(TokenKind.KwFn) {
-                const m = self.parse_fn_decl(field_pub)
-                decl.methods.push(m)
+                decl.methods.push(self.parse_fn_decl(field_pub))
             } else {
                 const field_pos = self.cur_pos()
                 const field_name = self.expect_lexeme(TokenKind.Ident)
@@ -157,6 +195,13 @@ impl Parser {
                     default_value: default_val,
                 })
                 self.expect_newline()
+            }
+
+            if self.pos <= before_member {
+                self.error(self.cur_pos(), "struct member parser made no progress")
+                if not self.at_end() {
+                    self.advance()
+                }
             }
         }
 
@@ -180,11 +225,35 @@ impl Parser {
             variants: List<VariantDecl>.new(),
         }
 
+        var enum_steps: u64 = 0
         for not self.check(TokenKind.RBrace) and not self.at_end() {
+            if enum_steps > 20000 {
+                self.error(self.cur_pos(), "enum parser exceeded step budget")
+                break
+            }
+            enum_steps += 1
+
+            const before_variant = self.pos
             self.skip_newlines()
             if self.check(TokenKind.RBrace) {
                 break
             }
+
+            if not self.check(TokenKind.Ident) {
+                self.error(self.cur_pos(), "expected enum variant name")
+                if not self.at_end() {
+                    self.advance()
+                }
+                for not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.at_end() {
+                    self.advance()
+                }
+                self.expect_newline()
+                if self.pos <= before_variant and not self.at_end() {
+                    self.advance()
+                }
+                continue
+            }
+
             const v_pos = self.cur_pos()
             const v_name = self.expect_lexeme(TokenKind.Ident)
             var types = List<TypeExpr>.new()
@@ -200,6 +269,13 @@ impl Parser {
             }
             decl.variants.push(VariantDecl{ name: v_name, pos: v_pos, types: types })
             self.expect_newline()
+
+            if self.pos <= before_variant {
+                self.error(self.cur_pos(), "enum variant parser made no progress")
+                if not self.at_end() {
+                    self.advance()
+                }
+            }
         }
 
         self.expect(TokenKind.RBrace)

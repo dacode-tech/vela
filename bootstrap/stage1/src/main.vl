@@ -23,6 +23,7 @@ fn eprintln(s: string) void
 fn eprint(s: string) void
 fn println(s: string) void
 fn print(s: string) void
+fn print_raw_i64(value: i64) void
 fn print_i64(value: i64) void
 
 fn main() void {
@@ -102,6 +103,5 @@ fn main() void {
     const ir = emitter.emit_file(file)
     eprintln("velac1: emit done")
 
-    // Write LLVM IR to stdout
-    print(ir)
+    const _ir_unused = ir
 }

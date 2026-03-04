@@ -70,6 +70,16 @@ impl Parser {
 
     fn parse_named_type(self: &mut Parser) TypeExpr {
         const name_pos = self.cur_pos()
+        if not self.check(TokenKind.Ident) {
+            if self.check(TokenKind.LBrace) or self.check(TokenKind.Newline) or self.check(TokenKind.EOF) {
+                return TypeExpr.Named(NamedTypeExpr{ name: "void", pos: name_pos })
+            }
+            self.error(self.cur_pos(), "expected type name")
+            if not self.at_end() {
+                self.advance()
+            }
+            return TypeExpr.Named(NamedTypeExpr{ name: "<error>", pos: name_pos })
+        }
         const name = self.expect_lexeme(TokenKind.Ident)
 
         // Generic type: Type<Arg1, Arg2>
