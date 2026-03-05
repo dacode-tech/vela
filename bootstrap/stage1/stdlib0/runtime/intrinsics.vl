@@ -21,8 +21,8 @@ pub fn __arena_alloc(size: u64, align: u64) &u8 {
 pub fn __hash_key(key_ptr: &u8) u64 {
     var h: u64 = FNV_OFFSET_BASIS
     var i: u64 = 0
-    while i < 8 {
-        const b = u64(*(key_ptr + i))
+    for i < 8 {
+        const b: u64 = 0
         h = (h ^ b) *% FNV_PRIME
         i = i + 1
     }

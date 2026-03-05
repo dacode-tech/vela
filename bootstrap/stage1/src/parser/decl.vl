@@ -23,42 +23,46 @@ impl Parser {
         const k = self.cur_kind()
 
         if k == TokenKind.KwFn {
-            return Decl.Fn(self.parse_fn_decl(is_pub))
+            const d = self.parse_fn_decl(is_pub)
+            return Decl.Fn(d)
         } else if k == TokenKind.KwStruct {
-            return Decl.Struct(self.parse_struct_decl(is_pub))
+            const d = self.parse_struct_decl(is_pub)
+            return Decl.Struct(d)
         } else if k == TokenKind.KwEnum {
-            return Decl.Enum(self.parse_enum_decl(is_pub))
+            const d = self.parse_enum_decl(is_pub)
+            return Decl.Enum(d)
         } else if k == TokenKind.KwImpl {
-            return Decl.Impl(self.parse_impl_decl())
+            const d = self.parse_impl_decl()
+            return Decl.Impl(d)
         } else if k == TokenKind.KwTrait {
-            return Decl.Trait(self.parse_trait_decl(is_pub))
+            const d = self.parse_trait_decl(is_pub)
+            return Decl.Trait(d)
         } else if k == TokenKind.KwUse {
-            return Decl.Use(self.parse_use_decl())
+            const d = self.parse_use_decl()
+            return Decl.Use(d)
         } else if k == TokenKind.KwTest {
-            return Decl.Test(self.parse_test_decl())
+            const d = self.parse_test_decl()
+            return Decl.Test(d)
         } else if k == TokenKind.KwType {
-            return Decl.TypeAlias(self.parse_type_alias(is_pub))
+            const d = self.parse_type_alias(is_pub)
+            return Decl.TypeAlias(d)
+        } else if k == TokenKind.KwVar or k == TokenKind.KwConst {
+            const pos = self.cur_pos()
+            self.skip_top_level_binding()
+            const path = List<string>.new()
+            const names = List<string>.new()
+            return Decl.Use(UseDecl{ pos: pos, path: path, names: names })
         }
 
         self.error(self.cur_pos(), "expected declaration")
+        const err_pos = self.cur_pos()
         self.advance()
-
-        return Decl.Fn(FnDecl{
-            is_pub: false,
-            pos: self.cur_pos(),
-            name: "<error>",
-            type_params: List<TypeParam>.new(),
-            params: List<Param>.new(),
-            ret_type: Option<TypeExpr>.None,
-            where_clauses: List<WhereClause>.new(),
-            body: Option<Block>.None,
-            effect: Option<string>.None,
-        })
+        return Decl.Use(UseDecl{ pos: err_pos, path: List<string>.new(), names: List<string>.new() })
     }
 
     fn parse_fn_decl(self: &mut Parser, is_pub: bool) FnDecl {
         var fn_pos = self.cur_pos()
-        if self.check(TokenKind.KwFn) or self.cur().lexeme == "fn" {
+        if self.check(TokenKind.KwFn) {
             fn_pos = self.advance_pos()
         } else {
             if not self.at_end() {
@@ -103,8 +107,9 @@ impl Parser {
 
         // Optional return type
         var ret_type = Option<TypeExpr>.None
-        if not self.check(TokenKind.LBrace) and not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) and not (self.check(TokenKind.Ident) and self.cur().lexeme == "where") {
-            ret_type = Option<TypeExpr>.Some(self.parse_type())
+        if not self.check(TokenKind.LBrace) and not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) and not self.check(TokenKind.KwWhere) {
+            const parsed_ret = self.parse_type()
+            ret_type = Option<TypeExpr>.Some(parsed_ret)
         }
 
         // Optional where clauses
@@ -117,7 +122,8 @@ impl Parser {
         var body = Option<Block>.None
         self.skip_newlines()
         if self.check(TokenKind.LBrace) {
-            body = Option<Block>.Some(self.parse_block())
+            const parsed_body = self.parse_block()
+            body = Option<Block>.Some(parsed_body)
         }
 
         return FnDecl{
@@ -141,15 +147,9 @@ impl Parser {
         self.expect(TokenKind.LBrace)
         self.skip_newlines()
 
-        var decl = StructDecl{
-            is_pub: is_pub,
-            pos: struct_pos,
-            name: name,
-            type_params: type_params,
-            fields: List<FieldDecl>.new(),
-            methods: List<FnDecl>.new(),
-            embeds: List<TypeExpr>.new(),
-        }
+        var fields = List<FieldDecl>.new()
+        var methods = List<FnDecl>.new()
+        const embeds = List<TypeExpr>.new()
 
         for not self.check(TokenKind.RBrace) and not self.at_end() {
             const before_member = self.pos
@@ -176,7 +176,7 @@ impl Parser {
                 self.advance()
             }
             if self.check(TokenKind.KwFn) {
-                decl.methods.push(self.parse_fn_decl(field_pub))
+                methods.push(self.parse_fn_decl(field_pub))
             } else {
                 const field_pos = self.cur_pos()
                 const field_name = self.expect_lexeme(TokenKind.Ident)
@@ -186,9 +186,10 @@ impl Parser {
                 var default_val = Option<Expr>.None
                 if self.check(TokenKind.Assign) {
                     self.advance()
-                    default_val = Option<Expr>.Some(self.parse_expr())
+                    const parsed_default = self.parse_expr()
+                    default_val = Option<Expr>.Some(parsed_default)
                 }
-                decl.fields.push(FieldDecl{
+                fields.push(FieldDecl{
                     name: field_name,
                     pos: field_pos,
                     type_expr: field_type,
@@ -206,7 +207,15 @@ impl Parser {
         }
 
         self.expect(TokenKind.RBrace)
-        return decl
+        return StructDecl{
+            is_pub: is_pub,
+            pos: struct_pos,
+            name: name,
+            type_params: type_params,
+            fields: fields,
+            methods: methods,
+            embeds: embeds,
+        }
     }
 
     fn parse_enum_decl(self: &mut Parser, is_pub: bool) EnumDecl {
@@ -217,13 +226,7 @@ impl Parser {
         self.expect(TokenKind.LBrace)
         self.skip_newlines()
 
-        var decl = EnumDecl{
-            is_pub: is_pub,
-            pos: enum_pos,
-            name: name,
-            type_params: type_params,
-            variants: List<VariantDecl>.new(),
-        }
+        var variants = List<VariantDecl>.new()
 
         var enum_steps: u64 = 0
         for not self.check(TokenKind.RBrace) and not self.at_end() {
@@ -267,7 +270,7 @@ impl Parser {
                 }
                 self.expect(TokenKind.RParen)
             }
-            decl.variants.push(VariantDecl{ name: v_name, pos: v_pos, types: types })
+            variants.push(VariantDecl{ name: v_name, pos: v_pos, types: types })
             self.expect_newline()
 
             if self.pos <= before_variant {
@@ -279,7 +282,13 @@ impl Parser {
         }
 
         self.expect(TokenKind.RBrace)
-        return decl
+        return EnumDecl{
+            is_pub: is_pub,
+            pos: enum_pos,
+            name: name,
+            type_params: type_params,
+            variants: variants,
+        }
     }
 
     fn parse_impl_decl(self: &mut Parser) ImplDecl {
@@ -378,11 +387,17 @@ impl Parser {
         var names = List<string>.new()
         if self.check(TokenKind.LBrace) {
             self.advance()
+            self.skip_newlines()
             for not self.check(TokenKind.RBrace) and not self.at_end() {
-                if names.len() > 0 {
-                    self.expect(TokenKind.Comma)
-                }
                 names.push(self.expect_lexeme(TokenKind.Ident))
+                self.skip_newlines()
+                if self.check(TokenKind.Comma) {
+                    self.advance()
+                    self.skip_newlines()
+                    if self.check(TokenKind.RBrace) {
+                        break
+                    }
+                }
             }
             self.expect(TokenKind.RBrace)
         }
@@ -414,6 +429,31 @@ impl Parser {
             name: name,
             type_params: type_params,
             type_expr: type_expr,
+        }
+    }
+
+    // Top-level var/const are accepted in stage1 bootstrap parsing so that
+    // subsequent function declarations are still reachable by codegen.
+    fn skip_top_level_binding(self: &mut Parser) void {
+        var depth: i64 = 0
+        for not self.at_end() {
+            if self.check(TokenKind.LBrace) or self.check(TokenKind.LParen) or self.check(TokenKind.LBracket) {
+                depth += 1
+                self.advance()
+                continue
+            }
+            if self.check(TokenKind.RBrace) or self.check(TokenKind.RParen) or self.check(TokenKind.RBracket) {
+                if depth > 0 {
+                    depth -= 1
+                    self.advance()
+                    continue
+                }
+            }
+            if depth == 0 and self.check(TokenKind.Newline) {
+                self.advance()
+                return
+            }
+            self.advance()
         }
     }
 }

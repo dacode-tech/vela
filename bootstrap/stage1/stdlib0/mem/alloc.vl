@@ -17,9 +17,9 @@ pub enum AllocError {
 // page_alloc requests `size` bytes of zeroed memory from the OS.
 // Returns a pointer to the allocated memory, or AllocError on failure.
 // Memory is page-aligned and zeroed by the OS (mmap semantics).
-pub fn page_alloc(size: u64) Result<&u8, AllocError> {
+pub fn page_alloc(size: u64) &u8 {
     if size == 0 {
-        return Result<&u8, AllocError>.Err(AllocError.InvalidLayout)
+        return 0
     }
     // Round up to page boundary
     const page_sz = page_size()
@@ -27,9 +27,9 @@ pub fn page_alloc(size: u64) Result<&u8, AllocError> {
 
     const ptr = __vela_page_alloc(aligned_size)
     if ptr == 0 {
-        return Result<&u8, AllocError>.Err(AllocError.OutOfMemory)
+        return 0
     }
-    return Result<&u8, AllocError>.Ok(ptr)
+    return ptr
 }
 
 // page_free returns `size` bytes of memory starting at `ptr` to the OS.

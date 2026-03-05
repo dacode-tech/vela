@@ -38,7 +38,9 @@ impl Checker {
 
         var ret = TYPE_VOID
         match d.ret_type {
-            Option.Some(rt) => ret = self.resolve_type(&rt)
+            Option.Some(rt) => {
+                ret = self.resolve_type(&rt)
+            }
             Option.None => {}
         }
 

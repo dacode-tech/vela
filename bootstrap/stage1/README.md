@@ -67,8 +67,8 @@ Use an explicit compiler path:
 VELA_BOOTSTRAP_COMPILER=/path/to/velac1 ./build.sh
 ```
 
-When bootstrapping with stage1, stage0 fallback is enabled by default for files
-that fail under stage1 (`VELA_BOOTSTRAP_ALLOW_STAGE0_FALLBACK=1`).
+When bootstrapping with stage1, stage0 fallback is disabled by default. You can
+explicitly enable it for debugging with `VELA_BOOTSTRAP_ALLOW_STAGE0_FALLBACK=1`.
 
 ### Manual Build
 

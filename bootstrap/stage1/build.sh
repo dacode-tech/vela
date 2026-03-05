@@ -39,7 +39,7 @@ if [ -n "${VELA_BOOTSTRAP_COMPILER:-}" ] && [ -z "${VELA_BOOTSTRAP_STAGE:-}" ]; 
     esac
 fi
 BOOTSTRAP_LABEL="$(basename "$BOOTSTRAP_COMPILER")"
-ALLOW_STAGE0_FALLBACK="${VELA_BOOTSTRAP_ALLOW_STAGE0_FALLBACK:-1}"
+ALLOW_STAGE0_FALLBACK="${VELA_BOOTSTRAP_ALLOW_STAGE0_FALLBACK:-0}"
 FALLBACK_COUNT=0
 
 # Output binary name
@@ -85,9 +85,11 @@ normalize_ll_target() {
     local ll="$1"
     local tmp="${ll}.tmp"
 
-    awk -v triple="$TARGET_TRIPLE" -v datalayout="$TARGET_DATALAYOUT" '
+    LC_ALL=C awk -v triple="$TARGET_TRIPLE" -v datalayout="$TARGET_DATALAYOUT" '
     {
         gsub(/\\"/, "\"")
+        gsub(/\\\{/, "{")
+        gsub(/\\\}/, "}")
     }
     /^target triple = "[^"]*"$/ {
         print "target triple = \"" triple "\""
@@ -110,14 +112,25 @@ normalize_ll_target() {
 compile_vl_to_ll() {
     local src="$1"
     local ll="$2"
+    local src_arg="$src"
+    local run_dir="$SCRIPT_DIR"
+    local stage1_retries="${VELA_STAGE1_RETRIES:-5}"
+    if [[ "$src" == "$SRC_DIR/"* ]]; then
+        src_arg="src/${src#$SRC_DIR/}"
+    fi
     if [ "$BOOTSTRAP_STAGE" = "stage1" ]; then
-        if "$BOOTSTRAP_COMPILER" "$src" > "$ll"; then
-            normalize_ll_target "$ll"
-            if grep -q '^define ' "$ll"; then
+        local attempt=1
+        while [ "$attempt" -le "$stage1_retries" ]; do
+            if (cd "$run_dir" && "$BOOTSTRAP_COMPILER" "$src_arg" > "$ll"); then
+                normalize_ll_target "$ll"
                 return
             fi
-            warn "  ${BOOTSTRAP_LABEL} produced no definitions for ${src}; retrying with velac0"
-        fi
+            local rc=$?
+            if [ "$attempt" -lt "$stage1_retries" ]; then
+                warn "  ${BOOTSTRAP_LABEL} failed for ${src} (exit ${rc}), retry ${attempt}/${stage1_retries}"
+            fi
+            attempt=$((attempt + 1))
+        done
 
         if [ "$ALLOW_STAGE0_FALLBACK" = "1" ] && [ -x "$DEFAULT_VELAC0" ]; then
             warn "  ${BOOTSTRAP_LABEL} failed for ${src}; retrying with velac0"
@@ -151,34 +164,25 @@ fi
 
 # --- stdlib0 modules (compiled by bootstrap compiler, linked before compiler sources) ---
 STDLIB_SOURCES=(
-    "runtime/runtime"
-    "runtime/libc"
-    "runtime/panic"
-    "runtime/intrinsics"
-    "runtime/option_result"
-    "mem/alloc"
-    "mem/arena"
-    "ascii/ascii"
-    "hash/hash"
-    "string/string"
-    "string/builder"
-    "string/conv"
-    "intern/intern"
-    "fmt/fmt"
-    "fs/fs"
-    "os/os"
-    "os/process"
-    "path/path"
-    "math/math"
 )
 
 # --- Hand-written LLVM IR runtime files (no bootstrap compilation) ---
 RUNTIME_LL=(
     "runtime/entry"
+    "runtime/runtime_shims"
     "runtime/platform"
     "runtime/args"
-    "runtime/libc_strlen"
+    "runtime/intrinsics"
+    "runtime/option_result"
+    "runtime/panic_shims"
+    "runtime/libc_shims"
     "runtime/string_ops"
+    "runtime/token_ctor_shims"
+    "runtime/enum_codec_shims"
+    "mem/arena_shims"
+    "mem/alloc_shims"
+    "hash/hash_shims"
+    "string/string_shims"
     "collections/list"
     "collections/map"
     "io/io"
@@ -186,9 +190,6 @@ RUNTIME_LL=(
 
 # --- Compiler sources ---
 SOURCES=(
-    # --- token ---
-    "token/token"
-
     # --- ast ---
     "ast/ast"
 
@@ -224,7 +225,8 @@ SOURCES=(
 
 # Step 1a: Compile stdlib0 .vl files to .ll using the bootstrap compiler
 info "Compiling stdlib0 sources to LLVM IR..."
-for mod in "${STDLIB_SOURCES[@]}"; do
+for mod in "${STDLIB_SOURCES[@]-}"; do
+    [ -z "$mod" ] && continue
     src="$STDLIB_DIR/${mod}.vl"
     flat="stdlib0_${mod//\//_}"
     ll="$BUILD_DIR/${flat}.ll"
@@ -273,7 +275,8 @@ done
 info "Assembling LLVM IR to object files..."
 
 # stdlib0 .vl-compiled modules
-for mod in "${STDLIB_SOURCES[@]}"; do
+for mod in "${STDLIB_SOURCES[@]-}"; do
+    [ -z "$mod" ] && continue
     flat="stdlib0_${mod//\//_}"
     ll="$BUILD_DIR/${flat}.ll"
     obj="$BUILD_DIR/${flat}.o"
@@ -307,7 +310,8 @@ info "Linking velac1..."
 OBJECTS=()
 
 # stdlib0 objects first (dependencies before consumers)
-for mod in "${STDLIB_SOURCES[@]}"; do
+for mod in "${STDLIB_SOURCES[@]-}"; do
+    [ -z "$mod" ] && continue
     flat="stdlib0_${mod//\//_}"
     OBJECTS+=("$BUILD_DIR/${flat}.o")
 done

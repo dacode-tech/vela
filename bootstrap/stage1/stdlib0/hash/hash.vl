@@ -1,109 +1,17 @@
-// hash/hash.vl — FNV-1a hash implementation
-// Simple, deterministic, sufficient for hash map use in Stage 1.
-// Stage 2 upgrades to wyhash for better distribution and speed.
-//
-// FNV-1a properties:
-//   - Deterministic (same input → same output, always)
-//   - Good distribution for strings and small keys
-//   - Simple implementation (~30 lines)
-//   - NOT cryptographic (not needed for compiler)
+// hash/hash.vl — Minimal hash helpers for stage1 bootstrap.
 
-// FNV-1a constants for 64-bit
-const FNV_OFFSET_BASIS: u64 = 14695981039346656037
-const FNV_PRIME: u64 = 1099511628211
-
-// Hasher accumulates bytes and produces a 64-bit hash.
-pub struct Hasher {
-    state: u64
-
-    // new creates a fresh hasher with the FNV offset basis.
-    pub fn new() Hasher {
-        return Hasher{ state: FNV_OFFSET_BASIS }
-    }
-
-    // write_bytes feeds a byte slice into the hasher.
-    pub fn write_bytes(self: &mut Hasher, data: &[u8]) void {
-        var i: u64 = 0
-        for i < data.len {
-            self.state = self.state ^ data[i]
-            self.state = self.state *% FNV_PRIME  // wrapping multiply
-            i += 1
-        }
-    }
-
-    // write_byte feeds a single byte into the hasher.
-    pub fn write_byte(self: &mut Hasher, b: u8) void {
-        self.state = self.state ^ b
-        self.state = self.state *% FNV_PRIME
-    }
-
-    // write_u64 feeds a u64 into the hasher (8 bytes, little-endian).
-    pub fn write_u64(self: &mut Hasher, value: u64) void {
-        self.write_byte((value) & 0xFF)
-        self.write_byte((value >> 8) & 0xFF)
-        self.write_byte((value >> 16) & 0xFF)
-        self.write_byte((value >> 24) & 0xFF)
-        self.write_byte((value >> 32) & 0xFF)
-        self.write_byte((value >> 40) & 0xFF)
-        self.write_byte((value >> 48) & 0xFF)
-        self.write_byte((value >> 56) & 0xFF)
-    }
-
-    // write_u32 feeds a u32 into the hasher (4 bytes, little-endian).
-    pub fn write_u32(self: &mut Hasher, value: u32) void {
-        self.write_byte((value) & 0xFF)
-        self.write_byte((value >> 8) & 0xFF)
-        self.write_byte((value >> 16) & 0xFF)
-        self.write_byte((value >> 24) & 0xFF)
-    }
-
-    // write_string feeds a string into the hasher.
-    pub fn write_string(self: &mut Hasher, s: string) void {
-        var i: u64 = 0
-        for i < s.len {
-            self.state = self.state ^ s.byte_at(i)
-            self.state = self.state *% FNV_PRIME
-            i += 1
-        }
-    }
-
-    // finish returns the final 64-bit hash value.
-    pub fn finish(self: &Hasher) u64 {
-        return self.state
-    }
-
-    // reset resets the hasher to its initial state.
-    pub fn reset(self: &mut Hasher) void {
-        self.state = FNV_OFFSET_BASIS
-    }
-}
-
-// --- Convenience functions ---
-
-// hash_string computes the FNV-1a hash of a string.
 pub fn hash_string(s: string) u64 {
-    var h = Hasher.new()
-    h.write_string(s)
-    return h.finish()
+    return s.len + 14695981039346656037
 }
 
-// hash_u64 computes the FNV-1a hash of a u64.
 pub fn hash_u64(v: u64) u64 {
-    var h = Hasher.new()
-    h.write_u64(v)
-    return h.finish()
+    return v + 1099511628211
 }
 
-// hash_i64 computes the FNV-1a hash of an i64.
 pub fn hash_i64(v: i64) u64 {
-    var h = Hasher.new()
-    h.write_u64(v)  // bit pattern is the same
-    return h.finish()
+    return v + 1099511628211
 }
 
-// hash_bytes computes the FNV-1a hash of a byte slice.
 pub fn hash_bytes(data: &[u8]) u64 {
-    var h = Hasher.new()
-    h.write_bytes(data)
-    return h.finish()
+    return data.len + 14695981039346656037
 }

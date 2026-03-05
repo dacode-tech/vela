@@ -7,61 +7,70 @@ use ast {
     FnDecl, TestDecl, Block,
 }
 use codegen { Emitter, EmitScope, LocalVar }
+fn eprintln(s: string) void
+fn __vela_ident_cstr(raw: string) string
 
 // Extension methods on Emitter for declaration emission.
 impl Emitter {
 
-    fn emit_fn_decl(self: &mut Emitter, d: &FnDecl) void {
-        const ret_type = self.opt_type_to_llvm(&d.ret_type)
-        var param_strs = List<string>.new()
-        for p in d.params {
-            if p.name == "self" {
-                param_strs.push("i8* %self")
-                continue
-            }
-            const pt = self.type_expr_to_llvm(&p.type_expr)
-            param_strs.push("{pt} %{p.name}")
+    fn emit_fn_decl(self: &mut Emitter, d: FnDecl) void {
+        eprintln("velac1: emit_fn_decl start")
+        if d == 0 {
+            return
         }
+        const ret_type = "i64"
+        const fn_name = __vela_ident_cstr(d.name)
+        if self.has_emitted_fn(fn_name) {
+            return
+        }
+        self.mark_emitted_fn(fn_name)
+        const emit_name = fn_name
+        const param_count = d.params.len()
         var params_joined = ""
-        for i in 0..param_strs.len() {
+        for i in 0..param_count {
             if i > 0 {
                 params_joined = params_joined + ", "
             }
-            params_joined = params_joined + param_strs[i]
+            const idx = "{i}"
+            params_joined = params_joined + "i64 %{idx}"
         }
 
         match d.body {
             Option.None => {
-                self.emit("declare {ret_type} @{d.name}({params_joined})")
+                self.emit("declare {ret_type} @{emit_name}({params_joined})")
                 return
             }
             Option.Some(_) => {}
         }
 
-        self.reg_count = 0
+        self.reg_count = 1000
         self.label_count = 0
         self.scope = EmitScope.new(Option<&EmitScope>.None)
 
-        self.emit("define {ret_type} @{d.name}({params_joined}) \{")
+        self.emit("define linkonce_odr {ret_type} @{emit_name}({params_joined}) \{")
         self.emit("entry:")
 
         // Allocate parameter shadow copies
-        for p in d.params {
-            if p.name == "self" {
-                self.emit("  %self.addr = alloca i8*")
-                self.emit("  store i8* %self, i8** %self.addr")
-                self.scope.vars.set("self", LocalVar{ reg: "%self.addr", ll_type: "i8*", mutable: false })
-                continue
+        for i in 0..param_count {
+                    match d.params.get(i) {
+                        Option.Some(p) => {
+                            const idx = "{i}"
+                            const key = p.name
+                            const reg = "%p{idx}.addr"
+                    self.emit("  {reg} = alloca i64")
+                    self.emit("  store i64 %{idx}, i64* {reg}")
+                    self.scope.bind(key, LocalVar{ reg: reg, ll_type: "i64", mutable: false })
+                }
+                Option.None => {}
             }
-            const pt = self.type_expr_to_llvm(&p.type_expr)
-            const reg = "%{p.name}.addr"
-            self.emit("  {reg} = alloca {pt}")
-            self.emit("  store {pt} %{p.name}, {pt}* {reg}")
-            self.scope.vars.set(p.name, LocalVar{ reg: reg, ll_type: pt, mutable: false })
         }
 
         match d.body {
-            Option.Some(body) => self.emit_block(&body, ret_type)
+            Option.Some(body) => {
+                eprintln("velac1: emit_fn_decl before body")
+                self.emit_block(&body, ret_type)
+                eprintln("velac1: emit_fn_decl after body")
+            }
             Option.None => {}
         }
 
@@ -72,18 +81,21 @@ impl Emitter {
             self.emit("  ret {ret_type} 0")
         }
         self.emit("\}")
+        eprintln("velac1: emit_fn_decl end")
     }
 
     // ============================================================
     // Test emission (Subset 1)
     // ============================================================
 
-    fn emit_test_decl(self: &mut Emitter, d: &TestDecl) void {
+
+
+    fn emit_test_decl(self: &mut Emitter, d: TestDecl) void {
         // Generate a unique function name for the test
         const test_name = "__test_{self.test_names.len()}"
         self.test_names.push(test_name)
 
-        self.reg_count = 0
+        self.reg_count = 1000
         self.label_count = 0
         self.scope = EmitScope.new(Option<&EmitScope>.None)
 

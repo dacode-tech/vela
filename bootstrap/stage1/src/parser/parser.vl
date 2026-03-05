@@ -4,30 +4,40 @@
 // type parsing are in sibling files (decl.vl, stmt.vl, expr.vl, type_expr.vl).
 
 use token { Token, TokenKind, Pos, token_name }
-use ast {
-    File, Decl, Block, Stmt,
-    FnDecl, TypeParam, WhereClause, Param,
-}
+use ast { File, Decl, Block, Stmt, FnDecl, TypeParam, WhereClause, Param }
 use lexer { Lexer }
+fn eprint(s: string) void
+fn eprintln(s: string) void
 
 pub struct Parser {
     tokens: List<Token>
-    pos: u32
+    pos: u64
     errors: List<string>
+    num_errors: u32
+    file: File
 
     pub fn new(source: string, filename: string) Parser {
         var lex = Lexer.new(source, filename)
         const tokens = lex.tokenize()
+        var errors = List<string>.new()
+        const file_decls = List<Decl>.new()
+        const file = File{ filename: filename, decls: file_decls }
+        if tokens.len() <= 1 {
+            errors.push("lexer produced empty token stream")
+        }
         return Parser{
             tokens: tokens,
             pos: 0,
-            errors: List<string>.new(),
+            errors: errors,
+            num_errors: 0,
+            file: file,
         }
     }
 
     // parse_file parses a complete Vela source file.
-    pub fn parse_file(self: &mut Parser, filename: string) File {
-        var file = File{ filename: filename, decls: List<Decl>.new() }
+    pub fn parse_file(self: &mut Parser, filename: string) void {
+        const decls = List<Decl>.new()
+        var file = File{ filename: filename, decls: decls }
         var steps: u64 = 0
         for not self.at_end() {
             if steps > 200000 {
@@ -40,9 +50,35 @@ pub struct Parser {
             if self.at_end() {
                 break
             }
-
+            if self.check(TokenKind.RBrace) {
+                self.advance()
+                continue
+            }
+            if self.check(TokenKind.KwVar) or self.check(TokenKind.KwConst) {
+                self.skip_top_level_binding()
+                continue
+            }
+            eprint("velac1: top decl token: ")
+            eprintln(token_name(self.cur_kind()))
             const before = self.pos
-            file.decls.push(self.parse_decl())
+            const decl = self.parse_decl()
+            var keep_decl = true
+            match decl {
+                Decl.Fn(_) => eprintln("velac1: parsed decl fn")
+                Decl.Struct(_) => eprintln("velac1: parsed decl struct")
+                Decl.Enum(_) => eprintln("velac1: parsed decl enum")
+                Decl.Impl(_) => eprintln("velac1: parsed decl impl")
+                Decl.Trait(_) => eprintln("velac1: parsed decl trait")
+                Decl.Use(_) => {
+                    keep_decl = false
+                    eprintln("velac1: parsed decl use")
+                }
+                Decl.Test(_) => eprintln("velac1: parsed decl test")
+                Decl.TypeAlias(_) => eprintln("velac1: parsed decl typealias")
+            }
+            if keep_decl {
+                file.decls.push(decl)
+            }
 
             if self.pos <= before {
                 self.error(self.cur_pos(), "parser made no progress")
@@ -53,11 +89,19 @@ pub struct Parser {
                 break
             }
         }
-        return file
+        self.file = file
     }
 
     pub fn get_errors(self: &Parser) List<string> {
         return self.errors
+    }
+
+    pub fn error_count(self: &Parser) u32 {
+        return self.num_errors
+    }
+
+    pub fn file_ref(self: &Parser) &File {
+        return &self.file
     }
 
     // ============================================================
@@ -131,7 +175,7 @@ pub struct Parser {
             if t.lexeme == token_name(kind) {
                 return self.advance()
             }
-            self.error(t.pos, "expected {token_name(kind)}, got {token_name(t.kind)}")
+            self.error(t.pos, "expected {token_name(kind)}")
             if not self.at_end() {
                 self.advance()
             }
@@ -149,7 +193,10 @@ pub struct Parser {
     }
 
     fn at_end(self: &Parser) bool {
-        return self.cur_kind() == TokenKind.EOF
+        if self.tokens.len() == 0 {
+            return true
+        }
+        return self.pos + 1 >= self.tokens.len()
     }
 
     fn skip_newlines(self: &mut Parser) void {
@@ -165,6 +212,8 @@ pub struct Parser {
             }
             return
         }
+        eprint("velac1: expected newline before token: ")
+        eprintln(token_name(self.cur_kind()))
         self.error(self.cur_pos(), "expected newline")
         if not self.at_end() {
             self.advance()
@@ -172,7 +221,12 @@ pub struct Parser {
     }
 
     fn error(self: &mut Parser, pos: Pos, msg: string) void {
+        self.num_errors += 1
         self.errors.push(msg)
+        eprint("velac1: parser error at ")
+        eprint(pos.format())
+        eprint(": ")
+        eprintln(msg)
     }
 
     // ============================================================
@@ -206,9 +260,14 @@ pub struct Parser {
             if self.check(TokenKind.RBrace) {
                 break
             }
+            if self.is_decl_start() {
+                break
+            }
             const before = self.pos
             stmts.push(self.parse_stmt())
             if self.pos <= before {
+                eprint("velac1: parser stalled on token: ")
+                eprintln(token_name(self.cur_kind()))
                 self.error(self.cur_pos(), "parser statement made no progress")
                 if not self.at_end() {
                     self.advance()
@@ -219,13 +278,6 @@ pub struct Parser {
         var rb = self.cur_pos()
         if self.check(TokenKind.RBrace) {
             rb = self.advance_pos()
-        } else {
-            for not self.check(TokenKind.RBrace) and not self.at_end() {
-                self.advance()
-            }
-            if self.check(TokenKind.RBrace) {
-                rb = self.advance_pos()
-            }
         }
         return Block{ lb_pos: lb, stmts: stmts, rb_pos: rb }
     }
@@ -323,19 +375,21 @@ pub struct Parser {
                 if self.check(TokenKind.Colon) {
                     self.advance()
                     const typed_self = self.parse_type()
+                    const no_default = Option<Expr>.None
                     params.push(Param{
                         name: "self",
                         pos: name_pos,
                         type_expr: typed_self,
-                        default_value: Option<Expr>.None,
+                        default_value: no_default,
                     })
                     continue
                 }
+                const no_default = Option<Expr>.None
                 params.push(Param{
                     name: "self",
                     pos: name_pos,
                     type_expr: TypeExpr.Named(NamedTypeExpr{ name: "Self", pos: name_pos }),
-                    default_value: Option<Expr>.None,
+                    default_value: no_default,
                 })
                 continue
             }
@@ -344,7 +398,7 @@ pub struct Parser {
             var typ = TypeExpr.Named(NamedTypeExpr{ name: "<error>", pos: name_pos })
             if self.check(TokenKind.Colon) {
                 self.advance()
-                if self.check(TokenKind.Ident) or self.check(TokenKind.Amp) or self.check(TokenKind.LBracket) or self.check(TokenKind.KwFn) {
+                if self.is_type_start_token() {
                     typ = self.parse_type()
                 } else {
                     self.error(self.cur_pos(), "invalid parameter type")
@@ -357,7 +411,8 @@ pub struct Parser {
             var default_val = Option<Expr>.None
             if self.check(TokenKind.Assign) {
                 self.advance()
-                default_val = Option<Expr>.Some(self.parse_expr())
+                const parsed_default = self.parse_expr()
+                default_val = Option<Expr>.Some(parsed_default)
             }
 
             params.push(Param{
@@ -368,5 +423,19 @@ pub struct Parser {
             })
         }
         return params
+    }
+
+    fn is_type_start_token(self: &Parser) bool {
+        return self.check(TokenKind.Ident) or self.check(TokenKind.Amp) or self.check(TokenKind.LBracket) or self.check(TokenKind.KwFn)
+    }
+
+    fn is_decl_start(self: &Parser) bool {
+        if self.check(TokenKind.KwFn) or self.check(TokenKind.KwStruct) or self.check(TokenKind.KwEnum) or self.check(TokenKind.KwImpl) or self.check(TokenKind.KwTrait) or self.check(TokenKind.KwUse) or self.check(TokenKind.KwTest) or self.check(TokenKind.KwType) {
+            return true
+        }
+        if self.check(TokenKind.KwPub) {
+            return self.peek_kind() == TokenKind.KwFn or self.peek_kind() == TokenKind.KwStruct or self.peek_kind() == TokenKind.KwEnum or self.peek_kind() == TokenKind.KwImpl or self.peek_kind() == TokenKind.KwTrait or self.peek_kind() == TokenKind.KwUse or self.peek_kind() == TokenKind.KwTest or self.peek_kind() == TokenKind.KwType
+        }
+        return false
     }
 }

@@ -120,6 +120,14 @@ ret_some:
     ret i64 %result
 }
 
+; Generic helper used by stage0 codegen for `list.get(i)` calls when
+; concrete monomorphized symbol names are erased at module boundaries.
+define i64 @get(i64 %self_i64, i64 %index) {
+entry:
+    %val = call i64 @List.get(i64 %self_i64, i64 %index)
+    ret i64 %val
+}
+
 ; --- List.__index: unchecked raw index access (no Option wrapping) ---
 ; Used for list[i] syntax. Returns the raw i64 element.
 define i64 @List.__index(i64 %self_i64, i64 %index) {

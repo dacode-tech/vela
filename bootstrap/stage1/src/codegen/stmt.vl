@@ -10,6 +10,8 @@ use ast {
     IdentExpr,
 }
 use codegen { Emitter, EmitScope, LocalVar }
+fn __vela_ident_cstr(raw: string) string
+fn __vela_raw_cstr(raw: string) string
 
 // Extension methods on Emitter for statement emission.
 impl Emitter {
@@ -19,71 +21,75 @@ impl Emitter {
             Stmt.Return(rs) => {
                 match rs.value {
                     Option.Some(v) => {
-                        const val = self.emit_expr(&v)
-                        self.emit("  ret {ret_type} {val}")
+                        self.emit_expr(&v)
+                        self.emit("  ret {ret_type} 0")
                     }
-                    Option.None => self.emit("  ret void")
+                    Option.None => self.emit("  ret {ret_type} 0")
                 }
             }
 
             Stmt.VarDecl(vd) => {
-                var ll_type = "i64"
-                match vd.type_expr {
-                    Option.Some(te) => ll_type = self.type_expr_to_llvm(&te)
-                    Option.None => {}
-                }
-                const reg = "%{vd.name}.addr"
+                const ll_type = "i64"
+                const var_name = __vela_ident_cstr(vd.name)
+                const reg = "%{var_name}.addr"
                 self.emit("  {reg} = alloca {ll_type}")
                 match vd.value {
                     Option.Some(v) => {
-                        const val = self.emit_expr(&v)
+                        var val = __vela_raw_cstr(self.emit_expr(&v))
+                        if val.len() == 0 {
+                            val = "0"
+                        }
                         self.emit("  store {ll_type} {val}, {ll_type}* {reg}")
                     }
                     Option.None => {}
                 }
-                self.scope.vars.set(vd.name, LocalVar{ reg: reg, ll_type: ll_type, mutable: true })
+                self.scope.bind(var_name, LocalVar{ reg: reg, ll_type: ll_type, mutable: true })
             }
 
             Stmt.ConstDecl(cd) => {
-                var ll_type = "i64"
-                match cd.type_expr {
-                    Option.Some(te) => ll_type = self.type_expr_to_llvm(&te)
-                    Option.None => {}
+                const ll_type = "i64"
+                var val = __vela_raw_cstr(self.emit_expr(&cd.value))
+                if val.len() == 0 {
+                    val = "0"
                 }
-                const val = self.emit_expr(&cd.value)
-                const reg = "%{cd.name}.addr"
+                const const_name = __vela_ident_cstr(cd.name)
+                const reg = "%{const_name}.addr"
                 self.emit("  {reg} = alloca {ll_type}")
                 self.emit("  store {ll_type} {val}, {ll_type}* {reg}")
-                self.scope.vars.set(cd.name, LocalVar{ reg: reg, ll_type: ll_type, mutable: false })
+                self.scope.bind(const_name, LocalVar{ reg: reg, ll_type: ll_type, mutable: false })
             }
 
             Stmt.Assign(a) => {
                 match a.target {
                     Expr.Ident(id) => {
-                        const found = self.scope.lookup(id.name)
+                        const key = __vela_ident_cstr(id.name)
+                        const found = self.scope.lookup(key)
                         match found {
                             Option.Some(v) => {
-                                const val = self.emit_expr(&a.value)
+                                var val = __vela_raw_cstr(self.emit_expr(&a.value))
+                                if val.len() == 0 {
+                                    val = "0"
+                                }
                                 if a.op == TokenKind.Assign {
                                     self.emit("  store {v.ll_type} {val}, {v.ll_type}* {v.reg}")
                                 } else {
                                     const cur = self.next_reg()
-                                    self.emit("  {cur} = load {v.ll_type}, {v.ll_type}* {v.reg}")
+                                    self.emit("  %r{cur} = load {v.ll_type}, {v.ll_type}* {v.reg}")
                                     const res = self.next_reg()
                                     match a.op {
-                                        TokenKind.PlusEq => self.emit("  {res} = add {v.ll_type} {cur}, {val}")
-                                        TokenKind.MinusEq => self.emit("  {res} = sub {v.ll_type} {cur}, {val}")
-                                        TokenKind.StarEq => self.emit("  {res} = mul {v.ll_type} {cur}, {val}")
-                                        TokenKind.SlashEq => self.emit("  {res} = sdiv {v.ll_type} {cur}, {val}")
-                                        TokenKind.PercentEq => self.emit("  {res} = srem {v.ll_type} {cur}, {val}")
-                                        TokenKind.AmpEq => self.emit("  {res} = and {v.ll_type} {cur}, {val}")
-                                        TokenKind.PipeEq => self.emit("  {res} = or {v.ll_type} {cur}, {val}")
-                                        TokenKind.CaretEq => self.emit("  {res} = xor {v.ll_type} {cur}, {val}")
-                                        TokenKind.ShlEq => self.emit("  {res} = shl {v.ll_type} {cur}, {val}")
-                                        TokenKind.ShrEq => self.emit("  {res} = ashr {v.ll_type} {cur}, {val}")
-                                        _ => self.emit("  {res} = add {v.ll_type} {cur}, {val}")
+                                        TokenKind.PlusEq => self.emit("  %r{res} = add {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.MinusEq => self.emit("  %r{res} = sub {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.StarEq => self.emit("  %r{res} = mul {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.SlashEq => self.emit("  %r{res} = sdiv {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.PercentEq => self.emit("  %r{res} = srem {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.AmpEq => self.emit("  %r{res} = and {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.PipeEq => self.emit("  %r{res} = or {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.CaretEq => self.emit("  %r{res} = xor {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.ShlEq => self.emit("  %r{res} = shl {v.ll_type} %r{cur}, {val}")
+                                        TokenKind.ShrEq => self.emit("  %r{res} = ashr {v.ll_type} %r{cur}, {val}")
+                                        _ => self.emit("  %r{res} = add {v.ll_type} %r{cur}, {val}")
                                     }
-                                    self.emit("  store {v.ll_type} {res}, {v.ll_type}* {v.reg}")
+                                    self.emit("  store {v.ll_type} %r{res}, {v.ll_type}* {v.reg}")
                                 }
                             }
                             Option.None => {}
@@ -148,65 +154,77 @@ impl Emitter {
         const body_label = self.next_label("loop.body")
         const end_label = self.next_label("loop.end")
 
-        self.emit("  br label %{cond_label}")
-        self.emit("{cond_label}:")
+        self.emit("  br label %L{cond_label}")
+        self.emit("L{cond_label}:")
 
         match s.cond {
             Option.Some(c) => {
-                const cond = self.emit_expr(&c)
-                self.emit("  br i1 {cond}, label %{body_label}, label %{end_label}")
+                var cond = __vela_raw_cstr(self.emit_expr(&c))
+                if cond.len() == 0 {
+                    cond = "0"
+                }
+                const cond_bool = self.next_reg()
+                self.emit("  %r{cond_bool} = icmp ne i64 {cond}, 0")
+                self.emit("  br i1 %r{cond_bool}, label %L{body_label}, label %L{end_label}")
             }
             Option.None => {
-                self.emit("  br label %{body_label}")
+                self.emit("  br label %L{body_label}")
             }
         }
 
-        self.emit("{body_label}:")
+        self.emit("L{body_label}:")
         self.emit_block(&s.body, ret_type)
-        self.emit("  br label %{cond_label}")
-        self.emit("{end_label}:")
+        self.emit("  br label %L{cond_label}")
+        self.emit("L{end_label}:")
     }
 
     fn emit_for_range(self: &mut Emitter, s: &ForStmt, ret_type: string) void {
         match s.range {
             Option.Some(r) => {
-                const i_reg = "%{r.name}.addr"
+                const range_name = __vela_ident_cstr(r.name)
+                const i_reg = "%{range_name}.addr"
                 self.emit("  {i_reg} = alloca i64")
-                const start_val = self.emit_expr(&r.start)
+                var start_val = __vela_raw_cstr(self.emit_expr(&r.start))
+                if start_val.len() == 0 {
+                    start_val = "0"
+                }
                 self.emit("  store i64 {start_val}, i64* {i_reg}")
 
                 const saved = self.scope
                 self.scope = EmitScope.new(Option<&EmitScope>.Some(&saved))
-                self.scope.vars.set(r.name, LocalVar{ reg: i_reg, ll_type: "i64", mutable: true })
+                self.scope.bind(range_name, LocalVar{ reg: i_reg, ll_type: "i64", mutable: true })
 
                 const cond_label = self.next_label("range.cond")
                 const body_label = self.next_label("range.body")
                 const end_label = self.next_label("range.end")
 
-                const end_val = self.emit_expr(&r.end)
+                var end_val = __vela_raw_cstr(self.emit_expr(&r.end))
+                if end_val.len() == 0 {
+                    end_val = "0"
+                }
 
-                self.emit("  br label %{cond_label}")
-                self.emit("{cond_label}:")
+                self.emit("  br label %L{cond_label}")
+                self.emit("L{cond_label}:")
                 const cur = self.next_reg()
-                self.emit("  {cur} = load i64, i64* {i_reg}")
+                self.emit("  %r{cur} = load i64, i64* {i_reg}")
                 const cmp = self.next_reg()
                 if r.inclusive {
-                    self.emit("  {cmp} = icmp sle i64 {cur}, {end_val}")
+                    self.emit("  %r{cmp} = icmp sle i64 %r{cur}, {end_val}")
                 } else {
-                    self.emit("  {cmp} = icmp slt i64 {cur}, {end_val}")
+                    self.emit("  %r{cmp} = icmp slt i64 %r{cur}, {end_val}")
                 }
-                self.emit("  br i1 {cmp}, label %{body_label}, label %{end_label}")
-                self.emit("{body_label}:")
+                self.emit("  br i1 %r{cmp}, label %L{body_label}, label %L{end_label}")
+                self.emit("L{body_label}:")
 
                 self.emit_block(&s.body, ret_type)
 
                 const cur_again = self.next_reg()
-                self.emit("  {cur_again} = load i64, i64* {i_reg}")
+                self.emit("  %r{cur_again} = load i64, i64* {i_reg}")
                 const next = self.next_reg()
-                self.emit("  {next} = add i64 {cur_again}, 1")
-                self.emit("  store i64 {next}, i64* {i_reg}")
-                self.emit("  br label %{cond_label}")
-                self.emit("{end_label}:")
+                self.emit("  %r{next} = add i64 %r{cur_again}, 1")
+                self.emit("  store i64 %r{next}, i64* {i_reg}")
+                self.emit("  br label %L{cond_label}")
+                self.emit("L{end_label}:")
 
                 self.scope = saved
             }

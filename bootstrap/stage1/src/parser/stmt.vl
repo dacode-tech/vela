@@ -4,42 +4,54 @@
 
 use token { Token, TokenKind, token_name }
 use ast {
-    Stmt, Expr, Block,
+    Stmt, Expr, TypeExpr, Block,
     ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
     ForStmt, ForIter, ForRange, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
 }
 use parser { Parser }
+fn eprint(s: string) void
+fn eprintln(s: string) void
 
 // Extension methods on Parser for statement parsing.
 impl Parser {
 
     fn parse_stmt(self: &mut Parser) Stmt {
-        match self.cur_kind() {
-            TokenKind.KwReturn => return self.parse_return_stmt()
-            TokenKind.KwVar => return self.parse_var_decl()
-            TokenKind.KwConst => return self.parse_const_decl()
-            TokenKind.KwFor => return self.parse_for_stmt()
-            TokenKind.KwBreak => {
-                const pos = self.advance_pos()
-                self.expect_newline()
-                return Stmt.Break(BreakStmt{ pos: pos })
-            }
-            TokenKind.KwContinue => {
-                const pos = self.advance_pos()
-                self.expect_newline()
-                return Stmt.Continue(ContinueStmt{ pos: pos })
-            }
-            TokenKind.KwDefer => return self.parse_defer_stmt()
-            TokenKind.KwErrdefer => return self.parse_errdefer_stmt()
-            _ => return self.parse_expr_or_assign_stmt()
+        if self.check(TokenKind.KwReturn) {
+            return self.parse_return_stmt()
+        } else if self.check(TokenKind.KwVar) {
+            return self.parse_var_decl()
+        } else if self.check(TokenKind.KwConst) {
+            return self.parse_const_decl()
+        } else if self.check(TokenKind.KwFor) {
+            return self.parse_for_stmt()
+        } else if self.check(TokenKind.KwWhile) {
+            return self.parse_while_stmt()
+        } else if self.check(TokenKind.KwBreak) {
+            const pos = self.advance_pos()
+            self.expect_newline()
+            return Stmt.Break(BreakStmt{ pos: pos })
+        } else if self.check(TokenKind.KwContinue) {
+            const pos = self.advance_pos()
+            self.expect_newline()
+            return Stmt.Continue(ContinueStmt{ pos: pos })
+        } else if self.check(TokenKind.KwDefer) {
+            return self.parse_defer_stmt()
+        } else if self.check(TokenKind.KwErrdefer) {
+            return self.parse_errdefer_stmt()
+        } else if self.check(TokenKind.KwMatch) {
+            const expr = self.parse_match_expr()
+            self.expect_newline()
+            return Stmt.Expr(ExprStmt{ expr: expr })
         }
+        return self.parse_expr_or_assign_stmt()
     }
 
     fn parse_return_stmt(self: &mut Parser) Stmt {
         const pos = self.expect_pos(TokenKind.KwReturn)
         var val = Option<Expr>.None
         if not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.check(TokenKind.EOF) {
-            val = Option<Expr>.Some(self.parse_expr())
+            const parsed_value = self.parse_expr()
+            val = Option<Expr>.Some(parsed_value)
         }
         self.expect_newline()
         return Stmt.Return(ReturnStmt{ pos: pos, value: val })
@@ -51,12 +63,14 @@ impl Parser {
         var typ = Option<TypeExpr>.None
         if self.check(TokenKind.Colon) {
             self.advance()
-            typ = Option<TypeExpr>.Some(self.parse_type())
+            const parsed_type = self.parse_type()
+            typ = Option<TypeExpr>.Some(parsed_type)
         }
         var val = Option<Expr>.None
         if self.check(TokenKind.Assign) {
             self.advance()
-            val = Option<Expr>.Some(self.parse_expr())
+            const parsed_value = self.parse_expr()
+            val = Option<Expr>.Some(parsed_value)
         }
         self.expect_newline()
         return Stmt.VarDecl(VarDeclStmt{ pos: pos, name: name, type_expr: typ, value: val })
@@ -68,7 +82,8 @@ impl Parser {
         var typ = Option<TypeExpr>.None
         if self.check(TokenKind.Colon) {
             self.advance()
-            typ = Option<TypeExpr>.Some(self.parse_type())
+            const parsed_type = self.parse_type()
+            typ = Option<TypeExpr>.Some(parsed_type)
         }
         self.expect(TokenKind.Assign)
         const val = self.parse_expr()
@@ -135,6 +150,20 @@ impl Parser {
         })
     }
 
+    fn parse_while_stmt(self: &mut Parser) Stmt {
+        const while_pos = self.advance_pos()
+        const cond = self.parse_expr()
+        self.skip_newlines()
+        const body = self.parse_block()
+        return Stmt.For(ForStmt{
+            pos: while_pos,
+            iter: Option<ForIter>.None,
+            range: Option<ForRange>.None,
+            cond: Option<Expr>.Some(cond),
+            body: body,
+        })
+    }
+
     fn parse_defer_stmt(self: &mut Parser) Stmt {
         const pos = self.expect_pos(TokenKind.KwDefer)
         const call = self.parse_expr()
@@ -151,7 +180,13 @@ impl Parser {
     }
 
     fn parse_expr_or_assign_stmt(self: &mut Parser) Stmt {
+        eprint("velac1: stmt start token: ")
+        eprintln(token_name(self.cur_kind()))
+        eprint("velac1: stmt start lexeme: ")
+        eprintln(self.cur().lexeme)
         const expr = self.parse_expr()
+        eprint("velac1: stmt after expr token: ")
+        eprintln(token_name(self.cur_kind()))
 
         // Check for assignment operators (including Subset 1 additions)
         match self.cur_kind() {

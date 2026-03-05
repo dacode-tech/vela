@@ -12,14 +12,26 @@ use ast {
     IfExpr, MatchExpr, RangeExpr, ClosureExpr, SpreadExpr, SliceExpr,
 }
 use codegen { Emitter, StringConst, escape_ir }
+fn __vela_ident_cstr(raw: string) string
+fn __vela_raw_cstr(raw: string) string
 
 // Extension methods on Emitter for expression emission.
 impl Emitter {
 
     fn emit_expr(self: &mut Emitter, expr: &Expr) string {
         match expr {
-            Expr.IntLit(lit) => return lit.value
-            Expr.FloatLit(lit) => return lit.value
+            Expr.IntLit(lit) => {
+                if lit.value.len() == 0 {
+                    return "0"
+                }
+                return lit.value
+            }
+            Expr.FloatLit(lit) => {
+                if lit.value.len() == 0 {
+                    return "0.0"
+                }
+                return lit.value
+            }
             Expr.BoolLit(lit) => {
                 if lit.value { return "1" }
                 return "0"
@@ -27,167 +39,166 @@ impl Emitter {
             Expr.StringLit(lit) => {
                 // Register string constant and return pointer
                 const id = self.next_string_id()
-                const escaped = escape_ir(lit.value)
-                const len = lit.value.len() + 1
+                const escaped = ""
+                const len = 1
                 self.string_consts.push(StringConst{ id: id, value: lit.value, escaped: escaped, len: len })
-                const reg = self.next_reg()
-                self.emit("  {reg} = getelementptr [{len} x i8], [{len} x i8]* @{id}, i64 0, i64 0")
-                return reg
+                const ptr_reg = self.next_reg()
+                self.emit("  %r{ptr_reg} = getelementptr [{len} x i8], [{len} x i8]* @.str.{id}, i64 0, i64 0")
+                const int_reg = self.next_reg()
+                self.emit("  %r{int_reg} = ptrtoint ptr %r{ptr_reg} to i64")
+                return "%r{int_reg}"
             }
 
             Expr.Ident(id) => {
-                const found = self.scope.lookup(id.name)
+                const key = __vela_ident_cstr(id.name)
+                const found = self.scope.lookup(key)
                 match found {
                     Option.Some(v) => {
                         const reg = self.next_reg()
-                        self.emit("  {reg} = load {v.ll_type}, {v.ll_type}* {v.reg}")
-                        return reg
+                        self.emit("  %r{reg} = load {v.ll_type}, {v.ll_type}* {v.reg}")
+                        return "%r{reg}"
                     }
                     Option.None => return "0"
                 }
             }
 
             Expr.Binary(b) => {
-                const left = self.emit_expr(&b.left)
-                const right = self.emit_expr(&b.right)
+                var left = __vela_raw_cstr(self.emit_expr(&b.left))
+                if left.len() == 0 {
+                    left = "0"
+                }
+                var right = __vela_raw_cstr(self.emit_expr(&b.right))
+                if right.len() == 0 {
+                    right = "0"
+                }
                 const reg = self.next_reg()
                 const ll = "i64"
 
                 match b.op {
-                    TokenKind.Plus => self.emit("  {reg} = add {ll} {left}, {right}")
-                    TokenKind.Minus => self.emit("  {reg} = sub {ll} {left}, {right}")
-                    TokenKind.Star => self.emit("  {reg} = mul {ll} {left}, {right}")
-                    TokenKind.Slash => self.emit("  {reg} = sdiv {ll} {left}, {right}")
-                    TokenKind.Percent => self.emit("  {reg} = srem {ll} {left}, {right}")
-                    TokenKind.Eq => self.emit("  {reg} = icmp eq {ll} {left}, {right}")
-                    TokenKind.NotEq => self.emit("  {reg} = icmp ne {ll} {left}, {right}")
-                    TokenKind.Lt => self.emit("  {reg} = icmp slt {ll} {left}, {right}")
-                    TokenKind.Gt => self.emit("  {reg} = icmp sgt {ll} {left}, {right}")
-                    TokenKind.LtEq => self.emit("  {reg} = icmp sle {ll} {left}, {right}")
-                    TokenKind.GtEq => self.emit("  {reg} = icmp sge {ll} {left}, {right}")
-                    TokenKind.KwAnd => self.emit("  {reg} = and i1 {left}, {right}")
-                    TokenKind.KwOr => self.emit("  {reg} = or i1 {left}, {right}")
-                    TokenKind.Amp => self.emit("  {reg} = and {ll} {left}, {right}")
-                    TokenKind.Pipe => self.emit("  {reg} = or {ll} {left}, {right}")
-                    TokenKind.Caret => self.emit("  {reg} = xor {ll} {left}, {right}")
-                    TokenKind.Shl => self.emit("  {reg} = shl {ll} {left}, {right}")
-                    TokenKind.Shr => self.emit("  {reg} = ashr {ll} {left}, {right}")
+                    TokenKind.Plus => self.emit("  %r{reg} = add {ll} {left}, {right}")
+                    TokenKind.Minus => self.emit("  %r{reg} = sub {ll} {left}, {right}")
+                    TokenKind.Star => self.emit("  %r{reg} = mul {ll} {left}, {right}")
+                    TokenKind.Slash => self.emit("  %r{reg} = sdiv {ll} {left}, {right}")
+                    TokenKind.Percent => self.emit("  %r{reg} = srem {ll} {left}, {right}")
+                    TokenKind.Eq => {
+                        const cmp = self.next_reg()
+                        self.emit("  %r{cmp} = icmp eq {ll} {left}, {right}")
+                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                    }
+                    TokenKind.NotEq => {
+                        const cmp = self.next_reg()
+                        self.emit("  %r{cmp} = icmp ne {ll} {left}, {right}")
+                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                    }
+                    TokenKind.Lt => {
+                        const cmp = self.next_reg()
+                        self.emit("  %r{cmp} = icmp slt {ll} {left}, {right}")
+                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                    }
+                    TokenKind.Gt => {
+                        const cmp = self.next_reg()
+                        self.emit("  %r{cmp} = icmp sgt {ll} {left}, {right}")
+                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                    }
+                    TokenKind.LtEq => {
+                        const cmp = self.next_reg()
+                        self.emit("  %r{cmp} = icmp sle {ll} {left}, {right}")
+                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                    }
+                    TokenKind.GtEq => {
+                        const cmp = self.next_reg()
+                        self.emit("  %r{cmp} = icmp sge {ll} {left}, {right}")
+                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                    }
+                    TokenKind.KwAnd => self.emit("  %r{reg} = and i64 {left}, {right}")
+                    TokenKind.KwOr => self.emit("  %r{reg} = or i64 {left}, {right}")
+                    TokenKind.Amp => self.emit("  %r{reg} = and {ll} {left}, {right}")
+                    TokenKind.Pipe => self.emit("  %r{reg} = or {ll} {left}, {right}")
+                    TokenKind.Caret => self.emit("  %r{reg} = xor {ll} {left}, {right}")
+                    TokenKind.Shl => self.emit("  %r{reg} = shl {ll} {left}, {right}")
+                    TokenKind.Shr => self.emit("  %r{reg} = ashr {ll} {left}, {right}")
                     // Subset 1: wrapping arithmetic
-                    TokenKind.PlusPercent => self.emit("  {reg} = add {ll} {left}, {right}") // wrapping = default LLVM add
-                    TokenKind.MinusPercent => self.emit("  {reg} = sub {ll} {left}, {right}")
-                    TokenKind.StarPercent => self.emit("  {reg} = mul {ll} {left}, {right}")
+                    TokenKind.PlusPercent => self.emit("  %r{reg} = add {ll} {left}, {right}") // wrapping = default LLVM add
+                    TokenKind.MinusPercent => self.emit("  %r{reg} = sub {ll} {left}, {right}")
+                    TokenKind.StarPercent => self.emit("  %r{reg} = mul {ll} {left}, {right}")
                     // Subset 1: saturating arithmetic
                     TokenKind.PlusPipe => {
                         // Use LLVM sadd.sat intrinsic
-                        self.emit("  {reg} = call i64 @llvm.sadd.sat.i64(i64 {left}, i64 {right})")
+                        self.emit("  %r{reg} = call i64 @llvm.sadd.sat.i64(i64 {left}, i64 {right})")
                     }
                     TokenKind.MinusPipe => {
-                        self.emit("  {reg} = call i64 @llvm.ssub.sat.i64(i64 {left}, i64 {right})")
+                        self.emit("  %r{reg} = call i64 @llvm.ssub.sat.i64(i64 {left}, i64 {right})")
                     }
                     TokenKind.StarPipe => {
                         // No direct LLVM saturating mul — emit as regular mul for now
-                        self.emit("  {reg} = mul {ll} {left}, {right}")
+                        self.emit("  %r{reg} = mul {ll} {left}, {right}")
                     }
-                    _ => self.emit("  {reg} = add {ll} {left}, {right}")
+                    _ => self.emit("  %r{reg} = add {ll} {left}, {right}")
                 }
-                return reg
+                return "%r{reg}"
             }
 
             Expr.Unary(u) => {
-                const x = self.emit_expr(&u.x)
+                var x = __vela_raw_cstr(self.emit_expr(&u.x))
+                if x.len() == 0 {
+                    x = "0"
+                }
                 const reg = self.next_reg()
                 match u.op {
-                    TokenKind.Minus => self.emit("  {reg} = sub i64 0, {x}")
-                    TokenKind.KwNot => self.emit("  {reg} = xor i1 {x}, 1")
-                    TokenKind.Tilde => self.emit("  {reg} = xor i64 {x}, -1")
+                    TokenKind.Minus => self.emit("  %r{reg} = sub i64 0, {x}")
+                    TokenKind.KwNot => {
+                        const cmp = self.next_reg()
+                        self.emit("  %r{cmp} = icmp eq i64 {x}, 0")
+                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                    }
+                    TokenKind.Tilde => self.emit("  %r{reg} = xor i64 {x}, -1")
                     _ => return x
                 }
-                return reg
+                return "%r{reg}"
             }
 
             Expr.Call(c) => {
-                var arg_vals = List<string>.new()
-                for a in c.args {
-                    const val = self.emit_expr(&a)
-                    arg_vals.push(val)
+                var arg_str = ""
+                for i in 0..c.args.len() {
+                    match c.args.get(i) {
+                        Option.Some(arg) => {
+                            var arg_val = __vela_raw_cstr(self.emit_expr(&arg))
+                            if arg_val.len() == 0 {
+                                arg_val = "0"
+                            }
+                            if i > 0 {
+                                arg_str = arg_str + ", "
+                            }
+                            arg_str = arg_str + "i64 " + arg_val
+                        }
+                        Option.None => {}
+                    }
                 }
 
                 match c.func {
                     Expr.Ident(id) => {
-                        const sig = self.signature_for(id.name)
-                        var arg_str = ""
-                        for i in 0..arg_vals.len() {
-                            if i > 0 {
-                                arg_str = arg_str + ", "
-                            }
-                            var arg_type = "i64"
-                            match sig {
-                                Option.Some(s) => {
-                                    if i < s.param_types.len() {
-                                        arg_type = s.param_types[i]
-                                    }
-                                }
-                                Option.None => {}
-                            }
-                            arg_str = arg_str + "{arg_type} {arg_vals[i]}"
-                        }
-
-                        var ret_type = "i64"
-                        match sig {
-                            Option.Some(s) => ret_type = s.ret_type
-                            Option.None => {}
-                        }
-
-                        if ret_type == "void" {
-                            self.emit("  call void @{id.name}({arg_str})")
-                            return "0"
-                        }
+                        const fn_name = __vela_ident_cstr(id.name)
                         const reg = self.next_reg()
-                        self.emit("  {reg} = call {ret_type} @{id.name}({arg_str})")
-                        return reg
+                        self.emit("  %r{reg} = call i64 @{fn_name}({arg_str})")
+                        return "%r{reg}"
                     }
                     Expr.Field(f) => {
                         // Method call: obj.method(args)
-                        const obj = self.emit_expr(&f.x)
-                        var full_arg_vals = List<string>.new()
-                        full_arg_vals.push(obj)
-                        for v in arg_vals {
-                            full_arg_vals.push(v)
+                        var obj = __vela_raw_cstr(self.emit_expr(&f.x))
+                        if obj.len() == 0 {
+                            obj = "0"
                         }
-
-                        const sig = self.signature_for(f.field)
-                        var full_args = ""
-                        for i in 0..full_arg_vals.len() {
-                            if i > 0 {
-                                full_args = full_args + ", "
-                            }
-                            var arg_type = "i64"
-                            if i == 0 {
-                                arg_type = "i8*"
-                            }
-                            match sig {
-                                Option.Some(s) => {
-                                    if i < s.param_types.len() {
-                                        arg_type = s.param_types[i]
-                                    }
-                                }
-                                Option.None => {}
-                            }
-                            full_args = full_args + "{arg_type} {full_arg_vals[i]}"
-                        }
-
-                        var ret_type = "i64"
-                        match sig {
-                            Option.Some(s) => ret_type = s.ret_type
-                            Option.None => {}
-                        }
-                        if ret_type == "void" {
-                            self.emit("  call void @{f.field}({full_args})")
+                        if obj == "0" {
                             return "0"
                         }
+                        var full_args = "i64 {obj}"
+                        if arg_str.len() > 0 {
+                            full_args = full_args + ", " + arg_str
+                        }
+                        const method_name = __vela_ident_cstr(f.field)
                         const reg = self.next_reg()
-                        self.emit("  {reg} = call {ret_type} @{f.field}({full_args})")
-                        return reg
+                        self.emit("  %r{reg} = call i64 @{method_name}({full_args})")
+                        return "%r{reg}"
                     }
                     _ => return "0"
                 }
@@ -214,14 +225,14 @@ impl Emitter {
                 for fi in sl.fields {
                     self.emit_expr(&fi.value)
                 }
-                return "zeroinitializer"
+                return "0"
             }
 
             Expr.ArrayLiteral(al) => {
                 for elem in al.elems {
                     self.emit_expr(&elem)
                 }
-                return "zeroinitializer"
+                return "0"
             }
 
             Expr.Match(me) => {
@@ -241,34 +252,39 @@ impl Emitter {
     }
 
     fn emit_if_expr(self: &mut Emitter, ie: &IfExpr) string {
-        const cond = self.emit_expr(&ie.cond)
+        var cond = __vela_raw_cstr(self.emit_expr(&ie.cond))
+        if cond.len() == 0 {
+            cond = "0"
+        }
+        const cond_bool = self.next_reg()
+        self.emit("  %r{cond_bool} = icmp ne i64 {cond}, 0")
         const then_label = self.next_label("if.then")
         const else_label = self.next_label("if.else")
         const end_label = self.next_label("if.end")
 
         match ie.else_branch {
             Option.Some(_) => {
-                self.emit("  br i1 {cond}, label %{then_label}, label %{else_label}")
+                self.emit("  br i1 %r{cond_bool}, label %L{then_label}, label %L{else_label}")
             }
             Option.None => {
-                self.emit("  br i1 {cond}, label %{then_label}, label %{end_label}")
+                self.emit("  br i1 %r{cond_bool}, label %L{then_label}, label %L{end_label}")
             }
         }
 
-        self.emit("{then_label}:")
+        self.emit("L{then_label}:")
         self.emit_block(&ie.then_block, "i64")
-        self.emit("  br label %{end_label}")
+        self.emit("  br label %L{end_label}")
 
         match ie.else_branch {
             Option.Some(eb) => {
-                self.emit("{else_label}:")
+                self.emit("L{else_label}:")
                 self.emit_expr(&eb)
-                self.emit("  br label %{end_label}")
+                self.emit("  br label %L{end_label}")
             }
             Option.None => {}
         }
 
-        self.emit("{end_label}:")
+        self.emit("L{end_label}:")
         return "0"
     }
 }

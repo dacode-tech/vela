@@ -32,7 +32,8 @@ pub struct Scope {
     symbols: Map<string, Symbol>
 
     pub fn new(parent: Option<&Scope>) Scope {
-        return Scope{ parent: parent, symbols: Map<string, Symbol>.new() }
+        const symbols = Map<string, Symbol>.new()
+        return Scope{ parent: parent, symbols: symbols }
     }
 
     pub fn define(self: &mut Scope, name: string, sym: Symbol) void {
@@ -151,7 +152,9 @@ pub struct Checker {
             const ft = self.resolve_type(&f.type_expr)
             var has_default = false
             match f.default_value {
-                Option.Some(_) => has_default = true
+                Option.Some(_) => {
+                    has_default = true
+                }
                 Option.None => {}
             }
             fields.push(FieldInfo{ name: f.name, typ: ft, has_default: has_default })
@@ -188,7 +191,9 @@ pub struct Checker {
         }
         var ret = TYPE_VOID
         match d.ret_type {
-            Option.Some(rt) => ret = self.resolve_type(&rt)
+            Option.Some(rt) => {
+                ret = self.resolve_type(&rt)
+            }
             Option.None => {}
         }
         var tparams = List<string>.new()
@@ -215,7 +220,9 @@ pub struct Checker {
             }
             var mret = TYPE_VOID
             match m.ret_type {
-                Option.Some(rt) => mret = self.resolve_type(&rt)
+                Option.Some(rt) => {
+                    mret = self.resolve_type(&rt)
+                }
                 Option.None => {}
             }
             methods.push(FuncTypeInfo{

@@ -44,7 +44,9 @@ impl Checker {
             Stmt.VarDecl(vd) => {
                 var decl_type = TYPE_VOID
                 match vd.type_expr {
-                    Option.Some(te) => decl_type = self.resolve_type(&te)
+                    Option.Some(te) => {
+                        decl_type = self.resolve_type(&te)
+                    }
                     Option.None => {}
                 }
                 match vd.value {
@@ -56,7 +58,9 @@ impl Checker {
                                     self.error(vd.pos, "type mismatch in var '{vd.name}': {type_name(&decl_type)} vs {type_name(&val_type)}")
                                 }
                             }
-                            Option.None => decl_type = val_type
+                            Option.None => {
+                                decl_type = val_type
+                            }
                         }
                     }
                     Option.None => {}
@@ -66,7 +70,9 @@ impl Checker {
             Stmt.ConstDecl(cd) => {
                 var decl_type = TYPE_VOID
                 match cd.type_expr {
-                    Option.Some(te) => decl_type = self.resolve_type(&te)
+                    Option.Some(te) => {
+                        decl_type = self.resolve_type(&te)
+                    }
                     Option.None => {}
                 }
                 const val_type = self.check_expr(&cd.value)
@@ -76,7 +82,9 @@ impl Checker {
                             self.error(cd.pos, "type mismatch in const '{cd.name}': {type_name(&decl_type)} vs {type_name(&val_type)}")
                         }
                     }
-                    Option.None => decl_type = val_type
+                    Option.None => {
+                        decl_type = val_type
+                    }
                 }
                 self.scope.define(cd.name, Symbol{ name: cd.name, typ: decl_type, mutable: false })
             }

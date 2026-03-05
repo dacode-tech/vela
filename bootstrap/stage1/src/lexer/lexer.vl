@@ -7,7 +7,7 @@
 //   - Wrapping/saturating arithmetic operators (+%, -%, *%, +|, -|, *|)
 //   - Additional compound assignment operators (%=, &=, |=, ^=, <<=, >>=)
 
-use token { Token, TokenKind, Pos, keyword_lookup, ends_stmt }
+use token { Token, TokenKind, Pos, ends_stmt }
 
 pub struct Lexer {
     source: string
@@ -452,8 +452,131 @@ pub struct Lexer {
             self.advance()
         }
         const lit = self.source.slice(start, self.pos)
-        const kind = keyword_lookup(lit)
+        const kind = self.keyword_lookup_span(start, self.pos)
         return self.make_token(kind, lit, start_pos)
+    }
+
+    fn keyword_lookup_span(self: &Lexer, start: u32, end: u32) TokenKind {
+        const len = end - start
+        if len == 2 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            if c0 == 102 and c1 == 110 { return TokenKind.KwFn }          // fn
+            if c0 == 105 and c1 == 102 { return TokenKind.KwIf }          // if
+            if c0 == 105 and c1 == 110 { return TokenKind.KwIn }          // in
+            if c0 == 111 and c1 == 114 { return TokenKind.KwOr }          // or
+        } else if len == 3 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            if c0 == 118 and c1 == 97 and c2 == 114 { return TokenKind.KwVar }             // var
+            if c0 == 112 and c1 == 117 and c2 == 98 { return TokenKind.KwPub }             // pub
+            if c0 == 117 and c1 == 115 and c2 == 101 { return TokenKind.KwUse }            // use
+            if c0 == 97 and c1 == 110 and c2 == 100 { return TokenKind.KwAnd }             // and
+            if c0 == 110 and c1 == 111 and c2 == 116 { return TokenKind.KwNot }            // not
+            if c0 == 109 and c1 == 117 and c2 == 116 { return TokenKind.KwMut }            // mut
+        } else if len == 4 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            if c0 == 101 and c1 == 108 and c2 == 115 and c3 == 101 { return TokenKind.KwElse }      // else
+            if c0 == 101 and c1 == 110 and c2 == 117 and c3 == 109 { return TokenKind.KwEnum }      // enum
+            if c0 == 116 and c1 == 114 and c2 == 117 and c3 == 101 { return TokenKind.KwTrue }      // true
+            if c0 == 115 and c1 == 101 and c2 == 108 and c3 == 102 { return TokenKind.KwSelf }      // self
+            if c0 == 116 and c1 == 101 and c2 == 115 and c3 == 116 { return TokenKind.KwTest }      // test
+            if c0 == 116 and c1 == 121 and c2 == 112 and c3 == 101 { return TokenKind.KwType }      // type
+            if c0 == 116 and c1 == 114 and c2 == 97 and c3 == 105 { return TokenKind.Ident }        // trait partial
+        } else if len == 5 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            const c4 = self.source.byte_at(start + 4)
+            if c0 == 99 and c1 == 111 and c2 == 110 and c3 == 115 and c4 == 116 { return TokenKind.KwConst }     // const
+            if c0 == 119 and c1 == 104 and c2 == 105 and c3 == 108 and c4 == 101 { return TokenKind.KwWhile }     // while
+            if c0 == 98 and c1 == 114 and c2 == 101 and c3 == 97 and c4 == 107 { return TokenKind.KwBreak }       // break
+            if c0 == 102 and c1 == 97 and c2 == 108 and c3 == 115 and c4 == 101 { return TokenKind.KwFalse }      // false
+            if c0 == 109 and c1 == 97 and c2 == 116 and c3 == 99 and c4 == 104 { return TokenKind.KwMatch }       // match
+            if c0 == 116 and c1 == 114 and c2 == 97 and c3 == 105 and c4 == 116 { return TokenKind.KwTrait }      // trait
+            if c0 == 119 and c1 == 104 and c2 == 101 and c3 == 114 and c4 == 101 { return TokenKind.KwWhere }      // where
+        } else if len == 6 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            const c4 = self.source.byte_at(start + 4)
+            const c5 = self.source.byte_at(start + 5)
+            if c0 == 114 and c1 == 101 and c2 == 116 and c3 == 117 and c4 == 114 and c5 == 110 { return TokenKind.KwReturn }      // return
+            if c0 == 115 and c1 == 116 and c2 == 114 and c3 == 117 and c4 == 99 and c5 == 116 { return TokenKind.KwStruct }      // struct
+            if c0 == 101 and c1 == 114 and c2 == 114 and c3 == 100 and c4 == 101 and c5 == 102 { return TokenKind.Ident }        // errdef partial
+        } else if len == 7 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            const c4 = self.source.byte_at(start + 4)
+            const c5 = self.source.byte_at(start + 5)
+            const c6 = self.source.byte_at(start + 6)
+            if c0 == 100 and c1 == 101 and c2 == 102 and c3 == 101 and c4 == 114 and c5 == 100 and c6 == 101 { return TokenKind.Ident }  // deferd partial
+            if c0 == 117 and c1 == 110 and c2 == 100 and c3 == 101 and c4 == 102 and c5 == 105 and c6 == 110 { return TokenKind.Ident }  // undefin partial
+            if c0 == 105 and c1 == 109 and c2 == 112 and c3 == 108 and c4 == 101 and c5 == 109 and c6 == 101 { return TokenKind.Ident }  // impleme partial
+            if c0 == 102 and c1 == 111 and c2 == 114 and c3 == 101 and c4 == 97 and c5 == 99 and c6 == 104 { return TokenKind.Ident }    // foreach (unused)
+        } else if len == 8 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            const c4 = self.source.byte_at(start + 4)
+            const c5 = self.source.byte_at(start + 5)
+            const c6 = self.source.byte_at(start + 6)
+            const c7 = self.source.byte_at(start + 7)
+            if c0 == 99 and c1 == 111 and c2 == 110 and c3 == 116 and c4 == 105 and c5 == 110 and c6 == 117 and c7 == 101 { return TokenKind.KwContinue }   // continue
+            if c0 == 101 and c1 == 114 and c2 == 114 and c3 == 100 and c4 == 101 and c5 == 102 and c6 == 101 and c7 == 114 { return TokenKind.KwErrdefer }   // errdefer
+            if c0 == 100 and c1 == 101 and c2 == 102 and c3 == 101 and c4 == 114 and c5 == 101 and c6 == 100 and c7 == 0 { return TokenKind.Ident }
+        } else if len == 9 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            const c4 = self.source.byte_at(start + 4)
+            const c5 = self.source.byte_at(start + 5)
+            const c6 = self.source.byte_at(start + 6)
+            const c7 = self.source.byte_at(start + 7)
+            const c8 = self.source.byte_at(start + 8)
+            if c0 == 117 and c1 == 110 and c2 == 100 and c3 == 101 and c4 == 102 and c5 == 105 and c6 == 110 and c7 == 101 and c8 == 100 { return TokenKind.KwUndefined } // undefined
+        }
+        if len == 5 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            const c4 = self.source.byte_at(start + 4)
+            if c0 == 102 and c1 == 111 and c2 == 114 and c3 == 101 and c4 == 97 { return TokenKind.Ident }
+        }
+        if len == 3 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            if c0 == 102 and c1 == 111 and c2 == 114 { return TokenKind.KwFor }          // for
+        }
+        if len == 5 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            const c4 = self.source.byte_at(start + 4)
+            if c0 == 100 and c1 == 101 and c2 == 102 and c3 == 101 and c4 == 114 { return TokenKind.KwDefer }      // defer
+            if c0 == 105 and c1 == 109 and c2 == 112 and c3 == 108 and c4 == 0 { return TokenKind.Ident }
+        }
+        if len == 4 {
+            const c0 = self.source.byte_at(start)
+            const c1 = self.source.byte_at(start + 1)
+            const c2 = self.source.byte_at(start + 2)
+            const c3 = self.source.byte_at(start + 3)
+            if c0 == 105 and c1 == 109 and c2 == 112 and c3 == 108 { return TokenKind.KwImpl }      // impl
+        }
+        return TokenKind.Ident
     }
 
     fn scan_number(self: &mut Lexer, start_pos: Pos) Token {

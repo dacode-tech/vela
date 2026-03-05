@@ -1,54 +1,21 @@
-// runtime/runtime.vl — Vela runtime initialization and shutdown
-// Called by entry.ll before and after user's main().
-// Manages the global arena and process-level state.
-
-use mem.alloc { page_alloc, page_free }
 use mem.arena { Arena }
 
-// Global runtime state — initialized once at startup.
-struct RuntimeState {
-    global_arena: Arena
-    argc: i32
-    argv: &[string]
-    initialized: bool
-}
+var __global_arena: Arena = Arena.empty()
+var __runtime_initialized: bool = false
+fn __vela_store_args(argc: i32, argv: &&u8) void
 
-// The singleton runtime state.
-// In stage1 this is a module-level var; stage2 uses thread-local.
-var __runtime: RuntimeState = RuntimeState{
-    global_arena: Arena.empty(),
-    argc: 0,
-    argv: &[],
-    initialized: false,
-}
-
-// __vela_runtime_init is called by the entry point before main().
-// It initializes the global arena and captures CLI arguments.
 pub fn __vela_runtime_init(argc: i32, argv: &&u8) void {
     __vela_store_args(argc, argv)
-
-    // Create the global arena with 256KB default chunks.
-    __runtime.global_arena = Arena.create()
-    __runtime.argc = argc
-    __runtime.initialized = true
-
-    // Convert C argv to Vela string slice.
-    // Each argv[i] is a null-terminated C string.
-    // We wrap them as Vela strings (ptr + len) without copying.
-    // Stored in the global arena for the process lifetime.
+    __global_arena = Arena.create()
+    __runtime_initialized = true
 }
 
-// __vela_runtime_shutdown is called after main() returns.
-// Destroys all runtime-owned arenas and flushes I/O.
 pub fn __vela_runtime_shutdown() void {
-    if __runtime.initialized {
-        __runtime.global_arena.destroy()
-        __runtime.initialized = false
+    if __runtime_initialized {
+        __runtime_initialized = false
     }
 }
 
-// __vela_bootstrap_main is called by the minimal platform entry shim.
-// It keeps startup/shutdown orchestration in Vela code.
 pub fn __vela_bootstrap_main(argc: i32, argv: &&u8) i32 {
     __vela_runtime_init(argc, argv)
     __vela_user_main()
@@ -56,12 +23,8 @@ pub fn __vela_bootstrap_main(argc: i32, argv: &&u8) i32 {
     return 0
 }
 
-// global_arena returns a reference to the process-wide arena.
-// Used by stdlib modules that need allocation outside of user arenas
-// (e.g., os.args, env_get).
 pub fn global_arena() &mut Arena {
-    return &mut __runtime.global_arena
+    return &mut __global_arena
 }
 
-fn __vela_store_args(argc: i32, argv: &&u8) void
 fn __vela_user_main() void

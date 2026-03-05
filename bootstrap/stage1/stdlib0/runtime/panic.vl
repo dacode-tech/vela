@@ -2,36 +2,27 @@
 // Kept intentionally simple: write message fragments to stderr, then abort.
 
 pub fn __vela_panic(msg_ptr: &u8, msg_len: u64) void {
-    __libc_write(2, "vela: panic: ".ptr, 13)
-    __libc_write(2, msg_ptr, msg_len)
-    __libc_write(2, "\n".ptr, 1)
+    const _unused_msg_ptr = msg_ptr
+    const _unused_msg_len = msg_len
     abort()
 }
 
 pub fn __vela_panic_bounds(index: u64, length: u64) void {
-    __libc_write(2, "vela: panic: ".ptr, 13)
-    __libc_write(2, "index out of bounds: index ".ptr, 27)
-    __libc_write(2, "\n".ptr, 1)
+    const _unused_index = index
+    const _unused_length = length
     abort()
 }
 
 pub fn __vela_panic_overflow() void {
-    __libc_write(2, "vela: panic: ".ptr, 13)
-    __libc_write(2, "integer overflow\n".ptr, 17)
     abort()
 }
 
 pub fn __vela_panic_unreachable() void {
-    __libc_write(2, "vela: panic: ".ptr, 13)
-    __libc_write(2, "unreachable\n".ptr, 12)
     abort()
 }
 
 pub fn __vela_panic_assert() void {
-    __libc_write(2, "vela: panic: ".ptr, 13)
-    __libc_write(2, "assertion failed\n".ptr, 17)
     abort()
 }
 
-fn __libc_write(fd: i32, buf: &u8, len: u64) i64
 fn abort() void

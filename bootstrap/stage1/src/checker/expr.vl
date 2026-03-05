@@ -188,7 +188,9 @@ impl Checker {
                 for p in cl.params {
                     var pt = TYPE_VOID
                     match p.type_expr {
-                        Option.Some(te) => pt = self.resolve_type(&te)
+                        Option.Some(te) => {
+                            pt = self.resolve_type(&te)
+                        }
                         Option.None => {}
                     }
                     child.define(p.name, Symbol{ name: p.name, typ: pt, mutable: false })
