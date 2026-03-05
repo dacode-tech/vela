@@ -86,6 +86,8 @@ pub struct FnDecl {
     params: List<Param>
     ret_type: Option<TypeExpr>
     where_clauses: List<WhereClause>
+    has_body: bool
+    body_block: Block
     body: Option<Block>
     effect: Option<string>
 }

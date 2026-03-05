@@ -13,7 +13,6 @@ use ast {
 }
 use codegen { Emitter, StringConst, escape_ir }
 fn __vela_ident_cstr(raw: string) string
-fn __vela_raw_cstr(raw: string) string
 
 // Extension methods on Emitter for expression emission.
 impl Emitter {
@@ -63,11 +62,11 @@ impl Emitter {
             }
 
             Expr.Binary(b) => {
-                var left = __vela_raw_cstr(self.emit_expr(&b.left))
+                var left: string = self.normalize_ll_value(self.emit_expr(&b.left))
                 if left.len() == 0 {
                     left = "0"
                 }
-                var right = __vela_raw_cstr(self.emit_expr(&b.right))
+                var right: string = self.normalize_ll_value(self.emit_expr(&b.right))
                 if right.len() == 0 {
                     right = "0"
                 }
@@ -139,7 +138,7 @@ impl Emitter {
             }
 
             Expr.Unary(u) => {
-                var x = __vela_raw_cstr(self.emit_expr(&u.x))
+                var x: string = self.normalize_ll_value(self.emit_expr(&u.x))
                 if x.len() == 0 {
                     x = "0"
                 }
@@ -158,46 +157,46 @@ impl Emitter {
             }
 
             Expr.Call(c) => {
-                var arg_str = ""
-                for i in 0..c.args.len() {
-                    match c.args.get(i) {
-                        Option.Some(arg) => {
-                            var arg_val = __vela_raw_cstr(self.emit_expr(&arg))
-                            if arg_val.len() == 0 {
-                                arg_val = "0"
-                            }
-                            if i > 0 {
-                                arg_str = arg_str + ", "
-                            }
-                            arg_str = arg_str + "i64 " + arg_val
-                        }
-                        Option.None => {}
-                    }
-                }
-
                 match c.func {
                     Expr.Ident(id) => {
                         const fn_name = __vela_ident_cstr(id.name)
                         const reg = self.next_reg()
-                        self.emit("  %r{reg} = call i64 @{fn_name}({arg_str})")
+                        if c.args.len() == 0 {
+                            self.emit("  %r{reg} = call i64 @{fn_name}()")
+                        } else {
+                            const a0 = self.call_arg_at(&c.args, 0)
+                            var a1 = "0"
+                            var a2 = "0"
+                            var a3 = "0"
+                            var a4 = "0"
+                            if c.args.len() > 1 { a1 = self.call_arg_at(&c.args, 1) }
+                            if c.args.len() > 2 { a2 = self.call_arg_at(&c.args, 2) }
+                            if c.args.len() > 3 { a3 = self.call_arg_at(&c.args, 3) }
+                            if c.args.len() > 4 { a4 = self.call_arg_at(&c.args, 4) }
+                            self.emit("  %r{reg} = call i64 @{fn_name}(i64 {a0}, i64 {a1}, i64 {a2}, i64 {a3}, i64 {a4})")
+                        }
                         return "%r{reg}"
                     }
                     Expr.Field(f) => {
                         // Method call: obj.method(args)
-                        var obj = __vela_raw_cstr(self.emit_expr(&f.x))
+                        var obj: string = self.normalize_ll_value(self.emit_expr(&f.x))
                         if obj.len() == 0 {
                             obj = "0"
                         }
                         if obj == "0" {
                             return "0"
                         }
-                        var full_args = "i64 {obj}"
-                        if arg_str.len() > 0 {
-                            full_args = full_args + ", " + arg_str
-                        }
                         const method_name = __vela_ident_cstr(f.field)
                         const reg = self.next_reg()
-                        self.emit("  %r{reg} = call i64 @{method_name}({full_args})")
+                        var a0 = "0"
+                        var a1 = "0"
+                        var a2 = "0"
+                        var a3 = "0"
+                        if c.args.len() > 0 { a0 = self.call_arg_at(&c.args, 0) }
+                        if c.args.len() > 1 { a1 = self.call_arg_at(&c.args, 1) }
+                        if c.args.len() > 2 { a2 = self.call_arg_at(&c.args, 2) }
+                        if c.args.len() > 3 { a3 = self.call_arg_at(&c.args, 3) }
+                        self.emit("  %r{reg} = call i64 @{method_name}(i64 {obj}, i64 {a0}, i64 {a1}, i64 {a2}, i64 {a3})")
                         return "%r{reg}"
                     }
                     _ => return "0"
@@ -252,7 +251,7 @@ impl Emitter {
     }
 
     fn emit_if_expr(self: &mut Emitter, ie: &IfExpr) string {
-        var cond = __vela_raw_cstr(self.emit_expr(&ie.cond))
+        var cond: string = self.normalize_ll_value(self.emit_expr(&ie.cond))
         if cond.len() == 0 {
             cond = "0"
         }
@@ -286,5 +285,18 @@ impl Emitter {
 
         self.emit("L{end_label}:")
         return "0"
+    }
+
+    fn call_arg_at(self: &mut Emitter, args: &List<Expr>, index: u64) string {
+        match args.get(index) {
+            Option.Some(a) => {
+                var v = self.normalize_ll_value(self.emit_expr(&a))
+                if v.len() == 0 {
+                    v = "0"
+                }
+                return v
+            }
+            Option.None => return "0"
+        }
     }
 }

@@ -4,28 +4,30 @@
 
 use token { TokenKind }
 use ast {
-    FnDecl, TestDecl, Block,
+    FnDecl, TestDecl, Block, Param,
 }
 use codegen { Emitter, EmitScope, LocalVar }
 fn eprintln(s: string) void
 fn __vela_ident_cstr(raw: string) string
+fn __fndecl_name(raw: FnDecl) string
+fn __fndecl_params(raw: FnDecl) List<Param>
+fn __fndecl_has_body(raw: FnDecl) bool
+fn __fndecl_body_block(raw: FnDecl) Block
 
 // Extension methods on Emitter for declaration emission.
 impl Emitter {
 
     fn emit_fn_decl(self: &mut Emitter, d: FnDecl) void {
         eprintln("velac1: emit_fn_decl start")
-        if d == 0 {
-            return
-        }
         const ret_type = "i64"
-        const fn_name = __vela_ident_cstr(d.name)
+        const fn_name = __vela_ident_cstr(__fndecl_name(d))
         if self.has_emitted_fn(fn_name) {
             return
         }
         self.mark_emitted_fn(fn_name)
         const emit_name = fn_name
-        const param_count = d.params.len()
+        const params = __fndecl_params(d)
+        const param_count = params.len()
         var params_joined = ""
         for i in 0..param_count {
             if i > 0 {
@@ -35,12 +37,9 @@ impl Emitter {
             params_joined = params_joined + "i64 %{idx}"
         }
 
-        match d.body {
-            Option.None => {
-                self.emit("declare {ret_type} @{emit_name}({params_joined})")
-                return
-            }
-            Option.Some(_) => {}
+        if not __fndecl_has_body(d) {
+            self.emit("declare {ret_type} @{emit_name}({params_joined})")
+            return
         }
 
         self.reg_count = 1000
@@ -52,7 +51,7 @@ impl Emitter {
 
         // Allocate parameter shadow copies
         for i in 0..param_count {
-                    match d.params.get(i) {
+                    match params.get(i) {
                         Option.Some(p) => {
                             const idx = "{i}"
                             const key = p.name
@@ -65,13 +64,11 @@ impl Emitter {
             }
         }
 
-        match d.body {
-            Option.Some(body) => {
-                eprintln("velac1: emit_fn_decl before body")
-                self.emit_block(&body, ret_type)
-                eprintln("velac1: emit_fn_decl after body")
-            }
-            Option.None => {}
+        if __fndecl_has_body(d) {
+            eprintln("velac1: emit_fn_decl before body")
+            const body = __fndecl_body_block(d)
+            self.emit_block(&body, ret_type)
+            eprintln("velac1: emit_fn_decl after body")
         }
 
         // Ensure function has a terminator

@@ -49,9 +49,8 @@ impl Checker {
         self.scope = child
         self.ret_type = ret
 
-        match d.body {
-            Option.Some(body) => self.check_block(&body)
-            Option.None => {} // abstract method (trait declaration)
+        if d.has_body {
+            self.check_block(&d.body_block)
         }
 
         self.scope = saved_scope

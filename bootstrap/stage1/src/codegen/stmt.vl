@@ -11,7 +11,6 @@ use ast {
 }
 use codegen { Emitter, EmitScope, LocalVar }
 fn __vela_ident_cstr(raw: string) string
-fn __vela_raw_cstr(raw: string) string
 
 // Extension methods on Emitter for statement emission.
 impl Emitter {
@@ -21,8 +20,11 @@ impl Emitter {
             Stmt.Return(rs) => {
                 match rs.value {
                     Option.Some(v) => {
-                        self.emit_expr(&v)
-                        self.emit("  ret {ret_type} 0")
+                        var val: string = self.normalize_ll_value(self.emit_expr(&v))
+                        if val.len() == 0 {
+                            val = "0"
+                        }
+                        self.emit("  ret {ret_type} {val}")
                     }
                     Option.None => self.emit("  ret {ret_type} 0")
                 }
@@ -35,7 +37,7 @@ impl Emitter {
                 self.emit("  {reg} = alloca {ll_type}")
                 match vd.value {
                     Option.Some(v) => {
-                        var val = __vela_raw_cstr(self.emit_expr(&v))
+                        var val: string = self.normalize_ll_value(self.emit_expr(&v))
                         if val.len() == 0 {
                             val = "0"
                         }
@@ -48,7 +50,7 @@ impl Emitter {
 
             Stmt.ConstDecl(cd) => {
                 const ll_type = "i64"
-                var val = __vela_raw_cstr(self.emit_expr(&cd.value))
+                var val: string = self.normalize_ll_value(self.emit_expr(&cd.value))
                 if val.len() == 0 {
                     val = "0"
                 }
@@ -66,7 +68,7 @@ impl Emitter {
                         const found = self.scope.lookup(key)
                         match found {
                             Option.Some(v) => {
-                                var val = __vela_raw_cstr(self.emit_expr(&a.value))
+                                var val: string = self.normalize_ll_value(self.emit_expr(&a.value))
                                 if val.len() == 0 {
                                     val = "0"
                                 }
@@ -157,9 +159,9 @@ impl Emitter {
         self.emit("  br label %L{cond_label}")
         self.emit("L{cond_label}:")
 
-        match s.cond {
+                match s.cond {
             Option.Some(c) => {
-                var cond = __vela_raw_cstr(self.emit_expr(&c))
+                var cond: string = self.normalize_ll_value(self.emit_expr(&c))
                 if cond.len() == 0 {
                     cond = "0"
                 }
@@ -184,7 +186,7 @@ impl Emitter {
                 const range_name = __vela_ident_cstr(r.name)
                 const i_reg = "%{range_name}.addr"
                 self.emit("  {i_reg} = alloca i64")
-                var start_val = __vela_raw_cstr(self.emit_expr(&r.start))
+                var start_val: string = self.normalize_ll_value(self.emit_expr(&r.start))
                 if start_val.len() == 0 {
                     start_val = "0"
                 }
@@ -198,7 +200,7 @@ impl Emitter {
                 const body_label = self.next_label("range.body")
                 const end_label = self.next_label("range.end")
 
-                var end_val = __vela_raw_cstr(self.emit_expr(&r.end))
+                var end_val: string = self.normalize_ll_value(self.emit_expr(&r.end))
                 if end_val.len() == 0 {
                     end_val = "0"
                 }

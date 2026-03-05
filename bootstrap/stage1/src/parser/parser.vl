@@ -3,7 +3,7 @@
 // shared infrastructure live here; declaration, statement, expression, and
 // type parsing are in sibling files (decl.vl, stmt.vl, expr.vl, type_expr.vl).
 
-use token { Token, TokenKind, Pos, token_name }
+use token { Token, TokenKind, Pos }
 use ast { File, Decl, Block, Stmt, FnDecl, TypeParam, WhereClause, Param }
 use lexer { Lexer }
 fn eprint(s: string) void
@@ -58,23 +58,20 @@ pub struct Parser {
                 self.skip_top_level_binding()
                 continue
             }
-            eprint("velac1: top decl token: ")
-            eprintln(token_name(self.cur_kind()))
             const before = self.pos
             const decl = self.parse_decl()
             var keep_decl = true
             match decl {
-                Decl.Fn(_) => eprintln("velac1: parsed decl fn")
-                Decl.Struct(_) => eprintln("velac1: parsed decl struct")
-                Decl.Enum(_) => eprintln("velac1: parsed decl enum")
-                Decl.Impl(_) => eprintln("velac1: parsed decl impl")
-                Decl.Trait(_) => eprintln("velac1: parsed decl trait")
+                Decl.Fn(_) => {}
+                Decl.Struct(_) => {}
+                Decl.Enum(_) => {}
+                Decl.Impl(_) => {}
+                Decl.Trait(_) => {}
                 Decl.Use(_) => {
                     keep_decl = false
-                    eprintln("velac1: parsed decl use")
                 }
-                Decl.Test(_) => eprintln("velac1: parsed decl test")
-                Decl.TypeAlias(_) => eprintln("velac1: parsed decl typealias")
+                Decl.Test(_) => {}
+                Decl.TypeAlias(_) => {}
             }
             if keep_decl {
                 file.decls.push(decl)
@@ -100,8 +97,8 @@ pub struct Parser {
         return self.num_errors
     }
 
-    pub fn file_ref(self: &Parser) &File {
-        return &self.file
+    pub fn file_ref(self: &Parser) File {
+        return self.file
     }
 
     // ============================================================
@@ -172,10 +169,7 @@ pub struct Parser {
     fn expect(self: &mut Parser, kind: TokenKind) Token {
         const t = self.cur()
         if t.kind != kind {
-            if t.lexeme == token_name(kind) {
-                return self.advance()
-            }
-            self.error(t.pos, "expected {token_name(kind)}")
+            self.error(t.pos, "expected token")
             if not self.at_end() {
                 self.advance()
             }
@@ -212,8 +206,6 @@ pub struct Parser {
             }
             return
         }
-        eprint("velac1: expected newline before token: ")
-        eprintln(token_name(self.cur_kind()))
         self.error(self.cur_pos(), "expected newline")
         if not self.at_end() {
             self.advance()
@@ -223,9 +215,6 @@ pub struct Parser {
     fn error(self: &mut Parser, pos: Pos, msg: string) void {
         self.num_errors += 1
         self.errors.push(msg)
-        eprint("velac1: parser error at ")
-        eprint(pos.format())
-        eprint(": ")
         eprintln(msg)
     }
 
@@ -266,8 +255,6 @@ pub struct Parser {
             const before = self.pos
             stmts.push(self.parse_stmt())
             if self.pos <= before {
-                eprint("velac1: parser stalled on token: ")
-                eprintln(token_name(self.cur_kind()))
                 self.error(self.cur_pos(), "parser statement made no progress")
                 if not self.at_end() {
                     self.advance()

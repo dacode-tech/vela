@@ -3,7 +3,7 @@
 
 use token { Token, TokenKind, Pos, token_name }
 use ast {
-    Decl, Expr, TypeExpr, Block,
+    Decl, Expr, TypeExpr, Block, Stmt,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, UseDecl, TestDecl, TypeAliasDecl,
     TypeParam, WhereClause, Param, FieldDecl, VariantDecl,
     NamedTypeExpr,
@@ -119,10 +119,14 @@ impl Parser {
         }
 
         // Optional body (trait method declarations may omit body)
+        var has_body = false
+        var body_block = Block{ lb_pos: fn_pos, stmts: List<Stmt>.new(), rb_pos: fn_pos }
         var body = Option<Block>.None
         self.skip_newlines()
         if self.check(TokenKind.LBrace) {
             const parsed_body = self.parse_block()
+            has_body = true
+            body_block = parsed_body
             body = Option<Block>.Some(parsed_body)
         }
 
@@ -134,6 +138,8 @@ impl Parser {
             params: params,
             ret_type: ret_type,
             where_clauses: where_clauses,
+            has_body: has_body,
+            body_block: body_block,
             body: body,
             effect: Option<string>.None,
         }

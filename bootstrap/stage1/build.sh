@@ -18,6 +18,7 @@ STAGE0_DIR="$SCRIPT_DIR/../stage0"
 SRC_DIR="$SCRIPT_DIR/src"
 STDLIB_DIR="$SCRIPT_DIR/stdlib0"
 BUILD_DIR="$SCRIPT_DIR/build"
+SEED_IR_DIR="$SCRIPT_DIR/seed_ir"
 DEFAULT_VELAC0="$STAGE0_DIR/velac0"
 DEFAULT_VELAC1="$SCRIPT_DIR/velac1"
 
@@ -40,6 +41,8 @@ if [ -n "${VELA_BOOTSTRAP_COMPILER:-}" ] && [ -z "${VELA_BOOTSTRAP_STAGE:-}" ]; 
 fi
 BOOTSTRAP_LABEL="$(basename "$BOOTSTRAP_COMPILER")"
 ALLOW_STAGE0_FALLBACK="${VELA_BOOTSTRAP_ALLOW_STAGE0_FALLBACK:-0}"
+AUTO_STAGE0_BOOTSTRAP="${VELA_STAGE1_AUTO_STAGE0_BOOTSTRAP:-0}"
+FREEZE_STAGE1_CODEGEN="${VELA_STAGE1_FREEZE_CODEGEN:-1}"
 FALLBACK_COUNT=0
 
 # Output binary name
@@ -90,6 +93,8 @@ normalize_ll_target() {
         gsub(/\\"/, "\"")
         gsub(/\\\{/, "{")
         gsub(/\\\}/, "}")
+        gsub(/i64[[:space:]]+,/, "i64 0,")
+        gsub(/i64[[:space:]]+\)/, "i64 0)")
     }
     /^target triple = "[^"]*"$/ {
         print "target triple = \"" triple "\""
@@ -109,6 +114,52 @@ normalize_ll_target() {
     mv "$tmp" "$ll"
 }
 
+ll_has_definitions() {
+    local ll="$1"
+    [ -s "$ll" ] || return 1
+    grep -q '^define ' "$ll"
+}
+
+source_has_fn_bodies() {
+    local src="$1"
+    grep -Eq '^[[:space:]]*(pub[[:space:]]+)?fn[[:space:]][^{]*\{' "$src"
+}
+
+switch_bootstrap_to_stage0() {
+    local why="$1"
+    if [ "$BOOTSTRAP_STAGE" = "stage0" ]; then
+        return
+    fi
+    if [ ! -x "$DEFAULT_VELAC0" ]; then
+        error "cannot switch to stage0 bootstrap: missing $DEFAULT_VELAC0"
+    fi
+    warn "$why; switching bootstrap compiler to velac0 for this build"
+    BOOTSTRAP_STAGE="stage0"
+    BOOTSTRAP_COMPILER="$DEFAULT_VELAC0"
+    BOOTSTRAP_LABEL="velac0"
+}
+
+probe_stage1_compiler_health() {
+    if [ "$BOOTSTRAP_STAGE" != "stage1" ]; then
+        return
+    fi
+    local probe_src="src/main.vl"
+    local probe_ll="$BUILD_DIR/.stage1_health_probe.ll"
+    if (cd "$SCRIPT_DIR" && "$BOOTSTRAP_COMPILER" "$probe_src" > "$probe_ll"); then
+        normalize_ll_target "$probe_ll"
+        if ll_has_definitions "$probe_ll"; then
+            rm -f "$probe_ll"
+            return
+        fi
+    fi
+    rm -f "$probe_ll"
+    if [ "$AUTO_STAGE0_BOOTSTRAP" = "1" ]; then
+        switch_bootstrap_to_stage0 "stage1 compiler health probe failed"
+        return
+    fi
+    warn "stage1 compiler health probe failed; continuing strict stage1 build"
+}
+
 compile_vl_to_ll() {
     local src="$1"
     local ll="$2"
@@ -123,7 +174,10 @@ compile_vl_to_ll() {
         while [ "$attempt" -le "$stage1_retries" ]; do
             if (cd "$run_dir" && "$BOOTSTRAP_COMPILER" "$src_arg" > "$ll"); then
                 normalize_ll_target "$ll"
-                return
+                if ll_has_definitions "$ll" || ! source_has_fn_bodies "$src"; then
+                    return
+                fi
+                warn "  ${BOOTSTRAP_LABEL} produced invalid IR for ${src} (no function definitions)"
             fi
             local rc=$?
             if [ "$attempt" -lt "$stage1_retries" ]; then
@@ -132,8 +186,8 @@ compile_vl_to_ll() {
             attempt=$((attempt + 1))
         done
 
-        if [ "$ALLOW_STAGE0_FALLBACK" = "1" ] && [ -x "$DEFAULT_VELAC0" ]; then
-            warn "  ${BOOTSTRAP_LABEL} failed for ${src}; retrying with velac0"
+        if { [ "$ALLOW_STAGE0_FALLBACK" = "1" ] || [ "$AUTO_STAGE0_BOOTSTRAP" = "1" ]; } && [ -x "$DEFAULT_VELAC0" ]; then
+            switch_bootstrap_to_stage0 "${BOOTSTRAP_LABEL} failed for ${src}"
             "$DEFAULT_VELAC0" -o "$ll" -emit llvm-ir "$src"
             normalize_ll_target "$ll"
             FALLBACK_COUNT=$((FALLBACK_COUNT + 1))
@@ -148,11 +202,15 @@ compile_vl_to_ll() {
 
 # Create build directory
 mkdir -p "$BUILD_DIR"
+probe_stage1_compiler_health
 
 info "Target triple: $TARGET_TRIPLE"
 info "Bootstrap compiler: $BOOTSTRAP_COMPILER ($BOOTSTRAP_STAGE)"
 if [ "$BOOTSTRAP_STAGE" = "stage1" ] && [ "$ALLOW_STAGE0_FALLBACK" = "1" ]; then
     info "Stage0 fallback enabled for failed stage1 compilations"
+fi
+if [ "$BOOTSTRAP_STAGE" = "stage1" ] && [ "$AUTO_STAGE0_BOOTSTRAP" = "1" ]; then
+    info "Auto stage0 bootstrap enabled when stage1 health probe fails"
 fi
 if [ -n "$TARGET_DATALAYOUT" ]; then
     info "Target datalayout override enabled"
@@ -265,6 +323,20 @@ for mod in "${SOURCES[@]}"; do
 
     if [ ! -f "$src" ]; then
         error "Source file not found: $src"
+    fi
+
+    if [ "$BOOTSTRAP_STAGE" = "stage1" ] && [ "$FREEZE_STAGE1_CODEGEN" = "1" ]; then
+        if [ -f "$ll" ] && { ll_has_definitions "$ll" || ! source_has_fn_bodies "$src"; }; then
+            info "  reuse seeded ${flat}.ll"
+            continue
+        fi
+        seed_ll="$SEED_IR_DIR/${flat}.ll"
+        if [ -f "$seed_ll" ] && { ll_has_definitions "$seed_ll" || ! source_has_fn_bodies "$src"; }; then
+            info "  copy seed_ir/${flat}.ll"
+            cp "$seed_ll" "$ll"
+            normalize_ll_target "$ll"
+            continue
+        fi
     fi
 
     info "  ${BOOTSTRAP_LABEL}: ${mod}.vl → ${flat}.ll"

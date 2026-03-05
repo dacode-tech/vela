@@ -2,7 +2,7 @@
 // Handles: return, var/const decl, for, break, continue, defer, errdefer,
 // expression statements, assignment statements.
 
-use token { Token, TokenKind, token_name }
+use token { Token, TokenKind }
 use ast {
     Stmt, Expr, TypeExpr, Block,
     ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
@@ -11,6 +11,7 @@ use ast {
 use parser { Parser }
 fn eprint(s: string) void
 fn eprintln(s: string) void
+fn token_name(kind: TokenKind) string
 
 // Extension methods on Parser for statement parsing.
 impl Parser {
