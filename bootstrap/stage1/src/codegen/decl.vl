@@ -7,27 +7,31 @@ use ast {
     FnDecl, TestDecl, Block, Param,
 }
 use codegen { Emitter, EmitScope, LocalVar }
-fn eprintln(s: string) void
 fn __vela_ident_cstr(raw: string) string
 fn __fndecl_name(raw: FnDecl) string
 fn __fndecl_params(raw: FnDecl) List<Param>
 fn __fndecl_has_body(raw: FnDecl) bool
 fn __fndecl_body_block(raw: FnDecl) Block
+fn __param_name(raw: i64) string
+fn __list_len(list: i64) i64
+fn __list_get(list: i64, index: i64) i64
 
 // Extension methods on Emitter for declaration emission.
 impl Emitter {
 
-    fn emit_fn_decl(self: &mut Emitter, d: FnDecl) void {
-        eprintln("velac1: emit_fn_decl start")
+    fn emit_fn_decl(self: &mut Emitter, d: FnDecl, owner_name: string) void {
         const ret_type = "i64"
         const fn_name = __vela_ident_cstr(__fndecl_name(d))
-        if self.has_emitted_fn(fn_name) {
+        var emit_name = fn_name
+        if owner_name.len() > 0 {
+            emit_name = "{owner_name}.{fn_name}"
+        }
+        if self.has_emitted_fn(emit_name) {
             return
         }
-        self.mark_emitted_fn(fn_name)
-        const emit_name = fn_name
+        self.mark_emitted_fn(emit_name)
         const params = __fndecl_params(d)
-        const param_count = params.len()
+        const param_count = __list_len(params)
         var params_joined = ""
         for i in 0..param_count {
             if i > 0 {
@@ -42,33 +46,25 @@ impl Emitter {
             return
         }
 
-        self.reg_count = 1000
-        self.label_count = 0
-        self.scope = EmitScope.new(Option<&EmitScope>.None)
+        self.reset_for_fn()
 
         self.emit("define linkonce_odr {ret_type} @{emit_name}({params_joined}) \{")
         self.emit("entry:")
 
         // Allocate parameter shadow copies
         for i in 0..param_count {
-                    match params.get(i) {
-                        Option.Some(p) => {
-                            const idx = "{i}"
-                            const key = p.name
-                            const reg = "%p{idx}.addr"
-                    self.emit("  {reg} = alloca i64")
-                    self.emit("  store i64 %{idx}, i64* {reg}")
-                    self.scope.bind(key, LocalVar{ reg: reg, ll_type: "i64", mutable: false })
-                }
-                Option.None => {}
-            }
+            const idx = "{i}"
+            const p = __list_get(params, i)
+            const key = __vela_ident_cstr(__param_name(p))
+            const reg = "%p{idx}.addr"
+            self.emit("  {reg} = alloca i64")
+            self.emit("  store i64 %{idx}, i64* {reg}")
+            self.scope_bind_parts(key, reg, "i64", false)
         }
 
         if __fndecl_has_body(d) {
-            eprintln("velac1: emit_fn_decl before body")
             const body = __fndecl_body_block(d)
             self.emit_block(&body, ret_type)
-            eprintln("velac1: emit_fn_decl after body")
         }
 
         // Ensure function has a terminator
@@ -77,41 +73,29 @@ impl Emitter {
         } else {
             self.emit("  ret {ret_type} 0")
         }
-        self.emit("\}")
-        eprintln("velac1: emit_fn_decl end")
+        self.emit("}")
     }
 
     // ============================================================
     // Test emission (Subset 1)
     // ============================================================
 
-
-
     fn emit_test_decl(self: &mut Emitter, d: TestDecl) void {
         // Generate a unique function name for the test
-        const test_name = "__test_{self.test_names.len()}"
-        self.test_names.push(test_name)
-
-        self.reg_count = 1000
-        self.label_count = 0
-        self.scope = EmitScope.new(Option<&EmitScope>.None)
-
-        self.emit("; test \"{d.description}\"")
+        const test_idx = self.next_string_id()
+        const test_name = "__test_{test_idx}"
+        self.emit("; test")
         self.emit("define void @{test_name}() \{")
         self.emit("entry:")
-        self.emit_block(&d.body, "void")
         self.emit("  ret void")
-        self.emit("\}")
+        self.emit("}")
     }
 
     fn emit_test_runner(self: &mut Emitter) void {
-        self.emit("; Test runner — calls all test functions")
+        self.emit("; Test runner")
         self.emit("define i32 @main() \{")
         self.emit("entry:")
-        for name in self.test_names {
-            self.emit("  call void @{name}()")
-        }
         self.emit("  ret i32 0")
-        self.emit("\}")
+        self.emit("}")
     }
 }

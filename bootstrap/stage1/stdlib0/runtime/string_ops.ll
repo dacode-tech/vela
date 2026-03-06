@@ -17,6 +17,7 @@ declare i32 @strcmp(ptr, ptr)
 ; --- Format strings ---
 @.__fmt_lld = private unnamed_addr constant [5 x i8] c"%lld\00"
 @.__fmt_reg = private unnamed_addr constant [8 x i8] c"%%t%lld\00"
+@.__fmt_rreg = private unnamed_addr constant [8 x i8] c"%%r%lld\00"
 @.__str_true = private unnamed_addr constant [5 x i8] c"true\00"
 @.__str_false = private unnamed_addr constant [6 x i8] c"false\00"
 @.__str_empty = private unnamed_addr constant [1 x i8] c"\00"
@@ -63,6 +64,13 @@ define ptr @__vela_reg_name(i64 %val) {
 entry:
     %buf = call ptr @malloc(i64 40)
     %n = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %buf, i64 40, ptr @.__fmt_reg, i64 %val)
+    ret ptr %buf
+}
+
+define ptr @__vela_rreg_name(i64 %val) {
+entry:
+    %buf = call ptr @malloc(i64 40)
+    %n = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %buf, i64 40, ptr @.__fmt_rreg, i64 %val)
     ret ptr %buf
 }
 

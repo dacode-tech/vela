@@ -148,6 +148,15 @@ Native Code
 - **No UB contract** means compiler can insert safety checks without worrying about optimization removing them
 - **Hints** map directly to LLVM metadata (e.g., `!prof` for branch weights, `inlinehint`)
 
+### Debugging the Compiler
+Command to run debugger is like (mind the </dev/null to prevent input blocking):
+```
+cd /Users/mouse/RPM/vela/bootstrap/stage1 && lldb -b -Q -o 'run stdlib0/io/io.vl' -o 'thread backtrace all' -- ./velac1 </dev/null | cat
+```
+
+DO USE /Users/mouse/RPM/vela/tmp for temporary files, not /tmp — the latter is shared with the host OS and can cause permission issues on some platforms.
+
+
 ---
 
 ## Project Structure & Documentation
@@ -178,14 +187,14 @@ Native Code
 
 - **[overview.md](../docs/DEC/overview.md)** — Read first. Explains the "why" behind design choices; compares to Go/Rust/Python
 - **[DEC-NNN.md](../docs/DEC/00.md)** — Narrow, self-contained design decisions with rationale, alternatives, implementation notes
-- **[SKILL.md](../../../.agents/skills/vela-language/SKILL.md)** — Complete language reference; use for code generation specifics (types, syntax patterns, standard library)
+- **[SKILL.md](../.agents/skills/vela-language/SKILL.md)** — Complete language reference; use for code generation specifics (types, syntax patterns, standard library)
 - **[INDEX.md](../docs/DEC/INDEX.md)** — Master index showing all 126 DECs and their status (ACCEPTED / PROPOSED)
 
 **When working on a feature:**
 1. Check [INDEX.md](../docs/DEC/INDEX.md) for relevant DECs
 2. Read the specific DEC document(s) for rationale and implementation notes
-3. Cross-reference [SKILL.md](../../../.agents/skills/vela-language/SKILL.md) for syntax and standard library details
-4. Check [compiler.md](./compiler.md) for codegen implications
+3. Cross-reference [SKILL.md](../.agents/skills/vela-language/SKILL.md) for syntax and standard library details
+4. Check [compiler.md](../docs/DEC/compiler.md) for codegen implications
 
 ---
 
@@ -348,6 +357,6 @@ They apply **less directly** to infrastructure, build automation, or ecosystem t
 
 ## Two Key Entry Points for AI Agents
 
-1. **Understanding the language**: Read [overview.md](../docs/DEC/overview.md), then [SKILL.md](../../../.agents/skills/vela-language/SKILL.md)
+1. **Understanding the language**: Read [overview.md](../docs/DEC/overview.md), then [SKILL.md](../.agents/skills/vela-language/SKILL.md)
 2. **Implementing a feature**: Find relevant DEC(s) in [INDEX.md](../docs/DEC/INDEX.md), read the DEC, then check SKILL.md for syntax details, then generate code following patterns above
 
