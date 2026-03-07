@@ -63,9 +63,12 @@ STAGE2_SOURCES=(
     "parser/stmt"
     "parser/expr"
     "parser/type_expr"
+    "parser/pattern"
     "types/types"
     "types/builtin"
     "types/display"
+    "checker/checker"
+    "checker/resolve"
     "codegen/codegen"
     "main"
 )

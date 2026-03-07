@@ -538,7 +538,7 @@ impl Parser {
             if self.check(TokenKind.RBrace) {
                 break
             }
-            const pattern = self.parse_expr()
+            const pattern = self.parse_pattern()
             var arrow_pos = self.cur_pos()
             if self.check(TokenKind.FatArrow) {
                 arrow_pos = self.advance_pos()

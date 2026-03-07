@@ -1,0 +1,62 @@
+// Test pattern parsing in match expressions.
+
+enum Color {
+    Red
+    Green
+    Blue
+    Custom(i32, i32, i32)
+}
+
+enum Option {
+    Some(i32)
+    None
+}
+
+enum Inner {
+    Value(i32)
+}
+
+fn test_match_patterns() i32 {
+    const c = Color.Red
+    match c {
+        Color.Red => return 1
+        Color.Green => return 2
+        Color.Blue => return 3
+        Color.Custom(r, g, b) => return 4
+    }
+    return 0
+}
+
+fn test_wildcard() i32 {
+    const x = 42
+    match x {
+        0 => return 0
+        1 => return 1
+        _ => return 2
+    }
+    return 3
+}
+
+fn test_option_match() i32 {
+    const opt = Option.Some(42)
+    match opt {
+        Option.Some(v) => return v
+        Option.None => return 0
+    }
+    return 0
+}
+
+fn test_nested_patterns() i32 {
+    const inner = Inner.Value(7)
+    match inner {
+        Inner.Value(x) => return x
+    }
+    return 0
+}
+
+fn main() void {
+    test_match_patterns()
+    test_wildcard()
+    test_option_match()
+    test_nested_patterns()
+}
