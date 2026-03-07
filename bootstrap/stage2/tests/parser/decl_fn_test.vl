@@ -1,0 +1,20 @@
+// Exercises function declarations with visibility, generics, self params,
+// default values, where clauses, and body-less signatures.
+
+pub fn identity<T>(value: T) T where T: Copy {
+    return value
+}
+
+fn render(self: &Renderer, message: string = "ok") string where Renderer: Display
+
+fn configure(self: &mut Renderer, retries: i32 = 3) {
+    return
+}
+
+struct Renderer {
+    name: string
+}
+
+fn main() i32 {
+    return 0
+}

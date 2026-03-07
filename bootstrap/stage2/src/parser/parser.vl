@@ -148,6 +148,217 @@ pub struct Parser {
         return self.filename
     }
 
+    fn peek_kind(self: &Parser) TokenKind {
+        return self.peek().kind
+    }
+
+    fn parse_type_params(self: &mut Parser) List<TypeParam> {
+        var params = List<TypeParam>.new()
+        if not self.check(TokenKind.Lt) {
+            return params
+        }
+        self.advance()
+        var steps: u64 = 0
+        for not self.check(TokenKind.Gt) and not self.at_end() {
+            if steps >= 256 {
+                self.error(self.cur_pos(), "type parameter parser exceeded step budget")
+                break
+            }
+            steps += 1
+            if params.len() > 0 {
+                self.expect(TokenKind.Comma)
+                if self.check(TokenKind.Gt) {
+                    break
+                }
+            }
+            const name_pos = self.cur_pos()
+            var name = "<error>"
+            if self.check(TokenKind.Ident) {
+                name = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected type parameter name")
+                if not self.at_end() {
+                    self.advance()
+                }
+            }
+            var bounds = List<TypeExpr>.new()
+            if self.check(TokenKind.Colon) {
+                self.advance()
+                if self.is_type_start_token() {
+                    bounds.push(self.parse_type())
+                    var bound_steps: u64 = 0
+                    for self.check(TokenKind.Plus) and bound_steps < 64 {
+                        self.advance()
+                        if self.is_type_start_token() {
+                            bounds.push(self.parse_type())
+                        } else {
+                            self.error(self.cur_pos(), "expected type bound")
+                            break
+                        }
+                        bound_steps += 1
+                    }
+                } else {
+                    self.error(self.cur_pos(), "expected type bound")
+                }
+            }
+            params.push(TypeParam{ name: name, pos: name_pos, bounds: bounds })
+        }
+        self.expect(TokenKind.Gt)
+        return params
+    }
+
+    fn parse_where_clauses(self: &mut Parser) List<WhereClause> {
+        var clauses = List<WhereClause>.new()
+        if not self.check(TokenKind.KwWhere) {
+            return clauses
+        }
+        self.advance()
+        var steps: u64 = 0
+        for not self.at_end() {
+            if steps >= 256 {
+                self.error(self.cur_pos(), "where clause parser exceeded step budget")
+                break
+            }
+            steps += 1
+            const clause_pos = self.cur_pos()
+            var type_name = "<error>"
+            if self.check(TokenKind.Ident) {
+                type_name = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected where clause type name")
+                if not self.at_end() {
+                    self.advance()
+                }
+            }
+            self.expect(TokenKind.Colon)
+            var bounds = List<TypeExpr>.new()
+            if self.is_type_start_token() {
+                bounds.push(self.parse_type())
+                var bound_steps: u64 = 0
+                for self.check(TokenKind.Plus) and bound_steps < 64 {
+                    self.advance()
+                    if self.is_type_start_token() {
+                        bounds.push(self.parse_type())
+                    } else {
+                        self.error(self.cur_pos(), "expected type bound")
+                        break
+                    }
+                    bound_steps += 1
+                }
+            } else {
+                self.error(self.cur_pos(), "expected type bound")
+            }
+            clauses.push(WhereClause{ type_name: type_name, pos: clause_pos, bounds: bounds })
+            if not self.check(TokenKind.Comma) {
+                break
+            }
+            self.advance()
+        }
+        return clauses
+    }
+
+    fn parse_params(self: &mut Parser) List<Param> {
+        var params = List<Param>.new()
+        if self.check(TokenKind.RParen) {
+            return params
+        }
+
+        var param_steps: u64 = 0
+        for not self.at_end() {
+            self.skip_newlines()
+            if self.check(TokenKind.RParen) {
+                break
+            }
+            if param_steps >= 512 {
+                self.error(self.cur_pos(), "parameter parser exceeded step budget")
+                break
+            }
+            param_steps += 1
+
+            if params.len() > 0 {
+                self.expect(TokenKind.Comma)
+                self.skip_newlines()
+                if self.check(TokenKind.RParen) {
+                    break
+                }
+            }
+
+            const param_pos = self.cur_pos()
+            if self.check(TokenKind.KwSelf) {
+                self.advance()
+                var self_type = TypeExpr.Named(NamedTypeExpr{ name: "Self", pos: param_pos })
+                if self.check(TokenKind.Colon) {
+                    self.advance()
+                    if self.is_type_start_token() {
+                        self_type = self.parse_type()
+                    } else {
+                        self.error(self.cur_pos(), "invalid self parameter type")
+                    }
+                }
+                params.push(Param{
+                    name: "self",
+                    pos: param_pos,
+                    type_expr: self_type,
+                    default_value: Option<Expr>.None,
+                })
+                continue
+            }
+
+            if not self.check(TokenKind.Ident) {
+                self.error(self.cur_pos(), "invalid parameter")
+                while not self.check(TokenKind.Comma) and not self.check(TokenKind.RParen) and not self.at_end() {
+                    self.advance()
+                }
+                if self.check(TokenKind.RParen) {
+                    break
+                }
+                continue
+            }
+
+            const name = self.advance_lexeme()
+            var typ = TypeExpr.Named(NamedTypeExpr{ name: "<error>", pos: param_pos })
+            if self.check(TokenKind.Colon) {
+                self.advance()
+                if self.is_type_start_token() {
+                    typ = self.parse_type()
+                } else {
+                    self.error(self.cur_pos(), "invalid parameter type")
+                }
+            } else {
+                self.error(self.cur_pos(), "expected ':' in parameter")
+            }
+
+            var default_val = Option<Expr>.None
+            if self.check(TokenKind.Assign) {
+                self.advance()
+                default_val = Option<Expr>.Some(self.parse_expr())
+            }
+
+            params.push(Param{
+                name: name,
+                pos: param_pos,
+                type_expr: typ,
+                default_value: default_val,
+            })
+        }
+        return params
+    }
+
+    fn is_type_start_token(self: &Parser) bool {
+        return self.check(TokenKind.Ident) or self.check(TokenKind.Amp) or self.check(TokenKind.LBracket) or self.check(TokenKind.KwFn)
+    }
+
+    fn is_decl_start(self: &Parser) bool {
+        if self.check(TokenKind.KwFn) or self.check(TokenKind.KwStruct) or self.check(TokenKind.KwEnum) or self.check(TokenKind.KwImpl) or self.check(TokenKind.KwTrait) or self.check(TokenKind.KwUse) or self.check(TokenKind.KwTest) or self.check(TokenKind.KwType) {
+            return true
+        }
+        if self.check(TokenKind.KwPub) {
+            const next = self.peek_kind()
+            return next == TokenKind.KwFn or next == TokenKind.KwStruct or next == TokenKind.KwEnum or next == TokenKind.KwImpl or next == TokenKind.KwTrait or next == TokenKind.KwUse or next == TokenKind.KwTest or next == TokenKind.KwType
+        }
+        return false
+    }
+
     // ============================================================
     // Top-level parsing
     // ============================================================
@@ -186,24 +397,6 @@ pub struct Parser {
         }
         const rb = self.expect_pos(TokenKind.RBrace)
         return Block{ lb_pos: lb, stmts: stmts, rb_pos: rb }
-    }
-
-    fn parse_params(self: &mut Parser) List<Param> {
-        var params = List<Param>.new()
-        for not self.check(TokenKind.RParen) and not self.at_end() {
-            if params.len() > 0 {
-                self.expect(TokenKind.Comma)
-            }
-            const name_pos = self.cur_pos()
-            const name = self.expect_lexeme(TokenKind.Ident)
-            self.expect(TokenKind.Colon)
-            const type_expr = self.parse_type()
-            params.push(Param{
-                name: name, pos: name_pos, type_expr: type_expr,
-                default_value: Option<Expr>.None,
-            })
-        }
-        return params
     }
 
     pub fn parsed_decl_total(self: &Parser) u64 {

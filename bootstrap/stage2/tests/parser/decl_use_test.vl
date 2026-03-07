@@ -1,0 +1,15 @@
+// Exercises use declarations, tests, and type aliases.
+
+use std.io { Reader, Writer }
+use app.core
+
+pub type ByteSlice = [u8]
+type NameList<T> = [T]
+
+test "parser handles use, test, and type alias declarations" {
+    const value = 1
+}
+
+fn main() i32 {
+    return 0
+}

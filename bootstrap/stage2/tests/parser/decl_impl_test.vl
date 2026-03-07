@@ -1,0 +1,28 @@
+// Exercises trait declarations plus inherent and trait impl blocks.
+
+struct Buffer {
+    size: i32
+}
+
+pub trait Writer<T> where T: Display {
+    fn write(self: &mut Self, value: T)
+    fn reset(self: &mut Self) {
+        return
+    }
+}
+
+impl Buffer {
+    fn len(self: &Buffer) i32 {
+        return self.size
+    }
+}
+
+impl<T> Writer<T> for Buffer where T: Display {
+    fn write(self: &mut Buffer, value: T) {
+        return
+    }
+}
+
+fn main() i32 {
+    return 0
+}

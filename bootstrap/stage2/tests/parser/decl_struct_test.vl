@@ -1,0 +1,23 @@
+// Exercises struct fields, default values, generic params, and inline methods.
+
+pub struct Counter<T> {
+    value: T
+    label: string = "counter"
+
+    fn get(self: &Counter<T>) T {
+        return self.value
+    }
+
+    pub fn set(self: &mut Counter<T>, next: T) {
+        self.value = next
+    }
+}
+
+struct Pair {
+    left: i32
+    right: i32 = 0
+}
+
+fn main() i32 {
+    return 0
+}

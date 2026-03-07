@@ -1,0 +1,16 @@
+// Exercises enums with generic params, bounds, and tuple variants.
+
+pub enum Result<T, E: Error> {
+    Ok(T)
+    Err(E)
+}
+
+enum Maybe<T> {
+    None
+    Some(T)
+    Pair(T, T)
+}
+
+fn main() i32 {
+    return 0
+}
