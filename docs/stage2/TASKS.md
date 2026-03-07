@@ -49,6 +49,7 @@
 - [ ] `m2-init` — checker/init.vl — definite initialization analysis (DEC-031) `[opus]`
 - [ ] `m2-narrowing` — checker/narrowing.vl — integer narrowing rules (DEC-033) `[opus]`
 - [ ] `m2-precedence` — parser/checker precedence enforcement (DEC-032) `[gpt-5.4]`
+- [ ] `m2-encoding` — types/encoding.vl — string encoding profiles, UTF-8 validation, bytes↔string (DEC-127) `[opus]`
 
 ### Stream B: Arena & Memory Types
 - [ ] `m2-arena-core` — types + checker arena support (DEC arena design) `[opus]`
@@ -56,91 +57,182 @@
 - [ ] `m2-secret` — types/secret.vl + checker support (DEC-030) `[opus]`
 - [ ] `m2-escape` — mir/escape_analysis.vl + tests `[opus]` *(depends M3-partial)*
 
+### Stream C: Test Infrastructure
+- [ ] `m2-negative-tests` — negative tests for ALL checker modules: resolve, decl, expr, bounds, overflow — files with intentional errors that verify diagnostics are emitted `[gpt-5.4]`
+
 ### Gate
-- [ ] `m2-gate` — Memory safety tests pass; no regressions in M1
+- [ ] `m2-gate` — Memory safety tests pass; DEC-027 safety audit matrix verified; no M1 regressions
 
 ## M3 — HIR / MIR
 
-- [ ] `m3-hir-lower` — hir/lower.vl + tests `[opus]`
-- [ ] `m3-hir-desugar` — hir/desugar.vl + tests `[gpt-5.4]`
-- [ ] `m3-mir-builder` — mir/builder.vl + tests `[opus]`
-- [ ] `m3-mir-cfg` — mir/cfg.vl + tests `[opus]`
-- [ ] `m3-mir-analysis` — mir/analysis.vl + tests `[opus]`
+### Stream A: HIR
+- [ ] `m3-hir-nodes` — hir/nodes.vl — HIR node definitions `[opus]`
+- [ ] `m3-hir-lower` — hir/lower.vl — AST→HIR lowering + tests `[opus]`
+- [ ] `m3-hir-desugar` — hir/desugar.vl — desugar `??`, `or`, `for..in`, struct defaults + tests `[gpt-5.4]`
+
+### Stream B: MIR
+- [ ] `m3-mir-nodes` — mir/nodes.vl — MIR node definitions (basic blocks, SSA) `[opus]`
+- [ ] `m3-mir-builder` — mir/builder.vl — HIR→MIR builder + tests `[opus]`
+- [ ] `m3-mir-cfg` — mir/cfg.vl — control flow graph construction + tests `[opus]`
+
+### Stream C: Analysis Passes
+- [ ] `m3-mir-analysis` — mir/analysis.vl — general analysis framework `[opus]`
+- [ ] `m3-borrow` — mir/borrow.vl — shared/exclusive reference validation + tests `[opus]`
+- [ ] `m3-lifetime` — mir/lifetime.vl — arena lifetime correctness verification + tests `[opus]`
+- [ ] `m3-dce` — mir/dce.vl — dead code elimination in MIR + tests `[gpt-5.4]`
 
 ### Gate
 - [ ] `m3-gate` — HIR/MIR pipeline tests pass; no regressions
 
 ## M4 — LLVM C API Migration
 
-- [ ] `m4-ffi-core` — ffi/core.vl + ffi/types.vl + tests `[opus]`
-- [ ] `m4-ffi-llvm-bind` — ffi/llvm_bind.vl `[gpt-5.4]`
-- [ ] `m4-codegen-llvm` — codegen/llvm_api.vl + tests `[opus]`
-- [ ] `m4-codegen-migrate` — codegen/{decl,stmt,expr}.vl rewrite `[opus]`
+### Stream A: FFI Foundation
+- [ ] `m4-ffi-core` — ffi/core.vl + ffi/types.vl — FFI type system + tests `[opus]`
+- [ ] `m4-ffi-llvm-bind` — ffi/llvm_bind.vl — LLVM C API declarations (DEC-037 basic) `[gpt-5.4]`
+
+### Stream B: Codegen Migration
+- [ ] `m4-codegen-llvm` — codegen/llvm_api.vl — in-memory IR builder + tests `[opus]`
+- [ ] `m4-codegen-migrate` — codegen/{decl,stmt,expr}.vl — rewrite text→API `[opus]`
+- [ ] `m4-opt-passes` — codegen/opt.vl — LLVM optimization pipeline calls `[opus]`
+- [ ] `m4-emit-obj` — codegen/emit.vl — direct .o emission (no llc) `[gpt-5.4]`
 
 ### Gate
-- [ ] `m4-gate` — LLVM API codegen produces equivalent output to text IR
+- [ ] `m4-gate` — LLVM API codegen produces equivalent output to text IR; `-emit-llvm` works
 
 ## M5 — Async / Concurrency
 
-- [ ] `m5-async-core` — runtime/async/executor.vl + tests `[opus]`
-- [ ] `m5-channel` — runtime/async/channel.vl + tests `[opus]`
-- [ ] `m5-taskgroup` — runtime/async/taskgroup.vl + tests `[opus]`
-- [ ] `m5-select` — runtime/async/select.vl + tests `[opus]`
-- [ ] `m5-checker-async` — checker/async.vl + tests `[opus]`
+### Stream A: Async Runtime
+- [ ] `m5-async-core` — runtime/async/executor.vl — stackless coroutine state machine (DEC-020) + tests `[opus]`
+- [ ] `m5-await` — checker/async + codegen — postfix `await` keyword composing with `??` (DEC-021) + tests `[opus]`
+- [ ] `m5-executor` — runtime/async/executor_plug.vl — pluggable executor model: OS/bare-metal/WASM (DEC-024) + tests `[opus]`
+- [ ] `m5-taskgroup` — runtime/async/taskgroup.vl — structured concurrency (DEC-022) + tests `[opus]`
+- [ ] `m5-channel` — runtime/async/channel.vl — typed channels with backpressure (DEC-023) + tests `[opus]`
+- [ ] `m5-select` — runtime/async/select.vl — select multiplexing with timeout (DEC-023) + tests `[opus]`
+
+### Stream B: Threading
+- [ ] `m5-thread` — runtime/thread/thread.vl — scoped threads, join, thread builder (DEC-118) + tests `[opus]`
+- [ ] `m5-sync` — runtime/thread/sync.vl — Mutex, RwLock, Condvar, Once, Barrier (DEC-119) + tests `[opus]`
+- [ ] `m5-tls` — runtime/thread/tls.vl — thread-local storage + arena integration (DEC-120) + tests `[opus]`
+
+### Stream C: Checker & Special
+- [ ] `m5-checker-async` — checker/async.vl — async/await type checking + tests `[opus]`
+- [ ] `m5-bare-async` — runtime/async/bare_metal.vl — interrupt-driven executor (DEC-125) + tests `[opus]`
+- [ ] `m5-unwind` — runtime/panic/unwind.vl — stack unwinding: unwind/abort/halt strategies (DEC-130) + tests `[opus]`
 
 ### Gate
-- [ ] `m5-gate` — Async tests pass; structured concurrency verified
+- [ ] `m5-gate` — Async tests pass; structured concurrency verified; thread safety validated
 
 ## M6 — FFI / Security
 
-- [ ] `m6-trust-tiers` — checker/trust.vl + tests `[opus]`
-- [ ] `m6-ffi-c` — tools/bind/c_bind.vl + tests `[gpt-5.4]`
-- [ ] `m6-sandbox` — runtime/security/sandbox.vl + tests `[opus]`
-- [ ] `m6-syscall-filter` — runtime/security/seccomp.vl + tests `[opus]`
-- [ ] `m6-ipc` — runtime/ipc/ + tests `[opus]`
+### Stream A: Trust & FFI
+- [ ] `m6-trust-tiers` — checker/trust.vl — unified 4-level trust tiers with reason strings (DEC-025) + tests `[opus]`
+- [ ] `m6-ffi-safety` — ffi/safety.vl — FFI boundary safety: arena isolation, validation (DEC-037) + tests `[opus]`
+- [ ] `m6-ffi-c` — tools/bind/c_bind.vl — C header binding generator (DEC-037) + tests `[gpt-5.4]`
+- [ ] `m6-capability` — ffi/capability.vl — capability-typed FFI modules (DEC-040) + tests `[opus]`
+
+### Stream B: Security Enforcement
+- [ ] `m6-hardened` — codegen/hardening.vl — CFI, PIE, shadow stack, W^X defaults (DEC-036) + tests `[opus]`
+- [ ] `m6-syscall` — runtime/security/seccomp.vl — declarative syscall sandboxing (DEC-038) + tests `[opus]`
+- [ ] `m6-process-ffi` — runtime/security/process_ffi.vl — process-isolated FFI (DEC-039) + tests `[opus]`
+- [ ] `m6-dep-perms` — checker/dep_perms.vl — dependency permission enforcement (DEC-072) + tests `[opus]`
+- [ ] `m6-ipc` — runtime/ipc/ — inter-process communication (DEC-121) + tests `[opus]`
 
 ### Gate
-- [ ] `m6-gate` — Security features pass; FFI isolation verified
+- [ ] `m6-gate` — Security features pass; FFI isolation verified; trust tier enforcement works
 
 ## M7 — Cross-Compilation
 
-- [ ] `m7-target-x86` — codegen/target/x86_64.vl + tests `[gpt-5.4]`
-- [ ] `m7-target-arm` — codegen/target/aarch64.vl + tests `[gpt-5.4]`
-- [ ] `m7-target-wasm` — codegen/target/wasm.vl + tests `[gpt-5.4]`
-- [ ] `m7-target-avr` — codegen/target/avr.vl + tests `[opus]`
-- [ ] `m7-runtime-baremetal` — runtime/platform/bare_metal.vl + tests `[opus]`
-- [ ] `m7-runtime-wasm` — runtime/platform/wasm.vl + tests `[gpt-5.4]`
+### Stream A: Target Backends
+- [ ] `m7-target-x86` — codegen/target/x86_64.vl — x86-64 target (DEC-050) + tests `[gpt-5.4]`
+- [ ] `m7-target-arm` — codegen/target/aarch64.vl — ARM64 target (DEC-050) + tests `[gpt-5.4]`
+- [ ] `m7-target-wasm` — codegen/target/wasm.vl — WASM target (DEC-050) + tests `[gpt-5.4]`
+- [ ] `m7-target-avr` — codegen/target/avr.vl — AVR 8-bit target (DEC-050) + tests `[opus]`
+- [ ] `m7-target-riscv` — codegen/target/riscv.vl — RISC-V target (DEC-050) + tests `[gpt-5.4]`
+
+### Stream B: Data Layout & Hardware
+- [ ] `m7-data-layout` — types/layout.vl — endianness, packing, alignment control (DEC-042) + tests `[opus]`
+- [ ] `m7-mmio` — types/mmio.vl — MMIO registers, bitfield access, peripherals (DEC-043) + tests `[opus]`
+- [ ] `m7-inline-asm` — codegen/inline_asm.vl — inline assembly with Intel syntax (DEC-045) + tests `[opus]`
+- [ ] `m7-boot` — codegen/boot.vl — boot capability annotations: `@entry`, `@naked`, `@startup_prio` (DEC-046) + tests `[opus]`
+- [ ] `m7-interrupt` — codegen/interrupt.vl — interrupt vector tables: `@interrupt(VECTOR)` (DEC-047) + tests `[opus]`
+
+### Stream C: Runtime Architecture
+- [ ] `m7-allocator` — runtime/alloc/ — four-layer allocator architecture (DEC-049) + tests `[opus]`
+- [ ] `m7-stdlib-tiers` — stdlib/tier.vl — tier 0/1/2 stdlib gating per target (DEC-051) + tests `[gpt-5.4]`
+- [ ] `m7-runtime-profiles` — runtime/profile/ — OS/bare-metal/RTOS/WASM profiles (DEC-052) + tests `[opus]`
+- [ ] `m7-runtime-baremetal` — runtime/platform/bare_metal.vl — bare-metal entry, no-OS runtime (DEC-122) + tests `[opus]`
+- [ ] `m7-runtime-wasm` — runtime/platform/wasm.vl — WASM runtime + memory.grow (DEC-052) + tests `[gpt-5.4]`
+- [ ] `m7-mmuless` — runtime/safety/mmuless.vl — MPU/PMP/TrustZone/CHERI (DEC-123) + tests `[opus]`
+- [ ] `m7-multicore` — runtime/alloc/multicore.vl — multi-core embedded arena strategies (DEC-124) + tests `[opus]`
 
 ### Gate
-- [ ] `m7-gate` — Cross-compilation for x86-64, ARM64, WASM verified
+- [ ] `m7-gate` — Cross-compilation verified for x86-64, ARM64, WASM, AVR; bare-metal smoke test passes
 
 ## M8 — Toolchain
 
-- [ ] `m8-fmt` — tools/fmt/ + tests `[gpt-5.4]`
-- [ ] `m8-lint` — tools/lint/ + tests `[gpt-5.4]`
-- [ ] `m8-mod` — tools/mod/ + tests `[gpt-5.4]`
-- [ ] `m8-audit` — tools/audit/ + tests `[opus]`
-- [ ] `m8-bind` — tools/bind/ improvements + tests `[gpt-5.4]`
-- [ ] `m8-lsp` — src/lsp/ + tests `[opus]`
-- [ ] `m8-debug` — src/debug/ + tests `[opus]`
+### Stream A: Developer Tools
+- [ ] `m8-fmt` — tools/fmt/ — canonical formatter (idempotent) + tests `[gpt-5.4]`
+- [ ] `m8-lint` — tools/lint/ — linter integration + tests `[gpt-5.4]`
+- [ ] `m8-lsp` — src/lsp/ — LSP server (didOpen, completion, hover, definition) + tests `[opus]`
+- [ ] `m8-doc` — tools/doc/ — documentation generator from `#[doc]` annotations + tests `[gpt-5.4]`
+- [ ] `m8-test-runner` — tools/test/ — test runner discovering all test block types (DEC-006, DEC-013) + tests `[gpt-5.4]`
+- [ ] `m8-fuzz` — tools/fuzz/ — compiler-guided fuzzing, Fuzzable trait derivation (DEC-014) + tests `[opus]`
+- [ ] `m8-bench` — tools/bench/ — benchmark framework with `bench` blocks (DEC-055) + tests `[gpt-5.4]`
+- [ ] `m8-debug` — src/debug/ — debug info support (DEC-129 partial) + tests `[opus]`
+
+### Stream B: Module & Dependency Management
+- [ ] `m8-manifest` — tools/mod/manifest.vl — `vela.mod` manifest parsing/writing (DEC-064) + tests `[gpt-5.4]`
+- [ ] `m8-lockfile` — tools/mod/lockfile.vl — `vela.lock` deterministic lockfile (DEC-065) + tests `[gpt-5.4]`
+- [ ] `m8-version-resolve` — tools/mod/resolve.vl — MVS version resolution (DEC-066) + tests `[opus]`
+- [ ] `m8-version-range` — tools/mod/version.vl — rich version semantics, prerelease, metadata (DEC-067) + tests `[gpt-5.4]`
+- [ ] `m8-variant` — tools/mod/variant.vl — variant-aware resolution per platform (DEC-068) + tests `[opus]`
+- [ ] `m8-vendor` — tools/mod/vendor.vl — vendoring & mirroring (DEC-071) + tests `[gpt-5.4]`
+
+### Stream C: Security & Build
+- [ ] `m8-supply-chain` — tools/audit/supply_chain.vl — checksums, SLSA provenance (DEC-069) + tests `[opus]`
+- [ ] `m8-namespace` — tools/audit/namespace.vl — module namespace verification (DEC-070) + tests `[opus]`
+- [ ] `m8-audit` — tools/audit/ — security audit: trust tier enumeration (DEC-025, DEC-069) + tests `[opus]`
+- [ ] `m8-sandbox-codegen` — tools/codegen/sandbox.vl — sandboxed protoc invocation (DEC-073) + tests `[opus]`
+- [ ] `m8-bom` — tools/audit/bom.vl — BOM/SBOM generation, version catalogs (DEC-074) + tests `[gpt-5.4]`
+- [ ] `m8-kconfig` — tools/build/kconfig.vl — build-time feature selection (DEC-075) + tests `[gpt-5.4]`
+- [ ] `m8-cache` — tools/build/cache.vl — compilation caching (DEC-057) + tests `[gpt-5.4]`
+- [ ] `m8-bind` — tools/bind/ — C header + SVD binding generators (DEC-037, DEC-048) + tests `[gpt-5.4]`
+- [ ] `m8-rbe` — tools/build/rbe.vl — remote build execution + tests `[opus]`
+- [ ] `m8-source-org` — compiler source reorganization per DEC-126 LLM ergonomics `[gpt-5.4]`
 
 ### Gate
-- [ ] `m8-gate` — All tools functional; `vela fmt/lint/mod/audit` work
+- [ ] `m8-gate` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
 
 ## M9 — Stdlib Completion
 
-- [ ] `m9-collections` — stdlib/collections/ + tests `[gpt-5.4]`
-- [ ] `m9-io` — stdlib/io/ + tests `[gpt-5.4]`
-- [ ] `m9-fs` — stdlib/fs/ + tests `[gpt-5.4]`
-- [ ] `m9-net` — stdlib/net/ + tests `[gpt-5.4]`
-- [ ] `m9-json` — stdlib/encoding/json/ + tests `[gpt-5.4]`
-- [ ] `m9-protobuf` — stdlib/encoding/protobuf/ + tests `[gpt-5.4]`
-- [ ] `m9-crypto` — stdlib/crypto/ + tests `[opus]`
-- [ ] `m9-time` — stdlib/time/ + tests `[gpt-5.4]`
-- [ ] `m9-math` — stdlib/math/ + tests `[gpt-5.4]`
+### Stream A: Core Libraries
+- [ ] `m9-collections` — stdlib/collections/ — arena-backed List, Map, Set, Queue (DEC-111) + tests `[gpt-5.4]`
+- [ ] `m9-io` — stdlib/io/ — I/O interfaces, readers, writers + tests `[gpt-5.4]`
+- [ ] `m9-fs` — stdlib/fs/ — file system operations (DEC-114) + tests `[gpt-5.4]`
+- [ ] `m9-process` — stdlib/os/ — process management, environment (DEC-115) + tests `[gpt-5.4]`
+- [ ] `m9-time` — stdlib/time/ — time, duration, monotonic clock + tests `[gpt-5.4]`
+- [ ] `m9-math` — stdlib/math/ — math functions + tests `[gpt-5.4]`
+
+### Stream B: Encoding & Serialization
+- [ ] `m9-json` — stdlib/encoding/json/ — RFC 8259, roundtrip fuzz testing (ref: Go encoding/json) + tests `[gpt-5.4]`
+- [ ] `m9-toml` — stdlib/encoding/toml/ — TOML v1.0 for vela.mod (ref: Go BurntSushi/toml) + tests `[gpt-5.4]`
+- [ ] `m9-protobuf` — stdlib/encoding/protobuf/ — wire format (ref: Go protobuf) (DEC-044) + tests `[gpt-5.4]`
+- [ ] `m9-base64` — stdlib/encoding/base64/ — base64 encode/decode + tests `[gpt-5.4]`
+- [ ] `m9-hex` — stdlib/encoding/hex/ — hex encode/decode + tests `[gpt-5.4]`
+
+### Stream C: Crypto & Networking
+- [ ] `m9-crypto` — stdlib/crypto/ — SHA-256, HMAC, AES, CSPRNG (ref: FIPS/RFC) + tests `[opus]`
+- [ ] `m9-net` — stdlib/net/ — TCP/UDP, concurrent connections (ref: Go net) + tests `[gpt-5.4]`
+- [ ] `m9-ipc` — stdlib/ipc/ — pipes, sockets, shared memory (DEC-121) + tests `[opus]`
+- [ ] `m9-signal` — stdlib/os/signal/ — OS signal handling + tests `[gpt-5.4]`
+
+### Stream D: Text & Hashing
+- [ ] `m9-hash` — stdlib/hash/ — hashing functions, string interning (DEC-116) + tests `[gpt-5.4]`
+- [ ] `m9-unicode` — stdlib/unicode/ — bytes & unicode utilities (DEC-117) + tests `[gpt-5.4]`
+- [ ] `m9-embedded` — stdlib/embedded/ — HAL abstractions for STM32, etc. (DEC-043 ref) + tests `[opus]`
 
 ### Gate
-- [ ] `m9-gate` — All stdlib modules pass tests; API consistency verified
+- [ ] `m9-gate` — All stdlib modules pass tests; API consistency verified; perf within 2× of C/Go refs
 
 ## M10 — Self-Host & Verify
 
@@ -153,19 +245,49 @@
 
 ---
 
-## Summary
+## Test Strategy
+
+### Current Test Tiers (M0–M2)
+
+Stage2 tests currently operate at **parse+typecheck level only** — the compiler
+does not yet produce executable binaries from test files.
+
+| Tier | Description | Example |
+|------|-------------|---------|
+| **Parse tests** | Verify source parses without errors | `parser/decl_fn_test.vl` |
+| **Positive checker tests** | Verify well-formed code type-checks | `checker/expr_test.vl` |
+| **Negative checker tests** | Verify ill-formed code produces correct diagnostics | `checker/bounds_neg_test.vl` (planned) |
+
+**Negative tests** use `// ERROR:` comments to specify expected diagnostics.
+The test runner compiles the file and verifies each expected error is reported.
+
+### Future Tiers (M4+)
+
+Once codegen produces working binaries (M4 LLVM C API):
+
+| Tier | Description | Available From |
+|------|-------------|----------------|
+| **Runtime assertion tests** | `assert_eq`, `assert_true` in test blocks | M4 |
+| **EXPECT-based tests** | `// EXPECT: <output>` comment validation | M4 |
+| **Fuzz tests** | Compiler-guided input generation | M8 (DEC-014) |
+| **Benchmark tests** | `bench` blocks with timing | M8 (DEC-055) |
+
+### Naming Convention
+
+- `<module>_test.vl` — positive tests (should compile cleanly)
+- `<module>_neg_test.vl` — negative tests (should produce specific errors)
 
 | Milestone | Tasks | Status |
 |-----------|-------|--------|
 | M0 | 11 | ✅ Complete |
 | M1 | 12 | ✅ Complete |
-| M2 | 10 | 🔄 In progress (0/10 done) |
-| M3 | 6 | ⬜ Not started |
-| M4 | 5 | ⬜ Not started |
-| M5 | 6 | ⬜ Not started |
-| M6 | 6 | ⬜ Not started |
-| M7 | 7 | ⬜ Not started |
-| M8 | 8 | ⬜ Not started |
-| M9 | 10 | ⬜ Not started |
+| M2 | 12 | 🔄 In progress (0/12 done) |
+| M3 | 11 | ⬜ Not started |
+| M4 | 7 | ⬜ Not started |
+| M5 | 13 | ⬜ Not started |
+| M6 | 10 | ⬜ Not started |
+| M7 | 18 | ⬜ Not started |
+| M8 | 27 | ⬜ Not started |
+| M9 | 19 | ⬜ Not started |
 | M10 | 4 | ⬜ Not started |
-| **Total** | **82** | |
+| **Total** | **144** | |
