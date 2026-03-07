@@ -1,0 +1,118 @@
+// codegen/codegen.vl — Minimal LLVM IR emitter for velac2 (M0)
+// Emits textual LLVM IR to stdout. M0 handles: function definitions only.
+// Uses __decl_tag/__as_fndecl and field accessors from stage1 runtime.
+// Statement/expression emission deferred to M1.
+
+use ast { Decl, FnDecl }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// Runtime shims (from stage1 enum_codec_shims.ll)
+fn __decl_tag(d: Decl) i64
+fn __decl_payload(d: Decl) i64
+fn __as_fndecl(raw: i64) i64
+fn __fndecl_name(raw: i64) string
+fn __fndecl_has_body(raw: i64) bool
+fn __fndecl_params(raw: i64) i64
+fn __fndecl_body_block(raw: i64) i64
+fn __param_name(raw: i64) string
+fn __param_type_expr(raw: i64) i64
+fn __named_type_name(raw: i64) string
+fn __enum_tag(raw: i64) i64
+fn __enum_payload(raw: i64) i64
+fn __list_len(list: i64) i64
+fn __list_get(list: i64, index: i64) i64
+
+pub struct Emitter {
+    target_triple: string
+    lb: string
+    rb: string
+
+    pub fn new(emit_tests: bool) Emitter {
+        return Emitter{
+            target_triple: "arm64-apple-macosx14.0.0",
+            lb: r"{",
+            rb: r"}",
+        }
+    }
+
+    pub fn emit_file(self: &mut Emitter, filename: string, decls: &List<Decl>) string {
+        println("; velac2 output")
+        println("source_filename = \"{filename}\"")
+        println("target triple = \"{self.target_triple}\"")
+        println("")
+
+        for i in 0..decls.len() {
+            const decl = decls[i]
+            self.emit_decl(decl)
+        }
+        return ""
+    }
+
+    fn emit_decl(self: &mut Emitter, decl: Decl) void {
+        const tag = __decl_tag(decl)
+        if tag == 0 {
+            const fd_raw = __as_fndecl(__decl_payload(decl))
+            self.emit_fn(fd_raw)
+        }
+    }
+
+    fn emit_fn(self: &mut Emitter, fd_raw: i64) void {
+        const has_body = __fndecl_has_body(fd_raw)
+        if not has_body { return }
+
+        const name = __fndecl_name(fd_raw)
+        const params_raw = __fndecl_params(fd_raw)
+        const param_count = __list_len(params_raw)
+
+        // Build parameter list
+        var params_str = ""
+        for i in 0..param_count {
+            const p_raw = __list_get(params_raw, i)
+            const p_name = __param_name(p_raw)
+            const p_type_raw = __param_type_expr(p_raw)
+            const p_type_tag = __enum_tag(p_type_raw)
+            var p_ll_type = "i64"
+            if p_type_tag == 0 {
+                const type_name = __named_type_name(__enum_payload(p_type_raw))
+                p_ll_type = self.vela_type_to_llvm(type_name)
+            }
+            if i > 0 {
+                params_str = "{params_str}, "
+            }
+            params_str = "{params_str}{p_ll_type} %{p_name}"
+        }
+
+        // Determine return type (M0: main→i64, others→i64)
+        if name == "main" {
+            println("define i64 @main({params_str}) {self.lb}")
+            println("entry:")
+            println("  ret i64 0")
+            println("{self.rb}")
+            println("")
+        } else {
+            println("define i64 @{name}({params_str}) {self.lb}")
+            println("entry:")
+            println("  ret i64 0")
+            println("{self.rb}")
+            println("")
+        }
+    }
+
+    fn vela_type_to_llvm(self: &Emitter, name: string) string {
+        if name == "void" { return "void" }
+        if name == "bool" { return "i1" }
+        if name == "i8" { return "i8" }
+        if name == "u8" { return "i8" }
+        if name == "i16" { return "i16" }
+        if name == "u16" { return "i16" }
+        if name == "i32" { return "i32" }
+        if name == "u32" { return "i32" }
+        if name == "i64" { return "i64" }
+        if name == "u64" { return "i64" }
+        if name == "f32" { return "float" }
+        if name == "f64" { return "double" }
+        return "i64"
+    }
+}

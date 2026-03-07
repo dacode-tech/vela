@@ -1,0 +1,97 @@
+// main.vl — CLI driver for velac2 (M0 bootstrap shell)
+// Reads a .vl file, parses it, and emits LLVM IR to stdout.
+// Follows stage1's proven pattern: libc I/O, pipeline phases.
+
+use parser { Parser }
+use codegen { Emitter }
+use ast { Decl }
+
+// External runtime/libc declarations
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(index: i32) &u8
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __libc_strlen(s: &u8) u64
+fn __libc_exit(code: i32) void
+fn __vela_page_alloc(size: u64) &u8
+
+fn eprintln(s: string) void
+fn println(s: string) void
+fn print(s: string) void
+
+fn main() void {
+    const argc = __vela_get_argc()
+    if argc < 2 {
+        eprintln("velac2: error: no input file specified")
+        eprintln("Usage: velac2 <input.vl>")
+        __libc_exit(1)
+    }
+
+    // Read input filename from argv[1]
+    const path_cstr = __vela_get_arg_cstr(1)
+    const path_len = __libc_strlen(path_cstr)
+    const path = string{ ptr: path_cstr, len: path_len }
+
+    // Open file
+    const fd = __libc_open(path_cstr, 0, 0)
+    if fd < 0 {
+        eprintln("velac2: error: could not open file: {path}")
+        __libc_exit(1)
+    }
+
+    // Get file size
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+
+    if size <= 0 {
+        eprintln("velac2: error: empty or unreadable file")
+        __libc_close(fd)
+        __libc_exit(1)
+    }
+
+    // Allocate buffer
+    const buf = __vela_page_alloc(u64(size + 1))
+    if buf == 0 {
+        eprintln("velac2: error: out of memory")
+        __libc_close(fd)
+        __libc_exit(1)
+    }
+
+    // Read contents
+    const bytes_read = __libc_read(fd, buf, u64(size))
+    __libc_close(fd)
+
+    if bytes_read < 0 {
+        eprintln("velac2: error: failed to read file")
+        __libc_exit(1)
+    }
+
+    *(buf + u64(bytes_read)) = 0
+
+    const source = string{ ptr: buf, len: u64(bytes_read) }
+
+    // Phase 1: Parse
+    eprintln("velac2: [1/2] parsing...")
+    var parser = Parser.new(source, path)
+    var decls = List<Decl>.new()
+    parser.parse_file(path, &mut decls)
+
+    if parser.error_count() > 0 {
+        eprintln("velac2: parse failed")
+        __libc_exit(1)
+    }
+
+    if decls.len() == 0 {
+        eprintln("velac2: warning: no declarations found")
+    }
+
+    // Phase 2: Emit LLVM IR (no type checking in M0)
+    eprintln("velac2: [2/2] emitting IR...")
+    var emitter = Emitter.new(false)
+    const ir = emitter.emit_file(parser.filename_ref(), &decls)
+
+    eprintln("velac2: done")
+    const _ir_unused = ir
+}

@@ -1,0 +1,446 @@
+// ast/ast.vl — Abstract Syntax Tree nodes for velac2
+// Defines all Subset 1 AST constructs. Nearly identical to stage1's AST
+// to ensure correct parsing of all Vela code compiled by stage2.
+
+use token { Pos, TokenKind }
+
+// ============================================================
+// Top-level file
+// ============================================================
+
+pub struct File {
+    filename: string
+    decls: List<Decl>
+}
+
+// ============================================================
+// Type expressions
+// ============================================================
+
+pub enum TypeExpr {
+    Named(NamedTypeExpr)
+    Generic(GenericTypeExpr)
+    Ref(RefTypeExpr)
+    Slice(SliceTypeExpr)
+    Array(ArrayTypeExpr)
+    Func(FuncTypeExpr)
+    Infer
+}
+
+pub struct NamedTypeExpr {
+    name: string
+    pos: Pos
+}
+
+pub struct GenericTypeExpr {
+    name: string
+    pos: Pos
+    type_args: List<TypeExpr>
+}
+
+pub struct RefTypeExpr {
+    pos: Pos
+    mutable: bool
+    elem: TypeExpr
+}
+
+pub struct SliceTypeExpr {
+    pos: Pos
+    elem: TypeExpr
+}
+
+pub struct ArrayTypeExpr {
+    pos: Pos
+    size: Expr
+    elem: TypeExpr
+}
+
+pub struct FuncTypeExpr {
+    pos: Pos
+    params: List<TypeExpr>
+    ret: TypeExpr
+}
+
+// ============================================================
+// Declarations
+// ============================================================
+
+pub enum Decl {
+    Fn(FnDecl)
+    Struct(StructDecl)
+    Enum(EnumDecl)
+    Impl(ImplDecl)
+    Trait(TraitDecl)
+    Use(UseDecl)
+    Test(TestDecl)
+    TypeAlias(TypeAliasDecl)
+}
+
+pub struct FnDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    type_params: List<TypeParam>
+    params: List<Param>
+    ret_type: Option<TypeExpr>
+    where_clauses: List<WhereClause>
+    has_body: bool
+    body_block: Block
+    body: Option<Block>
+    effect: Option<string>
+}
+
+pub struct TypeParam {
+    name: string
+    pos: Pos
+    bounds: List<TypeExpr>
+}
+
+pub struct WhereClause {
+    type_name: string
+    pos: Pos
+    bounds: List<TypeExpr>
+}
+
+pub struct Param {
+    name: string
+    pos: Pos
+    type_expr: TypeExpr
+    default_value: Option<Expr>
+}
+
+pub struct StructDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    type_params: List<TypeParam>
+    fields: List<FieldDecl>
+    methods: List<FnDecl>
+    embeds: List<TypeExpr>
+}
+
+pub struct FieldDecl {
+    name: string
+    pos: Pos
+    type_expr: TypeExpr
+    default_value: Option<Expr>
+}
+
+pub struct EnumDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    type_params: List<TypeParam>
+    variants: List<VariantDecl>
+}
+
+pub struct VariantDecl {
+    name: string
+    pos: Pos
+    types: List<TypeExpr>
+}
+
+pub struct ImplDecl {
+    pos: Pos
+    trait_name: Option<string>
+    type_name: string
+    type_params: List<TypeParam>
+    where_clauses: List<WhereClause>
+    methods: List<FnDecl>
+}
+
+pub struct TraitDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    type_params: List<TypeParam>
+    methods: List<FnDecl>
+    where_clauses: List<WhereClause>
+}
+
+pub struct UseDecl {
+    pos: Pos
+    path: List<string>
+    names: List<string>
+}
+
+pub struct TestDecl {
+    pos: Pos
+    description: string
+    body: Block
+}
+
+pub struct TypeAliasDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    type_params: List<TypeParam>
+    type_expr: TypeExpr
+}
+
+// ============================================================
+// Statements
+// ============================================================
+
+pub enum Stmt {
+    Expr(ExprStmt)
+    Return(ReturnStmt)
+    Assign(AssignStmt)
+    VarDecl(VarDeclStmt)
+    ConstDecl(ConstDeclStmt)
+    For(ForStmt)
+    Break(BreakStmt)
+    Continue(ContinueStmt)
+    Defer(DeferStmt)
+    Errdefer(ErrdeferStmt)
+}
+
+pub struct ExprStmt {
+    expr: Expr
+}
+
+pub struct ReturnStmt {
+    pos: Pos
+    value: Option<Expr>
+}
+
+pub struct AssignStmt {
+    target: Expr
+    op: TokenKind
+    op_pos: Pos
+    value: Expr
+}
+
+pub struct VarDeclStmt {
+    pos: Pos
+    name: string
+    type_expr: Option<TypeExpr>
+    value: Option<Expr>
+}
+
+pub struct ConstDeclStmt {
+    pos: Pos
+    name: string
+    type_expr: Option<TypeExpr>
+    value: Expr
+}
+
+pub struct ForStmt {
+    pos: Pos
+    iter: Option<ForIter>
+    range: Option<ForRange>
+    cond: Option<Expr>
+    body: Block
+}
+
+pub struct ForIter {
+    name: string
+    pos: Pos
+    expr: Expr
+}
+
+pub struct ForRange {
+    name: string
+    pos: Pos
+    start: Expr
+    end: Expr
+    inclusive: bool
+}
+
+pub struct BreakStmt {
+    pos: Pos
+}
+
+pub struct ContinueStmt {
+    pos: Pos
+}
+
+pub struct DeferStmt {
+    pos: Pos
+    call: Expr
+}
+
+pub struct ErrdeferStmt {
+    pos: Pos
+    call: Expr
+}
+
+// ============================================================
+// Expressions
+// ============================================================
+
+pub enum Expr {
+    Ident(IdentExpr)
+    IntLit(IntLitExpr)
+    FloatLit(FloatLitExpr)
+    StringLit(StringLitExpr)
+    BoolLit(BoolLitExpr)
+    Binary(BinaryExpr)
+    Unary(UnaryExpr)
+    Call(CallExpr)
+    Field(FieldExpr)
+    Index(IndexExpr)
+    Slice(SliceExpr)
+    Propagate(PropagateExpr)
+    Fallback(FallbackExpr)
+    StructLiteral(StructLitExpr)
+    ArrayLiteral(ArrayLitExpr)
+    If(IfExpr)
+    Match(MatchExpr)
+    Block(Block)
+    Range(RangeExpr)
+    Closure(ClosureExpr)
+    Spread(SpreadExpr)
+}
+
+pub struct IdentExpr {
+    name: string
+    pos: Pos
+}
+
+pub struct IntLitExpr {
+    value: string
+    pos: Pos
+}
+
+pub struct FloatLitExpr {
+    value: string
+    pos: Pos
+}
+
+pub struct StringLitExpr {
+    value: string
+    pos: Pos
+    raw: bool
+    multiline: bool
+}
+
+pub struct BoolLitExpr {
+    value: bool
+    pos: Pos
+}
+
+pub struct BinaryExpr {
+    left: Expr
+    op: TokenKind
+    op_pos: Pos
+    right: Expr
+}
+
+pub struct UnaryExpr {
+    op: TokenKind
+    op_pos: Pos
+    x: Expr
+}
+
+pub struct CallExpr {
+    func: Expr
+    lp_pos: Pos
+    args: List<Expr>
+    rp_pos: Pos
+    type_args: List<TypeExpr>
+}
+
+pub struct FieldExpr {
+    x: Expr
+    field: string
+    dot_pos: Pos
+}
+
+pub struct IndexExpr {
+    x: Expr
+    lb_pos: Pos
+    index: Expr
+    rb_pos: Pos
+}
+
+pub struct SliceExpr {
+    x: Expr
+    lb_pos: Pos
+    low: Option<Expr>
+    high: Option<Expr>
+    rb_pos: Pos
+}
+
+pub struct PropagateExpr {
+    x: Expr
+    pos: Pos
+}
+
+pub struct FallbackExpr {
+    x: Expr
+    op_pos: Pos
+    is_or: bool
+    default: Expr
+}
+
+pub struct StructLitExpr {
+    type_name: string
+    type_pos: Pos
+    lb_pos: Pos
+    fields: List<FieldInit>
+    spread: Option<Expr>
+    rb_pos: Pos
+}
+
+pub struct FieldInit {
+    name: string
+    pos: Pos
+    value: Expr
+}
+
+pub struct ArrayLitExpr {
+    lb_pos: Pos
+    elems: List<Expr>
+    rb_pos: Pos
+}
+
+pub struct IfExpr {
+    pos: Pos
+    cond: Expr
+    then_block: Block
+    else_branch: Option<Expr>
+}
+
+pub struct MatchExpr {
+    pos: Pos
+    subject: Expr
+    arms: List<MatchArm>
+}
+
+pub struct MatchArm {
+    pattern: Expr
+    arrow_pos: Pos
+    body: Expr
+}
+
+pub struct Block {
+    lb_pos: Pos
+    stmts: List<Stmt>
+    rb_pos: Pos
+}
+
+pub struct RangeExpr {
+    start: Expr
+    pos: Pos
+    inclusive: bool
+    end: Expr
+}
+
+pub struct ClosureExpr {
+    pos: Pos
+    params: List<ClosureParam>
+    ret_type: Option<TypeExpr>
+    body: Expr
+}
+
+pub struct ClosureParam {
+    name: string
+    pos: Pos
+    type_expr: Option<TypeExpr>
+}
+
+pub struct SpreadExpr {
+    pos: Pos
+    x: Expr
+}

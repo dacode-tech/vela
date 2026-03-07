@@ -147,38 +147,95 @@ pub struct Token {
 
 // keyword_lookup returns the keyword TokenKind for a given identifier,
 // or Ident if it is not a keyword.
+// NOTE: velac1 compiles string == as pointer equality, so we must compare bytes.
 pub fn keyword_lookup(name: string) TokenKind {
-    if name == "fn" { return TokenKind.KwFn }
-    if name == "const" { return TokenKind.KwConst }
-    if name == "var" { return TokenKind.KwVar }
-    if name == "struct" { return TokenKind.KwStruct }
-    if name == "enum" { return TokenKind.KwEnum }
-    if name == "pub" { return TokenKind.KwPub }
-    if name == "return" { return TokenKind.KwReturn }
-    if name == "if" { return TokenKind.KwIf }
-    if name == "else" { return TokenKind.KwElse }
-    if name == "match" { return TokenKind.KwMatch }
-    if name == "for" { return TokenKind.KwFor }
-    if name == "while" { return TokenKind.KwWhile }
-    if name == "in" { return TokenKind.KwIn }
-    if name == "break" { return TokenKind.KwBreak }
-    if name == "continue" { return TokenKind.KwContinue }
-    if name == "defer" { return TokenKind.KwDefer }
-    if name == "use" { return TokenKind.KwUse }
-    if name == "and" { return TokenKind.KwAnd }
-    if name == "or" { return TokenKind.KwOr }
-    if name == "not" { return TokenKind.KwNot }
-    if name == "true" { return TokenKind.KwTrue }
-    if name == "false" { return TokenKind.KwFalse }
-    if name == "undefined" { return TokenKind.KwUndefined }
-    if name == "mut" { return TokenKind.KwMut }
-    if name == "impl" { return TokenKind.KwImpl }
-    if name == "errdefer" { return TokenKind.KwErrdefer }
-    if name == "test" { return TokenKind.KwTest }
-    if name == "trait" { return TokenKind.KwTrait }
-    if name == "self" { return TokenKind.KwSelf }
-    if name == "type" { return TokenKind.KwType }
-    if name == "where" { return TokenKind.KwWhere }
+    const len = name.len()
+    if len == 2 {
+        const c0 = name.byte_at(0)
+        const c1 = name.byte_at(1)
+        if c0 == 102 and c1 == 110 { return TokenKind.KwFn }       // fn
+        if c0 == 105 and c1 == 102 { return TokenKind.KwIf }       // if
+        if c0 == 105 and c1 == 110 { return TokenKind.KwIn }       // in
+        if c0 == 111 and c1 == 114 { return TokenKind.KwOr }       // or
+    }
+    if len == 3 {
+        const c0 = name.byte_at(0)
+        const c1 = name.byte_at(1)
+        const c2 = name.byte_at(2)
+        if c0 == 118 and c1 == 97 and c2 == 114 { return TokenKind.KwVar }     // var
+        if c0 == 112 and c1 == 117 and c2 == 98 { return TokenKind.KwPub }     // pub
+        if c0 == 117 and c1 == 115 and c2 == 101 { return TokenKind.KwUse }    // use
+        if c0 == 97 and c1 == 110 and c2 == 100 { return TokenKind.KwAnd }     // and
+        if c0 == 110 and c1 == 111 and c2 == 116 { return TokenKind.KwNot }    // not
+        if c0 == 109 and c1 == 117 and c2 == 116 { return TokenKind.KwMut }    // mut
+        if c0 == 102 and c1 == 111 and c2 == 114 { return TokenKind.KwFor }    // for
+    }
+    if len == 4 {
+        const c0 = name.byte_at(0)
+        const c1 = name.byte_at(1)
+        const c2 = name.byte_at(2)
+        const c3 = name.byte_at(3)
+        if c0 == 101 and c1 == 108 and c2 == 115 and c3 == 101 { return TokenKind.KwElse }     // else
+        if c0 == 101 and c1 == 110 and c2 == 117 and c3 == 109 { return TokenKind.KwEnum }     // enum
+        if c0 == 116 and c1 == 114 and c2 == 117 and c3 == 101 { return TokenKind.KwTrue }     // true
+        if c0 == 115 and c1 == 101 and c2 == 108 and c3 == 102 { return TokenKind.KwSelf }     // self
+        if c0 == 116 and c1 == 101 and c2 == 115 and c3 == 116 { return TokenKind.KwTest }     // test
+        if c0 == 116 and c1 == 121 and c2 == 112 and c3 == 101 { return TokenKind.KwType }     // type
+        if c0 == 105 and c1 == 109 and c2 == 112 and c3 == 108 { return TokenKind.KwImpl }     // impl
+        if c0 == 118 and c1 == 111 and c2 == 105 and c3 == 100 { return TokenKind.Ident }      // void (not a keyword)
+    }
+    if len == 5 {
+        const c0 = name.byte_at(0)
+        const c1 = name.byte_at(1)
+        const c2 = name.byte_at(2)
+        const c3 = name.byte_at(3)
+        const c4 = name.byte_at(4)
+        if c0 == 99 and c1 == 111 and c2 == 110 and c3 == 115 and c4 == 116 { return TokenKind.KwConst }   // const
+        if c0 == 119 and c1 == 104 and c2 == 105 and c3 == 108 and c4 == 101 { return TokenKind.KwWhile }   // while
+        if c0 == 98 and c1 == 114 and c2 == 101 and c3 == 97 and c4 == 107 { return TokenKind.KwBreak }     // break
+        if c0 == 102 and c1 == 97 and c2 == 108 and c3 == 115 and c4 == 101 { return TokenKind.KwFalse }    // false
+        if c0 == 109 and c1 == 97 and c2 == 116 and c3 == 99 and c4 == 104 { return TokenKind.KwMatch }     // match
+        if c0 == 116 and c1 == 114 and c2 == 97 and c3 == 105 and c4 == 116 { return TokenKind.KwTrait }    // trait
+        if c0 == 119 and c1 == 104 and c2 == 101 and c3 == 114 and c4 == 101 { return TokenKind.KwWhere }   // where
+        if c0 == 100 and c1 == 101 and c2 == 102 and c3 == 101 and c4 == 114 { return TokenKind.KwDefer }   // defer
+    }
+    if len == 6 {
+        const c0 = name.byte_at(0)
+        const c1 = name.byte_at(1)
+        const c2 = name.byte_at(2)
+        const c3 = name.byte_at(3)
+        const c4 = name.byte_at(4)
+        const c5 = name.byte_at(5)
+        if c0 == 114 and c1 == 101 and c2 == 116 and c3 == 117 and c4 == 114 and c5 == 110 { return TokenKind.KwReturn }    // return
+        if c0 == 115 and c1 == 116 and c2 == 114 and c3 == 117 and c4 == 99 and c5 == 116 { return TokenKind.KwStruct }     // struct
+    }
+    if len == 8 {
+        const c0 = name.byte_at(0)
+        const c1 = name.byte_at(1)
+        const c2 = name.byte_at(2)
+        const c3 = name.byte_at(3)
+        const c4 = name.byte_at(4)
+        const c5 = name.byte_at(5)
+        const c6 = name.byte_at(6)
+        const c7 = name.byte_at(7)
+        if c0 == 99 and c1 == 111 and c2 == 110 and c3 == 116 and c4 == 105 and c5 == 110 and c6 == 117 and c7 == 101 { return TokenKind.KwContinue }   // continue
+        if c0 == 101 and c1 == 114 and c2 == 114 and c3 == 100 and c4 == 101 and c5 == 102 and c6 == 101 and c7 == 114 { return TokenKind.KwErrdefer }   // errdefer
+    }
+    if len == 9 {
+        const c0 = name.byte_at(0)
+        // undefined
+        if c0 == 117 {
+            const c1 = name.byte_at(1)
+            const c2 = name.byte_at(2)
+            const c3 = name.byte_at(3)
+            const c4 = name.byte_at(4)
+            const c5 = name.byte_at(5)
+            const c6 = name.byte_at(6)
+            const c7 = name.byte_at(7)
+            const c8 = name.byte_at(8)
+            if c1 == 110 and c2 == 100 and c3 == 101 and c4 == 102 and c5 == 105 and c6 == 110 and c7 == 101 and c8 == 100 { return TokenKind.KwUndefined }
+        }
+    }
     return TokenKind.Ident
 }
 

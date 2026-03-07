@@ -1,0 +1,528 @@
+// parser/parser.vl — Parser for velac2 (M0: bootstrap shell)
+// Parses token stream into AST. M0 supports: fn declarations, basic
+// statements (return, var, const), and core expression parsing.
+// Additional declarations (struct, enum, impl, trait) added in M1.
+
+use token { Token, TokenKind, Pos, token_name }
+use ast {
+    File, Decl, FnDecl, TypeParam, WhereClause, Param, Block,
+    TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr,
+    Stmt, ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    Expr, IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr,
+}
+use lexer { Lexer }
+
+fn eprintln(s: string) void
+
+pub struct Parser {
+    tokens: List<Token>
+    pos: u64
+    errors: List<string>
+    num_errors: u32
+    filename: string
+    step_budget: u64
+    steps: u64
+
+    pub fn new(source: string, filename: string) Parser {
+        var lex = Lexer.new(source, filename)
+        const tokens = lex.tokenize()
+        return Parser{
+            tokens: tokens,
+            pos: 0,
+            errors: List<string>.new(),
+            num_errors: 0,
+            filename: filename,
+            step_budget: 200000,
+            steps: 0,
+        }
+    }
+
+    fn cur(self: &Parser) Token {
+        if self.pos >= self.tokens.len() {
+            return Token.eof(Pos.unknown())
+        }
+        return self.tokens[self.pos]
+    }
+
+    fn cur_kind(self: &Parser) TokenKind {
+        return self.cur().kind
+    }
+
+    fn cur_pos(self: &Parser) Pos {
+        return self.cur().pos
+    }
+
+    fn peek(self: &Parser) Token {
+        var p = self.pos + 1
+        for p < self.tokens.len() {
+            const t = self.tokens[p]
+            if t.kind != TokenKind.Newline {
+                return t
+            }
+            p += 1
+        }
+        return Token.eof(Pos.unknown())
+    }
+
+    fn advance(self: &mut Parser) Token {
+        const t = self.cur()
+        if self.pos < self.tokens.len() {
+            self.pos += 1
+        }
+        self.steps += 1
+        return t
+    }
+
+    fn advance_pos(self: &mut Parser) Pos {
+        return self.advance().pos
+    }
+
+    fn advance_lexeme(self: &mut Parser) string {
+        return self.advance().lexeme
+    }
+
+    fn check(self: &Parser, kind: TokenKind) bool {
+        return self.cur_kind() == kind
+    }
+
+    fn expect(self: &mut Parser, kind: TokenKind) Token {
+        if self.cur_kind() == kind {
+            return self.advance()
+        }
+        self.error(self.cur_pos(), "expected {token_name(kind)}, got {token_name(self.cur_kind())}")
+        return self.advance()
+    }
+
+    fn expect_pos(self: &mut Parser, kind: TokenKind) Pos {
+        return self.expect(kind).pos
+    }
+
+    fn expect_lexeme(self: &mut Parser, kind: TokenKind) string {
+        return self.expect(kind).lexeme
+    }
+
+    fn skip_newlines(self: &mut Parser) void {
+        for self.cur_kind() == TokenKind.Newline {
+            self.advance()
+        }
+    }
+
+    fn expect_newline(self: &mut Parser) void {
+        if self.check(TokenKind.Newline) or self.check(TokenKind.EOF) or self.check(TokenKind.RBrace) {
+            if self.check(TokenKind.Newline) {
+                self.advance()
+            }
+            return
+        }
+        self.error(self.cur_pos(), "expected newline or }, got {token_name(self.cur_kind())}")
+    }
+
+    fn at_end(self: &Parser) bool {
+        return self.cur_kind() == TokenKind.EOF
+    }
+
+    fn error(self: &mut Parser, pos: Pos, msg: string) void {
+        self.num_errors += 1
+        const formatted = "{pos.format()}: error: {msg}"
+        self.errors.push(formatted)
+        eprintln(formatted)
+    }
+
+    pub fn error_count(self: &Parser) u32 {
+        return self.num_errors
+    }
+
+    pub fn get_errors(self: &Parser) List<string> {
+        return self.errors
+    }
+
+    pub fn token_count(self: &Parser) u64 {
+        return self.tokens.len()
+    }
+
+    pub fn pos_value(self: &Parser) u64 {
+        return self.pos
+    }
+
+    pub fn filename_ref(self: &Parser) string {
+        return self.filename
+    }
+
+    // ============================================================
+    // Top-level parsing
+    // ============================================================
+
+    pub fn parse_file(self: &mut Parser, filename: string, decls: &mut List<Decl>) void {
+        for not self.at_end() and self.steps < self.step_budget {
+            self.skip_newlines()
+            if self.at_end() { break }
+            const prev_pos = self.pos
+            const decl = self.parse_decl()
+            decls.push(decl)
+            if self.pos == prev_pos {
+                self.advance()
+            }
+            if self.num_errors > 256 { break }
+        }
+    }
+
+    fn parse_decl(self: &mut Parser) Decl {
+        var is_pub = false
+        if self.check(TokenKind.KwPub) {
+            is_pub = true
+            self.advance()
+        }
+        if self.check(TokenKind.KwFn) {
+            return Decl.Fn(self.parse_fn_decl(is_pub))
+        }
+        self.error(self.cur_pos(), "expected declaration, got {token_name(self.cur_kind())}")
+        self.advance()
+        // Return a placeholder function declaration
+        return Decl.Fn(FnDecl{
+            is_pub: false, pos: self.cur_pos(), name: "<error>",
+            type_params: List<TypeParam>.new(), params: List<Param>.new(),
+            ret_type: Option<TypeExpr>.None, where_clauses: List<WhereClause>.new(),
+            has_body: false, body_block: Block{ lb_pos: Pos.unknown(), stmts: List<Stmt>.new(), rb_pos: Pos.unknown() },
+            body: Option<Block>.None, effect: Option<string>.None,
+        })
+    }
+
+    fn parse_fn_decl(self: &mut Parser, is_pub: bool) FnDecl {
+        const fn_pos = self.expect_pos(TokenKind.KwFn)
+        var name = "<error>"
+        if self.check(TokenKind.Ident) {
+            name = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected function name")
+        }
+
+        var type_params = List<TypeParam>.new()
+
+        self.expect(TokenKind.LParen)
+        const params = self.parse_params()
+        if self.check(TokenKind.RParen) {
+            self.advance()
+        }
+
+        var ret_type = Option<TypeExpr>.None
+        if not self.check(TokenKind.LBrace) and not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) {
+            ret_type = Option<TypeExpr>.Some(self.parse_type())
+        }
+
+        var where_clauses = List<WhereClause>.new()
+        self.skip_newlines()
+
+        var has_body = false
+        var body = Option<Block>.None
+        var body_block = Block{ lb_pos: Pos.unknown(), stmts: List<Stmt>.new(), rb_pos: Pos.unknown() }
+        if self.check(TokenKind.LBrace) {
+            body_block = self.parse_block()
+            has_body = true
+            body = Option<Block>.Some(body_block)
+        }
+
+        return FnDecl{
+            is_pub: is_pub, pos: fn_pos, name: name,
+            type_params: type_params, params: params,
+            ret_type: ret_type, where_clauses: where_clauses,
+            has_body: has_body, body_block: body_block,
+            body: body, effect: Option<string>.None,
+        }
+    }
+
+    fn parse_params(self: &mut Parser) List<Param> {
+        var params = List<Param>.new()
+        for not self.check(TokenKind.RParen) and not self.at_end() {
+            if params.len() > 0 {
+                self.expect(TokenKind.Comma)
+            }
+            const name_pos = self.cur_pos()
+            const name = self.expect_lexeme(TokenKind.Ident)
+            self.expect(TokenKind.Colon)
+            const type_expr = self.parse_type()
+            params.push(Param{
+                name: name, pos: name_pos, type_expr: type_expr,
+                default_value: Option<Expr>.None,
+            })
+        }
+        return params
+    }
+
+    fn parse_block(self: &mut Parser) Block {
+        const lb = self.expect_pos(TokenKind.LBrace)
+        var stmts = List<Stmt>.new()
+        var budget: u32 = 5000
+        for not self.check(TokenKind.RBrace) and not self.at_end() and budget > 0 {
+            self.skip_newlines()
+            if self.check(TokenKind.RBrace) or self.at_end() { break }
+            const prev_pos = self.pos
+            stmts.push(self.parse_stmt())
+            if self.pos == prev_pos {
+                self.advance()
+            }
+            budget -= 1
+        }
+        const rb = self.expect_pos(TokenKind.RBrace)
+        return Block{ lb_pos: lb, stmts: stmts, rb_pos: rb }
+    }
+
+    // ============================================================
+    // Type parsing
+    // ============================================================
+
+    fn parse_type(self: &mut Parser) TypeExpr {
+        if self.check(TokenKind.Amp) {
+            const amp_pos = self.advance_pos()
+            var mutable = false
+            if self.check(TokenKind.KwMut) {
+                mutable = true
+                self.advance()
+            }
+            const elem = self.parse_type()
+            return TypeExpr.Ref(RefTypeExpr{ pos: amp_pos, mutable: mutable, elem: elem })
+        }
+        if self.check(TokenKind.LBracket) {
+            const lb_pos = self.advance_pos()
+            const elem = self.parse_type()
+            self.expect(TokenKind.RBracket)
+            return TypeExpr.Slice(SliceTypeExpr{ pos: lb_pos, elem: elem })
+        }
+        if self.check(TokenKind.Ident) {
+            const name_pos = self.cur_pos()
+            const name = self.advance_lexeme()
+            if self.check(TokenKind.Lt) {
+                self.advance()
+                var type_args = List<TypeExpr>.new()
+                for not self.check(TokenKind.Gt) and not self.at_end() {
+                    if type_args.len() > 0 {
+                        self.expect(TokenKind.Comma)
+                    }
+                    type_args.push(self.parse_type())
+                }
+                self.expect(TokenKind.Gt)
+                return TypeExpr.Generic(GenericTypeExpr{ name: name, pos: name_pos, type_args: type_args })
+            }
+            return TypeExpr.Named(NamedTypeExpr{ name: name, pos: name_pos })
+        }
+        self.error(self.cur_pos(), "expected type, got {token_name(self.cur_kind())}")
+        return TypeExpr.Named(NamedTypeExpr{ name: "<error>", pos: self.cur_pos() })
+    }
+
+    // ============================================================
+    // Statement parsing
+    // ============================================================
+
+    fn parse_stmt(self: &mut Parser) Stmt {
+        if self.check(TokenKind.KwReturn) {
+            return self.parse_return_stmt()
+        }
+        if self.check(TokenKind.KwVar) {
+            return self.parse_var_decl()
+        }
+        if self.check(TokenKind.KwConst) {
+            return self.parse_const_decl()
+        }
+        return self.parse_expr_or_assign()
+    }
+
+    fn parse_return_stmt(self: &mut Parser) Stmt {
+        const pos = self.expect_pos(TokenKind.KwReturn)
+        var val = Option<Expr>.None
+        if not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.check(TokenKind.EOF) {
+            val = Option<Expr>.Some(self.parse_expr())
+        }
+        self.expect_newline()
+        return Stmt.Return(ReturnStmt{ pos: pos, value: val })
+    }
+
+    fn parse_var_decl(self: &mut Parser) Stmt {
+        const pos = self.expect_pos(TokenKind.KwVar)
+        const name = self.expect_lexeme(TokenKind.Ident)
+        var typ = Option<TypeExpr>.None
+        if self.check(TokenKind.Colon) {
+            self.advance()
+            typ = Option<TypeExpr>.Some(self.parse_type())
+        }
+        var val = Option<Expr>.None
+        if self.check(TokenKind.Assign) {
+            self.advance()
+            val = Option<Expr>.Some(self.parse_expr())
+        }
+        self.expect_newline()
+        return Stmt.VarDecl(VarDeclStmt{ pos: pos, name: name, type_expr: typ, value: val })
+    }
+
+    fn parse_const_decl(self: &mut Parser) Stmt {
+        const pos = self.expect_pos(TokenKind.KwConst)
+        const name = self.expect_lexeme(TokenKind.Ident)
+        var typ = Option<TypeExpr>.None
+        if self.check(TokenKind.Colon) {
+            self.advance()
+            typ = Option<TypeExpr>.Some(self.parse_type())
+        }
+        self.expect(TokenKind.Assign)
+        const val = self.parse_expr()
+        self.expect_newline()
+        return Stmt.ConstDecl(ConstDeclStmt{ pos: pos, name: name, type_expr: typ, value: val })
+    }
+
+    fn parse_expr_or_assign(self: &mut Parser) Stmt {
+        const expr = self.parse_expr()
+        if self.check(TokenKind.Assign) or self.check(TokenKind.PlusEq) or self.check(TokenKind.MinusEq) or self.check(TokenKind.StarEq) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const rhs = self.parse_expr()
+            self.expect_newline()
+            return Stmt.Assign(AssignStmt{ target: expr, op: op, op_pos: op_pos, value: rhs })
+        }
+        self.expect_newline()
+        return Stmt.Expr(ExprStmt{ expr: expr })
+    }
+
+    // ============================================================
+    // Expression parsing (precedence climbing)
+    // ============================================================
+
+    fn parse_expr(self: &mut Parser) Expr {
+        return self.parse_or_expr()
+    }
+
+    fn parse_or_expr(self: &mut Parser) Expr {
+        var left = self.parse_and_expr()
+        for self.check(TokenKind.KwOr) {
+            const op_pos = self.advance_pos()
+            const right = self.parse_and_expr()
+            left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.KwOr, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_and_expr(self: &mut Parser) Expr {
+        var left = self.parse_comparison()
+        for self.check(TokenKind.KwAnd) {
+            const op_pos = self.advance_pos()
+            const right = self.parse_comparison()
+            left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.KwAnd, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_comparison(self: &mut Parser) Expr {
+        var left = self.parse_addition()
+        if self.check(TokenKind.Eq) or self.check(TokenKind.NotEq)
+            or self.check(TokenKind.Lt) or self.check(TokenKind.Gt)
+            or self.check(TokenKind.LtEq) or self.check(TokenKind.GtEq) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const right = self.parse_addition()
+            left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_addition(self: &mut Parser) Expr {
+        var left = self.parse_multiplication()
+        for self.check(TokenKind.Plus) or self.check(TokenKind.Minus) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const right = self.parse_multiplication()
+            left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_multiplication(self: &mut Parser) Expr {
+        var left = self.parse_unary()
+        for self.check(TokenKind.Star) or self.check(TokenKind.Slash) or self.check(TokenKind.Percent) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const right = self.parse_unary()
+            left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_unary(self: &mut Parser) Expr {
+        if self.check(TokenKind.Minus) or self.check(TokenKind.KwNot) or self.check(TokenKind.Tilde) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const x = self.parse_unary()
+            return Expr.Unary(UnaryExpr{ op: op, op_pos: op_pos, x: x })
+        }
+        return self.parse_postfix()
+    }
+
+    fn parse_postfix(self: &mut Parser) Expr {
+        var expr = self.parse_primary()
+        for true {
+            if self.check(TokenKind.Dot) {
+                const dot_pos = self.advance_pos()
+                const field = self.expect_lexeme(TokenKind.Ident)
+                expr = Expr.Field(FieldExpr{ x: expr, field: field, dot_pos: dot_pos })
+            } else if self.check(TokenKind.LParen) {
+                const lp = self.advance_pos()
+                var args = List<Expr>.new()
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    if args.len() > 0 {
+                        self.expect(TokenKind.Comma)
+                    }
+                    args.push(self.parse_expr())
+                }
+                const rp = self.expect_pos(TokenKind.RParen)
+                expr = Expr.Call(CallExpr{
+                    func: expr, lp_pos: lp, args: args, rp_pos: rp,
+                    type_args: List<TypeExpr>.new(),
+                })
+            } else {
+                break
+            }
+        }
+        return expr
+    }
+
+    fn parse_primary(self: &mut Parser) Expr {
+        if self.check(TokenKind.IntLit) {
+            const t = self.advance()
+            return Expr.IntLit(IntLitExpr{ value: t.lexeme, pos: t.pos })
+        }
+        if self.check(TokenKind.FloatLit) {
+            const t = self.advance()
+            return Expr.FloatLit(FloatLitExpr{ value: t.lexeme, pos: t.pos })
+        }
+        if self.check(TokenKind.StringLit) {
+            const t = self.advance()
+            return Expr.StringLit(StringLitExpr{ value: t.lexeme, pos: t.pos, raw: false, multiline: false })
+        }
+        if self.check(TokenKind.KwTrue) {
+            const t = self.advance()
+            return Expr.BoolLit(BoolLitExpr{ value: true, pos: t.pos })
+        }
+        if self.check(TokenKind.KwFalse) {
+            const t = self.advance()
+            return Expr.BoolLit(BoolLitExpr{ value: false, pos: t.pos })
+        }
+        if self.check(TokenKind.Ident) {
+            const t = self.advance()
+            return Expr.Ident(IdentExpr{ name: t.lexeme, pos: t.pos })
+        }
+        if self.check(TokenKind.LParen) {
+            self.advance()
+            const inner = self.parse_expr()
+            self.expect(TokenKind.RParen)
+            return inner
+        }
+        self.error(self.cur_pos(), "expected expression, got {token_name(self.cur_kind())}")
+        const pos = self.cur_pos()
+        self.advance()
+        return Expr.IntLit(IntLitExpr{ value: "0", pos: pos })
+    }
+
+    pub fn parsed_decl_total(self: &Parser) u64 {
+        return 0
+    }
+
+    pub fn final_decls_len(self: &Parser) u64 {
+        return 0
+    }
+}

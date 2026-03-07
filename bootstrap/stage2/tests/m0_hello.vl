@@ -1,0 +1,4 @@
+// M0 verification test: minimal function
+// EXPECT: ; velac2 output
+fn main() void {
+}

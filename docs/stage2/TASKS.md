@@ -9,17 +9,17 @@
 
 ## M0 — Bootstrap Shell (Manual)
 
-- [ ] `m0-dirs` — Create bootstrap/stage2/ directory structure
-- [ ] `m0-main` — src/main.vl — CLI driver, argument parsing
-- [ ] `m0-token` — src/token/token.vl — Token enum, keyword map
-- [ ] `m0-span` — src/diagnostic/span.vl — Source positions
-- [ ] `m0-diagnostic` — src/diagnostic/diagnostic.vl — Diagnostic struct
-- [ ] `m0-lexer` — src/lexer/lexer.vl — Tokenizer (basic)
-- [ ] `m0-ast` — src/ast/ — AST node definitions (decl, stmt, expr, type_expr)
-- [ ] `m0-parser` — src/parser/parser.vl — Parser shell (top-level dispatch)
-- [ ] `m0-codegen` — src/codegen/codegen.vl — Minimal IR emitter
-- [ ] `m0-build` — Build script — compile with stage1, link, verify
-- [ ] `m0-verify` — Verification: stage1 compiles stage2, valid IR output
+- [x] `m0-dirs` — Create bootstrap/stage2/ directory structure
+- [x] `m0-main` — src/main.vl — CLI driver, argument parsing
+- [x] `m0-token` — src/token/token.vl — Token enum, keyword map
+- [x] `m0-span` — src/diagnostic/span.vl — Source positions
+- [x] `m0-diagnostic` — src/diagnostic/diagnostic.vl — Diagnostic struct
+- [x] `m0-lexer` — src/lexer/lexer.vl — Tokenizer (basic)
+- [x] `m0-ast` — src/ast/ — AST node definitions (decl, stmt, expr, type_expr)
+- [x] `m0-parser` — src/parser/parser.vl — Parser shell (top-level dispatch)
+- [x] `m0-codegen` — src/codegen/codegen.vl — Minimal IR emitter
+- [x] `m0-build` — Build script — compile with stage1, link, verify
+- [x] `m0-verify` — Verification: stage1 compiles stage2, valid IR output
 
 ## M1 — Core Language
 
