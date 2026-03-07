@@ -124,6 +124,7 @@ RUNTIME_MODULES=(
     "runtime/intrinsics"
     "runtime/option_result"
     "runtime/panic"
+    "runtime/arena_bump"
     "runtime/string_ops"
     "runtime/enum_codec_shims"
     "runtime/libc_shims"

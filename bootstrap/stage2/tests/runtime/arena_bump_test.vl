@@ -1,0 +1,205 @@
+// tests/runtime/arena_bump_test.vl — Tests for the arena bump allocator model.
+
+use token { Pos }
+use checker { Checker }
+use arena_bump {
+    BumpState,
+    new_bump_state, default_bump_state,
+    align_up, is_power_of_two, alloc_size, try_bump, needs_new_chunk,
+    add_chunk, reset_state, destroy_state, type_alignment,
+}
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn assert_eq_i64(actual: i64, expected: i64, label: string) void {
+    if actual != expected {
+        eprintln("FAIL: {label}: expected {expected}, got {actual}")
+    }
+}
+
+fn contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if haystack.len() < needle.len() {
+        return false
+    }
+
+    const limit = haystack.len() - needle.len() + 1
+    for i in 0..limit {
+        var matched = true
+        for j in 0..needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+        }
+        if matched {
+            return true
+        }
+    }
+    return false
+}
+
+fn test_default_state() void {
+    const state = default_bump_state()
+    assert_eq_i64(state.chunk_size, 65536, "default chunk size")
+    assert_eq_i64(state.used, 0, "default used")
+    assert_eq_i64(state.total_allocated, 0, "default total allocated")
+    assert_eq_i64(state.chunk_count, 1, "default chunk count")
+    assert_true(not state.is_destroyed, "default state alive")
+}
+
+fn test_align_up() void {
+    assert_eq_i64(align_up(0, 1), 0, "align_up 0 to 1")
+    assert_eq_i64(align_up(1, 1), 1, "align_up 1 to 1")
+    assert_eq_i64(align_up(1, 2), 2, "align_up 1 to 2")
+    assert_eq_i64(align_up(2, 2), 2, "align_up 2 to 2")
+    assert_eq_i64(align_up(3, 4), 4, "align_up 3 to 4")
+    assert_eq_i64(align_up(7, 8), 8, "align_up 7 to 8")
+    assert_eq_i64(align_up(8, 8), 8, "align_up 8 to 8")
+    assert_eq_i64(align_up(9, 8), 16, "align_up 9 to 8")
+    assert_eq_i64(align_up(17, 16), 32, "align_up 17 to 16")
+}
+
+fn test_is_power_of_two() void {
+    assert_true(not is_power_of_two(-8), "negative is not power of two")
+    assert_true(not is_power_of_two(0), "zero is not power of two")
+    assert_true(is_power_of_two(1), "one is power of two")
+    assert_true(is_power_of_two(2), "two is power of two")
+    assert_true(not is_power_of_two(3), "three is not power of two")
+    assert_true(is_power_of_two(4), "four is power of two")
+    assert_true(is_power_of_two(16), "sixteen is power of two")
+    assert_true(not is_power_of_two(18), "eighteen is not power of two")
+}
+
+fn test_alloc_size_validation() void {
+    const state = new_bump_state(16)
+    assert_eq_i64(alloc_size(&state, 8, 8), 8, "alloc_size exact fit")
+    assert_eq_i64(alloc_size(&state, 0, 8), -1, "alloc_size rejects zero size")
+    assert_eq_i64(alloc_size(&state, 4, 3), -1, "alloc_size rejects non power-of-two alignment")
+    assert_eq_i64(alloc_size(&state, 4, 32), -1, "alloc_size rejects oversized alignment")
+}
+
+fn test_try_bump_sequential() void {
+    var state = new_bump_state(32)
+    assert_eq_i64(try_bump(&mut state, 1, 1), 1, "first byte allocation")
+    assert_eq_i64(state.used, 1, "used after first allocation")
+    assert_eq_i64(state.total_allocated, 1, "total after first allocation")
+
+    assert_eq_i64(try_bump(&mut state, 4, 4), 8, "aligned second allocation")
+    assert_eq_i64(state.used, 8, "used after second allocation")
+    assert_eq_i64(state.total_allocated, 8, "total after second allocation")
+
+    assert_eq_i64(try_bump(&mut state, 8, 8), 16, "third allocation")
+    assert_eq_i64(state.used, 16, "used after third allocation")
+    assert_eq_i64(state.total_allocated, 16, "total after third allocation")
+}
+
+fn test_try_bump_overflow() void {
+    var state = new_bump_state(16)
+    assert_eq_i64(try_bump(&mut state, 8, 8), 8, "initial allocation before overflow")
+    assert_eq_i64(try_bump(&mut state, 12, 8), -1, "overflow allocation rejected")
+    assert_eq_i64(state.used, 8, "used unchanged after overflow")
+    assert_eq_i64(state.total_allocated, 8, "total unchanged after overflow")
+}
+
+fn test_needs_new_chunk() void {
+    var state = new_bump_state(16)
+    assert_true(not needs_new_chunk(&state, 8, 8), "first allocation fits")
+    try_bump(&mut state, 8, 8)
+    assert_true(needs_new_chunk(&state, 12, 8), "next allocation needs new chunk")
+    assert_true(not needs_new_chunk(&state, 8, 8), "aligned allocation still fits")
+}
+
+fn test_add_chunk_tracking() void {
+    var state = new_bump_state(16)
+    try_bump(&mut state, 8, 8)
+    add_chunk(&mut state, 32)
+
+    assert_eq_i64(state.chunk_size, 32, "new chunk size applied")
+    assert_eq_i64(state.used, 0, "used reset for new chunk")
+    assert_eq_i64(state.total_allocated, 8, "previous total preserved")
+    assert_eq_i64(state.chunk_count, 2, "chunk count incremented")
+
+    assert_eq_i64(try_bump(&mut state, 16, 8), 16, "allocation in second chunk")
+    assert_eq_i64(state.total_allocated, 24, "total spans multiple chunks")
+}
+
+fn test_reset_state() void {
+    var state = new_bump_state(16)
+    try_bump(&mut state, 8, 8)
+    add_chunk(&mut state, 32)
+    try_bump(&mut state, 8, 8)
+    reset_state(&mut state)
+
+    assert_eq_i64(state.chunk_size, 32, "reset preserves current chunk size")
+    assert_eq_i64(state.used, 0, "reset clears used")
+    assert_eq_i64(state.total_allocated, 0, "reset clears total")
+    assert_eq_i64(state.chunk_count, 1, "reset returns to single chunk fast path")
+    assert_true(not state.is_destroyed, "reset does not destroy state")
+}
+
+fn test_destroy_state() void {
+    var state = new_bump_state(16)
+    destroy_state(&mut state)
+    assert_true(state.is_destroyed, "destroy marks state")
+    assert_eq_i64(try_bump(&mut state, 4, 4), -1, "destroyed state rejects allocation")
+    add_chunk(&mut state, 64)
+    assert_eq_i64(state.chunk_size, 16, "destroyed state ignores add_chunk")
+}
+
+fn test_type_alignment() void {
+    assert_eq_i64(type_alignment(0), 1, "alignment for zero-sized model value")
+    assert_eq_i64(type_alignment(1), 1, "alignment for size 1")
+    assert_eq_i64(type_alignment(2), 2, "alignment for size 2")
+    assert_eq_i64(type_alignment(3), 4, "alignment for size 3")
+    assert_eq_i64(type_alignment(4), 4, "alignment for size 4")
+    assert_eq_i64(type_alignment(5), 8, "alignment for size 5")
+    assert_eq_i64(type_alignment(8), 8, "alignment for size 8")
+    assert_eq_i64(type_alignment(9), 16, "alignment for size 9")
+    assert_eq_i64(type_alignment(64), 16, "alignment capped at 16")
+}
+
+fn test_validate_arena_alloc_params() void {
+    const pos = Pos.new("arena_bump_test.vl", 10, 20, 0)
+
+    var ok = Checker.new()
+    ok.validate_arena_alloc_params(pos, 8, 8)
+    assert_eq_i64(ok.get_errors().len(), 0, "valid params produce no errors")
+
+    var bad_size = Checker.new()
+    bad_size.validate_arena_alloc_params(pos, 0, 8)
+    assert_eq_i64(bad_size.get_errors().len(), 1, "bad size emits one error")
+    assert_true(contains(bad_size.get_errors()[0], "size must be > 0"), "size error message")
+
+    var bad_align = Checker.new()
+    bad_align.validate_arena_alloc_params(pos, 8, 3)
+    assert_eq_i64(bad_align.get_errors().len(), 1, "bad align emits one error")
+    assert_true(contains(bad_align.get_errors()[0], "power of two"), "power-of-two error message")
+
+    var oversized = Checker.new()
+    oversized.validate_arena_alloc_params(pos, 8, 32)
+    assert_eq_i64(oversized.get_errors().len(), 1, "oversized align emits one error")
+    assert_true(contains(oversized.get_errors()[0], "<= 16"), "max alignment error message")
+}
+
+fn main() void {
+    test_default_state()
+    test_align_up()
+    test_is_power_of_two()
+    test_alloc_size_validation()
+    test_try_bump_sequential()
+    test_try_bump_overflow()
+    test_needs_new_chunk()
+    test_add_chunk_tracking()
+    test_reset_state()
+    test_destroy_state()
+    test_type_alignment()
+    test_validate_arena_alloc_params()
+}
