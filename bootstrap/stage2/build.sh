@@ -63,6 +63,8 @@ STAGE2_SOURCES=(
     "parser/stmt"
     "parser/expr"
     "parser/type_expr"
+    "types/types"
+    "types/builtin"
     "codegen/codegen"
     "main"
 )
@@ -175,12 +177,12 @@ for ll in "${LL_FILES[@]}"; do
     # Get functions defined in this file
     DEFINED=$(grep -oE '@[a-zA-Z0-9_.]+' <(grep '^define ' "${ll}" 2>/dev/null) 2>/dev/null | sort -u || true)
 
-    # Create a temp file with injected declarations
-    TEMP="${ll}.tmp"
+    # Use a unique temp file to avoid clobbering or partial truncation during rewrites.
+    TEMP=$(mktemp "${BUILD_DIR}/inject.XXXXXX")
     cp "${ll}" "${TEMP}"
 
-    # Find the first 'define' or end of file to insert before
-    INSERT_LINE=$(grep -n '^define \|^@' "${TEMP}" | head -1 | cut -d: -f1 || echo "")
+    # Find the first 'define' or global line to insert before.
+    INSERT_LINE=$(grep -nE '^(define |@)' "${TEMP}" | head -1 | cut -d: -f1 || true)
 
     if [ -n "${INSERT_LINE}" ]; then
         # Collect all symbols already in this file (defined or declared)
@@ -199,12 +201,13 @@ for ll in "${LL_FILES[@]}"; do
         done < "${MANIFEST}"
 
         if [ -n "${INJECT}" ]; then
-            # Insert before first define
-            head -n $((INSERT_LINE - 1)) "${TEMP}" > "${ll}"
-            echo "" >> "${ll}"
-            echo "; --- cross-module declarations ---" >> "${ll}"
-            echo "${INJECT}" >> "${ll}"
-            tail -n +${INSERT_LINE} "${TEMP}" >> "${ll}"
+            {
+                head -n $((INSERT_LINE - 1)) "${TEMP}"
+                echo ""
+                echo "; --- cross-module declarations ---"
+                printf '%s' "${INJECT}"
+                tail -n +"${INSERT_LINE}" "${TEMP}"
+            } > "${ll}"
         fi
     fi
 

@@ -1,0 +1,361 @@
+// types/builtin.vl — Equality, compatibility, classification, and builtin types.
+
+use types {
+    Type, PrimType, FieldInfo, VariantInfo, FuncTypeInfo, str_eq,
+}
+
+pub fn types_equal(a: &Type, b: &Type) bool {
+    match a {
+        Type.Error => {
+            return true
+        }
+        _ => {}
+    }
+    match b {
+        Type.Error => {
+            return true
+        }
+        _ => {}
+    }
+
+    match a {
+        Type.Prim(pa) => {
+            match b {
+                Type.Prim(pb) => {
+                    return str_eq(pa.name, pb.name)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Void => {
+            match b {
+                Type.Void => {
+                    return true
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Ref(ra) => {
+            match b {
+                Type.Ref(rb) => {
+                    if ra.mutable != rb.mutable {
+                        return false
+                    }
+                    return types_equal(&ra.elem, &rb.elem)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Slice(sa) => {
+            match b {
+                Type.Slice(sb) => {
+                    return types_equal(&sa.elem, &sb.elem)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Array(aa) => {
+            match b {
+                Type.Array(ab) => {
+                    if aa.size != ab.size {
+                        return false
+                    }
+                    return types_equal(&aa.elem, &ab.elem)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Struct(sa) => {
+            match b {
+                Type.Struct(sb) => {
+                    if not str_eq(sa.name, sb.name) {
+                        return false
+                    }
+                    if not string_list_equal(&sa.type_params, &sb.type_params) {
+                        return false
+                    }
+                    return field_list_equal(&sa.fields, &sb.fields)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Enum(ea) => {
+            match b {
+                Type.Enum(eb) => {
+                    if not str_eq(ea.name, eb.name) {
+                        return false
+                    }
+                    if not string_list_equal(&ea.type_params, &eb.type_params) {
+                        return false
+                    }
+                    return variant_list_equal(&ea.variants, &eb.variants)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Func(fa) => {
+            match b {
+                Type.Func(fb) => {
+                    if not str_eq(fa.name, fb.name) {
+                        return false
+                    }
+                    if not type_list_equal(&fa.params, &fb.params) {
+                        return false
+                    }
+                    if not types_equal(&fa.ret, &fb.ret) {
+                        return false
+                    }
+                    if not string_list_equal(&fa.type_params, &fb.type_params) {
+                        return false
+                    }
+                    return string_list_equal(&fa.effects, &fb.effects)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.GenericInst(ga) => {
+            match b {
+                Type.GenericInst(gb) => {
+                    if not str_eq(ga.name, gb.name) {
+                        return false
+                    }
+                    return type_list_equal(&ga.args, &gb.args)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.TypeParam(tpa) => {
+            match b {
+                Type.TypeParam(tpb) => {
+                    if not str_eq(tpa.name, tpb.name) {
+                        return false
+                    }
+                    return type_list_equal(&tpa.bounds, &tpb.bounds)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        Type.Trait(ta) => {
+            match b {
+                Type.Trait(tb) => {
+                    if not str_eq(ta.name, tb.name) {
+                        return false
+                    }
+                    if not string_list_equal(&ta.type_params, &tb.type_params) {
+                        return false
+                    }
+                    return func_type_list_equal(&ta.methods, &tb.methods)
+                }
+                _ => {
+                    return false
+                }
+            }
+        }
+        _ => {
+            return false
+        }
+    }
+}
+
+pub fn compatible(a: &Type, b: &Type) bool {
+    match a {
+        Type.Void => {
+            return true
+        }
+        Type.Error => {
+            return true
+        }
+        _ => {}
+    }
+    match b {
+        Type.Void => {
+            return true
+        }
+        Type.Error => {
+            return true
+        }
+        _ => {}
+    }
+    return types_equal(a, b)
+}
+
+pub fn is_numeric(t: &Type) bool {
+    match t {
+        Type.Prim(p) => {
+            if is_integer_name(p.name) {
+                return true
+            }
+            return is_float_name(p.name)
+        }
+        _ => {
+            return false
+        }
+    }
+}
+
+pub fn is_integer(t: &Type) bool {
+    match t {
+        Type.Prim(p) => {
+            return is_integer_name(p.name)
+        }
+        _ => {
+            return false
+        }
+    }
+}
+
+pub fn is_float(t: &Type) bool {
+    match t {
+        Type.Prim(p) => {
+            return is_float_name(p.name)
+        }
+        _ => {
+            return false
+        }
+    }
+}
+
+pub fn is_signed(t: &Type) bool {
+    match t {
+        Type.Prim(p) => {
+            if str_eq(p.name, "i8") { return true }
+            if str_eq(p.name, "i16") { return true }
+            if str_eq(p.name, "i32") { return true }
+            if str_eq(p.name, "i64") { return true }
+            if str_eq(p.name, "f32") { return true }
+            if str_eq(p.name, "f64") { return true }
+            return false
+        }
+        _ => {
+            return false
+        }
+    }
+}
+
+fn string_list_equal(a: &List<string>, b: &List<string>) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if not str_eq(a[i], b[i]) {
+            return false
+        }
+    }
+    return true
+}
+
+fn type_list_equal(a: &List<Type>, b: &List<Type>) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if not types_equal(&a[i], &b[i]) {
+            return false
+        }
+    }
+    return true
+}
+
+fn field_list_equal(a: &List<FieldInfo>, b: &List<FieldInfo>) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        const fa = a[i]
+        const fb = b[i]
+        if not str_eq(fa.name, fb.name) {
+            return false
+        }
+        if fa.has_default != fb.has_default {
+            return false
+        }
+        if not types_equal(&fa.typ, &fb.typ) {
+            return false
+        }
+    }
+    return true
+}
+
+fn variant_list_equal(a: &List<VariantInfo>, b: &List<VariantInfo>) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        const va = a[i]
+        const vb = b[i]
+        if not str_eq(va.name, vb.name) {
+            return false
+        }
+        if not type_list_equal(&va.types, &vb.types) {
+            return false
+        }
+    }
+    return true
+}
+
+fn func_type_list_equal(a: &List<FuncTypeInfo>, b: &List<FuncTypeInfo>) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        const fa = Type.Func(a[i])
+        const fb = Type.Func(b[i])
+        if not types_equal(&fa, &fb) {
+            return false
+        }
+    }
+    return true
+}
+
+fn is_integer_name(name: string) bool {
+    if str_eq(name, "i8") { return true }
+    if str_eq(name, "i16") { return true }
+    if str_eq(name, "i32") { return true }
+    if str_eq(name, "i64") { return true }
+    if str_eq(name, "u8") { return true }
+    if str_eq(name, "u16") { return true }
+    if str_eq(name, "u32") { return true }
+    if str_eq(name, "u64") { return true }
+    return false
+}
+
+fn is_float_name(name: string) bool {
+    if str_eq(name, "f32") { return true }
+    if str_eq(name, "f64") { return true }
+    return false
+}
+
+pub const TYPE_I8 = Type.Prim(PrimType{ name: "i8" })
+pub const TYPE_I16 = Type.Prim(PrimType{ name: "i16" })
+pub const TYPE_I32 = Type.Prim(PrimType{ name: "i32" })
+pub const TYPE_I64 = Type.Prim(PrimType{ name: "i64" })
+pub const TYPE_U8 = Type.Prim(PrimType{ name: "u8" })
+pub const TYPE_U16 = Type.Prim(PrimType{ name: "u16" })
+pub const TYPE_U32 = Type.Prim(PrimType{ name: "u32" })
+pub const TYPE_U64 = Type.Prim(PrimType{ name: "u64" })
+pub const TYPE_F32 = Type.Prim(PrimType{ name: "f32" })
+pub const TYPE_F64 = Type.Prim(PrimType{ name: "f64" })
+pub const TYPE_BOOL = Type.Prim(PrimType{ name: "bool" })
+pub const TYPE_STRING = Type.Prim(PrimType{ name: "string" })
+pub const TYPE_BYTE = Type.Prim(PrimType{ name: "byte" })
+pub const TYPE_VOID = Type.Void

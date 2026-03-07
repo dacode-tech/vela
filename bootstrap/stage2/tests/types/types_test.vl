@@ -1,0 +1,199 @@
+// tests/types/types_test.vl — Unit tests for the types module.
+// Exercises: str_eq, type_name, types_equal, compatible,
+//            is_numeric, is_integer, is_float, is_signed,
+//            and predefined type constants.
+//
+// TODO(m1-gate): Wire into test runner once M1 gate infrastructure exists.
+// Until then this file documents expected behavior and validates parsing.
+
+use types {
+    Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
+    StructTypeInfo, EnumTypeInfo, FuncTypeInfo, GenericInstInfo,
+    TypeParamInfo, TraitTypeInfo, FieldInfo, VariantInfo,
+    str_eq, type_name,
+}
+use builtin {
+    types_equal, compatible, is_numeric, is_integer, is_float, is_signed,
+    TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
+    TYPE_U8, TYPE_U16, TYPE_U32, TYPE_U64,
+    TYPE_F32, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_BYTE, TYPE_VOID,
+}
+
+fn eprintln(s: string) void
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+// ============================================================
+// str_eq tests
+// ============================================================
+
+fn test_str_eq() void {
+    assert_true(str_eq("hello", "hello"), "str_eq: equal strings")
+    assert_true(not str_eq("hello", "world"), "str_eq: unequal strings")
+    assert_true(str_eq("", ""), "str_eq: both empty")
+    assert_true(not str_eq("a", ""), "str_eq: left non-empty right empty")
+    assert_true(not str_eq("", "b"), "str_eq: left empty right non-empty")
+    assert_true(not str_eq("abc", "abcd"), "str_eq: different lengths")
+    assert_true(not str_eq("abcd", "abc"), "str_eq: different lengths reversed")
+    assert_true(str_eq("i32", "i32"), "str_eq: type name match")
+}
+
+// ============================================================
+// type_name tests — one per Type variant
+// ============================================================
+
+fn test_type_name() void {
+    // Prim
+    assert_true(str_eq(type_name(&TYPE_I32), "i32"), "type_name: Prim i32")
+    assert_true(str_eq(type_name(&TYPE_STRING), "string"), "type_name: Prim string")
+
+    // Void
+    assert_true(str_eq(type_name(&TYPE_VOID), "void"), "type_name: Void")
+
+    // Error
+    const err = Type.Error
+    assert_true(str_eq(type_name(&err), "<error>"), "type_name: Error")
+
+    // Ref
+    const ref_i32 = Type.Ref(RefTypeInfo{ mutable: false, elem: TYPE_I32 })
+    assert_true(str_eq(type_name(&ref_i32), "&i32"), "type_name: Ref immutable")
+    const ref_mut = Type.Ref(RefTypeInfo{ mutable: true, elem: TYPE_I32 })
+    assert_true(str_eq(type_name(&ref_mut), "&mut i32"), "type_name: Ref mutable")
+
+    // Slice
+    const slice_u8 = Type.Slice(SliceTypeInfo{ elem: TYPE_U8 })
+    assert_true(str_eq(type_name(&slice_u8), "&[u8]"), "type_name: Slice")
+
+    // Array
+    const arr = Type.Array(ArrayTypeInfo{ size: 16, elem: TYPE_F64 })
+    assert_true(str_eq(type_name(&arr), "[16]f64"), "type_name: Array")
+
+    // Struct (no type params)
+    const st = Type.Struct(StructTypeInfo{
+        name: "Point",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+    assert_true(str_eq(type_name(&st), "Point"), "type_name: Struct simple")
+
+    // Enum
+    const en = Type.Enum(EnumTypeInfo{
+        name: "Option",
+        variants: List<VariantInfo>.new(),
+        type_params: List<string>.new(),
+    })
+    assert_true(str_eq(type_name(&en), "Option"), "type_name: Enum")
+
+    // TypeParam
+    const tp = Type.TypeParam(TypeParamInfo{
+        name: "T",
+        bounds: List<Type>.new(),
+    })
+    assert_true(str_eq(type_name(&tp), "T"), "type_name: TypeParam no bounds")
+}
+
+// ============================================================
+// types_equal tests
+// ============================================================
+
+fn test_types_equal() void {
+    // Same predefined constants
+    assert_true(types_equal(&TYPE_I32, &TYPE_I32), "types_equal: same prim")
+    assert_true(types_equal(&TYPE_VOID, &TYPE_VOID), "types_equal: void == void")
+
+    // Different prims
+    assert_true(not types_equal(&TYPE_I32, &TYPE_I64), "types_equal: i32 != i64")
+    assert_true(not types_equal(&TYPE_I32, &TYPE_STRING), "types_equal: i32 != string")
+
+    // Error matches anything
+    const err = Type.Error
+    assert_true(types_equal(&err, &TYPE_I32), "types_equal: Error == i32")
+    assert_true(types_equal(&TYPE_I64, &err), "types_equal: i64 == Error")
+
+    // Ref equality — must match mutability and elem
+    const ref_a = Type.Ref(RefTypeInfo{ mutable: false, elem: TYPE_I32 })
+    const ref_b = Type.Ref(RefTypeInfo{ mutable: false, elem: TYPE_I32 })
+    const ref_mut = Type.Ref(RefTypeInfo{ mutable: true, elem: TYPE_I32 })
+    assert_true(types_equal(&ref_a, &ref_b), "types_equal: same ref")
+    assert_true(not types_equal(&ref_a, &ref_mut), "types_equal: mut mismatch")
+
+    // Nested: Ref<Ref<i32>> vs Ref<Ref<i64>>
+    const nested_a = Type.Ref(RefTypeInfo{ mutable: false, elem: ref_a })
+    const nested_b = Type.Ref(RefTypeInfo{ mutable: false, elem: ref_a })
+    const ref_i64 = Type.Ref(RefTypeInfo{ mutable: false, elem: TYPE_I64 })
+    const nested_c = Type.Ref(RefTypeInfo{ mutable: false, elem: ref_i64 })
+    assert_true(types_equal(&nested_a, &nested_b), "types_equal: nested ref same")
+    assert_true(not types_equal(&nested_a, &nested_c), "types_equal: nested ref diff")
+
+    // Different variants
+    assert_true(not types_equal(&TYPE_I32, &TYPE_VOID), "types_equal: Prim != Void")
+    assert_true(not types_equal(&ref_a, &TYPE_I32), "types_equal: Ref != Prim")
+}
+
+// ============================================================
+// compatible tests
+// ============================================================
+
+fn test_compatible() void {
+    // Void is wildcard
+    assert_true(compatible(&TYPE_VOID, &TYPE_I32), "compatible: Void left")
+    assert_true(compatible(&TYPE_I64, &TYPE_VOID), "compatible: Void right")
+
+    // Error is wildcard
+    const err = Type.Error
+    assert_true(compatible(&err, &TYPE_STRING), "compatible: Error left")
+    assert_true(compatible(&TYPE_BOOL, &err), "compatible: Error right")
+
+    // Same types compatible
+    assert_true(compatible(&TYPE_I32, &TYPE_I32), "compatible: same types")
+
+    // Different types not compatible
+    assert_true(not compatible(&TYPE_I32, &TYPE_I64), "compatible: diff types")
+}
+
+// ============================================================
+// Classification tests
+// ============================================================
+
+fn test_classification() void {
+    // is_numeric
+    assert_true(is_numeric(&TYPE_I32), "is_numeric: i32")
+    assert_true(is_numeric(&TYPE_F64), "is_numeric: f64")
+    assert_true(not is_numeric(&TYPE_BOOL), "is_numeric: not bool")
+    assert_true(not is_numeric(&TYPE_STRING), "is_numeric: not string")
+    assert_true(not is_numeric(&TYPE_VOID), "is_numeric: not void")
+
+    // is_integer
+    assert_true(is_integer(&TYPE_I8), "is_integer: i8")
+    assert_true(is_integer(&TYPE_U64), "is_integer: u64")
+    assert_true(not is_integer(&TYPE_F32), "is_integer: not f32")
+    assert_true(not is_integer(&TYPE_BOOL), "is_integer: not bool")
+
+    // is_float
+    assert_true(is_float(&TYPE_F32), "is_float: f32")
+    assert_true(is_float(&TYPE_F64), "is_float: f64")
+    assert_true(not is_float(&TYPE_I32), "is_float: not i32")
+
+    // is_signed
+    assert_true(is_signed(&TYPE_I8), "is_signed: i8")
+    assert_true(is_signed(&TYPE_I64), "is_signed: i64")
+    assert_true(is_signed(&TYPE_F32), "is_signed: f32 (signed)")
+    assert_true(not is_signed(&TYPE_U8), "is_signed: not u8")
+    assert_true(not is_signed(&TYPE_U64), "is_signed: not u64")
+    assert_true(not is_signed(&TYPE_BOOL), "is_signed: not bool")
+}
+
+// ============================================================
+// Entry point — runs all test groups
+// ============================================================
+
+fn main() void {
+    test_str_eq()
+    test_type_name()
+    test_types_equal()
+    test_compatible()
+    test_classification()
+}
