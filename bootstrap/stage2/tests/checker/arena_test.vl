@@ -1,0 +1,480 @@
+// tests/checker/arena_test.vl — Tests for arena type checking (DEC-049)
+// Exercises arena type registration, method validation, and error cases.
+
+use token { Pos }
+use ast { CallExpr, Expr, IdentExpr, IntLitExpr, TypeExpr }
+use types {
+    Type, StructTypeInfo, FieldInfo, RefTypeInfo, SliceTypeInfo,
+    str_eq, type_name,
+    TYPE_I32, TYPE_VOID,
+}
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+// ============================================================
+// Test helpers — construct AST nodes for arena method calls
+// ============================================================
+
+fn dummy_pos() Pos {
+    return Pos.unknown()
+}
+
+fn make_arena_struct() Type {
+    return Type.Struct(StructTypeInfo{
+        name: "Arena",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+}
+
+fn make_call_no_args() CallExpr {
+    const pos = dummy_pos()
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "create", pos: pos }),
+        lp_pos: pos,
+        args: List<Expr>.new(),
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    }
+}
+
+fn make_call_with_ident_arg(arg_name: string) CallExpr {
+    const pos = dummy_pos()
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: arg_name, pos: pos }))
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "alloc", pos: pos }),
+        lp_pos: pos,
+        args: args,
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    }
+}
+
+fn make_call_two_args(type_arg: string) CallExpr {
+    const pos = dummy_pos()
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: type_arg, pos: pos }))
+    args.push(Expr.IntLit(IntLitExpr{ value: "10", pos: pos }))
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "alloc_slice", pos: pos }),
+        lp_pos: pos,
+        args: args,
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    }
+}
+
+fn make_call_three_args() CallExpr {
+    const pos = dummy_pos()
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: "i32", pos: pos }))
+    args.push(Expr.IntLit(IntLitExpr{ value: "10", pos: pos }))
+    args.push(Expr.IntLit(IntLitExpr{ value: "20", pos: pos }))
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "alloc", pos: pos }),
+        lp_pos: pos,
+        args: args,
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    }
+}
+
+// ============================================================
+// Registration tests
+// ============================================================
+
+fn test_arena_type_registered() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    assert_true(c.has_type("Arena"), "Arena type registered")
+    assert_true(c.has_func("Arena.create"), "Arena.create registered")
+    assert_true(c.has_func("Arena.destroy"), "Arena.destroy registered")
+    assert_true(c.has_func("Arena.alloc"), "Arena.alloc registered")
+    assert_true(c.has_func("Arena.alloc_slice"), "Arena.alloc_slice registered")
+    assert_true(c.has_func("Arena.reset"), "Arena.reset registered")
+    assert_true(c.get_errors().len() == 0, "no registration errors")
+}
+
+fn test_create_returns_arena() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const ret = c.get_func_ret_type("Arena.create")
+    assert_true(str_eq(type_name(&ret), "Arena"), "create returns Arena")
+}
+
+fn test_destroy_returns_void() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const ret = c.get_func_ret_type("Arena.destroy")
+    assert_true(str_eq(type_name(&ret), "void"), "destroy returns void")
+}
+
+fn test_reset_returns_void() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const ret = c.get_func_ret_type("Arena.reset")
+    assert_true(str_eq(type_name(&ret), "void"), "reset returns void")
+}
+
+fn test_builtins_unchanged() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    // Registering Arena should not break existing builtins
+    assert_true(c.has_type("i32"), "i32 still registered")
+    assert_true(c.has_type("string"), "string still registered")
+    assert_true(c.has_type("bool"), "bool still registered")
+}
+
+// ============================================================
+// is_arena_type tests
+// ============================================================
+
+fn test_is_arena_type_struct() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const arena = make_arena_struct()
+    assert_true(c.is_arena_type(&arena), "Arena struct is arena type")
+}
+
+fn test_is_arena_type_ref() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const arena = make_arena_struct()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: arena })
+    assert_true(c.is_arena_type(&arena_ref), "&Arena is arena type")
+}
+
+fn test_is_arena_type_mut_ref() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const arena = make_arena_struct()
+    const arena_mut_ref = Type.Ref(RefTypeInfo{ mutable: true, elem: arena })
+    assert_true(c.is_arena_type(&arena_mut_ref), "&mut Arena is arena type")
+}
+
+fn test_is_not_arena_type() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    assert_true(not c.is_arena_type(&TYPE_I32), "i32 is not arena type")
+    assert_true(not c.is_arena_type(&TYPE_VOID), "void is not arena type")
+
+    const buffer = Type.Struct(StructTypeInfo{
+        name: "Buffer",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+    assert_true(not c.is_arena_type(&buffer), "Buffer is not arena type")
+
+    const ref_buffer = Type.Ref(RefTypeInfo{ mutable: false, elem: buffer })
+    assert_true(not c.is_arena_type(&ref_buffer), "&Buffer is not arena type")
+}
+
+// ============================================================
+// Arena.create() tests
+// ============================================================
+
+fn test_arena_create_returns_arena() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_no_args()
+    const arena = make_arena_struct()
+    const result = c.check_arena_method_call(&call, &arena, "create")
+
+    assert_true(str_eq(type_name(&result), "Arena"), "create() returns Arena")
+    assert_true(c.get_errors().len() == 0, "no errors for valid create")
+}
+
+// ============================================================
+// Arena.alloc(T) tests — returns &T
+// ============================================================
+
+fn test_arena_alloc_i32() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_with_ident_arg("i32")
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc")
+
+    assert_true(str_eq(type_name(&result), "&i32"), "alloc(i32) returns &i32")
+    assert_true(c.get_errors().len() == 0, "no errors for alloc i32")
+}
+
+fn test_arena_alloc_string() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_with_ident_arg("string")
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc")
+
+    assert_true(str_eq(type_name(&result), "&string"), "alloc(string) returns &string")
+    assert_true(c.get_errors().len() == 0, "no errors for alloc string")
+}
+
+fn test_arena_alloc_struct() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    // Allocating a struct type — Arena itself is a valid allocatable struct
+    const call = make_call_with_ident_arg("Arena")
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc")
+
+    assert_true(str_eq(type_name(&result), "&Arena"), "alloc(Arena) returns &Arena")
+    assert_true(c.get_errors().len() == 0, "no errors for alloc struct type")
+}
+
+// ============================================================
+// Arena.alloc_slice(T, n) tests — returns &[T]
+// ============================================================
+
+fn test_arena_alloc_slice_i32() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_two_args("i32")
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc_slice")
+
+    assert_true(str_eq(type_name(&result), "&[i32]"), "alloc_slice(i32, n) returns &[i32]")
+    assert_true(c.get_errors().len() == 0, "no errors for alloc_slice")
+}
+
+// ============================================================
+// Arena reference passing (&Arena, &mut Arena)
+// ============================================================
+
+fn test_arena_ref_types() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const arena = make_arena_struct()
+    const ref_arena = Type.Ref(RefTypeInfo{ mutable: false, elem: arena })
+    const mut_ref_arena = Type.Ref(RefTypeInfo{ mutable: true, elem: arena })
+
+    assert_true(c.is_arena_type(&arena), "Arena recognized")
+    assert_true(c.is_arena_type(&ref_arena), "&Arena recognized")
+    assert_true(c.is_arena_type(&mut_ref_arena), "&mut Arena recognized")
+}
+
+// ============================================================
+// Arena scope tracking
+// ============================================================
+
+fn test_track_arena_scope() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    c.track_arena_scope("scratch", dummy_pos())
+    assert_true(c.get_errors().len() == 0, "track arena scope no errors")
+}
+
+fn test_track_arena_scope_without_registration() void {
+    var c = Checker.new()
+    // Intentionally do NOT register arena
+    c.track_arena_scope("scratch", dummy_pos())
+
+    assert_true(c.get_errors().len() > 0, "error when Arena not registered")
+}
+
+// ============================================================
+// Error: alloc on non-existent type
+// ============================================================
+
+fn test_error_alloc_invalid_type() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_with_ident_arg("nonexistent")
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc")
+
+    match result {
+        Type.Error => {
+            assert_true(true, "alloc with invalid type returns Error")
+        }
+        _ => {
+            assert_true(false, "alloc with invalid type should return Error")
+        }
+    }
+    assert_true(c.get_errors().len() > 0, "error reported for invalid type arg")
+}
+
+// ============================================================
+// Error: alloc with wrong argument count
+// ============================================================
+
+fn test_error_alloc_no_args() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_no_args()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc")
+
+    match result {
+        Type.Error => {
+            assert_true(true, "alloc with no args returns Error")
+        }
+        _ => {
+            assert_true(false, "alloc with no args should return Error")
+        }
+    }
+    assert_true(c.get_errors().len() > 0, "error for missing type arg")
+}
+
+fn test_error_alloc_too_many_args() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_three_args()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc")
+
+    match result {
+        Type.Error => {
+            assert_true(true, "alloc with 3 args returns Error")
+        }
+        _ => {
+            assert_true(false, "alloc with too many args should return Error")
+        }
+    }
+    assert_true(c.get_errors().len() > 0, "error for too many args")
+}
+
+// ============================================================
+// Error: destroy on immutable reference
+// ============================================================
+
+fn test_error_destroy_immutable_ref() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_no_args()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    c.check_arena_method_call(&call, &arena_ref, "destroy")
+
+    assert_true(c.get_errors().len() > 0, "error for destroy on &Arena")
+}
+
+// ============================================================
+// Error: reset on immutable reference
+// ============================================================
+
+fn test_error_reset_immutable_ref() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_no_args()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    c.check_arena_method_call(&call, &arena_ref, "reset")
+
+    assert_true(c.get_errors().len() > 0, "error for reset on &Arena")
+}
+
+// ============================================================
+// Error: unknown arena method
+// ============================================================
+
+fn test_error_unknown_method() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_no_args()
+    const arena = make_arena_struct()
+    const result = c.check_arena_method_call(&call, &arena, "nonexistent")
+
+    match result {
+        Type.Error => {
+            assert_true(true, "unknown method returns Error")
+        }
+        _ => {
+            assert_true(false, "unknown method should return Error")
+        }
+    }
+    assert_true(c.get_errors().len() > 0, "error for unknown method")
+}
+
+// ============================================================
+// Error: alloc_slice with wrong arg count
+// ============================================================
+
+fn test_error_alloc_slice_one_arg() void {
+    var c = Checker.new()
+    c.register_arena_type()
+
+    const call = make_call_with_ident_arg("i32")
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const result = c.check_arena_method_call(&call, &arena_ref, "alloc_slice")
+
+    match result {
+        Type.Error => {
+            assert_true(true, "alloc_slice with 1 arg returns Error")
+        }
+        _ => {
+            assert_true(false, "alloc_slice with 1 arg should return Error")
+        }
+    }
+    assert_true(c.get_errors().len() > 0, "error for alloc_slice wrong args")
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+fn main() void {
+    // Registration
+    test_arena_type_registered()
+    test_create_returns_arena()
+    test_destroy_returns_void()
+    test_reset_returns_void()
+    test_builtins_unchanged()
+
+    // Type predicates
+    test_is_arena_type_struct()
+    test_is_arena_type_ref()
+    test_is_arena_type_mut_ref()
+    test_is_not_arena_type()
+
+    // Method checking — happy paths
+    test_arena_create_returns_arena()
+    test_arena_alloc_i32()
+    test_arena_alloc_string()
+    test_arena_alloc_struct()
+    test_arena_alloc_slice_i32()
+    test_arena_ref_types()
+
+    // Scope tracking
+    test_track_arena_scope()
+    test_track_arena_scope_without_registration()
+
+    // Error cases
+    test_error_alloc_invalid_type()
+    test_error_alloc_no_args()
+    test_error_alloc_too_many_args()
+    test_error_destroy_immutable_ref()
+    test_error_reset_immutable_ref()
+    test_error_unknown_method()
+    test_error_alloc_slice_one_arg()
+
+    eprintln("arena tests complete")
+}

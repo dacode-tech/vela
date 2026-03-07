@@ -1,0 +1,395 @@
+// checker/arena.vl — Arena type checking support (DEC-049)
+// Registers the Arena built-in type and validates arena allocation calls.
+// Arena is Vela's primary memory management primitive: explicit, scoped,
+// visible in function signatures.
+//
+// DEC-049 four-layer allocator architecture:
+//   Layer 3: User code — arena.alloc(T), bump pointer, O(1)
+//   Layer 2: Arena impl — requests chunks from Layer 1
+//   Layer 1: System allocator — VelaAlloc or external
+//   Layer 0: OS/Platform — mmap, static pool, memory.grow
+
+use token { Pos }
+use ast { CallExpr, Expr, TypeExpr }
+use types {
+    Type, StructTypeInfo, FieldInfo, FuncTypeInfo, RefTypeInfo, SliceTypeInfo,
+    TypeParamInfo,
+    str_eq, type_name,
+    TYPE_U64, TYPE_VOID,
+}
+use checker { Checker, Scope, Symbol }
+
+// Arena has no user-visible fields — internals are implementation details.
+fn make_arena_type() Type {
+    return Type.Struct(StructTypeInfo{
+        name: "Arena",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+}
+
+impl Checker {
+
+    // ============================================================
+    // Registration
+    // ============================================================
+
+    // register_arena_type registers Arena as a built-in type with its methods.
+    // Call from define_builtins() to make Arena available before type checking.
+    pub fn register_arena_type(self: &mut Checker) void {
+        const arena_type = make_arena_type()
+        self.types.set("Arena", arena_type)
+
+        // Arena.create() Arena
+        self.funcs.set("Arena.create", FuncTypeInfo{
+            name: "Arena.create",
+            params: List<Type>.new(),
+            ret: arena_type,
+            type_params: List<string>.new(),
+            effects: List<string>.new(),
+        })
+
+        // Arena.destroy(&mut Arena) void
+        var destroy_params = List<Type>.new()
+        destroy_params.push(Type.Ref(RefTypeInfo{ mutable: true, elem: arena_type }))
+        self.funcs.set("Arena.destroy", FuncTypeInfo{
+            name: "Arena.destroy",
+            params: destroy_params,
+            ret: TYPE_VOID,
+            type_params: List<string>.new(),
+            effects: List<string>.new(),
+        })
+
+        // Arena.alloc<T>(&Arena) &T — generic; ret is placeholder,
+        // actual return type computed dynamically in check_arena_alloc
+        var alloc_params = List<Type>.new()
+        alloc_params.push(Type.Ref(RefTypeInfo{ mutable: false, elem: arena_type }))
+        var alloc_tparams = List<string>.new()
+        alloc_tparams.push("T")
+        self.funcs.set("Arena.alloc", FuncTypeInfo{
+            name: "Arena.alloc",
+            params: alloc_params,
+            ret: Type.TypeParam(TypeParamInfo{ name: "T", bounds: List<Type>.new() }),
+            type_params: alloc_tparams,
+            effects: List<string>.new(),
+        })
+
+        // Arena.alloc_slice<T>(&Arena, u64) &[T] — generic; ret is placeholder
+        var slice_params = List<Type>.new()
+        slice_params.push(Type.Ref(RefTypeInfo{ mutable: false, elem: arena_type }))
+        slice_params.push(TYPE_U64)
+        var slice_tparams = List<string>.new()
+        slice_tparams.push("T")
+        self.funcs.set("Arena.alloc_slice", FuncTypeInfo{
+            name: "Arena.alloc_slice",
+            params: slice_params,
+            ret: Type.TypeParam(TypeParamInfo{ name: "T", bounds: List<Type>.new() }),
+            type_params: slice_tparams,
+            effects: List<string>.new(),
+        })
+
+        // Arena.reset(&mut Arena) void
+        var reset_params = List<Type>.new()
+        reset_params.push(Type.Ref(RefTypeInfo{ mutable: true, elem: arena_type }))
+        self.funcs.set("Arena.reset", FuncTypeInfo{
+            name: "Arena.reset",
+            params: reset_params,
+            ret: TYPE_VOID,
+            type_params: List<string>.new(),
+            effects: List<string>.new(),
+        })
+    }
+
+    // ============================================================
+    // Method call dispatch
+    // ============================================================
+
+    // check_arena_method_call dispatches a method call on an Arena-typed receiver.
+    // Called from check_expr when a Call's func is a Field with Arena-typed base.
+    pub fn check_arena_method_call(self: &mut Checker, call: &CallExpr, receiver_type: &Type, method_name: string) Type {
+        if str_eq(method_name, "create") {
+            return self.check_arena_create(call)
+        }
+        if str_eq(method_name, "destroy") {
+            return self.check_arena_destroy(call, receiver_type)
+        }
+        if str_eq(method_name, "alloc") {
+            return self.check_arena_alloc(call, receiver_type)
+        }
+        if str_eq(method_name, "alloc_slice") {
+            return self.check_arena_alloc_slice(call, receiver_type)
+        }
+        if str_eq(method_name, "reset") {
+            return self.check_arena_reset(call, receiver_type)
+        }
+
+        self.error(call.lp_pos, "unknown Arena method '{method_name}'")
+        return Type.Error
+    }
+
+    // ============================================================
+    // Individual method checkers
+    // ============================================================
+
+    fn check_arena_create(self: &mut Checker, call: &CallExpr) Type {
+        if call.type_args.len() != 0 {
+            self.error(call.lp_pos, "Arena.create() does not take type arguments")
+        }
+        if call.args.len() != 0 {
+            self.error(call.lp_pos, "Arena.create() takes no arguments, got {call.args.len()}")
+        }
+        const found = self.types.get("Arena")
+        match found {
+            Option.Some(t) => { return t }
+            Option.None => { return Type.Error }
+        }
+    }
+
+    fn check_arena_destroy(self: &mut Checker, call: &CallExpr, receiver_type: &Type) Type {
+        if call.type_args.len() != 0 {
+            self.error(call.lp_pos, "Arena.destroy() does not take type arguments")
+        }
+        if call.args.len() != 0 {
+            self.error(call.lp_pos, "Arena.destroy() takes no arguments, got {call.args.len()}")
+        }
+        self.require_mutable_receiver(call, receiver_type, "Arena.destroy")
+        return TYPE_VOID
+    }
+
+    fn check_arena_alloc(self: &mut Checker, call: &CallExpr, receiver_type: &Type) Type {
+        const resolved = self.resolve_arena_type_arg(call, "Arena.alloc")
+        match resolved {
+            Option.Some(alloc_type) => {
+                if not self.is_allocatable(&alloc_type) {
+                    self.error(call.lp_pos, "cannot allocate type '{type_name(&alloc_type)}' in arena")
+                    return Type.Error
+                }
+                return Type.Ref(RefTypeInfo{ mutable: false, elem: alloc_type })
+            }
+            Option.None => {
+                return Type.Error
+            }
+        }
+    }
+
+    fn check_arena_alloc_slice(self: &mut Checker, call: &CallExpr, receiver_type: &Type) Type {
+        // Generic syntax: arena.alloc_slice<T>(size)
+        if call.type_args.len() > 0 {
+            if call.type_args.len() != 1 {
+                self.error(call.lp_pos, "Arena.alloc_slice() requires 1 type argument, got {call.type_args.len()}")
+                return Type.Error
+            }
+            if call.args.len() != 1 {
+                self.error(call.lp_pos, "Arena.alloc_slice<T>(size) requires 1 size argument, got {call.args.len()}")
+                return Type.Error
+            }
+            const alloc_type = self.resolve_type(&call.type_args[0])
+            if not self.is_allocatable(&alloc_type) {
+                self.error(call.lp_pos, "cannot allocate type '{type_name(&alloc_type)}' in arena")
+                return Type.Error
+            }
+            return Type.Slice(SliceTypeInfo{ elem: alloc_type })
+        }
+
+        // Expression syntax: arena.alloc_slice(T, size)
+        if call.args.len() != 2 {
+            self.error(call.lp_pos, "Arena.alloc_slice() requires 2 arguments (type, size), got {call.args.len()}")
+            return Type.Error
+        }
+        const type_from_arg = self.resolve_type_arg_from_expr(&call.args[0])
+        match type_from_arg {
+            Option.Some(alloc_type) => {
+                if not self.is_allocatable(&alloc_type) {
+                    self.error(call.lp_pos, "cannot allocate type '{type_name(&alloc_type)}' in arena")
+                    return Type.Error
+                }
+                return Type.Slice(SliceTypeInfo{ elem: alloc_type })
+            }
+            Option.None => {
+                self.error(call.lp_pos, "Arena.alloc_slice() requires a valid type as first argument")
+                return Type.Error
+            }
+        }
+    }
+
+    fn check_arena_reset(self: &mut Checker, call: &CallExpr, receiver_type: &Type) Type {
+        if call.type_args.len() != 0 {
+            self.error(call.lp_pos, "Arena.reset() does not take type arguments")
+        }
+        if call.args.len() != 0 {
+            self.error(call.lp_pos, "Arena.reset() takes no arguments, got {call.args.len()}")
+        }
+        self.require_mutable_receiver(call, receiver_type, "Arena.reset")
+        return TYPE_VOID
+    }
+
+    // ============================================================
+    // Type predicates
+    // ============================================================
+
+    pub fn is_arena_type(self: &Checker, t: &Type) bool {
+        match t {
+            Type.Struct(s) => {
+                return str_eq(s.name, "Arena")
+            }
+            Type.Ref(r) => {
+                return self.is_arena_type(&r.elem)
+            }
+            _ => {
+                return false
+            }
+        }
+    }
+
+    fn is_mutable_arena_ref(self: &Checker, t: &Type) bool {
+        match t {
+            Type.Ref(r) => {
+                if not r.mutable {
+                    return false
+                }
+                match r.elem {
+                    Type.Struct(s) => {
+                        return str_eq(s.name, "Arena")
+                    }
+                    _ => { return false }
+                }
+            }
+            _ => { return false }
+        }
+    }
+
+    // Void, Error, and function types cannot be arena-allocated.
+    fn is_allocatable(self: &Checker, t: &Type) bool {
+        match t {
+            Type.Void => { return false }
+            Type.Error => { return false }
+            Type.Func(_) => { return false }
+            _ => { return true }
+        }
+    }
+
+    // ============================================================
+    // Scope tracking
+    // ============================================================
+
+    // track_arena_scope records an arena variable in the current scope.
+    // Future escape analysis (m2-escape) uses Arena-typed scope entries
+    // to verify arena-allocated references don't outlive their arena.
+    pub fn track_arena_scope(self: &mut Checker, name: string, pos: Pos) void {
+        const found = self.types.get("Arena")
+        match found {
+            Option.Some(arena_type) => {
+                Scope.define(self.scope, name, Symbol{
+                    name: name,
+                    typ: arena_type,
+                    mutable: true,
+                })
+            }
+            Option.None => {
+                self.error(pos, "Arena type not registered")
+            }
+        }
+    }
+
+    // ============================================================
+    // Query helpers (used by tests and other compiler passes)
+    // ============================================================
+
+    pub fn has_type(self: &Checker, name: string) bool {
+        const found = self.types.get(name)
+        match found {
+            Option.Some(_) => { return true }
+            Option.None => { return false }
+        }
+    }
+
+    pub fn has_func(self: &Checker, name: string) bool {
+        const found = self.funcs.get(name)
+        match found {
+            Option.Some(_) => { return true }
+            Option.None => { return false }
+        }
+    }
+
+    pub fn get_func_ret_type(self: &Checker, name: string) Type {
+        const found = self.funcs.get(name)
+        match found {
+            Option.Some(fi) => { return fi.ret }
+            Option.None => { return Type.Error }
+        }
+    }
+
+    // ============================================================
+    // Internal helpers
+    // ============================================================
+
+    fn require_mutable_receiver(self: &mut Checker, call: &CallExpr, receiver_type: &Type, method_label: string) void {
+        match receiver_type {
+            Type.Ref(r) => {
+                if not r.mutable {
+                    self.error(call.lp_pos, "{method_label}() requires &mut Arena, got &Arena")
+                }
+            }
+            Type.Struct(_) => {
+                // Direct Arena value (owned) — mutation allowed
+            }
+            _ => {}
+        }
+    }
+
+    // resolve_arena_type_arg extracts the type argument from a call.
+    // Prefers type_args (generic syntax) over expression args.
+    fn resolve_arena_type_arg(self: &mut Checker, call: &CallExpr, method_label: string) Option<Type> {
+        // Generic syntax: arena.alloc<T>()
+        if call.type_args.len() > 0 {
+            if call.type_args.len() != 1 {
+                self.error(call.lp_pos, "{method_label}() requires exactly 1 type argument, got {call.type_args.len()}")
+                return Option<Type>.None
+            }
+            if call.args.len() != 0 {
+                self.error(call.lp_pos, "{method_label}<T>() takes no value arguments, got {call.args.len()}")
+                return Option<Type>.None
+            }
+            const resolved = self.resolve_type(&call.type_args[0])
+            return Option<Type>.Some(resolved)
+        }
+
+        // Expression syntax: arena.alloc(T)
+        if call.args.len() != 1 {
+            self.error(call.lp_pos, "{method_label}() requires exactly 1 type argument, got {call.args.len()}")
+            return Option<Type>.None
+        }
+        const from_expr = self.resolve_type_arg_from_expr(&call.args[0])
+        match from_expr {
+            Option.Some(t) => {
+                return Option<Type>.Some(t)
+            }
+            Option.None => {
+                self.error(call.lp_pos, "{method_label}() requires a valid type argument")
+                return Option<Type>.None
+            }
+        }
+    }
+
+    // resolve_type_arg_from_expr resolves a type from an identifier expression.
+    // Does not emit errors — returns None for the caller to handle.
+    fn resolve_type_arg_from_expr(self: &Checker, e: &Expr) Option<Type> {
+        match e {
+            Expr.Ident(id) => {
+                const alias = self.type_aliases.get(id.name)
+                match alias {
+                    Option.Some(t) => { return Option<Type>.Some(t) }
+                    Option.None => {}
+                }
+                const found = self.types.get(id.name)
+                match found {
+                    Option.Some(t) => { return Option<Type>.Some(t) }
+                    Option.None => { return Option<Type>.None }
+                }
+            }
+            _ => {
+                return Option<Type>.None
+            }
+        }
+    }
+}

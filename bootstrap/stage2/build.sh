@@ -73,6 +73,8 @@ STAGE2_SOURCES=(
     "checker/expr"
     "checker/overflow"
     "checker/bounds"
+    "checker/init"
+    "checker/arena"
     "codegen/codegen"
     "main"
 )
