@@ -1,7 +1,9 @@
 package codegen
 
 import (
+	"bufio"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/vela-lang/vela/bootstrap/stage0/ast"
@@ -282,6 +284,30 @@ func New(checker *types.Checker) *Emitter {
 		stringMap:        make(map[string]string),
 		regTypes:         make(map[string]string),
 	}
+}
+
+// PreloadFuncTypes reads a TSV file of "funcName\treturnType" pairs and
+// pre-populates funcTypes so cross-module calls use correct return types.
+func (e *Emitter) PreloadFuncTypes(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := scanner.Text()
+		parts := strings.SplitN(line, "\t", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		name, retType := parts[0], parts[1]
+		// Don't overwrite types already set by the current file's pre-pass
+		if _, exists := e.funcTypes[name]; !exists {
+			e.funcTypes[name] = retType
+		}
+	}
+	return scanner.Err()
 }
 
 func (e *Emitter) nextReg() string {

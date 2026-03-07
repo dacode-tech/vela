@@ -17,6 +17,7 @@ target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
 %CallExpr = type { i64, i64, i64, i64, i64 }
 %FieldExprS = type { i64, ptr, i64 }
 %IdentExpr = type { ptr, i64 }
+%RefTypeExpr = type { i64, i64, i64 }
 %LocalVar = type { ptr, ptr, i1 }
 %LocalBinding = type { ptr, i64 }
 %EmitScope = type { i64, i64 }
@@ -191,6 +192,14 @@ entry:
   %gep = getelementptr %Param, ptr %ptr, i32 0, i32 0
   %v = load ptr, ptr %gep
   ret ptr %v
+}
+
+define i64 @__param_type_expr(i64 %raw) {
+entry:
+  %ptr = inttoptr i64 %raw to ptr
+  %gep = getelementptr %Param, ptr %ptr, i32 0, i32 2
+  %v = load i64, ptr %gep
+  ret i64 %v
 }
 
 ; --- StructDecl field access ---
@@ -423,6 +432,14 @@ entry:
   %gep = getelementptr %IdentExpr, ptr %ptr, i32 0, i32 0
   %v = load ptr, ptr %gep
   ret ptr %v
+}
+
+define i64 @__reftypeexpr_elem(i64 %raw) {
+entry:
+  %ptr = inttoptr i64 %raw to ptr
+  %gep = getelementptr %RefTypeExpr, ptr %ptr, i32 0, i32 2
+  %v = load i64, ptr %gep
+  ret i64 %v
 }
 
 ; --- StructLitExpr field access ---

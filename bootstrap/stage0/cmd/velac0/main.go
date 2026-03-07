@@ -18,6 +18,7 @@ func main() {
 
 	emit := flag.String("emit", "llvm-ir", "Output format: llvm-ir, ast")
 	output := flag.String("o", "", "Output file (default: stdout)")
+	funcTypesFile := flag.String("func-types", "", "TSV file of funcName\\treturnType for cross-module type info")
 	flag.Parse()
 
 	if flag.NArg() < 1 {
@@ -67,6 +68,11 @@ func main() {
 	switch *emit {
 	case "llvm-ir":
 		emitter := codegen.New(checker)
+		if *funcTypesFile != "" {
+			if err := emitter.PreloadFuncTypes(*funcTypesFile); err != nil {
+				fmt.Fprintf(os.Stderr, "warning: failed to load func-types: %s\n", err)
+			}
+		}
 		out = emitter.EmitFile(merged)
 	case "ast":
 		out = fmt.Sprintf("%+v\n", merged)

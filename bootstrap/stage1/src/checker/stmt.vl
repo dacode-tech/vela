@@ -65,7 +65,7 @@ impl Checker {
                     }
                     Option.None => {}
                 }
-                self.scope.define(vd.name, Symbol{ name: vd.name, typ: decl_type, mutable: true })
+                Scope.define(self.scope, vd.name, Symbol{ name: vd.name, typ: decl_type, mutable: true })
             }
             Stmt.ConstDecl(cd) => {
                 var decl_type = TYPE_VOID
@@ -86,7 +86,7 @@ impl Checker {
                         decl_type = val_type
                     }
                 }
-                self.scope.define(cd.name, Symbol{ name: cd.name, typ: decl_type, mutable: false })
+                Scope.define(self.scope, cd.name, Symbol{ name: cd.name, typ: decl_type, mutable: false })
             }
             Stmt.Assign(a) => {
                 self.check_expr(&a.target)
@@ -94,7 +94,7 @@ impl Checker {
                 // Check mutability
                 match a.target {
                     Expr.Ident(id) => {
-                        const sym = self.scope.lookup(id.name)
+                        const sym = Scope.lookup(self.scope, id.name)
                         match sym {
                             Option.Some(s) => {
                                 if not s.mutable {
@@ -117,7 +117,7 @@ impl Checker {
                 match fs.iter {
                     Option.Some(iter) => {
                         self.check_expr(&iter.expr)
-                        self.scope.define(iter.name, Symbol{ name: iter.name, typ: TYPE_VOID, mutable: false })
+                        Scope.define(self.scope, iter.name, Symbol{ name: iter.name, typ: TYPE_VOID, mutable: false })
                     }
                     Option.None => {}
                 }
@@ -125,7 +125,7 @@ impl Checker {
                     Option.Some(r) => {
                         self.check_expr(&r.start)
                         self.check_expr(&r.end)
-                        self.scope.define(r.name, Symbol{ name: r.name, typ: TYPE_I64, mutable: false })
+                        Scope.define(self.scope, r.name, Symbol{ name: r.name, typ: TYPE_I64, mutable: false })
                     }
                     Option.None => {}
                 }

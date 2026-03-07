@@ -13,24 +13,85 @@ fn __fndecl_params(raw: FnDecl) List<Param>
 fn __fndecl_has_body(raw: FnDecl) bool
 fn __fndecl_body_block(raw: FnDecl) Block
 fn __param_name(raw: i64) string
+fn __param_type_expr(raw: i64) i64
+fn __enum_tag(val: i64) i64
+fn __enum_payload(val: i64) i64
+fn __named_type_name(raw: i64) string
+fn __reftypeexpr_elem(raw: i64) i64
 fn __list_len(list: i64) i64
 fn __list_get(list: i64, index: i64) i64
+
+fn __is_main_name(name: string) bool {
+    return name.len() == 4 and
+        name.byte_at(0) == 109 and
+        name.byte_at(1) == 97 and
+        name.byte_at(2) == 105 and
+        name.byte_at(3) == 110
+}
+
+fn __type_kind_from_raw(te_raw: i64) string {
+    const tag = __enum_tag(te_raw)
+    if tag == 0 {
+        return __named_type_name(__enum_payload(te_raw))
+    }
+    if tag == 2 {
+        const elem_raw = __reftypeexpr_elem(__enum_payload(te_raw))
+        return __type_kind_from_raw(elem_raw)
+    }
+    return "i64"
+}
 
 // Extension methods on Emitter for declaration emission.
 impl Emitter {
 
-    fn emit_fn_decl(self: &mut Emitter, d: FnDecl, owner_name: string) void {
-        const ret_type = "i64"
-        const fn_name = __vela_ident_cstr(__fndecl_name(d))
+    fn emit_fn_decl(self: &mut Emitter, d_raw: i64, owner_name: string) void {
+        var ret_type = "i64"
+        const raw_name = __fndecl_name(d_raw)
+        var linkage = "define linkonce_odr"
+        var emit_owner = owner_name
+        var method_name = raw_name
+        if emit_owner.len() == 0 {
+            var i = 0
+            while i < raw_name.len() {
+                if i + 10 <= raw_name.len() and
+                   raw_name.byte_at(i) == 95 and
+                   raw_name.byte_at(i + 1) == 95 and
+                   raw_name.byte_at(i + 2) == 109 and
+                   raw_name.byte_at(i + 3) == 101 and
+                   raw_name.byte_at(i + 4) == 116 and
+                   raw_name.byte_at(i + 5) == 104 and
+                   raw_name.byte_at(i + 6) == 111 and
+                   raw_name.byte_at(i + 7) == 100 and
+                   raw_name.byte_at(i + 8) == 95 and
+                   raw_name.byte_at(i + 9) == 95 {
+                    emit_owner = raw_name.slice(0, i)
+                    method_name = raw_name.slice(i + 10, raw_name.len())
+                    break
+                }
+                if raw_name.byte_at(i) == 46 {
+                    emit_owner = raw_name.slice(0, i)
+                    method_name = raw_name.slice(i + 1, raw_name.len())
+                    break
+                }
+                i = i + 1
+            }
+        }
+        const fn_name = __vela_ident_cstr(method_name)
         var emit_name = fn_name
-        if owner_name.len() > 0 {
-            emit_name = "{owner_name}.{fn_name}"
+        if emit_owner.len() > 0 {
+            emit_name = "{emit_owner}.{fn_name}"
+        } else if __is_main_name(method_name) {
+            emit_name = "__vela_user_main"
+            ret_type = "void"
+            linkage = "define"
         }
-        if self.has_emitted_fn(emit_name) {
-            return
+        if emit_owner.len() > 0 {
+            if self.has_emitted_fn(emit_name) {
+                return
+            }
+            self.mark_emitted_fn(emit_name)
         }
-        self.mark_emitted_fn(emit_name)
-        const params = __fndecl_params(d)
+        const params = __fndecl_params(d_raw)
         const param_count = __list_len(params)
         var params_joined = ""
         for i in 0..param_count {
@@ -41,14 +102,15 @@ impl Emitter {
             params_joined = params_joined + "i64 %{idx}"
         }
 
-        if not __fndecl_has_body(d) {
+        if not __fndecl_has_body(d_raw) {
             self.emit("declare {ret_type} @{emit_name}({params_joined})")
             return
         }
 
+        self.set_current_struct(emit_owner)
         self.reset_for_fn()
 
-        self.emit("define linkonce_odr {ret_type} @{emit_name}({params_joined}) \{")
+        self.emit("{linkage} {ret_type} @{emit_name}({params_joined}) \{")
         self.emit("entry:")
 
         // Allocate parameter shadow copies
@@ -56,15 +118,20 @@ impl Emitter {
             const idx = "{i}"
             const p = __list_get(params, i)
             const key = __vela_ident_cstr(__param_name(p))
+            const type_expr_raw = __param_type_expr(p)
+            var param_type = __type_kind_from_raw(type_expr_raw)
+            if param_type.len() == 0 {
+                param_type = "i64"
+            }
             const reg = "%p{idx}.addr"
             self.emit("  {reg} = alloca i64")
             self.emit("  store i64 %{idx}, i64* {reg}")
-            self.scope_bind_parts(key, reg, "i64", false)
+            self.scope_bind_parts(key, reg, param_type, false)
         }
 
-        if __fndecl_has_body(d) {
-            const body = __fndecl_body_block(d)
-            self.emit_block(&body, ret_type)
+        if __fndecl_has_body(d_raw) {
+            const body = __fndecl_body_block(d_raw)
+            self.emit_block(body, ret_type)
         }
 
         // Ensure function has a terminator

@@ -1,0 +1,14 @@
+=== Building velac0 ===
+velac0 build exit: 0
+-rwxr-xr-x 1 mouse staff 3117330 Mar  3 01:07 velac0
+=== Building velac1 ===
+[0;32m[stage1][0m   llc: main.ll → main.o
+[0;32m[stage1][0m Linking velac1...
+[0;32m[stage1][0m Built: /Users/mouse/RPM/vela/bootstrap/stage1/velac1
+[0;32m[stage1][0m Success! velac1 is ready at /Users/mouse/RPM/vela/bootstrap/stage1/velac1
+-rwxr-xr-x 1 mouse staff 99K Mar  3 01:07 /Users/mouse/RPM/vela/bootstrap/stage1/velac1
+=== Testing velac1 ===
+velac1: error: no input file specified
+Usage: velac1 [options] <input.vl>
+velac1 exit: 1
+=== DONE ===

@@ -120,9 +120,159 @@ ll_has_definitions() {
     grep -q '^define ' "$ll"
 }
 
+ll_has_expected_symbols() {
+    local src="$1"
+    local ll="$2"
+    ll_has_definitions "$ll" || return 1
+    case "$src" in
+        */src/types/types.vl)
+            grep -q '^define .*@compatible(' "$ll" &&
+            grep -q '^define .*@Type\.Prim()' "$ll"
+            ;;
+        */src/lexer/lexer.vl)
+            grep -q '^define .*@Lexer\.tokenize(' "$ll" &&
+            grep -q '^define .*@Lexer\.next_token(' "$ll"
+            ;;
+        */src/codegen/codegen.vl)
+            grep -q '^define .*@Emitter\.emit_file(' "$ll"
+            ;;
+        */src/codegen/expr.vl)
+            grep -q '^define .*@Emitter\.emit_expr(' "$ll"
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+}
+
 source_has_fn_bodies() {
     local src="$1"
     grep -Eq '^[[:space:]]*(pub[[:space:]]+)?fn[[:space:]][^{]*\{' "$src"
+}
+
+collect_module_decl_manifest() {
+    local manifest="$BUILD_DIR/.module_decls.tsv"
+    : > "$manifest"
+    for ll in "$BUILD_DIR"/*.ll; do
+        [ -f "$ll" ] || continue
+        LC_ALL=C awk '
+        /^(define|declare)[[:space:]]/ {
+            if ($0 ~ /^(define|declare)[[:space:]]+(internal|private)[[:space:]]+/) {
+                next
+            }
+            if (match($0, /@[^ (]+\(/) == 0) {
+                next
+            }
+            sym = substr($0, RSTART + 1, RLENGTH - 2)
+            decl = $0
+            if ($1 == "define") {
+                priority = 0
+                sub(/[[:space:]]*\{[[:space:]]*$/, "", decl)
+                sub(/^define[[:space:]]+linkonce_odr[[:space:]]+/, "declare ", decl)
+                sub(/^define[[:space:]]+/, "declare ", decl)
+                split(decl, parts, /\(/)
+                prefix = parts[1]
+                args = substr(decl, length(prefix) + 2)
+                sub(/\).*/, "", args)
+                out = ""
+                if (args != "") {
+                    n = split(args, fields, /,[[:space:]]*/)
+                    for (i = 1; i <= n; i = i + 1) {
+                        arg = fields[i]
+                        gsub(/^[[:space:]]+|[[:space:]]+$/, "", arg)
+                        sub(/[[:space:]]+%[^,]+$/, "", arg)
+                        if (out != "") {
+                            out = out ", "
+                        }
+                        out = out arg
+                    }
+                }
+                decl = prefix "(" out ")"
+            } else {
+                priority = 1
+                sub(/[[:space:]]*;.*$/, "", decl)
+            }
+            while (sub(/^declare[[:space:]]+(dso_local|local_unnamed_addr|unnamed_addr|external|extern_weak|weak|weak_odr|linkonce|linkonce_odr|available_externally|common)[[:space:]]+/, "declare ", decl)) {}
+            print sym "\t" priority "\t" decl
+        }
+        ' "$ll" >> "$manifest"
+    done
+    LC_ALL=C sort -t "$(printf '\t')" -k1,1 -k2,2n "$manifest" | LC_ALL=C awk -F '\t' '
+    !seen[$1]++ {
+        print $1 "\t" $3
+    }
+    ' > "$manifest.tmp"
+    mv "$manifest.tmp" "$manifest"
+}
+
+inject_cross_module_decls() {
+    local manifest="$BUILD_DIR/.module_decls.tsv"
+    local ll=""
+    local tmp=""
+    local mod=""
+    [ -f "$manifest" ] || return
+    for mod in "${SOURCES[@]}"; do
+        ll="$BUILD_DIR/${mod//\//_}.ll"
+        [ -f "$ll" ] || continue
+        tmp="$BUILD_DIR/.$(basename "$ll").tmp"
+
+        LC_ALL=C awk -v manifestfile="$manifest" '
+        BEGIN {
+            n_manifest = 0
+            while ((getline mline < manifestfile) > 0) {
+                idx = index(mline, "\t")
+                if (idx > 0) {
+                    msym = substr(mline, 1, idx - 1)
+                    mdecl = substr(mline, idx + 1)
+                    manifest_sym[n_manifest] = msym
+                    manifest_decl[n_manifest] = mdecl
+                    manifest_by_sym[msym] = mdecl
+                    n_manifest++
+                }
+            }
+        }
+
+        /^define[[:space:]]/ {
+            if (match($0, /@[^ (]+\(/)) {
+                sym = substr($0, RSTART + 1, RLENGTH - 2)
+                defined[sym] = 1
+                seen[sym] = 1
+            }
+            print
+            next
+        }
+
+        /^declare[[:space:]]/ {
+            if (match($0, /@[^ (]+\(/)) {
+                sym = substr($0, RSTART + 1, RLENGTH - 2)
+                if (sym in seen) {
+                    next
+                }
+                if (sym in manifest_by_sym && $0 != manifest_by_sym[sym]) {
+                    print manifest_by_sym[sym]
+                } else {
+                    print
+                }
+                seen[sym] = 1
+            } else {
+                print
+            }
+            next
+        }
+
+        { print }
+
+        END {
+            for (i = 0; i < n_manifest; i++) {
+                s = manifest_sym[i]
+                if (!(s in seen)) {
+                    print manifest_decl[i]
+                }
+            }
+        }
+        ' "$ll" > "$tmp"
+        mv "$tmp" "$ll"
+    done
 }
 
 switch_bootstrap_to_stage0() {
@@ -165,21 +315,33 @@ compile_vl_to_ll() {
     local ll="$2"
     local src_arg="$src"
     local run_dir="$SCRIPT_DIR"
-    local stage1_retries="${VELA_STAGE1_RETRIES:-5}"
+    local stage1_retries="${VELA_STAGE1_RETRIES:-20}"
+    local rc=0
+    local stderr_log=""
     if [[ "$src" == "$SRC_DIR/"* ]]; then
         src_arg="src/${src#$SRC_DIR/}"
     fi
     if [ "$BOOTSTRAP_STAGE" = "stage1" ]; then
         local attempt=1
         while [ "$attempt" -le "$stage1_retries" ]; do
-            if (cd "$run_dir" && "$BOOTSTRAP_COMPILER" "$src_arg" > "$ll"); then
+            stderr_log="$BUILD_DIR/.$(basename "$ll").attempt${attempt}.stderr.log"
+            rm -f "$stderr_log"
+            if (cd "$run_dir" && "$BOOTSTRAP_COMPILER" "$src_arg" > "$ll" 2> "$stderr_log"); then
+                rc=0
                 normalize_ll_target "$ll"
-                if ll_has_definitions "$ll" || ! source_has_fn_bodies "$src"; then
+                if ll_has_expected_symbols "$src" "$ll" || ! source_has_fn_bodies "$src"; then
+                    rm -f "$stderr_log"
                     return
                 fi
-                warn "  ${BOOTSTRAP_LABEL} produced invalid IR for ${src} (no function definitions)"
+                warn "  ${BOOTSTRAP_LABEL} produced incomplete IR for ${src}"
+            else
+                rc=$?
             fi
-            local rc=$?
+            if [ -s "$stderr_log" ]; then
+                warn "  ${BOOTSTRAP_LABEL} stderr tail for ${src}:"
+                tail -n 120 "$stderr_log" >&2
+            fi
+            rm -f "$stderr_log"
             if [ "$attempt" -lt "$stage1_retries" ]; then
                 warn "  ${BOOTSTRAP_LABEL} failed for ${src} (exit ${rc}), retry ${attempt}/${stage1_retries}"
             fi
@@ -188,14 +350,22 @@ compile_vl_to_ll() {
 
         if { [ "$ALLOW_STAGE0_FALLBACK" = "1" ] || [ "$AUTO_STAGE0_BOOTSTRAP" = "1" ]; } && [ -x "$DEFAULT_VELAC0" ]; then
             switch_bootstrap_to_stage0 "${BOOTSTRAP_LABEL} failed for ${src}"
-            "$DEFAULT_VELAC0" -o "$ll" -emit llvm-ir "$src"
+            local ft_args=""
+            if [ -f "$FUNC_TYPES_TSV" ]; then
+                ft_args="--func-types $FUNC_TYPES_TSV"
+            fi
+            "$DEFAULT_VELAC0" -o "$ll" -emit llvm-ir $ft_args "$src"
             normalize_ll_target "$ll"
             FALLBACK_COUNT=$((FALLBACK_COUNT + 1))
             return
         fi
         error "bootstrap compile failed for $src with $BOOTSTRAP_COMPILER"
     else
-        "$BOOTSTRAP_COMPILER" -o "$ll" -emit llvm-ir "$src"
+        local ft_args=""
+        if [ -f "$FUNC_TYPES_TSV" ]; then
+            ft_args="--func-types $FUNC_TYPES_TSV"
+        fi
+        "$BOOTSTRAP_COMPILER" -o "$ll" -emit llvm-ir $ft_args "$src"
         normalize_ll_target "$ll"
     fi
 }
@@ -313,7 +483,23 @@ for mod in "${RUNTIME_LL[@]}"; do
     normalize_ll_target "$ll"
 done
 
-# Step 1c: Compile compiler .vl sources to .ll using the bootstrap compiler
+# Step 1c: Generate cross-module function type manifest for accurate call-site types
+FUNC_TYPES_TSV="$BUILD_DIR/.func_types.tsv"
+info "Generating cross-module function types..."
+_all_vl_sources=()
+for mod in "${SOURCES[@]}"; do
+    _all_vl_sources+=("$SRC_DIR/${mod}.vl")
+done
+for mod in "${STDLIB_SOURCES[@]-}"; do
+    [ -z "$mod" ] && continue
+    _all_vl_sources+=("$STDLIB_DIR/${mod}.vl")
+done
+# Include token/token.vl for type info (compiled separately via shims)
+_all_vl_sources+=("$SRC_DIR/token/token.vl")
+python3 "$SCRIPT_DIR/scripts/gen_func_types.py" "${_all_vl_sources[@]}" > "$FUNC_TYPES_TSV"
+unset _all_vl_sources
+
+# Step 1d: Compile compiler .vl sources to .ll using the bootstrap compiler
 info "Compiling Vela sources to LLVM IR..."
 for mod in "${SOURCES[@]}"; do
     src="$SRC_DIR/${mod}.vl"
@@ -326,12 +512,12 @@ for mod in "${SOURCES[@]}"; do
     fi
 
     if [ "$BOOTSTRAP_STAGE" = "stage1" ] && [ "$FREEZE_STAGE1_CODEGEN" = "1" ]; then
-        if [ -f "$ll" ] && { ll_has_definitions "$ll" || ! source_has_fn_bodies "$src"; }; then
+        if [ -f "$ll" ] && { ll_has_expected_symbols "$src" "$ll" || ! source_has_fn_bodies "$src"; }; then
             info "  reuse seeded ${flat}.ll"
             continue
         fi
         seed_ll="$SEED_IR_DIR/${flat}.ll"
-        if [ -f "$seed_ll" ] && { ll_has_definitions "$seed_ll" || ! source_has_fn_bodies "$src"; }; then
+        if [ -f "$seed_ll" ] && { ll_has_expected_symbols "$src" "$seed_ll" || ! source_has_fn_bodies "$src"; }; then
             info "  copy seed_ir/${flat}.ll"
             cp "$seed_ll" "$ll"
             normalize_ll_target "$ll"
@@ -342,6 +528,10 @@ for mod in "${SOURCES[@]}"; do
     info "  ${BOOTSTRAP_LABEL}: ${mod}.vl → ${flat}.ll"
     compile_vl_to_ll "$src" "$ll"
 done
+
+# Step 1e: Inject cross-module declarations so per-module llc has full symbol prototypes
+collect_module_decl_manifest
+inject_cross_module_decls
 
 # Step 2: Compile all .ll files to .o using llc (stdlib0 + runtime + compiler)
 info "Assembling LLVM IR to object files..."

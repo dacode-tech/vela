@@ -427,6 +427,8 @@ func (e *Emitter) emitMethodCall(fn *ast.FieldExpr, expr *ast.CallExpr, args []s
 	if prependReceiver {
 		receiverVal := e.emitExpr(fn.X)
 		receiverType := e.inferExprType(fn.X)
+		// Coerce receiver if actual register type differs from inferred
+		receiverVal = e.emitCoerce(receiverVal, receiverType, receiverType)
 		rcvArg := receiverType + " " + receiverVal
 		if argStr != "" {
 			argStr = rcvArg + ", " + argStr

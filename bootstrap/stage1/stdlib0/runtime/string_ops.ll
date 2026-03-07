@@ -51,6 +51,12 @@ entry:
     ret ptr %buf
 }
 
+define ptr @__vela_concat2(ptr %a, ptr %b) {
+entry:
+    %r = call ptr @__vela_string_concat(ptr %a, ptr %b)
+    ret ptr %r
+}
+
 ; --- __vela_i64_to_string: convert signed 64-bit integer to decimal string ---
 define ptr @__vela_i64_to_string(i64 %val) {
 entry:
@@ -115,47 +121,68 @@ ret_empty:
     ret ptr @.__str_empty
 
 check_raw:
+    ; Accept any user-space pointer (full canonical range on ARM64/x86-64)
     %raw_i64 = ptrtoint ptr %raw to i64
-    %raw_gt_min = icmp sgt i64 %raw_i64, 4294967296
-    %raw_lt_max = icmp slt i64 %raw_i64, 8589934592
+    %raw_gt_min = icmp ugt i64 %raw_i64, 4095
+    %raw_lt_max = icmp ult i64 %raw_i64, 140737488355328
     %raw_in_range = and i1 %raw_gt_min, %raw_lt_max
-    %raw_ptr_like = and i1 %raw_in_range, true
-    br i1 %raw_ptr_like, label %choose_src, label %ret_empty
+    br i1 %raw_in_range, label %try_direct, label %ret_empty
 
-choose_src:
-    %raw_base_i64 = and i64 %raw_i64, -8
-    %raw_base = inttoptr i64 %raw_base_i64 to ptr
-    %first_word = load i64, ptr %raw_base
-    %raw_plus_8 = getelementptr i64, ptr %raw_base, i64 1
+try_direct:
+    ; First try using raw directly as a C string — check if first byte is printable
+    %fb_ptr = getelementptr i8, ptr %raw, i64 0
+    %fb = load i8, ptr %fb_ptr
+    %fb_i32 = zext i8 %fb to i32
+    %fb_printable = icmp sge i32 %fb_i32, 32
+    %fb_ascii = icmp sle i32 %fb_i32, 126
+    %fb_ok = and i1 %fb_printable, %fb_ascii
+    br i1 %fb_ok, label %copy_raw, label %try_deref
+
+copy_raw:
+    ; Raw pointer is a valid C string — copy it
+    %len_raw = call i64 @strlen(ptr %raw)
+    %as_raw = add i64 %len_raw, 1
+    %buf_raw = call ptr @malloc(i64 %as_raw)
+    call ptr @memcpy(ptr %buf_raw, ptr %raw, i64 %as_raw)
+    ret ptr %buf_raw
+
+try_deref:
+    ; First byte not printable — maybe it's a boxed string struct
+    ; Check alignment first
+    %raw_low3 = and i64 %raw_i64, 7
+    %raw_aligned = icmp eq i64 %raw_low3, 0
+    br i1 %raw_aligned, label %load_words, label %ret_empty
+
+load_words:
+    %first_word = load i64, ptr %raw
+    %raw_plus_8 = getelementptr i64, ptr %raw, i64 1
     %second_word = load i64, ptr %raw_plus_8
 
-    %fw_gt_min = icmp sgt i64 %first_word, 4294967296
-    %fw_lt_max = icmp slt i64 %first_word, 8589934592
-    %fw_in_range = and i1 %fw_gt_min, %fw_lt_max
-    %fw_ptr_like = and i1 %fw_in_range, true
+    ; Try first word as pointer
+    %fw_gt = icmp ugt i64 %first_word, 4095
+    %fw_lt = icmp ult i64 %first_word, 140737488355328
+    %fw_ok = and i1 %fw_gt, %fw_lt
 
-    %sw_gt_min = icmp sgt i64 %second_word, 4294967296
-    %sw_lt_max = icmp slt i64 %second_word, 8589934592
-    %sw_in_range = and i1 %sw_gt_min, %sw_lt_max
-    %sw_ptr_like = and i1 %sw_in_range, true
-
+    ; Try {len, ptr} layout: first word small non-neg, second word ptr-like
+    %sw_gt = icmp ugt i64 %second_word, 4095
+    %sw_lt = icmp ult i64 %second_word, 140737488355328
+    %sw_ok = and i1 %sw_gt, %sw_lt
     %fw_nonneg = icmp sge i64 %first_word, 0
     %fw_small = icmp slt i64 %first_word, 1048576
     %fw_len_like = and i1 %fw_nonneg, %fw_small
-    %len_ptr_layout = and i1 %fw_len_like, %sw_ptr_like
+    %len_ptr_layout = and i1 %fw_len_like, %sw_ok
 
     %src_from_words = select i1 %len_ptr_layout, i64 %second_word, i64 %first_word
-    %word_src_ok = or i1 %fw_ptr_like, %len_ptr_layout
-    %src_from_words_base = and i64 %src_from_words, -8
-    %raw_base_i64_2 = and i64 %raw_i64, -8
-    %src_i64 = select i1 %word_src_ok, i64 %src_from_words_base, i64 %raw_base_i64_2
+    %word_src_valid = or i1 %fw_ok, %len_ptr_layout
+    %src_i64 = select i1 %word_src_valid, i64 %src_from_words, i64 %raw_i64
     %src = inttoptr i64 %src_i64 to ptr
+    br i1 %word_src_valid, label %copy_src, label %ret_empty
 
+copy_src:
     %len = call i64 @strlen(ptr %src)
     %alloc_size = add i64 %len, 1
     %buf = call ptr @malloc(i64 %alloc_size)
-    %copy_len = add i64 %len, 1
-    call ptr @memcpy(ptr %buf, ptr %src, i64 %copy_len)
+    call ptr @memcpy(ptr %buf, ptr %src, i64 %alloc_size)
     ret ptr %buf
 }
 
@@ -173,50 +200,155 @@ ret_empty:
     ret ptr @.__str_empty
 
 check_raw:
+    ; Strings in the bootstrap compiler are always C strings (null-terminated
+    ; byte pointers). No heuristic boxing detection needed — just scan bytes.
+    ; Accept any non-null pointer in the user-space canonical range.
     %raw_i64 = ptrtoint ptr %raw to i64
-    %raw_gt_min = icmp sgt i64 %raw_i64, 4294967296
-    %raw_lt_max = icmp slt i64 %raw_i64, 8589934592
+    %raw_gt_min = icmp ugt i64 %raw_i64, 4095
+    %raw_lt_max = icmp ult i64 %raw_i64, 140737488355328
     %raw_in_range = and i1 %raw_gt_min, %raw_lt_max
-    %raw_low_bits = and i64 %raw_i64, 7
-    %raw_aligned = icmp eq i64 %raw_low_bits, 0
-    %raw_ptr_like = and i1 %raw_in_range, %raw_aligned
-    br i1 %raw_ptr_like, label %choose_src, label %ret_empty
+    br i1 %raw_in_range, label %scan_start, label %ret_empty
 
-choose_src:
+scan_start:
+    ; Check if first byte is an identifier character; if not, the pointer
+    ; might be a boxed string struct {ptr, len} or {len, ptr}.
+    %first_byte_ptr = getelementptr i8, ptr %raw, i64 0
+    %first_byte = load i8, ptr %first_byte_ptr
+    %fb_i32 = zext i8 %first_byte to i32
+
+    ; Is first byte an identifier char? [A-Za-z_]
+    %fb_is_us = icmp eq i32 %fb_i32, 95
+    %fb_up_lo = icmp sge i32 %fb_i32, 65
+    %fb_up_hi = icmp sle i32 %fb_i32, 90
+    %fb_is_up = and i1 %fb_up_lo, %fb_up_hi
+    %fb_lo_lo = icmp sge i32 %fb_i32, 97
+    %fb_lo_hi = icmp sle i32 %fb_i32, 122
+    %fb_is_lo = and i1 %fb_lo_lo, %fb_lo_hi
+    %fb_is_alpha = or i1 %fb_is_up, %fb_is_lo
+    %fb_is_ident = or i1 %fb_is_us, %fb_is_alpha
+    br i1 %fb_is_ident, label %len_loop, label %try_deref
+
+try_deref:
+    ; First byte not an ident char — might be a boxed string.
+    ; Try loading first word as a pointer and check that.
+    %raw_low3 = and i64 %raw_i64, 7
+    %raw_aligned = icmp eq i64 %raw_low3, 0
+    br i1 %raw_aligned, label %try_deref2, label %ret_empty
+
+try_deref2:
     %first_word = load i64, ptr %raw
+    %fw_gt = icmp ugt i64 %first_word, 4095
+    %fw_lt = icmp ult i64 %first_word, 140737488355328
+    %fw_ok = and i1 %fw_gt, %fw_lt
+    br i1 %fw_ok, label %use_deref, label %ret_empty
+
+use_deref:
+    %deref_ptr = inttoptr i64 %first_word to ptr
+    %db_ptr = getelementptr i8, ptr %deref_ptr, i64 0
+    %db = load i8, ptr %db_ptr
+    %db_i32 = zext i8 %db to i32
+    %db_is_us = icmp eq i32 %db_i32, 95
+    %db_up_lo = icmp sge i32 %db_i32, 65
+    %db_up_hi = icmp sle i32 %db_i32, 90
+    %db_is_up = and i1 %db_up_lo, %db_up_hi
+    %db_lo_lo = icmp sge i32 %db_i32, 97
+    %db_lo_hi = icmp sle i32 %db_i32, 122
+    %db_is_lo = and i1 %db_lo_lo, %db_lo_hi
+    %db_is_alpha = or i1 %db_is_up, %db_is_lo
+    %db_is_ident = or i1 %db_is_us, %db_is_alpha
+    ; If deref leads to ident, scan from there; else try second word
+    br i1 %db_is_ident, label %len_loop_deref, label %try_second_word
+
+try_second_word:
+    ; Maybe layout is {len, ptr} — try second word
     %raw_plus_8 = getelementptr i64, ptr %raw, i64 1
     %second_word = load i64, ptr %raw_plus_8
+    %sw_gt = icmp ugt i64 %second_word, 4095
+    %sw_lt = icmp ult i64 %second_word, 140737488355328
+    %sw_ok = and i1 %sw_gt, %sw_lt
+    br i1 %sw_ok, label %use_second, label %ret_empty
 
-    ; Detect pointer-like words in user-space canonical range.
-    %fw_gt_min = icmp sgt i64 %first_word, 4294967296
-    %fw_lt_max = icmp slt i64 %first_word, 8589934592
-    %fw_in_range = and i1 %fw_gt_min, %fw_lt_max
-    %fw_low_bits = and i64 %first_word, 7
-    %fw_aligned = icmp eq i64 %fw_low_bits, 0
-    %fw_ptr_like = and i1 %fw_in_range, %fw_aligned
+use_second:
+    %sw_ptr = inttoptr i64 %second_word to ptr
+    %sb_ptr = getelementptr i8, ptr %sw_ptr, i64 0
+    %sb = load i8, ptr %sb_ptr
+    %sb_i32 = zext i8 %sb to i32
+    %sb_is_us = icmp eq i32 %sb_i32, 95
+    %sb_up_lo = icmp sge i32 %sb_i32, 65
+    %sb_up_hi = icmp sle i32 %sb_i32, 90
+    %sb_is_up = and i1 %sb_up_lo, %sb_up_hi
+    %sb_lo_lo = icmp sge i32 %sb_i32, 97
+    %sb_lo_hi = icmp sle i32 %sb_i32, 122
+    %sb_is_lo = and i1 %sb_lo_lo, %sb_lo_hi
+    %sb_is_alpha = or i1 %sb_is_up, %sb_is_lo
+    %sb_is_ident = or i1 %sb_is_us, %sb_is_alpha
+    br i1 %sb_is_ident, label %len_loop_sw, label %ret_empty
 
-    %sw_gt_min = icmp sgt i64 %second_word, 4294967296
-    %sw_lt_max = icmp slt i64 %second_word, 8589934592
-    %sw_in_range = and i1 %sw_gt_min, %sw_lt_max
-    %sw_low_bits = and i64 %second_word, 7
-    %sw_aligned = icmp eq i64 %sw_low_bits, 0
-    %sw_ptr_like = and i1 %sw_in_range, %sw_aligned
+len_loop_deref:
+    ; Scan from dereferenced first word
+    %id = phi i64 [0, %use_deref], [%id_next, %len_advance_d]
+    %chd_ptr = getelementptr i8, ptr %deref_ptr, i64 %id
+    %chd = load i8, ptr %chd_ptr
+    %chd_i = zext i8 %chd to i32
+    %d_is_us = icmp eq i32 %chd_i, 95
+    %d_dig_lo = icmp sge i32 %chd_i, 48
+    %d_dig_hi = icmp sle i32 %chd_i, 57
+    %d_is_dig = and i1 %d_dig_lo, %d_dig_hi
+    %d_up_lo = icmp sge i32 %chd_i, 65
+    %d_up_hi = icmp sle i32 %chd_i, 90
+    %d_is_up = and i1 %d_up_lo, %d_up_hi
+    %d_lo_lo = icmp sge i32 %chd_i, 97
+    %d_lo_hi = icmp sle i32 %chd_i, 122
+    %d_is_lo = and i1 %d_lo_lo, %d_lo_hi
+    %d_is_alpha = or i1 %d_is_up, %d_is_lo
+    %d_is_ident = or i1 %d_is_us, %d_is_dig
+    %d_is_ident2 = or i1 %d_is_ident, %d_is_alpha
+    br i1 %d_is_ident2, label %len_advance_d, label %alloc_d
+len_advance_d:
+    %id_next = add i64 %id, 1
+    br label %len_loop_deref
+alloc_d:
+    %as_d = add i64 %id, 1
+    %buf_d = call ptr @malloc(i64 %as_d)
+    call ptr @memcpy(ptr %buf_d, ptr %deref_ptr, i64 %id)
+    %end_d = getelementptr i8, ptr %buf_d, i64 %id
+    store i8 0, ptr %end_d
+    ret ptr %buf_d
 
-    ; Handle possible string struct layout {len, ptr}.
-    %fw_nonneg = icmp sge i64 %first_word, 0
-    %fw_small = icmp slt i64 %first_word, 4096
-    %fw_len_like = and i1 %fw_nonneg, %fw_small
-    %len_ptr_layout = and i1 %fw_len_like, %sw_ptr_like
-    %src_from_words = select i1 %len_ptr_layout, i64 %second_word, i64 %first_word
-    %word_src_ok = or i1 %fw_ptr_like, %len_ptr_layout
-    %src_i64 = select i1 %word_src_ok, i64 %src_from_words, i64 %raw_i64
-    %src = inttoptr i64 %src_i64 to ptr
-
-    br label %len_loop
+len_loop_sw:
+    ; Scan from second word pointer
+    %is = phi i64 [0, %use_second], [%is_next, %len_advance_s]
+    %chs_ptr = getelementptr i8, ptr %sw_ptr, i64 %is
+    %chs = load i8, ptr %chs_ptr
+    %chs_i = zext i8 %chs to i32
+    %s_is_us = icmp eq i32 %chs_i, 95
+    %s_dig_lo = icmp sge i32 %chs_i, 48
+    %s_dig_hi = icmp sle i32 %chs_i, 57
+    %s_is_dig = and i1 %s_dig_lo, %s_dig_hi
+    %s_up_lo = icmp sge i32 %chs_i, 65
+    %s_up_hi = icmp sle i32 %chs_i, 90
+    %s_is_up = and i1 %s_up_lo, %s_up_hi
+    %s_lo_lo = icmp sge i32 %chs_i, 97
+    %s_lo_hi = icmp sle i32 %chs_i, 122
+    %s_is_lo = and i1 %s_lo_lo, %s_lo_hi
+    %s_is_alpha = or i1 %s_is_up, %s_is_lo
+    %s_is_ident = or i1 %s_is_us, %s_is_dig
+    %s_is_ident2 = or i1 %s_is_ident, %s_is_alpha
+    br i1 %s_is_ident2, label %len_advance_s, label %alloc_s
+len_advance_s:
+    %is_next = add i64 %is, 1
+    br label %len_loop_sw
+alloc_s:
+    %as_s = add i64 %is, 1
+    %buf_s = call ptr @malloc(i64 %as_s)
+    call ptr @memcpy(ptr %buf_s, ptr %sw_ptr, i64 %is)
+    %end_s = getelementptr i8, ptr %buf_s, i64 %is
+    store i8 0, ptr %end_s
+    ret ptr %buf_s
 
 len_loop:
-    %i = phi i64 [0, %choose_src], [%i_next, %len_advance]
-    %ch_ptr = getelementptr i8, ptr %src, i64 %i
+    %i = phi i64 [0, %scan_start], [%i_next, %len_advance]
+    %ch_ptr = getelementptr i8, ptr %raw, i64 %i
     %ch = load i8, ptr %ch_ptr
     %ch_i = zext i8 %ch to i32
 
@@ -242,7 +374,7 @@ len_advance:
 alloc:
     %alloc_size = add i64 %i, 1
     %buf = call ptr @malloc(i64 %alloc_size)
-    call ptr @memcpy(ptr %buf, ptr %src, i64 %i)
+    call ptr @memcpy(ptr %buf, ptr %raw, i64 %i)
     %end = getelementptr i8, ptr %buf, i64 %i
     store i8 0, ptr %end
     ret ptr %buf

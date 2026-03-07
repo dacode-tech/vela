@@ -5,6 +5,7 @@
 
 use parser { Parser }
 use codegen { Emitter }
+use ast { Decl }
 
 // --- External runtime/libc declarations ---
 fn __vela_get_argc() i32
@@ -83,8 +84,8 @@ fn main() void {
     eprintln("velac1: [1/3] parsing...")
     var parser = Parser.new(source, path)
     eprintln("velac1: parser created")
-    parser.parse_file(path)
-    const file = parser.file_ref()
+    var decls = List<Decl>.new()
+    parser.parse_file(path, &mut decls)
     eprintln("velac1: parse complete")
     const parse_errors = parser.get_errors()
     eprintln("velac1: got parse error list")
@@ -96,7 +97,8 @@ fn main() void {
         __libc_exit(1)
     }
 
-    if file.decls.len() == 0 {
+    if decls.len() == 0 {
+        eprintln("velac1: parser token count = {parser.token_count()}, pos = {parser.pos_value()}, pushed = {parser.parsed_decl_total()}, final_len = {parser.final_decls_len()}")
         eprintln("velac1: parse failed; parser produced zero declarations")
         __libc_exit(1)
     }
@@ -105,7 +107,7 @@ fn main() void {
     // ================================================================
     eprintln("velac1: emit start")
     var emitter = Emitter.new(false)
-    const ir = emitter.emit_file(file)
+    const ir = emitter.emit_file(parser.filename_ref(), &decls)
     eprintln("velac1: emit done")
 
     const _ir_unused = ir

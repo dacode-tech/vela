@@ -11,7 +11,8 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, RangeExpr, ClosureExpr, SpreadExpr, SliceExpr,
 }
-use codegen { Emitter, EmitScope, LocalVar, StringConst, escape_ir }
+use codegen { Emitter, EmitScope, LocalVar, escape_ir }
+use parser { Parser }
 fn __vela_ident_cstr(raw: string) string
 fn __vela_ident_eq(a: string, b: string) bool
 fn __vela_reg_name(val: i64) string
@@ -39,6 +40,228 @@ fn __enum_payload(val: i64) i64
 fn __list_len(list: i64) i64
 fn __list_get(list: i64, index: i64) i64
 fn __str_first_byte(s: string) i64
+fn __vela_concat2(a: string, b: string) string
+
+pub struct InterpolationPart {
+    text: string
+    is_expr: bool
+}
+
+fn __expr_string_eq(a: string, b: string) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) {
+            return false
+        }
+    }
+    return true
+}
+
+fn __known_string_fn_name(name: string) bool {
+    if __expr_string_eq(name, "type_name") or __expr_string_eq(name, "escape_ir") or __expr_string_eq(name, "hex_byte") or __expr_string_eq(name, "hex_digit") {
+        return true
+    }
+    if __expr_string_eq(name, "__vela_ident_cstr") or __expr_string_eq(name, "__vela_raw_cstr") or __expr_string_eq(name, "__vela_reg_name") or __expr_string_eq(name, "__vela_rreg_name") {
+        return true
+    }
+    if __expr_string_eq(name, "__fieldexpr_field") or __expr_string_eq(name, "__identexpr_name") or __expr_string_eq(name, "__structlit_typename") or __expr_string_eq(name, "__fieldinit_name") or __expr_string_eq(name, "__named_type_name") {
+        return true
+    }
+    if __expr_string_eq(name, "__fndecl_name") or __expr_string_eq(name, "__param_name") or __expr_string_eq(name, "__enumdecl_name") or __expr_string_eq(name, "__variantdecl_name") or __expr_string_eq(name, "__structdecl_name") or __expr_string_eq(name, "__impldecl_type_name") {
+        return true
+    }
+    if __expr_string_eq(name, "__stringconst_escaped") {
+        return true
+    }
+    return false
+}
+
+fn __known_string_method_name(name: string) bool {
+    if __expr_string_eq(name, "format") or __expr_string_eq(name, "to_string") or __expr_string_eq(name, "normalize_ll_value_expr") or __expr_string_eq(name, "normalize_ll_value_stmt") {
+        return true
+    }
+    if __expr_string_eq(name, "type_expr_to_llvm") or __expr_string_eq(name, "resolve_variant_struct") or __expr_string_eq(name, "get_current_struct") {
+        return true
+    }
+    return false
+}
+
+fn __binaryexpr_left(raw: BinaryExpr) Expr {
+    return raw.left
+}
+
+fn __binaryexpr_right(raw: BinaryExpr) Expr {
+    return raw.right
+}
+
+fn __unaryexpr_x(raw: UnaryExpr) Expr {
+    return raw.x
+}
+
+fn __indexexpr_x(raw: IndexExpr) Expr {
+    return raw.x
+}
+
+fn __indexexpr_index(raw: IndexExpr) Expr {
+    return raw.index
+}
+
+fn __ifexpr_cond(raw: IfExpr) Expr {
+    return raw.cond
+}
+
+fn __ifexpr_then_block(raw: IfExpr) Block {
+    return raw.then_block
+}
+
+fn __ifexpr_else_branch(raw: IfExpr) Option<Expr> {
+    return raw.else_branch
+}
+
+fn __propagateexpr_x(raw: PropagateExpr) Expr {
+    return raw.x
+}
+
+fn __fallbackexpr_default(raw: FallbackExpr) Expr {
+    return raw.default
+}
+
+fn __spreadexpr_x(raw: SpreadExpr) Expr {
+    return raw.x
+}
+
+fn __is_upper_type_name(name: string) bool {
+    if name.len() == 0 {
+        return false
+    }
+    const c0 = name.byte_at(0)
+    return c0 >= 65 and c0 <= 90
+}
+
+fn __trim_ascii_space(raw: string) string {
+    var start: i64 = 0
+    var end = raw.len()
+    while start < end {
+        const ch = raw.byte_at(start)
+        if ch == 32 or ch == 9 or ch == 10 or ch == 13 {
+            start += 1
+        } else {
+            break
+        }
+    }
+    while end > start {
+        const ch = raw.byte_at(end - 1)
+        if ch == 32 or ch == 9 or ch == 10 or ch == 13 {
+            end -= 1
+        } else {
+            break
+        }
+    }
+    return raw.slice(start, end)
+}
+
+fn __contains_interpolation(raw: string) bool {
+    var i: i64 = 0
+    while i < raw.len() {
+        const ch = raw.byte_at(i)
+        if ch == 92 and i + 1 < raw.len() {
+            i += 2
+            continue
+        }
+        if ch == 123 {
+            return true
+        }
+        i += 1
+    }
+    return false
+}
+
+fn __decode_string_literal(raw: string) string {
+    var out = ""
+    var i: i64 = 0
+    while i < raw.len() {
+        const ch = raw.byte_at(i)
+        if ch == 92 and i + 1 < raw.len() {
+            const next = raw.byte_at(i + 1)
+            if next == 92 {
+                out = __vela_concat2(out, raw.slice(i, i + 1))
+                i += 2
+                continue
+            }
+            if next == 34 or next == 123 or next == 125 {
+                out = __vela_concat2(out, raw.slice(i + 1, i + 2))
+                i += 2
+                continue
+            }
+            out = __vela_concat2(out, raw.slice(i, i + 2))
+            i += 2
+            continue
+        }
+        out = __vela_concat2(out, raw.slice(i, i + 1))
+        i += 1
+    }
+    return out
+}
+
+fn __split_interpolation(raw: string) List<InterpolationPart> {
+    var parts = List<InterpolationPart>.new()
+    var current = ""
+    var in_expr = false
+    var i: i64 = 0
+    while i < raw.len() {
+        const ch = raw.byte_at(i)
+        if not in_expr {
+            if ch == 92 and i + 1 < raw.len() {
+                const next = raw.byte_at(i + 1)
+                if next == 92 {
+                    current = __vela_concat2(current, raw.slice(i, i + 1))
+                    i += 2
+                    continue
+                }
+                if next == 34 or next == 123 or next == 125 {
+                    current = __vela_concat2(current, raw.slice(i + 1, i + 2))
+                    i += 2
+                    continue
+                }
+                current = __vela_concat2(current, raw.slice(i, i + 2))
+                i += 2
+                continue
+            }
+            if ch == 123 {
+                if current.len() > 0 {
+                    parts.push(InterpolationPart{ text: current, is_expr: false })
+                    current = ""
+                }
+                in_expr = true
+                i += 1
+                continue
+            }
+            current = __vela_concat2(current, raw.slice(i, i + 1))
+            i += 1
+            continue
+        }
+        if ch == 125 {
+            parts.push(InterpolationPart{ text: __trim_ascii_space(current), is_expr: true })
+            current = ""
+            in_expr = false
+            i += 1
+            continue
+        }
+        current = __vela_concat2(current, raw.slice(i, i + 1))
+        i += 1
+    }
+    if current.len() > 0 {
+        if in_expr {
+            const wrapped = __vela_concat2("{", current)
+            parts.push(InterpolationPart{ text: wrapped, is_expr: false })
+        } else {
+            parts.push(InterpolationPart{ text: current, is_expr: false })
+        }
+    }
+    return parts
+}
 
 // Extension methods on Emitter for expression emission.
 impl Emitter {
@@ -78,7 +301,292 @@ impl Emitter {
         return "0"
     }
 
-    fn emit_expr(self: &mut Emitter, expr: &Expr) string {
+    fn emit_string_constant(self: &mut Emitter, value: string) string {
+        const id = self.next_string_id()
+        const escaped = __vela_raw_cstr(escape_ir(value))
+        const byte_len = value.len() + 1
+        self.add_string_const("@.str.{id} = private unnamed_addr constant [{byte_len} x i8] c\"{escaped}\\00\"")
+        const ptr_reg = self.next_reg()
+        self.emit("  %r{ptr_reg} = getelementptr [{byte_len} x i8], [{byte_len} x i8]* @.str.{id}, i64 0, i64 0")
+        const int_reg = self.next_reg()
+        self.emit("  %r{int_reg} = ptrtoint ptr %r{ptr_reg} to i64")
+        return "%r{int_reg}"
+    }
+
+    pub fn infer_expr_value_kind(self: &Emitter, expr: Expr) string {
+        match expr {
+            Expr.IntLit(_) => {
+                return "i64"
+            }
+            Expr.FloatLit(_) => {
+                return "f64"
+            }
+            Expr.BoolLit(_) => {
+                return "bool"
+            }
+            Expr.StringLit(_) => {
+                return "string"
+            }
+            Expr.StructLiteral(sl) => {
+                return sl.type_name
+            }
+            Expr.Ident(id) => {
+                const lv = self.scope_lookup_raw(__vela_ident_cstr(id.name))
+                if lv != 0 {
+                    const ll_type = __localvar_ll_type(lv)
+                    if ll_type.len() > 0 {
+                        return ll_type
+                    }
+                }
+                return "i64"
+            }
+            Expr.Unary(u) => {
+                if u.op == TokenKind.KwNot {
+                    return "bool"
+                }
+                return self.infer_expr_value_kind(__unaryexpr_x(u))
+            }
+            Expr.Binary(b) => {
+                if b.op == TokenKind.Eq or b.op == TokenKind.NotEq or b.op == TokenKind.Lt or b.op == TokenKind.Gt or b.op == TokenKind.LtEq or b.op == TokenKind.GtEq or b.op == TokenKind.KwAnd or b.op == TokenKind.KwOr {
+                    return "bool"
+                }
+                return self.infer_expr_value_kind(__binaryexpr_left(b))
+            }
+            Expr.Field(f) => {
+                const field_name = __fieldexpr_field(f)
+                if __expr_string_eq(field_name, "name") or __expr_string_eq(field_name, "field") or __expr_string_eq(field_name, "msg") or __expr_string_eq(field_name, "filename") or __expr_string_eq(field_name, "target_triple") or __expr_string_eq(field_name, "type_name") or __expr_string_eq(field_name, "escaped") {
+                    return "string"
+                }
+                if __expr_string_eq(field_name, "line") or __expr_string_eq(field_name, "col") or __expr_string_eq(field_name, "size") or __expr_string_eq(field_name, "len") or __expr_string_eq(field_name, "byte_len") {
+                    return "i64"
+                }
+                return "i64"
+            }
+            Expr.Call(c) => {
+                const func_expr = __callexpr_func(c)
+                match func_expr {
+                    Expr.Ident(id) => {
+                        const fn_name = __vela_ident_cstr(id.name)
+                        if __known_string_fn_name(fn_name) {
+                            return "string"
+                        }
+                        const ret_kind = self.get_fn_return_kind(fn_name)
+                        if ret_kind.len() > 0 {
+                            return ret_kind
+                        }
+                        return "i64"
+                    }
+                    Expr.Field(f) => {
+                        const method_name = __fieldexpr_field(f)
+                        if __known_string_method_name(method_name) {
+                            return "string"
+                        }
+                        const recv_expr = __fieldexpr_x(f)
+                        var qualified_name = ""
+                        match recv_expr {
+                            Expr.Ident(recv_id) => {
+                                const recv_name = __vela_ident_cstr(recv_id.name)
+                                if __is_upper_type_name(recv_name) {
+                                    qualified_name = __vela_concat2(__vela_concat2(recv_name, "."), method_name)
+                                    if __expr_string_eq(method_name, "new") {
+                                        return recv_name
+                                    }
+                                    const ret_kind = self.get_fn_return_kind(qualified_name)
+                                    if ret_kind.len() > 0 {
+                                        return ret_kind
+                                    }
+                                    return recv_name
+                                }
+                                if __vela_ident_eq(recv_name, "self") {
+                                    const owner = self.get_current_struct()
+                                    if owner.len() > 0 and __is_upper_type_name(owner) {
+                                        qualified_name = __vela_concat2(__vela_concat2(owner, "."), method_name)
+                                        if __expr_string_eq(method_name, "new") {
+                                            return owner
+                                        }
+                                    } else {
+                                        const self_lv = self.scope_lookup_raw(recv_name)
+                                        if self_lv != 0 {
+                                            const self_type = __localvar_ll_type(self_lv)
+                                            if __is_upper_type_name(self_type) {
+                                                qualified_name = __vela_concat2(__vela_concat2(self_type, "."), method_name)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    const lv = self.scope_lookup_raw(recv_name)
+                                    if lv != 0 {
+                                        const vt = __localvar_ll_type(lv)
+                                        if __is_upper_type_name(vt) {
+                                            qualified_name = __vela_concat2(__vela_concat2(vt, "."), method_name)
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {
+                                const recv_kind = self.infer_expr_value_kind(recv_expr)
+                                if __is_upper_type_name(recv_kind) {
+                                    qualified_name = __vela_concat2(__vela_concat2(recv_kind, "."), method_name)
+                                }
+                            }
+                        }
+                        if qualified_name.len() > 0 {
+                            const ret_kind = self.get_fn_return_kind(qualified_name)
+                            self.emit("  ; debug infer call {qualified_name} -> {ret_kind}")
+                            if ret_kind.len() > 0 {
+                                return ret_kind
+                            }
+                        }
+                        return "i64"
+                    }
+                    _ => {
+                        return "i64"
+                    }
+                }
+            }
+            Expr.Propagate(p) => {
+                return self.infer_expr_value_kind(__propagateexpr_x(p))
+            }
+            Expr.Fallback(f) => {
+                return self.infer_expr_value_kind(__fallbackexpr_default(f))
+            }
+            Expr.Range(_) => {
+                return "i64"
+            }
+            _ => {
+                return "i64"
+            }
+        }
+    }
+
+    fn emit_value_to_string(self: &mut Emitter, value: string, kind: string) string {
+        if __expr_string_eq(kind, "string") {
+            return value
+        }
+        var norm = self.normalize_ll_value_expr(value)
+        if norm.len() == 0 {
+            norm = "0"
+        }
+        if __expr_string_eq(kind, "bool") {
+            const bool_reg = self.next_reg()
+            self.emit("  %r{bool_reg} = icmp ne i64 {norm}, 0")
+            const ptr_reg = self.next_reg()
+            self.emit("  %r{ptr_reg} = call ptr @__vela_bool_to_string(i1 %r{bool_reg})")
+            const int_reg = self.next_reg()
+            self.emit("  %r{int_reg} = ptrtoint ptr %r{ptr_reg} to i64")
+            return "%r{int_reg}"
+        }
+        const ptr_reg = self.next_reg()
+        self.emit("  %r{ptr_reg} = call ptr @__vela_i64_to_string(i64 {norm})")
+        const int_reg = self.next_reg()
+        self.emit("  %r{int_reg} = ptrtoint ptr %r{ptr_reg} to i64")
+        return "%r{int_reg}"
+    }
+
+    fn emit_string_concat_values(self: &mut Emitter, left: string, right: string) string {
+        const left_ptr = self.next_reg()
+        self.emit("  %r{left_ptr} = inttoptr i64 {left} to ptr")
+        const right_ptr = self.next_reg()
+        self.emit("  %r{right_ptr} = inttoptr i64 {right} to ptr")
+        const concat_ptr = self.next_reg()
+        self.emit("  %r{concat_ptr} = call ptr @__vela_string_concat(ptr %r{left_ptr}, ptr %r{right_ptr})")
+        const concat_int = self.next_reg()
+        self.emit("  %r{concat_int} = ptrtoint ptr %r{concat_ptr} to i64")
+        return "%r{concat_int}"
+    }
+
+    fn emit_interpolation_expr_string(self: &mut Emitter, raw: string) string {
+        const expr_text = __trim_ascii_space(raw)
+        if expr_text.len() == 0 {
+            return self.emit_string_constant("")
+        }
+        var parser = Parser.new(expr_text, "<interp>")
+        const expr = parser.parse_interpolation_expr()
+        if parser.error_count() > 0 {
+            const wrapped = __vela_concat2(__vela_concat2("{", expr_text), "}")
+            return self.emit_string_constant(wrapped)
+        }
+        const value = self.emit_expr(expr)
+        const kind = self.infer_expr_value_kind(expr)
+        return self.emit_value_to_string(value, kind)
+    }
+
+    fn emit_interpolated_string(self: &mut Emitter, raw: string) string {
+        var result = ""
+        var current = ""
+        var in_expr = false
+        var i: i64 = 0
+        while i < raw.len() {
+            const ch = raw.byte_at(i)
+            if not in_expr {
+                if ch == 92 and i + 1 < raw.len() {
+                    const next = raw.byte_at(i + 1)
+                    if next == 92 {
+                        current = __vela_concat2(current, raw.slice(i, i + 1))
+                        i += 2
+                        continue
+                    }
+                    if next == 34 or next == 123 or next == 125 {
+                        current = __vela_concat2(current, raw.slice(i + 1, i + 2))
+                        i += 2
+                        continue
+                    }
+                    current = __vela_concat2(current, raw.slice(i, i + 2))
+                    i += 2
+                    continue
+                }
+                if ch == 123 {
+                    if current.len() > 0 {
+                        const lit_value = self.emit_string_constant(current)
+                        if result.len() == 0 {
+                            result = lit_value
+                        } else {
+                            result = self.emit_string_concat_values(result, lit_value)
+                        }
+                        current = ""
+                    }
+                    in_expr = true
+                    i += 1
+                    continue
+                }
+                current = __vela_concat2(current, raw.slice(i, i + 1))
+                i += 1
+                continue
+            }
+            if ch == 125 {
+                const expr_value = self.emit_interpolation_expr_string(current)
+                if result.len() == 0 {
+                    result = expr_value
+                } else {
+                    result = self.emit_string_concat_values(result, expr_value)
+                }
+                current = ""
+                in_expr = false
+                i += 1
+                continue
+            }
+            current = __vela_concat2(current, raw.slice(i, i + 1))
+            i += 1
+        }
+        if current.len() > 0 {
+            var tail = current
+            if in_expr {
+                tail = __vela_concat2("{", current)
+            }
+            const tail_value = self.emit_string_constant(tail)
+            if result.len() == 0 {
+                result = tail_value
+            } else {
+                result = self.emit_string_concat_values(result, tail_value)
+            }
+        }
+        if result.len() == 0 {
+            return self.emit_string_constant("")
+        }
+        return result
+    }
+
+    fn emit_expr(self: &mut Emitter, expr: Expr) string {
         match expr {
             Expr.IntLit(lit) => {
                 if lit.value.len() == 0 {
@@ -97,16 +605,13 @@ impl Emitter {
                 return "0"
             }
             Expr.StringLit(lit) => {
-                // Register string constant and return pointer
-                const id = self.next_string_id()
-                const escaped = ""
-                const len = 1
-                self.add_string_const(StringConst{ id: id, value: lit.value, escaped: escaped, len: len })
-                const ptr_reg = self.next_reg()
-                self.emit("  %r{ptr_reg} = getelementptr [{len} x i8], [{len} x i8]* @.str.{id}, i64 0, i64 0")
-                const int_reg = self.next_reg()
-                self.emit("  %r{int_reg} = ptrtoint ptr %r{ptr_reg} to i64")
-                return "%r{int_reg}"
+                if not lit.raw and __contains_interpolation(lit.value) {
+                    return self.emit_interpolated_string(lit.value)
+                }
+                if lit.raw {
+                    return self.emit_string_constant(lit.value)
+                }
+                return self.emit_string_constant(__decode_string_literal(lit.value))
             }
 
             Expr.Ident(id) => {
@@ -119,11 +624,11 @@ impl Emitter {
             }
 
             Expr.Binary(b) => {
-                var left: string = self.normalize_ll_value_expr(self.emit_expr(&b.left))
+                var left: string = self.normalize_ll_value_expr(self.emit_expr(__binaryexpr_left(b)))
                 if left.len() == 0 {
                     left = "0"
                 }
-                var right: string = self.normalize_ll_value_expr(self.emit_expr(&b.right))
+                var right: string = self.normalize_ll_value_expr(self.emit_expr(__binaryexpr_right(b)))
                 if right.len() == 0 {
                     right = "0"
                 }
@@ -195,7 +700,7 @@ impl Emitter {
             }
 
             Expr.Unary(u) => {
-                var x: string = self.normalize_ll_value_expr(self.emit_expr(&u.x))
+                var x: string = self.normalize_ll_value_expr(self.emit_expr(__unaryexpr_x(u)))
                 if x.len() == 0 {
                     x = "0"
                 }
@@ -217,8 +722,12 @@ impl Emitter {
                         self.emit("  %r{reg} = xor i64 {x}, -1")
                         return "%r{reg}"
                     }
-                    TokenKind.Amp => return x
-                    _ => return x
+                    TokenKind.Amp => {
+                        return x
+                    }
+                    _ => {
+                        return x
+                    }
                 }
             }
 
@@ -227,8 +736,14 @@ impl Emitter {
                 match call_func {
                     Expr.Ident(id) => {
                         const fn_name = __vela_ident_cstr(id.name)
-                        const reg = self.next_reg()
                         const arg_count = __list_len(__callexpr_args(c))
+                        if __expr_string_eq(fn_name, "u8") or __expr_string_eq(fn_name, "u16") or __expr_string_eq(fn_name, "u32") or __expr_string_eq(fn_name, "u64") or __expr_string_eq(fn_name, "i8") or __expr_string_eq(fn_name, "i16") or __expr_string_eq(fn_name, "i32") or __expr_string_eq(fn_name, "i64") or __expr_string_eq(fn_name, "usize") {
+                            if arg_count > 0 {
+                                return self.call_arg_at(c, 0)
+                            }
+                            return "0"
+                        }
+                        const reg = self.next_reg()
                         if arg_count == 0 {
                             self.emit("  %r{reg} = call i64 @{fn_name}()")
                         } else {
@@ -257,65 +772,68 @@ impl Emitter {
                     }
                     Expr.Field(f) => {
                         // Method call: obj.method(args)
-                        const method_name = __vela_ident_cstr(f.field)
+                        const method_name = __vela_ident_cstr(__fieldexpr_field(f))
                         var qualified_name = method_name
-                        
-                        // Determine receiver and qualify method name
                         var obj = "0"
-                        match f.x {
+                        var is_static = false
+                        const recv_expr = __fieldexpr_x(f)
+                        match recv_expr {
                             Expr.Ident(recv_id) => {
                                 const recv_name = __vela_ident_cstr(recv_id.name)
                                 if __vela_ident_eq(recv_name, "self") {
-                                    // self.method() → CurrentStruct.method(self, ...)
                                     const cur = self.get_current_struct()
                                     if cur.len() > 0 {
-                                        qualified_name = "{cur}.{method_name}"
+                                        qualified_name = __vela_concat2(__vela_concat2(cur, "."), method_name)
+                                    } else {
+                                        const self_lv = self.scope_lookup_raw(recv_name)
+                                        if self_lv != 0 {
+                                            const self_type = __localvar_ll_type(self_lv)
+                                            if __is_upper_type_name(self_type) {
+                                                qualified_name = __vela_concat2(__vela_concat2(self_type, "."), method_name)
+                                            }
+                                        }
                                     }
-                                    obj = self.normalize_ll_value_expr(self.emit_expr(&f.x))
+                                    obj = self.normalize_ll_value_expr(self.emit_expr(recv_expr))
                                 } else {
-                                    // Check if first char is uppercase → Type.method()
                                     const first_byte = __str_first_byte(recv_name)
                                     if first_byte >= 65 and first_byte <= 90 {
-                                        // Static method: Type.method()
-                                        qualified_name = "{recv_name}.{method_name}"
+                                        qualified_name = __vela_concat2(__vela_concat2(recv_name, "."), method_name)
                                         obj = ""
+                                        is_static = true
                                     } else {
-                                        // var.method() — try to resolve type from scope
                                         const lv = self.scope_lookup_raw(recv_name)
                                         if lv != 0 {
                                             const vt = __localvar_ll_type(lv)
-                                            if vt.len() > 0 and not __vela_ident_eq(vt, "i64") {
-                                                qualified_name = "{vt}.{method_name}"
+                                            if __is_upper_type_name(vt) {
+                                                qualified_name = __vela_concat2(__vela_concat2(vt, "."), method_name)
                                             }
                                         }
-                                        obj = self.normalize_ll_value_expr(self.emit_expr(&f.x))
+                                        obj = self.normalize_ll_value_expr(self.emit_expr(recv_expr))
                                     }
                                 }
                             }
                             _ => {
-                                obj = self.normalize_ll_value_expr(self.emit_expr(&f.x))
+                                obj = self.normalize_ll_value_expr(self.emit_expr(recv_expr))
                             }
                         }
                         if obj.len() == 0 {
                             obj = "0"
                         }
-                        
                         const reg = self.next_reg()
-                        // Check if static call (no receiver)
-                        var is_static = false
-                        match f.x {
-                            Expr.Ident(recv_id2) => {
-                                const rn2 = __vela_ident_cstr(recv_id2.name)
-                                const fb2 = __str_first_byte(rn2)
-                                if fb2 >= 65 and fb2 <= 90 and not __vela_ident_eq(rn2, "self") {
-                                    is_static = true
-                                }
-                            }
-                            _ => {}
-                        }
                         const arg_count = __list_len(__callexpr_args(c))
                         if is_static {
-                            // Static call — no receiver
+                            if __is_upper_type_name(method_name) {
+                                self.emit("  %r{reg} = call i64 @{qualified_name}()")
+                                if arg_count > 0 {
+                                    const payload = self.call_arg_at(c, 0)
+                                    const shifted = self.next_reg()
+                                    self.emit("  %r{shifted} = shl i64 {payload}, 8")
+                                    const packed = self.next_reg()
+                                    self.emit("  %r{packed} = or i64 %r{shifted}, %r{reg}")
+                                    return "%r{packed}"
+                                }
+                                return "%r{reg}"
+                            }
                             if arg_count == 0 {
                                 self.emit("  %r{reg} = call i64 @{qualified_name}()")
                             } else {
@@ -338,7 +856,6 @@ impl Emitter {
                             }
                             return "%r{reg}"
                         }
-                        // Instance call — receiver as first arg
                         var a0 = "0"
                         var a1 = "0"
                         var a2 = "0"
@@ -360,16 +877,19 @@ impl Emitter {
                         }
                         return "%r{reg}"
                     }
-                    _ => return "0"
+                    _ => {
+                        return "0"
+                    }
                 }
             }
 
             Expr.Field(f) => {
                 // Enum variant access: EnumType.Variant → call @EnumType.Variant()
-                match f.x {
+                const recv_expr = __fieldexpr_x(f)
+                const field_name = __vela_ident_cstr(__fieldexpr_field(f))
+                match recv_expr {
                     Expr.Ident(recv_id) => {
                         const recv_name = __vela_ident_cstr(recv_id.name)
-                        const field_name = __vela_ident_cstr(f.field)
                         // If receiver is in scope, it's a struct field access
                         const get_reg = self.emit_load_local_field(recv_name, field_name)
                         if get_reg != 0 {
@@ -380,23 +900,38 @@ impl Emitter {
                         return "%r{reg}"
                     }
                     _ => {
-                        // Non-ident receiver: evaluate and return
-                        return self.emit_expr(&f.x)
+                        var obj = self.normalize_ll_value_expr(self.emit_expr(recv_expr))
+                        if obj.len() == 0 {
+                            obj = "0"
+                        }
+                        const recv_type = self.infer_expr_value_kind(recv_expr)
+                        if __is_upper_type_name(recv_type) {
+                            const reg = self.next_reg()
+                            self.emit("  %r{reg} = call i64 @{recv_type}.__field_get_{field_name}(i64 {obj})")
+                            return "%r{reg}"
+                        }
+                        return obj
                     }
                 }
             }
 
             Expr.Index(idx) => {
-                self.emit_expr(&idx.x)
-                self.emit_expr(&idx.index)
+                self.emit_expr(__indexexpr_x(idx))
+                self.emit_expr(__indexexpr_index(idx))
                 return "0" // indexed access requires GEP
             }
 
-            Expr.If(ie) => return self.emit_if_expr(ie)
+            Expr.If(ie) => {
+                return self.emit_if_expr(ie)
+            }
 
-            Expr.Propagate(p) => return self.emit_expr(&p.x)
+            Expr.Propagate(p) => {
+                return self.emit_expr(__propagateexpr_x(p))
+            }
 
-            Expr.Fallback(f) => return self.emit_expr(&f.default)
+            Expr.Fallback(f) => {
+                return self.emit_expr(__fallbackexpr_default(f))
+            }
 
             Expr.StructLiteral(sl) => {
                 return self.emit_struct_literal(sl)
@@ -404,7 +939,7 @@ impl Emitter {
 
             Expr.ArrayLiteral(al) => {
                 for elem in al.elems {
-                    self.emit_expr(&elem)
+                    self.emit_expr(elem)
                 }
                 return "0"
             }
@@ -413,19 +948,27 @@ impl Emitter {
                 return self.emit_match_expr(me)
             }
 
-            Expr.Range(_) => return "0"
-            Expr.Block(b) => {
-                self.emit_block(&b, "i64")
+            Expr.Range(_) => {
                 return "0"
             }
-            Expr.Closure(_) => return "0" // closure codegen deferred
-            Expr.Spread(sp) => return self.emit_expr(&sp.x)
-            Expr.Slice(_) => return "0"
+            Expr.Block(b) => {
+                self.emit_block(b, "i64")
+                return "0"
+            }
+            Expr.Closure(_) => {
+                return "0" // closure codegen deferred
+            }
+            Expr.Spread(sp) => {
+                return self.emit_expr(__spreadexpr_x(sp))
+            }
+            Expr.Slice(_) => {
+                return "0"
+            }
         }
     }
 
-    fn emit_if_expr(self: &mut Emitter, ie: &IfExpr) string {
-        var cond: string = self.normalize_ll_value_expr(self.emit_expr(&ie.cond))
+    fn emit_if_expr(self: &mut Emitter, ie: IfExpr) string {
+        var cond: string = self.normalize_ll_value_expr(self.emit_expr(__ifexpr_cond(ie)))
         if cond.len() == 0 {
             cond = "0"
         }
@@ -435,7 +978,7 @@ impl Emitter {
         const else_label = self.next_label("if.else")
         const end_label = self.next_label("if.end")
 
-        match ie.else_branch {
+        match __ifexpr_else_branch(ie) {
             Option.Some(_) => {
                 self.emit("  br i1 %r{cond_bool}, label %L{then_label}, label %L{else_label}")
             }
@@ -445,13 +988,13 @@ impl Emitter {
         }
 
         self.emit("L{then_label}:")
-        self.emit_block(&ie.then_block, "i64")
+        self.emit_block(__ifexpr_then_block(ie), "i64")
         self.emit("  br label %L{end_label}")
 
-        match ie.else_branch {
+        match __ifexpr_else_branch(ie) {
             Option.Some(eb) => {
                 self.emit("L{else_label}:")
-                self.emit_expr(&eb)
+                self.emit_expr(eb)
                 self.emit("  br label %L{end_label}")
             }
             Option.None => {}
@@ -463,7 +1006,7 @@ impl Emitter {
 
     fn call_arg_at(self: &mut Emitter, call: &CallExpr, index: u64) string {
         const arg = __callarg_at(call, index)
-        var v = self.normalize_ll_value_expr(self.emit_expr(&arg))
+        var v = self.normalize_ll_value_expr(self.emit_expr(arg))
         if v.len() == 0 {
             v = "0"
         }
@@ -472,7 +1015,7 @@ impl Emitter {
 
     fn emit_match_expr(self: &mut Emitter, me: &MatchExpr) string {
         const match_subject = __matchexpr_subject(me)
-        var subject = self.normalize_ll_value_expr(self.emit_expr(&match_subject))
+        var subject = self.normalize_ll_value_expr(self.emit_expr(match_subject))
         if subject.len() == 0 {
             subject = "0"
         }
@@ -540,17 +1083,17 @@ impl Emitter {
                                 match pat_func {
                                     Expr.Field(pf) => {
                                         const variant_name = __vela_ident_cstr(pf.field)
-                                        if __vela_ident_eq(variant_name, "Some") or __vela_ident_eq(variant_name, "None") or __vela_ident_eq(variant_name, "Ok") or __vela_ident_eq(variant_name, "Err") {
-                                            vela_type = ""
-                                        } else {
-                                            const enum_x = __fieldexpr_x(pf)
-                                            match enum_x {
-                                                Expr.Ident(enum_id) => {
-                                                    const enum_name = __vela_ident_cstr(enum_id.name)
+                                        const enum_x = __fieldexpr_x(pf)
+                                        match enum_x {
+                                            Expr.Ident(enum_id) => {
+                                                const enum_name = __vela_ident_cstr(enum_id.name)
+                                                if __expr_string_eq(enum_name, "Option") or __expr_string_eq(enum_name, "Result") {
+                                                    vela_type = ""
+                                                } else {
                                                     vela_type = self.resolve_variant_struct(enum_name, variant_name)
                                                 }
-                                                _ => {}
                                             }
+                                            _ => {}
                                         }
                                     }
                                     _ => {}
@@ -560,7 +1103,7 @@ impl Emitter {
                             _ => {}
                         }
                     }
-                    self.emit_match_arm_body(&arm_body)
+                    self.emit_match_arm_body(arm_body)
                     self.emit("  br label %L{end_label}")
                     self.restore_scope(saved)
                 }
@@ -583,19 +1126,19 @@ impl Emitter {
                     }
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
-                    self.emit_match_arm_body(&arm_body)
+                    self.emit_match_arm_body(arm_body)
                     self.emit("  br label %L{end_label}")
                 }
 
                 Expr.StringLit(_) => {
-                    const pat_val = self.emit_expr(&arm_pattern)
+                    const pat_val = self.emit_expr(arm_pattern)
                     const cmp_result = self.next_reg()
                     self.emit("  %r{cmp_result} = call i32 @strcmp(ptr {subject}, ptr {pat_val})")
                     const cmp_reg = self.next_reg()
                     self.emit("  %r{cmp_reg} = icmp eq i32 %r{cmp_result}, 0")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
-                    self.emit_match_arm_body(&arm_body)
+                    self.emit_match_arm_body(arm_body)
                     self.emit("  br label %L{end_label}")
                 }
 
@@ -604,7 +1147,7 @@ impl Emitter {
                     if __vela_ident_eq(pat_name, "_") {
                         self.emit("  br label %L{arm_label}")
                         self.emit("L{arm_label}:")
-                        self.emit_match_arm_body(&arm_body)
+                        self.emit_match_arm_body(arm_body)
                         self.emit("  br label %L{end_label}")
                     } else {
                         const saved = self.save_scope()
@@ -615,39 +1158,39 @@ impl Emitter {
                         self.emit("  %r{bind_addr} = alloca i64")
                         self.emit("  store i64 {subject}, i64* %r{bind_addr}")
                         self.scope_bind(pat_name, LocalVar.new("%r{bind_addr}", "", false))
-                        self.emit_match_arm_body(&arm_body)
+                        self.emit_match_arm_body(arm_body)
                         self.emit("  br label %L{end_label}")
                         self.restore_scope(saved)
                     }
                 }
 
                 Expr.IntLit(_) => {
-                    const pat_val = self.emit_expr(&arm_pattern)
+                    const pat_val = self.emit_expr(arm_pattern)
                     const cmp_reg = self.next_reg()
                     self.emit("  %r{cmp_reg} = icmp eq i64 {subject}, {pat_val}")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
-                    self.emit_match_arm_body(&arm_body)
+                    self.emit_match_arm_body(arm_body)
                     self.emit("  br label %L{end_label}")
                 }
 
                 Expr.BoolLit(_) => {
-                    const pat_val = self.emit_expr(&arm_pattern)
+                    const pat_val = self.emit_expr(arm_pattern)
                     const cmp_reg = self.next_reg()
                     self.emit("  %r{cmp_reg} = icmp eq i64 %r{tag_reg}, {pat_val}")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
-                    self.emit_match_arm_body(&arm_body)
+                    self.emit_match_arm_body(arm_body)
                     self.emit("  br label %L{end_label}")
                 }
 
                 _ => {
-                    const pat_val = self.emit_expr(&arm_pattern)
+                    const pat_val = self.emit_expr(arm_pattern)
                     const cmp_reg = self.next_reg()
                     self.emit("  %r{cmp_reg} = icmp eq i64 %r{tag_reg}, {pat_val}")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
-                    self.emit_match_arm_body(&arm_body)
+                    self.emit_match_arm_body(arm_body)
                     self.emit("  br label %L{end_label}")
                 }
             }
@@ -662,9 +1205,9 @@ impl Emitter {
         return "0"
     }
 
-    fn emit_match_arm_body(self: &mut Emitter, body: &Expr) void {
+    fn emit_match_arm_body(self: &mut Emitter, body: Expr) void {
         match body {
-            Expr.Block(b) => self.emit_block(&b, "i64")
+            Expr.Block(b) => self.emit_block(b, "i64")
             _ => {
                 self.emit_expr(body)
             }
@@ -692,40 +1235,69 @@ impl Emitter {
     }
 
     fn resolve_variant_struct(self: &mut Emitter, enum_name: string, variant_name: string) string {
+        const _unused = self
         // Map enum variant to struct type name
         // For AST types: Expr.Binary → BinaryExpr, Stmt.VarDecl → VarDeclStmt, etc.
-        // General pattern: VariantName + EnumName
+        // General pattern: VariantName + EnumName, with a few historical abbreviations.
+        if __expr_string_eq(enum_name, "Expr") {
+            if __expr_string_eq(variant_name, "StructLiteral") {
+                return "StructLitExpr"
+            }
+            if __expr_string_eq(variant_name, "ArrayLiteral") {
+                return "ArrayLitExpr"
+            }
+        }
         return "{variant_name}{enum_name}"
     }
 
-    fn emit_struct_literal(self: &mut Emitter, sl: &StructLitExpr) string {
-        // Heap-allocate struct: all fields are i64, each at offset i*8
-        const num_fields = __list_len(__structlit_fields(sl))
-        var struct_size: i64 = num_fields * 8
-        if struct_size < 8 {
-            struct_size = 8
+    fn emit_struct_literal(self: &mut Emitter, sl: StructLitExpr) string {
+        const type_name = __structlit_typename(sl)
+        if __expr_string_eq(type_name, "string") {
+            var ptr_val = "0"
+            var len_val = "0"
+            const num_fields = __list_len(__structlit_fields(sl))
+            var fi: i64 = 0
+            for fi < num_fields {
+                const field_init = __structlit_field_at(sl, fi)
+                const field_name = __fieldinit_name(field_init)
+                const field_value = __fieldinit_value(field_init)
+                var val = self.normalize_ll_value_expr(self.emit_expr(field_value))
+                if val.len() == 0 {
+                    val = "0"
+                }
+                if __expr_string_eq(field_name, "ptr") {
+                    ptr_val = val
+                } else if __expr_string_eq(field_name, "len") {
+                    len_val = val
+                }
+                fi += 1
+            }
+            const ptr_reg = self.next_reg()
+            self.emit("  %r{ptr_reg} = inttoptr i64 {ptr_val} to ptr")
+            const str_reg = self.next_reg()
+            self.emit("  %r{str_reg} = call ptr @__vela_string_from_ptr_len(ptr %r{ptr_reg}, i64 {len_val})")
+            const int_reg = self.next_reg()
+            self.emit("  %r{int_reg} = ptrtoint ptr %r{str_reg} to i64")
+            return "%r{int_reg}"
         }
+        const alloc_fn = __vela_concat2(type_name, ".__alloc")
         const alloc_reg = self.next_reg()
-        self.emit("  %r{alloc_reg} = call ptr @malloc(i64 {struct_size})")
-        self.emit("  call void @llvm.memset.p0.i64(ptr %r{alloc_reg}, i8 0, i64 {struct_size}, i1 false)")
+        self.emit("  %r{alloc_reg} = call i64 @{alloc_fn}()")
 
+        const num_fields = __list_len(__structlit_fields(sl))
         var fi: i64 = 0
         for fi < num_fields {
             const field_init = __structlit_field_at(sl, fi)
+            const field_name = __fieldinit_name(field_init)
             const field_value = __fieldinit_value(field_init)
-            var val = self.normalize_ll_value_expr(self.emit_expr(&field_value))
+            var val = self.normalize_ll_value_expr(self.emit_expr(field_value))
             if val.len() == 0 {
                 val = "0"
             }
-            const offset = fi * 8
-            const gep_reg = self.next_reg()
-            self.emit("  %r{gep_reg} = getelementptr i8, ptr %r{alloc_reg}, i64 {offset}")
-            self.emit("  store i64 {val}, ptr %r{gep_reg}")
+            const setter_fn = __vela_concat2(__vela_concat2(type_name, ".__field_set_"), field_name)
+            self.emit("  call void @{setter_fn}(i64 %r{alloc_reg}, i64 {val})")
             fi += 1
         }
-        // Return pointer as i64
-        const ptr_reg = self.next_reg()
-        self.emit("  %r{ptr_reg} = ptrtoint ptr %r{alloc_reg} to i64")
-        return "%r{ptr_reg}"
+        return "%r{alloc_reg}"
     }
 }

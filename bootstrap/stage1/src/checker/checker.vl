@@ -43,11 +43,17 @@ pub struct Scope {
     pub fn lookup(self: &Scope, name: string) Option<Symbol> {
         const found = self.symbols.get(name)
         match found {
-            Option.Some(s) => return Option<Symbol>.Some(s)
+            Option.Some(s) => {
+                return Option<Symbol>.Some(s)
+            }
             Option.None => {
                 match self.parent {
-                    Option.Some(p) => return p.lookup(name)
-                    Option.None => return Option<Symbol>.None
+                    Option.Some(p) => {
+                        return Scope.lookup(p, name)
+                    }
+                    Option.None => {
+                        return Option<Symbol>.None
+                    }
                 }
             }
         }
@@ -208,7 +214,7 @@ pub struct Checker {
             effects: List<string>.new(),
         }
         self.funcs.set(d.name, fi)
-        self.scope.define(d.name, Symbol{ name: d.name, typ: Type.Func(fi), mutable: false })
+        Scope.define(self.scope, d.name, Symbol{ name: d.name, typ: Type.Func(fi), mutable: false })
     }
 
     fn register_trait(self: &mut Checker, d: &TraitDecl) void {
@@ -290,7 +296,9 @@ pub struct Checker {
                     effects: List<string>.new(),
                 })
             }
-            TypeExpr.Infer => return TYPE_VOID
+            TypeExpr.Infer => {
+                return TYPE_VOID
+            }
         }
     }
 
@@ -315,14 +323,18 @@ pub struct Checker {
         // Check type aliases
         const alias = self.type_aliases.get(name)
         match alias {
-            Option.Some(t) => return t
+            Option.Some(t) => {
+                return t
+            }
             Option.None => {}
         }
 
         // Check registered types
         const found = self.types.get(name)
         match found {
-            Option.Some(t) => return t
+            Option.Some(t) => {
+                return t
+            }
             Option.None => {
                 self.error(pos, "unknown type '{name}'")
                 return Type.Error

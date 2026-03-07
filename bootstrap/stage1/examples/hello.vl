@@ -1,0 +1,5 @@
+fn println(s: string) void
+
+fn main() void {
+    println("Hello, world from velac1!")
+}

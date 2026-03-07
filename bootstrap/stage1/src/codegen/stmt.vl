@@ -4,7 +4,7 @@
 
 use token { TokenKind }
 use ast {
-    Stmt, Expr, Block,
+    Stmt, Expr, Block, TypeExpr, ForRange, ForIter,
     ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
     ForStmt, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
     IdentExpr,
@@ -13,6 +13,152 @@ use codegen { Emitter, EmitScope, LocalVar }
 fn __vela_ident_cstr(raw: string) string
 fn __vela_raw_cstr(raw: string) string
 fn __localvar_reg(v: i64) string
+fn __localvar_ll_type(v: i64) string
+fn __enum_tag(val: i64) i64
+fn __enum_payload(val: i64) i64
+fn __structlit_typename(raw: i64) string
+fn __callexpr_func(raw: i64) i64
+fn __fieldexpr_x(raw: i64) i64
+fn __fieldexpr_field(raw: i64) string
+fn __identexpr_name(raw: i64) string
+
+fn __is_upper_type_name(name: string) bool {
+    if name.len() == 0 {
+        return false
+    }
+    const c0 = name.byte_at(0)
+    return c0 >= 65 and c0 <= 90
+}
+
+fn __type_kind_from_expr(te: TypeExpr) string {
+    match te {
+        TypeExpr.Named(n) => {
+            return n.name
+        }
+        TypeExpr.Generic(g) => {
+            return g.name
+        }
+        TypeExpr.Ref(r) => {
+            return __type_kind_from_expr(r.elem)
+        }
+        TypeExpr.Slice(_) => {
+            return "slice"
+        }
+        TypeExpr.Array(_) => {
+            return "array"
+        }
+        TypeExpr.Func(_) => {
+            return "fn"
+        }
+        TypeExpr.Infer => {
+            return "i64"
+        }
+    }
+}
+
+fn __infer_init_type_name(expr: Expr) string {
+    const tag = __enum_tag(expr)
+    if tag == 13 {
+        return __structlit_typename(__enum_payload(expr))
+    }
+    if tag == 7 {
+        const func_raw = __callexpr_func(__enum_payload(expr))
+        if __enum_tag(func_raw) == 8 {
+            const recv_raw = __fieldexpr_x(__enum_payload(func_raw))
+            if __enum_tag(recv_raw) == 0 {
+                const recv_name = __identexpr_name(__enum_payload(recv_raw))
+                if __is_upper_type_name(recv_name) {
+                    return recv_name
+                }
+            }
+        }
+    }
+    return ""
+}
+
+fn __exprstmt_expr(raw: ExprStmt) Expr {
+    return raw.expr
+}
+
+fn __returnstmt_value(raw: ReturnStmt) Option<Expr> {
+    return raw.value
+}
+
+fn __assignstmt_target(raw: AssignStmt) Expr {
+    return raw.target
+}
+
+fn __assignstmt_op(raw: AssignStmt) TokenKind {
+    return raw.op
+}
+
+fn __assignstmt_value(raw: AssignStmt) Expr {
+    return raw.value
+}
+
+fn __vardecl_name(raw: VarDeclStmt) string {
+    return raw.name
+}
+
+fn __vardecl_type_expr(raw: VarDeclStmt) Option<TypeExpr> {
+    return raw.type_expr
+}
+
+fn __vardecl_value(raw: VarDeclStmt) Option<Expr> {
+    return raw.value
+}
+
+fn __constdecl_name(raw: ConstDeclStmt) string {
+    return raw.name
+}
+
+fn __constdecl_type_expr(raw: ConstDeclStmt) Option<TypeExpr> {
+    return raw.type_expr
+}
+
+fn __constdecl_value(raw: ConstDeclStmt) Expr {
+    return raw.value
+}
+
+fn __forstmt_iter(raw: ForStmt) Option<ForIter> {
+    return raw.iter
+}
+
+fn __forstmt_range(raw: ForStmt) Option<ForRange> {
+    return raw.range
+}
+
+fn __forstmt_cond(raw: ForStmt) Option<Expr> {
+    return raw.cond
+}
+
+fn __forstmt_body(raw: ForStmt) Block {
+    return raw.body
+}
+
+fn __forrange_name(raw: ForRange) string {
+    return raw.name
+}
+
+fn __forrange_start(raw: ForRange) Expr {
+    return raw.start
+}
+
+fn __forrange_end(raw: ForRange) Expr {
+    return raw.end
+}
+
+fn __forrange_inclusive(raw: ForRange) bool {
+    return raw.inclusive
+}
+
+fn __deferstmt_call(raw: DeferStmt) Expr {
+    return raw.call
+}
+
+fn __errdeferstmt_call(raw: ErrdeferStmt) Expr {
+    return raw.call
+}
 
 // Extension methods on Emitter for statement emission.
 impl Emitter {
@@ -52,33 +198,62 @@ impl Emitter {
         return "0"
     }
 
-    fn emit_stmt(self: &mut Emitter, s: &Stmt, ret_type: string) void {
+    fn emit_stmt(self: &mut Emitter, s: Stmt, ret_type: string) void {
         match s {
             Stmt.Return(rs) => {
-                match rs.value {
+                match __returnstmt_value(rs) {
                     Option.Some(v) => {
-                        var val: string = self.normalize_ll_value_stmt(self.emit_expr(&v))
+                        var val: string = self.normalize_ll_value_stmt(self.emit_expr(v))
                         if val.len() == 0 {
                             val = "0"
                         }
                         self.emit("  ret {ret_type} {val}")
                     }
-                    Option.None => self.emit("  ret {ret_type} 0")
+                    Option.None => {
+                        if ret_type == "void" {
+                            self.emit("  ret void")
+                        } else {
+                            self.emit("  ret {ret_type} 0")
+                        }
+                    }
                 }
             }
 
             Stmt.VarDecl(vd) => {
-                const ll_type = "i64"
-                const var_name = __vela_ident_cstr(vd.name)
-                const reg = "%{var_name}.addr"
-                self.emit("  {reg} = alloca {ll_type}")
-                match vd.value {
+                var ll_type = "i64"
+                match __vardecl_type_expr(vd) {
+                    Option.Some(te) => {
+                        ll_type = __type_kind_from_expr(te)
+                    }
+                    Option.None => {
+                        match __vardecl_value(vd) {
+                            Option.Some(v) => {
+                                ll_type = self.infer_expr_value_kind(v)
+                                if ll_type.len() == 0 or ll_type == "i64" {
+                                    const guessed = __infer_init_type_name(v)
+                                    if guessed.len() > 0 {
+                                        ll_type = guessed
+                                    }
+                                }
+                            }
+                            Option.None => {}
+                        }
+                    }
+                }
+                if ll_type.len() == 0 {
+                    ll_type = "i64"
+                }
+                const var_name = __vela_ident_cstr(__vardecl_name(vd))
+                self.emit("  ; debug bind {var_name} type {ll_type}")
+                const reg = "%r{self.next_reg()}"
+                self.emit("  {reg} = alloca i64")
+                match __vardecl_value(vd) {
                     Option.Some(v) => {
-                        var val: string = self.normalize_ll_value_stmt(self.emit_expr(&v))
+                        var val: string = self.normalize_ll_value_stmt(self.emit_expr(v))
                         if val.len() == 0 {
                             val = "0"
                         }
-                        self.emit("  store {ll_type} {val}, {ll_type}* {reg}")
+                        self.emit("  store i64 {val}, i64* {reg}")
                     }
                     Option.None => {}
                 }
@@ -86,36 +261,58 @@ impl Emitter {
             }
 
             Stmt.ConstDecl(cd) => {
-                const ll_type = "i64"
-                var val: string = self.normalize_ll_value_stmt(self.emit_expr(&cd.value))
+                var ll_type = "i64"
+                match __constdecl_type_expr(cd) {
+                    Option.Some(te) => {
+                        ll_type = __type_kind_from_expr(te)
+                    }
+                    Option.None => {
+                        const cd_value = __constdecl_value(cd)
+                        ll_type = self.infer_expr_value_kind(cd_value)
+                        if ll_type.len() == 0 or ll_type == "i64" {
+                            const guessed = __infer_init_type_name(cd_value)
+                            if guessed.len() > 0 {
+                                ll_type = guessed
+                            }
+                        }
+                    }
+                }
+                if ll_type.len() == 0 {
+                    ll_type = "i64"
+                }
+                var val: string = self.normalize_ll_value_stmt(self.emit_expr(__constdecl_value(cd)))
                 if val.len() == 0 {
                     val = "0"
                 }
-                const const_name = __vela_ident_cstr(cd.name)
-                const reg = "%{const_name}.addr"
-                self.emit("  {reg} = alloca {ll_type}")
-                self.emit("  store {ll_type} {val}, {ll_type}* {reg}")
+                const const_name = __vela_ident_cstr(__constdecl_name(cd))
+                self.emit("  ; debug bind {const_name} type {ll_type}")
+                const reg = "%r{self.next_reg()}"
+                self.emit("  {reg} = alloca i64")
+                self.emit("  store i64 {val}, i64* {reg}")
                 self.scope_bind(const_name, LocalVar.new(reg, ll_type, false))
             }
 
             Stmt.Assign(a) => {
-                match a.target {
+                const assign_target = __assignstmt_target(a)
+                const assign_op = __assignstmt_op(a)
+                const assign_value = __assignstmt_value(a)
+                match assign_target {
                     Expr.Ident(id) => {
                         const key = __vela_ident_cstr(id.name)
                         const v = self.scope_lookup_raw(key)
                         if v != 0 {
-                            var val: string = self.normalize_ll_value_stmt(self.emit_expr(&a.value))
+                            var val: string = self.normalize_ll_value_stmt(self.emit_expr(assign_value))
                             if val.len() == 0 {
                                 val = "0"
                             }
                             const v_reg = __localvar_reg(v)
-                            if a.op == TokenKind.Assign {
+                            if assign_op == TokenKind.Assign {
                                 self.emit("  store i64 {val}, i64* {v_reg}")
                             } else {
                                 const cur = self.next_reg()
                                 self.emit("  %r{cur} = load i64, i64* {v_reg}")
                                 const res = self.next_reg()
-                                match a.op {
+                                match assign_op {
                                     TokenKind.PlusEq => self.emit("  %r{res} = add i64 %r{cur}, {val}")
                                     TokenKind.MinusEq => self.emit("  %r{res} = sub i64 %r{cur}, {val}")
                                     TokenKind.StarEq => self.emit("  %r{res} = mul i64 %r{cur}, {val}")
@@ -132,27 +329,74 @@ impl Emitter {
                             }
                         }
                     }
+                    Expr.Field(f) => {
+                        const recv_raw = __fieldexpr_x(f)
+                        match recv_raw {
+                            Expr.Ident(id) => {
+                                const recv_name = __vela_ident_cstr(id.name)
+                                const recv_lv = self.scope_lookup_raw(recv_name)
+                                if recv_lv != 0 {
+                                    const recv_type = __localvar_ll_type(recv_lv)
+                                    if __is_upper_type_name(recv_type) {
+                                        var obj = self.normalize_ll_value_stmt(self.emit_expr(recv_raw))
+                                        if obj.len() == 0 {
+                                            obj = "0"
+                                        }
+                                        var val: string = self.normalize_ll_value_stmt(self.emit_expr(assign_value))
+                                        if val.len() == 0 {
+                                            val = "0"
+                                        }
+                                        const field_name = __vela_ident_cstr(__fieldexpr_field(f))
+                                        if assign_op == TokenKind.Assign {
+                                            self.emit("  call void @{recv_type}.__field_set_{field_name}(i64 {obj}, i64 {val})")
+                                        } else {
+                                            const cur = self.next_reg()
+                                            self.emit("  %r{cur} = call i64 @{recv_type}.__field_get_{field_name}(i64 {obj})")
+                                            const res = self.next_reg()
+                                            match assign_op {
+                                                TokenKind.PlusEq => self.emit("  %r{res} = add i64 %r{cur}, {val}")
+                                                TokenKind.MinusEq => self.emit("  %r{res} = sub i64 %r{cur}, {val}")
+                                                TokenKind.StarEq => self.emit("  %r{res} = mul i64 %r{cur}, {val}")
+                                                TokenKind.SlashEq => self.emit("  %r{res} = sdiv i64 %r{cur}, {val}")
+                                                TokenKind.PercentEq => self.emit("  %r{res} = srem i64 %r{cur}, {val}")
+                                                TokenKind.AmpEq => self.emit("  %r{res} = and i64 %r{cur}, {val}")
+                                                TokenKind.PipeEq => self.emit("  %r{res} = or i64 %r{cur}, {val}")
+                                                TokenKind.CaretEq => self.emit("  %r{res} = xor i64 %r{cur}, {val}")
+                                                TokenKind.ShlEq => self.emit("  %r{res} = shl i64 %r{cur}, {val}")
+                                                TokenKind.ShrEq => self.emit("  %r{res} = ashr i64 %r{cur}, {val}")
+                                                _ => self.emit("  %r{res} = add i64 %r{cur}, {val}")
+                                            }
+                                            self.emit("  call void @{recv_type}.__field_set_{field_name}(i64 {obj}, i64 %r{res})")
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {
+                                self.emit_expr(assign_value)
+                            }
+                        }
+                    }
                     _ => {
                         // Field/index assignment — TODO
-                        self.emit_expr(&a.value)
+                        self.emit_expr(assign_value)
                     }
                 }
             }
 
             Stmt.Expr(es) => {
-                self.emit_expr(&es.expr)
+                self.emit_expr(__exprstmt_expr(es))
             }
 
             Stmt.For(fs) => {
-                match fs.cond {
+                match __forstmt_cond(fs) {
                     Option.Some(_) => self.emit_while_loop(fs, ret_type)
                     Option.None => {}
                 }
-                match fs.range {
+                match __forstmt_range(fs) {
                     Option.Some(_) => self.emit_for_range(fs, ret_type)
                     Option.None => {}
                 }
-                match fs.iter {
+                match __forstmt_iter(fs) {
                     Option.Some(_) => {
                         // Iterator loops compile to while loops with .next() calls
                         // For bootstrap, emit a TODO comment
@@ -163,40 +407,48 @@ impl Emitter {
             }
 
             Stmt.Break(_) => {
-                // break is handled by loop emitter
-                self.emit("  ; break")
+                const target = self.get_break_label()
+                if target > 0 {
+                    self.emit("  br label %L{target}")
+                }
             }
 
             Stmt.Continue(_) => {
-                // continue is handled by loop emitter
-                self.emit("  ; continue")
+                const target = self.get_continue_label()
+                if target > 0 {
+                    self.emit("  br label %L{target}")
+                }
             }
 
             Stmt.Defer(ds) => {
                 // Simplified: emit call at point of defer for now
-                self.emit_expr(&ds.call)
+                self.emit_expr(__deferstmt_call(ds))
             }
 
             Stmt.Errdefer(eds) => {
                 // Simplified: emit call at point of errdefer for now
                 // Full implementation requires error path tracking
                 self.emit("  ; errdefer (simplified)")
-                self.emit_expr(&eds.call)
+                self.emit_expr(__errdeferstmt_call(eds))
             }
         }
     }
 
-    fn emit_while_loop(self: &mut Emitter, s: &ForStmt, ret_type: string) void {
+    fn emit_while_loop(self: &mut Emitter, s: ForStmt, ret_type: string) void {
         const cond_label = self.next_label("loop.cond")
         const body_label = self.next_label("loop.body")
         const end_label = self.next_label("loop.end")
+        const saved_break = self.get_break_label()
+        const saved_continue = self.get_continue_label()
+        self.set_break_label(end_label)
+        self.set_continue_label(cond_label)
 
         self.emit("  br label %L{cond_label}")
         self.emit("L{cond_label}:")
 
-                match s.cond {
+        match __forstmt_cond(s) {
             Option.Some(c) => {
-                var cond: string = self.normalize_ll_value_stmt(self.emit_expr(&c))
+                var cond: string = self.normalize_ll_value_stmt(self.emit_expr(c))
                 if cond.len() == 0 {
                     cond = "0"
                 }
@@ -210,18 +462,20 @@ impl Emitter {
         }
 
         self.emit("L{body_label}:")
-        self.emit_block(&s.body, ret_type)
+        self.emit_block(__forstmt_body(s), ret_type)
         self.emit("  br label %L{cond_label}")
         self.emit("L{end_label}:")
+        self.set_break_label(saved_break)
+        self.set_continue_label(saved_continue)
     }
 
-    fn emit_for_range(self: &mut Emitter, s: &ForStmt, ret_type: string) void {
-        match s.range {
+    fn emit_for_range(self: &mut Emitter, s: ForStmt, ret_type: string) void {
+        match __forstmt_range(s) {
             Option.Some(r) => {
-                const range_name = __vela_ident_cstr(r.name)
-                const i_reg = "%{range_name}.addr"
+                const range_name = __vela_ident_cstr(__forrange_name(r))
+                const i_reg = "%r{self.next_reg()}"
                 self.emit("  {i_reg} = alloca i64")
-                var start_val: string = self.normalize_ll_value_stmt(self.emit_expr(&r.start))
+                var start_val: string = self.normalize_ll_value_stmt(self.emit_expr(__forrange_start(r)))
                 if start_val.len() == 0 {
                     start_val = "0"
                 }
@@ -234,8 +488,12 @@ impl Emitter {
                 const cond_label = self.next_label("range.cond")
                 const body_label = self.next_label("range.body")
                 const end_label = self.next_label("range.end")
+                const saved_break = self.get_break_label()
+                const saved_continue = self.get_continue_label()
+                self.set_break_label(end_label)
+                self.set_continue_label(cond_label)
 
-                var end_val: string = self.normalize_ll_value_stmt(self.emit_expr(&r.end))
+                var end_val: string = self.normalize_ll_value_stmt(self.emit_expr(__forrange_end(r)))
                 if end_val.len() == 0 {
                     end_val = "0"
                 }
@@ -245,7 +503,7 @@ impl Emitter {
                 const cur = self.next_reg()
                 self.emit("  %r{cur} = load i64, i64* {i_reg}")
                 const cmp = self.next_reg()
-                if r.inclusive {
+                if __forrange_inclusive(r) {
                     self.emit("  %r{cmp} = icmp sle i64 %r{cur}, {end_val}")
                 } else {
                     self.emit("  %r{cmp} = icmp slt i64 %r{cur}, {end_val}")
@@ -253,7 +511,7 @@ impl Emitter {
                 self.emit("  br i1 %r{cmp}, label %L{body_label}, label %L{end_label}")
                 self.emit("L{body_label}:")
 
-                self.emit_block(&s.body, ret_type)
+                self.emit_block(__forstmt_body(s), ret_type)
 
                 const cur_again = self.next_reg()
                 self.emit("  %r{cur_again} = load i64, i64* {i_reg}")
@@ -263,6 +521,8 @@ impl Emitter {
                 self.emit("  br label %L{cond_label}")
                 self.emit("L{end_label}:")
 
+                self.set_break_label(saved_break)
+                self.set_continue_label(saved_continue)
                 self.restore_scope(saved)
             }
             Option.None => {}

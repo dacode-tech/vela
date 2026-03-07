@@ -4,7 +4,7 @@
 
 use token { TokenKind }
 use ast {
-    File, Decl, TypeExpr, Block,
+    Decl, TypeExpr, Block, Stmt,
     FnDecl,
     StructDecl, EnumDecl, ImplDecl,
     NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr, ArrayTypeExpr, FuncTypeExpr,
@@ -17,7 +17,6 @@ use types {
 use checker { Checker }
 
 fn println(s: string) void
-fn eprintln(s: string) void
 fn putchar(c: i64) i32
 fn __vela_ident_cstr(raw: string) string
 fn __vela_raw_cstr(raw: string) string
@@ -49,6 +48,7 @@ fn __localvar_reg(raw: i64) string
 fn __localvar_ll_type(raw: i64) string
 fn __emitscope_lookup(scope_raw: i64, name: string) i64
 fn __emitscope_bind_parts(scope_raw: i64, name: string, reg: string, ll_type: string, mutable: bool) void
+fn __vela_concat2(a: string, b: string) string
 
 fn __local_string_eq(a: string, b: string) bool {
     if a.len() != b.len() {
@@ -60,6 +60,73 @@ fn __local_string_eq(a: string, b: string) bool {
         }
     }
     return true
+}
+
+fn __string_starts_with(s: string, prefix: string) bool {
+    if s.len() < prefix.len() {
+        return false
+    }
+    for i in 0..prefix.len() {
+        if s.byte_at(i) != prefix.byte_at(i) {
+            return false
+        }
+    }
+    return true
+}
+
+fn __string_find_from(s: string, needle: string, start: i64) i64 {
+    if needle.len() == 0 {
+        return start
+    }
+    if start < 0 {
+        return -1
+    }
+    if start + needle.len() > s.len() {
+        return -1
+    }
+    var i = start
+    while i + needle.len() <= s.len() {
+        var matched = true
+        for j in 0..needle.len() {
+            if s.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+                break
+            }
+        }
+        if matched {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+fn __string_trim_spaces(s: string) string {
+    var start = 0
+    var end = s.len()
+    while start < end {
+        const ch = s.byte_at(start)
+        if ch != 32 and ch != 9 {
+            break
+        }
+        start += 1
+    }
+    while end > start {
+        const ch = s.byte_at(end - 1)
+        if ch != 32 and ch != 9 {
+            break
+        }
+        end -= 1
+    }
+    return s.slice(start, end)
+}
+
+fn __is_upper_type_name(name: string) bool {
+    if name.len() == 0 {
+        return false
+    }
+    const c0 = name.byte_at(0)
+    return c0 >= 65 and c0 <= 90
 }
 
 // LocalVar tracks an LLVM register for a local variable.
@@ -78,12 +145,222 @@ pub struct LocalBinding {
     value: LocalVar
 }
 
+pub struct FnReturnInfo {
+    name: string
+    ret_type: string
+
+    pub fn new(name: string, ret_type: string) FnReturnInfo {
+        return FnReturnInfo{ name: name, ret_type: ret_type }
+    }
+}
+
+fn __localbinding_list_len(list: List<LocalBinding>) i64 {
+    return list.len()
+}
+
+fn __localbinding_list_get(list: List<LocalBinding>, index: i64) Option<LocalBinding> {
+    return list.get(index)
+}
+
+fn __fnreturninfo_list_len(list: List<FnReturnInfo>) i64 {
+    return list.len()
+}
+
+fn __fnreturninfo_list_get(list: List<FnReturnInfo>, index: i64) Option<FnReturnInfo> {
+    return list.get(index)
+}
+
+fn __string_list_len(list: List<string>) i64 {
+    return list.len()
+}
+
+fn __string_list_get(list: List<string>, index: i64) Option<string> {
+    return list.get(index)
+}
+
+fn __string_list_contains(list: List<string>, want: string) bool {
+    const count = __string_list_len(list)
+    for i in 0..count {
+        match __string_list_get(list, i) {
+            Option.Some(s) => {
+                if __local_string_eq(s, want) {
+                    return true
+                }
+            }
+            Option.None => {}
+        }
+    }
+    return false
+}
+
+fn __stringconst_list_len(list: List<StringConst>) i64 {
+    return list.len()
+}
+
+fn __stringconst_list_get(list: List<StringConst>, index: i64) Option<StringConst> {
+    return list.get(index)
+}
+
+fn __stringconst_id(raw: StringConst) i64 {
+    return raw.id
+}
+
+fn __stringconst_escaped(raw: StringConst) string {
+    return raw.escaped
+}
+
+fn __stringconst_len(raw: StringConst) i64 {
+    return raw.byte_len
+}
+
+fn __scope_vars(scope: &EmitScope) List<LocalBinding> {
+    return scope.vars
+}
+
+fn __block_stmts(block: Block) List<Stmt> {
+    return block.stmts
+}
+
+fn __extract_symbol_name(line: string) string {
+    const at = __string_find_from(line, "@", 0)
+    if at < 0 {
+        return ""
+    }
+    const lp = __string_find_from(line, "(", at)
+    if lp < 0 or lp <= at + 1 {
+        return ""
+    }
+    return line.slice(at + 1, lp)
+}
+
+fn __extract_arg_type(part: string) string {
+    const trimmed = __string_trim_spaces(part)
+    if trimmed.len() == 0 {
+        return ""
+    }
+    var brace_depth = 0
+    var bracket_depth = 0
+    var paren_depth = 0
+    var i = trimmed.len()
+    while i > 0 {
+        i -= 1
+        const ch = trimmed.byte_at(i)
+        if ch == 125 { brace_depth += 1 }
+        if ch == 123 { brace_depth -= 1 }
+        if ch == 93 { bracket_depth += 1 }
+        if ch == 91 { bracket_depth -= 1 }
+        if ch == 41 { paren_depth += 1 }
+        if ch == 40 { paren_depth -= 1 }
+        if ch == 32 and brace_depth == 0 and bracket_depth == 0 and paren_depth == 0 {
+            return __string_trim_spaces(trimmed.slice(0, i))
+        }
+    }
+    return trimmed
+}
+
+fn __extract_call_sig(args: string) string {
+    const trimmed = __string_trim_spaces(args)
+    if trimmed.len() == 0 {
+        return ""
+    }
+    var out = ""
+    var start = 0
+    var brace_depth = 0
+    var bracket_depth = 0
+    var paren_depth = 0
+    var i = 0
+    while i <= trimmed.len() {
+        const at_end = i == trimmed.len()
+        var split_here = false
+        if not at_end {
+            const ch = trimmed.byte_at(i)
+            if ch == 123 { brace_depth += 1 }
+            if ch == 125 { brace_depth -= 1 }
+            if ch == 91 { bracket_depth += 1 }
+            if ch == 93 { bracket_depth -= 1 }
+            if ch == 40 { paren_depth += 1 }
+            if ch == 41 { paren_depth -= 1 }
+            if ch == 44 and brace_depth == 0 and bracket_depth == 0 and paren_depth == 0 {
+                split_here = true
+            }
+        }
+        if at_end or split_here {
+            const part = __string_trim_spaces(trimmed.slice(start, i))
+            if part.len() > 0 {
+                const arg_type = __extract_arg_type(part)
+                if arg_type.len() > 0 {
+                    if out.len() > 0 {
+                        out = __vela_concat2(out, ", ")
+                    }
+                    out = __vela_concat2(out, arg_type)
+                }
+            }
+            start = i + 1
+        }
+        i += 1
+    }
+    return out
+}
+
+fn __extract_call_decl(line: string) string {
+    const call_idx = __string_find_from(line, "call ", 0)
+    if call_idx < 0 {
+        return ""
+    }
+    const at = __string_find_from(line, "@", call_idx + 5)
+    if at < 0 {
+        return ""
+    }
+    const ret_type = __string_trim_spaces(line.slice(call_idx + 5, at))
+    if ret_type.len() == 0 {
+        return ""
+    }
+    const lp = __string_find_from(line, "(", at)
+    if lp < 0 or lp <= at + 1 {
+        return ""
+    }
+    const name = line.slice(at + 1, lp)
+    if name.len() == 0 {
+        return ""
+    }
+    var rp = lp + 1
+    var depth = 1
+    while rp < line.len() {
+        const ch = line.byte_at(rp)
+        if ch == 40 { depth += 1 }
+        if ch == 41 {
+            depth -= 1
+            if depth == 0 {
+                break
+            }
+        }
+        rp += 1
+    }
+    if rp >= line.len() {
+        return ""
+    }
+    const args = line.slice(lp + 1, rp)
+    const sig = __extract_call_sig(args)
+    const prefix = __vela_concat2(__vela_concat2(__vela_concat2("declare ", ret_type), " @"), name)
+    return __vela_concat2(prefix, __vela_concat2(__vela_concat2("(", sig), ")"))
+}
+
+fn __stmt_list_len(list: List<Stmt>) i64 {
+    return list.len()
+}
+
+fn __stmt_list_get(list: List<Stmt>, index: i64) Option<Stmt> {
+    return list.get(index)
+}
+
 fn lookup_in_scope(scope: &EmitScope, name: string) Option<LocalVar> {
-    if scope.vars.len() > 0 {
-        var i = scope.vars.len()
+    const vars = __scope_vars(scope)
+    const var_count = __localbinding_list_len(vars)
+    if var_count > 0 {
+        var i = var_count
         for i > 0 {
             i -= 1
-            match scope.vars.get(i) {
+            match __localbinding_list_get(vars, i) {
                 Option.Some(b) => {
                     const b_name = __localbinding_name(b)
                     if __vela_ident_eq(b_name, name) {
@@ -114,12 +391,18 @@ pub struct EmitScope {
 
     pub fn lookup(self: &EmitScope, name: string) Option<LocalVar> {
         match lookup_in_scope(self, name) {
-            Option.Some(v) => return Option<LocalVar>.Some(v)
+            Option.Some(v) => {
+                return Option<LocalVar>.Some(v)
+            }
             Option.None => {}
         }
         match self.parent {
-            Option.Some(p) => return p.lookup(name)
-            Option.None => return Option<LocalVar>.None
+            Option.Some(p) => {
+                return EmitScope.lookup(p, name)
+            }
+            Option.None => {
+                return Option<LocalVar>.None
+            }
         }
     }
 }
@@ -129,7 +412,7 @@ pub struct StringConst {
     id: i64
     value: string
     escaped: string
-    len: u32
+    byte_len: u32
 }
 
 // Emitter generates LLVM IR text from a typed AST.
@@ -139,13 +422,17 @@ pub struct Emitter {
     label_count: u32
     string_count: u32
     scope: EmitScope
-    string_consts: List<StringConst>
+    string_consts: List<string>
     target_triple: string
     test_names: List<string>
     emit_tests: bool
     void_fns: List<string>
+    fn_return_names: List<string>
+    fn_return_types: List<string>
     emitted_fn_names: List<string>
     current_struct: string
+    break_label: i64
+    continue_label: i64
 
     pub fn new(emit_tests: bool) Emitter {
         return Emitter{
@@ -154,21 +441,27 @@ pub struct Emitter {
             label_count: 0,
             string_count: 0,
             scope: EmitScope.new(Option<&EmitScope>.None),
-            string_consts: List<StringConst>.new(),
+            string_consts: List<string>.new(),
             target_triple: "arm64-apple-macosx14.0.0",
             test_names: List<string>.new(),
             emit_tests: emit_tests,
             void_fns: List<string>.new(),
+            fn_return_names: List<string>.new(),
+            fn_return_types: List<string>.new(),
             emitted_fn_names: List<string>.new(),
             current_struct: "",
+            break_label: 0,
+            continue_label: 0,
         }
     }
 
     fn has_emitted_fn(self: &Emitter, name: string) bool {
-        for i in 0..self.emitted_fn_names.len() {
-            match self.emitted_fn_names.get(i) {
+        const names = self.emitted_fn_names
+        const name_count = __string_list_len(names)
+        for i in 0..name_count {
+            match __string_list_get(names, i) {
                 Option.Some(n) => {
-                    if __vela_ident_eq(n, name) {
+                    if __local_string_eq(n, name) {
                         return true
                     }
                 }
@@ -197,7 +490,54 @@ pub struct Emitter {
         return self.string_count
     }
 
-    fn emit(self: &mut Emitter, line: string) void {
+    fn emit_missing_call_decls(self: &mut Emitter) void {
+        const lines = self.buf
+        const line_count = __string_list_len(lines)
+        var known = List<string>.new()
+        for i in 0..line_count {
+            match __string_list_get(lines, i) {
+                Option.Some(line) => {
+                    if __string_starts_with(line, "define ") or __string_starts_with(line, "declare ") {
+                        const name = __extract_symbol_name(line)
+                        if name.len() > 0 and not __string_list_contains(known, name) {
+                            known.push(name)
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+        }
+
+        var pending = List<string>.new()
+        for i in 0..line_count {
+            match __string_list_get(lines, i) {
+                Option.Some(line) => {
+                    const decl = __extract_call_decl(line)
+                    if decl.len() > 0 {
+                        const name = __extract_symbol_name(decl)
+                        if name.len() > 0 and not __string_list_contains(known, name) {
+                            known.push(name)
+                            pending.push(decl)
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+        }
+
+        const pending_count = __string_list_len(pending)
+        if pending_count > 0 {
+            self.emit_blank()
+            for i in 0..pending_count {
+                match __string_list_get(pending, i) {
+                    Option.Some(line) => self.write_line(line)
+                    Option.None => {}
+                }
+            }
+        }
+    }
+
+    fn write_line(self: &Emitter, line: string) void {
         const _unused = self
         const s = __vela_raw_cstr(line)
         var has_escape = false
@@ -231,6 +571,11 @@ pub struct Emitter {
             i = i + 1
         }
         putchar(10)
+    }
+
+    fn emit(self: &mut Emitter, line: string) void {
+        self.buf.push(line)
+        self.write_line(line)
     }
 
     fn emit_blank(self: &mut Emitter) void {
@@ -305,7 +650,8 @@ pub struct Emitter {
             const v_reg = __localvar_reg(raw)
             self.emit("  %r{val_reg} = load i64, i64* {v_reg}")
             const ll_type = __localvar_ll_type(raw)
-            if ll_type.len() > 0 and not __vela_ident_eq(ll_type, "i64") and not __vela_ident_eq(ll_type, "") {
+            self.emit("  ; debug field {name}.{field_name} type {ll_type}")
+            if __is_upper_type_name(ll_type) {
                 const get_reg = self.next_reg()
                 self.emit("  %r{get_reg} = call i64 @{ll_type}.__field_get_{field_name}(i64 %r{val_reg})")
                 return get_reg
@@ -316,7 +662,7 @@ pub struct Emitter {
     }
 
     pub fn scope_bind(self: &mut Emitter, name: string, value: LocalVar) void {
-        self.scope.bind(name, value)
+        EmitScope.bind(self.scope, name, value)
     }
 
     pub fn scope_bind_parts(self: &mut Emitter, name: string, reg: string, ll_type: string, mutable: bool) void {
@@ -335,8 +681,8 @@ pub struct Emitter {
         return self.scope
     }
 
-    pub fn add_string_const(self: &mut Emitter, sc: StringConst) void {
-        self.string_consts.push(sc)
+    pub fn add_string_const(self: &mut Emitter, line: string) void {
+        self.string_consts.push(line)
     }
 
     pub fn get_current_struct(self: &Emitter) string {
@@ -345,6 +691,22 @@ pub struct Emitter {
 
     pub fn set_current_struct(self: &mut Emitter, name: string) void {
         self.current_struct = name
+    }
+
+    pub fn get_break_label(self: &Emitter) i64 {
+        return self.break_label
+    }
+
+    pub fn set_break_label(self: &mut Emitter, label: i64) void {
+        self.break_label = label
+    }
+
+    pub fn get_continue_label(self: &Emitter) i64 {
+        return self.continue_label
+    }
+
+    pub fn set_continue_label(self: &mut Emitter, label: i64) void {
+        self.continue_label = label
     }
 
     pub fn reset_for_fn(self: &mut Emitter) void {
@@ -357,10 +719,10 @@ pub struct Emitter {
     // Top-level emission
     // ============================================================
 
-    pub fn emit_file(self: &mut Emitter, file: File) string {
-        self.collect_void_fns(file)
+    pub fn emit_file(self: &mut Emitter, module_name: string, decls: &List<Decl>) string {
+        self.collect_void_fns(decls)
 
-        const _module_name = file.filename
+        const _module_name = module_name
         self.emit("; ModuleID = 'vela_stage1'")
         self.emit("target triple = \"{self.target_triple}\"")
         self.emit_blank()
@@ -393,171 +755,306 @@ pub struct Emitter {
         self.emit("declare i64 @get(i64, i64)")
         self.emit("declare i64 @push(i64, i64)")
         self.emit("declare i64 @len(i64)")
+        self.emit("declare ptr @__vela_string_concat(ptr, ptr)")
+        self.emit("declare ptr @__vela_string_from_ptr_len(ptr, i64)")
+        self.emit("declare ptr @__vela_i64_to_string(i64)")
+        self.emit("declare ptr @__vela_bool_to_string(i1)")
+        self.emit("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
+        if __local_string_eq(_module_name, "src/main.vl") {
+            self.emit("declare i64 @Parser.new(i64, i64)")
+            self.emit("declare i64 @Parser.parse_file(i64, i64, i64)")
+            self.emit("declare i64 @Parser.get_errors(i64)")
+            self.emit("declare i64 @Parser.error_count(i64)")
+            self.emit("declare i64 @Parser.filename_ref(i64)")
+            self.emit("declare i64 @Emitter.new(i64)")
+            self.emit("declare i64 @Emitter.emit_file(i64, i64, i64)")
+        }
+        if __local_string_eq(_module_name, "src/codegen/codegen.vl") {
+            self.emit("declare i64 @Emitter.emit_stmt(i64, i64, i64)")
+            self.emit("declare i64 @Block.__field_get_stmts(i64)")
+            self.emit("declare i64 @TypeExpr.Named()")
+            self.emit("declare i64 @TypeExpr.Generic()")
+            self.emit("declare i64 @TypeExpr.Ref()")
+            self.emit("declare i64 @TypeExpr.Slice()")
+            self.emit("declare i64 @TypeExpr.Array()")
+            self.emit("declare i64 @TypeExpr.Func()")
+            self.emit("declare i64 @TypeExpr.Infer()")
+            self.emit("declare i64 @ArrayTypeExpr.__field_get_elem(i64)")
+            self.emit("declare i64 @Option.Some()")
+            self.emit("declare i64 @Option.None()")
+        }
+        self.emit("declare i64 @List.new()")
+        self.emit("declare i64 @List.with_capacity(i64)")
+        self.emit("declare i64 @List.push(i64, i64)")
+        self.emit("declare i64 @List.get(i64, i64)")
+        self.emit("declare i64 @List.__index(i64, i64)")
+        self.emit("declare i64 @List.len(i64)")
+        self.emit("declare i64 @Map.new()")
+        self.emit("declare i64 @Map.set(i64, i64, i64)")
+        self.emit("declare i64 @Map.get(i64, i64)")
+        self.emit("declare i1 @Map.contains(i64, i64)")
+        self.emit("declare i64 @Map.len(i64)")
+        self.emit("declare i64 @Pos.new(i64, i64, i64, i64)")
+        self.emit("declare i64 @Token.new(i64, i64, i64)")
+        self.emit("declare i64 @TokenKind.Illegal()")
+        self.emit("declare i64 @TokenKind.EOF()")
+        self.emit("declare i64 @TokenKind.Newline()")
+        self.emit("declare i64 @TokenKind.Ident()")
+        self.emit("declare i64 @TokenKind.IntLit()")
+        self.emit("declare i64 @TokenKind.FloatLit()")
+        self.emit("declare i64 @TokenKind.StringLit()")
+        self.emit("declare i64 @TokenKind.RawStringLit()")
+        self.emit("declare i64 @TokenKind.MultiLineStringLit()")
+        self.emit("declare i64 @TokenKind.MultiLineRawStringLit()")
+        self.emit("declare i64 @TokenKind.KwFn()")
+        self.emit("declare i64 @TokenKind.KwConst()")
+        self.emit("declare i64 @TokenKind.KwVar()")
+        self.emit("declare i64 @TokenKind.KwStruct()")
+        self.emit("declare i64 @TokenKind.KwEnum()")
+        self.emit("declare i64 @TokenKind.KwPub()")
+        self.emit("declare i64 @TokenKind.KwReturn()")
+        self.emit("declare i64 @TokenKind.KwIf()")
+        self.emit("declare i64 @TokenKind.KwElse()")
+        self.emit("declare i64 @TokenKind.KwMatch()")
+        self.emit("declare i64 @TokenKind.KwFor()")
+        self.emit("declare i64 @TokenKind.KwIn()")
+        self.emit("declare i64 @TokenKind.KwBreak()")
+        self.emit("declare i64 @TokenKind.KwContinue()")
+        self.emit("declare i64 @TokenKind.KwDefer()")
+        self.emit("declare i64 @TokenKind.KwUse()")
+        self.emit("declare i64 @TokenKind.KwAnd()")
+        self.emit("declare i64 @TokenKind.KwOr()")
+        self.emit("declare i64 @TokenKind.KwNot()")
+        self.emit("declare i64 @TokenKind.KwTrue()")
+        self.emit("declare i64 @TokenKind.KwFalse()")
+        self.emit("declare i64 @TokenKind.KwUndefined()")
+        self.emit("declare i64 @TokenKind.KwMut()")
+        self.emit("declare i64 @TokenKind.KwImpl()")
+        self.emit("declare i64 @TokenKind.KwErrdefer()")
+        self.emit("declare i64 @TokenKind.KwTest()")
+        self.emit("declare i64 @TokenKind.KwTrait()")
+        self.emit("declare i64 @TokenKind.KwSelf()")
+        self.emit("declare i64 @TokenKind.KwType()")
+        self.emit("declare i64 @TokenKind.KwWhere()")
+        self.emit("declare i64 @TokenKind.LParen()")
+        self.emit("declare i64 @TokenKind.RParen()")
+        self.emit("declare i64 @TokenKind.LBrace()")
+        self.emit("declare i64 @TokenKind.RBrace()")
+        self.emit("declare i64 @TokenKind.LBracket()")
+        self.emit("declare i64 @TokenKind.RBracket()")
+        self.emit("declare i64 @TokenKind.Comma()")
+        self.emit("declare i64 @TokenKind.Dot()")
+        self.emit("declare i64 @TokenKind.Colon()")
+        self.emit("declare i64 @TokenKind.Semicolon()")
+        self.emit("declare i64 @TokenKind.Arrow()")
+        self.emit("declare i64 @TokenKind.FatArrow()")
+        self.emit("declare i64 @TokenKind.DotDotDot()")
+        self.emit("declare i64 @TokenKind.Assign()")
+        self.emit("declare i64 @TokenKind.Eq()")
+        self.emit("declare i64 @TokenKind.NotEq()")
+        self.emit("declare i64 @TokenKind.Lt()")
+        self.emit("declare i64 @TokenKind.Gt()")
+        self.emit("declare i64 @TokenKind.LtEq()")
+        self.emit("declare i64 @TokenKind.GtEq()")
+        self.emit("declare i64 @TokenKind.Plus()")
+        self.emit("declare i64 @TokenKind.Minus()")
+        self.emit("declare i64 @TokenKind.Star()")
+        self.emit("declare i64 @TokenKind.Slash()")
+        self.emit("declare i64 @TokenKind.Percent()")
+        self.emit("declare i64 @TokenKind.Amp()")
+        self.emit("declare i64 @TokenKind.Pipe()")
+        self.emit("declare i64 @TokenKind.Caret()")
+        self.emit("declare i64 @TokenKind.Tilde()")
+        self.emit("declare i64 @TokenKind.Shl()")
+        self.emit("declare i64 @TokenKind.Shr()")
+        self.emit("declare i64 @TokenKind.PlusEq()")
+        self.emit("declare i64 @TokenKind.MinusEq()")
+        self.emit("declare i64 @TokenKind.StarEq()")
+        self.emit("declare i64 @TokenKind.SlashEq()")
+        self.emit("declare i64 @TokenKind.PercentEq()")
+        self.emit("declare i64 @TokenKind.AmpEq()")
+        self.emit("declare i64 @TokenKind.PipeEq()")
+        self.emit("declare i64 @TokenKind.CaretEq()")
+        self.emit("declare i64 @TokenKind.ShlEq()")
+        self.emit("declare i64 @TokenKind.ShrEq()")
+        self.emit("declare i64 @TokenKind.Question2()")
+        self.emit("declare i64 @TokenKind.DotDot()")
+        self.emit("declare i64 @TokenKind.DotDotEq()")
+        self.emit("declare i64 @TokenKind.PlusPercent()")
+        self.emit("declare i64 @TokenKind.MinusPercent()")
+        self.emit("declare i64 @TokenKind.StarPercent()")
+        self.emit("declare i64 @TokenKind.PlusPipe()")
+        self.emit("declare i64 @TokenKind.MinusPipe()")
+        self.emit("declare i64 @TokenKind.StarPipe()")
+        self.emit("declare i64 @TokenKind.KwWhile()")
         self.emit_blank()
 
         // Emit function definitions
-        const decls: List<Decl> = file.decls
-        
-        eprintln("velac1: emit_file pass 1 - type defs")
         // Pass 1: Emit struct and enum type definitions
-        for i in 0..decls.len() {
-            match decls.get(i) {
-                Option.Some(decl) => {
-                    const dtag = __decl_tag(decl)
-                    if dtag == 1 {
-                        // Decl.Struct
-                        const payload = __decl_payload(decl)
-                        const sd = __as_structdecl(payload)
-                        self.emit_struct_type_shim(sd)
-                    }
-                    if dtag == 2 {
-                        // Decl.Enum
-                        const payload = __decl_payload(decl)
-                        const ed = __as_enumdecl(payload)
-                        self.emit_enum_type_shim(ed)
-                    }
-                }
-                Option.None => {}
+        const decl_count = __list_len(decls)
+        for i in 0..decl_count {
+            const decl = __list_get(decls, i)
+            const dtag = __decl_tag(decl)
+            if dtag == 1 {
+                // Decl.Struct
+                const payload = __decl_payload(decl)
+                self.emit_struct_type_shim(payload)
+            }
+            if dtag == 2 {
+                // Decl.Enum
+                const payload = __decl_payload(decl)
+                self.emit_enum_type_shim(payload)
             }
         }
         self.emit_blank()
 
-        eprintln("velac1: emit_file pass 2 - function bodies")
         // Pass 2: Emit function bodies (functions, struct methods, impl methods)
-        for i in 0..decls.len() {
-            match decls.get(i) {
-                Option.Some(decl) => {
-                    const dtag2 = __decl_tag(decl)
-                    if dtag2 == 0 {
-                        // Decl.Fn
-                        const payload2 = __decl_payload(decl)
-                        const fd = __as_fndecl(payload2)
-                        self.set_current_struct("")
-                        self.emit_fn_decl(fd, "")
-                        self.emit_blank()
-                    }
-                    if dtag2 == 1 {
-                        // Decl.Struct
-                        const payload2 = __decl_payload(decl)
-                        const sd2 = __as_structdecl(payload2)
-                        const struct_name = __vela_ident_cstr(__structdecl_name(sd2))
-                        eprintln("velac1: struct methods for {struct_name}")
-                        self.set_current_struct(struct_name)
-                        const methods: List<FnDecl> = __struct_methods(sd2)
-                        const ml = __list_len(methods)
-                        for j in 0..ml {
-                            const m = __list_get(methods, j)
-                            const mfn = __as_fndecl(m)
-                            self.emit_fn_decl(mfn, struct_name)
-                            self.emit_blank()
-                        }
-                    }
-                    if dtag2 == 3 {
-                        // Decl.Impl
-                        const payload2 = __decl_payload(decl)
-                        const id2 = __as_impldecl(payload2)
-                        const impl_type = __vela_ident_cstr(__impldecl_type_name(id2))
-                        eprintln("velac1: impl methods for {impl_type}")
-                        self.set_current_struct(impl_type)
-                        const methods: List<FnDecl> = __impl_methods(id2)
-                        const iml = __list_len(methods)
-                        for j in 0..iml {
-                            const m = __list_get(methods, j)
-                            const mfn = __as_fndecl(m)
-                            self.emit_fn_decl(mfn, impl_type)
-                            self.emit_blank()
-                        }
-                    }
+        for i in 0..decl_count {
+            const decl = __list_get(decls, i)
+            const dtag2 = __decl_tag(decl)
+            if dtag2 == 0 {
+                // Decl.Fn
+                const payload2 = __decl_payload(decl)
+                self.set_current_struct("")
+                self.emit_fn_decl(payload2, "")
+                self.emit_blank()
+            }
+            if dtag2 == 1 {
+                // Decl.Struct
+                const payload2 = __decl_payload(decl)
+                const sd = __as_structdecl(payload2)
+                const sname = __vela_ident_cstr(__structdecl_name(payload2))
+                self.set_current_struct(sname)
+                const methods: List<FnDecl> = __struct_methods(sd)
+                const ml = __list_len(methods)
+                for j in 0..ml {
+                    const m = __list_get(methods, j)
+                    self.emit_fn_decl(m, sname)
+                    self.emit_blank()
                 }
-                Option.None => {}
+            }
+            if dtag2 == 3 {
+                // Decl.Impl
+                const payload2 = __decl_payload(decl)
+                const id2 = __as_impldecl(payload2)
+                const impl_type = __vela_ident_cstr(__impldecl_type_name(id2))
+                self.set_current_struct(impl_type)
+                const methods: List<FnDecl> = __impl_methods(id2)
+                const iml = __list_len(methods)
+                for j in 0..iml {
+                    const m = __list_get(methods, j)
+                    self.emit_fn_decl(m, impl_type)
+                    self.emit_blank()
+                }
             }
         }
 
-        eprintln("velac1: emit_file pass 3 - enum accessors")
         // Pass 3: Emit enum variant accessor functions
-        for i in 0..decls.len() {
-            match decls.get(i) {
-                Option.Some(decl) => {
-                    const dtag3 = __decl_tag(decl)
-                    if dtag3 == 2 {
-                        const payload3 = __decl_payload(decl)
-                        const ed3 = __as_enumdecl(payload3)
-                        eprintln("velac1: pass3 enum accessor - calling")
-                        self.emit_enum_accessors(ed3)
-                    }
-                }
-                Option.None => {}
+        for i in 0..decl_count {
+            const decl = __list_get(decls, i)
+            const dtag3 = __decl_tag(decl)
+            if dtag3 == 2 {
+                const payload3 = __decl_payload(decl)
+                self.emit_enum_accessors(payload3)
             }
         }
 
-        eprintln("velac1: emit_file pass 4 - struct accessors")
         // Pass 4: Emit struct field accessor functions
-        for i in 0..decls.len() {
-            match decls.get(i) {
-                Option.Some(decl) => {
-                    const dtag4 = __decl_tag(decl)
-                    if dtag4 == 1 {
-                        const payload4 = __decl_payload(decl)
-                        const sd4 = __as_structdecl(payload4)
-                        self.emit_struct_accessors(sd4)
-                    }
-                }
-                Option.None => {}
+        for i in 0..decl_count {
+            const decl = __list_get(decls, i)
+            const dtag4 = __decl_tag(decl)
+            if dtag4 == 1 {
+                const payload4 = __decl_payload(decl)
+                self.emit_struct_accessors(payload4)
             }
         }
 
         // Emit test runner if tests present
         if self.emit_tests {
-            for i in 0..decls.len() {
-                match decls.get(i) {
-                    Option.Some(decl) => {
-                        match decl {
-                            Decl.Test(d) => {
-                                self.emit_test_decl(d)
-                                self.emit_blank()
-                            }
-                            _ => {}
-                        }
+            for i in 0..decl_count {
+                const decl = __list_get(decls, i)
+                match decl {
+                    Decl.Test(d) => {
+                        self.emit_test_decl(d)
+                        self.emit_blank()
                     }
-                    Option.None => {}
+                    _ => {}
                 }
             }
-            if self.test_names.len() > 0 {
+            const test_names = self.test_names
+            if __string_list_len(test_names) > 0 {
                 self.emit_test_runner()
             }
         }
 
         // Emit string constants at the end
         self.emit_blank()
-        for i in 0..self.string_consts.len() {
-            match self.string_consts.get(i) {
-                Option.Some(sc) => self.emit("@.str.{sc.id} = private unnamed_addr constant [{sc.len} x i8] c\"{sc.escaped}\\00\"")
+        const string_consts = self.string_consts
+        const string_const_count = __string_list_len(string_consts)
+        for i in 0..string_const_count {
+            match __string_list_get(string_consts, i) {
+                Option.Some(line) => self.emit(line)
                 Option.None => {}
             }
         }
 
-        for i in 0..self.buf.len() {
-            match self.buf.get(i) {
-                Option.Some(line) => println(line)
-                Option.None => {}
-            }
-        }
+        // Emit missing cross-module function declarations
+        self.emit_missing_call_decls()
+
         return ""
     }
-    fn collect_void_fns(self: &mut Emitter, file: File) void {
-        const _unused = file
-        return
+    fn collect_void_fns(self: &mut Emitter, decls: List<Decl>) void {
+        self.void_fns = List<string>.new()
+        self.fn_return_names = List<string>.new()
+        self.fn_return_types = List<string>.new()
+        const decl_count = __list_len(decls)
+        for i in 0..decl_count {
+            const d = __list_get(decls, i)
+            match d {
+                Decl.Fn(fd) => {
+                    self.record_fn_info(fd, "")
+                }
+                Decl.Struct(sd) => {
+                    const owner = __structdecl_name(sd)
+                    const methods = __struct_methods(sd)
+                    const method_count = __list_len(methods)
+                    for j in 0..method_count {
+                        self.record_fn_info(__list_get(methods, j), owner)
+                    }
+                }
+                Decl.Impl(id2) => {
+                    const owner = __impldecl_type_name(id2)
+                    const methods = __impl_methods(id2)
+                    const method_count = __list_len(methods)
+                    for j in 0..method_count {
+                        self.record_fn_info(__list_get(methods, j), owner)
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
-    fn record_void_fn(self: &mut Emitter, d: FnDecl) void {
+    fn record_fn_info(self: &mut Emitter, d: FnDecl, owner_name: string) void {
+        const fn_name = __vela_ident_cstr(d.name)
+        var emit_name = fn_name
+        if owner_name.len() > 0 {
+            const owner = __vela_ident_cstr(owner_name)
+            emit_name = "{owner}.{fn_name}"
+        }
+        const ret_kind = self.opt_type_to_kind(d.ret_type)
+        self.fn_return_names.push(emit_name)
+        self.fn_return_types.push(ret_kind)
         if self.opt_type_to_llvm(d.ret_type) == "void" {
-            self.void_fns.push(d.name)
+            self.void_fns.push(emit_name)
         }
     }
 
     fn is_void_fn(self: &Emitter, name: string) bool {
-        for i in 0..self.void_fns.len() {
-            match self.void_fns.get(i) {
+        const void_fns = self.void_fns
+        const void_fn_count = __string_list_len(void_fns)
+        for i in 0..void_fn_count {
+            match __string_list_get(void_fns, i) {
                 Option.Some(n) => {
                     if n == name {
                         return true
@@ -569,13 +1066,37 @@ pub struct Emitter {
         return false
     }
 
+    pub fn get_fn_return_kind(self: &Emitter, name: string) string {
+        const names = self.fn_return_names
+        const types = self.fn_return_types
+        const info_count = __string_list_len(names)
+        for i in 0..info_count {
+            match __string_list_get(names, i) {
+                Option.Some(n) => {
+                    if __local_string_eq(n, name) {
+                        match __string_list_get(types, i) {
+                            Option.Some(ret_type) => {
+                                return ret_type
+                            }
+                            Option.None => {
+                                return ""
+                            }
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+        }
+        return ""
+    }
+
     // ============================================================
     // Type emission
     // ============================================================
 
-    fn emit_struct_type_shim(self: &mut Emitter, d: StructDecl) void {
-        const struct_name = __structdecl_name(d)
-        const field_list = __structdecl_fields(d)
+    fn emit_struct_type_shim(self: &mut Emitter, d_raw: i64) void {
+        const struct_name = __structdecl_name(d_raw)
+        const field_list = __structdecl_fields(d_raw)
         const num_fields = __list_len(field_list)
         var field_str = ""
         if num_fields == 0 {
@@ -593,10 +1114,10 @@ pub struct Emitter {
         self.emit("%{struct_name} = type \{ {field_str} \}")
     }
 
-    fn emit_enum_type_shim(self: &mut Emitter, d: EnumDecl) void {
+    fn emit_enum_type_shim(self: &mut Emitter, d_raw: i64) void {
         // Enums are represented as tagged unions: { i8 tag, <largest variant payload> }
-        const enum_name = __enumdecl_name(d)
-        const variants = __enumdecl_variants(d)
+        const enum_name = __enumdecl_name(d_raw)
+        const variants = __enumdecl_variants(d_raw)
         var max_payload_size: i64 = 0
         for i in 0..__list_len(variants) {
             const v = __list_get(variants, i)
@@ -615,13 +1136,13 @@ pub struct Emitter {
 
     // emit_enum_accessors emits constructor functions for each enum variant.
     // Each constructor returns the variant's ordinal as an i64.
-    fn emit_enum_accessors(self: &mut Emitter, d: EnumDecl) void {
-        const enum_name = __enumdecl_name(d)
-        const variants = __enumdecl_variants(d)
+    fn emit_enum_accessors(self: &mut Emitter, d_raw: i64) void {
+        const enum_name = __enumdecl_name(d_raw)
+        const variants = __enumdecl_variants(d_raw)
         for i in 0..__list_len(variants) {
             const v = __list_get(variants, i)
             const v_name = __variantdecl_name(v)
-            const fn_name = "{enum_name}.{v_name}"
+            const fn_name = __vela_concat2(__vela_concat2(enum_name, "."), v_name)
             self.emit("define i64 @{fn_name}() \{")
             self.emit("  ret i64 {i}")
             self.emit("}")
@@ -630,8 +1151,8 @@ pub struct Emitter {
     }
 
     // emit_struct_accessors emits getter and setter functions for each struct field.
-    fn emit_struct_accessors(self: &mut Emitter, d: StructDecl) void {
-        const struct_name = __structdecl_name(d)
+    fn emit_struct_accessors(self: &mut Emitter, d_raw: i64) void {
+        const struct_name = __structdecl_name(d_raw)
         var alias_name = ""
         var alias_type_name = ""
         if __local_string_eq(struct_name, "RefTypeInfo") { alias_name = "RefType" }
@@ -640,15 +1161,49 @@ pub struct Emitter {
         if __local_string_eq(struct_name, "StructTypeInfo") { alias_name = "StructType" }
         if __local_string_eq(struct_name, "EnumTypeInfo") { alias_name = "EnumType" }
         if __local_string_eq(struct_name, "FuncTypeInfo") { alias_name = "FuncType" }
-        if __local_string_eq(struct_name, "GenericInstInfo") { alias_name = "GenericInst" }
+        if __local_string_eq(struct_name, "GenericInstInfo") {
+            alias_name = "GenericInst"
+            alias_type_name = "GenericInstType"
+        }
         if __local_string_eq(struct_name, "TypeParamInfo") {
-            alias_name = "TypeParam"
             alias_type_name = "TypeParamType"
         }
         if __local_string_eq(struct_name, "TraitTypeInfo") { alias_name = "TraitType" }
-        eprintln("velac1: struct accessor for:")
-        eprintln(__vela_ident_cstr(struct_name))
-        const field_list = __structdecl_fields(d)
+        const alloc_name = __vela_concat2(struct_name, ".__alloc")
+        self.emit("define i64 @{alloc_name}() \{")
+        self.emit("  %size.ptr = getelementptr %{struct_name}, ptr null, i32 1")
+        self.emit("  %size = ptrtoint ptr %size.ptr to i64")
+        self.emit("  %obj = call ptr @malloc(i64 %size)")
+        self.emit("  call void @llvm.memset.p0.i64(ptr %obj, i8 0, i64 %size, i1 false)")
+        self.emit("  %obj.i64 = ptrtoint ptr %obj to i64")
+        self.emit("  ret i64 %obj.i64")
+        self.emit("}")
+        self.emit_blank()
+        if alias_name.len() > 0 {
+            const alias_alloc_name = __vela_concat2(alias_name, ".__alloc")
+            self.emit("define i64 @{alias_alloc_name}() \{")
+            self.emit("  %size.ptr = getelementptr %{struct_name}, ptr null, i32 1")
+            self.emit("  %size = ptrtoint ptr %size.ptr to i64")
+            self.emit("  %obj = call ptr @malloc(i64 %size)")
+            self.emit("  call void @llvm.memset.p0.i64(ptr %obj, i8 0, i64 %size, i1 false)")
+            self.emit("  %obj.i64 = ptrtoint ptr %obj to i64")
+            self.emit("  ret i64 %obj.i64")
+            self.emit("}")
+            self.emit_blank()
+        }
+        if alias_type_name.len() > 0 {
+            const alias_type_alloc_name = __vela_concat2(alias_type_name, ".__alloc")
+            self.emit("define i64 @{alias_type_alloc_name}() \{")
+            self.emit("  %size.ptr = getelementptr %{struct_name}, ptr null, i32 1")
+            self.emit("  %size = ptrtoint ptr %size.ptr to i64")
+            self.emit("  %obj = call ptr @malloc(i64 %size)")
+            self.emit("  call void @llvm.memset.p0.i64(ptr %obj, i8 0, i64 %size, i1 false)")
+            self.emit("  %obj.i64 = ptrtoint ptr %obj to i64")
+            self.emit("  ret i64 %obj.i64")
+            self.emit("}")
+            self.emit_blank()
+        }
+        const field_list = __structdecl_fields(d_raw)
         const fl = __list_len(field_list)
         for i in 0..fl {
             const f = __list_get(field_list, i)
@@ -657,7 +1212,7 @@ pub struct Emitter {
             const ll_type = self.type_expr_to_llvm_raw(f_type_expr)
 
             // Getter: @StructName.__field_get_fieldName(i64 %self) -> fieldType
-            const getter_name = "{struct_name}.__field_get_{f_name}"
+            const getter_name = __vela_concat2(__vela_concat2(struct_name, ".__field_get_"), f_name)
             self.emit("define {ll_type} @{getter_name}(i64 %self) \{")
             self.emit("  %ptr = inttoptr i64 %self to ptr")
             self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
@@ -666,7 +1221,7 @@ pub struct Emitter {
             self.emit("}")
             self.emit_blank()
             if alias_name.len() > 0 {
-                const alias_getter_name = "{alias_name}.__field_get_{f_name}"
+                const alias_getter_name = __vela_concat2(__vela_concat2(alias_name, ".__field_get_"), f_name)
                 self.emit("define {ll_type} @{alias_getter_name}(i64 %self) \{")
                 self.emit("  %ptr = inttoptr i64 %self to ptr")
                 self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
@@ -676,7 +1231,7 @@ pub struct Emitter {
                 self.emit_blank()
             }
             if alias_type_name.len() > 0 {
-                const alias_type_getter_name = "{alias_type_name}.__field_get_{f_name}"
+                const alias_type_getter_name = __vela_concat2(__vela_concat2(alias_type_name, ".__field_get_"), f_name)
                 self.emit("define {ll_type} @{alias_type_getter_name}(i64 %self) \{")
                 self.emit("  %ptr = inttoptr i64 %self to ptr")
                 self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
@@ -687,7 +1242,7 @@ pub struct Emitter {
             }
 
             // Setter: @StructName.__field_set_fieldName(i64 %self, fieldType %val)
-            const setter_name = "{struct_name}.__field_set_{f_name}"
+            const setter_name = __vela_concat2(__vela_concat2(struct_name, ".__field_set_"), f_name)
             self.emit("define void @{setter_name}(i64 %self, {ll_type} %val) \{")
             self.emit("  %ptr = inttoptr i64 %self to ptr")
             self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
@@ -696,7 +1251,7 @@ pub struct Emitter {
             self.emit("}")
             self.emit_blank()
             if alias_name.len() > 0 {
-                const alias_setter_name = "{alias_name}.__field_set_{f_name}"
+                const alias_setter_name = __vela_concat2(__vela_concat2(alias_name, ".__field_set_"), f_name)
                 self.emit("define void @{alias_setter_name}(i64 %self, {ll_type} %val) \{")
                 self.emit("  %ptr = inttoptr i64 %self to ptr")
                 self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
@@ -706,7 +1261,7 @@ pub struct Emitter {
                 self.emit_blank()
             }
             if alias_type_name.len() > 0 {
-                const alias_type_setter_name = "{alias_type_name}.__field_set_{f_name}"
+                const alias_type_setter_name = __vela_concat2(__vela_concat2(alias_type_name, ".__field_set_"), f_name)
                 self.emit("define void @{alias_type_setter_name}(i64 %self, {ll_type} %val) \{")
                 self.emit("  %ptr = inttoptr i64 %self to ptr")
                 self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
@@ -810,17 +1365,61 @@ pub struct Emitter {
         return out
     }
 
-    pub fn opt_type_to_llvm(self: &Emitter, te: Option<TypeExpr>) string {
+    pub fn type_expr_to_kind(self: &Emitter, te: TypeExpr) string {
+        const _unused = self
         match te {
-            Option.Some(t) => return self.type_expr_to_llvm(t)
-            Option.None => return "void"
+            TypeExpr.Named(n) => {
+                return __vela_ident_cstr(n.name)
+            }
+            TypeExpr.Ref(r) => {
+                return self.type_expr_to_kind(r.elem)
+            }
+            TypeExpr.Generic(g) => {
+                return __vela_ident_cstr(g.name)
+            }
+            TypeExpr.Slice(_) => {
+                return "slice"
+            }
+            TypeExpr.Array(_) => {
+                return "array"
+            }
+            TypeExpr.Func(_) => {
+                return "fn"
+            }
+            TypeExpr.Infer => {
+                return "i64"
+            }
         }
     }
 
-    fn emit_block(self: &mut Emitter, b: &Block, ret_type: string) void {
-        for i in 0..b.stmts.len() {
-            match b.stmts.get(i) {
-                Option.Some(s) => self.emit_stmt(&s, ret_type)
+    pub fn opt_type_to_kind(self: &Emitter, te: Option<TypeExpr>) string {
+        match te {
+            Option.Some(t) => {
+                return self.type_expr_to_kind(t)
+            }
+            Option.None => {
+                return "void"
+            }
+        }
+    }
+
+    pub fn opt_type_to_llvm(self: &Emitter, te: Option<TypeExpr>) string {
+        match te {
+            Option.Some(t) => {
+                return self.type_expr_to_llvm(t)
+            }
+            Option.None => {
+                return "void"
+            }
+        }
+    }
+
+    fn emit_block(self: &mut Emitter, b: Block, ret_type: string) void {
+        const stmts = __block_stmts(b)
+        const stmt_count = __stmt_list_len(stmts)
+        for i in 0..stmt_count {
+            match __stmt_list_get(stmts, i) {
+                Option.Some(s) => self.emit_stmt(s, ret_type)
                 Option.None => {}
             }
         }
@@ -833,18 +1432,21 @@ pub struct Emitter {
 
 // escape_ir escapes a string for LLVM IR constant representation.
 pub fn escape_ir(s: string) string {
+    const raw_slashes = r"\\"
+    const slash = raw_slashes.slice(0, 1)
+    const escaped_backslash = r"\5C"
+    const escaped_quote = r"\22"
     var out = ""
     for i in 0..s.len() {
         const ch = s.byte_at(i)
         if ch == 92 { // backslash
-            out = out + "\\5C"
+            out = __vela_concat2(out, escaped_backslash)
         } else if ch == 34 { // "
-            out = out + "\\22"
+            out = __vela_concat2(out, escaped_quote)
         } else if ch < 32 or ch > 126 {
-            // Hex escape
-            out = out + "\\{hex_byte(ch)}"
+            out = __vela_concat2(out, __vela_concat2(slash, hex_byte(ch)))
         } else {
-            out = out + s.slice(i, i + 1)
+            out = __vela_concat2(out, s.slice(i, i + 1))
         }
     }
     return out
@@ -853,12 +1455,24 @@ pub fn escape_ir(s: string) string {
 fn hex_byte(b: i32) string {
     const hi = (b >> 4) & 15
     const lo = b & 15
-    return "{hex_digit(hi)}{hex_digit(lo)}"
+    return __vela_concat2(hex_digit(hi), hex_digit(lo))
 }
 
 fn hex_digit(n: i32) string {
-    if n < 10 {
-        return "{48 + n}" // '0' + n as char — simplified
-    }
-    return "{65 + n - 10}" // 'A' + n-10 as char — simplified
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "A" }
+    if n == 11 { return "B" }
+    if n == 12 { return "C" }
+    if n == 13 { return "D" }
+    if n == 14 { return "E" }
+    return "F"
 }

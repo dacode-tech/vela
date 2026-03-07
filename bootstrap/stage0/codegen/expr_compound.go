@@ -382,6 +382,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 					e.recordExternSig(getterName, "i64 "+selfArg, rType)
 					reg := e.nextReg()
 					e.emit("  %s = call %s @%s(i64 %s)", reg, rType, getterName, selfArg)
+					e.regTypes[reg] = rType
 					return reg
 				}
 			}
@@ -413,6 +414,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 			// inttoptr if needed
 			reg := e.nextReg()
 			e.emit("  %s = inttoptr %s %s to ptr", reg, valType, val)
+			e.regTypes[reg] = "ptr"
 			return reg
 		}
 		if expr.Field == "len" {
@@ -426,6 +428,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 			}
 			lenReg := e.nextReg()
 			e.emit("  %s = call i64 @strlen(ptr %s)", lenReg, ptrReg)
+			e.regTypes[lenReg] = "i64"
 			return lenReg
 		}
 		// Struct field access on method/call return value
@@ -462,6 +465,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 							e.emit("  %s = getelementptr %%%s, ptr %s, i32 0, i32 %d", gepReg, retTypeName, structPtr, f.index)
 							loadReg := e.nextReg()
 							e.emit("  %s = load %s, ptr %s", loadReg, f.llType, gepReg)
+							e.regTypes[loadReg] = f.llType
 							return loadReg
 						}
 					}
@@ -483,6 +487,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 					e.recordExternSig(getterName, "i64 "+selfArg, rType)
 					reg := e.nextReg()
 					e.emit("  %s = call %s @%s(i64 %s)", reg, rType, getterName, selfArg)
+					e.regTypes[reg] = rType
 					return reg
 				}
 			}
@@ -491,6 +496,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 		if valType == "ptr" {
 			reg := e.nextReg()
 			e.emit("  %s = ptrtoint ptr %s to i64", reg, val)
+			e.regTypes[reg] = "i64"
 			return reg
 		}
 		return val

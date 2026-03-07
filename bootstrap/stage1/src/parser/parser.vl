@@ -4,7 +4,7 @@
 // type parsing are in sibling files (decl.vl, stmt.vl, expr.vl, type_expr.vl).
 
 use token { Token, TokenKind, Pos }
-use ast { File, Decl, Block, Stmt, FnDecl, TypeParam, WhereClause, Param }
+use ast { Decl, Block, Stmt, FnDecl, TypeParam, WhereClause, Param }
 use lexer { Lexer }
 fn eprint(s: string) void
 fn eprintln(s: string) void
@@ -14,14 +14,18 @@ pub struct Parser {
     pos: u64
     errors: List<string>
     num_errors: u32
-    file: File
+    filename: string
+    decls: List<Decl>
+    pending_decls: List<Decl>
+    parsed_decl_count: u64
+    final_decl_len: u64
 
     pub fn new(source: string, filename: string) Parser {
         var lex = Lexer.new(source, filename)
         const tokens = lex.tokenize()
         var errors = List<string>.new()
-        const file_decls = List<Decl>.new()
-        const file = File{ filename: filename, decls: file_decls }
+        const decls = List<Decl>.new()
+        const pending_decls = List<Decl>.new()
         if tokens.len() <= 1 {
             errors.push("lexer produced empty token stream")
         }
@@ -30,14 +34,20 @@ pub struct Parser {
             pos: 0,
             errors: errors,
             num_errors: 0,
-            file: file,
+            filename: filename,
+            decls: decls,
+            pending_decls: pending_decls,
+            parsed_decl_count: 0,
+            final_decl_len: 0,
         }
     }
 
     // parse_file parses a complete Vela source file.
-    pub fn parse_file(self: &mut Parser, filename: string) void {
-        const decls = List<Decl>.new()
-        var file = File{ filename: filename, decls: decls }
+    pub fn parse_file(self: &mut Parser, filename: string, out: &mut List<Decl>) void {
+        const _unused_filename = filename
+        self.pending_decls = List<Decl>.new()
+        self.parsed_decl_count = 0
+        self.final_decl_len = 0
         var steps: u64 = 0
         for not self.at_end() {
             if steps > 200000 {
@@ -60,21 +70,19 @@ pub struct Parser {
             }
             const before = self.pos
             const decl = self.parse_decl()
-            var keep_decl = true
-            match decl {
-                Decl.Fn(_) => {}
-                Decl.Struct(_) => {}
-                Decl.Enum(_) => {}
-                Decl.Impl(_) => {}
-                Decl.Trait(_) => {}
-                Decl.Use(_) => {
-                    keep_decl = false
+            out.push(decl)
+            self.parsed_decl_count += 1
+            if self.pending_decls.len() > 0 {
+                for j in 0..self.pending_decls.len() {
+                    match self.pending_decls.get(j) {
+                        Option.Some(extra_decl) => {
+                            out.push(extra_decl)
+                            self.parsed_decl_count += 1
+                        }
+                        Option.None => {}
+                    }
                 }
-                Decl.Test(_) => {}
-                Decl.TypeAlias(_) => {}
-            }
-            if keep_decl {
-                file.decls.push(decl)
+                self.pending_decls = List<Decl>.new()
             }
 
             if self.pos <= before {
@@ -86,7 +94,7 @@ pub struct Parser {
                 break
             }
         }
-        self.file = file
+        self.final_decl_len = out.len()
     }
 
     pub fn get_errors(self: &Parser) List<string> {
@@ -97,8 +105,36 @@ pub struct Parser {
         return self.num_errors
     }
 
-    pub fn file_ref(self: &Parser) File {
-        return self.file
+    pub fn decls_ref(self: &Parser) List<Decl> {
+        return self.decls
+    }
+
+    pub fn filename_ref(self: &Parser) string {
+        return self.filename
+    }
+
+    pub fn has_decls(self: &Parser) bool {
+        return self.decls.len() > 0
+    }
+
+    pub fn token_count(self: &Parser) u64 {
+        return self.tokens.len()
+    }
+
+    pub fn pos_value(self: &Parser) u64 {
+        return self.pos
+    }
+
+    pub fn parsed_decl_total(self: &Parser) u64 {
+        return self.parsed_decl_count
+    }
+
+    pub fn final_decls_len(self: &Parser) u64 {
+        return self.final_decl_len
+    }
+
+    pub fn push_decl(self: &mut Parser, decl: Decl) void {
+        self.pending_decls.push(decl)
     }
 
     // ============================================================

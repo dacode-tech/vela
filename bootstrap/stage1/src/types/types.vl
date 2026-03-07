@@ -85,23 +85,45 @@ pub struct TraitTypeInfo {
 // type_name returns the display name for a Type.
 pub fn type_name(t: &Type) string {
     match t {
-        Type.Prim(p) => return p.name
-        Type.Void => return "void"
+        Type.Prim(p) => {
+            return p.name
+        }
+        Type.Void => {
+            return "void"
+        }
         Type.Ref(r) => {
             if r.mutable {
                 return "&mut {type_name(&r.elem)}"
             }
             return "&{type_name(&r.elem)}"
         }
-        Type.Slice(s) => return "&[{type_name(&s.elem)}]"
-        Type.Array(a) => return "[{a.size}]{type_name(&a.elem)}"
-        Type.Struct(s) => return s.name
-        Type.Enum(e) => return e.name
-        Type.Func(_) => return "fn(...)"
-        Type.GenericInst(g) => return "{g.name}<...>"
-        Type.TypeParam(tp) => return tp.name
-        Type.Trait(tr) => return tr.name
-        Type.Error => return "<error>"
+        Type.Slice(s) => {
+            return "&[{type_name(&s.elem)}]"
+        }
+        Type.Array(a) => {
+            return "[{a.size}]{type_name(&a.elem)}"
+        }
+        Type.Struct(s) => {
+            return s.name
+        }
+        Type.Enum(e) => {
+            return e.name
+        }
+        Type.Func(_) => {
+            return "fn(...)"
+        }
+        Type.GenericInst(g) => {
+            return "{g.name}<...>"
+        }
+        Type.TypeParam(tp) => {
+            return tp.name
+        }
+        Type.Trait(tr) => {
+            return tr.name
+        }
+        Type.Error => {
+            return "<error>"
+        }
     }
 }
 
@@ -126,33 +148,55 @@ pub fn types_equal(a: &Type, b: &Type) bool {
     match a {
         Type.Void => {
             match b {
-                Type.Void => return true
-                _ => return false
+                Type.Void => {
+                    return true
+                }
+                _ => {
+                    return false
+                }
             }
         }
-        Type.Error => return true
+        Type.Error => {
+            return true
+        }
         Type.Prim(pa) => {
             match b {
-                Type.Prim(pb) => return pa.name == pb.name
-                _ => return false
+                Type.Prim(pb) => {
+                    return pa.name == pb.name
+                }
+                _ => {
+                    return false
+                }
             }
         }
         Type.Ref(ra) => {
             match b {
-                Type.Ref(rb) => return ra.mutable == rb.mutable and types_equal(&ra.elem, &rb.elem)
-                _ => return false
+                Type.Ref(rb) => {
+                    return ra.mutable == rb.mutable and types_equal(&ra.elem, &rb.elem)
+                }
+                _ => {
+                    return false
+                }
             }
         }
         Type.Struct(sa) => {
             match b {
-                Type.Struct(sb) => return sa.name == sb.name
-                _ => return false
+                Type.Struct(sb) => {
+                    return sa.name == sb.name
+                }
+                _ => {
+                    return false
+                }
             }
         }
         Type.Enum(ea) => {
             match b {
-                Type.Enum(eb) => return ea.name == eb.name
-                _ => return false
+                Type.Enum(eb) => {
+                    return ea.name == eb.name
+                }
+                _ => {
+                    return false
+                }
             }
         }
         Type.GenericInst(ga) => {
@@ -171,29 +215,45 @@ pub fn types_equal(a: &Type, b: &Type) bool {
                     }
                     return true
                 }
-                _ => return false
+                _ => {
+                    return false
+                }
             }
         }
         Type.TypeParam(tpa) => {
             match b {
-                Type.TypeParam(tpb) => return tpa.name == tpb.name
-                _ => return false
+                Type.TypeParam(tpb) => {
+                    return tpa.name == tpb.name
+                }
+                _ => {
+                    return false
+                }
             }
         }
-        _ => return false
+        _ => {
+            return false
+        }
     }
 }
 
 // compatible checks basic type compatibility (with void acting as wildcard for unresolved).
 pub fn compatible(a: &Type, b: &Type) bool {
     match a {
-        Type.Void => return true
-        Type.Error => return true
+        Type.Void => {
+            return true
+        }
+        Type.Error => {
+            return true
+        }
         _ => {}
     }
     match b {
-        Type.Void => return true
-        Type.Error => return true
+        Type.Void => {
+            return true
+        }
+        Type.Error => {
+            return true
+        }
         _ => {}
     }
     return types_equal(a, b)

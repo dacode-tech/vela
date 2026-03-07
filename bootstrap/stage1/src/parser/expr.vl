@@ -13,9 +13,6 @@ use ast {
     ClosureExpr, ClosureParam, SpreadExpr, FieldInit,
 }
 use parser { Parser }
-fn eprint(s: string) void
-fn eprintln(s: string) void
-fn token_name(kind: TokenKind) string
 fn __list_token_kind_at(tokens: List<Token>, i: u64) TokenKind
 fn __token_list_len(tokens: List<Token>) u64
 
@@ -28,6 +25,11 @@ impl Parser {
 
     fn parse_expr(self: &mut Parser) Expr {
         return self.parse_or_expr()
+    }
+
+    pub fn parse_interpolation_expr(self: &mut Parser) Expr {
+        self.skip_newlines()
+        return self.parse_expr()
     }
 
     fn parse_or_expr(self: &mut Parser) Expr {
@@ -185,38 +187,28 @@ impl Parser {
         var expr = self.parse_primary()
 
         for true {
-            eprint("velac1: postfix token: ")
-            eprintln(token_name(self.cur_kind()))
             if self.check(TokenKind.Dot) {
-                    eprintln("velac1: postfix branch dot")
                     const dot = self.advance_pos()
                     const field = self.expect_lexeme(TokenKind.Ident)
                 expr = Expr.Field(FieldExpr{ x: expr, field: field, dot_pos: dot })
             } else if self.check(TokenKind.LParen) {
-                eprintln("velac1: postfix branch call")
                 const lp = self.advance_pos()
                 var args = List<Expr>.new()
-                eprintln("velac1: parser call-start")
                 for not self.check(TokenKind.RParen) and not self.at_end() {
-                    eprint("velac1: parser call-arg token: ")
-                    eprintln(token_name(self.cur_kind()))
                     if args.len() > 0 {
                         self.expect(TokenKind.Comma)
                     }
                     args.push(self.parse_expr())
                 }
-                eprint("velac1: parser call-end token: ")
-                eprintln(token_name(self.cur_kind()))
                 const rp = self.expect_pos(TokenKind.RParen)
                 expr = Expr.Call(CallExpr{
                     func: expr,
                     lp_pos: lp,
-                    args: args,
-                    rp_pos: rp,
-                    type_args: List<TypeExpr>.new(),
+                        args: args,
+                        rp_pos: rp,
+                        type_args: List<TypeExpr>.new(),
                 })
             } else if self.check(TokenKind.LBracket) {
-                eprintln("velac1: postfix branch index")
                 const lb = self.advance_pos()
                 const idx = self.parse_expr()
                 const rb = self.expect_pos(TokenKind.RBracket)
@@ -287,12 +279,9 @@ impl Parser {
             const name = self.advance_lexeme()
             self.maybe_consume_expr_type_args(name)
             if self.check(TokenKind.LBrace) {
-                eprintln("velac1: ident-lbrace candidate")
                 if self.looks_like_struct_literal_body() {
-                    eprintln("velac1: ident-lbrace struct-literal")
                     return self.parse_struct_literal(name, pos)
                 }
-                eprintln("velac1: ident-lbrace not-struct")
             }
             return Expr.Ident(IdentExpr{ name: name, pos: pos })
         }
@@ -352,8 +341,6 @@ impl Parser {
             return false
         }
         const k0 = self.token_kind_at(i)
-        eprint("velac1: struct-lookahead first token: ")
-        eprintln(token_name(k0))
         if k0 == TokenKind.DotDotDot {
             return true
         }
@@ -364,8 +351,6 @@ impl Parser {
             }
             if j < toks_len {
                 const k1 = self.token_kind_at(j)
-                eprint("velac1: struct-lookahead second token: ")
-                eprintln(token_name(k1))
                 if k1 == TokenKind.Colon {
                     return true
                 }
@@ -586,11 +571,7 @@ impl Parser {
             if self.check(TokenKind.RBrace) {
                 break
             }
-            eprint("velac1: match arm pattern start: ")
-            eprintln(token_name(self.cur_kind()))
             const pattern = self.parse_expr()
-            eprint("velac1: match arm after pattern: ")
-            eprintln(token_name(self.cur_kind()))
             var arrow_pos = self.cur_pos()
             if self.check(TokenKind.FatArrow) {
                 arrow_pos = self.advance_pos()
@@ -600,8 +581,6 @@ impl Parser {
             } else {
                 arrow_pos = self.expect_pos(TokenKind.FatArrow)
             }
-            eprint("velac1: match arm body start: ")
-            eprintln(token_name(self.cur_kind()))
             var body_expr = Expr.Ident(IdentExpr{ name: "<error>", pos: self.cur_pos() })
             var consumed_newline = false
             if self.check(TokenKind.LBrace) {

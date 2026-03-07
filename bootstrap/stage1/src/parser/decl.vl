@@ -9,6 +9,7 @@ use ast {
     NamedTypeExpr,
 }
 use parser { Parser }
+fn __vela_concat2(a: string, b: string) string
 
 // Extension methods on Parser for declaration parsing.
 impl Parser {
@@ -182,7 +183,23 @@ impl Parser {
                 self.advance()
             }
             if self.check(TokenKind.KwFn) {
-                methods.push(self.parse_fn_decl(field_pub))
+                const method = self.parse_fn_decl(field_pub)
+                methods.push(method)
+                const qualified_name = __vela_concat2(__vela_concat2(name, "__method__"), method.name)
+                const qualified_method = FnDecl{
+                    is_pub: method.is_pub,
+                    pos: method.pos,
+                    name: qualified_name,
+                    type_params: method.type_params,
+                    params: method.params,
+                    ret_type: method.ret_type,
+                    where_clauses: method.where_clauses,
+                    has_body: method.has_body,
+                    body_block: method.body_block,
+                    body: method.body,
+                    effect: method.effect,
+                }
+                self.push_decl(Decl.Fn(qualified_method))
             } else {
                 const field_pos = self.cur_pos()
                 const field_name = self.expect_lexeme(TokenKind.Ident)

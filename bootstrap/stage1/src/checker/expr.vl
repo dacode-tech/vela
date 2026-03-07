@@ -11,34 +11,54 @@ use ast {
     IfExpr, MatchExpr, RangeExpr, ClosureExpr, SpreadExpr, SliceExpr,
 }
 use types {
-    Type,
+    Type, FuncTypeInfo,
     type_name, compatible,
     TYPE_I64, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_VOID,
 }
 use checker { Checker, Scope, Symbol }
+
+fn symbol_type(sym: Symbol) Type {
+    return sym.typ
+}
+
+fn func_info_ret(fi: FuncTypeInfo) Type {
+    return fi.ret
+}
 
 // Extension methods on Checker for expression checking.
 impl Checker {
 
     fn check_expr(self: &mut Checker, e: &Expr) Type {
         match e {
-            Expr.IntLit(_) => return TYPE_I64
-            Expr.FloatLit(_) => return TYPE_F64
-            Expr.StringLit(_) => return TYPE_STRING
-            Expr.BoolLit(_) => return TYPE_BOOL
+            Expr.IntLit(_) => {
+                return TYPE_I64
+            }
+            Expr.FloatLit(_) => {
+                return TYPE_F64
+            }
+            Expr.StringLit(_) => {
+                return TYPE_STRING
+            }
+            Expr.BoolLit(_) => {
+                return TYPE_BOOL
+            }
 
             Expr.Ident(id) => {
                 if id.name == "undefined" {
                     return TYPE_VOID
                 }
-                const sym = self.scope.lookup(id.name)
+                const sym = Scope.lookup(self.scope, id.name)
                 match sym {
-                    Option.Some(s) => return s.typ
+                    Option.Some(s) => {
+                        return symbol_type(s)
+                    }
                     Option.None => {
                         // Check if it's a type name (enum variant namespace)
                         const found = self.types.get(id.name)
                         match found {
-                            Option.Some(_) => return TYPE_VOID
+                            Option.Some(_) => {
+                                return TYPE_VOID
+                            }
                             Option.None => {
                                 self.error(id.pos, "undefined variable '{id.name}'")
                                 return Type.Error
@@ -52,14 +72,30 @@ impl Checker {
                 const lt = self.check_expr(&b.left)
                 const rt = self.check_expr(&b.right)
                 match b.op {
-                    TokenKind.KwAnd => return TYPE_BOOL
-                    TokenKind.KwOr => return TYPE_BOOL
-                    TokenKind.Eq => return TYPE_BOOL
-                    TokenKind.NotEq => return TYPE_BOOL
-                    TokenKind.Lt => return TYPE_BOOL
-                    TokenKind.Gt => return TYPE_BOOL
-                    TokenKind.LtEq => return TYPE_BOOL
-                    TokenKind.GtEq => return TYPE_BOOL
+                    TokenKind.KwAnd => {
+                        return TYPE_BOOL
+                    }
+                    TokenKind.KwOr => {
+                        return TYPE_BOOL
+                    }
+                    TokenKind.Eq => {
+                        return TYPE_BOOL
+                    }
+                    TokenKind.NotEq => {
+                        return TYPE_BOOL
+                    }
+                    TokenKind.Lt => {
+                        return TYPE_BOOL
+                    }
+                    TokenKind.Gt => {
+                        return TYPE_BOOL
+                    }
+                    TokenKind.LtEq => {
+                        return TYPE_BOOL
+                    }
+                    TokenKind.GtEq => {
+                        return TYPE_BOOL
+                    }
                     _ => {
                         if not compatible(&lt, &rt) {
                             self.error(b.op_pos, "type mismatch in binary op: {type_name(&lt)} vs {type_name(&rt)}")
@@ -87,12 +123,20 @@ impl Checker {
                     Expr.Ident(id) => {
                         const found = self.funcs.get(id.name)
                         match found {
-                            Option.Some(fi) => return fi.ret
-                            Option.None => return TYPE_VOID
+                            Option.Some(fi) => {
+                                return func_info_ret(fi)
+                            }
+                            Option.None => {
+                                return TYPE_VOID
+                            }
                         }
                     }
-                    Expr.Field(_) => return TYPE_VOID // method calls need full resolution
-                    _ => return TYPE_VOID
+                    Expr.Field(_) => {
+                        return TYPE_VOID // method calls need full resolution
+                    }
+                    _ => {
+                        return TYPE_VOID
+                    }
                 }
             }
 
@@ -109,7 +153,9 @@ impl Checker {
                         self.error(f.dot_pos, "no field '{f.field}' on struct '{st.name}'")
                         return Type.Error
                     }
-                    _ => return TYPE_VOID
+                    _ => {
+                        return TYPE_VOID
+                    }
                 }
             }
 
@@ -138,7 +184,9 @@ impl Checker {
                 }
                 const found = self.types.get(sl.type_name)
                 match found {
-                    Option.Some(t) => return t
+                    Option.Some(t) => {
+                        return t
+                    }
                     Option.None => {
                         self.error(sl.type_pos, "unknown struct type '{sl.type_name}'")
                         return Type.Error
