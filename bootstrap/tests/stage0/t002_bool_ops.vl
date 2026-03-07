@@ -1,0 +1,54 @@
+// Test: Boolean operations (and, or, not) and bool-to-int
+// EXPECT: === t002_bool_ops ===
+// EXPECT: 1 true_val: 1
+// EXPECT: 0 false_val: 0
+// EXPECT: 1 and_tt: 1
+// EXPECT: 0 and_tf: 0
+// EXPECT: 1 or_tf: 1
+// EXPECT: 0 or_ff: 0
+// EXPECT: 0 not_t: 0
+// EXPECT: 1 not_f: 1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn bool_to_i64(b: bool) i64 {
+    if b {
+        return 1
+    }
+    return 0
+}
+
+fn main() void {
+    println("=== t002_bool_ops ===")
+
+    const t: bool = true
+    const f: bool = false
+
+    print_i64(bool_to_i64(t))
+    println(" true_val: 1")
+
+    print_i64(bool_to_i64(f))
+    println(" false_val: 0")
+
+    print_i64(bool_to_i64(t and t))
+    println(" and_tt: 1")
+
+    print_i64(bool_to_i64(t and f))
+    println(" and_tf: 0")
+
+    print_i64(bool_to_i64(t or f))
+    println(" or_tf: 1")
+
+    print_i64(bool_to_i64(f or f))
+    println(" or_ff: 0")
+
+    print_i64(bool_to_i64(not t))
+    println(" not_t: 0")
+
+    print_i64(bool_to_i64(not f))
+    println(" not_f: 1")
+
+    println("PASS")
+}

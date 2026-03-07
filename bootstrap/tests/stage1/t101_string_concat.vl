@@ -1,0 +1,41 @@
+// Test: String concatenation with + operator (the critical fix!)
+// EXPECT: === t101_string_concat ===
+// EXPECT: Hello, World!
+// EXPECT: abc
+// EXPECT: prefix_middle_suffix
+// EXPECT: a, b, c, d, 
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn main() void {
+    println("=== t101_string_concat ===")
+
+    // Basic string concat
+    const greeting = "Hello, " + "World!"
+    println(greeting)
+
+    // Multi-part concat
+    const a = "a" + "b" + "c"
+    println(a)
+
+    // Concat with variables
+    const prefix = "prefix"
+    const middle = "_middle_"
+    const suffix = "suffix"
+    println(prefix + middle + suffix)
+
+    // Concat in a loop (using string literals only, no i64_to_string)
+    var result: string = ""
+    var items_0 = "a"
+    var items_1 = "b"
+    var items_2 = "c"
+    var items_3 = "d"
+    result = result + items_0 + ", "
+    result = result + items_1 + ", "
+    result = result + items_2 + ", "
+    result = result + items_3 + ", "
+    println(result)
+
+    println("PASS")
+}

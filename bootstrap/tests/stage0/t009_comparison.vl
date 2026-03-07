@@ -1,0 +1,51 @@
+// Test: Comparison operators (<, >, <=, >=, ==, !=)
+// EXPECT: === t009_comparison ===
+// EXPECT: 1 lt: 1
+// EXPECT: 0 gt: 0
+// EXPECT: 1 le: 1
+// EXPECT: 1 ge: 1
+// EXPECT: 1 eq: 1
+// EXPECT: 1 ne: 1
+// EXPECT: 1 chain: 1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn bool_to_i64(b: bool) i64 {
+    if b {
+        return 1
+    }
+    return 0
+}
+
+fn main() void {
+    println("=== t009_comparison ===")
+
+    const a: i64 = 5
+    const b: i64 = 10
+
+    print_i64(bool_to_i64(a < b))
+    println(" lt: 1")
+
+    print_i64(bool_to_i64(a > b))
+    println(" gt: 0")
+
+    print_i64(bool_to_i64(a <= 5))
+    println(" le: 1")
+
+    print_i64(bool_to_i64(b >= 10))
+    println(" ge: 1")
+
+    print_i64(bool_to_i64(a == 5))
+    println(" eq: 1")
+
+    print_i64(bool_to_i64(a != b))
+    println(" ne: 1")
+
+    // Chained comparison logic
+    print_i64(bool_to_i64(a < b and b > 0))
+    println(" chain: 1")
+
+    println("PASS")
+}

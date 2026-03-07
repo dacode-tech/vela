@@ -1,0 +1,45 @@
+// Test: Variable scoping across blocks
+// EXPECT: === t108_var_scoping ===
+// EXPECT: 10 outer: 10
+// EXPECT: 20 inner_y: 20
+// EXPECT: 10 after_block: 10
+// EXPECT: 5 loop_final: 5
+// EXPECT: 10 outer_after_loop: 10
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn main() void {
+    println("=== t108_var_scoping ===")
+
+    const x: i64 = 10
+    print_i64(x)
+    println(" outer: 10")
+
+    // Inner scope with different variable name (no shadowing)
+    if true {
+        const y: i64 = 20
+        print_i64(y)
+        println(" inner_y: 20")
+    }
+
+    // After inner scope, original x visible
+    print_i64(x)
+    println(" after_block: 10")
+
+    // Loop variable scoping
+    var last: i64 = 0
+    var i: i64 = 0
+    for i in 0..6 {
+        last = i
+    }
+    print_i64(last)
+    println(" loop_final: 5")
+
+    // Outer variable still intact
+    print_i64(x)
+    println(" outer_after_loop: 10")
+
+    println("PASS")
+}

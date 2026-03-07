@@ -1,0 +1,35 @@
+// Test: String building patterns — the core of codegen
+// EXPECT: === t105_string_building ===
+// EXPECT: define void @main()
+// EXPECT: key=value
+// EXPECT: (a, b, c)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn build_define(name: string, ret_type: string) string {
+    return "define " + ret_type + " @" + name + "()"
+}
+
+fn build_kv(key: string, value: string) string {
+    return key + "=" + value
+}
+
+fn main() void {
+    println("=== t105_string_building ===")
+
+    // Building a "define" line like the compiler does
+    println(build_define("main", "void"))
+
+    // Key-value pair building
+    println(build_kv("key", "value"))
+
+    // Parenthesized list building
+    var params: string = ""
+    params = params + "a"
+    params = params + ", " + "b"
+    params = params + ", " + "c"
+    println("(" + params + ")")
+
+    println("PASS")
+}

@@ -1,0 +1,113 @@
+// Test: Algorithm correctness — bubble sort via swapping
+// EXPECT: === t110_algorithm ===
+// EXPECT: sorted_0: 1
+// EXPECT: sorted_1: 2
+// EXPECT: sorted_2: 3
+// EXPECT: sorted_3: 4
+// EXPECT: sorted_4: 5
+// EXPECT: binary_search(3): 2
+// EXPECT: binary_search(6): -1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+// Manual "array" using variables (no real arrays yet in standalone tests)
+// Sort 5 elements using bubble sort logic
+
+fn main() void {
+    println("=== t110_algorithm ===")
+
+    // "Array" as 5 variables: 3, 1, 4, 5, 2
+    var a0: i64 = 3
+    var a1: i64 = 1
+    var a2: i64 = 4
+    var a3: i64 = 5
+    var a4: i64 = 2
+
+    // Bubble sort passes (5 elements, 4 passes)
+    var pass: i64 = 0
+    for pass in 0..4 {
+        // Compare and swap adjacent pairs
+        if a0 > a1 {
+            const tmp = a0
+            a0 = a1
+            a1 = tmp
+        }
+        if a1 > a2 {
+            const tmp = a1
+            a1 = a2
+            a2 = tmp
+        }
+        if a2 > a3 {
+            const tmp = a2
+            a2 = a3
+            a3 = tmp
+        }
+        if a3 > a4 {
+            const tmp = a3
+            a3 = a4
+            a4 = tmp
+        }
+    }
+
+    println("sorted_0: {a0}")
+    println("sorted_1: {a1}")
+    println("sorted_2: {a2}")
+    println("sorted_3: {a3}")
+    println("sorted_4: {a4}")
+
+    // Binary search on sorted "array": 1, 2, 3, 4, 5
+    // Search for 3 (should find at index 2)
+    var lo: i64 = 0
+    var hi: i64 = 4
+    var target: i64 = 3
+    var found: i64 = 0 - 1
+    for lo <= hi {
+        const mid = (lo + hi) / 2
+        // Get value at mid
+        var mid_val: i64 = 0
+        if mid == 0 { mid_val = a0 }
+        if mid == 1 { mid_val = a1 }
+        if mid == 2 { mid_val = a2 }
+        if mid == 3 { mid_val = a3 }
+        if mid == 4 { mid_val = a4 }
+
+        if mid_val == target {
+            found = mid
+            lo = hi + 1
+        } else if mid_val < target {
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    println("binary_search(3): {found}")
+
+    // Search for 6 (not found)
+    lo = 0
+    hi = 4
+    target = 6
+    found = 0 - 1
+    for lo <= hi {
+        const mid = (lo + hi) / 2
+        var mid_val: i64 = 0
+        if mid == 0 { mid_val = a0 }
+        if mid == 1 { mid_val = a1 }
+        if mid == 2 { mid_val = a2 }
+        if mid == 3 { mid_val = a3 }
+        if mid == 4 { mid_val = a4 }
+
+        if mid_val == target {
+            found = mid
+            lo = hi + 1
+        } else if mid_val < target {
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    println("binary_search(6): {found}")
+
+    println("PASS")
+}

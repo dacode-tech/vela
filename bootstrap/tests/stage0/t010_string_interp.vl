@@ -1,0 +1,27 @@
+// Test: String interpolation
+// EXPECT: === t010_string_interp ===
+// EXPECT: value is 42
+// EXPECT: sum: 15
+// EXPECT: nested: hello world
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn main() void {
+    println("=== t010_string_interp ===")
+
+    const x: i64 = 42
+    println("value is {x}")
+
+    const a: i64 = 10
+    const b: i64 = 5
+    const sum = a + b
+    println("sum: {sum}")
+
+    const greeting = "hello"
+    const name = "world"
+    println("nested: {greeting} {name}")
+
+    println("PASS")
+}

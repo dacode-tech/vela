@@ -1,0 +1,49 @@
+// Test: Nested function calls and expression composition
+// EXPECT: === t011_nested_calls ===
+// EXPECT: 25
+// EXPECT: 10
+// EXPECT: 6
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn double(n: i64) i64 {
+    return n * 2
+}
+
+fn add_one(n: i64) i64 {
+    return n + 1
+}
+
+fn min(a: i64, b: i64) i64 {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+fn abs(n: i64) i64 {
+    if n < 0 {
+        return 0 - n
+    }
+    return n
+}
+
+fn main() void {
+    println("=== t011_nested_calls ===")
+
+    // Nested: double(double(6)) + 1 = 25
+    print_i64(add_one(double(double(6))))
+    println("")
+
+    // Nested in args: min(double(7), 10) = 10
+    print_i64(min(double(7), 10))
+    println("")
+
+    // abs of negative
+    print_i64(abs(0 - 6))
+    println("")
+
+    println("PASS")
+}

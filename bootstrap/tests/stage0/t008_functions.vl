@@ -1,0 +1,58 @@
+// Test: Function declarations, calls, and multiple params
+// EXPECT: === t008_functions ===
+// EXPECT: 8
+// EXPECT: 120
+// EXPECT: 13
+// EXPECT: 1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn square(n: i64) i64 {
+    return n * n
+}
+
+fn factorial(n: i64) i64 {
+    if n <= 1 {
+        return 1
+    }
+    return n * factorial(n - 1)
+}
+
+fn max_of_three(a: i64, b: i64, c: i64) i64 {
+    var result: i64 = a
+    if b > result {
+        result = b
+    }
+    if c > result {
+        result = c
+    }
+    return result
+}
+
+fn identity(x: i64) i64 {
+    return x
+}
+
+fn main() void {
+    println("=== t008_functions ===")
+
+    // Simple function
+    print_i64(square(2) + square(2))
+    println("")
+
+    // Recursive function
+    print_i64(factorial(5))
+    println("")
+
+    // Multiple params
+    print_i64(max_of_three(7, 13, 5))
+    println("")
+
+    // Chained calls
+    print_i64(identity(identity(identity(1))))
+    println("")
+
+    println("PASS")
+}

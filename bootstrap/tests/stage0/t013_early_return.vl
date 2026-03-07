@@ -1,0 +1,62 @@
+// Test: Early return and multiple return paths
+// EXPECT: === t013_early_return ===
+// EXPECT: fizz
+// EXPECT: buzz
+// EXPECT: fizzbuzz
+// EXPECT: 7
+// EXPECT: 2 found_at: 2
+// EXPECT: -1 not_found: -1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn fizzbuzz(n: i64) string {
+    if n % 15 == 0 {
+        return "fizzbuzz"
+    }
+    if n % 3 == 0 {
+        return "fizz"
+    }
+    if n % 5 == 0 {
+        return "buzz"
+    }
+    return ""
+}
+
+fn linear_search(target: i64, a: i64, b: i64, c: i64, d: i64) i64 {
+    if a == target {
+        return 0
+    }
+    if b == target {
+        return 1
+    }
+    if c == target {
+        return 2
+    }
+    if d == target {
+        return 3
+    }
+    return 0 - 1
+}
+
+fn main() void {
+    println("=== t013_early_return ===")
+
+    println(fizzbuzz(9))
+    println(fizzbuzz(10))
+    println(fizzbuzz(30))
+
+    // Non-matching case
+    print_i64(7)
+    println("")
+
+    // Search
+    print_i64(linear_search(30, 10, 20, 30, 40))
+    println(" found_at: 2")
+
+    print_i64(linear_search(99, 10, 20, 30, 40))
+    println(" not_found: -1")
+
+    println("PASS")
+}

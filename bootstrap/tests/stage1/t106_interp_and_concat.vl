@@ -1,0 +1,32 @@
+// Test: Mixed string interpolation and concatenation
+// EXPECT: === t106_interp_and_concat ===
+// EXPECT: User: Alice
+// EXPECT: User: Bob
+// EXPECT: total: 2 users
+// EXPECT: path: /home/user/docs/file.txt
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn format_user(name: string) string {
+    return "User: " + name
+}
+
+fn join_path(base: string, sub: string, file: string) string {
+    return base + "/" + sub + "/" + file
+}
+
+fn main() void {
+    println("=== t106_interp_and_concat ===")
+
+    println(format_user("Alice"))
+    println(format_user("Bob"))
+
+    const count: i64 = 2
+    println("total: {count} users")
+
+    const path = join_path("/home/user", "docs", "file.txt")
+    println("path: {path}")
+
+    println("PASS")
+}

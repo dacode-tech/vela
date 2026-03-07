@@ -1,0 +1,72 @@
+// Test: Multiple functions calling each other in complex patterns
+// EXPECT: === t103_multi_func ===
+// EXPECT: collatz(6): 8 steps
+// EXPECT: is_prime(7): yes
+// EXPECT: is_prime(10): no
+// EXPECT: sum_digits(12345): 15
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn collatz_steps(n: i64) i64 {
+    var current: i64 = n
+    var steps: i64 = 0
+    for current != 1 {
+        if current % 2 == 0 {
+            current = current / 2
+        } else {
+            current = current * 3 + 1
+        }
+        steps = steps + 1
+    }
+    return steps
+}
+
+fn is_prime(n: i64) bool {
+    if n < 2 {
+        return false
+    }
+    var i: i64 = 2
+    for i * i <= n {
+        if n % i == 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn sum_digits(n: i64) i64 {
+    var num: i64 = n
+    var sum: i64 = 0
+    for num > 0 {
+        sum = sum + num % 10
+        num = num / 10
+    }
+    return sum
+}
+
+fn main() void {
+    println("=== t103_multi_func ===")
+
+    const steps = collatz_steps(6)
+    println("collatz(6): {steps} steps")
+
+    if is_prime(7) {
+        println("is_prime(7): yes")
+    } else {
+        println("is_prime(7): no")
+    }
+
+    if is_prime(10) {
+        println("is_prime(10): yes")
+    } else {
+        println("is_prime(10): no")
+    }
+
+    const sd = sum_digits(12345)
+    println("sum_digits(12345): {sd}")
+
+    println("PASS")
+}

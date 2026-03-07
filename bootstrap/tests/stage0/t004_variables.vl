@@ -1,0 +1,38 @@
+// Test: Variable declarations — const and var, reassignment
+// EXPECT: === t004_variables ===
+// EXPECT: 42 const_val: 42
+// EXPECT: 10 var_init: 10
+// EXPECT: 20 var_after: 20
+// EXPECT: 55 var_accum: 55
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn main() void {
+    println("=== t004_variables ===")
+
+    // const binding
+    const x: i64 = 42
+    print_i64(x)
+    println(" const_val: 42")
+
+    // var binding with reassignment
+    var y: i64 = 10
+    print_i64(y)
+    println(" var_init: 10")
+
+    y = 20
+    print_i64(y)
+    println(" var_after: 20")
+
+    // var accumulation
+    var sum: i64 = 0
+    sum = sum + 10
+    sum = sum + 20
+    sum = sum + 25
+    print_i64(sum)
+    println(" var_accum: 55")
+
+    println("PASS")
+}

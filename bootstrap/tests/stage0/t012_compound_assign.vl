@@ -1,0 +1,39 @@
+// Test: Compound assignment operators (+=, -=, *=)
+// EXPECT: === t012_compound_assign ===
+// EXPECT: 15 after_add: 15
+// EXPECT: 12 after_sub: 12
+// EXPECT: 24 after_mul: 24
+// EXPECT: 45 loop_sum: 45
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn main() void {
+    println("=== t012_compound_assign ===")
+
+    var x: i64 = 10
+
+    x += 5
+    print_i64(x)
+    println(" after_add: 15")
+
+    x -= 3
+    print_i64(x)
+    println(" after_sub: 12")
+
+    x *= 2
+    print_i64(x)
+    println(" after_mul: 24")
+
+    // Compound assign in loop
+    var sum: i64 = 0
+    var i: i64 = 0
+    for i in 0..10 {
+        sum += i
+    }
+    print_i64(sum)
+    println(" loop_sum: 45")
+
+    println("PASS")
+}

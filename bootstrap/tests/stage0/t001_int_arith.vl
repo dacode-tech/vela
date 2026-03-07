@@ -1,0 +1,47 @@
+// Test: Integer arithmetic operations (+, -, *, /, %)
+// EXPECT: === t001_int_arith ===
+// EXPECT: 15 add: 15
+// EXPECT: 7 sub: 7
+// EXPECT: 44 mul: 44
+// EXPECT: 5 div: 5
+// EXPECT: 3 mod: 3
+// EXPECT: -10 neg: -10
+// EXPECT: 23 complex: 23
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+fn putchar(c: i64) i32
+
+fn main() void {
+    println("=== t001_int_arith ===")
+
+    // Basic operations
+    const a: i64 = 11
+    const b: i64 = 4
+
+    print_i64(a + b)
+    println(" add: 15")
+
+    print_i64(a - b)
+    println(" sub: 7")
+
+    print_i64(a * b)
+    println(" mul: 44")
+
+    print_i64(20 / 4)
+    println(" div: 5")
+
+    print_i64(a % b)
+    println(" mod: 3")
+
+    // Negation
+    print_i64(0 - 10)
+    println(" neg: -10")
+
+    // Complex expression: 3 + 4 * 5
+    print_i64(3 + 4 * 5)
+    println(" complex: 23")
+
+    println("PASS")
+}

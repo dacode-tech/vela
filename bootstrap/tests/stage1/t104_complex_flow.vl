@@ -1,0 +1,67 @@
+// Test: Complex control flow — nested loops, early exit patterns
+// EXPECT: === t104_complex_flow ===
+// EXPECT: 2
+// EXPECT: 3
+// EXPECT: 5
+// EXPECT: 7
+// EXPECT: 11
+// EXPECT: 13
+// EXPECT: 18 nested_sum: 18
+// EXPECT: 10 countdown_sum: 10
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn is_prime(n: i64) bool {
+    if n < 2 {
+        return false
+    }
+    var i: i64 = 2
+    for i * i <= n {
+        if n % i == 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn main() void {
+    println("=== t104_complex_flow ===")
+
+    // Print primes up to 15
+    var n: i64 = 2
+    for n < 15 {
+        if is_prime(n) {
+            print_i64(n)
+            println("")
+        }
+        n = n + 1
+    }
+
+    // Nested loop: sum of (i + j) for i in 0..3, j in 0..3
+    // i=0: 0+1+2=3; i=1: 1+2+3=6; i=2: 2+3+4=9 => total=18
+    var sum: i64 = 0
+    var i: i64 = 0
+    for i in 0..3 {
+        var j: i64 = 0
+        for j in 0..3 {
+            sum = sum + i + j
+        }
+    }
+    print_i64(sum)
+    println(" nested_sum: 18")
+
+    // While-loop countdown with accumulation
+    var total: i64 = 0
+    var k: i64 = 4
+    for k > 0 {
+        total = total + k
+        k = k - 1
+    }
+    print_i64(total)
+    println(" countdown_sum: 10")
+
+    println("PASS")
+}

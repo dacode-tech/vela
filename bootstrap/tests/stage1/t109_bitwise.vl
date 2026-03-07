@@ -1,0 +1,45 @@
+// Test: Bitwise operations (and, or, xor, shift)
+// EXPECT: === t109_bitwise ===
+// EXPECT: 8 band: 8
+// EXPECT: 14 bor: 14
+// EXPECT: 6 bxor: 6
+// EXPECT: 40 shl: 40
+// EXPECT: 2 shr: 2
+// EXPECT: 255 mask: 255
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn main() void {
+    println("=== t109_bitwise ===")
+
+    const a: i64 = 12
+    const b: i64 = 10
+
+    // Bitwise AND: 1100 & 1010 = 1000 = 8
+    print_i64(a & b)
+    println(" band: 8")
+
+    // Bitwise OR: 1100 | 1010 = 1110 = 14
+    print_i64(a | b)
+    println(" bor: 14")
+
+    // Bitwise XOR: 1100 ^ 1010 = 0110 = 6
+    print_i64(a ^ b)
+    println(" bxor: 6")
+
+    // Left shift: 5 << 3 = 40
+    print_i64(5 << 3)
+    println(" shl: 40")
+
+    // Right shift: 20 >> 3 = 2
+    print_i64(20 >> 3)
+    println(" shr: 2")
+
+    // Mask low byte: 0x1FF & 0xFF = 255
+    print_i64(511 & 255)
+    println(" mask: 255")
+
+    println("PASS")
+}

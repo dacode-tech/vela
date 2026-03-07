@@ -1,0 +1,56 @@
+// Test: Recursion — fibonacci, power, gcd
+// EXPECT: === t014_recursion ===
+// EXPECT: 0 fib_0: 0
+// EXPECT: 1 fib_1: 1
+// EXPECT: 55 fib_10: 55
+// EXPECT: 1024 pow_2_10: 1024
+// EXPECT: 6 gcd_48_18: 6
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn fib(n: i64) i64 {
+    if n <= 0 {
+        return 0
+    }
+    if n == 1 {
+        return 1
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn power(base: i64, exp: i64) i64 {
+    if exp == 0 {
+        return 1
+    }
+    return base * power(base, exp - 1)
+}
+
+fn gcd(a: i64, b: i64) i64 {
+    if b == 0 {
+        return a
+    }
+    return gcd(b, a % b)
+}
+
+fn main() void {
+    println("=== t014_recursion ===")
+
+    print_i64(fib(0))
+    println(" fib_0: 0")
+
+    print_i64(fib(1))
+    println(" fib_1: 1")
+
+    print_i64(fib(10))
+    println(" fib_10: 55")
+
+    print_i64(power(2, 10))
+    println(" pow_2_10: 1024")
+
+    print_i64(gcd(48, 18))
+    println(" gcd_48_18: 6")
+
+    println("PASS")
+}

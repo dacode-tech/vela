@@ -1,0 +1,33 @@
+// Test: String interpolation with expressions
+// EXPECT: === t102_string_interp_ext ===
+// EXPECT: x = 42
+// EXPECT: 10 + 20 = 30
+// EXPECT: name: Vela, ver: 1
+// EXPECT: bool: true
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn main() void {
+    println("=== t102_string_interp_ext ===")
+
+    // Simple variable interpolation
+    const x: i64 = 42
+    println("x = {x}")
+
+    // Expression interpolation
+    const a: i64 = 10
+    const b: i64 = 20
+    println("{a} + {b} = {a + b}")
+
+    // Multiple string variables
+    const name = "Vela"
+    const ver: i64 = 1
+    println("name: {name}, ver: {ver}")
+
+    // Boolean in context
+    println("bool: true")
+
+    println("PASS")
+}

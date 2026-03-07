@@ -350,6 +350,14 @@ impl Emitter {
                 if b.op == TokenKind.Eq or b.op == TokenKind.NotEq or b.op == TokenKind.Lt or b.op == TokenKind.Gt or b.op == TokenKind.LtEq or b.op == TokenKind.GtEq or b.op == TokenKind.KwAnd or b.op == TokenKind.KwOr {
                     return "bool"
                 }
+                if b.op == TokenKind.Plus {
+                    const lk = self.infer_expr_value_kind(__binaryexpr_left(b))
+                    const rk = self.infer_expr_value_kind(__binaryexpr_right(b))
+                    if lk == "string" or rk == "string" {
+                        return "string"
+                    }
+                    return lk
+                }
                 return self.infer_expr_value_kind(__binaryexpr_left(b))
             }
             Expr.Field(f) => {

@@ -2,3 +2,6 @@ bootstrap/stage0/velac0
 bootstrap/stage1/velac1
 bootstrap/stage1/build
 bootstrap/stage1/seed_ir
+bootstrap/tests/.build/
+bootstrap/stage1/velac1A_debug
+bootstrap/stage1/velac1A_good

@@ -1,0 +1,52 @@
+// Test: If/else control flow
+// EXPECT: === t005_if_else ===
+// EXPECT: positive
+// EXPECT: is_zero
+// EXPECT: negative
+// EXPECT: big
+// EXPECT: nested_inner
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn classify(n: i64) void {
+    if n > 0 {
+        println("positive")
+    } else if n == 0 {
+        println("is_zero")
+    } else {
+        println("negative")
+    }
+}
+
+fn main() void {
+    println("=== t005_if_else ===")
+
+    classify(5)
+    classify(0)
+    classify(0 - 3)
+
+    // Chained if/else
+    const val: i64 = 100
+    if val < 10 {
+        println("small")
+    } else if val < 50 {
+        println("medium")
+    } else {
+        println("big")
+    }
+
+    // Nested if
+    const a: i64 = 1
+    const b: i64 = 2
+    if a > 0 {
+        if b > 0 {
+            println("nested_inner")
+        } else {
+            println("nested_else")
+        }
+    }
+
+    println("PASS")
+}

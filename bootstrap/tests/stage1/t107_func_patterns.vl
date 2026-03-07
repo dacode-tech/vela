@@ -1,0 +1,69 @@
+// Test: Comprehensive function patterns — first-order, multi-return-path
+// EXPECT: === t107_func_patterns ===
+// EXPECT: clamp(15,0,10): 10
+// EXPECT: clamp(-5,0,10): 0
+// EXPECT: clamp(5,0,10): 5
+// EXPECT: sign(42): 1
+// EXPECT: sign(0): 0
+// EXPECT: sign(-7): -1
+// EXPECT: divmod(17,5): 3 rem 2
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn clamp(val: i64, lo: i64, hi: i64) i64 {
+    if val < lo {
+        return lo
+    }
+    if val > hi {
+        return hi
+    }
+    return val
+}
+
+fn sign(n: i64) i64 {
+    if n > 0 {
+        return 1
+    }
+    if n < 0 {
+        return 0 - 1
+    }
+    return 0
+}
+
+fn div_part(a: i64, b: i64) i64 {
+    return a / b
+}
+
+fn mod_part(a: i64, b: i64) i64 {
+    return a % b
+}
+
+fn main() void {
+    println("=== t107_func_patterns ===")
+
+    const c1 = clamp(15, 0, 10)
+    println("clamp(15,0,10): {c1}")
+
+    const c2 = clamp(0 - 5, 0, 10)
+    println("clamp(-5,0,10): {c2}")
+
+    const c3 = clamp(5, 0, 10)
+    println("clamp(5,0,10): {c3}")
+
+    const s1 = sign(42)
+    println("sign(42): {s1}")
+
+    const s2 = sign(0)
+    println("sign(0): {s2}")
+
+    const s3 = sign(0 - 7)
+    println("sign(-7): {s3}")
+
+    const d = div_part(17, 5)
+    const m = mod_part(17, 5)
+    println("divmod(17,5): {d} rem {m}")
+
+    println("PASS")
+}

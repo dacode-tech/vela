@@ -1,0 +1,34 @@
+// Test: For loop with range (start..end)
+// EXPECT: === t006_for_range ===
+// EXPECT: 0
+// EXPECT: 1
+// EXPECT: 2
+// EXPECT: 3
+// EXPECT: 4
+// EXPECT: 55 sum_1_to_10: 55
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn main() void {
+    println("=== t006_for_range ===")
+
+    // Basic range loop
+    var i: i64 = 0
+    for i in 0..5 {
+        print_i64(i)
+        println("")
+    }
+
+    // Summation loop
+    var sum: i64 = 0
+    var j: i64 = 0
+    for j in 1..11 {
+        sum = sum + j
+    }
+    print_i64(sum)
+    println(" sum_1_to_10: 55")
+
+    println("PASS")
+}

@@ -1,0 +1,43 @@
+// Test: Unary operators (-, not, bitwise)
+// EXPECT: === t015_unary_ops ===
+// EXPECT: -5 neg_5: -5
+// EXPECT: 5 neg_neg: 5
+// EXPECT: 0 not_true: 0
+// EXPECT: 1 not_false: 1
+// EXPECT: 1 double_not: 1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn print_i64(v: i64) void
+
+fn bool_to_i64(b: bool) i64 {
+    if b {
+        return 1
+    }
+    return 0
+}
+
+fn negate(n: i64) i64 {
+    return 0 - n
+}
+
+fn main() void {
+    println("=== t015_unary_ops ===")
+
+    print_i64(negate(5))
+    println(" neg_5: -5")
+
+    print_i64(negate(negate(5)))
+    println(" neg_neg: 5")
+
+    print_i64(bool_to_i64(not true))
+    println(" not_true: 0")
+
+    print_i64(bool_to_i64(not false))
+    println(" not_false: 1")
+
+    print_i64(bool_to_i64(not not true))
+    println(" double_not: 1")
+
+    println("PASS")
+}

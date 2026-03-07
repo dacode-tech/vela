@@ -1,0 +1,20 @@
+// Test: String literals and println
+// EXPECT: === t003_string_lit ===
+// EXPECT: Hello, World!
+// EXPECT: empty:
+// EXPECT: special chars: tab\there
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn main() void {
+    println("=== t003_string_lit ===")
+    println("Hello, World!")
+
+    const empty = ""
+    println("empty:" + empty)
+
+    println("special chars: tab\there")
+
+    println("PASS")
+}
