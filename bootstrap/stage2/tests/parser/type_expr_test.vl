@@ -1,0 +1,59 @@
+// tests/parser/type_expr_test.vl — Test type expression parsing
+
+fn test_named_types() void {
+    const x: i32 = 42
+    const y: string = "hello"
+    const z: bool = true
+    const w: MyCustomType = undefined
+}
+
+fn test_generic_types() void {
+    const a: List<i32> = undefined
+    const b: Map<string, i64> = undefined
+    const c: Result<Data, Error> = undefined
+}
+
+fn test_ref_types() void {
+    const r1: &i32 = undefined
+    const r2: &mut i64 = undefined
+    const r3: &string = undefined
+}
+
+fn test_slice_types() void {
+    const s1: &[i32] = undefined
+    const s2: &mut [u8] = undefined
+}
+
+fn test_array_types() void {
+    const a1: [4]i32 = undefined
+    const a2: [1024]u8 = undefined
+}
+
+fn test_func_types() void {
+    const f1: fn(i32, i32) i32 = undefined
+    const f2: fn(string) void = undefined
+    const f3: fn() bool = undefined
+}
+
+fn test_infer_types() void {
+    const i1: _ = undefined
+    const i2: List<_> = undefined
+    const i3: fn(_) _ = undefined
+}
+
+fn test_nested_types() void {
+    const n1: &List<i32> = undefined
+    const n2: List<&mut i32> = undefined
+    const n3: Result<List<string>, Error> = undefined
+}
+
+fn main() void {
+    test_named_types()
+    test_generic_types()
+    test_ref_types()
+    test_slice_types()
+    test_array_types()
+    test_func_types()
+    test_infer_types()
+    test_nested_types()
+}

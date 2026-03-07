@@ -46,6 +46,7 @@ pub struct RefTypeExpr {
 
 pub struct SliceTypeExpr {
     pos: Pos
+    mutable: bool
     elem: TypeExpr
 }
 
