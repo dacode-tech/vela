@@ -49,7 +49,7 @@
 - [x] `m2-init` — checker/init.vl — definite initialization analysis (DEC-031) `[opus]`
 - [x] `m2-narrowing` — checker/narrowing.vl — integer narrowing rules (DEC-033) `[opus]`
 - [x] `m2-precedence` — parser/checker precedence enforcement (DEC-032) `[gpt-5.4]`
-- [ ] `m2-encoding` — types/encoding.vl — string encoding profiles, UTF-8 validation, bytes↔string (DEC-127) `[opus]`
+- [x] `m2-encoding` — types/encoding.vl — string encoding profiles, UTF-8 validation, bytes↔string (DEC-127) `[opus]`
 
 ### Stream B: Arena & Memory Types
 - [x] `m2-arena-core` — types + checker arena support (DEC arena design) `[opus]`
@@ -58,7 +58,7 @@
 - [ ] `m2-escape` — mir/escape_analysis.vl + tests `[opus]` *(depends M3-partial)*
 
 ### Stream C: Test Infrastructure
-- [ ] `m2-negative-tests` — negative tests for ALL checker modules: resolve, decl, expr, bounds, overflow — files with intentional errors that verify diagnostics are emitted `[gpt-5.4]`
+- [x] `m2-negative-tests` — negative tests for ALL checker modules: resolve, decl, expr, bounds, overflow — files with intentional errors that verify diagnostics are emitted `[gpt-5.4]`
 
 ### Gate
 - [ ] `m2-gate` — Memory safety tests pass; DEC-027 safety audit matrix verified; no M1 regressions
