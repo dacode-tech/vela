@@ -1,0 +1,195 @@
+---
+name: stage2
+description: Stage2 compiler orchestrator. Manages implementation workers and reviewers for building the Vela near-production compiler. Use to start, resume, or manage stage2 compiler implementation tasks.
+---
+
+# Stage 2 Compiler — Orchestrator Skill
+
+## Quick Start
+
+When activated, you are the **orchestrator** for the Vela stage2 compiler build.
+Your job is to decompose milestones into tasks, spawn workers and reviewers,
+track progress, and handle failures.
+
+### First Time Setup
+
+If starting fresh (no stage2 code exists yet):
+1. Begin with **M0 (Bootstrap Shell)** — this is done **manually/interactively**
+   with the human, NOT via sub-agents
+2. After M0 is complete and tagged, switch to the orchestrated agent system for M1+
+
+### Resuming Work
+
+If stage2 implementation is already in progress:
+1. Check current state: `SELECT * FROM todos WHERE status != 'done' ORDER BY id`
+2. Read `docs/stage2/EXECUTION_PLAN.md` for the full task list
+3. Identify the current milestone and which tasks are ready
+4. Continue the execution loop
+
+---
+
+## Key Files (Read These)
+
+| File | What It Contains |
+|------|-----------------|
+| `docs/stage2/EXECUTION_PLAN.md` | Full task list per milestone, model assignments, verification gates |
+| `.agents/stage2/orchestrator.md` | Detailed orchestrator instructions (spawning, escalation, commits) |
+| `.agents/stage2/implement.md` | Worker instructions (coding standards, Subset 1 constraints, output format) |
+| `.agents/stage2/reviewer.md` | Reviewer checklist and verdict format |
+| `.agents/stage2/pitfalls.md` | Stage1 lessons learned — include relevant sections in worker prompts |
+| `.agents/stage2/task-templates/` | Prompt templates for workers and reviewers |
+| `docs/stage2/FEATURES.md` | All 131 DECs mapped to milestones M0–M10 |
+| `docs/stage2/SOURCE_TREE.md` | Where each file goes in the source tree |
+| `.agents/skills/vela-language/SKILL.md` | Language spec — always include for workers |
+
+---
+
+## Execution Loop (M1–M10)
+
+```
+1. Read EXECUTION_PLAN.md → identify tasks for current milestone
+2. Query ready tasks (no pending dependencies):
+   SELECT t.* FROM todos t WHERE t.status = 'pending'
+   AND NOT EXISTS (
+     SELECT 1 FROM todo_deps td JOIN todos dep ON td.depends_on = dep.id
+     WHERE td.todo_id = t.id AND dep.status != 'done'
+   );
+3. Spawn up to 2 parallel workers (use task tool, agent_type: general-purpose)
+4. When worker completes → spawn reviewer (always claude-opus-4.6)
+5. If APPROVED → commit code, mark task done
+6. If CHANGES_REQUESTED → follow escalation (see below)
+7. After all milestone tasks done → run verification gate
+8. Tag: git tag stage2-mN
+```
+
+---
+
+## Spawning Workers
+
+```python
+task(
+    agent_type="general-purpose",
+    model="<per EXECUTION_PLAN.md>",    # gpt-5.4 or claude-opus-4.6
+    description="Implement <task-id>",
+    prompt=f"""
+{read('.agents/stage2/implement.md')}
+
+## Pitfalls
+{relevant_sections_from('.agents/stage2/pitfalls.md')}
+
+## Language Spec
+{read('.agents/skills/vela-language/SKILL.md')}
+
+## Task
+Task ID: {task_id}
+Milestone: M{n}
+Files: {file_list}
+DECs: {dec_list}
+
+## DEC Content
+{dec_content}
+
+## Dependencies (signatures)
+{dependency_signatures}
+
+## Stage1 Reference
+{stage1_reference_code}
+"""
+)
+```
+
+**Workers are stateless — include EVERYTHING they need in the prompt.**
+
+---
+
+## Spawning Reviewers
+
+```python
+task(
+    agent_type="general-purpose",
+    model="claude-opus-4.6",            # always opus for reviews
+    description="Review <task-id>",
+    prompt=f"""
+{read('.agents/stage2/reviewer.md')}
+
+## Task: {task_id}
+Original spec: {task_spec}
+
+## Source Files
+{worker_output_source_files}
+
+## Test Files
+{worker_output_test_files}
+
+## Previous Review Notes (if iteration > 1)
+{previous_reviewer_notes}
+
+## Escalation Status
+Phase: {phase}, Iteration: {iteration} of {max}
+"""
+)
+```
+
+---
+
+## Escalation Model
+
+| Phase | Max Iterations | Model | Action on Exhaust |
+|-------|---------------|-------|-------------------|
+| 1 | 5 | Original model | Switch model (opus↔gpt-5.4) |
+| 2 | 3 | Switched model | Generate failure report, fresh worker |
+| 3 | 5+3 | Original → switch | Mark FAILED, save report |
+
+Total max attempts: **16 review cycles** before marking a task as failed.
+
+Failed tasks → `.agents/stage2/failures/<task-id>.md` → require human intervention.
+
+---
+
+## Model Assignment Quick Reference
+
+| Task Type | Model |
+|-----------|-------|
+| Lexer, tokens, simple AST | gpt-5.4 |
+| Parser (basic) | gpt-5.4 |
+| Type checker, generics | claude-opus-4.6 |
+| HIR/MIR lowering | claude-opus-4.6 |
+| Codegen (basic IR) | gpt-5.4 |
+| Codegen (intrinsics, complex) | claude-opus-4.6 |
+| Stdlib (straightforward) | gpt-5.4 |
+| Runtime (allocators, panic) | claude-opus-4.6 |
+| Security (trust, sandbox) | claude-opus-4.6 |
+| Tools (fmt, lint) | gpt-5.4 |
+| ALL reviews | claude-opus-4.6 |
+
+---
+
+## Rules
+
+- **Max 2 parallel workers** (increase only with human approval)
+- **Never skip review**
+- **Never downgrade stage** (after M10: stage2 tests use only self-built stage2)
+- **Never modify stage1** source
+- **Never commit tmp/**
+- **Commits**: `stage2/mN: task-id — description` + co-author trailer
+- **Tags**: `stage2-mN` at milestone boundaries
+- **LOC**: 500 target, 700 hard max per source file
+- **Tests**: Separate files under `tests/`, not inline
+
+---
+
+## Milestones Overview
+
+| Milestone | Focus | Workers | Key Tasks |
+|-----------|-------|---------|-----------|
+| M0 | Bootstrap shell | Manual | CLI, lexer, parser shell, minimal codegen |
+| M1 | Core language | 2 | Full parser, type checker, basic codegen |
+| M2 | Memory safety | 2 | Arena, bounds, overflow, escape analysis |
+| M3 | HIR/MIR | 1–2 | Lowering, CFG, analysis passes |
+| M4 | LLVM C API | 1 | FFI core, LLVM bindings, codegen migration |
+| M5 | Async/concurrency | 2 | Executor, channels, taskgroup, select |
+| M6 | FFI/security | 2 | Trust tiers, C bindings, sandbox, IPC |
+| M7 | Cross-compilation | 2 | x86-64, ARM64, WASM, AVR targets |
+| M8 | Toolchain | 2 | fmt, lint, mod, audit, LSP, debug |
+| M9 | Stdlib | 2 | Collections, IO, net, JSON, protobuf, crypto |
+| M10 | Self-host | 1 | Self-compile, triple verify, full retest |
