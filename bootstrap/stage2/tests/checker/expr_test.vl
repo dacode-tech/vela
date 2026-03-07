@@ -1,0 +1,64 @@
+fn test_literals() i32 {
+    const a = 42
+    const b = 3.14
+    const c = "hello"
+    const d = true
+    return a
+}
+
+fn test_binary_ops() i32 {
+    const x = 1 + 2
+    const y = x * 3
+    const z = x == y
+    return x
+}
+
+fn test_unary() i32 {
+    const x = -42
+    const b = not true
+    return x
+}
+
+struct Pair {
+    first: i32
+    second: i32
+}
+
+fn test_struct_literal() Pair {
+    return Pair{ first: 1, second: 2 }
+}
+
+fn test_field_access(p: Pair) i32 {
+    return p.first
+}
+
+fn test_if_expr(x: i32) i32 {
+    if x > 0 {
+        return x
+    } else {
+        return 0
+    }
+}
+
+enum Shape {
+    Circle(i32)
+    Rect(i32, i32)
+}
+
+fn test_match(s: Shape) i32 {
+    match s {
+        Shape.Circle(r) => return r
+        Shape.Rect(w, h) => return w
+    }
+    return 0
+}
+
+fn main() void {
+    test_literals()
+    test_binary_ops()
+    test_unary()
+    test_struct_literal()
+    test_field_access(Pair{ first: 10, second: 20 })
+    test_if_expr(5)
+    test_match(Shape.Circle(3))
+}
