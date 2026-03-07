@@ -53,8 +53,8 @@
 
 ### Stream B: Arena & Memory Types
 - [x] `m2-arena-core` — types + checker arena support (DEC arena design) `[opus]`
-- [ ] `m2-arena-bump` — runtime bump allocator + tests `[gpt-5.4]`
-- [ ] `m2-secret` — types/secret.vl + checker support (DEC-030) `[opus]`
+- [x] `m2-arena-bump` — runtime bump allocator + tests `[gpt-5.4]`
+- [x] `m2-secret` — types/secret.vl + checker support (DEC-030) `[opus]`
 - [ ] `m2-escape` — mir/escape_analysis.vl + tests `[opus]` *(depends M3-partial)*
 
 ### Stream C: Test Infrastructure
