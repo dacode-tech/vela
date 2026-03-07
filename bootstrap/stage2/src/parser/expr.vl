@@ -1,0 +1,149 @@
+// parser/expr.vl — Expression parsing for velac2 (precedence climbing)
+// M0 baseline: literals, idents, binary ops, unary, field access, calls.
+// M1 adds: if/match/block exprs, closures, struct/array literals,
+// index, slice, range, propagate, fallback operators.
+
+use token { Token, TokenKind, Pos, token_name }
+use ast {
+    Expr, IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, TypeExpr,
+}
+use parser { Parser }
+
+impl Parser {
+
+    fn parse_expr(self: &mut Parser) Expr {
+        return self.parse_or_expr()
+    }
+
+    fn parse_or_expr(self: &mut Parser) Expr {
+        var left = self.parse_and_expr()
+        for self.check(TokenKind.KwOr) {
+            const op_pos = self.advance_pos()
+            const right = self.parse_and_expr()
+            left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.KwOr, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_and_expr(self: &mut Parser) Expr {
+        var left = self.parse_comparison()
+        for self.check(TokenKind.KwAnd) {
+            const op_pos = self.advance_pos()
+            const right = self.parse_comparison()
+            left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.KwAnd, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_comparison(self: &mut Parser) Expr {
+        var left = self.parse_addition()
+        if self.check(TokenKind.Eq) or self.check(TokenKind.NotEq)
+            or self.check(TokenKind.Lt) or self.check(TokenKind.Gt)
+            or self.check(TokenKind.LtEq) or self.check(TokenKind.GtEq) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const right = self.parse_addition()
+            left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_addition(self: &mut Parser) Expr {
+        var left = self.parse_multiplication()
+        for self.check(TokenKind.Plus) or self.check(TokenKind.Minus) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const right = self.parse_multiplication()
+            left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_multiplication(self: &mut Parser) Expr {
+        var left = self.parse_unary()
+        for self.check(TokenKind.Star) or self.check(TokenKind.Slash) or self.check(TokenKind.Percent) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const right = self.parse_unary()
+            left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_unary(self: &mut Parser) Expr {
+        if self.check(TokenKind.Minus) or self.check(TokenKind.KwNot) or self.check(TokenKind.Tilde) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const x = self.parse_unary()
+            return Expr.Unary(UnaryExpr{ op: op, op_pos: op_pos, x: x })
+        }
+        return self.parse_postfix()
+    }
+
+    fn parse_postfix(self: &mut Parser) Expr {
+        var expr = self.parse_primary()
+        for true {
+            if self.check(TokenKind.Dot) {
+                const dot_pos = self.advance_pos()
+                const field = self.expect_lexeme(TokenKind.Ident)
+                expr = Expr.Field(FieldExpr{ x: expr, field: field, dot_pos: dot_pos })
+            } else if self.check(TokenKind.LParen) {
+                const lp = self.advance_pos()
+                var args = List<Expr>.new()
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    if args.len() > 0 {
+                        self.expect(TokenKind.Comma)
+                    }
+                    args.push(self.parse_expr())
+                }
+                const rp = self.expect_pos(TokenKind.RParen)
+                expr = Expr.Call(CallExpr{
+                    func: expr, lp_pos: lp, args: args, rp_pos: rp,
+                    type_args: List<TypeExpr>.new(),
+                })
+            } else {
+                break
+            }
+        }
+        return expr
+    }
+
+    fn parse_primary(self: &mut Parser) Expr {
+        if self.check(TokenKind.IntLit) {
+            const t = self.advance()
+            return Expr.IntLit(IntLitExpr{ value: t.lexeme, pos: t.pos })
+        }
+        if self.check(TokenKind.FloatLit) {
+            const t = self.advance()
+            return Expr.FloatLit(FloatLitExpr{ value: t.lexeme, pos: t.pos })
+        }
+        if self.check(TokenKind.StringLit) {
+            const t = self.advance()
+            return Expr.StringLit(StringLitExpr{ value: t.lexeme, pos: t.pos, raw: false, multiline: false })
+        }
+        if self.check(TokenKind.KwTrue) {
+            const t = self.advance()
+            return Expr.BoolLit(BoolLitExpr{ value: true, pos: t.pos })
+        }
+        if self.check(TokenKind.KwFalse) {
+            const t = self.advance()
+            return Expr.BoolLit(BoolLitExpr{ value: false, pos: t.pos })
+        }
+        if self.check(TokenKind.Ident) {
+            const t = self.advance()
+            return Expr.Ident(IdentExpr{ name: t.lexeme, pos: t.pos })
+        }
+        if self.check(TokenKind.LParen) {
+            self.advance()
+            const inner = self.parse_expr()
+            self.expect(TokenKind.RParen)
+            return inner
+        }
+        self.error(self.cur_pos(), "expected expression, got {token_name(self.cur_kind())}")
+        const pos = self.cur_pos()
+        self.advance()
+        return Expr.IntLit(IntLitExpr{ value: "0", pos: pos })
+    }
+
+}

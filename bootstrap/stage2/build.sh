@@ -59,6 +59,10 @@ STAGE2_SOURCES=(
     "ast/ast"
     "lexer/lexer"
     "parser/parser"
+    "parser/decl"
+    "parser/stmt"
+    "parser/expr"
+    "parser/type_expr"
     "codegen/codegen"
     "main"
 )

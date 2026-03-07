@@ -1,0 +1,76 @@
+// parser/decl.vl — Declaration parsing for velac2
+// M0 baseline: fn declarations only. M1 expands to full language.
+
+use token { Token, TokenKind, Pos, token_name }
+use ast {
+    Decl, FnDecl, TypeParam, WhereClause, Param, Block,
+    TypeExpr, Stmt,
+}
+use parser { Parser }
+
+impl Parser {
+
+    fn parse_decl(self: &mut Parser) Decl {
+        var is_pub = false
+        if self.check(TokenKind.KwPub) {
+            is_pub = true
+            self.advance()
+        }
+        if self.check(TokenKind.KwFn) {
+            return Decl.Fn(self.parse_fn_decl(is_pub))
+        }
+        self.error(self.cur_pos(), "expected declaration, got {token_name(self.cur_kind())}")
+        self.advance()
+        return Decl.Fn(FnDecl{
+            is_pub: false, pos: self.cur_pos(), name: "<error>",
+            type_params: List<TypeParam>.new(), params: List<Param>.new(),
+            ret_type: Option<TypeExpr>.None, where_clauses: List<WhereClause>.new(),
+            has_body: false, body_block: Block{ lb_pos: Pos.unknown(), stmts: List<Stmt>.new(), rb_pos: Pos.unknown() },
+            body: Option<Block>.None, effect: Option<string>.None,
+        })
+    }
+
+    fn parse_fn_decl(self: &mut Parser, is_pub: bool) FnDecl {
+        const fn_pos = self.expect_pos(TokenKind.KwFn)
+        var name = "<error>"
+        if self.check(TokenKind.Ident) {
+            name = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected function name")
+        }
+
+        var type_params = List<TypeParam>.new()
+
+        self.expect(TokenKind.LParen)
+        const params = self.parse_params()
+        if self.check(TokenKind.RParen) {
+            self.advance()
+        }
+
+        var ret_type = Option<TypeExpr>.None
+        if not self.check(TokenKind.LBrace) and not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) {
+            ret_type = Option<TypeExpr>.Some(self.parse_type())
+        }
+
+        var where_clauses = List<WhereClause>.new()
+        self.skip_newlines()
+
+        var has_body = false
+        var body = Option<Block>.None
+        var body_block = Block{ lb_pos: Pos.unknown(), stmts: List<Stmt>.new(), rb_pos: Pos.unknown() }
+        if self.check(TokenKind.LBrace) {
+            body_block = self.parse_block()
+            has_body = true
+            body = Option<Block>.Some(body_block)
+        }
+
+        return FnDecl{
+            is_pub: is_pub, pos: fn_pos, name: name,
+            type_params: type_params, params: params,
+            ret_type: ret_type, where_clauses: where_clauses,
+            has_body: has_body, body_block: body_block,
+            body: body, effect: Option<string>.None,
+        }
+    }
+
+}

@@ -1,0 +1,81 @@
+// parser/stmt.vl — Statement parsing for velac2
+// M0 baseline: return, var, const, assign, expr stmts.
+// M1 adds: for, while, break, continue, defer, errdefer.
+
+use token { Token, TokenKind, Pos, token_name }
+use ast {
+    Stmt, ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    Expr, TypeExpr,
+}
+use parser { Parser }
+
+impl Parser {
+
+    fn parse_stmt(self: &mut Parser) Stmt {
+        if self.check(TokenKind.KwReturn) {
+            return self.parse_return_stmt()
+        }
+        if self.check(TokenKind.KwVar) {
+            return self.parse_var_decl()
+        }
+        if self.check(TokenKind.KwConst) {
+            return self.parse_const_decl()
+        }
+        return self.parse_expr_or_assign()
+    }
+
+    fn parse_return_stmt(self: &mut Parser) Stmt {
+        const pos = self.expect_pos(TokenKind.KwReturn)
+        var val = Option<Expr>.None
+        if not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.check(TokenKind.EOF) {
+            val = Option<Expr>.Some(self.parse_expr())
+        }
+        self.expect_newline()
+        return Stmt.Return(ReturnStmt{ pos: pos, value: val })
+    }
+
+    fn parse_var_decl(self: &mut Parser) Stmt {
+        const pos = self.expect_pos(TokenKind.KwVar)
+        const name = self.expect_lexeme(TokenKind.Ident)
+        var typ = Option<TypeExpr>.None
+        if self.check(TokenKind.Colon) {
+            self.advance()
+            typ = Option<TypeExpr>.Some(self.parse_type())
+        }
+        var val = Option<Expr>.None
+        if self.check(TokenKind.Assign) {
+            self.advance()
+            val = Option<Expr>.Some(self.parse_expr())
+        }
+        self.expect_newline()
+        return Stmt.VarDecl(VarDeclStmt{ pos: pos, name: name, type_expr: typ, value: val })
+    }
+
+    fn parse_const_decl(self: &mut Parser) Stmt {
+        const pos = self.expect_pos(TokenKind.KwConst)
+        const name = self.expect_lexeme(TokenKind.Ident)
+        var typ = Option<TypeExpr>.None
+        if self.check(TokenKind.Colon) {
+            self.advance()
+            typ = Option<TypeExpr>.Some(self.parse_type())
+        }
+        self.expect(TokenKind.Assign)
+        const val = self.parse_expr()
+        self.expect_newline()
+        return Stmt.ConstDecl(ConstDeclStmt{ pos: pos, name: name, type_expr: typ, value: val })
+    }
+
+    fn parse_expr_or_assign(self: &mut Parser) Stmt {
+        const expr = self.parse_expr()
+        if self.check(TokenKind.Assign) or self.check(TokenKind.PlusEq) or self.check(TokenKind.MinusEq) or self.check(TokenKind.StarEq) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const rhs = self.parse_expr()
+            self.expect_newline()
+            return Stmt.Assign(AssignStmt{ target: expr, op: op, op_pos: op_pos, value: rhs })
+        }
+        self.expect_newline()
+        return Stmt.Expr(ExprStmt{ expr: expr })
+    }
+
+}
