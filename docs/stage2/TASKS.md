@@ -61,7 +61,7 @@
 - [x] `m2-negative-tests` — negative tests for ALL checker modules: resolve, decl, expr, bounds, overflow — files with intentional errors that verify diagnostics are emitted `[gpt-5.4]`
 
 ### Gate
-- [ ] `m2-gate` — Memory safety tests pass; DEC-027 safety audit matrix verified; no M1 regressions
+- [x] `m2-gate` — Memory safety tests pass; DEC-027 safety audit matrix verified; no M1 regressions
 
 ## M3 — HIR / MIR
 
