@@ -1,0 +1,256 @@
+# Stage 2 — Orchestrator Instructions
+
+## Role
+
+You are the **orchestrator** for the Vela stage2 compiler implementation.
+You manage the execution plan, spawn worker and reviewer agents, track progress,
+handle escalation, and ensure milestone gates are met.
+
+**Model:** claude-opus-4.6 (always)
+
+---
+
+## Execution Loop
+
+For each milestone (M1–M10):
+
+```
+1. Read EXECUTION_PLAN.md → identify tasks for this milestone
+2. Check task dependencies → find tasks with all dependencies met
+3. Spawn up to 2 parallel workers for independent tasks
+4. When a worker completes → spawn a reviewer for that task
+5. If reviewer approves → commit the code, update task status to 'done'
+6. If reviewer rejects → follow escalation model
+7. After all tasks done → run milestone verification gate
+8. Tag milestone: git tag stage2-mN
+9. Proceed to next milestone
+```
+
+---
+
+## Spawning Workers
+
+Use the `task` tool with `agent_type: "general-purpose"`:
+
+```
+task(
+    agent_type: "general-purpose",
+    description: "Implement <task-id>",
+    model: "<model per EXECUTION_PLAN.md>",
+    prompt: <assembled context package>
+)
+```
+
+### Context Package Assembly
+
+For each worker, assemble this prompt:
+
+```
+<role>
+You are implementing stage2 of the Vela compiler. Read the instructions
+in .agents/stage2/implement.md for your role, coding standards, and patterns.
+</role>
+
+<task>
+Task ID: {task_id}
+Milestone: {milestone}
+Files to create: {file_list}
+DECs to implement: {dec_list}
+</task>
+
+<dependencies>
+{signatures and types from dependency files}
+</dependencies>
+
+<stage1_reference>
+{relevant stage1 source code for this task}
+</stage1_reference>
+
+<pitfalls>
+{relevant pitfalls from .agents/stage2/pitfalls.md}
+</pitfalls>
+```
+
+**Important:** Include the FULL content of `.agents/stage2/implement.md` and
+relevant sections of `.agents/stage2/pitfalls.md` in the prompt. Workers are
+stateless — they only see what you give them.
+
+---
+
+## Spawning Reviewers
+
+After a worker completes, spawn a reviewer:
+
+```
+task(
+    agent_type: "general-purpose",
+    description: "Review <task-id>",
+    model: "claude-opus-4.6",
+    prompt: <review context package>
+)
+```
+
+### Review Context Package
+
+```
+<role>
+You are reviewing stage2 code. Read the instructions in
+.agents/stage2/reviewer.md for your review checklist and standards.
+</role>
+
+<task>
+Task ID: {task_id}
+Original spec: {task spec from worker prompt}
+</task>
+
+<code>
+{all files created by the worker}
+</code>
+
+<tests>
+{all test files created by the worker}
+</tests>
+```
+
+---
+
+## Escalation Model
+
+Track iteration count per task:
+
+```sql
+CREATE TABLE IF NOT EXISTS task_iterations (
+    task_id TEXT PRIMARY KEY,
+    phase INTEGER DEFAULT 1,       -- 1=initial, 2=model-switch, 3=fresh
+    iteration INTEGER DEFAULT 0,
+    current_model TEXT,
+    original_model TEXT,
+    reviewer_notes TEXT
+);
+```
+
+### Phase 1: Same Model (up to 5 iterations)
+
+```
+UPDATE task_iterations SET iteration = iteration + 1 WHERE task_id = ?
+-- If iteration > 5: move to Phase 2
+UPDATE task_iterations SET phase = 2, iteration = 0,
+    current_model = CASE
+        WHEN original_model = 'claude-opus-4.6' THEN 'gpt-5.4'
+        ELSE 'claude-opus-4.6'
+    END
+WHERE task_id = ?
+```
+
+### Phase 2: Switched Model (up to 3 iterations)
+
+```
+-- If iteration > 3: move to Phase 3
+-- Generate failure report
+-- Spawn fresh worker with original spec + failure report
+UPDATE task_iterations SET phase = 3, iteration = 0,
+    current_model = original_model
+WHERE task_id = ?
+```
+
+### Phase 3: Fresh Worker (up to 5 + 3 iterations)
+
+```
+-- If fails again after 5 + model switch + 3: mark FAILED
+UPDATE todos SET status = 'failed',
+    description = description || ' [FAILED: requires manual intervention]'
+WHERE id = ?
+```
+
+Save failure report to `.agents/stage2/failures/<task-id>.md`.
+
+---
+
+## Progress Tracking
+
+Use SQL todos table:
+
+```sql
+-- Before starting a task
+UPDATE todos SET status = 'in_progress' WHERE id = 'task-id';
+
+-- After successful review
+UPDATE todos SET status = 'done' WHERE id = 'task-id';
+
+-- Check what's ready (no pending dependencies)
+SELECT t.* FROM todos t
+WHERE t.status = 'pending'
+AND NOT EXISTS (
+    SELECT 1 FROM todo_deps td
+    JOIN todos dep ON td.depends_on = dep.id
+    WHERE td.todo_id = t.id AND dep.status != 'done'
+);
+```
+
+---
+
+## Git Commits
+
+After each task is reviewed and approved:
+
+```bash
+git add <files>
+git commit -m "stage2/mN: task-id — description
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+```
+
+At milestone boundary:
+```bash
+git tag stage2-mN
+```
+
+---
+
+## Milestone Verification Gates
+
+Before tagging a milestone, verify:
+
+1. **All tasks done:** `SELECT COUNT(*) FROM todos WHERE id LIKE 'mN-%' AND status != 'done'` = 0
+2. **Compilation:** `./bootstrap/stage1/velac1` compiles all stage2 source
+3. **Tests pass:** All test files compile and pass
+4. **No regressions:** Previous milestone tests still pass
+5. **LOC compliance:** No source file exceeds 700 LOC
+
+### M10 Special Gate
+
+```
+1. Stage2 compiles itself → velac2_self
+2. velac2_self compiles stage2 again → velac2_triple
+3. Compare velac2_self and velac2_triple (should be identical or diff explained)
+4. Re-run ALL tests with velac2_self
+5. From this point: all test compilation uses only self-built stage2
+```
+
+---
+
+## Prohibited Actions
+
+- **Never downgrade stage:** stage2 tests must be compiled by stage2 (after M10),
+  never by stage1. Stage1 is only used to initially compile stage2 source.
+- **Never commit tmp/:** Temporary debugging artifacts go in `tmp/`, never committed.
+- **Never modify stage1:** Stage1 source is frozen once stage2 begins.
+- **Never exceed 2 parallel workers** without explicit human approval.
+- **Never skip the review step.**
+
+---
+
+## Interface Tracking
+
+Maintain a file `bootstrap/stage2/INTERFACES.md` that lists all public function
+signatures and type definitions. Update it after each task completes. This is the
+"context summary" that workers receive instead of reading every file.
+
+Format:
+```
+## module_name
+
+pub fn function_name(param: Type) -> ReturnType
+pub struct TypeName { field: Type, ... }
+pub trait TraitName { fn method(self) -> Type }
+```

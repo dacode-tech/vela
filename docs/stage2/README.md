@@ -13,6 +13,7 @@
 | [TESTING.md](TESTING.md) | Test strategy, corner cases, verification methodology |
 | [SECURITY.md](SECURITY.md) | Security features, sandboxing, IPC, FFI isolation |
 | [STAGE3_DEFERRED.md](STAGE3_DEFERRED.md) | Features deferred to stage3 with extension points |
+| [EXECUTION_PLAN.md](EXECUTION_PLAN.md) | Agent orchestration, task decomposition, escalation, verification gates |
 
 ## Stage Relationship
 
