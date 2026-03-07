@@ -34,6 +34,10 @@ fn __type_kind_from_raw(te_raw: i64) string {
     if tag == 0 {
         return __named_type_name(__enum_payload(te_raw))
     }
+    if tag == 1 {
+        // Generic type (List<T>, Map<K,V>) — name is the first field, same layout as Named
+        return __named_type_name(__enum_payload(te_raw))
+    }
     if tag == 2 {
         const elem_raw = __reftypeexpr_elem(__enum_payload(te_raw))
         return __type_kind_from_raw(elem_raw)
@@ -109,11 +113,12 @@ impl Emitter {
 
         self.set_current_struct(emit_owner)
         self.reset_for_fn()
+        self.clear_var_types()
 
         self.emit("{linkage} {ret_type} @{emit_name}({params_joined}) \{")
         self.emit("entry:")
 
-        // Allocate parameter shadow copies
+        // Allocate parameter shadow copies and register Vela types
         for i in 0..param_count {
             const idx = "{i}"
             const p = __list_get(params, i)
@@ -127,6 +132,11 @@ impl Emitter {
             self.emit("  {reg} = alloca i64")
             self.emit("  store i64 %{idx}, i64* {reg}")
             self.scope_bind_parts(key, reg, param_type, false)
+            // Register Vela-level type for method resolution on local variables
+            const vela_kind = self.type_expr_to_kind_raw(type_expr_raw)
+            if vela_kind.len() > 0 {
+                self.register_var_type(key, vela_kind)
+            }
         }
 
         if __fndecl_has_body(d_raw) {

@@ -644,21 +644,29 @@ func (e *Emitter) emitStructLiteral(expr *ast.StructLiteral) string {
 
 	// Struct literal: Type { field: value, ... }
 	if fields, ok := e.structFieldList[expr.TypeName]; ok {
-		// Calculate struct size for heap allocation
+		// Calculate struct size for heap allocation, accounting for LLVM alignment padding.
+		// Each field is aligned to its natural alignment within the struct, so we track the
+		// running offset to match LLVM's struct layout exactly.
 		structSize := 0
 		for _, f := range fields {
+			var fieldAlign, fieldSize int
 			switch f.llType {
 			case "i1":
-				structSize += 1
+				fieldAlign, fieldSize = 1, 1
 			case "i8":
-				structSize += 1
+				fieldAlign, fieldSize = 1, 1
 			case "i16":
-				structSize += 2
+				fieldAlign, fieldSize = 2, 2
 			case "i32":
-				structSize += 4
+				fieldAlign, fieldSize = 4, 4
 			default:
-				structSize += 8 // i64, ptr, double, etc.
+				fieldAlign, fieldSize = 8, 8
 			}
+			// Align offset to field's natural alignment
+			if rem := structSize % fieldAlign; rem != 0 {
+				structSize += fieldAlign - rem
+			}
+			structSize += fieldSize
 		}
 		// Round up to 8-byte alignment, minimum 8
 		structSize = (structSize + 7) & ^7

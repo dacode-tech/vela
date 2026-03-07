@@ -360,6 +360,29 @@ impl Emitter {
                 if __expr_string_eq(field_name, "line") or __expr_string_eq(field_name, "col") or __expr_string_eq(field_name, "size") or __expr_string_eq(field_name, "len") or __expr_string_eq(field_name, "byte_len") {
                     return "i64"
                 }
+                // Try field type map lookup
+                const recv_f = __fieldexpr_x(f)
+                match recv_f {
+                    Expr.Ident(recv_fid) => {
+                        const recv_fn = __vela_ident_cstr(recv_fid.name)
+                        var owner_kind = ""
+                        if __vela_ident_eq(recv_fn, "self") {
+                            owner_kind = self.get_current_struct()
+                        } else {
+                            const lv_f = self.scope_lookup_raw(recv_fn)
+                            if lv_f != 0 {
+                                owner_kind = __localvar_ll_type(lv_f)
+                            }
+                        }
+                        if owner_kind.len() > 0 {
+                            const ft_kind = self.lookup_field_type(owner_kind, field_name)
+                            if ft_kind.len() > 0 {
+                                return ft_kind
+                            }
+                        }
+                    }
+                    _ => {}
+                }
                 return "i64"
             }
             Expr.Call(c) => {
@@ -421,6 +444,31 @@ impl Emitter {
                                             qualified_name = __vela_concat2(__vela_concat2(vt, "."), method_name)
                                         }
                                     }
+                                }
+                            }
+                            Expr.Field(inner_f2) => {
+                                const inner_recv2 = __fieldexpr_x(inner_f2)
+                                const inner_field2 = __fieldexpr_field(inner_f2)
+                                match inner_recv2 {
+                                    Expr.Ident(inner_id2) => {
+                                        const inner_name2 = __vela_ident_cstr(inner_id2.name)
+                                        var owner2 = ""
+                                        if __vela_ident_eq(inner_name2, "self") {
+                                            owner2 = self.get_current_struct()
+                                        } else {
+                                            const lv3 = self.scope_lookup_raw(inner_name2)
+                                            if lv3 != 0 {
+                                                owner2 = __localvar_ll_type(lv3)
+                                            }
+                                        }
+                                        if owner2.len() > 0 {
+                                            const ft2 = self.lookup_field_type(owner2, inner_field2)
+                                            if ft2.len() > 0 and __is_upper_type_name(ft2) {
+                                                qualified_name = __vela_concat2(__vela_concat2(ft2, "."), method_name)
+                                            }
+                                        }
+                                    }
+                                    _ => {}
                                 }
                             }
                             _ => {
@@ -636,7 +684,16 @@ impl Emitter {
                 const ll = "i64"
 
                 match b.op {
-                    TokenKind.Plus => self.emit("  %r{reg} = add {ll} {left}, {right}")
+                    TokenKind.Plus => {
+                        const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
+                        const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
+                        if left_kind == "string" or right_kind == "string" {
+                            const concat_result = self.emit_string_concat_values(left, right)
+                            self.emit("  %r{reg} = add i64 {concat_result}, 0")
+                        } else {
+                            self.emit("  %r{reg} = add {ll} {left}, {right}")
+                        }
+                    }
                     TokenKind.Minus => self.emit("  %r{reg} = sub {ll} {left}, {right}")
                     TokenKind.Star => self.emit("  %r{reg} = mul {ll} {left}, {right}")
                     TokenKind.Slash => self.emit("  %r{reg} = sdiv {ll} {left}, {right}")
@@ -806,11 +863,50 @@ impl Emitter {
                                             const vt = __localvar_ll_type(lv)
                                             if __is_upper_type_name(vt) {
                                                 qualified_name = __vela_concat2(__vela_concat2(vt, "."), method_name)
+                                            } else {
+                                                // Fallback: check Vela-level var type tracking
+                                                const vela_vt = self.lookup_var_type(recv_name)
+                                                if vela_vt.len() > 0 and __is_upper_type_name(vela_vt) {
+                                                    qualified_name = __vela_concat2(__vela_concat2(vela_vt, "."), method_name)
+                                                }
+                                            }
+                                        } else {
+                                            // No scope entry — still try var type tracking
+                                            const vela_vt2 = self.lookup_var_type(recv_name)
+                                            if vela_vt2.len() > 0 and __is_upper_type_name(vela_vt2) {
+                                                qualified_name = __vela_concat2(__vela_concat2(vela_vt2, "."), method_name)
                                             }
                                         }
                                         obj = self.normalize_ll_value_expr(self.emit_expr(recv_expr))
                                     }
                                 }
+                            }
+                            Expr.Field(inner_f) => {
+                                // Handle chained field access: self.tokens.len(), var.field.method()
+                                const inner_recv = __fieldexpr_x(inner_f)
+                                const inner_field = __fieldexpr_field(inner_f)
+                                match inner_recv {
+                                    Expr.Ident(inner_id) => {
+                                        const inner_name = __vela_ident_cstr(inner_id.name)
+                                        var owner_type = ""
+                                        if __vela_ident_eq(inner_name, "self") {
+                                            owner_type = self.get_current_struct()
+                                        } else {
+                                            const lv2 = self.scope_lookup_raw(inner_name)
+                                            if lv2 != 0 {
+                                                owner_type = __localvar_ll_type(lv2)
+                                            }
+                                        }
+                                        if owner_type.len() > 0 {
+                                            const ft = self.lookup_field_type(owner_type, inner_field)
+                                            if ft.len() > 0 and __is_upper_type_name(ft) {
+                                                qualified_name = __vela_concat2(__vela_concat2(ft, "."), method_name)
+                                            }
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                                obj = self.normalize_ll_value_expr(self.emit_expr(recv_expr))
                             }
                             _ => {
                                 obj = self.normalize_ll_value_expr(self.emit_expr(recv_expr))
@@ -916,9 +1012,11 @@ impl Emitter {
             }
 
             Expr.Index(idx) => {
-                self.emit_expr(__indexexpr_x(idx))
-                self.emit_expr(__indexexpr_index(idx))
-                return "0" // indexed access requires GEP
+                const base = self.emit_expr(__indexexpr_x(idx))
+                const index_val = self.emit_expr(__indexexpr_index(idx))
+                const r = self.next_reg()
+                self.emit("  %r{r} = call i64 @List.__index(i64 {base}, i64 {index_val})")
+                return "%r{r}"
             }
 
             Expr.If(ie) => {

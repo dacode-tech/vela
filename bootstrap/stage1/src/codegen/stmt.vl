@@ -221,9 +221,11 @@ impl Emitter {
 
             Stmt.VarDecl(vd) => {
                 var ll_type = "i64"
+                var vela_type = ""
                 match __vardecl_type_expr(vd) {
                     Option.Some(te) => {
                         ll_type = __type_kind_from_expr(te)
+                        vela_type = self.type_expr_to_kind_raw(te)
                     }
                     Option.None => {
                         match __vardecl_value(vd) {
@@ -234,6 +236,9 @@ impl Emitter {
                                     if guessed.len() > 0 {
                                         ll_type = guessed
                                     }
+                                }
+                                if vela_type.len() == 0 {
+                                    vela_type = __infer_init_type_name(v)
                                 }
                             }
                             Option.None => {}
@@ -258,13 +263,18 @@ impl Emitter {
                     Option.None => {}
                 }
                 self.scope_bind(var_name, LocalVar.new(reg, ll_type, true))
+                if vela_type.len() > 0 {
+                    self.register_var_type(var_name, vela_type)
+                }
             }
 
             Stmt.ConstDecl(cd) => {
                 var ll_type = "i64"
+                var vela_type = ""
                 match __constdecl_type_expr(cd) {
                     Option.Some(te) => {
                         ll_type = __type_kind_from_expr(te)
+                        vela_type = self.type_expr_to_kind_raw(te)
                     }
                     Option.None => {
                         const cd_value = __constdecl_value(cd)
@@ -274,6 +284,9 @@ impl Emitter {
                             if guessed.len() > 0 {
                                 ll_type = guessed
                             }
+                        }
+                        if vela_type.len() == 0 {
+                            vela_type = __infer_init_type_name(cd_value)
                         }
                     }
                 }
@@ -290,6 +303,9 @@ impl Emitter {
                 self.emit("  {reg} = alloca i64")
                 self.emit("  store i64 {val}, i64* {reg}")
                 self.scope_bind(const_name, LocalVar.new(reg, ll_type, false))
+                if vela_type.len() > 0 {
+                    self.register_var_type(const_name, vela_type)
+                }
             }
 
             Stmt.Assign(a) => {

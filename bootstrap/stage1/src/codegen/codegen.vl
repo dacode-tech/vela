@@ -433,6 +433,10 @@ pub struct Emitter {
     current_struct: string
     break_label: i64
     continue_label: i64
+    field_type_keys: List<string>
+    field_type_vals: List<string>
+    var_type_keys: List<string>
+    var_type_vals: List<string>
 
     pub fn new(emit_tests: bool) Emitter {
         return Emitter{
@@ -452,6 +456,10 @@ pub struct Emitter {
             current_struct: "",
             break_label: 0,
             continue_label: 0,
+            field_type_keys: List<string>.new(),
+            field_type_vals: List<string>.new(),
+            var_type_keys: List<string>.new(),
+            var_type_vals: List<string>.new(),
         }
     }
 
@@ -693,6 +701,70 @@ pub struct Emitter {
         self.current_struct = name
     }
 
+    pub fn register_field_type(self: &mut Emitter, struct_name: string, field_name: string, type_kind: string) void {
+        const key = __vela_concat2(__vela_concat2(struct_name, "."), field_name)
+        self.field_type_keys.push(key)
+        self.field_type_vals.push(type_kind)
+    }
+
+    pub fn lookup_field_type(self: &Emitter, struct_name: string, field_name: string) string {
+        const key = __vela_concat2(__vela_concat2(struct_name, "."), field_name)
+        const n = __string_list_len(self.field_type_keys)
+        for i in 0..n {
+            match __string_list_get(self.field_type_keys, i) {
+                Option.Some(k) => {
+                    if __local_string_eq(k, key) {
+                        match __string_list_get(self.field_type_vals, i) {
+                            Option.Some(v) => {
+                                return v
+                            }
+                            Option.None => {
+                                return ""
+                            }
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+        }
+        return ""
+    }
+
+    pub fn register_var_type(self: &mut Emitter, name: string, type_kind: string) void {
+        self.var_type_keys.push(name)
+        self.var_type_vals.push(type_kind)
+    }
+
+    pub fn lookup_var_type(self: &Emitter, name: string) string {
+        // Search backwards so inner scopes shadow outer ones
+        const n = __string_list_len(self.var_type_keys)
+        var i = n - 1
+        for i >= 0 {
+            match __string_list_get(self.var_type_keys, i) {
+                Option.Some(k) => {
+                    if __local_string_eq(k, name) {
+                        match __string_list_get(self.var_type_vals, i) {
+                            Option.Some(v) => {
+                                return v
+                            }
+                            Option.None => {
+                                return ""
+                            }
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+            i = i - 1
+        }
+        return ""
+    }
+
+    pub fn clear_var_types(self: &mut Emitter) void {
+        self.var_type_keys = List<string>.new()
+        self.var_type_vals = List<string>.new()
+    }
+
     pub fn get_break_label(self: &Emitter) i64 {
         return self.break_label
     }
@@ -899,6 +971,7 @@ pub struct Emitter {
                 // Decl.Struct
                 const payload = __decl_payload(decl)
                 self.emit_struct_type_shim(payload)
+                self.register_struct_field_types(payload)
             }
             if dtag == 2 {
                 // Decl.Enum
@@ -1114,6 +1187,21 @@ pub struct Emitter {
         self.emit("%{struct_name} = type \{ {field_str} \}")
     }
 
+    fn register_struct_field_types(self: &mut Emitter, d_raw: i64) void {
+        const struct_name = __structdecl_name(d_raw)
+        const field_list = __structdecl_fields(d_raw)
+        const num_fields = __list_len(field_list)
+        for i in 0..num_fields {
+            const f = __list_get(field_list, i)
+            const f_name = __fielddecl_name(f)
+            const f_type_raw = __fielddecl_type_expr(f)
+            const kind = self.type_expr_to_kind_raw(f_type_raw)
+            if kind.len() > 0 {
+                self.register_field_type(struct_name, f_name, kind)
+            }
+        }
+    }
+
     fn emit_enum_type_shim(self: &mut Emitter, d_raw: i64) void {
         // Enums are represented as tagged unions: { i8 tag, <largest variant payload> }
         const enum_name = __enumdecl_name(d_raw)
@@ -1211,66 +1299,112 @@ pub struct Emitter {
             const f_type_expr = __fielddecl_type_expr(f)
             const ll_type = self.type_expr_to_llvm_raw(f_type_expr)
 
-            // Getter: @StructName.__field_get_fieldName(i64 %self) -> fieldType
+            // Getter: always returns i64; internal cast from native field type
             const getter_name = __vela_concat2(__vela_concat2(struct_name, ".__field_get_"), f_name)
-            self.emit("define {ll_type} @{getter_name}(i64 %self) \{")
-            self.emit("  %ptr = inttoptr i64 %self to ptr")
-            self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
-            self.emit("  %val = load {ll_type}, ptr %gep")
-            self.emit("  ret {ll_type} %val")
-            self.emit("}")
-            self.emit_blank()
+            self.emit_field_getter(getter_name, struct_name, ll_type, i)
             if alias_name.len() > 0 {
                 const alias_getter_name = __vela_concat2(__vela_concat2(alias_name, ".__field_get_"), f_name)
-                self.emit("define {ll_type} @{alias_getter_name}(i64 %self) \{")
-                self.emit("  %ptr = inttoptr i64 %self to ptr")
-                self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
-                self.emit("  %val = load {ll_type}, ptr %gep")
-                self.emit("  ret {ll_type} %val")
-                self.emit("}")
-                self.emit_blank()
+                self.emit_field_getter(alias_getter_name, struct_name, ll_type, i)
             }
             if alias_type_name.len() > 0 {
                 const alias_type_getter_name = __vela_concat2(__vela_concat2(alias_type_name, ".__field_get_"), f_name)
-                self.emit("define {ll_type} @{alias_type_getter_name}(i64 %self) \{")
-                self.emit("  %ptr = inttoptr i64 %self to ptr")
-                self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
-                self.emit("  %val = load {ll_type}, ptr %gep")
-                self.emit("  ret {ll_type} %val")
-                self.emit("}")
-                self.emit_blank()
+                self.emit_field_getter(alias_type_getter_name, struct_name, ll_type, i)
             }
 
-            // Setter: @StructName.__field_set_fieldName(i64 %self, fieldType %val)
+            // Setter: always accepts i64 %val; internal cast to native field type
             const setter_name = __vela_concat2(__vela_concat2(struct_name, ".__field_set_"), f_name)
-            self.emit("define void @{setter_name}(i64 %self, {ll_type} %val) \{")
-            self.emit("  %ptr = inttoptr i64 %self to ptr")
-            self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
-            self.emit("  store {ll_type} %val, ptr %gep")
-            self.emit("  ret void")
-            self.emit("}")
-            self.emit_blank()
+            self.emit_field_setter(setter_name, struct_name, ll_type, i)
             if alias_name.len() > 0 {
                 const alias_setter_name = __vela_concat2(__vela_concat2(alias_name, ".__field_set_"), f_name)
-                self.emit("define void @{alias_setter_name}(i64 %self, {ll_type} %val) \{")
-                self.emit("  %ptr = inttoptr i64 %self to ptr")
-                self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
-                self.emit("  store {ll_type} %val, ptr %gep")
-                self.emit("  ret void")
-                self.emit("}")
-                self.emit_blank()
+                self.emit_field_setter(alias_setter_name, struct_name, ll_type, i)
             }
             if alias_type_name.len() > 0 {
                 const alias_type_setter_name = __vela_concat2(__vela_concat2(alias_type_name, ".__field_set_"), f_name)
-                self.emit("define void @{alias_type_setter_name}(i64 %self, {ll_type} %val) \{")
-                self.emit("  %ptr = inttoptr i64 %self to ptr")
-                self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {i}")
-                self.emit("  store {ll_type} %val, ptr %gep")
-                self.emit("  ret void")
-                self.emit("}")
-                self.emit_blank()
+                self.emit_field_setter(alias_type_setter_name, struct_name, ll_type, i)
             }
         }
+    }
+
+    // Emit a field getter that always returns i64, with internal cast from native type.
+    fn emit_field_getter(self: &mut Emitter, name: string, struct_name: string, ll_type: string, idx: i64) void {
+        self.emit("define i64 @{name}(i64 %self) \{")
+        self.emit("  %ptr = inttoptr i64 %self to ptr")
+        self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {idx}")
+        if __local_string_eq(ll_type, "i64") {
+            self.emit("  %val = load i64, ptr %gep")
+            self.emit("  ret i64 %val")
+        } else if __local_string_eq(ll_type, "i32") {
+            self.emit("  %val = load i32, ptr %gep")
+            self.emit("  %ext = sext i32 %val to i64")
+            self.emit("  ret i64 %ext")
+        } else if __local_string_eq(ll_type, "i16") {
+            self.emit("  %val = load i16, ptr %gep")
+            self.emit("  %ext = sext i16 %val to i64")
+            self.emit("  ret i64 %ext")
+        } else if __local_string_eq(ll_type, "i8") {
+            self.emit("  %val = load i8, ptr %gep")
+            self.emit("  %ext = sext i8 %val to i64")
+            self.emit("  ret i64 %ext")
+        } else if __local_string_eq(ll_type, "i1") {
+            self.emit("  %val = load i1, ptr %gep")
+            self.emit("  %ext = zext i1 %val to i64")
+            self.emit("  ret i64 %ext")
+        } else if __local_string_eq(ll_type, "ptr") {
+            self.emit("  %val = load ptr, ptr %gep")
+            self.emit("  %ext = ptrtoint ptr %val to i64")
+            self.emit("  ret i64 %ext")
+        } else if __local_string_eq(ll_type, "float") {
+            self.emit("  %val = load float, ptr %gep")
+            self.emit("  %ext = bitcast float %val to i32")
+            self.emit("  %ext2 = zext i32 %ext to i64")
+            self.emit("  ret i64 %ext2")
+        } else if __local_string_eq(ll_type, "double") {
+            self.emit("  %val = load double, ptr %gep")
+            self.emit("  %ext = bitcast double %val to i64")
+            self.emit("  ret i64 %ext")
+        } else {
+            self.emit("  %val = load i64, ptr %gep")
+            self.emit("  ret i64 %val")
+        }
+        self.emit("}")
+        self.emit_blank()
+    }
+
+    // Emit a field setter that always accepts i64 %val, with internal cast to native type.
+    fn emit_field_setter(self: &mut Emitter, name: string, struct_name: string, ll_type: string, idx: i64) void {
+        self.emit("define void @{name}(i64 %self, i64 %val) \{")
+        self.emit("  %ptr = inttoptr i64 %self to ptr")
+        self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {idx}")
+        if __local_string_eq(ll_type, "i64") {
+            self.emit("  store i64 %val, ptr %gep")
+        } else if __local_string_eq(ll_type, "i32") {
+            self.emit("  %trunc = trunc i64 %val to i32")
+            self.emit("  store i32 %trunc, ptr %gep")
+        } else if __local_string_eq(ll_type, "i16") {
+            self.emit("  %trunc = trunc i64 %val to i16")
+            self.emit("  store i16 %trunc, ptr %gep")
+        } else if __local_string_eq(ll_type, "i8") {
+            self.emit("  %trunc = trunc i64 %val to i8")
+            self.emit("  store i8 %trunc, ptr %gep")
+        } else if __local_string_eq(ll_type, "i1") {
+            self.emit("  %trunc = trunc i64 %val to i1")
+            self.emit("  store i1 %trunc, ptr %gep")
+        } else if __local_string_eq(ll_type, "ptr") {
+            self.emit("  %p = inttoptr i64 %val to ptr")
+            self.emit("  store ptr %p, ptr %gep")
+        } else if __local_string_eq(ll_type, "float") {
+            self.emit("  %trunc = trunc i64 %val to i32")
+            self.emit("  %f = bitcast i32 %trunc to float")
+            self.emit("  store float %f, ptr %gep")
+        } else if __local_string_eq(ll_type, "double") {
+            self.emit("  %f = bitcast i64 %val to double")
+            self.emit("  store double %f, ptr %gep")
+        } else {
+            self.emit("  store i64 %val, ptr %gep")
+        }
+        self.emit("  ret void")
+        self.emit("}")
+        self.emit_blank()
     }
 
     // type_expr_to_llvm_raw converts a TypeExpr (passed as i64 enum) to its LLVM type.
@@ -1304,6 +1438,26 @@ pub struct Emitter {
         if tag == 4 { return "i64" } // Array → i64
         if tag == 5 { return "i64" } // Func → i64
         return "i64" // Infer and default
+    }
+
+    // type_expr_to_kind_raw returns the Vela-level type name from a raw TypeExpr.
+    // E.g. "List", "Map", "string", "i64", "Parser", etc.
+    fn type_expr_to_kind_raw(self: &Emitter, te_raw: i64) string {
+        const _unused = self
+        const tag = te_raw & 255
+        if tag == 0 {
+            // Named type — payload is NamedTypeExpr with name as first field
+            const payload = te_raw >> 8
+            if payload == 0 { return "i64" }
+            return __vela_ident_cstr(__named_type_name(payload))
+        }
+        if tag == 1 {
+            // Generic type (List<T>, Map<K,V>) — GenericTypeExpr also has name as first field
+            const payload = te_raw >> 8
+            if payload == 0 { return "i64" }
+            return __vela_ident_cstr(__named_type_name(payload))
+        }
+        return "i64"
     }
 
     fn type_size(self: &Emitter, te: TypeExpr) u32 {
