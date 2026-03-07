@@ -28,12 +28,12 @@
 - [x] `m1-parser-stmt` — parser/stmt.vl + tests `[gpt-5.4]`
 - [x] `m1-parser-expr` — parser/expr.vl + tests `[gpt-5.4]`
 - [x] `m1-parser-type` — parser/type_expr.vl + tests `[gpt-5.4]`
-- [ ] `m1-parser-pattern` — parser/pattern.vl + tests `[gpt-5.4]`
+- [x] `m1-parser-pattern` — parser/pattern.vl + tests `[gpt-5.4]`
 
 ### Stream B: Type System
 - [x] `m1-types-core` — types/types.vl + types/builtin.vl + tests `[gpt-5.4]`
 - [x] `m1-types-display` — types/display.vl + tests `[gpt-5.4]`
-- [ ] `m1-checker-resolve` — checker/resolve.vl + tests `[opus]`
+- [x] `m1-checker-resolve` — checker/resolve.vl + tests `[opus]`
 - [ ] `m1-checker-decl` — checker/decl.vl + tests `[opus]`
 - [ ] `m1-checker-expr` — checker/expr.vl + tests `[opus]`
 - [ ] `m1-checker-stmt` — checker/stmt.vl + tests `[opus]`
@@ -152,7 +152,7 @@
 | Milestone | Tasks | Status |
 |-----------|-------|--------|
 | M0 | 11 | ✅ Complete |
-| M1 | 12 | 🔄 In progress (7/12 done) |
+| M1 | 12 | 🔄 In progress (9/12 done) |
 | M2 | 7 | ⬜ Not started |
 | M3 | 6 | ⬜ Not started |
 | M4 | 5 | ⬜ Not started |
