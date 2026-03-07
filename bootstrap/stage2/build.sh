@@ -75,6 +75,8 @@ STAGE2_SOURCES=(
     "checker/bounds"
     "checker/init"
     "checker/arena"
+    "checker/precedence"
+    "checker/narrowing"
     "codegen/codegen"
     "main"
 )

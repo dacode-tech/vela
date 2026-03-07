@@ -1,0 +1,236 @@
+// tests/checker/precedence_test.vl — Tests for DEC-032 mixed-precedence checks.
+
+use token { Pos, TokenKind }
+use ast { Expr, BinaryExpr, IdentExpr }
+use types { str_eq }
+use checker { Checker }
+use checker.precedence {
+    CAT_ARITHMETIC, CAT_BITWISE, CAT_COMPARISON, CAT_LOGICAL,
+    operator_category, op_name,
+}
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn dummy_pos() Pos {
+    return Pos.new("precedence_test.vl", 1, 1, 0)
+}
+
+fn ident(name: string) Expr {
+    const pos = dummy_pos()
+    return Expr.Ident(IdentExpr{ name: name, pos: pos })
+}
+
+fn make_binary(left: Expr, op: TokenKind, right: Expr) BinaryExpr {
+    const pos = dummy_pos()
+    return BinaryExpr{ left: left, op: op, op_pos: pos, right: right }
+}
+
+fn binary(left: Expr, op: TokenKind, right: Expr) Expr {
+    return Expr.Binary(make_binary(left, op, right))
+}
+
+fn match_at(haystack: string, needle: string, start: u64) bool {
+    var i: u64 = 0
+    for i < needle.len() {
+        if haystack.byte_at(start + i) != needle.byte_at(i) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    const hay_len = haystack.len()
+    const needle_len = needle.len()
+    if needle_len == 0 {
+        return true
+    }
+    if needle_len > hay_len {
+        return false
+    }
+
+    const last = hay_len - needle_len
+    var start: u64 = 0
+    for start <= last {
+        if match_at(haystack, needle, start) {
+            return true
+        }
+        start = start + 1
+    }
+    return false
+}
+
+fn assert_error_count(c: &Checker, expected: u64, label: string) void {
+    assert_true(c.get_errors().len() == expected, label)
+}
+
+fn assert_error_contains(c: &Checker, index: u64, needle: string, label: string) void {
+    const errors = c.get_errors()
+    if index >= errors.len() {
+        assert_true(false, "{label}: missing error at index {index}")
+        return
+    }
+    assert_true(contains_text(errors[index], needle), label)
+}
+
+fn test_operator_category_classification() void {
+    assert_true(operator_category(TokenKind.Plus) == CAT_ARITHMETIC, "plus is arithmetic")
+    assert_true(operator_category(TokenKind.Shl) == CAT_BITWISE, "shift left is bitwise")
+    assert_true(operator_category(TokenKind.Eq) == CAT_COMPARISON, "eq is comparison")
+    assert_true(operator_category(TokenKind.KwNot) == CAT_LOGICAL, "not is logical")
+    assert_true(str_eq(op_name(TokenKind.Shl), "<<"), "op_name renders shift left")
+}
+
+fn test_same_category_arithmetic_allowed() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        ident("a"),
+        TokenKind.Plus,
+        binary(ident("b"), TokenKind.Star, ident("c")),
+    )
+    c.check_mixed_precedence(&expr)
+    assert_error_count(&c, 0, "same arithmetic category allowed")
+}
+
+fn test_same_category_bitwise_allowed() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("a"), TokenKind.Amp, ident("b")),
+        TokenKind.Pipe,
+        ident("c"),
+    )
+    c.check_mixed_precedence(&expr)
+    assert_error_count(&c, 0, "same bitwise category allowed")
+}
+
+fn test_comparison_logical_allowed() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("a"), TokenKind.Gt, ident("b")),
+        TokenKind.KwAnd,
+        binary(ident("c"), TokenKind.Lt, ident("d")),
+    )
+    c.check_mixed_precedence(&expr)
+    assert_error_count(&c, 0, "comparison plus logical allowed")
+}
+
+fn test_arithmetic_comparison_allowed() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("a"), TokenKind.Plus, ident("b")),
+        TokenKind.Gt,
+        ident("limit"),
+    )
+    c.check_mixed_precedence(&expr)
+    assert_error_count(&c, 0, "arithmetic plus comparison allowed")
+}
+
+fn test_arithmetic_logical_allowed() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("a"), TokenKind.Plus, ident("b")),
+        TokenKind.KwAnd,
+        ident("flag"),
+    )
+    c.check_mixed_precedence(&expr)
+    assert_error_count(&c, 0, "arithmetic plus logical allowed")
+}
+
+fn test_bitwise_comparison_requires_parens() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("flags"), TokenKind.Amp, ident("MASK")),
+        TokenKind.Eq,
+        ident("VALUE"),
+    )
+    c.check_mixed_precedence(&expr)
+
+    assert_error_count(&c, 1, "bitwise plus comparison rejected")
+    assert_error_contains(&c, 0, "precedence_test.vl:1:1:", "error includes source location")
+    assert_error_contains(
+        &c,
+        0,
+        "ambiguous precedence: bitwise `&` mixed with comparison `==` — separate into intermediate variable or add parentheses",
+        "bitwise comparison error text",
+    )
+}
+
+fn test_bitwise_logical_requires_parens() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("a"), TokenKind.Amp, ident("b")),
+        TokenKind.KwOr,
+        ident("c"),
+    )
+    c.check_mixed_precedence(&expr)
+
+    assert_error_count(&c, 1, "bitwise plus logical rejected")
+    assert_error_contains(
+        &c,
+        0,
+        "ambiguous precedence: bitwise `&` mixed with logical `or` — separate into intermediate variable or add parentheses",
+        "bitwise logical error text",
+    )
+}
+
+fn test_arithmetic_bitwise_requires_parens() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("offset"), TokenKind.Plus, ident("size")),
+        TokenKind.Shl,
+        ident("two"),
+    )
+    c.check_mixed_precedence(&expr)
+
+    assert_error_count(&c, 1, "arithmetic plus bitwise rejected")
+    assert_error_contains(
+        &c,
+        0,
+        "ambiguous precedence: arithmetic `+` mixed with bitwise `<<` — separate into intermediate variable or add parentheses",
+        "arithmetic bitwise error text",
+    )
+}
+
+fn test_nested_binary_both_children_reported() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("a"), TokenKind.Amp, ident("b")),
+        TokenKind.KwOr,
+        binary(ident("c"), TokenKind.Amp, ident("d")),
+    )
+    c.check_mixed_precedence(&expr)
+
+    assert_error_count(&c, 2, "both conflicting children reported")
+    assert_error_contains(
+        &c,
+        0,
+        "ambiguous precedence: bitwise `&` mixed with logical `or` — separate into intermediate variable or add parentheses",
+        "left child conflict reported",
+    )
+    assert_error_contains(
+        &c,
+        1,
+        "ambiguous precedence: bitwise `&` mixed with logical `or` — separate into intermediate variable or add parentheses",
+        "right child conflict reported",
+    )
+}
+
+fn main() void {
+    test_operator_category_classification()
+    test_same_category_arithmetic_allowed()
+    test_same_category_bitwise_allowed()
+    test_comparison_logical_allowed()
+    test_arithmetic_comparison_allowed()
+    test_arithmetic_logical_allowed()
+    test_bitwise_comparison_requires_parens()
+    test_bitwise_logical_requires_parens()
+    test_arithmetic_bitwise_requires_parens()
+    test_nested_binary_both_children_reported()
+}

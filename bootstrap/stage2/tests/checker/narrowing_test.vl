@@ -1,0 +1,560 @@
+// tests/checker/narrowing_test.vl — Tests for integer narrowing conversion (DEC-033).
+// Validates widening/narrowing classification, cross-sign detection,
+// float rules, and Checker error emission.
+
+use token { Pos }
+use types {
+    Type, PrimType, StructTypeInfo, FieldInfo,
+    str_eq, type_name, types_equal,
+    TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
+    TYPE_U8, TYPE_U16, TYPE_U32, TYPE_U64,
+    TYPE_F32, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_BYTE,
+}
+use checker { Checker }
+use checker.narrowing {
+    integer_bit_size, float_bit_size,
+    is_signed_integer, is_unsigned_integer,
+    is_widening, is_narrowing, is_cross_sign,
+}
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn assert_false(cond: bool, label: string) void {
+    assert_true(not cond, label)
+}
+
+fn dummy_pos() Pos {
+    return Pos.unknown()
+}
+
+// ============================================================
+// integer_bit_size tests
+// ============================================================
+
+fn test_integer_bit_size() void {
+    assert_true(integer_bit_size(&TYPE_I8) == 8, "i8 is 8 bits")
+    assert_true(integer_bit_size(&TYPE_I16) == 16, "i16 is 16 bits")
+    assert_true(integer_bit_size(&TYPE_I32) == 32, "i32 is 32 bits")
+    assert_true(integer_bit_size(&TYPE_I64) == 64, "i64 is 64 bits")
+    assert_true(integer_bit_size(&TYPE_U8) == 8, "u8 is 8 bits")
+    assert_true(integer_bit_size(&TYPE_U16) == 16, "u16 is 16 bits")
+    assert_true(integer_bit_size(&TYPE_U32) == 32, "u32 is 32 bits")
+    assert_true(integer_bit_size(&TYPE_U64) == 64, "u64 is 64 bits")
+    assert_true(integer_bit_size(&TYPE_BYTE) == 8, "byte is 8 bits")
+
+    // Non-integer types return 0
+    assert_true(integer_bit_size(&TYPE_F32) == 0, "f32 not integer")
+    assert_true(integer_bit_size(&TYPE_F64) == 0, "f64 not integer")
+    assert_true(integer_bit_size(&TYPE_BOOL) == 0, "bool not integer")
+    assert_true(integer_bit_size(&TYPE_STRING) == 0, "string not integer")
+
+    const void_t = Type.Void
+    assert_true(integer_bit_size(&void_t) == 0, "void not integer")
+}
+
+fn test_float_bit_size() void {
+    assert_true(float_bit_size(&TYPE_F32) == 32, "f32 is 32 bits")
+    assert_true(float_bit_size(&TYPE_F64) == 64, "f64 is 64 bits")
+    assert_true(float_bit_size(&TYPE_I32) == 0, "i32 not float")
+    assert_true(float_bit_size(&TYPE_BOOL) == 0, "bool not float")
+}
+
+// ============================================================
+// is_signed_integer / is_unsigned_integer tests
+// ============================================================
+
+fn test_signed_unsigned() void {
+    // Signed integers
+    assert_true(is_signed_integer(&TYPE_I8), "i8 is signed")
+    assert_true(is_signed_integer(&TYPE_I16), "i16 is signed")
+    assert_true(is_signed_integer(&TYPE_I32), "i32 is signed")
+    assert_true(is_signed_integer(&TYPE_I64), "i64 is signed")
+    assert_false(is_signed_integer(&TYPE_U8), "u8 not signed")
+    assert_false(is_signed_integer(&TYPE_U64), "u64 not signed")
+    assert_false(is_signed_integer(&TYPE_F32), "f32 not signed int")
+    assert_false(is_signed_integer(&TYPE_BOOL), "bool not signed int")
+
+    // Unsigned integers
+    assert_true(is_unsigned_integer(&TYPE_U8), "u8 is unsigned")
+    assert_true(is_unsigned_integer(&TYPE_U16), "u16 is unsigned")
+    assert_true(is_unsigned_integer(&TYPE_U32), "u32 is unsigned")
+    assert_true(is_unsigned_integer(&TYPE_U64), "u64 is unsigned")
+    assert_true(is_unsigned_integer(&TYPE_BYTE), "byte is unsigned")
+    assert_false(is_unsigned_integer(&TYPE_I8), "i8 not unsigned")
+    assert_false(is_unsigned_integer(&TYPE_I64), "i64 not unsigned")
+    assert_false(is_unsigned_integer(&TYPE_F64), "f64 not unsigned int")
+}
+
+// ============================================================
+// is_widening — happy paths (all valid implicit conversions)
+// ============================================================
+
+fn test_widening_signed() void {
+    // Signed chain: i8 → i16 → i32 → i64
+    assert_true(is_widening(&TYPE_I8, &TYPE_I16), "i8 → i16 widens")
+    assert_true(is_widening(&TYPE_I8, &TYPE_I32), "i8 → i32 widens")
+    assert_true(is_widening(&TYPE_I8, &TYPE_I64), "i8 → i64 widens")
+    assert_true(is_widening(&TYPE_I16, &TYPE_I32), "i16 → i32 widens")
+    assert_true(is_widening(&TYPE_I16, &TYPE_I64), "i16 → i64 widens")
+    assert_true(is_widening(&TYPE_I32, &TYPE_I64), "i32 → i64 widens")
+}
+
+fn test_widening_unsigned() void {
+    // Unsigned chain: u8 → u16 → u32 → u64
+    assert_true(is_widening(&TYPE_U8, &TYPE_U16), "u8 → u16 widens")
+    assert_true(is_widening(&TYPE_U8, &TYPE_U32), "u8 → u32 widens")
+    assert_true(is_widening(&TYPE_U8, &TYPE_U64), "u8 → u64 widens")
+    assert_true(is_widening(&TYPE_U16, &TYPE_U32), "u16 → u32 widens")
+    assert_true(is_widening(&TYPE_U16, &TYPE_U64), "u16 → u64 widens")
+    assert_true(is_widening(&TYPE_U32, &TYPE_U64), "u32 → u64 widens")
+}
+
+fn test_widening_unsigned_to_signed() void {
+    // Unsigned → larger signed (always safe)
+    assert_true(is_widening(&TYPE_U8, &TYPE_I16), "u8 → i16 widens")
+    assert_true(is_widening(&TYPE_U8, &TYPE_I32), "u8 → i32 widens")
+    assert_true(is_widening(&TYPE_U8, &TYPE_I64), "u8 → i64 widens")
+    assert_true(is_widening(&TYPE_U16, &TYPE_I32), "u16 → i32 widens")
+    assert_true(is_widening(&TYPE_U16, &TYPE_I64), "u16 → i64 widens")
+    assert_true(is_widening(&TYPE_U32, &TYPE_I64), "u32 → i64 widens")
+}
+
+fn test_widening_float() void {
+    assert_true(is_widening(&TYPE_F32, &TYPE_F64), "f32 → f64 widens")
+}
+
+fn test_widening_byte_alias() void {
+    // byte is u8 alias — should widen like u8
+    assert_true(is_widening(&TYPE_BYTE, &TYPE_U16), "byte → u16 widens")
+    assert_true(is_widening(&TYPE_BYTE, &TYPE_I16), "byte → i16 widens")
+    assert_true(is_widening(&TYPE_BYTE, &TYPE_U32), "byte → u32 widens")
+    assert_true(is_widening(&TYPE_BYTE, &TYPE_I64), "byte → i64 widens")
+}
+
+// ============================================================
+// is_widening — negative cases (should NOT be widening)
+// ============================================================
+
+fn test_widening_same_type() void {
+    // Same type is not widening
+    assert_false(is_widening(&TYPE_I32, &TYPE_I32), "i32 → i32 not widening")
+    assert_false(is_widening(&TYPE_U64, &TYPE_U64), "u64 → u64 not widening")
+    assert_false(is_widening(&TYPE_F64, &TYPE_F64), "f64 → f64 not widening")
+}
+
+fn test_widening_rejects_narrowing_cases() void {
+    // Larger → smaller is not widening
+    assert_false(is_widening(&TYPE_I64, &TYPE_I32), "i64 → i32 not widening")
+    assert_false(is_widening(&TYPE_I32, &TYPE_I16), "i32 → i16 not widening")
+    assert_false(is_widening(&TYPE_U64, &TYPE_U8), "u64 → u8 not widening")
+
+    // Cross-sign same-size is not widening
+    assert_false(is_widening(&TYPE_I32, &TYPE_U32), "i32 → u32 not widening")
+    assert_false(is_widening(&TYPE_U32, &TYPE_I32), "u32 → i32 not widening")
+
+    // Float narrowing not widening
+    assert_false(is_widening(&TYPE_F64, &TYPE_F32), "f64 → f32 not widening")
+
+    // Non-numeric types
+    assert_false(is_widening(&TYPE_BOOL, &TYPE_I32), "bool → i32 not widening")
+    assert_false(is_widening(&TYPE_STRING, &TYPE_I32), "string → i32 not widening")
+}
+
+// ============================================================
+// is_narrowing — all narrowing cases
+// ============================================================
+
+fn test_narrowing_signed_downcast() void {
+    assert_true(is_narrowing(&TYPE_I64, &TYPE_I32), "i64 → i32 narrows")
+    assert_true(is_narrowing(&TYPE_I64, &TYPE_I16), "i64 → i16 narrows")
+    assert_true(is_narrowing(&TYPE_I64, &TYPE_I8), "i64 → i8 narrows")
+    assert_true(is_narrowing(&TYPE_I32, &TYPE_I16), "i32 → i16 narrows")
+    assert_true(is_narrowing(&TYPE_I32, &TYPE_I8), "i32 → i8 narrows")
+    assert_true(is_narrowing(&TYPE_I16, &TYPE_I8), "i16 → i8 narrows")
+}
+
+fn test_narrowing_unsigned_downcast() void {
+    assert_true(is_narrowing(&TYPE_U64, &TYPE_U32), "u64 → u32 narrows")
+    assert_true(is_narrowing(&TYPE_U64, &TYPE_U16), "u64 → u16 narrows")
+    assert_true(is_narrowing(&TYPE_U64, &TYPE_U8), "u64 → u8 narrows")
+    assert_true(is_narrowing(&TYPE_U32, &TYPE_U16), "u32 → u16 narrows")
+    assert_true(is_narrowing(&TYPE_U32, &TYPE_U8), "u32 → u8 narrows")
+    assert_true(is_narrowing(&TYPE_U16, &TYPE_U8), "u16 → u8 narrows")
+}
+
+fn test_narrowing_cross_sign() void {
+    // Same-size cross-sign always narrows
+    assert_true(is_narrowing(&TYPE_I32, &TYPE_U32), "i32 → u32 narrows (cross-sign)")
+    assert_true(is_narrowing(&TYPE_I64, &TYPE_U64), "i64 → u64 narrows (cross-sign)")
+    assert_true(is_narrowing(&TYPE_I16, &TYPE_U16), "i16 → u16 narrows (cross-sign)")
+    assert_true(is_narrowing(&TYPE_I8, &TYPE_U8), "i8 → u8 narrows (cross-sign)")
+
+    // Signed → smaller unsigned also narrows
+    assert_true(is_narrowing(&TYPE_I32, &TYPE_U16), "i32 → u16 narrows")
+    assert_true(is_narrowing(&TYPE_I64, &TYPE_U8), "i64 → u8 narrows")
+
+    // Unsigned → same-size signed narrows (u32 → i32)
+    assert_true(is_narrowing(&TYPE_U32, &TYPE_I32), "u32 → i32 narrows (cross-sign)")
+    assert_true(is_narrowing(&TYPE_U16, &TYPE_I16), "u16 → i16 narrows (cross-sign)")
+    assert_true(is_narrowing(&TYPE_U8, &TYPE_I8), "u8 → i8 narrows (cross-sign)")
+}
+
+fn test_narrowing_float() void {
+    // f64 → f32 is lossy
+    assert_true(is_narrowing(&TYPE_F64, &TYPE_F32), "f64 → f32 narrows")
+
+    // Float → int always narrows
+    assert_true(is_narrowing(&TYPE_F64, &TYPE_I32), "f64 → i32 narrows")
+    assert_true(is_narrowing(&TYPE_F64, &TYPE_I64), "f64 → i64 narrows")
+    assert_true(is_narrowing(&TYPE_F32, &TYPE_I32), "f32 → i32 narrows")
+    assert_true(is_narrowing(&TYPE_F32, &TYPE_I8), "f32 → i8 narrows")
+    assert_true(is_narrowing(&TYPE_F64, &TYPE_U8), "f64 → u8 narrows")
+    assert_true(is_narrowing(&TYPE_F32, &TYPE_U64), "f32 → u64 narrows")
+}
+
+fn test_narrowing_int_to_float() void {
+    // i64/u64 → f32: 64 bits > 24-bit mantissa
+    assert_true(is_narrowing(&TYPE_I64, &TYPE_F32), "i64 → f32 narrows (precision)")
+    assert_true(is_narrowing(&TYPE_U64, &TYPE_F32), "u64 → f32 narrows (precision)")
+    assert_true(is_narrowing(&TYPE_I32, &TYPE_F32), "i32 → f32 narrows (precision)")
+    assert_true(is_narrowing(&TYPE_U32, &TYPE_F32), "u32 → f32 narrows (precision)")
+
+    // i64/u64 → f64: 64 bits > 53-bit mantissa
+    assert_true(is_narrowing(&TYPE_I64, &TYPE_F64), "i64 → f64 narrows (precision)")
+    assert_true(is_narrowing(&TYPE_U64, &TYPE_F64), "u64 → f64 narrows (precision)")
+}
+
+fn test_narrowing_int_to_float_safe() void {
+    // i8/u8 → f32: 8 bits <= 24-bit mantissa — safe, not narrowing
+    assert_false(is_narrowing(&TYPE_I8, &TYPE_F32), "i8 → f32 not narrowing")
+    assert_false(is_narrowing(&TYPE_U8, &TYPE_F32), "u8 → f32 not narrowing")
+    assert_false(is_narrowing(&TYPE_I16, &TYPE_F32), "i16 → f32 not narrowing")
+    assert_false(is_narrowing(&TYPE_U16, &TYPE_F32), "u16 → f32 not narrowing")
+
+    // i8..i32/u8..u32 → f64: all ≤ 53-bit mantissa — safe
+    assert_false(is_narrowing(&TYPE_I8, &TYPE_F64), "i8 → f64 not narrowing")
+    assert_false(is_narrowing(&TYPE_I32, &TYPE_F64), "i32 → f64 not narrowing")
+    assert_false(is_narrowing(&TYPE_U32, &TYPE_F64), "u32 → f64 not narrowing")
+}
+
+// ============================================================
+// is_narrowing — negative cases (should NOT be narrowing)
+// ============================================================
+
+fn test_narrowing_same_type() void {
+    assert_false(is_narrowing(&TYPE_I32, &TYPE_I32), "i32 → i32 not narrowing")
+    assert_false(is_narrowing(&TYPE_U64, &TYPE_U64), "u64 → u64 not narrowing")
+    assert_false(is_narrowing(&TYPE_F64, &TYPE_F64), "f64 → f64 not narrowing")
+}
+
+fn test_narrowing_rejects_widening() void {
+    // Valid widenings should not be flagged as narrowing
+    assert_false(is_narrowing(&TYPE_I8, &TYPE_I64), "i8 → i64 not narrowing")
+    assert_false(is_narrowing(&TYPE_U8, &TYPE_U32), "u8 → u32 not narrowing")
+    assert_false(is_narrowing(&TYPE_U8, &TYPE_I16), "u8 → i16 not narrowing")
+    assert_false(is_narrowing(&TYPE_U16, &TYPE_I32), "u16 → i32 not narrowing")
+    assert_false(is_narrowing(&TYPE_F32, &TYPE_F64), "f32 → f64 not narrowing")
+}
+
+fn test_narrowing_non_numeric() void {
+    // Non-numeric types: not narrowing
+    assert_false(is_narrowing(&TYPE_BOOL, &TYPE_I32), "bool → i32 not narrowing")
+    assert_false(is_narrowing(&TYPE_STRING, &TYPE_I64), "string → i64 not narrowing")
+    assert_false(is_narrowing(&TYPE_I32, &TYPE_BOOL), "i32 → bool not narrowing")
+    assert_false(is_narrowing(&TYPE_I32, &TYPE_STRING), "i32 → string not narrowing")
+
+    const void_t = Type.Void
+    assert_false(is_narrowing(&void_t, &TYPE_I32), "void → i32 not narrowing")
+}
+
+// ============================================================
+// is_cross_sign tests
+// ============================================================
+
+fn test_cross_sign() void {
+    // Same-size signed→unsigned is cross-sign
+    assert_true(is_cross_sign(&TYPE_I32, &TYPE_U32), "i32/u32 cross-sign")
+    assert_true(is_cross_sign(&TYPE_I64, &TYPE_U64), "i64/u64 cross-sign")
+    assert_true(is_cross_sign(&TYPE_I8, &TYPE_U8), "i8/u8 cross-sign")
+
+    // Unsigned→signed same-size is cross-sign
+    assert_true(is_cross_sign(&TYPE_U32, &TYPE_I32), "u32/i32 cross-sign")
+    assert_true(is_cross_sign(&TYPE_U16, &TYPE_I16), "u16/i16 cross-sign")
+
+    // Unsigned→larger-signed is NOT cross-sign (it is widening)
+    assert_false(is_cross_sign(&TYPE_U8, &TYPE_I16), "u8/i16 not cross-sign")
+    assert_false(is_cross_sign(&TYPE_U16, &TYPE_I32), "u16/i32 not cross-sign")
+    assert_false(is_cross_sign(&TYPE_U32, &TYPE_I64), "u32/i64 not cross-sign")
+
+    // Same sign is not cross-sign
+    assert_false(is_cross_sign(&TYPE_I32, &TYPE_I64), "i32/i64 not cross-sign")
+    assert_false(is_cross_sign(&TYPE_U8, &TYPE_U32), "u8/u32 not cross-sign")
+
+    // Non-integers
+    assert_false(is_cross_sign(&TYPE_F32, &TYPE_I32), "f32/i32 not cross-sign")
+}
+
+// ============================================================
+// Checker.check_narrowing_conversion — error emission tests
+// ============================================================
+
+fn test_check_no_error_on_widening() void {
+    var c = Checker.new()
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I8, &TYPE_I16)
+    assert_true(c.get_errors().len() == 0, "i8→i16 no error")
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_U8, &TYPE_I32)
+    assert_true(c.get_errors().len() == 0, "u8→i32 no error")
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_F32, &TYPE_F64)
+    assert_true(c.get_errors().len() == 0, "f32→f64 no error")
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_U16, &TYPE_U64)
+    assert_true(c.get_errors().len() == 0, "u16→u64 no error")
+}
+
+fn test_check_no_error_on_same_type() void {
+    var c = Checker.new()
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I32, &TYPE_I32)
+    assert_true(c.get_errors().len() == 0, "i32→i32 no error")
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_F64, &TYPE_F64)
+    assert_true(c.get_errors().len() == 0, "f64→f64 no error")
+}
+
+fn test_check_no_error_on_non_numeric() void {
+    var c = Checker.new()
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_BOOL, &TYPE_I32)
+    assert_true(c.get_errors().len() == 0, "bool→i32 no error (non-numeric)")
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_STRING, &TYPE_U8)
+    assert_true(c.get_errors().len() == 0, "string→u8 no error (non-numeric)")
+}
+
+fn test_check_no_error_on_error_type() void {
+    var c = Checker.new()
+    const err_t = Type.Error
+
+    c.check_narrowing_conversion(dummy_pos(), &err_t, &TYPE_I32)
+    assert_true(c.get_errors().len() == 0, "Error→i32 no error (skip)")
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &err_t)
+    assert_true(c.get_errors().len() == 0, "i64→Error no error (skip)")
+}
+
+fn test_check_error_int_narrowing() void {
+    var c = Checker.new()
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_I32)
+    assert_true(c.get_errors().len() == 1, "i64→i32 emits 1 error")
+
+    var c2 = Checker.new()
+    c2.check_narrowing_conversion(dummy_pos(), &TYPE_I32, &TYPE_I8)
+    assert_true(c2.get_errors().len() == 1, "i32→i8 emits 1 error")
+
+    var c3 = Checker.new()
+    c3.check_narrowing_conversion(dummy_pos(), &TYPE_U64, &TYPE_U8)
+    assert_true(c3.get_errors().len() == 1, "u64→u8 emits 1 error")
+}
+
+fn test_check_error_cross_sign() void {
+    var c = Checker.new()
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I32, &TYPE_U32)
+    const errs = c.get_errors()
+    assert_true(errs.len() == 1, "i32→u32 emits 1 error")
+}
+
+fn test_check_error_cross_sign_message() void {
+    var c = Checker.new()
+
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I32, &TYPE_U32)
+    const errs = c.get_errors()
+    assert_true(errs.len() > 0, "i32→u32 has error")
+    // Error message should contain "sign mismatch"
+    const msg = errs[0]
+    assert_true(contains(msg, "sign mismatch"), "i32→u32 error mentions sign mismatch")
+}
+
+fn test_check_error_float_narrowing() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_F64, &TYPE_F32)
+    assert_true(c.get_errors().len() == 1, "f64→f32 emits 1 error")
+
+    var c2 = Checker.new()
+    c2.check_narrowing_conversion(dummy_pos(), &TYPE_F64, &TYPE_I32)
+    assert_true(c2.get_errors().len() == 1, "f64→i32 emits 1 error")
+}
+
+fn test_check_error_int_to_float_lossy() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_F32)
+    assert_true(c.get_errors().len() == 1, "i64→f32 emits 1 error")
+
+    var c2 = Checker.new()
+    c2.check_narrowing_conversion(dummy_pos(), &TYPE_U64, &TYPE_F64)
+    assert_true(c2.get_errors().len() == 1, "u64→f64 emits 1 error")
+}
+
+fn test_check_error_message_format() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_I32)
+    const errs = c.get_errors()
+    assert_true(errs.len() > 0, "i64→i32 error present")
+    const msg = errs[0]
+    assert_true(contains(msg, "cannot implicitly narrow"), "msg has 'cannot implicitly narrow'")
+    assert_true(contains(msg, "may lose data"), "msg has 'may lose data'")
+    assert_true(contains(msg, "try_into"), "msg suggests try_into")
+    assert_true(contains(msg, "truncate"), "msg suggests truncate")
+    assert_true(contains(msg, "saturate"), "msg suggests saturate")
+}
+
+fn test_check_multiple_errors_accumulate() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_I32)
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_F64, &TYPE_F32)
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I32, &TYPE_U32)
+    assert_true(c.get_errors().len() == 3, "3 narrowing conversions → 3 errors")
+}
+
+// ============================================================
+// Edge cases
+// ============================================================
+
+fn test_byte_u8_same_type_no_narrowing() void {
+    // byte and u8 are aliases — conversions between them should not narrow.
+    assert_false(is_narrowing(&TYPE_BYTE, &TYPE_U8), "byte → u8 not narrowing")
+    assert_false(is_narrowing(&TYPE_U8, &TYPE_BYTE), "u8 → byte not narrowing")
+    // Also verify check_narrowing_conversion doesn't error for byte↔u8
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_BYTE, &TYPE_U8)
+    assert_true(c.get_errors().len() == 0, "byte→u8 checker no error")
+}
+
+fn test_byte_narrowing_detected() void {
+    // byte is u8 alias — narrowing from i64 to byte must error
+    var c1 = Checker.new()
+    c1.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_BYTE)
+    assert_true(c1.get_errors().len() == 1, "i64→byte narrowing detected")
+    // byte→i8 is cross-sign narrowing
+    var c2 = Checker.new()
+    c2.check_narrowing_conversion(dummy_pos(), &TYPE_BYTE, &TYPE_I8)
+    assert_true(c2.get_errors().len() == 1, "byte→i8 cross-sign detected")
+}
+
+fn test_void_and_error_skip() void {
+    const void_t = Type.Void
+    const err_t = Type.Error
+    assert_false(is_narrowing(&void_t, &TYPE_I32), "void → i32 not narrowing")
+    assert_false(is_narrowing(&TYPE_I32, &void_t), "i32 → void not narrowing")
+    assert_false(is_narrowing(&err_t, &TYPE_I32), "Error → i32 not narrowing")
+    assert_false(is_widening(&void_t, &TYPE_I64), "void → i64 not widening")
+    assert_false(is_widening(&err_t, &TYPE_I64), "Error → i64 not widening")
+}
+
+fn test_struct_types_not_numeric() void {
+    // Non-primitive types pass through without error
+    var c = Checker.new()
+    const struct_t = Type.Struct(StructTypeInfo{
+        name: "Point",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+    c.check_narrowing_conversion(dummy_pos(), &struct_t, &TYPE_I32)
+    assert_true(c.get_errors().len() == 0, "struct→i32 no error (non-numeric)")
+}
+
+// ============================================================
+// String contains helper (since velac1 has no stdlib contains)
+// ============================================================
+
+fn contains(haystack: string, needle: string) bool {
+    const h_len = haystack.len()
+    const n_len = needle.len()
+    if n_len > h_len { return false }
+    if n_len == 0 { return true }
+    const limit = h_len - n_len + 1
+    for i in 0..limit {
+        var matched = true
+        for j in 0..n_len {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+                // break not available in velac1 — continue scanning
+            }
+        }
+        if matched {
+            return true
+        }
+    }
+    return false
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+fn main() void {
+    // Bit size
+    test_integer_bit_size()
+    test_float_bit_size()
+
+    // Classification
+    test_signed_unsigned()
+
+    // Widening happy paths
+    test_widening_signed()
+    test_widening_unsigned()
+    test_widening_unsigned_to_signed()
+    test_widening_float()
+    test_widening_byte_alias()
+
+    // Widening negative cases
+    test_widening_same_type()
+    test_widening_rejects_narrowing_cases()
+
+    // Narrowing detection
+    test_narrowing_signed_downcast()
+    test_narrowing_unsigned_downcast()
+    test_narrowing_cross_sign()
+    test_narrowing_float()
+    test_narrowing_int_to_float()
+    test_narrowing_int_to_float_safe()
+
+    // Narrowing negative cases
+    test_narrowing_same_type()
+    test_narrowing_rejects_widening()
+    test_narrowing_non_numeric()
+
+    // Cross-sign predicate
+    test_cross_sign()
+
+    // Checker error emission — happy paths (no error)
+    test_check_no_error_on_widening()
+    test_check_no_error_on_same_type()
+    test_check_no_error_on_non_numeric()
+    test_check_no_error_on_error_type()
+
+    // Checker error emission — error paths
+    test_check_error_int_narrowing()
+    test_check_error_cross_sign()
+    test_check_error_cross_sign_message()
+    test_check_error_float_narrowing()
+    test_check_error_int_to_float_lossy()
+    test_check_error_message_format()
+    test_check_multiple_errors_accumulate()
+
+    // Edge cases
+    test_byte_u8_same_type_no_narrowing()
+    test_byte_narrowing_detected()
+    test_void_and_error_skip()
+    test_struct_types_not_numeric()
+}
