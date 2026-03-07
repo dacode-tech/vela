@@ -149,12 +149,75 @@ Native Code
 - **Hints** map directly to LLVM metadata (e.g., `!prof` for branch weights, `inlinehint`)
 
 ### Debugging the Compiler
-Command to run debugger is like (mind the </dev/null to prevent input blocking):
-```
-cd /Users/mouse/RPM/vela/bootstrap/stage1 && lldb -b -Q -o 'run stdlib0/io/io.vl' -o 'thread backtrace all' -- ./velac1 </dev/null | cat
+
+**Temporary files**: Use `/Users/mouse/RPM/vela/tmp` for scratch files, not `/tmp`.
+
+#### Quick crash diagnosis with lldb
+
+```bash
+cd /Users/mouse/RPM/vela/bootstrap/stage1 && lldb -b -Q \
+  -o 'run path/to/test.vl' \
+  -o 'register read x0 x1 pc lr' \
+  -o 'thread backtrace all' \
+  -- ./velac1 </dev/null | cat
 ```
 
-DO USE /Users/mouse/RPM/vela/tmp for temporary files, not /tmp — the latter is shared with the host OS and can cause permission issues on some platforms.
+The `</dev/null` prevents stdin blocking. The `| cat` disables lldb's pager.
+
+#### Two-stage build verification
+
+Always verify after codegen changes — the self-hosted binary can behave differently from the stage0-built one:
+
+```bash
+export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+cd /Users/mouse/RPM/vela/bootstrap/stage1
+
+# Stage 1: velac0 (Go) → velac1A
+bash build.sh
+
+# Stage 2: velac1A → velac1B (self-host)
+VELA_BOOTSTRAP_STAGE=stage1 VELA_STAGE1_FREEZE_CODEGEN=0 bash build.sh
+
+# Run test suite (tests both compilers)
+cd ../tests && ./run_tests.sh
+```
+
+**Why two stages matter**: velac0 generates `ptr`-typed IR, velac1 generates `i64`-typed IR. These compile to different binary layouts. Code that works in the velac0-built binary may crash in the self-hosted binary if it depends on memory layout (e.g., reading beyond allocation boundaries). A passing stage-1-only build does NOT guarantee correctness.
+
+#### Bisecting regressions
+
+When the self-hosted velac1B crashes but velac1A works:
+
+1. **Save both binaries**: `cp velac1 /path/to/velac1A` before self-host build
+2. **Minimal reproducer**: Progressively strip the test file until you find the minimal crashing input
+3. **Compare generated IR**: Have both compilers process the same source, diff the IR
+   ```bash
+   velac0 -o out_s0.ll -emit llvm-ir src/codegen/expr.vl
+   velac1A src/codegen/expr.vl > out_s1.ll
+   diff <(grep -A20 'define.*function_name' out_s0.ll) \
+        <(grep -A20 'define.*function_name' out_s1.ll)
+   ```
+4. **Crash address decode**: `0x302e30000000` = ASCII `"0.0\0..."` — often means an integer/string value is being used as a pointer. Look for type confusion in the codegen.
+
+#### Common crash patterns
+
+| Symptom | Likely cause |
+|---------|-------------|
+| Crash in `strlen` with large address | i64 value treated as string pointer — type mismatch in codegen |
+| Crash in `strlen` with small address | Null or near-null pointer — uninitialized variable or failed lookup |
+| Works in velac1A, crashes in velac1B | Binary layout difference — runtime code reads beyond allocation (e.g., `__vela_raw_cstr` reading 8 bytes from a 1-byte string constant) |
+| Segfault after parsing, before IR output | Codegen crash — use lldb, or capture partial stdout to find last emitted IR line |
+| `add i64` instead of `string_concat` | `infer_expr_value_kind` returns wrong type — check type propagation in Binary/Ident cases |
+
+#### Test suite
+
+```bash
+cd /Users/mouse/RPM/vela/bootstrap/tests
+export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+./run_tests.sh          # runs all 40 tests: stage0 (velac0+velac1) + stage1 (velac1)
+```
+
+Tests use `// EXPECT: <line>` comments for expected output. The runner extracts these, compiles/links/runs, and diffs actual vs expected.
 
 
 ---

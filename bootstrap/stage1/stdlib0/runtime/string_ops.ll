@@ -132,6 +132,11 @@ try_direct:
     ; First try using raw directly as a C string — check if first byte is printable
     %fb_ptr = getelementptr i8, ptr %raw, i64 0
     %fb = load i8, ptr %fb_ptr
+    ; If first byte is null, this is a valid empty C string — return empty
+    %fb_is_null = icmp eq i8 %fb, 0
+    br i1 %fb_is_null, label %ret_empty, label %check_printable
+
+check_printable:
     %fb_i32 = zext i8 %fb to i32
     %fb_printable = icmp sge i32 %fb_i32, 32
     %fb_ascii = icmp sle i32 %fb_i32, 126

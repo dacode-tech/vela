@@ -940,3 +940,76 @@ Implement the minimal standard library and runtime support:
 5. **Should velac0 do any optimization?**
    → **No.** Emit straightforward IR and let LLVM's optimization passes handle it.
    velac0 should be simple and correct, not clever.
+
+---
+
+## Debugging the Bootstrap Compilers
+
+### Test Suite
+
+The test suite lives in `bootstrap/tests/` with 25 test files and a bash runner:
+
+```bash
+cd bootstrap/tests
+export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+./run_tests.sh
+```
+
+- **stage0/** (t001–t015): Core language features — arithmetic, booleans, strings, control flow, functions, recursion
+- **stage1/** (t101–t110): Extended features — string concat, interpolation, complex algorithms, bitwise ops
+
+Each test uses `// EXPECT: <line>` comments to define expected stdout. The runner compiles, links with runtime objects, runs the binary, and diffs output.
+
+### Two-Stage Build Verification
+
+**Critical**: Always test with a two-stage build after codegen changes. The self-hosted binary can crash on inputs the stage0-built binary handles fine.
+
+```bash
+export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+cd bootstrap/stage1
+
+# Stage 1: velac0 → velac1 (compiled by Go bootstrap)
+bash build.sh
+
+# Stage 2: velac1 → velac1 (self-hosted — compiled by stage 1 output)
+VELA_BOOTSTRAP_STAGE=stage1 VELA_STAGE1_FREEZE_CODEGEN=0 bash build.sh
+
+# Run tests with the self-hosted binary
+cd ../tests && ./run_tests.sh
+```
+
+**Why this matters**: velac0 emits `ptr`-typed LLVM IR; velac1 emits `i64`-typed IR with explicit casts. LLVM compiles these to different binary layouts. Runtime code that reads beyond allocation boundaries (e.g., probing whether a pointer is a C string or boxed object) may work in one layout and crash in another.
+
+### Crash Diagnosis with lldb
+
+```bash
+cd bootstrap/stage1 && lldb -b -Q \
+  -o 'run path/to/test.vl' \
+  -o 'register read x0 x1 pc lr' \
+  -o 'thread backtrace all' \
+  -- ./velac1 </dev/null | cat
+```
+
+- `</dev/null` prevents stdin blocking
+- `| cat` disables lldb's pager
+- velac1 has no debug symbols, so backtraces may show only 1 frame
+
+### Bisecting Self-Host Regressions
+
+When velac1B (self-hosted) crashes but velac1A (stage0-compiled) works:
+
+1. **Save both**: `cp velac1 tmp/velac1A` before the self-host build
+2. **Minimal reproducer**: Strip the failing test to the smallest crashing input
+3. **Compare IR**: Both compilers process the same source → diff the output
+4. **Capture partial output**: `velac1B test.vl > partial.ll 2>/dev/null` — the last lines show where codegen stopped before the crash
+5. **Decode crash addresses**: Large hex values in `strlen` crashes often mean an integer is being used as a pointer (type confusion)
+
+### Known Pitfalls
+
+| Issue | Description |
+|-------|-------------|
+| Empty string `""` | `__vela_raw_cstr` probes first byte; null byte must be treated as valid empty C string, not a boxed object indicator |
+| `print_i64` has no newline | `print_i64(42)` outputs `42` with no trailing `\n`; test EXPECT lines must account for this |
+| `{` in string literals | Triggers interpolation parsing; use string concat or raw strings to include literal braces |
+| Expression interpolation in velac0 | `"{a + b}"` doesn't evaluate expressions — use a temp variable |
+| Variable shadowing | velac1 alloca's at function level; inner-scope redeclaration causes LLVM "does not dominate" errors |
