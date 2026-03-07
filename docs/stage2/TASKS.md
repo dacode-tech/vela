@@ -44,15 +44,15 @@
 ## M2 — Memory Safety
 
 ### Stream A: Core Safety Analysis
-- [ ] `m2-bounds` — checker/bounds.vl — bounds check analysis (DEC-028) `[opus]`
-- [ ] `m2-overflow` — checker/overflow.vl — integer overflow analysis (DEC-029) `[opus]`
-- [ ] `m2-init` — checker/init.vl — definite initialization analysis (DEC-031) `[opus]`
-- [ ] `m2-narrowing` — checker/narrowing.vl — integer narrowing rules (DEC-033) `[opus]`
-- [ ] `m2-precedence` — parser/checker precedence enforcement (DEC-032) `[gpt-5.4]`
+- [x] `m2-bounds` — checker/bounds.vl — bounds check analysis (DEC-028) `[opus]`
+- [x] `m2-overflow` — checker/overflow.vl — integer overflow analysis (DEC-029) `[opus]`
+- [x] `m2-init` — checker/init.vl — definite initialization analysis (DEC-031) `[opus]`
+- [x] `m2-narrowing` — checker/narrowing.vl — integer narrowing rules (DEC-033) `[opus]`
+- [x] `m2-precedence` — parser/checker precedence enforcement (DEC-032) `[gpt-5.4]`
 - [ ] `m2-encoding` — types/encoding.vl — string encoding profiles, UTF-8 validation, bytes↔string (DEC-127) `[opus]`
 
 ### Stream B: Arena & Memory Types
-- [ ] `m2-arena-core` — types + checker arena support (DEC arena design) `[opus]`
+- [x] `m2-arena-core` — types + checker arena support (DEC arena design) `[opus]`
 - [ ] `m2-arena-bump` — runtime bump allocator + tests `[gpt-5.4]`
 - [ ] `m2-secret` — types/secret.vl + checker support (DEC-030) `[opus]`
 - [ ] `m2-escape` — mir/escape_analysis.vl + tests `[opus]` *(depends M3-partial)*
