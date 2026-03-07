@@ -145,11 +145,6 @@ pub struct Checker {
         }
     }
 
-    // Pass 2 stubs — full implementation in checker/decl.vl
-    fn check_fn_decl(self: &mut Checker, d: &FnDecl) void {}
-    fn check_impl_decl(self: &mut Checker, d: &ImplDecl) void {}
-    fn check_test_decl(self: &mut Checker, d: &TestDecl) void {}
-
     // ============================================================
     // Registration (Pass 1)
     // ============================================================

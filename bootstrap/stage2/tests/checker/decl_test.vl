@@ -1,0 +1,36 @@
+struct Point {
+    x: i32
+    y: i32
+}
+
+enum Color {
+    Red
+    Green
+    Blue
+}
+
+trait Describable {
+    fn describe(self: &Describable) string
+}
+
+impl Describable for Point {
+    fn describe(self: &Point) string {
+        return "point"
+    }
+}
+
+fn add(a: i32, b: i32) i32 {
+    return a + b
+}
+
+fn use_point(p: Point) i32 {
+    return p.x
+}
+
+test "basic test" {
+    const x = 42
+}
+
+fn main() void {
+    add(1, 2)
+}

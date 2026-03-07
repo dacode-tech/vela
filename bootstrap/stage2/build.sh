@@ -69,6 +69,8 @@ STAGE2_SOURCES=(
     "types/display"
     "checker/checker"
     "checker/resolve"
+    "checker/decl"
+    "checker/expr"
     "codegen/codegen"
     "main"
 )
