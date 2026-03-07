@@ -25,8 +25,8 @@
 
 ### Stream A: Parser Completion
 - [x] `m1-parser-decl` — parser/decl.vl + tests `[gpt-5.4]`
-- [ ] `m1-parser-stmt` — parser/stmt.vl + tests `[gpt-5.4]`
-- [ ] `m1-parser-expr` — parser/expr.vl + tests `[gpt-5.4]`
+- [x] `m1-parser-stmt` — parser/stmt.vl + tests `[gpt-5.4]`
+- [x] `m1-parser-expr` — parser/expr.vl + tests `[gpt-5.4]`
 - [ ] `m1-parser-type` — parser/type_expr.vl + tests `[gpt-5.4]`
 - [ ] `m1-parser-pattern` — parser/pattern.vl + tests `[gpt-5.4]`
 
@@ -151,8 +151,8 @@
 
 | Milestone | Tasks | Status |
 |-----------|-------|--------|
-| M0 | 11 | ⬜ Not started |
-| M1 | 12 | ⬜ Not started |
+| M0 | 11 | ✅ Complete |
+| M1 | 12 | 🔄 In progress (5/12 done) |
 | M2 | 7 | ⬜ Not started |
 | M3 | 6 | ⬜ Not started |
 | M4 | 5 | ⬜ Not started |
