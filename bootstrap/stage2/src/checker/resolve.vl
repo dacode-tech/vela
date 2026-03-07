@@ -1,0 +1,101 @@
+// checker/resolve.vl — Type resolution: TypeExpr → Type
+// Resolves type expressions from the AST into checked Type values.
+// Uses str_eq() for all string comparisons (velac1 == is pointer equality).
+
+use token { Pos }
+use ast {
+    TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr,
+    ArrayTypeExpr, FuncTypeExpr,
+}
+use types {
+    Type, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
+    FuncTypeInfo, GenericInstInfo,
+    str_eq,
+    TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
+    TYPE_U8, TYPE_U16, TYPE_U32, TYPE_U64,
+    TYPE_F32, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_BYTE, TYPE_VOID,
+}
+use checker { Checker }
+
+impl Checker {
+
+    fn resolve_type(self: &mut Checker, te: &TypeExpr) Type {
+        match te {
+            TypeExpr.Named(n) => {
+                return self.resolve_builtin_or_named(n.name, n.pos)
+            }
+            TypeExpr.Generic(g) => {
+                var args = List<Type>.new()
+                for a in g.type_args {
+                    args.push(self.resolve_type(&a))
+                }
+                return Type.GenericInst(GenericInstInfo{ name: g.name, args: args })
+            }
+            TypeExpr.Ref(r) => {
+                const elem = self.resolve_type(&r.elem)
+                return Type.Ref(RefTypeInfo{ mutable: r.mutable, elem: elem })
+            }
+            TypeExpr.Slice(s) => {
+                const elem = self.resolve_type(&s.elem)
+                return Type.Slice(SliceTypeInfo{ elem: elem })
+            }
+            TypeExpr.Array(a) => {
+                const elem = self.resolve_type(&a.elem)
+                return Type.Array(ArrayTypeInfo{ size: 0, elem: elem })
+            }
+            TypeExpr.Func(f) => {
+                var params = List<Type>.new()
+                for p in f.params {
+                    params.push(self.resolve_type(&p))
+                }
+                const ret = self.resolve_type(&f.ret)
+                return Type.Func(FuncTypeInfo{
+                    name: "",
+                    params: params,
+                    ret: ret,
+                    type_params: List<string>.new(),
+                    effects: List<string>.new(),
+                })
+            }
+            TypeExpr.Infer => {
+                return TYPE_VOID
+            }
+        }
+    }
+
+    fn resolve_builtin_or_named(self: &mut Checker, name: string, pos: Pos) Type {
+        // Check builtins using content-equal comparison (not pointer ==)
+        if str_eq(name, "i8") { return TYPE_I8 }
+        if str_eq(name, "i16") { return TYPE_I16 }
+        if str_eq(name, "i32") { return TYPE_I32 }
+        if str_eq(name, "i64") { return TYPE_I64 }
+        if str_eq(name, "u8") { return TYPE_U8 }
+        if str_eq(name, "u16") { return TYPE_U16 }
+        if str_eq(name, "u32") { return TYPE_U32 }
+        if str_eq(name, "u64") { return TYPE_U64 }
+        if str_eq(name, "f32") { return TYPE_F32 }
+        if str_eq(name, "f64") { return TYPE_F64 }
+        if str_eq(name, "bool") { return TYPE_BOOL }
+        if str_eq(name, "string") { return TYPE_STRING }
+        if str_eq(name, "byte") { return TYPE_BYTE }
+        if str_eq(name, "void") { return TYPE_VOID }
+        if str_eq(name, "Self") { return TYPE_VOID }
+
+        // Check type aliases
+        const alias = self.type_aliases.get(name)
+        match alias {
+            Option.Some(t) => { return t }
+            Option.None => {}
+        }
+
+        // Check registered types
+        const found = self.types.get(name)
+        match found {
+            Option.Some(t) => { return t }
+            Option.None => {
+                self.error(pos, "unknown type '{name}'")
+                return Type.Error
+            }
+        }
+    }
+}

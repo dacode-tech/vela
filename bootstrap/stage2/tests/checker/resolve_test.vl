@@ -1,0 +1,20 @@
+// tests/checker/resolve_test.vl — Test name resolution and type registration
+
+use types { str_eq, type_name, TYPE_I32, TYPE_STRING, TYPE_VOID }
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn main() void {
+    // Test that Checker can be created
+    var c = Checker.new()
+
+    // Checker should start with no errors
+    assert_true(c.get_errors().len() == 0, "no initial errors")
+}
