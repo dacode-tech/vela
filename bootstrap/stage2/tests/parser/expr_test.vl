@@ -1,0 +1,65 @@
+fn test_literals() void {
+    const a = 42
+    const b = 3.14
+    const c = "hello"
+    const d = "raw\\n"
+    const e = true
+    const f = false
+    const g: i32 = undefined
+}
+
+fn test_binary_ops() void {
+    const a = 1 + 2
+    const b = 3 * 4 - 1
+    const c = x and y or z
+    const d = a == b
+    const e = a | b ^ c & d
+    const f = x << 2
+    const g = a +% b
+    const h = a -| b
+    const i = a *% b
+}
+
+fn test_unary() void {
+    const a = -x
+    const b = not flag
+    const c = ~bits
+    const d = &value
+    const e = &mut value
+    const f = *ptr
+}
+
+fn test_postfix() void {
+    foo()
+    obj.method()
+    arr[0]
+    result ?? 0
+    result ?? {
+        return default
+    }
+    foo(...items)
+    List<i32>.new()
+}
+
+fn test_compound_literals() void {
+    const arr = [1, 2, 3]
+    const p = Point{ x: 1, y: 2 }
+    const q = Config{ ...defaults, name: "test" }
+}
+
+fn test_if_match() void {
+    const x = if cond { 1 } else { 2 }
+    const y = match value {
+        1 => handle_one()
+        _ => handle_other()
+    }
+}
+
+fn test_closure() void {
+    const f = |x: i32| x + 1
+}
+
+fn test_range() void {
+    const a = 0..10
+    const b = 0..=9
+}

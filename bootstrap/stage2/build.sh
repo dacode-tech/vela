@@ -137,6 +137,18 @@ for mod in "${RUNTIME_MODULES[@]}"; do
     fi
 done
 
+EXTRA_RUNTIME_LL=(
+    "${STAGE2_DIR}/runtime/token_list_shims.ll"
+)
+
+for ll_file in "${EXTRA_RUNTIME_LL[@]}"; do
+    if [ -f "${ll_file}" ]; then
+        RUNTIME_LL_FILES+=("${ll_file}")
+    else
+        echo "  warning: runtime module not found: ${ll_file}"
+    fi
+done
+
 echo "  found ${#RUNTIME_LL_FILES[@]} runtime modules"
 
 # ============================================================
@@ -177,16 +189,12 @@ for ll in "${LL_FILES[@]}"; do
     # Get functions defined in this file
     DEFINED=$(grep -oE '@[a-zA-Z0-9_.]+' <(grep '^define ' "${ll}" 2>/dev/null) 2>/dev/null | sort -u || true)
 
-    # Use a unique temp file to avoid clobbering or partial truncation during rewrites.
-    TEMP=$(mktemp "${BUILD_DIR}/inject.XXXXXX")
-    cp "${ll}" "${TEMP}"
-
     # Find the first 'define' or global line to insert before.
-    INSERT_LINE=$(grep -nE '^(define |@)' "${TEMP}" | head -1 | cut -d: -f1 || true)
+    INSERT_LINE=$(grep -nE '^(define |@)' "${ll}" | head -1 | cut -d: -f1 || true)
 
     if [ -n "${INSERT_LINE}" ]; then
         # Collect all symbols already in this file (defined or declared)
-        ALL_EXISTING=$(grep -oE '@[a-zA-Z0-9_.]+' "${TEMP}" 2>/dev/null | sort -u || true)
+        ALL_EXISTING=$(grep -oE '@[a-zA-Z0-9_.]+' "${ll}" 2>/dev/null | sort -u || true)
 
         # Build declarations to inject (functions NOT already in this file)
         INJECT=""
@@ -201,17 +209,18 @@ for ll in "${LL_FILES[@]}"; do
         done < "${MANIFEST}"
 
         if [ -n "${INJECT}" ]; then
+            OUT="${ll}.inject"
+            rm -f "${OUT}"
             {
-                head -n $((INSERT_LINE - 1)) "${TEMP}"
+                head -n $((INSERT_LINE - 1)) "${ll}"
                 echo ""
                 echo "; --- cross-module declarations ---"
                 printf '%s' "${INJECT}"
-                tail -n +"${INSERT_LINE}" "${TEMP}"
-            } > "${ll}"
+                tail -n +"${INSERT_LINE}" "${ll}"
+            } > "${OUT}"
+            mv "${OUT}" "${ll}"
         fi
     fi
-
-    rm -f "${TEMP}"
 
     # Post-process: remove declare lines for functions that are defined in the same file
     # velac1 emits forward declarations that conflict with linkonce_odr definitions in LLVM 22+

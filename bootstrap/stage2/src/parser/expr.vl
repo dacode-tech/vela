@@ -1,24 +1,32 @@
-// parser/expr.vl — Expression parsing for velac2 (precedence climbing)
-// M0 baseline: literals, idents, binary ops, unary, field access, calls.
-// M1 adds: if/match/block exprs, closures, struct/array literals,
-// index, slice, range, propagate, fallback operators.
+// parser/expr.vl — Parse expressions for Vela Subset 1.
 
 use token { Token, TokenKind, Pos, token_name }
 use ast {
-    Expr, IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
-    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, TypeExpr,
+    Expr, TypeExpr, Block, Stmt,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, RangeExpr,
+    ClosureExpr, ClosureParam, SpreadExpr, FieldInit,
 }
 use parser { Parser }
 
-impl Parser {
+fn __list_token_kind_at(tokens: List<Token>, i: u64) TokenKind
+fn __token_list_len(tokens: List<Token>) u64
 
+impl Parser {
     fn parse_expr(self: &mut Parser) Expr {
         return self.parse_or_expr()
     }
 
+    pub fn parse_interpolation_expr(self: &mut Parser) Expr {
+        self.skip_newlines()
+        return self.parse_expr()
+    }
+
     fn parse_or_expr(self: &mut Parser) Expr {
         var left = self.parse_and_expr()
-        for self.check(TokenKind.KwOr) {
+        while self.check(TokenKind.KwOr) {
             const op_pos = self.advance_pos()
             const right = self.parse_and_expr()
             left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.KwOr, op_pos: op_pos, right: right })
@@ -28,7 +36,7 @@ impl Parser {
 
     fn parse_and_expr(self: &mut Parser) Expr {
         var left = self.parse_comparison()
-        for self.check(TokenKind.KwAnd) {
+        while self.check(TokenKind.KwAnd) {
             const op_pos = self.advance_pos()
             const right = self.parse_comparison()
             left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.KwAnd, op_pos: op_pos, right: right })
@@ -37,32 +45,82 @@ impl Parser {
     }
 
     fn parse_comparison(self: &mut Parser) Expr {
-        var left = self.parse_addition()
-        if self.check(TokenKind.Eq) or self.check(TokenKind.NotEq)
-            or self.check(TokenKind.Lt) or self.check(TokenKind.Gt)
-            or self.check(TokenKind.LtEq) or self.check(TokenKind.GtEq) {
+        const left = self.parse_bit_or()
+        if self.check(TokenKind.Eq) or self.check(TokenKind.NotEq) or self.check(TokenKind.Lt) or self.check(TokenKind.Gt) or self.check(TokenKind.LtEq) or self.check(TokenKind.GtEq) {
             const op = self.cur_kind()
             const op_pos = self.advance_pos()
-            const right = self.parse_addition()
+            const right = self.parse_bit_or()
+            return Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_bit_or(self: &mut Parser) Expr {
+        var left = self.parse_bit_xor()
+        while self.check(TokenKind.Pipe) {
+            const op_pos = self.advance_pos()
+            const right = self.parse_bit_xor()
+            left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.Pipe, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_bit_xor(self: &mut Parser) Expr {
+        var left = self.parse_bit_and()
+        while self.check(TokenKind.Caret) {
+            const op_pos = self.advance_pos()
+            const right = self.parse_bit_and()
+            left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.Caret, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_bit_and(self: &mut Parser) Expr {
+        var left = self.parse_shift()
+        while self.check(TokenKind.Amp) {
+            const op_pos = self.advance_pos()
+            const right = self.parse_shift()
+            left = Expr.Binary(BinaryExpr{ left: left, op: TokenKind.Amp, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_shift(self: &mut Parser) Expr {
+        var left = self.parse_range_expr()
+        while self.check(TokenKind.Shl) or self.check(TokenKind.Shr) {
+            const op = self.cur_kind()
+            const op_pos = self.advance_pos()
+            const right = self.parse_range_expr()
             left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
         }
         return left
     }
 
-    fn parse_addition(self: &mut Parser) Expr {
-        var left = self.parse_multiplication()
-        for self.check(TokenKind.Plus) or self.check(TokenKind.Minus) {
+    fn parse_range_expr(self: &mut Parser) Expr {
+        const left = self.parse_add_sub()
+        if self.check(TokenKind.DotDot) or self.check(TokenKind.DotDotEq) {
+            const inclusive = self.check(TokenKind.DotDotEq)
+            const pos = self.advance_pos()
+            const right = self.parse_add_sub()
+            return Expr.Range(RangeExpr{ start: left, pos: pos, inclusive: inclusive, end: right })
+        }
+        return left
+    }
+
+    fn parse_add_sub(self: &mut Parser) Expr {
+        var left = self.parse_mul_div()
+        while self.check(TokenKind.Plus) or self.check(TokenKind.Minus) or self.check(TokenKind.PlusPercent) or self.check(TokenKind.MinusPercent) or self.check(TokenKind.PlusPipe) or self.check(TokenKind.MinusPipe) {
             const op = self.cur_kind()
             const op_pos = self.advance_pos()
-            const right = self.parse_multiplication()
+            const right = self.parse_mul_div()
             left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
         }
         return left
     }
 
-    fn parse_multiplication(self: &mut Parser) Expr {
+    fn parse_mul_div(self: &mut Parser) Expr {
         var left = self.parse_unary()
-        for self.check(TokenKind.Star) or self.check(TokenKind.Slash) or self.check(TokenKind.Percent) {
+        while self.check(TokenKind.Star) or self.check(TokenKind.Slash) or self.check(TokenKind.Percent) or self.check(TokenKind.StarPercent) or self.check(TokenKind.StarPipe) {
             const op = self.cur_kind()
             const op_pos = self.advance_pos()
             const right = self.parse_unary()
@@ -72,78 +130,480 @@ impl Parser {
     }
 
     fn parse_unary(self: &mut Parser) Expr {
-        if self.check(TokenKind.Minus) or self.check(TokenKind.KwNot) or self.check(TokenKind.Tilde) {
-            const op = self.cur_kind()
+        if self.check(TokenKind.Minus) {
             const op_pos = self.advance_pos()
-            const x = self.parse_unary()
-            return Expr.Unary(UnaryExpr{ op: op, op_pos: op_pos, x: x })
+            return Expr.Unary(UnaryExpr{ op: TokenKind.Minus, op_pos: op_pos, x: self.parse_unary() })
+        }
+        if self.check(TokenKind.KwNot) {
+            const op_pos = self.advance_pos()
+            return Expr.Unary(UnaryExpr{ op: TokenKind.KwNot, op_pos: op_pos, x: self.parse_unary() })
+        }
+        if self.check(TokenKind.Tilde) {
+            const op_pos = self.advance_pos()
+            return Expr.Unary(UnaryExpr{ op: TokenKind.Tilde, op_pos: op_pos, x: self.parse_unary() })
+        }
+        if self.check(TokenKind.Amp) {
+            const op_pos = self.advance_pos()
+            var is_mut = false
+            if self.check(TokenKind.KwMut) {
+                self.advance()
+                is_mut = true
+            }
+            return Expr.Unary(UnaryExpr{ op: TokenKind.Amp, op_pos: op_pos, x: self.parse_unary(), is_mut: is_mut })
+        }
+        if self.check(TokenKind.Star) {
+            const op_pos = self.advance_pos()
+            return Expr.Unary(UnaryExpr{ op: TokenKind.Star, op_pos: op_pos, x: self.parse_unary() })
         }
         return self.parse_postfix()
     }
 
     fn parse_postfix(self: &mut Parser) Expr {
         var expr = self.parse_primary()
-        for true {
+        var steps: u64 = 0
+        while true {
+            if steps >= 4096 {
+                self.error(self.cur_pos(), "postfix parser exceeded step budget")
+                break
+            }
             if self.check(TokenKind.Dot) {
-                const dot_pos = self.advance_pos()
+                const dot = self.advance_pos()
                 const field = self.expect_lexeme(TokenKind.Ident)
-                expr = Expr.Field(FieldExpr{ x: expr, field: field, dot_pos: dot_pos })
+                expr = Expr.Field(FieldExpr{ x: expr, field: field, dot_pos: dot })
             } else if self.check(TokenKind.LParen) {
                 const lp = self.advance_pos()
                 var args = List<Expr>.new()
-                for not self.check(TokenKind.RParen) and not self.at_end() {
+                self.skip_newlines()
+                var arg_steps: u64 = 0
+                while not self.check(TokenKind.RParen) and not self.at_end() {
+                    if arg_steps >= 2048 {
+                        self.error(self.cur_pos(), "call argument parser exceeded step budget")
+                        break
+                    }
                     if args.len() > 0 {
                         self.expect(TokenKind.Comma)
+                        self.skip_newlines()
+                        if self.check(TokenKind.RParen) {
+                            break
+                        }
                     }
                     args.push(self.parse_expr())
+                    self.skip_newlines()
+                    arg_steps += 1
                 }
                 const rp = self.expect_pos(TokenKind.RParen)
-                expr = Expr.Call(CallExpr{
-                    func: expr, lp_pos: lp, args: args, rp_pos: rp,
-                    type_args: List<TypeExpr>.new(),
-                })
+                expr = Expr.Call(CallExpr{ func: expr, lp_pos: lp, args: args, rp_pos: rp, type_args: List<TypeExpr>.new() })
+            } else if self.check(TokenKind.LBracket) {
+                const lb = self.advance_pos()
+                const index = self.parse_expr()
+                const rb = self.expect_pos(TokenKind.RBracket)
+                expr = Expr.Index(IndexExpr{ x: expr, lb_pos: lb, index: index, rb_pos: rb })
+            } else if self.check(TokenKind.Question2) {
+                const q_pos = self.advance_pos()
+                if self.check(TokenKind.Newline) or self.check(TokenKind.RBrace) or self.check(TokenKind.RParen) or self.check(TokenKind.RBracket) or self.check(TokenKind.Comma) or self.check(TokenKind.EOF) {
+                    expr = Expr.Propagate(PropagateExpr{ x: expr, pos: q_pos })
+                } else if self.check(TokenKind.LBrace) {
+                    const blk = self.parse_block()
+                    expr = Expr.Fallback(FallbackExpr{ x: expr, op_pos: q_pos, is_or: false, default: Expr.Block(blk) })
+                } else {
+                    // parse_unary() binds ?? fallback tightly (postfix level)
+                    expr = Expr.Fallback(FallbackExpr{ x: expr, op_pos: q_pos, is_or: false, default: self.parse_unary() })
+                }
             } else {
                 break
             }
+            steps += 1
         }
         return expr
     }
 
     fn parse_primary(self: &mut Parser) Expr {
+        const pos = self.cur_pos()
         if self.check(TokenKind.IntLit) {
-            const t = self.advance()
-            return Expr.IntLit(IntLitExpr{ value: t.lexeme, pos: t.pos })
+            return Expr.IntLit(IntLitExpr{ value: self.advance_lexeme(), pos: pos })
         }
         if self.check(TokenKind.FloatLit) {
-            const t = self.advance()
-            return Expr.FloatLit(FloatLitExpr{ value: t.lexeme, pos: t.pos })
+            return Expr.FloatLit(FloatLitExpr{ value: self.advance_lexeme(), pos: pos })
         }
         if self.check(TokenKind.StringLit) {
-            const t = self.advance()
-            return Expr.StringLit(StringLitExpr{ value: t.lexeme, pos: t.pos, raw: false, multiline: false })
+            return Expr.StringLit(StringLitExpr{ value: self.advance_lexeme(), pos: pos, raw: false, multiline: false })
+        }
+        if self.check(TokenKind.RawStringLit) {
+            return Expr.StringLit(StringLitExpr{ value: self.advance_lexeme(), pos: pos, raw: true, multiline: false })
+        }
+        if self.check(TokenKind.MultiLineStringLit) {
+            return Expr.StringLit(StringLitExpr{ value: self.advance_lexeme(), pos: pos, raw: false, multiline: true })
+        }
+        if self.check(TokenKind.MultiLineRawStringLit) {
+            return Expr.StringLit(StringLitExpr{ value: self.advance_lexeme(), pos: pos, raw: true, multiline: true })
         }
         if self.check(TokenKind.KwTrue) {
-            const t = self.advance()
-            return Expr.BoolLit(BoolLitExpr{ value: true, pos: t.pos })
+            self.advance()
+            return Expr.BoolLit(BoolLitExpr{ value: true, pos: pos })
         }
         if self.check(TokenKind.KwFalse) {
-            const t = self.advance()
-            return Expr.BoolLit(BoolLitExpr{ value: false, pos: t.pos })
+            self.advance()
+            return Expr.BoolLit(BoolLitExpr{ value: false, pos: pos })
+        }
+        if self.check(TokenKind.KwUndefined) {
+            self.advance()
+            return Expr.Ident(IdentExpr{ name: "undefined", pos: pos })
+        }
+        if self.check(TokenKind.KwSelf) {
+            self.advance()
+            return Expr.Ident(IdentExpr{ name: "self", pos: pos })
         }
         if self.check(TokenKind.Ident) {
-            const t = self.advance()
-            return Expr.Ident(IdentExpr{ name: t.lexeme, pos: t.pos })
+            const name = self.advance_lexeme()
+            self.maybe_consume_expr_type_args(name)
+            if self.check(TokenKind.LBrace) and self.looks_like_struct_literal_body() {
+                return self.parse_struct_literal(name, pos)
+            }
+            return Expr.Ident(IdentExpr{ name: name, pos: pos })
         }
         if self.check(TokenKind.LParen) {
             self.advance()
+            self.skip_newlines()
             const inner = self.parse_expr()
+            self.skip_newlines()
             self.expect(TokenKind.RParen)
             return inner
         }
-        self.error(self.cur_pos(), "expected expression, got {token_name(self.cur_kind())}")
-        const pos = self.cur_pos()
-        self.advance()
-        return Expr.IntLit(IntLitExpr{ value: "0", pos: pos })
+        if self.check(TokenKind.LBracket) {
+            return self.parse_array_literal()
+        }
+        if self.check(TokenKind.KwIf) {
+            return self.parse_if_expr()
+        }
+        if self.check(TokenKind.KwMatch) {
+            return self.parse_match_expr()
+        }
+        if self.check(TokenKind.Pipe) {
+            return self.parse_closure()
+        }
+        if self.check(TokenKind.DotDotDot) {
+            const spread_pos = self.advance_pos()
+            return Expr.Spread(SpreadExpr{ pos: spread_pos, x: self.parse_expr() })
+        }
+        self.error(pos, "expected expression, got {token_name(self.cur_kind())}")
+        if not self.at_end() {
+            self.advance()
+        }
+        return Expr.Ident(IdentExpr{ name: "<error>", pos: pos })
     }
 
+    fn is_type_like_name(self: &Parser, name: string) bool {
+        if name.len() == 0 {
+            return false
+        }
+        const c0 = name.byte_at(0)
+        if c0 >= 65 and c0 <= 90 {
+            return true
+        }
+        // Check for "string" (the only lowercase type name)
+        if name.len() != 6 {
+            return false
+        }
+        return name.byte_at(0) == 115 and name.byte_at(1) == 116 and name.byte_at(2) == 114 and name.byte_at(3) == 105 and name.byte_at(4) == 110 and name.byte_at(5) == 103
+    }
+
+    fn looks_like_struct_literal_body(self: &mut Parser) bool {
+        const toks_len = __token_list_len(self.tokens)
+        var i = self.pos + 1
+        var steps: u64 = 0
+        while i < toks_len and self.token_kind_at(i) == TokenKind.Newline {
+            if steps >= 256 {
+                return false
+            }
+            i += 1
+            steps += 1
+        }
+        if i >= toks_len {
+            return false
+        }
+        const k0 = self.token_kind_at(i)
+        if k0 == TokenKind.DotDotDot {
+            return true
+        }
+        if k0 == TokenKind.Ident {
+            var j = i + 1
+            steps = 0
+            while j < toks_len and self.token_kind_at(j) == TokenKind.Newline {
+                if steps >= 256 {
+                    return false
+                }
+                j += 1
+                steps += 1
+            }
+            if j < toks_len and self.token_kind_at(j) == TokenKind.Colon {
+                return true
+            }
+        }
+        return false
+    }
+
+    fn maybe_consume_expr_type_args(self: &mut Parser, _name: string) void {
+        if not self.check(TokenKind.Lt) {
+            return
+        }
+        const toks_len = __token_list_len(self.tokens)
+        var probe = self.pos
+        var depth: u64 = 0
+        var should_consume = false
+        var steps: u64 = 0
+        while probe < toks_len {
+            if steps >= 1024 {
+                break
+            }
+            const k = self.token_kind_at(probe)
+            if k == TokenKind.Lt {
+                depth += 1
+                probe += 1
+            } else if k == TokenKind.Gt {
+                if depth == 0 {
+                    break
+                }
+                depth -= 1
+                probe += 1
+                if depth == 0 {
+                    const next = self.token_kind_at(probe)
+                    if next == TokenKind.Dot or next == TokenKind.LParen or next == TokenKind.LBrace {
+                        should_consume = true
+                    }
+                    break
+                }
+            } else if k == TokenKind.Shr {
+                if depth == 0 {
+                    break
+                }
+                if depth >= 2 {
+                    depth -= 2
+                } else {
+                    depth = 0
+                }
+                probe += 1
+                if depth == 0 {
+                    const next = self.token_kind_at(probe)
+                    if next == TokenKind.Dot or next == TokenKind.LParen or next == TokenKind.LBrace {
+                        should_consume = true
+                    }
+                    break
+                }
+            } else if k == TokenKind.Newline or k == TokenKind.EOF {
+                break
+            } else {
+                probe += 1
+            }
+            steps += 1
+        }
+        if not should_consume {
+            return
+        }
+
+        depth = 0
+        steps = 0
+        while not self.at_end() {
+            if steps >= 1024 {
+                self.error(self.cur_pos(), "expression type argument parser exceeded step budget")
+                break
+            }
+            if self.check(TokenKind.Lt) {
+                depth += 1
+                self.advance()
+            } else if self.check(TokenKind.Gt) {
+                if depth == 0 {
+                    break
+                }
+                depth -= 1
+                self.advance()
+                if depth == 0 {
+                    break
+                }
+            } else if self.check(TokenKind.Shr) {
+                if depth == 0 {
+                    break
+                }
+                self.advance()
+                break
+            } else if self.check(TokenKind.Newline) or self.check(TokenKind.EOF) {
+                break
+            } else {
+                self.advance()
+            }
+            steps += 1
+        }
+    }
+
+    fn token_kind_at(self: &Parser, i: u64) TokenKind {
+        if i >= __token_list_len(self.tokens) {
+            return TokenKind.EOF
+        }
+        return __list_token_kind_at(self.tokens, i)
+    }
+
+    fn parse_struct_literal(self: &mut Parser, name: string, name_pos: Pos) Expr {
+        const lb = self.expect_pos(TokenKind.LBrace)
+        self.skip_newlines()
+        var fields = List<FieldInit>.new()
+        var spread = Option<Expr>.None
+        var steps: u64 = 0
+        while not self.check(TokenKind.RBrace) and not self.at_end() {
+            if steps >= 2048 {
+                self.error(self.cur_pos(), "struct literal parser exceeded step budget")
+                break
+            }
+            self.skip_newlines()
+            if self.check(TokenKind.RBrace) {
+                break
+            }
+            if self.check(TokenKind.DotDotDot) {
+                self.advance()
+                spread = Option<Expr>.Some(self.parse_expr())
+            } else {
+                const f_pos = self.cur_pos()
+                const f_name = self.expect_lexeme(TokenKind.Ident)
+                self.expect(TokenKind.Colon)
+                fields.push(FieldInit{ name: f_name, pos: f_pos, value: self.parse_expr() })
+            }
+            self.skip_newlines()
+            if self.check(TokenKind.Comma) {
+                self.advance()
+            }
+            self.skip_newlines()
+            steps += 1
+        }
+        const rb = self.expect_pos(TokenKind.RBrace)
+        return Expr.StructLiteral(StructLitExpr{ type_name: name, type_pos: name_pos, lb_pos: lb, fields: fields, spread: spread, rb_pos: rb })
+    }
+
+    fn parse_array_literal(self: &mut Parser) Expr {
+        const lb = self.expect_pos(TokenKind.LBracket)
+        var elems = List<Expr>.new()
+        self.skip_newlines()
+        var steps: u64 = 0
+        while not self.check(TokenKind.RBracket) and not self.at_end() {
+            if steps >= 2048 {
+                self.error(self.cur_pos(), "array literal parser exceeded step budget")
+                break
+            }
+            if elems.len() > 0 {
+                self.expect(TokenKind.Comma)
+                self.skip_newlines()
+                if self.check(TokenKind.RBracket) {
+                    break
+                }
+            }
+            elems.push(self.parse_expr())
+            self.skip_newlines()
+            steps += 1
+        }
+        const rb = self.expect_pos(TokenKind.RBracket)
+        return Expr.ArrayLiteral(ArrayLitExpr{ lb_pos: lb, elems: elems, rb_pos: rb })
+    }
+
+    fn parse_if_expr(self: &mut Parser) Expr {
+        const if_pos = self.expect_pos(TokenKind.KwIf)
+        const cond = self.parse_expr()
+        self.skip_newlines()
+        const then_block = self.parse_block()
+        var else_branch = Option<Expr>.None
+        self.skip_newlines()
+        if self.check(TokenKind.KwElse) {
+            self.advance()
+            self.skip_newlines()
+            if self.check(TokenKind.KwIf) {
+                else_branch = Option<Expr>.Some(self.parse_if_expr())
+            } else {
+                else_branch = Option<Expr>.Some(Expr.Block(self.parse_block()))
+            }
+        }
+        return Expr.If(IfExpr{ pos: if_pos, cond: cond, then_block: then_block, else_branch: else_branch })
+    }
+
+    fn parse_match_expr(self: &mut Parser) Expr {
+        const match_pos = self.expect_pos(TokenKind.KwMatch)
+        const subject = self.parse_expr()
+        self.skip_newlines()
+        self.expect(TokenKind.LBrace)
+        self.skip_newlines()
+        var arms = List<MatchArm>.new()
+        var arm_steps: u64 = 0
+        while not self.check(TokenKind.RBrace) and not self.at_end() {
+            if arm_steps >= 4096 {
+                self.error(self.cur_pos(), "match parser exceeded step budget")
+                break
+            }
+            const before = self.pos
+            self.skip_newlines()
+            if self.check(TokenKind.RBrace) {
+                break
+            }
+            const pattern = self.parse_expr()
+            var arrow_pos = self.cur_pos()
+            if self.check(TokenKind.FatArrow) {
+                arrow_pos = self.advance_pos()
+            } else if self.check(TokenKind.Assign) and self.peek_kind() == TokenKind.Gt {
+                arrow_pos = self.advance_pos()
+                self.expect(TokenKind.Gt)
+            } else {
+                arrow_pos = self.expect_pos(TokenKind.FatArrow)
+            }
+            var body = Expr.Ident(IdentExpr{ name: "<error>", pos: self.cur_pos() })
+            var consumed_newline = false
+            if self.check(TokenKind.LBrace) {
+                body = Expr.Block(self.parse_block())
+            } else if self.check(TokenKind.KwReturn) {
+                var stmts = List<Stmt>.new()
+                stmts.push(self.parse_return_stmt())
+                body = Expr.Block(Block{ lb_pos: arrow_pos, stmts: stmts, rb_pos: arrow_pos })
+                consumed_newline = true
+            } else {
+                body = self.parse_expr()
+            }
+            arms.push(MatchArm{ pattern: pattern, arrow_pos: arrow_pos, body: body })
+            if not consumed_newline {
+                self.expect_newline()
+            }
+            if self.pos <= before {
+                self.error(self.cur_pos(), "match arm parser made no progress")
+                if not self.at_end() {
+                    self.advance()
+                }
+            }
+            arm_steps += 1
+        }
+        self.expect(TokenKind.RBrace)
+        return Expr.Match(MatchExpr{ pos: match_pos, subject: subject, arms: arms })
+    }
+
+    fn parse_closure(self: &mut Parser) Expr {
+        const pipe_pos = self.expect_pos(TokenKind.Pipe)
+        var params = List<ClosureParam>.new()
+        var steps: u64 = 0
+        while not self.check(TokenKind.Pipe) and not self.at_end() {
+            if steps >= 1024 {
+                self.error(self.cur_pos(), "closure parser exceeded step budget")
+                break
+            }
+            if params.len() > 0 {
+                self.expect(TokenKind.Comma)
+                self.skip_newlines()
+                if self.check(TokenKind.Pipe) {
+                    break
+                }
+            }
+            const p_pos = self.cur_pos()
+            const p_name = self.expect_lexeme(TokenKind.Ident)
+            var p_type = Option<TypeExpr>.None
+            if self.check(TokenKind.Colon) {
+                self.advance()
+                p_type = Option<TypeExpr>.Some(self.parse_type())
+            }
+            params.push(ClosureParam{ name: p_name, pos: p_pos, type_expr: p_type })
+            self.skip_newlines()
+            steps += 1
+        }
+        self.expect(TokenKind.Pipe)
+        return Expr.Closure(ClosureExpr{ pos: pipe_pos, params: params, ret_type: Option<TypeExpr>.None, body: self.parse_expr() })
+    }
 }
