@@ -39,7 +39,7 @@
 - [x] `m1-checker-stmt` — checker/stmt (combined into expr.vl) `[opus]`
 
 ### Gate
-- [ ] `m1-gate` — All parser + checker tests pass; stage1 compiles stage2-M1
+- [x] `m1-gate` — All parser + checker tests pass; stage1 compiles stage2-M1
 
 ## M2 — Memory Safety
 
@@ -152,7 +152,7 @@
 | Milestone | Tasks | Status |
 |-----------|-------|--------|
 | M0 | 11 | ✅ Complete |
-| M1 | 12 | 🔄 In progress (11/12 done) |
+| M1 | 12 | ✅ Complete |
 | M2 | 7 | ⬜ Not started |
 | M3 | 6 | ⬜ Not started |
 | M4 | 5 | ⬜ Not started |

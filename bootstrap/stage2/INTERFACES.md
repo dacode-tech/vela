@@ -1,6 +1,6 @@
 # Stage 2 — Module Interfaces
 
-> **Updated after:** M0 parser split
+> **Updated after:** M1 checker-resolve (Batch 4)
 > **Purpose:** Workers receive this instead of reading every file.
 
 ---
@@ -292,6 +292,71 @@ pub const TYPE_BOOL: Type
 pub const TYPE_STRING: Type
 pub const TYPE_BYTE: Type
 pub const TYPE_VOID: Type
+```
+
+## checker
+
+```vela
+pub struct Symbol {
+    name: string
+    typ: Type
+    mutable: bool
+}
+
+pub struct Scope {
+    parent: Option<&Scope>
+    symbols: Map<string, Symbol>
+
+    pub fn new(parent: Option<&Scope>) Scope
+    pub fn define(self: &mut Scope, name: string, sym: Symbol) void
+    pub fn lookup(self: &Scope, name: string) Option<Symbol>   // recursive up parent chain
+}
+
+pub struct ImplRecord {
+    type_name: string
+    trait_name: Option<string>
+}
+
+pub struct Checker {
+    errors: List<string>
+    scope: Scope
+    types: Map<string, Type>
+    funcs: Map<string, FuncTypeInfo>
+    traits: Map<string, TraitTypeInfo>
+    impls: List<ImplRecord>
+    ret_type: Type
+    in_loop: bool
+    type_aliases: Map<string, Type>
+
+    pub fn new() Checker
+    pub fn check(self: &mut Checker, file: &File) void
+    pub fn get_errors(self: &Checker) List<string>
+    fn error(self: &mut Checker, pos: Pos, msg: string) void
+    fn define_builtins(self: &mut Checker) void
+
+    // Registration (Pass 1) — implemented in checker.vl
+    fn register_struct(self: &mut Checker, d: &StructDecl) void
+    fn register_enum(self: &mut Checker, d: &EnumDecl) void
+    fn register_func(self: &mut Checker, d: &FnDecl) void
+    fn register_trait(self: &mut Checker, d: &TraitDecl) void
+    fn register_type_alias(self: &mut Checker, d: &TypeAliasDecl) void
+
+    // Type resolution — implemented in checker/resolve.vl
+    fn resolve_type(self: &mut Checker, te: &TypeExpr) Type
+    fn resolve_builtin_or_named(self: &mut Checker, name: string, pos: Pos) Type
+
+    // Declaration checking (Pass 2) — STUBS in checker.vl, to be filled by checker/decl.vl
+    fn check_fn_decl(self: &mut Checker, d: &FnDecl) void
+    fn check_impl_decl(self: &mut Checker, d: &ImplDecl) void
+    fn check_test_decl(self: &mut Checker, d: &TestDecl) void
+
+    // Expression checking — to be implemented in checker/expr.vl
+    fn check_expr(self: &mut Checker, e: &Expr) Type
+
+    // Statement checking — to be implemented in checker/stmt.vl
+    fn check_stmt(self: &mut Checker, s: &Stmt) void
+    fn check_block(self: &mut Checker, b: &Block) void
+}
 ```
 
 ## codegen
