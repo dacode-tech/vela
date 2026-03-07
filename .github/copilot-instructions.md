@@ -152,6 +152,9 @@ Native Code
 
 **Temporary files**: Use `/Users/mouse/RPM/vela/tmp` for scratch files, not `/tmp`.
 
+**IMPORTANT: Never commit the `tmp/` directory.** It is for local scratch work only.
+The `tmp/` directory is listed in `.gitignore` and must remain excluded from version control.
+
 #### Quick crash diagnosis with lldb
 
 ```bash
