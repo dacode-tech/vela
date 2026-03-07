@@ -22,9 +22,26 @@ If starting fresh (no stage2 code exists yet):
 
 If stage2 implementation is already in progress:
 1. Check current state: `SELECT * FROM todos WHERE status != 'done' ORDER BY id`
-2. Read `docs/stage2/EXECUTION_PLAN.md` for the full task list
+2. Read `docs/stage2/TASKS.md` for the persistent checkbox tracker
 3. Identify the current milestone and which tasks are ready
 4. Continue the execution loop
+
+### Bootstrap SQL Task Tracking
+
+On first activation each session, populate the SQL `todos` table from the
+persistent `docs/stage2/TASKS.md`. Check if already populated first:
+
+```sql
+SELECT COUNT(*) FROM todos WHERE id LIKE 'm0-%' OR id LIKE 'm1-%';
+```
+
+If 0, run the full INSERT (see TASKS.md for all 82 tasks).
+Sync status: check TASKS.md checkboxes to determine which are already done,
+and mark those as 'done' in SQL.
+
+**Always keep TASKS.md and SQL in sync:**
+- When a task completes: update SQL AND check the box in TASKS.md
+- When a milestone completes: update the Summary table in TASKS.md
 
 ---
 
