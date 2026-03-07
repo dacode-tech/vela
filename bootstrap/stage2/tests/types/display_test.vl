@@ -1,0 +1,113 @@
+// tests/types/display_test.vl — Unit tests for type display helpers.
+
+use types {
+    Type, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
+    StructTypeInfo, FieldInfo, EnumTypeInfo, VariantInfo,
+    FuncTypeInfo, GenericInstInfo, TypeParamInfo, TraitTypeInfo,
+    str_eq,
+}
+use builtin {
+    TYPE_I32, TYPE_STRING, TYPE_BOOL, TYPE_VOID,
+}
+use types_display {
+    type_description, type_kind_name, format_type_mismatch,
+    format_type_list, format_param_list, format_field_list, format_variant_list,
+}
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn main() void {
+    assert_true(str_eq(type_kind_name(&TYPE_I32), "primitive"), "type_kind_name: primitive")
+    assert_true(str_eq(type_kind_name(&TYPE_VOID), "void"), "type_kind_name: void")
+
+    const ref_type = Type.Ref(RefTypeInfo{ mutable: false, elem: TYPE_I32 })
+    assert_true(str_eq(type_kind_name(&ref_type), "reference"), "type_kind_name: reference")
+
+    const slice_type = Type.Slice(SliceTypeInfo{ elem: TYPE_I32 })
+    assert_true(str_eq(type_kind_name(&slice_type), "slice"), "type_kind_name: slice")
+
+    const array_type = Type.Array(ArrayTypeInfo{ size: 4, elem: TYPE_BOOL })
+    assert_true(str_eq(type_kind_name(&array_type), "array"), "type_kind_name: array")
+
+    var params = List<Type>.new()
+    params.push(TYPE_I32)
+    params.push(TYPE_STRING)
+
+    assert_true(str_eq(format_type_list(&params, " | "), "i32 | string"), "format_type_list")
+    assert_true(str_eq(format_param_list(&params), "(i32, string)"), "format_param_list")
+
+    const mismatch = format_type_mismatch(&TYPE_I32, &TYPE_STRING)
+    assert_true(str_eq(mismatch, "expected i32, got string"), "format_type_mismatch")
+
+    var fields = List<FieldInfo>.new()
+    fields.push(FieldInfo{ name: "name", typ: TYPE_STRING, has_default: false })
+    fields.push(FieldInfo{ name: "age", typ: TYPE_I32, has_default: true })
+    assert_true(str_eq(format_field_list(&fields), "{ name: string, age: i32 }"), "format_field_list")
+
+    var some_types = List<Type>.new()
+    some_types.push(TYPE_I32)
+
+    var variants = List<VariantInfo>.new()
+    variants.push(VariantInfo{ name: "Some", types: some_types })
+    variants.push(VariantInfo{ name: "None", types: List<Type>.new() })
+    assert_true(str_eq(format_variant_list(&variants), "Some(i32) | None"), "format_variant_list")
+
+    const person = Type.Struct(StructTypeInfo{
+        name: "Person",
+        fields: fields,
+        type_params: List<string>.new(),
+    })
+    assert_true(
+        str_eq(type_description(&person), "struct Person with 2 fields"),
+        "type_description: struct"
+    )
+
+    const option_i32 = Type.GenericInst(GenericInstInfo{ name: "Option", args: some_types })
+    assert_true(
+        str_eq(type_description(&option_i32), "generic instance Option<i32> with 1 type argument"),
+        "type_description: generic instance"
+    )
+
+    const type_param = Type.TypeParam(TypeParamInfo{
+        name: "T",
+        bounds: params,
+    })
+    assert_true(
+        str_eq(type_description(&type_param), "type parameter T constrained by i32 + string"),
+        "type_description: type parameter"
+    )
+
+    var methods = List<FuncTypeInfo>.new()
+    methods.push(FuncTypeInfo{
+        name: "next",
+        params: List<Type>.new(),
+        ret: TYPE_BOOL,
+        type_params: List<string>.new(),
+        effects: List<string>.new(),
+    })
+    const iterator_trait = Type.Trait(TraitTypeInfo{
+        name: "Iterator",
+        methods: methods,
+        type_params: List<string>.new(),
+    })
+    assert_true(
+        str_eq(type_description(&iterator_trait), "trait Iterator with 1 method"),
+        "type_description: trait"
+    )
+
+    const enum_type = Type.Enum(EnumTypeInfo{
+        name: "Option",
+        variants: variants,
+        type_params: List<string>.new(),
+    })
+    assert_true(
+        str_eq(type_description(&enum_type), "enum Option with 2 variants"),
+        "type_description: enum"
+    )
+}
