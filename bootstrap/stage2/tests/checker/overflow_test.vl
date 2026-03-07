@@ -1,0 +1,68 @@
+// Test standard arithmetic
+fn test_add(a: i32, b: i32) i32 {
+    return a + b
+}
+
+fn test_subtract(a: i64, b: i64) i64 {
+    return a - b
+}
+
+fn test_multiply(x: i32, y: i32) i32 {
+    return x * y
+}
+
+// Test division
+fn test_divide(a: i32, b: i32) i32 {
+    return a / b
+}
+
+fn test_modulo(a: i32, b: i32) i32 {
+    return a % b
+}
+
+// Test wrapping operators
+fn test_wrapping_add(a: i32, b: i32) i32 {
+    return a +% b
+}
+
+fn test_wrapping_sub(a: i32, b: i32) i32 {
+    return a -% b
+}
+
+fn test_wrapping_mul(a: i32, b: i32) i32 {
+    return a *% b
+}
+
+// Test saturating operators
+fn test_saturating_add(a: i32, b: i32) i32 {
+    return a +| b
+}
+
+// Test shift operations
+fn test_shift_left(x: i32, n: i32) i32 {
+    return x << n
+}
+
+fn test_shift_right(x: i32, n: i32) i32 {
+    return x >> n
+}
+
+// Test mixed types
+fn test_float_add(a: f64, b: f64) f64 {
+    return a + b
+}
+
+fn main() void {
+    test_add(1, 2)
+    test_subtract(10, 5)
+    test_multiply(3, 4)
+    test_divide(10, 2)
+    test_modulo(10, 3)
+    test_wrapping_add(1, 2)
+    test_wrapping_sub(5, 3)
+    test_wrapping_mul(2, 3)
+    test_saturating_add(1, 2)
+    test_shift_left(1, 2)
+    test_shift_right(8, 2)
+    test_float_add(1.0, 2.0)
+}

@@ -1,0 +1,315 @@
+// checker/bounds.vl — Bounds checking analysis for velac2.
+// Validates array/slice/string indexing and slicing operations per DEC-028.
+// Static bounds checks for constant indices; type validation for all index ops.
+
+use token { Pos, TokenKind }
+use ast { IndexExpr, SliceExpr, Expr, IntLitExpr, UnaryExpr }
+use types {
+    Type, ArrayTypeInfo, SliceTypeInfo, PrimType,
+    str_eq, type_name, is_integer,
+    TYPE_BYTE, TYPE_VOID,
+}
+use checker { Checker }
+
+impl Checker {
+
+    // check_index_bounds validates an index expression:
+    //   - base must be indexable (Array, Slice, or string)
+    //   - index must be an integer type
+    //   - constant index into known-size array: compile-time bounds check
+    //   - negative constant index: always an error
+    fn check_index_bounds(self: &mut Checker, idx: &IndexExpr, base_type: &Type, index_type: &Type) void {
+        if not self.is_indexable(base_type) {
+            self.error(idx.lb_pos, "cannot index into type '{type_name(base_type)}'; expected array, slice, or string")
+            return
+        }
+
+        if not is_integer(index_type) {
+            match index_type {
+                Type.Void => {}
+                Type.Error => {}
+                _ => {
+                    self.error(idx.lb_pos, "index must be an integer type, got '{type_name(index_type)}'")
+                }
+            }
+            return
+        }
+
+        // Try compile-time bounds check for constant integer index
+        const index_val = self.try_extract_int_literal(&idx.index)
+        match index_val {
+            Option.Some(val) => {
+                if val < 0 {
+                    self.error(idx.lb_pos, "negative index {val} is out of bounds")
+                    return
+                }
+                // Check against known array size
+                match base_type {
+                    Type.Array(arr) => {
+                        if arr.size > 0 {
+                            if val >= arr.size {
+                                self.error(idx.lb_pos, "index {val} out of bounds for array of size {arr.size}")
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Option.None => {}
+        }
+    }
+
+    // check_slice_bounds validates a slice expression:
+    //   - base must be sliceable (Array, Slice, or string)
+    //   - low/high must be integer types (if present)
+    //   - if low/high are constant integers: validate low <= high
+    //   - if high exceeds known array size: error
+    fn check_slice_bounds(self: &mut Checker, sl: &SliceExpr, base_type: &Type, low_type: &Type, high_type: &Type) void {
+        if not self.is_indexable(base_type) {
+            self.error(sl.lb_pos, "cannot slice type '{type_name(base_type)}'; expected array, slice, or string")
+            return
+        }
+
+        // Validate low bound is integer (if present)
+        match sl.low {
+            Option.Some(_) => {
+                if not is_integer(low_type) {
+                    match low_type {
+                        Type.Void => {}
+                        Type.Error => {}
+                        _ => {
+                            self.error(sl.lb_pos, "slice lower bound must be integer, got '{type_name(low_type)}'")
+                        }
+                    }
+                }
+            }
+            Option.None => {}
+        }
+
+        // Validate high bound is integer (if present)
+        match sl.high {
+            Option.Some(_) => {
+                if not is_integer(high_type) {
+                    match high_type {
+                        Type.Void => {}
+                        Type.Error => {}
+                        _ => {
+                            self.error(sl.lb_pos, "slice upper bound must be integer, got '{type_name(high_type)}'")
+                        }
+                    }
+                }
+            }
+            Option.None => {}
+        }
+
+        var low_val = Option<i64>.None
+        var high_val = Option<i64>.None
+
+        match sl.low {
+            Option.Some(lo) => {
+                low_val = self.try_extract_int_literal(&lo)
+                match low_val {
+                    Option.Some(lv) => {
+                        if lv < 0 {
+                            self.error(sl.lb_pos, "negative slice lower bound {lv}")
+                        }
+                    }
+                    Option.None => {}
+                }
+            }
+            Option.None => {}
+        }
+
+        match sl.high {
+            Option.Some(hi) => {
+                high_val = self.try_extract_int_literal(&hi)
+                match high_val {
+                    Option.Some(hv) => {
+                        if hv < 0 {
+                            self.error(sl.lb_pos, "negative slice upper bound {hv}")
+                        }
+                    }
+                    Option.None => {}
+                }
+            }
+            Option.None => {}
+        }
+
+        // Check low <= high when both are known
+        match low_val {
+            Option.Some(lv) => {
+                match high_val {
+                    Option.Some(hv) => {
+                        if lv > hv {
+                            self.error(sl.lb_pos, "slice bounds out of order: {lv} > {hv}")
+                        }
+                    }
+                    Option.None => {}
+                }
+            }
+            Option.None => {}
+        }
+
+        // Check high against known array size
+        match high_val {
+            Option.Some(hv) => {
+                match base_type {
+                    Type.Array(arr) => {
+                        if arr.size > 0 {
+                            if hv > arr.size {
+                                self.error(sl.lb_pos, "slice upper bound {hv} exceeds array size {arr.size}")
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Option.None => {}
+        }
+    }
+
+    // is_indexable returns true for types that support indexing.
+    fn is_indexable(self: &Checker, t: &Type) bool {
+        match t {
+            Type.Array(_) => { return true }
+            Type.Slice(_) => { return true }
+            Type.Prim(p) => {
+                return str_eq(p.name, "string")
+            }
+            Type.Ref(r) => {
+                return self.is_indexable(&r.elem)
+            }
+            Type.Void => { return true }
+            Type.Error => { return true }
+            _ => { return false }
+        }
+    }
+
+    // element_type returns the element type for indexable types.
+    fn element_type(self: &Checker, t: &Type) Type {
+        match t {
+            Type.Array(arr) => {
+                return arr.elem
+            }
+            Type.Slice(sl) => {
+                return sl.elem
+            }
+            Type.Prim(p) => {
+                if str_eq(p.name, "string") {
+                    return TYPE_BYTE
+                }
+                return TYPE_VOID
+            }
+            Type.Ref(r) => {
+                return self.element_type(&r.elem)
+            }
+            _ => {
+                return TYPE_VOID
+            }
+        }
+    }
+
+    // try_extract_int_literal attempts to extract a constant integer value
+    // from an expression. Returns None if the expression is not a constant.
+    fn try_extract_int_literal(self: &Checker, e: &Expr) Option<i64> {
+        match e {
+            Expr.IntLit(lit) => {
+                return Option<i64>.Some(self.parse_int_value(lit.value))
+            }
+            Expr.Unary(u) => {
+                match u.op {
+                    TokenKind.Minus => {
+                        match u.x {
+                            Expr.IntLit(lit) => {
+                                const val = self.parse_int_value(lit.value)
+                                return Option<i64>.Some(0 - val)
+                            }
+                            _ => { return Option<i64>.None }
+                        }
+                    }
+                    _ => { return Option<i64>.None }
+                }
+            }
+            _ => { return Option<i64>.None }
+        }
+    }
+
+    // parse_int_value converts a decimal digit string to i64.
+    // Returns 0 for non-decimal literals (hex, binary) — caller uses
+    // try_extract_int_literal which wraps this in Option, so the conservative
+    // fallback is safe (runtime bounds checks still apply).
+    fn parse_int_value(self: &Checker, s: string) i64 {
+        const len = s.len()
+        if len == 0 {
+            return 0
+        }
+        // Skip hex (0x/0X) and binary (0b/0B) — return 0 wrapped in Some,
+        // but we need a better approach: detect and parse properly
+        if len >= 2 {
+            if s.byte_at(0) == 48 {
+                const second = s.byte_at(1)
+                if second == 120 or second == 88 {
+                    // Hex: 0x or 0X
+                    return self.parse_hex_value(s, 2)
+                }
+                if second == 98 or second == 66 {
+                    // Binary: 0b or 0B
+                    return self.parse_binary_value(s, 2)
+                }
+            }
+        }
+        var result: i64 = 0
+        for i in 0..len {
+            const c = s.byte_at(i)
+            if c == 95 {
+                // Skip underscores (1_000_000)
+            } else {
+                if c >= 48 {
+                    if c <= 57 {
+                        result = result * 10 + (c - 48)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    fn parse_hex_value(self: &Checker, s: string, start: i64) i64 {
+        var result: i64 = 0
+        for i in start..s.len() {
+            const c = s.byte_at(i)
+            if c == 95 {
+                // skip
+            } else {
+                if c >= 48 and c <= 57 {
+                    result = result * 16 + (c - 48)
+                }
+                if c >= 97 and c <= 102 {
+                    result = result * 16 + (c - 87)
+                }
+                if c >= 65 and c <= 70 {
+                    result = result * 16 + (c - 55)
+                }
+            }
+        }
+        return result
+    }
+
+    fn parse_binary_value(self: &Checker, s: string, start: i64) i64 {
+        var result: i64 = 0
+        for i in start..s.len() {
+            const c = s.byte_at(i)
+            if c == 95 {
+                // skip
+            } else {
+                if c == 48 {
+                    result = result * 2
+                }
+                if c == 49 {
+                    result = result * 2 + 1
+                }
+            }
+        }
+        return result
+    }
+}

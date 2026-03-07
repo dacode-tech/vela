@@ -229,7 +229,9 @@ impl Checker {
                     TokenKind.Gt => { return TYPE_BOOL }
                     TokenKind.LtEq => { return TYPE_BOOL }
                     TokenKind.GtEq => { return TYPE_BOOL }
-                    _ => {}
+                    _ => {
+                        self.check_overflow(&b, &lt, &rt)
+                    }
                 }
                 if not compatible(&lt, &rt) {
                     self.error(b.op_pos, "type mismatch in binary op: {type_name(&lt)} vs {type_name(&rt)}")
@@ -295,25 +297,29 @@ impl Checker {
                 }
             }
             Expr.Index(idx) => {
-                self.check_expr(&idx.x)
-                self.check_expr(&idx.index)
-                return TYPE_VOID
+                const base_type = self.check_expr(&idx.x)
+                const index_type = self.check_expr(&idx.index)
+                self.check_index_bounds(&idx, &base_type, &index_type)
+                return self.element_type(&base_type)
             }
             Expr.Slice(sl) => {
-                self.check_expr(&sl.x)
+                const base_type = self.check_expr(&sl.x)
+                var low_type = TYPE_VOID
+                var high_type = TYPE_VOID
                 match sl.low {
                     Option.Some(lo) => {
-                        self.check_expr(&lo)
+                        low_type = self.check_expr(&lo)
                     }
                     Option.None => {}
                 }
                 match sl.high {
                     Option.Some(hi) => {
-                        self.check_expr(&hi)
+                        high_type = self.check_expr(&hi)
                     }
                     Option.None => {}
                 }
-                return TYPE_VOID
+                self.check_slice_bounds(&sl, &base_type, &low_type, &high_type)
+                return base_type
             }
             Expr.Propagate(p) => {
                 self.check_expr(&p.x)
