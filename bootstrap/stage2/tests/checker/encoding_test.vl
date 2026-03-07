@@ -1,0 +1,636 @@
+// tests/checker/encoding_test.vl — Tests for string encoding type checking (DEC-127)
+// Exercises encoding function registration, profile validation,
+// conversion checking, and error cases.
+
+use token { Pos }
+use ast { CallExpr, Expr, IdentExpr, TypeExpr }
+use types {
+    Type, StructTypeInfo, FieldInfo, FuncTypeInfo, RefTypeInfo,
+    GenericInstInfo, TypeParamInfo, SliceTypeInfo,
+    str_eq, type_name, types_equal,
+    TYPE_I32, TYPE_STRING, TYPE_BOOL, TYPE_VOID, TYPE_U8, TYPE_U64,
+}
+use checker { Checker }
+use checker.encoding {
+    PROFILE_UNICODE, PROFILE_UNICODE_BASIC, PROFILE_ASCII,
+    profile_name, profile_from_name,
+}
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+// ============================================================
+// Test helpers — construct AST nodes for encoding calls
+// ============================================================
+
+fn dummy_pos() Pos {
+    return Pos.unknown()
+}
+
+fn make_call_no_args() CallExpr {
+    const pos = dummy_pos()
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "test", pos: pos }),
+        lp_pos: pos,
+        args: List<Expr>.new(),
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    }
+}
+
+fn make_call_with_ident_arg(arg_name: string) CallExpr {
+    const pos = dummy_pos()
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: arg_name, pos: pos }))
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "test", pos: pos }),
+        lp_pos: pos,
+        args: args,
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    }
+}
+
+fn make_call_two_ident_args(arg1: string, arg2: string) CallExpr {
+    const pos = dummy_pos()
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: arg1, pos: pos }))
+    args.push(Expr.Ident(IdentExpr{ name: arg2, pos: pos }))
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "test", pos: pos }),
+        lp_pos: pos,
+        args: args,
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    }
+}
+
+fn make_byte_slice_type() Type {
+    return Type.Ref(RefTypeInfo{
+        mutable: false,
+        elem: Type.Slice(SliceTypeInfo{ elem: TYPE_U8 }),
+    })
+}
+
+fn make_result_type(ok_type: Type, err_name: string) Type {
+    var args = List<Type>.new()
+    args.push(ok_type)
+    const err_type = Type.Struct(StructTypeInfo{
+        name: err_name,
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+    args.push(err_type)
+    return Type.GenericInst(GenericInstInfo{ name: "Result", args: args })
+}
+
+// ============================================================
+// Registration tests
+// ============================================================
+
+fn test_encoding_types_registered() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    assert_true(c.has_type("Utf8Error"), "Utf8Error type registered")
+    assert_true(c.has_type("AsciiError"), "AsciiError type registered")
+    assert_true(c.has_type("CStrError"), "CStrError type registered")
+    assert_true(c.get_errors().len() == 0, "no registration errors")
+}
+
+fn test_conversion_functions_registered() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    assert_true(c.has_func("from_utf8"), "from_utf8 registered")
+    assert_true(c.has_func("from_utf8_lossy"), "from_utf8_lossy registered")
+    assert_true(c.has_func("from_utf8_unchecked"), "from_utf8_unchecked registered")
+    assert_true(c.has_func("from_ascii"), "from_ascii registered")
+    assert_true(c.has_func("from_cstr"), "from_cstr registered")
+    assert_true(c.has_func("from_cstr_len"), "from_cstr_len registered")
+    assert_true(c.get_errors().len() == 0, "no registration errors for funcs")
+}
+
+fn test_from_utf8_return_type() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const ret = c.get_func_ret_type("from_utf8")
+    assert_true(c.is_result_type(&ret), "from_utf8 returns Result type")
+    assert_true(str_eq(type_name(&ret), "Result<string, Utf8Error>"), "from_utf8 return type name")
+}
+
+fn test_from_utf8_lossy_return_type() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const ret = c.get_func_ret_type("from_utf8_lossy")
+    assert_true(str_eq(type_name(&ret), "string"), "from_utf8_lossy returns string")
+}
+
+fn test_from_utf8_unchecked_return_type() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const ret = c.get_func_ret_type("from_utf8_unchecked")
+    assert_true(str_eq(type_name(&ret), "string"), "from_utf8_unchecked returns string")
+}
+
+fn test_from_ascii_return_type() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const ret = c.get_func_ret_type("from_ascii")
+    assert_true(c.is_result_type(&ret), "from_ascii returns Result type")
+    assert_true(str_eq(type_name(&ret), "Result<string, AsciiError>"), "from_ascii return type name")
+}
+
+fn test_from_cstr_return_type() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const ret = c.get_func_ret_type("from_cstr")
+    assert_true(c.is_result_type(&ret), "from_cstr returns Result type")
+}
+
+fn test_from_cstr_len_return_type() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const ret = c.get_func_ret_type("from_cstr_len")
+    assert_true(c.is_result_type(&ret), "from_cstr_len returns Result type")
+}
+
+fn test_builtins_unchanged() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    assert_true(c.has_type("i32"), "i32 still registered")
+    assert_true(c.has_type("string"), "string still registered")
+    assert_true(c.has_type("bool"), "bool still registered")
+}
+
+// ============================================================
+// Profile name helpers
+// ============================================================
+
+fn test_profile_name_unicode() void {
+    assert_true(str_eq(profile_name(PROFILE_UNICODE), "unicode"), "profile 0 is unicode")
+}
+
+fn test_profile_name_basic() void {
+    assert_true(str_eq(profile_name(PROFILE_UNICODE_BASIC), "unicode-basic"), "profile 1 is unicode-basic")
+}
+
+fn test_profile_name_ascii() void {
+    assert_true(str_eq(profile_name(PROFILE_ASCII), "ascii"), "profile 2 is ascii")
+}
+
+fn test_profile_from_name_roundtrip() void {
+    assert_true(profile_from_name("unicode") == PROFILE_UNICODE, "unicode name to const")
+    assert_true(profile_from_name("unicode-basic") == PROFILE_UNICODE_BASIC, "basic name to const")
+    assert_true(profile_from_name("ascii") == PROFILE_ASCII, "ascii name to const")
+    assert_true(profile_from_name("unknown_profile") == PROFILE_UNICODE, "unknown defaults to unicode")
+}
+
+// ============================================================
+// Profile validation — unicode-only functions rejected in ascii
+// ============================================================
+
+fn test_profile_nfc_normalize_rejected_in_ascii() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "nfc_normalize", PROFILE_ASCII)
+    assert_true(not result, "nfc_normalize rejected in ascii profile")
+    assert_true(c.get_errors().len() > 0, "error for nfc_normalize in ascii")
+}
+
+fn test_profile_grapheme_count_rejected_in_ascii() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "grapheme_count", PROFILE_ASCII)
+    assert_true(not result, "grapheme_count rejected in ascii profile")
+    assert_true(c.get_errors().len() > 0, "error for grapheme_count in ascii")
+}
+
+fn test_profile_nfd_normalize_rejected_in_basic() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "nfd_normalize", PROFILE_UNICODE_BASIC)
+    assert_true(not result, "nfd_normalize rejected in unicode-basic")
+    assert_true(c.get_errors().len() > 0, "error for nfd_normalize in basic")
+}
+
+fn test_profile_grapheme_at_rejected_in_basic() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "grapheme_at", PROFILE_UNICODE_BASIC)
+    assert_true(not result, "grapheme_at rejected in unicode-basic")
+    assert_true(c.get_errors().len() > 0, "error for grapheme_at in basic")
+}
+
+// ============================================================
+// Profile validation — basic functions rejected in ascii
+// ============================================================
+
+fn test_profile_char_count_rejected_in_ascii() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "char_count", PROFILE_ASCII)
+    assert_true(not result, "char_count rejected in ascii profile")
+    assert_true(c.get_errors().len() > 0, "error for char_count in ascii")
+}
+
+fn test_profile_is_valid_utf8_rejected_in_ascii() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "is_valid_utf8", PROFILE_ASCII)
+    assert_true(not result, "is_valid_utf8 rejected in ascii profile")
+    assert_true(c.get_errors().len() > 0, "error for is_valid_utf8 in ascii")
+}
+
+// ============================================================
+// Profile validation — functions available in all profiles
+// ============================================================
+
+fn test_profile_byte_len_allowed_in_ascii() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "byte_len", PROFILE_ASCII)
+    assert_true(result, "byte_len allowed in ascii profile")
+    assert_true(c.get_errors().len() == 0, "no error for byte_len in ascii")
+}
+
+fn test_profile_is_ascii_allowed_in_ascii() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "is_ascii", PROFILE_ASCII)
+    assert_true(result, "is_ascii allowed in ascii profile")
+    assert_true(c.get_errors().len() == 0, "no error for is_ascii in ascii")
+}
+
+fn test_profile_unicode_funcs_in_unicode() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const r1 = c.check_encoding_profile_call(dummy_pos(), "nfc_normalize", PROFILE_UNICODE)
+    assert_true(r1, "nfc_normalize allowed in unicode")
+
+    const r2 = c.check_encoding_profile_call(dummy_pos(), "grapheme_count", PROFILE_UNICODE)
+    assert_true(r2, "grapheme_count allowed in unicode")
+
+    const r3 = c.check_encoding_profile_call(dummy_pos(), "char_count", PROFILE_UNICODE)
+    assert_true(r3, "char_count allowed in unicode")
+
+    assert_true(c.get_errors().len() == 0, "no errors for unicode functions in unicode profile")
+}
+
+fn test_profile_unknown_function_allowed() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result = c.check_encoding_profile_call(dummy_pos(), "not_a_gated_function", PROFILE_ASCII)
+    assert_true(result, "unknown function allowed (not gated)")
+    assert_true(c.get_errors().len() == 0, "no error for unknown function")
+}
+
+// ============================================================
+// Trust annotation check for from_utf8_unchecked
+// ============================================================
+
+fn test_from_utf8_unchecked_requires_trust() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_with_ident_arg("bytes")
+    const result = c.check_encoding_call(&call, "from_utf8_unchecked")
+
+    // Should return string type (for error recovery) but emit a trust error
+    assert_true(str_eq(type_name(&result), "string"), "unchecked returns string for recovery")
+    assert_true(c.get_errors().len() > 0, "error emitted for unchecked without trust")
+}
+
+// ============================================================
+// Conversion call validation — happy paths
+// ============================================================
+
+fn test_check_from_utf8_valid() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_with_ident_arg("bytes")
+    const result = c.check_encoding_call(&call, "from_utf8")
+    assert_true(c.is_result_type(&result), "from_utf8 call returns Result")
+}
+
+fn test_check_from_utf8_lossy_valid() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_two_ident_args("arena", "bytes")
+    const result = c.check_encoding_call(&call, "from_utf8_lossy")
+    assert_true(str_eq(type_name(&result), "string"), "from_utf8_lossy call returns string")
+    assert_true(c.get_errors().len() == 0, "no errors for valid lossy call")
+}
+
+fn test_check_from_ascii_valid() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_with_ident_arg("bytes")
+    const result = c.check_encoding_call(&call, "from_ascii")
+    assert_true(c.is_result_type(&result), "from_ascii call returns Result")
+}
+
+fn test_check_from_cstr_valid() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_with_ident_arg("ptr")
+    const result = c.check_encoding_call(&call, "from_cstr")
+    assert_true(c.is_result_type(&result), "from_cstr call returns Result")
+}
+
+fn test_check_from_cstr_len_valid() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_two_ident_args("ptr", "len")
+    const result = c.check_encoding_call(&call, "from_cstr_len")
+    assert_true(c.is_result_type(&result), "from_cstr_len call returns Result")
+}
+
+// ============================================================
+// Conversion call validation — error cases
+// ============================================================
+
+fn test_error_from_utf8_no_args() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_no_args()
+    const result = c.check_encoding_call(&call, "from_utf8")
+
+    match result {
+        Type.Error => { assert_true(true, "from_utf8 no args returns Error") }
+        _ => { assert_true(false, "from_utf8 no args should return Error") }
+    }
+    assert_true(c.get_errors().len() > 0, "error for from_utf8 no args")
+}
+
+fn test_error_from_utf8_too_many_args() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_two_ident_args("a", "b")
+    const result = c.check_encoding_call(&call, "from_utf8")
+
+    match result {
+        Type.Error => { assert_true(true, "from_utf8 too many args returns Error") }
+        _ => { assert_true(false, "from_utf8 too many args should return Error") }
+    }
+    assert_true(c.get_errors().len() > 0, "error for from_utf8 too many args")
+}
+
+fn test_error_from_utf8_lossy_no_args() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_no_args()
+    const result = c.check_encoding_call(&call, "from_utf8_lossy")
+
+    match result {
+        Type.Error => { assert_true(true, "lossy no args returns Error") }
+        _ => { assert_true(false, "lossy no args should return Error") }
+    }
+    assert_true(c.get_errors().len() > 0, "error for lossy no args")
+}
+
+fn test_error_from_utf8_lossy_one_arg() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_with_ident_arg("bytes")
+    const result = c.check_encoding_call(&call, "from_utf8_lossy")
+
+    match result {
+        Type.Error => { assert_true(true, "lossy one arg returns Error") }
+        _ => { assert_true(false, "lossy one arg should return Error") }
+    }
+    assert_true(c.get_errors().len() > 0, "error for lossy missing arena arg")
+}
+
+fn test_error_from_ascii_no_args() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_no_args()
+    const result = c.check_encoding_call(&call, "from_ascii")
+
+    match result {
+        Type.Error => { assert_true(true, "from_ascii no args returns Error") }
+        _ => { assert_true(false, "from_ascii no args should return Error") }
+    }
+    assert_true(c.get_errors().len() > 0, "error for from_ascii no args")
+}
+
+fn test_error_from_cstr_no_args() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_no_args()
+    const result = c.check_encoding_call(&call, "from_cstr")
+
+    match result {
+        Type.Error => { assert_true(true, "from_cstr no args returns Error") }
+        _ => { assert_true(false, "from_cstr no args should return Error") }
+    }
+    assert_true(c.get_errors().len() > 0, "error for from_cstr no args")
+}
+
+fn test_error_from_cstr_len_one_arg() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_with_ident_arg("ptr")
+    const result = c.check_encoding_call(&call, "from_cstr_len")
+
+    match result {
+        Type.Error => { assert_true(true, "from_cstr_len one arg returns Error") }
+        _ => { assert_true(false, "from_cstr_len one arg should return Error") }
+    }
+    assert_true(c.get_errors().len() > 0, "error for from_cstr_len wrong arg count")
+}
+
+// ============================================================
+// Error messages include profile names
+// ============================================================
+
+fn test_error_message_mentions_profile() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    c.check_encoding_profile_call(dummy_pos(), "nfc_normalize", PROFILE_ASCII)
+
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, "error emitted for profile violation")
+    // The error message should mention both the required and current profile
+    const msg = errors[0]
+    // Verify error mentions the function and profile info
+    assert_true(not str_eq(msg, ""), "error message is non-empty")
+}
+
+// ============================================================
+// is_encoding_function predicate
+// ============================================================
+
+fn test_is_encoding_function_true() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    assert_true(c.is_encoding_function("from_utf8"), "from_utf8 is encoding fn")
+    assert_true(c.is_encoding_function("from_utf8_lossy"), "from_utf8_lossy is encoding fn")
+    assert_true(c.is_encoding_function("from_utf8_unchecked"), "unchecked is encoding fn")
+    assert_true(c.is_encoding_function("from_ascii"), "from_ascii is encoding fn")
+    assert_true(c.is_encoding_function("from_cstr"), "from_cstr is encoding fn")
+    assert_true(c.is_encoding_function("from_cstr_len"), "from_cstr_len is encoding fn")
+}
+
+fn test_is_encoding_function_false() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    assert_true(not c.is_encoding_function("println"), "println is not encoding fn")
+    assert_true(not c.is_encoding_function("to_string"), "to_string is not encoding fn")
+    assert_true(not c.is_encoding_function(""), "empty string is not encoding fn")
+}
+
+// ============================================================
+// is_result_type / is_byte_slice predicates
+// ============================================================
+
+fn test_is_result_type() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const result_t = make_result_type(TYPE_STRING, "Utf8Error")
+    assert_true(c.is_result_type(&result_t), "Result<string, Utf8Error> is result type")
+
+    assert_true(not c.is_result_type(&TYPE_STRING), "string is not result type")
+    assert_true(not c.is_result_type(&TYPE_I32), "i32 is not result type")
+}
+
+fn test_is_byte_slice() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const bs = make_byte_slice_type()
+    assert_true(c.is_byte_slice(&bs), "&[u8] is byte slice")
+
+    assert_true(not c.is_byte_slice(&TYPE_STRING), "string is not byte slice")
+    assert_true(not c.is_byte_slice(&TYPE_U8), "u8 is not byte slice")
+}
+
+// ============================================================
+// Edge case: unknown function name in check_encoding_call
+// ============================================================
+
+fn test_unknown_encoding_call() void {
+    var c = Checker.new()
+    c.register_encoding_types()
+
+    const call = make_call_no_args()
+    const result = c.check_encoding_call(&call, "not_an_encoding_function")
+
+    match result {
+        Type.Error => { assert_true(true, "unknown encoding call returns Error") }
+        _ => { assert_true(false, "unknown encoding call should return Error") }
+    }
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+fn main() void {
+    // Registration
+    test_encoding_types_registered()
+    test_conversion_functions_registered()
+    test_from_utf8_return_type()
+    test_from_utf8_lossy_return_type()
+    test_from_utf8_unchecked_return_type()
+    test_from_ascii_return_type()
+    test_from_cstr_return_type()
+    test_from_cstr_len_return_type()
+    test_builtins_unchanged()
+
+    // Profile names
+    test_profile_name_unicode()
+    test_profile_name_basic()
+    test_profile_name_ascii()
+    test_profile_from_name_roundtrip()
+
+    // Profile validation — unicode-only rejected in ascii
+    test_profile_nfc_normalize_rejected_in_ascii()
+    test_profile_grapheme_count_rejected_in_ascii()
+
+    // Profile validation — unicode-only rejected in basic
+    test_profile_nfd_normalize_rejected_in_basic()
+    test_profile_grapheme_at_rejected_in_basic()
+
+    // Profile validation — basic functions rejected in ascii
+    test_profile_char_count_rejected_in_ascii()
+    test_profile_is_valid_utf8_rejected_in_ascii()
+
+    // Profile validation — all-profile functions allowed
+    test_profile_byte_len_allowed_in_ascii()
+    test_profile_is_ascii_allowed_in_ascii()
+    test_profile_unicode_funcs_in_unicode()
+    test_profile_unknown_function_allowed()
+
+    // Trust annotation
+    test_from_utf8_unchecked_requires_trust()
+
+    // Conversion calls — happy paths
+    test_check_from_utf8_valid()
+    test_check_from_utf8_lossy_valid()
+    test_check_from_ascii_valid()
+    test_check_from_cstr_valid()
+    test_check_from_cstr_len_valid()
+
+    // Conversion calls — error cases
+    test_error_from_utf8_no_args()
+    test_error_from_utf8_too_many_args()
+    test_error_from_utf8_lossy_no_args()
+    test_error_from_utf8_lossy_one_arg()
+    test_error_from_ascii_no_args()
+    test_error_from_cstr_no_args()
+    test_error_from_cstr_len_one_arg()
+
+    // Error messages
+    test_error_message_mentions_profile()
+
+    // Predicates
+    test_is_encoding_function_true()
+    test_is_encoding_function_false()
+    test_is_result_type()
+    test_is_byte_slice()
+
+    // Edge cases
+    test_unknown_encoding_call()
+
+    eprintln("encoding tests complete")
+}

@@ -78,6 +78,7 @@ STAGE2_SOURCES=(
     "checker/precedence"
     "checker/narrowing"
     "checker/secret"
+    "checker/encoding"
     "codegen/codegen"
     "main"
 )
