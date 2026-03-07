@@ -24,14 +24,14 @@
 ## M1 — Core Language
 
 ### Stream A: Parser Completion
-- [ ] `m1-parser-decl` — parser/decl.vl + tests `[gpt-5.4]`
+- [x] `m1-parser-decl` — parser/decl.vl + tests `[gpt-5.4]`
 - [ ] `m1-parser-stmt` — parser/stmt.vl + tests `[gpt-5.4]`
 - [ ] `m1-parser-expr` — parser/expr.vl + tests `[gpt-5.4]`
 - [ ] `m1-parser-type` — parser/type_expr.vl + tests `[gpt-5.4]`
 - [ ] `m1-parser-pattern` — parser/pattern.vl + tests `[gpt-5.4]`
 
 ### Stream B: Type System
-- [ ] `m1-types-core` — types/types.vl + types/builtin.vl + tests `[gpt-5.4]`
+- [x] `m1-types-core` — types/types.vl + types/builtin.vl + tests `[gpt-5.4]`
 - [ ] `m1-types-display` — types/display.vl + tests `[gpt-5.4]`
 - [ ] `m1-checker-resolve` — checker/resolve.vl + tests `[opus]`
 - [ ] `m1-checker-decl` — checker/decl.vl + tests `[opus]`
