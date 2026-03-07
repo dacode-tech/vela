@@ -43,12 +43,18 @@
 
 ## M2 — Memory Safety
 
-- [ ] `m2-arena-core` — runtime/alloc/arena.vl + tests `[opus]`
-- [ ] `m2-arena-bump` — runtime/alloc/bump.vl + tests `[gpt-5.4]`
-- [ ] `m2-bounds` — checker/bounds.vl + tests `[opus]`
-- [ ] `m2-overflow` — checker/overflow.vl + tests `[opus]`
+### Stream A: Core Safety Analysis
+- [ ] `m2-bounds` — checker/bounds.vl — bounds check analysis (DEC-028) `[opus]`
+- [ ] `m2-overflow` — checker/overflow.vl — integer overflow analysis (DEC-029) `[opus]`
+- [ ] `m2-init` — checker/init.vl — definite initialization analysis (DEC-031) `[opus]`
+- [ ] `m2-narrowing` — checker/narrowing.vl — integer narrowing rules (DEC-033) `[opus]`
+- [ ] `m2-precedence` — parser/checker precedence enforcement (DEC-032) `[gpt-5.4]`
+
+### Stream B: Arena & Memory Types
+- [ ] `m2-arena-core` — types + checker arena support (DEC arena design) `[opus]`
+- [ ] `m2-arena-bump` — runtime bump allocator + tests `[gpt-5.4]`
+- [ ] `m2-secret` — types/secret.vl + checker support (DEC-030) `[opus]`
 - [ ] `m2-escape` — mir/escape_analysis.vl + tests `[opus]` *(depends M3-partial)*
-- [ ] `m2-secret` — types/secret.vl + runtime + tests `[opus]`
 
 ### Gate
 - [ ] `m2-gate` — Memory safety tests pass; no regressions in M1
@@ -153,7 +159,7 @@
 |-----------|-------|--------|
 | M0 | 11 | ✅ Complete |
 | M1 | 12 | ✅ Complete |
-| M2 | 7 | ⬜ Not started |
+| M2 | 10 | 🔄 In progress (0/10 done) |
 | M3 | 6 | ⬜ Not started |
 | M4 | 5 | ⬜ Not started |
 | M5 | 6 | ⬜ Not started |
