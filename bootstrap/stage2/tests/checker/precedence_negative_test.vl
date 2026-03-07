@@ -1,0 +1,116 @@
+// tests/checker/precedence_negative_test.vl — Negative tests for precedence checker.
+
+use token { Pos, TokenKind }
+use ast { Expr, BinaryExpr, IdentExpr, IntLitExpr }
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > haystack.len() {
+        return false
+    }
+
+    const last = haystack.len() - needle.len()
+    var i: u64 = 0
+    for i <= last {
+        var matched = true
+        var j: u64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn assert_has_error(c: &Checker, needle: string, label: string) void {
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, label)
+    if errors.len() > 0 {
+        assert_true(contains_text(errors[0], needle), "{label}: expected '{needle}'")
+    }
+}
+
+fn dummy_pos() Pos {
+    return Pos.new("precedence_negative_test.vl", 1, 1, 0)
+}
+
+fn ident(name: string) Expr {
+    return Expr.Ident(IdentExpr{ name: name, pos: dummy_pos() })
+}
+
+fn int_lit(value: string) Expr {
+    return Expr.IntLit(IntLitExpr{ value: value, pos: dummy_pos() })
+}
+
+fn make_binary(left: Expr, op: TokenKind, right: Expr) BinaryExpr {
+    return BinaryExpr{ left: left, op: op, op_pos: dummy_pos(), right: right }
+}
+
+fn binary(left: Expr, op: TokenKind, right: Expr) Expr {
+    return Expr.Binary(make_binary(left, op, right))
+}
+
+fn test_arithmetic_mixed_with_bitwise() void {
+    var c = Checker.new()
+    const expr = make_binary(binary(ident("flags"), TokenKind.Amp, ident("mask")), TokenKind.Plus, int_lit("1"))
+    c.check_mixed_precedence(&expr)
+    assert_has_error(&c, "arithmetic `+` mixed with bitwise `&`", "arithmetic plus bitwise rejected")
+}
+
+fn test_bitwise_mixed_with_comparison() void {
+    var c = Checker.new()
+    const expr = make_binary(binary(ident("x"), TokenKind.Amp, ident("y")), TokenKind.Eq, ident("z"))
+    c.check_mixed_precedence(&expr)
+    assert_has_error(&c, "bitwise `&` mixed with comparison `==`", "bitwise comparison rejected")
+}
+
+fn test_bitwise_mixed_with_logical() void {
+    var c = Checker.new()
+    const expr = make_binary(binary(ident("a"), TokenKind.Pipe, ident("b")), TokenKind.KwAnd, ident("c"))
+    c.check_mixed_precedence(&expr)
+    assert_has_error(&c, "bitwise `|` mixed with logical `and`", "bitwise logical rejected")
+}
+
+fn test_multiple_forbidden_mixes_in_one_expression() void {
+    var c = Checker.new()
+    const expr = make_binary(
+        binary(ident("left"), TokenKind.Amp, binary(ident("mask"), TokenKind.Plus, int_lit("1"))),
+        TokenKind.KwOr,
+        binary(ident("right"), TokenKind.Amp, ident("other")),
+    )
+    c.check_mixed_precedence(&expr)
+    assert_true(c.get_errors().len() >= 2, "multiple forbidden mixes reported")
+}
+
+fn test_deeply_nested_forbidden_mix() void {
+    var c = Checker.new()
+    const inner = make_binary(binary(ident("x"), TokenKind.Amp, ident("y")), TokenKind.Eq, ident("z"))
+    c.check_mixed_precedence(&inner)
+    assert_has_error(&c, "bitwise `&` mixed with comparison `==`", "nested forbidden mix rejected")
+}
+
+fn main() void {
+    test_arithmetic_mixed_with_bitwise()
+    test_bitwise_mixed_with_comparison()
+    test_bitwise_mixed_with_logical()
+    test_multiple_forbidden_mixes_in_one_expression()
+    test_deeply_nested_forbidden_mix()
+    eprintln("precedence negative tests complete")
+}

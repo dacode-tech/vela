@@ -1,0 +1,101 @@
+// tests/checker/narrowing_negative_test.vl — Negative tests for narrowing checker.
+
+use token { Pos }
+use types {
+    TYPE_I8, TYPE_I32, TYPE_I64,
+    TYPE_U32, TYPE_F32, TYPE_F64, TYPE_BYTE,
+}
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > haystack.len() {
+        return false
+    }
+
+    const last = haystack.len() - needle.len()
+    var i: u64 = 0
+    for i <= last {
+        var matched = true
+        var j: u64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn assert_has_error(c: &Checker, needle: string, label: string) void {
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, label)
+    if errors.len() > 0 {
+        assert_true(contains_text(errors[0], needle), "{label}: expected '{needle}'")
+    }
+}
+
+fn dummy_pos() Pos {
+    return Pos.new("narrowing_negative_test.vl", 1, 1, 0)
+}
+
+fn test_i64_to_i32_without_explicit_cast() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_I32)
+    assert_has_error(&c, "cannot implicitly narrow i64 to i32", "i64 to i32 narrowing rejected")
+}
+
+fn test_u32_to_i32_cross_sign() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_U32, &TYPE_I32)
+    assert_has_error(&c, "sign mismatch", "u32 to i32 cross-sign narrowing rejected")
+}
+
+fn test_f64_to_f32_precision_loss() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_F64, &TYPE_F32)
+    assert_has_error(&c, "cannot implicitly narrow f64 to f32", "f64 to f32 narrowing rejected")
+}
+
+fn test_i64_to_f32_precision_loss() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_F32)
+    assert_has_error(&c, "cannot implicitly narrow i64 to f32", "i64 to f32 narrowing rejected")
+}
+
+fn test_implicit_narrowing_in_function_argument_position() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_I64, &TYPE_I8)
+    assert_has_error(&c, "cannot implicitly narrow i64 to i8", "function-argument-style narrowing rejected")
+}
+
+fn test_byte_type_narrowing() void {
+    var c = Checker.new()
+    c.check_narrowing_conversion(dummy_pos(), &TYPE_BYTE, &TYPE_I8)
+    assert_has_error(&c, "sign mismatch", "byte to i8 narrowing rejected")
+}
+
+fn main() void {
+    test_i64_to_i32_without_explicit_cast()
+    test_u32_to_i32_cross_sign()
+    test_f64_to_f32_precision_loss()
+    test_i64_to_f32_precision_loss()
+    test_implicit_narrowing_in_function_argument_position()
+    test_byte_type_narrowing()
+    eprintln("narrowing negative tests complete")
+}

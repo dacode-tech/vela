@@ -1,0 +1,110 @@
+// tests/checker/arena_bump_negative_test.vl — Negative tests for arena bump model.
+
+use token { Pos }
+use checker { Checker }
+use arena_bump {
+    new_bump_state, alloc_size, try_bump, needs_new_chunk,
+    add_chunk, reset_state, destroy_state,
+}
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > haystack.len() {
+        return false
+    }
+
+    const last = haystack.len() - needle.len()
+    var i: u64 = 0
+    for i <= last {
+        var matched = true
+        var j: u64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn assert_has_error(c: &Checker, needle: string, label: string) void {
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, label)
+    if errors.len() > 0 {
+        assert_true(contains_text(errors[0], needle), "{label}: expected '{needle}'")
+    }
+}
+
+fn test_allocation_exceeding_chunk_capacity() void {
+    var state = new_bump_state(16)
+    assert_true(try_bump(&mut state, 8, 8) == 8, "first allocation succeeds")
+    assert_true(alloc_size(&state, 12, 8) == -1, "oversized allocation model rejects request")
+    assert_true(needs_new_chunk(&state, 12, 8), "oversized allocation requires new chunk")
+}
+
+fn test_zero_size_allocation() void {
+    var state = new_bump_state(32)
+    assert_true(alloc_size(&state, 0, 8) == -1, "zero-size allocation rejected")
+
+    var c = Checker.new()
+    c.validate_arena_alloc_params(Pos.new("arena_bump_negative_test.vl", 1, 1, 0), 0, 8)
+    assert_has_error(&c, "size must be > 0", "zero-size checker validation rejected")
+}
+
+fn test_alignment_not_power_of_two() void {
+    var state = new_bump_state(32)
+    assert_true(alloc_size(&state, 8, 3) == -1, "non power-of-two alignment rejected")
+
+    var c = Checker.new()
+    c.validate_arena_alloc_params(Pos.new("arena_bump_negative_test.vl", 2, 1, 0), 8, 3)
+    assert_has_error(&c, "power of two", "alignment checker validation rejected")
+}
+
+fn test_allocation_after_reset_state_transition() void {
+    var state = new_bump_state(16)
+    try_bump(&mut state, 8, 8)
+    reset_state(&mut state)
+    assert_true(try_bump(&mut state, 8, 8) == 8, "allocation works after reset")
+    assert_true(alloc_size(&state, 12, 8) == -1, "post-reset oversized allocation still rejected")
+}
+
+fn test_multiple_chunk_exhaustion() void {
+    var state = new_bump_state(8)
+    assert_true(try_bump(&mut state, 8, 8) == 8, "first tiny chunk exhausted")
+    assert_true(needs_new_chunk(&state, 8, 8), "new chunk needed after first exhaustion")
+    add_chunk(&mut state, 8)
+    assert_true(try_bump(&mut state, 8, 8) == 8, "second tiny chunk exhausted")
+    assert_true(needs_new_chunk(&state, 8, 8), "new chunk needed after second exhaustion")
+}
+
+fn test_allocation_after_destroy() void {
+    var state = new_bump_state(32)
+    destroy_state(&mut state)
+    assert_true(try_bump(&mut state, 8, 8) == -1, "destroyed arena rejects allocations")
+    assert_true(alloc_size(&state, 8, 8) == -1, "destroyed arena reports invalid allocation")
+}
+
+fn main() void {
+    test_allocation_exceeding_chunk_capacity()
+    test_zero_size_allocation()
+    test_alignment_not_power_of_two()
+    test_allocation_after_reset_state_transition()
+    test_multiple_chunk_exhaustion()
+    test_allocation_after_destroy()
+    eprintln("arena bump negative tests complete")
+}

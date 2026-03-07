@@ -1,0 +1,168 @@
+// tests/checker/arena_negative_test.vl — Negative tests for arena checker.
+
+use token { Pos }
+use ast { CallExpr, Expr, IdentExpr, IntLitExpr, TypeExpr, NamedTypeExpr }
+use types {
+    Type, StructTypeInfo, FieldInfo, RefTypeInfo, FuncTypeInfo,
+    str_eq, type_name,
+    TYPE_I32,
+}
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > haystack.len() {
+        return false
+    }
+
+    const last = haystack.len() - needle.len()
+    var i: u64 = 0
+    for i <= last {
+        var matched = true
+        var j: u64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn assert_has_error(c: &Checker, needle: string, label: string) void {
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, label)
+    if errors.len() > 0 {
+        assert_true(contains_text(errors[0], needle), "{label}: expected '{needle}'")
+    }
+}
+
+fn dummy_pos() Pos {
+    return Pos.new("arena_negative_test.vl", 1, 1, 0)
+}
+
+fn make_arena_struct() Type {
+    return Type.Struct(StructTypeInfo{
+        name: "Arena",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+}
+
+fn named_type(name: string) TypeExpr {
+    return TypeExpr.Named(NamedTypeExpr{ name: name, pos: dummy_pos() })
+}
+
+fn int_lit(value: string) Expr {
+    return Expr.IntLit(IntLitExpr{ value: value, pos: dummy_pos() })
+}
+
+fn make_call(method: string, args: List<Expr>, type_args: List<TypeExpr>) CallExpr {
+    const pos = dummy_pos()
+    return CallExpr{
+        func: Expr.Ident(IdentExpr{ name: method, pos: pos }),
+        lp_pos: pos,
+        args: args,
+        rp_pos: pos,
+        type_args: type_args,
+    }
+}
+
+fn test_alloc_without_type_argument() void {
+    var c = Checker.new()
+    c.register_arena_type()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    const call = make_call("alloc", List<Expr>.new(), List<TypeExpr>.new())
+    c.check_arena_method_call(&call, &arena_ref, "alloc")
+    assert_has_error(&c, "requires exactly 1 type argument", "Arena.alloc without type rejected")
+}
+
+fn test_alloc_with_wrong_number_of_args() void {
+    var c = Checker.new()
+    c.register_arena_type()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: "i32", pos: dummy_pos() }))
+    args.push(int_lit("1"))
+    const call = make_call("alloc", args, List<TypeExpr>.new())
+    c.check_arena_method_call(&call, &arena_ref, "alloc")
+    assert_has_error(&c, "requires exactly 1 type argument", "Arena.alloc wrong arity rejected")
+}
+
+fn test_create_with_spurious_type_args() void {
+    var c = Checker.new()
+    c.register_arena_type()
+    const arena = make_arena_struct()
+    var type_args = List<TypeExpr>.new()
+    type_args.push(named_type("i32"))
+    const call = make_call("create", List<Expr>.new(), type_args)
+    c.check_arena_method_call(&call, &arena, "create")
+    assert_has_error(&c, "does not take type arguments", "Arena.create type args rejected")
+}
+
+fn test_destroy_on_non_arena_type() void {
+    var c = Checker.new()
+    c.register_arena_type()
+    const call = make_call("destroy", List<Expr>.new(), List<TypeExpr>.new())
+    c.check_arena_method_call(&call, &TYPE_I32, "destroy")
+    assert_has_error(&c, "requires Arena receiver, got 'i32'", "Arena.destroy non-arena receiver rejected")
+}
+
+fn test_method_on_non_arena_receiver() void {
+    var c = Checker.new()
+    c.register_arena_type()
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: "i32", pos: dummy_pos() }))
+    const call = make_call("alloc", args, List<TypeExpr>.new())
+    c.check_arena_method_call(&call, &TYPE_I32, "alloc")
+    assert_has_error(&c, "requires Arena receiver, got 'i32'", "Arena.alloc non-arena receiver rejected")
+}
+
+fn test_alloc_slice_wrong_number_of_args() void {
+    var c = Checker.new()
+    c.register_arena_type()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    var args = List<Expr>.new()
+    args.push(Expr.Ident(IdentExpr{ name: "i32", pos: dummy_pos() }))
+    const call = make_call("alloc_slice", args, List<TypeExpr>.new())
+    c.check_arena_method_call(&call, &arena_ref, "alloc_slice")
+    assert_has_error(&c, "requires 2 arguments", "Arena.alloc_slice wrong arity rejected")
+}
+
+fn test_alloc_slice_invalid_type_expression_arg() void {
+    var c = Checker.new()
+    c.register_arena_type()
+    const arena_ref = Type.Ref(RefTypeInfo{ mutable: false, elem: make_arena_struct() })
+    var args = List<Expr>.new()
+    args.push(int_lit("12"))
+    args.push(int_lit("4"))
+    const call = make_call("alloc_slice", args, List<TypeExpr>.new())
+    c.check_arena_method_call(&call, &arena_ref, "alloc_slice")
+    assert_has_error(&c, "requires a valid type as first argument", "Arena.alloc_slice invalid type expr rejected")
+}
+
+fn main() void {
+    test_alloc_without_type_argument()
+    test_alloc_with_wrong_number_of_args()
+    test_create_with_spurious_type_args()
+    test_destroy_on_non_arena_type()
+    test_method_on_non_arena_receiver()
+    test_alloc_slice_wrong_number_of_args()
+    test_alloc_slice_invalid_type_expression_arg()
+    eprintln("arena negative tests complete")
+}

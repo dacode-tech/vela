@@ -203,7 +203,7 @@ fn is_undefined_expr(e: &Expr) bool {
 
 impl Checker {
 
-    fn check_init(self: &mut Checker, block: &Block) void {
+    pub fn check_init(self: &mut Checker, block: &Block) void {
         var tracker = InitTracker.new()
         self.check_init_block(&mut tracker, block)
     }

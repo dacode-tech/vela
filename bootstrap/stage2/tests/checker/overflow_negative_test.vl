@@ -1,0 +1,160 @@
+// tests/checker/overflow_negative_test.vl — Negative tests for overflow checker.
+
+use token { Pos, TokenKind }
+use ast { Expr, BinaryExpr, IntLitExpr, FloatLitExpr, StringLitExpr }
+use types { TYPE_I8, TYPE_I32, TYPE_F64, TYPE_STRING }
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > haystack.len() {
+        return false
+    }
+
+    const last = haystack.len() - needle.len()
+    var i: u64 = 0
+    for i <= last {
+        var matched = true
+        var j: u64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn assert_has_error(c: &Checker, needle: string, label: string) void {
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, label)
+    if errors.len() > 0 {
+        assert_true(contains_text(errors[0], needle), "{label}: expected '{needle}'")
+    }
+}
+
+fn dummy_pos() Pos {
+    return Pos.new("overflow_negative_test.vl", 1, 1, 0)
+}
+
+fn int_lit(value: string) Expr {
+    return Expr.IntLit(IntLitExpr{ value: value, pos: dummy_pos() })
+}
+
+fn float_lit(value: string) Expr {
+    return Expr.FloatLit(FloatLitExpr{ value: value, pos: dummy_pos() })
+}
+
+fn string_lit(value: string) Expr {
+    return Expr.StringLit(StringLitExpr{
+        value: value,
+        pos: dummy_pos(),
+        raw: false,
+        multiline: false,
+    })
+}
+
+fn make_binary(op: TokenKind, right: Expr) BinaryExpr {
+    const pos = dummy_pos()
+    return BinaryExpr{
+        left: int_lit("1"),
+        op: op,
+        op_pos: pos,
+        right: right,
+    }
+}
+
+fn test_integer_division_by_zero() void {
+    var c = Checker.new()
+    const b = make_binary(TokenKind.Slash, int_lit("0"))
+    c.check_overflow(&b, &TYPE_I32, &TYPE_I32)
+    assert_has_error(&c, "division by zero", "integer division by zero rejected")
+}
+
+fn test_modulo_by_zero() void {
+    var c = Checker.new()
+    const b = make_binary(TokenKind.Percent, int_lit("0"))
+    c.check_overflow(&b, &TYPE_I32, &TYPE_I32)
+    assert_has_error(&c, "division by zero", "modulo by zero rejected")
+}
+
+fn test_float_division_by_zero() void {
+    var c = Checker.new()
+    const b = make_binary(TokenKind.Slash, float_lit("0.0"))
+    c.check_overflow(&b, &TYPE_F64, &TYPE_F64)
+    assert_has_error(&c, "division by zero", "float division by zero rejected")
+}
+
+fn test_shift_amount_exceeds_bit_width() void {
+    var c = Checker.new()
+    const b = make_binary(TokenKind.Shl, int_lit("8"))
+    c.check_overflow(&b, &TYPE_I8, &TYPE_I8)
+    assert_has_error(&c, "exceeds bit width 8", "oversized shift rejected")
+}
+
+fn test_negative_shift_amount() void {
+    var c = Checker.new()
+    const pos = dummy_pos()
+    const b = BinaryExpr{
+        left: int_lit("1"),
+        op: TokenKind.Shl,
+        op_pos: pos,
+        right: Expr.IntLit(IntLitExpr{ value: "-1", pos: pos }),
+    }
+    c.check_overflow(&b, &TYPE_I32, &TYPE_I32)
+    assert_has_error(&c, "must be non-negative", "negative shift rejected")
+}
+
+fn test_wrapping_add_on_float_operand() void {
+    var c = Checker.new()
+    const b = make_binary(TokenKind.PlusPercent, float_lit("2.5"))
+    c.check_overflow(&b, &TYPE_F64, &TYPE_F64)
+    assert_has_error(&c, "wrapping operator requires integer operands", "wrapping float rejected")
+}
+
+fn test_saturating_mul_on_float_operand() void {
+    var c = Checker.new()
+    const b = make_binary(TokenKind.StarPipe, float_lit("4.0"))
+    c.check_overflow(&b, &TYPE_F64, &TYPE_F64)
+    assert_has_error(&c, "saturating operator requires integer operands", "saturating float rejected")
+}
+
+fn test_arithmetic_on_non_numeric_operand() void {
+    var c = Checker.new()
+    const pos = dummy_pos()
+    const b = BinaryExpr{
+        left: string_lit("x"),
+        op: TokenKind.Plus,
+        op_pos: pos,
+        right: int_lit("1"),
+    }
+    c.check_overflow(&b, &TYPE_STRING, &TYPE_I32)
+    assert_has_error(&c, "arithmetic operator requires numeric operands", "string arithmetic rejected")
+}
+
+fn main() void {
+    test_integer_division_by_zero()
+    test_modulo_by_zero()
+    test_float_division_by_zero()
+    test_shift_amount_exceeds_bit_width()
+    test_negative_shift_amount()
+    test_wrapping_add_on_float_operand()
+    test_saturating_mul_on_float_operand()
+    test_arithmetic_on_non_numeric_operand()
+    eprintln("overflow negative tests complete")
+}

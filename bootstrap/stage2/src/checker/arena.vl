@@ -107,6 +107,10 @@ impl Checker {
     // check_arena_method_call dispatches a method call on an Arena-typed receiver.
     // Called from check_expr when a Call's func is a Field with Arena-typed base.
     pub fn check_arena_method_call(self: &mut Checker, call: &CallExpr, receiver_type: &Type, method_name: string) Type {
+        if not self.is_arena_type(receiver_type) {
+            self.error(call.lp_pos, "method '{method_name}' requires Arena receiver, got '{type_name(receiver_type)}'")
+            return Type.Error
+        }
         if str_eq(method_name, "create") {
             return self.check_arena_create(call)
         }

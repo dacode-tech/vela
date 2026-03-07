@@ -1,0 +1,226 @@
+// tests/checker/init_negative_test.vl — Negative tests for definite initialization.
+
+use token { Pos, TokenKind }
+use ast {
+    File, Decl, FnDecl, Param, TypeParam, WhereClause, Block,
+    Stmt, Expr, VarDeclStmt, ConstDeclStmt, AssignStmt, ExprStmt,
+    ReturnStmt, IfExpr, MatchExpr, MatchArm, IdentExpr, IntLitExpr, BoolLitExpr,
+}
+use types { str_eq }
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > haystack.len() {
+        return false
+    }
+
+    const last = haystack.len() - needle.len()
+    var i: u64 = 0
+    for i <= last {
+        var matched = true
+        var j: u64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn assert_has_error(c: &Checker, needle: string, label: string) void {
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, label)
+    if errors.len() > 0 {
+        assert_true(contains_text(errors[0], needle), "{label}: expected '{needle}'")
+    }
+}
+
+fn dummy_pos() Pos {
+    return Pos.new("init_negative_test.vl", 1, 1, 0)
+}
+
+fn ident(name: string) Expr {
+    return Expr.Ident(IdentExpr{ name: name, pos: dummy_pos() })
+}
+
+fn int_lit(value: string) Expr {
+    return Expr.IntLit(IntLitExpr{ value: value, pos: dummy_pos() })
+}
+
+fn bool_lit(value: bool) Expr {
+    return Expr.BoolLit(BoolLitExpr{ value: value, pos: dummy_pos() })
+}
+
+fn expr_stmt(expr: Expr) Stmt {
+    return Stmt.Expr(ExprStmt{ expr: expr })
+}
+
+fn assign_stmt(name: string, value: Expr) Stmt {
+    const pos = dummy_pos()
+    return Stmt.Assign(AssignStmt{
+        target: ident(name),
+        op: TokenKind.Assign,
+        op_pos: pos,
+        value: value,
+    })
+}
+
+fn block_from(stmts: List<Stmt>) Block {
+    const pos = dummy_pos()
+    return Block{ lb_pos: pos, stmts: stmts, rb_pos: pos }
+}
+
+fn empty_names() List<TypeParam> {
+    return List<TypeParam>.new()
+}
+
+fn empty_params() List<Param> {
+    return List<Param>.new()
+}
+
+fn empty_where() List<WhereClause> {
+    return List<WhereClause>.new()
+}
+
+fn test_use_of_variable_before_assignment() void {
+    var c = Checker.new()
+    var stmts = List<Stmt>.new()
+    stmts.push(Stmt.VarDecl(VarDeclStmt{ pos: dummy_pos(), name: "x", type_expr: Option.None, value: Option<Expr>.None }))
+    stmts.push(expr_stmt(ident("x")))
+    c.check_init(&block_from(stmts))
+    assert_has_error(&c, "used before initialization", "uninitialized read rejected")
+}
+
+fn test_variable_assigned_in_if_but_not_else() void {
+    var c = Checker.new()
+    var then_stmts = List<Stmt>.new()
+    then_stmts.push(assign_stmt("x", int_lit("1")))
+    const if_expr = Expr.If(IfExpr{
+        pos: dummy_pos(),
+        cond: bool_lit(true),
+        then_block: block_from(then_stmts),
+        else_branch: Option<Expr>.None,
+    })
+
+    var stmts = List<Stmt>.new()
+    stmts.push(Stmt.VarDecl(VarDeclStmt{ pos: dummy_pos(), name: "x", type_expr: Option.None, value: Option<Expr>.None }))
+    stmts.push(expr_stmt(if_expr))
+    stmts.push(expr_stmt(ident("x")))
+    c.check_init(&block_from(stmts))
+    assert_has_error(&c, "not assigned in all branches", "missing else leaves maybe-uninitialized variable")
+}
+
+fn test_variable_assigned_in_some_match_arms_only() void {
+    var c = Checker.new()
+    var arms = List<MatchArm>.new()
+
+    var body0_stmts = List<Stmt>.new()
+    body0_stmts.push(assign_stmt("x", int_lit("10")))
+    arms.push(MatchArm{
+        pattern: int_lit("0"),
+        arrow_pos: dummy_pos(),
+        body: Expr.Block(block_from(body0_stmts)),
+    })
+    arms.push(MatchArm{
+        pattern: int_lit("1"),
+        arrow_pos: dummy_pos(),
+        body: int_lit("0"),
+    })
+
+    var stmts = List<Stmt>.new()
+    stmts.push(Stmt.VarDecl(VarDeclStmt{ pos: dummy_pos(), name: "x", type_expr: Option.None, value: Option<Expr>.None }))
+    stmts.push(expr_stmt(Expr.Match(MatchExpr{ pos: dummy_pos(), subject: int_lit("1"), arms: arms })))
+    stmts.push(expr_stmt(ident("x")))
+    c.check_init(&block_from(stmts))
+    assert_has_error(&c, "not assigned in all branches", "partial match assignment rejected")
+}
+
+fn test_variable_used_after_conditional_assignment_with_no_default() void {
+    var c = Checker.new()
+    var then_stmts = List<Stmt>.new()
+    then_stmts.push(assign_stmt("y", int_lit("99")))
+    const if_expr = Expr.If(IfExpr{
+        pos: dummy_pos(),
+        cond: bool_lit(false),
+        then_block: block_from(then_stmts),
+        else_branch: Option<Expr>.None,
+    })
+
+    var stmts = List<Stmt>.new()
+    stmts.push(Stmt.VarDecl(VarDeclStmt{ pos: dummy_pos(), name: "y", type_expr: Option.None, value: Option<Expr>.None }))
+    stmts.push(expr_stmt(if_expr))
+    stmts.push(Stmt.Return(ReturnStmt{ pos: dummy_pos(), value: Option<Expr>.Some(ident("y")) }))
+    c.check_init(&block_from(stmts))
+    assert_has_error(&c, "not assigned in all branches", "conditional assignment without default rejected")
+}
+
+fn test_undefined_memory_read() void {
+    var c = Checker.new()
+    var stmts = List<Stmt>.new()
+    stmts.push(Stmt.VarDecl(VarDeclStmt{
+        pos: dummy_pos(),
+        name: "buf",
+        type_expr: Option.None,
+        value: Option<Expr>.Some(ident("undefined")),
+    }))
+    stmts.push(expr_stmt(ident("buf")))
+    c.check_init(&block_from(stmts))
+    assert_has_error(&c, "contains undefined memory", "undefined binding must be assigned before use")
+}
+
+fn test_reassign_const_binding() void {
+    var c = Checker.new()
+    var body_stmts = List<Stmt>.new()
+    body_stmts.push(Stmt.ConstDecl(ConstDeclStmt{
+        pos: dummy_pos(),
+        name: "answer",
+        type_expr: Option.None,
+        value: int_lit("42"),
+    }))
+    body_stmts.push(assign_stmt("answer", int_lit("7")))
+
+    var decls = List<Decl>.new()
+    decls.push(Decl.Fn(FnDecl{
+        is_pub: false,
+        pos: dummy_pos(),
+        name: "check_const",
+        type_params: empty_names(),
+        params: empty_params(),
+        ret_type: Option.None,
+        where_clauses: empty_where(),
+        has_body: true,
+        body_block: block_from(body_stmts),
+        body: Option<Block>.Some(block_from(body_stmts)),
+        effect: Option<string>.None,
+    }))
+
+    c.check(&File{ filename: "init_negative_test.vl", decls: decls })
+    assert_has_error(&c, "cannot assign to immutable variable 'answer'", "const reassignment rejected")
+}
+
+fn main() void {
+    test_use_of_variable_before_assignment()
+    test_variable_assigned_in_if_but_not_else()
+    test_variable_assigned_in_some_match_arms_only()
+    test_variable_used_after_conditional_assignment_with_no_default()
+    test_undefined_memory_read()
+    test_reassign_const_binding()
+    eprintln("init negative tests complete")
+}

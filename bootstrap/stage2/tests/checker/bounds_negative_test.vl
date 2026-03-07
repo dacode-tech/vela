@@ -1,0 +1,168 @@
+// tests/checker/bounds_negative_test.vl — Negative tests for bounds checker.
+
+use token { Pos, TokenKind }
+use ast { Expr, IndexExpr, SliceExpr, IntLitExpr, UnaryExpr, IdentExpr }
+use types { Type, ArrayTypeInfo, TYPE_I32, TYPE_I64, TYPE_BOOL, str_eq }
+use checker { Checker }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn contains_text(haystack: string, needle: string) bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > haystack.len() {
+        return false
+    }
+
+    const last = haystack.len() - needle.len()
+    var i: u64 = 0
+    for i <= last {
+        var matched = true
+        var j: u64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn assert_has_error(c: &Checker, needle: string, label: string) void {
+    const errors = c.get_errors()
+    assert_true(errors.len() > 0, label)
+    if errors.len() > 0 {
+        assert_true(contains_text(errors[0], needle), "{label}: expected '{needle}'")
+    }
+}
+
+fn dummy_pos() Pos {
+    return Pos.new("bounds_negative_test.vl", 1, 1, 0)
+}
+
+fn int_lit(value: string) Expr {
+    return Expr.IntLit(IntLitExpr{ value: value, pos: dummy_pos() })
+}
+
+fn neg_int_lit(value: string) Expr {
+    const pos = dummy_pos()
+    return Expr.Unary(UnaryExpr{
+        op: TokenKind.Minus,
+        op_pos: pos,
+        x: Expr.IntLit(IntLitExpr{ value: value, pos: pos }),
+        is_mut: false,
+    })
+}
+
+fn make_index(index: Expr) IndexExpr {
+    const pos = dummy_pos()
+    return IndexExpr{
+        x: Expr.Ident(IdentExpr{ name: "arr", pos: pos }),
+        lb_pos: pos,
+        index: index,
+        rb_pos: pos,
+    }
+}
+
+fn make_slice(low: Option<Expr>, high: Option<Expr>) SliceExpr {
+    const pos = dummy_pos()
+    return SliceExpr{
+        x: Expr.Ident(IdentExpr{ name: "arr", pos: pos }),
+        lb_pos: pos,
+        low: low,
+        high: high,
+        rb_pos: pos,
+    }
+}
+
+fn make_array_type(size: i64) Type {
+    return Type.Array(ArrayTypeInfo{ size: size, elem: TYPE_I32 })
+}
+
+fn test_negative_index_on_array_access() void {
+    var c = Checker.new()
+    const idx = make_index(neg_int_lit("1"))
+    c.check_index_bounds(&idx, &make_array_type(4), &TYPE_I64)
+    assert_has_error(&c, "negative index", "negative array index rejected")
+}
+
+fn test_index_exceeding_array_length() void {
+    var c = Checker.new()
+    const idx = make_index(int_lit("4"))
+    c.check_index_bounds(&idx, &make_array_type(4), &TYPE_I64)
+    assert_has_error(&c, "out of bounds", "compile-time oversized index rejected")
+}
+
+fn test_zero_length_array_access_at_zero() void {
+    var c = Checker.new()
+    const idx = make_index(int_lit("0"))
+    c.check_index_bounds(&idx, &make_array_type(0), &TYPE_I64)
+    assert_has_error(&c, "array of size 0", "zero-length array access rejected")
+}
+
+fn test_non_integer_index_type() void {
+    var c = Checker.new()
+    const idx = make_index(int_lit("1"))
+    c.check_index_bounds(&idx, &make_array_type(2), &TYPE_BOOL)
+    assert_has_error(&c, "index must be an integer type", "non-integer index rejected")
+}
+
+fn test_access_on_non_array_type() void {
+    var c = Checker.new()
+    const idx = make_index(int_lit("0"))
+    c.check_index_bounds(&idx, &TYPE_I32, &TYPE_I64)
+    assert_has_error(&c, "cannot index into type 'i32'", "non-indexable base rejected")
+}
+
+fn test_slice_start_greater_than_end() void {
+    var c = Checker.new()
+    const sl = make_slice(Option<Expr>.Some(int_lit("3")), Option<Expr>.Some(int_lit("1")))
+    c.check_slice_bounds(&sl, &make_array_type(4), &TYPE_I64, &TYPE_I64)
+    assert_has_error(&c, "out of order", "slice start greater than end rejected")
+}
+
+fn test_slice_negative_start() void {
+    var c = Checker.new()
+    const sl = make_slice(Option<Expr>.Some(neg_int_lit("1")), Option<Expr>.Some(int_lit("2")))
+    c.check_slice_bounds(&sl, &make_array_type(4), &TYPE_I64, &TYPE_I64)
+    assert_has_error(&c, "negative slice lower bound", "negative slice start rejected")
+}
+
+fn test_slice_negative_end() void {
+    var c = Checker.new()
+    const sl = make_slice(Option<Expr>.Some(int_lit("0")), Option<Expr>.Some(neg_int_lit("2")))
+    c.check_slice_bounds(&sl, &make_array_type(4), &TYPE_I64, &TYPE_I64)
+    assert_has_error(&c, "negative slice upper bound", "negative slice end rejected")
+}
+
+fn test_slice_upper_bound_exceeds_length() void {
+    var c = Checker.new()
+    const sl = make_slice(Option<Expr>.Some(int_lit("0")), Option<Expr>.Some(int_lit("5")))
+    c.check_slice_bounds(&sl, &make_array_type(4), &TYPE_I64, &TYPE_I64)
+    assert_has_error(&c, "exceeds array size 4", "slice upper bound beyond array rejected")
+}
+
+fn main() void {
+    test_negative_index_on_array_access()
+    test_index_exceeding_array_length()
+    test_zero_length_array_access_at_zero()
+    test_non_integer_index_type()
+    test_access_on_non_array_type()
+    test_slice_start_greater_than_end()
+    test_slice_negative_start()
+    test_slice_negative_end()
+    test_slice_upper_bound_exceeds_length()
+    eprintln("bounds negative tests complete")
+}

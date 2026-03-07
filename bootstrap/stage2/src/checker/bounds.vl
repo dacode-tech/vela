@@ -18,7 +18,7 @@ impl Checker {
     //   - index must be an integer type
     //   - constant index into known-size array: compile-time bounds check
     //   - negative constant index: always an error
-    fn check_index_bounds(self: &mut Checker, idx: &IndexExpr, base_type: &Type, index_type: &Type) void {
+    pub fn check_index_bounds(self: &mut Checker, idx: &IndexExpr, base_type: &Type, index_type: &Type) void {
         if not self.is_indexable(base_type) {
             self.error(idx.lb_pos, "cannot index into type '{type_name(base_type)}'; expected array, slice, or string")
             return
@@ -46,10 +46,8 @@ impl Checker {
                 // Check against known array size
                 match base_type {
                     Type.Array(arr) => {
-                        if arr.size > 0 {
-                            if val >= arr.size {
-                                self.error(idx.lb_pos, "index {val} out of bounds for array of size {arr.size}")
-                            }
+                        if val >= arr.size {
+                            self.error(idx.lb_pos, "index {val} out of bounds for array of size {arr.size}")
                         }
                     }
                     _ => {}
@@ -64,7 +62,7 @@ impl Checker {
     //   - low/high must be integer types (if present)
     //   - if low/high are constant integers: validate low <= high
     //   - if high exceeds known array size: error
-    fn check_slice_bounds(self: &mut Checker, sl: &SliceExpr, base_type: &Type, low_type: &Type, high_type: &Type) void {
+    pub fn check_slice_bounds(self: &mut Checker, sl: &SliceExpr, base_type: &Type, low_type: &Type, high_type: &Type) void {
         if not self.is_indexable(base_type) {
             self.error(sl.lb_pos, "cannot slice type '{type_name(base_type)}'; expected array, slice, or string")
             return
@@ -155,10 +153,8 @@ impl Checker {
             Option.Some(hv) => {
                 match base_type {
                     Type.Array(arr) => {
-                        if arr.size > 0 {
-                            if hv > arr.size {
-                                self.error(sl.lb_pos, "slice upper bound {hv} exceeds array size {arr.size}")
-                            }
+                        if hv > arr.size {
+                            self.error(sl.lb_pos, "slice upper bound {hv} exceeds array size {arr.size}")
                         }
                     }
                     _ => {}

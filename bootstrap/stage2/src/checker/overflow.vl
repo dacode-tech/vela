@@ -17,7 +17,7 @@ impl Checker {
 
     // check_overflow — Main entry point for arithmetic safety analysis.
     // Called from check_expr for binary ops that are not comparisons or logical.
-    fn check_overflow(self: &mut Checker, b: &BinaryExpr, lt: &Type, rt: &Type) void {
+    pub fn check_overflow(self: &mut Checker, b: &BinaryExpr, lt: &Type, rt: &Type) void {
         const op = b.op
 
         if not is_arithmetic_op(op) {
