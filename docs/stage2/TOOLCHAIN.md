@@ -38,6 +38,9 @@ vela build -target armv7-none-eabihf # Cross-compile
 vela build -target wasm32-wasi       # WASM target
 vela build -profile release          # Release profile
 vela build -profile fast             # Maximum optimization
+vela build -debug-info full          # Full DWARF/CodeView symbols (DEC-129)
+vela build -debug-info line-only     # Line tables only (backtraces)
+vela build -split-debug              # Separate .dSYM/.debug file
 vela build -emit-llvm                # Emit .ll text IR (debugging)
 vela build -emit-asm                 # Emit assembly
 vela build -emit-obj                 # Emit object files only (no link)
@@ -81,29 +84,42 @@ Defined in `vela.mod` or command line:
 ```toml
 [build.profiles.debug]
 optimization = 0
-debug_info = true
-overflow = "panic"           # Runtime panic on overflow
-bounds_check = "always"      # Always check bounds
+debug_info = "full"              # Full DWARF/CodeView (DEC-129)
+overflow = "panic"               # Runtime panic on overflow
+bounds_check = "always"          # Always check bounds
+panic = "unwind"                 # Unwind stack, run defers (DEC-130)
 assertions = true
 
 [build.profiles.release]
+debug_info = "line-only"         # Line tables for backtraces (DEC-129)
 optimization = 2
-debug_info = false
-overflow = "trap"            # Hardware trap on overflow
-bounds_check = "smart"       # Elide when proven safe
+overflow = "trap"                # Hardware trap on overflow
+bounds_check = "smart"           # Elide when proven safe
+panic = "abort"                  # Print trace then abort (DEC-130)
 assertions = false
 lto = true
 
 [build.profiles.fast]
 optimization = 3
-overflow = "wrap"            # Wrapping (for perf-critical code)
+debug_info = "none"
+overflow = "wrap"                # Wrapping (for perf-critical code)
 bounds_check = "smart"
+panic = "abort"
 lto = "thin"
 
 [build.profiles.size]
-optimization = "z"           # Optimize for size
+optimization = "z"               # Optimize for size
+debug_info = "none"
 overflow = "trap"
+panic = "abort"
 strip = true
+
+[build.profiles.bare_metal]
+optimization = 2
+debug_info = "line-only"         # For JTAG/SWD debugging
+overflow = "trap"
+bounds_check = "always"
+panic = "halt"                   # Halt CPU on panic (DEC-130)
 ```
 
 ### Incremental Compilation (DEC-057)
@@ -359,6 +375,9 @@ Unsafe Reasons:
 vela bind sqlite3.h --lib sqlite3 --out ext/sqlite3.vl
 vela bind --svd STM32F407.svd --out hw/stm32f407.vl
 vela bind openssl/ssl.h --lib ssl --lib crypto --out ext/ssl.vl
+vela bind --cpp Qt6Widgets.hpp --lib Qt6Widgets --out ext/qt.vl
+vela bind --rust mylib.h --lib mylib --out ext/mylib.vl  # via cbindgen header
+vela bind --emit-header mylib --out mylib.h              # Vela → C header
 ```
 
 ### C Header Binding Generation

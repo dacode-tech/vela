@@ -286,6 +286,14 @@
 |-----|-------|--------|
 | DEC-128 | Error Model — `Error` Trait, Wrapping, and Error Chains | PROPOSED |
 
+### Debugging, Unwinding & Multi-Language FFI — [34.md](34.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-129 | Debug Information — DWARF / CodeView Symbol Generation | PROPOSED |
+| DEC-130 | Stack Unwinding and Panic Diagnostics | PROPOSED |
+| DEC-131 | Multi-Language FFI Binding Generation (C, C++, Rust) | PROPOSED |
+
 ---
 
 ## Research Documents & Strategic Designs

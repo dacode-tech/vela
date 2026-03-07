@@ -618,6 +618,14 @@ All deferred to stage3. See STAGE3_DEFERRED.md.
 |-----|---------|-----------|-------|
 | DEC-128 | Error trait, wrapping, chains | M1 | `#[derive(Error)]` |
 
+### Debug, Unwinding & Multi-Language FFI (DEC-129–131) → M3/M4/M5/M9
+
+| DEC | Feature | Milestone | Notes |
+|-----|---------|-----------|-------|
+| DEC-129 | DWARF/CodeView debug info generation | M4 | DIBuilder via LLVM C API; line-only in M3 |
+| DEC-130 | Stack unwinding and panic diagnostics | M5 (OS), M7 (bare-metal) | unwind/abort/halt strategies |
+| DEC-131 | Multi-language FFI bindings (C, C++, Rust) | M8 (C), M9 (C++, Rust) | libclang for C++; cbindgen for Rust |
+
 ---
 
 ## 4. Implementation Priority Summary
@@ -625,10 +633,10 @@ All deferred to stage3. See STAGE3_DEFERRED.md.
 | Priority | Milestones | DEC Count | Focus |
 |----------|-----------|-----------|-------|
 | **Critical Path** | M0, M1, M2 | 48 DECs | Core language, type safety, memory safety |
-| **Infrastructure** | M3, M4 | 6 components | HIR/MIR, LLVM C API |
-| **Concurrency** | M5 | 14 DECs | Async, threads, channels |
+| **Infrastructure** | M3, M4 | 6 components + DEC-129 | HIR/MIR, LLVM C API, debug info |
+| **Concurrency** | M5 | 14 DECs + DEC-130 | Async, threads, channels, panic unwinding |
 | **Security** | M6 | 8 DECs | FFI, trust, sandboxing |
 | **Portability** | M7 | 16 DECs | Cross-compilation, bare-metal, WASM |
-| **Ecosystem** | M8, M9 | 25 DECs | Tools, stdlib, encoding |
+| **Ecosystem** | M8, M9 | 25 DECs + DEC-131 | Tools, stdlib, encoding, multi-lang FFI |
 | **Verification** | M10 | — | Self-host, triple build |
 | **Deferred** | Stage3 | 40 DECs | GPU, JS, safety-critical, UEFI |

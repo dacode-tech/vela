@@ -290,6 +290,30 @@ test "NEON intrinsics" {
 | AVR 16-bit pointer | Pointer arithmetic | correct wrapping |
 | i32 on 8-bit | Multi-byte addition | correct carry propagation |
 
+### 3.10 Debug Info and Unwinding (DEC-129, DEC-130)
+
+| Test | Input | Expected |
+|------|-------|----------|
+| Debug line tables | Compile with `debug_info = "line-only"` | DWARF `.debug_line` present |
+| Full debug info | Compile with `debug_info = "full"` | All DWARF sections present |
+| No debug info | Compile with `debug_info = "none"` | No DWARF sections |
+| Split debug | Compile with `-split-debug` | Separate `.dSYM`/`.debug` file |
+| Struct in debugger | Inspect Vela struct in lldb | Fields visible with correct types |
+| Enum in debugger | Inspect Vela sum type in lldb | Variant tag + payload visible |
+| Option in debugger | `Option<i32>` in lldb | Shows `Some(42)` or `None` |
+| String in debugger | `string` in lldb | Shows UTF-8 content, not {ptr,len} |
+| Panic backtrace (unwind) | Panic in nested calls, `panic = "unwind"` | Full stack trace with file:line |
+| Panic backtrace (abort) | Panic, `panic = "abort"` | Trace printed, then abort |
+| Panic halt (bare-metal) | Panic, `panic = "halt"` | Minimal msg, CPU halt, no defer |
+| Defer on unwind | `defer` + panic in callee | Defer runs during unwind |
+| Nested defer unwind | Multiple defers + panic | All defers run in LIFO order |
+| errdefer on unwind | `errdefer` + panic | errdefer runs |
+| Programmatic backtrace | `capture_backtrace()` | Returns valid Frame structs |
+| Inlined function trace | Inlined fn in backtrace | Shows original source location |
+| Release line-only trace | Panic in release build | File:line shown (no var names) |
+| WASM panic | Panic in WASM target | Message via fd_write/console.error |
+| Bare-metal panic handler | Custom `@panic_handler` | Handler called with PanicInfo |
+
 ---
 
 ## 4. Test Infrastructure

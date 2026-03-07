@@ -126,6 +126,12 @@ src/
 │   ├── span.vl                  # Source location spans                (~200 LOC)
 │   └── suggestion.vl            # Fix suggestions, machine-applicable  (~250 LOC)
 │
+├── debug/
+│   ├── dwarf.vl                 # DWARF debug info generation (DEC-129)(~400 LOC)
+│   ├── codeview.vl              # CodeView/PDB for Windows (DEC-129)   (~350 LOC)
+│   ├── source_map.vl            # Source location tracking across IRs   (~250 LOC)
+│   └── pretty_printer.vl        # LLDB/GDB type pretty-printers        (~300 LOC)
+│
 ├── platform/
 │   ├── target_spec.vl           # Target triple parsing, data layouts  (~350 LOC)
 │   ├── abi.vl                   # Calling convention / ABI details     (~300 LOC)
@@ -326,7 +332,9 @@ Minimal runtime per target profile. Each platform has its own implementation.
 ```
 runtime/
 ├── common/                      # Shared across all targets
-│   ├── panic.vl                 # Panic handler (pluggable)
+│   ├── panic.vl                 # Panic handler (pluggable) (DEC-130)
+│   ├── unwind.vl                # Stack unwinding interface (DEC-130)
+│   ├── backtrace.vl             # Backtrace capture + formatting (DEC-130)
 │   ├── intrinsics.vl            # Compiler intrinsics (memcpy, memset)
 │   └── alloc_trait.vl           # Allocator interface
 │
@@ -412,9 +420,11 @@ tools/
 │   ├── unsafe_report.vl         # Unsafe reason report
 │   └── dep_audit.vl             # Dependency vulnerability check
 │
-├── bind/                        # FFI binding generator
+├── bind/                        # FFI binding generator (DEC-131)
 │   ├── c_parser.vl              # C header parser (simplified)
+│   ├── cpp_bind.vl              # C++ binding via libclang FFI
 │   ├── generator.vl             # Vela FFI binding output
+│   ├── emit_header.vl           # Reverse binding: Vela → C header
 │   └── svd.vl                   # SVD → peripheral definitions (DEC-048)
 │
 ├── lsp/                         # Language server
