@@ -28,7 +28,7 @@ pub const LLVM_DECL_VALUE_COUNT: u64 = 6
 pub const LLVM_DECL_GLOBAL_COUNT: u64 = 4
 pub const LLVM_DECL_VERIFY_COUNT: u64 = 3
 pub const LLVM_DECL_TARGET_COUNT: u64 = 28
-pub const LLVM_DECL_TOTAL_COUNT: u64 = 141
+pub const LLVM_DECL_TOTAL_COUNT: u64 = 149
 
 // ============================================================
 // LLVM enum constants
@@ -170,6 +170,7 @@ pub fn LLVMCreateBasicBlockInContext(ctx: u64, name: u64) u64
 pub fn LLVMGetEntryBasicBlock(func: u64) u64
 pub fn LLVMGetInsertBlock(builder: u64) u64
 pub fn LLVMDeleteBasicBlock(bb: u64) void
+pub fn LLVMGetBasicBlockTerminator(bb: u64) u64
 
 // ============================================================
 // IR builder core
@@ -316,6 +317,20 @@ pub fn LLVMInitializeRISCVTargetInfo() void
 pub fn LLVMInitializeRISCVTarget() void
 pub fn LLVMInitializeRISCVTargetMC() void
 pub fn LLVMInitializeRISCVAsmPrinter() void
+
+// ============================================================
+// Pass builder (new pass manager, LLVM 17+)
+// ============================================================
+
+pub fn LLVMCreatePassBuilderOptions() u64
+pub fn LLVMPassBuilderOptionsSetVerifyEach(opts: u64, val: i32) void
+pub fn LLVMPassBuilderOptionsSetDebugLogging(opts: u64, val: i32) void
+pub fn LLVMDisposePassBuilderOptions(opts: u64) void
+pub fn LLVMRunPasses(m: u64, passes: u64, tm: u64, opts: u64) u64
+
+// Error handling (LLVMErrorRef)
+pub fn LLVMGetErrorMessage(err: u64) u64
+pub fn LLVMDisposeErrorMessage(msg: u64) void
 
 // ============================================================
 // Helper mappings

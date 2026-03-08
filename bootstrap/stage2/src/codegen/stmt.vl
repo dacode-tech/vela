@@ -1,0 +1,289 @@
+// codegen/stmt.vl — Statement codegen via LLVM API
+//
+// Task: m4-codegen-migrate
+// References: DEC-001 (variables), DEC-004 (defer), DEC-037 (FFI)
+// Purpose: emit LLVM IR for statements (var/const, assign, return, for, etc).
+// Compiled by velac1; all LLVM handles are u64.
+
+use ast {
+    Stmt, Expr, Block,
+    ExprStmt, ReturnStmt, AssignStmt,
+    VarDeclStmt, ConstDeclStmt, ForStmt, ForRange,
+    BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+}
+use types { str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API (link-time resolved) --
+
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMBuildRetVoid(b: u64) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+
+// Compare predicate
+pub const ICMP_SLT: u64 = 40
+
+// ============================================================
+// codegen_stmt — main dispatch
+// ============================================================
+
+pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
+    match stmt {
+        Stmt.VarDecl(s) => { return codegen_var_decl(ctx, &s) }
+        Stmt.ConstDecl(s) => { return codegen_const_decl(ctx, &s) }
+        Stmt.Assign(s) => { return codegen_assign(ctx, &s) }
+        Stmt.Return(s) => { return codegen_return(ctx, &s) }
+        Stmt.Expr(s) => { return codegen_expr(ctx, &s.expr) }
+        Stmt.For(s) => { return codegen_for(ctx, &s) }
+        Stmt.Break(_) => { return codegen_break(ctx) }
+        Stmt.Continue(_) => { return codegen_continue(ctx) }
+        Stmt.Defer(s) => {
+            // Defer codegen requires a deferred-call stack (stage2.1)
+            return 0
+        }
+        Stmt.Errdefer(s) => {
+            // Errdefer codegen requires error path tracking (stage2.1)
+            return 0
+        }
+    }
+    return 0
+}
+
+// ============================================================
+// Variable declarations
+// ============================================================
+
+fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
+    // Allocate stack space for the variable
+    const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
+
+    // If there's an initializer, store it
+    match s.value {
+        Option.Some(init_expr) => {
+            const init_val = codegen_expr(ctx, &init_expr)
+            LLVMBuildStore(ctx.builder, init_val, alloca)
+        }
+        Option.None => {
+            // No initializer: store zero (definite init checked by checker)
+            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            LLVMBuildStore(ctx.builder, zero, alloca)
+        }
+    }
+
+    // Register in symbol table (alloca — needs load on read)
+    ctx.define_sym(s.name, alloca, true)
+    return alloca
+}
+
+fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
+    // Const bindings: evaluate the initializer, store directly as value.
+    // No alloca needed since const can't be reassigned.
+    const val = codegen_expr(ctx, &s.value)
+    ctx.define_sym(s.name, val, false)
+    return val
+}
+
+// ============================================================
+// Assignment
+// ============================================================
+
+fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
+    // Look up the target (should be an alloca for var bindings)
+    const rhs = codegen_expr(ctx, &s.value)
+
+    match s.target {
+        Expr.Ident(id) => {
+            const ptr = ctx.lookup_sym(id.name)
+            if ptr != 0 {
+                LLVMBuildStore(ctx.builder, rhs, ptr)
+            } else {
+                ctx.error("undefined variable in assignment: (variable not found)")
+            }
+        }
+        _ => {
+            // Field/index assignment — requires GEP (stage2.1)
+            ctx.error("complex assignment target not yet in codegen")
+        }
+    }
+    return rhs
+}
+
+// ============================================================
+// Return
+// ============================================================
+
+fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
+    match s.value {
+        Option.Some(expr) => {
+            const val = codegen_expr(ctx, &expr)
+            LLVMBuildRet(ctx.builder, val)
+            return val
+        }
+        Option.None => {
+            LLVMBuildRetVoid(ctx.builder)
+            return 0
+        }
+    }
+    return 0
+}
+
+// ============================================================
+// For loops
+// ============================================================
+
+fn codegen_for(ctx: &mut CodegenCtx, s: &ForStmt) u64 {
+    const fn_val = ctx.current_fn
+
+    // Handle range-based for: for i in start..end { body }
+    match s.range {
+        Option.Some(range) => {
+            return codegen_for_range(ctx, &range, &s.body)
+        }
+        Option.None => {}
+    }
+
+    // Handle condition-only for: for cond { body }
+    match s.cond {
+        Option.Some(cond_expr) => {
+            return codegen_for_cond(ctx, &cond_expr, &s.body)
+        }
+        Option.None => {}
+    }
+
+    // Handle iterator for: for item in collection { body } (stage2.1)
+    match s.iter {
+        Option.Some(_) => {
+            ctx.error("iterator for-in not yet in codegen")
+            return 0
+        }
+        Option.None => {}
+    }
+
+    // Infinite loop: for { body }
+    return codegen_for_cond_infinite(ctx, &s.body)
+}
+
+fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
+    const fn_val = ctx.current_fn
+    const b = ctx.builder
+
+    // Emit: start value
+    const start_val = codegen_expr(ctx, &range.start)
+    const end_val = codegen_expr(ctx, &range.end)
+
+    // Allocate loop variable
+    const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, range.name)
+    LLVMBuildStore(b, start_val, i_alloca)
+
+    // Create blocks
+    const cond_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.cond")
+    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.body")
+    const inc_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.inc")
+    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.end")
+
+    LLVMBuildBr(b, cond_bb)
+
+    // Condition: i < end
+    LLVMPositionBuilderAtEnd(b, cond_bb)
+    const i_val = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i")
+    const cmp = LLVMBuildICmp(b, ICMP_SLT, i_val, end_val, "cmp")
+    LLVMBuildCondBr(b, cmp, body_bb, end_bb)
+
+    // Body
+    LLVMPositionBuilderAtEnd(b, body_bb)
+    ctx.push_scope()
+    ctx.define_sym(range.name, i_alloca, true)
+    const _body_val = codegen_block(ctx, body)
+    ctx.pop_scope()
+    LLVMBuildBr(b, inc_bb)
+
+    // Increment: i = i + 1
+    LLVMPositionBuilderAtEnd(b, inc_bb)
+    const i_curr = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.cur")
+    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const i_next = LLVMBuildAdd(b, i_curr, one, "i.next")
+    LLVMBuildStore(b, i_next, i_alloca)
+    LLVMBuildBr(b, cond_bb)
+
+    // After loop
+    LLVMPositionBuilderAtEnd(b, end_bb)
+    return 0
+}
+
+fn codegen_for_cond(ctx: &mut CodegenCtx, cond: &Expr, body: &Block) u64 {
+    const fn_val = ctx.current_fn
+    const b = ctx.builder
+
+    const cond_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.cond")
+    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.body")
+    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.end")
+
+    LLVMBuildBr(b, cond_bb)
+
+    LLVMPositionBuilderAtEnd(b, cond_bb)
+    const cond_val = codegen_expr(ctx, cond)
+    LLVMBuildCondBr(b, cond_val, body_bb, end_bb)
+
+    LLVMPositionBuilderAtEnd(b, body_bb)
+    ctx.push_scope()
+    const _body_val = codegen_block(ctx, body)
+    ctx.pop_scope()
+    LLVMBuildBr(b, cond_bb)
+
+    LLVMPositionBuilderAtEnd(b, end_bb)
+    return 0
+}
+
+fn codegen_for_cond_infinite(ctx: &mut CodegenCtx, body: &Block) u64 {
+    const fn_val = ctx.current_fn
+    const b = ctx.builder
+
+    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "loop.body")
+    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "loop.end")
+
+    LLVMBuildBr(b, body_bb)
+    LLVMPositionBuilderAtEnd(b, body_bb)
+    ctx.push_scope()
+    const _val = codegen_block(ctx, body)
+    ctx.pop_scope()
+    LLVMBuildBr(b, body_bb)
+
+    // End block (reached via break — stage2.1 break/continue support)
+    LLVMPositionBuilderAtEnd(b, end_bb)
+    return 0
+}
+
+// ============================================================
+// Break / Continue
+// ============================================================
+
+fn codegen_break(ctx: &mut CodegenCtx) u64 {
+    // Break requires tracking the current loop's exit block.
+    // Deferred to stage2.1 (needs loop context stack).
+    return 0
+}
+
+fn codegen_continue(ctx: &mut CodegenCtx) u64 {
+    // Continue requires tracking the current loop's header block.
+    // Deferred to stage2.1.
+    return 0
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "ICMP_SLT matches LLVM" {
+    assert_eq(ICMP_SLT, 40)
+}

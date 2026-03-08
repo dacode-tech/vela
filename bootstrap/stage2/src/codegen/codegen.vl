@@ -1,118 +1,327 @@
-// codegen/codegen.vl — Minimal LLVM IR emitter for velac2 (M0)
-// Emits textual LLVM IR to stdout. M0 handles: function definitions only.
-// Uses __decl_tag/__as_fndecl and field accessors from stage1 runtime.
-// Statement/expression emission deferred to M1.
+// codegen/codegen.vl — LLVM API codegen context and orchestration
+//
+// Task: m4-codegen-migrate
+// References: DEC-037 (FFI), DEC-126 (compiler layout)
+// Purpose: CodegenCtx holds LLVM context/module/builder + symbol table.
+//          Orchestrates declaration, statement, expression codegen.
+// Compiled by velac1; all LLVM handles are u64.
 
-use ast { Decl, FnDecl }
+use ast { Decl, FnDecl, StructDecl, EnumDecl, TypeExpr, File }
+use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
 
-// Runtime shims (from stage1 enum_codec_shims.ll)
-fn __decl_tag(d: Decl) i64
-fn __decl_payload(d: Decl) i64
-fn __as_fndecl(raw: i64) i64
-fn __fndecl_name(raw: i64) string
-fn __fndecl_has_body(raw: i64) bool
-fn __fndecl_params(raw: i64) i64
-fn __fndecl_body_block(raw: i64) i64
-fn __param_name(raw: i64) string
-fn __param_type_expr(raw: i64) i64
-fn __named_type_name(raw: i64) string
-fn __enum_tag(raw: i64) i64
-fn __enum_payload(raw: i64) i64
-fn __list_len(list: i64) i64
-fn __list_get(list: i64, index: i64) i64
+// -- LLVM C API (link-time from llvm_bind.vl / llvm_api.vl) --
 
-pub struct Emitter {
+fn LLVMContextCreate() u64
+fn LLVMContextDispose(ctx: u64) void
+fn LLVMModuleCreateWithNameInContext(name: string, ctx: u64) u64
+fn LLVMDisposeModule(m: u64) void
+fn LLVMSetTarget(m: u64, triple: string) void
+fn LLVMCreateBuilderInContext(ctx: u64) u64
+fn LLVMDisposeBuilder(b: u64) void
+fn LLVMVoidTypeInContext(ctx: u64) u64
+fn LLVMInt1TypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt16TypeInContext(ctx: u64) u64
+fn LLVMInt32TypeInContext(ctx: u64) u64
+fn LLVMInt64TypeInContext(ctx: u64) u64
+fn LLVMFloatTypeInContext(ctx: u64) u64
+fn LLVMDoubleTypeInContext(ctx: u64) u64
+fn LLVMPointerTypeInContext(ctx: u64, addr_space: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMStructTypeInContext(ctx: u64, elems: u64, count: u64, packed: u64) u64
+fn LLVMPrintModuleToString(m: u64) u64
+fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
+fn LLVMDisposeMessage(msg: u64) void
+
+// ============================================================
+// CodegenCtx — holds all codegen state
+// ============================================================
+
+pub struct CodegenCtx {
+    llvm_ctx: u64
+    module: u64
+    builder: u64
     target_triple: string
-    lb: string
-    rb: string
 
-    pub fn new(emit_tests: bool) Emitter {
-        return Emitter{
-            target_triple: "arm64-apple-macosx14.0.0",
-            lb: r"{",
-            rb: r"}",
+    // Cached primitive types
+    ty_void: u64
+    ty_i1: u64
+    ty_i8: u64
+    ty_i16: u64
+    ty_i32: u64
+    ty_i64: u64
+    ty_f32: u64
+    ty_f64: u64
+    ty_ptr: u64
+
+    // Symbol table (parallel lists -- velac1 workaround W-002)
+    sym_names: List<string>
+    sym_values: List<u64>
+    sym_is_alloca: List<bool>
+    sym_depth: List<u64>
+    scope_depth: u64
+
+    // Current function being compiled
+    current_fn: u64
+
+    // Error count
+    errors: u64
+
+    // Create a new codegen context for the given target triple.
+    pub fn new(name: string, triple: string) CodegenCtx {
+        const ctx = LLVMContextCreate()
+        const m = LLVMModuleCreateWithNameInContext(name, ctx)
+        LLVMSetTarget(m, triple)
+        const b = LLVMCreateBuilderInContext(ctx)
+
+        return CodegenCtx{
+            llvm_ctx: ctx,
+            module: m,
+            builder: b,
+            target_triple: triple,
+            ty_void: LLVMVoidTypeInContext(ctx),
+            ty_i1: LLVMInt1TypeInContext(ctx),
+            ty_i8: LLVMInt8TypeInContext(ctx),
+            ty_i16: LLVMInt16TypeInContext(ctx),
+            ty_i32: LLVMInt32TypeInContext(ctx),
+            ty_i64: LLVMInt64TypeInContext(ctx),
+            ty_f32: LLVMFloatTypeInContext(ctx),
+            ty_f64: LLVMDoubleTypeInContext(ctx),
+            ty_ptr: LLVMPointerTypeInContext(ctx, 0),
+            sym_names: List<string>.new(),
+            sym_values: List<u64>.new(),
+            sym_is_alloca: List<bool>.new(),
+            sym_depth: List<u64>.new(),
+            scope_depth: 0,
+            current_fn: 0,
+            errors: 0,
         }
     }
 
-    pub fn emit_file(self: &mut Emitter, filename: string, decls: &List<Decl>) string {
-        println("; velac2 output")
-        println("source_filename = \"{filename}\"")
-        println("target triple = \"{self.target_triple}\"")
-        println("")
-
-        for i in 0..decls.len() {
-            const decl = decls[i]
-            self.emit_decl(decl)
-        }
-        return ""
+    // Dispose all LLVM resources.
+    pub fn dispose(self: &mut CodegenCtx) void {
+        LLVMDisposeBuilder(self.builder)
+        LLVMDisposeModule(self.module)
+        LLVMContextDispose(self.llvm_ctx)
     }
 
-    fn emit_decl(self: &mut Emitter, decl: Decl) void {
-        const tag = __decl_tag(decl)
-        if tag == 0 {
-            const fd_raw = __as_fndecl(__decl_payload(decl))
-            self.emit_fn(fd_raw)
-        }
+    // Get the raw LLVM module handle (for emit/optimize).
+    pub fn get_module(self: &CodegenCtx) u64 {
+        return self.module
     }
 
-    fn emit_fn(self: &mut Emitter, fd_raw: i64) void {
-        const has_body = __fndecl_has_body(fd_raw)
-        if not has_body { return }
+    // Get the raw LLVM context handle.
+    pub fn get_context(self: &CodegenCtx) u64 {
+        return self.llvm_ctx
+    }
 
-        const name = __fndecl_name(fd_raw)
-        const params_raw = __fndecl_params(fd_raw)
-        const param_count = __list_len(params_raw)
+    // Get the builder handle.
+    pub fn get_builder(self: &CodegenCtx) u64 {
+        return self.builder
+    }
 
-        // Build parameter list
-        var params_str = ""
-        for i in 0..param_count {
-            const p_raw = __list_get(params_raw, i)
-            const p_name = __param_name(p_raw)
-            const p_type_raw = __param_type_expr(p_raw)
-            const p_type_tag = __enum_tag(p_type_raw)
-            var p_ll_type = "i64"
-            if p_type_tag == 0 {
-                const type_name = __named_type_name(__enum_payload(p_type_raw))
-                p_ll_type = self.vela_type_to_llvm(type_name)
+    // Print module IR to string (returns LLVMMessage, caller disposes).
+    pub fn print_ir(self: &CodegenCtx) u64 {
+        return LLVMPrintModuleToString(self.module)
+    }
+
+    // Verify the module. Returns true if valid.
+    pub fn verify(self: &CodegenCtx) bool {
+        const result = LLVMVerifyModule(self.module, 2, 0)
+        return result == 0
+    }
+
+    // ============================================================
+    // Scope management
+    // ============================================================
+
+    pub fn push_scope(self: &mut CodegenCtx) void {
+        self.scope_depth = self.scope_depth + 1
+    }
+
+    pub fn pop_scope(self: &mut CodegenCtx) void {
+        // Remove symbols at current depth
+        var i = self.sym_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.sym_depth[i] == self.scope_depth {
+                // Workaround W-002: rebuild lists without this element
+                self.sym_names = list_remove_at_str(self.sym_names, i)
+                self.sym_values = list_remove_at_u64(self.sym_values, i)
+                self.sym_is_alloca = list_remove_at_bool(self.sym_is_alloca, i)
+                self.sym_depth = list_remove_at_u64(self.sym_depth, i)
             }
-            if i > 0 {
-                params_str = "{params_str}, "
+        }
+        self.scope_depth = self.scope_depth - 1
+    }
+
+    // Define a symbol in current scope. is_alloca=true for var bindings.
+    pub fn define_sym(self: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void {
+        self.sym_names.push(name)
+        self.sym_values.push(val)
+        self.sym_is_alloca.push(is_alloca)
+        self.sym_depth.push(self.scope_depth)
+    }
+
+    // Look up a symbol. Returns 0 if not found.
+    pub fn lookup_sym(self: &CodegenCtx, name: string) u64 {
+        // Search from end for innermost scope
+        var i = self.sym_names.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.sym_names[i], name) {
+                return self.sym_values[i]
             }
-            params_str = "{params_str}{p_ll_type} %{p_name}"
         }
-
-        // Determine return type (M0: main→i64, others→i64)
-        if name == "main" {
-            println("define i64 @main({params_str}) {self.lb}")
-            println("entry:")
-            println("  ret i64 0")
-            println("{self.rb}")
-            println("")
-        } else {
-            println("define i64 @{name}({params_str}) {self.lb}")
-            println("entry:")
-            println("  ret i64 0")
-            println("{self.rb}")
-            println("")
-        }
+        return 0
     }
 
-    fn vela_type_to_llvm(self: &Emitter, name: string) string {
-        if name == "void" { return "void" }
-        if name == "bool" { return "i1" }
-        if name == "i8" { return "i8" }
-        if name == "u8" { return "i8" }
-        if name == "i16" { return "i16" }
-        if name == "u16" { return "i16" }
-        if name == "i32" { return "i32" }
-        if name == "u32" { return "i32" }
-        if name == "i64" { return "i64" }
-        if name == "u64" { return "i64" }
-        if name == "f32" { return "float" }
-        if name == "f64" { return "double" }
-        return "i64"
+    // Check if a symbol is an alloca (needs load before use).
+    pub fn sym_needs_load(self: &CodegenCtx, name: string) bool {
+        var i = self.sym_names.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.sym_names[i], name) {
+                return self.sym_is_alloca[i]
+            }
+        }
+        return false
     }
+
+    // ============================================================
+    // Type resolution
+    // ============================================================
+
+    // Map a Vela type name to an LLVM type.
+    pub fn resolve_type_name(self: &CodegenCtx, name: string) u64 {
+        if str_eq(name, "void") { return self.ty_void }
+        if str_eq(name, "bool") { return self.ty_i1 }
+        if str_eq(name, "i8") { return self.ty_i8 }
+        if str_eq(name, "u8") { return self.ty_i8 }
+        if str_eq(name, "i16") { return self.ty_i16 }
+        if str_eq(name, "u16") { return self.ty_i16 }
+        if str_eq(name, "i32") { return self.ty_i32 }
+        if str_eq(name, "u32") { return self.ty_i32 }
+        if str_eq(name, "i64") { return self.ty_i64 }
+        if str_eq(name, "u64") { return self.ty_i64 }
+        if str_eq(name, "f32") { return self.ty_f32 }
+        if str_eq(name, "f64") { return self.ty_f64 }
+        if str_eq(name, "string") { return self.ty_i64 }
+        if str_eq(name, "byte") { return self.ty_i8 }
+        // Default: treat as opaque pointer (i64 in stage2)
+        return self.ty_i64
+    }
+
+    // Resolve a TypeExpr AST node to LLVM type.
+    pub fn resolve_type_expr(self: &CodegenCtx, te: &TypeExpr) u64 {
+        match te {
+            TypeExpr.Named(n) => {
+                return self.resolve_type_name(n.name)
+            }
+            TypeExpr.Ref(_) => { return self.ty_ptr }
+            TypeExpr.Slice(_) => { return self.ty_ptr }
+            TypeExpr.Array(_) => { return self.ty_ptr }
+            TypeExpr.Func(_) => { return self.ty_ptr }
+            TypeExpr.Generic(_) => { return self.ty_i64 }
+            TypeExpr.Infer => { return self.ty_i64 }
+        }
+        return self.ty_i64
+    }
+
+    // Report a codegen error.
+    pub fn error(self: &mut CodegenCtx, msg: string) void {
+        eprintln("codegen: {msg}")
+        self.errors = self.errors + 1
+    }
+}
+
+// ============================================================
+// Orchestration: codegen a file
+// ============================================================
+
+// Codegen an entire parsed file. Returns the module handle (for emit/opt).
+// Caller is responsible for calling ctx.dispose() when done.
+pub fn codegen_file(file: &File, triple: string) CodegenCtx {
+    var ctx = CodegenCtx.new(file.filename, triple)
+    for decl in file.decls {
+        codegen_decl(&mut ctx, &decl)
+    }
+    return ctx
+}
+
+// ============================================================
+// Helper: list removal (velac1 workaround W-002)
+// ============================================================
+
+fn list_remove_at_str(list: List<string>, idx: u64) List<string> {
+    var result = List<string>.new()
+    for i in 0..list.len() {
+        if i != idx {
+            result.push(list[i])
+        }
+    }
+    return result
+}
+
+fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64> {
+    var result = List<u64>.new()
+    for i in 0..list.len() {
+        if i != idx {
+            result.push(list[i])
+        }
+    }
+    return result
+}
+
+fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool> {
+    var result = List<bool>.new()
+    for i in 0..list.len() {
+        if i != idx {
+            result.push(list[i])
+        }
+    }
+    return result
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "CodegenCtx type resolution for primitives" {
+    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
+    // All types should be non-zero (valid LLVM type refs)
+    assert(ctx.ty_void != 0)
+    assert(ctx.ty_i1 != 0)
+    assert(ctx.ty_i64 != 0)
+    assert(ctx.ty_f64 != 0)
+    assert(ctx.ty_ptr != 0)
+    ctx.dispose()
+}
+
+test "CodegenCtx symbol table basics" {
+    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
+    ctx.define_sym("x", 42, false)
+    ctx.define_sym("y", 99, true)
+    assert_eq(ctx.lookup_sym("x"), 42)
+    assert_eq(ctx.lookup_sym("y"), 99)
+    assert_eq(ctx.lookup_sym("z"), 0)
+    assert_eq(ctx.sym_needs_load("x"), false)
+    assert_eq(ctx.sym_needs_load("y"), true)
+    ctx.dispose()
+}
+
+test "CodegenCtx scope push/pop" {
+    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
+    ctx.define_sym("outer", 1, false)
+    ctx.push_scope()
+    ctx.define_sym("inner", 2, true)
+    assert_eq(ctx.lookup_sym("inner"), 2)
+    assert_eq(ctx.lookup_sym("outer"), 1)
+    ctx.pop_scope()
+    assert_eq(ctx.lookup_sym("inner"), 0)
+    assert_eq(ctx.lookup_sym("outer"), 1)
+    ctx.dispose()
 }
