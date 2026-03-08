@@ -1,0 +1,889 @@
+// tests/hir/lower_test.vl — Tests for AST → HIR lowering pass.
+// Covers: literals, variable decls, assignment, compound assign desugaring,
+// for-range desugaring, for-iter desugaring, propagate/fallback desugaring,
+// return/break/continue, if/else, match, function decls, blocks.
+
+use token { Pos, TokenKind }
+use types { Type, PrimType, str_eq }
+use builtin { types_equal, TYPE_I64, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_VOID }
+use ast {
+    File, Decl, Stmt, Expr, Block,
+    FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl,
+    TypeParam, Param, FieldDecl, VariantDecl,
+    ExprStmt, ReturnStmt, AssignStmt,
+    VarDeclStmt, ConstDeclStmt, ForStmt, ForIter, ForRange,
+    BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, FieldInit,
+    ArrayLitExpr, IfExpr, MatchExpr, MatchArm,
+    ClosureExpr, ClosureParam, RangeExpr,
+    TypeExpr, NamedTypeExpr, WhereClause, UseDecl,
+}
+use hir {
+    HirFile, HirDecl, FnHirDecl, HirParam,
+    StructHirDecl, HirFieldDecl, EnumHirDecl, HirVariantDecl,
+    ImplHirDecl, TraitHirDecl,
+    BlockHirExpr, HirStmt, ExprHirStmt,
+    VarDeclHirStmt, ConstDeclHirStmt, AssignHirStmt,
+    ReturnHirStmt, LoopHirStmt, BreakHirStmt, ContinueHirStmt,
+    DeferHirStmt, ErrdeferHirStmt,
+    HirExpr, IdentHirExpr, IntLitHirExpr, FloatLitHirExpr,
+    StringLitHirExpr, BoolLitHirExpr, BinaryHirExpr, UnaryHirExpr,
+    CallHirExpr, FieldAccessHirExpr, IndexHirExpr,
+    StructLitHirExpr, HirFieldInit, ArrayLitHirExpr,
+    IfHirExpr, MatchHirExpr, HirMatchArm, ClosureHirExpr,
+    HirPattern, IdentHirPattern, VariantHirPattern,
+    LiteralHirPattern, WildcardHirPattern,
+    hir_expr_type, hir_expr_pos,
+}
+use hir.lower { Lowerer, parse_int_literal, parse_float_literal }
+
+fn eprintln(s: string) void
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+// ============================================================
+// Helper: make a minimal AST block from a list of statements
+// ============================================================
+
+fn make_block(stmts: List<Stmt>) Block {
+    const pos = Pos.unknown()
+    return Block{ lb_pos: pos, stmts: stmts, rb_pos: pos }
+}
+
+fn make_empty_block() Block {
+    return make_block(List<Stmt>.new())
+}
+
+fn make_fn_decl(name: string, params: List<Param>, body: Block) FnDecl {
+    const pos = Pos.unknown()
+    return FnDecl{
+        is_pub: false, pos: pos, name: name,
+        type_params: List<TypeParam>.new(), params: params,
+        ret_type: Option<TypeExpr>.None,
+        where_clauses: List<WhereClause>.new(),
+        has_body: true, body_block: body, body: Option<Block>.None,
+        effect: Option<string>.None,
+    }
+}
+
+// ============================================================
+// Test: Integer literal lowering
+// ============================================================
+
+fn test_int_literal() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const ast_expr = Expr.IntLit(IntLitExpr{ value: "42", pos: pos })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.IntLit(x) => {
+            assert_true(x.value == 42, "int_lit: value == 42")
+            assert_true(types_equal(&x.typ, &TYPE_I64), "int_lit: type is i64")
+        }
+        _ => { assert_true(false, "int_lit: expected IntLit variant") }
+    }
+}
+
+fn test_int_literal_hex() void {
+    const val = parse_int_literal("0xFF")
+    assert_true(val == 255, "int_lit_hex: 0xFF == 255")
+}
+
+fn test_int_literal_binary() void {
+    const val = parse_int_literal("0b1010")
+    assert_true(val == 10, "int_lit_binary: 0b1010 == 10")
+}
+
+fn test_int_literal_underscore() void {
+    const val = parse_int_literal("1_000_000")
+    assert_true(val == 1000000, "int_lit_underscore: 1_000_000")
+}
+
+fn test_int_literal_negative() void {
+    const val = parse_int_literal("-7")
+    assert_true(val == 0 - 7, "int_lit_negative: -7")
+}
+
+// ============================================================
+// Test: Float literal lowering
+// ============================================================
+
+fn test_float_literal() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const ast_expr = Expr.FloatLit(FloatLitExpr{ value: "3.0", pos: pos })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.FloatLit(x) => {
+            assert_true(x.value > 2.9, "float_lit: value > 2.9")
+            assert_true(x.value < 3.1, "float_lit: value < 3.1")
+            assert_true(types_equal(&x.typ, &TYPE_F64), "float_lit: type is f64")
+        }
+        _ => { assert_true(false, "float_lit: expected FloatLit variant") }
+    }
+}
+
+// ============================================================
+// Test: Bool literal lowering
+// ============================================================
+
+fn test_bool_literal() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const ast_true = Expr.BoolLit(BoolLitExpr{ value: true, pos: pos })
+    const hir_t = lowerer.lower_expr(&ast_true)
+    match hir_t {
+        HirExpr.BoolLit(x) => {
+            assert_true(x.value, "bool_lit: true")
+            assert_true(types_equal(&x.typ, &TYPE_BOOL), "bool_lit: type")
+        }
+        _ => { assert_true(false, "bool_lit: expected BoolLit") }
+    }
+
+    const ast_false = Expr.BoolLit(BoolLitExpr{ value: false, pos: pos })
+    const hir_f = lowerer.lower_expr(&ast_false)
+    match hir_f {
+        HirExpr.BoolLit(x) => { assert_true(not x.value, "bool_lit: false") }
+        _ => { assert_true(false, "bool_lit: expected BoolLit false") }
+    }
+}
+
+// ============================================================
+// Test: String literal lowering
+// ============================================================
+
+fn test_string_literal() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const ast_expr = Expr.StringLit(StringLitExpr{
+        value: "hello", pos: pos, raw: false, multiline: false,
+    })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.StringLit(x) => {
+            assert_true(str_eq(x.value, "hello"), "string_lit: value")
+            assert_true(types_equal(&x.typ, &TYPE_STRING), "string_lit: type")
+        }
+        _ => { assert_true(false, "string_lit: expected StringLit") }
+    }
+}
+
+// ============================================================
+// Test: Variable declarations with binding IDs
+// ============================================================
+
+fn test_var_decl() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const init = Expr.IntLit(IntLitExpr{ value: "10", pos: pos })
+    const stmt = Stmt.VarDecl(VarDeclStmt{
+        pos: pos, name: "x", type_expr: Option<TypeExpr>.None,
+        value: Option<Expr>.Some(init),
+    })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.VarDecl(vd) => {
+            assert_true(str_eq(vd.name, "x"), "var_decl: name")
+            assert_true(vd.id > 0, "var_decl: has binding id")
+            match vd.init {
+                Option.Some(e) => {
+                    match e {
+                        HirExpr.IntLit(lit) => {
+                            assert_true(lit.value == 10, "var_decl: init value")
+                        }
+                        _ => { assert_true(false, "var_decl: init should be IntLit") }
+                    }
+                }
+                Option.None => { assert_true(false, "var_decl: should have init") }
+            }
+        }
+        _ => { assert_true(false, "var_decl: expected VarDecl") }
+    }
+}
+
+fn test_const_decl() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const init = Expr.StringLit(StringLitExpr{
+        value: "world", pos: pos, raw: false, multiline: false,
+    })
+    const stmt = Stmt.ConstDecl(ConstDeclStmt{
+        pos: pos, name: "msg", type_expr: Option<TypeExpr>.None, value: init,
+    })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.ConstDecl(cd) => {
+            assert_true(str_eq(cd.name, "msg"), "const_decl: name")
+            assert_true(cd.id > 0, "const_decl: has binding id")
+        }
+        _ => { assert_true(false, "const_decl: expected ConstDecl") }
+    }
+}
+
+// ============================================================
+// Test: Simple assignment
+// ============================================================
+
+fn test_simple_assign() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const target = Expr.Ident(IdentExpr{ name: "x", pos: pos })
+    const value = Expr.IntLit(IntLitExpr{ value: "5", pos: pos })
+    const stmt = Stmt.Assign(AssignStmt{
+        target: target, op: TokenKind.Assign, op_pos: pos, value: value,
+    })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Assign(a) => {
+            match a.value {
+                HirExpr.IntLit(lit) => {
+                    assert_true(lit.value == 5, "simple_assign: value is 5")
+                }
+                _ => { assert_true(false, "simple_assign: value should be IntLit") }
+            }
+        }
+        _ => { assert_true(false, "simple_assign: expected Assign") }
+    }
+}
+
+// ============================================================
+// Test: Compound assign desugaring (x += 1 → x = x + 1)
+// ============================================================
+
+fn test_compound_assign() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const target = Expr.Ident(IdentExpr{ name: "x", pos: pos })
+    const value = Expr.IntLit(IntLitExpr{ value: "1", pos: pos })
+    const stmt = Stmt.Assign(AssignStmt{
+        target: target, op: TokenKind.PlusEq, op_pos: pos, value: value,
+    })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Assign(a) => {
+            // Value should be Binary(x + 1)
+            match a.value {
+                HirExpr.Binary(bin) => {
+                    assert_true(bin.op == TokenKind.Plus, "compound_assign: op is Plus")
+                    match bin.right {
+                        HirExpr.IntLit(lit) => {
+                            assert_true(lit.value == 1, "compound_assign: rhs is 1")
+                        }
+                        _ => { assert_true(false, "compound_assign: rhs should be IntLit") }
+                    }
+                }
+                _ => { assert_true(false, "compound_assign: value should be Binary") }
+            }
+        }
+        _ => { assert_true(false, "compound_assign: expected Assign") }
+    }
+}
+
+// ============================================================
+// Test: For-range desugaring
+// ============================================================
+
+fn test_for_range() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const start = Expr.IntLit(IntLitExpr{ value: "0", pos: pos })
+    const end = Expr.IntLit(IntLitExpr{ value: "10", pos: pos })
+    const range = ForRange{ name: "i", pos: pos, start: start, end: end, inclusive: false }
+    const body = make_empty_block()
+    const stmt = Stmt.For(ForStmt{
+        pos: pos, iter: Option<ForIter>.None,
+        range: Option<ForRange>.Some(range),
+        cond: Option<Expr>.None, body: body,
+    })
+    const hir = lowerer.lower_stmt(&stmt)
+    // Should become an Expr stmt wrapping a Block containing VarDecl + Loop
+    match hir {
+        HirStmt.Expr(es) => {
+            match es.expr {
+                HirExpr.Block(blk) => {
+                    assert_true(blk.stmts.len() == 2, "for_range: 2 stmts in outer block")
+                    // First stmt: VarDecl for counter
+                    const first = blk.stmts[0]
+                    match first {
+                        HirStmt.VarDecl(vd) => {
+                            assert_true(str_eq(vd.name, "i"), "for_range: counter name")
+                        }
+                        _ => { assert_true(false, "for_range: first should be VarDecl") }
+                    }
+                    // Second stmt: Loop
+                    const second = blk.stmts[1]
+                    match second {
+                        HirStmt.Loop(lp) => {
+                            match lp.cond {
+                                Option.Some(c) => {
+                                    match c {
+                                        HirExpr.Binary(bin) => {
+                                            assert_true(bin.op == TokenKind.Lt, "for_range: cond is Lt")
+                                        }
+                                        _ => { assert_true(false, "for_range: cond should be Binary") }
+                                    }
+                                }
+                                Option.None => { assert_true(false, "for_range: should have cond") }
+                            }
+                        }
+                        _ => { assert_true(false, "for_range: second should be Loop") }
+                    }
+                }
+                _ => { assert_true(false, "for_range: should be Block") }
+            }
+        }
+        _ => { assert_true(false, "for_range: expected Expr stmt") }
+    }
+}
+
+fn test_for_range_inclusive() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const start = Expr.IntLit(IntLitExpr{ value: "1", pos: pos })
+    const end = Expr.IntLit(IntLitExpr{ value: "5", pos: pos })
+    const range = ForRange{ name: "i", pos: pos, start: start, end: end, inclusive: true }
+    const body = make_empty_block()
+    const stmt = Stmt.For(ForStmt{
+        pos: pos, iter: Option<ForIter>.None,
+        range: Option<ForRange>.Some(range),
+        cond: Option<Expr>.None, body: body,
+    })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Expr(es) => {
+            match es.expr {
+                HirExpr.Block(blk) => {
+                    const second = blk.stmts[1]
+                    match second {
+                        HirStmt.Loop(lp) => {
+                            match lp.cond {
+                                Option.Some(c) => {
+                                    match c {
+                                        HirExpr.Binary(bin) => {
+                                            assert_true(bin.op == TokenKind.LtEq, "for_range_incl: cond is LtEq")
+                                        }
+                                        _ => { assert_true(false, "for_range_incl: cond should be Binary") }
+                                    }
+                                }
+                                Option.None => { assert_true(false, "for_range_incl: should have cond") }
+                            }
+                        }
+                        _ => { assert_true(false, "for_range_incl: should be Loop") }
+                    }
+                }
+                _ => { assert_true(false, "for_range_incl: should be Block") }
+            }
+        }
+        _ => { assert_true(false, "for_range_incl: expected Expr") }
+    }
+}
+
+// ============================================================
+// Test: For-iter desugaring
+// ============================================================
+
+fn test_for_iter() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const coll = Expr.Ident(IdentExpr{ name: "items", pos: pos })
+    const iter = ForIter{ name: "item", pos: pos, expr: coll }
+    const body = make_empty_block()
+    const stmt = Stmt.For(ForStmt{
+        pos: pos, iter: Option<ForIter>.Some(iter),
+        range: Option<ForRange>.None,
+        cond: Option<Expr>.None, body: body,
+    })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Expr(es) => {
+            match es.expr {
+                HirExpr.Block(blk) => {
+                    assert_true(blk.stmts.len() == 2, "for_iter: 2 stmts in outer block")
+                    const first = blk.stmts[0]
+                    match first {
+                        HirStmt.VarDecl(vd) => {
+                            assert_true(str_eq(vd.name, "_i"), "for_iter: counter is _i")
+                        }
+                        _ => { assert_true(false, "for_iter: first should be VarDecl") }
+                    }
+                }
+                _ => { assert_true(false, "for_iter: should be Block") }
+            }
+        }
+        _ => { assert_true(false, "for_iter: expected Expr") }
+    }
+}
+
+// ============================================================
+// Test: Propagate desugaring (expr?? → match)
+// ============================================================
+
+fn test_propagate() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const inner = Expr.Ident(IdentExpr{ name: "result", pos: pos })
+    const ast_expr = Expr.Propagate(PropagateExpr{ x: inner, pos: pos })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.Match(m) => {
+            assert_true(m.arms.len() == 2, "propagate: 2 arms")
+            // First arm should be Ok pattern
+            const arm0 = m.arms[0]
+            match arm0.pattern {
+                HirPattern.Variant(v) => {
+                    assert_true(str_eq(v.variant_name, "Ok"), "propagate: first arm is Ok")
+                }
+                _ => { assert_true(false, "propagate: first arm should be Variant") }
+            }
+            // Second arm should be Err pattern
+            const arm1 = m.arms[1]
+            match arm1.pattern {
+                HirPattern.Variant(v) => {
+                    assert_true(str_eq(v.variant_name, "Err"), "propagate: second arm is Err")
+                }
+                _ => { assert_true(false, "propagate: second arm should be Variant") }
+            }
+        }
+        _ => { assert_true(false, "propagate: expected Match") }
+    }
+}
+
+// ============================================================
+// Test: Fallback desugaring (expr or default → match on Option)
+// ============================================================
+
+fn test_fallback_or() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const inner = Expr.Ident(IdentExpr{ name: "maybe", pos: pos })
+    const default_val = Expr.IntLit(IntLitExpr{ value: "0", pos: pos })
+    const ast_expr = Expr.Fallback(FallbackExpr{
+        x: inner, op_pos: pos, is_or: true, default: default_val,
+    })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.Match(m) => {
+            assert_true(m.arms.len() == 2, "fallback_or: 2 arms")
+            const arm0 = m.arms[0]
+            match arm0.pattern {
+                HirPattern.Variant(v) => {
+                    assert_true(str_eq(v.variant_name, "Some"), "fallback_or: first arm is Some")
+                }
+                _ => { assert_true(false, "fallback_or: first arm should be Variant") }
+            }
+            const arm1 = m.arms[1]
+            match arm1.pattern {
+                HirPattern.Variant(v) => {
+                    assert_true(str_eq(v.variant_name, "None"), "fallback_or: second arm is None")
+                }
+                _ => { assert_true(false, "fallback_or: second arm should be Variant") }
+            }
+        }
+        _ => { assert_true(false, "fallback_or: expected Match") }
+    }
+}
+
+// ============================================================
+// Test: Fallback desugaring (?? with default → match on Result)
+// ============================================================
+
+fn test_fallback_result() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const inner = Expr.Ident(IdentExpr{ name: "res", pos: pos })
+    const default_val = Expr.IntLit(IntLitExpr{ value: "99", pos: pos })
+    const ast_expr = Expr.Fallback(FallbackExpr{
+        x: inner, op_pos: pos, is_or: false, default: default_val,
+    })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.Match(m) => {
+            assert_true(m.arms.len() == 2, "fallback_result: 2 arms")
+            const arm0 = m.arms[0]
+            match arm0.pattern {
+                HirPattern.Variant(v) => {
+                    assert_true(str_eq(v.variant_name, "Ok"), "fallback_result: first is Ok")
+                }
+                _ => { assert_true(false, "fallback_result: first should be Variant") }
+            }
+            const arm1 = m.arms[1]
+            match arm1.pattern {
+                HirPattern.Variant(v) => {
+                    assert_true(str_eq(v.variant_name, "Err"), "fallback_result: second is Err")
+                }
+                _ => { assert_true(false, "fallback_result: second should be Variant") }
+            }
+        }
+        _ => { assert_true(false, "fallback_result: expected Match") }
+    }
+}
+
+// ============================================================
+// Test: Return, Break, Continue pass-through
+// ============================================================
+
+fn test_return_with_value() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const val = Expr.IntLit(IntLitExpr{ value: "0", pos: pos })
+    const stmt = Stmt.Return(ReturnStmt{ pos: pos, value: Option<Expr>.Some(val) })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Return(r) => {
+            match r.value {
+                Option.Some(v) => {
+                    match v {
+                        HirExpr.IntLit(lit) => {
+                            assert_true(lit.value == 0, "return: value is 0")
+                        }
+                        _ => { assert_true(false, "return: value should be IntLit") }
+                    }
+                }
+                Option.None => { assert_true(false, "return: should have value") }
+            }
+        }
+        _ => { assert_true(false, "return: expected Return") }
+    }
+}
+
+fn test_return_void() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const stmt = Stmt.Return(ReturnStmt{ pos: pos, value: Option<Expr>.None })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Return(r) => {
+            match r.value {
+                Option.Some(_) => { assert_true(false, "return_void: no value expected") }
+                Option.None => { assert_true(true, "return_void: ok") }
+            }
+        }
+        _ => { assert_true(false, "return_void: expected Return") }
+    }
+}
+
+fn test_break() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const stmt = Stmt.Break(BreakStmt{ pos: pos })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Break(_) => { assert_true(true, "break: ok") }
+        _ => { assert_true(false, "break: expected Break") }
+    }
+}
+
+fn test_continue() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const stmt = Stmt.Continue(ContinueStmt{ pos: pos })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Continue(_) => { assert_true(true, "continue: ok") }
+        _ => { assert_true(false, "continue: expected Continue") }
+    }
+}
+
+// ============================================================
+// Test: If/else lowering
+// ============================================================
+
+fn test_if_else() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const cond = Expr.BoolLit(BoolLitExpr{ value: true, pos: pos })
+    const then_blk = make_empty_block()
+    const else_blk = Expr.Block(make_empty_block())
+    const ast_expr = Expr.If(IfExpr{
+        pos: pos, cond: cond, then_block: then_blk,
+        else_branch: Option<Expr>.Some(else_blk),
+    })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.If(x) => {
+            match x.cond {
+                HirExpr.BoolLit(b) => { assert_true(b.value, "if_else: cond is true") }
+                _ => { assert_true(false, "if_else: cond should be BoolLit") }
+            }
+            match x.else_branch {
+                Option.Some(_) => { assert_true(true, "if_else: has else branch") }
+                Option.None => { assert_true(false, "if_else: should have else") }
+            }
+        }
+        _ => { assert_true(false, "if_else: expected If") }
+    }
+}
+
+fn test_if_no_else() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const cond = Expr.BoolLit(BoolLitExpr{ value: false, pos: pos })
+    const then_blk = make_empty_block()
+    const ast_expr = Expr.If(IfExpr{
+        pos: pos, cond: cond, then_block: then_blk,
+        else_branch: Option<Expr>.None,
+    })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.If(x) => {
+            match x.else_branch {
+                Option.Some(_) => { assert_true(false, "if_no_else: should have no else") }
+                Option.None => { assert_true(true, "if_no_else: ok") }
+            }
+        }
+        _ => { assert_true(false, "if_no_else: expected If") }
+    }
+}
+
+// ============================================================
+// Test: Match lowering
+// ============================================================
+
+fn test_match() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const subject = Expr.Ident(IdentExpr{ name: "val", pos: pos })
+    var arms = List<MatchArm>.new()
+    const pat1 = Expr.IntLit(IntLitExpr{ value: "1", pos: pos })
+    const body1 = Expr.StringLit(StringLitExpr{
+        value: "one", pos: pos, raw: false, multiline: false,
+    })
+    arms.push(MatchArm{ pattern: pat1, arrow_pos: pos, body: body1 })
+    const pat2 = Expr.Ident(IdentExpr{ name: "_", pos: pos })
+    const body2 = Expr.StringLit(StringLitExpr{
+        value: "other", pos: pos, raw: false, multiline: false,
+    })
+    arms.push(MatchArm{ pattern: pat2, arrow_pos: pos, body: body2 })
+
+    const ast_expr = Expr.Match(MatchExpr{ pos: pos, subject: subject, arms: arms })
+    const hir = lowerer.lower_expr(&ast_expr)
+    match hir {
+        HirExpr.Match(m) => {
+            assert_true(m.arms.len() == 2, "match: 2 arms")
+            // First arm: literal pattern
+            const arm0 = m.arms[0]
+            match arm0.pattern {
+                HirPattern.Literal(_) => { assert_true(true, "match: first arm is literal") }
+                _ => { assert_true(false, "match: first arm should be literal") }
+            }
+            // Second arm: wildcard pattern
+            const arm1 = m.arms[1]
+            match arm1.pattern {
+                HirPattern.Wildcard(_) => { assert_true(true, "match: second arm is wildcard") }
+                _ => { assert_true(false, "match: second arm should be wildcard") }
+            }
+        }
+        _ => { assert_true(false, "match: expected Match") }
+    }
+}
+
+// ============================================================
+// Test: Function declaration lowering
+// ============================================================
+
+fn test_fn_decl() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const te = TypeExpr.Named(NamedTypeExpr{ name: "i64", pos: pos })
+    var params = List<Param>.new()
+    params.push(Param{ name: "a", pos: pos, type_expr: te, default_value: Option<Expr>.None })
+    const body = make_empty_block()
+    const decl = make_fn_decl("add", params, body)
+    const hir = lowerer.lower_fn_decl(&decl)
+    assert_true(str_eq(hir.name, "add"), "fn_decl: name")
+    assert_true(hir.id > 0, "fn_decl: has id")
+    assert_true(hir.params.len() == 1, "fn_decl: 1 param")
+    assert_true(str_eq(hir.params[0].name, "a"), "fn_decl: param name")
+    assert_true(hir.params[0].id > 0, "fn_decl: param has id")
+}
+
+// ============================================================
+// Test: Block lowering
+// ============================================================
+
+fn test_block_empty() void {
+    var lowerer = Lowerer.new()
+    const blk = make_empty_block()
+    const hir = lowerer.lower_block(&blk)
+    assert_true(hir.stmts.len() == 0, "block_empty: no stmts")
+    match hir.result {
+        Option.Some(_) => { assert_true(false, "block_empty: no result expected") }
+        Option.None => { assert_true(true, "block_empty: ok") }
+    }
+}
+
+fn test_block_with_stmts() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    var stmts = List<Stmt>.new()
+    const e = Expr.IntLit(IntLitExpr{ value: "1", pos: pos })
+    stmts.push(Stmt.Expr(ExprStmt{ expr: e }))
+    const blk = make_block(stmts)
+    const hir = lowerer.lower_block(&blk)
+    assert_true(hir.stmts.len() == 1, "block_stmts: 1 stmt")
+}
+
+// ============================================================
+// Test: File lowering (strips Use/Test/TypeAlias)
+// ============================================================
+
+fn test_lower_file() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    var decls = List<Decl>.new()
+    const body = make_empty_block()
+    const fn_decl = make_fn_decl("main", List<Param>.new(), body)
+    decls.push(Decl.Fn(fn_decl))
+    decls.push(Decl.Use(UseDecl{
+        pos: pos, path: List<string>.new(), names: List<string>.new(),
+    }))
+    const file = File{ filename: "test.vl", decls: decls }
+    const hir_file = lowerer.lower_file(&file)
+    assert_true(str_eq(hir_file.filename, "test.vl"), "file: filename")
+    // Use declaration is stripped
+    assert_true(hir_file.decls.len() == 1, "file: only fn decl remains")
+}
+
+// ============================================================
+// Test: Binding ID uniqueness
+// ============================================================
+
+fn test_binding_id_unique() void {
+    var lowerer = Lowerer.new()
+    const id1 = lowerer.next_binding_id()
+    const id2 = lowerer.next_binding_id()
+    const id3 = lowerer.next_binding_id()
+    assert_true(id1 != id2, "binding_id: id1 != id2")
+    assert_true(id2 != id3, "binding_id: id2 != id3")
+    assert_true(id1 < id2, "binding_id: monotonic")
+    assert_true(id2 < id3, "binding_id: monotonic 2")
+}
+
+// ============================================================
+// Test: Defer and errdefer lowering
+// ============================================================
+
+fn test_defer() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const call = Expr.Call(CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "cleanup", pos: pos }),
+        lp_pos: pos, args: List<Expr>.new(), rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    })
+    const stmt = Stmt.Defer(DeferStmt{ pos: pos, call: call })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Defer(d) => {
+            assert_true(d.body.stmts.len() == 1, "defer: body has 1 stmt")
+        }
+        _ => { assert_true(false, "defer: expected Defer") }
+    }
+}
+
+fn test_errdefer() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.unknown()
+    const call = Expr.Call(CallExpr{
+        func: Expr.Ident(IdentExpr{ name: "rollback", pos: pos }),
+        lp_pos: pos, args: List<Expr>.new(), rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    })
+    const stmt = Stmt.Errdefer(ErrdeferStmt{ pos: pos, call: call })
+    const hir = lowerer.lower_stmt(&stmt)
+    match hir {
+        HirStmt.Errdefer(ed) => {
+            assert_true(ed.body.stmts.len() == 1, "errdefer: body has 1 stmt")
+        }
+        _ => { assert_true(false, "errdefer: expected Errdefer") }
+    }
+}
+
+// ============================================================
+// Test: Error collection
+// ============================================================
+
+fn test_errors() void {
+    var lowerer = Lowerer.new()
+    const pos = Pos.new("test.vl", 5, 10, 50)
+    lowerer.error(pos, "test error message")
+    const errs = lowerer.get_errors()
+    assert_true(errs.len() == 1, "errors: count is 1")
+}
+
+// ============================================================
+// Test: parse_int_literal edge cases
+// ============================================================
+
+fn test_parse_int_zero() void {
+    assert_true(parse_int_literal("0") == 0, "parse_int: 0")
+}
+
+fn test_parse_int_large() void {
+    assert_true(parse_int_literal("123456") == 123456, "parse_int: 123456")
+}
+
+// ============================================================
+// Test: parse_float_literal
+// ============================================================
+
+fn test_parse_float_zero() void {
+    const val = parse_float_literal("0.0")
+    assert_true(val > -0.1, "parse_float: 0.0 lower")
+    assert_true(val < 0.1, "parse_float: 0.0 upper")
+}
+
+fn test_parse_float_pi() void {
+    const val = parse_float_literal("3.14")
+    assert_true(val > 3.13, "parse_float: 3.14 lower")
+    assert_true(val < 3.15, "parse_float: 3.14 upper")
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+fn main() void {
+    test_int_literal()
+    test_int_literal_hex()
+    test_int_literal_binary()
+    test_int_literal_underscore()
+    test_int_literal_negative()
+    test_float_literal()
+    test_bool_literal()
+    test_string_literal()
+    test_var_decl()
+    test_const_decl()
+    test_simple_assign()
+    test_compound_assign()
+    test_for_range()
+    test_for_range_inclusive()
+    test_for_iter()
+    test_propagate()
+    test_fallback_or()
+    test_fallback_result()
+    test_return_with_value()
+    test_return_void()
+    test_break()
+    test_continue()
+    test_if_else()
+    test_if_no_else()
+    test_match()
+    test_fn_decl()
+    test_block_empty()
+    test_block_with_stmts()
+    test_lower_file()
+    test_binding_id_unique()
+    test_defer()
+    test_errdefer()
+    test_errors()
+    test_parse_int_zero()
+    test_parse_int_large()
+    test_parse_float_zero()
+    test_parse_float_pi()
+}

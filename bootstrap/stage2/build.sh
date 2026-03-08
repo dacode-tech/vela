@@ -80,6 +80,8 @@ STAGE2_SOURCES=(
     "checker/secret"
     "checker/encoding"
     "hir/hir"
+    "hir/lower"
+    "hir/lower_expr"
     "mir/mir"
     "codegen/codegen"
     "main"
