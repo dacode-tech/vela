@@ -67,8 +67,8 @@
 
 ### Stream A: HIR
 - [x] `m3-hir-nodes` — hir/nodes.vl — HIR node definitions `[opus]`
-- [ ] `m3-hir-lower` — hir/lower.vl — AST→HIR lowering + tests `[opus]`
-- [ ] `m3-hir-desugar` — hir/desugar.vl — desugar `??`, `or`, `for..in`, struct defaults + tests `[gpt-5.4]`
+- [x] `m3-hir-lower` — hir/lower.vl — AST→HIR lowering + tests `[opus]`
+- [x] `m3-hir-desugar` — hir/desugar.vl — desugar `??`, `or`, `for..in`, struct defaults + tests `[gpt-5.4]`
 
 ### Stream B: MIR
 - [x] `m3-mir-nodes` — mir/nodes.vl — MIR node definitions (basic blocks, SSA) `[opus]`
@@ -97,7 +97,7 @@
 - [x] `m4-emit-obj` — codegen/emit.vl — direct .o emission (no llc) `[gpt-5.4]`
 
 ### Gate
-- [ ] `m4-gate` — LLVM API codegen produces equivalent output to text IR; `-emit-llvm` works
+- [x] `m4-gate` — LLVM API codegen produces equivalent output to text IR; `-emit-llvm` works
 
 ## M5 — Async / Concurrency
 
