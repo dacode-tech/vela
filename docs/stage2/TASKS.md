@@ -72,17 +72,17 @@
 
 ### Stream B: MIR
 - [x] `m3-mir-nodes` — mir/nodes.vl — MIR node definitions (basic blocks, SSA) `[opus]`
-- [ ] `m3-mir-builder` — mir/builder.vl — HIR→MIR builder + tests `[opus]`
-- [ ] `m3-mir-cfg` — mir/cfg.vl — control flow graph construction + tests `[opus]`
+- [x] `m3-mir-builder` — mir/builder.vl — HIR→MIR builder + tests `[opus]`
+- [x] `m3-mir-cfg` — mir/cfg.vl — control flow graph construction + tests `[opus]`
 
 ### Stream C: Analysis Passes
-- [ ] `m3-mir-analysis` — mir/analysis.vl — general analysis framework `[opus]`
-- [ ] `m3-borrow` — mir/borrow.vl — shared/exclusive reference validation + tests `[opus]`
-- [ ] `m3-lifetime` — mir/lifetime.vl — arena lifetime correctness verification + tests `[opus]`
-- [ ] `m3-dce` — mir/dce.vl — dead code elimination in MIR + tests `[gpt-5.4]`
+- [x] `m3-mir-analysis` — mir/analysis.vl — general analysis framework `[opus]`
+- [x] `m3-borrow` — mir/borrow.vl — shared/exclusive reference validation + tests `[opus]`
+- [x] `m3-lifetime` — mir/lifetime.vl — arena lifetime correctness verification + tests `[opus]`
+- [x] `m3-dce` — mir/dce.vl — dead code elimination in MIR + tests `[gpt-5.4]`
 
 ### Gate
-- [ ] `m3-gate` — HIR/MIR pipeline tests pass; no regressions
+- [x] `m3-gate` — HIR/MIR pipeline tests pass; no regressions
 
 ## M4 — LLVM C API Migration
 
