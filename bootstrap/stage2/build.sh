@@ -94,6 +94,7 @@ STAGE2_SOURCES=(
     "mir/escape"
     "ffi/types"
     "ffi/core"
+    "ffi/llvm_bind"
     "codegen/codegen"
     "main"
 )

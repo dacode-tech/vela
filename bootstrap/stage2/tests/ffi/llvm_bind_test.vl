@@ -1,0 +1,199 @@
+// tests/ffi/llvm_bind_test.vl - Tests for LLVM C API bindings.
+//
+// Verifies enum values, helper mappings, and declared binding counts.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+use ffi.llvm_bind {
+    LLVM_DECL_CONTEXT_COUNT, LLVM_DECL_MODULE_COUNT, LLVM_DECL_TYPE_COUNT,
+    LLVM_DECL_CONST_COUNT, LLVM_DECL_FUNCTION_COUNT, LLVM_DECL_BUILDER_COUNT,
+    LLVM_DECL_ARITH_COUNT, LLVM_DECL_MEMORY_COUNT, LLVM_DECL_COMPARE_COUNT,
+    LLVM_DECL_CALL_COUNT, LLVM_DECL_VALUE_COUNT, LLVM_DECL_GLOBAL_COUNT,
+    LLVM_DECL_VERIFY_COUNT, LLVM_DECL_TARGET_COUNT, LLVM_DECL_TOTAL_COUNT,
+    LLVM_INT_EQ, LLVM_INT_NE, LLVM_INT_UGT, LLVM_INT_UGE, LLVM_INT_ULT,
+    LLVM_INT_ULE, LLVM_INT_SGT, LLVM_INT_SGE, LLVM_INT_SLT, LLVM_INT_SLE,
+    LLVM_REAL_OEQ, LLVM_REAL_OGT, LLVM_REAL_OGE, LLVM_REAL_OLT, LLVM_REAL_OLE,
+    LLVM_REAL_ONE, LLVM_REAL_ORD, LLVM_REAL_UNO, LLVM_REAL_UEQ, LLVM_REAL_UGT,
+    LLVM_REAL_UGE, LLVM_REAL_ULT, LLVM_REAL_ULE, LLVM_REAL_UNE,
+    LLVM_EXTERNAL_LINKAGE, LLVM_LINKONCE_ODR_LINKAGE, LLVM_INTERNAL_LINKAGE,
+    LLVM_PRIVATE_LINKAGE, LLVM_ABORT_PROCESS, LLVM_PRINT_MESSAGE,
+    LLVM_RETURN_STATUS, LLVM_CODE_GEN_OPT_NONE, LLVM_CODE_GEN_OPT_LESS,
+    LLVM_CODE_GEN_OPT_DEFAULT, LLVM_CODE_GEN_OPT_AGGRESSIVE,
+    LLVM_RELOC_DEFAULT, LLVM_RELOC_STATIC, LLVM_RELOC_PIC,
+    LLVM_CODE_MODEL_DEFAULT, LLVM_CODE_MODEL_SMALL, LLVM_CODE_MODEL_LARGE,
+    LLVM_ASM_FILE, LLVM_OBJECT_FILE, LLVM_VOID_TYPE_KIND,
+    LLVM_FLOAT_TYPE_KIND, LLVM_DOUBLE_TYPE_KIND, LLVM_INTEGER_TYPE_KIND,
+    LLVM_FUNCTION_TYPE_KIND, LLVM_STRUCT_TYPE_KIND, LLVM_ARRAY_TYPE_KIND,
+    LLVM_POINTER_TYPE_KIND, LLVM_NO_UNNAMED_ADDR, LLVM_LOCAL_UNNAMED_ADDR,
+    LLVM_GLOBAL_UNNAMED_ADDR, llvm_int_pred, llvm_real_pred, llvm_linkage,
+}
+
+var test_count: u64 = 0
+var pass_count: u64 = 0
+
+fn assert_i32(actual: i32, expected: i32, msg: string) i64 {
+    test_count = test_count + 1
+    if actual == expected {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected {expected}, got {actual}")
+    }
+    return 0
+}
+
+fn assert_u64(actual: u64, expected: u64, msg: string) i64 {
+    test_count = test_count + 1
+    if actual == expected {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected {expected}, got {actual}")
+    }
+    return 0
+}
+
+fn test_int_predicates() i64 {
+    assert_i32(LLVM_INT_EQ, 32, "LLVM_INT_EQ")
+    assert_i32(LLVM_INT_NE, 33, "LLVM_INT_NE")
+    assert_i32(LLVM_INT_UGT, 34, "LLVM_INT_UGT")
+    assert_i32(LLVM_INT_UGE, 35, "LLVM_INT_UGE")
+    assert_i32(LLVM_INT_ULT, 36, "LLVM_INT_ULT")
+    assert_i32(LLVM_INT_ULE, 37, "LLVM_INT_ULE")
+    assert_i32(LLVM_INT_SGT, 38, "LLVM_INT_SGT")
+    assert_i32(LLVM_INT_SGE, 39, "LLVM_INT_SGE")
+    assert_i32(LLVM_INT_SLT, 40, "LLVM_INT_SLT")
+    assert_i32(LLVM_INT_SLE, 41, "LLVM_INT_SLE")
+    return 0
+}
+
+fn test_real_predicates() i64 {
+    assert_i32(LLVM_REAL_OEQ, 1, "LLVM_REAL_OEQ")
+    assert_i32(LLVM_REAL_OGT, 2, "LLVM_REAL_OGT")
+    assert_i32(LLVM_REAL_OGE, 3, "LLVM_REAL_OGE")
+    assert_i32(LLVM_REAL_OLT, 4, "LLVM_REAL_OLT")
+    assert_i32(LLVM_REAL_OLE, 5, "LLVM_REAL_OLE")
+    assert_i32(LLVM_REAL_ONE, 6, "LLVM_REAL_ONE")
+    assert_i32(LLVM_REAL_ORD, 7, "LLVM_REAL_ORD")
+    assert_i32(LLVM_REAL_UNO, 8, "LLVM_REAL_UNO")
+    assert_i32(LLVM_REAL_UEQ, 9, "LLVM_REAL_UEQ")
+    assert_i32(LLVM_REAL_UGT, 10, "LLVM_REAL_UGT")
+    assert_i32(LLVM_REAL_UGE, 11, "LLVM_REAL_UGE")
+    assert_i32(LLVM_REAL_ULT, 12, "LLVM_REAL_ULT")
+    assert_i32(LLVM_REAL_ULE, 13, "LLVM_REAL_ULE")
+    assert_i32(LLVM_REAL_UNE, 14, "LLVM_REAL_UNE")
+    return 0
+}
+
+fn test_linkage_values() i64 {
+    assert_i32(LLVM_EXTERNAL_LINKAGE, 0, "LLVM_EXTERNAL_LINKAGE")
+    assert_i32(LLVM_LINKONCE_ODR_LINKAGE, 3, "LLVM_LINKONCE_ODR_LINKAGE")
+    assert_i32(LLVM_INTERNAL_LINKAGE, 8, "LLVM_INTERNAL_LINKAGE")
+    assert_i32(LLVM_PRIVATE_LINKAGE, 9, "LLVM_PRIVATE_LINKAGE")
+    return 0
+}
+
+fn test_verifier_values() i64 {
+    assert_i32(LLVM_ABORT_PROCESS, 0, "LLVM_ABORT_PROCESS")
+    assert_i32(LLVM_PRINT_MESSAGE, 1, "LLVM_PRINT_MESSAGE")
+    assert_i32(LLVM_RETURN_STATUS, 2, "LLVM_RETURN_STATUS")
+    return 0
+}
+
+fn test_codegen_values() i64 {
+    assert_i32(LLVM_CODE_GEN_OPT_NONE, 0, "LLVM_CODE_GEN_OPT_NONE")
+    assert_i32(LLVM_CODE_GEN_OPT_LESS, 1, "LLVM_CODE_GEN_OPT_LESS")
+    assert_i32(LLVM_CODE_GEN_OPT_DEFAULT, 2, "LLVM_CODE_GEN_OPT_DEFAULT")
+    assert_i32(LLVM_CODE_GEN_OPT_AGGRESSIVE, 3, "LLVM_CODE_GEN_OPT_AGGRESSIVE")
+    assert_i32(LLVM_RELOC_DEFAULT, 0, "LLVM_RELOC_DEFAULT")
+    assert_i32(LLVM_RELOC_STATIC, 1, "LLVM_RELOC_STATIC")
+    assert_i32(LLVM_RELOC_PIC, 2, "LLVM_RELOC_PIC")
+    assert_i32(LLVM_CODE_MODEL_DEFAULT, 0, "LLVM_CODE_MODEL_DEFAULT")
+    assert_i32(LLVM_CODE_MODEL_SMALL, 3, "LLVM_CODE_MODEL_SMALL")
+    assert_i32(LLVM_CODE_MODEL_LARGE, 6, "LLVM_CODE_MODEL_LARGE")
+    assert_i32(LLVM_ASM_FILE, 0, "LLVM_ASM_FILE")
+    assert_i32(LLVM_OBJECT_FILE, 1, "LLVM_OBJECT_FILE")
+    return 0
+}
+
+fn test_type_kind_values() i64 {
+    assert_i32(LLVM_VOID_TYPE_KIND, 0, "LLVM_VOID_TYPE_KIND")
+    assert_i32(LLVM_FLOAT_TYPE_KIND, 2, "LLVM_FLOAT_TYPE_KIND")
+    assert_i32(LLVM_DOUBLE_TYPE_KIND, 3, "LLVM_DOUBLE_TYPE_KIND")
+    assert_i32(LLVM_INTEGER_TYPE_KIND, 8, "LLVM_INTEGER_TYPE_KIND")
+    assert_i32(LLVM_FUNCTION_TYPE_KIND, 9, "LLVM_FUNCTION_TYPE_KIND")
+    assert_i32(LLVM_STRUCT_TYPE_KIND, 10, "LLVM_STRUCT_TYPE_KIND")
+    assert_i32(LLVM_ARRAY_TYPE_KIND, 11, "LLVM_ARRAY_TYPE_KIND")
+    assert_i32(LLVM_POINTER_TYPE_KIND, 12, "LLVM_POINTER_TYPE_KIND")
+    return 0
+}
+
+fn test_unnamed_addr_values() i64 {
+    assert_i32(LLVM_NO_UNNAMED_ADDR, 0, "LLVM_NO_UNNAMED_ADDR")
+    assert_i32(LLVM_LOCAL_UNNAMED_ADDR, 1, "LLVM_LOCAL_UNNAMED_ADDR")
+    assert_i32(LLVM_GLOBAL_UNNAMED_ADDR, 2, "LLVM_GLOBAL_UNNAMED_ADDR")
+    return 0
+}
+
+fn test_int_pred_mapping() i64 {
+    assert_i32(llvm_int_pred("=="), LLVM_INT_EQ, "int pred ==")
+    assert_i32(llvm_int_pred("!="), LLVM_INT_NE, "int pred !=")
+    assert_i32(llvm_int_pred("<"), LLVM_INT_SLT, "int pred <")
+    assert_i32(llvm_int_pred("<="), LLVM_INT_SLE, "int pred <=")
+    assert_i32(llvm_int_pred(">"), LLVM_INT_SGT, "int pred >")
+    assert_i32(llvm_int_pred(">="), LLVM_INT_SGE, "int pred >=")
+    assert_i32(llvm_int_pred("??"), LLVM_INT_EQ, "int pred fallback")
+    return 0
+}
+
+fn test_real_pred_mapping() i64 {
+    assert_i32(llvm_real_pred("=="), LLVM_REAL_OEQ, "real pred ==")
+    assert_i32(llvm_real_pred("!="), LLVM_REAL_ONE, "real pred !=")
+    assert_i32(llvm_real_pred("<"), LLVM_REAL_OLT, "real pred <")
+    assert_i32(llvm_real_pred("<="), LLVM_REAL_OLE, "real pred <=")
+    assert_i32(llvm_real_pred(">"), LLVM_REAL_OGT, "real pred >")
+    assert_i32(llvm_real_pred(">="), LLVM_REAL_OGE, "real pred >=")
+    assert_i32(llvm_real_pred("??"), LLVM_REAL_OEQ, "real pred fallback")
+    return 0
+}
+
+fn test_linkage_mapping() i64 {
+    assert_i32(llvm_linkage(true), LLVM_EXTERNAL_LINKAGE, "pub linkage")
+    assert_i32(llvm_linkage(false), LLVM_INTERNAL_LINKAGE, "private linkage")
+    return 0
+}
+
+fn test_decl_counts() i64 {
+    assert_u64(LLVM_DECL_CONTEXT_COUNT, 3, "context decl count")
+    assert_u64(LLVM_DECL_MODULE_COUNT, 7, "module decl count")
+    assert_u64(LLVM_DECL_TYPE_COUNT, 14, "type decl count")
+    assert_u64(LLVM_DECL_CONST_COUNT, 12, "const decl count")
+    assert_u64(LLVM_DECL_FUNCTION_COUNT, 10, "function decl count")
+    assert_u64(LLVM_DECL_BUILDER_COUNT, 8, "builder decl count")
+    assert_u64(LLVM_DECL_ARITH_COUNT, 20, "arith decl count")
+    assert_u64(LLVM_DECL_MEMORY_COUNT, 6, "memory decl count")
+    assert_u64(LLVM_DECL_COMPARE_COUNT, 14, "compare decl count")
+    assert_u64(LLVM_DECL_CALL_COUNT, 6, "call decl count")
+    assert_u64(LLVM_DECL_VALUE_COUNT, 6, "value decl count")
+    assert_u64(LLVM_DECL_GLOBAL_COUNT, 4, "global decl count")
+    assert_u64(LLVM_DECL_VERIFY_COUNT, 3, "verify decl count")
+    assert_u64(LLVM_DECL_TARGET_COUNT, 28, "target decl count")
+    assert_u64(LLVM_DECL_TOTAL_COUNT, 141, "total decl count")
+    return 0
+}
+
+pub fn main() i64 {
+    test_int_predicates()
+    test_real_predicates()
+    test_linkage_values()
+    test_verifier_values()
+    test_codegen_values()
+    test_type_kind_values()
+    test_unnamed_addr_values()
+    test_int_pred_mapping()
+    test_real_pred_mapping()
+    test_linkage_mapping()
+    test_decl_counts()
+
+    println("ffi/llvm_bind: {pass_count}/{test_count} tests passed")
+    return 0
+}
