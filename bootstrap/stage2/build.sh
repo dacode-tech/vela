@@ -91,6 +91,7 @@ STAGE2_SOURCES=(
     "mir/dce"
     "mir/borrow"
     "mir/lifetime"
+    "mir/escape"
     "codegen/codegen"
     "main"
 )

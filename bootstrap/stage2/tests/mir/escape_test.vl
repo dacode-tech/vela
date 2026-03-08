@@ -1,0 +1,666 @@
+// tests/mir/escape_test.vl — Tests for escape analysis.
+//
+// Validates escape classification, points-to tracking,
+// arena escape detection, and stack promotion identification.
+
+use types { Type, PrimType, mk_prim }
+use token { Pos, TokenKind }
+use mir {
+    MirBody, MirBlock, MirStmt, MirInstr, MirLocal, MirLocalKind,
+    MirOp, PlaceMirOp, MirRVal, MirTerminator, MirTermKind,
+    AssignMirInstr, CallMirInstr, DropMirInstr, PhiMirInstr,
+    PhiSourceMirInstr,
+    RefMirRVal, AggregateMirRVal, CastMirRVal,
+    BinaryOpMirRVal,
+    GotoMirTermKind, BranchMirTermKind, ReturnMirTermKind,
+    SwitchMirTermKind,
+    MirProj, MirAggKind, MirConstKind, ConstantMirOp,
+    local_place, mk_assign, dummy_place,
+}
+use mir.cfg { CfgInfo, analyze_cfg }
+use mir.lifetime { LifetimeResult }
+use mir.escape {
+    EscapeResult, analyze_escapes,
+    has_escape_errors, escape_error_count, get_escape_error,
+    is_stack_promotable, get_escape_class, does_escape,
+    ESCAPE_NONE, ESCAPE_ARG, ESCAPE_RETURN,
+}
+
+// ============================================================
+// Test helpers
+// ============================================================
+
+fn test_pos() Pos {
+    return Pos{ line: 1, col: 1, offset: 0 }
+}
+
+fn i64_type() Type {
+    return mk_prim(PrimType.I64)
+}
+
+fn bool_type() Type {
+    return mk_prim(PrimType.Bool)
+}
+
+fn ref_type() Type {
+    return mk_prim(PrimType.I64)
+}
+
+fn mk_local(id: u64, name: string, kind: MirLocalKind) MirLocal {
+    return MirLocal{
+        id: id,
+        name: name,
+        typ: i64_type(),
+        kind: kind,
+    }
+}
+
+fn mk_var(id: u64, name: string) MirLocal {
+    return mk_local(id, name, MirLocalKind.Variable)
+}
+
+fn mk_param(id: u64, name: string) MirLocal {
+    return mk_local(id, name, MirLocalKind.Parameter)
+}
+
+fn mk_temp(id: u64, name: string) MirLocal {
+    return mk_local(id, name, MirLocalKind.Temporary)
+}
+
+fn place(lid: u64) PlaceMirOp {
+    return local_place(lid)
+}
+
+fn place_op(lid: u64) MirOp {
+    return MirOp.Place(local_place(lid))
+}
+
+fn const_int(val: i64) MirOp {
+    return MirOp.Constant(ConstantMirOp{
+        kind: MirConstKind.Int(val),
+        typ: i64_type(),
+    })
+}
+
+fn assign_use(dest_lid: u64, src_lid: u64) MirStmt {
+    return mk_assign(test_pos(), place(dest_lid),
+                      MirRVal.Use(place_op(src_lid)))
+}
+
+fn assign_const(dest_lid: u64, val: i64) MirStmt {
+    return mk_assign(test_pos(), place(dest_lid),
+                      MirRVal.Use(const_int(val)))
+}
+
+fn assign_ref(dest_lid: u64, src_lid: u64, mutable: bool) MirStmt {
+    return mk_assign(test_pos(), place(dest_lid),
+        MirRVal.Ref(RefMirRVal{
+            place: place(src_lid),
+            mutable: mutable,
+            typ: ref_type(),
+        }))
+}
+
+fn assign_binop(dest_lid: u64, left_lid: u64, right_lid: u64) MirStmt {
+    return mk_assign(test_pos(), place(dest_lid),
+        MirRVal.BinaryOp(BinaryOpMirRVal{
+            op: TokenKind.Plus,
+            left: place_op(left_lid),
+            right: place_op(right_lid),
+            typ: i64_type(),
+        }))
+}
+
+fn call_stmt(dest_lid: u64, func: string, args: List<MirOp>) MirStmt {
+    return MirStmt{
+        pos: test_pos(),
+        kind: MirInstr.Call(CallMirInstr{
+            has_dest: true,
+            dest: place(dest_lid),
+            func_name: func,
+            args: args,
+            ret_type: i64_type(),
+        }),
+    }
+}
+
+fn void_return_term() MirTerminator {
+    return MirTerminator{
+        kind: MirTermKind.Return(ReturnMirTermKind{
+            has_value: false,
+            value: const_int(0),
+        }),
+    }
+}
+
+fn return_term(lid: u64) MirTerminator {
+    return MirTerminator{
+        kind: MirTermKind.Return(ReturnMirTermKind{
+            has_value: true,
+            value: place_op(lid),
+        }),
+    }
+}
+
+fn goto_term(target: u64) MirTerminator {
+    return MirTerminator{
+        kind: MirTermKind.Goto(GotoMirTermKind{ target: target }),
+    }
+}
+
+fn branch_term(cond_lid: u64, then_bid: u64, else_bid: u64) MirTerminator {
+    return MirTerminator{
+        kind: MirTermKind.Branch(BranchMirTermKind{
+            cond: place_op(cond_lid),
+            then_block: then_bid,
+            else_block: else_bid,
+        }),
+    }
+}
+
+// Build a static-only LifetimeResult (all locals have scope 0)
+fn static_lifetimes(num_locals: u64) LifetimeResult {
+    var scope_of = List<u64>.new()
+    for _ in 0..num_locals {
+        scope_of.push(0)
+    }
+    return LifetimeResult{
+        errors: List<mir.lifetime.LifetimeError>.new(),
+        scope_of: scope_of,
+        num_arenas: 0,
+    }
+}
+
+// Build LifetimeResult with specified arena scopes
+fn arena_lifetimes(scopes: List<u64>) LifetimeResult {
+    var max_arena: u64 = 0
+    for i in 0..scopes.len() {
+        if scopes[i] > max_arena {
+            max_arena = scopes[i]
+        }
+    }
+    return LifetimeResult{
+        errors: List<mir.lifetime.LifetimeError>.new(),
+        scope_of: scopes,
+        num_arenas: max_arena,
+    }
+}
+
+// ============================================================
+// Test 1: Pure local computation — nothing escapes
+// ============================================================
+
+test "no escape: local computation" {
+    // fn f() i64 { var x = 1; var y = 2; return x + y }
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "x"))
+    locals.push(mk_var(1, "y"))
+    locals.push(mk_temp(2, "_t0"))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 1))
+    stmts.push(assign_const(1, 2))
+    stmts.push(assign_binop(2, 0, 1))
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: return_term(2),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: i64_type(), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(3)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    assert(has_escape_errors(&result) == false)
+    // x and y don't escape (only _t0 escapes via return)
+    assert_eq(get_escape_class(&result, 0), ESCAPE_NONE)
+    assert_eq(get_escape_class(&result, 1), ESCAPE_NONE)
+    assert_eq(get_escape_class(&result, 2), ESCAPE_RETURN)
+}
+
+// ============================================================
+// Test 2: Reference taken but not returned — no escape
+// ============================================================
+
+test "no escape: local reference stays local" {
+    // fn f() { var x = 1; var ref = &x; }
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "x"))
+    locals.push(mk_var(1, "ref"))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 42))
+    stmts.push(assign_ref(1, 0, false))
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: void_return_term(),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: mk_prim(PrimType.Unit), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(2)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    assert(has_escape_errors(&result) == false)
+    assert_eq(get_escape_class(&result, 0), ESCAPE_NONE)
+    assert_eq(get_escape_class(&result, 1), ESCAPE_NONE)
+    assert(does_escape(&result, 0) == false)
+    assert(does_escape(&result, 1) == false)
+}
+
+// ============================================================
+// Test 3: Reference returned — return escape
+// ============================================================
+
+test "return escape: ref to local returned" {
+    // fn f() &i64 { var x = 1; var ref = &x; return ref }
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "x"))
+    locals.push(mk_var(1, "ref"))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 42))
+    stmts.push(assign_ref(1, 0, false))
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: return_term(1),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: ref_type(), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(2)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    // Both ref and x should be RETURN escape
+    assert_eq(get_escape_class(&result, 0), ESCAPE_RETURN)
+    assert_eq(get_escape_class(&result, 1), ESCAPE_RETURN)
+    assert(does_escape(&result, 0))
+    assert(does_escape(&result, 1))
+}
+
+// ============================================================
+// Test 4: Parameter already escapes at ArgEscape
+// ============================================================
+
+test "parameter escape: parameters start at arg-escape" {
+    // fn f(x: i64) i64 { return x }
+    var locals = List<MirLocal>.new()
+    locals.push(mk_param(0, "x"))
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: List<MirStmt>.new(),
+        terminator: return_term(0),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: i64_type(), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(1)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    // Parameter returned → ReturnEscape (join of ArgEscape + ReturnEscape)
+    assert_eq(get_escape_class(&result, 0), ESCAPE_RETURN)
+    assert(has_escape_errors(&result) == false)
+}
+
+// ============================================================
+// Test 5: Call argument escapes
+// ============================================================
+
+test "arg escape: value passed to function call" {
+    // fn f() { var x = 1; call(x); }
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "x"))
+    locals.push(mk_temp(1, "_ret"))
+
+    var args = List<MirOp>.new()
+    args.push(place_op(0))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 42))
+    stmts.push(call_stmt(1, "external_func", args))
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: void_return_term(),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: mk_prim(PrimType.Unit), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(2)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    assert(has_escape_errors(&result) == false)
+    // x escapes via call argument
+    assert_eq(get_escape_class(&result, 0), ESCAPE_ARG)
+    assert(does_escape(&result, 0))
+}
+
+// ============================================================
+// Test 6: Arena value returned — error
+// ============================================================
+
+test "error: arena-scoped value returned" {
+    // fn f(arena: &Arena) &i64 {
+    //   var buf = arena.alloc(8)  // scope 1
+    //   return buf                // ERROR: arena value escapes
+    // }
+    var locals = List<MirLocal>.new()
+    locals.push(mk_param(0, "arena"))
+    locals.push(mk_var(1, "buf"))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(1, 0))  // placeholder for arena.alloc
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: return_term(1),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: ref_type(), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+
+    // buf is arena-scoped (scope 1)
+    var scopes = List<u64>.new()
+    scopes.push(0)  // arena param — static
+    scopes.push(1)  // buf — arena scope 1
+    const lt = arena_lifetimes(scopes)
+
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    assert(has_escape_errors(&result) == false)
+    assert_eq(escape_error_count(&result), 1)
+    const err = get_escape_error(&result, 0)
+    assert_eq(err.local_name, "buf")
+}
+
+// ============================================================
+// Test 7: Arena value not returned — stack promotable
+// ============================================================
+
+test "stack promotable: arena value stays local" {
+    // fn f() {
+    //   var scratch = Arena.create()
+    //   var buf = scratch.alloc(8)  // scope 1, no escape
+    //   use(buf)  // local use only
+    // }
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "scratch"))
+    locals.push(mk_var(1, "buf"))
+    locals.push(mk_temp(2, "_t0"))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 0))
+    stmts.push(assign_const(1, 0))
+    stmts.push(assign_binop(2, 1, 1))  // local use of buf
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: void_return_term(),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: mk_prim(PrimType.Unit), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+
+    var scopes = List<u64>.new()
+    scopes.push(1)  // scratch — arena scope 1
+    scopes.push(1)  // buf — arena scope 1
+    scopes.push(0)  // _t0 — stack
+    const lt = arena_lifetimes(scopes)
+
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    assert(has_escape_errors(&result) == false)
+    assert(is_stack_promotable(&result, 0))
+    assert(is_stack_promotable(&result, 1))
+    assert_eq(result.stack_promotable, 2)
+}
+
+// ============================================================
+// Test 8: Ref through chain — transitive escape
+// ============================================================
+
+test "transitive escape: ref chain propagates" {
+    // var x = 1; var y = &x; var z = y; return z
+    // z escapes → y escapes → x escapes (via points-to chain)
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "x"))
+    locals.push(mk_var(1, "y"))
+    locals.push(mk_var(2, "z"))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 42))
+    stmts.push(assign_ref(1, 0, false))   // y = &x
+    stmts.push(assign_use(2, 1))          // z = y (copies ref)
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: return_term(2),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: ref_type(), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(3)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    // z is returned → RETURN. z points to x (via y) → x is RETURN
+    assert_eq(get_escape_class(&result, 2), ESCAPE_RETURN)
+    assert_eq(get_escape_class(&result, 0), ESCAPE_RETURN)
+}
+
+// ============================================================
+// Test 9: Branching — both paths contribute escape
+// ============================================================
+
+test "branching: escape through conditional" {
+    // var x = 1; var y = 2
+    // if cond { ref = &x } else { ref = &y }
+    // return ref
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "x"))
+    locals.push(mk_var(1, "y"))
+    locals.push(mk_var(2, "cond"))
+    locals.push(mk_var(3, "ref"))
+
+    // Block 0: entry
+    var stmts0 = List<MirStmt>.new()
+    stmts0.push(assign_const(0, 1))
+    stmts0.push(assign_const(1, 2))
+    stmts0.push(assign_const(2, 1))  // cond = true
+
+    // Block 1: then — ref = &x
+    var stmts1 = List<MirStmt>.new()
+    stmts1.push(assign_ref(3, 0, false))
+
+    // Block 2: else — ref = &y
+    var stmts2 = List<MirStmt>.new()
+    stmts2.push(assign_ref(3, 1, false))
+
+    // Block 3: merge — return ref
+    var stmts3 = List<MirStmt>.new()
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts0,
+        terminator: branch_term(2, 1, 2),
+    })
+    blocks.push(MirBlock{
+        id: 1, label: "then",
+        stmts: stmts1,
+        terminator: goto_term(3),
+    })
+    blocks.push(MirBlock{
+        id: 2, label: "else",
+        stmts: stmts2,
+        terminator: goto_term(3),
+    })
+    blocks.push(MirBlock{
+        id: 3, label: "merge",
+        stmts: stmts3,
+        terminator: return_term(3),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: ref_type(), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(4)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    // ref is returned → RETURN. ref points to x and y → both RETURN
+    assert_eq(get_escape_class(&result, 3), ESCAPE_RETURN)
+    assert_eq(get_escape_class(&result, 0), ESCAPE_RETURN)
+    assert_eq(get_escape_class(&result, 1), ESCAPE_RETURN)
+}
+
+// ============================================================
+// Test 10: Cross-arena reference — error
+// ============================================================
+
+test "error: cross-arena reference with escape" {
+    // var a1_val = ...  (scope 1)
+    // var a2_ref = &a1_val  (scope 2, points to scope 1)
+    // call(a2_ref)  → a2_ref escapes, cross-arena error
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "a1_val"))
+    locals.push(mk_var(1, "a2_ref"))
+    locals.push(mk_temp(2, "_ret"))
+
+    var args = List<MirOp>.new()
+    args.push(place_op(1))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 42))
+    stmts.push(assign_ref(1, 0, false))   // a2_ref = &a1_val
+    stmts.push(call_stmt(2, "use_ref", args))  // use_ref(a2_ref)
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: void_return_term(),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: mk_prim(PrimType.Unit), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+
+    var scopes = List<u64>.new()
+    scopes.push(1)  // a1_val — arena scope 1
+    scopes.push(2)  // a2_ref — arena scope 2 (different arena)
+    scopes.push(0)  // _ret — stack
+    const lt = arena_lifetimes(scopes)
+
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    // a2_ref in scope 2 points to a1_val in scope 1, and escapes via call
+    assert(has_escape_errors(&result))
+    assert_eq(escape_error_count(&result), 1)
+}
+
+// ============================================================
+// Test 11: Empty function — no errors
+// ============================================================
+
+test "empty function: no locals no errors" {
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: List<MirStmt>.new(),
+        terminator: void_return_term(),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: mk_prim(PrimType.Unit),
+        locals: List<MirLocal>.new(),
+        blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(0)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    assert(has_escape_errors(&result) == false)
+    assert_eq(result.stack_promotable, 0)
+    assert_eq(result.num_locals, 0)
+}
+
+// ============================================================
+// Test 12: Mutable ref — same escape behavior as shared ref
+// ============================================================
+
+test "mutable ref escape: mut ref propagates like shared" {
+    // var x = 1; var ref = &mut x; return ref
+    var locals = List<MirLocal>.new()
+    locals.push(mk_var(0, "x"))
+    locals.push(mk_var(1, "mut_ref"))
+
+    var stmts = List<MirStmt>.new()
+    stmts.push(assign_const(0, 42))
+    stmts.push(assign_ref(1, 0, true))  // &mut x
+
+    var blocks = List<MirBlock>.new()
+    blocks.push(MirBlock{
+        id: 0, label: "entry",
+        stmts: stmts,
+        terminator: return_term(1),
+    })
+
+    const body = MirBody{
+        name: "f", params: List<MirLocal>.new(),
+        ret_type: ref_type(), locals: locals, blocks: blocks,
+    }
+    const cfg = analyze_cfg(&body)
+    const lt = static_lifetimes(2)
+    const result = analyze_escapes(&body, &cfg, &lt)
+
+    // mut_ref returned → RETURN, x pointed to → RETURN
+    assert_eq(get_escape_class(&result, 0), ESCAPE_RETURN)
+    assert_eq(get_escape_class(&result, 1), ESCAPE_RETURN)
+}
