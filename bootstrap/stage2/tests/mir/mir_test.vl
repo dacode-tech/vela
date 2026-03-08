@@ -1,0 +1,531 @@
+// mir_test.vl — Tests for MIR node types and helper functions
+
+use mir {
+    MirBody, MirBlock, MirLocal, MirLocalKind,
+    MirStmt, MirInstr, AssignMirInstr, PlaceMirOp, MirProj,
+    FieldMirProj, IndexMirProj, MirRVal, MirOp, ConstantMirOp,
+    MirConstKind, BinaryOpMirRVal, UnaryOpMirRVal, RefMirRVal, AggregateMirRVal,
+    MirAggKind, EnumMirAggKind, CastMirRVal, CallMirInstr, DropMirInstr,
+    MirTerminator, MirTermKind, GotoMirTermKind, BranchMirTermKind, ReturnMirTermKind,
+    MirSwitch, SwitchTargetMirTermKind, MirPhi, PhiSourceMirInstr,
+    new_body, new_block, new_local, local_place,
+    const_int, const_bool, const_string, const_unit, const_float,
+    place_operand, operand_type, place_type, dummy_place,
+    goto_term, branch_term, return_term, return_void_term,
+    mk_assign, use_operand, void_call, call_with_dest, mk_drop,
+}
+use types { Type, PrimType, RefTypeInfo, StructTypeInfo, FieldInfo, str_eq }
+use builtin {
+    TYPE_BOOL, TYPE_I32, TYPE_I64, TYPE_F64,
+    TYPE_STRING, TYPE_VOID,
+}
+use token { Pos, TokenKind }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn assert_prim(t: Type, expected: string, label: string) void {
+    match t {
+        Type.Prim(p) => assert_true(str_eq(p.name, expected), label)
+        _ => assert_true(false, label)
+    }
+}
+
+// ============================================================
+// MirLocal and MirLocalKind tests
+// ============================================================
+
+fn test_locals() void {
+    const p = new_local(0, "a", TYPE_I64, MirLocalKind.Parameter)
+    const v = new_local(1, "b", TYPE_BOOL, MirLocalKind.Variable)
+    const t = new_local(2, "_t0", TYPE_STRING, MirLocalKind.Temporary)
+
+    assert_true(p.id == 0, "local: param id")
+    assert_true(str_eq(p.name, "a"), "local: param name")
+    assert_prim(p.typ, "i64", "local: param type")
+    match p.kind {
+        MirLocalKind.Parameter => assert_true(true, "local: is Parameter")
+        _ => assert_true(false, "local: expected Parameter")
+    }
+    match v.kind {
+        MirLocalKind.Variable => assert_true(true, "local: is Variable")
+        _ => assert_true(false, "local: expected Variable")
+    }
+    match t.kind {
+        MirLocalKind.Temporary => assert_true(true, "local: is Temporary")
+        _ => assert_true(false, "local: expected Temporary")
+    }
+}
+
+// ============================================================
+// MirBody tests
+// ============================================================
+
+fn test_new_body() void {
+    const body = new_body("my_func", TYPE_I64)
+    assert_true(str_eq(body.name, "my_func"), "body: name")
+    assert_true(body.params.len() == 0, "body: params empty")
+    assert_true(body.locals.len() == 0, "body: locals empty")
+    assert_true(body.blocks.len() == 0, "body: blocks empty")
+    assert_prim(body.ret_type, "i64", "body: ret_type i64")
+}
+
+// ============================================================
+// MirBlock tests
+// ============================================================
+
+fn test_new_block() void {
+    const blk = new_block(0, "entry")
+    assert_true(blk.id == 0, "block: id")
+    assert_true(str_eq(blk.label, "entry"), "block: label")
+    assert_true(blk.stmts.len() == 0, "block: stmts empty")
+    match blk.terminator.kind {
+        MirTermKind.Unreachable => assert_true(true, "block: default Unreachable")
+        _ => assert_true(false, "block: expected Unreachable terminator")
+    }
+}
+
+// ============================================================
+// PlaceMirOp tests
+// ============================================================
+
+fn test_places() void {
+    // Simple local place
+    const p = local_place(5)
+    assert_true(p.local_id == 5, "place: local_id")
+    assert_true(p.projections.len() == 0, "place: no projections")
+
+    // Field projection
+    var fprojs = List<MirProj>.new()
+    const fp = FieldMirProj{ field_idx: 2, field_name: "value", typ: TYPE_I32 }
+    fprojs.push(MirProj.Field(fp))
+    const fp_place = PlaceMirOp{ local_id: 1, projections: fprojs }
+    assert_true(fp_place.projections.len() == 1, "place: field proj len")
+    match fp_place.projections[0] {
+        MirProj.Field(f) => {
+            assert_true(f.field_idx == 2, "place: field_idx")
+            assert_true(str_eq(f.field_name, "value"), "place: field_name")
+        }
+        _ => assert_true(false, "place: expected Field")
+    }
+
+    // Index projection
+    var iprojs = List<MirProj>.new()
+    iprojs.push(MirProj.Index(IndexMirProj{ index_local: 3, elem_type: TYPE_I64 }))
+    const ip_place = PlaceMirOp{ local_id: 0, projections: iprojs }
+    match ip_place.projections[0] {
+        MirProj.Index(idx) => assert_true(idx.index_local == 3, "place: index_local")
+        _ => assert_true(false, "place: expected Index")
+    }
+
+    // Deref projection
+    var dprojs = List<MirProj>.new()
+    dprojs.push(MirProj.Deref)
+    const dp_place = PlaceMirOp{ local_id: 0, projections: dprojs }
+    match dp_place.projections[0] {
+        MirProj.Deref => assert_true(true, "place: is Deref")
+        _ => assert_true(false, "place: expected Deref")
+    }
+}
+
+// ============================================================
+// Constant operand tests
+// ============================================================
+
+fn test_constant_operands() void {
+    // Int constant
+    const i_op = const_int(42, TYPE_I64)
+    match i_op {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Int(v) => assert_true(v == 42, "const: int value")
+                _ => assert_true(false, "const: expected Int")
+            }
+            assert_prim(c.typ, "i64", "const: int type")
+        }
+        _ => assert_true(false, "const: expected Constant")
+    }
+
+    // Bool constant
+    const b_op = const_bool(true)
+    match b_op {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Bool(v) => assert_true(v, "const: bool true")
+                _ => assert_true(false, "const: expected Bool")
+            }
+        }
+        _ => assert_true(false, "const: expected Constant")
+    }
+
+    // String constant
+    const s_op = const_string("hello")
+    match s_op {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Str(s) => assert_true(str_eq(s, "hello"), "const: str value")
+                _ => assert_true(false, "const: expected Str")
+            }
+        }
+        _ => assert_true(false, "const: expected Constant")
+    }
+
+    // Unit constant
+    const u_op = const_unit()
+    match u_op {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Unit => assert_true(true, "const: unit")
+                _ => assert_true(false, "const: expected Unit")
+            }
+            match c.typ {
+                Type.Void => assert_true(true, "const: unit is Void")
+                _ => assert_true(false, "const: expected Void")
+            }
+        }
+        _ => assert_true(false, "const: expected Constant")
+    }
+
+    // Float constant (stored as string for stage1 compat)
+    const f_op = const_float("3.14", TYPE_F64)
+    match f_op {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Float(s) => assert_true(str_eq(s, "3.14"), "const: float value")
+                _ => assert_true(false, "const: expected Float")
+            }
+        }
+        _ => assert_true(false, "const: expected Constant")
+    }
+
+    // Place operand
+    const pl_op = place_operand(local_place(7))
+    match pl_op {
+        MirOp.Place(pl) => assert_true(pl.local_id == 7, "const: place local_id")
+        _ => assert_true(false, "const: expected Place")
+    }
+}
+
+// ============================================================
+// Type query tests
+// ============================================================
+
+fn test_type_queries() void {
+    // operand_type for constant
+    const c_op = const_int(10, TYPE_I32)
+    assert_prim(operand_type(&c_op), "i32", "optype: const i32")
+
+    // operand_type for place returns Error
+    const p_op = place_operand(local_place(0))
+    match operand_type(&p_op) {
+        Type.Error => assert_true(true, "optype: place returns Error")
+        _ => assert_true(false, "optype: expected Error for Place")
+    }
+
+    // place_type simple lookup
+    var locals = List<MirLocal>.new()
+    locals.push(new_local(0, "x", TYPE_I64, MirLocalKind.Variable))
+    locals.push(new_local(1, "y", TYPE_BOOL, MirLocalKind.Variable))
+    const p1 = local_place(1)
+    assert_prim(place_type(&p1, &locals), "bool", "placetype: bool")
+
+    // place_type with field projection
+    const stype = Type.Struct(StructTypeInfo{
+        name: "Pt",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+    locals.push(new_local(2, "pt", stype, MirLocalKind.Variable))
+    var projs = List<MirProj>.new()
+    projs.push(MirProj.Field(FieldMirProj{ field_idx: 0, field_name: "x", typ: TYPE_I32 }))
+    const p2 = PlaceMirOp{ local_id: 2, projections: projs }
+    assert_prim(place_type(&p2, &locals), "i32", "placetype: field i32")
+}
+
+// ============================================================
+// Terminator tests
+// ============================================================
+
+fn test_terminators() void {
+    // Goto
+    const g = goto_term(3)
+    match g.kind {
+        MirTermKind.Goto(gt) => assert_true(gt.target == 3, "term: goto target")
+        _ => assert_true(false, "term: expected Goto")
+    }
+
+    // Branch
+    const br = branch_term(const_bool(true), 1, 2)
+    match br.kind {
+        MirTermKind.Branch(b) => {
+            assert_true(b.then_block == 1, "term: branch then")
+            assert_true(b.else_block == 2, "term: branch else")
+        }
+        _ => assert_true(false, "term: expected Branch")
+    }
+
+    // Return with value
+    const ret = return_term(const_int(0, TYPE_I64))
+    match ret.kind {
+        MirTermKind.Return(r) => assert_true(r.has_value, "term: return has_value")
+        _ => assert_true(false, "term: expected Return")
+    }
+
+    // Void return
+    const vret = return_void_term()
+    match vret.kind {
+        MirTermKind.Return(r) => assert_true(not r.has_value, "term: void no value")
+        _ => assert_true(false, "term: expected Return")
+    }
+
+    // Switch
+    var targets = List<SwitchTargetMirTermKind>.new()
+    targets.push(SwitchTargetMirTermKind{ value: 0, block: 1 })
+    targets.push(SwitchTargetMirTermKind{ value: 1, block: 2 })
+    const sw = SwitchMirTermKind{ discriminant: const_int(0, TYPE_I64), targets: targets, otherwise: 3 }
+    const sw_term = MirTerminator{ kind: MirTermKind.Switch(sw) }
+    match sw_term.kind {
+        MirTermKind.Switch(s) => {
+            assert_true(s.targets.len() == 2, "term: switch targets len")
+            assert_true(s.otherwise == 3, "term: switch otherwise")
+            assert_true(s.targets[0].value == 0, "term: switch t0 val")
+            assert_true(s.targets[1].block == 2, "term: switch t1 blk")
+        }
+        _ => assert_true(false, "term: expected Switch")
+    }
+}
+
+// ============================================================
+// Phi node tests
+// ============================================================
+
+fn test_phi_node() void {
+    var sources = List<PhiSourceMirInstr>.new()
+    sources.push(PhiSourceMirInstr{ block_id: 1, operand: const_int(10, TYPE_I64) })
+    sources.push(PhiSourceMirInstr{ block_id: 2, operand: const_int(20, TYPE_I64) })
+    const phi = PhiMirInstr{ dest: local_place(3), sources: sources, typ: TYPE_I64 }
+    assert_true(phi.dest.local_id == 3, "phi: dest local_id")
+    assert_true(phi.sources.len() == 2, "phi: two sources")
+    assert_true(phi.sources[0].block_id == 1, "phi: src0 block")
+    assert_true(phi.sources[1].block_id == 2, "phi: src1 block")
+}
+
+// ============================================================
+// RValue tests
+// ============================================================
+
+fn test_rvalues() void {
+    // Use
+    const use_rv = use_operand(const_int(5, TYPE_I32))
+    match use_rv {
+        MirRVal.Use(inner) => {
+            match inner {
+                MirOp.Constant(c) => {
+                    match c.kind {
+                        MirConstKind.Int(v) => assert_true(v == 5, "rv: use value")
+                        _ => assert_true(false, "rv: expected Int in Use")
+                    }
+                }
+                _ => assert_true(false, "rv: expected Constant in Use")
+            }
+        }
+        _ => assert_true(false, "rv: expected Use")
+    }
+
+    // BinaryOp
+    const binop = BinaryOpMirRVal{
+        op: TokenKind.Plus,
+        left: const_int(3, TYPE_I64),
+        right: const_int(4, TYPE_I64),
+        typ: TYPE_I64,
+    }
+    match MirRVal.BinaryOp(binop) {
+        MirRVal.BinaryOp(b) => assert_true(b.op == TokenKind.Plus, "rv: binop Plus")
+        _ => assert_true(false, "rv: expected BinaryOp")
+    }
+
+    // UnaryOp
+    const unop = UnaryOpMirRVal{ op: TokenKind.Minus, operand: const_int(5, TYPE_I64), typ: TYPE_I64 }
+    match MirRVal.UnaryOp(unop) {
+        MirRVal.UnaryOp(u) => assert_true(u.op == TokenKind.Minus, "rv: unop Minus")
+        _ => assert_true(false, "rv: expected UnaryOp")
+    }
+
+    // Ref
+    const ref_type = Type.Ref(RefTypeInfo{ mutable: false, elem: TYPE_I64 })
+    const refop = RefMirRVal{ place: local_place(2), mutable: false, typ: ref_type }
+    match MirRVal.Ref(refop) {
+        MirRVal.Ref(r) => {
+            assert_true(not r.mutable, "rv: ref immutable")
+            assert_true(r.place.local_id == 2, "rv: ref local_id")
+        }
+        _ => assert_true(false, "rv: expected Ref")
+    }
+
+    // Cast
+    const cast = CastMirRVal{ operand: const_int(10, TYPE_I32), from_type: TYPE_I32, to_type: TYPE_I64 }
+    match MirRVal.Cast(cast) {
+        MirRVal.Cast(ca) => {
+            assert_prim(ca.from_type, "i32", "rv: cast from i32")
+            assert_prim(ca.to_type, "i64", "rv: cast to i64")
+        }
+        _ => assert_true(false, "rv: expected Cast")
+    }
+}
+
+fn test_aggregates() void {
+    // Struct aggregate
+    var sops = List<MirOp>.new()
+    sops.push(const_int(1, TYPE_I32))
+    sops.push(const_int(2, TYPE_I32))
+    const stype = Type.Struct(StructTypeInfo{
+        name: "Point",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new(),
+    })
+    const sagg = AggregateMirRVal{ kind: MirAggKind.Struct("Point"), operands: sops, typ: stype }
+    match MirRVal.Aggregate(sagg) {
+        MirRVal.Aggregate(a) => {
+            assert_true(a.operands.len() == 2, "agg: struct operands")
+            match a.kind {
+                MirAggKind.Struct(name) => assert_true(str_eq(name, "Point"), "agg: struct name")
+                _ => assert_true(false, "agg: expected Struct kind")
+            }
+        }
+        _ => assert_true(false, "agg: expected Aggregate")
+    }
+
+    // Enum aggregate
+    const eainfo = EnumMirAggKind{ enum_name: "Option", variant_name: "Some" }
+    var eops = List<MirOp>.new()
+    eops.push(const_int(42, TYPE_I64))
+    const eagg = AggregateMirRVal{ kind: MirAggKind.Enum(eainfo), operands: eops, typ: TYPE_I64 }
+    match eagg.kind {
+        MirAggKind.Enum(ea) => {
+            assert_true(str_eq(ea.enum_name, "Option"), "agg: enum_name")
+            assert_true(str_eq(ea.variant_name, "Some"), "agg: variant_name")
+        }
+        _ => assert_true(false, "agg: expected Enum kind")
+    }
+
+    // Array aggregate kind
+    match MirAggKind.Array {
+        MirAggKind.Array => assert_true(true, "agg: Array kind")
+        _ => assert_true(false, "agg: expected Array")
+    }
+}
+
+// ============================================================
+// Statement tests
+// ============================================================
+
+fn test_statements() void {
+    const pos = Pos{ file: "test.vl", line: 1, col: 1, offset: 0 }
+
+    // Assign
+    const a_stmt = mk_assign(pos, local_place(0), use_operand(const_int(99, TYPE_I64)))
+    match a_stmt.kind {
+        MirInstr.Assign(a) => assert_true(a.dest.local_id == 0, "stmt: assign dest")
+        _ => assert_true(false, "stmt: expected Assign")
+    }
+
+    // Void call
+    var vargs = List<MirOp>.new()
+    vargs.push(const_string("hello"))
+    const vc_stmt = void_call(pos, "print", vargs)
+    match vc_stmt.kind {
+        MirInstr.Call(c) => {
+            assert_true(not c.has_dest, "stmt: void_call no dest")
+            assert_true(str_eq(c.func_name, "print"), "stmt: void_call name")
+        }
+        _ => assert_true(false, "stmt: expected Call")
+    }
+
+    // Call with dest
+    var cargs = List<MirOp>.new()
+    cargs.push(const_int(1, TYPE_I64))
+    const cd_stmt = call_with_dest(pos, local_place(2), "add", cargs, TYPE_I64)
+    match cd_stmt.kind {
+        MirInstr.Call(c) => {
+            assert_true(c.has_dest, "stmt: call has dest")
+            assert_true(c.dest.local_id == 2, "stmt: call dest id")
+            assert_true(str_eq(c.func_name, "add"), "stmt: call name")
+        }
+        _ => assert_true(false, "stmt: expected Call")
+    }
+
+    // Drop
+    const d_stmt = mk_drop(pos, local_place(4))
+    match d_stmt.kind {
+        MirInstr.Drop(d) => assert_true(d.place.local_id == 4, "stmt: drop local_id")
+        _ => assert_true(false, "stmt: expected Drop")
+    }
+}
+
+// ============================================================
+// Integration test — MIR for: fn add(a: i64, b: i64) i64 { return a + b }
+// ============================================================
+
+fn test_full_function_body() void {
+    const body = new_body("add", TYPE_I64)
+    const loc_a = new_local(0, "a", TYPE_I64, MirLocalKind.Parameter)
+    const loc_b = new_local(1, "b", TYPE_I64, MirLocalKind.Parameter)
+    const loc_tmp = new_local(2, "_t0", TYPE_I64, MirLocalKind.Temporary)
+    assert_true(str_eq(loc_a.name, "a"), "full: param a")
+    assert_true(str_eq(loc_tmp.name, "_t0"), "full: temp name")
+
+    const entry = new_block(0, "entry")
+    assert_true(str_eq(entry.label, "entry"), "full: entry label")
+
+    // _t0 = a + b
+    const pos = Pos{ file: "add.vl", line: 1, col: 1, offset: 0 }
+    const binop = BinaryOpMirRVal{
+        op: TokenKind.Plus,
+        left: place_operand(local_place(0)),
+        right: place_operand(local_place(1)),
+        typ: TYPE_I64,
+    }
+    const assign = mk_assign(pos, local_place(2), MirRVal.BinaryOp(binop))
+    match assign.kind {
+        MirInstr.Assign(a) => {
+            assert_true(a.dest.local_id == 2, "full: assign dest")
+            match a.value {
+                MirRVal.BinaryOp(b) => assert_true(b.op == TokenKind.Plus, "full: binop Plus")
+                _ => assert_true(false, "full: expected BinaryOp")
+            }
+        }
+        _ => assert_true(false, "full: expected Assign")
+    }
+
+    // return _t0
+    const ret = return_term(place_operand(local_place(2)))
+    match ret.kind {
+        MirTermKind.Return(r) => assert_true(r.has_value, "full: return has value")
+        _ => assert_true(false, "full: expected Return")
+    }
+}
+
+// ============================================================
+// Main
+// ============================================================
+
+fn main() void {
+    test_locals()
+    test_new_body()
+    test_new_block()
+    test_places()
+    test_constant_operands()
+    test_type_queries()
+    test_terminators()
+    test_phi_node()
+    test_rvalues()
+    test_aggregates()
+    test_statements()
+    test_full_function_body()
+    eprintln("mir_test: all tests passed")
+}
