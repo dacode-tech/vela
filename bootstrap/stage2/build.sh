@@ -89,6 +89,8 @@ STAGE2_SOURCES=(
     "mir/cfg"
     "mir/analysis"
     "mir/dce"
+    "mir/borrow"
+    "mir/lifetime"
     "codegen/codegen"
     "main"
 )

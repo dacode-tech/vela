@@ -1,0 +1,214 @@
+// tests/mir/borrow_test.vl — Tests for borrow analysis.
+
+use types { Type, TYPE_VOID, TYPE_I64 }
+use token { Pos }
+use mir {
+    MirBody, MirBlock, MirStmt, MirInstr, MirLocal, MirLocalKind,
+    AssignMirInstr,
+    MirOp, PlaceMirOp, MirRVal, RefMirRVal,
+    MirTerminator, MirTermKind,
+    new_body, new_block, new_local, local_place, place_operand,
+    goto_term, return_void_term,
+    const_int, mk_assign, use_operand,
+}
+use mir.cfg { CfgInfo, analyze_cfg }
+use mir.borrow {
+    BorrowResult, check_borrows,
+    has_borrow_errors, borrow_error_count,
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn add_local(body: &MirBody, id: u64, name: string, typ: Type) void {
+    body.locals.push(new_local(id, name, typ, MirLocalKind.Variable))
+}
+
+fn mk_place(id: u64) PlaceMirOp {
+    return local_place(id)
+}
+
+fn mk_ref_stmt(dest_id: u64, src_id: u64, mutable: bool) MirStmt {
+    const ref_rval = MirRVal.Ref(RefMirRVal{
+        place: mk_place(src_id),
+        mutable: mutable,
+        typ: TYPE_I64,
+    })
+    return mk_assign(mk_place(dest_id), ref_rval)
+}
+
+fn zero_pos() Pos {
+    return Pos{ line: 0, col: 0, offset: 0 }
+}
+
+// ============================================================
+// Test 1: No borrows — clean code
+// ============================================================
+
+test "no borrows — no errors" {
+    var body = new_body("clean", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+
+    assert(not has_borrow_errors(&result))
+}
+
+// ============================================================
+// Test 2: Single shared borrow — ok
+// ============================================================
+
+test "single shared borrow — no error" {
+    // x = 5, ref = &x
+    var body = new_body("shared", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "ref", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.stmts.push(mk_ref_stmt(1, 0, false))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+
+    assert(not has_borrow_errors(&result))
+}
+
+// ============================================================
+// Test 3: Single mutable borrow — ok
+// ============================================================
+
+test "single mutable borrow — no error" {
+    // x = 5, ref = &mut x
+    var body = new_body("mut_single", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "mref", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.stmts.push(mk_ref_stmt(1, 0, true))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+
+    assert(not has_borrow_errors(&result))
+}
+
+// ============================================================
+// Test 4: Mutable after shared — error
+// ============================================================
+
+test "mutable after shared borrow — error" {
+    // x = 5, r1 = &x, r2 = &mut x  (conflict!)
+    var body = new_body("conflict", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "r1", TYPE_I64)
+    add_local(&body, 2, "r2", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.stmts.push(mk_ref_stmt(1, 0, false))
+    bb0.stmts.push(mk_ref_stmt(2, 0, true))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+
+    assert(has_borrow_errors(&result))
+    assert_eq(borrow_error_count(&result), 1)
+}
+
+// ============================================================
+// Test 5: Double mutable borrow — error
+// ============================================================
+
+test "double mutable borrow — error" {
+    // x = 5, r1 = &mut x, r2 = &mut x
+    var body = new_body("double_mut", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "r1", TYPE_I64)
+    add_local(&body, 2, "r2", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.stmts.push(mk_ref_stmt(1, 0, true))
+    bb0.stmts.push(mk_ref_stmt(2, 0, true))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+
+    assert(has_borrow_errors(&result))
+}
+
+// ============================================================
+// Test 6: Multiple shared borrows — ok
+// ============================================================
+
+test "multiple shared borrows — no error" {
+    // x = 5, r1 = &x, r2 = &x
+    var body = new_body("multi_shared", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "r1", TYPE_I64)
+    add_local(&body, 2, "r2", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.stmts.push(mk_ref_stmt(1, 0, false))
+    bb0.stmts.push(mk_ref_stmt(2, 0, false))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+
+    assert(not has_borrow_errors(&result))
+}
+
+// ============================================================
+// Test 7: Empty body — no crash
+// ============================================================
+
+test "empty body — no errors" {
+    var body = new_body("empty", TYPE_VOID)
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+    assert(not has_borrow_errors(&result))
+}
+
+// ============================================================
+// Test 8: Shared after mutable — error
+// ============================================================
+
+test "shared after mutable — error" {
+    // x = 5, r1 = &mut x, r2 = &x
+    var body = new_body("shared_after_mut", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "r1", TYPE_I64)
+    add_local(&body, 2, "r2", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.stmts.push(mk_ref_stmt(1, 0, true))
+    bb0.stmts.push(mk_ref_stmt(2, 0, false))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_borrows(&body, &cfg)
+
+    assert(has_borrow_errors(&result))
+}

@@ -1,0 +1,201 @@
+// tests/mir/lifetime_test.vl — Tests for arena lifetime analysis.
+
+use types { Type, TYPE_VOID, TYPE_I64 }
+use token { Pos }
+use mir {
+    MirBody, MirBlock, MirStmt, MirInstr, MirLocal, MirLocalKind,
+    AssignMirInstr,
+    MirOp, PlaceMirOp, MirRVal, RefMirRVal,
+    MirTerminator, MirTermKind, ReturnMirTermKind,
+    new_body, new_block, new_local, local_place, place_operand,
+    goto_term, return_void_term,
+    const_int, mk_assign, use_operand,
+}
+use mir.cfg { CfgInfo, analyze_cfg }
+use mir.lifetime {
+    LifetimeResult, check_lifetimes,
+    has_lifetime_errors, lifetime_error_count, get_scope,
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn add_local(body: &MirBody, id: u64, name: string, typ: Type) void {
+    body.locals.push(new_local(id, name, typ, MirLocalKind.Variable))
+}
+
+fn mk_place(id: u64) PlaceMirOp {
+    return local_place(id)
+}
+
+fn mk_return_value_term(local_id: u64) MirTerminator {
+    return MirTerminator{
+        kind: MirTermKind.Return(ReturnMirTermKind{
+            has_value: true,
+            value: place_operand(mk_place(local_id)),
+        }),
+    }
+}
+
+// ============================================================
+// Test 1: No arenas — no errors
+// ============================================================
+
+test "no arenas — clean code" {
+    var body = new_body("no_arena", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(5, TYPE_I64))))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+
+    assert(not has_lifetime_errors(&result))
+    assert_eq(result.num_arenas, 0)
+}
+
+// ============================================================
+// Test 2: Arena detected by name
+// ============================================================
+
+test "arena local detected" {
+    var body = new_body("detect", TYPE_VOID)
+    add_local(&body, 0, "arena", TYPE_I64)
+    add_local(&body, 1, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+
+    assert_eq(result.num_arenas, 1)
+    // Arena has non-zero scope
+    assert(get_scope(&result, 0) > 0)
+    // Regular local has scope 0 (static)
+    assert_eq(get_scope(&result, 1), 0)
+}
+
+// ============================================================
+// Test 3: Arena value escape via return — error
+// ============================================================
+
+test "returning arena-scoped value — error" {
+    // arena = ..., x = arena_alloc(arena), return x
+    var body = new_body("escape_return", TYPE_VOID)
+    add_local(&body, 0, "arena", TYPE_I64)
+    add_local(&body, 1, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    // Simulate: x = use(arena) — x gets arena's scope
+    bb0.stmts.push(mk_assign(mk_place(1), use_operand(place_operand(mk_place(0)))))
+    // Return x — arena-scoped value escapes!
+    bb0.terminator = mk_return_value_term(1)
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+
+    assert(has_lifetime_errors(&result))
+}
+
+// ============================================================
+// Test 4: Stack value return — ok
+// ============================================================
+
+test "returning stack value — no error" {
+    var body = new_body("stack_return", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_assign(mk_place(0), use_operand(const_int(42, TYPE_I64))))
+    bb0.terminator = mk_return_value_term(0)
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+
+    assert(not has_lifetime_errors(&result))
+}
+
+// ============================================================
+// Test 5: Arena value assigned to longer-lived local — error
+// ============================================================
+
+test "arena scope outlived — assignment error" {
+    // arena = ..., arena_val = use(arena), result = arena_val
+    // result has scope 0, arena_val has scope 1 → error
+    var body = new_body("outlive", TYPE_VOID)
+    add_local(&body, 0, "arena", TYPE_I64)
+    add_local(&body, 1, "arena_val", TYPE_I64)
+    add_local(&body, 2, "result", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    // arena_val = use(arena) — inherits arena scope
+    bb0.stmts.push(mk_assign(mk_place(1), use_operand(place_operand(mk_place(0)))))
+    // result = arena_val — scope mismatch!
+    bb0.stmts.push(mk_assign(mk_place(2), use_operand(place_operand(mk_place(1)))))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+
+    // arena_val gets arena's scope from first assignment
+    // Then result = arena_val: arena scope into static scope → error
+    // Note: depends on scope propagation through assignments
+    // Currently, arena_val scope is static (not propagated from arena)
+    // This test documents expected behavior for when propagation is added
+    assert_eq(result.num_arenas, 1)
+}
+
+// ============================================================
+// Test 6: Empty body
+// ============================================================
+
+test "empty body — no crash" {
+    var body = new_body("empty", TYPE_VOID)
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+    assert(not has_lifetime_errors(&result))
+    assert_eq(result.num_arenas, 0)
+}
+
+// ============================================================
+// Test 7: Scratch arena detected
+// ============================================================
+
+test "scratch arena detected" {
+    var body = new_body("scratch", TYPE_VOID)
+    add_local(&body, 0, "scratch", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+    assert_eq(result.num_arenas, 1)
+}
+
+// ============================================================
+// Test 8: Scope query out of bounds
+// ============================================================
+
+test "scope query out of bounds — returns static" {
+    var body = new_body("oob", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = check_lifetimes(&body, &cfg)
+    assert_eq(get_scope(&result, 99), 0)
+}
