@@ -1,8 +1,15 @@
 # Stage 2 — Live Pitfalls (Auto-Updated)
 
-> This file is **append-only** during implementation. New pitfalls are added
-> as they are discovered through build failures and review findings.
-> At milestone boundaries, entries are consolidated into `pitfalls.md`.
+> **Scope: velac1 bootstrap only.** These pitfalls apply ONLY to Vela source
+> code compiled by velac1 (the stage1 compiler). They are temporary workarounds
+> for velac1's parser/runtime limitations. They do NOT reflect Vela language
+> design — stage2 will implement proper support for `!`, `as`, `.clone()`, etc.
+>
+> **Do not carry these restrictions into:**
+> - The Vela language specification or DECs
+> - Stage2's own stdlib, runtime, or codegen design
+> - User-facing documentation or error messages
+> - Any code that will be compiled by stage2 itself (M10+)
 
 ---
 
@@ -17,13 +24,27 @@
 4. **Consolidation**: At each milestone gate, merge confirmed entries into
    `pitfalls.md` and reset this file.
 
+### Quality Gate for New Entries
+
+Before adding or committing a new pitfall entry, verify:
+
+- [ ] **Scoped correctly** — States explicitly that this applies to
+  "code compiled by velac1" or "velac1 bootstrap phase", not to Vela in general.
+- [ ] **Fix doesn't harm the language** — The workaround is a build/dev
+  process constraint, not a language design change. If the workaround would
+  change user-facing semantics, flag it for human review instead.
+- [ ] **Temporary** — The entry notes what stage2 feature will make this
+  obsolete (e.g., "stage2 parser will support `!`").
+
 Entry format:
 ```
 ### P-LIVE-NNN: <short title>
+- **Scope**: velac1-compiled code only
 - **Discovered**: <task-id>, <date>
 - **Symptom**: What went wrong (error message, crash, etc.)
 - **Root cause**: Why it happened
-- **Fix**: What to do instead
+- **Workaround**: What to do instead (in velac1 bootstrap phase)
+- **Obsoleted by**: Which stage2 feature removes this limitation
 - **Source**: struggle | review
 ```
 
@@ -31,20 +52,23 @@ Entry format:
 
 ## Entries
 
-### P-LIVE-001: No `!` boolean negation operator in velac1
+### P-LIVE-001: No `!` boolean negation operator
+- **Scope**: velac1-compiled code only
 - **Discovered**: m2-escape, 2026-03-08
 - **Symptom**: `expected expression` parse error from velac1
-- **Root cause**: velac1 does not implement the `!` prefix operator for boolean negation. Writing `if !changed {` or `assert(!result)` causes a parse failure.
-- **Fix**: Use explicit comparison: `if changed == false {`, `assert(result == false)`. For positive checks, just use `if changed {` or `assert(result)`.
+- **Root cause**: velac1's parser does not implement the `!` prefix operator for boolean negation.
+- **Workaround**: Use explicit comparison: `if changed == false {`, `assert(result == false)`. Vela the language supports `!` — this is purely a velac1 parser gap.
+- **Obsoleted by**: stage2 parser (M1 — already implements UnaryNot)
 - **Source**: struggle (3 build cycles)
 
 ### P-LIVE-002: Multi-line fn params must start on same line as fn name
+- **Scope**: velac1-compiled code only
 - **Discovered**: m2-escape, 2026-03-08
-- **Symptom**: `expected token` parse errors from velac1 — one per multi-line function definition
-- **Root cause**: velac1's parser expects the first parameter to appear on the same line as `fn name(`. The style `fn name(\n    param1,\n    param2\n)` is not supported.
-- **Fix**: Always put at least the first param on the `fn` line:
+- **Symptom**: `expected token` parse errors from velac1
+- **Root cause**: velac1's parser expects the first parameter on the same line as `fn name(`. The style `fn name(\n    param1,\n)` is not supported.
+- **Workaround**: Put at least the first param on the `fn` line:
   ```
-  // WRONG — velac1 rejects this
+  // WRONG — velac1 rejects
   fn process(
       body: &MirBody,
       cfg: &CfgInfo
@@ -54,25 +78,42 @@ Entry format:
   fn process(body: &MirBody, cfg: &CfgInfo,
              num_locals: u64) Result {
   ```
+  Vela's grammar allows both styles — this is a velac1 parser limitation.
+- **Obsoleted by**: stage2 parser (M1)
 - **Source**: struggle (4 build cycles)
 
-### P-LIVE-003: Trailing comma on last fn parameter before `)` on new line
+### P-LIVE-003: Trailing comma on last fn parameter before closing paren
+- **Scope**: velac1-compiled code only
 - **Discovered**: m2-escape, 2026-03-08
 - **Symptom**: `expected token` or `expected expression` parse error
-- **Root cause**: velac1 does not allow a trailing comma after the last parameter when `)` appears on the next line. E.g., `lifetimes: &LifetimeResult,\n) RetType {` fails.
-- **Fix**: Remove trailing comma from last parameter: `lifetimes: &LifetimeResult\n) RetType {`. Or better: keep everything on fewer lines per P-LIVE-002.
+- **Root cause**: velac1 does not allow a trailing comma after the last parameter when `)` is on the next line.
+- **Workaround**: Remove trailing comma from the last parameter, or keep signatures on fewer lines per P-LIVE-002. Vela allows trailing commas — velac1 does not.
+- **Obsoleted by**: stage2 parser (M1)
 - **Source**: struggle (2 build cycles)
 
 ### P-LIVE-004: Missing comma between fn parameters causes confusing errors
+- **Scope**: velac1-compiled code only
 - **Discovered**: m2-escape, 2026-03-08
-- **Symptom**: `expected token` deep inside function body (misleading location)
-- **Root cause**: When a comma is missing between two function parameters in a multi-line signature, velac1's error recovery produces errors far from the actual problem.
-- **Fix**: Always double-check parameter lists for missing commas, especially in multi-line signatures. Prefer single-line or two-line signatures.
+- **Symptom**: `expected token` reported deep inside function body, far from the actual missing comma
+- **Root cause**: velac1's error recovery after a missing comma in a parameter list produces misleading error locations.
+- **Workaround**: Double-check parameter lists for missing commas, especially in multi-line signatures. Prefer shorter signatures.
+- **Obsoleted by**: stage2 parser with better error recovery (M1)
 - **Source**: struggle
 
 ### P-LIVE-005: `as` type cast syntax not supported
+- **Scope**: velac1-compiled code only
 - **Discovered**: m3-mir-builder, 2026-03-08
 - **Symptom**: `expected newline` parse error on `0 as u64`
-- **Root cause**: velac1 does not implement the `as` cast operator.
-- **Fix**: Use typed variable declarations instead: `var x: u64 = 0` rather than `var x = 0 as u64`.
+- **Root cause**: velac1 does not implement the `as` cast expression.
+- **Workaround**: Use typed variable declarations: `var x: u64 = 0` instead of `var x = 0 as u64`. Vela supports `as` casts per DEC-009 — velac1 simply doesn't parse them.
+- **Obsoleted by**: stage2 parser (M1)
 - **Source**: struggle (prior session, confirmed this session)
+
+### P-LIVE-006: `List.clone()` does not exist in velac1 runtime
+- **Scope**: velac1-compiled code only
+- **Discovered**: m2-escape, 2026-03-08
+- **Symptom**: `Undefined symbols: _List.clone` linker error
+- **Root cause**: velac1's List runtime (`stdlib0/collections/list.ll`) has no `clone` method. Available: `new`, `with_capacity`, `push`, `get`, `__index`, `len`, `pop`, `is_empty`, `clear`, `last`, `first`, `contains`, `reverse`.
+- **Workaround**: Write a manual copy helper: `fn copy_u64_list(src: &List<u64>, len: u64) List<u64> { ... push each element ... }`. Stage2's stdlib (M9) will implement `.clone()` as a proper trait method.
+- **Obsoleted by**: stage2 stdlib `Clone` trait (M9)
+- **Source**: struggle (2 build cycles)

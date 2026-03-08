@@ -246,6 +246,10 @@ Before tagging a milestone, verify:
 
 Track and feed back lessons learned during implementation.
 
+**Critical rule:** Pitfalls are scoped to the **velac1 bootstrap process** only.
+They must never influence Vela language design, stage2 stdlib API, or user-facing
+semantics. Every entry must explicitly state its scope and what makes it obsolete.
+
 ### When to Append to `pitfalls-live.md`
 
 1. **Post-struggle** — When a build/fix cycle requires ≥2 iterations on the
@@ -256,14 +260,28 @@ Track and feed back lessons learned during implementation.
    have avoided (and no existing pitfall covers it), append an entry attributed
    to the review.
 
+### Quality Gate (before committing new entries)
+
+Before adding or committing any new pitfall entry, verify all three:
+
+1. **Scoped correctly** — States that this applies to "code compiled by velac1"
+   or the "velac1 bootstrap phase", not to Vela in general.
+2. **Workaround doesn't harm the language** — The workaround is a build/dev
+   process constraint only. If it would change user-facing semantics or restrict
+   Vela's design, flag it for human review instead of recording it.
+3. **Marked temporary** — The entry specifies which stage2 feature or milestone
+   makes this pitfall obsolete (e.g., "Obsoleted by: stage2 parser (M1)").
+
 ### Entry Format
 
 ```markdown
 ### P-LIVE-NNN: <short title>
+- **Scope**: velac1-compiled code only
 - **Discovered**: <task-id>, <date>
 - **Symptom**: What went wrong (error message, crash, etc.)
 - **Root cause**: Why it happened
-- **Fix**: What to do instead
+- **Workaround**: What to do instead (in velac1 bootstrap phase)
+- **Obsoleted by**: Which stage2 feature removes this limitation
 - **Source**: struggle | review
 ```
 
@@ -272,11 +290,13 @@ Track and feed back lessons learned during implementation.
 At each milestone gate (before tagging):
 
 1. Review all `pitfalls-live.md` entries accumulated during the milestone
-2. Merge confirmed, generalizable entries into `pitfalls.md` under the
+2. **Re-review for scope creep** — Ensure no entry has language-level
+   implications; reword or remove any that do
+3. Merge confirmed, generalizable entries into `pitfalls.md` under the
    appropriate category (String & Memory, Type Tracking, Code Generation, etc.)
-3. Archive the milestone's live entries as a comment block at the bottom
+4. Archive the milestone's live entries as a comment block at the bottom
    of `pitfalls-live.md` (for history)
-4. Clear the active entries section
+5. Clear the active entries section
 
 ---
 
