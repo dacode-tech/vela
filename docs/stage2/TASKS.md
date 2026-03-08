@@ -88,7 +88,7 @@
 
 ### Stream A: FFI Foundation
 - [x] `m4-ffi-core` — ffi/core.vl + ffi/types.vl — FFI type system + tests `[opus]`
-- [ ] `m4-ffi-llvm-bind` — ffi/llvm_bind.vl — LLVM C API declarations (DEC-037 basic) `[gpt-5.4]`
+- [x] `m4-ffi-llvm-bind` — ffi/llvm_bind.vl — LLVM C API declarations (DEC-037 basic) `[gpt-5.4]`
 
 ### Stream B: Codegen Migration
 - [ ] `m4-codegen-llvm` — codegen/llvm_api.vl — in-memory IR builder + tests `[opus]`
