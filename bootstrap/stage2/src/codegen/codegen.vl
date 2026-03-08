@@ -252,6 +252,13 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     return ctx
 }
 
+// Codegen a list of declarations into an existing context.
+pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
+    for decl in decls {
+        codegen_decl(ctx, &decl)
+    }
+}
+
 // ============================================================
 // Helper: list removal (velac1 workaround W-002)
 // ============================================================

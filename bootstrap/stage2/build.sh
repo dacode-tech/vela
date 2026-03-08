@@ -296,10 +296,12 @@ for ll in "${ALL_LL_FILES[@]}"; do
 done
 
 echo "  linking ${#OBJECTS[@]} objects..."
-# -Wl,-undefined,dynamic_lookup: LLVM C API symbols are declared in
-# llvm_api/ir_builder wrappers but not yet linked. They resolve at
-# runtime once we link -lLLVM (planned for m4-codegen-migrate).
-clang "${OBJECTS[@]}" -o "${OUTPUT}" -lc -Wl,-undefined,dynamic_lookup 2>/dev/null || {
+# Link against LLVM for the C API codegen (m4-codegen-migrate).
+LLVM_LDFLAGS="$(llvm-config --ldflags 2>/dev/null || echo "")"
+LLVM_LIBS="$(llvm-config --libs core target analysis 2>/dev/null || echo "")"
+LLVM_SYSLIBS="$(llvm-config --system-libs 2>/dev/null || echo "")"
+clang "${OBJECTS[@]}" -o "${OUTPUT}" -lc \
+    ${LLVM_LDFLAGS} ${LLVM_LIBS} ${LLVM_SYSLIBS} 2>/dev/null || {
     echo "error: linking failed" >&2
     exit 1
 }

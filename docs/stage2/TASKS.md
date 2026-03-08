@@ -92,9 +92,9 @@
 
 ### Stream B: Codegen Migration
 - [x] `m4-codegen-llvm` — codegen/llvm_api.vl — in-memory IR builder + tests `[opus]`
-- [ ] `m4-codegen-migrate` — codegen/{decl,stmt,expr}.vl — rewrite text→API `[opus]`
-- [ ] `m4-opt-passes` — codegen/opt.vl — LLVM optimization pipeline calls `[opus]`
-- [ ] `m4-emit-obj` — codegen/emit.vl — direct .o emission (no llc) `[gpt-5.4]`
+- [x] `m4-codegen-migrate` — codegen/{decl,stmt,expr}.vl — rewrite text→API `[opus]`
+- [x] `m4-opt-passes` — codegen/opt.vl — LLVM optimization pipeline calls `[opus]`
+- [x] `m4-emit-obj` — codegen/emit.vl — direct .o emission (no llc) `[gpt-5.4]`
 
 ### Gate
 - [ ] `m4-gate` — LLVM API codegen produces equivalent output to text IR; `-emit-llvm` works

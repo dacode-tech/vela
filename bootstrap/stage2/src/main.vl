@@ -3,7 +3,7 @@
 // Follows stage1's proven pattern: libc I/O, pipeline phases.
 
 use parser { Parser }
-use codegen { CodegenCtx, codegen_file }
+use codegen { CodegenCtx, codegen_decls }
 use ast { Decl, File }
 
 // External runtime/libc declarations
@@ -94,16 +94,17 @@ fn main() void {
     // Phase 2: Emit LLVM IR via API
     eprintln("velac2: [2/2] generating IR...")
     const file = File{ filename: path, decls: decls }
-    var ctx = codegen_file(&file, "arm64-apple-macosx14.0.0")
+    var ctx = CodegenCtx.new(path, "arm64-apple-macosx14.0.0")
+    codegen_decls(&mut ctx, &decls)
 
     // Print generated IR to stdout
-    const ir_msg = ctx.print_ir()
+    const ir_msg = CodegenCtx.print_ir(&ctx)
     if ir_msg != 0 {
         const ir_str = __vela_raw_cstr(ir_msg)
         print(ir_str)
         LLVMDisposeMessage(ir_msg)
     }
 
-    ctx.dispose()
+    CodegenCtx.dispose(&mut ctx)
     eprintln("velac2: done")
 }

@@ -181,10 +181,10 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
         TokenKind.Amp => { return LLVMBuildAnd(b, lhs, rhs, "and") }
         TokenKind.Pipe => { return LLVMBuildOr(b, lhs, rhs, "or") }
         TokenKind.Caret => { return LLVMBuildXor(b, lhs, rhs, "xor") }
-        TokenKind.LtLt => { return LLVMBuildShl(b, lhs, rhs, "shl") }
-        TokenKind.GtGt => { return LLVMBuildAShr(b, lhs, rhs, "shr") }
-        TokenKind.EqEq => { return LLVMBuildICmp(b, ICMP_EQ, lhs, rhs, "eq") }
-        TokenKind.BangEq => { return LLVMBuildICmp(b, ICMP_NE, lhs, rhs, "ne") }
+        TokenKind.Shl => { return LLVMBuildShl(b, lhs, rhs, "shl") }
+        TokenKind.Shr => { return LLVMBuildAShr(b, lhs, rhs, "shr") }
+        TokenKind.Eq => { return LLVMBuildICmp(b, ICMP_EQ, lhs, rhs, "eq") }
+        TokenKind.NotEq => { return LLVMBuildICmp(b, ICMP_NE, lhs, rhs, "ne") }
         TokenKind.Lt => { return LLVMBuildICmp(b, ICMP_SLT, lhs, rhs, "lt") }
         TokenKind.LtEq => { return LLVMBuildICmp(b, ICMP_SLE, lhs, rhs, "le") }
         TokenKind.Gt => { return LLVMBuildICmp(b, ICMP_SGT, lhs, rhs, "gt") }
@@ -207,7 +207,7 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
 
     match e.op {
         TokenKind.Minus => { return LLVMBuildNeg(b, operand, "neg") }
-        TokenKind.Bang => { return LLVMBuildNot(b, operand, "not") }
+        TokenKind.KwNot => { return LLVMBuildNot(b, operand, "not") }
         TokenKind.Amp => {
             // Address-of: operand should be an alloca
             return operand
