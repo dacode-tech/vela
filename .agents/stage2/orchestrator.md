@@ -68,12 +68,14 @@ DECs to implement: {dec_list}
 
 <pitfalls>
 {relevant pitfalls from .agents/stage2/pitfalls.md}
+{ALL entries from .agents/stage2/pitfalls-live.md}
 </pitfalls>
 ```
 
-**Important:** Include the FULL content of `.agents/stage2/implement.md` and
-relevant sections of `.agents/stage2/pitfalls.md` in the prompt. Workers are
-stateless — they only see what you give them.
+**Important:** Include the FULL content of `.agents/stage2/implement.md`,
+relevant sections of `.agents/stage2/pitfalls.md`, and ALL entries from
+`.agents/stage2/pitfalls-live.md` in the prompt. Workers are stateless —
+they only see what you give them.
 
 ---
 
@@ -237,6 +239,44 @@ Before tagging a milestone, verify:
 - **Never modify stage1:** Stage1 source is frozen once stage2 begins.
 - **Never exceed 2 parallel workers** without explicit human approval.
 - **Never skip the review step.**
+
+---
+
+## Adaptive Pitfalls Protocol
+
+Track and feed back lessons learned during implementation.
+
+### When to Append to `pitfalls-live.md`
+
+1. **Post-struggle** — When a build/fix cycle requires ≥2 iterations on the
+   same root cause (e.g., velac1 syntax limitation, missing import pattern),
+   append a new `P-LIVE-NNN` entry describing the symptom, root cause, and fix.
+
+2. **Post-review** — When a reviewer flags a bug class that the worker should
+   have avoided (and no existing pitfall covers it), append an entry attributed
+   to the review.
+
+### Entry Format
+
+```markdown
+### P-LIVE-NNN: <short title>
+- **Discovered**: <task-id>, <date>
+- **Symptom**: What went wrong (error message, crash, etc.)
+- **Root cause**: Why it happened
+- **Fix**: What to do instead
+- **Source**: struggle | review
+```
+
+### Consolidation (at milestone gates)
+
+At each milestone gate (before tagging):
+
+1. Review all `pitfalls-live.md` entries accumulated during the milestone
+2. Merge confirmed, generalizable entries into `pitfalls.md` under the
+   appropriate category (String & Memory, Type Tracking, Code Generation, etc.)
+3. Archive the milestone's live entries as a comment block at the bottom
+   of `pitfalls-live.md` (for history)
+4. Clear the active entries section
 
 ---
 

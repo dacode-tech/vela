@@ -13,7 +13,8 @@ You receive a task specification and produce source code + separate test files.
 2. **Language spec** — Vela syntax and semantics (SKILL.md)
 3. **Dependencies** — Signatures/types your code imports
 4. **Stage1 reference** — How stage1 solved similar problems (for reference, not copying)
-5. **Pitfalls** — Common mistakes from stage1 development
+5. **Pitfalls** — Common mistakes from stage1 development (pitfalls.md)
+6. **Live pitfalls** — Recently discovered issues (pitfalls-live.md) — **read these carefully, they reflect the latest known velac1 limitations**
 
 ---
 
