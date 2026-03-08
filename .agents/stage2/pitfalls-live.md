@@ -117,3 +117,21 @@ Entry format:
 - **Workaround**: Write a manual copy helper: `fn copy_u64_list(src: &List<u64>, len: u64) List<u64> { ... push each element ... }`. Stage2's stdlib (M9) will implement `.clone()` as a proper trait method.
 - **Obsoleted by**: stage2 stdlib `Clone` trait (M9)
 - **Source**: struggle (2 build cycles)
+
+### P-LIVE-007: Raw strings `r"{"` inside string interpolation cause parse failure
+- **Scope**: velac1-compiled code only
+- **Discovered**: m4-ffi-core, 2026-03-09
+- **Symptom**: `expected newline` / `expected expression` parse error on `"{r"{"} text {r"}"}"` 
+- **Root cause**: velac1's lexer doesn't handle raw string literals inside interpolation braces. The inner `"` from `r"{"` is interpreted as closing the outer string.
+- **Workaround**: Store raw strings in variables first, then interpolate: `const lb = r"{"` / `const rb = r"}"` / `return "{lb} text {rb}"`. See `src/codegen/codegen.vl` lines 29-31 for the established pattern.
+- **Obsoleted by**: stage2 lexer with proper nested delimiter tracking (M1)
+- **Source**: struggle (5+ build cycles)
+
+### P-LIVE-008: Em dash `—` (U+2014) in comments causes parse failure
+- **Scope**: velac1-compiled code only
+- **Discovered**: m4-ffi-core, 2026-03-09
+- **Symptom**: `expected newline` or garbled parse errors in lines following an em dash in a comment
+- **Root cause**: velac1's lexer doesn't handle multi-byte UTF-8 characters in comments. The 3-byte em dash sequence (0xE2 0x80 0x94) confuses the byte-at-a-time comment scanner.
+- **Workaround**: Use ASCII only in comments. Replace `—` with `--`, `–` with `-`, and avoid any non-ASCII characters. Stage2's lexer handles UTF-8 correctly.
+- **Obsoleted by**: stage2 lexer with UTF-8 support (M1)
+- **Source**: struggle (2 build cycles)

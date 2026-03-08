@@ -73,9 +73,11 @@ and mark those as 'done' in SQL.
      WHERE td.todo_id = t.id AND dep.status != 'done'
    );
 3. Spawn up to 2 parallel workers (use task tool, agent_type: general-purpose)
-4. When worker completes → spawn reviewer (always claude-opus-4.6)
-5. If APPROVED → commit code, mark task done
-6. If CHANGES_REQUESTED → follow escalation (see below)
+4. When worker completes → spawn DUAL reviewers (opus-4.6 + gpt-5.4 in parallel)
+5. If BOTH APPROVED → commit code with dual sign-off, mark task done
+6. If one has comments → address feedback, re-review with that model only
+7. If one BLOCKS (fundamental rejection) while other approves → escalate to human
+8. If BOTH CHANGES_REQUESTED → address combined feedback, re-review with both
 7. After all milestone tasks done → run verification gate
 8. Tag: git tag stage2-mN
 ```
@@ -120,13 +122,16 @@ DECs: {dec_list}
 
 ---
 
-## Spawning Reviewers
+## Spawning Reviewers (Dual-Model)
+
+Spawn **both reviewers in parallel** for every task:
 
 ```python
+# Primary reviewer
 task(
     agent_type="general-purpose",
-    model="claude-opus-4.6",            # always opus for reviews
-    description="Review <task-id>",
+    model="claude-opus-4.6",            # primary: deep semantic review
+    description="Review <task-id> (opus)",
     prompt=f"""
 {read('.agents/stage2/reviewer.md')}
 
@@ -146,6 +151,42 @@ Original spec: {task_spec}
 Phase: {phase}, Iteration: {iteration} of {max}
 """
 )
+
+# Secondary reviewer (in parallel)
+task(
+    agent_type="general-purpose",
+    model="gpt-5.4",                    # secondary: pattern/consistency review
+    description="Review <task-id> (gpt)",
+    prompt=f"""
+{read('.agents/stage2/reviewer.md')}
+
+## Task: {task_id}
+Original spec: {task_spec}
+
+## Source Files
+{worker_output_source_files}
+
+## Test Files
+{worker_output_test_files}
+
+## Previous Review Notes (if iteration > 1)
+{previous_reviewer_notes}
+
+## Escalation Status
+Phase: {phase}, Iteration: {iteration} of {max}
+"""
+)
+```
+
+### Commit Format After Dual Approval
+
+```
+stage2/mN: task-id — description
+
+Reviewed-by: claude-opus-4.6 (Anthropic) ✓
+Reviewed-by: gpt-5.4 (OpenAI) ✓
+Review-date: YYYY-MM-DD
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 ```
 
 ---
@@ -178,7 +219,8 @@ Failed tasks → `.agents/stage2/failures/<task-id>.md` → require human interv
 | Runtime (allocators, panic) | claude-opus-4.6 |
 | Security (trust, sandbox) | claude-opus-4.6 |
 | Tools (fmt, lint) | gpt-5.4 |
-| ALL reviews | claude-opus-4.6 |
+| ALL reviews (primary) | claude-opus-4.6 |
+| ALL reviews (secondary) | gpt-5.4 |
 
 ---
 

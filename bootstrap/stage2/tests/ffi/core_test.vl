@@ -1,0 +1,499 @@
+// tests/ffi/core_test.vl — Tests for FFI core infrastructure
+//
+// Tests: calling conventions, foreign modules, boundary checks,
+// validation, LLVM emission, unsafe registry
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+use types { Type, PrimType, FuncTypeInfo, RefTypeInfo }
+use ffi.core {
+    CallingConv, calling_conv_from_abi, calling_conv_to_llvm, calling_conv_display,
+    FfiParam, FfiFuncDecl, ForeignModule,
+    new_foreign_module, foreign_module_add_func, new_ffi_func, ffi_func_add_param,
+    FfiCheckLevel, check_level_from_string,
+    compute_boundary_checks, FfiCheck,
+    ArenaPolicy, arena_policy_from_string, arena_policy_display,
+    validate_ffi_func, FfiValidationError,
+    emit_ffi_declare, emit_ffi_call,
+    UnsafeBlock, UnsafeRegistry, new_unsafe_registry, register_unsafe, unsafe_count,
+}
+
+// ============================================================
+// Test helpers
+// ============================================================
+
+var test_count: u64 = 0
+var pass_count: u64 = 0
+
+fn assert_true(val: bool, msg: string) void {
+    test_count = test_count + 1
+    if val {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected true")
+    }
+}
+
+fn assert_false(val: bool, msg: string) void {
+    test_count = test_count + 1
+    if val == false {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected false")
+    }
+}
+
+fn assert_u64(actual: u64, expected: u64, msg: string) void {
+    test_count = test_count + 1
+    if actual == expected {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected {expected}, got {actual}")
+    }
+}
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() == 0 {
+        if b.len() == 0 { return true }
+        return false
+    }
+    if b.len() == 0 { return false }
+    if a.len() == b.len() {
+        for i in 0..a.len() {
+            if a.byte_at(i) == b.byte_at(i) {
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+    return false
+}
+
+fn assert_str_eq(actual: string, expected: string, msg: string) void {
+    test_count = test_count + 1
+    if str_eq(actual, expected) {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected '{expected}', got '{actual}'")
+    }
+}
+
+// ============================================================
+// Tests: calling convention parsing and LLVM mapping
+// ============================================================
+
+fn test_calling_conv_parse() void {
+    const cc_c = calling_conv_from_abi("C")
+    match cc_c {
+        CallingConv.C => { assert_true(true, "parse C") }
+        _ => { assert_true(false, "should parse C") }
+    }
+
+    const cc_std = calling_conv_from_abi("stdcall")
+    match cc_std {
+        CallingConv.Stdcall => { assert_true(true, "parse stdcall") }
+        _ => { assert_true(false, "should parse stdcall") }
+    }
+
+    const cc_fast = calling_conv_from_abi("fastcall")
+    match cc_fast {
+        CallingConv.Fastcall => { assert_true(true, "parse fastcall") }
+        _ => { assert_true(false, "should parse fastcall") }
+    }
+
+    const cc_win = calling_conv_from_abi("win64")
+    match cc_win {
+        CallingConv.Win64 => { assert_true(true, "parse win64") }
+        _ => { assert_true(false, "should parse win64") }
+    }
+
+    const cc_aapcs = calling_conv_from_abi("aapcs")
+    match cc_aapcs {
+        CallingConv.AAPCS => { assert_true(true, "parse aapcs") }
+        _ => { assert_true(false, "should parse aapcs") }
+    }
+
+    // Unknown defaults to C
+    const cc_unk = calling_conv_from_abi("unknown_abi")
+    match cc_unk {
+        CallingConv.C => { assert_true(true, "unknown defaults to C") }
+        _ => { assert_true(false, "unknown should default to C") }
+    }
+}
+
+fn test_calling_conv_llvm() void {
+    const cc_c = CallingConv.C
+    assert_str_eq(calling_conv_to_llvm(&cc_c), "ccc", "C→ccc")
+
+    const cc_std = CallingConv.Stdcall
+    assert_str_eq(calling_conv_to_llvm(&cc_std), "x86_stdcallcc", "stdcall→llvm")
+
+    const cc_fast = CallingConv.Fastcall
+    assert_str_eq(calling_conv_to_llvm(&cc_fast), "x86_fastcallcc", "fastcall→llvm")
+
+    const cc_win = CallingConv.Win64
+    assert_str_eq(calling_conv_to_llvm(&cc_win), "win64cc", "win64→llvm")
+}
+
+fn test_calling_conv_display() void {
+    const cc_c = CallingConv.C
+    assert_str_eq(calling_conv_display(&cc_c), "C", "display C")
+
+    const cc_sysv = CallingConv.SysV
+    assert_str_eq(calling_conv_display(&cc_sysv), "sysv64", "display sysv64")
+}
+
+// ============================================================
+// Tests: foreign module construction
+// ============================================================
+
+fn test_foreign_module() void {
+    var m = new_foreign_module("C", "z")
+    assert_str_eq(m.abi, "C", "module abi")
+    assert_str_eq(m.link_lib, "z", "module link_lib")
+    assert_u64(m.funcs.len(), 0, "module starts empty")
+
+    match m.calling_conv {
+        CallingConv.C => { assert_true(true, "module cc is C") }
+        _ => { assert_true(false, "module cc should be C") }
+    }
+
+    match m.checks {
+        FfiCheckLevel.Full => { assert_true(true, "default check level is Full") }
+        _ => { assert_true(false, "default should be Full") }
+    }
+
+    match m.arena_policy {
+        ArenaPolicy.Isolated => { assert_true(true, "default arena is Isolated") }
+        _ => { assert_true(false, "default arena should be Isolated") }
+    }
+}
+
+fn test_ffi_func_construction() void {
+    var func = new_ffi_func("compress", CallingConv.C)
+    assert_str_eq(func.name, "compress", "func name")
+    assert_str_eq(func.link_name, "compress", "func link_name")
+    assert_u64(func.params.len(), 0, "func starts with no params")
+    assert_false(func.is_variadic, "func not variadic by default")
+
+    ffi_func_add_param(&func, FfiParam{
+        name: "src",
+        typ: Type.Prim(PrimType{ name: "u8" }),
+        is_const: true,
+    })
+    ffi_func_add_param(&func, FfiParam{
+        name: "len",
+        typ: Type.Prim(PrimType{ name: "u64" }),
+        is_const: false,
+    })
+    assert_u64(func.params.len(), 2, "func has 2 params")
+}
+
+fn test_add_func_to_module() void {
+    var m = new_foreign_module("C", "sqlite3")
+    var func = new_ffi_func("sqlite3_open", CallingConv.C)
+    foreign_module_add_func(&m, func)
+    assert_u64(m.funcs.len(), 1, "module has 1 func")
+}
+
+// ============================================================
+// Tests: check level parsing
+// ============================================================
+
+fn test_check_level() void {
+    const none = check_level_from_string("none")
+    match none {
+        FfiCheckLevel.None => { assert_true(true, "parse none") }
+        _ => { assert_true(false, "should parse none") }
+    }
+
+    const canary = check_level_from_string("canary")
+    match canary {
+        FfiCheckLevel.CanaryOnly => { assert_true(true, "parse canary") }
+        _ => { assert_true(false, "should parse canary") }
+    }
+
+    const full = check_level_from_string("full")
+    match full {
+        FfiCheckLevel.Full => { assert_true(true, "parse full") }
+        _ => { assert_true(false, "should parse full") }
+    }
+
+    const unknown = check_level_from_string("garbage")
+    match unknown {
+        FfiCheckLevel.Full => { assert_true(true, "unknown defaults to Full") }
+        _ => { assert_true(false, "unknown should default to Full") }
+    }
+}
+
+// ============================================================
+// Tests: boundary checks computation
+// ============================================================
+
+fn test_boundary_checks_none() void {
+    var func = new_ffi_func("noop", CallingConv.C)
+    const level = FfiCheckLevel.None
+    const checks = compute_boundary_checks(&func, &level)
+    assert_u64(checks.pre_call.len(), 0, "none: no pre checks")
+    assert_u64(checks.post_call.len(), 0, "none: no post checks")
+}
+
+fn test_boundary_checks_canary_only() void {
+    var func = new_ffi_func("noop", CallingConv.C)
+    const level = FfiCheckLevel.CanaryOnly
+    const checks = compute_boundary_checks(&func, &level)
+    assert_u64(checks.pre_call.len(), 0, "canary: no pre checks")
+    assert_u64(checks.post_call.len(), 1, "canary: 1 post check")
+    match checks.post_call[0] {
+        FfiCheck.Canary => { assert_true(true, "canary check present") }
+        _ => { assert_true(false, "should be canary check") }
+    }
+}
+
+fn test_boundary_checks_full_with_ptr() void {
+    var func = new_ffi_func("write_buf", CallingConv.C)
+    // Mutable pointer param followed by length
+    ffi_func_add_param(&func, FfiParam{
+        name: "buf",
+        typ: Type.Ref(RefTypeInfo{ mutable: true, elem: Type.Prim(PrimType{ name: "u8" }) }),
+        is_const: false,
+    })
+    ffi_func_add_param(&func, FfiParam{
+        name: "len",
+        typ: Type.Prim(PrimType{ name: "u64" }),
+        is_const: false,
+    })
+    const level = FfiCheckLevel.Full
+    const checks = compute_boundary_checks(&func, &level)
+
+    // Pre: PtrWritable for buf
+    assert_u64(checks.pre_call.len(), 1, "full: 1 pre check for ptr")
+
+    // Post: PtrBounds for buf + Canary
+    assert_u64(checks.post_call.len(), 2, "full: 2 post checks (bounds+canary)")
+}
+
+fn test_boundary_checks_full_const_ptr() void {
+    var func = new_ffi_func("read_buf", CallingConv.C)
+    ffi_func_add_param(&func, FfiParam{
+        name: "src",
+        typ: Type.Ref(RefTypeInfo{ mutable: false, elem: Type.Prim(PrimType{ name: "u8" }) }),
+        is_const: true,
+    })
+    ffi_func_add_param(&func, FfiParam{
+        name: "len",
+        typ: Type.Prim(PrimType{ name: "u64" }),
+        is_const: false,
+    })
+    const level = FfiCheckLevel.Full
+    const checks = compute_boundary_checks(&func, &level)
+
+    // Pre: PtrReadable for src
+    assert_u64(checks.pre_call.len(), 1, "full const: 1 pre check")
+    match checks.pre_call[0] {
+        FfiCheck.PtrReadable(_) => { assert_true(true, "pre is PtrReadable") }
+        _ => { assert_true(false, "should be PtrReadable") }
+    }
+
+    // Post: only Canary (const ptr has no bounds check)
+    assert_u64(checks.post_call.len(), 1, "full const: 1 post check (canary only)")
+}
+
+fn test_boundary_checks_no_ptrs() void {
+    var func = new_ffi_func("add", CallingConv.C)
+    ffi_func_add_param(&func, FfiParam{
+        name: "a",
+        typ: Type.Prim(PrimType{ name: "i32" }),
+        is_const: false,
+    })
+    ffi_func_add_param(&func, FfiParam{
+        name: "b",
+        typ: Type.Prim(PrimType{ name: "i32" }),
+        is_const: false,
+    })
+    const level = FfiCheckLevel.Full
+    const checks = compute_boundary_checks(&func, &level)
+
+    assert_u64(checks.pre_call.len(), 0, "no ptrs: no pre checks")
+    assert_u64(checks.post_call.len(), 1, "no ptrs: only canary post")
+}
+
+// ============================================================
+// Tests: arena policy
+// ============================================================
+
+fn test_arena_policy() void {
+    const shared = arena_policy_from_string("shared")
+    match shared {
+        ArenaPolicy.Shared => { assert_true(true, "parse shared") }
+        _ => { assert_true(false, "should parse shared") }
+    }
+
+    const isolated = arena_policy_from_string("isolated")
+    match isolated {
+        ArenaPolicy.Isolated => { assert_true(true, "parse isolated") }
+        _ => { assert_true(false, "should parse isolated") }
+    }
+
+    const guarded = arena_policy_from_string("guarded")
+    match guarded {
+        ArenaPolicy.IsolatedGuardPages => { assert_true(true, "parse guarded") }
+        _ => { assert_true(false, "should parse guarded") }
+    }
+
+    const unknown = arena_policy_from_string("xxx")
+    match unknown {
+        ArenaPolicy.Isolated => { assert_true(true, "unknown defaults to isolated") }
+        _ => { assert_true(false, "unknown should default to isolated") }
+    }
+
+    const p = ArenaPolicy.IsolatedGuardPages
+    assert_str_eq(arena_policy_display(&p), "isolated+guard", "display guarded")
+}
+
+// ============================================================
+// Tests: validation
+// ============================================================
+
+fn test_validate_void_param() void {
+    var func = new_ffi_func("bad", CallingConv.C)
+    ffi_func_add_param(&func, FfiParam{
+        name: "x",
+        typ: Type.Void,
+        is_const: false,
+    })
+    const errors = validate_ffi_func(&func)
+    assert_u64(errors.len(), 1, "void param rejected")
+}
+
+fn test_validate_variadic_no_params() void {
+    var func = new_ffi_func("bad_va", CallingConv.C)
+    func.is_variadic = true
+    const errors = validate_ffi_func(&func)
+    assert_u64(errors.len(), 1, "variadic without fixed params rejected")
+}
+
+fn test_validate_ok() void {
+    var func = new_ffi_func("printf", CallingConv.C)
+    ffi_func_add_param(&func, FfiParam{
+        name: "fmt",
+        typ: Type.Prim(PrimType{ name: "string" }),
+        is_const: true,
+    })
+    func.is_variadic = true
+    const errors = validate_ffi_func(&func)
+    assert_u64(errors.len(), 0, "printf-like decl is valid")
+}
+
+// ============================================================
+// Tests: LLVM emission helpers
+// ============================================================
+
+fn test_emit_declare() void {
+    var func = new_ffi_func("strlen", CallingConv.C)
+    ffi_func_add_param(&func, FfiParam{
+        name: "s",
+        typ: Type.Prim(PrimType{ name: "string" }),
+        is_const: true,
+    })
+    var param_types = List<string>.new()
+    param_types.push("ptr")
+    const decl = emit_ffi_declare(&func, "i64", &param_types)
+    assert_str_eq(decl, "declare i64 @strlen(ptr)", "emit declare strlen")
+}
+
+fn test_emit_declare_variadic() void {
+    var func = new_ffi_func("printf", CallingConv.C)
+    func.is_variadic = true
+    ffi_func_add_param(&func, FfiParam{
+        name: "fmt",
+        typ: Type.Prim(PrimType{ name: "string" }),
+        is_const: true,
+    })
+    var param_types = List<string>.new()
+    param_types.push("ptr")
+    const decl = emit_ffi_declare(&func, "i32", &param_types)
+    assert_str_eq(decl, "declare i32 @printf(ptr, ...)", "emit declare printf")
+}
+
+fn test_emit_declare_non_c_cc() void {
+    var func = new_ffi_func("WinFunc", CallingConv.Stdcall)
+    var param_types = List<string>.new()
+    param_types.push("i32")
+    const decl = emit_ffi_declare(&func, "i32", &param_types)
+    assert_str_eq(decl, "declare x86_stdcallcc i32 @WinFunc(i32)", "emit declare stdcall")
+}
+
+fn test_emit_call_void() void {
+    var func = new_ffi_func("free", CallingConv.C)
+    const call = emit_ffi_call(&func, "void", "ptr %0", "%unused")
+    assert_str_eq(call, "  call void @free(ptr %0)", "emit call void")
+}
+
+fn test_emit_call_ret() void {
+    var func = new_ffi_func("strlen", CallingConv.C)
+    const call = emit_ffi_call(&func, "i64", "ptr %0", "%t1")
+    assert_str_eq(call, "  %t1 = call i64 @strlen(ptr %0)", "emit call ret")
+}
+
+// ============================================================
+// Tests: unsafe registry
+// ============================================================
+
+fn test_unsafe_registry() void {
+    var reg = new_unsafe_registry()
+    assert_u64(unsafe_count(&reg), 0, "registry starts empty")
+
+    register_unsafe(&reg, UnsafeBlock{
+        reason: "ffi: compress writes within bounds",
+        line: 42,
+        column: 5,
+        func_name: "compress_data",
+    })
+    assert_u64(unsafe_count(&reg), 1, "registry has 1 block")
+
+    register_unsafe(&reg, UnsafeBlock{
+        reason: "ffi: sqlite3_open writes to db pointer",
+        line: 88,
+        column: 9,
+        func_name: "Database.open",
+    })
+    assert_u64(unsafe_count(&reg), 2, "registry has 2 blocks")
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+pub fn main() i64 {
+    test_calling_conv_parse()
+    test_calling_conv_llvm()
+    test_calling_conv_display()
+    test_foreign_module()
+    test_ffi_func_construction()
+    test_add_func_to_module()
+    test_check_level()
+    test_boundary_checks_none()
+    test_boundary_checks_canary_only()
+    test_boundary_checks_full_with_ptr()
+    test_boundary_checks_full_const_ptr()
+    test_boundary_checks_no_ptrs()
+    test_arena_policy()
+    test_validate_void_param()
+    test_validate_variadic_no_params()
+    test_validate_ok()
+    test_emit_declare()
+    test_emit_declare_variadic()
+    test_emit_declare_non_c_cc()
+    test_emit_call_void()
+    test_emit_call_ret()
+    test_unsafe_registry()
+
+    println("ffi/core: {pass_count}/{test_count} tests passed")
+    if pass_count == test_count {
+        return 0
+    }
+    return 1
+}

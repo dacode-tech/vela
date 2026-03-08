@@ -116,6 +116,62 @@ Original spec: {task spec from worker prompt}
 
 ---
 
+## Dual-Model Review Process
+
+Every task requires **two independent reviews** from different model families
+before commit. This provides diverse error-catching perspectives.
+
+### Review Pair
+
+| Role | Model | Strength |
+|------|-------|----------|
+| Primary reviewer | claude-opus-4.6 | Deep semantic/logic analysis |
+| Secondary reviewer | gpt-5.4 | Pattern consistency, ABI/spec compliance |
+
+### Execution
+
+1. Worker completes → spawn **both reviewers in parallel** (same context package)
+2. Collect both verdicts independently
+3. Apply merge rules (see below)
+
+### Verdict Merge Rules
+
+| Primary (opus) | Secondary (gpt) | Action |
+|----------------|-----------------|--------|
+| APPROVED | APPROVED | **Commit** with dual sign-off |
+| APPROVED + comments | APPROVED + comments | **Address** all comments from both, then commit |
+| APPROVED | CHANGES_REQUESTED | **Address** the feedback, re-review with blocking model only |
+| CHANGES_REQUESTED | APPROVED | **Address** the feedback, re-review with blocking model only |
+| CHANGES_REQUESTED | CHANGES_REQUESTED | **Address** combined feedback, re-review with both |
+| APPROVED | REJECTED (blocking) | **Escalate to human** — fundamental disagreement |
+| REJECTED (blocking) | APPROVED | **Escalate to human** — fundamental disagreement |
+
+**Blocking** = reviewer says the code is fundamentally wrong, not just needs tweaks.
+**Comments** = suggestions that improve quality but don't block merge.
+
+### Commit Sign-off Format
+
+After dual approval, commit messages include:
+
+```
+stage2/mN: task-id — description
+
+Reviewed-by: claude-opus-4.6 (Anthropic) ✓
+Reviewed-by: gpt-5.4 (OpenAI) ✓
+Review-date: YYYY-MM-DD
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+```
+
+If only one model reviewed a re-review cycle (because the other already approved):
+
+```
+Reviewed-by: claude-opus-4.6 (Anthropic) ✓
+Reviewed-by: gpt-5.4 (OpenAI) ✓ (prior cycle)
+Review-date: YYYY-MM-DD
+```
+
+---
+
 ## Escalation Model
 
 Track iteration count per task:

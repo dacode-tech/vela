@@ -1,0 +1,377 @@
+// tests/ffi/types_test.vl — Tests for C type representation and mapping
+//
+// Tests: size, alignment, LLVM mapping, Vela→C conversion, display
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+use ffi.types {
+    CType, PtrCType, FuncPtrCType, ArrayCType, StructCType, CFieldInfo, OpaqueCType,
+    TargetTypeInfo,
+    target_info_lp64, target_info_llp64, target_info_ilp32,
+    target_info_avr, target_info_wasm32,
+    c_type_size, c_type_align, c_type_to_llvm,
+    vela_type_name_to_c,
+    c_type_is_integer, c_type_is_float, c_type_is_pointer, c_type_is_signed,
+    c_type_display,
+}
+
+// ============================================================
+// Test helpers
+// ============================================================
+
+var test_count: u64 = 0
+var pass_count: u64 = 0
+
+fn assert_u64(actual: u64, expected: u64, msg: string) void {
+    test_count = test_count + 1
+    if actual == expected {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected {expected}, got {actual}")
+    }
+}
+
+fn assert_str_eq(actual: string, expected: string, msg: string) void {
+    test_count = test_count + 1
+    if actual.len() == expected.len() {
+        var eq = true
+        for i in 0..actual.len() {
+            if actual.byte_at(i) == expected.byte_at(i) {
+            } else {
+                eq = false
+            }
+        }
+        if eq {
+            pass_count = pass_count + 1
+            return
+        }
+    }
+    eprintln("FAIL: {msg}: expected '{expected}', got '{actual}'")
+}
+
+fn assert_true(val: bool, msg: string) void {
+    test_count = test_count + 1
+    if val {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected true")
+    }
+}
+
+fn assert_false(val: bool, msg: string) void {
+    test_count = test_count + 1
+    if val == false {
+        pass_count = pass_count + 1
+    } else {
+        eprintln("FAIL: {msg}: expected false")
+    }
+}
+
+// ============================================================
+// Tests: primitive type sizes on LP64 (Linux/macOS 64-bit)
+// ============================================================
+
+fn test_primitive_sizes_lp64() void {
+    const t = target_info_lp64()
+
+    assert_u64(c_type_size(&CType.Void, &t), 0, "void size")
+    assert_u64(c_type_size(&CType.Bool, &t), 1, "bool size")
+    assert_u64(c_type_size(&CType.Char, &t), 1, "char size")
+    assert_u64(c_type_size(&CType.Short, &t), 2, "short size")
+    assert_u64(c_type_size(&CType.Int, &t), 4, "int size")
+    assert_u64(c_type_size(&CType.Long, &t), 8, "long size lp64")
+    assert_u64(c_type_size(&CType.LongLong, &t), 8, "long long size")
+    assert_u64(c_type_size(&CType.Float, &t), 4, "float size")
+    assert_u64(c_type_size(&CType.Double, &t), 8, "double size")
+    assert_u64(c_type_size(&CType.SizeT, &t), 8, "size_t lp64")
+    assert_u64(c_type_size(&CType.I8, &t), 1, "i8 size")
+    assert_u64(c_type_size(&CType.I16, &t), 2, "i16 size")
+    assert_u64(c_type_size(&CType.I32, &t), 4, "i32 size")
+    assert_u64(c_type_size(&CType.I64, &t), 8, "i64 size")
+}
+
+// ============================================================
+// Tests: LLP64 (Windows 64-bit) — long is 4 bytes
+// ============================================================
+
+fn test_sizes_llp64() void {
+    const t = target_info_llp64()
+
+    assert_u64(c_type_size(&CType.Long, &t), 4, "long size llp64")
+    assert_u64(c_type_size(&CType.ULong, &t), 4, "ulong size llp64")
+    assert_u64(c_type_size(&CType.LongLong, &t), 8, "llong llp64")
+    assert_u64(c_type_size(&CType.SizeT, &t), 8, "size_t llp64")
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.Void, is_const: false })
+    assert_u64(c_type_size(&ptr_t, &t), 8, "ptr size llp64")
+}
+
+// ============================================================
+// Tests: ILP32 (32-bit targets)
+// ============================================================
+
+fn test_sizes_ilp32() void {
+    const t = target_info_ilp32()
+
+    assert_u64(c_type_size(&CType.Long, &t), 4, "long size ilp32")
+    assert_u64(c_type_size(&CType.SizeT, &t), 4, "size_t ilp32")
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.Int, is_const: true })
+    assert_u64(c_type_size(&ptr_t, &t), 4, "ptr size ilp32")
+}
+
+// ============================================================
+// Tests: AVR (8/16-bit embedded)
+// ============================================================
+
+fn test_sizes_avr() void {
+    const t = target_info_avr()
+
+    assert_u64(c_type_size(&CType.Int, &t), 4, "int size avr")
+    assert_u64(c_type_size(&CType.SizeT, &t), 2, "size_t avr")
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.UChar, is_const: false })
+    assert_u64(c_type_size(&ptr_t, &t), 2, "ptr size avr")
+    assert_u64(t.alignment_max, 1, "max align avr")
+}
+
+// ============================================================
+// Tests: WASM32
+// ============================================================
+
+fn test_sizes_wasm32() void {
+    const t = target_info_wasm32()
+
+    assert_u64(c_type_size(&CType.Long, &t), 4, "long size wasm32")
+    assert_u64(c_type_size(&CType.SizeT, &t), 4, "size_t wasm32")
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.Void, is_const: false })
+    assert_u64(c_type_size(&ptr_t, &t), 4, "ptr size wasm32")
+}
+
+// ============================================================
+// Tests: alignment
+// ============================================================
+
+fn test_alignment_lp64() void {
+    const t = target_info_lp64()
+
+    assert_u64(c_type_align(&CType.Char, &t), 1, "char align")
+    assert_u64(c_type_align(&CType.Short, &t), 2, "short align")
+    assert_u64(c_type_align(&CType.Int, &t), 4, "int align")
+    assert_u64(c_type_align(&CType.Long, &t), 8, "long align lp64")
+    assert_u64(c_type_align(&CType.Double, &t), 8, "double align")
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.Int, is_const: false })
+    assert_u64(c_type_align(&ptr_t, &t), 8, "ptr align lp64")
+}
+
+// ============================================================
+// Tests: array size and alignment
+// ============================================================
+
+fn test_array_types() void {
+    const t = target_info_lp64()
+
+    const arr_i32 = CType.Array(ArrayCType{ elem: CType.I32, size: 10 })
+    assert_u64(c_type_size(&arr_i32, &t), 40, "i32[10] size")
+    assert_u64(c_type_align(&arr_i32, &t), 4, "i32[10] align")
+
+    const arr_u8 = CType.Array(ArrayCType{ elem: CType.U8, size: 256 })
+    assert_u64(c_type_size(&arr_u8, &t), 256, "u8[256] size")
+    assert_u64(c_type_align(&arr_u8, &t), 1, "u8[256] align")
+}
+
+// ============================================================
+// Tests: struct layout
+// ============================================================
+
+fn test_struct_layout() void {
+    const t = target_info_lp64()
+
+    // struct { char a; int b; } → size=8 (1+3pad+4), align=4
+    var fields = List<CFieldInfo>.new()
+    fields.push(CFieldInfo{ name: "a", typ: CType.Char, offset: 0 })
+    fields.push(CFieldInfo{ name: "b", typ: CType.Int, offset: 0 })
+    const s1 = CType.Struct(StructCType{ name: "s1", fields: fields })
+    assert_u64(c_type_size(&s1, &t), 8, "struct{char,int} size")
+    assert_u64(c_type_align(&s1, &t), 4, "struct{char,int} align")
+
+    // struct { char a; long b; } → size=16 (1+7pad+8), align=8
+    var fields2 = List<CFieldInfo>.new()
+    fields2.push(CFieldInfo{ name: "a", typ: CType.Char, offset: 0 })
+    fields2.push(CFieldInfo{ name: "b", typ: CType.Long, offset: 0 })
+    const s2 = CType.Struct(StructCType{ name: "s2", fields: fields2 })
+    assert_u64(c_type_size(&s2, &t), 16, "struct{char,long} size lp64")
+    assert_u64(c_type_align(&s2, &t), 8, "struct{char,long} align lp64")
+}
+
+// ============================================================
+// Tests: LLVM IR type mapping
+// ============================================================
+
+fn test_llvm_mapping_lp64() void {
+    const t = target_info_lp64()
+
+    assert_str_eq(c_type_to_llvm(&CType.Void, &t), "void", "void→llvm")
+    assert_str_eq(c_type_to_llvm(&CType.Bool, &t), "i1", "bool→llvm")
+    assert_str_eq(c_type_to_llvm(&CType.Char, &t), "i8", "char→llvm")
+    assert_str_eq(c_type_to_llvm(&CType.Int, &t), "i32", "int→llvm")
+    assert_str_eq(c_type_to_llvm(&CType.Long, &t), "i64", "long→llvm lp64")
+    assert_str_eq(c_type_to_llvm(&CType.Float, &t), "float", "float→llvm")
+    assert_str_eq(c_type_to_llvm(&CType.Double, &t), "double", "double→llvm")
+    assert_str_eq(c_type_to_llvm(&CType.SizeT, &t), "i64", "size_t→llvm lp64")
+
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.Int, is_const: false })
+    assert_str_eq(c_type_to_llvm(&ptr_t, &t), "ptr", "ptr→llvm")
+
+    const fptr = CType.FuncPtr(FuncPtrCType{
+        params: List<CType>.new(), ret: CType.Void, is_variadic: false,
+    })
+    assert_str_eq(c_type_to_llvm(&fptr, &t), "ptr", "funcptr→llvm")
+}
+
+fn test_llvm_mapping_llp64() void {
+    const t = target_info_llp64()
+
+    assert_str_eq(c_type_to_llvm(&CType.Long, &t), "i32", "long→llvm llp64")
+    assert_str_eq(c_type_to_llvm(&CType.ULong, &t), "i32", "ulong→llvm llp64")
+}
+
+fn test_llvm_mapping_ilp32() void {
+    const t = target_info_ilp32()
+
+    assert_str_eq(c_type_to_llvm(&CType.SizeT, &t), "i32", "size_t→llvm ilp32")
+}
+
+fn test_llvm_mapping_avr() void {
+    const t = target_info_avr()
+
+    assert_str_eq(c_type_to_llvm(&CType.SizeT, &t), "i16", "size_t→llvm avr")
+}
+
+// ============================================================
+// Tests: array LLVM mapping
+// ============================================================
+
+fn test_llvm_array() void {
+    const t = target_info_lp64()
+
+    const arr = CType.Array(ArrayCType{ elem: CType.I32, size: 8 })
+    assert_str_eq(c_type_to_llvm(&arr, &t), "[8 x i32]", "i32[8]→llvm")
+}
+
+// ============================================================
+// Tests: Vela type to C type mapping
+// ============================================================
+
+fn test_vela_to_c() void {
+    const t_void = vela_type_name_to_c("void")
+    match t_void {
+        CType.Void => { assert_true(true, "void maps to Void") }
+        _ => { assert_true(false, "void should map to Void") }
+    }
+
+    const t_i32 = vela_type_name_to_c("i32")
+    match t_i32 {
+        CType.I32 => { assert_true(true, "i32 maps to I32") }
+        _ => { assert_true(false, "i32 should map to I32") }
+    }
+
+    const t_u64 = vela_type_name_to_c("u64")
+    match t_u64 {
+        CType.U64 => { assert_true(true, "u64 maps to U64") }
+        _ => { assert_true(false, "u64 should map to U64") }
+    }
+
+    const t_f64 = vela_type_name_to_c("f64")
+    match t_f64 {
+        CType.F64 => { assert_true(true, "f64 maps to F64") }
+        _ => { assert_true(false, "f64 should map to F64") }
+    }
+
+    const t_str = vela_type_name_to_c("string")
+    match t_str {
+        CType.Ptr(_) => { assert_true(true, "string maps to Ptr") }
+        _ => { assert_true(false, "string should map to Ptr(char)") }
+    }
+
+    const t_unknown = vela_type_name_to_c("MyStruct")
+    match t_unknown {
+        CType.Opaque(_) => { assert_true(true, "unknown maps to Opaque") }
+        _ => { assert_true(false, "unknown should map to Opaque") }
+    }
+}
+
+// ============================================================
+// Tests: type classification
+// ============================================================
+
+fn test_type_classification() void {
+    assert_true(c_type_is_integer(&CType.Int), "int is integer")
+    assert_true(c_type_is_integer(&CType.I64), "i64 is integer")
+    assert_true(c_type_is_integer(&CType.SizeT), "size_t is integer")
+    assert_false(c_type_is_integer(&CType.Float), "float is not integer")
+    assert_false(c_type_is_integer(&CType.Void), "void is not integer")
+
+    assert_true(c_type_is_float(&CType.Float), "float is float")
+    assert_true(c_type_is_float(&CType.Double), "double is float")
+    assert_true(c_type_is_float(&CType.F32), "f32 is float")
+    assert_false(c_type_is_float(&CType.Int), "int is not float")
+
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.Void, is_const: false })
+    assert_true(c_type_is_pointer(&ptr_t), "ptr is pointer")
+    assert_false(c_type_is_pointer(&CType.Int), "int is not pointer")
+
+    const t = target_info_lp64()
+    assert_true(c_type_is_signed(&CType.Int, &t), "int is signed")
+    assert_true(c_type_is_signed(&CType.I64, &t), "i64 is signed")
+    assert_false(c_type_is_signed(&CType.UInt, &t), "uint not signed")
+    assert_false(c_type_is_signed(&CType.U8, &t), "u8 not signed")
+}
+
+// ============================================================
+// Tests: display
+// ============================================================
+
+fn test_display() void {
+    assert_str_eq(c_type_display(&CType.Void), "void", "display void")
+    assert_str_eq(c_type_display(&CType.Int), "int", "display int")
+    assert_str_eq(c_type_display(&CType.Double), "double", "display double")
+    assert_str_eq(c_type_display(&CType.I32), "int32_t", "display i32")
+    assert_str_eq(c_type_display(&CType.U64), "uint64_t", "display u64")
+
+    const ptr_t = CType.Ptr(PtrCType{ pointee: CType.Char, is_const: true })
+    assert_str_eq(c_type_display(&ptr_t), "const char*", "display const char*")
+
+    const mut_ptr = CType.Ptr(PtrCType{ pointee: CType.UChar, is_const: false })
+    assert_str_eq(c_type_display(&mut_ptr), "unsigned char*", "display uchar*")
+
+    const opaque = CType.Opaque(OpaqueCType{ name: "sqlite3" })
+    assert_str_eq(c_type_display(&opaque), "sqlite3 (opaque)", "display opaque")
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+pub fn main() i64 {
+    test_primitive_sizes_lp64()
+    test_sizes_llp64()
+    test_sizes_ilp32()
+    test_sizes_avr()
+    test_sizes_wasm32()
+    test_alignment_lp64()
+    test_array_types()
+    test_struct_layout()
+    test_llvm_mapping_lp64()
+    test_llvm_mapping_llp64()
+    test_llvm_mapping_ilp32()
+    test_llvm_mapping_avr()
+    test_llvm_array()
+    test_vela_to_c()
+    test_type_classification()
+    test_display()
+
+    println("ffi/types: {pass_count}/{test_count} tests passed")
+    if pass_count == test_count {
+        return 0
+    }
+    return 1
+}
