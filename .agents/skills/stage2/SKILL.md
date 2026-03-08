@@ -54,6 +54,7 @@ and mark those as 'done' in SQL.
 | `.agents/stage2/implement.md` | Worker instructions (coding standards, Subset 1 constraints, output format) |
 | `.agents/stage2/reviewer.md` | Reviewer checklist and verdict format |
 | `.agents/stage2/pitfalls.md` | Stage1 lessons learned — include relevant sections in worker prompts |
+| `.agents/stage2/pitfalls-live.md` | **Adaptive** — velac1 issues discovered during stage2 implementation (always include ALL entries in worker prompts) |
 | `.agents/stage2/task-templates/` | Prompt templates for workers and reviewers |
 | `docs/stage2/FEATURES.md` | All 131 DECs mapped to milestones M0–M10 |
 | `docs/stage2/SOURCE_TREE.md` | Where each file goes in the source tree |
