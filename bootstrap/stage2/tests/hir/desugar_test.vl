@@ -1,0 +1,559 @@
+// tests/hir/desugar_test.vl — Tests for HIR desugaring pass.
+// Covers: constant folding, dead branch elimination, unreachable code
+// removal, method call rewriting, block simplification, nested desugaring.
+
+use token { Pos, TokenKind }
+use types { Type, PrimType, StructTypeInfo, FieldInfo, str_eq }
+use builtin { types_equal, TYPE_I64, TYPE_BOOL, TYPE_STRING, TYPE_VOID }
+use hir {
+    HirFile, HirDecl, FnHirDecl, HirParam,
+    BlockHirExpr, HirStmt, ExprHirStmt,
+    VarDeclHirStmt, ConstDeclHirStmt,
+    ReturnHirStmt,
+    HirExpr, IdentHirExpr, IntLitHirExpr,
+    StringLitHirExpr, BoolLitHirExpr, BinaryHirExpr, UnaryHirExpr,
+    CallHirExpr, FieldAccessHirExpr,
+    IfHirExpr,
+    hir_int_lit, hir_bool_lit, hir_string_lit,
+    hir_ident, hir_block_empty,
+}
+use hir.desugar { HirDesugar }
+
+fn eprintln(s: string) void
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn make_pos() Pos { return Pos.unknown() }
+
+fn make_block_stmts(stmts: List<HirStmt>) BlockHirExpr {
+    return BlockHirExpr{
+        pos: make_pos(), stmts: stmts,
+        result: Option<HirExpr>.None, typ: TYPE_VOID
+    }
+}
+
+fn make_block_result(result: HirExpr, typ: Type) BlockHirExpr {
+    return BlockHirExpr{
+        pos: make_pos(), stmts: List<HirStmt>.new(),
+        result: Option<HirExpr>.Some(result), typ: typ
+    }
+}
+
+fn make_expr_stmt(e: HirExpr) HirStmt {
+    return HirStmt.Expr(ExprHirStmt{ expr: e })
+}
+
+fn make_return_stmt() HirStmt {
+    return HirStmt.Return(ReturnHirStmt{
+        pos: make_pos(), value: Option<HirExpr>.None
+    })
+}
+
+fn make_file_with_fn(body: BlockHirExpr) HirFile {
+    var decls = List<HirDecl>.new()
+    const f = FnHirDecl{
+        name: "test_fn", id: 1, pos: make_pos(),
+        params: List<HirParam>.new(),
+        ret_type: TYPE_VOID, body: body, is_pub: false
+    }
+    decls.push(HirDecl.Fn(f))
+    return HirFile{ filename: "test.vl", decls: decls }
+}
+
+fn get_fn_body(file: &HirFile) BlockHirExpr {
+    match file.decls[0] {
+        HirDecl.Fn(f) => { return f.body }
+        _ => { return hir_block_empty(make_pos()) }
+    }
+}
+
+fn make_int_binop(l: i64, op: TokenKind, r: i64) HirExpr {
+    const pos = make_pos()
+    return HirExpr.Binary(BinaryHirExpr{
+        left: hir_int_lit(l, TYPE_I64, pos), op: op, pos: pos,
+        right: hir_int_lit(r, TYPE_I64, pos), typ: TYPE_I64
+    })
+}
+
+fn make_bool_binop(l: bool, op: TokenKind, r: bool) HirExpr {
+    const pos = make_pos()
+    return HirExpr.Binary(BinaryHirExpr{
+        left: hir_bool_lit(l, pos), op: op, pos: pos,
+        right: hir_bool_lit(r, pos), typ: TYPE_BOOL
+    })
+}
+
+fn assert_int_lit(e: &HirExpr, expected: i64, label: string) void {
+    match e {
+        HirExpr.IntLit(x) => {
+            assert_true(x.value == expected, label)
+        }
+        _ => { assert_true(false, label) }
+    }
+}
+
+fn assert_bool_lit(e: &HirExpr, expected: bool, label: string) void {
+    match e {
+        HirExpr.BoolLit(x) => {
+            assert_true(x.value == expected, label)
+        }
+        _ => { assert_true(false, label) }
+    }
+}
+
+// ============================================================
+// Constant folding: integer arithmetic
+// ============================================================
+
+fn test_fold_int_arithmetic() void {
+    var ds = HirDesugar.new()
+    const r1 = ds.desugar_expr(&make_int_binop(3, TokenKind.Plus, 4))
+    assert_int_lit(&r1, 7, "fold: 3+4==7")
+
+    const r2 = ds.desugar_expr(&make_int_binop(10, TokenKind.Minus, 3))
+    assert_int_lit(&r2, 7, "fold: 10-3==7")
+
+    const r3 = ds.desugar_expr(&make_int_binop(6, TokenKind.Star, 7))
+    assert_int_lit(&r3, 42, "fold: 6*7==42")
+
+    const r4 = ds.desugar_expr(&make_int_binop(20, TokenKind.Slash, 4))
+    assert_int_lit(&r4, 5, "fold: 20/4==5")
+
+    assert_true(ds.changes() == 4, "fold_int: 4 changes")
+}
+
+fn test_fold_int_div_by_zero() void {
+    var ds = HirDesugar.new()
+    const result = ds.desugar_expr(&make_int_binop(10, TokenKind.Slash, 0))
+    match result {
+        HirExpr.Binary(_) => { assert_true(true, "div0: stays Binary") }
+        _ => { assert_true(false, "div0: should not fold") }
+    }
+    assert_true(ds.changes() == 0, "div0: 0 changes")
+}
+
+// ============================================================
+// Constant folding: boolean logic
+// ============================================================
+
+fn test_fold_bool_ops() void {
+    var ds = HirDesugar.new()
+    const r1 = ds.desugar_expr(&make_bool_binop(true, TokenKind.KwAnd, false))
+    assert_bool_lit(&r1, false, "fold: true and false == false")
+
+    const r2 = ds.desugar_expr(&make_bool_binop(false, TokenKind.KwOr, true))
+    assert_bool_lit(&r2, true, "fold: false or true == true")
+
+    const r3 = ds.desugar_expr(&make_bool_binop(true, TokenKind.KwAnd, true))
+    assert_bool_lit(&r3, true, "fold: true and true == true")
+
+    assert_true(ds.changes() == 3, "fold_bool: 3 changes")
+}
+
+fn test_fold_unary_not() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const e = HirExpr.Unary(UnaryHirExpr{
+        op: TokenKind.KwNot, pos: pos,
+        operand: hir_bool_lit(true, pos), typ: TYPE_BOOL
+    })
+    const result = ds.desugar_expr(&e)
+    assert_bool_lit(&result, false, "fold: not true == false")
+}
+
+fn test_fold_unary_negate() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const e = HirExpr.Unary(UnaryHirExpr{
+        op: TokenKind.Minus, pos: pos,
+        operand: hir_int_lit(42, TYPE_I64, pos), typ: TYPE_I64
+    })
+    const result = ds.desugar_expr(&e)
+    assert_int_lit(&result, 0 - 42, "fold: -42")
+}
+
+// ============================================================
+// Constant folding: string concat
+// ============================================================
+
+fn test_fold_string_concat() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const e = HirExpr.Binary(BinaryHirExpr{
+        left: hir_string_lit("hello", pos), op: TokenKind.Plus, pos: pos,
+        right: hir_string_lit(" world", pos), typ: TYPE_STRING
+    })
+    const result = ds.desugar_expr(&e)
+    match result {
+        HirExpr.StringLit(x) => {
+            assert_true(str_eq(x.value, "hello world"), "fold_str: concat")
+        }
+        _ => { assert_true(false, "fold_str: expected StringLit") }
+    }
+}
+
+// ============================================================
+// Dead branch elimination
+// ============================================================
+
+fn test_if_true_eliminates() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const then_blk = make_block_result(hir_int_lit(42, TYPE_I64, pos), TYPE_I64)
+    const else_blk = HirExpr.Block(make_block_result(hir_int_lit(99, TYPE_I64, pos), TYPE_I64))
+    const e = HirExpr.If(IfHirExpr{
+        pos: pos, cond: hir_bool_lit(true, pos), then_block: then_blk,
+        else_branch: Option<HirExpr>.Some(else_blk), typ: TYPE_I64
+    })
+    const result = ds.desugar_expr(&e)
+    match result {
+        HirExpr.Block(blk) => {
+            match blk.result {
+                Option.Some(r) => { assert_int_lit(&r, 42, "if_true: then taken") }
+                Option.None => { assert_true(false, "if_true: no result") }
+            }
+        }
+        _ => { assert_true(false, "if_true: expected Block") }
+    }
+    assert_true(ds.changes() > 0, "if_true: changes made")
+}
+
+fn test_if_false_with_else() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const then_blk = make_block_result(hir_int_lit(1, TYPE_I64, pos), TYPE_I64)
+    const else_blk = HirExpr.Block(make_block_result(hir_int_lit(2, TYPE_I64, pos), TYPE_I64))
+    const e = HirExpr.If(IfHirExpr{
+        pos: pos, cond: hir_bool_lit(false, pos), then_block: then_blk,
+        else_branch: Option<HirExpr>.Some(else_blk), typ: TYPE_I64
+    })
+    const result = ds.desugar_expr(&e)
+    match result {
+        HirExpr.Block(blk) => {
+            match blk.result {
+                Option.Some(r) => { assert_int_lit(&r, 2, "if_false: else taken") }
+                Option.None => { assert_true(false, "if_false: no result") }
+            }
+        }
+        _ => { assert_true(false, "if_false: expected Block") }
+    }
+}
+
+fn test_if_false_no_else() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const then_blk = make_block_result(hir_int_lit(1, TYPE_I64, pos), TYPE_I64)
+    const e = HirExpr.If(IfHirExpr{
+        pos: pos, cond: hir_bool_lit(false, pos), then_block: then_blk,
+        else_branch: Option<HirExpr>.None, typ: TYPE_VOID
+    })
+    const result = ds.desugar_expr(&e)
+    match result {
+        HirExpr.Block(blk) => {
+            assert_true(blk.stmts.len() == 0, "if_false_no_else: empty")
+        }
+        _ => { assert_true(false, "if_false_no_else: expected Block") }
+    }
+}
+
+// ============================================================
+// Unreachable code removal
+// ============================================================
+
+fn test_unreachable_after_return() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    var stmts = List<HirStmt>.new()
+    stmts.push(make_expr_stmt(hir_int_lit(1, TYPE_I64, pos)))
+    stmts.push(make_return_stmt())
+    stmts.push(make_expr_stmt(hir_int_lit(2, TYPE_I64, pos)))
+    stmts.push(make_expr_stmt(hir_int_lit(3, TYPE_I64, pos)))
+    const body = make_block_stmts(stmts)
+    const file = make_file_with_fn(body)
+    const result = ds.run(&file)
+    const body2 = get_fn_body(&result)
+    assert_true(body2.stmts.len() == 2, "unreachable: 2 stmts remain")
+    assert_true(ds.changes() == 2, "unreachable: 2 removed")
+}
+
+fn test_no_return_keeps_all() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    var stmts = List<HirStmt>.new()
+    stmts.push(make_expr_stmt(hir_int_lit(1, TYPE_I64, pos)))
+    stmts.push(make_expr_stmt(hir_int_lit(2, TYPE_I64, pos)))
+    const body = make_block_stmts(stmts)
+    const file = make_file_with_fn(body)
+    const result = ds.run(&file)
+    const body2 = get_fn_body(&result)
+    assert_true(body2.stmts.len() == 2, "no_return: all preserved")
+    assert_true(ds.changes() == 0, "no_return: 0 changes")
+}
+
+// ============================================================
+// Pass-through: non-foldable expressions preserved
+// ============================================================
+
+fn test_passthrough_ident() void {
+    var ds = HirDesugar.new()
+    const expr = hir_ident("x", 1, TYPE_I64, make_pos())
+    const result = ds.desugar_expr(&expr)
+    match result {
+        HirExpr.Ident(x) => { assert_true(str_eq(x.name, "x"), "pass: ident") }
+        _ => { assert_true(false, "pass: expected Ident") }
+    }
+    assert_true(ds.changes() == 0, "pass: 0 changes")
+}
+
+fn test_passthrough_non_literal_binary() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const e = HirExpr.Binary(BinaryHirExpr{
+        left: hir_ident("x", 1, TYPE_I64, pos), op: TokenKind.Plus, pos: pos,
+        right: hir_int_lit(1, TYPE_I64, pos), typ: TYPE_I64
+    })
+    const result = ds.desugar_expr(&e)
+    match result {
+        HirExpr.Binary(_) => { assert_true(true, "pass: stays Binary") }
+        _ => { assert_true(false, "pass: expected Binary") }
+    }
+}
+
+fn test_passthrough_non_literal_cond() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const e = HirExpr.If(IfHirExpr{
+        pos: pos, cond: hir_ident("c", 1, TYPE_BOOL, pos),
+        then_block: hir_block_empty(pos),
+        else_branch: Option<HirExpr>.None, typ: TYPE_VOID
+    })
+    const result = ds.desugar_expr(&e)
+    match result {
+        HirExpr.If(_) => { assert_true(true, "pass: stays If") }
+        _ => { assert_true(false, "pass: expected If") }
+    }
+}
+
+// ============================================================
+// Nested desugaring
+// ============================================================
+
+fn test_nested_fold_in_condition() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    // if (true and true) { 1 } else { 2 } → 1
+    const cond = make_bool_binop(true, TokenKind.KwAnd, true)
+    const then_blk = make_block_result(hir_int_lit(1, TYPE_I64, pos), TYPE_I64)
+    const else_blk = HirExpr.Block(make_block_result(hir_int_lit(2, TYPE_I64, pos), TYPE_I64))
+    const e = HirExpr.If(IfHirExpr{
+        pos: pos, cond: cond, then_block: then_blk,
+        else_branch: Option<HirExpr>.Some(else_blk), typ: TYPE_I64
+    })
+    const result = ds.desugar_expr(&e)
+    match result {
+        HirExpr.Block(blk) => {
+            match blk.result {
+                Option.Some(r) => { assert_int_lit(&r, 1, "nested: then taken") }
+                Option.None => { assert_true(false, "nested: no result") }
+            }
+        }
+        _ => { assert_true(false, "nested: expected Block") }
+    }
+    assert_true(ds.changes() >= 2, "nested: fold + elimination")
+}
+
+fn test_nested_fold_in_call_args() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    var args = List<HirExpr>.new()
+    args.push(make_int_binop(3, TokenKind.Plus, 4))
+    const call = HirExpr.Call(CallHirExpr{
+        func: hir_ident("foo", 1, TYPE_VOID, pos),
+        pos: pos, args: args, typ: TYPE_VOID
+    })
+    const result = ds.desugar_expr(&call)
+    match result {
+        HirExpr.Call(c) => {
+            assert_true(c.args.len() == 1, "nested_call: 1 arg")
+            assert_int_lit(&c.args[0], 7, "nested_call: arg==7")
+        }
+        _ => { assert_true(false, "nested_call: expected Call") }
+    }
+}
+
+// ============================================================
+// Method call rewriting
+// ============================================================
+
+fn test_method_call_rewrite() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const obj_type = Type.Struct(StructTypeInfo{
+        name: "MyStruct",
+        fields: List<FieldInfo>.new(),
+        type_params: List<string>.new()
+    })
+    const obj = HirExpr.Ident(IdentHirExpr{
+        name: "obj", id: 1, pos: pos, typ: obj_type
+    })
+    const fa = HirExpr.FieldAccess(FieldAccessHirExpr{
+        object: obj, field_name: "method",
+        field_index: 0, pos: pos, typ: TYPE_VOID
+    })
+    var args = List<HirExpr>.new()
+    args.push(hir_int_lit(10, TYPE_I64, pos))
+    const call = HirExpr.Call(CallHirExpr{
+        func: fa, pos: pos, args: args, typ: TYPE_I64
+    })
+    const result = ds.desugar_expr(&call)
+    match result {
+        HirExpr.Call(c) => {
+            match c.func {
+                HirExpr.Ident(id) => {
+                    assert_true(str_eq(id.name, "MyStruct.method"), "method: qualified")
+                }
+                _ => { assert_true(false, "method: func not Ident") }
+            }
+            assert_true(c.args.len() == 2, "method: recv+arg")
+            match c.args[0] {
+                HirExpr.Ident(recv) => {
+                    assert_true(str_eq(recv.name, "obj"), "method: recv is obj")
+                }
+                _ => { assert_true(false, "method: recv not Ident") }
+            }
+        }
+        _ => { assert_true(false, "method: expected Call") }
+    }
+    assert_true(ds.changes() > 0, "method: changes made")
+}
+
+fn test_method_no_rewrite_unknown() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const obj = hir_ident("obj", 1, TYPE_VOID, pos)
+    const fa = HirExpr.FieldAccess(FieldAccessHirExpr{
+        object: obj, field_name: "m",
+        field_index: 0, pos: pos, typ: TYPE_VOID
+    })
+    const call = HirExpr.Call(CallHirExpr{
+        func: fa, pos: pos, args: List<HirExpr>.new(), typ: TYPE_VOID
+    })
+    const result = ds.desugar_expr(&call)
+    match result {
+        HirExpr.Call(c) => {
+            match c.func {
+                HirExpr.FieldAccess(_) => { assert_true(true, "no_rewrite: ok") }
+                _ => { assert_true(false, "no_rewrite: should be FieldAccess") }
+            }
+        }
+        _ => { assert_true(false, "no_rewrite: expected Call") }
+    }
+}
+
+// ============================================================
+// Block simplification
+// ============================================================
+
+fn test_block_result_unwraps() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const blk = HirExpr.Block(make_block_result(hir_int_lit(42, TYPE_I64, pos), TYPE_I64))
+    const result = ds.desugar_expr(&blk)
+    assert_int_lit(&result, 42, "blk_unwrap: 42")
+}
+
+fn test_block_single_stmt_unwraps() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    var stmts = List<HirStmt>.new()
+    stmts.push(make_expr_stmt(hir_int_lit(42, TYPE_I64, pos)))
+    const blk = HirExpr.Block(make_block_stmts(stmts))
+    const result = ds.desugar_expr(&blk)
+    assert_int_lit(&result, 42, "blk_stmt_unwrap: 42")
+}
+
+// ============================================================
+// Changes counter + full file run
+// ============================================================
+
+fn test_changes_accumulate() void {
+    var ds = HirDesugar.new()
+    assert_true(ds.changes() == 0, "changes: init 0")
+    const r1 = ds.desugar_expr(&make_int_binop(1, TokenKind.Plus, 2))
+    assert_true(ds.changes() == 1, "changes: 1")
+    const r2 = ds.desugar_expr(&make_bool_binop(true, TokenKind.KwAnd, true))
+    assert_true(ds.changes() == 2, "changes: 2")
+}
+
+fn test_run_full_file() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    var stmts = List<HirStmt>.new()
+    stmts.push(HirStmt.ConstDecl(ConstDeclHirStmt{
+        name: "x", id: 1, pos: pos, typ: TYPE_I64,
+        init: make_int_binop(3, TokenKind.Plus, 4)
+    }))
+    stmts.push(make_return_stmt())
+    const body = make_block_stmts(stmts)
+    const file = make_file_with_fn(body)
+    const result = ds.run(&file)
+    assert_true(str_eq(result.filename, "test.vl"), "run: filename")
+    assert_true(result.decls.len() == 1, "run: 1 decl")
+    assert_true(ds.changes() >= 1, "run: fold happened")
+}
+
+fn test_var_decl_init_desugared() void {
+    var ds = HirDesugar.new()
+    const pos = make_pos()
+    const stmt = HirStmt.VarDecl(VarDeclHirStmt{
+        name: "y", id: 2, pos: pos, typ: TYPE_I64,
+        init: Option<HirExpr>.Some(make_int_binop(2, TokenKind.Star, 3))
+    })
+    const result = ds.desugar_stmt(&stmt)
+    match result {
+        HirStmt.VarDecl(vd) => {
+            match vd.init {
+                Option.Some(e) => { assert_int_lit(&e, 6, "var_init: 2*3==6") }
+                Option.None => { assert_true(false, "var_init: no init") }
+            }
+        }
+        _ => { assert_true(false, "var_init: expected VarDecl") }
+    }
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+fn main() void {
+    test_fold_int_arithmetic()
+    test_fold_int_div_by_zero()
+    test_fold_bool_ops()
+    test_fold_unary_not()
+    test_fold_unary_negate()
+    test_fold_string_concat()
+    test_if_true_eliminates()
+    test_if_false_with_else()
+    test_if_false_no_else()
+    test_unreachable_after_return()
+    test_no_return_keeps_all()
+    test_passthrough_ident()
+    test_passthrough_non_literal_binary()
+    test_passthrough_non_literal_cond()
+    test_nested_fold_in_condition()
+    test_nested_fold_in_call_args()
+    test_method_call_rewrite()
+    test_method_no_rewrite_unknown()
+    test_block_result_unwraps()
+    test_block_single_stmt_unwraps()
+    test_changes_accumulate()
+    test_run_full_file()
+    test_var_decl_init_desugared()
+}
