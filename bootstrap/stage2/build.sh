@@ -86,6 +86,7 @@ STAGE2_SOURCES=(
     "mir/mir"
     "mir/builder"
     "mir/builder_expr"
+    "mir/cfg"
     "codegen/codegen"
     "main"
 )

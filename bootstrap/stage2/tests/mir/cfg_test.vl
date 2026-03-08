@@ -1,0 +1,408 @@
+// tests/mir/cfg_test.vl — Tests for CFG analysis module.
+
+use types { Type, TYPE_VOID, TYPE_I64, TYPE_BOOL }
+use mir {
+    MirBody, MirBlock, MirTerminator, MirTermKind,
+    GotoMirTermKind, BranchMirTermKind, ReturnMirTermKind,
+    SwitchMirTermKind, SwitchTargetMirTermKind,
+    new_body, new_block, goto_term, branch_term,
+    return_void_term, const_bool, const_int,
+}
+use mir.cfg {
+    CfgInfo, analyze_cfg, get_preds, get_succs,
+    dominates, is_loop_header, get_loop_blocks, is_reachable,
+}
+
+// ============================================================
+// Helper: build a MirBody from block descriptors
+// ============================================================
+
+// Block with goto terminator
+fn mk_goto_block(id: u64, label: string, target: u64) MirBlock {
+    var blk = new_block(id, label)
+    blk.terminator = goto_term(target)
+    return blk
+}
+
+// Block with branch terminator
+fn mk_branch_block(id: u64, label: string, then_blk: u64, else_blk: u64) MirBlock {
+    var blk = new_block(id, label)
+    blk.terminator = branch_term(const_bool(true), then_blk, else_blk)
+    return blk
+}
+
+// Block with return terminator
+fn mk_return_block(id: u64, label: string) MirBlock {
+    var blk = new_block(id, label)
+    blk.terminator = return_void_term()
+    return blk
+}
+
+// Block with unreachable terminator (default from new_block)
+fn mk_unreachable_block(id: u64, label: string) MirBlock {
+    return new_block(id, label)
+}
+
+// ============================================================
+// Test 1: Linear CFG — chain of goto blocks
+// ============================================================
+
+test "linear cfg — successors and predecessors" {
+    // bb0 → bb1 → bb2 → return
+    var body = new_body("linear", TYPE_VOID)
+    body.blocks.push(mk_goto_block(0, "entry", 1))
+    body.blocks.push(mk_goto_block(1, "mid", 2))
+    body.blocks.push(mk_return_block(2, "exit"))
+
+    const cfg = analyze_cfg(&body)
+    assert_eq(cfg.num_blocks, 3)
+
+    // Successors
+    const s0 = get_succs(&cfg, 0)
+    assert_eq(s0.len(), 1)
+    assert_eq(s0[0], 1)
+
+    const s1 = get_succs(&cfg, 1)
+    assert_eq(s1.len(), 1)
+    assert_eq(s1[0], 2)
+
+    const s2 = get_succs(&cfg, 2)
+    assert_eq(s2.len(), 0)
+
+    // Predecessors
+    const p0 = get_preds(&cfg, 0)
+    assert_eq(p0.len(), 0)
+
+    const p1 = get_preds(&cfg, 1)
+    assert_eq(p1.len(), 1)
+    assert_eq(p1[0], 0)
+
+    const p2 = get_preds(&cfg, 2)
+    assert_eq(p2.len(), 1)
+    assert_eq(p2[0], 1)
+}
+
+// ============================================================
+// Test 2: Diamond CFG — if-then-else pattern
+// ============================================================
+
+test "diamond cfg — dominator tree" {
+    // bb0 → branch(bb1, bb2) → bb3 → return
+    var body = new_body("diamond", TYPE_VOID)
+    body.blocks.push(mk_branch_block(0, "entry", 1, 2))
+    body.blocks.push(mk_goto_block(1, "then", 3))
+    body.blocks.push(mk_goto_block(2, "else", 3))
+    body.blocks.push(mk_return_block(3, "merge"))
+
+    const cfg = analyze_cfg(&body)
+
+    // Entry dominates everything
+    assert(dominates(&cfg, 0, 0))
+    assert(dominates(&cfg, 0, 1))
+    assert(dominates(&cfg, 0, 2))
+    assert(dominates(&cfg, 0, 3))
+
+    // Then/else don't dominate merge
+    assert(not dominates(&cfg, 1, 3))
+    assert(not dominates(&cfg, 2, 3))
+
+    // Then doesn't dominate else and vice versa
+    assert(not dominates(&cfg, 1, 2))
+    assert(not dominates(&cfg, 2, 1))
+
+    // Merge dominates itself only
+    assert(dominates(&cfg, 3, 3))
+    assert(not dominates(&cfg, 3, 0))
+}
+
+// ============================================================
+// Test 3: Simple loop CFG — while loop
+// ============================================================
+
+test "simple loop — loop detection" {
+    // bb0 → bb1 (header, branch to bb2 or bb3)
+    // bb2 (body) → bb1 (back edge)
+    // bb3 (exit) → return
+    var body = new_body("loop", TYPE_VOID)
+    body.blocks.push(mk_goto_block(0, "entry", 1))
+    body.blocks.push(mk_branch_block(1, "header", 2, 3))
+    body.blocks.push(mk_goto_block(2, "body", 1))
+    body.blocks.push(mk_return_block(3, "exit"))
+
+    const cfg = analyze_cfg(&body)
+
+    // bb1 should be a loop header
+    assert(is_loop_header(&cfg, 1))
+    assert(not is_loop_header(&cfg, 0))
+    assert(not is_loop_header(&cfg, 3))
+
+    // Loop body should contain header (bb1) and body (bb2)
+    const loop_blocks = get_loop_blocks(&cfg, 1)
+    assert(loop_blocks.len() >= 2)
+    // Check both bb1 and bb2 are in the loop
+    var has_1 = false
+    var has_2 = false
+    for i in 0..loop_blocks.len() {
+        if loop_blocks[i] == 1 {
+            has_1 = true
+        }
+        if loop_blocks[i] == 2 {
+            has_2 = true
+        }
+    }
+    assert(has_1)
+    assert(has_2)
+}
+
+// ============================================================
+// Test 4: Reachability — unreachable block
+// ============================================================
+
+test "unreachable block detection" {
+    // bb0 → bb1 → return, bb2 is unreachable (no edges to it)
+    var body = new_body("unreach", TYPE_VOID)
+    body.blocks.push(mk_goto_block(0, "entry", 1))
+    body.blocks.push(mk_return_block(1, "exit"))
+    body.blocks.push(mk_return_block(2, "dead"))
+
+    const cfg = analyze_cfg(&body)
+
+    assert(is_reachable(&cfg, 0))
+    assert(is_reachable(&cfg, 1))
+    assert(not is_reachable(&cfg, 2))
+}
+
+// ============================================================
+// Test 5: Single block — trivial case
+// ============================================================
+
+test "single block body" {
+    var body = new_body("trivial", TYPE_VOID)
+    body.blocks.push(mk_return_block(0, "entry"))
+
+    const cfg = analyze_cfg(&body)
+    assert_eq(cfg.num_blocks, 1)
+
+    const s0 = get_succs(&cfg, 0)
+    assert_eq(s0.len(), 0)
+
+    const p0 = get_preds(&cfg, 0)
+    assert_eq(p0.len(), 0)
+
+    assert(dominates(&cfg, 0, 0))
+    assert(is_reachable(&cfg, 0))
+    assert(not is_loop_header(&cfg, 0))
+}
+
+// ============================================================
+// Test 6: Empty body
+// ============================================================
+
+test "empty body" {
+    var body = new_body("empty", TYPE_VOID)
+    const cfg = analyze_cfg(&body)
+    assert_eq(cfg.num_blocks, 0)
+}
+
+// ============================================================
+// Test 7: Diamond successors/predecessors count
+// ============================================================
+
+test "diamond preds and succs counts" {
+    var body = new_body("diamond2", TYPE_VOID)
+    body.blocks.push(mk_branch_block(0, "entry", 1, 2))
+    body.blocks.push(mk_goto_block(1, "then", 3))
+    body.blocks.push(mk_goto_block(2, "else", 3))
+    body.blocks.push(mk_return_block(3, "merge"))
+
+    const cfg = analyze_cfg(&body)
+
+    // Entry has 2 successors
+    assert_eq(cfg.succ_counts[0], 2)
+    // Then has 1 successor
+    assert_eq(cfg.succ_counts[1], 1)
+    // Merge has 2 predecessors
+    assert_eq(cfg.pred_counts[3], 2)
+}
+
+// ============================================================
+// Test 8: Nested loops
+// ============================================================
+
+test "nested loops — both detected" {
+    // bb0 → bb1 (outer header)
+    // bb1 → branch(bb2, bb5)  -- outer cond
+    // bb2 → bb3 (inner header)
+    // bb3 → branch(bb4, bb1)  -- inner cond
+    // bb4 → bb3 (inner back edge)
+    // bb5 → return (exit)
+    var body = new_body("nested", TYPE_VOID)
+    body.blocks.push(mk_goto_block(0, "entry", 1))
+    body.blocks.push(mk_branch_block(1, "outer_hdr", 2, 5))
+    body.blocks.push(mk_goto_block(2, "outer_body", 3))
+    body.blocks.push(mk_branch_block(3, "inner_hdr", 4, 1))
+    body.blocks.push(mk_goto_block(4, "inner_body", 3))
+    body.blocks.push(mk_return_block(5, "exit"))
+
+    const cfg = analyze_cfg(&body)
+
+    // Outer loop header = bb1, inner loop header = bb3
+    assert(is_loop_header(&cfg, 1))
+    assert(is_loop_header(&cfg, 3))
+    assert(not is_loop_header(&cfg, 0))
+    assert(not is_loop_header(&cfg, 5))
+}
+
+// ============================================================
+// Test 9: RPO ordering
+// ============================================================
+
+test "rpo order covers reachable blocks" {
+    // bb0 → bb1 → bb2 → return
+    var body = new_body("rpo", TYPE_VOID)
+    body.blocks.push(mk_goto_block(0, "entry", 1))
+    body.blocks.push(mk_goto_block(1, "mid", 2))
+    body.blocks.push(mk_return_block(2, "exit"))
+
+    const cfg = analyze_cfg(&body)
+
+    // RPO should have all 3 blocks
+    assert_eq(cfg.rpo_order.len(), 3)
+    // Entry should be first in RPO
+    assert_eq(cfg.rpo_order[0], 0)
+}
+
+// ============================================================
+// Test 10: Switch terminator
+// ============================================================
+
+test "switch terminator — multiple successors" {
+    // bb0 → switch(bb1, bb2, bb3), bb3 is otherwise
+    var body = new_body("switch", TYPE_VOID)
+    var entry = new_block(0, "entry")
+    var targets = List<SwitchTargetMirTermKind>.new()
+    targets.push(SwitchTargetMirTermKind{ value: 0, block: 1 })
+    targets.push(SwitchTargetMirTermKind{ value: 1, block: 2 })
+    entry.terminator = MirTerminator{
+        kind: MirTermKind.Switch(SwitchMirTermKind{
+            discriminant: const_int(0, TYPE_I64),
+            targets: targets,
+            otherwise: 3,
+        }),
+    }
+    body.blocks.push(entry)
+    body.blocks.push(mk_return_block(1, "case0"))
+    body.blocks.push(mk_return_block(2, "case1"))
+    body.blocks.push(mk_return_block(3, "default"))
+
+    const cfg = analyze_cfg(&body)
+
+    // Entry should have 3 successors (otherwise + 2 targets)
+    assert_eq(cfg.succ_counts[0], 3)
+
+    // Each case block should have 1 predecessor (entry)
+    assert_eq(cfg.pred_counts[1], 1)
+    assert_eq(cfg.pred_counts[2], 1)
+    assert_eq(cfg.pred_counts[3], 1)
+}
+
+// ============================================================
+// Test 11: Dominator tree — chain
+// ============================================================
+
+test "linear chain — each block dominates all later" {
+    var body = new_body("chain", TYPE_VOID)
+    body.blocks.push(mk_goto_block(0, "b0", 1))
+    body.blocks.push(mk_goto_block(1, "b1", 2))
+    body.blocks.push(mk_goto_block(2, "b2", 3))
+    body.blocks.push(mk_return_block(3, "b3"))
+
+    const cfg = analyze_cfg(&body)
+
+    // In a linear chain, each block dominates all subsequent
+    assert(dominates(&cfg, 0, 3))
+    assert(dominates(&cfg, 1, 3))
+    assert(dominates(&cfg, 2, 3))
+    assert(not dominates(&cfg, 3, 2))
+    assert(not dominates(&cfg, 2, 1))
+}
+
+// ============================================================
+// Test 12: Loop blocks include all bodies
+// ============================================================
+
+test "loop body collection" {
+    // bb0 → bb1, bb1 → branch(bb2, bb3), bb2 → bb1, bb3 → return
+    var body = new_body("loopbody", TYPE_VOID)
+    body.blocks.push(mk_goto_block(0, "entry", 1))
+    body.blocks.push(mk_branch_block(1, "header", 2, 3))
+    body.blocks.push(mk_goto_block(2, "body", 1))
+    body.blocks.push(mk_return_block(3, "exit"))
+
+    const cfg = analyze_cfg(&body)
+    const lb = get_loop_blocks(&cfg, 1)
+
+    // Loop should not include entry or exit
+    var has_0 = false
+    var has_3 = false
+    for i in 0..lb.len() {
+        if lb[i] == 0 {
+            has_0 = true
+        }
+        if lb[i] == 3 {
+            has_3 = true
+        }
+    }
+    assert(not has_0)
+    assert(not has_3)
+}
+
+// ============================================================
+// Test 13: get_succs/get_preds out of bounds
+// ============================================================
+
+test "out of bounds query returns empty" {
+    var body = new_body("oob", TYPE_VOID)
+    body.blocks.push(mk_return_block(0, "entry"))
+
+    const cfg = analyze_cfg(&body)
+
+    const s = get_succs(&cfg, 99)
+    assert_eq(s.len(), 0)
+
+    const p = get_preds(&cfg, 99)
+    assert_eq(p.len(), 0)
+}
+
+// ============================================================
+// Test 14: Reachability with branch
+// ============================================================
+
+test "all diamond blocks reachable" {
+    var body = new_body("reach_dia", TYPE_VOID)
+    body.blocks.push(mk_branch_block(0, "entry", 1, 2))
+    body.blocks.push(mk_goto_block(1, "then", 3))
+    body.blocks.push(mk_goto_block(2, "else", 3))
+    body.blocks.push(mk_return_block(3, "merge"))
+
+    const cfg = analyze_cfg(&body)
+    assert(is_reachable(&cfg, 0))
+    assert(is_reachable(&cfg, 1))
+    assert(is_reachable(&cfg, 2))
+    assert(is_reachable(&cfg, 3))
+}
+
+// ============================================================
+// Test 15: No loop in straight-line code
+// ============================================================
+
+test "no loops in acyclic cfg" {
+    var body = new_body("acyclic", TYPE_VOID)
+    body.blocks.push(mk_branch_block(0, "entry", 1, 2))
+    body.blocks.push(mk_goto_block(1, "then", 3))
+    body.blocks.push(mk_goto_block(2, "else", 3))
+    body.blocks.push(mk_return_block(3, "merge"))
+
+    const cfg = analyze_cfg(&body)
+    assert_eq(cfg.loop_headers.len(), 0)
+}
