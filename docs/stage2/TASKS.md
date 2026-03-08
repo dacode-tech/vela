@@ -87,7 +87,7 @@
 ## M4 — LLVM C API Migration
 
 ### Stream A: FFI Foundation
-- [ ] `m4-ffi-core` — ffi/core.vl + ffi/types.vl — FFI type system + tests `[opus]`
+- [x] `m4-ffi-core` — ffi/core.vl + ffi/types.vl — FFI type system + tests `[opus]`
 - [ ] `m4-ffi-llvm-bind` — ffi/llvm_bind.vl — LLVM C API declarations (DEC-037 basic) `[gpt-5.4]`
 
 ### Stream B: Codegen Migration
