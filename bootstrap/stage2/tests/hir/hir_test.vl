@@ -1,0 +1,634 @@
+// tests/hir/hir_test.vl — Unit tests for HIR node definitions.
+// Exercises: node construction, type on every expression, binding IDs,
+//            helper constructors, pattern variants, and absence of sugar nodes.
+
+use token { Pos, TokenKind }
+use types { Type, PrimType, StructTypeInfo, FieldInfo, FuncTypeInfo, str_eq }
+use builtin {
+    types_equal,
+    TYPE_I32, TYPE_I64, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_VOID,
+}
+use hir {
+    HirFile, HirDecl, FnHirDecl, HirParam, StructHirDecl, HirFieldDecl,
+    EnumHirDecl, HirVariantDecl, ImplHirDecl, TraitHirDecl,
+    BlockHirExpr, HirStmt, ExprHirStmt, VarDeclHirStmt, ConstDeclHirStmt,
+    AssignHirStmt, ReturnHirStmt, LoopHirStmt, BreakHirStmt,
+    ContinueHirStmt, DeferHirStmt, ErrdeferHirStmt,
+    HirExpr, IdentHirExpr, IntLitHirExpr, FloatLitHirExpr,
+    StringLitHirExpr, BoolLitHirExpr, BinaryHirExpr, UnaryHirExpr,
+    CallHirExpr, FieldAccessHirExpr, IndexHirExpr,
+    StructLitHirExpr, HirFieldInit, ArrayLitHirExpr,
+    IfHirExpr, MatchHirExpr, HirMatchArm, ClosureHirExpr, HirCapture,
+    HirPattern, IdentHirPattern, VariantHirPattern,
+    LiteralHirPattern, WildcardHirPattern,
+    hir_int_lit, hir_float_lit, hir_bool_lit, hir_string_lit,
+    hir_ident, hir_block_empty,
+    hir_expr_type, hir_expr_pos, hir_pattern_pos,
+}
+
+fn eprintln(s: string) void
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+// ============================================================
+// HirFile construction
+// ============================================================
+
+fn test_hir_file() void {
+    const file = HirFile{ filename: "test.vl", decls: List<HirDecl>.new() }
+    assert_true(str_eq(file.filename, "test.vl"), "HirFile: filename")
+    assert_true(file.decls.len() == 0, "HirFile: empty decls")
+}
+
+// ============================================================
+// Declaration construction
+// ============================================================
+
+fn test_decl_fn() void {
+    const pos = Pos.unknown()
+    const body = hir_block_empty(pos)
+    const decl = FnHirDecl{
+        name: "add", id: 1, pos: pos, params: List<HirParam>.new(),
+        ret_type: TYPE_I32, body: body, is_pub: true,
+    }
+    assert_true(str_eq(decl.name, "add"), "FnHirDecl: name")
+    assert_true(decl.id == 1, "FnHirDecl: id")
+    assert_true(decl.is_pub, "FnHirDecl: is_pub")
+    assert_true(types_equal(&decl.ret_type, &TYPE_I32), "FnHirDecl: ret_type")
+}
+
+fn test_decl_struct() void {
+    const pos = Pos.unknown()
+    const decl = StructHirDecl{
+        name: "Point", pos: pos, fields: List<HirFieldDecl>.new(),
+        methods: List<FnHirDecl>.new(), is_pub: true,
+    }
+    assert_true(str_eq(decl.name, "Point"), "StructHirDecl: name")
+    assert_true(decl.is_pub, "StructHirDecl: is_pub")
+    assert_true(decl.fields.len() == 0, "StructHirDecl: fields empty")
+}
+
+fn test_decl_enum() void {
+    const pos = Pos.unknown()
+    const decl = EnumHirDecl{
+        name: "Color", pos: pos, variants: List<HirVariantDecl>.new(),
+        is_pub: false,
+    }
+    assert_true(str_eq(decl.name, "Color"), "EnumHirDecl: name")
+    assert_true(not decl.is_pub, "EnumHirDecl: not pub")
+}
+
+fn test_decl_impl() void {
+    const pos = Pos.unknown()
+    const decl = ImplHirDecl{
+        pos: pos, trait_name: Option<string>.Some("Display"),
+        type_name: "Point", methods: List<FnHirDecl>.new(),
+    }
+    assert_true(str_eq(decl.type_name, "Point"), "ImplHirDecl: type_name")
+    match decl.trait_name {
+        Option.Some(tn) => {
+            assert_true(str_eq(tn, "Display"), "ImplHirDecl: trait_name")
+        }
+        Option.None => {
+            assert_true(false, "ImplHirDecl: trait_name should be Some")
+        }
+    }
+}
+
+fn test_decl_trait() void {
+    const pos = Pos.unknown()
+    const decl = TraitHirDecl{
+        name: "Printable", pos: pos,
+        methods: List<FnHirDecl>.new(), is_pub: true,
+    }
+    assert_true(str_eq(decl.name, "Printable"), "TraitHirDecl: name")
+}
+
+fn test_param() void {
+    const pos = Pos.unknown()
+    const p = HirParam{ name: "x", id: 10, pos: pos, typ: TYPE_I32 }
+    assert_true(str_eq(p.name, "x"), "HirParam: name")
+    assert_true(p.id == 10, "HirParam: id")
+    assert_true(types_equal(&p.typ, &TYPE_I32), "HirParam: typ")
+}
+
+fn test_field_decl() void {
+    const pos = Pos.unknown()
+    const f = HirFieldDecl{ name: "value", pos: pos, typ: TYPE_F64 }
+    assert_true(str_eq(f.name, "value"), "HirFieldDecl: name")
+    assert_true(types_equal(&f.typ, &TYPE_F64), "HirFieldDecl: typ")
+}
+
+fn test_variant_decl() void {
+    const pos = Pos.unknown()
+    var types = List<Type>.new()
+    types.push(TYPE_I32)
+    const v = HirVariantDecl{ name: "Some", pos: pos, types: types }
+    assert_true(str_eq(v.name, "Some"), "HirVariantDecl: name")
+    assert_true(v.types.len() == 1, "HirVariantDecl: types len")
+}
+
+// ============================================================
+// Statement construction
+// ============================================================
+
+fn test_stmt_var_decl() void {
+    const pos = Pos.unknown()
+    const init = hir_int_lit(42, TYPE_I32, pos)
+    const stmt = VarDeclHirStmt{
+        name: "x", id: 20, pos: pos, typ: TYPE_I32,
+        init: Option<HirExpr>.Some(init),
+    }
+    assert_true(str_eq(stmt.name, "x"), "VarDeclHirStmt: name")
+    assert_true(stmt.id == 20, "VarDeclHirStmt: id")
+    assert_true(types_equal(&stmt.typ, &TYPE_I32), "VarDeclHirStmt: typ")
+}
+
+fn test_stmt_const_decl() void {
+    const pos = Pos.unknown()
+    const init = hir_string_lit("hello", pos)
+    const stmt = ConstDeclHirStmt{
+        name: "msg", id: 21, pos: pos, typ: TYPE_STRING, init: init,
+    }
+    assert_true(str_eq(stmt.name, "msg"), "ConstDeclHirStmt: name")
+    assert_true(types_equal(&stmt.typ, &TYPE_STRING), "ConstDeclHirStmt: typ")
+}
+
+fn test_stmt_assign() void {
+    const pos = Pos.unknown()
+    const target = hir_ident("x", 20, TYPE_I32, pos)
+    const value = hir_int_lit(99, TYPE_I32, pos)
+    const stmt = AssignHirStmt{ target: target, pos: pos, value: value }
+    assert_true(types_equal(&hir_expr_type(&stmt.value), &TYPE_I32), "AssignHirStmt: value type")
+}
+
+fn test_stmt_return() void {
+    const pos = Pos.unknown()
+    const val = hir_int_lit(0, TYPE_I32, pos)
+    const stmt = ReturnHirStmt{ pos: pos, value: Option<HirExpr>.Some(val) }
+    match stmt.value {
+        Option.Some(_) => { assert_true(true, "ReturnHirStmt: has value") }
+        Option.None => { assert_true(false, "ReturnHirStmt: should have value") }
+    }
+    const empty_ret = ReturnHirStmt{ pos: pos, value: Option<HirExpr>.None }
+    match empty_ret.value {
+        Option.Some(_) => { assert_true(false, "ReturnHirStmt: should be empty") }
+        Option.None => { assert_true(true, "ReturnHirStmt: no value") }
+    }
+}
+
+fn test_stmt_loop() void {
+    const pos = Pos.unknown()
+    const cond = hir_bool_lit(true, pos)
+    const body = hir_block_empty(pos)
+    const stmt = LoopHirStmt{ pos: pos, cond: Option<HirExpr>.Some(cond), body: body }
+    match stmt.cond {
+        Option.Some(_) => { assert_true(true, "LoopHirStmt: has cond") }
+        Option.None => { assert_true(false, "LoopHirStmt: should have cond") }
+    }
+}
+
+fn test_stmt_break_continue() void {
+    const pos = Pos.unknown()
+    const brk = BreakHirStmt{ pos: pos }
+    const cont = ContinueHirStmt{ pos: pos }
+    assert_true(brk.pos.line == 0, "BreakHirStmt: pos")
+    assert_true(cont.pos.line == 0, "ContinueHirStmt: pos")
+}
+
+fn test_stmt_defer() void {
+    const pos = Pos.unknown()
+    const body = hir_block_empty(pos)
+    const stmt = DeferHirStmt{ pos: pos, body: body }
+    assert_true(stmt.body.stmts.len() == 0, "DeferHirStmt: empty body")
+    const err_stmt = ErrdeferHirStmt{ pos: pos, body: hir_block_empty(pos) }
+    assert_true(err_stmt.body.stmts.len() == 0, "ErrdeferHirStmt: empty body")
+}
+
+// ============================================================
+// Expression construction — verify type carried on every variant
+// ============================================================
+
+fn test_expr_ident() void {
+    const pos = Pos.unknown()
+    const e = HirExpr.Ident(IdentHirExpr{ name: "x", id: 5, pos: pos, typ: TYPE_I32 })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_I32), "IdentHirExpr: type")
+}
+
+fn test_expr_int_lit() void {
+    const pos = Pos.unknown()
+    const e = HirExpr.IntLit(IntLitHirExpr{ value: 42, pos: pos, typ: TYPE_I64 })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_I64), "IntLitHirExpr: type")
+    match e {
+        HirExpr.IntLit(lit) => {
+            assert_true(lit.value == 42, "IntLitHirExpr: parsed value")
+        }
+        _ => { assert_true(false, "IntLitHirExpr: wrong variant") }
+    }
+}
+
+fn test_expr_float_lit() void {
+    const pos = Pos.unknown()
+    const e = HirExpr.FloatLit(FloatLitHirExpr{ value: 3.14, pos: pos, typ: TYPE_F64 })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_F64), "FloatLitHirExpr: type")
+}
+
+fn test_expr_string_lit() void {
+    const pos = Pos.unknown()
+    const inner = StringLitHirExpr{ value: "hello", pos: pos, typ: TYPE_STRING }
+    const e = HirExpr.StringLit(inner)
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_STRING), "StringLitHirExpr: type")
+}
+
+fn test_expr_bool_lit() void {
+    const pos = Pos.unknown()
+    const e = HirExpr.BoolLit(BoolLitHirExpr{ value: true, pos: pos, typ: TYPE_BOOL })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_BOOL), "BoolLitHirExpr: type")
+}
+
+fn test_expr_binary() void {
+    const pos = Pos.unknown()
+    const left = hir_int_lit(1, TYPE_I32, pos)
+    const right = hir_int_lit(2, TYPE_I32, pos)
+    const e = HirExpr.Binary(BinaryHirExpr{
+        left: left, op: TokenKind.Plus, pos: pos, right: right, typ: TYPE_I32,
+    })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_I32), "BinaryHirExpr: type")
+}
+
+fn test_expr_unary() void {
+    const pos = Pos.unknown()
+    const operand = hir_int_lit(5, TYPE_I32, pos)
+    const e = HirExpr.Unary(UnaryHirExpr{
+        op: TokenKind.Minus, pos: pos, operand: operand, typ: TYPE_I32,
+    })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_I32), "UnaryHirExpr: type")
+}
+
+fn test_expr_call() void {
+    const pos = Pos.unknown()
+    const func = hir_ident("add", 100, TYPE_I32, pos)
+    var args = List<HirExpr>.new()
+    args.push(hir_int_lit(1, TYPE_I32, pos))
+    args.push(hir_int_lit(2, TYPE_I32, pos))
+    const e = HirExpr.Call(CallHirExpr{ func: func, pos: pos, args: args, typ: TYPE_I32 })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_I32), "CallHirExpr: type")
+    match e {
+        HirExpr.Call(c) => { assert_true(c.args.len() == 2, "CallHirExpr: arg count") }
+        _ => { assert_true(false, "CallHirExpr: wrong variant") }
+    }
+}
+
+fn test_expr_field_access() void {
+    const pos = Pos.unknown()
+    const point_type = Type.Struct(StructTypeInfo{
+        name: "Point", fields: List<FieldInfo>.new(), type_params: List<string>.new(),
+    })
+    const obj = hir_ident("p", 30, point_type, pos)
+    const e = HirExpr.FieldAccess(FieldAccessHirExpr{
+        object: obj, field_name: "x", field_index: 0, pos: pos, typ: TYPE_F64,
+    })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_F64), "FieldAccessHirExpr: type")
+}
+
+fn test_expr_index() void {
+    const pos = Pos.unknown()
+    const arr = hir_ident("items", 40, TYPE_I32, pos)
+    const idx = hir_int_lit(0, TYPE_I64, pos)
+    const e = HirExpr.Index(IndexHirExpr{
+        object: arr, index: idx, pos: pos, typ: TYPE_I32,
+    })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_I32), "IndexHirExpr: type")
+}
+
+fn test_expr_struct_lit() void {
+    const pos = Pos.unknown()
+    const point_type = Type.Struct(StructTypeInfo{
+        name: "Point", fields: List<FieldInfo>.new(), type_params: List<string>.new(),
+    })
+    var fields = List<HirFieldInit>.new()
+    fields.push(HirFieldInit{ name: "x", pos: pos, value: hir_int_lit(10, TYPE_I32, pos) })
+    fields.push(HirFieldInit{ name: "y", pos: pos, value: hir_int_lit(20, TYPE_I32, pos) })
+    const e = HirExpr.StructLit(StructLitHirExpr{
+        name: "Point", pos: pos, fields: fields, typ: point_type,
+    })
+    match e {
+        HirExpr.StructLit(s) => { assert_true(s.fields.len() == 2, "StructLitHirExpr: field count") }
+        _ => { assert_true(false, "StructLitHirExpr: wrong variant") }
+    }
+}
+
+fn test_expr_array_lit() void {
+    const pos = Pos.unknown()
+    var elems = List<HirExpr>.new()
+    elems.push(hir_int_lit(1, TYPE_I32, pos))
+    elems.push(hir_int_lit(2, TYPE_I32, pos))
+    elems.push(hir_int_lit(3, TYPE_I32, pos))
+    const e = HirExpr.ArrayLit(ArrayLitHirExpr{ pos: pos, elems: elems, typ: TYPE_I32 })
+    match e {
+        HirExpr.ArrayLit(a) => { assert_true(a.elems.len() == 3, "ArrayLitHirExpr: elem count") }
+        _ => { assert_true(false, "ArrayLitHirExpr: wrong variant") }
+    }
+}
+
+fn test_expr_if() void {
+    const pos = Pos.unknown()
+    const cond = hir_bool_lit(true, pos)
+    const then_body = hir_block_empty(pos)
+    const e = HirExpr.If(IfHirExpr{
+        pos: pos, cond: cond, then_block: then_body,
+        else_branch: Option<HirExpr>.None, typ: TYPE_VOID,
+    })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_VOID), "IfHirExpr: void type")
+}
+
+fn test_expr_match() void {
+    const pos = Pos.unknown()
+    const subject = hir_ident("x", 50, TYPE_I32, pos)
+    var arms = List<HirMatchArm>.new()
+    const pat = HirPattern.Wildcard(WildcardHirPattern{ pos: pos })
+    const body = hir_int_lit(0, TYPE_I32, pos)
+    arms.push(HirMatchArm{ pattern: pat, pos: pos, body: body })
+    const e = HirExpr.Match(MatchHirExpr{
+        pos: pos, subject: subject, arms: arms, typ: TYPE_I32,
+    })
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_I32), "MatchHirExpr: type")
+}
+
+fn test_expr_block() void {
+    const pos = Pos.unknown()
+    const blk = hir_block_empty(pos)
+    const e = HirExpr.Block(blk)
+    assert_true(types_equal(&hir_expr_type(&e), &TYPE_VOID), "BlockHirExpr expr: void type")
+}
+
+fn test_expr_closure() void {
+    const pos = Pos.unknown()
+    var params = List<HirParam>.new()
+    params.push(HirParam{ name: "x", id: 60, pos: pos, typ: TYPE_I32 })
+    const body = hir_ident("x", 60, TYPE_I32, pos)
+    const fn_type = Type.Func(FuncTypeInfo{
+        name: "", params: List<Type>.new(), ret: TYPE_I32,
+        type_params: List<string>.new(), effects: List<string>.new(),
+    })
+    const e = HirExpr.Closure(ClosureHirExpr{
+        pos: pos, params: params, ret_type: TYPE_I32, body: body,
+        captures: List<HirCapture>.new(), typ: fn_type,
+    })
+    match e {
+        HirExpr.Closure(c) => {
+            assert_true(c.params.len() == 1, "ClosureHirExpr: param count")
+            assert_true(c.captures.len() == 0, "ClosureHirExpr: no captures")
+        }
+        _ => { assert_true(false, "ClosureHirExpr: wrong variant") }
+    }
+}
+
+// ============================================================
+// Type carried on every expression — exhaustive check
+// ============================================================
+
+fn test_all_exprs_carry_type() void {
+    const pos = Pos.unknown()
+
+    // Each expression variant is constructed and its type is extracted.
+    const e1 = hir_ident("a", 1, TYPE_I32, pos)
+    assert_true(types_equal(&hir_expr_type(&e1), &TYPE_I32), "type: ident")
+
+    const e2 = hir_int_lit(1, TYPE_I64, pos)
+    assert_true(types_equal(&hir_expr_type(&e2), &TYPE_I64), "type: int_lit")
+
+    const e3 = hir_float_lit(1.0, TYPE_F64, pos)
+    assert_true(types_equal(&hir_expr_type(&e3), &TYPE_F64), "type: float_lit")
+
+    const e4 = hir_bool_lit(false, pos)
+    assert_true(types_equal(&hir_expr_type(&e4), &TYPE_BOOL), "type: bool_lit")
+
+    const e5 = hir_string_lit("s", pos)
+    assert_true(types_equal(&hir_expr_type(&e5), &TYPE_STRING), "type: string_lit")
+
+    const e6 = HirExpr.Block(hir_block_empty(pos))
+    assert_true(types_equal(&hir_expr_type(&e6), &TYPE_VOID), "type: block")
+}
+
+// ============================================================
+// Binding IDs — unique assignment
+// ============================================================
+
+fn test_binding_ids() void {
+    const pos = Pos.unknown()
+    const a = hir_ident("a", 1, TYPE_I32, pos)
+    const b = hir_ident("b", 2, TYPE_I32, pos)
+    const c = hir_ident("c", 3, TYPE_I64, pos)
+
+    match a {
+        HirExpr.Ident(x) => { assert_true(x.id == 1, "binding id: a == 1") }
+        _ => {}
+    }
+    match b {
+        HirExpr.Ident(x) => { assert_true(x.id == 2, "binding id: b == 2") }
+        _ => {}
+    }
+    match c {
+        HirExpr.Ident(x) => { assert_true(x.id == 3, "binding id: c == 3") }
+        _ => {}
+    }
+
+    const p = HirParam{ name: "p", id: 100, pos: pos, typ: TYPE_I32 }
+    assert_true(p.id == 100, "binding id: param == 100")
+}
+
+// ============================================================
+// Helper constructors
+// ============================================================
+
+fn test_helpers() void {
+    const pos = Pos.new("test.vl", 10, 5, 100)
+
+    const i = hir_int_lit(42, TYPE_I32, pos)
+    assert_true(types_equal(&hir_expr_type(&i), &TYPE_I32), "helper: int_lit type")
+    assert_true(hir_expr_pos(&i).line == 10, "helper: int_lit pos")
+
+    const f = hir_float_lit(2.718, TYPE_F64, pos)
+    assert_true(types_equal(&hir_expr_type(&f), &TYPE_F64), "helper: float_lit type")
+
+    const b = hir_bool_lit(true, pos)
+    assert_true(types_equal(&hir_expr_type(&b), &TYPE_BOOL), "helper: bool_lit type")
+
+    const s = hir_string_lit("hello", pos)
+    assert_true(types_equal(&hir_expr_type(&s), &TYPE_STRING), "helper: string_lit type")
+
+    const id = hir_ident("x", 99, TYPE_I64, pos)
+    assert_true(types_equal(&hir_expr_type(&id), &TYPE_I64), "helper: ident type")
+    assert_true(hir_expr_pos(&id).line == 10, "helper: ident pos")
+
+    const blk = hir_block_empty(pos)
+    assert_true(blk.stmts.len() == 0, "helper: block_empty stmts")
+    assert_true(types_equal(&blk.typ, &TYPE_VOID), "helper: block_empty type")
+}
+
+// ============================================================
+// No syntactic sugar nodes — HIR has no Propagate, Fallback, Spread, Range
+//
+// This is verified by the enum definition itself: HirExpr only has the
+// 16 desugared variants listed above. Attempting to construct
+// HirExpr.Propagate or HirExpr.Range would be a compile error.
+// We verify the desugared alternatives exist instead.
+// ============================================================
+
+fn test_no_sugar_nodes() void {
+    const pos = Pos.unknown()
+
+    // ?? (Propagate) is desugared to match on Result → HirExpr.Match exists
+    const match_expr = HirExpr.Match(MatchHirExpr{
+        pos: pos, subject: hir_ident("r", 70, TYPE_I32, pos),
+        arms: List<HirMatchArm>.new(), typ: TYPE_I32,
+    })
+    assert_true(types_equal(&hir_expr_type(&match_expr), &TYPE_I32), "desugar: match (for ??)")
+
+    // for..in is desugared to LoopHirStmt
+    const loop_stmt = LoopHirStmt{
+        pos: pos, cond: Option<HirExpr>.Some(hir_bool_lit(true, pos)),
+        body: hir_block_empty(pos),
+    }
+    assert_true(loop_stmt.body.stmts.len() == 0, "desugar: loop (for..in)")
+
+    // compound assign (+=) is desugared to simple assign
+    const assign = AssignHirStmt{
+        target: hir_ident("x", 71, TYPE_I32, pos), pos: pos,
+        value: hir_int_lit(1, TYPE_I32, pos),
+    }
+    assert_true(types_equal(&hir_expr_type(&assign.value), &TYPE_I32), "desugar: assign (for +=)")
+}
+
+// ============================================================
+// Pattern construction
+// ============================================================
+
+fn test_patterns() void {
+    const pos = Pos.unknown()
+
+    // Ident pattern
+    const p1 = HirPattern.Ident(IdentHirPattern{ name: "x", id: 80, pos: pos })
+    match p1 {
+        HirPattern.Ident(pi) => {
+            assert_true(str_eq(pi.name, "x"), "pattern: ident name")
+            assert_true(pi.id == 80, "pattern: ident id")
+        }
+        _ => { assert_true(false, "pattern: expected ident") }
+    }
+
+    // Variant pattern
+    const inner = List<HirPattern>.new()
+    const p2 = HirPattern.Variant(VariantHirPattern{
+        enum_name: "Option", variant_name: "Some", pos: pos, inner: inner,
+    })
+    match p2 {
+        HirPattern.Variant(pv) => {
+            assert_true(str_eq(pv.enum_name, "Option"), "pattern: variant enum")
+            assert_true(str_eq(pv.variant_name, "Some"), "pattern: variant name")
+        }
+        _ => { assert_true(false, "pattern: expected variant") }
+    }
+
+    // Literal pattern
+    const lit_expr = hir_int_lit(42, TYPE_I32, pos)
+    const p3 = HirPattern.Literal(LiteralHirPattern{ expr: lit_expr, pos: pos })
+    assert_true(hir_pattern_pos(&p3).line == 0, "pattern: literal pos")
+
+    // Wildcard pattern
+    const p4 = HirPattern.Wildcard(WildcardHirPattern{ pos: pos })
+    assert_true(hir_pattern_pos(&p4).line == 0, "pattern: wildcard pos")
+}
+
+// ============================================================
+// HirExpr pos accessor
+// ============================================================
+
+fn test_expr_pos() void {
+    const pos = Pos.new("src.vl", 42, 10, 500)
+    const e = hir_int_lit(7, TYPE_I32, pos)
+    const got = hir_expr_pos(&e)
+    assert_true(got.line == 42, "expr_pos: line")
+    assert_true(got.col == 10, "expr_pos: col")
+}
+
+// ============================================================
+// BlockHirExpr with result expression
+// ============================================================
+
+fn test_block_with_result() void {
+    const pos = Pos.unknown()
+    const result = hir_int_lit(99, TYPE_I32, pos)
+    const blk = BlockHirExpr{
+        pos: pos, stmts: List<HirStmt>.new(),
+        result: Option<HirExpr>.Some(result), typ: TYPE_I32,
+    }
+    assert_true(types_equal(&blk.typ, &TYPE_I32), "block result: type")
+    match blk.result {
+        Option.Some(_) => { assert_true(true, "block result: has result") }
+        Option.None => { assert_true(false, "block result: should have result") }
+    }
+}
+
+// ============================================================
+// Capture info for closures
+// ============================================================
+
+fn test_capture() void {
+    const cap = HirCapture{ name: "outer_x", id: 200, typ: TYPE_I32, by_ref: true }
+    assert_true(str_eq(cap.name, "outer_x"), "capture: name")
+    assert_true(cap.id == 200, "capture: id")
+    assert_true(cap.by_ref, "capture: by_ref")
+    assert_true(types_equal(&cap.typ, &TYPE_I32), "capture: type")
+}
+
+// ============================================================
+// Entry point
+// ============================================================
+
+fn main() void {
+    test_hir_file()
+    test_decl_fn()
+    test_decl_struct()
+    test_decl_enum()
+    test_decl_impl()
+    test_decl_trait()
+    test_param()
+    test_field_decl()
+    test_variant_decl()
+    test_stmt_var_decl()
+    test_stmt_const_decl()
+    test_stmt_assign()
+    test_stmt_return()
+    test_stmt_loop()
+    test_stmt_break_continue()
+    test_stmt_defer()
+    test_expr_ident()
+    test_expr_int_lit()
+    test_expr_float_lit()
+    test_expr_string_lit()
+    test_expr_bool_lit()
+    test_expr_binary()
+    test_expr_unary()
+    test_expr_call()
+    test_expr_field_access()
+    test_expr_index()
+    test_expr_struct_lit()
+    test_expr_array_lit()
+    test_expr_if()
+    test_expr_match()
+    test_expr_block()
+    test_expr_closure()
+    test_all_exprs_carry_type()
+    test_binding_ids()
+    test_helpers()
+    test_no_sugar_nodes()
+    test_patterns()
+    test_expr_pos()
+    test_block_with_result()
+    test_capture()
+}

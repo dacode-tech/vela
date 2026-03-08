@@ -79,6 +79,8 @@ STAGE2_SOURCES=(
     "checker/narrowing"
     "checker/secret"
     "checker/encoding"
+    "hir/hir"
+    "mir/mir"
     "codegen/codegen"
     "main"
 )
