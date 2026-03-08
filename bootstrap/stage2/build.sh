@@ -84,6 +84,8 @@ STAGE2_SOURCES=(
     "hir/lower_expr"
     "hir/desugar"
     "mir/mir"
+    "mir/builder"
+    "mir/builder_expr"
     "codegen/codegen"
     "main"
 )

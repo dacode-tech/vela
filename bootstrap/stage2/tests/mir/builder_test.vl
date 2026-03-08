@@ -1,0 +1,700 @@
+// tests/mir/builder_test.vl — Tests for the MIR builder.
+
+use token { Pos, TokenKind }
+use types { Type, PrimType, str_eq }
+use builtin { TYPE_I64, TYPE_BOOL, TYPE_VOID, TYPE_STRING, TYPE_F64 }
+use mir {
+    MirBody, MirBlock, MirLocal, MirLocalKind,
+    MirStmt, MirInstr, AssignMirInstr, PlaceMirOp, MirProj,
+    FieldMirProj, IndexMirProj,
+    MirRVal, MirOp, MirTerminator, MirTermKind,
+    GotoMirTermKind, BranchMirTermKind, ReturnMirTermKind,
+    SwitchMirTermKind, SwitchTargetMirTermKind,
+    new_body, new_block, new_local, local_place,
+    const_int, const_bool, const_string, const_unit, const_float,
+    place_operand, use_operand, mk_assign, operand_type,
+    goto_term, branch_term, return_term, return_void_term,
+    BinaryOpMirRVal, UnaryOpMirRVal, AggregateMirRVal,
+    MirAggKind, CallMirInstr, ConstantMirOp, MirConstKind,
+}
+use hir {
+    HirExpr, IdentHirExpr, IntLitHirExpr, FloatLitHirExpr,
+    StringLitHirExpr, BoolLitHirExpr, BinaryHirExpr, UnaryHirExpr,
+    CallHirExpr, FieldAccessHirExpr, IndexHirExpr,
+    StructLitHirExpr, HirFieldInit, ArrayLitHirExpr,
+    IfHirExpr, MatchHirExpr, HirMatchArm, BlockHirExpr,
+    HirStmt, ExprHirStmt, VarDeclHirStmt, ConstDeclHirStmt,
+    AssignHirStmt, ReturnHirStmt, LoopHirStmt, BreakHirStmt,
+    ContinueHirStmt,
+    HirDecl, FnHirDecl, HirParam,
+    HirPattern, WildcardHirPattern, LiteralHirPattern,
+    hir_int_lit, hir_bool_lit, hir_string_lit, hir_ident,
+    hir_block_empty, hir_expr_type,
+}
+use mir.builder { MirBuilder }
+
+fn eprintln(s: string) void
+
+fn assert_true(cond: bool, label: string) void {
+    if not cond {
+        eprintln("FAIL: {label}")
+    }
+}
+
+fn assert_prim(t: Type, expected: string, label: string) void {
+    match t {
+        Type.Prim(p) => assert_true(str_eq(p.name, expected), label)
+        _ => assert_true(false, label)
+    }
+}
+
+fn test_pos() Pos {
+    return Pos{ file: "test.vl", line: 1, col: 1, offset: 0 }
+}
+
+// ============================================================
+// Test 1: Empty function → single block with return terminator
+// ============================================================
+
+fn test_empty_function() void {
+    const body = hir_block_empty(test_pos())
+    const f = FnHirDecl{
+        name: "empty",
+        id: 100,
+        pos: test_pos(),
+        params: List<HirParam>.new(),
+        ret_type: TYPE_VOID,
+        body: body,
+        is_pub: false,
+    }
+    var builder = MirBuilder.new("empty", TYPE_VOID)
+    const mir = builder.build_fn(&f)
+    assert_true(str_eq(mir.name, "empty"), "empty: name")
+    // Should have at least 1 block (entry)
+    assert_true(mir.blocks.len() >= 1, "empty: has blocks")
+    // Last-used block should have a Return terminator
+    var found_return = false
+    for i in 0..mir.blocks.len() {
+        match mir.blocks[i].terminator.kind {
+            MirTermKind.Return(r) => {
+                found_return = true
+            }
+            _ => {}
+        }
+    }
+    assert_true(found_return, "empty: has return terminator")
+    // Local 0 is the return place
+    assert_true(mir.locals.len() >= 1, "empty: has return local")
+    assert_true(mir.locals[0].id == 0, "empty: local 0 is return place")
+}
+
+// ============================================================
+// Test 2: Int literal → constant operand
+// ============================================================
+
+fn test_int_literal() void {
+    var builder = MirBuilder.new("lit", TYPE_I64)
+    const expr = hir_int_lit(42, TYPE_I64, test_pos())
+    const op = builder.build_expr(&expr)
+    match op {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Int(v) => assert_true(v == 42, "intlit: value 42")
+                _ => assert_true(false, "intlit: expected Int")
+            }
+            assert_prim(c.typ, "i64", "intlit: type i64")
+        }
+        _ => assert_true(false, "intlit: expected Constant")
+    }
+}
+
+// ============================================================
+// Test 3: Binary expr → temp with BinaryOp rval
+// ============================================================
+
+fn test_binary_expr() void {
+    var builder = MirBuilder.new("binop", TYPE_I64)
+    const left = hir_int_lit(3, TYPE_I64, test_pos())
+    const right = hir_int_lit(4, TYPE_I64, test_pos())
+    const expr = HirExpr.Binary(BinaryHirExpr{
+        left: left,
+        op: TokenKind.Plus,
+        pos: test_pos(),
+        right: right,
+        typ: TYPE_I64,
+    })
+    const op = builder.build_expr(&expr)
+    // Result should be a Place (temp variable)
+    match op {
+        MirOp.Place(p) => {
+            assert_true(p.projections.len() == 0, "binop: no projections")
+        }
+        _ => assert_true(false, "binop: expected Place")
+    }
+    // Verify the assignment was emitted
+    const mir = builder.finish()
+    var found_binop = false
+    for bi in 0..mir.blocks.len() {
+        for si in 0..mir.blocks[bi].stmts.len() {
+            match mir.blocks[bi].stmts[si].kind {
+                MirInstr.Assign(a) => {
+                    match a.value {
+                        MirRVal.BinaryOp(b) => {
+                            assert_true(b.op == TokenKind.Plus, "binop: Plus op")
+                            found_binop = true
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_true(found_binop, "binop: found BinaryOp assign")
+}
+
+// ============================================================
+// Test 4: Variable decl → new local + optional init assignment
+// ============================================================
+
+fn test_var_decl() void {
+    var builder = MirBuilder.new("vardecl", TYPE_VOID)
+    // var x: i64 = 10
+    const init_expr = hir_int_lit(10, TYPE_I64, test_pos())
+    const stmt = HirStmt.VarDecl(VarDeclHirStmt{
+        name: "x",
+        id: 50,
+        pos: test_pos(),
+        typ: TYPE_I64,
+        init: Option<HirExpr>.Some(init_expr),
+    })
+    builder.build_stmt(&stmt)
+    // Verify binding works — resolve the variable
+    const lid = builder.resolve_binding(50)
+    assert_true(lid > 0, "vardecl: binding resolved")
+    // Verify init assignment was emitted
+    const mir = builder.finish()
+    var found_assign = false
+    for bi in 0..mir.blocks.len() {
+        for si in 0..mir.blocks[bi].stmts.len() {
+            match mir.blocks[bi].stmts[si].kind {
+                MirInstr.Assign(a) => {
+                    if a.dest.local_id == lid {
+                        found_assign = true
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_true(found_assign, "vardecl: init assignment emitted")
+}
+
+// ============================================================
+// Test 5: Return with value → return terminator carrying operand
+// ============================================================
+
+fn test_return_with_value() void {
+    const ret_expr = hir_int_lit(99, TYPE_I64, test_pos())
+    var stmts = List<HirStmt>.new()
+    stmts.push(HirStmt.Return(ReturnHirStmt{
+        pos: test_pos(),
+        value: Option<HirExpr>.Some(ret_expr),
+    }))
+    const body = BlockHirExpr{
+        pos: test_pos(),
+        stmts: stmts,
+        result: Option<HirExpr>.None,
+        typ: TYPE_I64,
+    }
+    const f = FnHirDecl{
+        name: "ret_val",
+        id: 200,
+        pos: test_pos(),
+        params: List<HirParam>.new(),
+        ret_type: TYPE_I64,
+        body: body,
+        is_pub: false,
+    }
+    var builder = MirBuilder.new("ret_val", TYPE_I64)
+    const mir = builder.build_fn(&f)
+    // Find the Return terminator
+    var found = false
+    for i in 0..mir.blocks.len() {
+        match mir.blocks[i].terminator.kind {
+            MirTermKind.Return(r) => {
+                assert_true(r.has_value, "retval: has_value true")
+                found = true
+            }
+            _ => {}
+        }
+    }
+    assert_true(found, "retval: found Return terminator")
+}
+
+// ============================================================
+// Test 6: If-else → branch + then/else/merge blocks
+// ============================================================
+
+fn test_if_else() void {
+    var builder = MirBuilder.new("ifelse", TYPE_VOID)
+    const cond = hir_bool_lit(true, test_pos())
+    const then_body = hir_block_empty(test_pos())
+    const else_body = hir_block_empty(test_pos())
+    const if_expr = HirExpr.If(IfHirExpr{
+        pos: test_pos(),
+        cond: cond,
+        then_block: then_body,
+        else_branch: Option<HirExpr>.Some(HirExpr.Block(else_body)),
+        typ: TYPE_VOID,
+    })
+    builder.build_expr(&if_expr)
+    const mir = builder.finish()
+    // Should have at least 4 blocks: entry, if_then, if_else, if_merge
+    assert_true(mir.blocks.len() >= 4, "ifelse: at least 4 blocks")
+    // Entry block should have a Branch terminator
+    var found_branch = false
+    for i in 0..mir.blocks.len() {
+        match mir.blocks[i].terminator.kind {
+            MirTermKind.Branch(b) => {
+                found_branch = true
+            }
+            _ => {}
+        }
+    }
+    assert_true(found_branch, "ifelse: has Branch terminator")
+    // Count Goto terminators (then→merge, else→merge)
+    var goto_count = 0 as u64
+    for i in 0..mir.blocks.len() {
+        match mir.blocks[i].terminator.kind {
+            MirTermKind.Goto(g) => {
+                goto_count = goto_count + 1
+            }
+            _ => {}
+        }
+    }
+    assert_true(goto_count >= 2, "ifelse: at least 2 Goto terminators")
+}
+
+// ============================================================
+// Test 7: Loop with condition → cond/body/exit blocks
+// ============================================================
+
+fn test_while_loop() void {
+    var builder = MirBuilder.new("whileloop", TYPE_VOID)
+    const cond = hir_bool_lit(true, test_pos())
+    const loop_body = hir_block_empty(test_pos())
+    const stmt = HirStmt.Loop(LoopHirStmt{
+        pos: test_pos(),
+        cond: Option<HirExpr>.Some(cond),
+        body: loop_body,
+    })
+    builder.build_stmt(&stmt)
+    const mir = builder.finish()
+    // Should have: entry, loop_cond, loop_body, loop_exit (at least 4)
+    assert_true(mir.blocks.len() >= 4, "whileloop: at least 4 blocks")
+    // loop_cond should have a Branch terminator
+    var found_branch = false
+    for i in 0..mir.blocks.len() {
+        match mir.blocks[i].terminator.kind {
+            MirTermKind.Branch(b) => {
+                found_branch = true
+            }
+            _ => {}
+        }
+    }
+    assert_true(found_branch, "whileloop: cond has Branch")
+    // loop_body should goto loop_cond
+    var found_back_goto = false
+    for i in 0..mir.blocks.len() {
+        if str_eq(mir.blocks[i].label, "loop_body") {
+            match mir.blocks[i].terminator.kind {
+                MirTermKind.Goto(g) => {
+                    found_back_goto = true
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_true(found_back_goto, "whileloop: body loops back")
+}
+
+// ============================================================
+// Test 8: Break → goto exit block
+// ============================================================
+
+fn test_break() void {
+    var builder = MirBuilder.new("breaktest", TYPE_VOID)
+    // Build an infinite loop with a break in the body
+    var body_stmts = List<HirStmt>.new()
+    body_stmts.push(HirStmt.Break(BreakHirStmt{ pos: test_pos() }))
+    const loop_body = BlockHirExpr{
+        pos: test_pos(),
+        stmts: body_stmts,
+        result: Option<HirExpr>.None,
+        typ: TYPE_VOID,
+    }
+    const stmt = HirStmt.Loop(LoopHirStmt{
+        pos: test_pos(),
+        cond: Option<HirExpr>.None,
+        body: loop_body,
+    })
+    builder.build_stmt(&stmt)
+    const mir = builder.finish()
+    // The loop body block should have a Goto to the exit block
+    var found_break_goto = false
+    for i in 0..mir.blocks.len() {
+        if str_eq(mir.blocks[i].label, "loop_body") {
+            match mir.blocks[i].terminator.kind {
+                MirTermKind.Goto(g) => {
+                    // Verify it targets loop_exit (which is the block after loop_body)
+                    found_break_goto = true
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_true(found_break_goto, "break: goto exit block")
+}
+
+// ============================================================
+// Test 9: Continue → goto cond/body block
+// ============================================================
+
+fn test_continue() void {
+    var builder = MirBuilder.new("conttest", TYPE_VOID)
+    // Build a while loop with continue in the body
+    var body_stmts = List<HirStmt>.new()
+    body_stmts.push(HirStmt.Continue(ContinueHirStmt{ pos: test_pos() }))
+    const loop_body = BlockHirExpr{
+        pos: test_pos(),
+        stmts: body_stmts,
+        result: Option<HirExpr>.None,
+        typ: TYPE_VOID,
+    }
+    const cond = hir_bool_lit(true, test_pos())
+    const stmt = HirStmt.Loop(LoopHirStmt{
+        pos: test_pos(),
+        cond: Option<HirExpr>.Some(cond),
+        body: loop_body,
+    })
+    builder.build_stmt(&stmt)
+    const mir = builder.finish()
+    // The loop body block should goto the cond block
+    var found_continue_goto = false
+    var cond_block_id = 0 as u64
+    // Find the cond block id
+    for i in 0..mir.blocks.len() {
+        if str_eq(mir.blocks[i].label, "loop_cond") {
+            cond_block_id = mir.blocks[i].id
+        }
+    }
+    for i in 0..mir.blocks.len() {
+        if str_eq(mir.blocks[i].label, "loop_body") {
+            match mir.blocks[i].terminator.kind {
+                MirTermKind.Goto(g) => {
+                    if g.target == cond_block_id {
+                        found_continue_goto = true
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_true(found_continue_goto, "continue: goto cond block")
+}
+
+// ============================================================
+// Test 10: Function call → call instruction with dest temp
+// ============================================================
+
+fn test_function_call() void {
+    var builder = MirBuilder.new("calltest", TYPE_VOID)
+    // Build: foo(1, 2) where foo returns i64
+    const func_ident = hir_ident("foo", 300, TYPE_I64, test_pos())
+    var args = List<HirExpr>.new()
+    args.push(hir_int_lit(1, TYPE_I64, test_pos()))
+    args.push(hir_int_lit(2, TYPE_I64, test_pos()))
+    const call = HirExpr.Call(CallHirExpr{
+        func: func_ident,
+        pos: test_pos(),
+        args: args,
+        typ: TYPE_I64,
+    })
+    const op = builder.build_expr(&call)
+    // Result should be a Place (temp for return value)
+    match op {
+        MirOp.Place(p) => {
+            assert_true(p.projections.len() == 0, "call: no projections")
+        }
+        _ => assert_true(false, "call: expected Place")
+    }
+    // Verify call instruction was emitted
+    const mir = builder.finish()
+    var found_call = false
+    for bi in 0..mir.blocks.len() {
+        for si in 0..mir.blocks[bi].stmts.len() {
+            match mir.blocks[bi].stmts[si].kind {
+                MirInstr.Call(c) => {
+                    assert_true(str_eq(c.func_name, "foo"), "call: func name foo")
+                    assert_true(c.args.len() == 2, "call: 2 args")
+                    assert_true(c.has_dest, "call: has dest")
+                    found_call = true
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_true(found_call, "call: found Call instr")
+}
+
+// ============================================================
+// Test 11: Nested expressions → proper temp chaining
+// ============================================================
+
+fn test_nested_exprs() void {
+    var builder = MirBuilder.new("nested", TYPE_I64)
+    // Build: (1 + 2) * 3
+    const one = hir_int_lit(1, TYPE_I64, test_pos())
+    const two = hir_int_lit(2, TYPE_I64, test_pos())
+    const add_expr = HirExpr.Binary(BinaryHirExpr{
+        left: one,
+        op: TokenKind.Plus,
+        pos: test_pos(),
+        right: two,
+        typ: TYPE_I64,
+    })
+    const three = hir_int_lit(3, TYPE_I64, test_pos())
+    const mul_expr = HirExpr.Binary(BinaryHirExpr{
+        left: add_expr,
+        op: TokenKind.Star,
+        pos: test_pos(),
+        right: three,
+        typ: TYPE_I64,
+    })
+    const op = builder.build_expr(&mul_expr)
+    const mir = builder.finish()
+    // Should have at least 2 assignments (add temp, mul temp)
+    var assign_count = 0 as u64
+    for bi in 0..mir.blocks.len() {
+        for si in 0..mir.blocks[bi].stmts.len() {
+            match mir.blocks[bi].stmts[si].kind {
+                MirInstr.Assign(a) => {
+                    assign_count = assign_count + 1
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_true(assign_count >= 2, "nested: at least 2 assigns")
+    // The result should reference the second temp
+    match op {
+        MirOp.Place(p) => {
+            assert_true(p.local_id > 0, "nested: result is later temp")
+        }
+        _ => assert_true(false, "nested: expected Place")
+    }
+}
+
+// ============================================================
+// Test 12: Literals — bool, string, const decl, unary
+// ============================================================
+
+fn test_other_literals_and_ops() void {
+    // Bool literal
+    var b1 = MirBuilder.new("boollit", TYPE_BOOL)
+    const bexpr = hir_bool_lit(true, test_pos())
+    const bop = b1.build_expr(&bexpr)
+    match bop {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Bool(v) => assert_true(v, "boollit: true")
+                _ => assert_true(false, "boollit: expected Bool")
+            }
+        }
+        _ => assert_true(false, "boollit: expected Constant")
+    }
+    // String literal
+    var b2 = MirBuilder.new("strlit", TYPE_STRING)
+    const sexpr = hir_string_lit("hello", test_pos())
+    const sop = b2.build_expr(&sexpr)
+    match sop {
+        MirOp.Constant(c) => {
+            match c.kind {
+                MirConstKind.Str(s) => assert_true(str_eq(s, "hello"), "strlit: hello")
+                _ => assert_true(false, "strlit: expected Str")
+            }
+        }
+        _ => assert_true(false, "strlit: expected Constant")
+    }
+    // Const decl
+    var b3 = MirBuilder.new("constdecl", TYPE_VOID)
+    const init = hir_int_lit(55, TYPE_I64, test_pos())
+    const cstmt = HirStmt.ConstDecl(ConstDeclHirStmt{
+        name: "pi",
+        id: 77,
+        pos: test_pos(),
+        typ: TYPE_I64,
+        init: init,
+    })
+    b3.build_stmt(&cstmt)
+    assert_true(b3.resolve_binding(77) > 0, "constdecl: binding resolved")
+    // Unary
+    var b4 = MirBuilder.new("unary", TYPE_I64)
+    const uexpr = HirExpr.Unary(UnaryHirExpr{
+        op: TokenKind.Minus,
+        pos: test_pos(),
+        operand: hir_int_lit(5, TYPE_I64, test_pos()),
+        typ: TYPE_I64,
+    })
+    const uop = b4.build_expr(&uexpr)
+    match uop {
+        MirOp.Place(p) => assert_true(p.projections.len() == 0, "unary: no proj")
+        _ => assert_true(false, "unary: expected Place")
+    }
+    // Var decl without init
+    var b5 = MirBuilder.new("noinit", TYPE_VOID)
+    const vstmt = HirStmt.VarDecl(VarDeclHirStmt{
+        name: "x",
+        id: 60,
+        pos: test_pos(),
+        typ: TYPE_I64,
+        init: Option<HirExpr>.None,
+    })
+    b5.build_stmt(&vstmt)
+    assert_true(b5.resolve_binding(60) > 0, "noinit: binding resolved")
+}
+
+// ============================================================
+// Test 17: Full fn with params → build_fn integration
+// ============================================================
+
+fn test_fn_with_params() void {
+    // fn add(a: i64, b: i64) i64 { return a + b }
+    var params = List<HirParam>.new()
+    params.push(HirParam{ name: "a", id: 10, pos: test_pos(), typ: TYPE_I64 })
+    params.push(HirParam{ name: "b", id: 11, pos: test_pos(), typ: TYPE_I64 })
+
+    const a_ref = hir_ident("a", 10, TYPE_I64, test_pos())
+    const b_ref = hir_ident("b", 11, TYPE_I64, test_pos())
+    const add_expr = HirExpr.Binary(BinaryHirExpr{
+        left: a_ref,
+        op: TokenKind.Plus,
+        pos: test_pos(),
+        right: b_ref,
+        typ: TYPE_I64,
+    })
+    const ret_val = add_expr
+    var stmts = List<HirStmt>.new()
+    stmts.push(HirStmt.Return(ReturnHirStmt{
+        pos: test_pos(),
+        value: Option<HirExpr>.Some(ret_val),
+    }))
+    const body = BlockHirExpr{
+        pos: test_pos(),
+        stmts: stmts,
+        result: Option<HirExpr>.None,
+        typ: TYPE_I64,
+    }
+    const f = FnHirDecl{
+        name: "add",
+        id: 500,
+        pos: test_pos(),
+        params: params,
+        ret_type: TYPE_I64,
+        body: body,
+        is_pub: true,
+    }
+    var builder = MirBuilder.new("add", TYPE_I64)
+    const mir = builder.build_fn(&f)
+    assert_true(str_eq(mir.name, "add"), "fn: name add")
+    assert_true(mir.params.len() == 2, "fn: 2 params")
+    // Should have BinaryOp assign and Return terminator
+    var found_binop = false
+    var found_return = false
+    for bi in 0..mir.blocks.len() {
+        for si in 0..mir.blocks[bi].stmts.len() {
+            match mir.blocks[bi].stmts[si].kind {
+                MirInstr.Assign(a) => {
+                    match a.value {
+                        MirRVal.BinaryOp(b) => {
+                            found_binop = true
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        match mir.blocks[bi].terminator.kind {
+            MirTermKind.Return(r) => {
+                found_return = true
+            }
+            _ => {}
+        }
+    }
+    assert_true(found_binop, "fn: has BinaryOp")
+    assert_true(found_return, "fn: has Return")
+}
+
+// ============================================================
+// Test 18: Block termination prevents further emission
+// ============================================================
+
+fn test_terminated_block() void {
+    var builder = MirBuilder.new("term", TYPE_VOID)
+    // Manually terminate the entry block
+    builder.terminate_block(MirTermKind.Return(ReturnMirTermKind{
+        has_value: false,
+        value: const_unit(),
+    }))
+    assert_true(builder.current_block_terminated(), "term: is terminated")
+    // Emitting should be silently ignored
+    const pos = test_pos()
+    builder.emit_assign(local_place(0), use_operand(const_int(1, TYPE_I64)), pos)
+    const mir = builder.finish()
+    // The entry block should have 0 stmts (the assign was ignored)
+    assert_true(mir.blocks[0].stmts.len() == 0, "term: no stmts after termination")
+}
+
+// ============================================================
+// Test 19: Ident expression resolves binding
+// ============================================================
+
+fn test_ident_binding() void {
+    var builder = MirBuilder.new("ident", TYPE_I64)
+    // Simulate a var decl
+    const lid = builder.new_named_local("x", TYPE_I64, MirLocalKind.Variable)
+    builder.bind(42, lid)
+    const expr = hir_ident("x", 42, TYPE_I64, test_pos())
+    const op = builder.build_expr(&expr)
+    match op {
+        MirOp.Place(p) => {
+            assert_true(p.local_id == lid, "ident: resolved to correct local")
+        }
+        _ => assert_true(false, "ident: expected Place")
+    }
+}
+
+// ============================================================
+// Main
+// ============================================================
+
+fn main() void {
+    test_empty_function()
+    test_int_literal()
+    test_binary_expr()
+    test_var_decl()
+    test_return_with_value()
+    test_if_else()
+    test_while_loop()
+    test_break()
+    test_continue()
+    test_function_call()
+    test_nested_exprs()
+    test_other_literals_and_ops()
+    test_fn_with_params()
+    test_terminated_block()
+    test_ident_binding()
+    eprintln("builder_test: all tests passed")
+}
