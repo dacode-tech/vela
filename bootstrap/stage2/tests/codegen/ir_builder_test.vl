@@ -1,0 +1,172 @@
+// tests/codegen/ir_builder_test.vl -- Structural tests for IR builder
+//
+// Tests verify struct layout, predicate constants, and method signatures.
+// Actual LLVM instruction building is not tested (no LLVM lib linked).
+
+use codegen.ir_builder {
+    IrBuilder,
+    ICMP_EQ, ICMP_NE, ICMP_UGT, ICMP_UGE, ICMP_ULT, ICMP_ULE,
+    ICMP_SGT, ICMP_SGE, ICMP_SLT, ICMP_SLE,
+    FCMP_OEQ, FCMP_OGT, FCMP_OGE, FCMP_OLT, FCMP_OLE,
+    FCMP_ONE, FCMP_ORD, FCMP_UNO, FCMP_UEQ,
+    FCMP_UGT, FCMP_UGE, FCMP_ULT, FCMP_ULE, FCMP_UNE
+}
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// ============================================================
+// IrBuilder struct tests
+// ============================================================
+
+test "IrBuilder struct has handle field" {
+    const b = IrBuilder{ handle: 99 }
+    assert_eq(b.handle, 99)
+}
+
+test "IrBuilder zero handle as sentinel" {
+    const b = IrBuilder{ handle: 0 }
+    assert_eq(b.handle, 0)
+}
+
+// ============================================================
+// Integer comparison predicate constants
+// ============================================================
+
+test "ICMP_EQ is 32" {
+    assert_eq(ICMP_EQ, 32)
+}
+
+test "ICMP_NE is 33" {
+    assert_eq(ICMP_NE, 33)
+}
+
+test "ICMP_UGT is 34" {
+    assert_eq(ICMP_UGT, 34)
+}
+
+test "ICMP_UGE is 35" {
+    assert_eq(ICMP_UGE, 35)
+}
+
+test "ICMP_ULT is 36" {
+    assert_eq(ICMP_ULT, 36)
+}
+
+test "ICMP_ULE is 37" {
+    assert_eq(ICMP_ULE, 37)
+}
+
+test "ICMP_SGT is 38" {
+    assert_eq(ICMP_SGT, 38)
+}
+
+test "ICMP_SGE is 39" {
+    assert_eq(ICMP_SGE, 39)
+}
+
+test "ICMP_SLT is 40" {
+    assert_eq(ICMP_SLT, 40)
+}
+
+test "ICMP_SLE is 41" {
+    assert_eq(ICMP_SLE, 41)
+}
+
+// ============================================================
+// Integer predicate ranges
+// ============================================================
+
+test "integer predicates are contiguous 32-41" {
+    assert_eq(ICMP_NE, ICMP_EQ + 1)
+    assert_eq(ICMP_UGT, ICMP_EQ + 2)
+    assert_eq(ICMP_UGE, ICMP_EQ + 3)
+    assert_eq(ICMP_ULT, ICMP_EQ + 4)
+    assert_eq(ICMP_ULE, ICMP_EQ + 5)
+    assert_eq(ICMP_SGT, ICMP_EQ + 6)
+    assert_eq(ICMP_SGE, ICMP_EQ + 7)
+    assert_eq(ICMP_SLT, ICMP_EQ + 8)
+    assert_eq(ICMP_SLE, ICMP_EQ + 9)
+}
+
+// ============================================================
+// Float comparison predicate constants
+// ============================================================
+
+test "FCMP_OEQ is 1" {
+    assert_eq(FCMP_OEQ, 1)
+}
+
+test "FCMP_OGT is 2" {
+    assert_eq(FCMP_OGT, 2)
+}
+
+test "FCMP_OGE is 3" {
+    assert_eq(FCMP_OGE, 3)
+}
+
+test "FCMP_OLT is 4" {
+    assert_eq(FCMP_OLT, 4)
+}
+
+test "FCMP_OLE is 5" {
+    assert_eq(FCMP_OLE, 5)
+}
+
+test "FCMP_ONE is 6" {
+    assert_eq(FCMP_ONE, 6)
+}
+
+test "FCMP_ORD is 7" {
+    assert_eq(FCMP_ORD, 7)
+}
+
+test "FCMP_UNO is 8" {
+    assert_eq(FCMP_UNO, 8)
+}
+
+test "FCMP_UEQ is 9" {
+    assert_eq(FCMP_UEQ, 9)
+}
+
+test "FCMP_UNE is 14" {
+    assert_eq(FCMP_UNE, 14)
+}
+
+// ============================================================
+// Unordered float predicates contiguous 8-14
+// ============================================================
+
+test "unordered float predicates are contiguous 8-14" {
+    assert_eq(FCMP_UNO, 8)
+    assert_eq(FCMP_UEQ, 9)
+    assert_eq(FCMP_UGT, 10)
+    assert_eq(FCMP_UGE, 11)
+    assert_eq(FCMP_ULT, 12)
+    assert_eq(FCMP_ULE, 13)
+    assert_eq(FCMP_UNE, 14)
+}
+
+// ============================================================
+// Float ordered predicates are contiguous 1-7
+// ============================================================
+
+test "ordered float predicates are contiguous 1-7" {
+    assert_eq(FCMP_OGT, FCMP_OEQ + 1)
+    assert_eq(FCMP_OGE, FCMP_OEQ + 2)
+    assert_eq(FCMP_OLT, FCMP_OEQ + 3)
+    assert_eq(FCMP_OLE, FCMP_OEQ + 4)
+    assert_eq(FCMP_ONE, FCMP_OEQ + 5)
+    assert_eq(FCMP_ORD, FCMP_OEQ + 6)
+}
+
+// ============================================================
+// Unsigned predicates before signed (LLVM convention)
+// ============================================================
+
+test "unsigned predicates come before signed" {
+    assert(ICMP_UGT < ICMP_SGT)
+    assert(ICMP_UGE < ICMP_SGE)
+    assert(ICMP_ULT < ICMP_SLT)
+    assert(ICMP_ULE < ICMP_SLE)
+}

@@ -25,14 +25,23 @@
 ## 2. Bootstrap Sequence
 
 ```
-Phase 1: stage1 compiles stage2 (text IR emission, like stage1)
-Phase 2: stage2 self-hosts using text IR emission
-Phase 3: stage2 enables LLVM C API backend (FFI to libLLVM)
-Phase 4: stage2 self-hosts via LLVM C API (production mode)
-Phase 5: triple-build verification (A/B binary identity)
+Phase 1:   stage1 compiles stage2 (text IR emission, like stage1)
+Phase 2:   stage2 self-hosts using text IR emission
+Phase 2.1: stage2 recompiles itself with workarounds removed (compat layer swap)
+Phase 3:   stage2.1 enables LLVM C API backend (FFI to libLLVM)
+Phase 4:   stage2.1 self-hosts via LLVM C API (production mode)
+Phase 5:   triple-build verification (A/B binary identity)
 ```
 
-### Why Four Phases?
+### Why Phase 2.1?
+
+Stage2 compiled by velac1 inherits 18 workarounds (see WORKAROUNDS.md):
+broken string comparison, no index assignment, no module system, etc.
+Phase 2.1 uses a **compatibility layer** so stage2 and stage2.1 share
+~90% of source files. Only the compat module is swapped between builds.
+See BOOTSTRAP_STAGES.md for the full migration plan.
+
+### Why Separate IR Phases?
 
 Stage2 needs FFI (DEC-037) to call `libLLVM`, but FFI is itself a stage2 feature.
 We break the chicken-and-egg problem by bootstrapping in two IR emission modes:

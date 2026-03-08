@@ -96,6 +96,8 @@ STAGE2_SOURCES=(
     "ffi/core"
     "ffi/llvm_bind"
     "codegen/codegen"
+    "codegen/llvm_api"
+    "codegen/ir_builder"
     "main"
 )
 
@@ -289,7 +291,10 @@ for ll in "${ALL_LL_FILES[@]}"; do
 done
 
 echo "  linking ${#OBJECTS[@]} objects..."
-clang "${OBJECTS[@]}" -o "${OUTPUT}" -lc 2>/dev/null || {
+# -Wl,-undefined,dynamic_lookup: LLVM C API symbols are declared in
+# llvm_api/ir_builder wrappers but not yet linked. They resolve at
+# runtime once we link -lLLVM (planned for m4-codegen-migrate).
+clang "${OBJECTS[@]}" -o "${OUTPUT}" -lc -Wl,-undefined,dynamic_lookup 2>/dev/null || {
     echo "error: linking failed" >&2
     exit 1
 }

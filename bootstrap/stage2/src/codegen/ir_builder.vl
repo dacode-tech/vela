@@ -1,0 +1,376 @@
+// codegen/ir_builder.vl -- LLVM IR instruction builder
+//
+// Task: m4-codegen-llvm
+// References: DEC-037 (FFI), DEC-029 (integer arithmetic)
+// Purpose: IrBuilder struct wrapping LLVMBuilderRef for instruction emission.
+// Compiled by velac1; all LLVM handles are u64 (no pointer types).
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM Builder re-declarations (link-time resolved from llvm_bind.vl) --
+
+fn LLVMCreateBuilderInContext(ctx: u64) u64
+fn LLVMDisposeBuilder(b: u64) void
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMGetInsertBlock(b: u64) u64
+
+// Terminators
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMBuildRetVoid(b: u64) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildUnreachable(b: u64) u64
+
+// Integer arithmetic
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildMul(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildUDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSRem(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildURem(b: u64, l: u64, r: u64, n: string) u64
+
+// Bitwise
+fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildXor(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
+fn LLVMBuildNot(b: u64, v: u64, n: string) u64
+
+// Float arithmetic
+fn LLVMBuildFAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFMul(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFNeg(b: u64, v: u64, n: string) u64
+
+// Memory
+fn LLVMBuildAlloca(b: u64, ty: u64, n: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, n: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildGEP2(b: u64, ty: u64, ptr: u64, idx: u64, cnt: u64, n: string) u64
+fn LLVMBuildStructGEP2(b: u64, ty: u64, ptr: u64, idx: u64, n: string) u64
+fn LLVMBuildGlobalStringPtr(b: u64, s: string, n: string) u64
+
+// Comparison
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFCmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+
+// Conversion
+fn LLVMBuildTrunc(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildZExt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildSExt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildBitCast(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildIntToPtr(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildPtrToInt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildFPToSI(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildFPToUI(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildSIToFP(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildUIToFP(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildFPTrunc(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildFPExt(b: u64, v: u64, ty: u64, n: string) u64
+
+// Calls, phi, switch
+fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, cnt: u64, n: string) u64
+fn LLVMBuildSelect(b: u64, cond: u64, then_v: u64, else_v: u64, n: string) u64
+fn LLVMBuildPhi(b: u64, ty: u64, n: string) u64
+fn LLVMBuildSwitch(b: u64, val: u64, else_bb: u64, num_cases: u64) u64
+fn LLVMAddIncoming(phi: u64, vals: u64, blocks: u64, count: u64) void
+fn LLVMAddCase(sw: u64, on_val: u64, dest: u64) void
+
+// ============================================================
+// Integer comparison predicates
+// ============================================================
+
+pub const ICMP_EQ: u64 = 32
+pub const ICMP_NE: u64 = 33
+pub const ICMP_UGT: u64 = 34
+pub const ICMP_UGE: u64 = 35
+pub const ICMP_ULT: u64 = 36
+pub const ICMP_ULE: u64 = 37
+pub const ICMP_SGT: u64 = 38
+pub const ICMP_SGE: u64 = 39
+pub const ICMP_SLT: u64 = 40
+pub const ICMP_SLE: u64 = 41
+
+// ============================================================
+// Float comparison predicates
+// ============================================================
+
+pub const FCMP_OEQ: u64 = 1
+pub const FCMP_OGT: u64 = 2
+pub const FCMP_OGE: u64 = 3
+pub const FCMP_OLT: u64 = 4
+pub const FCMP_OLE: u64 = 5
+pub const FCMP_ONE: u64 = 6
+pub const FCMP_ORD: u64 = 7
+pub const FCMP_UNO: u64 = 8
+pub const FCMP_UEQ: u64 = 9
+pub const FCMP_UGT: u64 = 10
+pub const FCMP_UGE: u64 = 11
+pub const FCMP_ULT: u64 = 12
+pub const FCMP_ULE: u64 = 13
+pub const FCMP_UNE: u64 = 14
+
+// ============================================================
+// IrBuilder -- wraps LLVMBuilderRef
+// ============================================================
+
+pub struct IrBuilder {
+    handle: u64
+
+    pub fn new(ctx_handle: u64) IrBuilder {
+        return IrBuilder{ handle: LLVMCreateBuilderInContext(ctx_handle) }
+    }
+
+    pub fn dispose(self: &IrBuilder) void {
+        LLVMDisposeBuilder(self.handle)
+    }
+
+    // -- Positioning --
+
+    pub fn position_at_end(self: &IrBuilder, block: u64) void {
+        LLVMPositionBuilderAtEnd(self.handle, block)
+    }
+
+    pub fn get_insert_block(self: &IrBuilder) u64 {
+        return LLVMGetInsertBlock(self.handle)
+    }
+
+    // -- Terminators --
+
+    pub fn ret(self: &IrBuilder, val: u64) u64 {
+        return LLVMBuildRet(self.handle, val)
+    }
+
+    pub fn ret_void(self: &IrBuilder) u64 {
+        return LLVMBuildRetVoid(self.handle)
+    }
+
+    pub fn br(self: &IrBuilder, dest: u64) u64 {
+        return LLVMBuildBr(self.handle, dest)
+    }
+
+    pub fn cond_br(self: &IrBuilder, cond: u64, then_bb: u64, else_bb: u64) u64 {
+        return LLVMBuildCondBr(self.handle, cond, then_bb, else_bb)
+    }
+
+    pub fn unreachable(self: &IrBuilder) u64 {
+        return LLVMBuildUnreachable(self.handle)
+    }
+
+    // -- Integer arithmetic --
+
+    pub fn add(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildAdd(self.handle, lhs, rhs, name)
+    }
+
+    pub fn sub(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildSub(self.handle, lhs, rhs, name)
+    }
+
+    pub fn mul(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildMul(self.handle, lhs, rhs, name)
+    }
+
+    pub fn sdiv(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildSDiv(self.handle, lhs, rhs, name)
+    }
+
+    pub fn udiv(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildUDiv(self.handle, lhs, rhs, name)
+    }
+
+    pub fn srem(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildSRem(self.handle, lhs, rhs, name)
+    }
+
+    pub fn urem(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildURem(self.handle, lhs, rhs, name)
+    }
+
+    // -- Bitwise --
+
+    pub fn and_op(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildAnd(self.handle, lhs, rhs, name)
+    }
+
+    pub fn or_op(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildOr(self.handle, lhs, rhs, name)
+    }
+
+    pub fn xor_op(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildXor(self.handle, lhs, rhs, name)
+    }
+
+    pub fn shl(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildShl(self.handle, lhs, rhs, name)
+    }
+
+    pub fn ashr(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildAShr(self.handle, lhs, rhs, name)
+    }
+
+    pub fn lshr(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildLShr(self.handle, lhs, rhs, name)
+    }
+
+    pub fn neg(self: &IrBuilder, val: u64, name: string) u64 {
+        return LLVMBuildNeg(self.handle, val, name)
+    }
+
+    pub fn not_op(self: &IrBuilder, val: u64, name: string) u64 {
+        return LLVMBuildNot(self.handle, val, name)
+    }
+
+    // -- Float arithmetic --
+
+    pub fn fadd(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildFAdd(self.handle, lhs, rhs, name)
+    }
+
+    pub fn fsub(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildFSub(self.handle, lhs, rhs, name)
+    }
+
+    pub fn fmul(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildFMul(self.handle, lhs, rhs, name)
+    }
+
+    pub fn fdiv(self: &IrBuilder, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildFDiv(self.handle, lhs, rhs, name)
+    }
+
+    pub fn fneg(self: &IrBuilder, val: u64, name: string) u64 {
+        return LLVMBuildFNeg(self.handle, val, name)
+    }
+
+    // -- Memory --
+
+    pub fn alloca(self: &IrBuilder, ty: u64, name: string) u64 {
+        return LLVMBuildAlloca(self.handle, ty, name)
+    }
+
+    pub fn load(self: &IrBuilder, ty: u64, ptr: u64, name: string) u64 {
+        return LLVMBuildLoad2(self.handle, ty, ptr, name)
+    }
+
+    pub fn store(self: &IrBuilder, val: u64, ptr: u64) u64 {
+        return LLVMBuildStore(self.handle, val, ptr)
+    }
+
+    // gep: indices_ptr is pointer to contiguous u64 array
+    pub fn gep(self: &IrBuilder, ty: u64, ptr: u64, indices_ptr: u64, num_indices: u64, name: string) u64 {
+        return LLVMBuildGEP2(self.handle, ty, ptr, indices_ptr, num_indices, name)
+    }
+
+    pub fn struct_gep(self: &IrBuilder, ty: u64, ptr: u64, index: u64, name: string) u64 {
+        return LLVMBuildStructGEP2(self.handle, ty, ptr, index, name)
+    }
+
+    pub fn global_string_ptr(self: &IrBuilder, text: string, name: string) u64 {
+        return LLVMBuildGlobalStringPtr(self.handle, text, name)
+    }
+
+    // -- Comparison --
+
+    pub fn icmp(self: &IrBuilder, pred: u64, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildICmp(self.handle, pred, lhs, rhs, name)
+    }
+
+    pub fn fcmp(self: &IrBuilder, pred: u64, lhs: u64, rhs: u64, name: string) u64 {
+        return LLVMBuildFCmp(self.handle, pred, lhs, rhs, name)
+    }
+
+    // -- Integer conversion --
+
+    pub fn trunc(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildTrunc(self.handle, val, dest_ty, name)
+    }
+
+    pub fn zext(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildZExt(self.handle, val, dest_ty, name)
+    }
+
+    pub fn sext(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildSExt(self.handle, val, dest_ty, name)
+    }
+
+    pub fn bitcast(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildBitCast(self.handle, val, dest_ty, name)
+    }
+
+    pub fn int_to_ptr(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildIntToPtr(self.handle, val, dest_ty, name)
+    }
+
+    pub fn ptr_to_int(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildPtrToInt(self.handle, val, dest_ty, name)
+    }
+
+    // -- Float conversion --
+
+    pub fn fp_to_si(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildFPToSI(self.handle, val, dest_ty, name)
+    }
+
+    pub fn fp_to_ui(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildFPToUI(self.handle, val, dest_ty, name)
+    }
+
+    pub fn si_to_fp(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildSIToFP(self.handle, val, dest_ty, name)
+    }
+
+    pub fn ui_to_fp(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildUIToFP(self.handle, val, dest_ty, name)
+    }
+
+    pub fn fp_trunc(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildFPTrunc(self.handle, val, dest_ty, name)
+    }
+
+    pub fn fp_ext(self: &IrBuilder, val: u64, dest_ty: u64, name: string) u64 {
+        return LLVMBuildFPExt(self.handle, val, dest_ty, name)
+    }
+
+    // -- Control flow --
+
+    // call: args_ptr is pointer to contiguous u64 array of LLVMValueRef
+    pub fn call(self: &IrBuilder, fn_ty: u64, fn_val: u64, args_ptr: u64, num_args: u64, name: string) u64 {
+        return LLVMBuildCall2(self.handle, fn_ty, fn_val, args_ptr, num_args, name)
+    }
+
+    pub fn call_void(self: &IrBuilder, fn_ty: u64, fn_val: u64, args_ptr: u64, num_args: u64) u64 {
+        return LLVMBuildCall2(self.handle, fn_ty, fn_val, args_ptr, num_args, "")
+    }
+
+    pub fn select(self: &IrBuilder, cond: u64, then_val: u64, else_val: u64, name: string) u64 {
+        return LLVMBuildSelect(self.handle, cond, then_val, else_val, name)
+    }
+
+    pub fn phi(self: &IrBuilder, ty: u64, name: string) u64 {
+        return LLVMBuildPhi(self.handle, ty, name)
+    }
+
+    pub fn switch_op(self: &IrBuilder, val: u64, else_bb: u64, num_cases: u64) u64 {
+        return LLVMBuildSwitch(self.handle, val, else_bb, num_cases)
+    }
+}
+
+// ============================================================
+// Free helpers for phi and switch (operate on instruction values)
+// ============================================================
+
+// phi_add_incoming: vals_ptr and blocks_ptr are pointers to u64 arrays
+pub fn phi_add_incoming(phi_val: u64, vals_ptr: u64, blocks_ptr: u64, count: u64) void {
+    LLVMAddIncoming(phi_val, vals_ptr, blocks_ptr, count)
+}
+
+pub fn switch_add_case(switch_val: u64, on_val: u64, dest: u64) void {
+    LLVMAddCase(switch_val, on_val, dest)
+}

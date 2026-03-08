@@ -1,0 +1,184 @@
+// tests/codegen/llvm_api_test.vl -- Structural tests for LLVM API wrapper
+//
+// Tests verify struct layout, constant values, and method signatures.
+// Actual LLVM calls are not tested here (no LLVM lib linked in test binary).
+
+use codegen.llvm_api {
+    IrContext, IrModule,
+    LINKAGE_EXTERNAL, LINKAGE_LINKONCE_ODR, LINKAGE_INTERNAL, LINKAGE_PRIVATE,
+    VERIFY_ABORT, VERIFY_PRINT, VERIFY_RETURN,
+    UNNAMED_ADDR_NONE, UNNAMED_ADDR_LOCAL, UNNAMED_ADDR_GLOBAL,
+    OPT_NONE, OPT_LESS, OPT_DEFAULT, OPT_AGGRESSIVE,
+    RELOC_DEFAULT, RELOC_STATIC, RELOC_PIC,
+    CODE_MODEL_DEFAULT, CODE_MODEL_SMALL, CODE_MODEL_LARGE,
+    FILE_TYPE_ASM, FILE_TYPE_OBJECT
+}
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// ============================================================
+// IrContext struct tests
+// ============================================================
+
+test "IrContext struct has handle field" {
+    const ctx = IrContext{ handle: 42 }
+    assert_eq(ctx.handle, 42)
+}
+
+test "IrContext handle zero is valid sentinel" {
+    const ctx = IrContext{ handle: 0 }
+    assert_eq(ctx.handle, 0)
+}
+
+// ============================================================
+// IrModule struct tests
+// ============================================================
+
+test "IrModule struct has handle and ctx fields" {
+    const m = IrModule{ handle: 100, ctx: 200 }
+    assert_eq(m.handle, 100)
+    assert_eq(m.ctx, 200)
+}
+
+test "IrModule zero handles as sentinel" {
+    const m = IrModule{ handle: 0, ctx: 0 }
+    assert_eq(m.handle, 0)
+    assert_eq(m.ctx, 0)
+}
+
+// ============================================================
+// Linkage constants
+// ============================================================
+
+test "linkage external is 0" {
+    assert_eq(LINKAGE_EXTERNAL, 0)
+}
+
+test "linkage linkonce_odr is 3" {
+    assert_eq(LINKAGE_LINKONCE_ODR, 3)
+}
+
+test "linkage internal is 8" {
+    assert_eq(LINKAGE_INTERNAL, 8)
+}
+
+test "linkage private is 9" {
+    assert_eq(LINKAGE_PRIVATE, 9)
+}
+
+// ============================================================
+// Verification action constants
+// ============================================================
+
+test "verify abort is 0" {
+    assert_eq(VERIFY_ABORT, 0)
+}
+
+test "verify print is 1" {
+    assert_eq(VERIFY_PRINT, 1)
+}
+
+test "verify return is 2" {
+    assert_eq(VERIFY_RETURN, 2)
+}
+
+// ============================================================
+// Unnamed address constants
+// ============================================================
+
+test "unnamed addr none is 0" {
+    assert_eq(UNNAMED_ADDR_NONE, 0)
+}
+
+test "unnamed addr local is 1" {
+    assert_eq(UNNAMED_ADDR_LOCAL, 1)
+}
+
+test "unnamed addr global is 2" {
+    assert_eq(UNNAMED_ADDR_GLOBAL, 2)
+}
+
+// ============================================================
+// Optimization level constants
+// ============================================================
+
+test "opt none is 0" {
+    assert_eq(OPT_NONE, 0)
+}
+
+test "opt less is 1" {
+    assert_eq(OPT_LESS, 1)
+}
+
+test "opt default is 2" {
+    assert_eq(OPT_DEFAULT, 2)
+}
+
+test "opt aggressive is 3" {
+    assert_eq(OPT_AGGRESSIVE, 3)
+}
+
+// ============================================================
+// Relocation model constants
+// ============================================================
+
+test "reloc default is 0" {
+    assert_eq(RELOC_DEFAULT, 0)
+}
+
+test "reloc static is 1" {
+    assert_eq(RELOC_STATIC, 1)
+}
+
+test "reloc pic is 2" {
+    assert_eq(RELOC_PIC, 2)
+}
+
+// ============================================================
+// Code model constants
+// ============================================================
+
+test "code model default is 0" {
+    assert_eq(CODE_MODEL_DEFAULT, 0)
+}
+
+test "code model small is 3" {
+    assert_eq(CODE_MODEL_SMALL, 3)
+}
+
+test "code model large is 6" {
+    assert_eq(CODE_MODEL_LARGE, 6)
+}
+
+// ============================================================
+// File type constants
+// ============================================================
+
+test "file type asm is 0" {
+    assert_eq(FILE_TYPE_ASM, 0)
+}
+
+test "file type object is 1" {
+    assert_eq(FILE_TYPE_OBJECT, 1)
+}
+
+// ============================================================
+// Linkage ordering tests
+// ============================================================
+
+test "linkage values are ordered external < linkonce_odr < internal < private" {
+    assert(LINKAGE_EXTERNAL < LINKAGE_LINKONCE_ODR)
+    assert(LINKAGE_LINKONCE_ODR < LINKAGE_INTERNAL)
+    assert(LINKAGE_INTERNAL < LINKAGE_PRIVATE)
+}
+
+// ============================================================
+// Optimization levels are sequential
+// ============================================================
+
+test "opt levels are sequential 0-3" {
+    assert_eq(OPT_LESS, OPT_NONE + 1)
+    assert_eq(OPT_DEFAULT, OPT_LESS + 1)
+    assert_eq(OPT_AGGRESSIVE, OPT_DEFAULT + 1)
+}
