@@ -1,0 +1,372 @@
+// tests/mir/analysis_test.vl — Tests for MIR analysis module.
+
+use types { Type, TYPE_VOID, TYPE_I64, TYPE_BOOL }
+use token { TokenKind }
+use mir {
+    MirBody, MirBlock, MirStmt, MirInstr, MirLocal, MirLocalKind,
+    AssignMirInstr, CallMirInstr, PhiMirInstr, PhiSourceMirInstr,
+    MirOp, PlaceMirOp, MirRVal, MirProj,
+    BinaryOpMirRVal,
+    MirTerminator, MirTermKind,
+    GotoMirTermKind, BranchMirTermKind, ReturnMirTermKind,
+    new_body, new_block, new_local, local_place, place_operand,
+    goto_term, branch_term, return_void_term,
+    const_int, const_bool,
+    mk_assign, use_operand,
+}
+use mir.cfg { CfgInfo, analyze_cfg }
+use mir.analysis {
+    LivenessInfo, UseDefInfo,
+    compute_liveness, compute_use_def,
+    is_live_at_exit, is_live_at_entry,
+    is_generated, is_killed,
+    has_uses, get_use_count, is_pure_assign,
+    has_bit,
+}
+
+// ============================================================
+// Helper: add a local to a body
+// ============================================================
+
+fn add_local(body: &MirBody, id: u64, name: string, typ: Type) void {
+    body.locals.push(new_local(id, name, typ, MirLocalKind.Variable))
+}
+
+fn mk_place(id: u64) PlaceMirOp {
+    return local_place(id)
+}
+
+fn mk_assign_stmt(dest_id: u64, src_id: u64) MirStmt {
+    return mk_assign(mk_place(dest_id), use_operand(place_operand(mk_place(src_id))))
+}
+
+fn mk_const_assign(dest_id: u64, val: i64) MirStmt {
+    return mk_assign(mk_place(dest_id), use_operand(const_int(val, TYPE_I64)))
+}
+
+fn mk_binop_stmt(dest_id: u64, left_id: u64, right_id: u64) MirStmt {
+    const left = place_operand(mk_place(left_id))
+    const right = place_operand(mk_place(right_id))
+    const rval = MirRVal.BinaryOp(BinaryOpMirRVal{
+        op: TokenKind.Plus, left: left, right: right, typ: TYPE_I64,
+    })
+    return mk_assign(mk_place(dest_id), rval)
+}
+
+// ============================================================
+// Test 1: Linear liveness — simple def-use chain
+// ============================================================
+
+test "linear liveness — single def single use" {
+    // bb0: x = 5         (def x)
+    // bb1: y = x         (use x, def y)
+    // bb2: return
+    var body = new_body("liveness1", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 5))
+    bb0.terminator = goto_term(1)
+
+    var bb1 = new_block(1, "mid")
+    bb1.stmts.push(mk_assign_stmt(1, 0))
+    bb1.terminator = goto_term(2)
+
+    var bb2 = new_block(2, "exit")
+    bb2.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+    body.blocks.push(bb2)
+
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+
+    // x is live at exit of bb0 (used in bb1)
+    assert(is_live_at_exit(&live, 0, 0))
+    // x is live at entry of bb1
+    assert(is_live_at_entry(&live, 1, 0))
+    // x is NOT live at exit of bb1 (no more uses)
+    assert(not is_live_at_exit(&live, 1, 0))
+    // y is NOT live at exit of bb1 (never used after)
+    assert(not is_live_at_exit(&live, 1, 1))
+}
+
+// ============================================================
+// Test 2: Diamond liveness — variable live across branches
+// ============================================================
+
+test "diamond liveness — live across merge" {
+    // bb0: x = 1           (def x)
+    //      branch(bb1, bb2)
+    // bb1: goto bb3
+    // bb2: goto bb3
+    // bb3: y = x           (use x)
+    //      return
+    var body = new_body("diamond_live", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 1))
+    bb0.terminator = branch_term(const_bool(true), 1, 2)
+
+    var bb1 = new_block(1, "then")
+    bb1.terminator = goto_term(3)
+
+    var bb2 = new_block(2, "else")
+    bb2.terminator = goto_term(3)
+
+    var bb3 = new_block(3, "merge")
+    bb3.stmts.push(mk_assign_stmt(1, 0))
+    bb3.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+    body.blocks.push(bb2)
+    body.blocks.push(bb3)
+
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+
+    // x should be live through both branches
+    assert(is_live_at_exit(&live, 0, 0))
+    assert(is_live_at_entry(&live, 1, 0))
+    assert(is_live_at_entry(&live, 2, 0))
+    assert(is_live_at_entry(&live, 3, 0))
+}
+
+// ============================================================
+// Test 3: Loop liveness — variable live across back edge
+// ============================================================
+
+test "loop liveness — accumulator stays live" {
+    // bb0: sum = 0         (def sum)
+    //      goto bb1
+    // bb1: sum = sum + 1   (use sum, def sum)
+    //      branch(bb1, bb2)
+    // bb2: y = sum         (use sum)
+    //      return
+    var body = new_body("loop_live", TYPE_VOID)
+    add_local(&body, 0, "sum", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 0))
+    bb0.terminator = goto_term(1)
+
+    var bb1 = new_block(1, "loop")
+    bb1.stmts.push(mk_binop_stmt(0, 0, 0))
+    bb1.terminator = branch_term(const_bool(true), 1, 2)
+
+    var bb2 = new_block(2, "exit")
+    bb2.stmts.push(mk_assign_stmt(1, 0))
+    bb2.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+    body.blocks.push(bb2)
+
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+
+    // sum is live at entry of loop (used before redef)
+    assert(is_live_at_entry(&live, 1, 0))
+    // sum is live at exit of loop (needed in bb2 or re-entry)
+    assert(is_live_at_exit(&live, 1, 0))
+}
+
+// ============================================================
+// Test 4: Dead variable — never used after def
+// ============================================================
+
+test "dead variable — not live after def" {
+    // bb0: x = 42         (def x, never used)
+    //      return
+    var body = new_body("dead", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 42))
+    bb0.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+
+    // x is not live at exit of bb0 (never used)
+    assert(not is_live_at_exit(&live, 0, 0))
+}
+
+// ============================================================
+// Test 5: Gen/Kill computation
+// ============================================================
+
+test "gen and kill sets" {
+    // bb0: x = 5   (kill x)
+    //      y = x   (gen x, kill y)
+    //      return
+    var body = new_body("genkill", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 5))
+    bb0.stmts.push(mk_assign_stmt(1, 0))
+    bb0.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+
+    // x is killed (defined) in bb0
+    assert(is_killed(&live, 0, 0))
+    // y is killed (defined) in bb0
+    assert(is_killed(&live, 0, 1))
+    // x is NOT generated in bb0 (defined before use)
+    assert(not is_generated(&live, 0, 0))
+}
+
+// ============================================================
+// Test 6: Use-def chains — basic
+// ============================================================
+
+test "use-def — counts and locations" {
+    // bb0: x = 1          (def x)
+    //      y = x + x      (uses x twice, def y)
+    //      return
+    var body = new_body("usedef", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 1))
+    bb0.stmts.push(mk_binop_stmt(1, 0, 0))
+    bb0.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+
+    const ud = compute_use_def(&body)
+
+    // x is defined in block 0
+    assert_eq(ud.def_block[0], 0)
+    assert_eq(ud.def_stmt[0], 0)
+    // y is defined in block 0
+    assert_eq(ud.def_block[1], 0)
+    assert_eq(ud.def_stmt[1], 1)
+    // x has uses (used in the binop)
+    assert(has_uses(&ud, 0))
+    assert_eq(get_use_count(&ud, 0), 1)
+}
+
+// ============================================================
+// Test 7: Use-def — unused local
+// ============================================================
+
+test "use-def — unused local has zero uses" {
+    // bb0: x = 42         (def, never used)
+    //      return
+    var body = new_body("unused", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 42))
+    bb0.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+
+    const ud = compute_use_def(&body)
+    assert(not has_uses(&ud, 0))
+    assert_eq(get_use_count(&ud, 0), 0)
+}
+
+// ============================================================
+// Test 8: Empty body
+// ============================================================
+
+test "empty body — no crashes" {
+    var body = new_body("empty", TYPE_VOID)
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+    assert_eq(live.num_blocks, 0)
+}
+
+// ============================================================
+// Test 9: is_pure_assign
+// ============================================================
+
+test "is_pure_assign — distinguishes pure from effectful" {
+    const pure = mk_const_assign(0, 5)
+    assert(is_pure_assign(&pure))
+}
+
+// ============================================================
+// Test 10: Bit vector helpers
+// ============================================================
+
+test "bit vector — add and has" {
+    var set: u64 = 0
+    assert(not has_bit(set, 0))
+    set = set | 1
+    assert(has_bit(set, 0))
+    set = set | 4
+    assert(has_bit(set, 2))
+    assert(not has_bit(set, 1))
+}
+
+// ============================================================
+// Test 11: Out of bounds queries
+// ============================================================
+
+test "out of bounds — returns false" {
+    var body = new_body("oob", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 1))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+
+    assert(not is_live_at_exit(&live, 99, 0))
+    assert(not is_live_at_entry(&live, 99, 0))
+}
+
+// ============================================================
+// Test 12: Multiple locals — liveness independence
+// ============================================================
+
+test "multiple locals — independent liveness" {
+    // bb0: x = 1, y = 2   (def both)
+    //      goto bb1
+    // bb1: z = x           (use x only)
+    //      return
+    var body = new_body("multi", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+    add_local(&body, 2, "z", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 1))
+    bb0.stmts.push(mk_const_assign(1, 2))
+    bb0.terminator = goto_term(1)
+
+    var bb1 = new_block(1, "use_x")
+    bb1.stmts.push(mk_assign_stmt(2, 0))
+    bb1.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+
+    const cfg = analyze_cfg(&body)
+    const live = compute_liveness(&body, &cfg)
+
+    // x is live at exit of bb0 (used in bb1)
+    assert(is_live_at_exit(&live, 0, 0))
+    // y is NOT live at exit of bb0 (never used)
+    assert(not is_live_at_exit(&live, 0, 1))
+}

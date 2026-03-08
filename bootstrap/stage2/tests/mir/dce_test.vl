@@ -1,0 +1,306 @@
+// tests/mir/dce_test.vl — Tests for dead code elimination.
+
+use types { Type, TYPE_VOID, TYPE_I64, TYPE_BOOL }
+use token { TokenKind }
+use mir {
+    MirBody, MirBlock, MirStmt, MirInstr, MirLocal, MirLocalKind,
+    AssignMirInstr, CallMirInstr, DropMirInstr,
+    MirOp, PlaceMirOp, MirRVal, MirProj,
+    BinaryOpMirRVal,
+    MirTerminator, MirTermKind,
+    new_body, new_block, new_local, local_place, place_operand,
+    goto_term, branch_term, return_void_term,
+    const_int, const_bool,
+    mk_assign, use_operand,
+}
+use mir.cfg { CfgInfo, analyze_cfg }
+use mir.dce { DceResult, eliminate_dead_code, run_dce, had_changes }
+use mir.analysis { compute_liveness }
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn add_local(body: &MirBody, id: u64, name: string, typ: Type) void {
+    body.locals.push(new_local(id, name, typ, MirLocalKind.Variable))
+}
+
+fn mk_place(id: u64) PlaceMirOp {
+    return local_place(id)
+}
+
+fn mk_const_assign(dest_id: u64, val: i64) MirStmt {
+    return mk_assign(mk_place(dest_id), use_operand(const_int(val, TYPE_I64)))
+}
+
+fn mk_copy_assign(dest_id: u64, src_id: u64) MirStmt {
+    return mk_assign(mk_place(dest_id), use_operand(place_operand(mk_place(src_id))))
+}
+
+fn mk_binop_stmt(dest_id: u64, left_id: u64, right_id: u64) MirStmt {
+    const left = place_operand(mk_place(left_id))
+    const right = place_operand(mk_place(right_id))
+    const rval = MirRVal.BinaryOp(BinaryOpMirRVal{
+        op: TokenKind.Plus, left: left, right: right, typ: TYPE_I64,
+    })
+    return mk_assign(mk_place(dest_id), rval)
+}
+
+fn mk_call_stmt(dest_id: u64) MirStmt {
+    const dest = mk_place(dest_id)
+    const args = List<MirOp>.new()
+    const call = CallMirInstr{
+        has_dest: true,
+        dest: dest,
+        func_name: "side_effect",
+        args: args,
+        ret_type: TYPE_I64,
+    }
+    return MirStmt{ pos: token.Pos{ line: 0, col: 0, offset: 0 }, kind: MirInstr.Call(call) }
+}
+
+// ============================================================
+// Test 1: Dead assignment removed
+// ============================================================
+
+test "dead assignment removed" {
+    // bb0: x = 42   (dead — never used)
+    //      return
+    var body = new_body("dead_assign", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 42))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+
+    assert_eq(result.stmts_removed, 1)
+    assert_eq(result.body.blocks[0].stmts.len(), 0)
+}
+
+// ============================================================
+// Test 2: Live assignment preserved
+// ============================================================
+
+test "live assignment preserved" {
+    // bb0: x = 1        (def x)
+    //      goto bb1
+    // bb1: y = x        (use x)
+    //      return
+    var body = new_body("live_assign", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 1))
+    bb0.terminator = goto_term(1)
+
+    var bb1 = new_block(1, "use")
+    bb1.stmts.push(mk_copy_assign(1, 0))
+    bb1.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+
+    // x = 1 is live (used in bb1), y = x is dead (never used after)
+    assert_eq(result.body.blocks[0].stmts.len(), 1)
+    assert_eq(result.stmts_removed, 1)
+}
+
+// ============================================================
+// Test 3: Unreachable block removed
+// ============================================================
+
+test "unreachable block removed" {
+    // bb0: goto bb2
+    // bb1: x = 5  (unreachable)
+    //      return
+    // bb2: return
+    var body = new_body("unreach", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.terminator = goto_term(2)
+
+    var bb1 = new_block(1, "dead")
+    bb1.stmts.push(mk_const_assign(0, 5))
+    bb1.terminator = return_void_term()
+
+    var bb2 = new_block(2, "exit")
+    bb2.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+    body.blocks.push(bb2)
+
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+
+    assert_eq(result.blocks_removed, 1)
+    assert_eq(result.body.blocks.len(), 2)
+}
+
+// ============================================================
+// Test 4: Call side effects preserved
+// ============================================================
+
+test "call not removed even if result unused" {
+    // bb0: x = side_effect()   (call — has side effects)
+    //      return
+    var body = new_body("call_keep", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_call_stmt(0))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+
+    // Call preserved even though x is never used
+    assert_eq(result.stmts_removed, 0)
+    assert_eq(result.body.blocks[0].stmts.len(), 1)
+}
+
+// ============================================================
+// Test 5: No changes in clean code
+// ============================================================
+
+test "no changes when all code is live" {
+    // bb0: x = 1, goto bb1
+    // bb1: y = x, return
+    var body = new_body("all_live", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 1))
+    bb0.terminator = goto_term(1)
+
+    var bb1 = new_block(1, "use")
+    bb1.stmts.push(mk_copy_assign(1, 0))
+    bb1.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+
+    const cfg = analyze_cfg(&body)
+    const liveness = compute_liveness(&body, &cfg)
+    const result = eliminate_dead_code(&body, &cfg, &liveness)
+
+    // y = x is dead (y never used after) so 1 stmt removed
+    // x = 1 is live (used in bb1) — preserved
+    assert_eq(result.body.blocks[0].stmts.len(), 1)
+}
+
+// ============================================================
+// Test 6: Empty body
+// ============================================================
+
+test "empty body — no crash" {
+    var body = new_body("empty", TYPE_VOID)
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+    assert(not had_changes(&result))
+}
+
+// ============================================================
+// Test 7: had_changes helper
+// ============================================================
+
+test "had_changes reflects removals" {
+    var body = new_body("changes", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 99))
+    bb0.terminator = return_void_term()
+    body.blocks.push(bb0)
+
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+    assert(had_changes(&result))
+}
+
+// ============================================================
+// Test 8: Diamond — dead in both branches
+// ============================================================
+
+test "diamond — dead assignments in branches" {
+    // bb0: branch(bb1, bb2)
+    // bb1: x = 1 (dead), goto bb3
+    // bb2: x = 2 (dead), goto bb3
+    // bb3: return
+    var body = new_body("diamond_dead", TYPE_VOID)
+    add_local(&body, 0, "x", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.terminator = branch_term(const_bool(true), 1, 2)
+
+    var bb1 = new_block(1, "then")
+    bb1.stmts.push(mk_const_assign(0, 1))
+    bb1.terminator = goto_term(3)
+
+    var bb2 = new_block(2, "else")
+    bb2.stmts.push(mk_const_assign(0, 2))
+    bb2.terminator = goto_term(3)
+
+    var bb3 = new_block(3, "merge")
+    bb3.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+    body.blocks.push(bb2)
+    body.blocks.push(bb3)
+
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+
+    // Both x = 1 and x = 2 are dead (x never used after)
+    assert_eq(result.stmts_removed, 2)
+}
+
+// ============================================================
+// Test 9: Loop — accumulator is live
+// ============================================================
+
+test "loop accumulator preserved" {
+    // bb0: sum = 0, goto bb1
+    // bb1: sum = sum + 1, branch(bb1, bb2)
+    // bb2: y = sum, return
+    var body = new_body("loop_live", TYPE_VOID)
+    add_local(&body, 0, "sum", TYPE_I64)
+    add_local(&body, 1, "y", TYPE_I64)
+
+    var bb0 = new_block(0, "entry")
+    bb0.stmts.push(mk_const_assign(0, 0))
+    bb0.terminator = goto_term(1)
+
+    var bb1 = new_block(1, "loop")
+    bb1.stmts.push(mk_binop_stmt(0, 0, 0))
+    bb1.terminator = branch_term(const_bool(true), 1, 2)
+
+    var bb2 = new_block(2, "exit")
+    bb2.stmts.push(mk_copy_assign(1, 0))
+    bb2.terminator = return_void_term()
+
+    body.blocks.push(bb0)
+    body.blocks.push(bb1)
+    body.blocks.push(bb2)
+
+    const cfg = analyze_cfg(&body)
+    const result = run_dce(&body, &cfg)
+
+    // sum assignments are live (used in loop and in bb2)
+    assert_eq(result.body.blocks[0].stmts.len(), 1)
+    assert_eq(result.body.blocks[1].stmts.len(), 1)
+    // y = sum is dead (never used after) — removed
+    assert_eq(result.stmts_removed, 1)
+}
