@@ -143,8 +143,8 @@
 ## M7 — Cross-Compilation
 
 ### Stream A: Target Backends
-- [ ] `m7-target-x86` — codegen/target/x86_64.vl — x86-64 target (DEC-050) + tests `[gpt-5.4]`
-- [ ] `m7-target-arm` — codegen/target/aarch64.vl — ARM64 target (DEC-050) + tests `[gpt-5.4]`
+- [x] `m7-target-x86` — codegen/target/x86_64.vl — x86-64 target (DEC-050) + tests `[gpt-5.4]`
+- [x] `m7-target-arm` — codegen/target/aarch64.vl — ARM64 target (DEC-050) + tests `[gpt-5.4]`
 - [ ] `m7-target-wasm` — codegen/target/wasm.vl — WASM target (DEC-050) + tests `[gpt-5.4]`
 - [ ] `m7-target-avr` — codegen/target/avr.vl — AVR 8-bit target (DEC-050) + tests `[opus]`
 - [ ] `m7-target-riscv` — codegen/target/riscv.vl — RISC-V target (DEC-050) + tests `[gpt-5.4]`

@@ -125,6 +125,8 @@ STAGE2_SOURCES=(
     "runtime/security/process_ffi"
     "runtime/ipc/ipc_types"
     "runtime/ipc/ipc_transport"
+    "codegen/target/x86_64"
+    "codegen/target/aarch64"
     "tools/bind/c_bind"
     "main"
 )

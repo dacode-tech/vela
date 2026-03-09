@@ -1,0 +1,527 @@
+// codegen/target/aarch64.vl -- ARM64/AArch64 target backend (DEC-050).
+// Target triples, ABI info, register model, capabilities, data layout.
+// velac1 subset: no !, no as, no index assign, str_eq() for strings.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn str_eq(a: string, b: string) bool
+
+// -- Enums --
+
+pub enum Arm64Platform {
+    LinuxGnu
+    LinuxMusl
+    DarwinMacOS
+    DarwinIOS
+    Android
+    FreeBSD
+    BareMetalNone
+}
+
+pub enum Arm64CallingConv {
+    AAPCS64
+    DarwinPCS
+    Win64Arm
+}
+
+pub enum Arm64RegClass {
+    GeneralPurpose
+    FloatingPoint
+    Vector
+    System
+    SpecialPurpose
+}
+
+// -- Structs --
+
+pub struct Arm64AbiInfo {
+    convention: Arm64CallingConv
+    int_arg_regs: u32
+    float_arg_regs: u32
+    stack_alignment: u32
+    return_in_regs: bool
+    max_reg_return_size: u32
+    red_zone_size: u32
+    variadic_all_on_stack: bool
+}
+
+pub struct Arm64Register {
+    name: string
+    class: Arm64RegClass
+    bit_width: u32
+    callee_saved: bool
+    allocatable: bool
+}
+
+pub struct Arm64TargetCaps {
+    pointer_size: u32
+    has_neon: bool
+    has_sve: bool
+    has_sve2: bool
+    has_crypto: bool
+    has_atomics: bool
+    has_mte: bool
+    has_bti: bool
+    has_pac: bool
+    has_fp16: bool
+    max_vector_width: u32
+    cache_line_size: u32
+    page_size: u32
+}
+
+pub struct Arm64DataLayout {
+    endianness: string
+    pointer_align: u32
+    i8_align: u32
+    i16_align: u32
+    i32_align: u32
+    i64_align: u32
+    f32_align: u32
+    f64_align: u32
+    aggregate_align: u32
+    stack_natural_align: u32
+    llvm_data_layout: string
+}
+
+// -- Numeric IDs for safe enum comparison --
+
+pub fn arm64_platform_id(p: Arm64Platform) u64 {
+    match p {
+        Arm64Platform.LinuxGnu => { return 0 }
+        Arm64Platform.LinuxMusl => { return 1 }
+        Arm64Platform.DarwinMacOS => { return 2 }
+        Arm64Platform.DarwinIOS => { return 3 }
+        Arm64Platform.Android => { return 4 }
+        Arm64Platform.FreeBSD => { return 5 }
+        Arm64Platform.BareMetalNone => { return 6 }
+    }
+    return 99
+}
+
+fn arm64_conv_id(c: Arm64CallingConv) u64 {
+    match c {
+        Arm64CallingConv.AAPCS64 => { return 0 }
+        Arm64CallingConv.DarwinPCS => { return 1 }
+        Arm64CallingConv.Win64Arm => { return 2 }
+    }
+    return 99
+}
+
+fn is_darwin_platform(pid: u64) bool {
+    if pid == 2 { return true }
+    if pid == 3 { return true }
+    return false
+}
+
+// -- Target triples --
+
+pub fn aarch64_triple(platform: Arm64Platform) string {
+    const pid = arm64_platform_id(platform)
+    if pid == 0 { return "aarch64-unknown-linux-gnu" }
+    if pid == 1 { return "aarch64-unknown-linux-musl" }
+    if pid == 2 { return "arm64-apple-macosx14.0.0" }
+    if pid == 3 { return "arm64-apple-ios17.0.0" }
+    if pid == 4 { return "aarch64-linux-android" }
+    if pid == 5 { return "aarch64-unknown-freebsd" }
+    if pid == 6 { return "aarch64-none-elf" }
+    return "aarch64-unknown-linux-gnu"
+}
+
+pub fn aarch64_platform_name(platform: Arm64Platform) string {
+    const pid = arm64_platform_id(platform)
+    if pid == 0 { return "linux-gnu" }
+    if pid == 1 { return "linux-musl" }
+    if pid == 2 { return "darwin-macos" }
+    if pid == 3 { return "darwin-ios" }
+    if pid == 4 { return "android" }
+    if pid == 5 { return "freebsd" }
+    if pid == 6 { return "bare-metal-none" }
+    return "unknown"
+}
+
+// -- ABI / Calling convention --
+
+pub fn aarch64_abi_info(platform: Arm64Platform) Arm64AbiInfo {
+    const pid = arm64_platform_id(platform)
+    if is_darwin_platform(pid) {
+        return Arm64AbiInfo{
+            convention: Arm64CallingConv.DarwinPCS,
+            int_arg_regs: 8, float_arg_regs: 8,
+            stack_alignment: 16, return_in_regs: true,
+            max_reg_return_size: 16, red_zone_size: 128,
+            variadic_all_on_stack: true,
+        }
+    }
+    return Arm64AbiInfo{
+        convention: Arm64CallingConv.AAPCS64,
+        int_arg_regs: 8, float_arg_regs: 8,
+        stack_alignment: 16, return_in_regs: true,
+        max_reg_return_size: 16, red_zone_size: 0,
+        variadic_all_on_stack: false,
+    }
+}
+
+// -- Target capabilities --
+
+pub fn aarch64_default_caps() Arm64TargetCaps {
+    return Arm64TargetCaps{
+        pointer_size: 64, has_neon: true,
+        has_sve: false, has_sve2: false,
+        has_crypto: false, has_atomics: false,
+        has_mte: false, has_bti: false,
+        has_pac: false, has_fp16: false,
+        max_vector_width: 128,
+        cache_line_size: 64, page_size: 4096,
+    }
+}
+
+pub fn aarch64_apple_caps() Arm64TargetCaps {
+    return Arm64TargetCaps{
+        pointer_size: 64, has_neon: true,
+        has_sve: false, has_sve2: false,
+        has_crypto: true, has_atomics: true,
+        has_mte: false, has_bti: true,
+        has_pac: true, has_fp16: true,
+        max_vector_width: 128,
+        cache_line_size: 64, page_size: 16384,
+    }
+}
+
+// -- Data layout --
+
+pub fn aarch64_data_layout(platform: Arm64Platform) Arm64DataLayout {
+    const pid = arm64_platform_id(platform)
+    var ps: u32 = 4096
+    if is_darwin_platform(pid) { ps = 16384 }
+    var dl_str = "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+    if is_darwin_platform(pid) {
+        dl_str = "e-m:o-i64:64-i128:128-n32:64-S128-Fn32"
+    }
+    return Arm64DataLayout{
+        endianness: "little", pointer_align: 8,
+        i8_align: 1, i16_align: 2,
+        i32_align: 4, i64_align: 8,
+        f32_align: 4, f64_align: 8,
+        aggregate_align: 8, stack_natural_align: 16,
+        llvm_data_layout: dl_str,
+    }
+}
+
+// -- Register model --
+
+fn make_gp_reg(name: string, callee_saved: bool,
+    allocatable: bool) Arm64Register {
+    return Arm64Register{
+        name: name, class: Arm64RegClass.GeneralPurpose,
+        bit_width: 64, callee_saved: callee_saved,
+        allocatable: allocatable,
+    }
+}
+
+pub fn aarch64_gp_registers() List<Arm64Register> {
+    var regs = List<Arm64Register>.new()
+    regs.push(make_gp_reg("X0", false, true))
+    regs.push(make_gp_reg("X1", false, true))
+    regs.push(make_gp_reg("X2", false, true))
+    regs.push(make_gp_reg("X3", false, true))
+    regs.push(make_gp_reg("X4", false, true))
+    regs.push(make_gp_reg("X5", false, true))
+    regs.push(make_gp_reg("X6", false, true))
+    regs.push(make_gp_reg("X7", false, true))
+    regs.push(make_gp_reg("X8", false, true))
+    regs.push(make_gp_reg("X9", false, true))
+    regs.push(make_gp_reg("X10", false, true))
+    regs.push(make_gp_reg("X11", false, true))
+    regs.push(make_gp_reg("X12", false, true))
+    regs.push(make_gp_reg("X13", false, true))
+    regs.push(make_gp_reg("X14", false, true))
+    regs.push(make_gp_reg("X15", false, true))
+    regs.push(make_gp_reg("X16", false, true))
+    regs.push(make_gp_reg("X17", false, true))
+    regs.push(make_gp_reg("X18", false, false))
+    regs.push(make_gp_reg("X19", true, true))
+    regs.push(make_gp_reg("X20", true, true))
+    regs.push(make_gp_reg("X21", true, true))
+    regs.push(make_gp_reg("X22", true, true))
+    regs.push(make_gp_reg("X23", true, true))
+    regs.push(make_gp_reg("X24", true, true))
+    regs.push(make_gp_reg("X25", true, true))
+    regs.push(make_gp_reg("X26", true, true))
+    regs.push(make_gp_reg("X27", true, true))
+    regs.push(make_gp_reg("X28", true, true))
+    regs.push(make_gp_reg("X29", true, false))
+    regs.push(make_gp_reg("X30", true, false))
+    regs.push(Arm64Register{
+        name: "SP", class: Arm64RegClass.SpecialPurpose,
+        bit_width: 64, callee_saved: false, allocatable: false,
+    })
+    return regs
+}
+
+pub fn aarch64_callee_saved_regs(convention: Arm64CallingConv) List<Arm64Register> {
+    var regs = List<Arm64Register>.new()
+    regs.push(make_gp_reg("X19", true, true))
+    regs.push(make_gp_reg("X20", true, true))
+    regs.push(make_gp_reg("X21", true, true))
+    regs.push(make_gp_reg("X22", true, true))
+    regs.push(make_gp_reg("X23", true, true))
+    regs.push(make_gp_reg("X24", true, true))
+    regs.push(make_gp_reg("X25", true, true))
+    regs.push(make_gp_reg("X26", true, true))
+    regs.push(make_gp_reg("X27", true, true))
+    regs.push(make_gp_reg("X28", true, true))
+    regs.push(make_gp_reg("X29", true, false))
+    regs.push(make_gp_reg("X30", true, false))
+    return regs
+}
+
+// -- Platform validation --
+
+pub fn aarch64_validate_platform(platform: Arm64Platform,
+    caps: &Arm64TargetCaps) string {
+    const pid = arm64_platform_id(platform)
+    if caps.pointer_size != 64 {
+        return "error: aarch64 requires 64-bit pointers"
+    }
+    if caps.has_neon == false {
+        return "error: aarch64 requires NEON (baseline ARMv8)"
+    }
+    if caps.has_sve2 {
+        if caps.has_sve == false {
+            return "error: SVE2 requires SVE"
+        }
+    }
+    if caps.has_mte {
+        if pid != 0 {
+            if pid != 1 {
+                return "error: MTE only supported on Linux targets"
+            }
+        }
+    }
+    return ""
+}
+
+// -- Linker flags --
+
+pub fn aarch64_linker_flags(platform: Arm64Platform) List<string> {
+    var flags = List<string>.new()
+    const pid = arm64_platform_id(platform)
+    if pid == 0 {
+        flags.push("-target")
+        flags.push("aarch64-unknown-linux-gnu")
+        flags.push("-lc")
+        flags.push("-lm")
+    }
+    if pid == 1 {
+        flags.push("-target")
+        flags.push("aarch64-unknown-linux-musl")
+        flags.push("-static")
+        flags.push("-lc")
+    }
+    if pid == 2 {
+        flags.push("-target")
+        flags.push("arm64-apple-macosx14.0.0")
+        flags.push("-lSystem")
+        flags.push("-arch")
+        flags.push("arm64")
+    }
+    if pid == 3 {
+        flags.push("-target")
+        flags.push("arm64-apple-ios17.0.0")
+        flags.push("-lSystem")
+        flags.push("-arch")
+        flags.push("arm64")
+    }
+    if pid == 4 {
+        flags.push("-target")
+        flags.push("aarch64-linux-android")
+        flags.push("-lc")
+        flags.push("-ldl")
+    }
+    if pid == 5 {
+        flags.push("-target")
+        flags.push("aarch64-unknown-freebsd")
+        flags.push("-lc")
+        flags.push("-lm")
+    }
+    if pid == 6 {
+        flags.push("-target")
+        flags.push("aarch64-none-elf")
+        flags.push("-nostdlib")
+        flags.push("-ffreestanding")
+    }
+    return flags
+}
+
+// -- Default LLVM feature strings --
+
+pub fn aarch64_default_features(platform: Arm64Platform) List<string> {
+    var feats = List<string>.new()
+    const pid = arm64_platform_id(platform)
+    feats.push("+neon")
+    if is_darwin_platform(pid) {
+        feats.push("+crypto")
+        feats.push("+lse")
+        feats.push("+fullfp16")
+        feats.push("+v8.3a")
+        feats.push("+pauth")
+    }
+    if pid == 4 {
+        feats.push("+lse")
+        feats.push("+crypto")
+    }
+    if pid == 6 { feats.push("+strict-align") }
+    return feats
+}
+
+// -- Panic strategy --
+
+pub fn aarch64_panic_strategy(platform: Arm64Platform) string {
+    const pid = arm64_platform_id(platform)
+    if pid == 6 { return "halt" }
+    return "unwind"
+}
+
+// -- Tests --
+
+test "aarch64_triples" {
+    assert_eq(aarch64_triple(Arm64Platform.LinuxGnu), "aarch64-unknown-linux-gnu")
+    assert_eq(aarch64_triple(Arm64Platform.LinuxMusl), "aarch64-unknown-linux-musl")
+    assert_eq(aarch64_triple(Arm64Platform.DarwinMacOS), "arm64-apple-macosx14.0.0")
+    assert_eq(aarch64_triple(Arm64Platform.DarwinIOS), "arm64-apple-ios17.0.0")
+    assert_eq(aarch64_triple(Arm64Platform.Android), "aarch64-linux-android")
+    assert_eq(aarch64_triple(Arm64Platform.FreeBSD), "aarch64-unknown-freebsd")
+    assert_eq(aarch64_triple(Arm64Platform.BareMetalNone), "aarch64-none-elf")
+}
+
+test "aarch64_aapcs64_abi" {
+    const abi = aarch64_abi_info(Arm64Platform.LinuxGnu)
+    assert_eq(abi.int_arg_regs, 8)
+    assert_eq(abi.float_arg_regs, 8)
+    assert_eq(abi.stack_alignment, 16)
+    assert_eq(abi.return_in_regs, true)
+    assert_eq(abi.max_reg_return_size, 16)
+    assert_eq(abi.red_zone_size, 0)
+    assert_eq(abi.variadic_all_on_stack, false)
+}
+
+test "aarch64_darwin_abi" {
+    const abi = aarch64_abi_info(Arm64Platform.DarwinMacOS)
+    assert_eq(abi.int_arg_regs, 8)
+    assert_eq(abi.float_arg_regs, 8)
+    assert_eq(abi.stack_alignment, 16)
+    assert_eq(abi.red_zone_size, 128)
+    assert_eq(abi.variadic_all_on_stack, true)
+}
+
+test "aarch64_default_caps" {
+    const caps = aarch64_default_caps()
+    assert_eq(caps.pointer_size, 64)
+    assert_eq(caps.has_neon, true)
+    assert_eq(caps.has_sve, false)
+    assert_eq(caps.has_sve2, false)
+    assert_eq(caps.has_crypto, false)
+    assert_eq(caps.has_atomics, false)
+    assert_eq(caps.has_mte, false)
+    assert_eq(caps.has_bti, false)
+    assert_eq(caps.has_pac, false)
+    assert_eq(caps.max_vector_width, 128)
+    assert_eq(caps.page_size, 4096)
+}
+
+test "aarch64_apple_caps" {
+    const caps = aarch64_apple_caps()
+    assert_eq(caps.pointer_size, 64)
+    assert_eq(caps.has_neon, true)
+    assert_eq(caps.has_crypto, true)
+    assert_eq(caps.has_atomics, true)
+    assert_eq(caps.has_bti, true)
+    assert_eq(caps.has_pac, true)
+    assert_eq(caps.has_fp16, true)
+    assert_eq(caps.page_size, 16384)
+    assert_eq(caps.cache_line_size, 64)
+}
+
+test "aarch64_data_layout" {
+    const dl = aarch64_data_layout(Arm64Platform.LinuxGnu)
+    assert_eq(dl.pointer_align, 8)
+    assert_eq(dl.i8_align, 1)
+    assert_eq(dl.i64_align, 8)
+    assert_eq(dl.stack_natural_align, 16)
+    assert_eq(str_eq(dl.endianness, "little"), true)
+    const dl_mac = aarch64_data_layout(Arm64Platform.DarwinMacOS)
+    assert_eq(str_eq(dl_mac.endianness, "little"), true)
+}
+
+test "aarch64_gp_regs" {
+    const regs = aarch64_gp_registers()
+    assert_eq(regs.len(), 33)
+    const x0 = regs[0]
+    assert_eq(str_eq(x0.name, "X0"), true)
+    assert_eq(x0.bit_width, 64)
+    assert_eq(x0.callee_saved, false)
+    assert_eq(x0.allocatable, true)
+    const x29 = regs[30]
+    assert_eq(str_eq(x29.name, "X29"), true)
+    assert_eq(x29.callee_saved, true)
+    assert_eq(x29.allocatable, false)
+    const sp = regs[32]
+    assert_eq(str_eq(sp.name, "SP"), true)
+    assert_eq(sp.allocatable, false)
+}
+
+test "aarch64_bare_metal" {
+    assert_eq(aarch64_triple(Arm64Platform.BareMetalNone), "aarch64-none-elf")
+    assert_eq(aarch64_panic_strategy(Arm64Platform.BareMetalNone), "halt")
+    assert_eq(aarch64_panic_strategy(Arm64Platform.LinuxGnu), "unwind")
+    const flags = aarch64_linker_flags(Arm64Platform.BareMetalNone)
+    assert_eq(flags.len(), 4)
+    assert_eq(str_eq(flags[2], "-nostdlib"), true)
+}
+
+test "aarch64_validate_ok" {
+    const caps = aarch64_default_caps()
+    const result = aarch64_validate_platform(Arm64Platform.LinuxGnu, &caps)
+    assert_eq(str_eq(result, ""), true)
+}
+
+test "aarch64_validate_no_neon_fails" {
+    var caps = aarch64_default_caps()
+    caps.has_neon = false
+    const result = aarch64_validate_platform(Arm64Platform.LinuxGnu, &caps)
+    assert_eq(str_eq(result, "error: aarch64 requires NEON (baseline ARMv8)"), true)
+}
+
+test "aarch64_validate_sve2_needs_sve" {
+    var caps = aarch64_default_caps()
+    caps.has_sve2 = true
+    const result = aarch64_validate_platform(Arm64Platform.LinuxGnu, &caps)
+    assert_eq(str_eq(result, "error: SVE2 requires SVE"), true)
+}
+
+test "aarch64_callee_saved" {
+    const regs = aarch64_callee_saved_regs(Arm64CallingConv.AAPCS64)
+    assert_eq(regs.len(), 12)
+    const darwin_regs = aarch64_callee_saved_regs(Arm64CallingConv.DarwinPCS)
+    assert_eq(darwin_regs.len(), 12)
+}
+
+test "aarch64_platform_names" {
+    assert_eq(aarch64_platform_name(Arm64Platform.LinuxGnu), "linux-gnu")
+    assert_eq(aarch64_platform_name(Arm64Platform.DarwinMacOS), "darwin-macos")
+    assert_eq(aarch64_platform_name(Arm64Platform.BareMetalNone), "bare-metal-none")
+}
+
+test "aarch64_default_features_linux" {
+    const feats = aarch64_default_features(Arm64Platform.LinuxGnu)
+    assert_eq(feats.len(), 1)
+    assert_eq(str_eq(feats[0], "+neon"), true)
+}
+
+test "aarch64_default_features_darwin" {
+    const feats = aarch64_default_features(Arm64Platform.DarwinMacOS)
+    assert_eq(feats.len(), 6)
+    assert_eq(str_eq(feats[0], "+neon"), true)
+    assert_eq(str_eq(feats[1], "+crypto"), true)
+    assert_eq(str_eq(feats[4], "+v8.3a"), true)
+}

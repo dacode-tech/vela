@@ -1,0 +1,530 @@
+// codegen/target/x86_64.vl -- x86-64 target backend (DEC-050).
+// Target triples, ABI info, register model, capabilities, data layout.
+// velac1 subset: no !, no as, no index assign, str_eq() for strings.
+fn println(s: string) void
+fn eprintln(s: string) void
+fn str_eq(a: string, b: string) bool
+
+// --- Platform enum ---
+pub enum X86Platform {
+    LinuxGnu
+    LinuxMusl
+    DarwinMacOS
+    WindowsMsvc
+    WindowsGnu
+    FreeBSD
+    OpenBSD
+}
+
+pub fn x86_64_triple(platform: X86Platform) string {
+    match platform {
+        X86Platform.LinuxGnu   => { return "x86_64-unknown-linux-gnu" }
+        X86Platform.LinuxMusl  => { return "x86_64-unknown-linux-musl" }
+        X86Platform.DarwinMacOS => { return "x86_64-apple-darwin" }
+        X86Platform.WindowsMsvc => { return "x86_64-pc-windows-msvc" }
+        X86Platform.WindowsGnu => { return "x86_64-pc-windows-gnu" }
+        X86Platform.FreeBSD    => { return "x86_64-unknown-freebsd" }
+        X86Platform.OpenBSD    => { return "x86_64-unknown-openbsd" }
+    }
+    return "x86_64-unknown-linux-gnu"
+}
+
+pub fn x86_64_platform_name(platform: X86Platform) string {
+    match platform {
+        X86Platform.LinuxGnu   => { return "Linux (glibc)" }
+        X86Platform.LinuxMusl  => { return "Linux (musl)" }
+        X86Platform.DarwinMacOS => { return "macOS" }
+        X86Platform.WindowsMsvc => { return "Windows (MSVC)" }
+        X86Platform.WindowsGnu => { return "Windows (MinGW)" }
+        X86Platform.FreeBSD    => { return "FreeBSD" }
+        X86Platform.OpenBSD    => { return "OpenBSD" }
+    }
+    return "unknown"
+}
+
+// --- Calling convention & ABI ---
+pub enum X86CallingConv {
+    SystemV
+    Win64
+    Vectorcall
+    Sysv_Abi
+}
+
+pub struct X86AbiInfo {
+    convention: X86CallingConv
+    int_arg_regs: u32
+    float_arg_regs: u32
+    shadow_space: u32
+    red_zone: bool
+    stack_alignment: u32
+    return_in_regs: bool
+    max_reg_return_size: u32
+}
+
+fn make_sysv_abi() X86AbiInfo {
+    return X86AbiInfo{
+        convention: X86CallingConv.SystemV,
+        int_arg_regs: 6,
+        float_arg_regs: 8,
+        shadow_space: 0,
+        red_zone: true,
+        stack_alignment: 16,
+        return_in_regs: true,
+        max_reg_return_size: 16,
+    }
+}
+
+fn make_win64_abi() X86AbiInfo {
+    return X86AbiInfo{
+        convention: X86CallingConv.Win64,
+        int_arg_regs: 4,
+        float_arg_regs: 4,
+        shadow_space: 32,
+        red_zone: false,
+        stack_alignment: 16,
+        return_in_regs: true,
+        max_reg_return_size: 8,
+    }
+}
+
+pub fn x86_64_abi_info(platform: X86Platform) X86AbiInfo {
+    match platform {
+        X86Platform.WindowsMsvc => { return make_win64_abi() }
+        X86Platform.WindowsGnu  => { return make_win64_abi() }
+        X86Platform.LinuxGnu    => { return make_sysv_abi() }
+        X86Platform.LinuxMusl   => { return make_sysv_abi() }
+        X86Platform.DarwinMacOS => { return make_sysv_abi() }
+        X86Platform.FreeBSD     => { return make_sysv_abi() }
+        X86Platform.OpenBSD     => { return make_sysv_abi() }
+    }
+    return make_sysv_abi()
+}
+
+// --- Register model ---
+pub enum X86RegClass {
+    GeneralPurpose
+    FloatingPoint
+    Vector
+    Segment
+    Control
+    Debug
+}
+
+pub struct X86Register {
+    name: string
+    class: X86RegClass
+    bit_width: u32
+    callee_saved: bool
+    allocatable: bool
+}
+
+fn gp_reg(name: string, callee_saved: bool, allocatable: bool) X86Register {
+    return X86Register{
+        name: name,
+        class: X86RegClass.GeneralPurpose,
+        bit_width: 64,
+        callee_saved: callee_saved,
+        allocatable: allocatable,
+    }
+}
+// All callee_saved false here; use x86_64_callee_saved_regs() as source of truth.
+pub fn x86_64_gp_registers() List<X86Register> {
+    var regs = List<X86Register>.new()
+    regs.push(gp_reg("RAX", false, true))
+    regs.push(gp_reg("RCX", false, true))
+    regs.push(gp_reg("RDX", false, true))
+    regs.push(gp_reg("RBX", false, true))
+    regs.push(gp_reg("RSP", false, false))
+    regs.push(gp_reg("RBP", false, true))
+    regs.push(gp_reg("RSI", false, true))
+    regs.push(gp_reg("RDI", false, true))
+    regs.push(gp_reg("R8",  false, true))
+    regs.push(gp_reg("R9",  false, true))
+    regs.push(gp_reg("R10", false, true))
+    regs.push(gp_reg("R11", false, true))
+    regs.push(gp_reg("R12", false, true))
+    regs.push(gp_reg("R13", false, true))
+    regs.push(gp_reg("R14", false, true))
+    regs.push(gp_reg("R15", false, true))
+    return regs
+}
+
+pub fn x86_64_callee_saved_regs(convention: X86CallingConv) List<X86Register> {
+    var saved = List<X86Register>.new()
+    // RBX, RBP, R12-R15 are callee-saved in both ABIs
+    saved.push(gp_reg("RBX", true, true))
+    saved.push(gp_reg("RBP", true, true))
+    saved.push(gp_reg("R12", true, true))
+    saved.push(gp_reg("R13", true, true))
+    saved.push(gp_reg("R14", true, true))
+    saved.push(gp_reg("R15", true, true))
+    // Win64 additionally saves RDI and RSI
+    match convention {
+        X86CallingConv.Win64 => {
+            saved.push(gp_reg("RDI", true, true))
+            saved.push(gp_reg("RSI", true, true))
+        }
+        X86CallingConv.SystemV   => {}
+        X86CallingConv.Vectorcall => {
+            saved.push(gp_reg("RDI", true, true))
+            saved.push(gp_reg("RSI", true, true))
+        }
+        X86CallingConv.Sysv_Abi  => {}
+    }
+    // Win64: XMM6-XMM15 also callee-saved; vector reg support TODO.
+    return saved
+}
+
+// --- Target capabilities ---
+pub struct X86TargetCaps {
+    pointer_size: u32
+    has_sse2: bool
+    has_avx: bool
+    has_avx2: bool
+    has_avx512: bool
+    has_bmi: bool
+    has_aes_ni: bool
+    has_cet: bool
+    has_shadow_stack: bool
+    max_vector_width: u32
+    cache_line_size: u32
+    page_size: u32
+}
+
+pub fn x86_64_default_caps() X86TargetCaps {
+    return X86TargetCaps{
+        pointer_size: 64,
+        has_sse2: true,
+        has_avx: false,
+        has_avx2: false,
+        has_avx512: false,
+        has_bmi: false,
+        has_aes_ni: false,
+        has_cet: false,
+        has_shadow_stack: false,
+        max_vector_width: 128,
+        cache_line_size: 64,
+        page_size: 4096,
+    }
+}
+
+pub fn x86_64_modern_caps() X86TargetCaps {
+    return X86TargetCaps{
+        pointer_size: 64,
+        has_sse2: true,
+        has_avx: true,
+        has_avx2: true,
+        has_avx512: false,
+        has_bmi: true,
+        has_aes_ni: true,
+        has_cet: false,
+        has_shadow_stack: false,
+        max_vector_width: 256,
+        cache_line_size: 64,
+        page_size: 4096,
+    }
+}
+
+// --- Data layout ---
+pub struct X86DataLayout {
+    endianness: string
+    pointer_align: u32
+    i8_align: u32
+    i16_align: u32
+    i32_align: u32
+    i64_align: u32
+    f32_align: u32
+    f64_align: u32
+    aggregate_align: u32
+    stack_natural_align: u32
+    llvm_data_layout: string
+}
+
+pub fn x86_64_data_layout(platform: X86Platform) X86DataLayout {
+    var dl = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+    match platform {
+        X86Platform.DarwinMacOS => { dl = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128" }
+        X86Platform.WindowsMsvc => { dl = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128" }
+        X86Platform.WindowsGnu => { dl = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128" }
+        X86Platform.LinuxGnu  => {}
+        X86Platform.LinuxMusl => {}
+        X86Platform.FreeBSD   => {}
+        X86Platform.OpenBSD   => {}
+    }
+    return X86DataLayout{
+        endianness: "little",
+        pointer_align: 8,
+        i8_align: 1,
+        i16_align: 2,
+        i32_align: 4,
+        i64_align: 8,
+        f32_align: 4,
+        f64_align: 8,
+        aggregate_align: 8,
+        stack_natural_align: 16,
+        llvm_data_layout: dl,
+    }
+}
+
+// --- Platform validation ---
+pub fn x86_64_validate_platform(platform: X86Platform, caps: X86TargetCaps) string {
+    if caps.pointer_size != 64 {
+        return "x86-64 requires 64-bit pointer size"
+    }
+    if caps.has_sse2 == false {
+        return "x86-64 baseline requires SSE2 support"
+    }
+    if caps.has_avx512 == true {
+        if caps.has_avx2 == false {
+            return "AVX-512 requires AVX2 support"
+        }
+    }
+    if caps.has_avx2 == true {
+        if caps.has_avx == false {
+            return "AVX2 requires AVX support"
+        }
+    }
+    if caps.has_shadow_stack == true {
+        if caps.has_cet == false {
+            return "shadow stack requires CET support"
+        }
+    }
+    if caps.max_vector_width != 128 {
+        if caps.max_vector_width != 256 {
+            if caps.max_vector_width != 512 {
+                return "max_vector_width must be 128, 256, or 512"
+            }
+        }
+    }
+    return ""
+}
+
+// --- Linker flags ---
+pub fn x86_64_linker_flags(platform: X86Platform) List<string> {
+    var flags = List<string>.new()
+    match platform {
+        X86Platform.LinuxGnu => {
+            flags.push("-dynamic-linker")
+            flags.push("/lib64/ld-linux-x86-64.so.2")
+            flags.push("-lc")
+            flags.push("-lm")
+            flags.push("-lpthread")
+        }
+        X86Platform.LinuxMusl => {
+            flags.push("-dynamic-linker")
+            flags.push("/lib/ld-musl-x86_64.so.1")
+            flags.push("-lc")
+        }
+        X86Platform.DarwinMacOS => {
+            flags.push("-lSystem")
+            flags.push("-arch")
+            flags.push("x86_64")
+            flags.push("-platform_version")
+            flags.push("macos")
+            flags.push("11.0")
+            flags.push("11.0")
+        }
+        X86Platform.WindowsMsvc => {
+            flags.push("/machine:x64")
+            flags.push("kernel32.lib")
+            flags.push("msvcrt.lib")
+        }
+        X86Platform.WindowsGnu => {
+            flags.push("-lkernel32")
+            flags.push("-lmsvcrt")
+            flags.push("-lmingw32")
+        }
+        X86Platform.FreeBSD => {
+            flags.push("-dynamic-linker")
+            flags.push("/libexec/ld-elf.so.1")
+            flags.push("-lc")
+            flags.push("-lthr")
+        }
+        X86Platform.OpenBSD => {
+            flags.push("-dynamic-linker")
+            flags.push("/usr/libexec/ld.so")
+            flags.push("-lc")
+            flags.push("-lpthread")
+        }
+    }
+    return flags
+}
+
+// --- Default LLVM feature strings ---
+pub fn x86_64_default_features(platform: X86Platform) List<string> {
+    var feats = List<string>.new()
+    feats.push("+cx8")
+    feats.push("+fxsr")
+    feats.push("+mmx")
+    feats.push("+sse")
+    feats.push("+sse2")
+    feats.push("+x87")
+    match platform {
+        X86Platform.DarwinMacOS => {
+            feats.push("+cx16")
+            feats.push("+sahf")
+            feats.push("+sse3")
+            feats.push("+ssse3")
+        }
+        X86Platform.LinuxGnu   => {}
+        X86Platform.LinuxMusl  => {}
+        X86Platform.WindowsMsvc => {}
+        X86Platform.WindowsGnu => {}
+        X86Platform.FreeBSD    => {}
+        X86Platform.OpenBSD    => {}
+    }
+    return feats
+}
+
+// --- Panic strategy ---
+pub fn x86_64_panic_strategy(platform: X86Platform) string {
+    match platform {
+        X86Platform.LinuxGnu   => { return "unwind" }
+        X86Platform.LinuxMusl  => { return "abort" }
+        X86Platform.DarwinMacOS => { return "unwind" }
+        X86Platform.WindowsMsvc => { return "unwind" }
+        X86Platform.WindowsGnu => { return "unwind" }
+        X86Platform.FreeBSD    => { return "unwind" }
+        X86Platform.OpenBSD    => { return "abort" }
+    }
+    return "abort"
+}
+
+// --- Tests ---
+test "x86_64_triples" {
+    assert_eq(x86_64_triple(X86Platform.LinuxGnu), "x86_64-unknown-linux-gnu")
+    assert_eq(x86_64_triple(X86Platform.LinuxMusl), "x86_64-unknown-linux-musl")
+    assert_eq(x86_64_triple(X86Platform.DarwinMacOS), "x86_64-apple-darwin")
+    assert_eq(x86_64_triple(X86Platform.WindowsMsvc), "x86_64-pc-windows-msvc")
+    assert_eq(x86_64_triple(X86Platform.WindowsGnu), "x86_64-pc-windows-gnu")
+    assert_eq(x86_64_triple(X86Platform.FreeBSD), "x86_64-unknown-freebsd")
+    assert_eq(x86_64_triple(X86Platform.OpenBSD), "x86_64-unknown-openbsd")
+}
+
+test "x86_64_sysv_abi" {
+    const abi = x86_64_abi_info(X86Platform.LinuxGnu)
+    assert_eq(abi.int_arg_regs, 6)
+    assert_eq(abi.float_arg_regs, 8)
+    assert_eq(abi.shadow_space, 0)
+    assert_eq(abi.red_zone, true)
+    assert_eq(abi.stack_alignment, 16)
+    assert_eq(abi.return_in_regs, true)
+    assert_eq(abi.max_reg_return_size, 16)
+}
+
+test "x86_64_win64_abi" {
+    const abi = x86_64_abi_info(X86Platform.WindowsMsvc)
+    assert_eq(abi.int_arg_regs, 4)
+    assert_eq(abi.float_arg_regs, 4)
+    assert_eq(abi.shadow_space, 32)
+    assert_eq(abi.red_zone, false)
+    assert_eq(abi.stack_alignment, 16)
+    assert_eq(abi.return_in_regs, true)
+    assert_eq(abi.max_reg_return_size, 8)
+}
+
+test "x86_64_default_caps" {
+    const caps = x86_64_default_caps()
+    assert_eq(caps.pointer_size, 64)
+    assert_eq(caps.has_sse2, true)
+    assert_eq(caps.has_avx, false)
+    assert_eq(caps.has_avx2, false)
+    assert_eq(caps.has_avx512, false)
+    assert_eq(caps.has_bmi, false)
+    assert_eq(caps.max_vector_width, 128)
+    assert_eq(caps.cache_line_size, 64)
+    assert_eq(caps.page_size, 4096)
+}
+
+test "x86_64_data_layout" {
+    const dl = x86_64_data_layout(X86Platform.LinuxGnu)
+    assert_eq(str_eq(dl.endianness, "little"), true)
+    assert_eq(dl.pointer_align, 8)
+    assert_eq(dl.i64_align, 8)
+    assert_eq(dl.stack_natural_align, 16)
+    assert_eq(str_eq(dl.llvm_data_layout, "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"), true)
+    const mac = x86_64_data_layout(X86Platform.DarwinMacOS)
+    assert_eq(str_eq(mac.llvm_data_layout, "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"), true)
+    const win = x86_64_data_layout(X86Platform.WindowsMsvc)
+    assert_eq(str_eq(win.llvm_data_layout, "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"), true)
+}
+
+test "x86_64_gp_regs" {
+    const regs = x86_64_gp_registers()
+    assert_eq(regs.len(), 16)
+    assert_eq(str_eq(regs[0].name, "RAX"), true)
+    assert_eq(str_eq(regs[3].name, "RBX"), true)
+    assert_eq(regs[3].callee_saved, false)
+    assert_eq(str_eq(regs[4].name, "RSP"), true)
+    assert_eq(regs[4].allocatable, false)
+    assert_eq(str_eq(regs[15].name, "R15"), true)
+    assert_eq(regs[15].callee_saved, false)
+    assert_eq(regs[0].bit_width, 64)
+}
+
+test "x86_64_callee_saved" {
+    const sysv = x86_64_callee_saved_regs(X86CallingConv.SystemV)
+    assert_eq(sysv.len(), 6)
+    assert_eq(str_eq(sysv[0].name, "RBX"), true)
+    assert_eq(str_eq(sysv[1].name, "RBP"), true)
+    assert_eq(str_eq(sysv[2].name, "R12"), true)
+    assert_eq(str_eq(sysv[3].name, "R13"), true)
+    assert_eq(str_eq(sysv[4].name, "R14"), true)
+    assert_eq(str_eq(sysv[5].name, "R15"), true)
+    const win = x86_64_callee_saved_regs(X86CallingConv.Win64)
+    assert_eq(win.len(), 8)
+    assert_eq(str_eq(win[6].name, "RDI"), true)
+    assert_eq(str_eq(win[7].name, "RSI"), true)
+}
+
+test "x86_64_validate_ok" {
+    const caps = x86_64_default_caps()
+    const err = x86_64_validate_platform(X86Platform.LinuxGnu, caps)
+    assert_eq(str_eq(err, ""), true)
+}
+
+test "x86_64_validate_bad_avx" {
+    var caps = x86_64_default_caps()
+    caps.has_avx2 = true
+    const err = x86_64_validate_platform(X86Platform.LinuxGnu, caps)
+    assert_eq(str_eq(err, "AVX2 requires AVX support"), true)
+}
+
+test "x86_64_linker_flags_linux" {
+    const flags = x86_64_linker_flags(X86Platform.LinuxGnu)
+    assert_eq(flags.len(), 5)
+    assert_eq(str_eq(flags[0], "-dynamic-linker"), true)
+    assert_eq(str_eq(flags[2], "-lc"), true)
+}
+
+test "x86_64_panic_strategy" {
+    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.LinuxGnu), "unwind"), true)
+    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.LinuxMusl), "abort"), true)
+    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.OpenBSD), "abort"), true)
+    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.DarwinMacOS), "unwind"), true)
+}
+
+test "x86_64_modern_caps" {
+    const caps = x86_64_modern_caps()
+    assert_eq(caps.has_sse2, true)
+    assert_eq(caps.has_avx, true)
+    assert_eq(caps.has_avx2, true)
+    assert_eq(caps.has_avx512, false)
+    assert_eq(caps.has_bmi, true)
+    assert_eq(caps.has_aes_ni, true)
+    assert_eq(caps.max_vector_width, 256)
+}
+
+test "x86_64_default_features_baseline" {
+    const feats = x86_64_default_features(X86Platform.LinuxGnu)
+    assert_eq(feats.len(), 6)
+    assert_eq(str_eq(feats[0], "+cx8"), true)
+    assert_eq(str_eq(feats[4], "+sse2"), true)
+}
+
+test "x86_64_default_features_macos" {
+    const feats = x86_64_default_features(X86Platform.DarwinMacOS)
+    assert_eq(feats.len(), 10)
+    assert_eq(str_eq(feats[6], "+cx16"), true)
+    assert_eq(str_eq(feats[8], "+sse3"), true)
+}
