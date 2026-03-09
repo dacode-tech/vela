@@ -135,7 +135,7 @@
 - [x] `m6-syscall` — runtime/security/seccomp.vl — declarative syscall sandboxing (DEC-038) + tests `[opus]`
 - [x] `m6-process-ffi` — runtime/security/process_ffi.vl — process-isolated FFI (DEC-039) + tests `[opus]`
 - [x] `m6-dep-perms` — checker/dep_perms.vl — dependency permission enforcement (DEC-072) + tests `[opus]`
-- [ ] `m6-ipc` — runtime/ipc/ — inter-process communication (DEC-121) + tests `[opus]`
+- [x] `m6-ipc` — runtime/ipc/ — inter-process communication (DEC-121) + tests `[opus]`
 
 ### Gate
 - [ ] `m6-gate` — Security features pass; FFI isolation verified; trust tier enforcement works

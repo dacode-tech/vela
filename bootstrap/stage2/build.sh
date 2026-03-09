@@ -123,6 +123,8 @@ STAGE2_SOURCES=(
     "runtime/security/seccomp"
     "ffi/capability"
     "runtime/security/process_ffi"
+    "runtime/ipc/ipc_types"
+    "runtime/ipc/ipc_transport"
     "tools/bind/c_bind"
     "main"
 )

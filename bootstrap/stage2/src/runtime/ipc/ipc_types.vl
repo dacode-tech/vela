@@ -1,0 +1,526 @@
+// runtime/ipc/ipc_types.vl -- IPC type system and shared memory (DEC-121).
+// Compile-time IPC model: types, shared memory regions, channels, platform mappings.
+// velac1 subset: no !, no as, no index assign, str_eq() for strings.
+fn println(s: string) void
+fn eprintln(s: string) void
+fn str_eq(a: string, b: string) bool
+
+// ---- IPC Error ----
+
+pub enum IpcError {
+    None
+    NotFound
+    PermissionDenied
+    InvalidArgument
+    AlreadyExists
+    OutOfMemory
+    ConnectionClosed
+    Timeout
+    Interrupted
+    IoError
+    PlatformNotSupported
+    BufferOverflow
+    SerializationFailed
+}
+
+pub fn ipc_error_name(e: IpcError) string {
+    match e {
+        IpcError.None => { return "none" }
+        IpcError.NotFound => { return "not_found" }
+        IpcError.PermissionDenied => { return "permission_denied" }
+        IpcError.InvalidArgument => { return "invalid_argument" }
+        IpcError.AlreadyExists => { return "already_exists" }
+        IpcError.OutOfMemory => { return "out_of_memory" }
+        IpcError.ConnectionClosed => { return "connection_closed" }
+        IpcError.Timeout => { return "timeout" }
+        IpcError.Interrupted => { return "interrupted" }
+        IpcError.IoError => { return "io_error" }
+        IpcError.PlatformNotSupported => { return "platform_not_supported" }
+        IpcError.BufferOverflow => { return "buffer_overflow" }
+        IpcError.SerializationFailed => { return "serialization_failed" }
+    }
+}
+
+pub fn ipc_error_is_fatal(e: IpcError) bool {
+    match e {
+        IpcError.None => { return false }
+        IpcError.NotFound => { return false }
+        IpcError.Timeout => { return false }
+        IpcError.Interrupted => { return false }
+        IpcError.AlreadyExists => { return false }
+        _ => { return true }
+    }
+}
+
+// ---- Shared Memory ----
+
+pub enum SharedMemoryMode {
+    ReadOnly
+    ReadWrite
+    CopyOnWrite
+}
+
+pub fn shared_memory_mode_name(m: SharedMemoryMode) string {
+    match m {
+        SharedMemoryMode.ReadOnly => { return "read_only" }
+        SharedMemoryMode.ReadWrite => { return "read_write" }
+        SharedMemoryMode.CopyOnWrite => { return "copy_on_write" }
+    }
+}
+
+pub struct SharedMemoryConfig {
+    name: string
+    size_bytes: u64
+    mode: SharedMemoryMode
+    arena_backed: bool
+    max_readers: u32
+    max_writers: u32
+}
+
+pub struct SharedMemoryRegion {
+    config: SharedMemoryConfig
+    region_id: u64
+    ref_count: u32
+    is_mapped: bool
+    write_locked: bool
+    validated: bool
+}
+
+pub fn shared_memory_config_default() SharedMemoryConfig {
+    return SharedMemoryConfig{
+        name: "unnamed_shm",
+        size_bytes: 4096,
+        mode: SharedMemoryMode.ReadWrite,
+        arena_backed: false,
+        max_readers: 8,
+        max_writers: 1
+    }
+}
+
+pub fn shared_memory_region_new(config: SharedMemoryConfig, id: u64) SharedMemoryRegion {
+    return SharedMemoryRegion{
+        config: config,
+        region_id: id,
+        ref_count: 0,
+        is_mapped: false,
+        write_locked: false,
+        validated: false
+    }
+}
+
+pub fn shared_memory_validate(region: &mut SharedMemoryRegion) IpcError {
+    region.validated = false
+    if region.config.size_bytes == 0 {
+        return IpcError.InvalidArgument
+    }
+    match region.config.mode {
+        SharedMemoryMode.ReadOnly => {
+            if region.config.max_writers > 0 { return IpcError.InvalidArgument }
+        }
+        SharedMemoryMode.CopyOnWrite => {
+            if region.config.max_writers > 1 { return IpcError.InvalidArgument }
+        }
+        _ => {}
+    }
+    if region.config.max_readers == 0 {
+        return IpcError.InvalidArgument
+    }
+    region.validated = true
+    return IpcError.None
+}
+
+pub fn shared_memory_map(region: &mut SharedMemoryRegion) IpcError {
+    if region.validated == false {
+        return IpcError.InvalidArgument
+    }
+    const max_maps = region.config.max_readers + region.config.max_writers
+    if region.ref_count >= max_maps {
+        return IpcError.AlreadyExists
+    }
+    region.ref_count = region.ref_count + 1
+    if region.ref_count > 0 { region.is_mapped = true }
+    return IpcError.None
+}
+
+pub fn shared_memory_unmap(region: &mut SharedMemoryRegion) IpcError {
+    if region.is_mapped == false {
+        return IpcError.NotFound
+    }
+    if region.write_locked {
+        return IpcError.PermissionDenied
+    }
+    if region.ref_count > 0 {
+        region.ref_count = region.ref_count - 1
+    }
+    if region.ref_count == 0 { region.is_mapped = false }
+    return IpcError.None
+}
+
+pub fn shared_memory_lock_write(region: &mut SharedMemoryRegion) IpcError {
+    if region.is_mapped == false {
+        return IpcError.NotFound
+    }
+    if region.write_locked {
+        return IpcError.AlreadyExists
+    }
+    match region.config.mode {
+        SharedMemoryMode.ReadOnly => { return IpcError.PermissionDenied }
+        _ => {}
+    }
+    region.write_locked = true
+    return IpcError.None
+}
+
+pub fn shared_memory_unlock_write(region: &mut SharedMemoryRegion) IpcError {
+    if region.write_locked == false {
+        return IpcError.NotFound
+    }
+    region.write_locked = false
+    return IpcError.None
+}
+
+pub fn shared_memory_region_status(region: &SharedMemoryRegion) string {
+    if region.is_mapped == false {
+        return "unmapped"
+    }
+    if region.write_locked {
+        return "mapped_locked"
+    }
+    return "mapped"
+}
+
+// ---- IPC Channel ----
+
+pub enum IpcChannelKind {
+    SharedMemory
+    NamedPipe
+    UnixSocket
+    MessageQueue
+    HardwareMailbox
+}
+
+pub fn ipc_channel_kind_name(k: IpcChannelKind) string {
+    match k {
+        IpcChannelKind.SharedMemory => { return "shared_memory" }
+        IpcChannelKind.NamedPipe => { return "named_pipe" }
+        IpcChannelKind.UnixSocket => { return "unix_socket" }
+        IpcChannelKind.MessageQueue => { return "message_queue" }
+        IpcChannelKind.HardwareMailbox => { return "hardware_mailbox" }
+    }
+}
+
+pub struct IpcChannelConfig {
+    kind: IpcChannelKind
+    name: string
+    buffer_size: u64
+    max_message_size: u64
+    blocking: bool
+    timeout_ms: u64
+    bidirectional: bool
+}
+
+pub struct IpcEndpoint {
+    channel_config: IpcChannelConfig
+    endpoint_id: u64
+    is_sender: bool
+    is_connected: bool
+    messages_sent: u64
+    messages_received: u64
+    bytes_transferred: u64
+    errors: u64
+}
+
+pub fn ipc_channel_config_default(kind: IpcChannelKind) IpcChannelConfig {
+    var buf_size: u64 = 4096
+    var max_msg: u64 = 1024
+    var blocking = true
+    var timeout: u64 = 5000
+    var bidir = false
+    match kind {
+        IpcChannelKind.SharedMemory => {
+            buf_size = 65536
+            max_msg = 65536
+            bidir = true
+        }
+        IpcChannelKind.NamedPipe => {
+            buf_size = 4096
+            bidir = false
+        }
+        IpcChannelKind.UnixSocket => {
+            buf_size = 8192
+            bidir = true
+        }
+        IpcChannelKind.MessageQueue => {
+            buf_size = 4096
+            max_msg = 4096
+        }
+        IpcChannelKind.HardwareMailbox => {
+            buf_size = 256
+            max_msg = 256
+            timeout = 1000
+        }
+    }
+    return IpcChannelConfig{
+        kind: kind,
+        name: "unnamed_channel",
+        buffer_size: buf_size,
+        max_message_size: max_msg,
+        blocking: blocking,
+        timeout_ms: timeout,
+        bidirectional: bidir
+    }
+}
+
+pub fn ipc_endpoint_new(config: IpcChannelConfig, id: u64, is_sender: bool) IpcEndpoint {
+    return IpcEndpoint{
+        channel_config: config,
+        endpoint_id: id,
+        is_sender: is_sender,
+        is_connected: false,
+        messages_sent: 0,
+        messages_received: 0,
+        bytes_transferred: 0,
+        errors: 0
+    }
+}
+
+pub fn ipc_endpoint_connect(ep: &mut IpcEndpoint) IpcError {
+    if ep.is_connected {
+        return IpcError.AlreadyExists
+    }
+    ep.is_connected = true
+    return IpcError.None
+}
+
+pub fn ipc_endpoint_disconnect(ep: &mut IpcEndpoint) IpcError {
+    if ep.is_connected == false {
+        return IpcError.ConnectionClosed
+    }
+    ep.is_connected = false
+    return IpcError.None
+}
+
+pub fn ipc_endpoint_status(ep: &IpcEndpoint) string {
+    if ep.is_connected == false {
+        return "disconnected"
+    }
+    if ep.is_sender {
+        return "connected_sender"
+    }
+    return "connected_receiver"
+}
+
+// ---- Platform Mapping ----
+
+pub struct IpcPlatformMapping {
+    channel_kind: IpcChannelKind
+    platform: string
+    supported: bool
+    syscall_name: string
+    requires_capability: string
+}
+
+pub struct IpcPlatformTable {
+    mappings: List<IpcPlatformMapping>
+}
+
+fn add_mapping(table: &mut IpcPlatformTable, kind: IpcChannelKind, platform: string, supported: bool, syscall_name: string, cap: string) void {
+    table.mappings.push(IpcPlatformMapping{
+        channel_kind: kind,
+        platform: platform,
+        supported: supported,
+        syscall_name: syscall_name,
+        requires_capability: cap
+    })
+}
+
+pub fn ipc_platform_mappings() IpcPlatformTable {
+    var table = IpcPlatformTable{ mappings: List<IpcPlatformMapping>.new() }
+    // Linux
+    add_mapping(&mut table, IpcChannelKind.SharedMemory, "linux", true, "shm_open", "Fs")
+    add_mapping(&mut table, IpcChannelKind.NamedPipe, "linux", true, "mkfifo", "Fs")
+    add_mapping(&mut table, IpcChannelKind.UnixSocket, "linux", true, "socket", "Net")
+    add_mapping(&mut table, IpcChannelKind.MessageQueue, "linux", true, "mq_open", "Syscall")
+    add_mapping(&mut table, IpcChannelKind.HardwareMailbox, "linux", false, "", "")
+    // macOS
+    add_mapping(&mut table, IpcChannelKind.SharedMemory, "macos", true, "shm_open", "Fs")
+    add_mapping(&mut table, IpcChannelKind.NamedPipe, "macos", true, "mkfifo", "Fs")
+    add_mapping(&mut table, IpcChannelKind.UnixSocket, "macos", true, "socket", "Net")
+    add_mapping(&mut table, IpcChannelKind.MessageQueue, "macos", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.HardwareMailbox, "macos", false, "", "")
+    // Windows
+    add_mapping(&mut table, IpcChannelKind.SharedMemory, "windows", true, "CreateFileMapping", "Fs")
+    add_mapping(&mut table, IpcChannelKind.NamedPipe, "windows", true, "CreateNamedPipe", "Fs")
+    add_mapping(&mut table, IpcChannelKind.UnixSocket, "windows", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.MessageQueue, "windows", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.HardwareMailbox, "windows", false, "", "")
+    // bare_metal
+    add_mapping(&mut table, IpcChannelKind.SharedMemory, "bare_metal", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.NamedPipe, "bare_metal", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.UnixSocket, "bare_metal", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.MessageQueue, "bare_metal", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.HardwareMailbox, "bare_metal", true, "mailbox_send", "Syscall")
+    // wasm
+    add_mapping(&mut table, IpcChannelKind.SharedMemory, "wasm", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.NamedPipe, "wasm", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.UnixSocket, "wasm", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.MessageQueue, "wasm", false, "", "")
+    add_mapping(&mut table, IpcChannelKind.HardwareMailbox, "wasm", false, "", "")
+    return table
+}
+
+pub fn ipc_platform_supported(kind: IpcChannelKind, platform: string) bool {
+    const table = ipc_platform_mappings()
+    const kind_name = ipc_channel_kind_name(kind)
+    var i: i64 = 0
+    const len = table.mappings.len()
+    for i < len {
+        const m = table.mappings[i]
+        if str_eq(m.platform, platform) {
+            if str_eq(ipc_channel_kind_name(m.channel_kind), kind_name) {
+                return m.supported
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// ---- Tests ----
+
+test "shared_memory_defaults" {
+    const cfg = shared_memory_config_default()
+    assert_eq(str_eq(cfg.name, "unnamed_shm"), true)
+    assert_eq(cfg.size_bytes, 4096)
+    assert_eq(cfg.arena_backed, false)
+    assert_eq(cfg.max_readers, 8)
+    assert_eq(cfg.max_writers, 1)
+    assert_eq(str_eq(shared_memory_mode_name(cfg.mode), "read_write"), true)
+}
+
+test "shared_memory_validate_zero_size" {
+    var zero_cfg = SharedMemoryConfig{
+        name: "zero",
+        size_bytes: 0,
+        mode: SharedMemoryMode.ReadWrite,
+        arena_backed: false,
+        max_readers: 4,
+        max_writers: 1
+    }
+    var region = shared_memory_region_new(zero_cfg, 1)
+    const err = shared_memory_validate(&mut region)
+    assert_eq(str_eq(ipc_error_name(err), "invalid_argument"), true)
+    assert_eq(region.validated, false)
+}
+
+test "shared_memory_map_unmap" {
+    const cfg = shared_memory_config_default()
+    var region = shared_memory_region_new(cfg, 10)
+    const v = shared_memory_validate(&mut region)
+    assert_eq(str_eq(ipc_error_name(v), "none"), true)
+    assert_eq(region.validated, true)
+    const e1 = shared_memory_map(&mut region)
+    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(region.is_mapped, true)
+    assert_eq(region.ref_count, 1)
+    assert_eq(str_eq(shared_memory_region_status(&region), "mapped"), true)
+    const e2 = shared_memory_unmap(&mut region)
+    assert_eq(str_eq(ipc_error_name(e2), "none"), true)
+    assert_eq(region.is_mapped, false)
+    assert_eq(region.ref_count, 0)
+    assert_eq(str_eq(shared_memory_region_status(&region), "unmapped"), true)
+}
+
+test "shared_memory_double_map" {
+    const cfg = shared_memory_config_default()
+    var region = shared_memory_region_new(cfg, 20)
+    shared_memory_validate(&mut region)
+    shared_memory_map(&mut region)
+    assert_eq(region.ref_count, 1)
+    const e2 = shared_memory_map(&mut region)
+    assert_eq(str_eq(ipc_error_name(e2), "none"), true)
+    assert_eq(region.ref_count, 2)
+}
+
+test "shared_memory_write_lock" {
+    const cfg = shared_memory_config_default()
+    var region = shared_memory_region_new(cfg, 30)
+    shared_memory_validate(&mut region)
+    shared_memory_map(&mut region)
+    const e1 = shared_memory_lock_write(&mut region)
+    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(region.write_locked, true)
+    assert_eq(str_eq(shared_memory_region_status(&region), "mapped_locked"), true)
+    const e2 = shared_memory_lock_write(&mut region)
+    assert_eq(str_eq(ipc_error_name(e2), "already_exists"), true)
+    const e3 = shared_memory_unlock_write(&mut region)
+    assert_eq(str_eq(ipc_error_name(e3), "none"), true)
+    assert_eq(region.write_locked, false)
+    assert_eq(str_eq(shared_memory_region_status(&region), "mapped"), true)
+}
+
+test "ipc_channel_default_shared_memory" {
+    const cfg = ipc_channel_config_default(IpcChannelKind.SharedMemory)
+    assert_eq(str_eq(cfg.name, "unnamed_channel"), true)
+    assert_eq(cfg.buffer_size, 65536)
+    assert_eq(cfg.max_message_size, 65536)
+    assert_eq(cfg.blocking, true)
+    assert_eq(cfg.timeout_ms, 5000)
+    assert_eq(cfg.bidirectional, true)
+    assert_eq(str_eq(ipc_channel_kind_name(cfg.kind), "shared_memory"), true)
+}
+
+test "ipc_endpoint_connect_disconnect" {
+    const cfg = ipc_channel_config_default(IpcChannelKind.UnixSocket)
+    var ep = ipc_endpoint_new(cfg, 1, true)
+    assert_eq(ep.is_connected, false)
+    assert_eq(str_eq(ipc_endpoint_status(&ep), "disconnected"), true)
+    const e1 = ipc_endpoint_connect(&mut ep)
+    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(ep.is_connected, true)
+    assert_eq(str_eq(ipc_endpoint_status(&ep), "connected_sender"), true)
+    const e2 = ipc_endpoint_connect(&mut ep)
+    assert_eq(str_eq(ipc_error_name(e2), "already_exists"), true)
+    const e3 = ipc_endpoint_disconnect(&mut ep)
+    assert_eq(str_eq(ipc_error_name(e3), "none"), true)
+    assert_eq(ep.is_connected, false)
+    const e4 = ipc_endpoint_disconnect(&mut ep)
+    assert_eq(str_eq(ipc_error_name(e4), "connection_closed"), true)
+    assert_eq(ipc_error_is_fatal(IpcError.ConnectionClosed), true)
+}
+
+test "ipc_platform_linux_support" {
+    assert_eq(ipc_platform_supported(IpcChannelKind.SharedMemory, "linux"), true)
+    assert_eq(ipc_platform_supported(IpcChannelKind.NamedPipe, "linux"), true)
+    assert_eq(ipc_platform_supported(IpcChannelKind.UnixSocket, "linux"), true)
+    assert_eq(ipc_platform_supported(IpcChannelKind.MessageQueue, "linux"), true)
+    assert_eq(ipc_platform_supported(IpcChannelKind.HardwareMailbox, "linux"), false)
+}
+
+test "ipc_platform_bare_metal" {
+    assert_eq(ipc_platform_supported(IpcChannelKind.SharedMemory, "bare_metal"), false)
+    assert_eq(ipc_platform_supported(IpcChannelKind.NamedPipe, "bare_metal"), false)
+    assert_eq(ipc_platform_supported(IpcChannelKind.UnixSocket, "bare_metal"), false)
+    assert_eq(ipc_platform_supported(IpcChannelKind.MessageQueue, "bare_metal"), false)
+    assert_eq(ipc_platform_supported(IpcChannelKind.HardwareMailbox, "bare_metal"), true)
+}
+
+test "shared_memory_validate_readonly_writers" {
+    var cfg = shared_memory_config_default()
+    cfg.mode = SharedMemoryMode.ReadOnly
+    var region = shared_memory_region_new(cfg, 50)
+    const err = shared_memory_validate(&mut region)
+    assert_eq(str_eq(ipc_error_name(err), "invalid_argument"), true)
+}
+
+test "shared_memory_revalidation_clears_flag" {
+    var cfg = shared_memory_config_default()
+    var region = shared_memory_region_new(cfg, 60)
+    const e1 = shared_memory_validate(&mut region)
+    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(region.validated, true)
+    region.config.size_bytes = 0
+    const e2 = shared_memory_validate(&mut region)
+    assert_eq(str_eq(ipc_error_name(e2), "invalid_argument"), true)
+    assert_eq(region.validated, false)
+}
