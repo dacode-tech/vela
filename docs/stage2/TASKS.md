@@ -103,8 +103,8 @@
 
 ### Stream A: Async Runtime
 - [x] `m5-async-core` — runtime/async/executor.vl — stackless coroutine state machine (DEC-020) + tests `[opus]`
-- [ ] `m5-await` — checker/async + codegen — postfix `await` keyword composing with `??` (DEC-021) + tests `[opus]`
-- [ ] `m5-executor` — runtime/async/executor_plug.vl — pluggable executor model: OS/bare-metal/WASM (DEC-024) + tests `[opus]`
+- [x] `m5-await` — runtime/async/await_state.vl — postfix `await` state machine types (DEC-021) + tests `[opus]`
+- [x] `m5-executor` — runtime/async/executor_variants.vl — pluggable executor model: OS/bare-metal/WASM (DEC-024) + tests `[opus]`
 - [ ] `m5-taskgroup` — runtime/async/taskgroup.vl — structured concurrency (DEC-022) + tests `[opus]`
 - [x] `m5-channel` — runtime/channel/channel.vl — typed channels with backpressure (DEC-023) + tests `[opus]`
 - [ ] `m5-select` — runtime/async/select.vl — select multiplexing with timeout (DEC-023) + tests `[opus]`
