@@ -150,8 +150,8 @@
 - [x] `m7-target-riscv` — codegen/target/riscv.vl — RISC-V target (DEC-050) + tests `[gpt-5.4]`
 
 ### Stream B: Data Layout & Hardware
-- [ ] `m7-data-layout` — types/layout.vl — endianness, packing, alignment control (DEC-042) + tests `[opus]`
-- [ ] `m7-mmio` — types/mmio.vl — MMIO registers, bitfield access, peripherals (DEC-043) + tests `[opus]`
+- [x] `m7-data-layout` — types/layout.vl — endianness, packing, alignment control (DEC-042) + tests `[opus]`
+- [x] `m7-mmio` — types/mmio.vl — MMIO registers, bitfield access, peripherals (DEC-043) + tests `[opus]`
 - [ ] `m7-inline-asm` — codegen/inline_asm.vl — inline assembly with Intel syntax (DEC-045) + tests `[opus]`
 - [ ] `m7-boot` — codegen/boot.vl — boot capability annotations: `@entry`, `@naked`, `@startup_prio` (DEC-046) + tests `[opus]`
 - [ ] `m7-interrupt` — codegen/interrupt.vl — interrupt vector tables: `@interrupt(VECTOR)` (DEC-047) + tests `[opus]`
