@@ -106,6 +106,8 @@ STAGE2_SOURCES=(
     "runtime/async/task"
     "runtime/async/executor"
     "runtime/thread/thread"
+    "runtime/panic/unwind"
+    "runtime/sync/sync"
     "main"
 )
 

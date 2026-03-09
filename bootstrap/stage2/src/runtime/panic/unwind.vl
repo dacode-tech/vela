@@ -1,0 +1,483 @@
+// runtime/panic/unwind.vl -- Stack unwinding and panic diagnostic types.
+// Implements DEC-130: PanicStrategy, PanicInfo, Frame, Backtrace,
+// UnwindContext, and strategy-based panic entry points.
+//
+// This module defines the data structures and helper functions for
+// stack unwinding and panic diagnostics. Actual platform-specific
+// unwind mechanics (libunwind, SEH, etc.) are deferred to separate
+// platform files.
+//
+// velac1 subset 1 constraints apply:
+//   - No closures or async/await
+//   - No index assignment: list mutation rebuilds lists
+//   - No ! negation: use == false
+//   - String comparison via str_eq()
+//   - ASCII-only comments
+//   - No as casts
+
+// Forward declarations for built-in functions used by this module.
+// velac1 emits these as LLVM declare lines.
+fn str_eq(a: string, b: string) bool
+fn eprintln(s: string) void
+
+// ============================================================
+// Constants
+// ============================================================
+
+// Maximum number of frames to capture in a backtrace by default.
+pub const DEFAULT_MAX_BACKTRACE_DEPTH: u64 = 64
+
+// Sentinel strings for frames without debug information.
+pub const UNKNOWN_FUNCTION: string = "<unknown>"
+pub const UNKNOWN_FILE: string = "<unknown>"
+
+// ============================================================
+// Enums
+// ============================================================
+
+// PanicStrategy controls how a panic is handled at runtime (DEC-130).
+// Selectable per build profile:
+//   Unwind -- unwind stack, run defer/errdefer, print trace
+//   Abort  -- print message + trace (if available), then abort
+//   Halt   -- print minimal message, halt (bare-metal targets)
+pub enum PanicStrategy {
+    Unwind
+    Abort
+    Halt
+}
+
+// ============================================================
+// Structs
+// ============================================================
+
+// PanicInfo carries the context of a panic event: the message and
+// the source location where the panic originated.
+pub struct PanicInfo {
+    message: string
+    file: string
+    line: u64
+    column: u64
+}
+
+// Frame represents a single stack frame in a backtrace.
+// When debug info is unavailable, function_name and file are set
+// to UNKNOWN_FUNCTION / UNKNOWN_FILE sentinel values.
+pub struct Frame {
+    address: u64
+    function_name: string
+    file: string
+    line: u64
+    column: u64
+}
+
+// Backtrace holds a captured stack trace as a list of frames,
+// limited to max_depth entries.
+pub struct Backtrace {
+    frames: List<Frame>
+    max_depth: u64
+}
+
+// UnwindContext tracks the state of an in-progress stack unwind.
+// Created when a panic begins, updated as each frame is processed,
+// and finalized when unwinding completes or is aborted.
+pub struct UnwindContext {
+    info: PanicInfo
+    strategy: PanicStrategy
+    backtrace: Backtrace
+    is_unwinding: bool
+    frames_unwound: u64
+}
+
+// ============================================================
+// PanicInfo constructors and helpers
+// ============================================================
+
+// new_panic_info creates a PanicInfo with the given message and location.
+pub fn new_panic_info(message: string, file: string, line: u64, column: u64) PanicInfo {
+    return PanicInfo{
+        message: message,
+        file: file,
+        line: line,
+        column: column
+    }
+}
+
+// panic_info_summary returns a human-readable summary of the panic.
+pub fn panic_info_summary(info: &PanicInfo) string {
+    const loc = panic_info_location(info)
+    return "panicked at '{info.message}', {loc}"
+}
+
+// panic_info_location returns "file:line:column" for the panic site.
+pub fn panic_info_location(info: &PanicInfo) string {
+    return "{info.file}:{info.line}:{info.column}"
+}
+
+// ============================================================
+// Frame constructors and helpers
+// ============================================================
+
+// new_frame creates a Frame with full debug information.
+pub fn new_frame(address: u64, function_name: string, file: string, line: u64, column: u64) Frame {
+    return Frame{
+        address: address,
+        function_name: function_name,
+        file: file,
+        line: line,
+        column: column
+    }
+}
+
+// unknown_frame creates a frame with no debug info for the given address.
+// Uses sentinel values UNKNOWN_FUNCTION and UNKNOWN_FILE.
+pub fn unknown_frame(address: u64) Frame {
+    return Frame{
+        address: address,
+        function_name: UNKNOWN_FUNCTION,
+        file: UNKNOWN_FILE,
+        line: 0,
+        column: 0
+    }
+}
+
+// frame_has_debug_info returns true if the frame has resolved symbol
+// and file information (i.e., not the sentinel unknown values).
+pub fn frame_has_debug_info(frame: &Frame) bool {
+    if str_eq(frame.function_name, UNKNOWN_FUNCTION) {
+        return false
+    }
+    if str_eq(frame.file, UNKNOWN_FILE) {
+        return false
+    }
+    return true
+}
+
+// frame_summary returns a formatted string for a single frame.
+// With debug info: "function_name at file:line:column"
+// Without:         "<unknown> [address]"
+pub fn frame_summary(frame: &Frame) string {
+    if frame_has_debug_info(frame) {
+        return "{frame.function_name} at {frame.file}:{frame.line}:{frame.column}"
+    }
+    return "<unknown> [{frame.address}]"
+}
+
+// ============================================================
+// Backtrace constructors and helpers
+// ============================================================
+
+// new_backtrace creates an empty backtrace with the given depth limit.
+pub fn new_backtrace(max_depth: u64) Backtrace {
+    return Backtrace{
+        frames: List<Frame>.new(),
+        max_depth: max_depth
+    }
+}
+
+// backtrace_push adds a frame if capacity has not been reached.
+// Frames beyond max_depth are silently dropped.
+pub fn backtrace_push(bt: &mut Backtrace, frame: Frame) void {
+    // Count frames as u64 (len() returns i64; no as-casts allowed).
+    var count: u64 = 0
+    var idx: i64 = 0
+    const len = bt.frames.len()
+    for idx < len {
+        count = count + 1
+        idx = idx + 1
+    }
+    if count >= bt.max_depth {
+        return
+    }
+    bt.frames.push(frame)
+}
+
+// backtrace_depth returns the number of captured frames as u64.
+pub fn backtrace_depth(bt: &Backtrace) u64 {
+    var count: u64 = 0
+    var idx: i64 = 0
+    const len = bt.frames.len()
+    for idx < len {
+        count = count + 1
+        idx = idx + 1
+    }
+    return count
+}
+
+// backtrace_is_empty returns true if no frames have been captured.
+pub fn backtrace_is_empty(bt: &Backtrace) bool {
+    return bt.frames.len() == 0
+}
+
+// backtrace_format returns a full formatted backtrace with numbered
+// frames. Each frame is indented and prefixed with its index.
+// Example output:
+//   stack backtrace:
+//     0: main::process at src/main.vl:42:18
+//     1: <unknown> [4294967296]
+pub fn backtrace_format(bt: &Backtrace) string {
+    if backtrace_is_empty(bt) {
+        return "  <no backtrace captured>"
+    }
+    var result = "stack backtrace:"
+    var i: i64 = 0
+    const len = bt.frames.len()
+    for i < len {
+        const f = bt.frames[i]
+        const summary = frame_summary(&f)
+        result = "{result}\n  {i}: {summary}"
+        i = i + 1
+    }
+    return result
+}
+
+// backtrace_format_compact returns addresses only, without debug info.
+// Useful for low-memory or bare-metal environments.
+pub fn backtrace_format_compact(bt: &Backtrace) string {
+    if backtrace_is_empty(bt) {
+        return "  <no backtrace>"
+    }
+    var result = "backtrace (compact):"
+    var i: i64 = 0
+    const len = bt.frames.len()
+    for i < len {
+        const f = bt.frames[i]
+        result = "{result}\n  [{f.address}]"
+        i = i + 1
+    }
+    return result
+}
+
+// ============================================================
+// UnwindContext constructors and helpers
+// ============================================================
+
+// new_unwind_context creates a context for handling a panic with
+// the given strategy. The backtrace is initialized with
+// DEFAULT_MAX_BACKTRACE_DEPTH capacity.
+pub fn new_unwind_context(info: PanicInfo, strategy: PanicStrategy) UnwindContext {
+    return UnwindContext{
+        info: info,
+        strategy: strategy,
+        backtrace: new_backtrace(DEFAULT_MAX_BACKTRACE_DEPTH),
+        is_unwinding: false,
+        frames_unwound: 0
+    }
+}
+
+// unwind_begin marks the context as actively unwinding.
+pub fn unwind_begin(ctx: &mut UnwindContext) void {
+    if ctx.is_unwinding == false {
+        ctx.is_unwinding = true
+        ctx.frames_unwound = 0
+    }
+}
+
+// unwind_process_frame records a frame during the unwind walk and
+// increments the unwound frame counter. No-op if unwinding has
+// not been started or has already completed.
+pub fn unwind_process_frame(ctx: &mut UnwindContext, frame: Frame) void {
+    if ctx.is_unwinding == false {
+        return
+    }
+    backtrace_push(&mut ctx.backtrace, frame)
+    ctx.frames_unwound = ctx.frames_unwound + 1
+}
+
+// unwind_complete marks the unwind as finished. After this call,
+// unwind_is_active returns false and the backtrace is finalized.
+pub fn unwind_complete(ctx: &mut UnwindContext) void {
+    ctx.is_unwinding = false
+}
+
+// unwind_is_active returns true if unwinding is currently in progress.
+pub fn unwind_is_active(ctx: &UnwindContext) bool {
+    return ctx.is_unwinding
+}
+
+// unwind_summary returns a diagnostic string describing the current
+// state of the unwind context.
+pub fn unwind_summary(ctx: &UnwindContext) string {
+    const strat = panic_strategy_name(ctx.strategy)
+    const info = ctx.info
+    const loc = panic_info_location(&info)
+    if ctx.is_unwinding {
+        return "unwinding [{strat}]: {info.message} at {loc} ({ctx.frames_unwound} frames processed)"
+    }
+    return "unwind [{strat}]: {info.message} at {loc} ({ctx.frames_unwound} frames total)"
+}
+
+// ============================================================
+// PanicStrategy helpers
+// ============================================================
+
+// panic_strategy_name returns the display name for a strategy.
+pub fn panic_strategy_name(strategy: PanicStrategy) string {
+    match strategy {
+        PanicStrategy.Unwind => { return "unwind" }
+        PanicStrategy.Abort => { return "abort" }
+        PanicStrategy.Halt => { return "halt" }
+    }
+}
+
+// panic_strategy_runs_defers returns true if the strategy executes
+// defer and errdefer blocks during stack unwinding (Unwind only).
+pub fn panic_strategy_runs_defers(strategy: PanicStrategy) bool {
+    match strategy {
+        PanicStrategy.Unwind => { return true }
+        PanicStrategy.Abort => { return false }
+        PanicStrategy.Halt => { return false }
+    }
+}
+
+// panic_strategy_captures_trace returns true if the strategy captures
+// a stack backtrace. Unwind and Abort capture traces; Halt does not.
+pub fn panic_strategy_captures_trace(strategy: PanicStrategy) bool {
+    match strategy {
+        PanicStrategy.Unwind => { return true }
+        PanicStrategy.Abort => { return true }
+        PanicStrategy.Halt => { return false }
+    }
+}
+
+// ============================================================
+// Strategy-based panic entry points
+// ============================================================
+
+// panic_with_strategy dispatches a panic to the appropriate handler
+// based on the configured strategy.
+pub fn panic_with_strategy(info: PanicInfo, strategy: PanicStrategy) void {
+    match strategy {
+        PanicStrategy.Unwind => { panic_unwind(info) }
+        PanicStrategy.Abort => { panic_abort(info) }
+        PanicStrategy.Halt => { panic_halt(info) }
+    }
+}
+
+// panic_unwind performs a full stack unwind with defer execution.
+// Creates an UnwindContext, captures trace, then prints formatted output.
+// TODO(stage2.1): integrate with platform libunwind/SEH to walk the
+// real stack and execute defer/errdefer cleanup blocks.
+pub fn panic_unwind(info: PanicInfo) void {
+    var ctx = new_unwind_context(info, PanicStrategy.Unwind)
+    unwind_begin(&mut ctx)
+    // TODO(stage2.1): walk real stack frames via libunwind here
+    unwind_complete(&mut ctx)
+    const msg = format_panic_full(&ctx.info, &ctx.backtrace)
+    eprintln(msg)
+    // TODO(stage2.1): call platform abort after unwind completes
+    // (currently returns to caller -- stage2.1 will use __builtin_trap)
+}
+
+// panic_abort prints the panic message and trace, then requests abort.
+// TODO(stage2.1): call libc abort() or __builtin_trap after printing
+pub fn panic_abort(info: PanicInfo) void {
+    var ctx = new_unwind_context(info, PanicStrategy.Abort)
+    // Abort captures trace but does not unwind defer blocks
+    unwind_begin(&mut ctx)
+    // TODO(stage2.1): walk stack frames for trace capture (no defer exec)
+    unwind_complete(&mut ctx)
+    const msg = format_panic_full(&ctx.info, &ctx.backtrace)
+    eprintln(msg)
+    // TODO(stage2.1): call platform abort here -- must not return
+}
+
+// panic_halt prints a minimal message and halts (bare-metal targets).
+// TODO(stage2.1): halt CPU via platform intrinsic (wfi on ARM, hlt on x86)
+pub fn panic_halt(info: PanicInfo) void {
+    const loc = panic_info_location(&info)
+    eprintln("PANIC: {info.message} at {loc}")
+    // TODO(stage2.1): platform halt -- must not return
+}
+
+// ============================================================
+// Panic formatting per DEC-130 spec
+// ============================================================
+
+// format_panic_full produces DEC-130 compliant output:
+//   panic: <message>
+//
+//   stack trace (most recent call first):
+//     0: function_name
+//           at file:line:col
+pub fn format_panic_full(info: &PanicInfo, bt: &Backtrace) string {
+    const loc = panic_info_location(info)
+    var result = "panic: {info.message}\n       at {loc}"
+    if backtrace_is_empty(bt) == false {
+        result = "{result}\n\nstack trace (most recent call first):"
+        var i: i64 = 0
+        const len = bt.frames.len()
+        for i < len {
+            const f = bt.frames[i]
+            if frame_has_debug_info(&f) {
+                result = "{result}\n  {i}: {f.function_name}\n        at {f.file}:{f.line}:{f.column}"
+            } else {
+                result = "{result}\n  {i}: [{f.address}]"
+            }
+            i = i + 1
+        }
+    }
+    return result
+}
+
+// format_panic_line_only produces line-table-only output per DEC-130:
+//   panic: <message>
+//
+//   stack trace:
+//     0: 0x<addr> (file:line)
+pub fn format_panic_line_only(info: &PanicInfo, bt: &Backtrace) string {
+    const loc = panic_info_location(info)
+    var result = "panic: {info.message}\n       at {loc}"
+    if backtrace_is_empty(bt) == false {
+        result = "{result}\n\nstack trace:"
+        var i: i64 = 0
+        const len = bt.frames.len()
+        for i < len {
+            const f = bt.frames[i]
+            if frame_has_debug_info(&f) {
+                result = "{result}\n  {i}: [{f.address}] ({f.file}:{f.line})"
+            } else {
+                result = "{result}\n  {i}: [{f.address}]"
+            }
+            i = i + 1
+        }
+    }
+    return result
+}
+
+// format_panic_address_only produces address-only output per DEC-130:
+//   panic: <message>
+//
+//   stack trace:
+//     0: 0x<addr>
+pub fn format_panic_address_only(info: &PanicInfo, bt: &Backtrace) string {
+    const loc = panic_info_location(info)
+    var result = "panic: {info.message}\n       at {loc}"
+    if backtrace_is_empty(bt) == false {
+        result = "{result}\n\nstack trace:"
+        var i: i64 = 0
+        const len = bt.frames.len()
+        for i < len {
+            const f = bt.frames[i]
+            result = "{result}\n  {i}: [{f.address}]"
+            i = i + 1
+        }
+    }
+    return result
+}
+
+// format_panic_message creates a formatted panic message appropriate
+// to the given strategy (legacy convenience wrapper).
+pub fn format_panic_message(info: &PanicInfo, strategy: PanicStrategy) string {
+    const loc = panic_info_location(info)
+    match strategy {
+        PanicStrategy.Unwind => {
+            return "panic: {info.message} at {loc}\nnote: run with VELA_BACKTRACE=1 for a backtrace"
+        }
+        PanicStrategy.Abort => {
+            return "panic: {info.message} at {loc}\nnote: panic strategy is abort -- terminating"
+        }
+        PanicStrategy.Halt => {
+            return "PANIC: {info.message} at {loc}"
+        }
+    }
+}
