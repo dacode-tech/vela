@@ -293,6 +293,7 @@
 | DEC-129 | Debug Information — DWARF / CodeView Symbol Generation | PROPOSED |
 | DEC-130 | Stack Unwinding and Panic Diagnostics | PROPOSED |
 | DEC-131 | Multi-Language FFI Binding Generation (C, C++, Rust) | PROPOSED |
+| DEC-132 | Runtime Sanitizer Integration (ASan, TSan, MSan, Vela-native) | PROPOSED |
 
 ---
 
