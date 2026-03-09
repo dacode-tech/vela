@@ -120,6 +120,8 @@ STAGE2_SOURCES=(
     "checker/dep_perms"
     "codegen/hardening"
     "ffi/safety"
+    "runtime/security/seccomp"
+    "tools/bind/c_bind"
     "main"
 )
 
