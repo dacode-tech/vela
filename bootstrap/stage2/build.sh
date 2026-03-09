@@ -67,6 +67,8 @@ STAGE2_SOURCES=(
     "types/types"
     "types/builtin"
     "types/display"
+    "types/layout"
+    "types/mmio"
     "checker/checker"
     "checker/resolve"
     "checker/decl"
