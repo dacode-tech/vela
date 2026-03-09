@@ -132,6 +132,9 @@ STAGE2_SOURCES=(
     "codegen/target/wasm"
     "codegen/target/avr"
     "codegen/target/riscv"
+    "codegen/inline_asm"
+    "codegen/boot"
+    "codegen/interrupt"
     "tools/bind/c_bind"
     "main"
 )
