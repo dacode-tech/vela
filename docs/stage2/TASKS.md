@@ -120,7 +120,7 @@
 - [x] `m5-unwind` — runtime/panic/unwind.vl — stack unwinding: unwind/abort/halt strategies (DEC-130) + tests `[opus]`
 
 ### Gate
-- [ ] `m5-gate` — Async tests pass; structured concurrency verified; thread safety validated
+- [x] `m5-gate` — Async tests pass; structured concurrency verified; thread safety validated
 
 ## M6 — FFI / Security
 
