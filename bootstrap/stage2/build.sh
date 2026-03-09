@@ -105,6 +105,8 @@ STAGE2_SOURCES=(
     "codegen/ir_builder"
     "runtime/async/task"
     "runtime/async/executor"
+    "runtime/async/await_state"
+    "runtime/async/executor_variants"
     "runtime/thread/thread"
     "runtime/thread/tls"
     "runtime/panic/unwind"

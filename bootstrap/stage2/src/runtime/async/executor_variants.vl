@@ -1,0 +1,488 @@
+// runtime/async/executor_variants.vl -- Executor variant registry and platform selection.
+// Implements the variant selection layer of DEC-024 (pluggable executor model).
+// The core BasicExecutor lives in executor.vl; this module provides the
+// registry of available executor kinds, platform detection, and factory
+// configuration for choosing the right executor per target.
+//
+// DEC-024 executor variants:
+//   - native.multi_thread   -- work-stealing, multi-threaded (OS default)
+//   - native.single_thread  -- single-threaded event loop (CLI tools)
+//   - wasm.event_loop       -- JS event loop integration (browser/WASI)
+//   - bare_metal.interrupt   -- interrupt-driven, no heap (embedded)
+//   - bare_metal.poll_loop   -- cooperative polling on constrained MCUs
+//
+// Architecture:
+//   ExecutorKind       -- enum of executor variant identifiers
+//   ExecutorCapability -- enum of feature flags an executor may support
+//   VariantConfig      -- per-variant tuning parameters (mirrors ExecutorConfig)
+//   ExecutorVariant    -- descriptor with kind, capabilities, config
+//   ExecutorRegistry   -- collection of registered variants + default selection
+//   PlatformTarget     -- enum of compilation targets for auto-selection
+//
+// velac1 subset 1 constraints apply:
+//   - No closures or async/await syntax
+//   - No index assignment: list mutation rebuilds lists
+//   - No ! negation: use == false or not keyword
+//   - No as casts: use typed variable declarations
+//   - String comparison via str_eq()
+//   - ASCII-only comments -- no em dashes
+//   - First fn param on same line as fn name(
+
+// ============================================================
+// Constants
+// ============================================================
+
+// Default thread count for multi-threaded executor on OS targets.
+pub const DEFAULT_THREAD_COUNT: u64 = 4
+
+// Default max tasks per executor variant.
+pub const VARIANT_DEFAULT_MAX_TASKS: u64 = 1024
+
+// Default time slice in microseconds for preemptive scheduling.
+pub const VARIANT_DEFAULT_TIME_SLICE_US: u64 = 10000
+
+// Default coroutine stack size in bytes.
+pub const VARIANT_DEFAULT_STACK_SIZE: u64 = 65536
+
+// Bare-metal max tasks -- constrained environments.
+pub const BARE_METAL_MAX_TASKS: u64 = 32
+
+// Bare-metal stack size -- smaller for MCUs.
+pub const BARE_METAL_STACK_SIZE: u64 = 4096
+
+// WASM max tasks -- moderate for browser environments.
+pub const WASM_MAX_TASKS: u64 = 256
+
+// WASM stack size -- limited by browser memory.
+pub const WASM_STACK_SIZE: u64 = 16384
+
+// ============================================================
+// ExecutorKind -- which executor variant to use
+// ============================================================
+
+// ExecutorKind identifies a specific executor implementation.
+// The compiler or user selects a kind; the registry resolves it
+// to a concrete ExecutorVariant with full configuration.
+pub enum ExecutorKind {
+    NativeMultiThread
+    NativeSingleThread
+    WasmEventLoop
+    BareMetalInterrupt
+    BareMetalPollLoop
+}
+
+// executor_kind_name returns a human-readable name for an ExecutorKind.
+pub fn executor_kind_name(kind: ExecutorKind) string {
+    match kind {
+        ExecutorKind.NativeMultiThread => { return "native.multi_thread" }
+        ExecutorKind.NativeSingleThread => { return "native.single_thread" }
+        ExecutorKind.WasmEventLoop => { return "wasm.event_loop" }
+        ExecutorKind.BareMetalInterrupt => { return "bare_metal.interrupt" }
+        ExecutorKind.BareMetalPollLoop => { return "bare_metal.poll_loop" }
+    }
+}
+
+// executor_kind_eq returns true if two ExecutorKind values are the same.
+pub fn executor_kind_eq(a: ExecutorKind, b: ExecutorKind) bool {
+    const a_name = executor_kind_name(a)
+    const b_name = executor_kind_name(b)
+    return str_eq(a_name, b_name)
+}
+
+// ============================================================
+// ExecutorCapability -- feature flags for executor variants
+// ============================================================
+
+// ExecutorCapability describes a feature an executor may support.
+// Used by the registry to match executors to platform requirements.
+pub enum ExecutorCapability {
+    Threading
+    Timer
+    IO
+    WorkStealing
+}
+
+// capability_name returns a human-readable name for a capability.
+pub fn capability_name(cap: ExecutorCapability) string {
+    match cap {
+        ExecutorCapability.Threading => { return "Threading" }
+        ExecutorCapability.Timer => { return "Timer" }
+        ExecutorCapability.IO => { return "IO" }
+        ExecutorCapability.WorkStealing => { return "WorkStealing" }
+    }
+}
+
+// ============================================================
+// PlatformTarget -- compilation target for executor auto-selection
+// ============================================================
+
+// PlatformTarget identifies the target platform so the registry
+// can auto-select the best executor variant.
+pub enum PlatformTarget {
+    LinuxAmd64
+    LinuxArm64
+    MacosArm64
+    MacosAmd64
+    WasmBrowser
+    WasmWasi
+    BareMetalArm
+    BareMetalRiscV
+}
+
+// platform_target_name returns a human-readable name for a target.
+pub fn platform_target_name(target: PlatformTarget) string {
+    match target {
+        PlatformTarget.LinuxAmd64 => { return "linux-amd64" }
+        PlatformTarget.LinuxArm64 => { return "linux-arm64" }
+        PlatformTarget.MacosArm64 => { return "macos-arm64" }
+        PlatformTarget.MacosAmd64 => { return "macos-amd64" }
+        PlatformTarget.WasmBrowser => { return "wasm-browser" }
+        PlatformTarget.WasmWasi => { return "wasm-wasi" }
+        PlatformTarget.BareMetalArm => { return "bare_metal-arm" }
+        PlatformTarget.BareMetalRiscV => { return "bare_metal-riscv" }
+    }
+}
+
+// platform_requires_os returns true if the target has an OS layer.
+pub fn platform_requires_os(target: PlatformTarget) bool {
+    match target {
+        PlatformTarget.LinuxAmd64 => { return true }
+        PlatformTarget.LinuxArm64 => { return true }
+        PlatformTarget.MacosArm64 => { return true }
+        PlatformTarget.MacosAmd64 => { return true }
+        PlatformTarget.WasmBrowser => { return false }
+        PlatformTarget.WasmWasi => { return true }
+        PlatformTarget.BareMetalArm => { return false }
+        PlatformTarget.BareMetalRiscV => { return false }
+    }
+}
+
+// platform_supports_threads returns true if the target can spawn OS threads.
+pub fn platform_supports_threads(target: PlatformTarget) bool {
+    match target {
+        PlatformTarget.LinuxAmd64 => { return true }
+        PlatformTarget.LinuxArm64 => { return true }
+        PlatformTarget.MacosArm64 => { return true }
+        PlatformTarget.MacosAmd64 => { return true }
+        PlatformTarget.WasmBrowser => { return false }
+        PlatformTarget.WasmWasi => { return false }
+        PlatformTarget.BareMetalArm => { return false }
+        PlatformTarget.BareMetalRiscV => { return false }
+    }
+}
+
+// ============================================================
+// VariantConfig -- per-variant tuning parameters
+// ============================================================
+
+// VariantConfig holds tuning parameters for an executor variant.
+// Mirrors the fields of ExecutorConfig in executor.vl but uses a
+// distinct name to avoid conflicts when both files are in scope.
+pub struct VariantConfig {
+    max_tasks: u64
+    enable_preemption: bool
+    time_slice_us: u64
+    stack_size: u64
+}
+
+// new_variant_config creates a config with the given parameters.
+pub fn new_variant_config(max_tasks: u64, enable_preemption: bool, time_slice_us: u64, stack_size: u64) VariantConfig {
+    return VariantConfig{
+        max_tasks: max_tasks,
+        enable_preemption: enable_preemption,
+        time_slice_us: time_slice_us,
+        stack_size: stack_size
+    }
+}
+
+// variant_config_summary returns a diagnostic string for a VariantConfig.
+pub fn variant_config_summary(config: &VariantConfig) string {
+    return "VariantConfig(max_tasks={config.max_tasks}, preempt={config.enable_preemption}, slice_us={config.time_slice_us}, stack={config.stack_size})"
+}
+
+// ============================================================
+// Default configs per executor kind
+// ============================================================
+
+// default_native_config returns the default config for native multi-thread.
+pub fn default_native_config() VariantConfig {
+    return new_variant_config(VARIANT_DEFAULT_MAX_TASKS, true, VARIANT_DEFAULT_TIME_SLICE_US, VARIANT_DEFAULT_STACK_SIZE)
+}
+
+// default_single_thread_config returns the default config for single-thread.
+pub fn default_single_thread_config() VariantConfig {
+    return new_variant_config(VARIANT_DEFAULT_MAX_TASKS, false, 0, VARIANT_DEFAULT_STACK_SIZE)
+}
+
+// default_wasm_config returns the default config for WASM event loop.
+pub fn default_wasm_config() VariantConfig {
+    return new_variant_config(WASM_MAX_TASKS, false, 0, WASM_STACK_SIZE)
+}
+
+// default_bare_metal_config returns the default config for bare-metal targets.
+pub fn default_bare_metal_config() VariantConfig {
+    return new_variant_config(BARE_METAL_MAX_TASKS, false, 0, BARE_METAL_STACK_SIZE)
+}
+
+// ============================================================
+// ExecutorVariant -- descriptor for a registered executor
+// ============================================================
+
+// ExecutorVariant describes a specific executor implementation with
+// its capabilities, requirements, and default configuration.
+pub struct ExecutorVariant {
+    kind: ExecutorKind
+    name: string
+    max_threads: u64
+    requires_heap: bool
+    requires_os: bool
+    supports_timer: bool
+    supports_io: bool
+    supports_work_stealing: bool
+    default_config: VariantConfig
+}
+
+// new_executor_variant creates a variant with sensible defaults per kind.
+// The name is user-supplied; all other fields derive from the kind.
+pub fn new_executor_variant(kind: ExecutorKind, name: string) ExecutorVariant {
+    match kind {
+        ExecutorKind.NativeMultiThread => {
+            return ExecutorVariant{
+                kind: kind,
+                name: name,
+                max_threads: DEFAULT_THREAD_COUNT,
+                requires_heap: true,
+                requires_os: true,
+                supports_timer: true,
+                supports_io: true,
+                supports_work_stealing: true,
+                default_config: default_native_config()
+            }
+        }
+        ExecutorKind.NativeSingleThread => {
+            return ExecutorVariant{
+                kind: kind,
+                name: name,
+                max_threads: 0,
+                requires_heap: true,
+                requires_os: true,
+                supports_timer: true,
+                supports_io: true,
+                supports_work_stealing: false,
+                default_config: default_single_thread_config()
+            }
+        }
+        ExecutorKind.WasmEventLoop => {
+            return ExecutorVariant{
+                kind: kind,
+                name: name,
+                max_threads: 0,
+                requires_heap: true,
+                requires_os: false,
+                supports_timer: true,
+                supports_io: true,
+                supports_work_stealing: false,
+                default_config: default_wasm_config()
+            }
+        }
+        ExecutorKind.BareMetalInterrupt => {
+            return ExecutorVariant{
+                kind: kind,
+                name: name,
+                max_threads: 0,
+                requires_heap: false,
+                requires_os: false,
+                supports_timer: true,
+                supports_io: false,
+                supports_work_stealing: false,
+                default_config: default_bare_metal_config()
+            }
+        }
+        ExecutorKind.BareMetalPollLoop => {
+            return ExecutorVariant{
+                kind: kind,
+                name: name,
+                max_threads: 0,
+                requires_heap: false,
+                requires_os: false,
+                supports_timer: true,
+                supports_io: false,
+                supports_work_stealing: false,
+                default_config: default_bare_metal_config()
+            }
+        }
+    }
+}
+
+// variant_has_capability checks if a variant supports a given capability.
+pub fn variant_has_capability(variant: &ExecutorVariant, cap: ExecutorCapability) bool {
+    match cap {
+        ExecutorCapability.Threading => {
+            if variant.max_threads > 0 {
+                return true
+            }
+            return false
+        }
+        ExecutorCapability.Timer => { return variant.supports_timer }
+        ExecutorCapability.IO => { return variant.supports_io }
+        ExecutorCapability.WorkStealing => { return variant.supports_work_stealing }
+    }
+}
+
+// variant_summary returns a diagnostic string for an ExecutorVariant.
+pub fn variant_summary(variant: &ExecutorVariant) string {
+    const kind_str = executor_kind_name(variant.kind)
+    return "ExecutorVariant(kind={kind_str}, name={variant.name}, threads={variant.max_threads}, heap={variant.requires_heap}, os={variant.requires_os})"
+}
+
+// ============================================================
+// ExecutorRegistry -- manages available executor variants
+// ============================================================
+
+// ExecutorRegistry holds the set of registered executor variants and
+// tracks which kind is the current default. The compiler or runtime
+// queries the registry to resolve an ExecutorKind to a full variant.
+pub struct ExecutorRegistry {
+    variants: List<ExecutorVariant>
+    default_kind: ExecutorKind
+    is_initialized: bool
+}
+
+// new_executor_registry creates an empty registry with NativeMultiThread default.
+pub fn new_executor_registry() ExecutorRegistry {
+    return ExecutorRegistry{
+        variants: List<ExecutorVariant>.new(),
+        default_kind: ExecutorKind.NativeMultiThread,
+        is_initialized: true
+    }
+}
+
+// registry_register adds a variant to the registry.
+// Returns true if added, false if a variant with the same kind exists.
+pub fn registry_register(reg: &mut ExecutorRegistry, variant: ExecutorVariant) bool {
+    const idx = registry_find_by_kind(reg, variant.kind)
+    if idx >= 0 {
+        return false
+    }
+    reg.variants.push(variant)
+    return true
+}
+
+// registry_find_by_kind searches for a variant by kind.
+// Returns the index (>= 0) if found, or -1 if not present.
+pub fn registry_find_by_kind(reg: &ExecutorRegistry, kind: ExecutorKind) i64 {
+    const len = reg.variants.len()
+    var i: i64 = 0
+    for i < len {
+        const v = &reg.variants[i]
+        if executor_kind_eq(v.kind, kind) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// registry_get_default returns the current default ExecutorKind.
+pub fn registry_get_default(reg: &ExecutorRegistry) ExecutorKind {
+    return reg.default_kind
+}
+
+// registry_set_default changes the default kind.
+// Returns true if the kind is registered, false otherwise (no change).
+pub fn registry_set_default(reg: &mut ExecutorRegistry, kind: ExecutorKind) bool {
+    const idx = registry_find_by_kind(reg, kind)
+    if idx < 0 {
+        return false
+    }
+    reg.default_kind = kind
+    return true
+}
+
+// registry_select_for_platform auto-selects the best executor for a target.
+// Falls back to NativeSingleThread if no ideal match is registered.
+pub fn registry_select_for_platform(reg: &ExecutorRegistry, target: PlatformTarget) ExecutorKind {
+    match target {
+        PlatformTarget.LinuxAmd64 => {
+            return registry_select_native(reg)
+        }
+        PlatformTarget.LinuxArm64 => {
+            return registry_select_native(reg)
+        }
+        PlatformTarget.MacosArm64 => {
+            return registry_select_native(reg)
+        }
+        PlatformTarget.MacosAmd64 => {
+            return registry_select_native(reg)
+        }
+        PlatformTarget.WasmBrowser => {
+            return registry_select_wasm(reg)
+        }
+        PlatformTarget.WasmWasi => {
+            return registry_select_wasm(reg)
+        }
+        PlatformTarget.BareMetalArm => {
+            return registry_select_bare_metal(reg)
+        }
+        PlatformTarget.BareMetalRiscV => {
+            return registry_select_bare_metal(reg)
+        }
+    }
+}
+
+// registry_select_native picks the best native executor.
+// Prefers multi-thread, falls back to single-thread, then registry default.
+fn registry_select_native(reg: &ExecutorRegistry) ExecutorKind {
+    const mt_idx = registry_find_by_kind(reg, ExecutorKind.NativeMultiThread)
+    if mt_idx >= 0 {
+        return ExecutorKind.NativeMultiThread
+    }
+    const st_idx = registry_find_by_kind(reg, ExecutorKind.NativeSingleThread)
+    if st_idx >= 0 {
+        return ExecutorKind.NativeSingleThread
+    }
+    return reg.default_kind
+}
+
+// registry_select_wasm picks the WASM executor if registered,
+// falls back to registry default (not a native executor).
+fn registry_select_wasm(reg: &ExecutorRegistry) ExecutorKind {
+    const wasm_idx = registry_find_by_kind(reg, ExecutorKind.WasmEventLoop)
+    if wasm_idx >= 0 {
+        return ExecutorKind.WasmEventLoop
+    }
+    return reg.default_kind
+}
+
+// registry_select_bare_metal picks the best bare-metal executor.
+// Prefers interrupt-driven, falls back to poll loop, then registry default.
+fn registry_select_bare_metal(reg: &ExecutorRegistry) ExecutorKind {
+    const int_idx = registry_find_by_kind(reg, ExecutorKind.BareMetalInterrupt)
+    if int_idx >= 0 {
+        return ExecutorKind.BareMetalInterrupt
+    }
+    const poll_idx = registry_find_by_kind(reg, ExecutorKind.BareMetalPollLoop)
+    if poll_idx >= 0 {
+        return ExecutorKind.BareMetalPollLoop
+    }
+    return reg.default_kind
+}
+
+// registry_variant_count returns the number of registered variants.
+pub fn registry_variant_count(reg: &ExecutorRegistry) u64 {
+    const len = reg.variants.len()
+    var result: u64 = 0
+    var i: i64 = 0
+    for i < len {
+        result = result + 1
+        i = i + 1
+    }
+    return result
+}
+
+// registry_summary returns a diagnostic string for the registry.
+pub fn registry_summary(reg: &ExecutorRegistry) string {
+    const count = registry_variant_count(reg)
+    const default_name = executor_kind_name(reg.default_kind)
+    return "ExecutorRegistry(variants={count}, default={default_name}, initialized={reg.is_initialized})"
+}
