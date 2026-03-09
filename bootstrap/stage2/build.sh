@@ -121,6 +121,8 @@ STAGE2_SOURCES=(
     "codegen/hardening"
     "ffi/safety"
     "runtime/security/seccomp"
+    "ffi/capability"
+    "runtime/security/process_ffi"
     "tools/bind/c_bind"
     "main"
 )
