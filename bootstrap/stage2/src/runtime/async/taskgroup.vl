@@ -1,0 +1,513 @@
+// runtime/async/taskgroup.vl -- Structured concurrency task groups (DEC-022).
+// Implements taskgroup runtime types enforcing structured concurrency: all
+// concurrent task spawning must happen within a taskgroup scope -- no orphaned
+// tasks. Tracks children, handles cancellation, guarantees all children
+// complete before the parent continues.
+//
+// velac1 subset 1 constraints apply:
+//   - No index assignment: list mutation rebuilds lists
+//   - No ! negation: use == false
+//   - ASCII-only comments
+
+// ============================================================
+// Constants
+// ============================================================
+
+// Sentinel value for task group ID indicating no group.
+pub const GROUP_ID_NONE: u64 = 0
+
+// Sentinel for no error value.
+pub const ERROR_NONE: u64 = 0
+
+// Sentinel returned when spawn fails (group is in terminal state).
+pub const SPAWN_FAILED: u64 = 18446744073709551615
+
+// Maximum children a single task group can manage.
+pub const MAX_GROUP_CHILDREN: u64 = 1024
+
+// ============================================================
+// TaskGroupState -- lifecycle of a task group
+// ============================================================
+
+// TaskGroupState tracks where a task group is in its lifecycle.
+// Done and Failed are terminal states.
+pub enum TaskGroupState {
+    Idle
+    Running
+    Completing
+    Cancelling
+    Done
+    Failed
+}
+
+// group_state_name returns a human-readable name for a TaskGroupState.
+pub fn group_state_name(state: TaskGroupState) string {
+    match state {
+        TaskGroupState.Idle => { return "Idle" }
+        TaskGroupState.Running => { return "Running" }
+        TaskGroupState.Completing => { return "Completing" }
+        TaskGroupState.Cancelling => { return "Cancelling" }
+        TaskGroupState.Done => { return "Done" }
+        TaskGroupState.Failed => { return "Failed" }
+    }
+}
+
+// group_state_is_terminal returns true for Done or Failed.
+pub fn group_state_is_terminal(state: TaskGroupState) bool {
+    match state {
+        TaskGroupState.Done => { return true }
+        TaskGroupState.Failed => { return true }
+        _ => { return false }
+    }
+}
+
+// ============================================================
+// TaskGroupMode -- how results are collected
+// ============================================================
+
+// TaskGroupMode determines the completion strategy for a task group.
+pub enum TaskGroupMode {
+    WaitAll
+    Race
+    FirstError
+}
+
+// group_mode_name returns a human-readable name for a TaskGroupMode.
+pub fn group_mode_name(mode: TaskGroupMode) string {
+    match mode {
+        TaskGroupMode.WaitAll => { return "WaitAll" }
+        TaskGroupMode.Race => { return "Race" }
+        TaskGroupMode.FirstError => { return "FirstError" }
+    }
+}
+
+// ============================================================
+// ChildState -- simplified child lifecycle
+// ============================================================
+
+// ChildState tracks the lifecycle of a single child within a group.
+pub enum ChildState {
+    Pending
+    Completed
+    Failed
+    Cancelled
+}
+
+// child_state_name returns a human-readable name for a ChildState.
+pub fn child_state_name(state: ChildState) string {
+    match state {
+        ChildState.Pending => { return "Pending" }
+        ChildState.Completed => { return "Completed" }
+        ChildState.Failed => { return "Failed" }
+        ChildState.Cancelled => { return "Cancelled" }
+    }
+}
+
+// child_state_is_terminal returns true for Completed, Failed, or Cancelled.
+pub fn child_state_is_terminal(state: ChildState) bool {
+    match state {
+        ChildState.Pending => { return false }
+        _ => { return true }
+    }
+}
+
+// ============================================================
+// ChildTask -- tracks a single child in the group
+// ============================================================
+
+// ChildTask represents one spawned child within a task group.
+pub struct ChildTask {
+    task_id: u64
+    index: u64
+    state: ChildState
+    result_value: u64
+    has_error: bool
+}
+
+// new_child_task creates a child task in the Pending state.
+pub fn new_child_task(task_id: u64, index: u64) ChildTask {
+    return ChildTask{
+        task_id: task_id,
+        index: index,
+        state: ChildState.Pending,
+        result_value: 0,
+        has_error: false
+    }
+}
+
+// child_task_summary returns a diagnostic string for a child task.
+pub fn child_task_summary(child: &ChildTask) string {
+    const sname = child_state_name(child.state)
+    return "ChildTask(id={child.task_id}, idx={child.index}, state={sname})"
+}
+
+// ============================================================
+// TaskGroup -- the runtime task group
+// ============================================================
+
+// TaskGroup is the runtime representation of a structured concurrency scope.
+// All children must reach a terminal state before the group itself completes.
+pub struct TaskGroup {
+    id: u64
+    state: TaskGroupState
+    mode: TaskGroupMode
+    children: List<ChildTask>
+    completed_count: u64
+    failed_count: u64
+    cancelled_count: u64
+    cancel_requested: bool
+    first_error_value: u64
+    has_first_error: bool
+}
+
+// ============================================================
+// TaskGroup constructors
+// ============================================================
+
+// new_task_group creates a task group in WaitAll mode.
+pub fn new_task_group(id: u64) TaskGroup {
+    return TaskGroup{
+        id: id,
+        state: TaskGroupState.Idle,
+        mode: TaskGroupMode.WaitAll,
+        children: List<ChildTask>.new(),
+        completed_count: 0,
+        failed_count: 0,
+        cancelled_count: 0,
+        cancel_requested: false,
+        first_error_value: ERROR_NONE,
+        has_first_error: false
+    }
+}
+
+// new_task_group_race creates a task group in Race mode.
+pub fn new_task_group_race(id: u64) TaskGroup {
+    return TaskGroup{
+        id: id,
+        state: TaskGroupState.Idle,
+        mode: TaskGroupMode.Race,
+        children: List<ChildTask>.new(),
+        completed_count: 0,
+        failed_count: 0,
+        cancelled_count: 0,
+        cancel_requested: false,
+        first_error_value: ERROR_NONE,
+        has_first_error: false
+    }
+}
+
+// new_task_group_first_error creates a task group in FirstError mode.
+pub fn new_task_group_first_error(id: u64) TaskGroup {
+    return TaskGroup{
+        id: id,
+        state: TaskGroupState.Idle,
+        mode: TaskGroupMode.FirstError,
+        children: List<ChildTask>.new(),
+        completed_count: 0,
+        failed_count: 0,
+        cancelled_count: 0,
+        cancel_requested: false,
+        first_error_value: ERROR_NONE,
+        has_first_error: false
+    }
+}
+
+// ============================================================
+// TaskGroup -- child count and queries
+// ============================================================
+
+// task_group_child_count returns the number of children in the group.
+pub fn task_group_child_count(group: &TaskGroup) u64 {
+    var count: u64 = 0
+    var i: i64 = 0
+    const len = group.children.len()
+    for i < len {
+        count = count + 1
+        i = i + 1
+    }
+    return count
+}
+
+// task_group_pending_count returns how many children are still pending.
+pub fn task_group_pending_count(group: &TaskGroup) u64 {
+    var count: u64 = 0
+    var i: i64 = 0
+    const len = group.children.len()
+    for i < len {
+        const child = group.children[i]
+        if child_state_is_terminal(child.state) == false {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+// ============================================================
+// TaskGroup -- spawn
+// ============================================================
+
+// task_group_spawn adds a child task to the group. Returns the child
+// index (0-based) on success, or SPAWN_FAILED if the group is in a
+// terminal state. Transitions the group from Idle to Running on first spawn.
+pub fn task_group_spawn(group: &mut TaskGroup, task_id: u64) u64 {
+    if group_state_is_terminal(group.state) {
+        return SPAWN_FAILED
+    }
+    match group.state {
+        TaskGroupState.Cancelling => { return SPAWN_FAILED }
+        TaskGroupState.Completing => { return SPAWN_FAILED }
+        _ => {}
+    }
+    const index = task_group_child_count(group)
+    const child = new_child_task(task_id, index)
+    group.children.push(child)
+    // Transition Idle -> Running on first spawn
+    match group.state {
+        TaskGroupState.Idle => {
+            group.state = TaskGroupState.Running
+        }
+        _ => {}
+    }
+    return index
+}
+
+// ============================================================
+// TaskGroup -- child state transitions
+// ============================================================
+
+// task_group_complete_child marks a child as completed with a result.
+// Returns false if the child index is out of bounds or already terminal.
+pub fn task_group_complete_child(group: &mut TaskGroup, child_index: u64, result_value: u64) bool {
+    const total = task_group_child_count(group)
+    if child_index >= total {
+        return false
+    }
+    // Rebuild children list with the updated child
+    const target_idx: i64 = child_index
+    var new_children = List<ChildTask>.new()
+    var i: i64 = 0
+    const len = group.children.len()
+    var updated = false
+    for i < len {
+        if i == target_idx {
+            var child = group.children[i]
+            if child_state_is_terminal(child.state) {
+                return false
+            }
+            child.state = ChildState.Completed
+            child.result_value = result_value
+            child.has_error = false
+            new_children.push(child)
+            updated = true
+        } else {
+            new_children.push(group.children[i])
+        }
+        i = i + 1
+    }
+    if updated == false {
+        return false
+    }
+    group.children = new_children
+    group.completed_count = group.completed_count + 1
+    return true
+}
+
+// task_group_fail_child marks a child as failed with an error value.
+// Returns false if the child index is out of bounds or already terminal.
+// Records the first error value for later retrieval.
+pub fn task_group_fail_child(group: &mut TaskGroup, child_index: u64, error_value: u64) bool {
+    const total = task_group_child_count(group)
+    if child_index >= total {
+        return false
+    }
+    const target_idx: i64 = child_index
+    var new_children = List<ChildTask>.new()
+    var i: i64 = 0
+    const len = group.children.len()
+    var updated = false
+    for i < len {
+        if i == target_idx {
+            var child = group.children[i]
+            if child_state_is_terminal(child.state) {
+                return false
+            }
+            child.state = ChildState.Failed
+            child.result_value = error_value
+            child.has_error = true
+            new_children.push(child)
+            updated = true
+        } else {
+            new_children.push(group.children[i])
+        }
+        i = i + 1
+    }
+    if updated == false {
+        return false
+    }
+    group.children = new_children
+    group.failed_count = group.failed_count + 1
+    // Record first error using boolean flag (not sentinel comparison)
+    if group.has_first_error == false {
+        group.first_error_value = error_value
+        group.has_first_error = true
+    }
+    return true
+}
+
+// task_group_cancel_child marks a child as cancelled.
+// Returns false if the child index is out of bounds or already terminal.
+pub fn task_group_cancel_child(group: &mut TaskGroup, child_index: u64) bool {
+    const total = task_group_child_count(group)
+    if child_index >= total {
+        return false
+    }
+    const target_idx: i64 = child_index
+    var new_children = List<ChildTask>.new()
+    var i: i64 = 0
+    const len = group.children.len()
+    var updated = false
+    for i < len {
+        if i == target_idx {
+            var child = group.children[i]
+            if child_state_is_terminal(child.state) {
+                return false
+            }
+            child.state = ChildState.Cancelled
+            child.result_value = 0
+            child.has_error = false
+            new_children.push(child)
+            updated = true
+        } else {
+            new_children.push(group.children[i])
+        }
+        i = i + 1
+    }
+    if updated == false {
+        return false
+    }
+    group.children = new_children
+    group.cancelled_count = group.cancelled_count + 1
+    return true
+}
+
+// ============================================================
+// TaskGroup -- cancellation and completion logic
+// ============================================================
+
+// task_group_request_cancel sets the cancellation flag on the group.
+// Returns false if the group is already in a terminal state.
+pub fn task_group_request_cancel(group: &mut TaskGroup) bool {
+    if group_state_is_terminal(group.state) {
+        return false
+    }
+    group.cancel_requested = true
+    match group.state {
+        TaskGroupState.Idle => {
+            group.state = TaskGroupState.Done
+        }
+        TaskGroupState.Running => {
+            group.state = TaskGroupState.Cancelling
+        }
+        TaskGroupState.Completing => {
+            group.state = TaskGroupState.Cancelling
+        }
+        _ => {}
+    }
+    return true
+}
+
+// task_group_is_all_done returns true if every child is in a terminal state.
+pub fn task_group_is_all_done(group: &TaskGroup) bool {
+    var i: i64 = 0
+    const len = group.children.len()
+    for i < len {
+        const child = group.children[i]
+        if child_state_is_terminal(child.state) == false {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+// task_group_check_completion transitions the group to Done or Failed
+// if all children have reached a terminal state. Call this after every
+// child state change to detect when the group can finalize.
+// In Race mode, the first terminal child determines the group outcome.
+pub fn task_group_check_completion(group: &mut TaskGroup) void {
+    if group_state_is_terminal(group.state) {
+        return
+    }
+    if task_group_is_all_done(group) == false {
+        return
+    }
+    // In Race mode, if at least one child completed successfully, that wins
+    // even if later children failed (they may have failed due to cancellation).
+    match group.mode {
+        TaskGroupMode.Race => {
+            if group.completed_count > 0 {
+                group.state = TaskGroupState.Done
+                return
+            }
+            if group.failed_count > 0 {
+                group.state = TaskGroupState.Failed
+                return
+            }
+            // All cancelled -- treat as Done (no work to report)
+            group.state = TaskGroupState.Done
+            return
+        }
+        _ => {}
+    }
+    // WaitAll and FirstError: any failure means Failed
+    if group.failed_count > 0 {
+        group.state = TaskGroupState.Failed
+        return
+    }
+    group.state = TaskGroupState.Done
+}
+
+// task_group_should_cancel_siblings returns true if the group's mode
+// requires cancelling remaining children. This is true when:
+//   - Race mode and at least one child completed successfully
+//   - FirstError mode and at least one child failed
+// In Race mode, a failed child does NOT cancel siblings -- other
+// children may still complete successfully and win the race.
+pub fn task_group_should_cancel_siblings(group: &TaskGroup) bool {
+    match group.mode {
+        TaskGroupMode.Race => {
+            if group.completed_count > 0 {
+                return true
+            }
+            return false
+        }
+        TaskGroupMode.FirstError => {
+            if group.failed_count > 0 {
+                return true
+            }
+            return false
+        }
+        TaskGroupMode.WaitAll => {
+            return false
+        }
+    }
+}
+
+// task_group_first_error returns the error value from the first child
+// that failed. Returns ERROR_NONE if no child has failed.
+pub fn task_group_first_error(group: &TaskGroup) u64 {
+    return group.first_error_value
+}
+
+// ============================================================
+// Display / diagnostic helpers
+// ============================================================
+
+// task_group_summary returns a diagnostic string for a task group.
+pub fn task_group_summary(group: &TaskGroup) string {
+    const sname = group_state_name(group.state)
+    const mname = group_mode_name(group.mode)
+    const total = task_group_child_count(group)
+    return "TaskGroup(id={group.id}, state={sname}, mode={mname}, children={total}, done={group.completed_count}, failed={group.failed_count}, cancelled={group.cancelled_count})"
+}

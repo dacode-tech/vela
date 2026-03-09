@@ -107,11 +107,13 @@ STAGE2_SOURCES=(
     "runtime/async/executor"
     "runtime/async/await_state"
     "runtime/async/executor_variants"
+    "runtime/async/taskgroup"
     "runtime/thread/thread"
     "runtime/thread/tls"
     "runtime/panic/unwind"
     "runtime/sync/sync"
     "runtime/channel/channel"
+    "checker/async_check"
     "main"
 )
 
