@@ -1,0 +1,520 @@
+// checker/trust.vl -- Trust tier enforcement (DEC-025).
+// Implements the unified 4-level trust tier system for the Vela compiler.
+// Tracks @trust annotations, enforces tier containment rules, and
+// validates reason strings on unsafe blocks.
+//
+// Trust levels:
+//   Safe (0)     -- default, no annotation needed
+//   Internal (1) -- @trust(internal), stdlib building blocks
+//   Syscall (2)  -- @trust(syscall), OS kernel calls
+//   FFI (3)      -- @trust(ffi), foreign C calls
+//
+// velac1 subset 1 constraints apply:
+//   - No closures, no async/await, no trust tiers
+//   - No index assignment: list mutation rebuilds lists
+//   - No ! negation: use == false
+//   - No as casts: use typed variable declarations
+//   - String comparison via str_eq()
+//   - ASCII-only comments
+//   - First fn parameter on same line as fn name
+
+use types { str_eq }
+
+// ============================================================
+// TrustLevel -- 4-tier trust levels per DEC-025
+// ============================================================
+
+pub enum TrustLevel {
+    Safe
+    Internal
+    Syscall
+    FFI
+}
+
+// ============================================================
+// TrustViolationKind -- violation categories
+// ============================================================
+
+pub enum TrustViolationKind {
+    UnsafeWithoutTrust
+    TrustLevelExceeded
+    MissingReason
+    EmptyReason
+    CallerTrustInsufficient
+    FFIEffectNotDeclared
+    InternalInUserCode
+    SyscallInUserCode
+}
+
+// ============================================================
+// TrustViolation -- a single trust check violation
+// ============================================================
+
+pub struct TrustViolation {
+    kind: TrustViolationKind
+    source_line: u64
+    source_col: u64
+    message: string
+    actual_level: TrustLevel
+    required_level: TrustLevel
+}
+
+// ============================================================
+// TrustContext -- current trust scope during checking
+// ============================================================
+
+pub struct TrustContext {
+    module_level: TrustLevel
+    module_contained: bool
+    function_level: TrustLevel
+    has_function_trust: bool
+    block_level: TrustLevel
+    in_unsafe_block: bool
+    reason: string
+}
+
+// ============================================================
+// TrustCheckResult -- result of trust validation
+// ============================================================
+
+pub struct TrustCheckResult {
+    is_valid: bool
+    violations: List<TrustViolation>
+}
+
+// ============================================================
+// TrustChecker -- stateful checker for trust validation
+// ============================================================
+
+pub struct TrustChecker {
+    context: TrustContext
+    violations: List<TrustViolation>
+    warnings: List<TrustViolation>
+    prev_block_level: TrustLevel
+    prev_in_unsafe: bool
+    prev_reason: string
+    unsafe_depth: u64
+}
+
+// ============================================================
+// Trust level helpers
+// ============================================================
+
+// trust_level_name returns a human-readable name for a TrustLevel.
+pub fn trust_level_name(level: TrustLevel) string {
+    match level {
+        TrustLevel.Safe => { return "safe" }
+        TrustLevel.Internal => { return "internal" }
+        TrustLevel.Syscall => { return "syscall" }
+        TrustLevel.FFI => { return "ffi" }
+    }
+}
+
+// trust_level_rank returns the numeric rank: Safe=0, Internal=1,
+// Syscall=2, FFI=3. Used for tier comparison.
+pub fn trust_level_rank(level: TrustLevel) u64 {
+    match level {
+        TrustLevel.Safe => { return 0 }
+        TrustLevel.Internal => { return 1 }
+        TrustLevel.Syscall => { return 2 }
+        TrustLevel.FFI => { return 3 }
+    }
+}
+
+// trust_level_from_name parses a string into a TrustLevel.
+// Returns Safe for unrecognized names.
+pub fn trust_level_from_name(name: string) TrustLevel {
+    if str_eq(name, "internal") {
+        return TrustLevel.Internal
+    }
+    if str_eq(name, "syscall") {
+        return TrustLevel.Syscall
+    }
+    if str_eq(name, "ffi") {
+        return TrustLevel.FFI
+    }
+    if str_eq(name, "safe") {
+        return TrustLevel.Safe
+    }
+    return TrustLevel.Safe
+}
+
+// trust_level_allows returns true if context_level rank >= required_level rank.
+// A higher trust context can perform operations requiring lower or equal trust.
+pub fn trust_level_allows(context_level: TrustLevel, required_level: TrustLevel) bool {
+    const ctx_rank = trust_level_rank(context_level)
+    const req_rank = trust_level_rank(required_level)
+    if ctx_rank >= req_rank {
+        return true
+    }
+    return false
+}
+
+// ============================================================
+// TrustViolationKind name helper
+// ============================================================
+
+// trust_violation_kind_name returns a human-readable name for a
+// TrustViolationKind variant.
+pub fn trust_violation_kind_name(kind: TrustViolationKind) string {
+    match kind {
+        TrustViolationKind.UnsafeWithoutTrust => { return "UnsafeWithoutTrust" }
+        TrustViolationKind.TrustLevelExceeded => { return "TrustLevelExceeded" }
+        TrustViolationKind.MissingReason => { return "MissingReason" }
+        TrustViolationKind.EmptyReason => { return "EmptyReason" }
+        TrustViolationKind.CallerTrustInsufficient => { return "CallerTrustInsufficient" }
+        TrustViolationKind.FFIEffectNotDeclared => { return "FFIEffectNotDeclared" }
+        TrustViolationKind.InternalInUserCode => { return "InternalInUserCode" }
+        TrustViolationKind.SyscallInUserCode => { return "SyscallInUserCode" }
+    }
+}
+
+// ============================================================
+// Context management
+// ============================================================
+
+// new_trust_context creates a default TrustContext at Safe level
+// with no module containment and no unsafe block active.
+pub fn new_trust_context() TrustContext {
+    return TrustContext{
+        module_level: TrustLevel.Safe,
+        module_contained: false,
+        function_level: TrustLevel.Safe,
+        has_function_trust: false,
+        block_level: TrustLevel.Safe,
+        in_unsafe_block: false,
+        reason: ""
+    }
+}
+
+// new_trust_checker creates a TrustChecker with default Safe context
+// and empty violation/warning lists.
+pub fn new_trust_checker() TrustChecker {
+    return TrustChecker{
+        context: new_trust_context(),
+        violations: List<TrustViolation>.new(),
+        warnings: List<TrustViolation>.new(),
+        prev_block_level: TrustLevel.Safe,
+        prev_in_unsafe: false,
+        prev_reason: "",
+        unsafe_depth: 0
+    }
+}
+
+// trust_checker_set_module sets module-level trust and containment.
+// Module trust applies to all functions in the module.
+// When contained is true, effects do not propagate to callers.
+pub fn trust_checker_set_module(checker: &mut TrustChecker, level: TrustLevel, contained: bool) void {
+    checker.context = TrustContext{
+        module_level: level,
+        module_contained: contained,
+        function_level: checker.context.function_level,
+        has_function_trust: checker.context.has_function_trust,
+        block_level: checker.context.block_level,
+        in_unsafe_block: checker.context.in_unsafe_block,
+        reason: checker.context.reason
+    }
+}
+
+// trust_checker_enter_function sets function-level trust when entering
+// a function annotated with @trust(level).
+pub fn trust_checker_enter_function(checker: &mut TrustChecker, level: TrustLevel) void {
+    checker.context = TrustContext{
+        module_level: checker.context.module_level,
+        module_contained: checker.context.module_contained,
+        function_level: level,
+        has_function_trust: true,
+        block_level: checker.context.block_level,
+        in_unsafe_block: checker.context.in_unsafe_block,
+        reason: checker.context.reason
+    }
+}
+
+// trust_checker_exit_function clears function-level trust when leaving
+// a function scope. Resets to Safe with no function trust.
+pub fn trust_checker_exit_function(checker: &mut TrustChecker) void {
+    checker.context = TrustContext{
+        module_level: checker.context.module_level,
+        module_contained: checker.context.module_contained,
+        function_level: TrustLevel.Safe,
+        has_function_trust: false,
+        block_level: checker.context.block_level,
+        in_unsafe_block: checker.context.in_unsafe_block,
+        reason: checker.context.reason
+    }
+}
+
+// trust_checker_enter_unsafe enters an unsafe block with the given
+// declared trust level and audit reason string. The block's trust
+// level is set to the declared tier, allowing safe functions to
+// contain @trust(ffi) unsafe blocks per DEC-025. Saves previous
+// block state for nested unsafe block support.
+pub fn trust_checker_enter_unsafe(checker: &mut TrustChecker, level: TrustLevel, reason: string) void {
+    checker.prev_block_level = checker.context.block_level
+    checker.prev_in_unsafe = checker.context.in_unsafe_block
+    checker.prev_reason = checker.context.reason
+    checker.unsafe_depth = checker.unsafe_depth + 1
+    checker.context = TrustContext{
+        module_level: checker.context.module_level,
+        module_contained: checker.context.module_contained,
+        function_level: checker.context.function_level,
+        has_function_trust: checker.context.has_function_trust,
+        block_level: level,
+        in_unsafe_block: true,
+        reason: reason
+    }
+}
+
+// trust_checker_exit_unsafe leaves an unsafe block, restoring the
+// previous block-level trust context. Supports nested blocks.
+pub fn trust_checker_exit_unsafe(checker: &mut TrustChecker) void {
+    if checker.unsafe_depth > 0 {
+        checker.unsafe_depth = checker.unsafe_depth - 1
+    }
+    checker.context = TrustContext{
+        module_level: checker.context.module_level,
+        module_contained: checker.context.module_contained,
+        function_level: checker.context.function_level,
+        has_function_trust: checker.context.has_function_trust,
+        block_level: checker.prev_block_level,
+        in_unsafe_block: checker.prev_in_unsafe,
+        reason: checker.prev_reason
+    }
+    if checker.unsafe_depth == 0 {
+        checker.prev_block_level = TrustLevel.Safe
+        checker.prev_in_unsafe = false
+        checker.prev_reason = ""
+    }
+}
+
+// ============================================================
+// Effective level computation
+// ============================================================
+
+// effective_level_of_context computes the highest trust level among
+// module, function, and block. This is the level used for permission
+// checks. Separated from TrustChecker for reuse.
+fn effective_level_of_context(ctx: &TrustContext) TrustLevel {
+    var best = ctx.module_level
+    const fn_rank = trust_level_rank(ctx.function_level)
+    const best_rank = trust_level_rank(best)
+    if fn_rank > best_rank {
+        best = ctx.function_level
+    }
+    const blk_rank = trust_level_rank(ctx.block_level)
+    const best_rank2 = trust_level_rank(best)
+    if blk_rank > best_rank2 {
+        best = ctx.block_level
+    }
+    return best
+}
+
+// trust_checker_effective_level returns the highest trust level
+// active in the checker context (max of module, function, block).
+pub fn trust_checker_effective_level(checker: &TrustChecker) TrustLevel {
+    return effective_level_of_context(&checker.context)
+}
+
+// ============================================================
+// Validation -- call checking
+// ============================================================
+
+// trust_checker_check_call validates that a call to code at callee_level
+// is permitted in the current trust context. If the effective level is
+// insufficient, a CallerTrustInsufficient violation is recorded.
+pub fn trust_checker_check_call(checker: &mut TrustChecker, callee_level: TrustLevel, line: u64, col: u64) void {
+    const effective = trust_checker_effective_level(checker)
+    if trust_level_allows(effective, callee_level) == false {
+        const eff_name = trust_level_name(effective)
+        const req_name = trust_level_name(callee_level)
+        const v = TrustViolation{
+            kind: TrustViolationKind.CallerTrustInsufficient,
+            source_line: line,
+            source_col: col,
+            message: "caller at '{eff_name}' cannot call callee requiring '{req_name}'",
+            actual_level: effective,
+            required_level: callee_level
+        }
+        checker.violations.push(v)
+    }
+}
+
+// trust_checker_check_unsafe_block validates an unsafe block:
+//   1. Must declare a trust tier (block_level must not be Safe)
+//   2. Must have a non-empty reason string for audit trail
+pub fn trust_checker_check_unsafe_block(checker: &mut TrustChecker, reason: string, line: u64, col: u64) void {
+    const block_rank = trust_level_rank(checker.context.block_level)
+    if block_rank == 0 {
+        const v = TrustViolation{
+            kind: TrustViolationKind.UnsafeWithoutTrust,
+            source_line: line,
+            source_col: col,
+            message: "unsafe block requires trust tier (internal, syscall, or ffi)",
+            actual_level: TrustLevel.Safe,
+            required_level: TrustLevel.Internal
+        }
+        checker.violations.push(v)
+    }
+    const reason_len = reason.len()
+    if reason_len == 0 {
+        const v2 = TrustViolation{
+            kind: TrustViolationKind.EmptyReason,
+            source_line: line,
+            source_col: col,
+            message: "unsafe block requires a non-empty reason string",
+            actual_level: effective,
+            required_level: effective
+        }
+        checker.violations.push(v2)
+    }
+}
+
+// trust_checker_check_ffi_call validates that an FFI call has
+// @trust(ffi) context. FFI is the highest tier and requires
+// explicit opt-in.
+pub fn trust_checker_check_ffi_call(checker: &mut TrustChecker, line: u64, col: u64) void {
+    const effective = trust_checker_effective_level(checker)
+    if trust_level_allows(effective, TrustLevel.FFI) == false {
+        const eff_name = trust_level_name(effective)
+        const v = TrustViolation{
+            kind: TrustViolationKind.FFIEffectNotDeclared,
+            source_line: line,
+            source_col: col,
+            message: "FFI call requires trust(ffi) but context is '{eff_name}'",
+            actual_level: effective,
+            required_level: TrustLevel.FFI
+        }
+        checker.violations.push(v)
+    }
+}
+
+// trust_checker_check_syscall validates that a syscall operation has
+// @trust(syscall) or higher context.
+pub fn trust_checker_check_syscall(checker: &mut TrustChecker, line: u64, col: u64) void {
+    const effective = trust_checker_effective_level(checker)
+    if trust_level_allows(effective, TrustLevel.Syscall) == false {
+        const eff_name = trust_level_name(effective)
+        const v = TrustViolation{
+            kind: TrustViolationKind.SyscallInUserCode,
+            source_line: line,
+            source_col: col,
+            message: "syscall requires trust(syscall) or higher, context is '{eff_name}'",
+            actual_level: effective,
+            required_level: TrustLevel.Syscall
+        }
+        checker.violations.push(v)
+    }
+}
+
+// trust_checker_check_internal_op validates that an internal operation
+// (arena internals, raw pointers, transmute) has @trust(internal) or
+// higher context.
+pub fn trust_checker_check_internal_op(checker: &mut TrustChecker, line: u64, col: u64) void {
+    const effective = trust_checker_effective_level(checker)
+    if trust_level_allows(effective, TrustLevel.Internal) == false {
+        const eff_name = trust_level_name(effective)
+        const v = TrustViolation{
+            kind: TrustViolationKind.InternalInUserCode,
+            source_line: line,
+            source_col: col,
+            message: "internal op requires trust(internal) or higher, context is '{eff_name}'",
+            actual_level: effective,
+            required_level: TrustLevel.Internal
+        }
+        checker.violations.push(v)
+    }
+}
+
+// ============================================================
+// Propagation and status
+// ============================================================
+
+// trust_checker_propagates_ffi returns true if the current context
+// would propagate an FFI effect to callers. Only FFI-level code that
+// is NOT contained propagates. Contained modules are safe wrappers.
+pub fn trust_checker_propagates_ffi(checker: &TrustChecker) bool {
+    const effective = trust_checker_effective_level(checker)
+    const rank = trust_level_rank(effective)
+    if rank < 3 {
+        return false
+    }
+    if checker.context.module_contained {
+        return false
+    }
+    return true
+}
+
+// trust_checker_has_violations returns true if any violations exist.
+pub fn trust_checker_has_violations(checker: &TrustChecker) bool {
+    const len = checker.violations.len()
+    const count: u64 = len
+    if count > 0 {
+        return true
+    }
+    return false
+}
+
+// trust_checker_violation_count returns the number of violations.
+pub fn trust_checker_violation_count(checker: &TrustChecker) u64 {
+    const len = checker.violations.len()
+    const count: u64 = len
+    return count
+}
+
+// ============================================================
+// Diagnostics
+// ============================================================
+
+// trust_violation_format formats a single violation as a diagnostic
+// string suitable for compiler output.
+pub fn trust_violation_format(violation: &TrustViolation) string {
+    const kind_name = trust_violation_kind_name(violation.kind)
+    const actual = trust_level_name(violation.actual_level)
+    const required = trust_level_name(violation.required_level)
+    return "trust({kind_name}) at {violation.source_line}:{violation.source_col} -- {violation.message} [actual={actual}, required={required}]"
+}
+
+// trust_checker_format_summary formats a summary of all accumulated
+// violations and warnings for the checker.
+pub fn trust_checker_format_summary(checker: &TrustChecker) string {
+    const v_count = checker.violations.len()
+    const w_count = checker.warnings.len()
+    const eff = trust_level_name(trust_checker_effective_level(checker))
+    return "TrustChecker(effective={eff}, violations={v_count}, warnings={w_count})"
+}
+
+// ============================================================
+// TrustCheckResult construction
+// ============================================================
+
+// new_trust_check_result_ok creates a valid TrustCheckResult with
+// no violations.
+pub fn new_trust_check_result_ok() TrustCheckResult {
+    return TrustCheckResult{
+        is_valid: true,
+        violations: List<TrustViolation>.new()
+    }
+}
+
+// new_trust_check_result_err creates an invalid TrustCheckResult
+// carrying the given list of violations.
+pub fn new_trust_check_result_err(violations: List<TrustViolation>) TrustCheckResult {
+    return TrustCheckResult{
+        is_valid: false,
+        violations: violations
+    }
+}
+
+// trust_checker_get_result builds a TrustCheckResult from the
+// checker state. If no violations, result is valid.
+pub fn trust_checker_get_result(checker: &TrustChecker) TrustCheckResult {
+    const len = checker.violations.len()
+    const count: u64 = len
+    if count == 0 {
+        return new_trust_check_result_ok()
+    }
+    return TrustCheckResult{
+        is_valid: false,
+        violations: checker.violations
+    }
+}
