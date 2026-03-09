@@ -135,6 +135,9 @@ STAGE2_SOURCES=(
     "codegen/inline_asm"
     "codegen/boot"
     "codegen/interrupt"
+    "runtime/alloc/alloc"
+    "stdlib/tier"
+    "stdlib/tier_registry"
     "tools/bind/c_bind"
     "main"
 )
@@ -296,6 +299,55 @@ for ll in "${LL_FILES[@]}"; do
         sed 's/\./\\./g; s/.*/^declare.*&(/' > "${BUILD_DIR}/_dedup.pat" 2>/dev/null || true
     if [ -s "${BUILD_DIR}/_dedup.pat" ]; then
         grep -vf "${BUILD_DIR}/_dedup.pat" "${ll}" > "${ll}.dedup" && mv "${ll}.dedup" "${ll}" || true
+    fi
+done
+
+# ============================================================
+# Phase 3.5: Cross-file define deduplication
+# ============================================================
+# When multiple .vl files redeclare the same struct/enum, velac1 emits
+# identical `define` symbols in each .ll file. We convert duplicates to
+# linkonce_odr linkage so the linker keeps only one copy.
+
+SEEN_DEFINES="${BUILD_DIR}/_seen_defines.txt"
+: > "${SEEN_DEFINES}"
+
+# Only iterate compiled .vl files (in build/), NEVER modify stage1 runtime .ll files
+for ll in "${LL_FILES[@]}"; do
+    # Collect define symbol names from this file (all public defines, any return type)
+    { grep -E '^define (i64|void|i32|i8|i1|float|double|ptr) @' "${ll}" 2>/dev/null || true; } | \
+        sed -n 's/^define [a-z0-9]* \(@[a-zA-Z0-9_.]*\)(.*/\1/p' | sort -u > "${BUILD_DIR}/_cur_defs.txt"
+
+    # Find which ones are duplicates (already seen in earlier files)
+    DUPES=""
+    if [ -s "${SEEN_DEFINES}" ] && [ -s "${BUILD_DIR}/_cur_defs.txt" ]; then
+        DUPES=$(comm -12 "${SEEN_DEFINES}" "${BUILD_DIR}/_cur_defs.txt" 2>/dev/null || true)
+    fi
+
+    # Add all current defs to the seen set (sorted)
+    if [ -s "${BUILD_DIR}/_cur_defs.txt" ]; then
+        sort -u "${SEEN_DEFINES}" "${BUILD_DIR}/_cur_defs.txt" > "${SEEN_DEFINES}.tmp" && mv "${SEEN_DEFINES}.tmp" "${SEEN_DEFINES}"
+    fi
+
+    # Apply linkonce_odr to duplicate defines using single awk pass
+    if [ -n "${DUPES}" ]; then
+        # Write dupe symbols to a file for awk
+        echo "${DUPES}" > "${BUILD_DIR}/_dupes.txt"
+        awk '
+        BEGIN {
+            while ((getline sym < "'"${BUILD_DIR}/_dupes.txt"'") > 0) {
+                dupes[sym] = 1
+            }
+        }
+        /^define [a-z]/ && !/^define linkonce_odr / && !/^define internal / && !/^define private / {
+            match($0, /@[a-zA-Z0-9_.]+/)
+            sym = substr($0, RSTART, RLENGTH)
+            if (sym in dupes) {
+                sub(/^define /, "define linkonce_odr ")
+            }
+        }
+        { print }
+        ' "${ll}" > "${ll}.dedup" && mv "${ll}.dedup" "${ll}" || true
     fi
 done
 
