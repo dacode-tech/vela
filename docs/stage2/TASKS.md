@@ -105,7 +105,7 @@
 - [x] `m5-async-core` — runtime/async/executor.vl — stackless coroutine state machine (DEC-020) + tests `[opus]`
 - [x] `m5-await` — runtime/async/await_state.vl — postfix `await` state machine types (DEC-021) + tests `[opus]`
 - [x] `m5-executor` — runtime/async/executor_variants.vl — pluggable executor model: OS/bare-metal/WASM (DEC-024) + tests `[opus]`
-- [ ] `m5-taskgroup` — runtime/async/taskgroup.vl — structured concurrency (DEC-022) + tests `[opus]`
+- [x] `m5-taskgroup` — runtime/async/taskgroup.vl — structured concurrency (DEC-022) + tests `[opus]`
 - [x] `m5-channel` — runtime/channel/channel.vl — typed channels with backpressure (DEC-023) + tests `[opus]`
 - [ ] `m5-select` — runtime/async/select.vl — select multiplexing with timeout (DEC-023) + tests `[opus]`
 
@@ -115,7 +115,7 @@
 - [x] `m5-tls` — runtime/thread/tls.vl — thread-local storage + arena integration (DEC-120) + tests `[opus]`
 
 ### Stream C: Checker & Special
-- [ ] `m5-checker-async` — checker/async.vl — async/await type checking + tests `[opus]`
+- [x] `m5-checker-async` — checker/async.vl — async/await type checking + tests `[opus]`
 - [ ] `m5-bare-async` — runtime/async/bare_metal.vl — interrupt-driven executor (DEC-125) + tests `[opus]`
 - [x] `m5-unwind` — runtime/panic/unwind.vl — stack unwinding: unwind/abort/halt strategies (DEC-130) + tests `[opus]`
 
