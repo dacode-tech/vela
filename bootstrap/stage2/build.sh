@@ -127,6 +127,9 @@ STAGE2_SOURCES=(
     "runtime/ipc/ipc_transport"
     "codegen/target/x86_64"
     "codegen/target/aarch64"
+    "codegen/target/wasm"
+    "codegen/target/avr"
+    "codegen/target/riscv"
     "tools/bind/c_bind"
     "main"
 )
@@ -249,27 +252,24 @@ mv "${MANIFEST}.dedup" "${MANIFEST}"
 
 # Inject declarations into each compiled .ll file
 for ll in "${LL_FILES[@]}"; do
-    # Get functions defined in this file
-    DEFINED=$(grep -oE '@[a-zA-Z0-9_.]+' <(grep '^define ' "${ll}" 2>/dev/null) 2>/dev/null | sort -u || true)
-
     # Find the first 'define' or global line to insert before.
     INSERT_LINE=$(grep -nE '^(define |@)' "${ll}" | head -1 | cut -d: -f1 || true)
 
     if [ -n "${INSERT_LINE}" ]; then
-        # Collect all symbols already in this file (defined or declared)
-        ALL_EXISTING=$(grep -oE '@[a-zA-Z0-9_.]+' "${ll}" 2>/dev/null | sort -u || true)
+        # Collect all symbols already in this file into a set file (one pass)
+        grep -oE '@[a-zA-Z0-9_.]+' "${ll}" 2>/dev/null | sort -u > "${BUILD_DIR}/_existing.txt"
 
-        # Build declarations to inject (functions NOT already in this file)
-        INJECT=""
-        while IFS= read -r decl; do
-            FNAME=$(echo "${decl}" | grep -oE '@[a-zA-Z0-9_.]+' | head -1 || true)
-            if [ -n "${FNAME}" ]; then
-                if ! echo "${ALL_EXISTING}" | grep -qF "${FNAME}"; then
-                    INJECT="${INJECT}${decl}
-"
-                fi
-            fi
-        done < "${MANIFEST}"
+        # Filter manifest in single awk pass: keep decls whose @name is NOT in existing
+        INJECT=$(awk '
+            NR==FNR { existing[$1]=1; next }
+            {
+                match($0, /@[a-zA-Z0-9_.]+/)
+                if (RSTART > 0) {
+                    fname = substr($0, RSTART, RLENGTH)
+                    if (!(fname in existing)) print
+                }
+            }
+        ' "${BUILD_DIR}/_existing.txt" "${MANIFEST}")
 
         if [ -n "${INJECT}" ]; then
             OUT="${ll}.inject"
@@ -278,25 +278,19 @@ for ll in "${LL_FILES[@]}"; do
                 head -n $((INSERT_LINE - 1)) "${ll}"
                 echo ""
                 echo "; --- cross-module declarations ---"
-                printf '%s' "${INJECT}"
+                echo "${INJECT}"
                 tail -n +"${INSERT_LINE}" "${ll}"
             } > "${OUT}"
             mv "${OUT}" "${ll}"
         fi
     fi
 
-    # Post-process: remove declare lines for functions that are defined in the same file
-    # velac1 emits forward declarations that conflict with linkonce_odr definitions in LLVM 22+
-    DEFINED_FUNCS=$(grep -oE '@[a-zA-Z0-9_.]+' <(grep '^define ' "${ll}" 2>/dev/null) 2>/dev/null | sort -u || true)
-    if [ -n "${DEFINED_FUNCS}" ]; then
-        TEMP="${ll}.dedup"
-        cp "${ll}" "${TEMP}"
-        while IFS= read -r dfunc; do
-            # Remove declare lines for this function (escape dots for grep)
-            ESCAPED=$(echo "${dfunc}" | sed 's/\./\\./g')
-            grep -v "^declare.*${ESCAPED}(" "${TEMP}" > "${TEMP}.2" && mv "${TEMP}.2" "${TEMP}" || true
-        done <<< "${DEFINED_FUNCS}"
-        mv "${TEMP}" "${ll}"
+    # Post-process: remove declare lines for functions defined in the same file
+    # Build pattern file for grep -vf (single pass instead of per-function loop)
+    grep '^define ' "${ll}" 2>/dev/null | grep -oE '@[a-zA-Z0-9_.]+' | sort -u | \
+        sed 's/\./\\./g; s/.*/^declare.*&(/' > "${BUILD_DIR}/_dedup.pat" 2>/dev/null || true
+    if [ -s "${BUILD_DIR}/_dedup.pat" ]; then
+        grep -vf "${BUILD_DIR}/_dedup.pat" "${ll}" > "${ll}.dedup" && mv "${ll}.dedup" "${ll}" || true
     fi
 done
 
