@@ -111,13 +111,13 @@
 
 ### Stream B: Threading
 - [x] `m5-thread` — runtime/thread/thread.vl — scoped threads, join, thread builder (DEC-118) + tests `[opus]`
-- [ ] `m5-sync` — runtime/thread/sync.vl — Mutex, RwLock, Condvar, Once, Barrier (DEC-119) + tests `[opus]`
+- [x] `m5-sync` — runtime/thread/sync.vl — Mutex, RwLock, Condvar, Once, Barrier (DEC-119) + tests `[opus]`
 - [ ] `m5-tls` — runtime/thread/tls.vl — thread-local storage + arena integration (DEC-120) + tests `[opus]`
 
 ### Stream C: Checker & Special
 - [ ] `m5-checker-async` — checker/async.vl — async/await type checking + tests `[opus]`
 - [ ] `m5-bare-async` — runtime/async/bare_metal.vl — interrupt-driven executor (DEC-125) + tests `[opus]`
-- [ ] `m5-unwind` — runtime/panic/unwind.vl — stack unwinding: unwind/abort/halt strategies (DEC-130) + tests `[opus]`
+- [x] `m5-unwind` — runtime/panic/unwind.vl — stack unwinding: unwind/abort/halt strategies (DEC-130) + tests `[opus]`
 
 ### Gate
 - [ ] `m5-gate` — Async tests pass; structured concurrency verified; thread safety validated
