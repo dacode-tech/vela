@@ -1,0 +1,531 @@
+// checker/dep_perms.vl -- Dependency permission enforcement (DEC-072).
+// Validates that dependencies only use capabilities granted in manifest.
+// Tracks allowed capabilities per dependency and reports violations.
+//
+// velac1 subset 1 constraints apply:
+//   - No closures, no index assignment, no ! negation (use == false)
+//   - String comparison via str_eq(), ASCII-only comments
+
+use types { str_eq }
+
+pub enum Capability {
+    None
+    Net
+    NetRead
+    NetWrite
+    Fs
+    FsRead
+    FsWrite
+    FFI
+    IO
+    Alloc
+    Syscall
+    Process
+}
+
+pub const CAP_NONE: u64 = 0
+pub const CAP_NET: u64 = 1
+pub const CAP_NET_READ: u64 = 2
+pub const CAP_NET_WRITE: u64 = 3
+pub const CAP_FS: u64 = 4
+pub const CAP_FS_READ: u64 = 5
+pub const CAP_FS_WRITE: u64 = 6
+pub const CAP_FFI: u64 = 7
+pub const CAP_IO: u64 = 8
+pub const CAP_ALLOC: u64 = 9
+pub const CAP_SYSCALL: u64 = 10
+pub const CAP_PROCESS: u64 = 11
+
+pub struct CapabilitySet {
+    capabilities: List<u64>
+    count: u64
+}
+
+pub enum TrustRestriction {
+    Safe
+    Internal
+    Syscall
+    FFI
+}
+
+pub struct DepPermission {
+    dep_name: string
+    dep_version: string
+    allowed: CapabilitySet
+    trust_restriction: TrustRestriction
+    is_pure: bool
+}
+
+pub enum DepViolationKind {
+    CapabilityNotGranted
+    TrustTierExceeded
+    PureDependencyHasEffects
+    UndeclaredCapabilityUsed
+    FFIWithoutTrustField
+    EffectPropagationDenied
+}
+
+pub struct DepViolation {
+    kind: DepViolationKind
+    dep_name: string
+    source_line: u64
+    source_col: u64
+    message: string
+    capability_needed: string
+    capability_allowed: string
+}
+
+pub struct DepPermChecker {
+    permissions: List<DepPermission>
+    violations: List<DepViolation>
+    warnings: List<DepViolation>
+    current_dep: string
+    has_current_dep: bool
+}
+
+pub fn capability_name(cap: u64) string {
+    if cap == CAP_NONE { return "none" }
+    if cap == CAP_NET { return "net" }
+    if cap == CAP_NET_READ { return "net.read" }
+    if cap == CAP_NET_WRITE { return "net.write" }
+    if cap == CAP_FS { return "fs" }
+    if cap == CAP_FS_READ { return "fs.read" }
+    if cap == CAP_FS_WRITE { return "fs.write" }
+    if cap == CAP_FFI { return "ffi" }
+    if cap == CAP_IO { return "io" }
+    if cap == CAP_ALLOC { return "alloc" }
+    if cap == CAP_SYSCALL { return "syscall" }
+    if cap == CAP_PROCESS { return "process" }
+    return "unknown"
+}
+
+pub fn capability_from_name(name: string) u64 {
+    if str_eq(name, "none") { return CAP_NONE }
+    if str_eq(name, "net") { return CAP_NET }
+    if str_eq(name, "net.read") { return CAP_NET_READ }
+    if str_eq(name, "net.write") { return CAP_NET_WRITE }
+    if str_eq(name, "fs") { return CAP_FS }
+    if str_eq(name, "fs.read") { return CAP_FS_READ }
+    if str_eq(name, "fs.write") { return CAP_FS_WRITE }
+    if str_eq(name, "ffi") { return CAP_FFI }
+    if str_eq(name, "io") { return CAP_IO }
+    if str_eq(name, "alloc") { return CAP_ALLOC }
+    if str_eq(name, "syscall") { return CAP_SYSCALL }
+    if str_eq(name, "process") { return CAP_PROCESS }
+    return CAP_NONE
+}
+
+fn trust_restriction_rank(tr: TrustRestriction) u64 {
+    match tr {
+        TrustRestriction.Safe => { return 0 }
+        TrustRestriction.Internal => { return 1 }
+        TrustRestriction.Syscall => { return 2 }
+        TrustRestriction.FFI => { return 3 }
+    }
+}
+
+pub fn trust_restriction_name(tr: TrustRestriction) string {
+    match tr {
+        TrustRestriction.Safe => { return "safe" }
+        TrustRestriction.Internal => { return "internal" }
+        TrustRestriction.Syscall => { return "syscall" }
+        TrustRestriction.FFI => { return "ffi" }
+    }
+}
+
+fn trust_restriction_from_rank(rank: u64) TrustRestriction {
+    if rank == 1 { return TrustRestriction.Internal }
+    if rank == 2 { return TrustRestriction.Syscall }
+    if rank == 3 { return TrustRestriction.FFI }
+    return TrustRestriction.Safe
+}
+
+pub fn dep_violation_kind_name(kind: DepViolationKind) string {
+    match kind {
+        DepViolationKind.CapabilityNotGranted => { return "CapabilityNotGranted" }
+        DepViolationKind.TrustTierExceeded => { return "TrustTierExceeded" }
+        DepViolationKind.PureDependencyHasEffects => { return "PureDependencyHasEffects" }
+        DepViolationKind.UndeclaredCapabilityUsed => { return "UndeclaredCapabilityUsed" }
+        DepViolationKind.FFIWithoutTrustField => { return "FFIWithoutTrustField" }
+        DepViolationKind.EffectPropagationDenied => { return "EffectPropagationDenied" }
+    }
+}
+
+pub fn capability_set_new() CapabilitySet {
+    return CapabilitySet{
+        capabilities: List<u64>.new(),
+        count: 0
+    }
+}
+
+pub fn capability_set_add(set: &mut CapabilitySet, cap: u64) void {
+    if capability_set_has(set, cap) {
+        return
+    }
+    set.capabilities.push(cap)
+    set.count = set.count + 1
+}
+
+pub fn capability_set_has(set: &CapabilitySet, cap: u64) bool {
+    const len = set.capabilities.len()
+    var i: u64 = 0
+    for i < len {
+        if set.capabilities[i] == cap {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+pub fn capability_set_is_empty(set: &CapabilitySet) bool {
+    if set.count == 0 {
+        return true
+    }
+    return false
+}
+
+// capability_implies checks parent->child implication.
+// Net implies NetRead/NetWrite, Fs implies FsRead/FsWrite.
+fn capability_implies(parent_cap: u64, child_cap: u64) bool {
+    if parent_cap == child_cap { return true }
+    if parent_cap == CAP_NET {
+        if child_cap == CAP_NET_READ { return true }
+        if child_cap == CAP_NET_WRITE { return true }
+    }
+    if parent_cap == CAP_FS {
+        if child_cap == CAP_FS_READ { return true }
+        if child_cap == CAP_FS_WRITE { return true }
+    }
+    return false
+}
+
+fn capability_set_allows(set: &CapabilitySet, cap: u64) bool {
+    if capability_set_has(set, cap) { return true }
+    const len = set.capabilities.len()
+    var i: u64 = 0
+    for i < len {
+        if capability_implies(set.capabilities[i], cap) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn format_allowed_caps(set: &CapabilitySet) string {
+    if set.count == 0 { return "none" }
+    var result = ""
+    var i: u64 = 0
+    for i < set.capabilities.len() {
+        if i == 0 { result = capability_name(set.capabilities[i]) }
+        else { result = "{result}, {capability_name(set.capabilities[i])}" }
+        i = i + 1
+    }
+    return result
+}
+
+pub fn dep_perm_checker_new() DepPermChecker {
+    return DepPermChecker{
+        permissions: List<DepPermission>.new(),
+        violations: List<DepViolation>.new(),
+        warnings: List<DepViolation>.new(),
+        current_dep: "",
+        has_current_dep: false
+    }
+}
+
+pub fn dep_perm_checker_register(checker: &mut DepPermChecker, dep_name: string, dep_version: string, allowed: CapabilitySet, trust_tier: u64) void {
+    const perm = DepPermission{
+        dep_name: dep_name,
+        dep_version: dep_version,
+        allowed: allowed,
+        trust_restriction: trust_restriction_from_rank(trust_tier),
+        is_pure: capability_set_is_empty(&allowed)
+    }
+    checker.permissions.push(perm)
+}
+
+pub fn dep_perm_checker_enter_dep(checker: &mut DepPermChecker, dep_name: string) void {
+    checker.current_dep = dep_name
+    checker.has_current_dep = true
+}
+
+pub fn dep_perm_checker_exit_dep(checker: &mut DepPermChecker) void {
+    checker.current_dep = ""
+    checker.has_current_dep = false
+}
+
+pub fn dep_perm_checker_get_dep_permission(checker: &DepPermChecker, dep_name: string) DepPermission {
+    const len = checker.permissions.len()
+    var i: u64 = 0
+    for i < len {
+        const perm = checker.permissions[i]
+        if str_eq(perm.dep_name, dep_name) {
+            return perm
+        }
+        i = i + 1
+    }
+    return DepPermission{
+        dep_name: dep_name,
+        dep_version: "",
+        allowed: capability_set_new(),
+        trust_restriction: TrustRestriction.Safe,
+        is_pure: true
+    }
+}
+
+fn find_current_perm(checker: &DepPermChecker) DepPermission {
+    if checker.has_current_dep == false {
+        return DepPermission{
+            dep_name: "",
+            dep_version: "",
+            allowed: capability_set_new(),
+            trust_restriction: TrustRestriction.FFI,
+            is_pure: false
+        }
+    }
+    return dep_perm_checker_get_dep_permission(checker, checker.current_dep)
+}
+
+pub fn dep_perm_checker_check_capability(checker: &mut DepPermChecker, cap: u64, line: u64, col: u64) void {
+    if checker.has_current_dep == false { return }
+    const perm = find_current_perm(checker)
+    const cap_name = capability_name(cap)
+    if perm.is_pure {
+        const v = DepViolation{
+            kind: DepViolationKind.PureDependencyHasEffects,
+            dep_name: checker.current_dep,
+            source_line: line,
+            source_col: col,
+            message: "pure dependency '{checker.current_dep}' cannot use capability '{cap_name}'",
+            capability_needed: cap_name,
+            capability_allowed: "none"
+        }
+        checker.violations.push(v)
+        return
+    }
+    if capability_set_allows(&perm.allowed, cap) == false {
+        const allowed_str = format_allowed_caps(&perm.allowed)
+        const v = DepViolation{
+            kind: DepViolationKind.CapabilityNotGranted,
+            dep_name: checker.current_dep,
+            source_line: line,
+            source_col: col,
+            message: "dependency '{checker.current_dep}' uses '{cap_name}' but only allowed: {allowed_str}",
+            capability_needed: cap_name,
+            capability_allowed: allowed_str
+        }
+        checker.violations.push(v)
+    }
+}
+
+// required_tier: 0=Safe, 1=Internal, 2=Syscall, 3=FFI
+pub fn dep_perm_checker_check_trust(checker: &mut DepPermChecker, required_tier: u64, line: u64, col: u64) void {
+    if checker.has_current_dep == false { return }
+    const perm = find_current_perm(checker)
+    const max_rank = trust_restriction_rank(perm.trust_restriction)
+    if required_tier > max_rank {
+        const max_name = trust_restriction_name(perm.trust_restriction)
+        const req_tr = trust_restriction_from_rank(required_tier)
+        const req_name = trust_restriction_name(req_tr)
+        const v = DepViolation{
+            kind: DepViolationKind.TrustTierExceeded,
+            dep_name: checker.current_dep,
+            source_line: line,
+            source_col: col,
+            message: "dependency '{checker.current_dep}' requires trust '{req_name}' but max allowed is '{max_name}'",
+            capability_needed: req_name,
+            capability_allowed: max_name
+        }
+        checker.violations.push(v)
+    }
+    if required_tier == 3 {
+        if required_tier <= max_rank {
+            if capability_set_allows(&perm.allowed, CAP_FFI) == false {
+                const v2 = DepViolation{
+                    kind: DepViolationKind.FFIWithoutTrustField,
+                    dep_name: checker.current_dep,
+                    source_line: line,
+                    source_col: col,
+                    message: "dependency '{checker.current_dep}' uses FFI but 'ffi' not in allowed capabilities",
+                    capability_needed: "ffi",
+                    capability_allowed: format_allowed_caps(&perm.allowed)
+                }
+                checker.violations.push(v2)
+            }
+        }
+    }
+}
+
+pub fn dep_perm_checker_check_effect(checker: &mut DepPermChecker, effect_name: string, line: u64, col: u64) void {
+    if checker.has_current_dep == false { return }
+    const cap = effect_to_capability(effect_name)
+    if cap == CAP_NONE { return }
+    dep_perm_checker_check_capability(checker, cap, line, col)
+    // Trust-gated effects also require trust tier validation
+    if cap == CAP_FFI {
+        dep_perm_checker_check_trust(checker, 3, line, col)
+    }
+    if cap == CAP_SYSCALL {
+        dep_perm_checker_check_trust(checker, 2, line, col)
+    }
+}
+
+fn effect_to_capability(effect_name: string) u64 {
+    if str_eq(effect_name, "io") { return CAP_IO }
+    if str_eq(effect_name, "net") { return CAP_NET }
+    if str_eq(effect_name, "fs") { return CAP_FS }
+    if str_eq(effect_name, "fs.read") { return CAP_FS_READ }
+    if str_eq(effect_name, "fs.write") { return CAP_FS_WRITE }
+    if str_eq(effect_name, "ffi") { return CAP_FFI }
+    if str_eq(effect_name, "alloc") { return CAP_ALLOC }
+    if str_eq(effect_name, "syscall") { return CAP_SYSCALL }
+    if str_eq(effect_name, "process") { return CAP_PROCESS }
+    if str_eq(effect_name, "net.read") { return CAP_NET_READ }
+    if str_eq(effect_name, "net.write") { return CAP_NET_WRITE }
+    return CAP_NONE
+}
+
+pub fn dep_perm_checker_check_import(checker: &mut DepPermChecker, module_path: string, line: u64, col: u64) void {
+    if checker.has_current_dep == false { return }
+    const cap = module_to_capability(module_path)
+    if cap == CAP_NONE { return }
+    dep_perm_checker_check_capability(checker, cap, line, col)
+}
+
+fn module_to_capability(module_path: string) u64 {
+    if str_eq(module_path, "std.net.read") { return CAP_NET_READ }
+    if str_eq(module_path, "std.net.write") { return CAP_NET_WRITE }
+    if str_eq(module_path, "std.fs.read") { return CAP_FS_READ }
+    if str_eq(module_path, "std.fs.write") { return CAP_FS_WRITE }
+    if str_eq(module_path, "std.net") { return CAP_NET }
+    if str_eq(module_path, "std.fs") { return CAP_FS }
+    if str_eq(module_path, "std.io") { return CAP_IO }
+    if str_eq(module_path, "std.ffi") { return CAP_FFI }
+    if str_eq(module_path, "std.process") { return CAP_PROCESS }
+    if str_eq(module_path, "std.alloc") { return CAP_ALLOC }
+    if str_eq(module_path, "std.syscall") { return CAP_SYSCALL }
+    return CAP_NONE
+}
+
+pub fn dep_perm_checker_validate(checker: &mut DepPermChecker) void {
+    const len = checker.permissions.len()
+    var i: u64 = 0
+    for i < len {
+        const perm = checker.permissions[i]
+        const max_rank = trust_restriction_rank(perm.trust_restriction)
+        const max_name = trust_restriction_name(perm.trust_restriction)
+        if capability_set_has(&perm.allowed, CAP_FFI) {
+            if max_rank < 3 {
+                const w = DepViolation{
+                    kind: DepViolationKind.FFIWithoutTrustField,
+                    dep_name: perm.dep_name,
+                    source_line: 0, source_col: 0,
+                    message: "dependency '{perm.dep_name}' has ffi capability but trust restricted to '{max_name}'",
+                    capability_needed: "ffi",
+                    capability_allowed: max_name
+                }
+                checker.violations.push(w)
+            }
+        }
+        if capability_set_has(&perm.allowed, CAP_SYSCALL) {
+            if max_rank < 2 {
+                const w = DepViolation{
+                    kind: DepViolationKind.TrustTierExceeded,
+                    dep_name: perm.dep_name,
+                    source_line: 0, source_col: 0,
+                    message: "dependency '{perm.dep_name}' has syscall capability but trust restricted to '{max_name}'",
+                    capability_needed: "syscall",
+                    capability_allowed: max_name
+                }
+                checker.violations.push(w)
+            }
+        }
+        i = i + 1
+    }
+}
+
+pub fn dep_perm_checker_violation_count(checker: &DepPermChecker) u64 {
+    return checker.violations.len()
+}
+
+pub fn dep_perm_checker_warning_count(checker: &DepPermChecker) u64 {
+    return checker.warnings.len()
+}
+
+pub fn dep_perm_checker_has_violations(checker: &DepPermChecker) bool {
+    if checker.violations.len() > 0 { return true }
+    return false
+}
+
+pub fn dep_perm_checker_summary(checker: &DepPermChecker) string {
+    const v_count = checker.violations.len()
+    const w_count = checker.warnings.len()
+    const p_count = checker.permissions.len()
+    return "DepPermChecker(deps={p_count}, violations={v_count}, warnings={w_count})"
+}
+
+test "capability constants and name round-trips" {
+    assert_eq(CAP_NONE, 0)
+    assert_eq(CAP_NET, 1)
+    assert_eq(CAP_FS, 4)
+    assert_eq(CAP_FFI, 7)
+    assert_eq(capability_name(CAP_NET), "net")
+    assert_eq(capability_name(CAP_FS), "fs")
+    assert_eq(capability_name(99), "unknown")
+    assert_eq(capability_from_name("net"), CAP_NET)
+    assert_eq(capability_from_name("ffi"), CAP_FFI)
+    assert_eq(capability_from_name("unknown_cap"), CAP_NONE)
+}
+
+test "capability set operations and implications" {
+    var set = capability_set_new()
+    assert_eq(capability_set_is_empty(&set), true)
+    capability_set_add(&mut set, CAP_NET)
+    assert_eq(capability_set_has(&set, CAP_NET), true)
+    assert_eq(capability_set_has(&set, CAP_FS), false)
+    capability_set_add(&mut set, CAP_NET)
+    assert_eq(set.count, 1)
+    assert_eq(capability_set_allows(&set, CAP_NET_READ), true)
+    assert_eq(capability_set_allows(&set, CAP_FS), false)
+    assert_eq(module_to_capability("std.net"), CAP_NET)
+    assert_eq(module_to_capability("std.fs"), CAP_FS)
+    assert_eq(module_to_capability("std.math"), CAP_NONE)
+}
+
+test "register lookup and permission enforcement" {
+    var checker = dep_perm_checker_new()
+    assert_eq(dep_perm_checker_has_violations(&checker), false)
+    var caps = capability_set_new()
+    capability_set_add(&mut caps, CAP_NET)
+    dep_perm_checker_register(&mut checker, "http_lib", "1.0.0", caps, 0)
+    const perm = dep_perm_checker_get_dep_permission(&checker, "http_lib")
+    assert_eq(capability_set_has(&perm.allowed, CAP_NET), true)
+    var empty = capability_set_new()
+    dep_perm_checker_register(&mut checker, "math_lib", "2.0.0", empty, 0)
+    dep_perm_checker_enter_dep(&mut checker, "math_lib")
+    dep_perm_checker_check_capability(&mut checker, CAP_NET, 10, 5)
+    dep_perm_checker_exit_dep(&mut checker)
+    assert_eq(dep_perm_checker_violation_count(&checker), 1)
+}
+
+test "trust tiers, imports, effects, and scope" {
+    var checker = dep_perm_checker_new()
+    var caps = capability_set_new()
+    capability_set_add(&mut caps, CAP_IO)
+    dep_perm_checker_register(&mut checker, "safe_lib", "1.0.0", caps, 0)
+    dep_perm_checker_enter_dep(&mut checker, "safe_lib")
+    dep_perm_checker_check_trust(&mut checker, 3, 15, 2)
+    dep_perm_checker_check_import(&mut checker, "std.net", 5, 1)
+    dep_perm_checker_check_effect(&mut checker, "fs", 9, 3)
+    dep_perm_checker_exit_dep(&mut checker)
+    assert_eq(dep_perm_checker_violation_count(&checker), 3)
+    dep_perm_checker_check_capability(&mut checker, CAP_NET, 1, 1)
+    assert_eq(dep_perm_checker_violation_count(&checker), 3)
+    var ffi_caps = capability_set_new()
+    capability_set_add(&mut ffi_caps, CAP_FFI)
+    dep_perm_checker_register(&mut checker, "ffi_lib", "1.0.0", ffi_caps, 0)
+    dep_perm_checker_validate(&mut checker)
+    assert_eq(dep_perm_checker_violation_count(&checker), 4)
+}

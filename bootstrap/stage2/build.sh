@@ -117,7 +117,9 @@ STAGE2_SOURCES=(
     "runtime/channel/select"
     "checker/async_check"
     "checker/trust"
+    "checker/dep_perms"
     "codegen/hardening"
+    "ffi/safety"
     "main"
 )
 
