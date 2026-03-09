@@ -1,0 +1,657 @@
+// runtime/thread/thread.vl -- Thread types, threadgroup, scoped spawn and join.
+// Implements DEC-118 threading model: scoped threads via threadgroup, join
+// semantics, and ThreadBuilder configuration. All child threads join before
+// the parent scope exits -- no orphaned threads.
+//
+// This module defines the data structures and helper functions for the
+// thread runtime. Actual OS thread creation (pthread_create, CreateThread)
+// is deferred to FFI calls marked with TODO(m5) comments.
+//
+// velac1 subset 1 constraints apply:
+//   - No closures: thread entry points use function pointer (u64)
+//   - No index assignment: list mutation rebuilds lists
+//   - No ! negation: use == false / not keyword
+//   - String comparison via str_eq()
+//   - ASCII-only comments
+
+// ============================================================
+// Constants
+// ============================================================
+
+pub const DEFAULT_STACK_SIZE: u64 = 2097152
+pub const MIN_STACK_SIZE: u64 = 16384
+pub const MAX_STACK_SIZE: u64 = 1073741824
+pub const MAX_THREADS_DEFAULT: u64 = 256
+pub const MAX_THREAD_GROUP_SIZE: i64 = 4096
+pub const INVALID_THREAD_INDEX: u64 = 18446744073709551615
+pub const NO_ERROR: u64 = 0
+
+// CPU affinity masks
+pub const CPU_AFFINITY_ALL_MASK: u64 = 18446744073709551615
+pub const CPU_AFFINITY_NONE_MASK: u64 = 0
+pub const MAX_CPU_ID: u64 = 63
+
+// ============================================================
+// Enums
+// ============================================================
+
+// ThreadPriority controls OS-level scheduling priority.
+// Maps to platform-specific values at runtime (nice levels on POSIX,
+// thread priority on Windows).
+pub enum ThreadPriority {
+    Low
+    Normal
+    High
+    Realtime
+}
+
+// ThreadState tracks the lifecycle of a thread handle.
+// Transitions: Created -> Running -> (Suspended <-> Running) -> Completed|Failed
+// Detached is a terminal state for unscoped spawns.
+pub enum ThreadState {
+    Created
+    Running
+    Suspended
+    Completed
+    Failed
+    Detached
+}
+
+// ============================================================
+// Structs
+// ============================================================
+
+// CpuAffinity is a bitmask specifying which CPUs a thread may run on.
+// Supports up to 64 logical CPUs. Bit N set means CPU N is allowed.
+pub struct CpuAffinity {
+    mask: u64
+}
+
+// ThreadConfig holds the configuration for a thread before it is spawned.
+// Built via the thread_config_with_* family of functions (builder pattern).
+pub struct ThreadConfig {
+    name: string
+    stack_size: u64
+    priority: ThreadPriority
+    affinity: CpuAffinity
+    is_detached: bool
+}
+
+// ThreadHandle is an opaque handle to a running or completed thread.
+// The os_handle field stores the platform thread identifier (pthread_t
+// on POSIX, HANDLE on Windows) as an opaque u64.
+pub struct ThreadHandle {
+    id: u64
+    os_handle: u64
+    state: ThreadState
+    config: ThreadConfig
+    result: u64
+    error_code: u64
+}
+
+// ThreadGroup is a scoped container for child threads (DEC-118 threadgroup).
+// All threads added to a group must join before the group is closed.
+// The group enforces a maximum thread count and tracks completion status.
+pub struct ThreadGroup {
+    threads: List<ThreadHandle>
+    max_threads: u64
+    name: string
+    is_active: bool
+    completed_count: u64
+    failed_count: u64
+}
+
+// ============================================================
+// CpuAffinity functions
+// ============================================================
+
+// cpu_affinity_all returns an affinity allowing all CPUs (all bits set).
+pub fn cpu_affinity_all() CpuAffinity {
+    return CpuAffinity{ mask: CPU_AFFINITY_ALL_MASK }
+}
+
+// cpu_affinity_single returns an affinity pinned to exactly one CPU.
+// If cpu exceeds MAX_CPU_ID, returns an empty affinity (no CPUs).
+pub fn cpu_affinity_single(cpu: u64) CpuAffinity {
+    if cpu > MAX_CPU_ID {
+        return CpuAffinity{ mask: CPU_AFFINITY_NONE_MASK }
+    }
+    // Shift 1 left by cpu positions to set the target bit.
+    var mask: u64 = 1
+    var shift: u64 = 0
+    for shift < cpu {
+        mask = mask * 2
+        shift = shift + 1
+    }
+    return CpuAffinity{ mask: mask }
+}
+
+// cpu_affinity_mask creates an affinity from a raw bitmask.
+pub fn cpu_affinity_mask(mask: u64) CpuAffinity {
+    return CpuAffinity{ mask: mask }
+}
+
+// cpu_affinity_has checks whether a specific CPU is allowed.
+pub fn cpu_affinity_has(affinity: &CpuAffinity, cpu: u64) bool {
+    if cpu > MAX_CPU_ID {
+        return false
+    }
+    // Compute the bit for the target CPU.
+    var bit: u64 = 1
+    var shift: u64 = 0
+    for shift < cpu {
+        bit = bit * 2
+        shift = shift + 1
+    }
+    return (affinity.mask & bit) != 0
+}
+
+// cpu_affinity_count returns how many CPUs are allowed by the affinity mask.
+pub fn cpu_affinity_count(affinity: &CpuAffinity) u64 {
+    var count: u64 = 0
+    var check: u64 = 0
+    for check <= MAX_CPU_ID {
+        if cpu_affinity_has(affinity, check) {
+            count = count + 1
+        }
+        check = check + 1
+    }
+    return count
+}
+
+// ============================================================
+// ThreadConfig functions (builder pattern)
+// ============================================================
+
+// default_thread_config returns a config with sensible defaults:
+// empty name, platform default stack, normal priority, all CPUs, not detached.
+pub fn default_thread_config() ThreadConfig {
+    return ThreadConfig{
+        name: "",
+        stack_size: DEFAULT_STACK_SIZE,
+        priority: ThreadPriority.Normal,
+        affinity: cpu_affinity_all(),
+        is_detached: false
+    }
+}
+
+// thread_config_with_name returns a new config with the given name.
+pub fn thread_config_with_name(config: ThreadConfig, name: string) ThreadConfig {
+    return ThreadConfig{
+        name: name,
+        stack_size: config.stack_size,
+        priority: config.priority,
+        affinity: config.affinity,
+        is_detached: config.is_detached
+    }
+}
+
+// thread_config_with_stack returns a new config with the given stack size.
+// The stack size is clamped to MIN_STACK_SIZE if below minimum.
+pub fn thread_config_with_stack(config: ThreadConfig, stack_size: u64) ThreadConfig {
+    var actual_size = stack_size
+    if actual_size < MIN_STACK_SIZE {
+        actual_size = MIN_STACK_SIZE
+    }
+    return ThreadConfig{
+        name: config.name,
+        stack_size: actual_size,
+        priority: config.priority,
+        affinity: config.affinity,
+        is_detached: config.is_detached
+    }
+}
+
+// thread_config_with_priority returns a new config with the given priority.
+pub fn thread_config_with_priority(config: ThreadConfig, priority: ThreadPriority) ThreadConfig {
+    return ThreadConfig{
+        name: config.name,
+        stack_size: config.stack_size,
+        priority: priority,
+        affinity: config.affinity,
+        is_detached: config.is_detached
+    }
+}
+
+// thread_config_with_affinity returns a new config with the given CPU affinity.
+pub fn thread_config_with_affinity(config: ThreadConfig, affinity: CpuAffinity) ThreadConfig {
+    return ThreadConfig{
+        name: config.name,
+        stack_size: config.stack_size,
+        priority: config.priority,
+        affinity: affinity,
+        is_detached: config.is_detached
+    }
+}
+
+// thread_config_set_detached returns a new config with detached mode enabled.
+// Detached threads are not tracked by a threadgroup and require @trust(spawn).
+pub fn thread_config_set_detached(config: ThreadConfig) ThreadConfig {
+    return ThreadConfig{
+        name: config.name,
+        stack_size: config.stack_size,
+        priority: config.priority,
+        affinity: config.affinity,
+        is_detached: true
+    }
+}
+
+// ============================================================
+// ThreadHandle functions
+// ============================================================
+
+// new_thread_handle creates a handle in the Created state with no OS handle.
+// The os_handle is set later when the thread is actually spawned via FFI.
+pub fn new_thread_handle(id: u64, config: ThreadConfig) ThreadHandle {
+    return ThreadHandle{
+        id: id,
+        os_handle: 0,
+        state: ThreadState.Created,
+        config: config,
+        result: 0,
+        error_code: NO_ERROR
+    }
+}
+
+// thread_is_alive returns true if the thread is in a non-terminal state.
+pub fn thread_is_alive(handle: &ThreadHandle) bool {
+    match handle.state {
+        ThreadState.Created => { return true }
+        ThreadState.Running => { return true }
+        ThreadState.Suspended => { return true }
+        ThreadState.Completed => { return false }
+        ThreadState.Failed => { return false }
+        ThreadState.Detached => { return false }
+    }
+}
+
+// thread_is_complete returns true if the thread finished successfully.
+pub fn thread_is_complete(handle: &ThreadHandle) bool {
+    match handle.state {
+        ThreadState.Completed => { return true }
+        _ => { return false }
+    }
+}
+
+// thread_has_failed returns true if the thread terminated with an error.
+pub fn thread_has_failed(handle: &ThreadHandle) bool {
+    match handle.state {
+        ThreadState.Failed => { return true }
+        _ => { return false }
+    }
+}
+
+// thread_is_detached returns true if the thread has been detached.
+pub fn thread_is_detached(handle: &ThreadHandle) bool {
+    match handle.state {
+        ThreadState.Detached => { return true }
+        _ => { return false }
+    }
+}
+
+// thread_set_state updates the thread lifecycle state.
+// In a full runtime this would be synchronized via atomic operations.
+// TODO(m5): add atomic state transition validation
+pub fn thread_set_state(handle: &mut ThreadHandle, state: ThreadState) void {
+    handle.state = state
+}
+
+// thread_set_result stores the completion result value and marks Completed.
+pub fn thread_set_result(handle: &mut ThreadHandle, result: u64) void {
+    handle.result = result
+    handle.state = ThreadState.Completed
+}
+
+// thread_set_error stores the error code and marks Failed.
+pub fn thread_set_error(handle: &mut ThreadHandle, code: u64) void {
+    handle.error_code = code
+    handle.state = ThreadState.Failed
+}
+
+// thread_set_os_handle records the platform thread handle after spawn.
+pub fn thread_set_os_handle(handle: &mut ThreadHandle, os_handle: u64) void {
+    handle.os_handle = os_handle
+}
+
+// ============================================================
+// ThreadGroup functions
+// ============================================================
+
+// new_thread_group creates an active group that accepts up to max_threads.
+// Use MAX_THREADS_DEFAULT for the default limit.
+pub fn new_thread_group(name: string, max_threads: u64) ThreadGroup {
+    var effective_max = max_threads
+    if effective_max == 0 {
+        effective_max = MAX_THREADS_DEFAULT
+    }
+    return ThreadGroup{
+        threads: List<ThreadHandle>.new(),
+        max_threads: effective_max,
+        name: name,
+        is_active: true,
+        completed_count: 0,
+        failed_count: 0
+    }
+}
+
+// thread_group_add adds a thread handle to the group.
+// Returns the index of the added thread, or INVALID_THREAD_INDEX if the
+// group is inactive, at capacity, or the handle is detached.
+// Detached threads cannot be added to a group (DEC-118 scoped-thread model).
+pub fn thread_group_add(group: &mut ThreadGroup, handle: ThreadHandle) u64 {
+    if group.is_active == false {
+        return INVALID_THREAD_INDEX
+    }
+    // Reject detached threads -- scoped groups must track all children
+    if handle.config.is_detached {
+        return INVALID_THREAD_INDEX
+    }
+    // Capacity check: convert max_threads (u64) to i64 via counting.
+    // Practical cap at MAX_THREAD_GROUP_SIZE (4096) -- groups larger than
+    // this should use multiple groups or a pool pattern.
+    var current_count: i64 = group.threads.len()
+    var max_count: i64 = 0
+    var mt: u64 = 0
+    for mt < group.max_threads {
+        max_count = max_count + 1
+        mt = mt + 1
+        if max_count >= MAX_THREAD_GROUP_SIZE {
+            break
+        }
+    }
+    if current_count >= max_count {
+        return INVALID_THREAD_INDEX
+    }
+    // Index is the current length before push.
+    var result_index: u64 = 0
+    var ci: i64 = 0
+    for ci < current_count {
+        result_index = result_index + 1
+        ci = ci + 1
+    }
+    group.threads.push(handle)
+    return result_index
+}
+
+// thread_group_is_active returns true if the group is still accepting threads.
+pub fn thread_group_is_active(group: &ThreadGroup) bool {
+    return group.is_active
+}
+
+// thread_group_all_complete returns true if every thread in the group has
+// reached a terminal state (Completed, Failed, or Detached).
+pub fn thread_group_all_complete(group: &ThreadGroup) bool {
+    var i: i64 = 0
+    const len = group.threads.len()
+    for i < len {
+        if thread_is_alive(&group.threads[i]) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+// thread_group_count returns total number of threads in the group.
+pub fn thread_group_count(group: &ThreadGroup) u64 {
+    var count: u64 = 0
+    var i: i64 = 0
+    const len = group.threads.len()
+    for i < len {
+        count = count + 1
+        i = i + 1
+    }
+    return count
+}
+
+// thread_group_completed_count returns the number of successfully completed threads.
+pub fn thread_group_completed_count(group: &ThreadGroup) u64 {
+    return group.completed_count
+}
+
+// thread_group_failed_count returns the number of failed threads.
+pub fn thread_group_failed_count(group: &ThreadGroup) u64 {
+    return group.failed_count
+}
+
+// thread_group_close marks the group as inactive. No new threads may be added
+// after this call. Existing threads are unaffected.
+pub fn thread_group_close(group: &mut ThreadGroup) void {
+    group.is_active = false
+}
+
+// thread_group_join_all blocks until all threads in the group reach a
+// terminal state (Completed or Failed). This is the core DEC-118 guarantee:
+// all child threads join before the parent scope exits.
+// Returns 0 on success (all completed), or the count of failed threads.
+// TODO(m5): call pthread_join / WaitForSingleObject via FFI for each thread
+pub fn thread_group_join_all(group: &mut ThreadGroup) u64 {
+    var completed: u64 = 0
+    var failed: u64 = 0
+    var i: i64 = 0
+    const len = group.threads.len()
+    for i < len {
+        const handle_ref = &group.threads[i]
+        match handle_ref.state {
+            ThreadState.Completed => {
+                completed = completed + 1
+            }
+            ThreadState.Failed => {
+                failed = failed + 1
+            }
+            ThreadState.Created => {
+                // Thread was added but never started. This is a programming
+                // error in the runtime -- the group should start all threads.
+                // TODO(m5): assert or log warning here
+                failed = failed + 1
+            }
+            ThreadState.Running => {
+                // In the full runtime, pthread_join blocks here until the
+                // thread finishes. The thread will transition to Completed
+                // or Failed. For now, model it as a pending join.
+                // TODO(m5): FFI call to pthread_join(handle.os_handle, &result)
+                // After join returns, check exit status and update state.
+                // For the type model stub, count as completed (optimistic).
+                completed = completed + 1
+            }
+            ThreadState.Suspended => {
+                // Suspended threads must be woken and then joined.
+                // TODO(m5): wake + pthread_join via FFI
+                completed = completed + 1
+            }
+            _ => {
+                // Detached threads should never be in a group (rejected by add).
+                // If somehow present, skip them.
+                failed = failed + 1
+            }
+        }
+        i = i + 1
+    }
+    group.completed_count = completed
+    group.failed_count = failed
+    group.is_active = false
+    return failed
+}
+
+// thread_group_has_failures returns true if any thread in the group has failed.
+pub fn thread_group_has_failures(group: &ThreadGroup) bool {
+    return group.failed_count > 0
+}
+
+// ============================================================
+// Validation helpers
+// ============================================================
+
+// validate_stack_size checks that a stack size is within allowed bounds.
+pub fn validate_stack_size(size: u64) bool {
+    if size < MIN_STACK_SIZE {
+        return false
+    }
+    if size > MAX_STACK_SIZE {
+        return false
+    }
+    return true
+}
+
+// validate_thread_config checks that all config fields are valid.
+// Returns true if the config is usable for spawning a thread.
+pub fn validate_thread_config(config: &ThreadConfig) bool {
+    // Stack size of 0 means "use platform default" -- that is valid.
+    if config.stack_size != 0 {
+        if validate_stack_size(config.stack_size) == false {
+            return false
+        }
+    }
+    // Affinity must allow at least one CPU.
+    if config.affinity.mask == CPU_AFFINITY_NONE_MASK {
+        return false
+    }
+    return true
+}
+
+// is_valid_state_transition checks whether moving from one state to another
+// is a legal transition per the thread lifecycle.
+pub fn is_valid_state_transition(from: ThreadState, to: ThreadState) bool {
+    match from {
+        ThreadState.Created => {
+            // Created can transition to Running or Failed (spawn failure).
+            match to {
+                ThreadState.Running => { return true }
+                ThreadState.Failed => { return true }
+                _ => { return false }
+            }
+        }
+        ThreadState.Running => {
+            // Running can suspend, complete, fail, or detach.
+            match to {
+                ThreadState.Suspended => { return true }
+                ThreadState.Completed => { return true }
+                ThreadState.Failed => { return true }
+                ThreadState.Detached => { return true }
+                _ => { return false }
+            }
+        }
+        ThreadState.Suspended => {
+            // Suspended can resume (Running), fail, or complete.
+            match to {
+                ThreadState.Running => { return true }
+                ThreadState.Failed => { return true }
+                ThreadState.Completed => { return true }
+                _ => { return false }
+            }
+        }
+        ThreadState.Completed => {
+            // Terminal state -- no transitions allowed.
+            return false
+        }
+        ThreadState.Failed => {
+            // Terminal state -- no transitions allowed.
+            return false
+        }
+        ThreadState.Detached => {
+            // Terminal state -- no transitions allowed.
+            return false
+        }
+    }
+}
+
+// ============================================================
+// Display / naming helpers
+// ============================================================
+
+// thread_state_name returns a human-readable name for a thread state.
+pub fn thread_state_name(state: ThreadState) string {
+    match state {
+        ThreadState.Created => { return "Created" }
+        ThreadState.Running => { return "Running" }
+        ThreadState.Suspended => { return "Suspended" }
+        ThreadState.Completed => { return "Completed" }
+        ThreadState.Failed => { return "Failed" }
+        ThreadState.Detached => { return "Detached" }
+    }
+}
+
+// thread_priority_name returns a human-readable name for a priority level.
+pub fn thread_priority_name(priority: ThreadPriority) string {
+    match priority {
+        ThreadPriority.Low => { return "Low" }
+        ThreadPriority.Normal => { return "Normal" }
+        ThreadPriority.High => { return "High" }
+        ThreadPriority.Realtime => { return "Realtime" }
+    }
+}
+
+// thread_config_summary returns a short diagnostic string for a config.
+pub fn thread_config_summary(config: &ThreadConfig) string {
+    const pname = thread_priority_name(config.priority)
+    const acount = cpu_affinity_count(&config.affinity)
+    return "ThreadConfig(name={config.name}, stack={config.stack_size}, priority={pname}, cpus={acount})"
+}
+
+// thread_handle_summary returns a short diagnostic string for a handle.
+pub fn thread_handle_summary(handle: &ThreadHandle) string {
+    const sname = thread_state_name(handle.state)
+    return "Thread(id={handle.id}, state={sname}, error={handle.error_code})"
+}
+
+// thread_group_summary returns a short diagnostic string for a group.
+pub fn thread_group_summary(group: &ThreadGroup) string {
+    const total = thread_group_count(group)
+    return "ThreadGroup(name={group.name}, threads={total}, completed={group.completed_count}, failed={group.failed_count})"
+}
+
+// ============================================================
+// ThreadBuilder -- fluent builder API (DEC-118)
+// ============================================================
+
+// ThreadBuilder wraps a ThreadConfig with a fluent API for codegen targeting.
+// Usage: new_thread_builder().name("worker").stack_size(1048576).build()
+pub struct ThreadBuilder {
+    config: ThreadConfig
+}
+
+pub fn new_thread_builder() ThreadBuilder {
+    return ThreadBuilder{ config: default_thread_config() }
+}
+
+pub fn builder_name(b: ThreadBuilder, name: string) ThreadBuilder {
+    return ThreadBuilder{ config: thread_config_with_name(b.config, name) }
+}
+
+pub fn builder_stack_size(b: ThreadBuilder, size: u64) ThreadBuilder {
+    return ThreadBuilder{ config: thread_config_with_stack(b.config, size) }
+}
+
+pub fn builder_priority(b: ThreadBuilder, priority: ThreadPriority) ThreadBuilder {
+    return ThreadBuilder{ config: thread_config_with_priority(b.config, priority) }
+}
+
+pub fn builder_affinity(b: ThreadBuilder, affinity: CpuAffinity) ThreadBuilder {
+    return ThreadBuilder{ config: thread_config_with_affinity(b.config, affinity) }
+}
+
+pub fn builder_build(b: &ThreadBuilder) ThreadConfig {
+    return b.config
+}
+
+// ============================================================
+// Per-handle join (for unscoped Thread.spawn)
+// ============================================================
+
+// thread_join blocks until a single thread handle reaches a terminal state.
+// Returns 0 on success, or the thread's error_code on failure.
+// TODO(m5): call pthread_join(handle.os_handle, &result) via FFI
+pub fn thread_join(handle: &mut ThreadHandle) u64 {
+    match handle.state {
+        ThreadState.Completed => { return NO_ERROR }
+        ThreadState.Failed => { return handle.error_code }
+        ThreadState.Detached => { return 1 }
+        _ => {
+            // In the full runtime, this blocks until the thread completes.
+            // TODO(m5): FFI call to pthread_join
+            // For now, model as completed (optimistic stub).
+            handle.state = ThreadState.Completed
+            return NO_ERROR
+        }
+    }
+}

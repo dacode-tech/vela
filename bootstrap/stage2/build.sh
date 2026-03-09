@@ -103,6 +103,9 @@ STAGE2_SOURCES=(
     "codegen/emit"
     "codegen/llvm_api"
     "codegen/ir_builder"
+    "runtime/async/task"
+    "runtime/async/executor"
+    "runtime/thread/thread"
     "main"
 )
 
