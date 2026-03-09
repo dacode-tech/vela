@@ -107,7 +107,7 @@
 - [x] `m5-executor` — runtime/async/executor_variants.vl — pluggable executor model: OS/bare-metal/WASM (DEC-024) + tests `[opus]`
 - [x] `m5-taskgroup` — runtime/async/taskgroup.vl — structured concurrency (DEC-022) + tests `[opus]`
 - [x] `m5-channel` — runtime/channel/channel.vl — typed channels with backpressure (DEC-023) + tests `[opus]`
-- [ ] `m5-select` — runtime/async/select.vl — select multiplexing with timeout (DEC-023) + tests `[opus]`
+- [x] `m5-select` — runtime/channel/select.vl — select multiplexing with timeout (DEC-023) + tests `[opus]`
 
 ### Stream B: Threading
 - [x] `m5-thread` — runtime/thread/thread.vl — scoped threads, join, thread builder (DEC-118) + tests `[opus]`
@@ -116,7 +116,7 @@
 
 ### Stream C: Checker & Special
 - [x] `m5-checker-async` — checker/async.vl — async/await type checking + tests `[opus]`
-- [ ] `m5-bare-async` — runtime/async/bare_metal.vl — interrupt-driven executor (DEC-125) + tests `[opus]`
+- [x] `m5-bare-async` — runtime/async/bare_async.vl — bare-metal async runtime (DEC-024) + tests `[opus]`
 - [x] `m5-unwind` — runtime/panic/unwind.vl — stack unwinding: unwind/abort/halt strategies (DEC-130) + tests `[opus]`
 
 ### Gate
