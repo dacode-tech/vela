@@ -125,13 +125,13 @@
 ## M6 — FFI / Security
 
 ### Stream A: Trust & FFI
-- [ ] `m6-trust-tiers` — checker/trust.vl — unified 4-level trust tiers with reason strings (DEC-025) + tests `[opus]`
+- [x] `m6-trust-tiers` — checker/trust.vl — unified 4-level trust tiers with reason strings (DEC-025) + tests `[opus]`
 - [ ] `m6-ffi-safety` — ffi/safety.vl — FFI boundary safety: arena isolation, validation (DEC-037) + tests `[opus]`
 - [ ] `m6-ffi-c` — tools/bind/c_bind.vl — C header binding generator (DEC-037) + tests `[gpt-5.4]`
 - [ ] `m6-capability` — ffi/capability.vl — capability-typed FFI modules (DEC-040) + tests `[opus]`
 
 ### Stream B: Security Enforcement
-- [ ] `m6-hardened` — codegen/hardening.vl — CFI, PIE, shadow stack, W^X defaults (DEC-036) + tests `[opus]`
+- [x] `m6-hardened` — codegen/hardening.vl — CFI, PIE, shadow stack, W^X defaults (DEC-036) + tests `[opus]`
 - [ ] `m6-syscall` — runtime/security/seccomp.vl — declarative syscall sandboxing (DEC-038) + tests `[opus]`
 - [ ] `m6-process-ffi` — runtime/security/process_ffi.vl — process-isolated FFI (DEC-039) + tests `[opus]`
 - [ ] `m6-dep-perms` — checker/dep_perms.vl — dependency permission enforcement (DEC-072) + tests `[opus]`
