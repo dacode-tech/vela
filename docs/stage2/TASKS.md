@@ -138,7 +138,7 @@
 - [x] `m6-ipc` — runtime/ipc/ — inter-process communication (DEC-121) + tests `[opus]`
 
 ### Gate
-- [ ] `m6-gate` — Security features pass; FFI isolation verified; trust tier enforcement works
+- [x] `m6-gate` — Security features pass; FFI isolation verified; trust tier enforcement works
 
 ## M7 — Cross-Compilation
 
