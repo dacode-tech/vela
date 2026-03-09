@@ -135,3 +135,12 @@ Entry format:
 - **Workaround**: Use ASCII only in comments. Replace `—` with `--`, `–` with `-`, and avoid any non-ASCII characters. Stage2's lexer handles UTF-8 correctly.
 - **Obsoleted by**: stage2 lexer with UTF-8 support (M1)
 - **Source**: struggle (2 build cycles)
+
+### P-LIVE-009: `@` in interpolated strings emits stray LLVM IR declarations
+- **Scope**: velac1-compiled code only
+- **Discovered**: m6-trust-tiers, 2026-03-10
+- **Symptom**: `llc` error like `declare requires @trust(ffi)` — velac1 emits text after `@` as an IR-level declaration
+- **Root cause**: velac1's string codegen misinterprets `@` inside interpolated string literals. When it encounters `@name(args)` inside a string with `{var}` interpolation, it emits the `@name(args)` as a forward declaration instead of encoding it as string data.
+- **Workaround**: Remove `@` from interpolated strings. Use plain text like `trust(ffi)` instead of `@trust(ffi)`. Non-interpolated strings (no `{var}`) are unaffected.
+- **Obsoleted by**: stage2 lexer/codegen with proper string handling (M1)
+- **Source**: struggle (1 build cycle)
