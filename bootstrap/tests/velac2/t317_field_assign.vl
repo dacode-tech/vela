@@ -1,0 +1,12 @@
+// Test: struct field assignment via var binding
+// EXPECT: exit:50
+
+struct Counter {
+    val: i64
+}
+
+fn main() i64 {
+    var c = Counter{ val: 10 }
+    c.val = 50
+    return c.val
+}

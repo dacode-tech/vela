@@ -1,0 +1,19 @@
+// Test: method that mutates struct fields
+// EXPECT: exit:30
+
+struct Acc {
+    total: i64
+}
+
+impl Acc {
+    fn add(self: &mut Acc, n: i64) void {
+        self.total = self.total + n
+    }
+}
+
+fn main() i64 {
+    var a = Acc{ total: 0 }
+    Acc.add(&a, 10)
+    Acc.add(&a, 20)
+    return a.total
+}

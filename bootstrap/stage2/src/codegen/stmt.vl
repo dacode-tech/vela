@@ -10,7 +10,7 @@ use ast {
     ExprStmt, ReturnStmt, AssignStmt,
     VarDeclStmt, ConstDeclStmt, ForStmt, ForRange,
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
-    StructLitExpr,
+    StructLitExpr, FieldExpr, IdentExpr,
 }
 use types { str_eq }
 
@@ -31,6 +31,9 @@ fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
 fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 
 // Compare predicate
 // P-LIVE-011: module-level const i64 → 0; inline ICMP_SLT=40
@@ -84,8 +87,10 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
 
     // If there's an initializer, store it
+    var type_name = ""
     match s.value {
         Option.Some(init_expr) => {
+            type_name = detect_struct_type(&init_expr)
             const init_val = codegen_expr(ctx, &init_expr)
             LLVMBuildStore(ctx.builder, init_val, alloca)
         }
@@ -97,7 +102,11 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     }
 
     // Register in symbol table (alloca — needs load on read)
-    ctx.define_sym(s.name, alloca, true)
+    if str_eq(type_name, "") == false {
+        ctx.define_sym_typed(s.name, alloca, true, type_name)
+    } else {
+        ctx.define_sym(s.name, alloca, true)
+    }
     return alloca
 }
 
@@ -133,8 +142,35 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 ctx.error("undefined variable in assignment: (variable not found)")
             }
         }
+        Expr.Field(fe) => {
+            // Field assignment: x.field = val → GEP + store
+            const fe_field = FieldExpr.__field_get_field(fe)
+            match FieldExpr.__field_get_x(fe) {
+                Expr.Ident(id) => {
+                    const id_name = IdentExpr.__field_get_name(id)
+                    const sym_type = ctx.lookup_sym_type(id_name)
+                    const fcount = ctx.lookup_struct_field_count(sym_type)
+                    if fcount > 0 {
+                        const fidx = ctx.lookup_struct_field_index(sym_type, fe_field)
+                        if fidx != (0 - 1) {
+                            const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                            const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
+                            const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
+                            const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
+                            LLVMBuildStore(ctx.builder, rhs, gep)
+                        } else {
+                            ctx.error("unknown field in assignment")
+                        }
+                    } else {
+                        ctx.error("field assignment on non-struct type")
+                    }
+                }
+                _ => {
+                    ctx.error("complex field assignment target not yet in codegen")
+                }
+            }
+        }
         _ => {
-            // Field/index assignment — requires GEP (stage2.1)
             ctx.error("complex assignment target not yet in codegen")
         }
     }
