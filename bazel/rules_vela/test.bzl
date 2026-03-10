@@ -65,7 +65,7 @@ def _vela_test_impl(ctx):
         progress_message = "Test link %s" % basename,
     )
 
-    # Step 4: test runner script — only runs exe and compares output
+    # Step 4: test runner script — runs exe and checks output or exit code
     runner = ctx.actions.declare_file(basename + "_runner.sh")
     ctx.actions.write(
         output = runner,
@@ -78,18 +78,36 @@ EXE="{exe}"
 
 # Extract expected output from EXPECT comments
 EXPECTED=$(grep '// EXPECT:' "$SRC" | sed 's/.*EXPECT: //' || true)
-ACTUAL=$("$EXE" 2>&1 || true)
 
-if [ "$EXPECTED" = "$ACTUAL" ]; then
-    echo "PASS: {name}"
-    exit 0
+# Check if this is an exit-code test (// EXPECT: exit:N)
+if echo "$EXPECTED" | grep -q '^exit:'; then
+    EXPECTED_EXIT=$(echo "$EXPECTED" | sed 's/exit://')
+    set +e
+    "$EXE" >/dev/null 2>&1
+    ACTUAL_EXIT=$?
+    set -e
+    if [ "$ACTUAL_EXIT" = "$EXPECTED_EXIT" ]; then
+        echo "PASS: {name}"
+        exit 0
+    else
+        echo "FAIL: {name}"
+        echo "Expected exit code: $EXPECTED_EXIT"
+        echo "Actual exit code: $ACTUAL_EXIT"
+        exit 1
+    fi
 else
-    echo "FAIL: {name}"
-    echo "Expected:"
-    echo "$EXPECTED"
-    echo "Actual:"
-    echo "$ACTUAL"
-    exit 1
+    ACTUAL=$("$EXE" 2>&1 || true)
+    if [ "$EXPECTED" = "$ACTUAL" ]; then
+        echo "PASS: {name}"
+        exit 0
+    else
+        echo "FAIL: {name}"
+        echo "Expected:"
+        echo "$EXPECTED"
+        echo "Actual:"
+        echo "$ACTUAL"
+        exit 1
+    fi
 fi
 """.format(
             src = src.short_path,

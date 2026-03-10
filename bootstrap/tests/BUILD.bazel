@@ -36,6 +36,7 @@ _STAGE0_TESTS = [
 
 [vela_test(
     name = t,
+    size = "small",
     src = "stage0/" + t + ".vl",
     compiler = "//bootstrap/stage1:velac1",
     runtime = ["//bootstrap/stage1:runtime_objs"],
@@ -65,6 +66,7 @@ _STAGE1_TESTS = [
 
 [vela_test(
     name = t,
+    size = "small",
     src = "stage1/" + t + ".vl",
     compiler = "//bootstrap/stage1:velac1",
     runtime = ["//bootstrap/stage1:runtime_objs"],
@@ -115,6 +117,7 @@ _STAGE2_TESTS = [
 
 [vela_test(
     name = t,
+    size = "small",
     src = "stage2/" + t + ".vl",
     compiler = "//bootstrap/stage1:velac1",
     runtime = [
@@ -129,10 +132,47 @@ test_suite(
 )
 
 # ============================================================
-# Combined test suites
+# Velac2 codegen tests (compiled by velac2, exit-code checked)
+# ============================================================
+
+_VELAC2_TESTS = [
+    "t301_basic",
+    "t302_calls",
+    "t303_ifelse",
+    "t304_forloop",
+    "t305_enum",
+    "t306_binops",
+    "t307_maxmin",
+    "t308_logical_or",
+    "t309_match",
+    "t310_match_payload",
+    "t311_match_wildcard",
+    "t312_match_dispatch",
+    "t313_struct",
+    "t314_struct_fields",
+    "t315_method",
+    "t316_instance_method",
+    "t317_field_assign",
+    "t318_method_mutate",
+]
+
+[vela_test(
+    name = t,
+    size = "small",
+    src = "velac2/" + t + ".vl",
+    compiler = "//bootstrap/stage2:velac2",
+) for t in _VELAC2_TESTS]
+
+test_suite(
+    name = "velac2_all",
+    tests = [":" + t for t in _VELAC2_TESTS],
+)
+
+# ============================================================
+# Combined: all stages + velac2
 # ============================================================
 
 test_suite(
     name = "all",
-    tests = [":all_stage01", ":stage2_all"],
+    tests = [":all_stage01", ":stage2_all", ":velac2_all"],
 )
