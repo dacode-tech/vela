@@ -1,21 +1,32 @@
 # Cross-module declaration injection for Vela LLVM IR
 #
 # Replicates build.sh Phase 3 + 3.5:
-# - Extract all `define` from .ll files → convert to `declare`
-# - Inject missing declarations into each .ll file
+# - Extract all `define` from .ll files -> convert to `declare`
+# - Inject missing declarations into each .ll file (single-pass awk)
 # - Convert duplicate `define` to `linkonce_odr`
+#
+# Uses env dict instead of .format() to avoid brace-escaping in awk code.
+# Starlark escaping: \\t = literal \t, \\\\ = literal \\
 
 def _vela_inject_declarations_impl(ctx):
     """Inject cross-module declarations into LLVM IR files.
 
     For each input .ll file:
-    1. Collect all public `define` across ALL .ll files → manifest of `declare`
-    2. For each file, inject declarations it needs but doesn't have
-    3. Convert duplicate defines to linkonce_odr linkage
+    1. Collect all public `define` across ALL .ll files -> manifest of `declare`
+    2. For each file, inject declarations it needs but doesn't have (single-pass awk)
+    3. Convert duplicate defines to linkonce_odr (compiled files ONLY, not runtime)
     """
-    input_lls = []
+    # Separate compiled sources from runtime sources
+    compiled_lls = []
     for src in ctx.attr.srcs:
-        input_lls.extend(src[DefaultInfo].files.to_list())
+        compiled_lls.extend(src[DefaultInfo].files.to_list())
+
+    runtime_lls = []
+    for src in ctx.attr.runtime:
+        runtime_lls.extend(src[DefaultInfo].files.to_list())
+
+    # All input files (compiled + runtime)
+    input_lls = compiled_lls + runtime_lls
 
     output_lls = []
     for ll in input_lls:
@@ -24,119 +35,208 @@ def _vela_inject_declarations_impl(ctx):
         out = ctx.actions.declare_file("injected/" + safe_name)
         output_lls.append(out)
 
-    # Manifest file listing all declares
-    manifest = ctx.actions.declare_file("_manifest.txt")
+    # Manifest file (symbol<TAB>declaration TSV)
+    manifest = ctx.actions.declare_file("_manifest.tsv")
 
-    # Map of input → output for the script
-    file_map = ctx.actions.declare_file("_file_map.txt")
+    # Map of input -> output for ALL files (Phase 3 injection)
+    file_map = ctx.actions.declare_file("_file_map.tsv")
     map_content = "\n".join([
         input_lls[i].path + "\t" + output_lls[i].path
         for i in range(len(input_lls))
-    ])
+    ]) + "\n"
     ctx.actions.write(file_map, map_content)
 
-    # Single action that processes all files (portable — no grep -P)
+    # Map of input -> output for compiled files only (Phase 3.5 dedup)
+    compiled_map = ctx.actions.declare_file("_compiled_map.tsv")
+    compiled_map_content = "\n".join([
+        compiled_lls[i].path + "\t" + output_lls[i].path
+        for i in range(len(compiled_lls))
+    ]) + "\n"
+    ctx.actions.write(compiled_map, compiled_map_content)
+
+    # NOTE: LLVM tools are not hermetic (resolved from host, not Bazel toolchain).
+    # Deferred to D6: full hermeticity via toolchain-provided executables.
     ctx.actions.run_shell(
-        command = """\
-set -euo pipefail
-
-MANIFEST="{manifest}"
-FILE_MAP="{file_map}"
-
-# Phase 3: Build manifest of all public function declarations
-> "$MANIFEST"
-for ll in {ll_paths}; do
-    grep -E '^define ' "$ll" 2>/dev/null | \
-        grep -v '^define internal ' | \
-        grep -v '^define private ' | \
-        sed 's/^define linkonce_odr /define /' | \
-        sed 's/^define weak /define /' | \
-        sed 's/^define /declare /' | \
-        sed 's/ {{$//' | \
-        sed 's/ #[0-9]*//' \
-        >> "$MANIFEST" || true
-done
-sort -u "$MANIFEST" -o "$MANIFEST"
-
-# Phase 3 cont: Inject declarations into each file
-while IFS=$'\\t' read -r input output; do
-    # Start with original content
-    cp "$input" "$output"
-
-    # Find declarations this file needs (calls but doesn't define/declare)
-    needed=""
-    while IFS= read -r decl; do
-        fname=$(echo "$decl" | grep -oE '@[a-zA-Z_.][a-zA-Z0-9_.]*' | head -1 | sed 's/@//')
-        if [ -n "$fname" ]; then
-            # Escape dots for regex and anchor with \( to avoid prefix false-matches
-            escaped=$(echo "$fname" | sed 's/\\./\\\\./g')
-            if ! grep -qE "^(define|declare) .* @${{escaped}}\\(" "$input" 2>/dev/null; then
-                if grep -qF "@$fname" "$input" 2>/dev/null; then
-                    needed="$needed$decl\\n"
-                fi
-            fi
-        fi
-    done < "$MANIFEST"
-
-    if [ -n "$needed" ]; then
-        # Inject after the first line (module header)
-        tmpf="${{output}}.tmp"
-        head -1 "$output" > "$tmpf"
-        echo "" >> "$tmpf"
-        echo "; --- injected cross-module declarations ---" >> "$tmpf"
-        printf "%b" "$needed" >> "$tmpf"
-        echo "; --- end injected declarations ---" >> "$tmpf"
-        echo "" >> "$tmpf"
-        tail -n +2 "$output" >> "$tmpf"
-        mv "$tmpf" "$output"
-    fi
-done < "$FILE_MAP"
-
-# Phase 3.5: Mark duplicate defines as linkonce_odr
-# Extract function names from all public defines, find duplicates
-DUP_FNS=$(cat {ll_paths_space} 2>/dev/null | \
-    grep -E '^define ' | \
-    grep -v '^define internal ' | \
-    grep -v '^define private ' | \
-    grep -oE '@[a-zA-Z_.][a-zA-Z0-9_.]*' | \
-    sed 's/@//' | \
-    sort | uniq -d) || true
-
-if [ -n "$DUP_FNS" ]; then
-    while IFS=$'\\t' read -r input output; do
-        for dup_fn in $DUP_FNS; do
-            # Escape dots for awk regex
-            escaped_dup=$(echo "$dup_fn" | sed 's/\\./\\\\./g')
-            # Only convert plain `define` — skip internal, private, already linkonce_odr
-            awk '
-                /^define / && /@'"$escaped_dup"'\\(/ && !/^define internal / && !/^define private / && !/^define linkonce_odr / {{
-                    sub(/^define /, "define linkonce_odr ")
-                }}
-                {{ print }}
-            ' "$output" > "${{output}}.tmp" && mv "${{output}}.tmp" "$output"
-        done
-    done < "$FILE_MAP"
-fi
-""".format(
-            manifest = manifest.path,
-            file_map = file_map.path,
-            ll_paths = " ".join([ll.path for ll in input_lls]),
-            ll_paths_space = " ".join([ll.path for ll in input_lls]),
-        ),
-        inputs = input_lls + [file_map],
+        command = _INJECT_SCRIPT,
+        inputs = input_lls + [file_map, compiled_map],
         outputs = output_lls + [manifest],
+        env = {
+            "MANIFEST": manifest.path,
+            "FILE_MAP": file_map.path,
+            "COMPILED_MAP": compiled_map.path,
+            "LL_PATHS": " ".join([ll.path for ll in input_lls]),
+        },
         mnemonic = "VelaInjectDecl",
         progress_message = "Injecting cross-module declarations (%d files)" % len(input_lls),
     )
 
     return [DefaultInfo(files = depset(output_lls))]
 
+# Shell script for cross-module declaration injection.
+# Paths are passed via env vars: MANIFEST, FILE_MAP, LL_PATHS.
+# Performance: single-pass awk per file (O(manifest + file)), not O(manifest * file).
+_INJECT_SCRIPT = """\
+set -euo pipefail
+
+# ---- Phase 3: Build manifest of all public function declarations ----
+# Output: TSV file with symbol<TAB>declaration
+> "$MANIFEST"
+for ll in $LL_PATHS; do
+    awk '
+    /^define / && !/^define internal / && !/^define private / {
+        decl = $0
+        sub(/^define linkonce_odr /, "define ", decl)
+        sub(/^define weak /, "define ", decl)
+        sub(/^define /, "declare ", decl)
+        sub(/ [{]$/, "", decl)
+        sub(/ #[0-9]+/, "", decl)
+        if (match(decl, /@[a-zA-Z_][a-zA-Z0-9_.]*[(]/)) {
+            sym = substr(decl, RSTART + 1, RLENGTH - 2)
+            print sym "\\t" decl
+        }
+    }
+    ' "$ll" >> "$MANIFEST" || true
+done
+
+# Sort and dedup by symbol name (keep first occurrence per symbol)
+sort -t "$(printf '\\t')" -k1,1 "$MANIFEST" | awk -F '\\t' '
+!seen[$1]++ { print }
+' > "${MANIFEST}.dedup"
+mv "${MANIFEST}.dedup" "$MANIFEST"
+
+# ---- Phase 3 cont: Inject declarations (single-pass awk per file) ----
+# For each file: read manifest into memory, process file line-by-line,
+# track defines/declares, inject missing declarations at END.
+while IFS=$'\\t' read -r input output; do
+    awk -v manifestfile="$MANIFEST" '
+    BEGIN {
+        n = 0
+        while ((getline mline < manifestfile) > 0) {
+            idx = index(mline, "\\t")
+            if (idx > 0) {
+                msym = substr(mline, 1, idx - 1)
+                mdecl = substr(mline, idx + 1)
+                manifest_sym[n] = msym
+                manifest_decl[n] = mdecl
+                manifest_by_sym[msym] = mdecl
+                n++
+            }
+        }
+        n_manifest = n
+    }
+
+    /^define[[:space:]]/ {
+        if (match($0, /@[^ (]+[(]/)) {
+            sym = substr($0, RSTART + 1, RLENGTH - 2)
+            defined[sym] = 1
+            seen[sym] = 1
+        }
+        print
+        next
+    }
+
+    /^declare[[:space:]]/ {
+        if (match($0, /@[^ (]+[(]/)) {
+            sym = substr($0, RSTART + 1, RLENGTH - 2)
+            if (sym in seen) next
+            if (sym in manifest_by_sym && $0 != manifest_by_sym[sym]) {
+                print manifest_by_sym[sym]
+            } else {
+                print
+            }
+            seen[sym] = 1
+        } else {
+            print
+        }
+        next
+    }
+
+    { print }
+
+    END {
+        for (i = 0; i < n_manifest; i++) {
+            s = manifest_sym[i]
+            if (!(s in seen)) {
+                print manifest_decl[i]
+            }
+        }
+    }
+    ' "$input" > "$output"
+done < "$FILE_MAP"
+
+# ---- Phase 3.5: Mark duplicate defines as linkonce_odr ----
+# Two categories of duplicates:
+# 1. Compiled symbols that also exist in runtime .ll → compiled gets linkonce_odr
+#    (runtime shims have the correct implementation, e.g. Pos.new allocates)
+# 2. Compiled symbols that appear in multiple compiled files → later gets linkonce_odr
+#
+# Runtime files are NEVER modified by Phase 3.5.
+
+# First: collect all defines from runtime files
+RUNTIME_DEFS="${MANIFEST}.runtime_defs"
+> "$RUNTIME_DEFS"
+
+# Read runtime files from the full file_map minus compiled_map
+# Runtime files = FILE_MAP entries not in COMPILED_MAP
+comm -23 <(sort "$FILE_MAP") <(sort "$COMPILED_MAP") > "${MANIFEST}.runtime_map" 2>/dev/null || true
+
+while IFS=$'\\t' read -r input output; do
+    grep -E '^define ' "$output" 2>/dev/null | grep -v -e '^define internal ' -e '^define private ' | grep -oE '@[a-zA-Z_][a-zA-Z0-9_.]*' >> "$RUNTIME_DEFS" || true
+done < "${MANIFEST}.runtime_map"
+
+if [ -s "$RUNTIME_DEFS" ]; then
+    sort -u "$RUNTIME_DEFS" > "${RUNTIME_DEFS}.tmp" && mv "${RUNTIME_DEFS}.tmp" "$RUNTIME_DEFS"
+fi
+
+# Now process compiled files
+SEEN_FILE="${MANIFEST}.seen_defs"
+> "$SEEN_FILE"
+
+while IFS=$'\\t' read -r input output; do
+    grep -E '^define ' "$output" 2>/dev/null | grep -v -e '^define internal ' -e '^define private ' | grep -oE '@[a-zA-Z_][a-zA-Z0-9_.]*' | sort -u > "${MANIFEST}.cur_defs" || true
+
+    # Duplicates = symbols seen in previous compiled files OR in runtime files
+    DUPES=""
+    if [ -s "${MANIFEST}.cur_defs" ]; then
+        # Merge seen_defs + runtime_defs for comparison
+        sort -u "$SEEN_FILE" "$RUNTIME_DEFS" > "${MANIFEST}.all_prior" 2>/dev/null || true
+        if [ -s "${MANIFEST}.all_prior" ]; then
+            DUPES=$(comm -12 "${MANIFEST}.all_prior" "${MANIFEST}.cur_defs" 2>/dev/null || true)
+        fi
+    fi
+
+    if [ -s "${MANIFEST}.cur_defs" ]; then
+        sort -u "$SEEN_FILE" "${MANIFEST}.cur_defs" > "${SEEN_FILE}.tmp" && mv "${SEEN_FILE}.tmp" "$SEEN_FILE"
+    fi
+
+    if [ -n "$DUPES" ]; then
+        echo "$DUPES" > "${MANIFEST}.dupes"
+        awk -v dupefile="${MANIFEST}.dupes" '
+        BEGIN {
+            while ((getline sym < dupefile) > 0) dupes[sym] = 1
+        }
+        /^define [a-z]/ && !/^define linkonce_odr / && !/^define internal / && !/^define private / && !/^define weak / {
+            if (match($0, /@[a-zA-Z_][a-zA-Z0-9_.]*/)) {
+                sym = substr($0, RSTART, RLENGTH)
+                if (sym in dupes) sub(/^define /, "define linkonce_odr ")
+            }
+        }
+        { print }
+        ' "$output" > "${output}.tmp" && mv "${output}.tmp" "$output"
+    fi
+done < "$COMPILED_MAP"
+"""
+
 vela_inject_declarations = rule(
     implementation = _vela_inject_declarations_impl,
     attrs = {
         "srcs": attr.label_list(
             mandatory = True,
-            doc = "Targets providing .ll files (from vela_compile/vela_library or filegroup)",
+            doc = "Compiled .ll files (from vela_compile/vela_library) — get Phase 3 + 3.5",
+        ),
+        "runtime": attr.label_list(
+            default = [],
+            doc = "Runtime .ll files (hand-written) — get Phase 3 inject only, no Phase 3.5 dedup",
         ),
     },
 )

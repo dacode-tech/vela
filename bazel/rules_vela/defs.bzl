@@ -241,3 +241,78 @@ vela_binary = rule(
     executable = True,
     toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
 )
+
+# ============================================================
+# vela_ll_binary: .ll files → .o → linked executable
+# Convenience rule for when you have a set of .ll files
+# (e.g., from vela_inject_declarations) and want a binary.
+# ============================================================
+
+def _vela_ll_binary_impl(ctx):
+    llvm = get_llvm_toolchain(ctx)
+
+    # Collect all .ll files from srcs
+    ll_files = []
+    for src in ctx.attr.srcs:
+        ll_files.extend(src[DefaultInfo].files.to_list())
+
+    # Compile each .ll → .o
+    obj_files = []
+    for ll in ll_files:
+        safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
+        obj = ctx.actions.declare_file("obj/" + safe_name)
+
+        ctx.actions.run_shell(
+            command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+                llc = llvm.llc,
+                out = obj.path,
+                input = ll.path,
+            ),
+            inputs = [ll],
+            outputs = [obj],
+            mnemonic = "LlcCompile",
+            progress_message = "LLC %s" % ll.short_path,
+        )
+        obj_files.append(obj)
+
+    # Link all .o files
+    output = ctx.actions.declare_file(ctx.attr.name)
+    args = ["-o", output.path]
+    args.extend(ctx.attr.linker_flags)
+    args.extend([obj.path for obj in obj_files])
+
+    ctx.actions.run_shell(
+        command = "{clang} {args}".format(
+            clang = llvm.clang,
+            args = " ".join(args),
+        ),
+        inputs = obj_files,
+        outputs = [output],
+        # NOTE: use_default_shell_env required because Homebrew clang needs
+        # the system linker (/usr/bin/ld) which isn't visible in Bazel's
+        # sandbox by default. Deferred to D6: hermetic toolchain resolution.
+        use_default_shell_env = True,
+        mnemonic = "VelaLink",
+        progress_message = "Linking %s (%d objects)" % (output.short_path, len(obj_files)),
+    )
+
+    return [DefaultInfo(
+        files = depset([output]),
+        executable = output,
+    )]
+
+vela_ll_binary = rule(
+    implementation = _vela_ll_binary_impl,
+    attrs = {
+        "srcs": attr.label_list(
+            mandatory = True,
+            doc = ".ll file targets (from vela_inject_declarations, vela_library, etc.)",
+        ),
+        "linker_flags": attr.string_list(
+            default = ["-lc"],
+            doc = "Linker flags (default: -lc)",
+        ),
+    },
+    executable = True,
+    toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
+)

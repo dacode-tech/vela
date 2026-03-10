@@ -11,7 +11,7 @@ tmp/
 bootstrap/tests/.build_stage2/
 
 # Bazel output symlinks
-bazel-bin/
-bazel-out/
-bazel-testlogs/
-bazel-vela/
+bazel-bin
+bazel-out
+bazel-testlogs
+bazel-vela

@@ -1,0 +1,104 @@
+# Stage1 velac1 compiler — built from Vela source using velac0
+#
+# Pipeline: .vl → velac0 → .ll → inject declarations → llc → .o → clang → velac1
+#
+# TODO(D5): Add --func-types TSV generation for cross-module return type accuracy.
+# velac0 works without it (optional flag), but build.sh generates it via
+# scripts/gen_func_types.py. All 40 tests pass without it currently.
+#
+# Usage:
+#   bazel build //bootstrap/stage1:velac1
+
+load("//bazel/rules_vela:defs.bzl", "vela_library", "vela_ll_binary")
+load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
+
+# ============================================================
+# Compiler sources (.vl → .ll via velac0)
+# ============================================================
+
+vela_library(
+    name = "compiler_ll",
+    srcs = [
+        # ast
+        "src/ast/ast.vl",
+        # types
+        "src/types/types.vl",
+        # lexer
+        "src/lexer/lexer.vl",
+        "src/lexer/string.vl",
+        # parser
+        "src/parser/parser.vl",
+        "src/parser/type_expr.vl",
+        "src/parser/decl.vl",
+        "src/parser/stmt.vl",
+        "src/parser/expr.vl",
+        # checker
+        "src/checker/checker.vl",
+        "src/checker/decl.vl",
+        "src/checker/stmt.vl",
+        "src/checker/expr.vl",
+        # codegen
+        "src/codegen/codegen.vl",
+        "src/codegen/decl.vl",
+        "src/codegen/stmt.vl",
+        "src/codegen/expr.vl",
+        # token
+        "src/token/token.vl",
+        # driver
+        "src/main.vl",
+    ],
+    compiler = "//bootstrap/stage0/cmd/velac0",
+)
+
+# ============================================================
+# Runtime .ll files (hand-written LLVM IR — no compilation)
+# ============================================================
+
+filegroup(
+    name = "runtime_ll",
+    srcs = [
+        "stdlib0/runtime/entry.ll",
+        "stdlib0/runtime/runtime_shims.ll",
+        "stdlib0/runtime/platform.ll",
+        "stdlib0/runtime/args.ll",
+        "stdlib0/runtime/intrinsics.ll",
+        "stdlib0/runtime/option_result.ll",
+        "stdlib0/runtime/panic_shims.ll",
+        "stdlib0/runtime/libc_shims.ll",
+        "stdlib0/runtime/string_ops.ll",
+        "stdlib0/runtime/token_ctor_shims.ll",
+        "stdlib0/runtime/enum_codec_shims.ll",
+        "stdlib0/mem/arena_shims.ll",
+        "stdlib0/mem/alloc_shims.ll",
+        "stdlib0/hash/hash_shims.ll",
+        "stdlib0/string/string_shims.ll",
+        "stdlib0/collections/list.ll",
+        "stdlib0/collections/map.ll",
+        "stdlib0/io/io.ll",
+    ],
+)
+
+# ============================================================
+# Cross-module declaration injection (Phase 3 + 3.5)
+# ============================================================
+
+vela_inject_declarations(
+    name = "injected_ll",
+    srcs = [
+        ":compiler_ll",
+    ],
+    runtime = [
+        ":runtime_ll",
+    ],
+)
+
+# ============================================================
+# Compile injected .ll → .o → link → velac1
+# ============================================================
+
+vela_ll_binary(
+    name = "velac1",
+    srcs = [":injected_ll"],
+    linker_flags = ["-lc"],
+    visibility = ["//visibility:public"],
+)
