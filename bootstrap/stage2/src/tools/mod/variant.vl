@@ -1,0 +1,500 @@
+// tools/mod/variant.vl -- DEC-068: Variant-aware resolution and capability conflicts.
+// Platform-specific package selection with mutual-exclusion capability handling.
+// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
+
+fn println(s: string) void
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() == 0 {
+        if b.len() == 0 { return true }
+        return false
+    }
+    if b.len() == 0 { return false }
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) { return false }
+    }
+    return true
+}
+
+fn starts_at(s: string, prefix: string, pos: i64) bool {
+    if pos + prefix.len() > s.len() { return false }
+    var i: i64 = 0
+    for i < prefix.len() {
+        if s.byte_at(pos + i) != prefix.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+pub struct PackageVariants {
+    package_name: string
+    version: string
+    v_os: List<string>
+    v_arch: List<string>
+    v_libc: List<string>
+    v_hash: List<string>
+    v_url: List<string>
+    v_is_source: List<i64>
+}
+
+pub struct VariantSelection {
+    package_name: string
+    version: string
+    target: string
+    selected_variant: i64
+    match_quality: i64
+    artifact_hash: string
+}
+
+pub struct CapabilitySet {
+    cap_names: List<string>
+    cap_providers: List<string>
+    cap_versions: List<string>
+}
+
+pub struct ConflictSet {
+    conflict_names: List<string>
+    conflict_providers: List<string>
+    conflict_paths: List<string>
+}
+
+pub struct VariantResult {
+    sel_packages: List<string>
+    sel_versions: List<string>
+    sel_targets: List<string>
+    sel_indices: List<i64>
+    sel_qualities: List<i64>
+    sel_hashes: List<string>
+    conflicts: List<string>
+    warnings: List<string>
+    errors: List<string>
+    success: bool
+}
+
+pub fn new_package_variants(name: string, version: string) PackageVariants {
+    return PackageVariants{
+        package_name: name,
+        version: version,
+        v_os: List<string>.new(),
+        v_arch: List<string>.new(),
+        v_libc: List<string>.new(),
+        v_hash: List<string>.new(),
+        v_url: List<string>.new(),
+        v_is_source: List<i64>.new(),
+    }
+}
+
+pub fn create_variant_result() VariantResult {
+    return VariantResult{
+        sel_packages: List<string>.new(),
+        sel_versions: List<string>.new(),
+        sel_targets: List<string>.new(),
+        sel_indices: List<i64>.new(),
+        sel_qualities: List<i64>.new(),
+        sel_hashes: List<string>.new(),
+        conflicts: List<string>.new(),
+        warnings: List<string>.new(),
+        errors: List<string>.new(),
+        success: true,
+    }
+}
+
+pub fn new_capability_set() CapabilitySet {
+    return CapabilitySet{
+        cap_names: List<string>.new(),
+        cap_providers: List<string>.new(),
+        cap_versions: List<string>.new(),
+    }
+}
+
+pub fn new_conflict_set() ConflictSet {
+    return ConflictSet{
+        conflict_names: List<string>.new(),
+        conflict_providers: List<string>.new(),
+        conflict_paths: List<string>.new(),
+    }
+}
+
+pub fn new_variant_selection(name: string, version: string, target: string) VariantSelection {
+    return VariantSelection{
+        package_name: name,
+        version: version,
+        target: target,
+        selected_variant: -1,
+        match_quality: -1,
+        artifact_hash: "",
+    }
+}
+
+pub fn is_valid_os(os: string) bool {
+    if str_eq(os, "linux") { return true }
+    if str_eq(os, "macos") { return true }
+    if str_eq(os, "windows") { return true }
+    if str_eq(os, "none") { return true }
+    return false
+}
+
+pub fn is_valid_arch(arch: string) bool {
+    if str_eq(arch, "x86_64") { return true }
+    if str_eq(arch, "aarch64") { return true }
+    if str_eq(arch, "riscv64") { return true }
+    if str_eq(arch, "avr") { return true }
+    if str_eq(arch, "wasm32") { return true }
+    return false
+}
+
+pub fn is_libc_compatible(required: string, available: string) bool {
+    if str_eq(required, available) { return true }
+    if required.len() == 0 { return true }
+    if available.len() == 0 { return true }
+    if str_eq(required, "glibc") {
+        if str_eq(available, "musl") { return true }
+    }
+    if str_eq(required, "none") { return true }
+    if str_eq(available, "none") { return true }
+    return false
+}
+
+pub fn format_variant_target(os: string, arch: string, libc: string) string {
+    if libc.len() == 0 { return "{os}-{arch}" }
+    return "{os}-{arch}-{libc}"
+}
+
+pub fn parse_variant_target(target: string) List<string> {
+    var parts = List<string>.new()
+    var os = ""
+    if starts_at(target, "linux-", 0) { os = "linux" }
+    if str_eq(os, "") { if starts_at(target, "macos-", 0) { os = "macos" } }
+    if str_eq(os, "") { if starts_at(target, "windows-", 0) { os = "windows" } }
+    if str_eq(os, "") { if starts_at(target, "none-", 0) { os = "none" } }
+    var arch_start: i64 = 0
+    if os.len() > 0 { arch_start = os.len() + 1 }
+    parts.push(os)
+    var arch = ""
+    if starts_at(target, "x86_64", arch_start) { arch = "x86_64" }
+    if str_eq(arch, "") { if starts_at(target, "aarch64", arch_start) { arch = "aarch64" } }
+    if str_eq(arch, "") { if starts_at(target, "riscv64", arch_start) { arch = "riscv64" } }
+    if str_eq(arch, "") { if starts_at(target, "avr", arch_start) { arch = "avr" } }
+    if str_eq(arch, "") { if starts_at(target, "wasm32", arch_start) { arch = "wasm32" } }
+    parts.push(arch)
+    var libc = ""
+    if arch.len() > 0 {
+        const libc_start = arch_start + arch.len() + 1
+        if libc_start < target.len() {
+            if starts_at(target, "glibc", libc_start) { libc = "glibc" }
+            if str_eq(libc, "") { if starts_at(target, "musl", libc_start) { libc = "musl" } }
+            if str_eq(libc, "") { if starts_at(target, "none", libc_start) { libc = "none" } }
+        }
+    }
+    parts.push(libc)
+    return parts
+}
+
+pub fn get_source_fallback(pkg: &PackageVariants) i64 {
+    var i: i64 = 0
+    for i < pkg.v_is_source.len() {
+        if pkg.v_is_source[i] == 1 { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+pub fn select_variant(pkg: &PackageVariants, target_os: string, target_arch: string, target_libc: string) VariantSelection {
+    const tgt = format_variant_target(target_os, target_arch, target_libc)
+    var sel = new_variant_selection(pkg.package_name, pkg.version, tgt)
+    if pkg.v_os.len() == 0 { return sel }
+    // Pass 1: exact match (os + arch + libc all equal)
+    var i: i64 = 0
+    for i < pkg.v_os.len() {
+        if pkg.v_is_source[i] == 0 {
+            if str_eq(pkg.v_os[i], target_os) {
+                if str_eq(pkg.v_arch[i], target_arch) {
+                    if str_eq(pkg.v_libc[i], target_libc) {
+                        sel.selected_variant = i
+                        sel.match_quality = 0
+                        sel.artifact_hash = pkg.v_hash[i]
+                        return sel
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    // Pass 2: compatible match (os + arch match, libc compatible)
+    i = 0
+    for i < pkg.v_os.len() {
+        if pkg.v_is_source[i] == 0 {
+            if str_eq(pkg.v_os[i], target_os) {
+                if str_eq(pkg.v_arch[i], target_arch) {
+                    if is_libc_compatible(target_libc, pkg.v_libc[i]) {
+                        sel.selected_variant = i
+                        sel.match_quality = 1
+                        sel.artifact_hash = pkg.v_hash[i]
+                        return sel
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    // Pass 3: source fallback
+    const src = get_source_fallback(pkg)
+    if src >= 0 {
+        sel.selected_variant = src
+        sel.match_quality = 2
+        sel.artifact_hash = pkg.v_hash[src]
+    }
+    return sel
+}
+
+pub fn detect_capability_conflicts(caps: &CapabilitySet) ConflictSet {
+    var cs = new_conflict_set()
+    var i: i64 = 0
+    for i < caps.cap_names.len() {
+        const cap_name = caps.cap_names[i]
+        var already: bool = false
+        var k: i64 = 0
+        for k < cs.conflict_names.len() {
+            if str_eq(cs.conflict_names[k], cap_name) { already = true }
+            k = k + 1
+        }
+        if already == false {
+            var providers = ""
+            var count: i64 = 0
+            var j: i64 = 0
+            for j < caps.cap_names.len() {
+                if str_eq(caps.cap_names[j], cap_name) {
+                    const pname = caps.cap_providers[j]
+                    if count > 0 {
+                        providers = "{providers},{pname}"
+                    } else {
+                        providers = pname
+                    }
+                    count = count + 1
+                }
+                j = j + 1
+            }
+            if count > 1 {
+                cs.conflict_names.push(cap_name)
+                cs.conflict_providers.push(providers)
+                cs.conflict_paths.push("")
+            }
+        }
+        i = i + 1
+    }
+    return cs
+}
+
+pub fn resolve_capability(conflict_cap: string, providers_csv: string, choice: string) string {
+    if choice.len() == 0 { return "no provider chosen" }
+    if starts_at(providers_csv, choice, 0) {
+        if choice.len() == providers_csv.len() { return "" }
+        if providers_csv.byte_at(choice.len()) == 44 { return "" }
+    }
+    const search = ",{choice}"
+    var pos: i64 = 0
+    for pos < providers_csv.len() {
+        if starts_at(providers_csv, search, pos) {
+            if pos + search.len() == providers_csv.len() { return "" }
+            if providers_csv.byte_at(pos + search.len()) == 44 { return "" }
+        }
+        pos = pos + 1
+    }
+    return "provider not in conflict list"
+}
+
+pub fn validate_variant_selection(sel: &VariantSelection) string {
+    if sel.package_name.len() == 0 { return "package name is required" }
+    if sel.version.len() == 0 { return "version is required" }
+    if sel.target.len() == 0 { return "target is required" }
+    if sel.selected_variant < -1 { return "invalid variant index" }
+    if sel.match_quality < -1 { return "invalid match quality" }
+    if sel.match_quality > 2 { return "invalid match quality" }
+    if sel.selected_variant == -1 {
+        if sel.match_quality >= 0 { return "no variant selected but quality set" }
+    }
+    return ""
+}
+
+pub fn format_conflict_report(cs: &ConflictSet) string {
+    if cs.conflict_names.len() == 0 { return "no conflicts\n" }
+    var out = ""
+    var i: i64 = 0
+    for i < cs.conflict_names.len() {
+        const name = cs.conflict_names[i]
+        const prov = cs.conflict_providers[i]
+        out = "{out}conflict: capability '{name}' provided by: {prov}\n"
+        i = i + 1
+    }
+    return out
+}
+test "exact match x86_64 linux glibc selects prebuilt" {
+    var pkg = new_package_variants("crypto", "1.0.0")
+    pkg.v_os.push("linux")
+    pkg.v_arch.push("x86_64")
+    pkg.v_libc.push("glibc")
+    pkg.v_hash.push("abc123")
+    pkg.v_url.push("https://example.com/crypto.tar")
+    pkg.v_is_source.push(0)
+    const sel = select_variant(&pkg, "linux", "x86_64", "glibc")
+    assert_eq(sel.selected_variant, 0)
+    assert_eq(sel.match_quality, 0)
+    assert_eq(str_eq(sel.artifact_hash, "abc123"), true)
+}
+test "no prebuilt for avr falls back to source" {
+    var pkg = new_package_variants("sensor", "2.0.0")
+    pkg.v_os.push("linux")
+    pkg.v_arch.push("x86_64")
+    pkg.v_libc.push("glibc")
+    pkg.v_hash.push("bin1")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(0)
+    pkg.v_os.push("")
+    pkg.v_arch.push("")
+    pkg.v_libc.push("")
+    pkg.v_hash.push("src1")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(1)
+    const sel = select_variant(&pkg, "none", "avr", "none")
+    assert_eq(sel.selected_variant, 1)
+    assert_eq(sel.match_quality, 2)
+}
+test "compatible libc musl when glibc required" {
+    var pkg = new_package_variants("net", "1.0.0")
+    pkg.v_os.push("linux")
+    pkg.v_arch.push("x86_64")
+    pkg.v_libc.push("musl")
+    pkg.v_hash.push("hash_musl")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(0)
+    const sel = select_variant(&pkg, "linux", "x86_64", "glibc")
+    assert_eq(sel.match_quality, 1)
+    assert_eq(sel.selected_variant, 0)
+}
+test "capability conflict two tls-backend providers" {
+    var caps = new_capability_set()
+    caps.cap_names.push("tls-backend")
+    caps.cap_providers.push("openssl")
+    caps.cap_versions.push("1.0.0")
+    caps.cap_names.push("tls-backend")
+    caps.cap_providers.push("rustls")
+    caps.cap_versions.push("2.0.0")
+    const cs = detect_capability_conflicts(&caps)
+    assert_eq(cs.conflict_names.len(), 1)
+    assert_eq(str_eq(cs.conflict_names[0], "tls-backend"), true)
+}
+test "capability choice resolves conflict" {
+    assert_eq(resolve_capability("tls-backend", "openssl,rustls", "openssl"), "")
+    assert_eq(resolve_capability("tls-backend", "openssl,rustls", "rustls"), "")
+}
+test "empty variants list returns no match" {
+    const pkg = new_package_variants("empty", "1.0.0")
+    const sel = select_variant(&pkg, "linux", "x86_64", "glibc")
+    assert_eq(sel.selected_variant, -1)
+    assert_eq(sel.match_quality, -1)
+}
+test "source-only package always matches" {
+    var pkg = new_package_variants("pure", "1.0.0")
+    pkg.v_os.push("")
+    pkg.v_arch.push("")
+    pkg.v_libc.push("")
+    pkg.v_hash.push("src_hash")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(1)
+    const sel = select_variant(&pkg, "macos", "aarch64", "")
+    assert_eq(sel.match_quality, 2)
+    assert_eq(sel.selected_variant, 0)
+}
+
+test "bare-metal target os=none selects correctly" {
+    var pkg = new_package_variants("rtos", "0.1.0")
+    pkg.v_os.push("none")
+    pkg.v_arch.push("riscv64")
+    pkg.v_libc.push("none")
+    pkg.v_hash.push("bare_hash")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(0)
+    const sel = select_variant(&pkg, "none", "riscv64", "none")
+    assert_eq(sel.selected_variant, 0)
+    assert_eq(sel.match_quality, 0)
+}
+
+test "wasm32 target selects wasm variant" {
+    var pkg = new_package_variants("wasm_lib", "1.0.0")
+    pkg.v_os.push("none")
+    pkg.v_arch.push("wasm32")
+    pkg.v_libc.push("")
+    pkg.v_hash.push("wasm_hash")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(0)
+    const sel = select_variant(&pkg, "none", "wasm32", "")
+    assert_eq(sel.selected_variant, 0)
+    assert_eq(sel.match_quality, 0)
+}
+
+test "multiple capabilities one conflicting" {
+    var caps = new_capability_set()
+    caps.cap_names.push("tls-backend")
+    caps.cap_providers.push("openssl")
+    caps.cap_versions.push("1.0.0")
+    caps.cap_names.push("compression")
+    caps.cap_providers.push("zlib")
+    caps.cap_versions.push("1.2.0")
+    caps.cap_names.push("tls-backend")
+    caps.cap_providers.push("boringssl")
+    caps.cap_versions.push("1.1.0")
+    const cs = detect_capability_conflicts(&caps)
+    assert_eq(cs.conflict_names.len(), 1)
+    assert_eq(str_eq(cs.conflict_names[0], "tls-backend"), true)
+}
+test "format_variant_target produces correct string" {
+    assert_eq(format_variant_target("linux", "x86_64", "glibc"), "linux-x86_64-glibc")
+    assert_eq(format_variant_target("none", "avr", ""), "none-avr")
+    assert_eq(format_variant_target("macos", "aarch64", ""), "macos-aarch64")
+}
+test "parse_variant_target splits correctly" {
+    const parts = parse_variant_target("linux-x86_64-glibc")
+    assert_eq(parts.len(), 3)
+    assert_eq(str_eq(parts[0], "linux"), true)
+    assert_eq(str_eq(parts[1], "x86_64"), true)
+    assert_eq(str_eq(parts[2], "glibc"), true)
+}
+test "validate_variant_selection catches invalid index" {
+    var sel = new_variant_selection("foo", "1.0.0", "linux-x86_64")
+    sel.selected_variant = -2
+    sel.match_quality = 0
+    assert_eq(validate_variant_selection(&sel), "invalid variant index")
+}
+test "macos aarch64 exact match" {
+    var pkg = new_package_variants("ui", "3.0.0")
+    pkg.v_os.push("macos")
+    pkg.v_arch.push("aarch64")
+    pkg.v_libc.push("")
+    pkg.v_hash.push("mac_hash")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(0)
+    const sel = select_variant(&pkg, "macos", "aarch64", "")
+    assert_eq(sel.selected_variant, 0)
+    assert_eq(sel.match_quality, 0)
+    assert_eq(str_eq(sel.artifact_hash, "mac_hash"), true)
+}
+test "cross-compile host x86_64 selecting aarch64 variant" {
+    var pkg = new_package_variants("cross", "1.0.0")
+    pkg.v_os.push("linux")
+    pkg.v_arch.push("x86_64")
+    pkg.v_libc.push("glibc")
+    pkg.v_hash.push("x86_h")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(0)
+    pkg.v_os.push("linux")
+    pkg.v_arch.push("aarch64")
+    pkg.v_libc.push("glibc")
+    pkg.v_hash.push("arm_h")
+    pkg.v_url.push("")
+    pkg.v_is_source.push(0)
+    const sel = select_variant(&pkg, "linux", "aarch64", "glibc")
+    assert_eq(sel.selected_variant, 1)
+    assert_eq(sel.match_quality, 0)
+    assert_eq(str_eq(sel.artifact_hash, "arm_h"), true)
+}

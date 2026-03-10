@@ -153,6 +153,9 @@ STAGE2_SOURCES=(
     "tools/mod/manifest"
     "tools/mod/lockfile"
     "tools/mod/version"
+    "tools/mod/resolve"
+    "tools/mod/variant"
+    "tools/mod/vendor"
     "main"
 )
 
