@@ -159,9 +159,9 @@
 ### Stream C: Runtime Architecture
 - [x] `m7-allocator` — runtime/alloc/ — four-layer allocator architecture (DEC-049) + tests `[opus]`
 - [x] `m7-stdlib-tiers` — stdlib/tier.vl — tier 0/1/2 stdlib gating per target (DEC-051) + tests `[gpt-5.4]`
-- [ ] `m7-runtime-profiles` — runtime/profile/ — OS/bare-metal/RTOS/WASM profiles (DEC-052) + tests `[opus]`
-- [ ] `m7-runtime-baremetal` — runtime/platform/bare_metal.vl — bare-metal entry, no-OS runtime (DEC-122) + tests `[opus]`
-- [ ] `m7-runtime-wasm` — runtime/platform/wasm.vl — WASM runtime + memory.grow (DEC-052) + tests `[gpt-5.4]`
+- [x] `m7-runtime-profiles` — runtime/profile/ — OS/bare-metal/RTOS/WASM profiles (DEC-052) + tests `[opus]`
+- [x] `m7-runtime-baremetal` — runtime/platform/bare_metal.vl — bare-metal entry, no-OS runtime (DEC-122) + tests `[opus]`
+- [x] `m7-runtime-wasm` — runtime/platform/wasm.vl — WASM runtime + memory.grow (DEC-052) + tests `[gpt-5.4]`
 - [ ] `m7-mmuless` — runtime/safety/mmuless.vl — MPU/PMP/TrustZone/CHERI (DEC-123) + tests `[opus]`
 - [ ] `m7-multicore` — runtime/alloc/multicore.vl — multi-core embedded arena strategies (DEC-124) + tests `[opus]`
 
