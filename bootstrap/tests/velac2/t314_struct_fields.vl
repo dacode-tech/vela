@@ -1,0 +1,16 @@
+// Test: struct with multiple field access patterns
+// EXPECT: exit:50
+
+struct Rect {
+    w: i64
+    h: i64
+}
+
+fn area(r: Rect) i64 {
+    return r.w * r.h
+}
+
+fn main() i64 {
+    const r = Rect { w: 10, h: 5 }
+    return area(r)
+}

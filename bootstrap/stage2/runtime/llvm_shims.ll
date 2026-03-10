@@ -7,6 +7,9 @@
 declare ptr @LLVMFunctionType(ptr %ret, ptr %params, i32 %count, i32 %vararg)
 declare ptr @LLVMBuildCall2(ptr %builder, ptr %fn_ty, ptr %callee, ptr %args, i32 %count, ptr %name)
 declare ptr @LLVMAddIncoming(ptr %phi, ptr %vals, ptr %blocks, i32 %count)
+declare ptr @LLVMInt64TypeInContext(ptr %ctx)
+declare ptr @LLVMStructTypeInContext(ptr %ctx, ptr %elems, i32 %count, i32 %packed)
+declare ptr @LLVMBuildStructGEP2(ptr %builder, ptr %ty, ptr %ptr, i32 %idx, ptr %name)
 
 ; vela_make_fn_type_i64 — Create a function type where all params are the same type.
 ; Args: ret_type (LLVMTypeRef), param_type (LLVMTypeRef), count, is_vararg
@@ -102,4 +105,47 @@ entry:
 
   call ptr @LLVMAddIncoming(ptr %phi.ptr, ptr %vals, ptr %blocks, i32 2)
   ret i64 0
+}
+
+; vela_make_struct_type_i64 — Create a struct type with N i64 fields.
+; Args: ctx (LLVMContextRef as i64), count (number of i64 fields)
+; Returns: LLVMTypeRef as i64
+define i64 @vela_make_struct_type_i64(i64 %ctx, i64 %count) {
+entry:
+  %c = inttoptr i64 %ctx to ptr
+  %ty = call ptr @LLVMInt64TypeInContext(ptr %c)
+  %n = trunc i64 %count to i32
+  %arr = alloca ptr, i32 32
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %next, %body ]
+  %cmp = icmp slt i32 %i, %n
+  br i1 %cmp, label %body, label %done
+
+body:
+  %slot = getelementptr ptr, ptr %arr, i32 %i
+  store ptr %ty, ptr %slot
+  %next = add i32 %i, 1
+  br label %loop
+
+done:
+  %result = call ptr @LLVMStructTypeInContext(ptr %c, ptr %arr, i32 %n, i32 0)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}
+
+; vela_build_struct_gep — GEP into a struct field.
+; Args: builder, struct_type, struct_ptr, field_index, name
+; Returns: LLVMValueRef (pointer to field)
+define i64 @vela_build_struct_gep(i64 %builder, i64 %ty, i64 %ptr, i64 %idx, i64 %name) {
+entry:
+  %b = inttoptr i64 %builder to ptr
+  %t = inttoptr i64 %ty to ptr
+  %p = inttoptr i64 %ptr to ptr
+  %i = trunc i64 %idx to i32
+  %nm = inttoptr i64 %name to ptr
+  %result = call ptr @LLVMBuildStructGEP2(ptr %b, ptr %t, ptr %p, i32 %i, ptr %nm)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
 }

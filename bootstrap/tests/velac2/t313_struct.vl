@@ -1,0 +1,16 @@
+// Test: struct literal creation and field access
+// EXPECT: exit:42
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+fn sum(p: Point) i64 {
+    return p.x + p.y
+}
+
+fn main() i64 {
+    const p = Point { x: 30, y: 12 }
+    return sum(p)
+}

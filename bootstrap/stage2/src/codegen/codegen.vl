@@ -62,6 +62,7 @@ pub struct CodegenCtx {
     sym_values: List<u64>
     sym_is_alloca: List<bool>
     sym_depth: List<u64>
+    sym_types: List<string>
     scope_depth: u64
 
     // Current function being compiled
@@ -72,6 +73,13 @@ pub struct CodegenCtx {
     enum_type_names: List<string>
     enum_variant_names: List<string>
     enum_tag_values: List<u64>
+
+    // Struct field registry (parallel lists -- velac1 W-002)
+    struct_type_names: List<string>
+    struct_field_names: List<string>
+    struct_field_indices: List<u64>
+    struct_count_names: List<string>
+    struct_count_values: List<u64>
 
     // Error count
     errors: u64
@@ -101,11 +109,17 @@ pub struct CodegenCtx {
             sym_values: List<u64>.new(),
             sym_is_alloca: List<bool>.new(),
             sym_depth: List<u64>.new(),
+            sym_types: List<string>.new(),
             scope_depth: 0,
             current_fn: 0,
             enum_type_names: List<string>.new(),
             enum_variant_names: List<string>.new(),
             enum_tag_values: List<u64>.new(),
+            struct_type_names: List<string>.new(),
+            struct_field_names: List<string>.new(),
+            struct_field_indices: List<u64>.new(),
+            struct_count_names: List<string>.new(),
+            struct_count_values: List<u64>.new(),
             errors: 0,
         }
     }
@@ -162,6 +176,7 @@ pub struct CodegenCtx {
                 self.sym_values = list_remove_at_u64(self.sym_values, i)
                 self.sym_is_alloca = list_remove_at_bool(self.sym_is_alloca, i)
                 self.sym_depth = list_remove_at_u64(self.sym_depth, i)
+                self.sym_types = list_remove_at_str(self.sym_types, i)
             }
         }
         self.scope_depth = self.scope_depth - 1
@@ -173,6 +188,16 @@ pub struct CodegenCtx {
         self.sym_values.push(val)
         self.sym_is_alloca.push(is_alloca)
         self.sym_depth.push(self.scope_depth)
+        self.sym_types.push("")
+    }
+
+    // Define a symbol with known type name (for struct field access).
+    pub fn define_sym_typed(self: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void {
+        self.sym_names.push(name)
+        self.sym_values.push(val)
+        self.sym_is_alloca.push(is_alloca)
+        self.sym_depth.push(self.scope_depth)
+        self.sym_types.push(type_name)
     }
 
     // Look up a symbol. Returns 0 if not found.
@@ -198,6 +223,18 @@ pub struct CodegenCtx {
             }
         }
         return false
+    }
+
+    // Look up a symbol's type name. Returns "" if unknown.
+    pub fn lookup_sym_type(self: &CodegenCtx, name: string) string {
+        var i = self.sym_names.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.sym_names[i], name) {
+                return self.sym_types[i]
+            }
+        }
+        return ""
     }
 
     // ============================================================
@@ -265,6 +302,47 @@ pub struct CodegenCtx {
             }
         }
         return 0 - 1
+    }
+
+    // ============================================================
+    // Struct field registry
+    // ============================================================
+
+    pub fn register_struct_field(self: &mut CodegenCtx, type_name: string, field_name: string, index: u64) void {
+        self.struct_type_names.push(type_name)
+        self.struct_field_names.push(field_name)
+        self.struct_field_indices.push(index)
+    }
+
+    pub fn register_struct_count(self: &mut CodegenCtx, type_name: string, count: u64) void {
+        self.struct_count_names.push(type_name)
+        self.struct_count_values.push(count)
+    }
+
+    // Look up struct field index. Returns -1 (max u64) if not found.
+    pub fn lookup_struct_field_index(self: &CodegenCtx, type_name: string, field_name: string) u64 {
+        var i = self.struct_field_indices.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.struct_type_names[i], type_name) {
+                if str_eq(self.struct_field_names[i], field_name) {
+                    return self.struct_field_indices[i]
+                }
+            }
+        }
+        return 0 - 1
+    }
+
+    // Look up struct field count. Returns 0 if not found.
+    pub fn lookup_struct_field_count(self: &CodegenCtx, type_name: string) u64 {
+        var i = self.struct_count_values.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.struct_count_names[i], type_name) {
+                return self.struct_count_values[i]
+            }
+        }
+        return 0
     }
 }
 

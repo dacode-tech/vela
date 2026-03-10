@@ -126,12 +126,13 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // Push scope for function body
     ctx.push_scope()
 
-    // Register parameters as symbols
+    // Register parameters as symbols with type tracking
     for i in 0..param_count {
         const param_val = LLVMGetParam(fn_val, i)
         // P-LIVE-013: use explicit field getter on untyped List element
         const param_name = Param.__field_get_name(params[i])
-        ctx.define_sym(param_name, param_val, false)
+        const param_type_name = resolve_param_type_name(Param.__field_get_type_expr(params[i]))
+        ctx.define_sym_typed(param_name, param_val, false, param_type_name)
     }
 
     // Codegen function body
@@ -168,6 +169,15 @@ fn ret_ty_name(d: &FnDecl) string {
     return ""
 }
 
+// Helper: extract type name from a TypeExpr (for param type tracking).
+fn resolve_param_type_name(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Named(n) => { return n.name }
+        _ => { return "" }
+    }
+    return ""
+}
+
 // Helper: make function type with all-i64 params (velac1 ABI: everything is i64).
 // velac1 limitation: can't create arrays of LLVM types and pass address.
 // Until a C shim for array construction is available (planned stage2.1),
@@ -184,15 +194,14 @@ fn make_fn_type_all_i64(ctx: &CodegenCtx, ret: u64, count: u64) u64 {
 // ============================================================
 
 fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
-    // Create LLVM struct type with fields mapped to LLVM types.
-    // For stage2 (velac1 ABI), all fields are i64.
+    // Register struct field layout for field access codegen.
     const field_count = List.len(d.fields)
-    if field_count == 0 { return }
-
-    // Note: proper struct type creation requires LLVMStructTypeInContext
-    // with an array of element types. velac1 can't construct that array.
-    // For now, register struct name for lookup. Full struct codegen in stage2.1.
-    // (Workaround: could use a C shim for array construction)
+    ctx.register_struct_count(d.name, field_count)
+    for fi in 0..field_count {
+        // P-LIVE-013: d.fields[fi] is untyped; use explicit field getter
+        const fname = FieldDecl.__field_get_name(d.fields[fi])
+        ctx.register_struct_field(d.name, fname, fi)
+    }
 }
 
 // ============================================================

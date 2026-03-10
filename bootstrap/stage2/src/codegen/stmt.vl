@@ -10,6 +10,7 @@ use ast {
     ExprStmt, ReturnStmt, AssignStmt,
     VarDeclStmt, ConstDeclStmt, ForStmt, ForRange,
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+    StructLitExpr,
 }
 use types { str_eq }
 
@@ -104,7 +105,14 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // Const bindings: evaluate the initializer, store directly as value.
     // No alloca needed since const can't be reassigned.
     const val = codegen_expr(ctx, &s.value)
-    ctx.define_sym(s.name, val, false)
+
+    // Track struct type if initializer is a struct literal
+    const type_name = detect_struct_type(&s.value)
+    if type_name.len() > 0 {
+        ctx.define_sym_typed(s.name, val, false, type_name)
+    } else {
+        ctx.define_sym(s.name, val, false)
+    }
     return val
 }
 
@@ -294,6 +302,17 @@ fn codegen_continue(ctx: &mut CodegenCtx) u64 {
     // Continue requires tracking the current loop's header block.
     // Deferred to stage2.1.
     return 0
+}
+
+// Helper: detect if an expression is a struct literal and return its type name.
+fn detect_struct_type(expr: &Expr) string {
+    match expr {
+        Expr.StructLiteral(e) => {
+            return e.type_name
+        }
+        _ => { return "" }
+    }
+    return ""
 }
 
 // ============================================================

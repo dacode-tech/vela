@@ -58,6 +58,10 @@ fn LLVMSetInitializer(global: u64, val: u64) void
 fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
 fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
 fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 
 // Integer compare predicates
 // P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
@@ -388,16 +392,31 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
         Expr.Ident(id) => {
             // P-LIVE-013: id from match extraction is untyped; use explicit getter
             const id_name = IdentExpr.__field_get_name(id)
+
+            // Check enum tag first
             const tag = ctx.lookup_enum_tag(id_name, e.field)
             if tag != (0 - 1) {
                 return LLVMConstInt(ctx.ty_i64, tag, 0)
             }
-            // Not an enum variant — might be a static method call or module path
-            // Fall through to general field access
+
+            // Check struct field access via type tracking
+            const sym_type = ctx.lookup_sym_type(id_name)
+            const fcount = ctx.lookup_struct_field_count(sym_type)
+            if fcount > 0 {
+                const fidx = ctx.lookup_struct_field_index(sym_type, e.field)
+                if fidx != (0 - 1) {
+                    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                    const obj_val = codegen_ident(ctx, &id)
+                    // Convert i64 → ptr for GEP
+                    const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
+                    const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
+                    return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, e.field)
+                }
+            }
         }
         _ => {}
     }
-    // General field access: codegen object, GEP for field (stage2.1)
+    // General field access: codegen object (fallback for unknown types)
     const obj = codegen_expr(ctx, &e.x)
     return obj
 }
@@ -410,8 +429,40 @@ fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
 }
 
 fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
-    // Struct literal allocation — deferred to stage2.1
-    return LLVMConstInt(ctx.ty_i64, 0, 0)
+    // Look up struct field count
+    const sname = e.type_name
+    const field_count = ctx.lookup_struct_field_count(sname)
+    if field_count == 0 {
+        ctx.error("unknown struct in literal or zero fields")
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+
+    // Create LLVM struct type: { i64, i64, ..., i64 }
+    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
+
+    // Allocate struct on stack
+    const alloca = LLVMBuildAlloca(ctx.builder, struct_ty, "struct")
+
+    // Store each field initializer
+    // P-LIVE-013: e.fields elements are untyped from List index
+    const inits = e.fields
+    const init_count = List.len(inits)
+    for fi in 0..init_count {
+        const init_i = inits[fi]
+        const fname = FieldInit.__field_get_name(init_i)
+        const fval_expr = FieldInit.__field_get_value(init_i)
+        const fval = codegen_expr(ctx, &fval_expr)
+
+        // Look up field index in struct
+        const idx = ctx.lookup_struct_field_index(sname, fname)
+        if idx != (0 - 1) {
+            const gep = vela_build_struct_gep(ctx.builder, struct_ty, alloca, idx, "field")
+            LLVMBuildStore(ctx.builder, fval, gep)
+        }
+    }
+
+    // Convert struct pointer to i64 for everything-is-i64 ABI
+    return LLVMBuildPtrToInt(ctx.builder, alloca, ctx.ty_i64, "struct.i64")
 }
 
 fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
