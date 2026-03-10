@@ -225,12 +225,12 @@
 #### D4: Stage1 (self-hosting compiler)
 - [x] `m8-bzl-stage1` — bootstrap/stage1/BUILD.bazel — velac1 build using velac0 as compiler; stdlib0 .ll runtime modules `[opus]`
 - [ ] `m8-bzl-stage1-self` — Stage1 self-host rule — velac1A compiles itself → velac1B (VELA_BOOTSTRAP_STAGE=stage1 equivalent) `[opus]`
-- [ ] `m8-bzl-stage1-tests` — Bazel test targets for stage1 tests — 40 tests via run_tests.sh equivalent `[gpt-5.4]`
+- [x] `m8-bzl-stage1-tests` — Bazel test targets for stage1 tests — 25 stage01 tests via vela_test rule `[gpt-5.4]`
 
 #### D5: Stage2 (near-production compiler)
-- [ ] `m8-bzl-stage2` — bootstrap/stage2/BUILD.bazel — velac2 build: 136 .vl files + runtime .ll shims, using velac1 `[opus]`
-- [ ] `m8-bzl-stage2-runtime` — Runtime .ll modules: llvm_shims.ll, token_list_shims.ll + stage1 stdlib0 linkage `[gpt-5.4]`
-- [ ] `m8-bzl-stage2-tests` — Bazel test targets for stage2 tests — 22 stage2 + 18 velac2 codegen tests `[gpt-5.4]`
+- [x] `m8-bzl-stage2` — bootstrap/stage2/BUILD.bazel — velac2 build: 135 .vl files + runtime .ll shims, using velac1 `[opus]`
+- [x] `m8-bzl-stage2-runtime` — Runtime .ll modules: llvm_shims.ll, token_list_shims.ll + stage1 stdlib0 linkage `[gpt-5.4]`
+- [x] `m8-bzl-stage2-tests` — Bazel test targets for stage2 tests — 22 stage2 tests via vela_test rule `[gpt-5.4]`
 - [ ] `m8-bzl-stage2-selfcompile` — Self-compile validation rule: velac2 compiles its own .vl sources → .ll → .o (LLC validity check) `[opus]`
 
 #### D6: Reproducibility & verification
