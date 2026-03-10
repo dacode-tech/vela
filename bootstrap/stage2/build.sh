@@ -150,6 +150,9 @@ STAGE2_SOURCES=(
     "tools/lint/rules"
     "tools/test_runner/runner"
     "tools/test_runner/reporter"
+    "tools/mod/manifest"
+    "tools/mod/lockfile"
+    "tools/mod/version"
     "main"
 )
 

@@ -1,0 +1,497 @@
+// tools/mod/manifest.vl -- DEC-064: vela.mod manifest parsing and writing.
+// Defines module identity, dependencies, build config, and platform settings.
+// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
+
+fn println(s: string) void
+
+// ---- Types ----
+
+pub enum DepKind {
+    DepNormal
+    DepDev
+    DepBuild
+    DepOptional
+}
+
+pub struct Dependency {
+    name: string
+    version_req: string
+    path: string
+    git_url: string
+    git_rev: string
+    kind: DepKind
+    features: List<string>
+    optional: bool
+}
+
+pub struct ModuleManifest {
+    module_path: string
+    version: string
+    vela_version: string
+    description: string
+    license: string
+    authors: List<string>
+    dependencies: List<string>
+    dep_versions: List<string>
+    dep_kinds: List<i64>
+    dep_paths: List<string>
+    build_target: string
+    features: List<string>
+    default_features: List<string>
+}
+
+pub struct ManifestError {
+    line: i64
+    column: i64
+    message: string
+    field: string
+}
+
+// ---- Helpers ----
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) { return false }
+    }
+    return true
+}
+
+fn is_digit(b: i64) bool {
+    if b >= 48 { if b <= 57 { return true } }
+    return false
+}
+
+fn is_upper(b: i64) bool {
+    if b >= 65 { if b <= 90 { return true } }
+    return false
+}
+
+fn is_sfx_char(b: i64, hyp: bool) bool {
+    if is_digit(b) { return true }
+    if is_upper(b) { return true }
+    if b >= 97 { if b <= 122 { return true } }
+    if b == 46 { return true }
+    if b == 45 { return hyp }
+    return false
+}
+
+// Substring search -- returns true if needle appears in haystack.
+fn str_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        var ok: bool = true
+        var j: i64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                ok = false
+                j = needle.len()
+            }
+            j = j + 1
+        }
+        if ok { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// ---- Functions ----
+
+pub fn new_dependency(name: string, version: string) Dependency {
+    return Dependency{
+        name: name,
+        version_req: version,
+        path: "",
+        git_url: "",
+        git_rev: "",
+        kind: DepKind.DepNormal,
+        features: List<string>.new(),
+        optional: false,
+    }
+}
+
+pub fn new_manifest() ModuleManifest {
+    return ModuleManifest{
+        module_path: "",
+        version: "",
+        vela_version: "",
+        description: "",
+        license: "",
+        authors: List<string>.new(),
+        dependencies: List<string>.new(),
+        dep_versions: List<string>.new(),
+        dep_kinds: List<i64>.new(),
+        dep_paths: List<string>.new(),
+        build_target: "",
+        features: List<string>.new(),
+        default_features: List<string>.new(),
+    }
+}
+
+pub fn new_manifest_error(message: string) ManifestError {
+    return ManifestError{
+        line: 0,
+        column: 0,
+        message: message,
+        field: "",
+    }
+}
+
+pub fn dep_kind_name(k: DepKind) string {
+    match k {
+        DepKind.DepNormal => { return "normal" }
+        DepKind.DepDev => { return "dev" }
+        DepKind.DepBuild => { return "build" }
+        DepKind.DepOptional => { return "optional" }
+    }
+    return "unknown"
+}
+
+pub fn dep_kind_from_int(k: i64) DepKind {
+    if k == 1 { return DepKind.DepDev }
+    if k == 2 { return DepKind.DepBuild }
+    if k == 3 { return DepKind.DepOptional }
+    return DepKind.DepNormal
+}
+
+pub fn validate_module_path(path: string) string {
+    if path.len() == 0 { return "module path is empty" }
+    var has_dot: bool = false
+    var i: i64 = 0
+    for i < path.len() {
+        const b = path.byte_at(i)
+        if b == 46 { has_dot = true }
+        if b == 32 { return "module path contains spaces" }
+        if is_upper(b) { return "module path contains uppercase" }
+        i = i + 1
+    }
+    if has_dot == false { return "module path must contain at least one dot" }
+    return ""
+}
+
+fn validate_suffix(ver: string, pos: i64) string {
+    if pos >= ver.len() { return "" }
+    var mode: i64 = 0
+    if ver.byte_at(pos) == 45 { mode = 1 }
+    if ver.byte_at(pos) == 43 { mode = 2 }
+    var i: i64 = pos + 1
+    if i >= ver.len() {
+        if mode == 1 { return "version has empty pre-release" }
+        return "version has empty build metadata"
+    }
+    var slen: i64 = 0
+    for i < ver.len() {
+        const c = ver.byte_at(i)
+        if c == 43 {
+            if mode != 1 { return "build metadata has invalid char" }
+            if slen == 0 { return "version has empty pre-release" }
+            mode = 2
+            slen = 0
+        } else {
+            if is_sfx_char(c, mode == 1) == false {
+                if mode == 1 { return "pre-release has invalid char" }
+                return "build metadata has invalid char"
+            }
+            slen = slen + 1
+        }
+        i = i + 1
+    }
+    if slen == 0 {
+        if mode == 1 { return "version has empty pre-release" }
+        return "version has empty build metadata"
+    }
+    return ""
+}
+
+pub fn validate_version(ver: string) string {
+    if ver.len() == 0 { return "version is empty" }
+    var dots: i64 = 0
+    var seg: i64 = 0
+    var cend: i64 = ver.len()
+    var i: i64 = 0
+    for i < cend {
+        const b = ver.byte_at(i)
+        if b == 45 { cend = i }
+        if b == 43 { cend = i }
+        if i < cend {
+            if b == 46 {
+                if seg == 0 { return "version has empty numeric part" }
+                dots = dots + 1
+                if dots > 2 { return "version has too many dots" }
+                seg = 0
+            } else {
+                if is_digit(b) == false { return "version contains invalid character" }
+                seg = seg + 1
+            }
+        }
+        i = i + 1
+    }
+    if dots != 2 { return "version must be in N.N.N format" }
+    if seg == 0 { return "version has empty patch" }
+    return validate_suffix(ver, cend)
+}
+
+pub fn validate_manifest(m: &ModuleManifest) string {
+    if m.module_path.len() == 0 { return "module_path is required" }
+    const path_err = validate_module_path(m.module_path)
+    if str_eq(path_err, "") == false { return path_err }
+    if m.version.len() == 0 { return "version is required" }
+    const ver_err = validate_version(m.version)
+    if str_eq(ver_err, "") == false { return ver_err }
+    const dep_len = m.dependencies.len()
+    if m.dep_versions.len() != dep_len { return "dep_versions length mismatch" }
+    if m.dep_kinds.len() != dep_len { return "dep_kinds length mismatch" }
+    if m.dep_paths.len() != dep_len { return "dep_paths length mismatch" }
+    // Check for duplicate dependency names
+    var i: i64 = 0
+    for i < dep_len {
+        if m.dependencies[i].len() == 0 { return "dependency name cannot be empty" }
+        var j: i64 = i + 1
+        for j < dep_len {
+            if str_eq(m.dependencies[i], m.dependencies[j]) {
+                return "duplicate dependency: {m.dependencies[i]}"
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+pub fn dep_count(m: &ModuleManifest) i64 {
+    return m.dependencies.len()
+}
+
+pub fn has_dependency(m: &ModuleManifest, name: string) bool {
+    var i: i64 = 0
+    for i < m.dependencies.len() {
+        if str_eq(m.dependencies[i], name) { return true }
+        i = i + 1
+    }
+    return false
+}
+
+pub fn is_dev_dependency(m: &ModuleManifest, index: i64) bool {
+    if index < 0 { return false }
+    if index >= m.dep_kinds.len() { return false }
+    return m.dep_kinds[index] == 1
+}
+
+pub fn format_dependency(dep: &Dependency) string {
+    const kind_str = dep_kind_name(dep.kind)
+    if dep.path.len() > 0 {
+        return "{dep.name} = {dep.version_req} (path: {dep.path}, {kind_str})"
+    }
+    if dep.git_url.len() > 0 {
+        return "{dep.name} = {dep.version_req} (git: {dep.git_url}, {kind_str})"
+    }
+    return "{dep.name} = {dep.version_req} ({kind_str})"
+}
+
+pub fn format_manifest(m: &ModuleManifest) string {
+    var out = "[module]\n"
+    out = "{out}path = \"{m.module_path}\"\n"
+    out = "{out}version = \"{m.version}\"\n"
+    if m.vela_version.len() > 0 {
+        out = "{out}vela_version = \"{m.vela_version}\"\n"
+    }
+    if m.description.len() > 0 {
+        out = "{out}description = \"{m.description}\"\n"
+    }
+    if m.license.len() > 0 {
+        out = "{out}license = \"{m.license}\"\n"
+    }
+    if m.build_target.len() > 0 {
+        out = "{out}build_target = \"{m.build_target}\"\n"
+    }
+    if m.dependencies.len() > 0 {
+        out = "{out}\n[dependencies]\n"
+        var i: i64 = 0
+        for i < m.dependencies.len() {
+            const kn = dep_kind_name(dep_kind_from_int(m.dep_kinds[i]))
+            out = "{out}{m.dependencies[i]} = \"{m.dep_versions[i]}\" ({kn})\n"
+            i = i + 1
+        }
+    }
+    return out
+}
+
+pub fn manifest_summary(m: &ModuleManifest) string {
+    const n = m.dependencies.len()
+    return "{m.module_path}@{m.version} ({n} deps)"
+}
+
+// ---- Tests ----
+
+test "new_manifest defaults" {
+    const m = new_manifest()
+    assert_eq(m.module_path, "")
+    assert_eq(m.version, "")
+    assert_eq(m.vela_version, "")
+    assert_eq(m.dependencies.len(), 0)
+    assert_eq(m.dep_versions.len(), 0)
+    assert_eq(m.dep_kinds.len(), 0)
+    assert_eq(m.dep_paths.len(), 0)
+}
+
+test "new_dependency creates normal dep" {
+    const d = new_dependency("std.io", ">=1.0.0")
+    assert_eq(d.name, "std.io")
+    assert_eq(d.version_req, ">=1.0.0")
+    assert_eq(d.path, "")
+    assert_eq(d.git_url, "")
+    assert_eq(d.optional, false)
+    assert_eq(d.features.len(), 0)
+    assert_eq(d.kind == DepKind.DepNormal, true)
+}
+
+test "new_manifest_error fields" {
+    const e = new_manifest_error("bad field")
+    assert_eq(e.message, "bad field")
+    assert_eq(e.line, 0)
+    assert_eq(e.column, 0)
+    assert_eq(e.field, "")
+}
+
+test "dep_kind_name all variants" {
+    assert_eq(dep_kind_name(DepKind.DepNormal), "normal")
+    assert_eq(dep_kind_name(DepKind.DepDev), "dev")
+    assert_eq(dep_kind_name(DepKind.DepBuild), "build")
+    assert_eq(dep_kind_name(DepKind.DepOptional), "optional")
+}
+
+test "dep_kind_from_int round trip" {
+    assert_eq(dep_kind_from_int(0) == DepKind.DepNormal, true)
+    assert_eq(dep_kind_from_int(1) == DepKind.DepDev, true)
+    assert_eq(dep_kind_from_int(2) == DepKind.DepBuild, true)
+    assert_eq(dep_kind_from_int(3) == DepKind.DepOptional, true)
+    assert_eq(dep_kind_from_int(99) == DepKind.DepNormal, true)
+}
+
+test "validate_module_path valid paths" {
+    assert_eq(validate_module_path("github.com/user/pkg"), "")
+    assert_eq(validate_module_path("std.collections"), "")
+    assert_eq(validate_module_path("example.org/lib"), "")
+}
+
+test "validate_module_path rejects invalid" {
+    assert_eq(str_has(validate_module_path("nodot"), "dot"), true)
+    assert_eq(str_has(validate_module_path("has spaces.com"), "space"), true)
+    assert_eq(str_has(validate_module_path("Github.com/user/pkg"), "uppercase"), true)
+}
+
+test "validate_version valid and invalid" {
+    assert_eq(validate_version("1.0.0"), "")
+    assert_eq(validate_version("0.1.0"), "")
+    assert_eq(validate_version("12.34.56"), "")
+    assert_eq(validate_version("0.1.0-alpha"), "")
+    assert_eq(validate_version("1.0.0-beta.1"), "")
+    assert_eq(str_eq(validate_version("1.0"), "") == false, true)
+    assert_eq(str_eq(validate_version("abc"), "") == false, true)
+}
+
+test "validate_manifest rejects invalid" {
+    const m1 = new_manifest()
+    assert_eq(str_has(validate_manifest(&m1), "module_path"), true)
+    var m2 = new_manifest()
+    m2.module_path = "example.com/pkg"
+    m2.version = "1.0.0"
+    m2.dependencies.push("dep.a")
+    assert_eq(str_has(validate_manifest(&m2), "mismatch"), true)
+}
+
+test "validate_manifest valid with deps" {
+    var m = new_manifest()
+    m.module_path = "example.com/pkg"
+    m.version = "1.0.0"
+    m.dependencies.push("dep.a")
+    m.dep_versions.push(">=1.0.0")
+    m.dep_kinds.push(0)
+    m.dep_paths.push("")
+    assert_eq(validate_manifest(&m), "")
+}
+
+test "dep_count with zero deps" {
+    const m = new_manifest()
+    assert_eq(dep_count(&m), 0)
+}
+
+test "dep_count with three deps" {
+    var m = new_manifest()
+    m.dependencies.push("a.b")
+    m.dependencies.push("c.d")
+    m.dependencies.push("e.f")
+    assert_eq(dep_count(&m), 3)
+}
+
+test "has_dependency true and false" {
+    var m = new_manifest()
+    m.dependencies.push("std.io")
+    m.dependencies.push("std.fmt")
+    assert_eq(has_dependency(&m, "std.io"), true)
+    assert_eq(has_dependency(&m, "std.fmt"), true)
+    assert_eq(has_dependency(&m, "std.net"), false)
+}
+
+test "is_dev_dependency checks kind" {
+    var m = new_manifest()
+    m.dep_kinds.push(0)
+    m.dep_kinds.push(1)
+    m.dep_kinds.push(2)
+    assert_eq(is_dev_dependency(&m, 0), false)
+    assert_eq(is_dev_dependency(&m, 1), true)
+    assert_eq(is_dev_dependency(&m, 2), false)
+    assert_eq(is_dev_dependency(&m, -1), false)
+}
+
+test "format_dependency registry dep" {
+    const d = new_dependency("std.io", ">=1.0.0")
+    const out = format_dependency(&d)
+    assert_eq(str_has(out, "std.io"), true)
+    assert_eq(str_has(out, ">=1.0.0"), true)
+    assert_eq(str_has(out, "normal"), true)
+}
+
+test "format_manifest produces expected output" {
+    var m = new_manifest()
+    m.module_path = "github.com/user/project"
+    m.version = "1.0.0"
+    m.description = "A test project"
+    m.license = "MIT"
+    const out = format_manifest(&m)
+    assert_eq(str_has(out, "[module]"), true)
+    assert_eq(str_has(out, "github.com/user/project"), true)
+    assert_eq(str_has(out, "1.0.0"), true)
+    assert_eq(str_has(out, "A test project"), true)
+    assert_eq(str_has(out, "MIT"), true)
+}
+
+test "format_manifest with dependencies" {
+    var m = new_manifest()
+    m.module_path = "example.com/pkg"
+    m.version = "0.1.0"
+    m.dependencies.push("std.io")
+    m.dep_versions.push(">=1.0.0")
+    m.dep_kinds.push(0)
+    m.dep_paths.push("")
+    const out = format_manifest(&m)
+    assert_eq(str_has(out, "[dependencies]"), true)
+    assert_eq(str_has(out, "std.io"), true)
+    assert_eq(str_has(out, "normal"), true)
+}
+
+test "manifest_summary format" {
+    var m = new_manifest()
+    m.module_path = "example.com/pkg"
+    m.version = "2.1.0"
+    m.dependencies.push("dep.a")
+    m.dependencies.push("dep.b")
+    assert_eq(manifest_summary(&m), "example.com/pkg@2.1.0 (2 deps)")
+    var m2 = new_manifest()
+    m2.module_path = "lib.core"
+    m2.version = "0.0.1"
+    assert_eq(manifest_summary(&m2), "lib.core@0.0.1 (0 deps)")
+}
