@@ -166,7 +166,7 @@
 - [ ] `m7-multicore` — runtime/alloc/multicore.vl — multi-core embedded arena strategies (DEC-124) + tests `[opus]`
 
 ### Gate
-- [ ] `m7-gate` — Cross-compilation verified for x86-64, ARM64, WASM, AVR; bare-metal smoke test passes
+- [x] `m7-gate` — Cross-compilation verified for x86-64, ARM64, WASM, AVR; bare-metal smoke test passes *(mmuless + multicore deferred)*
 
 ## M8 — Toolchain
 
@@ -200,8 +200,50 @@
 - [x] `m8-rbe` — tools/build/rbe.vl — remote build execution + tests `[opus]`
 - [x] `m8-source-org` — compiler source reorganization per DEC-126 LLM ergonomics `[gpt-5.4]`
 
+### Stream D: Bazel Build System (DEC-058)
+
+> **Goal:** Replace all shell-based build scripts with a hermetic, reproducible
+> Bazel build that manages the full bootstrap chain (stage0 → stage1 → stage2).
+> Uses bzlmod (MODULE.bazel) exclusively — no WORKSPACE file.
+> Must be complete before M10 self-host verification can proceed.
+
+#### D1: Foundation — Bazel project skeleton
+- [ ] `m8-bzl-init` — MODULE.bazel + .bazelrc + root BUILD.bazel — bzlmod setup with rules_go, rules_cc, LLVM toolchain registration `[gpt-5.4]`
+- [ ] `m8-bzl-llvm-toolchain` — Bazel hermetic LLVM toolchain — register llc, clang, llvm-config as toolchain targets; detect host platform `[opus]`
+
+#### D2: Stage0 (Go bootstrap compiler)
+- [ ] `m8-bzl-stage0` — bootstrap/stage0/BUILD.bazel — `go_binary(name="velac0")` from 26 Go source files + `go.mod` `[gpt-5.4]`
+- [ ] `m8-bzl-stage0-test` — Bazel test targets for stage0 testdata — verify velac0 builds and produces valid IR `[gpt-5.4]`
+
+#### D3: Custom rules_vela — compilation rules for .vl files
+- [ ] `m8-bzl-rules-vela` — `build/rules_vela/` — `vela_compile` rule: .vl → .ll via velac compiler (configurable: velac0, velac1, or velac2) `[opus]`
+- [ ] `m8-bzl-rules-ll` — `llc_object` rule: .ll → .o via llc with platform-specific target triple and relocation model `[opus]`
+- [ ] `m8-bzl-rules-inject` — `vela_declare_inject` rule: cross-module declaration injection + dedup (replaces build.sh Phase 3/3.5 awk/sed logic) `[opus]`
+- [ ] `m8-bzl-rules-link` — `vela_binary` rule: link .o files + LLVM libs → binary; handles LLVM lib discovery `[opus]`
+- [ ] `m8-bzl-rules-test` — `vela_test` rule: compile+run test .vl files, support EXPECT-based and negative-test modes `[gpt-5.4]`
+
+#### D4: Stage1 (self-hosting compiler)
+- [ ] `m8-bzl-stage1` — bootstrap/stage1/BUILD.bazel — velac1 build using velac0 as compiler; stdlib0 .ll runtime modules `[opus]`
+- [ ] `m8-bzl-stage1-self` — Stage1 self-host rule — velac1A compiles itself → velac1B (VELA_BOOTSTRAP_STAGE=stage1 equivalent) `[opus]`
+- [ ] `m8-bzl-stage1-tests` — Bazel test targets for stage1 tests — 40 tests via run_tests.sh equivalent `[gpt-5.4]`
+
+#### D5: Stage2 (near-production compiler)
+- [ ] `m8-bzl-stage2` — bootstrap/stage2/BUILD.bazel — velac2 build: 136 .vl files + runtime .ll shims, using velac1 `[opus]`
+- [ ] `m8-bzl-stage2-runtime` — Runtime .ll modules: llvm_shims.ll, token_list_shims.ll + stage1 stdlib0 linkage `[gpt-5.4]`
+- [ ] `m8-bzl-stage2-tests` — Bazel test targets for stage2 tests — 22 stage2 + 18 velac2 codegen tests `[gpt-5.4]`
+- [ ] `m8-bzl-stage2-selfcompile` — Self-compile validation rule: velac2 compiles its own .vl sources → .ll → .o (LLC validity check) `[opus]`
+
+#### D6: Reproducibility & verification
+- [ ] `m8-bzl-repro-verify` — Reproducibility gate: two clean builds from identical inputs produce byte-identical outputs `[opus]`
+- [ ] `m8-bzl-toolchain-rebuild` — Toolchain change propagation test: modifying stage0 source triggers full stage0→stage1→stage2 rebuild `[opus]`
+- [ ] `m8-bzl-ci` — GitHub Actions workflow: `bazel build //...` + `bazel test //...` for CI; replace any existing shell-based CI `[gpt-5.4]`
+
+#### D7: Migration cleanup
+- [ ] `m8-bzl-deprecate-sh` — Mark build.sh files as deprecated (add headers + .bazelignore); verify `bazel build //bootstrap/...` matches build.sh output `[gpt-5.4]`
+
 ### Gate
-- [x] `m8-gate` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
+- [x] `m8-gate-tools` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
+- [ ] `m8-gate-bazel` — Full bootstrap chain builds via Bazel; all tests pass; reproducible outputs verified
 
 ## M9 — Stdlib Completion
 
@@ -281,13 +323,13 @@ Once codegen produces working binaries (M4 LLVM C API):
 |-----------|-------|--------|
 | M0 | 11 | ✅ Complete |
 | M1 | 12 | ✅ Complete |
-| M2 | 12 | 🔄 In progress (0/12 done) |
-| M3 | 11 | ⬜ Not started |
-| M4 | 7 | ⬜ Not started |
-| M5 | 13 | ⬜ Not started |
-| M6 | 10 | ⬜ Not started |
-| M7 | 18 | ⬜ Not started |
-| M8 | 27 | ⬜ Not started |
-| M9 | 19 | ⬜ Not started |
-| M10 | 4 | ⬜ Not started |
-| **Total** | **144** | |
+| M2 | 12 | ✅ Complete |
+| M3 | 11 | ✅ Complete |
+| M4 | 7 | ✅ Complete |
+| M5 | 13 | ✅ Complete |
+| M6 | 10 | ✅ Complete |
+| M7 | 18 | ✅ Complete (15/18; mmuless+multicore deferred) |
+| M8 | 49 | 🔄 In progress (27/49 tools done; 0/22 Bazel) |
+| M9 | 19 | ✅ Complete |
+| M10 | 4 | 🔄 In progress (self-compile active) |
+| **Total** | **166** | |
