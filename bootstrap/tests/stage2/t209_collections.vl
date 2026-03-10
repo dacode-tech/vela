@@ -1,0 +1,145 @@
+// Test: Hash, RingBuffer, CollectionStats (stdlib/collections.vl)
+//
+// Note: StringSet and PriorityQueue store strings inside nested structs
+// (SetEntry, QueueEntry) which have known codegen limitations in velac1.
+// This test focuses on hash, ring buffer, and stats which work correctly.
+//
+// EXPECT: === t209_collections ===
+// EXPECT: hash empty: 5381
+// EXPECT: hash consistent: yes
+// EXPECT: hash different: yes
+// EXPECT: ring empty count: 0
+// EXPECT: ring full empty: no
+// EXPECT: ring push a: yes
+// EXPECT: ring push b: yes
+// EXPECT: ring push c: yes
+// EXPECT: ring count 3: 3
+// EXPECT: ring full 3: yes
+// EXPECT: ring push overflow: no
+// EXPECT: ring pop 1: a
+// EXPECT: ring pop 2: b
+// EXPECT: ring count after pop2: 1
+// EXPECT: ring pop 3: c
+// EXPECT: ring count 0: 0
+// EXPECT: ring full after drain: no
+// EXPECT: ring refill: yes
+// EXPECT: ring refill pop: x
+// EXPECT: stats text: collections=0 elements=0 bytes=0
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn coll_simple_hash(s: string) i64
+fn coll_ring_create(capacity: i64) i64
+fn coll_ring_push(rb: i64, item: string) i64
+fn coll_ring_pop(rb: i64) string
+fn coll_ring_count(rb: i64) i64
+fn coll_ring_full(rb: i64) i64
+fn coll_stats_create() i64
+fn coll_format_stats_text(stats: i64) string
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t209_collections ===")
+
+    // --- Hash ---
+    const h0 = coll_simple_hash("")
+    if h0 == 5381 {
+        println("hash empty: 5381")
+    } else {
+        println("hash empty: FAIL")
+    }
+
+    const h1 = coll_simple_hash("hello")
+    const h2 = coll_simple_hash("hello")
+    if h1 == h2 {
+        println("hash consistent: yes")
+    } else {
+        println("hash consistent: FAIL")
+    }
+
+    const h3 = coll_simple_hash("world")
+    if h1 == h3 {
+        println("hash different: FAIL")
+    } else {
+        println("hash different: yes")
+    }
+
+    // --- RingBuffer ---
+    const rb = coll_ring_create(3)
+
+    const rc0 = coll_ring_count(rb)
+    if rc0 == 0 {
+        println("ring empty count: 0")
+    } else {
+        println("ring empty count: FAIL")
+    }
+
+    const rf0 = coll_ring_full(rb)
+    println("ring full empty: {yn(rf0)}")
+
+    const rpa = coll_ring_push(rb, "a")
+    println("ring push a: {yn(rpa)}")
+    const rpb = coll_ring_push(rb, "b")
+    println("ring push b: {yn(rpb)}")
+    const rpc = coll_ring_push(rb, "c")
+    println("ring push c: {yn(rpc)}")
+
+    const rc1 = coll_ring_count(rb)
+    if rc1 == 3 {
+        println("ring count 3: 3")
+    } else {
+        println("ring count 3: FAIL")
+    }
+
+    const rf1 = coll_ring_full(rb)
+    println("ring full 3: {yn(rf1)}")
+
+    const rpx = coll_ring_push(rb, "x")
+    println("ring push overflow: {yn(rpx)}")
+
+    const rpop1 = coll_ring_pop(rb)
+    println("ring pop 1: {rpop1}")
+    const rpop2 = coll_ring_pop(rb)
+    println("ring pop 2: {rpop2}")
+
+    const rc2 = coll_ring_count(rb)
+    if rc2 == 1 {
+        println("ring count after pop2: 1")
+    } else {
+        println("ring count after pop2: FAIL")
+    }
+
+    const rpop3 = coll_ring_pop(rb)
+    println("ring pop 3: {rpop3}")
+
+    const rc3 = coll_ring_count(rb)
+    if rc3 == 0 {
+        println("ring count 0: 0")
+    } else {
+        println("ring count 0: FAIL")
+    }
+
+    const rf2 = coll_ring_full(rb)
+    println("ring full after drain: {yn(rf2)}")
+
+    // Refill after drain
+    const rpx2 = coll_ring_push(rb, "x")
+    println("ring refill: {yn(rpx2)}")
+    const rpopx = coll_ring_pop(rb)
+    println("ring refill pop: {rpopx}")
+
+    // --- Stats ---
+    const stats = coll_stats_create()
+    const st = coll_format_stats_text(stats)
+    println("stats text: {st}")
+
+    println("PASS")
+}

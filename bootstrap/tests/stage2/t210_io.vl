@@ -1,0 +1,170 @@
+// Test: IO config, byte buffer, write stats, line reader, error names (stdlib/io.vl)
+//
+// EXPECT: === t210_io ===
+// EXPECT: err 0: none
+// EXPECT: err 1: eof
+// EXPECT: err 2: timeout
+// EXPECT: err 3: closed
+// EXPECT: err 4: permission
+// EXPECT: err 5: not_found
+// EXPECT: err 99: unknown
+// EXPECT: default valid: yes
+// EXPECT: default describe: IoConfig(buffer_size=4096, flush=true, timeout_ms=30000)
+// EXPECT: custom describe: IoConfig(buffer_size=1024, flush=false, timeout_ms=5000)
+// EXPECT: clamped describe: IoConfig(buffer_size=64, flush=false, timeout_ms=0)
+// EXPECT: buf empty count: 0
+// EXPECT: buf is empty: yes
+// EXPECT: buf write 65: yes
+// EXPECT: buf write 66: yes
+// EXPECT: buf write 67: yes
+// EXPECT: buf count: 3
+// EXPECT: buf remaining: 3
+// EXPECT: buf read 1: 65
+// EXPECT: buf read 2: 66
+// EXPECT: buf remaining after 2: 1
+// EXPECT: buf full 4: yes
+// EXPECT: buf write overflow: no
+// EXPECT: stats text: bytes_written=0 flush_count=0 error_count=0
+// EXPECT: stats after: bytes_written=150 flush_count=2 error_count=1
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn io_error_name(code: i64) string
+fn io_default_config() i64
+fn io_create_config(buf_size: i64, timeout: i64) i64
+fn io_validate_config(config: i64) i64
+fn io_config_describe(config: i64) string
+fn io_buffer_create(capacity: i64) i64
+fn io_buffer_write_byte(buf: i64, b: i64) i64
+fn io_buffer_read_byte(buf: i64) i64
+fn io_buffer_count(buf: i64) i64
+fn io_buffer_remaining(buf: i64) i64
+fn io_buffer_is_empty(buf: i64) i64
+fn io_buffer_is_full(buf: i64) i64
+fn io_buffer_reset(buf: i64) void
+fn io_write_stats_create() i64
+fn io_record_write(stats: i64, bytes: i64) void
+fn io_record_flush(stats: i64) void
+fn io_record_error(stats: i64) void
+fn io_format_stats_text(stats: i64) string
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t210_io ===")
+
+    // --- Error names ---
+    const e0 = io_error_name(0)
+    println("err 0: {e0}")
+    const e1 = io_error_name(1)
+    println("err 1: {e1}")
+    const e2 = io_error_name(2)
+    println("err 2: {e2}")
+    const e3 = io_error_name(3)
+    println("err 3: {e3}")
+    const e4 = io_error_name(4)
+    println("err 4: {e4}")
+    const e5 = io_error_name(5)
+    println("err 5: {e5}")
+    const e99 = io_error_name(99)
+    println("err 99: {e99}")
+
+    // --- Config ---
+    const cfg = io_default_config()
+    const dv = io_validate_config(cfg)
+    println("default valid: {yn(dv)}")
+    const dd = io_config_describe(cfg)
+    println("default describe: {dd}")
+
+    const cfg2 = io_create_config(1024, 5000)
+    const cd2 = io_config_describe(cfg2)
+    println("custom describe: {cd2}")
+
+    const cfg3 = io_create_config(10, 0 - 5)
+    const cd3 = io_config_describe(cfg3)
+    println("clamped describe: {cd3}")
+
+    // --- ByteBuffer ---
+    const buf = io_buffer_create(4)
+
+    const bc0 = io_buffer_count(buf)
+    if bc0 == 0 {
+        println("buf empty count: 0")
+    } else {
+        println("buf empty count: FAIL")
+    }
+
+    const be0 = io_buffer_is_empty(buf)
+    println("buf is empty: {yn(be0)}")
+
+    const w65 = io_buffer_write_byte(buf, 65)
+    println("buf write 65: {yn(w65)}")
+    const w66 = io_buffer_write_byte(buf, 66)
+    println("buf write 66: {yn(w66)}")
+    const w67 = io_buffer_write_byte(buf, 67)
+    println("buf write 67: {yn(w67)}")
+
+    const bc1 = io_buffer_count(buf)
+    if bc1 == 3 {
+        println("buf count: 3")
+    } else {
+        println("buf count: FAIL")
+    }
+
+    const br1 = io_buffer_remaining(buf)
+    if br1 == 3 {
+        println("buf remaining: 3")
+    } else {
+        println("buf remaining: FAIL")
+    }
+
+    const r1 = io_buffer_read_byte(buf)
+    if r1 == 65 {
+        println("buf read 1: 65")
+    } else {
+        println("buf read 1: FAIL")
+    }
+
+    const r2 = io_buffer_read_byte(buf)
+    if r2 == 66 {
+        println("buf read 2: 66")
+    } else {
+        println("buf read 2: FAIL")
+    }
+
+    const br2 = io_buffer_remaining(buf)
+    if br2 == 1 {
+        println("buf remaining after 2: 1")
+    } else {
+        println("buf remaining after 2: FAIL")
+    }
+
+    // Fill to capacity: already has 3, add 1 more to reach 4
+    io_buffer_write_byte(buf, 68)
+    const bf1 = io_buffer_is_full(buf)
+    println("buf full 4: {yn(bf1)}")
+    const wov = io_buffer_write_byte(buf, 69)
+    println("buf write overflow: {yn(wov)}")
+
+    // --- WriteStats ---
+    const ws = io_write_stats_create()
+    const st0 = io_format_stats_text(ws)
+    println("stats text: {st0}")
+
+    io_record_write(ws, 100)
+    io_record_write(ws, 50)
+    io_record_flush(ws)
+    io_record_flush(ws)
+    io_record_error(ws)
+    const st1 = io_format_stats_text(ws)
+    println("stats after: {st1}")
+
+    println("PASS")
+}

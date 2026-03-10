@@ -83,23 +83,35 @@ run_one_test() {
         return 1
     fi
 
-    # Step 3: Link test object with ALL stage2 objects (except main.o to avoid duplicate main)
+    # Step 3: Link test object with stage2 static library (or individual .o files)
     local exe_file="$test_build"
-    local stage2_objs=()
-    for o in "$STAGE2_BUILD"/*.o; do
-        local oname
-        oname="$(basename "$o")"
-        if [ "$oname" != "main.o" ]; then
-            stage2_objs+=("$o")
-        fi
-    done
+    local stage2_lib="$STAGE2_BUILD/libstage2.a"
 
-    if ! clang "$obj_file" "${stage2_objs[@]}" -o "$exe_file" -lc \
-            -Wl,-undefined,dynamic_lookup 2>"$err_file"; then
-        printf "${RED}  FAIL${NC} %s -- link error\n" "$test_name"
-        head -5 "$err_file" | sed 's/^/    /'
-        FAIL_COUNT=$((FAIL_COUNT + 1))
-        return 1
+    if [ -f "$stage2_lib" ]; then
+        if ! clang "$obj_file" "$stage2_lib" -o "$exe_file" -lc \
+                -Wl,-undefined,dynamic_lookup 2>"$err_file"; then
+            printf "${RED}  FAIL${NC} %s -- link error\n" "$test_name"
+            head -5 "$err_file" | sed 's/^/    /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+            return 1
+        fi
+    else
+        local stage2_objs=()
+        for o in "$STAGE2_BUILD"/*.o; do
+            local oname
+            oname="$(basename "$o")"
+            case "$oname" in
+                main.o|s1rt_*) continue ;;
+            esac
+            stage2_objs+=("$o")
+        done
+        if ! clang "$obj_file" "${stage2_objs[@]}" -o "$exe_file" -lc \
+                -Wl,-undefined,dynamic_lookup 2>"$err_file"; then
+            printf "${RED}  FAIL${NC} %s -- link error\n" "$test_name"
+            head -5 "$err_file" | sed 's/^/    /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+            return 1
+        fi
     fi
 
     # Step 4: Run and capture output
