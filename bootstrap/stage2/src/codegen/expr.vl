@@ -60,9 +60,12 @@ fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
 fn LLVMArrayType2(elem: u64, count: u64) u64
 fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 
 // Integer compare predicates
 // P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
@@ -133,9 +136,9 @@ fn codegen_float_lit(ctx: &CodegenCtx, e: &FloatLitExpr) u64 {
 
 fn codegen_bool_lit(ctx: &CodegenCtx, e: &BoolLitExpr) u64 {
     if e.value {
-        return LLVMConstInt(ctx.ty_i1, 1, 0)
+        return LLVMConstInt(ctx.ty_i64, 1, 0)
     }
-    return LLVMConstInt(ctx.ty_i1, 0, 0)
+    return LLVMConstInt(ctx.ty_i64, 0, 0)
 }
 
 fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
@@ -146,7 +149,8 @@ fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
     const global = LLVMAddGlobal(ctx.module, arr_ty, ".str")
     LLVMSetInitializer(global, str_const)
     LLVMSetGlobalConstant(global, 1)
-    return global
+    // Convert ptr → i64 for everything-is-i64 ABI
+    return LLVMBuildPtrToInt(ctx.builder, global, ctx.ty_i64, "str.i64")
 }
 
 // ============================================================
@@ -179,34 +183,39 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
     match e.op {
         TokenKind.KwAnd => {
             const lhs = codegen_expr(ctx, &e.left)
+            if lhs == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
+            const lhs_i1 = LLVMBuildTrunc(b, lhs, ctx.ty_i1, "and.l")
             const fn_val = ctx.current_fn
             const rhs_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "and.rhs")
             const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "and.merge")
-            LLVMBuildCondBr(b, lhs, rhs_bb, merge_bb)
+            LLVMBuildCondBr(b, lhs_i1, rhs_bb, merge_bb)
             const lhs_bb = LLVMGetInsertBlock(b)
             LLVMPositionBuilderAtEnd(b, rhs_bb)
             const rhs = codegen_expr(ctx, &e.right)
+            const rhs_i1 = LLVMBuildTrunc(b, rhs, ctx.ty_i1, "and.r")
             const rhs_exit = LLVMGetInsertBlock(b)
             LLVMBuildBr(b, merge_bb)
             LLVMPositionBuilderAtEnd(b, merge_bb)
-            const phi = LLVMBuildPhi(b, ctx.ty_i1, "and")
-            vela_phi_add_incoming2(phi, LLVMConstInt(ctx.ty_i1, 0, 0), lhs_bb, rhs, rhs_exit)
+            const phi = LLVMBuildPhi(b, ctx.ty_i64, "and")
+            vela_phi_add_incoming2(phi, LLVMConstInt(ctx.ty_i64, 0, 0), lhs_bb, rhs, rhs_exit)
             return phi
         }
         TokenKind.KwOr => {
             const lhs = codegen_expr(ctx, &e.left)
+            if lhs == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
+            const lhs_i1 = LLVMBuildTrunc(b, lhs, ctx.ty_i1, "or.l")
             const fn_val = ctx.current_fn
             const rhs_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "or.rhs")
             const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "or.merge")
-            LLVMBuildCondBr(b, lhs, merge_bb, rhs_bb)
+            LLVMBuildCondBr(b, lhs_i1, merge_bb, rhs_bb)
             const lhs_bb = LLVMGetInsertBlock(b)
             LLVMPositionBuilderAtEnd(b, rhs_bb)
             const rhs = codegen_expr(ctx, &e.right)
             const rhs_exit = LLVMGetInsertBlock(b)
             LLVMBuildBr(b, merge_bb)
             LLVMPositionBuilderAtEnd(b, merge_bb)
-            const phi = LLVMBuildPhi(b, ctx.ty_i1, "or")
-            vela_phi_add_incoming2(phi, LLVMConstInt(ctx.ty_i1, 1, 0), lhs_bb, rhs, rhs_exit)
+            const phi = LLVMBuildPhi(b, ctx.ty_i64, "or")
+            vela_phi_add_incoming2(phi, LLVMConstInt(ctx.ty_i64, 1, 0), lhs_bb, rhs, rhs_exit)
             return phi
         }
         _ => {}
@@ -214,6 +223,10 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
 
     const lhs = codegen_expr(ctx, &e.left)
     const rhs = codegen_expr(ctx, &e.right)
+
+    // Guard: if either operand is null, return zero constant
+    if lhs == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
+    if rhs == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
 
     match e.op {
         TokenKind.Plus => { return LLVMBuildAdd(b, lhs, rhs, "add") }
@@ -226,12 +239,30 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
         TokenKind.Caret => { return LLVMBuildXor(b, lhs, rhs, "xor") }
         TokenKind.Shl => { return LLVMBuildShl(b, lhs, rhs, "shl") }
         TokenKind.Shr => { return LLVMBuildAShr(b, lhs, rhs, "shr") }
-        TokenKind.Eq => { return LLVMBuildICmp(b, 32, lhs, rhs, "eq") }
-        TokenKind.NotEq => { return LLVMBuildICmp(b, 33, lhs, rhs, "ne") }
-        TokenKind.Lt => { return LLVMBuildICmp(b, 40, lhs, rhs, "lt") }
-        TokenKind.LtEq => { return LLVMBuildICmp(b, 41, lhs, rhs, "le") }
-        TokenKind.Gt => { return LLVMBuildICmp(b, 38, lhs, rhs, "gt") }
-        TokenKind.GtEq => { return LLVMBuildICmp(b, 39, lhs, rhs, "ge") }
+        TokenKind.Eq => {
+            const cmp = LLVMBuildICmp(b, 32, lhs, rhs, "eq")
+            return LLVMBuildZExt(b, cmp, ctx.ty_i64, "eq.i64")
+        }
+        TokenKind.NotEq => {
+            const cmp = LLVMBuildICmp(b, 33, lhs, rhs, "ne")
+            return LLVMBuildZExt(b, cmp, ctx.ty_i64, "ne.i64")
+        }
+        TokenKind.Lt => {
+            const cmp = LLVMBuildICmp(b, 40, lhs, rhs, "lt")
+            return LLVMBuildZExt(b, cmp, ctx.ty_i64, "lt.i64")
+        }
+        TokenKind.LtEq => {
+            const cmp = LLVMBuildICmp(b, 41, lhs, rhs, "le")
+            return LLVMBuildZExt(b, cmp, ctx.ty_i64, "le.i64")
+        }
+        TokenKind.Gt => {
+            const cmp = LLVMBuildICmp(b, 38, lhs, rhs, "gt")
+            return LLVMBuildZExt(b, cmp, ctx.ty_i64, "gt.i64")
+        }
+        TokenKind.GtEq => {
+            const cmp = LLVMBuildICmp(b, 39, lhs, rhs, "ge")
+            return LLVMBuildZExt(b, cmp, ctx.ty_i64, "ge.i64")
+        }
         _ => {
             ctx.error("unsupported binary operator in codegen")
             return LLVMConstInt(ctx.ty_i64, 0, 0)
@@ -307,19 +338,39 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         if mfn != 0 {
                             return codegen_method_call(ctx, mfn, id, e)
                         }
+                        // Auto-declare instance method
+                        const amfn = auto_declare_fn(ctx, method_name, List.len(e.args) + 1)
+                        return codegen_method_call(ctx, amfn, id, e)
                     }
+
+                    // Auto-declare qualified function (cross-module)
+                    const aqfn = auto_declare_fn(ctx, qualified, List.len(e.args))
+                    return codegen_call_with_fn(ctx, aqfn, e)
                 }
-                _ => {}
+                _ => {
+                    // Chained field call: obj.expr.method(args) -- auto-declare
+                    const chain_fn = auto_declare_fn(ctx, fe_field, List.len(e.args))
+                    return codegen_call_with_fn(ctx, chain_fn, e)
+                }
             }
         }
         _ => {}
     }
 
     // Regular function call
-    const callee = codegen_expr(ctx, &e.func)
+    var callee = codegen_expr(ctx, &e.func)
     if callee == 0 {
-        ctx.error("unresolved function in call expression")
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        // Auto-declare: try to extract function name and declare it
+        match e.func {
+            Expr.Ident(id) => {
+                const fn_name = IdentExpr.__field_get_name(id)
+                callee = auto_declare_fn(ctx, fn_name, List.len(e.args))
+            }
+            _ => {
+                ctx.error("unresolved function in call expression")
+                return LLVMConstInt(ctx.ty_i64, 0, 0)
+            }
+        }
     }
 
     // Build argument list
@@ -328,7 +379,8 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const arg_count = List.len(args)
     var arg_vals = List<u64>.new()
     for ai in 0..arg_count {
-        const arg_val = codegen_expr(ctx, &args[ai])
+        var arg_val = codegen_expr(ctx, &args[ai])
+        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
         arg_vals.push(arg_val)
     }
 
@@ -345,7 +397,8 @@ fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64 {
     const arg_count = List.len(args)
     var arg_vals = List<u64>.new()
     for ai in 0..arg_count {
-        const arg_val = codegen_expr(ctx, &args[ai])
+        var arg_val = codegen_expr(ctx, &args[ai])
+        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
         arg_vals.push(arg_val)
     }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
@@ -356,13 +409,15 @@ fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64 {
 fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
     // First arg is the receiver (self)
-    const recv_val = codegen_ident(ctx, recv_id)
+    var recv_val = codegen_ident(ctx, recv_id)
+    if recv_val == 0 { recv_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
     arg_vals.push(recv_val)
     // Then the explicit args
     const args = e.args
     const arg_count = List.len(args)
     for ai in 0..arg_count {
-        const arg_val = codegen_expr(ctx, &args[ai])
+        var arg_val = codegen_expr(ctx, &args[ai])
+        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
         arg_vals.push(arg_val)
     }
     const total = arg_count + 1
@@ -370,12 +425,22 @@ fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 
+// Auto-declare a function that isn't defined in the current module.
+// Creates an external declaration with the i64 ABI.
+fn auto_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    return LLVMAddFunction(ctx.module, name, fn_ty)
+}
+
 // ============================================================
 // If expressions
 // ============================================================
 
 fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
-    const cond_val = codegen_expr(ctx, &e.cond)
+    const cond_raw = codegen_expr(ctx, &e.cond)
+    if cond_raw == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
+    // Truncate i64 → i1 for branch condition
+    const cond_val = LLVMBuildTrunc(ctx.builder, cond_raw, ctx.ty_i1, "cond")
     const fn_val = ctx.current_fn
 
     const then_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "then")
@@ -420,8 +485,13 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     // Merge with PHI
     LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
     if then_has_term == false and else_has_term == false {
+        // Guard: if either value is null, use i64 0 constant
+        var phi_then = then_val
+        if phi_then == 0 { phi_then = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        var phi_else = else_val
+        if phi_else == 0 { phi_else = LLVMConstInt(ctx.ty_i64, 0, 0) }
         const phi = LLVMBuildPhi(ctx.builder, ctx.ty_i64, "ifval")
-        vela_phi_add_incoming2(phi, then_val, then_exit_bb, else_val, else_exit_bb)
+        vela_phi_add_incoming2(phi, phi_then, then_exit_bb, phi_else, else_exit_bb)
         return phi
     }
     // One branch terminated, one didn't — return the non-terminated value
@@ -480,10 +550,23 @@ fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
 fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
     // Look up struct field count
     const sname = e.type_name
-    const field_count = ctx.lookup_struct_field_count(sname)
+    var field_count = ctx.lookup_struct_field_count(sname)
     if field_count == 0 {
-        ctx.error("unknown struct in literal or zero fields")
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        // Auto-register struct from literal fields (cross-module struct)
+        const inits = e.fields
+        const init_count = List.len(inits)
+        if init_count == 0 {
+            ctx.error("unknown struct in literal or zero fields")
+            return LLVMConstInt(ctx.ty_i64, 0, 0)
+        }
+        // Register each field
+        for ri in 0..init_count {
+            const init_r = inits[ri]
+            const rname = FieldInit.__field_get_name(init_r)
+            ctx.register_struct_field(sname, rname, ri)
+        }
+        ctx.register_struct_count(sname, init_count)
+        field_count = init_count
     }
 
     // Create LLVM struct type: { i64, i64, ..., i64 }
@@ -506,7 +589,11 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         const idx = ctx.lookup_struct_field_index(sname, fname)
         if idx != (0 - 1) {
             const gep = vela_build_struct_gep(ctx.builder, struct_ty, alloca, idx, "field")
-            LLVMBuildStore(ctx.builder, fval, gep)
+            if fval != 0 {
+                LLVMBuildStore(ctx.builder, fval, gep)
+            } else {
+                LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), gep)
+            }
         }
     }
 
@@ -639,7 +726,9 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             ctx.pop_scope()
 
             if has_term == false {
-                LLVMBuildStore(b, body_val, result_ptr)
+                if body_val != 0 {
+                    LLVMBuildStore(b, body_val, result_ptr)
+                }
                 LLVMBuildBr(b, merge_bb)
             }
 

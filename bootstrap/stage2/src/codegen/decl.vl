@@ -62,19 +62,8 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
 fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // Determine return type
     // Stage2 ABI: everything is i64 (matching velac1). Proper types come in stage2.1.
-    // Exception: void return type is preserved.
-    var ret_ty = ctx.ty_i64
-    match d.ret_type {
-        Option.Some(te) => {
-            const resolved = ctx.resolve_type_expr(&te)
-            if resolved == ctx.ty_void {
-                ret_ty = ctx.ty_void
-            }
-        }
-        Option.None => {
-            ret_ty = ctx.ty_i64
-        }
-    }
+    // All functions return i64 — void is also i64 0.
+    const ret_ty = ctx.ty_i64
 
     // Build parameter type array on stack (max 32 params for now)
     // P-LIVE-012: copy list local to avoid ref-chain access issues
@@ -112,8 +101,8 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         fn_val = LLVMAddFunction(ctx.module, fn_name, fn_ty)
     }
 
-    // Set linkage — main is always external
-    if d.is_pub or str_eq(fn_name, "main") {
+    // Set linkage — main is always external, declarations must be external
+    if d.is_pub or str_eq(fn_name, "main") or (d.has_body == false) {
         LLVMSetLinkage(fn_val, 0)
     } else {
         LLVMSetLinkage(fn_val, 8)
@@ -134,12 +123,14 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     ctx.push_scope()
 
     // Register parameters as symbols with type tracking
+    // Promote params to allocas so assignment works
     for i in 0..param_count {
         const param_val = LLVMGetParam(fn_val, i)
-        // P-LIVE-013: use explicit field getter on untyped List element
         const param_name = Param.__field_get_name(params[i])
         const param_type_name = resolve_param_type_name(Param.__field_get_type_expr(params[i]))
-        ctx.define_sym_typed(param_name, param_val, false, param_type_name)
+        const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, param_name)
+        LLVMBuildStore(ctx.builder, param_val, alloca)
+        ctx.define_sym_typed(param_name, alloca, true, param_type_name)
     }
 
     // Codegen function body
@@ -149,12 +140,9 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // If block didn't terminate, add default return
     if not block_has_terminator(ctx) {
-        if str_eq(ret_ty_name(d), "void") {
-            LLVMBuildRetVoid(ctx.builder)
-        } else {
-            const zero = LLVMConstInt(ret_ty, 0, 0)
-            LLVMBuildRet(ctx.builder, zero)
-        }
+        // Everything-is-i64 ABI: always return i64 0 as default
+        const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+        LLVMBuildRet(ctx.builder, zero)
     }
 
     // Pop scope
