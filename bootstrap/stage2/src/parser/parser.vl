@@ -396,7 +396,8 @@ pub struct Parser {
             budget -= 1
         }
         const rb = self.expect_pos(TokenKind.RBrace)
-        return Block{ lb_pos: lb, stmts: stmts, rb_pos: rb }
+        const result = Block{ stmts: stmts, lb_pos: lb, rb_pos: rb }
+        return result
     }
 
     pub fn parsed_decl_total(self: &Parser) u64 {

@@ -28,12 +28,13 @@ fn LLVMBuildRetVoid(b: u64) u64
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
 fn LLVMStructTypeInContext(ctx: u64, elems: u64, count: u64, packed: u64) u64
 fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
 fn LLVMGetInsertBlock(b: u64) u64
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 
 // Linkage constants
-pub const LINKAGE_EXTERNAL: u64 = 0
-pub const LINKAGE_INTERNAL: u64 = 8
+// P-LIVE-011: module-level const i64 → 0; inline linkage values
+// LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
 
 // ============================================================
 // Forward declaration needed by codegen.vl
@@ -71,10 +72,15 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     }
 
     // Build parameter type array on stack (max 32 params for now)
-    const param_count = d.params.len()
+    // P-LIVE-012: copy list local to avoid ref-chain access issues
+    const params = d.params
+    // P-LIVE-013: struct field reads lose List type; .len() would call strlen
+    const param_count = List.len(params)
     var param_types = List<u64>.new()
-    for p in d.params {
-        const pt = ctx.resolve_type_expr(&p.type_expr)
+    for pi in 0..param_count {
+        // P-LIVE-013: List.__index returns untyped i64; field access is no-op
+        const param_i = params[pi]
+        const pt = ctx.resolve_type_expr(Param.__field_get_type_expr(param_i))
         param_types.push(pt)
     }
 
@@ -95,11 +101,11 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         fn_val = LLVMAddFunction(ctx.module, d.name, fn_ty)
     }
 
-    // Set linkage
-    if d.is_pub {
-        LLVMSetLinkage(fn_val, LINKAGE_EXTERNAL)
+    // Set linkage — main is always external
+    if d.is_pub or str_eq(d.name, "main") {
+        LLVMSetLinkage(fn_val, 0)
     } else {
-        LLVMSetLinkage(fn_val, LINKAGE_INTERNAL)
+        LLVMSetLinkage(fn_val, 8)
     }
 
     // If no body, this is a declaration only
@@ -119,12 +125,15 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // Register parameters as symbols
     for i in 0..param_count {
         const param_val = LLVMGetParam(fn_val, i)
-        const param_name = d.params[i].name
+        // P-LIVE-013: use explicit field getter on untyped List element
+        const param_name = Param.__field_get_name(params[i])
         ctx.define_sym(param_name, param_val, false)
     }
 
     // Codegen function body
-    const body_result = codegen_block(ctx, &d.body_block)
+    // P-LIVE-012: copy body_block local to avoid ref-chain struct access issues
+    const body = d.body_block
+    const body_result = codegen_block(ctx, &body)
 
     // If block didn't terminate, add default return
     if not block_has_terminator(ctx) {
@@ -161,10 +170,9 @@ fn ret_ty_name(d: &FnDecl) string {
 // we create 0-param function types. The actual param passing is handled
 // at the ABI level by the linker (all params are i64 in velac1 output).
 fn make_fn_type_all_i64(ctx: &CodegenCtx, ret: u64, count: u64) u64 {
-    // SAFETY: We must pass count=0 with null pointer. Passing non-zero count
-    // with null params pointer would dereference null in LLVM's ArrayRef.
-    // Param types are uniform i64 under velac1 ABI, so this is ABI-compatible.
-    return LLVMFunctionType(ret, 0, 0, 0)
+    // Use C shim to construct function type with 'count' i64 parameters.
+    // velac1 can't construct C arrays, so the shim handles it.
+    return vela_make_fn_type_i64(ret, ctx.ty_i64, count, 0)
 }
 
 // ============================================================
@@ -174,7 +182,7 @@ fn make_fn_type_all_i64(ctx: &CodegenCtx, ret: u64, count: u64) u64 {
 fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     // Create LLVM struct type with fields mapped to LLVM types.
     // For stage2 (velac1 ABI), all fields are i64.
-    const field_count = d.fields.len()
+    const field_count = List.len(d.fields)
     if field_count == 0 { return }
 
     // Note: proper struct type creation requires LLVMStructTypeInContext
@@ -200,7 +208,10 @@ fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
 
 fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
     // Codegen each method. Methods are named Type_method.
-    for method in d.methods {
+    // P-LIVE-012: copy list local to avoid ref-chain access issues
+    const methods = d.methods
+    for mi in 0..List.len(methods) {
+        const method = methods[mi]
         codegen_fn_decl(ctx, &method)
     }
 }
@@ -212,7 +223,11 @@ fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
 // Codegen a block. Returns the value of the last expression (or 0).
 pub fn codegen_block(ctx: &mut CodegenCtx, block: &Block) u64 {
     var last_val: u64 = 0
-    for stmt in block.stmts {
+    // P-LIVE-013: struct field reads lose List type; use List.len explicitly
+    const stmts = block.stmts
+    const stmt_count = List.len(stmts)
+    for si in 0..stmt_count {
+        const stmt = stmts[si]
         last_val = codegen_stmt(ctx, &stmt)
     }
     return last_val

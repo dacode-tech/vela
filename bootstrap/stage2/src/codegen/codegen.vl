@@ -246,7 +246,12 @@ pub struct CodegenCtx {
 // Caller is responsible for calling ctx.dispose() when done.
 pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     var ctx = CodegenCtx.new(file.filename, triple)
-    for decl in file.decls {
+    // P-LIVE-012: copy list local to avoid ref-chain access issues
+    const decls = file.decls
+    // P-LIVE-013: struct field reads lose List type; .len() would call strlen
+    const n = List.len(decls)
+    for i in 0..n {
+        const decl = decls[i]
         codegen_decl(&mut ctx, &decl)
     }
     return ctx
@@ -254,7 +259,10 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
 
 // Codegen a list of declarations into an existing context.
 pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
-    for decl in decls {
+    // Use indexed loop: velac1 'for x in ref' doesn't iterate correctly (P-LIVE-012)
+    const n = decls.len()
+    for i in 0..n {
+        const decl = decls[i]
         codegen_decl(ctx, &decl)
     }
 }

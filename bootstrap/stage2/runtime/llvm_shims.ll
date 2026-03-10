@@ -1,0 +1,105 @@
+; llvm_shims.ll — C-API helper shims for velac1-compiled code
+;
+; velac1 passes all values as i64. LLVM C API functions expect typed pointers
+; and arrays. These shims bridge the gap.
+
+; External LLVM C API
+declare ptr @LLVMFunctionType(ptr %ret, ptr %params, i32 %count, i32 %vararg)
+declare ptr @LLVMBuildCall2(ptr %builder, ptr %fn_ty, ptr %callee, ptr %args, i32 %count, ptr %name)
+declare ptr @LLVMAddIncoming(ptr %phi, ptr %vals, ptr %blocks, i32 %count)
+
+; vela_make_fn_type_i64 — Create a function type where all params are the same type.
+; Args: ret_type (LLVMTypeRef), param_type (LLVMTypeRef), count, is_vararg
+; Returns: LLVMTypeRef
+define i64 @vela_make_fn_type_i64(i64 %ret, i64 %elem, i64 %count, i64 %vararg) {
+entry:
+  %ret.ptr = inttoptr i64 %ret to ptr
+  %elem.ptr = inttoptr i64 %elem to ptr
+  %n = trunc i64 %count to i32
+  %va = trunc i64 %vararg to i32
+
+  ; Allocate stack array for params (max 32)
+  %arr = alloca ptr, i32 32
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %next, %body ]
+  %cmp = icmp slt i32 %i, %n
+  br i1 %cmp, label %body, label %done
+
+body:
+  %slot = getelementptr ptr, ptr %arr, i32 %i
+  store ptr %elem.ptr, ptr %slot
+  %next = add i32 %i, 1
+  br label %loop
+
+done:
+  %result = call ptr @LLVMFunctionType(ptr %ret.ptr, ptr %arr, i32 %n, i32 %va)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}
+
+; vela_build_call — Build a call instruction from a List of args.
+; The List is { ptr data, i64 len, i64 cap }. data points to i64[] of LLVMValueRef.
+; Args: builder, fn_ty, callee, args_list_ptr (i64 ptr to List or 0), name
+; Returns: LLVMValueRef
+define i64 @vela_build_call(i64 %builder, i64 %fn_ty, i64 %callee, i64 %args_list, i64 %name) {
+entry:
+  %b = inttoptr i64 %builder to ptr
+  %ft = inttoptr i64 %fn_ty to ptr
+  %c = inttoptr i64 %callee to ptr
+  %nm = inttoptr i64 %name to ptr
+
+  ; Check if args_list is 0 (no args)
+  %has_args = icmp ne i64 %args_list, 0
+  br i1 %has_args, label %with_args, label %no_args
+
+no_args:
+  %r0 = call ptr @LLVMBuildCall2(ptr %b, ptr %ft, ptr %c, ptr null, i32 0, ptr %nm)
+  %rv0 = ptrtoint ptr %r0 to i64
+  ret i64 %rv0
+
+with_args:
+  ; args_list is a List pointer: { ptr data, i64 len, i64 cap }
+  %list_ptr = inttoptr i64 %args_list to ptr
+  %data_ptr_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 0
+  %data_ptr = load ptr, ptr %data_ptr_ptr
+  %len_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 1
+  %len = load i64, ptr %len_ptr
+  %n = trunc i64 %len to i32
+
+  ; data_ptr points to i64[] — each element is an LLVMValueRef as i64.
+  ; LLVM expects ptr[] (LLVMValueRef*). Since on 64-bit, ptr == i64 in size,
+  ; we can cast the data pointer directly.
+  %r1 = call ptr @LLVMBuildCall2(ptr %b, ptr %ft, ptr %c, ptr %data_ptr, i32 %n, ptr %nm)
+  %rv1 = ptrtoint ptr %r1 to i64
+  ret i64 %rv1
+}
+
+; vela_phi_add_incoming — Add incoming values to a PHI node.
+; Args: phi (LLVMValueRef), val1, block1, val2, block2
+; Returns: void (i64 0)
+define i64 @vela_phi_add_incoming2(i64 %phi, i64 %v1, i64 %b1, i64 %v2, i64 %b2) {
+entry:
+  %phi.ptr = inttoptr i64 %phi to ptr
+  %vals = alloca ptr, i32 2
+  %blocks = alloca ptr, i32 2
+
+  %v1p = inttoptr i64 %v1 to ptr
+  %v2p = inttoptr i64 %v2 to ptr
+  %b1p = inttoptr i64 %b1 to ptr
+  %b2p = inttoptr i64 %b2 to ptr
+
+  %vs0 = getelementptr ptr, ptr %vals, i32 0
+  store ptr %v1p, ptr %vs0
+  %vs1 = getelementptr ptr, ptr %vals, i32 1
+  store ptr %v2p, ptr %vs1
+
+  %bs0 = getelementptr ptr, ptr %blocks, i32 0
+  store ptr %b1p, ptr %bs0
+  %bs1 = getelementptr ptr, ptr %blocks, i32 1
+  store ptr %b2p, ptr %bs1
+
+  call ptr @LLVMAddIncoming(ptr %phi.ptr, ptr %vals, ptr %blocks, i32 2)
+  ret i64 0
+}

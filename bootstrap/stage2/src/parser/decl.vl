@@ -10,7 +10,7 @@ use parser { Parser }
 
 impl Parser {
     fn empty_block(self: &Parser, pos: Pos) Block {
-        return Block{ lb_pos: pos, stmts: List<Stmt>.new(), rb_pos: pos }
+        return Block{ stmts: List<Stmt>.new(), lb_pos: pos, rb_pos: pos }
     }
 
     fn empty_use_decl(self: &Parser, pos: Pos) UseDecl {

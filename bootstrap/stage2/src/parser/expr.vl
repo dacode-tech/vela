@@ -555,7 +555,7 @@ impl Parser {
             } else if self.check(TokenKind.KwReturn) {
                 var stmts = List<Stmt>.new()
                 stmts.push(self.parse_return_stmt())
-                body = Expr.Block(Block{ lb_pos: arrow_pos, stmts: stmts, rb_pos: arrow_pos })
+                body = Expr.Block(Block{ stmts: stmts, lb_pos: arrow_pos, rb_pos: arrow_pos })
                 consumed_newline = true
             } else {
                 body = self.parse_expr()

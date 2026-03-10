@@ -417,8 +417,8 @@ pub struct MatchArm {
 }
 
 pub struct Block {
-    lb_pos: Pos
     stmts: List<Stmt>
+    lb_pos: Pos
     rb_pos: Pos
 }
 

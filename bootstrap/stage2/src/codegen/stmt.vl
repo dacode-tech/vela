@@ -32,7 +32,7 @@ fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
 
 // Compare predicate
-pub const ICMP_SLT: u64 = 40
+// P-LIVE-011: module-level const i64 → 0; inline ICMP_SLT=40
 
 // ============================================================
 // codegen_stmt — main dispatch
@@ -40,20 +40,34 @@ pub const ICMP_SLT: u64 = 40
 
 pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
     match stmt {
-        Stmt.VarDecl(s) => { return codegen_var_decl(ctx, &s) }
-        Stmt.ConstDecl(s) => { return codegen_const_decl(ctx, &s) }
-        Stmt.Assign(s) => { return codegen_assign(ctx, &s) }
-        Stmt.Return(s) => { return codegen_return(ctx, &s) }
-        Stmt.Expr(s) => { return codegen_expr(ctx, &s.expr) }
-        Stmt.For(s) => { return codegen_for(ctx, &s) }
-        Stmt.Break(_) => { return codegen_break(ctx) }
-        Stmt.Continue(_) => { return codegen_continue(ctx) }
+        Stmt.VarDecl(s) => {
+            return codegen_var_decl(ctx, &s)
+        }
+        Stmt.ConstDecl(s) => {
+            return codegen_const_decl(ctx, &s)
+        }
+        Stmt.Assign(s) => {
+            return codegen_assign(ctx, &s)
+        }
+        Stmt.Return(s) => {
+            return codegen_return(ctx, &s)
+        }
+        Stmt.Expr(s) => {
+            return codegen_expr(ctx, &s.expr)
+        }
+        Stmt.For(s) => {
+            return codegen_for(ctx, &s)
+        }
+        Stmt.Break(_) => {
+            return codegen_break(ctx)
+        }
+        Stmt.Continue(_) => {
+            return codegen_continue(ctx)
+        }
         Stmt.Defer(s) => {
-            // Defer codegen requires a deferred-call stack (stage2.1)
             return 0
         }
         Stmt.Errdefer(s) => {
-            // Errdefer codegen requires error path tracking (stage2.1)
             return 0
         }
     }
@@ -124,7 +138,9 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
 // ============================================================
 
 fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
-    match s.value {
+    // P-LIVE-012: copy value local to avoid ref-chain in match
+    const ret_val = s.value
+    match ret_val {
         Option.Some(expr) => {
             const val = codegen_expr(ctx, &expr)
             LLVMBuildRet(ctx.builder, val)
@@ -197,7 +213,7 @@ fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
     // Condition: i < end
     LLVMPositionBuilderAtEnd(b, cond_bb)
     const i_val = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i")
-    const cmp = LLVMBuildICmp(b, ICMP_SLT, i_val, end_val, "cmp")
+    const cmp = LLVMBuildICmp(b, 40, i_val, end_val, "cmp")
     LLVMBuildCondBr(b, cmp, body_bb, end_bb)
 
     // Body

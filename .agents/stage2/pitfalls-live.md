@@ -162,3 +162,30 @@ Entry format:
 - **Workaround**: Inline all large numeric constants directly in function bodies. Use `var h: i64 = 0 - 3750763034362895579` instead of referencing a module-level constant. Small values (e.g., 5381) also fail at module level -- inline ALL numeric constants.
 - **Obsoleted by**: stage2 proper const evaluation (M2 checker)
 - **Source**: struggle (2 debug cycles)
+
+### P-LIVE-012: `for x in ref` and `for x in ref.field` produce zero iterations
+- **Scope**: velac1-compiled code only
+- **Discovered**: m10-self-compile, 2026-03-11
+- **Symptom**: `for decl in decls` where `decls: &List<Decl>` iterates zero times. Codegen produces no output.
+- **Root cause**: velac1's for-in loop codegen doesn't correctly handle iteration over reference types or reference field accesses. The iterator setup produces a zero-length range.
+- **Workaround**: Use indexed loops with local copies: `const n = List.len(list)` / `for i in 0..n { const item = list[i] ... }`. Always copy ref.field to a local before indexing.
+- **Obsoleted by**: stage2 proper for-in codegen (M1 parser + M4 codegen)
+- **Source**: struggle (6+ debug cycles)
+
+### P-LIVE-013: Struct field reads lose type info; `.len()` calls strlen, field access is no-op
+- **Scope**: velac1-compiled code only
+- **Discovered**: m10-self-compile, 2026-03-11
+- **Symptom**: `list.len()` returns garbage (random byte counts) when `list` was read from a struct field. Field chains like `x.field1.field2` silently return `x.field1` without reading field2.
+- **Root cause**: velac1's `__field_get_*` accessors return untyped `i64`. When calling `.len()` on this untyped value, velac1 dispatches to `@len` (which is `strlen` from string_shims.ll) instead of `@List.len`. Similarly, chained field access `x.y` where `x` is untyped is compiled as a no-op (just copies the value).
+- **Workaround**: (1) Use `List.len(list)` instead of `list.len()` for any List obtained from a struct field. (2) Use `StructName.__field_get_fieldname(value)` for chained field access. (3) Indexing (`list[i]`) works correctly via `List.__index` dispatch. (4) String `.len()` is unaffected (correctly calls strlen).
+- **Obsoleted by**: stage2 proper type inference through field access (M2 checker)
+- **Source**: struggle (10+ debug cycles, root cause of the "empty IR" and "struct literal corruption" issues)
+
+### P-LIVE-014: Cannot construct C arrays for LLVM API calls
+- **Scope**: velac1-compiled code only
+- **Discovered**: m10-self-compile, 2026-03-11
+- **Symptom**: `LLVMFunctionType` and `LLVMBuildCall2` crash with null pointer when count > 0 but args is 0.
+- **Root cause**: velac1 passes all values as i64. LLVM C API functions expect `LLVMTypeRef*` and `LLVMValueRef*` arrays. velac1 cannot construct these arrays from Vela code.
+- **Workaround**: Use LLVM IR shims (`runtime/llvm_shims.ll`) that accept i64 values or List pointers and construct the required arrays internally. `vela_make_fn_type_i64(ret, elem, count, vararg)` for function types, `vela_build_call(builder, fn_ty, callee, args_list, name)` for calls (pass List<u64> as args_list).
+- **Obsoleted by**: stage2 proper LLVM bindings with typed pointers (M4)
+- **Source**: struggle (3 build cycles)

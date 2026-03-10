@@ -46,6 +46,8 @@ fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
 fn LLVMBuildPhi(b: u64, ty: u64, name: string) u64
 fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
 fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
 fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
 fn LLVMGetInsertBlock(b: u64) u64
@@ -56,12 +58,8 @@ fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
 fn LLVMArrayType2(elem: u64, count: u64) u64
 
 // Integer compare predicates
-pub const ICMP_EQ: u64 = 32
-pub const ICMP_NE: u64 = 33
-pub const ICMP_SGT: u64 = 38
-pub const ICMP_SGE: u64 = 39
-pub const ICMP_SLT: u64 = 40
-pub const ICMP_SLE: u64 = 41
+// P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
+// ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
 
 // ============================================================
 // codegen_expr — main dispatch
@@ -183,12 +181,12 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
         TokenKind.Caret => { return LLVMBuildXor(b, lhs, rhs, "xor") }
         TokenKind.Shl => { return LLVMBuildShl(b, lhs, rhs, "shl") }
         TokenKind.Shr => { return LLVMBuildAShr(b, lhs, rhs, "shr") }
-        TokenKind.Eq => { return LLVMBuildICmp(b, ICMP_EQ, lhs, rhs, "eq") }
-        TokenKind.NotEq => { return LLVMBuildICmp(b, ICMP_NE, lhs, rhs, "ne") }
-        TokenKind.Lt => { return LLVMBuildICmp(b, ICMP_SLT, lhs, rhs, "lt") }
-        TokenKind.LtEq => { return LLVMBuildICmp(b, ICMP_SLE, lhs, rhs, "le") }
-        TokenKind.Gt => { return LLVMBuildICmp(b, ICMP_SGT, lhs, rhs, "gt") }
-        TokenKind.GtEq => { return LLVMBuildICmp(b, ICMP_SGE, lhs, rhs, "ge") }
+        TokenKind.Eq => { return LLVMBuildICmp(b, 32, lhs, rhs, "eq") }
+        TokenKind.NotEq => { return LLVMBuildICmp(b, 33, lhs, rhs, "ne") }
+        TokenKind.Lt => { return LLVMBuildICmp(b, 40, lhs, rhs, "lt") }
+        TokenKind.LtEq => { return LLVMBuildICmp(b, 41, lhs, rhs, "le") }
+        TokenKind.Gt => { return LLVMBuildICmp(b, 38, lhs, rhs, "gt") }
+        TokenKind.GtEq => { return LLVMBuildICmp(b, 39, lhs, rhs, "ge") }
         _ => {
             ctx.error("unsupported binary operator in codegen")
             return LLVMConstInt(ctx.ty_i64, 0, 0)
@@ -232,13 +230,24 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         return LLVMConstInt(ctx.ty_i64, 0, 0)
     }
 
-    // velac1 limitation: can't construct arrays of u64 values to pass as
-    // LLVM argument arrays. Must pass count=0 with null pointer to avoid
-    // null dereference in LLVM's SmallVector construction.
-    // Actual argument passing handled at ABI level (all args are i64).
-    // Full argument array construction requires C shim (planned stage2.1).
-    const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
-    return LLVMBuildCall2(ctx.builder, fn_ty, callee, 0, 0, "call")
+    // Build argument list
+    // P-LIVE-013: e.args is untyped; use List.len explicitly
+    const args = e.args
+    const arg_count = List.len(args)
+    var arg_vals = List<u64>.new()
+    for ai in 0..arg_count {
+        const arg_val = codegen_expr(ctx, &args[ai])
+        arg_vals.push(arg_val)
+    }
+
+    // Create matching function type (all i64 params, i64 return)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+
+    // Use shim to pass List-based arg array to LLVM
+    if arg_count == 0 {
+        return LLVMBuildCall2(ctx.builder, fn_ty, callee, 0, 0, "call")
+    }
+    return vela_build_call(ctx.builder, fn_ty, callee, arg_vals, "call")
 }
 
 // ============================================================
@@ -306,9 +315,11 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
 }
 
 fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
-    // Array literal — codegen elements
-    for elem in e.elems {
-        const _v = codegen_expr(ctx, &elem)
+    // Array literal -- codegen elements (P-LIVE-012: copy local)
+    const elems = e.elems
+    // P-LIVE-013: struct field reads lose List type
+    for ei in 0..List.len(elems) {
+        const _v = codegen_expr(ctx, &elems[ei])
     }
     return LLVMConstInt(ctx.ty_i64, 0, 0)
 }

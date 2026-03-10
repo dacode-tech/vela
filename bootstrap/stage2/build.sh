@@ -260,6 +260,7 @@ done
 
 EXTRA_RUNTIME_LL=(
     "${STAGE2_DIR}/runtime/token_list_shims.ll"
+    "${STAGE2_DIR}/runtime/llvm_shims.ll"
 )
 
 for ll_file in "${EXTRA_RUNTIME_LL[@]}"; do

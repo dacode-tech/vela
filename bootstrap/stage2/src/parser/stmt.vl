@@ -278,6 +278,6 @@ impl Parser {
         }
         const pos = self.cur_pos()
         self.error(pos, "expected block after '{loop_name}', got {token_name(self.cur_kind())}")
-        return Block{ lb_pos: pos, stmts: List<Stmt>.new(), rb_pos: pos }
+        return Block{ stmts: List<Stmt>.new(), lb_pos: pos, rb_pos: pos }
     }
 }
