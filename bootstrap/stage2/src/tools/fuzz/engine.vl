@@ -1,0 +1,502 @@
+// tools/fuzz/engine.vl -- Compiler-guided fuzzing framework for Vela.
+// Implements DEC-014: type-driven, annotation-aware fuzzing.
+// velac1 subset: no !, no string +, str_eq() for string ==.
+
+fn println(s: string) void
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() != b.len() { return false }
+    var i: i64 = 0
+    for i < a.len() {
+        if a.byte_at(i) != b.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+pub struct FuzzConfig {
+    max_iterations: i64
+    max_time_ms: i64
+    seed: i64
+    corpus_dir: string
+    workers: i64
+    shrink_enabled: bool
+    adversarial: bool
+}
+pub struct FuzzConstraint {
+    field_name: string
+    kind: i64
+    value_str: string
+    value_int: i64
+}
+pub struct FuzzTarget {
+    name: string
+    input_type: string
+    constraints: List<FuzzConstraint>
+}
+pub struct FuzzInput {
+    data: List<u8>
+    size: i64
+    generation: i64
+}
+pub struct FuzzResult {
+    status: i64
+    input: FuzzInput
+    message: string
+    shrunk_input: FuzzInput
+}
+pub struct FuzzCorpus {
+    entries: List<FuzzInput>
+    crash_count: i64
+    pass_count: i64
+    coverage_map_size: i64
+}
+pub struct FuzzStats {
+    total_runs: i64
+    crashes: i64
+    timeouts: i64
+    unique_crashes: i64
+    corpus_size: i64
+    coverage_pct: i64
+}
+pub fn create_fuzz_config() FuzzConfig {
+    return FuzzConfig{
+        max_iterations: 10000, max_time_ms: 60000, seed: 42,
+        corpus_dir: "", workers: 1, shrink_enabled: true, adversarial: false,
+    }
+}
+pub fn validate_fuzz_config(config: &FuzzConfig) string {
+    if config.max_iterations <= 0 { return "max_iterations must be positive" }
+    if config.max_time_ms <= 0 { return "max_time_ms must be positive" }
+    if config.workers <= 0 { return "workers must be positive" }
+    if config.workers > 64 { return "workers must not exceed 64" }
+    if config.seed < 0 { return "seed must be non-negative" }
+    return ""
+}
+pub fn constraint_kind_name(kind: i64) string {
+    if kind == 0 { return "min" }
+    if kind == 1 { return "max" }
+    if kind == 2 { return "min_len" }
+    if kind == 3 { return "max_len" }
+    if kind == 4 { return "pattern" }
+    if kind == 5 { return "one_of" }
+    return "unknown"
+}
+pub fn create_fuzz_target(name: string, input_type: string) FuzzTarget {
+    return FuzzTarget{
+        name: name, input_type: input_type,
+        constraints: List<FuzzConstraint>.new(),
+    }
+}
+pub fn add_constraint(target: &mut FuzzTarget, constraint: FuzzConstraint) {
+    target.constraints.push(constraint)
+}
+fn make_empty_input() FuzzInput {
+    return FuzzInput{ data: List<u8>.new(), size: 0, generation: 0 }
+}
+fn next_seed(s: i64) i64 {
+    var x = s
+    if x == 0 { x = 1 }
+    x = (x * 6364136223846793005) + 1442695040888963407
+    if x < 0 { x = 0 - x }
+    return x
+}
+fn copy_data(src: &List<u8>) List<u8> {
+    var out = List<u8>.new()
+    var i: i64 = 0
+    for i < src.len() {
+        out.push(src.get(i))
+        i = i + 1
+    }
+    return out
+}
+pub fn generate_input(config: &FuzzConfig, target: &FuzzTarget, seed: i64) FuzzInput {
+    var rng = seed
+    if rng == 0 { rng = config.seed }
+    if rng == 0 { rng = 1 }
+    rng = next_seed(rng)
+    var sz = (rng % 121) + 8
+    if sz < 0 { sz = 0 - sz }
+    var i: i64 = 0
+    for i < target.constraints.len() {
+        const c = target.constraints.get(i)
+        if c.kind == 3 {
+            var max_v = c.value_int
+            if max_v < 0 { max_v = 0 }
+            if sz > max_v { sz = max_v }
+        }
+        if c.kind == 2 and sz < c.value_int { sz = c.value_int }
+        i = i + 1
+    }
+    if sz < 0 { sz = 0 }
+    var data = List<u8>.new()
+    var j: i64 = 0
+    for j < sz {
+        rng = next_seed(rng)
+        var bv = rng % 256
+        if bv < 0 { bv = 0 - bv }
+        data.push(bv)
+        j = j + 1
+    }
+    return FuzzInput{ data: data, size: sz, generation: 0 }
+}
+pub fn mutate_input(input: &FuzzInput, seed: i64) FuzzInput {
+    var rng = seed
+    if rng == 0 { rng = 1 }
+    rng = next_seed(rng)
+    var strategy = rng % 4
+    if strategy < 0 { strategy = 0 - strategy }
+    var orig = copy_data(&input.data)
+    var gen = input.generation + 1
+    if strategy == 0 and orig.len() > 0 {
+        rng = next_seed(rng)
+        var pos = rng % orig.len()
+        if pos < 0 { pos = 0 - pos }
+        var result = List<u8>.new()
+        var k: i64 = 0
+        for k < orig.len() {
+            if k == pos {
+                var flipped = (orig.get(pos) + 1) % 256
+                result.push(flipped)
+            } else { result.push(orig.get(k)) }
+            k = k + 1
+        }
+        return FuzzInput{ data: result, size: result.len(), generation: gen }
+    } else if strategy == 1 {
+        rng = next_seed(rng)
+        var pos = rng % (orig.len() + 1)
+        if pos < 0 { pos = 0 - pos }
+        rng = next_seed(rng)
+        var nb = rng % 256
+        if nb < 0 { nb = 0 - nb }
+        var result = List<u8>.new()
+        var k: i64 = 0
+        for k < orig.len() {
+            if k == pos { result.push(nb) }
+            result.push(orig.get(k))
+            k = k + 1
+        }
+        if pos == orig.len() { result.push(nb) }
+        return FuzzInput{ data: result, size: result.len(), generation: gen }
+    } else if strategy == 2 and orig.len() > 1 {
+        rng = next_seed(rng)
+        var pos = rng % orig.len()
+        if pos < 0 { pos = 0 - pos }
+        var result = List<u8>.new()
+        var k: i64 = 0
+        for k < orig.len() {
+            if k != pos { result.push(orig.get(k)) }
+            k = k + 1
+        }
+        return FuzzInput{ data: result, size: result.len(), generation: gen }
+    } else if orig.len() >= 2 {
+        var half = orig.len() / 2
+        var result = List<u8>.new()
+        var k = half
+        for k < orig.len() {
+            result.push(orig.get(k))
+            k = k + 1
+        }
+        k = 0
+        for k < half {
+            result.push(orig.get(k))
+            k = k + 1
+        }
+        return FuzzInput{ data: result, size: result.len(), generation: gen }
+    }
+    return FuzzInput{ data: orig, size: orig.len(), generation: gen }
+}
+pub fn shrink_input(input: &FuzzInput, step: i64) FuzzInput {
+    if input.data.len() <= 1 {
+        return FuzzInput{ data: input.data, size: input.size, generation: input.generation }
+    }
+    var remove = step
+    if remove <= 0 { remove = input.data.len() / 2 }
+    if remove >= input.data.len() { remove = input.data.len() - 1 }
+    var new_size = input.data.len() - remove
+    if new_size < 1 { new_size = 1 }
+    var result = List<u8>.new()
+    var i: i64 = 0
+    for i < new_size {
+        result.push(input.data.get(i))
+        i = i + 1
+    }
+    return FuzzInput{ data: result, size: result.len(), generation: input.generation }
+}
+pub fn record_result(corpus: &mut FuzzCorpus, result: &FuzzResult) {
+    if result.status == 0 {
+        corpus.pass_count = corpus.pass_count + 1
+    } else if result.status == 1 or result.status == 2 {
+        corpus.crash_count = corpus.crash_count + 1
+    }
+    corpus.entries.push(result.input)
+}
+pub fn is_interesting(corpus: &FuzzCorpus, input: &FuzzInput) bool {
+    var i: i64 = 0
+    for i < corpus.entries.len() {
+        const entry = corpus.entries.get(i)
+        if entry.size == input.size and entry.data.len() == input.data.len() {
+            var same = true
+            var k: i64 = 0
+            for k < entry.data.len() {
+                if entry.data.get(k) != input.data.get(k) { same = false }
+                k = k + 1
+            }
+            if same { return false }
+        }
+        i = i + 1
+    }
+    return true
+}
+pub fn result_status_name(status: i64) string {
+    if status == 0 { return "pass" }
+    if status == 1 { return "fail" }
+    if status == 2 { return "crash" }
+    if status == 3 { return "timeout" }
+    return "unknown"
+}
+pub fn create_fuzz_corpus() FuzzCorpus {
+    return FuzzCorpus{
+        entries: List<FuzzInput>.new(), crash_count: 0,
+        pass_count: 0, coverage_map_size: 256,
+    }
+}
+pub fn apply_constraint(input: &FuzzInput, constraint: &FuzzConstraint) FuzzInput {
+    if constraint.kind == 0 or constraint.kind == 1 {
+        var cl = constraint.value_int
+        if cl < 0 { cl = 0 }
+        if cl > 255 { cl = 255 }
+        var result = List<u8>.new()
+        var i: i64 = 0
+        for i < input.data.len() {
+            var b = input.data.get(i)
+            if constraint.kind == 0 and b < cl { b = cl }
+            if constraint.kind == 1 and b > cl { b = cl }
+            result.push(b)
+            i = i + 1
+        }
+        return FuzzInput{ data: result, size: result.len(), generation: input.generation }
+    }
+    if constraint.kind == 3 and input.data.len() > constraint.value_int {
+        var result = List<u8>.new()
+        var i: i64 = 0
+        for i < constraint.value_int {
+            result.push(input.data.get(i))
+            i = i + 1
+        }
+        return FuzzInput{ data: result, size: result.len(), generation: input.generation }
+    }
+    return FuzzInput{ data: copy_data(&input.data), size: input.data.len(), generation: input.generation }
+}
+pub fn merge_corpus(a: &FuzzCorpus, b: &FuzzCorpus) FuzzCorpus {
+    var cov = a.coverage_map_size
+    if b.coverage_map_size > cov { cov = b.coverage_map_size }
+    var merged = FuzzCorpus{
+        entries: List<FuzzInput>.new(),
+        crash_count: a.crash_count + b.crash_count,
+        pass_count: a.pass_count + b.pass_count,
+        coverage_map_size: cov,
+    }
+    var i: i64 = 0
+    for i < a.entries.len() {
+        merged.entries.push(a.entries.get(i))
+        i = i + 1
+    }
+    i = 0
+    for i < b.entries.len() {
+        merged.entries.push(b.entries.get(i))
+        i = i + 1
+    }
+    return merged
+}
+pub fn format_stats(stats: &FuzzStats) string {
+    return "runs: {stats.total_runs}, crashes: {stats.crashes}, timeouts: {stats.timeouts}, unique: {stats.unique_crashes}, corpus: {stats.corpus_size}, cov: {stats.coverage_pct}%"
+}
+pub fn format_crash_report(result: &FuzzResult, target: &FuzzTarget) string {
+    const status = result_status_name(result.status)
+    var r = "=== Fuzz Crash Report ==="
+    r = "{r}\nTarget: {target.name}"
+    r = "{r}\nInput type: {target.input_type}"
+    r = "{r}\nStatus: {status}"
+    r = "{r}\nMessage: {result.message}"
+    r = "{r}\nInput size: {result.input.size} bytes"
+    r = "{r}\nGeneration: {result.input.generation}"
+    if result.shrunk_input.size > 0 {
+        r = "{r}\nShrunk size: {result.shrunk_input.size} bytes"
+    }
+    r = "{r}\nConstraints: {target.constraints.len()}"
+    r = "{r}\n=== End Report ==="
+    return r
+}
+
+// -- Tests (DEC-006) --
+
+test "create_fuzz_config defaults" {
+    const c = create_fuzz_config()
+    assert_eq(c.max_iterations, 10000)
+    assert_eq(c.max_time_ms, 60000)
+    assert_eq(c.seed, 42)
+    assert_eq(c.corpus_dir, "")
+    assert_eq(c.workers, 1)
+    assert_eq(c.shrink_enabled, true)
+}
+test "validate_fuzz_config accepts and rejects" {
+    assert_eq(validate_fuzz_config(&create_fuzz_config()), "")
+    var b = create_fuzz_config()
+    b.max_iterations = 0
+    assert_eq(validate_fuzz_config(&b), "max_iterations must be positive")
+    b = create_fuzz_config()
+    b.workers = 100
+    assert_eq(validate_fuzz_config(&b), "workers must not exceed 64")
+    b = create_fuzz_config()
+    b.seed = -1
+    assert_eq(validate_fuzz_config(&b), "seed must be non-negative")
+}
+test "constraint_kind_name all variants" {
+    assert_eq(constraint_kind_name(0), "min")
+    assert_eq(constraint_kind_name(1), "max")
+    assert_eq(constraint_kind_name(2), "min_len")
+    assert_eq(constraint_kind_name(3), "max_len")
+    assert_eq(constraint_kind_name(4), "pattern")
+    assert_eq(constraint_kind_name(5), "one_of")
+    assert_eq(constraint_kind_name(99), "unknown")
+}
+test "create_fuzz_target and add_constraint" {
+    var tgt = create_fuzz_target("parser_fuzz", "ASTNode")
+    assert_eq(tgt.name, "parser_fuzz")
+    assert_eq(tgt.input_type, "ASTNode")
+    assert_eq(tgt.constraints.len(), 0)
+    add_constraint(&mut tgt, FuzzConstraint{ field_name: "d", kind: 1, value_str: "", value_int: 100 })
+    assert_eq(tgt.constraints.len(), 1)
+}
+test "next_seed determinism" {
+    const s1 = next_seed(42)
+    const s2 = next_seed(s1)
+    assert_eq(s1 != s2, true)
+    assert_eq(next_seed(42), s1)
+}
+test "generate_input deterministic" {
+    const cfg = create_fuzz_config()
+    const tgt = create_fuzz_target("t", "bytes")
+    const a = generate_input(&cfg, &tgt, 123)
+    const b = generate_input(&cfg, &tgt, 123)
+    assert_eq(a.size, b.size)
+    assert_eq(a.size > 0, true)
+    assert_eq(a.data.len(), a.size)
+}
+test "generate_input respects constraints" {
+    const cfg = create_fuzz_config()
+    var tgt = create_fuzz_target("b", "bytes")
+    add_constraint(&mut tgt, FuzzConstraint{ field_name: "d", kind: 3, value_str: "", value_int: 16 })
+    assert_eq(generate_input(&cfg, &tgt, 999).size <= 16, true)
+    var tgt2 = create_fuzz_target("b2", "bytes")
+    add_constraint(&mut tgt2, FuzzConstraint{ field_name: "d", kind: 2, value_str: "", value_int: 64 })
+    assert_eq(generate_input(&cfg, &tgt2, 7).size >= 64, true)
+}
+test "mutate_input increments generation" {
+    var d = List<u8>.new()
+    d.push(10)
+    d.push(20)
+    d.push(30)
+    const m = mutate_input(&FuzzInput{ data: d, size: 3, generation: 5 }, 1)
+    assert_eq(m.generation, 6)
+    assert_eq(m.data.len() > 0, true)
+}
+test "shrink_input reduces and respects minimum" {
+    var d = List<u8>.new()
+    var x: i64 = 0
+    for x < 6 {
+        d.push(x + 1)
+        x = x + 1
+    }
+    const inp = FuzzInput{ data: d, size: 6, generation: 2 }
+    assert_eq(shrink_input(&inp, 0).size, 3)
+    assert_eq(shrink_input(&inp, 2).size, 4)
+    var s = List<u8>.new()
+    s.push(99)
+    assert_eq(shrink_input(&FuzzInput{ data: s, size: 1, generation: 0 }, 5).size, 1)
+}
+test "result_status_name all variants" {
+    assert_eq(result_status_name(0), "pass")
+    assert_eq(result_status_name(1), "fail")
+    assert_eq(result_status_name(2), "crash")
+    assert_eq(result_status_name(3), "timeout")
+    assert_eq(result_status_name(42), "unknown")
+}
+test "corpus record_result tracking" {
+    var corpus = create_fuzz_corpus()
+    assert_eq(corpus.entries.len(), 0)
+    assert_eq(corpus.coverage_map_size, 256)
+    var d1 = List<u8>.new()
+    d1.push(1)
+    const pr = FuzzResult{ status: 0, input: FuzzInput{ data: d1, size: 1, generation: 0 }, message: "", shrunk_input: make_empty_input() }
+    record_result(&mut corpus, &pr)
+    assert_eq(corpus.pass_count, 1)
+    var d2 = List<u8>.new()
+    d2.push(0)
+    const cr = FuzzResult{ status: 2, input: FuzzInput{ data: d2, size: 1, generation: 0 }, message: "seg", shrunk_input: make_empty_input() }
+    record_result(&mut corpus, &cr)
+    assert_eq(corpus.crash_count, 1)
+    assert_eq(corpus.entries.len(), 2)
+}
+test "is_interesting dedup" {
+    var corpus = create_fuzz_corpus()
+    var d1 = List<u8>.new()
+    d1.push(42)
+    const inp = FuzzInput{ data: d1, size: 1, generation: 0 }
+    assert_eq(is_interesting(&corpus, &inp), true)
+    record_result(&mut corpus, &FuzzResult{ status: 0, input: inp, message: "", shrunk_input: make_empty_input() })
+    var d2 = List<u8>.new()
+    d2.push(42)
+    assert_eq(is_interesting(&corpus, &FuzzInput{ data: d2, size: 1, generation: 0 }), false)
+}
+test "apply_constraint clamp and truncate" {
+    var d = List<u8>.new()
+    d.push(5)
+    d.push(50)
+    d.push(200)
+    const inp = FuzzInput{ data: d, size: 3, generation: 0 }
+    const r1 = apply_constraint(&inp, &FuzzConstraint{ field_name: "v", kind: 0, value_str: "", value_int: 32 })
+    assert_eq(r1.data.get(0), 32)
+    assert_eq(r1.data.get(1), 50)
+    const r2 = apply_constraint(&inp, &FuzzConstraint{ field_name: "v", kind: 1, value_str: "", value_int: 100 })
+    assert_eq(r2.data.get(2), 100)
+    var big = List<u8>.new()
+    var x: i64 = 0
+    for x < 5 {
+        big.push(x + 1)
+        x = x + 1
+    }
+    const r3 = apply_constraint(&FuzzInput{ data: big, size: 5, generation: 0 }, &FuzzConstraint{ field_name: "d", kind: 3, value_str: "", value_int: 3 })
+    assert_eq(r3.size, 3)
+}
+test "merge_corpus combines" {
+    var ca = create_fuzz_corpus()
+    var cb = create_fuzz_corpus()
+    var d1 = List<u8>.new()
+    d1.push(1)
+    record_result(&mut ca, &FuzzResult{ status: 0, input: FuzzInput{ data: d1, size: 1, generation: 0 }, message: "", shrunk_input: make_empty_input() })
+    var d2 = List<u8>.new()
+    d2.push(2)
+    record_result(&mut cb, &FuzzResult{ status: 2, input: FuzzInput{ data: d2, size: 1, generation: 0 }, message: "x", shrunk_input: make_empty_input() })
+    const m = merge_corpus(&ca, &cb)
+    assert_eq(m.entries.len(), 2)
+    assert_eq(m.pass_count, 1)
+    assert_eq(m.crash_count, 1)
+}
+test "format_stats output" {
+    const s = FuzzStats{
+        total_runs: 5000, crashes: 3, timeouts: 1,
+        unique_crashes: 2, corpus_size: 150, coverage_pct: 72,
+    }
+    assert_eq(format_stats(&s), "runs: 5000, crashes: 3, timeouts: 1, unique: 2, corpus: 150, cov: 72%")
+}
+test "format_crash_report output" {
+    var tgt = create_fuzz_target("lex", "Tokens")
+    var d = List<u8>.new()
+    d.push(255)
+    var sd = List<u8>.new()
+    sd.push(1)
+    const res = FuzzResult{ status: 2, input: FuzzInput{ data: d, size: 1, generation: 3 }, message: "null", shrunk_input: FuzzInput{ data: sd, size: 1, generation: 3 } }
+    assert_eq(format_crash_report(&res, &tgt).len() > 50, true)
+}

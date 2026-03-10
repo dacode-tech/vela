@@ -159,6 +159,9 @@ STAGE2_SOURCES=(
     "lsp/server"
     "tools/doc/generator"
     "debug/debug_info"
+    "tools/fuzz/engine"
+    "tools/bench/harness"
+    "tools/build/kconfig"
     "main"
 )
 
