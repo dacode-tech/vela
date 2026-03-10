@@ -232,7 +232,7 @@
 - [x] `m9-embedded` — stdlib/embedded/ — HAL abstractions for STM32, etc. (DEC-043 ref) + tests `[opus]`
 
 ### Gate
-- [ ] `m9-gate` — All stdlib modules pass tests; API consistency verified; perf within 2× of C/Go refs
+- [x] `m9-gate` — All stdlib modules pass tests; API consistency verified; perf within 2× of C/Go refs
 
 ## M10 — Self-Host & Verify
 
