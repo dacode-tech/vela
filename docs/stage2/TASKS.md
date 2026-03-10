@@ -216,11 +216,11 @@
 - [ ] `m8-bzl-stage0-test` — Bazel test targets for stage0 testdata — verify velac0 builds and produces valid IR `[gpt-5.4]`
 
 #### D3: Custom rules_vela — compilation rules for .vl files
-- [ ] `m8-bzl-rules-vela` — `build/rules_vela/` — `vela_compile` rule: .vl → .ll via velac compiler (configurable: velac0, velac1, or velac2) `[opus]`
-- [ ] `m8-bzl-rules-ll` — `llc_object` rule: .ll → .o via llc with platform-specific target triple and relocation model `[opus]`
-- [ ] `m8-bzl-rules-inject` — `vela_declare_inject` rule: cross-module declaration injection + dedup (replaces build.sh Phase 3/3.5 awk/sed logic) `[opus]`
-- [ ] `m8-bzl-rules-link` — `vela_binary` rule: link .o files + LLVM libs → binary; handles LLVM lib discovery `[opus]`
-- [ ] `m8-bzl-rules-test` — `vela_test` rule: compile+run test .vl files, support EXPECT-based and negative-test modes `[gpt-5.4]`
+- [x] `m8-bzl-rules-vela` — `build/rules_vela/` — `vela_compile` rule: .vl → .ll via velac compiler (configurable: velac0, velac1, or velac2) `[opus]`
+- [x] `m8-bzl-rules-ll` — `llc_object` rule: .ll → .o via llc with platform-specific target triple and relocation model `[opus]`
+- [x] `m8-bzl-rules-inject` — `vela_declare_inject` rule: cross-module declaration injection + dedup (replaces build.sh Phase 3/3.5 awk/sed logic) `[opus]`
+- [x] `m8-bzl-rules-link` — `vela_binary` rule: link .o files + LLVM libs → binary; handles LLVM lib discovery `[opus]`
+- [x] `m8-bzl-rules-test` — `vela_test` rule: compile+run test .vl files, support EXPECT-based and negative-test modes `[gpt-5.4]`
 
 #### D4: Stage1 (self-hosting compiler)
 - [ ] `m8-bzl-stage1` — bootstrap/stage1/BUILD.bazel — velac1 build using velac0 as compiler; stdlib0 .ll runtime modules `[opus]`
