@@ -1,0 +1,342 @@
+// stdlib/encoding/hex.vl -- Hexadecimal encoding and decoding utilities
+//
+// Provides lowercase/uppercase hex encoding, decoding, validation,
+// and a hex dump formatter. All public functions use the hex_ prefix.
+
+fn println(s: string) void
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) { return false }
+    }
+    return true
+}
+
+// Convert a byte value (0-126) to a single-character string.
+// Returns "." for values outside the printable ASCII range.
+fn hex_chr(val: i64) string {
+    const lo = " !"
+    const hi = r"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    if val == 0 { return "" }
+    if val == 9 { return "\t" }
+    if val == 10 { return "\n" }
+    if val == 13 { return "\r" }
+    if val == 32 { return lo.slice(0, 1) }
+    if val == 33 { return lo.slice(1, 2) }
+    if val == 34 {
+        const qr = r"""
+"
+"""
+        return qr.slice(1, 2)
+    }
+    if val >= 35 {
+        if val <= 126 {
+            return hi.slice(val - 35, val - 35 + 1)
+        }
+    }
+    return "."
+}
+
+// Convert a hex character byte to its nibble value (0-15), or -1 on error
+fn hex_nibble_val(b: i64) i64 {
+    // '0'-'9' (ASCII 48-57)
+    if b >= 48 {
+        if b <= 57 { return b - 48 }
+    }
+    // 'A'-'F' (ASCII 65-70)
+    if b >= 65 {
+        if b <= 70 { return b - 65 + 10 }
+    }
+    // 'a'-'f' (ASCII 97-102)
+    if b >= 97 {
+        if b <= 102 { return b - 97 + 10 }
+    }
+    return 0 - 1
+}
+
+// Check whether a byte is printable ASCII (32-126)
+fn hex_is_print(b: i64) bool {
+    if b >= 32 {
+        if b <= 126 { return true }
+    }
+    return false
+}
+
+// Format an i64 as a zero-padded hex string of the given width
+fn hex_fmt_offset(val: i64, width: i64) string {
+    const hex_lo = "0123456789abcdef"
+    if val == 0 {
+        var zeros = ""
+        for i in 0..width {
+            zeros = "{zeros}0"
+        }
+        return zeros
+    }
+    var result = ""
+    var v = val
+    for v > 0 {
+        const nibble = v & 15
+        const ch = hex_lo.slice(nibble, nibble + 1)
+        result = "{ch}{result}"
+        v = v >> 4
+    }
+    for result.len() < width {
+        result = "0{result}"
+    }
+    return result
+}
+
+// --- Public API ---
+
+// Encode a string as lowercase hexadecimal
+pub fn hex_encode(input: string) string {
+    const hex_chars = "0123456789abcdef"
+    var result = ""
+    for i in 0..input.len() {
+        const b = input.byte_at(i)
+        const hi_nibble = b >> 4
+        const lo_nibble = b & 15
+        const hi_ch = hex_chars.slice(hi_nibble, hi_nibble + 1)
+        const lo_ch = hex_chars.slice(lo_nibble, lo_nibble + 1)
+        result = "{result}{hi_ch}{lo_ch}"
+    }
+    return result
+}
+
+// Encode a string as uppercase hexadecimal
+pub fn hex_encode_upper(input: string) string {
+    const hex_chars = "0123456789ABCDEF"
+    var result = ""
+    for i in 0..input.len() {
+        const b = input.byte_at(i)
+        const hi_nibble = b >> 4
+        const lo_nibble = b & 15
+        const hi_ch = hex_chars.slice(hi_nibble, hi_nibble + 1)
+        const lo_ch = hex_chars.slice(lo_nibble, lo_nibble + 1)
+        result = "{result}{hi_ch}{lo_ch}"
+    }
+    return result
+}
+
+// Decode a hexadecimal string back to the original bytes.
+// Returns "" if the input has odd length or contains invalid characters.
+pub fn hex_decode(input: string) string {
+    const len = input.len()
+    if len == 0 { return "" }
+    if len % 2 != 0 { return "" }
+
+    var result = ""
+    const pairs = len / 2
+    for p in 0..pairs {
+        const i = p * 2
+        const hi = hex_nibble_val(input.byte_at(i))
+        const lo = hex_nibble_val(input.byte_at(i + 1))
+        if hi < 0 { return "" }
+        if lo < 0 { return "" }
+        const byte_val = (hi << 4) | lo
+        const ch = hex_chr(byte_val)
+        result = "{result}{ch}"
+    }
+    return result
+}
+
+// Check whether a string is valid hexadecimal (even length, all hex chars)
+pub fn hex_is_valid(input: string) bool {
+    const len = input.len()
+    if len % 2 != 0 { return false }
+    for i in 0..len {
+        if hex_nibble_val(input.byte_at(i)) < 0 {
+            return false
+        }
+    }
+    return true
+}
+
+// Convert a single byte value (0-255) to a 2-character lowercase hex string
+pub fn hex_byte_to_hex(b: i64) string {
+    const hex_chars = "0123456789abcdef"
+    const hi_nibble = b >> 4
+    const lo_nibble = b & 15
+    const hi_ch = hex_chars.slice(hi_nibble, hi_nibble + 1)
+    const lo_ch = hex_chars.slice(lo_nibble, lo_nibble + 1)
+    return "{hi_ch}{lo_ch}"
+}
+
+// Convert a 2-character hex string to a byte value (0-255).
+// Returns -1 on invalid input.
+pub fn hex_hex_to_byte(h: string) i64 {
+    if h.len() != 2 { return 0 - 1 }
+    const hi = hex_nibble_val(h.byte_at(0))
+    const lo = hex_nibble_val(h.byte_at(1))
+    if hi < 0 { return 0 - 1 }
+    if lo < 0 { return 0 - 1 }
+    return (hi << 4) | lo
+}
+
+// Calculate the hex-encoded length for a given input byte count
+pub fn hex_encoded_length(input_len: i64) i64 {
+    return input_len * 2
+}
+
+// Format input as a hex dump with the given number of bytes per line.
+// Each line shows: 8-digit offset, space-separated hex bytes, ASCII column.
+pub fn hex_dump(input: string, bytes_per_line: i64) string {
+    const len = input.len()
+    if len == 0 { return "" }
+    if bytes_per_line <= 0 { return "" }
+
+    var result = ""
+    var offset: i64 = 0
+
+    for offset < len {
+        const off_str = hex_fmt_offset(offset, 8)
+        var hex_part = ""
+        var ascii_part = ""
+
+        var col: i64 = 0
+        for col < bytes_per_line {
+            if offset + col < len {
+                const b = input.byte_at(offset + col)
+                const hx = hex_byte_to_hex(b)
+                if col > 0 {
+                    hex_part = "{hex_part} {hx}"
+                } else {
+                    hex_part = hx
+                }
+                if hex_is_print(b) {
+                    const ch = hex_chr(b)
+                    ascii_part = "{ascii_part}{ch}"
+                } else {
+                    ascii_part = "{ascii_part}."
+                }
+            } else {
+                // Pad missing bytes with spaces
+                if col > 0 {
+                    hex_part = "{hex_part}   "
+                } else {
+                    hex_part = "  "
+                }
+                ascii_part = "{ascii_part} "
+            }
+            col = col + 1
+        }
+
+        const line = "{off_str}  {hex_part}  |{ascii_part}|"
+        if offset > 0 {
+            result = "{result}\n{line}"
+        } else {
+            result = line
+        }
+        offset = offset + bytes_per_line
+    }
+
+    return result
+}
+
+// --- Tests ---
+
+test "hex_encode empty string" {
+    assert(str_eq(hex_encode(""), ""))
+}
+
+test "hex_encode Hello" {
+    assert(str_eq(hex_encode("Hello"), "48656c6c6f"))
+}
+
+test "hex_encode single byte" {
+    assert(str_eq(hex_encode("A"), "41"))
+    assert(str_eq(hex_encode("0"), "30"))
+}
+
+test "hex_encode_upper Hello" {
+    assert(str_eq(hex_encode_upper("Hello"), "48656C6C6F"))
+}
+
+test "hex_decode empty string" {
+    assert(str_eq(hex_decode(""), ""))
+}
+
+test "hex_decode Hello" {
+    assert(str_eq(hex_decode("48656c6c6f"), "Hello"))
+}
+
+test "hex_decode mixed case" {
+    assert(str_eq(hex_decode("48656C6C6F"), "Hello"))
+}
+
+test "hex_decode odd length returns empty" {
+    assert(str_eq(hex_decode("abc"), ""))
+}
+
+test "hex_decode invalid chars returns empty" {
+    assert(str_eq(hex_decode("gg"), ""))
+    assert(str_eq(hex_decode("zz"), ""))
+}
+
+test "hex_is_valid with valid inputs" {
+    assert(hex_is_valid("48656c6c6f"))
+    assert(hex_is_valid("ABCDEF"))
+    assert(hex_is_valid("0123456789abcdef"))
+}
+
+test "hex_is_valid rejects invalid inputs" {
+    assert(hex_is_valid("abc") == false)
+    assert(hex_is_valid("gg") == false)
+    assert(hex_is_valid("z") == false)
+}
+
+test "hex_byte_to_hex edge cases" {
+    assert(str_eq(hex_byte_to_hex(0), "00"))
+    assert(str_eq(hex_byte_to_hex(15), "0f"))
+    assert(str_eq(hex_byte_to_hex(16), "10"))
+    assert(str_eq(hex_byte_to_hex(255), "ff"))
+    assert(str_eq(hex_byte_to_hex(65), "41"))
+}
+
+test "hex_hex_to_byte valid conversions" {
+    assert_eq(hex_hex_to_byte("00"), 0)
+    assert_eq(hex_hex_to_byte("ff"), 255)
+    assert_eq(hex_hex_to_byte("FF"), 255)
+    assert_eq(hex_hex_to_byte("41"), 65)
+    assert_eq(hex_hex_to_byte("0a"), 10)
+}
+
+test "hex_hex_to_byte invalid input" {
+    const neg = 0 - 1
+    assert_eq(hex_hex_to_byte(""), neg)
+    assert_eq(hex_hex_to_byte("g"), neg)
+    assert_eq(hex_hex_to_byte("gg"), neg)
+}
+
+test "hex_encoded_length calculations" {
+    assert_eq(hex_encoded_length(0), 0)
+    assert_eq(hex_encoded_length(1), 2)
+    assert_eq(hex_encoded_length(5), 10)
+    assert_eq(hex_encoded_length(16), 32)
+}
+
+test "hex_roundtrip preserves data" {
+    assert(str_eq(hex_decode(hex_encode("test")), "test"))
+    assert(str_eq(hex_decode(hex_encode("Hello")), "Hello"))
+    assert(str_eq(hex_decode(hex_encode("abc123")), "abc123"))
+}
+
+test "hex_dump empty returns empty" {
+    assert(str_eq(hex_dump("", 16), ""))
+}
+
+test "hex_dump single line" {
+    const dump = hex_dump("AB", 16)
+    // Starts with 8-digit hex offset
+    assert(str_eq(dump.slice(0, 8), "00000000"))
+    // Contains hex for A=41 and B=42
+    assert(dump.len() > 10)
+}
+
+test "hex_dump multiline" {
+    const dump = hex_dump("ABCD", 2)
+    // Two lines: first 2 bytes, then next 2 bytes
+    // Second line starts with offset 00000002
+    assert(dump.len() > 20)
+}

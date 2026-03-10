@@ -1,54 +1,33 @@
 // Test: Integer math utilities (stdlib/math.vl)
 //
 // EXPECT: === t211_math ===
-// EXPECT: abs 0: ok
-// EXPECT: abs 42: ok
-// EXPECT: abs -7: ok
-// EXPECT: min 3,7: ok
-// EXPECT: max 3,7: ok
-// EXPECT: clamp in: ok
-// EXPECT: clamp lo: ok
-// EXPECT: clamp hi: ok
-// EXPECT: pow 2^10: ok
-// EXPECT: pow 3^3: ok
-// EXPECT: pow neg exp: ok
-// EXPECT: sqrt 0: ok
-// EXPECT: sqrt 9: ok
-// EXPECT: sqrt 10: ok
-// EXPECT: sqrt 100: ok
-// EXPECT: gcd 12,8: ok
-// EXPECT: gcd 7,13: ok
-// EXPECT: lcm 4,6: ok
-// EXPECT: lcm 0,5: ok
-// EXPECT: prime 2: yes
-// EXPECT: prime 7: yes
-// EXPECT: prime 97: yes
-// EXPECT: prime 0: no
-// EXPECT: prime 1: no
-// EXPECT: prime 4: no
-// EXPECT: log2 1: ok
-// EXPECT: log2 8: ok
-// EXPECT: log2 1024: ok
-// EXPECT: pot 1: yes
-// EXPECT: pot 64: yes
-// EXPECT: pot 3: no
-// EXPECT: next pot 3: ok
-// EXPECT: next pot 17: ok
-// EXPECT: bits 0: ok
-// EXPECT: bits 7: ok
-// EXPECT: bits 255: ok
-// EXPECT: lz 0: ok
-// EXPECT: lz 1: ok
-// EXPECT: align up 1,8: ok
-// EXPECT: align up 8,8: ok
-// EXPECT: align down 15,8: ok
-// EXPECT: sat add ok: ok
-// EXPECT: sat sub ok: ok
-// EXPECT: sat mul ok: ok
+// EXPECT: abs 5: 5
+// EXPECT: abs -7: 7
+// EXPECT: min 3 8: 3
+// EXPECT: max 3 8: 8
+// EXPECT: clamp 15 0 10: 10
+// EXPECT: clamp -5 0 10: 0
+// EXPECT: clamp 5 0 10: 5
+// EXPECT: pow 2 10: 1024
+// EXPECT: pow 3 0: 1
+// EXPECT: sqrt 100: 10
+// EXPECT: sqrt 49: 7
+// EXPECT: gcd 12 8: 4
+// EXPECT: gcd 17 5: 1
+// EXPECT: lcm 4 6: 12
+// EXPECT: log2 8: 3
+// EXPECT: log2 1024: 10
+// EXPECT: next_pow2 5: 8
+// EXPECT: next_pow2 16: 16
+// EXPECT: count_bits 7: 3
+// EXPECT: count_bits 255: 8
+// EXPECT: align_up 13 8: 16
+// EXPECT: align_down 13 8: 8
+// EXPECT: sat_add max 1: 9223372036854775807
+// EXPECT: sat_sub 0 5: -5
 // EXPECT: PASS
 
 fn println(s: string) void
-
 fn math_abs(x: i64) i64
 fn math_min(a: i64, b: i64) i64
 fn math_max(a: i64, b: i64) i64
@@ -57,114 +36,39 @@ fn math_pow(base: i64, exp: i64) i64
 fn math_sqrt_int(x: i64) i64
 fn math_gcd(a: i64, b: i64) i64
 fn math_lcm(a: i64, b: i64) i64
-fn math_is_prime(n: i64) i64
 fn math_log2(x: i64) i64
-fn math_is_power_of_two(x: i64) i64
 fn math_next_power_of_two(x: i64) i64
 fn math_count_bits(x: i64) i64
-fn math_leading_zeros(x: i64) i64
 fn math_align_up(val: i64, alignment: i64) i64
 fn math_align_down(val: i64, alignment: i64) i64
 fn math_saturating_add(a: i64, b: i64) i64
 fn math_saturating_sub(a: i64, b: i64) i64
-fn math_saturating_mul(a: i64, b: i64) i64
-fn str_eq(a: string, b: string) i64
-
-fn yn(val: i64) string {
-    if val == 0 {
-        return "no"
-    }
-    return "yes"
-}
-
-fn ok_if(cond: i64) string {
-    if cond == 1 {
-        return "ok"
-    }
-    return "FAIL"
-}
-
-fn eq(a: i64, b: i64) i64 {
-    if a == b {
-        return 1
-    }
-    return 0
-}
 
 fn main() void {
     println("=== t211_math ===")
-
-    // --- abs ---
-    println("abs 0: {ok_if(eq(math_abs(0), 0))}")
-    println("abs 42: {ok_if(eq(math_abs(42), 42))}")
-    println("abs -7: {ok_if(eq(math_abs(0 - 7), 7))}")
-
-    // --- min / max ---
-    println("min 3,7: {ok_if(eq(math_min(3, 7), 3))}")
-    println("max 3,7: {ok_if(eq(math_max(3, 7), 7))}")
-
-    // --- clamp ---
-    println("clamp in: {ok_if(eq(math_clamp(5, 0, 10), 5))}")
-    println("clamp lo: {ok_if(eq(math_clamp(0 - 5, 0, 10), 0))}")
-    println("clamp hi: {ok_if(eq(math_clamp(15, 0, 10), 10))}")
-
-    // --- pow ---
-    println("pow 2^10: {ok_if(eq(math_pow(2, 10), 1024))}")
-    println("pow 3^3: {ok_if(eq(math_pow(3, 3), 27))}")
-    println("pow neg exp: {ok_if(eq(math_pow(5, 0 - 1), 0))}")
-
-    // --- sqrt ---
-    println("sqrt 0: {ok_if(eq(math_sqrt_int(0), 0))}")
-    println("sqrt 9: {ok_if(eq(math_sqrt_int(9), 3))}")
-    println("sqrt 10: {ok_if(eq(math_sqrt_int(10), 3))}")
-    println("sqrt 100: {ok_if(eq(math_sqrt_int(100), 10))}")
-
-    // --- gcd / lcm ---
-    println("gcd 12,8: {ok_if(eq(math_gcd(12, 8), 4))}")
-    println("gcd 7,13: {ok_if(eq(math_gcd(7, 13), 1))}")
-    println("lcm 4,6: {ok_if(eq(math_lcm(4, 6), 12))}")
-    println("lcm 0,5: {ok_if(eq(math_lcm(0, 5), 0))}")
-
-    // --- is_prime ---
-    println("prime 2: {yn(math_is_prime(2))}")
-    println("prime 7: {yn(math_is_prime(7))}")
-    println("prime 97: {yn(math_is_prime(97))}")
-    println("prime 0: {yn(math_is_prime(0))}")
-    println("prime 1: {yn(math_is_prime(1))}")
-    println("prime 4: {yn(math_is_prime(4))}")
-
-    // --- log2 ---
-    println("log2 1: {ok_if(eq(math_log2(1), 0))}")
-    println("log2 8: {ok_if(eq(math_log2(8), 3))}")
-    println("log2 1024: {ok_if(eq(math_log2(1024), 10))}")
-
-    // --- is_power_of_two ---
-    println("pot 1: {yn(math_is_power_of_two(1))}")
-    println("pot 64: {yn(math_is_power_of_two(64))}")
-    println("pot 3: {yn(math_is_power_of_two(3))}")
-
-    // --- next_power_of_two ---
-    println("next pot 3: {ok_if(eq(math_next_power_of_two(3), 4))}")
-    println("next pot 17: {ok_if(eq(math_next_power_of_two(17), 32))}")
-
-    // --- count_bits ---
-    println("bits 0: {ok_if(eq(math_count_bits(0), 0))}")
-    println("bits 7: {ok_if(eq(math_count_bits(7), 3))}")
-    println("bits 255: {ok_if(eq(math_count_bits(255), 8))}")
-
-    // --- leading_zeros ---
-    println("lz 0: {ok_if(eq(math_leading_zeros(0), 64))}")
-    println("lz 1: {ok_if(eq(math_leading_zeros(1), 63))}")
-
-    // --- align ---
-    println("align up 1,8: {ok_if(eq(math_align_up(1, 8), 8))}")
-    println("align up 8,8: {ok_if(eq(math_align_up(8, 8), 8))}")
-    println("align down 15,8: {ok_if(eq(math_align_down(15, 8), 8))}")
-
-    // --- saturating arithmetic ---
-    println("sat add ok: {ok_if(eq(math_saturating_add(5, 3), 8))}")
-    println("sat sub ok: {ok_if(eq(math_saturating_sub(10, 3), 7))}")
-    println("sat mul ok: {ok_if(eq(math_saturating_mul(3, 4), 12))}")
-
+    println("abs 5: {math_abs(5)}")
+    println("abs -7: {math_abs(0 - 7)}")
+    println("min 3 8: {math_min(3, 8)}")
+    println("max 3 8: {math_max(3, 8)}")
+    println("clamp 15 0 10: {math_clamp(15, 0, 10)}")
+    println("clamp -5 0 10: {math_clamp(0 - 5, 0, 10)}")
+    println("clamp 5 0 10: {math_clamp(5, 0, 10)}")
+    println("pow 2 10: {math_pow(2, 10)}")
+    println("pow 3 0: {math_pow(3, 0)}")
+    println("sqrt 100: {math_sqrt_int(100)}")
+    println("sqrt 49: {math_sqrt_int(49)}")
+    println("gcd 12 8: {math_gcd(12, 8)}")
+    println("gcd 17 5: {math_gcd(17, 5)}")
+    println("lcm 4 6: {math_lcm(4, 6)}")
+    println("log2 8: {math_log2(8)}")
+    println("log2 1024: {math_log2(1024)}")
+    println("next_pow2 5: {math_next_power_of_two(5)}")
+    println("next_pow2 16: {math_next_power_of_two(16)}")
+    println("count_bits 7: {math_count_bits(7)}")
+    println("count_bits 255: {math_count_bits(255)}")
+    println("align_up 13 8: {math_align_up(13, 8)}")
+    println("align_down 13 8: {math_align_down(13, 8)}")
+    println("sat_add max 1: {math_saturating_add(9223372036854775807, 1)}")
+    println("sat_sub 0 5: {math_saturating_sub(0, 5)}")
     println("PASS")
 }

@@ -1,0 +1,51 @@
+// Test: Hash functions (stdlib/hash.vl)
+//
+// EXPECT: === t212_hash ===
+// EXPECT: fnv empty: consistent
+// EXPECT: fnv hello neq world: yes
+// EXPECT: djb2 hello neq world: yes
+// EXPECT: combine: consistent
+// EXPECT: PASS
+
+fn println(s: string) void
+fn hash_fnv1a(data: string) i64
+fn hash_djb2(data: string) i64
+fn hash_combine(a: i64, b: i64) i64
+
+fn main() void {
+    println("=== t212_hash ===")
+
+    const h1 = hash_fnv1a("")
+    const h2 = hash_fnv1a("")
+    if h1 == h2 {
+        println("fnv empty: consistent")
+    } else {
+        println("fnv empty: INCONSISTENT")
+    }
+
+    const ha = hash_fnv1a("hello")
+    const hb = hash_fnv1a("world")
+    if ha == hb {
+        println("fnv hello neq world: no")
+    } else {
+        println("fnv hello neq world: yes")
+    }
+
+    const da = hash_djb2("hello")
+    const db = hash_djb2("world")
+    if da == db {
+        println("djb2 hello neq world: no")
+    } else {
+        println("djb2 hello neq world: yes")
+    }
+
+    const c1 = hash_combine(42, 99)
+    const c2 = hash_combine(42, 99)
+    if c1 == c2 {
+        println("combine: consistent")
+    } else {
+        println("combine: INCONSISTENT")
+    }
+
+    println("PASS")
+}

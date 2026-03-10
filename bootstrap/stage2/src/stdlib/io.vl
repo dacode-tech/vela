@@ -1,0 +1,455 @@
+// stdlib/io.vl -- I/O interfaces, readers, and writers for Vela stdlib
+// Provides buffered reading/writing, byte stream management, and format
+// utilities. All public functions use the io_ prefix for codebase uniqueness.
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+
+// ---------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------
+
+pub struct IoConfig {
+    buffer_size: i64
+    flush_on_newline: bool
+    timeout_ms: i64
+}
+
+pub struct ByteBuffer {
+    data: List<i64>
+    position: i64
+    capacity: i64
+}
+
+pub struct LineReader {
+    buffer: ByteBuffer
+    line_count: i64
+    eof: bool
+}
+
+pub struct WriteStats {
+    bytes_written: i64
+    flush_count: i64
+    error_count: i64
+}
+
+pub struct IoError {
+    code: i64
+    message: string
+}
+
+pub struct IoResult {
+    success: bool
+    bytes_count: i64
+    error: IoError
+}
+
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
+
+pub fn io_default_config() IoConfig {
+    return IoConfig{
+        buffer_size: 4096,
+        flush_on_newline: true,
+        timeout_ms: 30000,
+    }
+}
+
+pub fn io_create_config(buf_size: i64, timeout: i64) IoConfig {
+    var size = buf_size
+    if size < 64 {
+        size = 64
+    }
+    var t = timeout
+    if t < 0 {
+        t = 0
+    }
+    return IoConfig{
+        buffer_size: size,
+        flush_on_newline: false,
+        timeout_ms: t,
+    }
+}
+
+pub fn io_validate_config(config: &IoConfig) bool {
+    if config.buffer_size < 1 {
+        return false
+    }
+    if config.timeout_ms < 0 {
+        return false
+    }
+    return true
+}
+
+pub fn io_config_describe(config: &IoConfig) string {
+    var flush_str = "false"
+    if config.flush_on_newline {
+        flush_str = "true"
+    }
+    return "IoConfig(buffer_size={config.buffer_size}, flush={flush_str}, timeout_ms={config.timeout_ms})"
+}
+
+// ---------------------------------------------------------------------------
+// ByteBuffer operations
+// ---------------------------------------------------------------------------
+
+pub fn io_buffer_create(capacity: i64) ByteBuffer {
+    var cap = capacity
+    if cap < 1 {
+        cap = 1
+    }
+    return ByteBuffer{
+        data: List<i64>.new(),
+        position: 0,
+        capacity: cap,
+    }
+}
+
+pub fn io_buffer_write_byte(buf: &mut ByteBuffer, b: i64) bool {
+    if buf.data.len() >= buf.capacity {
+        return false
+    }
+    buf.data.push(b)
+    return true
+}
+
+pub fn io_buffer_read_byte(buf: &mut ByteBuffer) i64 {
+    if buf.position >= buf.data.len() {
+        return 0 - 1
+    }
+    const val = buf.data[buf.position]
+    buf.position = buf.position + 1
+    return val
+}
+
+pub fn io_buffer_remaining(buf: &ByteBuffer) i64 {
+    const total = buf.data.len()
+    if buf.position >= total {
+        return 0
+    }
+    return total - buf.position
+}
+
+pub fn io_buffer_count(buf: &ByteBuffer) i64 {
+    return buf.data.len()
+}
+
+pub fn io_buffer_is_empty(buf: &ByteBuffer) bool {
+    if io_buffer_remaining(buf) == 0 {
+        return true
+    }
+    return false
+}
+
+pub fn io_buffer_is_full(buf: &ByteBuffer) bool {
+    if buf.data.len() >= buf.capacity {
+        return true
+    }
+    return false
+}
+
+pub fn io_buffer_reset(buf: &mut ByteBuffer) void {
+    buf.data = List<i64>.new()
+    buf.position = 0
+}
+
+// ---------------------------------------------------------------------------
+// LineReader
+// ---------------------------------------------------------------------------
+
+pub fn io_line_reader_create(buf_size: i64) LineReader {
+    return LineReader{
+        buffer: io_buffer_create(buf_size),
+        line_count: 0,
+        eof: false,
+    }
+}
+
+pub fn io_line_reader_feed(reader: &mut LineReader,
+    data: string) void {
+    // Count newlines in fed data
+    var i: i64 = 0
+    for i < data.len() {
+        if data.byte_at(i) == 10 {
+            reader.line_count = reader.line_count + 1
+        }
+        i = i + 1
+    }
+    reader.eof = false
+}
+
+pub fn io_line_reader_count(reader: &LineReader) i64 {
+    return reader.line_count
+}
+
+pub fn io_line_reader_set_eof(reader: &mut LineReader) void {
+    reader.eof = true
+}
+
+// ---------------------------------------------------------------------------
+// WriteStats
+// ---------------------------------------------------------------------------
+
+pub fn io_write_stats_create() WriteStats {
+    return WriteStats{
+        bytes_written: 0,
+        flush_count: 0,
+        error_count: 0,
+    }
+}
+
+pub fn io_record_write(stats: &mut WriteStats, bytes: i64) void {
+    stats.bytes_written = stats.bytes_written + bytes
+}
+
+pub fn io_record_flush(stats: &mut WriteStats) void {
+    stats.flush_count = stats.flush_count + 1
+}
+
+pub fn io_record_error(stats: &mut WriteStats) void {
+    stats.error_count = stats.error_count + 1
+}
+
+// ---------------------------------------------------------------------------
+// Error codes and results
+// ---------------------------------------------------------------------------
+
+pub fn io_error_name(code: i64) string {
+    if code == 0 {
+        return "none"
+    }
+    if code == 1 {
+        return "eof"
+    }
+    if code == 2 {
+        return "timeout"
+    }
+    if code == 3 {
+        return "closed"
+    }
+    if code == 4 {
+        return "permission"
+    }
+    if code == 5 {
+        return "not_found"
+    }
+    return "unknown"
+}
+
+pub fn io_result_ok(bytes: i64) IoResult {
+    return IoResult{
+        success: true,
+        bytes_count: bytes,
+        error: IoError{
+            code: 0,
+            message: "none",
+        },
+    }
+}
+
+pub fn io_result_err(code: i64, msg: string) IoResult {
+    return IoResult{
+        success: false,
+        bytes_count: 0,
+        error: IoError{
+            code: code,
+            message: msg,
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+pub fn io_format_stats_text(stats: &WriteStats) string {
+    return "bytes_written={stats.bytes_written} flush_count={stats.flush_count} error_count={stats.error_count}"
+}
+
+pub fn io_format_stats_json(stats: &WriteStats) string {
+    const q = r"""
+"
+"""
+    const lb = r"{"
+    const rb = r"}"
+    return "{lb}{q}bytes_written{q}: {stats.bytes_written}, {q}flush_count{q}: {stats.flush_count}, {q}error_count{q}: {stats.error_count}{rb}"
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+test "io_default_config returns sensible defaults" {
+    const cfg = io_default_config()
+    assert_eq(cfg.buffer_size, 4096)
+    assert(cfg.flush_on_newline)
+    assert_eq(cfg.timeout_ms, 30000)
+}
+
+test "io_create_config clamps minimum buffer size" {
+    const cfg1 = io_create_config(10, 5000)
+    assert_eq(cfg1.buffer_size, 64)
+    assert_eq(cfg1.timeout_ms, 5000)
+    assert(cfg1.flush_on_newline == false)
+    const cfg2 = io_create_config(1024, 0 - 5)
+    assert_eq(cfg2.buffer_size, 1024)
+    assert_eq(cfg2.timeout_ms, 0)
+}
+
+test "io_validate_config accepts and rejects" {
+    const good = io_default_config()
+    assert(io_validate_config(&good))
+    const bad = IoConfig{
+        buffer_size: 0,
+        flush_on_newline: false,
+        timeout_ms: 100,
+    }
+    assert(io_validate_config(&bad) == false)
+}
+
+test "io_config_describe produces readable output" {
+    const cfg = io_default_config()
+    const desc = io_config_describe(&cfg)
+    assert(str_eq(desc, "") == false)
+    const cfg2 = io_create_config(128, 1000)
+    const desc2 = io_config_describe(&cfg2)
+    assert(str_eq(desc2, "") == false)
+}
+
+test "io_buffer_create with valid and clamped capacity" {
+    const buf = io_buffer_create(16)
+    assert_eq(io_buffer_count(&buf), 0)
+    assert_eq(io_buffer_remaining(&buf), 0)
+    assert_eq(buf.capacity, 16)
+    assert(io_buffer_is_empty(&buf))
+    const buf2 = io_buffer_create(0)
+    assert_eq(buf2.capacity, 1)
+    const buf3 = io_buffer_create(0 - 10)
+    assert_eq(buf3.capacity, 1)
+}
+
+test "io_buffer write and read round trip" {
+    var buf = io_buffer_create(8)
+    assert(io_buffer_write_byte(&mut buf, 65))
+    assert(io_buffer_write_byte(&mut buf, 66))
+    assert(io_buffer_write_byte(&mut buf, 67))
+    assert_eq(io_buffer_count(&buf), 3)
+    assert_eq(io_buffer_remaining(&buf), 3)
+    const a = io_buffer_read_byte(&mut buf)
+    assert_eq(a, 65)
+    const b = io_buffer_read_byte(&mut buf)
+    assert_eq(b, 66)
+    assert_eq(io_buffer_remaining(&buf), 1)
+    const c = io_buffer_read_byte(&mut buf)
+    assert_eq(c, 67)
+    assert_eq(io_buffer_remaining(&buf), 0)
+    assert(io_buffer_is_empty(&buf))
+}
+
+test "io_buffer_read_byte returns negative on empty" {
+    var buf = io_buffer_create(4)
+    const val = io_buffer_read_byte(&mut buf)
+    assert_eq(val, 0 - 1)
+    io_buffer_write_byte(&mut buf, 42)
+    io_buffer_read_byte(&mut buf)
+    const val2 = io_buffer_read_byte(&mut buf)
+    assert_eq(val2, 0 - 1)
+}
+
+test "io_buffer_write_byte respects capacity" {
+    var buf = io_buffer_create(2)
+    assert(io_buffer_write_byte(&mut buf, 1))
+    assert(io_buffer_write_byte(&mut buf, 2))
+    assert(io_buffer_is_full(&buf))
+    const rejected = io_buffer_write_byte(&mut buf, 3)
+    assert(rejected == false)
+    assert_eq(io_buffer_count(&buf), 2)
+}
+
+test "io_buffer_reset clears all data" {
+    var buf = io_buffer_create(8)
+    io_buffer_write_byte(&mut buf, 10)
+    io_buffer_write_byte(&mut buf, 20)
+    io_buffer_read_byte(&mut buf)
+    io_buffer_reset(&mut buf)
+    assert_eq(io_buffer_count(&buf), 0)
+    assert_eq(io_buffer_remaining(&buf), 0)
+    assert_eq(buf.position, 0)
+    assert(io_buffer_is_empty(&buf))
+}
+
+test "io_line_reader create feed and eof" {
+    var reader = io_line_reader_create(256)
+    assert_eq(io_line_reader_count(&reader), 0)
+    assert(reader.eof == false)
+    io_line_reader_feed(&mut reader, "first line")
+    assert_eq(io_line_reader_count(&reader), 1)
+    io_line_reader_feed(&mut reader, "second line")
+    assert_eq(io_line_reader_count(&reader), 2)
+    io_line_reader_feed(&mut reader, "third line")
+    assert_eq(io_line_reader_count(&reader), 3)
+    io_line_reader_set_eof(&mut reader)
+    assert(reader.eof)
+}
+
+test "io_write_stats tracking" {
+    var stats = io_write_stats_create()
+    assert_eq(stats.bytes_written, 0)
+    assert_eq(stats.flush_count, 0)
+    assert_eq(stats.error_count, 0)
+    io_record_write(&mut stats, 100)
+    io_record_write(&mut stats, 50)
+    assert_eq(stats.bytes_written, 150)
+    io_record_flush(&mut stats)
+    io_record_flush(&mut stats)
+    assert_eq(stats.flush_count, 2)
+    io_record_error(&mut stats)
+    assert_eq(stats.error_count, 1)
+    io_record_write(&mut stats, 200)
+    assert_eq(stats.bytes_written, 350)
+}
+
+test "io_error_name returns correct names" {
+    assert(str_eq(io_error_name(0), "none"))
+    assert(str_eq(io_error_name(1), "eof"))
+    assert(str_eq(io_error_name(2), "timeout"))
+    assert(str_eq(io_error_name(3), "closed"))
+    assert(str_eq(io_error_name(4), "permission"))
+    assert(str_eq(io_error_name(5), "not_found"))
+    assert(str_eq(io_error_name(99), "unknown"))
+    assert(str_eq(io_error_name(0 - 1), "unknown"))
+}
+
+test "io_result_ok and io_result_err" {
+    const ok = io_result_ok(512)
+    assert(ok.success)
+    assert_eq(ok.bytes_count, 512)
+    assert_eq(ok.error.code, 0)
+    assert(str_eq(ok.error.message, "none"))
+    const err = io_result_err(2, "timed out")
+    assert(err.success == false)
+    assert_eq(err.bytes_count, 0)
+    assert_eq(err.error.code, 2)
+    assert(str_eq(err.error.message, "timed out"))
+    const eof = io_result_err(1, "end of stream")
+    assert(eof.success == false)
+    assert_eq(eof.error.code, 1)
+}
+
+test "io_format_stats_text produces correct output" {
+    var stats = io_write_stats_create()
+    io_record_write(&mut stats, 256)
+    io_record_flush(&mut stats)
+    const text = io_format_stats_text(&stats)
+    assert(str_eq(text, "bytes_written=256 flush_count=1 error_count=0"))
+}
+
+test "io_format_stats_json produces valid output" {
+    var stats = io_write_stats_create()
+    io_record_write(&mut stats, 100)
+    io_record_flush(&mut stats)
+    io_record_error(&mut stats)
+    const json = io_format_stats_json(&stats)
+    assert(str_eq(json, "") == false)
+}
