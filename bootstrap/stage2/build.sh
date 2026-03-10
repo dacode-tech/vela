@@ -138,6 +138,9 @@ STAGE2_SOURCES=(
     "runtime/alloc/alloc"
     "stdlib/tier"
     "stdlib/tier_registry"
+    "runtime/platform/profile"
+    "runtime/platform/bare_metal"
+    "runtime/platform/wasm"
     "tools/bind/c_bind"
     "main"
 )
