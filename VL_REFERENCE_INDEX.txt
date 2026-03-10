@@ -1,0 +1,225 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║         VELA .VL FILE REFERENCE INDEX - QUICK ACCESS GUIDE                 ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+DOCUMENTATION FILES IN THIS DIRECTORY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. VL_REFERENCE_INDEX.txt (this file)
+   Quick navigation to all reference materials
+
+2. VELA_VL_SYNTAX_GUIDE.txt (28 KB - MAIN REFERENCE)
+   Complete syntax reference with:
+   • pub const declarations
+   • Enum definitions
+   • Struct definitions
+   • Struct initialization
+   • Match statements on enums
+   • Validation functions
+   • String formatting functions
+   • Mutable reference patterns
+   • velac1 constraints & workarounds
+   • Type conversion patterns
+   • List manipulation patterns
+
+3. ACTUAL_CODE_EXAMPLES.txt (15 KB - CODE REFERENCE)
+   Real code snippets from production .vl files:
+   • /src/runtime/panic/unwind.vl examples
+   • /src/runtime/async/await_state.vl examples
+   • /src/runtime/async/task.vl examples
+   Shows exact formatting and usage
+
+
+SOURCE FILES TO STUDY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Path: /bootstrap/stage2/src/runtime/
+
+RECOMMENDED STUDY ORDER:
+
+1. panic/unwind.vl (483 lines) ⭐ START HERE
+   Complete example with all basic patterns
+   • Enums: PanicStrategy
+   • Structs: PanicInfo, Frame, Backtrace, UnwindContext
+   • String formatting (simple & complex)
+   • Validation functions
+   • Mutable reference updates
+   
+   Key sections:
+   Lines 1-50:    Constants and enums
+   Lines 51-103:  Struct definitions
+   Lines 104-164: Constructor functions
+   Lines 165-231: String formatting (simple)
+   Lines 232-445: Complex output formatting
+   Lines 296-353: Strategy pattern matching
+
+2. async/await_state.vl (481 lines)
+   State machine design patterns
+   • Enums: AwaitState, StateMachinePhase
+   • Structs: AwaitSite, StateMachine
+   • Nested match statements
+   • Validation with range checking
+   • List rebuilding (velac1 workaround)
+   
+   Key sections:
+   Lines 50-67:    Simple enum & match
+   Lines 71-77:    Match with default
+   Lines 93-112:   Complex struct init
+   Lines 218-248:  Nested match (transitions)
+   Lines 292-359:  List mutation pattern
+
+3. async/task.vl (441 lines)
+   Async task types and patterns
+   • Enum with variant data: PollResult
+   • Match with data extraction
+   • Terminal state checking
+   • Lifecycle validation
+   
+   Key sections:
+   Lines 50-70:    Enum with variant data
+   Lines 74-79:    Match with variant data
+   Lines 196-224:  Lifecycle validation
+   Lines 227-261:  State transition matrix
+
+
+QUICK SYNTAX LOOKUP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEED TO WRITE:                    LOOK IN:
+─────────────────────────────────────────────────────────────────────────
+
+A constant                        VELA_VL_SYNTAX_GUIDE.txt, section 2
+An enum                           VELA_VL_SYNTAX_GUIDE.txt, section 3
+A struct                          VELA_VL_SYNTAX_GUIDE.txt, section 4
+Struct initialization             VELA_VL_SYNTAX_GUIDE.txt, section 5
+Match on enum                     VELA_VL_SYNTAX_GUIDE.txt, section 6
+Validation function               VELA_VL_SYNTAX_GUIDE.txt, section 7
+String formatting                 VELA_VL_SYNTAX_GUIDE.txt, section 8
+Mutable reference update          VELA_VL_SYNTAX_GUIDE.txt, section 9
+Work with constraints             VELA_VL_SYNTAX_GUIDE.txt, section 10
+
+Real code examples               ACTUAL_CODE_EXAMPLES.txt
+
+
+VELAC1 SUBSET 1 - DO's AND DON'Ts
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✓ DO                                  ✗ DON'T
+─────────────────────────────────────────────────────────────────────────
+
+const x: u64 = y              →      const x = y as u64
+if x == false                 →      if !x
+if str_eq(a, b)               →      if a == b
+Rebuild list for mutations    →      list[i] = value
+Use u64 function pointers     →      Use closures
+// ASCII comment              →      // Unicode em-dash –
+
+More details in VELA_VL_SYNTAX_GUIDE.txt, section 10
+
+
+YOUR PLATFORM DIRECTORY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Location: /bootstrap/stage2/src/runtime/platform/
+Status: EXISTS, currently EMPTY
+Ready to add your .vl files
+
+Use the examples above as templates following the patterns documented in
+VELA_VL_SYNTAX_GUIDE.txt and ACTUAL_CODE_EXAMPLES.txt
+
+
+KEY PATTERNS QUICK REFERENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. PUBLIC CONSTANT:
+   pub const NAME: TYPE = VALUE
+
+2. SIMPLE ENUM:
+   pub enum Name {
+       Variant1
+       Variant2
+   }
+
+3. ENUM WITH DATA:
+   pub enum Result {
+       Ok(Value)
+       Err
+   }
+
+4. STRUCT:
+   pub struct Name {
+       field1: Type1
+       field2: Type2
+   }
+
+5. STRUCT CREATION:
+   StructName{
+       field1: val1,
+       field2: val2
+   }
+
+6. SIMPLE MATCH:
+   match x {
+       Type.A => { return val_a }
+       Type.B => { return val_b }
+       _ => { return default }
+   }
+
+7. MATCH WITH DATA:
+   match result {
+       Result.Ok(v) => { return v }
+       Result.Err => { return 0 }
+   }
+
+8. VALIDATION:
+   pub fn validate(x: Type) bool {
+       if x < MIN { return false }
+       if x > MAX { return false }
+       return true
+   }
+
+9. STRING OUTPUT:
+   pub fn format(x: &Type) string {
+       return "prefix {x.field} suffix"
+   }
+
+10. MUTABLE UPDATE:
+    pub fn modify(x: &mut Type) void {
+        x.field = new_value
+    }
+
+
+USEFUL GREP COMMANDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+# Find all pub const declarations:
+grep "pub const" /src/runtime/panic/unwind.vl
+
+# Find all enum definitions:
+grep "pub enum" /src/runtime/async/await_state.vl
+
+# Find all struct definitions:
+grep "pub struct" /src/runtime/panic/unwind.vl
+
+# Find all match statements:
+grep -n "match " /src/runtime/async/task.vl
+
+# Find all validation functions:
+grep "fn validate" /src/runtime/thread/thread.vl
+
+# Find all string formatting functions:
+grep "string {" /src/runtime/panic/unwind.vl
+
+
+═════════════════════════════════════════════════════════════════════════════
+
+START HERE:
+1. Read VELA_VL_SYNTAX_GUIDE.txt section 1-5 (syntax basics)
+2. Study panic/unwind.vl lines 1-165 (constants, enums, structs)
+3. Review ACTUAL_CODE_EXAMPLES.txt (see real formatting)
+4. Study panic/unwind.vl lines 165-231 (string functions)
+5. Study your specific pattern needs from remaining sections
+
+YOU'RE READY TO BUILD! 💪
+
+═════════════════════════════════════════════════════════════════════════════

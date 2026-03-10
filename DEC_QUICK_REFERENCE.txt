@@ -1,0 +1,357 @@
+════════════════════════════════════════════════════════════════════════════════
+                        VELA DEC QUICK REFERENCE
+════════════════════════════════════════════════════════════════════════════════
+
+AUDIT DIRECTORY: bootstrap/stage2/src/tools/audit/ ❌ DOES NOT EXIST
+
+─────────────────────────────────────────────────────────────────────────────────
+DEC-069: SUPPLY-CHAIN SECURITY (6 Layers)
+─────────────────────────────────────────────────────────────────────────────────
+
+Location: /Users/mouse/RPM/vela/docs/DEC/22.md:386-467
+
+Threats:        → Mitigations:
+Event-stream    → Threshold Signing (multi-key: 2 of 3)
+Typosquatting   → Scoped namespaces + similarity checks
+Dependency confusion → Registry scoping + DNS verification
+Malicious updates → Update diffing + rejection
+Registry compromise → Content addressing + transparency logs
+Build script injection → No arbitrary build scripts
+Expired domain re-registration → Ongoing namespace monitoring
+
+Layers:
+1. Content-Addressed Storage      (hash-based package ID)
+2. Threshold Signing               (multi-key approval)
+3. Transparency Log               (Merkle tree, Sigstore/Go sumdb style)
+4. No Arbitrary Build Scripts     (eliminates npm/Cargo attacks)
+5. Dependency Verification File   (vela.verify with key scoping)
+6. Update Diffing                 (show what changed before accepting)
+
+Key Structs:
+  • Lockfile.entry_checksums ✅
+  • VendorOverride.checksum ✅
+  • MirrorConfig.verify_transparency ✅
+
+Missing:
+  • Signature verification ❌
+  • Transparency log client ❌
+  • Update diffing ❌
+  • vela.verify parser ❌
+
+─────────────────────────────────────────────────────────────────────────────────
+DEC-070: NAMESPACE VERIFICATION & ANTI-TYPOSQUATTING
+─────────────────────────────────────────────────────────────────────────────────
+
+Location: /Users/mouse/RPM/vela/docs/DEC/22.md:468-515
+
+Verification Methods (any one):
+  1. DNS TXT: vela-verify=<token> on example.com → @example namespace
+  2. SCM: Prove github.com/alice ownership → @alice namespace
+  3. Org: Registry admin grants → @corp namespace
+
+Ongoing Monitoring (prevents MavenGate):
+  • Domain expires/changes → namespace FROZEN
+  • Existing packages stay accessible
+  • New publishes blocked
+  • Maintainer notified
+
+Reserved Namespaces:
+  • @vela/* (language team)
+  • @std/* (standard library)
+
+Anti-Typosquatting:
+  • Rejects packages within edit distance 1 of popular packages
+  • Example: @alice/jsn → "did you mean @alice/json?"
+
+Key Structs:
+  • All deps use @namespace/package ✅
+  • validate_module_path() enforces naming ✅
+
+Missing:
+  • DNS/SCM verification ❌
+  • Typosquatting checks ❌
+  • Domain monitoring job ❌
+
+─────────────────────────────────────────────────────────────────────────────────
+DEC-074: BOM / VERSION CATALOGS
+─────────────────────────────────────────────────────────────────────────────────
+
+Location: /Users/mouse/RPM/vela/docs/DEC/22.md:622-688
+
+Problem: 15-200+ interdependent packages need version coordination
+
+Solution: Catalogs = constraint-only packages
+
+Catalog Definition:
+  [project]
+  kind = "catalog"
+  [constraints]
+  @vela/http    = { require = "0.9.3" }
+  @vela/json    = { require = "1.2.0" }
+  # ... 200+ more tested together
+
+Consumer Usage:
+  [deps]
+  @vela/http    = { catalog = "@vela/web-platform" }
+  @vela/json    = { catalog = "@vela/web-platform" }
+  @other/widget = "3.0.0"
+  
+  [catalogs]
+  @vela/web-platform = "2026.1"
+
+Key Semantics:
+  • Importing catalog does NOT auto-add entries
+  • Only explicit [deps] entries become dependencies
+  • Catalog only governs versions
+  • Default: require-strength
+  • Enforced: strictly-strength (no transitive overrides)
+
+Success Examples:
+  • Maven BOMs: Spring Boot manages 200+ dependencies ✅
+  • Gradle Platforms: Industry standard ✅
+  • Cargo: Has NO equivalent (Rust-analyzer needs 30+ crate sync) ❌
+
+Key Structs:
+  • vela.mod manifest format ✅
+  • Version resolution infrastructure ✅
+
+Missing:
+  • Catalog kind recognition ❌
+  • Catalog constraint resolution ❌
+  • Enforced/non-enforced modes ❌
+
+─────────────────────────────────────────────────────────────────────────────────
+DEC-025: TRUST TIERS & SECURITY AUDIT TOOLING
+─────────────────────────────────────────────────────────────────────────────────
+
+Location: /Users/mouse/RPM/vela/docs/DEC/04.md (entire document)
+
+Trust Hierarchy:
+
+  Level 0: Safe Vela
+    No annotation. Compiler guarantees memory safety.
+
+  Level 1: @trust(internal)
+    Vela stdlib internals. Arena, slices, transmute.
+    Used by: stdlib
+
+  Level 2: @trust(syscall)
+    OS syscalls. Platform layer (read, write, mmap, socket).
+    Used by: std/sys/
+
+  Level 3: @trust(ffi)
+    Foreign C/C++ code. Highest risk. Full security stack applies.
+    Used by: FFI wrapper modules
+
+Syntax:
+  @trust(internal)
+  unsafe("constructing Bytes from arena pointer with known length") {
+      Bytes.from_raw_parts(ptr, len)
+  }
+
+  @trust(syscall)
+  unsafe("linux read() syscall on validated fd") {
+      syscall3(SYS_READ, fd.raw(), buf.ptr() as u64, buf.len() as u64)
+  }
+
+  @trust(ffi)
+  unsafe("libpng: png_decode reads from bounded input buffer") {
+      png_decode(src.ptr(), src.len(), &mut out_ptr, &mut out_len)
+  }
+
+Module Declaration:
+  @module(trust_level: "ffi")
+  module png_wrapper
+  
+  @capabilities(profile: "codec")
+  foreign "C" link("png") {
+      fn png_decode(...) -> i32
+  }
+
+Compiler Enforcement:
+  1. Tier Containment: Lower tiers cannot call higher without escalation
+  2. Module Declarations: Enable analysis & audit reporting
+  3. Tier-Specific Operations:
+     - @trust(internal): raw pointers, transmute, arena ops
+     - @trust(syscall): inline asm, syscalls, registers
+     - @trust(ffi): foreign calls, FFI pointer passing
+
+Security Layers by Tier:
+
+                        Layer 1  Layer 2  Layer 3  Layer 4
+                        (Harden) (FFI)    (Sandbox)(Isolate)
+  Safe Vela              ✅       n/a      n/a      n/a
+  @trust(internal)       ✅       n/a      n/a      n/a
+  @trust(syscall)        ✅       n/a      n/a      n/a
+  @trust(ffi)            ✅       ✅       ✅*      ✅*
+                                          (* opt-in)
+
+KEY: Only @trust(ffi) triggers full security stack (DEC-036–040)
+
+Audit Commands (PLANNED, NOT YET IMPLEMENTED):
+
+  $ vela audit --security
+  
+  Trust Tier Summary:
+    @trust(internal)  │ 23 blocks │ all in std/
+    @trust(syscall)   │ 8 blocks  │ all in std/sys/
+    @trust(ffi)       │ 11 blocks │ src/png.vela, src/db.vela, src/net.vela
+  
+  ⚠ 2 @trust(ffi) blocks outside foreign wrapper modules
+    src/legacy.vela:42 — consider moving to a wrapper module
+
+  $ vela audit --unsafe-reasons
+  
+  @trust(ffi) blocks:
+    src/png.vela:42    │ "libpng: png_decode reads from bounded input buffer"
+    src/db.vela:18     │ "sqlite3_open writes to db pointer"
+    src/db.vela:31     │ "sqlite3_exec executes SQL on validated handle"
+  
+  @trust(internal) blocks:
+    std/bytes.vela:15  │ "constructing Bytes from arena pointer with known length"
+    std/arena.vela:89  │ "bump pointer advance within arena bounds"
+
+Missing:
+  • Audit tool completely ❌
+  • Trust tier parsing ❌
+  • Module-level declarations ❌
+  • Tier containment validation ❌
+  • vela audit command ❌
+
+─────────────────────────────────────────────────────────────────────────────────
+BOOTSTRAP IMPLEMENTATION
+─────────────────────────────────────────────────────────────────────────────────
+
+Location: /Users/mouse/RPM/vela/bootstrap/stage2/src/tools/mod/ (2,975 lines)
+
+Files:
+  ✅ manifest.vl (497 lines) — DEC-064: vela.mod parsing
+  ✅ lockfile.vl (492 lines) — DEC-065: vela.lock with checksums
+  ✅ resolve.vl (486 lines) — DEC-066/067/068: version resolution
+  ✅ variant.vl (500 lines) — DEC-068: variant-aware resolution
+  ✅ vendor.vl (500 lines) — DEC-071: vendoring & mirroring
+  ✅ version.vl (500 lines) — DEC-067: version semantics
+  ❌ audit/ — DOES NOT EXIST
+
+Key Structs:
+
+  Dependency {
+    name, version_req, path, git_url, git_rev, kind, features, optional
+  }
+
+  ModuleManifest {
+    module_path, version, vela_version, description, license, authors,
+    dependencies, dep_versions, dep_kinds, dep_paths, build_target,
+    features, default_features
+  }
+
+  LockEntry {
+    name, version, checksum ✅, source, source_url, git_rev, dependencies
+  }
+
+  Lockfile {
+    schema_version, vela_version, entries, entry_versions,
+    entry_checksums ✅, entry_sources, entry_urls, generated_at, checksum
+  }
+
+  VendorEntry {
+    package_name, version, checksum ✅, source_url, local_path, vendored
+  }
+
+  VendorManifest {
+    pkg_names, pkg_versions, pkg_checksums ✅, pkg_source_urls,
+    pkg_local_paths, pkg_vendored, vendor_dir, total_size, entry_count
+  }
+
+  MirrorConfig {
+    name, url, is_default, verify_transparency ✅
+  }
+
+  RegistryPolicy {
+    allow_registries, require_vendored, allow_overrides, block_public
+  }
+
+  VendorOverride {
+    package_name, local_path, checksum ✅, reason
+  }
+
+  ResolutionResult {
+    resolved, versions, checksums ✅, conflicts, success
+  }
+
+─────────────────────────────────────────────────────────────────────────────────
+INTEGRATION SUMMARY
+─────────────────────────────────────────────────────────────────────────────────
+
+DEC-069 (Supply-Chain) ←→ Bootstrap:
+  ✅ Lockfile checksums (entry_checksums)
+  ✅ Vendor checksums (pkg_checksums)
+  ✅ Trusted hash overrides (VendorOverride.checksum)
+  ✅ Transparency flag (MirrorConfig.verify_transparency)
+  ❌ Signature verification
+  ❌ Transparency log client
+
+DEC-070 (Namespaces) ←→ Bootstrap:
+  ✅ @namespace/package format
+  ✅ Path validation (validate_module_path)
+  ❌ DNS/SCM verification
+  ❌ Typosquatting checks
+
+DEC-074 (Catalogs) ←→ Bootstrap:
+  ✅ Manifest format ready
+  ✅ Version resolution infrastructure
+  ❌ Catalog kind recognition
+  ❌ Catalog resolution logic
+
+DEC-025 (Audit) ←→ Bootstrap:
+  ❌ No audit tool
+  ❌ No trust tier metadata
+  ❌ No module parsing
+  ❌ No containment validation
+
+─────────────────────────────────────────────────────────────────────────────────
+COMPARISON: Rust vs Vela vs Go
+─────────────────────────────────────────────────────────────────────────────────
+
+Rust Model (FLAT - No Tiers):
+  unsafe { ptr::read(src) }              // low risk, looks same
+  unsafe { libc::read(fd, buf, len) }    // medium risk, looks same
+  unsafe { libpng_sys::png_decode(...) } // high risk, looks same
+  Problem: All unsafe blocks identical in audit
+
+Vela Model (TIERED - Risk Visible):
+  @trust(internal) unsafe(...) { Bytes.from_raw_parts(...) }      // low
+  @trust(syscall) unsafe(...) { syscall3(SYS_READ, ...) }        // medium
+  @trust(ffi) unsafe(...) { png_decode(...) }                    // high
+  Advantage: Risk tier immediately visible. Auditors skip Level 1.
+
+Go Model (No Unsafe):
+  result := C.png_decode(src, srcLen, &out, &outLen)  // invisible
+  Problem: Zero visibility into risk boundaries. Can't audit.
+
+─────────────────────────────────────────────────────────────────────────────────
+RECOMMENDED PRIORITIES
+─────────────────────────────────────────────────────────────────────────────────
+
+Priority 1: Create Audit Tool (Missing Entirely)
+  1. Create bootstrap/stage2/src/tools/audit/audit.vl
+  2. Structs: TrustTierSummary, UnsafeReason, AuditReport
+  3. Functions: parse_trust_annotations, build_tier_summary, 
+               check_tier_containment, generate_security_report
+
+Priority 2: Supply-Chain Signatures
+  1. Implement threshold signature verification
+  2. Add transparency log client
+  3. Parse vela.verify files
+
+Priority 3: Namespace Verification
+  1. Add DNS TXT verification
+  2. Add SCM verification
+  3. Implement typosquatting checker
+
+Priority 4: BOM Catalog Resolution
+  1. Add catalog kind to DepKind
+  2. Implement catalog constraint resolution
+  3. Add enforced/non-enforced modes
+
+═════════════════════════════════════════════════════════════════════════════════

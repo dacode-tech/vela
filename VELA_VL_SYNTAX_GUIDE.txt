@@ -1,0 +1,768 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║           VELA .VL FILE SYNTAX GUIDE - COMPLETE REFERENCE                  ║
+║  Examples from actual runtime files: unwind.vl, await_state.vl, task.vl    ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. DIRECTORY STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PLATFORM DIRECTORY:
+  Path: /Users/mouse/RPM/vela/bootstrap/stage2/src/runtime/platform/
+  Status: EXISTS but is EMPTY (directory ready for you to create files)
+
+EXAMPLE FILES TO STUDY:
+  ✓ /src/runtime/panic/unwind.vl          (483 lines) - Enums, structs, validation, formatting
+  ✓ /src/runtime/async/await_state.vl     (481 lines) - State machines, match statements
+  ✓ /src/runtime/async/task.vl            (441 lines) - Enums with data, async types
+  ✓ /src/runtime/thread/thread.vl         (600+ lines) - Config structs, validation
+  ✓ /src/runtime/sync/sync.vl             (400+ lines) - Multiple enums, atomics
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. PUB CONST DECLARATIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+EXACT SYNTAX:
+    pub const NAME: TYPE = VALUE
+
+INTEGER CONSTANTS (u64 - unsigned 64-bit):
+    pub const AWAIT_INDEX_NONE: u64 = 0
+    pub const RESUME_POINT_START: u64 = 0
+    pub const RESULT_NONE: u64 = 0
+    pub const DEFAULT_MAX_BACKTRACE_DEPTH: u64 = 64
+    pub const DEFAULT_STACK_SIZE: u64 = 2097152
+    pub const MIN_STACK_SIZE: u64 = 16384
+    pub const MAX_STACK_SIZE: u64 = 1073741824
+    pub const MAX_THREADS_DEFAULT: u64 = 256
+    pub const INVALID_THREAD_INDEX: u64 = 18446744073709551615
+    pub const CPU_AFFINITY_ALL_MASK: u64 = 18446744073709551615
+
+INTEGER CONSTANTS (i64 - signed 64-bit):
+    pub const MAX_THREAD_GROUP_SIZE: i64 = 4096
+
+STRING CONSTANTS:
+    pub const UNKNOWN_FUNCTION: string = "<unknown>"
+    pub const UNKNOWN_FILE: string = "<unknown>"
+
+NOTES:
+  - All constants are public (pub keyword)
+  - Type annotation is required
+  - Use u64 for unsigned integers
+  - Use i64 for signed integers
+  - Use string for text
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ENUM DEFINITIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SIMPLE ENUM (no variant data):
+    pub enum AwaitState {
+        NotStarted
+        Polling
+        Suspended
+        Completed
+        Failed
+    }
+
+ENUM WITH VARIANT DATA:
+    pub enum PollResult {
+        Ready(ReadyPollResult)
+        Pending
+    }
+
+STRATEGY ENUM:
+    pub enum PanicStrategy {
+        Unwind
+        Abort
+        Halt
+    }
+
+STATE MACHINE PHASE ENUM:
+    pub enum StateMachinePhase {
+        Start
+        Running
+        Suspended
+        Completed
+        Cancelled
+    }
+
+TASK STATE ENUM:
+    pub enum TaskState {
+        Created
+        Running
+        Suspended
+        Completed
+        Cancelled
+    }
+
+MEMORY ORDERING ENUM:
+    pub enum MemoryOrdering {
+        Relaxed
+        Acquire
+        Release
+        AcqRel
+        SeqCst
+    }
+
+NOTES:
+  - All enums are public
+  - Simple variants are just names
+  - Variants can carry data: Variant(Type)
+  - No commas between variants
+  - Can have as many variants as needed
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. STRUCT DEFINITIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SIMPLE STRUCT:
+    pub struct PanicInfo {
+        message: string
+        file: string
+        line: u64
+        column: u64
+    }
+
+STRUCT WITH ENUM FIELD:
+    pub struct AwaitSite {
+        id: u64
+        state: AwaitState
+        inner_task_id: u64
+        result_value: u64
+        source_line: u64
+        source_col: u64
+    }
+
+STRUCT WITH STRUCT FIELD:
+    pub struct UnwindContext {
+        info: PanicInfo
+        strategy: PanicStrategy
+        backtrace: Backtrace
+        is_unwinding: bool
+        frames_unwound: u64
+    }
+
+STRUCT WITH LIST FIELD:
+    pub struct Backtrace {
+        frames: List<Frame>
+        max_depth: u64
+    }
+
+    pub struct StateMachine {
+        current_phase: StateMachinePhase
+        current_await_index: u64
+        await_sites: List<AwaitSite>
+        local_count: u64
+        resume_point: u64
+        result_value: u64
+        cancel_requested: bool
+    }
+
+STRUCT WITH NESTED CONFIG:
+    pub struct ThreadConfig {
+        name: string
+        stack_size: u64
+        priority: ThreadPriority
+        affinity: CpuAffinity
+        is_detached: bool
+    }
+
+    pub struct ThreadHandle {
+        id: u64
+        os_handle: u64
+        state: ThreadState
+        config: ThreadConfig
+        result: u64
+        error_code: u64
+    }
+
+NOTES:
+  - All fields must have explicit type annotations
+  - Supported types: u64, i64, bool, string, EnumType, StructType, List<Type>
+  - No default values
+  - No commas after final field (optional before final)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. STRUCT INITIALIZATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+BASIC PATTERN:
+    StructName{
+        field1: value1,
+        field2: value2,
+        field3: value3
+    }
+
+SIMPLE EXAMPLE:
+    pub fn new_panic_info(message: string, file: string, line: u64, column: u64) PanicInfo {
+        return PanicInfo{
+            message: message,
+            file: file,
+            line: line,
+            column: column
+        }
+    }
+
+WITH CONSTANT VALUES:
+    pub fn new_await_site(id: u64, source_line: u64, source_col: u64) AwaitSite {
+        return AwaitSite{
+            id: id,
+            state: AwaitState.NotStarted,
+            inner_task_id: 0,
+            result_value: RESULT_NONE,
+            source_line: source_line,
+            source_col: source_col
+        }
+    }
+
+WITH NESTED CONSTRUCTOR CALLS:
+    pub fn new_unwind_context(info: PanicInfo, strategy: PanicStrategy) UnwindContext {
+        return UnwindContext{
+            info: info,
+            strategy: strategy,
+            backtrace: new_backtrace(DEFAULT_MAX_BACKTRACE_DEPTH),
+            is_unwinding: false,
+            frames_unwound: 0
+        }
+    }
+
+WITH EMPTY LIST:
+    pub fn new_state_machine() StateMachine {
+        return StateMachine{
+            current_phase: StateMachinePhase.Start,
+            current_await_index: AWAIT_INDEX_NONE,
+            await_sites: List<AwaitSite>.new(),
+            local_count: 0,
+            resume_point: RESUME_POINT_START,
+            result_value: RESULT_NONE,
+            cancel_requested: false
+        }
+    }
+
+NOTES:
+  - Use braces { } with fields inside
+  - Each field: name: value
+  - Fields separated by commas
+  - No comma after final field (optional)
+  - Can call other constructors within initialization
+  - List<Type>.new() creates empty list
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. ENUM MATCH STATEMENTS - CRITICAL SYNTAX
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SIMPLE MATCH RETURNING STRING:
+    pub fn await_state_name(state: AwaitState) string {
+        match state {
+            AwaitState.NotStarted => { return "NotStarted" }
+            AwaitState.Polling => { return "Polling" }
+            AwaitState.Suspended => { return "Suspended" }
+            AwaitState.Completed => { return "Completed" }
+            AwaitState.Failed => { return "Failed" }
+        }
+    }
+
+SIMPLE MATCH RETURNING BOOL:
+    pub fn await_state_is_terminal(state: AwaitState) bool {
+        match state {
+            AwaitState.Completed => { return true }
+            AwaitState.Failed => { return true }
+            _ => { return false }
+        }
+    }
+
+MATCH WITH VARIANT DATA (underscore for unused):
+    pub fn poll_result_is_ready(result: &PollResult) bool {
+        match result {
+            PollResult.Ready(_) => { return true }
+            PollResult.Pending => { return false }
+        }
+    }
+
+MATCH WITH VARIANT DATA (named binding):
+    pub fn poll_result_value(result: &PollResult) u64 {
+        match result {
+            PollResult.Ready(r) => { return r.value }
+            PollResult.Pending => { return 0 }
+        }
+    }
+
+    pub fn poll_result_name(result: &PollResult) string {
+        match result {
+            PollResult.Ready(r) => { return "Ready({r.value})" }
+            PollResult.Pending => { return "Pending" }
+        }
+    }
+
+MATCH WITH EMPTY BLOCK (valid case that does nothing):
+    pub fn await_site_begin_poll(site: &mut AwaitSite, inner_task_id: u64) bool {
+        if await_state_is_terminal(site.state) {
+            return false
+        }
+        match site.state {
+            AwaitState.NotStarted => {}
+            AwaitState.Suspended => {}
+            _ => { return false }
+        }
+        site.state = AwaitState.Polling
+        site.inner_task_id = inner_task_id
+        return true
+    }
+
+NESTED MATCH FOR STATE TRANSITIONS:
+    pub fn is_valid_task_transition(from: TaskState, to: TaskState) bool {
+        match from {
+            TaskState.Created => {
+                match to {
+                    TaskState.Running => { return true }
+                    TaskState.Cancelled => { return true }
+                    _ => { return false }
+                }
+            }
+            TaskState.Running => {
+                match to {
+                    TaskState.Suspended => { return true }
+                    TaskState.Completed => { return true }
+                    TaskState.Cancelled => { return true }
+                    _ => { return false }
+                }
+            }
+            TaskState.Suspended => {
+                match to {
+                    TaskState.Running => { return true }
+                    TaskState.Completed => { return true }
+                    TaskState.Cancelled => { return true }
+                    _ => { return false }
+                }
+            }
+            TaskState.Completed => {
+                return false
+            }
+            TaskState.Cancelled => {
+                return false
+            }
+        }
+    }
+
+COMPLEX NESTED TRANSITIONS:
+    pub fn is_valid_phase_transition(from: StateMachinePhase, to: StateMachinePhase) bool {
+        match from {
+            StateMachinePhase.Start => {
+                match to {
+                    StateMachinePhase.Running => { return true }
+                    StateMachinePhase.Cancelled => { return true }
+                    _ => { return false }
+                }
+            }
+            StateMachinePhase.Running => {
+                match to {
+                    StateMachinePhase.Suspended => { return true }
+                    StateMachinePhase.Completed => { return true }
+                    StateMachinePhase.Cancelled => { return true }
+                    _ => { return false }
+                }
+            }
+            StateMachinePhase.Suspended => {
+                match to {
+                    StateMachinePhase.Running => { return true }
+                    StateMachinePhase.Cancelled => { return true }
+                    _ => { return false }
+                }
+            }
+            StateMachinePhase.Completed => {
+                return false
+            }
+            StateMachinePhase.Cancelled => {
+                return false
+            }
+        }
+    }
+
+NOTES:
+  - Syntax: match variable { case => { action } }
+  - Access enum variants: EnumType.VariantName
+  - Use _ for wildcard (catch-all) case
+  - Underscore (_) for unused variant data
+  - Named binding (variable) to extract variant data
+  - Block body always has braces: { return value }
+  - Last statement in block needs explicit return
+  - Can nest match statements arbitrarily deep
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. VALIDATION FUNCTIONS - BOOLEAN RETURN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SIMPLE RANGE VALIDATION:
+    pub fn validate_stack_size(size: u64) bool {
+        if size < MIN_STACK_SIZE {
+            return false
+        }
+        if size > MAX_STACK_SIZE {
+            return false
+        }
+        return true
+    }
+
+CONFIG VALIDATION WITH NESTED CALLS:
+    pub fn validate_thread_config(config: &ThreadConfig) bool {
+        // Stack size of 0 means "use platform default" -- that is valid.
+        if config.stack_size != 0 {
+            if validate_stack_size(config.stack_size) == false {
+                return false
+            }
+        }
+        // Affinity must allow at least one CPU.
+        if config.affinity.mask == CPU_AFFINITY_NONE_MASK {
+            return false
+        }
+        return true
+    }
+
+VALIDATION WITH RANGE AND STATE CHECK:
+    pub fn state_machine_begin_await(sm: &mut StateMachine, await_index: u64, 
+                                     inner_task_id: u64) bool {
+        if phase_is_terminal(sm.current_phase) {
+            return false
+        }
+        // Validate await_index is in range (1-based)
+        if await_index == 0 {
+            return false
+        }
+        const len = sm.await_sites.len()
+        const idx: u64 = len
+        if await_index > idx {
+            return false
+        }
+        // ... continue with operation if all checks pass
+        return true
+    }
+
+STRING COMPARISON VALIDATION:
+    pub fn frame_has_debug_info(frame: &Frame) bool {
+        if str_eq(frame.function_name, UNKNOWN_FUNCTION) {
+            return false
+        }
+        if str_eq(frame.file, UNKNOWN_FILE) {
+            return false
+        }
+        return true
+    }
+
+NOTES:
+  - Return false for validation failures
+  - Return true if all checks pass
+  - Use if statements for each condition
+  - Use str_eq() for string comparison (never use ==)
+  - Can call other validation functions
+  - Use == false to test boolean return values
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+8. FUNCTIONS RETURNING ERROR STRINGS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SIMPLE LOCATION STRING:
+    pub fn panic_info_location(info: &PanicInfo) string {
+        return "{info.file}:{info.line}:{info.column}"
+    }
+
+CONDITIONAL FORMATTING:
+    pub fn frame_summary(frame: &Frame) string {
+        if frame_has_debug_info(frame) {
+            return "{frame.function_name} at {frame.file}:{frame.line}:{frame.column}"
+        }
+        return "<unknown> [{frame.address}]"
+    }
+
+WITH HELPER FUNCTION CALL:
+    pub fn panic_info_summary(info: &PanicInfo) string {
+        const loc = panic_info_location(info)
+        return "panicked at '{info.message}', {loc}"
+    }
+
+MULTI-LINE STRING BUILDING:
+    pub fn backtrace_format(bt: &Backtrace) string {
+        if backtrace_is_empty(bt) {
+            return "  <no backtrace captured>"
+        }
+        var result = "stack backtrace:"
+        var i: i64 = 0
+        const len = bt.frames.len()
+        for i < len {
+            const f = bt.frames[i]
+            const summary = frame_summary(&f)
+            result = "{result}\n  {i}: {summary}"
+            i = i + 1
+        }
+        return result
+    }
+
+COMPLEX DIAGNOSTIC OUTPUT:
+    pub fn format_panic_full(info: &PanicInfo, bt: &Backtrace) string {
+        const loc = panic_info_location(info)
+        var result = "panic: {info.message}\n       at {loc}"
+        if backtrace_is_empty(bt) == false {
+            result = "{result}\n\nstack trace (most recent call first):"
+            var i: i64 = 0
+            const len = bt.frames.len()
+            for i < len {
+                const f = bt.frames[i]
+                if frame_has_debug_info(&f) {
+                    result = "{result}\n  {i}: {f.function_name}\n        at {f.file}:{f.line}:{f.column}"
+                } else {
+                    result = "{result}\n  {i}: [{f.address}]"
+                }
+                i = i + 1
+            }
+        }
+        return result
+    }
+
+STATE MACHINE DIAGNOSTIC:
+    pub fn state_machine_summary(sm: &StateMachine) string {
+        const pname = phase_name(sm.current_phase)
+        const site_count = sm.await_sites.len()
+        return "StateMachine(phase={pname}, await={sm.current_await_index}, sites={site_count}, resume={sm.resume_point}, result={sm.result_value})"
+    }
+
+UNWIND CONTEXT SUMMARY:
+    pub fn unwind_summary(ctx: &UnwindContext) string {
+        const strat = panic_strategy_name(ctx.strategy)
+        const info = ctx.info
+        const loc = panic_info_location(&info)
+        if ctx.is_unwinding {
+            return "unwinding [{strat}]: {info.message} at {loc} ({ctx.frames_unwound} frames processed)"
+        }
+        return "unwind [{strat}]: {info.message} at {loc} ({ctx.frames_unwound} frames total)"
+    }
+
+NOTES:
+  - Use string interpolation: "{variable}" or "{struct.field}"
+  - Use \n for newlines
+  - Build multi-line strings by concatenating with =
+  - Create const variables to hold intermediate strings
+  - Can call other string-returning functions
+  - Mutable strings must use var, immutable use const
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9. FUNCTIONS WITH MUTABLE REFERENCES (&mut)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+MUTABLE FIELD UPDATE (DIRECT):
+    pub fn await_site_suspend(site: &mut AwaitSite) bool {
+        match site.state {
+            AwaitState.Polling => {}
+            _ => { return false }
+        }
+        site.state = AwaitState.Suspended
+        return true
+    }
+
+MULTIPLE FIELD UPDATE:
+    pub fn await_site_complete(site: &mut AwaitSite, value: u64) bool {
+        match site.state {
+            AwaitState.Polling => {}
+            _ => { return false }
+        }
+        site.result_value = value
+        site.state = AwaitState.Completed
+        return true
+    }
+
+LIST MUTATION (REBUILD PATTERN - required by velac1):
+    pub fn state_machine_add_await(sm: &mut StateMachine, source_line: u64, source_col: u64) u64 {
+        match sm.current_phase {
+            StateMachinePhase.Start => {}
+            _ => { return 0 }
+        }
+        const len = sm.await_sites.len()
+        const id_i64 = len + 1
+        const id: u64 = id_i64
+        const site = new_await_site(id, source_line, source_col)
+        sm.await_sites.push(site)
+        return id
+    }
+
+LIST UPDATE WITH CONDITIONAL LOGIC:
+    pub fn state_machine_suspend(sm: &mut StateMachine) bool {
+        if sm.current_await_index == AWAIT_INDEX_NONE {
+            return false
+        }
+        if phase_is_terminal(sm.current_phase) {
+            return false
+        }
+        sm.current_phase = StateMachinePhase.Suspended
+        // Suspend the current await site -- rebuild list to update
+        const list_idx = sm.current_await_index - 1
+        const site_idx: i64 = list_idx
+        var new_sites = List<AwaitSite>.new()
+        var i: i64 = 0
+        const total = sm.await_sites.len()
+        for i < total {
+            if i == site_idx {
+                var site = sm.await_sites[i]
+                await_site_suspend(&mut site)
+                new_sites.push(site)
+            } else {
+                new_sites.push(sm.await_sites[i])
+            }
+            i = i + 1
+        }
+        sm.await_sites = new_sites
+        return true
+    }
+
+BACKTRACE PUSH (LIST MUTATION):
+    pub fn backtrace_push(bt: &mut Backtrace, frame: Frame) void {
+        // Count frames as u64 (len() returns i64; no as-casts allowed).
+        var count: u64 = 0
+        var idx: i64 = 0
+        const len = bt.frames.len()
+        for idx < len {
+            count = count + 1
+            idx = idx + 1
+        }
+        if count >= bt.max_depth {
+            return
+        }
+        bt.frames.push(frame)
+    }
+
+UNWIND CONTEXT UPDATE:
+    pub fn unwind_begin(ctx: &mut UnwindContext) void {
+        if ctx.is_unwinding == false {
+            ctx.is_unwinding = true
+            ctx.frames_unwound = 0
+        }
+    }
+
+    pub fn unwind_process_frame(ctx: &mut UnwindContext, frame: Frame) void {
+        if ctx.is_unwinding == false {
+            return
+        }
+        backtrace_push(&mut ctx.backtrace, frame)
+        ctx.frames_unwound = ctx.frames_unwound + 1
+    }
+
+NOTES:
+  - Use &mut to accept mutable reference
+  - Can modify fields directly: field = value
+  - For list mutations, rebuild entire list (velac1 constraint)
+  - No index assignment allowed (list[i] = value is NOT allowed)
+  - Pass &mut to called functions when they need to modify
+  - Return void when function only performs side effects
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10. VELAC1 SUBSET 1 CONSTRAINTS & WORKAROUNDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CONSTRAINT 1: NO 'as' CASTS
+WRONG:  const idx: u64 = my_list.len() as u64
+RIGHT:  const len = my_list.len()
+        const idx: u64 = len
+
+CONSTRAINT 2: NO NEGATION WITH !
+WRONG:  if !condition { }
+RIGHT:  if condition == false { }
+
+CONSTRAINT 3: NO INDEX ASSIGNMENT (NO list[i] = value)
+WRONG:  my_list[i] = new_value
+RIGHT:  var new_list = List<Type>.new()
+        var j: i64 = 0
+        const total = my_list.len()
+        for j < total {
+            if j == i {
+                new_list.push(new_value)
+            } else {
+                new_list.push(my_list[j])
+            }
+            j = j + 1
+        }
+        my_list = new_list
+
+CONSTRAINT 4: STRING COMPARISON WITH str_eq()
+WRONG:  if name == "target" { }
+RIGHT:  if str_eq(name, "target") { }
+
+CONSTRAINT 5: NO CLOSURES
+  - Cannot capture variables in closures
+  - Function pointers stored as u64 (opaque)
+  - Cannot use lambdas or anonymous functions
+
+CONSTRAINT 6: ASCII COMMENTS ONLY
+WRONG:  // This is an em-dash test — check this
+RIGHT:  // This is an em-dash test - check this
+
+CONSTRAINT 7: FIRST FUNCTION PARAMETER ON SAME LINE
+WRONG:  pub fn my_function(
+            param: Type) Type {
+RIGHT:  pub fn my_function(param: Type) Type {
+
+PATTERN: TYPE CONVERSION BY DECLARATION
+    const len = my_list.len()           // i64 return value
+    const count: u64 = len              // declare u64 variable, assign i64 to it
+    // count is now u64 with same numeric value
+
+PATTERN: LOOPING OVER LISTS (NO INDEX)
+    var i: i64 = 0
+    const len = my_list.len()
+    for i < len {
+        const item = my_list[i]         // safe to read
+        // process item
+        i = i + 1
+    }
+
+PATTERN: STRING BUILDING (NOT STRING INTERPOLATION MUTATION)
+    var result = "initial"
+    result = "{result} appended"        // creates new string
+    result = "{result}\n{field}"        // can include newlines
+    return result
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11. QUICK REFERENCE: SELECTOR PATTERNS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ACCESSING STRUCT FIELD:
+    item.field_name
+
+ACCESSING NESTED STRUCT FIELD:
+    item.parent.child
+
+ACCESSING ENUM VARIANT (as value):
+    EnumType.VariantName
+
+CREATING ENUM VALUE:
+    EnumType.VariantName
+    EnumType.VariantWithData(some_value)
+
+ACCESSING VARIANT DATA IN MATCH:
+    match some_enum {
+        EnumType.VariantWithData(data) => { use data }
+        EnumType.Other => { }
+    }
+
+READING FROM LIST:
+    my_list[index]
+
+PUSHING TO LIST:
+    my_list.push(value)
+
+GETTING LIST LENGTH:
+    const len = my_list.len()           // returns i64
+
+CREATING EMPTY LIST:
+    var new_list = List<ItemType>.new()
+
+
+═══════════════════════════════════════════════════════════════════════════════
+READY TO BUILD YOUR FILES! Check the actual example files for more patterns.
+═══════════════════════════════════════════════════════════════════════════════

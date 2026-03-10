@@ -1,0 +1,477 @@
+═════════════════════════════════════════════════════════════════════════════
+                   ACTUAL CODE EXAMPLES FROM VELA SOURCE
+═════════════════════════════════════════════════════════════════════════════
+
+FILE: /src/runtime/panic/unwind.vl (480 lines)
+───────────────────────────────────────────────────────────────────────────
+
+CONSTANTS:
+──────────
+pub const DEFAULT_MAX_BACKTRACE_DEPTH: u64 = 64
+pub const UNKNOWN_FUNCTION: string = "<unknown>"
+pub const UNKNOWN_FILE: string = "<unknown>"
+
+SIMPLE ENUM:
+───────────
+pub enum PanicStrategy {
+    Unwind
+    Abort
+    Halt
+}
+
+STRUCTS:
+────────
+pub struct PanicInfo {
+    message: string
+    file: string
+    line: u64
+    column: u64
+}
+
+pub struct Frame {
+    address: u64
+    function_name: string
+    file: string
+    line: u64
+    column: u64
+}
+
+pub struct Backtrace {
+    frames: List<Frame>
+    max_depth: u64
+}
+
+pub struct UnwindContext {
+    info: PanicInfo
+    strategy: PanicStrategy
+    backtrace: Backtrace
+    is_unwinding: bool
+    frames_unwound: u64
+}
+
+STRUCT INITIALIZATION:
+──────────────────────
+pub fn new_panic_info(message: string, file: string, line: u64, column: u64) PanicInfo {
+    return PanicInfo{
+        message: message,
+        file: file,
+        line: line,
+        column: column
+    }
+}
+
+pub fn new_unwind_context(info: PanicInfo, strategy: PanicStrategy) UnwindContext {
+    return UnwindContext{
+        info: info,
+        strategy: strategy,
+        backtrace: new_backtrace(DEFAULT_MAX_BACKTRACE_DEPTH),
+        is_unwinding: false,
+        frames_unwound: 0
+    }
+}
+
+VALIDATION FUNCTION:
+───────────────────
+pub fn frame_has_debug_info(frame: &Frame) bool {
+    if str_eq(frame.function_name, UNKNOWN_FUNCTION) {
+        return false
+    }
+    if str_eq(frame.file, UNKNOWN_FILE) {
+        return false
+    }
+    return true
+}
+
+ENUM MATCH (simple):
+───────────────────
+pub fn panic_strategy_name(strategy: PanicStrategy) string {
+    match strategy {
+        PanicStrategy.Unwind => { return "unwind" }
+        PanicStrategy.Abort => { return "abort" }
+        PanicStrategy.Halt => { return "halt" }
+    }
+}
+
+ENUM MATCH (returns bool):
+─────────────────────────
+pub fn panic_strategy_runs_defers(strategy: PanicStrategy) bool {
+    match strategy {
+        PanicStrategy.Unwind => { return true }
+        PanicStrategy.Abort => { return false }
+        PanicStrategy.Halt => { return false }
+    }
+}
+
+STRING FORMATTING:
+──────────────────
+pub fn panic_info_location(info: &PanicInfo) string {
+    return "{info.file}:{info.line}:{info.column}"
+}
+
+pub fn frame_summary(frame: &Frame) string {
+    if frame_has_debug_info(frame) {
+        return "{frame.function_name} at {frame.file}:{frame.line}:{frame.column}"
+    }
+    return "<unknown> [{frame.address}]"
+}
+
+pub fn panic_info_summary(info: &PanicInfo) string {
+    const loc = panic_info_location(info)
+    return "panicked at '{info.message}', {loc}"
+}
+
+MULTI-LINE STRING BUILDING:
+────────────────────────────
+pub fn backtrace_format(bt: &Backtrace) string {
+    if backtrace_is_empty(bt) {
+        return "  <no backtrace captured>"
+    }
+    var result = "stack backtrace:"
+    var i: i64 = 0
+    const len = bt.frames.len()
+    for i < len {
+        const f = bt.frames[i]
+        const summary = frame_summary(&f)
+        result = "{result}\n  {i}: {summary}"
+        i = i + 1
+    }
+    return result
+}
+
+COMPLEX DIAGNOSTIC FORMATTING:
+───────────────────────────────
+pub fn format_panic_full(info: &PanicInfo, bt: &Backtrace) string {
+    const loc = panic_info_location(info)
+    var result = "panic: {info.message}\n       at {loc}"
+    if backtrace_is_empty(bt) == false {
+        result = "{result}\n\nstack trace (most recent call first):"
+        var i: i64 = 0
+        const len = bt.frames.len()
+        for i < len {
+            const f = bt.frames[i]
+            if frame_has_debug_info(&f) {
+                result = "{result}\n  {i}: {f.function_name}\n        at {f.file}:{f.line}:{f.column}"
+            } else {
+                result = "{result}\n  {i}: [{f.address}]"
+            }
+            i = i + 1
+        }
+    }
+    return result
+}
+
+MUTABLE REFERENCE UPDATE:
+─────────────────────────
+pub fn unwind_begin(ctx: &mut UnwindContext) void {
+    if ctx.is_unwinding == false {
+        ctx.is_unwinding = true
+        ctx.frames_unwound = 0
+    }
+}
+
+pub fn unwind_process_frame(ctx: &mut UnwindContext, frame: Frame) void {
+    if ctx.is_unwinding == false {
+        return
+    }
+    backtrace_push(&mut ctx.backtrace, frame)
+    ctx.frames_unwound = ctx.frames_unwound + 1
+}
+
+
+═════════════════════════════════════════════════════════════════════════════
+
+FILE: /src/runtime/async/await_state.vl (481 lines)
+───────────────────────────────────────────────────────────────────────────
+
+CONSTANTS:
+──────────
+pub const AWAIT_INDEX_NONE: u64 = 0
+pub const RESUME_POINT_START: u64 = 0
+pub const RESULT_NONE: u64 = 0
+
+STATE MACHINE ENUMS:
+───────────────────
+pub enum AwaitState {
+    NotStarted
+    Polling
+    Suspended
+    Completed
+    Failed
+}
+
+pub enum StateMachinePhase {
+    Start
+    Running
+    Suspended
+    Completed
+    Cancelled
+}
+
+STATE MACHINE STRUCTS:
+──────────────────────
+pub struct AwaitSite {
+    id: u64
+    state: AwaitState
+    inner_task_id: u64
+    result_value: u64
+    source_line: u64
+    source_col: u64
+}
+
+pub struct StateMachine {
+    current_phase: StateMachinePhase
+    current_await_index: u64
+    await_sites: List<AwaitSite>
+    local_count: u64
+    resume_point: u64
+    result_value: u64
+    cancel_requested: bool
+}
+
+SIMPLE ENUM MATCH (string output):
+───────────────────────────────────
+pub fn await_state_name(state: AwaitState) string {
+    match state {
+        AwaitState.NotStarted => { return "NotStarted" }
+        AwaitState.Polling => { return "Polling" }
+        AwaitState.Suspended => { return "Suspended" }
+        AwaitState.Completed => { return "Completed" }
+        AwaitState.Failed => { return "Failed" }
+    }
+}
+
+ENUM MATCH WITH DEFAULT:
+────────────────────────
+pub fn await_state_is_terminal(state: AwaitState) bool {
+    match state {
+        AwaitState.Completed => { return true }
+        AwaitState.Failed => { return true }
+        _ => { return false }
+    }
+}
+
+COMPLEX NESTED MATCH (state transitions):
+──────────────────────────────────────────
+pub fn is_valid_phase_transition(from: StateMachinePhase, to: StateMachinePhase) bool {
+    match from {
+        StateMachinePhase.Start => {
+            match to {
+                StateMachinePhase.Running => { return true }
+                StateMachinePhase.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        StateMachinePhase.Running => {
+            match to {
+                StateMachinePhase.Suspended => { return true }
+                StateMachinePhase.Completed => { return true }
+                StateMachinePhase.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        StateMachinePhase.Suspended => {
+            match to {
+                StateMachinePhase.Running => { return true }
+                StateMachinePhase.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        StateMachinePhase.Completed => {
+            return false
+        }
+        StateMachinePhase.Cancelled => {
+            return false
+        }
+    }
+}
+
+VALIDATION WITH RANGE CHECK:
+─────────────────────────────
+pub fn state_machine_begin_await(sm: &mut StateMachine, await_index: u64, inner_task_id: u64) bool {
+    if phase_is_terminal(sm.current_phase) {
+        return false
+    }
+    // Validate await_index is in range (1-based)
+    if await_index == 0 {
+        return false
+    }
+    const len = sm.await_sites.len()
+    const idx: u64 = len
+    if await_index > idx {
+        return false
+    }
+    // Transition from Start to Running on first poll
+    match sm.current_phase {
+        StateMachinePhase.Start => {
+            sm.current_phase = StateMachinePhase.Running
+        }
+        StateMachinePhase.Suspended => {
+            sm.current_phase = StateMachinePhase.Running
+        }
+        _ => {}
+    }
+    sm.current_await_index = await_index
+    // ... rest of function
+    return true
+}
+
+MUTABLE REFERENCE WITH MATCH:
+──────────────────────────────
+pub fn await_site_begin_poll(site: &mut AwaitSite, inner_task_id: u64) bool {
+    if await_state_is_terminal(site.state) {
+        return false
+    }
+    match site.state {
+        AwaitState.NotStarted => {}
+        AwaitState.Suspended => {}
+        _ => { return false }
+    }
+    site.state = AwaitState.Polling
+    site.inner_task_id = inner_task_id
+    return true
+}
+
+LIST REBUILD PATTERN (for mutations):
+──────────────────────────────────────
+pub fn state_machine_suspend(sm: &mut StateMachine) bool {
+    if sm.current_await_index == AWAIT_INDEX_NONE {
+        return false
+    }
+    if phase_is_terminal(sm.current_phase) {
+        return false
+    }
+    sm.current_phase = StateMachinePhase.Suspended
+    // Suspend the current await site -- rebuild list to update
+    const list_idx = sm.current_await_index - 1
+    const site_idx: i64 = list_idx
+    var new_sites = List<AwaitSite>.new()
+    var i: i64 = 0
+    const total = sm.await_sites.len()
+    for i < total {
+        if i == site_idx {
+            var site = sm.await_sites[i]
+            await_site_suspend(&mut site)
+            new_sites.push(site)
+        } else {
+            new_sites.push(sm.await_sites[i])
+        }
+        i = i + 1
+    }
+    sm.await_sites = new_sites
+    return true
+}
+
+DIAGNOSTIC STRING (complex):
+──────────────────────────────
+pub fn state_machine_summary(sm: &StateMachine) string {
+    const pname = phase_name(sm.current_phase)
+    const site_count = sm.await_sites.len()
+    return "StateMachine(phase={pname}, await={sm.current_await_index}, sites={site_count}, resume={sm.resume_point}, result={sm.result_value})"
+}
+
+
+═════════════════════════════════════════════════════════════════════════════
+
+FILE: /src/runtime/async/task.vl (441 lines)
+───────────────────────────────────────────────────────────────────────────
+
+CONSTANTS WITH COMMENTS:
+────────────────────────
+pub const TASK_ID_NONE: u64 = 0
+pub const WAKE_FN_NONE: u64 = 0
+pub const MOCK_POLL_READY: u64 = 1
+pub const MOCK_POLL_PENDING: u64 = 2
+pub const MOCK_POLL_COUNTDOWN: u64 = 3
+
+ENUM WITH VARIANT DATA:
+───────────────────────
+pub struct ReadyPollResult {
+    value: u64
+}
+
+pub enum PollResult {
+    Ready(ReadyPollResult)
+    Pending
+}
+
+TASK STATE ENUM:
+────────────────
+pub enum TaskState {
+    Created
+    Running
+    Suspended
+    Completed
+    Cancelled
+}
+
+MATCH WITH VARIANT DATA EXTRACTION:
+────────────────────────────────────
+pub fn poll_result_is_ready(result: &PollResult) bool {
+    match result {
+        PollResult.Ready(_) => { return true }
+        PollResult.Pending => { return false }
+    }
+}
+
+pub fn poll_result_value(result: &PollResult) u64 {
+    match result {
+        PollResult.Ready(r) => { return r.value }
+        PollResult.Pending => { return 0 }
+    }
+}
+
+pub fn poll_result_name(result: &PollResult) string {
+    match result {
+        PollResult.Ready(r) => { return "Ready({r.value})" }
+        PollResult.Pending => { return "Pending" }
+    }
+}
+
+TASK LIFECYCLE VALIDATION:
+──────────────────────────
+pub fn task_state_is_terminal(state: TaskState) bool {
+    match state {
+        TaskState.Completed => { return true }
+        TaskState.Cancelled => { return true }
+        _ => { return false }
+    }
+}
+
+pub fn is_valid_task_transition(from: TaskState, to: TaskState) bool {
+    match from {
+        TaskState.Created => {
+            match to {
+                TaskState.Running => { return true }
+                TaskState.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        TaskState.Running => {
+            match to {
+                TaskState.Suspended => { return true }
+                TaskState.Completed => { return true }
+                TaskState.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        TaskState.Suspended => {
+            match to {
+                TaskState.Running => { return true }
+                TaskState.Completed => { return true }
+                TaskState.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        TaskState.Completed => {
+            return false
+        }
+        TaskState.Cancelled => {
+            return false
+        }
+    }
+}
+
+
+═════════════════════════════════════════════════════════════════════════════
+                          ALL SYNTAX PATTERNS COVERED
+═════════════════════════════════════════════════════════════════════════════
