@@ -1,0 +1,108 @@
+// Test: Version creation, formatting, and comparison (tools/mod/version.vl)
+//
+// Note: In velac1 ABI, structs are heap-allocated pointers (i64).
+// So new_semver() returns a pointer. Functions taking &SemVer expect
+// that pointer directly -- do NOT use & on struct values (double-indirection).
+//
+// EXPECT: === t201_version ===
+// EXPECT: format 1.2.3: 1.2.3
+// EXPECT: format 0.0.1: 0.0.1
+// EXPECT: format 10.20.30: 10.20.30
+// EXPECT: cmp 1.0.0 vs 2.0.0: less
+// EXPECT: cmp 2.0.0 vs 1.0.0: greater
+// EXPECT: cmp 1.2.3 vs 1.2.3: equal
+// EXPECT: cmp 1.2.3 vs 1.2.4: less
+// EXPECT: eq 1.2.3 vs 1.2.3: yes
+// EXPECT: eq 1.2.3 vs 1.2.4: no
+// EXPECT: lt 1.0.0 vs 2.0.0: yes
+// EXPECT: lt 2.0.0 vs 1.0.0: no
+// EXPECT: compatible 1.2.3 vs 1.5.0: yes
+// EXPECT: compatible 1.2.3 vs 2.0.0: no
+// EXPECT: validate 1.2.3: ok
+// EXPECT: next_major 1.2.3: 2.0.0
+// EXPECT: next_minor 1.2.3: 1.3.0
+// EXPECT: next_patch 1.2.3: 1.2.4
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// Stage2 version module -- all params/returns are i64 in velac1 ABI
+// SemVer values are already pointers, pass directly (no &)
+fn new_semver(major: i64, minor: i64, patch: i64) i64
+fn format_version(v: i64) string
+fn compare_versions(a: i64, b: i64) i64
+fn version_eq(a: i64, b: i64) i64
+fn version_lt(a: i64, b: i64) i64
+fn is_compatible(a: i64, b: i64) i64
+fn validate_semver(v: i64) string
+fn next_major(v: i64) i64
+fn next_minor(v: i64) i64
+fn next_patch(v: i64) i64
+fn str_eq(a: string, b: string) i64
+
+fn cmp_label(result: i64) string {
+    if result == 0 {
+        return "equal"
+    }
+    if result == -1 {
+        return "less"
+    }
+    return "greater"
+}
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t201_version ===")
+
+    const v123 = new_semver(1, 2, 3)
+    const v001 = new_semver(0, 0, 1)
+    const v102030 = new_semver(10, 20, 30)
+    const v100 = new_semver(1, 0, 0)
+    const v200 = new_semver(2, 0, 0)
+    const v124 = new_semver(1, 2, 4)
+    const v150 = new_semver(1, 5, 0)
+
+    // format_version
+    println("format 1.2.3: {format_version(v123)}")
+    println("format 0.0.1: {format_version(v001)}")
+    println("format 10.20.30: {format_version(v102030)}")
+
+    // compare_versions: returns -1, 0, or 1
+    println("cmp 1.0.0 vs 2.0.0: {cmp_label(compare_versions(v100, v200))}")
+    println("cmp 2.0.0 vs 1.0.0: {cmp_label(compare_versions(v200, v100))}")
+    println("cmp 1.2.3 vs 1.2.3: {cmp_label(compare_versions(v123, v123))}")
+    println("cmp 1.2.3 vs 1.2.4: {cmp_label(compare_versions(v123, v124))}")
+
+    // version_eq
+    println("eq 1.2.3 vs 1.2.3: {yn(version_eq(v123, v123))}")
+    println("eq 1.2.3 vs 1.2.4: {yn(version_eq(v123, v124))}")
+
+    // version_lt
+    println("lt 1.0.0 vs 2.0.0: {yn(version_lt(v100, v200))}")
+    println("lt 2.0.0 vs 1.0.0: {yn(version_lt(v200, v100))}")
+
+    // is_compatible (same major, non-zero)
+    println("compatible 1.2.3 vs 1.5.0: {yn(is_compatible(v123, v150))}")
+    println("compatible 1.2.3 vs 2.0.0: {yn(is_compatible(v123, v200))}")
+
+    // validate_semver -- empty string means valid
+    const val_result = validate_semver(v123)
+    if str_eq(val_result, "") == 1 {
+        println("validate 1.2.3: ok")
+    } else {
+        println("validate 1.2.3: {val_result}")
+    }
+
+    // next_major/minor/patch
+    println("next_major 1.2.3: {format_version(next_major(v123))}")
+    println("next_minor 1.2.3: {format_version(next_minor(v123))}")
+    println("next_patch 1.2.3: {format_version(next_patch(v123))}")
+
+    println("PASS")
+}

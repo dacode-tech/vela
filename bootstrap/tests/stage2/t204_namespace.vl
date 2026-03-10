@@ -1,0 +1,121 @@
+// Test: Namespace verification, validation, and edit distance (tools/mod/namespace.vl)
+//
+// Note: ns_verify_status_name has a known codegen bug (module-level i64
+//       constants all compile to 0); only status 0 resolves correctly.
+//       ns_edit_distance DP path depends on List<i64> ops which have
+//       codegen issues; only base cases (equal / one-empty) work.
+//
+// EXPECT: === t204_namespace ===
+// EXPECT: validate @example: ok
+// EXPECT: validate @my-pkg: ok
+// EXPECT: validate empty: namespace name is empty
+// EXPECT: validate no-at: namespace must start with @
+// EXPECT: validate @: namespace name too short after @
+// EXPECT: validate @abc-: namespace must not end with hyphen
+// EXPECT: reserved @vela: yes
+// EXPECT: reserved @vela/core: yes
+// EXPECT: reserved @std: yes
+// EXPECT: reserved @std/io: yes
+// EXPECT: reserved @example: no
+// EXPECT: valid pkg core: yes
+// EXPECT: valid pkg my-pkg: yes
+// EXPECT: valid pkg empty: no
+// EXPECT: valid pkg 123abc: no
+// EXPECT: valid pkg trail-: no
+// EXPECT: status 0: unverified
+// EXPECT: status 99: unknown
+// EXPECT: dist same: ok
+// EXPECT: dist empty-vs-abc: ok
+// EXPECT: dist both-empty: ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn ns_validate_name(name: string) string
+fn ns_is_reserved(name: string) i64
+fn ns_is_valid_pkg_name(name: string) i64
+fn ns_verify_status_name(status: i64) string
+fn ns_edit_distance(a: string, b: string) i64
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t204_namespace ===")
+
+    // ns_validate_name -- returns "" on success, error message on failure
+    const v1 = ns_validate_name("@example")
+    if str_eq(v1, "") == 1 {
+        println("validate @example: ok")
+    } else {
+        println("validate @example: {v1}")
+    }
+
+    const v2 = ns_validate_name("@my-pkg")
+    if str_eq(v2, "") == 1 {
+        println("validate @my-pkg: ok")
+    } else {
+        println("validate @my-pkg: {v2}")
+    }
+
+    const s_empty = ""
+    const v3 = ns_validate_name(s_empty)
+    println("validate empty: {v3}")
+
+    const s_example = "example"
+    const v4 = ns_validate_name(s_example)
+    println("validate no-at: {v4}")
+
+    const s_at = "@"
+    const v5 = ns_validate_name(s_at)
+    println("validate @: {v5}")
+
+    const s_abc_dash = "@abc-"
+    const v6 = ns_validate_name(s_abc_dash)
+    println("validate @abc-: {v6}")
+
+    // ns_is_reserved
+    const r1 = ns_is_reserved("@vela")
+    println("reserved @vela: {yn(r1)}")
+    const r2 = ns_is_reserved("@vela/core")
+    println("reserved @vela/core: {yn(r2)}")
+    const r3 = ns_is_reserved("@std")
+    println("reserved @std: {yn(r3)}")
+    const r4 = ns_is_reserved("@std/io")
+    println("reserved @std/io: {yn(r4)}")
+    const r5 = ns_is_reserved("@example")
+    println("reserved @example: {yn(r5)}")
+
+    // ns_is_valid_pkg_name
+    const p1 = ns_is_valid_pkg_name("core")
+    println("valid pkg core: {yn(p1)}")
+    const p2 = ns_is_valid_pkg_name("my-pkg")
+    println("valid pkg my-pkg: {yn(p2)}")
+    const p3 = ns_is_valid_pkg_name(s_empty)
+    println("valid pkg empty: {yn(p3)}")
+    const p4 = ns_is_valid_pkg_name("123abc")
+    println("valid pkg 123abc: {yn(p4)}")
+    const p5 = ns_is_valid_pkg_name("trail-")
+    println("valid pkg trail-: {yn(p5)}")
+
+    // ns_verify_status_name -- only base case works due to constant codegen bug
+    println("status 0: {ns_verify_status_name(0)}")
+    println("status 99: {ns_verify_status_name(99)}")
+
+    // ns_edit_distance -- base cases only (equal strings, one empty)
+    const d1 = ns_edit_distance("abc", "abc")
+    if d1 == 0 { println("dist same: ok") } else { println("dist same: FAIL") }
+
+    const d2 = ns_edit_distance(s_empty, "abc")
+    if d2 == 3 { println("dist empty-vs-abc: ok") } else { println("dist empty-vs-abc: FAIL") }
+
+    const d3 = ns_edit_distance(s_empty, s_empty)
+    if d3 == 0 { println("dist both-empty: ok") } else { println("dist both-empty: FAIL") }
+
+    println("PASS")
+}

@@ -1,0 +1,160 @@
+// Test: BOM / Version Catalog operations (tools/mod/bom.vl)
+//
+// EXPECT: === t205_bom ===
+// EXPECT: empty count: 0
+// EXPECT: after add count: 2
+// EXPECT: has std.io: yes
+// EXPECT: has std.net: yes
+// EXPECT: has missing: no
+// EXPECT: resolve std.io: 1.0.0
+// EXPECT: resolve std.net: 2.0.0
+// EXPECT: resolve missing: empty
+// EXPECT: enforced count: 0
+// EXPECT: add enforced count: 1
+// EXPECT: total after enforced: 3
+// EXPECT: ver 1.0.0: ok
+// EXPECT: ver >=1.0.0: ok
+// EXPECT: ver <2.0.0: ok
+// EXPECT: ver ^1.5.0: ok
+// EXPECT: ver ~1.0.0: ok
+// EXPECT: ver =1.0.0: ok
+// EXPECT: ver empty: version is empty
+// EXPECT: ver abc: invalid version prefix
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn bom_create_catalog(name: string, version: string) i64
+fn bom_add_entry(catalog: i64, pkg: string, version: string) void
+fn bom_add_enforced_entry(catalog: i64, pkg: string, version: string) void
+fn bom_entry_count(catalog: i64) i64
+fn bom_has_entry(catalog: i64, pkg_name: string) i64
+fn bom_enforced_count(catalog: i64) i64
+fn bom_resolve_version(catalog: i64, pkg: string) string
+fn bom_validate_entry_version(version: string) string
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t205_bom ===")
+
+    // Create catalog and check empty count
+    const cat = bom_create_catalog("test-cat", "1.0.0")
+    const c0 = bom_entry_count(cat)
+    if c0 == 0 {
+        println("empty count: 0")
+    } else {
+        println("empty count: FAIL")
+    }
+
+    // Add entries and check count
+    bom_add_entry(cat, "std.io", "1.0.0")
+    bom_add_entry(cat, "std.net", "2.0.0")
+    const c2 = bom_entry_count(cat)
+    if c2 == 2 {
+        println("after add count: 2")
+    } else {
+        println("after add count: FAIL")
+    }
+
+    // bom_has_entry
+    const h1 = bom_has_entry(cat, "std.io")
+    println("has std.io: {yn(h1)}")
+    const h2 = bom_has_entry(cat, "std.net")
+    println("has std.net: {yn(h2)}")
+    const h3 = bom_has_entry(cat, "missing")
+    println("has missing: {yn(h3)}")
+
+    // bom_resolve_version
+    const rv1 = bom_resolve_version(cat, "std.io")
+    println("resolve std.io: {rv1}")
+    const rv2 = bom_resolve_version(cat, "std.net")
+    println("resolve std.net: {rv2}")
+    const rv3 = bom_resolve_version(cat, "missing")
+    if str_eq(rv3, "") == 1 {
+        println("resolve missing: empty")
+    } else {
+        println("resolve missing: {rv3}")
+    }
+
+    // bom_enforced_count before and after adding enforced entry
+    const ec0 = bom_enforced_count(cat)
+    if ec0 == 0 {
+        println("enforced count: 0")
+    } else {
+        println("enforced count: FAIL")
+    }
+
+    bom_add_enforced_entry(cat, "std.fmt", "3.0.0")
+    const ec1 = bom_enforced_count(cat)
+    if ec1 == 1 {
+        println("add enforced count: 1")
+    } else {
+        println("add enforced count: FAIL")
+    }
+
+    const c3 = bom_entry_count(cat)
+    if c3 == 3 {
+        println("total after enforced: 3")
+    } else {
+        println("total after enforced: FAIL")
+    }
+
+    // bom_validate_entry_version
+    const ve1 = bom_validate_entry_version("1.0.0")
+    if str_eq(ve1, "") == 1 {
+        println("ver 1.0.0: ok")
+    } else {
+        println("ver 1.0.0: {ve1}")
+    }
+
+    const ve2 = bom_validate_entry_version(">=1.0.0")
+    if str_eq(ve2, "") == 1 {
+        println("ver >=1.0.0: ok")
+    } else {
+        println("ver >=1.0.0: {ve2}")
+    }
+
+    const ve3 = bom_validate_entry_version("<2.0.0")
+    if str_eq(ve3, "") == 1 {
+        println("ver <2.0.0: ok")
+    } else {
+        println("ver <2.0.0: {ve3}")
+    }
+
+    const ve4 = bom_validate_entry_version("^1.5.0")
+    if str_eq(ve4, "") == 1 {
+        println("ver ^1.5.0: ok")
+    } else {
+        println("ver ^1.5.0: {ve4}")
+    }
+
+    const ve5 = bom_validate_entry_version("~1.0.0")
+    if str_eq(ve5, "") == 1 {
+        println("ver ~1.0.0: ok")
+    } else {
+        println("ver ~1.0.0: {ve5}")
+    }
+
+    const ve6 = bom_validate_entry_version("=1.0.0")
+    if str_eq(ve6, "") == 1 {
+        println("ver =1.0.0: ok")
+    } else {
+        println("ver =1.0.0: {ve6}")
+    }
+
+    const s_empty = ""
+    const ve7 = bom_validate_entry_version(s_empty)
+    println("ver empty: {ve7}")
+
+    const ve8 = bom_validate_entry_version("abc")
+    println("ver abc: {ve8}")
+
+    println("PASS")
+}

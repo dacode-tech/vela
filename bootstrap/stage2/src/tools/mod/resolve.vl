@@ -103,7 +103,7 @@ fn parse_ver(v: string) List<i64> {
     parts.push(cur)
     return parts
 }
-pub fn compare_versions(a: string, b: string) i64 {
+pub fn compare_ver_str(a: string, b: string) i64 {
     const pa = parse_ver(a)
     const pb = parse_ver(b)
     var i: i64 = 0
@@ -121,7 +121,7 @@ fn satisfies_caret(ver: string, target: string) bool {
     const tp = parse_ver(target)
     if vp.len() < 3 { return false }
     if tp.len() < 3 { return false }
-    if compare_versions(ver, target) < 0 { return false }
+    if compare_ver_str(ver, target) < 0 { return false }
     if tp[0] > 0 { return vp[0] == tp[0] }
     if tp[1] > 0 { return vp[0] == 0 }
     return vp[0] == 0
@@ -131,7 +131,7 @@ fn satisfies_tilde(ver: string, target: string) bool {
     const tp = parse_ver(target)
     if vp.len() < 3 { return false }
     if tp.len() < 3 { return false }
-    if compare_versions(ver, target) < 0 { return false }
+    if compare_ver_str(ver, target) < 0 { return false }
     return vp[0] == tp[0]
 }
 pub fn satisfies_req(ver: string, req: string) bool {
@@ -147,18 +147,18 @@ pub fn satisfies_req(ver: string, req: string) bool {
     }
     if first == 62 {
         if req.len() > 1 {
-            if req.byte_at(1) == 61 { return compare_versions(ver, req.slice(2, req.len())) >= 0 }
+            if req.byte_at(1) == 61 { return compare_ver_str(ver, req.slice(2, req.len())) >= 0 }
         }
-        return compare_versions(ver, req.slice(1, req.len())) > 0
+        return compare_ver_str(ver, req.slice(1, req.len())) > 0
     }
     if first == 60 {
         if req.len() > 1 {
-            if req.byte_at(1) == 61 { return compare_versions(ver, req.slice(2, req.len())) <= 0 }
+            if req.byte_at(1) == 61 { return compare_ver_str(ver, req.slice(2, req.len())) <= 0 }
         }
-        return compare_versions(ver, req.slice(1, req.len())) < 0
+        return compare_ver_str(ver, req.slice(1, req.len())) < 0
     }
-    if first == 61 { return compare_versions(ver, req.slice(1, req.len())) == 0 }
-    return compare_versions(ver, req) == 0
+    if first == 61 { return compare_ver_str(ver, req.slice(1, req.len())) == 0 }
+    return compare_ver_str(ver, req) == 0
 }
 fn collect_available(graph: &DepGraph, pkg: string) List<string> {
     var result = List<string>.new()
@@ -210,7 +210,7 @@ pub fn find_minimum_satisfying(reqs: &List<DepRequirement>, available: &List<str
         }
         if ok {
             if str_eq(best, "") { best = ver }
-            else { if compare_versions(ver, best) < 0 { best = ver } }
+            else { if compare_ver_str(ver, best) < 0 { best = ver } }
         }
         i = i + 1
     }
@@ -238,7 +238,7 @@ fn apply_prefer(reqs: &List<DepRequirement>, selected: string) string {
     var i: i64 = 0
     for i < reqs.len() {
         if reqs[i].kind == ReqKind.Prefer {
-            if compare_versions(reqs[i].version_req, selected) >= 0 { return reqs[i].version_req }
+            if compare_ver_str(reqs[i].version_req, selected) >= 0 { return reqs[i].version_req }
         }
         i = i + 1
     }

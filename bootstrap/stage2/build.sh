@@ -162,6 +162,10 @@ STAGE2_SOURCES=(
     "tools/fuzz/engine"
     "tools/bench/harness"
     "tools/build/kconfig"
+    "tools/audit/audit"
+    "tools/audit/supply_chain"
+    "tools/mod/namespace"
+    "tools/mod/bom"
     "main"
 )
 

@@ -1,0 +1,42 @@
+// Test: Supply chain security status names and config validation
+// EXPECT: === t203_supply_chain ===
+// EXPECT: status 0: ok
+// EXPECT: status 1: checksum_mismatch
+// EXPECT: status 2: no_checksum
+// EXPECT: status 3: sig_invalid
+// EXPECT: status 4: registry_blocked
+// EXPECT: status 5: stale
+// EXPECT: status 99: unknown
+// EXPECT: config valid: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn sc_status_name(status: i64) string
+fn str_eq(a: string, b: string) i64
+fn create_supply_chain_config() i64
+fn validate_supply_chain_config(config: i64) string
+
+fn main() void {
+    println("=== t203_supply_chain ===")
+
+    // Status names
+    println("status 0: {sc_status_name(0)}")
+    println("status 1: {sc_status_name(1)}")
+    println("status 2: {sc_status_name(2)}")
+    println("status 3: {sc_status_name(3)}")
+    println("status 4: {sc_status_name(4)}")
+    println("status 5: {sc_status_name(5)}")
+    println("status 99: {sc_status_name(99)}")
+
+    // Config validation
+    const config = create_supply_chain_config()
+    const val = validate_supply_chain_config(config)
+    if str_eq(val, "") == 1 {
+        println("config valid: yes")
+    } else {
+        println("config valid: {val}")
+    }
+
+    println("PASS")
+}

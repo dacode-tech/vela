@@ -1,0 +1,45 @@
+// Test: Security audit trust level handling and config validation
+// EXPECT: === t202_audit ===
+// EXPECT: trust_name 1: internal
+// EXPECT: trust_name 2: syscall
+// EXPECT: trust_name 3: ffi
+// EXPECT: trust_name 0: unknown
+// EXPECT: severity 0: info
+// EXPECT: severity 1: warning
+// EXPECT: severity 2: error
+// EXPECT: config valid: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn audit_trust_name(level: i64) string
+fn severity_name(sev: i64) string
+fn str_eq(a: string, b: string) i64
+fn create_audit_config() i64
+fn validate_audit_config(config: i64) string
+
+fn main() void {
+    println("=== t202_audit ===")
+
+    // Trust level name conversions
+    println("trust_name 1: {audit_trust_name(1)}")
+    println("trust_name 2: {audit_trust_name(2)}")
+    println("trust_name 3: {audit_trust_name(3)}")
+    println("trust_name 0: {audit_trust_name(0)}")
+
+    // Severity names
+    println("severity 0: {severity_name(0)}")
+    println("severity 1: {severity_name(1)}")
+    println("severity 2: {severity_name(2)}")
+
+    // Config validation - create default config and validate
+    const config = create_audit_config()
+    const val_ok = validate_audit_config(config)
+    if str_eq(val_ok, "") == 1 {
+        println("config valid: yes")
+    } else {
+        println("config valid: {val_ok}")
+    }
+
+    println("PASS")
+}

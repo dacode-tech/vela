@@ -144,3 +144,12 @@ Entry format:
 - **Workaround**: Remove `@` from interpolated strings. Use plain text like `trust(ffi)` instead of `@trust(ffi)`. Non-interpolated strings (no `{var}`) are unaffected.
 - **Obsoleted by**: stage2 lexer/codegen with proper string handling (M1)
 - **Source**: struggle (1 build cycle)
+
+### P-LIVE-010: `linkonce_odr` causes silent symbol collisions across modules
+- **Scope**: velac1-compiled code only (stage2 multi-file builds)
+- **Discovered**: m8-audit, 2026-03-10
+- **Symptom**: Function returns wrong results (e.g., `compare_versions` always returns 0)
+- **Root cause**: build.sh converts duplicate `define` functions to `linkonce_odr`. When two modules define a function with the same name but different semantics (e.g., `compare_versions(a: string, b: string)` vs `compare_versions(a: &SemVer, b: &SemVer)`), velac1 compiles both to `i64 @compare_versions(i64, i64)` — identical IR signatures. The linker picks one arbitrarily and discards the other.
+- **Workaround**: Use module-prefixed names for all public functions: `audit_format_json` not `format_report_json`, `sc_status_name` not `status_name`. Before adding new files to build.sh, scan all existing `pub fn` names for collisions.
+- **Obsoleted by**: stage2 proper module system with namespaced symbols (M8)
+- **Source**: struggle (3 debug cycles)
