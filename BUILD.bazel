@@ -1,6 +1,12 @@
 # Root package for the Vela compiler project
 
+load("@gazelle//:def.bzl", "gazelle")
+
 package(default_visibility = ["//visibility:public"])
 
 # Export .bazelversion for toolchain rules that need it
 exports_files([".bazelversion"])
+
+# Gazelle: auto-generate Go BUILD files
+# Usage: bazel run //:gazelle -- bootstrap/stage0
+gazelle(name = "gazelle")

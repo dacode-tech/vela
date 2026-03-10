@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "parser",
+    srcs = [
+        "decl.go",
+        "expr.go",
+        "parser.go",
+        "stmt.go",
+        "type_expr.go",
+    ],
+    importpath = "github.com/vela-lang/vela/bootstrap/stage0/parser",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//bootstrap/stage0/ast",
+        "//bootstrap/stage0/lexer",
+        "//bootstrap/stage0/token",
+    ],
+)
+
+go_test(
+    name = "parser_test",
+    srcs = ["parser_test.go"],
+    embed = [":parser"],
+    deps = [
+        "//bootstrap/stage0/ast",
+        "//bootstrap/stage0/token",
+    ],
+)

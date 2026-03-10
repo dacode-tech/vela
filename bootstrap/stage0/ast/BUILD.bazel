@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "ast",
+    srcs = [
+        "ast.go",
+        "expr.go",
+        "stmt_decl.go",
+    ],
+    importpath = "github.com/vela-lang/vela/bootstrap/stage0/ast",
+    visibility = ["//visibility:public"],
+    deps = ["//bootstrap/stage0/token"],
+)

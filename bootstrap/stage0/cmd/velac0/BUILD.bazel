@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "velac0_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/vela-lang/vela/bootstrap/stage0/cmd/velac0",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//bootstrap/stage0/ast",
+        "//bootstrap/stage0/codegen",
+        "//bootstrap/stage0/parser",
+        "//bootstrap/stage0/types",
+    ],
+)
+
+go_binary(
+    name = "velac0",
+    embed = [":velac0_lib"],
+    visibility = ["//visibility:public"],
+)

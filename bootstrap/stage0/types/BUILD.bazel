@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "types",
+    srcs = [
+        "checker.go",
+        "types.go",
+    ],
+    importpath = "github.com/vela-lang/vela/bootstrap/stage0/types",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//bootstrap/stage0/ast",
+        "//bootstrap/stage0/token",
+    ],
+)
+
+go_test(
+    name = "types_test",
+    srcs = ["types_test.go"],
+    embed = [":types"],
+    deps = ["//bootstrap/stage0/parser"],
+)

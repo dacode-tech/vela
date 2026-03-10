@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "lexer",
+    srcs = [
+        "lexer.go",
+        "scan.go",
+    ],
+    importpath = "github.com/vela-lang/vela/bootstrap/stage0/lexer",
+    visibility = ["//visibility:public"],
+    deps = ["//bootstrap/stage0/token"],
+)
+
+go_test(
+    name = "lexer_test",
+    srcs = ["lexer_test.go"],
+    embed = [":lexer"],
+    deps = ["//bootstrap/stage0/token"],
+)

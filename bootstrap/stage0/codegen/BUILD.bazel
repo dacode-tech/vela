@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "codegen",
+    srcs = [
+        "codegen.go",
+        "collect.go",
+        "decl.go",
+        "expr.go",
+        "expr_compound.go",
+        "stmt.go",
+        "util.go",
+    ],
+    importpath = "github.com/vela-lang/vela/bootstrap/stage0/codegen",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//bootstrap/stage0/ast",
+        "//bootstrap/stage0/token",
+        "//bootstrap/stage0/types",
+    ],
+)
+
+go_test(
+    name = "codegen_test",
+    srcs = ["codegen_test.go"],
+    embed = [":codegen"],
+    deps = [
+        "//bootstrap/stage0/parser",
+        "//bootstrap/stage0/types",
+    ],
+)
