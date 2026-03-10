@@ -1,0 +1,71 @@
+// Test: Net primitives (stdlib/net.vl)
+//
+// EXPECT: === t220_net ===
+// EXPECT: port 80 valid: yes
+// EXPECT: port 443 valid: yes
+// EXPECT: port 0 valid: no
+// EXPECT: port 70000 valid: no
+// EXPECT: loopback 127: yes
+// EXPECT: loopback 192: no
+// EXPECT: default http: yes
+// EXPECT: default https: yes
+// EXPECT: ipv4 valid: yes
+// EXPECT: ipv4 invalid: no
+// EXPECT: PASS
+
+fn println(s: string) void
+fn net_is_valid_port(port: i64) i64
+fn net_is_loopback(addr: string) i64
+fn net_default_port(scheme: string) i64
+fn net_is_valid_ipv4(addr: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t220_net ===")
+
+    const p80 = net_is_valid_port(80)
+    println("port 80 valid: {yn(p80)}")
+
+    const p443 = net_is_valid_port(443)
+    println("port 443 valid: {yn(p443)}")
+
+    const p0 = net_is_valid_port(0)
+    println("port 0 valid: {yn(p0)}")
+
+    const p70k = net_is_valid_port(70000)
+    println("port 70000 valid: {yn(p70k)}")
+
+    const lb1 = net_is_loopback("127.0.0.1")
+    println("loopback 127: {yn(lb1)}")
+
+    const lb2 = net_is_loopback("192.168.1.1")
+    println("loopback 192: {yn(lb2)}")
+
+    const dp1 = net_default_port("http")
+    if dp1 == 80 {
+        println("default http: yes")
+    } else {
+        println("default http: no")
+    }
+
+    const dp2 = net_default_port("https")
+    if dp2 == 443 {
+        println("default https: yes")
+    } else {
+        println("default https: no")
+    }
+
+    const ip1 = net_is_valid_ipv4("192.168.1.1")
+    println("ipv4 valid: {yn(ip1)}")
+
+    const ip2 = net_is_valid_ipv4("999.999.999.999")
+    println("ipv4 invalid: {yn(ip2)}")
+
+    println("PASS")
+}

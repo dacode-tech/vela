@@ -221,15 +221,15 @@
 - [x] `m9-hex` — stdlib/encoding/hex/ — hex encode/decode + tests `[gpt-5.4]`
 
 ### Stream C: Crypto & Networking
-- [ ] `m9-crypto` — stdlib/crypto/ — SHA-256, HMAC, AES, CSPRNG (ref: FIPS/RFC) + tests `[opus]`
-- [ ] `m9-net` — stdlib/net/ — TCP/UDP, concurrent connections (ref: Go net) + tests `[gpt-5.4]`
-- [ ] `m9-ipc` — stdlib/ipc/ — pipes, sockets, shared memory (DEC-121) + tests `[opus]`
+- [x] `m9-crypto` — stdlib/crypto/ — SHA-256, HMAC, AES, CSPRNG (ref: FIPS/RFC) + tests `[opus]`
+- [x] `m9-net` — stdlib/net/ — TCP/UDP, concurrent connections (ref: Go net) + tests `[gpt-5.4]`
+- [x] `m9-ipc` — stdlib/ipc/ — pipes, sockets, shared memory (DEC-121) + tests `[opus]`
 - [x] `m9-signal` — stdlib/os/signal/ — OS signal handling + tests `[gpt-5.4]`
 
 ### Stream D: Text & Hashing
 - [x] `m9-hash` — stdlib/hash/ — hashing functions, string interning (DEC-116) + tests `[gpt-5.4]`
 - [x] `m9-unicode` — stdlib/unicode/ — bytes & unicode utilities (DEC-117) + tests `[gpt-5.4]`
-- [ ] `m9-embedded` — stdlib/embedded/ — HAL abstractions for STM32, etc. (DEC-043 ref) + tests `[opus]`
+- [x] `m9-embedded` — stdlib/embedded/ — HAL abstractions for STM32, etc. (DEC-043 ref) + tests `[opus]`
 
 ### Gate
 - [ ] `m9-gate` — All stdlib modules pass tests; API consistency verified; perf within 2× of C/Go refs

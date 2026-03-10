@@ -1,0 +1,456 @@
+// stdlib/embedded.vl -- Embedded/bare-metal primitives for Vela stdlib
+// Provides target architecture info, memory layout helpers, interrupt vector
+// formatting, and linker script generation for bare-metal, RTOS, and
+// resource-constrained platforms (8-bit AVR through 64-bit AArch64).
+// All numeric constants are inlined per P-LIVE-011. velac1 subset:
+// no !, no as, str_eq(). ASCII only.
+
+fn println(s: string) void
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) { return false }
+    }
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// Target architecture queries
+// ---------------------------------------------------------------------------
+
+// Return the native word size in bits for a given architecture string.
+// Returns 0 for unrecognized architectures.
+pub fn embed_target_word_size(arch: string) i64 {
+    if str_eq(arch, "avr") { return 8 }
+    if str_eq(arch, "msp430") { return 16 }
+    if str_eq(arch, "arm_thumb") { return 32 }
+    if str_eq(arch, "cortex_m") { return 32 }
+    if str_eq(arch, "cortex_m0") { return 32 }
+    if str_eq(arch, "cortex_m4") { return 32 }
+    if str_eq(arch, "arm") { return 32 }
+    if str_eq(arch, "riscv32") { return 32 }
+    if str_eq(arch, "xtensa") { return 32 }
+    if str_eq(arch, "aarch64") { return 64 }
+    if str_eq(arch, "x86_64") { return 64 }
+    if str_eq(arch, "riscv64") { return 64 }
+    return 0
+}
+
+// Return endianness for an architecture: "little", "big", or "unknown".
+pub fn embed_target_endian(arch: string) string {
+    if str_eq(arch, "avr") { return "little" }
+    if str_eq(arch, "msp430") { return "little" }
+    if str_eq(arch, "arm_thumb") { return "little" }
+    if str_eq(arch, "cortex_m") { return "little" }
+    if str_eq(arch, "cortex_m0") { return "little" }
+    if str_eq(arch, "cortex_m4") { return "little" }
+    if str_eq(arch, "arm") { return "little" }
+    if str_eq(arch, "aarch64") { return "little" }
+    if str_eq(arch, "x86_64") { return "little" }
+    if str_eq(arch, "riscv32") { return "little" }
+    if str_eq(arch, "riscv64") { return "little" }
+    if str_eq(arch, "xtensa") { return "little" }
+    if str_eq(arch, "mips") { return "big" }
+    if str_eq(arch, "m68k") { return "big" }
+    if str_eq(arch, "sparc") { return "big" }
+    return "unknown"
+}
+
+// Return 1 if the architecture typically has an MMU, 0 otherwise.
+pub fn embed_has_mmu(arch: string) i64 {
+    if str_eq(arch, "aarch64") { return 1 }
+    if str_eq(arch, "x86_64") { return 1 }
+    if str_eq(arch, "riscv64") { return 1 }
+    if str_eq(arch, "mips") { return 1 }
+    if str_eq(arch, "sparc") { return 1 }
+    return 0
+}
+
+// Return 1 if the architecture has hardware floating-point, 0 otherwise.
+pub fn embed_has_fpu(arch: string) i64 {
+    if str_eq(arch, "cortex_m4") { return 1 }
+    if str_eq(arch, "aarch64") { return 1 }
+    if str_eq(arch, "x86_64") { return 1 }
+    if str_eq(arch, "riscv64") { return 1 }
+    return 0
+}
+
+// Return required stack alignment in bytes for a given architecture.
+pub fn embed_stack_align(arch: string) i64 {
+    if str_eq(arch, "avr") { return 1 }
+    if str_eq(arch, "msp430") { return 2 }
+    if str_eq(arch, "arm_thumb") { return 8 }
+    if str_eq(arch, "cortex_m") { return 8 }
+    if str_eq(arch, "cortex_m0") { return 8 }
+    if str_eq(arch, "cortex_m4") { return 8 }
+    if str_eq(arch, "arm") { return 8 }
+    if str_eq(arch, "riscv32") { return 16 }
+    if str_eq(arch, "xtensa") { return 16 }
+    if str_eq(arch, "aarch64") { return 16 }
+    if str_eq(arch, "x86_64") { return 16 }
+    if str_eq(arch, "riscv64") { return 16 }
+    return 4
+}
+
+// Return the maximum number of IRQ priority levels for an architecture.
+pub fn embed_max_irq_priority(arch: string) i64 {
+    if str_eq(arch, "avr") { return 1 }
+    if str_eq(arch, "msp430") { return 4 }
+    if str_eq(arch, "cortex_m0") { return 4 }
+    if str_eq(arch, "arm_thumb") { return 8 }
+    if str_eq(arch, "cortex_m") { return 8 }
+    if str_eq(arch, "cortex_m4") { return 16 }
+    if str_eq(arch, "arm") { return 16 }
+    if str_eq(arch, "aarch64") { return 256 }
+    if str_eq(arch, "x86_64") { return 256 }
+    if str_eq(arch, "riscv32") { return 16 }
+    if str_eq(arch, "riscv64") { return 256 }
+    if str_eq(arch, "xtensa") { return 8 }
+    return 1
+}
+
+// Return register width in bits for a given architecture.
+pub fn embed_register_width(arch: string) i64 {
+    if str_eq(arch, "avr") { return 8 }
+    if str_eq(arch, "msp430") { return 16 }
+    if str_eq(arch, "arm_thumb") { return 32 }
+    if str_eq(arch, "cortex_m") { return 32 }
+    if str_eq(arch, "cortex_m0") { return 32 }
+    if str_eq(arch, "cortex_m4") { return 32 }
+    if str_eq(arch, "arm") { return 32 }
+    if str_eq(arch, "riscv32") { return 32 }
+    if str_eq(arch, "xtensa") { return 32 }
+    if str_eq(arch, "aarch64") { return 64 }
+    if str_eq(arch, "x86_64") { return 64 }
+    if str_eq(arch, "riscv64") { return 64 }
+    return 0
+}
+
+// Return typical flash page size in bytes for a given architecture.
+pub fn embed_flash_page_size(arch: string) i64 {
+    if str_eq(arch, "avr") { return 64 }
+    if str_eq(arch, "msp430") { return 512 }
+    if str_eq(arch, "cortex_m0") { return 1024 }
+    if str_eq(arch, "arm_thumb") { return 2048 }
+    if str_eq(arch, "cortex_m") { return 2048 }
+    if str_eq(arch, "cortex_m4") { return 2048 }
+    if str_eq(arch, "arm") { return 4096 }
+    if str_eq(arch, "riscv32") { return 4096 }
+    if str_eq(arch, "xtensa") { return 4096 }
+    if str_eq(arch, "aarch64") { return 4096 }
+    if str_eq(arch, "x86_64") { return 4096 }
+    if str_eq(arch, "riscv64") { return 4096 }
+    return 256
+}
+
+// ---------------------------------------------------------------------------
+// Memory and classification helpers
+// ---------------------------------------------------------------------------
+
+// Classify RAM size: "tiny" (<1KB), "small" (<64KB), "medium" (<1MB),
+// "large" (>=1MB).
+pub fn embed_ram_size_class(bytes: i64) string {
+    if bytes < 1024 { return "tiny" }
+    if bytes < 65536 { return "small" }
+    if bytes < 1048576 { return "medium" }
+    return "large"
+}
+
+// Return 1 if the given OS string names an RTOS, 0 otherwise.
+pub fn embed_is_rtos_target(os: string) i64 {
+    if str_eq(os, "freertos") { return 1 }
+    if str_eq(os, "zephyr") { return 1 }
+    if str_eq(os, "nuttx") { return 1 }
+    if str_eq(os, "riot") { return 1 }
+    if str_eq(os, "threadx") { return 1 }
+    if str_eq(os, "chibios") { return 1 }
+    if str_eq(os, "mbed") { return 1 }
+    if str_eq(os, "rtems") { return 1 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Linker and memory region formatting
+// ---------------------------------------------------------------------------
+
+// Format a linker memory region declaration string.
+// Example: embed_memory_region("FLASH", 134217728, 262144) produces
+//   "FLASH (rx) : ORIGIN = 0x8000000, LENGTH = 256K"
+fn _embed_format_hex(val: i64) string {
+    if val == 0 { return "0x0" }
+    var result = ""
+    var n = val
+    if n < 0 { n = 0 - n }
+    for n > 0 {
+        var digit = n - ((n / 16) * 16)
+        if digit < 10 {
+            if digit == 0 { result = "0" + result }
+            if digit == 1 { result = "1" + result }
+            if digit == 2 { result = "2" + result }
+            if digit == 3 { result = "3" + result }
+            if digit == 4 { result = "4" + result }
+            if digit == 5 { result = "5" + result }
+            if digit == 6 { result = "6" + result }
+            if digit == 7 { result = "7" + result }
+            if digit == 8 { result = "8" + result }
+            if digit == 9 { result = "9" + result }
+        } else {
+            if digit == 10 { result = "a" + result }
+            if digit == 11 { result = "b" + result }
+            if digit == 12 { result = "c" + result }
+            if digit == 13 { result = "d" + result }
+            if digit == 14 { result = "e" + result }
+            if digit == 15 { result = "f" + result }
+        }
+        n = n / 16
+    }
+    return "0x" + result
+}
+
+fn _embed_format_size(bytes: i64) string {
+    if bytes >= 1048576 {
+        if bytes - ((bytes / 1048576) * 1048576) == 0 {
+            var mb = bytes / 1048576
+            return "{mb}M"
+        }
+    }
+    if bytes >= 1024 {
+        if bytes - ((bytes / 1024) * 1024) == 0 {
+            var kb = bytes / 1024
+            return "{kb}K"
+        }
+    }
+    return "{bytes}"
+}
+
+fn _embed_region_perms(name: string) string {
+    if str_eq(name, "FLASH") { return "rx" }
+    if str_eq(name, "ROM") { return "rx" }
+    if str_eq(name, "RAM") { return "rwx" }
+    if str_eq(name, "SRAM") { return "rwx" }
+    if str_eq(name, "CCM") { return "rw" }
+    if str_eq(name, "EEPROM") { return "rw" }
+    return "rw"
+}
+
+pub fn embed_memory_region(name: string, base: i64, size: i64) string {
+    var perms = _embed_region_perms(name)
+    var hex_base = _embed_format_hex(base)
+    var fmt_size = _embed_format_size(size)
+    return "{name} ({perms}) : ORIGIN = {hex_base}, LENGTH = {fmt_size}"
+}
+
+// Return section attribute flags for common linker sections.
+pub fn embed_section_flags(name: string) string {
+    if str_eq(name, ".text") { return "ax" }
+    if str_eq(name, ".rodata") { return "a" }
+    if str_eq(name, ".data") { return "aw" }
+    if str_eq(name, ".bss") { return "aw,nobits" }
+    if str_eq(name, ".stack") { return "aw,nobits" }
+    if str_eq(name, ".heap") { return "aw,nobits" }
+    if str_eq(name, ".isr_vector") { return "a" }
+    if str_eq(name, ".init") { return "ax" }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Interrupt and startup helpers
+// ---------------------------------------------------------------------------
+
+// Format an interrupt vector table entry.
+pub fn embed_interrupt_vector(index: i64, handler: string) string {
+    return ".word {handler}  // IRQ {index}"
+}
+
+// Return a description of the startup assembly prologue for an architecture.
+pub fn embed_startup_code(arch: string) string {
+    if str_eq(arch, "avr") {
+        return "cli; ldi SP,hi(RAMEND); out SPH,r16; ldi SP,lo(RAMEND); out SPL,r16; rjmp main"
+    }
+    if str_eq(arch, "msp430") {
+        return "mov.w #WDTPW|WDTHOLD,&WDTCTL; mov.w #__stack_top,SP; call #main"
+    }
+    if str_eq(arch, "cortex_m") {
+        return "ldr sp,[r0]; ldr r0,[r0,#4]; bx r0  // Load SP from vector table, branch to Reset_Handler"
+    }
+    if str_eq(arch, "cortex_m0") {
+        return "ldr sp,[r0]; ldr r0,[r0,#4]; bx r0  // Cortex-M0 Reset_Handler entry"
+    }
+    if str_eq(arch, "cortex_m4") {
+        return "ldr sp,[r0]; ldr r0,[r0,#4]; bx r0  // Cortex-M4 Reset_Handler with FPU init"
+    }
+    if str_eq(arch, "arm_thumb") {
+        return "ldr sp,=_estack; bl SystemInit; bl main"
+    }
+    if str_eq(arch, "aarch64") {
+        return "mrs x0,mpidr_el1; cbz x0,primary; b park  // Multi-core: park non-primary harts"
+    }
+    if str_eq(arch, "riscv32") {
+        return "la sp,_estack; la gp,__global_pointer; call main"
+    }
+    if str_eq(arch, "riscv64") {
+        return "la sp,_estack; la gp,__global_pointer; call main"
+    }
+    if str_eq(arch, "x86_64") {
+        return "xor rbp,rbp; mov rsp,stack_top; call main; hlt"
+    }
+    if str_eq(arch, "xtensa") {
+        return "movi a1,_estack; call0 main"
+    }
+    return "unknown_arch_startup"
+}
+
+// ---------------------------------------------------------------------------
+// Linker script naming
+// ---------------------------------------------------------------------------
+
+// Generate a conventional linker script filename from arch and OS.
+pub fn embed_linker_script_name(arch: string, os: string) string {
+    if str_eq(os, "none") {
+        return "{arch}_baremetal.ld"
+    }
+    if str_eq(os, "baremetal") {
+        return "{arch}_baremetal.ld"
+    }
+    return "{arch}_{os}.ld"
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+test "embed_target_word_size known architectures" {
+    assert_eq(embed_target_word_size("avr"), 8)
+    assert_eq(embed_target_word_size("msp430"), 16)
+    assert_eq(embed_target_word_size("cortex_m"), 32)
+    assert_eq(embed_target_word_size("arm_thumb"), 32)
+    assert_eq(embed_target_word_size("aarch64"), 64)
+    assert_eq(embed_target_word_size("x86_64"), 64)
+    assert_eq(embed_target_word_size("riscv64"), 64)
+    assert_eq(embed_target_word_size("unknown_arch"), 0)
+}
+
+test "embed_target_endian returns correct endianness" {
+    assert(str_eq(embed_target_endian("avr"), "little"))
+    assert(str_eq(embed_target_endian("cortex_m"), "little"))
+    assert(str_eq(embed_target_endian("aarch64"), "little"))
+    assert(str_eq(embed_target_endian("x86_64"), "little"))
+    assert(str_eq(embed_target_endian("mips"), "big"))
+    assert(str_eq(embed_target_endian("m68k"), "big"))
+    assert(str_eq(embed_target_endian("sparc"), "big"))
+    assert(str_eq(embed_target_endian("nope"), "unknown"))
+}
+
+test "embed_has_mmu distinguishes mmu and non-mmu targets" {
+    assert_eq(embed_has_mmu("aarch64"), 1)
+    assert_eq(embed_has_mmu("x86_64"), 1)
+    assert_eq(embed_has_mmu("riscv64"), 1)
+    assert_eq(embed_has_mmu("cortex_m"), 0)
+    assert_eq(embed_has_mmu("avr"), 0)
+    assert_eq(embed_has_mmu("msp430"), 0)
+}
+
+test "embed_has_fpu identifies fpu-capable targets" {
+    assert_eq(embed_has_fpu("cortex_m4"), 1)
+    assert_eq(embed_has_fpu("aarch64"), 1)
+    assert_eq(embed_has_fpu("x86_64"), 1)
+    assert_eq(embed_has_fpu("cortex_m0"), 0)
+    assert_eq(embed_has_fpu("avr"), 0)
+    assert_eq(embed_has_fpu("msp430"), 0)
+}
+
+test "embed_stack_align returns correct alignment" {
+    assert_eq(embed_stack_align("avr"), 1)
+    assert_eq(embed_stack_align("msp430"), 2)
+    assert_eq(embed_stack_align("cortex_m"), 8)
+    assert_eq(embed_stack_align("aarch64"), 16)
+    assert_eq(embed_stack_align("x86_64"), 16)
+    assert_eq(embed_stack_align("riscv64"), 16)
+}
+
+test "embed_max_irq_priority returns valid levels" {
+    assert_eq(embed_max_irq_priority("avr"), 1)
+    assert_eq(embed_max_irq_priority("cortex_m0"), 4)
+    assert_eq(embed_max_irq_priority("cortex_m4"), 16)
+    assert_eq(embed_max_irq_priority("aarch64"), 256)
+    assert_eq(embed_max_irq_priority("x86_64"), 256)
+}
+
+test "embed_register_width matches word size for standard archs" {
+    assert_eq(embed_register_width("avr"), 8)
+    assert_eq(embed_register_width("msp430"), 16)
+    assert_eq(embed_register_width("cortex_m"), 32)
+    assert_eq(embed_register_width("aarch64"), 64)
+    assert_eq(embed_register_width("x86_64"), 64)
+    assert_eq(embed_register_width("nope"), 0)
+}
+
+test "embed_flash_page_size returns architecture-specific sizes" {
+    assert_eq(embed_flash_page_size("avr"), 64)
+    assert_eq(embed_flash_page_size("msp430"), 512)
+    assert_eq(embed_flash_page_size("cortex_m"), 2048)
+    assert_eq(embed_flash_page_size("aarch64"), 4096)
+    assert_eq(embed_flash_page_size("x86_64"), 4096)
+    assert_eq(embed_flash_page_size("nope"), 256)
+}
+
+test "embed_ram_size_class categorizes correctly" {
+    assert(str_eq(embed_ram_size_class(512), "tiny"))
+    assert(str_eq(embed_ram_size_class(1023), "tiny"))
+    assert(str_eq(embed_ram_size_class(1024), "small"))
+    assert(str_eq(embed_ram_size_class(32768), "small"))
+    assert(str_eq(embed_ram_size_class(65536), "medium"))
+    assert(str_eq(embed_ram_size_class(524288), "medium"))
+    assert(str_eq(embed_ram_size_class(1048576), "large"))
+    assert(str_eq(embed_ram_size_class(16777216), "large"))
+}
+
+test "embed_is_rtos_target identifies RTOS names" {
+    assert_eq(embed_is_rtos_target("freertos"), 1)
+    assert_eq(embed_is_rtos_target("zephyr"), 1)
+    assert_eq(embed_is_rtos_target("nuttx"), 1)
+    assert_eq(embed_is_rtos_target("riot"), 1)
+    assert_eq(embed_is_rtos_target("threadx"), 1)
+    assert_eq(embed_is_rtos_target("chibios"), 1)
+    assert_eq(embed_is_rtos_target("mbed"), 1)
+    assert_eq(embed_is_rtos_target("rtems"), 1)
+    assert_eq(embed_is_rtos_target("linux"), 0)
+    assert_eq(embed_is_rtos_target("none"), 0)
+}
+
+test "embed_section_flags returns correct attributes" {
+    assert(str_eq(embed_section_flags(".text"), "ax"))
+    assert(str_eq(embed_section_flags(".rodata"), "a"))
+    assert(str_eq(embed_section_flags(".data"), "aw"))
+    assert(str_eq(embed_section_flags(".bss"), "aw,nobits"))
+    assert(str_eq(embed_section_flags(".isr_vector"), "a"))
+    assert(str_eq(embed_section_flags(".unknown"), ""))
+}
+
+test "embed_interrupt_vector formats correctly" {
+    var v0 = embed_interrupt_vector(0, "Reset_Handler")
+    assert(str_eq(v0, ".word Reset_Handler  // IRQ 0"))
+    var v5 = embed_interrupt_vector(5, "UART_IRQHandler")
+    assert(str_eq(v5, ".word UART_IRQHandler  // IRQ 5"))
+}
+
+test "embed_startup_code returns non-empty for known archs" {
+    var cortex = embed_startup_code("cortex_m")
+    assert(cortex.len() > 0)
+    assert(str_eq(embed_startup_code("bogus"), "unknown_arch_startup"))
+    var avr_code = embed_startup_code("avr")
+    assert(avr_code.len() > 10)
+}
+
+test "embed_linker_script_name generates filenames" {
+    assert(str_eq(embed_linker_script_name("cortex_m", "none"), "cortex_m_baremetal.ld"))
+    assert(str_eq(embed_linker_script_name("cortex_m", "baremetal"), "cortex_m_baremetal.ld"))
+    assert(str_eq(embed_linker_script_name("cortex_m", "freertos"), "cortex_m_freertos.ld"))
+    assert(str_eq(embed_linker_script_name("riscv64", "zephyr"), "riscv64_zephyr.ld"))
+}
+
+test "embed_memory_region formats FLASH region" {
+    var region = embed_memory_region("FLASH", 134217728, 262144)
+    assert(str_eq(region, "FLASH (rx) : ORIGIN = 0x8000000, LENGTH = 256K"))
+}

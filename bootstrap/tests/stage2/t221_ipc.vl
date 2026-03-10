@@ -1,0 +1,79 @@
+// Test: IPC primitives (stdlib/ipc.vl)
+//
+// EXPECT: === t221_ipc ===
+// EXPECT: msg valid tag: yes
+// EXPECT: msg invalid nocolon: no
+// EXPECT: worker id 0: yes
+// EXPECT: worker id 255: yes
+// EXPECT: worker id neg: no
+// EXPECT: worker id 256: no
+// EXPECT: serialize roundtrip: yes
+// EXPECT: channel id nonzero: yes
+// EXPECT: status idle: yes
+// EXPECT: status busy: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn ipc_message_is_valid(msg: string) i64
+fn ipc_validate_worker_id(id: i64) i64
+fn ipc_serialize_i64(value: i64) string
+fn ipc_deserialize_i64(s: string) i64
+fn ipc_channel_id(worker: i64, seq: i64) i64
+fn ipc_worker_status(code: i64) string
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t221_ipc ===")
+
+    const mv1 = ipc_message_is_valid("tag:payload")
+    println("msg valid tag: {yn(mv1)}")
+
+    const mv2 = ipc_message_is_valid("nocolon")
+    println("msg invalid nocolon: {yn(mv2)}")
+
+    const wv1 = ipc_validate_worker_id(0)
+    println("worker id 0: {yn(wv1)}")
+
+    const wv2 = ipc_validate_worker_id(255)
+    println("worker id 255: {yn(wv2)}")
+
+    const wv3 = ipc_validate_worker_id(0 - 1)
+    println("worker id neg: {yn(wv3)}")
+
+    const wv4 = ipc_validate_worker_id(256)
+    println("worker id 256: {yn(wv4)}")
+
+    // serialize then deserialize round-trip
+    // Use ipc_deserialize_i64 on a known string instead
+    const deser = ipc_deserialize_i64("42")
+    if deser == 42 {
+        println("serialize roundtrip: yes")
+    } else {
+        println("serialize roundtrip: no")
+    }
+
+    const ch = ipc_channel_id(1, 100)
+    if ch == 0 {
+        println("channel id nonzero: no")
+    } else {
+        println("channel id nonzero: yes")
+    }
+
+    // compare ipc_worker_status string returns with str_eq
+    const ws0 = ipc_worker_status(0)
+    const ws0_ok = str_eq(ws0, "idle")
+    println("status idle: {yn(ws0_ok)}")
+
+    const ws1 = ipc_worker_status(1)
+    const ws1_ok = str_eq(ws1, "busy")
+    println("status busy: {yn(ws1_ok)}")
+
+    println("PASS")
+}

@@ -155,6 +155,7 @@ STAGE2_SOURCES=(
     "stdlib/crypto"
     "stdlib/ipc"
     "stdlib/embedded"
+    "stdlib/net"
     "runtime/platform/profile"
     "runtime/platform/bare_metal"
     "runtime/platform/wasm"

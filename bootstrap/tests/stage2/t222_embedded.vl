@@ -1,0 +1,96 @@
+// Test: Embedded primitives (stdlib/embedded.vl)
+//
+// EXPECT: === t222_embedded ===
+// EXPECT: word avr 8: yes
+// EXPECT: word x86 64: yes
+// EXPECT: word cortex 32: yes
+// EXPECT: mmu x86: yes
+// EXPECT: mmu avr: no
+// EXPECT: reg aarch64 64: yes
+// EXPECT: reg avr 8: yes
+// EXPECT: rtos freertos: yes
+// EXPECT: rtos linux: no
+// EXPECT: align avr 1: yes
+// EXPECT: align x86 16: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn embed_target_word_size(arch: string) i64
+fn embed_has_mmu(arch: string) i64
+fn embed_register_width(arch: string) i64
+fn embed_is_rtos_target(os: string) i64
+fn embed_stack_align(arch: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t222_embedded ===")
+
+    const ws1 = embed_target_word_size("avr")
+    if ws1 == 8 {
+        println("word avr 8: yes")
+    } else {
+        println("word avr 8: no")
+    }
+
+    const ws2 = embed_target_word_size("x86_64")
+    if ws2 == 64 {
+        println("word x86 64: yes")
+    } else {
+        println("word x86 64: no")
+    }
+
+    const ws3 = embed_target_word_size("cortex_m")
+    if ws3 == 32 {
+        println("word cortex 32: yes")
+    } else {
+        println("word cortex 32: no")
+    }
+
+    const m1 = embed_has_mmu("x86_64")
+    println("mmu x86: {yn(m1)}")
+
+    const m2 = embed_has_mmu("avr")
+    println("mmu avr: {yn(m2)}")
+
+    const rw1 = embed_register_width("aarch64")
+    if rw1 == 64 {
+        println("reg aarch64 64: yes")
+    } else {
+        println("reg aarch64 64: no")
+    }
+
+    const rw2 = embed_register_width("avr")
+    if rw2 == 8 {
+        println("reg avr 8: yes")
+    } else {
+        println("reg avr 8: no")
+    }
+
+    const rt1 = embed_is_rtos_target("freertos")
+    println("rtos freertos: {yn(rt1)}")
+
+    const rt2 = embed_is_rtos_target("linux")
+    println("rtos linux: {yn(rt2)}")
+
+    const sa1 = embed_stack_align("avr")
+    if sa1 == 1 {
+        println("align avr 1: yes")
+    } else {
+        println("align avr 1: no")
+    }
+
+    const sa2 = embed_stack_align("x86_64")
+    if sa2 == 16 {
+        println("align x86 16: yes")
+    } else {
+        println("align x86 16: no")
+    }
+
+    println("PASS")
+}
