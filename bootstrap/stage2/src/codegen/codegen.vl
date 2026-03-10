@@ -81,6 +81,9 @@ pub struct CodegenCtx {
     struct_count_names: List<string>
     struct_count_values: List<u64>
 
+    // Current impl type (for method name mangling)
+    current_impl_type: string
+
     // Error count
     errors: u64
 
@@ -120,6 +123,7 @@ pub struct CodegenCtx {
             struct_field_indices: List<u64>.new(),
             struct_count_names: List<string>.new(),
             struct_count_values: List<u64>.new(),
+            current_impl_type: "",
             errors: 0,
         }
     }

@@ -62,6 +62,7 @@ fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
 
 // Integer compare predicates
 // P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
@@ -267,7 +268,7 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
 // ============================================================
 
 fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
-    // Check if this is an enum variant constructor: EnumName.Variant(args)
+    // Check if this is an enum variant constructor or method call: X.method(args)
     match e.func {
         Expr.Field(fe) => {
             // P-LIVE-013: fe from match extraction is untyped
@@ -289,6 +290,23 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
                         const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
                         return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                    }
+
+                    // Try TypeName.method(args) — qualified method call
+                    const qualified = vela_str_concat3(id_name, ".", fe_field)
+                    const qfn = LLVMGetNamedFunction(ctx.module, qualified)
+                    if qfn != 0 {
+                        return codegen_call_with_fn(ctx, qfn, e)
+                    }
+
+                    // Try instance method: x.method(args) → Type.method(x, args)
+                    const sym_type = ctx.lookup_sym_type(id_name)
+                    if str_eq(sym_type, "") == false {
+                        const method_name = vela_str_concat3(sym_type, ".", fe_field)
+                        const mfn = LLVMGetNamedFunction(ctx.module, method_name)
+                        if mfn != 0 {
+                            return codegen_method_call(ctx, mfn, id, e)
+                        }
                     }
                 }
                 _ => {}
@@ -319,6 +337,37 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 
     // Use shim for all calls (P-LIVE-014: velac1 can't construct C arrays)
     return vela_build_call(ctx.builder, fn_ty, callee, arg_vals, "call")
+}
+
+// Helper: call a known function with CallExpr's args (for qualified calls)
+fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64 {
+    const args = e.args
+    const arg_count = List.len(args)
+    var arg_vals = List<u64>.new()
+    for ai in 0..arg_count {
+        const arg_val = codegen_expr(ctx, &args[ai])
+        arg_vals.push(arg_val)
+    }
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+}
+
+// Helper: instance method call — prepends receiver as first arg
+fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e: &CallExpr) u64 {
+    var arg_vals = List<u64>.new()
+    // First arg is the receiver (self)
+    const recv_val = codegen_ident(ctx, recv_id)
+    arg_vals.push(recv_val)
+    // Then the explicit args
+    const args = e.args
+    const arg_count = List.len(args)
+    for ai in 0..arg_count {
+        const arg_val = codegen_expr(ctx, &args[ai])
+        arg_vals.push(arg_val)
+    }
+    const total = arg_count + 1
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 
 // ============================================================

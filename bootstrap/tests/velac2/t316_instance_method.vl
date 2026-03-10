@@ -1,0 +1,23 @@
+// Test: instance method call dispatch (x.method(args))
+// EXPECT: exit:35
+
+struct Rect {
+    w: i64
+    h: i64
+}
+
+impl Rect {
+    fn area(self: &Rect) i64 {
+        return self.w * self.h
+    }
+
+    fn perimeter(self: &Rect) i64 {
+        return 2 * (self.w + self.h)
+    }
+}
+
+fn main() i64 {
+    const r = Rect{ w: 5, h: 7 }
+    const a = r.area()
+    return a
+}

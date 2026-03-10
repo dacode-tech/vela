@@ -7,7 +7,7 @@
 
 use ast {
     Decl, FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl,
-    Param, FieldDecl, VariantDecl, TypeExpr, Block,
+    Param, FieldDecl, VariantDecl, TypeExpr, RefTypeExpr, Block,
 }
 use types { str_eq }
 
@@ -29,6 +29,7 @@ fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
 fn LLVMStructTypeInContext(ctx: u64, elems: u64, count: u64, packed: u64) u64
 fn LLVMGetNamedFunction(m: u64, name: string) u64
 fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
 fn LLVMGetInsertBlock(b: u64) u64
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 
@@ -98,15 +99,21 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         fn_ty = make_fn_type_all_i64(ctx, ret_ty, param_count)
     }
 
+    // Mangle method name: Type.method when inside an impl block
+    var fn_name = d.name
+    if str_eq(ctx.current_impl_type, "") == false {
+        fn_name = vela_str_concat3(ctx.current_impl_type, ".", d.name)
+    }
+
     // Check if function already exists (forward declaration)
-    const existing = LLVMGetNamedFunction(ctx.module, d.name)
+    const existing = LLVMGetNamedFunction(ctx.module, fn_name)
     var fn_val = existing
     if existing == 0 {
-        fn_val = LLVMAddFunction(ctx.module, d.name, fn_ty)
+        fn_val = LLVMAddFunction(ctx.module, fn_name, fn_ty)
     }
 
     // Set linkage — main is always external
-    if d.is_pub or str_eq(d.name, "main") {
+    if d.is_pub or str_eq(fn_name, "main") {
         LLVMSetLinkage(fn_val, 0)
     } else {
         LLVMSetLinkage(fn_val, 8)
@@ -170,9 +177,15 @@ fn ret_ty_name(d: &FnDecl) string {
 }
 
 // Helper: extract type name from a TypeExpr (for param type tracking).
+// Handles Named types and references (&Type, &mut Type).
 fn resolve_param_type_name(te: &TypeExpr) string {
     match te {
         TypeExpr.Named(n) => { return n.name }
+        TypeExpr.Ref(r) => {
+            // &Type or &mut Type — extract inner type name
+            const inner = RefTypeExpr.__field_get_elem(r)
+            return resolve_param_type_name(&inner)
+        }
         _ => { return "" }
     }
     return ""
@@ -225,13 +238,15 @@ fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
 // ============================================================
 
 fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
-    // Codegen each method. Methods are named Type_method.
+    // Set impl type so codegen_fn_decl mangles method names as Type.method
+    ctx.current_impl_type = d.type_name
     // P-LIVE-012: copy list local to avoid ref-chain access issues
     const methods = d.methods
     for mi in 0..List.len(methods) {
         const method = methods[mi]
         codegen_fn_decl(ctx, &method)
     }
+    ctx.current_impl_type = ""
 }
 
 // ============================================================
