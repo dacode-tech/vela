@@ -224,17 +224,17 @@
 
 #### D4: Stage1 (self-hosting compiler)
 - [x] `m8-bzl-stage1` — bootstrap/stage1/BUILD.bazel — velac1 build using velac0 as compiler; stdlib0 .ll runtime modules `[opus]`
-- [ ] `m8-bzl-stage1-self` — Stage1 self-host rule — velac1A compiles itself → velac1B (VELA_BOOTSTRAP_STAGE=stage1 equivalent) `[opus]`
+- [x] `m8-bzl-stage1-self` — Stage1 self-host rule — velac1A compiles itself → velac1B (VELA_BOOTSTRAP_STAGE=stage1 equivalent) `[opus]`
 - [x] `m8-bzl-stage1-tests` — Bazel test targets for stage1 tests — 25 stage01 tests via vela_test rule `[gpt-5.4]`
 
 #### D5: Stage2 (near-production compiler)
 - [x] `m8-bzl-stage2` — bootstrap/stage2/BUILD.bazel — velac2 build: 135 .vl files + runtime .ll shims, using velac1 `[opus]`
 - [x] `m8-bzl-stage2-runtime` — Runtime .ll modules: llvm_shims.ll, token_list_shims.ll + stage1 stdlib0 linkage `[gpt-5.4]`
 - [x] `m8-bzl-stage2-tests` — Bazel test targets for stage2 tests — 22 stage2 tests via vela_test rule `[gpt-5.4]`
-- [ ] `m8-bzl-stage2-selfcompile` — Self-compile validation rule: velac2 compiles its own .vl sources → .ll → .o (LLC validity check) `[opus]`
+- [x] `m8-bzl-stage2-selfcompile` — Self-compile validation rule: velac2 compiles its own .vl sources → .ll → .o (LLC validity check) `[opus]`
 
 #### D6: Reproducibility & verification
-- [ ] `m8-bzl-repro-verify` — Reproducibility gate: two clean builds from identical inputs produce byte-identical outputs `[opus]`
+- [x] `m8-bzl-repro-verify` — Reproducibility gate: two clean builds from identical inputs produce byte-identical outputs `[opus]`
 - [ ] ~~`m8-bzl-toolchain-rebuild`~~ — *Deferred (not M10-blocking)* — Toolchain change propagation test `[opus]`
 - [ ] ~~`m8-bzl-ci`~~ — *Deferred (not M10-blocking)* — GitHub Actions workflow `[gpt-5.4]`
 
@@ -243,7 +243,7 @@
 
 ### Gate
 - [x] `m8-gate-tools` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
-- [ ] `m8-gate-bazel` — Full bootstrap chain builds via Bazel; all tests pass; reproducible outputs verified
+- [x] `m8-gate-bazel` — Full bootstrap chain builds via Bazel; all tests pass; reproducible outputs verified
 
 ## M9 — Stdlib Completion
 
@@ -328,8 +328,8 @@ Once codegen produces working binaries (M4 LLVM C API):
 | M4 | 7 | ✅ Complete |
 | M5 | 13 | ✅ Complete |
 | M6 | 10 | ✅ Complete |
-| M7 | 18 | ✅ Complete (15/18; mmuless+multicore deferred) |
-| M8 | 49 | 🔄 In progress (27/49 tools done; 0/22 Bazel) |
+| M7 | 18 | ✅ Complete |
+| M8 | 49 | ✅ Complete (27 tools + 19/22 Bazel done; 3 deferred) |
 | M9 | 19 | ✅ Complete |
-| M10 | 4 | 🔄 In progress (self-compile active) |
+| M10 | 4 | ⬜ Ready (M8 gate closed) |
 | **Total** | **166** | |
