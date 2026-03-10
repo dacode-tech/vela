@@ -1,0 +1,530 @@
+// runtime/safety/mmuless.vl -- MMU-less Memory Safety (DEC-123).
+// Four-tier safety model for targets without an MMU:
+//   Tier 1: Software bounds checking (always active, compiler-inserted).
+//   Tier 2: Arena structural safety (always active, no-UAF by design).
+//   Tier 3: Hardware region protection (MPU on ARM, PMP on RISC-V).
+//   Tier 4: CHERI capabilities (future hardware).
+// velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
+
+fn str_eq(a: string, b: string) bool
+
+// ---- Protection Hardware ----
+pub enum ProtectionHardware {
+    ProtHwNone         // Cortex-M0, AVR: software-only
+    ProtHwMpu          // ARM Cortex-M4/M7/M33 MPU
+    ProtHwPmp          // RISC-V PMP
+    ProtHwTrustZone    // ARMv8-M TrustZone
+    ProtHwCheri        // CHERI capability hardware (future)
+}
+
+// ---- Region Access ----
+pub enum RegionAccess {
+    RegionNoAccess      // no access at all
+    RegionReadOnly      // read, no write, no execute
+    RegionReadWrite     // read + write, no execute
+    RegionReadExecute   // read + execute, no write (code)
+    RegionPrivileged    // privileged access only (MMIO)
+}
+
+// ---- MPU Region Type ----
+pub enum MpuRegionType {
+    MpuNull            // null guard (address 0)
+    MpuStack           // stack guard page
+    MpuFlash           // flash: read + execute, no write
+    MpuSram            // SRAM: read + write, no execute
+    MpuPeripheral      // MMIO: privileged only
+    MpuExtRam          // external RAM
+    MpuDma             // DMA buffer (non-cacheable)
+}
+
+// ---- PMP Address Mode ----
+pub enum PmpAddressMode {
+    PmpOff             // disabled
+    PmpTor             // top of range
+    PmpNa4             // naturally aligned 4-byte
+    PmpNapot           // naturally aligned power-of-2
+}
+
+pub struct MpuRegion {
+    region_type: MpuRegionType
+    base: i64
+    size: i64
+    access: RegionAccess
+    is_cacheable: bool
+    is_bufferable: bool
+    is_shareable: bool
+}
+
+pub struct PmpEntry {
+    index: i64
+    base: i64
+    size: i64
+    mode: PmpAddressMode
+    access: RegionAccess
+    is_locked: bool
+}
+
+pub struct SafetyConfig {
+    hardware: ProtectionHardware
+    max_regions: i64
+    num_configured: i64
+    bounds_check_enabled: bool
+    stack_canary_enabled: bool
+    null_guard_size: i64
+    stack_guard_size: i64
+    trustzone_enabled: bool
+    cheri_available: bool
+}
+
+pub struct SafetyTierInfo {
+    tier1_active: bool
+    tier2_active: bool
+    tier3_active: bool
+    tier4_active: bool
+    estimated_overhead_pct: i64
+}
+
+// ---- Constructor Functions ----
+pub fn new_safety_config() SafetyConfig {
+    return SafetyConfig{
+        hardware: ProtectionHardware.ProtHwNone,
+        max_regions: 0,
+        num_configured: 0,
+        bounds_check_enabled: true,
+        stack_canary_enabled: true,
+        null_guard_size: 256,
+        stack_guard_size: 64,
+        trustzone_enabled: false,
+        cheri_available: false
+    }
+}
+
+pub fn safety_config_for_arch(arch_name: string) SafetyConfig {
+    var cfg = new_safety_config()
+    if str_eq(arch_name, "cortex_m0") {
+        cfg.hardware = ProtectionHardware.ProtHwNone
+        cfg.max_regions = 0
+        return cfg
+    }
+    if str_eq(arch_name, "cortex_m4") {
+        cfg.hardware = ProtectionHardware.ProtHwMpu
+        cfg.max_regions = 8
+        return cfg
+    }
+    if str_eq(arch_name, "cortex_m7") {
+        cfg.hardware = ProtectionHardware.ProtHwMpu
+        cfg.max_regions = 8
+        return cfg
+    }
+    if str_eq(arch_name, "cortex_a53") {
+        cfg.hardware = ProtectionHardware.ProtHwNone
+        cfg.max_regions = 0
+        return cfg
+    }
+    // PMP entry count is implementation-defined; 16 is the standard maximum
+    if str_eq(arch_name, "riscv32") {
+        cfg.hardware = ProtectionHardware.ProtHwPmp
+        cfg.max_regions = 16
+        return cfg
+    }
+    if str_eq(arch_name, "riscv64") {
+        cfg.hardware = ProtectionHardware.ProtHwPmp
+        cfg.max_regions = 16
+        return cfg
+    }
+    if str_eq(arch_name, "avr") {
+        cfg.hardware = ProtectionHardware.ProtHwNone
+        cfg.max_regions = 0
+        cfg.null_guard_size = 0
+        return cfg
+    }
+    return cfg
+}
+pub fn new_mpu_region() MpuRegion {
+    return MpuRegion{
+        region_type: MpuRegionType.MpuNull,
+        base: 0,
+        size: 0,
+        access: RegionAccess.RegionNoAccess,
+        is_cacheable: false,
+        is_bufferable: false,
+        is_shareable: false
+    }
+}
+pub fn new_pmp_entry() PmpEntry {
+    return PmpEntry{
+        index: 0,
+        base: 0,
+        size: 0,
+        mode: PmpAddressMode.PmpOff,
+        access: RegionAccess.RegionNoAccess,
+        is_locked: false
+    }
+}
+
+// ---- Helper ----
+pub fn is_power_of_2(n: i64) bool {
+    if n <= 0 { return false }
+    return (n & (n - 1)) == 0
+}
+
+fn prot_hw_is_mpu(hw: ProtectionHardware) bool {
+    match hw {
+        ProtectionHardware.ProtHwMpu => { return true }
+        _ => { return false }
+    }
+}
+fn prot_hw_is_pmp(hw: ProtectionHardware) bool {
+    match hw {
+        ProtectionHardware.ProtHwPmp => { return true }
+        _ => { return false }
+    }
+}
+fn prot_hw_is_trustzone(hw: ProtectionHardware) bool {
+    match hw {
+        ProtectionHardware.ProtHwTrustZone => { return true }
+        _ => { return false }
+    }
+}
+fn prot_hw_is_cheri(hw: ProtectionHardware) bool {
+    match hw {
+        ProtectionHardware.ProtHwCheri => { return true }
+        _ => { return false }
+    }
+}
+fn pmp_mode_is_napot(m: PmpAddressMode) bool {
+    match m {
+        PmpAddressMode.PmpNapot => { return true }
+        _ => { return false }
+    }
+}
+fn pmp_mode_is_na4(m: PmpAddressMode) bool {
+    match m {
+        PmpAddressMode.PmpNa4 => { return true }
+        _ => { return false }
+    }
+}
+
+// ---- MPU Functions ----
+pub fn standard_mpu_layout(sram_base: i64, sram_size: i64, flash_base: i64, flash_size: i64) i64 {
+    // 5 regions: null guard, stack guard, flash R^X, SRAM W^X, peripheral
+    return 5
+}
+
+pub fn mpu_region_description(index: i64, sram_base: i64, sram_size: i64, flash_base: i64, flash_size: i64) string {
+    if index == 0 { return "null guard: base=0x00000000, no access" }
+    if index == 1 { return "stack guard: top of SRAM, no access" }
+    if index == 2 { return "flash: read+execute, no write" }
+    if index == 3 { return "SRAM: read+write, no execute" }
+    if index == 4 { return "peripheral: privileged access only" }
+    return "unknown region"
+}
+
+pub fn validate_mpu_region(region: MpuRegion) string {
+    if region.size < 32 {
+        return "MPU region size must be >= 32 bytes"
+    }
+    if is_power_of_2(region.size) == false {
+        return "MPU region size must be power of 2"
+    }
+    if (region.base & (region.size - 1)) != 0 {
+        return "MPU region base must be aligned to size"
+    }
+    return ""
+}
+
+// ---- PMP Functions ----
+pub fn standard_pmp_layout(sram_base: i64, sram_size: i64) i64 {
+    // 4 entries: null guard, SRAM code deny, SRAM data, peripheral deny
+    return 4
+}
+
+pub fn validate_pmp_entry(entry: PmpEntry, max_entries: i64) string {
+    if entry.index < 0 {
+        return "PMP index must be non-negative"
+    }
+    if entry.index >= max_entries {
+        return "PMP index must be < max entries"
+    }
+    if pmp_mode_is_napot(entry.mode) {
+        if entry.size < 8 { return "NAPOT mode requires minimum size of 8 bytes" }
+        if is_power_of_2(entry.size) == false {
+            return "NAPOT mode requires power-of-2 size"
+        }
+        if (entry.base & (entry.size - 1)) != 0 {
+            return "NAPOT mode requires base aligned to size"
+        }
+    }
+    if pmp_mode_is_na4(entry.mode) {
+        if entry.size != 4 { return "NA4 mode requires size of exactly 4 bytes" }
+        if (entry.base & 3) != 0 { return "NA4 mode requires 4-byte aligned base" }
+    }
+    return ""
+}
+
+// ---- Safety Tiers ----
+pub fn safety_tiers_for_config(config: SafetyConfig) SafetyTierInfo {
+    var tier3 = false
+    if prot_hw_is_mpu(config.hardware) { tier3 = true }
+    if prot_hw_is_pmp(config.hardware) { tier3 = true }
+    if prot_hw_is_trustzone(config.hardware) { tier3 = true }
+    var tier4 = prot_hw_is_cheri(config.hardware)
+    var overhead: i64 = 2
+    if config.bounds_check_enabled { overhead = overhead + 3 }
+    if config.stack_canary_enabled { overhead = overhead + 1 }
+    if tier3 { overhead = overhead + 1 }
+    if tier4 { overhead = overhead + 2 }
+    return SafetyTierInfo{
+        tier1_active: config.bounds_check_enabled,
+        tier2_active: true,
+        tier3_active: tier3,
+        tier4_active: tier4,
+        estimated_overhead_pct: overhead
+    }
+}
+
+// ---- Display Name Functions ----
+pub fn protection_hw_name(hw: ProtectionHardware) string {
+    match hw {
+        ProtectionHardware.ProtHwNone => { return "none" }
+        ProtectionHardware.ProtHwMpu => { return "MPU" }
+        ProtectionHardware.ProtHwPmp => { return "PMP" }
+        ProtectionHardware.ProtHwTrustZone => { return "TrustZone-M" }
+        ProtectionHardware.ProtHwCheri => { return "CHERI" }
+    }
+}
+
+pub fn region_access_name(access: RegionAccess) string {
+    match access {
+        RegionAccess.RegionNoAccess => { return "no-access" }
+        RegionAccess.RegionReadOnly => { return "read-only" }
+        RegionAccess.RegionReadWrite => { return "read-write" }
+        RegionAccess.RegionReadExecute => { return "read-execute" }
+        RegionAccess.RegionPrivileged => { return "privileged" }
+    }
+}
+
+pub fn mpu_region_type_name(rt: MpuRegionType) string {
+    match rt {
+        MpuRegionType.MpuNull => { return "null-guard" }
+        MpuRegionType.MpuStack => { return "stack-guard" }
+        MpuRegionType.MpuFlash => { return "flash" }
+        MpuRegionType.MpuSram => { return "SRAM" }
+        MpuRegionType.MpuPeripheral => { return "peripheral" }
+        MpuRegionType.MpuExtRam => { return "external-RAM" }
+        MpuRegionType.MpuDma => { return "DMA-buffer" }
+    }
+}
+
+// ---- Overhead Estimation ----
+
+pub fn estimated_safety_overhead(config: SafetyConfig) i64 {
+    // Estimate RAM bytes used for safety infrastructure
+    var bytes: i64 = 0
+    if config.bounds_check_enabled { bytes = bytes + 64 }
+    if config.stack_canary_enabled { bytes = bytes + 16 }
+    bytes = bytes + config.null_guard_size
+    bytes = bytes + config.stack_guard_size
+    if prot_hw_is_mpu(config.hardware) { bytes = bytes + config.max_regions * 32 }
+    if prot_hw_is_pmp(config.hardware) { bytes = bytes + config.max_regions * 16 }
+    if config.trustzone_enabled { bytes = bytes + 128 }
+    if config.cheri_available { bytes = bytes + 256 }
+    return bytes
+}
+
+// ---- Tests ----
+test "default safety config" {
+    const cfg = new_safety_config()
+    assert_eq(cfg.max_regions, 0)
+    assert_eq(cfg.bounds_check_enabled, true)
+    assert_eq(cfg.stack_canary_enabled, true)
+    assert_eq(cfg.null_guard_size, 256)
+    assert_eq(cfg.stack_guard_size, 64)
+    assert_eq(cfg.trustzone_enabled, false)
+    assert_eq(cfg.cheri_available, false)
+}
+
+test "arch config cortex_m0 no hardware" {
+    const cfg = safety_config_for_arch("cortex_m0")
+    assert(str_eq(protection_hw_name(cfg.hardware), "none"))
+    assert_eq(cfg.max_regions, 0)
+    assert_eq(cfg.bounds_check_enabled, true)
+}
+test "arch config cortex_m4 MPU 8 regions" {
+    const cfg = safety_config_for_arch("cortex_m4")
+    assert(str_eq(protection_hw_name(cfg.hardware), "MPU"))
+    assert_eq(cfg.max_regions, 8)
+}
+test "arch config cortex_m7 MPU 8 regions" {
+    const cfg = safety_config_for_arch("cortex_m7")
+    assert(str_eq(protection_hw_name(cfg.hardware), "MPU"))
+    assert_eq(cfg.max_regions, 8)
+}
+test "arch config riscv32 PMP 16 entries" {
+    const cfg = safety_config_for_arch("riscv32")
+    assert(str_eq(protection_hw_name(cfg.hardware), "PMP"))
+    assert_eq(cfg.max_regions, 16)
+}
+test "arch config riscv64 PMP 16 entries" {
+    const cfg = safety_config_for_arch("riscv64")
+    assert(str_eq(protection_hw_name(cfg.hardware), "PMP"))
+    assert_eq(cfg.max_regions, 16)
+}
+
+test "arch config avr no hardware no null guard" {
+    const cfg = safety_config_for_arch("avr")
+    assert(str_eq(protection_hw_name(cfg.hardware), "none"))
+    assert_eq(cfg.max_regions, 0)
+    assert_eq(cfg.null_guard_size, 0)
+}
+
+test "arch config cortex_a53 uses MMU not MPU" {
+    const cfg = safety_config_for_arch("cortex_a53")
+    assert(str_eq(protection_hw_name(cfg.hardware), "none"))
+    assert_eq(cfg.max_regions, 0)
+}
+
+test "MPU region validation power of 2" {
+    var r = new_mpu_region()
+    r.size = 48
+    r.base = 0
+    assert_eq(str_eq(validate_mpu_region(r), ""), false)
+    var r2 = new_mpu_region()
+    r2.size = 64
+    r2.base = 0
+    assert(str_eq(validate_mpu_region(r2), ""))
+}
+
+test "MPU region validation alignment" {
+    var r = new_mpu_region()
+    r.size = 256
+    r.base = 100
+    assert_eq(str_eq(validate_mpu_region(r), ""), false)
+    var r2 = new_mpu_region()
+    r2.size = 256
+    r2.base = 256
+    assert(str_eq(validate_mpu_region(r2), ""))
+}
+
+test "MPU region validation minimum size" {
+    var r = new_mpu_region()
+    r.size = 16
+    r.base = 0
+    assert_eq(str_eq(validate_mpu_region(r), ""), false)
+    var r2 = new_mpu_region()
+    r2.size = 32
+    r2.base = 0
+    assert(str_eq(validate_mpu_region(r2), ""))
+}
+
+test "PMP entry validation NAPOT alignment" {
+    var e = new_pmp_entry()
+    e.mode = PmpAddressMode.PmpNapot
+    e.size = 48
+    e.base = 0
+    assert_eq(str_eq(validate_pmp_entry(e, 16), ""), false)
+    var e2 = new_pmp_entry()
+    e2.mode = PmpAddressMode.PmpNapot
+    e2.size = 64
+    e2.base = 64
+    assert(str_eq(validate_pmp_entry(e2, 16), ""))
+}
+
+test "PMP entry validation index bounds" {
+    var e = new_pmp_entry()
+    e.index = 16
+    assert_eq(str_eq(validate_pmp_entry(e, 16), ""), false)
+    var e2 = new_pmp_entry()
+    e2.index = 15
+    assert(str_eq(validate_pmp_entry(e2, 16), ""))
+}
+
+test "standard MPU layout returns 5 regions" {
+    assert_eq(standard_mpu_layout(536870912, 262144, 134217728, 1048576), 5)
+}
+
+test "standard PMP layout returns 4 entries" {
+    assert_eq(standard_pmp_layout(536870912, 262144), 4)
+}
+
+test "safety tiers M0 tier1 and tier2 only" {
+    const cfg = safety_config_for_arch("cortex_m0")
+    const tiers = safety_tiers_for_config(cfg)
+    assert_eq(tiers.tier1_active, true)
+    assert_eq(tiers.tier2_active, true)
+    assert_eq(tiers.tier3_active, false)
+    assert_eq(tiers.tier4_active, false)
+}
+
+test "safety tiers M4 tier1 tier2 tier3" {
+    const cfg = safety_config_for_arch("cortex_m4")
+    const tiers = safety_tiers_for_config(cfg)
+    assert_eq(tiers.tier1_active, true)
+    assert_eq(tiers.tier2_active, true)
+    assert_eq(tiers.tier3_active, true)
+    assert_eq(tiers.tier4_active, false)
+}
+
+test "overhead no hardware less than MPU" {
+    const m0 = safety_config_for_arch("cortex_m0")
+    const m4 = safety_config_for_arch("cortex_m4")
+    const o_m0 = estimated_safety_overhead(m0)
+    const o_m4 = estimated_safety_overhead(m4)
+    assert_eq(o_m0 < o_m4, true)
+}
+
+test "overhead MPU less than PMP with more entries" {
+    const m4 = safety_config_for_arch("cortex_m4")
+    const rv64 = safety_config_for_arch("riscv64")
+    const o_m4 = estimated_safety_overhead(m4)
+    const o_rv64 = estimated_safety_overhead(rv64)
+    assert_eq(o_m4 <= o_rv64, true)
+}
+
+test "is_power_of_2 helper" {
+    assert_eq(is_power_of_2(0), false)
+    assert_eq(is_power_of_2(1), true)
+    assert_eq(is_power_of_2(2), true)
+    assert_eq(is_power_of_2(3), false)
+    assert_eq(is_power_of_2(4), true)
+    assert_eq(is_power_of_2(32), true)
+    assert_eq(is_power_of_2(48), false)
+    assert_eq(is_power_of_2(256), true)
+    assert_eq(is_power_of_2(1024), true)
+    assert_eq(is_power_of_2(-1), false)
+}
+
+test "protection hardware display names" {
+    assert(str_eq(protection_hw_name(ProtectionHardware.ProtHwNone), "none"))
+    assert(str_eq(protection_hw_name(ProtectionHardware.ProtHwMpu), "MPU"))
+    assert(str_eq(protection_hw_name(ProtectionHardware.ProtHwPmp), "PMP"))
+    assert(str_eq(protection_hw_name(ProtectionHardware.ProtHwTrustZone), "TrustZone-M"))
+    assert(str_eq(protection_hw_name(ProtectionHardware.ProtHwCheri), "CHERI"))
+}
+
+test "region access display names" {
+    assert(str_eq(region_access_name(RegionAccess.RegionNoAccess), "no-access"))
+    assert(str_eq(region_access_name(RegionAccess.RegionReadOnly), "read-only"))
+    assert(str_eq(region_access_name(RegionAccess.RegionReadWrite), "read-write"))
+    assert(str_eq(region_access_name(RegionAccess.RegionReadExecute), "read-execute"))
+    assert(str_eq(region_access_name(RegionAccess.RegionPrivileged), "privileged"))
+}
+
+test "MPU region type display names" {
+    assert(str_eq(mpu_region_type_name(MpuRegionType.MpuNull), "null-guard"))
+    assert(str_eq(mpu_region_type_name(MpuRegionType.MpuStack), "stack-guard"))
+    assert(str_eq(mpu_region_type_name(MpuRegionType.MpuFlash), "flash"))
+    assert(str_eq(mpu_region_type_name(MpuRegionType.MpuSram), "SRAM"))
+    assert(str_eq(mpu_region_type_name(MpuRegionType.MpuPeripheral), "peripheral"))
+    assert(str_eq(mpu_region_type_name(MpuRegionType.MpuExtRam), "external-RAM"))
+    assert(str_eq(mpu_region_type_name(MpuRegionType.MpuDma), "DMA-buffer"))
+}
+
+test "MPU region description strings" {
+    assert(str_eq(mpu_region_description(0, 0, 0, 0, 0), "null guard: base=0x00000000, no access"))
+    assert(str_eq(mpu_region_description(1, 0, 0, 0, 0), "stack guard: top of SRAM, no access"))
+    assert(str_eq(mpu_region_description(2, 0, 0, 0, 0), "flash: read+execute, no write"))
+    assert(str_eq(mpu_region_description(3, 0, 0, 0, 0), "SRAM: read+write, no execute"))
+    assert(str_eq(mpu_region_description(4, 0, 0, 0, 0), "peripheral: privileged access only"))
+    assert(str_eq(mpu_region_description(99, 0, 0, 0, 0), "unknown region"))
+}

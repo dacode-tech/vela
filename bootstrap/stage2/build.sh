@@ -141,6 +141,8 @@ STAGE2_SOURCES=(
     "runtime/platform/profile"
     "runtime/platform/bare_metal"
     "runtime/platform/wasm"
+    "runtime/safety/mmuless"
+    "runtime/alloc/multicore"
     "tools/bind/c_bind"
     "main"
 )
