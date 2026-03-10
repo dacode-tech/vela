@@ -1,0 +1,20 @@
+# Ignore directories that shouldn't be processed by Bazel
+
+# Temporary files and scratch work
+tmp/
+
+# Documentation (static files, not build inputs)
+docs/
+
+# AI agent configurations
+.agents/
+
+# Linter configurations (not build inputs)
+linter/
+
+# Bootstrap build artifacts
+bootstrap/stage1/build/
+bootstrap/stage2/build/
+bootstrap/tests/.build/
+bootstrap/tests/.build_stage2/
+bootstrap/tests/.build_velac2/

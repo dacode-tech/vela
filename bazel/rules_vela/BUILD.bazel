@@ -1,0 +1,4 @@
+# Placeholder package for Vela build rules
+# Rules will be added in D3 tasks
+
+package(default_visibility = ["//visibility:public"])

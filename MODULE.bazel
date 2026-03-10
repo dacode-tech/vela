@@ -1,0 +1,26 @@
+module(
+    name = "vela",
+    version = "0.1.0",
+)
+
+# Platform constraints
+bazel_dep(name = "platforms", version = "1.0.0")
+
+# Go toolchain and rules for stage0 bootstrap compiler
+bazel_dep(name = "rules_go", version = "0.50.1")
+bazel_dep(name = "gazelle", version = "0.40.0")
+
+# Go SDK registration
+go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
+go_sdk.download(version = "1.25.0")
+
+# Gazelle for Go BUILD file generation
+go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//bootstrap/stage0:go.mod")
+
+# LLVM toolchain for stage1/stage2 compilation
+llvm = use_extension("//bazel/toolchains/llvm:extensions.bzl", "llvm")
+use_repo(llvm, "llvm")
+
+# Register LLVM toolchain
+register_toolchains("//bazel/toolchains/llvm:llvm_toolchain_impl")

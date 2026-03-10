@@ -1,0 +1,29 @@
+# LLVM toolchain for Vela compiler
+
+load("//bazel/toolchains/llvm:defs.bzl", "llvm_toolchain")
+
+package(default_visibility = ["//visibility:public"])
+
+# Toolchain type for LLVM tools
+toolchain_type(name = "toolchain_type")
+
+# LLVM toolchain instance - configured by module extension
+llvm_toolchain(
+    name = "llvm_toolchain",
+    # Tool paths will be provided by the @llvm external repository
+)
+
+# Register the toolchain
+toolchain(
+    name = "llvm_toolchain_impl",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:arm64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:arm64",
+    ],
+    toolchain = ":llvm_toolchain",
+    toolchain_type = ":toolchain_type",
+)

@@ -1,0 +1,3 @@
+# Bootstrap compiler packages
+
+package(default_visibility = ["//visibility:public"])

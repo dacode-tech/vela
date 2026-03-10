@@ -1,0 +1,29 @@
+# Vela compiler — Bazel 9.x configuration
+# bzlmod is the default in Bazel 9, no flag needed.
+
+# Verbose output for debugging
+build --verbose_failures
+test --test_output=errors
+test --test_verbose_timeout_warnings
+
+# C++ standard for LLVM headers
+build --cxxopt=-std=c++17
+build --host_cxxopt=-std=c++17
+
+# Disk cache for faster local builds
+build --disk_cache=~/.cache/bazel
+
+# Test configuration
+test --build_tests_only
+test --test_timeout=300
+
+# Compiler warnings
+build --copt=-Wall
+build --host_copt=-Wall
+
+# macOS specific settings
+build:macos --copt=-mmacosx-version-min=11.0
+build:macos --linkopt=-mmacosx-version-min=11.0
+
+# Try to import user-specific .bazelrc
+try-import %workspace%/.bazelrc.user

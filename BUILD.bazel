@@ -1,0 +1,6 @@
+# Root package for the Vela compiler project
+
+package(default_visibility = ["//visibility:public"])
+
+# Export .bazelversion for toolchain rules that need it
+exports_files([".bazelversion"])
