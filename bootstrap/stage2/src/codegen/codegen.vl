@@ -67,6 +67,12 @@ pub struct CodegenCtx {
     // Current function being compiled
     current_fn: u64
 
+    // Enum variant tracking (parallel lists -- velac1 W-002)
+    // Separate lists for enum name and variant name (avoid string interpolation on untyped values)
+    enum_type_names: List<string>
+    enum_variant_names: List<string>
+    enum_tag_values: List<u64>
+
     // Error count
     errors: u64
 
@@ -97,6 +103,9 @@ pub struct CodegenCtx {
             sym_depth: List<u64>.new(),
             scope_depth: 0,
             current_fn: 0,
+            enum_type_names: List<string>.new(),
+            enum_variant_names: List<string>.new(),
+            enum_tag_values: List<u64>.new(),
             errors: 0,
         }
     }
@@ -235,6 +244,27 @@ pub struct CodegenCtx {
     pub fn error(self: &mut CodegenCtx, msg: string) void {
         eprintln("codegen: {msg}")
         self.errors = self.errors + 1
+    }
+
+    // Register an enum variant tag.
+    pub fn register_enum_tag(self: &mut CodegenCtx, type_name: string, variant_name: string, tag: u64) void {
+        self.enum_type_names.push(type_name)
+        self.enum_variant_names.push(variant_name)
+        self.enum_tag_values.push(tag)
+    }
+
+    // Look up an enum variant tag. Returns -1 (max u64) if not found.
+    pub fn lookup_enum_tag(self: &CodegenCtx, type_name: string, variant_name: string) u64 {
+        var i = self.enum_tag_values.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.enum_type_names[i], type_name) {
+                if str_eq(self.enum_variant_names[i], variant_name) {
+                    return self.enum_tag_values[i]
+                }
+            }
+        }
+        return 0 - 1
     }
 }
 

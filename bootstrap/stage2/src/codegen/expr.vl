@@ -48,9 +48,11 @@ fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
 fn LLVMGetNamedFunction(m: u64, name: string) u64
 fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
 fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_phi_add_incoming2(phi: u64, v1: u64, bb1: u64, v2: u64, bb2: u64) void
 fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
 fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
 fn LLVMSetInitializer(global: u64, val: u64) void
 fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
@@ -166,9 +168,47 @@ fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
 // ============================================================
 
 fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
+    const b = ctx.builder
+
+    // Logical and/or: short-circuit evaluation
+    match e.op {
+        TokenKind.KwAnd => {
+            const lhs = codegen_expr(ctx, &e.left)
+            const fn_val = ctx.current_fn
+            const rhs_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "and.rhs")
+            const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "and.merge")
+            LLVMBuildCondBr(b, lhs, rhs_bb, merge_bb)
+            const lhs_bb = LLVMGetInsertBlock(b)
+            LLVMPositionBuilderAtEnd(b, rhs_bb)
+            const rhs = codegen_expr(ctx, &e.right)
+            const rhs_exit = LLVMGetInsertBlock(b)
+            LLVMBuildBr(b, merge_bb)
+            LLVMPositionBuilderAtEnd(b, merge_bb)
+            const phi = LLVMBuildPhi(b, ctx.ty_i1, "and")
+            vela_phi_add_incoming2(phi, LLVMConstInt(ctx.ty_i1, 0, 0), lhs_bb, rhs, rhs_exit)
+            return phi
+        }
+        TokenKind.KwOr => {
+            const lhs = codegen_expr(ctx, &e.left)
+            const fn_val = ctx.current_fn
+            const rhs_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "or.rhs")
+            const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "or.merge")
+            LLVMBuildCondBr(b, lhs, merge_bb, rhs_bb)
+            const lhs_bb = LLVMGetInsertBlock(b)
+            LLVMPositionBuilderAtEnd(b, rhs_bb)
+            const rhs = codegen_expr(ctx, &e.right)
+            const rhs_exit = LLVMGetInsertBlock(b)
+            LLVMBuildBr(b, merge_bb)
+            LLVMPositionBuilderAtEnd(b, merge_bb)
+            const phi = LLVMBuildPhi(b, ctx.ty_i1, "or")
+            vela_phi_add_incoming2(phi, LLVMConstInt(ctx.ty_i1, 1, 0), lhs_bb, rhs, rhs_exit)
+            return phi
+        }
+        _ => {}
+    }
+
     const lhs = codegen_expr(ctx, &e.left)
     const rhs = codegen_expr(ctx, &e.right)
-    const b = ctx.builder
 
     match e.op {
         TokenKind.Plus => { return LLVMBuildAdd(b, lhs, rhs, "add") }
@@ -223,7 +263,37 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
 // ============================================================
 
 fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
-    // Resolve callee
+    // Check if this is an enum variant constructor: EnumName.Variant(args)
+    match e.func {
+        Expr.Field(fe) => {
+            // P-LIVE-013: fe from match extraction is untyped
+            const fe_field = FieldExpr.__field_get_field(fe)
+            match FieldExpr.__field_get_x(fe) {
+                Expr.Ident(id) => {
+                    const id_name = IdentExpr.__field_get_name(id)
+                    const tag = ctx.lookup_enum_tag(id_name, fe_field)
+                    if tag != (0 - 1) {
+                        // Enum variant constructor
+                        const args = e.args
+                        const arg_count = List.len(args)
+                        if arg_count == 0 {
+                            return LLVMConstInt(ctx.ty_i64, tag, 0)
+                        }
+                        // Single-payload: pack as (payload << 8) | tag
+                        const payload = codegen_expr(ctx, &args[0])
+                        const tag_val = LLVMConstInt(ctx.ty_i64, tag, 0)
+                        const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                        const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
+                        return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+
+    // Regular function call
     const callee = codegen_expr(ctx, &e.func)
     if callee == 0 {
         ctx.error("unresolved function in call expression")
@@ -243,10 +313,7 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // Create matching function type (all i64 params, i64 return)
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
 
-    // Use shim to pass List-based arg array to LLVM
-    if arg_count == 0 {
-        return LLVMBuildCall2(ctx.builder, fn_ty, callee, 0, 0, "call")
-    }
+    // Use shim for all calls (P-LIVE-014: velac1 can't construct C arrays)
     return vela_build_call(ctx.builder, fn_ty, callee, arg_vals, "call")
 }
 
@@ -270,7 +337,10 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     const then_val = codegen_block(ctx, &e.then_block)
     ctx.pop_scope()
     const then_exit_bb = LLVMGetInsertBlock(ctx.builder)
-    LLVMBuildBr(ctx.builder, merge_bb)
+    const then_has_term = LLVMGetBasicBlockTerminator(then_exit_bb) != 0
+    if then_has_term == false {
+        LLVMBuildBr(ctx.builder, merge_bb)
+    }
 
     // Else block
     LLVMPositionBuilderAtEnd(ctx.builder, else_bb)
@@ -282,13 +352,29 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
         Option.None => {}
     }
     const else_exit_bb = LLVMGetInsertBlock(ctx.builder)
-    LLVMBuildBr(ctx.builder, merge_bb)
+    const else_has_term = LLVMGetBasicBlockTerminator(else_exit_bb) != 0
+    if else_has_term == false {
+        LLVMBuildBr(ctx.builder, merge_bb)
+    }
+
+    // If both branches return, the merge block is unreachable
+    if then_has_term and else_has_term {
+        // Both branches terminated — merge is dead code, position there for any subsequent code
+        LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
 
     // Merge with PHI
     LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
-    // PHI requires array of values and blocks. velac1 can't construct arrays
-    // for LLVMAddIncoming, so return then_val directly for now.
-    // Full PHI support requires C shim (planned stage2.1).
+    if then_has_term == false and else_has_term == false {
+        const phi = LLVMBuildPhi(ctx.builder, ctx.ty_i64, "ifval")
+        vela_phi_add_incoming2(phi, then_val, then_exit_bb, else_val, else_exit_bb)
+        return phi
+    }
+    // One branch terminated, one didn't — return the non-terminated value
+    if then_has_term {
+        return else_val
+    }
     return then_val
 }
 
@@ -297,7 +383,21 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
 // ============================================================
 
 fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
-    // Struct field access requires GEP — deferred to stage2.1
+    // Check if this is EnumName.Variant pattern
+    match e.x {
+        Expr.Ident(id) => {
+            // P-LIVE-013: id from match extraction is untyped; use explicit getter
+            const id_name = IdentExpr.__field_get_name(id)
+            const tag = ctx.lookup_enum_tag(id_name, e.field)
+            if tag != (0 - 1) {
+                return LLVMConstInt(ctx.ty_i64, tag, 0)
+            }
+            // Not an enum variant — might be a static method call or module path
+            // Fall through to general field access
+        }
+        _ => {}
+    }
+    // General field access: codegen object, GEP for field (stage2.1)
     const obj = codegen_expr(ctx, &e.x)
     return obj
 }

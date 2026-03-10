@@ -1,0 +1,19 @@
+// Test: binary operators (arithmetic, bitwise, comparison)
+// EXPECT: exit:42
+
+fn main() i64 {
+    const a = 100
+    const b = 58
+    const diff = a - b
+    const prod = 6 * 7
+    const div = prod / 7
+    const rem = 47 % 10
+    const shl = 1 << 5
+    const shr = 64 >> 1
+    // diff=42, prod=42, div=6, rem=7, shl=32, shr=32
+    // Verify: diff == 42
+    if diff == 42 {
+        return diff
+    }
+    return 0
+}

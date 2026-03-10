@@ -60,13 +60,17 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
 
 fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // Determine return type
+    // Stage2 ABI: everything is i64 (matching velac1). Proper types come in stage2.1.
+    // Exception: void return type is preserved.
     var ret_ty = ctx.ty_i64
     match d.ret_type {
         Option.Some(te) => {
-            ret_ty = ctx.resolve_type_expr(&te)
+            const resolved = ctx.resolve_type_expr(&te)
+            if resolved == ctx.ty_void {
+                ret_ty = ctx.ty_void
+            }
         }
         Option.None => {
-            // No explicit return type: default to void for named "main", i64 otherwise
             ret_ty = ctx.ty_i64
         }
     }
@@ -196,10 +200,15 @@ fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
 // ============================================================
 
 fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
-    // Enums are represented as tagged unions:
-    //   { i8 tag, [max_payload_size x i8] payload }
-    // For stage2 (velac1 ABI), represented as i64 (tag + payload packed).
-    // Full enum layout in stage2.1.
+    // Register enum variant tags so that EnumName.Variant resolves to an integer constant.
+    // P-LIVE-013: variants comes from struct field, use List.len explicitly
+    const variants = d.variants
+    const n = List.len(variants)
+    for i in 0..n {
+        // P-LIVE-013: use explicit field getter on indexed value
+        const vname = VariantDecl.__field_get_name(variants[i])
+        ctx.register_enum_tag(d.name, vname, i)
+    }
 }
 
 // ============================================================

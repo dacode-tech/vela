@@ -1,0 +1,14 @@
+// Test: for loop with range
+// EXPECT: exit:55
+
+fn sum_to(n: i64) i64 {
+    var total: i64 = 0
+    for i in 0..n {
+        total = total + i + 1
+    }
+    return total
+}
+
+fn main() i64 {
+    return sum_to(10)
+}

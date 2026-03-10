@@ -1,0 +1,14 @@
+// Test: if-else with return, no-arg function calls
+// EXPECT: exit:10
+
+fn pick(x: i64) i64 {
+    if x == 0 {
+        return 10
+    } else {
+        return 20
+    }
+}
+
+fn main() i64 {
+    return pick(0)
+}

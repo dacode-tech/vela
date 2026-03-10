@@ -1,0 +1,33 @@
+// Test: enum variant tags, logical and/or
+// EXPECT: exit:113
+
+pub enum Color {
+    Red
+    Green
+    Blue
+}
+
+fn pick(x: i64) i64 {
+    if x == 0 {
+        return 10
+    } else {
+        return 20
+    }
+}
+
+fn check(a: i64, b: i64) i64 {
+    if a == 1 and b == 2 {
+        return 100
+    }
+    return 0
+}
+
+fn main() i64 {
+    const r = Color.Red
+    const g = Color.Green
+    const b = Color.Blue
+    const sum = r + g + b
+    const p = pick(0)
+    const c = check(1, 2)
+    return sum + p + c
+}

@@ -1,0 +1,15 @@
+// Test: function calls with arguments
+// EXPECT: exit:42
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn mul(a: i64, b: i64) i64 {
+    return a * b
+}
+
+fn main() i64 {
+    const x = add(10, 32)
+    return x
+}

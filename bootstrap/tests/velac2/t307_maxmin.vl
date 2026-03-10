@@ -1,0 +1,24 @@
+// Test: if-else as expression with PHI, nested calls
+// EXPECT: exit:25
+
+fn max(a: i64, b: i64) i64 {
+    if a > b {
+        return a
+    } else {
+        return b
+    }
+}
+
+fn min(a: i64, b: i64) i64 {
+    if a < b {
+        return a
+    } else {
+        return b
+    }
+}
+
+fn main() i64 {
+    const big = max(10, 25)
+    const small = min(big, 30)
+    return small
+}
