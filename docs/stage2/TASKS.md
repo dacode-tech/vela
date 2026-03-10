@@ -198,10 +198,10 @@
 - [x] `m8-cache` — tools/build/cache.vl — compilation caching (DEC-057) + tests `[gpt-5.4]`
 - [x] `m8-bind` — tools/bind/ — C header + SVD binding generators (DEC-037, DEC-048) + tests `[gpt-5.4]`
 - [x] `m8-rbe` — tools/build/rbe.vl — remote build execution + tests `[opus]`
-- [ ] `m8-source-org` — compiler source reorganization per DEC-126 LLM ergonomics `[gpt-5.4]`
+- [x] `m8-source-org` — compiler source reorganization per DEC-126 LLM ergonomics `[gpt-5.4]`
 
 ### Gate
-- [ ] `m8-gate` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
+- [x] `m8-gate` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
 
 ## M9 — Stdlib Completion
 
