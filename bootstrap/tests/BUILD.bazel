@@ -1,0 +1,138 @@
+# Vela compiler test suite — Bazel targets
+#
+# Stage0 tests: basic language features (compiled by velac1)
+# Stage1 tests: advanced features (compiled by velac1)
+# Stage2 tests: near-production compiler features (compiled by velac1, linked with stage2)
+#
+# Usage:
+#   bazel test //bootstrap/tests/...              # all tests
+#   bazel test //bootstrap/tests:stage0_all       # stage0 only
+#   bazel test //bootstrap/tests:stage1_all       # stage1 only
+#   bazel test //bootstrap/tests:t001_int_arith   # single test
+
+load("//bazel/rules_vela:test.bzl", "vela_test")
+
+# ============================================================
+# Stage0 tests (basic language — compiled by velac1)
+# ============================================================
+
+_STAGE0_TESTS = [
+    "t001_int_arith",
+    "t002_bool_ops",
+    "t003_string_lit",
+    "t004_variables",
+    "t005_if_else",
+    "t006_for_range",
+    "t007_for_while",
+    "t008_functions",
+    "t009_comparison",
+    "t010_string_interp",
+    "t011_nested_calls",
+    "t012_compound_assign",
+    "t013_early_return",
+    "t014_recursion",
+    "t015_unary_ops",
+]
+
+[vela_test(
+    name = t,
+    src = "stage0/" + t + ".vl",
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = ["//bootstrap/stage1:runtime_objs"],
+) for t in _STAGE0_TESTS]
+
+test_suite(
+    name = "stage0_all",
+    tests = [":" + t for t in _STAGE0_TESTS],
+)
+
+# ============================================================
+# Stage1 tests (advanced features — compiled by velac1)
+# ============================================================
+
+_STAGE1_TESTS = [
+    "t101_string_concat",
+    "t102_string_interp_ext",
+    "t103_multi_func",
+    "t104_complex_flow",
+    "t105_string_building",
+    "t106_interp_and_concat",
+    "t107_func_patterns",
+    "t108_var_scoping",
+    "t109_bitwise",
+    "t110_algorithm",
+]
+
+[vela_test(
+    name = t,
+    src = "stage1/" + t + ".vl",
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = ["//bootstrap/stage1:runtime_objs"],
+) for t in _STAGE1_TESTS]
+
+test_suite(
+    name = "stage1_all",
+    tests = [":" + t for t in _STAGE1_TESTS],
+)
+
+# ============================================================
+# Combined test suites
+# ============================================================
+
+test_suite(
+    name = "all_stage01",
+    tests = [":stage0_all", ":stage1_all"],
+)
+
+# ============================================================
+# Stage2 tests (compiler features — linked with stage2 objects)
+# ============================================================
+
+_STAGE2_TESTS = [
+    "t201_version",
+    "t202_audit",
+    "t203_supply_chain",
+    "t204_namespace",
+    "t205_bom",
+    "t206_sandbox",
+    "t207_cache",
+    "t208_rbe",
+    "t209_collections",
+    "t210_io",
+    "t211_math",
+    "t212_hash",
+    "t213_json",
+    "t214_toml",
+    "t215_fs",
+    "t216_time",
+    "t217_process",
+    "t218_signal",
+    "t219_crypto",
+    "t220_net",
+    "t221_ipc",
+    "t222_embedded",
+]
+
+[vela_test(
+    name = t,
+    src = "stage2/" + t + ".vl",
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+) for t in _STAGE2_TESTS]
+
+test_suite(
+    name = "stage2_all",
+    tests = [":" + t for t in _STAGE2_TESTS],
+)
+
+# ============================================================
+# Combined test suites
+# ============================================================
+
+test_suite(
+    name = "all",
+    tests = [":all_stage01", ":stage2_all"],
+)

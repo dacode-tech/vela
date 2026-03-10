@@ -125,6 +125,18 @@ while IFS=$'\\t' read -r input output; do
         n_manifest = n
     }
 
+    # Pass 1 (first file arg): collect all defined symbols
+    NR == FNR {
+        if (/^define[[:space:]]/) {
+            if (match($0, /@[^ (]+[(]/)) {
+                sym = substr($0, RSTART + 1, RLENGTH - 2)
+                has_define[sym] = 1
+            }
+        }
+        next
+    }
+
+    # Pass 2 (second file arg): output with injection
     /^define[[:space:]]/ {
         if (match($0, /@[^ (]+[(]/)) {
             sym = substr($0, RSTART + 1, RLENGTH - 2)
@@ -138,6 +150,8 @@ while IFS=$'\\t' read -r input output; do
     /^declare[[:space:]]/ {
         if (match($0, /@[^ (]+[(]/)) {
             sym = substr($0, RSTART + 1, RLENGTH - 2)
+            # Drop declares for symbols defined in this file (velac1 forward-declare bug)
+            if (sym in has_define) next
             if (sym in seen) next
             if (sym in manifest_by_sym && $0 != manifest_by_sym[sym]) {
                 print manifest_by_sym[sym]
@@ -161,7 +175,7 @@ while IFS=$'\\t' read -r input output; do
             }
         }
     }
-    ' "$input" > "$output"
+    ' "$input" "$input" > "$output"
 done < "$FILE_MAP"
 
 # ---- Phase 3.5: Mark duplicate defines as linkonce_odr ----
@@ -181,7 +195,7 @@ RUNTIME_DEFS="${MANIFEST}.runtime_defs"
 comm -23 <(sort "$FILE_MAP") <(sort "$COMPILED_MAP") > "${MANIFEST}.runtime_map" 2>/dev/null || true
 
 while IFS=$'\\t' read -r input output; do
-    grep -E '^define ' "$output" 2>/dev/null | grep -v -e '^define internal ' -e '^define private ' | grep -oE '@[a-zA-Z_][a-zA-Z0-9_.]*' >> "$RUNTIME_DEFS" || true
+    grep -E '^define ' "$output" 2>/dev/null | grep -v -e '^define internal ' -e '^define private ' -e '^define weak ' -e '^define linkonce_odr ' -e '^define weak_odr ' | grep -oE '@[a-zA-Z_][a-zA-Z0-9_.]*' >> "$RUNTIME_DEFS" || true
 done < "${MANIFEST}.runtime_map"
 
 if [ -s "$RUNTIME_DEFS" ]; then

@@ -71,7 +71,26 @@ func (c *Checker) resolveBuiltinType(name string) Type {
 
 // Check type-checks a file and returns errors.
 func (c *Checker) Check(file *ast.File) []error {
-	// First pass: register all type and function declarations
+	// Pass 0: shallow-register all struct/enum/trait names so resolveType
+	// can find forward references (e.g., struct field types declared later).
+	for _, d := range file.Decls {
+		switch d := d.(type) {
+		case *ast.StructDecl:
+			if _, ok := c.types[d.Name]; !ok {
+				c.types[d.Name] = &StructType{Name: d.Name}
+			}
+		case *ast.EnumDecl:
+			if _, ok := c.types[d.Name]; !ok {
+				c.types[d.Name] = &EnumType{Name: d.Name}
+			}
+		case *ast.TraitDecl:
+			if _, ok := c.types[d.Name]; !ok {
+				c.types[d.Name] = &StructType{Name: d.Name}
+			}
+		}
+	}
+
+	// First pass: register all type and function declarations (with field types)
 	for _, d := range file.Decls {
 		switch d := d.(type) {
 		case *ast.UseDecl:
@@ -247,6 +266,10 @@ func (c *Checker) resolveType(te ast.TypeExpr) Type {
 		if t, ok := c.types[te.Name]; ok {
 			return t
 		}
+		// Auto-register uppercase identifiers as forward-declared struct types.
+		// Required because velac0 compiles each .vl file independently —
+		// cross-module types (e.g., Pos from token.vl used in parser.vl)
+		// won't be in this file's declarations.
 		if isUpperIdent(te.Name) {
 			t := &StructType{Name: te.Name}
 			c.types[te.Name] = t

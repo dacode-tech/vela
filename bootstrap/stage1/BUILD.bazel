@@ -9,8 +9,14 @@
 # Usage:
 #   bazel build //bootstrap/stage1:velac1
 
-load("//bazel/rules_vela:defs.bzl", "vela_library", "vela_ll_binary")
+load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_library", "vela_ll_binary")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
+
+# Export runtime .ll files for stage2 and test targets
+exports_files(
+    glob(["stdlib0/**/*.ll"]),
+    visibility = ["//bootstrap:__subpackages__"],
+)
 
 # ============================================================
 # Compiler sources (.vl → .ll via velac0)
@@ -76,6 +82,7 @@ filegroup(
         "stdlib0/collections/map.ll",
         "stdlib0/io/io.ll",
     ],
+    visibility = ["//bootstrap:__subpackages__"],
 )
 
 # ============================================================
@@ -101,4 +108,41 @@ vela_ll_binary(
     srcs = [":injected_ll"],
     linker_flags = ["-lc"],
     visibility = ["//visibility:public"],
+)
+
+# ============================================================
+# Runtime .ll → .o for test linking
+# ============================================================
+
+_RUNTIME_LL_MODULES = [
+    "runtime/entry",
+    "runtime/runtime_shims",
+    "runtime/platform",
+    "runtime/args",
+    "runtime/intrinsics",
+    "runtime/option_result",
+    "runtime/panic_shims",
+    "runtime/libc_shims",
+    "runtime/string_ops",
+    "runtime/token_ctor_shims",
+    "runtime/enum_codec_shims",
+    "mem/arena_shims",
+    "mem/alloc_shims",
+    "hash/hash_shims",
+    "string/string_shims",
+    "collections/list",
+    "collections/map",
+    "io/io",
+]
+
+[llc_object(
+    name = "rt_" + mod.replace("/", "_"),
+    src = "stdlib0/" + mod + ".ll",
+    extra_flags = ["-relocation-model=pic"],
+) for mod in _RUNTIME_LL_MODULES]
+
+filegroup(
+    name = "runtime_objs",
+    srcs = [":rt_" + mod.replace("/", "_") for mod in _RUNTIME_LL_MODULES],
+    visibility = ["//bootstrap:__subpackages__"],
 )

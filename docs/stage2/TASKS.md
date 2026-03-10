@@ -223,7 +223,7 @@
 - [x] `m8-bzl-rules-test` — `vela_test` rule: compile+run test .vl files, support EXPECT-based and negative-test modes `[gpt-5.4]`
 
 #### D4: Stage1 (self-hosting compiler)
-- [ ] `m8-bzl-stage1` — bootstrap/stage1/BUILD.bazel — velac1 build using velac0 as compiler; stdlib0 .ll runtime modules `[opus]`
+- [x] `m8-bzl-stage1` — bootstrap/stage1/BUILD.bazel — velac1 build using velac0 as compiler; stdlib0 .ll runtime modules `[opus]`
 - [ ] `m8-bzl-stage1-self` — Stage1 self-host rule — velac1A compiles itself → velac1B (VELA_BOOTSTRAP_STAGE=stage1 equivalent) `[opus]`
 - [ ] `m8-bzl-stage1-tests` — Bazel test targets for stage1 tests — 40 tests via run_tests.sh equivalent `[gpt-5.4]`
 

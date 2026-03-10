@@ -58,6 +58,9 @@ def _vela_test_impl(ctx):
         command = " ".join(link_cmd_parts),
         inputs = [obj_out] + runtime_objs,
         outputs = [exe_out],
+        # NOTE: Needed for system linker access (same as vela_ll_binary).
+        # Deferred to D6: hermetic toolchain resolution.
+        use_default_shell_env = True,
         mnemonic = "VelaTestLink",
         progress_message = "Test link %s" % basename,
     )

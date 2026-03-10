@@ -277,15 +277,31 @@ def _vela_ll_binary_impl(ctx):
 
     # Link all .o files
     output = ctx.actions.declare_file(ctx.attr.name)
-    args = ["-o", output.path]
-    args.extend(ctx.attr.linker_flags)
-    args.extend([obj.path for obj in obj_files])
+    link_args = ["-o", output.path]
+    link_args.extend(ctx.attr.linker_flags)
+    link_args.extend([obj.path for obj in obj_files])
+
+    # If llvm_libs requested, append llvm-config flags via shell expansion.
+    # Component names are validated: only alphanumeric + hyphen allowed.
+    if ctx.attr.llvm_libs:
+        for comp in ctx.attr.llvm_libs:
+            for ch in comp.elems():
+                if not (ch.isalpha() or ch.isdigit() or ch == "-"):
+                    fail("llvm_libs component %r contains invalid character %r" % (comp, ch))
+        link_cmd = "{clang} {args} $({llvm_config} --ldflags --libs {components} --system-libs || {{ echo 'ERROR: llvm-config failed' >&2; false; }})".format(
+            clang = llvm.clang,
+            args = " ".join(link_args),
+            llvm_config = llvm.llvm_config,
+            components = " ".join(ctx.attr.llvm_libs),
+        )
+    else:
+        link_cmd = "{clang} {args}".format(
+            clang = llvm.clang,
+            args = " ".join(link_args),
+        )
 
     ctx.actions.run_shell(
-        command = "{clang} {args}".format(
-            clang = llvm.clang,
-            args = " ".join(args),
-        ),
+        command = link_cmd,
         inputs = obj_files,
         outputs = [output],
         # NOTE: use_default_shell_env required because Homebrew clang needs
@@ -312,7 +328,79 @@ vela_ll_binary = rule(
             default = ["-lc"],
             doc = "Linker flags (default: -lc)",
         ),
+        "llvm_libs": attr.string_list(
+            default = [],
+            doc = "LLVM library components to link via llvm-config (e.g., ['core', 'target', 'analysis'])",
+        ),
     },
     executable = True,
+    toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
+)
+
+# ============================================================
+# vela_archive: .ll files → static library (.a)
+# Compiles each .ll to .o, then archives into .a
+# Used for test linking against stage2 objects
+# ============================================================
+
+def _vela_archive_impl(ctx):
+    llvm = get_llvm_toolchain(ctx)
+
+    ll_files = []
+    for src in ctx.attr.srcs:
+        ll_files.extend(src[DefaultInfo].files.to_list())
+
+    obj_files = []
+    for ll in ll_files:
+        skip = False
+        for pattern in ctx.attr.exclude:
+            if pattern in ll.short_path:
+                skip = True
+                break
+        if skip:
+            continue
+
+        safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
+        obj = ctx.actions.declare_file("archive_obj/" + safe_name)
+        ctx.actions.run_shell(
+            command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+                llc = llvm.llc,
+                out = obj.path,
+                input = ll.path,
+            ),
+            inputs = [ll],
+            outputs = [obj],
+            mnemonic = "LlcArchiveObj",
+            progress_message = "Archive LLC %s" % ll.short_path,
+        )
+        obj_files.append(obj)
+
+    output = ctx.actions.declare_file(ctx.attr.name + ".a")
+    ctx.actions.run_shell(
+        command = "{ar} rcs {out} {objs}".format(
+            ar = llvm.ar,
+            out = output.path,
+            objs = " ".join([obj.path for obj in obj_files]),
+        ),
+        inputs = obj_files,
+        outputs = [output],
+        mnemonic = "VelaArchive",
+        progress_message = "Archiving %s (%d objects)" % (output.short_path, len(obj_files)),
+    )
+
+    return [DefaultInfo(files = depset([output]))]
+
+vela_archive = rule(
+    implementation = _vela_archive_impl,
+    attrs = {
+        "srcs": attr.label_list(
+            mandatory = True,
+            doc = ".ll file targets to compile and archive",
+        ),
+        "exclude": attr.string_list(
+            default = [],
+            doc = "Patterns to exclude from archive (matched against short_path)",
+        ),
+    },
     toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
 )

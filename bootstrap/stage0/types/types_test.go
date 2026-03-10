@@ -72,7 +72,9 @@ func TestStructDeclCheck(t *testing.T) {
 }
 
 func TestUnknownType(t *testing.T) {
-	errs := checkSrc(t, "fn foo(x: Nonexistent) void {}")
+	// Lowercase type names cannot be auto-registered as cross-module structs,
+	// so they correctly trigger "unknown type" errors.
+	errs := checkSrc(t, "fn foo(x: nonexistent) void {}")
 	if len(errs) == 0 {
 		t.Fatal("expected error for unknown type")
 	}

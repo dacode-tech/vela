@@ -1,0 +1,142 @@
+# Stage2 velac2 compiler — built from Vela source using velac1
+#
+# Pipeline: .vl → velac1 → .ll → inject declarations → llc → .o → clang → velac2
+#
+# Usage:
+#   bazel build //bootstrap/stage2:velac2
+#   bazel build //bootstrap/stage2:stage2_objs   # just the .o files (for test linking)
+
+load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_library", "vela_ll_binary")
+load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
+
+# ============================================================
+# Compiler sources (.vl → .ll via velac1)
+# ============================================================
+
+vela_library(
+    name = "compiler_ll",
+    srcs = glob(
+        ["src/**/*.vl"],
+        exclude = ["src/main.vl"],
+    ) + ["src/main.vl"],
+    compiler = "//bootstrap/stage1:velac1",
+)
+
+# ============================================================
+# Runtime .ll files from stage1 stdlib0
+# Stage2 uses a different subset than stage1 (no token_ctor_shims,
+# no panic_shims; adds panic, skips arena_bump since it's .vl)
+# ============================================================
+
+_STAGE1_RUNTIME_MODULES = [
+    "runtime/entry",
+    "runtime/runtime_shims",
+    "runtime/platform",
+    "runtime/args",
+    "runtime/intrinsics",
+    "runtime/option_result",
+    "runtime/panic",
+    "runtime/string_ops",
+    "runtime/enum_codec_shims",
+    "runtime/libc_shims",
+    "mem/arena_shims",
+    "mem/alloc_shims",
+    "string/string_shims",
+    "collections/list",
+    "collections/map",
+    "io/io",
+]
+
+filegroup(
+    name = "stage1_runtime_ll",
+    srcs = ["//bootstrap/stage1:stdlib0/" + mod + ".ll" for mod in _STAGE1_RUNTIME_MODULES],
+)
+
+# Stage2-specific runtime shims
+filegroup(
+    name = "stage2_runtime_ll",
+    srcs = [
+        "runtime/token_list_shims.ll",
+        "runtime/llvm_shims.ll",
+    ],
+)
+
+# Combined runtime
+filegroup(
+    name = "runtime_ll",
+    srcs = [
+        ":stage1_runtime_ll",
+        ":stage2_runtime_ll",
+    ],
+)
+
+# ============================================================
+# Cross-module declaration injection (Phase 3 + 3.5)
+# ============================================================
+
+vela_inject_declarations(
+    name = "injected_ll",
+    srcs = [":compiler_ll"],
+    runtime = [":runtime_ll"],
+)
+
+# ============================================================
+# Compile injected .ll → .o → link → velac2
+# Links with LLVM libraries via llvm-config.
+# ============================================================
+
+vela_ll_binary(
+    name = "velac2",
+    srcs = [":injected_ll"],
+    linker_flags = [
+        "-lc",
+    ],
+    llvm_libs = ["core", "target", "analysis"],
+    visibility = ["//visibility:public"],
+)
+
+# ============================================================
+# Stage2 object files for test linking
+# Individual .o files from injected .ll (excluding main.o)
+# Tests link against these + their own compiled test .o
+# ============================================================
+
+# Runtime .o files for stage2 tests
+_STAGE2_RUNTIME_MODULES = _STAGE1_RUNTIME_MODULES
+
+[llc_object(
+    name = "s2rt_" + mod.replace("/", "_"),
+    src = "//bootstrap/stage1:stdlib0/" + mod + ".ll",
+    extra_flags = ["-relocation-model=pic"],
+) for mod in _STAGE2_RUNTIME_MODULES]
+
+[llc_object(
+    name = "s2rt_" + src.replace("/", "_").replace(".ll", ""),
+    src = "runtime/" + src,
+    extra_flags = ["-relocation-model=pic"],
+) for src in [
+    "token_list_shims.ll",
+    "llvm_shims.ll",
+]]
+
+filegroup(
+    name = "stage2_runtime_objs",
+    srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
+        ":s2rt_token_list_shims",
+        ":s2rt_llvm_shims",
+    ],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+# ============================================================
+# Stage2 static library for test linking
+# Compiles all injected .ll → .o → libstage2.a (excluding main)
+# Tests link against this + runtime objects
+# ============================================================
+
+vela_archive(
+    name = "stage2_lib",
+    srcs = [":injected_ll"],
+    exclude = ["src_main"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
