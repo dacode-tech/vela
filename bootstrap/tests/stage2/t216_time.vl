@@ -1,0 +1,61 @@
+// Test: Duration conversion and calendar utilities (stdlib/time.vl)
+//
+// EXPECT: === t216_time ===
+// EXPECT: secs to ms: 5000
+// EXPECT: ms roundtrip: 250
+// EXPECT: to secs: 3
+// EXPECT: leap 2000: yes
+// EXPECT: leap 1900: no
+// EXPECT: leap 2024: yes
+// EXPECT: feb leap: 29
+// EXPECT: feb noleap: 28
+// EXPECT: PASS
+
+fn println(s: string) void
+fn time_duration_from_secs(s: i64) i64
+fn time_duration_from_ms(ms: i64) i64
+fn time_duration_to_ms(d: i64) i64
+fn time_duration_to_secs(d: i64) i64
+fn time_is_leap_year(year: i64) i64
+fn time_days_in_month(month: i64, year: i64) i64
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t216_time ===")
+
+    const d1 = time_duration_from_secs(5)
+    const ms1 = time_duration_to_ms(d1)
+    println("secs to ms: {ms1}")
+
+    const d2 = time_duration_from_ms(250)
+    const ms2 = time_duration_to_ms(d2)
+    println("ms roundtrip: {ms2}")
+
+    const d3 = time_duration_from_secs(3)
+    const s3 = time_duration_to_secs(d3)
+    println("to secs: {s3}")
+
+    const ly1 = time_is_leap_year(2000)
+    println("leap 2000: {yn(ly1)}")
+
+    const ly2 = time_is_leap_year(1900)
+    println("leap 1900: {yn(ly2)}")
+
+    const ly3 = time_is_leap_year(2024)
+    println("leap 2024: {yn(ly3)}")
+
+    const dim1 = time_days_in_month(2, 2024)
+    println("feb leap: {dim1}")
+
+    const dim2 = time_days_in_month(2, 2023)
+    println("feb noleap: {dim2}")
+
+    println("PASS")
+}

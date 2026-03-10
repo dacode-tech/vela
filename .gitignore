@@ -8,3 +8,4 @@ bootstrap/stage1/velac1A_good
 bootstrap/stage2/velac2
 bootstrap/stage2/build
 tmp/
+bootstrap/tests/.build_stage2/

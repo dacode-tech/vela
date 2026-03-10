@@ -1,0 +1,57 @@
+// Test: Process env validation, exit codes, and PID checks (stdlib/process.vl)
+//
+// EXPECT: === t217_process ===
+// EXPECT: env valid HOME: yes
+// EXPECT: env invalid empty: no
+// EXPECT: env invalid digit: no
+// EXPECT: exit ok 0: yes
+// EXPECT: exit ok 1: no
+// EXPECT: pid valid 1: yes
+// EXPECT: pid valid 0: no
+// EXPECT: exit name 0: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn proc_env_is_valid_key(key: string) i64
+fn proc_is_success(exit_code: i64) i64
+fn proc_pid_valid(pid: i64) i64
+fn proc_exit_code_name(code: i64) string
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t217_process ===")
+
+    const ev1 = proc_env_is_valid_key("HOME")
+    println("env valid HOME: {yn(ev1)}")
+
+    const ev2 = proc_env_is_valid_key("")
+    println("env invalid empty: {yn(ev2)}")
+
+    const ev3 = proc_env_is_valid_key("1ABC")
+    println("env invalid digit: {yn(ev3)}")
+
+    const es1 = proc_is_success(0)
+    println("exit ok 0: {yn(es1)}")
+
+    const es2 = proc_is_success(1)
+    println("exit ok 1: {yn(es2)}")
+
+    const pv1 = proc_pid_valid(1)
+    println("pid valid 1: {yn(pv1)}")
+
+    const pv2 = proc_pid_valid(0)
+    println("pid valid 0: {yn(pv2)}")
+
+    const en1 = proc_exit_code_name(0)
+    const en1_ok = str_eq(en1, "success")
+    println("exit name 0: {yn(en1_ok)}")
+
+    println("PASS")
+}

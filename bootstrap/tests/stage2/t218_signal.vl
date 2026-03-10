@@ -1,0 +1,65 @@
+// Test: Signal names, numbers, and mask operations (stdlib/signal.vl)
+//
+// EXPECT: === t218_signal ===
+// EXPECT: name 1 ok: yes
+// EXPECT: name 2 ok: yes
+// EXPECT: name 9 ok: yes
+// EXPECT: name 15 ok: yes
+// EXPECT: from SIGINT: 2
+// EXPECT: mask add has: yes
+// EXPECT: mask not has: no
+// EXPECT: mask remove: no
+// EXPECT: PASS
+
+fn println(s: string) void
+fn sig_name(num: i64) string
+fn sig_number(name: string) i64
+fn sig_mask_create() i64
+fn sig_mask_add(mask: i64, sig: i64) i64
+fn sig_mask_has(mask: i64, sig: i64) i64
+fn sig_mask_remove(mask: i64, sig: i64) i64
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t218_signal ===")
+
+    const n1 = sig_name(1)
+    const n1_ok = str_eq(n1, "SIGHUP")
+    println("name 1 ok: {yn(n1_ok)}")
+
+    const n2 = sig_name(2)
+    const n2_ok = str_eq(n2, "SIGINT")
+    println("name 2 ok: {yn(n2_ok)}")
+
+    const n9 = sig_name(9)
+    const n9_ok = str_eq(n9, "SIGKILL")
+    println("name 9 ok: {yn(n9_ok)}")
+
+    const n15 = sig_name(15)
+    const n15_ok = str_eq(n15, "SIGTERM")
+    println("name 15 ok: {yn(n15_ok)}")
+
+    const sn = sig_number("SIGINT")
+    println("from SIGINT: {sn}")
+
+    const m0 = sig_mask_create()
+    const m1 = sig_mask_add(m0, 2)
+    const h1 = sig_mask_has(m1, 2)
+    println("mask add has: {yn(h1)}")
+
+    const h2 = sig_mask_has(m1, 9)
+    println("mask not has: {yn(h2)}")
+
+    const m2 = sig_mask_remove(m1, 2)
+    const h3 = sig_mask_has(m2, 2)
+    println("mask remove: {yn(h3)}")
+
+    println("PASS")
+}

@@ -1,0 +1,45 @@
+// Test: TOML key handling and validation (stdlib/encoding/toml.vl)
+// Tests i64-returning functions to avoid string interpolation pointer issue
+//
+// EXPECT: === t214_toml ===
+// EXPECT: bare key ok: yes
+// EXPECT: bare key dot: no
+// EXPECT: bare key space: no
+// EXPECT: bare key empty: no
+// EXPECT: bare key dash: yes
+// EXPECT: bare key under: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn toml_is_bare_key(key: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t214_toml ===")
+
+    const bk1 = toml_is_bare_key("hello")
+    println("bare key ok: {yn(bk1)}")
+
+    const bk2 = toml_is_bare_key("a.b")
+    println("bare key dot: {yn(bk2)}")
+
+    const bk3 = toml_is_bare_key("a b")
+    println("bare key space: {yn(bk3)}")
+
+    const bk4 = toml_is_bare_key("")
+    println("bare key empty: {yn(bk4)}")
+
+    const bk5 = toml_is_bare_key("my-key")
+    println("bare key dash: {yn(bk5)}")
+
+    const bk6 = toml_is_bare_key("my_key")
+    println("bare key under: {yn(bk6)}")
+
+    println("PASS")
+}

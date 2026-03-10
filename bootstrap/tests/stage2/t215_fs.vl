@@ -1,0 +1,60 @@
+// Test: File system path operations (stdlib/fs.vl)
+// Uses str_eq for string comparisons to avoid pointer rendering
+//
+// EXPECT: === t215_fs ===
+// EXPECT: ext txt: yes
+// EXPECT: ext vl: yes
+// EXPECT: base: yes
+// EXPECT: dir: yes
+// EXPECT: join: yes
+// EXPECT: abs yes: yes
+// EXPECT: abs no: no
+// EXPECT: PASS
+
+fn println(s: string) void
+fn fs_path_extension(path: string) string
+fn fs_path_basename(path: string) string
+fn fs_path_dirname(path: string) string
+fn fs_path_join(a: string, b: string) string
+fn fs_path_is_absolute(path: string) i64
+fn fs_path_normalize(path: string) string
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t215_fs ===")
+
+    const e1 = fs_path_extension("file.txt")
+    const e1_ok = str_eq(e1, ".txt")
+    println("ext txt: {yn(e1_ok)}")
+
+    const e2 = fs_path_extension("/path/to/main.vl")
+    const e2_ok = str_eq(e2, ".vl")
+    println("ext vl: {yn(e2_ok)}")
+
+    const b1 = fs_path_basename("path/to/file.txt")
+    const b1_ok = str_eq(b1, "file.txt")
+    println("base: {yn(b1_ok)}")
+
+    const d1 = fs_path_dirname("path/to/file.txt")
+    const d1_ok = str_eq(d1, "path/to")
+    println("dir: {yn(d1_ok)}")
+
+    const j1 = fs_path_join("usr", "local")
+    const j1_ok = str_eq(j1, "usr/local")
+    println("join: {yn(j1_ok)}")
+
+    const a1 = fs_path_is_absolute("/usr/bin")
+    println("abs yes: {yn(a1)}")
+
+    const a2 = fs_path_is_absolute("relative")
+    println("abs no: {yn(a2)}")
+
+    println("PASS")
+}

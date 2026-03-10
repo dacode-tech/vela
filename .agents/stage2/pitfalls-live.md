@@ -153,3 +153,12 @@ Entry format:
 - **Workaround**: Use module-prefixed names for all public functions: `audit_format_json` not `format_report_json`, `sc_status_name` not `status_name`. Before adding new files to build.sh, scan all existing `pub fn` names for collisions.
 - **Obsoleted by**: stage2 proper module system with namespaced symbols (M8)
 - **Source**: struggle (3 debug cycles)
+
+### P-LIVE-011: Module-level `const` with large i64 values compiles to 0
+- **Scope**: velac1-compiled code only
+- **Discovered**: m9-hash, 2026-03-10
+- **Symptom**: Module-level `const MY_VAL: i64 = 1099511628211` compiles to `store i64 0` in IR. Hash functions produce identical output for all inputs.
+- **Root cause**: velac1 does not properly handle module-level `const` declarations for large integer values. The value is lost during compilation and replaced with 0. Local `const` inside functions works correctly even with large values.
+- **Workaround**: Inline all large numeric constants directly in function bodies. Use `var h: i64 = 0 - 3750763034362895579` instead of referencing a module-level constant. Small values (e.g., 5381) also fail at module level -- inline ALL numeric constants.
+- **Obsoleted by**: stage2 proper const evaluation (M2 checker)
+- **Source**: struggle (2 debug cycles)
