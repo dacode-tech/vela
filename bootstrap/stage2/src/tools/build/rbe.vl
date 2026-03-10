@@ -1,0 +1,489 @@
+// tools/build/rbe.vl -- Remote build execution coordinator.
+// Manages distributed compilation across remote workers with job assignment and stats.
+// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
+
+fn println(s: string) void
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() != b.len() { return false }
+    var i: i64 = 0
+    for i < a.len() {
+        if a.byte_at(i) != b.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn str_has(haystack: string, needle: string) bool {
+    if needle.len() > haystack.len() { return false }
+    var i: i64 = 0
+    for i <= haystack.len() - needle.len() {
+        var ok = true
+        var j: i64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) { ok = false }
+            j = j + 1
+        }
+        if ok { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn rbe_escape_json(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < s.len() {
+        const b = s.byte_at(i)
+        if b == 92 { out = "{out}\\\\" }
+        else if b == 10 { out = "{out}\\n" }
+        else if b == 13 { out = "{out}\\r" }
+        else if b == 9 { out = "{out}\\t" }
+        else if b == 34 { out = "{out}\\{s.slice(i, i + 1)}" }
+        else { out = "{out}{s.slice(i, i + 1)}" }
+        i = i + 1
+    }
+    return out
+}
+
+pub struct RbeWorker {
+    id: string
+    address: string
+    status: i64
+    capacity: i64
+    current_load: i64
+    last_heartbeat: i64
+}
+pub struct RbeJob {
+    id: string
+    source_module: string
+    target: string
+    status: i64
+    worker_id: string
+    created_at: i64
+    completed_at: i64
+    retry_count: i64
+}
+pub struct RbeConfig {
+    max_workers: i64
+    max_retries: i64
+    timeout_secs: i64
+    heartbeat_interval: i64
+    artifact_cache_dir: string
+}
+pub struct RbeStats {
+    total_jobs: i64
+    completed_jobs: i64
+    failed_jobs: i64
+    retried_jobs: i64
+    total_build_time: i64
+}
+pub struct RbeValidation {
+    valid: bool
+    error_count: i64
+    errors: List<string>
+    warnings: List<string>
+}
+pub struct RbeCluster {
+    workers: List<RbeWorker>
+    jobs: List<RbeJob>
+    config: RbeConfig
+    stats: RbeStats
+}
+
+pub fn rbe_create_config(max_workers: i64, timeout: i64) RbeConfig {
+    return RbeConfig{
+        max_workers: max_workers, max_retries: 3,
+        timeout_secs: timeout, heartbeat_interval: 30,
+        artifact_cache_dir: ".vela/rbe-cache"
+    }
+}
+
+pub fn rbe_default_config() RbeConfig {
+    return RbeConfig{
+        max_workers: 8, max_retries: 3, timeout_secs: 300,
+        heartbeat_interval: 30, artifact_cache_dir: ".vela/rbe-cache"
+    }
+}
+
+pub fn rbe_stats_create() RbeStats {
+    return RbeStats{
+        total_jobs: 0, completed_jobs: 0, failed_jobs: 0,
+        retried_jobs: 0, total_build_time: 0
+    }
+}
+
+pub fn rbe_create_cluster(config: RbeConfig) RbeCluster {
+    return RbeCluster{
+        workers: List<RbeWorker>.new(), jobs: List<RbeJob>.new(),
+        config: config, stats: rbe_stats_create()
+    }
+}
+
+pub fn rbe_add_worker(cluster: &mut RbeCluster, id: string, address: string, capacity: i64) void {
+    cluster.workers.push(RbeWorker{
+        id: id, address: address, status: 0,
+        capacity: capacity, current_load: 0, last_heartbeat: 0
+    })
+}
+
+pub fn rbe_worker_count(cluster: &RbeCluster) i64 {
+    return cluster.workers.len()
+}
+
+pub fn rbe_worker_status_name(status: i64) string {
+    if status == 0 { return "idle" }
+    if status == 1 { return "busy" }
+    if status == 2 { return "offline" }
+    if status == 3 { return "draining" }
+    return "unknown"
+}
+
+pub fn rbe_create_job(module: string, target: string) RbeJob {
+    return RbeJob{
+        id: "", source_module: module, target: target, status: 0,
+        worker_id: "", created_at: 0, completed_at: 0, retry_count: 0
+    }
+}
+
+pub fn rbe_job_status_name(status: i64) string {
+    if status == 0 { return "pending" }
+    if status == 1 { return "assigned" }
+    if status == 2 { return "running" }
+    if status == 3 { return "completed" }
+    if status == 4 { return "failed" }
+    if status == 5 { return "cancelled" }
+    return "unknown"
+}
+
+pub fn rbe_assign_job(cluster: &mut RbeCluster, job: RbeJob) i64 {
+    var best_idx: i64 = 0 - 1
+    var best_spare: i64 = 0
+    var i: i64 = 0
+    for i < cluster.workers.len() {
+        const w = cluster.workers[i]
+        if w.status == 0 {
+            const spare = w.capacity - w.current_load
+            if spare > 0 {
+                if best_idx < 0 {
+                    best_idx = i
+                    best_spare = spare
+                } else if spare > best_spare {
+                    best_idx = i
+                    best_spare = spare
+                }
+            }
+        }
+        i = i + 1
+    }
+    if best_idx < 0 { return 0 }
+    var new_workers = List<RbeWorker>.new()
+    var wi: i64 = 0
+    for wi < cluster.workers.len() {
+        const w = cluster.workers[wi]
+        if wi == best_idx {
+            new_workers.push(RbeWorker{
+                id: w.id, address: w.address, status: w.status,
+                capacity: w.capacity, current_load: w.current_load + 1,
+                last_heartbeat: w.last_heartbeat
+            })
+        } else { new_workers.push(w) }
+        wi = wi + 1
+    }
+    cluster.workers = new_workers
+    const chosen = cluster.workers[best_idx]
+    cluster.jobs.push(RbeJob{
+        id: job.id, source_module: job.source_module, target: job.target,
+        status: 1, worker_id: chosen.id, created_at: job.created_at,
+        completed_at: 0, retry_count: 0
+    })
+    cluster.stats.total_jobs = cluster.stats.total_jobs + 1
+    return 1
+}
+
+pub fn rbe_validate_config(config: &RbeConfig) RbeValidation {
+    var errors = List<string>.new()
+    var warnings = List<string>.new()
+    if config.max_workers <= 0 { errors.push("max_workers must be positive") }
+    if config.max_retries < 0 { errors.push("max_retries must be non-negative") }
+    if config.timeout_secs <= 0 { errors.push("timeout_secs must be positive") }
+    if config.heartbeat_interval <= 0 { errors.push("heartbeat_interval must be positive") }
+    if config.artifact_cache_dir.len() == 0 { errors.push("artifact_cache_dir must not be empty") }
+    if config.max_workers > 256 { warnings.push("max_workers exceeds recommended limit of 256") }
+    if config.timeout_secs > 3600 { warnings.push("timeout_secs exceeds one hour") }
+    var is_valid = true
+    if errors.len() > 0 { is_valid = false }
+    return RbeValidation{
+        valid: is_valid, error_count: errors.len(),
+        errors: errors, warnings: warnings
+    }
+}
+
+pub fn rbe_validate_cluster(cluster: &RbeCluster) RbeValidation {
+    var errors = List<string>.new()
+    var warnings = List<string>.new()
+    const cfg_v = rbe_validate_config(&cluster.config)
+    var ei: i64 = 0
+    for ei < cfg_v.errors.len() {
+        errors.push(cfg_v.errors[ei])
+        ei = ei + 1
+    }
+    var wi: i64 = 0
+    for wi < cfg_v.warnings.len() {
+        warnings.push(cfg_v.warnings[wi])
+        wi = wi + 1
+    }
+    if cluster.workers.len() == 0 { errors.push("cluster has no workers") }
+    var di: i64 = 0
+    for di < cluster.workers.len() {
+        var dj: i64 = di + 1
+        for dj < cluster.workers.len() {
+            if str_eq(cluster.workers[di].id, cluster.workers[dj].id) {
+                errors.push("duplicate worker id")
+            }
+            dj = dj + 1
+        }
+        di = di + 1
+    }
+    if cluster.workers.len() > cluster.config.max_workers {
+        warnings.push("worker count exceeds max_workers config")
+    }
+    var is_valid = true
+    if errors.len() > 0 { is_valid = false }
+    return RbeValidation{
+        valid: is_valid, error_count: errors.len(),
+        errors: errors, warnings: warnings
+    }
+}
+
+// --- Stats and formatting ---
+
+pub fn rbe_compute_success_rate(stats: &RbeStats) i64 {
+    if stats.total_jobs == 0 { return 0 }
+    // Avoid overflow: split into quotient + remainder
+    return (stats.completed_jobs / stats.total_jobs) * 100 + ((stats.completed_jobs % stats.total_jobs) * 100) / stats.total_jobs
+}
+
+pub fn rbe_format_stats_text(stats: &RbeStats) string {
+    var out = "=== RBE Build Statistics ===\n"
+    out = "{out}Total jobs: {stats.total_jobs}\n"
+    out = "{out}Completed: {stats.completed_jobs}\n"
+    out = "{out}Failed: {stats.failed_jobs}\n"
+    out = "{out}Retried: {stats.retried_jobs}\n"
+    out = "{out}Total build time: {stats.total_build_time}s\n"
+    const rate = rbe_compute_success_rate(stats)
+    out = "{out}Success rate: {rate}%\n"
+    return out
+}
+
+pub fn rbe_format_stats_json(stats: &RbeStats) string {
+    const lb = r"{"
+    const rb = r"}"
+    const q = r"""
+"
+"""
+    const rate = rbe_compute_success_rate(stats)
+    var out = "{lb}\n"
+    out = "{out}  {q}total_jobs{q}: {stats.total_jobs},\n"
+    out = "{out}  {q}completed_jobs{q}: {stats.completed_jobs},\n"
+    out = "{out}  {q}failed_jobs{q}: {stats.failed_jobs},\n"
+    out = "{out}  {q}retried_jobs{q}: {stats.retried_jobs},\n"
+    out = "{out}  {q}total_build_time{q}: {stats.total_build_time},\n"
+    out = "{out}  {q}success_rate{q}: {rate}\n"
+    out = "{out}{rb}"
+    return out
+}
+
+pub fn rbe_format_cluster_text(cluster: &RbeCluster) string {
+    var out = "=== RBE Cluster Status ===\n"
+    out = "{out}Workers: {cluster.workers.len()}\n"
+    out = "{out}Jobs: {cluster.jobs.len()}\n"
+    var i: i64 = 0
+    for i < cluster.workers.len() {
+        const w = cluster.workers[i]
+        const st = rbe_worker_status_name(w.status)
+        out = "{out}  worker {w.id} ({w.address}) status={st} load={w.current_load}/{w.capacity}\n"
+        i = i + 1
+    }
+    var j: i64 = 0
+    for j < cluster.jobs.len() {
+        const jb = cluster.jobs[j]
+        const js = rbe_job_status_name(jb.status)
+        out = "{out}  job {jb.source_module} -> {jb.target} status={js} worker={jb.worker_id}\n"
+        j = j + 1
+    }
+    return out
+}
+
+// ===== Tests =====
+
+test "rbe_default_config values" {
+    const c = rbe_default_config()
+    assert_eq(c.max_workers, 8)
+    assert_eq(c.max_retries, 3)
+    assert_eq(c.timeout_secs, 300)
+    assert_eq(c.heartbeat_interval, 30)
+    assert_eq(str_eq(c.artifact_cache_dir, ".vela/rbe-cache"), true)
+}
+
+test "rbe_create_config custom values" {
+    const c = rbe_create_config(16, 600)
+    assert_eq(c.max_workers, 16)
+    assert_eq(c.timeout_secs, 600)
+    assert_eq(c.max_retries, 3)
+    assert_eq(c.heartbeat_interval, 30)
+}
+
+test "rbe_create_cluster empty" {
+    const cfg = rbe_default_config()
+    const cl = rbe_create_cluster(cfg)
+    assert_eq(cl.workers.len(), 0)
+    assert_eq(cl.jobs.len(), 0)
+    assert_eq(cl.stats.total_jobs, 0)
+    assert_eq(cl.stats.completed_jobs, 0)
+}
+
+test "rbe_add_worker and count" {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    assert_eq(rbe_worker_count(&cl), 0)
+    rbe_add_worker(&mut cl, "w1", "10.0.0.1:9000", 4)
+    assert_eq(rbe_worker_count(&cl), 1)
+    rbe_add_worker(&mut cl, "w2", "10.0.0.2:9000", 8)
+    assert_eq(rbe_worker_count(&cl), 2)
+    const w = cl.workers[0]
+    assert_eq(str_eq(w.id, "w1"), true)
+    assert_eq(str_eq(w.address, "10.0.0.1:9000"), true)
+    assert_eq(w.capacity, 4)
+    assert_eq(w.status, 0)
+    assert_eq(w.current_load, 0)
+}
+
+test "rbe_worker_status_name all values" {
+    assert_eq(str_eq(rbe_worker_status_name(0), "idle"), true)
+    assert_eq(str_eq(rbe_worker_status_name(1), "busy"), true)
+    assert_eq(str_eq(rbe_worker_status_name(2), "offline"), true)
+    assert_eq(str_eq(rbe_worker_status_name(3), "draining"), true)
+    assert_eq(str_eq(rbe_worker_status_name(99), "unknown"), true)
+}
+
+test "rbe_job_status_name all values" {
+    assert_eq(str_eq(rbe_job_status_name(0), "pending"), true)
+    assert_eq(str_eq(rbe_job_status_name(1), "assigned"), true)
+    assert_eq(str_eq(rbe_job_status_name(2), "running"), true)
+    assert_eq(str_eq(rbe_job_status_name(3), "completed"), true)
+    assert_eq(str_eq(rbe_job_status_name(4), "failed"), true)
+    assert_eq(str_eq(rbe_job_status_name(5), "cancelled"), true)
+    assert_eq(str_eq(rbe_job_status_name(42), "unknown"), true)
+}
+
+test "rbe_create_job defaults" {
+    const j = rbe_create_job("parser", "x86_64-linux")
+    assert_eq(str_eq(j.source_module, "parser"), true)
+    assert_eq(str_eq(j.target, "x86_64-linux"), true)
+    assert_eq(j.status, 0)
+    assert_eq(j.retry_count, 0)
+    assert_eq(str_eq(j.worker_id, ""), true)
+}
+
+test "rbe_assign_job success" {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    rbe_add_worker(&mut cl, "w1", "10.0.0.1:9000", 4)
+    const job = rbe_create_job("codegen", "arm64-linux")
+    const result = rbe_assign_job(&mut cl, job)
+    assert_eq(result, 1)
+    assert_eq(cl.jobs.len(), 1)
+    assert_eq(cl.stats.total_jobs, 1)
+    const assigned = cl.jobs[0]
+    assert_eq(str_eq(assigned.worker_id, "w1"), true)
+    assert_eq(assigned.status, 1)
+    assert_eq(cl.workers[0].current_load, 1)
+}
+
+test "rbe_assign_job no capacity" {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    const job = rbe_create_job("lexer", "wasm32")
+    const result = rbe_assign_job(&mut cl, job)
+    assert_eq(result, 0)
+    assert_eq(cl.jobs.len(), 0)
+}
+
+test "rbe_validate_config valid" {
+    const cfg = rbe_default_config()
+    const v = rbe_validate_config(&cfg)
+    assert_eq(v.valid, true)
+    assert_eq(v.error_count, 0)
+    assert_eq(v.errors.len(), 0)
+}
+
+test "rbe_validate_config invalid timeout" {
+    const bad = RbeConfig{
+        max_workers: 4,
+        max_retries: 2,
+        timeout_secs: 0,
+        heartbeat_interval: 30,
+        artifact_cache_dir: ".cache"
+    }
+    const v = rbe_validate_config(&bad)
+    assert_eq(v.valid, false)
+    assert_eq(v.error_count > 0, true)
+    assert_eq(str_has(v.errors[0], "timeout"), true)
+}
+
+test "rbe_validate_cluster no workers" {
+    const cfg = rbe_default_config()
+    const cl = rbe_create_cluster(cfg)
+    const v = rbe_validate_cluster(&cl)
+    assert_eq(v.valid, false)
+    assert_eq(str_has(v.errors[0], "no workers"), true)
+}
+
+test "rbe_stats_and_success_rate" {
+    var s = rbe_stats_create()
+    assert_eq(rbe_compute_success_rate(&s), 0)
+    s.total_jobs = 10
+    s.completed_jobs = 7
+    s.failed_jobs = 3
+    assert_eq(rbe_compute_success_rate(&s), 70)
+}
+
+test "rbe_format_stats_text contents" {
+    var s = rbe_stats_create()
+    s.total_jobs = 5
+    s.completed_jobs = 4
+    s.failed_jobs = 1
+    s.retried_jobs = 2
+    s.total_build_time = 120
+    const txt = rbe_format_stats_text(&s)
+    assert_eq(str_has(txt, "RBE Build Statistics"), true)
+    assert_eq(str_has(txt, "Total jobs: 5"), true)
+    assert_eq(str_has(txt, "Completed: 4"), true)
+    assert_eq(str_has(txt, "Failed: 1"), true)
+    assert_eq(str_has(txt, "Success rate: 80%"), true)
+}
+
+test "rbe_format_stats_json contents" {
+    var s = rbe_stats_create()
+    s.total_jobs = 3
+    s.completed_jobs = 2
+    const json = rbe_format_stats_json(&s)
+    assert_eq(str_has(json, "total_jobs"), true)
+    assert_eq(str_has(json, "completed_jobs"), true)
+    assert_eq(str_has(json, "success_rate"), true)
+}
+
+test "rbe_format_cluster_text contents" {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    rbe_add_worker(&mut cl, "n1", "host1:9000", 2)
+    const job = rbe_create_job("types", "x86_64-linux")
+    const res = rbe_assign_job(&mut cl, job)
+    assert_eq(res, 1)
+    const txt = rbe_format_cluster_text(&cl)
+    assert_eq(str_has(txt, "RBE Cluster Status"), true)
+    assert_eq(str_has(txt, "Workers: 1"), true)
+    assert_eq(str_has(txt, "n1"), true)
+    assert_eq(str_has(txt, "host1:9000"), true)
+}

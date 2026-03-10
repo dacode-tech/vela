@@ -192,12 +192,12 @@
 - [x] `m8-supply-chain` — tools/audit/supply_chain.vl — checksums, SLSA provenance (DEC-069) + tests `[opus]`
 - [x] `m8-namespace` — tools/mod/namespace.vl — module namespace verification (DEC-070) + tests `[opus]`
 - [x] `m8-audit` — tools/audit/ — security audit: trust tier enumeration (DEC-025, DEC-069) + tests `[opus]`
-- [ ] `m8-sandbox-codegen` — tools/codegen/sandbox.vl — sandboxed protoc invocation (DEC-073) + tests `[opus]`
+- [x] `m8-sandbox-codegen` — tools/codegen/sandbox.vl — sandboxed protoc invocation (DEC-073) + tests `[opus]`
 - [x] `m8-bom` — tools/mod/bom.vl — BOM/SBOM generation, version catalogs (DEC-074) + tests `[opus]`
 - [x] `m8-kconfig` — tools/build/kconfig.vl — build-time feature selection (DEC-075) + tests `[gpt-5.4]`
-- [ ] `m8-cache` — tools/build/cache.vl — compilation caching (DEC-057) + tests `[gpt-5.4]`
+- [x] `m8-cache` — tools/build/cache.vl — compilation caching (DEC-057) + tests `[gpt-5.4]`
 - [x] `m8-bind` — tools/bind/ — C header + SVD binding generators (DEC-037, DEC-048) + tests `[gpt-5.4]`
-- [ ] `m8-rbe` — tools/build/rbe.vl — remote build execution + tests `[opus]`
+- [x] `m8-rbe` — tools/build/rbe.vl — remote build execution + tests `[opus]`
 - [ ] `m8-source-org` — compiler source reorganization per DEC-126 LLM ergonomics `[gpt-5.4]`
 
 ### Gate

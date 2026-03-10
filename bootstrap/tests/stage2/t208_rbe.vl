@@ -1,0 +1,90 @@
+// Test: RBE worker/job status names, cluster management, success rate (tools/build/rbe.vl)
+//
+// EXPECT: === t208_rbe ===
+// EXPECT: worker 0: idle
+// EXPECT: worker 1: busy
+// EXPECT: worker 2: offline
+// EXPECT: worker 3: draining
+// EXPECT: worker 99: unknown
+// EXPECT: job 0: pending
+// EXPECT: job 1: assigned
+// EXPECT: job 2: running
+// EXPECT: job 3: completed
+// EXPECT: job 4: failed
+// EXPECT: job 5: cancelled
+// EXPECT: job 99: unknown
+// EXPECT: empty cluster: 0
+// EXPECT: after add w1: 1
+// EXPECT: after add w2: 2
+// EXPECT: empty success rate: 0
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn rbe_worker_status_name(status: i64) string
+fn rbe_job_status_name(status: i64) string
+fn rbe_default_config() i64
+fn rbe_create_cluster(config: i64) i64
+fn rbe_add_worker(cluster: i64, id: string, address: string, capacity: i64) void
+fn rbe_worker_count(cluster: i64) i64
+fn rbe_stats_create() i64
+fn rbe_compute_success_rate(stats: i64) i64
+fn str_eq(a: string, b: string) i64
+
+fn main() void {
+    println("=== t208_rbe ===")
+
+    // Worker status name mapping
+    println("worker 0: {rbe_worker_status_name(0)}")
+    println("worker 1: {rbe_worker_status_name(1)}")
+    println("worker 2: {rbe_worker_status_name(2)}")
+    println("worker 3: {rbe_worker_status_name(3)}")
+    println("worker 99: {rbe_worker_status_name(99)}")
+
+    // Job status name mapping
+    println("job 0: {rbe_job_status_name(0)}")
+    println("job 1: {rbe_job_status_name(1)}")
+    println("job 2: {rbe_job_status_name(2)}")
+    println("job 3: {rbe_job_status_name(3)}")
+    println("job 4: {rbe_job_status_name(4)}")
+    println("job 5: {rbe_job_status_name(5)}")
+    println("job 99: {rbe_job_status_name(99)}")
+
+    // Cluster worker count — empty
+    const cfg = rbe_default_config()
+    const cl = rbe_create_cluster(cfg)
+    const wc0 = rbe_worker_count(cl)
+    if wc0 == 0 {
+        println("empty cluster: 0")
+    } else {
+        println("empty cluster: FAIL")
+    }
+
+    // Add workers and check count
+    rbe_add_worker(cl, "w1", "10.0.0.1:9000", 4)
+    const wc1 = rbe_worker_count(cl)
+    if wc1 == 1 {
+        println("after add w1: 1")
+    } else {
+        println("after add w1: FAIL")
+    }
+
+    rbe_add_worker(cl, "w2", "10.0.0.2:9000", 8)
+    const wc2 = rbe_worker_count(cl)
+    if wc2 == 2 {
+        println("after add w2: 2")
+    } else {
+        println("after add w2: FAIL")
+    }
+
+    // Success rate — empty stats
+    const stats = rbe_stats_create()
+    const sr = rbe_compute_success_rate(stats)
+    if sr == 0 {
+        println("empty success rate: 0")
+    } else {
+        println("empty success rate: FAIL")
+    }
+
+    println("PASS")
+}

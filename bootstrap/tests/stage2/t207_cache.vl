@@ -1,0 +1,79 @@
+// Test: Cache eviction names, stats, key strings, eviction check (tools/build/cache.vl)
+//
+// EXPECT: === t207_cache ===
+// EXPECT: evict 0: lru
+// EXPECT: evict 1: lfu
+// EXPECT: evict 2: fifo
+// EXPECT: evict 3: size
+// EXPECT: evict 99: unknown
+// EXPECT: empty hit rate: 0
+// EXPECT: after hits rate: 75
+// EXPECT: key: s1:f1:d1:arm64
+// EXPECT: should evict empty: no
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn cache_eviction_name(strategy: i64) string
+fn cache_stats_create() i64
+fn cache_record_hit(stats: i64) void
+fn cache_record_miss(stats: i64) void
+fn cache_compute_hit_rate(stats: i64) i64
+fn cache_create_key(src_hash: string, flags_hash: string, dep_hash: string, target: string) i64
+fn cache_key_string(key: i64) string
+fn cache_default_config() i64
+fn cache_should_evict(config: i64, stats: i64) i64
+fn str_eq(a: string, b: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t207_cache ===")
+
+    // Eviction strategy name mapping
+    println("evict 0: {cache_eviction_name(0)}")
+    println("evict 1: {cache_eviction_name(1)}")
+    println("evict 2: {cache_eviction_name(2)}")
+    println("evict 3: {cache_eviction_name(3)}")
+    println("evict 99: {cache_eviction_name(99)}")
+
+    // Stats hit rate — empty
+    const s0 = cache_stats_create()
+    const r0 = cache_compute_hit_rate(s0)
+    if r0 == 0 {
+        println("empty hit rate: 0")
+    } else {
+        println("empty hit rate: FAIL")
+    }
+
+    // Stats hit rate — 3 hits, 1 miss = 75%
+    const s1 = cache_stats_create()
+    cache_record_hit(s1)
+    cache_record_hit(s1)
+    cache_record_hit(s1)
+    cache_record_miss(s1)
+    const r1 = cache_compute_hit_rate(s1)
+    if r1 == 75 {
+        println("after hits rate: 75")
+    } else {
+        println("after hits rate: FAIL")
+    }
+
+    // Cache key string
+    const key = cache_create_key("s1", "f1", "d1", "arm64")
+    const ks = cache_key_string(key)
+    println("key: {ks}")
+
+    // Should evict — empty stats under default limits
+    const cfg = cache_default_config()
+    const s2 = cache_stats_create()
+    const ev = cache_should_evict(cfg, s2)
+    println("should evict empty: {yn(ev)}")
+
+    println("PASS")
+}
