@@ -10,6 +10,27 @@ handle escalation, and ensure milestone gates are met.
 
 ---
 
+## CRITICAL: Review Requirement
+
+> **⚠️ NEVER commit code without dual-model review stamps.**
+>
+> Every commit that adds or modifies `.vl`, `.ll`, `.bzl`, `BUILD.bazel`,
+> or `MODULE.bazel` files MUST have `Reviewed-by:` lines in the commit
+> message from **both** claude-opus-4.6 AND gpt-5.4.
+>
+> The ONLY exceptions are:
+> - Documentation-only changes (`.md` files)
+> - Task tracker updates (`TASKS.md`, SQL status)
+> - Build script comments or deprecation headers
+>
+> If you are about to `git commit` and the message does not contain
+> `Reviewed-by:` lines — **STOP** and run the review process first.
+>
+> This rule applies even during interactive/manual work sessions,
+> M10 self-host debugging, and context recovery after session resets.
+
+---
+
 ## Execution Loop
 
 For each milestone (M1–M10):
@@ -18,9 +39,9 @@ For each milestone (M1–M10):
 1. Read EXECUTION_PLAN.md → identify tasks for this milestone
 2. Check task dependencies → find tasks with all dependencies met
 3. Spawn up to 2 parallel workers for independent tasks
-4. When a worker completes → spawn a reviewer for that task
-5. If reviewer approves → commit the code, update task status to 'done'
-6. If reviewer rejects → follow escalation model
+4. When a worker completes → spawn DUAL reviewers (both in parallel)
+5. If BOTH approve → commit with dual sign-off, update task status
+6. If either rejects → follow escalation model
 7. After all tasks done → run milestone verification gate
 8. Tag milestone: git tag stage2-mN
 9. Proceed to next milestone

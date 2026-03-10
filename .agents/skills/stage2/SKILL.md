@@ -62,6 +62,13 @@ and mark those as 'done' in SQL.
 
 ---
 
+## ⚠️ MANDATORY: Dual-Model Review Before Every Commit
+
+> **NEVER commit code without `Reviewed-by:` stamps from BOTH models.**
+> This applies to ALL code changes (.vl, .ll, .bzl, BUILD.bazel, MODULE.bazel).
+> Only docs-only changes (.md) and task tracker updates are exempt.
+> If you are about to `git commit` without review stamps — **STOP and review first.**
+
 ## Execution Loop (M1–M10)
 
 ```
