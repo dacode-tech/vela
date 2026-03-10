@@ -1,0 +1,415 @@
+// tools/lint/engine.vl -- Lint engine: rule registration, evaluation, diagnostics.
+// Implements DEC-078 lint profiles. velac1 subset: no !, no as, str_eq() for ==.
+
+fn println(s: string) void
+
+// Severity of a lint diagnostic
+pub enum LintSeverity {
+    LintError
+    LintWarning
+    LintInfo
+    LintHint
+}
+
+// Category grouping for lint rules
+pub enum LintCategory {
+    CatCorrectness
+    CatSafety
+    CatPerformance
+    CatStyle
+    CatComplexity
+    CatSecurity
+    CatDeprecation
+}
+
+// Lint profile controls which rules are active
+pub enum LintProfile {
+    ProfileDefault
+    ProfileStrict
+    ProfileSafety
+    ProfileMinimal
+}
+
+// A single lint rule definition
+pub struct LintRule {
+    id: string
+    name: string
+    description: string
+    severity: LintSeverity
+    category: LintCategory
+    enabled: bool
+    fixable: bool
+}
+
+// A diagnostic emitted by the lint engine
+pub struct LintDiagnostic {
+    rule_id: string
+    severity: LintSeverity
+    message: string
+    file_path: string
+    line: i64
+    column: i64
+    end_line: i64
+    end_column: i64
+    suggestion: string
+}
+
+// Context tracking for a lint session
+pub struct LintContext {
+    profile: LintProfile
+    file_path: string
+    diagnostics_count: i64
+    errors_count: i64
+    warnings_count: i64
+    max_errors: i64
+    suppress_rules: List<string>
+}
+
+// Create a lint rule with default severity=warning, category=style, enabled, not fixable.
+pub fn new_lint_rule(id: string, name: string) LintRule {
+    return LintRule{
+        id: id,
+        name: name,
+        description: "",
+        severity: LintSeverity.LintWarning,
+        category: LintCategory.CatStyle,
+        enabled: true,
+        fixable: false,
+    }
+}
+
+// Create a diagnostic with zeroed location fields.
+pub fn new_lint_diagnostic(rule_id: string, message: string) LintDiagnostic {
+    return LintDiagnostic{
+        rule_id: rule_id,
+        severity: LintSeverity.LintWarning,
+        message: message,
+        file_path: "",
+        line: 0,
+        column: 0,
+        end_line: 0,
+        end_column: 0,
+        suggestion: "",
+    }
+}
+
+// Create a lint context for the given profile with default limits.
+pub fn new_lint_context(profile: LintProfile) LintContext {
+    return LintContext{
+        profile: profile,
+        file_path: "",
+        diagnostics_count: 0,
+        errors_count: 0,
+        warnings_count: 0,
+        max_errors: -1,
+        suppress_rules: List<string>.new(),
+    }
+}
+
+// Return display name for a severity level.
+pub fn lint_severity_name(s: LintSeverity) string {
+    if s == LintSeverity.LintError { return "error" }
+    if s == LintSeverity.LintWarning { return "warning" }
+    if s == LintSeverity.LintInfo { return "info" }
+    if s == LintSeverity.LintHint { return "hint" }
+    return "unknown"
+}
+
+// Return display name for a category.
+pub fn lint_category_name(c: LintCategory) string {
+    if c == LintCategory.CatCorrectness { return "correctness" }
+    if c == LintCategory.CatSafety { return "safety" }
+    if c == LintCategory.CatPerformance { return "performance" }
+    if c == LintCategory.CatStyle { return "style" }
+    if c == LintCategory.CatComplexity { return "complexity" }
+    if c == LintCategory.CatSecurity { return "security" }
+    if c == LintCategory.CatDeprecation { return "deprecation" }
+    return "unknown"
+}
+
+// Return display name for a profile.
+pub fn lint_profile_name(p: LintProfile) string {
+    if p == LintProfile.ProfileDefault { return "default" }
+    if p == LintProfile.ProfileStrict { return "strict" }
+    if p == LintProfile.ProfileSafety { return "safety" }
+    if p == LintProfile.ProfileMinimal { return "minimal" }
+    return "unknown"
+}
+
+// Check if a rule is enabled under the given profile.
+// Default: errors + warnings. Strict: all. Safety: correctness/safety/security. Minimal: errors only.
+pub fn is_rule_enabled(rule: &LintRule, profile: LintProfile) bool {
+    if rule.enabled == false { return false }
+    if profile == LintProfile.ProfileStrict { return true }
+    if profile == LintProfile.ProfileMinimal {
+        if rule.severity == LintSeverity.LintError { return true }
+        return false
+    }
+    if profile == LintProfile.ProfileSafety {
+        if rule.category == LintCategory.CatCorrectness { return true }
+        if rule.category == LintCategory.CatSafety { return true }
+        if rule.category == LintCategory.CatSecurity { return true }
+        return false
+    }
+    // ProfileDefault: errors and warnings
+    if rule.severity == LintSeverity.LintError { return true }
+    if rule.severity == LintSeverity.LintWarning { return true }
+    return false
+}
+
+// Numeric level for sorting: 0=hint, 1=info, 2=warning, 3=error.
+pub fn severity_level(s: LintSeverity) i64 {
+    if s == LintSeverity.LintHint { return 0 }
+    if s == LintSeverity.LintInfo { return 1 }
+    if s == LintSeverity.LintWarning { return 2 }
+    if s == LintSeverity.LintError { return 3 }
+    return 0
+}
+
+// True if the context has reached its max_errors limit.
+pub fn should_stop(ctx: &LintContext) bool {
+    if ctx.max_errors < 0 { return false }
+    if ctx.errors_count >= ctx.max_errors { return true }
+    return false
+}
+
+// Format diagnostic as "file:line:col: severity[rule_id]: message".
+pub fn format_diagnostic(diag: &LintDiagnostic) string {
+    const sev = lint_severity_name(diag.severity)
+    return "{diag.file_path}:{diag.line}:{diag.column}: {sev}[{diag.rule_id}]: {diag.message}"
+}
+
+// Escape special characters for JSON string values.
+fn escape_json_string(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    var start: i64 = 0
+    for i < s.len() {
+        const b = s.byte_at(i)
+        if b == 92 {
+            out = "{out}{s.slice(start, i)}\\\\"
+            start = i + 1
+        } else if b == 34 {
+            out = "{out}{s.slice(start, i)}\\\""
+            start = i + 1
+        } else if b == 10 {
+            out = "{out}{s.slice(start, i)}\\n"
+            start = i + 1
+        } else if b == 9 {
+            out = "{out}{s.slice(start, i)}\\t"
+            start = i + 1
+        }
+        i = i + 1
+    }
+    if start < s.len() {
+        out = "{out}{s.slice(start, s.len())}"
+    }
+    return out
+}
+
+// Format diagnostic as JSON for CI integration.
+pub fn format_diagnostic_json(diag: &LintDiagnostic) string {
+    const sev = lint_severity_name(diag.severity)
+    const lb = r"{"
+    const rb = r"}"
+    const q = r"""
+"
+"""
+    const e_rule_id = escape_json_string(diag.rule_id)
+    const e_message = escape_json_string(diag.message)
+    const e_file_path = escape_json_string(diag.file_path)
+    var out = "{lb}{q}rule_id{q}:{q}{e_rule_id}{q}"
+    out = "{out},{q}severity{q}:{q}{sev}{q}"
+    out = "{out},{q}message{q}:{q}{e_message}{q}"
+    out = "{out},{q}file{q}:{q}{e_file_path}{q}"
+    out = "{out},{q}line{q}:{diag.line}"
+    out = "{out},{q}column{q}:{diag.column}"
+    out = "{out},{q}end_line{q}:{diag.end_line}"
+    out = "{out},{q}end_column{q}:{diag.end_column}"
+    if diag.suggestion.len() > 0 {
+        const e_suggestion = escape_json_string(diag.suggestion)
+        out = "{out},{q}suggestion{q}:{q}{e_suggestion}{q}"
+    }
+    out = "{out}{rb}"
+    return out
+}
+
+// Summary string: "N errors, M warnings".
+pub fn count_by_severity(ctx: &LintContext) string {
+    return "{ctx.errors_count} errors, {ctx.warnings_count} warnings"
+}
+
+// Check if a rule ID is in the suppress list.
+pub fn is_rule_suppressed(ctx: &LintContext, rule_id: string) bool {
+    var i: i64 = 0
+    for i < ctx.suppress_rules.len() {
+        if str_eq(ctx.suppress_rules.get(i), rule_id) { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn str_eq(a: string, b: string) bool {
+    if a.len() == 0 {
+        if b.len() == 0 { return true }
+        return false
+    }
+    if b.len() == 0 { return false }
+    if a.len() == b.len() {
+        for i in 0..a.len() {
+            if a.byte_at(i) == b.byte_at(i) {
+            } else { return false }
+        }
+        return true
+    }
+    return false
+}
+
+// -- Tests (DEC-006) --
+
+test "severity_level ordering" {
+    assert_eq(severity_level(LintSeverity.LintHint) < severity_level(LintSeverity.LintInfo), true)
+    assert_eq(severity_level(LintSeverity.LintInfo) < severity_level(LintSeverity.LintWarning), true)
+    assert_eq(severity_level(LintSeverity.LintWarning) < severity_level(LintSeverity.LintError), true)
+    assert_eq(severity_level(LintSeverity.LintHint), 0)
+    assert_eq(severity_level(LintSeverity.LintInfo), 1)
+    assert_eq(severity_level(LintSeverity.LintWarning), 2)
+    assert_eq(severity_level(LintSeverity.LintError), 3)
+}
+
+test "is_rule_enabled default profile" {
+    const err_rule = LintRule{
+        id: "E001", name: "test", description: "",
+        severity: LintSeverity.LintError, category: LintCategory.CatCorrectness,
+        enabled: true, fixable: false,
+    }
+    const warn_rule = LintRule{
+        id: "W001", name: "test", description: "",
+        severity: LintSeverity.LintWarning, category: LintCategory.CatStyle,
+        enabled: true, fixable: false,
+    }
+    const info_rule = LintRule{
+        id: "I001", name: "test", description: "",
+        severity: LintSeverity.LintInfo, category: LintCategory.CatComplexity,
+        enabled: true, fixable: false,
+    }
+    assert_eq(is_rule_enabled(&err_rule, LintProfile.ProfileDefault), true)
+    assert_eq(is_rule_enabled(&warn_rule, LintProfile.ProfileDefault), true)
+    assert_eq(is_rule_enabled(&info_rule, LintProfile.ProfileDefault), false)
+}
+
+test "is_rule_enabled strict profile" {
+    const info_rule = LintRule{
+        id: "I001", name: "test", description: "",
+        severity: LintSeverity.LintInfo, category: LintCategory.CatComplexity,
+        enabled: true, fixable: false,
+    }
+    const hint_rule = LintRule{
+        id: "H001", name: "test", description: "",
+        severity: LintSeverity.LintHint, category: LintCategory.CatStyle,
+        enabled: true, fixable: false,
+    }
+    assert_eq(is_rule_enabled(&info_rule, LintProfile.ProfileStrict), true)
+    assert_eq(is_rule_enabled(&hint_rule, LintProfile.ProfileStrict), true)
+}
+
+test "is_rule_enabled safety profile" {
+    const safety_rule = LintRule{
+        id: "E005", name: "test", description: "",
+        severity: LintSeverity.LintError, category: LintCategory.CatSafety,
+        enabled: true, fixable: false,
+    }
+    const security_rule = LintRule{
+        id: "E006", name: "test", description: "",
+        severity: LintSeverity.LintWarning, category: LintCategory.CatSecurity,
+        enabled: true, fixable: false,
+    }
+    const style_rule = LintRule{
+        id: "W004", name: "test", description: "",
+        severity: LintSeverity.LintWarning, category: LintCategory.CatStyle,
+        enabled: true, fixable: false,
+    }
+    assert_eq(is_rule_enabled(&safety_rule, LintProfile.ProfileSafety), true)
+    assert_eq(is_rule_enabled(&security_rule, LintProfile.ProfileSafety), true)
+    assert_eq(is_rule_enabled(&style_rule, LintProfile.ProfileSafety), false)
+}
+
+test "is_rule_enabled minimal profile" {
+    const err_rule = LintRule{
+        id: "E001", name: "test", description: "",
+        severity: LintSeverity.LintError, category: LintCategory.CatCorrectness,
+        enabled: true, fixable: false,
+    }
+    const warn_rule = LintRule{
+        id: "W001", name: "test", description: "",
+        severity: LintSeverity.LintWarning, category: LintCategory.CatStyle,
+        enabled: true, fixable: false,
+    }
+    assert_eq(is_rule_enabled(&err_rule, LintProfile.ProfileMinimal), true)
+    assert_eq(is_rule_enabled(&warn_rule, LintProfile.ProfileMinimal), false)
+}
+
+test "is_rule_enabled disabled rule" {
+    const disabled = LintRule{
+        id: "E001", name: "test", description: "",
+        severity: LintSeverity.LintError, category: LintCategory.CatCorrectness,
+        enabled: false, fixable: false,
+    }
+    assert_eq(is_rule_enabled(&disabled, LintProfile.ProfileStrict), false)
+}
+
+test "format_diagnostic output" {
+    const diag = LintDiagnostic{
+        rule_id: "W001", severity: LintSeverity.LintWarning,
+        message: "unused variable", file_path: "main.vl",
+        line: 1, column: 5, end_line: 1, end_column: 10,
+        suggestion: "",
+    }
+    assert_eq(format_diagnostic(&diag), "main.vl:1:5: warning[W001]: unused variable")
+}
+
+test "should_stop when max_errors reached" {
+    var ctx = new_lint_context(LintProfile.ProfileDefault)
+    assert_eq(should_stop(&ctx), false)
+    ctx.max_errors = 5
+    ctx.errors_count = 3
+    assert_eq(should_stop(&ctx), false)
+    ctx.errors_count = 5
+    assert_eq(should_stop(&ctx), true)
+    ctx.errors_count = 10
+    assert_eq(should_stop(&ctx), true)
+}
+
+test "lint_severity_name all variants" {
+    assert_eq(lint_severity_name(LintSeverity.LintError), "error")
+    assert_eq(lint_severity_name(LintSeverity.LintWarning), "warning")
+    assert_eq(lint_severity_name(LintSeverity.LintInfo), "info")
+    assert_eq(lint_severity_name(LintSeverity.LintHint), "hint")
+}
+
+test "lint_category_name all variants" {
+    assert_eq(lint_category_name(LintCategory.CatCorrectness), "correctness")
+    assert_eq(lint_category_name(LintCategory.CatSafety), "safety")
+    assert_eq(lint_category_name(LintCategory.CatPerformance), "performance")
+    assert_eq(lint_category_name(LintCategory.CatStyle), "style")
+    assert_eq(lint_category_name(LintCategory.CatComplexity), "complexity")
+    assert_eq(lint_category_name(LintCategory.CatSecurity), "security")
+    assert_eq(lint_category_name(LintCategory.CatDeprecation), "deprecation")
+}
+
+test "lint_profile_name all variants" {
+    assert_eq(lint_profile_name(LintProfile.ProfileDefault), "default")
+    assert_eq(lint_profile_name(LintProfile.ProfileStrict), "strict")
+    assert_eq(lint_profile_name(LintProfile.ProfileSafety), "safety")
+    assert_eq(lint_profile_name(LintProfile.ProfileMinimal), "minimal")
+}
+
+test "new_lint_context defaults" {
+    const ctx = new_lint_context(LintProfile.ProfileDefault)
+    assert_eq(ctx.profile == LintProfile.ProfileDefault, true)
+    assert_eq(ctx.diagnostics_count, 0)
+    assert_eq(ctx.errors_count, 0)
+    assert_eq(ctx.warnings_count, 0)
+    assert_eq(ctx.max_errors, -1)
+    assert_eq(ctx.suppress_rules.len(), 0)
+}

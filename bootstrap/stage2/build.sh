@@ -144,6 +144,12 @@ STAGE2_SOURCES=(
     "runtime/safety/mmuless"
     "runtime/alloc/multicore"
     "tools/bind/c_bind"
+    "tools/fmt/style"
+    "tools/fmt/formatter"
+    "tools/lint/engine"
+    "tools/lint/rules"
+    "tools/test_runner/runner"
+    "tools/test_runner/reporter"
     "main"
 )
 
