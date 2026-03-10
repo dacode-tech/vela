@@ -22,37 +22,39 @@ exports_files(
 # Compiler sources (.vl → .ll via velac0)
 # ============================================================
 
+_STAGE1_SOURCES = [
+    # ast
+    "src/ast/ast.vl",
+    # types
+    "src/types/types.vl",
+    # lexer
+    "src/lexer/lexer.vl",
+    "src/lexer/string.vl",
+    # parser
+    "src/parser/parser.vl",
+    "src/parser/type_expr.vl",
+    "src/parser/decl.vl",
+    "src/parser/stmt.vl",
+    "src/parser/expr.vl",
+    # checker
+    "src/checker/checker.vl",
+    "src/checker/decl.vl",
+    "src/checker/stmt.vl",
+    "src/checker/expr.vl",
+    # codegen
+    "src/codegen/codegen.vl",
+    "src/codegen/decl.vl",
+    "src/codegen/stmt.vl",
+    "src/codegen/expr.vl",
+    # token
+    "src/token/token.vl",
+    # driver
+    "src/main.vl",
+]
+
 vela_library(
     name = "compiler_ll",
-    srcs = [
-        # ast
-        "src/ast/ast.vl",
-        # types
-        "src/types/types.vl",
-        # lexer
-        "src/lexer/lexer.vl",
-        "src/lexer/string.vl",
-        # parser
-        "src/parser/parser.vl",
-        "src/parser/type_expr.vl",
-        "src/parser/decl.vl",
-        "src/parser/stmt.vl",
-        "src/parser/expr.vl",
-        # checker
-        "src/checker/checker.vl",
-        "src/checker/decl.vl",
-        "src/checker/stmt.vl",
-        "src/checker/expr.vl",
-        # codegen
-        "src/codegen/codegen.vl",
-        "src/codegen/decl.vl",
-        "src/codegen/stmt.vl",
-        "src/codegen/expr.vl",
-        # token
-        "src/token/token.vl",
-        # driver
-        "src/main.vl",
-    ],
+    srcs = _STAGE1_SOURCES,
     compiler = "//bootstrap/stage0/cmd/velac0",
 )
 
@@ -106,6 +108,30 @@ vela_inject_declarations(
 vela_ll_binary(
     name = "velac1",
     srcs = [":injected_ll"],
+    linker_flags = ["-lc"],
+    visibility = ["//visibility:public"],
+)
+
+# ============================================================
+# Self-host: velac1 compiles itself → velac1_self
+# Equivalent to: VELA_BOOTSTRAP_STAGE=stage1 bash build.sh
+# ============================================================
+
+vela_library(
+    name = "compiler_ll_self",
+    srcs = _STAGE1_SOURCES,
+    compiler = ":velac1",
+)
+
+vela_inject_declarations(
+    name = "injected_ll_self",
+    srcs = [":compiler_ll_self"],
+    runtime = [":runtime_ll"],
+)
+
+vela_ll_binary(
+    name = "velac1_self",
+    srcs = [":injected_ll_self"],
     linker_flags = ["-lc"],
     visibility = ["//visibility:public"],
 )

@@ -140,3 +140,35 @@ vela_archive(
     exclude = ["src_main"],
     visibility = ["//bootstrap:__subpackages__"],
 )
+
+# ============================================================
+# Self-compile validation: velac2 compiles its own .vl → .ll → .o
+# Proves velac2 can parse/codegen all its own sources and LLC
+# accepts the output. Does NOT link (circular LLVM dep); full
+# self-host linking is M10.
+# NOTE: Tagged "manual" — velac2 cannot yet parse all its own sources
+# (55/79 succeed as of M8). M10 will make this fully pass.
+# ============================================================
+
+vela_library(
+    name = "selfcompile_ll",
+    srcs = glob(
+        ["src/**/*.vl"],
+        exclude = ["src/main.vl"],
+    ) + ["src/main.vl"],
+    compiler = ":velac2",
+    tags = ["manual"],
+)
+
+vela_inject_declarations(
+    name = "selfcompile_injected",
+    srcs = [":selfcompile_ll"],
+    runtime = [":runtime_ll"],
+    tags = ["manual"],
+)
+
+vela_archive(
+    name = "selfcompile_check",
+    srcs = [":selfcompile_injected"],
+    tags = ["manual"],
+)

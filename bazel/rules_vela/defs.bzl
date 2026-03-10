@@ -80,15 +80,16 @@ vela_compile = rule(
 def _vela_library_impl(ctx):
     compiler = ctx.file.compiler
     ll_files = []
+    target_prefix = ctx.attr.name
 
     for src in ctx.files.srcs:
         basename = src.basename.replace(".vl", "")
         # Prefix with package-relative dir to avoid collisions
         prefix = src.short_path.replace(src.basename, "").replace("/", "_").rstrip("_")
         if prefix:
-            out_name = prefix + "_" + basename + ".ll"
+            out_name = target_prefix + "/" + prefix + "_" + basename + ".ll"
         else:
-            out_name = basename + ".ll"
+            out_name = target_prefix + "/" + basename + ".ll"
 
         ll_out = ctx.actions.declare_file(out_name)
 
@@ -258,9 +259,10 @@ def _vela_ll_binary_impl(ctx):
 
     # Compile each .ll → .o
     obj_files = []
+    obj_prefix = ctx.attr.name + "_obj"
     for ll in ll_files:
         safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
-        obj = ctx.actions.declare_file("obj/" + safe_name)
+        obj = ctx.actions.declare_file(obj_prefix + "/" + safe_name)
 
         ctx.actions.run_shell(
             command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
@@ -361,7 +363,7 @@ def _vela_archive_impl(ctx):
             continue
 
         safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
-        obj = ctx.actions.declare_file("archive_obj/" + safe_name)
+        obj = ctx.actions.declare_file(ctx.attr.name + "_obj/" + safe_name)
         ctx.actions.run_shell(
             command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
                 llc = llvm.llc,

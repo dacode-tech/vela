@@ -27,19 +27,20 @@ def _vela_inject_declarations_impl(ctx):
 
     # All input files (compiled + runtime)
     input_lls = compiled_lls + runtime_lls
+    target_prefix = ctx.attr.name
 
     output_lls = []
     for ll in input_lls:
         # Use short_path-based naming to avoid basename collisions
         safe_name = ll.short_path.replace("/", "_")
-        out = ctx.actions.declare_file("injected/" + safe_name)
+        out = ctx.actions.declare_file(target_prefix + "/injected/" + safe_name)
         output_lls.append(out)
 
     # Manifest file (symbol<TAB>declaration TSV)
-    manifest = ctx.actions.declare_file("_manifest.tsv")
+    manifest = ctx.actions.declare_file(target_prefix + "/_manifest.tsv")
 
     # Map of input -> output for ALL files (Phase 3 injection)
-    file_map = ctx.actions.declare_file("_file_map.tsv")
+    file_map = ctx.actions.declare_file(target_prefix + "/_file_map.tsv")
     map_content = "\n".join([
         input_lls[i].path + "\t" + output_lls[i].path
         for i in range(len(input_lls))
@@ -47,7 +48,7 @@ def _vela_inject_declarations_impl(ctx):
     ctx.actions.write(file_map, map_content)
 
     # Map of input -> output for compiled files only (Phase 3.5 dedup)
-    compiled_map = ctx.actions.declare_file("_compiled_map.tsv")
+    compiled_map = ctx.actions.declare_file(target_prefix + "/_compiled_map.tsv")
     compiled_map_content = "\n".join([
         compiled_lls[i].path + "\t" + output_lls[i].path
         for i in range(len(compiled_lls))

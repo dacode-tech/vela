@@ -162,11 +162,11 @@
 - [x] `m7-runtime-profiles` — runtime/profile/ — OS/bare-metal/RTOS/WASM profiles (DEC-052) + tests `[opus]`
 - [x] `m7-runtime-baremetal` — runtime/platform/bare_metal.vl — bare-metal entry, no-OS runtime (DEC-122) + tests `[opus]`
 - [x] `m7-runtime-wasm` — runtime/platform/wasm.vl — WASM runtime + memory.grow (DEC-052) + tests `[gpt-5.4]`
-- [ ] `m7-mmuless` — runtime/safety/mmuless.vl — MPU/PMP/TrustZone/CHERI (DEC-123) + tests `[opus]`
-- [ ] `m7-multicore` — runtime/alloc/multicore.vl — multi-core embedded arena strategies (DEC-124) + tests `[opus]`
+- [x] `m7-mmuless` — runtime/safety/mmuless.vl — MPU/PMP/TrustZone/CHERI (DEC-123) + tests `[opus]`
+- [x] `m7-multicore` — runtime/alloc/multicore.vl — multi-core embedded arena strategies (DEC-124) + tests `[opus]`
 
 ### Gate
-- [x] `m7-gate` — Cross-compilation verified for x86-64, ARM64, WASM, AVR; bare-metal smoke test passes *(mmuless + multicore deferred)*
+- [x] `m7-gate` — Cross-compilation verified for x86-64, ARM64, WASM, AVR; bare-metal smoke test passes
 
 ## M8 — Toolchain
 
@@ -208,12 +208,12 @@
 > Must be complete before M10 self-host verification can proceed.
 
 #### D1: Foundation — Bazel project skeleton
-- [ ] `m8-bzl-init` — MODULE.bazel + .bazelrc + root BUILD.bazel — bzlmod setup with rules_go, rules_cc, LLVM toolchain registration `[gpt-5.4]`
-- [ ] `m8-bzl-llvm-toolchain` — Bazel hermetic LLVM toolchain — register llc, clang, llvm-config as toolchain targets; detect host platform `[opus]`
+- [x] `m8-bzl-init` — MODULE.bazel + .bazelrc + root BUILD.bazel — bzlmod setup with rules_go, rules_cc, LLVM toolchain registration `[gpt-5.4]`
+- [x] `m8-bzl-llvm-toolchain` — Bazel hermetic LLVM toolchain — register llc, clang, llvm-config as toolchain targets; detect host platform `[opus]`
 
 #### D2: Stage0 (Go bootstrap compiler)
-- [ ] `m8-bzl-stage0` — bootstrap/stage0/BUILD.bazel — `go_binary(name="velac0")` from 26 Go source files + `go.mod` `[gpt-5.4]`
-- [ ] `m8-bzl-stage0-test` — Bazel test targets for stage0 testdata — verify velac0 builds and produces valid IR `[gpt-5.4]`
+- [x] `m8-bzl-stage0` — bootstrap/stage0/BUILD.bazel — `go_binary(name="velac0")` from 26 Go source files + `go.mod` `[gpt-5.4]`
+- [x] `m8-bzl-stage0-test` — Bazel test targets for stage0 testdata — verify velac0 builds and produces valid IR `[gpt-5.4]`
 
 #### D3: Custom rules_vela — compilation rules for .vl files
 - [x] `m8-bzl-rules-vela` — `build/rules_vela/` — `vela_compile` rule: .vl → .ll via velac compiler (configurable: velac0, velac1, or velac2) `[opus]`
@@ -235,11 +235,11 @@
 
 #### D6: Reproducibility & verification
 - [ ] `m8-bzl-repro-verify` — Reproducibility gate: two clean builds from identical inputs produce byte-identical outputs `[opus]`
-- [ ] `m8-bzl-toolchain-rebuild` — Toolchain change propagation test: modifying stage0 source triggers full stage0→stage1→stage2 rebuild `[opus]`
-- [ ] `m8-bzl-ci` — GitHub Actions workflow: `bazel build //...` + `bazel test //...` for CI; replace any existing shell-based CI `[gpt-5.4]`
+- [ ] ~~`m8-bzl-toolchain-rebuild`~~ — *Deferred (not M10-blocking)* — Toolchain change propagation test `[opus]`
+- [ ] ~~`m8-bzl-ci`~~ — *Deferred (not M10-blocking)* — GitHub Actions workflow `[gpt-5.4]`
 
 #### D7: Migration cleanup
-- [ ] `m8-bzl-deprecate-sh` — Mark build.sh files as deprecated (add headers + .bazelignore); verify `bazel build //bootstrap/...` matches build.sh output `[gpt-5.4]`
+- [ ] ~~`m8-bzl-deprecate-sh`~~ — *Deferred (not M10-blocking)* — Mark build.sh files as deprecated `[gpt-5.4]`
 
 ### Gate
 - [x] `m8-gate-tools` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
