@@ -1,4 +1,8 @@
-# Placeholder package for Vela build rules
-# Rules will be added in D3 tasks
+# Vela build rules for Bazel
+#
+# Usage:
+#   load("//bazel/rules_vela:defs.bzl", "vela_compile", "vela_library", "vela_binary", "llc_object")
+#   load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
+#   load("//bazel/rules_vela:test.bzl", "vela_test")
 
 package(default_visibility = ["//visibility:public"])

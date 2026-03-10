@@ -1,0 +1,128 @@
+# Vela test rule for Bazel
+#
+# vela_test: compile, link, run a .vl test file, check EXPECT comments
+#
+# NOTE: LLVM tools are referenced as host paths (strings), not Bazel File
+# inputs. This is a known hermeticity limitation when using system LLVM.
+# A fully hermetic LLVM toolchain (with File targets) is deferred to D6.
+
+def _vela_test_impl(ctx):
+    src = ctx.file.src
+    compiler = ctx.file.compiler
+    llvm = ctx.toolchains["//bazel/toolchains/llvm:toolchain_type"].llvm_info
+
+    # Build actions: compile → llc → link (all at build time)
+    basename = ctx.attr.name
+
+    # Step 1: .vl → .ll
+    ll_out = ctx.actions.declare_file(basename + ".ll")
+    ctx.actions.run_shell(
+        command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
+            compiler = compiler.path,
+            src = src.path,
+            out = ll_out.path,
+        ),
+        inputs = [src, compiler],
+        outputs = [ll_out],
+        mnemonic = "VelaTestCompile",
+        progress_message = "Test compile %s" % src.short_path,
+    )
+
+    # Step 2: .ll → .o
+    obj_out = ctx.actions.declare_file(basename + ".o")
+    ctx.actions.run_shell(
+        command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+            llc = llvm.llc,
+            out = obj_out.path,
+            input = ll_out.path,
+        ),
+        inputs = [ll_out],
+        outputs = [obj_out],
+        mnemonic = "VelaTestLlc",
+        progress_message = "Test LLC %s" % basename,
+    )
+
+    # Step 3: link → executable
+    exe_out = ctx.actions.declare_file(basename + "_bin")
+    link_cmd_parts = [llvm.clang, "-o", exe_out.path, obj_out.path]
+
+    # Collect runtime object files
+    runtime_objs = []
+    for rt in ctx.attr.runtime:
+        runtime_objs.extend(rt[DefaultInfo].files.to_list())
+    link_cmd_parts.extend([obj.path for obj in runtime_objs])
+
+    link_cmd_parts.append("-Wl,-undefined,dynamic_lookup")
+
+    ctx.actions.run_shell(
+        command = " ".join(link_cmd_parts),
+        inputs = [obj_out] + runtime_objs,
+        outputs = [exe_out],
+        mnemonic = "VelaTestLink",
+        progress_message = "Test link %s" % basename,
+    )
+
+    # Step 4: test runner script — only runs exe and compares output
+    runner = ctx.actions.declare_file(basename + "_runner.sh")
+    ctx.actions.write(
+        output = runner,
+        content = """\
+#!/bin/bash
+set -euo pipefail
+
+SRC="{src}"
+EXE="{exe}"
+
+# Extract expected output from EXPECT comments
+EXPECTED=$(grep '// EXPECT:' "$SRC" | sed 's/.*EXPECT: //' || true)
+ACTUAL=$("$EXE" 2>&1 || true)
+
+if [ "$EXPECTED" = "$ACTUAL" ]; then
+    echo "PASS: {name}"
+    exit 0
+else
+    echo "FAIL: {name}"
+    echo "Expected:"
+    echo "$EXPECTED"
+    echo "Actual:"
+    echo "$ACTUAL"
+    exit 1
+fi
+""".format(
+            src = src.short_path,
+            exe = exe_out.short_path,
+            name = ctx.attr.name,
+        ),
+        is_executable = True,
+    )
+
+    runfiles = ctx.runfiles(files = [src, exe_out])
+
+    return [DefaultInfo(
+        executable = runner,
+        runfiles = runfiles,
+    )]
+
+vela_test = rule(
+    implementation = _vela_test_impl,
+    attrs = {
+        "src": attr.label(
+            mandatory = True,
+            allow_single_file = [".vl"],
+            doc = "Vela test source file",
+        ),
+        "compiler": attr.label(
+            mandatory = True,
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "Vela compiler binary",
+        ),
+        "runtime": attr.label_list(
+            default = [],
+            doc = "Runtime object files to link with",
+        ),
+    },
+    test = True,
+    toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
+)

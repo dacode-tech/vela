@@ -65,16 +65,13 @@ def get_llvm_toolchain(ctx):
 def llvm_compile_action(ctx, src, output, extra_args = []):
     """Helper to compile LLVM IR to object file."""
     llvm = get_llvm_toolchain(ctx)
+    args = ["-filetype=obj", "-O2"] + extra_args + ["-o", output.path, src.path]
 
-    ctx.actions.run(
-        executable = llvm.llc,
-        arguments = [
-            "-filetype=obj",
-            "-O2",
-        ] + extra_args + [
-            "-o", output.path,
-            src.path,
-        ],
+    ctx.actions.run_shell(
+        command = "{llc} {args}".format(
+            llc = llvm.llc,
+            args = " ".join(args),
+        ),
         inputs = [src],
         outputs = [output],
         mnemonic = "LlvmCompile",
@@ -84,12 +81,13 @@ def llvm_compile_action(ctx, src, output, extra_args = []):
 def llvm_link_action(ctx, objects, output, extra_args = []):
     """Helper to link object files with clang."""
     llvm = get_llvm_toolchain(ctx)
+    args = ["-o", output.path] + extra_args + [obj.path for obj in objects]
 
-    ctx.actions.run(
-        executable = llvm.clang,
-        arguments = [
-            "-o", output.path,
-        ] + extra_args + [obj.path for obj in objects],
+    ctx.actions.run_shell(
+        command = "{clang} {args}".format(
+            clang = llvm.clang,
+            args = " ".join(args),
+        ),
         inputs = objects,
         outputs = [output],
         mnemonic = "LlvmLink",
