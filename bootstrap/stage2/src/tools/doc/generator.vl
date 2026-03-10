@@ -1,0 +1,527 @@
+// tools/doc/generator.vl -- Documentation generator for Vela source files
+// Parses doc annotations and comments, produces HTML or Markdown docs.
+fn str_eq(a: string, b: string) bool {
+    if a.len() != b.len() { return false }
+    var i: i64 = 0
+    for i < a.len() {
+        if a.byte_at(i) != b.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+fn starts_with(s: string, prefix: string) bool {
+    if s.len() < prefix.len() { return false }
+    var i: i64 = 0
+    for i < prefix.len() {
+        if s.byte_at(i) != prefix.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+fn contains_substr(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    const limit = haystack.len() - needle.len() + 1
+    var i: i64 = 0
+    for i < limit {
+        if str_eq(haystack.slice(i, i + needle.len()), needle) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+fn trim_leading(s: string) string {
+    var i: i64 = 0
+    for i < s.len() {
+        const b = s.byte_at(i)
+        if b != 32 and b != 9 { return s.slice(i, s.len()) }
+        i = i + 1
+    }
+    return ""
+}
+fn escape_html(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < s.len() {
+        const b = s.byte_at(i)
+        if b == 38 { out = "{out}&amp;" }
+        else if b == 60 { out = "{out}&lt;" }
+        else if b == 62 { out = "{out}&gt;" }
+        else if b == 34 { out = "{out}&quot;" }
+        else { out = "{out}{s.slice(i, i + 1)}" }
+        i = i + 1
+    }
+    return out
+}
+fn extract_value_at(raw: string, offset: i64) string {
+    var s = offset
+    for s < raw.len() {
+        if raw.byte_at(s) != 32 {
+            var e = s
+            for e < raw.len() {
+                if raw.byte_at(e) == 44 { return raw.slice(s, e) }
+                e = e + 1
+            }
+            return raw.slice(s, raw.len())
+        }
+        s = s + 1
+    }
+    return ""
+}
+fn find_field(raw: string, key: string) string {
+    if raw.len() < key.len() { return "" }
+    const limit = raw.len() - key.len() + 1
+    var pos: i64 = 0
+    for pos < limit {
+        if str_eq(raw.slice(pos, pos + key.len()), key) {
+            return extract_value_at(raw, pos + key.len())
+        }
+        pos = pos + 1
+    }
+    return ""
+}
+pub struct DocAnnotation {
+    brief: string
+    description: string
+    example: string
+    returns_desc: string
+    throws_desc: string
+    deprecated: bool
+    deprecated_msg: string
+    since_version: string
+}
+pub struct DocSymbol {
+    name: string
+    kind: i64
+    module_path: string
+    visibility: string
+    annotation: DocAnnotation
+    line_number: i64
+}
+pub struct DocModule {
+    name: string
+    path: string
+    symbols: List<DocSymbol>
+    submodules: List<string>
+}
+pub struct DocIndex {
+    modules: List<DocModule>
+    total_symbols: i64
+}
+pub struct DocConfig {
+    output_format: i64
+    output_dir: string
+    include_private: bool
+    include_examples: bool
+    project_name: string
+    project_version: string
+}
+
+pub fn create_doc_config() DocConfig {
+    return DocConfig{
+        output_format: 0,
+        output_dir: "docs/",
+        include_private: false,
+        include_examples: true,
+        project_name: "Vela Project",
+        project_version: "0.1.0",
+    }
+}
+pub fn create_doc_index() DocIndex {
+    return DocIndex{
+        modules: List<DocModule>.new(),
+        total_symbols: 0,
+    }
+}
+pub fn create_doc_annotation() DocAnnotation {
+    return DocAnnotation{
+        brief: "",
+        description: "",
+        example: "",
+        returns_desc: "",
+        throws_desc: "",
+        deprecated: false,
+        deprecated_msg: "",
+        since_version: "",
+    }
+}
+
+pub fn parse_doc_annotation(raw: string) DocAnnotation {
+    var ann = create_doc_annotation()
+    if raw.len() == 0 { return ann }
+    if contains_substr(raw, "brief:") {
+        ann.brief = find_field(raw, "brief:")
+    }
+    if contains_substr(raw, "description:") {
+        ann.description = find_field(raw, "description:")
+    }
+    if contains_substr(raw, "example:") {
+        ann.example = find_field(raw, "example:")
+    }
+    if contains_substr(raw, "returns:") {
+        ann.returns_desc = find_field(raw, "returns:")
+    }
+    if contains_substr(raw, "throws:") {
+        ann.throws_desc = find_field(raw, "throws:")
+    }
+    if contains_substr(raw, "deprecated:") {
+        const val = find_field(raw, "deprecated:")
+        if str_eq(val, "true") { ann.deprecated = true }
+    }
+    if contains_substr(raw, "deprecated_msg:") {
+        ann.deprecated_msg = find_field(raw, "deprecated_msg:")
+    }
+    if contains_substr(raw, "since:") {
+        ann.since_version = find_field(raw, "since:")
+    }
+    return ann
+}
+pub fn extract_doc_comment(line: string) string {
+    const trimmed = trim_leading(line)
+    if starts_with(trimmed, "///") == false { return "" }
+    if trimmed.len() <= 3 { return "" }
+    if trimmed.byte_at(3) == 32 {
+        return trimmed.slice(4, trimmed.len())
+    }
+    return trimmed.slice(3, trimmed.len())
+}
+pub fn add_symbol(index: &mut DocIndex, module_name: string, symbol: DocSymbol) void {
+    var found = false
+    var new_modules = List<DocModule>.new()
+    var i: i64 = 0
+    for i < index.modules.len() {
+        var m = index.modules[i]
+        if str_eq(m.name, module_name) {
+            m.symbols.push(symbol)
+            found = true
+        }
+        new_modules.push(m)
+        i = i + 1
+    }
+    if found == false {
+        var m = DocModule{
+            name: module_name,
+            path: module_name,
+            symbols: List<DocSymbol>.new(),
+            submodules: List<string>.new(),
+        }
+        m.symbols.push(symbol)
+        new_modules.push(m)
+    }
+    index.modules = new_modules
+    index.total_symbols = index.total_symbols + 1
+}
+pub fn symbol_kind_name(kind: i64) string {
+    if kind == 0 { return "function" }
+    if kind == 1 { return "struct" }
+    if kind == 2 { return "enum" }
+    if kind == 3 { return "trait" }
+    if kind == 4 { return "const" }
+    return "unknown"
+}
+pub fn format_function_signature(sym: &DocSymbol) string {
+    if sym.kind != 0 { return sym.name }
+    return "fn {sym.name}()"
+}
+pub fn format_type_signature(sym: &DocSymbol) string {
+    if sym.kind == 1 { return "struct {sym.name}" }
+    if sym.kind == 2 { return "enum {sym.name}" }
+    if sym.kind == 3 { return "trait {sym.name}" }
+    const kname = symbol_kind_name(sym.kind)
+    return "{kname} {sym.name}"
+}
+fn should_include(sym: &DocSymbol, config: &DocConfig) bool {
+    if str_eq(sym.visibility, "private") and config.include_private == false {
+        return false
+    }
+    return true
+}
+pub fn generate_markdown(module: &DocModule, config: &DocConfig) string {
+    var out = "# Module: {module.name}\n\n"
+    if module.symbols.len() == 0 {
+        out = "{out}No documented symbols.\n"
+        return out
+    }
+    var i: i64 = 0
+    for i < module.symbols.len() {
+        const sym = module.symbols[i]
+        if should_include(&sym, config) {
+            const kname = symbol_kind_name(sym.kind)
+            out = "{out}## {kname}: {sym.name}\n\n"
+            if sym.annotation.brief.len() > 0 { out = "{out}{sym.annotation.brief}\n\n" }
+            if sym.annotation.description.len() > 0 { out = "{out}{sym.annotation.description}\n\n" }
+            if sym.kind == 0 {
+                const sig = format_function_signature(&sym)
+                out = "{out}**Signature:** `{sig}`\n\n"
+            }
+            if sym.kind == 1 or sym.kind == 2 or sym.kind == 3 {
+                const tsig = format_type_signature(&sym)
+                out = "{out}**Type:** `{tsig}`\n\n"
+            }
+            if sym.annotation.returns_desc.len() > 0 { out = "{out}**Returns:** {sym.annotation.returns_desc}\n\n" }
+            if sym.annotation.throws_desc.len() > 0 { out = "{out}**Throws:** {sym.annotation.throws_desc}\n\n" }
+            if sym.annotation.deprecated {
+                out = "{out}> **Deprecated**"
+                if sym.annotation.deprecated_msg.len() > 0 {
+                    out = "{out}: {sym.annotation.deprecated_msg}"
+                }
+                out = "{out}\n\n"
+            }
+            if config.include_examples and sym.annotation.example.len() > 0 {
+                out = "{out}### Example\n\n```\n{sym.annotation.example}\n```\n\n"
+            }
+            if sym.annotation.since_version.len() > 0 { out = "{out}*Since: {sym.annotation.since_version}*\n\n" }
+            out = "{out}---\n\n"
+        }
+        i = i + 1
+    }
+    return out
+}
+pub fn generate_html(module: &DocModule, config: &DocConfig) string {
+    var out = "<html><head><title>{module.name}</title></head><body>\n"
+    out = "{out}<h1>Module: {module.name}</h1>\n"
+    if module.symbols.len() == 0 {
+        out = "{out}<p>No documented symbols.</p>\n</body></html>"
+        return out
+    }
+    var i: i64 = 0
+    const q = r"""
+"
+"""
+    for i < module.symbols.len() {
+        const sym = module.symbols[i]
+        if should_include(&sym, config) {
+            const kname = symbol_kind_name(sym.kind)
+            out = "{out}<div class={q}symbol{q}>\n"
+            const e_name = escape_html(sym.name)
+            out = "{out}<h2>{kname}: {e_name}</h2>\n"
+            if sym.annotation.brief.len() > 0 {
+                const e_brief = escape_html(sym.annotation.brief)
+                out = "{out}<p class={q}brief{q}>{e_brief}</p>\n"
+            }
+            if sym.annotation.description.len() > 0 {
+                const e_desc = escape_html(sym.annotation.description)
+                out = "{out}<p>{e_desc}</p>\n"
+            }
+            if sym.kind == 0 {
+                const sig = format_function_signature(&sym)
+                const e_sig = escape_html(sig)
+                out = "{out}<code>{e_sig}</code>\n"
+            }
+            if sym.annotation.returns_desc.len() > 0 {
+                const e_ret = escape_html(sym.annotation.returns_desc)
+                out = "{out}<p><strong>Returns:</strong> {e_ret}</p>\n"
+            }
+            if sym.annotation.deprecated {
+                out = "{out}<p class={q}deprecated{q}><strong>Deprecated</strong>"
+                if sym.annotation.deprecated_msg.len() > 0 {
+                    const e_dep = escape_html(sym.annotation.deprecated_msg)
+                    out = "{out}: {e_dep}"
+                }
+                out = "{out}</p>\n"
+            }
+            if config.include_examples and sym.annotation.example.len() > 0 {
+                const e_ex = escape_html(sym.annotation.example)
+                out = "{out}<pre>{e_ex}</pre>\n"
+            }
+            out = "{out}</div>\n"
+        }
+        i = i + 1
+    }
+    out = "{out}</body></html>"
+    return out
+}
+pub fn generate_index_page(index: &DocIndex, config: &DocConfig) string {
+    if config.output_format == 1 {
+        return gen_index_md(index, config)
+    }
+    return gen_index_html(index, config)
+}
+fn gen_index_md(index: &DocIndex, config: &DocConfig) string {
+    var out = "# {config.project_name} v{config.project_version}\n\n"
+    out = "{out}## Modules\n\n"
+    if index.modules.len() == 0 {
+        out = "{out}No modules documented.\n"
+        return out
+    }
+    var i: i64 = 0
+    for i < index.modules.len() {
+        const m = index.modules[i]
+        const sym_count = m.symbols.len()
+        out = "{out}- **{m.name}** ({sym_count} symbols)\n"
+        i = i + 1
+    }
+    out = "{out}\nTotal symbols: {index.total_symbols}\n"
+    return out
+}
+fn gen_index_html(index: &DocIndex, config: &DocConfig) string {
+    const e_proj = escape_html(config.project_name)
+    const e_ver = escape_html(config.project_version)
+    var out = "<html><head><title>{e_proj}</title></head><body>\n"
+    out = "{out}<h1>{e_proj} v{e_ver}</h1>\n"
+    out = "{out}<h2>Modules</h2>\n<ul>\n"
+    var i: i64 = 0
+    for i < index.modules.len() {
+        const m = index.modules[i]
+        const e_mname = escape_html(m.name)
+        const sym_count = m.symbols.len()
+        out = "{out}<li>{e_mname} ({sym_count} symbols)</li>\n"
+        i = i + 1
+    }
+    out = "{out}</ul>\n<p>Total symbols: {index.total_symbols}</p>\n"
+    out = "{out}</body></html>"
+    return out
+}
+pub fn validate_doc_config(config: &DocConfig) string {
+    if config.output_dir.len() == 0 {
+        return "error: output_dir must not be empty"
+    }
+    if config.output_format != 0 and config.output_format != 1 {
+        return "error: output_format must be 0 (html) or 1 (markdown)"
+    }
+    if config.project_name.len() == 0 {
+        return "error: project_name must not be empty"
+    }
+    return ""
+}
+fn count_by_doc(index: &DocIndex, want_doc: bool) i64 {
+    var count: i64 = 0
+    var i: i64 = 0
+    for i < index.modules.len() {
+        var j: i64 = 0
+        for j < index.modules[i].symbols.len() {
+            const sym = index.modules[i].symbols[j]
+            const has = sym.annotation.brief.len() > 0 or sym.annotation.description.len() > 0
+            if has == want_doc { count = count + 1 }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+pub fn count_documented(index: &DocIndex) i64 { return count_by_doc(index, true) }
+pub fn count_undocumented(index: &DocIndex) i64 { return count_by_doc(index, false) }
+fn make_sym(name: string, kind: i64, vis: string, brief: string) DocSymbol {
+    var ann = create_doc_annotation()
+    ann.brief = brief
+    return DocSymbol{
+        name: name,
+        kind: kind,
+        module_path: "",
+        visibility: vis,
+        annotation: ann,
+        line_number: 1,
+    }
+}
+fn make_module(name: string) DocModule {
+    return DocModule{
+        name: name,
+        path: name,
+        symbols: List<DocSymbol>.new(),
+        submodules: List<string>.new(),
+    }
+}
+test "parse doc annotation with brief and description" {
+    const raw = "brief: Opens a file, description: Opens the named file for reading"
+    const ann = parse_doc_annotation(raw)
+    assert_eq(str_eq(ann.brief, "Opens a file"), true)
+    assert_eq(str_eq(ann.description, "Opens the named file for reading"), true)
+}
+test "parse doc annotation with deprecated flag" {
+    const raw = "brief: Old API, deprecated: true, deprecated_msg: Use new_api instead"
+    const ann = parse_doc_annotation(raw)
+    assert_eq(ann.deprecated, true)
+    assert_eq(str_eq(ann.deprecated_msg, "Use new_api instead"), true)
+}
+test "extract doc comment text" {
+    assert_eq(str_eq(extract_doc_comment("/// Hello world"), "Hello world"), true)
+    assert_eq(str_eq(extract_doc_comment("  /// Indented"), "Indented"), true)
+}
+test "extract ignores non-doc comments" {
+    assert_eq(str_eq(extract_doc_comment("// Normal comment"), ""), true)
+    assert_eq(str_eq(extract_doc_comment("not a comment"), ""), true)
+}
+test "generate markdown includes function name" {
+    var m = make_module("test_mod")
+    m.symbols.push(make_sym("my_func", 0, "pub", "Does something"))
+    const cfg = create_doc_config()
+    const md = generate_markdown(&m, &cfg)
+    assert_eq(contains_substr(md, "my_func"), true)
+}
+test "generate markdown includes brief description" {
+    var m = make_module("io")
+    m.symbols.push(make_sym("read_input", 0, "pub", "Reads input data"))
+    const cfg = create_doc_config()
+    const md = generate_markdown(&m, &cfg)
+    assert_eq(contains_substr(md, "Reads input data"), true)
+}
+test "generate html wraps in tags" {
+    var m = make_module("utils")
+    m.symbols.push(make_sym("helper", 0, "pub", "A helper"))
+    const cfg = create_doc_config()
+    const html = generate_html(&m, &cfg)
+    assert_eq(contains_substr(html, "<h1>"), true)
+    assert_eq(contains_substr(html, "</html>"), true)
+}
+test "index page lists all modules" {
+    var idx = create_doc_index()
+    add_symbol(&mut idx, "alpha", make_sym("foo", 0, "pub", ""))
+    add_symbol(&mut idx, "beta", make_sym("bar", 1, "pub", ""))
+    var cfg = create_doc_config()
+    cfg.output_format = 1
+    const page = generate_index_page(&idx, &cfg)
+    assert_eq(contains_substr(page, "alpha"), true)
+    assert_eq(contains_substr(page, "beta"), true)
+}
+test "format function signature is readable" {
+    const sym = make_sym("compute", 0, "pub", "")
+    const sig = format_function_signature(&sym)
+    assert_eq(contains_substr(sig, "fn"), true)
+    assert_eq(contains_substr(sig, "compute"), true)
+}
+test "symbol kind name maps correctly" {
+    assert_eq(str_eq(symbol_kind_name(0), "function"), true)
+    assert_eq(str_eq(symbol_kind_name(1), "struct"), true)
+    assert_eq(str_eq(symbol_kind_name(2), "enum"), true)
+    assert_eq(str_eq(symbol_kind_name(3), "trait"), true)
+    assert_eq(str_eq(symbol_kind_name(4), "const"), true)
+    assert_eq(str_eq(symbol_kind_name(99), "unknown"), true)
+}
+test "validate config catches empty output_dir" {
+    var cfg = create_doc_config()
+    cfg.output_dir = ""
+    const err = validate_doc_config(&cfg)
+    assert_eq(str_eq(err, ""), false)
+    assert_eq(contains_substr(err, "output_dir"), true)
+}
+test "count documented vs undocumented" {
+    var idx = create_doc_index()
+    add_symbol(&mut idx, "m", make_sym("documented_fn", 0, "pub", "Has docs"))
+    add_symbol(&mut idx, "m", make_sym("undocumented_fn", 0, "pub", ""))
+    assert_eq(count_documented(&idx), 1)
+    assert_eq(count_undocumented(&idx), 1)
+}
+test "empty module generates minimal output" {
+    const m = make_module("empty_mod")
+    const cfg = create_doc_config()
+    const md = generate_markdown(&m, &cfg)
+    assert_eq(contains_substr(md, "empty_mod"), true)
+    assert_eq(contains_substr(md, "No documented symbols"), true)
+}
+test "multiple symbols in same module" {
+    var idx = create_doc_index()
+    add_symbol(&mut idx, "multi", make_sym("func_a", 0, "pub", "First"))
+    add_symbol(&mut idx, "multi", make_sym("func_b", 0, "pub", "Second"))
+    assert_eq(idx.modules.len(), 1)
+    assert_eq(idx.modules[0].symbols.len(), 2)
+    assert_eq(idx.total_symbols, 2)
+}
+test "private symbols excluded when include_private is false" {
+    var m = make_module("priv_mod")
+    m.symbols.push(make_sym("hidden_fn", 0, "private", "Secret helper"))
+    var cfg = create_doc_config()
+    cfg.include_private = false
+    const md = generate_markdown(&m, &cfg)
+    assert_eq(contains_substr(md, "hidden_fn"), false)
+}

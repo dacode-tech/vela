@@ -156,6 +156,9 @@ STAGE2_SOURCES=(
     "tools/mod/resolve"
     "tools/mod/variant"
     "tools/mod/vendor"
+    "lsp/server"
+    "tools/doc/generator"
+    "debug/debug_info"
     "main"
 )
 
