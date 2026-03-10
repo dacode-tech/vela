@@ -1,0 +1,21 @@
+// Test: match on simple enum variants (no payload)
+// EXPECT: exit:42
+
+pub enum Op {
+    Add
+    Sub
+    Mul
+}
+
+fn eval(op: Op, a: i64, b: i64) i64 {
+    match op {
+        Op.Add => { return a + b }
+        Op.Sub => { return a - b }
+        Op.Mul => { return a * b }
+    }
+    return 0
+}
+
+fn main() i64 {
+    return eval(Op.Add, 30, 12)
+}

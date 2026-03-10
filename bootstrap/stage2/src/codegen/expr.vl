@@ -425,9 +425,137 @@ fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
 }
 
 fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
-    // Match expression — skeleton for stage2.1
     const subject = codegen_expr(ctx, &e.subject)
-    return LLVMConstInt(ctx.ty_i64, 0, 0)
+    const fn_val = ctx.current_fn
+    const b = ctx.builder
+
+    // Extract tag: subject & 0xFF (works for both packed and simple enums)
+    const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+    const tag = LLVMBuildAnd(b, subject, mask, "tag")
+
+    // Result alloca (non-returning arms store here)
+    const result_ptr = LLVMBuildAlloca(b, ctx.ty_i64, "match.res")
+    LLVMBuildStore(b, LLVMConstInt(ctx.ty_i64, 0, 0), result_ptr)
+
+    const arms = e.arms
+    const arm_count = List.len(arms)
+    if arm_count == 0 {
+        return LLVMBuildLoad2(b, ctx.ty_i64, result_ptr, "match.val")
+    }
+
+    const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.end")
+
+    var done = false
+    for ai in 0..arm_count {
+        if done == false {
+            const arm = arms[ai]
+            // P-LIVE-013: arm from indexed access is untyped
+            const pat = MatchArm.__field_get_pattern(arm)
+            const arm_body = MatchArm.__field_get_body(arm)
+
+            // Analyze pattern to determine: wildcard, variant tag, payload binding
+            var is_wildcard = false
+            var arm_tag_val: u64 = 0 - 1
+            var has_payload = false
+            var payload_name = ""
+
+            match pat {
+                Expr.Ident(id) => {
+                    if str_eq(IdentExpr.__field_get_name(id), "_") {
+                        is_wildcard = true
+                    }
+                }
+                Expr.Call(ce) => {
+                    // EnumType.Variant(binding) — variant with payload
+                    match CallExpr.__field_get_func(ce) {
+                        Expr.Field(fe) => {
+                            const vname = FieldExpr.__field_get_field(fe)
+                            match FieldExpr.__field_get_x(fe) {
+                                Expr.Ident(tid) => {
+                                    const tname = IdentExpr.__field_get_name(tid)
+                                    arm_tag_val = ctx.lookup_enum_tag(tname, vname)
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                    const call_args = CallExpr.__field_get_args(ce)
+                    if List.len(call_args) > 0 {
+                        match call_args[0] {
+                            Expr.Ident(bid) => {
+                                payload_name = IdentExpr.__field_get_name(bid)
+                                has_payload = true
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Expr.Field(fe) => {
+                    // EnumType.Variant — variant without payload
+                    const vname = FieldExpr.__field_get_field(fe)
+                    match FieldExpr.__field_get_x(fe) {
+                        Expr.Ident(tid) => {
+                            const tname = IdentExpr.__field_get_name(tid)
+                            arm_tag_val = ctx.lookup_enum_tag(tname, vname)
+                        }
+                        _ => {}
+                    }
+                }
+                _ => { is_wildcard = true }
+            }
+
+            // Create body block + comparison chain
+            const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.arm")
+            var next_check: u64 = 0
+
+            if is_wildcard {
+                LLVMBuildBr(b, body_bb)
+            } else {
+                const tag_const = LLVMConstInt(ctx.ty_i64, arm_tag_val, 0)
+                const cmp = LLVMBuildICmp(b, 32, tag, tag_const, "match.cmp")
+                if ai + 1 < arm_count {
+                    next_check = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.next")
+                    LLVMBuildCondBr(b, cmp, body_bb, next_check)
+                } else {
+                    LLVMBuildCondBr(b, cmp, body_bb, merge_bb)
+                }
+            }
+
+            // Codegen arm body
+            LLVMPositionBuilderAtEnd(b, body_bb)
+            ctx.push_scope()
+
+            if has_payload {
+                const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                const payload = LLVMBuildAShr(b, subject, eight, "payload")
+                ctx.define_sym(payload_name, payload, false)
+            }
+
+            const body_val = codegen_expr(ctx, &arm_body)
+            const exit_bb = LLVMGetInsertBlock(b)
+            const has_term = LLVMGetBasicBlockTerminator(exit_bb) != 0
+
+            ctx.pop_scope()
+
+            if has_term == false {
+                LLVMBuildStore(b, body_val, result_ptr)
+                LLVMBuildBr(b, merge_bb)
+            }
+
+            // Position at next check block for next arm
+            if is_wildcard {
+                done = true
+            } else {
+                if next_check != 0 {
+                    LLVMPositionBuilderAtEnd(b, next_check)
+                }
+            }
+        }
+    }
+
+    LLVMPositionBuilderAtEnd(b, merge_bb)
+    return LLVMBuildLoad2(b, ctx.ty_i64, result_ptr, "match.val")
 }
 
 // ============================================================

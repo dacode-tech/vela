@@ -1,0 +1,25 @@
+// Test: match on enum used as dispatch table (all arms return)
+// EXPECT: exit:46
+
+pub enum Shape {
+    Circle
+    Square
+    Triangle
+}
+
+fn area(s: Shape, size: i64) i64 {
+    match s {
+        Shape.Circle => { return size * size * 3 }
+        Shape.Square => { return size * size }
+        Shape.Triangle => { return size * size / 2 }
+    }
+    return 0
+}
+
+fn main() i64 {
+    const c = area(Shape.Circle, 2)
+    const s = area(Shape.Square, 4)
+    const t = area(Shape.Triangle, 6)
+    // 12 + 16 + 18 = 46
+    return c + s + t
+}

@@ -1,0 +1,20 @@
+// Test: match with payload extraction
+// EXPECT: exit:42
+
+pub enum Value {
+    Num(i64)
+    None
+}
+
+fn extract(v: Value) i64 {
+    match v {
+        Value.Num(n) => { return n }
+        Value.None => { return 0 }
+    }
+    return 0
+}
+
+fn main() i64 {
+    const v = Value.Num(42)
+    return extract(v)
+}
