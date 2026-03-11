@@ -249,6 +249,13 @@
 - [x] `m8-bzl-seed-ir-doc` — Seed IR documented as Bazel action cache (no custom rule) `[opus]`
 - [x] `m8-bzl-deprecate-s1-sh` — Stage1 build.sh deprecated with VELA_ALLOW_LEGACY_BUILD guard `[opus]`
 
+#### D9: E2E test migration
+- [x] `m8-bzl-e2e-dual` — 15 velac0 dual-compiler tests (stage0 parity with shell runner) `[opus]`
+- [x] `m8-bzl-e2e-chain` — vela_bootstrap_chain_test rule (velac0→velac1→velac1_self→velac2) `[opus]`
+- [x] `m8-bzl-e2e-rules-test` — Bootstrap chain + toolchain/repro tests validate e2e rules `[opus]`
+- [x] `m8-bzl-e2e-deprecate-sh` — run_tests.sh and run_stage2_tests.sh deprecated `[opus]`
+- [x] `m8-bzl-e2e-update-docs` — Orchestrator + copilot instructions updated for Bazel-only + BEP `[opus]`
+
 ### Gate
 - [x] `m8-gate-tools` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
 - [x] `m8-gate-bazel` — Full bootstrap chain builds via Bazel; all tests pass; reproducible outputs verified
