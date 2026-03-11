@@ -278,12 +278,12 @@
 
 ## M10 — Self-Host & Verify
 
-- [ ] `m10-self-compile` — Stage2 compiles itself `[opus]`
-- [ ] `m10-triple-verify` — Triple-build verification (binary match) `[opus]`
-- [ ] `m10-full-retest` — Re-run ALL tests on self-built compiler `[opus]`
+- [x] `m10-self-compile` — Stage2 compiles itself `[opus]`
+- [x] `m10-triple-verify` — Triple-build verification (binary match) `[opus]`
+- [x] `m10-full-retest` — Re-run ALL tests on self-built compiler `[opus]`
 
 ### Gate
-- [ ] `m10-gate` — Self-hosted stage2 passes all tests; no stage downgrade from here
+- [x] `m10-gate` — Self-hosted stage2 passes all tests; no stage downgrade from here
 
 ---
 
