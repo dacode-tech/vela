@@ -182,6 +182,45 @@ fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
 // Binary expressions
 // ============================================================
 
+// Check if an expression is known to be a string type.
+fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
+    match expr {
+        Expr.StringLit(_) => { return true }
+        Expr.Ident(id) => {
+            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            if str_eq(t, "string") { return true }
+            return false
+        }
+        Expr.Call(ce) => {
+            // Check if return type annotation suggests string
+            const callee_name = detect_callee_name(ctx, &ce)
+            if str_eq(callee_name, "vela_str_concat3") { return true }
+            if str_eq(callee_name, "string.byte_at") { return false }
+            return false
+        }
+        Expr.Field(fe) => {
+            // Field access on known string fields (e.g., Token.lexeme)
+            const fname = FieldExpr.__field_get_field(fe)
+            if str_eq(fname, "lexeme") { return true }
+            if str_eq(fname, "name") { return true }
+            if str_eq(fname, "value") { return true }
+            return false
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+// Extract a callee name from a CallExpr (best-effort, for type heuristics).
+fn detect_callee_name(ctx: &CodegenCtx, ce: &CallExpr) string {
+    match CallExpr.__field_get_func(ce) {
+        Expr.Ident(id) => { return IdentExpr.__field_get_name(id) }
+        Expr.Field(fe) => { return FieldExpr.__field_get_field(fe) }
+        _ => { return "" }
+    }
+    return ""
+}
+
 fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
     const b = ctx.builder
 
@@ -246,10 +285,50 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
         TokenKind.Shl => { return LLVMBuildShl(b, lhs, rhs, "shl") }
         TokenKind.Shr => { return LLVMBuildAShr(b, lhs, rhs, "shr") }
         TokenKind.Eq => {
+            // String-aware equality: use str_eq for string operands
+            if expr_is_string(ctx, &e.left) {
+                const seq_fn = get_or_declare_fn(ctx, "str_eq", 2)
+                const seq_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                var seq_args = List<u64>.new()
+                seq_args.push(lhs)
+                seq_args.push(rhs)
+                return vela_build_call(b, seq_ty, seq_fn, seq_args, "streq")
+            }
+            if expr_is_string(ctx, &e.right) {
+                const seq_fn = get_or_declare_fn(ctx, "str_eq", 2)
+                const seq_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                var seq_args = List<u64>.new()
+                seq_args.push(lhs)
+                seq_args.push(rhs)
+                return vela_build_call(b, seq_ty, seq_fn, seq_args, "streq")
+            }
             const cmp = LLVMBuildICmp(b, 32, lhs, rhs, "eq")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "eq.i64")
         }
         TokenKind.NotEq => {
+            // String-aware inequality
+            if expr_is_string(ctx, &e.left) {
+                const sne_fn = get_or_declare_fn(ctx, "str_eq", 2)
+                const sne_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                var sne_args = List<u64>.new()
+                sne_args.push(lhs)
+                sne_args.push(rhs)
+                const eq_result = vela_build_call(b, sne_ty, sne_fn, sne_args, "streq")
+                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+                const neq = LLVMBuildICmp(b, 32, eq_result, zero, "strne.cmp")
+                return LLVMBuildZExt(b, neq, ctx.ty_i64, "strne")
+            }
+            if expr_is_string(ctx, &e.right) {
+                const sne_fn = get_or_declare_fn(ctx, "str_eq", 2)
+                const sne_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                var sne_args = List<u64>.new()
+                sne_args.push(lhs)
+                sne_args.push(rhs)
+                const eq_result = vela_build_call(b, sne_ty, sne_fn, sne_args, "streq")
+                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+                const neq = LLVMBuildICmp(b, 32, eq_result, zero, "strne.cmp")
+                return LLVMBuildZExt(b, neq, ctx.ty_i64, "strne")
+            }
             const cmp = LLVMBuildICmp(b, 33, lhs, rhs, "ne")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "ne.i64")
         }
@@ -287,7 +366,12 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
 
     match e.op {
         TokenKind.Minus => { return LLVMBuildNeg(b, operand, "neg") }
-        TokenKind.KwNot => { return LLVMBuildNot(b, operand, "not") }
+        TokenKind.KwNot => {
+            // Logical NOT: compare == 0, then zext back to i64
+            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const cmp = LLVMBuildICmp(b, 32, operand, zero, "not.cmp")
+            return LLVMBuildZExt(b, cmp, ctx.ty_i64, "not")
+        }
         TokenKind.Amp => {
             // Address-of: operand should be an alloca
             return operand
@@ -741,7 +825,15 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
 fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
     const arr = codegen_expr(ctx, &e.x)
     const idx = codegen_expr(ctx, &e.index)
-    // Call List.__index(arr, idx) for list indexing
+    // Type-aware indexing: string[i] → byte_at, otherwise List.__index
+    if expr_is_string(ctx, &e.x) {
+        var ba_args = List<u64>.new()
+        ba_args.push(arr)
+        ba_args.push(idx)
+        const ba_fn = get_or_declare_fn(ctx, "byte_at", 2)
+        const ba_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        return vela_build_call(ctx.builder, ba_ty, ba_fn, ba_args, "chr")
+    }
     var index_args = List<u64>.new()
     index_args.push(arr)
     index_args.push(idx)
