@@ -12,6 +12,7 @@
 
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test")
 load("//bazel/rules_vela:test.bzl", "vela_test")
+load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
 
 # ============================================================
 # Stage0 tests (basic language — compiled by velac1)
@@ -178,7 +179,7 @@ test_suite(
 
 test_suite(
     name = "all",
-    tests = [":all_stage01", ":stage2_all", ":velac2_all"],
+    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all"],
 )
 
 # ============================================================
@@ -224,5 +225,33 @@ test_suite(
         ":repro_velac1_complex",
         ":repro_velac2_basic",
         ":repro_velac2_struct",
+    ],
+)
+
+# ============================================================
+# Toolchain propagation tests — verify LLVM toolchain wiring
+# ============================================================
+
+# velac1 + LLVM toolchain: full compile→llc chain
+vela_toolchain_test(
+    name = "toolchain_velac1",
+    size = "small",
+    src = "stage0/t001_int_arith.vl",
+    compiler = "//bootstrap/stage1:velac1",
+)
+
+# velac2 + LLVM toolchain: full compile→llc chain
+vela_toolchain_test(
+    name = "toolchain_velac2",
+    size = "small",
+    src = "velac2/t301_basic.vl",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+test_suite(
+    name = "toolchain_all",
+    tests = [
+        ":toolchain_velac1",
+        ":toolchain_velac2",
     ],
 )

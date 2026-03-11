@@ -43,8 +43,18 @@ check_prereqs() {
     if [ ! -x "$VELAC1" ]; then
         echo "ERROR: velac1 not found at $VELAC1" >&2; exit 1
     fi
-    if [ ! -d "$STAGE2_BUILD" ] || [ $(ls "$STAGE2_BUILD"/*.o 2>/dev/null | wc -l) -eq 0 ]; then
-        echo "ERROR: stage2 build objects not found. Run: cd bootstrap/stage2 && bash build.sh" >&2
+    # Try Bazel output first (stage2_lib.a or individual .o files)
+    local bazel_bin="$REPO_ROOT/bazel-bin/bootstrap/stage2"
+    if [ -f "$bazel_bin/stage2_lib.a" ]; then
+        STAGE2_BUILD="$bazel_bin"
+        echo "Using Bazel-built stage2 artifacts from $STAGE2_BUILD"
+    elif [ -d "$bazel_bin" ] && ls "$bazel_bin"/*.o >/dev/null 2>&1; then
+        STAGE2_BUILD="$bazel_bin"
+        echo "Using Bazel-built stage2 objects from $STAGE2_BUILD"
+    elif [ ! -d "$STAGE2_BUILD" ] || [ $(ls "$STAGE2_BUILD"/*.o 2>/dev/null | wc -l) -eq 0 ]; then
+        echo "ERROR: stage2 build objects not found." >&2
+        echo "  Preferred: bazel build //bootstrap/stage2:stage2_lib //bootstrap/stage2:stage2_runtime_objs" >&2
+        echo "  Fallback:  cd bootstrap/stage2 && bash build.sh" >&2
         exit 1
     fi
 }

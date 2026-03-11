@@ -235,11 +235,11 @@
 
 #### D6: Reproducibility & verification
 - [x] `m8-bzl-repro-verify` — Reproducibility gate: two clean builds from identical inputs produce byte-identical outputs `[opus]`
-- [ ] ~~`m8-bzl-toolchain-rebuild`~~ — *Deferred (not M10-blocking)* — Toolchain change propagation test `[opus]`
+- [x] `m8-bzl-toolchain-rebuild` — Toolchain change propagation test (toolchain_velac1, toolchain_velac2) `[opus]`
 - [ ] ~~`m8-bzl-ci`~~ — *Deferred (not M10-blocking)* — GitHub Actions workflow `[gpt-5.4]`
 
 #### D7: Migration cleanup
-- [ ] ~~`m8-bzl-deprecate-sh`~~ — *Deferred (not M10-blocking)* — Mark build.sh files as deprecated `[gpt-5.4]`
+- [x] `m8-bzl-deprecate-sh` — Stage2 build.sh deprecated; run_stage2_tests.sh uses Bazel artifacts `[gpt-5.4]`
 
 ### Gate
 - [x] `m8-gate-tools` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
