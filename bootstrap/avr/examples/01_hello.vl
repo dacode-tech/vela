@@ -1,0 +1,10 @@
+// AVR bare-metal: Hello World via UART
+// EXPECT: Hello, AVR!
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn main() void {
+    println("Hello, AVR!")
+    println("PASS")
+}

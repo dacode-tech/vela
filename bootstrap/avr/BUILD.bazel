@@ -1,0 +1,65 @@
+load("//bazel/rules_vela:avr_test.bzl", "vela_avr_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# Export the AVR IR patcher for use by avr_test rules
+exports_files(["vela_avr_patch.py"])
+
+# AVR runtime files
+filegroup(
+    name = "avr_crt",
+    srcs = ["runtime/crt.S"],
+)
+
+filegroup(
+    name = "avr_uart",
+    srcs = ["runtime/uart.ll"],
+)
+
+filegroup(
+    name = "avr_linker_script",
+    srcs = ["runtime/atmega2560.ld"],
+)
+
+# AVR bare-metal tests — compile Vela → AVR via QEMU
+# Requires: avr-binutils, qemu-system-avr installed on host
+
+vela_avr_test(
+    name = "avr_hello",
+    src = "examples/01_hello.vl",
+    compiler = "//bootstrap/stage1:velac1",
+    crt = ":avr_crt",
+    linker_script = ":avr_linker_script",
+    uart_runtime = ":avr_uart",
+    size = "small",
+)
+
+vela_avr_test(
+    name = "avr_arithmetic",
+    src = "examples/02_arithmetic.vl",
+    compiler = "//bootstrap/stage1:velac1",
+    crt = ":avr_crt",
+    linker_script = ":avr_linker_script",
+    uart_runtime = ":avr_uart",
+    size = "small",
+)
+
+vela_avr_test(
+    name = "avr_control_flow",
+    src = "examples/03_control_flow.vl",
+    compiler = "//bootstrap/stage1:velac1",
+    crt = ":avr_crt",
+    linker_script = ":avr_linker_script",
+    uart_runtime = ":avr_uart",
+    size = "small",
+)
+
+# Convenience target
+test_suite(
+    name = "avr_all",
+    tests = [
+        ":avr_hello",
+        ":avr_arithmetic",
+        ":avr_control_flow",
+    ],
+)

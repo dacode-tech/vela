@@ -1,0 +1,24 @@
+// AVR bare-metal: Control flow (if/else)
+// EXPECT: positive
+// EXPECT: zero
+// EXPECT: negative
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn classify(n: i64) void {
+    if n > 0 {
+        println("positive")
+    } else if n == 0 {
+        println("zero")
+    } else {
+        println("negative")
+    }
+}
+
+fn main() void {
+    classify(42)
+    classify(0)
+    classify(0 - 1)
+    println("PASS")
+}
