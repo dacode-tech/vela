@@ -1,6 +1,5 @@
 // tools/mod/namespace.vl -- DEC-070: Namespace verification and anti-typosquatting.
 // DNS-verified namespaces with edit-distance checking against known packages.
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 
 use types { str_eq, starts_with }
 fn println(s: string) void
@@ -16,7 +15,7 @@ fn str_has(haystack: string, needle: string) bool {
         var ok: bool = true
         var j: i64 = 0
         for j < needle.len() {
-            if haystack.byte_at(i + j) != needle.byte_at(j) {
+            if haystack[i + j] != needle[j] {
                 ok = false
                 j = needle.len()
             }
@@ -140,9 +139,9 @@ fn ns_new_typosquat_result(candidate: string, similar: string, dist: i64) Typosq
 
 pub fn ns_is_reserved(name: string) bool {
     if starts_with(name, "@vela/") { return true }
-    if str_eq(name, "@vela") { return true }
+    if name == "@vela" { return true }
     if starts_with(name, "@std/") { return true }
-    if str_eq(name, "@std") { return true }
+    if name == "@std" { return true }
     return false
 }
 
@@ -153,26 +152,26 @@ pub fn ns_validate_name(name: string) string {
     if name.len() == 0 { return "namespace name is empty" }
     if name.len() > 64 { return "namespace name exceeds 64 characters" }
     // Must start with @
-    if name.byte_at(0) != 64 { return "namespace must start with @" }
+    if name[0] != 64 { return "namespace must start with @" }
     if name.len() < 2 { return "namespace name too short after @" }
     // Characters after @ must be lowercase, digit, hyphen, or underscore.
     // Cannot start or end with hyphen.
-    const first_after = name.byte_at(1)
-    if is_lower(first_after) == false {
-        if is_digit(first_after) == false {
+    const first_after = name[1]
+    if not is_lower(first_after) {
+        if not is_digit(first_after) {
             return "namespace must start with lowercase letter or digit after @"
         }
     }
     var i: i64 = 1
     for i < name.len() {
-        const b = name.byte_at(i)
-        if ns_is_ns_char(b) == false {
+        const b = name[i]
+        if not ns_is_ns_char(b) {
             return "invalid character in namespace name"
         }
         i = i + 1
     }
     // Must not end with hyphen
-    const last = name.byte_at(name.len() - 1)
+    const last = name[name.len() - 1]
     if last == 45 { return "namespace must not end with hyphen" }
     return ""
 }
@@ -182,15 +181,15 @@ pub fn ns_is_valid_pkg_name(name: string) bool {
     if name.len() == 0 { return false }
     if name.len() > 64 { return false }
     // Must start with lowercase letter
-    if is_lower(name.byte_at(0)) == false { return false }
+    if not is_lower(name[0]) { return false }
     var i: i64 = 0
     for i < name.len() {
-        const b = name.byte_at(i)
-        if ns_is_ns_char(b) == false { return false }
+        const b = name[i]
+        if not ns_is_ns_char(b) { return false }
         i = i + 1
     }
     // Must not end with hyphen
-    if name.byte_at(name.len() - 1) == 45 { return false }
+    if name[name.len() - 1] == 45 { return false }
     return true
 }
 
@@ -201,12 +200,12 @@ pub fn ns_is_valid_pkg_name(name: string) bool {
 pub fn ns_parse_qualified(full_name: string) Namespace {
     var result = ns_create("")
     if full_name.len() == 0 { return result }
-    if full_name.byte_at(0) != 64 { return result }
+    if full_name[0] != 64 { return result }
     // Find the slash separator
     var slash_pos: i64 = -1
     var i: i64 = 1
     for i < full_name.len() {
-        if full_name.byte_at(i) == 47 {
+        if full_name[i] == 47 {
             slash_pos = i
             i = full_name.len()
         }
@@ -251,7 +250,7 @@ pub fn ns_edit_distance(a: string, b: string) i64 {
         var j: i64 = 1
         for j <= b_len {
             var cost: i64 = 1
-            if a.byte_at(i - 1) == b.byte_at(j - 1) {
+            if a[i - 1] == b[j - 1] {
                 cost = 0
             }
             const del = prev[j] + 1
@@ -276,7 +275,7 @@ pub fn ns_check_typosquat(name: string, known: &List<string>) TyposquatResult {
     var i: i64 = 0
     for i < known.len() {
         const k = known[i]
-        if str_eq(name, k) == false {
+        if name != k {
             const d = ns_edit_distance(name, k)
             if d < best_dist {
                 best_dist = d
@@ -300,7 +299,7 @@ pub fn ns_suggest_similar(name: string, known: &List<string>, max_results: i64) 
     var i: i64 = 0
     for i < known.len() {
         const k = known[i]
-        if str_eq(name, k) == false {
+        if name != k {
             const d = ns_edit_distance(name, k)
             if d <= 3 {
                 dists.push(d)
@@ -344,19 +343,19 @@ pub fn ns_suggest_similar(name: string, known: &List<string>, max_results: i64) 
 // -- Verification status helpers --
 
 pub fn ns_verify_status_name(status: i64) string {
-    if status == NS_STATUS_UNVERIFIED { return "unverified" }
-    if status == NS_STATUS_PENDING { return "pending" }
-    if status == NS_STATUS_DNS_VERIFIED { return "dns_verified" }
-    if status == NS_STATUS_SCM_VERIFIED { return "scm_verified" }
-    if status == NS_STATUS_ORG_VERIFIED { return "org_verified" }
-    if status == NS_STATUS_FROZEN { return "frozen" }
+    if status == 0 { return "unverified" }
+    if status == 1 { return "pending" }
+    if status == 2 { return "dns_verified" }
+    if status == 3 { return "scm_verified" }
+    if status == 4 { return "org_verified" }
+    if status == 5 { return "frozen" }
     return "unknown"
 }
 
 fn ns_claim_method_name(method: i64) string {
-    if method == NS_CLAIM_DNS { return "dns" }
-    if method == NS_CLAIM_SCM { return "scm" }
-    if method == NS_CLAIM_ORG { return "org" }
+    if method == 0 { return "dns" }
+    if method == 1 { return "scm" }
+    if method == 2 { return "org" }
     return "unknown"
 }
 
@@ -386,7 +385,7 @@ fn ns_escape_json(s: string) string {
     var out = ""
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 92 { out = "{out}\\\\" }
         else if b == 10 { out = "{out}\\n" }
         else if b == 13 { out = "{out}\\r" }
@@ -445,8 +444,8 @@ pub fn ns_format_claim_json(claim: &NamespaceClaim) string {
 
 test "ns_create defaults" {
     const ns = ns_create("@example")
-    assert_eq(str_eq(ns.name, "@example"), true)
-    assert_eq(str_eq(ns.package, ""), true)
+    assert_eq(ns.name == "@example", true)
+    assert_eq(ns.package == "", true)
     assert_eq(ns.status, 0)
     assert_eq(ns.frozen, false)
 }
@@ -460,8 +459,8 @@ test "ns_is_reserved vela" {
 }
 
 test "ns_validate_name cases" {
-    assert_eq(str_eq(ns_validate_name("@example"), ""), true)
-    assert_eq(str_eq(ns_validate_name("@my-pkg"), ""), true)
+    assert_eq(ns_validate_name("@example") == "", true)
+    assert_eq(ns_validate_name("@my-pkg") == "", true)
     assert_eq(str_has(ns_validate_name(""), "empty"), true)
     assert_eq(str_has(ns_validate_name("example"), "start with @"), true)
     assert_eq(str_has(ns_validate_name("@"), "too short"), true)
@@ -479,13 +478,13 @@ test "ns_is_valid_pkg_name basic" {
 
 test "ns_parse_qualified cases" {
     const ns1 = ns_parse_qualified("@example/core")
-    assert_eq(str_eq(ns1.name, "@example"), true)
-    assert_eq(str_eq(ns1.package, "core"), true)
+    assert_eq(ns1.name == "@example", true)
+    assert_eq(ns1.package == "core", true)
     const ns2 = ns_parse_qualified("@example")
-    assert_eq(str_eq(ns2.name, "@example"), true)
-    assert_eq(str_eq(ns2.package, ""), true)
+    assert_eq(ns2.name == "@example", true)
+    assert_eq(ns2.package == "", true)
     const ns3 = ns_parse_qualified("")
-    assert_eq(str_eq(ns3.name, ""), true)
+    assert_eq(ns3.name == "", true)
 }
 
 test "ns_edit_distance cases" {
@@ -504,7 +503,7 @@ test "ns_check_typosquat finds close match" {
     known.push("express")
     known.push("react")
     const r = ns_check_typosquat("lodesh", &known)
-    assert_eq(str_eq(r.similar_to, "lodash"), true)
+    assert_eq(r.similar_to == "lodash", true)
     assert_eq(r.distance, 1)
     assert_eq(r.is_suspect, true)
 }
@@ -529,24 +528,24 @@ test "ns_suggest_similar returns sorted" {
 }
 
 test "ns_verify_status_name all" {
-    assert_eq(str_eq(ns_verify_status_name(0), "unverified"), true)
-    assert_eq(str_eq(ns_verify_status_name(1), "pending"), true)
-    assert_eq(str_eq(ns_verify_status_name(2), "dns_verified"), true)
-    assert_eq(str_eq(ns_verify_status_name(3), "scm_verified"), true)
-    assert_eq(str_eq(ns_verify_status_name(4), "org_verified"), true)
-    assert_eq(str_eq(ns_verify_status_name(5), "frozen"), true)
-    assert_eq(str_eq(ns_verify_status_name(99), "unknown"), true)
+    assert_eq(ns_verify_status_name(0) == "unverified", true)
+    assert_eq(ns_verify_status_name(1) == "pending", true)
+    assert_eq(ns_verify_status_name(2) == "dns_verified", true)
+    assert_eq(ns_verify_status_name(3) == "scm_verified", true)
+    assert_eq(ns_verify_status_name(4) == "org_verified", true)
+    assert_eq(ns_verify_status_name(5) == "frozen", true)
+    assert_eq(ns_verify_status_name(99) == "unknown", true)
 }
 
 test "ns_create_claim and validate" {
     const c = ns_create_claim("@example", 0)
-    assert_eq(str_eq(c.namespace, "@example"), true)
+    assert_eq(c.namespace == "@example", true)
     assert_eq(c.method, 0)
     assert_eq(c.verified, false)
     // valid dns claim
     var c2 = ns_create_claim("@example", 0)
     c2.dns_txt = "vela-verify=abc123"
-    assert_eq(str_eq(ns_validate_claim(&c2), ""), true)
+    assert_eq(ns_validate_claim(&c2) == "", true)
     // empty namespace
     const c3 = ns_create_claim("", 0)
     assert_eq(str_has(ns_validate_claim(&c3), "empty"), true)

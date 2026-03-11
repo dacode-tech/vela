@@ -7,7 +7,7 @@ fn contains_substr(haystack: string, needle: string) bool {
     const limit = haystack.len() - needle.len() + 1
     var i: i64 = 0
     for i < limit {
-        if str_eq(haystack.slice(i, i + needle.len()), needle) {
+        if haystack.slice(i, i + needle.len()) == needle {
             return true
         }
         i = i + 1
@@ -17,7 +17,7 @@ fn contains_substr(haystack: string, needle: string) bool {
 fn trim_leading(s: string) string {
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b != 32 and b != 9 { return s.slice(i, s.len()) }
         i = i + 1
     }
@@ -27,7 +27,7 @@ fn escape_html(s: string) string {
     var out = ""
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 38 { out = "{out}&amp;" }
         else if b == 60 { out = "{out}&lt;" }
         else if b == 62 { out = "{out}&gt;" }
@@ -40,10 +40,10 @@ fn escape_html(s: string) string {
 fn extract_value_at(raw: string, offset: i64) string {
     var s = offset
     for s < raw.len() {
-        if raw.byte_at(s) != 32 {
+        if raw[s] != 32 {
             var e = s
             for e < raw.len() {
-                if raw.byte_at(e) == 44 { return raw.slice(s, e) }
+                if raw[e] == 44 { return raw.slice(s, e) }
                 e = e + 1
             }
             return raw.slice(s, raw.len())
@@ -57,7 +57,7 @@ fn find_field(raw: string, key: string) string {
     const limit = raw.len() - key.len() + 1
     var pos: i64 = 0
     for pos < limit {
-        if str_eq(raw.slice(pos, pos + key.len()), key) {
+        if raw.slice(pos, pos + key.len()) == key {
             return extract_value_at(raw, pos + key.len())
         }
         pos = pos + 1
@@ -150,7 +150,7 @@ pub fn parse_doc_annotation(raw: string) DocAnnotation {
     }
     if contains_substr(raw, "deprecated:") {
         const val = find_field(raw, "deprecated:")
-        if str_eq(val, "true") { ann.deprecated = true }
+        if val == "true" { ann.deprecated = true }
     }
     if contains_substr(raw, "deprecated_msg:") {
         ann.deprecated_msg = find_field(raw, "deprecated_msg:")
@@ -162,9 +162,9 @@ pub fn parse_doc_annotation(raw: string) DocAnnotation {
 }
 pub fn extract_doc_comment(line: string) string {
     const trimmed = trim_leading(line)
-    if starts_with(trimmed, "///") == false { return "" }
+    if not starts_with(trimmed, "///") { return "" }
     if trimmed.len() <= 3 { return "" }
-    if trimmed.byte_at(3) == 32 {
+    if trimmed[3] == 32 {
         return trimmed.slice(4, trimmed.len())
     }
     return trimmed.slice(3, trimmed.len())
@@ -175,14 +175,14 @@ pub fn add_symbol(index: &mut DocIndex, module_name: string, symbol: DocSymbol) 
     var i: i64 = 0
     for i < index.modules.len() {
         var m = index.modules[i]
-        if str_eq(m.name, module_name) {
+        if m.name == module_name {
             m.symbols.push(symbol)
             found = true
         }
         new_modules.push(m)
         i = i + 1
     }
-    if found == false {
+    if not found {
         var m = DocModule{
             name: module_name,
             path: module_name,
@@ -215,7 +215,7 @@ pub fn format_type_signature(sym: &DocSymbol) string {
     return "{kname} {sym.name}"
 }
 fn should_include(sym: &DocSymbol, config: &DocConfig) bool {
-    if str_eq(sym.visibility, "private") and config.include_private == false {
+    if sym.visibility == "private" and not config.include_private {
         return false
     }
     return true
@@ -408,22 +408,22 @@ fn make_module(name: string) DocModule {
 test "parse doc annotation with brief and description" {
     const raw = "brief: Opens a file, description: Opens the named file for reading"
     const ann = parse_doc_annotation(raw)
-    assert_eq(str_eq(ann.brief, "Opens a file"), true)
-    assert_eq(str_eq(ann.description, "Opens the named file for reading"), true)
+    assert_eq(ann.brief == "Opens a file", true)
+    assert_eq(ann.description == "Opens the named file for reading", true)
 }
 test "parse doc annotation with deprecated flag" {
     const raw = "brief: Old API, deprecated: true, deprecated_msg: Use new_api instead"
     const ann = parse_doc_annotation(raw)
     assert_eq(ann.deprecated, true)
-    assert_eq(str_eq(ann.deprecated_msg, "Use new_api instead"), true)
+    assert_eq(ann.deprecated_msg == "Use new_api instead", true)
 }
 test "extract doc comment text" {
-    assert_eq(str_eq(extract_doc_comment("/// Hello world"), "Hello world"), true)
-    assert_eq(str_eq(extract_doc_comment("  /// Indented"), "Indented"), true)
+    assert_eq(extract_doc_comment("/// Hello world") == "Hello world", true)
+    assert_eq(extract_doc_comment("  /// Indented") == "Indented", true)
 }
 test "extract ignores non-doc comments" {
-    assert_eq(str_eq(extract_doc_comment("// Normal comment"), ""), true)
-    assert_eq(str_eq(extract_doc_comment("not a comment"), ""), true)
+    assert_eq(extract_doc_comment("// Normal comment") == "", true)
+    assert_eq(extract_doc_comment("not a comment") == "", true)
 }
 test "generate markdown includes function name" {
     var m = make_module("test_mod")
@@ -464,18 +464,18 @@ test "format function signature is readable" {
     assert_eq(contains_substr(sig, "compute"), true)
 }
 test "symbol kind name maps correctly" {
-    assert_eq(str_eq(symbol_kind_name(0), "function"), true)
-    assert_eq(str_eq(symbol_kind_name(1), "struct"), true)
-    assert_eq(str_eq(symbol_kind_name(2), "enum"), true)
-    assert_eq(str_eq(symbol_kind_name(3), "trait"), true)
-    assert_eq(str_eq(symbol_kind_name(4), "const"), true)
-    assert_eq(str_eq(symbol_kind_name(99), "unknown"), true)
+    assert_eq(symbol_kind_name(0) == "function", true)
+    assert_eq(symbol_kind_name(1) == "struct", true)
+    assert_eq(symbol_kind_name(2) == "enum", true)
+    assert_eq(symbol_kind_name(3) == "trait", true)
+    assert_eq(symbol_kind_name(4) == "const", true)
+    assert_eq(symbol_kind_name(99) == "unknown", true)
 }
 test "validate config catches empty output_dir" {
     var cfg = create_doc_config()
     cfg.output_dir = ""
     const err = validate_doc_config(&cfg)
-    assert_eq(str_eq(err, ""), false)
+    assert_eq(err == "", false)
     assert_eq(contains_substr(err, "output_dir"), true)
 }
 test "count documented vs undocumented" {

@@ -7,10 +7,9 @@
 // thread runtime. Actual OS thread creation (pthread_create, CreateThread)
 // is deferred to FFI calls marked with TODO(m5) comments.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures: thread entry points use function pointer (u64)
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false / not keyword
+//   - No ! negation: not use / not keyword
 //   - String comparison via str_eq()
 //   - ASCII-only comments
 
@@ -339,7 +338,7 @@ pub fn new_thread_group(name: string, max_threads: u64) ThreadGroup {
 // group is inactive, at capacity, or the handle is detached.
 // Detached threads cannot be added to a group (DEC-118 scoped-thread model).
 pub fn thread_group_add(group: &mut ThreadGroup, handle: ThreadHandle) u64 {
-    if group.is_active == false {
+    if not group.is_active {
         return INVALID_THREAD_INDEX
     }
     // Reject detached threads -- scoped groups must track all children
@@ -498,7 +497,7 @@ pub fn validate_stack_size(size: u64) bool {
 pub fn validate_thread_config(config: &ThreadConfig) bool {
     // Stack size of 0 means "use platform default" -- that is valid.
     if config.stack_size != 0 {
-        if validate_stack_size(config.stack_size) == false {
+        if not validate_stack_size(config.stack_size) {
             return false
         }
     }

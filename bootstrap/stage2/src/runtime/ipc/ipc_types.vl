@@ -1,7 +1,5 @@
 // runtime/ipc/ipc_types.vl -- IPC type system and shared memory (DEC-121).
 // Compile-time IPC model: types, shared memory regions, channels, platform mappings.
-// velac1 subset: no !, no as, no index assign, str_eq() for strings.
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -130,7 +128,7 @@ pub fn shared_memory_validate(region: &mut SharedMemoryRegion) IpcError {
 }
 
 pub fn shared_memory_map(region: &mut SharedMemoryRegion) IpcError {
-    if region.validated == false {
+    if not region.validated {
         return IpcError.InvalidArgument
     }
     const max_maps = region.config.max_readers + region.config.max_writers
@@ -143,7 +141,7 @@ pub fn shared_memory_map(region: &mut SharedMemoryRegion) IpcError {
 }
 
 pub fn shared_memory_unmap(region: &mut SharedMemoryRegion) IpcError {
-    if region.is_mapped == false {
+    if not region.is_mapped {
         return IpcError.NotFound
     }
     if region.write_locked {
@@ -157,7 +155,7 @@ pub fn shared_memory_unmap(region: &mut SharedMemoryRegion) IpcError {
 }
 
 pub fn shared_memory_lock_write(region: &mut SharedMemoryRegion) IpcError {
-    if region.is_mapped == false {
+    if not region.is_mapped {
         return IpcError.NotFound
     }
     if region.write_locked {
@@ -172,7 +170,7 @@ pub fn shared_memory_lock_write(region: &mut SharedMemoryRegion) IpcError {
 }
 
 pub fn shared_memory_unlock_write(region: &mut SharedMemoryRegion) IpcError {
-    if region.write_locked == false {
+    if not region.write_locked {
         return IpcError.NotFound
     }
     region.write_locked = false
@@ -180,7 +178,7 @@ pub fn shared_memory_unlock_write(region: &mut SharedMemoryRegion) IpcError {
 }
 
 pub fn shared_memory_region_status(region: &SharedMemoryRegion) string {
-    if region.is_mapped == false {
+    if not region.is_mapped {
         return "unmapped"
     }
     if region.write_locked {
@@ -293,7 +291,7 @@ pub fn ipc_endpoint_connect(ep: &mut IpcEndpoint) IpcError {
 }
 
 pub fn ipc_endpoint_disconnect(ep: &mut IpcEndpoint) IpcError {
-    if ep.is_connected == false {
+    if not ep.is_connected {
         return IpcError.ConnectionClosed
     }
     ep.is_connected = false
@@ -301,7 +299,7 @@ pub fn ipc_endpoint_disconnect(ep: &mut IpcEndpoint) IpcError {
 }
 
 pub fn ipc_endpoint_status(ep: &IpcEndpoint) string {
-    if ep.is_connected == false {
+    if not ep.is_connected {
         return "disconnected"
     }
     if ep.is_sender {
@@ -376,8 +374,8 @@ pub fn ipc_platform_supported(kind: IpcChannelKind, platform: string) bool {
     const len = table.mappings.len()
     for i < len {
         const m = table.mappings[i]
-        if str_eq(m.platform, platform) {
-            if str_eq(ipc_channel_kind_name(m.channel_kind), kind_name) {
+        if m.platform == platform {
+            if ipc_channel_kind_name(m.channel_kind) == kind_name {
                 return m.supported
             }
         }
@@ -390,12 +388,12 @@ pub fn ipc_platform_supported(kind: IpcChannelKind, platform: string) bool {
 
 test "shared_memory_defaults" {
     const cfg = shared_memory_config_default()
-    assert_eq(str_eq(cfg.name, "unnamed_shm"), true)
+    assert_eq(cfg.name == "unnamed_shm", true)
     assert_eq(cfg.size_bytes, 4096)
     assert_eq(cfg.arena_backed, false)
     assert_eq(cfg.max_readers, 8)
     assert_eq(cfg.max_writers, 1)
-    assert_eq(str_eq(shared_memory_mode_name(cfg.mode), "read_write"), true)
+    assert_eq(shared_memory_mode_name(cfg.mode) == "read_write", true)
 }
 
 test "shared_memory_validate_zero_size" {
@@ -409,7 +407,7 @@ test "shared_memory_validate_zero_size" {
     }
     var region = shared_memory_region_new(zero_cfg, 1)
     const err = shared_memory_validate(&mut region)
-    assert_eq(str_eq(ipc_error_name(err), "invalid_argument"), true)
+    assert_eq(ipc_error_name(err) == "invalid_argument", true)
     assert_eq(region.validated, false)
 }
 
@@ -417,18 +415,18 @@ test "shared_memory_map_unmap" {
     const cfg = shared_memory_config_default()
     var region = shared_memory_region_new(cfg, 10)
     const v = shared_memory_validate(&mut region)
-    assert_eq(str_eq(ipc_error_name(v), "none"), true)
+    assert_eq(ipc_error_name(v) == "none", true)
     assert_eq(region.validated, true)
     const e1 = shared_memory_map(&mut region)
-    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(ipc_error_name(e1) == "none", true)
     assert_eq(region.is_mapped, true)
     assert_eq(region.ref_count, 1)
-    assert_eq(str_eq(shared_memory_region_status(&region), "mapped"), true)
+    assert_eq(shared_memory_region_status(&region) == "mapped", true)
     const e2 = shared_memory_unmap(&mut region)
-    assert_eq(str_eq(ipc_error_name(e2), "none"), true)
+    assert_eq(ipc_error_name(e2) == "none", true)
     assert_eq(region.is_mapped, false)
     assert_eq(region.ref_count, 0)
-    assert_eq(str_eq(shared_memory_region_status(&region), "unmapped"), true)
+    assert_eq(shared_memory_region_status(&region) == "unmapped", true)
 }
 
 test "shared_memory_double_map" {
@@ -438,7 +436,7 @@ test "shared_memory_double_map" {
     shared_memory_map(&mut region)
     assert_eq(region.ref_count, 1)
     const e2 = shared_memory_map(&mut region)
-    assert_eq(str_eq(ipc_error_name(e2), "none"), true)
+    assert_eq(ipc_error_name(e2) == "none", true)
     assert_eq(region.ref_count, 2)
 }
 
@@ -448,44 +446,44 @@ test "shared_memory_write_lock" {
     shared_memory_validate(&mut region)
     shared_memory_map(&mut region)
     const e1 = shared_memory_lock_write(&mut region)
-    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(ipc_error_name(e1) == "none", true)
     assert_eq(region.write_locked, true)
-    assert_eq(str_eq(shared_memory_region_status(&region), "mapped_locked"), true)
+    assert_eq(shared_memory_region_status(&region) == "mapped_locked", true)
     const e2 = shared_memory_lock_write(&mut region)
-    assert_eq(str_eq(ipc_error_name(e2), "already_exists"), true)
+    assert_eq(ipc_error_name(e2) == "already_exists", true)
     const e3 = shared_memory_unlock_write(&mut region)
-    assert_eq(str_eq(ipc_error_name(e3), "none"), true)
+    assert_eq(ipc_error_name(e3) == "none", true)
     assert_eq(region.write_locked, false)
-    assert_eq(str_eq(shared_memory_region_status(&region), "mapped"), true)
+    assert_eq(shared_memory_region_status(&region) == "mapped", true)
 }
 
 test "ipc_channel_default_shared_memory" {
     const cfg = ipc_channel_config_default(IpcChannelKind.SharedMemory)
-    assert_eq(str_eq(cfg.name, "unnamed_channel"), true)
+    assert_eq(cfg.name == "unnamed_channel", true)
     assert_eq(cfg.buffer_size, 65536)
     assert_eq(cfg.max_message_size, 65536)
     assert_eq(cfg.blocking, true)
     assert_eq(cfg.timeout_ms, 5000)
     assert_eq(cfg.bidirectional, true)
-    assert_eq(str_eq(ipc_channel_kind_name(cfg.kind), "shared_memory"), true)
+    assert_eq(ipc_channel_kind_name(cfg.kind) == "shared_memory", true)
 }
 
 test "ipc_endpoint_connect_disconnect" {
     const cfg = ipc_channel_config_default(IpcChannelKind.UnixSocket)
     var ep = ipc_endpoint_new(cfg, 1, true)
     assert_eq(ep.is_connected, false)
-    assert_eq(str_eq(ipc_endpoint_status(&ep), "disconnected"), true)
+    assert_eq(ipc_endpoint_status(&ep) == "disconnected", true)
     const e1 = ipc_endpoint_connect(&mut ep)
-    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(ipc_error_name(e1) == "none", true)
     assert_eq(ep.is_connected, true)
-    assert_eq(str_eq(ipc_endpoint_status(&ep), "connected_sender"), true)
+    assert_eq(ipc_endpoint_status(&ep) == "connected_sender", true)
     const e2 = ipc_endpoint_connect(&mut ep)
-    assert_eq(str_eq(ipc_error_name(e2), "already_exists"), true)
+    assert_eq(ipc_error_name(e2) == "already_exists", true)
     const e3 = ipc_endpoint_disconnect(&mut ep)
-    assert_eq(str_eq(ipc_error_name(e3), "none"), true)
+    assert_eq(ipc_error_name(e3) == "none", true)
     assert_eq(ep.is_connected, false)
     const e4 = ipc_endpoint_disconnect(&mut ep)
-    assert_eq(str_eq(ipc_error_name(e4), "connection_closed"), true)
+    assert_eq(ipc_error_name(e4) == "connection_closed", true)
     assert_eq(ipc_error_is_fatal(IpcError.ConnectionClosed), true)
 }
 
@@ -510,17 +508,17 @@ test "shared_memory_validate_readonly_writers" {
     cfg.mode = SharedMemoryMode.ReadOnly
     var region = shared_memory_region_new(cfg, 50)
     const err = shared_memory_validate(&mut region)
-    assert_eq(str_eq(ipc_error_name(err), "invalid_argument"), true)
+    assert_eq(ipc_error_name(err) == "invalid_argument", true)
 }
 
 test "shared_memory_revalidation_clears_flag" {
     var cfg = shared_memory_config_default()
     var region = shared_memory_region_new(cfg, 60)
     const e1 = shared_memory_validate(&mut region)
-    assert_eq(str_eq(ipc_error_name(e1), "none"), true)
+    assert_eq(ipc_error_name(e1) == "none", true)
     assert_eq(region.validated, true)
     region.config.size_bytes = 0
     const e2 = shared_memory_validate(&mut region)
-    assert_eq(str_eq(ipc_error_name(e2), "invalid_argument"), true)
+    assert_eq(ipc_error_name(e2) == "invalid_argument", true)
     assert_eq(region.validated, false)
 }

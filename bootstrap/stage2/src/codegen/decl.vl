@@ -10,7 +10,6 @@ use ast {
     Param, FieldDecl, VariantDecl, TypeExpr, RefTypeExpr, Block,
     ModuleConst, ModuleVar,
 }
-use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -45,7 +44,6 @@ fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 
 // Linkage constants
-// P-LIVE-011: module-level const i64 → 0; inline linkage values
 // LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
 
 // ============================================================
@@ -79,13 +77,10 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     const ret_ty = ctx.ty_i64
 
     // Build parameter type array on stack (max 32 params for now)
-    // P-LIVE-012: copy list local to avoid ref-chain access issues
     const params = d.params
-    // P-LIVE-013: struct field reads lose List type; .len() would call strlen
     const param_count = List.len(params)
     var param_types = List<u64>.new()
     for pi in 0..param_count {
-        // P-LIVE-013: List.__index returns untyped i64; field access is no-op
         const param_i = params[pi]
         const pt = ctx.resolve_type_expr(Param.__field_get_type_expr(param_i))
         param_types.push(pt)
@@ -103,12 +98,12 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // Mangle method name: Type.method when inside an impl block
     var fn_name = d.name
-    if str_eq(ctx.current_impl_type, "") == false {
+    if ctx.current_impl_type != "" {
         fn_name = vela_str_concat3(ctx.current_impl_type, ".", d.name)
     }
 
     // Runtime ABI: rename main → __vela_user_main so entry.ll can wrap it
-    if str_eq(fn_name, "main") {
+    if fn_name == "main" {
         fn_name = "__vela_user_main"
     }
 
@@ -121,9 +116,9 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // Set linkage — main is always external, declarations must be external
     // Methods (inside impl/struct) use linkonce_odr for cross-module dedup
-    if d.is_pub or str_eq(d.name, "main") or (d.has_body == false) {
+    if d.is_pub or d.name == "main" or (not d.has_body) {
         LLVMSetLinkage(fn_val, 0)
-    } else if str_eq(ctx.current_impl_type, "") == false {
+    } else if ctx.current_impl_type != "" {
         LLVMSetLinkage(fn_val, 0)
     } else {
         LLVMSetLinkage(fn_val, 8)
@@ -155,7 +150,6 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     }
 
     // Codegen function body
-    // P-LIVE-012: copy body_block local to avoid ref-chain struct access issues
     const body = d.body_block
     const body_result = codegen_block(ctx, &body)
 
@@ -220,7 +214,6 @@ fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     const field_count = List.len(d.fields)
     ctx.register_struct_count(d.name, field_count)
     for fi in 0..field_count {
-        // P-LIVE-013: d.fields[fi] is untyped; use explicit field getter
         const fname = FieldDecl.__field_get_name(d.fields[fi])
         ctx.register_struct_field(d.name, fname, fi)
     }
@@ -311,11 +304,9 @@ pub fn pre_register_enum(ctx: &mut CodegenCtx, d: &EnumDecl) void {
 
 fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
     // Register enum variant tags so that EnumName.Variant resolves to an integer constant.
-    // P-LIVE-013: variants comes from struct field, use List.len explicitly
     const variants = d.variants
     const n = List.len(variants)
     for i in 0..n {
-        // P-LIVE-013: use explicit field getter on indexed value
         const vname = VariantDecl.__field_get_name(variants[i])
         const vtypes = VariantDecl.__field_get_types(variants[i])
         var payload_type = ""
@@ -362,7 +353,6 @@ fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
 fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
     // Set impl type so codegen_fn_decl mangles method names as Type.method
     ctx.current_impl_type = d.type_name
-    // P-LIVE-012: copy list local to avoid ref-chain access issues
     const methods = d.methods
     for mi in 0..List.len(methods) {
         const method = methods[mi]
@@ -378,7 +368,6 @@ fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
 // Codegen a block. Returns the value of the last expression (or 0).
 pub fn codegen_block(ctx: &mut CodegenCtx, block: &Block) u64 {
     var last_val: u64 = 0
-    // P-LIVE-013: struct field reads lose List type; use List.len explicitly
     const stmts = block.stmts
     const stmt_count = List.len(stmts)
     for si in 0..stmt_count {
@@ -411,7 +400,6 @@ test "linkage constants" {
 
 fn codegen_module_const(ctx: &mut CodegenCtx, d: &ModuleConst) void {
     const global = LLVMAddGlobal(ctx.module, ctx.ty_i64, d.name)
-    // P-LIVE-011: LINKAGE_EXTERNAL=0 inlined (module-level const compiles to 0)
     LLVMSetLinkage(global, 0)
     LLVMSetGlobalConstant(global, 1)
     const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)

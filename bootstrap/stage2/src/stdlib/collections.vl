@@ -1,8 +1,6 @@
 // stdlib/collections.vl -- Arena-backed collection utilities.
 // Implements DEC-111. Provides StringSet, PriorityQueue, RingBuffer, and
-// collection statistics. velac1 subset: no !, no as, str_eq(). ASCII only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -56,7 +54,7 @@ pub struct CollectionStats {
 pub fn coll_simple_hash(s: string) i64 {
     var h: i64 = 5381
     for i in 0..s.len() {
-        const c = s.byte_at(i)
+        const c = s[i]
         h = h * 33 + c
     }
     if h < 0 {
@@ -91,7 +89,7 @@ pub fn coll_set_create() StringSet {
 fn coll_set_find_index(set: &StringSet, key: string) i64 {
     for i in 0..set.entries.len() {
         const entry = set.entries[i]
-        if str_eq(entry.key, key) {
+        if entry.key == key {
             return i
         }
     }
@@ -306,7 +304,7 @@ test "coll_default_config has sensible defaults" {
 test "coll_set_create returns empty set" {
     const s = coll_set_create()
     assert_eq(coll_set_count(s), 0)
-    assert(coll_set_has(s, "anything") == false)
+    assert(not coll_set_has(s, "anything"))
 }
 
 test "coll_set_add and coll_set_has" {
@@ -314,11 +312,11 @@ test "coll_set_add and coll_set_has" {
     const added = coll_set_add(&mut s, "alpha")
     assert(added)
     assert(coll_set_has(s, "alpha"))
-    assert(coll_set_has(s, "beta") == false)
+    assert(not coll_set_has(s, "beta"))
     assert_eq(coll_set_count(s), 1)
     // Adding duplicate returns false
     const dup = coll_set_add(&mut s, "alpha")
-    assert(dup == false)
+    assert(not dup)
     assert_eq(coll_set_count(s), 1)
 }
 
@@ -331,7 +329,7 @@ test "coll_set_add multiple keys" {
     assert(coll_set_has(s, "one"))
     assert(coll_set_has(s, "two"))
     assert(coll_set_has(s, "three"))
-    assert(coll_set_has(s, "four") == false)
+    assert(not coll_set_has(s, "four"))
 }
 
 test "coll_set_remove existing and missing keys" {
@@ -343,19 +341,19 @@ test "coll_set_remove existing and missing keys" {
     const removed = coll_set_remove(&mut s, "y")
     assert(removed)
     assert_eq(coll_set_count(s), 2)
-    assert(coll_set_has(s, "y") == false)
+    assert(not coll_set_has(s, "y"))
     assert(coll_set_has(s, "x"))
     assert(coll_set_has(s, "z"))
     // Remove missing key returns false
     const missing = coll_set_remove(&mut s, "nope")
-    assert(missing == false)
+    assert(not missing)
     assert_eq(coll_set_count(s), 2)
 }
 
 test "coll_queue_create returns empty queue" {
     const q = coll_queue_create()
     assert_eq(coll_queue_count(q), 0)
-    assert(str_eq(coll_queue_peek(q), ""))
+    assert(coll_queue_peek(q) == "")
 }
 
 test "coll_queue_push and coll_queue_peek" {
@@ -364,7 +362,7 @@ test "coll_queue_push and coll_queue_peek" {
     coll_queue_push(&mut q, "high", 10)
     coll_queue_push(&mut q, "mid", 5)
     assert_eq(coll_queue_count(q), 3)
-    assert(str_eq(coll_queue_peek(q), "high"))
+    assert(coll_queue_peek(q) == "high")
 }
 
 test "coll_queue_pop removes highest priority" {
@@ -373,26 +371,26 @@ test "coll_queue_pop removes highest priority" {
     coll_queue_push(&mut q, "a", 1)
     coll_queue_push(&mut q, "b", 2)
     const first = coll_queue_pop(&mut q)
-    assert(str_eq(first, "c"))
+    assert(first == "c")
     assert_eq(coll_queue_count(q), 2)
     const second = coll_queue_pop(&mut q)
-    assert(str_eq(second, "b"))
+    assert(second == "b")
     assert_eq(coll_queue_count(q), 1)
     const third = coll_queue_pop(&mut q)
-    assert(str_eq(third, "a"))
+    assert(third == "a")
     assert_eq(coll_queue_count(q), 0)
 }
 
 test "coll_queue_pop from empty returns empty string" {
     var q = coll_queue_create()
     const val = coll_queue_pop(&mut q)
-    assert(str_eq(val, ""))
+    assert(val == "")
 }
 
 test "coll_ring_create initializes correctly" {
     const rb = coll_ring_create(4)
     assert_eq(coll_ring_count(rb), 0)
-    assert(coll_ring_full(rb) == false)
+    assert(not coll_ring_full(rb))
 }
 
 test "coll_ring_push and coll_ring_pop FIFO order" {
@@ -402,11 +400,11 @@ test "coll_ring_push and coll_ring_pop FIFO order" {
     coll_ring_push(&mut rb, "third")
     assert_eq(coll_ring_count(rb), 3)
     const v1 = coll_ring_pop(&mut rb)
-    assert(str_eq(v1, "first"))
+    assert(v1 == "first")
     const v2 = coll_ring_pop(&mut rb)
-    assert(str_eq(v2, "second"))
+    assert(v2 == "second")
     const v3 = coll_ring_pop(&mut rb)
-    assert(str_eq(v3, "third"))
+    assert(v3 == "third")
     assert_eq(coll_ring_count(rb), 0)
 }
 
@@ -418,14 +416,14 @@ test "coll_ring_full rejects when at capacity" {
     assert(ok2)
     assert(coll_ring_full(rb))
     const ok3 = coll_ring_push(&mut rb, "c")
-    assert(ok3 == false)
+    assert(not ok3)
     assert_eq(coll_ring_count(rb), 2)
 }
 
 test "coll_ring_pop from empty returns empty string" {
     var rb = coll_ring_create(3)
     const val = coll_ring_pop(&mut rb)
-    assert(str_eq(val, ""))
+    assert(val == "")
     assert_eq(coll_ring_count(rb), 0)
 }
 
@@ -435,5 +433,5 @@ test "coll_stats_create and coll_format_stats_text" {
     assert_eq(stats.total_elements, 0)
     assert_eq(stats.total_bytes, 0)
     const text = coll_format_stats_text(stats)
-    assert(str_eq(text, "collections=0 elements=0 bytes=0"))
+    assert(text == "collections=0 elements=0 bytes=0")
 }

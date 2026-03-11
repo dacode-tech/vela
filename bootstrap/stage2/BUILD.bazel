@@ -26,14 +26,12 @@ vela_library(
         exclude = ["seed/main.vl"],
     ) + ["seed/main.vl"],
     compiler = "//bootstrap/stage1:velac1",
-    tags = ["manual"],
 )
 
 vela_inject_declarations(
     name = "seed_injected",
     srcs = [":seed_ll"],
     runtime = [":runtime_ll"],
-    tags = ["manual"],
 )
 
 vela_ll_binary(
@@ -41,13 +39,12 @@ vela_ll_binary(
     srcs = [":seed_injected"],
     linker_flags = ["-lc"],
     llvm_libs = ["core", "target", "analysis"],
-    tags = ["manual"],
     visibility = ["//visibility:public"],
 )
 
 # ============================================================
-# Production compiler: velac1 compiles src/ → velac2
-# After S2.2 rewrite: change compiler to ":velac2_seed"
+# Production compiler: velac2_seed compiles src/ → velac2
+# src/ uses idiomatic Vela (not, ==, [i]) — requires velac2+ compiler
 # ============================================================
 
 vela_library(
@@ -56,7 +53,7 @@ vela_library(
         ["src/**/*.vl"],
         exclude = ["src/main.vl"],
     ) + ["src/main.vl"],
-    compiler = "//bootstrap/stage1:velac1",
+    compiler = ":velac2_seed",
 )
 
 # ============================================================

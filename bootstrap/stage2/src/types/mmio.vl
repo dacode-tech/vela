@@ -51,7 +51,7 @@ fn starts_with_underscore(name: string) bool {
     if name.len() == 0 {
         return false
     }
-    return name.byte_at(0) == 95
+    return name[0] == 95
 }
 pub fn make_mask(high: i64, low: i64) i64 {
     const width = high - low + 1
@@ -122,7 +122,7 @@ pub fn bitfield_field_count(def: &BitfieldDef) i64 {
 
 pub fn bitfield_find_field(def: &BitfieldDef, name: string) i64 {
     for i in 0..def.fields.len() {
-        if str_eq(def.fields[i].name, name) {
+        if def.fields[i].name == name {
             return i
         }
     }
@@ -284,7 +284,7 @@ pub fn validate_modify_op(op: &ModifyOp, bitfield: &BitfieldDef, access_mode: Re
         const assign = op.field_assignments[i]
         var k: i64 = 0
         for k < i {
-            if str_eq(op.field_assignments[k].field_name, assign.field_name) {
+            if op.field_assignments[k].field_name == assign.field_name {
                 return "modify '{op.register_name}': duplicate field '{assign.field_name}'"
             }
             k = k + 1

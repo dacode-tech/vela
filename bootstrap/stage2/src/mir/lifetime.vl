@@ -208,9 +208,9 @@ fn place_scope(p: &PlaceMirOp, scope_of: &List<u64>, n: u64) u64 {
 // Heuristic: detect arena locals by name convention
 // TODO(stage2): Use proper type-based detection
 fn is_arena_type(name: string) bool {
-    if str_eq(name, "arena") { return true }
-    if str_eq(name, "scratch") { return true }
-    if str_eq(name, "temp_arena") { return true }
+    if name == "arena" { return true }
+    if name == "scratch" { return true }
+    if name == "temp_arena" { return true }
     return false
 }
 

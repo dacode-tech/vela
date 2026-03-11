@@ -2,7 +2,6 @@
 // Implements DEC-122: boot-to-main lifecycle, memory layout, and arch configs
 // for ARM Cortex-M, Cortex-A53, RISC-V, and AVR targets.
 // Boot phases: register-only -> stack -> memory -> runtime -> application
-// velac1 subset constraints: no closures, no !, no as, str_eq() for strings.
 
 pub enum BootPhase {
     PhaseRegisterOnly
@@ -117,7 +116,7 @@ pub fn new_bare_metal_config() BareMetalConfig {
     }
 }
 pub fn config_for_arch(arch_name_str: string) BareMetalConfig {
-    if str_eq(arch_name_str, "cortex_m0") {
+    if arch_name_str == "cortex_m0" {
         return BareMetalConfig{
             arch: BareMetalArch.BareArchCortexM0,
             clock_hz: 48000000,
@@ -136,10 +135,10 @@ pub fn config_for_arch(arch_name_str: string) BareMetalConfig {
             num_regions: 3
         }
     }
-    if str_eq(arch_name_str, "cortex_m4") {
+    if arch_name_str == "cortex_m4" {
         return new_bare_metal_config()
     }
-    if str_eq(arch_name_str, "cortex_m7") {
+    if arch_name_str == "cortex_m7" {
         return BareMetalConfig{
             arch: BareMetalArch.BareArchCortexM7,
             clock_hz: 216000000,
@@ -158,7 +157,7 @@ pub fn config_for_arch(arch_name_str: string) BareMetalConfig {
             num_regions: 6
         }
     }
-    if str_eq(arch_name_str, "cortex_a53") {
+    if arch_name_str == "cortex_a53" {
         return BareMetalConfig{
             arch: BareMetalArch.BareArchCortexA53,
             clock_hz: 1200000000,
@@ -177,7 +176,7 @@ pub fn config_for_arch(arch_name_str: string) BareMetalConfig {
             num_regions: 4
         }
     }
-    if str_eq(arch_name_str, "riscv32") {
+    if arch_name_str == "riscv32" {
         return BareMetalConfig{
             arch: BareMetalArch.BareArchRiscv32,
             clock_hz: 100000000,
@@ -196,7 +195,7 @@ pub fn config_for_arch(arch_name_str: string) BareMetalConfig {
             num_regions: 3
         }
     }
-    if str_eq(arch_name_str, "riscv64") {
+    if arch_name_str == "riscv64" {
         return BareMetalConfig{
             arch: BareMetalArch.BareArchRiscv64,
             clock_hz: 1000000000,
@@ -215,7 +214,7 @@ pub fn config_for_arch(arch_name_str: string) BareMetalConfig {
             num_regions: 3
         }
     }
-    if str_eq(arch_name_str, "avr") {
+    if arch_name_str == "avr" {
         return BareMetalConfig{
             arch: BareMetalArch.BareArchAvr,
             clock_hz: 16000000,
@@ -252,12 +251,12 @@ pub fn validate_bare_config(config: BareMetalConfig) string {
         return "heap exceeds SRAM range"
     }
     const name = arch_name(config.arch)
-    if str_eq(name, "avr") {
+    if name == "avr" {
         if config.has_fpu == true {
             return "AVR does not support FPU"
         }
     }
-    if str_eq(name, "cortex_m0") {
+    if name == "cortex_m0" {
         if config.has_fpu == true {
             return "Cortex-M0 does not support FPU"
         }
@@ -286,20 +285,20 @@ pub fn boot_step_description(arch: BareMetalArch, step: i64) string {
     if step == 1 { return "Initialize stack pointer" }
     if step == 2 { return "Copy .data from flash and zero .bss" }
     const name = arch_name(arch)
-    if str_eq(name, "cortex_m7") {
+    if name == "cortex_m7" {
         if step == 3 { return "Enable FPU coprocessor" }
         if step == 4 { return "Enable I-cache and D-cache" }
         if step == 5 { return "Initialize allocator and timer" }
         if step == 6 { return "Call user main" }
         return "unknown step"
     }
-    if str_eq(name, "cortex_m4") {
+    if name == "cortex_m4" {
         if step == 3 { return "Enable FPU coprocessor" }
         if step == 4 { return "Initialize allocator and timer" }
         if step == 5 { return "Call user main" }
         return "unknown step"
     }
-    if str_eq(name, "cortex_a53") {
+    if name == "cortex_a53" {
         if step == 3 { return "Switch from EL2 to EL1" }
         if step == 4 { return "Configure MMU page tables" }
         if step == 5 { return "Enable FPU and NEON" }
@@ -307,13 +306,13 @@ pub fn boot_step_description(arch: BareMetalArch, step: i64) string {
         if step == 7 { return "Initialize allocator and call main" }
         return "unknown step"
     }
-    if str_eq(name, "riscv64") {
+    if name == "riscv64" {
         if step == 3 { return "Enable FPU in mstatus" }
         if step == 4 { return "Initialize allocator and timer" }
         if step == 5 { return "Call user main" }
         return "unknown step"
     }
-    if str_eq(name, "avr") {
+    if name == "avr" {
         if step == 3 { return "Initialize allocator and call main" }
         return "unknown step"
     }
@@ -381,40 +380,40 @@ pub fn max_isr_count(arch: BareMetalArch) i64 {
 
 test "config presets for each arch" {
     const m0 = config_for_arch("cortex_m0")
-    assert_eq(str_eq(arch_name(m0.arch), "cortex_m0"), true)
+    assert_eq(arch_name(m0.arch) == "cortex_m0", true)
     assert_eq(m0.sram_size, 32768)
     assert_eq(m0.has_fpu, false)
     assert_eq(m0.has_mpu, false)
     assert_eq(m0.clock_hz, 48000000)
     const m4 = config_for_arch("cortex_m4")
-    assert_eq(str_eq(arch_name(m4.arch), "cortex_m4"), true)
+    assert_eq(arch_name(m4.arch) == "cortex_m4", true)
     assert_eq(m4.sram_size, 131072)
     assert_eq(m4.has_fpu, true)
     assert_eq(m4.has_mpu, true)
     assert_eq(m4.has_cache, false)
     const m7 = config_for_arch("cortex_m7")
-    assert_eq(str_eq(arch_name(m7.arch), "cortex_m7"), true)
+    assert_eq(arch_name(m7.arch) == "cortex_m7", true)
     assert_eq(m7.sram_size, 524288)
     assert_eq(m7.has_fpu, true)
     assert_eq(m7.has_cache, true)
     assert_eq(m7.num_regions, 6)
     const a53 = config_for_arch("cortex_a53")
-    assert_eq(str_eq(arch_name(a53.arch), "cortex_a53"), true)
+    assert_eq(arch_name(a53.arch) == "cortex_a53", true)
     assert_eq(a53.sram_size, 1048576)
     assert_eq(a53.has_fpu, true)
     assert_eq(a53.has_cache, true)
     assert_eq(a53.clock_hz, 1200000000)
     const rv32 = config_for_arch("riscv32")
-    assert_eq(str_eq(arch_name(rv32.arch), "riscv32"), true)
+    assert_eq(arch_name(rv32.arch) == "riscv32", true)
     assert_eq(rv32.sram_size, 65536)
     assert_eq(rv32.has_fpu, false)
     assert_eq(rv32.has_mpu, false)
     const rv64 = config_for_arch("riscv64")
-    assert_eq(str_eq(arch_name(rv64.arch), "riscv64"), true)
+    assert_eq(arch_name(rv64.arch) == "riscv64", true)
     assert_eq(rv64.sram_size, 262144)
     assert_eq(rv64.has_fpu, true)
     const avr = config_for_arch("avr")
-    assert_eq(str_eq(arch_name(avr.arch), "avr"), true)
+    assert_eq(arch_name(avr.arch) == "avr", true)
     assert_eq(avr.sram_size, 2048)
     assert_eq(avr.has_fpu, false)
     assert_eq(avr.has_mpu, false)
@@ -422,7 +421,7 @@ test "config presets for each arch" {
 }
 test "default config is cortex_m4" {
     const cfg = new_bare_metal_config()
-    assert_eq(str_eq(arch_name(cfg.arch), "cortex_m4"), true)
+    assert_eq(arch_name(cfg.arch) == "cortex_m4", true)
     assert_eq(cfg.sram_size, 131072)
     assert_eq(cfg.has_fpu, true)
     assert_eq(cfg.has_dma, true)
@@ -430,32 +429,32 @@ test "default config is cortex_m4" {
 test "validation catches stack outside SRAM" {
     var cfg = new_bare_metal_config()
     cfg.stack_top = 100
-    assert_eq(str_eq(validate_bare_config(cfg), "stack_top is below sram_base"), true)
+    assert_eq(validate_bare_config(cfg) == "stack_top is below sram_base", true)
 }
 test "validation catches heap overflow" {
     var cfg = new_bare_metal_config()
     cfg.heap_base = cfg.sram_base
     cfg.heap_size = cfg.sram_size + 1
-    assert_eq(str_eq(validate_bare_config(cfg), "heap exceeds SRAM range"), true)
+    assert_eq(validate_bare_config(cfg) == "heap exceeds SRAM range", true)
 }
 test "validation catches avr with fpu" {
     var cfg = config_for_arch("avr")
     cfg.has_fpu = true
-    assert_eq(str_eq(validate_bare_config(cfg), "AVR does not support FPU"), true)
+    assert_eq(validate_bare_config(cfg) == "AVR does not support FPU", true)
 }
 test "validation catches m0 with fpu" {
     var cfg = config_for_arch("cortex_m0")
     cfg.has_fpu = true
-    assert_eq(str_eq(validate_bare_config(cfg), "Cortex-M0 does not support FPU"), true)
+    assert_eq(validate_bare_config(cfg) == "Cortex-M0 does not support FPU", true)
 }
 test "all preset configs pass validation" {
-    assert_eq(str_eq(validate_bare_config(config_for_arch("cortex_m0")), ""), true)
-    assert_eq(str_eq(validate_bare_config(config_for_arch("cortex_m4")), ""), true)
-    assert_eq(str_eq(validate_bare_config(config_for_arch("cortex_m7")), ""), true)
-    assert_eq(str_eq(validate_bare_config(config_for_arch("cortex_a53")), ""), true)
-    assert_eq(str_eq(validate_bare_config(config_for_arch("riscv32")), ""), true)
-    assert_eq(str_eq(validate_bare_config(config_for_arch("riscv64")), ""), true)
-    assert_eq(str_eq(validate_bare_config(config_for_arch("avr")), ""), true)
+    assert_eq(validate_bare_config(config_for_arch("cortex_m0")) == "", true)
+    assert_eq(validate_bare_config(config_for_arch("cortex_m4")) == "", true)
+    assert_eq(validate_bare_config(config_for_arch("cortex_m7")) == "", true)
+    assert_eq(validate_bare_config(config_for_arch("cortex_a53")) == "", true)
+    assert_eq(validate_bare_config(config_for_arch("riscv32")) == "", true)
+    assert_eq(validate_bare_config(config_for_arch("riscv64")) == "", true)
+    assert_eq(validate_bare_config(config_for_arch("avr")) == "", true)
 }
 test "boot sequence step counts per arch" {
     assert_eq(boot_sequence_for_arch(BareMetalArch.BareArchCortexM0), 5)
@@ -504,27 +503,27 @@ test "isr counts m0 32 m4 240 a53 1024 rv32 256" {
 }
 
 test "phase and region and arch names" {
-    assert_eq(str_eq(phase_name(BootPhase.PhaseRegisterOnly), "register_only"), true)
-    assert_eq(str_eq(phase_name(BootPhase.PhaseStackReady), "stack_ready"), true)
-    assert_eq(str_eq(phase_name(BootPhase.PhaseMemoryReady), "memory_ready"), true)
-    assert_eq(str_eq(phase_name(BootPhase.PhaseRuntimeReady), "runtime_ready"), true)
-    assert_eq(str_eq(phase_name(BootPhase.PhaseAppRunning), "app_running"), true)
-    assert_eq(str_eq(region_kind_name(MemoryRegionKind.RegionFlash), "flash"), true)
-    assert_eq(str_eq(region_kind_name(MemoryRegionKind.RegionSram), "sram"), true)
-    assert_eq(str_eq(region_kind_name(MemoryRegionKind.RegionPeripheral), "peripheral"), true)
-    assert_eq(str_eq(region_kind_name(MemoryRegionKind.RegionDtcm), "dtcm"), true)
-    assert_eq(str_eq(region_kind_name(MemoryRegionKind.RegionItcm), "itcm"), true)
-    assert_eq(str_eq(arch_name(BareMetalArch.BareArchCortexM0), "cortex_m0"), true)
-    assert_eq(str_eq(arch_name(BareMetalArch.BareArchCortexA53), "cortex_a53"), true)
-    assert_eq(str_eq(arch_name(BareMetalArch.BareArchRiscv64), "riscv64"), true)
-    assert_eq(str_eq(arch_name(BareMetalArch.BareArchAvr), "avr"), true)
+    assert_eq(phase_name(BootPhase.PhaseRegisterOnly) == "register_only", true)
+    assert_eq(phase_name(BootPhase.PhaseStackReady) == "stack_ready", true)
+    assert_eq(phase_name(BootPhase.PhaseMemoryReady) == "memory_ready", true)
+    assert_eq(phase_name(BootPhase.PhaseRuntimeReady) == "runtime_ready", true)
+    assert_eq(phase_name(BootPhase.PhaseAppRunning) == "app_running", true)
+    assert_eq(region_kind_name(MemoryRegionKind.RegionFlash) == "flash", true)
+    assert_eq(region_kind_name(MemoryRegionKind.RegionSram) == "sram", true)
+    assert_eq(region_kind_name(MemoryRegionKind.RegionPeripheral) == "peripheral", true)
+    assert_eq(region_kind_name(MemoryRegionKind.RegionDtcm) == "dtcm", true)
+    assert_eq(region_kind_name(MemoryRegionKind.RegionItcm) == "itcm", true)
+    assert_eq(arch_name(BareMetalArch.BareArchCortexM0) == "cortex_m0", true)
+    assert_eq(arch_name(BareMetalArch.BareArchCortexA53) == "cortex_a53", true)
+    assert_eq(arch_name(BareMetalArch.BareArchRiscv64) == "riscv64", true)
+    assert_eq(arch_name(BareMetalArch.BareArchAvr) == "avr", true)
 }
 
 test "boot step descriptions common steps" {
     const d0 = boot_step_description(BareMetalArch.BareArchCortexM0, 0)
-    assert_eq(str_eq(d0, "Disable interrupts and set processor mode"), true)
+    assert_eq(d0 == "Disable interrupts and set processor mode", true)
     const d1 = boot_step_description(BareMetalArch.BareArchRiscv32, 1)
-    assert_eq(str_eq(d1, "Initialize stack pointer"), true)
+    assert_eq(d1 == "Initialize stack pointer", true)
     const d2 = boot_step_description(BareMetalArch.BareArchAvr, 2)
-    assert_eq(str_eq(d2, "Copy .data from flash and zero .bss"), true)
+    assert_eq(d2 == "Copy .data from flash and zero .bss", true)
 }

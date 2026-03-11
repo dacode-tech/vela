@@ -4,7 +4,6 @@
 
 // -- BootCapability: hardware capabilities acquired during boot --
 
-use types { str_eq }
 pub enum BootCapability {
     CapStack
     CapMemInit
@@ -55,7 +54,7 @@ fn list_has_i32(list: &List<i32>, val: i32) bool {
 }
 fn all_caps_available(requires: &List<i32>, available: &List<i32>) bool {
     for idx in 0..requires.len() {
-        if list_has_i32(available, requires[idx]) == false { return false }
+        if not list_has_i32(available, requires[idx]) { return false }
     }
     return true
 }
@@ -94,12 +93,12 @@ pub fn new_boot_fn(name: string) BootFunctionDef {
     }
 }
 pub fn boot_fn_add_requires(def: &mut BootFunctionDef, cap_id: i32) void {
-    if list_has_i32(&def.requires_caps, cap_id) == false {
+    if not list_has_i32(&def.requires_caps, cap_id) {
         def.requires_caps.push(cap_id)
     }
 }
 pub fn boot_fn_add_provides(def: &mut BootFunctionDef, cap_id: i32) void {
-    if list_has_i32(&def.provides_caps, cap_id) == false {
+    if not list_has_i32(&def.provides_caps, cap_id) {
         def.provides_caps.push(cap_id)
     }
 }
@@ -107,15 +106,15 @@ pub fn boot_fn_add_provides(def: &mut BootFunctionDef, cap_id: i32) void {
 // -- Boot function validation --
 
 pub fn validate_boot_function(def: &BootFunctionDef) string {
-    if str_eq(def.name, "") { return "boot function must have a name" }
+    if def.name == "" { return "boot function must have a name" }
     if def.is_entry { if def.requires_caps.len() > 0 { return "entry function must not require capabilities" } }
-    if def.is_naked { if str_eq(def.link_section, "") { return "naked function must specify a link section" } }
+    if def.is_naked { if def.link_section == "" { return "naked function must specify a link section" } }
     if def.startup_priority < 0 { return "startup_priority must be non-negative" }
-    if str_eq(def.architecture, "") { return "boot function must specify architecture" }
-    if def.is_entry == false {
+    if def.architecture == "" { return "boot function must specify architecture" }
+    if not def.is_entry {
         for p in 0..def.provides_caps.len() {
             const imp = get_implicit_requires(def.provides_caps[p])
-            if all_caps_available(&imp, &def.requires_caps) == false { return "provider missing implicit requires" }
+            if not all_caps_available(&imp, &def.requires_caps) { return "provider missing implicit requires" }
         }
     }
     return ""
@@ -138,11 +137,11 @@ pub fn boot_seq_add(seq: &mut BootSequence, def: BootFunctionDef) void {
     seq.functions.push(def)
 }
 pub fn boot_seq_validate(seq: &BootSequence) string {
-    if str_eq(seq.entry_point, "") { return "boot sequence has no entry point" }
+    if seq.entry_point == "" { return "boot sequence has no entry point" }
     for idx in 0..seq.functions.len() {
         const func = seq.functions[idx]
         const err = validate_boot_function(&func)
-        if str_eq(err, "") == false { return err }
+        if err != "" { return err }
     }
     return validate_capability_chain(&seq.functions)
 }
@@ -155,10 +154,10 @@ fn cap_is_provided(funcs: &List<BootFunctionDef>, cap_id: i32) bool {
 fn diagnose_boot_failure(funcs: &List<BootFunctionDef>, order: &List<i32>) string {
     var ui: i32 = 0
     for u in 0..funcs.len() {
-        if list_has_i32(order, ui) == false {
+        if not list_has_i32(order, ui) {
             for r in 0..funcs[u].requires_caps.len() {
                 const rc = funcs[u].requires_caps[r]
-                if cap_is_provided(funcs, rc) == false {
+                if not cap_is_provided(funcs, rc) {
                     const cn = boot_cap_name(rc)
                     return "missing provider for capability {cn}"
                 }
@@ -185,13 +184,13 @@ pub fn check_unreachable_caps(funcs: &List<BootFunctionDef>) List<i32> {
         const func = funcs[idx]
         for p in 0..func.provides_caps.len() {
             const cap = func.provides_caps[p]
-            if list_has_i32(&provided, cap) == false { provided.push(cap) }
+            if not list_has_i32(&provided, cap) { provided.push(cap) }
         }
     }
     var missing = List<i32>.new()
     var c: i32 = 0
     for c < boot_cap_count() {
-        if list_has_i32(&provided, c) == false { missing.push(c) }
+        if not list_has_i32(&provided, c) { missing.push(c) }
         c = c + 1
     }
     return missing
@@ -212,7 +211,7 @@ pub fn compute_boot_order(funcs: &List<BootFunctionDef>) List<i32> {
         var best_prio: i32 = 999999
         var ci: i32 = 0
         for scan in 0..funcs.len() {
-            if visited[scan] == false {
+            if not visited[scan] {
                 const func = funcs[scan]
                 if all_caps_available(&func.requires_caps, &available) {
                     if func.startup_priority < best_prio {
@@ -233,7 +232,7 @@ pub fn compute_boot_order(funcs: &List<BootFunctionDef>) List<i32> {
                     const chosen = funcs[vscan]
                     for p in 0..chosen.provides_caps.len() {
                         const prov = chosen.provides_caps[p]
-                        if list_has_i32(&available, prov) == false {
+                        if not list_has_i32(&available, prov) {
                             available.push(prov)
                         }
                     }
@@ -249,7 +248,7 @@ pub fn compute_boot_order(funcs: &List<BootFunctionDef>) List<i32> {
 // -- LLVM attributes for entry/naked --
 
 pub fn entry_point_attributes(def: &BootFunctionDef) string {
-    if def.is_entry == false { return "" }
+    if not def.is_entry { return "" }
     const sec = boot_link_section(def)
     if def.is_naked {
         return "naked noreturn nounwind noinline section(\"{sec}\")"
@@ -260,7 +259,7 @@ pub fn naked_function_attributes() string {
     return "naked nounwind noinline"
 }
 pub fn boot_link_section(def: &BootFunctionDef) string {
-    if str_eq(def.link_section, "") { return ".text" }
+    if def.link_section == "" { return ".text" }
     return def.link_section
 }
 
@@ -301,7 +300,7 @@ pub fn validate_regions(layout: &MemoryLayout) string {
     for i in 0..layout.regions.len() {
         const a = layout.regions[i]
         if a.length <= 0 { return "memory region has non-positive length" }
-        if a.access_read == false {
+        if not a.access_read {
             if a.access_write == true { return "write-only memory region not allowed" }
         }
         var j_pos: i32 = 0
@@ -342,37 +341,37 @@ test "boot_cap_id and boot_cap_name" {
     assert_eq(boot_cap_id(BootCapability.CapCache), 3)
     assert_eq(boot_cap_id(BootCapability.CapInterrupts), 4)
     assert_eq(boot_cap_id(BootCapability.CapRuntime), 5)
-    assert(str_eq(boot_cap_name(0), "stack"))
-    assert(str_eq(boot_cap_name(5), "runtime"))
-    assert(str_eq(boot_cap_name(99), "unknown"))
+    assert(boot_cap_name(0) == "stack")
+    assert(boot_cap_name(5) == "runtime")
+    assert(boot_cap_name(99) == "unknown")
     assert_eq(boot_cap_count(), 6)
 }
 
 test "validate boot function passes" {
     var entry = new_boot_fn("_start")
     entry.is_entry = true
-    assert(str_eq(validate_boot_function(&entry), ""))
+    assert(validate_boot_function(&entry) == "")
     var normal = new_boot_fn("mem_init")
     normal.requires_caps.push(0)
     normal.provides_caps.push(1)
     normal.startup_priority = 1
-    assert(str_eq(validate_boot_function(&normal), ""))
+    assert(validate_boot_function(&normal) == "")
 }
 
 test "validate boot function errors" {
     var no_name = new_boot_fn("")
-    assert(str_eq(validate_boot_function(&no_name), "boot function must have a name"))
+    assert(validate_boot_function(&no_name) == "boot function must have a name")
     var entry_req = new_boot_fn("_start")
     entry_req.is_entry = true
     entry_req.requires_caps.push(0)
-    assert(str_eq(validate_boot_function(&entry_req), "entry function must not require capabilities"))
+    assert(validate_boot_function(&entry_req) == "entry function must not require capabilities")
     var naked_nosec = new_boot_fn("handler")
     naked_nosec.is_naked = true
     naked_nosec.link_section = ""
-    assert(str_eq(validate_boot_function(&naked_nosec), "naked function must specify a link section"))
+    assert(validate_boot_function(&naked_nosec) == "naked function must specify a link section")
     var bad_prio = new_boot_fn("init")
     bad_prio.startup_priority = 0 - 1
-    assert(str_eq(validate_boot_function(&bad_prio), "startup_priority must be non-negative"))
+    assert(validate_boot_function(&bad_prio) == "startup_priority must be non-negative")
 }
 
 test "boot_fn_add deduplicates" {
@@ -402,7 +401,7 @@ test "capability chain valid sequence" {
     funcs.push(entry)
     funcs.push(mem)
     funcs.push(mmu)
-    assert(str_eq(validate_capability_chain(&funcs), ""))
+    assert(validate_capability_chain(&funcs) == "")
 }
 
 test "capability chain missing cap and cycle" {
@@ -416,7 +415,7 @@ test "capability chain missing cap and cycle" {
     var funcs = List<BootFunctionDef>.new()
     funcs.push(entry)
     funcs.push(mmu)
-    assert(str_eq(validate_capability_chain(&funcs), "missing provider for capability mem_init"))
+    assert(validate_capability_chain(&funcs) == "missing provider for capability mem_init")
     var a = new_boot_fn("func_a")
     a.requires_caps.push(1)
     a.provides_caps.push(0)
@@ -471,14 +470,14 @@ test "memory region validation and overlap" {
     var ram = new_memory_region("ram", 2048, 512)
     ram.access_write = true
     mem_layout_add(&mut layout, ram)
-    assert(str_eq(validate_regions(&layout), ""))
+    assert(validate_regions(&layout) == "")
     var overlapping = new_memory_layout()
     mem_layout_add(&mut overlapping, new_memory_region("a", 0, 1024))
     mem_layout_add(&mut overlapping, new_memory_region("b", 512, 256))
-    assert(str_eq(validate_regions(&overlapping), "overlapping memory regions detected"))
+    assert(validate_regions(&overlapping) == "overlapping memory regions detected")
     var bad_len = new_memory_layout()
     mem_layout_add(&mut bad_len, new_memory_region("bad", 0, 0))
-    assert(str_eq(validate_regions(&bad_len), "memory region has non-positive length"))
+    assert(validate_regions(&bad_len) == "memory region has non-positive length")
 }
 
 test "find_region returns correct index" {
@@ -494,16 +493,16 @@ test "find_region returns correct index" {
 test "entry point and naked attributes" {
     var entry = new_boot_fn("_start")
     entry.is_entry = true
-    assert(str_eq(entry_point_attributes(&entry), "noreturn nounwind noinline section(\".text.boot\")"))
+    assert(entry_point_attributes(&entry) == "noreturn nounwind noinline section(\".text.boot\")")
     entry.is_naked = true
-    assert(str_eq(entry_point_attributes(&entry), "naked noreturn nounwind noinline section(\".text.boot\")"))
+    assert(entry_point_attributes(&entry) == "naked noreturn nounwind noinline section(\".text.boot\")")
     var helper = new_boot_fn("helper")
-    assert(str_eq(entry_point_attributes(&helper), ""))
-    assert(str_eq(naked_function_attributes(), "naked nounwind noinline"))
+    assert(entry_point_attributes(&helper) == "")
+    assert(naked_function_attributes() == "naked nounwind noinline")
     var def = new_boot_fn("init")
-    assert(str_eq(boot_link_section(&def), ".text.boot"))
+    assert(boot_link_section(&def) == ".text.boot")
     def.link_section = ""
-    assert(str_eq(boot_link_section(&def), ".text"))
+    assert(boot_link_section(&def) == ".text")
 }
 
 test "boot sequence validate" {
@@ -517,8 +516,8 @@ test "boot sequence validate" {
     init.provides_caps.push(1)
     init.startup_priority = 1
     boot_seq_add(&mut seq, init)
-    assert(str_eq(boot_seq_validate(&seq), ""))
+    assert(boot_seq_validate(&seq) == "")
     var empty_seq = new_boot_sequence()
     boot_seq_add(&mut empty_seq, new_boot_fn("no_entry"))
-    assert(str_eq(boot_seq_validate(&empty_seq), "boot sequence has no entry point"))
+    assert(boot_seq_validate(&empty_seq) == "boot sequence has no entry point")
 }

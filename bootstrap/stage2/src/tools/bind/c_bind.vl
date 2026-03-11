@@ -2,7 +2,6 @@
 // Implements DEC-037 (FFI boundary safety). Parses C declarations and
 // generates Vela foreign blocks, safe wrappers, and type aliases.
 
-use types { str_eq }
 fn println(s: string) void
 
 // C Type enum
@@ -175,38 +174,38 @@ pub fn c_type_name(ct: BindType) string {
 
 // Parse C type string to BindType enum
 pub fn parse_c_type(type_str: string) BindType {
-    if str_eq(type_str, "void") { return BindType.Void }
-    if str_eq(type_str, "int") { return BindType.Int }
-    if str_eq(type_str, "unsigned int") { return BindType.UInt }
-    if str_eq(type_str, "long long") { return BindType.LongLong }
-    if str_eq(type_str, "unsigned long long") { return BindType.ULongLong }
-    if str_eq(type_str, "long") { return BindType.Long }
-    if str_eq(type_str, "unsigned long") { return BindType.ULong }
-    if str_eq(type_str, "float") { return BindType.Float }
-    if str_eq(type_str, "double") { return BindType.Double }
-    if str_eq(type_str, "char") { return BindType.Char }
-    if str_eq(type_str, "unsigned char") { return BindType.UChar }
-    if str_eq(type_str, "short") { return BindType.Short }
-    if str_eq(type_str, "unsigned short") { return BindType.UShort }
-    if str_eq(type_str, "bool") { return BindType.Bool }
-    if str_eq(type_str, "_Bool") { return BindType.Bool }
-    if str_eq(type_str, "size_t") { return BindType.SizeT }
-    if str_eq(type_str, "int8_t") { return BindType.Int8 }
-    if str_eq(type_str, "int16_t") { return BindType.Int16 }
-    if str_eq(type_str, "int32_t") { return BindType.Int32 }
-    if str_eq(type_str, "int64_t") { return BindType.Int64 }
-    if str_eq(type_str, "uint8_t") { return BindType.UInt8 }
-    if str_eq(type_str, "uint16_t") { return BindType.UInt16 }
-    if str_eq(type_str, "uint32_t") { return BindType.UInt32 }
-    if str_eq(type_str, "uint64_t") { return BindType.UInt64 }
-    if str_eq(type_str, "const char*") { return BindType.ConstCharPtr }
-    if str_eq(type_str, "const char *") { return BindType.ConstCharPtr }
-    if str_eq(type_str, "char*") { return BindType.CharPtr }
-    if str_eq(type_str, "char *") { return BindType.CharPtr }
-    if str_eq(type_str, "void*") { return BindType.VoidPtr }
-    if str_eq(type_str, "void *") { return BindType.VoidPtr }
-    if str_eq(type_str, "const void*") { return BindType.ConstVoidPtr }
-    if str_eq(type_str, "const void *") { return BindType.ConstVoidPtr }
+    if type_str == "void" { return BindType.Void }
+    if type_str == "int" { return BindType.Int }
+    if type_str == "unsigned int" { return BindType.UInt }
+    if type_str == "long long" { return BindType.LongLong }
+    if type_str == "unsigned long long" { return BindType.ULongLong }
+    if type_str == "long" { return BindType.Long }
+    if type_str == "unsigned long" { return BindType.ULong }
+    if type_str == "float" { return BindType.Float }
+    if type_str == "double" { return BindType.Double }
+    if type_str == "char" { return BindType.Char }
+    if type_str == "unsigned char" { return BindType.UChar }
+    if type_str == "short" { return BindType.Short }
+    if type_str == "unsigned short" { return BindType.UShort }
+    if type_str == "bool" { return BindType.Bool }
+    if type_str == "_Bool" { return BindType.Bool }
+    if type_str == "size_t" { return BindType.SizeT }
+    if type_str == "int8_t" { return BindType.Int8 }
+    if type_str == "int16_t" { return BindType.Int16 }
+    if type_str == "int32_t" { return BindType.Int32 }
+    if type_str == "int64_t" { return BindType.Int64 }
+    if type_str == "uint8_t" { return BindType.UInt8 }
+    if type_str == "uint16_t" { return BindType.UInt16 }
+    if type_str == "uint32_t" { return BindType.UInt32 }
+    if type_str == "uint64_t" { return BindType.UInt64 }
+    if type_str == "const char*" { return BindType.ConstCharPtr }
+    if type_str == "const char *" { return BindType.ConstCharPtr }
+    if type_str == "char*" { return BindType.CharPtr }
+    if type_str == "char *" { return BindType.CharPtr }
+    if type_str == "void*" { return BindType.VoidPtr }
+    if type_str == "void *" { return BindType.VoidPtr }
+    if type_str == "const void*" { return BindType.ConstVoidPtr }
+    if type_str == "const void *" { return BindType.ConstVoidPtr }
     // Fallback: unknown pointer types become OpaquePtr, losing type identity.
     // TODO: add NamedPtr(string) variant for named opaque handle support.
     return BindType.OpaquePtr
@@ -243,7 +242,7 @@ pub fn generate_foreign_block(gen: &BindGenerator) string {
             if decl.params.len() > 0 { sig = "{sig}, ..." }
         }
         const ret = c_type_to_vela(decl.return_type)
-        if str_eq(ret, "void") { sig = "{sig}) void" }
+        if ret == "void" { sig = "{sig}) void" }
         else { sig = "{sig}) {ret}" }
         out = "{out}{sig}\n"
     }
@@ -265,12 +264,12 @@ pub fn generate_safe_wrapper(decl: &CFuncDecl, lib_name: string) string {
         sig = "{sig}{p.name}: {vt}"
     }
     const ret = c_type_to_vela(decl.return_type)
-    if str_eq(ret, "void") { sig = "{sig}) void" }
+    if ret == "void" { sig = "{sig}) void" }
     else { sig = "{sig}) {ret}" }
     wrapper = "{wrapper}{sig} {lb}\n"
     wrapper = "{wrapper}    unsafe(\"FFI call to {decl.name}\") {lb}\n"
     var call = "        "
-    if str_eq(ret, "void") == false { call = "{call}const result = " }
+    if ret != "void" { call = "{call}const result = " }
     call = "{call}{decl.name}("
     for j in 0..decl.params.len() {
         const p = decl.params[j]
@@ -280,7 +279,7 @@ pub fn generate_safe_wrapper(decl: &CFuncDecl, lib_name: string) string {
     call = "{call})\n"
     wrapper = "{wrapper}{call}"
     wrapper = "{wrapper}    {rb}\n"
-    if str_eq(ret, "void") == false { wrapper = "{wrapper}    return result\n" }
+    if ret != "void" { wrapper = "{wrapper}    return result\n" }
     wrapper = "{wrapper}{rb}\n"
     return wrapper
 }

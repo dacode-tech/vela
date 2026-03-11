@@ -1,10 +1,8 @@
 // runtime/platform/profile.vl -- Runtime Profile Selection (DEC-052).
 // Maps compilation targets to unified runtime profiles combining allocator,
 // executor, I/O backend, and panic strategy configuration.
-// velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
 // TODO: alloc.vl needs arm_bare/riscv32_bare/riscv64_bare allocator profiles
 
-use types { str_eq }
 pub enum RuntimeProfile {
     ProfileOS
     ProfileBareMetal
@@ -121,58 +119,58 @@ fn apply_rtos_caps(caps: &mut PlatformCapabilities, max_mem: i64, stk: i64) void
 
 pub fn capabilities_for_platform(name: string) PlatformCapabilities {
     var caps = new_platform_capabilities()
-    if str_eq(name, "linux") {
+    if name == "linux" {
         apply_os_caps(&mut caps, 8388608)
         return caps
     }
-    if str_eq(name, "darwin") {
+    if name == "darwin" {
         apply_os_caps(&mut caps, 8388608)
         return caps
     }
-    if str_eq(name, "windows") {
+    if name == "windows" {
         apply_os_caps(&mut caps, 1048576)
         return caps
     }
-    if str_eq(name, "arm_bare") {
+    if name == "arm_bare" {
         apply_bare_caps(&mut caps, 32, 262144, 4096, true, true)
         return caps
     }
-    if str_eq(name, "arm64_bare") {
+    if name == "arm64_bare" {
         apply_bare_caps(&mut caps, 64, 1048576, 8192, true, true)
         return caps
     }
-    if str_eq(name, "avr") {
+    if name == "avr" {
         caps.has_timer = true
         caps.word_size = 8
         caps.max_memory = 2048
         caps.stack_size = 256
         return caps
     }
-    if str_eq(name, "riscv32_bare") {
+    if name == "riscv32_bare" {
         apply_bare_caps(&mut caps, 32, 524288, 4096, true, true)
         return caps
     }
-    if str_eq(name, "riscv64_bare") {
+    if name == "riscv64_bare" {
         apply_bare_caps(&mut caps, 64, 1048576, 8192, true, true)
         return caps
     }
-    if str_eq(name, "wasm_browser") {
+    if name == "wasm_browser" {
         apply_wasm_caps(&mut caps)
         caps.has_networking = true
         return caps
     }
-    if str_eq(name, "wasm_wasi") {
+    if name == "wasm_wasi" {
         apply_wasm_caps(&mut caps)
         caps.has_filesystem = true
         caps.stack_size = 131072
         return caps
     }
-    if str_eq(name, "zephyr_arm") {
+    if name == "zephyr_arm" {
         apply_rtos_caps(&mut caps, 524288, 4096)
         caps.has_networking = true
         return caps
     }
-    if str_eq(name, "freertos_arm") {
+    if name == "freertos_arm" {
         apply_rtos_caps(&mut caps, 262144, 2048)
         return caps
     }
@@ -226,27 +224,27 @@ fn apply_rtos_profile(cfg: &mut RuntimeProfileConfig, plat: PlatformKind, cap_na
 
 pub fn profile_for_target(target_name: string) RuntimeProfileConfig {
     var cfg = new_runtime_profile_config()
-    if str_eq(target_name, "linux_x86_64") { return cfg }
-    if str_eq(target_name, "linux_arm64") { return cfg }
-    if str_eq(target_name, "darwin_arm64") {
+    if target_name == "linux_x86_64" { return cfg }
+    if target_name == "linux_arm64" { return cfg }
+    if target_name == "darwin_arm64" {
         cfg.platform = PlatformKind.PlatformDarwin
         cfg.capabilities = capabilities_for_platform("darwin")
         return cfg
     }
-    if str_eq(target_name, "darwin_x86_64") {
+    if target_name == "darwin_x86_64" {
         cfg.platform = PlatformKind.PlatformDarwin
         cfg.capabilities = capabilities_for_platform("darwin")
         return cfg
     }
-    if str_eq(target_name, "arm_bare") {
+    if target_name == "arm_bare" {
         apply_bare_profile(&mut cfg, PlatformKind.PlatformBareArm, "arm_bare", 3)
         return cfg
     }
-    if str_eq(target_name, "arm64_bare") {
+    if target_name == "arm64_bare" {
         apply_bare_profile(&mut cfg, PlatformKind.PlatformBareArm, "arm64_bare", 3)
         return cfg
     }
-    if str_eq(target_name, "avr") {
+    if target_name == "avr" {
         cfg.profile = RuntimeProfile.ProfileBareMetal
         cfg.platform = PlatformKind.PlatformBareAvr
         cfg.capabilities = capabilities_for_platform("avr")
@@ -258,27 +256,27 @@ pub fn profile_for_target(target_name: string) RuntimeProfileConfig {
         cfg.enable_bounds_check = false
         return cfg
     }
-    if str_eq(target_name, "riscv32_bare") {
+    if target_name == "riscv32_bare" {
         apply_bare_profile(&mut cfg, PlatformKind.PlatformBareRiscv, "riscv32_bare", 3)
         return cfg
     }
-    if str_eq(target_name, "riscv64_bare") {
+    if target_name == "riscv64_bare" {
         apply_bare_profile(&mut cfg, PlatformKind.PlatformBareRiscv, "riscv64_bare", 3)
         return cfg
     }
-    if str_eq(target_name, "wasm_browser") {
+    if target_name == "wasm_browser" {
         apply_wasm_profile(&mut cfg, PlatformKind.PlatformWasmBrowser, "wasm_browser", IOBackend.IOBrowserFetch, 2)
         return cfg
     }
-    if str_eq(target_name, "wasm_wasi") {
+    if target_name == "wasm_wasi" {
         apply_wasm_profile(&mut cfg, PlatformKind.PlatformWasmWasi, "wasm_wasi", IOBackend.IOWasiPreview, 2)
         return cfg
     }
-    if str_eq(target_name, "zephyr_arm") {
+    if target_name == "zephyr_arm" {
         apply_rtos_profile(&mut cfg, PlatformKind.PlatformRTOSZephyr, "zephyr_arm")
         return cfg
     }
-    if str_eq(target_name, "freertos_arm") {
+    if target_name == "freertos_arm" {
         apply_rtos_profile(&mut cfg, PlatformKind.PlatformRTOSFreeRTOS, "freertos_arm")
         return cfg
     }
@@ -292,23 +290,23 @@ pub fn validate_profile(config: RuntimeProfileConfig) string {
     }
     if config.capabilities.has_threads {
         const pn = profile_name(config.profile)
-        if str_eq(pn, "Bare-Metal") {
+        if pn == "Bare-Metal" {
             return "bare-metal profile must not have threading capability"
         }
     }
     const pn2 = profile_name(config.profile)
-    if str_eq(pn2, "WASM") {
-        if (config.alloc_layer_zero == 2) == false {
+    if pn2 == "WASM" {
+        if not (config.alloc_layer_zero == 2) {
             return "wasm profile requires memory.grow allocator (alloc_layer_zero = 2)"
         }
     }
     const plat = platform_name(config.platform)
-    if str_eq(plat, "AVR Bare-Metal") {
+    if plat == "AVR Bare-Metal" {
         if config.capabilities.has_floating_point {
             return "warning: avr target with floating point may be slow"
         }
     }
-    if config.capabilities.has_heap == false {
+    if not config.capabilities.has_heap {
         if config.alloc_layer_zero == 0 {
             return "no heap capability but mmap allocator selected"
         }
@@ -463,25 +461,25 @@ test "validate bare-metal with threads is error" {
     var cfg = profile_for_target("arm_bare")
     cfg.capabilities.has_threads = true
     const result = validate_profile(cfg)
-    assert_eq(str_eq(result, ""), false)
+    assert_eq(result == "", false)
 }
 test "validate wasm with mmap is error" {
     var cfg = profile_for_target("wasm_browser")
     cfg.alloc_layer_zero = 0
     const result = validate_profile(cfg)
-    assert_eq(str_eq(result, ""), false)
+    assert_eq(result == "", false)
 }
 test "validate avr with floating point is warning" {
     var cfg = profile_for_target("avr")
     cfg.capabilities.has_floating_point = true
     const result = validate_profile(cfg)
-    assert_eq(str_eq(result, ""), false)
+    assert_eq(result == "", false)
 }
 test "validate no heap with mmap is error" {
     var cfg = profile_for_target("avr")
     cfg.alloc_layer_zero = 0
     const result = validate_profile(cfg)
-    assert_eq(str_eq(result, ""), false)
+    assert_eq(result == "", false)
 }
 test "validate valid OS profile passes" {
     const cfg = profile_for_target("linux_x86_64")

@@ -1,6 +1,5 @@
 // tools/build/kconfig.vl -- Kconfig-style build configuration for Vela stage2 (DEC-075).
 // Implements feature flags, variant-aware builds, target selection, and config parsing.
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 
 use types { str_eq, starts_with }
 fn println(s: string) void
@@ -9,11 +8,11 @@ fn trim_spaces(s: string) string {
     if s.len() == 0 { return s }
     var start: i64 = 0
     for start < s.len() {
-        if s.byte_at(start) == 32 { start = start + 1 } else { break }
+        if s[start] == 32 { start = start + 1 } else { break }
     }
     var end: i64 = s.len()
     for end > start {
-        if s.byte_at(end - 1) == 32 { end = end - 1 } else { break }
+        if s[end - 1] == 32 { end = end - 1 } else { break }
     }
     if start == 0 {
         if end == s.len() { return s }
@@ -96,13 +95,13 @@ test "create_build_config defaults" {
     assert_eq(cfg.opt_level, 0)
     assert_eq(cfg.debug_info, true)
     assert_eq(cfg.lto, false)
-    assert_eq(str_eq(cfg.profile_name, "debug"), true)
-    assert_eq(str_eq(cfg.target.arch, "x86_64"), true)
+    assert_eq(cfg.profile_name == "debug", true)
+    assert_eq(cfg.target.arch == "x86_64", true)
 }
 
 test "create_feature values" {
     const f = create_feature("arena_gc", "Arena GC support", true)
-    assert_eq(str_eq(f.name, "arena_gc"), true)
+    assert_eq(f.name == "arena_gc", true)
     assert_eq(f.default_enabled, true)
     assert_eq(f.enabled, true)
     assert_eq(f.requires.len(), 0)
@@ -120,7 +119,7 @@ pub fn set_feature(config: &mut BuildConfig, name: string, enabled: bool) bool {
     var i: i64 = 0
     for i < config.features.len() {
         const f = config.features.get(i)
-        if str_eq(f.name, name) {
+        if f.name == name {
             found = true
             var updated = FeatureFlag{
                 name: f.name, description: f.description, default_enabled: f.default_enabled,
@@ -140,7 +139,7 @@ pub fn is_feature_enabled(config: &BuildConfig, name: string) bool {
     var i: i64 = 0
     for i < config.features.len() {
         const f = config.features.get(i)
-        if str_eq(f.name, name) { return f.enabled }
+        if f.name == name { return f.enabled }
         i = i + 1
     }
     return false
@@ -199,16 +198,16 @@ pub fn resolve_features(config: &BuildConfig) List<FeatureResolution> {
                     var found_enabled = false
                     var si: i64 = 0
                     for si < results.len() {
-                        if str_eq(results.get(si).name, req) and results.get(si).enabled { found_enabled = true }
+                        if results.get(si).name == req and results.get(si).enabled { found_enabled = true }
                         si = si + 1
                     }
-                    if found_enabled == false {
+                    if not found_enabled {
                         deps_ok = false
                         missing_dep = req
                     }
                     ri = ri + 1
                 }
-                if deps_ok == false {
+                if not deps_ok {
                     // Rebuild results list with this entry disabled
                     var new_results = List<FeatureResolution>.new()
                     var ni: i64 = 0
@@ -275,7 +274,7 @@ pub fn validate_features(config: &BuildConfig) string {
     var i: i64 = 0
     for i < config.features.len() {
         const f = config.features.get(i)
-        if f.enabled == false {
+        if not f.enabled {
             i = i + 1
             continue
         }
@@ -289,7 +288,7 @@ pub fn validate_features(config: &BuildConfig) string {
         }
         var ri: i64 = 0
         for ri < f.requires.len() {
-            if str_eq(f.requires.get(ri), f.name) {
+            if f.requires.get(ri) == f.name {
                 return "feature {f.name} requires itself"
             }
             ri = ri + 1
@@ -303,7 +302,7 @@ test "validate_features conflicts and self-require" {
     var cfg = create_build_config()
     add_feature(&mut cfg, create_feature("a", "A", true))
     add_feature(&mut cfg, create_feature("b", "B", true))
-    assert_eq(str_eq(validate_features(&cfg), ""), true)
+    assert_eq(validate_features(&cfg) == "", true)
     var cfg2 = create_build_config()
     var f1 = create_feature("gc", "GC mode", true)
     f1.conflicts.push("manual_mem")
@@ -322,11 +321,11 @@ test "validate_features conflicts and self-require" {
 pub fn parse_config_line(line: string) ConfigEntry {
     const trimmed = trim_spaces(line)
     if trimmed.len() == 0 { return ConfigEntry{ key: "", value: "", section: "" } }
-    if trimmed.byte_at(0) == 35 { return ConfigEntry{ key: "", value: "", section: "" } }
-    if trimmed.byte_at(0) == 91 {
+    if trimmed[0] == 35 { return ConfigEntry{ key: "", value: "", section: "" } }
+    if trimmed[0] == 91 {
         var end: i64 = 1
         for end < trimmed.len() {
-            if trimmed.byte_at(end) == 93 { break }
+            if trimmed[end] == 93 { break }
             end = end + 1
         }
         return ConfigEntry{ key: "", value: "", section: trimmed.slice(1, end) }
@@ -334,7 +333,7 @@ pub fn parse_config_line(line: string) ConfigEntry {
     var eq_pos: i64 = -1
     var si: i64 = 0
     for si < trimmed.len() {
-        if trimmed.byte_at(si) == 61 {
+        if trimmed[si] == 61 {
             eq_pos = si
             break
         }
@@ -355,8 +354,8 @@ pub fn parse_config_file(content: string) List<ConfigEntry> {
     for pos <= content.len() {
         var is_nl = false
         if pos == content.len() { is_nl = true }
-        if is_nl == false {
-            if content.byte_at(pos) == 10 { is_nl = true }
+        if not is_nl {
+            if content[pos] == 10 { is_nl = true }
         }
         if is_nl {
             if pos > line_start {
@@ -379,19 +378,19 @@ pub fn parse_config_file(content: string) List<ConfigEntry> {
 
 test "parse_config_line and file" {
     const e = parse_config_line("opt_level = 2")
-    assert_eq(str_eq(e.key, "opt_level"), true)
-    assert_eq(str_eq(e.value, "2"), true)
+    assert_eq(e.key == "opt_level", true)
+    assert_eq(e.value == "2", true)
     const e2 = parse_config_line("[target]")
-    assert_eq(str_eq(e2.section, "target"), true)
+    assert_eq(e2.section == "target", true)
     assert_eq(e2.key.len(), 0)
     assert_eq(parse_config_line("# comment").key.len(), 0)
     const content = "[build]\nopt_level = 2\nlto = true\n[target]\narch = arm64\nos = macos"
     const entries = parse_config_file(content)
     assert_eq(entries.len(), 4)
-    assert_eq(str_eq(entries.get(0).key, "opt_level"), true)
-    assert_eq(str_eq(entries.get(0).section, "build"), true)
-    assert_eq(str_eq(entries.get(2).key, "arch"), true)
-    assert_eq(str_eq(entries.get(2).section, "target"), true)
+    assert_eq(entries.get(0).key == "opt_level", true)
+    assert_eq(entries.get(0).section == "build", true)
+    assert_eq(entries.get(2).key == "arch", true)
+    assert_eq(entries.get(2).section == "target", true)
 }
 
 // --- Apply config entries ---
@@ -401,13 +400,13 @@ fn parse_i64_simple(s: string) i64 {
     var neg = false
     var i: i64 = 0
     if s.len() > 0 {
-        if s.byte_at(0) == 45 {
+        if s[0] == 45 {
             neg = true
             i = 1
         }
     }
     for i < s.len() {
-        const ch = s.byte_at(i)
+        const ch = s[i]
         if ch >= 48 {
             if ch <= 57 { result = result * 10 + (ch - 48) }
         }
@@ -418,10 +417,10 @@ fn parse_i64_simple(s: string) i64 {
 }
 
 fn is_truthy(s: string) bool {
-    if str_eq(s, "true") { return true }
-    if str_eq(s, "1") { return true }
-    if str_eq(s, "yes") { return true }
-    if str_eq(s, "on") { return true }
+    if s == "true" { return true }
+    if s == "1" { return true }
+    if s == "yes" { return true }
+    if s == "on" { return true }
     return false
 }
 
@@ -429,22 +428,22 @@ pub fn apply_config_entries(config: &mut BuildConfig, entries: &List<ConfigEntry
     var i: i64 = 0
     for i < entries.len() {
         const e = entries.get(i)
-        if str_eq(e.section, "build") {
-            if str_eq(e.key, "opt_level") { config.opt_level = parse_i64_simple(e.value) }
-            if str_eq(e.key, "debug_info") { config.debug_info = is_truthy(e.value) }
-            if str_eq(e.key, "lto") { config.lto = is_truthy(e.value) }
-            if str_eq(e.key, "profile") { config.profile_name = e.value }
+        if e.section == "build" {
+            if e.key == "opt_level" { config.opt_level = parse_i64_simple(e.value) }
+            if e.key == "debug_info" { config.debug_info = is_truthy(e.value) }
+            if e.key == "lto" { config.lto = is_truthy(e.value) }
+            if e.key == "profile" { config.profile_name = e.value }
         }
-        if str_eq(e.section, "target") {
-            if str_eq(e.key, "arch") { config.target.arch = e.value }
-            if str_eq(e.key, "os") { config.target.os = e.value }
-            if str_eq(e.key, "cpu") { config.target.cpu = e.value }
-            if str_eq(e.key, "abi") { config.target.abi = e.value }
-            if str_eq(e.key, "vendor") { config.target.vendor = e.value }
+        if e.section == "target" {
+            if e.key == "arch" { config.target.arch = e.value }
+            if e.key == "os" { config.target.os = e.value }
+            if e.key == "cpu" { config.target.cpu = e.value }
+            if e.key == "abi" { config.target.abi = e.value }
+            if e.key == "vendor" { config.target.vendor = e.value }
         }
-        if str_eq(e.section, "features") {
+        if e.section == "features" {
             const found = set_feature(config, e.key, is_truthy(e.value))
-            if found == false {
+            if not found {
                 add_feature(config, create_feature(e.key, "", is_truthy(e.value)))
             }
         }
@@ -461,9 +460,9 @@ test "apply_config_entries all sections" {
     assert_eq(cfg.opt_level, 2)
     assert_eq(cfg.lto, true)
     assert_eq(cfg.debug_info, false)
-    assert_eq(str_eq(cfg.profile_name, "release"), true)
-    assert_eq(str_eq(cfg.target.arch, "arm64"), true)
-    assert_eq(str_eq(cfg.target.os, "macos"), true)
+    assert_eq(cfg.profile_name == "release", true)
+    assert_eq(cfg.target.arch == "arm64", true)
+    assert_eq(cfg.target.os == "macos", true)
     assert_eq(is_feature_enabled(&cfg, "lto_feat"), true)
 }
 
@@ -475,15 +474,15 @@ pub fn set_target(config: &mut BuildConfig, arch: string, os: string) void {
 }
 
 pub fn matches_target(config: &BuildConfig, arch: string, os: string) bool {
-    if str_eq(config.target.arch, arch) == false { return false }
-    if str_eq(config.target.os, os) == false { return false }
+    if config.target.arch != arch { return false }
+    if config.target.os != os { return false }
     return true
 }
 
 test "target create set and match" {
     const t = create_default_target()
-    assert_eq(str_eq(t.arch, "x86_64"), true)
-    assert_eq(str_eq(t.os, "linux"), true)
+    assert_eq(t.arch == "x86_64", true)
+    assert_eq(t.os == "linux", true)
     var cfg = create_build_config()
     set_target(&mut cfg, "arm64", "macos")
     assert_eq(matches_target(&cfg, "arm64", "macos"), true)
@@ -546,7 +545,7 @@ test "format_config and feature_summary" {
     add_feature(&mut cfg, create_feature("c", "Gamma", true))
     assert_eq(starts_with(format_config(&cfg), "[build]"), true)
     assert_eq(starts_with(format_feature_summary(&cfg), "Features: 2 enabled, 1 disabled"), true)
-    assert_eq(str_eq(format_feature_summary(&create_build_config()), "no features configured"), true)
+    assert_eq(format_feature_summary(&create_build_config()) == "no features configured", true)
 }
 
 test "full config workflow" {
@@ -560,7 +559,7 @@ test "full config workflow" {
     cfg.opt_level = 3
     cfg.lto = true
     cfg.profile_name = "release"
-    assert_eq(str_eq(validate_features(&cfg), ""), true)
+    assert_eq(validate_features(&cfg) == "", true)
     const res = resolve_features(&cfg)
     assert_eq(res.get(0).enabled, true)
     assert_eq(res.get(1).enabled, true)

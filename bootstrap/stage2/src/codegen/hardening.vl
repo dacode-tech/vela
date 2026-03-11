@@ -3,16 +3,14 @@
 // CFI, PIE, shadow stack, W^X, RELRO, stack canaries, and related
 // protections. Build profile factories and platform-aware defaults.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await, no trust tiers
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments
 //   - First fn parameter on same line as fn name
 
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -215,7 +213,7 @@ pub fn default_flags_full(platform: PlatformHardening) List<HardeningFlag> {
         flags.push(new_hardening_flag(HardeningFeature.CFI,
             HardeningState.Enabled, "-fsanitize=cfi", "-flto"))
     }
-    if is_hosted(pid) == false {
+    if not is_hosted(pid) {
         flags.push(new_hardening_flag(HardeningFeature.CFI,
             HardeningState.Enabled, "-fsanitize=cfi", ""))
     }
@@ -252,7 +250,7 @@ pub fn default_flags_minimal(platform: PlatformHardening) List<HardeningFlag> {
         flags.push(new_hardening_flag(HardeningFeature.CFI,
             HardeningState.Enabled, "-fsanitize=cfi", "-flto"))
     }
-    if is_hosted(pid) == false {
+    if not is_hosted(pid) {
         flags.push(new_hardening_flag(HardeningFeature.CFI,
             HardeningState.Enabled, "-fsanitize=cfi", ""))
     }
@@ -393,7 +391,7 @@ pub fn hardening_config_get_llvm_flags(config: &HardeningConfig) List<string> {
     for i in 0..config.flags.len() {
         const f = config.flags[i]
         if flag_is_active(&f) {
-            if str_eq(f.llvm_flag, "") == false { result.push(f.llvm_flag) }
+            if f.llvm_flag != "" { result.push(f.llvm_flag) }
         }
     }
     return result
@@ -404,14 +402,14 @@ pub fn hardening_config_get_linker_flags(config: &HardeningConfig) List<string> 
     for i in 0..config.flags.len() {
         const f = config.flags[i]
         if flag_is_active(&f) {
-            if str_eq(f.linker_flag, "") == false { result.push(f.linker_flag) }
+            if f.linker_flag != "" { result.push(f.linker_flag) }
         }
     }
     return result
 }
 
 pub fn hardening_config_ffi_checks_enabled(config: &HardeningConfig) bool {
-    if str_eq(config.ffi_check_level, "none") { return false }
+    if config.ffi_check_level == "none" { return false }
     return true
 }
 

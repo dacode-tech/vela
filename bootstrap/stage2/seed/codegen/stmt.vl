@@ -461,6 +461,8 @@ fn codegen_continue(ctx: &mut CodegenCtx) u64 {
 fn detect_struct_type(expr: &Expr) string {
     match expr {
         Expr.StructLiteral(e) => { return e.type_name }
+        Expr.StringLit(_) => { return "string" }
+        Expr.BoolLit(_) => { return "bool" }
         Expr.Call(ce) => {
             // Type.new() or Type.method() → return "Type"
             const func = CallExpr.__field_get_func(ce)

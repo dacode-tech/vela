@@ -7,7 +7,6 @@
 // Compiled by velac1; all LLVM handles are u64.
 
 use ast { Decl, FnDecl, StructDecl, EnumDecl, TypeExpr, File }
-use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -247,7 +246,7 @@ pub struct CodegenCtx {
         var i = self.sym_names.len()
         for i > 0 {
             i = i - 1
-            if str_eq(self.sym_names[i], name) {
+            if self.sym_names[i] == name {
                 return self.sym_values[i]
             }
         }
@@ -259,7 +258,7 @@ pub struct CodegenCtx {
         var i = self.sym_names.len()
         for i > 0 {
             i = i - 1
-            if str_eq(self.sym_names[i], name) {
+            if self.sym_names[i] == name {
                 return self.sym_is_alloca[i]
             }
         }
@@ -271,7 +270,7 @@ pub struct CodegenCtx {
         var i = self.sym_names.len()
         for i > 0 {
             i = i - 1
-            if str_eq(self.sym_names[i], name) {
+            if self.sym_names[i] == name {
                 return self.sym_types[i]
             }
         }
@@ -284,20 +283,20 @@ pub struct CodegenCtx {
 
     // Map a Vela type name to an LLVM type.
     pub fn resolve_type_name(self: &CodegenCtx, name: string) u64 {
-        if str_eq(name, "void") { return self.ty_void }
-        if str_eq(name, "bool") { return self.ty_i1 }
-        if str_eq(name, "i8") { return self.ty_i8 }
-        if str_eq(name, "u8") { return self.ty_i8 }
-        if str_eq(name, "i16") { return self.ty_i16 }
-        if str_eq(name, "u16") { return self.ty_i16 }
-        if str_eq(name, "i32") { return self.ty_i32 }
-        if str_eq(name, "u32") { return self.ty_i32 }
-        if str_eq(name, "i64") { return self.ty_i64 }
-        if str_eq(name, "u64") { return self.ty_i64 }
-        if str_eq(name, "f32") { return self.ty_f32 }
-        if str_eq(name, "f64") { return self.ty_f64 }
-        if str_eq(name, "string") { return self.ty_i64 }
-        if str_eq(name, "byte") { return self.ty_i8 }
+        if name == "void" { return self.ty_void }
+        if name == "bool" { return self.ty_i1 }
+        if name == "i8" { return self.ty_i8 }
+        if name == "u8" { return self.ty_i8 }
+        if name == "i16" { return self.ty_i16 }
+        if name == "u16" { return self.ty_i16 }
+        if name == "i32" { return self.ty_i32 }
+        if name == "u32" { return self.ty_i32 }
+        if name == "i64" { return self.ty_i64 }
+        if name == "u64" { return self.ty_i64 }
+        if name == "f32" { return self.ty_f32 }
+        if name == "f64" { return self.ty_f64 }
+        if name == "string" { return self.ty_i64 }
+        if name == "byte" { return self.ty_i8 }
         // Default: treat as opaque pointer (i64 in stage2)
         return self.ty_i64
     }
@@ -347,8 +346,8 @@ pub struct CodegenCtx {
         var i = self.enum_tag_values.len()
         for i > 0 {
             i = i - 1
-            if str_eq(self.enum_type_names[i], type_name) {
-                if str_eq(self.enum_variant_names[i], variant_name) {
+            if self.enum_type_names[i] == type_name {
+                if self.enum_variant_names[i] == variant_name {
                     return self.enum_tag_values[i]
                 }
             }
@@ -361,8 +360,8 @@ pub struct CodegenCtx {
         var i = self.enum_payload_types.len()
         for i > 0 {
             i = i - 1
-            if str_eq(self.enum_type_names[i], type_name) {
-                if str_eq(self.enum_variant_names[i], variant_name) {
+            if self.enum_type_names[i] == type_name {
+                if self.enum_variant_names[i] == variant_name {
                     return self.enum_payload_types[i]
                 }
             }
@@ -390,8 +389,8 @@ pub struct CodegenCtx {
         var i = self.struct_field_indices.len()
         for i > 0 {
             i = i - 1
-            if str_eq(self.struct_type_names[i], type_name) {
-                if str_eq(self.struct_field_names[i], field_name) {
+            if self.struct_type_names[i] == type_name {
+                if self.struct_field_names[i] == field_name {
                     return self.struct_field_indices[i]
                 }
             }
@@ -404,7 +403,7 @@ pub struct CodegenCtx {
         var i = self.struct_count_values.len()
         for i > 0 {
             i = i - 1
-            if str_eq(self.struct_count_names[i], type_name) {
+            if self.struct_count_names[i] == type_name {
                 return self.struct_count_values[i]
             }
         }

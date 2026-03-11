@@ -1,8 +1,6 @@
 // tools/bench/harness.vl -- Benchmark framework for the Vela stage2 compiler.
 // Implements DEC-055: performance measurement for bench blocks.
-// velac1 subset: no !, no string +, no semicolons, str_eq() for ==.
 
-use types { str_eq }
 fn println(s: string) void
 
 fn contains_substr(haystack: string, needle: string) bool {
@@ -11,7 +9,7 @@ fn contains_substr(haystack: string, needle: string) bool {
     const limit = haystack.len() - needle.len() + 1
     var i: i64 = 0
     for i < limit {
-        if str_eq(haystack.slice(i, i + needle.len()), needle) { return true }
+        if haystack.slice(i, i + needle.len()) == needle { return true }
         i = i + 1
     }
     return false
@@ -33,7 +31,7 @@ fn escape_json_str(s: string) string {
     var out = ""
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 92 { out = "{out}\\\\" }
         else if b == 10 { out = "{out}\\n" }
         else if b == 34 { out = "{out}\\{s.slice(i, i + 1)}" }
@@ -355,7 +353,7 @@ pub fn compare_results(old_case: &BenchCase, new_case: &BenchCase) BenchComparis
 }
 
 pub fn is_regression(comp: &BenchComparison, threshold_pct: i64) bool {
-    if comp.regression == false { return false }
+    if not comp.regression { return false }
     if comp.delta_pct > threshold_pct { return true }
     return false
 }
@@ -461,7 +459,7 @@ pub fn filter_cases_by_group(suite: &BenchSuite, group: string) List<BenchCase> 
     var i: i64 = 0
     for i < suite.cases.len() {
         const c = suite.cases.get(i)
-        if str_eq(c.group, group) { result.push(c) }
+        if c.group == group { result.push(c) }
         i = i + 1
     }
     return result
@@ -499,9 +497,9 @@ test "format_ns all ranges" {
 }
 
 test "helpers str_eq and i64_sqrt" {
-    assert_eq(str_eq("abc", "abc"), true)
-    assert_eq(str_eq("abc", "abd"), false)
-    assert_eq(str_eq("", ""), true)
+    assert_eq("abc" == "abc", true)
+    assert_eq("abc" == "abd", false)
+    assert_eq("" == "", true)
     assert_eq(i64_sqrt(0), 0)
     assert_eq(i64_sqrt(4), 2)
     assert_eq(i64_sqrt(100), 10)

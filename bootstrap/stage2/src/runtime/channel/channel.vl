@@ -12,10 +12,9 @@
 // Buffer strategy: List<u64> used as a FIFO queue. Enqueue via push,
 // dequeue via list rebuild (no index assignment in velac1).
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await, no trust tiers
 //   - No index assignment: dequeue rebuilds the list
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments

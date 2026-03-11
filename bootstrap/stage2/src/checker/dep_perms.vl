@@ -2,11 +2,8 @@
 // Validates that dependencies only use capabilities granted in manifest.
 // Tracks allowed capabilities per dependency and reports violations.
 //
-// velac1 subset 1 constraints apply:
-//   - No closures, no index assignment, no ! negation (use == false)
-//   - String comparison via str_eq(), ASCII-only comments
+//   - No closures, no index assignment, no ! negation (not use)
 
-use types { str_eq }
 
 pub enum Capability {
     None
@@ -100,18 +97,18 @@ pub fn capability_name(cap: u64) string {
 }
 
 pub fn capability_from_name(name: string) u64 {
-    if str_eq(name, "none") { return CAP_NONE }
-    if str_eq(name, "net") { return CAP_NET }
-    if str_eq(name, "net.read") { return CAP_NET_READ }
-    if str_eq(name, "net.write") { return CAP_NET_WRITE }
-    if str_eq(name, "fs") { return CAP_FS }
-    if str_eq(name, "fs.read") { return CAP_FS_READ }
-    if str_eq(name, "fs.write") { return CAP_FS_WRITE }
-    if str_eq(name, "ffi") { return CAP_FFI }
-    if str_eq(name, "io") { return CAP_IO }
-    if str_eq(name, "alloc") { return CAP_ALLOC }
-    if str_eq(name, "syscall") { return CAP_SYSCALL }
-    if str_eq(name, "process") { return CAP_PROCESS }
+    if name == "none" { return CAP_NONE }
+    if name == "net" { return CAP_NET }
+    if name == "net.read" { return CAP_NET_READ }
+    if name == "net.write" { return CAP_NET_WRITE }
+    if name == "fs" { return CAP_FS }
+    if name == "fs.read" { return CAP_FS_READ }
+    if name == "fs.write" { return CAP_FS_WRITE }
+    if name == "ffi" { return CAP_FFI }
+    if name == "io" { return CAP_IO }
+    if name == "alloc" { return CAP_ALLOC }
+    if name == "syscall" { return CAP_SYSCALL }
+    if name == "process" { return CAP_PROCESS }
     return CAP_NONE
 }
 
@@ -261,7 +258,7 @@ pub fn dep_perm_checker_get_dep_permission(checker: &DepPermChecker, dep_name: s
     var i: u64 = 0
     for i < len {
         const perm = checker.permissions[i]
-        if str_eq(perm.dep_name, dep_name) {
+        if perm.dep_name == dep_name {
             return perm
         }
         i = i + 1
@@ -276,7 +273,7 @@ pub fn dep_perm_checker_get_dep_permission(checker: &DepPermChecker, dep_name: s
 }
 
 fn find_current_perm(checker: &DepPermChecker) DepPermission {
-    if checker.has_current_dep == false {
+    if not checker.has_current_dep {
         return DepPermission{
             dep_name: "",
             dep_version: "",
@@ -289,7 +286,7 @@ fn find_current_perm(checker: &DepPermChecker) DepPermission {
 }
 
 pub fn dep_perm_checker_check_capability(checker: &mut DepPermChecker, cap: u64, line: u64, col: u64) void {
-    if checker.has_current_dep == false { return }
+    if not checker.has_current_dep { return }
     const perm = find_current_perm(checker)
     const cap_name = capability_name(cap)
     if perm.is_pure {
@@ -305,7 +302,7 @@ pub fn dep_perm_checker_check_capability(checker: &mut DepPermChecker, cap: u64,
         checker.violations.push(v)
         return
     }
-    if capability_set_allows(&perm.allowed, cap) == false {
+    if not capability_set_allows(&perm.allowed, cap) {
         const allowed_str = format_allowed_caps(&perm.allowed)
         const v = DepViolation{
             kind: DepViolationKind.CapabilityNotGranted,
@@ -322,7 +319,7 @@ pub fn dep_perm_checker_check_capability(checker: &mut DepPermChecker, cap: u64,
 
 // required_tier: 0=Safe, 1=Internal, 2=Syscall, 3=FFI
 pub fn dep_perm_checker_check_trust(checker: &mut DepPermChecker, required_tier: u64, line: u64, col: u64) void {
-    if checker.has_current_dep == false { return }
+    if not checker.has_current_dep { return }
     const perm = find_current_perm(checker)
     const max_rank = trust_restriction_rank(perm.trust_restriction)
     if required_tier > max_rank {
@@ -342,7 +339,7 @@ pub fn dep_perm_checker_check_trust(checker: &mut DepPermChecker, required_tier:
     }
     if required_tier == 3 {
         if required_tier <= max_rank {
-            if capability_set_allows(&perm.allowed, CAP_FFI) == false {
+            if not capability_set_allows(&perm.allowed, CAP_FFI) {
                 const v2 = DepViolation{
                     kind: DepViolationKind.FFIWithoutTrustField,
                     dep_name: checker.current_dep,
@@ -359,7 +356,7 @@ pub fn dep_perm_checker_check_trust(checker: &mut DepPermChecker, required_tier:
 }
 
 pub fn dep_perm_checker_check_effect(checker: &mut DepPermChecker, effect_name: string, line: u64, col: u64) void {
-    if checker.has_current_dep == false { return }
+    if not checker.has_current_dep { return }
     const cap = effect_to_capability(effect_name)
     if cap == CAP_NONE { return }
     dep_perm_checker_check_capability(checker, cap, line, col)
@@ -373,39 +370,39 @@ pub fn dep_perm_checker_check_effect(checker: &mut DepPermChecker, effect_name: 
 }
 
 fn effect_to_capability(effect_name: string) u64 {
-    if str_eq(effect_name, "io") { return CAP_IO }
-    if str_eq(effect_name, "net") { return CAP_NET }
-    if str_eq(effect_name, "fs") { return CAP_FS }
-    if str_eq(effect_name, "fs.read") { return CAP_FS_READ }
-    if str_eq(effect_name, "fs.write") { return CAP_FS_WRITE }
-    if str_eq(effect_name, "ffi") { return CAP_FFI }
-    if str_eq(effect_name, "alloc") { return CAP_ALLOC }
-    if str_eq(effect_name, "syscall") { return CAP_SYSCALL }
-    if str_eq(effect_name, "process") { return CAP_PROCESS }
-    if str_eq(effect_name, "net.read") { return CAP_NET_READ }
-    if str_eq(effect_name, "net.write") { return CAP_NET_WRITE }
+    if effect_name == "io" { return CAP_IO }
+    if effect_name == "net" { return CAP_NET }
+    if effect_name == "fs" { return CAP_FS }
+    if effect_name == "fs.read" { return CAP_FS_READ }
+    if effect_name == "fs.write" { return CAP_FS_WRITE }
+    if effect_name == "ffi" { return CAP_FFI }
+    if effect_name == "alloc" { return CAP_ALLOC }
+    if effect_name == "syscall" { return CAP_SYSCALL }
+    if effect_name == "process" { return CAP_PROCESS }
+    if effect_name == "net.read" { return CAP_NET_READ }
+    if effect_name == "net.write" { return CAP_NET_WRITE }
     return CAP_NONE
 }
 
 pub fn dep_perm_checker_check_import(checker: &mut DepPermChecker, module_path: string, line: u64, col: u64) void {
-    if checker.has_current_dep == false { return }
+    if not checker.has_current_dep { return }
     const cap = module_to_capability(module_path)
     if cap == CAP_NONE { return }
     dep_perm_checker_check_capability(checker, cap, line, col)
 }
 
 fn module_to_capability(module_path: string) u64 {
-    if str_eq(module_path, "std.net.read") { return CAP_NET_READ }
-    if str_eq(module_path, "std.net.write") { return CAP_NET_WRITE }
-    if str_eq(module_path, "std.fs.read") { return CAP_FS_READ }
-    if str_eq(module_path, "std.fs.write") { return CAP_FS_WRITE }
-    if str_eq(module_path, "std.net") { return CAP_NET }
-    if str_eq(module_path, "std.fs") { return CAP_FS }
-    if str_eq(module_path, "std.io") { return CAP_IO }
-    if str_eq(module_path, "std.ffi") { return CAP_FFI }
-    if str_eq(module_path, "std.process") { return CAP_PROCESS }
-    if str_eq(module_path, "std.alloc") { return CAP_ALLOC }
-    if str_eq(module_path, "std.syscall") { return CAP_SYSCALL }
+    if module_path == "std.net.read" { return CAP_NET_READ }
+    if module_path == "std.net.write" { return CAP_NET_WRITE }
+    if module_path == "std.fs.read" { return CAP_FS_READ }
+    if module_path == "std.fs.write" { return CAP_FS_WRITE }
+    if module_path == "std.net" { return CAP_NET }
+    if module_path == "std.fs" { return CAP_FS }
+    if module_path == "std.io" { return CAP_IO }
+    if module_path == "std.ffi" { return CAP_FFI }
+    if module_path == "std.process" { return CAP_PROCESS }
+    if module_path == "std.alloc" { return CAP_ALLOC }
+    if module_path == "std.syscall" { return CAP_SYSCALL }
     return CAP_NONE
 }
 

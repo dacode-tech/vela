@@ -458,15 +458,15 @@ pub fn parse_int_literal(s: string) i64 {
 
     var start: i64 = 0
     var negative = false
-    if s.byte_at(0) == 45 {
+    if s[0] == 45 {
         negative = true
         start = 1
     }
 
     // Hex (0x/0X) or binary (0b/0B)
     if len - start >= 2 {
-        if s.byte_at(start) == 48 {
-            const second = s.byte_at(start + 1)
+        if s[start] == 48 {
+            const second = s[start + 1]
             if second == 120 or second == 88 {
                 const val = parse_hex(s, start + 2)
                 if negative { return 0 - val }
@@ -483,7 +483,7 @@ pub fn parse_int_literal(s: string) i64 {
     var result: i64 = 0
     var i = start
     for i < len {
-        const ch = s.byte_at(i)
+        const ch = s[i]
         if ch == 95 {
             // underscore separator — skip
         } else {
@@ -501,7 +501,7 @@ fn parse_hex(s: string, start: i64) i64 {
     var result: i64 = 0
     var i = start
     for i < s.len() {
-        const c = s.byte_at(i)
+        const c = s[i]
         if c == 95 {
             // skip
         } else {
@@ -524,7 +524,7 @@ fn parse_bin(s: string, start: i64) i64 {
     var result: i64 = 0
     var i = start
     for i < s.len() {
-        const c = s.byte_at(i)
+        const c = s[i]
         if c == 95 {
             // skip
         } else {
@@ -544,7 +544,7 @@ pub fn parse_float_literal(s: string) f64 {
     }
     var start: i64 = 0
     var negative = false
-    if s.byte_at(0) == 45 {
+    if s[0] == 45 {
         negative = true
         start = 1
     }
@@ -552,7 +552,7 @@ pub fn parse_float_literal(s: string) f64 {
     var int_part: f64 = 0.0
     var i = start
     for i < len {
-        const ch = s.byte_at(i)
+        const ch = s[i]
         if ch == 46 {
             i = i + 1
             break
@@ -570,7 +570,7 @@ pub fn parse_float_literal(s: string) f64 {
     var frac_part: f64 = 0.0
     var frac_div: f64 = 10.0
     for i < len {
-        const ch = s.byte_at(i)
+        const ch = s[i]
         if ch == 95 {
             // skip
         } else {

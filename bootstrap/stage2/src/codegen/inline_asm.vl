@@ -2,7 +2,6 @@
 //
 // Compile-time representation and validation of inline assembly blocks.
 // Used by checker to validate asm constraints and by codegen to emit LLVM inline asm.
-// velac1 subset: no '!', no 'as', str_eq() for strings, no index assign.
 
 use types { str_eq, starts_with }
 fn println(s: string) void
@@ -148,7 +147,7 @@ fn suffix_num(s: string, plen: i64) i32 {
     var n: i32 = 0
     var i: i64 = plen
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b < 48 or b > 57 { return -1 }
         n = n * 10 + b - 48
         i = i + 1
@@ -156,23 +155,23 @@ fn suffix_num(s: string, plen: i64) i32 {
     return n
 }
 fn in_reg_range(s: string, p: string, lo: i32, hi: i32) bool {
-    if starts_with(s, p) == false { return false }
+    if not starts_with(s, p) { return false }
     const n = suffix_num(s, p.len())
     if n < lo { return false }
     if n > hi { return false }
     return true
 }
 fn is_generic_class(reg: string) bool {
-    if str_eq(reg, "reg") or str_eq(reg, "gpr") { return true }
-    if str_eq(reg, "freg") or str_eq(reg, "fpr") { return true }
-    if str_eq(reg, "vreg") { return true }
-    if str_eq(reg, "xmm") or str_eq(reg, "ymm") or str_eq(reg, "zmm") { return true }
-    if str_eq(reg, "sp") or str_eq(reg, "lr") or str_eq(reg, "pc") { return true }
+    if reg == "reg" or reg == "gpr" { return true }
+    if reg == "freg" or reg == "fpr" { return true }
+    if reg == "vreg" { return true }
+    if reg == "xmm" or reg == "ymm" or reg == "zmm" { return true }
+    if reg == "sp" or reg == "lr" or reg == "pc" { return true }
     return false
 }
 fn is_specific_register(reg: string) bool {
     if is_generic_class(reg) { return false }
-    if str_eq(reg, "local") { return false }
+    if reg == "local" { return false }
     return true
 }
 pub fn is_valid_reg_for_arch(reg: string, arch: AsmArchitecture) bool {
@@ -181,10 +180,10 @@ pub fn is_valid_reg_for_arch(reg: string, arch: AsmArchitecture) bool {
     if is_generic_class(reg) { return true }
     if aid == 0 {
         if reg.len() == 3 {
-            if reg.byte_at(0) == 114 { return true }
-            if reg.byte_at(0) == 101 { return true }
+            if reg[0] == 114 { return true }
+            if reg[0] == 101 { return true }
         }
-        if str_eq(reg, "eflags") { return true }
+        if reg == "eflags" { return true }
         if in_reg_range(reg, "r", 8, 15) { return true }
         if in_reg_range(reg, "xmm", 0, 15) { return true }
         if in_reg_range(reg, "ymm", 0, 15) { return true }
@@ -196,8 +195,8 @@ pub fn is_valid_reg_for_arch(reg: string, arch: AsmArchitecture) bool {
         if in_reg_range(reg, "v", 0, 31) { return true }
         if in_reg_range(reg, "d", 0, 31) { return true }
         if in_reg_range(reg, "s", 0, 31) { return true }
-        if str_eq(reg, "sp") or str_eq(reg, "lr") { return true }
-        if str_eq(reg, "xzr") or str_eq(reg, "wzr") { return true }
+        if reg == "sp" or reg == "lr" { return true }
+        if reg == "xzr" or reg == "wzr" { return true }
         return false
     }
     if aid == 2 {
@@ -211,20 +210,20 @@ pub fn is_valid_reg_for_arch(reg: string, arch: AsmArchitecture) bool {
         if in_reg_range(reg, "fa", 0, 7) { return true }
         if in_reg_range(reg, "ft", 0, 11) { return true }
         if in_reg_range(reg, "fs", 0, 11) { return true }
-        if str_eq(reg, "sp") or str_eq(reg, "ra") { return true }
-        if str_eq(reg, "gp") or str_eq(reg, "tp") { return true }
+        if reg == "sp" or reg == "ra" { return true }
+        if reg == "gp" or reg == "tp" { return true }
         return false
     }
     if aid == 4 {
         if in_reg_range(reg, "r", 0, 31) { return true }
-        if str_eq(reg, "XL") or str_eq(reg, "XH") { return true }
-        if str_eq(reg, "YL") or str_eq(reg, "YH") { return true }
-        if str_eq(reg, "ZL") or str_eq(reg, "ZH") { return true }
-        if str_eq(reg, "SPL") or str_eq(reg, "SPH") { return true }
+        if reg == "XL" or reg == "XH" { return true }
+        if reg == "YL" or reg == "YH" { return true }
+        if reg == "ZL" or reg == "ZH" { return true }
+        if reg == "SPL" or reg == "SPH" { return true }
         return false
     }
     if aid == 5 {
-        if str_eq(reg, "local") { return true }
+        if reg == "local" { return true }
         return false
     }
     return false
@@ -232,17 +231,17 @@ pub fn is_valid_reg_for_arch(reg: string, arch: AsmArchitecture) bool {
 pub fn max_reg_width(reg: string, arch: AsmArchitecture) i32 {
     const aid = asm_arch_id(arch)
     if aid == 0 {
-        if str_eq(reg, "eax") { return 32 }
-        if str_eq(reg, "ebx") { return 32 }
-        if str_eq(reg, "ecx") { return 32 }
-        if str_eq(reg, "edx") { return 32 }
-        if str_eq(reg, "xmm0") { return 128 }
+        if reg == "eax" { return 32 }
+        if reg == "ebx" { return 32 }
+        if reg == "ecx" { return 32 }
+        if reg == "edx" { return 32 }
+        if reg == "xmm0" { return 128 }
         return 64
     }
     if aid == 1 {
-        if str_eq(reg, "w0") { return 32 }
-        if str_eq(reg, "w1") { return 32 }
-        if str_eq(reg, "v0") { return 128 }
+        if reg == "w0" { return 32 }
+        if reg == "w1" { return 32 }
+        if reg == "v0" { return 128 }
         return 64
     }
     if aid == 2 { return 32 }
@@ -252,13 +251,13 @@ pub fn max_reg_width(reg: string, arch: AsmArchitecture) i32 {
     return 64
 }
 pub fn validate_asm_operand(op: &AsmOperand, arch: AsmArchitecture) string {
-    if str_eq(op.register_class, "") {
+    if op.register_class == "" {
         return "operand register class must not be empty"
     }
     if op.type_width <= 0 {
         return "operand type_width must be positive"
     }
-    if is_valid_reg_for_arch(op.register_class, arch) == false {
+    if not is_valid_reg_for_arch(op.register_class, arch) {
         const aname = asm_arch_name(arch)
         return "invalid register class for {aname}"
     }
@@ -270,62 +269,62 @@ pub fn validate_asm_operand(op: &AsmOperand, arch: AsmArchitecture) string {
 }
 fn strip_x86_prefix(reg: string) string {
     if reg.len() < 2 { return reg }
-    const b = reg.byte_at(0)
+    const b = reg[0]
     if b == 114 or b == 101 { return reg.slice(1, reg.len()) }
     return reg
 }
 fn strip_aarch64_prefix(reg: string) string {
     if reg.len() < 2 { return reg }
-    const b = reg.byte_at(0)
+    const b = reg[0]
     if b == 120 or b == 119 or b == 118 or b == 100 or b == 115 or b == 104 or b == 98 {
         return reg.slice(1, reg.len())
     }
     return reg
 }
 fn avr_canon(reg: string) string {
-    if str_eq(reg, "XL") { return "r26" }
-    if str_eq(reg, "XH") { return "r27" }
-    if str_eq(reg, "YL") { return "r28" }
-    if str_eq(reg, "YH") { return "r29" }
-    if str_eq(reg, "ZL") { return "r30" }
-    if str_eq(reg, "ZH") { return "r31" }
+    if reg == "XL" { return "r26" }
+    if reg == "XH" { return "r27" }
+    if reg == "YL" { return "r28" }
+    if reg == "YH" { return "r29" }
+    if reg == "ZL" { return "r30" }
+    if reg == "ZH" { return "r31" }
     return reg
 }
 fn regs_alias(a: string, b: string, arch: AsmArchitecture) bool {
-    if str_eq(a, b) { return true }
+    if a == b { return true }
     const aid = asm_arch_id(arch)
-    if aid == 0 { return str_eq(strip_x86_prefix(a), strip_x86_prefix(b)) }
-    if aid == 1 { return str_eq(strip_aarch64_prefix(a), strip_aarch64_prefix(b)) }
-    if aid == 4 { return str_eq(avr_canon(a), avr_canon(b)) }
+    if aid == 0 { return strip_x86_prefix(a) == strip_x86_prefix(b) }
+    if aid == 1 { return strip_aarch64_prefix(a) == strip_aarch64_prefix(b) }
+    if aid == 4 { return avr_canon(a) == avr_canon(b) }
     return false
 }
 pub fn validate_asm_block(block: &AsmBlock) string {
     for i in 0..block.operands.len() {
         const op = block.operands[i]
         const err = validate_asm_operand(&op, block.architecture)
-        if str_eq(err, "") == false { return err }
+        if err != "" { return err }
     }
     for i in 0..block.operands.len() {
         const op = block.operands[i]
         const kid = asm_operand_kind_id(op.kind)
         if kid == 1 {
-            if str_eq(op.vela_name, "") {
+            if op.vela_name == "" {
                 return "output operand must have a binding name"
             }
         }
         if kid == 2 {
-            if str_eq(op.vela_name, "") {
+            if op.vela_name == "" {
                 return "inout operand must have a binding name"
             }
         }
     }
     for i in 0..block.operands.len() {
         const a = block.operands[i]
-        if str_eq(a.vela_name, "") == false {
+        if a.vela_name != "" {
             for j in 0..block.operands.len() {
                 if j > i {
                     const b = block.operands[j]
-                    if str_eq(a.vela_name, b.vela_name) {
+                    if a.vela_name == b.vela_name {
                         return "duplicate operand binding: {a.vela_name}"
                     }
                 }
@@ -358,7 +357,7 @@ pub fn validate_asm_match(match_block: &AsmMatchBlock,
             if bid == aid { found = true }
             if bid == 6 { found = true }
         }
-        if found == false {
+        if not found {
             return "asm match not exhaustive: missing architecture branch"
         }
         aid = aid + 1
@@ -383,13 +382,13 @@ pub fn format_llvm_constraint(op: &AsmOperand, arch: AsmArchitecture) string {
         return "{prefix}{lb}{op.register_class}{rb}"
     }
     const aid = asm_arch_id(arch)
-    if str_eq(op.register_class, "freg") or str_eq(op.register_class, "fpr") {
+    if op.register_class == "freg" or op.register_class == "fpr" {
         if aid == 3 { return "{prefix}f" }
         if aid == 1 { return "{prefix}w" }
         if aid == 0 { return "{prefix}x" }
         return "{prefix}r"
     }
-    if str_eq(op.register_class, "vreg") {
+    if op.register_class == "vreg" {
         if aid == 1 { return "{prefix}v" }
         if aid == 0 { return "{prefix}x" }
         return "{prefix}r"
@@ -433,7 +432,7 @@ pub fn format_llvm_asm(block: &AsmBlock) string {
     }
     for i in 0..block.clobbers.len() {
         const clob = block.clobbers[i]
-        if str_eq(constraints, "") == false { constraints = "{constraints}," }
+        if constraints != "" { constraints = "{constraints}," }
         const cc = format_llvm_clobber(&clob)
         constraints = "{constraints}{cc}"
     }
@@ -456,7 +455,7 @@ test "operand validation" {
     const ok = new_asm_operand(AsmOperandKind.AsmInput, "rax", "val", 64)
     assert_eq(validate_asm_operand(&ok, AsmArchitecture.AsmX86_64), "")
     const bad = new_asm_operand(AsmOperandKind.AsmInput, "eax", "val", 32)
-    assert_eq(str_eq(validate_asm_operand(&bad, AsmArchitecture.AsmAArch64), ""), false)
+    assert_eq(validate_asm_operand(&bad, AsmArchitecture.AsmAArch64) == "", false)
     const wide = new_asm_operand(AsmOperandKind.AsmInput, "eax", "val", 64)
     assert_eq(validate_asm_operand(&wide, AsmArchitecture.AsmX86_64),
         "operand type_width exceeds register capacity")
@@ -470,7 +469,7 @@ test "block validation and clobber aliasing" {
     b2.instructions.push("cpuid")
     b2.operands.push(new_asm_operand(AsmOperandKind.AsmInput, "eax", "leaf", 32))
     b2.clobbers.push(new_asm_clobber(AsmClobberKind.ClobberReg, "rax"))
-    assert_eq(str_eq(validate_asm_block(&b2), ""), false)
+    assert_eq(validate_asm_block(&b2) == "", false)
     var b3 = new_asm_block(AsmArchitecture.AsmX86_64)
     b3.instructions.push("nop")
     b3.operands.push(new_asm_operand(AsmOperandKind.AsmInput, "reg", "s", 64))
@@ -481,7 +480,7 @@ test "match exhaustiveness and trust" {
     var mb = new_asm_match_block()
     mb.branches.push(new_asm_match_branch(AsmArchitecture.AsmX86_64,
         new_asm_block(AsmArchitecture.AsmX86_64)))
-    assert_eq(str_eq(validate_asm_match(&mb, AsmArchitecture.AsmX86_64), ""), false)
+    assert_eq(validate_asm_match(&mb, AsmArchitecture.AsmX86_64) == "", false)
     mb.has_wildcard = true
     assert_eq(validate_asm_match(&mb, AsmArchitecture.AsmRiscV), "")
     assert_eq(asm_trust_level(AsmArchitecture.AsmAny, false), 1)

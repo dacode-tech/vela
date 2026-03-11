@@ -1,8 +1,6 @@
 // tools/fuzz/engine.vl -- Compiler-guided fuzzing framework for Vela.
 // Implements DEC-014: type-driven, annotation-aware fuzzing.
-// velac1 subset: no !, no string +, str_eq() for string ==.
 
-use types { str_eq }
 fn println(s: string) void
 
 pub struct FuzzConfig {

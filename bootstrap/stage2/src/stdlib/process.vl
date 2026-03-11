@@ -1,8 +1,6 @@
 // stdlib/process.vl -- Process management abstractions
-// Implements DEC-116. velac1 subset: no !, no as, str_eq(). ASCII only.
 // All pub fns use proc_ prefix to avoid symbol collisions.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -12,7 +10,7 @@ fn println(s: string) void
 fn str_eq_impl(a: string, b: string) bool {
     if a.len() != b.len() { return false }
     for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -113,23 +111,23 @@ pub fn proc_signal_name(sig: i64) string {
 
 pub fn proc_signal_number(name: string) i64 {
     // macOS/Darwin signal numbers
-    if str_eq(name, "SIGHUP") { return 1 }
-    if str_eq(name, "SIGINT") { return 2 }
-    if str_eq(name, "SIGQUIT") { return 3 }
-    if str_eq(name, "SIGILL") { return 4 }
-    if str_eq(name, "SIGTRAP") { return 5 }
-    if str_eq(name, "SIGABRT") { return 6 }
-    if str_eq(name, "SIGEMT") { return 7 }
-    if str_eq(name, "SIGFPE") { return 8 }
-    if str_eq(name, "SIGKILL") { return 9 }
-    if str_eq(name, "SIGBUS") { return 10 }
-    if str_eq(name, "SIGSEGV") { return 11 }
-    if str_eq(name, "SIGSYS") { return 12 }
-    if str_eq(name, "SIGPIPE") { return 13 }
-    if str_eq(name, "SIGALRM") { return 14 }
-    if str_eq(name, "SIGTERM") { return 15 }
-    if str_eq(name, "SIGUSR1") { return 30 }
-    if str_eq(name, "SIGUSR2") { return 31 }
+    if name == "SIGHUP" { return 1 }
+    if name == "SIGINT" { return 2 }
+    if name == "SIGQUIT" { return 3 }
+    if name == "SIGILL" { return 4 }
+    if name == "SIGTRAP" { return 5 }
+    if name == "SIGABRT" { return 6 }
+    if name == "SIGEMT" { return 7 }
+    if name == "SIGFPE" { return 8 }
+    if name == "SIGKILL" { return 9 }
+    if name == "SIGBUS" { return 10 }
+    if name == "SIGSEGV" { return 11 }
+    if name == "SIGSYS" { return 12 }
+    if name == "SIGPIPE" { return 13 }
+    if name == "SIGALRM" { return 14 }
+    if name == "SIGTERM" { return 15 }
+    if name == "SIGUSR1" { return 30 }
+    if name == "SIGUSR2" { return 31 }
     return 0 - 1
 }
 
@@ -139,7 +137,7 @@ pub fn proc_signal_number(name: string) i64 {
 
 pub fn proc_env_parse_kv(line: string) string {
     for i in 0..line.len() {
-        if line.byte_at(i) == 61 {
+        if line[i] == 61 {
             return line.slice(0, i)
         }
     }
@@ -148,7 +146,7 @@ pub fn proc_env_parse_kv(line: string) string {
 
 pub fn proc_env_parse_value(line: string) string {
     for i in 0..line.len() {
-        if line.byte_at(i) == 61 {
+        if line[i] == 61 {
             return line.slice(i + 1, line.len())
         }
     }
@@ -164,11 +162,11 @@ pub fn proc_env_is_valid_key(key: string) bool {
         return false
     }
     // First character must not be a digit
-    if proc_is_digit_byte(key.byte_at(0)) {
+    if proc_is_digit_byte(key[0]) {
         return false
     }
     for i in 0..key.len() {
-        if proc_is_env_char(key.byte_at(i)) == false {
+        if not proc_is_env_char(key[i]) {
             return false
         }
     }
@@ -195,14 +193,14 @@ pub fn proc_status_describe(exit_code: i64, signaled: bool) string {
         if exit_code >= 128 and exit_code < 256 {
             const sig_num = exit_code - 128
             const sig_name = proc_signal_name(sig_num)
-            if str_eq(sig_name, "unknown") {
+            if sig_name == "unknown" {
                 return "killed by signal {sig_num}"
             }
             return "killed by {sig_name}"
         }
         if exit_code > 0 and exit_code <= 15 {
             const sig_name = proc_signal_name(exit_code)
-            if str_eq(sig_name, "unknown") {
+            if sig_name == "unknown" {
                 return "killed by signal {exit_code}"
             }
             return "killed by {sig_name}"
@@ -233,18 +231,18 @@ pub fn proc_command_escape_arg(arg: string) string {
     // Check if quoting is needed
     var needs_quote = false
     for i in 0..arg.len() {
-        if proc_is_safe_shell_byte(arg.byte_at(i)) == false {
+        if not proc_is_safe_shell_byte(arg[i]) {
             needs_quote = true
         }
     }
-    if needs_quote == false {
+    if not needs_quote {
         return arg
     }
     // Single-quote the argument, escaping embedded single quotes
     // Pattern: replace ' with '\'' (end quote, escaped quote, start quote)
     var result = "'"
     for i in 0..arg.len() {
-        const b = arg.byte_at(i)
+        const b = arg[i]
         if b == 39 {
             // Single quote: close, escape, reopen
             const sq_escape = "'\\''"
@@ -289,7 +287,7 @@ pub fn proc_command_valid(cmd: string) bool {
         return false
     }
     for i in 0..cmd.len() {
-        if cmd.byte_at(i) == 0 {
+        if cmd[i] == 0 {
             return false
         }
     }
@@ -302,30 +300,30 @@ pub fn proc_command_valid(cmd: string) bool {
 
 test "proc_is_success checks exit code zero" {
     assert(proc_is_success(0))
-    assert(proc_is_success(1) == false)
-    assert(proc_is_success(0 - 1) == false)
-    assert(proc_is_success(255) == false)
+    assert(not proc_is_success(1))
+    assert(not proc_is_success(0 - 1))
+    assert(not proc_is_success(255))
 }
 
 test "proc_exit_code_name classifies exit codes" {
-    assert(str_eq(proc_exit_code_name(0), "success"))
-    assert(str_eq(proc_exit_code_name(1), "error"))
-    assert(str_eq(proc_exit_code_name(127), "error"))
-    assert(str_eq(proc_exit_code_name(128), "signal"))
-    assert(str_eq(proc_exit_code_name(137), "signal"))
-    assert(str_eq(proc_exit_code_name(255), "signal"))
-    assert(str_eq(proc_exit_code_name(256), "unknown"))
-    assert(str_eq(proc_exit_code_name(0 - 1), "unknown"))
+    assert(proc_exit_code_name(0) == "success")
+    assert(proc_exit_code_name(1) == "error")
+    assert(proc_exit_code_name(127) == "error")
+    assert(proc_exit_code_name(128) == "signal")
+    assert(proc_exit_code_name(137) == "signal")
+    assert(proc_exit_code_name(255) == "signal")
+    assert(proc_exit_code_name(256) == "unknown")
+    assert(proc_exit_code_name(0 - 1) == "unknown")
 }
 
 test "proc_signal_name returns correct names" {
-    assert(str_eq(proc_signal_name(1), "SIGHUP"))
-    assert(str_eq(proc_signal_name(2), "SIGINT"))
-    assert(str_eq(proc_signal_name(9), "SIGKILL"))
-    assert(str_eq(proc_signal_name(11), "SIGSEGV"))
-    assert(str_eq(proc_signal_name(15), "SIGTERM"))
-    assert(str_eq(proc_signal_name(0), "unknown"))
-    assert(str_eq(proc_signal_name(99), "unknown"))
+    assert(proc_signal_name(1) == "SIGHUP")
+    assert(proc_signal_name(2) == "SIGINT")
+    assert(proc_signal_name(9) == "SIGKILL")
+    assert(proc_signal_name(11) == "SIGSEGV")
+    assert(proc_signal_name(15) == "SIGTERM")
+    assert(proc_signal_name(0) == "unknown")
+    assert(proc_signal_name(99) == "unknown")
 }
 
 test "proc_signal_number reverse lookups" {
@@ -339,26 +337,26 @@ test "proc_signal_number reverse lookups" {
 }
 
 test "proc_env_parse_kv extracts key" {
-    assert(str_eq(proc_env_parse_kv("HOME=/Users/me"), "HOME"))
-    assert(str_eq(proc_env_parse_kv("PATH=/usr/bin"), "PATH"))
-    assert(str_eq(proc_env_parse_kv("A="), "A"))
-    assert(str_eq(proc_env_parse_kv("X=Y=Z"), "X"))
-    assert(str_eq(proc_env_parse_kv("noequals"), ""))
-    assert(str_eq(proc_env_parse_kv(""), ""))
+    assert(proc_env_parse_kv("HOME=/Users/me") == "HOME")
+    assert(proc_env_parse_kv("PATH=/usr/bin") == "PATH")
+    assert(proc_env_parse_kv("A=") == "A")
+    assert(proc_env_parse_kv("X=Y=Z") == "X")
+    assert(proc_env_parse_kv("noequals") == "")
+    assert(proc_env_parse_kv("") == "")
 }
 
 test "proc_env_parse_value extracts value" {
-    assert(str_eq(proc_env_parse_value("HOME=/Users/me"), "/Users/me"))
-    assert(str_eq(proc_env_parse_value("A="), ""))
-    assert(str_eq(proc_env_parse_value("X=Y=Z"), "Y=Z"))
-    assert(str_eq(proc_env_parse_value("noequals"), ""))
-    assert(str_eq(proc_env_parse_value(""), ""))
+    assert(proc_env_parse_value("HOME=/Users/me") == "/Users/me")
+    assert(proc_env_parse_value("A=") == "")
+    assert(proc_env_parse_value("X=Y=Z") == "Y=Z")
+    assert(proc_env_parse_value("noequals") == "")
+    assert(proc_env_parse_value("") == "")
 }
 
 test "proc_env_format creates KEY=VALUE" {
-    assert(str_eq(proc_env_format("HOME", "/Users/me"), "HOME=/Users/me"))
-    assert(str_eq(proc_env_format("A", ""), "A="))
-    assert(str_eq(proc_env_format("X", "1"), "X=1"))
+    assert(proc_env_format("HOME", "/Users/me") == "HOME=/Users/me")
+    assert(proc_env_format("A", "") == "A=")
+    assert(proc_env_format("X", "1") == "X=1")
 }
 
 test "proc_env_is_valid_key validates keys" {
@@ -367,41 +365,41 @@ test "proc_env_is_valid_key validates keys" {
     assert(proc_env_is_valid_key("MY_VAR"))
     assert(proc_env_is_valid_key("a1"))
     assert(proc_env_is_valid_key("_private"))
-    assert(proc_env_is_valid_key("") == false)
-    assert(proc_env_is_valid_key("1ABC") == false)
-    assert(proc_env_is_valid_key("A B") == false)
-    assert(proc_env_is_valid_key("A=B") == false)
+    assert(not proc_env_is_valid_key(""))
+    assert(not proc_env_is_valid_key("1ABC"))
+    assert(not proc_env_is_valid_key("A B"))
+    assert(not proc_env_is_valid_key("A=B"))
 }
 
 test "proc_pid_valid checks positive pid" {
     assert(proc_pid_valid(1))
     assert(proc_pid_valid(100))
     assert(proc_pid_valid(32768))
-    assert(proc_pid_valid(0) == false)
-    assert(proc_pid_valid(0 - 1) == false)
+    assert(not proc_pid_valid(0))
+    assert(not proc_pid_valid(0 - 1))
 }
 
 test "proc_status_describe formats status text" {
-    assert(str_eq(proc_status_describe(0, false), "exited successfully"))
-    assert(str_eq(proc_status_describe(1, false), "exited with code 1"))
-    assert(str_eq(proc_status_describe(137, true), "killed by SIGKILL"))
-    assert(str_eq(proc_status_describe(143, true), "killed by SIGTERM"))
-    assert(str_eq(proc_status_describe(9, true), "killed by SIGKILL"))
-    assert(str_eq(proc_status_describe(2, true), "killed by SIGINT"))
+    assert(proc_status_describe(0, false) == "exited successfully")
+    assert(proc_status_describe(1, false) == "exited with code 1")
+    assert(proc_status_describe(137, true) == "killed by SIGKILL")
+    assert(proc_status_describe(143, true) == "killed by SIGTERM")
+    assert(proc_status_describe(9, true) == "killed by SIGKILL")
+    assert(proc_status_describe(2, true) == "killed by SIGINT")
 }
 
 test "proc_command_format joins cmd and args" {
-    assert(str_eq(proc_command_format("ls", "-la"), "ls -la"))
-    assert(str_eq(proc_command_format("echo", "hello world"), "echo hello world"))
-    assert(str_eq(proc_command_format("pwd", ""), "pwd"))
+    assert(proc_command_format("ls", "-la") == "ls -la")
+    assert(proc_command_format("echo", "hello world") == "echo hello world")
+    assert(proc_command_format("pwd", "") == "pwd")
 }
 
 test "proc_command_escape_arg handles quoting" {
-    assert(str_eq(proc_command_escape_arg("hello"), "hello"))
-    assert(str_eq(proc_command_escape_arg("/usr/bin"), "/usr/bin"))
-    assert(str_eq(proc_command_escape_arg(""), "''"))
-    assert(str_eq(proc_command_escape_arg("hello world"), "'hello world'"))
-    assert(str_eq(proc_command_escape_arg("a&b"), "'a&b'"))
+    assert(proc_command_escape_arg("hello") == "hello")
+    assert(proc_command_escape_arg("/usr/bin") == "/usr/bin")
+    assert(proc_command_escape_arg("") == "''")
+    assert(proc_command_escape_arg("hello world") == "'hello world'")
+    assert(proc_command_escape_arg("a&b") == "'a&b'")
 }
 
 test "proc_signal_exit_code and proc_is_signal_exit" {
@@ -410,9 +408,9 @@ test "proc_signal_exit_code and proc_is_signal_exit" {
     assert(proc_is_signal_exit(137))
     assert(proc_is_signal_exit(128))
     assert(proc_is_signal_exit(255))
-    assert(proc_is_signal_exit(0) == false)
-    assert(proc_is_signal_exit(127) == false)
-    assert(proc_is_signal_exit(256) == false)
+    assert(not proc_is_signal_exit(0))
+    assert(not proc_is_signal_exit(127))
+    assert(not proc_is_signal_exit(256))
 }
 
 test "proc_signal_from_exit extracts signal number" {
@@ -426,5 +424,5 @@ test "proc_signal_from_exit extracts signal number" {
 test "proc_command_valid rejects empty and null-containing" {
     assert(proc_command_valid("ls"))
     assert(proc_command_valid("/usr/bin/gcc"))
-    assert(proc_command_valid("") == false)
+    assert(not proc_command_valid(""))
 }

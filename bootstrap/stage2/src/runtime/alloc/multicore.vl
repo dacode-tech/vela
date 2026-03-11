@@ -3,11 +3,9 @@
 //   1. Core-local arenas: per-core private memory, zero contention.
 //   2. Shared arenas: cross-core sharing with explicit synchronization.
 //   3. Cache-coherent DMA buffers: for heterogeneous cache configs (M7+M4).
-// velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
 
 // ---- Enums ----
 
-use types { str_eq }
 pub enum CoreAllocStrategy {
     CoreLocalOnly       // each core has private arena, no sharing
     SharedWithLock      // shared arena with explicit locking
@@ -127,7 +125,7 @@ pub fn sync_primitive_name(s: SyncPrimitive) string {
 // ---- Chip Configuration ----
 
 pub fn multicore_config_for_chip(chip_name: string) MultiCoreConfig {
-    if str_eq(chip_name, "stm32h7") {
+    if chip_name == "stm32h7" {
         return MultiCoreConfig{
             num_cores: 2,
             total_shared_size: 524288,
@@ -138,7 +136,7 @@ pub fn multicore_config_for_chip(chip_name: string) MultiCoreConfig {
             ipi_available: true,
         }
     }
-    if str_eq(chip_name, "stm32wb") {
+    if chip_name == "stm32wb" {
         return MultiCoreConfig{
             num_cores: 2,
             total_shared_size: 262144,
@@ -149,7 +147,7 @@ pub fn multicore_config_for_chip(chip_name: string) MultiCoreConfig {
             ipi_available: true,
         }
     }
-    if str_eq(chip_name, "rp2040") {
+    if chip_name == "rp2040" {
         return MultiCoreConfig{
             num_cores: 2,
             total_shared_size: 270336,
@@ -160,7 +158,7 @@ pub fn multicore_config_for_chip(chip_name: string) MultiCoreConfig {
             ipi_available: true,
         }
     }
-    if str_eq(chip_name, "esp32") {
+    if chip_name == "esp32" {
         return MultiCoreConfig{
             num_cores: 2,
             total_shared_size: 532480,
@@ -171,7 +169,7 @@ pub fn multicore_config_for_chip(chip_name: string) MultiCoreConfig {
             ipi_available: false,
         }
     }
-    if str_eq(chip_name, "single_core") {
+    if chip_name == "single_core" {
         return MultiCoreConfig{
             num_cores: 1,
             total_shared_size: 131072,
@@ -186,7 +184,7 @@ pub fn multicore_config_for_chip(chip_name: string) MultiCoreConfig {
 }
 
 pub fn core_config_for_chip(chip: string, core_id: i64) CoreArenaConfig {
-    if str_eq(chip, "stm32h7") {
+    if chip == "stm32h7" {
         if core_id == 0 {
             return CoreArenaConfig{
                 core_id: 0,
@@ -208,13 +206,13 @@ pub fn core_config_for_chip(chip: string, core_id: i64) CoreArenaConfig {
             is_tcm: false,
         }
     }
-    if str_eq(chip, "stm32wb") {
+    if chip == "stm32wb" {
         if core_id == 0 {
             return CoreArenaConfig{ core_id: 0, base: 536870912, size: 196608, strategy: CoreAllocStrategy.SharedWithHwSem, cache_policy: CachePolicy.CachePolicyWriteBack, sync: SyncPrimitive.SyncHwSemaphore, is_tcm: false }
         }
         return CoreArenaConfig{ core_id: 1, base: 536997888, size: 65536, strategy: CoreAllocStrategy.SharedWithHwSem, cache_policy: CachePolicy.CachePolicyWriteBack, sync: SyncPrimitive.SyncHwSemaphore, is_tcm: false }
     }
-    if str_eq(chip, "rp2040") {
+    if chip == "rp2040" {
         return CoreArenaConfig{
             core_id: core_id, base: 536870912, size: 131072,
             strategy: CoreAllocStrategy.CoreLocalOnly,
@@ -222,13 +220,13 @@ pub fn core_config_for_chip(chip: string, core_id: i64) CoreArenaConfig {
             sync: SyncPrimitive.SyncSpinlock, is_tcm: false,
         }
     }
-    if str_eq(chip, "esp32") {
+    if chip == "esp32" {
         if core_id == 0 {
             return CoreArenaConfig{ core_id: 0, base: 1073414144, size: 266240, strategy: CoreAllocStrategy.CoreLocalOnly, cache_policy: CachePolicy.CachePolicyNone, sync: SyncPrimitive.SyncSpinlock, is_tcm: false }
         }
         return CoreArenaConfig{ core_id: 1, base: 1073680384, size: 266240, strategy: CoreAllocStrategy.CoreLocalOnly, cache_policy: CachePolicy.CachePolicyNone, sync: SyncPrimitive.SyncSpinlock, is_tcm: false }
     }
-    if str_eq(chip, "single_core") {
+    if chip == "single_core" {
         return CoreArenaConfig{
             core_id: 0, base: 536870912, size: 131072,
             strategy: CoreAllocStrategy.CoreLocalOnly,
@@ -347,11 +345,11 @@ pub fn total_memory_usage(config: MultiCoreConfig) i64 {
 }
 
 pub fn cache_line_size(chip_name: string) i64 {
-    if str_eq(chip_name, "stm32h7") { return 32 }
-    if str_eq(chip_name, "stm32wb") { return 0 }
-    if str_eq(chip_name, "rp2040") { return 0 }
-    if str_eq(chip_name, "esp32") { return 32 }
-    if str_eq(chip_name, "single_core") { return 0 }
+    if chip_name == "stm32h7" { return 32 }
+    if chip_name == "stm32wb" { return 0 }
+    if chip_name == "rp2040" { return 0 }
+    if chip_name == "esp32" { return 32 }
+    if chip_name == "single_core" { return 0 }
     return 0
 }
 

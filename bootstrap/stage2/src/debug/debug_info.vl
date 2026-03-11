@@ -1,7 +1,6 @@
 // debug/debug_info.vl -- Debug information generation for Vela compiler (DEC-129)
 // Generates LLVM DWARF metadata for source-level debugging support
 
-use types { str_eq }
 fn println(s: string) void
 
 fn str_contains(haystack: string, needle: string) bool {
@@ -13,7 +12,7 @@ fn str_contains(haystack: string, needle: string) bool {
     }
     const end = haystack.len() - needle.len() + 1
     for i in 0..end {
-        if str_eq(haystack.slice(i, i + needle.len()), needle) {
+        if haystack.slice(i, i + needle.len()) == needle {
             return true
         }
     }
@@ -252,33 +251,33 @@ pub fn emit_dwarf_metadata(ctx: &DebugContext) string {
     return result
 }
 pub fn dwarf_encoding(type_name: string) i32 {
-    if str_eq(type_name, "bool") { return 2 }
-    if str_eq(type_name, "i8") { return 5 }
-    if str_eq(type_name, "i16") { return 5 }
-    if str_eq(type_name, "i32") { return 5 }
-    if str_eq(type_name, "i64") { return 5 }
-    if str_eq(type_name, "u8") { return 7 }
-    if str_eq(type_name, "u16") { return 7 }
-    if str_eq(type_name, "u32") { return 7 }
-    if str_eq(type_name, "u64") { return 7 }
-    if str_eq(type_name, "f32") { return 4 }
-    if str_eq(type_name, "f64") { return 4 }
-    if str_eq(type_name, "string") { return 16 }
+    if type_name == "bool" { return 2 }
+    if type_name == "i8" { return 5 }
+    if type_name == "i16" { return 5 }
+    if type_name == "i32" { return 5 }
+    if type_name == "i64" { return 5 }
+    if type_name == "u8" { return 7 }
+    if type_name == "u16" { return 7 }
+    if type_name == "u32" { return 7 }
+    if type_name == "u64" { return 7 }
+    if type_name == "f32" { return 4 }
+    if type_name == "f64" { return 4 }
+    if type_name == "string" { return 16 }
     return 5
 }
 pub fn type_size_bits(type_name: string) i64 {
-    if str_eq(type_name, "bool") { return 8 }
-    if str_eq(type_name, "i8") { return 8 }
-    if str_eq(type_name, "u8") { return 8 }
-    if str_eq(type_name, "i16") { return 16 }
-    if str_eq(type_name, "u16") { return 16 }
-    if str_eq(type_name, "i32") { return 32 }
-    if str_eq(type_name, "u32") { return 32 }
-    if str_eq(type_name, "i64") { return 64 }
-    if str_eq(type_name, "u64") { return 64 }
-    if str_eq(type_name, "f32") { return 32 }
-    if str_eq(type_name, "f64") { return 64 }
-    if str_eq(type_name, "string") { return 64 }
+    if type_name == "bool" { return 8 }
+    if type_name == "i8" { return 8 }
+    if type_name == "u8" { return 8 }
+    if type_name == "i16" { return 16 }
+    if type_name == "u16" { return 16 }
+    if type_name == "i32" { return 32 }
+    if type_name == "u32" { return 32 }
+    if type_name == "i64" { return 64 }
+    if type_name == "u64" { return 64 }
+    if type_name == "f32" { return 32 }
+    if type_name == "f64" { return 64 }
+    if type_name == "string" { return 64 }
     return 0
 }
 fn scope_exists(ctx: &DebugContext, target_id: i64) bool {
@@ -293,18 +292,18 @@ pub fn validate_debug_context(ctx: &DebugContext) string {
     for i in 0..ctx.scopes.len() {
         const pid = ctx.scopes[i].parent_id
         if pid >= 0 {
-            if scope_exists(ctx, pid) == false {
+            if not scope_exists(ctx, pid) {
                 return "error: scope {ctx.scopes[i].id} references missing parent {pid}"
             }
         }
     }
     for i in 0..ctx.variables.len() {
-        if scope_exists(ctx, ctx.variables[i].scope_id) == false {
+        if not scope_exists(ctx, ctx.variables[i].scope_id) {
             return "error: variable {ctx.variables[i].name} references missing scope {ctx.variables[i].scope_id}"
         }
     }
     for i in 0..ctx.locations.len() {
-        if scope_exists(ctx, ctx.locations[i].scope_id) == false {
+        if not scope_exists(ctx, ctx.locations[i].scope_id) {
             return "error: location at line {ctx.locations[i].line} references missing scope {ctx.locations[i].scope_id}"
         }
     }
@@ -339,7 +338,7 @@ pub fn format_debug_summary(ctx: &DebugContext) string {
 test "create config with full debug level" {
     const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
     assert_eq(cfg.opt_level, 0)
-    assert_eq(str_eq(cfg.producer, "velac 0.1.0"), true)
+    assert_eq(cfg.producer == "velac 0.1.0", true)
 }
 test "add compile unit returns scope 0" {
     const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
@@ -378,7 +377,7 @@ test "register struct type" {
     var ctx = create_debug_context(cfg)
     register_type(&mut ctx, DebugType{ name: "MyStruct", kind: 1, size_bits: 128, align_bits: 64, encoding: 0 })
     assert_eq(ctx.types[0].kind, 1)
-    assert_eq(str_eq(ctx.types[0].name, "MyStruct"), true)
+    assert_eq(ctx.types[0].name == "MyStruct", true)
 }
 test "register variable as param" {
     const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
@@ -390,7 +389,7 @@ test "register variable as param" {
     }
     register_variable(&mut ctx, dv)
     assert_eq(ctx.variables[0].is_param, true)
-    assert_eq(str_eq(ctx.variables[0].name, "x"), true)
+    assert_eq(ctx.variables[0].name == "x", true)
 }
 test "emit DICompileUnit contains file path" {
     const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
@@ -438,7 +437,7 @@ test "type size for i64 is 64" {
 test "validate empty context passes" {
     const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
     var ctx = create_debug_context(cfg)
-    assert_eq(str_eq(validate_debug_context(&ctx), "ok"), true)
+    assert_eq(validate_debug_context(&ctx) == "ok", true)
 }
 test "format summary includes scope count" {
     const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)

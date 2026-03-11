@@ -1,8 +1,6 @@
 // tools/mod/version.vl -- Rich semantic versioning for Vela module system (DEC-067).
 // Implements SemVer parsing, comparison, range matching, and pre-release support.
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // Semantic version with optional prerelease and build metadata.
@@ -142,24 +140,24 @@ fn compare_prerelease(a: string, b: string) i64 {
         var a_dig = true
         var av: i64 = 0
         for ae < a.len() {
-            if a.byte_at(ae) == 46 { break }
-            if a.byte_at(ae) < 48 { a_dig = false }
-            if a.byte_at(ae) > 57 { a_dig = false }
-            if a_dig { av = av * 10 + (a.byte_at(ae) - 48) }
+            if a[ae] == 46 { break }
+            if a[ae] < 48 { a_dig = false }
+            if a[ae] > 57 { a_dig = false }
+            if a_dig { av = av * 10 + (a[ae] - 48) }
             ae = ae + 1
         }
         var be = bi
         var b_dig = true
         var bv: i64 = 0
         for be < b.len() {
-            if b.byte_at(be) == 46 { break }
-            if b.byte_at(be) < 48 { b_dig = false }
-            if b.byte_at(be) > 57 { b_dig = false }
-            if b_dig { bv = bv * 10 + (b.byte_at(be) - 48) }
+            if b[be] == 46 { break }
+            if b[be] < 48 { b_dig = false }
+            if b[be] > 57 { b_dig = false }
+            if b_dig { bv = bv * 10 + (b[be] - 48) }
             be = be + 1
         }
         if a_dig {
-            if b_dig == false { return -1 }
+            if not b_dig { return -1 }
             if av < bv { return -1 }
             if av > bv { return 1 }
         } else {
@@ -170,8 +168,8 @@ fn compare_prerelease(a: string, b: string) i64 {
             var ml = al
             if bl < ml { ml = bl }
             for ci < ml {
-                if a.byte_at(ai + ci) < b.byte_at(bi + ci) { return -1 }
-                if a.byte_at(ai + ci) > b.byte_at(bi + ci) { return 1 }
+                if a[ai + ci] < b[bi + ci] { return -1 }
+                if a[ai + ci] > b[bi + ci] { return 1 }
                 ci = ci + 1
             }
             if al < bl { return -1 }
@@ -215,7 +213,7 @@ pub fn satisfies_constraint(v: &SemVer, op: VersionOp, target: &SemVer) bool {
         VersionOp.VerLessEq => { return version_lte(v, target) }
         VersionOp.VerCaret => {
             // ^M.m.p: lock leftmost nonzero component
-            if version_gte(v, target) == false { return false }
+            if not version_gte(v, target) { return false }
             if target.major > 0 { return v.major == target.major }
             if v.major > 0 { return false }
             if target.minor > 0 { return v.minor == target.minor }
@@ -419,19 +417,19 @@ test "is_prerelease" {
 }
 
 test "validate_semver valid" {
-    assert_eq(str_eq(validate_semver(&new_semver(1, 0, 0)), ""), true)
+    assert_eq(validate_semver(&new_semver(1, 0, 0)) == "", true)
 }
 
 test "validate_semver negative fields" {
     var v1 = new_semver(0, 0, 0)
     v1.major = -1
-    assert_eq(str_eq(validate_semver(&v1), ""), false)
+    assert_eq(validate_semver(&v1) == "", false)
     var v2 = new_semver(0, 0, 0)
     v2.minor = -1
-    assert_eq(str_eq(validate_semver(&v2), ""), false)
+    assert_eq(validate_semver(&v2) == "", false)
     var v3 = new_semver(0, 0, 0)
     v3.patch = -1
-    assert_eq(str_eq(validate_semver(&v3), ""), false)
+    assert_eq(validate_semver(&v3) == "", false)
 }
 
 test "next_major minor patch" {
@@ -451,23 +449,23 @@ test "next_major minor patch" {
 }
 
 test "version_op_name all variants" {
-    assert_eq(str_eq(version_op_name(VersionOp.VerExact), "exact"), true)
-    assert_eq(str_eq(version_op_name(VersionOp.VerGreaterEq), "greater_or_equal"), true)
-    assert_eq(str_eq(version_op_name(VersionOp.VerLessThan), "less_than"), true)
-    assert_eq(str_eq(version_op_name(VersionOp.VerGreater), "greater"), true)
-    assert_eq(str_eq(version_op_name(VersionOp.VerLessEq), "less_or_equal"), true)
-    assert_eq(str_eq(version_op_name(VersionOp.VerCaret), "caret"), true)
-    assert_eq(str_eq(version_op_name(VersionOp.VerTilde), "tilde"), true)
+    assert_eq(version_op_name(VersionOp.VerExact) == "exact", true)
+    assert_eq(version_op_name(VersionOp.VerGreaterEq) == "greater_or_equal", true)
+    assert_eq(version_op_name(VersionOp.VerLessThan) == "less_than", true)
+    assert_eq(version_op_name(VersionOp.VerGreater) == "greater", true)
+    assert_eq(version_op_name(VersionOp.VerLessEq) == "less_or_equal", true)
+    assert_eq(version_op_name(VersionOp.VerCaret) == "caret", true)
+    assert_eq(version_op_name(VersionOp.VerTilde) == "tilde", true)
 }
 
 test "version_op_symbol all variants" {
-    assert_eq(str_eq(version_op_symbol(VersionOp.VerExact), "="), true)
-    assert_eq(str_eq(version_op_symbol(VersionOp.VerGreaterEq), ">="), true)
-    assert_eq(str_eq(version_op_symbol(VersionOp.VerLessThan), "<"), true)
-    assert_eq(str_eq(version_op_symbol(VersionOp.VerGreater), ">"), true)
-    assert_eq(str_eq(version_op_symbol(VersionOp.VerLessEq), "<="), true)
-    assert_eq(str_eq(version_op_symbol(VersionOp.VerCaret), "^"), true)
-    assert_eq(str_eq(version_op_symbol(VersionOp.VerTilde), "~"), true)
+    assert_eq(version_op_symbol(VersionOp.VerExact) == "=", true)
+    assert_eq(version_op_symbol(VersionOp.VerGreaterEq) == ">=", true)
+    assert_eq(version_op_symbol(VersionOp.VerLessThan) == "<", true)
+    assert_eq(version_op_symbol(VersionOp.VerGreater) == ">", true)
+    assert_eq(version_op_symbol(VersionOp.VerLessEq) == "<=", true)
+    assert_eq(version_op_symbol(VersionOp.VerCaret) == "^", true)
+    assert_eq(version_op_symbol(VersionOp.VerTilde) == "~", true)
 }
 
 test "new_version_range empty" {

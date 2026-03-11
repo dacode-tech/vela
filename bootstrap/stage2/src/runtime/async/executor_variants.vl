@@ -19,10 +19,9 @@
 //   ExecutorRegistry   -- collection of registered variants + default selection
 //   PlatformTarget     -- enum of compilation targets for auto-selection
 //
-// velac1 subset 1 constraints apply:
 //   - No closures or async/await syntax
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false or not keyword
+//   - No ! negation: not use or not keyword
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments -- no em dashes
@@ -86,7 +85,7 @@ pub fn executor_kind_name(kind: ExecutorKind) string {
 pub fn executor_kind_eq(a: ExecutorKind, b: ExecutorKind) bool {
     const a_name = executor_kind_name(a)
     const b_name = executor_kind_name(b)
-    return str_eq(a_name, b_name)
+    return a_name == b_name
 }
 
 // ============================================================

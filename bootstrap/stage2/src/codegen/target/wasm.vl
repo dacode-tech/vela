@@ -1,7 +1,5 @@
 // codegen/target/wasm.vl -- WebAssembly target backend (DEC-050).
 // Target triples, ABI info, memory model, capabilities, data layout.
-// velac1 subset: no !, no as, no index assign, str_eq() for strings.
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -253,12 +251,12 @@ pub fn wasm_validate_platform(platform: WasmPlatform,
         }
     }
     if caps.has_atomics == true {
-        if caps.has_bulk_memory == false {
+        if not caps.has_bulk_memory {
             return "error: atomics require bulk-memory support"
         }
     }
     if caps.has_simd128 == true {
-        if caps.has_sign_ext == false {
+        if not caps.has_sign_ext {
             return "error: SIMD128 requires sign-extension support"
         }
     }
@@ -423,12 +421,12 @@ test "wasm_triples" {
 
 test "wasm64_linear64_triple_and_layout" {
     const t = wasm_triple_with_model(WasmPlatform.Wasi, WasmMemoryModel.Linear64)
-    assert_eq(str_eq(t, "wasm64-wasi"), true)
+    assert_eq(t == "wasm64-wasi", true)
     const t2 = wasm_triple_with_model(WasmPlatform.Wasi, WasmMemoryModel.Linear32)
-    assert_eq(str_eq(t2, "wasm32-wasi"), true)
+    assert_eq(t2 == "wasm32-wasi", true)
     const dl = wasm_data_layout_with_model(WasmPlatform.Wasi, WasmMemoryModel.Linear64)
     assert_eq(dl.pointer_align, 8)
-    assert_eq(str_eq(dl.llvm_data_layout, "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"), true)
+    assert_eq(dl.llvm_data_layout == "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20", true)
 }
 
 test "wasm_platform_names" {
@@ -468,60 +466,60 @@ test "wasm_modern_caps" {
 
 test "wasm_data_layout" {
     const dl = wasm_data_layout(WasmPlatform.Wasi)
-    assert_eq(str_eq(dl.endianness, "little"), true)
+    assert_eq(dl.endianness == "little", true)
     assert_eq(dl.pointer_align, 4)
-    assert_eq(str_eq(dl.llvm_data_layout, "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"), true)
+    assert_eq(dl.llvm_data_layout == "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20", true)
     const em = wasm_data_layout(WasmPlatform.Emscripten)
-    assert_eq(str_eq(em.llvm_data_layout, "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"), true)
+    assert_eq(em.llvm_data_layout == "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20", true)
 }
 
 test "wasm_validate_ok" {
     const caps = wasm_default_caps()
     const result = wasm_validate_platform(WasmPlatform.Wasi, &caps)
-    assert_eq(str_eq(result, ""), true)
+    assert_eq(result == "", true)
 }
 
 test "wasm_validate_atomics_need_bulk_memory" {
     var caps = wasm_default_caps()
     caps.has_atomics = true
     const result = wasm_validate_platform(WasmPlatform.Wasi, &caps)
-    assert_eq(str_eq(result, "error: atomics require bulk-memory support"), true)
+    assert_eq(result == "error: atomics require bulk-memory support", true)
 }
 
 test "wasm_default_imports_wasi" {
     const imports = wasm_default_imports(WasmPlatform.Wasi)
     assert_eq(imports.len(), 4)
-    assert_eq(str_eq(imports[0].module_name, "wasi_snapshot_preview1"), true)
-    assert_eq(str_eq(imports[0].field_name, "fd_write"), true)
+    assert_eq(imports[0].module_name == "wasi_snapshot_preview1", true)
+    assert_eq(imports[0].field_name == "fd_write", true)
     assert_eq(imports[0].is_import, true)
 }
 
 test "wasm_linker_flags_browser" {
     const flags = wasm_linker_flags(WasmPlatform.Browser)
     assert_eq(flags.len(), 5)
-    assert_eq(str_eq(flags[0], "--no-entry"), true)
-    assert_eq(str_eq(flags[1], "--export-dynamic"), true)
+    assert_eq(flags[0] == "--no-entry", true)
+    assert_eq(flags[1] == "--export-dynamic", true)
 }
 
 test "wasm_default_features" {
     const feats = wasm_default_features(WasmPlatform.Wasi)
     assert_eq(feats.len(), 4)
-    assert_eq(str_eq(feats[0], "+mutable-globals"), true)
-    assert_eq(str_eq(feats[2], "+bulk-memory"), true)
+    assert_eq(feats[0] == "+mutable-globals", true)
+    assert_eq(feats[2] == "+bulk-memory", true)
     const p2 = wasm_default_features(WasmPlatform.WasiPreview2)
     assert_eq(p2.len(), 6)
-    assert_eq(str_eq(p2[4], "+multivalue"), true)
+    assert_eq(p2[4] == "+multivalue", true)
 }
 
 test "wasm_panic_strategies" {
-    assert_eq(str_eq(wasm_panic_strategy(WasmPlatform.Browser), "throw"), true)
-    assert_eq(str_eq(wasm_panic_strategy(WasmPlatform.Standalone), "trap"), true)
-    assert_eq(str_eq(wasm_panic_strategy(WasmPlatform.Wasi), "abort"), true)
+    assert_eq(wasm_panic_strategy(WasmPlatform.Browser) == "throw", true)
+    assert_eq(wasm_panic_strategy(WasmPlatform.Standalone) == "trap", true)
+    assert_eq(wasm_panic_strategy(WasmPlatform.Wasi) == "abort", true)
 }
 
 test "wasm_memory_config" {
     const caps = wasm_default_caps()
-    assert_eq(str_eq(wasm_memory_config(&caps), "(memory 256 65536)"), true)
+    assert_eq(wasm_memory_config(&caps) == "(memory 256 65536)", true)
     var mc = wasm_modern_caps()
-    assert_eq(str_eq(wasm_memory_config(&mc), "(memory (shared 256 65536))"), true)
+    assert_eq(wasm_memory_config(&mc) == "(memory (shared 256 65536))", true)
 }

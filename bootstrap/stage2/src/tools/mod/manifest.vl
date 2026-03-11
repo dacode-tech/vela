@@ -1,8 +1,6 @@
 // tools/mod/manifest.vl -- DEC-064: vela.mod manifest parsing and writing.
 // Defines module identity, dependencies, build config, and platform settings.
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---- Types ----
@@ -79,7 +77,7 @@ fn str_has(haystack: string, needle: string) bool {
         var ok: bool = true
         var j: i64 = 0
         for j < needle.len() {
-            if haystack.byte_at(i + j) != needle.byte_at(j) {
+            if haystack[i + j] != needle[j] {
                 ok = false
                 j = needle.len()
             }
@@ -155,21 +153,21 @@ pub fn validate_module_path(path: string) string {
     var has_dot: bool = false
     var i: i64 = 0
     for i < path.len() {
-        const b = path.byte_at(i)
+        const b = path[i]
         if b == 46 { has_dot = true }
         if b == 32 { return "module path contains spaces" }
         if is_upper(b) { return "module path contains uppercase" }
         i = i + 1
     }
-    if has_dot == false { return "module path must contain at least one dot" }
+    if not has_dot { return "module path must contain at least one dot" }
     return ""
 }
 
 fn validate_suffix(ver: string, pos: i64) string {
     if pos >= ver.len() { return "" }
     var mode: i64 = 0
-    if ver.byte_at(pos) == 45 { mode = 1 }
-    if ver.byte_at(pos) == 43 { mode = 2 }
+    if ver[pos] == 45 { mode = 1 }
+    if ver[pos] == 43 { mode = 2 }
     var i: i64 = pos + 1
     if i >= ver.len() {
         if mode == 1 { return "version has empty pre-release" }
@@ -177,14 +175,14 @@ fn validate_suffix(ver: string, pos: i64) string {
     }
     var slen: i64 = 0
     for i < ver.len() {
-        const c = ver.byte_at(i)
+        const c = ver[i]
         if c == 43 {
             if mode != 1 { return "build metadata has invalid char" }
             if slen == 0 { return "version has empty pre-release" }
             mode = 2
             slen = 0
         } else {
-            if is_sfx_char(c, mode == 1) == false {
+            if not is_sfx_char(c, mode == 1) {
                 if mode == 1 { return "pre-release has invalid char" }
                 return "build metadata has invalid char"
             }
@@ -206,7 +204,7 @@ pub fn validate_version(ver: string) string {
     var cend: i64 = ver.len()
     var i: i64 = 0
     for i < cend {
-        const b = ver.byte_at(i)
+        const b = ver[i]
         if b == 45 { cend = i }
         if b == 43 { cend = i }
         if i < cend {
@@ -216,7 +214,7 @@ pub fn validate_version(ver: string) string {
                 if dots > 2 { return "version has too many dots" }
                 seg = 0
             } else {
-                if is_digit(b) == false { return "version contains invalid character" }
+                if not is_digit(b) { return "version contains invalid character" }
                 seg = seg + 1
             }
         }
@@ -230,10 +228,10 @@ pub fn validate_version(ver: string) string {
 pub fn validate_manifest(m: &ModuleManifest) string {
     if m.module_path.len() == 0 { return "module_path is required" }
     const path_err = validate_module_path(m.module_path)
-    if str_eq(path_err, "") == false { return path_err }
+    if path_err != "" { return path_err }
     if m.version.len() == 0 { return "version is required" }
     const ver_err = validate_version(m.version)
-    if str_eq(ver_err, "") == false { return ver_err }
+    if ver_err != "" { return ver_err }
     const dep_len = m.dependencies.len()
     if m.dep_versions.len() != dep_len { return "dep_versions length mismatch" }
     if m.dep_kinds.len() != dep_len { return "dep_kinds length mismatch" }
@@ -244,7 +242,7 @@ pub fn validate_manifest(m: &ModuleManifest) string {
         if m.dependencies[i].len() == 0 { return "dependency name cannot be empty" }
         var j: i64 = i + 1
         for j < dep_len {
-            if str_eq(m.dependencies[i], m.dependencies[j]) {
+            if m.dependencies[i] == m.dependencies[j] {
                 return "duplicate dependency: {m.dependencies[i]}"
             }
             j = j + 1
@@ -261,7 +259,7 @@ pub fn dep_count(m: &ModuleManifest) i64 {
 pub fn has_dependency(m: &ModuleManifest, name: string) bool {
     var i: i64 = 0
     for i < m.dependencies.len() {
-        if str_eq(m.dependencies[i], name) { return true }
+        if m.dependencies[i] == name { return true }
         i = i + 1
     }
     return false
@@ -382,8 +380,8 @@ test "validate_version valid and invalid" {
     assert_eq(validate_version("12.34.56"), "")
     assert_eq(validate_version("0.1.0-alpha"), "")
     assert_eq(validate_version("1.0.0-beta.1"), "")
-    assert_eq(str_eq(validate_version("1.0"), "") == false, true)
-    assert_eq(str_eq(validate_version("abc"), "") == false, true)
+    assert_eq(validate_version("1.0") != "", true)
+    assert_eq(validate_version("abc") != "", true)
 }
 
 test "validate_manifest rejects invalid" {

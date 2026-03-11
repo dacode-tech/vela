@@ -11,9 +11,8 @@
 //   3. A generated poll fn that switches on resume_point and drives
 //      each AwaitSite through its lifecycle
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await syntax
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - No index assignment: list mutation rebuilds lists
 //   - String comparison via str_eq()
@@ -345,7 +344,7 @@ pub fn state_machine_begin_await(sm: &mut StateMachine, await_index: u64, inner_
         if i == site_idx {
             var site = sm.await_sites[i]
             const ok = await_site_begin_poll(&mut site, inner_task_id)
-            if ok == false {
+            if not ok {
                 return false
             }
             new_sites.push(site)
@@ -461,7 +460,7 @@ pub fn state_machine_accept_cancel(sm: &mut StateMachine) bool {
     if phase_is_terminal(sm.current_phase) {
         return false
     }
-    if sm.cancel_requested == false {
+    if not sm.cancel_requested {
         return false
     }
     sm.current_phase = StateMachinePhase.Cancelled

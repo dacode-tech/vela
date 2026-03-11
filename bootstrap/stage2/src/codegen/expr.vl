@@ -14,7 +14,6 @@ use ast {
     SliceExpr, FieldInit,
 }
 use token { TokenKind }
-use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -74,7 +73,6 @@ fn LLVMCountParams(fn_val: u64) u64
 fn LLVMCountBasicBlocks(fn_val: u64) u64
 
 // Integer compare predicates
-// P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
 // ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
 
 // ============================================================
@@ -148,16 +146,207 @@ fn codegen_bool_lit(ctx: &CodegenCtx, e: &BoolLitExpr) u64 {
 }
 
 fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
-    // Create a global string constant.
-    const len = strlen(e.value)
-    const str_const = LLVMConstStringInContext(ctx.llvm_ctx, e.value, len, 0)
+    if not e.raw and string_has_interpolation(e.value) {
+        return codegen_interpolated_string(ctx, e.value)
+    }
+    return emit_raw_string(ctx, e.value)
+}
+
+fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
+    const len = strlen(s)
+    const str_const = LLVMConstStringInContext(ctx.llvm_ctx, s, len, 0)
     const arr_ty = LLVMArrayType2(ctx.ty_i8, len + 1)
     const global = LLVMAddGlobal(ctx.module, arr_ty, ".str")
     LLVMSetInitializer(global, str_const)
     LLVMSetGlobalConstant(global, 1)
-    // Convert ptr → i64 for everything-is-i64 ABI
     return LLVMBuildPtrToInt(ctx.builder, global, ctx.ty_i64, "str.i64")
 }
+
+fn string_has_interpolation(s: string) bool {
+    var i: u64 = 0
+    const len = strlen(s)
+    while i < len {
+        if s[i] == 92 and i + 1 < len {
+            i = i + 2
+            continue
+        }
+        if s[i] == 123 { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn codegen_interpolated_string(ctx: &mut CodegenCtx, raw: string) u64 {
+    var result: u64 = 0
+    var current = ""
+    var in_expr = false
+    var i: u64 = 0
+    const len = strlen(raw)
+    while i < len {
+        const ch = raw[i]
+        if not in_expr {
+            if ch == 92 and i + 1 < len {
+                const next = raw[i + 1]
+                if next == 123 or next == 125 or next == 92 or next == 34 {
+                    current = vela_str_concat3(current, raw.slice(i + 1, i + 2), "")
+                    i = i + 2
+                    continue
+                }
+                current = vela_str_concat3(current, raw.slice(i, i + 2), "")
+                i = i + 2
+                continue
+            }
+            if ch == 123 {
+                if strlen(current) > 0 {
+                    const lit_val = emit_raw_string(ctx, current)
+                    result = interp_concat(ctx, result, lit_val)
+                    current = ""
+                }
+                in_expr = true
+                i = i + 1
+                continue
+            }
+            current = vela_str_concat3(current, raw.slice(i, i + 1), "")
+            i = i + 1
+            continue
+        }
+        if ch == 125 {
+            const expr_val = interp_eval_expr(ctx, current)
+            result = interp_concat(ctx, result, expr_val)
+            current = ""
+            in_expr = false
+            i = i + 1
+            continue
+        }
+        current = vela_str_concat3(current, raw.slice(i, i + 1), "")
+        i = i + 1
+    }
+    if strlen(current) > 0 {
+        const lit_val = emit_raw_string(ctx, current)
+        result = interp_concat(ctx, result, lit_val)
+    }
+    if result == 0 {
+        return emit_raw_string(ctx, "")
+    }
+    return result
+}
+
+fn interp_concat(ctx: &mut CodegenCtx, a: u64, b: u64) u64 {
+    if a == 0 { return b }
+    const fn_val = get_or_declare_fn(ctx, "__vela_string_concat", 2)
+    var args = List<u64>.new()
+    args.push(a)
+    args.push(b)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, args, "concat")
+}
+
+fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) u64 {
+    if interp_has_paren(expr_text) {
+        return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+    }
+    const dot_pos = interp_find_dot(expr_text)
+    if dot_pos > 0 {
+        const var_name = expr_text.slice(0, dot_pos)
+        const field_name = expr_text.slice(dot_pos + 1, strlen(expr_text))
+        if interp_find_dot(field_name) > 0 {
+            return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+        }
+        return interp_eval_field(ctx, var_name, field_name)
+    }
+    const val = ctx.lookup_sym(expr_text)
+    if val != 0 {
+        if ctx.sym_needs_load(expr_text) {
+            const loaded = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, val, expr_text)
+            return interp_to_string(ctx, loaded, ctx.lookup_sym_type(expr_text))
+        }
+        return interp_to_string(ctx, val, ctx.lookup_sym_type(expr_text))
+    }
+    return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+}
+
+fn interp_has_paren(s: string) bool {
+    var i: u64 = 0
+    const len = strlen(s)
+    while i < len {
+        if s[i] == 40 or s[i] == 41 or s[i] == 91 or s[i] == 93 { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn interp_eval_field(ctx: &mut CodegenCtx, var_name: string, field_name: string) u64 {
+    const var_type = ctx.lookup_sym_type(var_name)
+    if var_type == "" {
+        return emit_raw_string(ctx, vela_str_concat3("{", vela_str_concat3(var_name, ".", field_name), "}"))
+    }
+    const getter = vela_str_concat3(var_type, ".__field_get_", field_name)
+    var fn_val = LLVMGetNamedFunction(ctx.module, getter)
+    if fn_val == 0 {
+        fn_val = auto_declare_fn(ctx, getter, 1)
+    }
+    var recv = ctx.lookup_sym(var_name)
+    if recv != 0 and ctx.sym_needs_load(var_name) {
+        recv = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, recv, var_name)
+    }
+    if recv == 0 { recv = LLVMConstInt(ctx.ty_i64, 0, 0) }
+    var args = List<u64>.new()
+    args.push(recv)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const field_val = vela_build_call(ctx.builder, fn_ty, fn_val, args, "field")
+    return interp_to_string(ctx, field_val, interp_guess_field_type(field_name))
+}
+
+fn interp_to_string(ctx: &mut CodegenCtx, val: u64, type_hint: string) u64 {
+    if type_hint == "string" { return val }
+    if type_hint == "bool" {
+        const fn_val = get_or_declare_fn(ctx, "__vela_bool_to_string", 1)
+        const trunc = LLVMBuildTrunc(ctx.builder, val, LLVMInt1TypeInContext(ctx.llvm_ctx), "bval")
+        var args = List<u64>.new()
+        args.push(trunc)
+        const fn_ty = LLVMFunctionType(ctx.ty_i64, ctx.ty_i64, 1, 0)
+        return vela_build_call(ctx.builder, fn_ty, fn_val, args, "bstr")
+    }
+    const fn_val = get_or_declare_fn(ctx, "__vela_i64_to_string", 1)
+    var args = List<u64>.new()
+    args.push(val)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, args, "istr")
+}
+
+fn interp_guess_field_type(field_name: string) string {
+    if field_name == "name" { return "string" }
+    if field_name == "value" { return "string" }
+    if field_name == "lexeme" { return "string" }
+    if field_name == "message" { return "string" }
+    if field_name == "path" { return "string" }
+    if field_name == "url" { return "string" }
+    if field_name == "label" { return "string" }
+    if field_name == "description" { return "string" }
+    if field_name == "text" { return "string" }
+    if field_name == "key" { return "string" }
+    if field_name == "hash" { return "string" }
+    if field_name == "source_hash" { return "string" }
+    if field_name == "flags_hash" { return "string" }
+    if field_name == "dep_hash" { return "string" }
+    if field_name == "target" { return "string" }
+    if field_name == "arch" { return "string" }
+    if field_name == "os" { return "string" }
+    if field_name == "syscall_name" { return "string" }
+    return "i64"
+}
+
+fn interp_find_dot(s: string) u64 {
+    var i: u64 = 0
+    const len = strlen(s)
+    while i < len {
+        if s[i] == 46 { return i }
+        i = i + 1
+    }
+    return 0
+}
+
+fn LLVMInt1TypeInContext(ctx: u64) u64
 
 // ============================================================
 // Identifiers
@@ -188,22 +377,22 @@ fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
         Expr.StringLit(_) => { return true }
         Expr.Ident(id) => {
             const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
-            if str_eq(t, "string") { return true }
+            if t == "string" { return true }
             return false
         }
         Expr.Call(ce) => {
             // Check if return type annotation suggests string
             const callee_name = detect_callee_name(ctx, &ce)
-            if str_eq(callee_name, "vela_str_concat3") { return true }
-            if str_eq(callee_name, "string.byte_at") { return false }
+            if callee_name == "vela_str_concat3" { return true }
+            if callee_name == "string.byte_at" { return false }
             return false
         }
         Expr.Field(fe) => {
             // Field access on known string fields (e.g., Token.lexeme)
             const fname = FieldExpr.__field_get_field(fe)
-            if str_eq(fname, "lexeme") { return true }
-            if str_eq(fname, "name") { return true }
-            if str_eq(fname, "value") { return true }
+            if fname == "lexeme" { return true }
+            if fname == "name" { return true }
+            if fname == "value" { return true }
             return false
         }
         _ => { return false }
@@ -392,7 +581,6 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // Check if this is an enum variant constructor or method call: X.method(args)
     match e.func {
         Expr.Field(fe) => {
-            // P-LIVE-013: fe from match extraction is untyped
             const fe_field = FieldExpr.__field_get_field(fe)
             match FieldExpr.__field_get_x(fe) {
                 Expr.Ident(id) => {
@@ -441,15 +629,15 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     }
 
                     // string.method(args) → bare @method(args) (runtime convention)
-                    if str_eq(id_name, "string") {
+                    if id_name == "string" {
                         const sfn = get_or_declare_fn(ctx, fe_field, List.len(e.args))
                         return codegen_call_with_fn(ctx, sfn, e)
                     }
 
                     // Try instance method: x.method(args) → Type.method(x, args)
                     const sym_type = ctx.lookup_sym_type(id_name)
-                    if str_eq(sym_type, "") == false {
-                        if str_eq(sym_type, "string") {
+                    if sym_type != "" {
+                        if sym_type == "string" {
                             // String methods use bare names: @method(self, args)
                             const smfn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
                             return codegen_method_call(ctx, smfn, id, e)
@@ -470,7 +658,7 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     const id_first = byte_at(id_name, 0)
                     if id_first < 65 or id_first > 90 {
                         const guessed = guess_receiver_type(ctx, fe_field, List.len(e.args))
-                        if str_eq(guessed, "") == false {
+                        if guessed != "" {
                             const gmfn = resolve_guessed_method(ctx, guessed, fe_field, List.len(e.args) + 1)
                             return codegen_method_call(ctx, gmfn, id, e)
                         }
@@ -502,7 +690,7 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     // Chained field call: obj.expr.method(args)
                     // Try heuristic for known stdlib methods
                     const chain_guess = guess_receiver_type(ctx, fe_field, List.len(e.args))
-                    if str_eq(chain_guess, "") == false {
+                    if chain_guess != "" {
                         const chain_mfn = resolve_guessed_method(ctx, chain_guess, fe_field, List.len(e.args) + 1)
                         const recv_expr = FieldExpr.__field_get_x(fe)
                         return codegen_method_call_expr(ctx, chain_mfn, &recv_expr, e)
@@ -533,7 +721,6 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     }
 
     // Build argument list
-    // P-LIVE-013: e.args is untyped; use List.len explicitly
     const args = e.args
     const arg_count = List.len(args)
     var arg_vals = List<u64>.new()
@@ -616,44 +803,44 @@ fn get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
 // Guess receiver type from method name for untyped variables.
 // Returns "List" for known List methods, "string" for string-only methods, "" otherwise.
 fn guess_receiver_type(ctx: &mut CodegenCtx, method: string, arg_count: u64) string {
-    if str_eq(method, "push") { return "List" }
-    if str_eq(method, "pop") { return "List" }
-    if str_eq(method, "append") { return "List" }
-    if str_eq(method, "last") { return "List" }
-    if str_eq(method, "first") { return "List" }
-    if str_eq(method, "clear") { return "List" }
-    if str_eq(method, "reverse") { return "List" }
+    if method == "push" { return "List" }
+    if method == "pop" { return "List" }
+    if method == "append" { return "List" }
+    if method == "last" { return "List" }
+    if method == "first" { return "List" }
+    if method == "clear" { return "List" }
+    if method == "reverse" { return "List" }
     // set: 2 args → Map.set(key,val), 1 arg → List.set(idx)
-    if str_eq(method, "set") {
+    if method == "set" {
         if arg_count >= 2 { return "Map" }
         return "List"
     }
     // get: 1 arg, could be List or Map; use Map if it looks map-like
-    if str_eq(method, "get") { return "Map" }
-    if str_eq(method, "keys") { return "Map" }
-    if str_eq(method, "values") { return "Map" }
-    if str_eq(method, "remove") { return "Map" }
+    if method == "get" { return "Map" }
+    if method == "keys" { return "Map" }
+    if method == "values" { return "Map" }
+    if method == "remove" { return "Map" }
     // byte_at, slice, len: use bare name (string runtime uses @byte_at, @len, @slice)
-    if str_eq(method, "byte_at") { return "string" }
-    if str_eq(method, "starts_with") { return "string" }
-    if str_eq(method, "ends_with") { return "string" }
-    if str_eq(method, "contains") { return "string" }
-    if str_eq(method, "trim") { return "string" }
-    if str_eq(method, "to_upper") { return "string" }
-    if str_eq(method, "to_lower") { return "string" }
-    if str_eq(method, "replace") { return "string" }
-    if str_eq(method, "index_of") { return "string" }
+    if method == "byte_at" { return "string" }
+    if method == "starts_with" { return "string" }
+    if method == "ends_with" { return "string" }
+    if method == "contains" { return "string" }
+    if method == "trim" { return "string" }
+    if method == "to_upper" { return "string" }
+    if method == "to_lower" { return "string" }
+    if method == "replace" { return "string" }
+    if method == "index_of" { return "string" }
     // len and slice: prefer List (more common receiver)
-    if str_eq(method, "len") { return "List" }
-    if str_eq(method, "slice") { return "string" }
-    if str_eq(method, "is_empty") { return "List" }
+    if method == "len" { return "List" }
+    if method == "slice" { return "string" }
+    if method == "is_empty" { return "List" }
     return ""
 }
 
 // Resolve method name for guessed type.
 // List methods use "List.method", string methods use bare "method" (runtime convention).
 fn resolve_guessed_method(ctx: &mut CodegenCtx, guessed: string, method: string, total_args: u64) u64 {
-    if str_eq(guessed, "string") {
+    if guessed == "string" {
         return get_or_declare_fn(ctx, method, total_args)
     }
     const qualified = vela_str_concat3(guessed, ".", method)
@@ -684,7 +871,7 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     ctx.pop_scope()
     const then_exit_bb = LLVMGetInsertBlock(ctx.builder)
     const then_has_term = LLVMGetBasicBlockTerminator(then_exit_bb) != 0
-    if then_has_term == false {
+    if not then_has_term {
         LLVMBuildBr(ctx.builder, merge_bb)
     }
 
@@ -699,7 +886,7 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     }
     const else_exit_bb = LLVMGetInsertBlock(ctx.builder)
     const else_has_term = LLVMGetBasicBlockTerminator(else_exit_bb) != 0
-    if else_has_term == false {
+    if not else_has_term {
         LLVMBuildBr(ctx.builder, merge_bb)
     }
 
@@ -712,7 +899,7 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
 
     // Merge with PHI
     LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
-    if then_has_term == false and else_has_term == false {
+    if not then_has_term and not else_has_term {
         // Guard: if either value is null, use i64 0 constant
         var phi_then = then_val
         if phi_then == 0 { phi_then = LLVMConstInt(ctx.ty_i64, 0, 0) }
@@ -793,7 +980,7 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             }
 
             // Cross-module struct: call accessor function
-            if str_eq(sym_type, "") == false {
+            if sym_type != "" {
                 const obj_val = codegen_ident(ctx, &id)
                 return resolve_cross_module_getter(ctx, sym_type, e.field, obj_val)
             }
@@ -807,7 +994,7 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
     var si = ctx.struct_field_names.len()
     for si > 0 {
         si = si - 1
-        if str_eq(ctx.struct_field_names[si], field_name) {
+        if ctx.struct_field_names[si] == field_name {
             const st = ctx.struct_type_names[si]
             const getter = vela_str_concat3(st, ".__field_get_", field_name)
             const gfn = LLVMGetNamedFunction(ctx.module, getter)
@@ -846,7 +1033,7 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
     // Special case: string{ ptr: p, len: n } → __vela_string_from_ptr_len(p, n)
     // In velac1 ABI, strings are C string pointers (i64), not structs.
     const sname = e.type_name
-    if str_eq(sname, "string") {
+    if sname == "string" {
         const inits = e.fields
         const init_count = List.len(inits)
         var ptr_val: u64 = 0
@@ -856,10 +1043,10 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
             const fname = FieldInit.__field_get_name(init_s)
             const fval_expr = FieldInit.__field_get_value(init_s)
             const fval = codegen_expr(ctx, &fval_expr)
-            if str_eq(fname, "ptr") {
+            if fname == "ptr" {
                 ptr_val = fval
             }
-            if str_eq(fname, "len") {
+            if fname == "len" {
                 len_val = fval
             }
         }
@@ -900,7 +1087,6 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
     const alloca = LLVMBuildMalloc(ctx.builder, struct_ty, "struct")
 
     // Store each field initializer
-    // P-LIVE-013: e.fields elements are untyped from List index
     const inits = e.fields
     const init_count = List.len(inits)
     for fi in 0..init_count {
@@ -928,7 +1114,6 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
 fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
     // Array literal -- codegen elements (P-LIVE-012: copy local)
     const elems = e.elems
-    // P-LIVE-013: struct field reads lose List type
     for ei in 0..List.len(elems) {
         const _v = codegen_expr(ctx, &elems[ei])
     }
@@ -958,9 +1143,8 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
     var done = false
     for ai in 0..arm_count {
-        if done == false {
+        if not done {
             const arm = arms[ai]
-            // P-LIVE-013: arm from indexed access is untyped
             const pat = MatchArm.__field_get_pattern(arm)
             const arm_body = MatchArm.__field_get_body(arm)
 
@@ -974,7 +1158,7 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
             match pat {
                 Expr.Ident(id) => {
-                    if str_eq(IdentExpr.__field_get_name(id), "_") {
+                    if IdentExpr.__field_get_name(id) == "_" {
                         is_wildcard = true
                     }
                 }
@@ -1059,7 +1243,7 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                         }
                         _ => {}
                     }
-                    if str_eq(ctor_name, "") == false {
+                    if ctor_name != "" {
                         const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
                         const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
                         var no_args = List<u64>.new()
@@ -1097,7 +1281,7 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
             ctx.pop_scope()
 
-            if has_term == false {
+            if not has_term {
                 if body_val != 0 {
                     LLVMBuildStore(b, body_val, result_ptr)
                 }

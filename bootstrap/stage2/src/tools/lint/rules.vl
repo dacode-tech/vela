@@ -1,8 +1,6 @@
 // tools/lint/rules.vl -- Built-in lint rules library for vela lint.
 // Defines standard ruleset: E (error), W (warning), I (info).
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // A named set of rule IDs
@@ -57,95 +55,95 @@ pub fn rule_id_for_index(index: i64) string {
 
 // Human-readable name for a rule ID.
 pub fn rule_name_for_id(id: string) string {
-    if str_eq(id, "E001") { return "unused_result" }
-    if str_eq(id, "E002") { return "unreachable_pattern" }
-    if str_eq(id, "E003") { return "missing_return" }
-    if str_eq(id, "E004") { return "effect_violation" }
-    if str_eq(id, "E005") { return "trust_level_mismatch" }
-    if str_eq(id, "W001") { return "unused_variable" }
-    if str_eq(id, "W002") { return "unused_import" }
-    if str_eq(id, "W003") { return "dead_code" }
-    if str_eq(id, "W004") { return "shadow_variable" }
-    if str_eq(id, "W005") { return "unnecessary_mut" }
-    if str_eq(id, "W006") { return "large_copy" }
-    if str_eq(id, "W007") { return "implicit_discard" }
-    if str_eq(id, "I001") { return "todo_comment" }
-    if str_eq(id, "I002") { return "complexity_high" }
-    if str_eq(id, "I003") { return "file_too_long" }
+    if id == "E001" { return "unused_result" }
+    if id == "E002" { return "unreachable_pattern" }
+    if id == "E003" { return "missing_return" }
+    if id == "E004" { return "effect_violation" }
+    if id == "E005" { return "trust_level_mismatch" }
+    if id == "W001" { return "unused_variable" }
+    if id == "W002" { return "unused_import" }
+    if id == "W003" { return "dead_code" }
+    if id == "W004" { return "shadow_variable" }
+    if id == "W005" { return "unnecessary_mut" }
+    if id == "W006" { return "large_copy" }
+    if id == "W007" { return "implicit_discard" }
+    if id == "I001" { return "todo_comment" }
+    if id == "I002" { return "complexity_high" }
+    if id == "I003" { return "file_too_long" }
     return ""
 }
 
 // Detailed description for a rule ID.
 pub fn rule_description_for_id(id: string) string {
-    if str_eq(id, "E001") { return "Result<T,E> return value ignored (DEC-035)" }
-    if str_eq(id, "E002") { return "match arm can never match" }
-    if str_eq(id, "E003") { return "function missing return on some paths" }
-    if str_eq(id, "E004") { return "calling io fn from non-io fn (DEC-011)" }
-    if str_eq(id, "E005") { return "unsafe block without proper trust tier (DEC-025)" }
-    if str_eq(id, "W001") { return "variable declared but never used" }
-    if str_eq(id, "W002") { return "import never referenced in this file" }
-    if str_eq(id, "W003") { return "unreachable code after return or break" }
-    if str_eq(id, "W004") { return "variable shadows outer scope binding" }
-    if str_eq(id, "W005") { return "mutable reference never mutated" }
-    if str_eq(id, "W006") { return "copying large struct by value (threshold: 256 bytes)" }
-    if str_eq(id, "W007") { return "function result discarded without explicit _" }
-    if str_eq(id, "I001") { return "TODO or FIXME comment found" }
-    if str_eq(id, "I002") { return "function cyclomatic complexity exceeds 15" }
-    if str_eq(id, "I003") { return "file exceeds 500 LOC recommendation" }
+    if id == "E001" { return "Result<T,E> return value ignored (DEC-035)" }
+    if id == "E002" { return "match arm can never match" }
+    if id == "E003" { return "function missing return on some paths" }
+    if id == "E004" { return "calling io fn from non-io fn (DEC-011)" }
+    if id == "E005" { return "unsafe block without proper trust tier (DEC-025)" }
+    if id == "W001" { return "variable declared but never used" }
+    if id == "W002" { return "import never referenced in this file" }
+    if id == "W003" { return "unreachable code after return or break" }
+    if id == "W004" { return "variable shadows outer scope binding" }
+    if id == "W005" { return "mutable reference never mutated" }
+    if id == "W006" { return "copying large struct by value (threshold: 256 bytes)" }
+    if id == "W007" { return "function result discarded without explicit _" }
+    if id == "I001" { return "TODO or FIXME comment found" }
+    if id == "I002" { return "function cyclomatic complexity exceeds 15" }
+    if id == "I003" { return "file exceeds 500 LOC recommendation" }
     return ""
 }
 
 // Severity level for a rule ID: 3=error, 2=warning, 1=info, 0=hint.
 pub fn rule_severity_for_id(id: string) i64 {
-    if str_eq(id, "E001") { return 3 }
-    if str_eq(id, "E002") { return 3 }
-    if str_eq(id, "E003") { return 3 }
-    if str_eq(id, "E004") { return 3 }
-    if str_eq(id, "E005") { return 3 }
-    if str_eq(id, "W001") { return 2 }
-    if str_eq(id, "W002") { return 2 }
-    if str_eq(id, "W003") { return 2 }
-    if str_eq(id, "W004") { return 2 }
-    if str_eq(id, "W005") { return 2 }
-    if str_eq(id, "W006") { return 2 }
-    if str_eq(id, "W007") { return 2 }
-    if str_eq(id, "I001") { return 1 }
-    if str_eq(id, "I002") { return 1 }
-    if str_eq(id, "I003") { return 1 }
+    if id == "E001" { return 3 }
+    if id == "E002" { return 3 }
+    if id == "E003" { return 3 }
+    if id == "E004" { return 3 }
+    if id == "E005" { return 3 }
+    if id == "W001" { return 2 }
+    if id == "W002" { return 2 }
+    if id == "W003" { return 2 }
+    if id == "W004" { return 2 }
+    if id == "W005" { return 2 }
+    if id == "W006" { return 2 }
+    if id == "W007" { return 2 }
+    if id == "I001" { return 1 }
+    if id == "I002" { return 1 }
+    if id == "I003" { return 1 }
     return 0
 }
 
 // Category number: 0=correctness, 1=safety, 2=performance, 3=style, 4=complexity, 5=security.
 pub fn rule_category_for_id(id: string) i64 {
     // E001: correctness, E002: correctness, E003: correctness
-    if str_eq(id, "E001") { return 0 }
-    if str_eq(id, "E002") { return 0 }
-    if str_eq(id, "E003") { return 0 }
+    if id == "E001" { return 0 }
+    if id == "E002" { return 0 }
+    if id == "E003" { return 0 }
     // E004: safety (effect system), E005: security (trust tiers)
-    if str_eq(id, "E004") { return 1 }
-    if str_eq(id, "E005") { return 5 }
+    if id == "E004" { return 1 }
+    if id == "E005" { return 5 }
     // W001-W002: style, W003: correctness, W004: style
-    if str_eq(id, "W001") { return 3 }
-    if str_eq(id, "W002") { return 3 }
-    if str_eq(id, "W003") { return 0 }
-    if str_eq(id, "W004") { return 3 }
+    if id == "W001" { return 3 }
+    if id == "W002" { return 3 }
+    if id == "W003" { return 0 }
+    if id == "W004" { return 3 }
     // W005: style, W006: performance, W007: correctness
-    if str_eq(id, "W005") { return 3 }
-    if str_eq(id, "W006") { return 2 }
-    if str_eq(id, "W007") { return 0 }
+    if id == "W005" { return 3 }
+    if id == "W006" { return 2 }
+    if id == "W007" { return 0 }
     // I001: style, I002: complexity, I003: complexity
-    if str_eq(id, "I001") { return 3 }
-    if str_eq(id, "I002") { return 4 }
-    if str_eq(id, "I003") { return 4 }
+    if id == "I001" { return 3 }
+    if id == "I002" { return 4 }
+    if id == "I003" { return 4 }
     return 0
 }
 
 // Whether auto-fix is available for this rule.
 pub fn rule_is_fixable(id: string) bool {
     // Fixable: unused_import (remove), unused_variable (prefix _), unnecessary_mut (remove mut)
-    if str_eq(id, "W001") { return true }
-    if str_eq(id, "W002") { return true }
-    if str_eq(id, "W005") { return true }
+    if id == "W001" { return true }
+    if id == "W002" { return true }
+    if id == "W005" { return true }
     return false
 }
 
@@ -237,7 +235,7 @@ pub fn new_rule_match(rule_id: string, line: i64) RuleMatch {
 fn rule_set_contains(rs: &RuleSet, id: string) bool {
     var i: i64 = 0
     for i < rs.rules.len() {
-        if str_eq(rs.rules.get(i), id) { return true }
+        if rs.rules.get(i) == id { return true }
         i = i + 1
     }
     return false

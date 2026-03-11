@@ -8,10 +8,9 @@
 // Waker and returns PollResult (Ready or Pending). The executor drives tasks
 // by repeatedly polling them until completion.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures: wake/poll functions stored as u64 function pointers
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false or not keyword
+//   - No ! negation: not use or not keyword
 //   - String comparison via str_eq()
 //   - ASCII-only comments
 //   - No async/await syntax: these types ARE the async infrastructure

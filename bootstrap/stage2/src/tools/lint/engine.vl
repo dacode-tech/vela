@@ -1,7 +1,6 @@
 // tools/lint/engine.vl -- Lint engine: rule registration, evaluation, diagnostics.
 // Implements DEC-078 lint profiles. velac1 subset: no !, no as, str_eq() for ==.
 
-use types { str_eq }
 fn println(s: string) void
 
 // Severity of a lint diagnostic
@@ -140,7 +139,7 @@ pub fn lint_profile_name(p: LintProfile) string {
 // Check if a rule is enabled under the given profile.
 // Default: errors + warnings. Strict: all. Safety: correctness/safety/security. Minimal: errors only.
 pub fn is_rule_enabled(rule: &LintRule, profile: LintProfile) bool {
-    if rule.enabled == false { return false }
+    if not rule.enabled { return false }
     if profile == LintProfile.ProfileStrict { return true }
     if profile == LintProfile.ProfileMinimal {
         if rule.severity == LintSeverity.LintError { return true }
@@ -186,7 +185,7 @@ fn escape_json_string(s: string) string {
     var i: i64 = 0
     var start: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 92 {
             out = "{out}{s.slice(start, i)}\\\\"
             start = i + 1
@@ -244,7 +243,7 @@ pub fn count_by_severity(ctx: &LintContext) string {
 pub fn is_rule_suppressed(ctx: &LintContext, rule_id: string) bool {
     var i: i64 = 0
     for i < ctx.suppress_rules.len() {
-        if str_eq(ctx.suppress_rules.get(i), rule_id) { return true }
+        if ctx.suppress_rules.get(i) == rule_id { return true }
         i = i + 1
     }
     return false

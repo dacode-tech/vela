@@ -129,7 +129,7 @@ pub fn test_flavor_name(flavor: i64) string {
 fn ends_with(s: string, suffix: string) bool {
     if s.len() < suffix.len() { return false }
     const start = s.len() - suffix.len()
-    return str_eq(s.slice(start, s.len()), suffix)
+    return s.slice(start, s.len()) == suffix
 }
 
 fn contains_substr(haystack: string, needle: string) bool {
@@ -138,7 +138,7 @@ fn contains_substr(haystack: string, needle: string) bool {
     const limit = haystack.len() - needle.len() + 1
     var i: i64 = 0
     for i < limit {
-        if str_eq(haystack.slice(i, i + needle.len()), needle) {
+        if haystack.slice(i, i + needle.len()) == needle {
             return true
         }
         i = i + 1
@@ -157,7 +157,7 @@ pub fn is_fixture_file(path: string) bool {
 }
 
 pub fn is_source_file(path: string) bool {
-    if ends_with(path, ".vl") == false { return false }
+    if not ends_with(path, ".vl") { return false }
     if is_test_file(path) { return false }
     if is_fixture_file(path) { return false }
     return true
@@ -173,12 +173,12 @@ pub fn classify_test_file(path: string) TestKind {
 
 pub fn matches_filter(tc: &TestCase, filter: &TestFilter) bool {
     if filter.name_pattern.len() > 0 {
-        if contains_substr(tc.name, filter.name_pattern) == false {
+        if not contains_substr(tc.name, filter.name_pattern) {
             return false
         }
     }
     if filter.file_pattern.len() > 0 {
-        if contains_substr(tc.file_path, filter.file_pattern) == false {
+        if not contains_substr(tc.file_path, filter.file_pattern) {
             return false
         }
     }
@@ -194,7 +194,7 @@ pub fn should_skip_test(tc: &TestCase, filter: &TestFilter) bool {
     if filter.skip_bench {
         if tc.flavor == 3 { return true }
     }
-    if matches_filter(tc, filter) == false {
+    if not matches_filter(tc, filter) {
         return true
     }
     return false

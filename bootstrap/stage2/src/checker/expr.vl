@@ -166,7 +166,7 @@ impl Checker {
     fn check_expr(self: &mut Checker, e: &Expr) Type {
         match e {
             Expr.Ident(id) => {
-                if str_eq(id.name, "undefined") {
+                if id.name == "undefined" {
                     return TYPE_VOID
                 }
                 const found = Scope.lookup(self.scope, id.name)
@@ -285,7 +285,7 @@ impl Checker {
                 match xt {
                     Type.Struct(st) => {
                         for field in st.fields {
-                            if str_eq(field.name, f.field) {
+                            if field.name == f.field {
                                 return field.typ
                             }
                         }

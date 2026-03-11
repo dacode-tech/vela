@@ -1,9 +1,7 @@
 // stdlib/unicode.vl -- Byte-level and unicode-aware string utilities
 // Provides ASCII classification, UTF-8 analysis, trimming, and search
 // operations for the Vela standard library. Implements DEC-117.
-// velac1 subset: no !, no as, str_eq(). ASCII only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -39,7 +37,7 @@ pub fn uni_is_ascii_byte(b: i64) bool {
 }
 pub fn uni_is_ascii(s: string) bool {
     for i in 0..s.len() {
-        if uni_is_ascii_byte(s.byte_at(i)) == false {
+        if not uni_is_ascii_byte(s[i]) {
             return false
         }
     }
@@ -141,13 +139,13 @@ pub fn uni_analyze(s: string) Utf8Info {
     var bom = false
     // Check for UTF-8 BOM: 0xEF=239 0xBB=187 0xBF=191
     if slen >= 3 {
-        if s.byte_at(0) == 239 and s.byte_at(1) == 187 and s.byte_at(2) == 191 {
+        if s[0] == 239 and s[1] == 187 and s[2] == 191 {
             bom = true
         }
     }
     var i: i64 = 0
     for i < slen {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b >= 128 {
             all_ascii = false
         }
@@ -176,7 +174,7 @@ pub fn uni_trim_left(s: string) string {
     }
     var start: i64 = 0
     for start < slen {
-        if uni_is_space(s.byte_at(start)) == false {
+        if not uni_is_space(s[start]) {
             return s.slice(start, slen)
         }
         start = start + 1
@@ -190,7 +188,7 @@ pub fn uni_trim_right(s: string) string {
     }
     var end_pos: i64 = slen
     for end_pos > 0 {
-        if uni_is_space(s.byte_at(end_pos - 1)) == false {
+        if not uni_is_space(s[end_pos - 1]) {
             return s.slice(0, end_pos)
         }
         end_pos = end_pos - 1
@@ -203,14 +201,14 @@ pub fn uni_trim(s: string) string {
         return ""
     }
     var start: i64 = 0
-    for start < slen and uni_is_space(s.byte_at(start)) {
+    for start < slen and uni_is_space(s[start]) {
         start = start + 1
     }
     if start == slen {
         return ""
     }
     var end_pos: i64 = slen
-    for end_pos > start and uni_is_space(s.byte_at(end_pos - 1)) {
+    for end_pos > start and uni_is_space(s[end_pos - 1]) {
         end_pos = end_pos - 1
     }
     return s.slice(start, end_pos)
@@ -228,7 +226,7 @@ pub fn uni_starts_with(s: string, prefix: string) bool {
         return true
     }
     for i in 0..plen {
-        if s.byte_at(i) != prefix.byte_at(i) {
+        if s[i] != prefix[i] {
             return false
         }
     }
@@ -244,7 +242,7 @@ pub fn uni_ends_with(s: string, suffix: string) bool {
     }
     const offset = s.len() - suflen
     for i in 0..suflen {
-        if s.byte_at(offset + i) != suffix.byte_at(i) {
+        if s[offset + i] != suffix[i] {
             return false
         }
     }
@@ -262,7 +260,7 @@ pub fn uni_index_of(s: string, needle: string) i64 {
     const limit = slen - nlen + 1
     var i: i64 = 0
     for i < limit {
-        if str_eq(s.slice(i, i + nlen), needle) {
+        if s.slice(i, i + nlen) == needle {
             return i
         }
         i = i + 1
@@ -319,7 +317,7 @@ pub fn uni_char_class_name(id: i64) string {
 pub fn uni_count_bytes_matching(s: string, class_id: i64) i64 {
     var count: i64 = 0
     for i in 0..s.len() {
-        if uni_byte_class(s.byte_at(i)) == class_id {
+        if uni_byte_class(s[i]) == class_id {
             count = count + 1
         }
     }
@@ -334,10 +332,10 @@ test "uni_is_ascii_byte identifies ASCII range" {
     assert(uni_is_ascii_byte(0))
     assert(uni_is_ascii_byte(65))
     assert(uni_is_ascii_byte(127))
-    assert(uni_is_ascii_byte(128) == false)
-    assert(uni_is_ascii_byte(255) == false)
+    assert(not uni_is_ascii_byte(128))
+    assert(not uni_is_ascii_byte(255))
     const neg1: i64 = 0 - 1
-    assert(uni_is_ascii_byte(neg1) == false)
+    assert(not uni_is_ascii_byte(neg1))
 }
 test "uni_is_ascii detects all-ASCII strings" {
     assert(uni_is_ascii("hello"))
@@ -349,46 +347,46 @@ test "uni_is_alpha classifies letters" {
     assert(uni_is_alpha(90))
     assert(uni_is_alpha(97))
     assert(uni_is_alpha(122))
-    assert(uni_is_alpha(64) == false)
-    assert(uni_is_alpha(91) == false)
-    assert(uni_is_alpha(48) == false)
-    assert(uni_is_alpha(32) == false)
+    assert(not uni_is_alpha(64))
+    assert(not uni_is_alpha(91))
+    assert(not uni_is_alpha(48))
+    assert(not uni_is_alpha(32))
 }
 test "uni_is_digit classifies digits" {
     assert(uni_is_digit(48))
     assert(uni_is_digit(57))
-    assert(uni_is_digit(47) == false)
-    assert(uni_is_digit(58) == false)
-    assert(uni_is_digit(65) == false)
+    assert(not uni_is_digit(47))
+    assert(not uni_is_digit(58))
+    assert(not uni_is_digit(65))
 }
 test "uni_is_alnum classifies alphanumeric" {
     assert(uni_is_alnum(65))
     assert(uni_is_alnum(122))
     assert(uni_is_alnum(48))
     assert(uni_is_alnum(57))
-    assert(uni_is_alnum(32) == false)
-    assert(uni_is_alnum(33) == false)
+    assert(not uni_is_alnum(32))
+    assert(not uni_is_alnum(33))
 }
 test "uni_is_space identifies whitespace bytes" {
     assert(uni_is_space(32))
     assert(uni_is_space(9))
     assert(uni_is_space(10))
     assert(uni_is_space(13))
-    assert(uni_is_space(0) == false)
-    assert(uni_is_space(65) == false)
-    assert(uni_is_space(12) == false)
+    assert(not uni_is_space(0))
+    assert(not uni_is_space(65))
+    assert(not uni_is_space(12))
 }
 test "uni_is_upper and uni_is_lower" {
     assert(uni_is_upper(65))
     assert(uni_is_upper(90))
-    assert(uni_is_upper(64) == false)
-    assert(uni_is_upper(91) == false)
-    assert(uni_is_upper(97) == false)
+    assert(not uni_is_upper(64))
+    assert(not uni_is_upper(91))
+    assert(not uni_is_upper(97))
     assert(uni_is_lower(97))
     assert(uni_is_lower(122))
-    assert(uni_is_lower(96) == false)
-    assert(uni_is_lower(123) == false)
-    assert(uni_is_lower(65) == false)
+    assert(not uni_is_lower(96))
+    assert(not uni_is_lower(123))
+    assert(not uni_is_lower(65))
 }
 test "uni_to_upper and uni_to_lower conversion" {
     assert_eq(uni_to_upper(97), 65)
@@ -423,14 +421,14 @@ test "uni_analyze on ASCII string" {
     assert_eq(info.byte_length, 5)
     assert_eq(info.codepoint_count, 5)
     assert(info.is_ascii)
-    assert(info.has_bom == false)
+    assert(not info.has_bom)
 }
 test "uni_analyze on empty string" {
     const info = uni_analyze("")
     assert_eq(info.byte_length, 0)
     assert_eq(info.codepoint_count, 0)
     assert(info.is_ascii)
-    assert(info.has_bom == false)
+    assert(not info.has_bom)
 }
 test "uni_byte_count returns byte length" {
     assert_eq(uni_byte_count(""), 0)
@@ -438,45 +436,45 @@ test "uni_byte_count returns byte length" {
     assert_eq(uni_byte_count("hello world"), 11)
 }
 test "uni_trim removes surrounding whitespace" {
-    assert(str_eq(uni_trim("  hello  "), "hello"))
-    assert(str_eq(uni_trim("hello"), "hello"))
-    assert(str_eq(uni_trim("   "), ""))
-    assert(str_eq(uni_trim(""), ""))
-    assert(str_eq(uni_trim("  a  "), "a"))
+    assert(uni_trim("  hello  ") == "hello")
+    assert(uni_trim("hello") == "hello")
+    assert(uni_trim("   ") == "")
+    assert(uni_trim("") == "")
+    assert(uni_trim("  a  ") == "a")
 }
 test "uni_trim_left strips leading whitespace" {
-    assert(str_eq(uni_trim_left("  hello"), "hello"))
-    assert(str_eq(uni_trim_left("hello"), "hello"))
-    assert(str_eq(uni_trim_left("   "), ""))
-    assert(str_eq(uni_trim_left(""), ""))
+    assert(uni_trim_left("  hello") == "hello")
+    assert(uni_trim_left("hello") == "hello")
+    assert(uni_trim_left("   ") == "")
+    assert(uni_trim_left("") == "")
 }
 test "uni_trim_right strips trailing whitespace" {
-    assert(str_eq(uni_trim_right("hello  "), "hello"))
-    assert(str_eq(uni_trim_right("hello"), "hello"))
-    assert(str_eq(uni_trim_right("   "), ""))
-    assert(str_eq(uni_trim_right(""), ""))
+    assert(uni_trim_right("hello  ") == "hello")
+    assert(uni_trim_right("hello") == "hello")
+    assert(uni_trim_right("   ") == "")
+    assert(uni_trim_right("") == "")
 }
 test "uni_starts_with checks prefix" {
     assert(uni_starts_with("hello world", "hello"))
     assert(uni_starts_with("hello", "hello"))
     assert(uni_starts_with("hello", ""))
-    assert(uni_starts_with("hello", "world") == false)
-    assert(uni_starts_with("hi", "hello") == false)
+    assert(not uni_starts_with("hello", "world"))
+    assert(not uni_starts_with("hi", "hello"))
 }
 test "uni_ends_with checks suffix" {
     assert(uni_ends_with("hello world", "world"))
     assert(uni_ends_with("hello", "hello"))
     assert(uni_ends_with("hello", ""))
-    assert(uni_ends_with("hello", "world") == false)
-    assert(uni_ends_with("hi", "hello") == false)
+    assert(not uni_ends_with("hello", "world"))
+    assert(not uni_ends_with("hi", "hello"))
 }
 test "uni_contains finds substrings" {
     assert(uni_contains("hello world", "world"))
     assert(uni_contains("hello world", "hello"))
     assert(uni_contains("hello world", "lo wo"))
     assert(uni_contains("hello world", ""))
-    assert(uni_contains("hello", "xyz") == false)
-    assert(uni_contains("", "a") == false)
+    assert(not uni_contains("hello", "xyz"))
+    assert(not uni_contains("", "a"))
 }
 test "uni_index_of returns correct positions" {
     assert_eq(uni_index_of("hello world", "world"), 6)
@@ -488,13 +486,13 @@ test "uni_index_of returns correct positions" {
     assert_eq(uni_index_of("aaa", "a"), 0)
 }
 test "uni_char_class_name maps ids to names" {
-    assert(str_eq(uni_char_class_name(0), "control"))
-    assert(str_eq(uni_char_class_name(1), "space"))
-    assert(str_eq(uni_char_class_name(2), "digit"))
-    assert(str_eq(uni_char_class_name(3), "alpha"))
-    assert(str_eq(uni_char_class_name(4), "punct"))
-    assert(str_eq(uni_char_class_name(5), "other"))
-    assert(str_eq(uni_char_class_name(99), "other"))
+    assert(uni_char_class_name(0) == "control")
+    assert(uni_char_class_name(1) == "space")
+    assert(uni_char_class_name(2) == "digit")
+    assert(uni_char_class_name(3) == "alpha")
+    assert(uni_char_class_name(4) == "punct")
+    assert(uni_char_class_name(5) == "other")
+    assert(uni_char_class_name(99) == "other")
 }
 test "uni_count_bytes_matching counts by class" {
     // "Hello, World! 123" has: 10 alpha, 3 digit, 2 space, 2 punct
@@ -514,5 +512,5 @@ test "uni_byte_range and uni_char_class structs" {
     assert_eq(r.end_val, 15)
     const cls = CharClass{ id: 3, name: "alpha" }
     assert_eq(cls.id, 3)
-    assert(str_eq(cls.name, "alpha"))
+    assert(cls.name == "alpha")
 }

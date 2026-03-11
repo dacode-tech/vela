@@ -1,6 +1,5 @@
 // runtime/security/seccomp.vl -- Declarative syscall sandboxing (DEC-038).
 // BPF filter codegen from annotations. velac1 subset: no !, no as, str_eq() for ==.
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 pub enum SyscallAction {
@@ -113,33 +112,33 @@ pub fn platform_syscall_num(platform: PlatformSyscalls, name: string) u64 {
     }
 }
 fn x86_64_syscall_num(name: string) u64 {
-    if str_eq(name, "read") { return 0 }
-    if str_eq(name, "write") { return 1 }
-    if str_eq(name, "open") { return 2 }
-    if str_eq(name, "close") { return 3 }
-    if str_eq(name, "mmap") { return 9 }
-    if str_eq(name, "mprotect") { return 10 }
-    if str_eq(name, "munmap") { return 11 }
-    if str_eq(name, "socket") { return 41 }
-    if str_eq(name, "connect") { return 42 }
-    if str_eq(name, "accept") { return 43 }
-    if str_eq(name, "sendto") { return 44 }
-    if str_eq(name, "recvfrom") { return 45 }
-    if str_eq(name, "exit_group") { return 231 }
+    if name == "read" { return 0 }
+    if name == "write" { return 1 }
+    if name == "open" { return 2 }
+    if name == "close" { return 3 }
+    if name == "mmap" { return 9 }
+    if name == "mprotect" { return 10 }
+    if name == "munmap" { return 11 }
+    if name == "socket" { return 41 }
+    if name == "connect" { return 42 }
+    if name == "accept" { return 43 }
+    if name == "sendto" { return 44 }
+    if name == "recvfrom" { return 45 }
+    if name == "exit_group" { return 231 }
     return 9999
 }
 fn aarch64_syscall_num(name: string) u64 {
-    if str_eq(name, "read") { return 63 }
-    if str_eq(name, "write") { return 64 }
-    if str_eq(name, "openat") { return 56 }
-    if str_eq(name, "close") { return 57 }
-    if str_eq(name, "mmap") { return 222 }
-    if str_eq(name, "mprotect") { return 226 }
-    if str_eq(name, "munmap") { return 215 }
-    if str_eq(name, "socket") { return 198 }
-    if str_eq(name, "connect") { return 203 }
-    if str_eq(name, "accept") { return 202 }
-    if str_eq(name, "exit_group") { return 94 }
+    if name == "read" { return 63 }
+    if name == "write" { return 64 }
+    if name == "openat" { return 56 }
+    if name == "close" { return 57 }
+    if name == "mmap" { return 222 }
+    if name == "mprotect" { return 226 }
+    if name == "munmap" { return 215 }
+    if name == "socket" { return 198 }
+    if name == "connect" { return 203 }
+    if name == "accept" { return 202 }
+    if name == "exit_group" { return 94 }
     return 9999
 }
 pub fn syscall_rule_new(syscall_name: string, syscall_num: u64, action: SyscallAction) SyscallRule {
@@ -240,7 +239,7 @@ pub fn seccomp_checker_register_profile(checker: &mut SeccompChecker, profile: S
 }
 pub fn seccomp_checker_activate_profile(checker: &mut SeccompChecker, name: string) void {
     for i in 0..checker.profiles.len() {
-        if str_eq(checker.profiles[i].name, name) {
+        if checker.profiles[i].name == name {
             checker.active_profile = name
             checker.has_active = true
             return
@@ -255,18 +254,18 @@ pub fn seccomp_checker_deactivate(checker: &mut SeccompChecker) void {
     checker.has_active = false
 }
 fn find_active_profile(checker: &SeccompChecker) u64 {
-    if checker.has_active == false {
+    if not checker.has_active {
         return 9999
     }
     for i in 0..checker.profiles.len() {
-        if str_eq(checker.profiles[i].name, checker.active_profile) {
+        if checker.profiles[i].name == checker.active_profile {
             return i
         }
     }
     return 9999
 }
 pub fn seccomp_checker_check_syscall(checker: &mut SeccompChecker, syscall_name: string, syscall_num: u64, line: u64, col: u64) void {
-    if checker.has_active == false {
+    if not checker.has_active {
         checker.violations.push(make_violation(
             SeccompViolationKind.NoProfile,
             "syscall {syscall_name} invoked with no active sandbox profile",
@@ -298,7 +297,7 @@ pub fn seccomp_checker_validate(checker: &mut SeccompChecker) void {
     for i in 0..checker.profiles.len() {
         for j in 0..checker.profiles.len() {
             if j > i {
-                if str_eq(checker.profiles[i].name, checker.profiles[j].name) {
+                if checker.profiles[i].name == checker.profiles[j].name {
                     const pname = checker.profiles[i].name
                     checker.violations.push(make_violation(
                         SeccompViolationKind.ProfileConflict,
@@ -313,11 +312,11 @@ pub fn seccomp_checker_validate(checker: &mut SeccompChecker) void {
             for rj in 0..prof.rules.len() {
                 if rj > ri {
                     if prof.rules[ri].syscall_num == prof.rules[rj].syscall_num {
-                        if prof.rules[ri].has_arg_filter == false {
-                            if prof.rules[rj].has_arg_filter == false {
+                        if not prof.rules[ri].has_arg_filter {
+                            if not prof.rules[rj].has_arg_filter {
                                 const a_act = syscall_action_name(prof.rules[ri].action)
                                 const b_act = syscall_action_name(prof.rules[rj].action)
-                                if str_eq(a_act, b_act) == false {
+                                if a_act != b_act {
                                     const sname = prof.rules[ri].syscall_name
                                     checker.violations.push(make_violation(
                                         SeccompViolationKind.ProfileConflict,
@@ -350,7 +349,7 @@ pub fn seccomp_checker_validate(checker: &mut SeccompChecker) void {
 }
 pub fn seccomp_checker_get_filter(checker: &SeccompChecker, profile_name: string) FilterDescriptor {
     for i in 0..checker.profiles.len() {
-        if str_eq(checker.profiles[i].name, profile_name) {
+        if checker.profiles[i].name == profile_name {
             const profile = checker.profiles[i]
             var has_deny = false
             match profile.default_action {

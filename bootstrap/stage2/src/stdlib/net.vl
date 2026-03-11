@@ -1,8 +1,6 @@
 // stdlib/net.vl -- Networking primitives for Vela standard library
 // URL parsing, IP address handling, and network utilities for the
-// compiler module system. velac1 subset: no !, no as, str_eq(). ASCII only.
 
-use types { str_eq }
 fn println(s: string) void
 
 fn _net_i64_to_string(val: i64) string {
@@ -32,8 +30,8 @@ fn _net_parse_int(s: string) i64 {
     if s.len() == 0 { return 0 - 1 }
     var result: i64 = 0
     for i in 0..s.len() {
-        const c = s.byte_at(i)
-        if _net_is_digit(c) == false { return 0 - 1 }
+        const c = s[i]
+        if not _net_is_digit(c) { return 0 - 1 }
         result = result * 10 + (c - 48)
     }
     return result
@@ -41,14 +39,14 @@ fn _net_parse_int(s: string) i64 {
 
 fn _net_find_byte(s: string, b: i64) i64 {
     for i in 0..s.len() {
-        if s.byte_at(i) == b { return i }
+        if s[i] == b { return i }
     }
     return 0 - 1
 }
 
 fn _net_find_byte_from(s: string, b: i64, start: i64) i64 {
     for i in start..s.len() {
-        if s.byte_at(i) == b { return i }
+        if s[i] == b { return i }
     }
     return 0 - 1
 }
@@ -57,9 +55,9 @@ fn _net_find_scheme_end(url: string) i64 {
     if url.len() < 3 { return 0 - 1 }
     const limit = url.len() - 2
     for i in 0..limit {
-        if url.byte_at(i) == 58 {
-            if url.byte_at(i + 1) == 47 {
-                if url.byte_at(i + 2) == 47 { return i }
+        if url[i] == 58 {
+            if url[i + 1] == 47 {
+                if url[i + 2] == 47 { return i }
             }
         }
     }
@@ -71,8 +69,8 @@ fn _net_parse_octet(addr: string, start: i64, end: i64) i64 {
     if end - start > 3 { return 0 - 1 }
     var val: i64 = 0
     for i in start..end {
-        const c = addr.byte_at(i)
-        if _net_is_digit(c) == false { return 0 - 1 }
+        const c = addr[i]
+        if not _net_is_digit(c) { return 0 - 1 }
         val = val * 10 + (c - 48)
     }
     if val > 255 { return 0 - 1 }
@@ -172,8 +170,8 @@ pub fn net_url_host(url: string) string {
     var end_pos = url.len()
     var found = false
     for i in start..url.len() {
-        if found == false {
-            const c = url.byte_at(i)
+        if not found {
+            const c = url[i]
             if c == 47 {
                 end_pos = i
                 found = true
@@ -200,8 +198,8 @@ pub fn net_url_port(url: string) i64 {
     var section_end = url.len()
     var found_end = false
     for i in after_scheme..url.len() {
-        if found_end == false {
-            const c = url.byte_at(i)
+        if not found_end {
+            const c = url[i]
             if c == 58 { colon_pos = i }
             if c == 47 {
                 section_end = i
@@ -238,8 +236,8 @@ pub fn net_url_path(url: string) string {
     var path_end = url.len()
     var found = false
     for i in slash_pos..url.len() {
-        if found == false {
-            const c = url.byte_at(i)
+        if not found {
+            const c = url[i]
             if c == 63 {
                 path_end = i
                 found = true
@@ -261,7 +259,7 @@ pub fn net_is_valid_ipv4(addr: string) i64 {
     var valid = true
     for i in 0..addr.len() {
         if valid {
-            if addr.byte_at(i) == 46 {
+            if addr[i] == 46 {
                 const octet = _net_parse_octet(addr, seg_start, i)
                 if octet < 0 { valid = false }
                 dot_count = dot_count + 1
@@ -269,7 +267,7 @@ pub fn net_is_valid_ipv4(addr: string) i64 {
             }
         }
     }
-    if valid == false { return 0 }
+    if not valid { return 0 }
     if dot_count != 3 { return 0 }
     const last = _net_parse_octet(addr, seg_start, addr.len())
     if last < 0 { return 0 }
@@ -281,7 +279,7 @@ pub fn net_ipv4_to_u32(addr: string) i64 {
     var result: i64 = 0
     var seg_start: i64 = 0
     for i in 0..addr.len() {
-        if addr.byte_at(i) == 46 {
+        if addr[i] == 46 {
             const octet = _net_parse_octet(addr, seg_start, i)
             result = result * 256 + octet
             seg_start = i + 1
@@ -337,12 +335,12 @@ pub fn net_is_private(addr: string) i64 {
 pub fn net_url_encode(s: string) string {
     var result = ""
     for i in 0..s.len() {
-        const c = s.byte_at(i)
+        const c = s[i]
         if _net_is_unreserved(c) {
             const ch = s.slice(i, i + 1)
             result = "{result}{ch}"
         }
-        if _net_is_unreserved(c) == false {
+        if not _net_is_unreserved(c) {
             const hex = _net_byte_to_hex(c)
             result = "{result}%{hex}"
         }
@@ -355,11 +353,11 @@ pub fn net_url_decode(s: string) string {
     var i: i64 = 0
     for i < s.len() {
         var handled = false
-        const c = s.byte_at(i)
+        const c = s[i]
         if c == 37 {
             if i + 2 < s.len() {
-                const hi = _net_hex_value(s.byte_at(i + 1))
-                const lo = _net_hex_value(s.byte_at(i + 2))
+                const hi = _net_hex_value(s[i + 1])
+                const lo = _net_hex_value(s[i + 2])
                 if hi >= 0 {
                     if lo >= 0 {
                         const val = hi * 16 + lo
@@ -374,13 +372,13 @@ pub fn net_url_decode(s: string) string {
             }
         }
         if c == 43 {
-            if handled == false {
+            if not handled {
                 result = "{result} "
                 i = i + 1
                 handled = true
             }
         }
-        if handled == false {
+        if not handled {
             const ch = s.slice(i, i + 1)
             result = "{result}{ch}"
             i = i + 1
@@ -406,28 +404,28 @@ pub fn net_parse_host_port_num(hostport: string) i64 {
 }
 
 pub fn net_default_port(scheme: string) i64 {
-    if str_eq(scheme, "http") { return 80 }
-    if str_eq(scheme, "https") { return 443 }
-    if str_eq(scheme, "ftp") { return 21 }
-    if str_eq(scheme, "ssh") { return 22 }
-    if str_eq(scheme, "ws") { return 80 }
-    if str_eq(scheme, "wss") { return 443 }
+    if scheme == "http" { return 80 }
+    if scheme == "https" { return 443 }
+    if scheme == "ftp" { return 21 }
+    if scheme == "ssh" { return 22 }
+    if scheme == "ws" { return 80 }
+    if scheme == "wss" { return 443 }
     return 0
 }
 
 test "net_parse_url extracts scheme" {
-    assert(str_eq(net_parse_url("http://example.com"), "http"))
-    assert(str_eq(net_parse_url("https://example.com/path"), "https"))
-    assert(str_eq(net_parse_url("ftp://files.example.com"), "ftp"))
-    assert(str_eq(net_parse_url("noscheme.com"), ""))
-    assert(str_eq(net_parse_url(""), ""))
+    assert(net_parse_url("http://example.com") == "http")
+    assert(net_parse_url("https://example.com/path") == "https")
+    assert(net_parse_url("ftp://files.example.com") == "ftp")
+    assert(net_parse_url("noscheme.com") == "")
+    assert(net_parse_url("") == "")
 }
 test "net_url_host extracts hostname" {
-    assert(str_eq(net_url_host("http://example.com"), "example.com"))
-    assert(str_eq(net_url_host("https://example.com/path"), "example.com"))
-    assert(str_eq(net_url_host("http://example.com:8080"), "example.com"))
-    assert(str_eq(net_url_host("http://example.com:8080/path"), "example.com"))
-    assert(str_eq(net_url_host(""), ""))
+    assert(net_url_host("http://example.com") == "example.com")
+    assert(net_url_host("https://example.com/path") == "example.com")
+    assert(net_url_host("http://example.com:8080") == "example.com")
+    assert(net_url_host("http://example.com:8080/path") == "example.com")
+    assert(net_url_host("") == "")
 }
 test "net_url_port extracts port number" {
     assert_eq(net_url_port("http://example.com:8080/path"), 8080)
@@ -437,10 +435,10 @@ test "net_url_port extracts port number" {
     assert_eq(net_url_port("ftp://files.example.com"), 21)
 }
 test "net_url_path extracts path component" {
-    assert(str_eq(net_url_path("http://example.com/api/v1"), "/api/v1"))
-    assert(str_eq(net_url_path("http://example.com"), "/"))
-    assert(str_eq(net_url_path("http://example.com/"), "/"))
-    assert(str_eq(net_url_path("http://example.com/a?q=1"), "/a"))
+    assert(net_url_path("http://example.com/api/v1") == "/api/v1")
+    assert(net_url_path("http://example.com") == "/")
+    assert(net_url_path("http://example.com/") == "/")
+    assert(net_url_path("http://example.com/a?q=1") == "/a")
 }
 test "net_is_valid_ipv4 validates addresses" {
     assert_eq(net_is_valid_ipv4("192.168.1.1"), 1)
@@ -459,10 +457,10 @@ test "net_ipv4_to_u32 converts address to integer" {
     assert_eq(net_ipv4_to_u32("192.168.1.1"), 3232235777)
 }
 test "net_u32_to_ipv4 converts integer to address" {
-    assert(str_eq(net_u32_to_ipv4(0), "0.0.0.0"))
-    assert(str_eq(net_u32_to_ipv4(1), "0.0.0.1"))
-    assert(str_eq(net_u32_to_ipv4(256), "0.0.1.0"))
-    assert(str_eq(net_u32_to_ipv4(3232235777), "192.168.1.1"))
+    assert(net_u32_to_ipv4(0) == "0.0.0.0")
+    assert(net_u32_to_ipv4(1) == "0.0.0.1")
+    assert(net_u32_to_ipv4(256) == "0.0.1.0")
+    assert(net_u32_to_ipv4(3232235777) == "192.168.1.1")
 }
 test "net_is_valid_port checks range" {
     assert_eq(net_is_valid_port(80), 1)
@@ -486,20 +484,20 @@ test "net_is_private detects RFC1918 ranges" {
     assert_eq(net_is_private("172.32.0.1"), 0)
 }
 test "net_url_encode encodes special characters" {
-    assert(str_eq(net_url_encode("hello"), "hello"))
-    assert(str_eq(net_url_encode("hello world"), "hello%20world"))
-    assert(str_eq(net_url_encode("a.b-c_d~e"), "a.b-c_d~e"))
+    assert(net_url_encode("hello") == "hello")
+    assert(net_url_encode("hello world") == "hello%20world")
+    assert(net_url_encode("a.b-c_d~e") == "a.b-c_d~e")
 }
 test "net_url_decode decodes percent-encoded strings" {
-    assert(str_eq(net_url_decode("hello"), "hello"))
-    assert(str_eq(net_url_decode("hello%20world"), "hello world"))
-    assert(str_eq(net_url_decode("a%26b"), "a&b"))
-    assert(str_eq(net_url_decode("100%25"), "100%"))
+    assert(net_url_decode("hello") == "hello")
+    assert(net_url_decode("hello%20world") == "hello world")
+    assert(net_url_decode("a%26b") == "a&b")
+    assert(net_url_decode("100%25") == "100%")
 }
 test "net_parse_host_port splits host and port" {
-    assert(str_eq(net_parse_host_port("example.com:8080"), "example.com"))
-    assert(str_eq(net_parse_host_port("localhost:3000"), "localhost"))
-    assert(str_eq(net_parse_host_port("example.com"), "example.com"))
+    assert(net_parse_host_port("example.com:8080") == "example.com")
+    assert(net_parse_host_port("localhost:3000") == "localhost")
+    assert(net_parse_host_port("example.com") == "example.com")
 }
 test "net_parse_host_port_num extracts port number" {
     assert_eq(net_parse_host_port_num("example.com:8080"), 8080)

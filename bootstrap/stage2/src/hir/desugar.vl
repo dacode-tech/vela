@@ -431,7 +431,7 @@ pub struct HirDesugar {
                 const obj_type = hir_expr_type(&obj)
                 const type_name = extract_type_name(&obj_type)
 
-                if not str_eq(type_name, "") {
+                if type_name != "" {
                     // Rewrite: obj.method(args) → Type.method(obj, args)
                     self.changes_made = self.changes_made + 1
                     const qualified = "{type_name}.{fa.field_name}"

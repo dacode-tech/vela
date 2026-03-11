@@ -14,7 +14,6 @@ use ast {
     TypeExpr, NamedTypeExpr, GenericTypeExpr,
 }
 use token { TokenKind }
-use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -56,7 +55,6 @@ fn LLVMGetNamedFunction(m: u64, name: string) u64
 fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 
 // Compare predicate
-// P-LIVE-011: module-level const i64 → 0; inline ICMP_SLT=40
 
 // ============================================================
 // codegen_stmt — main dispatch
@@ -127,12 +125,12 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     }
 
     // Also try type annotation (var x: Type = ...)
-    if str_eq(type_name, "") {
+    if type_name == "" {
         type_name = extract_type_annotation(&s.type_expr)
     }
 
     // Register in symbol table (alloca — needs load on read)
-    if str_eq(type_name, "") == false {
+    if type_name != "" {
         ctx.define_sym_typed(s.name, alloca, true, type_name)
     } else {
         ctx.define_sym(s.name, alloca, true)
@@ -147,10 +145,10 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
 
     // Track struct type from initializer or annotation
     var type_name = detect_struct_type(&s.value)
-    if str_eq(type_name, "") {
+    if type_name == "" {
         type_name = extract_type_annotation(&s.type_expr)
     }
-    if str_eq(type_name, "") == false {
+    if type_name != "" {
         ctx.define_sym_typed(s.name, val, false, type_name)
     } else {
         ctx.define_sym(s.name, val, false)
@@ -228,7 +226,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                                 LLVMBuildStore(ctx.builder, store_val, gep)
                             }
                         }
-                    } else if str_eq(sym_type, "") == false {
+                    } else if sym_type != "" {
                         // Cross-module struct: call @Type.__field_set_field(obj, val)
                         const setter = vela_str_concat3(sym_type, ".__field_set_", fe_field)
                         const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
@@ -266,7 +264,6 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
 // ============================================================
 
 fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
-    // P-LIVE-012: copy value local to avoid ref-chain in match
     const ret_val = s.value
     match ret_val {
         Option.Some(expr) => {
@@ -461,6 +458,8 @@ fn codegen_continue(ctx: &mut CodegenCtx) u64 {
 fn detect_struct_type(expr: &Expr) string {
     match expr {
         Expr.StructLiteral(e) => { return e.type_name }
+        Expr.StringLit(_) => { return "string" }
+        Expr.BoolLit(_) => { return "bool" }
         Expr.Call(ce) => {
             // Type.new() or Type.method() → return "Type"
             const func = CallExpr.__field_get_func(ce)

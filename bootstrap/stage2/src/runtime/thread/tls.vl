@@ -10,10 +10,9 @@
 // tls_registry_cleanup destroys all slots in LIFO order (last-created
 // first) to honor dependency ordering between TLS variables.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures or async/await
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - String comparison via str_eq()
 //   - ASCII-only comments
 //   - No as casts
@@ -128,7 +127,7 @@ pub fn new_tls_slot(id: u64, thread_id: u64, name: string) TlsSlot {
 // tls_slot_get returns the slot's value, or TLS_VALUE_UNSET if the
 // slot is not in Initialized state.
 pub fn tls_slot_get(slot: &TlsSlot) u64 {
-    if tls_state_is_accessible(slot.state) == false {
+    if not tls_state_is_accessible(slot.state) {
         return TLS_VALUE_UNSET
     }
     return slot.value
@@ -201,7 +200,7 @@ pub fn tls_find_slot_index(reg: &TlsRegistry, slot_id: u64) i64 {
 // Returns the new slot's ID, or TLS_SLOT_NONE if the registry is
 // inactive or the per-thread slot limit (MAX_TLS_SLOTS) is reached.
 pub fn tls_registry_create_slot(reg: &mut TlsRegistry, name: string) u64 {
-    if reg.is_active == false {
+    if not reg.is_active {
         return TLS_SLOT_NONE
     }
     // Count current slots to check capacity.
@@ -237,7 +236,7 @@ pub fn tls_registry_get(reg: &TlsRegistry, slot_id: u64) u64 {
 // registry is inactive. Rebuilds the slot list to comply with the
 // no-index-assignment constraint.
 pub fn tls_registry_set(reg: &mut TlsRegistry, slot_id: u64, value: u64) bool {
-    if reg.is_active == false {
+    if not reg.is_active {
         return false
     }
     const idx = tls_find_slot_index(reg, slot_id)
@@ -278,7 +277,7 @@ pub fn tls_registry_set(reg: &mut TlsRegistry, slot_id: u64, value: u64) bool {
 // Returns false if the slot was not found or the registry is inactive.
 // Rebuilds the slot list to comply with the no-index-assignment constraint.
 pub fn tls_registry_destroy_slot(reg: &mut TlsRegistry, slot_id: u64) bool {
-    if reg.is_active == false {
+    if not reg.is_active {
         return false
     }
     const idx = tls_find_slot_index(reg, slot_id)
@@ -384,7 +383,7 @@ pub fn new_tls_arena(thread_id: u64) TlsArena {
 // (thread has exited). The actual memory allocation is handled by
 // the arena allocator externally.
 pub fn tls_arena_track_alloc(arena: &mut TlsArena, bytes: u64) void {
-    if arena.is_valid == false {
+    if not arena.is_valid {
         return
     }
     arena.bytes_allocated = arena.bytes_allocated + bytes
@@ -394,7 +393,7 @@ pub fn tls_arena_track_alloc(arena: &mut TlsArena, bytes: u64) void {
 // reset count. No-ops if the arena is invalid. The real arena memory
 // reset is handled externally -- this only updates tracking statistics.
 pub fn tls_arena_reset(arena: &mut TlsArena) void {
-    if arena.is_valid == false {
+    if not arena.is_valid {
         return
     }
     arena.bytes_allocated = 0

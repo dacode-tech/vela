@@ -2,7 +2,6 @@
 // Provides standard (RFC 4648) and URL-safe Base64 encoding/decoding.
 // All public functions use the b64_ prefix for namespace clarity.
 
-use types { str_eq }
 fn println(s: string) void
 
 // Standard Base64 alphabet (RFC 4648 Section 4)
@@ -18,7 +17,7 @@ fn b64_url_alphabet() string {
 // Look up a byte value in the 64-char alphabet, returns 0-63 or -1
 fn b64_lookup(alphabet: string, byte_val: i64) i64 {
     for i in 0..64 {
-        if alphabet.byte_at(i) == byte_val {
+        if alphabet[i] == byte_val {
             return i
         }
     }
@@ -60,9 +59,9 @@ fn b64_encode_impl(input: string, alphabet: string, use_pad: bool) string {
     // Process complete 3-byte groups -> 4 base64 chars each
     for g in 0..full_groups {
         const i = g * 3
-        const b0 = input.byte_at(i)
-        const b1 = input.byte_at(i + 1)
-        const b2 = input.byte_at(i + 2)
+        const b0 = input[i]
+        const b1 = input[i + 1]
+        const b2 = input[i + 2]
         const idx0 = b0 >> 2
         const idx1 = ((b0 & 3) << 4) | (b1 >> 4)
         const idx2 = ((b1 & 15) << 2) | (b2 >> 6)
@@ -78,7 +77,7 @@ fn b64_encode_impl(input: string, alphabet: string, use_pad: bool) string {
     const rem_start = full_groups * 3
     const rem = len - rem_start
     if rem == 1 {
-        const b0 = input.byte_at(rem_start)
+        const b0 = input[rem_start]
         const idx0 = b0 >> 2
         const idx1 = (b0 & 3) << 4
         const c0 = alphabet.slice(idx0, idx0 + 1)
@@ -89,8 +88,8 @@ fn b64_encode_impl(input: string, alphabet: string, use_pad: bool) string {
             result = "{result}{c0}{c1}"
         }
     } else if rem == 2 {
-        const b0 = input.byte_at(rem_start)
-        const b1 = input.byte_at(rem_start + 1)
+        const b0 = input[rem_start]
+        const b1 = input[rem_start + 1]
         const idx0 = b0 >> 2
         const idx1 = ((b0 & 3) << 4) | (b1 >> 4)
         const idx2 = (b1 & 15) << 2
@@ -114,10 +113,10 @@ fn b64_decode_impl(input: string, alphabet: string) string {
 
     // Strip trailing padding (ASCII 61 = '='), at most 2
     if len > 0 {
-        if input.byte_at(len - 1) == 61 { len = len - 1 }
+        if input[len - 1] == 61 { len = len - 1 }
     }
     if len > 0 {
-        if input.byte_at(len - 1) == 61 { len = len - 1 }
+        if input[len - 1] == 61 { len = len - 1 }
     }
 
     var result = ""
@@ -126,10 +125,10 @@ fn b64_decode_impl(input: string, alphabet: string) string {
     // Process complete 4-char groups -> 3 bytes each
     for g in 0..full_groups {
         const i = g * 4
-        const v0 = b64_lookup(alphabet, input.byte_at(i))
-        const v1 = b64_lookup(alphabet, input.byte_at(i + 1))
-        const v2 = b64_lookup(alphabet, input.byte_at(i + 2))
-        const v3 = b64_lookup(alphabet, input.byte_at(i + 3))
+        const v0 = b64_lookup(alphabet, input[i])
+        const v1 = b64_lookup(alphabet, input[i + 1])
+        const v2 = b64_lookup(alphabet, input[i + 2])
+        const v3 = b64_lookup(alphabet, input[i + 3])
         if v0 < 0 { return "" }
         if v1 < 0 { return "" }
         if v2 < 0 { return "" }
@@ -147,17 +146,17 @@ fn b64_decode_impl(input: string, alphabet: string) string {
     const rem_start = full_groups * 4
     const rem = len - rem_start
     if rem == 2 {
-        const v0 = b64_lookup(alphabet, input.byte_at(rem_start))
-        const v1 = b64_lookup(alphabet, input.byte_at(rem_start + 1))
+        const v0 = b64_lookup(alphabet, input[rem_start])
+        const v1 = b64_lookup(alphabet, input[rem_start + 1])
         if v0 < 0 { return "" }
         if v1 < 0 { return "" }
         const byte0 = (v0 << 2) | (v1 >> 4)
         const ch0 = b64_byte_chr(byte0)
         result = "{result}{ch0}"
     } else if rem == 3 {
-        const v0 = b64_lookup(alphabet, input.byte_at(rem_start))
-        const v1 = b64_lookup(alphabet, input.byte_at(rem_start + 1))
-        const v2 = b64_lookup(alphabet, input.byte_at(rem_start + 2))
+        const v0 = b64_lookup(alphabet, input[rem_start])
+        const v1 = b64_lookup(alphabet, input[rem_start + 1])
+        const v2 = b64_lookup(alphabet, input[rem_start + 2])
         if v0 < 0 { return "" }
         if v1 < 0 { return "" }
         if v2 < 0 { return "" }
@@ -200,9 +199,9 @@ pub fn b64_is_valid(input: string) bool {
 
     // Count trailing padding characters
     var pad_count: i64 = 0
-    if input.byte_at(len - 1) == 61 { pad_count = pad_count + 1 }
+    if input[len - 1] == 61 { pad_count = pad_count + 1 }
     if len > 1 {
-        if input.byte_at(len - 2) == 61 { pad_count = pad_count + 1 }
+        if input[len - 2] == 61 { pad_count = pad_count + 1 }
     }
 
     const data_len = len - pad_count
@@ -210,7 +209,7 @@ pub fn b64_is_valid(input: string) bool {
 
     // Every non-padding character must be in the alphabet
     for i in 0..data_len {
-        if b64_lookup(alphabet, input.byte_at(i)) < 0 {
+        if b64_lookup(alphabet, input[i]) < 0 {
             return false
         }
     }
@@ -242,58 +241,58 @@ pub fn b64_encode_no_pad(input: string) string {
 
 // --- Tests ---
 test "b64_encode empty string" {
-    assert(str_eq(b64_encode(""), ""))
+    assert(b64_encode("") == "")
 }
 
 test "b64_encode single character" {
-    assert(str_eq(b64_encode("A"), "QQ=="))
+    assert(b64_encode("A") == "QQ==")
 }
 
 test "b64_encode two characters" {
-    assert(str_eq(b64_encode("AB"), "QUI="))
+    assert(b64_encode("AB") == "QUI=")
 }
 
 test "b64_encode three characters no padding" {
-    assert(str_eq(b64_encode("ABC"), "QUJD"))
+    assert(b64_encode("ABC") == "QUJD")
 }
 
 test "b64_encode Hello" {
-    assert(str_eq(b64_encode("Hello"), "SGVsbG8="))
+    assert(b64_encode("Hello") == "SGVsbG8=")
 }
 
 test "b64_encode longer string" {
-    assert(str_eq(b64_encode("Hello World"), "SGVsbG8gV29ybGQ="))
+    assert(b64_encode("Hello World") == "SGVsbG8gV29ybGQ=")
 }
 
 test "b64_decode empty string" {
-    assert(str_eq(b64_decode(""), ""))
+    assert(b64_decode("") == "")
 }
 
 test "b64_decode Hello" {
-    assert(str_eq(b64_decode("SGVsbG8="), "Hello"))
+    assert(b64_decode("SGVsbG8=") == "Hello")
 }
 
 test "b64_decode without padding" {
-    assert(str_eq(b64_decode("SGVsbG8"), "Hello"))
+    assert(b64_decode("SGVsbG8") == "Hello")
 }
 
 test "b64_decode invalid returns empty" {
-    assert(str_eq(b64_decode("@@@"), ""))
+    assert(b64_decode("@@@") == "")
 }
 
 test "b64_encode_url produces same output for simple ASCII" {
-    assert(str_eq(b64_encode_url("Hello"), "SGVsbG8="))
+    assert(b64_encode_url("Hello") == "SGVsbG8=")
 }
 
 test "b64_decode_url roundtrip" {
     const encoded = b64_encode_url("test data")
-    assert(str_eq(b64_decode_url(encoded), "test data"))
+    assert(b64_decode_url(encoded) == "test data")
 }
 
 test "b64_encode_no_pad removes trailing equals" {
-    assert(str_eq(b64_encode_no_pad("A"), "QQ"))
-    assert(str_eq(b64_encode_no_pad("AB"), "QUI"))
-    assert(str_eq(b64_encode_no_pad("ABC"), "QUJD"))
+    assert(b64_encode_no_pad("A") == "QQ")
+    assert(b64_encode_no_pad("AB") == "QUI")
+    assert(b64_encode_no_pad("ABC") == "QUJD")
 }
 
 test "b64_is_valid with valid inputs" {
@@ -304,8 +303,8 @@ test "b64_is_valid with valid inputs" {
 }
 
 test "b64_is_valid rejects bad characters" {
-    assert(b64_is_valid("@@@") == false)
-    assert(b64_is_valid("===") == false)
+    assert(not b64_is_valid("@@@"))
+    assert(not b64_is_valid("==="))
 }
 
 test "b64_encoded_length calculations" {
@@ -326,20 +325,20 @@ test "b64_decoded_length calculations" {
 }
 
 test "b64_roundtrip preserves data" {
-    assert(str_eq(b64_decode(b64_encode("test")), "test"))
-    assert(str_eq(b64_decode(b64_encode("Hello World")), "Hello World"))
-    assert(str_eq(b64_decode(b64_encode("abc")), "abc"))
-    assert(str_eq(b64_decode(b64_encode("xyz123")), "xyz123"))
+    assert(b64_decode(b64_encode("test")) == "test")
+    assert(b64_decode(b64_encode("Hello World")) == "Hello World")
+    assert(b64_decode(b64_encode("abc")) == "abc")
+    assert(b64_decode(b64_encode("xyz123")) == "xyz123")
 }
 
 test "b64_encode six bytes produces no padding" {
     // 6 bytes = 2 full groups, no remainder
-    assert(str_eq(b64_encode("abcdef"), "YWJjZGVm"))
+    assert(b64_encode("abcdef") == "YWJjZGVm")
 }
 
 test "b64_roundtrip url-safe" {
     const original = "Hello World"
     const encoded = b64_encode_url(original)
     const decoded = b64_decode_url(encoded)
-    assert(str_eq(decoded, original))
+    assert(decoded == original)
 }

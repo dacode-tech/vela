@@ -343,7 +343,7 @@ impl Lowerer {
         match e {
             Expr.Ident(x) => {
                 // Wildcard: _ pattern
-                if str_eq(x.name, "_") {
+                if x.name == "_" {
                     return HirPattern.Wildcard(WildcardHirPattern{ pos: x.pos })
                 }
                 // Binding or variant name — check if starts with uppercase
