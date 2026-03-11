@@ -1,0 +1,90 @@
+// 10_algorithms.vl — Binary search, sorting, classic algorithms
+// EXPECT: sorted: 1 2 3 4 5 6 7 8 9 10
+// EXPECT: found 7 at index 6
+// EXPECT: gcd(48,18)=6
+
+fn println(s: string) void
+fn print(s: string) void
+
+fn swap(arr: List<i64>, a: i64, b: i64, len: i64) List<i64> {
+    var result = List<i64>.new()
+    for i in 0..len {
+        if i == a { result.push(arr[b]) }
+        else {
+            if i == b { result.push(arr[a]) }
+            else { result.push(arr[i]) }
+        }
+    }
+    return result
+}
+
+fn bubble_sort(arr: List<i64>, len: i64) List<i64> {
+    var sorted = arr
+    var i: i64 = 0
+    for i < len {
+        var j: i64 = 0
+        for j < len - i - 1 {
+            if sorted[j] > sorted[j + 1] {
+                sorted = swap(sorted, j, j + 1, len)
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return sorted
+}
+
+fn binary_search(arr: List<i64>, target: i64, len: i64) i64 {
+    var lo: i64 = 0
+    var hi = len - 1
+    for lo <= hi {
+        const mid = (lo + hi) / 2
+        if arr[mid] == target { return mid }
+        if arr[mid] < target {
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return 0 - 1
+}
+
+fn gcd(a: i64, b: i64) i64 {
+    var x = a
+    var y = b
+    for y > 0 {
+        const temp = y
+        y = x - (x / y) * y
+        x = temp
+    }
+    return x
+}
+
+fn main() void {
+    // Build unsorted array
+    var nums = List<i64>.new()
+    nums.push(5)
+    nums.push(3)
+    nums.push(8)
+    nums.push(1)
+    nums.push(9)
+    nums.push(2)
+    nums.push(7)
+    nums.push(4)
+    nums.push(10)
+    nums.push(6)
+
+    const sorted = bubble_sort(nums, 10)
+    print("sorted:")
+    for i in 0..10 {
+        print(" {sorted[i]}")
+    }
+    println("")
+
+    const idx = binary_search(sorted, 7, 10)
+    println("found 7 at index {idx}")
+
+    const g = gcd(48, 18)
+    println("gcd(48,18)={g}")
+
+}

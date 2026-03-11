@@ -1,0 +1,47 @@
+// 07_lists.vl — Dynamic lists, push, iteration, map/filter patterns
+// EXPECT: count=5
+// EXPECT: sum=15
+// EXPECT: doubled: 2 4 6 8 10
+// EXPECT: evens: 2 4
+
+fn println(s: string) void
+fn print(s: string) void
+
+fn main() void {
+    // Build a list
+    var nums = List<i64>.new()
+    for i in 1..6 {
+        nums.push(i)
+    }
+    println("count={nums.len()}")
+
+    // Sum elements
+    var sum: i64 = 0
+    for i in 0..nums.len() {
+        sum = sum + nums[i]
+    }
+    println("sum={sum}")
+
+    // Map: double each element
+    var doubled = List<i64>.new()
+    for i in 0..nums.len() {
+        doubled.push(nums[i] * 2)
+    }
+    print("doubled:")
+    for i in 0..doubled.len() {
+        print(" {doubled[i]}")
+    }
+    println("")
+
+    // Filter: keep even values
+    print("evens:")
+    for i in 0..nums.len() {
+        const val = nums[i]
+        const rem = val - (val / 2) * 2
+        if rem == 0 {
+            print(" {val}")
+        }
+    }
+    println("")
+
+}

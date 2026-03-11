@@ -1,0 +1,9 @@
+// 01_hello.vl — Hello World: basic function, string output, exit code
+// EXPECT: Hello, Vela!
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+fn main() void {
+    println("Hello, Vela!")
+}

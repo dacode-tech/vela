@@ -1,0 +1,23 @@
+// 02_arithmetic.vl — Integer arithmetic, variables, type inference
+// EXPECT: sum=15
+// EXPECT: product=50
+// EXPECT: diff=5
+// EXPECT: fib10=55
+
+fn println(s: string) void
+
+fn fib(n: i64) i64 {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn main() void {
+    const a = 10
+    const b = 5
+    println("sum={a + b}")
+    println("product={a * b}")
+    println("diff={a - b}")
+
+    const result = fib(10)
+    println("fib10={result}")
+}

@@ -1,0 +1,19 @@
+// 09_raw_strings.vl — Raw strings (no escape processing)
+// EXPECT: path: C:\Windows\System32
+// EXPECT: regex: \d{3}-\d{4}
+// EXPECT: template: Hello, {name}!
+
+fn println(s: string) void
+
+fn main() void {
+    const path = r"C:\Windows\System32"
+    println("path: {path}")
+
+    const regex = r"\d{3}-\d{4}"
+    println("regex: {regex}")
+
+    // Raw strings don't process {interpolation}
+    const template = r"Hello, {name}!"
+    println("template: {template}")
+
+}

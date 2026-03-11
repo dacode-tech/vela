@@ -1,0 +1,44 @@
+// 03_structs.vl — Struct definition, field access, standalone functions
+// EXPECT: x=3
+// EXPECT: y=4
+// EXPECT: sum=7
+// EXPECT: magnitude=5
+
+fn println(s: string) void
+
+pub struct Point {
+    x: i64
+    y: i64
+}
+
+fn make_point(x: i64, y: i64) Point {
+    return Point{ x: x, y: y }
+}
+
+fn point_sum(px: i64, py: i64) i64 {
+    return px + py
+}
+
+fn isqrt(sq: i64) i64 {
+    if sq == 0 { return 0 }
+    var guess = sq
+    var i: i64 = 0
+    for i < 20 {
+        guess = (guess + sq / guess) / 2
+        i = i + 1
+    }
+    return guess
+}
+
+fn main() void {
+    const p = make_point(3, 4)
+    println("x={p.x}")
+    println("y={p.y}")
+
+    const s = point_sum(p.x, p.y)
+    println("sum={s}")
+
+    const sq = p.x * p.x + p.y * p.y
+    const mag = isqrt(sq)
+    println("magnitude={mag}")
+}

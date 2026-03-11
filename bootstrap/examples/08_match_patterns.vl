@@ -1,0 +1,64 @@
+// 08_match_patterns.vl — Advanced match: payload extraction, wildcards
+// EXPECT: found integer: 42
+// EXPECT: found text: hello
+// EXPECT: nothing here
+// EXPECT: area of circle r=5: 78
+// EXPECT: area of rect 3x4: 12
+
+fn println(s: string) void
+
+pub enum Value {
+    IntVal
+    StrVal
+    None
+}
+
+pub struct IntVal {
+    n: i64
+}
+
+pub struct StrVal {
+    s: string
+}
+
+fn describe_value(tag: Value, int_val: i64, str_val: string) string {
+    match tag {
+        Value.IntVal => { return "found integer: {int_val}" }
+        Value.StrVal => { return "found text: {str_val}" }
+        Value.None => { return "nothing here" }
+    }
+}
+
+pub enum Shape {
+    Circle
+    Rect
+    Triangle
+}
+
+fn area(shape: Shape, a: i64, b: i64) i64 {
+    match shape {
+        Shape.Circle => {
+            // Approximate pi * r^2 as 314 * r^2 / 100
+            return 314 * a * a / 100
+        }
+        Shape.Rect => {
+            return a * b
+        }
+        Shape.Triangle => {
+            return a * b / 2
+        }
+    }
+}
+
+fn main() void {
+    println(describe_value(Value.IntVal, 42, ""))
+    println(describe_value(Value.StrVal, 0, "hello"))
+    println(describe_value(Value.None, 0, ""))
+
+    const circle_area = area(Shape.Circle, 5, 0)
+    println("area of circle r=5: {circle_area}")
+
+    const rect_area = area(Shape.Rect, 3, 4)
+    println("area of rect 3x4: {rect_area}")
+
+}

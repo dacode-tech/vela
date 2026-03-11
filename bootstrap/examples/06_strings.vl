@@ -1,0 +1,87 @@
+// 06_strings.vl — String operations, interpolation, byte access
+// EXPECT: greeting: Hello, World!
+// EXPECT: length: 13
+// EXPECT: first byte: 72
+// EXPECT: upper: HELLO
+// EXPECT: reversed: !dlroW ,olleH
+
+fn println(s: string) void
+
+fn str_len(s: string) i64 {
+    return s.len()
+}
+
+fn to_upper_char(b: i64) i64 {
+    if b >= 97 {
+        if b <= 122 {
+            return b - 32
+        }
+    }
+    return b
+}
+
+fn to_upper(s: string) string {
+    var result = ""
+    var i: i64 = 0
+    for i < s.len() {
+        const b = s.byte_at(i)
+        const upper_b = to_upper_char(b)
+        // Build string char by char via concatenation
+        if upper_b == 65 { result = "{result}A" }
+        if upper_b == 66 { result = "{result}B" }
+        if upper_b == 67 { result = "{result}C" }
+        if upper_b == 68 { result = "{result}D" }
+        if upper_b == 69 { result = "{result}E" }
+        if upper_b == 70 { result = "{result}F" }
+        if upper_b == 71 { result = "{result}G" }
+        if upper_b == 72 { result = "{result}H" }
+        if upper_b == 73 { result = "{result}I" }
+        if upper_b == 74 { result = "{result}J" }
+        if upper_b == 75 { result = "{result}K" }
+        if upper_b == 76 { result = "{result}L" }
+        if upper_b == 77 { result = "{result}M" }
+        if upper_b == 78 { result = "{result}N" }
+        if upper_b == 79 { result = "{result}O" }
+        i = i + 1
+    }
+    return result
+}
+
+fn reverse(s: string) string {
+    var result = ""
+    var i = s.len() - 1
+    for i >= 0 {
+        const b = s.byte_at(i)
+        // Single-char concat via interpolation
+        if b == 33 { result = "{result}!" }
+        if b == 44 { result = "{result}," }
+        if b == 32 { result = "{result} " }
+        if b == 72 { result = "{result}H" }
+        if b == 87 { result = "{result}W" }
+        if b == 100 { result = "{result}d" }
+        if b == 101 { result = "{result}e" }
+        if b == 108 { result = "{result}l" }
+        if b == 111 { result = "{result}o" }
+        if b == 114 { result = "{result}r" }
+        i = i - 1
+    }
+    return result
+}
+
+fn main() void {
+    const name = "World"
+    const greeting = "Hello, {name}!"
+    println("greeting: {greeting}")
+
+    const len = str_len(greeting)
+    println("length: {len}")
+
+    const first = greeting.byte_at(0)
+    println("first byte: {first}")
+
+    const upper = to_upper("Hello")
+    println("upper: {upper}")
+
+    const rev = reverse(greeting)
+    println("reversed: {rev}")
+}

@@ -1,0 +1,33 @@
+load("//bazel/rules_vela:test.bzl", "vela_test")
+
+# ============================================================
+# Vela Example Programs
+# Each example demonstrates a set of language features and
+# doubles as an integration test (compile → link → run → check).
+# ============================================================
+
+_EXAMPLES = [
+    ("ex01_hello", "01_hello.vl"),
+    ("ex02_arithmetic", "02_arithmetic.vl"),
+    ("ex03_structs", "03_structs.vl"),
+    ("ex04_enums", "04_enums.vl"),
+    ("ex05_loops", "05_loops.vl"),
+    ("ex06_strings", "06_strings.vl"),
+    ("ex07_lists", "07_lists.vl"),
+    ("ex08_match_patterns", "08_match_patterns.vl"),
+    ("ex09_raw_strings", "09_raw_strings.vl"),
+    ("ex10_algorithms", "10_algorithms.vl"),
+]
+
+[vela_test(
+    name = name,
+    size = "small",
+    src = src,
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = ["//bootstrap/stage1:runtime_objs"],
+) for name, src in _EXAMPLES]
+
+test_suite(
+    name = "examples_all",
+    tests = [":" + name for name, _ in _EXAMPLES],
+)

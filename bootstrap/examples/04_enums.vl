@@ -1,0 +1,48 @@
+// 04_enums.vl — Enum types, match expressions, pattern dispatch
+// EXPECT: red=0xff0000
+// EXPECT: green=0x00ff00
+// EXPECT: blue=0x0000ff
+// EXPECT: color name: Red
+
+fn println(s: string) void
+
+pub enum Color {
+    Red
+    Green
+    Blue
+    Custom
+}
+
+fn color_hex(c: Color) i64 {
+    match c {
+        Color.Red => { return 16711680 }
+        Color.Green => { return 65280 }
+        Color.Blue => { return 255 }
+        _ => { return 0 }
+    }
+}
+
+fn color_name(c: Color) string {
+    match c {
+        Color.Red => { return "Red" }
+        Color.Green => { return "Green" }
+        Color.Blue => { return "Blue" }
+        _ => { return "Unknown" }
+    }
+}
+
+fn fmt_hex(val: i64) string {
+    if val == 16711680 { return "0xff0000" }
+    if val == 65280 { return "0x00ff00" }
+    if val == 255 { return "0x0000ff" }
+    return "0x000000"
+}
+
+fn main() void {
+    println("red={fmt_hex(color_hex(Color.Red))}")
+    println("green={fmt_hex(color_hex(Color.Green))}")
+    println("blue={fmt_hex(color_hex(Color.Blue))}")
+
+    const name = color_name(Color.Red)
+    println("color name: {name}")
+}

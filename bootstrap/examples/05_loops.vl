@@ -1,0 +1,46 @@
+// 05_loops.vl — For loops, while-style loops, array iteration
+// EXPECT: sum 1..10 = 55
+// EXPECT: factorial 10 = 3628800
+// EXPECT: primes: 2 3 5 7 11 13 17 19 23 29
+
+fn println(s: string) void
+fn print(s: string) void
+
+fn is_prime(n: i64) bool {
+    if n < 2 { return false }
+    var d: i64 = 2
+    for d * d <= n {
+        if n / d * d == n { return false }
+        d = d + 1
+    }
+    return true
+}
+
+fn main() void {
+    // Range-based for loop
+    var sum: i64 = 0
+    for i in 1..11 {
+        sum = sum + i
+    }
+    println("sum 1..10 = {sum}")
+
+    // While-style loop
+    var fact: i64 = 1
+    var n: i64 = 1
+    for n <= 10 {
+        fact = fact * n
+        n = n + 1
+    }
+    println("factorial 10 = {fact}")
+
+    // Collect primes
+    print("primes:")
+    var i: i64 = 2
+    for i < 30 {
+        if is_prime(i) {
+            print(" {i}")
+        }
+        i = i + 1
+    }
+    println("")
+}
