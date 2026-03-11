@@ -1,0 +1,529 @@
+// ffi/capability.vl -- Capability-typed FFI modules (DEC-040).
+// Compile-time policy layer for FFI capability annotations.
+// Declares per-module capabilities, validates trust tiers,
+// checks effect propagation, and generates audit summaries.
+// velac1 constraints: no !, no as, no index assign, str_eq for strings
+
+use types { str_eq }
+fn println(s: string) void
+fn eprintln(s: string) void
+
+pub enum CapViolationKind {
+    MissingCapability
+    EffectPropagation
+    ProfileMismatch
+    IsolationConflict
+    ExcessiveCapability
+    UnannotatedModule
+}
+pub struct IsolationConfig {
+    enabled: bool
+    transport: string
+    worker_count: u64
+    restart_on_crash: bool
+    max_restarts: u64
+    timeout_secs: u64
+    max_memory_bytes: u64
+}
+pub struct ModuleCapability {
+    module_name: string
+    profile_name: string
+    isolation: IsolationConfig
+    no_network: bool
+    no_exec: bool
+    no_fs_write: bool
+    syscall_budget: List<string>
+    ffi_func_count: u64
+}
+pub struct CapViolation {
+    kind: CapViolationKind
+    message: string
+    module_name: string
+    source_line: u64
+    source_col: u64
+}
+pub struct FfiFuncEntry {
+    func_name: string
+    module_name: string
+    has_ffi_effect: bool
+    has_capability: bool
+    caller_count: u64
+}
+pub struct AuditEntry {
+    module_name: string
+    profile_name: string
+    is_isolated: bool
+    ffi_func_count: u64
+    violation_count: u64
+    risk_level: string
+}
+pub struct CapabilityChecker {
+    modules: List<ModuleCapability>
+    violations: List<CapViolation>
+    ffi_functions: List<FfiFuncEntry>
+    validated: bool
+}
+
+pub fn cap_violation_kind_to_string(kind: CapViolationKind) string {
+    match kind {
+        CapViolationKind.MissingCapability => { return "missing_capability" }
+        CapViolationKind.EffectPropagation => { return "effect_propagation" }
+        CapViolationKind.ProfileMismatch => { return "profile_mismatch" }
+        CapViolationKind.IsolationConflict => { return "isolation_conflict" }
+        CapViolationKind.ExcessiveCapability => { return "excessive_capability" }
+        CapViolationKind.UnannotatedModule => { return "unannotated_module" }
+        _ => { return "unknown" }
+    }
+}
+
+pub fn isolation_config_default() IsolationConfig {
+    return IsolationConfig{
+        enabled: false,
+        transport: "shmem",
+        worker_count: 1,
+        restart_on_crash: true,
+        max_restarts: 3,
+        timeout_secs: 30,
+        max_memory_bytes: 268435456,
+    }
+}
+
+pub fn isolation_config_strict(worker_count: u64, timeout_secs: u64) IsolationConfig {
+    return IsolationConfig{
+        enabled: true,
+        transport: "shmem",
+        worker_count: worker_count,
+        restart_on_crash: true,
+        max_restarts: 5,
+        timeout_secs: timeout_secs,
+        max_memory_bytes: 268435456,
+    }
+}
+
+pub fn module_capability_new(module_name: string, profile_name: string) ModuleCapability {
+    return ModuleCapability{
+        module_name: module_name,
+        profile_name: profile_name,
+        isolation: isolation_config_default(),
+        no_network: false,
+        no_exec: false,
+        no_fs_write: false,
+        syscall_budget: List<string>.new(),
+        ffi_func_count: 0,
+    }
+}
+
+pub fn capability_checker_new() CapabilityChecker {
+    return CapabilityChecker{
+        modules: List<ModuleCapability>.new(),
+        violations: List<CapViolation>.new(),
+        ffi_functions: List<FfiFuncEntry>.new(),
+        validated: false,
+    }
+}
+
+pub fn find_module_registered(checker: &CapabilityChecker, name: string) bool {
+    for i in 0..checker.modules.len() {
+        const m = checker.modules[i]
+        if str_eq(m.module_name, name) { return true }
+    }
+    return false
+}
+
+pub fn func_has_ffi_effect(checker: &CapabilityChecker, func_name: string) bool {
+    for i in 0..checker.ffi_functions.len() {
+        const entry = checker.ffi_functions[i]
+        if str_eq(entry.func_name, func_name) {
+            return entry.has_ffi_effect
+        }
+    }
+    return false
+}
+
+pub fn func_module_name(checker: &CapabilityChecker, func_name: string) string {
+    for i in 0..checker.ffi_functions.len() {
+        const entry = checker.ffi_functions[i]
+        if str_eq(entry.func_name, func_name) {
+            return entry.module_name
+        }
+    }
+    return ""
+}
+
+pub fn capability_checker_register_module(checker: &mut CapabilityChecker, cap: ModuleCapability) void {
+    if checker.validated { checker.validated = false }
+    for i in 0..checker.modules.len() {
+        const existing = checker.modules[i]
+        if str_eq(existing.module_name, cap.module_name) {
+            const v = CapViolation{
+                kind: CapViolationKind.IsolationConflict,
+                message: "duplicate capability registration for module",
+                module_name: cap.module_name,
+                source_line: 0,
+                source_col: 0,
+            }
+            checker.violations.push(v)
+            return
+        }
+    }
+    checker.modules.push(cap)
+}
+
+pub fn capability_checker_register_ffi_func(checker: &mut CapabilityChecker, func_name: string, module_name: string) void {
+    if checker.validated { checker.validated = false }
+    for i in 0..checker.ffi_functions.len() {
+        const ef = checker.ffi_functions[i]
+        if str_eq(ef.func_name, func_name) {
+            const dv = CapViolation{
+                kind: CapViolationKind.ExcessiveCapability,
+                message: "duplicate ffi function registration",
+                module_name: module_name,
+                source_line: 0,
+                source_col: 0,
+            }
+            checker.violations.push(dv)
+            return
+        }
+    }
+    var has_cap = false
+    for i in 0..checker.modules.len() {
+        const m = checker.modules[i]
+        if str_eq(m.module_name, module_name) {
+            has_cap = true
+        }
+    }
+    const entry = FfiFuncEntry{
+        func_name: func_name,
+        module_name: module_name,
+        has_ffi_effect: false,
+        has_capability: has_cap,
+        caller_count: 0,
+    }
+    checker.ffi_functions.push(entry)
+}
+
+pub fn capability_checker_mark_ffi_effect(checker: &mut CapabilityChecker, func_name: string) void {
+    var new_list = List<FfiFuncEntry>.new()
+    for i in 0..checker.ffi_functions.len() {
+        const entry = checker.ffi_functions[i]
+        if str_eq(entry.func_name, func_name) {
+            const updated = FfiFuncEntry{
+                func_name: entry.func_name,
+                module_name: entry.module_name,
+                has_ffi_effect: true,
+                has_capability: entry.has_capability,
+                caller_count: entry.caller_count,
+            }
+            new_list.push(updated)
+        } else { new_list.push(entry) }
+    }
+    checker.ffi_functions = new_list
+}
+
+pub fn capability_checker_validate(checker: &mut CapabilityChecker) void {
+    // Re-scan modules to recompute capability (handles late registration)
+    for i in 0..checker.ffi_functions.len() {
+        const entry = checker.ffi_functions[i]
+        var cap_found = false
+        for j in 0..checker.modules.len() {
+            const m = checker.modules[j]
+            if str_eq(m.module_name, entry.module_name) { cap_found = true }
+        }
+        if cap_found == false {
+            const v = CapViolation{
+                kind: CapViolationKind.MissingCapability,
+                message: "ffi function without module capability",
+                module_name: entry.module_name,
+                source_line: 0,
+                source_col: 0,
+            }
+            checker.violations.push(v)
+        }
+    }
+    for i in 0..checker.modules.len() {
+        const m = checker.modules[i]
+        if m.isolation.enabled {
+            if str_eq(m.profile_name, "") {
+                const v = CapViolation{
+                    kind: CapViolationKind.ProfileMismatch,
+                    message: "isolated module requires a profile name",
+                    module_name: m.module_name,
+                    source_line: 0,
+                    source_col: 0,
+                }
+                checker.violations.push(v)
+            }
+            if m.isolation.worker_count == 0 {
+                const v = CapViolation{
+                    kind: CapViolationKind.IsolationConflict,
+                    message: "isolated module requires worker_count > 0",
+                    module_name: m.module_name,
+                    source_line: 0,
+                    source_col: 0,
+                }
+                checker.violations.push(v)
+            }
+        }
+    }
+    checker.validated = true
+}
+
+pub fn capability_checker_check_call(checker: &mut CapabilityChecker, caller: string, callee: string, line: u64, col: u64) void {
+    var callee_has_ffi = false
+    var caller_has_ffi = false
+    var callee_module = ""
+    for i in 0..checker.ffi_functions.len() {
+        const entry = checker.ffi_functions[i]
+        if str_eq(entry.func_name, callee) {
+            if entry.has_ffi_effect {
+                callee_has_ffi = true
+                callee_module = entry.module_name
+            }
+        }
+        if str_eq(entry.func_name, caller) {
+            if entry.has_ffi_effect {
+                caller_has_ffi = true
+            }
+        }
+    }
+    if callee_has_ffi {
+        if caller_has_ffi == false {
+            const v = CapViolation{
+                kind: CapViolationKind.EffectPropagation,
+                message: "non-ffi function calls ffi function",
+                module_name: callee_module,
+                source_line: line,
+                source_col: col,
+            }
+            checker.violations.push(v)
+            // Propagate ffi effect to caller for transitivity
+            var caller_exists = false
+            for k in 0..checker.ffi_functions.len() {
+                const fk = checker.ffi_functions[k]
+                if str_eq(fk.func_name, caller) { caller_exists = true }
+            }
+            if caller_exists == false {
+                const ce = FfiFuncEntry{
+                    func_name: caller,
+                    module_name: callee_module,
+                    has_ffi_effect: false,
+                    has_capability: false,
+                    caller_count: 0,
+                }
+                checker.ffi_functions.push(ce)
+            }
+            capability_checker_mark_ffi_effect(checker, caller)
+        }
+    }
+}
+
+pub fn compute_risk_level(is_isolated: bool, has_profile: bool, no_network: bool, no_exec: bool, no_fs_write: bool, violation_count: u64) string {
+    if violation_count > 0 { return "high" }
+    if is_isolated {
+        if has_profile { return "low" }
+    }
+    if has_profile {
+        if no_network { return "medium" }
+        if no_exec { return "medium" }
+        if no_fs_write { return "medium" }
+    }
+    return "high"
+}
+
+pub fn capability_checker_generate_audit(checker: &CapabilityChecker) List<AuditEntry> {
+    var entries = List<AuditEntry>.new()
+    for i in 0..checker.modules.len() {
+        const m = checker.modules[i]
+        var func_count: u64 = 0
+        for j in 0..checker.ffi_functions.len() {
+            const f = checker.ffi_functions[j]
+            if str_eq(f.module_name, m.module_name) {
+                func_count = func_count + 1
+            }
+        }
+        var viol_count: u64 = 0
+        for j in 0..checker.violations.len() {
+            const vr = checker.violations[j]
+            if str_eq(vr.module_name, m.module_name) {
+                viol_count = viol_count + 1
+            }
+        }
+        const has_prof = str_eq(m.profile_name, "") == false
+        const risk = compute_risk_level(m.isolation.enabled, has_prof, m.no_network, m.no_exec, m.no_fs_write, viol_count)
+        const entry = AuditEntry{
+            module_name: m.module_name,
+            profile_name: m.profile_name,
+            is_isolated: m.isolation.enabled,
+            ffi_func_count: func_count,
+            violation_count: viol_count,
+            risk_level: risk,
+        }
+        entries.push(entry)
+    }
+    return entries
+}
+
+pub fn audit_entry_risk_level(entry: &AuditEntry) string {
+    const has_prof = str_eq(entry.profile_name, "") == false
+    return compute_risk_level(entry.is_isolated, has_prof, false, false, false, entry.violation_count)
+}
+
+// Profile name validation is a cross-module check requiring SeccompChecker integration (out of scope here)
+pub fn capability_checker_audit_summary(checker: &CapabilityChecker) string {
+    const mod_count = checker.modules.len()
+    const viol_count = checker.violations.len()
+    const func_count = checker.ffi_functions.len()
+    return "ffi audit: {mod_count} modules, {func_count} functions, {viol_count} violations"
+}
+
+pub fn capability_checker_violation_count(checker: &CapabilityChecker) u64 {
+    return checker.violations.len()
+}
+
+pub fn capability_checker_has_violations(checker: &CapabilityChecker) bool {
+    if checker.violations.len() > 0 { return true }
+    return false
+}
+
+pub fn capability_checker_module_count(checker: &CapabilityChecker) u64 {
+    return checker.modules.len()
+}
+
+test "default construction and empty state" {
+    const checker = capability_checker_new()
+    assert_eq(capability_checker_module_count(&checker), 0)
+    assert_eq(capability_checker_violation_count(&checker), 0)
+    assert_eq(capability_checker_has_violations(&checker), false)
+    assert_eq(checker.validated, false)
+    const iso = isolation_config_default()
+    assert_eq(iso.enabled, false)
+    assert_eq(iso.worker_count, 1)
+    assert_eq(iso.max_restarts, 3)
+    assert_eq(iso.timeout_secs, 30)
+    const strict = isolation_config_strict(4, 60)
+    assert_eq(strict.enabled, true)
+    assert_eq(strict.worker_count, 4)
+    assert_eq(strict.max_restarts, 5)
+}
+
+test "module and function registration" {
+    var checker = capability_checker_new()
+    const cap = module_capability_new("libpng", "png_profile")
+    capability_checker_register_module(&mut checker, cap)
+    assert_eq(capability_checker_module_count(&checker), 1)
+    assert_eq(capability_checker_violation_count(&checker), 0)
+    capability_checker_register_ffi_func(&mut checker, "png_read", "libpng")
+    capability_checker_register_ffi_func(&mut checker, "png_write", "libpng")
+    assert_eq(checker.ffi_functions.len(), 2)
+    const e0 = checker.ffi_functions[0]
+    assert_eq(e0.has_capability, true)
+    assert_eq(e0.has_ffi_effect, false)
+    // Register function for unknown module
+    capability_checker_register_ffi_func(&mut checker, "orphan_fn", "no_module")
+    const e2 = checker.ffi_functions[2]
+    assert_eq(e2.has_capability, false)
+    // Duplicate module registration is a violation
+    const dup = module_capability_new("libpng", "other_profile")
+    capability_checker_register_module(&mut checker, dup)
+    assert_eq(capability_checker_violation_count(&checker), 1)
+}
+
+test "effect propagation violation detection" {
+    var checker = capability_checker_new()
+    const cap = module_capability_new("libc", "c_profile")
+    capability_checker_register_module(&mut checker, cap)
+    capability_checker_register_ffi_func(&mut checker, "malloc", "libc")
+    capability_checker_mark_ffi_effect(&mut checker, "malloc")
+    // Non-ffi caller triggers propagation violation
+    capability_checker_check_call(&mut checker, "safe_alloc", "malloc", 42, 5)
+    assert_eq(capability_checker_has_violations(&checker), true)
+    assert_eq(capability_checker_violation_count(&checker), 1)
+    // ffi caller calling ffi callee is ok
+    capability_checker_register_ffi_func(&mut checker, "calloc", "libc")
+    capability_checker_mark_ffi_effect(&mut checker, "calloc")
+    capability_checker_check_call(&mut checker, "calloc", "malloc", 50, 1)
+    assert_eq(capability_checker_violation_count(&checker), 1)
+}
+
+test "validation missing capability and isolation issues" {
+    var checker = capability_checker_new()
+    // Register function without a registered module
+    capability_checker_register_ffi_func(&mut checker, "unknown_fn", "missing_mod")
+    // Register isolated module with empty profile name
+    const bad_iso = isolation_config_strict(2, 60)
+    const cap = ModuleCapability{
+        module_name: "badmod",
+        profile_name: "",
+        isolation: bad_iso,
+        no_network: false,
+        no_exec: false,
+        no_fs_write: false,
+        syscall_budget: List<string>.new(),
+        ffi_func_count: 0,
+    }
+    capability_checker_register_module(&mut checker, cap)
+    capability_checker_validate(&mut checker)
+    assert_eq(checker.validated, true)
+    assert_eq(capability_checker_has_violations(&checker), true)
+    // missing_capability for unknown_fn + profile_mismatch for badmod
+    assert(capability_checker_violation_count(&checker) >= 2)
+}
+
+test "audit generation with risk levels" {
+    var checker = capability_checker_new()
+    const iso_cfg = isolation_config_strict(2, 30)
+    const cap1 = ModuleCapability{
+        module_name: "isolated_mod",
+        profile_name: "sec_profile",
+        isolation: iso_cfg,
+        no_network: true,
+        no_exec: true,
+        no_fs_write: false,
+        syscall_budget: List<string>.new(),
+        ffi_func_count: 0,
+    }
+    capability_checker_register_module(&mut checker, cap1)
+    const cap2 = module_capability_new("open_mod", "")
+    capability_checker_register_module(&mut checker, cap2)
+    capability_checker_register_ffi_func(&mut checker, "iso_fn", "isolated_mod")
+    const audit = capability_checker_generate_audit(&checker)
+    assert_eq(audit.len(), 2)
+    const e1 = audit[0]
+    assert_eq(str_eq(e1.risk_level, "low"), true)
+    assert_eq(e1.ffi_func_count, 1)
+    assert_eq(e1.is_isolated, true)
+    const e2 = audit[1]
+    assert_eq(str_eq(e2.risk_level, "high"), true)
+    assert_eq(e2.ffi_func_count, 0)
+    assert_eq(e2.is_isolated, false)
+    // Check audit_entry_risk_level helper
+    assert_eq(str_eq(audit_entry_risk_level(&e1), "low"), true)
+    assert_eq(str_eq(audit_entry_risk_level(&e2), "high"), true)
+}
+
+test "full lifecycle register validate check audit" {
+    var checker = capability_checker_new()
+    const cap = module_capability_new("libcrypto", "crypto_profile")
+    capability_checker_register_module(&mut checker, cap)
+    capability_checker_register_ffi_func(&mut checker, "encrypt", "libcrypto")
+    capability_checker_mark_ffi_effect(&mut checker, "encrypt")
+    capability_checker_register_ffi_func(&mut checker, "decrypt", "libcrypto")
+    capability_checker_mark_ffi_effect(&mut checker, "decrypt")
+    // Validate should pass with no violations
+    capability_checker_validate(&mut checker)
+    assert_eq(checker.validated, true)
+    assert_eq(capability_checker_violation_count(&checker), 0)
+    // Non-ffi caller triggers propagation violation
+    capability_checker_check_call(&mut checker, "safe_encrypt", "encrypt", 10, 1)
+    assert_eq(capability_checker_violation_count(&checker), 1)
+    // Audit summary should contain content
+    const summary = capability_checker_audit_summary(&checker)
+    assert_eq(str_eq(summary, ""), false)
+    // Audit entries reflect the violation
+    const audit = capability_checker_generate_audit(&checker)
+    assert_eq(audit.len(), 1)
+    const a0 = audit[0]
+    assert_eq(a0.violation_count, 1)
+    assert_eq(a0.ffi_func_count, 3)
+    assert_eq(str_eq(a0.risk_level, "high"), true)
+}

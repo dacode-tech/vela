@@ -1,0 +1,477 @@
+// tools/mod/lockfile.vl -- Deterministic lockfile (vela.lock) for reproducible builds.
+// Implements DEC-065. velac1 subset: no !, no as, str_eq() for ==.
+
+use types { str_eq }
+fn println(s: string) void
+
+// -- Source type for a locked dependency --
+
+pub enum LockEntrySource {
+    LockRegistry
+    LockGit
+    LockLocal
+    LockVendored
+}
+
+// -- A single resolved dependency entry --
+
+pub struct LockEntry {
+    name: string
+    version: string
+    checksum: string
+    source: LockEntrySource
+    source_url: string
+    git_rev: string
+    dependencies: List<string>
+}
+
+// -- The lockfile: parallel lists for all resolved dependencies --
+
+pub struct Lockfile {
+    schema_version: i64
+    vela_version: string
+    entries: List<string>
+    entry_versions: List<string>
+    entry_checksums: List<string>
+    entry_sources: List<i64>
+    entry_urls: List<string>
+    generated_at: string
+    checksum: string
+}
+
+// -- Diff between two lockfiles --
+
+pub struct LockDiff {
+    added: List<string>
+    removed: List<string>
+    updated: List<string>
+    old_versions: List<string>
+    new_versions: List<string>
+}
+
+// -- Constructors --
+
+pub fn new_lock_entry(name: string, version: string) LockEntry {
+    return LockEntry{
+        name: name,
+        version: version,
+        checksum: "",
+        source: LockEntrySource.LockRegistry,
+        source_url: "",
+        git_rev: "",
+        dependencies: List<string>.new(),
+    }
+}
+
+pub fn new_lockfile() Lockfile {
+    return Lockfile{
+        schema_version: 1,
+        vela_version: "",
+        entries: List<string>.new(),
+        entry_versions: List<string>.new(),
+        entry_checksums: List<string>.new(),
+        entry_sources: List<i64>.new(),
+        entry_urls: List<string>.new(),
+        generated_at: "",
+        checksum: "",
+    }
+}
+
+pub fn new_lock_diff() LockDiff {
+    return LockDiff{
+        added: List<string>.new(),
+        removed: List<string>.new(),
+        updated: List<string>.new(),
+        old_versions: List<string>.new(),
+        new_versions: List<string>.new(),
+    }
+}
+
+// -- Enum helpers --
+
+pub fn lock_source_name(s: LockEntrySource) string {
+    if s == LockEntrySource.LockRegistry { return "registry" }
+    if s == LockEntrySource.LockGit { return "git" }
+    if s == LockEntrySource.LockLocal { return "local" }
+    if s == LockEntrySource.LockVendored { return "vendored" }
+    return "unknown"
+}
+
+pub fn lock_source_from_int(i: i64) LockEntrySource {
+    if i == 1 { return LockEntrySource.LockGit }
+    if i == 2 { return LockEntrySource.LockLocal }
+    if i == 3 { return LockEntrySource.LockVendored }
+    return LockEntrySource.LockRegistry
+}
+
+// -- Validation --
+
+pub fn is_hex_char(b: i64) bool {
+    if b >= 48 {
+        if b <= 57 { return true }
+    }
+    if b >= 97 {
+        if b <= 102 { return true }
+    }
+    if b >= 65 {
+        if b <= 70 { return true }
+    }
+    return false
+}
+
+pub fn is_checksum_valid(checksum: string) bool {
+    if checksum.len() == 0 { return false }
+    if checksum.len() == 64 {
+        var i: i64 = 0
+        for i < 64 {
+            if is_hex_char(checksum.byte_at(i)) == false { return false }
+            i = i + 1
+        }
+        return true
+    }
+    return false
+}
+
+pub fn validate_lock_entry(entry: &LockEntry) string {
+    if entry.name.len() == 0 { return "lock entry name is required" }
+    if entry.version.len() == 0 { return "lock entry version is required" }
+    if entry.checksum.len() > 0 {
+        if is_checksum_valid(entry.checksum) == false {
+            return "lock entry checksum must be 64 hex characters"
+        }
+    }
+    return ""
+}
+
+pub fn validate_lockfile(lf: &Lockfile) string {
+    if lf.schema_version == 1 {
+    } else {
+        return "unsupported schema version"
+    }
+    const n = lf.entries.len()
+    if lf.entry_versions.len() == n {
+    } else {
+        return "entry_versions length mismatch"
+    }
+    if lf.entry_checksums.len() == n {
+    } else {
+        return "entry_checksums length mismatch"
+    }
+    if lf.entry_sources.len() == n {
+    } else {
+        return "entry_sources length mismatch"
+    }
+    if lf.entry_urls.len() == n {
+    } else {
+        return "entry_urls length mismatch"
+    }
+    // Check for empty names/versions and duplicates
+    var i: i64 = 0
+    for i < n {
+        if lf.entries[i].len() == 0 { return "empty entry name at index" }
+        if lf.entry_versions[i].len() == 0 { return "empty entry version at index" }
+        if lf.entry_checksums[i].len() > 0 {
+            if is_checksum_valid(lf.entry_checksums[i]) == false { return "invalid checksum at index" }
+        }
+        if lf.entry_sources[i] < 0 { return "invalid source at index" }
+        if lf.entry_sources[i] > 3 { return "invalid source at index" }
+        // Check for duplicates by scanning prior entries
+        var j: i64 = 0
+        for j < i {
+            if str_eq(lf.entries[j], lf.entries[i]) {
+                return "duplicate entry name"
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// -- Query --
+
+pub fn entry_count(lf: &Lockfile) i64 {
+    return lf.entries.len()
+}
+
+pub fn has_entry(lf: &Lockfile, name: string) bool {
+    var i: i64 = 0
+    for i < lf.entries.len() {
+        if str_eq(lf.entries[i], name) { return true }
+        i = i + 1
+    }
+    return false
+}
+
+pub fn find_entry_index(lf: &Lockfile, name: string) i64 {
+    var i: i64 = 0
+    for i < lf.entries.len() {
+        if str_eq(lf.entries[i], name) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// -- Formatting --
+
+pub fn format_lock_entry(name: string, version: string, checksum: string, source: i64) string {
+    const src_name = lock_source_name(lock_source_from_int(source))
+    var out = "[[package]]\n"
+    out = "{out}name = \"{name}\"\n"
+    out = "{out}version = \"{version}\"\n"
+    out = "{out}source = \"{src_name}\"\n"
+    if checksum.len() > 0 {
+        out = "{out}checksum = \"{checksum}\"\n"
+    }
+    return out
+}
+
+pub fn format_lockfile(lf: &Lockfile) string {
+    var out = "# vela.lock -- auto-generated, do not edit\n"
+    out = "{out}schema_version = {lf.schema_version}\n"
+    if lf.vela_version.len() > 0 {
+        out = "{out}vela_version = \"{lf.vela_version}\"\n"
+    }
+    if lf.generated_at.len() > 0 {
+        out = "{out}generated_at = \"{lf.generated_at}\"\n"
+    }
+    out = "{out}\n"
+    var i: i64 = 0
+    for i < lf.entries.len() {
+        const entry_str = format_lock_entry(lf.entries[i], lf.entry_versions[i], lf.entry_checksums[i], lf.entry_sources[i])
+        out = "{out}{entry_str}\n"
+        i = i + 1
+    }
+    if lf.checksum.len() > 0 {
+        out = "{out}[checksum]\nhash = \"{lf.checksum}\"\n"
+    }
+    return out
+}
+
+pub fn format_lock_diff(diff: &LockDiff) string {
+    var out = ""
+    var i: i64 = 0
+    for i < diff.added.len() {
+        out = "{out}+ {diff.added[i]}\n"
+        i = i + 1
+    }
+    i = 0
+    for i < diff.removed.len() {
+        out = "{out}- {diff.removed[i]}\n"
+        i = i + 1
+    }
+    i = 0
+    for i < diff.updated.len() {
+        if i < diff.old_versions.len() {
+            if i < diff.new_versions.len() {
+                out = "{out}~ {diff.updated[i]} {diff.old_versions[i]} -> {diff.new_versions[i]}\n"
+            }
+        }
+        i = i + 1
+    }
+    if out.len() == 0 { return "no changes\n" }
+    return out
+}
+
+pub fn diff_summary(diff: &LockDiff) string {
+    return "{diff.added.len()} added, {diff.removed.len()} removed, {diff.updated.len()} updated"
+}
+
+// -- String equality helper (velac1 requires this per-file) --
+
+// -- Tests (DEC-006) --
+
+test "new_lockfile defaults" {
+    const lf = new_lockfile()
+    assert_eq(lf.schema_version, 1)
+    assert_eq(lf.vela_version, "")
+    assert_eq(lf.entries.len(), 0)
+    assert_eq(lf.entry_versions.len(), 0)
+    assert_eq(lf.entry_checksums.len(), 0)
+    assert_eq(lf.entry_sources.len(), 0)
+    assert_eq(lf.entry_urls.len(), 0)
+    assert_eq(lf.generated_at, "")
+    assert_eq(lf.checksum, "")
+}
+
+test "new_lock_entry defaults" {
+    const e = new_lock_entry("std/io", "1.0.0")
+    assert_eq(e.name, "std/io")
+    assert_eq(e.version, "1.0.0")
+    assert_eq(e.checksum, "")
+    assert_eq(e.source == LockEntrySource.LockRegistry, true)
+    assert_eq(e.source_url, "")
+    assert_eq(e.git_rev, "")
+    assert_eq(e.dependencies.len(), 0)
+}
+
+test "new_lock_diff defaults" {
+    const d = new_lock_diff()
+    assert_eq(d.added.len(), 0)
+    assert_eq(d.removed.len(), 0)
+    assert_eq(d.updated.len(), 0)
+    assert_eq(d.old_versions.len(), 0)
+    assert_eq(d.new_versions.len(), 0)
+}
+
+test "lock_source_name all variants" {
+    assert_eq(lock_source_name(LockEntrySource.LockRegistry), "registry")
+    assert_eq(lock_source_name(LockEntrySource.LockGit), "git")
+    assert_eq(lock_source_name(LockEntrySource.LockLocal), "local")
+    assert_eq(lock_source_name(LockEntrySource.LockVendored), "vendored")
+}
+
+test "lock_source_from_int mapping" {
+    assert_eq(lock_source_from_int(0) == LockEntrySource.LockRegistry, true)
+    assert_eq(lock_source_from_int(1) == LockEntrySource.LockGit, true)
+    assert_eq(lock_source_from_int(2) == LockEntrySource.LockLocal, true)
+    assert_eq(lock_source_from_int(3) == LockEntrySource.LockVendored, true)
+    assert_eq(lock_source_from_int(99) == LockEntrySource.LockRegistry, true)
+}
+
+test "is_hex_char digits" {
+    assert_eq(is_hex_char(48), true)
+    assert_eq(is_hex_char(57), true)
+    assert_eq(is_hex_char(52), true)
+}
+
+test "is_hex_char lowercase" {
+    assert_eq(is_hex_char(97), true)
+    assert_eq(is_hex_char(102), true)
+}
+
+test "is_hex_char uppercase" {
+    assert_eq(is_hex_char(65), true)
+    assert_eq(is_hex_char(70), true)
+}
+
+test "is_hex_char rejects invalid" {
+    assert_eq(is_hex_char(103), false)
+    assert_eq(is_hex_char(32), false)
+    assert_eq(is_hex_char(71), false)
+    assert_eq(is_hex_char(47), false)
+    assert_eq(is_hex_char(58), false)
+}
+
+test "is_checksum_valid accepts 64 hex chars" {
+    assert_eq(is_checksum_valid("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"), true)
+}
+
+test "is_checksum_valid rejects too short" {
+    assert_eq(is_checksum_valid("abcd"), false)
+    assert_eq(is_checksum_valid(""), false)
+}
+
+test "is_checksum_valid rejects non-hex" {
+    assert_eq(is_checksum_valid("g1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"), false)
+}
+
+test "validate_lockfile valid empty" {
+    const lf = new_lockfile()
+    assert_eq(validate_lockfile(&lf), "")
+}
+
+test "validate_lockfile invalid schema_version" {
+    var lf = new_lockfile()
+    lf.schema_version = 99
+    assert_eq(validate_lockfile(&lf), "unsupported schema version")
+}
+
+test "validate_lockfile mismatched lists" {
+    var lf = new_lockfile()
+    lf.entries.push("foo")
+    assert_eq(str_eq(validate_lockfile(&lf), ""), false)
+}
+
+test "validate_lockfile duplicate entries" {
+    var lf = new_lockfile()
+    lf.entries.push("foo")
+    lf.entries.push("foo")
+    lf.entry_versions.push("1.0.0")
+    lf.entry_versions.push("2.0.0")
+    lf.entry_checksums.push("")
+    lf.entry_checksums.push("")
+    lf.entry_sources.push(0)
+    lf.entry_sources.push(0)
+    lf.entry_urls.push("")
+    lf.entry_urls.push("")
+    assert_eq(validate_lockfile(&lf), "duplicate entry name")
+}
+
+test "validate_lock_entry valid" {
+    const e = new_lock_entry("foo", "1.0.0")
+    assert_eq(validate_lock_entry(&e), "")
+}
+
+test "validate_lock_entry missing name" {
+    const e = new_lock_entry("", "1.0.0")
+    assert_eq(validate_lock_entry(&e), "lock entry name is required")
+}
+
+test "validate_lock_entry missing version" {
+    const e = new_lock_entry("foo", "")
+    assert_eq(validate_lock_entry(&e), "lock entry version is required")
+}
+
+test "entry_count and has_entry" {
+    var lf = new_lockfile()
+    assert_eq(entry_count(&lf), 0)
+    assert_eq(has_entry(&lf, "foo"), false)
+    lf.entries.push("foo")
+    lf.entry_versions.push("1.0.0")
+    lf.entry_checksums.push("")
+    lf.entry_sources.push(0)
+    lf.entry_urls.push("")
+    assert_eq(entry_count(&lf), 1)
+    assert_eq(has_entry(&lf, "foo"), true)
+    assert_eq(has_entry(&lf, "bar"), false)
+}
+
+test "find_entry_index" {
+    var lf = new_lockfile()
+    lf.entries.push("alpha")
+    lf.entries.push("beta")
+    lf.entry_versions.push("1.0.0")
+    lf.entry_versions.push("2.0.0")
+    lf.entry_checksums.push("")
+    lf.entry_checksums.push("")
+    lf.entry_sources.push(0)
+    lf.entry_sources.push(1)
+    lf.entry_urls.push("")
+    lf.entry_urls.push("")
+    assert_eq(find_entry_index(&lf, "alpha"), 0)
+    assert_eq(find_entry_index(&lf, "beta"), 1)
+    assert_eq(find_entry_index(&lf, "gamma"), -1)
+}
+
+test "format_lock_entry output" {
+    const out = format_lock_entry("std/io", "1.2.3", "", 0)
+    assert_eq(str_eq(out, ""), false)
+}
+
+test "diff_summary mixed" {
+    var d = new_lock_diff()
+    d.added.push("foo")
+    d.added.push("bar")
+    d.removed.push("baz")
+    d.updated.push("qux")
+    d.old_versions.push("1.0.0")
+    d.new_versions.push("2.0.0")
+    assert_eq(diff_summary(&d), "2 added, 1 removed, 1 updated")
+}
+
+test "format_lock_diff with changes" {
+    var d = new_lock_diff()
+    d.added.push("newpkg")
+    d.removed.push("oldpkg")
+    d.updated.push("upgraded")
+    d.old_versions.push("1.0.0")
+    d.new_versions.push("2.0.0")
+    const out = format_lock_diff(&d)
+    assert_eq(str_eq(out, "no changes\n"), false)
+}
+
+test "format_lock_diff no changes" {
+    const d = new_lock_diff()
+    assert_eq(format_lock_diff(&d), "no changes\n")
+}

@@ -1,0 +1,497 @@
+// runtime/alloc/alloc.vl -- Four-Layer Allocator Architecture (DEC-049).
+// Compiler representation of allocator configuration, validation, and codegen helpers.
+// Layers: 0=OS/Platform, 1=System Allocator, 2=Arena Implementation, 3=User Code.
+// velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
+// ---- Enums ----
+use types { str_eq }
+pub enum AllocBackend {
+    AllocVela
+    AllocMiMalloc
+    AllocJeMalloc
+    AllocScudo
+    AllocExtern
+}
+pub enum AllocLayer {
+    LayerZero
+    LayerOne
+    LayerTwo
+    LayerThree
+}
+pub enum ChunkGrowth {
+    GrowFixed
+    GrowDouble
+    GrowLinear
+}
+// ---- Structs ----
+pub struct AllocConfig {
+    backend: AllocBackend
+    chunk_size_min: i64
+    chunk_size_max: i64
+    thread_cache: bool
+    hardened: bool
+    quarantine_size: i64
+    guard_pages: bool
+}
+pub struct ArenaConfig {
+    initial_chunk: i64
+    max_chunks: i64
+    growth: ChunkGrowth
+    reset_policy: i32
+}
+pub struct PlatformMemoryConfig {
+    layer_zero_source: i32
+    pool_base: i64
+    pool_size: i64
+    page_size: i64
+}
+pub struct AllocProfile {
+    alloc_config: AllocConfig
+    arena_config: ArenaConfig
+    platform: PlatformMemoryConfig
+}
+// ---- Constructors ----
+pub fn new_alloc_config() AllocConfig {
+    return AllocConfig{
+        backend: AllocBackend.AllocVela,
+        chunk_size_min: 65536,
+        chunk_size_max: 2097152,
+        thread_cache: true,
+        hardened: false,
+        quarantine_size: 0,
+        guard_pages: false,
+    }
+}
+pub fn new_arena_config() ArenaConfig {
+    return ArenaConfig{
+        initial_chunk: 65536,
+        max_chunks: 256,
+        growth: ChunkGrowth.GrowDouble,
+        reset_policy: 0,
+    }
+}
+pub fn new_platform_config() PlatformMemoryConfig {
+    return PlatformMemoryConfig{
+        layer_zero_source: 0,
+        pool_base: 0,
+        pool_size: 0,
+        page_size: 4096,
+    }
+}
+pub fn new_alloc_profile() AllocProfile {
+    return AllocProfile{
+        alloc_config: new_alloc_config(),
+        arena_config: new_arena_config(),
+        platform: new_platform_config(),
+    }
+}
+// ---- Enum Helpers ----
+pub fn alloc_backend_id(b: AllocBackend) i64 {
+    match b {
+        AllocBackend.AllocVela => { return 0 }
+        AllocBackend.AllocMiMalloc => { return 1 }
+        AllocBackend.AllocJeMalloc => { return 2 }
+        AllocBackend.AllocScudo => { return 3 }
+        AllocBackend.AllocExtern => { return 4 }
+    }
+}
+pub fn alloc_backend_name(b: AllocBackend) string {
+    match b {
+        AllocBackend.AllocVela => { return "vela" }
+        AllocBackend.AllocMiMalloc => { return "mimalloc" }
+        AllocBackend.AllocJeMalloc => { return "jemalloc" }
+        AllocBackend.AllocScudo => { return "scudo" }
+        AllocBackend.AllocExtern => { return "extern" }
+    }
+}
+pub fn chunk_growth_id(g: ChunkGrowth) i64 {
+    match g {
+        ChunkGrowth.GrowFixed => { return 0 }
+        ChunkGrowth.GrowDouble => { return 1 }
+        ChunkGrowth.GrowLinear => { return 2 }
+    }
+}
+pub fn chunk_growth_name(g: ChunkGrowth) string {
+    match g {
+        ChunkGrowth.GrowFixed => { return "fixed" }
+        ChunkGrowth.GrowDouble => { return "double" }
+        ChunkGrowth.GrowLinear => { return "linear" }
+    }
+}
+pub fn alloc_layer_id(l: AllocLayer) i64 {
+    match l {
+        AllocLayer.LayerZero => { return 0 }
+        AllocLayer.LayerOne => { return 1 }
+        AllocLayer.LayerTwo => { return 2 }
+        AllocLayer.LayerThree => { return 3 }
+    }
+}
+pub fn alloc_layer_name(l: AllocLayer) string {
+    match l {
+        AllocLayer.LayerZero => { return "os_platform" }
+        AllocLayer.LayerOne => { return "system_allocator" }
+        AllocLayer.LayerTwo => { return "arena_impl" }
+        AllocLayer.LayerThree => { return "user_code" }
+    }
+}
+// ---- Query Helpers ----
+pub fn alloc_supports_thread_cache(b: AllocBackend) bool {
+    match b {
+        AllocBackend.AllocVela => { return true }
+        AllocBackend.AllocMiMalloc => { return true }
+        AllocBackend.AllocJeMalloc => { return true }
+        AllocBackend.AllocScudo => { return true }
+        AllocBackend.AllocExtern => { return false }
+    }
+}
+pub fn alloc_supports_guard_pages(b: AllocBackend) bool {
+    match b {
+        AllocBackend.AllocVela => { return true }
+        AllocBackend.AllocMiMalloc => { return true }
+        AllocBackend.AllocJeMalloc => { return true }
+        AllocBackend.AllocScudo => { return true }
+        AllocBackend.AllocExtern => { return false }
+    }
+}
+pub fn alloc_supports_growth(platform: &PlatformMemoryConfig) bool {
+    if platform.layer_zero_source == 0 { return true }
+    if platform.layer_zero_source == 2 { return true }
+    return false
+}
+fn is_power_of_two_i64(n: i64) bool {
+    if n <= 0 { return false }
+    return (n & (n - 1)) == 0
+}
+pub fn recommended_chunk_size(b: AllocBackend, target_arch: string) i64 {
+    if str_eq(target_arch, "avr") { return 4096 }
+    if str_eq(target_arch, "arm32_bare") { return 65536 }
+    if str_eq(target_arch, "arm64_bare") { return 65536 }
+    if str_eq(target_arch, "riscv_bare") { return 65536 }
+    if str_eq(target_arch, "wasm_wasi") { return 65536 }
+    if str_eq(target_arch, "wasm_browser") { return 65536 }
+    return 262144
+}
+// ---- Validation ----
+pub fn validate_alloc_config(cfg: &AllocConfig) string {
+    if cfg.chunk_size_min <= 0 {
+        return "alloc_config: chunk_size_min must be > 0"
+    }
+    if cfg.chunk_size_max <= 0 {
+        return "alloc_config: chunk_size_max must be > 0"
+    }
+    if cfg.chunk_size_min > cfg.chunk_size_max {
+        return "alloc_config: chunk_size_min ({cfg.chunk_size_min}) > chunk_size_max ({cfg.chunk_size_max})"
+    }
+    if is_power_of_two_i64(cfg.chunk_size_min) == false {
+        return "alloc_config: chunk_size_min must be a power of two"
+    }
+    if is_power_of_two_i64(cfg.chunk_size_max) == false {
+        return "alloc_config: chunk_size_max must be a power of two"
+    }
+    if cfg.quarantine_size > 0 {
+        if cfg.hardened == false {
+            return "alloc_config: quarantine_size requires hardened=true"
+        }
+    }
+    if cfg.guard_pages {
+        if alloc_supports_guard_pages(cfg.backend) == false {
+            return "alloc_config: guard_pages not supported for backend '{alloc_backend_name(cfg.backend)}'"
+        }
+    }
+    if cfg.thread_cache {
+        if alloc_supports_thread_cache(cfg.backend) == false {
+            return "alloc_config: thread_cache not supported for backend '{alloc_backend_name(cfg.backend)}'"
+        }
+    }
+    return ""
+}
+pub fn validate_arena_config(cfg: &ArenaConfig) string {
+    if cfg.initial_chunk <= 0 { return "arena_config: initial_chunk must be > 0" }
+    if cfg.max_chunks <= 0 { return "arena_config: max_chunks must be > 0" }
+    if cfg.reset_policy < 0 { return "arena_config: invalid reset_policy" }
+    if cfg.reset_policy > 2 { return "arena_config: invalid reset_policy" }
+    return ""
+}
+pub fn validate_platform_config(cfg: &PlatformMemoryConfig) string {
+    if cfg.layer_zero_source < 0 { return "platform_config: invalid layer_zero_source" }
+    if cfg.layer_zero_source > 2 { return "platform_config: invalid layer_zero_source" }
+    if cfg.page_size <= 0 { return "platform_config: page_size must be > 0" }
+    if is_power_of_two_i64(cfg.page_size) == false {
+        return "platform_config: page_size must be a power of two"
+    }
+    if cfg.layer_zero_source == 1 {
+        if cfg.pool_size <= 0 {
+            return "platform_config: static_pool requires pool_size > 0"
+        }
+    }
+    // wasm_grow requires page_size == 65536
+    if cfg.layer_zero_source == 2 {
+        if cfg.page_size == 65536 {
+            return ""
+        }
+        return "platform_config: wasm_grow requires page_size = 65536"
+    }
+    return ""
+}
+pub fn validate_alloc_profile(profile: &AllocProfile) string {
+    const ac_err = validate_alloc_config(&profile.alloc_config)
+    if ac_err.len() > 0 { return ac_err }
+    const ar_err = validate_arena_config(&profile.arena_config)
+    if ar_err.len() > 0 { return ar_err }
+    const pc_err = validate_platform_config(&profile.platform)
+    if pc_err.len() > 0 { return pc_err }
+    // Cross-layer: arena chunk must fit within alloc chunk range
+    if profile.arena_config.initial_chunk < profile.alloc_config.chunk_size_min {
+        return "alloc_profile: arena initial_chunk below alloc chunk_size_min"
+    }
+    if profile.arena_config.initial_chunk > profile.alloc_config.chunk_size_max {
+        return "alloc_profile: arena initial_chunk above alloc chunk_size_max"
+    }
+    // Cross-layer: guard pages require mmap-based memory
+    if profile.alloc_config.guard_pages {
+        if profile.platform.layer_zero_source != 0 {
+            return "alloc_profile: guard pages require mmap-based memory (layer_zero_source = 0)"
+        }
+    }
+    return ""
+}
+// ---- Target Profiles ----
+pub fn profile_for_target(target_name: string) AllocProfile {
+    var profile = new_alloc_profile()
+    if str_eq(target_name, "wasm_wasi") {
+        profile.alloc_config.chunk_size_min = 65536
+        profile.alloc_config.chunk_size_max = 65536
+        profile.alloc_config.thread_cache = false
+        profile.alloc_config.guard_pages = false
+        profile.platform.layer_zero_source = 2
+        profile.platform.page_size = 65536
+        profile.arena_config.growth = ChunkGrowth.GrowLinear
+        return profile
+    }
+    if str_eq(target_name, "wasm_browser") {
+        profile.alloc_config.chunk_size_min = 65536
+        profile.alloc_config.chunk_size_max = 65536
+        profile.alloc_config.thread_cache = false
+        profile.alloc_config.guard_pages = false
+        profile.platform.layer_zero_source = 2
+        profile.platform.page_size = 65536
+        profile.arena_config.growth = ChunkGrowth.GrowFixed
+        return profile
+    }
+    if str_eq(target_name, "arm64_bare") {
+        profile.alloc_config.chunk_size_min = 4096
+        profile.alloc_config.chunk_size_max = 65536
+        profile.alloc_config.thread_cache = false
+        profile.alloc_config.guard_pages = false
+        profile.platform.layer_zero_source = 1
+        profile.platform.pool_size = 1048576
+        profile.platform.pool_base = 536870912
+        profile.arena_config.growth = ChunkGrowth.GrowFixed
+        profile.arena_config.max_chunks = 16
+        return profile
+    }
+    if str_eq(target_name, "avr") {
+        profile.alloc_config.chunk_size_min = 256
+        profile.alloc_config.chunk_size_max = 4096
+        profile.alloc_config.thread_cache = false
+        profile.alloc_config.guard_pages = false
+        profile.platform.layer_zero_source = 1
+        profile.platform.pool_size = 8192
+        profile.platform.pool_base = 2048
+        profile.platform.page_size = 256
+        profile.arena_config.growth = ChunkGrowth.GrowFixed
+        profile.arena_config.initial_chunk = 512
+        profile.arena_config.max_chunks = 4
+        return profile
+    }
+    if str_eq(target_name, "linux_x86_64") {
+        profile.alloc_config.chunk_size_min = 65536
+        profile.alloc_config.chunk_size_max = 2097152
+        return profile
+    }
+    if str_eq(target_name, "darwin_arm64") {
+        profile.alloc_config.chunk_size_min = 65536
+        profile.alloc_config.chunk_size_max = 2097152
+        profile.platform.page_size = 16384
+        return profile
+    }
+    return profile
+}
+// ---- LLVM Globals Emission ----
+pub fn emit_alloc_globals(profile: &AllocProfile) string {
+    const backend_id = alloc_backend_id(profile.alloc_config.backend)
+    const growth_id = chunk_growth_id(profile.arena_config.growth)
+    var tc_val: i64 = 0
+    if profile.alloc_config.thread_cache { tc_val = 1 }
+    var hard_val: i64 = 0
+    if profile.alloc_config.hardened { hard_val = 1 }
+    var gp_val: i64 = 0
+    if profile.alloc_config.guard_pages { gp_val = 1 }
+    const lb = "{"
+    const rb = "}"
+    var out = "; DEC-049 allocator configuration globals\n"
+    out = "{out}@__vela_alloc_backend = internal constant i64 {backend_id}\n"
+    out = "{out}@__vela_alloc_chunk_min = internal constant i64 {profile.alloc_config.chunk_size_min}\n"
+    out = "{out}@__vela_alloc_chunk_max = internal constant i64 {profile.alloc_config.chunk_size_max}\n"
+    out = "{out}@__vela_alloc_thread_cache = internal constant i64 {tc_val}\n"
+    out = "{out}@__vela_alloc_hardened = internal constant i64 {hard_val}\n"
+    out = "{out}@__vela_alloc_quarantine = internal constant i64 {profile.alloc_config.quarantine_size}\n"
+    out = "{out}@__vela_alloc_guard_pages = internal constant i64 {gp_val}\n"
+    out = "{out}@__vela_arena_initial_chunk = internal constant i64 {profile.arena_config.initial_chunk}\n"
+    out = "{out}@__vela_arena_max_chunks = internal constant i64 {profile.arena_config.max_chunks}\n"
+    out = "{out}@__vela_arena_growth = internal constant i64 {growth_id}\n"
+    out = "{out}@__vela_platform_source = internal constant i64 {profile.platform.layer_zero_source}\n"
+    out = "{out}@__vela_platform_pool_base = internal constant i64 {profile.platform.pool_base}\n"
+    out = "{out}@__vela_platform_pool_size = internal constant i64 {profile.platform.pool_size}\n"
+    out = "{out}@__vela_platform_page_size = internal constant i64 {profile.platform.page_size}\n"
+    return out
+}
+
+// ---- Tests ----
+test "default config validation passes" {
+    const profile = new_alloc_profile()
+    assert_eq(validate_alloc_config(&profile.alloc_config), "")
+    assert_eq(validate_arena_config(&profile.arena_config), "")
+    assert_eq(validate_platform_config(&profile.platform), "")
+    assert_eq(validate_alloc_profile(&profile), "")
+}
+test "invalid chunk sizes" {
+    var cfg = new_alloc_config()
+    cfg.chunk_size_min = 0
+    assert_eq(validate_alloc_config(&cfg).len() > 0, true)
+    var cfg2 = new_alloc_config()
+    cfg2.chunk_size_max = -1
+    assert_eq(validate_alloc_config(&cfg2).len() > 0, true)
+    var cfg3 = new_alloc_config()
+    cfg3.chunk_size_min = 4096
+    cfg3.chunk_size_max = 1024
+    assert_eq(validate_alloc_config(&cfg3).len() > 0, true)
+    var cfg4 = new_alloc_config()
+    cfg4.chunk_size_min = 3000
+    assert_eq(validate_alloc_config(&cfg4).len() > 0, true)
+}
+test "quarantine requires hardened" {
+    var cfg = new_alloc_config()
+    cfg.quarantine_size = 4096
+    cfg.hardened = false
+    assert_eq(validate_alloc_config(&cfg).len() > 0, true)
+    var cfg2 = new_alloc_config()
+    cfg2.quarantine_size = 4096
+    cfg2.hardened = true
+    assert_eq(validate_alloc_config(&cfg2), "")
+}
+test "static pool requires pool_size" {
+    var plat = new_platform_config()
+    plat.layer_zero_source = 1
+    plat.pool_size = 0
+    assert_eq(validate_platform_config(&plat).len() > 0, true)
+    var plat2 = new_platform_config()
+    plat2.layer_zero_source = 1
+    plat2.pool_size = 1048576
+    assert_eq(validate_platform_config(&plat2), "")
+}
+test "wasm page_size must be 65536" {
+    var plat = new_platform_config()
+    plat.layer_zero_source = 2
+    plat.page_size = 4096
+    assert_eq(validate_platform_config(&plat).len() > 0, true)
+    var plat2 = new_platform_config()
+    plat2.layer_zero_source = 2
+    plat2.page_size = 65536
+    assert_eq(validate_platform_config(&plat2), "")
+}
+test "thread cache on extern backend fails" {
+    var cfg = new_alloc_config()
+    cfg.backend = AllocBackend.AllocExtern
+    cfg.thread_cache = true
+    assert_eq(validate_alloc_config(&cfg).len() > 0, true)
+}
+test "cross-validation arena chunk range" {
+    var profile = new_alloc_profile()
+    profile.arena_config.initial_chunk = 32
+    profile.alloc_config.chunk_size_min = 4096
+    assert_eq(validate_alloc_profile(&profile).len() > 0, true)
+}
+test "cross-validation guard pages require mmap" {
+    var profile = new_alloc_profile()
+    profile.alloc_config.guard_pages = true
+    profile.platform.layer_zero_source = 1
+    profile.platform.pool_size = 1048576
+    assert_eq(validate_alloc_profile(&profile).len() > 0, true)
+}
+test "recommended chunk sizes" {
+    assert_eq(recommended_chunk_size(AllocBackend.AllocVela, "linux_x86_64"), 262144)
+    assert_eq(recommended_chunk_size(AllocBackend.AllocVela, "arm64_bare"), 65536)
+    assert_eq(recommended_chunk_size(AllocBackend.AllocVela, "wasm_wasi"), 65536)
+    assert_eq(recommended_chunk_size(AllocBackend.AllocVela, "wasm_browser"), 65536)
+    assert_eq(recommended_chunk_size(AllocBackend.AllocVela, "avr"), 4096)
+}
+test "growth mode and backend enum helpers" {
+    assert_eq(chunk_growth_id(ChunkGrowth.GrowFixed), 0)
+    assert_eq(chunk_growth_id(ChunkGrowth.GrowDouble), 1)
+    assert_eq(chunk_growth_id(ChunkGrowth.GrowLinear), 2)
+    assert_eq(chunk_growth_name(ChunkGrowth.GrowFixed), "fixed")
+    assert_eq(chunk_growth_name(ChunkGrowth.GrowDouble), "double")
+    assert_eq(chunk_growth_name(ChunkGrowth.GrowLinear), "linear")
+    assert_eq(alloc_backend_id(AllocBackend.AllocVela), 0)
+    assert_eq(alloc_backend_name(AllocBackend.AllocVela), "vela")
+    assert_eq(alloc_backend_name(AllocBackend.AllocScudo), "scudo")
+    assert_eq(alloc_supports_thread_cache(AllocBackend.AllocVela), true)
+    assert_eq(alloc_supports_thread_cache(AllocBackend.AllocExtern), false)
+    assert_eq(alloc_supports_guard_pages(AllocBackend.AllocVela), true)
+    assert_eq(alloc_supports_guard_pages(AllocBackend.AllocExtern), false)
+    assert_eq(alloc_layer_id(AllocLayer.LayerZero), 0)
+    assert_eq(alloc_layer_id(AllocLayer.LayerThree), 3)
+    assert_eq(alloc_layer_name(AllocLayer.LayerZero), "os_platform")
+    assert_eq(alloc_layer_name(AllocLayer.LayerOne), "system_allocator")
+    assert_eq(alloc_layer_name(AllocLayer.LayerTwo), "arena_impl")
+    assert_eq(alloc_layer_name(AllocLayer.LayerThree), "user_code")
+}
+test "LLVM globals emission format" {
+    const profile = new_alloc_profile()
+    const ir = emit_alloc_globals(&profile)
+    assert_eq(ir.len() > 0, true)
+    assert_eq(ir.len() > 100, true)
+}
+test "target-specific profile defaults" {
+    const linux = profile_for_target("linux_x86_64")
+    assert_eq(alloc_backend_id(linux.alloc_config.backend), 0)
+    assert_eq(linux.platform.layer_zero_source, 0)
+    assert_eq(validate_alloc_profile(&linux), "")
+    const wasm = profile_for_target("wasm_wasi")
+    assert_eq(alloc_backend_id(wasm.alloc_config.backend), 0)
+    assert_eq(wasm.platform.layer_zero_source, 2)
+    assert_eq(wasm.platform.page_size, 65536)
+    assert_eq(validate_alloc_profile(&wasm), "")
+    const bare = profile_for_target("arm64_bare")
+    assert_eq(alloc_backend_id(bare.alloc_config.backend), 0)
+    assert_eq(bare.platform.layer_zero_source, 1)
+    assert_eq(bare.platform.pool_size > 0, true)
+    assert_eq(validate_alloc_profile(&bare), "")
+    const mac = profile_for_target("darwin_arm64")
+    assert_eq(mac.platform.page_size, 16384)
+    assert_eq(validate_alloc_profile(&mac), "")
+}
+test "arena config validation" {
+    var cfg = new_arena_config()
+    cfg.initial_chunk = 0
+    assert_eq(validate_arena_config(&cfg).len() > 0, true)
+    var cfg2 = new_arena_config()
+    cfg2.max_chunks = -1
+    assert_eq(validate_arena_config(&cfg2).len() > 0, true)
+    var cfg3 = new_arena_config()
+    cfg3.reset_policy = 5
+    assert_eq(validate_arena_config(&cfg3).len() > 0, true)
+    const good = new_arena_config()
+    assert_eq(validate_arena_config(&good), "")
+}
+test "platform growth support" {
+    var mmap_plat = new_platform_config()
+    mmap_plat.layer_zero_source = 0
+    assert_eq(alloc_supports_growth(&mmap_plat), true)
+    var static_plat = new_platform_config()
+    static_plat.layer_zero_source = 1
+    assert_eq(alloc_supports_growth(&static_plat), false)
+    var wasm_plat = new_platform_config()
+    wasm_plat.layer_zero_source = 2
+    assert_eq(alloc_supports_growth(&wasm_plat), true)
+}

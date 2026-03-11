@@ -1,0 +1,441 @@
+// runtime/async/task.vl -- Core async types: PollResult, Waker, TaskState, Task, Future.
+// Implements the foundational types for DEC-020 (stackless coroutines) and
+// DEC-024 (pluggable executor model). These types represent the runtime
+// infrastructure that the compiler's async/await desugaring targets.
+//
+// Async functions are transformed into state machines at compile time (DEC-020).
+// Each state machine implements the poll protocol: a poll function receives a
+// Waker and returns PollResult (Ready or Pending). The executor drives tasks
+// by repeatedly polling them until completion.
+//
+// velac1 subset 1 constraints apply:
+//   - No closures: wake/poll functions stored as u64 function pointers
+//   - No index assignment: list mutation rebuilds lists
+//   - No ! negation: use == false or not keyword
+//   - String comparison via str_eq()
+//   - ASCII-only comments
+//   - No async/await syntax: these types ARE the async infrastructure
+
+// ============================================================
+// Constants
+// ============================================================
+
+// Sentinel value indicating no task (used as null task_id).
+// Task IDs start at 1, so 0 is never a valid task ID.
+pub const TASK_ID_NONE: u64 = 0
+
+// Sentinel value indicating a null/no-op wake function pointer.
+pub const WAKE_FN_NONE: u64 = 0
+
+// Mock poll function IDs for testing under velac1 (no indirect calls).
+// In stage2, these are replaced by actual function pointer dispatch.
+
+// MOCK_POLL_READY: task immediately completes with task_data as result.
+pub const MOCK_POLL_READY: u64 = 1
+
+// MOCK_POLL_PENDING: task always returns Pending (never completes on its own).
+pub const MOCK_POLL_PENDING: u64 = 2
+
+// MOCK_POLL_COUNTDOWN: task_data is a countdown; reaches Ready when it hits 0.
+// Each poll decrements task_data by 1.
+pub const MOCK_POLL_COUNTDOWN: u64 = 3
+
+// ============================================================
+// PollResult -- outcome of polling an async task
+// ============================================================
+
+// ReadyPollResult carries the completion value when a poll returns Ready.
+// The value is u64 since velac1 represents all runtime values as i64/u64
+// at the codegen level. Higher-level types are recovered via type metadata.
+pub struct ReadyPollResult {
+    value: u64
+}
+
+// PollResult is the return type of a task's poll function (DEC-020).
+// Ready(ReadyPollResult): the task has completed with a value.
+// Pending: the task is not yet complete and needs to be polled again
+// after a wake notification signals that progress is possible.
+pub enum PollResult {
+    Ready(ReadyPollResult)
+    Pending
+}
+
+// poll_result_ready creates a Ready result carrying the given value.
+pub fn poll_result_ready(value: u64) PollResult {
+    return PollResult.Ready(ReadyPollResult{ value: value })
+}
+
+// poll_result_pending creates a Pending result.
+pub fn poll_result_pending() PollResult {
+    return PollResult.Pending
+}
+
+// poll_result_is_ready returns true if the result indicates completion.
+pub fn poll_result_is_ready(result: &PollResult) bool {
+    match result {
+        PollResult.Ready(_) => { return true }
+        PollResult.Pending => { return false }
+    }
+}
+
+// poll_result_is_pending returns true if the result indicates more work needed.
+pub fn poll_result_is_pending(result: &PollResult) bool {
+    match result {
+        PollResult.Ready(_) => { return false }
+        PollResult.Pending => { return true }
+    }
+}
+
+// poll_result_value extracts the value from a Ready result.
+// Returns 0 if the result is Pending (caller should check with
+// poll_result_is_ready first).
+pub fn poll_result_value(result: &PollResult) u64 {
+    match result {
+        PollResult.Ready(r) => { return r.value }
+        PollResult.Pending => { return 0 }
+    }
+}
+
+// poll_result_name returns a human-readable string for a PollResult.
+pub fn poll_result_name(result: &PollResult) string {
+    match result {
+        PollResult.Ready(r) => { return "Ready({r.value})" }
+        PollResult.Pending => { return "Pending" }
+    }
+}
+
+// ============================================================
+// Waker -- mechanism for signaling re-poll readiness
+// ============================================================
+
+// Waker is passed to a task's poll function so the task can request
+// to be re-polled when progress becomes possible. In the full runtime,
+// wake_fn is an indirect call target: fn(executor_ptr: u64, task_id: u64).
+//
+// Under velac1, wake_fn is stored as a u64 but cannot be called
+// indirectly. The executor provides wake functionality through the
+// executor_wake() free function instead.
+//
+// TODO(stage2.1): replace u64 function pointers with typed fn pointers
+//   when velac1 supports indirect calls
+pub struct Waker {
+    task_id: u64
+    executor_ptr: u64
+    wake_fn: u64
+}
+
+// new_waker creates a Waker with the given task ID, executor pointer,
+// and wake function pointer.
+pub fn new_waker(task_id: u64, executor_ptr: u64, wake_fn: u64) Waker {
+    return Waker{
+        task_id: task_id,
+        executor_ptr: executor_ptr,
+        wake_fn: wake_fn
+    }
+}
+
+// null_waker creates a no-op Waker. Calling wake() on a null waker
+// is safe and does nothing. Useful as a default or placeholder.
+pub fn null_waker() Waker {
+    return Waker{
+        task_id: TASK_ID_NONE,
+        executor_ptr: 0,
+        wake_fn: WAKE_FN_NONE
+    }
+}
+
+// waker_is_null returns true if the waker is a no-op null waker.
+pub fn waker_is_null(waker: &Waker) bool {
+    return waker.wake_fn == WAKE_FN_NONE
+}
+
+// wake signals the executor that the associated task should be re-polled.
+// Under velac1, this is a no-op placeholder since indirect function calls
+// are not supported. In stage2, the codegen emits:
+//   call_indirect(waker.wake_fn, waker.executor_ptr, waker.task_id)
+pub fn wake(waker: &Waker) void {
+    if waker.wake_fn == WAKE_FN_NONE {
+        return
+    }
+    // TODO(m5): emit indirect call via codegen for actual wake dispatch.
+    // For now this is a no-op. The executor_wake() function in executor.vl
+    // provides the actual wake mechanism for velac1-based testing.
+    return
+}
+
+// waker_task_id returns the task ID associated with this waker.
+pub fn waker_task_id(waker: &Waker) u64 {
+    return waker.task_id
+}
+
+// waker_summary returns a diagnostic string for a waker.
+pub fn waker_summary(waker: &Waker) string {
+    if waker.wake_fn == WAKE_FN_NONE {
+        return "Waker(null)"
+    }
+    return "Waker(task_id={waker.task_id})"
+}
+
+// ============================================================
+// TaskState -- lifecycle of an async task
+// ============================================================
+
+// TaskState tracks where a task is in its lifecycle.
+//
+// Legal transitions:
+//   Created   -> Running   (first poll begins execution)
+//   Created   -> Cancelled (cancelled before first poll)
+//   Running   -> Suspended (poll returned Pending)
+//   Running   -> Completed (poll returned Ready)
+//   Running   -> Cancelled (explicit cancellation during poll)
+//   Suspended -> Running   (waker triggered re-poll)
+//   Suspended -> Completed (direct completion, e.g. by join)
+//   Suspended -> Cancelled (explicit cancellation while suspended)
+//
+// Completed and Cancelled are terminal states with no outgoing transitions.
+pub enum TaskState {
+    Created
+    Running
+    Suspended
+    Completed
+    Cancelled
+}
+
+// task_state_name returns a human-readable name for a task state.
+pub fn task_state_name(state: TaskState) string {
+    match state {
+        TaskState.Created => { return "Created" }
+        TaskState.Running => { return "Running" }
+        TaskState.Suspended => { return "Suspended" }
+        TaskState.Completed => { return "Completed" }
+        TaskState.Cancelled => { return "Cancelled" }
+    }
+}
+
+// task_state_is_terminal returns true for Completed or Cancelled.
+// Terminal states cannot transition to any other state.
+pub fn task_state_is_terminal(state: TaskState) bool {
+    match state {
+        TaskState.Completed => { return true }
+        TaskState.Cancelled => { return true }
+        _ => { return false }
+    }
+}
+
+// is_valid_task_transition checks whether a state transition is legal
+// per the task lifecycle rules documented on the TaskState enum.
+pub fn is_valid_task_transition(from: TaskState, to: TaskState) bool {
+    match from {
+        TaskState.Created => {
+            match to {
+                TaskState.Running => { return true }
+                TaskState.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        TaskState.Running => {
+            match to {
+                TaskState.Suspended => { return true }
+                TaskState.Completed => { return true }
+                TaskState.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        TaskState.Suspended => {
+            match to {
+                TaskState.Running => { return true }
+                TaskState.Completed => { return true }
+                TaskState.Cancelled => { return true }
+                _ => { return false }
+            }
+        }
+        TaskState.Completed => {
+            // Terminal -- no transitions allowed.
+            return false
+        }
+        TaskState.Cancelled => {
+            // Terminal -- no transitions allowed.
+            return false
+        }
+    }
+}
+
+// ============================================================
+// Future trait -- core contract for pollable computations
+// ============================================================
+
+// The Future trait defines the poll protocol for async computations.
+// Types implementing Future can be driven to completion by an executor.
+//
+// In the full compiler (stage2+), each async fn is transformed into a
+// state machine struct that implements Future. The generated poll method
+// advances the state machine through its suspension points.
+//
+// Under velac1, trait dispatch is available but indirect function calls
+// are not. The mock_poll() free function provides an equivalent mechanism
+// for testing. See the mock poll constants (MOCK_POLL_READY, etc.) for
+// available test behaviors.
+pub trait Future {
+    fn poll(self: &mut Self, waker: &Waker) PollResult
+}
+
+// ============================================================
+// Task -- represents an async computation (state machine)
+// ============================================================
+
+// Task is the runtime representation of an async computation. The compiler
+// transforms each async fn into a state machine struct (DEC-020); poll_fn
+// points to the generated poll function and task_data points to the state
+// machine's captured data.
+//
+// Under velac1, poll_fn and task_data are opaque u64 values since indirect
+// calls are not available. In stage2, the codegen emits typed indirect calls.
+//
+// Fields:
+//   id        -- unique identifier assigned by the executor (starts at 1)
+//   state     -- current lifecycle state (see TaskState)
+//   poll_fn   -- function pointer: fn(task_data: u64, waker: &Waker) PollResult
+//   task_data -- opaque pointer to the state machine data
+//   result    -- completion value (valid only when state is Completed)
+pub struct Task {
+    id: u64
+    state: TaskState
+    poll_fn: u64
+    task_data: u64
+    result: u64
+}
+
+// new_task creates a task in the Created state with no result.
+// The id is typically assigned by the executor; poll_fn and task_data
+// are set by the compiler's async fn codegen (or mock values for testing).
+pub fn new_task(id: u64, poll_fn: u64, task_data: u64) Task {
+    return Task{
+        id: id,
+        state: TaskState.Created,
+        poll_fn: poll_fn,
+        task_data: task_data,
+        result: 0
+    }
+}
+
+// task_is_complete returns true if the task finished successfully.
+pub fn task_is_complete(task: &Task) bool {
+    match task.state {
+        TaskState.Completed => { return true }
+        _ => { return false }
+    }
+}
+
+// task_is_cancelled returns true if the task was cancelled.
+pub fn task_is_cancelled(task: &Task) bool {
+    match task.state {
+        TaskState.Cancelled => { return true }
+        _ => { return false }
+    }
+}
+
+// task_is_running returns true if the task is currently being polled.
+pub fn task_is_running(task: &Task) bool {
+    match task.state {
+        TaskState.Running => { return true }
+        _ => { return false }
+    }
+}
+
+// task_is_suspended returns true if the task is waiting for a wake signal.
+pub fn task_is_suspended(task: &Task) bool {
+    match task.state {
+        TaskState.Suspended => { return true }
+        _ => { return false }
+    }
+}
+
+// task_is_pending returns true if the task has not reached a terminal state.
+// A pending task is one that may still make progress (Created, Running,
+// or Suspended).
+pub fn task_is_pending(task: &Task) bool {
+    match task.state {
+        TaskState.Completed => { return false }
+        TaskState.Cancelled => { return false }
+        _ => { return true }
+    }
+}
+
+// task_set_state transitions the task to a new state.
+// Callers should validate transitions with is_valid_task_transition()
+// before calling. In debug builds, invalid transitions should be caught.
+// TODO(m5): add runtime assertion for invalid transitions in debug mode
+pub fn task_set_state(task: &mut Task, state: TaskState) void {
+    task.state = state
+}
+
+// task_cancel transitions the task to the Cancelled state.
+// Safe to call from any non-terminal state.
+pub fn task_cancel(task: &mut Task) void {
+    task.state = TaskState.Cancelled
+}
+
+// task_set_result stores the completion value and transitions to Completed.
+// This is the normal completion path: the poll function returned Ready.
+pub fn task_set_result(task: &mut Task, value: u64) void {
+    task.result = value
+    task.state = TaskState.Completed
+}
+
+// task_get_result returns the task's result value.
+// Only meaningful when task_is_complete() returns true; returns 0 otherwise.
+pub fn task_get_result(task: &Task) u64 {
+    return task.result
+}
+
+// ============================================================
+// Mock polling support (velac1 testing)
+// ============================================================
+
+// mock_poll simulates polling a task using the mock poll function IDs
+// defined as constants above. This is the velac1 testing mechanism since
+// indirect function calls are not available.
+//
+// In stage2, this is replaced by actual function pointer dispatch:
+//   call_indirect(task.poll_fn, task.task_data, waker)
+//
+// Mock behaviors:
+//   MOCK_POLL_READY     -- immediately returns Ready(task_data)
+//   MOCK_POLL_PENDING   -- always returns Pending
+//   MOCK_POLL_COUNTDOWN -- decrements task_data each poll, Ready(0) at zero
+//   Unknown poll_fn     -- returns Pending (safe default)
+pub fn mock_poll(task: &mut Task, waker: &Waker) PollResult {
+    if task.poll_fn == MOCK_POLL_READY {
+        return poll_result_ready(task.task_data)
+    }
+    if task.poll_fn == MOCK_POLL_PENDING {
+        return poll_result_pending()
+    }
+    if task.poll_fn == MOCK_POLL_COUNTDOWN {
+        if task.task_data == 0 {
+            return poll_result_ready(0)
+        }
+        task.task_data = task.task_data - 1
+        return poll_result_pending()
+    }
+    // Unknown poll_fn: default to Pending.
+    // TODO(m5): in stage2, dispatch via indirect call to task.poll_fn
+    return poll_result_pending()
+}
+
+// ============================================================
+// Display / diagnostic helpers
+// ============================================================
+
+// task_summary returns a short diagnostic string for a task.
+pub fn task_summary(task: &Task) string {
+    const sname = task_state_name(task.state)
+    return "Task(id={task.id}, state={sname}, result={task.result})"
+}
+
+// poll_result_summary returns a diagnostic string with context about
+// which task produced the result.
+pub fn poll_result_summary(task_id: u64, result: &PollResult) string {
+    const rname = poll_result_name(result)
+    return "Poll(task={task_id}, result={rname})"
+}

@@ -1,0 +1,166 @@
+// checker/precedence.vl — Mixed operator precedence checks for DEC-032.
+// Rejects ambiguous cross-category mixes that must be parenthesized.
+
+use token { TokenKind, Pos }
+use ast { Expr, BinaryExpr }
+use checker { Checker }
+
+pub const CAT_NONE = 0
+pub const CAT_ARITHMETIC = 1
+pub const CAT_BITWISE = 2
+pub const CAT_COMPARISON = 3
+pub const CAT_LOGICAL = 4
+
+pub fn operator_category(op: TokenKind) i64 {
+    if op == TokenKind.Plus { return CAT_ARITHMETIC }
+    if op == TokenKind.Minus { return CAT_ARITHMETIC }
+    if op == TokenKind.Star { return CAT_ARITHMETIC }
+    if op == TokenKind.Slash { return CAT_ARITHMETIC }
+    if op == TokenKind.Percent { return CAT_ARITHMETIC }
+    if op == TokenKind.PlusPercent { return CAT_ARITHMETIC }
+    if op == TokenKind.MinusPercent { return CAT_ARITHMETIC }
+    if op == TokenKind.StarPercent { return CAT_ARITHMETIC }
+    if op == TokenKind.PlusPipe { return CAT_ARITHMETIC }
+    if op == TokenKind.MinusPipe { return CAT_ARITHMETIC }
+    if op == TokenKind.StarPipe { return CAT_ARITHMETIC }
+
+    if op == TokenKind.Amp { return CAT_BITWISE }
+    if op == TokenKind.Pipe { return CAT_BITWISE }
+    if op == TokenKind.Caret { return CAT_BITWISE }
+    if op == TokenKind.Shl { return CAT_BITWISE }
+    if op == TokenKind.Shr { return CAT_BITWISE }
+    if op == TokenKind.Tilde { return CAT_BITWISE }
+
+    if op == TokenKind.Eq { return CAT_COMPARISON }
+    if op == TokenKind.NotEq { return CAT_COMPARISON }
+    if op == TokenKind.Lt { return CAT_COMPARISON }
+    if op == TokenKind.Gt { return CAT_COMPARISON }
+    if op == TokenKind.LtEq { return CAT_COMPARISON }
+    if op == TokenKind.GtEq { return CAT_COMPARISON }
+
+    if op == TokenKind.KwAnd { return CAT_LOGICAL }
+    if op == TokenKind.KwOr { return CAT_LOGICAL }
+    if op == TokenKind.KwNot { return CAT_LOGICAL }
+
+    return CAT_NONE
+}
+
+pub fn op_name(op: TokenKind) string {
+    if op == TokenKind.Plus { return "+" }
+    if op == TokenKind.Minus { return "-" }
+    if op == TokenKind.Star { return "*" }
+    if op == TokenKind.Slash { return "/" }
+    if op == TokenKind.Percent { return "%" }
+    if op == TokenKind.PlusPercent { return "+%" }
+    if op == TokenKind.MinusPercent { return "-%" }
+    if op == TokenKind.StarPercent { return "*%" }
+    if op == TokenKind.PlusPipe { return "+|" }
+    if op == TokenKind.MinusPipe { return "-|" }
+    if op == TokenKind.StarPipe { return "*|" }
+    if op == TokenKind.Amp { return "&" }
+    if op == TokenKind.Pipe { return "|" }
+    if op == TokenKind.Caret { return "^" }
+    if op == TokenKind.Tilde { return "~" }
+    if op == TokenKind.Shl { return "<<" }
+    if op == TokenKind.Shr { return ">>" }
+    if op == TokenKind.Eq { return "==" }
+    if op == TokenKind.NotEq { return "!=" }
+    if op == TokenKind.Lt { return "<" }
+    if op == TokenKind.Gt { return ">" }
+    if op == TokenKind.LtEq { return "<=" }
+    if op == TokenKind.GtEq { return ">=" }
+    if op == TokenKind.KwAnd { return "and" }
+    if op == TokenKind.KwOr { return "or" }
+    if op == TokenKind.KwNot { return "not" }
+    return "<unknown>"
+}
+
+fn is_arithmetic_bitwise_mix(a: i64, b: i64) bool {
+    if a == CAT_ARITHMETIC and b == CAT_BITWISE { return true }
+    if a == CAT_BITWISE and b == CAT_ARITHMETIC { return true }
+    return false
+}
+
+fn is_bitwise_comparison_mix(a: i64, b: i64) bool {
+    if a == CAT_BITWISE and b == CAT_COMPARISON { return true }
+    if a == CAT_COMPARISON and b == CAT_BITWISE { return true }
+    return false
+}
+
+fn is_bitwise_logical_mix(a: i64, b: i64) bool {
+    if a == CAT_BITWISE and b == CAT_LOGICAL { return true }
+    if a == CAT_LOGICAL and b == CAT_BITWISE { return true }
+    return false
+}
+
+fn is_forbidden_mix(a: i64, b: i64) bool {
+    if is_arithmetic_bitwise_mix(a, b) { return true }
+    if is_bitwise_comparison_mix(a, b) { return true }
+    if is_bitwise_logical_mix(a, b) { return true }
+    return false
+}
+
+fn mixed_precedence_message(parent_op: TokenKind, parent_cat: i64, child_op: TokenKind, child_cat: i64) string {
+    // NOTE: Parentheses are currently stripped from the AST by the parser.
+    // Until a Paren/Grouped node is added, suggest intermediate variables.
+    // TODO(stage2): add Expr.Paren variant so parentheses resolve this error.
+    if is_arithmetic_bitwise_mix(parent_cat, child_cat) {
+        if parent_cat == CAT_ARITHMETIC {
+            return "ambiguous precedence: arithmetic `{op_name(parent_op)}` mixed with bitwise `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
+        }
+        return "ambiguous precedence: arithmetic `{op_name(child_op)}` mixed with bitwise `{op_name(parent_op)}` — separate into intermediate variable or add parentheses"
+    }
+
+    if is_bitwise_comparison_mix(parent_cat, child_cat) {
+        if parent_cat == CAT_BITWISE {
+            return "ambiguous precedence: bitwise `{op_name(parent_op)}` mixed with comparison `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
+        }
+        return "ambiguous precedence: bitwise `{op_name(child_op)}` mixed with comparison `{op_name(parent_op)}` — separate into intermediate variable or add parentheses"
+    }
+
+    if is_bitwise_logical_mix(parent_cat, child_cat) {
+        if parent_cat == CAT_BITWISE {
+            return "ambiguous precedence: bitwise `{op_name(parent_op)}` mixed with logical `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
+        }
+        return "ambiguous precedence: bitwise `{op_name(child_op)}` mixed with logical `{op_name(parent_op)}` — separate into intermediate variable or add parentheses"
+    }
+
+    return "ambiguous precedence: `{op_name(parent_op)}` mixed with `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
+}
+
+impl Checker {
+    pub fn check_mixed_precedence(self: &mut Checker, b: &BinaryExpr) void {
+        const parent_cat = operator_category(b.op)
+        if parent_cat == CAT_NONE {
+            return
+        }
+
+        self.check_mixed_precedence_child(b.op_pos, b.op, parent_cat, &b.left)
+        self.check_mixed_precedence_child(b.op_pos, b.op, parent_cat, &b.right)
+    }
+
+    fn check_mixed_precedence_child(
+        self: &mut Checker,
+        pos: Pos,
+        parent_op: TokenKind,
+        parent_cat: i64,
+        child_expr: &Expr,
+    ) void {
+        match child_expr {
+            Expr.Binary(child) => {
+                const child_cat = operator_category(child.op)
+                if child_cat == CAT_NONE {
+                    return
+                }
+                if child_cat == parent_cat {
+                    return
+                }
+                if not is_forbidden_mix(parent_cat, child_cat) {
+                    return
+                }
+                self.error(pos, mixed_precedence_message(parent_op, parent_cat, child.op, child_cat))
+            }
+            _ => {}
+        }
+    }
+}

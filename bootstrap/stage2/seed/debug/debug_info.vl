@@ -1,0 +1,491 @@
+// debug/debug_info.vl -- Debug information generation for Vela compiler (DEC-129)
+// Generates LLVM DWARF metadata for source-level debugging support
+
+use types { str_eq }
+fn println(s: string) void
+
+fn str_contains(haystack: string, needle: string) bool {
+    if needle.len() > haystack.len() {
+        return false
+    }
+    if needle.len() == 0 {
+        return true
+    }
+    const end = haystack.len() - needle.len() + 1
+    for i in 0..end {
+        if str_eq(haystack.slice(i, i + needle.len()), needle) {
+            return true
+        }
+    }
+    return false
+}
+
+fn meta_id(id: i64) string {
+    const p = "!"
+    return "{p}{id}"
+}
+
+pub enum DebugLevel {
+    Full
+    LineOnly
+    None
+}
+pub enum DebugFormat {
+    Dwarf5
+    CodeView
+}
+
+pub struct SourceLocation {
+    file_path: string
+    line: i64
+    column: i64
+    scope_id: i64
+}
+pub struct DebugType {
+    name: string
+    kind: i32
+    size_bits: i64
+    align_bits: i64
+    encoding: i32
+}
+pub struct DebugVariable {
+    name: string
+    type_name: string
+    scope_id: i64
+    line: i64
+    is_param: bool
+    is_artificial: bool
+}
+pub struct DebugScope {
+    id: i64
+    parent_id: i64
+    kind: i32
+    name: string
+    file_path: string
+    start_line: i64
+    end_line: i64
+}
+pub struct DebugConfig {
+    level: DebugLevel
+    format: DebugFormat
+    producer: string
+    opt_level: i32
+}
+pub struct DebugContext {
+    config: DebugConfig
+    scopes: List<DebugScope>
+    types: List<DebugType>
+    variables: List<DebugVariable>
+    locations: List<SourceLocation>
+    next_scope_id: i64
+}
+
+// DWARF encoding constants
+pub fn dw_ate_boolean() i32 { return 2 }
+pub fn dw_ate_float() i32 { return 4 }
+pub fn dw_ate_signed() i32 { return 5 }
+pub fn dw_ate_unsigned() i32 { return 7 }
+pub fn dw_ate_utf() i32 { return 16 }
+
+pub fn create_debug_config(level: DebugLevel, format: DebugFormat) DebugConfig {
+    return DebugConfig{
+        level: level, format: format,
+        producer: "velac 0.1.0", opt_level: 0
+    }
+}
+pub fn create_debug_context(config: DebugConfig) DebugContext {
+    return DebugContext{
+        config: config,
+        scopes: List<DebugScope>.new(),
+        types: List<DebugType>.new(),
+        variables: List<DebugVariable>.new(),
+        locations: List<SourceLocation>.new(),
+        next_scope_id: 0
+    }
+}
+fn alloc_scope_id(ctx: &mut DebugContext) i64 {
+    const id = ctx.next_scope_id
+    ctx.next_scope_id = ctx.next_scope_id + 1
+    return id
+}
+pub fn add_compile_unit(ctx: &mut DebugContext, file: string, dir: string) i64 {
+    const id = alloc_scope_id(ctx)
+    ctx.scopes.push(DebugScope{
+        id: id, parent_id: -1, kind: 0,
+        name: file, file_path: dir,
+        start_line: 0, end_line: 0
+    })
+    return id
+}
+pub fn add_function_scope(ctx: &mut DebugContext, name: string, file: string, line: i64, parent: i64) i64 {
+    const id = alloc_scope_id(ctx)
+    ctx.scopes.push(DebugScope{
+        id: id, parent_id: parent, kind: 1,
+        name: name, file_path: file,
+        start_line: line, end_line: 0
+    })
+    return id
+}
+pub fn add_block_scope(ctx: &mut DebugContext, parent: i64, line: i64) i64 {
+    const id = alloc_scope_id(ctx)
+    ctx.scopes.push(DebugScope{
+        id: id, parent_id: parent, kind: 2,
+        name: "", file_path: "",
+        start_line: line, end_line: 0
+    })
+    return id
+}
+pub fn add_lexical_scope(ctx: &mut DebugContext, parent: i64, start: i64, end_line: i64) i64 {
+    const id = alloc_scope_id(ctx)
+    ctx.scopes.push(DebugScope{
+        id: id, parent_id: parent, kind: 3,
+        name: "", file_path: "",
+        start_line: start, end_line: end_line
+    })
+    return id
+}
+pub fn register_type(ctx: &mut DebugContext, dt: DebugType) void {
+    ctx.types.push(dt)
+}
+pub fn register_variable(ctx: &mut DebugContext, dv: DebugVariable) void {
+    ctx.variables.push(dv)
+}
+pub fn add_location(ctx: &mut DebugContext, loc: SourceLocation) void {
+    ctx.locations.push(loc)
+}
+
+fn dwarf_encoding_name(enc: i32) string {
+    if enc == 2 { return "DW_ATE_boolean" }
+    if enc == 4 { return "DW_ATE_float" }
+    if enc == 5 { return "DW_ATE_signed" }
+    if enc == 7 { return "DW_ATE_unsigned" }
+    if enc == 16 { return "DW_ATE_UTF" }
+    return "DW_ATE_signed"
+}
+pub fn emit_compile_unit_di(ctx: &DebugContext) string {
+    var file_name = ""
+    var dir_path = ""
+    for i in 0..ctx.scopes.len() {
+        if ctx.scopes[i].kind == 0 {
+            file_name = ctx.scopes[i].name
+            dir_path = ctx.scopes[i].file_path
+        }
+    }
+    var opt_str = "false"
+    if ctx.config.opt_level > 0 {
+        opt_str = "true"
+    }
+    var emit_kind = "FullDebug"
+    match ctx.config.level {
+        DebugLevel.LineOnly => { emit_kind = "LineTablesOnly" }
+        DebugLevel.None => { emit_kind = "NoDebug" }
+        _ => {}
+    }
+    const q = r"""
+"
+"""
+    var r = "!DICompileUnit(language: DW_LANG_C99"
+    r = "{r}, file: !DIFile(filename: {q}{file_name}{q}, directory: {q}{dir_path}{q})"
+    r = "{r}, producer: {q}{ctx.config.producer}{q}"
+    r = "{r}, isOptimized: {opt_str}, emissionKind: {emit_kind})"
+    return r
+}
+pub fn emit_subprogram_di(scope: &DebugScope) string {
+    const q = r"""
+"
+"""
+    var r = "!DISubprogram(name: {q}{scope.name}{q}"
+    r = "{r}, scope: {meta_id(scope.parent_id)}"
+    r = "{r}, file: !DIFile(filename: {q}{scope.file_path}{q})"
+    r = "{r}, line: {scope.start_line}, isLocal: false, isDefinition: true)"
+    return r
+}
+pub fn emit_type_di(dt: &DebugType) string {
+    const q = r"""
+"
+"""
+    if dt.kind == 0 {
+        const enc = dwarf_encoding_name(dt.encoding)
+        return "!DIBasicType(name: {q}{dt.name}{q}, size: {dt.size_bits}, encoding: {enc})"
+    }
+    if dt.kind == 1 {
+        return "!DICompositeType(tag: DW_TAG_structure_type, name: {q}{dt.name}{q}, size: {dt.size_bits}, align: {dt.align_bits})"
+    }
+    if dt.kind == 2 {
+        return "!DICompositeType(tag: DW_TAG_enumeration_type, name: {q}{dt.name}{q}, size: {dt.size_bits})"
+    }
+    if dt.kind == 3 {
+        return "!DICompositeType(tag: DW_TAG_array_type, name: {q}{dt.name}{q}, size: {dt.size_bits})"
+    }
+    if dt.kind == 4 {
+        return "!DIDerivedType(tag: DW_TAG_pointer_type, name: {q}{dt.name}{q}, size: {dt.size_bits})"
+    }
+    if dt.kind == 5 {
+        return "!DISubroutineType(name: {q}{dt.name}{q})"
+    }
+    return "!DIBasicType(name: {q}{dt.name}{q}, size: {dt.size_bits}, encoding: DW_ATE_signed)"
+}
+pub fn emit_location_di(loc: &SourceLocation) string {
+    return "!DILocation(line: {loc.line}, column: {loc.column}, scope: {meta_id(loc.scope_id)})"
+}
+pub fn emit_dwarf_metadata(ctx: &DebugContext) string {
+    var result = emit_compile_unit_di(ctx)
+    for i in 0..ctx.scopes.len() {
+        if ctx.scopes[i].kind == 1 {
+            result = "{result}\n{emit_subprogram_di(&ctx.scopes[i])}"
+        }
+    }
+    var include_types = true
+    match ctx.config.level {
+        DebugLevel.LineOnly => { include_types = false }
+        DebugLevel.None => { include_types = false }
+        _ => {}
+    }
+    if include_types {
+        for i in 0..ctx.types.len() {
+            result = "{result}\n{emit_type_di(&ctx.types[i])}"
+        }
+    }
+    for i in 0..ctx.locations.len() {
+        result = "{result}\n{emit_location_di(&ctx.locations[i])}"
+    }
+    return result
+}
+pub fn dwarf_encoding(type_name: string) i32 {
+    if str_eq(type_name, "bool") { return 2 }
+    if str_eq(type_name, "i8") { return 5 }
+    if str_eq(type_name, "i16") { return 5 }
+    if str_eq(type_name, "i32") { return 5 }
+    if str_eq(type_name, "i64") { return 5 }
+    if str_eq(type_name, "u8") { return 7 }
+    if str_eq(type_name, "u16") { return 7 }
+    if str_eq(type_name, "u32") { return 7 }
+    if str_eq(type_name, "u64") { return 7 }
+    if str_eq(type_name, "f32") { return 4 }
+    if str_eq(type_name, "f64") { return 4 }
+    if str_eq(type_name, "string") { return 16 }
+    return 5
+}
+pub fn type_size_bits(type_name: string) i64 {
+    if str_eq(type_name, "bool") { return 8 }
+    if str_eq(type_name, "i8") { return 8 }
+    if str_eq(type_name, "u8") { return 8 }
+    if str_eq(type_name, "i16") { return 16 }
+    if str_eq(type_name, "u16") { return 16 }
+    if str_eq(type_name, "i32") { return 32 }
+    if str_eq(type_name, "u32") { return 32 }
+    if str_eq(type_name, "i64") { return 64 }
+    if str_eq(type_name, "u64") { return 64 }
+    if str_eq(type_name, "f32") { return 32 }
+    if str_eq(type_name, "f64") { return 64 }
+    if str_eq(type_name, "string") { return 64 }
+    return 0
+}
+fn scope_exists(ctx: &DebugContext, target_id: i64) bool {
+    for j in 0..ctx.scopes.len() {
+        if ctx.scopes[j].id == target_id {
+            return true
+        }
+    }
+    return false
+}
+pub fn validate_debug_context(ctx: &DebugContext) string {
+    for i in 0..ctx.scopes.len() {
+        const pid = ctx.scopes[i].parent_id
+        if pid >= 0 {
+            if scope_exists(ctx, pid) == false {
+                return "error: scope {ctx.scopes[i].id} references missing parent {pid}"
+            }
+        }
+    }
+    for i in 0..ctx.variables.len() {
+        if scope_exists(ctx, ctx.variables[i].scope_id) == false {
+            return "error: variable {ctx.variables[i].name} references missing scope {ctx.variables[i].scope_id}"
+        }
+    }
+    for i in 0..ctx.locations.len() {
+        if scope_exists(ctx, ctx.locations[i].scope_id) == false {
+            return "error: location at line {ctx.locations[i].line} references missing scope {ctx.locations[i].scope_id}"
+        }
+    }
+    return "ok"
+}
+pub fn format_debug_summary(ctx: &DebugContext) string {
+    var level_str = "Full"
+    match ctx.config.level {
+        DebugLevel.LineOnly => { level_str = "LineOnly" }
+        DebugLevel.None => { level_str = "None" }
+        _ => {}
+    }
+    var fmt_str = "DWARF5"
+    match ctx.config.format {
+        DebugFormat.CodeView => { fmt_str = "CodeView" }
+        _ => {}
+    }
+    var fn_count = 0
+    for i in 0..ctx.scopes.len() {
+        if ctx.scopes[i].kind == 1 {
+            fn_count = fn_count + 1
+        }
+    }
+    var r = "DebugInfo: level={level_str} format={fmt_str}"
+    r = "{r} scopes={ctx.scopes.len()} types={ctx.types.len()} vars={ctx.variables.len()} locs={ctx.locations.len()}"
+    r = "{r} functions={fn_count}"
+    return r
+}
+
+// -- Tests --
+
+test "create config with full debug level" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    assert_eq(cfg.opt_level, 0)
+    assert_eq(str_eq(cfg.producer, "velac 0.1.0"), true)
+}
+test "add compile unit returns scope 0" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const id = add_compile_unit(&mut ctx, "main.vl", "/src")
+    assert_eq(id, 0)
+    assert_eq(ctx.scopes.len(), 1)
+}
+test "add function scope returns next id" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "main.vl", "/src")
+    const fn_id = add_function_scope(&mut ctx, "foo", "main.vl", 10, cu)
+    assert_eq(fn_id, 1)
+    assert_eq(ctx.scopes[1].start_line, 10)
+}
+test "nested scopes maintain parent chain" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "test.vl", "/src")
+    const fn_id = add_function_scope(&mut ctx, "bar", "test.vl", 5, cu)
+    const blk = add_block_scope(&mut ctx, fn_id, 6)
+    assert_eq(ctx.scopes[2].parent_id, fn_id)
+    assert_eq(blk, 2)
+    assert_eq(ctx.scopes[1].parent_id, cu)
+}
+test "register primitive type with correct size" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    register_type(&mut ctx, DebugType{ name: "i32", kind: 0, size_bits: 32, align_bits: 32, encoding: 5 })
+    assert_eq(ctx.types.len(), 1)
+    assert_eq(ctx.types[0].size_bits, 32)
+}
+test "register struct type" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    register_type(&mut ctx, DebugType{ name: "MyStruct", kind: 1, size_bits: 128, align_bits: 64, encoding: 0 })
+    assert_eq(ctx.types[0].kind, 1)
+    assert_eq(str_eq(ctx.types[0].name, "MyStruct"), true)
+}
+test "register variable as param" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "test.vl", "/src")
+    const dv = DebugVariable{
+        name: "x", type_name: "i32", scope_id: cu,
+        line: 1, is_param: true, is_artificial: false
+    }
+    register_variable(&mut ctx, dv)
+    assert_eq(ctx.variables[0].is_param, true)
+    assert_eq(str_eq(ctx.variables[0].name, "x"), true)
+}
+test "emit DICompileUnit contains file path" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "main.vl", "/project/src")
+    const result = emit_compile_unit_di(&ctx)
+    assert_eq(str_contains(result, "main.vl"), true)
+    assert_eq(str_contains(result, "DICompileUnit"), true)
+    assert_eq(str_contains(result, "FullDebug"), true)
+}
+test "emit DISubprogram contains function name" {
+    const scope = DebugScope{
+        id: 1, parent_id: 0, kind: 1, name: "my_func",
+        file_path: "test.vl", start_line: 42, end_line: 50
+    }
+    const result = emit_subprogram_di(&scope)
+    assert_eq(str_contains(result, "my_func"), true)
+    assert_eq(str_contains(result, "DISubprogram"), true)
+}
+test "emit DIBasicType for i32 has 32 bits" {
+    const dt = DebugType{ name: "i32", kind: 0, size_bits: 32, align_bits: 32, encoding: 5 }
+    const result = emit_type_di(&dt)
+    assert_eq(str_contains(result, "DIBasicType"), true)
+    assert_eq(str_contains(result, "size: 32"), true)
+    assert_eq(str_contains(result, "DW_ATE_signed"), true)
+}
+test "emit DILocation has correct line" {
+    const loc = SourceLocation{ file_path: "test.vl", line: 99, column: 5, scope_id: 0 }
+    const result = emit_location_di(&loc)
+    assert_eq(str_contains(result, "line: 99"), true)
+    assert_eq(str_contains(result, "DILocation"), true)
+}
+test "dwarf encoding for bool is 2" {
+    assert_eq(dwarf_encoding("bool"), 2)
+    assert_eq(dwarf_encoding("i32"), 5)
+    assert_eq(dwarf_encoding("u64"), 7)
+    assert_eq(dwarf_encoding("f64"), 4)
+}
+test "type size for i64 is 64" {
+    assert_eq(type_size_bits("i64"), 64)
+    assert_eq(type_size_bits("i32"), 32)
+    assert_eq(type_size_bits("bool"), 8)
+    assert_eq(type_size_bits("f32"), 32)
+}
+test "validate empty context passes" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    assert_eq(str_eq(validate_debug_context(&ctx), "ok"), true)
+}
+test "format summary includes scope count" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "test.vl", "/src")
+    const fn_id = add_function_scope(&mut ctx, "hello", "test.vl", 1, cu)
+    const summary = format_debug_summary(&ctx)
+    assert_eq(str_contains(summary, "scopes="), true)
+    assert_eq(str_contains(summary, "DebugInfo"), true)
+    assert_eq(str_contains(summary, "functions=1"), true)
+}
+test "lineonly level excludes variable info" {
+    const cfg = create_debug_config(DebugLevel.LineOnly, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "test.vl", "/src")
+    const result = emit_compile_unit_di(&ctx)
+    assert_eq(str_contains(result, "LineTablesOnly"), true)
+    assert_eq(str_contains(result, "FullDebug"), false)
+}
+test "add lexical scope with start and end lines" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "test.vl", "/src")
+    const lex = add_lexical_scope(&mut ctx, cu, 10, 20)
+    assert_eq(ctx.scopes[1].start_line, 10)
+    assert_eq(ctx.scopes[1].end_line, 20)
+    assert_eq(ctx.scopes[1].kind, 3)
+}
+test "emit dwarf metadata includes subprograms" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    const cu = add_compile_unit(&mut ctx, "app.vl", "/src")
+    const fn_id = add_function_scope(&mut ctx, "compute", "app.vl", 5, cu)
+    register_type(&mut ctx, DebugType{ name: "i64", kind: 0, size_bits: 64, align_bits: 64, encoding: 5 })
+    const result = emit_dwarf_metadata(&ctx)
+    assert_eq(str_contains(result, "DICompileUnit"), true)
+    assert_eq(str_contains(result, "compute"), true)
+    assert_eq(str_contains(result, "DIBasicType"), true)
+}
+test "validate detects missing parent scope" {
+    const cfg = create_debug_config(DebugLevel.Full, DebugFormat.Dwarf5)
+    var ctx = create_debug_context(cfg)
+    ctx.scopes.push(DebugScope{
+        id: 5, parent_id: 99, kind: 2, name: "",
+        file_path: "", start_line: 1, end_line: 1
+    })
+    const result = validate_debug_context(&ctx)
+    assert_eq(str_contains(result, "error"), true)
+    assert_eq(str_contains(result, "missing parent"), true)
+}

@@ -1,0 +1,459 @@
+// tools/build/cache.vl -- Compilation artifact caching.
+// Implements DEC-057. velac1 subset: no !, no as, str_eq(). ASCII comments only.
+
+use types { str_eq }
+fn println(s: string) void
+
+// -- String helpers (velac1 requires per-file) --
+
+fn str_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        var ok: bool = true
+        var j: i64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                ok = false
+                j = needle.len()
+            }
+            j = j + 1
+        }
+        if ok { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn cache_escape_json(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < s.len() {
+        const ch = s.slice(i, i + 1)
+        var escaped = false
+        if str_eq(ch, "\\") {
+            out = "{out}\\\\"
+            escaped = true
+        }
+        if str_eq(ch, "\n") {
+            out = "{out}\\n"
+            escaped = true
+        }
+        if escaped == false {
+            out = "{out}{ch}"
+        }
+        i = i + 1
+    }
+    return out
+}
+
+// --- Eviction strategy constants ---
+
+const EVICT_LRU: i64 = 0
+const EVICT_LFU: i64 = 1
+const EVICT_FIFO: i64 = 2
+const EVICT_SIZE: i64 = 3
+
+// --- Core data structures ---
+
+pub struct CacheKey {
+    source_hash: string
+    flags_hash: string
+    dep_hash: string
+    target: string
+}
+
+pub struct CacheEntry {
+    key: CacheKey
+    artifact_path: string
+    size_bytes: i64
+    created_at: i64
+    last_accessed: i64
+    hit_count: i64
+}
+
+pub struct CacheConfig {
+    max_size_mb: i64
+    max_entries: i64
+    ttl_hours: i64
+    eviction_strategy: i64
+    cache_dir: string
+}
+
+pub struct CacheStats {
+    total_entries: i64
+    total_size_bytes: i64
+    hit_count: i64
+    miss_count: i64
+    eviction_count: i64
+}
+
+pub struct CacheValidation {
+    valid: bool
+    error_count: i64
+    errors: List<string>
+    warnings: List<string>
+}
+
+// --- Config constructors ---
+
+pub fn cache_create_config(max_mb: i64, max_entries: i64) CacheConfig {
+    return CacheConfig{
+        max_size_mb: max_mb,
+        max_entries: max_entries,
+        ttl_hours: 168,
+        eviction_strategy: EVICT_LRU,
+        cache_dir: ".vela/cache",
+    }
+}
+
+pub fn cache_default_config() CacheConfig {
+    return CacheConfig{
+        max_size_mb: 512,
+        max_entries: 10000,
+        ttl_hours: 168,
+        eviction_strategy: EVICT_LRU,
+        cache_dir: ".vela/cache",
+    }
+}
+
+test "cache_default_config values" {
+    const cfg = cache_default_config()
+    assert_eq(cfg.max_size_mb, 512)
+    assert_eq(cfg.max_entries, 10000)
+    assert_eq(cfg.ttl_hours, 168)
+    assert_eq(cfg.eviction_strategy, 0)
+    assert_eq(str_eq(cfg.cache_dir, ".vela/cache"), true)
+}
+
+test "cache_create_config custom values" {
+    const cfg = cache_create_config(1024, 5000)
+    assert_eq(cfg.max_size_mb, 1024)
+    assert_eq(cfg.max_entries, 5000)
+    assert_eq(cfg.ttl_hours, 168)
+    assert_eq(str_eq(cfg.cache_dir, ".vela/cache"), true)
+}
+
+// --- Key management ---
+
+pub fn cache_create_key(src_hash: string, flags_hash: string, dep_hash: string, target: string) CacheKey {
+    return CacheKey{
+        source_hash: src_hash,
+        flags_hash: flags_hash,
+        dep_hash: dep_hash,
+        target: target,
+    }
+}
+
+pub fn cache_key_string(key: &CacheKey) string {
+    return "{key.source_hash}:{key.flags_hash}:{key.dep_hash}:{key.target}"
+}
+
+test "cache_create_key fields" {
+    const key = cache_create_key("abc123", "flags99", "dep456", "x86_64-linux")
+    assert_eq(str_eq(key.source_hash, "abc123"), true)
+    assert_eq(str_eq(key.flags_hash, "flags99"), true)
+    assert_eq(str_eq(key.dep_hash, "dep456"), true)
+    assert_eq(str_eq(key.target, "x86_64-linux"), true)
+}
+
+test "cache_key_string format" {
+    const key = cache_create_key("s1", "f1", "d1", "arm64")
+    const ks = cache_key_string(&key)
+    assert_eq(str_eq(ks, "s1:f1:d1:arm64"), true)
+}
+
+// --- Entry management ---
+
+pub fn cache_create_entry(key: CacheKey, path: string, size: i64) CacheEntry {
+    return CacheEntry{
+        key: key,
+        artifact_path: path,
+        size_bytes: size,
+        created_at: 0,
+        last_accessed: 0,
+        hit_count: 0,
+    }
+}
+
+test "cache_create_entry defaults" {
+    const key = cache_create_key("h1", "f1", "d1", "wasm")
+    const entry = cache_create_entry(key, "/cache/out.o", 4096)
+    assert_eq(str_eq(entry.artifact_path, "/cache/out.o"), true)
+    assert_eq(entry.size_bytes, 4096)
+    assert_eq(entry.created_at, 0)
+    assert_eq(entry.last_accessed, 0)
+    assert_eq(entry.hit_count, 0)
+}
+
+// --- Validation ---
+
+pub fn cache_validate_config(config: &CacheConfig) CacheValidation {
+    var errors = List<string>.new()
+    var warnings = List<string>.new()
+    if config.max_size_mb <= 0 {
+        errors.push("max_size_mb must be positive")
+    }
+    if config.max_entries <= 0 {
+        errors.push("max_entries must be positive")
+    }
+    if config.ttl_hours <= 0 {
+        warnings.push("ttl_hours is zero or negative, entries never expire")
+    }
+    if config.cache_dir.len() == 0 {
+        errors.push("cache_dir must not be empty")
+    }
+    if config.eviction_strategy < 0 {
+        errors.push("eviction_strategy must be non-negative")
+    }
+    if config.eviction_strategy > 3 {
+        errors.push("eviction_strategy must be 0-3")
+    }
+    if config.max_size_mb > 10240 {
+        warnings.push("max_size_mb exceeds 10GB, consider a smaller limit")
+    }
+    const valid_result = errors.len() == 0
+    return CacheValidation{
+        valid: valid_result,
+        error_count: errors.len(),
+        errors: errors,
+        warnings: warnings,
+    }
+}
+
+test "cache_validate_config valid" {
+    const cfg = cache_default_config()
+    const v = cache_validate_config(&cfg)
+    assert_eq(v.valid, true)
+    assert_eq(v.error_count, 0)
+    assert_eq(v.errors.len(), 0)
+}
+
+test "cache_validate_config zero limits" {
+    const cfg = CacheConfig{
+        max_size_mb: 0,
+        max_entries: 0,
+        ttl_hours: 168,
+        eviction_strategy: 0,
+        cache_dir: ".vela/cache",
+    }
+    const v = cache_validate_config(&cfg)
+    assert_eq(v.valid, false)
+    assert_eq(v.error_count, 2)
+}
+
+test "cache_validate_config empty cache dir" {
+    const cfg = CacheConfig{
+        max_size_mb: 512,
+        max_entries: 1000,
+        ttl_hours: 168,
+        eviction_strategy: 0,
+        cache_dir: "",
+    }
+    const v = cache_validate_config(&cfg)
+    assert_eq(v.valid, false)
+    assert_eq(v.error_count, 1)
+    assert_eq(str_has(v.errors.get(0), "cache_dir"), true)
+}
+
+// --- Eviction strategy names ---
+
+pub fn cache_eviction_name(strategy: i64) string {
+    if strategy == 0 { return "lru" }
+    if strategy == 1 { return "lfu" }
+    if strategy == 2 { return "fifo" }
+    if strategy == 3 { return "size" }
+    return "unknown"
+}
+
+test "cache_eviction_name values" {
+    assert_eq(str_eq(cache_eviction_name(0), "lru"), true)
+    assert_eq(str_eq(cache_eviction_name(1), "lfu"), true)
+    assert_eq(str_eq(cache_eviction_name(2), "fifo"), true)
+    assert_eq(str_eq(cache_eviction_name(3), "size"), true)
+    assert_eq(str_eq(cache_eviction_name(99), "unknown"), true)
+}
+
+// --- Stats management ---
+
+pub fn cache_stats_create() CacheStats {
+    return CacheStats{
+        total_entries: 0,
+        total_size_bytes: 0,
+        hit_count: 0,
+        miss_count: 0,
+        eviction_count: 0,
+    }
+}
+
+pub fn cache_record_hit(stats: &mut CacheStats) void {
+    stats.hit_count = stats.hit_count + 1
+}
+
+pub fn cache_record_miss(stats: &mut CacheStats) void {
+    stats.miss_count = stats.miss_count + 1
+}
+
+pub fn cache_compute_hit_rate(stats: &CacheStats) i64 {
+    const total = stats.hit_count + stats.miss_count
+    if total == 0 { return 0 }
+    // Avoid overflow: split into quotient + remainder
+    return (stats.hit_count / total) * 100 + ((stats.hit_count % total) * 100) / total
+}
+
+test "cache_stats_create zeros" {
+    const s = cache_stats_create()
+    assert_eq(s.total_entries, 0)
+    assert_eq(s.total_size_bytes, 0)
+    assert_eq(s.hit_count, 0)
+    assert_eq(s.miss_count, 0)
+    assert_eq(s.eviction_count, 0)
+}
+
+test "cache_record_hit and miss" {
+    var s = cache_stats_create()
+    cache_record_hit(&mut s)
+    cache_record_hit(&mut s)
+    cache_record_hit(&mut s)
+    cache_record_miss(&mut s)
+    assert_eq(s.hit_count, 3)
+    assert_eq(s.miss_count, 1)
+}
+
+test "cache_compute_hit_rate percentage" {
+    var s = cache_stats_create()
+    assert_eq(cache_compute_hit_rate(&s), 0)
+    cache_record_hit(&mut s)
+    cache_record_hit(&mut s)
+    cache_record_hit(&mut s)
+    cache_record_miss(&mut s)
+    assert_eq(cache_compute_hit_rate(&s), 75)
+}
+
+// --- Eviction policy ---
+
+pub fn cache_should_evict(config: &CacheConfig, stats: &CacheStats) bool {
+    const size_mb = stats.total_size_bytes / (1024 * 1024)
+    if size_mb >= config.max_size_mb { return true }
+    if stats.total_entries >= config.max_entries { return true }
+    return false
+}
+
+test "cache_should_evict under limits" {
+    const cfg = cache_default_config()
+    const s = cache_stats_create()
+    assert_eq(cache_should_evict(&cfg, &s), false)
+}
+
+test "cache_should_evict over entry limit" {
+    const cfg = cache_create_config(512, 100)
+    var s = cache_stats_create()
+    s.total_entries = 100
+    assert_eq(cache_should_evict(&cfg, &s), true)
+}
+
+test "cache_should_evict over size limit" {
+    const cfg = cache_create_config(1, 10000)
+    var s = cache_stats_create()
+    // 1 MB = 1048576 bytes
+    s.total_size_bytes = 1048576
+    assert_eq(cache_should_evict(&cfg, &s), true)
+}
+
+// --- Entry expiration ---
+
+pub fn cache_entry_expired(entry: &CacheEntry, now: i64, ttl_hours: i64) bool {
+    if ttl_hours <= 0 { return false }
+    const ttl_seconds = ttl_hours * 3600
+    const age = now - entry.created_at
+    if age >= ttl_seconds { return true }
+    return false
+}
+
+test "cache_entry_expired not expired" {
+    const key = cache_create_key("h1", "f1", "d1", "wasm")
+    var entry = cache_create_entry(key, "/out.o", 100)
+    entry.created_at = 1000
+    assert_eq(cache_entry_expired(&entry, 1100, 168), false)
+}
+
+test "cache_entry_expired is expired" {
+    const key = cache_create_key("h2", "f2", "d2", "riscv")
+    var entry = cache_create_entry(key, "/out2.o", 200)
+    entry.created_at = 1000
+    // 168 hours = 604800 seconds
+    assert_eq(cache_entry_expired(&entry, 605800, 168), true)
+}
+
+test "cache_entry_expired zero ttl never expires" {
+    const key = cache_create_key("h3", "f3", "d3", "arm64")
+    var entry = cache_create_entry(key, "/out3.o", 300)
+    entry.created_at = 0
+    assert_eq(cache_entry_expired(&entry, 999999999, 0), false)
+}
+
+// --- Text formatting ---
+
+pub fn cache_format_stats_text(stats: &CacheStats) string {
+    const rate = cache_compute_hit_rate(stats)
+    const size_kb = stats.total_size_bytes / 1024
+    var out = "Cache Statistics:\n"
+    out = "{out}  entries:    {stats.total_entries}\n"
+    out = "{out}  size:       {size_kb} KB\n"
+    out = "{out}  hits:       {stats.hit_count}\n"
+    out = "{out}  misses:     {stats.miss_count}\n"
+    out = "{out}  evictions:  {stats.eviction_count}\n"
+    out = "{out}  hit rate:   {rate}%"
+    return out
+}
+
+test "cache_format_stats_text output" {
+    var s = cache_stats_create()
+    s.total_entries = 42
+    s.total_size_bytes = 10240
+    s.hit_count = 30
+    s.miss_count = 10
+    s.eviction_count = 5
+    const text = cache_format_stats_text(&s)
+    assert_eq(str_has(text, "entries:    42"), true)
+    assert_eq(str_has(text, "size:       10 KB"), true)
+    assert_eq(str_has(text, "hits:       30"), true)
+    assert_eq(str_has(text, "hit rate:   75%"), true)
+}
+
+// --- JSON formatting ---
+
+pub fn cache_format_stats_json(stats: &CacheStats) string {
+    const rate = cache_compute_hit_rate(stats)
+    const lb = r"{"
+    const rb = r"}"
+    const q = r"""
+"
+"""
+    var out = "{lb}"
+    out = "{out}{q}total_entries{q}: {stats.total_entries}"
+    out = "{out}, {q}total_size_bytes{q}: {stats.total_size_bytes}"
+    out = "{out}, {q}hit_count{q}: {stats.hit_count}"
+    out = "{out}, {q}miss_count{q}: {stats.miss_count}"
+    out = "{out}, {q}eviction_count{q}: {stats.eviction_count}"
+    out = "{out}, {q}hit_rate_pct{q}: {rate}"
+    out = "{out}{rb}"
+    return out
+}
+
+test "cache_format_stats_json output" {
+    var s = cache_stats_create()
+    s.hit_count = 7
+    s.miss_count = 3
+    const json = cache_format_stats_json(&s)
+    assert_eq(str_has(json, "hit_count"), true)
+    assert_eq(str_has(json, "7"), true)
+    assert_eq(str_has(json, "miss_count"), true)
+    assert_eq(str_has(json, "hit_rate_pct"), true)
+}
+
+// --- Main ---
+
+

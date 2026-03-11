@@ -1,0 +1,245 @@
+// mir/lifetime.vl — Arena lifetime analysis for MIR.
+//
+// Verifies that values allocated from arenas do not outlive
+// the arena's scope. Catches use-after-free at compile time.
+
+use types { Type, str_eq }
+use token { Pos }
+use mir {
+    MirBody, MirBlock, MirStmt, MirInstr, MirLocal, MirLocalKind,
+    AssignMirInstr, CallMirInstr, DropMirInstr,
+    MirOp, PlaceMirOp, MirRVal, MirTerminator, MirTermKind,
+    ReturnMirTermKind,
+}
+use mir.cfg { CfgInfo, is_reachable }
+
+// ============================================================
+// Lifetime scope IDs
+// ============================================================
+
+// Each arena gets a unique scope ID. Stack locals have scope 0 (static).
+// When a value is allocated from arena N, it gets lifetime scope N.
+// A value with scope N cannot be stored in a location with scope < N
+// (longer lifetime).
+use mir.analysis { set_u64 }
+const SCOPE_STATIC: u64 = 0
+
+// ============================================================
+// Lifetime error
+// ============================================================
+
+pub struct LifetimeError {
+    pos: Pos
+    local_name: string
+    message: string
+}
+
+// ============================================================
+// Lifetime analysis result
+// ============================================================
+
+pub struct LifetimeResult {
+    errors: List<LifetimeError>
+    // Per-local scope assignment: scope_of[lid] = scope ID
+    scope_of: List<u64>
+    num_arenas: u64
+}
+
+// ============================================================
+// Main entry point
+// ============================================================
+
+pub fn check_lifetimes(body: &MirBody, cfg: &CfgInfo) LifetimeResult {
+    var errors = List<LifetimeError>.new()
+    const num_locals = body.locals.len()
+    const n = cfg.num_blocks
+    // Assign scope IDs: all locals start as SCOPE_STATIC
+    var scope_of = List<u64>.new()
+    for i in 0..num_locals {
+        scope_of.push(SCOPE_STATIC)
+    }
+    // Identify arena locals from type info
+    // In Vela, arena parameters/locals have Arena type
+    var num_arenas: u64 = 0
+    for i in 0..num_locals {
+        if is_arena_type(body.locals[i].name) {
+            num_arenas = num_arenas + 1
+            // Arena itself has its own scope
+            scope_of = set_u64(scope_of, i, num_arenas, num_locals)
+        }
+    }
+    if n == 0 {
+        return LifetimeResult{
+            errors: errors,
+            scope_of: scope_of,
+            num_arenas: num_arenas,
+        }
+    }
+    // Forward pass: check assignments and returns
+    for ri in 0..cfg.rpo_order.len() {
+        const bid = cfg.rpo_order[ri]
+        if not is_reachable(cfg, bid) {
+            continue
+        }
+        const blk = body.blocks[bid]
+        for si in 0..blk.stmts.len() {
+            const stmt = blk.stmts[si]
+            check_lifetime_stmt(&stmt, body, &scope_of, num_locals,
+                                &errors)
+        }
+        // Check terminator for return of arena-scoped values
+        check_lifetime_term(&blk.terminator, body, &scope_of,
+                            num_locals, &errors)
+    }
+    return LifetimeResult{
+        errors: errors,
+        scope_of: scope_of,
+        num_arenas: num_arenas,
+    }
+}
+
+// ============================================================
+// Statement checking
+// ============================================================
+
+fn check_lifetime_stmt(stmt: &MirStmt, body: &MirBody,
+                        scope_of: &List<u64>, num_locals: u64,
+                        errors: &List<LifetimeError>) void {
+    match stmt.kind {
+        MirInstr.Assign(a) => {
+            // If RHS reads from an arena-scoped local and LHS has
+            // a longer lifetime (lower scope), that's an error
+            const dest_lid = a.dest.local_id
+            if dest_lid >= num_locals {
+                return
+            }
+            const dest_scope = scope_of[dest_lid]
+            const src_scope = rval_scope(&a.value, scope_of, num_locals)
+            if src_scope > dest_scope and src_scope != SCOPE_STATIC {
+                const name = local_name(body, dest_lid)
+                errors.push(LifetimeError{
+                    pos: stmt.pos,
+                    local_name: name,
+                    message: "arena-allocated value may outlive its arena",
+                })
+            }
+        }
+        MirInstr.Call(c) => {
+            // Calls that store arena-scoped args into longer-lived
+            // destinations are potential escapes. For now, we trust
+            // the callee's signature (checked separately).
+            // TODO(stage2): Inter-procedural lifetime analysis
+        }
+        MirInstr.Drop(d) => {}
+        MirInstr.Phi(p) => {}
+    }
+}
+
+fn check_lifetime_term(term: &MirTerminator, body: &MirBody,
+                        scope_of: &List<u64>, num_locals: u64,
+                        errors: &List<LifetimeError>) void {
+    match term.kind {
+        MirTermKind.Return(r) => {
+            if r.has_value {
+                const scope = op_scope(&r.value, scope_of, num_locals)
+                if scope != SCOPE_STATIC {
+                    errors.push(LifetimeError{
+                        pos: Pos{ line: 0, col: 0, offset: 0 },
+                        local_name: "<return>",
+                        message: "cannot return arena-allocated value",
+                    })
+                }
+            }
+        }
+        MirTermKind.Goto(g) => {}
+        MirTermKind.Branch(b) => {}
+        MirTermKind.Switch(s) => {}
+        MirTermKind.Unreachable => {}
+    }
+}
+
+// ============================================================
+// Scope computation for rvalues and operands
+// ============================================================
+
+fn rval_scope(rv: &MirRVal, scope_of: &List<u64>, n: u64) u64 {
+    match rv {
+        MirRVal.Use(op) => { return op_scope(&op, scope_of, n) }
+        MirRVal.BinaryOp(b) => {
+            const l = op_scope(&b.left, scope_of, n)
+            const r = op_scope(&b.right, scope_of, n)
+            if l > r { return l }
+            return r
+        }
+        MirRVal.UnaryOp(u) => { return op_scope(&u.operand, scope_of, n) }
+        MirRVal.Ref(r) => { return place_scope(&r.place, scope_of, n) }
+        MirRVal.Aggregate(a) => {
+            var max_scope: u64 = SCOPE_STATIC
+            for i in 0..a.operands.len() {
+                const s = op_scope(&a.operands[i], scope_of, n)
+                if s > max_scope {
+                    max_scope = s
+                }
+            }
+            return max_scope
+        }
+        MirRVal.Cast(c) => { return op_scope(&c.operand, scope_of, n) }
+    }
+}
+
+fn op_scope(op: &MirOp, scope_of: &List<u64>, n: u64) u64 {
+    match op {
+        MirOp.Place(p) => { return place_scope(&p, scope_of, n) }
+        MirOp.Constant(c) => { return SCOPE_STATIC }
+    }
+}
+
+fn place_scope(p: &PlaceMirOp, scope_of: &List<u64>, n: u64) u64 {
+    if p.local_id < n {
+        return scope_of[p.local_id]
+    }
+    return SCOPE_STATIC
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+// Heuristic: detect arena locals by name convention
+// TODO(stage2): Use proper type-based detection
+fn is_arena_type(name: string) bool {
+    if str_eq(name, "arena") { return true }
+    if str_eq(name, "scratch") { return true }
+    if str_eq(name, "temp_arena") { return true }
+    return false
+}
+
+fn local_name(body: &MirBody, lid: u64) string {
+    if lid < body.locals.len() {
+        return body.locals[lid].name
+    }
+    return "<unknown>"
+}
+
+// ============================================================
+// Query helpers
+// ============================================================
+
+pub fn has_lifetime_errors(result: &LifetimeResult) bool {
+    return result.errors.len() > 0
+}
+
+pub fn lifetime_error_count(result: &LifetimeResult) u64 {
+    return result.errors.len()
+}
+
+pub fn get_scope(result: &LifetimeResult, local_id: u64) u64 {
+    if local_id < result.scope_of.len() {
+        return result.scope_of[local_id]
+    }
+    return SCOPE_STATIC
+}
+
+// ============================================================
+// Internal helpers
+// ============================================================

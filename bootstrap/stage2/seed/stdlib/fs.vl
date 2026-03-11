@@ -1,0 +1,528 @@
+// stdlib/fs.vl -- File system path operations and type definitions
+// Implements DEC-116. velac1 subset: no !, no as, str_eq(). ASCII only.
+// All pub fns use fs_ prefix to avoid symbol collisions.
+
+use types { str_eq }
+fn println(s: string) void
+
+// ---------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------
+
+pub struct PathInfo {
+    dirname: string
+    basename: string
+    extension: string
+    stem: string
+    is_absolute: bool
+}
+
+pub struct FileInfo {
+    name: string
+    file_type: i64
+    size: i64
+    permissions: i64
+}
+
+pub struct FsError {
+    code: i64
+    path: string
+}
+
+// ---------------------------------------------------------------------------
+// Helpers (private)
+// ---------------------------------------------------------------------------
+
+// Check if a specific power-of-2 bit is set using modular arithmetic
+fn fs_has_bit(mode: i64, bit_val: i64) bool {
+    if bit_val <= 0 { return false }
+    const remainder = mode % (bit_val * 2)
+    if remainder >= bit_val {
+        return true
+    }
+    return false
+}
+
+// Find last occurrence of a byte value in string, returns -1 if not found
+fn fs_last_byte_pos(s: string, target: i64) i64 {
+    var result: i64 = 0 - 1
+    for i in 0..s.len() {
+        if s.byte_at(i) == target {
+            result = i
+        }
+    }
+    return result
+}
+
+// Strip trailing slashes, but keep at least one char
+fn fs_strip_trailing_slashes(path: string) i64 {
+    var end_pos = path.len()
+    for end_pos > 1 and path.byte_at(end_pos - 1) == 47 {
+        end_pos = end_pos - 1
+    }
+    return end_pos
+}
+
+// Check if two string slices are equal (start..end of s vs full t)
+fn fs_slice_eq(s: string, start: i64, end_val: i64, t: string) bool {
+    const slen = end_val - start
+    if slen != t.len() { return false }
+    for i in 0..slen {
+        if s.byte_at(start + i) != t.byte_at(i) {
+            return false
+        }
+    }
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// Path operations
+// ---------------------------------------------------------------------------
+
+pub fn fs_path_join(a: string, b: string) string {
+    if a.len() == 0 { return b }
+    if b.len() == 0 { return a }
+    // 47 = '/'
+    if a.byte_at(a.len() - 1) == 47 {
+        return "{a}{b}"
+    }
+    return "{a}/{b}"
+}
+
+pub fn fs_path_is_absolute(path: string) bool {
+    if path.len() == 0 { return false }
+    // 47 = '/'
+    if path.byte_at(0) == 47 { return true }
+    return false
+}
+
+pub fn fs_path_dirname(path: string) string {
+    if path.len() == 0 { return "." }
+    const end_pos = fs_strip_trailing_slashes(path)
+    // Find last slash in trimmed portion
+    var last_slash: i64 = 0 - 1
+    for i in 0..end_pos {
+        if path.byte_at(i) == 47 {
+            last_slash = i
+        }
+    }
+    if last_slash < 0 { return "." }
+    if last_slash == 0 { return "/" }
+    return path.slice(0, last_slash)
+}
+
+pub fn fs_path_basename(path: string) string {
+    if path.len() == 0 { return "" }
+    const end_pos = fs_strip_trailing_slashes(path)
+    // Root path
+    if end_pos == 1 and path.byte_at(0) == 47 {
+        return "/"
+    }
+    // Find last slash before end_pos
+    var last_slash: i64 = 0 - 1
+    for i in 0..end_pos {
+        if path.byte_at(i) == 47 {
+            last_slash = i
+        }
+    }
+    if last_slash < 0 { return path.slice(0, end_pos) }
+    return path.slice(last_slash + 1, end_pos)
+}
+
+pub fn fs_path_extension(path: string) string {
+    const base = fs_path_basename(path)
+    if base.len() == 0 { return "" }
+    // Find last dot (46 = '.')
+    var last_dot: i64 = 0 - 1
+    for i in 0..base.len() {
+        if base.byte_at(i) == 46 {
+            last_dot = i
+        }
+    }
+    // No dot, or only a leading dot (hidden file with no ext)
+    if last_dot <= 0 { return "" }
+    return base.slice(last_dot, base.len())
+}
+
+pub fn fs_path_stem(path: string) string {
+    const base = fs_path_basename(path)
+    if base.len() == 0 { return "" }
+    var last_dot: i64 = 0 - 1
+    for i in 0..base.len() {
+        if base.byte_at(i) == 46 {
+            last_dot = i
+        }
+    }
+    // No dot or leading dot only -- whole name is stem
+    if last_dot <= 0 { return base }
+    return base.slice(0, last_dot)
+}
+
+pub fn fs_path_normalize(path: string) string {
+    if path.len() == 0 { return "." }
+    var result = ""
+    var prev_slash = false
+    for i in 0..path.len() {
+        const b = path.byte_at(i)
+        if b == 47 {
+            if prev_slash == false {
+                result = "{result}/"
+            }
+            prev_slash = true
+        } else {
+            const ch = path.slice(i, i + 1)
+            result = "{result}{ch}"
+            prev_slash = false
+        }
+    }
+    // Remove trailing slash unless the result is root "/"
+    if result.len() > 1 and result.byte_at(result.len() - 1) == 47 {
+        result = result.slice(0, result.len() - 1)
+    }
+    return result
+}
+
+pub fn fs_is_hidden(name: string) bool {
+    if name.len() == 0 { return false }
+    // 46 = '.'
+    if name.byte_at(0) == 46 { return true }
+    return false
+}
+
+pub fn fs_path_has_component(path: string, comp: string) bool {
+    if path.len() == 0 or comp.len() == 0 { return false }
+    var start: i64 = 0
+    var i: i64 = 0
+    for i <= path.len() {
+        var is_sep = false
+        if i == path.len() {
+            is_sep = true
+        } else {
+            if path.byte_at(i) == 47 {
+                is_sep = true
+            }
+        }
+        if is_sep {
+            if i > start {
+                if fs_slice_eq(path, start, i, comp) {
+                    return true
+                }
+            }
+            start = i + 1
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// ---------------------------------------------------------------------------
+// Compound path info
+// ---------------------------------------------------------------------------
+
+pub fn fs_path_info(path: string) PathInfo {
+    return PathInfo{
+        dirname: fs_path_dirname(path),
+        basename: fs_path_basename(path),
+        extension: fs_path_extension(path),
+        stem: fs_path_stem(path),
+        is_absolute: fs_path_is_absolute(path),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Permissions
+// ---------------------------------------------------------------------------
+
+pub fn fs_permission_check(mode: i64, mask: i64) bool {
+    // Verify every set bit in mask is also set in mode
+    var check_val: i64 = 256
+    for check_val >= 1 {
+        if fs_has_bit(mask, check_val) {
+            if fs_has_bit(mode, check_val) == false {
+                return false
+            }
+        }
+        check_val = check_val / 2
+    }
+    return true
+}
+
+pub fn fs_permission_string(mode: i64) string {
+    var result = ""
+    // Owner: read=256, write=128, exec=64
+    if fs_has_bit(mode, 256) { result = "{result}r" } else { result = "{result}-" }
+    if fs_has_bit(mode, 128) { result = "{result}w" } else { result = "{result}-" }
+    if fs_has_bit(mode, 64) { result = "{result}x" } else { result = "{result}-" }
+    // Group: read=32, write=16, exec=8
+    if fs_has_bit(mode, 32) { result = "{result}r" } else { result = "{result}-" }
+    if fs_has_bit(mode, 16) { result = "{result}w" } else { result = "{result}-" }
+    if fs_has_bit(mode, 8) { result = "{result}x" } else { result = "{result}-" }
+    // Other: read=4, write=2, exec=1
+    if fs_has_bit(mode, 4) { result = "{result}r" } else { result = "{result}-" }
+    if fs_has_bit(mode, 2) { result = "{result}w" } else { result = "{result}-" }
+    if fs_has_bit(mode, 1) { result = "{result}x" } else { result = "{result}-" }
+    return result
+}
+
+// ---------------------------------------------------------------------------
+// File types, sizes, and errors
+// ---------------------------------------------------------------------------
+
+pub fn fs_file_type_name(ft: i64) string {
+    if ft == 0 { return "file" }
+    if ft == 1 { return "dir" }
+    if ft == 2 { return "symlink" }
+    if ft == 3 { return "pipe" }
+    if ft == 4 { return "socket" }
+    if ft == 5 { return "device" }
+    return "unknown"
+}
+
+pub fn fs_size_format(bytes: i64) string {
+    if bytes < 0 { return "0 B" }
+    if bytes < 1024 { return "{bytes} B" }
+    // KB: < 1048576 (1024 * 1024)
+    if bytes < 1048576 {
+        const whole = bytes / 1024
+        const frac = (bytes % 1024) * 10 / 1024
+        return "{whole}.{frac} KB"
+    }
+    // MB: < 1073741824 (1024^3)
+    if bytes < 1073741824 {
+        const whole = bytes / 1048576
+        const frac = (bytes % 1048576) * 10 / 1048576
+        return "{whole}.{frac} MB"
+    }
+    // GB
+    const whole = bytes / 1073741824
+    const frac = (bytes % 1073741824) * 10 / 1073741824
+    return "{whole}.{frac} GB"
+}
+
+pub fn fs_error_name(code: i64) string {
+    if code == 0 { return "none" }
+    if code == 1 { return "not_found" }
+    if code == 2 { return "permission" }
+    if code == 3 { return "exists" }
+    if code == 4 { return "not_dir" }
+    if code == 5 { return "is_dir" }
+    if code == 6 { return "not_empty" }
+    if code == 7 { return "io_error" }
+    if code == 8 { return "too_many_links" }
+    if code == 9 { return "name_too_long" }
+    if code == 10 { return "no_space" }
+    return "unknown"
+}
+
+pub fn fs_file_info_describe(info: &FileInfo) string {
+    const type_str = fs_file_type_name(info.file_type)
+    const size_str = fs_size_format(info.size)
+    const perm_str = fs_permission_string(info.permissions)
+    return "{info.name} ({type_str}, {size_str}, {perm_str})"
+}
+
+// ---------------------------------------------------------------------------
+// MIME type lookup
+// ---------------------------------------------------------------------------
+
+pub fn fs_mime_from_ext(ext: string) string {
+    // Text types
+    if str_eq(ext, ".txt") { return "text/plain" }
+    if str_eq(ext, ".html") { return "text/html" }
+    if str_eq(ext, ".htm") { return "text/html" }
+    if str_eq(ext, ".css") { return "text/css" }
+    if str_eq(ext, ".csv") { return "text/csv" }
+    if str_eq(ext, ".md") { return "text/markdown" }
+    if str_eq(ext, ".vl") { return "text/x-vela" }
+    // Application types
+    if str_eq(ext, ".js") { return "application/javascript" }
+    if str_eq(ext, ".json") { return "application/json" }
+    if str_eq(ext, ".xml") { return "application/xml" }
+    if str_eq(ext, ".pdf") { return "application/pdf" }
+    if str_eq(ext, ".zip") { return "application/zip" }
+    if str_eq(ext, ".gz") { return "application/gzip" }
+    if str_eq(ext, ".tar") { return "application/x-tar" }
+    if str_eq(ext, ".wasm") { return "application/wasm" }
+    // Image types
+    if str_eq(ext, ".png") { return "image/png" }
+    if str_eq(ext, ".jpg") { return "image/jpeg" }
+    if str_eq(ext, ".jpeg") { return "image/jpeg" }
+    if str_eq(ext, ".gif") { return "image/gif" }
+    if str_eq(ext, ".svg") { return "image/svg+xml" }
+    if str_eq(ext, ".ico") { return "image/x-icon" }
+    if str_eq(ext, ".webp") { return "image/webp" }
+    // Audio/video
+    if str_eq(ext, ".mp3") { return "audio/mpeg" }
+    if str_eq(ext, ".wav") { return "audio/wav" }
+    if str_eq(ext, ".mp4") { return "video/mp4" }
+    // Font types
+    if str_eq(ext, ".woff") { return "font/woff" }
+    if str_eq(ext, ".woff2") { return "font/woff2" }
+    if str_eq(ext, ".ttf") { return "font/ttf" }
+    return "application/octet-stream"
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+test "fs_path_join combines path components" {
+    assert(str_eq(fs_path_join("a", "b"), "a/b"))
+    assert(str_eq(fs_path_join("a/", "b"), "a/b"))
+    assert(str_eq(fs_path_join("", "b"), "b"))
+    assert(str_eq(fs_path_join("a", ""), "a"))
+    assert(str_eq(fs_path_join("/usr", "local"), "/usr/local"))
+    assert(str_eq(fs_path_join("/usr/", "local"), "/usr/local"))
+    assert(str_eq(fs_path_join("", ""), ""))
+}
+
+test "fs_path_dirname returns directory portion" {
+    assert(str_eq(fs_path_dirname("/usr/local/bin"), "/usr/local"))
+    assert(str_eq(fs_path_dirname("/usr/local"), "/usr"))
+    assert(str_eq(fs_path_dirname("/usr"), "/"))
+    assert(str_eq(fs_path_dirname("foo"), "."))
+    assert(str_eq(fs_path_dirname(""), "."))
+    assert(str_eq(fs_path_dirname("/"), "/"))
+    assert(str_eq(fs_path_dirname("/usr/local/"), "/usr"))
+    assert(str_eq(fs_path_dirname("a/b"), "a"))
+}
+
+test "fs_path_basename extracts filename" {
+    assert(str_eq(fs_path_basename("/usr/local/bin"), "bin"))
+    assert(str_eq(fs_path_basename("/usr/local"), "local"))
+    assert(str_eq(fs_path_basename("foo.txt"), "foo.txt"))
+    assert(str_eq(fs_path_basename("/"), "/"))
+    assert(str_eq(fs_path_basename(""), ""))
+    assert(str_eq(fs_path_basename("/usr/local/"), "local"))
+    assert(str_eq(fs_path_basename("single"), "single"))
+}
+
+test "fs_path_extension returns file extension" {
+    assert(str_eq(fs_path_extension("file.txt"), ".txt"))
+    assert(str_eq(fs_path_extension("archive.tar.gz"), ".gz"))
+    assert(str_eq(fs_path_extension("Makefile"), ""))
+    assert(str_eq(fs_path_extension(".hidden"), ""))
+    assert(str_eq(fs_path_extension(""), ""))
+    assert(str_eq(fs_path_extension("/path/to/file.vl"), ".vl"))
+    assert(str_eq(fs_path_extension("name."), "."))
+}
+
+test "fs_path_stem returns name without extension" {
+    assert(str_eq(fs_path_stem("file.txt"), "file"))
+    assert(str_eq(fs_path_stem("archive.tar.gz"), "archive.tar"))
+    assert(str_eq(fs_path_stem("Makefile"), "Makefile"))
+    assert(str_eq(fs_path_stem(".hidden"), ".hidden"))
+    assert(str_eq(fs_path_stem(""), ""))
+    assert(str_eq(fs_path_stem("/path/to/main.vl"), "main"))
+}
+
+test "fs_path_is_absolute checks leading slash" {
+    assert(fs_path_is_absolute("/usr/local"))
+    assert(fs_path_is_absolute("/"))
+    assert(fs_path_is_absolute("relative") == false)
+    assert(fs_path_is_absolute("") == false)
+    assert(fs_path_is_absolute("./foo") == false)
+}
+
+test "fs_path_normalize removes redundant slashes" {
+    assert(str_eq(fs_path_normalize("/usr//local"), "/usr/local"))
+    assert(str_eq(fs_path_normalize("/usr/local/"), "/usr/local"))
+    assert(str_eq(fs_path_normalize("///usr///local///"), "/usr/local"))
+    assert(str_eq(fs_path_normalize("/"), "/"))
+    assert(str_eq(fs_path_normalize(""), "."))
+    assert(str_eq(fs_path_normalize("a//b//c"), "a/b/c"))
+    assert(str_eq(fs_path_normalize("simple"), "simple"))
+}
+
+test "fs_permission_string formats rwx triplets" {
+    // 493 = 0o755 = rwxr-xr-x
+    assert(str_eq(fs_permission_string(493), "rwxr-xr-x"))
+    // 420 = 0o644 = rw-r--r--
+    assert(str_eq(fs_permission_string(420), "rw-r--r--"))
+    // 0 = no permissions
+    assert(str_eq(fs_permission_string(0), "---------"))
+    // 511 = 0o777 = rwxrwxrwx
+    assert(str_eq(fs_permission_string(511), "rwxrwxrwx"))
+    // 292 = 0o444 = r--r--r--
+    assert(str_eq(fs_permission_string(292), "r--r--r--"))
+}
+
+test "fs_permission_check verifies permission bits" {
+    // 493 = 0o755
+    assert(fs_permission_check(493, 256))
+    assert(fs_permission_check(493, 64))
+    assert(fs_permission_check(493, 4))
+    assert(fs_permission_check(493, 16) == false)
+    // 420 = 0o644
+    assert(fs_permission_check(420, 256))
+    assert(fs_permission_check(420, 128))
+    assert(fs_permission_check(420, 64) == false)
+    // Check combined mask: read+exec for owner = 256+64 = 320
+    assert(fs_permission_check(493, 320))
+    assert(fs_permission_check(420, 320) == false)
+}
+
+test "fs_file_type_name maps type codes" {
+    assert(str_eq(fs_file_type_name(0), "file"))
+    assert(str_eq(fs_file_type_name(1), "dir"))
+    assert(str_eq(fs_file_type_name(2), "symlink"))
+    assert(str_eq(fs_file_type_name(3), "pipe"))
+    assert(str_eq(fs_file_type_name(4), "socket"))
+    assert(str_eq(fs_file_type_name(5), "device"))
+    assert(str_eq(fs_file_type_name(99), "unknown"))
+}
+
+test "fs_size_format produces human-readable sizes" {
+    assert(str_eq(fs_size_format(0), "0 B"))
+    assert(str_eq(fs_size_format(512), "512 B"))
+    assert(str_eq(fs_size_format(1023), "1023 B"))
+    assert(str_eq(fs_size_format(1024), "1.0 KB"))
+    assert(str_eq(fs_size_format(1536), "1.5 KB"))
+    assert(str_eq(fs_size_format(1048576), "1.0 MB"))
+    assert(str_eq(fs_size_format(1073741824), "1.0 GB"))
+    const neg: i64 = 0 - 1
+    assert(str_eq(fs_size_format(neg), "0 B"))
+}
+
+test "fs_error_name returns descriptive names" {
+    assert(str_eq(fs_error_name(0), "none"))
+    assert(str_eq(fs_error_name(1), "not_found"))
+    assert(str_eq(fs_error_name(2), "permission"))
+    assert(str_eq(fs_error_name(3), "exists"))
+    assert(str_eq(fs_error_name(7), "io_error"))
+    assert(str_eq(fs_error_name(10), "no_space"))
+    assert(str_eq(fs_error_name(99), "unknown"))
+}
+
+test "fs_is_hidden detects dotfiles" {
+    assert(fs_is_hidden(".gitignore"))
+    assert(fs_is_hidden(".hidden"))
+    assert(fs_is_hidden("."))
+    assert(fs_is_hidden("visible") == false)
+    assert(fs_is_hidden("") == false)
+    assert(fs_is_hidden("a.txt") == false)
+}
+
+test "fs_path_has_component finds path segments" {
+    assert(fs_path_has_component("/usr/local/bin", "usr"))
+    assert(fs_path_has_component("/usr/local/bin", "local"))
+    assert(fs_path_has_component("/usr/local/bin", "bin"))
+    assert(fs_path_has_component("/usr/local/bin", "lib") == false)
+    assert(fs_path_has_component("", "bin") == false)
+    assert(fs_path_has_component("single", "single"))
+    assert(fs_path_has_component("a/b/c", "b"))
+    assert(fs_path_has_component("a/b/c", "a"))
+    assert(fs_path_has_component("a/b/c", "c"))
+    assert(fs_path_has_component("a/b/c", "ab") == false)
+}
+
+test "fs_mime_from_ext returns correct MIME types" {
+    assert(str_eq(fs_mime_from_ext(".txt"), "text/plain"))
+    assert(str_eq(fs_mime_from_ext(".html"), "text/html"))
+    assert(str_eq(fs_mime_from_ext(".json"), "application/json"))
+    assert(str_eq(fs_mime_from_ext(".png"), "image/png"))
+    assert(str_eq(fs_mime_from_ext(".jpg"), "image/jpeg"))
+    assert(str_eq(fs_mime_from_ext(".vl"), "text/x-vela"))
+    assert(str_eq(fs_mime_from_ext(".wasm"), "application/wasm"))
+    assert(str_eq(fs_mime_from_ext(".xyz"), "application/octet-stream"))
+}

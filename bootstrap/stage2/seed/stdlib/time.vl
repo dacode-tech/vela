@@ -1,0 +1,426 @@
+// stdlib/time.vl -- Duration and time formatting for Vela standard library
+// Implements DEC-116. Provides Duration creation, arithmetic, formatting,
+// timestamp conversion, and calendar utilities. All operations use i64
+// since velac1 operates on 64-bit integers. velac1 subset: no !, no as,
+// str_eq(). ASCII only.
+
+use types { str_eq }
+fn println(s: string) void
+
+// ---------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------
+
+pub struct Duration {
+    ns: i64
+}
+
+// ---------------------------------------------------------------------------
+// Duration constructors
+// ---------------------------------------------------------------------------
+
+pub fn time_duration_from_ns(ns: i64) Duration {
+    return Duration{ ns: ns }
+}
+
+pub fn time_duration_from_us(us: i64) Duration {
+    return Duration{ ns: us * 1000 }
+}
+
+pub fn time_duration_from_ms(ms: i64) Duration {
+    return Duration{ ns: ms * 1000000 }
+}
+
+pub fn time_duration_from_secs(s: i64) Duration {
+    return Duration{ ns: s * 1000000000 }
+}
+
+// ---------------------------------------------------------------------------
+// Duration accessors
+// ---------------------------------------------------------------------------
+
+pub fn time_duration_to_ns(d: &Duration) i64 {
+    return d.ns
+}
+
+pub fn time_duration_to_ms(d: &Duration) i64 {
+    return d.ns / 1000000
+}
+
+pub fn time_duration_to_secs(d: &Duration) i64 {
+    return d.ns / 1000000000
+}
+
+// ---------------------------------------------------------------------------
+// Duration arithmetic
+// ---------------------------------------------------------------------------
+
+pub fn time_duration_add(a: &Duration, b: &Duration) Duration {
+    return Duration{ ns: a.ns + b.ns }
+}
+
+pub fn time_duration_is_zero(d: &Duration) bool {
+    return d.ns == 0
+}
+
+// ---------------------------------------------------------------------------
+// Number-to-string helpers (internal)
+// ---------------------------------------------------------------------------
+
+fn time_i64_to_string(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    var negative = false
+    if n < 0 {
+        negative = true
+        n = 0 - n
+    }
+    var result = ""
+    for n > 0 {
+        const digit = n % 10
+        const ch = "0123456789"
+        const d_str = ch.slice(digit, digit + 1)
+        result = "{d_str}{result}"
+        n = n / 10
+    }
+    if negative {
+        result = "-{result}"
+    }
+    return result
+}
+
+fn time_pad2(val: i64) string {
+    if val < 0 { return "00" }
+    if val < 10 {
+        return "0{val}"
+    }
+    return time_i64_to_string(val)
+}
+
+fn time_pad4(val: i64) string {
+    if val < 10 {
+        return "000{val}"
+    }
+    if val < 100 {
+        return "00{val}"
+    }
+    if val < 1000 {
+        return "0{val}"
+    }
+    return time_i64_to_string(val)
+}
+
+// ---------------------------------------------------------------------------
+// Duration formatting
+// ---------------------------------------------------------------------------
+
+pub fn time_duration_format(d: &Duration) string {
+    if d.ns == 0 {
+        return "0ns"
+    }
+    var ns_val = d.ns
+    if ns_val < 0 {
+        ns_val = 0 - ns_val
+    }
+    var prefix = ""
+    if d.ns < 0 {
+        prefix = "-"
+    }
+    // Seconds range: >= 1_000_000_000 ns
+    if ns_val >= 1000000000 {
+        const whole = ns_val / 1000000000
+        const frac_ns = ns_val % 1000000000
+        const frac_ms = frac_ns / 1000000
+        if frac_ms == 0 {
+            const ws = time_i64_to_string(whole)
+            return "{prefix}{ws}s"
+        }
+        // Show tenths if clean
+        const tenths = frac_ms / 100
+        const tenths_rem = frac_ms % 100
+        if tenths_rem == 0 {
+            const ws = time_i64_to_string(whole)
+            const ts = time_i64_to_string(tenths)
+            return "{prefix}{ws}.{ts}s"
+        }
+        // Show hundredths if clean
+        const hundredths = frac_ms / 10
+        const hundredths_rem = frac_ms % 10
+        if hundredths_rem == 0 {
+            const ws = time_i64_to_string(whole)
+            const hs = time_pad2(hundredths)
+            return "{prefix}{ws}.{hs}s"
+        }
+        // Show full millisecond fraction
+        const ws = time_i64_to_string(whole)
+        const fs = time_i64_to_string(frac_ms)
+        // Pad frac_ms to 3 digits
+        if frac_ms < 10 {
+            return "{prefix}{ws}.00{fs}s"
+        }
+        if frac_ms < 100 {
+            return "{prefix}{ws}.0{fs}s"
+        }
+        return "{prefix}{ws}.{fs}s"
+    }
+    // Millisecond range: >= 1_000_000 ns
+    if ns_val >= 1000000 {
+        const whole = ns_val / 1000000
+        const frac_us = (ns_val % 1000000) / 1000
+        if frac_us == 0 {
+            const ws = time_i64_to_string(whole)
+            return "{prefix}{ws}ms"
+        }
+        const ws = time_i64_to_string(whole)
+        const tenths = frac_us / 100
+        const tenths_rem = frac_us % 100
+        if tenths_rem == 0 {
+            const ts = time_i64_to_string(tenths)
+            return "{prefix}{ws}.{ts}ms"
+        }
+        const fs = time_i64_to_string(frac_us)
+        if frac_us < 10 {
+            return "{prefix}{ws}.00{fs}ms"
+        }
+        if frac_us < 100 {
+            return "{prefix}{ws}.0{fs}ms"
+        }
+        return "{prefix}{ws}.{fs}ms"
+    }
+    // Microsecond range: >= 1000 ns
+    if ns_val >= 1000 {
+        const whole = ns_val / 1000
+        const frac = ns_val % 1000
+        if frac == 0 {
+            const ws = time_i64_to_string(whole)
+            return "{prefix}{ws}us"
+        }
+        const ws = time_i64_to_string(whole)
+        const fs = time_i64_to_string(frac)
+        if frac < 10 {
+            return "{prefix}{ws}.00{fs}us"
+        }
+        if frac < 100 {
+            return "{prefix}{ws}.0{fs}us"
+        }
+        return "{prefix}{ws}.{fs}us"
+    }
+    // Plain nanoseconds
+    const ns_str = time_i64_to_string(ns_val)
+    return "{prefix}{ns_str}ns"
+}
+
+// ---------------------------------------------------------------------------
+// Calendar utilities
+// ---------------------------------------------------------------------------
+
+pub fn time_is_leap_year(year: i64) bool {
+    if year % 4 != 0 {
+        return false
+    }
+    if year % 100 != 0 {
+        return true
+    }
+    if year % 400 == 0 {
+        return true
+    }
+    return false
+}
+
+pub fn time_days_in_month(month: i64, year: i64) i64 {
+    if month == 1 { return 31 }
+    if month == 2 {
+        if time_is_leap_year(year) {
+            return 29
+        }
+        return 28
+    }
+    if month == 3 { return 31 }
+    if month == 4 { return 30 }
+    if month == 5 { return 31 }
+    if month == 6 { return 30 }
+    if month == 7 { return 31 }
+    if month == 8 { return 31 }
+    if month == 9 { return 30 }
+    if month == 10 { return 31 }
+    if month == 11 { return 30 }
+    if month == 12 { return 31 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Timestamp formatting
+// ---------------------------------------------------------------------------
+
+pub fn time_format_timestamp(secs: i64) string {
+    // Convert epoch seconds to YYYY-MM-DD HH:MM:SS
+    // Only handles positive timestamps (post-epoch)
+    if secs < 0 {
+        return "1970-01-01 00:00:00"
+    }
+    const secs_per_day: i64 = 86400
+    const secs_per_hour: i64 = 3600
+    const secs_per_min: i64 = 60
+
+    var remaining = secs
+    const total_days = remaining / secs_per_day
+    remaining = remaining % secs_per_day
+
+    const hour = remaining / secs_per_hour
+    remaining = remaining % secs_per_hour
+    const minute = remaining / secs_per_min
+    const second = remaining % secs_per_min
+
+    // Compute year and day-of-year from total_days
+    var year: i64 = 1970
+    var days_left = total_days
+    for days_left > 0 {
+        var days_in_year: i64 = 365
+        if time_is_leap_year(year) {
+            days_in_year = 366
+        }
+        if days_left < days_in_year {
+            // Remaining days are within this year
+            // Break out of loop by zeroing the condition
+            // Use a flag approach since we need to break
+            var done = true
+            if done {
+                // Compute month and day from days_left
+                var month: i64 = 1
+                var day_rem = days_left
+                for month <= 12 {
+                    const dim = time_days_in_month(month, year)
+                    if day_rem < dim {
+                        const day = day_rem + 1
+                        const ys = time_pad4(year)
+                        const ms = time_pad2(month)
+                        const ds = time_pad2(day)
+                        const hs = time_pad2(hour)
+                        const mins = time_pad2(minute)
+                        const ss = time_pad2(second)
+                        return "{ys}-{ms}-{ds} {hs}:{mins}:{ss}"
+                    }
+                    day_rem = day_rem - dim
+                    month = month + 1
+                }
+                // Shouldn't reach here, but handle gracefully
+                const ys = time_pad4(year)
+                const hs = time_pad2(hour)
+                const mins = time_pad2(minute)
+                const ss = time_pad2(second)
+                return "{ys}-12-31 {hs}:{mins}:{ss}"
+            }
+        }
+        days_left = days_left - days_in_year
+        year = year + 1
+    }
+
+    // days_left == 0 means Jan 1 of current year
+    const ys = time_pad4(year)
+    const hs = time_pad2(hour)
+    const mins = time_pad2(minute)
+    const ss = time_pad2(second)
+    return "{ys}-01-01 {hs}:{mins}:{ss}"
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+test "time_duration_from_ns creates correct duration" {
+    const d = time_duration_from_ns(42)
+    assert_eq(time_duration_to_ns(&d), 42)
+    const d2 = time_duration_from_ns(0)
+    assert_eq(time_duration_to_ns(&d2), 0)
+    const neg: i64 = 0 - 100
+    const d3 = time_duration_from_ns(neg)
+    assert_eq(time_duration_to_ns(&d3), neg)
+}
+
+test "time_duration_from_us converts correctly" {
+    const d = time_duration_from_us(5)
+    assert_eq(time_duration_to_ns(&d), 5000)
+    const d2 = time_duration_from_us(1)
+    assert_eq(time_duration_to_ns(&d2), 1000)
+}
+
+test "time_duration_from_ms converts correctly" {
+    const d = time_duration_from_ms(250)
+    assert_eq(time_duration_to_ns(&d), 250000000)
+    assert_eq(time_duration_to_ms(&d), 250)
+}
+
+test "time_duration_from_secs converts correctly" {
+    const d = time_duration_from_secs(3)
+    assert_eq(time_duration_to_ns(&d), 3000000000)
+    assert_eq(time_duration_to_secs(&d), 3)
+    assert_eq(time_duration_to_ms(&d), 3000)
+}
+
+test "time_duration_add sums two durations" {
+    const a = time_duration_from_ms(100)
+    const b = time_duration_from_ms(250)
+    const c = time_duration_add(&a, &b)
+    assert_eq(time_duration_to_ms(&c), 350)
+    const z = time_duration_from_ns(0)
+    const d = time_duration_add(&a, &z)
+    assert_eq(time_duration_to_ms(&d), 100)
+}
+
+test "time_duration_is_zero checks zero" {
+    const z = time_duration_from_ns(0)
+    assert(time_duration_is_zero(&z))
+    const nz = time_duration_from_ns(1)
+    assert(time_duration_is_zero(&nz) == false)
+}
+
+test "time_duration_format displays human readable" {
+    const d1 = time_duration_from_ns(500)
+    assert(str_eq(time_duration_format(&d1), "500ns"))
+    const d2 = time_duration_from_us(100)
+    assert(str_eq(time_duration_format(&d2), "100us"))
+    const d3 = time_duration_from_ms(250)
+    assert(str_eq(time_duration_format(&d3), "250ms"))
+    const d4 = time_duration_from_secs(2)
+    assert(str_eq(time_duration_format(&d4), "2s"))
+    const d5 = time_duration_from_ns(1500000000)
+    assert(str_eq(time_duration_format(&d5), "1.5s"))
+    const d6 = time_duration_from_ns(0)
+    assert(str_eq(time_duration_format(&d6), "0ns"))
+}
+
+test "time_is_leap_year identifies leap years" {
+    assert(time_is_leap_year(2000))
+    assert(time_is_leap_year(2024))
+    assert(time_is_leap_year(1900) == false)
+    assert(time_is_leap_year(2023) == false)
+    assert(time_is_leap_year(2100) == false)
+    assert(time_is_leap_year(1600))
+    assert(time_is_leap_year(2004))
+}
+
+test "time_days_in_month returns correct days" {
+    assert_eq(time_days_in_month(1, 2024), 31)
+    assert_eq(time_days_in_month(2, 2024), 29)
+    assert_eq(time_days_in_month(2, 2023), 28)
+    assert_eq(time_days_in_month(4, 2024), 30)
+    assert_eq(time_days_in_month(7, 2024), 31)
+    assert_eq(time_days_in_month(12, 2024), 31)
+    assert_eq(time_days_in_month(13, 2024), 0)
+}
+
+test "time_format_timestamp epoch zero" {
+    assert(str_eq(time_format_timestamp(0), "1970-01-01 00:00:00"))
+}
+
+test "time_format_timestamp known date" {
+    // 2024-01-01 00:00:00 UTC = 1704067200
+    assert(str_eq(time_format_timestamp(1704067200), "2024-01-01 00:00:00"))
+}
+
+test "time_format_timestamp with time component" {
+    // 1970-01-01 01:00:00 = 3600 seconds
+    assert(str_eq(time_format_timestamp(3600), "1970-01-01 01:00:00"))
+    // 1970-01-02 00:00:00 = 86400 seconds
+    assert(str_eq(time_format_timestamp(86400), "1970-01-02 00:00:00"))
+}

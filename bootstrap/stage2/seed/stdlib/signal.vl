@@ -1,0 +1,388 @@
+// stdlib/signal.vl -- Signal definitions and mask operations
+// Implements DEC-116. Provides POSIX signal name/number mapping, default
+// action classification, and bitmask-based signal set operations. All
+// signal numbers follow POSIX/macOS conventions. velac1 subset: no !, no as,
+// str_eq(). ASCII only.
+
+use types { str_eq }
+fn println(s: string) void
+
+// ---------------------------------------------------------------------------
+// Signal name and number mapping
+// ---------------------------------------------------------------------------
+
+pub fn sig_name(num: i64) string {
+    // macOS/Darwin signal numbers
+    if num == 1 { return "SIGHUP" }
+    if num == 2 { return "SIGINT" }
+    if num == 3 { return "SIGQUIT" }
+    if num == 4 { return "SIGILL" }
+    if num == 5 { return "SIGTRAP" }
+    if num == 6 { return "SIGABRT" }
+    if num == 7 { return "SIGEMT" }
+    if num == 8 { return "SIGFPE" }
+    if num == 9 { return "SIGKILL" }
+    if num == 10 { return "SIGBUS" }
+    if num == 11 { return "SIGSEGV" }
+    if num == 12 { return "SIGSYS" }
+    if num == 13 { return "SIGPIPE" }
+    if num == 14 { return "SIGALRM" }
+    if num == 15 { return "SIGTERM" }
+    if num == 16 { return "SIGURG" }
+    if num == 17 { return "SIGSTOP" }
+    if num == 18 { return "SIGTSTP" }
+    if num == 19 { return "SIGCONT" }
+    if num == 20 { return "SIGCHLD" }
+    if num == 21 { return "SIGTTIN" }
+    if num == 22 { return "SIGTTOU" }
+    if num == 23 { return "SIGIO" }
+    if num == 24 { return "SIGXCPU" }
+    if num == 25 { return "SIGXFSZ" }
+    if num == 26 { return "SIGVTALRM" }
+    if num == 27 { return "SIGPROF" }
+    if num == 28 { return "SIGWINCH" }
+    if num == 29 { return "SIGINFO" }
+    if num == 30 { return "SIGUSR1" }
+    if num == 31 { return "SIGUSR2" }
+    return "unknown"
+}
+
+pub fn sig_number(name: string) i64 {
+    // macOS/Darwin signal numbers
+    if str_eq(name, "SIGHUP") { return 1 }
+    if str_eq(name, "SIGINT") { return 2 }
+    if str_eq(name, "SIGQUIT") { return 3 }
+    if str_eq(name, "SIGILL") { return 4 }
+    if str_eq(name, "SIGTRAP") { return 5 }
+    if str_eq(name, "SIGABRT") { return 6 }
+    if str_eq(name, "SIGEMT") { return 7 }
+    if str_eq(name, "SIGFPE") { return 8 }
+    if str_eq(name, "SIGKILL") { return 9 }
+    if str_eq(name, "SIGBUS") { return 10 }
+    if str_eq(name, "SIGSEGV") { return 11 }
+    if str_eq(name, "SIGSYS") { return 12 }
+    if str_eq(name, "SIGPIPE") { return 13 }
+    if str_eq(name, "SIGALRM") { return 14 }
+    if str_eq(name, "SIGTERM") { return 15 }
+    if str_eq(name, "SIGURG") { return 16 }
+    if str_eq(name, "SIGSTOP") { return 17 }
+    if str_eq(name, "SIGTSTP") { return 18 }
+    if str_eq(name, "SIGCONT") { return 19 }
+    if str_eq(name, "SIGCHLD") { return 20 }
+    if str_eq(name, "SIGTTIN") { return 21 }
+    if str_eq(name, "SIGTTOU") { return 22 }
+    if str_eq(name, "SIGIO") { return 23 }
+    if str_eq(name, "SIGXCPU") { return 24 }
+    if str_eq(name, "SIGXFSZ") { return 25 }
+    if str_eq(name, "SIGVTALRM") { return 26 }
+    if str_eq(name, "SIGPROF") { return 27 }
+    if str_eq(name, "SIGWINCH") { return 28 }
+    if str_eq(name, "SIGINFO") { return 29 }
+    if str_eq(name, "SIGUSR1") { return 30 }
+    if str_eq(name, "SIGUSR2") { return 31 }
+    return 0 - 1
+}
+
+// ---------------------------------------------------------------------------
+// Signal classification
+// ---------------------------------------------------------------------------
+
+pub fn sig_is_fatal(num: i64) bool {
+    // Signals that terminate the process by default (macOS numbers)
+    if num == 1 { return true }
+    if num == 2 { return true }
+    if num == 3 { return true }
+    if num == 4 { return true }
+    if num == 5 { return true }
+    if num == 6 { return true }
+    if num == 7 { return true }
+    if num == 8 { return true }
+    if num == 9 { return true }
+    if num == 10 { return true }
+    if num == 11 { return true }
+    if num == 12 { return true }
+    if num == 13 { return true }
+    if num == 14 { return true }
+    if num == 15 { return true }
+    if num == 24 { return true }
+    if num == 25 { return true }
+    if num == 30 { return true }
+    if num == 31 { return true }
+    return false
+}
+
+pub fn sig_is_catchable(num: i64) bool {
+    // SIGKILL (9) and SIGSTOP (17) cannot be caught (macOS)
+    if num == 9 { return false }
+    if num == 17 { return false }
+    // Valid signal range: 1-31
+    if num < 1 { return false }
+    if num > 31 { return false }
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// Signal descriptions
+// ---------------------------------------------------------------------------
+
+pub fn sig_describe(num: i64) string {
+    // macOS/Darwin signal descriptions
+    if num == 1 { return "Hangup detected on controlling terminal" }
+    if num == 2 { return "Interrupt from keyboard" }
+    if num == 3 { return "Quit from keyboard" }
+    if num == 4 { return "Illegal instruction" }
+    if num == 5 { return "Trace/breakpoint trap" }
+    if num == 6 { return "Abort signal" }
+    if num == 7 { return "EMT instruction" }
+    if num == 8 { return "Floating-point exception" }
+    if num == 9 { return "Kill signal (cannot be caught)" }
+    if num == 10 { return "Bus error (bad memory access)" }
+    if num == 11 { return "Segmentation fault (invalid memory reference)" }
+    if num == 12 { return "Bad system call" }
+    if num == 13 { return "Broken pipe" }
+    if num == 14 { return "Alarm clock" }
+    if num == 15 { return "Termination signal" }
+    if num == 16 { return "Urgent condition on socket" }
+    if num == 17 { return "Stop process (cannot be caught)" }
+    if num == 18 { return "Stop typed at terminal" }
+    if num == 19 { return "Continue if stopped" }
+    if num == 20 { return "Child stopped or terminated" }
+    if num == 21 { return "Terminal input for background process" }
+    if num == 22 { return "Terminal output for background process" }
+    if num == 23 { return "I/O now possible" }
+    if num == 24 { return "CPU time limit exceeded" }
+    if num == 25 { return "File size limit exceeded" }
+    if num == 26 { return "Virtual alarm clock" }
+    if num == 27 { return "Profiling timer expired" }
+    if num == 28 { return "Window size change" }
+    if num == 29 { return "Status request from keyboard" }
+    if num == 30 { return "User-defined signal 1" }
+    if num == 31 { return "User-defined signal 2" }
+    return "Unknown signal"
+}
+
+// ---------------------------------------------------------------------------
+// Default actions
+// ---------------------------------------------------------------------------
+
+pub fn sig_default_action(num: i64) string {
+    // Core dump signals (macOS)
+    if num == 3 { return "core" }
+    if num == 4 { return "core" }
+    if num == 5 { return "core" }
+    if num == 6 { return "core" }
+    if num == 7 { return "core" }
+    if num == 8 { return "core" }
+    if num == 10 { return "core" }
+    if num == 11 { return "core" }
+    if num == 12 { return "core" }
+    if num == 24 { return "core" }
+    if num == 25 { return "core" }
+    // Stop signals (macOS)
+    if num == 17 { return "stop" }
+    if num == 18 { return "stop" }
+    if num == 21 { return "stop" }
+    if num == 22 { return "stop" }
+    // Ignore signals (macOS)
+    if num == 19 { return "ignore" }
+    if num == 20 { return "ignore" }
+    if num == 16 { return "ignore" }
+    if num == 28 { return "ignore" }
+    // Terminate signals (macOS)
+    if num == 1 { return "terminate" }
+    if num == 2 { return "terminate" }
+    if num == 9 { return "terminate" }
+    if num == 13 { return "terminate" }
+    if num == 14 { return "terminate" }
+    if num == 15 { return "terminate" }
+    if num == 23 { return "terminate" }
+    if num == 26 { return "terminate" }
+    if num == 27 { return "terminate" }
+    if num == 29 { return "terminate" }
+    if num == 30 { return "terminate" }
+    if num == 31 { return "terminate" }
+    return "unknown"
+}
+
+// ---------------------------------------------------------------------------
+// Signal mask operations (bitmask-based)
+// ---------------------------------------------------------------------------
+
+pub fn sig_mask_create() i64 {
+    return 0
+}
+
+pub fn sig_mask_add(mask: i64, sig: i64) i64 {
+    if sig < 1 { return mask }
+    if sig > 63 { return mask }
+    // Set bit at position (sig - 1)
+    const bit = 1 << (sig - 1)
+    return mask | bit
+}
+
+pub fn sig_mask_has(mask: i64, sig: i64) bool {
+    if sig < 1 { return false }
+    if sig > 63 { return false }
+    const bit = 1 << (sig - 1)
+    const result = mask & bit
+    if result != 0 {
+        return true
+    }
+    return false
+}
+
+pub fn sig_mask_remove(mask: i64, sig: i64) i64 {
+    if sig < 1 { return mask }
+    if sig > 63 { return mask }
+    const bit = 1 << (sig - 1)
+    // Invert the bit using XOR with all-ones if set
+    if sig_mask_has(mask, sig) {
+        return mask ^ bit
+    }
+    return mask
+}
+
+pub fn sig_mask_count(mask: i64) i64 {
+    // Count set bits (population count)
+    var count: i64 = 0
+    var val = mask
+    // Handle negative values (sign bit)
+    if val < 0 {
+        count = 1
+        // Clear the sign bit: val = val & MAX_I64
+        val = val & 9223372036854775807
+    }
+    for val > 0 {
+        if val & 1 == 1 {
+            count = count + 1
+        }
+        val = val >> 1
+    }
+    return count
+}
+
+pub fn sig_mask_union(a: i64, b: i64) i64 {
+    return a | b
+}
+
+pub fn sig_mask_intersect(a: i64, b: i64) i64 {
+    return a & b
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+test "sig_name returns correct signal names" {
+    assert(str_eq(sig_name(1), "SIGHUP"))
+    assert(str_eq(sig_name(2), "SIGINT"))
+    assert(str_eq(sig_name(9), "SIGKILL"))
+    assert(str_eq(sig_name(11), "SIGSEGV"))
+    assert(str_eq(sig_name(15), "SIGTERM"))
+    assert(str_eq(sig_name(19), "SIGCONT"))
+    assert(str_eq(sig_name(17), "SIGSTOP"))
+    assert(str_eq(sig_name(99), "unknown"))
+}
+
+test "sig_number returns correct signal numbers" {
+    assert_eq(sig_number("SIGHUP"), 1)
+    assert_eq(sig_number("SIGINT"), 2)
+    assert_eq(sig_number("SIGKILL"), 9)
+    assert_eq(sig_number("SIGSEGV"), 11)
+    assert_eq(sig_number("SIGTERM"), 15)
+    assert_eq(sig_number("NOSIG"), 0 - 1)
+}
+
+test "sig_name and sig_number are inverse" {
+    assert_eq(sig_number(sig_name(1)), 1)
+    assert_eq(sig_number(sig_name(9)), 9)
+    assert_eq(sig_number(sig_name(15)), 15)
+    assert(str_eq(sig_name(sig_number("SIGINT")), "SIGINT"))
+    assert(str_eq(sig_name(sig_number("SIGKILL")), "SIGKILL"))
+}
+
+test "sig_is_fatal identifies fatal signals" {
+    assert(sig_is_fatal(2))
+    assert(sig_is_fatal(9))
+    assert(sig_is_fatal(11))
+    assert(sig_is_fatal(15))
+    // macOS: SIGSTOP=17 is stop, SIGTSTP=18 is stop, SIGCHLD=20 is ignore
+    assert(sig_is_fatal(17) == false)
+    assert(sig_is_fatal(19) == false)
+    assert(sig_is_fatal(28) == false)
+    assert(sig_is_fatal(0) == false)
+}
+
+test "sig_is_catchable identifies uncatchable signals" {
+    // macOS: SIGSTOP=17 is uncatchable
+    assert(sig_is_catchable(9) == false)
+    assert(sig_is_catchable(17) == false)
+    assert(sig_is_catchable(2))
+    assert(sig_is_catchable(15))
+    assert(sig_is_catchable(11))
+    assert(sig_is_catchable(0) == false)
+    assert(sig_is_catchable(32) == false)
+}
+
+test "sig_describe returns descriptions" {
+    assert(str_eq(sig_describe(2), "Interrupt from keyboard"))
+    assert(str_eq(sig_describe(9), "Kill signal (cannot be caught)"))
+    assert(str_eq(sig_describe(11), "Segmentation fault (invalid memory reference)"))
+    assert(str_eq(sig_describe(15), "Termination signal"))
+    assert(str_eq(sig_describe(99), "Unknown signal"))
+}
+
+test "sig_default_action classifies actions" {
+    assert(str_eq(sig_default_action(9), "terminate"))
+    assert(str_eq(sig_default_action(15), "terminate"))
+    assert(str_eq(sig_default_action(6), "core"))
+    assert(str_eq(sig_default_action(11), "core"))
+    // macOS: SIGSTOP=17 is stop, SIGTSTP=18 is stop, SIGCONT=19 is ignore, SIGCHLD=20 is ignore
+    assert(str_eq(sig_default_action(17), "stop"))
+    assert(str_eq(sig_default_action(18), "stop"))
+    assert(str_eq(sig_default_action(19), "ignore"))
+    assert(str_eq(sig_default_action(28), "ignore"))
+}
+
+test "sig_mask basic operations" {
+    var m = sig_mask_create()
+    assert_eq(m, 0)
+    assert_eq(sig_mask_count(m), 0)
+    m = sig_mask_add(m, 2)
+    assert(sig_mask_has(m, 2))
+    assert(sig_mask_has(m, 3) == false)
+    assert_eq(sig_mask_count(m), 1)
+    m = sig_mask_add(m, 9)
+    assert(sig_mask_has(m, 9))
+    assert_eq(sig_mask_count(m), 2)
+}
+
+test "sig_mask_remove clears signal" {
+    var m = sig_mask_create()
+    m = sig_mask_add(m, 2)
+    m = sig_mask_add(m, 15)
+    assert_eq(sig_mask_count(m), 2)
+    m = sig_mask_remove(m, 2)
+    assert(sig_mask_has(m, 2) == false)
+    assert(sig_mask_has(m, 15))
+    assert_eq(sig_mask_count(m), 1)
+}
+
+test "sig_mask_union and sig_mask_intersect" {
+    var a = sig_mask_create()
+    a = sig_mask_add(a, 2)
+    a = sig_mask_add(a, 9)
+    var b = sig_mask_create()
+    b = sig_mask_add(b, 9)
+    b = sig_mask_add(b, 15)
+    const u = sig_mask_union(a, b)
+    assert(sig_mask_has(u, 2))
+    assert(sig_mask_has(u, 9))
+    assert(sig_mask_has(u, 15))
+    assert_eq(sig_mask_count(u), 3)
+    const inter = sig_mask_intersect(a, b)
+    assert(sig_mask_has(inter, 9))
+    assert(sig_mask_has(inter, 2) == false)
+    assert(sig_mask_has(inter, 15) == false)
+    assert_eq(sig_mask_count(inter), 1)
+}

@@ -1,0 +1,527 @@
+// runtime/platform/profile.vl -- Runtime Profile Selection (DEC-052).
+// Maps compilation targets to unified runtime profiles combining allocator,
+// executor, I/O backend, and panic strategy configuration.
+// velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
+// TODO: alloc.vl needs arm_bare/riscv32_bare/riscv64_bare allocator profiles
+
+use types { str_eq }
+pub enum RuntimeProfile {
+    ProfileOS
+    ProfileBareMetal
+    ProfileWasm
+    ProfileRTOS
+}
+pub enum PlatformKind {
+    PlatformLinux
+    PlatformDarwin
+    PlatformWindows
+    PlatformBareArm
+    PlatformBareRiscv
+    PlatformBareAvr
+    PlatformWasmBrowser
+    PlatformWasmWasi
+    PlatformRTOSZephyr
+    PlatformRTOSFreeRTOS
+}
+pub enum IOBackend {
+    IOSyscall
+    IOLibC
+    IONone
+    IOWasiPreview
+    IOBrowserFetch
+}
+pub enum ProfilePanicMode {
+    PanicUnwind
+    PanicAbort
+    PanicTrap
+    PanicHalt
+    PanicReset
+}
+
+pub struct PlatformCapabilities {
+    has_mmu: bool
+    has_threads: bool
+    has_filesystem: bool
+    has_networking: bool
+    has_heap: bool
+    has_timer: bool
+    has_floating_point: bool
+    has_atomics: bool
+    word_size: i64
+    max_memory: i64
+    stack_size: i64
+}
+pub struct RuntimeProfileConfig {
+    profile: RuntimeProfile
+    platform: PlatformKind
+    capabilities: PlatformCapabilities
+    io_backend: IOBackend
+    panic_strategy: ProfilePanicMode
+    alloc_layer_zero: i64
+    executor_kind: i64
+    debug_mode: bool
+    enable_stack_canary: bool
+    enable_bounds_check: bool
+}
+
+pub fn new_platform_capabilities() PlatformCapabilities {
+    return PlatformCapabilities{
+        has_mmu: false,
+        has_threads: false,
+        has_filesystem: false,
+        has_networking: false,
+        has_heap: false,
+        has_timer: false,
+        has_floating_point: false,
+        has_atomics: false,
+        word_size: 64,
+        max_memory: 0,
+        stack_size: 0,
+    }
+}
+fn apply_os_caps(caps: &mut PlatformCapabilities, stack_sz: i64) void {
+    caps.has_mmu = true
+    caps.has_threads = true
+    caps.has_filesystem = true
+    caps.has_networking = true
+    caps.has_heap = true
+    caps.has_timer = true
+    caps.has_floating_point = true
+    caps.has_atomics = true
+    caps.word_size = 64
+    caps.stack_size = stack_sz
+}
+fn apply_bare_caps(caps: &mut PlatformCapabilities, wsz: i64, max_mem: i64, stk: i64, fp: bool, atom: bool) void {
+    caps.has_heap = true
+    caps.has_timer = true
+    caps.has_floating_point = fp
+    caps.has_atomics = atom
+    caps.word_size = wsz
+    caps.max_memory = max_mem
+    caps.stack_size = stk
+}
+fn apply_wasm_caps(caps: &mut PlatformCapabilities) void {
+    caps.has_heap = true
+    caps.has_timer = true
+    caps.has_floating_point = true
+    caps.word_size = 32
+    caps.max_memory = 268435456
+    caps.stack_size = 65536
+}
+fn apply_rtos_caps(caps: &mut PlatformCapabilities, max_mem: i64, stk: i64) void {
+    caps.has_threads = true
+    caps.has_heap = true
+    caps.has_timer = true
+    caps.has_floating_point = true
+    caps.has_atomics = true
+    caps.word_size = 32
+    caps.max_memory = max_mem
+    caps.stack_size = stk
+}
+
+pub fn capabilities_for_platform(name: string) PlatformCapabilities {
+    var caps = new_platform_capabilities()
+    if str_eq(name, "linux") {
+        apply_os_caps(&mut caps, 8388608)
+        return caps
+    }
+    if str_eq(name, "darwin") {
+        apply_os_caps(&mut caps, 8388608)
+        return caps
+    }
+    if str_eq(name, "windows") {
+        apply_os_caps(&mut caps, 1048576)
+        return caps
+    }
+    if str_eq(name, "arm_bare") {
+        apply_bare_caps(&mut caps, 32, 262144, 4096, true, true)
+        return caps
+    }
+    if str_eq(name, "arm64_bare") {
+        apply_bare_caps(&mut caps, 64, 1048576, 8192, true, true)
+        return caps
+    }
+    if str_eq(name, "avr") {
+        caps.has_timer = true
+        caps.word_size = 8
+        caps.max_memory = 2048
+        caps.stack_size = 256
+        return caps
+    }
+    if str_eq(name, "riscv32_bare") {
+        apply_bare_caps(&mut caps, 32, 524288, 4096, true, true)
+        return caps
+    }
+    if str_eq(name, "riscv64_bare") {
+        apply_bare_caps(&mut caps, 64, 1048576, 8192, true, true)
+        return caps
+    }
+    if str_eq(name, "wasm_browser") {
+        apply_wasm_caps(&mut caps)
+        caps.has_networking = true
+        return caps
+    }
+    if str_eq(name, "wasm_wasi") {
+        apply_wasm_caps(&mut caps)
+        caps.has_filesystem = true
+        caps.stack_size = 131072
+        return caps
+    }
+    if str_eq(name, "zephyr_arm") {
+        apply_rtos_caps(&mut caps, 524288, 4096)
+        caps.has_networking = true
+        return caps
+    }
+    if str_eq(name, "freertos_arm") {
+        apply_rtos_caps(&mut caps, 262144, 2048)
+        return caps
+    }
+    return caps
+}
+
+pub fn new_runtime_profile_config() RuntimeProfileConfig {
+    const caps = capabilities_for_platform("linux")
+    return RuntimeProfileConfig{
+        profile: RuntimeProfile.ProfileOS,
+        platform: PlatformKind.PlatformLinux,
+        capabilities: caps,
+        io_backend: IOBackend.IOSyscall,
+        panic_strategy: ProfilePanicMode.PanicUnwind,
+        alloc_layer_zero: 0,
+        executor_kind: 0,
+        debug_mode: false,
+        enable_stack_canary: true,
+        enable_bounds_check: true,
+    }
+}
+
+fn apply_bare_profile(cfg: &mut RuntimeProfileConfig, plat: PlatformKind, cap_name: string, exec: i64) void {
+    cfg.profile = RuntimeProfile.ProfileBareMetal
+    cfg.platform = plat
+    cfg.capabilities = capabilities_for_platform(cap_name)
+    cfg.io_backend = IOBackend.IONone
+    cfg.panic_strategy = ProfilePanicMode.PanicHalt
+    cfg.alloc_layer_zero = 1
+    cfg.executor_kind = exec
+    cfg.enable_stack_canary = true
+}
+fn apply_wasm_profile(cfg: &mut RuntimeProfileConfig, plat: PlatformKind, cap_name: string, io: IOBackend, exec: i64) void {
+    cfg.profile = RuntimeProfile.ProfileWasm
+    cfg.platform = plat
+    cfg.capabilities = capabilities_for_platform(cap_name)
+    cfg.io_backend = io
+    cfg.panic_strategy = ProfilePanicMode.PanicTrap
+    cfg.alloc_layer_zero = 2
+    cfg.executor_kind = exec
+}
+fn apply_rtos_profile(cfg: &mut RuntimeProfileConfig, plat: PlatformKind, cap_name: string) void {
+    cfg.profile = RuntimeProfile.ProfileRTOS
+    cfg.platform = plat
+    cfg.capabilities = capabilities_for_platform(cap_name)
+    cfg.io_backend = IOBackend.IOLibC
+    cfg.panic_strategy = ProfilePanicMode.PanicHalt
+    cfg.alloc_layer_zero = 1
+    cfg.executor_kind = 3
+}
+
+pub fn profile_for_target(target_name: string) RuntimeProfileConfig {
+    var cfg = new_runtime_profile_config()
+    if str_eq(target_name, "linux_x86_64") { return cfg }
+    if str_eq(target_name, "linux_arm64") { return cfg }
+    if str_eq(target_name, "darwin_arm64") {
+        cfg.platform = PlatformKind.PlatformDarwin
+        cfg.capabilities = capabilities_for_platform("darwin")
+        return cfg
+    }
+    if str_eq(target_name, "darwin_x86_64") {
+        cfg.platform = PlatformKind.PlatformDarwin
+        cfg.capabilities = capabilities_for_platform("darwin")
+        return cfg
+    }
+    if str_eq(target_name, "arm_bare") {
+        apply_bare_profile(&mut cfg, PlatformKind.PlatformBareArm, "arm_bare", 3)
+        return cfg
+    }
+    if str_eq(target_name, "arm64_bare") {
+        apply_bare_profile(&mut cfg, PlatformKind.PlatformBareArm, "arm64_bare", 3)
+        return cfg
+    }
+    if str_eq(target_name, "avr") {
+        cfg.profile = RuntimeProfile.ProfileBareMetal
+        cfg.platform = PlatformKind.PlatformBareAvr
+        cfg.capabilities = capabilities_for_platform("avr")
+        cfg.io_backend = IOBackend.IONone
+        cfg.panic_strategy = ProfilePanicMode.PanicReset
+        cfg.alloc_layer_zero = 1
+        cfg.executor_kind = 4
+        cfg.enable_stack_canary = false
+        cfg.enable_bounds_check = false
+        return cfg
+    }
+    if str_eq(target_name, "riscv32_bare") {
+        apply_bare_profile(&mut cfg, PlatformKind.PlatformBareRiscv, "riscv32_bare", 3)
+        return cfg
+    }
+    if str_eq(target_name, "riscv64_bare") {
+        apply_bare_profile(&mut cfg, PlatformKind.PlatformBareRiscv, "riscv64_bare", 3)
+        return cfg
+    }
+    if str_eq(target_name, "wasm_browser") {
+        apply_wasm_profile(&mut cfg, PlatformKind.PlatformWasmBrowser, "wasm_browser", IOBackend.IOBrowserFetch, 2)
+        return cfg
+    }
+    if str_eq(target_name, "wasm_wasi") {
+        apply_wasm_profile(&mut cfg, PlatformKind.PlatformWasmWasi, "wasm_wasi", IOBackend.IOWasiPreview, 2)
+        return cfg
+    }
+    if str_eq(target_name, "zephyr_arm") {
+        apply_rtos_profile(&mut cfg, PlatformKind.PlatformRTOSZephyr, "zephyr_arm")
+        return cfg
+    }
+    if str_eq(target_name, "freertos_arm") {
+        apply_rtos_profile(&mut cfg, PlatformKind.PlatformRTOSFreeRTOS, "freertos_arm")
+        return cfg
+    }
+    cfg.capabilities.max_memory = -1
+    return cfg
+}
+
+pub fn validate_profile(config: RuntimeProfileConfig) string {
+    if config.capabilities.max_memory < 0 {
+        return "unknown target: no matching profile"
+    }
+    if config.capabilities.has_threads {
+        const pn = profile_name(config.profile)
+        if str_eq(pn, "Bare-Metal") {
+            return "bare-metal profile must not have threading capability"
+        }
+    }
+    const pn2 = profile_name(config.profile)
+    if str_eq(pn2, "WASM") {
+        if (config.alloc_layer_zero == 2) == false {
+            return "wasm profile requires memory.grow allocator (alloc_layer_zero = 2)"
+        }
+    }
+    const plat = platform_name(config.platform)
+    if str_eq(plat, "AVR Bare-Metal") {
+        if config.capabilities.has_floating_point {
+            return "warning: avr target with floating point may be slow"
+        }
+    }
+    if config.capabilities.has_heap == false {
+        if config.alloc_layer_zero == 0 {
+            return "no heap capability but mmap allocator selected"
+        }
+    }
+    return ""
+}
+
+pub fn profile_name(profile: RuntimeProfile) string {
+    match profile {
+        RuntimeProfile.ProfileOS => { return "OS" }
+        RuntimeProfile.ProfileBareMetal => { return "Bare-Metal" }
+        RuntimeProfile.ProfileWasm => { return "WASM" }
+        RuntimeProfile.ProfileRTOS => { return "RTOS" }
+    }
+}
+pub fn platform_name(kind: PlatformKind) string {
+    match kind {
+        PlatformKind.PlatformLinux => { return "Linux" }
+        PlatformKind.PlatformDarwin => { return "Darwin" }
+        PlatformKind.PlatformWindows => { return "Windows" }
+        PlatformKind.PlatformBareArm => { return "ARM Bare-Metal" }
+        PlatformKind.PlatformBareRiscv => { return "RISC-V Bare-Metal" }
+        PlatformKind.PlatformBareAvr => { return "AVR Bare-Metal" }
+        PlatformKind.PlatformWasmBrowser => { return "WASM Browser" }
+        PlatformKind.PlatformWasmWasi => { return "WASM WASI" }
+        PlatformKind.PlatformRTOSZephyr => { return "Zephyr RTOS" }
+        PlatformKind.PlatformRTOSFreeRTOS => { return "FreeRTOS" }
+    }
+}
+pub fn io_backend_name(backend: IOBackend) string {
+    match backend {
+        IOBackend.IOSyscall => { return "Syscall" }
+        IOBackend.IOLibC => { return "LibC" }
+        IOBackend.IONone => { return "None" }
+        IOBackend.IOWasiPreview => { return "WASI Preview" }
+        IOBackend.IOBrowserFetch => { return "Browser Fetch" }
+    }
+}
+pub fn panic_strategy_name(strategy: ProfilePanicMode) string {
+    match strategy {
+        ProfilePanicMode.PanicUnwind => { return "Unwind" }
+        ProfilePanicMode.PanicAbort => { return "Abort" }
+        ProfilePanicMode.PanicTrap => { return "Trap" }
+        ProfilePanicMode.PanicHalt => { return "Halt" }
+        ProfilePanicMode.PanicReset => { return "Reset" }
+    }
+}
+
+pub fn profile_supports_async(config: RuntimeProfileConfig) bool {
+    if config.executor_kind >= 0 {
+        if config.executor_kind <= 4 {
+            return true
+        }
+    }
+    return false
+}
+pub fn profile_memory_overhead(config: RuntimeProfileConfig) i64 {
+    match config.profile {
+        RuntimeProfile.ProfileOS => { return 4194304 }
+        RuntimeProfile.ProfileWasm => { return 262144 }
+        RuntimeProfile.ProfileRTOS => { return 131072 }
+        RuntimeProfile.ProfileBareMetal => {
+            if config.capabilities.word_size <= 16 {
+                return 512
+            }
+            return 8192
+        }
+    }
+}
+
+// ---- Tests ----
+
+test "default profile is OS" {
+    const cfg = new_runtime_profile_config()
+    assert_eq(profile_name(cfg.profile), "OS")
+    assert_eq(platform_name(cfg.platform), "Linux")
+    assert_eq(cfg.enable_bounds_check, true)
+}
+test "OS profile for linux targets" {
+    const cfg = profile_for_target("linux_x86_64")
+    assert_eq(profile_name(cfg.profile), "OS")
+    assert_eq(platform_name(cfg.platform), "Linux")
+    assert_eq(io_backend_name(cfg.io_backend), "Syscall")
+    assert_eq(cfg.alloc_layer_zero, 0)
+    assert_eq(cfg.capabilities.has_threads, true)
+    assert_eq(cfg.capabilities.has_mmu, true)
+    const cfg2 = profile_for_target("linux_arm64")
+    assert_eq(profile_name(cfg2.profile), "OS")
+    assert_eq(cfg2.capabilities.has_threads, true)
+}
+test "OS profile for darwin targets" {
+    const cfg = profile_for_target("darwin_arm64")
+    assert_eq(profile_name(cfg.profile), "OS")
+    assert_eq(platform_name(cfg.platform), "Darwin")
+    assert_eq(io_backend_name(cfg.io_backend), "Syscall")
+    assert_eq(cfg.capabilities.has_filesystem, true)
+    const cfg2 = profile_for_target("darwin_x86_64")
+    assert_eq(platform_name(cfg2.platform), "Darwin")
+    assert_eq(cfg2.executor_kind, 0)
+}
+test "bare-metal profile for arm_bare" {
+    const cfg = profile_for_target("arm_bare")
+    assert_eq(profile_name(cfg.profile), "Bare-Metal")
+    assert_eq(io_backend_name(cfg.io_backend), "None")
+    assert_eq(panic_strategy_name(cfg.panic_strategy), "Halt")
+    assert_eq(cfg.alloc_layer_zero, 1)
+    assert_eq(cfg.capabilities.has_threads, false)
+    assert_eq(cfg.capabilities.word_size, 32)
+}
+test "bare-metal profile for avr" {
+    const cfg = profile_for_target("avr")
+    assert_eq(profile_name(cfg.profile), "Bare-Metal")
+    assert_eq(panic_strategy_name(cfg.panic_strategy), "Reset")
+    assert_eq(cfg.executor_kind, 4)
+    assert_eq(cfg.capabilities.word_size, 8)
+    assert_eq(cfg.capabilities.has_floating_point, false)
+    assert_eq(cfg.capabilities.has_heap, false)
+    assert_eq(cfg.enable_stack_canary, false)
+}
+test "bare-metal profile for riscv targets" {
+    const cfg = profile_for_target("riscv32_bare")
+    assert_eq(profile_name(cfg.profile), "Bare-Metal")
+    assert_eq(platform_name(cfg.platform), "RISC-V Bare-Metal")
+    assert_eq(cfg.capabilities.word_size, 32)
+    assert_eq(cfg.executor_kind, 3)
+    const cfg2 = profile_for_target("riscv64_bare")
+    assert_eq(profile_name(cfg2.profile), "Bare-Metal")
+    assert_eq(cfg2.capabilities.word_size, 64)
+}
+test "wasm browser profile" {
+    const cfg = profile_for_target("wasm_browser")
+    assert_eq(profile_name(cfg.profile), "WASM")
+    assert_eq(platform_name(cfg.platform), "WASM Browser")
+    assert_eq(io_backend_name(cfg.io_backend), "Browser Fetch")
+    assert_eq(panic_strategy_name(cfg.panic_strategy), "Trap")
+    assert_eq(cfg.alloc_layer_zero, 2)
+    assert_eq(cfg.executor_kind, 2)
+    assert_eq(cfg.capabilities.has_filesystem, false)
+    assert_eq(cfg.capabilities.has_networking, true)
+}
+test "wasm wasi profile" {
+    const cfg = profile_for_target("wasm_wasi")
+    assert_eq(profile_name(cfg.profile), "WASM")
+    assert_eq(platform_name(cfg.platform), "WASM WASI")
+    assert_eq(io_backend_name(cfg.io_backend), "WASI Preview")
+    assert_eq(cfg.alloc_layer_zero, 2)
+    assert_eq(cfg.executor_kind, 2)
+    assert_eq(cfg.capabilities.has_filesystem, true)
+    assert_eq(cfg.capabilities.has_networking, false)
+}
+test "validate bare-metal with threads is error" {
+    var cfg = profile_for_target("arm_bare")
+    cfg.capabilities.has_threads = true
+    const result = validate_profile(cfg)
+    assert_eq(str_eq(result, ""), false)
+}
+test "validate wasm with mmap is error" {
+    var cfg = profile_for_target("wasm_browser")
+    cfg.alloc_layer_zero = 0
+    const result = validate_profile(cfg)
+    assert_eq(str_eq(result, ""), false)
+}
+test "validate avr with floating point is warning" {
+    var cfg = profile_for_target("avr")
+    cfg.capabilities.has_floating_point = true
+    const result = validate_profile(cfg)
+    assert_eq(str_eq(result, ""), false)
+}
+test "validate no heap with mmap is error" {
+    var cfg = profile_for_target("avr")
+    cfg.alloc_layer_zero = 0
+    const result = validate_profile(cfg)
+    assert_eq(str_eq(result, ""), false)
+}
+test "validate valid OS profile passes" {
+    const cfg = profile_for_target("linux_x86_64")
+    assert_eq(validate_profile(cfg), "")
+}
+test "memory overhead OS > WASM > bare-metal > AVR" {
+    const os_mem = profile_memory_overhead(profile_for_target("linux_x86_64"))
+    const wasm_mem = profile_memory_overhead(profile_for_target("wasm_browser"))
+    const bare_mem = profile_memory_overhead(profile_for_target("arm_bare"))
+    const avr_mem = profile_memory_overhead(profile_for_target("avr"))
+    assert_eq(os_mem > wasm_mem, true)
+    assert_eq(wasm_mem > bare_mem, true)
+    assert_eq(bare_mem > avr_mem, true)
+}
+test "RTOS profile for zephyr" {
+    const cfg = profile_for_target("zephyr_arm")
+    assert_eq(profile_name(cfg.profile), "RTOS")
+    assert_eq(platform_name(cfg.platform), "Zephyr RTOS")
+    assert_eq(cfg.capabilities.has_threads, true)
+    assert_eq(cfg.alloc_layer_zero, 1)
+}
+test "RTOS profile for freertos" {
+    const cfg = profile_for_target("freertos_arm")
+    assert_eq(profile_name(cfg.profile), "RTOS")
+    assert_eq(platform_name(cfg.platform), "FreeRTOS")
+    assert_eq(cfg.capabilities.has_threads, true)
+}
+test "profile supports async" {
+    const os_cfg = profile_for_target("linux_x86_64")
+    assert_eq(profile_supports_async(os_cfg), true)
+    const avr_cfg = profile_for_target("avr")
+    assert_eq(profile_supports_async(avr_cfg), true)
+}
+test "name functions cover all variants" {
+    assert_eq(profile_name(RuntimeProfile.ProfileOS), "OS")
+    assert_eq(profile_name(RuntimeProfile.ProfileBareMetal), "Bare-Metal")
+    assert_eq(profile_name(RuntimeProfile.ProfileWasm), "WASM")
+    assert_eq(profile_name(RuntimeProfile.ProfileRTOS), "RTOS")
+    assert_eq(io_backend_name(IOBackend.IOSyscall), "Syscall")
+    assert_eq(io_backend_name(IOBackend.IONone), "None")
+    assert_eq(panic_strategy_name(ProfilePanicMode.PanicUnwind), "Unwind")
+    assert_eq(panic_strategy_name(ProfilePanicMode.PanicReset), "Reset")
+}

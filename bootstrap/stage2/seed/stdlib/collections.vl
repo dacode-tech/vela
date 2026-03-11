@@ -1,0 +1,439 @@
+// stdlib/collections.vl -- Arena-backed collection utilities.
+// Implements DEC-111. Provides StringSet, PriorityQueue, RingBuffer, and
+// collection statistics. velac1 subset: no !, no as, str_eq(). ASCII only.
+
+use types { str_eq }
+fn println(s: string) void
+
+// ---------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------
+
+pub struct CollectionConfig {
+    default_capacity: i64
+    growth_factor: i64
+    max_capacity: i64
+}
+
+pub struct SetEntry {
+    key: string
+    hash_value: i64
+}
+
+pub struct StringSet {
+    entries: List<SetEntry>
+    count: i64
+}
+
+pub struct QueueEntry {
+    value: string
+    priority: i64
+}
+
+pub struct PriorityQueue {
+    entries: List<QueueEntry>
+    count: i64
+}
+
+pub struct RingBuffer {
+    items: List<string>
+    capacity: i64
+    head: i64
+    tail: i64
+    count: i64
+}
+
+pub struct CollectionStats {
+    total_collections: i64
+    total_elements: i64
+    total_bytes: i64
+}
+
+// ---------------------------------------------------------------------------
+// Hash utility
+// ---------------------------------------------------------------------------
+
+pub fn coll_simple_hash(s: string) i64 {
+    var h: i64 = 5381
+    for i in 0..s.len() {
+        const c = s.byte_at(i)
+        h = h * 33 + c
+    }
+    if h < 0 {
+        h = 0 - h
+    }
+    return h
+}
+
+// ---------------------------------------------------------------------------
+// CollectionConfig
+// ---------------------------------------------------------------------------
+
+pub fn coll_default_config() CollectionConfig {
+    return CollectionConfig{
+        default_capacity: 16,
+        growth_factor: 2,
+        max_capacity: 1048576,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// StringSet
+// ---------------------------------------------------------------------------
+
+pub fn coll_set_create() StringSet {
+    return StringSet{
+        entries: List<SetEntry>.new(),
+        count: 0,
+    }
+}
+
+fn coll_set_find_index(set: &StringSet, key: string) i64 {
+    for i in 0..set.entries.len() {
+        const entry = set.entries[i]
+        if str_eq(entry.key, key) {
+            return i
+        }
+    }
+    return 0 - 1
+}
+
+pub fn coll_set_has(set: &StringSet, key: string) bool {
+    const idx = coll_set_find_index(set, key)
+    if idx >= 0 {
+        return true
+    }
+    return false
+}
+
+pub fn coll_set_add(set: &mut StringSet, key: string) bool {
+    if coll_set_has(set, key) {
+        return false
+    }
+    const h = coll_simple_hash(key)
+    const entry = SetEntry{
+        key: key,
+        hash_value: h,
+    }
+    set.entries.push(entry)
+    set.count = set.count + 1
+    return true
+}
+
+pub fn coll_set_remove(set: &mut StringSet, key: string) bool {
+    const idx = coll_set_find_index(set, key)
+    if idx < 0 {
+        return false
+    }
+    // Rebuild list without the removed element
+    var new_entries = List<SetEntry>.new()
+    for i in 0..set.entries.len() {
+        const i64_idx: i64 = idx
+        if i != i64_idx {
+            new_entries.push(set.entries[i])
+        }
+    }
+    set.entries = new_entries
+    set.count = set.count - 1
+    return true
+}
+
+pub fn coll_set_count(set: &StringSet) i64 {
+    return set.count
+}
+
+// ---------------------------------------------------------------------------
+// PriorityQueue
+// ---------------------------------------------------------------------------
+
+pub fn coll_queue_create() PriorityQueue {
+    return PriorityQueue{
+        entries: List<QueueEntry>.new(),
+        count: 0,
+    }
+}
+
+pub fn coll_queue_push(q: &mut PriorityQueue, value: string, priority: i64) {
+    const entry = QueueEntry{
+        value: value,
+        priority: priority,
+    }
+    q.entries.push(entry)
+    q.count = q.count + 1
+}
+
+pub fn coll_queue_peek(q: &PriorityQueue) string {
+    if q.count == 0 {
+        return ""
+    }
+    var best_idx: i64 = 0
+    var best_pri: i64 = q.entries[0].priority
+    for i in 1..q.entries.len() {
+        const pri = q.entries[i].priority
+        if pri > best_pri {
+            best_pri = pri
+            best_idx = i
+        }
+    }
+    return q.entries[best_idx].value
+}
+
+pub fn coll_queue_pop(q: &mut PriorityQueue) string {
+    if q.count == 0 {
+        return ""
+    }
+    // Find highest priority entry
+    var best_idx: i64 = 0
+    var best_pri: i64 = q.entries[0].priority
+    for i in 1..q.entries.len() {
+        const pri = q.entries[i].priority
+        if pri > best_pri {
+            best_pri = pri
+            best_idx = i
+        }
+    }
+    const result = q.entries[best_idx].value
+    // Rebuild list without the popped element
+    var new_entries = List<QueueEntry>.new()
+    for i in 0..q.entries.len() {
+        if i != best_idx {
+            new_entries.push(q.entries[i])
+        }
+    }
+    q.entries = new_entries
+    q.count = q.count - 1
+    return result
+}
+
+pub fn coll_queue_count(q: &PriorityQueue) i64 {
+    return q.count
+}
+
+// ---------------------------------------------------------------------------
+// RingBuffer
+// ---------------------------------------------------------------------------
+
+pub fn coll_ring_create(capacity: i64) RingBuffer {
+    var cap = capacity
+    if cap < 1 { cap = 1 }
+    var items = List<string>.new()
+    for i in 0..cap {
+        items.push("")
+    }
+    return RingBuffer{
+        items: items,
+        capacity: cap,
+        head: 0,
+        tail: 0,
+        count: 0,
+    }
+}
+
+pub fn coll_ring_full(rb: &RingBuffer) bool {
+    return rb.count == rb.capacity
+}
+
+pub fn coll_ring_count(rb: &RingBuffer) i64 {
+    return rb.count
+}
+
+pub fn coll_ring_push(rb: &mut RingBuffer, item: string) bool {
+    if rb.count == rb.capacity {
+        return false
+    }
+    // Rebuild items list with the new item at tail position
+    var new_items = List<string>.new()
+    for i in 0..rb.capacity {
+        if i == rb.tail {
+            new_items.push(item)
+        } else {
+            new_items.push(rb.items[i])
+        }
+    }
+    rb.items = new_items
+    rb.tail = (rb.tail + 1) % rb.capacity
+    rb.count = rb.count + 1
+    return true
+}
+
+pub fn coll_ring_pop(rb: &mut RingBuffer) string {
+    if rb.count == 0 {
+        return ""
+    }
+    const result = rb.items[rb.head]
+    rb.head = (rb.head + 1) % rb.capacity
+    rb.count = rb.count - 1
+    return result
+}
+
+// ---------------------------------------------------------------------------
+// CollectionStats
+// ---------------------------------------------------------------------------
+
+pub fn coll_stats_create() CollectionStats {
+    return CollectionStats{
+        total_collections: 0,
+        total_elements: 0,
+        total_bytes: 0,
+    }
+}
+
+pub fn coll_format_stats_text(stats: &CollectionStats) string {
+    return "collections={stats.total_collections} elements={stats.total_elements} bytes={stats.total_bytes}"
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+test "coll_simple_hash produces consistent values" {
+    const h1 = coll_simple_hash("hello")
+    const h2 = coll_simple_hash("hello")
+    assert_eq(h1, h2)
+    const h3 = coll_simple_hash("world")
+    assert(h1 != h3)
+    const h4 = coll_simple_hash("")
+    assert_eq(h4, 5381)
+}
+
+test "coll_default_config has sensible defaults" {
+    const cfg = coll_default_config()
+    assert_eq(cfg.default_capacity, 16)
+    assert_eq(cfg.growth_factor, 2)
+    assert_eq(cfg.max_capacity, 1048576)
+}
+
+test "coll_set_create returns empty set" {
+    const s = coll_set_create()
+    assert_eq(coll_set_count(s), 0)
+    assert(coll_set_has(s, "anything") == false)
+}
+
+test "coll_set_add and coll_set_has" {
+    var s = coll_set_create()
+    const added = coll_set_add(&mut s, "alpha")
+    assert(added)
+    assert(coll_set_has(s, "alpha"))
+    assert(coll_set_has(s, "beta") == false)
+    assert_eq(coll_set_count(s), 1)
+    // Adding duplicate returns false
+    const dup = coll_set_add(&mut s, "alpha")
+    assert(dup == false)
+    assert_eq(coll_set_count(s), 1)
+}
+
+test "coll_set_add multiple keys" {
+    var s = coll_set_create()
+    coll_set_add(&mut s, "one")
+    coll_set_add(&mut s, "two")
+    coll_set_add(&mut s, "three")
+    assert_eq(coll_set_count(s), 3)
+    assert(coll_set_has(s, "one"))
+    assert(coll_set_has(s, "two"))
+    assert(coll_set_has(s, "three"))
+    assert(coll_set_has(s, "four") == false)
+}
+
+test "coll_set_remove existing and missing keys" {
+    var s = coll_set_create()
+    coll_set_add(&mut s, "x")
+    coll_set_add(&mut s, "y")
+    coll_set_add(&mut s, "z")
+    assert_eq(coll_set_count(s), 3)
+    const removed = coll_set_remove(&mut s, "y")
+    assert(removed)
+    assert_eq(coll_set_count(s), 2)
+    assert(coll_set_has(s, "y") == false)
+    assert(coll_set_has(s, "x"))
+    assert(coll_set_has(s, "z"))
+    // Remove missing key returns false
+    const missing = coll_set_remove(&mut s, "nope")
+    assert(missing == false)
+    assert_eq(coll_set_count(s), 2)
+}
+
+test "coll_queue_create returns empty queue" {
+    const q = coll_queue_create()
+    assert_eq(coll_queue_count(q), 0)
+    assert(str_eq(coll_queue_peek(q), ""))
+}
+
+test "coll_queue_push and coll_queue_peek" {
+    var q = coll_queue_create()
+    coll_queue_push(&mut q, "low", 1)
+    coll_queue_push(&mut q, "high", 10)
+    coll_queue_push(&mut q, "mid", 5)
+    assert_eq(coll_queue_count(q), 3)
+    assert(str_eq(coll_queue_peek(q), "high"))
+}
+
+test "coll_queue_pop removes highest priority" {
+    var q = coll_queue_create()
+    coll_queue_push(&mut q, "c", 3)
+    coll_queue_push(&mut q, "a", 1)
+    coll_queue_push(&mut q, "b", 2)
+    const first = coll_queue_pop(&mut q)
+    assert(str_eq(first, "c"))
+    assert_eq(coll_queue_count(q), 2)
+    const second = coll_queue_pop(&mut q)
+    assert(str_eq(second, "b"))
+    assert_eq(coll_queue_count(q), 1)
+    const third = coll_queue_pop(&mut q)
+    assert(str_eq(third, "a"))
+    assert_eq(coll_queue_count(q), 0)
+}
+
+test "coll_queue_pop from empty returns empty string" {
+    var q = coll_queue_create()
+    const val = coll_queue_pop(&mut q)
+    assert(str_eq(val, ""))
+}
+
+test "coll_ring_create initializes correctly" {
+    const rb = coll_ring_create(4)
+    assert_eq(coll_ring_count(rb), 0)
+    assert(coll_ring_full(rb) == false)
+}
+
+test "coll_ring_push and coll_ring_pop FIFO order" {
+    var rb = coll_ring_create(4)
+    coll_ring_push(&mut rb, "first")
+    coll_ring_push(&mut rb, "second")
+    coll_ring_push(&mut rb, "third")
+    assert_eq(coll_ring_count(rb), 3)
+    const v1 = coll_ring_pop(&mut rb)
+    assert(str_eq(v1, "first"))
+    const v2 = coll_ring_pop(&mut rb)
+    assert(str_eq(v2, "second"))
+    const v3 = coll_ring_pop(&mut rb)
+    assert(str_eq(v3, "third"))
+    assert_eq(coll_ring_count(rb), 0)
+}
+
+test "coll_ring_full rejects when at capacity" {
+    var rb = coll_ring_create(2)
+    const ok1 = coll_ring_push(&mut rb, "a")
+    assert(ok1)
+    const ok2 = coll_ring_push(&mut rb, "b")
+    assert(ok2)
+    assert(coll_ring_full(rb))
+    const ok3 = coll_ring_push(&mut rb, "c")
+    assert(ok3 == false)
+    assert_eq(coll_ring_count(rb), 2)
+}
+
+test "coll_ring_pop from empty returns empty string" {
+    var rb = coll_ring_create(3)
+    const val = coll_ring_pop(&mut rb)
+    assert(str_eq(val, ""))
+    assert_eq(coll_ring_count(rb), 0)
+}
+
+test "coll_stats_create and coll_format_stats_text" {
+    const stats = coll_stats_create()
+    assert_eq(stats.total_collections, 0)
+    assert_eq(stats.total_elements, 0)
+    assert_eq(stats.total_bytes, 0)
+    const text = coll_format_stats_text(stats)
+    assert(str_eq(text, "collections=0 elements=0 bytes=0"))
+}

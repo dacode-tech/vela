@@ -1,0 +1,516 @@
+// ffi/safety.vl -- FFI boundary safety enforcement (DEC-037, Layer 2).
+// Validates FFI calls, manages arena isolation, tracks pointer validation
+// requirements, and enforces safe wrapper patterns.
+//
+// Trust levels referenced by rank (0=Safe, 1=Internal, 2=Syscall, 3=FFI)
+// since cross-module enum access may not work in velac1.
+//
+// velac1 subset constraints apply:
+//   - No index assignment, no ! negation (use == false)
+//   - No as casts, string comparison via str_eq()
+//   - ASCII-only comments, first param on same line as fn name
+
+// ============================================================
+// Enums
+// ============================================================
+
+use types { str_eq }
+pub enum FFICheckLevel {
+    None
+    CanaryOnly
+    Full
+}
+
+pub enum FFISafetyViolationKind {
+    RawFFIWithoutForeignBlock
+    MissingArenaIsolation
+    PointerWithoutValidation
+    NoSafeWrapper
+    FFIWithoutTrustTier
+    DirectFFIInPublicAPI
+    ArenaNotDestroyed
+    CanaryCheckSkipped
+}
+
+// ============================================================
+// Data structures
+// ============================================================
+pub struct FFISafetyViolation {
+    kind: FFISafetyViolationKind
+    source_line: u64
+    source_col: u64
+    message: string
+    call_name: string
+}
+pub struct FFIBoundary {
+    call_name: string
+    source_line: u64
+    source_col: u64
+    trust_level: u64
+    has_reason: bool
+    reason: string
+    uses_ffi_arena: bool
+    ffi_arena_id: u64
+    pointer_args: u64
+    needs_pre_check: bool
+    needs_post_check: bool
+    needs_canary: bool
+    in_foreign_block: bool
+    in_safe_wrapper: bool
+}
+pub struct FFIArenaInfo {
+    arena_id: u64
+    size_bytes: u64
+    has_guard_pages: bool
+    is_active: bool
+    call_count: u64
+}
+pub struct FFISafetyChecker {
+    check_level: FFICheckLevel
+    boundaries: List<FFIBoundary>
+    arenas: List<FFIArenaInfo>
+    violations: List<FFISafetyViolation>
+    warnings: List<FFISafetyViolation>
+    next_arena_id: u64
+    foreign_block_depth: u64
+    safe_wrapper_depth: u64
+    validated: bool
+}
+
+// ============================================================
+// Enum helpers
+// ============================================================
+pub fn ffi_check_level_name(level: FFICheckLevel) string {
+    match level {
+        FFICheckLevel.None => { return "none" }
+        FFICheckLevel.CanaryOnly => { return "canary" }
+        FFICheckLevel.Full => { return "full" }
+    }
+}
+fn check_level_needs_canary(level: FFICheckLevel) bool {
+    match level {
+        FFICheckLevel.None => { return false }
+        FFICheckLevel.CanaryOnly => { return true }
+        FFICheckLevel.Full => { return true }
+    }
+}
+fn check_level_needs_full(level: FFICheckLevel) bool {
+    match level {
+        FFICheckLevel.Full => { return true }
+        _ => { return false }
+    }
+}
+pub fn ffi_violation_kind_name(kind: FFISafetyViolationKind) string {
+    match kind {
+        FFISafetyViolationKind.RawFFIWithoutForeignBlock => { return "RawFFIWithoutForeignBlock" }
+        FFISafetyViolationKind.MissingArenaIsolation => { return "MissingArenaIsolation" }
+        FFISafetyViolationKind.PointerWithoutValidation => { return "PointerWithoutValidation" }
+        FFISafetyViolationKind.NoSafeWrapper => { return "NoSafeWrapper" }
+        FFISafetyViolationKind.FFIWithoutTrustTier => { return "FFIWithoutTrustTier" }
+        FFISafetyViolationKind.DirectFFIInPublicAPI => { return "DirectFFIInPublicAPI" }
+        FFISafetyViolationKind.ArenaNotDestroyed => { return "ArenaNotDestroyed" }
+        FFISafetyViolationKind.CanaryCheckSkipped => { return "CanaryCheckSkipped" }
+    }
+}
+fn ffi_violation_is_warning(kind: FFISafetyViolationKind) bool {
+    match kind {
+        FFISafetyViolationKind.NoSafeWrapper => { return true }
+        FFISafetyViolationKind.ArenaNotDestroyed => { return true }
+        _ => { return false }
+    }
+}
+
+// ============================================================
+// Constructor and scope management
+// ============================================================
+pub fn ffi_safety_checker_new(level: FFICheckLevel) FFISafetyChecker {
+    return FFISafetyChecker{
+        check_level: level,
+        boundaries: List<FFIBoundary>.new(),
+        arenas: List<FFIArenaInfo>.new(),
+        violations: List<FFISafetyViolation>.new(),
+        warnings: List<FFISafetyViolation>.new(),
+        next_arena_id: 1,
+        foreign_block_depth: 0,
+        safe_wrapper_depth: 0,
+        validated: false
+    }
+}
+
+pub fn ffi_safety_checker_enter_foreign_block(checker: &mut FFISafetyChecker) void {
+    checker.foreign_block_depth = checker.foreign_block_depth + 1
+}
+pub fn ffi_safety_checker_exit_foreign_block(checker: &mut FFISafetyChecker) void {
+    if checker.foreign_block_depth > 0 {
+        checker.foreign_block_depth = checker.foreign_block_depth - 1
+    }
+}
+pub fn ffi_safety_checker_enter_safe_wrapper(checker: &mut FFISafetyChecker) void {
+    checker.safe_wrapper_depth = checker.safe_wrapper_depth + 1
+}
+pub fn ffi_safety_checker_exit_safe_wrapper(checker: &mut FFISafetyChecker) void {
+    if checker.safe_wrapper_depth > 0 {
+        checker.safe_wrapper_depth = checker.safe_wrapper_depth - 1
+    }
+}
+
+// ============================================================
+// FFI call registration
+// ============================================================
+pub fn ffi_safety_checker_register_call(checker: &mut FFISafetyChecker, name: string, line: u64, col: u64, pointer_arg_count: u64, has_trust: bool, has_reason: bool, reason: string, arena_id: u64) void {
+    const in_block = checker.foreign_block_depth > 0
+    const in_wrapper = checker.safe_wrapper_depth > 0
+    const wants_canary = check_level_needs_canary(checker.check_level)
+    const wants_full = check_level_needs_full(checker.check_level)
+    var needs_pre = false
+    var needs_post = false
+    if wants_full {
+        if pointer_arg_count > 0 {
+            needs_pre = true
+            needs_post = true
+        }
+    }
+    // Check arena_id matches an active arena
+    var has_arena = false
+    if arena_id > 0 {
+        for i in 0..checker.arenas.len() {
+            const arena = checker.arenas[i]
+            if arena.arena_id == arena_id {
+                if arena.is_active {
+                    has_arena = true
+                }
+            }
+        }
+    }
+    const boundary = FFIBoundary{
+        call_name: name,
+        source_line: line,
+        source_col: col,
+        trust_level: 3,
+        has_reason: has_reason,
+        reason: reason,
+        uses_ffi_arena: has_arena,
+        ffi_arena_id: arena_id,
+        pointer_args: pointer_arg_count,
+        needs_pre_check: needs_pre,
+        needs_post_check: needs_post,
+        needs_canary: wants_canary,
+        in_foreign_block: in_block,
+        in_safe_wrapper: in_wrapper,
+    }
+    checker.boundaries.push(boundary)
+    // Increment call_count on active arenas (rebuild -- no index assignment)
+    var updated_arenas = List<FFIArenaInfo>.new()
+    for i in 0..checker.arenas.len() {
+        const a = checker.arenas[i]
+        if a.is_active {
+            updated_arenas.push(FFIArenaInfo{
+                arena_id: a.arena_id,
+                size_bytes: a.size_bytes,
+                has_guard_pages: a.has_guard_pages,
+                is_active: a.is_active,
+                call_count: a.call_count + 1,
+            })
+        } else {
+            updated_arenas.push(a)
+        }
+    }
+    checker.arenas = updated_arenas
+    if in_block == false {
+        checker.violations.push(FFISafetyViolation{
+            kind: FFISafetyViolationKind.RawFFIWithoutForeignBlock,
+            source_line: line,
+            source_col: col,
+            message: "FFI call outside foreign block",
+            call_name: name,
+        })
+    }
+    if has_trust == false {
+        checker.violations.push(FFISafetyViolation{
+            kind: FFISafetyViolationKind.FFIWithoutTrustTier,
+            source_line: line,
+            source_col: col,
+            message: "FFI call without trust(ffi) annotation",
+            call_name: name,
+        })
+    }
+}
+
+// ============================================================
+// FFI arena management
+// ============================================================
+pub fn ffi_safety_checker_create_ffi_arena(checker: &mut FFISafetyChecker, size: u64, guard_pages: bool) u64 {
+    const id = checker.next_arena_id
+    checker.next_arena_id = checker.next_arena_id + 1
+    checker.arenas.push(FFIArenaInfo{
+        arena_id: id,
+        size_bytes: size,
+        has_guard_pages: guard_pages,
+        is_active: true,
+        call_count: 0,
+    })
+    return id
+}
+
+pub fn ffi_safety_checker_destroy_ffi_arena(checker: &mut FFISafetyChecker, arena_id: u64) bool {
+    var found = false
+    var updated = List<FFIArenaInfo>.new()
+    for i in 0..checker.arenas.len() {
+        const a = checker.arenas[i]
+        if a.arena_id == arena_id {
+            if a.is_active {
+                found = true
+                updated.push(FFIArenaInfo{
+                    arena_id: a.arena_id,
+                    size_bytes: a.size_bytes,
+                    has_guard_pages: a.has_guard_pages,
+                    is_active: false,
+                    call_count: a.call_count,
+                })
+            } else {
+                updated.push(a)
+            }
+        } else {
+            updated.push(a)
+        }
+    }
+    checker.arenas = updated
+    return found
+}
+
+// ============================================================
+// Validation -- runs all checking passes
+// ============================================================
+pub fn ffi_safety_checker_validate(checker: &mut FFISafetyChecker) void {
+    if checker.validated { return }
+    checker.validated = true
+    for i in 0..checker.boundaries.len() {
+        const b = checker.boundaries[i]
+        if b.pointer_args > 0 {
+            if b.uses_ffi_arena == false {
+                checker.violations.push(FFISafetyViolation{
+                    kind: FFISafetyViolationKind.MissingArenaIsolation,
+                    source_line: b.source_line,
+                    source_col: b.source_col,
+                    message: "FFI call passes pointers without arena isolation",
+                    call_name: b.call_name,
+                })
+            }
+        }
+        if b.pointer_args > 0 {
+            if b.needs_pre_check == false {
+                const wf = check_level_needs_full(checker.check_level)
+                if wf == false {
+                    checker.warnings.push(FFISafetyViolation{
+                        kind: FFISafetyViolationKind.PointerWithoutValidation,
+                        source_line: b.source_line,
+                        source_col: b.source_col,
+                        message: "FFI call has pointer args but check level is not full",
+                        call_name: b.call_name,
+                    })
+                }
+            }
+        }
+        if b.in_safe_wrapper == false {
+            checker.warnings.push(FFISafetyViolation{
+                kind: FFISafetyViolationKind.NoSafeWrapper,
+                source_line: b.source_line,
+                source_col: b.source_col,
+                message: "FFI call not inside a safe wrapper function",
+                call_name: b.call_name,
+            })
+        }
+        if b.in_safe_wrapper == false {
+            if b.in_foreign_block {
+                checker.violations.push(FFISafetyViolation{
+                    kind: FFISafetyViolationKind.DirectFFIInPublicAPI,
+                    source_line: b.source_line,
+                    source_col: b.source_col,
+                    message: "FFI call exposed directly without safe wrapper",
+                    call_name: b.call_name,
+                })
+            }
+        }
+    }
+    for i in 0..checker.arenas.len() {
+        const a = checker.arenas[i]
+        if a.is_active {
+            checker.warnings.push(FFISafetyViolation{
+                kind: FFISafetyViolationKind.ArenaNotDestroyed,
+                source_line: 0,
+                source_col: 0,
+                message: "FFI arena still active after scope exit",
+                call_name: "",
+            })
+        }
+    }
+    const bc_count: u64 = checker.boundaries.len()
+    if bc_count > 0 {
+        match checker.check_level {
+            FFICheckLevel.None => {
+                checker.warnings.push(FFISafetyViolation{
+                    kind: FFISafetyViolationKind.CanaryCheckSkipped,
+                    source_line: 0,
+                    source_col: 0,
+                    message: "canary checks disabled but FFI calls present",
+                    call_name: "",
+                })
+            }
+            _ => {}
+        }
+    }
+}
+
+// ============================================================
+// Query functions
+// ============================================================
+pub fn ffi_safety_checker_needs_pre_check(checker: &FFISafetyChecker, boundary_idx: u64) bool {
+    const count: u64 = checker.boundaries.len()
+    if boundary_idx >= count { return false }
+    return checker.boundaries[boundary_idx].needs_pre_check
+}
+pub fn ffi_safety_checker_needs_post_check(checker: &FFISafetyChecker, boundary_idx: u64) bool {
+    const count: u64 = checker.boundaries.len()
+    if boundary_idx >= count { return false }
+    return checker.boundaries[boundary_idx].needs_post_check
+}
+pub fn ffi_safety_checker_needs_canary(checker: &FFISafetyChecker, boundary_idx: u64) bool {
+    const count: u64 = checker.boundaries.len()
+    if boundary_idx >= count { return false }
+    return checker.boundaries[boundary_idx].needs_canary
+}
+pub fn ffi_safety_checker_violation_count(checker: &FFISafetyChecker) u64 {
+    const count: u64 = checker.violations.len()
+    return count
+}
+pub fn ffi_safety_checker_warning_count(checker: &FFISafetyChecker) u64 {
+    const count: u64 = checker.warnings.len()
+    return count
+}
+pub fn ffi_safety_checker_has_violations(checker: &FFISafetyChecker) bool {
+    const count: u64 = checker.violations.len()
+    if count > 0 { return true }
+    return false
+}
+
+pub fn ffi_safety_checker_get_boundaries_for_codegen(checker: &FFISafetyChecker) List<FFIBoundary> {
+    var result = List<FFIBoundary>.new()
+    for i in 0..checker.boundaries.len() {
+        const b = checker.boundaries[i]
+        var needs_instrument = false
+        if b.needs_pre_check { needs_instrument = true }
+        if b.needs_post_check { needs_instrument = true }
+        if b.needs_canary { needs_instrument = true }
+        if needs_instrument { result.push(b) }
+    }
+    return result
+}
+
+// ============================================================
+// Summary and diagnostics
+// ============================================================
+pub fn ffi_safety_violation_format(v: &FFISafetyViolation) string {
+    const kind_name = ffi_violation_kind_name(v.kind)
+    return "ffi-safety({kind_name}) at {v.source_line}:{v.source_col} -- {v.message}"
+}
+
+pub fn ffi_safety_checker_summary(checker: &FFISafetyChecker) string {
+    const b_count = checker.boundaries.len()
+    const v_count = checker.violations.len()
+    const w_count = checker.warnings.len()
+    const a_count = checker.arenas.len()
+    const level_name = ffi_check_level_name(checker.check_level)
+    return "FFISafetyChecker(level={level_name}, boundaries={b_count}, arenas={a_count}, violations={v_count}, warnings={w_count})"
+}
+
+// String comparison helper (velac1 == does pointer comparison)
+
+// ============================================================
+// Inline tests (DEC-006)
+// ============================================================
+test "new checker starts empty" {
+    const checker = ffi_safety_checker_new(FFICheckLevel.Full)
+    assert_eq(ffi_safety_checker_violation_count(&checker), 0)
+    assert_eq(ffi_safety_checker_warning_count(&checker), 0)
+    assert_eq(ffi_safety_checker_has_violations(&checker), false)
+}
+test "foreign block depth tracking" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.Full)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    assert_eq(checker.foreign_block_depth, 2)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    assert_eq(checker.foreign_block_depth, 1)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    assert_eq(checker.foreign_block_depth, 0)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    assert_eq(checker.foreign_block_depth, 0)
+}
+test "call outside foreign block is violation" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.Full)
+    ffi_safety_checker_register_call(&mut checker, "malloc", 10, 5, 0, true, true, "alloc", 0)
+    assert_eq(ffi_safety_checker_has_violations(&checker), true)
+    assert_eq(ffi_safety_checker_violation_count(&checker), 1)
+}
+test "call inside foreign block with trust is clean" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.Full)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    ffi_safety_checker_register_call(&mut checker, "puts", 20, 1, 0, true, true, "output", 0)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    assert_eq(ffi_safety_checker_violation_count(&checker), 0)
+}
+test "arena lifecycle and destroy" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.Full)
+    const id1 = ffi_safety_checker_create_ffi_arena(&mut checker, 4096, false)
+    const id2 = ffi_safety_checker_create_ffi_arena(&mut checker, 8192, true)
+    assert_eq(id1, 1)
+    assert_eq(id2, 2)
+    assert_eq(ffi_safety_checker_destroy_ffi_arena(&mut checker, id1), true)
+    assert_eq(ffi_safety_checker_destroy_ffi_arena(&mut checker, id1), false)
+    assert_eq(ffi_safety_checker_destroy_ffi_arena(&mut checker, 999), false)
+}
+test "validate detects missing arena isolation" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.Full)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    ffi_safety_checker_enter_safe_wrapper(&mut checker)
+    ffi_safety_checker_register_call(&mut checker, "memcpy", 40, 1, 2, true, true, "copy", 0)
+    ffi_safety_checker_exit_safe_wrapper(&mut checker)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    ffi_safety_checker_validate(&mut checker)
+    assert_eq(ffi_safety_checker_has_violations(&checker), true)
+}
+test "full level sets pre/post checks for pointer args" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.Full)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    ffi_safety_checker_register_call(&mut checker, "write", 50, 1, 1, true, true, "io", 0)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    assert_eq(ffi_safety_checker_needs_pre_check(&checker, 0), true)
+    assert_eq(ffi_safety_checker_needs_post_check(&checker, 0), true)
+    assert_eq(ffi_safety_checker_needs_canary(&checker, 0), true)
+}
+test "canary-only skips pre/post but enables canary" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.CanaryOnly)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    ffi_safety_checker_register_call(&mut checker, "read", 60, 1, 1, true, true, "io", 0)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    assert_eq(ffi_safety_checker_needs_pre_check(&checker, 0), false)
+    assert_eq(ffi_safety_checker_needs_post_check(&checker, 0), false)
+    assert_eq(ffi_safety_checker_needs_canary(&checker, 0), true)
+}
+test "none level disables all checks" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.None)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    ffi_safety_checker_register_call(&mut checker, "close", 70, 1, 0, true, true, "fd", 0)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    assert_eq(ffi_safety_checker_needs_canary(&checker, 0), false)
+    assert_eq(ffi_safety_checker_needs_pre_check(&checker, 99), false)
+}
+test "codegen boundary filtering and summary" {
+    var checker = ffi_safety_checker_new(FFICheckLevel.CanaryOnly)
+    ffi_safety_checker_enter_foreign_block(&mut checker)
+    ffi_safety_checker_register_call(&mut checker, "sin", 80, 1, 0, true, true, "math", 0)
+    ffi_safety_checker_exit_foreign_block(&mut checker)
+    const cg = ffi_safety_checker_get_boundaries_for_codegen(&checker)
+    assert_eq(cg.len(), 1)
+    assert(ffi_safety_checker_summary(&checker).len() > 0)
+}

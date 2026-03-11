@@ -1,0 +1,151 @@
+// codegen/emit.vl -- Direct object/assembly emission via LLVM
+//
+// Task: m4-emit-obj
+// References: DEC-037 (FFI), DEC-126 (compiler layout)
+// Purpose: emit .o or .s files directly from in-memory LLVM IR module,
+//          bypassing the external `llc` tool.
+// Compiled by velac1; all handles are u64.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API re-declarations (link-time resolved from llvm_bind.vl) --
+
+fn LLVMTargetMachineEmitToFile(tm: u64, m: u64, path: string, codegen: u64, err: u64) u64
+fn LLVMPrintModuleToString(m: u64) u64
+fn LLVMPrintModuleToFile(m: u64, path: string, err: u64) u64
+fn LLVMDisposeMessage(msg: u64) void
+fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
+
+// ============================================================
+// Output format constants
+// ============================================================
+
+pub const OUTPUT_ASSEMBLY: u64 = 0
+pub const OUTPUT_OBJECT: u64 = 1
+
+// Verify actions
+pub const VERIFY_ABORT: u64 = 0
+pub const VERIFY_PRINT: u64 = 1
+pub const VERIFY_RETURN: u64 = 2
+
+// ============================================================
+// FileEmitter — produces output files from LLVM module
+// ============================================================
+
+pub struct FileEmitter {
+    tm: u64
+    verify_before_emit: bool
+
+    // Create a file emitter for the given target machine.
+    pub fn new(tm: u64) FileEmitter {
+        return FileEmitter{
+            tm: tm,
+            verify_before_emit: true,
+        }
+    }
+
+    // Disable module verification before emission.
+    pub fn skip_verify(self: &mut FileEmitter) void {
+        self.verify_before_emit = false
+    }
+
+    // Emit an object file (.o) to the given path.
+    // Returns 0 on success, 1 on error.
+    pub fn emit_object(self: &FileEmitter, module: u64, path: string) u64 {
+        if self.verify_before_emit {
+            const vr = self.verify(module)
+            if vr != 0 { return vr }
+        }
+        return self.emit_to_file(module, path, OUTPUT_OBJECT)
+    }
+
+    // Emit an assembly file (.s) to the given path.
+    // Returns 0 on success, 1 on error.
+    pub fn emit_assembly(self: &FileEmitter, module: u64, path: string) u64 {
+        if self.verify_before_emit {
+            const vr = self.verify(module)
+            if vr != 0 { return vr }
+        }
+        return self.emit_to_file(module, path, OUTPUT_ASSEMBLY)
+    }
+
+    // Emit textual LLVM IR to the given path.
+    // Returns 0 on success, 1 on error.
+    pub fn emit_ir_file(self: &FileEmitter, module: u64, path: string) u64 {
+        const result = LLVMPrintModuleToFile(module, path, 0)
+        if result != 0 {
+            eprintln("emit: failed to write IR to {path}")
+            return 1
+        }
+        return 0
+    }
+
+    // Get textual LLVM IR as a string handle (caller must LLVMDisposeMessage).
+    pub fn emit_ir_string(self: &FileEmitter, module: u64) u64 {
+        return LLVMPrintModuleToString(module)
+    }
+
+    // Verify module integrity. Returns 0 if valid.
+    fn verify(self: &FileEmitter, module: u64) u64 {
+        const result = LLVMVerifyModule(module, VERIFY_RETURN, 0)
+        if result != 0 {
+            eprintln("emit: module verification failed")
+            return 1
+        }
+        return 0
+    }
+
+    // Internal: call LLVMTargetMachineEmitToFile.
+    fn emit_to_file(self: &FileEmitter, module: u64, path: string, codegen: u64) u64 {
+        const result = LLVMTargetMachineEmitToFile(self.tm, module, path, codegen, 0)
+        if result != 0 {
+            eprintln("emit: target machine emit failed for {path}")
+            return 1
+        }
+        return 0
+    }
+}
+
+// ============================================================
+// Convenience: one-shot emit
+// ============================================================
+
+// Emit a module to an object file. Returns 0 on success.
+pub fn emit_object_file(module: u64, tm: u64, path: string) u64 {
+    const emitter = FileEmitter.new(tm)
+    return emitter.emit_object(module, path)
+}
+
+// Emit a module to an assembly file. Returns 0 on success.
+pub fn emit_assembly_file(module: u64, tm: u64, path: string) u64 {
+    const emitter = FileEmitter.new(tm)
+    return emitter.emit_assembly(module, path)
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "output format constants" {
+    assert_eq(OUTPUT_ASSEMBLY, 0)
+    assert_eq(OUTPUT_OBJECT, 1)
+}
+
+test "verify action constants" {
+    assert_eq(VERIFY_ABORT, 0)
+    assert_eq(VERIFY_PRINT, 1)
+    assert_eq(VERIFY_RETURN, 2)
+}
+
+test "FileEmitter defaults to verify" {
+    const e = FileEmitter.new(0)
+    assert_eq(e.tm, 0)
+    assert_eq(e.verify_before_emit, true)
+}
+
+test "FileEmitter skip_verify disables" {
+    var e = FileEmitter.new(42)
+    e.skip_verify()
+    assert_eq(e.verify_before_emit, false)
+}

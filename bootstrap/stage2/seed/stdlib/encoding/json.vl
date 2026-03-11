@@ -1,0 +1,461 @@
+// stdlib/encoding/json.vl -- JSON value formatting and simple parsing
+// Implements DEC-116. velac1 subset: no !, no as, str_eq(). ASCII only.
+// All pub fns use json_ prefix to avoid symbol collisions.
+
+use types { str_eq }
+fn println(s: string) void
+
+fn json_dq_char() string {
+    const qr = r"""
+"
+"""
+    return qr.slice(1, 2)
+}
+
+fn json_bs_char() string {
+    const tbl = r"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    return tbl.slice(57, 58)
+}
+
+fn json_is_valid_escape(b: i64) bool {
+    if b == 34 { return true }
+    if b == 92 { return true }
+    if b == 47 { return true }
+    if b == 98 { return true }
+    if b == 102 { return true }
+    if b == 110 { return true }
+    if b == 114 { return true }
+    if b == 116 { return true }
+    if b == 117 { return true }
+    return false
+}
+
+pub fn json_is_whitespace(ch: i64) bool {
+    if ch == 32 { return true }
+    if ch == 9 { return true }
+    if ch == 10 { return true }
+    if ch == 13 { return true }
+    return false
+}
+
+pub fn json_skip_whitespace(input: string, pos: i64) i64 {
+    const len = input.len()
+    var p = pos
+    for p < len {
+        if json_is_whitespace(input.byte_at(p)) == false {
+            return p
+        }
+        p = p + 1
+    }
+    return p
+}
+
+pub fn json_escape_string(input: string) string {
+    const bs = json_bs_char()
+    const dq = json_dq_char()
+    var result = ""
+    for i in 0..input.len() {
+        const b = input.byte_at(i)
+        if b == 34 {
+            result = "{result}{bs}{dq}"
+        } else if b == 92 {
+            result = "{result}{bs}{bs}"
+        } else if b == 10 {
+            result = "{result}{bs}n"
+        } else if b == 13 {
+            result = "{result}{bs}r"
+        } else if b == 9 {
+            result = "{result}{bs}t"
+        } else if b == 8 {
+            result = "{result}{bs}b"
+        } else if b == 12 {
+            result = "{result}{bs}f"
+        } else if b == 47 {
+            result = "{result}{bs}/"
+        } else {
+            const ch = input.slice(i, i + 1)
+            result = "{result}{ch}"
+        }
+    }
+    return result
+}
+
+pub fn json_format_string(val: string) string {
+    const dq = json_dq_char()
+    const escaped = json_escape_string(val)
+    return "{dq}{escaped}{dq}"
+}
+
+pub fn json_format_number(val: i64) string {
+    const digits = "0123456789"
+    if val == 0 { return "0" }
+    var v = val
+    var neg = false
+    if v < 0 {
+        neg = true
+        v = 0 - v
+    }
+    var result = ""
+    for v > 0 {
+        const d = v % 10
+        const ch = digits.slice(d, d + 1)
+        result = "{ch}{result}"
+        v = v / 10
+    }
+    if neg { return "-{result}" }
+    return result
+}
+
+pub fn json_format_bool(val: bool) string {
+    if val { return "true" }
+    return "false"
+}
+
+pub fn json_format_null() string {
+    return "null"
+}
+
+pub fn json_format_kv(key: string, val: string) string {
+    const fkey = json_format_string(key)
+    return "{fkey}: {val}"
+}
+
+pub fn json_format_object(pairs: string) string {
+    const lb = r"{"
+    const rb = r"}"
+    if str_eq(pairs, "") {
+        return "{lb}{rb}"
+    }
+    return "{lb}{pairs}{rb}"
+}
+
+pub fn json_format_array(items: string) string {
+    if str_eq(items, "") { return "[]" }
+    return "[{items}]"
+}
+
+pub fn json_parse_string(input: string) string {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return "" }
+    if input.byte_at(pos) != 34 { return "" }
+    pos = pos + 1
+
+    const dq = json_dq_char()
+    const bs = json_bs_char()
+    var result = ""
+
+    for pos < len {
+        const b = input.byte_at(pos)
+        // Closing quote ends the string
+        if b == 34 {
+            return result
+        }
+        if b == 92 {
+            pos = pos + 1
+            if pos >= len { return result }
+            const esc = input.byte_at(pos)
+            if esc == 34 {
+                result = "{result}{dq}"
+            } else if esc == 92 {
+                result = "{result}{bs}"
+            } else if esc == 47 {
+                result = "{result}/"
+            } else if esc == 110 {
+                result = "{result}\n"
+            } else if esc == 114 {
+                result = "{result}\r"
+            } else if esc == 116 {
+                result = "{result}\t"
+            } else if esc == 98 {
+                result = "{result} "
+                // backspace approximation (0x08 not representable)
+            } else if esc == 102 {
+                result = "{result} "
+                // form-feed approximation (0x0C not representable)
+            } else if esc == 117 {
+                if pos + 4 <= len {
+                    pos = pos + 4
+                }
+                result = "{result}?"
+            }
+        } else {
+            const ch = input.slice(pos, pos + 1)
+            result = "{result}{ch}"
+        }
+        pos = pos + 1
+    }
+    return result
+}
+
+pub fn json_parse_number(input: string) i64 {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return 0 }
+
+    var neg = false
+    if input.byte_at(pos) == 45 {
+        neg = true
+        pos = pos + 1
+    }
+
+    var result: i64 = 0
+    for pos < len {
+        const b = input.byte_at(pos)
+        if b >= 48 and b <= 57 {
+            result = result * 10 + (b - 48)
+            pos = pos + 1
+        } else {
+            if neg { return 0 - result }
+            return result
+        }
+    }
+    if neg { return 0 - result }
+    return result
+}
+
+pub fn json_parse_bool(input: string) bool {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos + 4 <= len {
+        if str_eq(input.slice(pos, pos + 4), "true") { return true }
+    }
+    return false
+}
+
+pub fn json_validate_string(input: string) bool {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return false }
+    if input.byte_at(pos) != 34 { return false }
+    pos = pos + 1
+
+    for pos < len {
+        const b = input.byte_at(pos)
+        if b == 34 {
+            return true
+        }
+        if b == 92 {
+            pos = pos + 1
+            if pos >= len { return false }
+            const esc = input.byte_at(pos)
+            if esc == 117 {
+                if pos + 4 >= len { return false }
+                pos = pos + 4
+            } else if json_is_valid_escape(esc) == false {
+                return false
+            }
+        } else if b < 32 {
+            return false
+        }
+        pos = pos + 1
+    }
+    return false
+}
+
+pub fn json_detect_type(input: string) string {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return "unknown" }
+
+    const b = input.byte_at(pos)
+    if b == 34 { return "string" }
+    if b == 123 { return "object" }
+    if b == 91 { return "array" }
+    if b == 116 {
+        if pos + 4 <= len {
+            if str_eq(input.slice(pos, pos + 4), "true") { return "bool" }
+        }
+    }
+    if b == 102 {
+        if pos + 5 <= len {
+            if str_eq(input.slice(pos, pos + 5), "false") { return "bool" }
+        }
+    }
+    if b == 110 {
+        if pos + 4 <= len {
+            if str_eq(input.slice(pos, pos + 4), "null") { return "null" }
+        }
+    }
+    if b == 45 { return "number" }
+    if b >= 48 and b <= 57 { return "number" }
+    return "unknown"
+}
+
+test "json_is_whitespace identifies whitespace bytes" {
+    assert(json_is_whitespace(32))
+    assert(json_is_whitespace(9))
+    assert(json_is_whitespace(10))
+    assert(json_is_whitespace(13))
+    assert(json_is_whitespace(65) == false)
+    assert(json_is_whitespace(0) == false)
+    assert(json_is_whitespace(33) == false)
+    assert(json_is_whitespace(48) == false)
+}
+
+test "json_skip_whitespace advances past spaces and tabs" {
+    assert_eq(json_skip_whitespace("hello", 0), 0)
+    assert_eq(json_skip_whitespace("  hello", 0), 2)
+    assert_eq(json_skip_whitespace("", 0), 0)
+    assert_eq(json_skip_whitespace("   ", 0), 3)
+    assert_eq(json_skip_whitespace("\t\n x", 0), 3)
+    assert_eq(json_skip_whitespace("abc", 1), 1)
+    assert_eq(json_skip_whitespace(" abc", 0), 1)
+}
+
+test "json_escape_string with plain ASCII text" {
+    assert(str_eq(json_escape_string("hello"), "hello"))
+    assert(str_eq(json_escape_string(""), ""))
+    assert(str_eq(json_escape_string("abc 123"), "abc 123"))
+    assert(str_eq(json_escape_string("simple"), "simple"))
+}
+
+test "json_escape_string escapes special characters" {
+    const bs = json_bs_char()
+    assert(str_eq(json_escape_string("\n"), "{bs}n"))
+    assert(str_eq(json_escape_string("\t"), "{bs}t"))
+    assert(str_eq(json_escape_string("\r"), "{bs}r"))
+    assert(str_eq(json_escape_string("/"), "{bs}/"))
+}
+
+test "json_format_string wraps in quotes and escapes" {
+    const dq = json_dq_char()
+    const bs = json_bs_char()
+    assert(str_eq(json_format_string("hello"), "{dq}hello{dq}"))
+    assert(str_eq(json_format_string(""), "{dq}{dq}"))
+    assert(str_eq(json_format_string("a\nb"), "{dq}a{bs}nb{dq}"))
+}
+
+test "json_format_number with positive integers" {
+    assert(str_eq(json_format_number(0), "0"))
+    assert(str_eq(json_format_number(1), "1"))
+    assert(str_eq(json_format_number(42), "42"))
+    assert(str_eq(json_format_number(100), "100"))
+    assert(str_eq(json_format_number(9999), "9999"))
+    assert(str_eq(json_format_number(1000000), "1000000"))
+}
+
+test "json_format_number with negative integers" {
+    const neg1 = 0 - 1
+    const neg42 = 0 - 42
+    const neg100 = 0 - 100
+    assert(str_eq(json_format_number(neg1), "-1"))
+    assert(str_eq(json_format_number(neg42), "-42"))
+    assert(str_eq(json_format_number(neg100), "-100"))
+}
+
+test "json_format_bool and json_format_null" {
+    assert(str_eq(json_format_bool(true), "true"))
+    assert(str_eq(json_format_bool(false), "false"))
+    assert(str_eq(json_format_null(), "null"))
+}
+
+test "json_format_kv produces key-value pair" {
+    const dq = json_dq_char()
+    const val = "{dq}Alice{dq}"
+    const kv = json_format_kv("name", val)
+    assert(str_eq(kv, "{dq}name{dq}: {dq}Alice{dq}"))
+    const kv2 = json_format_kv("age", "30")
+    assert(str_eq(kv2, "{dq}age{dq}: 30"))
+}
+
+test "json_format_object and json_format_array" {
+    const lb = r"{"
+    const rb = r"}"
+    const dq = json_dq_char()
+    assert(str_eq(json_format_object(""), "{lb}{rb}"))
+    const pair = "{dq}a{dq}: 1"
+    assert(str_eq(json_format_object(pair), "{lb}{dq}a{dq}: 1{rb}"))
+    assert(str_eq(json_format_array(""), "[]"))
+    assert(str_eq(json_format_array("1, 2, 3"), "[1, 2, 3]"))
+}
+
+test "json_parse_string simple values" {
+    const dq = json_dq_char()
+    assert(str_eq(json_parse_string("{dq}hello{dq}"), "hello"))
+    assert(str_eq(json_parse_string("{dq}{dq}"), ""))
+    assert(str_eq(json_parse_string("  {dq}world{dq}"), "world"))
+}
+
+test "json_parse_string with escape sequences" {
+    const dq = json_dq_char()
+    const bs = json_bs_char()
+    const inp1 = "{dq}a{bs}{dq}b{dq}"
+    assert(str_eq(json_parse_string(inp1), "a{dq}b"))
+    const inp2 = "{dq}line1{bs}nline2{dq}"
+    assert(str_eq(json_parse_string(inp2), "line1\nline2"))
+    const inp3 = "{dq}a{bs}tb{dq}"
+    assert(str_eq(json_parse_string(inp3), "a\tb"))
+    const inp4 = "{dq}path{bs}{bs}file{dq}"
+    assert(str_eq(json_parse_string(inp4), "path{bs}file"))
+}
+
+test "json_parse_string edge cases" {
+    assert(str_eq(json_parse_string(""), ""))
+    assert(str_eq(json_parse_string("hello"), ""))
+    assert(str_eq(json_parse_string("   "), ""))
+}
+
+test "json_parse_number with various integers" {
+    assert_eq(json_parse_number("0"), 0)
+    assert_eq(json_parse_number("42"), 42)
+    assert_eq(json_parse_number("123"), 123)
+    assert_eq(json_parse_number("9876"), 9876)
+    const neg7 = 0 - 7
+    assert_eq(json_parse_number("-7"), neg7)
+    const neg100 = 0 - 100
+    assert_eq(json_parse_number("-100"), neg100)
+    assert_eq(json_parse_number("  99"), 99)
+    assert_eq(json_parse_number("42abc"), 42)
+    assert_eq(json_parse_number(""), 0)
+    assert_eq(json_parse_number("abc"), 0)
+}
+
+test "json_parse_bool identifies true and false" {
+    assert(json_parse_bool("true"))
+    assert(json_parse_bool("  true"))
+    assert(json_parse_bool("true rest") )
+    assert(json_parse_bool("false") == false)
+    assert(json_parse_bool("") == false)
+    assert(json_parse_bool("yes") == false)
+    assert(json_parse_bool("tru") == false)
+}
+
+test "json_validate_string accepts valid JSON strings" {
+    const dq = json_dq_char()
+    const bs = json_bs_char()
+    assert(json_validate_string("{dq}hello{dq}"))
+    assert(json_validate_string("{dq}{dq}"))
+    assert(json_validate_string("{dq}a{bs}nb{dq}"))
+    assert(json_validate_string("{dq}{bs}{dq}{dq}"))
+    assert(json_validate_string("{dq}{bs}t{bs}r{bs}n{dq}"))
+    assert(json_validate_string("  {dq}ok{dq}"))
+}
+
+test "json_validate_string rejects invalid inputs" {
+    const dq = json_dq_char()
+    const bs = json_bs_char()
+    assert(json_validate_string("") == false)
+    assert(json_validate_string("hello") == false)
+    assert(json_validate_string("{dq}unterminated") == false)
+    assert(json_validate_string("{dq}{bs}x{dq}") == false)
+    assert(json_validate_string("{dq}") == false)
+}
+
+test "json_detect_type identifies all value types" {
+    const dq = json_dq_char()
+    const lb = r"{"
+    assert(str_eq(json_detect_type("{dq}hi{dq}"), "string"))
+    assert(str_eq(json_detect_type("42"), "number"))
+    assert(str_eq(json_detect_type("-1"), "number"))
+    assert(str_eq(json_detect_type("0"), "number"))
+    assert(str_eq(json_detect_type("true"), "bool"))
+    assert(str_eq(json_detect_type("false"), "bool"))
+    assert(str_eq(json_detect_type("null"), "null"))
+    assert(str_eq(json_detect_type("{lb}"), "object"))
+    assert(str_eq(json_detect_type("[1, 2]"), "array"))
+    assert(str_eq(json_detect_type(""), "unknown"))
+    assert(str_eq(json_detect_type("  42"), "number"))
+    assert(str_eq(json_detect_type("  true"), "bool"))
+    assert(str_eq(json_detect_type("  null"), "null"))
+}

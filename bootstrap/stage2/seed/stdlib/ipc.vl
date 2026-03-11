@@ -1,0 +1,434 @@
+// stdlib/ipc.vl -- Inter-Process Communication primitives
+// Implements message framing, worker coordination, and IPC utilities for the
+// parallel build system. velac1 subset: no !, no as, str_eq(). ASCII only.
+// All pub fns use ipc_ prefix to avoid symbol collisions.
+
+use types { str_eq }
+fn println(s: string) void
+
+// ---------------------------------------------------------------------------
+// Helpers (private)
+// ---------------------------------------------------------------------------
+
+// Convert i64 to string representation
+fn _ipc_i64_to_string(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    var negative = false
+    if n < 0 {
+        negative = true
+        n = 0 - n
+    }
+    var result = ""
+    for n > 0 {
+        const digit = n % 10
+        const ch = "0123456789"
+        const d_str = ch.slice(digit, digit + 1)
+        result = "{d_str}{result}"
+        n = n / 10
+    }
+    if negative {
+        result = "-{result}"
+    }
+    return result
+}
+
+// Check if byte is an ASCII digit (0-9)
+fn _ipc_is_digit_byte(b: i64) bool {
+    if b >= 48 and b <= 57 { return true }
+    return false
+}
+
+// Find first occurrence of a byte value in string, returns -1 if not found
+fn _ipc_find_byte(s: string, target: i64) i64 {
+    for i in 0..s.len() {
+        if s.byte_at(i) == target { return i }
+    }
+    return 0 - 1
+}
+
+// Pad a number to exactly 4 digits with leading zeros
+fn _ipc_pad4(val: i64) string {
+    if val < 0 { return "0000" }
+    if val < 10 {
+        return "000{val}"
+    }
+    if val < 100 {
+        return "00{val}"
+    }
+    if val < 1000 {
+        return "0{val}"
+    }
+    return _ipc_i64_to_string(val)
+}
+
+// ---------------------------------------------------------------------------
+// Message creation and parsing
+// ---------------------------------------------------------------------------
+
+// Create a tagged message in the format "tag:payload"
+pub fn ipc_message_new(tag: string, payload: string) string {
+    return "{tag}:{payload}"
+}
+
+// Extract the tag portion from a "tag:payload" message
+pub fn ipc_message_tag(msg: string) string {
+    for i in 0..msg.len() {
+        // 58 = ':'
+        if msg.byte_at(i) == 58 {
+            return msg.slice(0, i)
+        }
+    }
+    return ""
+}
+
+// Extract the payload portion from a "tag:payload" message
+pub fn ipc_message_payload(msg: string) string {
+    for i in 0..msg.len() {
+        // 58 = ':'
+        if msg.byte_at(i) == 58 {
+            return msg.slice(i + 1, msg.len())
+        }
+    }
+    return ""
+}
+
+// Validate message format: must contain at least one colon with non-empty tag
+// Returns 1 if valid, 0 if invalid
+pub fn ipc_message_is_valid(msg: string) i64 {
+    if msg.len() == 0 { return 0 }
+    for i in 0..msg.len() {
+        // 58 = ':'
+        if msg.byte_at(i) == 58 {
+            if i > 0 {
+                return 1
+            }
+            return 0
+        }
+    }
+    return 0
+}
+
+test "ipc_message_new creates tagged message" {
+    const m = ipc_message_new("compile", "main.vl")
+    assert(str_eq(m, "compile:main.vl"))
+    const m2 = ipc_message_new("status", "ok")
+    assert(str_eq(m2, "status:ok"))
+}
+
+test "ipc_message_tag extracts tag" {
+    assert(str_eq(ipc_message_tag("compile:main.vl"), "compile"))
+    assert(str_eq(ipc_message_tag("status:ok"), "status"))
+    assert(str_eq(ipc_message_tag("nocolon"), ""))
+    assert(str_eq(ipc_message_tag("a:b:c"), "a"))
+}
+
+test "ipc_message_payload extracts payload" {
+    assert(str_eq(ipc_message_payload("compile:main.vl"), "main.vl"))
+    assert(str_eq(ipc_message_payload("a:b:c"), "b:c"))
+    assert(str_eq(ipc_message_payload("nocolon"), ""))
+}
+
+test "ipc_message_is_valid validates format" {
+    assert_eq(ipc_message_is_valid("compile:main.vl"), 1)
+    assert_eq(ipc_message_is_valid("a:"), 1)
+    assert_eq(ipc_message_is_valid(":payload"), 0)
+    assert_eq(ipc_message_is_valid("nocolon"), 0)
+    assert_eq(ipc_message_is_valid(""), 0)
+}
+
+// ---------------------------------------------------------------------------
+// Pipe naming
+// ---------------------------------------------------------------------------
+
+// Generate a pipe path from prefix and worker ID
+pub fn ipc_pipe_name(prefix: string, id: i64) string {
+    const id_str = _ipc_i64_to_string(id)
+    return "{prefix}_worker_{id_str}.pipe"
+}
+
+test "ipc_pipe_name generates correct path" {
+    assert(str_eq(ipc_pipe_name("/tmp/vela", 0), "/tmp/vela_worker_0.pipe"))
+    assert(str_eq(ipc_pipe_name("/run/build", 42), "/run/build_worker_42.pipe"))
+}
+
+// ---------------------------------------------------------------------------
+// Serialization
+// ---------------------------------------------------------------------------
+
+// Serialize an i64 value to its string representation
+pub fn ipc_serialize_i64(value: i64) string {
+    return _ipc_i64_to_string(value)
+}
+
+// Deserialize a string to i64. Returns 0 for invalid input.
+pub fn ipc_deserialize_i64(s: string) i64 {
+    if s.len() == 0 { return 0 }
+    var start: i64 = 0
+    var negative = false
+    // 45 = '-'
+    if s.byte_at(0) == 45 {
+        negative = true
+        start = 1
+    }
+    if start >= s.len() { return 0 }
+    var result: i64 = 0
+    for i in start..s.len() {
+        const b = s.byte_at(i)
+        if _ipc_is_digit_byte(b) == false { return 0 }
+        result = result * 10 + (b - 48)
+    }
+    if negative {
+        result = 0 - result
+    }
+    return result
+}
+
+test "ipc_serialize_i64 converts values" {
+    assert(str_eq(ipc_serialize_i64(0), "0"))
+    assert(str_eq(ipc_serialize_i64(42), "42"))
+    assert(str_eq(ipc_serialize_i64(1000), "1000"))
+    assert(str_eq(ipc_serialize_i64(0 - 7), "-7"))
+}
+
+test "ipc_deserialize_i64 parses values" {
+    assert_eq(ipc_deserialize_i64("0"), 0)
+    assert_eq(ipc_deserialize_i64("42"), 42)
+    assert_eq(ipc_deserialize_i64("1000"), 1000)
+    assert_eq(ipc_deserialize_i64("-7"), 0 - 7)
+    assert_eq(ipc_deserialize_i64(""), 0)
+    assert_eq(ipc_deserialize_i64("abc"), 0)
+}
+
+// ---------------------------------------------------------------------------
+// Frame encoding (length-prefix framing)
+// ---------------------------------------------------------------------------
+
+// Encode data with a 4-digit length prefix: "NNNN:data"
+// Length field is the byte length of data, zero-padded to 4 digits.
+// Maximum data length is 9999 bytes.
+pub fn ipc_frame_encode(data: string) string {
+    // Reject payloads >= 10000 bytes (4-digit length field limit)
+    if data.len() > 9999 { return "9999:" }
+    const len_str = _ipc_pad4(data.len())
+    return "{len_str}:{data}"
+}
+
+// Extract the length value from a frame header "NNNN:..."
+// Returns 0 for malformed frames.
+pub fn ipc_frame_decode_len(frame: string) i64 {
+    // Minimum frame: "NNNN:x" = 6 chars, but "NNNN:" = 5 is valid for empty
+    if frame.len() < 5 { return 0 }
+    // 58 = ':'
+    if frame.byte_at(4) != 58 { return 0 }
+    var result: i64 = 0
+    for i in 0..4 {
+        const b = frame.byte_at(i)
+        if _ipc_is_digit_byte(b) == false { return 0 }
+        result = result * 10 + (b - 48)
+    }
+    return result
+}
+
+// Extract the data portion from a framed message "NNNN:data"
+// Returns empty string for malformed frames.
+pub fn ipc_frame_decode_data(frame: string) string {
+    if frame.len() < 5 { return "" }
+    // 58 = ':'
+    if frame.byte_at(4) != 58 { return "" }
+    // Validate length digits
+    for i in 0..4 {
+        if _ipc_is_digit_byte(frame.byte_at(i)) == false { return "" }
+    }
+    return frame.slice(5, frame.len())
+}
+
+test "ipc_frame_encode creates length-prefixed frame" {
+    assert(str_eq(ipc_frame_encode("hello"), "0005:hello"))
+    assert(str_eq(ipc_frame_encode(""), "0000:"))
+    assert(str_eq(ipc_frame_encode("ab"), "0002:ab"))
+}
+
+test "ipc_frame_decode_len extracts length" {
+    assert_eq(ipc_frame_decode_len("0005:hello"), 5)
+    assert_eq(ipc_frame_decode_len("0000:"), 0)
+    assert_eq(ipc_frame_decode_len("0123:data"), 123)
+    assert_eq(ipc_frame_decode_len("bad"), 0)
+    assert_eq(ipc_frame_decode_len("abcd:x"), 0)
+}
+
+test "ipc_frame_decode_data extracts data" {
+    assert(str_eq(ipc_frame_decode_data("0005:hello"), "hello"))
+    assert(str_eq(ipc_frame_decode_data("0000:"), ""))
+    assert(str_eq(ipc_frame_decode_data("bad"), ""))
+}
+
+// ---------------------------------------------------------------------------
+// Channel and worker management
+// ---------------------------------------------------------------------------
+
+// Generate a unique channel ID from worker ID and sequence number.
+// Uses bit packing: upper 16 bits for worker, lower 48 bits for sequence.
+pub fn ipc_channel_id(worker: i64, seq: i64) i64 {
+    // Mask worker to 16 bits, seq to 48 bits
+    var w = worker
+    if w < 0 { w = 0 }
+    // 65535 = 0xFFFF
+    if w > 65535 { w = 65535 }
+    var s = seq
+    if s < 0 { s = 0 }
+    // 281474976710655 = 0xFFFFFFFFFFFF
+    if s > 281474976710655 { s = 281474976710655 }
+    return w * 281474976710656 + s
+}
+
+// Map a status code to its human-readable name.
+// 0=idle, 1=busy, 2=done, 3=error, other=unknown
+pub fn ipc_worker_status(code: i64) string {
+    if code == 0 { return "idle" }
+    if code == 1 { return "busy" }
+    if code == 2 { return "done" }
+    if code == 3 { return "error" }
+    return "unknown"
+}
+
+// Validate a worker ID is in the valid range 0-255.
+// Returns 1 if valid, 0 if invalid.
+pub fn ipc_validate_worker_id(id: i64) i64 {
+    if id < 0 { return 0 }
+    if id > 255 { return 0 }
+    return 1
+}
+
+test "ipc_channel_id packs worker and seq" {
+    const ch = ipc_channel_id(1, 100)
+    assert(ch > 0)
+    const ch0 = ipc_channel_id(0, 0)
+    assert_eq(ch0, 0)
+    const ch2 = ipc_channel_id(2, 1)
+    const ch3 = ipc_channel_id(3, 1)
+    assert(ch2 != ch3)
+}
+
+test "ipc_worker_status returns correct names" {
+    assert(str_eq(ipc_worker_status(0), "idle"))
+    assert(str_eq(ipc_worker_status(1), "busy"))
+    assert(str_eq(ipc_worker_status(2), "done"))
+    assert(str_eq(ipc_worker_status(3), "error"))
+    assert(str_eq(ipc_worker_status(99), "unknown"))
+}
+
+test "ipc_validate_worker_id checks range" {
+    assert_eq(ipc_validate_worker_id(0), 1)
+    assert_eq(ipc_validate_worker_id(255), 1)
+    assert_eq(ipc_validate_worker_id(128), 1)
+    assert_eq(ipc_validate_worker_id(0 - 1), 0)
+    assert_eq(ipc_validate_worker_id(256), 0)
+}
+
+// ---------------------------------------------------------------------------
+// Progress and protocol
+// ---------------------------------------------------------------------------
+
+// Format batch progress as "done/total (XX%)"
+pub fn ipc_batch_progress(done: i64, total: i64) string {
+    if total <= 0 {
+        const d_str = _ipc_i64_to_string(done)
+        return "{d_str}/0 (0%)"
+    }
+    var pct = done * 100 / total
+    if pct < 0 { pct = 0 }
+    if pct > 100 { pct = 100 }
+    const d_str = _ipc_i64_to_string(done)
+    const t_str = _ipc_i64_to_string(total)
+    const p_str = _ipc_i64_to_string(pct)
+    return "{d_str}/{t_str} ({p_str}%)"
+}
+
+// Return the IPC protocol version string
+pub fn ipc_protocol_version() string {
+    return "vela-ipc-1.0"
+}
+
+test "ipc_batch_progress formats correctly" {
+    assert(str_eq(ipc_batch_progress(5, 10), "5/10 (50%)"))
+    assert(str_eq(ipc_batch_progress(0, 10), "0/10 (0%)"))
+    assert(str_eq(ipc_batch_progress(10, 10), "10/10 (100%)"))
+    assert(str_eq(ipc_batch_progress(3, 0), "3/0 (0%)"))
+}
+
+test "ipc_protocol_version returns version" {
+    assert(str_eq(ipc_protocol_version(), "vela-ipc-1.0"))
+}
+
+// ---------------------------------------------------------------------------
+// Extended utilities
+// ---------------------------------------------------------------------------
+
+// Build a ready-to-send worker heartbeat message
+pub fn ipc_heartbeat_message(worker_id: i64, status: i64) string {
+    const id_str = _ipc_i64_to_string(worker_id)
+    const st_str = ipc_worker_status(status)
+    return "heartbeat:{id_str}:{st_str}"
+}
+
+// Parse worker ID from a heartbeat message.
+// Heartbeat format: "heartbeat:WORKER_ID:STATUS"
+// Returns -1 if not a valid heartbeat.
+pub fn ipc_heartbeat_worker(msg: string) i64 {
+    const tag = ipc_message_tag(msg)
+    if str_eq(tag, "heartbeat") == false { return 0 - 1 }
+    const rest = ipc_message_payload(msg)
+    // Find the colon separating worker_id from status
+    const sep = _ipc_find_byte(rest, 58)
+    if sep < 1 { return 0 - 1 }
+    const id_str = rest.slice(0, sep)
+    return ipc_deserialize_i64(id_str)
+}
+
+// Create a compilation task message for a worker
+pub fn ipc_task_message(worker_id: i64, file_path: string) string {
+    const id_str = _ipc_i64_to_string(worker_id)
+    return "task:{id_str}:{file_path}"
+}
+
+// Extract file path from a task message.
+// Task format: "task:WORKER_ID:FILE_PATH"
+// Returns empty string if not a valid task message.
+pub fn ipc_task_file(msg: string) string {
+    const tag = ipc_message_tag(msg)
+    if str_eq(tag, "task") == false { return "" }
+    const rest = ipc_message_payload(msg)
+    const sep = _ipc_find_byte(rest, 58)
+    if sep < 0 { return "" }
+    return rest.slice(sep + 1, rest.len())
+}
+
+// Create a result message from a worker
+pub fn ipc_result_message(worker_id: i64, success: i64) string {
+    const id_str = _ipc_i64_to_string(worker_id)
+    var status_str = "fail"
+    if success == 1 {
+        status_str = "ok"
+    }
+    return "result:{id_str}:{status_str}"
+}
+
+test "ipc_heartbeat_message and parse" {
+    const hb = ipc_heartbeat_message(3, 1)
+    assert(str_eq(hb, "heartbeat:3:busy"))
+    assert_eq(ipc_heartbeat_worker(hb), 3)
+    assert_eq(ipc_heartbeat_worker("notaheartbeat"), 0 - 1)
+}
+
+test "ipc_task_message and ipc_task_file" {
+    const t = ipc_task_message(7, "src/main.vl")
+    assert(str_eq(t, "task:7:src/main.vl"))
+    assert(str_eq(ipc_task_file(t), "src/main.vl"))
+    assert(str_eq(ipc_task_file("notask"), ""))
+}
+
+test "ipc_result_message formats correctly" {
+    assert(str_eq(ipc_result_message(5, 1), "result:5:ok"))
+    assert(str_eq(ipc_result_message(5, 0), "result:5:fail"))
+}

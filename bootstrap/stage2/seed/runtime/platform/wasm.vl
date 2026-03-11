@@ -1,0 +1,497 @@
+// runtime/platform/wasm.vl -- WASM runtime layer for browser and WASI targets.
+// Implements DEC-052 WASM section: memory.grow integration, WASM intrinsics,
+// and platform-specific async/IO configuration for two sub-profiles:
+//   - Browser WASM: single-threaded, Promise-based async, no filesystem
+//   - WASI WASM: single-threaded, cooperative async, sandboxed POSIX FS
+//
+// Both share memory.grow allocation (64KB pages), no mmap, no guard pages.
+//
+// velac1 subset 1 constraints apply:
+//   - No closures, no async/await, no trust tiers
+//   - No ! negation: use == false or not keyword
+//   - No as casts: use typed variable declarations
+//   - String comparison via str_eq()
+//   - ASCII-only comments -- no em dashes
+//   - First fn parameter on same line as fn name(
+
+// ============================================================
+// Constants
+// ============================================================
+
+// WASM page size is always 64KB (65536 bytes).
+pub const WASM_PAGE_SIZE: i64 = 65536
+
+// Default initial memory pages (4 pages = 256KB).
+pub const DEFAULT_INITIAL_PAGES: i64 = 4
+
+// Maximum pages for browser target (4096 pages = 256MB typical limit).
+pub const BROWSER_MAX_PAGES: i64 = 4096
+
+// Maximum pages for WASI target (16384 pages = 1GB).
+pub const WASI_MAX_PAGES: i64 = 16384
+
+// Maximum pages for WasmEdge target (8192 pages = 512MB).
+pub const EDGE_MAX_PAGES: i64 = 8192
+
+// Browser stack size: 64KB.
+pub const BROWSER_STACK_SIZE: i64 = 65536
+
+// WASI stack size: 128KB.
+pub const WASI_STACK_SIZE: i64 = 131072
+
+// Edge stack size: 64KB.
+pub const EDGE_STACK_SIZE: i64 = 65536
+
+// Default indirect call table size.
+pub const DEFAULT_TABLE_SIZE: i64 = 1024
+
+// 15 most-used preview1 imports enumerated; full set is ~45.
+pub const WASI_CORE_IMPORTS: i64 = 15
+
+// Number of standard WASM exports.
+pub const WASM_STD_EXPORTS: i64 = 5
+
+// ============================================================
+// Enums
+// ============================================================
+
+pub enum WasmTarget {
+    WasmBrowser
+    WasmWasi
+    WasmEdge
+    WasmUnknown
+}
+
+pub enum WasmFeature {
+    WasmFeatureBulkMemory
+    WasmFeatureMultiValue
+    WasmFeatureSIMD
+    WasmFeatureThreads
+    WasmFeatureTailCall
+    WasmFeatureExceptionHandling
+    WasmFeatureGC
+    WasmFeatureMemory64
+}
+
+pub enum WasmImportKind {
+    WasmImportFunction
+    WasmImportMemory
+    WasmImportTable
+    WasmImportGlobal
+}
+
+// ============================================================
+// Structs
+// ============================================================
+
+pub struct WasmMemoryConfig {
+    initial_pages: i64
+    max_pages: i64
+    page_size: i64
+    shared: bool
+    memory64: bool
+}
+
+pub struct WasmImport {
+    module_name: string
+    field_name: string
+    kind: WasmImportKind
+    type_sig: string
+}
+
+pub struct WasmRuntimeConfig {
+    target: WasmTarget
+    memory: WasmMemoryConfig
+    stack_size: i64
+    enable_bulk_memory: bool
+    enable_simd: bool
+    enable_threads: bool
+    enable_tail_call: bool
+    enable_exceptions: bool
+    max_table_size: i64
+    num_wasi_imports: i64
+}
+
+pub struct WasmExportEntry {
+    name: string
+    kind: WasmImportKind
+    description: string
+}
+
+// ============================================================
+// Name functions
+// ============================================================
+
+pub fn wasm_target_name(target: WasmTarget) string {
+    match target {
+        WasmTarget.WasmBrowser => { return "wasm_browser" }
+        WasmTarget.WasmWasi => { return "wasm_wasi" }
+        WasmTarget.WasmEdge => { return "wasm_edge" }
+        WasmTarget.WasmUnknown => { return "wasm_unknown" }
+    }
+}
+
+pub fn wasm_feature_name(feature: WasmFeature) string {
+    match feature {
+        WasmFeature.WasmFeatureBulkMemory => { return "bulk_memory" }
+        WasmFeature.WasmFeatureMultiValue => { return "multi_value" }
+        WasmFeature.WasmFeatureSIMD => { return "simd" }
+        WasmFeature.WasmFeatureThreads => { return "threads" }
+        WasmFeature.WasmFeatureTailCall => { return "tail_call" }
+        WasmFeature.WasmFeatureExceptionHandling => { return "exception_handling" }
+        WasmFeature.WasmFeatureGC => { return "gc" }
+        WasmFeature.WasmFeatureMemory64 => { return "memory64" }
+    }
+}
+
+pub fn wasm_import_kind_name(kind: WasmImportKind) string {
+    match kind {
+        WasmImportKind.WasmImportFunction => { return "function" }
+        WasmImportKind.WasmImportMemory => { return "memory" }
+        WasmImportKind.WasmImportTable => { return "table" }
+        WasmImportKind.WasmImportGlobal => { return "global" }
+    }
+}
+
+// ============================================================
+// Constructors
+// ============================================================
+
+pub fn new_wasm_memory_config() WasmMemoryConfig {
+    return WasmMemoryConfig{
+        initial_pages: DEFAULT_INITIAL_PAGES,
+        max_pages: WASI_MAX_PAGES,
+        page_size: WASM_PAGE_SIZE,
+        shared: false,
+        memory64: false
+    }
+}
+
+pub fn new_wasm_runtime_config() WasmRuntimeConfig {
+    return WasmRuntimeConfig{
+        target: WasmTarget.WasmWasi,
+        memory: new_wasm_memory_config(),
+        stack_size: WASI_STACK_SIZE,
+        enable_bulk_memory: true,
+        enable_simd: false,
+        enable_threads: false,
+        enable_tail_call: false,
+        enable_exceptions: false,
+        max_table_size: DEFAULT_TABLE_SIZE,
+        num_wasi_imports: WASI_CORE_IMPORTS
+    }
+}
+
+// ============================================================
+// Target-specific configuration
+// ============================================================
+
+pub fn config_for_wasm_target(target_name: string) WasmRuntimeConfig {
+    if str_eq(target_name, "wasm_browser") {
+        return WasmRuntimeConfig{
+            target: WasmTarget.WasmBrowser,
+            memory: WasmMemoryConfig{
+                initial_pages: DEFAULT_INITIAL_PAGES,
+                max_pages: BROWSER_MAX_PAGES,
+                page_size: WASM_PAGE_SIZE,
+                shared: false,
+                memory64: false
+            },
+            stack_size: BROWSER_STACK_SIZE,
+            enable_bulk_memory: true,
+            enable_simd: false,
+            enable_threads: false,
+            enable_tail_call: false,
+            enable_exceptions: false,
+            max_table_size: DEFAULT_TABLE_SIZE,
+            num_wasi_imports: 0
+        }
+    }
+    if str_eq(target_name, "wasm_wasi") {
+        return WasmRuntimeConfig{
+            target: WasmTarget.WasmWasi,
+            memory: WasmMemoryConfig{
+                initial_pages: DEFAULT_INITIAL_PAGES,
+                max_pages: WASI_MAX_PAGES,
+                page_size: WASM_PAGE_SIZE,
+                shared: false,
+                memory64: false
+            },
+            stack_size: WASI_STACK_SIZE,
+            enable_bulk_memory: true,
+            enable_simd: false,
+            enable_threads: false,
+            enable_tail_call: false,
+            enable_exceptions: false,
+            max_table_size: DEFAULT_TABLE_SIZE,
+            num_wasi_imports: WASI_CORE_IMPORTS
+        }
+    }
+    if str_eq(target_name, "wasm_edge") {
+        return WasmRuntimeConfig{
+            target: WasmTarget.WasmEdge,
+            memory: WasmMemoryConfig{
+                initial_pages: DEFAULT_INITIAL_PAGES,
+                max_pages: EDGE_MAX_PAGES,
+                page_size: WASM_PAGE_SIZE,
+                shared: false,
+                memory64: false
+            },
+            stack_size: EDGE_STACK_SIZE,
+            enable_bulk_memory: true,
+            enable_simd: true,
+            enable_threads: false,
+            enable_tail_call: false,
+            enable_exceptions: false,
+            max_table_size: DEFAULT_TABLE_SIZE,
+            num_wasi_imports: WASI_CORE_IMPORTS
+        }
+    }
+    // Unknown target: return default WASI config
+    return new_wasm_runtime_config()
+}
+
+// ============================================================
+// Validation
+// ============================================================
+
+pub fn validate_wasm_config(config: WasmRuntimeConfig) string {
+    if config.enable_threads == true {
+        if config.memory.shared == false {
+            return "threads feature requires shared memory"
+        }
+    }
+    if config.memory.max_pages > 0 {
+        if config.memory.initial_pages > config.memory.max_pages {
+            return "initial_pages exceeds max_pages"
+        }
+    }
+    const tname = wasm_target_name(config.target)
+    if str_eq(tname, "wasm_browser") {
+        if config.memory.max_pages > BROWSER_MAX_PAGES {
+            return "browser max_pages exceeds typical 256MB limit"
+        }
+    }
+    if config.stack_size <= 0 {
+        return "stack_size must be positive"
+    }
+    // Check power-of-2 friendly: stack_size & (stack_size - 1) == 0
+    if (config.stack_size & (config.stack_size - 1)) > 0 {
+        return "stack_size should be a power of two"
+    }
+    if config.memory.page_size != WASM_PAGE_SIZE {
+        return "page_size must be 65536 (WASM standard)"
+    }
+    if config.memory.initial_pages <= 0 {
+        return "initial_pages must be positive"
+    }
+    return ""
+}
+
+// ============================================================
+// Memory calculations
+// ============================================================
+
+pub fn wasm_memory_bytes(config: WasmMemoryConfig) i64 {
+    return config.initial_pages * config.page_size
+}
+
+pub fn wasm_max_memory_bytes(config: WasmMemoryConfig) i64 {
+    return config.max_pages * config.page_size
+}
+
+// ============================================================
+// Platform capability queries
+// ============================================================
+
+pub fn wasm_needs_js_glue(target: WasmTarget) bool {
+    const name = wasm_target_name(target)
+    if str_eq(name, "wasm_browser") {
+        return true
+    }
+    return false
+}
+
+pub fn wasm_supports_filesystem(target: WasmTarget) bool {
+    const name = wasm_target_name(target)
+    if str_eq(name, "wasm_wasi") {
+        return true
+    }
+    if str_eq(name, "wasm_edge") {
+        return true
+    }
+    return false
+}
+
+pub fn wasm_supports_networking(target: WasmTarget) bool {
+    const name = wasm_target_name(target)
+    // Browser has fetch-based partial networking (not raw sockets)
+    if str_eq(name, "wasm_browser") {
+        return true
+    }
+    if str_eq(name, "wasm_wasi") {
+        return true
+    }
+    if str_eq(name, "wasm_edge") {
+        return true
+    }
+    return false
+}
+
+// ============================================================
+// WASI imports
+// ============================================================
+
+pub fn wasi_core_import_count() i64 {
+    return WASI_CORE_IMPORTS
+}
+
+pub fn wasi_import_name(index: i64) string {
+    if index == 0 { return "args_get" }
+    if index == 1 { return "args_sizes_get" }
+    if index == 2 { return "environ_get" }
+    if index == 3 { return "environ_sizes_get" }
+    if index == 4 { return "clock_res_get" }
+    if index == 5 { return "clock_time_get" }
+    if index == 6 { return "fd_advise" }
+    if index == 7 { return "fd_close" }
+    if index == 8 { return "fd_datasync" }
+    if index == 9 { return "fd_fdstat_get" }
+    if index == 10 { return "fd_read" }
+    if index == 11 { return "fd_seek" }
+    if index == 12 { return "fd_write" }
+    if index == 13 { return "path_open" }
+    if index == 14 { return "proc_exit" }
+    return "unknown"
+}
+
+// ============================================================
+// Standard exports
+// ============================================================
+
+pub fn wasm_default_exports() i64 {
+    return WASM_STD_EXPORTS
+}
+
+pub fn wasm_export_name(index: i64) string {
+    if index == 0 { return "memory" }
+    if index == 1 { return "_start" }
+    if index == 2 { return "__heap_base" }
+    if index == 3 { return "__data_end" }
+    if index == 4 { return "__stack_pointer" }
+    return "unknown"
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "browser config has no threads no fs needs js glue" {
+    const cfg = config_for_wasm_target("wasm_browser")
+    assert_eq(cfg.enable_threads, false)
+    assert_eq(wasm_supports_filesystem(cfg.target), false)
+    assert_eq(wasm_needs_js_glue(cfg.target), true)
+    assert_eq(cfg.num_wasi_imports, 0)
+}
+
+test "wasi config has no threads has fs has networking" {
+    const cfg = config_for_wasm_target("wasm_wasi")
+    assert_eq(cfg.enable_threads, false)
+    assert_eq(wasm_supports_filesystem(cfg.target), true)
+    assert_eq(wasm_supports_networking(cfg.target), true)
+    assert_eq(wasm_needs_js_glue(cfg.target), false)
+}
+
+test "edge config has simd and fs" {
+    const cfg = config_for_wasm_target("wasm_edge")
+    assert_eq(cfg.enable_simd, true)
+    assert_eq(wasm_supports_filesystem(cfg.target), true)
+    assert_eq(wasm_supports_networking(cfg.target), true)
+}
+
+test "validation threads without shared memory" {
+    var cfg = new_wasm_runtime_config()
+    cfg.enable_threads = true
+    cfg.memory.shared = false
+    const err = validate_wasm_config(cfg)
+    assert_eq(str_eq(err, "threads feature requires shared memory"), true)
+}
+
+test "validation initial pages exceeds max pages" {
+    var cfg = new_wasm_runtime_config()
+    cfg.memory.initial_pages = 100
+    cfg.memory.max_pages = 10
+    const err = validate_wasm_config(cfg)
+    assert_eq(str_eq(err, "initial_pages exceeds max_pages"), true)
+}
+
+test "memory calculations 4 pages" {
+    const mem = WasmMemoryConfig{
+        initial_pages: 4,
+        max_pages: 4096,
+        page_size: WASM_PAGE_SIZE,
+        shared: false,
+        memory64: false
+    }
+    assert_eq(wasm_memory_bytes(mem), 262144)
+    assert_eq(wasm_max_memory_bytes(mem), 268435456)
+}
+
+test "wasi import count" {
+    assert_eq(wasi_core_import_count(), 15)
+    assert_eq(str_eq(wasi_import_name(0), "args_get"), true)
+    assert_eq(str_eq(wasi_import_name(12), "fd_write"), true)
+    assert_eq(str_eq(wasi_import_name(14), "proc_exit"), true)
+    assert_eq(str_eq(wasi_import_name(99), "unknown"), true)
+}
+
+test "feature names" {
+    assert_eq(str_eq(wasm_feature_name(WasmFeature.WasmFeatureBulkMemory), "bulk_memory"), true)
+    assert_eq(str_eq(wasm_feature_name(WasmFeature.WasmFeatureSIMD), "simd"), true)
+    assert_eq(str_eq(wasm_feature_name(WasmFeature.WasmFeatureThreads), "threads"), true)
+    assert_eq(str_eq(wasm_feature_name(WasmFeature.WasmFeatureGC), "gc"), true)
+}
+
+test "js glue per target" {
+    assert_eq(wasm_needs_js_glue(WasmTarget.WasmBrowser), true)
+    assert_eq(wasm_needs_js_glue(WasmTarget.WasmWasi), false)
+    assert_eq(wasm_needs_js_glue(WasmTarget.WasmEdge), false)
+    assert_eq(wasm_needs_js_glue(WasmTarget.WasmUnknown), false)
+}
+
+test "filesystem and networking per target" {
+    assert_eq(wasm_supports_filesystem(WasmTarget.WasmBrowser), false)
+    assert_eq(wasm_supports_filesystem(WasmTarget.WasmWasi), true)
+    assert_eq(wasm_supports_filesystem(WasmTarget.WasmEdge), true)
+    assert_eq(wasm_supports_filesystem(WasmTarget.WasmUnknown), false)
+    assert_eq(wasm_supports_networking(WasmTarget.WasmBrowser), true)
+    assert_eq(wasm_supports_networking(WasmTarget.WasmWasi), true)
+    assert_eq(wasm_supports_networking(WasmTarget.WasmEdge), true)
+    assert_eq(wasm_supports_networking(WasmTarget.WasmUnknown), false)
+}
+
+test "standard exports" {
+    assert_eq(wasm_default_exports(), 5)
+    assert_eq(str_eq(wasm_export_name(0), "memory"), true)
+    assert_eq(str_eq(wasm_export_name(1), "_start"), true)
+    assert_eq(str_eq(wasm_export_name(4), "__stack_pointer"), true)
+}
+
+test "valid config passes validation" {
+    const cfg = config_for_wasm_target("wasm_wasi")
+    assert_eq(str_eq(validate_wasm_config(cfg), ""), true)
+}
+
+test "target names" {
+    assert_eq(str_eq(wasm_target_name(WasmTarget.WasmBrowser), "wasm_browser"), true)
+    assert_eq(str_eq(wasm_target_name(WasmTarget.WasmWasi), "wasm_wasi"), true)
+    assert_eq(str_eq(wasm_target_name(WasmTarget.WasmEdge), "wasm_edge"), true)
+    assert_eq(str_eq(wasm_target_name(WasmTarget.WasmUnknown), "wasm_unknown"), true)
+}
+
+test "import kind names" {
+    assert_eq(str_eq(wasm_import_kind_name(WasmImportKind.WasmImportFunction), "function"), true)
+    assert_eq(str_eq(wasm_import_kind_name(WasmImportKind.WasmImportMemory), "memory"), true)
+    assert_eq(str_eq(wasm_import_kind_name(WasmImportKind.WasmImportTable), "table"), true)
+    assert_eq(str_eq(wasm_import_kind_name(WasmImportKind.WasmImportGlobal), "global"), true)
+}

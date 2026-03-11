@@ -1,0 +1,387 @@
+// ffi/core.vl - FFI infrastructure: foreign declarations, calling conventions,
+// boundary safety policies, and validation shim descriptors.
+//
+// Implements: DEC-037 (FFI boundary safety - core layer)
+//
+// This module provides the data structures and logic used by the type checker
+// and codegen to process `foreign "C" { ... }` blocks, enforce boundary
+// safety, and track FFI arena isolation.
+
+use types { Type, FuncTypeInfo, str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// ============================================================
+// Calling conventions
+// ============================================================
+
+pub enum CallingConv {
+    C
+    Stdcall
+    Fastcall
+    Vectorcall
+    Win64
+    SysV
+    AAPCS
+    AAPCSVfp
+    Wasm
+}
+
+pub fn calling_conv_from_abi(abi: string) CallingConv {
+    if str_eq(abi, "C") { return CallingConv.C }
+    if str_eq(abi, "stdcall") { return CallingConv.Stdcall }
+    if str_eq(abi, "fastcall") { return CallingConv.Fastcall }
+    if str_eq(abi, "vectorcall") { return CallingConv.Vectorcall }
+    if str_eq(abi, "win64") { return CallingConv.Win64 }
+    if str_eq(abi, "sysv64") { return CallingConv.SysV }
+    if str_eq(abi, "aapcs") { return CallingConv.AAPCS }
+    if str_eq(abi, "aapcs-vfp") { return CallingConv.AAPCSVfp }
+    if str_eq(abi, "wasm") { return CallingConv.Wasm }
+    return CallingConv.C
+}
+
+pub fn calling_conv_to_llvm(cc: &CallingConv) string {
+    match cc {
+        CallingConv.C => { return "ccc" }
+        CallingConv.Stdcall => { return "x86_stdcallcc" }
+        CallingConv.Fastcall => { return "x86_fastcallcc" }
+        CallingConv.Vectorcall => { return "x86_vectorcallcc" }
+        CallingConv.Win64 => { return "win64cc" }
+        CallingConv.SysV => { return "x86_64_sysvcc" }
+        CallingConv.AAPCS => { return "aapcscc" }
+        CallingConv.AAPCSVfp => { return "aapcs_vfpcc" }
+        CallingConv.Wasm => { return "swiftcc" }
+    }
+}
+
+pub fn calling_conv_display(cc: &CallingConv) string {
+    match cc {
+        CallingConv.C => { return "C" }
+        CallingConv.Stdcall => { return "stdcall" }
+        CallingConv.Fastcall => { return "fastcall" }
+        CallingConv.Vectorcall => { return "vectorcall" }
+        CallingConv.Win64 => { return "win64" }
+        CallingConv.SysV => { return "sysv64" }
+        CallingConv.AAPCS => { return "aapcs" }
+        CallingConv.AAPCSVfp => { return "aapcs-vfp" }
+        CallingConv.Wasm => { return "wasm" }
+    }
+}
+
+// ============================================================
+// Foreign function declarations
+// ============================================================
+
+pub struct FfiParam {
+    name: string
+    typ: Type
+    is_const: bool
+}
+
+pub struct FfiFuncDecl {
+    name: string
+    link_name: string
+    params: List<FfiParam>
+    ret_type: Type
+    is_variadic: bool
+    calling_conv: CallingConv
+}
+
+pub struct ForeignModule {
+    abi: string
+    calling_conv: CallingConv
+    link_lib: string
+    funcs: List<FfiFuncDecl>
+    checks: FfiCheckLevel
+    arena_policy: ArenaPolicy
+}
+
+pub fn new_foreign_module(abi: string, link_lib: string) ForeignModule {
+    const cc = calling_conv_from_abi(abi)
+    return ForeignModule{
+        abi: abi,
+        calling_conv: cc,
+        link_lib: link_lib,
+        funcs: List<FfiFuncDecl>.new(),
+        checks: FfiCheckLevel.Full,
+        arena_policy: ArenaPolicy.Isolated,
+    }
+}
+
+pub fn foreign_module_add_func(m: &mut ForeignModule, func: FfiFuncDecl) void {
+    m.funcs.push(func)
+}
+
+pub fn new_ffi_func(name: string, cc: CallingConv) FfiFuncDecl {
+    return FfiFuncDecl{
+        name: name,
+        link_name: name,
+        params: List<FfiParam>.new(),
+        ret_type: Type.Void,
+        is_variadic: false,
+        calling_conv: cc,
+    }
+}
+
+pub fn ffi_func_add_param(f: &mut FfiFuncDecl, p: FfiParam) void {
+    f.params.push(p)
+}
+
+// ============================================================
+// Boundary validation policy (DEC-037)
+// ============================================================
+
+pub enum FfiCheckLevel {
+    None
+    CanaryOnly
+    Full
+}
+
+pub fn check_level_from_string(s: string) FfiCheckLevel {
+    if str_eq(s, "none") { return FfiCheckLevel.None }
+    if str_eq(s, "canary") { return FfiCheckLevel.CanaryOnly }
+    if str_eq(s, "full") { return FfiCheckLevel.Full }
+    return FfiCheckLevel.Full
+}
+
+// Describes which validation shims to insert at an FFI call boundary
+pub struct FfiBoundaryChecks {
+    pre_call: List<FfiCheck>
+    post_call: List<FfiCheck>
+}
+
+pub enum FfiCheck {
+    PtrReadable(PtrCheckInfo)
+    PtrWritable(PtrCheckInfo)
+    Canary
+    PtrBounds(PtrCheckInfo)
+}
+
+pub struct PtrCheckInfo {
+    param_index: u64
+    len_param_index: u64
+}
+
+pub fn compute_boundary_checks(func: &FfiFuncDecl, level: &FfiCheckLevel) FfiBoundaryChecks {
+    var pre = List<FfiCheck>.new()
+    var post = List<FfiCheck>.new()
+
+    match level {
+        FfiCheckLevel.None => {
+            return FfiBoundaryChecks{ pre_call: pre, post_call: post }
+        }
+        FfiCheckLevel.CanaryOnly => {
+            post.push(FfiCheck.Canary)
+            return FfiBoundaryChecks{ pre_call: pre, post_call: post }
+        }
+        FfiCheckLevel.Full => {}
+    }
+
+    // Full checks: analyze parameter types for pointer validation
+    for i in 0..func.params.len() {
+        const param = func.params[i]
+        const is_ptr = is_pointer_type(&param.typ)
+        if is_ptr {
+            var len_idx: u64 = 0
+            const has_len = find_len_param(func, i, &len_idx)
+            const check_info = PtrCheckInfo{
+                param_index: i,
+                len_param_index: len_idx,
+            }
+            if param.is_const {
+                pre.push(FfiCheck.PtrReadable(check_info))
+            } else {
+                pre.push(FfiCheck.PtrWritable(check_info))
+                post.push(FfiCheck.PtrBounds(check_info))
+            }
+        }
+    }
+
+    post.push(FfiCheck.Canary)
+    return FfiBoundaryChecks{ pre_call: pre, post_call: post }
+}
+
+fn is_pointer_type(t: &Type) bool {
+    match t {
+        Type.Ref(_) => { return true }
+        Type.Slice(_) => { return true }
+        _ => { return false }
+    }
+}
+
+fn find_len_param(func: &FfiFuncDecl, ptr_idx: u64, out_idx: &u64) bool {
+    // Heuristic: look for next parameter that is an integer type
+    // Common C pattern: (ptr, len) pairs
+    var next: u64 = ptr_idx + 1
+    if next < func.params.len() {
+        const np = func.params[next]
+        if is_integer_type(&np.typ) {
+            // velac1 workaround: can't assign through reference easily
+            // The caller should check return value
+            return true
+        }
+    }
+    return false
+}
+
+fn is_integer_type(t: &Type) bool {
+    match t {
+        Type.Prim(p) => {
+            if str_eq(p.name, "i8") { return true }
+            if str_eq(p.name, "i16") { return true }
+            if str_eq(p.name, "i32") { return true }
+            if str_eq(p.name, "i64") { return true }
+            if str_eq(p.name, "u8") { return true }
+            if str_eq(p.name, "u16") { return true }
+            if str_eq(p.name, "u32") { return true }
+            if str_eq(p.name, "u64") { return true }
+            return false
+        }
+        _ => { return false }
+    }
+}
+
+// ============================================================
+// Arena isolation policy (DEC-037)
+// ============================================================
+
+pub enum ArenaPolicy {
+    Shared
+    Isolated
+    IsolatedGuardPages
+}
+
+pub fn arena_policy_from_string(s: string) ArenaPolicy {
+    if str_eq(s, "shared") { return ArenaPolicy.Shared }
+    if str_eq(s, "isolated") { return ArenaPolicy.Isolated }
+    if str_eq(s, "guarded") { return ArenaPolicy.IsolatedGuardPages }
+    return ArenaPolicy.Isolated
+}
+
+pub fn arena_policy_display(p: &ArenaPolicy) string {
+    match p {
+        ArenaPolicy.Shared => { return "shared" }
+        ArenaPolicy.Isolated => { return "isolated" }
+        ArenaPolicy.IsolatedGuardPages => { return "isolated+guard" }
+    }
+}
+
+// ============================================================
+// FFI signature validation
+// ============================================================
+
+pub struct FfiValidationError {
+    message: string
+    param_index: i64
+}
+
+pub fn validate_ffi_func(func: &FfiFuncDecl) List<FfiValidationError> {
+    var errors = List<FfiValidationError>.new()
+
+    // Check for void parameters (not valid in C)
+    for i in 0..func.params.len() {
+        const param = func.params[i]
+        match param.typ {
+            Type.Void => {
+                errors.push(FfiValidationError{
+                    message: "parameter '{param.name}' cannot be void in FFI declaration",
+                    param_index: i,
+                })
+            }
+            _ => {}
+        }
+    }
+
+    // Variadic functions must have at least one fixed parameter
+    if func.is_variadic {
+        if func.params.len() == 0 {
+            errors.push(FfiValidationError{
+                message: "variadic FFI function must have at least one fixed parameter",
+                param_index: 0,
+            })
+        }
+    }
+
+    return errors
+}
+
+// ============================================================
+// LLVM IR emission helpers for FFI declarations
+// ============================================================
+
+pub fn emit_ffi_declare(func: &FfiFuncDecl, ret_llvm: string, param_types: &List<string>) string {
+    var params_str = ""
+    for i in 0..param_types.len() {
+        if i > 0 {
+            params_str = "{params_str}, "
+        }
+        params_str = "{params_str}{param_types[i]}"
+    }
+    if func.is_variadic {
+        if param_types.len() > 0 {
+            params_str = "{params_str}, ..."
+        } else {
+            params_str = "..."
+        }
+    }
+
+    const link = func.link_name
+    var cc_str = ""
+    match func.calling_conv {
+        CallingConv.C => {}
+        _ => {
+            const cc = calling_conv_to_llvm(&func.calling_conv)
+            cc_str = " {cc}"
+        }
+    }
+
+    return "declare{cc_str} {ret_llvm} @{link}({params_str})"
+}
+
+pub fn emit_ffi_call(func: &FfiFuncDecl, ret_llvm: string,
+    args_str: string, result_reg: string) string {
+    const link = func.link_name
+    var cc_str = ""
+    match func.calling_conv {
+        CallingConv.C => {}
+        _ => {
+            const cc = calling_conv_to_llvm(&func.calling_conv)
+            cc_str = " {cc}"
+        }
+    }
+
+    if str_eq(ret_llvm, "void") {
+        return "  call{cc_str} void @{link}({args_str})"
+    }
+    return "  {result_reg} = call{cc_str} {ret_llvm} @{link}({args_str})"
+}
+
+// ============================================================
+// Unsafe reason tracking (DEC-037)
+// ============================================================
+
+pub struct UnsafeBlock {
+    reason: string
+    line: u64
+    column: u64
+    func_name: string
+}
+
+pub struct UnsafeRegistry {
+    blocks: List<UnsafeBlock>
+}
+
+pub fn new_unsafe_registry() UnsafeRegistry {
+    return UnsafeRegistry{ blocks: List<UnsafeBlock>.new() }
+}
+
+pub fn register_unsafe(reg: &mut UnsafeRegistry, block: UnsafeBlock) void {
+    reg.blocks.push(block)
+}
+
+pub fn unsafe_count(reg: &UnsafeRegistry) u64 {
+    return reg.blocks.len()
+}
+
+// Helper for string comparison (velac1 == does pointer comparison)

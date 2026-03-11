@@ -1,0 +1,490 @@
+// checker/async_check.vl -- Async effect checking types and validation logic.
+// Provides checker infrastructure for async/await validation per DEC-011
+// (Effect Annotations) and DEC-020/021 (Async/Await). Enforces that async
+// functions are only called from async contexts or via taskgroup.spawn,
+// await is only valid inside async functions, effect annotations propagate
+// correctly, and unused Task<T> values produce warnings.
+//
+// velac1 subset 1 constraints apply:
+//   - No closures, no async/await syntax
+//   - No ! negation: use == false
+//   - No as casts: use typed variable declarations
+//   - No index assignment: list mutation rebuilds lists
+//   - String comparison via str_eq() (not needed here -- enum-based dispatch)
+//   - ASCII-only comments
+//   - First fn parameter on same line as fn name
+
+// ============================================================
+// EffectKind -- function effect categories per DEC-011
+// ============================================================
+
+// EffectKind represents a single effect category that a function
+// may declare. Pure is the default (no effects). Multiple effects
+// are tracked via EffectSet rather than combining enum values.
+pub enum EffectKind {
+    Pure
+    IO
+    Async
+    Blocking
+    NoPanic
+    Alloc
+}
+
+// ============================================================
+// EffectSet -- set of effects declared on a function
+// ============================================================
+
+// EffectSet tracks which effect categories are active for a function.
+// A pure function has all fields false. NoPanic is a guarantee (the
+// function will not panic), while the others are costs.
+pub struct EffectSet {
+    has_io: bool
+    has_async: bool
+    has_blocking: bool
+    has_no_panic: bool
+    has_alloc: bool
+}
+
+// ============================================================
+// AsyncContext -- checker context during traversal
+// ============================================================
+
+// AsyncContext tracks what kind of scope the checker is currently
+// inside. This determines which operations are valid (e.g. await
+// is only valid in AsyncFunction or TaskGroupBody).
+pub enum AsyncContext {
+    SyncFunction
+    AsyncFunction
+    TaskGroupBody
+    TopLevel
+}
+
+// ============================================================
+// AsyncCheckError -- async validation error categories
+// ============================================================
+
+// AsyncCheckError categorizes the specific violation found during
+// async effect checking. Each variant maps to a distinct diagnostic
+// message and severity level.
+pub enum AsyncCheckError {
+    AwaitOutsideAsync
+    AsyncCallWithoutAwait
+    BlockingInAsync
+    IOWithoutAnnotation
+    SpawnOutsideTaskGroup
+    EffectMismatch
+}
+
+// ============================================================
+// AsyncCheckResult -- result of a single validation check
+// ============================================================
+
+// AsyncCheckResult carries the outcome of an async validation check.
+// When is_valid is true, error_kind and message are not meaningful.
+// When is_valid is false, error_kind identifies the violation and
+// message provides a human-readable diagnostic.
+pub struct AsyncCheckResult {
+    is_valid: bool
+    error_kind: AsyncCheckError
+    source_line: u64
+    source_col: u64
+    message: string
+}
+
+// ============================================================
+// AsyncChecker -- stateful checker for async validation
+// ============================================================
+
+// AsyncChecker maintains state during async/await validation
+// traversal. It tracks the current context (sync, async, taskgroup),
+// the current function's declared effects, and accumulated errors
+// and warnings.
+pub struct AsyncChecker {
+    context: AsyncContext
+    current_effects: EffectSet
+    errors: List<AsyncCheckResult>
+    warnings: List<AsyncCheckResult>
+    taskgroup_depth: u64
+    async_depth: u64
+}
+
+// ============================================================
+// Diagnostic name functions
+// ============================================================
+
+// effect_kind_name returns a human-readable name for an EffectKind.
+pub fn effect_kind_name(kind: EffectKind) string {
+    match kind {
+        EffectKind.Pure => { return "Pure" }
+        EffectKind.IO => { return "IO" }
+        EffectKind.Async => { return "Async" }
+        EffectKind.Blocking => { return "Blocking" }
+        EffectKind.NoPanic => { return "NoPanic" }
+        EffectKind.Alloc => { return "Alloc" }
+    }
+}
+
+// async_context_name returns a human-readable name for an AsyncContext.
+pub fn async_context_name(ctx: AsyncContext) string {
+    match ctx {
+        AsyncContext.SyncFunction => { return "SyncFunction" }
+        AsyncContext.AsyncFunction => { return "AsyncFunction" }
+        AsyncContext.TaskGroupBody => { return "TaskGroupBody" }
+        AsyncContext.TopLevel => { return "TopLevel" }
+    }
+}
+
+// async_check_error_name returns a human-readable name for an
+// AsyncCheckError variant.
+pub fn async_check_error_name(err: AsyncCheckError) string {
+    match err {
+        AsyncCheckError.AwaitOutsideAsync => { return "AwaitOutsideAsync" }
+        AsyncCheckError.AsyncCallWithoutAwait => { return "AsyncCallWithoutAwait" }
+        AsyncCheckError.BlockingInAsync => { return "BlockingInAsync" }
+        AsyncCheckError.IOWithoutAnnotation => { return "IOWithoutAnnotation" }
+        AsyncCheckError.SpawnOutsideTaskGroup => { return "SpawnOutsideTaskGroup" }
+        AsyncCheckError.EffectMismatch => { return "EffectMismatch" }
+    }
+}
+
+// ============================================================
+// EffectSet operations
+// ============================================================
+
+// new_effect_set creates an EffectSet with no effects (pure).
+pub fn new_effect_set() EffectSet {
+    return EffectSet{
+        has_io: false,
+        has_async: false,
+        has_blocking: false,
+        has_no_panic: false,
+        has_alloc: false
+    }
+}
+
+// effect_set_is_pure returns true if no effects are set.
+pub fn effect_set_is_pure(set: &EffectSet) bool {
+    if set.has_io { return false }
+    if set.has_async { return false }
+    if set.has_blocking { return false }
+    if set.has_no_panic { return false }
+    if set.has_alloc { return false }
+    return true
+}
+
+// effect_set_has_effect returns true if the given effect is active.
+// For Pure, returns true only if no effects are set.
+pub fn effect_set_has_effect(set: &EffectSet, kind: EffectKind) bool {
+    match kind {
+        EffectKind.Pure => { return effect_set_is_pure(set) }
+        EffectKind.IO => { return set.has_io }
+        EffectKind.Async => { return set.has_async }
+        EffectKind.Blocking => { return set.has_blocking }
+        EffectKind.NoPanic => { return set.has_no_panic }
+        EffectKind.Alloc => { return set.has_alloc }
+    }
+}
+
+// effect_set_add returns a new EffectSet with the given effect added.
+// Adding Pure is a no-op (returns the set unchanged).
+pub fn effect_set_add(set: &EffectSet, kind: EffectKind) EffectSet {
+    var result = EffectSet{
+        has_io: set.has_io,
+        has_async: set.has_async,
+        has_blocking: set.has_blocking,
+        has_no_panic: set.has_no_panic,
+        has_alloc: set.has_alloc
+    }
+    match kind {
+        EffectKind.Pure => {}
+        EffectKind.IO => { result.has_io = true }
+        EffectKind.Async => { result.has_async = true }
+        EffectKind.Blocking => { result.has_blocking = true }
+        EffectKind.NoPanic => { result.has_no_panic = true }
+        EffectKind.Alloc => { result.has_alloc = true }
+    }
+    return result
+}
+
+// effect_set_summary returns a diagnostic string listing all active effects.
+pub fn effect_set_summary(set: &EffectSet) string {
+    if effect_set_is_pure(set) {
+        return "EffectSet(pure)"
+    }
+    return "EffectSet(io={set.has_io}, async={set.has_async}, blocking={set.has_blocking}, no_panic={set.has_no_panic}, alloc={set.has_alloc})"
+}
+
+// ============================================================
+// AsyncChecker construction and context management
+// ============================================================
+
+// new_async_checker creates an AsyncChecker in the TopLevel context
+// with no effects, errors, or warnings.
+pub fn new_async_checker() AsyncChecker {
+    return AsyncChecker{
+        context: AsyncContext.TopLevel,
+        current_effects: new_effect_set(),
+        errors: List<AsyncCheckResult>.new(),
+        warnings: List<AsyncCheckResult>.new(),
+        taskgroup_depth: 0,
+        async_depth: 0
+    }
+}
+
+// checker_enter_async transitions the checker into an async function
+// context. Increments the async nesting depth.
+pub fn checker_enter_async(checker: &mut AsyncChecker) void {
+    checker.context = AsyncContext.AsyncFunction
+    checker.async_depth = checker.async_depth + 1
+}
+
+// checker_exit_async transitions the checker out of an async function
+// context. Decrements async nesting depth and restores SyncFunction
+// context when fully unwound.
+pub fn checker_exit_async(checker: &mut AsyncChecker) void {
+    if checker.async_depth > 0 {
+        checker.async_depth = checker.async_depth - 1
+    }
+    if checker.async_depth == 0 {
+        checker.context = AsyncContext.SyncFunction
+    }
+}
+
+// checker_enter_taskgroup transitions the checker into a taskgroup
+// block context. Increments the taskgroup nesting depth.
+pub fn checker_enter_taskgroup(checker: &mut AsyncChecker) void {
+    checker.context = AsyncContext.TaskGroupBody
+    checker.taskgroup_depth = checker.taskgroup_depth + 1
+}
+
+// checker_exit_taskgroup transitions the checker out of a taskgroup
+// block. Decrements the taskgroup depth and restores context based
+// on remaining nesting.
+pub fn checker_exit_taskgroup(checker: &mut AsyncChecker) void {
+    if checker.taskgroup_depth > 0 {
+        checker.taskgroup_depth = checker.taskgroup_depth - 1
+    }
+    if checker.taskgroup_depth > 0 {
+        checker.context = AsyncContext.TaskGroupBody
+    } else if checker.async_depth > 0 {
+        checker.context = AsyncContext.AsyncFunction
+    } else {
+        checker.context = AsyncContext.SyncFunction
+    }
+}
+
+// checker_is_in_async returns true if the checker is inside an async
+// function context (directly or via taskgroup).
+pub fn checker_is_in_async(checker: &AsyncChecker) bool {
+    match checker.context {
+        AsyncContext.AsyncFunction => { return true }
+        AsyncContext.TaskGroupBody => { return true }
+        _ => { return false }
+    }
+}
+
+// checker_is_in_taskgroup returns true if inside a taskgroup block.
+pub fn checker_is_in_taskgroup(checker: &AsyncChecker) bool {
+    return checker.taskgroup_depth > 0
+}
+
+// ============================================================
+// Validation functions
+// ============================================================
+
+// check_await_valid checks whether an await expression is valid in
+// the current context. Await is only valid inside async functions
+// or taskgroup bodies.
+pub fn check_await_valid(checker: &AsyncChecker, line: u64, col: u64) AsyncCheckResult {
+    if checker_is_in_async(checker) {
+        return AsyncCheckResult{
+            is_valid: true,
+            error_kind: AsyncCheckError.AwaitOutsideAsync,
+            source_line: line,
+            source_col: col,
+            message: ""
+        }
+    }
+    return AsyncCheckResult{
+        is_valid: false,
+        error_kind: AsyncCheckError.AwaitOutsideAsync,
+        source_line: line,
+        source_col: col,
+        message: "await can only be used inside async functions"
+    }
+}
+
+// check_async_call checks whether calling a function with the given
+// effects is valid in the current checker context. Detects blocking
+// calls in async contexts and IO calls without annotation.
+pub fn check_async_call(checker: &AsyncChecker, callee_effects: &EffectSet, line: u64, col: u64) AsyncCheckResult {
+    // Blocking calls inside async functions are forbidden
+    if callee_effects.has_blocking {
+        if checker_is_in_async(checker) {
+            return AsyncCheckResult{
+                is_valid: false,
+                error_kind: AsyncCheckError.BlockingInAsync,
+                source_line: line,
+                source_col: col,
+                message: "blocking call inside async function"
+            }
+        }
+    }
+    // IO calls require the caller to declare the io effect
+    if callee_effects.has_io {
+        if checker.current_effects.has_io == false {
+            return AsyncCheckResult{
+                is_valid: false,
+                error_kind: AsyncCheckError.IOWithoutAnnotation,
+                source_line: line,
+                source_col: col,
+                message: "IO operation in function without io effect annotation"
+            }
+        }
+    }
+    return AsyncCheckResult{
+        is_valid: true,
+        error_kind: AsyncCheckError.AwaitOutsideAsync,
+        source_line: line,
+        source_col: col,
+        message: ""
+    }
+}
+
+// check_spawn_valid checks whether a taskgroup.spawn call is valid
+// in the current context. Spawn requires an enclosing taskgroup block.
+pub fn check_spawn_valid(checker: &AsyncChecker, line: u64, col: u64) AsyncCheckResult {
+    if checker_is_in_taskgroup(checker) {
+        return AsyncCheckResult{
+            is_valid: true,
+            error_kind: AsyncCheckError.SpawnOutsideTaskGroup,
+            source_line: line,
+            source_col: col,
+            message: ""
+        }
+    }
+    return AsyncCheckResult{
+        is_valid: false,
+        error_kind: AsyncCheckError.SpawnOutsideTaskGroup,
+        source_line: line,
+        source_col: col,
+        message: "spawn can only be used inside a taskgroup block"
+    }
+}
+
+// check_effect_propagation checks that the callee's effects are
+// compatible with the caller's declared effects. Cost effects
+// (io, async, blocking, alloc) must propagate upward -- if the
+// callee has a cost effect, the caller must also declare it.
+// The no_panic guarantee propagates downward -- if the caller
+// declares no_panic, all callees must also guarantee no_panic.
+// The is_awaited parameter controls async effect propagation:
+// calling an async fn without await produces Task<T> and does
+// not require the caller to be async (DEC-021).
+pub fn check_effect_propagation(caller_effects: &EffectSet, callee_effects: &EffectSet, is_awaited: bool) AsyncCheckResult {
+    if callee_effects.has_io {
+        if caller_effects.has_io == false {
+            return AsyncCheckResult{
+                is_valid: false,
+                error_kind: AsyncCheckError.EffectMismatch,
+                source_line: 0,
+                source_col: 0,
+                message: "callee requires io effect not declared on caller"
+            }
+        }
+    }
+    if callee_effects.has_async {
+        if is_awaited {
+            if caller_effects.has_async == false {
+                return AsyncCheckResult{
+                    is_valid: false,
+                    error_kind: AsyncCheckError.EffectMismatch,
+                    source_line: 0,
+                    source_col: 0,
+                    message: "awaited async callee requires async effect on caller"
+                }
+            }
+        }
+    }
+    if callee_effects.has_blocking {
+        if caller_effects.has_blocking == false {
+            return AsyncCheckResult{
+                is_valid: false,
+                error_kind: AsyncCheckError.EffectMismatch,
+                source_line: 0,
+                source_col: 0,
+                message: "callee requires blocking effect not declared on caller"
+            }
+        }
+    }
+    if callee_effects.has_alloc {
+        if caller_effects.has_alloc == false {
+            return AsyncCheckResult{
+                is_valid: false,
+                error_kind: AsyncCheckError.EffectMismatch,
+                source_line: 0,
+                source_col: 0,
+                message: "callee requires alloc effect not declared on caller"
+            }
+        }
+    }
+    if caller_effects.has_no_panic {
+        if callee_effects.has_no_panic == false {
+            return AsyncCheckResult{
+                is_valid: false,
+                error_kind: AsyncCheckError.EffectMismatch,
+                source_line: 0,
+                source_col: 0,
+                message: "caller guarantees no_panic but callee may panic"
+            }
+        }
+    }
+    return AsyncCheckResult{
+        is_valid: true,
+        error_kind: AsyncCheckError.AwaitOutsideAsync,
+        source_line: 0,
+        source_col: 0,
+        message: ""
+    }
+}
+
+// ============================================================
+// Error and warning management
+// ============================================================
+
+// checker_add_error records a validation error on the checker.
+pub fn checker_add_error(checker: &mut AsyncChecker, result: AsyncCheckResult) void {
+    checker.errors.push(result)
+}
+
+// checker_add_warning records a validation warning on the checker.
+pub fn checker_add_warning(checker: &mut AsyncChecker, result: AsyncCheckResult) void {
+    checker.warnings.push(result)
+}
+
+// checker_error_count returns the number of accumulated errors.
+pub fn checker_error_count(checker: &AsyncChecker) u64 {
+    const len = checker.errors.len()
+    const count: u64 = len
+    return count
+}
+
+// checker_warning_count returns the number of accumulated warnings.
+pub fn checker_warning_count(checker: &AsyncChecker) u64 {
+    const len = checker.warnings.len()
+    const count: u64 = len
+    return count
+}
+
+// ============================================================
+// Display / diagnostic helpers
+// ============================================================
+
+// checker_summary returns a diagnostic string for the async checker.
+pub fn checker_summary(checker: &AsyncChecker) string {
+    const ctx = async_context_name(checker.context)
+    const effs = effect_set_summary(&checker.current_effects)
+    const err_count = checker.errors.len()
+    const warn_count = checker.warnings.len()
+    return "AsyncChecker(context={ctx}, effects={effs}, errors={err_count}, warnings={warn_count}, depth={checker.async_depth})"
+}

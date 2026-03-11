@@ -1,0 +1,461 @@
+// codegen/llvm_api.vl -- In-memory LLVM IR builder: context, module, target
+//
+// Task: m4-codegen-llvm
+// References: DEC-037 (FFI), DEC-126 (compiler layout)
+// Purpose: type-safe wrapper over raw LLVM C API bindings from ffi/llvm_bind.vl.
+// Compiled by velac1; all LLVM handles are u64 (no pointer types).
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API re-declarations (link-time resolved from llvm_bind.vl) --
+
+// Context
+fn LLVMContextCreate() u64
+fn LLVMContextDispose(ctx: u64) void
+
+// Types
+fn LLVMVoidTypeInContext(ctx: u64) u64
+fn LLVMInt1TypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt16TypeInContext(ctx: u64) u64
+fn LLVMInt32TypeInContext(ctx: u64) u64
+fn LLVMInt64TypeInContext(ctx: u64) u64
+fn LLVMIntTypeInContext(ctx: u64, bits: u64) u64
+fn LLVMFloatTypeInContext(ctx: u64) u64
+fn LLVMDoubleTypeInContext(ctx: u64) u64
+fn LLVMPointerTypeInContext(ctx: u64, addr_space: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMStructTypeInContext(ctx: u64, elems: u64, count: u64, packed: u64) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+
+// Module
+fn LLVMModuleCreateWithNameInContext(name: string, ctx: u64) u64
+fn LLVMDisposeModule(m: u64) void
+fn LLVMSetTarget(m: u64, triple: string) void
+fn LLVMSetDataLayout(m: u64, layout: string) void
+fn LLVMPrintModuleToString(m: u64) u64
+fn LLVMPrintModuleToFile(m: u64, path: string, err: u64) u64
+fn LLVMDisposeMessage(msg: u64) void
+
+// Functions and basic blocks
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMGetParam(fn_val: u64, index: u64) u64
+fn LLVMCountParams(fn_val: u64) u64
+fn LLVMSetLinkage(val: u64, linkage: u64) void
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMGetEntryBasicBlock(fn_val: u64) u64
+
+// Constants
+fn LLVMConstInt(ty: u64, val: u64, sign_ext: u64) u64
+fn LLVMConstNull(ty: u64) u64
+fn LLVMConstPointerNull(ty: u64) u64
+fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
+fn LLVMGetUndef(ty: u64) u64
+fn LLVMSizeOf(ty: u64) u64
+
+// Float constant (val is bitcast f64; see llvm_bind.vl note on ABI)
+fn LLVMConstReal(ty: u64, val: u64) u64
+
+// Globals
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
+fn LLVMSetUnnamedAddress(global: u64, kind: u64) void
+
+// Verification
+fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
+fn LLVMVerifyFunction(fn_val: u64, action: u64) u64
+
+// Values
+fn LLVMTypeOf(val: u64) u64
+fn LLVMSetValueName2(val: u64, name: string, len: u64) void
+fn LLVMIsConstant(val: u64) u64
+fn LLVMIsNull(val: u64) u64
+
+// Builder create/dispose (instruction building in ir_builder.vl)
+fn LLVMCreateBuilderInContext(ctx: u64) u64
+fn LLVMDisposeBuilder(b: u64) void
+
+// Target initialization -- per-target (not macros)
+fn LLVMInitializeAArch64TargetInfo() void
+fn LLVMInitializeAArch64Target() void
+fn LLVMInitializeAArch64TargetMC() void
+fn LLVMInitializeAArch64AsmPrinter() void
+fn LLVMInitializeX86TargetInfo() void
+fn LLVMInitializeX86Target() void
+fn LLVMInitializeX86TargetMC() void
+fn LLVMInitializeX86AsmPrinter() void
+fn LLVMInitializeWebAssemblyTargetInfo() void
+fn LLVMInitializeWebAssemblyTarget() void
+fn LLVMInitializeWebAssemblyTargetMC() void
+fn LLVMInitializeWebAssemblyAsmPrinter() void
+fn LLVMInitializeAVRTargetInfo() void
+fn LLVMInitializeAVRTarget() void
+fn LLVMInitializeAVRTargetMC() void
+fn LLVMInitializeAVRAsmPrinter() void
+fn LLVMInitializeRISCVTargetInfo() void
+fn LLVMInitializeRISCVTarget() void
+fn LLVMInitializeRISCVTargetMC() void
+fn LLVMInitializeRISCVAsmPrinter() void
+
+// Target data
+fn LLVMDisposeTargetData(td: u64) void
+
+// Target machine
+fn LLVMGetDefaultTargetTriple() u64
+fn LLVMGetTargetFromTriple(triple: string, target: u64, err: u64) u64
+fn LLVMCreateTargetMachine(t: u64, triple: string, cpu: string, feat: string, opt: u64, reloc: u64, model: u64) u64
+fn LLVMDisposeTargetMachine(tm: u64) void
+fn LLVMTargetMachineEmitToFile(tm: u64, m: u64, path: string, ft: u64, err: u64) u64
+fn LLVMCreateTargetDataLayout(tm: u64) u64
+fn LLVMCopyStringRepOfTargetData(td: u64) u64
+fn LLVMSetModuleDataLayout(m: u64, td: u64) void
+
+// ============================================================
+// Convenience constants (re-exported from llvm_bind enums)
+// ============================================================
+
+pub const LINKAGE_EXTERNAL: u64 = 0
+pub const LINKAGE_LINKONCE_ODR: u64 = 3
+pub const LINKAGE_INTERNAL: u64 = 8
+pub const LINKAGE_PRIVATE: u64 = 9
+
+pub const VERIFY_ABORT: u64 = 0
+pub const VERIFY_PRINT: u64 = 1
+pub const VERIFY_RETURN: u64 = 2
+
+pub const UNNAMED_ADDR_NONE: u64 = 0
+pub const UNNAMED_ADDR_LOCAL: u64 = 1
+pub const UNNAMED_ADDR_GLOBAL: u64 = 2
+
+pub const OPT_NONE: u64 = 0
+pub const OPT_LESS: u64 = 1
+pub const OPT_DEFAULT: u64 = 2
+pub const OPT_AGGRESSIVE: u64 = 3
+
+pub const RELOC_DEFAULT: u64 = 0
+pub const RELOC_STATIC: u64 = 1
+pub const RELOC_PIC: u64 = 2
+
+pub const CODE_MODEL_DEFAULT: u64 = 0
+pub const CODE_MODEL_SMALL: u64 = 3
+pub const CODE_MODEL_LARGE: u64 = 6
+
+pub const FILE_TYPE_ASM: u64 = 0
+pub const FILE_TYPE_OBJECT: u64 = 1
+
+// ============================================================
+// IrContext -- wraps LLVMContextRef
+// ============================================================
+
+pub struct IrContext {
+    handle: u64
+
+    pub fn new() IrContext {
+        return IrContext{ handle: LLVMContextCreate() }
+    }
+
+    pub fn dispose(self: &IrContext) void {
+        LLVMContextDispose(self.handle)
+    }
+
+    // -- Primitive types --
+
+    pub fn void_type(self: &IrContext) u64 {
+        return LLVMVoidTypeInContext(self.handle)
+    }
+
+    pub fn i1_type(self: &IrContext) u64 {
+        return LLVMInt1TypeInContext(self.handle)
+    }
+
+    pub fn i8_type(self: &IrContext) u64 {
+        return LLVMInt8TypeInContext(self.handle)
+    }
+
+    pub fn i16_type(self: &IrContext) u64 {
+        return LLVMInt16TypeInContext(self.handle)
+    }
+
+    pub fn i32_type(self: &IrContext) u64 {
+        return LLVMInt32TypeInContext(self.handle)
+    }
+
+    pub fn i64_type(self: &IrContext) u64 {
+        return LLVMInt64TypeInContext(self.handle)
+    }
+
+    pub fn int_type(self: &IrContext, bits: u64) u64 {
+        return LLVMIntTypeInContext(self.handle, bits)
+    }
+
+    pub fn float_type(self: &IrContext) u64 {
+        return LLVMFloatTypeInContext(self.handle)
+    }
+
+    pub fn double_type(self: &IrContext) u64 {
+        return LLVMDoubleTypeInContext(self.handle)
+    }
+
+    pub fn ptr_type(self: &IrContext, addr_space: u64) u64 {
+        return LLVMPointerTypeInContext(self.handle, addr_space)
+    }
+
+    // -- Composite types --
+    // params_ptr / fields_ptr: pointer to contiguous u64 array.
+    // Callers must manage the array memory (C shim or stack alloc).
+
+    pub fn fn_type(self: &IrContext, ret: u64, params_ptr: u64, num_params: u64, is_vararg: u64) u64 {
+        return LLVMFunctionType(ret, params_ptr, num_params, is_vararg)
+    }
+
+    pub fn fn_type_0(self: &IrContext, ret: u64) u64 {
+        return LLVMFunctionType(ret, 0, 0, 0)
+    }
+
+    pub fn struct_type(self: &IrContext, fields_ptr: u64, count: u64, packed: u64) u64 {
+        return LLVMStructTypeInContext(self.handle, fields_ptr, count, packed)
+    }
+
+    pub fn array_type(self: &IrContext, elem: u64, count: u64) u64 {
+        return LLVMArrayType2(elem, count)
+    }
+
+    // -- Factory helpers --
+
+    pub fn create_module(self: &IrContext, name: string) IrModule {
+        const h = LLVMModuleCreateWithNameInContext(name, self.handle)
+        return IrModule{ handle: h, ctx: self.handle }
+    }
+
+    pub fn create_builder_handle(self: &IrContext) u64 {
+        return LLVMCreateBuilderInContext(self.handle)
+    }
+
+    pub fn append_block(self: &IrContext, func: u64, name: string) u64 {
+        return LLVMAppendBasicBlockInContext(self.handle, func, name)
+    }
+
+    // -- Constants (context-dependent) --
+
+    pub fn const_string(self: &IrContext, text: string, len: u64, no_null: u64) u64 {
+        return LLVMConstStringInContext(self.handle, text, len, no_null)
+    }
+}
+
+// ============================================================
+// IrModule -- wraps LLVMModuleRef
+// ============================================================
+
+pub struct IrModule {
+    handle: u64
+    ctx: u64
+
+    pub fn set_target(self: &IrModule, triple: string) void {
+        LLVMSetTarget(self.handle, triple)
+    }
+
+    pub fn set_data_layout(self: &IrModule, layout: string) void {
+        LLVMSetDataLayout(self.handle, layout)
+    }
+
+    pub fn add_function(self: &IrModule, name: string, fn_ty: u64) u64 {
+        return LLVMAddFunction(self.handle, name, fn_ty)
+    }
+
+    pub fn get_function(self: &IrModule, name: string) u64 {
+        return LLVMGetNamedFunction(self.handle, name)
+    }
+
+    pub fn add_global(self: &IrModule, ty: u64, name: string) u64 {
+        return LLVMAddGlobal(self.handle, ty, name)
+    }
+
+    // verify returns 0 on success, non-zero on failure
+    pub fn verify(self: &IrModule) u64 {
+        return LLVMVerifyModule(self.handle, 2, 0)
+    }
+
+    pub fn print_ir(self: &IrModule) u64 {
+        return LLVMPrintModuleToString(self.handle)
+    }
+
+    pub fn print_to_file(self: &IrModule, path: string) u64 {
+        return LLVMPrintModuleToFile(self.handle, path, 0)
+    }
+
+    pub fn dispose(self: &IrModule) void {
+        LLVMDisposeModule(self.handle)
+    }
+}
+
+// ============================================================
+// Target initialization
+// ============================================================
+
+pub fn init_target_aarch64() void {
+    LLVMInitializeAArch64TargetInfo()
+    LLVMInitializeAArch64Target()
+    LLVMInitializeAArch64TargetMC()
+    LLVMInitializeAArch64AsmPrinter()
+}
+
+pub fn init_target_x86() void {
+    LLVMInitializeX86TargetInfo()
+    LLVMInitializeX86Target()
+    LLVMInitializeX86TargetMC()
+    LLVMInitializeX86AsmPrinter()
+}
+
+pub fn init_target_wasm() void {
+    LLVMInitializeWebAssemblyTargetInfo()
+    LLVMInitializeWebAssemblyTarget()
+    LLVMInitializeWebAssemblyTargetMC()
+    LLVMInitializeWebAssemblyAsmPrinter()
+}
+
+pub fn init_target_avr() void {
+    LLVMInitializeAVRTargetInfo()
+    LLVMInitializeAVRTarget()
+    LLVMInitializeAVRTargetMC()
+    LLVMInitializeAVRAsmPrinter()
+}
+
+pub fn init_target_riscv() void {
+    LLVMInitializeRISCVTargetInfo()
+    LLVMInitializeRISCVTarget()
+    LLVMInitializeRISCVTargetMC()
+    LLVMInitializeRISCVAsmPrinter()
+}
+
+pub fn init_all_targets() void {
+    init_target_aarch64()
+    init_target_x86()
+    init_target_wasm()
+    init_target_avr()
+    init_target_riscv()
+}
+
+// ============================================================
+// Target machine -- create, emit, dispose
+// ============================================================
+
+// create_target_machine: target must be pre-resolved via a C shim
+// wrapping LLVMGetTargetFromTriple (output params need address-of).
+pub fn create_target_machine(target: u64, triple: string, cpu: string, features: string, opt: u64, reloc: u64, model: u64) u64 {
+    return LLVMCreateTargetMachine(target, triple, cpu, features, opt, reloc, model)
+}
+
+pub fn dispose_target_machine(tm: u64) void {
+    LLVMDisposeTargetMachine(tm)
+}
+
+// emit_to_file: file_type 0 = assembly, 1 = object
+pub fn emit_to_file(tm: u64, mod_handle: u64, path: string, file_type: u64) u64 {
+    return LLVMTargetMachineEmitToFile(tm, mod_handle, path, file_type, 0)
+}
+
+pub fn apply_data_layout(tm: u64, mod_handle: u64) void {
+    const dl = LLVMCreateTargetDataLayout(tm)
+    LLVMSetModuleDataLayout(mod_handle, dl)
+    LLVMDisposeTargetData(dl)
+}
+
+pub fn get_data_layout_string(tm: u64) u64 {
+    const dl = LLVMCreateTargetDataLayout(tm)
+    const s = LLVMCopyStringRepOfTargetData(dl)
+    LLVMDisposeTargetData(dl)
+    return s
+}
+
+pub fn get_default_triple() u64 {
+    return LLVMGetDefaultTargetTriple()
+}
+
+// ============================================================
+// Constant and value helpers
+// ============================================================
+
+pub fn const_int(ty: u64, val: u64, sign_extend: u64) u64 {
+    return LLVMConstInt(ty, val, sign_extend)
+}
+
+// const_real: val must be f64 bitcast to u64 (velac1 ABI limitation).
+// Use a C shim or bitcast intrinsic before calling.
+pub fn const_real(ty: u64, val_bits: u64) u64 {
+    return LLVMConstReal(ty, val_bits)
+}
+
+pub fn const_null(ty: u64) u64 {
+    return LLVMConstNull(ty)
+}
+
+pub fn const_ptr_null(ty: u64) u64 {
+    return LLVMConstPointerNull(ty)
+}
+
+pub fn get_undef(ty: u64) u64 {
+    return LLVMGetUndef(ty)
+}
+
+pub fn size_of(ty: u64) u64 {
+    return LLVMSizeOf(ty)
+}
+
+pub fn get_param(func: u64, index: u64) u64 {
+    return LLVMGetParam(func, index)
+}
+
+pub fn count_params(func: u64) u64 {
+    return LLVMCountParams(func)
+}
+
+pub fn get_entry_block(func: u64) u64 {
+    return LLVMGetEntryBasicBlock(func)
+}
+
+pub fn set_linkage(val: u64, linkage: u64) void {
+    LLVMSetLinkage(val, linkage)
+}
+
+pub fn set_global_init(global: u64, init_val: u64) void {
+    LLVMSetInitializer(global, init_val)
+}
+
+pub fn set_global_const(global: u64, is_const: u64) void {
+    LLVMSetGlobalConstant(global, is_const)
+}
+
+pub fn set_unnamed_addr(global: u64, kind: u64) void {
+    LLVMSetUnnamedAddress(global, kind)
+}
+
+pub fn type_of(val: u64) u64 {
+    return LLVMTypeOf(val)
+}
+
+pub fn set_value_name(val: u64, name: string, len: u64) void {
+    LLVMSetValueName2(val, name, len)
+}
+
+pub fn is_constant(val: u64) u64 {
+    return LLVMIsConstant(val)
+}
+
+pub fn is_null_val(val: u64) u64 {
+    return LLVMIsNull(val)
+}
+
+pub fn verify_function(func: u64) u64 {
+    return LLVMVerifyFunction(func, 2)
+}
+
+pub fn dispose_message(msg: u64) void {
+    LLVMDisposeMessage(msg)
+}
+
+pub fn dispose_builder(b: u64) void {
+    LLVMDisposeBuilder(b)
+}

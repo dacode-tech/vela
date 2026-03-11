@@ -1,16 +1,53 @@
-# Stage2 velac2 compiler — built from Vela source using velac1
+# Stage2 velac2 compiler — two-pass bootstrap
 #
-# Pipeline: .vl → velac1 → .ll → inject declarations → llc → .o → clang → velac2
+# Current: velac1 compiles src/ → velac2 (src/ is still velac1-compatible)
+# After S2.2 rewrite: velac1 compiles seed/ → velac2_seed → compiles src/ → velac2
+#
+# The seed/ directory is a frozen snapshot of the last velac1-compatible sources.
+# After Stage 2.2 rework, src/ uses idiomatic Vela that only velac2+ can compile.
 #
 # Usage:
 #   bazel build //bootstrap/stage2:velac2
-#   bazel build //bootstrap/stage2:stage2_objs   # just the .o files (for test linking)
+#   bazel build //bootstrap/stage2:velac2_self   # self-hosting verification
+#   bazel build //bootstrap/stage2:velac2_seed   # bridge compiler (from seed)
 
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_library", "vela_ll_binary")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================
-# Compiler sources (.vl → .ll via velac1)
+# Bootstrap seed: velac1 compiles frozen seed/ sources → velac2_seed
+# This bridge compiler will be needed after S2.2 rewrites src/.
+# ============================================================
+
+vela_library(
+    name = "seed_ll",
+    srcs = glob(
+        ["seed/**/*.vl"],
+        exclude = ["seed/main.vl"],
+    ) + ["seed/main.vl"],
+    compiler = "//bootstrap/stage1:velac1",
+    tags = ["manual"],
+)
+
+vela_inject_declarations(
+    name = "seed_injected",
+    srcs = [":seed_ll"],
+    runtime = [":runtime_ll"],
+    tags = ["manual"],
+)
+
+vela_ll_binary(
+    name = "velac2_seed",
+    srcs = [":seed_injected"],
+    linker_flags = ["-lc"],
+    llvm_libs = ["core", "target", "analysis"],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+# ============================================================
+# Production compiler: velac1 compiles src/ → velac2
+# After S2.2 rewrite: change compiler to ":velac2_seed"
 # ============================================================
 
 vela_library(

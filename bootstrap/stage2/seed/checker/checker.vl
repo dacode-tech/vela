@@ -1,0 +1,247 @@
+// checker/checker.vl — Checker struct, scopes, symbols, and declaration registration.
+// Core infrastructure for type checking, name resolution, and semantic analysis.
+
+use token { Pos, TokenKind }
+use ast {
+    File, Decl, TypeExpr, Block,
+    FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, TypeAliasDecl, TestDecl,
+    TypeParam, Param, FieldDecl, VariantDecl,
+}
+use types {
+    Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
+    StructTypeInfo, EnumTypeInfo, FuncTypeInfo, GenericInstInfo,
+    TypeParamInfo, TraitTypeInfo, FieldInfo, VariantInfo,
+    type_name, str_eq, types_equal, compatible,
+    TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
+    TYPE_U8, TYPE_U16, TYPE_U32, TYPE_U64,
+    TYPE_F32, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_BYTE, TYPE_VOID,
+}
+
+// Symbol represents a named entity in a scope.
+pub struct Symbol {
+    name: string
+    typ: Type
+    mutable: bool
+}
+
+// Scope is a lexical scope with symbol bindings.
+pub struct Scope {
+    parent: Option<&Scope>
+    symbols: Map<string, Symbol>
+
+    pub fn new(parent: Option<&Scope>) Scope {
+        const symbols = Map<string, Symbol>.new()
+        return Scope{ parent: parent, symbols: symbols }
+    }
+
+    pub fn define(self: &mut Scope, name: string, sym: Symbol) void {
+        self.symbols.set(name, sym)
+    }
+
+    pub fn lookup(self: &Scope, name: string) Option<Symbol> {
+        const found = self.symbols.get(name)
+        match found {
+            Option.Some(s) => {
+                return Option<Symbol>.Some(s)
+            }
+            Option.None => {
+                match self.parent {
+                    Option.Some(p) => {
+                        return Scope.lookup(p, name)
+                    }
+                    Option.None => {
+                        return Option<Symbol>.None
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ImplRecord tracks which types implement which traits.
+pub struct ImplRecord {
+    type_name: string
+    trait_name: Option<string>
+}
+
+// Checker performs type checking and semantic analysis.
+pub struct Checker {
+    errors: List<string>
+    scope: Scope
+    types: Map<string, Type>
+    funcs: Map<string, FuncTypeInfo>
+    traits: Map<string, TraitTypeInfo>
+    impls: List<ImplRecord>
+    ret_type: Type
+    in_loop: bool
+    type_aliases: Map<string, Type>
+
+    pub fn new() Checker {
+        var c = Checker{
+            errors: List<string>.new(),
+            scope: Scope.new(Option<&Scope>.None),
+            types: Map<string, Type>.new(),
+            funcs: Map<string, FuncTypeInfo>.new(),
+            traits: Map<string, TraitTypeInfo>.new(),
+            impls: List<ImplRecord>.new(),
+            ret_type: TYPE_VOID,
+            in_loop: false,
+            type_aliases: Map<string, Type>.new(),
+        }
+        c.define_builtins()
+        return c
+    }
+
+    fn define_builtins(self: &mut Checker) void {
+        self.types.set("i8", TYPE_I8)
+        self.types.set("i16", TYPE_I16)
+        self.types.set("i32", TYPE_I32)
+        self.types.set("i64", TYPE_I64)
+        self.types.set("u8", TYPE_U8)
+        self.types.set("u16", TYPE_U16)
+        self.types.set("u32", TYPE_U32)
+        self.types.set("u64", TYPE_U64)
+        self.types.set("f32", TYPE_F32)
+        self.types.set("f64", TYPE_F64)
+        self.types.set("bool", TYPE_BOOL)
+        self.types.set("string", TYPE_STRING)
+        self.types.set("byte", TYPE_BYTE)
+        self.types.set("void", TYPE_VOID)
+    }
+
+    pub fn get_errors(self: &Checker) List<string> {
+        return self.errors
+    }
+
+    fn error(self: &mut Checker, pos: Pos, msg: string) void {
+        self.errors.push("{pos.format()}: {msg}")
+    }
+
+    // ============================================================
+    // Main check entry point — two-pass design
+    // ============================================================
+
+    pub fn check(self: &mut Checker, file: &File) void {
+        // Pass 1: Register all type and function declarations
+        for decl in file.decls {
+            match decl {
+                Decl.Struct(d) => { self.register_struct(&d) }
+                Decl.Enum(d) => { self.register_enum(&d) }
+                Decl.Fn(d) => { self.register_func(&d) }
+                Decl.Trait(d) => { self.register_trait(&d) }
+                Decl.TypeAlias(d) => { self.register_type_alias(&d) }
+                _ => {}
+            }
+        }
+
+        // Pass 2: Check function bodies, impls, test blocks
+        for decl in file.decls {
+            match decl {
+                Decl.Fn(d) => { self.check_fn_decl(&d) }
+                Decl.Impl(d) => { self.check_impl_decl(&d) }
+                Decl.Test(d) => { self.check_test_decl(&d) }
+                _ => {}
+            }
+        }
+    }
+
+    // ============================================================
+    // Registration (Pass 1)
+    // ============================================================
+
+    fn register_struct(self: &mut Checker, d: &StructDecl) void {
+        var fields = List<FieldInfo>.new()
+        for f in d.fields {
+            const ft = self.resolve_type(&f.type_expr)
+            var has_default = false
+            match f.default_value {
+                Option.Some(_) => { has_default = true }
+                Option.None => {}
+            }
+            fields.push(FieldInfo{ name: f.name, typ: ft, has_default: has_default })
+        }
+        var tparams = List<string>.new()
+        for tp in d.type_params {
+            tparams.push(tp.name)
+        }
+        const st = Type.Struct(StructTypeInfo{ name: d.name, fields: fields, type_params: tparams })
+        self.types.set(d.name, st)
+    }
+
+    fn register_enum(self: &mut Checker, d: &EnumDecl) void {
+        var variants = List<VariantInfo>.new()
+        for v in d.variants {
+            var vtypes = List<Type>.new()
+            for t in v.types {
+                vtypes.push(self.resolve_type(&t))
+            }
+            variants.push(VariantInfo{ name: v.name, types: vtypes })
+        }
+        var tparams = List<string>.new()
+        for tp in d.type_params {
+            tparams.push(tp.name)
+        }
+        const et = Type.Enum(EnumTypeInfo{ name: d.name, variants: variants, type_params: tparams })
+        self.types.set(d.name, et)
+    }
+
+    fn register_func(self: &mut Checker, d: &FnDecl) void {
+        var params = List<Type>.new()
+        for p in d.params {
+            params.push(self.resolve_type(&p.type_expr))
+        }
+        var ret = TYPE_VOID
+        match d.ret_type {
+            Option.Some(rt) => { ret = self.resolve_type(&rt) }
+            Option.None => {}
+        }
+        var tparams = List<string>.new()
+        for tp in d.type_params {
+            tparams.push(tp.name)
+        }
+        const fi = FuncTypeInfo{
+            name: d.name,
+            params: params,
+            ret: ret,
+            type_params: tparams,
+            effects: List<string>.new(),
+        }
+        self.funcs.set(d.name, fi)
+        Scope.define(self.scope, d.name, Symbol{ name: d.name, typ: Type.Func(fi), mutable: false })
+    }
+
+    fn register_trait(self: &mut Checker, d: &TraitDecl) void {
+        var methods = List<FuncTypeInfo>.new()
+        for m in d.methods {
+            var mparams = List<Type>.new()
+            for p in m.params {
+                mparams.push(self.resolve_type(&p.type_expr))
+            }
+            var mret = TYPE_VOID
+            match m.ret_type {
+                Option.Some(rt) => { mret = self.resolve_type(&rt) }
+                Option.None => {}
+            }
+            methods.push(FuncTypeInfo{
+                name: m.name,
+                params: mparams,
+                ret: mret,
+                type_params: List<string>.new(),
+                effects: List<string>.new(),
+            })
+        }
+        var tparams = List<string>.new()
+        for tp in d.type_params {
+            tparams.push(tp.name)
+        }
+        const ti = TraitTypeInfo{ name: d.name, methods: methods, type_params: tparams }
+        self.traits.set(d.name, ti)
+        self.types.set(d.name, Type.Trait(ti))
+    }
+
+    fn register_type_alias(self: &mut Checker, d: &TypeAliasDecl) void {
+        const resolved = self.resolve_type(&d.type_expr)
+        self.type_aliases.set(d.name, resolved)
+        self.types.set(d.name, resolved)
+    }
+}

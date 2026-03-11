@@ -1,0 +1,211 @@
+// types/types.vl — Core type representation for velac2.
+// Keeps type structure explicit so later checker passes do not need ad-hoc tagging.
+
+pub enum Type {
+    Prim(PrimType)
+    Void
+    Ref(RefTypeInfo)
+    Slice(SliceTypeInfo)
+    Array(ArrayTypeInfo)
+    Struct(StructTypeInfo)
+    Enum(EnumTypeInfo)
+    Func(FuncTypeInfo)
+    GenericInst(GenericInstInfo)
+    TypeParam(TypeParamInfo)
+    Trait(TraitTypeInfo)
+    Error
+}
+
+pub struct PrimType {
+    name: string
+}
+
+pub struct RefTypeInfo {
+    mutable: bool
+    elem: Type
+}
+
+pub struct SliceTypeInfo {
+    elem: Type
+}
+
+pub struct ArrayTypeInfo {
+    size: i64
+    elem: Type
+}
+
+pub struct StructTypeInfo {
+    name: string
+    fields: List<FieldInfo>
+    type_params: List<string>
+}
+
+pub struct FieldInfo {
+    name: string
+    typ: Type
+    has_default: bool
+}
+
+pub struct EnumTypeInfo {
+    name: string
+    variants: List<VariantInfo>
+    type_params: List<string>
+}
+
+pub struct VariantInfo {
+    name: string
+    types: List<Type>
+}
+
+pub struct FuncTypeInfo {
+    name: string
+    params: List<Type>
+    ret: Type
+    type_params: List<string>
+    effects: List<string>
+}
+
+pub struct GenericInstInfo {
+    name: string
+    args: List<Type>
+}
+
+pub struct TypeParamInfo {
+    name: string
+    bounds: List<Type>
+}
+
+pub struct TraitTypeInfo {
+    name: string
+    methods: List<FuncTypeInfo>
+    type_params: List<string>
+}
+
+pub fn str_eq(a: string, b: string) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) {
+            return false
+        }
+    }
+    return true
+}
+
+pub fn starts_with(s: string, prefix: string) bool {
+    if prefix.len() > s.len() { return false }
+    var i: i64 = 0
+    for i < prefix.len() {
+        if s.byte_at(i) != prefix.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+pub fn type_name(t: &Type) string {
+    match t {
+        Type.Prim(p) => {
+            return p.name
+        }
+        Type.Void => {
+            return "void"
+        }
+        Type.Ref(r) => {
+            if r.mutable {
+                return "&mut {type_name(&r.elem)}"
+            }
+            return "&{type_name(&r.elem)}"
+        }
+        Type.Slice(s) => {
+            return "&[{type_name(&s.elem)}]"
+        }
+        Type.Array(a) => {
+            return "[{a.size}]{type_name(&a.elem)}"
+        }
+        Type.Struct(s) => {
+            return render_named_type(s.name, &s.type_params)
+        }
+        Type.Enum(e) => {
+            return render_named_type(e.name, &e.type_params)
+        }
+        Type.Func(f) => {
+            return render_func_type(f)
+        }
+        Type.GenericInst(g) => {
+            return render_generic_inst(g)
+        }
+        Type.TypeParam(tp) => {
+            if tp.bounds.len() == 0 {
+                return tp.name
+            }
+            return "{tp.name}: {render_type_list(&tp.bounds)}"
+        }
+        Type.Trait(tr) => {
+            return render_named_type(tr.name, &tr.type_params)
+        }
+        Type.Error => {
+            return "<error>"
+        }
+    }
+}
+
+fn render_named_type(name: string, type_params: &List<string>) string {
+    if type_params.len() == 0 {
+        return name
+    }
+    return "{name}<{render_string_list(type_params)}>"
+}
+
+fn render_generic_inst(info: GenericInstInfo) string {
+    return "{info.name}<{render_type_list(&info.args)}>"
+}
+
+fn render_func_type(info: FuncTypeInfo) string {
+    var prefix = "fn"
+    if info.type_params.len() > 0 {
+        prefix = "{prefix}<{render_string_list(&info.type_params)}>"
+    }
+
+    var result = "{prefix}({render_type_list(&info.params)})"
+    if info.effects.len() > 0 {
+        result = "{result} ![{render_string_list(&info.effects)}]"
+    }
+    if not is_void_type(&info.ret) {
+        result = "{result} {type_name(&info.ret)}"
+    }
+    return result
+}
+
+fn render_string_list(items: &List<string>) string {
+    var out = ""
+    for i in 0..items.len() {
+        if i > 0 {
+            out = "{out}, "
+        }
+        out = "{out}{items[i]}"
+    }
+    return out
+}
+
+fn render_type_list(items: &List<Type>) string {
+    var out = ""
+    for i in 0..items.len() {
+        if i > 0 {
+            out = "{out}, "
+        }
+        out = "{out}{type_name(&items[i])}"
+    }
+    return out
+}
+
+fn is_void_type(t: &Type) bool {
+    match t {
+        Type.Void => {
+            return true
+        }
+        _ => {
+            return false
+        }
+    }
+}

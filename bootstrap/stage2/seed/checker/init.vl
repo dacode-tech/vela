@@ -1,0 +1,448 @@
+// checker/init.vl — Definite initialization analysis for velac2.
+// Implements DEC-031: variables must be provably initialized on every code path
+// that reaches a read. Eliminates CWE-457 (use of uninitialized variable) at
+// compile time. No Go-style zero-init — uninitialized reads are always errors.
+//
+// Uses integer constants for init states and parallel Lists for tracking
+// (velac1 does not support Map iteration, nested generics, or index assignment).
+
+use token { Pos }
+use ast {
+    Stmt, Expr, Block,
+}
+use types { str_eq }
+use checker { Checker, Scope }
+
+// Init state constants
+const INIT_UNINITIALIZED: i64 = 0
+const INIT_MAYBE: i64 = 1
+const INIT_INITIALIZED: i64 = 2
+const INIT_UNDEFINED: i64 = 3
+
+// InitTracker manages init states using parallel lists.
+// names[i] corresponds to states[i]. No Map iteration needed.
+struct InitTracker {
+    names: List<string>
+    states: List<i64>
+
+    pub fn new() InitTracker {
+        return InitTracker{ names: List<string>.new(), states: List<i64>.new() }
+    }
+
+    fn find_index(self: &InitTracker, name: string) i64 {
+        var i: i64 = 0
+        const len = self.names.len()
+        for i < len {
+            if str_eq(self.names[i], name) {
+                return i
+            }
+            i = i + 1
+        }
+        return -1
+    }
+
+    fn set_state(self: &mut InitTracker, name: string, state: i64) void {
+        const idx = self.find_index(name)
+        if idx >= 0 {
+            // Rebuild lists to update value (no index assignment in velac1)
+            var new_names = List<string>.new()
+            var new_states = List<i64>.new()
+            var i: i64 = 0
+            const len = self.names.len()
+            for i < len {
+                new_names.push(self.names[i])
+                if i == idx {
+                    new_states.push(state)
+                } else {
+                    new_states.push(self.states[i])
+                }
+                i = i + 1
+            }
+            self.names = new_names
+            self.states = new_states
+        } else {
+            self.names.push(name)
+            self.states.push(state)
+        }
+    }
+
+    fn get_state(self: &InitTracker, name: string) i64 {
+        const idx = self.find_index(name)
+        if idx >= 0 {
+            return self.states[idx]
+        }
+        // Variables not tracked assumed initialized (function params, outer scope)
+        return INIT_INITIALIZED
+    }
+
+    fn snapshot_names(self: &InitTracker) List<string> {
+        var copy = List<string>.new()
+        var i: i64 = 0
+        const len = self.names.len()
+        for i < len {
+            copy.push(self.names[i])
+            i = i + 1
+        }
+        return copy
+    }
+
+    fn snapshot_states(self: &InitTracker) List<i64> {
+        var copy = List<i64>.new()
+        var i: i64 = 0
+        const len = self.states.len()
+        for i < len {
+            copy.push(self.states[i])
+            i = i + 1
+        }
+        return copy
+    }
+
+    fn restore(self: &mut InitTracker, saved_names: &List<string>, saved_states: &List<i64>) void {
+        self.names = List<string>.new()
+        self.states = List<i64>.new()
+        var i: i64 = 0
+        const len = saved_names.len()
+        for i < len {
+            self.names.push(saved_names[i])
+            self.states.push(saved_states[i])
+            i = i + 1
+        }
+    }
+
+    fn merge(self: &mut InitTracker, then_names: &List<string>, then_states: &List<i64>, else_names: &List<string>, else_states: &List<i64>) void {
+        var all_names = List<string>.new()
+        var i: i64 = 0
+        const then_len = then_names.len()
+        for i < then_len {
+            all_names.push(then_names[i])
+            i = i + 1
+        }
+        i = 0
+        const else_len = else_names.len()
+        for i < else_len {
+            if not contains_name(&all_names, else_names[i]) {
+                all_names.push(else_names[i])
+            }
+            i = i + 1
+        }
+
+        self.names = List<string>.new()
+        self.states = List<i64>.new()
+        i = 0
+        const total = all_names.len()
+        for i < total {
+            const name = all_names[i]
+            const then_val = lookup_state(then_names, then_states, name)
+            const else_val = lookup_state(else_names, else_states, name)
+            self.names.push(name)
+            self.states.push(merge_two_states(then_val, else_val))
+            i = i + 1
+        }
+    }
+
+    fn merge_branch(self: &mut InitTracker, branch_names: &List<string>, branch_states: &List<i64>) void {
+        const cur_names = self.snapshot_names()
+        const cur_states = self.snapshot_states()
+        self.merge(&cur_names, &cur_states, branch_names, branch_states)
+    }
+}
+
+fn contains_name(names: &List<string>, name: string) bool {
+    var i: i64 = 0
+    const len = names.len()
+    for i < len {
+        if str_eq(names[i], name) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn lookup_state(names: &List<string>, states: &List<i64>, name: string) i64 {
+    var i: i64 = 0
+    const len = names.len()
+    for i < len {
+        if str_eq(names[i], name) {
+            return states[i]
+        }
+        i = i + 1
+    }
+    return INIT_INITIALIZED
+}
+
+fn merge_two_states(a: i64, b: i64) i64 {
+    if a == INIT_INITIALIZED {
+        if b == INIT_INITIALIZED { return INIT_INITIALIZED }
+        return INIT_MAYBE
+    }
+    if a == INIT_MAYBE {
+        return INIT_MAYBE
+    }
+    if a == INIT_UNINITIALIZED {
+        if b == INIT_INITIALIZED { return INIT_MAYBE }
+        if b == INIT_MAYBE { return INIT_MAYBE }
+        if b == INIT_UNINITIALIZED { return INIT_UNINITIALIZED }
+        return INIT_UNINITIALIZED
+    }
+    // a == INIT_UNDEFINED
+    if b == INIT_INITIALIZED { return INIT_MAYBE }
+    if b == INIT_MAYBE { return INIT_MAYBE }
+    if b == INIT_UNINITIALIZED { return INIT_UNINITIALIZED }
+    return INIT_UNDEFINED
+}
+
+fn is_undefined_expr(e: &Expr) bool {
+    match e {
+        Expr.Ident(id) => {
+            return str_eq(id.name, "undefined")
+        }
+        _ => { return false }
+    }
+}
+
+impl Checker {
+
+    pub fn check_init(self: &mut Checker, block: &Block) void {
+        var tracker = InitTracker.new()
+        self.check_init_block(&mut tracker, block)
+    }
+
+    fn check_init_block(self: &mut Checker, tracker: &mut InitTracker, block: &Block) void {
+        for s in block.stmts {
+            self.check_init_stmt(tracker, &s)
+        }
+    }
+
+    fn check_init_stmt(self: &mut Checker, tracker: &mut InitTracker, s: &Stmt) void {
+        match s {
+            Stmt.VarDecl(vd) => {
+                match vd.value {
+                    Option.Some(val) => {
+                        if is_undefined_expr(&val) {
+                            tracker.set_state(vd.name, INIT_UNDEFINED)
+                        } else {
+                            self.check_init_expr(tracker, &val)
+                            tracker.set_state(vd.name, INIT_INITIALIZED)
+                        }
+                    }
+                    Option.None => {
+                        tracker.set_state(vd.name, INIT_UNINITIALIZED)
+                    }
+                }
+            }
+            Stmt.ConstDecl(cd) => {
+                self.check_init_expr(tracker, &cd.value)
+                tracker.set_state(cd.name, INIT_INITIALIZED)
+            }
+            Stmt.Assign(a) => {
+                self.check_init_expr(tracker, &a.value)
+                match a.target {
+                    Expr.Ident(id) => {
+                        tracker.set_state(id.name, INIT_INITIALIZED)
+                    }
+                    _ => {
+                        self.check_init_expr(tracker, &a.target)
+                    }
+                }
+            }
+            Stmt.Return(rs) => {
+                match rs.value {
+                    Option.Some(v) => { self.check_init_expr(tracker, &v) }
+                    Option.None => {}
+                }
+            }
+            Stmt.Expr(es) => {
+                self.check_init_expr(tracker, &es.expr)
+            }
+            Stmt.For(fs) => {
+                match fs.iter {
+                    Option.Some(iter) => { self.check_init_expr(tracker, &iter.expr) }
+                    Option.None => {}
+                }
+                match fs.range {
+                    Option.Some(r) => {
+                        self.check_init_expr(tracker, &r.start)
+                        self.check_init_expr(tracker, &r.end)
+                    }
+                    Option.None => {}
+                }
+                match fs.cond {
+                    Option.Some(cond) => { self.check_init_expr(tracker, &cond) }
+                    Option.None => {}
+                }
+                // Loop body may not execute — assignments inside don't help.
+                const saved_names = tracker.snapshot_names()
+                const saved_states = tracker.snapshot_states()
+                self.check_init_block(tracker, &fs.body)
+                tracker.restore(&saved_names, &saved_states)
+            }
+            Stmt.Defer(ds) => { self.check_init_expr(tracker, &ds.call) }
+            Stmt.Errdefer(eds) => { self.check_init_expr(tracker, &eds.call) }
+            Stmt.Break(_) => {}
+            Stmt.Continue(_) => {}
+        }
+    }
+
+    fn check_init_expr(self: &mut Checker, tracker: &mut InitTracker, e: &Expr) void {
+        match e {
+            Expr.Ident(id) => {
+                if str_eq(id.name, "undefined") { return }
+                const state = tracker.get_state(id.name)
+                if state == INIT_UNINITIALIZED {
+                    self.error(id.pos, "variable '{id.name}' may be used before initialization")
+                }
+                if state == INIT_MAYBE {
+                    self.error(id.pos, "variable '{id.name}' may be uninitialized: not assigned in all branches")
+                }
+                if state == INIT_UNDEFINED {
+                    self.error(id.pos, "variable '{id.name}' contains undefined memory and must be assigned before use")
+                }
+            }
+            Expr.IntLit(_) => {}
+            Expr.FloatLit(_) => {}
+            Expr.StringLit(_) => {}
+            Expr.BoolLit(_) => {}
+            Expr.Binary(b) => {
+                self.check_init_expr(tracker, &b.left)
+                self.check_init_expr(tracker, &b.right)
+            }
+            Expr.Unary(u) => {
+                self.check_init_expr(tracker, &u.x)
+            }
+            Expr.Call(c) => {
+                self.check_init_expr(tracker, &c.func)
+                for arg in c.args {
+                    self.check_init_expr(tracker, &arg)
+                }
+            }
+            Expr.Field(f) => {
+                self.check_init_expr(tracker, &f.x)
+            }
+            Expr.Index(idx) => {
+                self.check_init_expr(tracker, &idx.x)
+                self.check_init_expr(tracker, &idx.index)
+            }
+            Expr.Slice(sl) => {
+                self.check_init_expr(tracker, &sl.x)
+                match sl.low {
+                    Option.Some(lo) => { self.check_init_expr(tracker, &lo) }
+                    Option.None => {}
+                }
+                match sl.high {
+                    Option.Some(hi) => { self.check_init_expr(tracker, &hi) }
+                    Option.None => {}
+                }
+            }
+            Expr.If(ie) => {
+                self.check_init_expr(tracker, &ie.cond)
+                const pre_names = tracker.snapshot_names()
+                const pre_states = tracker.snapshot_states()
+
+                self.check_init_block(tracker, &ie.then_block)
+                const then_names = tracker.snapshot_names()
+                const then_states = tracker.snapshot_states()
+
+                match ie.else_branch {
+                    Option.Some(else_expr) => {
+                        tracker.restore(&pre_names, &pre_states)
+                        self.check_init_expr(tracker, &else_expr)
+                    }
+                    Option.None => {
+                        tracker.restore(&pre_names, &pre_states)
+                    }
+                }
+                const else_names = tracker.snapshot_names()
+                const else_states = tracker.snapshot_states()
+                tracker.merge(&then_names, &then_states, &else_names, &else_states)
+            }
+            Expr.Match(me) => {
+                self.check_init_expr(tracker, &me.subject)
+                const pre_names = tracker.snapshot_names()
+                const pre_states = tracker.snapshot_states()
+                var arm_count: i64 = 0
+                var accum_names = List<string>.new()
+                var accum_states = List<i64>.new()
+
+                for arm in me.arms {
+                    tracker.restore(&pre_names, &pre_states)
+                    self.check_init_expr(tracker, &arm.pattern)
+                    self.check_init_expr(tracker, &arm.body)
+                    const arm_names = tracker.snapshot_names()
+                    const arm_states = tracker.snapshot_states()
+                    if arm_count == 0 {
+                        accum_names = arm_names
+                        accum_states = arm_states
+                    } else {
+                        tracker.restore(&accum_names, &accum_states)
+                        tracker.merge_branch(&arm_names, &arm_states)
+                        accum_names = tracker.snapshot_names()
+                        accum_states = tracker.snapshot_states()
+                    }
+                    arm_count = arm_count + 1
+                }
+
+                // Check if any arm is a wildcard (_) — if not, the match
+                // may not execute any arm, so merge with pre-state.
+                var has_wildcard = false
+                for arm in me.arms {
+                    match arm.pattern {
+                        Expr.Ident(id) => {
+                            if str_eq(id.name, "_") {
+                                has_wildcard = true
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+
+                if arm_count > 0 {
+                    if not has_wildcard {
+                        // No wildcard: fall-through path keeps pre-state
+                        tracker.restore(&accum_names, &accum_states)
+                        tracker.merge_branch(&pre_names, &pre_states)
+                        accum_names = tracker.snapshot_names()
+                        accum_states = tracker.snapshot_states()
+                    }
+                    tracker.restore(&accum_names, &accum_states)
+                } else {
+                    tracker.restore(&pre_names, &pre_states)
+                }
+            }
+            Expr.Block(b) => {
+                self.check_init_block(tracker, &b)
+            }
+            Expr.Range(r) => {
+                self.check_init_expr(tracker, &r.start)
+                self.check_init_expr(tracker, &r.end)
+            }
+            Expr.Propagate(p) => {
+                self.check_init_expr(tracker, &p.x)
+            }
+            Expr.Fallback(f) => {
+                self.check_init_expr(tracker, &f.x)
+                self.check_init_expr(tracker, &f.default)
+            }
+            Expr.StructLiteral(sl) => {
+                for field in sl.fields {
+                    self.check_init_expr(tracker, &field.value)
+                }
+                match sl.spread {
+                    Option.Some(sp) => { self.check_init_expr(tracker, &sp) }
+                    Option.None => {}
+                }
+            }
+            Expr.ArrayLiteral(al) => {
+                for elem in al.elems {
+                    self.check_init_expr(tracker, &elem)
+                }
+            }
+            Expr.Closure(cl) => {
+                self.check_init_expr(tracker, &cl.body)
+            }
+            Expr.Spread(sp) => {
+                self.check_init_expr(tracker, &sp.x)
+            }
+        }
+    }
+}

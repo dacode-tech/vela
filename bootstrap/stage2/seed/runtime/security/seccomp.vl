@@ -1,0 +1,530 @@
+// runtime/security/seccomp.vl -- Declarative syscall sandboxing (DEC-038).
+// BPF filter codegen from annotations. velac1 subset: no !, no as, str_eq() for ==.
+use types { str_eq }
+fn println(s: string) void
+fn eprintln(s: string) void
+pub enum SyscallAction {
+    Allow
+    Deny
+    Log
+    Trap
+    Errno
+}
+pub enum PlatformSyscalls {
+    Linux_x86_64
+    Linux_aarch64
+    Linux_riscv64
+    Generic
+}
+pub enum SeccompViolationKind {
+    DeniedSyscall
+    NoProfile
+    ProfileConflict
+    UnsupportedPlatform
+}
+pub enum AllowResult {
+    Allowed
+    Denied
+    Conditional
+}
+pub const ARG_OP_EQ: u64 = 0
+pub const ARG_OP_NE: u64 = 1
+pub const ARG_OP_LT: u64 = 2
+pub const ARG_OP_GT: u64 = 3
+pub struct SyscallRule {
+    syscall_num: u64
+    syscall_name: string
+    action: SyscallAction
+    has_arg_filter: bool
+    arg_index: u64
+    arg_value: u64
+    arg_op: u64
+}
+pub struct SandboxProfile {
+    name: string
+    rules: List<SyscallRule>
+    default_action: SyscallAction
+    is_strict: bool
+}
+pub struct SeccompViolation {
+    kind: SeccompViolationKind
+    message: string
+    source_line: u64
+    source_col: u64
+    syscall_name: string
+}
+pub struct SeccompChecker {
+    profiles: List<SandboxProfile>
+    active_profile: string
+    has_active: bool
+    violations: List<SeccompViolation>
+    platform: PlatformSyscalls
+}
+pub struct FilterDescriptor {
+    profile_name: string
+    rule_count: u64
+    has_default_deny: bool
+    platform: PlatformSyscalls
+    needs_arg_filtering: bool
+}
+pub fn syscall_action_name(action: SyscallAction) string {
+    match action {
+        SyscallAction.Allow => { return "allow" }
+        SyscallAction.Deny => { return "deny" }
+        SyscallAction.Log => { return "log" }
+        SyscallAction.Trap => { return "trap" }
+        SyscallAction.Errno => { return "errno" }
+    }
+}
+pub fn platform_syscalls_name(platform: PlatformSyscalls) string {
+    match platform {
+        PlatformSyscalls.Linux_x86_64 => { return "linux_x86_64" }
+        PlatformSyscalls.Linux_aarch64 => { return "linux_aarch64" }
+        PlatformSyscalls.Linux_riscv64 => { return "linux_riscv64" }
+        PlatformSyscalls.Generic => { return "generic" }
+    }
+}
+pub fn seccomp_violation_kind_name(kind: SeccompViolationKind) string {
+    match kind {
+        SeccompViolationKind.DeniedSyscall => { return "DeniedSyscall" }
+        SeccompViolationKind.NoProfile => { return "NoProfile" }
+        SeccompViolationKind.ProfileConflict => { return "ProfileConflict" }
+        SeccompViolationKind.UnsupportedPlatform => { return "UnsupportedPlatform" }
+    }
+}
+pub fn allow_result_name(result: AllowResult) string {
+    match result {
+        AllowResult.Allowed => { return "allowed" }
+        AllowResult.Denied => { return "denied" }
+        AllowResult.Conditional => { return "conditional" }
+    }
+}
+pub fn platform_syscall_num(platform: PlatformSyscalls, name: string) u64 {
+    match platform {
+        PlatformSyscalls.Linux_x86_64 => {
+            return x86_64_syscall_num(name)
+        }
+        PlatformSyscalls.Linux_aarch64 => {
+            return aarch64_syscall_num(name)
+        }
+        _ => {
+            return 9999
+        }
+    }
+}
+fn x86_64_syscall_num(name: string) u64 {
+    if str_eq(name, "read") { return 0 }
+    if str_eq(name, "write") { return 1 }
+    if str_eq(name, "open") { return 2 }
+    if str_eq(name, "close") { return 3 }
+    if str_eq(name, "mmap") { return 9 }
+    if str_eq(name, "mprotect") { return 10 }
+    if str_eq(name, "munmap") { return 11 }
+    if str_eq(name, "socket") { return 41 }
+    if str_eq(name, "connect") { return 42 }
+    if str_eq(name, "accept") { return 43 }
+    if str_eq(name, "sendto") { return 44 }
+    if str_eq(name, "recvfrom") { return 45 }
+    if str_eq(name, "exit_group") { return 231 }
+    return 9999
+}
+fn aarch64_syscall_num(name: string) u64 {
+    if str_eq(name, "read") { return 63 }
+    if str_eq(name, "write") { return 64 }
+    if str_eq(name, "openat") { return 56 }
+    if str_eq(name, "close") { return 57 }
+    if str_eq(name, "mmap") { return 222 }
+    if str_eq(name, "mprotect") { return 226 }
+    if str_eq(name, "munmap") { return 215 }
+    if str_eq(name, "socket") { return 198 }
+    if str_eq(name, "connect") { return 203 }
+    if str_eq(name, "accept") { return 202 }
+    if str_eq(name, "exit_group") { return 94 }
+    return 9999
+}
+pub fn syscall_rule_new(syscall_name: string, syscall_num: u64, action: SyscallAction) SyscallRule {
+    return SyscallRule{
+        syscall_num: syscall_num,
+        syscall_name: syscall_name,
+        action: action,
+        has_arg_filter: false,
+        arg_index: 0,
+        arg_value: 0,
+        arg_op: ARG_OP_EQ,
+    }
+}
+pub fn syscall_rule_with_arg(syscall_name: string, syscall_num: u64, action: SyscallAction, arg_index: u64, arg_value: u64, arg_op: u64) SyscallRule {
+    return SyscallRule{
+        syscall_num: syscall_num,
+        syscall_name: syscall_name,
+        action: action,
+        has_arg_filter: true,
+        arg_index: arg_index,
+        arg_value: arg_value,
+        arg_op: arg_op,
+    }
+}
+pub fn sandbox_profile_new(name: string, default_action: SyscallAction) SandboxProfile {
+    return SandboxProfile{
+        name: name,
+        rules: List<SyscallRule>.new(),
+        default_action: default_action,
+        is_strict: false,
+    }
+}
+pub fn sandbox_profile_allow(profile: &mut SandboxProfile, syscall_name: string, syscall_num: u64) void {
+    const rule = syscall_rule_new(syscall_name, syscall_num, SyscallAction.Allow)
+    profile.rules.push(rule)
+}
+pub fn sandbox_profile_deny(profile: &mut SandboxProfile, syscall_name: string, syscall_num: u64) void {
+    const rule = syscall_rule_new(syscall_name, syscall_num, SyscallAction.Deny)
+    profile.rules.push(rule)
+}
+pub fn sandbox_profile_add_rule(profile: &mut SandboxProfile, rule: SyscallRule) void {
+    profile.rules.push(rule)
+}
+pub fn sandbox_profile_set_strict(profile: &mut SandboxProfile) void {
+    profile.is_strict = true
+    profile.default_action = SyscallAction.Deny
+}
+pub fn sandbox_profile_is_allowed(profile: &SandboxProfile, syscall_num: u64) AllowResult {
+    for i in 0..profile.rules.len() {
+        const rule = profile.rules[i]
+        if rule.syscall_num == syscall_num {
+            if rule.has_arg_filter {
+                return AllowResult.Conditional
+            }
+            match rule.action {
+                SyscallAction.Allow => { return AllowResult.Allowed }
+                SyscallAction.Deny => { return AllowResult.Denied }
+                _ => { return AllowResult.Denied }
+            }
+        }
+    }
+    match profile.default_action {
+        SyscallAction.Allow => { return AllowResult.Allowed }
+        _ => { return AllowResult.Denied }
+    }
+}
+pub fn sandbox_profile_rule_count(profile: &SandboxProfile) u64 {
+    return profile.rules.len()
+}
+pub fn sandbox_profile_has_arg_filtering(profile: &SandboxProfile) bool {
+    for i in 0..profile.rules.len() {
+        if profile.rules[i].has_arg_filter {
+            return true
+        }
+    }
+    return false
+}
+fn make_violation(kind: SeccompViolationKind, message: string, line: u64, col: u64, syscall_name: string) SeccompViolation {
+    return SeccompViolation{
+        kind: kind,
+        message: message,
+        source_line: line,
+        source_col: col,
+        syscall_name: syscall_name,
+    }
+}
+pub fn seccomp_checker_new(platform: PlatformSyscalls) SeccompChecker {
+    return SeccompChecker{
+        profiles: List<SandboxProfile>.new(),
+        active_profile: "",
+        has_active: false,
+        violations: List<SeccompViolation>.new(),
+        platform: platform,
+    }
+}
+pub fn seccomp_checker_register_profile(checker: &mut SeccompChecker, profile: SandboxProfile) void {
+    checker.profiles.push(profile)
+}
+pub fn seccomp_checker_activate_profile(checker: &mut SeccompChecker, name: string) void {
+    for i in 0..checker.profiles.len() {
+        if str_eq(checker.profiles[i].name, name) {
+            checker.active_profile = name
+            checker.has_active = true
+            return
+        }
+    }
+    checker.violations.push(make_violation(
+        SeccompViolationKind.NoProfile,
+        "no registered profile named: {name}", 0, 0, ""))
+}
+pub fn seccomp_checker_deactivate(checker: &mut SeccompChecker) void {
+    checker.active_profile = ""
+    checker.has_active = false
+}
+fn find_active_profile(checker: &SeccompChecker) u64 {
+    if checker.has_active == false {
+        return 9999
+    }
+    for i in 0..checker.profiles.len() {
+        if str_eq(checker.profiles[i].name, checker.active_profile) {
+            return i
+        }
+    }
+    return 9999
+}
+pub fn seccomp_checker_check_syscall(checker: &mut SeccompChecker, syscall_name: string, syscall_num: u64, line: u64, col: u64) void {
+    if checker.has_active == false {
+        checker.violations.push(make_violation(
+            SeccompViolationKind.NoProfile,
+            "syscall {syscall_name} invoked with no active sandbox profile",
+            line, col, syscall_name))
+        return
+    }
+    const idx = find_active_profile(checker)
+    if idx == 9999 {
+        checker.violations.push(make_violation(
+            SeccompViolationKind.ProfileConflict,
+            "active profile not found in registered profiles (internal error)",
+            line, col, syscall_name))
+        return
+    }
+    const profile = checker.profiles[idx]
+    const result = sandbox_profile_is_allowed(&profile, syscall_num)
+    match result {
+        AllowResult.Denied => {
+            const action_name = syscall_action_name(profile.default_action)
+            checker.violations.push(make_violation(
+                SeccompViolationKind.DeniedSyscall,
+                "syscall {syscall_name} (num {syscall_num}) denied by profile {profile.name} (default: {action_name})",
+                line, col, syscall_name))
+        }
+        _ => {}
+    }
+}
+pub fn seccomp_checker_validate(checker: &mut SeccompChecker) void {
+    for i in 0..checker.profiles.len() {
+        for j in 0..checker.profiles.len() {
+            if j > i {
+                if str_eq(checker.profiles[i].name, checker.profiles[j].name) {
+                    const pname = checker.profiles[i].name
+                    checker.violations.push(make_violation(
+                        SeccompViolationKind.ProfileConflict,
+                        "duplicate sandbox profile name: {pname}", 0, 0, ""))
+                }
+            }
+        }
+    }
+    for pi in 0..checker.profiles.len() {
+        const prof = checker.profiles[pi]
+        for ri in 0..prof.rules.len() {
+            for rj in 0..prof.rules.len() {
+                if rj > ri {
+                    if prof.rules[ri].syscall_num == prof.rules[rj].syscall_num {
+                        if prof.rules[ri].has_arg_filter == false {
+                            if prof.rules[rj].has_arg_filter == false {
+                                const a_act = syscall_action_name(prof.rules[ri].action)
+                                const b_act = syscall_action_name(prof.rules[rj].action)
+                                if str_eq(a_act, b_act) == false {
+                                    const sname = prof.rules[ri].syscall_name
+                                    checker.violations.push(make_violation(
+                                        SeccompViolationKind.ProfileConflict,
+                                        "conflicting rules for syscall {sname} in profile {prof.name}: {a_act} vs {b_act}",
+                                        0, 0, sname))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    match checker.platform {
+        PlatformSyscalls.Linux_x86_64 => {}
+        PlatformSyscalls.Linux_aarch64 => {}
+        PlatformSyscalls.Linux_riscv64 => {
+            checker.violations.push(make_violation(
+                SeccompViolationKind.UnsupportedPlatform,
+                "seccomp: riscv64 syscall table not yet implemented",
+                0, 0, ""))
+        }
+        PlatformSyscalls.Generic => {
+            checker.violations.push(make_violation(
+                SeccompViolationKind.UnsupportedPlatform,
+                "seccomp filtering requires a specific Linux platform, not Generic",
+                0, 0, ""))
+        }
+    }
+}
+pub fn seccomp_checker_get_filter(checker: &SeccompChecker, profile_name: string) FilterDescriptor {
+    for i in 0..checker.profiles.len() {
+        if str_eq(checker.profiles[i].name, profile_name) {
+            const profile = checker.profiles[i]
+            var has_deny = false
+            match profile.default_action {
+                SyscallAction.Deny => { has_deny = true }
+                _ => {}
+            }
+            return FilterDescriptor{
+                profile_name: profile.name,
+                rule_count: profile.rules.len(),
+                has_default_deny: has_deny,
+                platform: checker.platform,
+                needs_arg_filtering: sandbox_profile_has_arg_filtering(&profile),
+            }
+        }
+    }
+    return FilterDescriptor{
+        profile_name: profile_name,
+        rule_count: 0,
+        has_default_deny: false,
+        platform: checker.platform,
+        needs_arg_filtering: false,
+    }
+}
+pub fn seccomp_checker_violation_count(checker: &SeccompChecker) u64 {
+    return checker.violations.len()
+}
+pub fn seccomp_checker_has_violations(checker: &SeccompChecker) bool {
+    if checker.violations.len() > 0 {
+        return true
+    }
+    return false
+}
+pub fn seccomp_checker_summary(checker: &SeccompChecker) string {
+    const p_count = checker.profiles.len()
+    const v_count = checker.violations.len()
+    const plat = platform_syscalls_name(checker.platform)
+    var active_str = "(none)"
+    if checker.has_active {
+        active_str = checker.active_profile
+    }
+    return "SeccompChecker(platform={plat}, profiles={p_count}, active={active_str}, violations={v_count})"
+}
+pub fn seccomp_profile_compute_only(platform: PlatformSyscalls) SandboxProfile {
+    var profile = sandbox_profile_new("compute_only", SyscallAction.Deny)
+    profile.is_strict = true
+    sandbox_profile_allow(&mut profile, "exit_group", platform_syscall_num(platform, "exit_group"))
+    sandbox_profile_allow(&mut profile, "mmap", platform_syscall_num(platform, "mmap"))
+    sandbox_profile_allow(&mut profile, "munmap", platform_syscall_num(platform, "munmap"))
+    sandbox_profile_allow(&mut profile, "mprotect", platform_syscall_num(platform, "mprotect"))
+    return profile
+}
+pub fn seccomp_profile_network_server(platform: PlatformSyscalls) SandboxProfile {
+    var profile = sandbox_profile_new("network_server", SyscallAction.Deny)
+    profile.is_strict = true
+    sandbox_profile_allow(&mut profile, "mmap", platform_syscall_num(platform, "mmap"))
+    sandbox_profile_allow(&mut profile, "munmap", platform_syscall_num(platform, "munmap"))
+    sandbox_profile_allow(&mut profile, "mprotect", platform_syscall_num(platform, "mprotect"))
+    sandbox_profile_allow(&mut profile, "read", platform_syscall_num(platform, "read"))
+    sandbox_profile_allow(&mut profile, "write", platform_syscall_num(platform, "write"))
+    sandbox_profile_allow(&mut profile, "close", platform_syscall_num(platform, "close"))
+    sandbox_profile_allow(&mut profile, "socket", platform_syscall_num(platform, "socket"))
+    sandbox_profile_allow(&mut profile, "connect", platform_syscall_num(platform, "connect"))
+    sandbox_profile_allow(&mut profile, "accept", platform_syscall_num(platform, "accept"))
+    sandbox_profile_allow(&mut profile, "sendto", platform_syscall_num(platform, "sendto"))
+    sandbox_profile_allow(&mut profile, "recvfrom", platform_syscall_num(platform, "recvfrom"))
+    sandbox_profile_allow(&mut profile, "exit_group", platform_syscall_num(platform, "exit_group"))
+    return profile
+}
+pub fn seccomp_profile_file_processor(platform: PlatformSyscalls) SandboxProfile {
+    var profile = sandbox_profile_new("file_processor", SyscallAction.Deny)
+    profile.is_strict = true
+    sandbox_profile_allow(&mut profile, "mmap", platform_syscall_num(platform, "mmap"))
+    sandbox_profile_allow(&mut profile, "munmap", platform_syscall_num(platform, "munmap"))
+    sandbox_profile_allow(&mut profile, "mprotect", platform_syscall_num(platform, "mprotect"))
+    sandbox_profile_allow(&mut profile, "open", platform_syscall_num(platform, "open"))
+    sandbox_profile_allow(&mut profile, "read", platform_syscall_num(platform, "read"))
+    sandbox_profile_allow(&mut profile, "write", platform_syscall_num(platform, "write"))
+    sandbox_profile_allow(&mut profile, "close", platform_syscall_num(platform, "close"))
+    sandbox_profile_allow(&mut profile, "exit_group", platform_syscall_num(platform, "exit_group"))
+    return profile
+}
+test "enums and platform syscall numbers" {
+    const checker = seccomp_checker_new(PlatformSyscalls.Linux_x86_64)
+    assert_eq(seccomp_checker_violation_count(&checker), 0)
+    assert_eq(seccomp_checker_has_violations(&checker), false)
+    assert_eq(checker.has_active, false)
+    assert_eq(syscall_action_name(SyscallAction.Allow), "allow")
+    assert_eq(syscall_action_name(SyscallAction.Deny), "deny")
+    assert_eq(platform_syscalls_name(PlatformSyscalls.Linux_x86_64), "linux_x86_64")
+    assert_eq(seccomp_violation_kind_name(SeccompViolationKind.DeniedSyscall), "DeniedSyscall")
+    assert_eq(x86_64_syscall_num("read"), 0)
+    assert_eq(x86_64_syscall_num("write"), 1)
+    assert_eq(x86_64_syscall_num("socket"), 41)
+    assert_eq(x86_64_syscall_num("exit_group"), 231)
+    assert_eq(x86_64_syscall_num("unknown"), 9999)
+    assert_eq(aarch64_syscall_num("read"), 63)
+    assert_eq(aarch64_syscall_num("socket"), 198)
+    assert_eq(aarch64_syscall_num("exit_group"), 94)
+    assert_eq(platform_syscall_num(PlatformSyscalls.Linux_x86_64, "read"), 0)
+    assert_eq(platform_syscall_num(PlatformSyscalls.Linux_aarch64, "read"), 63)
+    assert_eq(platform_syscall_num(PlatformSyscalls.Generic, "read"), 9999)
+}
+test "profile allow deny and strict mode" {
+    var profile = sandbox_profile_new("test", SyscallAction.Deny)
+    sandbox_profile_allow(&mut profile, "read", 0)
+    sandbox_profile_allow(&mut profile, "write", 1)
+    sandbox_profile_deny(&mut profile, "socket", 41)
+    assert_eq(sandbox_profile_is_allowed(&profile, 0), AllowResult.Allowed)
+    assert_eq(sandbox_profile_is_allowed(&profile, 41), AllowResult.Denied)
+    assert_eq(sandbox_profile_is_allowed(&profile, 999), AllowResult.Denied)
+    assert_eq(sandbox_profile_rule_count(&profile), 3)
+    var p2 = sandbox_profile_new("strict", SyscallAction.Allow)
+    sandbox_profile_set_strict(&mut p2)
+    sandbox_profile_allow(&mut p2, "read", 0)
+    assert_eq(p2.is_strict, true)
+    assert_eq(sandbox_profile_is_allowed(&p2, 0), AllowResult.Allowed)
+    assert_eq(sandbox_profile_is_allowed(&p2, 999), AllowResult.Denied)
+}
+test "checker lifecycle: register activate check deactivate" {
+    var checker = seccomp_checker_new(PlatformSyscalls.Linux_x86_64)
+    assert_eq(seccomp_checker_violation_count(&checker), 0)
+    assert_eq(checker.has_active, false)
+    seccomp_checker_activate_profile(&mut checker, "nonexistent")
+    assert_eq(seccomp_checker_violation_count(&checker), 1)
+    var profile = sandbox_profile_new("web", SyscallAction.Deny)
+    sandbox_profile_allow(&mut profile, "read", 0)
+    seccomp_checker_register_profile(&mut checker, profile)
+    seccomp_checker_activate_profile(&mut checker, "web")
+    assert_eq(checker.has_active, true)
+    seccomp_checker_check_syscall(&mut checker, "read", 0, 1, 1)
+    assert_eq(seccomp_checker_violation_count(&checker), 1)
+    seccomp_checker_check_syscall(&mut checker, "socket", 41, 20, 3)
+    assert_eq(seccomp_checker_violation_count(&checker), 2)
+    seccomp_checker_deactivate(&mut checker)
+    assert_eq(checker.has_active, false)
+    seccomp_checker_check_syscall(&mut checker, "read", 0, 10, 5)
+    assert_eq(seccomp_checker_violation_count(&checker), 3)
+}
+test "validate and filter descriptors" {
+    var checker = seccomp_checker_new(PlatformSyscalls.Linux_x86_64)
+    var p1 = sandbox_profile_new("dup", SyscallAction.Allow)
+    var p2 = sandbox_profile_new("dup", SyscallAction.Deny)
+    seccomp_checker_register_profile(&mut checker, p1)
+    seccomp_checker_register_profile(&mut checker, p2)
+    seccomp_checker_validate(&mut checker)
+    assert_eq(seccomp_checker_has_violations(&checker), true)
+    var cg = seccomp_checker_new(PlatformSyscalls.Generic)
+    seccomp_checker_validate(&mut cg)
+    assert_eq(seccomp_checker_has_violations(&cg), true)
+    var c3 = seccomp_checker_new(PlatformSyscalls.Linux_x86_64)
+    var pf = sandbox_profile_new("myfilter", SyscallAction.Deny)
+    sandbox_profile_allow(&mut pf, "read", 0)
+    seccomp_checker_register_profile(&mut c3, pf)
+    const desc = seccomp_checker_get_filter(&c3, "myfilter")
+    assert_eq(desc.rule_count, 1)
+    assert_eq(desc.has_default_deny, true)
+    assert_eq(desc.needs_arg_filtering, false)
+    var c4 = seccomp_checker_new(PlatformSyscalls.Linux_aarch64)
+    var pa = sandbox_profile_new("af", SyscallAction.Deny)
+    sandbox_profile_add_rule(&mut pa, syscall_rule_with_arg("write", 64, SyscallAction.Allow, 0, 1, ARG_OP_EQ))
+    seccomp_checker_register_profile(&mut c4, pa)
+    assert_eq(seccomp_checker_get_filter(&c4, "af").needs_arg_filtering, true)
+}
+test "preset profiles enforce correct boundaries" {
+    const plat = PlatformSyscalls.Linux_x86_64
+    const co = seccomp_profile_compute_only(plat)
+    assert_eq(sandbox_profile_is_allowed(&co, platform_syscall_num(plat, "socket")), AllowResult.Denied)
+    assert_eq(sandbox_profile_is_allowed(&co, platform_syscall_num(plat, "exit_group")), AllowResult.Allowed)
+    assert_eq(co.is_strict, true)
+    const ns = seccomp_profile_network_server(plat)
+    assert_eq(sandbox_profile_is_allowed(&ns, platform_syscall_num(plat, "socket")), AllowResult.Allowed)
+    assert_eq(sandbox_profile_is_allowed(&ns, platform_syscall_num(plat, "open")), AllowResult.Denied)
+    const fp = seccomp_profile_file_processor(plat)
+    assert_eq(sandbox_profile_is_allowed(&fp, platform_syscall_num(plat, "open")), AllowResult.Allowed)
+    assert_eq(sandbox_profile_is_allowed(&fp, platform_syscall_num(plat, "socket")), AllowResult.Denied)
+    assert(seccomp_checker_summary(&seccomp_checker_new(PlatformSyscalls.Linux_x86_64)).len() > 0)
+}

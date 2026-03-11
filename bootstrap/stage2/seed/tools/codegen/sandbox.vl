@@ -1,0 +1,526 @@
+// tools/codegen/sandbox.vl -- Sandboxed external tool execution.
+// Implements DEC-073: sandbox creation, resource limits, process isolation,
+// I/O capture, timeout enforcement, and output validation for code generators.
+// velac1 subset: no !, no as, no semicolons, str_eq() for string ==. ASCII only.
+use types { str_eq, starts_with }
+fn println(s: string) void
+fn str_has(haystack: string, needle: string) bool {
+    if needle.len() > haystack.len() { return false }
+    if needle.len() == 0 { return true }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        var j: i64 = 0
+        var matched = true
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+                j = needle.len()
+            }
+            j = j + 1
+        }
+        if matched { return true }
+        i = i + 1
+    }
+    return false
+}
+fn sandbox_escape_json(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < s.len() {
+        const b = s.byte_at(i)
+        if b == 92 { out = "{out}\\\\" }
+        else if b == 10 { out = "{out}\\n" }
+        else if b == 13 { out = "{out}\\r" }
+        else if b == 9 { out = "{out}\\t" }
+        else if b == 34 { out = "{out}\\{s.slice(i, i + 1)}" }
+        else { out = "{out}{s.slice(i, i + 1)}" }
+        i = i + 1
+    }
+    return out
+}
+// --- Structures ---
+pub struct SandboxConfig {
+    max_cpu_secs: i64
+    max_memory_mb: i64
+    max_fds: i64
+    allowed_paths: List<string>
+    denied_syscalls: List<string>
+    timeout_ms: i64
+}
+pub struct SandboxResult {
+    exit_code: i64
+    stdout_output: string
+    stderr_output: string
+    timed_out: bool
+    killed: bool
+    error_message: string
+}
+pub struct SandboxProfile {
+    name: string
+    config: SandboxConfig
+    allowed_executables: List<string>
+}
+pub struct SandboxPolicy {
+    profiles: List<SandboxProfile>
+    default_profile_idx: i64
+    audit_mode: bool
+}
+pub struct SandboxValidation {
+    valid: bool
+    error: string
+}
+// --- Constructor and configuration functions ---
+pub fn sandbox_create_config(max_cpu: i64, max_mem: i64) SandboxConfig {
+    return SandboxConfig{
+        max_cpu_secs: max_cpu, max_memory_mb: max_mem, max_fds: 64,
+        allowed_paths: List<string>.new(), denied_syscalls: List<string>.new(),
+        timeout_ms: max_cpu * 1000,
+    }
+}
+pub fn sandbox_default_config() SandboxConfig {
+    return SandboxConfig{
+        max_cpu_secs: 60, max_memory_mb: 256, max_fds: 64,
+        allowed_paths: List<string>.new(), denied_syscalls: List<string>.new(),
+        timeout_ms: 60000,
+    }
+}
+pub fn sandbox_strict_config() SandboxConfig {
+    return SandboxConfig{
+        max_cpu_secs: 10, max_memory_mb: 64, max_fds: 16,
+        allowed_paths: List<string>.new(), denied_syscalls: List<string>.new(),
+        timeout_ms: 10000,
+    }
+}
+pub fn sandbox_create_profile(name: string, config: &SandboxConfig) SandboxProfile {
+    var paths = List<string>.new()
+    var i: i64 = 0
+    for i < config.allowed_paths.len() {
+        paths.push(config.allowed_paths[i])
+        i = i + 1
+    }
+    var syscalls = List<string>.new()
+    var j: i64 = 0
+    for j < config.denied_syscalls.len() {
+        syscalls.push(config.denied_syscalls[j])
+        j = j + 1
+    }
+    return SandboxProfile{
+        name: name,
+        config: SandboxConfig{
+            max_cpu_secs: config.max_cpu_secs, max_memory_mb: config.max_memory_mb,
+            max_fds: config.max_fds, allowed_paths: paths,
+            denied_syscalls: syscalls, timeout_ms: config.timeout_ms,
+        },
+        allowed_executables: List<string>.new(),
+    }
+}
+pub fn sandbox_add_allowed_path(config: &mut SandboxConfig, path: string) void {
+    config.allowed_paths.push(path)
+}
+pub fn sandbox_add_denied_syscall(config: &mut SandboxConfig, syscall: string) void {
+    config.denied_syscalls.push(syscall)
+}
+pub fn sandbox_add_allowed_exec(profile: &mut SandboxProfile, exec_path: string) void {
+    profile.allowed_executables.push(exec_path)
+}
+pub fn sandbox_create_policy() SandboxPolicy {
+    return SandboxPolicy{
+        profiles: List<SandboxProfile>.new(),
+        default_profile_idx: 0,
+        audit_mode: false,
+    }
+}
+pub fn sandbox_add_profile(policy: &mut SandboxPolicy, profile: SandboxProfile) void {
+    policy.profiles.push(profile)
+}
+// --- Profile name mapping ---
+pub fn sandbox_profile_name(idx: i64) string {
+    if idx == 0 { return "none" }
+    if idx == 1 { return "minimal" }
+    if idx == 2 { return "standard" }
+    if idx == 3 { return "strict" }
+    if idx == 4 { return "custom" }
+    return "unknown"
+}
+// --- Result checking ---
+pub fn sandbox_result_ok(result: &SandboxResult) bool {
+    if result.exit_code != 0 { return false }
+    if result.timed_out { return false }
+    if result.killed { return false }
+    return true
+}
+// --- Validation ---
+pub fn sandbox_validate_config(config: &SandboxConfig) SandboxValidation {
+    if config.max_cpu_secs <= 0 {
+        return SandboxValidation{ valid: false, error: "max_cpu_secs must be positive" }
+    }
+    if config.max_memory_mb <= 0 {
+        return SandboxValidation{ valid: false, error: "max_memory_mb must be positive" }
+    }
+    if config.max_fds <= 0 {
+        return SandboxValidation{ valid: false, error: "max_fds must be positive" }
+    }
+    if config.timeout_ms <= 0 {
+        return SandboxValidation{ valid: false, error: "timeout_ms must be positive" }
+    }
+    if config.max_cpu_secs > 3600 {
+        return SandboxValidation{ valid: false, error: "max_cpu_secs exceeds 3600s limit" }
+    }
+    if config.max_memory_mb > 4096 {
+        return SandboxValidation{ valid: false, error: "max_memory_mb exceeds 4096MB limit" }
+    }
+    return SandboxValidation{ valid: true, error: "" }
+}
+pub fn sandbox_validate_policy(policy: &SandboxPolicy) SandboxValidation {
+    if policy.profiles.len() == 0 {
+        return SandboxValidation{ valid: false, error: "policy must have at least one profile" }
+    }
+    if policy.default_profile_idx < 0 {
+        return SandboxValidation{ valid: false, error: "default_profile_idx must be non-negative" }
+    }
+    if policy.default_profile_idx >= policy.profiles.len() {
+        return SandboxValidation{ valid: false, error: "default_profile_idx out of range" }
+    }
+    var i: i64 = 0
+    for i < policy.profiles.len() {
+        const p = policy.profiles.get(i)
+        const v = sandbox_validate_config(&p.config)
+        if v.valid == false {
+            return SandboxValidation{ valid: false, error: "profile {p.name}: {v.error}" }
+        }
+        i = i + 1
+    }
+    return SandboxValidation{ valid: true, error: "" }
+}
+// --- Formatting ---
+pub fn sandbox_format_config_text(config: &SandboxConfig) string {
+    var out = "SandboxConfig:"
+    out = "{out}\n  max_cpu_secs: {config.max_cpu_secs}"
+    out = "{out}\n  max_memory_mb: {config.max_memory_mb}"
+    out = "{out}\n  max_fds: {config.max_fds}"
+    out = "{out}\n  timeout_ms: {config.timeout_ms}"
+    out = "{out}\n  allowed_paths: {config.allowed_paths.len()}"
+    var i: i64 = 0
+    for i < config.allowed_paths.len() {
+        const p = config.allowed_paths.get(i)
+        out = "{out}\n    - {p}"
+        i = i + 1
+    }
+    out = "{out}\n  denied_syscalls: {config.denied_syscalls.len()}"
+    var j: i64 = 0
+    for j < config.denied_syscalls.len() {
+        const sc = config.denied_syscalls.get(j)
+        out = "{out}\n    - {sc}"
+        j = j + 1
+    }
+    return out
+}
+pub fn sandbox_format_config_json(config: &SandboxConfig) string {
+    const lb = r"{"
+    const rb = r"}"
+    const q = r"""
+"
+"""
+    var out = "{lb}{q}max_cpu_secs{q}: {config.max_cpu_secs}, {q}max_memory_mb{q}: {config.max_memory_mb}, {q}max_fds{q}: {config.max_fds}, {q}timeout_ms{q}: {config.timeout_ms}"
+    out = "{out}, {q}allowed_paths{q}: ["
+    var i: i64 = 0
+    for i < config.allowed_paths.len() {
+        const p = config.allowed_paths.get(i)
+        const esc = sandbox_escape_json(p)
+        if i > 0 { out = "{out}, " }
+        out = "{out}{q}{esc}{q}"
+        i = i + 1
+    }
+    out = "{out}], {q}denied_syscalls{q}: ["
+    var j: i64 = 0
+    for j < config.denied_syscalls.len() {
+        const sc = config.denied_syscalls.get(j)
+        const esc = sandbox_escape_json(sc)
+        if j > 0 { out = "{out}, " }
+        out = "{out}{q}{esc}{q}"
+        j = j + 1
+    }
+    out = "{out}]{rb}"
+    return out
+}
+// --- Result formatting helpers ---
+pub fn sandbox_format_result_text(result: &SandboxResult) string {
+    var out = "SandboxResult:"
+    out = "{out}\n  exit_code: {result.exit_code}"
+    out = "{out}\n  timed_out: {result.timed_out}"
+    out = "{out}\n  killed: {result.killed}"
+    if result.error_message.len() > 0 {
+        out = "{out}\n  error: {result.error_message}"
+    }
+    if result.stdout_output.len() > 0 {
+        out = "{out}\n  stdout: ({result.stdout_output.len()} bytes)"
+    }
+    if result.stderr_output.len() > 0 {
+        out = "{out}\n  stderr: ({result.stderr_output.len()} bytes)"
+    }
+    return out
+}
+pub fn sandbox_create_result(exit_code: i64, stdout_out: string, stderr_out: string) SandboxResult {
+    return SandboxResult{
+        exit_code: exit_code, stdout_output: stdout_out, stderr_output: stderr_out,
+        timed_out: false, killed: false, error_message: "",
+    }
+}
+pub fn sandbox_create_timeout_result(stderr_out: string) SandboxResult {
+    return SandboxResult{
+        exit_code: -1, stdout_output: "", stderr_output: stderr_out,
+        timed_out: true, killed: true, error_message: "process timed out",
+    }
+}
+pub fn sandbox_create_error_result(msg: string) SandboxResult {
+    return SandboxResult{
+        exit_code: -1, stdout_output: "", stderr_output: "",
+        timed_out: false, killed: false, error_message: msg,
+    }
+}
+// --- Policy helpers ---
+pub fn sandbox_policy_profile_count(policy: &SandboxPolicy) i64 {
+    return policy.profiles.len()
+}
+pub fn sandbox_has_profile_named(policy: &SandboxPolicy, name: string) bool {
+    var i: i64 = 0
+    for i < policy.profiles.len() {
+        const p = policy.profiles.get(i)
+        if str_eq(p.name, name) { return true }
+        i = i + 1
+    }
+    return false
+}
+pub fn sandbox_config_allows_path(config: &SandboxConfig, path: string) bool {
+    if config.allowed_paths.len() == 0 { return true }
+    var i: i64 = 0
+    for i < config.allowed_paths.len() {
+        const allowed = config.allowed_paths.get(i)
+        if str_eq(path, allowed) { return true }
+        if starts_with(path, allowed) {
+            // Require separator boundary: allowed="/usr/bin" must not match "/usr/bin-evil"
+            if path.len() > allowed.len() {
+                if path.byte_at(allowed.len()) == 47 { return true }
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+pub fn sandbox_config_denies_syscall(config: &SandboxConfig, syscall: string) bool {
+    var i: i64 = 0
+    for i < config.denied_syscalls.len() {
+        const denied = config.denied_syscalls.get(i)
+        if str_eq(denied, syscall) { return true }
+        i = i + 1
+    }
+    return false
+}
+pub fn sandbox_profile_allows_exec(profile: &SandboxProfile, exec_path: string) bool {
+    if profile.allowed_executables.len() == 0 { return true }
+    var i: i64 = 0
+    for i < profile.allowed_executables.len() {
+        const allowed = profile.allowed_executables.get(i)
+        if str_eq(allowed, exec_path) { return true }
+        i = i + 1
+    }
+    return false
+}
+// --- Tests ---
+test "sandbox_create_config basic" {
+    const c = sandbox_create_config(30, 128)
+    assert_eq(c.max_cpu_secs, 30)
+    assert_eq(c.max_memory_mb, 128)
+    assert_eq(c.max_fds, 64)
+    assert_eq(c.timeout_ms, 30000)
+    assert_eq(c.allowed_paths.len(), 0)
+    assert_eq(c.denied_syscalls.len(), 0)
+}
+test "sandbox_default_config values" {
+    const c = sandbox_default_config()
+    assert_eq(c.max_cpu_secs, 60)
+    assert_eq(c.max_memory_mb, 256)
+    assert_eq(c.max_fds, 64)
+    assert_eq(c.timeout_ms, 60000)
+}
+test "sandbox_strict_config values" {
+    const c = sandbox_strict_config()
+    assert_eq(c.max_cpu_secs, 10)
+    assert_eq(c.max_memory_mb, 64)
+    assert_eq(c.max_fds, 16)
+    assert_eq(c.timeout_ms, 10000)
+}
+test "sandbox_add_allowed_path and denied_syscall" {
+    var c = sandbox_default_config()
+    sandbox_add_allowed_path(&mut c, "/usr/bin")
+    sandbox_add_allowed_path(&mut c, "/tmp/gen")
+    sandbox_add_denied_syscall(&mut c, "execve")
+    sandbox_add_denied_syscall(&mut c, "fork")
+    assert_eq(c.allowed_paths.len(), 2)
+    assert_eq(c.denied_syscalls.len(), 2)
+    assert_eq(str_eq(c.allowed_paths.get(0), "/usr/bin"), true)
+    assert_eq(str_eq(c.denied_syscalls.get(1), "fork"), true)
+}
+test "sandbox_create_profile fields" {
+    const c = sandbox_default_config()
+    const p = sandbox_create_profile("protoc", &c)
+    assert_eq(str_eq(p.name, "protoc"), true)
+    assert_eq(p.config.max_cpu_secs, 60)
+    assert_eq(p.config.max_memory_mb, 256)
+    assert_eq(p.allowed_executables.len(), 0)
+}
+test "sandbox_add_allowed_exec" {
+    const c = sandbox_default_config()
+    var p = sandbox_create_profile("proto", &c)
+    sandbox_add_allowed_exec(&mut p, "/usr/bin/protoc")
+    sandbox_add_allowed_exec(&mut p, "/usr/local/bin/protoc-gen-go")
+    assert_eq(p.allowed_executables.len(), 2)
+    assert_eq(str_eq(p.allowed_executables.get(0), "/usr/bin/protoc"), true)
+}
+test "sandbox_create_policy and add_profile" {
+    var policy = sandbox_create_policy()
+    assert_eq(policy.profiles.len(), 0)
+    assert_eq(policy.default_profile_idx, 0)
+    assert_eq(policy.audit_mode, false)
+    const c = sandbox_strict_config()
+    const p = sandbox_create_profile("strict-gen", &c)
+    sandbox_add_profile(&mut policy, p)
+    assert_eq(policy.profiles.len(), 1)
+}
+test "sandbox_profile_name mapping" {
+    assert_eq(str_eq(sandbox_profile_name(0), "none"), true)
+    assert_eq(str_eq(sandbox_profile_name(1), "minimal"), true)
+    assert_eq(str_eq(sandbox_profile_name(2), "standard"), true)
+    assert_eq(str_eq(sandbox_profile_name(3), "strict"), true)
+    assert_eq(str_eq(sandbox_profile_name(4), "custom"), true)
+    assert_eq(str_eq(sandbox_profile_name(99), "unknown"), true)
+}
+test "sandbox_result_ok checks" {
+    const ok = sandbox_create_result(0, "output", "")
+    assert_eq(sandbox_result_ok(&ok), true)
+    const fail = sandbox_create_result(1, "", "error")
+    assert_eq(sandbox_result_ok(&fail), false)
+    const timeout = sandbox_create_timeout_result("killed")
+    assert_eq(sandbox_result_ok(&timeout), false)
+    const err = sandbox_create_error_result("launch failed")
+    assert_eq(sandbox_result_ok(&err), false)
+}
+test "sandbox_validate_config valid" {
+    const c = sandbox_default_config()
+    const v = sandbox_validate_config(&c)
+    assert_eq(v.valid, true)
+    assert_eq(str_eq(v.error, ""), true)
+}
+test "sandbox_validate_config invalid limits" {
+    var c = sandbox_default_config()
+    c.max_cpu_secs = 0
+    const v1 = sandbox_validate_config(&c)
+    assert_eq(v1.valid, false)
+    assert_eq(starts_with(v1.error, "max_cpu_secs"), true)
+
+    var c2 = sandbox_default_config()
+    c2.max_memory_mb = -1
+    const v2 = sandbox_validate_config(&c2)
+    assert_eq(v2.valid, false)
+    assert_eq(starts_with(v2.error, "max_memory_mb"), true)
+
+    var c3 = sandbox_default_config()
+    c3.max_cpu_secs = 5000
+    const v3 = sandbox_validate_config(&c3)
+    assert_eq(v3.valid, false)
+    assert_eq(str_has(v3.error, "3600"), true)
+}
+test "sandbox_validate_policy empty" {
+    const policy = sandbox_create_policy()
+    const v = sandbox_validate_policy(&policy)
+    assert_eq(v.valid, false)
+    assert_eq(str_has(v.error, "at least one"), true)
+}
+test "sandbox_validate_policy valid" {
+    var policy = sandbox_create_policy()
+    const c = sandbox_default_config()
+    const p = sandbox_create_profile("gen", &c)
+    sandbox_add_profile(&mut policy, p)
+    const v = sandbox_validate_policy(&policy)
+    assert_eq(v.valid, true)
+}
+test "sandbox_validate_policy bad index" {
+    var policy = sandbox_create_policy()
+    const c = sandbox_default_config()
+    const p = sandbox_create_profile("gen", &c)
+    sandbox_add_profile(&mut policy, p)
+    policy.default_profile_idx = 5
+    const v = sandbox_validate_policy(&policy)
+    assert_eq(v.valid, false)
+    assert_eq(str_has(v.error, "out of range"), true)
+}
+test "sandbox_format_config_text output" {
+    var c = sandbox_create_config(30, 128)
+    sandbox_add_allowed_path(&mut c, "/usr/bin")
+    sandbox_add_denied_syscall(&mut c, "fork")
+    const txt = sandbox_format_config_text(&c)
+    assert_eq(starts_with(txt, "SandboxConfig:"), true)
+    assert_eq(str_has(txt, "max_cpu_secs: 30"), true)
+    assert_eq(str_has(txt, "/usr/bin"), true)
+    assert_eq(str_has(txt, "fork"), true)
+}
+test "sandbox_format_config_json structure" {
+    var c = sandbox_create_config(15, 64)
+    sandbox_add_allowed_path(&mut c, "/tmp")
+    const json = sandbox_format_config_json(&c)
+    assert_eq(json.len() > 20, true)
+    assert_eq(str_has(json, "max_cpu_secs"), true)
+    assert_eq(str_has(json, "allowed_paths"), true)
+    assert_eq(str_has(json, "/tmp"), true)
+}
+test "sandbox_config_allows_path behavior" {
+    var c = sandbox_default_config()
+    assert_eq(sandbox_config_allows_path(&c, "/anything"), true)
+    sandbox_add_allowed_path(&mut c, "/usr/bin")
+    sandbox_add_allowed_path(&mut c, "/tmp/gen")
+    assert_eq(sandbox_config_allows_path(&c, "/usr/bin/protoc"), true)
+    assert_eq(sandbox_config_allows_path(&c, "/tmp/gen/out"), true)
+    assert_eq(sandbox_config_allows_path(&c, "/etc/passwd"), false)
+}
+test "sandbox_config_denies_syscall behavior" {
+    var c = sandbox_default_config()
+    assert_eq(sandbox_config_denies_syscall(&c, "fork"), false)
+    sandbox_add_denied_syscall(&mut c, "fork")
+    sandbox_add_denied_syscall(&mut c, "execve")
+    assert_eq(sandbox_config_denies_syscall(&c, "fork"), true)
+    assert_eq(sandbox_config_denies_syscall(&c, "execve"), true)
+    assert_eq(sandbox_config_denies_syscall(&c, "read"), false)
+}
+test "sandbox_profile_allows_exec behavior" {
+    const c = sandbox_default_config()
+    var p = sandbox_create_profile("test", &c)
+    assert_eq(sandbox_profile_allows_exec(&p, "/usr/bin/anything"), true)
+    sandbox_add_allowed_exec(&mut p, "/usr/bin/protoc")
+    assert_eq(sandbox_profile_allows_exec(&p, "/usr/bin/protoc"), true)
+    assert_eq(sandbox_profile_allows_exec(&p, "/usr/bin/rm"), false)
+}
+test "sandbox_has_profile_named" {
+    var policy = sandbox_create_policy()
+    const c = sandbox_default_config()
+    const p1 = sandbox_create_profile("proto", &c)
+    const p2 = sandbox_create_profile("bindgen", &c)
+    sandbox_add_profile(&mut policy, p1)
+    sandbox_add_profile(&mut policy, p2)
+    assert_eq(sandbox_has_profile_named(&policy, "proto"), true)
+    assert_eq(sandbox_has_profile_named(&policy, "bindgen"), true)
+    assert_eq(sandbox_has_profile_named(&policy, "missing"), false)
+}
+test "sandbox_format_result_text output" {
+    const r = sandbox_create_result(0, "hello world", "")
+    const txt = sandbox_format_result_text(&r)
+    assert_eq(starts_with(txt, "SandboxResult:"), true)
+    assert_eq(str_has(txt, "exit_code: 0"), true)
+    assert_eq(str_has(txt, "stdout:"), true)
+}
+test "sandbox_format_result_text timeout" {
+    const r = sandbox_create_timeout_result("deadline exceeded")
+    const txt = sandbox_format_result_text(&r)
+    assert_eq(str_has(txt, "timed_out: true"), true)
+    assert_eq(str_has(txt, "error: process timed out"), true)
+}

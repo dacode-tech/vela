@@ -1,0 +1,102 @@
+// diagnostic/diagnostic.vl — Structured diagnostics for velac2
+// Stage2 improvement over stage1: severity levels, suggestions, structured format.
+// Stage1 used plain strings; stage2 uses Diagnostic struct.
+
+use diagnostic.span { Span }
+
+// DiagnosticLevel indicates the severity of a diagnostic message.
+pub enum DiagnosticLevel {
+    Error
+    Warning
+    Note
+    Help
+}
+
+// Diagnostic represents a single compiler diagnostic with location and context.
+pub struct Diagnostic {
+    level: DiagnosticLevel
+    span: Span
+    message: string
+    suggestions: List<string>
+
+    pub fn error(span: Span, message: string) Diagnostic {
+        return Diagnostic{
+            level: DiagnosticLevel.Error,
+            span: span,
+            message: message,
+            suggestions: List<string>.new(),
+        }
+    }
+
+    pub fn warning(span: Span, message: string) Diagnostic {
+        return Diagnostic{
+            level: DiagnosticLevel.Warning,
+            span: span,
+            message: message,
+            suggestions: List<string>.new(),
+        }
+    }
+
+    pub fn note(span: Span, message: string) Diagnostic {
+        return Diagnostic{
+            level: DiagnosticLevel.Note,
+            span: span,
+            message: message,
+            suggestions: List<string>.new(),
+        }
+    }
+
+    pub fn with_suggestion(self: &mut Diagnostic, suggestion: string) void {
+        self.suggestions.push(suggestion)
+    }
+
+    pub fn format(self: &Diagnostic) string {
+        var level_str = "error"
+        if self.level == DiagnosticLevel.Warning {
+            level_str = "warning"
+        }
+        if self.level == DiagnosticLevel.Note {
+            level_str = "note"
+        }
+        if self.level == DiagnosticLevel.Help {
+            level_str = "help"
+        }
+        return "{self.span.format()}: {level_str}: {self.message}"
+    }
+}
+
+// DiagnosticList collects diagnostics and tracks error count.
+pub struct DiagnosticList {
+    items: List<Diagnostic>
+    error_count: u32
+
+    pub fn new() DiagnosticList {
+        return DiagnosticList{
+            items: List<Diagnostic>.new(),
+            error_count: 0,
+        }
+    }
+
+    pub fn add(self: &mut DiagnosticList, diag: Diagnostic) void {
+        if diag.level == DiagnosticLevel.Error {
+            self.error_count = self.error_count + 1
+        }
+        self.items.push(diag)
+    }
+
+    pub fn add_error(self: &mut DiagnosticList, span: Span, message: string) void {
+        self.add(Diagnostic.error(span, message))
+    }
+
+    pub fn add_warning(self: &mut DiagnosticList, span: Span, message: string) void {
+        self.add(Diagnostic.warning(span, message))
+    }
+
+    pub fn has_errors(self: &DiagnosticList) bool {
+        return self.error_count > 0
+    }
+
+    pub fn len(self: &DiagnosticList) u64 {
+        return self.items.len()
+    }
+}

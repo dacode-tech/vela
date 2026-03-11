@@ -1,0 +1,567 @@
+// mir/cfg.vl — Control flow graph analysis for MIR.
+//
+// Computes predecessors, successors, dominator tree, reachability,
+// and natural loop detection from a MirBody.
+
+use types { Type, str_eq }
+use mir {
+    MirBody, MirBlock, MirTerminator, MirTermKind,
+    GotoMirTermKind, BranchMirTermKind, ReturnMirTermKind,
+    SwitchMirTermKind, SwitchTargetMirTermKind,
+}
+
+// ============================================================
+// CFG analysis result — all flat parallel lists, no nesting
+// ============================================================
+
+use mir.analysis { set_u64, set_bool }
+pub struct CfgInfo {
+    num_blocks: u64
+    // Successor edges: succ_ids[succ_offsets[bid]..+succ_counts[bid]]
+    succ_offsets: List<u64>
+    succ_counts: List<u64>
+    succ_ids: List<u64>
+    // Predecessor edges: pred_ids[pred_offsets[bid]..+pred_counts[bid]]
+    pred_offsets: List<u64>
+    pred_counts: List<u64>
+    pred_ids: List<u64>
+    // Dominator tree: idom[bid] = immediate dominator block id
+    idom: List<u64>
+    // Reverse post-order: rpo_order[i] = block id at RPO position i
+    rpo_order: List<u64>
+    // rpo_pos[bid] = position of block in RPO (for intersect algorithm)
+    rpo_pos: List<u64>
+    // Reachability from entry
+    reachable: List<bool>
+    // Natural loops
+    loop_count: u64
+    loop_headers: List<u64>
+    loop_offsets: List<u64>
+    loop_sizes: List<u64>
+    loop_body_ids: List<u64>
+}
+
+// ============================================================
+// Main entry point
+// ============================================================
+
+pub fn analyze_cfg(body: &MirBody) CfgInfo {
+    const n = body.blocks.len()
+    if n == 0 {
+        return empty_cfg()
+    }
+    // 1. Extract successors from terminators
+    var succ_offsets = List<u64>.new()
+    var succ_counts = List<u64>.new()
+    var succ_ids = List<u64>.new()
+    for bid in 0..n {
+        const blk = body.blocks[bid]
+        const offset = succ_ids.len()
+        succ_offsets.push(offset)
+        const count = extract_succs(&blk.terminator, &succ_ids)
+        succ_counts.push(count)
+    }
+    // 2. Build predecessors by inverting successor edges
+    var pred_offsets = List<u64>.new()
+    var pred_counts = List<u64>.new()
+    var pred_ids = List<u64>.new()
+    build_preds(n, &succ_offsets, &succ_counts, &succ_ids,
+                &pred_offsets, &pred_counts, &pred_ids)
+    // 3. Compute reachability via BFS from entry (block 0)
+    var reachable = compute_reachable(n, &succ_offsets, &succ_counts, &succ_ids)
+    // 4. Compute reverse post-order via DFS
+    var rpo_order = List<u64>.new()
+    var rpo_pos = List<u64>.new()
+    compute_rpo(n, &succ_offsets, &succ_counts, &succ_ids,
+                &rpo_order, &rpo_pos)
+    // 5. Compute dominator tree (Cooper-Harvey-Kennedy iterative)
+    var idom = compute_dominators(n, &pred_offsets, &pred_counts, &pred_ids,
+                                  &rpo_order, &rpo_pos)
+    // 6. Detect natural loops
+    var loop_headers = List<u64>.new()
+    var loop_offsets = List<u64>.new()
+    var loop_sizes = List<u64>.new()
+    var loop_body_ids = List<u64>.new()
+    detect_loops(n, &succ_offsets, &succ_counts, &succ_ids, &idom,
+                 &pred_offsets, &pred_counts, &pred_ids,
+                 &loop_headers, &loop_offsets,
+                 &loop_sizes, &loop_body_ids)
+
+    return CfgInfo{
+        num_blocks: n,
+        succ_offsets: succ_offsets,
+        succ_counts: succ_counts,
+        succ_ids: succ_ids,
+        pred_offsets: pred_offsets,
+        pred_counts: pred_counts,
+        pred_ids: pred_ids,
+        idom: idom,
+        rpo_order: rpo_order,
+        rpo_pos: rpo_pos,
+        reachable: reachable,
+        loop_count: loop_headers.len(),
+        loop_headers: loop_headers,
+        loop_offsets: loop_offsets,
+        loop_sizes: loop_sizes,
+        loop_body_ids: loop_body_ids,
+    }
+}
+
+fn empty_cfg() CfgInfo {
+    return CfgInfo{
+        num_blocks: 0,
+        succ_offsets: List<u64>.new(),
+        succ_counts: List<u64>.new(),
+        succ_ids: List<u64>.new(),
+        pred_offsets: List<u64>.new(),
+        pred_counts: List<u64>.new(),
+        pred_ids: List<u64>.new(),
+        idom: List<u64>.new(),
+        rpo_order: List<u64>.new(),
+        rpo_pos: List<u64>.new(),
+        reachable: List<bool>.new(),
+        loop_count: 0,
+        loop_headers: List<u64>.new(),
+        loop_offsets: List<u64>.new(),
+        loop_sizes: List<u64>.new(),
+        loop_body_ids: List<u64>.new(),
+    }
+}
+
+// ============================================================
+// Successor extraction from terminators
+// ============================================================
+
+fn extract_succs(term: &MirTerminator, out: &List<u64>) u64 {
+    match term.kind {
+        MirTermKind.Goto(g) => {
+            out.push(g.target)
+            return 1
+        }
+        MirTermKind.Branch(b) => {
+            out.push(b.then_block)
+            out.push(b.else_block)
+            return 2
+        }
+        MirTermKind.Switch(s) => {
+            var count: u64 = 0
+            out.push(s.otherwise)
+            count = count + 1
+            for i in 0..s.targets.len() {
+                out.push(s.targets[i].block)
+                count = count + 1
+            }
+            return count
+        }
+        MirTermKind.Return(r) => {
+            return 0
+        }
+        MirTermKind.Unreachable => {
+            return 0
+        }
+    }
+}
+
+// ============================================================
+// Predecessor computation — invert successor edges
+// ============================================================
+
+fn build_preds(n: u64, s_off: &List<u64>, s_cnt: &List<u64>, s_ids: &List<u64>,
+               p_off: &List<u64>, p_cnt: &List<u64>, p_ids: &List<u64>) void {
+    // Scan all succ edges, group by target block
+    for bid in 0..n {
+        const offset = p_ids.len()
+        p_off.push(offset)
+        var count: u64 = 0
+        // Find all blocks that have bid as a successor
+        for src in 0..n {
+            const so = s_off[src]
+            const sc = s_cnt[src]
+            for j in 0..sc {
+                if s_ids[so + j] == bid {
+                    p_ids.push(src)
+                    count = count + 1
+                    break
+                }
+            }
+        }
+        p_cnt.push(count)
+    }
+}
+
+// ============================================================
+// Reachability — BFS from entry block (block 0)
+// ============================================================
+
+fn compute_reachable(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
+                     s_ids: &List<u64>) List<bool> {
+    var reached = List<bool>.new()
+    for i in 0..n {
+        reached.push(false)
+    }
+    if n == 0 {
+        return reached
+    }
+    reached = set_bool(reached, 0, true, n)
+    // BFS queue as flat list with front pointer
+    var queue = List<u64>.new()
+    queue.push(0)
+    var front: u64 = 0
+    var steps: u64 = 0
+    while front < queue.len() {
+        if steps > 100000 {
+            break
+        }
+        steps = steps + 1
+        const bid = queue[front]
+        front = front + 1
+        const so = s_off[bid]
+        const sc = s_cnt[bid]
+        for j in 0..sc {
+            const succ = s_ids[so + j]
+            if succ < n {
+                if not reached[succ] {
+                    reached = set_bool(reached, succ, true, n)
+                    queue.push(succ)
+                }
+            }
+        }
+    }
+    return reached
+}
+
+// ============================================================
+// Reverse Post-Order via iterative DFS
+// ============================================================
+
+fn compute_rpo(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
+               s_ids: &List<u64>,
+               rpo_order: &List<u64>, rpo_pos: &List<u64>) void {
+    // DFS from entry, record post-order, then reverse
+    var visited = List<bool>.new()
+    var post_order = List<u64>.new()
+    for i in 0..n {
+        visited.push(false)
+        rpo_pos.push(n)
+    }
+    // Iterative DFS using a stack
+    // Stack entries: (block_id, child_index) as parallel lists
+    var stack_bid = List<u64>.new()
+    var stack_idx = List<u64>.new()
+    if n == 0 {
+        return
+    }
+    visited = set_bool(visited, 0, true, n)
+    stack_bid.push(0)
+    stack_idx.push(0)
+    var steps: u64 = 0
+    while stack_bid.len() > 0 {
+        if steps > 100000 {
+            break
+        }
+        steps = steps + 1
+        const top = stack_bid.len() - 1
+        const bid = stack_bid[top]
+        const idx = stack_idx[top]
+        const so = s_off[bid]
+        const sc = s_cnt[bid]
+        if idx >= sc {
+            // All children visited — record in post-order and pop
+            post_order.push(bid)
+            stack_bid = pop_u64(stack_bid)
+            stack_idx = pop_u64(stack_idx)
+        } else {
+            // Advance child index
+            stack_idx = set_u64(stack_idx, top, idx + 1, stack_bid.len())
+            const child = s_ids[so + idx]
+            if child < n {
+                if not visited[child] {
+                    visited = set_bool(visited, child, true, n)
+                    stack_bid.push(child)
+                    stack_idx.push(0)
+                }
+            }
+        }
+    }
+    // Reverse post_order to get RPO
+    const po_len = post_order.len()
+    for i in 0..po_len {
+        const bid = post_order[po_len - 1 - i]
+        rpo_order.push(bid)
+        rpo_pos = set_u64(rpo_pos, bid, i, n)
+    }
+}
+
+// ============================================================
+// Dominator tree — Cooper, Harvey, Kennedy iterative algorithm
+// ============================================================
+
+fn compute_dominators(n: u64, p_off: &List<u64>, p_cnt: &List<u64>,
+                      p_ids: &List<u64>, rpo_order: &List<u64>,
+                      rpo_pos: &List<u64>) List<u64> {
+    const sentinel = n
+    var idom = List<u64>.new()
+    for i in 0..n {
+        idom.push(sentinel)
+    }
+    if n == 0 {
+        return idom
+    }
+    // Entry block dominates itself
+    idom = set_u64(idom, 0, 0, n)
+    var changed = true
+    var outer_steps: u64 = 0
+    while changed {
+        if outer_steps > 1000 {
+            break
+        }
+        outer_steps = outer_steps + 1
+        changed = false
+        // Process blocks in RPO order, skip entry
+        for ri in 0..rpo_order.len() {
+            const bid = rpo_order[ri]
+            if bid == 0 {
+                continue
+            }
+            // Find first processed predecessor (idom != sentinel)
+            var new_idom = sentinel
+            const po = p_off[bid]
+            const pc = p_cnt[bid]
+            for j in 0..pc {
+                const pred = p_ids[po + j]
+                if idom[pred] != sentinel {
+                    new_idom = pred
+                    break
+                }
+            }
+            if new_idom == sentinel {
+                continue
+            }
+            // Intersect with other processed predecessors
+            for j in 0..pc {
+                const pred = p_ids[po + j]
+                if pred == new_idom {
+                    continue
+                }
+                if idom[pred] != sentinel {
+                    new_idom = intersect(new_idom, pred, &idom, rpo_pos, n)
+                }
+            }
+            if new_idom != idom[bid] {
+                idom = set_u64(idom, bid, new_idom, n)
+                changed = true
+            }
+        }
+    }
+    return idom
+}
+
+fn intersect(a: u64, b: u64, idom: &List<u64>, rpo_pos: &List<u64>, n: u64) u64 {
+    var fa = a
+    var fb = b
+    var steps: u64 = 0
+    while fa != fb {
+        if steps > 100000 {
+            break
+        }
+        steps = steps + 1
+        while rpo_pos[fa] > rpo_pos[fb] {
+            fa = idom[fa]
+            if fa >= n {
+                return fb
+            }
+        }
+        while rpo_pos[fb] > rpo_pos[fa] {
+            fb = idom[fb]
+            if fb >= n {
+                return fa
+            }
+        }
+    }
+    return fa
+}
+
+// ============================================================
+// Natural loop detection — back edges and loop body collection
+// ============================================================
+
+fn detect_loops(n: u64, s_off: &List<u64>, s_cnt: &List<u64>, s_ids: &List<u64>,
+                idom: &List<u64>,
+                p_off: &List<u64>, p_cnt: &List<u64>, p_ids: &List<u64>,
+                out_headers: &List<u64>,
+                out_offsets: &List<u64>, out_sizes: &List<u64>,
+                out_body: &List<u64>) void {
+    // A back edge is B→A where A dominates B
+    for bid in 0..n {
+        const so = s_off[bid]
+        const sc = s_cnt[bid]
+        for j in 0..sc {
+            const target = s_ids[so + j]
+            if target < n {
+                if dom_query(idom, target, bid, n) {
+                    // Back edge bid→target, target is loop header
+                    out_headers.push(target)
+                    const body_offset = out_body.len()
+                    out_offsets.push(body_offset)
+                    const body_size = collect_loop_body(target, bid, n,
+                                                        p_off, p_cnt, p_ids,
+                                                        out_body)
+                    out_sizes.push(body_size)
+                }
+            }
+        }
+    }
+    // Caller reads out_headers.len() as count
+}
+
+// Walk backwards from tail to header collecting all blocks in the loop body
+fn collect_loop_body(header: u64, tail: u64, n: u64,
+                     p_off: &List<u64>, p_cnt: &List<u64>,
+                     p_ids: &List<u64>, out: &List<u64>) u64 {
+    // The loop body includes header and all blocks that can reach tail
+    // without going through header
+    var in_loop = List<bool>.new()
+    for i in 0..n {
+        in_loop.push(false)
+    }
+    in_loop = set_bool(in_loop, header, true, n)
+    out.push(header)
+    var count: u64 = 1
+    if header == tail {
+        return count
+    }
+    in_loop = set_bool(in_loop, tail, true, n)
+    out.push(tail)
+    count = count + 1
+    // BFS backwards from tail
+    var worklist = List<u64>.new()
+    worklist.push(tail)
+    var front: u64 = 0
+    var steps: u64 = 0
+    while front < worklist.len() {
+        if steps > 100000 {
+            break
+        }
+        steps = steps + 1
+        const bid = worklist[front]
+        front = front + 1
+        const po = p_off[bid]
+        const pc = p_cnt[bid]
+        for j in 0..pc {
+            const pred = p_ids[po + j]
+            if pred < n {
+                if not in_loop[pred] {
+                    in_loop = set_bool(in_loop, pred, true, n)
+                    out.push(pred)
+                    count = count + 1
+                    worklist.push(pred)
+                }
+            }
+        }
+    }
+    return count
+}
+
+// Does block `a` dominate block `b`? Walk idom chain from b to entry.
+fn dom_query(idom: &List<u64>, a: u64, b: u64, n: u64) bool {
+    if a == b {
+        return true
+    }
+    var cur = b
+    var steps: u64 = 0
+    while cur != idom[cur] {
+        if steps > 100000 {
+            break
+        }
+        steps = steps + 1
+        cur = idom[cur]
+        if cur >= n {
+            return false
+        }
+        if cur == a {
+            return true
+        }
+    }
+    return false
+}
+
+// ============================================================
+// Public query helpers
+// ============================================================
+
+pub fn get_preds(cfg: &CfgInfo, block_id: u64) List<u64> {
+    var result = List<u64>.new()
+    if block_id >= cfg.num_blocks {
+        return result
+    }
+    const off = cfg.pred_offsets[block_id]
+    const cnt = cfg.pred_counts[block_id]
+    for i in 0..cnt {
+        result.push(cfg.pred_ids[off + i])
+    }
+    return result
+}
+
+pub fn get_succs(cfg: &CfgInfo, block_id: u64) List<u64> {
+    var result = List<u64>.new()
+    if block_id >= cfg.num_blocks {
+        return result
+    }
+    const off = cfg.succ_offsets[block_id]
+    const cnt = cfg.succ_counts[block_id]
+    for i in 0..cnt {
+        result.push(cfg.succ_ids[off + i])
+    }
+    return result
+}
+
+pub fn dominates(cfg: &CfgInfo, a: u64, b: u64) bool {
+    return dom_query(&cfg.idom, a, b, cfg.num_blocks)
+}
+
+pub fn is_loop_header(cfg: &CfgInfo, block_id: u64) bool {
+    for i in 0..cfg.loop_headers.len() {
+        if cfg.loop_headers[i] == block_id {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn get_loop_blocks(cfg: &CfgInfo, header: u64) List<u64> {
+    var result = List<u64>.new()
+    for i in 0..cfg.loop_headers.len() {
+        if cfg.loop_headers[i] == header {
+            const off = cfg.loop_offsets[i]
+            const sz = cfg.loop_sizes[i]
+            for j in 0..sz {
+                result.push(cfg.loop_body_ids[off + j])
+            }
+            return result
+        }
+    }
+    return result
+}
+
+pub fn is_reachable(cfg: &CfgInfo, block_id: u64) bool {
+    if block_id >= cfg.num_blocks {
+        return false
+    }
+    return cfg.reachable[block_id]
+}
+
+// ============================================================
+// Internal list helpers — work around no index assignment
+// ============================================================
+
+fn pop_u64(list: List<u64>) List<u64> {
+    var result = List<u64>.new()
+    const len = list.len()
+    if len == 0 {
+        return result
+    }
+    for i in 0..len - 1 {
+        result.push(list[i])
+    }
+    return result
+}

@@ -1,0 +1,522 @@
+// runtime/async/bare_async.vl -- Bare-metal async runtime (DEC-024).
+// Implements data structures and cooperative scheduling for async tasks
+// on bare-metal targets (no OS, no heap). Supports interrupt-driven
+// (MCU with ISR) and poll-loop (constrained MCU) execution modes.
+//
+// velac1 subset 1 constraints apply:
+//   - No closures, no async/await, no trust tiers
+//   - No index assignment: list mutation rebuilds lists
+//   - No ! negation: use == false
+//   - No as casts: use typed variable declarations
+//   - String comparison via str_eq()
+//   - ASCII-only comments
+//   - First fn parameter on same line as fn name(
+
+// --- Enums ---
+pub enum BareAsyncMode {
+    InterruptDriven
+    PollLoop
+}
+pub enum BareTaskState {
+    Idle
+    Ready
+    Running
+    Suspended
+    Completed
+    Failed
+}
+pub enum BareTaskPriority {
+    Critical
+    High
+    Normal
+    Low
+    Background
+}
+pub enum BareSchedulerState {
+    Stopped
+    Running
+    Suspended
+    ShuttingDown
+}
+pub enum BareTimerState {
+    Inactive
+    Armed
+    Expired
+    Cancelled
+}
+// --- Structs ---
+pub struct BareTask {
+    id: u64
+    state: BareTaskState
+    priority: BareTaskPriority
+    poll_count: u64
+    max_polls: u64
+    deadline_ns: u64
+    has_deadline: bool
+    stack_size: u64
+    last_poll_ns: u64
+    wake_pending: bool
+}
+pub struct BareScheduler {
+    mode: BareAsyncMode
+    state: BareSchedulerState
+    tasks: List<BareTask>
+    ready_queue: List<u64>
+    current_task_id: u64
+    has_current: bool
+    tick_count: u64
+    max_tasks: u64
+    total_polls: u64
+    idle_polls: u64
+    enable_watchdog: bool
+    watchdog_timeout_polls: u64
+}
+pub struct BareTimer {
+    id: u64
+    state: BareTimerState
+    deadline_ns: u64
+    period_ns: u64
+    is_periodic: bool
+    callback_id: u64
+}
+pub struct BareTimerWheel {
+    timers: List<BareTimer>
+    active_count: u64
+    current_ns: u64
+    next_expiry_ns: u64
+    has_pending: bool
+}
+pub struct BareAsyncConfig {
+    mode: BareAsyncMode
+    max_tasks: u64
+    stack_size_default: u64
+    timer_resolution_ns: u64
+    enable_priority: bool
+    enable_deadlines: bool
+    enable_watchdog: bool
+    watchdog_timeout_ns: u64
+}
+pub struct PickResult {
+    task_id: u64
+    found: bool
+}
+// --- Enum helpers ---
+pub fn bare_task_state_name(s: BareTaskState) string {
+    match s {
+        BareTaskState.Idle => { return "idle" }
+        BareTaskState.Ready => { return "ready" }
+        BareTaskState.Running => { return "running" }
+        BareTaskState.Suspended => { return "suspended" }
+        BareTaskState.Completed => { return "completed" }
+        BareTaskState.Failed => { return "failed" }
+    }
+}
+pub fn bare_task_priority_rank(p: BareTaskPriority) u64 {
+    match p {
+        BareTaskPriority.Critical => { return 0 }
+        BareTaskPriority.High => { return 1 }
+        BareTaskPriority.Normal => { return 2 }
+        BareTaskPriority.Low => { return 3 }
+        BareTaskPriority.Background => { return 4 }
+    }
+}
+pub fn bare_scheduler_state_name(s: BareSchedulerState) string {
+    match s {
+        BareSchedulerState.Stopped => { return "stopped" }
+        BareSchedulerState.Running => { return "running" }
+        BareSchedulerState.Suspended => { return "suspended" }
+        BareSchedulerState.ShuttingDown => { return "shutting_down" }
+    }
+}
+pub fn bare_timer_state_name(s: BareTimerState) string {
+    match s {
+        BareTimerState.Inactive => { return "inactive" }
+        BareTimerState.Armed => { return "armed" }
+        BareTimerState.Expired => { return "expired" }
+        BareTimerState.Cancelled => { return "cancelled" }
+    }
+}
+
+// --- Task management ---
+pub fn new_bare_task(id: u64, priority: BareTaskPriority) BareTask {
+    return BareTask{
+        id: id,
+        state: BareTaskState.Idle,
+        priority: priority,
+        poll_count: 0,
+        max_polls: 0,
+        deadline_ns: 0,
+        has_deadline: false,
+        stack_size: 4096,
+        last_poll_ns: 0,
+        wake_pending: false
+    }
+}
+pub fn bare_task_make_ready(task: &mut BareTask) bool {
+    const name = bare_task_state_name(task.state)
+    if str_eq(name, "idle") {
+        task.state = BareTaskState.Ready
+        return true
+    }
+    if str_eq(name, "suspended") {
+        task.state = BareTaskState.Ready
+        return true
+    }
+    return false
+}
+pub fn bare_task_start(task: &mut BareTask) bool {
+    const name = bare_task_state_name(task.state)
+    if str_eq(name, "ready") {
+        task.state = BareTaskState.Running
+        task.wake_pending = false
+        return true
+    }
+    return false
+}
+pub fn bare_task_suspend(task: &mut BareTask) bool {
+    const name = bare_task_state_name(task.state)
+    if str_eq(name, "running") {
+        task.state = BareTaskState.Suspended
+        return true
+    }
+    return false
+}
+pub fn bare_task_complete(task: &mut BareTask) bool {
+    const name = bare_task_state_name(task.state)
+    if str_eq(name, "running") {
+        task.state = BareTaskState.Completed
+        return true
+    }
+    return false
+}
+pub fn bare_task_fail(task: &mut BareTask) bool {
+    const name = bare_task_state_name(task.state)
+    if str_eq(name, "running") {
+        task.state = BareTaskState.Failed
+        return true
+    }
+    return false
+}
+pub fn bare_task_is_terminal(task: &BareTask) bool {
+    const name = bare_task_state_name(task.state)
+    if str_eq(name, "completed") {
+        return true
+    }
+    if str_eq(name, "failed") {
+        return true
+    }
+    return false
+}
+pub fn bare_task_check_deadline(task: &mut BareTask, now_ns: u64) bool {
+    if task.has_deadline == false {
+        return false
+    }
+    if now_ns > task.deadline_ns {
+        if bare_task_is_terminal(task) == false {
+            task.state = BareTaskState.Failed
+        }
+        return true
+    }
+    return false
+}
+pub fn bare_task_wake(task: &mut BareTask) void {
+    task.wake_pending = true
+}
+// --- Scheduler ---
+pub fn new_bare_scheduler(config: &BareAsyncConfig) BareScheduler {
+    return BareScheduler{
+        mode: config.mode,
+        state: BareSchedulerState.Stopped,
+        tasks: List<BareTask>.new(),
+        ready_queue: List<u64>.new(),
+        current_task_id: 0,
+        has_current: false,
+        tick_count: 0,
+        max_tasks: config.max_tasks,
+        total_polls: 0,
+        idle_polls: 0,
+        enable_watchdog: config.enable_watchdog,
+        watchdog_timeout_polls: config.watchdog_timeout_ns
+    }
+}
+pub fn bare_scheduler_start(sched: &mut BareScheduler) bool {
+    const name = bare_scheduler_state_name(sched.state)
+    if str_eq(name, "stopped") {
+        sched.state = BareSchedulerState.Running
+        return true
+    }
+    return false
+}
+fn bare_task_count_u64(sched: &BareScheduler) u64 {
+    var count: u64 = 0
+    var i: i64 = 0
+    const len = sched.tasks.len()
+    for i < len {
+        count = count + 1
+        i = i + 1
+    }
+    return count
+}
+pub fn bare_scheduler_add_task(sched: &mut BareScheduler, task: BareTask) bool {
+    const count = bare_task_count_u64(sched)
+    if count >= sched.max_tasks {
+        return false
+    }
+    sched.tasks.push(task)
+    return true
+}
+pub fn bare_scheduler_remove_completed(sched: &mut BareScheduler) void {
+    var new_tasks = List<BareTask>.new()
+    var new_ready = List<u64>.new()
+    const len = sched.tasks.len()
+    var i: i64 = 0
+    for i < len {
+        const task = sched.tasks[i]
+        if bare_task_is_terminal(&task) == false {
+            new_tasks.push(task)
+            const sname = bare_task_state_name(task.state)
+            if str_eq(sname, "ready") {
+                new_ready.push(task.id)
+            }
+        }
+        i = i + 1
+    }
+    sched.tasks = new_tasks
+    sched.ready_queue = new_ready
+}
+pub fn bare_scheduler_pick_next(sched: &BareScheduler) PickResult {
+    var best_id: u64 = 0
+    var best_rank: u64 = 5
+    var found: bool = false
+    const len = sched.tasks.len()
+    var i: i64 = 0
+    for i < len {
+        const task = sched.tasks[i]
+        const sname = bare_task_state_name(task.state)
+        if str_eq(sname, "ready") {
+            const rank = bare_task_priority_rank(task.priority)
+            if rank < best_rank {
+                best_id = task.id
+                best_rank = rank
+                found = true
+            }
+        }
+        i = i + 1
+    }
+    return PickResult{task_id: best_id, found: found}
+}
+pub fn bare_scheduler_tick(sched: &mut BareScheduler, now_ns: u64) void {
+    sched.tick_count = sched.tick_count + 1
+    sched.total_polls = sched.total_polls + 1
+    var new_tasks = List<BareTask>.new()
+    var new_ready = List<u64>.new()
+    var had_ready: bool = false
+    const len = sched.tasks.len()
+    var i: i64 = 0
+    for i < len {
+        var task = sched.tasks[i]
+        if bare_task_is_terminal(&task) == false {
+            if task.has_deadline {
+                bare_task_check_deadline(&mut task, now_ns)
+            }
+            if task.wake_pending {
+                const sname = bare_task_state_name(task.state)
+                if str_eq(sname, "suspended") {
+                    if bare_task_is_terminal(&task) == false {
+                        task.state = BareTaskState.Ready
+                        task.wake_pending = false
+                    }
+                }
+            }
+            const tname = bare_task_state_name(task.state)
+            if str_eq(tname, "ready") {
+                new_ready.push(task.id)
+                had_ready = true
+            }
+            if str_eq(tname, "running") {
+                task.last_poll_ns = now_ns
+                task.poll_count = task.poll_count + 1
+            }
+            if str_eq(tname, "ready") {
+                task.last_poll_ns = now_ns
+                task.poll_count = task.poll_count + 1
+            }
+        }
+        new_tasks.push(task)
+        i = i + 1
+    }
+    sched.tasks = new_tasks
+    sched.ready_queue = new_ready
+    if had_ready {
+        sched.idle_polls = 0
+    } else {
+        sched.idle_polls = sched.idle_polls + 1
+    }
+}
+pub fn bare_scheduler_idle_count(sched: &BareScheduler) u64 {
+    return sched.idle_polls
+}
+// bare_scheduler_watchdog_triggered returns true if the watchdog is
+// enabled and consecutive idle polls exceed the threshold.
+pub fn bare_scheduler_watchdog_triggered(sched: &BareScheduler) bool {
+    if sched.enable_watchdog == false {
+        return false
+    }
+    if sched.watchdog_timeout_polls == 0 {
+        return false
+    }
+    return sched.idle_polls > sched.watchdog_timeout_polls
+}
+pub fn bare_scheduler_suspend(sched: &mut BareScheduler) void {
+    const name = bare_scheduler_state_name(sched.state)
+    if str_eq(name, "running") {
+        sched.state = BareSchedulerState.Suspended
+    }
+}
+pub fn bare_scheduler_shutdown(sched: &mut BareScheduler) void {
+    sched.state = BareSchedulerState.ShuttingDown
+}
+
+// --- Timer management ---
+pub fn new_bare_timer(id: u64, deadline_ns: u64) BareTimer {
+    return BareTimer{
+        id: id,
+        state: BareTimerState.Inactive,
+        deadline_ns: deadline_ns,
+        period_ns: 0,
+        is_periodic: false,
+        callback_id: 0
+    }
+}
+pub fn bare_timer_arm(timer: &mut BareTimer) bool {
+    const name = bare_timer_state_name(timer.state)
+    if str_eq(name, "inactive") {
+        timer.state = BareTimerState.Armed
+        return true
+    }
+    return false
+}
+pub fn bare_timer_check(timer: &mut BareTimer, now_ns: u64) bool {
+    const name = bare_timer_state_name(timer.state)
+    if str_eq(name, "armed") == false {
+        return false
+    }
+    if now_ns >= timer.deadline_ns {
+        if timer.is_periodic {
+            timer.deadline_ns = timer.deadline_ns + timer.period_ns
+        } else {
+            timer.state = BareTimerState.Expired
+        }
+        return true
+    }
+    return false
+}
+pub fn bare_timer_cancel(timer: &mut BareTimer) bool {
+    const name = bare_timer_state_name(timer.state)
+    if str_eq(name, "armed") {
+        timer.state = BareTimerState.Cancelled
+        return true
+    }
+    return false
+}
+pub fn new_bare_timer_wheel() BareTimerWheel {
+    return BareTimerWheel{
+        timers: List<BareTimer>.new(),
+        active_count: 0,
+        current_ns: 0,
+        next_expiry_ns: 0,
+        has_pending: false
+    }
+}
+pub fn bare_timer_wheel_add(wheel: &mut BareTimerWheel, timer: BareTimer) void {
+    const name = bare_timer_state_name(timer.state)
+    if str_eq(name, "armed") {
+        wheel.active_count = wheel.active_count + 1
+        if wheel.has_pending == false {
+            wheel.next_expiry_ns = timer.deadline_ns
+            wheel.has_pending = true
+        } else {
+            if timer.deadline_ns < wheel.next_expiry_ns {
+                wheel.next_expiry_ns = timer.deadline_ns
+            }
+        }
+    }
+    wheel.timers.push(timer)
+}
+pub fn bare_timer_wheel_tick(wheel: &mut BareTimerWheel, now_ns: u64) u64 {
+    wheel.current_ns = now_ns
+    var expired_count: u64 = 0
+    var new_timers = List<BareTimer>.new()
+    var new_active: u64 = 0
+    var new_next: u64 = 0
+    var has_next: bool = false
+    const len = wheel.timers.len()
+    var i: i64 = 0
+    for i < len {
+        var timer = wheel.timers[i]
+        const checked = bare_timer_check(&mut timer, now_ns)
+        if checked {
+            expired_count = expired_count + 1
+        }
+        const tname = bare_timer_state_name(timer.state)
+        if str_eq(tname, "armed") {
+            new_active = new_active + 1
+            if has_next == false {
+                new_next = timer.deadline_ns
+                has_next = true
+            } else {
+                if timer.deadline_ns < new_next {
+                    new_next = timer.deadline_ns
+                }
+            }
+        }
+        new_timers.push(timer)
+        i = i + 1
+    }
+    wheel.timers = new_timers
+    wheel.active_count = new_active
+    wheel.next_expiry_ns = new_next
+    wheel.has_pending = has_next
+    return expired_count
+}
+pub fn bare_timer_wheel_next_deadline(wheel: &BareTimerWheel) u64 {
+    return wheel.next_expiry_ns
+}
+
+// --- Configuration ---
+pub fn new_bare_async_config(mode: BareAsyncMode) BareAsyncConfig {
+    return BareAsyncConfig{
+        mode: mode,
+        max_tasks: 32,
+        stack_size_default: 4096,
+        timer_resolution_ns: 1000000,
+        enable_priority: true,
+        enable_deadlines: false,
+        enable_watchdog: false,
+        watchdog_timeout_ns: 0
+    }
+}
+pub fn default_interrupt_config() BareAsyncConfig {
+    return BareAsyncConfig{
+        mode: BareAsyncMode.InterruptDriven,
+        max_tasks: 16,
+        stack_size_default: 2048,
+        timer_resolution_ns: 1000000,
+        enable_priority: true,
+        enable_deadlines: true,
+        enable_watchdog: true,
+        watchdog_timeout_ns: 5000000000
+    }
+}
+pub fn default_poll_loop_config() BareAsyncConfig {
+    return BareAsyncConfig{
+        mode: BareAsyncMode.PollLoop,
+        max_tasks: 32,
+        stack_size_default: 4096,
+        timer_resolution_ns: 10000000,
+        enable_priority: true,
+        enable_deadlines: false,
+        enable_watchdog: false,
+        watchdog_timeout_ns: 0
+    }
+}

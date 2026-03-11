@@ -1,0 +1,512 @@
+// codegen/target/riscv.vl -- RISC-V target backend (DEC-050).
+// Target triples, ABI info, register model, capabilities, data layout.
+// velac1 subset: no !, no as, no index assign, str_eq() for strings.
+use types { str_eq }
+fn println(s: string) void
+fn eprintln(s: string) void
+
+pub enum RiscvVariant {
+    RV32I
+    RV32IM
+    RV32IMC
+    RV32IMFC
+    RV64I
+    RV64IM
+    RV64IMAC
+    RV64GC
+}
+
+pub enum RiscvPlatform {
+    LinuxGnu
+    LinuxMusl
+    BareMetalNone
+    FreeBSD
+    Android
+}
+
+pub struct RiscvTargetCaps {
+    xlen: u32
+    has_m: bool
+    has_a: bool
+    has_f: bool
+    has_d: bool
+    has_c: bool
+    has_v: bool
+    has_b: bool
+    has_zicsr: bool
+    has_zifencei: bool
+    has_pmp: bool
+    num_pmp_regions: u32
+    has_smode: bool
+    has_hmode: bool
+}
+
+pub struct RiscvAbiInfo {
+    xlen: u32
+    flen: u32
+    int_arg_regs: u32
+    float_arg_regs: u32
+    stack_alignment: u32
+    return_regs: u32
+    abi_name: string
+}
+
+pub struct RiscvDataLayout {
+    endianness: string
+    pointer_size: u32
+    pointer_align: u32
+    i32_align: u32
+    i64_align: u32
+    f32_align: u32
+    f64_align: u32
+    llvm_data_layout: string
+}
+
+pub struct RiscvRegister {
+    name: string
+    abi_name: string
+    number: u32
+    callee_saved: bool
+    allocatable: bool
+}
+
+pub fn riscv_variant_id(v: RiscvVariant) u64 {
+    match v {
+        RiscvVariant.RV32I    => { return 0 }
+        RiscvVariant.RV32IM   => { return 1 }
+        RiscvVariant.RV32IMC  => { return 2 }
+        RiscvVariant.RV32IMFC => { return 3 }
+        RiscvVariant.RV64I    => { return 4 }
+        RiscvVariant.RV64IM   => { return 5 }
+        RiscvVariant.RV64IMAC => { return 6 }
+        RiscvVariant.RV64GC   => { return 7 }
+    }
+    return 99
+}
+
+pub fn riscv_platform_id(p: RiscvPlatform) u64 {
+    match p {
+        RiscvPlatform.LinuxGnu      => { return 0 }
+        RiscvPlatform.LinuxMusl     => { return 1 }
+        RiscvPlatform.BareMetalNone => { return 2 }
+        RiscvPlatform.FreeBSD       => { return 3 }
+        RiscvPlatform.Android       => { return 4 }
+    }
+    return 99
+}
+
+fn is_rv64(vid: u64) bool {
+    if vid >= 4 { return true }
+    return false
+}
+
+pub fn riscv_triple(variant: RiscvVariant, platform: RiscvPlatform) string {
+    const vid = riscv_variant_id(variant)
+    const pid = riscv_platform_id(platform)
+    if is_rv64(vid) {
+        if pid == 0 { return "riscv64-unknown-linux-gnu" }
+        if pid == 1 { return "riscv64-unknown-linux-musl" }
+        if pid == 2 { return "riscv64-unknown-elf" }
+        if pid == 3 { return "riscv64-unknown-freebsd" }
+        if pid == 4 { return "riscv64-linux-android" }
+        return "riscv64-unknown-elf"
+    }
+    if pid == 0 { return "riscv32-unknown-linux-gnu" }
+    if pid == 1 { return "riscv32-unknown-linux-musl" }
+    if pid == 2 { return "riscv32-unknown-elf" }
+    if pid == 3 { return "riscv32-unknown-freebsd" }
+    if pid == 4 { return "riscv32-linux-android" }
+    return "riscv32-unknown-elf"
+}
+
+pub fn riscv_variant_name(variant: RiscvVariant) string {
+    const vid = riscv_variant_id(variant)
+    if vid == 0 { return "RV32I" }
+    if vid == 1 { return "RV32IM" }
+    if vid == 2 { return "RV32IMC" }
+    if vid == 3 { return "RV32IMFC" }
+    if vid == 4 { return "RV64I" }
+    if vid == 5 { return "RV64IM" }
+    if vid == 6 { return "RV64IMAC" }
+    if vid == 7 { return "RV64GC" }
+    return "unknown"
+}
+
+pub fn riscv_platform_name(platform: RiscvPlatform) string {
+    const pid = riscv_platform_id(platform)
+    if pid == 0 { return "linux-gnu" }
+    if pid == 1 { return "linux-musl" }
+    if pid == 2 { return "bare-metal-none" }
+    if pid == 3 { return "freebsd" }
+    if pid == 4 { return "android" }
+    return "unknown"
+}
+
+pub fn riscv_target_caps(variant: RiscvVariant) RiscvTargetCaps {
+    const vid = riscv_variant_id(variant)
+    var xlen: u32 = 32
+    if is_rv64(vid) { xlen = 64 }
+    var caps = RiscvTargetCaps{
+        xlen: xlen,
+        has_m: false, has_a: false, has_f: false, has_d: false,
+        has_c: false, has_v: false, has_b: false,
+        has_zicsr: false, has_zifencei: false,
+        has_pmp: false, num_pmp_regions: 0,
+        has_smode: false, has_hmode: false,
+    }
+    // M extension: all except bare I variants (0=RV32I, 4=RV64I)
+    if vid != 0 {
+        if vid != 4 { caps.has_m = true }
+    }
+    // A extension: RV64IMAC(6), RV64GC(7)
+    if vid == 6 { caps.has_a = true }
+    if vid == 7 { caps.has_a = true }
+    // F extension: RV32IMFC(3), RV64GC(7)
+    if vid == 3 { caps.has_f = true }
+    if vid == 7 { caps.has_f = true }
+    // D extension: RV64GC(7) -- GC implies IMAFD_C
+    if vid == 7 { caps.has_d = true }
+    // C extension: RV32IMC(2), RV32IMFC(3), RV64IMAC(6), RV64GC(7)
+    if vid == 2 { caps.has_c = true }
+    if vid == 3 { caps.has_c = true }
+    if vid == 6 { caps.has_c = true }
+    if vid == 7 { caps.has_c = true }
+    // Zicsr: required by F/D extensions
+    if vid == 3 { caps.has_zicsr = true }
+    if vid == 7 { caps.has_zicsr = true }
+    // Zifencei: RV64GC baseline
+    if vid == 7 { caps.has_zifencei = true }
+    return caps
+}
+
+pub fn riscv_abi_info(variant: RiscvVariant) RiscvAbiInfo {
+    const vid = riscv_variant_id(variant)
+    var xlen: u32 = 32
+    if is_rv64(vid) { xlen = 64 }
+    var flen: u32 = 0
+    var float_arg_regs: u32 = 0
+    var abi_name = "ilp32"
+    if is_rv64(vid) { abi_name = "lp64" }
+    if vid == 3 {
+        flen = 32
+        float_arg_regs = 8
+        abi_name = "ilp32f"
+    }
+    if vid == 7 {
+        flen = 64
+        float_arg_regs = 8
+        abi_name = "lp64d"
+    }
+    return RiscvAbiInfo{
+        xlen: xlen, flen: flen,
+        int_arg_regs: 8, float_arg_regs: float_arg_regs,
+        stack_alignment: 16, return_regs: 2,
+        abi_name: abi_name,
+    }
+}
+
+pub fn riscv_data_layout(variant: RiscvVariant) RiscvDataLayout {
+    const vid = riscv_variant_id(variant)
+    if is_rv64(vid) {
+        return RiscvDataLayout{
+            endianness: "little", pointer_size: 8, pointer_align: 8,
+            i32_align: 4, i64_align: 8, f32_align: 4, f64_align: 8,
+            llvm_data_layout: "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        }
+    }
+    return RiscvDataLayout{
+        endianness: "little", pointer_size: 4, pointer_align: 4,
+        i32_align: 4, i64_align: 8, f32_align: 4, f64_align: 8,
+        llvm_data_layout: "e-m:e-p:32:32-i64:64-n32-S128",
+    }
+}
+
+fn make_rv_reg(name: string, abi_name: string, number: u32,
+    callee_saved: bool, allocatable: bool) RiscvRegister {
+    return RiscvRegister{
+        name: name, abi_name: abi_name, number: number,
+        callee_saved: callee_saved, allocatable: allocatable,
+    }
+}
+
+pub fn riscv_gp_registers(variant: RiscvVariant) List<RiscvRegister> {
+    var regs = List<RiscvRegister>.new()
+    regs.push(make_rv_reg("x0",  "zero", 0,  false, false))
+    regs.push(make_rv_reg("x1",  "ra",   1,  false, false))
+    regs.push(make_rv_reg("x2",  "sp",   2,  false, false))
+    regs.push(make_rv_reg("x3",  "gp",   3,  false, false))
+    regs.push(make_rv_reg("x4",  "tp",   4,  false, false))
+    regs.push(make_rv_reg("x5",  "t0",   5,  false, true))
+    regs.push(make_rv_reg("x6",  "t1",   6,  false, true))
+    regs.push(make_rv_reg("x7",  "t2",   7,  false, true))
+    regs.push(make_rv_reg("x8",  "s0",   8,  true,  true))
+    regs.push(make_rv_reg("x9",  "s1",   9,  true,  true))
+    regs.push(make_rv_reg("x10", "a0",   10, false, true))
+    regs.push(make_rv_reg("x11", "a1",   11, false, true))
+    regs.push(make_rv_reg("x12", "a2",   12, false, true))
+    regs.push(make_rv_reg("x13", "a3",   13, false, true))
+    regs.push(make_rv_reg("x14", "a4",   14, false, true))
+    regs.push(make_rv_reg("x15", "a5",   15, false, true))
+    regs.push(make_rv_reg("x16", "a6",   16, false, true))
+    regs.push(make_rv_reg("x17", "a7",   17, false, true))
+    regs.push(make_rv_reg("x18", "s2",   18, true,  true))
+    regs.push(make_rv_reg("x19", "s3",   19, true,  true))
+    regs.push(make_rv_reg("x20", "s4",   20, true,  true))
+    regs.push(make_rv_reg("x21", "s5",   21, true,  true))
+    regs.push(make_rv_reg("x22", "s6",   22, true,  true))
+    regs.push(make_rv_reg("x23", "s7",   23, true,  true))
+    regs.push(make_rv_reg("x24", "s8",   24, true,  true))
+    regs.push(make_rv_reg("x25", "s9",   25, true,  true))
+    regs.push(make_rv_reg("x26", "s10",  26, true,  true))
+    regs.push(make_rv_reg("x27", "s11",  27, true,  true))
+    regs.push(make_rv_reg("x28", "t3",   28, false, true))
+    regs.push(make_rv_reg("x29", "t4",   29, false, true))
+    regs.push(make_rv_reg("x30", "t5",   30, false, true))
+    regs.push(make_rv_reg("x31", "t6",   31, false, true))
+    return regs
+}
+
+// s0-s11 (x8-x9, x18-x27) per RISC-V calling convention
+pub fn riscv_callee_saved_regs() List<RiscvRegister> {
+    var regs = List<RiscvRegister>.new()
+    regs.push(make_rv_reg("x8",  "s0",  8,  true, true))
+    regs.push(make_rv_reg("x9",  "s1",  9,  true, true))
+    regs.push(make_rv_reg("x18", "s2",  18, true, true))
+    regs.push(make_rv_reg("x19", "s3",  19, true, true))
+    regs.push(make_rv_reg("x20", "s4",  20, true, true))
+    regs.push(make_rv_reg("x21", "s5",  21, true, true))
+    regs.push(make_rv_reg("x22", "s6",  22, true, true))
+    regs.push(make_rv_reg("x23", "s7",  23, true, true))
+    regs.push(make_rv_reg("x24", "s8",  24, true, true))
+    regs.push(make_rv_reg("x25", "s9",  25, true, true))
+    regs.push(make_rv_reg("x26", "s10", 26, true, true))
+    regs.push(make_rv_reg("x27", "s11", 27, true, true))
+    return regs
+}
+
+pub fn riscv_validate_platform(variant: RiscvVariant, platform: RiscvPlatform) string {
+    // Only reject combinations LLVM itself cannot handle.
+    // Policy preferences (e.g., RV32 Android uncommon) are not errors.
+    return ""
+}
+
+pub fn riscv_linker_flags(variant: RiscvVariant, platform: RiscvPlatform) List<string> {
+    var flags = List<string>.new()
+    const pid = riscv_platform_id(platform)
+    const triple = riscv_triple(variant, platform)
+    if pid == 0 {
+        flags.push("-target")
+        flags.push(triple)
+        flags.push("-lc")
+        flags.push("-lm")
+        flags.push("-lpthread")
+    }
+    if pid == 1 {
+        flags.push("-target")
+        flags.push(triple)
+        flags.push("-static")
+        flags.push("-lc")
+    }
+    if pid == 2 {
+        flags.push("-target")
+        flags.push(triple)
+        flags.push("-nostdlib")
+        flags.push("-ffreestanding")
+    }
+    if pid == 3 {
+        flags.push("-target")
+        flags.push(triple)
+        flags.push("-lc")
+        flags.push("-lm")
+    }
+    if pid == 4 {
+        flags.push("-target")
+        flags.push(triple)
+        flags.push("-lc")
+        flags.push("-ldl")
+    }
+    return flags
+}
+
+pub fn riscv_default_features(variant: RiscvVariant) List<string> {
+    var feats = List<string>.new()
+    const vid = riscv_variant_id(variant)
+    if vid != 0 {
+        if vid != 4 { feats.push("+m") }
+    }
+    if vid == 6 { feats.push("+a") }
+    if vid == 7 { feats.push("+a") }
+    if vid == 3 { feats.push("+f") }
+    if vid == 7 { feats.push("+f") }
+    if vid == 7 { feats.push("+d") }
+    if vid == 2 { feats.push("+c") }
+    if vid == 3 { feats.push("+c") }
+    if vid == 6 { feats.push("+c") }
+    if vid == 7 { feats.push("+c") }
+    if vid == 3 { feats.push("+zicsr") }
+    if vid == 7 { feats.push("+zicsr") }
+    if vid == 7 { feats.push("+zifencei") }
+    return feats
+}
+
+pub fn riscv_panic_strategy(platform: RiscvPlatform) string {
+    const pid = riscv_platform_id(platform)
+    if pid == 2 { return "halt" }
+    return "unwind"
+}
+
+// -- Tests --
+
+test "riscv_triples" {
+    assert_eq(riscv_triple(RiscvVariant.RV64GC, RiscvPlatform.LinuxGnu), "riscv64-unknown-linux-gnu")
+    assert_eq(riscv_triple(RiscvVariant.RV64GC, RiscvPlatform.LinuxMusl), "riscv64-unknown-linux-musl")
+    assert_eq(riscv_triple(RiscvVariant.RV32IMC, RiscvPlatform.BareMetalNone), "riscv32-unknown-elf")
+    assert_eq(riscv_triple(RiscvVariant.RV64IMAC, RiscvPlatform.FreeBSD), "riscv64-unknown-freebsd")
+    assert_eq(riscv_triple(RiscvVariant.RV64GC, RiscvPlatform.Android), "riscv64-linux-android")
+    assert_eq(riscv_triple(RiscvVariant.RV32I, RiscvPlatform.LinuxGnu), "riscv32-unknown-linux-gnu")
+}
+
+test "riscv_names" {
+    assert_eq(riscv_variant_name(RiscvVariant.RV32I), "RV32I")
+    assert_eq(riscv_variant_name(RiscvVariant.RV64GC), "RV64GC")
+    assert_eq(riscv_variant_name(RiscvVariant.RV32IMC), "RV32IMC")
+    assert_eq(riscv_variant_name(RiscvVariant.RV64IMAC), "RV64IMAC")
+    assert_eq(riscv_platform_name(RiscvPlatform.LinuxGnu), "linux-gnu")
+    assert_eq(riscv_platform_name(RiscvPlatform.BareMetalNone), "bare-metal-none")
+    assert_eq(riscv_platform_name(RiscvPlatform.Android), "android")
+}
+
+test "riscv_target_caps_rv32i" {
+    const caps = riscv_target_caps(RiscvVariant.RV32I)
+    assert_eq(caps.xlen, 32)
+    assert_eq(caps.has_m, false)
+    assert_eq(caps.has_a, false)
+    assert_eq(caps.has_f, false)
+    assert_eq(caps.has_c, false)
+    assert_eq(caps.has_v, false)
+}
+
+test "riscv_target_caps_rv64gc" {
+    const caps = riscv_target_caps(RiscvVariant.RV64GC)
+    assert_eq(caps.xlen, 64)
+    assert_eq(caps.has_m, true)
+    assert_eq(caps.has_a, true)
+    assert_eq(caps.has_f, true)
+    assert_eq(caps.has_d, true)
+    assert_eq(caps.has_c, true)
+    assert_eq(caps.has_zicsr, true)
+    assert_eq(caps.has_zifencei, true)
+    assert_eq(caps.has_v, false)
+    const imc = riscv_target_caps(RiscvVariant.RV32IMC)
+    assert_eq(imc.has_m, true)
+    assert_eq(imc.has_c, true)
+    assert_eq(imc.has_a, false)
+}
+
+test "riscv_abi_info" {
+    const gc = riscv_abi_info(RiscvVariant.RV64GC)
+    assert_eq(gc.xlen, 64)
+    assert_eq(gc.flen, 64)
+    assert_eq(gc.int_arg_regs, 8)
+    assert_eq(gc.float_arg_regs, 8)
+    assert_eq(gc.stack_alignment, 16)
+    assert_eq(gc.return_regs, 2)
+    assert_eq(str_eq(gc.abi_name, "lp64d"), true)
+    const rv32 = riscv_abi_info(RiscvVariant.RV32I)
+    assert_eq(rv32.xlen, 32)
+    assert_eq(rv32.flen, 0)
+    assert_eq(rv32.float_arg_regs, 0)
+    assert_eq(str_eq(rv32.abi_name, "ilp32"), true)
+    const imfc = riscv_abi_info(RiscvVariant.RV32IMFC)
+    assert_eq(imfc.flen, 32)
+    assert_eq(imfc.float_arg_regs, 8)
+    assert_eq(str_eq(imfc.abi_name, "ilp32f"), true)
+}
+
+test "riscv_data_layout" {
+    const dl64 = riscv_data_layout(RiscvVariant.RV64GC)
+    assert_eq(str_eq(dl64.endianness, "little"), true)
+    assert_eq(dl64.pointer_size, 8)
+    assert_eq(dl64.pointer_align, 8)
+    assert_eq(dl64.i64_align, 8)
+    assert_eq(str_eq(dl64.llvm_data_layout, "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128"), true)
+    const dl32 = riscv_data_layout(RiscvVariant.RV32I)
+    assert_eq(dl32.pointer_size, 4)
+    assert_eq(dl32.pointer_align, 4)
+    assert_eq(str_eq(dl32.llvm_data_layout, "e-m:e-p:32:32-i64:64-n32-S128"), true)
+}
+
+test "riscv_gp_regs" {
+    const regs = riscv_gp_registers(RiscvVariant.RV64GC)
+    assert_eq(regs.len(), 32)
+    assert_eq(str_eq(regs[0].name, "x0"), true)
+    assert_eq(str_eq(regs[0].abi_name, "zero"), true)
+    assert_eq(regs[0].allocatable, false)
+    assert_eq(str_eq(regs[2].abi_name, "sp"), true)
+    assert_eq(regs[2].allocatable, false)
+    assert_eq(str_eq(regs[8].abi_name, "s0"), true)
+    assert_eq(regs[8].callee_saved, true)
+    assert_eq(str_eq(regs[10].abi_name, "a0"), true)
+    assert_eq(regs[10].allocatable, true)
+    assert_eq(str_eq(regs[31].abi_name, "t6"), true)
+    assert_eq(regs[31].number, 31)
+}
+
+test "riscv_callee_saved" {
+    const regs = riscv_callee_saved_regs()
+    assert_eq(regs.len(), 12)
+    assert_eq(str_eq(regs[0].abi_name, "s0"), true)
+    assert_eq(str_eq(regs[1].abi_name, "s1"), true)
+    assert_eq(str_eq(regs[11].abi_name, "s11"), true)
+    assert_eq(regs[0].callee_saved, true)
+}
+
+test "riscv_validate_platform" {
+    const ok = riscv_validate_platform(RiscvVariant.RV64GC, RiscvPlatform.LinuxGnu)
+    assert_eq(str_eq(ok, ""), true)
+    const ok2 = riscv_validate_platform(RiscvVariant.RV32IMC, RiscvPlatform.BareMetalNone)
+    assert_eq(str_eq(ok2, ""), true)
+    const e1 = riscv_validate_platform(RiscvVariant.RV32I, RiscvPlatform.Android)
+    assert_eq(str_eq(e1, ""), true)
+    const e2 = riscv_validate_platform(RiscvVariant.RV64IM, RiscvPlatform.FreeBSD)
+    assert_eq(str_eq(e2, ""), true)
+    const e3 = riscv_validate_platform(RiscvVariant.RV64GC, RiscvPlatform.BareMetalNone)
+    assert_eq(str_eq(e3, ""), true)
+}
+
+test "riscv_linker_flags" {
+    const gnu = riscv_linker_flags(RiscvVariant.RV64GC, RiscvPlatform.LinuxGnu)
+    assert_eq(gnu.len(), 5)
+    assert_eq(str_eq(gnu[0], "-target"), true)
+    assert_eq(str_eq(gnu[1], "riscv64-unknown-linux-gnu"), true)
+    assert_eq(str_eq(gnu[2], "-lc"), true)
+    const bare = riscv_linker_flags(RiscvVariant.RV32IMC, RiscvPlatform.BareMetalNone)
+    assert_eq(bare.len(), 4)
+    assert_eq(str_eq(bare[2], "-nostdlib"), true)
+    assert_eq(str_eq(bare[3], "-ffreestanding"), true)
+}
+
+test "riscv_default_features" {
+    const feats_i = riscv_default_features(RiscvVariant.RV32I)
+    assert_eq(feats_i.len(), 0)
+    const feats_gc = riscv_default_features(RiscvVariant.RV64GC)
+    assert_eq(feats_gc.len(), 7)
+    assert_eq(str_eq(feats_gc[0], "+m"), true)
+    assert_eq(str_eq(feats_gc[1], "+a"), true)
+    assert_eq(str_eq(feats_gc[2], "+f"), true)
+    assert_eq(str_eq(feats_gc[3], "+d"), true)
+    assert_eq(str_eq(feats_gc[4], "+c"), true)
+    assert_eq(str_eq(feats_gc[5], "+zicsr"), true)
+    assert_eq(str_eq(feats_gc[6], "+zifencei"), true)
+    const feats_imc = riscv_default_features(RiscvVariant.RV32IMC)
+    assert_eq(feats_imc.len(), 2)
+    assert_eq(str_eq(feats_imc[0], "+m"), true)
+    assert_eq(str_eq(feats_imc[1], "+c"), true)
+}
+
+test "riscv_panic_strategy" {
+    assert_eq(str_eq(riscv_panic_strategy(RiscvPlatform.LinuxGnu), "unwind"), true)
+    assert_eq(str_eq(riscv_panic_strategy(RiscvPlatform.BareMetalNone), "halt"), true)
+    assert_eq(str_eq(riscv_panic_strategy(RiscvPlatform.Android), "unwind"), true)
+    assert_eq(str_eq(riscv_panic_strategy(RiscvPlatform.FreeBSD), "unwind"), true)
+}

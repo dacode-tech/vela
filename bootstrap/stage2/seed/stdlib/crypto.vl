@@ -1,0 +1,496 @@
+// stdlib/crypto.vl -- Cryptographic primitives for Vela stdlib
+// Provides hashing, HMAC, PRNG, key derivation, and constant-time
+// operations for the compiler trust tier and secret handling features.
+// velac1 subset: no !, no as, no semicolons, str_eq() local, ASCII only.
+
+use types { str_eq }
+fn println(s: string) void
+
+// ---------------------------------------------------------------------------
+// Internal Helpers
+// ---------------------------------------------------------------------------
+
+// Convert a nibble value (0-15) to a single lowercase hex character string
+fn _crypto_hex_nibble(val: i64) string {
+    if val == 0 { return "0" }
+    if val == 1 { return "1" }
+    if val == 2 { return "2" }
+    if val == 3 { return "3" }
+    if val == 4 { return "4" }
+    if val == 5 { return "5" }
+    if val == 6 { return "6" }
+    if val == 7 { return "7" }
+    if val == 8 { return "8" }
+    if val == 9 { return "9" }
+    if val == 10 { return "a" }
+    if val == 11 { return "b" }
+    if val == 12 { return "c" }
+    if val == 13 { return "d" }
+    if val == 14 { return "e" }
+    if val == 15 { return "f" }
+    return "0"
+}
+
+// Convert a hex character byte value to its nibble (0-15).
+// Returns -1 for invalid hex characters.
+fn _crypto_hex_val(b: i64) i64 {
+    // ASCII '0'-'9' (48-57)
+    if b >= 48 {
+        if b <= 57 { return b - 48 }
+    }
+    // ASCII 'a'-'f' (97-102)
+    if b >= 97 {
+        if b <= 102 { return b - 97 + 10 }
+    }
+    // ASCII 'A'-'F' (65-70)
+    if b >= 65 {
+        if b <= 70 { return b - 65 + 10 }
+    }
+    return (0 - 1)
+}
+
+// FNV-1a 64-bit hash with a seed value mixed into the offset basis.
+// Different seeds produce independent hash lanes for multi-lane hashing.
+fn _crypto_fnv1a(data: string, seed: i64) i64 {
+    // FNV offset basis: signed i64 for unsigned 14695981039346656037
+    // Note: velac1 compiles * to LLVM mul which wraps; stage2 will need *%
+    var h: i64 = (0 - 3750763034362895579)
+    h = h ^ seed
+    for i in 0..data.len() {
+        const b = data.byte_at(i)
+        h = h ^ b
+        h = h * 1099511628211
+    }
+    if h < 0 {
+        h = 0 - h
+    }
+    return h
+}
+
+// Encode a non-negative i64 as a fixed-width 16-character lowercase hex
+// string. Processes from the most-significant nibble downward using
+// repeated division by powers of 16.
+fn _crypto_i64_to_hex(value: i64) string {
+    var v = value
+    if v < 0 { v = 0 - v }
+    var result = ""
+    // Start at 16^15 = 1152921504606846976 (fits in i64)
+    var divisor: i64 = 1152921504606846976
+    for i in 0..16 {
+        const digit = v / divisor
+        const nibble = digit % 16
+        const ch = _crypto_hex_nibble(nibble)
+        result = "{result}{ch}"
+        v = v % divisor
+        if divisor > 1 {
+            divisor = divisor / 16
+        }
+    }
+    return result
+}
+
+// ---------------------------------------------------------------------------
+// Public API: Hashing
+// ---------------------------------------------------------------------------
+
+// Hash a string to a 64-character hex digest by chaining four independent
+// FNV-1a lanes with different seed constants, then concatenating the
+// hex-encoded results. NOT cryptographic -- use for fingerprinting only.
+pub fn crypto_hash256(data: string) string {
+    const h0 = _crypto_fnv1a(data, 0)
+    const h1 = _crypto_fnv1a(data, 2654435761)
+    const h2 = _crypto_fnv1a(data, 40503)
+    const h3 = _crypto_fnv1a(data, 3266489917)
+    const s0 = _crypto_i64_to_hex(h0)
+    const s1 = _crypto_i64_to_hex(h1)
+    const s2 = _crypto_i64_to_hex(h2)
+    const s3 = _crypto_i64_to_hex(h3)
+    return "{s0}{s1}{s2}{s3}"
+}
+
+// Compute a keyed hash authentication code. NOT real HMAC -- uses
+// FNV-1a hash, not a cryptographic hash. For integrity checks only.
+pub fn crypto_hash_mac(key: string, message: string) string {
+    const inner_in = "{key}INNER{message}"
+    const inner_hash = crypto_hash256(inner_in)
+    const outer_in = "{key}OUTER{inner_hash}"
+    return crypto_hash256(outer_in)
+}
+
+// Sum all byte values of a string to produce a simple checksum.
+// Useful for quick integrity checks on small data.
+pub fn crypto_checksum(data: string) i64 {
+    var sum: i64 = 0
+    for i in 0..data.len() {
+        sum = sum + data.byte_at(i)
+    }
+    return sum
+}
+
+// Verify that checksum(data) matches the expected value.
+// Returns 1 if the checksum matches, 0 otherwise.
+pub fn crypto_verify_checksum(data: string, expected: i64) i64 {
+    const actual = crypto_checksum(data)
+    if actual == expected {
+        return 1
+    }
+    return 0
+}
+
+// Combine two hash values using FNV-style multiplicative mixing
+// followed by XOR. Order matters: combine(a,b) != combine(b,a).
+pub fn crypto_hash_combine(h1: i64, h2: i64) i64 {
+    // Multiply first hash by FNV prime, then XOR with second
+    var result = h1 * 1099511628211
+    result = result ^ h2
+    if result < 0 {
+        result = 0 - result
+    }
+    return result
+}
+
+// ---------------------------------------------------------------------------
+// Public API: Constant-Time Operations
+// ---------------------------------------------------------------------------
+
+// Constant-time string comparison that always processes all bytes of
+// both inputs. Returns 1 if the strings are identical, 0 otherwise.
+// Uses bitwise OR accumulation to prevent timing side-channel leaks.
+pub fn crypto_constant_time_eq(a: string, b: string) i64 {
+    var diff: i64 = 0
+    const alen = a.len()
+    const blen = b.len()
+    // Length mismatch contributes to the difference accumulator
+    if alen != blen {
+        diff = 1
+    }
+    // Compare up to the shorter length to avoid out-of-bounds
+    var cmp_len = alen
+    if blen < cmp_len {
+        cmp_len = blen
+    }
+    for i in 0..cmp_len {
+        const ab = a.byte_at(i)
+        const bb = b.byte_at(i)
+        const xor_val = ab ^ bb
+        diff = diff | xor_val
+    }
+    if diff == 0 {
+        return 1
+    }
+    return 0
+}
+
+// Branchless conditional select using arithmetic. When cond is 1,
+// returns a. When cond is 0, returns b. Caller must ensure cond
+// is exactly 0 or 1 for correct results.
+pub fn crypto_constant_time_select(cond: i64, a: i64, b: i64) i64 {
+    return (cond * a) + ((1 - cond) * b)
+}
+
+// ---------------------------------------------------------------------------
+// Public API: Hex Encoding and Decoding
+// ---------------------------------------------------------------------------
+
+// Encode an i64 value as a fixed-width 16-character lowercase hex string.
+// Negative values are converted to their absolute value before encoding.
+pub fn crypto_hex_encode(value: i64) string {
+    return _crypto_i64_to_hex(value)
+}
+
+// Decode a hex string (lowercase or uppercase) to an i64 value.
+// Invalid hex characters are silently skipped. Returns 0 for empty input.
+pub fn crypto_hex_decode(hex: string) i64 {
+    var result: i64 = 0
+    for i in 0..hex.len() {
+        const b = hex.byte_at(i)
+        const nibble = _crypto_hex_val(b)
+        if nibble >= 0 {
+            result = result * 16 + nibble
+        }
+    }
+    return result
+}
+
+// XOR two hex-encoded strings nibble-by-nibble, producing a hex result.
+// Processes up to the shorter input length. Non-hex characters in either
+// input cause the corresponding position to be skipped.
+pub fn crypto_xor_bytes(a: string, b: string) string {
+    var result = ""
+    var cmp_len = a.len()
+    if b.len() < cmp_len {
+        cmp_len = b.len()
+    }
+    for i in 0..cmp_len {
+        const av = _crypto_hex_val(a.byte_at(i))
+        const bv = _crypto_hex_val(b.byte_at(i))
+        if av >= 0 {
+            if bv >= 0 {
+                const xor_val = av ^ bv
+                const ch = _crypto_hex_nibble(xor_val % 16)
+                result = "{result}{ch}"
+            }
+        }
+    }
+    return result
+}
+
+// ---------------------------------------------------------------------------
+// Public API: Pseudo-Random Number Generation
+// ---------------------------------------------------------------------------
+
+// Create a deterministic PRNG seed by mixing the input value using
+// golden-ratio multiplication and XOR folding. Guarantees a positive
+// nonzero seed suitable for the LCG in crypto_random_next.
+pub fn crypto_random_seed(input: i64) i64 {
+    // Golden ratio constant: 2654435761 (Knuth multiplicative hash)
+    var seed = input * 2654435761
+    seed = seed ^ (input + 7046029254386353131)
+    if seed < 0 {
+        seed = 0 - seed
+    }
+    if seed == 0 {
+        seed = 1
+    }
+    return seed
+}
+
+// Advance the PRNG state using a full-period 64-bit linear congruential
+// generator. Returns a positive nonzero state value.
+// Multiplier and increment from Knuth MMIX LCG.
+pub fn crypto_random_next(state: i64) i64 {
+    // LCG parameters from Knuth: multiplier, increment
+    var next = state * 6364136223846793005 + 1442695040888963407
+    if next < 0 {
+        next = 0 - next
+    }
+    if next == 0 {
+        next = 1
+    }
+    return next
+}
+
+// Return a pseudo-random value in the half-open range [min, max).
+// Derives the value from the given PRNG state. Returns min when the
+// range is empty or invalid (max <= min).
+pub fn crypto_random_range(state: i64, min: i64, max: i64) i64 {
+    if max <= min {
+        return min
+    }
+    const range = max - min
+    const next = crypto_random_next(state)
+    return min + (next % range)
+}
+
+// Generate a hex token string of the given length from a PRNG seed.
+// Each output character is one hex nibble (0-f), so a length of 32
+// produces a 128-bit token. Deterministic for the same seed and length.
+pub fn crypto_token_generate(seed: i64, length: i64) string {
+    var result = ""
+    var state = crypto_random_seed(seed)
+    for i in 0..length {
+        state = crypto_random_next(state)
+        const nibble = state % 16
+        const ch = _crypto_hex_nibble(nibble)
+        result = "{result}{ch}"
+    }
+    return result
+}
+
+// ---------------------------------------------------------------------------
+// Public API: Key Derivation
+// ---------------------------------------------------------------------------
+
+// Derive a cryptographic key by iteratively hashing the password
+// concatenated with the salt. Each iteration feeds the previous hash
+// output back through the hash function. Returns a 64-character hex
+// string. At least one hash iteration is always performed.
+pub fn crypto_derive_key(password: string, salt: string, iterations: i64) string {
+    const first_in = "{password}{salt}"
+    var current = crypto_hash256(first_in)
+    var remaining = iterations - 1
+    if remaining < 0 {
+        remaining = 0
+    }
+    for i in 0..remaining {
+        const next_in = "{current}{salt}"
+        current = crypto_hash256(next_in)
+    }
+    return current
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+test "crypto_hex_encode and decode round-trip" {
+    const encoded = crypto_hex_encode(255)
+    const decoded = crypto_hex_decode(encoded)
+    assert_eq(decoded, 255)
+    assert_eq(encoded.len(), 16)
+    const encoded2 = crypto_hex_encode(1000000)
+    const decoded2 = crypto_hex_decode(encoded2)
+    assert_eq(decoded2, 1000000)
+    // Zero round-trip
+    const enc0 = crypto_hex_encode(0)
+    assert_eq(enc0.len(), 16)
+    assert_eq(crypto_hex_decode(enc0), 0)
+}
+
+test "crypto_hex_decode known values" {
+    assert_eq(crypto_hex_decode("ff"), 255)
+    assert_eq(crypto_hex_decode("10"), 16)
+    assert_eq(crypto_hex_decode("0a"), 10)
+    assert_eq(crypto_hex_decode("FF"), 255)
+    assert_eq(crypto_hex_decode(""), 0)
+    assert_eq(crypto_hex_decode("00"), 0)
+}
+
+test "crypto_checksum computes byte sum" {
+    // 'a'=97, 'b'=98, 'c'=99 => 294
+    const cs = crypto_checksum("abc")
+    assert_eq(cs, 294)
+    assert_eq(crypto_checksum(""), 0)
+    // Single char: 'A' = 65
+    assert_eq(crypto_checksum("A"), 65)
+}
+
+test "crypto_verify_checksum matches correctly" {
+    assert_eq(crypto_verify_checksum("abc", 294), 1)
+    assert_eq(crypto_verify_checksum("abc", 295), 0)
+    assert_eq(crypto_verify_checksum("", 0), 1)
+    assert_eq(crypto_verify_checksum("", 1), 0)
+}
+
+test "crypto_constant_time_eq equal and unequal strings" {
+    assert_eq(crypto_constant_time_eq("hello", "hello"), 1)
+    assert_eq(crypto_constant_time_eq("abc", "abd"), 0)
+    assert_eq(crypto_constant_time_eq("", ""), 1)
+    // Different lengths are never equal
+    assert_eq(crypto_constant_time_eq("ab", "abc"), 0)
+    assert_eq(crypto_constant_time_eq("abcd", "ab"), 0)
+    // Single character difference
+    assert_eq(crypto_constant_time_eq("x", "y"), 0)
+    assert_eq(crypto_constant_time_eq("x", "x"), 1)
+}
+
+test "crypto_constant_time_select picks correct value" {
+    assert_eq(crypto_constant_time_select(1, 42, 99), 42)
+    assert_eq(crypto_constant_time_select(0, 42, 99), 99)
+    assert_eq(crypto_constant_time_select(1, 0, 100), 0)
+    assert_eq(crypto_constant_time_select(0, 0, 100), 100)
+    // Edge: both values the same
+    assert_eq(crypto_constant_time_select(1, 7, 7), 7)
+    assert_eq(crypto_constant_time_select(0, 7, 7), 7)
+}
+
+test "crypto_random_seed is deterministic and positive" {
+    const s1 = crypto_random_seed(42)
+    const s2 = crypto_random_seed(42)
+    assert_eq(s1, s2)
+    assert(s1 > 0)
+    // Zero input still produces a valid seed
+    const s3 = crypto_random_seed(0)
+    assert(s3 > 0)
+    // Different inputs produce different seeds
+    const s4 = crypto_random_seed(1)
+    const s5 = crypto_random_seed(2)
+    assert(s4 != s5)
+}
+
+test "crypto_random_next produces distinct positive values" {
+    const s1 = crypto_random_seed(1)
+    const s2 = crypto_random_next(s1)
+    const s3 = crypto_random_next(s2)
+    assert(s1 != s2)
+    assert(s2 != s3)
+    assert(s1 != s3)
+    // All values are positive
+    assert(s1 > 0)
+    assert(s2 > 0)
+    assert(s3 > 0)
+}
+
+test "crypto_random_range stays within bounds" {
+    const state = crypto_random_seed(100)
+    const val = crypto_random_range(state, 10, 20)
+    assert(val >= 10)
+    assert(val < 20)
+    // Degenerate range: max <= min returns min
+    assert_eq(crypto_random_range(state, 5, 5), 5)
+    assert_eq(crypto_random_range(state, 10, 3), 10)
+    // Wide range
+    const val2 = crypto_random_range(state, 0, 1000)
+    assert(val2 >= 0)
+    assert(val2 < 1000)
+}
+
+test "crypto_hash256 produces deterministic 64-char hex" {
+    const hash = crypto_hash256("hello")
+    assert_eq(hash.len(), 64)
+    // Same input always produces the same hash
+    const hash2 = crypto_hash256("hello")
+    assert(str_eq(hash, hash2))
+    // Different inputs produce different hashes
+    const hash3 = crypto_hash256("world")
+    assert(str_eq(hash, hash3) == false)
+}
+
+test "crypto_hash_mac differs from plain hash" {
+    const plain = crypto_hash256("message")
+    const hmac_val = crypto_hash_mac("secret", "message")
+    assert_eq(hmac_val.len(), 64)
+    // HMAC output differs from plain hash of the message
+    assert(str_eq(plain, hmac_val) == false)
+    // Different keys produce different HMACs
+    const hmac2 = crypto_hash_mac("other", "message")
+    assert(str_eq(hmac_val, hmac2) == false)
+}
+
+test "crypto_token_generate produces correct length" {
+    const tok = crypto_token_generate(42, 32)
+    assert_eq(tok.len(), 32)
+    const tok2 = crypto_token_generate(42, 8)
+    assert_eq(tok2.len(), 8)
+    // Deterministic: same seed and length produce the same token
+    const tok3 = crypto_token_generate(42, 32)
+    assert(str_eq(tok, tok3))
+    // Different seeds produce different tokens
+    const tok4 = crypto_token_generate(99, 32)
+    assert(str_eq(tok, tok4) == false)
+}
+
+test "crypto_derive_key produces stable 64-char hex" {
+    const key = crypto_derive_key("password", "salt", 3)
+    assert_eq(key.len(), 64)
+    // Deterministic
+    const key2 = crypto_derive_key("password", "salt", 3)
+    assert(str_eq(key, key2))
+    // More iterations produce a different derived key
+    const key3 = crypto_derive_key("password", "salt", 5)
+    assert(str_eq(key, key3) == false)
+}
+
+test "crypto_hash_combine is order-dependent" {
+    const c1 = crypto_hash_combine(100, 200)
+    const c2 = crypto_hash_combine(200, 100)
+    assert(c1 != c2)
+    assert(c1 > 0)
+    assert(c2 > 0)
+    // Combining with zero still produces a valid result
+    const c3 = crypto_hash_combine(0, 42)
+    assert(c3 > 0)
+}
+
+test "crypto_xor_bytes identical inputs yield zeros" {
+    const result = crypto_xor_bytes("ff", "ff")
+    assert(str_eq(result, "00"))
+    const result2 = crypto_xor_bytes("abcd", "abcd")
+    assert(str_eq(result2, "0000"))
+    // XOR with all zeros preserves the input
+    const result3 = crypto_xor_bytes("0f", "00")
+    assert(str_eq(result3, "0f"))
+    // Known XOR: a(10) ^ 5(5) = f(15), b(11) ^ 0(0) = b(11)
+    const result4 = crypto_xor_bytes("ab", "50")
+    assert(str_eq(result4, "fb"))
+}

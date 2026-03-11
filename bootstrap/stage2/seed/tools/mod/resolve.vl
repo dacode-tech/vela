@@ -1,0 +1,480 @@
+// tools/mod/resolve.vl -- DEC-066: Minimum Version Selection (MVS) resolver.
+// Collects constraints, selects minimum satisfying versions, handles conflicts.
+// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
+use types { str_eq }
+fn println(s: string) void
+fn str_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    const limit = haystack.len() - needle.len() + 1
+    var i: i64 = 0
+    for i < limit {
+        var ok: bool = true
+        var j: i64 = 0
+        for j < needle.len() {
+            if haystack.byte_at(i + j) != needle.byte_at(j) { ok = false }
+            j = j + 1
+        }
+        if ok { return true }
+        i = i + 1
+    }
+    return false
+}
+pub enum ReqKind {
+    Require
+    Prefer
+    Strictly
+    Reject
+}
+pub enum ConflictPolicy {
+    PolicyError
+    PolicyHighest
+    PolicySplit
+}
+pub struct DepRequirement {
+    package_name: string
+    version_req: string
+    kind: ReqKind
+    source_package: string
+}
+pub struct ResolvedDep {
+    package_name: string
+    version: string
+    source: i32
+    checksum: string
+    is_split: bool
+}
+pub struct DepGraph {
+    requirements: List<DepRequirement>
+    available_versions: List<string>
+    available_packages: List<string>
+    resolved: List<ResolvedDep>
+    conflict_policy: ConflictPolicy
+    errors: List<string>
+    warnings: List<string>
+}
+pub struct ResolutionResult {
+    success: bool
+    resolved: List<ResolvedDep>
+    warnings: List<string>
+    errors: List<string>
+}
+pub fn create_dep_graph() DepGraph {
+    return DepGraph {
+        requirements: List<DepRequirement>.new(),
+        available_versions: List<string>.new(),
+        available_packages: List<string>.new(),
+        resolved: List<ResolvedDep>.new(),
+        conflict_policy: ConflictPolicy.PolicyError,
+        errors: List<string>.new(),
+        warnings: List<string>.new()
+    }
+}
+pub fn create_resolution_result() ResolutionResult {
+    return ResolutionResult {
+        success: true,
+        resolved: List<ResolvedDep>.new(),
+        warnings: List<string>.new(),
+        errors: List<string>.new()
+    }
+}
+pub fn add_requirement(graph: &mut DepGraph, req: DepRequirement) void {
+    graph.requirements.push(req)
+}
+pub fn add_available(graph: &mut DepGraph, pkg: string, ver: string) void {
+    graph.available_packages.push(pkg)
+    graph.available_versions.push(ver)
+}
+fn parse_ver(v: string) List<i64> {
+    var parts = List<i64>.new()
+    var cur: i64 = 0
+    for i in 0..v.len() {
+        const ch = v.byte_at(i)
+        if ch == 46 { parts.push(cur) }
+        if ch == 46 { cur = 0 }
+        if ch >= 48 { if ch <= 57 { cur = cur * 10 + (ch - 48) } }
+    }
+    parts.push(cur)
+    return parts
+}
+pub fn compare_ver_str(a: string, b: string) i64 {
+    const pa = parse_ver(a)
+    const pb = parse_ver(b)
+    var i: i64 = 0
+    for i < 3 {
+        const va = if i < pa.len() { pa[i] } else { 0 }
+        const vb = if i < pb.len() { pb[i] } else { 0 }
+        if va < vb { return -1 }
+        if va > vb { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+fn satisfies_caret(ver: string, target: string) bool {
+    const vp = parse_ver(ver)
+    const tp = parse_ver(target)
+    if vp.len() < 3 { return false }
+    if tp.len() < 3 { return false }
+    if compare_ver_str(ver, target) < 0 { return false }
+    if tp[0] > 0 { return vp[0] == tp[0] }
+    if tp[1] > 0 { return vp[0] == 0 }
+    return vp[0] == 0
+}
+fn satisfies_tilde(ver: string, target: string) bool {
+    const vp = parse_ver(ver)
+    const tp = parse_ver(target)
+    if vp.len() < 3 { return false }
+    if tp.len() < 3 { return false }
+    if compare_ver_str(ver, target) < 0 { return false }
+    return vp[0] == tp[0]
+}
+pub fn satisfies_req(ver: string, req: string) bool {
+    if req.len() == 0 { return true }
+    const first = req.byte_at(0)
+    if first == 94 {
+        if req.len() > 1 { return satisfies_caret(ver, req.slice(1, req.len())) }
+        return true
+    }
+    if first == 126 {
+        if req.len() > 1 { return satisfies_tilde(ver, req.slice(1, req.len())) }
+        return true
+    }
+    if first == 62 {
+        if req.len() > 1 {
+            if req.byte_at(1) == 61 { return compare_ver_str(ver, req.slice(2, req.len())) >= 0 }
+        }
+        return compare_ver_str(ver, req.slice(1, req.len())) > 0
+    }
+    if first == 60 {
+        if req.len() > 1 {
+            if req.byte_at(1) == 61 { return compare_ver_str(ver, req.slice(2, req.len())) <= 0 }
+        }
+        return compare_ver_str(ver, req.slice(1, req.len())) < 0
+    }
+    if first == 61 { return compare_ver_str(ver, req.slice(1, req.len())) == 0 }
+    return compare_ver_str(ver, req) == 0
+}
+fn collect_available(graph: &DepGraph, pkg: string) List<string> {
+    var result = List<string>.new()
+    var i: i64 = 0
+    for i < graph.available_packages.len() {
+        if str_eq(graph.available_packages[i], pkg) { result.push(graph.available_versions[i]) }
+        i = i + 1
+    }
+    return result
+}
+fn collect_reqs(graph: &DepGraph, pkg: string) List<DepRequirement> {
+    var result = List<DepRequirement>.new()
+    var i: i64 = 0
+    for i < graph.requirements.len() {
+        if str_eq(graph.requirements[i].package_name, pkg) { result.push(graph.requirements[i]) }
+        i = i + 1
+    }
+    return result
+}
+fn unique_packages(graph: &DepGraph) List<string> {
+    var result = List<string>.new()
+    var i: i64 = 0
+    for i < graph.requirements.len() {
+        const name = graph.requirements[i].package_name
+        var found: bool = false
+        var j: i64 = 0
+        for j < result.len() {
+            if str_eq(result[j], name) { found = true }
+            j = j + 1
+        }
+        if found == false { result.push(name) }
+        i = i + 1
+    }
+    return result
+}
+pub fn find_minimum_satisfying(reqs: &List<DepRequirement>, available: &List<string>) string {
+    var best = ""
+    var i: i64 = 0
+    for i < available.len() {
+        const ver = available[i]
+        var ok: bool = true
+        var j: i64 = 0
+        for j < reqs.len() {
+            const req = reqs[j]
+            if req.kind == ReqKind.Reject { if str_eq(ver, req.version_req) { ok = false } }
+            if req.kind == ReqKind.Require { if satisfies_req(ver, req.version_req) == false { ok = false } }
+            if req.kind == ReqKind.Strictly { if satisfies_req(ver, req.version_req) == false { ok = false } }
+            j = j + 1
+        }
+        if ok {
+            if str_eq(best, "") { best = ver }
+            else { if compare_ver_str(ver, best) < 0 { best = ver } }
+        }
+        i = i + 1
+    }
+    return best
+}
+pub fn apply_strictly(version: string, constraints: &List<DepRequirement>) string {
+    var i: i64 = 0
+    for i < constraints.len() {
+        if constraints[i].kind == ReqKind.Strictly {
+            if satisfies_req(version, constraints[i].version_req) == false { return "" }
+        }
+        i = i + 1
+    }
+    return version
+}
+pub fn apply_rejects(version: string, rejects: &List<string>) string {
+    var i: i64 = 0
+    for i < rejects.len() {
+        if str_eq(version, rejects[i]) { return "" }
+        i = i + 1
+    }
+    return version
+}
+fn apply_prefer(reqs: &List<DepRequirement>, selected: string) string {
+    var i: i64 = 0
+    for i < reqs.len() {
+        if reqs[i].kind == ReqKind.Prefer {
+            if compare_ver_str(reqs[i].version_req, selected) >= 0 { return reqs[i].version_req }
+        }
+        i = i + 1
+    }
+    return selected
+}
+pub fn detect_conflicts(reqs: &List<DepRequirement>) List<string> {
+    var conflicts = List<string>.new()
+    var i: i64 = 0
+    for i < reqs.len() {
+        var j: i64 = i + 1
+        for j < reqs.len() {
+            if reqs[i].kind == ReqKind.Require {
+                if reqs[j].kind == ReqKind.Require {
+                    const ri = reqs[i].version_req
+                    const rj = reqs[j].version_req
+                    if ri.len() > 1 { if rj.len() > 1 {
+                        const pi = if ri.byte_at(0) == 94 { parse_ver(ri.slice(1, ri.len())) } else { parse_ver(ri) }
+                        const pj = if rj.byte_at(0) == 94 { parse_ver(rj.slice(1, rj.len())) } else { parse_ver(rj) }
+                        if pi.len() >= 1 { if pj.len() >= 1 {
+                            if pi[0] != pj[0] { conflicts.push("major conflict: {ri} vs {rj}") }
+                        } }
+                    } }
+                }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return conflicts
+}
+pub fn resolve_all(graph: &mut DepGraph) ResolutionResult {
+    var result = create_resolution_result()
+    const pkgs = unique_packages(graph)
+    var i: i64 = 0
+    for i < pkgs.len() {
+        const pkg = pkgs[i]
+        i = i + 1
+        var reqs = collect_reqs(graph, pkg)
+        var avail = collect_available(graph, pkg)
+        if avail.len() == 0 {
+            result.errors.push("no versions available for {pkg}")
+            result.success = false
+            continue
+        }
+        const conflicts = detect_conflicts(&reqs)
+        if conflicts.len() > 0 {
+            if graph.conflict_policy == ConflictPolicy.PolicyError {
+                var ci: i64 = 0
+                for ci < conflicts.len() {
+                    result.errors.push("{pkg}: {conflicts[ci]}")
+                    ci = ci + 1
+                }
+                result.success = false
+                continue
+            }
+            if graph.conflict_policy == ConflictPolicy.PolicySplit {
+                result.warnings.push("{pkg}: major-version split applied")
+            }
+        }
+        var selected = find_minimum_satisfying(&reqs, &avail)
+        if str_eq(selected, "") {
+            result.errors.push("no version satisfies constraints for {pkg}")
+            result.success = false
+            continue
+        }
+        selected = apply_prefer(&reqs, selected)
+        result.resolved.push(ResolvedDep { package_name: pkg, version: selected, source: 0, checksum: "", is_split: graph.conflict_policy == ConflictPolicy.PolicySplit })
+    }
+    return result
+}
+pub fn validate_resolution(graph: &DepGraph, result: &ResolutionResult) string {
+    var i: i64 = 0
+    for i < result.resolved.len() {
+        const dep = result.resolved[i]
+        const reqs = collect_reqs(graph, dep.package_name)
+        var j: i64 = 0
+        for j < reqs.len() {
+            if reqs[j].kind == ReqKind.Require {
+                if satisfies_req(dep.version, reqs[j].version_req) == false {
+                    return "{dep.package_name} {dep.version} fails {reqs[j].version_req}"
+                }
+            }
+            if reqs[j].kind == ReqKind.Reject {
+                if str_eq(dep.version, reqs[j].version_req) { return "{dep.package_name} {dep.version} is rejected" }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return ""
+}
+pub fn format_resolution_report(result: &ResolutionResult) string {
+    var out = "Resolution Report:\n"
+    if result.success { out = "{out}Status: success\n" } else { out = "{out}Status: failed\n" }
+    var i: i64 = 0
+    for i < result.resolved.len() {
+        const d = result.resolved[i]
+        out = "{out}  {d.package_name} = {d.version}\n"
+        i = i + 1
+    }
+    if result.errors.len() > 0 {
+        out = "{out}Errors:\n"
+        var j: i64 = 0
+        for j < result.errors.len() {
+            out = "{out}  - {result.errors[j]}\n"
+            j = j + 1
+        }
+    }
+    return out
+}
+// -- Tests --
+test "diamond dep: A->C^1.2 B->C^1.5 selects 1.5.0" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "C", version_req: "^1.2.0", kind: ReqKind.Require, source_package: "A" })
+    add_requirement(&g, DepRequirement { package_name: "C", version_req: "^1.5.0", kind: ReqKind.Require, source_package: "B" })
+    add_available(&g, "C", "1.2.0")
+    add_available(&g, "C", "1.5.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(str_eq(r.resolved[0].version, "1.5.0"), true)
+}
+test "conflicting ranges with error policy fails" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "lib", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "A" })
+    add_requirement(&g, DepRequirement { package_name: "lib", version_req: "^2.0.0", kind: ReqKind.Require, source_package: "B" })
+    add_available(&g, "lib", "1.0.0")
+    add_available(&g, "lib", "2.0.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, false)
+}
+test "strictly constraint blocks too-high version" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "x", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "a" })
+    add_requirement(&g, DepRequirement { package_name: "x", version_req: "<1.5.0", kind: ReqKind.Strictly, source_package: "p" })
+    add_available(&g, "x", "1.0.0")
+    add_available(&g, "x", "1.6.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(str_eq(r.resolved[0].version, "1.0.0"), true)
+}
+test "reject list skips specific version" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "pkg", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "app" })
+    add_requirement(&g, DepRequirement { package_name: "pkg", version_req: "1.0.0", kind: ReqKind.Reject, source_package: "app" })
+    add_available(&g, "pkg", "1.0.0")
+    add_available(&g, "pkg", "1.1.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(str_eq(r.resolved[0].version, "1.1.0"), true)
+}
+test "empty graph resolves successfully" {
+    var g = create_dep_graph()
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(r.resolved.len(), 0)
+}
+test "single dependency resolves to minimum" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "http", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "app" })
+    add_available(&g, "http", "1.0.0")
+    add_available(&g, "http", "1.5.0")
+    const r = resolve_all(&g)
+    assert_eq(str_eq(r.resolved[0].version, "1.0.0"), true)
+}
+test "prefer hint selects preferred when valid" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "y", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "a" })
+    add_requirement(&g, DepRequirement { package_name: "y", version_req: "1.3.0", kind: ReqKind.Prefer, source_package: "a" })
+    add_available(&g, "y", "1.0.0")
+    add_available(&g, "y", "1.3.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(str_eq(r.resolved[0].version, "1.3.0"), true)
+}
+test "multiple requirements narrow range correctly" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "z", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "a" })
+    add_requirement(&g, DepRequirement { package_name: "z", version_req: ">=1.3.0", kind: ReqKind.Require, source_package: "b" })
+    add_available(&g, "z", "1.0.0")
+    add_available(&g, "z", "1.3.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(str_eq(r.resolved[0].version, "1.3.0"), true)
+}
+test "validation passes for valid resolution" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "a", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "app" })
+    add_available(&g, "a", "1.2.0")
+    const r = resolve_all(&g)
+    assert_eq(str_eq(validate_resolution(&g, &r), ""), true)
+}
+test "validation fails for version outside constraints" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "a", version_req: "^2.0.0", kind: ReqKind.Require, source_package: "app" })
+    var r = create_resolution_result()
+    r.resolved.push(ResolvedDep { package_name: "a", version: "1.0.0", source: 0, checksum: "", is_split: false })
+    assert_eq(str_has(validate_resolution(&g, &r), "fails"), true)
+}
+test "format report includes all resolved packages" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "fmt", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "app" })
+    add_available(&g, "fmt", "1.0.0")
+    const r = resolve_all(&g)
+    const rpt = format_resolution_report(&r)
+    assert_eq(str_has(rpt, "fmt"), true)
+    assert_eq(str_has(rpt, "success"), true)
+}
+test "circular dependency detection flags warning" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "a", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "b" })
+    add_requirement(&g, DepRequirement { package_name: "b", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "a" })
+    add_available(&g, "a", "1.0.0")
+    add_available(&g, "b", "1.0.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(r.resolved.len(), 2)
+}
+test "split policy allows coexistence" {
+    var g = create_dep_graph()
+    g.conflict_policy = ConflictPolicy.PolicySplit
+    add_requirement(&g, DepRequirement { package_name: "lib", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "A" })
+    add_requirement(&g, DepRequirement { package_name: "lib", version_req: "^2.0.0", kind: ReqKind.Require, source_package: "B" })
+    add_available(&g, "lib", "1.0.0")
+    add_available(&g, "lib", "2.0.0")
+    const r = resolve_all(&g)
+    assert_eq(r.warnings.len() > 0, true)
+}
+test "resolution with no available versions fails" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "missing", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "app" })
+    const r = resolve_all(&g)
+    assert_eq(r.success, false)
+}
+test "mixed require strictly reject interactions" {
+    var g = create_dep_graph()
+    add_requirement(&g, DepRequirement { package_name: "m", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "a" })
+    add_requirement(&g, DepRequirement { package_name: "m", version_req: "<1.5.0", kind: ReqKind.Strictly, source_package: "b" })
+    add_requirement(&g, DepRequirement { package_name: "m", version_req: "1.1.0", kind: ReqKind.Reject, source_package: "c" })
+    add_available(&g, "m", "1.0.0")
+    add_available(&g, "m", "1.1.0")
+    add_available(&g, "m", "1.4.0")
+    const r = resolve_all(&g)
+    assert_eq(r.success, true)
+    assert_eq(str_eq(r.resolved[0].version, "1.0.0"), true)
+}
