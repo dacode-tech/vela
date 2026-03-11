@@ -11,7 +11,7 @@
 #   bazel test //bootstrap/tests:t001_int_arith   # single test
 
 load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
-load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test")
+load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
 load("//bazel/rules_vela:test.bzl", "vela_test")
 load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
 
@@ -245,7 +245,39 @@ test_suite(
         ":repro_velac1_complex",
         ":repro_velac2_basic",
         ":repro_velac2_struct",
+        ":fixedpoint_token",
+        ":fixedpoint_lexer",
+        ":fixedpoint_main",
     ],
+)
+
+# ============================================================
+# Fixed-point tests — velac2 vs velac2_self produce identical IR
+# Validates self-hosting: the self-compiled compiler is a fixed point
+# ============================================================
+
+vela_fixedpoint_test(
+    name = "fixedpoint_token",
+    size = "small",
+    src = "velac2/t301_basic.vl",
+    compiler_a = "//bootstrap/stage2:velac2",
+    compiler_b = "//bootstrap/stage2:velac2_self",
+)
+
+vela_fixedpoint_test(
+    name = "fixedpoint_lexer",
+    size = "small",
+    src = "velac2/t312_match_dispatch.vl",
+    compiler_a = "//bootstrap/stage2:velac2",
+    compiler_b = "//bootstrap/stage2:velac2_self",
+)
+
+vela_fixedpoint_test(
+    name = "fixedpoint_main",
+    size = "small",
+    src = "velac2/t318_method_mutate.vl",
+    compiler_a = "//bootstrap/stage2:velac2",
+    compiler_b = "//bootstrap/stage2:velac2_self",
 )
 
 # ============================================================
@@ -262,6 +294,7 @@ vela_bootstrap_chain_test(
         "//bootstrap/stage1:velac1",
         "//bootstrap/stage1:velac1_self",
         "//bootstrap/stage2:velac2",
+        "//bootstrap/stage2:velac2_self",
     ],
 )
 

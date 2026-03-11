@@ -114,3 +114,79 @@ vela_repro_test = rule(
     test = True,
     toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
 )
+
+# Fixed-point test: compile with two different compilers, verify identical output.
+# Used to verify self-hosting: velac2 and velac2_self should produce identical IR.
+
+def _vela_fixedpoint_test_impl(ctx):
+    src = ctx.file.src
+    compiler_a = ctx.file.compiler_a
+    compiler_b = ctx.file.compiler_b
+    basename = ctx.attr.name
+
+    ll_a = ctx.actions.declare_file(basename + "_a.ll")
+    ll_b = ctx.actions.declare_file(basename + "_b.ll")
+
+    for (label, compiler, out) in [("a", compiler_a, ll_a), ("b", compiler_b, ll_b)]:
+        ctx.actions.run_shell(
+            command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
+                compiler = compiler.path,
+                src = src.path,
+                out = out.path,
+            ),
+            inputs = [src, compiler],
+            outputs = [out],
+            mnemonic = "VelaFixedpoint" + label.upper(),
+            progress_message = "Fixed-point compile %s (%s)" % (src.short_path, label),
+        )
+
+    runner = ctx.actions.declare_file(basename + "_runner.sh")
+    ctx.actions.write(
+        output = runner,
+        content = """\
+#!/bin/bash
+set -euo pipefail
+if diff -q "{ll_a}" "{ll_b}" >/dev/null 2>&1; then
+    echo "PASS: {name} — identical IR from both compilers"
+    exit 0
+else
+    echo "FAIL: {name} — IR differs between compilers"
+    diff "{ll_a}" "{ll_b}" | head -30 || true
+    exit 1
+fi
+""".format(
+            ll_a = ll_a.short_path,
+            ll_b = ll_b.short_path,
+            name = ctx.attr.name,
+        ),
+        is_executable = True,
+    )
+
+    runfiles = ctx.runfiles(files = [ll_a, ll_b])
+    return [DefaultInfo(executable = runner, runfiles = runfiles)]
+
+vela_fixedpoint_test = rule(
+    implementation = _vela_fixedpoint_test_impl,
+    attrs = {
+        "src": attr.label(
+            mandatory = True,
+            allow_single_file = [".vl"],
+            doc = "Vela source file to compile with both compilers",
+        ),
+        "compiler_a": attr.label(
+            mandatory = True,
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "First compiler (e.g., velac2)",
+        ),
+        "compiler_b": attr.label(
+            mandatory = True,
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "Second compiler (e.g., velac2_self)",
+        ),
+    },
+    test = True,
+)
