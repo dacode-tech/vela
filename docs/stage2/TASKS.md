@@ -302,6 +302,14 @@
 
 ---
 
+## Stage 2.1 — Compat Layer & Verification
+
+- [x] `s21-compat-layer` — Deduplicate str_eq (66→1), starts_with (10→1), set_u64 (4→1), set_bool (1→1). -604 lines across 71 files `[opus]`
+- [x] `s21-first-build` — velac2 compiles all 155 modules with compat changes; selfcompile_check passes `[opus]`
+- [x] `s21-self-host` — Triple build verification: velac2 produces byte-identical IR across independent passes `[opus]`
+
+---
+
 ## Test Strategy
 
 ### Current Test Tiers (M0–M2)
