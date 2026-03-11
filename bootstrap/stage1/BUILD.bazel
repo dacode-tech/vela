@@ -2,15 +2,20 @@
 #
 # Pipeline: .vl → velac0 → .ll → inject declarations → llc → .o → clang → velac1
 #
-# TODO(D5): Add --func-types TSV generation for cross-module return type accuracy.
-# velac0 works without it (optional flag), but build.sh generates it via
-# scripts/gen_func_types.py. All 40 tests pass without it currently.
+# Bootstrap features (ported from build.sh):
+# - Retry logic: compiler_ll_self uses max_retries=5 for non-deterministic velac1
+# - Stage0 fallback: compiler_ll_self falls back to velac0 on failure
+# - Health probe: velac1_health validates compiler before self-host
+# - Func types: func_types_manifest for velac0 cross-module resolution
+# - Seed IR: handled by Bazel action cache (no custom rule needed)
 #
 # Usage:
 #   bazel build //bootstrap/stage1:velac1
+#   bazel test //bootstrap/stage1:velac1_health
 
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_library", "vela_ll_binary")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
+load("//bazel/rules_vela:bootstrap.bzl", "gen_func_types", "vela_health_probe_test")
 
 # Export runtime .ll files for stage2 and test targets
 exports_files(
@@ -56,6 +61,7 @@ vela_library(
     name = "compiler_ll",
     srcs = _STAGE1_SOURCES,
     compiler = "//bootstrap/stage0/cmd/velac0",
+    func_types = ":func_types_manifest",
 )
 
 # ============================================================
@@ -115,12 +121,15 @@ vela_ll_binary(
 # ============================================================
 # Self-host: velac1 compiles itself → velac1_self
 # Equivalent to: VELA_BOOTSTRAP_STAGE=stage1 bash build.sh
+# Uses retry (max 5) + velac0 fallback for bootstrap stability
 # ============================================================
 
 vela_library(
     name = "compiler_ll_self",
     srcs = _STAGE1_SOURCES,
     compiler = ":velac1",
+    fallback_compiler = "//bootstrap/stage0/cmd/velac0",
+    max_retries = 5,
 )
 
 vela_inject_declarations(
@@ -171,4 +180,29 @@ filegroup(
     name = "runtime_objs",
     srcs = [":rt_" + mod.replace("/", "_") for mod in _RUNTIME_LL_MODULES],
     visibility = ["//bootstrap:__subpackages__"],
+)
+
+# ============================================================
+# Health probe: validate velac1 produces valid LLVM IR
+# ============================================================
+
+vela_health_probe_test(
+    name = "velac1_health",
+    src = "src/main.vl",
+    compiler = ":velac1",
+)
+
+# ============================================================
+# Function types manifest (for velac0 cross-module resolution)
+# ============================================================
+
+exports_files(
+    ["scripts/gen_func_types.py"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+gen_func_types(
+    name = "func_types_manifest",
+    srcs = _STAGE1_SOURCES,
+    script = "scripts/gen_func_types.py",
 )

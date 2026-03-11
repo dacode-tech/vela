@@ -1,13 +1,24 @@
 #!/bin/bash
+# ============================================================
+# DEPRECATED: Use Bazel instead.
+#
+#   bazel build //bootstrap/stage1:velac1          # primary build
+#   bazel build //bootstrap/stage1:velac1_self     # self-host build
+#   bazel test  //bootstrap/stage1:velac1_health   # health probe
+#   bazel build //bootstrap/stage1:func_types_manifest  # func types
+#   bazel test  //bootstrap/...                    # full test suite
+#
+# This script is retained as a reference for the bootstrap process.
+# All features (retry, fallback, health probe, func types, seed IR)
+# have been ported to Bazel rules in bazel/rules_vela/.
+# ============================================================
+echo "WARNING: build.sh is deprecated. Use: bazel build //bootstrap/stage1:velac1" >&2
+echo "For self-host: bazel build //bootstrap/stage1:velac1_self" >&2
+echo "Set VELA_ALLOW_LEGACY_BUILD=1 to continue anyway." >&2
+if [ "${VELA_ALLOW_LEGACY_BUILD:-}" != "1" ]; then
+    exit 1
+fi
 # build.sh — Build velac1 using a bootstrap compiler (stage0 or stage1)
-#
-# This script compiles the stage1 compiler (velac1) by:
-# 1. Using the selected bootstrap compiler to compile each .vl module to LLVM IR (.ll)
-# 2. Using llc to convert .ll to .o object files
-# 3. Linking all object files into the velac1 binary
-#
-# Prerequisites:
-#   - stage0 velac0 at ../stage0/velac0 (default bootstrap compiler)
 #   - or stage1 velac1 at ./velac1 (set VELA_BOOTSTRAP_STAGE=stage1)
 #   - LLVM toolchain (llc, clang) version 17+
 

@@ -7,11 +7,16 @@
 #
 # This script is kept for reference and fallback during migration.
 # Bazel fully replicates all 4 phases (compile, runtime, inject, link).
-# Removal planned after stage1/build.sh features are ported to Bazel.
+# All bootstrap features have been ported to Bazel rules in bazel/rules_vela/.
 #
 # Prerequisites:
-#   - stage1/velac1 must exist (run stage1/build.sh first)
+#   - stage1/velac1 must exist (bazel build //bootstrap/stage1:velac1)
 #   - LLVM tools (llc, clang) must be in PATH
+echo "WARNING: build.sh is deprecated. Use: bazel build //bootstrap/stage2:velac2" >&2
+echo "Set VELA_ALLOW_LEGACY_BUILD=1 to continue anyway." >&2
+if [ "${VELA_ALLOW_LEGACY_BUILD:-}" != "1" ]; then
+    exit 1
+fi
 
 set -euo pipefail
 

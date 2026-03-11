@@ -8,6 +8,11 @@
 # NOTE: LLVM tools are referenced as host paths (strings), not Bazel File
 # inputs. This is a known hermeticity limitation when using system LLVM.
 # A fully hermetic LLVM toolchain (with File targets) is deferred to D6.
+#
+# Bootstrap features (ported from build.sh):
+# - Retry logic: max_retries attr for non-deterministic compilers
+# - Fallback: fallback_compiler attr for bootstrap recovery
+# - Seed IR: handled by Bazel action cache (no custom rule needed)
 
 load("//bazel/toolchains/llvm:defs.bzl", "LlvmToolchainInfo", "get_llvm_toolchain")
 
@@ -24,24 +29,84 @@ VelaInfo = provider(
 )
 
 # ============================================================
+# Compile command generator (shared by vela_compile + vela_library)
+# ============================================================
+
+def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None):
+    """Generate shell command with retry loop and optional fallback."""
+    ft_flag = ""
+    fb_ft_flag = ""
+    if func_types_path:
+        ft_flag = " --func-types " + func_types_path
+        fb_ft_flag = ft_flag
+
+    if max_retries <= 1 and not fallback_path:
+        # Simple case: single attempt, no fallback (same as before)
+        return "{compiler}{ft} {src} > {out} 2>/dev/null || {compiler}{ft} {src} > {out}".format(
+            compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
+        )
+
+    # Retry loop with optional fallback compiler
+    parts = [
+        "RETRIES=0; MAX={max}; OK=0;".format(max = max_retries),
+        "while [ $RETRIES -lt $MAX ]; do",
+        "  if {compiler}{ft} {src} > {out} 2>/dev/null; then".format(
+            compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
+        ),
+        "    if [ -s {out} ] && grep -q '^define ' {out} 2>/dev/null; then OK=1; break; fi;".format(out = out_path),
+        "  fi;",
+        "  RETRIES=$((RETRIES + 1));",
+        "done;",
+    ]
+    if fallback_path:
+        parts.extend([
+            'if [ $OK -eq 0 ]; then',
+            '  {fb}{ft} {src} > {out} 2>/dev/null || {fb}{ft} {src} > {out};'.format(
+                fb = fallback_path, ft = fb_ft_flag, src = src_path, out = out_path,
+            ),
+            "fi",
+        ])
+    else:
+        parts.extend([
+            'if [ $OK -eq 0 ]; then',
+            '  {compiler}{ft} {src} > {out};'.format(
+                compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
+            ),
+            "fi",
+        ])
+    return " ".join(parts)
+
+# ============================================================
 # vela_compile: single .vl → .ll
 # ============================================================
 
 def _vela_compile_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
+    fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
+    func_types = ctx.file.func_types if ctx.attr.func_types else None
 
-    # Output .ll file named after the source
     basename = src.basename.replace(".vl", "")
     ll_out = ctx.actions.declare_file(basename + ".ll")
 
+    inputs = [src, compiler]
+    fb_path = None
+    ft_path = None
+    if fallback:
+        inputs.append(fallback)
+        fb_path = fallback.path
+    if func_types:
+        inputs.append(func_types)
+        ft_path = func_types.path
+
+    cmd = _compile_command(
+        compiler.path, src.path, ll_out.path,
+        ctx.attr.max_retries, fb_path, ft_path,
+    )
+
     ctx.actions.run_shell(
-        command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
-            compiler = compiler.path,
-            src = src.path,
-            out = ll_out.path,
-        ),
-        inputs = [src, compiler],
+        command = cmd,
+        inputs = inputs,
         outputs = [ll_out],
         mnemonic = "VelaCompile",
         progress_message = "Compiling %s" % src.short_path,
@@ -70,15 +135,29 @@ vela_compile = rule(
             cfg = "exec",
             doc = "Vela compiler binary (velac0, velac1, or velac2)",
         ),
+        "fallback_compiler": attr.label(
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "Fallback compiler if primary fails after retries",
+        ),
+        "max_retries": attr.int(
+            default = 1,
+            doc = "Max compilation attempts before fallback (1 = no retry)",
+        ),
+        "func_types": attr.label(
+            allow_single_file = [".tsv"],
+            doc = "Function types manifest (.tsv) for velac0 cross-module resolution",
+        ),
     },
-)
-
-# ============================================================
+)# ============================================================
 # vela_library: multiple .vl → .ll files
 # ============================================================
 
 def _vela_library_impl(ctx):
     compiler = ctx.file.compiler
+    fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
+    func_types = ctx.file.func_types if ctx.attr.func_types else None
     ll_files = []
     target_prefix = ctx.attr.name
 
@@ -93,13 +172,24 @@ def _vela_library_impl(ctx):
 
         ll_out = ctx.actions.declare_file(out_name)
 
+        inputs = [src, compiler]
+        fb_path = None
+        ft_path = None
+        if fallback:
+            inputs.append(fallback)
+            fb_path = fallback.path
+        if func_types:
+            inputs.append(func_types)
+            ft_path = func_types.path
+
+        cmd = _compile_command(
+            compiler.path, src.path, ll_out.path,
+            ctx.attr.max_retries, fb_path, ft_path,
+        )
+
         ctx.actions.run_shell(
-            command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
-                compiler = compiler.path,
-                src = src.path,
-                out = ll_out.path,
-            ),
-            inputs = [src, compiler],
+            command = cmd,
+            inputs = inputs,
             outputs = [ll_out],
             mnemonic = "VelaCompile",
             progress_message = "Compiling %s" % src.short_path,
@@ -137,6 +227,20 @@ vela_library = rule(
             executable = True,
             cfg = "exec",
             doc = "Vela compiler binary",
+        ),
+        "fallback_compiler": attr.label(
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "Fallback compiler if primary fails after retries",
+        ),
+        "max_retries": attr.int(
+            default = 1,
+            doc = "Max compilation attempts before fallback (1 = no retry)",
+        ),
+        "func_types": attr.label(
+            allow_single_file = [".tsv"],
+            doc = "Function types manifest (.tsv) for velac0 cross-module resolution",
         ),
         "deps": attr.label_list(
             providers = [VelaInfo],

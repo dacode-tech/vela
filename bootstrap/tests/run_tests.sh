@@ -22,6 +22,15 @@ STDLIB0_DIR="$STAGE1_DIR/stdlib0"
 VELAC0="$STAGE0_DIR/velac0"
 VELAC1="$STAGE1_DIR/velac1"
 
+# Prefer Bazel-built artifacts if available
+BAZEL_BIN="$REPO_ROOT/bazel-bin"
+if [ -x "$BAZEL_BIN/bootstrap/stage1/velac1" ]; then
+    VELAC1="$BAZEL_BIN/bootstrap/stage1/velac1"
+fi
+if [ -x "$BAZEL_BIN/bootstrap/stage0/cmd/velac0/velac0_/velac0" ]; then
+    VELAC0="$BAZEL_BIN/bootstrap/stage0/cmd/velac0/velac0_/velac0"
+fi
+
 # Build directory for test artifacts
 BUILD_DIR="$SCRIPT_DIR/.build"
 RT_OBJ_DIR="$BUILD_DIR/rtobj"
