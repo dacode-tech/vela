@@ -14,6 +14,7 @@ use mir {
 // CFG analysis result — all flat parallel lists, no nesting
 // ============================================================
 
+use mir.analysis { set_u64, set_bool }
 pub struct CfgInfo {
     num_blocks: u64
     // Successor edges: succ_ids[succ_offsets[bid]..+succ_counts[bid]]
@@ -552,30 +553,6 @@ pub fn is_reachable(cfg: &CfgInfo, block_id: u64) bool {
 // ============================================================
 // Internal list helpers — work around no index assignment
 // ============================================================
-
-fn set_u64(list: List<u64>, idx: u64, val: u64, len: u64) List<u64> {
-    var result = List<u64>.new()
-    for i in 0..len {
-        if i == idx {
-            result.push(val)
-        } else {
-            result.push(list[i])
-        }
-    }
-    return result
-}
-
-fn set_bool(list: List<bool>, idx: u64, val: bool, len: u64) List<bool> {
-    var result = List<bool>.new()
-    for i in 0..len {
-        if i == idx {
-            result.push(val)
-        } else {
-            result.push(list[i])
-        }
-    }
-    return result
-}
 
 fn pop_u64(list: List<u64>) List<u64> {
     var result = List<u64>.new()

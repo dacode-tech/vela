@@ -2,9 +2,8 @@
 // Compiler representation of allocator configuration, validation, and codegen helpers.
 // Layers: 0=OS/Platform, 1=System Allocator, 2=Arena Implementation, 3=User Code.
 // velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
-
-fn str_eq(a: string, b: string) bool
 // ---- Enums ----
+use types { str_eq }
 pub enum AllocBackend {
     AllocVela
     AllocMiMalloc

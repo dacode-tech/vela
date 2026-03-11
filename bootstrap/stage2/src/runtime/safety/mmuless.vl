@@ -6,9 +6,8 @@
 //   Tier 4: CHERI capabilities (future hardware).
 // velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
 
-fn str_eq(a: string, b: string) bool
-
 // ---- Protection Hardware ----
+use types { str_eq }
 pub enum ProtectionHardware {
     ProtHwNone         // Cortex-M0, AVR: software-only
     ProtHwMpu          // ARM Cortex-M4/M7/M33 MPU

@@ -3,8 +3,8 @@
 // operations for the Vela standard library. Implements DEC-117.
 // velac1 subset: no !, no as, str_eq(). ASCII only.
 
+use types { str_eq }
 fn println(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // ---------------------------------------------------------------------------
 // Structs

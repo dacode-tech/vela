@@ -2,9 +2,9 @@
 // Target triples, ABI info, MCU capabilities, memory maps, data layout.
 // velac1 subset: no !, no as, no index assign, str_eq() for strings.
 
+use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // --- MCU enum ---
 

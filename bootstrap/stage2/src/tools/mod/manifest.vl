@@ -2,6 +2,7 @@
 // Defines module identity, dependencies, build config, and platform settings.
 // velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 
+use types { str_eq }
 fn println(s: string) void
 
 // ---- Types ----
@@ -48,14 +49,6 @@ pub struct ManifestError {
 }
 
 // ---- Helpers ----
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-    }
-    return true
-}
 
 fn is_digit(b: i64) bool {
     if b >= 48 { if b <= 57 { return true } }

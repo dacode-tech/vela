@@ -1,6 +1,7 @@
 // DEC-042: Endianness, Packing, Alignment Control
 // Compile-time struct/bitfield layout computation for the Vela compiler.
 
+use types { str_eq }
 pub enum LayoutEndian {
     EndianLittle
     EndianBig
@@ -282,14 +283,6 @@ pub fn is_packed(p: PackingMode) bool {
         PackingMode.PackPacked => { return true }
         _ => { return false }
     }
-}
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-    }
-    return true
 }
 
 // ============================================================

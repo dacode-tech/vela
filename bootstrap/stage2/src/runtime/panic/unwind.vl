@@ -17,7 +17,7 @@
 
 // Forward declarations for built-in functions used by this module.
 // velac1 emits these as LLVM declare lines.
-fn str_eq(a: string, b: string) bool
+use types { str_eq }
 fn eprintln(s: string) void
 
 // ============================================================

@@ -2,8 +2,8 @@
 // Provides buffered reading/writing, byte stream management, and format
 // utilities. All public functions use the io_ prefix for codebase uniqueness.
 
+use types { str_eq }
 fn println(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // ---------------------------------------------------------------------------
 // Structs

@@ -10,6 +10,7 @@
 // C Type representation
 // ============================================================
 
+use types { str_eq }
 pub enum CType {
     Void
     Bool
@@ -432,23 +433,6 @@ pub fn c_type_is_signed(t: &CType, target: &TargetTypeInfo) bool {
 }
 
 // Helper for string comparison (velac1 == does pointer comparison)
-fn str_eq(a: string, b: string) bool {
-    if a.len() == 0 {
-        if b.len() == 0 { return true }
-        return false
-    }
-    if b.len() == 0 { return false }
-    if a.len() == b.len() {
-        for i in 0..a.len() {
-            if a.byte_at(i) == b.byte_at(i) {
-            } else {
-                return false
-            }
-        }
-        return true
-    }
-    return false
-}
 
 // ============================================================
 // Display / debug helpers

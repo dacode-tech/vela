@@ -1,19 +1,8 @@
 // debug/debug_info.vl -- Debug information generation for Vela compiler (DEC-129)
 // Generates LLVM DWARF metadata for source-level debugging support
 
+use types { str_eq }
 fn println(s: string) void
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() {
-        return false
-    }
-    for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) {
-            return false
-        }
-    }
-    return true
-}
 
 fn str_contains(haystack: string, needle: string) bool {
     if needle.len() > haystack.len() {

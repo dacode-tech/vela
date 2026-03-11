@@ -1,9 +1,9 @@
 // codegen/target/riscv.vl -- RISC-V target backend (DEC-050).
 // Target triples, ABI info, register model, capabilities, data layout.
 // velac1 subset: no !, no as, no index assign, str_eq() for strings.
+use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 
 pub enum RiscvVariant {
     RV32I

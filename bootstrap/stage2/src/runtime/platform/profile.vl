@@ -4,8 +4,7 @@
 // velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
 // TODO: alloc.vl needs arm_bare/riscv32_bare/riscv64_bare allocator profiles
 
-fn str_eq(a: string, b: string) bool
-
+use types { str_eq }
 pub enum RuntimeProfile {
     ProfileOS
     ProfileBareMetal

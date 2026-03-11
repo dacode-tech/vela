@@ -5,10 +5,9 @@
 //   3. Cache-coherent DMA buffers: for heterogeneous cache configs (M7+M4).
 // velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
 
-fn str_eq(a: string, b: string) bool
-
 // ---- Enums ----
 
+use types { str_eq }
 pub enum CoreAllocStrategy {
     CoreLocalOnly       // each core has private arena, no sharing
     SharedWithLock      // shared arena with explicit locking

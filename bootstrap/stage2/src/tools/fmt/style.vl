@@ -1,33 +1,8 @@
 // tools/fmt/style.vl -- Formatting rules engine for vela fmt
 // Defines canonical Vela style rules and token-level formatting logic.
 
+use types { str_eq, starts_with }
 fn println(s: string) void
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() == 0 {
-        if b.len() == 0 { return true }
-        return false
-    }
-    if b.len() == 0 { return false }
-    if a.len() == b.len() {
-        for i in 0..a.len() {
-            if a.byte_at(i) == b.byte_at(i) {
-            } else { return false }
-        }
-        return true
-    }
-    return false
-}
-
-fn starts_with(s: string, p: string) bool {
-    if s.len() < p.len() { return false }
-    var i: i64 = 0
-    for i < p.len() {
-        if s.byte_at(i) != p.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
 
 fn ends_with(s: string, p: string) bool {
     if s.len() < p.len() { return false }

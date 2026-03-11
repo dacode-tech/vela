@@ -7,7 +7,7 @@
 // and codegen to process `foreign "C" { ... }` blocks, enforce boundary
 // safety, and track FFI arena isolation.
 
-use types { Type, FuncTypeInfo }
+use types { Type, FuncTypeInfo, str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -385,20 +385,3 @@ pub fn unsafe_count(reg: &UnsafeRegistry) u64 {
 }
 
 // Helper for string comparison (velac1 == does pointer comparison)
-fn str_eq(a: string, b: string) bool {
-    if a.len() == 0 {
-        if b.len() == 0 { return true }
-        return false
-    }
-    if b.len() == 0 { return false }
-    if a.len() == b.len() {
-        for i in 0..a.len() {
-            if a.byte_at(i) == b.byte_at(i) {
-            } else {
-                return false
-            }
-        }
-        return true
-    }
-    return false
-}

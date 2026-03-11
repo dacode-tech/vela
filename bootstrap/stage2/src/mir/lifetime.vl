@@ -21,6 +21,7 @@ use mir.cfg { CfgInfo, is_reachable }
 // When a value is allocated from arena N, it gets lifetime scope N.
 // A value with scope N cannot be stored in a location with scope < N
 // (longer lifetime).
+use mir.analysis { set_u64 }
 const SCOPE_STATIC: u64 = 0
 
 // ============================================================
@@ -242,15 +243,3 @@ pub fn get_scope(result: &LifetimeResult, local_id: u64) u64 {
 // ============================================================
 // Internal helpers
 // ============================================================
-
-fn set_u64(list: List<u64>, idx: u64, val: u64, len: u64) List<u64> {
-    var result = List<u64>.new()
-    for i in 0..len {
-        if i == idx {
-            result.push(val)
-        } else {
-            result.push(list[i])
-        }
-    }
-    return result
-}

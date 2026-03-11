@@ -93,6 +93,16 @@ pub fn str_eq(a: string, b: string) bool {
     return true
 }
 
+pub fn starts_with(s: string, prefix: string) bool {
+    if prefix.len() > s.len() { return false }
+    var i: i64 = 0
+    for i < prefix.len() {
+        if s.byte_at(i) != prefix.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
 pub fn type_name(t: &Type) string {
     match t {
         Type.Prim(p) => {

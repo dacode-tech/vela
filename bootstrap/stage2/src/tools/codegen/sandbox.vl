@@ -2,25 +2,8 @@
 // Implements DEC-073: sandbox creation, resource limits, process isolation,
 // I/O capture, timeout enforcement, and output validation for code generators.
 // velac1 subset: no !, no as, no semicolons, str_eq() for string ==. ASCII only.
+use types { str_eq, starts_with }
 fn println(s: string) void
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    var i: i64 = 0
-    for i < a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
-fn starts_with(s: string, prefix: string) bool {
-    if prefix.len() > s.len() { return false }
-    var i: i64 = 0
-    for i < prefix.len() {
-        if s.byte_at(i) != prefix.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
 fn str_has(haystack: string, needle: string) bool {
     if needle.len() > haystack.len() { return false }
     if needle.len() == 0 { return true }

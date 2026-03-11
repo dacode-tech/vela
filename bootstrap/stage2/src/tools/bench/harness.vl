@@ -2,17 +2,8 @@
 // Implements DEC-055: performance measurement for bench blocks.
 // velac1 subset: no !, no string +, no semicolons, str_eq() for ==.
 
+use types { str_eq }
 fn println(s: string) void
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    var i: i64 = 0
-    for i < a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
 
 fn contains_substr(haystack: string, needle: string) bool {
     if needle.len() == 0 { return true }

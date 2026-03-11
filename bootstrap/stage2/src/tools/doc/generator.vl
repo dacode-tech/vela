@@ -1,23 +1,6 @@
 // tools/doc/generator.vl -- Documentation generator for Vela source files
 // Parses doc annotations and comments, produces HTML or Markdown docs.
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    var i: i64 = 0
-    for i < a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
-fn starts_with(s: string, prefix: string) bool {
-    if s.len() < prefix.len() { return false }
-    var i: i64 = 0
-    for i < prefix.len() {
-        if s.byte_at(i) != prefix.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
+use types { str_eq, starts_with }
 fn contains_substr(haystack: string, needle: string) bool {
     if needle.len() == 0 { return true }
     if haystack.len() < needle.len() { return false }

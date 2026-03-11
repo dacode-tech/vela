@@ -1,9 +1,9 @@
 // runtime/ipc/ipc_types.vl -- IPC type system and shared memory (DEC-121).
 // Compile-time IPC model: types, shared memory regions, channels, platform mappings.
 // velac1 subset: no !, no as, no index assign, str_eq() for strings.
+use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // ---- IPC Error ----
 

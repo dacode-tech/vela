@@ -12,9 +12,9 @@
 //   - ASCII-only comments
 //   - First fn parameter on same line as fn name
 
+use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // -- Enums --
 

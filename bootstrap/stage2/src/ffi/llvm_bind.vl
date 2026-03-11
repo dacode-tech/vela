@@ -6,9 +6,9 @@
 // velac1 lowers bodyless function declarations to LLVM declare lines.
 // All LLVM opaque references are modeled as u64 because velac1 has no pointers.
 
+use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // ============================================================
 // Declaration counts

@@ -2,6 +2,7 @@
 // Defines standard ruleset: E (error), W (warning), I (info).
 // velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 
+use types { str_eq }
 fn println(s: string) void
 
 // A named set of rule IDs
@@ -230,22 +231,6 @@ pub fn new_rule_match(rule_id: string, line: i64) RuleMatch {
         message: "",
         suggestion: "",
     }
-}
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() == 0 {
-        if b.len() == 0 { return true }
-        return false
-    }
-    if b.len() == 0 { return false }
-    if a.len() == b.len() {
-        for i in 0..a.len() {
-            if a.byte_at(i) == b.byte_at(i) {
-            } else { return false }
-        }
-        return true
-    }
-    return false
 }
 
 // Helper: check if a rule set contains a given rule ID.

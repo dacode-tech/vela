@@ -3,8 +3,8 @@
 // provides target-specific capability profiles (profile_for_target).
 // Types and core logic live in stdlib/tier.vl.
 
+use types { str_eq }
 fn println(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // ---------------------------------------------------------------------------
 // Type redeclarations (defined in tier.vl; duplicated for independent compile)

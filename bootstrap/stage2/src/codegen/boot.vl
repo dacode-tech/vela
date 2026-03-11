@@ -2,10 +2,9 @@
 // Compile-time boot sequence capability tracking for the checker.
 // Validates boot functions only access resources they are allowed to.
 
-fn str_eq(a: string, b: string) bool
-
 // -- BootCapability: hardware capabilities acquired during boot --
 
+use types { str_eq }
 pub enum BootCapability {
     CapStack
     CapMemInit

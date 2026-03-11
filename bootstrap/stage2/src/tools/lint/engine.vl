@@ -1,6 +1,7 @@
 // tools/lint/engine.vl -- Lint engine: rule registration, evaluation, diagnostics.
 // Implements DEC-078 lint profiles. velac1 subset: no !, no as, str_eq() for ==.
 
+use types { str_eq }
 fn println(s: string) void
 
 // Severity of a lint diagnostic
@@ -245,22 +246,6 @@ pub fn is_rule_suppressed(ctx: &LintContext, rule_id: string) bool {
     for i < ctx.suppress_rules.len() {
         if str_eq(ctx.suppress_rules.get(i), rule_id) { return true }
         i = i + 1
-    }
-    return false
-}
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() == 0 {
-        if b.len() == 0 { return true }
-        return false
-    }
-    if b.len() == 0 { return false }
-    if a.len() == b.len() {
-        for i in 0..a.len() {
-            if a.byte_at(i) == b.byte_at(i) {
-            } else { return false }
-        }
-        return true
     }
     return false
 }

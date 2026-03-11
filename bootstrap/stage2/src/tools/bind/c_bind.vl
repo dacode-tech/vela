@@ -2,6 +2,7 @@
 // Implements DEC-037 (FFI boundary safety). Parses C declarations and
 // generates Vela foreign blocks, safe wrappers, and type aliases.
 
+use types { str_eq }
 fn println(s: string) void
 
 // C Type enum
@@ -368,21 +369,6 @@ fn c_type_is_const_type(ct: BindType) bool {
         BindType.ConstVoidPtr => { return true }
         _ => { return false }
     }
-}
-fn str_eq(a: string, b: string) bool {
-    if a.len() == 0 {
-        if b.len() == 0 { return true }
-        return false
-    }
-    if b.len() == 0 { return false }
-    if a.len() == b.len() {
-        for i in 0..a.len() {
-            if a.byte_at(i) == b.byte_at(i) {
-            } else { return false }
-        }
-        return true
-    }
-    return false
 }
 
 // Inline tests (DEC-006)

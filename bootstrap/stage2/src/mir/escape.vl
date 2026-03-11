@@ -32,6 +32,7 @@ use mir.lifetime { LifetimeResult }
 // ArgEscape:    value escapes via function call argument (conservative)
 // ReturnEscape: value escapes via return or stored in caller-visible location
 
+use mir.analysis { set_u64 }
 const ESCAPE_NONE: u64 = 0
 const ESCAPE_ARG: u64 = 1
 const ESCAPE_RETURN: u64 = 2
@@ -671,18 +672,6 @@ fn build_result(body: &MirBody, cfg: &CfgInfo,
 // ============================================================
 // set_u64 helper (no index assignment in velac1)
 // ============================================================
-
-fn set_u64(list: List<u64>, idx: u64, val: u64, len: u64) List<u64> {
-    var result = List<u64>.new()
-    for i in 0..len {
-        if i == idx {
-            result.push(val)
-        } else {
-            result.push(list[i])
-        }
-    }
-    return result
-}
 
 fn copy_u64_list(src: &List<u64>, len: u64) List<u64> {
     var result = List<u64>.new()

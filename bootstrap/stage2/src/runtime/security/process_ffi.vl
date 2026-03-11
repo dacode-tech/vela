@@ -1,9 +1,9 @@
 // runtime/security/process_ffi.vl -- Process-isolated FFI (DEC-039).
 // Worker pool with crash recovery, IPC marshaling, resource limits.
 // velac1 subset: no !, no as, no index assign, str_eq() for ==.
+use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 
 pub enum TransportKind {
     SharedMemory

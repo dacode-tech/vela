@@ -1,26 +1,8 @@
 // tools/audit/audit.vl -- Security audit tool for trust tier annotations
 // Scans source files for trust annotations and unsafe blocks for security review.
 
+use types { str_eq, starts_with }
 fn println(s: string) void
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    var i: i64 = 0
-    for i < a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
-fn starts_with(s: string, prefix: string) bool {
-    if prefix.len() > s.len() { return false }
-    var i: i64 = 0
-    for i < prefix.len() {
-        if s.byte_at(i) != prefix.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
-}
 fn contains_substr(haystack: string, needle: string) bool {
     if needle.len() > haystack.len() { return false }
     var i: i64 = 0

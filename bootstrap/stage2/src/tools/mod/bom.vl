@@ -4,17 +4,10 @@
 // Consumer references catalogs in vela.mod [catalogs] section.
 // Catalog constraints default to "require" strength; enforced = true makes them "strictly".
 
+use types { str_eq, starts_with }
 fn println(s: string) void
 
 // -- String helpers (velac1 requires per-file definitions) --
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-    }
-    return true
-}
 
 fn str_has(haystack: string, needle: string) bool {
     if needle.len() == 0 { return true }
@@ -35,16 +28,6 @@ fn str_has(haystack: string, needle: string) bool {
         i = i + 1
     }
     return false
-}
-
-fn starts_with(haystack: string, prefix: string) bool {
-    if haystack.len() < prefix.len() { return false }
-    var i: i64 = 0
-    for i < prefix.len() {
-        if haystack.byte_at(i) != prefix.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
 }
 
 fn is_digit(b: i64) bool {

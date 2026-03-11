@@ -3,15 +3,8 @@
 // Provides lowercase/uppercase hex encoding, decoding, validation,
 // and a hex dump formatter. All public functions use the hex_ prefix.
 
+use types { str_eq }
 fn println(s: string) void
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-    }
-    return true
-}
 
 // Convert a byte value (0-126) to a single-character string.
 // Returns "." for values outside the printable ASCII range.

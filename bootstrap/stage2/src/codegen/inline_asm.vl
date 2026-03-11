@@ -4,9 +4,9 @@
 // Used by checker to validate asm constraints and by codegen to emit LLVM inline asm.
 // velac1 subset: no '!', no 'as', str_eq() for strings, no index assign.
 
+use types { str_eq, starts_with }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 
 pub enum AsmArchitecture {
     AsmX86_64
@@ -142,15 +142,6 @@ pub fn new_asm_match_block() AsmMatchBlock {
         branches: List<AsmMatchBranch>.new(),
         has_wildcard: false,
     }
-}
-fn starts_with(s: string, p: string) bool {
-    if s.len() < p.len() { return false }
-    var i: i64 = 0
-    for i < p.len() {
-        if s.byte_at(i) != p.byte_at(i) { return false }
-        i = i + 1
-    }
-    return true
 }
 fn suffix_num(s: string, plen: i64) i32 {
     if s.len() <= plen { return -1 }

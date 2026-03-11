@@ -477,8 +477,20 @@ pub fn is_pure_assign(stmt: &MirStmt) bool {
 // Internal helpers — work around no index assignment
 // ============================================================
 
-fn set_u64(list: List<u64>, idx: u64, val: u64, len: u64) List<u64> {
+pub fn set_u64(list: List<u64>, idx: u64, val: u64, len: u64) List<u64> {
     var result = List<u64>.new()
+    for i in 0..len {
+        if i == idx {
+            result.push(val)
+        } else {
+            result.push(list[i])
+        }
+    }
+    return result
+}
+
+pub fn set_bool(list: List<bool>, idx: u64, val: bool, len: u64) List<bool> {
+    var result = List<bool>.new()
     for i in 0..len {
         if i == idx {
             result.push(val)

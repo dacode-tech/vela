@@ -1,8 +1,8 @@
 // runtime/security/seccomp.vl -- Declarative syscall sandboxing (DEC-038).
 // BPF filter codegen from annotations. velac1 subset: no !, no as, str_eq() for ==.
+use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
-fn str_eq(a: string, b: string) bool
 pub enum SyscallAction {
     Allow
     Deny

@@ -9,15 +9,8 @@
 // Wire types: 0=varint, 1=64-bit, 2=length-delimited, 5=32-bit.
 // Tag encoding: (field_number << 3) | wire_type.
 
+use types { str_eq }
 fn println(s: string) void
-
-fn str_eq(a: string, b: string) bool {
-    if a.len() != b.len() { return false }
-    for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) { return false }
-    }
-    return true
-}
 
 // ---------------------------------------------------------------------------
 // Internal helpers

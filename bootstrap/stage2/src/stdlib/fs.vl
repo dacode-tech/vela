@@ -2,8 +2,8 @@
 // Implements DEC-116. velac1 subset: no !, no as, str_eq(). ASCII only.
 // All pub fns use fs_ prefix to avoid symbol collisions.
 
+use types { str_eq }
 fn println(s: string) void
-fn str_eq(a: string, b: string) bool
 
 // ---------------------------------------------------------------------------
 // Structs
