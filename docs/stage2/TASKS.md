@@ -354,5 +354,59 @@ Once codegen produces working binaries (M4 LLVM C API):
 | M7 | 18 | ✅ Complete |
 | M8 | 49 | ✅ Complete (27 tools + 19/22 Bazel done; 3 deferred) |
 | M9 | 19 | ✅ Complete |
-| M10 | 4 | ⬜ Ready (M8 gate closed) |
-| **Total** | **166** | |
+| M10 | 4 | ✅ Complete |
+| M11 | 9 | ✅ Complete (velac2 self-hosted, fixed-point) |
+| S2.1 | 3 | ✅ Complete (compat layer + verification) |
+| **S2.2** | **17** | ⬜ In Progress (idiomatic rework) |
+| **Total** | **199** | |
+
+---
+
+## M11 — velac2 Self-Hosting
+
+- [x] `m11-velac2-self-target` — Add velac2_self build target to BUILD.bazel
+- [x] `m11-velac2-self-test` — Test velac2_self compiles probe file
+- [x] `m11-fix-enum-ctors` — Add enum constructor generation
+- [x] `m11-fix-field-accessors` — Add field accessor generation
+- [x] `m11-fix-method-naming` — Fix method call naming
+- [x] `m11-fix-struct-methods` — Debug missing struct method generation
+- [x] `m11-chain-update` — Add velac2_self to bootstrap chain + 3 fixed-point tests
+- [x] `m11-triple-verify` — Triple-build: velac2 and velac2_self produce identical IR
+- [x] `m11-full-retest` — 111/111 tests pass
+
+### Gate
+- [x] `m11-gate` — velac2_self links, runs, produces byte-identical IR; tagged stage2-m11
+
+---
+
+## Stage 2.2 — Idiomatic Rework
+
+Remove velac1 workarounds from 33K LOC (137 files). After this, velac1 can no
+longer compile the main sources — a frozen seed bridges the gap.
+
+Bootstrap chain: `velac0 → velac1 → velac2_seed (frozen) → velac2 → velac2_self`
+
+### Phase 1: Compiler Feature Additions (velac1-compatible)
+- [ ] `s22-fix-not` — Fix `not` codegen: bitwise NOT → logical NOT (icmp eq 0) `[opus]`
+- [ ] `s22-str-eq` — String `==`/`!=` codegen via lookup_sym_type dispatch `[opus]`
+- [ ] `s22-str-index` — String `s[i]` → byte_at dispatch in codegen_index `[opus]`
+- [ ] `s22-method-len` — Type-aware `.len()` dispatch (string→strlen, List→List.len) `[opus]`
+- [ ] `s22-verify-features` — Build velac2 with new features, test all 111+ tests pass
+
+### Phase 2: Bootstrap Seed
+- [ ] `s22-seed-snapshot` — Copy stage2/src/ → stage2/seed/ (137 files, 33K LOC frozen)
+- [ ] `s22-build-chain` — Two-pass BUILD.bazel: velac1+seed→velac2_seed→velac2→velac2_self
+
+### Phase 3: Mechanical Rewrite
+- [ ] `s22-rw-not` — `x == false` → `not x` (434 sites, Python script)
+- [ ] `s22-rw-str-eq` — `str_eq(a, b)` → `a == b` (2,204 sites, Python script)
+- [ ] `s22-rw-byte-at` — `.byte_at(i)` → `[i]` (326 sites, regex)
+- [ ] `s22-rw-len` — `List.len(x)` → `x.len()` (35 sites, manual review)
+- [ ] `s22-rw-cleanup` — Remove velac1 imports, comments, P-LIVE refs
+
+### Phase 4: Verification
+- [ ] `s22-self-host` — velac2 compiles itself → velac2_self
+- [ ] `s22-fixed-point` — IR diff: velac2 == velac2_self output
+- [ ] `s22-chain-e2e` — Full chain from scratch: velac0→velac1→seed→velac2→velac2_self
+- [ ] `s22-full-retest` — All tests pass (target: 115+)
+- [ ] `s22-tag` — Tag `stage2-s22`, update docs
