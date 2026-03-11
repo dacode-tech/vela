@@ -327,6 +327,9 @@ pub struct Lexer {
             tok = self.scan_number(pos)
         } else if is_ident_start(self.ch) {
             tok = self.scan_ident(pos)
+            if tok.lexeme.len() == 1 and tok.lexeme.byte_at(0) == 114 and self.ch == 34 {
+                tok = self.scan_raw_string(pos)
+            }
         } else {
             tok = self.make_token(TokenKind.Illegal, self.source.slice(self.pos, self.pos + 1), pos)
             self.advance()
@@ -402,6 +405,41 @@ pub struct Lexer {
             self.advance() // skip closing "
         }
         return self.make_token(TokenKind.StringLit, lit, start_pos)
+    }
+
+    fn scan_raw_string(self: &mut Lexer, start_pos: Pos) Token {
+        if self.ch == 34 and self.peek() == 34 and self.peek2() == 34 {
+            self.advance()
+            self.advance()
+            self.advance()
+            const start = self.pos
+            for self.ch != -1 {
+                if self.ch == 34 and self.peek() == 34 and self.peek2() == 34 {
+                    const lit = self.source.slice(start, self.pos)
+                    self.advance()
+                    self.advance()
+                    self.advance()
+                    return self.make_token(TokenKind.MultiLineRawStringLit, lit, start_pos)
+                }
+                if self.ch == 10 {
+                    self.consume_newline()
+                } else {
+                    self.advance()
+                }
+            }
+            const lit = self.source.slice(start, self.pos)
+            return self.make_token(TokenKind.MultiLineRawStringLit, lit, start_pos)
+        }
+        self.advance()
+        const start = self.pos
+        for self.ch != 34 and self.ch != -1 and self.ch != 10 {
+            self.advance()
+        }
+        const lit = self.source.slice(start, self.pos)
+        if self.ch == 34 {
+            self.advance()
+        }
+        return self.make_token(TokenKind.RawStringLit, lit, start_pos)
     }
 
     fn scan_number(self: &mut Lexer, start_pos: Pos) Token {

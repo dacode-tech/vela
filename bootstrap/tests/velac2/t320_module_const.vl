@@ -1,0 +1,9 @@
+// Test: module-level const declarations parse and compile
+// EXPECT: exit:0
+
+pub const MAGIC: i64 = 42
+pub const ZERO: i64 = 0
+
+fn main() i64 {
+    return 0
+}

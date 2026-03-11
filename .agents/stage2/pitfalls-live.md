@@ -189,3 +189,11 @@ Entry format:
 - **Workaround**: Use LLVM IR shims (`runtime/llvm_shims.ll`) that accept i64 values or List pointers and construct the required arrays internally. `vela_make_fn_type_i64(ret, elem, count, vararg)` for function types, `vela_build_call(builder, fn_ty, callee, args_list, name)` for calls (pass List<u64> as args_list).
 - **Obsoleted by**: stage2 proper LLVM bindings with typed pointers (M4)
 - **Source**: struggle (3 build cycles)
+
+### P-LIVE-015: `string[i]` calls `List.__index` — use `.byte_at(i)` instead
+
+- **Symptom**: Segfault in `List.__index` at address like `0x676e69727473` (ASCII string content). Crashes velac2 on every file if any code path uses `str[i]`.
+- **Root cause**: velac1 compiles `string[i]` as `List.__index(string_ptr, i)`, which treats the string pointer as a `List` struct `{data: *i64, len: i64}`. It reads the first 8 bytes of string content as a data pointer and dereferences it.
+- **Workaround**: Always use `my_string.byte_at(i)` for character access. Never use `my_string[i]`.
+- **Obsoleted by**: stage2 with proper string indexing
+- **Source**: bisected during M10 self-compile (lexer.vl change: `tok.lexeme[0]` → `tok.lexeme.byte_at(0)`)

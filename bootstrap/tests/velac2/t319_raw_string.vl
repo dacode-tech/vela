@@ -1,0 +1,8 @@
+// Test: raw string literals parse correctly
+// EXPECT: exit:0
+
+fn main() i64 {
+    const pattern = r"\d{3}-\d{4}"
+    const path = r"C:\Users\path"
+    return 0
+}

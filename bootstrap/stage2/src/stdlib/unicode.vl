@@ -515,3 +515,4 @@ test "uni_byte_range and uni_char_class structs" {
     const cls = CharClass{ id: 3, name: "alpha" }
     assert_eq(cls.id, 3)
     assert(str_eq(cls.name, "alpha"))
+}

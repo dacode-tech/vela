@@ -155,6 +155,9 @@ _VELAC2_TESTS = [
     "t316_instance_method",
     "t317_field_assign",
     "t318_method_mutate",
+    "t319_raw_string",
+    "t320_module_const",
+    "t321_selfcompile",
 ]
 
 [vela_test(

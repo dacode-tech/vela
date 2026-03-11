@@ -75,6 +75,25 @@ pub enum Decl {
     Use(UseDecl)
     Test(TestDecl)
     TypeAlias(TypeAliasDecl)
+    Const(ModuleConst)
+    Var(ModuleVar)
+}
+
+// Flattened to avoid embedding Expr (which enlarges Decl union payload)
+pub struct ModuleConst {
+    is_pub: bool
+    pos: Pos
+    name: string
+    type_name: string
+    int_value: i64
+}
+
+pub struct ModuleVar {
+    is_pub: bool
+    pos: Pos
+    name: string
+    type_name: string
+    int_value: i64
 }
 
 pub struct FnDecl {

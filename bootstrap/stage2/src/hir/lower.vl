@@ -86,6 +86,8 @@ pub struct Lowerer {
                 Decl.Use(_) => {}
                 Decl.Test(_) => {}
                 Decl.TypeAlias(_) => {}
+                Decl.Const(_) => {}
+                Decl.Var(_) => {}
             }
         }
         return HirFile{ filename: file.filename, decls: decls }

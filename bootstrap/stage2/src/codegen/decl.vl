@@ -8,6 +8,7 @@
 use ast {
     Decl, FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl,
     Param, FieldDecl, VariantDecl, TypeExpr, RefTypeExpr, Block,
+    ModuleConst, ModuleVar,
 }
 use types { str_eq }
 
@@ -32,6 +33,9 @@ fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn LLVMGetInsertBlock(b: u64) u64
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_constant: i32) void
 
 // Linkage constants
 // P-LIVE-011: module-level const i64 → 0; inline linkage values
@@ -52,6 +56,8 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
         Decl.Use(_) => {}
         Decl.Test(_) => {}
         Decl.TypeAlias(_) => {}
+        Decl.Const(d) => { codegen_module_const(ctx, &d) }
+        Decl.Var(d) => { codegen_module_var(ctx, &d) }
     }
 }
 
@@ -269,4 +275,24 @@ fn block_has_terminator(ctx: &CodegenCtx) bool {
 test "linkage constants" {
     assert_eq(LINKAGE_EXTERNAL, 0)
     assert_eq(LINKAGE_INTERNAL, 8)
+}
+
+// ============================================================
+// Module-level const/var declarations
+// ============================================================
+
+fn codegen_module_const(ctx: &mut CodegenCtx, d: &ModuleConst) void {
+    const global = LLVMAddGlobal(ctx.module, ctx.ty_i64, d.name)
+    // P-LIVE-011: LINKAGE_EXTERNAL=0 inlined (module-level const compiles to 0)
+    LLVMSetLinkage(global, 0)
+    LLVMSetGlobalConstant(global, 1)
+    const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
+    LLVMSetInitializer(global, init)
+}
+
+fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
+    const global = LLVMAddGlobal(ctx.module, ctx.ty_i64, d.name)
+    LLVMSetLinkage(global, 0)
+    const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
+    LLVMSetInitializer(global, init)
 }

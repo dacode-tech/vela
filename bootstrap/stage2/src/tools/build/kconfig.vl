@@ -516,7 +516,6 @@ test "target create set and match" {
     assert_eq(matches_target(&cfg, "x86_64", "macos"), false)
     assert_eq(matches_target(&cfg, "arm64", "linux"), false)
 }
-}
 
 // --- Formatting ---
 

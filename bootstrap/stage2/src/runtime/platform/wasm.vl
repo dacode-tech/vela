@@ -279,7 +279,7 @@ pub fn validate_wasm_config(config: WasmRuntimeConfig) string {
     if (config.stack_size & (config.stack_size - 1)) > 0 {
         return "stack_size should be a power of two"
     }
-    if config.memory.page_size == WASM_PAGE_SIZE == false {
+    if config.memory.page_size != WASM_PAGE_SIZE {
         return "page_size must be 65536 (WASM standard)"
     }
     if config.memory.initial_pages <= 0 {

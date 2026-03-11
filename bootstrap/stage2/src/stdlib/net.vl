@@ -520,3 +520,4 @@ test "net_default_port returns standard ports" {
     assert_eq(net_default_port("ftp"), 21)
     assert_eq(net_default_port("ssh"), 22)
     assert_eq(net_default_port("unknown"), 0)
+}
