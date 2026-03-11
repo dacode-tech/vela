@@ -197,3 +197,45 @@ Entry format:
 - **Workaround**: Always use `my_string.byte_at(i)` for character access. Never use `my_string[i]`.
 - **Obsoleted by**: stage2 with proper string indexing
 - **Source**: bisected during M10 self-compile (lexer.vl change: `tok.lexeme[0]` → `tok.lexeme.byte_at(0)`)
+
+### P-LIVE-016: Cross-module 5+ arg method calls silently drop arguments
+- **Scope**: velac1-compiled code only
+- **Discovered**: m11-velac2-self, 2026-03-11
+- **Symptom**: A 5-argument cross-module method call like `ctx.register_enum_tag(a, b, c, d, e)` generates IR with only 4 arguments. The 5th argument is silently dropped. Same-file 5-arg method calls work fine.
+- **Root cause**: velac1's cross-module call codegen has a fence-post error or hard-coded limit when emitting `call i64 @Type.method(i64, i64, i64, i64, i64)` from a different .vl file. The declaration is emitted with 5 params but the call site only passes 4.
+- **Workaround**: Restructure APIs to use max 4 arguments for any cross-module method call. Split into two calls, merge parameters, or use a wrapper that takes fewer args. Example: `register_enum_payload(ctx, type, variant, payload)` instead of `register_enum_tag(ctx, type, variant, tag, payload)`.
+- **Obsoleted by**: stage2 proper cross-module call codegen (M4)
+- **Source**: struggle (2 debug cycles, confirmed via IR diff)
+
+### P-LIVE-017: Enum registry sentinel — never use 0 as a "dummy" tag value
+- **Scope**: velac1-compiled code only (self-hosting context)
+- **Discovered**: m11-velac2-self, 2026-03-11
+- **Symptom**: All match arms compare `icmp eq i64 %tag, 0` — only the first variant ever matches. Functions with `return` crash because `codegen_stmt` always takes the first arm (VarDecl) regardless of actual statement type.
+- **Root cause**: When pre-registering cross-module enum payload types, tag=0 was used as a "don't care" value. But 0 is a valid tag (the first variant). `lookup_enum_tag("Stmt", "Return")` returned 0 instead of "not found", so the code used `LLVMConstInt(i64, 0)` instead of calling the constructor function at runtime.
+- **Workaround**: Always use `0 - 1` (max u64) as the sentinel for "tag not known". The match codegen checks `arm_tag_val == (0 - 1)` to decide whether to emit a runtime constructor call or a constant comparison. Any registry entry with tag = 0-1 will correctly trigger the runtime path.
+- **Obsoleted by**: stage2 proper enum type system with compile-time tag resolution (M2)
+- **Source**: struggle (root cause of velac2_self crash — 8+ debug cycles across two sessions)
+
+### P-LIVE-018: Debugging self-hosted compiler — compare IR, not behavior
+- **Scope**: self-hosting debugging methodology
+- **Discovered**: m11-velac2-self, 2026-03-11
+- **Symptom**: velac2_self crashes on inputs that velac2 handles fine. No useful error message.
+- **Root cause**: N/A (methodology entry)
+- **Workaround**: The most effective debugging technique for self-hosting issues:
+  1. **Minimize the input** — strip the test file to the smallest crashing case (e.g., `fn f() i64 { return 42 }`)
+  2. **Compare generated IR** — have both velac2 and velac2_self compile the SAME source, diff the IR output
+  3. **Look for constant patterns** — if all match arms use `icmp eq i64 %tag, 0`, the match dispatch is broken
+  4. **Check enum constructor calls** — correct IR has `call i64 @Stmt.Return()`, broken IR has `i64 0`
+  5. **Fixed-point test** — if velac2 and velac2_self produce identical IR for all source files, self-hosting is correct
+  6. **IR grep** — `grep "icmp eq i64 %tag" output.ll | sort -u` quickly reveals if all tag comparisons are identical
+- **Obsoleted by**: N/A (always useful)
+- **Source**: methodology developed during M11 (10+ debug cycles)
+
+### P-LIVE-019: Cross-module enum payload type heuristic is unreliable
+- **Scope**: velac1-compiled code only (stage2 codegen)
+- **Discovered**: m11-velac2-self, 2026-03-11
+- **Symptom**: 34 undefined symbols after linking velac2_self — all wrong struct getter names like `RefType.__field_get_inner` (should be `RefTypeInfo.__field_get_inner`), `ArrayLiteralExpr.__field_get_elements` (should be `ArrayLitExpr.__field_get_elements`).
+- **Root cause**: Cross-module match arm codegen tried to guess payload struct names by concatenating `variant_name + enum_type_name` (e.g., "Ref" + "Type" = "RefType"). This heuristic fails for: (a) names with suffixes (RefTypeInfo), (b) abbreviated names (ArrayLitExpr), (c) non-type enums (Option.Some → "SomeOption" — meaningless).
+- **Workaround**: Use a manifest approach: scan all .vl files for enum declarations, generate a registry file mapping every `EnumType.Variant → PayloadType`. Call `register_all_enum_types()` at startup. See `gen_enum_types.py` and `enum_registry.vl`.
+- **Obsoleted by**: stage2 proper type system with enum variant metadata (M2)
+- **Source**: struggle (5+ debug cycles, led to the manifest/registry approach)
