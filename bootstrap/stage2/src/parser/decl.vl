@@ -8,6 +8,9 @@ use ast {
 }
 use parser { Parser }
 
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
 impl Parser {
     fn empty_block(self: &Parser, pos: Pos) Block {
         return Block{ stmts: List<Stmt>.new(), lb_pos: pos, rb_pos: pos }
@@ -731,12 +734,12 @@ impl Parser {
         var val: i64 = 0
         var idx: i64 = 0
         // Handle 0x hex prefix
-        if lit.len() >= 2 and lit.byte_at(0) == 48 {
-            const prefix = lit.byte_at(1)
+        if strlen(lit) >= 2 and byte_at(lit, 0) == 48 {
+            const prefix = byte_at(lit, 1)
             if prefix == 120 or prefix == 88 {
                 idx = 2
-                for idx < lit.len() {
-                    const ch = lit.byte_at(idx)
+                for idx < strlen(lit) {
+                    const ch = byte_at(lit, idx)
                     if ch >= 48 and ch <= 57 {
                         val = val * 16 + (ch - 48)
                     } else if ch >= 97 and ch <= 102 {
@@ -751,8 +754,8 @@ impl Parser {
             // Handle 0b binary prefix
             if prefix == 98 or prefix == 66 {
                 idx = 2
-                for idx < lit.len() {
-                    const ch = lit.byte_at(idx)
+                for idx < strlen(lit) {
+                    const ch = byte_at(lit, idx)
                     if ch == 48 or ch == 49 {
                         val = val * 2 + (ch - 48)
                     }
@@ -761,8 +764,8 @@ impl Parser {
                 return val
             }
         }
-        for idx < lit.len() {
-            const ch = lit.byte_at(idx)
+        for idx < strlen(lit) {
+            const ch = byte_at(lit, idx)
             if ch >= 48 and ch <= 57 {
                 val = val * 10 + (ch - 48)
             }

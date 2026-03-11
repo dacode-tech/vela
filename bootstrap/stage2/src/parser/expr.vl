@@ -13,6 +13,8 @@ use parser { Parser }
 
 fn __list_token_kind_at(tokens: List<Token>, i: u64) TokenKind
 fn __token_list_len(tokens: List<Token>) u64
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
 
 impl Parser {
     fn parse_expr(self: &mut Parser) Expr {
@@ -293,18 +295,18 @@ impl Parser {
     }
 
     fn is_type_like_name(self: &Parser, name: string) bool {
-        if name.len() == 0 {
+        if strlen(name) == 0 {
             return false
         }
-        const c0 = name.byte_at(0)
+        const c0 = byte_at(name, 0)
         if c0 >= 65 and c0 <= 90 {
             return true
         }
         // Check for "string" (the only lowercase type name)
-        if name.len() != 6 {
+        if strlen(name) != 6 {
             return false
         }
-        return name.byte_at(0) == 115 and name.byte_at(1) == 116 and name.byte_at(2) == 114 and name.byte_at(3) == 105 and name.byte_at(4) == 110 and name.byte_at(5) == 103
+        return byte_at(name, 0) == 115 and byte_at(name, 1) == 116 and byte_at(name, 2) == 114 and byte_at(name, 3) == 105 and byte_at(name, 4) == 110 and byte_at(name, 5) == 103
     }
 
     fn looks_like_struct_literal_body(self: &mut Parser) bool {

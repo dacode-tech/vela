@@ -318,15 +318,16 @@ fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
     // Generate constructor functions for each variant: @EnumName.Variant() → i64
     // These must exist as linkonce_odr functions for cross-module linking.
     // velac1 generates them (pass 3); we must match for self-hosting.
+    // ALL constructors are 0-arg — they return just the tag value.
+    // Payload packing (payload << 8 | tag) is done at the CALL SITE (in codegen_call).
+    // This matches velac1's ABI and ensures match arms (which call Ctor() with 0 args) work.
     for i in 0..n {
         const vname = VariantDecl.__field_get_name(variants[i])
         const ctor_name = vela_str_concat3(d.name, ".", vname)
         const existing = LLVMGetNamedFunction(ctx.module, ctor_name)
         if existing != 0 {
-            // Declaration already exists (from forward use). Check if it has a body.
             const has_body = LLVMCountBasicBlocks(existing)
             if has_body > 0 { continue }
-            // No body — add a definition to the existing declaration.
             LLVMSetLinkage(existing, 10)
             const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, existing, "entry")
             LLVMPositionBuilderAtEnd(ctx.builder, bb)

@@ -2,6 +2,9 @@
 // Defines the complete token set for Vela (all keywords, operators, delimiters).
 // Stage2 improvement over stage1: direct struct construction, no runtime shims.
 
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
 // Pos represents a source position (line, column, byte offset).
 pub struct Pos {
     file: string
@@ -149,19 +152,19 @@ pub struct Token {
 // or Ident if it is not a keyword.
 // NOTE: velac1 compiles string == as pointer equality, so we must compare bytes.
 pub fn keyword_lookup(name: string) TokenKind {
-    const len = name.len()
+    const len = strlen(name)
     if len == 2 {
-        const c0 = name.byte_at(0)
-        const c1 = name.byte_at(1)
+        const c0 = byte_at(name, 0)
+        const c1 = byte_at(name, 1)
         if c0 == 102 and c1 == 110 { return TokenKind.KwFn }       // fn
         if c0 == 105 and c1 == 102 { return TokenKind.KwIf }       // if
         if c0 == 105 and c1 == 110 { return TokenKind.KwIn }       // in
         if c0 == 111 and c1 == 114 { return TokenKind.KwOr }       // or
     }
     if len == 3 {
-        const c0 = name.byte_at(0)
-        const c1 = name.byte_at(1)
-        const c2 = name.byte_at(2)
+        const c0 = byte_at(name, 0)
+        const c1 = byte_at(name, 1)
+        const c2 = byte_at(name, 2)
         if c0 == 118 and c1 == 97 and c2 == 114 { return TokenKind.KwVar }     // var
         if c0 == 112 and c1 == 117 and c2 == 98 { return TokenKind.KwPub }     // pub
         if c0 == 117 and c1 == 115 and c2 == 101 { return TokenKind.KwUse }    // use
@@ -171,10 +174,10 @@ pub fn keyword_lookup(name: string) TokenKind {
         if c0 == 102 and c1 == 111 and c2 == 114 { return TokenKind.KwFor }    // for
     }
     if len == 4 {
-        const c0 = name.byte_at(0)
-        const c1 = name.byte_at(1)
-        const c2 = name.byte_at(2)
-        const c3 = name.byte_at(3)
+        const c0 = byte_at(name, 0)
+        const c1 = byte_at(name, 1)
+        const c2 = byte_at(name, 2)
+        const c3 = byte_at(name, 3)
         if c0 == 101 and c1 == 108 and c2 == 115 and c3 == 101 { return TokenKind.KwElse }     // else
         if c0 == 101 and c1 == 110 and c2 == 117 and c3 == 109 { return TokenKind.KwEnum }     // enum
         if c0 == 116 and c1 == 114 and c2 == 117 and c3 == 101 { return TokenKind.KwTrue }     // true
@@ -185,11 +188,11 @@ pub fn keyword_lookup(name: string) TokenKind {
         if c0 == 118 and c1 == 111 and c2 == 105 and c3 == 100 { return TokenKind.Ident }      // void (not a keyword)
     }
     if len == 5 {
-        const c0 = name.byte_at(0)
-        const c1 = name.byte_at(1)
-        const c2 = name.byte_at(2)
-        const c3 = name.byte_at(3)
-        const c4 = name.byte_at(4)
+        const c0 = byte_at(name, 0)
+        const c1 = byte_at(name, 1)
+        const c2 = byte_at(name, 2)
+        const c3 = byte_at(name, 3)
+        const c4 = byte_at(name, 4)
         if c0 == 99 and c1 == 111 and c2 == 110 and c3 == 115 and c4 == 116 { return TokenKind.KwConst }   // const
         if c0 == 119 and c1 == 104 and c2 == 105 and c3 == 108 and c4 == 101 { return TokenKind.KwWhile }   // while
         if c0 == 98 and c1 == 114 and c2 == 101 and c3 == 97 and c4 == 107 { return TokenKind.KwBreak }     // break
@@ -200,39 +203,39 @@ pub fn keyword_lookup(name: string) TokenKind {
         if c0 == 100 and c1 == 101 and c2 == 102 and c3 == 101 and c4 == 114 { return TokenKind.KwDefer }   // defer
     }
     if len == 6 {
-        const c0 = name.byte_at(0)
-        const c1 = name.byte_at(1)
-        const c2 = name.byte_at(2)
-        const c3 = name.byte_at(3)
-        const c4 = name.byte_at(4)
-        const c5 = name.byte_at(5)
+        const c0 = byte_at(name, 0)
+        const c1 = byte_at(name, 1)
+        const c2 = byte_at(name, 2)
+        const c3 = byte_at(name, 3)
+        const c4 = byte_at(name, 4)
+        const c5 = byte_at(name, 5)
         if c0 == 114 and c1 == 101 and c2 == 116 and c3 == 117 and c4 == 114 and c5 == 110 { return TokenKind.KwReturn }    // return
         if c0 == 115 and c1 == 116 and c2 == 114 and c3 == 117 and c4 == 99 and c5 == 116 { return TokenKind.KwStruct }     // struct
     }
     if len == 8 {
-        const c0 = name.byte_at(0)
-        const c1 = name.byte_at(1)
-        const c2 = name.byte_at(2)
-        const c3 = name.byte_at(3)
-        const c4 = name.byte_at(4)
-        const c5 = name.byte_at(5)
-        const c6 = name.byte_at(6)
-        const c7 = name.byte_at(7)
+        const c0 = byte_at(name, 0)
+        const c1 = byte_at(name, 1)
+        const c2 = byte_at(name, 2)
+        const c3 = byte_at(name, 3)
+        const c4 = byte_at(name, 4)
+        const c5 = byte_at(name, 5)
+        const c6 = byte_at(name, 6)
+        const c7 = byte_at(name, 7)
         if c0 == 99 and c1 == 111 and c2 == 110 and c3 == 116 and c4 == 105 and c5 == 110 and c6 == 117 and c7 == 101 { return TokenKind.KwContinue }   // continue
         if c0 == 101 and c1 == 114 and c2 == 114 and c3 == 100 and c4 == 101 and c5 == 102 and c6 == 101 and c7 == 114 { return TokenKind.KwErrdefer }   // errdefer
     }
     if len == 9 {
-        const c0 = name.byte_at(0)
+        const c0 = byte_at(name, 0)
         // undefined
         if c0 == 117 {
-            const c1 = name.byte_at(1)
-            const c2 = name.byte_at(2)
-            const c3 = name.byte_at(3)
-            const c4 = name.byte_at(4)
-            const c5 = name.byte_at(5)
-            const c6 = name.byte_at(6)
-            const c7 = name.byte_at(7)
-            const c8 = name.byte_at(8)
+            const c1 = byte_at(name, 1)
+            const c2 = byte_at(name, 2)
+            const c3 = byte_at(name, 3)
+            const c4 = byte_at(name, 4)
+            const c5 = byte_at(name, 5)
+            const c6 = byte_at(name, 6)
+            const c7 = byte_at(name, 7)
+            const c8 = byte_at(name, 8)
             if c1 == 110 and c2 == 100 and c3 == 101 and c4 == 102 and c5 == 105 and c6 == 110 and c7 == 101 and c8 == 100 { return TokenKind.KwUndefined }
         }
     }

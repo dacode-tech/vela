@@ -67,8 +67,11 @@ fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
 fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMCountParams(fn_val: u64) u64
+fn LLVMCountBasicBlocks(fn_val: u64) u64
 
 // Integer compare predicates
 // P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
@@ -146,7 +149,7 @@ fn codegen_bool_lit(ctx: &CodegenCtx, e: &BoolLitExpr) u64 {
 
 fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
     // Create a global string constant.
-    const len = e.value.len()
+    const len = strlen(e.value)
     const str_const = LLVMConstStringInContext(ctx.llvm_ctx, e.value, len, 0)
     const arr_ty = LLVMArrayType2(ctx.ty_i8, len + 1)
     const global = LLVMAddGlobal(ctx.module, arr_ty, ".str")
@@ -330,6 +333,26 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     const qualified = vela_str_concat3(id_name, ".", fe_field)
                     const qfn = LLVMGetNamedFunction(ctx.module, qualified)
                     if qfn != 0 {
+                        // Cross-module enum constructor: Type.Variant(payload)
+                        // Enum ctors are 0-arg functions returning the tag.
+                        // Packing is done at call site: (payload << 8) | tag.
+                        // Detect: function has 0 params, call has args,
+                        // and field name starts with uppercase (PascalCase = variant).
+                        const q_params = LLVMCountParams(qfn)
+                        const q_args = List.len(e.args)
+                        if q_params == 0 and q_args > 0 {
+                            const first_ch = byte_at(fe_field, 0)
+                            if first_ch >= 65 and first_ch <= 90 {
+                                // PascalCase field → enum variant constructor
+                                const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                                var no_args = List<u64>.new()
+                                const tag_val = vela_build_call(ctx.builder, ctor_ty, qfn, no_args, "tag")
+                                const payload = codegen_expr(ctx, &e.args[0])
+                                const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                                const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
+                                return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                            }
+                        }
                         return codegen_call_with_fn(ctx, qfn, e)
                     }
 
@@ -357,11 +380,34 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         return codegen_method_call(ctx, amfn, id, e)
                     }
 
-                    // Heuristic: try known stdlib type for untyped vars
-                    const guessed = guess_receiver_type(ctx, fe_field, List.len(e.args))
-                    if str_eq(guessed, "") == false {
-                        const gmfn = resolve_guessed_method(ctx, guessed, fe_field, List.len(e.args) + 1)
-                        return codegen_method_call(ctx, gmfn, id, e)
+                    // Heuristic: try known stdlib type for untyped vars.
+                    // ONLY for lowercase receiver names (variables).
+                    // PascalCase names (Type.method) are always qualified static calls.
+                    const id_first = byte_at(id_name, 0)
+                    if id_first < 65 or id_first > 90 {
+                        const guessed = guess_receiver_type(ctx, fe_field, List.len(e.args))
+                        if str_eq(guessed, "") == false {
+                            const gmfn = resolve_guessed_method(ctx, guessed, fe_field, List.len(e.args) + 1)
+                            return codegen_method_call(ctx, gmfn, id, e)
+                        }
+                    }
+
+                    // Cross-module enum constructor: Type.Variant(payload)
+                    // PascalCase field = enum variant (methods are snake_case).
+                    // Auto-declare 0-arg ctor, call it for tag, pack payload at call site.
+                    const q_args = List.len(e.args)
+                    if q_args > 0 {
+                        const first_ch = byte_at(fe_field, 0)
+                        if first_ch >= 65 and first_ch <= 90 {
+                            const ctor_fn = auto_declare_fn(ctx, qualified, 0)
+                            const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                            var no_args = List<u64>.new()
+                            const tag_val = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "tag")
+                            const payload = codegen_expr(ctx, &e.args[0])
+                            const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                            const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
+                            return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                        }
                     }
 
                     // Auto-declare qualified function (cross-module)
@@ -688,6 +734,34 @@ fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
 }
 
 fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
+    // Special case: string{ ptr: p, len: n } → __vela_string_from_ptr_len(p, n)
+    // In velac1 ABI, strings are C string pointers (i64), not structs.
+    const sname = e.type_name
+    if str_eq(sname, "string") {
+        const inits = e.fields
+        const init_count = List.len(inits)
+        var ptr_val: u64 = 0
+        var len_val: u64 = 0
+        for si in 0..init_count {
+            const init_s = inits[si]
+            const fname = FieldInit.__field_get_name(init_s)
+            const fval_expr = FieldInit.__field_get_value(init_s)
+            const fval = codegen_expr(ctx, &fval_expr)
+            if str_eq(fname, "ptr") {
+                ptr_val = fval
+            }
+            if str_eq(fname, "len") {
+                len_val = fval
+            }
+        }
+        const sfn = get_or_declare_fn(ctx, "__vela_string_from_ptr_len", 2)
+        const sft = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        var sargs = List<u64>.new()
+        sargs.push(ptr_val)
+        sargs.push(len_val)
+        return vela_build_call(ctx.builder, sft, sfn, sargs, "strlit")
+    }
+
     // Look up struct field count
     const sname = e.type_name
     var field_count = ctx.lookup_struct_field_count(sname)
@@ -936,8 +1010,8 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
 fn parse_int_value(s: string) u64 {
     var result: u64 = 0
-    for i in 0..s.len() {
-        const c = s.byte_at(i)
+    for i in 0..strlen(s) {
+        const c = byte_at(s, i)
         if c >= 48 {
             if c <= 57 {
                 result = result * 10 + (c - 48)
