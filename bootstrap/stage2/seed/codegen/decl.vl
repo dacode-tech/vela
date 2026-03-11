@@ -112,6 +112,12 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         fn_name = "__vela_user_main"
     }
 
+    // Register function return type for type tracking
+    const fn_ret = ret_ty_name(d)
+    if str_eq(fn_ret, "") == false {
+        ctx.register_fn_ret_type(fn_name, fn_ret)
+    }
+
     // Check if function already exists (forward declaration)
     const existing = LLVMGetNamedFunction(ctx.module, fn_name)
     var fn_val = existing
@@ -411,11 +417,12 @@ test "linkage constants" {
 
 fn codegen_module_const(ctx: &mut CodegenCtx, d: &ModuleConst) void {
     const global = LLVMAddGlobal(ctx.module, ctx.ty_i64, d.name)
-    // P-LIVE-011: LINKAGE_EXTERNAL=0 inlined (module-level const compiles to 0)
     LLVMSetLinkage(global, 0)
     LLVMSetGlobalConstant(global, 1)
     const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
     LLVMSetInitializer(global, init)
+    // Register constant value directly (no load needed)
+    ctx.define_sym(d.name, init, false)
 }
 
 fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
@@ -423,4 +430,6 @@ fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
     LLVMSetLinkage(global, 0)
     const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
     LLVMSetInitializer(global, init)
+    // Register as needing load (mutable global)
+    ctx.define_sym(d.name, global, true)
 }

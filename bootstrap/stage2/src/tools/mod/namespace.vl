@@ -343,19 +343,19 @@ pub fn ns_suggest_similar(name: string, known: &List<string>, max_results: i64) 
 // -- Verification status helpers --
 
 pub fn ns_verify_status_name(status: i64) string {
-    if status == 0 { return "unverified" }
-    if status == 1 { return "pending" }
-    if status == 2 { return "dns_verified" }
-    if status == 3 { return "scm_verified" }
-    if status == 4 { return "org_verified" }
-    if status == 5 { return "frozen" }
+    if status == NS_STATUS_UNVERIFIED { return "unverified" }
+    if status == NS_STATUS_PENDING { return "pending" }
+    if status == NS_STATUS_DNS_VERIFIED { return "dns_verified" }
+    if status == NS_STATUS_SCM_VERIFIED { return "scm_verified" }
+    if status == NS_STATUS_ORG_VERIFIED { return "org_verified" }
+    if status == NS_STATUS_FROZEN { return "frozen" }
     return "unknown"
 }
 
 fn ns_claim_method_name(method: i64) string {
-    if method == 0 { return "dns" }
-    if method == 1 { return "scm" }
-    if method == 2 { return "org" }
+    if method == NS_CLAIM_DNS { return "dns" }
+    if method == NS_CLAIM_SCM { return "scm" }
+    if method == NS_CLAIM_ORG { return "org" }
     return "unknown"
 }
 

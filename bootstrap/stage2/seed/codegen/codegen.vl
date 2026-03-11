@@ -92,6 +92,10 @@ pub struct CodegenCtx {
     loop_break_bbs: List<u64>
     loop_cont_bbs: List<u64>
 
+    // Function return type registry (parallel lists)
+    fn_ret_names: List<string>
+    fn_ret_types: List<string>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -133,6 +137,8 @@ pub struct CodegenCtx {
             errors: 0,
             loop_break_bbs: List<u64>.new(),
             loop_cont_bbs: List<u64>.new(),
+            fn_ret_names: List<string>.new(),
+            fn_ret_types: List<string>.new(),
         }
     }
 
@@ -273,6 +279,24 @@ pub struct CodegenCtx {
             i = i - 1
             if str_eq(self.sym_names[i], name) {
                 return self.sym_types[i]
+            }
+        }
+        return ""
+    }
+
+    // Register a function's return type.
+    pub fn register_fn_ret_type(self: &mut CodegenCtx, name: string, ret_type: string) void {
+        self.fn_ret_names.push(name)
+        self.fn_ret_types.push(ret_type)
+    }
+
+    // Look up a function's return type. Returns "" if unknown.
+    pub fn lookup_fn_ret_type(self: &CodegenCtx, name: string) string {
+        var i = self.fn_ret_names.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.fn_ret_names[i], name) {
+                return self.fn_ret_types[i]
             }
         }
         return ""

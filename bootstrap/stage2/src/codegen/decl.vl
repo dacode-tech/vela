@@ -107,6 +107,12 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         fn_name = "__vela_user_main"
     }
 
+    // Register function return type for type tracking
+    const fn_ret = ret_ty_name(d)
+    if fn_ret != "" {
+        ctx.register_fn_ret_type(fn_name, fn_ret)
+    }
+
     // Check if function already exists (forward declaration)
     const existing = LLVMGetNamedFunction(ctx.module, fn_name)
     var fn_val = existing
@@ -404,6 +410,7 @@ fn codegen_module_const(ctx: &mut CodegenCtx, d: &ModuleConst) void {
     LLVMSetGlobalConstant(global, 1)
     const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
     LLVMSetInitializer(global, init)
+    ctx.define_sym(d.name, init, false)
 }
 
 fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
@@ -411,4 +418,5 @@ fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
     LLVMSetLinkage(global, 0)
     const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
     LLVMSetInitializer(global, init)
+    ctx.define_sym(d.name, global, true)
 }

@@ -8,7 +8,7 @@
 use ast {
     Stmt, Expr, Block,
     ExprStmt, ReturnStmt, AssignStmt,
-    VarDeclStmt, ConstDeclStmt, ForStmt, ForRange,
+    VarDeclStmt, ConstDeclStmt, ForStmt, ForRange, ForIter,
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
     StructLitExpr, FieldExpr, IdentExpr, CallExpr,
     TypeExpr, NamedTypeExpr, GenericTypeExpr,
@@ -108,7 +108,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     var type_name = ""
     match s.value {
         Option.Some(init_expr) => {
-            type_name = detect_struct_type(&init_expr)
+            type_name = detect_expr_type(ctx, &init_expr)
             const init_val = codegen_expr(ctx, &init_expr)
             if init_val != 0 {
                 LLVMBuildStore(ctx.builder, init_val, alloca)
@@ -144,7 +144,7 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     const val = codegen_expr(ctx, &s.value)
 
     // Track struct type from initializer or annotation
-    var type_name = detect_struct_type(&s.value)
+    var type_name = detect_expr_type(ctx, &s.value)
     if type_name == "" {
         type_name = extract_type_annotation(&s.type_expr)
     }
@@ -309,11 +309,10 @@ fn codegen_for(ctx: &mut CodegenCtx, s: &ForStmt) u64 {
         Option.None => {}
     }
 
-    // Handle iterator for: for item in collection { body } (stage2.1)
+    // Handle iterator for: for item in collection { body }
     match s.iter {
-        Option.Some(_) => {
-            // Not yet implemented — generate empty loop body to keep IR valid
-            return 0
+        Option.Some(iter) => {
+            return codegen_for_iter(ctx, &iter, &s.body)
         }
         Option.None => {}
     }
@@ -366,6 +365,97 @@ fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
 
     // After loop
     LLVMPositionBuilderAtEnd(b, end_bb)
+    return 0
+}
+
+fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
+    // for item in collection { body }
+    // Desugars to: for i in 0..collection.len() { item = collection[i]; body }
+    const fn_val = ctx.current_fn
+    const b = ctx.builder
+
+    // Evaluate collection expression once
+    const coll_val = codegen_expr(ctx, &iter.expr)
+
+    // Detect if collection is a string (check sym_type or expression)
+    var coll_is_str = false
+    match iter.expr {
+        Expr.StringLit(_) => { coll_is_str = true }
+        Expr.Ident(id) => {
+            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            if t == "string" { coll_is_str = true }
+        }
+        _ => {}
+    }
+
+    // Get collection length
+    var len_fn_name = "List.len"
+    if coll_is_str { len_fn_name = "strlen" }
+    const len_fn = stmt_get_or_declare_fn(ctx, len_fn_name, 1)
+    const len_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    var len_args = List<u64>.new()
+    len_args.push(coll_val)
+    const len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
+
+    // Index counter + loop variable (allocas before loop to avoid stack growth)
+    const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, "__iter_i")
+    const item_alloca = LLVMBuildAlloca(b, ctx.ty_i64, iter.name)
+    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    LLVMBuildStore(b, zero, i_alloca)
+
+    // Create blocks
+    const cond_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.cond")
+    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.body")
+    const inc_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.inc")
+    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.end")
+
+    ctx.push_loop(end_bb, inc_bb)
+    LLVMBuildBr(b, cond_bb)
+
+    // Condition: i < len
+    LLVMPositionBuilderAtEnd(b, cond_bb)
+    const i_val = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i")
+    const cmp = LLVMBuildICmp(b, 40, i_val, len_val, "cmp")
+    LLVMBuildCondBr(b, cmp, body_bb, end_bb)
+
+    // Body: item = collection[i]
+    LLVMPositionBuilderAtEnd(b, body_bb)
+    ctx.push_scope()
+
+    const i_cur = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.cur")
+    var idx_fn_name = "List.__index"
+    if coll_is_str { idx_fn_name = "byte_at" }
+    const idx_fn = stmt_get_or_declare_fn(ctx, idx_fn_name, 2)
+    const idx_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    var idx_args = List<u64>.new()
+    idx_args.push(coll_val)
+    idx_args.push(i_cur)
+    const elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
+
+    // Bind loop variable (alloca hoisted before loop)
+    LLVMBuildStore(b, elem_val, item_alloca)
+    ctx.define_sym(iter.name, item_alloca, true)
+
+    const _body_val = codegen_block(ctx, body)
+    ctx.pop_scope()
+
+    // Only add back-edge if block not already terminated
+    const cur_bb = LLVMGetInsertBlock(b)
+    if LLVMGetBasicBlockTerminator(cur_bb) == 0 {
+        LLVMBuildBr(b, inc_bb)
+    }
+
+    // Increment: i = i + 1
+    LLVMPositionBuilderAtEnd(b, inc_bb)
+    const i_inc = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.inc")
+    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const i_next = LLVMBuildAdd(b, i_inc, one, "i.next")
+    LLVMBuildStore(b, i_next, i_alloca)
+    LLVMBuildBr(b, cond_bb)
+
+    // After loop
+    LLVMPositionBuilderAtEnd(b, end_bb)
+    ctx.pop_loop()
     return 0
 }
 
@@ -466,6 +556,43 @@ fn detect_struct_type(expr: &Expr) string {
             return detect_type_from_callee(&func)
         }
         _ => { return "" }
+    }
+    return ""
+}
+
+// Context-aware type detection: tries detect_struct_type first, then
+// checks function return type registry for plain function calls.
+fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
+    const st = detect_struct_type(expr)
+    if st != "" { return st }
+    // For Call expressions, try looking up the called function's return type
+    match expr {
+        Expr.Call(ce) => {
+            const callee = CallExpr.__field_get_func(ce)
+            match callee {
+                Expr.Ident(id) => {
+                    return ctx.lookup_fn_ret_type(IdentExpr.__field_get_name(id))
+                }
+                Expr.Field(fe) => {
+                    // Type.method() — try mangled name
+                    const field_name = FieldExpr.__field_get_field(fe)
+                    const x = FieldExpr.__field_get_x(fe)
+                    match x {
+                        Expr.Ident(xid) => {
+                            const obj_name = IdentExpr.__field_get_name(xid)
+                            const obj_type = ctx.lookup_sym_type(obj_name)
+                            if obj_type != "" {
+                                const mangled = vela_str_concat3(obj_type, ".", field_name)
+                                return ctx.lookup_fn_ret_type(mangled)
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
     }
     return ""
 }

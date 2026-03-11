@@ -178,6 +178,7 @@ _VELAC2_TESTS = [
     "t319_raw_string",
     "t320_module_const",
     "t321_selfcompile",
+    "t322_for_iter",
 ]
 
 [vela_test(

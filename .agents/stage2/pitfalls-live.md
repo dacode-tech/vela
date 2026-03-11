@@ -157,19 +157,17 @@ Entry format:
 ### P-LIVE-011: Module-level `const` with large i64 values compiles to 0
 - **Scope**: velac1-compiled code only
 - **Discovered**: m9-hash, 2026-03-10
+- **RESOLVED**: S2.3 fix-const — `codegen_module_const` now registers values in symbol table via `define_sym(name, init, false)`
 - **Symptom**: Module-level `const MY_VAL: i64 = 1099511628211` compiles to `store i64 0` in IR. Hash functions produce identical output for all inputs.
-- **Root cause**: velac1 does not properly handle module-level `const` declarations for large integer values. The value is lost during compilation and replaced with 0. Local `const` inside functions works correctly even with large values.
-- **Workaround**: Inline all large numeric constants directly in function bodies. Use `var h: i64 = 0 - 3750763034362895579` instead of referencing a module-level constant. Small values (e.g., 5381) also fail at module level -- inline ALL numeric constants.
-- **Obsoleted by**: stage2 proper const evaluation (M2 checker)
+- **Root cause**: `codegen_module_const` created LLVM globals with correct values but never called `ctx.define_sym()` — so `codegen_ident` → `lookup_sym` returned 0.
 - **Source**: struggle (2 debug cycles)
 
 ### P-LIVE-012: `for x in ref` and `for x in ref.field` produce zero iterations
 - **Scope**: velac1-compiled code only
 - **Discovered**: m10-self-compile, 2026-03-11
+- **RESOLVED**: S2.3 fix-for-iter — implemented `codegen_for_iter()` that desugars to index loop (0..len with byte_at/List.__index)
 - **Symptom**: `for decl in decls` where `decls: &List<Decl>` iterates zero times. Codegen produces no output.
-- **Root cause**: velac1's for-in loop codegen doesn't correctly handle iteration over reference types or reference field accesses. The iterator setup produces a zero-length range.
-- **Workaround**: Use indexed loops with local copies: `const n = List.len(list)` / `for i in 0..n { const item = list[i] ... }`. Always copy ref.field to a local before indexing.
-- **Obsoleted by**: stage2 proper for-in codegen (M1 parser + M4 codegen)
+- **Root cause**: for-in codegen was a stub that returned 0 (no iteration). Now properly evaluates collection, gets length, loops with indexing.
 - **Source**: struggle (6+ debug cycles)
 
 ### P-LIVE-013: Struct field reads lose type info; `.len()` calls strlen, field access is no-op
