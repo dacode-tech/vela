@@ -241,6 +241,14 @@
 #### D7: Migration cleanup
 - [x] `m8-bzl-deprecate-sh` — Stage2 build.sh deprecated; run_stage2_tests.sh uses Bazel artifacts `[gpt-5.4]`
 
+#### D8: Stage1 build.sh deprecation
+- [x] `m8-bzl-retry` — Retry logic (max_retries attr) with IR validation in Bazel compile rules `[opus]`
+- [x] `m8-bzl-fallback` — Stage0 fallback compiler attr for bootstrap recovery `[opus]`
+- [x] `m8-bzl-health-probe` — vela_health_probe_test rule validates compiler output `[opus]`
+- [x] `m8-bzl-func-types` — gen_func_types rule + wired to velac0 via --func-types `[opus]`
+- [x] `m8-bzl-seed-ir-doc` — Seed IR documented as Bazel action cache (no custom rule) `[opus]`
+- [x] `m8-bzl-deprecate-s1-sh` — Stage1 build.sh deprecated with VELA_ALLOW_LEGACY_BUILD guard `[opus]`
+
 ### Gate
 - [x] `m8-gate-tools` — All tools functional; `vela fmt/lint/mod/test/audit/bind` work
 - [x] `m8-gate-bazel` — Full bootstrap chain builds via Bazel; all tests pass; reproducible outputs verified
