@@ -300,7 +300,12 @@ pub fn pre_register_enum(ctx: &mut CodegenCtx, d: &EnumDecl) void {
     const n = List.len(variants)
     for i in 0..n {
         const vname = VariantDecl.__field_get_name(variants[i])
-        ctx.register_enum_tag(d.name, vname, i)
+        const vtypes = VariantDecl.__field_get_types(variants[i])
+        var payload_type = ""
+        if List.len(vtypes) > 0 {
+            payload_type = resolve_param_type_name(&vtypes[0])
+        }
+        ctx.register_enum_tag(d.name, vname, i, payload_type)
     }
 }
 
@@ -312,7 +317,12 @@ fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
     for i in 0..n {
         // P-LIVE-013: use explicit field getter on indexed value
         const vname = VariantDecl.__field_get_name(variants[i])
-        ctx.register_enum_tag(d.name, vname, i)
+        const vtypes = VariantDecl.__field_get_types(variants[i])
+        var payload_type = ""
+        if List.len(vtypes) > 0 {
+            payload_type = resolve_param_type_name(&vtypes[0])
+        }
+        ctx.register_enum_tag(d.name, vname, i, payload_type)
     }
 
     // Generate constructor functions for each variant: @EnumName.Variant() → i64

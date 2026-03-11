@@ -716,8 +716,25 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
         }
         _ => {}
     }
-    // General field access: codegen object (fallback for unknown types)
+    // General field access: codegen object, then search for field getter
     const obj = codegen_expr(ctx, &e.x)
+    // Try to find a struct type with this field by scanning the struct registry
+    const field_name = e.field
+    var si = ctx.struct_field_names.len()
+    for si > 0 {
+        si = si - 1
+        if str_eq(ctx.struct_field_names[si], field_name) {
+            const st = ctx.struct_type_names[si]
+            const getter = vela_str_concat3(st, ".__field_get_", field_name)
+            const gfn = LLVMGetNamedFunction(ctx.module, getter)
+            if gfn != 0 {
+                var gargs = List<u64>.new()
+                gargs.push(obj)
+                const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
+            }
+        }
+    }
     return obj
 }
 
@@ -860,6 +877,8 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             var arm_tag_val: u64 = 0 - 1
             var has_payload = false
             var payload_name = ""
+            var pat_enum_type = ""
+            var pat_variant_name = ""
 
             match pat {
                 Expr.Ident(id) => {
@@ -876,6 +895,8 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                                 Expr.Ident(tid) => {
                                     const tname = IdentExpr.__field_get_name(tid)
                                     arm_tag_val = ctx.lookup_enum_tag(tname, vname)
+                                    pat_enum_type = tname
+                                    pat_variant_name = vname
                                 }
                                 _ => {}
                             }
@@ -973,7 +994,9 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             if has_payload {
                 const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
                 const payload = LLVMBuildAShr(b, subject, eight, "payload")
-                ctx.define_sym(payload_name, payload, false)
+                // Register payload with its type from enum variant declaration
+                var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
+                ctx.define_sym_typed(payload_name, payload, false, pt)
             }
 
             const body_val = codegen_expr(ctx, &arm_body)

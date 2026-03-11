@@ -73,6 +73,7 @@ pub struct CodegenCtx {
     enum_type_names: List<string>
     enum_variant_names: List<string>
     enum_tag_values: List<u64>
+    enum_payload_types: List<string>
 
     // Struct field registry (parallel lists -- velac1 W-002)
     struct_type_names: List<string>
@@ -122,6 +123,7 @@ pub struct CodegenCtx {
             enum_type_names: List<string>.new(),
             enum_variant_names: List<string>.new(),
             enum_tag_values: List<u64>.new(),
+            enum_payload_types: List<string>.new(),
             struct_type_names: List<string>.new(),
             struct_field_names: List<string>.new(),
             struct_field_indices: List<u64>.new(),
@@ -322,11 +324,22 @@ pub struct CodegenCtx {
         self.errors = self.errors + 1
     }
 
-    // Register an enum variant tag.
-    pub fn register_enum_tag(self: &mut CodegenCtx, type_name: string, variant_name: string, tag: u64) void {
+    // Register an enum variant tag with optional payload type.
+    pub fn register_enum_tag(self: &mut CodegenCtx, type_name: string, variant_name: string, tag: u64, payload_type: string) void {
         self.enum_type_names.push(type_name)
         self.enum_variant_names.push(variant_name)
         self.enum_tag_values.push(tag)
+        self.enum_payload_types.push(payload_type)
+    }
+
+    // Register enum payload type only (4-arg variant for cross-module calls).
+    // Uses tag 0-1 (not found sentinel) so lookup_enum_tag still falls
+    // through to the runtime constructor call path.
+    pub fn register_enum_payload(self: &mut CodegenCtx, type_name: string, variant_name: string, payload_type: string) void {
+        self.enum_type_names.push(type_name)
+        self.enum_variant_names.push(variant_name)
+        self.enum_tag_values.push(0 - 1)
+        self.enum_payload_types.push(payload_type)
     }
 
     // Look up an enum variant tag. Returns -1 (max u64) if not found.
@@ -341,6 +354,20 @@ pub struct CodegenCtx {
             }
         }
         return 0 - 1
+    }
+
+    // Look up the payload type for an enum variant.
+    pub fn lookup_enum_payload_type(self: &CodegenCtx, type_name: string, variant_name: string) string {
+        var i = self.enum_payload_types.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.enum_type_names[i], type_name) {
+                if str_eq(self.enum_variant_names[i], variant_name) {
+                    return self.enum_payload_types[i]
+                }
+            }
+        }
+        return ""
     }
 
     // ============================================================

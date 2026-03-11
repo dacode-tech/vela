@@ -94,11 +94,13 @@ pub struct Parser {
     }
 
     fn expect_pos(self: &mut Parser, kind: TokenKind) Pos {
-        return self.expect(kind).pos
+        const tok: Token = self.expect(kind)
+        return tok.pos
     }
 
     fn expect_lexeme(self: &mut Parser, kind: TokenKind) string {
-        return self.expect(kind).lexeme
+        const tok: Token = self.expect(kind)
+        return tok.lexeme
     }
 
     fn skip_newlines(self: &mut Parser) void {

@@ -4,6 +4,7 @@
 
 use parser { Parser }
 use codegen { CodegenCtx, codegen_decls }
+use enum_registry { register_all_enum_types }
 use ast { Decl, File }
 
 // External runtime/libc declarations
@@ -95,6 +96,7 @@ fn main() void {
     eprintln("velac2: [2/2] generating IR...")
     const file = File{ filename: path, decls: decls }
     var ctx = CodegenCtx.new(path, "arm64-apple-macosx14.0.0")
+    register_all_enum_types(&mut ctx)
     codegen_decls(&mut ctx, &decls)
 
     // Print generated IR to stdout
