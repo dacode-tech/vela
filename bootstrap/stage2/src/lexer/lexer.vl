@@ -31,31 +31,31 @@ pub struct Lexer {
     }
 
     fn advance(self: &mut Lexer) void {
-        if self.read_pos >= self.source.len() {
+        if self.read_pos >= strlen(self.source) {
             self.ch = -1
-            self.pos = self.source.len()
+            self.pos = strlen(self.source)
             self.col += 1
             return
         }
-        self.ch = self.source.byte_at(self.read_pos)
+        self.ch = byte_at(self.source, self.read_pos)
         self.pos = self.read_pos
         self.read_pos += 1
         self.col += 1
     }
 
     fn peek(self: &Lexer) i32 {
-        if self.read_pos >= self.source.len() {
+        if self.read_pos >= strlen(self.source) {
             return -1
         }
-        return self.source.byte_at(self.read_pos)
+        return byte_at(self.source, self.read_pos)
     }
 
     fn peek2(self: &Lexer) i32 {
         const p = self.read_pos + 1
-        if p >= self.source.len() {
+        if p >= strlen(self.source) {
             return -1
         }
-        return self.source.byte_at(p)
+        return byte_at(self.source, p)
     }
 
     fn cur_pos(self: &Lexer) Pos {
@@ -71,7 +71,7 @@ pub struct Lexer {
         for true {
             const t = self.next_token()
             tokens.push(t)
-            if t.kind == TokenKind.EOF {
+            if Token.__field_get_kind(t) == TokenKind.EOF {
                 break
             }
         }
@@ -327,7 +327,8 @@ pub struct Lexer {
             tok = self.scan_number(pos)
         } else if is_ident_start(self.ch) {
             tok = self.scan_ident(pos)
-            if tok.lexeme.len() == 1 and tok.lexeme.byte_at(0) == 114 and self.ch == 34 {
+            const lex = Token.__field_get_lexeme(tok)
+            if strlen(lex) == 1 and byte_at(lex, 0) == 114 and self.ch == 34 {
                 tok = self.scan_raw_string(pos)
             }
         } else {
@@ -335,7 +336,7 @@ pub struct Lexer {
             self.advance()
         }
 
-        self.prev_ends = ends_stmt(tok.kind)
+        self.prev_ends = ends_stmt(Token.__field_get_kind(tok))
         return tok
     }
 

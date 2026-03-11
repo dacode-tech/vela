@@ -45,11 +45,11 @@ pub struct Parser {
     }
 
     fn cur_kind(self: &Parser) TokenKind {
-        return self.cur().kind
+        return Token.__field_get_kind(self.cur())
     }
 
     fn cur_pos(self: &Parser) Pos {
-        return self.cur().pos
+        return Token.__field_get_pos(self.cur())
     }
 
     fn peek(self: &Parser) Token {
@@ -74,11 +74,11 @@ pub struct Parser {
     }
 
     fn advance_pos(self: &mut Parser) Pos {
-        return self.advance().pos
+        return Token.__field_get_pos(self.advance())
     }
 
     fn advance_lexeme(self: &mut Parser) string {
-        return self.advance().lexeme
+        return Token.__field_get_lexeme(self.advance())
     }
 
     fn check(self: &Parser, kind: TokenKind) bool {
@@ -149,7 +149,7 @@ pub struct Parser {
     }
 
     fn peek_kind(self: &Parser) TokenKind {
-        return self.peek().kind
+        return Token.__field_get_kind(self.peek())
     }
 
     fn parse_type_params(self: &mut Parser) List<TypeParam> {

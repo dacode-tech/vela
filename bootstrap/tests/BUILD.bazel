@@ -185,6 +185,7 @@ _VELAC2_TESTS = [
     size = "small",
     src = "velac2/" + t + ".vl",
     compiler = "//bootstrap/stage2:velac2",
+    runtime = ["//bootstrap/stage2:s2rt_test_entry"],
 ) for t in _VELAC2_TESTS]
 
 test_suite(

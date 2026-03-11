@@ -21,8 +21,8 @@ entry:
   %n = trunc i64 %count to i32
   %va = trunc i64 %vararg to i32
 
-  ; Allocate stack array for params (max 32)
-  %arr = alloca ptr, i32 32
+  ; Allocate stack array for params (max 64)
+  %arr = alloca ptr, i32 64
   br label %loop
 
 loop:
@@ -115,7 +115,7 @@ entry:
   %c = inttoptr i64 %ctx to ptr
   %ty = call ptr @LLVMInt64TypeInContext(ptr %c)
   %n = trunc i64 %count to i32
-  %arr = alloca ptr, i32 32
+  %arr = alloca ptr, i32 64
   br label %loop
 
 loop:

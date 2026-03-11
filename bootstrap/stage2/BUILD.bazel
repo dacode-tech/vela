@@ -119,6 +119,14 @@ _STAGE2_RUNTIME_MODULES = _STAGE1_RUNTIME_MODULES
     "llvm_shims.ll",
 ]]
 
+# Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
+llc_object(
+    name = "s2rt_test_entry",
+    src = "runtime/test_entry.ll",
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 filegroup(
     name = "stage2_runtime_objs",
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
@@ -170,4 +178,22 @@ vela_archive(
     name = "selfcompile_check",
     srcs = [":selfcompile_injected"],
     tags = ["manual"],
+)
+
+# ============================================================
+# velac2_self: fully self-hosted compiler binary
+# velac2 compiles its own sources → link with LLVM → working binary
+# This proves full self-hosting: the compiler can build itself.
+# LLVM is external, not circular — same libs as production velac2.
+# ============================================================
+
+vela_ll_binary(
+    name = "velac2_self",
+    srcs = [":selfcompile_injected"],
+    linker_flags = [
+        "-lc",
+    ],
+    llvm_libs = ["core", "target", "analysis"],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
 )

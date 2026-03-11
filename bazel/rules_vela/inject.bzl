@@ -240,6 +240,46 @@ while IFS=$'\\t' read -r input output; do
         ' "$output" > "${output}.tmp" && mv "${output}.tmp" "$output"
     fi
 done < "$COMPILED_MAP"
+
+# ── Phase 3.6: Privatize string constants & dedup global constants ──
+# String constants (@.str, @.str.1, ...) are always module-local: make them private.
+# Named global constants (e.g. @OPT_NONE) duplicated across modules: linkonce_odr.
+
+SEEN_GLOBALS="${MANIFEST}.seen_globals"
+> "$SEEN_GLOBALS"
+
+while IFS=$'\\t' read -r input output; do
+    # Phase 3.6a: Make @.str* constants private
+    if grep -qE '^@[.]str' "$output" 2>/dev/null; then
+        sed -E 's/^(@[.]str[0-9.]*) = constant /\\1 = private unnamed_addr constant /' "$output" > "${output}.tmp" && mv "${output}.tmp" "$output"
+    fi
+
+    # Phase 3.6b: Dedup named global constants across compiled files
+    grep -E '^@[A-Z_][A-Z_0-9]* = constant ' "$output" 2>/dev/null | grep -oE '^@[A-Z_][A-Z_0-9]*' | sort -u > "${MANIFEST}.cur_globals" || true
+
+    if [ -s "${MANIFEST}.cur_globals" ] && [ -s "$SEEN_GLOBALS" ]; then
+        DUP_GLOBALS=$(comm -12 "$SEEN_GLOBALS" "${MANIFEST}.cur_globals" 2>/dev/null || true)
+        if [ -n "$DUP_GLOBALS" ]; then
+            echo "$DUP_GLOBALS" > "${MANIFEST}.dup_globals"
+            awk -v dupefile="${MANIFEST}.dup_globals" '
+            BEGIN {
+                while ((getline sym < dupefile) > 0) dupes[sym] = 1
+            }
+            /^@[A-Z_][A-Z_0-9]* = constant / {
+                if (match($0, /^@[A-Z_][A-Z_0-9]*/)) {
+                    sym = substr($0, RSTART, RLENGTH)
+                    if (sym in dupes) sub(/ = constant /, " = linkonce_odr constant ")
+                }
+            }
+            { print }
+            ' "$output" > "${output}.tmp" && mv "${output}.tmp" "$output"
+        fi
+    fi
+
+    if [ -s "${MANIFEST}.cur_globals" ]; then
+        sort -u "$SEEN_GLOBALS" "${MANIFEST}.cur_globals" > "${SEEN_GLOBALS}.tmp" && mv "${SEEN_GLOBALS}.tmp" "$SEEN_GLOBALS"
+    fi
+done < "$COMPILED_MAP"
 """
 
 vela_inject_declarations = rule(

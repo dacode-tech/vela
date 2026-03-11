@@ -94,9 +94,9 @@ impl Parser {
             return TypeExpr.Named(NamedTypeExpr{ name: "<error>", pos: name_pos })
         }
 
-        const name = self.cur().lexeme
+        const name = Token.__field_get_lexeme(self.cur())
         // Check for '_' (underscore = 95 ASCII) → type inference
-        if name.len() == 1 and name.byte_at(0) == 95 {
+        if strlen(name) == 1 and byte_at(name, 0) == 95 {
             self.advance()
             return TypeExpr.Infer
         }

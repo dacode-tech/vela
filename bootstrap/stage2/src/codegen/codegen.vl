@@ -87,6 +87,10 @@ pub struct CodegenCtx {
     // Error count
     errors: u64
 
+    // Loop context stack (parallel lists for break/continue targets)
+    loop_break_bbs: List<u64>
+    loop_cont_bbs: List<u64>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -125,6 +129,8 @@ pub struct CodegenCtx {
             struct_count_values: List<u64>.new(),
             current_impl_type: "",
             errors: 0,
+            loop_break_bbs: List<u64>.new(),
+            loop_cont_bbs: List<u64>.new(),
         }
     }
 
@@ -184,6 +190,35 @@ pub struct CodegenCtx {
             }
         }
         self.scope_depth = self.scope_depth - 1
+    }
+
+    // Push a loop context (break/continue targets) onto the stack.
+    pub fn push_loop(self: &mut CodegenCtx, break_bb: u64, cont_bb: u64) void {
+        self.loop_break_bbs.push(break_bb)
+        self.loop_cont_bbs.push(cont_bb)
+    }
+
+    // Pop the current loop context.
+    pub fn pop_loop(self: &mut CodegenCtx) void {
+        const n = self.loop_break_bbs.len()
+        if n > 0 {
+            self.loop_break_bbs = list_remove_at_u64(self.loop_break_bbs, n - 1)
+            self.loop_cont_bbs = list_remove_at_u64(self.loop_cont_bbs, n - 1)
+        }
+    }
+
+    // Get the current loop's break target block.
+    pub fn loop_break_bb(self: &CodegenCtx) u64 {
+        const n = self.loop_break_bbs.len()
+        if n == 0 { return 0 }
+        return self.loop_break_bbs[n - 1]
+    }
+
+    // Get the current loop's continue target block.
+    pub fn loop_cont_bb(self: &CodegenCtx) u64 {
+        const n = self.loop_cont_bbs.len()
+        if n == 0 { return 0 }
+        return self.loop_cont_bbs[n - 1]
     }
 
     // Define a symbol in current scope. is_alloca=true for var bindings.
@@ -358,10 +393,17 @@ pub struct CodegenCtx {
 // Caller is responsible for calling ctx.dispose() when done.
 pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     var ctx = CodegenCtx.new(file.filename, triple)
-    // P-LIVE-012: copy list local to avoid ref-chain access issues
     const decls = file.decls
-    // P-LIVE-013: struct field reads lose List type; .len() would call strlen
     const n = List.len(decls)
+    // Pass 1: pre-register all enum tags so forward references resolve.
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.Enum(d) => { pre_register_enum(&mut ctx, &d) }
+            _ => {}
+        }
+    }
+    // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
         codegen_decl(&mut ctx, &decl)
@@ -373,6 +415,15 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
 pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     // Use indexed loop: velac1 'for x in ref' doesn't iterate correctly (P-LIVE-012)
     const n = decls.len()
+    // Pass 1: pre-register all enum tags so forward references resolve.
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.Enum(d) => { pre_register_enum(ctx, &d) }
+            _ => {}
+        }
+    }
+    // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
         codegen_decl(ctx, &decl)
