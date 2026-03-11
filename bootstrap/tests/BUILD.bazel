@@ -10,6 +10,7 @@
 #   bazel test //bootstrap/tests:stage1_all       # stage1 only
 #   bazel test //bootstrap/tests:t001_int_arith   # single test
 
+load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test")
 load("//bazel/rules_vela:test.bzl", "vela_test")
 load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
@@ -50,6 +51,24 @@ test_suite(
 )
 
 # ============================================================
+# Stage0 dual-compiler tests (same tests compiled by velac0)
+# Mirrors run_tests.sh behavior: stage0 tests run with both compilers
+# ============================================================
+
+[vela_test(
+    name = t + "_velac0",
+    size = "small",
+    src = "stage0/" + t + ".vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+    runtime = ["//bootstrap/stage1:runtime_objs"],
+) for t in _STAGE0_TESTS]
+
+test_suite(
+    name = "stage0_velac0_all",
+    tests = [":" + t + "_velac0" for t in _STAGE0_TESTS],
+)
+
+# ============================================================
 # Stage1 tests (advanced features — compiled by velac1)
 # ============================================================
 
@@ -85,7 +104,7 @@ test_suite(
 
 test_suite(
     name = "all_stage01",
-    tests = [":stage0_all", ":stage1_all"],
+    tests = [":stage0_all", ":stage0_velac0_all", ":stage1_all"],
 )
 
 # ============================================================
@@ -179,7 +198,7 @@ test_suite(
 
 test_suite(
     name = "all",
-    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all"],
+    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all", ":bootstrap_chain"],
 )
 
 # ============================================================
@@ -225,6 +244,23 @@ test_suite(
         ":repro_velac1_complex",
         ":repro_velac2_basic",
         ":repro_velac2_struct",
+    ],
+)
+
+# ============================================================
+# Bootstrap chain test — validate full pipeline works e2e
+# velac0 → velac1 → velac1_self → velac2 all produce valid IR
+# ============================================================
+
+vela_bootstrap_chain_test(
+    name = "bootstrap_chain",
+    size = "small",
+    src = "stage0/t001_int_arith.vl",
+    compilers = [
+        "//bootstrap/stage0/cmd/velac0",
+        "//bootstrap/stage1:velac1",
+        "//bootstrap/stage1:velac1_self",
+        "//bootstrap/stage2:velac2",
     ],
 )
 

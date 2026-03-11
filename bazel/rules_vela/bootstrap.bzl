@@ -135,3 +135,92 @@ gen_func_types = rule(
         ),
     },
 )
+
+# ============================================================
+# vela_bootstrap_chain_test: validate the full bootstrap pipeline
+#
+# Verifies: velac0 → velac1 → velac1_self → velac2 all produce
+# working compilers by compiling a probe file through each stage.
+# ============================================================
+
+def _vela_bootstrap_chain_impl(ctx):
+    src = ctx.file.src
+
+    # Build action: compile the probe file with each compiler
+    probe_outputs = []
+    for compiler in ctx.files.compilers:
+        name = compiler.basename
+        probe_ll = ctx.actions.declare_file(ctx.attr.name + "_" + name + ".ll")
+        ctx.actions.run_shell(
+            command = "{compiler} {src} > {out} 2>/dev/null || true".format(
+                compiler = compiler.path,
+                src = src.path,
+                out = probe_ll.path,
+            ),
+            inputs = [src, compiler],
+            outputs = [probe_ll],
+            mnemonic = "BootstrapChainProbe",
+            progress_message = "Chain probe: %s" % name,
+        )
+        probe_outputs.append((name, probe_ll))
+
+    # Generate test runner
+    runner = ctx.actions.declare_file(ctx.attr.name + "_runner.sh")
+    checks = []
+    for name, probe_ll in probe_outputs:
+        checks.append("""\
+echo "--- {name} ---"
+if [ ! -s "{path}" ]; then
+    echo "FAIL: {name} produced empty output"
+    FAILS=$((FAILS + 1))
+elif ! grep -q '^define ' "{path}" 2>/dev/null; then
+    echo "FAIL: {name} produced no LLVM define statements"
+    FAILS=$((FAILS + 1))
+else
+    DEFS=$(grep -c '^define ' "{path}" 2>/dev/null || echo "0")
+    echo "PASS: {name} ($DEFS functions)"
+fi""".format(name = name, path = probe_ll.short_path))
+
+    ctx.actions.write(
+        output = runner,
+        content = """\
+#!/bin/bash
+set -euo pipefail
+echo "=== Vela Bootstrap Chain Test ==="
+FAILS=0
+{checks}
+echo ""
+if [ $FAILS -gt 0 ]; then
+    echo "FAIL: $FAILS compiler(s) failed"
+    exit 1
+fi
+echo "PASS: all {count} compilers in the bootstrap chain produce valid IR"
+""".format(
+            checks = "\n".join(checks),
+            count = len(probe_outputs),
+        ),
+        is_executable = True,
+    )
+
+    return [DefaultInfo(
+        executable = runner,
+        runfiles = ctx.runfiles(files = [p[1] for p in probe_outputs]),
+    )]
+
+vela_bootstrap_chain_test = rule(
+    implementation = _vela_bootstrap_chain_impl,
+    attrs = {
+        "src": attr.label(
+            mandatory = True,
+            allow_single_file = [".vl"],
+            doc = "Probe source file to compile with each compiler",
+        ),
+        "compilers": attr.label_list(
+            mandatory = True,
+            allow_files = True,
+            cfg = "exec",
+            doc = "Ordered list of compilers in the bootstrap chain",
+        ),
+    },
+    test = True,
+)

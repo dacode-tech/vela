@@ -31,6 +31,46 @@ handle escalation, and ensure milestone gates are met.
 
 ---
 
+## Build & Test Commands
+
+All builds and tests use **Bazel exclusively**. Shell scripts (`build.sh`, `run_tests.sh`) are deprecated.
+
+```bash
+# Build compilers
+bazel build //bootstrap/stage1:velac1          # primary compiler
+bazel build //bootstrap/stage1:velac1_self     # self-hosted compiler
+bazel build //bootstrap/stage2:velac2          # stage2 compiler
+
+# Run tests
+bazel test //bootstrap/...                     # all 95+ tests
+bazel test //bootstrap/tests:stage0_all        # stage0 (velac1)
+bazel test //bootstrap/tests:stage0_velac0_all # stage0 (velac0)
+bazel test //bootstrap/tests:stage1_all        # stage1
+bazel test //bootstrap/tests:stage2_all        # stage2
+bazel test //bootstrap/tests:velac2_all        # velac2 codegen
+bazel test //bootstrap/tests:bootstrap_chain   # full chain e2e
+bazel test //bootstrap/tests:repro_all         # reproducibility
+bazel test //bootstrap/stage1:velac1_health    # health probe
+```
+
+### Structured Output (BEP)
+
+For machine-parseable test results, use Bazel's Build Event Protocol:
+
+```bash
+# JSON output — one event per line, parseable with jq/python
+bazel test //bootstrap/... --build_event_json_file=tmp/bep.json
+
+# Extract test results:
+# jq 'select(.id.testResult) | {label: .id.testResult.label, status: .testResult.status}' tmp/bep.json
+```
+
+BEP events include: test label, pass/fail status, duration, log file URIs, and
+XML test reports. Use `--build_event_json_file` when parsing results in scripts
+or CI pipelines. Always write BEP to `tmp/` (gitignored).
+
+---
+
 ## Execution Loop
 
 For each milestone (M1–M10):

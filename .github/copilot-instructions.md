@@ -172,17 +172,14 @@ The `</dev/null` prevents stdin blocking. The `| cat` disables lldb's pager.
 Always verify after codegen changes — the self-hosted binary can behave differently from the stage0-built one:
 
 ```bash
-export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
-cd /Users/mouse/RPM/vela/bootstrap/stage1
+# Stage 1: velac0 (Go) → velac1
+bazel build //bootstrap/stage1:velac1
 
-# Stage 1: velac0 (Go) → velac1A
-bash build.sh
+# Stage 2: velac1 → velac1_self (self-host with retry + fallback)
+bazel build //bootstrap/stage1:velac1_self
 
-# Stage 2: velac1A → velac1B (self-host)
-VELA_BOOTSTRAP_STAGE=stage1 VELA_STAGE1_FREEZE_CODEGEN=0 bash build.sh
-
-# Run test suite (tests both compilers)
-cd ../tests && ./run_tests.sh
+# Run full test suite (95+ tests: stage0 dual-compiler, stage1, stage2, velac2, chain, repro)
+bazel test //bootstrap/...
 ```
 
 **Why two stages matter**: velac0 generates `ptr`-typed IR, velac1 generates `i64`-typed IR. These compile to different binary layouts. Code that works in the velac0-built binary may crash in the self-hosted binary if it depends on memory layout (e.g., reading beyond allocation boundaries). A passing stage-1-only build does NOT guarantee correctness.
@@ -215,12 +212,27 @@ When the self-hosted velac1B crashes but velac1A works:
 #### Test suite
 
 ```bash
-cd /Users/mouse/RPM/vela/bootstrap/tests
-export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
-./run_tests.sh          # runs all 40 tests: stage0 (velac0+velac1) + stage1 (velac1)
+# Full test suite (preferred)
+bazel test //bootstrap/...              # all 95+ tests
+
+# Individual suites
+bazel test //bootstrap/tests:stage0_all        # stage0 (velac1)
+bazel test //bootstrap/tests:stage0_velac0_all # stage0 (velac0 dual-compiler)
+bazel test //bootstrap/tests:stage1_all        # stage1
+bazel test //bootstrap/tests:stage2_all        # stage2
+bazel test //bootstrap/tests:velac2_all        # velac2 codegen
+bazel test //bootstrap/tests:bootstrap_chain   # full bootstrap chain e2e
+bazel test //bootstrap/tests:repro_all         # reproducibility
 ```
 
-Tests use `// EXPECT: <line>` comments for expected output. The runner extracts these, compiles/links/runs, and diffs actual vs expected.
+Tests use `// EXPECT: <line>` comments for expected output. The `vela_test` Bazel rule extracts these, compiles/links/runs, and diffs actual vs expected.
+
+For machine-parseable results, use Bazel's Build Event Protocol (BEP):
+
+```bash
+bazel test //bootstrap/... --build_event_json_file=tmp/bep.json
+# One JSON event per line — parse with jq or python for test label, status, duration
+```
 
 
 ---

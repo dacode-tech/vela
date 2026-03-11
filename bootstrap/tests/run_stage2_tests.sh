@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Vela Stage2 Compiler — Runtime Test Runner
-# Compiles test .vl files, links with stage2 objects + stdlib, runs them,
-# and compares actual output against // EXPECT: lines.
+# ============================================================
+# DEPRECATED: Use Bazel instead.
 #
-# Usage:
-#   ./run_stage2_tests.sh                    # run all stage2 tests
-#   ./run_stage2_tests.sh t201_version.vl    # run a single test
+#   bazel test //bootstrap/tests:stage2_all    # all stage2 tests
+#   bazel test //bootstrap/tests:t201_version  # single test
+#
+# This script is retained as a reference for the stage2 test pipeline.
+# All tests have been ported to Bazel rules in bazel/rules_vela/test.bzl.
+# ============================================================
+echo "WARNING: run_stage2_tests.sh is deprecated. Use: bazel test //bootstrap/tests:stage2_all" >&2
+echo "Set VELA_ALLOW_LEGACY_BUILD=1 to continue anyway." >&2
+if [ "${VELA_ALLOW_LEGACY_BUILD:-}" != "1" ]; then
+    exit 1
+fi
+# --- Legacy test runner below ---
 
 set -euo pipefail
 

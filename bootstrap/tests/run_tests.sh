@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
-# Vela Bootstrap Compiler Test Runner
-# Compiles and runs individual .vl test files, validates output against EXPECT comments.
+# ============================================================
+# DEPRECATED: Use Bazel instead.
 #
-# Usage:
-#   ./run_tests.sh                     # run all tests for both stages
-#   ./run_tests.sh stage0              # run only stage0 tests
-#   ./run_tests.sh stage1              # run only stage1 tests
-#   ./run_tests.sh stage0/t001_int_arith.vl   # run a single test
+#   bazel test //bootstrap/...                     # full suite (95+)
+#   bazel test //bootstrap/tests:stage0_all        # stage0 (velac1)
+#   bazel test //bootstrap/tests:stage0_velac0_all # stage0 (velac0)
+#   bazel test //bootstrap/tests:stage1_all        # stage1
+#   bazel test //bootstrap/tests:stage2_all        # stage2
+#   bazel test //bootstrap/tests:velac2_all        # velac2
+#   bazel test //bootstrap/tests:bootstrap_chain   # full chain e2e
+#   bazel test //bootstrap/tests:repro_all         # reproducibility
 #
-# Each test file contains // EXPECT: lines that define expected stdout output.
-# The runner compiles each test → LLVM IR → object → executable, runs it,
-# and compares actual output against expected output line by line.
+# This script is retained as a reference for the test pipeline.
+# All tests have been ported to Bazel rules in bazel/rules_vela/test.bzl.
+# ============================================================
+echo "WARNING: run_tests.sh is deprecated. Use: bazel test //bootstrap/..." >&2
+echo "Set VELA_ALLOW_LEGACY_BUILD=1 to continue anyway." >&2
+if [ "${VELA_ALLOW_LEGACY_BUILD:-}" != "1" ]; then
+    exit 1
+fi
+# --- Legacy test runner below ---
 
 set -euo pipefail
 
