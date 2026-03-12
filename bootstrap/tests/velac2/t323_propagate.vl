@@ -1,0 +1,55 @@
+// Test: propagate (??) and fallback (or/??) operators
+// EXPECT: exit:0
+
+pub enum Result {
+    Ok(i64)
+    Err(i64)
+}
+
+fn try_ok() Result {
+    return Result.Ok(42)
+}
+
+fn try_err() Result {
+    return Result.Err(1)
+}
+
+fn test_propagate_ok() Result {
+    const val = try_ok()??
+    return Result.Ok(val)
+}
+
+fn test_propagate_err() Result {
+    const val = try_err()??
+    return Result.Ok(val)
+}
+
+fn main() i64 {
+    // Test propagate with Ok — should extract payload 42
+    const r1 = test_propagate_ok()
+    match r1 {
+        Result.Ok(v) => {
+            if v != 42 { return 1 }
+        }
+        Result.Err(_) => { return 2 }
+    }
+
+    // Test propagate with Err — should propagate error
+    const r2 = test_propagate_err()
+    match r2 {
+        Result.Ok(_) => { return 3 }
+        Result.Err(e) => {
+            if e != 1 { return 4 }
+        }
+    }
+
+    // Test fallback with Ok — should extract payload
+    const v3 = try_ok() ?? 99
+    if v3 != 42 { return 5 }
+
+    // Test fallback with Err — should use default
+    const v4 = try_err() ?? 99
+    if v4 != 99 { return 6 }
+
+    return 0
+}

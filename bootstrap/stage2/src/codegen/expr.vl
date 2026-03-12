@@ -71,6 +71,7 @@ fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
 fn LLVMCountParams(fn_val: u64) u64
 fn LLVMCountBasicBlocks(fn_val: u64) u64
+fn LLVMBuildRet(b: u64, val: u64) u64
 
 // Integer compare predicates
 // ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
@@ -96,14 +97,8 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         Expr.StructLiteral(e) => { return codegen_struct_lit(ctx, &e) }
         Expr.ArrayLiteral(e) => { return codegen_array_lit(ctx, &e) }
         Expr.Match(e) => { return codegen_match(ctx, &e) }
-        Expr.Propagate(_) => {
-            ctx.error("propagate (??) not yet implemented in codegen")
-            return LLVMConstInt(ctx.ty_i64, 0, 0)
-        }
-        Expr.Fallback(_) => {
-            ctx.error("fallback (or/??) not yet implemented in codegen")
-            return LLVMConstInt(ctx.ty_i64, 0, 0)
-        }
+        Expr.Propagate(e) => { return codegen_propagate(ctx, &e) }
+        Expr.Fallback(e) => { return codegen_fallback(ctx, &e) }
         Expr.Range(_) => {
             return LLVMConstInt(ctx.ty_i64, 0, 0)
         }
@@ -1320,6 +1315,81 @@ fn parse_int_value(s: string) u64 {
         }
     }
     return result
+}
+
+// ============================================================
+// Propagate (??) and Fallback (or/??) operators
+// ============================================================
+
+fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
+    const val = codegen_expr(ctx, &e.x)
+    const b = ctx.builder
+    const fn_val = ctx.current_fn
+
+    // Extract tag: val & 0xFF
+    const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+    const tag = LLVMBuildAnd(b, val, mask, "prop.tag")
+
+    // Branch: tag == 0 (Ok/Some) → ok_bb, else → err_bb
+    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const cmp = LLVMBuildICmp(b, 32, tag, zero, "prop.is_ok")
+    const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.ok")
+    const err_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.err")
+    LLVMBuildCondBr(b, cmp, ok_bb, err_bb)
+
+    // err_bb: propagate the original value to caller
+    LLVMPositionBuilderAtEnd(b, err_bb)
+    LLVMBuildRet(b, val)
+
+    // ok_bb: extract payload = val >> 8
+    LLVMPositionBuilderAtEnd(b, ok_bb)
+    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+    const payload = LLVMBuildAShr(b, val, eight, "prop.payload")
+    return payload
+}
+
+fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
+    const val = codegen_expr(ctx, &e.x)
+    const b = ctx.builder
+    const fn_val = ctx.current_fn
+
+    // Extract tag: val & 0xFF
+    const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+    const tag = LLVMBuildAnd(b, val, mask, "fb.tag")
+
+    // Branch: tag == 0 (Ok/Some) → ok_bb, else → fallback_bb
+    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const cmp = LLVMBuildICmp(b, 32, tag, zero, "fb.is_ok")
+    const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.ok")
+    const fallback_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.fallback")
+    const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.merge")
+    LLVMBuildCondBr(b, cmp, ok_bb, fallback_bb)
+
+    // ok_bb: extract payload = val >> 8
+    LLVMPositionBuilderAtEnd(b, ok_bb)
+    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+    const payload = LLVMBuildAShr(b, val, eight, "fb.payload")
+    const ok_exit = LLVMGetInsertBlock(b)
+    LLVMBuildBr(b, merge_bb)
+
+    // fallback_bb: evaluate default expression (may contain return/propagate)
+    LLVMPositionBuilderAtEnd(b, fallback_bb)
+    const default_val = codegen_expr(ctx, &e.default)
+    const fb_exit = LLVMGetInsertBlock(b)
+    const fb_has_term = LLVMGetBasicBlockTerminator(fb_exit) != 0
+    if not fb_has_term {
+        LLVMBuildBr(b, merge_bb)
+    }
+
+    // merge_bb
+    LLVMPositionBuilderAtEnd(b, merge_bb)
+    if fb_has_term {
+        // Default expression already returned — only ok path reaches merge
+        return payload
+    }
+    const phi = LLVMBuildPhi(b, ctx.ty_i64, "fb.val")
+    vela_phi_add_incoming2(phi, payload, ok_exit, default_val, fb_exit)
+    return phi
 }
 
 // ============================================================
