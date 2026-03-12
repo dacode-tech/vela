@@ -92,6 +92,7 @@ filegroup(
     srcs = [
         "runtime/token_list_shims.ll",
         "runtime/llvm_shims.ll",
+        "runtime/debug_shims.ll",
     ],
 )
 
@@ -152,6 +153,7 @@ _STAGE2_RUNTIME_MODULES = _STAGE1_RUNTIME_MODULES
 ) for src in [
     "token_list_shims.ll",
     "llvm_shims.ll",
+    "debug_shims.ll",
 ]]
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
@@ -167,6 +169,7 @@ filegroup(
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
         ":s2rt_token_list_shims",
         ":s2rt_llvm_shims",
+        ":s2rt_debug_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
