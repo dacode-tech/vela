@@ -35,6 +35,15 @@ fn LLVMPrintModuleToString(m: u64) u64
 fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
 fn LLVMDisposeMessage(msg: u64) void
 
+// Debug info shims (link-time from debug_shims.ll via llvm_api.vl)
+fn vela_di_create_builder(module: u64) u64
+fn vela_di_finalize(builder: u64) u64
+fn vela_di_dispose(builder: u64) u64
+fn vela_di_create_file(builder: u64, name: string, dir: string) u64
+fn vela_di_create_compile_unit(builder: u64, file: u64) u64
+fn vela_di_set_file(file: u64) u64
+fn vela_di_set_module(module: u64) u64
+
 // ============================================================
 // CodegenCtx — holds all codegen state
 // ============================================================
@@ -106,12 +115,28 @@ pub struct CodegenCtx {
     defer_arg_counts: List<u64>
     defer_is_errdefer: List<bool>
 
+    // Debug info (DWARF via DIBuilder shims)
+    // NOTE: global shim state (@.current_di_file, @.current_module) assumes
+    // a single CodegenCtx per process. Multiple contexts would conflict.
+    di_builder: u64
+    di_file: u64
+    di_compile_unit: u64
+    enable_debug: bool
+    di_finalized: bool
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
         const m = LLVMModuleCreateWithNameInContext(name, ctx)
         LLVMSetTarget(m, triple)
         const b = LLVMCreateBuilderInContext(ctx)
+
+        // Initialize debug info: DIBuilder → DIFile → compile unit
+        const dib = vela_di_create_builder(m)
+        const dif = vela_di_create_file(dib, name, ".")
+        const dicu = vela_di_create_compile_unit(dib, dif)
+        vela_di_set_file(dif)
+        vela_di_set_module(m)
 
         return CodegenCtx{
             llvm_ctx: ctx,
@@ -156,11 +181,31 @@ pub struct CodegenCtx {
             defer_arg_allocas: List<u64>.new(),
             defer_arg_counts: List<u64>.new(),
             defer_is_errdefer: List<bool>.new(),
+            di_builder: dib,
+            di_file: dif,
+            di_compile_unit: dicu,
+            enable_debug: true,
+            di_finalized: false,
         }
     }
 
-    // Dispose all LLVM resources.
+    // Finalize debug info. Must be called after all codegen, before print_ir.
+    // Idempotent — safe to call multiple times or skip (dispose auto-finalizes).
+    pub fn finalize_debug(self: &mut CodegenCtx) void {
+        if self.enable_debug and not self.di_finalized {
+            vela_di_finalize(self.di_builder)
+            self.di_finalized = true
+        }
+    }
+
+    // Dispose all LLVM resources. Auto-finalizes debug info if not already done.
     pub fn dispose(self: &mut CodegenCtx) void {
+        if self.enable_debug {
+            if not self.di_finalized {
+                vela_di_finalize(self.di_builder)
+            }
+            vela_di_dispose(self.di_builder)
+        }
         LLVMDisposeBuilder(self.builder)
         LLVMDisposeModule(self.module)
         LLVMContextDispose(self.llvm_ctx)

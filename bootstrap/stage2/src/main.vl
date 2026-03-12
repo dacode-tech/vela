@@ -99,6 +99,9 @@ fn main() void {
     register_all_enum_types(&mut ctx)
     codegen_decls(&mut ctx, &decls)
 
+    // Finalize debug info before printing IR
+    CodegenCtx.finalize_debug(&mut ctx)
+
     // Print generated IR to stdout
     const ir_msg = CodegenCtx.print_ir(&ctx)
     if ir_msg != 0 {
