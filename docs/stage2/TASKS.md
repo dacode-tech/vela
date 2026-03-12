@@ -498,7 +498,7 @@ to use LLVM C API DIBuilder functions.
 - [x] `s27-function-scope` — Emit DISubprogram for each function in codegen_fn_decl `[opus]`
 
 ### P2: Source locations
-- [ ] `s27-line-info` — Track source line in CodegenCtx; call LLVMSetCurrentDebugLocation2 at each statement `[opus]`
+- [x] `s27-line-info` — Track source line in CodegenCtx; call LLVMSetCurrentDebugLocation2 at each statement `[opus]`
 - [ ] `s27-line-test` — Test: compile with -g, verify `!dbg` metadata in IR output
 
 ### P3: Variable & type info
