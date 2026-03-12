@@ -43,6 +43,10 @@ fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
 fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 
+// Debug info shims (link-time from debug_shims.ll)
+fn vela_di_create_function(builder: u64, scope: u64, name: string, file: u64, line: u64) u64
+fn vela_di_set_subprogram(func: u64, sp: u64) u64
+
 // Linkage constants
 // LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
 
@@ -133,6 +137,15 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // If no body, this is a declaration only
     if not d.has_body { return }
 
+    // Create debug scope (DISubprogram) for this function
+    const prev_di_scope = ctx.di_scope
+    if ctx.enable_debug {
+        // Line=0 placeholder; proper source line tracking in s27-line-info
+        const di_sp = vela_di_create_function(ctx.di_builder, ctx.di_file, fn_name, ctx.di_file, 0)
+        vela_di_set_subprogram(fn_val, di_sp)
+        ctx.di_scope = di_sp
+    }
+
     // Save and set current function
     const prev_fn = ctx.current_fn
     ctx.current_fn = fn_val
@@ -170,6 +183,7 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // Pop scope
     ctx.pop_scope()
+    ctx.di_scope = prev_di_scope
     ctx.current_fn = prev_fn
 }
 

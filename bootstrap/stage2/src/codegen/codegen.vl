@@ -121,6 +121,7 @@ pub struct CodegenCtx {
     di_builder: u64
     di_file: u64
     di_compile_unit: u64
+    di_scope: u64
     enable_debug: bool
     di_finalized: bool
 
@@ -184,6 +185,7 @@ pub struct CodegenCtx {
             di_builder: dib,
             di_file: dif,
             di_compile_unit: dicu,
+            di_scope: 0,
             enable_debug: true,
             di_finalized: false,
         }

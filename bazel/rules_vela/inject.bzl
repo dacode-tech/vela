@@ -91,6 +91,8 @@ for ll in $LL_PATHS; do
         sub(/^define /, "declare ", decl)
         sub(/ [{]$/, "", decl)
         sub(/ #[0-9]+/, "", decl)
+        gsub(/ !dbg ![0-9]+/, "", decl)
+        gsub(/ !prof ![0-9]+/, "", decl)
         if (match(decl, /@[a-zA-Z_][a-zA-Z0-9_.]*[(]/)) {
             sym = substr(decl, RSTART + 1, RLENGTH - 2)
             print sym "\\t" decl
