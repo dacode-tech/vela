@@ -111,10 +111,7 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         Expr.Spread(_) => {
             return LLVMConstInt(ctx.ty_i64, 0, 0)
         }
-        Expr.Slice(_) => {
-            ctx.error("slice expr not yet implemented in codegen")
-            return LLVMConstInt(ctx.ty_i64, 0, 0)
-        }
+        Expr.Slice(e) => { return codegen_slice(ctx, &e) }
     }
     return LLVMConstInt(ctx.ty_i64, 0, 0)
 }
@@ -1117,6 +1114,27 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
 }
 
 fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
+    // Range index: arr[start..end] → @slice(arr, start, end)
+    // For inclusive ranges (..=), adjust end to end+1
+    match e.index {
+        Expr.Range(range) => {
+            const subject = codegen_expr(ctx, &e.x)
+            const start_val = codegen_expr(ctx, &range.start)
+            var end_val = codegen_expr(ctx, &range.end)
+            if range.inclusive {
+                const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+                end_val = LLVMBuildAdd(ctx.builder, end_val, one, "incl.end")
+            }
+            var sl_args = List<u64>.new()
+            sl_args.push(subject)
+            sl_args.push(start_val)
+            sl_args.push(end_val)
+            const sl_fn = get_or_declare_fn(ctx, "slice", 3)
+            const sl_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 3, 0)
+            return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
+        }
+        _ => {}
+    }
     const arr = codegen_expr(ctx, &e.x)
     const idx = codegen_expr(ctx, &e.index)
     // Type-aware indexing: string[i] → byte_at, otherwise List.__index
@@ -1134,6 +1152,36 @@ fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
     const fn_ref = get_or_declare_fn(ctx, "List.__index", 2)
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_ref, index_args, "idx")
+}
+
+// Slice expression: subject[low..high] → @slice(subject, low, high)
+// SliceExpr comes from AST directly (if produced by a desugaring pass).
+// For arr[start..end] parsed as IndexExpr with Range index, see codegen_index above.
+fn codegen_slice(ctx: &mut CodegenCtx, e: &SliceExpr) u64 {
+    const subject = codegen_expr(ctx, &e.x)
+
+    // Low bound defaults to 0 when omitted (e.g., arr[..end])
+    var low: u64 = LLVMConstInt(ctx.ty_i64, 0, 0)
+    match e.low {
+        Option.Some(lo) => { low = codegen_expr(ctx, &lo) }
+        Option.None => {}
+    }
+
+    // High bound defaults to 0 when omitted (e.g., arr[start..])
+    // Callers that need len-based default should provide it explicitly.
+    var high: u64 = LLVMConstInt(ctx.ty_i64, 0, 0)
+    match e.high {
+        Option.Some(hi) => { high = codegen_expr(ctx, &hi) }
+        Option.None => {}
+    }
+
+    var sl_args = List<u64>.new()
+    sl_args.push(subject)
+    sl_args.push(low)
+    sl_args.push(high)
+    const sl_fn = get_or_declare_fn(ctx, "slice", 3)
+    const sl_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 3, 0)
+    return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
 }
 
 fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {

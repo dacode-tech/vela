@@ -182,6 +182,8 @@ _VELAC2_TESTS = [
     "t323_propagate",
     "t324_propagate_edge",
     "t325_closure",
+    "t326_slice",
+    "t327_closure_edge",
 ]
 
 [vela_test(

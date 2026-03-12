@@ -1,0 +1,61 @@
+// Test: closure edge cases
+// EXPECT: exit:0
+
+pub enum Result {
+    Ok(i64)
+    Err(i64)
+}
+
+pub enum Mode {
+    Keep
+    Negate
+}
+
+fn main() i64 {
+    // Closure with if expression.
+    const abs = |x: i64| if x > 0 { x } else { 0 - x }
+    if abs(-5) != 5 { return 1 }
+    if abs(3) != 3 { return 2 }
+
+    // Closure returning enum.
+    const classify = |x: i64| if x > 0 { Result.Ok(x) } else { Result.Err(x) }
+    match classify(7) {
+        Result.Ok(v) => {
+            if v != 7 { return 3 }
+        }
+        Result.Err(_) => { return 4 }
+    }
+    match classify(0 - 2) {
+        Result.Ok(_) => { return 5 }
+        Result.Err(v) => {
+            if v != -2 { return 6 }
+        }
+    }
+
+    // Multiple closures in the same function.
+    const inc = |x: i64| x + 1
+    const dec = |x: i64| x - 1
+    if inc(5) != 6 { return 7 }
+    if dec(5) != 4 { return 8 }
+
+    // Indirect calls through an i64 function parameter are not yet supported.
+    // The equivalent apply(inc, 41) form currently fails LLVM lowering.
+
+    // Closure with match expression.
+    const choose = |mode: Mode, x: i64| match mode {
+        Mode.Keep => x
+        Mode.Negate => 0 - x
+    }
+    if choose(Mode.Keep, 9) != 9 { return 9 }
+    if choose(Mode.Negate, 9) != -9 { return 10 }
+
+    // Nested closure calls through another closure symbol are not yet supported.
+    // A form like `const twice_after_add = |x: i64| add_one(x) * 2` currently
+    // lowers the referenced closure symbol to integer 0.
+
+    // Zero-result closure.
+    const zero = || 0
+    if zero() != 0 { return 11 }
+
+    return 0
+}

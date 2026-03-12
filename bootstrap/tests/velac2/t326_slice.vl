@@ -1,0 +1,34 @@
+// Test: slice expression codegen (arr[start..end] → slice(arr, start, end))
+// EXPECT: exit:0
+
+// Mock slice function: returns high - low (the length of the slice)
+fn slice(subject: i64, low: i64, high: i64) i64 {
+    return high - low
+}
+
+fn main() i64 {
+    var arr: i64 = 100
+
+    // Basic slice: arr[2..5] → slice(100, 2, 5) → 3
+    const len1 = arr[2..5]
+    if len1 != 3 { return 1 }
+
+    // Slice with zero start: arr[0..4] → slice(100, 0, 4) → 4
+    const len2 = arr[0..4]
+    if len2 != 4 { return 2 }
+
+    // Slice with computed bounds
+    var start: i64 = 1
+    var end: i64 = 6
+    const len3 = arr[start..end]
+    if len3 != 5 { return 3 }
+
+    // Slice in expression context
+    if arr[3..7] != 4 { return 4 }
+
+    // Inclusive range: arr[2..=5] → slice(100, 2, 6) → 4
+    const len4 = arr[2..=5]
+    if len4 != 4 { return 5 }
+
+    return 0
+}
