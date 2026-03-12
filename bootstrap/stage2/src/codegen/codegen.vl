@@ -46,6 +46,11 @@ fn vela_di_set_module(module: u64) u64
 fn vela_di_create_debug_location(ctx: u64, line: u64, col: u64, scope: u64) u64
 fn vela_di_set_location(irbuilder: u64, loc: u64) u64
 fn vela_di_clear_location(irbuilder: u64) u64
+fn vela_di_create_basic_type(builder: u64, name: string, size_bits: u64, encoding: u64) u64
+fn vela_di_create_pointer_type(builder: u64, pointee: u64, size_bits: u64) u64
+fn vela_di_create_auto_variable(builder: u64, scope: u64, name: string, type_ref: u64, line: u64) u64
+fn vela_di_insert_declare(builder: u64, alloca: u64, var_info: u64, loc: u64, bb: u64) u64
+fn LLVMGetInsertBlock(builder: u64) u64
 
 // ============================================================
 // CodegenCtx — holds all codegen state
@@ -128,6 +133,12 @@ pub struct CodegenCtx {
     enable_debug: bool
     di_finalized: bool
 
+    // Debug type cache (created once, reused for all variables)
+    di_type_i64: u64
+    di_type_f64: u64
+    di_type_bool: u64
+    di_type_ptr: u64
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -141,6 +152,12 @@ pub struct CodegenCtx {
         const dicu = vela_di_create_compile_unit(dib, dif)
         vela_di_set_file(dif)
         vela_di_set_module(m)
+
+        // Create debug type cache (DWARF encodings: 2=bool, 4=float, 5=signed, 7=unsigned)
+        const dt_i64 = vela_di_create_basic_type(dib, "i64", 64, 5)
+        const dt_f64 = vela_di_create_basic_type(dib, "f64", 64, 4)
+        const dt_bool = vela_di_create_basic_type(dib, "bool", 8, 2)
+        const dt_ptr = vela_di_create_pointer_type(dib, dt_i64, 64)
 
         return CodegenCtx{
             llvm_ctx: ctx,
@@ -191,6 +208,10 @@ pub struct CodegenCtx {
             di_scope: 0,
             enable_debug: true,
             di_finalized: false,
+            di_type_i64: dt_i64,
+            di_type_f64: dt_f64,
+            di_type_bool: dt_bool,
+            di_type_ptr: dt_ptr,
         }
     }
 
@@ -207,6 +228,19 @@ pub struct CodegenCtx {
         if self.enable_debug {
             vela_di_clear_location(self.builder)
         }
+    }
+
+    // Emit DILocalVariable + InsertDeclare for an alloca'd variable.
+    // Currently uses di_type_i64 for all types (stage2 ABI is all-i64).
+    // di_type_f64/bool/ptr are pre-cached for when typed codegen lands.
+    pub fn emit_var_debug(self: &mut CodegenCtx, name: string, alloca: u64, line: i64) void {
+        if not self.enable_debug { return }
+        if self.di_scope == 0 { return }
+        const di_var = vela_di_create_auto_variable(self.di_builder, self.di_scope, name, self.di_type_i64, line)
+        if di_var == 0 { return }
+        const loc = vela_di_create_debug_location(self.llvm_ctx, line, 0, self.di_scope)
+        const bb = LLVMGetInsertBlock(self.builder)
+        vela_di_insert_declare(self.di_builder, alloca, di_var, loc, bb)
     }
 
     // Finalize debug info. Must be called after all codegen, before print_ir.

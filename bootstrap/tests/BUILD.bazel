@@ -202,7 +202,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var"],
 )
 
 # ============================================================
@@ -353,5 +353,18 @@ vela_ir_test(
         '!DISubprogram(name: "__vela_user_main"',
         "!DILocation(line:",
         "!dbg !",
+    ],
+)
+
+vela_ir_test(
+    name = "t334_debug_var",
+    size = "small",
+    src = "velac2/t334_debug_var.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        '!DILocalVariable(name: "sum"',
+        '!DILocalVariable(name: "x"',
+        '!DIBasicType(name: "i64"',
+        "#dbg_declare",
     ],
 )

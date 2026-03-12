@@ -149,6 +149,10 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     } else {
         ctx.define_sym(s.name, alloca, true)
     }
+
+    // Emit DWARF debug variable info (DILocalVariable + InsertDeclare)
+    ctx.emit_var_debug(s.name, alloca, pos_line(s.pos))
+
     return alloca
 }
 
@@ -167,6 +171,15 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     } else {
         ctx.define_sym(s.name, val, false)
     }
+
+    // Emit DWARF debug info: create a debug-only alloca for the const value
+    // so debuggers can inspect it. LLVM's mem2reg optimizes this away in -O1+.
+    if ctx.enable_debug and ctx.di_scope != 0 and val != 0 {
+        const dbg_alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
+        LLVMBuildStore(ctx.builder, val, dbg_alloca)
+        ctx.emit_var_debug(s.name, dbg_alloca, pos_line(s.pos))
+    }
+
     return val
 }
 

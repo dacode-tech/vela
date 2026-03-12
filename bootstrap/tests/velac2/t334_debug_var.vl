@@ -1,0 +1,18 @@
+// t334_debug_var.vl — Verify DWARF variable debug info in IR output
+//
+// Tests DILocalVariable, DIBasicType, and #dbg_declare records.
+//
+// EXPECT-IR: !DILocalVariable(name: "sum"
+// EXPECT-IR: !DILocalVariable(name: "x"
+// EXPECT-IR: !DIBasicType(name: "i64"
+// EXPECT-IR: #dbg_declare
+
+fn add(a: i64, b: i64) i64 {
+    var sum: i64 = a + b
+    return sum
+}
+
+fn main() void {
+    const x: i64 = 42
+    const y = add(x, 10)
+}
