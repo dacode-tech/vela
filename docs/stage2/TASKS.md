@@ -546,7 +546,7 @@ Core DX feature — tests co-located with code.
 
 ### P1: Output & CLI
 - [x] `s29-test-output` — TAP-compatible output (test name, pass/fail, duration)
-- [ ] `s29-test-filter` — --test-filter flag to run subset of tests (deferred)
+- [x] `s29-test-filter` — --test-filter flag for compile-time test filtering (9425cd4)
 - [x] `s29-cli-cmd` — `velac2 --test <file>` flag
 
 ### P2: Integration
