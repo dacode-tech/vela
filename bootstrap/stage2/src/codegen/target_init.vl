@@ -1,0 +1,231 @@
+// codegen/target_init.vl — LLVM target initialization and triple parsing
+//
+// High-level target setup: parse triple → init backend → create machine
+// → set data layout. Uses llvm_api.vl wrappers + runtime/target_helper.ll
+// shim for LLVMGetTargetFromTriple (which needs output pointer params).
+//
+// All public functions prefixed "target_" to avoid name collisions with
+// the lower-level wrappers in llvm_api.vl.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __libc_exit(code: i32) void
+
+// -- From llvm_api.vl (link-time resolved) --
+
+fn init_target_aarch64() void
+fn init_target_x86() void
+fn init_target_wasm() void
+fn init_target_avr() void
+fn init_target_riscv() void
+fn create_target_machine(target: u64, triple: string, cpu: string, features: string, opt: u64, reloc: u64, model: u64) u64
+fn apply_data_layout(tm: u64, mod_handle: u64) void
+
+// -- From runtime/target_helper.ll --
+fn vela_resolve_target_from_triple(triple_cstr: u64) u64
+
+// -- Vela runtime --
+fn __vela_raw_cstr(s: string) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+
+// -- LLVM C API (direct) --
+fn LLVMSetTarget(m: u64, triple: string) void
+
+// -- Architecture enum --
+
+pub enum TargetArch {
+    AArch64
+    X86_64
+    WASM32
+    WASM64
+    AVR
+    RISCV32
+    RISCV64
+    Unknown
+}
+
+// Parse arch prefix from a target triple string.
+pub fn target_parse_arch(triple: string) TargetArch {
+    if target_starts_with(triple, "aarch64") { return TargetArch.AArch64 }
+    if target_starts_with(triple, "arm64") { return TargetArch.AArch64 }
+    if target_starts_with(triple, "x86_64") { return TargetArch.X86_64 }
+    if target_starts_with(triple, "x86-64") { return TargetArch.X86_64 }
+    if target_starts_with(triple, "wasm32") { return TargetArch.WASM32 }
+    if target_starts_with(triple, "wasm64") { return TargetArch.WASM64 }
+    if target_starts_with(triple, "avr") { return TargetArch.AVR }
+    if target_starts_with(triple, "riscv64") { return TargetArch.RISCV64 }
+    if target_starts_with(triple, "riscv32") { return TargetArch.RISCV32 }
+    return TargetArch.Unknown
+}
+
+// Initialize the LLVM backend for the given architecture.
+pub fn target_init_backend(arch: TargetArch) bool {
+    match arch {
+        TargetArch.AArch64 => {
+            init_target_aarch64()
+            return true
+        }
+        TargetArch.X86_64 => {
+            init_target_x86()
+            return true
+        }
+        TargetArch.WASM32 => {
+            init_target_wasm()
+            return true
+        }
+        TargetArch.WASM64 => {
+            init_target_wasm()
+            return true
+        }
+        TargetArch.AVR => {
+            init_target_avr()
+            return true
+        }
+        TargetArch.RISCV32 => {
+            init_target_riscv()
+            return true
+        }
+        TargetArch.RISCV64 => {
+            init_target_riscv()
+            return true
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+// Get default CPU string for target.
+fn target_default_cpu(arch: TargetArch) string {
+    match arch {
+        TargetArch.AVR => { return "atmega328p" }
+        TargetArch.RISCV32 => { return "generic-rv32" }
+        TargetArch.RISCV64 => { return "generic-rv64" }
+        _ => { return "generic" }
+    }
+    return "generic"
+}
+
+// Get default feature string for target.
+fn target_default_features(arch: TargetArch) string {
+    match arch {
+        TargetArch.RISCV32 => { return "+m,+a,+c" }
+        TargetArch.RISCV64 => { return "+m,+a,+c" }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// Get pointer size in bits for target.
+pub fn target_pointer_bits(arch: TargetArch) u64 {
+    match arch {
+        TargetArch.AArch64 => { return 64 }
+        TargetArch.X86_64 => { return 64 }
+        TargetArch.WASM64 => { return 64 }
+        TargetArch.RISCV64 => { return 64 }
+        TargetArch.WASM32 => { return 32 }
+        TargetArch.RISCV32 => { return 32 }
+        TargetArch.AVR => { return 16 }
+        _ => { return 64 }
+    }
+    return 64
+}
+
+// Get human-readable arch name for diagnostics.
+pub fn target_arch_name(arch: TargetArch) string {
+    match arch {
+        TargetArch.AArch64 => { return "aarch64" }
+        TargetArch.X86_64 => { return "x86_64" }
+        TargetArch.WASM32 => { return "wasm32" }
+        TargetArch.WASM64 => { return "wasm64" }
+        TargetArch.AVR => { return "avr" }
+        TargetArch.RISCV32 => { return "riscv32" }
+        TargetArch.RISCV64 => { return "riscv64" }
+        _ => { return "unknown" }
+    }
+    return "unknown"
+}
+
+// Initialize LLVM target, resolve triple, create target machine, return handle.
+// Returns the target machine handle (0 on failure).
+pub fn target_setup(triple: string, opt_level: u64) u64 {
+    const arch = target_parse_arch(triple)
+    if arch == TargetArch.Unknown {
+        eprintln(vela_str_concat3("velac2: error: unknown target in triple '", triple, "'"))
+        __libc_exit(1)
+        return 0
+    }
+
+    const ok = target_init_backend(arch)
+    if not ok {
+        eprintln(vela_str_concat3("velac2: error: failed to init target for '", triple, "'"))
+        __libc_exit(1)
+        return 0
+    }
+
+    // Resolve LLVM target ref from triple via C shim (output pointer params)
+    const triple_cstr = __vela_raw_cstr(triple)
+    const target_ref = vela_resolve_target_from_triple(triple_cstr)
+    if target_ref == 0 {
+        __libc_exit(1)
+        return 0
+    }
+
+    const cpu = target_default_cpu(arch)
+    const features = target_default_features(arch)
+
+    // reloc: 1 = PIC, code model: 0 = Default
+    const tm = create_target_machine(target_ref, triple, cpu, features, opt_level, 1, 0)
+    if tm == 0 {
+        eprintln(vela_str_concat3("velac2: error: failed to create machine for '", triple, "'"))
+        __libc_exit(1)
+    }
+    return tm
+}
+
+// Apply target machine settings to an LLVM module.
+// Sets target triple string and derives data layout from the machine.
+pub fn target_apply_to_module(module: u64, triple: string, tm: u64) void {
+    LLVMSetTarget(module, triple)
+    if tm != 0 {
+        apply_data_layout(tm, module)
+    }
+}
+
+// String prefix check (byte-level).
+fn target_starts_with(s: string, prefix: string) bool {
+    const slen = s.len()
+    const plen = prefix.len()
+    if plen > slen { return false }
+    var i: u64 = 0
+    while i < plen {
+        if s.byte_at(i) != prefix.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+test "target_parse_arch identifies architectures" {
+    assert_eq(target_parse_arch("aarch64-apple-macosx14.0.0"), TargetArch.AArch64)
+    assert_eq(target_parse_arch("arm64-apple-macosx14.0.0"), TargetArch.AArch64)
+    assert_eq(target_parse_arch("x86_64-unknown-linux-gnu"), TargetArch.X86_64)
+    assert_eq(target_parse_arch("wasm32-unknown-wasi"), TargetArch.WASM32)
+    assert_eq(target_parse_arch("avr-atmel-none"), TargetArch.AVR)
+    assert_eq(target_parse_arch("riscv64-unknown-elf"), TargetArch.RISCV64)
+    assert_eq(target_parse_arch("riscv32-unknown-elf"), TargetArch.RISCV32)
+    assert_eq(target_parse_arch("mips-unknown-linux"), TargetArch.Unknown)
+}
+
+test "target_pointer_bits returns correct sizes" {
+    assert_eq(target_pointer_bits(TargetArch.AArch64), 64)
+    assert_eq(target_pointer_bits(TargetArch.X86_64), 64)
+    assert_eq(target_pointer_bits(TargetArch.WASM32), 32)
+    assert_eq(target_pointer_bits(TargetArch.AVR), 16)
+    assert_eq(target_pointer_bits(TargetArch.RISCV32), 32)
+    assert_eq(target_pointer_bits(TargetArch.RISCV64), 64)
+}
+
+test "target_arch_name returns human-readable names" {
+    assert_eq(target_arch_name(TargetArch.AArch64), "aarch64")
+    assert_eq(target_arch_name(TargetArch.AVR), "avr")
+    assert_eq(target_arch_name(TargetArch.WASM32), "wasm32")
+}

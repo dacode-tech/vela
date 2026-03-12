@@ -27,6 +27,9 @@ fn LLVMDisposeMessage(msg: u64) void
 fn LLVMPrintModuleToFile(m: u64, path: string, err: u64) u64
 fn __vela_raw_cstr(ptr: u64) string
 
+// Object/assembly emission (from llvm_api.vl)
+fn emit_to_file(tm: u64, mod_handle: u64, path: string, file_type: u64) u64
+
 // String helpers (link-time resolved from types module)
 fn starts_with(s: string, prefix: string) bool
 fn byte_at(s: string, idx: u64) u64
@@ -139,7 +142,7 @@ fn print_usage() void {
     eprintln("Options:")
     eprintln("  -o <file>        Write output to <file>")
     eprintln("  --target <triple> Set target triple (default: host)")
-    eprintln("  --emit <mode>    Output mode: llvm-ir (default)")
+    eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm")
     eprintln("  --test           Compile and emit test harness")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
@@ -220,8 +223,12 @@ fn main() void {
 
     // Validate emit mode
     if opts.emit_mode != "llvm-ir" {
-        eprintln("velac2: error: unsupported emit mode (supported: llvm-ir)")
-        __libc_exit(1)
+        if opts.emit_mode != "obj" {
+            if opts.emit_mode != "asm" {
+                eprintln("velac2: error: unsupported emit mode (supported: llvm-ir, obj, asm)")
+                __libc_exit(1)
+            }
+        }
     }
 
     const path = opts.input_path
@@ -255,20 +262,52 @@ fn main() void {
     // Finalize debug info before output
     CodegenCtx.finalize_debug(&mut ctx)
 
-    // Output IR
-    if opts.output_path != "" {
-        // Write to file via LLVM API
-        // Allocate error message buffer (8 bytes for pointer)
+    const m = CodegenCtx.get_module(&ctx)
+
+    // Emit based on mode
+    if opts.emit_mode == "obj" {
+        if opts.output_path == "" {
+            eprintln("velac2: error: --emit obj requires -o <file>")
+            __libc_exit(1)
+        }
+        const tm = CodegenCtx.get_target_machine(&ctx)
+        if tm == 0 {
+            eprintln("velac2: error: no target machine for object emission")
+            __libc_exit(1)
+        }
+        // file_type 1 = object
+        const rc = emit_to_file(tm, m, opts.output_path, 1)
+        if rc != 0 {
+            eprintln("velac2: error: failed to emit object file")
+            __libc_exit(1)
+        }
+    } else if opts.emit_mode == "asm" {
+        if opts.output_path == "" {
+            eprintln("velac2: error: --emit asm requires -o <file>")
+            __libc_exit(1)
+        }
+        const tm = CodegenCtx.get_target_machine(&ctx)
+        if tm == 0 {
+            eprintln("velac2: error: no target machine for assembly emission")
+            __libc_exit(1)
+        }
+        // file_type 0 = assembly
+        const rc = emit_to_file(tm, m, opts.output_path, 0)
+        if rc != 0 {
+            eprintln("velac2: error: failed to emit assembly file")
+            __libc_exit(1)
+        }
+    } else if opts.output_path != "" {
+        // llvm-ir mode: write to file via LLVM API
         const err_buf = __vela_page_alloc(8)
         *(err_buf) = 0
-        const m = CodegenCtx.get_module(&ctx)
         const result = LLVMPrintModuleToFile(m, opts.output_path, err_buf)
         if result != 0 {
             eprintln("velac2: error: failed to write output file")
             __libc_exit(1)
         }
     } else {
-        // Print to stdout
+        // llvm-ir mode: print to stdout
         const ir_msg = CodegenCtx.print_ir(&ctx)
         if ir_msg != 0 {
             const ir_str = __vela_raw_cstr(ir_msg)

@@ -14,13 +14,19 @@ fn eprintln(s: string) void
 // Forward declaration from test_gen.vl
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
 
+// -- Forward declarations from target_init.vl --
+fn target_setup(triple: string, opt_level: u64) u64
+fn target_apply_to_module(module: u64, triple: string, tm: u64) void
+
+// -- From llvm_api.vl (target machine disposal) --
+fn dispose_target_machine(tm: u64) void
+
 // -- LLVM C API (link-time from llvm_bind.vl / llvm_api.vl) --
 
 fn LLVMContextCreate() u64
 fn LLVMContextDispose(ctx: u64) void
 fn LLVMModuleCreateWithNameInContext(name: string, ctx: u64) u64
 fn LLVMDisposeModule(m: u64) void
-fn LLVMSetTarget(m: u64, triple: string) void
 fn LLVMCreateBuilderInContext(ctx: u64) u64
 fn LLVMDisposeBuilder(b: u64) void
 fn LLVMVoidTypeInContext(ctx: u64) u64
@@ -64,6 +70,7 @@ pub struct CodegenCtx {
     module: u64
     builder: u64
     target_triple: string
+    target_machine: u64
 
     // Cached primitive types
     ty_void: u64
@@ -151,7 +158,11 @@ pub struct CodegenCtx {
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
         const m = LLVMModuleCreateWithNameInContext(name, ctx)
-        LLVMSetTarget(m, triple)
+
+        // Initialize LLVM target backend, create target machine, set data layout
+        const tm = target_setup(triple, 2)
+        target_apply_to_module(m, triple, tm)
+
         const b = LLVMCreateBuilderInContext(ctx)
 
         // Initialize debug info: DIBuilder → DIFile → compile unit
@@ -172,6 +183,7 @@ pub struct CodegenCtx {
             module: m,
             builder: b,
             target_triple: triple,
+            target_machine: tm,
             ty_void: LLVMVoidTypeInContext(ctx),
             ty_i1: LLVMInt1TypeInContext(ctx),
             ty_i8: LLVMInt8TypeInContext(ctx),
@@ -273,12 +285,20 @@ pub struct CodegenCtx {
         }
         LLVMDisposeBuilder(self.builder)
         LLVMDisposeModule(self.module)
+        if self.target_machine != 0 {
+            dispose_target_machine(self.target_machine)
+        }
         LLVMContextDispose(self.llvm_ctx)
     }
 
     // Get the raw LLVM module handle (for emit/optimize).
     pub fn get_module(self: &CodegenCtx) u64 {
         return self.module
+    }
+
+    // Get the target machine handle.
+    pub fn get_target_machine(self: &CodegenCtx) u64 {
+        return self.target_machine
     }
 
     // Get the raw LLVM context handle.

@@ -12,6 +12,7 @@
 
 load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
 load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
+load("//bazel/rules_vela:cross_test.bzl", "vela_cross_test")
 load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
@@ -204,7 +205,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile"],
 )
 
 # ============================================================
@@ -404,4 +405,14 @@ vela_inline_test(
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
     expect_fail = True,
+)
+
+# ============================================================
+# Cross-compilation tests (verify --emit obj/asm for all targets)
+# ============================================================
+
+vela_cross_test(
+    name = "t338_cross_compile",
+    size = "small",
+    compiler = "//bootstrap/stage2:velac2",
 )

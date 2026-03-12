@@ -93,6 +93,7 @@ filegroup(
         "runtime/token_list_shims.ll",
         "runtime/llvm_shims.ll",
         "runtime/debug_shims.ll",
+        "runtime/target_helper.ll",
     ],
 )
 
@@ -168,6 +169,14 @@ llc_object(
 llc_object(
     name = "s2rt_test_assert",
     src = "runtime/test_assert.ll",
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+# C shim for LLVMGetTargetFromTriple (output pointer params)
+llc_object(
+    name = "s2rt_target_helper",
+    src = "runtime/target_helper.ll",
     extra_flags = ["-relocation-model=pic"],
     visibility = ["//bootstrap:__subpackages__"],
 )
