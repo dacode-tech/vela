@@ -360,7 +360,9 @@ Once codegen produces working binaries (M4 LLVM C API):
 | S2.2 | 17 | ✅ Complete (idiomatic rework, tagged stage2-s22) |
 | S2.3 | 6 | ✅ Complete (codegen bugfixes, true fixed-point, tagged stage2-s23) |
 | S2.4 | 14 | ✅ Complete (propagate, fallback, closure, slice, traits; 119 tests) |
-| **Total** | **215** | |
+| **S2.5** | **10** | ⬜ Next (defer, float, array codegen fixes) |
+| **S2.7** | **12** | ⬜ Planned (DWARF debug info via LLVM C API) |
+| **Total** | **237** | |
 
 ---
 
@@ -455,3 +457,55 @@ and improve the compilation driver.
 
 ### Gate
 - [x] `s24-gate` — All 4 expression types codegen; trait registry; 119 tests pass
+
+---
+
+## Stage 2.5 — Quick Codegen Fixes (defer, float, array)
+
+Fix the remaining codegen stubs so velac2 can compile real-world programs
+beyond its own source. These are small, well-scoped fixes (~10-30 lines each).
+
+### P0: defer/errdefer (DEC-004, DEC-019)
+- [ ] `s25-defer` — Implement defer cleanup stack in CodegenCtx; codegen deferred calls in LIFO order before every return `[opus]`
+- [ ] `s25-errdefer` — Implement errdefer: execute deferred call only on error-path returns `[opus]`
+- [ ] `s25-defer-test` — Tests: single defer, multiple defers (LIFO order), nested defer, defer with method call, errdefer on error vs success
+
+### P1: Float literals
+- [ ] `s25-float` — Float literal codegen: parse string → f64 bitcast → LLVMConstReal(ctx.ty_f64, bits) `[gpt-5.4]`
+- [ ] `s25-float-test` — Tests: 3.14, 0.0, -1.5, 1e10, f32 truncation
+
+### P2: Array literals
+- [ ] `s25-array` — Array literal codegen: alloca [N x i64], store each element, return pointer as i64 `[gpt-5.4]`
+- [ ] `s25-array-test` — Tests: empty array, single element, multi-element, nested arrays
+
+### Gate
+- [ ] `s25-verify` — All tests pass (119+ existing + new)
+- [ ] `s25-tag` — Tagged `stage2-s25`
+
+---
+
+## Stage 2.7 — Debug Info (DWARF via LLVM C API)
+
+Add DWARF debug information generation so programs compiled by velac2
+can be debugged with lldb/gdb. Rewrite existing text-based debug_info.vl
+to use LLVM C API DIBuilder functions.
+
+### P0: DIBuilder API bindings
+- [ ] `s27-dibuilder-api` — Add LLVMCreateDIBuilder, LLVMDIBuilderCreateCompileUnit, LLVMDIBuilderCreateFile, LLVMDIBuilderCreateFunction, LLVMDIBuilderCreateBasicType, LLVMDIBuilderFinalize declarations to llvm_api.vl `[opus]`
+
+### P1: Compile unit & file scope
+- [ ] `s27-compile-unit` — Create compile unit + file metadata at module init; add -g flag to CLI; link llvm_libs with debuginfod component `[opus]`
+- [ ] `s27-function-scope` — Emit DISubprogram for each function in codegen_fn_decl `[opus]`
+
+### P2: Source locations
+- [ ] `s27-line-info` — Track source line in CodegenCtx; call LLVMSetCurrentDebugLocation2 at each statement `[opus]`
+- [ ] `s27-line-test` — Test: compile with -g, verify `!dbg` metadata in IR output
+
+### P3: Variable & type info
+- [ ] `s27-var-info` — Emit DILocalVariable for const/var declarations, DIGlobalVariable for module-level `[opus]`
+- [ ] `s27-type-info` — Emit DIBasicType for i64/f64/bool/string, DICompositeType for structs `[opus]`
+- [ ] `s27-var-test` — Test: verify variable names appear in debug info, struct fields visible
+
+### Gate
+- [ ] `s27-verify` — All tests pass; -g flag produces valid DWARF; lldb can read symbols
+- [ ] `s27-tag` — Tagged `stage2-s27`
