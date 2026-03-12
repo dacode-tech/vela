@@ -185,6 +185,7 @@ _VELAC2_TESTS = [
     "t326_slice",
     "t327_closure_edge",
     "t328_trait",
+    "t329_trait_dispatch",
 ]
 
 [vela_test(

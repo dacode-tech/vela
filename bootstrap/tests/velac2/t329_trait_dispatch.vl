@@ -1,0 +1,108 @@
+// Test: trait dispatch — static resolution through multiple trait impls
+// EXPECT: exit:0
+
+// --- Dynamic dispatch (dyn Trait) is NOT implemented in S2.4 ---
+// True dynamic dispatch would require:
+//   1. Vtable generation: a struct of function pointers for each impl block
+//   2. Fat pointers: (data_ptr, vtable_ptr) pair
+//   3. Indirect calls through vtable entries
+// Current approach: static dispatch via name mangling (Type.method)
+
+// Trait with multiple methods
+trait Shape {
+    fn area(self: &Shape) i64
+    fn perimeter(self: &Shape) i64
+}
+
+struct Square {
+    side: i64
+}
+
+struct Rect {
+    w: i64
+    h: i64
+}
+
+struct Triangle {
+    base: i64
+    height: i64
+    s1: i64
+    s2: i64
+    s3: i64
+}
+
+impl Shape for Square {
+    fn area(self: &Square) i64 {
+        return self.side * self.side
+    }
+    fn perimeter(self: &Square) i64 {
+        return self.side * 4
+    }
+}
+
+impl Shape for Rect {
+    fn area(self: &Rect) i64 {
+        return self.w * self.h
+    }
+    fn perimeter(self: &Rect) i64 {
+        return (self.w + self.h) * 2
+    }
+}
+
+impl Shape for Triangle {
+    fn area(self: &Triangle) i64 {
+        return (self.base * self.height) / 2
+    }
+    fn perimeter(self: &Triangle) i64 {
+        return self.s1 + self.s2 + self.s3
+    }
+}
+
+// Second trait — trait method with extra param
+trait Scalable {
+    fn scale(self: &Scalable, factor: i64) i64
+}
+
+impl Scalable for Square {
+    fn scale(self: &Square, factor: i64) i64 {
+        return self.side * self.side * factor
+    }
+}
+
+impl Scalable for Rect {
+    fn scale(self: &Rect, factor: i64) i64 {
+        return self.w * self.h * factor
+    }
+}
+
+fn main() i64 {
+    const s = Square{ side: 5 }
+    const r = Rect{ w: 3, h: 4 }
+    const t = Triangle{ base: 6, height: 4, s1: 5, s2: 6, s3: 5 }
+
+    // 1. Multiple types, same trait — area
+    if s.area() != 25 { return 1 }
+    if r.area() != 12 { return 2 }
+    if t.area() != 12 { return 3 }
+
+    // 2. Multiple methods in one trait — perimeter
+    if s.perimeter() != 20 { return 4 }
+    if r.perimeter() != 14 { return 5 }
+    if t.perimeter() != 16 { return 6 }
+
+    // 3. Trait method with extra parameter (Scalable)
+    if s.scale(3) != 75 { return 7 }
+    if r.scale(2) != 24 { return 8 }
+
+    // 4. Method chaining via return values
+    const combined = s.area() + r.area() + t.area()
+    if combined != 49 { return 9 }
+
+    const total_p = s.perimeter() + r.perimeter() + t.perimeter()
+    if total_p != 50 { return 10 }
+
+    // 5. Cross-trait calls on same struct
+    if s.area() + s.scale(1) != 50 { return 11 }
+
+    return 0
+}
