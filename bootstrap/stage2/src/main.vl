@@ -47,6 +47,7 @@ struct CliOptions {
     show_version: bool
     show_help: bool
     test_mode: bool
+    test_filter: string
 }
 
 fn make_arg_string(i: i32) string {
@@ -65,6 +66,7 @@ fn parse_cli(argc: i32) CliOptions {
         show_version: false,
         show_help: false,
         test_mode: false,
+        test_filter: "",
     }
 
     var i: i32 = 1
@@ -114,6 +116,16 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--test-filter" {
+            i = i + 1
+            if i >= argc {
+                eprintln("velac2: error: --test-filter requires an argument")
+                __libc_exit(1)
+            }
+            opts.test_filter = make_arg_string(i)
+            i = i + 1
+            continue
+        }
         if starts_with(arg, "-") {
             eprintln("velac2: error: unknown flag")
             __libc_exit(1)
@@ -144,6 +156,7 @@ fn print_usage() void {
     eprintln("  --target <triple> Set target triple (default: host)")
     eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm")
     eprintln("  --test           Compile and emit test harness")
+    eprintln("  --test-filter <s> Only run tests whose name contains <s>")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
 }
@@ -215,6 +228,14 @@ fn main() void {
         __libc_exit(1)
     }
 
+    // Validate --test-filter requires --test
+    if opts.test_filter != "" {
+        if not opts.test_mode {
+            eprintln("velac2: error: --test-filter requires --test")
+            __libc_exit(1)
+        }
+    }
+
     // Resolve target triple
     var triple = opts.target_triple
     if triple == "" {
@@ -255,6 +276,7 @@ fn main() void {
     var ctx = CodegenCtx.new(path, triple)
     if opts.test_mode {
         ctx.test_mode = true
+        ctx.test_filter = opts.test_filter
     }
     register_all_enum_types(&mut ctx)
     codegen_decls(&mut ctx, &decls)

@@ -167,6 +167,10 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
         const test_name = ctx.test_names[i]
         const test_fn_name = ctx.test_fn_names[i]
 
+        // Compile-time filter: only emit tests matching --test-filter
+        const should_emit = test_should_emit(ctx.test_filter, test_name)
+        if should_emit {
+
         // Reset test state
         var no_args = List<u64>.new()
         vela_build_call(ctx.builder, reset_ty, reset_fn, no_args, "")
@@ -232,6 +236,8 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
 
         // Continue
         LLVMPositionBuilderAtEnd(ctx.builder, cont_bb)
+
+        } // end if should_emit
     }
 
     // Print summary
@@ -352,4 +358,35 @@ fn i64_to_string(n: u64) string {
     const thousands = n / 1000
     const rest = n % 1000
     return vela_str_concat3(i64_to_string(thousands), i64_to_string(rest), "")
+}
+
+// Returns true if this test should be emitted (no filter, or name matches filter).
+fn test_should_emit(filter: string, name: string) bool {
+    if filter == "" { return true }
+    return test_name_contains(name, filter)
+}
+
+// Substring match for --test-filter (compile-time filtering).
+fn test_name_contains(haystack: string, needle: string) bool {
+    const hlen = haystack.len()
+    const nlen = needle.len()
+    if nlen == 0 { return true }
+    if nlen > hlen { return false }
+    const limit = hlen - nlen
+    var i: u64 = 0
+    while i <= limit {
+        var found = true
+        var j: u64 = 0
+        while j < nlen {
+            if haystack.byte_at(i + j) != needle.byte_at(j) {
+                found = false
+                j = nlen
+            } else {
+                j = j + 1
+            }
+        }
+        if found { return true }
+        i = i + 1
+    }
+    return false
 }

@@ -205,7 +205,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter"],
 )
 
 # ============================================================
@@ -415,4 +415,19 @@ vela_cross_test(
     name = "t338_cross_compile",
     size = "small",
     compiler = "//bootstrap/stage2:velac2",
+)
+
+# ============================================================
+# Test filter tests (verify --test-filter flag)
+# ============================================================
+
+vela_inline_test(
+    name = "t339_test_filter",
+    size = "small",
+    src = "velac2/t339_test_filter.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    test_filter = "math",
 )

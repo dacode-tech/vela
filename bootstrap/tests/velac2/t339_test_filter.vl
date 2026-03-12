@@ -1,0 +1,33 @@
+// Test: --test-filter flag filters tests at compile time
+// This file has 4 tests. When filtered by "math", only 2 should run.
+// When filtered by "string", only 2 should run.
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn mul(a: i64, b: i64) i64 {
+    return a * b
+}
+
+// EXPECT: ok: math add
+// EXPECT: ok: math mul
+// EXPECT: 2 passed
+
+test "math add" {
+    assert_eq(add(1, 2), 3)
+    assert_eq(add(0, 0), 0)
+}
+
+test "math mul" {
+    assert_eq(mul(3, 4), 12)
+    assert_eq(mul(0, 5), 0)
+}
+
+test "string equal" {
+    assert_eq("hello", "hello")
+}
+
+test "string not equal" {
+    assert_ne("hello", "world")
+}

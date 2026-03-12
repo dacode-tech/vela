@@ -10,13 +10,21 @@ def _vela_inline_test_impl(ctx):
     llvm = ctx.toolchains["//bazel/toolchains/llvm:toolchain_type"].llvm_info
     basename = ctx.attr.name
 
-    # Step 1: .vl → .ll (with --test flag)
+    # Step 1: .vl → .ll (with --test flag and optional filter)
     ll_out = ctx.actions.declare_file(basename + ".ll")
+    filter_args = []
+    if ctx.attr.test_filter:
+        filter_args = ["--test-filter", ctx.attr.test_filter]
+    compile_args = [compiler.path, "--test"] + filter_args + [src.path, "-o", ll_out.path]
+    compile_cmd = " ".join(["'" + a.replace("'", "'\\''") + "'" for a in compile_args])
+    fallback_args = [compiler.path, "--test"] + filter_args + [src.path]
+    fallback_cmd = " ".join(["'" + a.replace("'", "'\\''") + "'" for a in fallback_args])
+    quoted_out = "'" + ll_out.path.replace("'", "'\\''") + "'"
     ctx.actions.run_shell(
-        command = "{compiler} --test {src} -o {out} 2>/dev/null || {compiler} --test {src} > {out}".format(
-            compiler = compiler.path,
-            src = src.path,
-            out = ll_out.path,
+        command = "{cmd} 2>/dev/null || {fallback} > {out}".format(
+            cmd = compile_cmd,
+            fallback = fallback_cmd,
+            out = quoted_out,
         ),
         inputs = [src, compiler],
         outputs = [ll_out],
@@ -132,6 +140,10 @@ vela_inline_test = rule(
         "expect_fail": attr.bool(
             default = False,
             doc = "If true, test passes when the binary exits non-zero",
+        ),
+        "test_filter": attr.string(
+            default = "",
+            doc = "Substring filter for test names (--test-filter)",
         ),
     },
     test = True,

@@ -151,6 +151,7 @@ pub struct CodegenCtx {
 
     // Test mode (--test flag): compile test blocks, generate harness
     test_mode: bool
+    test_filter: string
     test_names: List<string>
     test_fn_names: List<string>
 
@@ -233,6 +234,7 @@ pub struct CodegenCtx {
             di_type_bool: dt_bool,
             di_type_ptr: dt_ptr,
             test_mode: false,
+            test_filter: "",
             test_names: List<string>.new(),
             test_fn_names: List<string>.new(),
         }
