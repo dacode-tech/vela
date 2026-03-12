@@ -495,7 +495,7 @@ to use LLVM C API DIBuilder functions.
 
 ### P1: Compile unit & file scope
 - [x] `s27-compile-unit` — Create compile unit + file metadata at module init; add -g flag to CLI; link llvm_libs with debuginfod component `[opus]`
-- [ ] `s27-function-scope` — Emit DISubprogram for each function in codegen_fn_decl `[opus]`
+- [x] `s27-function-scope` — Emit DISubprogram for each function in codegen_fn_decl `[opus]`
 
 ### P2: Source locations
 - [ ] `s27-line-info` — Track source line in CodegenCtx; call LLVMSetCurrentDebugLocation2 at each statement `[opus]`
