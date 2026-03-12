@@ -1,0 +1,92 @@
+# IR test rule — verify patterns exist in compiler IR output
+#
+# Compiles a .vl file and checks that specified patterns appear in the
+# generated LLVM IR. Used for verifying debug info, metadata, etc.
+
+def _vela_ir_test_impl(ctx):
+    src = ctx.file.src
+    compiler = ctx.file.compiler
+    basename = ctx.attr.name
+    patterns = ctx.attr.expect_patterns
+
+    # Generate IR (capture stderr for diagnostics)
+    ir_file = ctx.actions.declare_file(basename + ".ll")
+    err_file = ctx.actions.declare_file(basename + ".err")
+    ctx.actions.run_shell(
+        command = "{compiler} {src} > {out} 2>{err}".format(
+            compiler = compiler.path,
+            src = src.path,
+            out = ir_file.path,
+            err = err_file.path,
+        ),
+        inputs = [src, compiler],
+        outputs = [ir_file, err_file],
+        mnemonic = "VelaIRGen",
+        progress_message = "IR gen %s" % src.short_path,
+    )
+
+    # Build grep checks — write patterns to file to avoid shell quoting issues
+    pat_file = ctx.actions.declare_file(basename + "_patterns.txt")
+    ctx.actions.write(
+        output = pat_file,
+        content = "\n".join(patterns) + "\n",
+    )
+
+    # Build check commands reading from pattern file
+    checks = []
+    for i, pat in enumerate(patterns):
+        # Use line number from patterns file for grep -F
+        checks.append('PAT=$(sed -n \'%dp\' "$PAT_FILE"); grep -qF "$PAT" "$IR_FILE" || { echo "FAIL: pattern not found: $PAT"; FAIL=1; }' % (i + 1))
+
+    # Test runner script
+    runner = ctx.actions.declare_file(basename + "_runner.sh")
+    ctx.actions.write(
+        output = runner,
+        content = """\
+#!/bin/bash
+set -euo pipefail
+IR_FILE="{ir_file}"
+ERR_FILE="{err_file}"
+PAT_FILE="{pat_file}"
+if [ ! -s "$IR_FILE" ]; then
+    echo "FAIL: compiler produced no IR output"
+    echo "--- compiler stderr ---"
+    cat "$ERR_FILE" 2>/dev/null || true
+    exit 1
+fi
+FAIL=0
+{checks}
+if [ "$FAIL" -eq 0 ]; then
+    echo "PASS: {count} IR patterns verified"
+    exit 0
+else
+    echo "--- compiler stderr ---"
+    cat "$ERR_FILE" 2>/dev/null || true
+    echo "--- IR metadata ---"
+    grep -E '!dbg|DISubprogram|DICompileUnit|DIFile|DILocation' "$IR_FILE" || true
+    exit 1
+fi
+""".format(
+            ir_file = ir_file.short_path,
+            err_file = err_file.short_path,
+            pat_file = pat_file.short_path,
+            checks = "\n".join(checks),
+            count = len(patterns),
+        ),
+        is_executable = True,
+    )
+
+    return [DefaultInfo(
+        executable = runner,
+        runfiles = ctx.runfiles(files = [ir_file, err_file, pat_file]),
+    )]
+
+vela_ir_test = rule(
+    implementation = _vela_ir_test_impl,
+    test = True,
+    attrs = {
+        "src": attr.label(allow_single_file = [".vl"]),
+        "compiler": attr.label(allow_single_file = True),
+        "expect_patterns": attr.string_list(),
+    },
+)

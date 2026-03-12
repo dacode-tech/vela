@@ -1,0 +1,21 @@
+// t333_debug_line.vl — Verify DWARF debug line info in IR output
+//
+// This test is IR-only (no runtime). It verifies that velac2 emits
+// DICompileUnit, DISubprogram, and DILocation metadata.
+//
+// EXPECT-IR: !DICompileUnit
+// EXPECT-IR: !DISubprogram(name: "add"
+// EXPECT-IR: !DISubprogram(name: "__vela_user_main"
+// EXPECT-IR: !DILocation(line:
+// EXPECT-IR: !dbg !
+
+fn add(a: i64, b: i64) i64 {
+    const sum = a + b
+    return sum
+}
+
+fn main() void {
+    var x = 10
+    x = x + 1
+    const result = add(x, 20)
+}

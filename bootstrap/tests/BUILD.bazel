@@ -11,6 +11,7 @@
 #   bazel test //bootstrap/tests:t001_int_arith   # single test
 
 load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
+load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
 load("//bazel/rules_vela:test.bzl", "vela_test")
 load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
@@ -201,7 +202,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line"],
 )
 
 # ============================================================
@@ -334,5 +335,23 @@ test_suite(
     tests = [
         ":toolchain_velac1",
         ":toolchain_velac2",
+    ],
+)
+
+# ============================================================
+# Debug info IR tests (verify DWARF metadata in velac2 output)
+# ============================================================
+
+vela_ir_test(
+    name = "t333_debug_line",
+    size = "small",
+    src = "velac2/t333_debug_line.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        "!DICompileUnit",
+        '!DISubprogram(name: "add"',
+        '!DISubprogram(name: "__vela_user_main"',
+        "!DILocation(line:",
+        "!dbg !",
     ],
 )
