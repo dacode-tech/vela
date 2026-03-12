@@ -509,3 +509,79 @@ to use LLVM C API DIBuilder functions.
 ### Gate
 - [x] `s27-verify` — All tests pass; -g flag produces valid DWARF; lldb can read symbols
 - [x] `s27-tag` — Tagged `stage2-s27`
+
+---
+
+## Stage 2.8 — Compiler CLI & Multi-Target
+
+Make velac2 usable for real programs: CLI flags, target detection, file output.
+Currently target triple is hardcoded and output goes to stdout only.
+
+### P0: Core CLI
+- [ ] `s28-cli-flags` — Add -o (output file), --target (triple), --emit (llvm-ir|obj|asm), -O level `[gpt-5.4]`
+- [ ] `s28-target-detect` — Auto-detect host triple when --target not specified `[gpt-5.4]`
+- [ ] `s28-file-output` — Write IR/obj/asm to file instead of stdout `[gpt-5.4]`
+
+### P1: Multi-file & Error handling
+- [ ] `s28-multi-file` — Accept multiple .vl inputs, compile each to .ll `[gpt-5.4]`
+- [ ] `s28-error-exit` — Exit with non-zero status on parse/type errors `[gpt-5.4]`
+- [ ] `s28-version` — --version flag showing compiler version `[gpt-5.4]`
+
+### Gate
+- [ ] `s28-cli-test` — Tests for all CLI flags
+- [ ] `s28-verify` — All 124+ tests still pass
+- [ ] `s28-tag` — Tagged `stage2-s28`
+
+---
+
+## Stage 2.9 — Inline Test Runner (DEC-006)
+
+Run the 1,071 inline test blocks across 75 source files.
+Core DX feature — tests co-located with code.
+
+### P0: Test extraction & harness
+- [ ] `s29-test-extract` — Parse test blocks from AST, generate test harness `[opus]`
+- [ ] `s29-test-harness` — Emit test runner main() that calls each test function `[opus]`
+- [ ] `s29-test-assert` — Implement assert_eq, assert_ne, assert, expect builtins `[gpt-5.4]`
+
+### P1: Output & CLI
+- [ ] `s29-test-output` — TAP-compatible output (test name, pass/fail, duration) `[gpt-5.4]`
+- [ ] `s29-test-filter` — --test-filter flag to run subset of tests `[gpt-5.4]`
+- [ ] `s29-cli-cmd` — `velac2 test <file>` subcommand `[gpt-5.4]`
+
+### P2: Integration
+- [ ] `s29-bazel-rule` — vela_inline_test Bazel rule for CI `[gpt-5.4]`
+- [ ] `s29-verify` — Run test blocks from at least 5 source files
+- [ ] `s29-tag` — Tagged `stage2-s29`
+
+---
+
+## Stage 2.10 — Cross-Compilation Backends
+
+Single compiler targeting 8-bit to 64-bit: AVR, RISC-V, ARM64, WASM.
+
+### P0: Target registry
+- [ ] `s210-target-registry` — Target registry: data layout, pointer size, calling convention per triple `[opus]`
+
+### P1: Backends
+- [ ] `s210-avr-backend` — AVR target: 8-bit types, progmem, interrupt vectors `[opus]`
+- [ ] `s210-avr-qemu` — QEMU AVR test harness (Bazel rule + serial output capture) `[opus]`
+- [ ] `s210-wasm-backend` — WASM target: i32/i64 only, no GC, linear memory `[gpt-5.4]`
+- [ ] `s210-riscv-backend` — RISC-V 32/64 target basics `[gpt-5.4]`
+
+### Gate
+- [ ] `s210-verify` — Cross-compile examples for each target
+- [ ] `s210-tag` — Tagged `stage2-s210`
+
+---
+
+## Stage 2.11 — Stdlib Wiring & Integration
+
+Wire existing 34K LOC of stdlib modules into user-callable code.
+
+- [ ] `s211-stdlib-import` — Wire stdlib modules via `use std.collections`, etc. `[opus]`
+- [ ] `s211-collections` — Make List<T>, Map<K,V> usable from user code `[gpt-5.4]`
+- [ ] `s211-io` — File I/O primitives `[gpt-5.4]`
+- [ ] `s211-math` — Math functions `[gpt-5.4]`
+- [ ] `s211-verify` — Integration tests using stdlib
+- [ ] `s211-tag` — Tagged `stage2-s211`
