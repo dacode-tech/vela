@@ -54,6 +54,10 @@ fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: 
 fn LLVMGetNamedFunction(m: u64, name: string) u64
 fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 
+// Pos helpers (defined in token.vl, link-time resolved)
+fn pos_line(p: u64) i64
+fn pos_col(p: u64) i64
+
 // Compare predicate
 
 // ============================================================
@@ -63,33 +67,43 @@ fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
     match stmt {
         Stmt.VarDecl(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_var_decl(ctx, &s)
         }
         Stmt.ConstDecl(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_const_decl(ctx, &s)
         }
         Stmt.Assign(s) => {
+            ctx.set_debug_loc(pos_line(s.op_pos), pos_col(s.op_pos))
             return codegen_assign(ctx, &s)
         }
         Stmt.Return(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_return(ctx, &s)
         }
         Stmt.Expr(s) => {
+            // ExprStmt has no pos field; inherit enclosing location
             return codegen_expr(ctx, &s.expr)
         }
         Stmt.For(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_for(ctx, &s)
         }
-        Stmt.Break(_) => {
+        Stmt.Break(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_break(ctx)
         }
-        Stmt.Continue(_) => {
+        Stmt.Continue(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_continue(ctx)
         }
         Stmt.Defer(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_defer_call(ctx, &s.call, false)
         }
         Stmt.Errdefer(s) => {
+            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
             return codegen_defer_call(ctx, &s.call, true)
         }
     }

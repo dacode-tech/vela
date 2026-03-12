@@ -43,6 +43,9 @@ fn vela_di_create_file(builder: u64, name: string, dir: string) u64
 fn vela_di_create_compile_unit(builder: u64, file: u64) u64
 fn vela_di_set_file(file: u64) u64
 fn vela_di_set_module(module: u64) u64
+fn vela_di_create_debug_location(ctx: u64, line: u64, col: u64, scope: u64) u64
+fn vela_di_set_location(irbuilder: u64, loc: u64) u64
+fn vela_di_clear_location(irbuilder: u64) u64
 
 // ============================================================
 // CodegenCtx — holds all codegen state
@@ -188,6 +191,21 @@ pub struct CodegenCtx {
             di_scope: 0,
             enable_debug: true,
             di_finalized: false,
+        }
+    }
+
+    // Set debug location for current IR insertion point.
+    pub fn set_debug_loc(self: &mut CodegenCtx, line: i64, col: i64) void {
+        if self.enable_debug and self.di_scope != 0 {
+            const loc = vela_di_create_debug_location(self.llvm_ctx, line, col, self.di_scope)
+            vela_di_set_location(self.builder, loc)
+        }
+    }
+
+    // Clear debug location (for synthetic instructions).
+    pub fn clear_debug_loc(self: &mut CodegenCtx) void {
+        if self.enable_debug {
+            vela_di_clear_location(self.builder)
         }
     }
 
