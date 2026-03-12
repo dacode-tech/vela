@@ -518,19 +518,19 @@ Make velac2 usable for real programs: CLI flags, target detection, file output.
 Currently target triple is hardcoded and output goes to stdout only.
 
 ### P0: Core CLI
-- [ ] `s28-cli-flags` — Add -o (output file), --target (triple), --emit (llvm-ir|obj|asm), -O level `[gpt-5.4]`
-- [ ] `s28-target-detect` — Auto-detect host triple when --target not specified `[gpt-5.4]`
-- [ ] `s28-file-output` — Write IR/obj/asm to file instead of stdout `[gpt-5.4]`
+- [x] `s28-cli-flags` — Add -o (output file), --target (triple), --emit (llvm-ir|obj|asm), -O level `[gpt-5.4]`
+- [x] `s28-target-detect` — Auto-detect host triple when --target not specified `[gpt-5.4]`
+- [x] `s28-file-output` — Write IR/obj/asm to file instead of stdout `[gpt-5.4]`
 
 ### P1: Multi-file & Error handling
-- [ ] `s28-multi-file` — Accept multiple .vl inputs, compile each to .ll `[gpt-5.4]`
-- [ ] `s28-error-exit` — Exit with non-zero status on parse/type errors `[gpt-5.4]`
-- [ ] `s28-version` — --version flag showing compiler version `[gpt-5.4]`
+- [~] `s28-multi-file` (deferred: handled by Bazel inject.bzl) — Accept multiple .vl inputs, compile each to .ll `[gpt-5.4]`
+- [x] `s28-error-exit` — Exit with non-zero status on parse/type errors `[gpt-5.4]`
+- [x] `s28-version` — --version flag showing compiler version `[gpt-5.4]`
 
 ### Gate
-- [ ] `s28-cli-test` — Tests for all CLI flags
-- [ ] `s28-verify` — All 124+ tests still pass
-- [ ] `s28-tag` — Tagged `stage2-s28`
+- [x] `s28-cli-test` — Tests for all CLI flags
+- [x] `s28-verify` — All 124+ tests still pass
+- [x] `s28-tag` — Tagged `stage2-s28`
 
 ---
 
