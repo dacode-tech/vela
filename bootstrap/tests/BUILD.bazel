@@ -11,6 +11,7 @@
 #   bazel test //bootstrap/tests:t001_int_arith   # single test
 
 load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
+load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
 load("//bazel/rules_vela:test.bzl", "vela_test")
@@ -202,7 +203,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags"],
 )
 
 # ============================================================
@@ -367,4 +368,14 @@ vela_ir_test(
         '!DIBasicType(name: "i64"',
         "#dbg_declare",
     ],
+)
+
+# ============================================================
+# CLI flag tests (verify velac2 command-line interface)
+# ============================================================
+
+vela_cli_test(
+    name = "t335_cli_flags",
+    size = "small",
+    compiler = "//bootstrap/stage2:velac2",
 )
