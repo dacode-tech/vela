@@ -1,0 +1,95 @@
+// Test: propagate (??) fallback edge cases
+// EXPECT: exit:0
+
+pub enum Result {
+    Ok(i64)
+    Err(i64)
+}
+
+var fallback_count: i64 = 0
+
+fn try_ok() Result { return Result.Ok(42) }
+fn try_err() Result { return Result.Err(1) }
+fn make_ok(v: i64) Result { return Result.Ok(v) }
+fn make_err(v: i64) Result { return Result.Err(v) }
+fn bump_fallback() i64 {
+    fallback_count = fallback_count + 1
+    return 99
+}
+
+fn double_propagate() Result {
+    const a = try_err()??
+    const b = try_ok()??
+    return Result.Ok(a + b)
+}
+
+fn second_propagate() Result {
+    const a = try_ok()??
+    const b = try_err()??
+    return Result.Ok(a + b)
+}
+
+fn fallback_block() i64 {
+    return try_err() ?? {
+        const x = 10
+        x + 5
+    }
+}
+
+fn nested_fallback() i64 {
+    return try_err() ?? (try_ok() ?? 0)
+}
+
+fn preserve_payload() Result {
+    const v = make_err(55)??
+    return Result.Ok(v)
+}
+
+fn zero_payload() Result { return Result.Ok(make_ok(0)??) }
+fn negative_payload() Result { return Result.Ok(make_ok(-1)??) }
+
+fn main() i64 {
+    match double_propagate() {
+        Result.Ok(_) => { return 1 }
+        Result.Err(e) => {
+            if e != 1 { return 1 }
+        }
+    }
+
+    match second_propagate() {
+        Result.Ok(_) => { return 2 }
+        Result.Err(e) => {
+            if e != 1 { return 2 }
+        }
+    }
+
+    if fallback_block() != 15 { return 3 }
+    if nested_fallback() != 42 { return 4 }
+
+    match preserve_payload() {
+        Result.Ok(_) => { return 5 }
+        Result.Err(e) => {
+            if e != 55 { return 5 }
+        }
+    }
+
+    fallback_count = 0
+    if (try_ok() ?? bump_fallback()) != 42 { return 6 }
+    if fallback_count != 0 { return 6 }
+
+    match zero_payload() {
+        Result.Ok(v) => {
+            if v != 0 { return 7 }
+        }
+        Result.Err(_) => { return 7 }
+    }
+
+    match negative_payload() {
+        Result.Ok(v) => {
+            if v != -1 { return 8 }
+        }
+        Result.Err(_) => { return 8 }
+    }
+
+    return 0
+}

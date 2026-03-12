@@ -180,6 +180,8 @@ _VELAC2_TESTS = [
     "t321_selfcompile",
     "t322_for_iter",
     "t323_propagate",
+    "t324_propagate_edge",
+    "t325_closure",
 ]
 
 [vela_test(

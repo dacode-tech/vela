@@ -10,7 +10,7 @@ use ast {
     IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
-    IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
+    IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
     SliceExpr, FieldInit,
 }
 use token { TokenKind }
@@ -72,6 +72,11 @@ fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
 fn LLVMCountParams(fn_val: u64) u64
 fn LLVMCountBasicBlocks(fn_val: u64) u64
 fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMGetParam(fn_val: u64, index: u64) u64
+fn LLVMSetLinkage(val: u64, linkage: u64) void
+
+// Closure naming counter
+var closure_counter: u64 = 0
 
 // Integer compare predicates
 // ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
@@ -102,10 +107,7 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         Expr.Range(_) => {
             return LLVMConstInt(ctx.ty_i64, 0, 0)
         }
-        Expr.Closure(_) => {
-            ctx.error("closure not yet implemented in codegen")
-            return LLVMConstInt(ctx.ty_i64, 0, 0)
-        }
+        Expr.Closure(e) => { return codegen_closure(ctx, &e) }
         Expr.Spread(_) => {
             return LLVMConstInt(ctx.ty_i64, 0, 0)
         }
@@ -115,6 +117,114 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         }
     }
     return LLVMConstInt(ctx.ty_i64, 0, 0)
+}
+
+// ============================================================
+// Closures (non-capturing anonymous functions)
+// ============================================================
+
+fn closure_digit(n: u64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    return "9"
+}
+
+fn make_closure_name(n: u64) string {
+    if n < 10 {
+        return vela_str_concat3("__closure_", closure_digit(n), "")
+    }
+    if n < 100 {
+        const tens = n / 10
+        const ones = n - tens * 10
+        return vela_str_concat3("__closure_", closure_digit(tens), closure_digit(ones))
+    }
+    // n >= 100: hundreds + tens + ones (supports up to 999)
+    const hundreds = n / 100
+    const rem = n - hundreds * 100
+    const tens = rem / 10
+    const ones = rem - tens * 10
+    const prefix = vela_str_concat3("__closure_", closure_digit(hundreds), closure_digit(tens))
+    return vela_str_concat3(prefix, closure_digit(ones), "")
+}
+
+fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
+    // Non-capturing closures only. If the body references outer variables,
+    // codegen produces IR referencing allocas from the enclosing function,
+    // which LLVM's verifier rejects. Capturing closures need future work
+    // (capture struct + scope barrier).
+
+    // Generate unique closure function name
+    const name = make_closure_name(closure_counter)
+    closure_counter = closure_counter + 1
+
+    // Build parameter list
+    const params = e.params
+    const param_count = List.len(params)
+
+    // Create function type (all i64 params, i64 return)
+    var fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    if param_count > 0 {
+        fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, param_count, 0)
+    }
+
+    // Create the closure function
+    const fn_val = LLVMAddFunction(ctx.module, name, fn_ty)
+    LLVMSetLinkage(fn_val, 8)
+
+    // Save current builder state
+    const save_fn = ctx.current_fn
+    const save_bb = LLVMGetInsertBlock(ctx.builder)
+    ctx.current_fn = fn_val
+
+    // Create entry block
+    const entry = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+    LLVMPositionBuilderAtEnd(ctx.builder, entry)
+
+    // Push scope for closure body
+    ctx.push_scope()
+
+    // Register parameters as allocas
+    for i in 0..param_count {
+        const param_val = LLVMGetParam(fn_val, i)
+        const param_name = ClosureParam.__field_get_name(params[i])
+        const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, param_name)
+        LLVMBuildStore(ctx.builder, param_val, alloca)
+        ctx.define_sym_typed(param_name, alloca, true, "i64")
+    }
+
+    // Codegen closure body
+    const body_val = codegen_expr(ctx, &e.body)
+
+    // Add implicit return if body didn't terminate
+    const cur_bb = LLVMGetInsertBlock(ctx.builder)
+    if cur_bb != 0 {
+        const term = LLVMGetBasicBlockTerminator(cur_bb)
+        if term == 0 {
+            if body_val != 0 {
+                LLVMBuildRet(ctx.builder, body_val)
+            } else {
+                LLVMBuildRet(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0))
+            }
+        }
+    }
+
+    // Pop scope and restore builder state
+    ctx.pop_scope()
+    ctx.current_fn = save_fn
+    if save_bb != 0 {
+        LLVMPositionBuilderAtEnd(ctx.builder, save_bb)
+    }
+
+    // Return function value directly — for const bindings this is stored
+    // as the raw LLVMValueRef, which codegen_call passes to vela_build_call.
+    return fn_val
 }
 
 // ============================================================
