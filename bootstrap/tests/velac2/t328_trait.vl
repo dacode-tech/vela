@@ -1,0 +1,39 @@
+// Test: trait declaration with impl and static method dispatch
+// EXPECT: exit:42
+
+trait Computable {
+    fn compute(self: &Computable) i64
+}
+
+struct Doubler {
+    val: i64
+}
+
+struct Adder {
+    val: i64
+}
+
+impl Computable for Doubler {
+    fn compute(self: &Doubler) i64 {
+        return self.val * 2
+    }
+}
+
+impl Computable for Adder {
+    fn compute(self: &Adder) i64 {
+        return self.val + 10
+    }
+}
+
+fn main() i64 {
+    const d = Doubler{ val: 21 }
+    const a = Adder{ val: 32 }
+    const x = d.compute()
+    const y = a.compute()
+    if x == 42 {
+        if y == 42 {
+            return 42
+        }
+    }
+    return 1
+}

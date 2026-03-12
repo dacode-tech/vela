@@ -57,7 +57,7 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
         Decl.Struct(d) => { codegen_struct_decl(ctx, &d) }
         Decl.Enum(d) => { codegen_enum_decl(ctx, &d) }
         Decl.Impl(d) => { codegen_impl_decl(ctx, &d) }
-        Decl.Trait(_) => {}
+        Decl.Trait(d) => { codegen_trait_decl(ctx, &d) }
         Decl.Use(_) => {}
         Decl.Test(_) => {}
         Decl.TypeAlias(_) => {}
@@ -365,6 +365,30 @@ fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
         codegen_fn_decl(ctx, &method)
     }
     ctx.current_impl_type = ""
+}
+
+// ============================================================
+// Trait declarations
+// ============================================================
+
+// Pre-register trait method signatures so impl blocks can be validated.
+// Called in pass 1 (before function codegen) so forward references resolve.
+pub fn pre_register_trait(ctx: &mut CodegenCtx, d: &TraitDecl) void {
+    const methods = d.methods
+    const n = List.len(methods)
+    for i in 0..n {
+        const m = methods[i]
+        const param_count = List.len(m.params)
+        ctx.register_trait_method(d.name, m.name, param_count)
+    }
+}
+
+// codegen_trait_decl — no-op in pass 2.
+// Trait methods are pre-registered in pass 1 (pre_register_trait) for
+// forward references. No LLVM IR is emitted: traits are abstract types.
+// Dynamic dispatch (dyn Trait) is handled separately by s24-trait-dispatch.
+fn codegen_trait_decl(ctx: &mut CodegenCtx, d: &TraitDecl) void {
+    // Already registered in pass 1 — nothing to emit
 }
 
 // ============================================================

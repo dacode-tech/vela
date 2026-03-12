@@ -6,7 +6,7 @@
 //          Orchestrates declaration, statement, expression codegen.
 // Compiled by velac1; all LLVM handles are u64.
 
-use ast { Decl, FnDecl, StructDecl, EnumDecl, TypeExpr, File }
+use ast { Decl, FnDecl, StructDecl, EnumDecl, TraitDecl, TypeExpr, File }
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -95,6 +95,11 @@ pub struct CodegenCtx {
     fn_ret_names: List<string>
     fn_ret_types: List<string>
 
+    // Trait method registry (parallel lists -- velac1 W-002)
+    trait_type_names: List<string>
+    trait_method_names: List<string>
+    trait_method_counts: List<u64>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -138,6 +143,9 @@ pub struct CodegenCtx {
             loop_cont_bbs: List<u64>.new(),
             fn_ret_names: List<string>.new(),
             fn_ret_types: List<string>.new(),
+            trait_type_names: List<string>.new(),
+            trait_method_names: List<string>.new(),
+            trait_method_counts: List<u64>.new(),
         }
     }
 
@@ -302,6 +310,44 @@ pub struct CodegenCtx {
     }
 
     // ============================================================
+    // Trait method registry
+    // ============================================================
+
+    // Register a trait method signature.
+    pub fn register_trait_method(self: &mut CodegenCtx, trait_name: string, method_name: string, param_count: u64) void {
+        self.trait_type_names.push(trait_name)
+        self.trait_method_names.push(method_name)
+        self.trait_method_counts.push(param_count)
+    }
+
+    // Look up number of methods registered for a trait. Returns 0 if not found.
+    pub fn lookup_trait_method_count(self: &CodegenCtx, trait_name: string) u64 {
+        var count: u64 = 0
+        var i = self.trait_type_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.trait_type_names[i] == trait_name {
+                count = count + 1
+            }
+        }
+        return count
+    }
+
+    // Check if a specific method is registered for a trait.
+    pub fn has_trait_method(self: &CodegenCtx, trait_name: string, method_name: string) bool {
+        var i = self.trait_type_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.trait_type_names[i] == trait_name {
+                if self.trait_method_names[i] == method_name {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    // ============================================================
     // Type resolution
     // ============================================================
 
@@ -445,11 +491,12 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     var ctx = CodegenCtx.new(file.filename, triple)
     const decls = file.decls
     const n = List.len(decls)
-    // Pass 1: pre-register all enum tags so forward references resolve.
+    // Pass 1: pre-register enum tags and trait methods so forward references resolve.
     for i in 0..n {
         const decl = decls[i]
         match decl {
             Decl.Enum(d) => { pre_register_enum(&mut ctx, &d) }
+            Decl.Trait(d) => { pre_register_trait(&mut ctx, &d) }
             _ => {}
         }
     }
@@ -465,11 +512,12 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
 pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     // Use indexed loop: velac1 'for x in ref' doesn't iterate correctly (P-LIVE-012)
     const n = decls.len()
-    // Pass 1: pre-register all enum tags so forward references resolve.
+    // Pass 1: pre-register enum tags and trait methods so forward references resolve.
     for i in 0..n {
         const decl = decls[i]
         match decl {
             Decl.Enum(d) => { pre_register_enum(ctx, &d) }
+            Decl.Trait(d) => { pre_register_trait(ctx, &d) }
             _ => {}
         }
     }
