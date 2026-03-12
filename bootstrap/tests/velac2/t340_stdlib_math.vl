@@ -1,0 +1,43 @@
+// t340_stdlib_math.vl — Test stdlib math module via use statement
+use std.math
+
+fn main() i32 {
+    // Test math_abs
+    const a = math_abs(-42)
+    if a != 42 { return 1 }
+
+    // Test math_min / math_max
+    if math_min(10, 20) != 10 { return 2 }
+    if math_max(10, 20) != 20 { return 3 }
+
+    // Test math_clamp
+    if math_clamp(5, 1, 10) != 5 { return 4 }
+    if math_clamp(-5, 0, 100) != 0 { return 5 }
+    if math_clamp(200, 0, 100) != 100 { return 6 }
+
+    // Test math_pow
+    if math_pow(2, 10) != 1024 { return 7 }
+    if math_pow(3, 3) != 27 { return 8 }
+
+    // Test math_gcd / math_lcm
+    if math_gcd(12, 8) != 4 { return 9 }
+    if math_lcm(4, 6) != 12 { return 10 }
+
+    // Test math_is_prime
+    if math_is_prime(7) != 1 { return 11 }
+    if math_is_prime(4) != 0 { return 12 }
+    if math_is_prime(2) != 1 { return 13 }
+
+    // Test math_saturating_add/sub
+    if math_saturating_add(100, 200) != 300 { return 14 }
+    if math_saturating_sub(50, 30) != 20 { return 15 }
+
+    // Test math_sqrt_int
+    if math_sqrt_int(144) != 12 { return 16 }
+
+    // Test math_count_bits
+    if math_count_bits(255) != 8 { return 17 }
+
+    // EXPECT: exit:0
+    return 0
+}

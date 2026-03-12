@@ -1,0 +1,36 @@
+// t342_stdlib_hash.vl — Test stdlib hash module (integer-safe subset)
+use std.hash
+
+fn main() i32 {
+    // Test hash_i64 — pure integer hash
+    const h1 = hash_i64(42)
+    if h1 == 0 { return 1 }
+
+    const h2 = hash_i64(100)
+    if h2 == 0 { return 2 }
+
+    // Same input → same hash
+    const h3 = hash_i64(42)
+    if h1 != h3 { return 3 }
+
+    // Different input → different hash (high probability)
+    if h1 == h2 { return 4 }
+
+    // Test hash_combine
+    const combined = hash_combine(h1, h2)
+    if combined == 0 { return 5 }
+    if combined == h1 { return 6 }
+    if combined == h2 { return 7 }
+
+    // Test hash_state_create + update with string + finish
+    const state = hash_state_create(0)
+    if state == 0 { return 10 }
+
+    hash_state_update(state, "hello")
+    hash_state_update(state, "world")
+    const result = hash_state_finish(state)
+    if result == 0 { return 11 }
+
+    // EXPECT: exit:0
+    return 0
+}

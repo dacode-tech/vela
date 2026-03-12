@@ -1,0 +1,15 @@
+// Test: float literal codegen
+// EXPECT: exit:0
+
+fn main() i64 {
+    const pi = 3.14
+    const zero = 0.0
+    const one = 1.0
+
+    if pi == 0 { return 1 }
+    if zero != 0 { return 2 }
+    if one == 0 { return 3 }
+    if pi == one { return 4 }
+
+    return 0
+}

@@ -207,6 +207,50 @@ filegroup(
 )
 
 # ============================================================
+# Stage2 stdlib library — compiled separately for user programs
+# These are the stdlib .vl modules (math, collections, io, etc.)
+# compiled to .ll → .o → libstdlib.a for linking with user code.
+# String constants are made private to avoid symbol clashes
+# with user code that also has @.str, @.str.1, etc.
+# ============================================================
+
+_STDLIB_MODULES = [
+    "src/stdlib/math.vl",
+    "src/stdlib/collections.vl",
+    "src/stdlib/io.vl",
+    "src/stdlib/fs.vl",
+    "src/stdlib/hash.vl",
+    "src/stdlib/unicode.vl",
+    "src/stdlib/time.vl",
+]
+
+vela_library(
+    name = "stdlib_ll_raw",
+    srcs = _STDLIB_MODULES,
+    compiler = ":velac2_seed",
+)
+
+# Post-process: rename @.str* constants per-module to avoid cross-module duplicates
+genrule(
+    name = "stdlib_ll",
+    srcs = [":stdlib_ll_raw"],
+    outs = ["stdlib_ll_out/bootstrap_stage2_src_stdlib_" + m.replace("src/stdlib/", "").replace(".vl", ".ll") for m in _STDLIB_MODULES],
+    cmd = """
+        for ll in $(SRCS); do
+            base=$$(basename $$ll)
+            mod=$$(echo $$base | sed 's/^bootstrap_stage2_src_stdlib_//; s/\\.ll$$//')
+            sed "s/^@\\.str/@.stdlib_$${mod}_str/g; s/ @\\.str/ @.stdlib_$${mod}_str/g" $$ll > $(RULEDIR)/stdlib_ll_out/$$base
+        done
+    """,
+)
+
+vela_archive(
+    name = "stdlib_lib",
+    srcs = [":stdlib_ll"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+# ============================================================
 # Stage2 static library for test linking
 # Compiles all injected .ll → .o → libstage2.a (excluding main)
 # Tests link against this + runtime objects

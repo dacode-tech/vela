@@ -1,0 +1,250 @@
+// stdlib_registry.vl — Maps stdlib module names to function declarations.
+//
+// When the parser encounters `use std.math`, codegen calls
+// `stdlib_declare_module(ctx, "math")` which emits LLVM `declare`
+// statements for all functions in that module.
+//
+// In velac2's everything-is-i64 ABI, we only need: name + param_count.
+// All params are i64, return is i64 (void returns i64 0).
+
+// Declare a single stdlib function: (i64, ...) -> i64
+fn stdlib_declare_fn(ctx: &mut CodegenCtx, name: string, param_count: u64) void {
+    const existing = LLVMGetNamedFunction(ctx.module, name)
+    if existing != 0 { return }
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, param_count, 0)
+    LLVMAddFunction(ctx.module, name, fn_ty)
+}
+
+// Declare all functions for a named stdlib module.
+// Returns true if the module was found, false if unknown.
+pub fn stdlib_declare_module(ctx: &mut CodegenCtx, module_name: string) bool {
+    if module_name == "math" {
+        stdlib_declare_math(ctx)
+        return true
+    }
+    if module_name == "collections" {
+        stdlib_declare_collections(ctx)
+        return true
+    }
+    if module_name == "io" {
+        stdlib_declare_io(ctx)
+        return true
+    }
+    if module_name == "fs" {
+        stdlib_declare_fs(ctx)
+        return true
+    }
+    if module_name == "hash" {
+        stdlib_declare_hash(ctx)
+        return true
+    }
+    if module_name == "unicode" {
+        stdlib_declare_unicode(ctx)
+        return true
+    }
+    if module_name == "time" {
+        stdlib_declare_time(ctx)
+        return true
+    }
+    return false
+}
+
+// Check if a module name is a known stdlib module.
+pub fn stdlib_is_known_module(name: string) bool {
+    if name == "math" { return true }
+    if name == "collections" { return true }
+    if name == "io" { return true }
+    if name == "fs" { return true }
+    if name == "hash" { return true }
+    if name == "unicode" { return true }
+    if name == "time" { return true }
+    return false
+}
+
+// ============================================================
+// std.math — 22 functions (pure integer math)
+// ============================================================
+
+fn stdlib_declare_math(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "math_abs", 1)
+    stdlib_declare_fn(ctx, "math_min", 2)
+    stdlib_declare_fn(ctx, "math_max", 2)
+    stdlib_declare_fn(ctx, "math_clamp", 3)
+    stdlib_declare_fn(ctx, "math_pow", 2)
+    stdlib_declare_fn(ctx, "math_sqrt_int", 1)
+    stdlib_declare_fn(ctx, "math_gcd", 2)
+    stdlib_declare_fn(ctx, "math_lcm", 2)
+    stdlib_declare_fn(ctx, "math_is_prime", 1)
+    stdlib_declare_fn(ctx, "math_log2", 1)
+    stdlib_declare_fn(ctx, "math_is_power_of_two", 1)
+    stdlib_declare_fn(ctx, "math_next_power_of_two", 1)
+    stdlib_declare_fn(ctx, "math_count_bits", 1)
+    stdlib_declare_fn(ctx, "math_leading_zeros", 1)
+    stdlib_declare_fn(ctx, "math_align_up", 2)
+    stdlib_declare_fn(ctx, "math_align_down", 2)
+    stdlib_declare_fn(ctx, "math_range_create", 3)
+    stdlib_declare_fn(ctx, "math_range_contains", 2)
+    stdlib_declare_fn(ctx, "math_range_count", 1)
+    stdlib_declare_fn(ctx, "math_saturating_add", 2)
+    stdlib_declare_fn(ctx, "math_saturating_sub", 2)
+    stdlib_declare_fn(ctx, "math_saturating_mul", 2)
+}
+
+// ============================================================
+// std.collections — 19 functions (StringSet, PriorityQueue, RingBuffer)
+// ============================================================
+
+fn stdlib_declare_collections(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "coll_simple_hash", 1)
+    stdlib_declare_fn(ctx, "coll_default_config", 0)
+    stdlib_declare_fn(ctx, "coll_set_create", 0)
+    stdlib_declare_fn(ctx, "coll_set_has", 2)
+    stdlib_declare_fn(ctx, "coll_set_add", 2)
+    stdlib_declare_fn(ctx, "coll_set_remove", 2)
+    stdlib_declare_fn(ctx, "coll_set_count", 1)
+    stdlib_declare_fn(ctx, "coll_queue_create", 0)
+    stdlib_declare_fn(ctx, "coll_queue_push", 3)
+    stdlib_declare_fn(ctx, "coll_queue_peek", 1)
+    stdlib_declare_fn(ctx, "coll_queue_pop", 1)
+    stdlib_declare_fn(ctx, "coll_queue_count", 1)
+    stdlib_declare_fn(ctx, "coll_ring_create", 1)
+    stdlib_declare_fn(ctx, "coll_ring_full", 1)
+    stdlib_declare_fn(ctx, "coll_ring_count", 1)
+    stdlib_declare_fn(ctx, "coll_ring_push", 2)
+    stdlib_declare_fn(ctx, "coll_ring_pop", 1)
+    stdlib_declare_fn(ctx, "coll_stats_create", 0)
+    stdlib_declare_fn(ctx, "coll_format_stats_text", 1)
+}
+
+// ============================================================
+// std.io — 25 functions (buffers, line reader, stats, results)
+// ============================================================
+
+fn stdlib_declare_io(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "io_default_config", 0)
+    stdlib_declare_fn(ctx, "io_create_config", 2)
+    stdlib_declare_fn(ctx, "io_validate_config", 1)
+    stdlib_declare_fn(ctx, "io_config_describe", 1)
+    stdlib_declare_fn(ctx, "io_buffer_create", 1)
+    stdlib_declare_fn(ctx, "io_buffer_write_byte", 2)
+    stdlib_declare_fn(ctx, "io_buffer_read_byte", 1)
+    stdlib_declare_fn(ctx, "io_buffer_remaining", 1)
+    stdlib_declare_fn(ctx, "io_buffer_count", 1)
+    stdlib_declare_fn(ctx, "io_buffer_is_empty", 1)
+    stdlib_declare_fn(ctx, "io_buffer_is_full", 1)
+    stdlib_declare_fn(ctx, "io_buffer_reset", 1)
+    stdlib_declare_fn(ctx, "io_line_reader_create", 1)
+    stdlib_declare_fn(ctx, "io_line_reader_feed", 2)
+    stdlib_declare_fn(ctx, "io_line_reader_count", 1)
+    stdlib_declare_fn(ctx, "io_line_reader_set_eof", 1)
+    stdlib_declare_fn(ctx, "io_write_stats_create", 0)
+    stdlib_declare_fn(ctx, "io_record_write", 2)
+    stdlib_declare_fn(ctx, "io_record_flush", 1)
+    stdlib_declare_fn(ctx, "io_record_error", 1)
+    stdlib_declare_fn(ctx, "io_error_name", 1)
+    stdlib_declare_fn(ctx, "io_result_ok", 1)
+    stdlib_declare_fn(ctx, "io_result_err", 2)
+    stdlib_declare_fn(ctx, "io_format_stats_text", 1)
+    stdlib_declare_fn(ctx, "io_format_stats_json", 1)
+}
+
+// ============================================================
+// std.fs — 17 functions (path manipulation, file info)
+// ============================================================
+
+fn stdlib_declare_fs(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "fs_path_join", 2)
+    stdlib_declare_fn(ctx, "fs_path_is_absolute", 1)
+    stdlib_declare_fn(ctx, "fs_path_dirname", 1)
+    stdlib_declare_fn(ctx, "fs_path_basename", 1)
+    stdlib_declare_fn(ctx, "fs_path_extension", 1)
+    stdlib_declare_fn(ctx, "fs_path_stem", 1)
+    stdlib_declare_fn(ctx, "fs_path_normalize", 1)
+    stdlib_declare_fn(ctx, "fs_is_hidden", 1)
+    stdlib_declare_fn(ctx, "fs_path_has_component", 2)
+    stdlib_declare_fn(ctx, "fs_path_info", 1)
+    stdlib_declare_fn(ctx, "fs_permission_check", 2)
+    stdlib_declare_fn(ctx, "fs_permission_string", 1)
+    stdlib_declare_fn(ctx, "fs_file_type_name", 1)
+    stdlib_declare_fn(ctx, "fs_size_format", 1)
+    stdlib_declare_fn(ctx, "fs_error_name", 1)
+    stdlib_declare_fn(ctx, "fs_file_info_describe", 1)
+    stdlib_declare_fn(ctx, "fs_mime_from_ext", 1)
+}
+
+// ============================================================
+// std.hash — 16 functions (hashing, interning)
+// ============================================================
+
+fn stdlib_declare_hash(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "hash_fnv1a", 1)
+    stdlib_declare_fn(ctx, "hash_djb2", 1)
+    stdlib_declare_fn(ctx, "hash_sdbm", 1)
+    stdlib_declare_fn(ctx, "hash_combine", 2)
+    stdlib_declare_fn(ctx, "hash_string", 1)
+    stdlib_declare_fn(ctx, "hash_i64", 1)
+    stdlib_declare_fn(ctx, "hash_state_create", 1)
+    stdlib_declare_fn(ctx, "hash_state_update", 2)
+    stdlib_declare_fn(ctx, "hash_state_finish", 1)
+    stdlib_declare_fn(ctx, "hash_intern_create", 0)
+    stdlib_declare_fn(ctx, "hash_intern_add", 2)
+    stdlib_declare_fn(ctx, "hash_intern_has", 2)
+    stdlib_declare_fn(ctx, "hash_intern_count", 1)
+    stdlib_declare_fn(ctx, "hash_algorithm_name", 1)
+    stdlib_declare_fn(ctx, "hash_default_config", 0)
+    stdlib_declare_fn(ctx, "hash_format_state_text", 1)
+}
+
+// ============================================================
+// std.unicode — 22 functions (ASCII/UTF-8, string ops)
+// ============================================================
+
+fn stdlib_declare_unicode(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "uni_is_ascii_byte", 1)
+    stdlib_declare_fn(ctx, "uni_is_ascii", 1)
+    stdlib_declare_fn(ctx, "uni_is_alpha", 1)
+    stdlib_declare_fn(ctx, "uni_is_digit", 1)
+    stdlib_declare_fn(ctx, "uni_is_alnum", 1)
+    stdlib_declare_fn(ctx, "uni_is_space", 1)
+    stdlib_declare_fn(ctx, "uni_is_upper", 1)
+    stdlib_declare_fn(ctx, "uni_is_lower", 1)
+    stdlib_declare_fn(ctx, "uni_to_upper", 1)
+    stdlib_declare_fn(ctx, "uni_to_lower", 1)
+    stdlib_declare_fn(ctx, "uni_utf8_byte_length", 1)
+    stdlib_declare_fn(ctx, "uni_analyze", 1)
+    stdlib_declare_fn(ctx, "uni_byte_count", 1)
+    stdlib_declare_fn(ctx, "uni_trim_left", 1)
+    stdlib_declare_fn(ctx, "uni_trim_right", 1)
+    stdlib_declare_fn(ctx, "uni_trim", 1)
+    stdlib_declare_fn(ctx, "uni_starts_with", 2)
+    stdlib_declare_fn(ctx, "uni_ends_with", 2)
+    stdlib_declare_fn(ctx, "uni_index_of", 2)
+    stdlib_declare_fn(ctx, "uni_contains", 2)
+    stdlib_declare_fn(ctx, "uni_char_class_name", 1)
+    stdlib_declare_fn(ctx, "uni_count_bytes_matching", 2)
+}
+
+// ============================================================
+// std.time — 13 functions (duration, calendar)
+// ============================================================
+
+fn stdlib_declare_time(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "time_duration_from_ns", 1)
+    stdlib_declare_fn(ctx, "time_duration_from_us", 1)
+    stdlib_declare_fn(ctx, "time_duration_from_ms", 1)
+    stdlib_declare_fn(ctx, "time_duration_from_secs", 1)
+    stdlib_declare_fn(ctx, "time_duration_to_ns", 1)
+    stdlib_declare_fn(ctx, "time_duration_to_ms", 1)
+    stdlib_declare_fn(ctx, "time_duration_to_secs", 1)
+    stdlib_declare_fn(ctx, "time_duration_add", 2)
+    stdlib_declare_fn(ctx, "time_duration_is_zero", 1)
+    stdlib_declare_fn(ctx, "time_duration_format", 1)
+    stdlib_declare_fn(ctx, "time_is_leap_year", 1)
+    stdlib_declare_fn(ctx, "time_days_in_month", 2)
+    stdlib_declare_fn(ctx, "time_format_timestamp", 1)
+}
+
+// Forward declarations for LLVM functions used by registry
+fn LLVMGetNamedFunction(module: u64, name: string) u64
+fn LLVMAddFunction(module: u64, name: string, fn_ty: u64) u64
+fn vela_make_fn_type_i64(ret: u64, param: u64, count: u64, variadic: u64) u64

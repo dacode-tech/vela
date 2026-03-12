@@ -1,0 +1,28 @@
+// t341_stdlib_collections.vl — Test stdlib collections module (integer-safe subset)
+use std.collections
+
+fn main() i32 {
+    // Test coll_simple_hash — string-based hash function
+    const h1 = coll_simple_hash("hello")
+    if h1 == 0 { return 1 }
+
+    const h2 = coll_simple_hash("world")
+    if h2 == 0 { return 2 }
+
+    // Same input should give same hash
+    const h3 = coll_simple_hash("hello")
+    if h1 != h3 { return 3 }
+
+    // Different inputs should give different hashes (high probability)
+    if h1 == h2 { return 4 }
+
+    // Test coll_set_create returns non-null
+    const set = coll_set_create()
+    if set == 0 { return 10 }
+
+    // Fresh set should have count 0
+    if coll_set_count(set) != 0 { return 11 }
+
+    // EXPECT: exit:0
+    return 0
+}

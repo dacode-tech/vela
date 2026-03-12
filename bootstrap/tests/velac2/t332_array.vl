@@ -1,0 +1,21 @@
+// Test: array literal codegen
+// EXPECT: exit:0
+
+fn main() i64 {
+    const empty = []
+    if empty != 0 { return 1 }
+
+    const single = [42]
+    if single[0] != 42 { return 2 }
+
+    const many = [1, 2, 3]
+    if many[0] != 1 { return 3 }
+    if many[1] != 2 { return 4 }
+    if many[2] != 3 { return 5 }
+
+    const exprs = [1 + 2, 3 * 4]
+    if exprs[0] != 3 { return 6 }
+    if exprs[1] != 12 { return 7 }
+
+    return 0
+}

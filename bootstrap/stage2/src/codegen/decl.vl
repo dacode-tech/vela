@@ -69,7 +69,7 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
         Decl.Enum(d) => { codegen_enum_decl(ctx, &d) }
         Decl.Impl(d) => { codegen_impl_decl(ctx, &d) }
         Decl.Trait(d) => { codegen_trait_decl(ctx, &d) }
-        Decl.Use(_) => {}
+        Decl.Use(u) => { codegen_use_decl(ctx, &u) }
         Decl.Test(td) => {
             if ctx.test_mode {
                 const idx = ctx.test_names.len()
@@ -80,6 +80,27 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
         Decl.Const(d) => { codegen_module_const(ctx, &d) }
         Decl.Var(d) => { codegen_module_var(ctx, &d) }
     }
+}
+
+// ============================================================
+// Use declarations — stdlib module imports
+// ============================================================
+
+fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
+    const path = u.path
+    const path_len = List.len(path)
+    // Only handle `use std.X` (2-segment paths starting with "std")
+    if path_len < 2 { return }
+    const first = path[0]
+    if first != "std" { return }
+    const module_name: string = path[1]
+    if not stdlib_is_known_module(module_name) {
+        eprint("velac2: warning: unknown stdlib module '")
+        eprint(module_name)
+        eprintln("' in use statement")
+        return
+    }
+    stdlib_declare_module(ctx, module_name)
 }
 
 // ============================================================

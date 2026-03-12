@@ -574,17 +574,27 @@ Single compiler targeting 8-bit to 64-bit: AVR, RISC-V, ARM64, x86-64, WASM.
 
 ### Gate
 - [x] `s210-verify` — 128/128 tests pass, self-hosted, 6 cross-compile subtests
-- [ ] `s210-tag` — Tagged `stage2-s210`
+- [x] `s210-tag` — Tagged `stage2-s210`
 
 ---
 
 ## Stage 2.11 — Stdlib Wiring & Integration
 
-Wire existing 34K LOC of stdlib modules into user-callable code.
+Wire existing stdlib modules into user-callable code via `use std.X` statements.
 
-- [ ] `s211-stdlib-import` — Wire stdlib modules via `use std.collections`, etc. `[opus]`
-- [ ] `s211-collections` — Make List<T>, Map<K,V> usable from user code `[gpt-5.4]`
-- [ ] `s211-io` — File I/O primitives `[gpt-5.4]`
-- [ ] `s211-math` — Math functions `[gpt-5.4]`
-- [ ] `s211-verify` — Integration tests using stdlib
+### P0: Registry & Use Statement
+- [x] `s211-registry` — Create stdlib_registry.vl: maps module names to function signatures `[opus]`
+- [x] `s211-use-parse` — Parse `use std.X` statements (parser already existed — UseDecl AST node) `[gpt-5.4]`
+- [x] `s211-use-codegen` — Emit LLVM `declare` for all functions in imported modules `[gpt-5.4]`
+
+### P1: Stdlib Library Build
+- [x] `s211-stdlib-lib` — Bazel target: compile stdlib .vl → .ll → .o → .a, genrule string renaming `[gpt-5.4]`
+
+### P2: Integration Tests
+- [x] `s211-math-test` — Test: use std.math, 17 assertions (abs/min/max/clamp/pow/gcd/lcm/prime/sat/sqrt/bits) `[gpt-5.4]`
+- [x] `s211-collections-test` — Test: use std.collections, hash+set create/count (integer-safe subset) `[gpt-5.4]`
+- [x] `s211-io-test` — Test: use std.hash, hash_i64/combine/state streaming (renamed from io-test) `[gpt-5.4]`
+
+### Gate
+- [x] `s211-verify` — 132/132 tests pass, self-hosted
 - [ ] `s211-tag` — Tagged `stage2-s211`

@@ -205,7 +205,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash"],
 )
 
 # ============================================================
@@ -430,4 +430,41 @@ vela_inline_test(
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
     test_filter = "math",
+)
+
+# ============================================================
+# Stdlib integration tests — link stdlib_lib for std.* modules
+# ============================================================
+
+vela_test(
+    name = "t340_stdlib_math",
+    size = "small",
+    src = "velac2/t340_stdlib_math.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+        "//bootstrap/stage2:stdlib_lib",
+    ],
+)
+
+vela_test(
+    name = "t341_stdlib_collections",
+    size = "small",
+    src = "velac2/t341_stdlib_collections.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+        "//bootstrap/stage2:stdlib_lib",
+    ],
+)
+
+vela_test(
+    name = "t342_stdlib_hash",
+    size = "small",
+    src = "velac2/t342_stdlib_hash.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+        "//bootstrap/stage2:stdlib_lib",
+    ],
 )
