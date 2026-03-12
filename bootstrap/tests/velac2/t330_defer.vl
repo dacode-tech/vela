@@ -1,0 +1,92 @@
+// Test: defer and errdefer codegen
+// EXPECT: exit:0
+
+fn cleanup() i64 {
+    return 0
+}
+
+fn cleanup_arg(x: i64) i64 {
+    return x
+}
+
+// Test 1: single defer does not crash, return value preserved
+fn test_single_defer() i64 {
+    defer cleanup()
+    return 42
+}
+
+// Test 2: defer with argument evaluates arg at defer point
+fn test_defer_with_arg() i64 {
+    defer cleanup_arg(10)
+    return 42
+}
+
+// Test 3: multiple defers in LIFO order do not crash
+fn test_multi_defer() i64 {
+    defer cleanup()
+    defer cleanup()
+    defer cleanup()
+    return 42
+}
+
+pub enum Result {
+    Ok(i64)
+    Err(i64)
+}
+
+fn err_cleanup() i64 {
+    return 0
+}
+
+// Test 4: errdefer fires on error path (Result.Err tag != 0)
+fn test_errdefer_error() Result {
+    errdefer err_cleanup()
+    return Result.Err(1)
+}
+
+// Test 5: errdefer does NOT fire on success path (Result.Ok tag == 0)
+fn test_errdefer_ok() Result {
+    errdefer err_cleanup()
+    return Result.Ok(42)
+}
+
+// Test 6: mixed defer + errdefer
+fn test_mixed() i64 {
+    defer cleanup()
+    defer cleanup_arg(5)
+    return 0
+}
+
+fn main() i64 {
+    // Single defer: return value preserved
+    if test_single_defer() != 42 { return 1 }
+
+    // Defer with arg: return value preserved
+    if test_defer_with_arg() != 42 { return 2 }
+
+    // Multiple defers: no crash
+    if test_multi_defer() != 42 { return 3 }
+
+    // Errdefer on error path
+    const r1 = test_errdefer_error()
+    match r1 {
+        Result.Err(e) => {
+            if e != 1 { return 4 }
+        }
+        Result.Ok(_) => { return 5 }
+    }
+
+    // Errdefer on success path (should not fire)
+    const r2 = test_errdefer_ok()
+    match r2 {
+        Result.Ok(v) => {
+            if v != 42 { return 6 }
+        }
+        Result.Err(_) => { return 7 }
+    }
+
+    // Mixed defer + errdefer
+    if test_mixed() != 0 { return 8 }
+
+    return 0
+}

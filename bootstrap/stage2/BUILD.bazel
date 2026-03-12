@@ -142,6 +142,7 @@ _STAGE2_RUNTIME_MODULES = _STAGE1_RUNTIME_MODULES
     name = "s2rt_" + mod.replace("/", "_"),
     src = "//bootstrap/stage1:stdlib0/" + mod + ".ll",
     extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
 ) for mod in _STAGE2_RUNTIME_MODULES]
 
 [llc_object(

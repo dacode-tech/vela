@@ -186,6 +186,9 @@ _VELAC2_TESTS = [
     "t327_closure_edge",
     "t328_trait",
     "t329_trait_dispatch",
+    "t330_defer",
+    "t331_float",
+    "t332_array",
 ]
 
 [vela_test(
@@ -193,7 +196,7 @@ _VELAC2_TESTS = [
     size = "small",
     src = "velac2/" + t + ".vl",
     compiler = "//bootstrap/stage2:velac2",
-    runtime = ["//bootstrap/stage2:s2rt_test_entry"],
+    runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list"],
 ) for t in _VELAC2_TESTS]
 
 test_suite(

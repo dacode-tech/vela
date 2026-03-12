@@ -57,6 +57,7 @@ fn LLVMSizeOf(ty: u64) u64
 
 // Float constant (val is bitcast f64; see llvm_bind.vl note on ABI)
 fn LLVMConstReal(ty: u64, val: u64) u64
+fn LLVMConstRealOfStringAndSize(ty: u64, text: string, len: u64) u64
 
 // Globals
 fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
@@ -77,6 +78,7 @@ fn LLVMIsNull(val: u64) u64
 // Builder create/dispose (instruction building in ir_builder.vl)
 fn LLVMCreateBuilderInContext(ctx: u64) u64
 fn LLVMDisposeBuilder(b: u64) void
+fn LLVMBuildBitCast(b: u64, val: u64, ty: u64, name: string) u64
 
 // Target initialization -- per-target (not macros)
 fn LLVMInitializeAArch64TargetInfo() void

@@ -87,10 +87,10 @@ pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
             return codegen_continue(ctx)
         }
         Stmt.Defer(s) => {
-            return 0
+            return codegen_defer_call(ctx, &s.call, false)
         }
         Stmt.Errdefer(s) => {
-            return 0
+            return codegen_defer_call(ctx, &s.call, true)
         }
     }
     return 0
@@ -268,17 +268,15 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
     match ret_val {
         Option.Some(expr) => {
             const val = codegen_expr(ctx, &expr)
-            if val != 0 {
-                LLVMBuildRet(ctx.builder, val)
-            } else {
-                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-                LLVMBuildRet(ctx.builder, zero)
-            }
+            var rv = val
+            if rv == 0 { rv = LLVMConstInt(ctx.ty_i64, 0, 0) }
+            emit_defer_cleanup(ctx, rv)
+            LLVMBuildRet(ctx.builder, rv)
             return val
         }
         Option.None => {
-            // Everything-is-i64 ABI: always return i64 0 for bare return
             const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            emit_defer_cleanup(ctx, zero)
             LLVMBuildRet(ctx.builder, zero)
             return 0
         }
@@ -649,6 +647,127 @@ fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u6
     if existing != 0 { return existing }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
     return LLVMAddFunction(ctx.module, name, fn_ty)
+}
+
+// ============================================================
+// Defer / Errdefer
+// ============================================================
+
+// Codegen a defer or errdefer statement. Evaluates args at defer point,
+// registers the call for execution at return time.
+fn codegen_defer_call(ctx: &mut CodegenCtx, expr: &Expr, is_err: bool) u64 {
+    match expr {
+        Expr.Call(c) => {
+            return register_defer(ctx, &c, is_err)
+        }
+        _ => {}
+    }
+    return 0
+}
+
+// Register a deferred function call. Resolves callee, evaluates and
+// stores args in allocas, pushes onto the defer stack.
+fn register_defer(ctx: &mut CodegenCtx, c: &CallExpr, is_err: bool) u64 {
+    var fn_val: u64 = 0
+    var arg_al: u64 = 0
+    var n_args: u64 = 0
+    match c.func {
+        Expr.Ident(id) => {
+            const name = IdentExpr.__field_get_name(id)
+            n_args = List.len(c.args)
+            if n_args > 1 {
+                eprintln("defer: only 0-1 args supported, skipping")
+                return 0
+            }
+            fn_val = stmt_get_or_declare_fn(ctx, name, n_args)
+        }
+        Expr.Field(fe) => {
+            const field = FieldExpr.__field_get_field(fe)
+            const rx = FieldExpr.__field_get_x(fe)
+            match rx {
+                Expr.Ident(rid) => {
+                    const rn = IdentExpr.__field_get_name(rid)
+                    const st = ctx.lookup_sym_type(rn)
+                    if st != "" {
+                        // Instance method: Type.method(self)
+                        if List.len(c.args) > 0 {
+                            eprintln("defer: method with extra args not supported, skipping")
+                            return 0
+                        }
+                        const mn = vela_str_concat3(st, ".", field)
+                        n_args = List.len(c.args) + 1
+                        fn_val = stmt_get_or_declare_fn(ctx, mn, n_args)
+                        const rv = codegen_expr(ctx, &rx)
+                        arg_al = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, "d.recv")
+                        LLVMBuildStore(ctx.builder, rv, arg_al)
+                        ctx.push_defer(fn_val, arg_al, 1, is_err)
+                        return 0
+                    }
+                    // Qualified static call: Type.fn()
+                    const qn = vela_str_concat3(rn, ".", field)
+                    n_args = List.len(c.args)
+                    if n_args > 1 {
+                        eprintln("defer: only 0-1 args supported, skipping")
+                        return 0
+                    }
+                    fn_val = stmt_get_or_declare_fn(ctx, qn, n_args)
+                }
+                _ => { return 0 }
+            }
+        }
+        _ => { return 0 }
+    }
+    if fn_val == 0 { return 0 }
+    if n_args > 0 and List.len(c.args) > 0 {
+        const av = codegen_expr(ctx, &c.args[0])
+        arg_al = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, "d.arg")
+        LLVMBuildStore(ctx.builder, av, arg_al)
+    }
+    ctx.push_defer(fn_val, arg_al, n_args, is_err)
+    return 0
+}
+
+// Emit deferred call cleanup before a return instruction.
+// Iterates the defer stack in LIFO order. Errdefers only fire
+// when the return value has a non-zero tag byte (error path).
+pub fn emit_defer_cleanup(ctx: &mut CodegenCtx, ret_val: u64) void {
+    var i = List.len(ctx.defer_fn_values)
+    if i == 0 { return }
+    for i > 0 {
+        i = i - 1
+        if ctx.defer_is_errdefer[i] {
+            // Check error tag: (ret_val & 0xFF) != 0
+            const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+            const tag = LLVMBuildAnd(ctx.builder, ret_val, mask, "errtag")
+            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const cond = LLVMBuildICmp(ctx.builder, 33, tag, zero, "iserr")
+            const run_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, ctx.current_fn, "ed.run")
+            const skip_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, ctx.current_fn, "ed.skip")
+            LLVMBuildCondBr(ctx.builder, cond, run_bb, skip_bb)
+            LLVMPositionBuilderAtEnd(ctx.builder, run_bb)
+            emit_one_defer(ctx, i)
+            LLVMBuildBr(ctx.builder, skip_bb)
+            LLVMPositionBuilderAtEnd(ctx.builder, skip_bb)
+        } else {
+            emit_one_defer(ctx, i)
+        }
+    }
+}
+
+// Emit a single deferred call at index idx.
+fn emit_one_defer(ctx: &mut CodegenCtx, idx: u64) void {
+    const fn_val = ctx.defer_fn_values[idx]
+    const ac = ctx.defer_arg_counts[idx]
+    var args = List<u64>.new()
+    if ac > 0 {
+        const ap = ctx.defer_arg_allocas[idx]
+        if ap != 0 {
+            const ld = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ap, "d.ld")
+            args.push(ld)
+        }
+    }
+    const ft = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, ac, 0)
+    vela_build_call(ctx.builder, ft, fn_val, args, "d.call")
 }
 
 // ============================================================

@@ -100,6 +100,12 @@ pub struct CodegenCtx {
     trait_method_names: List<string>
     trait_method_counts: List<u64>
 
+    // Defer stack (parallel lists -- velac1 W-002)
+    defer_fn_values: List<u64>
+    defer_arg_allocas: List<u64>
+    defer_arg_counts: List<u64>
+    defer_is_errdefer: List<bool>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -146,6 +152,10 @@ pub struct CodegenCtx {
             trait_type_names: List<string>.new(),
             trait_method_names: List<string>.new(),
             trait_method_counts: List<u64>.new(),
+            defer_fn_values: List<u64>.new(),
+            defer_arg_allocas: List<u64>.new(),
+            defer_arg_counts: List<u64>.new(),
+            defer_is_errdefer: List<bool>.new(),
         }
     }
 
@@ -345,6 +355,26 @@ pub struct CodegenCtx {
             }
         }
         return false
+    }
+
+    // ============================================================
+    // Defer stack management
+    // ============================================================
+
+    // Push a deferred call onto the stack.
+    pub fn push_defer(self: &mut CodegenCtx, fn_val: u64, arg_alloca: u64, arg_count: u64, is_errdefer: bool) void {
+        self.defer_fn_values.push(fn_val)
+        self.defer_arg_allocas.push(arg_alloca)
+        self.defer_arg_counts.push(arg_count)
+        self.defer_is_errdefer.push(is_errdefer)
+    }
+
+    // Clear all deferred calls (called at function entry).
+    pub fn clear_defers(self: &mut CodegenCtx) void {
+        self.defer_fn_values = List<u64>.new()
+        self.defer_arg_allocas = List<u64>.new()
+        self.defer_arg_counts = List<u64>.new()
+        self.defer_is_errdefer = List<bool>.new()
     }
 
     // ============================================================

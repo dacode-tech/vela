@@ -21,6 +21,7 @@ fn eprintln(s: string) void
 // -- LLVM C API (link-time resolved) --
 
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMConstRealOfStringAndSize(ty: u64, text: string, len: u64) u64
 fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildMul(b: u64, l: u64, r: u64, n: string) u64
@@ -60,6 +61,7 @@ fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
 fn LLVMArrayType2(elem: u64, count: u64) u64
 fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildBitCast(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
@@ -235,9 +237,9 @@ fn codegen_int_lit(ctx: &CodegenCtx, e: &IntLitExpr) u64 {
 }
 
 fn codegen_float_lit(ctx: &CodegenCtx, e: &FloatLitExpr) u64 {
-    // Float codegen requires LLVMConstReal with bitcast (stage2.1)
-    // For now, store as integer zero placeholder
-    return LLVMConstInt(ctx.ty_i64, 0, 0)
+    const len = strlen(e.value)
+    const float_val = LLVMConstRealOfStringAndSize(ctx.ty_f64, e.value, len)
+    return LLVMBuildBitCast(ctx.builder, float_val, ctx.ty_i64, "f.i64")
 }
 
 fn codegen_bool_lit(ctx: &CodegenCtx, e: &BoolLitExpr) u64 {
@@ -1267,12 +1269,34 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
 }
 
 fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
-    // Array literal -- codegen elements (P-LIVE-012: copy local)
     const elems = e.elems
-    for ei in 0..List.len(elems) {
-        const _v = codegen_expr(ctx, &elems[ei])
+    const count = List.len(elems)
+    if count == 0 {
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
     }
-    return LLVMConstInt(ctx.ty_i64, 0, 0)
+
+    var cap_args = List<u64>.new()
+    cap_args.push(LLVMConstInt(ctx.ty_i64, count, 0))
+    const cap_fn = get_or_declare_fn(ctx, "List.with_capacity", 1)
+    const cap_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const list_val = vela_build_call(ctx.builder, cap_ty, cap_fn, cap_args, "array")
+
+    const push_fn = get_or_declare_fn(ctx, "List.push", 2)
+    const push_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    for ei in 0..count {
+        const elem_val = codegen_expr(ctx, &elems[ei])
+        var push_args = List<u64>.new()
+        push_args.push(list_val)
+        // elem_val is an LLVMValueRef handle (non-zero for valid values);
+        // 0 means codegen failed — substitute an explicit i64 0 constant
+        if elem_val != 0 {
+            push_args.push(elem_val)
+        } else {
+            push_args.push(LLVMConstInt(ctx.ty_i64, 0, 0))
+        }
+        const _push = vela_build_call(ctx.builder, push_ty, push_fn, push_args, "arr.push")
+    }
+    return list_val
 }
 
 fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
