@@ -491,10 +491,10 @@ can be debugged with lldb/gdb. Rewrite existing text-based debug_info.vl
 to use LLVM C API DIBuilder functions.
 
 ### P0: DIBuilder API bindings
-- [ ] `s27-dibuilder-api` — Add LLVMCreateDIBuilder, LLVMDIBuilderCreateCompileUnit, LLVMDIBuilderCreateFile, LLVMDIBuilderCreateFunction, LLVMDIBuilderCreateBasicType, LLVMDIBuilderFinalize declarations to llvm_api.vl `[opus]`
+- [x] `s27-dibuilder-api` — Add LLVMCreateDIBuilder, LLVMDIBuilderCreateCompileUnit, LLVMDIBuilderCreateFile, LLVMDIBuilderCreateFunction, LLVMDIBuilderCreateBasicType, LLVMDIBuilderFinalize declarations to llvm_api.vl `[opus]`
 
 ### P1: Compile unit & file scope
-- [ ] `s27-compile-unit` — Create compile unit + file metadata at module init; add -g flag to CLI; link llvm_libs with debuginfod component `[opus]`
+- [x] `s27-compile-unit` — Create compile unit + file metadata at module init; add -g flag to CLI; link llvm_libs with debuginfod component `[opus]`
 - [ ] `s27-function-scope` — Emit DISubprogram for each function in codegen_fn_decl `[opus]`
 
 ### P2: Source locations
