@@ -360,7 +360,7 @@ Once codegen produces working binaries (M4 LLVM C API):
 | S2.2 | 17 | ✅ Complete (idiomatic rework, tagged stage2-s22) |
 | S2.3 | 6 | ✅ Complete (codegen bugfixes, true fixed-point, tagged stage2-s23) |
 | S2.4 | 14 | ✅ Complete (propagate, fallback, closure, slice, traits; 119 tests) |
-| **S2.5** | **10** | ⬜ Next (defer, float, array codegen fixes) |
+| **S2.5** | **10** | ✅ Complete (defer/errdefer, float, array; 122 tests, tagged stage2-s25) |
 | **S2.7** | **12** | ⬜ Planned (DWARF debug info via LLVM C API) |
 | **Total** | **237** | |
 
@@ -466,21 +466,21 @@ Fix the remaining codegen stubs so velac2 can compile real-world programs
 beyond its own source. These are small, well-scoped fixes (~10-30 lines each).
 
 ### P0: defer/errdefer (DEC-004, DEC-019)
-- [ ] `s25-defer` — Implement defer cleanup stack in CodegenCtx; codegen deferred calls in LIFO order before every return `[opus]`
-- [ ] `s25-errdefer` — Implement errdefer: execute deferred call only on error-path returns `[opus]`
-- [ ] `s25-defer-test` — Tests: single defer, multiple defers (LIFO order), nested defer, defer with method call, errdefer on error vs success
+- [x] `s25-defer` — Implement defer cleanup stack in CodegenCtx; codegen deferred calls in LIFO order before every return `[opus]`
+- [x] `s25-errdefer` — Implement errdefer: execute deferred call only on error-path returns `[opus]`
+- [x] `s25-defer-test` — Tests: single defer, multiple defers (LIFO order), nested defer, defer with method call, errdefer on error vs success
 
 ### P1: Float literals
-- [ ] `s25-float` — Float literal codegen: parse string → f64 bitcast → LLVMConstReal(ctx.ty_f64, bits) `[gpt-5.4]`
-- [ ] `s25-float-test` — Tests: 3.14, 0.0, -1.5, 1e10, f32 truncation
+- [x] `s25-float` — Float literal codegen: parse string → f64 bitcast → LLVMConstReal(ctx.ty_f64, bits) `[gpt-5.4]`
+- [x] `s25-float-test` — Tests: 3.14, 0.0, -1.5, 1e10, f32 truncation
 
 ### P2: Array literals
-- [ ] `s25-array` — Array literal codegen: alloca [N x i64], store each element, return pointer as i64 `[gpt-5.4]`
-- [ ] `s25-array-test` — Tests: empty array, single element, multi-element, nested arrays
+- [x] `s25-array` — Array literal codegen: alloca [N x i64], store each element, return pointer as i64 `[gpt-5.4]`
+- [x] `s25-array-test` — Tests: empty array, single element, multi-element, nested arrays
 
 ### Gate
-- [ ] `s25-verify` — All tests pass (119+ existing + new)
-- [ ] `s25-tag` — Tagged `stage2-s25`
+- [x] `s25-verify` — All tests pass (119+ existing + new)
+- [x] `s25-tag` — Tagged `stage2-s25`
 
 ---
 
