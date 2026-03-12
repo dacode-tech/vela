@@ -1,0 +1,73 @@
+// Test: inline test runner basic functionality
+// Verifies the --test flag, assert_eq, assert, expect builtins
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn sub(a: i64, b: i64) i64 {
+    return a - b
+}
+
+fn mul(a: i64, b: i64) i64 {
+    return a * b
+}
+
+fn max(a: i64, b: i64) i64 {
+    if a > b { return a }
+    return b
+}
+
+// EXPECT: exit:0
+
+test "add returns correct sum" {
+    assert_eq(add(1, 2), 3)
+    assert_eq(add(0, 0), 0)
+    assert_eq(add(100, 200), 300)
+}
+
+test "sub returns correct difference" {
+    assert_eq(sub(5, 3), 2)
+    assert_eq(sub(10, 10), 0)
+}
+
+test "mul returns correct product" {
+    assert_eq(mul(3, 4), 12)
+    assert_eq(mul(0, 100), 0)
+    assert_eq(mul(1, 1), 1)
+}
+
+test "max returns larger value" {
+    assert_eq(max(3, 5), 5)
+    assert_eq(max(10, 2), 10)
+    assert_eq(max(7, 7), 7)
+}
+
+test "assert with boolean expressions" {
+    assert(add(1, 1) == 2)
+    assert(sub(5, 5) == 0)
+    assert(max(10, 5) == 10)
+}
+
+fn greet(name: string) string {
+    return "hello"
+}
+
+test "string assert_eq with literals" {
+    assert_eq("hello", "hello")
+    assert_eq("world", "world")
+}
+
+test "string assert_eq with function return" {
+    assert_eq(greet("x"), "hello")
+}
+
+test "string assert_ne" {
+    assert_ne("hello", "world")
+    assert_ne("abc", "def")
+}
+
+test "expect does not fail test" {
+    expect(true)
+    assert(add(1, 0) == 1)
+}

@@ -684,6 +684,13 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
 // ============================================================
 
 fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    // In test mode, rewrite assert/expect calls to test runtime functions
+    if ctx.test_mode {
+        // NOT_TEST_ASSERT sentinel = 0xFFFFFFFFFFFFFFFE (see try_rewrite_test_assert)
+        const rewritten = try_rewrite_test_assert(ctx, e)
+        if rewritten != (0 - 2) { return rewritten }
+    }
+
     // Check if this is an enum variant constructor or method call: X.method(args)
     match e.func {
         Expr.Field(fe) => {
@@ -1572,6 +1579,95 @@ fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
     const phi = LLVMBuildPhi(b, ctx.ty_i64, "fb.val")
     vela_phi_add_incoming2(phi, payload, ok_exit, default_val, fb_exit)
     return phi
+}
+
+// ============================================================
+// Test assert rewriting (active only when ctx.test_mode == true)
+// ============================================================
+
+// Returns codegen result if rewritten, or NOT_TEST_ASSERT sentinel if not a test assert.
+// Sentinel is 0xFFFFFFFFFFFFFFFE — safe because LLVM handles are heap pointers, never this high.
+fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    const NOT_TEST_ASSERT: u64 = 0 - 2
+
+    // Only intercept direct function calls (Ident, not Field)
+    match e.func {
+        Expr.Ident(id) => {
+            const fn_name = IdentExpr.__field_get_name(id)
+            const args = e.args
+            const arg_count = List.len(args)
+
+            if fn_name == "assert_eq" and arg_count == 2 {
+                // Detect string arguments for typed dispatch
+                const is_str = expr_is_string(ctx, &args[0]) or expr_is_string(ctx, &args[1])
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                if is_str {
+                    const rt = get_or_declare_fn(ctx, "__vela_test_assert_eq_str", 2)
+                    return vela_build_call(ctx.builder, fn_ty, rt, avals, "aeqs")
+                }
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_eq", 2)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "aeq")
+            }
+            if fn_name == "assert_ne" and arg_count == 2 {
+                const is_str = expr_is_string(ctx, &args[0]) or expr_is_string(ctx, &args[1])
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                if is_str {
+                    const rt = get_or_declare_fn(ctx, "__vela_test_assert_ne_str", 2)
+                    return vela_build_call(ctx.builder, fn_ty, rt, avals, "anes")
+                }
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_ne", 2)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "ane")
+            }
+            if fn_name == "assert" and arg_count == 1 {
+                const cond = codegen_expr(ctx, &args[0])
+                var avals = List<u64>.new()
+                avals.push(cond)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "asrt")
+            }
+            if fn_name == "expect" and arg_count == 1 {
+                const cond = codegen_expr(ctx, &args[0])
+                var avals = List<u64>.new()
+                avals.push(cond)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_expect", 1)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "exp")
+            }
+            // Also handle assert_eq_i64 (local pattern in some files)
+            if fn_name == "assert_eq_i64" and arg_count == 2 {
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_eq", 2)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "aeqi")
+            }
+            if fn_name == "assert_true" and arg_count == 1 {
+                const cond = codegen_expr(ctx, &args[0])
+                var avals = List<u64>.new()
+                avals.push(cond)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "at")
+            }
+            return NOT_TEST_ASSERT
+        }
+        _ => { return NOT_TEST_ASSERT }
+    }
+    return NOT_TEST_ASSERT
 }
 
 // ============================================================

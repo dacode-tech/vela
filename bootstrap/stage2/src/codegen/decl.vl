@@ -6,7 +6,7 @@
 // Compiled by velac1; all LLVM handles are u64.
 
 use ast {
-    Decl, FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl,
+    Decl, FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, TestDecl,
     Param, FieldDecl, VariantDecl, TypeExpr, RefTypeExpr, Block,
     ModuleConst, ModuleVar,
 }
@@ -51,19 +51,31 @@ fn vela_di_set_subprogram(func: u64, sp: u64) u64
 // LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
 
 // ============================================================
-// Forward declaration needed by codegen.vl
+// Forward declarations
 // ============================================================
+
+// From test_gen.vl — compile test blocks
+fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void
 
 // codegen_decl — main dispatch for all declaration types.
 pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
     match decl {
-        Decl.Fn(d) => { codegen_fn_decl(ctx, &d) }
+        Decl.Fn(d) => {
+            // In test mode, skip the user's main() — we generate our own
+            if ctx.test_mode and d.name == "main" { return }
+            codegen_fn_decl(ctx, &d)
+        }
         Decl.Struct(d) => { codegen_struct_decl(ctx, &d) }
         Decl.Enum(d) => { codegen_enum_decl(ctx, &d) }
         Decl.Impl(d) => { codegen_impl_decl(ctx, &d) }
         Decl.Trait(d) => { codegen_trait_decl(ctx, &d) }
         Decl.Use(_) => {}
-        Decl.Test(_) => {}
+        Decl.Test(td) => {
+            if ctx.test_mode {
+                const idx = ctx.test_names.len()
+                codegen_test_decl(ctx, &td, idx)
+            }
+        }
         Decl.TypeAlias(_) => {}
         Decl.Const(d) => { codegen_module_const(ctx, &d) }
         Decl.Var(d) => { codegen_module_var(ctx, &d) }

@@ -1,0 +1,18 @@
+// Test: inline test failure detection
+// Verifies that assert_eq failures are properly caught and reported
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+test "should pass" {
+    assert_eq(add(1, 2), 3)
+}
+
+test "intentional failure" {
+    assert_eq(add(1, 2), 999)
+}
+
+test "another pass" {
+    assert(add(0, 0) == 0)
+}

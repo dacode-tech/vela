@@ -11,6 +11,9 @@ use ast { Decl, FnDecl, StructDecl, EnumDecl, TraitDecl, TypeExpr, File }
 fn println(s: string) void
 fn eprintln(s: string) void
 
+// Forward declaration from test_gen.vl
+fn codegen_test_harness(ctx: &mut CodegenCtx) void
+
 // -- LLVM C API (link-time from llvm_bind.vl / llvm_api.vl) --
 
 fn LLVMContextCreate() u64
@@ -139,6 +142,11 @@ pub struct CodegenCtx {
     di_type_bool: u64
     di_type_ptr: u64
 
+    // Test mode (--test flag): compile test blocks, generate harness
+    test_mode: bool
+    test_names: List<string>
+    test_fn_names: List<string>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -212,6 +220,9 @@ pub struct CodegenCtx {
             di_type_f64: dt_f64,
             di_type_bool: dt_bool,
             di_type_ptr: dt_ptr,
+            test_mode: false,
+            test_names: List<string>.new(),
+            test_fn_names: List<string>.new(),
         }
     }
 
@@ -654,6 +665,10 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     for i in 0..n {
         const decl = decls[i]
         codegen_decl(ctx, &decl)
+    }
+    // Pass 3 (test mode only): generate test harness main
+    if ctx.test_mode {
+        codegen_test_harness(ctx)
     }
 }
 

@@ -43,6 +43,7 @@ struct CliOptions {
     emit_mode: string
     show_version: bool
     show_help: bool
+    test_mode: bool
 }
 
 fn make_arg_string(i: i32) string {
@@ -60,6 +61,7 @@ fn parse_cli(argc: i32) CliOptions {
         emit_mode: "llvm-ir",
         show_version: false,
         show_help: false,
+        test_mode: false,
     }
 
     var i: i32 = 1
@@ -104,6 +106,11 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--test" {
+            opts.test_mode = true
+            i = i + 1
+            continue
+        }
         if starts_with(arg, "-") {
             eprintln("velac2: error: unknown flag")
             __libc_exit(1)
@@ -133,6 +140,7 @@ fn print_usage() void {
     eprintln("  -o <file>        Write output to <file>")
     eprintln("  --target <triple> Set target triple (default: host)")
     eprintln("  --emit <mode>    Output mode: llvm-ir (default)")
+    eprintln("  --test           Compile and emit test harness")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
 }
@@ -190,7 +198,7 @@ fn main() void {
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.2.8 (stage2-s28)")
+        println("velac2 0.2.9 (stage2-s29)")
         return
     }
     if opts.show_help {
@@ -238,6 +246,9 @@ fn main() void {
     eprintln("velac2: [2/2] generating IR...")
     const file = File{ filename: path, decls: decls }
     var ctx = CodegenCtx.new(path, triple)
+    if opts.test_mode {
+        ctx.test_mode = true
+    }
     register_all_enum_types(&mut ctx)
     codegen_decls(&mut ctx, &decls)
 

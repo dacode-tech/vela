@@ -164,12 +164,35 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# Test assert runtime for inline test blocks (DEC-006)
+llc_object(
+    name = "s2rt_test_assert",
+    src = "runtime/test_assert.ll",
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 filegroup(
     name = "stage2_runtime_objs",
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
         ":s2rt_token_list_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
+    ],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+# Runtime for inline test builds: excludes entry.o (test_entry provides main)
+_STAGE2_RUNTIME_NOENTRY = [m for m in _STAGE2_RUNTIME_MODULES if m != "runtime/entry"]
+
+filegroup(
+    name = "stage2_test_runtime_objs",
+    srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_NOENTRY] + [
+        ":s2rt_token_list_shims",
+        ":s2rt_llvm_shims",
+        ":s2rt_debug_shims",
+        ":s2rt_test_entry",
+        ":s2rt_test_assert",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

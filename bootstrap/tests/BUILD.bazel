@@ -12,6 +12,7 @@
 
 load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
 load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
+load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
 load("//bazel/rules_vela:test.bzl", "vela_test")
@@ -203,7 +204,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail"],
 )
 
 # ============================================================
@@ -378,4 +379,29 @@ vela_cli_test(
     name = "t335_cli_flags",
     size = "small",
     compiler = "//bootstrap/stage2:velac2",
+)
+
+# ============================================================
+# Inline test runner tests (verify --test flag + test harness)
+# ============================================================
+
+vela_inline_test(
+    name = "t336_inline_test",
+    size = "small",
+    src = "velac2/t336_inline_test.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_inline_test(
+    name = "t337_inline_fail",
+    size = "small",
+    src = "velac2/t337_inline_fail.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    expect_fail = True,
 )

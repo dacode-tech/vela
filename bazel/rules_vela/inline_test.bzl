@@ -1,0 +1,139 @@
+# Inline test rule — compile .vl with --test, link with test_assert, run
+#
+# vela_inline_test: Compiles a .vl file in test mode, which generates
+# test harness code for all `test "..." { }` blocks. Links with the
+# test_assert runtime and runs the resulting binary.
+
+def _vela_inline_test_impl(ctx):
+    src = ctx.file.src
+    compiler = ctx.file.compiler
+    llvm = ctx.toolchains["//bazel/toolchains/llvm:toolchain_type"].llvm_info
+    basename = ctx.attr.name
+
+    # Step 1: .vl → .ll (with --test flag)
+    ll_out = ctx.actions.declare_file(basename + ".ll")
+    ctx.actions.run_shell(
+        command = "{compiler} --test {src} -o {out} 2>/dev/null || {compiler} --test {src} > {out}".format(
+            compiler = compiler.path,
+            src = src.path,
+            out = ll_out.path,
+        ),
+        inputs = [src, compiler],
+        outputs = [ll_out],
+        mnemonic = "VelaInlineTestCompile",
+        progress_message = "Inline test compile %s" % src.short_path,
+    )
+
+    # Step 2: .ll → .o
+    obj_out = ctx.actions.declare_file(basename + ".o")
+    ctx.actions.run_shell(
+        command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+            llc = llvm.llc,
+            out = obj_out.path,
+            input = ll_out.path,
+        ),
+        inputs = [ll_out],
+        outputs = [obj_out],
+        mnemonic = "VelaInlineTestLlc",
+        progress_message = "Inline test LLC %s" % basename,
+    )
+
+    # Step 3: link → executable (with runtime + test_assert)
+    exe_out = ctx.actions.declare_file(basename + "_bin")
+    link_cmd_parts = [llvm.clang, "-o", exe_out.path, obj_out.path]
+
+    runtime_objs = []
+    for rt in ctx.attr.runtime:
+        runtime_objs.extend(rt[DefaultInfo].files.to_list())
+    link_cmd_parts.extend([obj.path for obj in runtime_objs])
+
+    link_cmd_parts.append("-Wl,-undefined,dynamic_lookup")
+
+    ctx.actions.run_shell(
+        command = " ".join(link_cmd_parts),
+        inputs = [obj_out] + runtime_objs,
+        outputs = [exe_out],
+        use_default_shell_env = True,
+        mnemonic = "VelaInlineTestLink",
+        progress_message = "Inline test link %s" % basename,
+    )
+
+    # Step 4: test runner — run binary, check exit code
+    runner = ctx.actions.declare_file(basename + "_runner.sh")
+    ctx.actions.write(
+        output = runner,
+        content = """\
+#!/bin/bash
+set -euo pipefail
+
+EXE="{exe}"
+EXPECT_FAIL="{expect_fail}"
+
+echo "=== Running inline tests: {name} ==="
+set +e
+OUTPUT=$("$EXE" 2>&1)
+EXIT=$?
+set -e
+
+echo "$OUTPUT"
+
+if [ "$EXPECT_FAIL" = "true" ]; then
+    # We expect the test binary to fail (non-zero exit)
+    if [ "$EXIT" -ne 0 ]; then
+        echo "=== PASS: {name} (expected failure detected) ==="
+        exit 0
+    else
+        echo "=== FAIL: {name} (expected failure but got exit 0) ==="
+        exit 1
+    fi
+else
+    if [ "$EXIT" -eq 0 ]; then
+        echo "=== PASS: {name} ==="
+        exit 0
+    else
+        echo "=== FAIL: {name} (exit code $EXIT) ==="
+        exit 1
+    fi
+fi
+""".format(
+            exe = exe_out.short_path,
+            name = ctx.attr.name,
+            expect_fail = "true" if ctx.attr.expect_fail else "false",
+        ),
+        is_executable = True,
+    )
+
+    runfiles = ctx.runfiles(files = [src, exe_out])
+
+    return [DefaultInfo(
+        executable = runner,
+        runfiles = runfiles,
+    )]
+
+vela_inline_test = rule(
+    implementation = _vela_inline_test_impl,
+    attrs = {
+        "src": attr.label(
+            mandatory = True,
+            allow_single_file = [".vl"],
+            doc = "Vela source file with test blocks",
+        ),
+        "compiler": attr.label(
+            mandatory = True,
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "Vela compiler binary (must support --test)",
+        ),
+        "runtime": attr.label_list(
+            default = [],
+            doc = "Runtime + test_assert object files to link with",
+        ),
+        "expect_fail": attr.bool(
+            default = False,
+            doc = "If true, test passes when the binary exits non-zero",
+        ),
+    },
+    test = True,
+    toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
+)
