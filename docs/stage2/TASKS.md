@@ -499,13 +499,13 @@ to use LLVM C API DIBuilder functions.
 
 ### P2: Source locations
 - [x] `s27-line-info` — Track source line in CodegenCtx; call LLVMSetCurrentDebugLocation2 at each statement `[opus]`
-- [ ] `s27-line-test` — Test: compile with -g, verify `!dbg` metadata in IR output
+- [x] `s27-line-test` — Test: compile with -g, verify `!dbg` metadata in IR output
 
 ### P3: Variable & type info
-- [ ] `s27-var-info` — Emit DILocalVariable for const/var declarations, DIGlobalVariable for module-level `[opus]`
-- [ ] `s27-type-info` — Emit DIBasicType for i64/f64/bool/string, DICompositeType for structs `[opus]`
-- [ ] `s27-var-test` — Test: verify variable names appear in debug info, struct fields visible
+- [x] `s27-var-info` — Emit DILocalVariable for const/var declarations, DIGlobalVariable for module-level `[opus]`
+- [x] `s27-type-info` — Emit DIBasicType for i64/f64/bool/string, DICompositeType for structs `[opus]`
+- [x] `s27-var-test` — Test: verify variable names appear in debug info, struct fields visible
 
 ### Gate
-- [ ] `s27-verify` — All tests pass; -g flag produces valid DWARF; lldb can read symbols
-- [ ] `s27-tag` — Tagged `stage2-s27`
+- [x] `s27-verify` — All tests pass; -g flag produces valid DWARF; lldb can read symbols
+- [x] `s27-tag` — Tagged `stage2-s27`
