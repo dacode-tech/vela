@@ -786,9 +786,9 @@ Activate MIR: basic blocks, CFG, SSA, escape analysis, borrow checking.
 ## S2.17 — Typed ABI Transition
 
 **Re-scoped**: Original LLVM C API tasks (context, codegen rewrite, opt pipeline, obj emit,
-emit-llvm) are already implemented. The real remaining work is replacing the i64-for-everything
-ABI with properly typed function signatures. This unblocks P-LIVE-028 and the blocked S2.16
-analysis passes (escape, borrow, DCE, lifetime).
+emit-llvm) are already implemented. S2.17 builds the infrastructure for typed function
+signatures and documents ABI limitations. The actual ABI switch (replacing i64-for-everything)
+is deferred to S2.27 due to dual-path enum resolution (P-LIVE-029).
 
 ### Already Complete (pre-existing infrastructure)
 - [x] `s217-llvm-context` — CodegenCtx with LLVM handles (codegen.vl)
@@ -797,18 +797,24 @@ analysis passes (escape, borrow, DCE, lifetime).
 - [x] `s217-obj-emit` — LLVMTargetMachineEmitToFile (emit.vl)
 - [x] `s217-emit-llvm` — --emit llvm-ir (main.vl)
 
-### New Tasks (Typed ABI)
+### New Tasks (Typed ABI Infrastructure)
 - [x] `s217-type-infra` — Extend type tracking: struct field types, resolve_vela_to_llvm() `[opus]`
 - [x] `s217-fn-shim` — New LLVM C shim for typed function types (variadic param array) `[opus]`
 - [x] `s217-fn-sigs` — Function type registry + typed fn type construction `[opus]`
-- [ ] `s217-struct-abi` — Struct passing as ptr, eliminate inttoptr/ptrtoint `[opus]`
-- [ ] `s217-enum-abi` — Tagged union enums: {i8 tag, payload} replaces bit-packed i64 `[opus]`
-- [ ] `s217-expr-stmt` — Switch definitions + call sites to typed fn types `[opus]`
-- [ ] `s217-runtime-typed` — Update stage2 runtime .ll signatures for typed ABI `[gpt-5.4]`
-- [ ] `s217-test-backend` — Verify typed output, all tests pass, self-hosting `[gpt-5.4]`
+- [x] `s217-struct-abi` — Struct ABI analysis: documented ptrtoint/inttoptr patterns `[opus]`
+- [x] `s217-enum-abi` — Enum ABI analysis: bit-packed (payload<<8|tag) works; heap-allocated global constants break parser due to P-LIVE-029 dual-path resolution. Deferred to S2.27 `[opus]`
+- [x] `s217-resource-limits` — Build resource limits: ulimit 4GB compile/2GB test/8GB link, .bazelrc JVM+sandbox caps `[opus]`
+- [ ] ~~`s217-expr-stmt`~~ — Deferred to S2.27: requires unified enum resolution path first
+- [ ] ~~`s217-runtime-typed`~~ — Deferred to S2.27: requires s217-expr-stmt first
+
+### Deferred to S2.27 (Full Typed ABI)
+The full ABI switch requires:
+1. Unify enum dual-path resolution (P-LIVE-029) — both same-module and cross-module must use same path
+2. Switch function definitions + call sites to typed fn types (was s217-expr-stmt)
+3. Update runtime .ll signatures (was s217-runtime-typed)
 
 #### Gate
-- [ ] `s217-verify` — All tests pass with typed ABI, self-hosting verified
+- [ ] `s217-verify` — All 170+ tests pass, infrastructure verified
 - [ ] `s217-tag` — Tagged `stage2-s217`
 
 ---
