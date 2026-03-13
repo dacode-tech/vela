@@ -855,7 +855,7 @@ Module manifests, lockfiles, version resolution. (DEC-064–076)
 
 #### Gate
 - [x] `s219-verify` — 174/174 tests pass, mod init/add work end-to-end
-- [ ] `s219-tag` — Tagged `stage2-s219`
+- [x] `s219-tag` — Tagged `stage2-s219`
 
 ### Notes
 - Discovered P-LIVE-031 affects double-quotes (`\"` → literal backslash-quote)
