@@ -685,17 +685,9 @@ fn extract_ref_inner_name(r: &RefTypeInfo) string {
     return extract_type_name(&r.elem)
 }
 
-fn extract_struct_name(s: &StructTypeInfo) string {
-    return s.name
-}
-
-fn extract_enum_name(en: &EnumTypeInfo) string {
-    return en.name
-}
-
-fn extract_generic_inst_name(g: &GenericInstInfo) string {
-    return g.name
-}
+fn extract_struct_name(s: &StructTypeInfo) string { return s.name }
+fn extract_enum_name(en: &EnumTypeInfo) string { return en.name }
+fn extract_generic_inst_name(g: &GenericInstInfo) string { return g.name }
 
 fn is_return_stmt(s: &HirStmt) bool {
     match s {

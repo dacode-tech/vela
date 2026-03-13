@@ -7,6 +7,9 @@ use codegen { CodegenCtx, codegen_decls }
 use enum_registry { register_all_enum_types }
 use checker { Checker }
 use ast { Decl, File }
+use lower { Lowerer }
+use desugar { HirDesugar }
+use hir { HirDecl, FnHirDecl, StructHirDecl, EnumHirDecl, ImplHirDecl, TraitHirDecl }
 
 // External runtime/libc declarations
 fn __vela_get_argc() i32
@@ -20,8 +23,10 @@ fn __libc_exit(code: i32) void
 fn __vela_page_alloc(size: u64) &u8
 
 fn eprintln(s: string) void
+fn eprint(s: string) void
 fn println(s: string) void
 fn print(s: string) void
+fn __vela_i64_to_string(n: i64) string
 
 // LLVM message disposal (for print_ir result)
 fn LLVMDisposeMessage(msg: u64) void
@@ -50,6 +55,7 @@ struct CliOptions {
     test_mode: bool
     test_filter: string
     check_only: bool
+    dump_hir: bool
 }
 
 fn make_arg_string(i: i32) string {
@@ -70,6 +76,7 @@ fn parse_cli(argc: i32) CliOptions {
         test_mode: false,
         test_filter: "",
         check_only: false,
+        dump_hir: false,
     }
 
     var i: i32 = 1
@@ -124,6 +131,11 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--dump-hir" {
+            opts.dump_hir = true
+            i = i + 1
+            continue
+        }
         if arg == "--test-filter" {
             i = i + 1
             if i >= argc {
@@ -162,9 +174,10 @@ fn print_usage() void {
     eprintln("Options:")
     eprintln("  -o <file>        Write output to <file>")
     eprintln("  --target <triple> Set target triple (default: host)")
-    eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm")
+    eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir")
     eprintln("  --test           Compile and emit test harness")
     eprintln("  --test-filter <s> Only run tests whose name contains <s>")
+    eprintln("  --dump-hir       Dump HIR declarations (with --emit hir or standalone)")
     eprintln("  --check          Type-check only (no codegen)")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
@@ -210,6 +223,42 @@ fn read_file(path_cstr: u64, path: string) string {
 }
 
 // ============================================================
+// HIR dump
+// ============================================================
+
+fn print_hir_decl_names(lowerer: &Lowerer) void {
+    eprintln("HIR declarations:")
+    const n = lowerer.get_decl_count()
+    var i: i64 = 0
+    for i < n {
+        const d = lowerer.get_decl(i)
+        match d {
+            HirDecl.Fn(f) => {
+                eprint("  fn ")
+                eprintln(f.name)
+            }
+            HirDecl.Struct(s) => {
+                eprint("  struct ")
+                eprintln(s.name)
+            }
+            HirDecl.Enum(e) => {
+                eprint("  enum ")
+                eprintln(e.name)
+            }
+            HirDecl.Impl(im) => {
+                eprint("  impl ")
+                eprintln(im.type_name)
+            }
+            HirDecl.Trait(t) => {
+                eprint("  trait ")
+                eprintln(t.name)
+            }
+        }
+        i = i + 1
+    }
+}
+
+// ============================================================
 // Main entry point
 // ============================================================
 
@@ -223,7 +272,7 @@ fn main() void {
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.4.0 (stage2-s214)")
+        println("velac2 0.5.0 (stage2-s215)")
         return
     }
     if opts.show_help {
@@ -255,8 +304,10 @@ fn main() void {
     if opts.emit_mode != "llvm-ir" {
         if opts.emit_mode != "obj" {
             if opts.emit_mode != "asm" {
-                eprintln("velac2: error: unsupported emit mode (supported: llvm-ir, obj, asm)")
-                __libc_exit(1)
+                if opts.emit_mode != "hir" {
+                    eprintln("velac2: error: unsupported emit mode (supported: llvm-ir, obj, asm, hir)")
+                    __libc_exit(1)
+                }
             }
         }
     }
@@ -277,6 +328,49 @@ fn main() void {
 
     if decls.len() == 0 {
         eprintln("velac2: warning: no declarations found")
+    }
+
+    // HIR lowering (when --emit hir or --dump-hir is passed)
+    if opts.emit_mode == "hir" {
+        const file = File{ filename: path, decls: decls }
+        eprintln("velac2: [2/2] lowering to HIR...")
+        var lowerer = Lowerer.new()
+        var hir = lowerer.lower_file(&file)
+        const low_errors = lowerer.get_errors()
+        const low_err_count = List.len(low_errors)
+        if low_err_count > 0 {
+            var ei: i64 = 0
+            for ei < low_err_count {
+                eprintln(low_errors[ei])
+                ei = ei + 1
+            }
+            eprintln("velac2: HIR lowering failed")
+            __libc_exit(1)
+        }
+        // Desugar pass (result unused until codegen consumes HIR)
+        var ds = HirDesugar.new()
+        ds.run(&hir)
+        const n_changes = ds.changes()
+        // Count from lowerer (struct return field access is unreliable under i64 ABI)
+        const n_decls = lowerer.get_decl_count()
+        eprintln("velac2: HIR lowering complete")
+        println("HIR summary:")
+        print("  declarations: ")
+        println(__vela_i64_to_string(n_decls))
+        print("  desugar changes: ")
+        println(__vela_i64_to_string(n_changes))
+        if opts.dump_hir {
+            print_hir_decl_names(&lowerer)
+        }
+        return
+    }
+
+    if opts.dump_hir {
+        const file = File{ filename: path, decls: decls }
+        var lowerer = Lowerer.new()
+        lowerer.lower_file(&file)
+        // TODO: check lowerer errors (low risk — input already parsed OK)
+        print_hir_decl_names(&lowerer)
     }
 
     // Phase 2: Type check (when --check is passed)

@@ -1,0 +1,14 @@
+// t373_hir_multiple_fns — HIR lowering: multiple functions
+// HIR-COUNT: decl=5
+// HIR-EXPECT: declarations: 5
+// HIR-DUMP: fn alpha
+// HIR-DUMP: fn beta
+// HIR-DUMP: fn gamma
+// HIR-DUMP: fn delta
+// HIR-DUMP: fn epsilon
+
+fn alpha() i64 { return 1 }
+fn beta() i64 { return 2 }
+fn gamma() i64 { return 3 }
+fn delta() i64 { return 4 }
+fn epsilon() i64 { return 5 }

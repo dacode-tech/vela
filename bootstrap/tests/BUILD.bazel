@@ -14,6 +14,7 @@ load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
 load("//bazel/rules_vela:check_test.bzl", "vela_check_test")
 load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
 load("//bazel/rules_vela:cross_test.bzl", "vela_cross_test")
+load("//bazel/rules_vela:hir_test.bzl", "vela_hir_test", "vela_hir_dump_test")
 load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
@@ -206,7 +207,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns"],
 )
 
 # ============================================================
@@ -692,4 +693,50 @@ vela_check_test(
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
     expect_pattern = "may be used before initialization",
+)
+
+# ============================================================
+# HIR lowering tests (verify --emit hir + --dump-hir output)
+# ============================================================
+
+vela_hir_test(
+    name = "t368_hir_basic",
+    size = "small",
+    src = "velac2/t368_hir_basic.vl",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+vela_hir_test(
+    name = "t369_hir_impl_trait",
+    size = "small",
+    src = "velac2/t369_hir_impl_trait.vl",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+vela_hir_dump_test(
+    name = "t370_hir_dump_names",
+    size = "small",
+    src = "velac2/t370_hir_dump_names.vl",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+vela_hir_test(
+    name = "t371_hir_skips_use_test",
+    size = "small",
+    src = "velac2/t371_hir_skips_use_test.vl",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+vela_hir_test(
+    name = "t372_hir_empty",
+    size = "small",
+    src = "velac2/t372_hir_empty.vl",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+vela_hir_dump_test(
+    name = "t373_hir_multiple_fns",
+    size = "small",
+    src = "velac2/t373_hir_multiple_fns.vl",
+    compiler = "//bootstrap/stage2:velac2",
 )

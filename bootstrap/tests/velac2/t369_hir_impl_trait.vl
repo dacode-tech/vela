@@ -1,0 +1,23 @@
+// t369_hir_impl_trait — HIR lowering: impl + trait declarations
+// HIR-COUNT: decl=4
+// HIR-EXPECT: declarations: 4
+
+struct Pair {
+    a: i64
+    b: i64
+}
+
+impl Pair {
+    fn sum(self: &Pair) i64 {
+        return self.a + self.b
+    }
+}
+
+trait Printable {
+    fn display(self: &Self) string
+}
+
+enum Result {
+    Ok(i64)
+    Err(string)
+}

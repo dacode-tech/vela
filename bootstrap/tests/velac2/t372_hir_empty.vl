@@ -1,0 +1,3 @@
+// t372_hir_empty — HIR lowering: empty file produces 0 declarations
+// HIR-COUNT: decl=0
+// HIR-EXPECT: declarations: 0

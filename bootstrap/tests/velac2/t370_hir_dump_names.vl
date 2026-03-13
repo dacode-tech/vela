@@ -1,0 +1,26 @@
+// t370_hir_dump_names — HIR dump: verify declaration names appear
+// HIR-DUMP: fn greet
+// HIR-DUMP: struct Config
+// HIR-DUMP: enum Level
+// HIR-DUMP: impl Config
+
+fn greet(name: string) string {
+    return name
+}
+
+struct Config {
+    verbose: bool
+    level: i64
+}
+
+impl Config {
+    fn is_verbose(self: &Config) bool {
+        return self.verbose
+    }
+}
+
+enum Level {
+    Debug
+    Info
+    Error
+}

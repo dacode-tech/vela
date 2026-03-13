@@ -1,0 +1,22 @@
+// t371_hir_skips_use_test — HIR lowering skips use/test/const/var declarations
+// Only fn and struct should be counted (use, test, const, var are skipped)
+// HIR-COUNT: decl=2
+// HIR-EXPECT: declarations: 2
+
+use std.math
+
+const PI: f64 = 3.14
+
+var counter: i64 = 0
+
+fn compute(x: i64) i64 {
+    return x + 1
+}
+
+struct Data {
+    value: i64
+}
+
+test "some test" {
+    assert_eq(compute(1), 2)
+}

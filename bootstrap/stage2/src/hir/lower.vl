@@ -41,13 +41,28 @@ use hir {
 pub struct Lowerer {
     next_id: u64
     errors: List<string>
+    result_decls: List<HirDecl>
+    decl_count: i64
 
     pub fn new() Lowerer {
-        return Lowerer{ next_id: 1, errors: List<string>.new() }
+        return Lowerer{
+            next_id: 1,
+            errors: List<string>.new(),
+            result_decls: List<HirDecl>.new(),
+            decl_count: 0,
+        }
     }
 
     pub fn get_errors(self: &Lowerer) List<string> {
         return self.errors
+    }
+
+    pub fn get_decl_count(self: &Lowerer) i64 {
+        return self.decl_count
+    }
+
+    pub fn get_decl(self: &Lowerer, i: i64) HirDecl {
+        return self.result_decls[i]
     }
 
     fn next_binding_id(self: &mut Lowerer) u64 {
@@ -90,6 +105,8 @@ pub struct Lowerer {
                 Decl.Var(_) => {}
             }
         }
+        self.result_decls = decls
+        self.decl_count = List.len(decls)
         return HirFile{ filename: file.filename, decls: decls }
     }
 
