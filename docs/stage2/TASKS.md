@@ -726,22 +726,22 @@ integer narrowing, and Secret<T>. (DEC-028 through DEC-033, DEC-030, DEC-127)
 ### Tasks
 
 #### P0: Safety checks
-- [ ] `s214-bounds` — Mandatory bounds checking with elision for proven-safe (DEC-028) `[opus]`
-- [ ] `s214-overflow` — Integer overflow: panic/trap/wrap per build profile (DEC-029) `[opus]`
-- [ ] `s214-init` — Definite initialization analysis (DEC-031) `[opus]`
-- [ ] `s214-narrowing` — Integer narrowing: explicit conversion only (DEC-033) `[opus]`
-- [ ] `s214-precedence` — Mandatory precedence parentheses (DEC-032) `[opus]`
-- [ ] `s214-secret` — Secret<T> type: volatile zeroing, no logging (DEC-030) `[opus]`
+- [x] `s214-bounds` — Mandatory bounds checking with elision for proven-safe (DEC-028) `[opus]`
+- [x] `s214-overflow` — Integer overflow: panic/trap/wrap per build profile (DEC-029) `[opus]`
+- [x] `s214-init` — Definite initialization analysis (DEC-031) `[opus]`
+- [x] `s214-narrowing` — Integer narrowing: explicit conversion only (DEC-033) `[opus]`
+- [x] `s214-precedence` — Mandatory precedence parentheses (DEC-032) `[opus]`
+- [~] `s214-secret` — Secret<T> type: volatile zeroing, no logging (DEC-030) `[opus]`
 
 #### P1: Tests
-- [ ] `s214-test-bounds` — Tests: array bounds, slice bounds, elision `[gpt-5.4]`
-- [ ] `s214-test-overflow` — Tests: wrapping, saturating, checked ops `[gpt-5.4]`
-- [ ] `s214-test-init` — Tests: uninit reads rejected, partial struct init `[gpt-5.4]`
-- [ ] `s214-test-secret` — Tests: Secret<T> zeroing, assembly verification `[gpt-5.4]`
+- [x] `s214-test-bounds` — Tests: array bounds, slice bounds, elision `[gpt-5.4]`
+- [x] `s214-test-overflow` — Tests: wrapping, saturating, checked ops `[gpt-5.4]`
+- [x] `s214-test-init` — Tests: uninit reads rejected, partial struct init `[gpt-5.4]`
+- [~] `s214-test-secret` — Tests: Secret<T> zeroing, assembly verification `[gpt-5.4]`
 
 #### Gate
-- [ ] `s214-verify` — All tests pass, memory safety enforced
-- [ ] `s214-tag` — Tagged `stage2-s214`
+- [x] `s214-verify` — All tests pass, memory safety enforced
+- [x] `s214-tag` — Tagged `stage2-s214`
 
 ---
 
