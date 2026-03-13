@@ -228,7 +228,9 @@ fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     for fi in 0..field_count {
         // P-LIVE-013: d.fields[fi] is untyped; use explicit field getter
         const fname = FieldDecl.__field_get_name(d.fields[fi])
-        ctx.register_struct_field(d.name, fname, fi)
+        const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
+        const ftype_name = resolve_param_type_name(&fte)
+        ctx.register_struct_field(d.name, fname, fi, ftype_name)
     }
 
     // Generate field accessor functions for cross-module linking.

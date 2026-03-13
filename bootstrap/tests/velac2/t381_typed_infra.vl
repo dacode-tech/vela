@@ -1,0 +1,29 @@
+// Test: typed type infrastructure — struct field types tracked correctly
+// Verifies that struct field type tracking doesn't break existing codegen.
+// EXPECT: exit:43
+
+struct Vec2 {
+    x: i64
+    y: i64
+}
+
+struct Config {
+    width: i64
+    height: i64
+    scale: i64
+}
+
+fn vec2_sum(v: Vec2) i64 {
+    return v.x + v.y
+}
+
+fn config_area(c: Config) i64 {
+    return c.width * c.height * c.scale
+}
+
+fn main() i64 {
+    const v = Vec2 { x: 10, y: 3 }
+    const c = Config { width: 5, height: 2, scale: 3 }
+    const total = vec2_sum(v) + config_area(c)
+    return total
+}

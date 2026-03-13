@@ -79,6 +79,7 @@ pub struct CodegenCtx {
     struct_type_names: List<string>
     struct_field_names: List<string>
     struct_field_indices: List<u64>
+    struct_field_types: List<string>
     struct_count_names: List<string>
     struct_count_values: List<u64>
 
@@ -131,6 +132,7 @@ pub struct CodegenCtx {
             struct_type_names: List<string>.new(),
             struct_field_names: List<string>.new(),
             struct_field_indices: List<u64>.new(),
+            struct_field_types: List<string>.new(),
             struct_count_names: List<string>.new(),
             struct_count_values: List<u64>.new(),
             current_impl_type: "",
@@ -398,10 +400,11 @@ pub struct CodegenCtx {
     // Struct field registry
     // ============================================================
 
-    pub fn register_struct_field(self: &mut CodegenCtx, type_name: string, field_name: string, index: u64) void {
+    pub fn register_struct_field(self: &mut CodegenCtx, type_name: string, field_name: string, index: u64, field_type: string) void {
         self.struct_type_names.push(type_name)
         self.struct_field_names.push(field_name)
         self.struct_field_indices.push(index)
+        self.struct_field_types.push(field_type)
     }
 
     pub fn register_struct_count(self: &mut CodegenCtx, type_name: string, count: u64) void {
@@ -421,6 +424,37 @@ pub struct CodegenCtx {
             }
         }
         return 0 - 1
+    }
+
+    pub fn lookup_struct_field_type(self: &CodegenCtx, type_name: string, field_name: string) string {
+        var i = self.struct_field_types.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.struct_type_names[i], type_name) and str_eq(self.struct_field_names[i], field_name) {
+                return self.struct_field_types[i]
+            }
+        }
+        return ""
+    }
+    // Map Vela type name to LLVM type for typed ABI (string/struct/enum → ptr).
+    pub fn resolve_vela_to_llvm_type(self: &CodegenCtx, name: string) u64 {
+        if str_eq(name, "void") { return self.ty_void }
+        if str_eq(name, "bool") { return self.ty_i1 }
+        if str_eq(name, "i8") or str_eq(name, "u8") or str_eq(name, "byte") { return self.ty_i8 }
+        if str_eq(name, "i16") or str_eq(name, "u16") { return self.ty_i16 }
+        if str_eq(name, "i32") or str_eq(name, "u32") { return self.ty_i32 }
+        if str_eq(name, "i64") or str_eq(name, "u64") { return self.ty_i64 }
+        if str_eq(name, "f32") { return self.ty_f32 }
+        if str_eq(name, "f64") { return self.ty_f64 }
+        if str_eq(name, "string") or str_eq(name, "Option") or str_eq(name, "Result") { return self.ty_ptr }
+        if str_eq(name, "List") or str_eq(name, "Map") { return self.ty_ptr }
+        if self.lookup_struct_field_count(name) > 0 { return self.ty_ptr }
+        return self.ty_i64
+    }
+    pub fn resolve_fn_ret_llvm_type(self: &CodegenCtx, fn_name: string) u64 {
+        const ret_type = self.lookup_fn_ret_type(fn_name)
+        if str_eq(ret_type, "") { return self.ty_i64 }
+        return self.resolve_vela_to_llvm_type(ret_type)
     }
 
     // Look up struct field count. Returns 0 if not found.
