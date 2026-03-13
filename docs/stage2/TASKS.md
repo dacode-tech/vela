@@ -831,7 +831,7 @@ Canonical source formatter. Depends on parser (S2.12+).
 
 #### Gate
 - [x] `s218-verify` — 173/173 tests pass, formatter idempotent on test inputs
-- [ ] `s218-tag` — Tagged `stage2-s218`
+- [x] `s218-tag` — Tagged `stage2-s218`
 
 ### Notes
 - Discovered P-LIVE-030 (string + → add i64), P-LIVE-031 (escape sequences), P-LIVE-032 (.len() → List.len), P-LIVE-033 (hex literals)
