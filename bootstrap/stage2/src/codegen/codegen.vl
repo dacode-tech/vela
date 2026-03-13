@@ -44,6 +44,11 @@ fn LLVMPrintModuleToString(m: u64) u64
 fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
 fn LLVMDisposeMessage(msg: u64) void
 
+// Typed ABI shims (link-time from llvm_shims.ll)
+fn vela_make_fn_type_0(ret: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+fn vela_make_struct_type_typed(ctx: u64, types_list: u64, packed: u64) u64
+
 // Debug info shims (link-time from debug_shims.ll via llvm_api.vl)
 fn vela_di_create_builder(module: u64) u64
 fn vela_di_finalize(builder: u64) u64

@@ -150,6 +150,88 @@ entry:
   ret i64 %r
 }
 
+; vela_make_fn_type_0 — Create a function type with 0 parameters.
+; Args: ret_type (LLVMTypeRef as i64)
+; Returns: LLVMTypeRef as i64
+define i64 @vela_make_fn_type_0(i64 %ret) {
+  %rp = inttoptr i64 %ret to ptr
+  %result = call ptr @LLVMFunctionType(ptr %rp, ptr null, i32 0, i32 0)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}
+
+; vela_make_fn_type_typed — Create a function type from a List of param types.
+; Args: ret_type (LLVMTypeRef as i64), param_types_list (ptr to List<u64>), is_vararg
+; Returns: LLVMTypeRef as i64
+;
+; param_types_list is a pointer to List: { ptr data, i64 len, i64 cap }
+; data points to i64[] where each i64 is an LLVMTypeRef.
+; On 64-bit, sizeof(ptr) == sizeof(i64) so the i64[] can be passed directly
+; to LLVMFunctionType which expects LLVMTypeRef* (ptr*).
+define i64 @vela_make_fn_type_typed(i64 %ret, i64 %types_list, i64 %vararg) {
+entry:
+  %rp = inttoptr i64 %ret to ptr
+  %va = trunc i64 %vararg to i32
+
+  ; Check if types_list is 0 (no params)
+  %has_types = icmp ne i64 %types_list, 0
+  br i1 %has_types, label %with_types, label %no_types
+
+no_types:
+  %r0 = call ptr @LLVMFunctionType(ptr %rp, ptr null, i32 0, i32 %va)
+  %rv0 = ptrtoint ptr %r0 to i64
+  ret i64 %rv0
+
+with_types:
+  ; types_list is a List pointer: { ptr data, i64 len, i64 cap }
+  %list_ptr = inttoptr i64 %types_list to ptr
+  %data_ptr_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 0
+  %data_ptr = load ptr, ptr %data_ptr_ptr
+  %len_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 1
+  %len = load i64, ptr %len_ptr
+  %n = trunc i64 %len to i32
+
+  ; data_ptr points to i64[] — each element is an LLVMTypeRef as i64.
+  ; Since sizeof(ptr) == sizeof(i64) on 64-bit, pass data_ptr directly.
+  %result = call ptr @LLVMFunctionType(ptr %rp, ptr %data_ptr, i32 %n, i32 %va)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}
+
+; vela_make_struct_type_typed — Create a struct type from a List of field types.
+; Args: ctx (LLVMContextRef as i64), field_types_list (ptr to List<u64>), packed (0/1)
+; Returns: LLVMTypeRef as i64
+;
+; Same List extraction pattern as vela_make_fn_type_typed.
+define i64 @vela_make_struct_type_typed(i64 %ctx, i64 %types_list, i64 %packed) {
+entry:
+  %cp = inttoptr i64 %ctx to ptr
+  %pk = trunc i64 %packed to i32
+
+  ; Check if types_list is 0 (no fields)
+  %has_types = icmp ne i64 %types_list, 0
+  br i1 %has_types, label %with_types, label %no_types
+
+no_types:
+  %r0 = call ptr @LLVMStructTypeInContext(ptr %cp, ptr null, i32 0, i32 %pk)
+  %rv0 = ptrtoint ptr %r0 to i64
+  ret i64 %rv0
+
+with_types:
+  ; types_list is a List pointer: { ptr data, i64 len, i64 cap }
+  %list_ptr = inttoptr i64 %types_list to ptr
+  %data_ptr_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 0
+  %data_ptr = load ptr, ptr %data_ptr_ptr
+  %len_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 1
+  %len = load i64, ptr %len_ptr
+  %n = trunc i64 %len to i32
+
+  ; data_ptr points to i64[] of LLVMTypeRef — pass directly.
+  %result = call ptr @LLVMStructTypeInContext(ptr %cp, ptr %data_ptr, i32 %n, i32 %pk)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}
+
 ; ============================================================
 ; String utilities
 ; ============================================================
