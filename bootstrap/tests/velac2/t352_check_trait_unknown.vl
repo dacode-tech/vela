@@ -1,0 +1,14 @@
+// Test: impl for unknown trait is detected
+// CHECK_EXPECT_FAIL: unknown trait in impl
+
+struct Foo {
+    x: i64
+}
+
+impl Nonexistent for Foo {
+    fn bar(self: &Foo) void {
+    }
+}
+
+fn main() {
+}

@@ -1,0 +1,8 @@
+// Test: unknown generic type Nonexistent<i64> is detected
+// CHECK_EXPECT_FAIL: unknown generic type
+
+fn bad(x: Nonexistent<i64>) void {
+}
+
+fn main() {
+}

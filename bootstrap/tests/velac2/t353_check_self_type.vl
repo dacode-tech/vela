@@ -1,0 +1,19 @@
+// Test: Self type in trait method resolves to impl type
+// EXPECT: type check passed
+
+trait Cloneable {
+    fn clone(self: &Self) Self
+}
+
+struct Config {
+    debug: bool
+}
+
+impl Cloneable for Config {
+    fn clone(self: &Config) Config {
+        return Config{ debug: self.debug }
+    }
+}
+
+fn main() {
+}

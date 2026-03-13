@@ -1,0 +1,8 @@
+// Test: Self used outside impl context is an error
+// CHECK_EXPECT_FAIL: Self used outside impl context
+
+fn bad(x: Self) void {
+}
+
+fn main() {
+}

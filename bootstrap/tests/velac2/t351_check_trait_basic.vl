@@ -1,0 +1,20 @@
+// Test: trait declaration and impl for trait passes type check
+// EXPECT: type check passed
+
+trait Formatter {
+    fn format(self: &Self) string
+}
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+impl Formatter for Point {
+    fn format(self: &Point) string {
+        return "point"
+    }
+}
+
+fn main() {
+}

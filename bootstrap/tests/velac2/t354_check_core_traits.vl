@@ -1,0 +1,22 @@
+// Test: core traits (Eq, Ord, Hash, Format, Clone, Copy) are recognized
+// EXPECT: type check passed
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+impl Eq for Point {
+    fn eq(self: &Point, other: &Point) bool {
+        return self.x == other.x
+    }
+}
+
+impl Clone for Point {
+    fn clone(self: &Point) Point {
+        return Point{ x: self.x, y: self.y }
+    }
+}
+
+fn main() {
+}

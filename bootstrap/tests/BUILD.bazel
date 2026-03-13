@@ -206,7 +206,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity"],
 )
 
 # ============================================================
@@ -543,4 +543,72 @@ vela_check_test(
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
     expect_pattern = "undefined variable",
+)
+
+vela_check_test(
+    name = "t351_check_trait_basic",
+    size = "small",
+    src = "velac2/t351_check_trait_basic.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+)
+
+vela_check_test(
+    name = "t352_check_trait_unknown",
+    size = "small",
+    src = "velac2/t352_check_trait_unknown.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "unknown trait in impl",
+)
+
+vela_check_test(
+    name = "t353_check_self_type",
+    size = "small",
+    src = "velac2/t353_check_self_type.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+)
+
+vela_check_test(
+    name = "t354_check_core_traits",
+    size = "small",
+    src = "velac2/t354_check_core_traits.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+)
+
+vela_check_test(
+    name = "t355_check_generic_type",
+    size = "small",
+    src = "velac2/t355_check_generic_type.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+)
+
+vela_check_test(
+    name = "t356_check_self_outside_impl",
+    size = "small",
+    src = "velac2/t356_check_self_outside_impl.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "Self used outside impl context",
+)
+
+vela_check_test(
+    name = "t357_check_unknown_generic",
+    size = "small",
+    src = "velac2/t357_check_unknown_generic.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "unknown generic type",
+)
+
+vela_check_test(
+    name = "t358_check_generic_arity",
+    size = "small",
+    src = "velac2/t358_check_generic_arity.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "List expects 1 type argument",
 )

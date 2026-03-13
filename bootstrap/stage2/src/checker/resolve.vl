@@ -26,11 +26,21 @@ impl Checker {
                 return self.resolve_builtin_or_named(n.name, n.pos)
             }
             TypeExpr.Generic(g) => {
+                // Indexed loop (velac1 for-in crashes on cross-module lists)
                 var args = List<Type>.new()
-                for a in g.type_args {
+                const ta_list = GenericTypeExpr.__field_get_type_args(g)
+                const ta_count = List.len(ta_list)
+                var tai: i64 = 0
+                for tai < ta_count {
+                    const a = ta_list[tai]
                     args.push(self.resolve_type(&a))
+                    tai = tai + 1
                 }
-                return Type.GenericInst(GenericInstInfo{ name: g.name, args: args })
+                // Validate arity against registered type's type_params
+                const gname = GenericTypeExpr.__field_get_name(g)
+                const gpos = GenericTypeExpr.__field_get_pos(g)
+                self.check_generic_arity(gname, ta_count, gpos)
+                return Type.GenericInst(GenericInstInfo{ name: gname, args: args })
             }
             TypeExpr.Ref(r) => {
                 const elem = self.resolve_type(&r.elem)
@@ -46,8 +56,13 @@ impl Checker {
             }
             TypeExpr.Func(f) => {
                 var params = List<Type>.new()
-                for p in f.params {
+                const fp_list = FuncTypeExpr.__field_get_params(f)
+                const fp_count = List.len(fp_list)
+                var fpi: i64 = 0
+                for fpi < fp_count {
+                    const p = fp_list[fpi]
                     params.push(self.resolve_type(&p))
+                    fpi = fpi + 1
                 }
                 const ret = self.resolve_type(&f.ret)
                 return Type.Func(FuncTypeInfo{
@@ -60,6 +75,39 @@ impl Checker {
             }
             TypeExpr.Infer => {
                 return mk_void()
+            }
+        }
+    }
+
+    fn check_generic_arity(self: &mut Checker, name: string, arg_count: i64, pos: Pos) void {
+        // Built-in generic types with known arities
+        if name == "List" {
+            if arg_count != 1 { self.error(pos, "List expects 1 type argument") }
+            return
+        }
+        if name == "Map" {
+            if arg_count != 2 { self.error(pos, "Map expects 2 type arguments") }
+            return
+        }
+        if name == "Option" {
+            if arg_count != 1 { self.error(pos, "Option expects 1 type argument") }
+            return
+        }
+        if name == "Result" {
+            if arg_count != 2 { self.error(pos, "Result expects 2 type arguments") }
+            return
+        }
+        // Check registered types and traits
+        const found = self.types.get(name)
+        match found {
+            Option.Some(t) => { return }
+            Option.None => {}
+        }
+        const found_trait = self.traits.get(name)
+        match found_trait {
+            Option.Some(_) => { return }
+            Option.None => {
+                self.error(pos, "unknown generic type")
             }
         }
     }
@@ -79,7 +127,13 @@ impl Checker {
         if name == "string" { return mk_string() }
         if name == "byte" { return mk_byte() }
         if name == "void" { return mk_void() }
-        if name == "Self" { return mk_void() }
+        if name == "Self" {
+            if self.self_type_name != "" {
+                return self.resolve_builtin_or_named(self.self_type_name, pos)
+            }
+            self.error(pos, "Self used outside impl context")
+            return mk_error()
+        }
 
         // Check type aliases
         const alias = self.type_aliases.get(name)

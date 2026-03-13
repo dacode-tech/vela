@@ -1,0 +1,8 @@
+// Test: wrong arity for builtin generic List is detected
+// CHECK_EXPECT_FAIL: List expects 1 type argument
+
+fn bad(x: List<i64, i64>) void {
+}
+
+fn main() {
+}

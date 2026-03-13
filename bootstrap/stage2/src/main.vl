@@ -223,7 +223,7 @@ fn main() void {
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.3.0 (stage2-s212)")
+        println("velac2 0.3.1 (stage2-s213)")
         return
     }
     if opts.show_help {

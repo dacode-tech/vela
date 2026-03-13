@@ -1,0 +1,16 @@
+// Test: generic type instantiation resolves without error
+// EXPECT: type check passed
+
+fn use_list() void {
+    var items = List<i64>.new()
+    items.push(42)
+}
+
+fn use_option() void {
+    const val = Option<string>.Some("hello")
+}
+
+fn main() {
+    use_list()
+    use_option()
+}

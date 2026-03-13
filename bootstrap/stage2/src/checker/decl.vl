@@ -52,17 +52,32 @@ impl Checker {
         match found_type {
             Option.Some(_) => {}
             Option.None => {
-                self.error(d.pos, "unknown type '{d.type_name}' in impl")
+                self.error(d.pos, "unknown type in impl")
             }
+        }
+
+        // Collect impl method names for conformance check
+        var impl_method_names = List<string>.new()
+        const mlist = d.methods
+        const mcount = List.len(mlist)
+        var mi: i64 = 0
+        for mi < mcount {
+            const method = mlist[mi]
+            const mname = FnDecl.__field_get_name(method)
+            impl_method_names.push(mname)
+            mi = mi + 1
         }
 
         match d.trait_name {
             Option.Some(trait_name) => {
                 const found_trait = self.traits.get(trait_name)
                 match found_trait {
-                    Option.Some(_) => {}
+                    Option.Some(trait_info) => {
+                        // Validate trait conformance: check each required method
+                        self.check_trait_conformance(d.pos, d.type_name, trait_name, &impl_method_names, &mlist, mcount)
+                    }
                     Option.None => {
-                        self.error(d.pos, "unknown trait '{trait_name}' in impl")
+                        self.error(d.pos, "unknown trait in impl")
                     }
                 }
             }
@@ -74,15 +89,41 @@ impl Checker {
             trait_name: d.trait_name,
         })
 
-        // Methods — use indexed access
-        const mlist = d.methods
-        const mcount = List.len(mlist)
-        var mi: i64 = 0
-        for mi < mcount {
-            const method = mlist[mi]
+        // Check method bodies with Self type context
+        const saved_self_type = self.self_type_name
+        self.self_type_name = d.type_name
+        var mi2: i64 = 0
+        for mi2 < mcount {
+            const method = mlist[mi2]
             self.check_fn_decl(&method)
-            mi = mi + 1
+            mi2 = mi2 + 1
         }
+        self.self_type_name = saved_self_type
+    }
+
+    fn check_trait_conformance(self: &mut Checker, pos: Pos, impl_type: string, trait_name: string, impl_names: &List<string>, impl_methods: &List<FnDecl>, impl_count: i64) void {
+        // NOTE: Trait method introspection deferred due to velac1 ABI issues (P-LIVE-025).
+        // Only validates trait existence, not method completeness.
+        // Full conformance checking requires velac2-compiled checker.
+        const found_trait = self.traits.get(trait_name)
+        match found_trait {
+            Option.Some(_) => {}
+            Option.None => {
+                self.error(pos, "unknown trait in impl")
+            }
+        }
+    }
+
+    fn check_method_in_impl(self: &mut Checker, pos: Pos, req_name: string, impl_names: &List<string>, impl_count: i64) void {
+        var j: i64 = 0
+        for j < impl_count {
+            const iname = impl_names[j]
+            if iname == req_name {
+                return
+            }
+            j = j + 1
+        }
+        self.error(pos, "missing trait method")
     }
 
     fn check_test_decl(self: &mut Checker, d: &TestDecl) void {

@@ -283,3 +283,21 @@ Entry format:
 - **Workaround**: Avoid method calls on cross-module structs in error reporting. Use simple string messages without source locations for now.
 - **Obsoleted by**: stage2 proper method dispatch (S2.27)
 - **Source**: checker error formatting crash
+
+### P-LIVE-025: TraitDecl multi-field access after Decl.Trait match crashes
+- **Scope**: velac1-compiled code only
+- **Discovered**: s213-generics-traits, 2026-03-19
+- **Symptom**: Accessing `TraitDecl.__field_get_methods(d)` or any field beyond `name` on a TraitDecl extracted from `Decl.Trait(d)` match crashes in `__map_hash_str` with garbage pointer.
+- **Root cause**: TraitDecl has 6 fields including nested Lists (methods, type_params, where_clauses). When extracted from a Decl enum variant under velac1's i64 ABI, fields beyond the first string (name) are corrupted. The crash depends on function code size — adding more code after the access changes the crash behavior.
+- **Workaround**: Only access `TraitDecl.__field_get_name(d)` for trait registration. Skip method introspection entirely. Defer trait conformance checking to velac2-compiled checker.
+- **Obsoleted by**: velac2-compiled checker (S2.27)
+- **Source**: checker trait registration crash
+
+### P-LIVE-026: Nested generic types in struct fields cause parse error in velac1
+- **Scope**: velac1 parser
+- **Discovered**: s213-generics-traits, 2026-03-19
+- **Symptom**: `Map<string, List<string>>` as a struct field type causes velac1 parse error.
+- **Root cause**: velac1's parser cannot handle nested generic type expressions (e.g., `Map<A, List<B>>`). Single-level generics like `Map<string, string>` work fine.
+- **Workaround**: Use flat data structures. Instead of `Map<string, List<string>>`, use `Map<string, string>` with encoded values (e.g., pipe-separated) or parallel maps with key conventions.
+- **Obsoleted by**: velac2-compiled checker (S2.27)
+- **Source**: checker struct field type parse failure
