@@ -4,6 +4,8 @@
 # test harness code for all `test "..." { }` blocks. Links with the
 # test_assert runtime and runs the resulting binary.
 
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "TEST_MEMLIMIT")
+
 def _vela_inline_test_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
@@ -21,7 +23,7 @@ def _vela_inline_test_impl(ctx):
     fallback_cmd = " ".join(["'" + a.replace("'", "'\\''") + "'" for a in fallback_args])
     quoted_out = "'" + ll_out.path.replace("'", "'\\''") + "'"
     ctx.actions.run_shell(
-        command = "{cmd} 2>/dev/null || {fallback} > {out}".format(
+        command = COMPILE_MEMLIMIT + "{cmd} 2>/dev/null || {fallback} > {out}".format(
             cmd = compile_cmd,
             fallback = fallback_cmd,
             out = quoted_out,
@@ -32,10 +34,10 @@ def _vela_inline_test_impl(ctx):
         progress_message = "Inline test compile %s" % src.short_path,
     )
 
-    # Step 2: .ll → .o
+    # Step 2: .ll → .o (memory-limited)
     obj_out = ctx.actions.declare_file(basename + ".o")
     ctx.actions.run_shell(
-        command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
             llc = llvm.llc,
             out = obj_out.path,
             input = ll_out.path,
@@ -77,6 +79,9 @@ set -euo pipefail
 EXE="{exe}"
 EXPECT_FAIL="{expect_fail}"
 
+# Memory limit: prevent compiled test binary from consuming all system RAM.
+{test_memlimit}
+
 echo "=== Running inline tests: {name} ==="
 set +e
 OUTPUT=$("$EXE" 2>&1)
@@ -107,6 +112,7 @@ fi
             exe = exe_out.short_path,
             name = ctx.attr.name,
             expect_fail = "true" if ctx.attr.expect_fail else "false",
+            test_memlimit = TEST_MEMLIMIT,
         ),
         is_executable = True,
     )

@@ -326,3 +326,18 @@ Entry format:
 - **Pattern**: `safe_const_int(value: i64) MirOp` constructs `MirOp.Constant(ConstantMirOp { kind: MirConstKind.Int(value), typ: TYPE_I64 })` inline — no Type parameter crossing module boundary.
 - **Obsoleted by**: Proper typed ABI in velac2 (S2.17+)
 - **Source**: S2.16 MIR builder — const_int(value, typ) crash, discovered via bisect
+
+## P-LIVE-029: Enum ABI — heap-allocated tagged unions blocked by dual-path resolution
+
+- **Severity**: TECH-DEBT — no runtime bug, but blocks future enum ABI improvements
+- **Symptom**: Changing enum constructors to return heap-allocated `{tag, payload}` pointers breaks the parser. All `Parser.check(TokenKind.X)` comparisons fail because same-module and cross-module paths return different representations.
+- **Root cause**: The codegen resolves enum variants through TWO inconsistent paths:
+  1. **Same-module** (`codegen_field`, `codegen_call` with local enum): uses `ctx.lookup_enum_tag()` → returns **integer tag** directly via `LLVMConstInt`.
+  2. **Cross-module** (`resolve_cross_module_enum`): calls **constructor function** `@EnumName.Variant()` → returns whatever the constructor returns.
+  With current ABI (constructors return integer tags), both paths agree. If constructors are changed to return pointers, cross-module gets a pointer while same-module still inlines the integer tag → `icmp eq` fails.
+- **Additional finding**: Making no-payload constructors heap-allocate (`LLVMBuildMalloc` per call) causes 12GB+ memory consumption in seconds during lexing (millions of TokenKind allocations). Global constant approach (`linkonce_odr constant {i64, i64}`) was attempted but fails for the same dual-path reason.
+- **Affected**: Any attempt to change enum representation from integer tags to pointers.
+- **Not affected**: Current bit-packed ABI `(payload << 8) | tag` works correctly for all 171/172 tests.
+- **Fix path**: Before changing enum representation, unify both paths to ALWAYS call the constructor function (remove the `lookup_enum_tag` shortcut in `codegen_field` and `codegen_call`). Then constructors can return any representation consistently. This is a prerequisite for heap-allocated enums (S2.27).
+- **Workaround**: Keep current bit-packing ABI. P-LIVE-028 workaround (inline construction for large enums) remains effective.
+- **Source**: S2.17 enum ABI investigation — global constant approach broke velac2 parser, bisected to seed/codegen/decl.vl changes

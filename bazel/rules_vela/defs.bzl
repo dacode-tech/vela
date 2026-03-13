@@ -15,6 +15,7 @@
 # - Seed IR: handled by Bazel action cache (no custom rule needed)
 
 load("//bazel/toolchains/llvm:defs.bzl", "LlvmToolchainInfo", "get_llvm_toolchain")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "LINK_MEMLIMIT")
 
 # ============================================================
 # Provider: outputs from a Vela compilation
@@ -42,12 +43,13 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
 
     if max_retries <= 1 and not fallback_path:
         # Simple case: single attempt, no fallback (same as before)
-        return "{compiler}{ft} {src} > {out} 2>/dev/null || {compiler}{ft} {src} > {out}".format(
+        return COMPILE_MEMLIMIT + "{compiler}{ft} {src} > {out} 2>/dev/null || {compiler}{ft} {src} > {out}".format(
             compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
         )
 
     # Retry loop with optional fallback compiler
     parts = [
+        COMPILE_MEMLIMIT[:-1],  # 4GB memory limit for compiler (trim trailing space)
         "RETRIES=0; MAX={max}; OK=0;".format(max = max_retries),
         "while [ $RETRIES -lt $MAX ]; do",
         "  if {compiler}{ft} {src} > {out} 2>/dev/null; then".format(
@@ -369,7 +371,7 @@ def _vela_ll_binary_impl(ctx):
         obj = ctx.actions.declare_file(obj_prefix + "/" + safe_name)
 
         ctx.actions.run_shell(
-            command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
                 llc = llvm.llc,
                 out = obj.path,
                 input = ll.path,
@@ -407,7 +409,7 @@ def _vela_ll_binary_impl(ctx):
         )
 
     ctx.actions.run_shell(
-        command = link_cmd,
+        command = LINK_MEMLIMIT + link_cmd,
         inputs = obj_files,
         outputs = [output],
         # NOTE: use_default_shell_env required because Homebrew clang needs
@@ -469,7 +471,7 @@ def _vela_archive_impl(ctx):
         safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
         obj = ctx.actions.declare_file(ctx.attr.name + "_obj/" + safe_name)
         ctx.actions.run_shell(
-            command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
                 llc = llvm.llc,
                 out = obj.path,
                 input = ll.path,

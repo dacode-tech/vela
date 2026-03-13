@@ -6,6 +6,8 @@
 # inputs. This is a known hermeticity limitation when using system LLVM.
 # A fully hermetic LLVM toolchain (with File targets) is deferred to D6.
 
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "TEST_MEMLIMIT")
+
 def _vela_test_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
@@ -14,10 +16,10 @@ def _vela_test_impl(ctx):
     # Build actions: compile → llc → link (all at build time)
     basename = ctx.attr.name
 
-    # Step 1: .vl → .ll
+    # Step 1: .vl → .ll (memory-limited to prevent runaway compiler)
     ll_out = ctx.actions.declare_file(basename + ".ll")
     ctx.actions.run_shell(
-        command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
+        command = COMPILE_MEMLIMIT + "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
             compiler = compiler.path,
             src = src.path,
             out = ll_out.path,
@@ -28,10 +30,10 @@ def _vela_test_impl(ctx):
         progress_message = "Test compile %s" % src.short_path,
     )
 
-    # Step 2: .ll → .o
+    # Step 2: .ll → .o (memory-limited)
     obj_out = ctx.actions.declare_file(basename + ".o")
     ctx.actions.run_shell(
-        command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
             llc = llvm.llc,
             out = obj_out.path,
             input = ll_out.path,
@@ -76,6 +78,9 @@ set -euo pipefail
 SRC="{src}"
 EXE="{exe}"
 
+# Memory limit: prevent compiled test binary from consuming all system RAM.
+{test_memlimit}
+
 # Extract expected output from EXPECT comments
 EXPECTED=$(grep '// EXPECT:' "$SRC" | sed 's/.*EXPECT: //' || true)
 
@@ -113,6 +118,7 @@ fi
             src = src.short_path,
             exe = exe_out.short_path,
             name = ctx.attr.name,
+            test_memlimit = TEST_MEMLIMIT,
         ),
         is_executable = True,
     )

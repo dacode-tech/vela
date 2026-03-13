@@ -25,5 +25,19 @@ build --host_copt=-Wall
 build:macos --copt=-mmacosx-version-min=11.0
 build:macos --linkopt=-mmacosx-version-min=11.0
 
+# ============================================================
+# Resource limits — prevent runaway processes from crashing the system
+# ============================================================
+
+# Limit Bazel JVM heap to 4GB (default can grow unbounded)
+startup --host_jvm_args=-Xmx4g
+
+# Sandbox memory limit: each action gets at most 8GB (Bazel 9 flag).
+# Linux only (cgroup-based). No-op on macOS.
+build --experimental_sandbox_memory_limit_mb=8192
+
+# Reduce parallelism during builds — each LLC/velac2 action is memory-heavy
+build --jobs=HOST_CPUS*.75
+
 # Try to import user-specific .bazelrc
 try-import %workspace%/.bazelrc.user
