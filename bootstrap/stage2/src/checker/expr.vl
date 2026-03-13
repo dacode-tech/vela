@@ -13,6 +13,37 @@ use type_helpers { mk_void, mk_error, mk_i64, mk_f64, mk_bool, mk_string }
 
 impl Checker {
 
+    // DEC-033: string-based narrowing detection (avoids velac1 ABI crash with Type refs)
+    fn is_integer_narrow(self: &Checker, from: string, to: string) bool {
+        // Integer size-to-rank mapping (higher rank = wider type)
+        const from_rank = self.int_rank(from)
+        const to_rank = self.int_rank(to)
+        // Both must be numeric for narrowing to apply
+        if from_rank == 0 { return false }
+        if to_rank == 0 { return false }
+        // Same type is not narrowing
+        if from == to { return false }
+        // Larger rank → smaller rank is narrowing
+        if from_rank > to_rank { return true }
+        // Same rank but different sign is narrowing (cross-sign)
+        if from_rank == to_rank { return true }
+        return false
+    }
+
+    fn int_rank(self: &Checker, name: string) i64 {
+        if name == "i8" { return 1 }
+        if name == "u8" { return 1 }
+        if name == "i16" { return 2 }
+        if name == "u16" { return 2 }
+        if name == "i32" { return 3 }
+        if name == "u32" { return 3 }
+        if name == "f32" { return 3 }
+        if name == "i64" { return 4 }
+        if name == "u64" { return 4 }
+        if name == "f64" { return 4 }
+        return 0
+    }
+
     fn check_block(self: &mut Checker, b: &Block) void {
         self.check_expr_block(b)
     }
@@ -49,7 +80,14 @@ impl Checker {
                             // void return type is compatible with anything
                             if rn != "void" {
                                 if vn != "void" {
-                                    self.error(rs.pos, "return type mismatch")
+                                    // DEC-033: detect implicit narrowing
+                                    const fr = self.int_rank(vn)
+                                    const tr = self.int_rank(rn)
+                                    if fr > 0 and tr > 0 and fr >= tr {
+                                        self.error(rs.pos, "implicit narrowing in return; use explicit cast")
+                                    } else {
+                                        self.error(rs.pos, "return type mismatch")
+                                    }
                                 }
                             }
                         }
@@ -249,6 +287,9 @@ impl Checker {
             Expr.Binary(b) => {
                 const lt = self.check_expr(&b.left)
                 const rt = self.check_expr(&b.right)
+
+                // DEC-032: reject mixed-category operators without parens
+                self.check_mixed_precedence(&b)
 
                 match b.op {
                     TokenKind.KwAnd => {

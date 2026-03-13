@@ -206,7 +206,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test"],
 )
 
 # ============================================================
@@ -611,4 +611,85 @@ vela_check_test(
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
     expect_pattern = "List expects 1 type argument",
+)
+
+# S2.14 — Memory Safety Tests
+
+vela_check_test(
+    name = "t359_check_precedence",
+    size = "small",
+    src = "velac2/t359_check_precedence.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "ambiguous precedence: mixing arithmetic and bitwise operators; use intermediate variable",
+)
+
+vela_check_test(
+    name = "t360_check_precedence_ok",
+    size = "small",
+    src = "velac2/t360_check_precedence_ok.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+)
+
+vela_check_test(
+    name = "t361_check_init_uninit",
+    size = "small",
+    src = "velac2/t361_check_init_uninit.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "may be used before initialization",
+)
+
+vela_check_test(
+    name = "t362_check_init_ok",
+    size = "small",
+    src = "velac2/t362_check_init_ok.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+)
+
+vela_check_test(
+    name = "t363_check_narrowing",
+    size = "small",
+    src = "velac2/t363_check_narrowing.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "implicit narrowing in return",
+)
+
+vela_check_test(
+    name = "t364_check_narrowing_cross_sign",
+    size = "small",
+    src = "velac2/t364_check_narrowing_cross_sign.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "implicit narrowing in return",
+)
+
+vela_check_test(
+    name = "t365_check_overflow_divzero",
+    size = "small",
+    src = "velac2/t365_check_overflow_divzero.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "division by zero is always undefined",
+)
+
+vela_check_test(
+    name = "t366_check_bounds_negative",
+    size = "small",
+    src = "velac2/t366_check_bounds_negative.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "negative index -1 is out of bounds",
+)
+
+vela_check_test(
+    name = "t367_check_init_in_test",
+    size = "small",
+    src = "velac2/t367_check_init_in_test.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "may be used before initialization",
 )

@@ -1,0 +1,9 @@
+// Test: DEC-032 same-category operators are allowed.
+// Arithmetic + arithmetic and comparison are fine.
+
+fn main() {
+    const x = 1 + 2 + 3
+    const y = 4 * 5 - 6
+}
+
+// EXPECT: type check passed

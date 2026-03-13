@@ -1,0 +1,8 @@
+// Test: DEC-028 negative index out of bounds.
+
+fn main() {
+    const arr = [1, 2, 3]
+    const x = arr[-1]
+}
+
+// EXPECT: negative index -1 is out of bounds

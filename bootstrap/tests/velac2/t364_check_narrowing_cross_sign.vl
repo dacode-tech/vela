@@ -1,0 +1,10 @@
+// Test: DEC-033 cross-sign narrowing rejected in return.
+
+fn cross(x: i32) u32 {
+    return x
+}
+
+fn main() {
+}
+
+// EXPECT: implicit narrowing in return

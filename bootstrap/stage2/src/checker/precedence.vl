@@ -101,31 +101,21 @@ fn is_forbidden_mix(a: i64, b: i64) bool {
 }
 
 fn mixed_precedence_message(parent_op: TokenKind, parent_cat: i64, child_op: TokenKind, child_cat: i64) string {
-    // NOTE: Parentheses are currently stripped from the AST by the parser.
-    // Until a Paren/Grouped node is added, suggest intermediate variables.
-    // TODO(stage2): add Expr.Paren variant so parentheses resolve this error.
+    // NOTE: Parentheses are erased by the parser (no Expr.Paren node).
+    // Until an Expr.Grouped variant is added, only intermediate variables work.
     if is_arithmetic_bitwise_mix(parent_cat, child_cat) {
-        if parent_cat == CAT_ARITHMETIC {
-            return "ambiguous precedence: arithmetic `{op_name(parent_op)}` mixed with bitwise `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
-        }
-        return "ambiguous precedence: arithmetic `{op_name(child_op)}` mixed with bitwise `{op_name(parent_op)}` — separate into intermediate variable or add parentheses"
+        return "ambiguous precedence: mixing arithmetic and bitwise operators; use intermediate variable to clarify"
     }
 
     if is_bitwise_comparison_mix(parent_cat, child_cat) {
-        if parent_cat == CAT_BITWISE {
-            return "ambiguous precedence: bitwise `{op_name(parent_op)}` mixed with comparison `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
-        }
-        return "ambiguous precedence: bitwise `{op_name(child_op)}` mixed with comparison `{op_name(parent_op)}` — separate into intermediate variable or add parentheses"
+        return "ambiguous precedence: mixing bitwise and comparison operators; use intermediate variable to clarify"
     }
 
     if is_bitwise_logical_mix(parent_cat, child_cat) {
-        if parent_cat == CAT_BITWISE {
-            return "ambiguous precedence: bitwise `{op_name(parent_op)}` mixed with logical `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
-        }
-        return "ambiguous precedence: bitwise `{op_name(child_op)}` mixed with logical `{op_name(parent_op)}` — separate into intermediate variable or add parentheses"
+        return "ambiguous precedence: mixing bitwise and logical operators; use intermediate variable to clarify"
     }
 
-    return "ambiguous precedence: `{op_name(parent_op)}` mixed with `{op_name(child_op)}` — separate into intermediate variable or add parentheses"
+    return "ambiguous precedence: mixing operators from different categories; use intermediate variable to clarify"
 }
 
 impl Checker {

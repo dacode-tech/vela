@@ -1,0 +1,8 @@
+// Test: DEC-031 definite initialization — uninit read rejected.
+
+fn main() {
+    var x: i64
+    const y = x + 1
+}
+
+// EXPECT: may be used before initialization

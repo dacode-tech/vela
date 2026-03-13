@@ -1,0 +1,8 @@
+// Test: DEC-031 definite initialization — initialized variable is OK.
+
+fn main() {
+    var x: i64 = 5
+    const y = x + 1
+}
+
+// EXPECT: type check passed

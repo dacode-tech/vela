@@ -301,3 +301,14 @@ Entry format:
 - **Workaround**: Use flat data structures. Instead of `Map<string, List<string>>`, use `Map<string, string>` with encoded values (e.g., pipe-separated) or parallel maps with key conventions.
 - **Obsoleted by**: velac2-compiled checker (S2.27)
 - **Source**: checker struct field type parse failure
+
+---
+
+## P-LIVE-027: type_name return values crash string concatenation
+
+- **Severity**: HIGH — prevents including type names in error messages
+- **Symptom**: `self.error(pos, "msg: " + vn + " vs " + rn)` crashes in strlen when vn/rn come from `type_name()`. String comparison (`==`, `!=`) works fine.
+- **Root cause**: Under velac1 ABI, `type_name(&Type)` returns string values that work for `str_eq` but crash when passed to `__vela_string_concat → strlen`. The returned strings may be interior pointers or have incorrect null-termination under the i64 ABI.
+- **Workaround**: Use fixed string messages without interpolated type names. For narrowing detection, compare type name strings with `==` but emit generic error messages without the actual type names.
+- **Obsoleted by**: velac2-compiled checker (S2.27)
+- **Source**: S2.14 narrowing check implementation — `type_name(&vt)` result crashes concat

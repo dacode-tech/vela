@@ -1,0 +1,8 @@
+// Test: DEC-032 mixed operator precedence checking.
+// Mixing arithmetic and bitwise operators without parentheses is an error.
+
+fn main() {
+    const x = 1 + 2 & 3
+}
+
+// EXPECT: ambiguous precedence: mixing arithmetic and bitwise operators; use intermediate variable

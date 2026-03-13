@@ -1,0 +1,7 @@
+// Test: DEC-029 division by zero detected at compile time.
+
+fn main() {
+    const x: i64 = 10 / 0
+}
+
+// EXPECT: division by zero is always undefined

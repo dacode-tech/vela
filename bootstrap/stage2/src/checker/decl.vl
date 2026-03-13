@@ -40,6 +40,10 @@ impl Checker {
         const saved_ret = self.ret_type
         self.ret_type = ret
         self.check_block(&d.body_block)
+
+        // DEC-031: definite initialization analysis
+        self.check_init(&d.body_block)
+
         self.ret_type = saved_ret
 
         // Restore function-local state
@@ -134,6 +138,10 @@ impl Checker {
         self.locals = Map<string, Type>.new()
         self.mutables = Map<string, bool>.new()
         self.check_block(&d.body)
+
+        // DEC-031: definite initialization analysis for test blocks too
+        self.check_init(&d.body)
+
         self.locals = saved_locals
         self.mutables = saved_mutables
         self.ret_type = saved_ret

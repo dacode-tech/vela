@@ -1,0 +1,8 @@
+// Test: DEC-031 definite initialization in test blocks too.
+
+test "uninit in test" {
+    var x: i64
+    const y = x + 1
+}
+
+// EXPECT: may be used before initialization
