@@ -1,0 +1,5 @@
+fn get_num() i64 {
+    return "not a number"
+}
+fn main() {
+}

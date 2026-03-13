@@ -1,6 +1,5 @@
 // checker/resolve.vl — Type resolution: TypeExpr → Type
 // Resolves type expressions from the AST into checked Type values.
-// Uses str_eq() for all string comparisons (velac1 == is pointer equality).
 
 use token { Pos }
 use ast {
@@ -10,12 +9,14 @@ use ast {
 use types {
     Type, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
     FuncTypeInfo, GenericInstInfo,
-    str_eq,
-    TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
-    TYPE_U8, TYPE_U16, TYPE_U32, TYPE_U64,
-    TYPE_F32, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_BYTE, TYPE_VOID,
 }
 use checker { Checker }
+use type_helpers {
+    mk_void, mk_error,
+    mk_i8, mk_i16, mk_i32, mk_i64,
+    mk_u8, mk_u16, mk_u32, mk_u64,
+    mk_f32, mk_f64, mk_bool, mk_string, mk_byte,
+}
 
 impl Checker {
 
@@ -58,28 +59,27 @@ impl Checker {
                 })
             }
             TypeExpr.Infer => {
-                return TYPE_VOID
+                return mk_void()
             }
         }
     }
 
     fn resolve_builtin_or_named(self: &mut Checker, name: string, pos: Pos) Type {
-        // Check builtins using content-equal comparison (not pointer ==)
-        if name == "i8" { return TYPE_I8 }
-        if name == "i16" { return TYPE_I16 }
-        if name == "i32" { return TYPE_I32 }
-        if name == "i64" { return TYPE_I64 }
-        if name == "u8" { return TYPE_U8 }
-        if name == "u16" { return TYPE_U16 }
-        if name == "u32" { return TYPE_U32 }
-        if name == "u64" { return TYPE_U64 }
-        if name == "f32" { return TYPE_F32 }
-        if name == "f64" { return TYPE_F64 }
-        if name == "bool" { return TYPE_BOOL }
-        if name == "string" { return TYPE_STRING }
-        if name == "byte" { return TYPE_BYTE }
-        if name == "void" { return TYPE_VOID }
-        if name == "Self" { return TYPE_VOID }
+        if name == "i8" { return mk_i8() }
+        if name == "i16" { return mk_i16() }
+        if name == "i32" { return mk_i32() }
+        if name == "i64" { return mk_i64() }
+        if name == "u8" { return mk_u8() }
+        if name == "u16" { return mk_u16() }
+        if name == "u32" { return mk_u32() }
+        if name == "u64" { return mk_u64() }
+        if name == "f32" { return mk_f32() }
+        if name == "f64" { return mk_f64() }
+        if name == "bool" { return mk_bool() }
+        if name == "string" { return mk_string() }
+        if name == "byte" { return mk_byte() }
+        if name == "void" { return mk_void() }
+        if name == "Self" { return mk_void() }
 
         // Check type aliases
         const alias = self.type_aliases.get(name)
@@ -94,7 +94,7 @@ impl Checker {
             Option.Some(t) => { return t }
             Option.None => {
                 self.error(pos, "unknown type '{name}'")
-                return Type.Error
+                return mk_error()
             }
         }
     }

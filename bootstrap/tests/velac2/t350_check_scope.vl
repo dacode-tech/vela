@@ -1,0 +1,6 @@
+// Test: param does not leak across function boundaries
+fn f(a: i64) {
+}
+fn g() {
+    const x: i64 = a
+}

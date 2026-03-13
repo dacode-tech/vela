@@ -1,0 +1,5 @@
+fn main() {
+    const x: i64 = 5
+    const s: string = "hi"
+    const bad = x + s
+}

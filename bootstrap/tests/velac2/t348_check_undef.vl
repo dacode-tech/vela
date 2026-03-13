@@ -1,0 +1,4 @@
+// Test: undefined variable detected
+fn main() {
+    const x: i64 = y
+}

@@ -1,0 +1,27 @@
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn greet() string {
+    return "hello"
+}
+
+fn noop() {
+}
+
+fn is_big(x: i64) bool {
+    return x > 100
+}
+
+fn main() {
+    const x: i64 = 42
+    const s: string = "world"
+    const b: bool = true
+    var y: i64 = 0
+    y = x + 10
+    if b {
+        println(s)
+    }
+    const r = add(x, 10)
+    noop()
+}

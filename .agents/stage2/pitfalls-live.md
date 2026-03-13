@@ -237,3 +237,49 @@ Entry format:
 - **Workaround**: Use a manifest approach: scan all .vl files for enum declarations, generate a registry file mapping every `EnumType.Variant → PayloadType`. Call `register_all_enum_types()` at startup. See `gen_enum_types.py` and `enum_registry.vl`.
 - **Obsoleted by**: stage2 proper type system with enum variant metadata (M2)
 - **Source**: struggle (5+ debug cycles, led to the manifest/registry approach)
+
+### P-LIVE-020: Cross-module constants evaluate to 0
+- **Scope**: velac1-compiled code only
+- **Discovered**: s212-checker-activation, 2026-03-19
+- **Symptom**: `use types { TYPE_I64 }` — TYPE_I64 evaluates to 0 at runtime, causing null pointer crashes when used as Type enum values.
+- **Root cause**: velac1 skips `use` statements in codegen. Cross-module function calls auto-declare correctly, but constants have no similar mechanism. The constant is never emitted in the importing module's IR.
+- **Workaround**: Replace cross-module constants with factory functions. E.g., `pub fn mk_i64() Type { return Type.Prim(PrimType{ name: "i64" }) }` in a helper file, then call `mk_i64()` instead of `TYPE_I64`.
+- **Obsoleted by**: stage2 proper module system with const export (S2.27)
+- **Source**: type checker activation (bus error on first --check run)
+
+### P-LIVE-021: List.len(&list) passes wrong pointer (value vs reference)
+- **Scope**: velac1-compiled code only
+- **Discovered**: s212-checker-activation, 2026-03-19
+- **Symptom**: `List.len(&list_var)` crashes or returns garbage. `for x in list` also crashes.
+- **Root cause**: `List.len(&local_var)` passes pointer-to-alloca; List.len interprets this as the List data pointer. Similarly `List.get(&list, i)` and `for x in list` (which internally uses reference-based access).
+- **Workaround**: Always use value-based access: `List.len(list)` (no &), `list[i]` (direct indexing), manual indexed while-loops instead of for-in.
+- **Correct pattern**: `const count = List.len(list); var i: i64 = 0; for i < count { const item = list[i]; ...; i = i + 1 }`
+- **Obsoleted by**: stage2 proper reference semantics (S2.27)
+- **Source**: checker param registration crash
+
+### P-LIVE-022: Custom struct fields corrupted from Map retrieval
+- **Scope**: velac1-compiled code only
+- **Discovered**: s212-checker-activation, 2026-03-19
+- **Symptom**: `Map<string, Symbol>.get()` returns corrupted field data. `sym.name` returns garbled bytes, `sym.typ` returns unrecognizable Type.
+- **Root cause**: Multi-field struct values stored in Maps lose their field layout when retrieved cross-module. Simple values (i64, Type enum) work correctly.
+- **Workaround**: Only store simple values in Maps. For the checker: bypass Scope (Map<string, Symbol>) entirely, store variable types in `self.types` (Map<string, Type>) which works correctly.
+- **Obsoleted by**: stage2 proper ABI with sized types (S2.27)
+- **Source**: checker symbol lookup returning garbled data
+
+### P-LIVE-023: types_equal crashes on compound types (field list iteration)
+- **Scope**: velac1-compiled code only
+- **Discovered**: s212-checker-activation, 2026-03-19
+- **Symptom**: `compatible(&t1, &t2)` crashes when either type is Struct, Enum, or any type with List fields (type_params, fields, variants).
+- **Root cause**: `types_equal` for Struct calls `field_list_equal(&sa.fields, &sb.fields)` which passes references to List fields extracted from match payloads — triggers P-LIVE-021 (value vs reference bug).
+- **Workaround**: Use name-based comparison via `type_name()` instead of `compatible()` or `types_equal()`. E.g., `type_name(&t1) != type_name(&t2)` for type mismatch detection.
+- **Obsoleted by**: stage2 proper type comparison (S2.27)
+- **Source**: checker return type validation crash on struct types
+
+### P-LIVE-024: Pos.format() method call on match-extracted struct crashes
+- **Scope**: velac1-compiled code only
+- **Discovered**: s212-checker-activation, 2026-03-19
+- **Symptom**: Calling `pos.format()` where `pos` is a Pos struct passed as parameter or extracted from a match crashes with segfault.
+- **Root cause**: Method calls on structs that were extracted from cross-module match payloads or passed through complex paths may have corrupted self pointers due to the i64 ABI.
+- **Workaround**: Avoid method calls on cross-module structs in error reporting. Use simple string messages without source locations for now.
+- **Obsoleted by**: stage2 proper method dispatch (S2.27)
+- **Source**: checker error formatting crash

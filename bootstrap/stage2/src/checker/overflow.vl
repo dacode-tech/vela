@@ -5,9 +5,9 @@
 use token { Pos, TokenKind }
 use ast { Expr, BinaryExpr, IntLitExpr, FloatLitExpr }
 use types {
-    Type, str_eq, type_name, is_numeric, is_integer, is_float,
-    TYPE_I64, TYPE_VOID,
+    Type, type_name, is_numeric, is_integer, is_float,
 }
+use type_helpers { mk_i64, mk_void }
 use checker { Checker }
 
 // TODO: Checked operators +?, -?, *? (return Result) are not yet tokenized

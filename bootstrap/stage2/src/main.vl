@@ -5,6 +5,7 @@
 use parser { Parser }
 use codegen { CodegenCtx, codegen_decls }
 use enum_registry { register_all_enum_types }
+use checker { Checker }
 use ast { Decl, File }
 
 // External runtime/libc declarations
@@ -48,6 +49,7 @@ struct CliOptions {
     show_help: bool
     test_mode: bool
     test_filter: string
+    check_only: bool
 }
 
 fn make_arg_string(i: i32) string {
@@ -67,6 +69,7 @@ fn parse_cli(argc: i32) CliOptions {
         show_help: false,
         test_mode: false,
         test_filter: "",
+        check_only: false,
     }
 
     var i: i32 = 1
@@ -116,6 +119,11 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--check" {
+            opts.check_only = true
+            i = i + 1
+            continue
+        }
         if arg == "--test-filter" {
             i = i + 1
             if i >= argc {
@@ -157,6 +165,7 @@ fn print_usage() void {
     eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm")
     eprintln("  --test           Compile and emit test harness")
     eprintln("  --test-filter <s> Only run tests whose name contains <s>")
+    eprintln("  --check          Type-check only (no codegen)")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
 }
@@ -214,7 +223,7 @@ fn main() void {
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.2.9 (stage2-s29)")
+        println("velac2 0.3.0 (stage2-s212)")
         return
     }
     if opts.show_help {
@@ -268,6 +277,28 @@ fn main() void {
 
     if decls.len() == 0 {
         eprintln("velac2: warning: no declarations found")
+    }
+
+    // Phase 2: Type check (when --check is passed)
+    if opts.check_only {
+        eprintln("velac2: [2/2] type checking...")
+        const file = File{ filename: path, decls: decls }
+        var chk = Checker.new()
+        Checker.check(&mut chk, &file)
+        const errors = Checker.get_errors(&chk)
+        const err_count = List.len(errors)
+        if err_count > 0 {
+            var ei: i64 = 0
+            for ei < err_count {
+                const msg = errors[ei]
+                eprintln(msg)
+                ei = ei + 1
+            }
+            eprintln("velac2: type check failed")
+            __libc_exit(1)
+        }
+        eprintln("velac2: type check passed")
+        return
     }
 
     // Phase 2: Emit LLVM IR via API

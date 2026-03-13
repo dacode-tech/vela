@@ -2,31 +2,34 @@
 
 use token { Pos }
 use ast { FnDecl, ImplDecl, TestDecl, TypeParam, Param }
-use types { Type, TYPE_VOID, str_eq }
+use types { Type }
 use checker { Checker, Scope, Symbol, ImplRecord }
+use type_helpers { mk_void }
 
 impl Checker {
     fn check_fn_decl(self: &mut Checker, d: &FnDecl) void {
-        var child = Scope.new(Option<&Scope>.Some(&self.scope))
+        // Save and reset function-local state
+        const saved_locals = self.locals
+        const saved_mutables = self.mutables
+        self.locals = Map<string, Type>.new()
+        self.mutables = Map<string, bool>.new()
 
-        for tp in d.type_params {
-            Scope.define(&mut child, tp.name, Symbol{
-                name: tp.name,
-                typ: TYPE_VOID,
-                mutable: false,
-            })
+        // Params — use indexed access (velac1 for-in on cross-module lists crashes)
+        const plist = d.params
+        const pcount = List.len(plist)
+        var pi: i64 = 0
+        for pi < pcount {
+            const p = plist[pi]
+            const pname = Param.__field_get_name(p)
+            const pte = Param.__field_get_type_expr(p)
+            const pt = self.resolve_type(&pte)
+            // Store param in locals (not global types — preserves function scope)
+            self.locals.set(pname, pt)
+            // Params are immutable (not in mutables map)
+            pi = pi + 1
         }
 
-        for p in d.params {
-            const pt = self.resolve_type(&p.type_expr)
-            Scope.define(&mut child, p.name, Symbol{
-                name: p.name,
-                typ: pt,
-                mutable: false,
-            })
-        }
-
-        var ret = TYPE_VOID
+        var ret = mk_void()
         match d.ret_type {
             Option.Some(rt) => {
                 ret = self.resolve_type(&rt)
@@ -34,13 +37,14 @@ impl Checker {
             Option.None => {}
         }
 
-        const saved_scope = self.scope
         const saved_ret = self.ret_type
-        self.scope = child
         self.ret_type = ret
         self.check_block(&d.body_block)
-        self.scope = saved_scope
         self.ret_type = saved_ret
+
+        // Restore function-local state
+        self.locals = saved_locals
+        self.mutables = saved_mutables
     }
 
     fn check_impl_decl(self: &mut Checker, d: &ImplDecl) void {
@@ -70,19 +74,27 @@ impl Checker {
             trait_name: d.trait_name,
         })
 
-        for method in d.methods {
+        // Methods — use indexed access
+        const mlist = d.methods
+        const mcount = List.len(mlist)
+        var mi: i64 = 0
+        for mi < mcount {
+            const method = mlist[mi]
             self.check_fn_decl(&method)
+            mi = mi + 1
         }
     }
 
     fn check_test_decl(self: &mut Checker, d: &TestDecl) void {
-        var child = Scope.new(Option<&Scope>.Some(&self.scope))
-        const saved_scope = self.scope
         const saved_ret = self.ret_type
-        self.scope = child
-        self.ret_type = TYPE_VOID
+        const saved_locals = self.locals
+        const saved_mutables = self.mutables
+        self.ret_type = mk_void()
+        self.locals = Map<string, Type>.new()
+        self.mutables = Map<string, bool>.new()
         self.check_block(&d.body)
-        self.scope = saved_scope
+        self.locals = saved_locals
+        self.mutables = saved_mutables
         self.ret_type = saved_ret
     }
 }

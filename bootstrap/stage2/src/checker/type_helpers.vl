@@ -1,0 +1,22 @@
+// checker/type_helpers.vl — Local type constructor helpers.
+// Cross-module constants (TYPE_I64, TYPE_VOID, etc.) from types/builtin.vl
+// evaluate to 0 in velac1 due to missing cross-module constant resolution.
+// These functions create Type values inline, callable cross-module.
+
+use types { Type, PrimType }
+
+pub fn mk_void() Type { return Type.Void }
+pub fn mk_error() Type { return Type.Error }
+pub fn mk_i8() Type { return Type.Prim(PrimType{ name: "i8" }) }
+pub fn mk_i16() Type { return Type.Prim(PrimType{ name: "i16" }) }
+pub fn mk_i32() Type { return Type.Prim(PrimType{ name: "i32" }) }
+pub fn mk_i64() Type { return Type.Prim(PrimType{ name: "i64" }) }
+pub fn mk_u8() Type { return Type.Prim(PrimType{ name: "u8" }) }
+pub fn mk_u16() Type { return Type.Prim(PrimType{ name: "u16" }) }
+pub fn mk_u32() Type { return Type.Prim(PrimType{ name: "u32" }) }
+pub fn mk_u64() Type { return Type.Prim(PrimType{ name: "u64" }) }
+pub fn mk_f32() Type { return Type.Prim(PrimType{ name: "f32" }) }
+pub fn mk_f64() Type { return Type.Prim(PrimType{ name: "f64" }) }
+pub fn mk_bool() Type { return Type.Prim(PrimType{ name: "bool" }) }
+pub fn mk_string() Type { return Type.Prim(PrimType{ name: "string" }) }
+pub fn mk_byte() Type { return Type.Prim(PrimType{ name: "byte" }) }

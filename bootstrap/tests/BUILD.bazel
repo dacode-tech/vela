@@ -11,6 +11,7 @@
 #   bazel test //bootstrap/tests:t001_int_arith   # single test
 
 load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
+load("//bazel/rules_vela:check_test.bzl", "vela_check_test")
 load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
 load("//bazel/rules_vela:cross_test.bzl", "vela_cross_test")
 load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
@@ -205,7 +206,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope"],
 )
 
 # ============================================================
@@ -467,4 +468,79 @@ vela_test(
         "//bootstrap/stage2:stage2_test_runtime_objs",
         "//bootstrap/stage2:stdlib_lib",
     ],
+)
+
+# ============================================================
+# Type checker tests (--check flag)
+# ============================================================
+
+vela_check_test(
+    name = "t343_check_basic",
+    size = "small",
+    src = "velac2/t343_check_basic.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+)
+
+vela_check_test(
+    name = "t344_check_ret_mismatch",
+    size = "small",
+    src = "velac2/t344_check_ret_mismatch.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "return type mismatch",
+)
+
+vela_check_test(
+    name = "t345_check_var_mismatch",
+    size = "small",
+    src = "velac2/t345_check_var_mismatch.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "type mismatch in const",
+)
+
+vela_check_test(
+    name = "t346_check_binop_err",
+    size = "small",
+    src = "velac2/t346_check_binop_err.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "type mismatch in binary op",
+)
+
+vela_check_test(
+    name = "t347_check_if_err",
+    size = "small",
+    src = "velac2/t347_check_if_err.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "if condition must be bool",
+)
+
+vela_check_test(
+    name = "t348_check_undef",
+    size = "small",
+    src = "velac2/t348_check_undef.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "undefined variable",
+)
+
+vela_check_test(
+    name = "t349_check_immutable",
+    size = "small",
+    src = "velac2/t349_check_immutable.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "cannot assign to immutable variable",
+)
+
+vela_check_test(
+    name = "t350_check_scope",
+    size = "small",
+    src = "velac2/t350_check_scope.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "undefined variable",
 )
