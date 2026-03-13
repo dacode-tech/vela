@@ -360,9 +360,14 @@ Once codegen produces working binaries (M4 LLVM C API):
 | S2.2 | 17 | ✅ Complete (idiomatic rework, tagged stage2-s22) |
 | S2.3 | 6 | ✅ Complete (codegen bugfixes, true fixed-point, tagged stage2-s23) |
 | S2.4 | 14 | ✅ Complete (propagate, fallback, closure, slice, traits; 119 tests) |
-| **S2.5** | **10** | ✅ Complete (defer/errdefer, float, array; 122 tests, tagged stage2-s25) |
-| **S2.7** | **12** | ⬜ Planned (DWARF debug info via LLVM C API) |
-| **Total** | **237** | |
+| S2.5 | 10 | ✅ Complete (defer/errdefer, float, array; 122 tests, tagged stage2-s25) |
+| S2.7 | 12 | ✅ Complete (DWARF debug info, tagged stage2-s27) |
+| S2.8 | 6 | ✅ Complete (compiler CLI, tagged stage2-s28) |
+| S2.9 | 9 | ✅ Complete (inline test runner, tagged stage2-s29) |
+| S2.10 | 12 | ✅ Complete (cross-compilation backends, tagged stage2-s210) |
+| S2.11 | 10 | ✅ Complete (stdlib wiring, tagged stage2-s211) |
+| **S2.12–S2.27** | **132** | ⬜ Planned (Phase 2: production compiler) |
+| **Total** | **374** | |
 
 ---
 
@@ -597,4 +602,418 @@ Wire existing stdlib modules into user-callable code via `use std.X` statements.
 
 ### Gate
 - [x] `s211-verify` — 132/132 tests pass, self-hosted
-- [ ] `s211-tag` — Tagged `stage2-s211`
+- [x] `s211-tag` — Tagged `stage2-s211`
+
+---
+
+# Phase 2: Production Compiler (S2.12+)
+
+> **Context:** S2.1–S2.11 delivered a self-hosting compiler with text-IR codegen,
+> DWARF debug info, cross-compilation, inline tests, CLI, and stdlib wiring.
+> 132 tests pass. The compiler compiles itself (fixed-point verified).
+>
+> **What exists:** 140 source files (62K LOC total), but only ~25 "core" files
+> (10.7K LOC) are exercised in actual compilation. The remaining ~115 files
+> (52K LOC) are scaffolding written during M0–M10 planning — type checker,
+> HIR/MIR, FFI, runtime, tools, stdlib. These need to be activated, tested,
+> and integrated into the working compiler pipeline.
+>
+> **Key constraint:** velac2 still uses i64 ABI (everything is i64) and emits
+> text-mode `.ll` files. The original milestones M1–M10 assumed a progression
+> from type checking → HIR/MIR → LLVM C API. We must decide which path
+> maximizes value while maintaining self-hosting at every step.
+
+## Phase 2 Roadmap — Four Tracks
+
+```
+Track A: Type System        Track B: Codegen Quality     Track C: Tooling     Track D: Stdlib
+(M1 core → M2 safety)      (M3 IR → M4 LLVM API)       (M8 tools)           (M9 modules)
+                                                                               
+S2.12: Type Checker ─────── S2.15: HIR Lowering ──────── S2.18: vela fmt ──── S2.21: std.encoding.json
+S2.13: Generics/Traits ──── S2.16: MIR + Analysis ────── S2.19: vela mod ──── S2.22: std.crypto
+S2.14: Memory Safety ────── S2.17: LLVM C API Backend ── S2.20: vela lint ─── S2.23: std.net
+                                                                               
+                             S2.24: Async/Concurrency (M5)
+                             S2.25: FFI/Security (M6)
+                             S2.26: Cross-Platform Runtime (M7 activation)
+                             S2.27: Self-Host v2 (M10 with real types)
+```
+
+### Dependency Graph
+
+```
+S2.12 (checker) ──┬── S2.13 (generics) ──── S2.14 (memory safety)
+                  │                                    │
+                  └── S2.15 (HIR) ── S2.16 (MIR) ─── S2.17 (LLVM C API)
+                                                       │
+                  S2.18 (fmt) ◄── S2.12               S2.24 (async) ◄── S2.14, S2.17
+                  S2.19 (mod) ◄── S2.12               S2.25 (FFI)   ◄── S2.17
+                  S2.20 (lint) ◄── S2.12               S2.26 (runtime)◄── S2.14, S2.17
+                                                       │
+                  S2.21 (json) ◄── S2.13               S2.27 (self-host v2) ◄── ALL
+                  S2.22 (crypto) ◄── S2.14
+                  S2.23 (net)   ◄── S2.24
+```
+
+---
+
+## S2.12 — Type Checker Activation
+
+Activate the existing checker scaffolding (5.2K LOC in checker/) so that
+velac2 performs real type checking before codegen. Currently, velac2 goes
+directly from AST → LLVM IR with zero type validation.
+
+### What exists (scaffolding)
+- `checker/checker.vl` — Main driver, type environment
+- `checker/resolve.vl` — Symbol resolution, scope management
+- `checker/decl.vl` — Declaration checking
+- `checker/expr.vl` — Expression type inference
+- Other: arena.vl, bounds.vl, overflow.vl, narrowing.vl, etc.
+
+### Tasks
+
+#### P0: Core type checking pipeline
+- [ ] `s212-checker-env` — Type environment: symbol table, scope stack, type registry `[opus]`
+- [ ] `s212-checker-resolve` — Activate resolve.vl: name resolution, forward decls `[opus]`
+- [ ] `s212-checker-decl` — Check fn signatures, struct fields, enum variants `[opus]`
+- [ ] `s212-checker-expr` — Expression type inference: literals, binops, calls, field access `[opus]`
+- [ ] `s212-checker-stmt` — Statement checking: assignments, if/for/match, return types `[opus]`
+- [ ] `s212-checker-wire` — Wire checker into main.vl pipeline (parse → check → codegen) `[gpt-5.4]`
+
+#### P1: Type checking tests
+- [ ] `s212-test-basic` — Tests: literal types, arithmetic, comparisons, string ops `[gpt-5.4]`
+- [ ] `s212-test-fn` — Tests: function signatures, return types, arity mismatch `[gpt-5.4]`
+- [ ] `s212-test-struct` — Tests: struct types, field access, method calls `[gpt-5.4]`
+- [ ] `s212-test-enum` — Tests: enum variants, match exhaustiveness check `[gpt-5.4]`
+- [ ] `s212-test-neg` — Negative tests: type mismatches, undefined variables `[gpt-5.4]`
+
+#### Gate
+- [ ] `s212-verify` — All 132+ tests pass, self-hosted, checker catches type errors
+- [ ] `s212-tag` — Tagged `stage2-s212`
+
+---
+
+## S2.13 — Generics & Trait System
+
+Activate generic type parameters and trait constraints. This enables
+type-safe collections, proper trait dispatch, and generic functions.
+
+### Tasks
+
+#### P0: Generics
+- [ ] `s213-generic-fn` — Generic function instantiation (monomorphization) `[opus]`
+- [ ] `s213-generic-struct` — Generic struct types `<T>` `[opus]`
+- [ ] `s213-trait-check` — Trait satisfaction checking (explicit impl only) `[opus]`
+- [ ] `s213-trait-bound` — Where clauses and trait bounds on generics `[opus]`
+- [ ] `s213-core-traits` — Core traits: Eq, Ord, Hash, Format, Clone, Copy (DEC-112) `[opus]`
+
+#### P1: Tests
+- [ ] `s213-test-generic` — Tests: generic functions, struct instantiation `[gpt-5.4]`
+- [ ] `s213-test-trait` — Tests: trait impl, satisfaction, bounds `[gpt-5.4]`
+- [ ] `s213-test-core-traits` — Tests: derive Eq/Hash/Clone, core trait methods `[gpt-5.4]`
+
+#### Gate
+- [ ] `s213-verify` — All tests pass, self-hosted
+- [ ] `s213-tag` — Tagged `stage2-s213`
+
+---
+
+## S2.14 — Memory Safety Enforcement
+
+Activate bounds checking, integer overflow behavior, definite initialization,
+integer narrowing, and Secret<T>. (DEC-028 through DEC-033, DEC-030, DEC-127)
+
+### Tasks
+
+#### P0: Safety checks
+- [ ] `s214-bounds` — Mandatory bounds checking with elision for proven-safe (DEC-028) `[opus]`
+- [ ] `s214-overflow` — Integer overflow: panic/trap/wrap per build profile (DEC-029) `[opus]`
+- [ ] `s214-init` — Definite initialization analysis (DEC-031) `[opus]`
+- [ ] `s214-narrowing` — Integer narrowing: explicit conversion only (DEC-033) `[opus]`
+- [ ] `s214-precedence` — Mandatory precedence parentheses (DEC-032) `[opus]`
+- [ ] `s214-secret` — Secret<T> type: volatile zeroing, no logging (DEC-030) `[opus]`
+
+#### P1: Tests
+- [ ] `s214-test-bounds` — Tests: array bounds, slice bounds, elision `[gpt-5.4]`
+- [ ] `s214-test-overflow` — Tests: wrapping, saturating, checked ops `[gpt-5.4]`
+- [ ] `s214-test-init` — Tests: uninit reads rejected, partial struct init `[gpt-5.4]`
+- [ ] `s214-test-secret` — Tests: Secret<T> zeroing, assembly verification `[gpt-5.4]`
+
+#### Gate
+- [ ] `s214-verify` — All tests pass, memory safety enforced
+- [ ] `s214-tag` — Tagged `stage2-s214`
+
+---
+
+## S2.15 — HIR Lowering
+
+Activate HIR: desugar AST into a normalized intermediate form.
+This simplifies codegen and enables analysis passes.
+
+### Tasks
+- [ ] `s215-hir-lower` — AST → HIR: lower declarations, functions, types `[opus]`
+- [ ] `s215-hir-desugar` — Desugar ??, or, for..in, struct defaults `[opus]`
+- [ ] `s215-hir-expr` — Lower expressions (already in lower_expr.vl) `[opus]`
+- [ ] `s215-hir-wire` — Wire into pipeline: parse → check → HIR → codegen `[gpt-5.4]`
+- [ ] `s215-test-hir` — Tests: verify desugaring correctness `[gpt-5.4]`
+
+#### Gate
+- [ ] `s215-verify` — All tests pass, HIR correctly desugars all constructs
+- [ ] `s215-tag` — Tagged `stage2-s215`
+
+---
+
+## S2.16 — MIR & Analysis Passes
+
+Activate MIR: basic blocks, CFG, SSA, escape analysis, borrow checking.
+
+### Tasks
+- [ ] `s216-mir-build` — HIR → MIR: basic blocks, SSA form `[opus]`
+- [ ] `s216-mir-cfg` — Control flow graph construction `[opus]`
+- [ ] `s216-escape` — Escape analysis: prove stack-promotable allocations `[opus]`
+- [ ] `s216-borrow` — Borrow analysis: shared/exclusive reference validation `[opus]`
+- [ ] `s216-lifetime` — Arena lifetime correctness `[opus]`
+- [ ] `s216-dce` — Dead code elimination in MIR `[gpt-5.4]`
+- [ ] `s216-test-mir` — Tests: CFG structure, escape analysis, borrow errors `[gpt-5.4]`
+
+#### Gate
+- [ ] `s216-verify` — All tests pass, analysis passes find real issues
+- [ ] `s216-tag` — Tagged `stage2-s216`
+
+---
+
+## S2.17 — LLVM C API Backend
+
+Replace text-mode `.ll` emission with in-memory IR construction via LLVM C API.
+Eliminate intermediate files for production compilation.
+
+### Tasks
+- [ ] `s217-llvm-context` — LLVM context, module, builder management `[opus]`
+- [ ] `s217-type-map` — Vela types → LLVM types (not i64-for-everything) `[opus]`
+- [ ] `s217-codegen-rewrite` — Rewrite codegen to use LLVMBuild* API calls `[opus]`
+- [ ] `s217-opt-pipeline` — LLVM optimization pipeline via C API `[gpt-5.4]`
+- [ ] `s217-obj-emit` — Direct .o emission (no llc invocation) `[gpt-5.4]`
+- [ ] `s217-emit-llvm` — -emit-llvm flag for text IR debugging `[gpt-5.4]`
+- [ ] `s217-test-backend` — Tests: same output as text backend, perf comparison `[gpt-5.4]`
+
+#### Gate
+- [ ] `s217-verify` — All tests pass with both backends, identical output
+- [ ] `s217-tag` — Tagged `stage2-s217`
+
+---
+
+## S2.18 — vela fmt (Formatter)
+
+Canonical source formatter. Depends on parser (S2.12+).
+
+### Tasks
+- [ ] `s218-fmt-engine` — Formatting engine: AST → formatted source `[gpt-5.4]`
+- [ ] `s218-fmt-rules` — Indentation, spacing, line-length rules `[gpt-5.4]`
+- [ ] `s218-fmt-cli` — `vela fmt` subcommand `[gpt-5.4]`
+- [ ] `s218-test-idempotent` — Tests: format(format(x)) == format(x) `[gpt-5.4]`
+
+#### Gate
+- [ ] `s218-verify` — Formatter is idempotent on all compiler source files
+- [ ] `s218-tag` — Tagged `stage2-s218`
+
+---
+
+## S2.19 — vela mod (Module Manager)
+
+Module manifests, lockfiles, version resolution. (DEC-064–076)
+
+### Tasks
+- [ ] `s219-mod-init` — `vela mod init`: create vela.mod TOML manifest `[gpt-5.4]`
+- [ ] `s219-mod-add` — `vela mod add`: add dependency, update lockfile `[gpt-5.4]`
+- [ ] `s219-mod-tidy` — `vela mod tidy`: remove unused deps `[gpt-5.4]`
+- [ ] `s219-mod-vendor` — `vela mod vendor`: vendoring for offline builds `[gpt-5.4]`
+- [ ] `s219-mvs` — Minimal Version Selection resolver (DEC-066) `[opus]`
+- [ ] `s219-test-mod` — Tests: init/add/tidy/vendor roundtrip `[gpt-5.4]`
+
+#### Gate
+- [ ] `s219-verify` — Module commands work end-to-end
+- [ ] `s219-tag` — Tagged `stage2-s219`
+
+---
+
+## S2.20 — vela lint (Linter)
+
+Static analysis rules. Depends on type checker.
+
+### Tasks
+- [ ] `s220-lint-engine` — Lint pass framework over checked AST `[gpt-5.4]`
+- [ ] `s220-lint-rules` — Rules: unused vars, unreachable code, style `[gpt-5.4]`
+- [ ] `s220-lint-cli` — `vela lint` subcommand `[gpt-5.4]`
+- [ ] `s220-test-lint` — Tests: each rule triggered and suppressed `[gpt-5.4]`
+
+#### Gate
+- [ ] `s220-verify` — Linter runs on compiler source, no false positives
+- [ ] `s220-tag` — Tagged `stage2-s220`
+
+---
+
+## S2.21 — std.encoding.json
+
+JSON encoder/decoder per RFC 8259. Reference: Go `encoding/json`.
+
+### Tasks
+- [ ] `s221-json-parse` — JSON parser (streaming, arena-allocated) `[gpt-5.4]`
+- [ ] `s221-json-emit` — JSON emitter (compact + pretty) `[gpt-5.4]`
+- [ ] `s221-json-serde` — Struct ↔ JSON (reflection via traits) `[opus]`
+- [ ] `s221-test-json` — Tests: RFC 8259 conformance, edge cases, roundtrip `[gpt-5.4]`
+
+#### Gate
+- [ ] `s221-verify` — JSON roundtrip matches Go reference implementation
+- [ ] `s221-tag` — Tagged `stage2-s221`
+
+---
+
+## S2.22 — std.crypto
+
+SHA-256, HMAC, AES, CSPRNG. Reference: C FIPS + OS APIs.
+
+### Tasks
+- [ ] `s222-sha256` — SHA-256 implementation `[opus]`
+- [ ] `s222-hmac` — HMAC-SHA-256 `[opus]`
+- [ ] `s222-random` — CSPRNG (getrandom/arc4random) `[opus]`
+- [ ] `s222-test-crypto` — Tests: NIST vectors, constant-time verify `[opus]`
+
+#### Gate
+- [ ] `s222-verify` — Passes NIST test vectors
+- [ ] `s222-tag` — Tagged `stage2-s222`
+
+---
+
+## S2.23 — std.net
+
+TCP/UDP networking. Reference: Go `net`. Depends on async (S2.24).
+
+### Tasks
+- [ ] `s223-tcp` — TCP listener + connection `[gpt-5.4]`
+- [ ] `s223-udp` — UDP socket `[gpt-5.4]`
+- [ ] `s223-test-net` — Tests: echo server, concurrent connections `[gpt-5.4]`
+
+#### Gate
+- [ ] `s223-verify` — TCP echo test passes
+- [ ] `s223-tag` — Tagged `stage2-s223`
+
+---
+
+## S2.24 — Async & Concurrency (M5)
+
+Stackless coroutines, channels, taskgroup, threading.
+(DEC-020–024, DEC-118–120, DEC-125)
+
+### Tasks
+- [ ] `s224-coroutine` — Stackless coroutine transform (state machine) `[opus]`
+- [ ] `s224-executor` — Pluggable executor (OS + bare-metal) `[opus]`
+- [ ] `s224-channel` — Typed channels with bounded/unbounded `[opus]`
+- [ ] `s224-taskgroup` — Structured concurrency taskgroup `[opus]`
+- [ ] `s224-select` — Channel select with timeout `[opus]`
+- [ ] `s224-thread` — Scoped threads, thread builder (DEC-118) `[opus]`
+- [ ] `s224-sync` — Mutex, RwLock, Condvar (DEC-119) `[opus]`
+- [ ] `s224-tls` — Thread-local storage + arena integration (DEC-120) `[opus]`
+- [ ] `s224-test-async` — Tests: suspend/resume, cancellation, races `[gpt-5.4]`
+
+#### Gate
+- [ ] `s224-verify` — All concurrency tests pass, no data races
+- [ ] `s224-tag` — Tagged `stage2-s224`
+
+---
+
+## S2.25 — FFI & Security (M6)
+
+Trust tiers, C bindings, sandboxing, process isolation.
+(DEC-025, DEC-036–040, DEC-072)
+
+### Tasks
+- [ ] `s225-trust` — Trust tier enforcement (4 levels) `[opus]`
+- [ ] `s225-ffi-c` — C FFI binding generator `[gpt-5.4]`
+- [ ] `s225-hardening` — Binary hardening defaults (CFI, PIE) `[opus]`
+- [ ] `s225-sandbox` — Seccomp-BPF sandboxing (Linux) `[opus]`
+- [ ] `s225-process-iso` — Process-isolated FFI `[opus]`
+- [ ] `s225-test-ffi` — Tests: trust enforcement, FFI calls, sandbox `[gpt-5.4]`
+
+#### Gate
+- [ ] `s225-verify` — FFI tests pass, trust violations caught
+- [ ] `s225-tag` — Tagged `stage2-s225`
+
+---
+
+## S2.26 — Cross-Platform Runtime (M7 Activation)
+
+Activate bare-metal, RTOS, WASM runtimes. 8-bit to 64-bit.
+(DEC-042–052, DEC-122–125)
+
+### Tasks
+- [ ] `s226-runtime-os` — OS runtime lifecycle (DEC-122) `[opus]`
+- [ ] `s226-runtime-bare` — Bare-metal startup, interrupt handlers `[opus]`
+- [ ] `s226-runtime-wasm` — WASM runtime profile `[gpt-5.4]`
+- [ ] `s226-mmio` — MMIO, bitfield, register access (DEC-043) `[opus]`
+- [ ] `s226-inline-asm` — Inline assembly activation (DEC-045) `[opus]`
+- [ ] `s226-allocator` — Four-layer allocator architecture (DEC-049) `[opus]`
+- [ ] `s226-mmu-less` — MMU-less memory safety (DEC-123) `[opus]`
+- [ ] `s226-test-runtime` — Tests: per-platform smoke tests `[gpt-5.4]`
+
+#### Gate
+- [ ] `s226-verify` — Runtime tests pass for all tier-1 targets
+- [ ] `s226-tag` — Tagged `stage2-s226`
+
+---
+
+## S2.27 — Self-Host v2 (Full Type System)
+
+Recompile velac2 with the full type system active. This is the "real" M10.
+The compiler should now type-check itself, use proper types in IR, and
+achieve a triple-build fixed point.
+
+### Tasks
+- [ ] `s227-self-compile` — velac2 compiles itself with type checker active `[opus]`
+- [ ] `s227-triple-build` — A compiles B, B compiles C; B==C `[opus]`
+- [ ] `s227-perf-test` — Compilation speed benchmarks `[gpt-5.4]`
+- [ ] `s227-binary-size` — Binary size per target `[gpt-5.4]`
+
+#### Gate
+- [ ] `s227-verify` — Triple-build verified, all tests pass
+- [ ] `s227-tag` — Tagged `stage2-s227`
+
+---
+
+## Phase 2 Summary
+
+| Stage | Tasks | Track | Focus |
+|-------|-------|-------|-------|
+| S2.12 | 13 | A: Types | Type checker activation |
+| S2.13 | 10 | A: Types | Generics & traits |
+| S2.14 | 12 | A: Types | Memory safety |
+| S2.15 | 7 | B: Codegen | HIR lowering |
+| S2.16 | 9 | B: Codegen | MIR & analysis |
+| S2.17 | 9 | B: Codegen | LLVM C API backend |
+| S2.18 | 6 | C: Tools | Formatter |
+| S2.19 | 8 | C: Tools | Module manager |
+| S2.20 | 6 | C: Tools | Linter |
+| S2.21 | 6 | D: Stdlib | JSON encoding |
+| S2.22 | 6 | D: Stdlib | Crypto |
+| S2.23 | 5 | D: Stdlib | Networking |
+| S2.24 | 11 | B: Codegen | Async/concurrency |
+| S2.25 | 8 | B: Codegen | FFI/security |
+| S2.26 | 10 | B: Codegen | Cross-platform runtime |
+| S2.27 | 6 | — | Self-host v2 |
+| **Total** | **132** | | |
+
+### Recommended Execution Order
+
+**Critical path** (must be sequential):
+```
+S2.12 → S2.13 → S2.14 → S2.15 → S2.16 → S2.17 → S2.24 → S2.25 → S2.26 → S2.27
+```
+
+**Parallelizable** (can run alongside critical path after S2.12):
+```
+S2.18 (fmt)  — after S2.12
+S2.19 (mod)  — after S2.12
+S2.20 (lint) — after S2.12
+S2.21 (json) — after S2.13
+S2.22 (crypto) — after S2.14
+S2.23 (net)  — after S2.24
+```
