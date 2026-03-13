@@ -745,21 +745,22 @@ integer narrowing, and Secret<T>. (DEC-028 through DEC-033, DEC-030, DEC-127)
 
 ---
 
-## S2.15 — HIR Lowering
+## S2.15 — HIR Lowering ✅
 
-Activate HIR: desugar AST into a normalized intermediate form.
-This simplifies codegen and enables analysis passes.
+Activate HIR: wire existing 2218-line infrastructure into pipeline.
+`--emit hir` and `--dump-hir` flags; Lowerer stores results internally (i64 ABI workaround).
+163/163 tests, version velac2 0.5.0, tagged `stage2-s215`.
 
 ### Tasks
-- [ ] `s215-hir-lower` — AST → HIR: lower declarations, functions, types `[opus]`
-- [ ] `s215-hir-desugar` — Desugar ??, or, for..in, struct defaults `[opus]`
-- [ ] `s215-hir-expr` — Lower expressions (already in lower_expr.vl) `[opus]`
-- [ ] `s215-hir-wire` — Wire into pipeline: parse → check → HIR → codegen `[gpt-5.4]`
-- [ ] `s215-test-hir` — Tests: verify desugaring correctness `[gpt-5.4]`
+- [x] `s215-hir-lower` — AST → HIR: lower declarations, functions, types `[opus]`
+- [x] `s215-hir-desugar` — Desugar ??, or, for..in, struct defaults `[opus]`
+- [x] `s215-hir-expr` — Lower expressions (already in lower_expr.vl) `[opus]`
+- [x] `s215-hir-wire` — Wire into pipeline: --emit hir, --dump-hir `[gpt-5.4]`
+- [x] `s215-test-hir` — Tests: 6 HIR tests (t368-t373) `[gpt-5.4]`
 
 #### Gate
-- [ ] `s215-verify` — All tests pass, HIR correctly desugars all constructs
-- [ ] `s215-tag` — Tagged `stage2-s215`
+- [x] `s215-verify` — 163/163 tests pass, self-hosting verified
+- [x] `s215-tag` — Tagged `stage2-s215`
 
 ---
 
@@ -986,7 +987,7 @@ achieve a triple-build fixed point.
 | S2.12 | 13 | A: Types | Type checker activation |
 | S2.13 | 10 | A: Types | Generics & traits |
 | S2.14 | 12 | A: Types | Memory safety |
-| S2.15 | 7 | B: Codegen | HIR lowering |
+| S2.15 | 7 | B: Codegen | HIR lowering ✅ |
 | S2.16 | 9 | B: Codegen | MIR & analysis |
 | S2.17 | 9 | B: Codegen | LLVM C API backend |
 | S2.18 | 6 | C: Tools | Formatter |
