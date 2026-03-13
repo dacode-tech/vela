@@ -46,6 +46,9 @@ fn byte_at(s: string, idx: u64) u64
 // Formatter (from tools/fmt/fmt_cli.vl — dispatched as subcommand)
 fn run_fmt(argc: i32) void
 
+// Module manager (from tools/mod/mod_cli.vl — dispatched as subcommand)
+fn run_mod(argc: i32) void
+
 // ============================================================
 // CLI argument parsing
 // ============================================================
@@ -184,9 +187,11 @@ fn default_target_triple() string {
 fn print_usage() void {
     eprintln("Usage: velac2 [options] <input.vl>")
     eprintln("       velac2 fmt [options] <file.vl>")
+    eprintln("       velac2 mod <command> [options]")
     eprintln("")
     eprintln("Commands:")
     eprintln("  fmt              Format source file (canonical style)")
+    eprintln("  mod              Module manager (init, add)")
     eprintln("")
     eprintln("Compiler options:")
     eprintln("  -o <file>        Write output to <file>")
@@ -294,11 +299,15 @@ fn main() void {
         run_fmt(argc)
         return
     }
+    if first_arg == "mod" {
+        run_mod(argc)
+        return
+    }
 
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.7.0 (stage2-s218)")
+        println("velac2 0.8.0 (stage2-s219)")
         return
     }
     if opts.show_help {

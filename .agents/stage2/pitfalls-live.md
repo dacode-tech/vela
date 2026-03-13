@@ -379,3 +379,12 @@ Entry format:
 - **Affected**: ALL hex literals in source code. Any use of `0x...` produces wrong values.
 - **Workaround**: Use decimal equivalents. E.g., `1537` instead of `0x601`, `420` instead of `0x1A4`.
 - **Source**: S2.18 vela fmt — write_file didn't truncate because O_TRUNC flag was missing
+
+## P-LIVE-034: open() mode_t parameter corrupted under i64 ABI
+
+- **Severity**: MEDIUM — File creation with O_CREAT uses wrong permissions (e.g., 0040 instead of 0644)
+- **Symptom**: `__libc_open(path, 1537, 420)` creates files with `----r-----` (octal 0040) instead of `-rw-r--r--` (octal 0644). Mode value 420 is passed as i64 but kernel expects i32 mode_t (16-bit on macOS).
+- **Root cause**: velac2 i64 ABI passes all arguments as 64-bit. The variadic `open()` syscall's third argument (mode_t) is only used for O_CREAT and must be i32. The i64 value may be misinterpreted by the kernel's variadic argument handling.
+- **Affected**: Any file creation via `open()` with O_CREAT flag. `open()` on existing files with O_TRUNC works fine because mode is ignored.
+- **Workaround**: Use LLVM IR helper with explicit `i32` parameter types: `call i32 (ptr, i32, ...) @open(ptr %p, i32 1537, i32 420)`. See `mod_create_file()` in `fmt_helpers.ll`.
+- **Source**: S2.19 vela mod — mod init created files with wrong permissions

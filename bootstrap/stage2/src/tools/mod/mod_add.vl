@@ -1,0 +1,165 @@
+// tools/mod/mod_add.vl -- Add dependency to vela.mod (DEC-064)
+// Reads existing manifest, finds [deps] section, appends dependency line.
+// Uses char-by-char processing to avoid List<string> ABI issues.
+
+fn __vela_string_concat(a: string, b: string) string
+fn fmt_newline_str() string
+fn __libc_strlen(s: &u8) u64
+
+fn fmt_dquote_str() string
+
+fn scat_add(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// Find the position of a section header like "[deps]" in TOML content.
+// Returns the byte offset of the character AFTER the newline following the header,
+// or -1 if not found.
+fn find_section_end(content: string, section: string) i64 {
+    const clen = content.len()
+    const slen = section.len()
+    if slen == 0 or clen == 0 { return -1 }
+    if slen > clen { return -1 }
+
+    var i: i64 = 0
+    for i <= clen - slen {
+        // Match section header
+        var matched = true
+        var j: i64 = 0
+        for j < slen {
+            if content[i + j] != section[j] {
+                matched = false
+                j = slen
+            } else {
+                j = j + 1
+            }
+        }
+        if matched {
+            // Found header; advance past the newline
+            var pos = i + slen
+            for pos < clen {
+                if content[pos] == 10 {
+                    return pos + 1
+                }
+                pos = pos + 1
+            }
+            // Header at end of file with no trailing newline
+            return clen
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// Find the position where the next section starts (line starting with '['),
+// searching from 'start'. Returns content.len() if no next section found.
+fn find_next_section(content: string, start: i64) i64 {
+    const clen = content.len()
+    var i = start
+    // We're at the start of a line after the [deps] header
+    for i < clen {
+        if content[i] == 91 { return i }
+        // Skip to next line
+        for i < clen {
+            if content[i] == 10 {
+                i = i + 1
+                // Check if next line is blank or starts a new section
+                if i < clen {
+                    if content[i] == 91 { return i }
+                }
+                // skip blank lines
+                if i < clen {
+                    if content[i] == 10 {
+                        i = i + 1
+                        if i < clen {
+                            if content[i] == 91 { return i }
+                        }
+                    }
+                }
+                // Continue from the character after the newline (already advanced)
+                // but break inner loop to let outer loop handle
+                // Actually we need to be more careful - break to outer
+                i = i // already advanced past newline
+            } else {
+                i = i + 1
+            }
+        }
+    }
+    return clen
+}
+
+// Simpler: scan line by line from start, return position of first line starting with '['
+fn find_next_section_from(content: string, start: i64) i64 {
+    const clen = content.len()
+    var line_start = start
+    var i = start
+    for i < clen {
+        if content[i] == 10 {
+            line_start = i + 1
+            if line_start < clen {
+                if content[line_start] == 91 { return line_start }
+            }
+            i = i + 1
+        } else {
+            i = i + 1
+        }
+    }
+    return clen
+}
+
+// Build a dependency line: name = "version" or name = "*"
+fn build_dep_line(dep_name: string, dep_version: string) string {
+    const nl = fmt_newline_str()
+    const dq = fmt_dquote_str()
+    var line = dep_name
+    line = scat_add(line, " = ")
+    line = scat_add(line, dq)
+    if dep_version != "" {
+        line = scat_add(line, dep_version)
+    } else {
+        line = scat_add(line, "*")
+    }
+    line = scat_add(line, dq)
+    line = scat_add(line, nl)
+    return line
+}
+
+// Add a dependency to the existing vela.mod content.
+// Inserts the dep line after the [deps] header, before any next section.
+// If [deps] section doesn't exist, appends one.
+pub fn mod_add(existing: string, dep_name: string, dep_version: string) string {
+    const nl = fmt_newline_str()
+    const dep_line = build_dep_line(dep_name, dep_version)
+
+    // Find [deps] section
+    const deps_header = "[deps]"
+    const deps_pos = find_section_end(existing, deps_header)
+
+    if deps_pos < 0 {
+        // No [deps] section — append one at the end
+        var result = existing
+        result = scat_add(result, nl)
+        result = scat_add(result, "[deps]")
+        result = scat_add(result, nl)
+        result = scat_add(result, dep_line)
+        return result
+    }
+
+    // Find where to insert (before the next section or at end of deps block)
+    const next_sec = find_next_section_from(existing, deps_pos)
+
+    // Build: content before insert point + dep line + content after
+    const before = existing.slice(0, next_sec)
+    const after = existing.slice(next_sec, existing.len())
+
+    var result = before
+    // Ensure there's a newline before the dep line if 'before' doesn't end with one
+    if next_sec > 0 {
+        if existing[next_sec - 1] != 10 {
+            result = scat_add(result, nl)
+        }
+    }
+    result = scat_add(result, dep_line)
+    result = scat_add(result, after)
+    return result
+}

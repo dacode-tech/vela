@@ -16,6 +16,7 @@ load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
 load("//bazel/rules_vela:cross_test.bzl", "vela_cross_test")
 load("//bazel/rules_vela:fmt_test.bzl", "vela_fmt_test")
 load("//bazel/rules_vela:hir_test.bzl", "vela_hir_test", "vela_hir_dump_test")
+load("//bazel/rules_vela:mod_test.bzl", "vela_mod_test")
 load("//bazel/rules_vela:mir_test.bzl", "vela_mir_test")
 load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
@@ -218,7 +219,7 @@ test_suite(
 
 test_suite(
     name = "all",
-    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all", ":bootstrap_chain", ":t383_fmt_basic"],
+    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all", ":bootstrap_chain", ":t383_fmt_basic", ":t384_mod_basic"],
 )
 
 # ============================================================
@@ -814,6 +815,12 @@ vela_test(
 
 vela_fmt_test(
     name = "t383_fmt_basic",
+    size = "small",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+vela_mod_test(
+    name = "t384_mod_basic",
     size = "small",
     compiler = "//bootstrap/stage2:velac2",
 )
