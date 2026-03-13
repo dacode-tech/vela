@@ -14,6 +14,7 @@ load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
 load("//bazel/rules_vela:check_test.bzl", "vela_check_test")
 load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
 load("//bazel/rules_vela:cross_test.bzl", "vela_cross_test")
+load("//bazel/rules_vela:fmt_test.bzl", "vela_fmt_test")
 load("//bazel/rules_vela:hir_test.bzl", "vela_hir_test", "vela_hir_dump_test")
 load("//bazel/rules_vela:mir_test.bzl", "vela_mir_test")
 load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
@@ -217,7 +218,7 @@ test_suite(
 
 test_suite(
     name = "all",
-    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all", ":bootstrap_chain"],
+    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all", ":bootstrap_chain", ":t383_fmt_basic"],
 )
 
 # ============================================================
@@ -809,4 +810,10 @@ vela_test(
     src = "velac2/t382_fn_type_registry.vl",
     compiler = "//bootstrap/stage2:velac2",
     runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list"],
+)
+
+vela_fmt_test(
+    name = "t383_fmt_basic",
+    size = "small",
+    compiler = "//bootstrap/stage2:velac2",
 )

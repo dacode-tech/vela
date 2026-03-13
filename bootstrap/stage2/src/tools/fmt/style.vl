@@ -3,6 +3,11 @@
 
 use types { str_eq, starts_with }
 fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn scat_s(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
 
 fn ends_with(s: string, p: string) bool {
     if s.len() < p.len() { return false }
@@ -102,7 +107,7 @@ pub fn make_indent(level: i64, width: i64) string {
     var result = ""
     var i: i64 = 0
     for i < total {
-        result = "{result} "
+        result = scat_s(result, " ")
         i = i + 1
     }
     return result

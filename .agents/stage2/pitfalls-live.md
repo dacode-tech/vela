@@ -341,3 +341,41 @@ Entry format:
 - **Fix path**: Before changing enum representation, unify both paths to ALWAYS call the constructor function (remove the `lookup_enum_tag` shortcut in `codegen_field` and `codegen_call`). Then constructors can return any representation consistently. This is a prerequisite for heap-allocated enums (S2.27).
 - **Workaround**: Keep current bit-packing ABI. P-LIVE-028 workaround (inline construction for large enums) remains effective.
 - **Source**: S2.17 enum ABI investigation — global constant approach broke velac2 parser, bisected to seed/codegen/decl.vl changes
+
+## P-LIVE-030: String `+` operator compiles to `add i64` in some files
+
+- **Severity**: HIGH — silent data corruption, produces garbage values
+- **Symptom**: `a + b` where both are strings generates `add i64 %a, %b` (pointer addition) instead of `call @__vela_string_concat`. Output is a garbage integer, not a valid string pointer.
+- **Root cause**: velac2 type inference doesn't recognize operands as strings in certain files/functions. Checker modules (arena.vl, bounds.vl) correctly generate `__vela_string_concat`, but tools/fmt files do not. Cause unknown — possibly related to module compilation order or type context propagation.
+- **Affected**: String concatenation via `+` in tools/fmt/formatter.vl, tools/fmt/style.vl.
+- **Not affected**: Checker modules, codegen modules where `+` on strings works correctly.
+- **Workaround**: Declare `fn __vela_string_concat(a: string, b: string) string` and create `scat(a, b)` wrapper. Replace ALL `+` on strings with `scat()` calls.
+- **Pattern**: `fn scat(a: string, b: string) string { return __vela_string_concat(a, b) }`
+- **Source**: S2.18 vela fmt — `output + "\n"` compiled to `add i64` instead of concat
+
+## P-LIVE-031: velac2 doesn't process escape sequences in string literals
+
+- **Severity**: HIGH — `"\n"` produces literal backslash-n, not newline byte
+- **Symptom**: `"\n"` compiles to `c"\\n\00"` (3 bytes: `\`, `n`, null) instead of `c"\0A\00"` (2 bytes: newline, null). All escape sequences (`\n`, `\t`, `\\`, etc.) are broken.
+- **Root cause**: velac2 codegen emits string literals verbatim without processing escape characters. The lexer/parser may parse them correctly, but codegen doesn't translate escape codes to actual bytes.
+- **Affected**: ALL string literals containing escape sequences across entire codebase.
+- **Workaround**: Create LLVM IR helper file (`runtime/fmt_helpers.ll`) with pre-built byte constants and accessor functions. E.g., `fmt_newline_str()` returns pointer to `c"\0A\00"`.
+- **Source**: S2.18 vela fmt — formatted output had literal `\n` instead of real newlines
+
+## P-LIVE-032: `.len()` on strings resolves to `List.len` in nested if blocks
+
+- **Severity**: MEDIUM — returns garbage value instead of string length
+- **Symptom**: `content.len() > 0` returns unexpected values, causing indentation logic to be skipped. IR shows `call i64 @List.len(i64 %content)` instead of `call i64 @len(i64 %content)` (which maps to strlen).
+- **Root cause**: velac2 method resolution for `.len()` defaults to `List.len` instead of string `len` (strlen) in certain contexts, particularly inside nested `if` blocks. Top-level `.len()` calls resolve correctly.
+- **Affected**: String `.len()` calls inside nested control flow in the same function.
+- **Workaround**: Use `content != ""` instead of `content.len() > 0` for non-empty checks. Use `__libc_strlen(s)` for explicit string length.
+- **Source**: S2.18 vela fmt — struct fields not indented because `content.len()` returned 0 via List.len
+
+## P-LIVE-033: velac2 doesn't parse hex literals (0x...)
+
+- **Severity**: MEDIUM — `0x601` is parsed as decimal `601`, not hex 1537
+- **Symptom**: `__libc_open(path, 0x601, 0x1A4)` passes decimal 601 (= 0x259) as flags instead of hex 0x601 (= 1537). This caused O_TRUNC to be missing and O_APPEND to be present, so files were appended to instead of truncated.
+- **Root cause**: velac2 integer literal parser doesn't handle `0x` prefix. The `0x` is silently dropped or causes incorrect parsing, resulting in the decimal value.
+- **Affected**: ALL hex literals in source code. Any use of `0x...` produces wrong values.
+- **Workaround**: Use decimal equivalents. E.g., `1537` instead of `0x601`, `420` instead of `0x1A4`.
+- **Source**: S2.18 vela fmt — write_file didn't truncate because O_TRUNC flag was missing

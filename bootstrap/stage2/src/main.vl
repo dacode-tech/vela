@@ -18,6 +18,7 @@ fn __vela_get_argc() i32
 fn __vela_get_arg_cstr(index: i32) &u8
 fn __libc_open(path: &u8, flags: i32, mode: i32) i32
 fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_write(fd: i32, buf: &u8, count: u64) i64
 fn __libc_close(fd: i32) i32
 fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
 fn __libc_strlen(s: &u8) u64
@@ -41,6 +42,9 @@ fn emit_to_file(tm: u64, mod_handle: u64, path: string, file_type: u64) u64
 // String helpers (link-time resolved from types module)
 fn starts_with(s: string, prefix: string) bool
 fn byte_at(s: string, idx: u64) u64
+
+// Formatter (from tools/fmt/fmt_cli.vl — dispatched as subcommand)
+fn run_fmt(argc: i32) void
 
 // ============================================================
 // CLI argument parsing
@@ -179,8 +183,12 @@ fn default_target_triple() string {
 
 fn print_usage() void {
     eprintln("Usage: velac2 [options] <input.vl>")
+    eprintln("       velac2 fmt [options] <file.vl>")
     eprintln("")
-    eprintln("Options:")
+    eprintln("Commands:")
+    eprintln("  fmt              Format source file (canonical style)")
+    eprintln("")
+    eprintln("Compiler options:")
     eprintln("  -o <file>        Write output to <file>")
     eprintln("  --target <triple> Set target triple (default: host)")
     eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir")
@@ -232,6 +240,7 @@ fn read_file(path_cstr: u64, path: string) string {
     return string{ ptr: buf, len: bytes_read }
 }
 
+// Like read_file but returns "" for empty files (used by fmt)
 // ============================================================
 // HIR dump
 // ============================================================
@@ -279,10 +288,17 @@ fn main() void {
         __libc_exit(1)
     }
 
+    // Subcommand dispatch: check if first arg is a tool command
+    const first_arg = make_arg_string(1)
+    if first_arg == "fmt" {
+        run_fmt(argc)
+        return
+    }
+
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.6.0 (stage2-s216)")
+        println("velac2 0.7.0 (stage2-s218)")
         return
     }
     if opts.show_help {

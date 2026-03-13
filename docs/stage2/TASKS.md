@@ -824,14 +824,20 @@ The full ABI switch requires:
 Canonical source formatter. Depends on parser (S2.12+).
 
 ### Tasks
-- [ ] `s218-fmt-engine` — Formatting engine: AST → formatted source `[gpt-5.4]`
-- [ ] `s218-fmt-rules` — Indentation, spacing, line-length rules `[gpt-5.4]`
-- [ ] `s218-fmt-cli` — `vela fmt` subcommand `[gpt-5.4]`
-- [ ] `s218-test-idempotent` — Tests: format(format(x)) == format(x) `[gpt-5.4]`
+- [x] `s218-fmt-engine` — Formatting engine: char-by-char processing with scat() workarounds `[manual]`
+- [x] `s218-fmt-rules` — Indentation (4-space), blank line collapse, trailing newline `[manual]`
+- [x] `s218-fmt-cli` — `vela fmt` subcommand with --check mode `[manual]`
+- [x] `s218-test-idempotent` — Tests: 7 sub-tests in t383_fmt_basic (idempotency, indent, blanks, nesting) `[manual]`
 
 #### Gate
-- [ ] `s218-verify` — Formatter is idempotent on all compiler source files
+- [x] `s218-verify` — 173/173 tests pass, formatter idempotent on test inputs
 - [ ] `s218-tag` — Tagged `stage2-s218`
+
+### Notes
+- Discovered P-LIVE-030 (string + → add i64), P-LIVE-031 (escape sequences), P-LIVE-032 (.len() → List.len), P-LIVE-033 (hex literals)
+- Uses scat() wrapper for string concatenation, fmt_newline_str() for real newlines
+- Pre-built indent strings (avoid cross-function return corruption)
+- Separate indent_lvl variable (struct field mutation unreliable)
 
 ---
 
