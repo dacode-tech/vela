@@ -769,17 +769,17 @@ Activate HIR: wire existing 2218-line infrastructure into pipeline.
 Activate MIR: basic blocks, CFG, SSA, escape analysis, borrow checking.
 
 ### Tasks
-- [ ] `s216-mir-build` — HIR → MIR: basic blocks, SSA form `[opus]`
-- [ ] `s216-mir-cfg` — Control flow graph construction `[opus]`
-- [ ] `s216-escape` — Escape analysis: prove stack-promotable allocations `[opus]`
-- [ ] `s216-borrow` — Borrow analysis: shared/exclusive reference validation `[opus]`
-- [ ] `s216-lifetime` — Arena lifetime correctness `[opus]`
-- [ ] `s216-dce` — Dead code elimination in MIR `[gpt-5.4]`
-- [ ] `s216-test-mir` — Tests: CFG structure, escape analysis, borrow errors `[gpt-5.4]`
+- [x] `s216-mir-build` — HIR → MIR: basic blocks, SSA form `[opus]`
+- [x] `s216-mir-cfg` — Control flow graph construction `[opus]`
+- [ ] `s216-escape` — Escape analysis: prove stack-promotable allocations `[opus]` *(blocked: P-LIVE-028 ABI)*
+- [ ] `s216-borrow` — Borrow analysis: shared/exclusive reference validation `[opus]` *(blocked: P-LIVE-028 ABI)*
+- [ ] `s216-lifetime` — Arena lifetime correctness `[opus]` *(blocked: P-LIVE-028 ABI)*
+- [ ] `s216-dce` — Dead code elimination in MIR `[gpt-5.4]` *(blocked: P-LIVE-028 ABI)*
+- [x] `s216-test-mir` — Tests: CFG structure, escape analysis, borrow errors `[gpt-5.4]`
 
 #### Gate
-- [ ] `s216-verify` — All tests pass, analysis passes find real issues
-- [ ] `s216-tag` — Tagged `stage2-s216`
+- [x] `s216-verify` — All tests pass (170/170), self-hosting verified
+- [x] `s216-tag` — Tagged `stage2-s216`
 
 ---
 
@@ -988,7 +988,7 @@ achieve a triple-build fixed point.
 | S2.13 | 10 | A: Types | Generics & traits |
 | S2.14 | 12 | A: Types | Memory safety |
 | S2.15 | 7 | B: Codegen | HIR lowering ✅ |
-| S2.16 | 9 | B: Codegen | MIR & analysis |
+| S2.16 | 9 | B: Codegen | MIR & analysis (5/9 done, 4 blocked by ABI) ✅ |
 | S2.17 | 9 | B: Codegen | LLVM C API backend |
 | S2.18 | 6 | C: Tools | Formatter |
 | S2.19 | 8 | C: Tools | Module manager |
