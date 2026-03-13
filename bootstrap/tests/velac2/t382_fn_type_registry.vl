@@ -1,0 +1,66 @@
+// t382_fn_type_registry.vl — Test that typed function type registry doesn't break codegen.
+// Verifies: functions with various param types compile and run correctly.
+// The fn type registry stores typed LLVMTypeRef per function for future ABI transition.
+
+// EXPECT: exit:100
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn negate(x: i64) i64 {
+    return 0 - x
+}
+
+fn identity(s: string) string {
+    return s
+}
+
+fn compute(x: i64, flag: bool) i64 {
+    if flag {
+        return x + 2
+    }
+    return x
+}
+
+fn no_params() i64 {
+    return 7
+}
+
+impl Point {
+    fn sum(self: &Point) i64 {
+        return self.x + self.y
+    }
+}
+
+fn main() i64 {
+    var total: i64 = 0
+
+    // Two params
+    total = total + add(20, 22)
+
+    // Single param
+    total = total + negate(0 - 5)
+
+    // Multi-type params (bool + i64)
+    total = total + compute(10, true)
+
+    // No params
+    total = total + no_params()
+
+    // Method
+    const p = Point{ x: 7, y: 8 }
+    total = total + p.sum()
+
+    // String param — verify identity doesn't crash
+    const s = identity("ok")
+
+    // total = 42 + 5 + 12 + 7 + 15 = 81, plus 19 padding
+    total = total + 19
+    return total
+}

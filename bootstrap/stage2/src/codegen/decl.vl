@@ -43,6 +43,9 @@ fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
 fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 
+// Typed ABI shims (s217-fn-sigs)
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+
 // Debug info shims (link-time from debug_shims.ll)
 fn vela_di_create_function(builder: u64, scope: u64, name: string, file: u64, line: u64) u64
 fn vela_di_set_subprogram(func: u64, sp: u64) u64
@@ -108,28 +111,16 @@ fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
 // ============================================================
 
 fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
-    // Determine return type
-    // Stage2 ABI: everything is i64 (matching velac1). Proper types come in stage2.1.
-    // All functions return i64 — void is also i64 0.
+    // Stage2 ABI: everything is i64 (matching velac1). Typed ABI replaces this in s217-expr-stmt.
     const ret_ty = ctx.ty_i64
 
-    // Build parameter type array on stack (max 32 params for now)
+    // Build parameter type array
     const params = d.params
     const param_count = List.len(params)
-    var param_types = List<u64>.new()
-    for pi in 0..param_count {
-        const param_i = params[pi]
-        const pt = ctx.resolve_type_expr(Param.__field_get_type_expr(param_i))
-        param_types.push(pt)
-    }
 
-    // Create function type
-    // velac1 workaround: pass 0 for param array if empty (no address-of for List)
+    // Create function type (i64 ABI for actual definition)
     var fn_ty = LLVMFunctionType(ret_ty, 0, 0, 0)
     if param_count > 0 {
-        // Use the parallel list approach: we'll pass raw pointer
-        // For stage2 (velac1-compiled), param type arrays aren't passable via u64.
-        // Workaround: create fn type with i64 params (all types are i64 in velac1 ABI).
         fn_ty = make_fn_type_all_i64(ctx, ret_ty, param_count)
     }
 
@@ -149,6 +140,11 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     if fn_ret != "" {
         ctx.register_fn_ret_type(fn_name, fn_ret)
     }
+
+    // Build and register typed function type (s217-fn-sigs).
+    // Not yet used for the actual definition — call sites also need updating first.
+    // This registry enables s217-expr-stmt to switch both definitions and calls together.
+    build_and_register_typed_fn_type(ctx, fn_name, d)
 
     // Check if function already exists (forward declaration)
     const existing = LLVMGetNamedFunction(ctx.module, fn_name)
@@ -258,6 +254,40 @@ fn make_fn_type_all_i64(ctx: &CodegenCtx, ret: u64, count: u64) u64 {
     // Use C shim to construct function type with 'count' i64 parameters.
     // velac1 can't construct C arrays, so the shim handles it.
     return vela_make_fn_type_i64(ret, ctx.ty_i64, count, 0)
+}
+
+// Build properly-typed LLVMTypeRef for a function and register it in CodegenCtx.
+// Uses resolve_vela_to_llvm_type for each param and return type.
+// The typed function type is NOT used for the actual definition yet —
+// it's stored for s217-expr-stmt to switch definitions and call sites together.
+fn build_and_register_typed_fn_type(ctx: &mut CodegenCtx, fn_name: string, d: &FnDecl) void {
+    // Resolve return type
+    const ret_name = ret_ty_name(d)
+    // No return type annotation → void (not i64). Functions that return
+    // values always have explicit return type in Vela.
+    var typed_ret = ctx.ty_void
+    if ret_name != "" {
+        typed_ret = ctx.resolve_vela_to_llvm_type(ret_name)
+    }
+    // Build typed param list
+    const params = d.params
+    const pc = List.len(params)
+    var typed_params = List<u64>.new()
+    for pi in 0..pc {
+        const pte = Param.__field_get_type_expr(params[pi])
+        const pname = resolve_param_type_name(&pte)
+        if pname != "" {
+            typed_params.push(ctx.resolve_vela_to_llvm_type(pname))
+        } else {
+            typed_params.push(ctx.ty_i64)
+        }
+    }
+    // Create typed function type via shim (handles heterogeneous param types)
+    var typed_fn_ty = vela_make_fn_type_typed(typed_ret, 0, 0)
+    if pc > 0 {
+        typed_fn_ty = vela_make_fn_type_typed(typed_ret, typed_params, 0)
+    }
+    ctx.register_fn_type(fn_name, typed_fn_ty)
 }
 
 // ============================================================

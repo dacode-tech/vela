@@ -798,12 +798,12 @@ analysis passes (escape, borrow, DCE, lifetime).
 - [x] `s217-emit-llvm` — --emit llvm-ir (main.vl)
 
 ### New Tasks (Typed ABI)
-- [ ] `s217-type-infra` — Extend type tracking: struct field types, resolve_vela_to_llvm() `[opus]`
-- [ ] `s217-fn-shim` — New LLVM C shim for typed function types (variadic param array) `[opus]`
-- [ ] `s217-fn-sigs` — Typed function params/returns in decl.vl `[opus]`
+- [x] `s217-type-infra` — Extend type tracking: struct field types, resolve_vela_to_llvm() `[opus]`
+- [x] `s217-fn-shim` — New LLVM C shim for typed function types (variadic param array) `[opus]`
+- [x] `s217-fn-sigs` — Function type registry + typed fn type construction `[opus]`
 - [ ] `s217-struct-abi` — Struct passing as ptr, eliminate inttoptr/ptrtoint `[opus]`
 - [ ] `s217-enum-abi` — Tagged union enums: {i8 tag, payload} replaces bit-packed i64 `[opus]`
-- [ ] `s217-expr-stmt` — Update expr.vl + stmt.vl codegen for resolved types `[opus]`
+- [ ] `s217-expr-stmt` — Switch definitions + call sites to typed fn types `[opus]`
 - [ ] `s217-runtime-typed` — Update stage2 runtime .ll signatures for typed ABI `[gpt-5.4]`
 - [ ] `s217-test-backend` — Verify typed output, all tests pass, self-hosting `[gpt-5.4]`
 

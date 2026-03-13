@@ -128,6 +128,11 @@ pub struct CodegenCtx {
     fn_ret_names: List<string>
     fn_ret_types: List<string>
 
+    // Function LLVM type registry (typed ABI — s217-fn-sigs)
+    // Stores the properly-typed LLVMTypeRef for each function definition.
+    fn_type_names: List<string>
+    fn_type_values: List<u64>
+
     // Trait method registry (parallel lists -- velac1 W-002)
     trait_type_names: List<string>
     trait_method_names: List<string>
@@ -223,6 +228,8 @@ pub struct CodegenCtx {
             loop_cont_bbs: List<u64>.new(),
             fn_ret_names: List<string>.new(),
             fn_ret_types: List<string>.new(),
+            fn_type_names: List<string>.new(),
+            fn_type_values: List<u64>.new(),
             trait_type_names: List<string>.new(),
             trait_method_names: List<string>.new(),
             trait_method_counts: List<u64>.new(),
@@ -661,6 +668,23 @@ pub struct CodegenCtx {
         return self.resolve_vela_to_llvm_type(ret_type)
     }
 
+    // Register the properly-typed LLVMTypeRef for a function (s217-fn-sigs).
+    pub fn register_fn_type(self: &mut CodegenCtx, name: string, ty: u64) void {
+        self.fn_type_names.push(name)
+        self.fn_type_values.push(ty)
+    }
+    // Look up the registered typed function type. Returns 0 if not found.
+    pub fn lookup_fn_type(self: &CodegenCtx, name: string) u64 {
+        var i = self.fn_type_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.fn_type_names[i] == name {
+                return self.fn_type_values[i]
+            }
+        }
+        return 0
+    }
+
     // Look up struct field count. Returns 0 if not found.
     pub fn lookup_struct_field_count(self: &CodegenCtx, type_name: string) u64 {
         var i = self.struct_count_values.len()
@@ -725,39 +749,10 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     }
 }
 
-// ============================================================
-// Helper: list removal (velac1 workaround W-002)
-// ============================================================
-
-fn list_remove_at_str(list: List<string>, idx: u64) List<string> {
-    var result = List<string>.new()
-    for i in 0..list.len() {
-        if i != idx {
-            result.push(list[i])
-        }
-    }
-    return result
-}
-
-fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64> {
-    var result = List<u64>.new()
-    for i in 0..list.len() {
-        if i != idx {
-            result.push(list[i])
-        }
-    }
-    return result
-}
-
-fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool> {
-    var result = List<bool>.new()
-    for i in 0..list.len() {
-        if i != idx {
-            result.push(list[i])
-        }
-    }
-    return result
-}
+// list_remove_at_* are in utils.vl (extracted for LOC limits)
+fn list_remove_at_str(list: List<string>, idx: u64) List<string>
+fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
+fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool>
 
 // ============================================================
 // Tests
