@@ -1,0 +1,14 @@
+// t378_mir_vars — MIR lowering: variable declarations, assignments, literals
+// MIR-COUNT: fn=1
+// MIR-EXPECT: mir: building fn main
+// MIR-EXPECT: MIR build complete
+
+fn main() void {
+    var x: i64 = 0
+    x = x + 1
+    const s = "hello"
+    const b = true
+    if b {
+        x = x + 10
+    }
+}

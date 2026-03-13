@@ -1,10 +1,13 @@
 // mir/builder.vl — MIR builder: transforms HIR into a CFG-based MIR.
 // Manages blocks, locals, and statement emission. Expression building
 // is in builder_expr.vl (cross-file impl).
-
 use token { Pos, TokenKind }
 use types { Type, PrimType, str_eq }
 use builtin { TYPE_VOID, TYPE_I64, TYPE_BOOL }
+use cfg { cfg_analyze_edges }
+fn eprintln(s: string) void
+fn eprint(s: string) void
+fn __vela_i64_to_string(n: i64) string
 use mir {
     MirBody, MirBlock, MirLocal, MirLocalKind,
     MirStmt, MirInstr, AssignMirInstr, PlaceMirOp, MirProj,
@@ -29,6 +32,11 @@ use hir {
     hir_expr_type, hir_expr_pos,
 }
 
+// Safe MirOp constructor (avoid passing large Type enum across module boundary)
+fn safe_const_unit() MirOp {
+    const c = ConstantMirOp{ kind: MirConstKind.Unit, typ: TYPE_VOID }
+    return MirOp.Constant(c)
+}
 // ============================================================
 // MirBuilder — accumulates MIR during construction
 // ============================================================
@@ -59,9 +67,7 @@ pub struct MirBuilder {
 // ============================================================
 // Construction and finishing
 // ============================================================
-
 impl MirBuilder {
-
     pub fn new(name: string, ret_type: Type) MirBuilder {
         var builder = MirBuilder{
             name: name,
@@ -119,6 +125,33 @@ impl MirBuilder {
         return self.finish()
     }
 
+    /// Build MIR in-place (no struct return). Data stays in builder fields.
+    pub fn run(self: &mut MirBuilder, f: &FnHirDecl) void {
+        for i in 0..f.params.len() {
+            const p = f.params[i]
+            const lid = self.new_named_local(p.name, p.typ, MirLocalKind.Parameter)
+            self.params.push(new_local(lid, p.name, p.typ, MirLocalKind.Parameter))
+            self.bind(p.id, lid)
+        }
+        self.build_block_stmts(&f.body)
+        if not self.current_block_terminated() {
+            match f.body.result {
+                Option.Some(result_expr) => {
+                    const val = self.build_expr(&result_expr)
+                    const pos = hir_expr_pos(&result_expr)
+                    self.emit_assign(local_place(0), use_operand(val), pos)
+                    self.terminate_block(MirTermKind.Return(ReturnMirTermKind{
+                        has_value: true,
+                        value: place_operand(local_place(0)),
+                    }))
+                }
+                Option.None => {
+                    self.terminate_void_return()
+                }
+            }
+        }
+    }
+
     /// Assemble the final MirBody from accumulated state.
     pub fn finish(self: &MirBuilder) MirBody {
         var body = new_body(self.name, self.ret_type)
@@ -144,6 +177,13 @@ impl MirBuilder {
         }
         return body
     }
+
+    // Accessors for post-build stats (avoid multi-word struct return ABI issue)
+    pub fn get_fn_name(self: &MirBuilder) string { return self.name }
+    pub fn get_block_count(self: &MirBuilder) i64 { return self.next_block_id }
+    pub fn get_local_count(self: &MirBuilder) i64 { return List.len(self.locals) }
+    pub fn get_param_count(self: &MirBuilder) i64 { return List.len(self.params) }
+    pub fn get_stmt_count(self: &MirBuilder) i64 { return List.len(self.all_stmts) }
 
     // ============================================================
     // Block management
@@ -273,7 +313,7 @@ impl MirBuilder {
     fn terminate_void_return(self: &mut MirBuilder) void {
         self.terminate_block(MirTermKind.Return(ReturnMirTermKind{
             has_value: false,
-            value: const_unit(),
+            value: safe_const_unit(),
         }))
     }
 
@@ -335,7 +375,6 @@ impl MirBuilder {
     // ============================================================
     // Statement building — dispatches HIR statements
     // ============================================================
-
     /// Build all statements in an HIR block (does not handle block result).
     pub fn build_block_stmts(self: &mut MirBuilder, b: &BlockHirExpr) void {
         for i in 0..b.stmts.len() {
@@ -568,3 +607,94 @@ impl MirBuilder {
         }
     }
 }
+
+// Module-level MIR build API (avoids returning large MirBuilder/MirBody structs)
+// NOTE: MirBuilder calls mir.vl helpers (new_local, use_operand, mk_assign) that take
+// Type/MirOp by value. Safe now (only tag-only variants flow through). Complex Type
+// variants would hit P-LIVE-028. Full fix deferred to S2.17 (typed ABI).
+var _mir_fn_name: string = ""
+var _mir_blocks: i64 = 0
+var _mir_locals: i64 = 0
+var _mir_stmts: i64 = 0
+var _mir_params: i64 = 0
+
+fn _run_and_store(mb: &mut MirBuilder, f: &FnHirDecl) void {
+    const ret_id = mb.new_named_local("_ret", f.ret_type, MirLocalKind.Temporary)
+    const entry = mb.create_block("entry")
+    mb.run(f)
+    _mir_fn_name = mb.name
+    _mir_blocks = mb.get_block_count()
+    _mir_locals = mb.get_local_count()
+    _mir_stmts = mb.get_stmt_count()
+    _mir_params = mb.get_param_count()
+}
+
+pub fn mir_build(f: &FnHirDecl) void {
+    var mb = MirBuilder{
+        name: f.name, ret_type: f.ret_type,
+        locals: List<MirLocal>.new(), params: List<MirLocal>.new(),
+        next_local_id: 0, block_labels: List<string>.new(),
+        block_terminators: List<MirTerminator>.new(),
+        block_terminated: List<bool>.new(),
+        next_block_id: 0, current_block: 0,
+        all_stmts: List<MirStmt>.new(), stmt_block_ids: List<u64>.new(),
+        loop_cond_blocks: List<u64>.new(), loop_exit_blocks: List<u64>.new(),
+        binding_ids: List<u64>.new(), local_ids: List<u64>.new(),
+    }
+    _run_and_store(&mb, f)
+}
+
+/// Build MIR and run CFG analysis. Results in both mir_result_* and cfg_result_*.
+pub fn mir_build_and_cfg(f: &FnHirDecl) void {
+    var mb = MirBuilder{
+        name: f.name, ret_type: f.ret_type,
+        locals: List<MirLocal>.new(), params: List<MirLocal>.new(),
+        next_local_id: 0, block_labels: List<string>.new(),
+        block_terminators: List<MirTerminator>.new(),
+        block_terminated: List<bool>.new(),
+        next_block_id: 0, current_block: 0,
+        all_stmts: List<MirStmt>.new(), stmt_block_ids: List<u64>.new(),
+        loop_cond_blocks: List<u64>.new(), loop_exit_blocks: List<u64>.new(),
+        binding_ids: List<u64>.new(), local_ids: List<u64>.new(),
+    }
+    _run_and_store(&mb, f)
+    // Extract successor edges from terminators (avoids passing large structs)
+    var succ_offsets = List<u64>.new()
+    var succ_counts = List<u64>.new()
+    var succ_ids = List<u64>.new()
+    for bid in 0..mb.next_block_id {
+        const offset = succ_ids.len()
+        succ_offsets.push(offset)
+        const term = mb.block_terminators[bid]
+        var count: i64 = 0
+        match term.kind {
+            MirTermKind.Goto(g) => {
+                succ_ids.push(g.target)
+                count = 1
+            }
+            MirTermKind.Branch(b) => {
+                succ_ids.push(b.then_block)
+                succ_ids.push(b.else_block)
+                count = 2
+            }
+            MirTermKind.Return(r) => { count = 0 }
+            MirTermKind.Switch(s) => {
+                succ_ids.push(s.otherwise)
+                count = 1
+                for si in 0..s.targets.len() {
+                    succ_ids.push(s.targets[si].block)
+                    count = count + 1
+                }
+            }
+            MirTermKind.Unreachable => { count = 0 }
+        }
+        succ_counts.push(count)
+    }
+    cfg_analyze_edges(&succ_offsets, &succ_counts, &succ_ids, mb.next_block_id)
+}
+
+pub fn mir_result_fn_name() string { return _mir_fn_name }
+pub fn mir_result_blocks() i64 { return _mir_blocks }
+pub fn mir_result_locals() i64 { return _mir_locals }
+pub fn mir_result_stmts() i64 { return _mir_stmts }
+pub fn mir_result_params() i64 { return _mir_params }

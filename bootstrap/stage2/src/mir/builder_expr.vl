@@ -33,6 +33,32 @@ use hir {
 }
 use mir.builder { MirBuilder }
 
+fn eprintln(s: string) void
+fn eprint(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+// Safe MirOp constructors (avoid passing large Type enum across module boundaries)
+fn safe_const_int(value: i64) MirOp {
+    const c = ConstantMirOp{ kind: MirConstKind.Int(value), typ: TYPE_I64 }
+    return MirOp.Constant(c)
+}
+fn safe_const_bool(value: bool) MirOp {
+    const c = ConstantMirOp{ kind: MirConstKind.Bool(value), typ: TYPE_BOOL }
+    return MirOp.Constant(c)
+}
+fn safe_const_string(value: string) MirOp {
+    const c = ConstantMirOp{ kind: MirConstKind.Str(value), typ: TYPE_STRING }
+    return MirOp.Constant(c)
+}
+fn safe_const_float(value: string) MirOp {
+    const c = ConstantMirOp{ kind: MirConstKind.Float(value), typ: TYPE_F64 }
+    return MirOp.Constant(c)
+}
+fn safe_const_unit() MirOp {
+    const c = ConstantMirOp{ kind: MirConstKind.Unit, typ: TYPE_VOID }
+    return MirOp.Constant(c)
+}
+
 // ============================================================
 // Expression building — produces MirOp for each HIR expression
 // ============================================================
@@ -41,7 +67,9 @@ impl MirBuilder {
 
     pub fn build_expr(self: &mut MirBuilder, e: &HirExpr) MirOp {
         match e {
-            HirExpr.IntLit(x) => { return self.build_int_lit(&x) }
+            HirExpr.IntLit(x) => {
+                return self.build_int_lit(&x)
+            }
             HirExpr.FloatLit(x) => { return self.build_float_lit(&x) }
             HirExpr.StringLit(x) => { return self.build_string_lit(&x) }
             HirExpr.BoolLit(x) => { return self.build_bool_lit(&x) }
@@ -58,7 +86,7 @@ impl MirBuilder {
             HirExpr.Block(x) => { return self.build_block_expr(&x) }
             HirExpr.Closure(x) => {
                 // Closures are not lowered to MIR in M3; return unit
-                return const_unit()
+                return safe_const_unit()
             }
         }
     }
@@ -68,21 +96,21 @@ impl MirBuilder {
     // ============================================================
 
     fn build_int_lit(self: &mut MirBuilder, e: &IntLitHirExpr) MirOp {
-        return const_int(e.value, e.typ)
+        return safe_const_int(e.value)
     }
 
     fn build_float_lit(self: &mut MirBuilder, e: &FloatLitHirExpr) MirOp {
         // MIR stores floats as strings for stage1 compat
         const s = "{e.value}"
-        return const_float(s, e.typ)
+        return safe_const_float(s)
     }
 
     fn build_string_lit(self: &mut MirBuilder, e: &StringLitHirExpr) MirOp {
-        return const_string(e.value)
+        return safe_const_string(e.value)
     }
 
     fn build_bool_lit(self: &mut MirBuilder, e: &BoolLitHirExpr) MirOp {
-        return const_bool(e.value)
+        return safe_const_bool(e.value)
     }
 
     // ============================================================
@@ -129,7 +157,7 @@ impl MirBuilder {
         self.emit_branch(left, rhs_bb, false_bb)
 
         self.switch_to_block(false_bb)
-        self.emit_assign(local_place(result), use_operand(const_bool(false)), e.pos)
+        self.emit_assign(local_place(result), use_operand(safe_const_bool(false)), e.pos)
         self.emit_goto(merge_bb)
 
         self.switch_to_block(rhs_bb)
@@ -151,7 +179,7 @@ impl MirBuilder {
         self.emit_branch(left, true_bb, rhs_bb)
 
         self.switch_to_block(true_bb)
-        self.emit_assign(local_place(result), use_operand(const_bool(true)), e.pos)
+        self.emit_assign(local_place(result), use_operand(safe_const_bool(true)), e.pos)
         self.emit_goto(merge_bb)
 
         self.switch_to_block(rhs_bb)
@@ -192,7 +220,7 @@ impl MirBuilder {
         match ret_type {
             Type.Void => {
                 self.emit_void_call(func_name, args, e.pos)
-                return const_unit()
+                return safe_const_unit()
             }
             _ => {
                 const tmp = self.new_temp(ret_type)
@@ -360,7 +388,7 @@ impl MirBuilder {
         if has_result {
             return place_operand(local_place(result_local))
         }
-        return const_unit()
+        return safe_const_unit()
     }
 
     // ============================================================
@@ -413,18 +441,18 @@ impl MirBuilder {
         if has_result {
             return place_operand(local_place(result_local))
         }
-        return const_unit()
+        return safe_const_unit()
     }
 
     /// Build a boolean test for whether subject matches a pattern.
     fn build_pattern_test(self: &mut MirBuilder, subject: MirOp, pat: &HirPattern, pos: Pos) MirOp {
         match pat {
             HirPattern.Wildcard(w) => {
-                return const_bool(true)
+                return safe_const_bool(true)
             }
             HirPattern.Ident(id) => {
                 // Ident patterns always match (they bind)
-                return const_bool(true)
+                return safe_const_bool(true)
             }
             HirPattern.Literal(lit) => {
                 const lit_op = self.build_expr(&lit.expr)
@@ -440,7 +468,7 @@ impl MirBuilder {
             }
             HirPattern.Variant(v) => {
                 // Simplified: always true for M3 (full discriminant check later)
-                return const_bool(true)
+                return safe_const_bool(true)
             }
         }
     }
@@ -478,7 +506,7 @@ impl MirBuilder {
                 return self.build_expr(&result_expr)
             }
             Option.None => {
-                return const_unit()
+                return safe_const_unit()
             }
         }
     }

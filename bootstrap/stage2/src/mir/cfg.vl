@@ -565,3 +565,60 @@ fn pop_u64(list: List<u64>) List<u64> {
     }
     return result
 }
+
+// ============================================================
+// Module-level API — avoids returning large CfgInfo across ABI
+// ============================================================
+
+var _cfg_num_blocks: i64 = 0
+var _cfg_loop_count: i64 = 0
+var _cfg_reachable_count: i64 = 0
+
+/// Analyze CFG from pre-extracted successor edges. Avoids large struct parameters.
+pub fn cfg_analyze_edges(succ_offsets: &List<u64>, succ_counts: &List<u64>,
+                          succ_ids: &List<u64>, n: i64) void {
+    _cfg_num_blocks = n
+    _cfg_loop_count = 0
+    _cfg_reachable_count = 0
+    if n == 0 {
+        return
+    }
+
+    // Build predecessors from pre-extracted successors
+    var pred_offsets = List<u64>.new()
+    var pred_counts = List<u64>.new()
+    var pred_ids = List<u64>.new()
+    build_preds(n, succ_offsets, succ_counts, succ_ids,
+                &pred_offsets, &pred_counts, &pred_ids)
+
+    // Reachability
+    var reachable = compute_reachable(n, succ_offsets, succ_counts, succ_ids)
+    var reach_count: i64 = 0
+    for i in 0..n {
+        if reachable[i] {
+            reach_count = reach_count + 1
+        }
+    }
+    _cfg_reachable_count = reach_count
+
+    // RPO + dominators + loops
+    var rpo_order = List<u64>.new()
+    var rpo_pos = List<u64>.new()
+    compute_rpo(n, succ_offsets, succ_counts, succ_ids,
+                &rpo_order, &rpo_pos)
+    var idom = compute_dominators(n, &pred_offsets, &pred_counts, &pred_ids,
+                                  &rpo_order, &rpo_pos)
+    var loop_headers = List<u64>.new()
+    var loop_offsets = List<u64>.new()
+    var loop_sizes = List<u64>.new()
+    var loop_body_ids = List<u64>.new()
+    detect_loops(n, succ_offsets, succ_counts, succ_ids, &idom,
+                 &pred_offsets, &pred_counts, &pred_ids,
+                 &loop_headers, &loop_offsets,
+                 &loop_sizes, &loop_body_ids)
+    _cfg_loop_count = loop_headers.len()
+}
+
+pub fn cfg_result_blocks() i64 { return _cfg_num_blocks }
+pub fn cfg_result_loops() i64 { return _cfg_loop_count }
+pub fn cfg_result_reachable() i64 { return _cfg_reachable_count }

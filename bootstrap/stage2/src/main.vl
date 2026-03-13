@@ -10,6 +10,8 @@ use ast { Decl, File }
 use lower { Lowerer }
 use desugar { HirDesugar }
 use hir { HirDecl, FnHirDecl, StructHirDecl, EnumHirDecl, ImplHirDecl, TraitHirDecl }
+use builder { MirBuilder, mir_build, mir_build_and_cfg, mir_result_fn_name, mir_result_blocks, mir_result_locals, mir_result_stmts }
+use cfg { cfg_result_blocks, cfg_result_loops, cfg_result_reachable }
 
 // External runtime/libc declarations
 fn __vela_get_argc() i32
@@ -56,6 +58,7 @@ struct CliOptions {
     test_filter: string
     check_only: bool
     dump_hir: bool
+    dump_mir: bool
 }
 
 fn make_arg_string(i: i32) string {
@@ -77,6 +80,7 @@ fn parse_cli(argc: i32) CliOptions {
         test_filter: "",
         check_only: false,
         dump_hir: false,
+        dump_mir: false,
     }
 
     var i: i32 = 1
@@ -136,6 +140,11 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--dump-mir" {
+            opts.dump_mir = true
+            i = i + 1
+            continue
+        }
         if arg == "--test-filter" {
             i = i + 1
             if i >= argc {
@@ -174,10 +183,11 @@ fn print_usage() void {
     eprintln("Options:")
     eprintln("  -o <file>        Write output to <file>")
     eprintln("  --target <triple> Set target triple (default: host)")
-    eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir")
+    eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir")
     eprintln("  --test           Compile and emit test harness")
     eprintln("  --test-filter <s> Only run tests whose name contains <s>")
     eprintln("  --dump-hir       Dump HIR declarations (with --emit hir or standalone)")
+    eprintln("  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)")
     eprintln("  --check          Type-check only (no codegen)")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
@@ -272,7 +282,7 @@ fn main() void {
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.5.0 (stage2-s215)")
+        println("velac2 0.6.0 (stage2-s216)")
         return
     }
     if opts.show_help {
@@ -305,8 +315,10 @@ fn main() void {
         if opts.emit_mode != "obj" {
             if opts.emit_mode != "asm" {
                 if opts.emit_mode != "hir" {
-                    eprintln("velac2: error: unsupported emit mode (supported: llvm-ir, obj, asm, hir)")
-                    __libc_exit(1)
+                    if opts.emit_mode != "mir" {
+                        eprintln("velac2: error: unsupported emit mode (supported: llvm-ir, obj, asm, hir, mir)")
+                        __libc_exit(1)
+                    }
                 }
             }
         }
@@ -365,12 +377,143 @@ fn main() void {
         return
     }
 
+    // MIR building (when --emit mir is passed)
+    if opts.emit_mode == "mir" {
+        const file = File{ filename: path, decls: decls }
+        eprintln("velac2: [2/4] lowering to HIR...")
+        var lowerer = Lowerer.new()
+        lowerer.lower_file(&file)
+        const low_errors = lowerer.get_errors()
+        const low_err_count = List.len(low_errors)
+        if low_err_count > 0 {
+            var ei: i64 = 0
+            for ei < low_err_count {
+                eprintln(low_errors[ei])
+                ei = ei + 1
+            }
+            eprintln("velac2: HIR lowering failed")
+            __libc_exit(1)
+        }
+        // Desugar skipped — MIR builder reads from lowerer's internal storage
+        eprintln("velac2: [3/4] building MIR...")
+        var fn_count: i64 = 0
+        var total_blocks: i64 = 0
+        var total_stmts: i64 = 0
+        const n_decls = lowerer.get_decl_count()
+        var di: i64 = 0
+        for di < n_decls {
+            const d = lowerer.get_decl(di)
+            match d {
+                HirDecl.Fn(f) => {
+                    eprint("velac2: mir: building fn ")
+                    eprintln(f.name)
+                    mir_build(&f)
+                    const bcount = mir_result_blocks()
+                    const scount = mir_result_stmts()
+                    fn_count = fn_count + 1
+                    total_blocks = total_blocks + bcount
+                    total_stmts = total_stmts + scount
+                    if opts.dump_mir {
+                        eprint("  mir fn ")
+                        eprint(mir_result_fn_name())
+                        eprint(": blocks=")
+                        eprint(__vela_i64_to_string(bcount))
+                        eprint(" locals=")
+                        eprint(__vela_i64_to_string(mir_result_locals()))
+                        eprint(" stmts=")
+                        eprintln(__vela_i64_to_string(scount))
+                    }
+                }
+                HirDecl.Struct(s) => {}
+                HirDecl.Enum(e) => {}
+                HirDecl.Impl(im) => {}
+                HirDecl.Trait(t) => {}
+            }
+            di = di + 1
+        }
+        eprintln("velac2: MIR build complete")
+
+        // CFG analysis
+        eprintln("velac2: [4/4] analyzing CFG...")
+        var cfg_total_loops: i64 = 0
+        var cfg_total_reachable: i64 = 0
+        di = 0
+        for di < n_decls {
+            const d = lowerer.get_decl(di)
+            match d {
+                HirDecl.Fn(f) => {
+                    mir_build_and_cfg(&f)
+                    cfg_total_loops = cfg_total_loops + cfg_result_loops()
+                    cfg_total_reachable = cfg_total_reachable + cfg_result_reachable()
+                    if opts.dump_mir {
+                        eprint("  cfg fn ")
+                        eprint(mir_result_fn_name())
+                        eprint(": reachable=")
+                        eprint(__vela_i64_to_string(cfg_result_reachable()))
+                        eprint("/")
+                        eprint(__vela_i64_to_string(cfg_result_blocks()))
+                        eprint(" loops=")
+                        eprintln(__vela_i64_to_string(cfg_result_loops()))
+                    }
+                }
+                HirDecl.Struct(s) => {}
+                HirDecl.Enum(e) => {}
+                HirDecl.Impl(im) => {}
+                HirDecl.Trait(t) => {}
+            }
+            di = di + 1
+        }
+
+        println("MIR summary:")
+        print("  functions: ")
+        println(__vela_i64_to_string(fn_count))
+        print("  total blocks: ")
+        println(__vela_i64_to_string(total_blocks))
+        print("  total statements: ")
+        println(__vela_i64_to_string(total_stmts))
+        print("  total loops: ")
+        println(__vela_i64_to_string(cfg_total_loops))
+        print("  reachable blocks: ")
+        println(__vela_i64_to_string(cfg_total_reachable))
+        return
+    }
+
     if opts.dump_hir {
         const file = File{ filename: path, decls: decls }
         var lowerer = Lowerer.new()
         lowerer.lower_file(&file)
         // TODO: check lowerer errors (low risk — input already parsed OK)
         print_hir_decl_names(&lowerer)
+    }
+
+    // Standalone --dump-mir: build MIR and print per-function stats to stderr
+    if opts.dump_mir {
+        const file = File{ filename: path, decls: decls }
+        var lowerer = Lowerer.new()
+        lowerer.lower_file(&file)
+        const n_decls = lowerer.get_decl_count()
+        var di: i64 = 0
+        for di < n_decls {
+            const d = lowerer.get_decl(di)
+            match d {
+                HirDecl.Fn(f) => {
+                    mir_build(&f)
+                    eprint("  mir fn ")
+                    eprint(mir_result_fn_name())
+                    eprint(": blocks=")
+                    eprint(__vela_i64_to_string(mir_result_blocks()))
+                    eprint(" locals=")
+                    eprint(__vela_i64_to_string(mir_result_locals()))
+                    eprint(" stmts=")
+                    eprintln(__vela_i64_to_string(mir_result_stmts()))
+                }
+                HirDecl.Struct(s) => {}
+                HirDecl.Enum(e) => {}
+                HirDecl.Impl(im) => {}
+                HirDecl.Trait(t) => {}
+            }
+            di = di + 1
+        }
     }
 
     // Phase 2: Type check (when --check is passed)

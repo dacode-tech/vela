@@ -1,0 +1,13 @@
+// t375_mir_call — MIR lowering: function calls with arguments
+// MIR-COUNT: fn=2
+// MIR-EXPECT: mir: building fn add
+// MIR-EXPECT: mir: building fn main
+// MIR-EXPECT: MIR build complete
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn main() void {
+    const result = add(10, 20)
+}

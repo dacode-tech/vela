@@ -1,0 +1,22 @@
+// t379_mir_multi — MIR lowering: multiple functions, recursion
+// MIR-COUNT: fn=3
+// MIR-EXPECT: mir: building fn fib
+// MIR-EXPECT: mir: building fn greet
+// MIR-EXPECT: mir: building fn main
+// MIR-EXPECT: MIR build complete
+
+fn fib(n: i64) i64 {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn greet(name: string) void {
+    println("hello")
+}
+
+fn main() void {
+    const result = fib(10)
+    greet("world")
+}

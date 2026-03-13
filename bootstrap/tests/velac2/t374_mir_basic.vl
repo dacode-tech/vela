@@ -1,0 +1,10 @@
+// t374_mir_basic — MIR lowering: simple function with return
+// MIR-COUNT: fn=1
+// MIR-COUNT: blocks=1
+// MIR-COUNT: stmts=1
+// MIR-EXPECT: MIR build complete
+// MIR-EXPECT: mir: building fn foo
+
+fn foo() i64 {
+    return 42
+}

@@ -1,0 +1,8 @@
+// t380_mir_empty — MIR lowering: empty function body
+// MIR-COUNT: fn=1
+// MIR-COUNT: blocks=1
+// MIR-COUNT: stmts=0
+// MIR-EXPECT: mir: building fn noop
+// MIR-EXPECT: MIR build complete
+
+fn noop() void {}

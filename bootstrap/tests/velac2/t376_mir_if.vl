@@ -1,0 +1,12 @@
+// t376_mir_if — MIR lowering: if/else control flow creates multiple blocks
+// MIR-COUNT: fn=1
+// MIR-EXPECT: mir: building fn classify
+// MIR-EXPECT: MIR build complete
+
+fn classify(x: i64) i64 {
+    if x > 0 {
+        return 1
+    } else {
+        return 0
+    }
+}

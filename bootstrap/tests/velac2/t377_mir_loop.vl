@@ -1,0 +1,14 @@
+// t377_mir_loop — MIR lowering: for-loop creates loop blocks
+// MIR-COUNT: fn=1
+// MIR-EXPECT: mir: building fn sum_to
+// MIR-EXPECT: MIR build complete
+
+fn sum_to(n: i64) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    for i < n {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
