@@ -783,22 +783,32 @@ Activate MIR: basic blocks, CFG, SSA, escape analysis, borrow checking.
 
 ---
 
-## S2.17 — LLVM C API Backend
+## S2.17 — Typed ABI Transition
 
-Replace text-mode `.ll` emission with in-memory IR construction via LLVM C API.
-Eliminate intermediate files for production compilation.
+**Re-scoped**: Original LLVM C API tasks (context, codegen rewrite, opt pipeline, obj emit,
+emit-llvm) are already implemented. The real remaining work is replacing the i64-for-everything
+ABI with properly typed function signatures. This unblocks P-LIVE-028 and the blocked S2.16
+analysis passes (escape, borrow, DCE, lifetime).
 
-### Tasks
-- [ ] `s217-llvm-context` — LLVM context, module, builder management `[opus]`
-- [ ] `s217-type-map` — Vela types → LLVM types (not i64-for-everything) `[opus]`
-- [ ] `s217-codegen-rewrite` — Rewrite codegen to use LLVMBuild* API calls `[opus]`
-- [ ] `s217-opt-pipeline` — LLVM optimization pipeline via C API `[gpt-5.4]`
-- [ ] `s217-obj-emit` — Direct .o emission (no llc invocation) `[gpt-5.4]`
-- [ ] `s217-emit-llvm` — -emit-llvm flag for text IR debugging `[gpt-5.4]`
-- [ ] `s217-test-backend` — Tests: same output as text backend, perf comparison `[gpt-5.4]`
+### Already Complete (pre-existing infrastructure)
+- [x] `s217-llvm-context` — CodegenCtx with LLVM handles (codegen.vl)
+- [x] `s217-codegen-rewrite` — 120+ LLVMBuild* API calls (expr.vl, stmt.vl, decl.vl)
+- [x] `s217-opt-pipeline` — Pass manager O0-Oz (opt.vl)
+- [x] `s217-obj-emit` — LLVMTargetMachineEmitToFile (emit.vl)
+- [x] `s217-emit-llvm` — --emit llvm-ir (main.vl)
+
+### New Tasks (Typed ABI)
+- [ ] `s217-type-infra` — Extend type tracking: struct field types, resolve_vela_to_llvm() `[opus]`
+- [ ] `s217-fn-shim` — New LLVM C shim for typed function types (variadic param array) `[opus]`
+- [ ] `s217-fn-sigs` — Typed function params/returns in decl.vl `[opus]`
+- [ ] `s217-struct-abi` — Struct passing as ptr, eliminate inttoptr/ptrtoint `[opus]`
+- [ ] `s217-enum-abi` — Tagged union enums: {i8 tag, payload} replaces bit-packed i64 `[opus]`
+- [ ] `s217-expr-stmt` — Update expr.vl + stmt.vl codegen for resolved types `[opus]`
+- [ ] `s217-runtime-typed` — Update stage2 runtime .ll signatures for typed ABI `[gpt-5.4]`
+- [ ] `s217-test-backend` — Verify typed output, all tests pass, self-hosting `[gpt-5.4]`
 
 #### Gate
-- [ ] `s217-verify` — All tests pass with both backends, identical output
+- [ ] `s217-verify` — All tests pass with typed ABI, self-hosting verified
 - [ ] `s217-tag` — Tagged `stage2-s217`
 
 ---
