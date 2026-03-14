@@ -411,3 +411,10 @@ Entry format:
 - **Symptom**: `const impl = rule_implemented(id)` causes parse error. `impl` is reserved for trait implementations.
 - **Workaround**: Use alternative names: `is_impl`, `is_implemented`, `has_impl`.
 - **Source**: S2.20 vela lint — rules.vl variable naming
+
+## P-LIVE-038: `.len()` on slice result calls `List.len` instead of `strlen`
+
+- **Severity**: HIGH — Silent wrong result (returns garbage or 0 instead of string length)
+- **Symptom**: `url.slice(a, b).len()` compiles to `call i64 @List.len(...)` instead of `call i64 @len(...)`. The compiler loses type info for return values of method calls.
+- **Workaround**: Don't call `.len()` on the result of `.slice()` or other method calls. Either: (1) inline the computation, (2) assign to a variable first and use `len(variable)`, or (3) parse the data inline without `.len()`.
+- **Source**: S2.23 net.vl — `net_url_port` returned default port because `port_str.len()` was 0

@@ -1,83 +1,342 @@
-// stdlib/net.vl -- Networking primitives for Vela standard library
-// URL parsing, IP address handling, and network utilities for the
+// stdlib/net.vl -- Network address utilities: IP validation, URL parsing.
+// Uses scat pattern (P-LIVE-030). All functions prefixed net_ to avoid collisions.
 
 fn println(s: string) void
+fn print(s: string) void
+fn __vela_string_concat(a: string, b: string) string
 
-fn _net_i64_to_string(val: i64) string {
+fn net_scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- Integer/String helpers ---
+
+pub fn net_i64_to_str(val: i64) string {
     if val == 0 { return "0" }
     var n = val
     if n < 0 { n = 0 - n }
-    var result = ""
+    const digits = "0123456789"
+    var buf = ""
+    var i: i64 = 0
     for n > 0 {
-        const digit = n % 10
-        const ch = "0123456789"
-        const d_str = ch.slice(digit, digit + 1)
-        result = "{d_str}{result}"
+        const d = n % 10
+        const ch = digits.slice(d, d + 1)
+        buf = net_scat(ch, buf)
         n = n / 10
+        i = i + 1
     }
-    if val < 0 { result = "-{result}" }
-    return result
+    if val < 0 { buf = net_scat("-", buf) }
+    return buf
 }
 
-fn _net_is_digit(c: i64) bool {
+fn net_is_digit(c: i64) bool {
     if c >= 48 {
         if c <= 57 { return true }
     }
     return false
 }
 
-fn _net_parse_int(s: string) i64 {
+fn net_parse_int(s: string) i64 {
     if s.len() == 0 { return 0 - 1 }
     var result: i64 = 0
-    for i in 0..s.len() {
+    var i: i64 = 0
+    for i < s.len() {
         const c = s[i]
-        if not _net_is_digit(c) { return 0 - 1 }
+        if net_is_digit(c) == false { return 0 - 1 }
         result = result * 10 + (c - 48)
+        i = i + 1
     }
     return result
 }
 
-fn _net_find_byte(s: string, b: i64) i64 {
-    for i in 0..s.len() {
+fn net_find_byte(s: string, b: i64) i64 {
+    var i: i64 = 0
+    for i < s.len() {
         if s[i] == b { return i }
+        i = i + 1
     }
     return 0 - 1
 }
 
-fn _net_find_byte_from(s: string, b: i64, start: i64) i64 {
-    for i in start..s.len() {
+fn net_find_byte_from(s: string, b: i64, start: i64) i64 {
+    var i = start
+    for i < s.len() {
         if s[i] == b { return i }
+        i = i + 1
     }
     return 0 - 1
 }
 
-fn _net_find_scheme_end(url: string) i64 {
-    if url.len() < 3 { return 0 - 1 }
-    const limit = url.len() - 2
-    for i in 0..limit {
-        if url[i] == 58 {
-            if url[i + 1] == 47 {
-                if url[i + 2] == 47 { return i }
-            }
-        }
-    }
-    return 0 - 1
-}
+// --- IP address operations ---
 
-fn _net_parse_octet(addr: string, start: i64, end: i64) i64 {
-    if start >= end { return 0 - 1 }
-    if end - start > 3 { return 0 - 1 }
-    var val: i64 = 0
-    for i in start..end {
-        const c = addr[i]
-        if not _net_is_digit(c) { return 0 - 1 }
-        val = val * 10 + (c - 48)
-    }
+// Parse one octet (0-255) from addr[start..end]. Returns -1 on invalid.
+fn net_parse_octet(addr: string, start: i64, end_pos: i64) i64 {
+    if start >= end_pos { return 0 - 1 }
+    if end_pos - start > 3 { return 0 - 1 }
+    const part = addr.slice(start, end_pos)
+    const val = net_parse_int(part)
+    if val < 0 { return 0 - 1 }
     if val > 255 { return 0 - 1 }
+    // Reject leading zeros (e.g., "01", "007") except "0" itself
+    if end_pos - start > 1 {
+        if addr[start] == 48 { return 0 - 1 }
+    }
     return val
 }
 
-fn _net_is_unreserved(c: i64) bool {
+// Validate IPv4 address string (e.g., "192.168.1.1"). Returns true if valid.
+pub fn net_validate_ipv4(addr: string) bool {
+    if addr.len() < 7 { return false }
+    if addr.len() > 15 { return false }
+    var start: i64 = 0
+    var octet_count: i64 = 0
+    var i: i64 = 0
+    for i <= addr.len() {
+        var is_dot = false
+        if i < addr.len() {
+            if addr[i] == 46 { is_dot = true }
+        }
+        if is_dot == true {
+            const val = net_parse_octet(addr, start, i)
+            if val < 0 { return false }
+            octet_count = octet_count + 1
+            start = i + 1
+        }
+        if i == addr.len() {
+            const val = net_parse_octet(addr, start, i)
+            if val < 0 { return false }
+            octet_count = octet_count + 1
+        }
+        i = i + 1
+    }
+    if octet_count == 4 { return true }
+    return false
+}
+
+// Parse IPv4 to u32 (host byte order). Returns -1 on invalid.
+// E.g., "127.0.0.1" -> 0x7F000001 = 2130706433
+pub fn net_ipv4_to_u32(addr: string) i64 {
+    if net_validate_ipv4(addr) == false { return 0 - 1 }
+    var result: i64 = 0
+    var start: i64 = 0
+    var i: i64 = 0
+    for i <= addr.len() {
+        var is_sep = false
+        if i < addr.len() {
+            if addr[i] == 46 { is_sep = true }
+        }
+        if i == addr.len() { is_sep = true }
+        if is_sep == true {
+            const octet = net_parse_octet(addr, start, i)
+            result = result * 256 + octet
+            start = i + 1
+        }
+        i = i + 1
+    }
+    return result
+}
+
+// Compat alias for old tests
+pub fn net_is_valid_ipv4(addr: string) i64 {
+    if net_validate_ipv4(addr) { return 1 }
+    return 0
+}
+
+pub fn net_u32_to_ipv4(ip: i64) string {
+    const b0 = (ip / 16777216) % 256
+    const b1 = (ip / 65536) % 256
+    const b2 = (ip / 256) % 256
+    const b3 = ip % 256
+    var s = net_i64_to_str(b0)
+    s = net_scat(s, ".")
+    s = net_scat(s, net_i64_to_str(b1))
+    s = net_scat(s, ".")
+    s = net_scat(s, net_i64_to_str(b2))
+    s = net_scat(s, ".")
+    s = net_scat(s, net_i64_to_str(b3))
+    return s
+}
+
+// INADDR_ANY = 0.0.0.0
+pub fn net_inaddr_any() i64 { return 0 }
+
+// INADDR_LOOPBACK = 127.0.0.1
+pub fn net_inaddr_loopback() i64 { return 2130706433 }
+
+// --- URL Parsing ---
+
+fn net_find_scheme_end(url: string) i64 {
+    if url.len() < 3 { return 0 - 1 }
+    var i: i64 = 0
+    var limit = url.len() - 2
+    for i < limit {
+        if url[i] == 58 {
+            if url[i + 1] == 47 {
+                if url[i + 2] == 47 {
+                    return i
+                }
+            }
+        }
+        i = i + 1
+    }
+    return 0 - 1
+}
+
+pub fn net_url_scheme(url: string) string {
+    const pos = net_find_scheme_end(url)
+    if pos < 0 { return "" }
+    return url.slice(0, pos)
+}
+
+pub fn net_url_host(url: string) string {
+    var start: i64 = 0
+    const scheme_end = net_find_scheme_end(url)
+    if scheme_end >= 0 { start = scheme_end + 3 }
+    var end_pos = url.len()
+    var i = start
+    var found = false
+    for i < url.len() {
+        if found == false {
+            if url[i] == 58 {
+                end_pos = i
+                found = true
+            }
+            if url[i] == 47 {
+                if i > start {
+                    end_pos = i
+                    found = true
+                }
+            }
+            if url[i] == 63 {
+                end_pos = i
+                found = true
+            }
+        }
+        i = i + 1
+    }
+    return url.slice(start, end_pos)
+}
+
+pub fn net_url_port(url: string) i64 {
+    var start: i64 = 0
+    const scheme_end = net_find_scheme_end(url)
+    if scheme_end >= 0 { start = scheme_end + 3 }
+    // Find colon and slash positions in the host portion
+    var colon_pos: i64 = 0 - 1
+    var host_end = url.len()
+    var i = start
+    for i < url.len() {
+        if url[i] == 58 {
+            if colon_pos < 0 { colon_pos = i }
+        }
+        if url[i] == 47 {
+            host_end = i
+            i = url.len()
+        }
+        i = i + 1
+    }
+    if colon_pos < 0 {
+        const scheme = net_url_scheme(url)
+        return net_default_port(scheme)
+    }
+    if colon_pos >= host_end {
+        const scheme = net_url_scheme(url)
+        return net_default_port(scheme)
+    }
+    // Parse port digits inline to avoid .len() on slice result
+    var port: i64 = 0
+    var digit_count: i64 = 0
+    var j = colon_pos + 1
+    for j < host_end {
+        const ch = url[j]
+        if ch >= 48 {
+            if ch <= 57 {
+                port = port * 10 + (ch - 48)
+                digit_count = digit_count + 1
+            }
+        }
+        j = j + 1
+    }
+    if digit_count == 0 {
+        const scheme = net_url_scheme(url)
+        return net_default_port(scheme)
+    }
+    return port
+}
+
+pub fn net_url_path(url: string) string {
+    var start: i64 = 0
+    const scheme_end = net_find_scheme_end(url)
+    if scheme_end >= 0 { start = scheme_end + 3 }
+    const slash = net_find_byte_from(url, 47, start)
+    if slash < 0 { return "/" }
+    var end_pos = url.len()
+    const qmark = net_find_byte_from(url, 63, slash)
+    if qmark >= 0 { end_pos = qmark }
+    return url.slice(slash, end_pos)
+}
+
+pub fn net_parse_host_port_host(hostport: string) string {
+    const colon = net_find_byte(hostport, 58)
+    if colon < 0 { return hostport }
+    return hostport.slice(0, colon)
+}
+
+pub fn net_parse_host_port(hostport: string) i64 {
+    const colon = net_find_byte(hostport, 58)
+    if colon < 0 { return 0 - 1 }
+    const port_str = hostport.slice(colon + 1, hostport.len())
+    return net_parse_int(port_str)
+}
+
+pub fn net_default_port(scheme: string) i64 {
+    if scheme == "http" { return 80 }
+    if scheme == "https" { return 443 }
+    if scheme == "ftp" { return 21 }
+    if scheme == "ssh" { return 22 }
+    if scheme == "ws" { return 80 }
+    if scheme == "wss" { return 443 }
+    return 0 - 1
+}
+
+// --- Classification ---
+
+pub fn net_is_loopback(addr: string) bool {
+    if net_validate_ipv4(addr) == false { return false }
+    const dot = net_find_byte(addr, 46)
+    if dot < 0 { return false }
+    const first = net_parse_octet(addr, 0, dot)
+    if first == 127 { return true }
+    return false
+}
+
+pub fn net_is_private(addr: string) bool {
+    if net_validate_ipv4(addr) == false { return false }
+    const ip = net_ipv4_to_u32(addr)
+    // 10.0.0.0/8 = 167772160..184549375
+    if ip >= 167772160 {
+        if ip <= 184549375 { return true }
+    }
+    // 172.16.0.0/12 = 2886729728..2887778303
+    if ip >= 2886729728 {
+        if ip <= 2887778303 { return true }
+    }
+    // 192.168.0.0/16 = 3232235520..3232301055
+    if ip >= 3232235520 {
+        if ip <= 3232301055 { return true }
+    }
+    return false
+}
+
+pub fn net_is_valid_port(port: i64) bool {
+    if port < 1 { return false }
+    if port > 65535 { return false }
+    return true
+}
+
+// --- URL Encoding ---
+
+fn net_is_unreserved(c: i64) bool {
     if c >= 65 {
         if c <= 90 { return true }
     }
@@ -88,22 +347,23 @@ fn _net_is_unreserved(c: i64) bool {
         if c <= 57 { return true }
     }
     if c == 45 { return true }
-    if c == 46 { return true }
     if c == 95 { return true }
+    if c == 46 { return true }
     if c == 126 { return true }
     return false
 }
 
-fn _net_byte_to_hex(c: i64) string {
+fn net_byte_to_hex(c: i64) string {
     const hex = "0123456789ABCDEF"
-    const hi = c / 16
-    const lo = c % 16
-    const h = hex.slice(hi, hi + 1)
-    const l = hex.slice(lo, lo + 1)
-    return "{h}{l}"
+    const hi = hex.slice(c / 16, c / 16 + 1)
+    const lo = hex.slice(c % 16, c % 16 + 1)
+    var r = "%"
+    r = net_scat(r, hi)
+    r = net_scat(r, lo)
+    return r
 }
 
-fn _net_hex_value(c: i64) i64 {
+fn net_hex_value(c: i64) i64 {
     if c >= 48 {
         if c <= 57 { return c - 48 }
     }
@@ -116,234 +376,70 @@ fn _net_hex_value(c: i64) i64 {
     return 0 - 1
 }
 
-fn _net_byte_to_char(b: i64) string {
-    if b >= 48 {
-        if b <= 57 {
-            const d = "0123456789"
-            const idx = b - 48
-            return d.slice(idx, idx + 1)
-        }
-    }
-    if b >= 65 {
-        if b <= 90 {
-            const u = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-            const idx = b - 65
-            return u.slice(idx, idx + 1)
-        }
-    }
+fn net_byte_to_char(b: i64) string {
+    const lower = "abcdefghijklmnopqrstuvwxyz"
     if b >= 97 {
-        if b <= 122 {
-            const lc = "abcdefghijklmnopqrstuvwxyz"
-            const idx = b - 97
-            return lc.slice(idx, idx + 1)
-        }
+        if b <= 122 { return lower.slice(b - 97, b - 97 + 1) }
+    }
+    const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if b >= 65 {
+        if b <= 90 { return upper.slice(b - 65, b - 65 + 1) }
+    }
+    const digs = "0123456789"
+    if b >= 48 {
+        if b <= 57 { return digs.slice(b - 48, b - 48 + 1) }
     }
     if b == 32 { return " " }
+    if b == 33 { return "!" }
+    if b == 34 { return "\"" }
     if b == 35 { return "#" }
+    if b == 36 { return "$" }
     if b == 37 { return "%" }
     if b == 38 { return "&" }
+    if b == 39 { return "'" }
+    if b == 40 { return "(" }
+    if b == 41 { return ")" }
+    if b == 42 { return "*" }
     if b == 43 { return "+" }
+    if b == 44 { return "," }
     if b == 45 { return "-" }
     if b == 46 { return "." }
     if b == 47 { return "/" }
     if b == 58 { return ":" }
     if b == 59 { return ";" }
+    if b == 60 { return "<" }
     if b == 61 { return "=" }
+    if b == 62 { return ">" }
     if b == 63 { return "?" }
     if b == 64 { return "@" }
+    if b == 91 { return "[" }
+    if b == 92 { return "\\" }
+    if b == 93 { return "]" }
+    if b == 94 { return "^" }
     if b == 95 { return "_" }
+    if b == 96 { return "`" }
+    if b == 123 { return "?" }
+    if b == 124 { return "|" }
+    if b == 125 { return "?" }
     if b == 126 { return "~" }
-    return ""
-}
-
-pub fn net_parse_url(url: string) string {
-    const pos = _net_find_scheme_end(url)
-    if pos < 1 { return "" }
-    return url.slice(0, pos)
-}
-
-pub fn net_url_host(url: string) string {
-    const pos = _net_find_scheme_end(url)
-    if pos < 0 { return "" }
-    const start = pos + 3
-    if start >= url.len() { return "" }
-    var end_pos = url.len()
-    var found = false
-    for i in start..url.len() {
-        if not found {
-            const c = url[i]
-            if c == 47 {
-                end_pos = i
-                found = true
-            }
-            if c == 58 {
-                end_pos = i
-                found = true
-            }
-            if c == 63 {
-                end_pos = i
-                found = true
-            }
-        }
-    }
-    return url.slice(start, end_pos)
-}
-
-pub fn net_url_port(url: string) i64 {
-    const scheme_end = _net_find_scheme_end(url)
-    if scheme_end < 0 { return 0 }
-    const after_scheme = scheme_end + 3
-    if after_scheme >= url.len() { return 0 }
-    var colon_pos: i64 = 0 - 1
-    var section_end = url.len()
-    var found_end = false
-    for i in after_scheme..url.len() {
-        if not found_end {
-            const c = url[i]
-            if c == 58 { colon_pos = i }
-            if c == 47 {
-                section_end = i
-                found_end = true
-            }
-            if c == 63 {
-                section_end = i
-                found_end = true
-            }
-        }
-    }
-    if colon_pos < 0 {
-        return net_default_port(url.slice(0, scheme_end))
-    }
-    if colon_pos >= section_end {
-        return net_default_port(url.slice(0, scheme_end))
-    }
-    const port_str = url.slice(colon_pos + 1, section_end)
-    if port_str.len() == 0 {
-        return net_default_port(url.slice(0, scheme_end))
-    }
-    const port = _net_parse_int(port_str)
-    if port < 0 { return 0 }
-    return port
-}
-
-pub fn net_url_path(url: string) string {
-    const scheme_end = _net_find_scheme_end(url)
-    if scheme_end < 0 { return "/" }
-    const after_scheme = scheme_end + 3
-    if after_scheme >= url.len() { return "/" }
-    const slash_pos = _net_find_byte_from(url, 47, after_scheme)
-    if slash_pos < 0 { return "/" }
-    var path_end = url.len()
-    var found = false
-    for i in slash_pos..url.len() {
-        if not found {
-            const c = url[i]
-            if c == 63 {
-                path_end = i
-                found = true
-            }
-            if c == 35 {
-                path_end = i
-                found = true
-            }
-        }
-    }
-    return url.slice(slash_pos, path_end)
-}
-
-pub fn net_is_valid_ipv4(addr: string) i64 {
-    if addr.len() == 0 { return 0 }
-    if addr.len() > 15 { return 0 }
-    var dot_count: i64 = 0
-    var seg_start: i64 = 0
-    var valid = true
-    for i in 0..addr.len() {
-        if valid {
-            if addr[i] == 46 {
-                const octet = _net_parse_octet(addr, seg_start, i)
-                if octet < 0 { valid = false }
-                dot_count = dot_count + 1
-                seg_start = i + 1
-            }
-        }
-    }
-    if not valid { return 0 }
-    if dot_count != 3 { return 0 }
-    const last = _net_parse_octet(addr, seg_start, addr.len())
-    if last < 0 { return 0 }
-    return 1
-}
-
-pub fn net_ipv4_to_u32(addr: string) i64 {
-    if net_is_valid_ipv4(addr) == 0 { return 0 }
-    var result: i64 = 0
-    var seg_start: i64 = 0
-    for i in 0..addr.len() {
-        if addr[i] == 46 {
-            const octet = _net_parse_octet(addr, seg_start, i)
-            result = result * 256 + octet
-            seg_start = i + 1
-        }
-    }
-    const last = _net_parse_octet(addr, seg_start, addr.len())
-    result = result * 256 + last
-    return result
-}
-
-pub fn net_u32_to_ipv4(value: i64) string {
-    const o1 = (value / 16777216) % 256
-    const o2 = (value / 65536) % 256
-    const o3 = (value / 256) % 256
-    const o4 = value % 256
-    const s1 = _net_i64_to_string(o1)
-    const s2 = _net_i64_to_string(o2)
-    const s3 = _net_i64_to_string(o3)
-    const s4 = _net_i64_to_string(o4)
-    return "{s1}.{s2}.{s3}.{s4}"
-}
-
-pub fn net_is_valid_port(port: i64) i64 {
-    if port < 1 { return 0 }
-    if port > 65535 { return 0 }
-    return 1
-}
-
-pub fn net_is_loopback(addr: string) i64 {
-    if net_is_valid_ipv4(addr) == 0 { return 0 }
-    const dot = _net_find_byte(addr, 46)
-    if dot < 0 { return 0 }
-    const first = _net_parse_octet(addr, 0, dot)
-    if first == 127 { return 1 }
-    return 0
-}
-
-pub fn net_is_private(addr: string) i64 {
-    if net_is_valid_ipv4(addr) == 0 { return 0 }
-    const ip = net_ipv4_to_u32(addr)
-    if ip >= 167772160 {
-        if ip <= 184549375 { return 1 }
-    }
-    if ip >= 2886729728 {
-        if ip <= 2887778303 { return 1 }
-    }
-    if ip >= 3232235520 {
-        if ip <= 3232301055 { return 1 }
-    }
-    return 0
+    if b == 9 { return "\t" }
+    if b == 10 { return "\n" }
+    if b == 13 { return "\r" }
+    return "?"
 }
 
 pub fn net_url_encode(s: string) string {
     var result = ""
-    for i in 0..s.len() {
+    var i: i64 = 0
+    for i < s.len() {
         const c = s[i]
-        if _net_is_unreserved(c) {
-            const ch = s.slice(i, i + 1)
-            result = "{result}{ch}"
+        if net_is_unreserved(c) {
+            result = net_scat(result, net_byte_to_char(c))
         }
-        if not _net_is_unreserved(c) {
-            const hex = _net_byte_to_hex(c)
-            result = "{result}%{hex}"
+        if net_is_unreserved(c) == false {
+            result = net_scat(result, net_byte_to_hex(c))
         }
+        i = i + 1
     }
     return result
 }
@@ -353,162 +449,36 @@ pub fn net_url_decode(s: string) string {
     var i: i64 = 0
     for i < s.len() {
         var handled = false
-        const c = s[i]
-        if c == 37 {
+        if s[i] == 37 {
             if i + 2 < s.len() {
-                const hi = _net_hex_value(s[i + 1])
-                const lo = _net_hex_value(s[i + 2])
+                const hi = net_hex_value(s[i + 1])
+                const lo = net_hex_value(s[i + 2])
                 if hi >= 0 {
                     if lo >= 0 {
                         const val = hi * 16 + lo
-                        const decoded = _net_byte_to_char(val)
-                        if decoded.len() > 0 {
-                            result = "{result}{decoded}"
-                            i = i + 3
-                            handled = true
-                        }
+                        result = net_scat(result, net_byte_to_char(val))
+                        i = i + 3
+                        handled = true
                     }
                 }
             }
-        }
-        if c == 43 {
-            if not handled {
-                result = "{result} "
+            if handled == false {
+                result = net_scat(result, "%")
                 i = i + 1
                 handled = true
             }
         }
-        if not handled {
-            const ch = s.slice(i, i + 1)
-            result = "{result}{ch}"
+        if handled == false {
+            if s[i] == 43 {
+                result = net_scat(result, " ")
+                i = i + 1
+                handled = true
+            }
+        }
+        if handled == false {
+            result = net_scat(result, net_byte_to_char(s[i]))
             i = i + 1
         }
     }
     return result
-}
-
-pub fn net_parse_host_port(hostport: string) string {
-    const colon = _net_find_byte(hostport, 58)
-    if colon < 0 { return hostport }
-    return hostport.slice(0, colon)
-}
-
-pub fn net_parse_host_port_num(hostport: string) i64 {
-    const colon = _net_find_byte(hostport, 58)
-    if colon < 0 { return 0 }
-    const port_str = hostport.slice(colon + 1, hostport.len())
-    if port_str.len() == 0 { return 0 }
-    const port = _net_parse_int(port_str)
-    if port < 0 { return 0 }
-    return port
-}
-
-pub fn net_default_port(scheme: string) i64 {
-    if scheme == "http" { return 80 }
-    if scheme == "https" { return 443 }
-    if scheme == "ftp" { return 21 }
-    if scheme == "ssh" { return 22 }
-    if scheme == "ws" { return 80 }
-    if scheme == "wss" { return 443 }
-    return 0
-}
-
-test "net_parse_url extracts scheme" {
-    assert(net_parse_url("http://example.com") == "http")
-    assert(net_parse_url("https://example.com/path") == "https")
-    assert(net_parse_url("ftp://files.example.com") == "ftp")
-    assert(net_parse_url("noscheme.com") == "")
-    assert(net_parse_url("") == "")
-}
-test "net_url_host extracts hostname" {
-    assert(net_url_host("http://example.com") == "example.com")
-    assert(net_url_host("https://example.com/path") == "example.com")
-    assert(net_url_host("http://example.com:8080") == "example.com")
-    assert(net_url_host("http://example.com:8080/path") == "example.com")
-    assert(net_url_host("") == "")
-}
-test "net_url_port extracts port number" {
-    assert_eq(net_url_port("http://example.com:8080/path"), 8080)
-    assert_eq(net_url_port("http://example.com"), 80)
-    assert_eq(net_url_port("https://example.com"), 443)
-    assert_eq(net_url_port("https://example.com:9443"), 9443)
-    assert_eq(net_url_port("ftp://files.example.com"), 21)
-}
-test "net_url_path extracts path component" {
-    assert(net_url_path("http://example.com/api/v1") == "/api/v1")
-    assert(net_url_path("http://example.com") == "/")
-    assert(net_url_path("http://example.com/") == "/")
-    assert(net_url_path("http://example.com/a?q=1") == "/a")
-}
-test "net_is_valid_ipv4 validates addresses" {
-    assert_eq(net_is_valid_ipv4("192.168.1.1"), 1)
-    assert_eq(net_is_valid_ipv4("0.0.0.0"), 1)
-    assert_eq(net_is_valid_ipv4("255.255.255.255"), 1)
-    assert_eq(net_is_valid_ipv4("256.1.1.1"), 0)
-    assert_eq(net_is_valid_ipv4("1.2.3"), 0)
-    assert_eq(net_is_valid_ipv4(""), 0)
-    assert_eq(net_is_valid_ipv4("abc.def.ghi.jkl"), 0)
-}
-test "net_ipv4_to_u32 converts address to integer" {
-    assert_eq(net_ipv4_to_u32("0.0.0.0"), 0)
-    assert_eq(net_ipv4_to_u32("0.0.0.1"), 1)
-    assert_eq(net_ipv4_to_u32("0.0.1.0"), 256)
-    assert_eq(net_ipv4_to_u32("1.0.0.0"), 16777216)
-    assert_eq(net_ipv4_to_u32("192.168.1.1"), 3232235777)
-}
-test "net_u32_to_ipv4 converts integer to address" {
-    assert(net_u32_to_ipv4(0) == "0.0.0.0")
-    assert(net_u32_to_ipv4(1) == "0.0.0.1")
-    assert(net_u32_to_ipv4(256) == "0.0.1.0")
-    assert(net_u32_to_ipv4(3232235777) == "192.168.1.1")
-}
-test "net_is_valid_port checks range" {
-    assert_eq(net_is_valid_port(80), 1)
-    assert_eq(net_is_valid_port(65535), 1)
-    assert_eq(net_is_valid_port(0), 0)
-    assert_eq(net_is_valid_port(65536), 0)
-    assert_eq(net_is_valid_port(0 - 1), 0)
-}
-test "net_is_loopback detects loopback addresses" {
-    assert_eq(net_is_loopback("127.0.0.1"), 1)
-    assert_eq(net_is_loopback("127.255.255.255"), 1)
-    assert_eq(net_is_loopback("128.0.0.1"), 0)
-    assert_eq(net_is_loopback("192.168.1.1"), 0)
-}
-test "net_is_private detects RFC1918 ranges" {
-    assert_eq(net_is_private("10.0.0.1"), 1)
-    assert_eq(net_is_private("10.255.255.255"), 1)
-    assert_eq(net_is_private("172.16.0.1"), 1)
-    assert_eq(net_is_private("192.168.0.1"), 1)
-    assert_eq(net_is_private("8.8.8.8"), 0)
-    assert_eq(net_is_private("172.32.0.1"), 0)
-}
-test "net_url_encode encodes special characters" {
-    assert(net_url_encode("hello") == "hello")
-    assert(net_url_encode("hello world") == "hello%20world")
-    assert(net_url_encode("a.b-c_d~e") == "a.b-c_d~e")
-}
-test "net_url_decode decodes percent-encoded strings" {
-    assert(net_url_decode("hello") == "hello")
-    assert(net_url_decode("hello%20world") == "hello world")
-    assert(net_url_decode("a%26b") == "a&b")
-    assert(net_url_decode("100%25") == "100%")
-}
-test "net_parse_host_port splits host and port" {
-    assert(net_parse_host_port("example.com:8080") == "example.com")
-    assert(net_parse_host_port("localhost:3000") == "localhost")
-    assert(net_parse_host_port("example.com") == "example.com")
-}
-test "net_parse_host_port_num extracts port number" {
-    assert_eq(net_parse_host_port_num("example.com:8080"), 8080)
-    assert_eq(net_parse_host_port_num("localhost:3000"), 3000)
-    assert_eq(net_parse_host_port_num("example.com"), 0)
-    assert_eq(net_parse_host_port_num("host:"), 0)
-}
-test "net_default_port returns standard ports" {
-    assert_eq(net_default_port("http"), 80)
-    assert_eq(net_default_port("https"), 443)
-    assert_eq(net_default_port("ftp"), 21)
-    assert_eq(net_default_port("ssh"), 22)
-    assert_eq(net_default_port("unknown"), 0)
 }

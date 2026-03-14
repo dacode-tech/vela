@@ -95,6 +95,7 @@ filegroup(
         "runtime/debug_shims.ll",
         "runtime/target_helper.ll",
         "runtime/fmt_helpers.ll",
+        "runtime/net_helpers.ll",
     ],
 )
 

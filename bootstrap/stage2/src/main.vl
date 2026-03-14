@@ -52,6 +52,9 @@ fn run_mod(argc: i32) void
 // Linter (from tools/lint/lint_cli.vl — dispatched as subcommand)
 fn run_lint(argc: i32) void
 
+// Network tests (from tools/net_test.vl — dispatched as subcommand)
+fn run_net_test(argc: i64) void
+
 // ============================================================
 // CLI argument parsing
 // ============================================================
@@ -312,11 +315,15 @@ fn main() void {
         run_lint(argc)
         return
     }
+    if first_arg == "net-test" {
+        run_net_test(argc)
+        return
+    }
 
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.9.0 (stage2-s220)")
+        println("velac2 0.10.0 (stage2-s223)")
         return
     }
     if opts.show_help {
