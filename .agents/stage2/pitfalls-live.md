@@ -388,3 +388,26 @@ Entry format:
 - **Affected**: Any file creation via `open()` with O_CREAT flag. `open()` on existing files with O_TRUNC works fine because mode is ignored.
 - **Workaround**: Use LLVM IR helper with explicit `i32` parameter types: `call i32 (ptr, i32, ...) @open(ptr %p, i32 1537, i32 420)`. See `mod_create_file()` in `fmt_helpers.ll`.
 - **Source**: S2.19 vela mod — mod init created files with wrong permissions
+
+## P-LIVE-035: String literal memory is read-only — writes silently fail
+
+- **Severity**: HIGH — Silent data corruption; no crash, just wrong values
+- **Symptom**: `int_to_str` used `var buf = "00000000000000000000"` as a mutable buffer, wrote digits via `*(buf + pos) = 48 + digit`. All writes were silently ignored (no segfault). Function always returned "0".
+- **Root cause**: String literals are placed in read-only `.rodata` section. velac2's `*(ptr + offset) = value` compiles to store instructions, but the OS silently ignores writes to read-only pages (no SIGSEGV on macOS for this pattern).
+- **Workaround**: Use `__vela_page_alloc()` for mutable buffers, or use string concatenation pattern: `digit_char()` lookup + `eng_scat()`.
+- **Source**: S2.20 vela lint — int_to_str always returned "0"
+
+## P-LIVE-036: `{` in string literals triggers interpolation
+
+- **Severity**: MEDIUM — `"{"` produces empty/wrong string
+- **Symptom**: `var out = "{"` is parsed by velac2 as interpolation start `"{...}"`, consuming following code as the interpolation expression. Results in empty string or parse error.
+- **Root cause**: velac2 string interpolation parser activates on any `{` in a non-raw string literal. There is no way to escape `{` within interpolated strings.
+- **Workaround**: Use LLVM IR helper: `fn fmt_lbrace_str() string` returns `"{"`, `fn fmt_rbrace_str() string` returns `"}"`. Defined in `fmt_helpers.ll`.
+- **Source**: S2.20 vela lint — JSON output missing opening brace
+
+## P-LIVE-037: `impl` is a reserved keyword
+
+- **Severity**: LOW — Parse error, easily caught
+- **Symptom**: `const impl = rule_implemented(id)` causes parse error. `impl` is reserved for trait implementations.
+- **Workaround**: Use alternative names: `is_impl`, `is_implemented`, `has_impl`.
+- **Source**: S2.20 vela lint — rules.vl variable naming

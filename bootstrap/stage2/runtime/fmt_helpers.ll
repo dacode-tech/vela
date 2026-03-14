@@ -5,6 +5,8 @@
 
 @.newline_str = private constant [2 x i8] c"\0A\00"
 @.dquote_str = private constant [2 x i8] c"\22\00"
+@.lbrace_str = private constant [2 x i8] c"\7B\00"
+@.rbrace_str = private constant [2 x i8] c"\7D\00"
 
 define i64 @fmt_newline_str() {
   ret i64 ptrtoint (ptr @.newline_str to i64)
@@ -12,6 +14,14 @@ define i64 @fmt_newline_str() {
 
 define i64 @fmt_dquote_str() {
   ret i64 ptrtoint (ptr @.dquote_str to i64)
+}
+
+define i64 @fmt_lbrace_str() {
+  ret i64 ptrtoint (ptr @.lbrace_str to i64)
+}
+
+define i64 @fmt_rbrace_str() {
+  ret i64 ptrtoint (ptr @.rbrace_str to i64)
 }
 
 ; Create a file with O_WRONLY|O_CREAT|O_TRUNC and mode 0644.
