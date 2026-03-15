@@ -418,3 +418,12 @@ Entry format:
 - **Symptom**: `url.slice(a, b).len()` compiles to `call i64 @List.len(...)` instead of `call i64 @len(...)`. The compiler loses type info for return values of method calls.
 - **Workaround**: Don't call `.len()` on the result of `.slice()` or other method calls. Either: (1) inline the computation, (2) assign to a variable first and use `len(variable)`, or (3) parse the data inline without `.len()`.
 - **Source**: S2.23 net.vl — `net_url_port` returned default port because `port_str.len()` was 0
+
+## P-LIVE-039: Adding fields to large cross-module structs causes ABI corruption
+
+- **Severity**: CRITICAL — Bus error / segfault in unrelated code
+- **Symptom**: Adding `use_typed_abi: bool` to `CodegenCtx` struct (already 20+ fields) causes bus error during type checking of `impl Clone for Point` — a completely unrelated operation. The crash is in `strlen` with a garbage address, indicating i64/pointer type confusion.
+- **Root cause**: velac1's i64 ABI corrupts field offsets when large cross-module structs gain fields. The field index calculation in `__field_get_*`/`__field_set_*` is fragile — adding a field at the END shifts internal layout in ways that break existing field accesses when the struct crosses module boundaries.
+- **Workaround**: Use global LLVM IR variables instead of struct fields. Created `runtime/abi_flags.ll` with `@.abi_use_typed` global and accessor functions `abi_set_typed()`/`abi_is_typed()`. Small local structs (like CliOptions in main.vl) are safe for field additions.
+- **Key distinction**: Cross-module structs (CodegenCtx, used in codegen.vl, decl.vl, expr.vl, stmt.vl) = UNSAFE for field addition. Local structs (CliOptions, used only in main.vl) = SAFE.
+- **Source**: S2.24 Phase A — attempting to thread `--typed-abi` flag through CodegenCtx

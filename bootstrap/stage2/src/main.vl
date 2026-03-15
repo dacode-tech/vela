@@ -55,6 +55,9 @@ fn run_lint(argc: i32) void
 // Network tests (from tools/net_test.vl — dispatched as subcommand)
 fn run_net_test(argc: i64) void
 
+// ABI mode flags (from runtime/abi_flags.ll — global, no struct field needed)
+fn abi_set_typed(val: u64) void
+
 // ============================================================
 // CLI argument parsing
 // ============================================================
@@ -72,6 +75,7 @@ struct CliOptions {
     check_only: bool
     dump_hir: bool
     dump_mir: bool
+    typed_abi: bool
 }
 
 fn make_arg_string(i: i32) string {
@@ -94,6 +98,7 @@ fn parse_cli(argc: i32) CliOptions {
         check_only: false,
         dump_hir: false,
         dump_mir: false,
+        typed_abi: false,
     }
 
     var i: i32 = 1
@@ -158,6 +163,11 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--typed-abi" {
+            opts.typed_abi = true
+            i = i + 1
+            continue
+        }
         if arg == "--test-filter" {
             i = i + 1
             if i >= argc {
@@ -209,6 +219,7 @@ fn print_usage() void {
     eprintln("  --test-filter <s> Only run tests whose name contains <s>")
     eprintln("  --dump-hir       Dump HIR declarations (with --emit hir or standalone)")
     eprintln("  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)")
+    eprintln("  --typed-abi      [experimental] Use typed LLVM IR (no effect yet)")
     eprintln("  --check          Type-check only (no codegen)")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
@@ -586,6 +597,9 @@ fn main() void {
     if opts.test_mode {
         ctx.test_mode = true
         ctx.test_filter = opts.test_filter
+    }
+    if opts.typed_abi {
+        abi_set_typed(1)
     }
     register_all_enum_types(&mut ctx)
     codegen_decls(&mut ctx, &decls)

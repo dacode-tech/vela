@@ -1,0 +1,118 @@
+# BuildBarn Remote Build Execution for Vela
+# ==========================================
+# Provides Bazel remote execution with resource-limited workers.
+# Workers run in Docker containers with memory/CPU caps — prevents
+# runaway allocations from crashing the host.
+#
+# Usage:
+#   docker compose -f docker/docker-compose.yml up -d
+#   bazel test --config=remote //bootstrap/...
+#   docker compose -f docker/docker-compose.yml down
+#
+# Architecture:
+#   Client (bazel) ──gRPC──→ Scheduler ──→ Worker(s)
+#                                              │
+#                            Storage (CAS) ←───┘
+
+services:
+  # BuildBarn Scheduler — routes build actions to workers
+  bb-scheduler:
+    image: ghcr.io/buildbarn/bb-scheduler:20250101T000000Z-amd64
+    platform: linux/amd64
+    ports:
+      - "8980:8980"   # gRPC (Bazel remote executor)
+      - "8981:80"     # HTTP dashboard
+    volumes:
+      - ./buildbarn/scheduler.jsonnet:/config/scheduler.jsonnet:ro
+    command: ["/bb-scheduler", "-configuration", "/config/scheduler.jsonnet"]
+    depends_on:
+      - bb-storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1"
+
+  # BuildBarn Storage — Content-Addressable Storage + Action Cache
+  bb-storage:
+    image: ghcr.io/buildbarn/bb-storage:20250101T000000Z-amd64
+    platform: linux/amd64
+    ports:
+      - "8982:8982"   # gRPC (internal)
+    volumes:
+      - ./buildbarn/storage.jsonnet:/config/storage.jsonnet:ro
+      - bb-cas:/storage/cas
+      - bb-ac:/storage/ac
+    command: ["/bb-storage", "-configuration", "/config/storage.jsonnet"]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "1"
+
+  # BuildBarn Worker — manages build directories and delegates to runners.
+  # Uses official bb-worker image (contains the worker binary).
+  bb-worker:
+    image: ghcr.io/buildbarn/bb-worker:20250101T000000Z-amd64
+    platform: linux/amd64
+    volumes:
+      - ./buildbarn/worker.jsonnet:/config/worker.jsonnet:ro
+      - bb-worker-build:/worker/build
+      - bb-worker-cache:/worker/cache
+    command: ["/bb-worker", "-configuration", "/config/worker.jsonnet"]
+    depends_on:
+      - bb-scheduler
+      - bb-storage
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "2"
+
+  # Build runner — executes actual build actions with LLVM, Go, Bazel tools.
+  # Resource-limited to prevent runaway allocations from crashing host.
+  bb-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vela-builder:latest
+    platform: linux/amd64
+    volumes:
+      - bb-worker-build:/worker/build
+      - bb-worker-cache:/worker/cache
+    entrypoint: ["sleep", "infinity"]
+    depends_on:
+      - bb-worker
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # CRITICAL: Memory cap prevents runaway allocations from crashing host
+          memory: 8g
+          cpus: "8"
+    ulimits:
+      # Per-process virtual memory: 12GB (allows LLC+linking headroom)
+      as:
+        soft: 12582912000
+        hard: 12582912000
+      # Max user processes
+      nproc:
+        soft: 256
+        hard: 512
+      # Open files (Bazel needs many)
+      nofile:
+        soft: 4096
+        hard: 8192
+
+volumes:
+  bb-cas:
+    driver: local
+  bb-ac:
+    driver: local
+  bb-worker-build:
+    driver: local
+  bb-worker-cache:
+    driver: local

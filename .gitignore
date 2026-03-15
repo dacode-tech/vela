@@ -15,3 +15,6 @@ bazel-bin
 bazel-out
 bazel-testlogs
 bazel-vela
+
+# Docker BuildBarn volumes (local state, not committed)
+docker/buildbarn/data/

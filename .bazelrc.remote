@@ -1,0 +1,30 @@
+# Remote execution configuration for BuildBarn
+# Usage: bazel test --config=remote //bootstrap/...
+#
+# Requires BuildBarn stack running:
+#   docker compose -f docker/docker-compose.yml up -d
+
+# Remote execution endpoint
+build:remote --remote_executor=grpc://localhost:8980
+
+# Remote caching (BuildBarn storage)
+build:remote --remote_cache=grpc://localhost:8982
+
+# Platform for remote execution (Linux x86_64)
+build:remote --extra_execution_platforms=//docker:linux_x86_64
+build:remote --host_platform=//docker:linux_x86_64
+
+# Spawn strategy: prefer remote, fall back to local
+build:remote --spawn_strategy=remote,local
+
+# Accept remote outputs
+build:remote --remote_download_outputs=all
+
+# Increase timeout for remote actions (network overhead)
+build:remote --remote_timeout=300s
+
+# Don't use disk cache when running remotely (avoid stale entries)
+build:remote --disk_cache=
+
+# Resource limits still apply inside workers
+build:remote --jobs=8

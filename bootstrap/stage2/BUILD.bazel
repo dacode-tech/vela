@@ -96,6 +96,7 @@ filegroup(
         "runtime/target_helper.ll",
         "runtime/fmt_helpers.ll",
         "runtime/net_helpers.ll",
+        "runtime/abi_flags.ll",
     ],
 )
 

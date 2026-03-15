@@ -18,6 +18,9 @@ fn codegen_test_harness(ctx: &mut CodegenCtx) void
 fn target_setup(triple: string, opt_level: u64) u64
 fn target_apply_to_module(module: u64, triple: string, tm: u64) void
 
+// -- ABI flag (from runtime/abi_flags.ll — global, avoids struct field corruption) --
+fn abi_is_typed() u64
+
 // -- From llvm_api.vl (target machine disposal) --
 fn dispose_target_machine(tm: u64) void
 

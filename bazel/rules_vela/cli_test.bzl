@@ -104,6 +104,12 @@ check_err "--target missing arg rejected" $VELAC2 --target
 # --emit without arg → clean error
 check_err "--emit missing arg rejected" $VELAC2 --emit
 
+# --typed-abi flag accepted and produces valid IR
+check_ok "--typed-abi" "ModuleID" $VELAC2 --typed-abi "$TMPDIR/cli_test.vl"
+
+# --typed-abi with --help shows flag in usage
+check_ok "--typed-abi in help" "typed-abi" $VELAC2 --help
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

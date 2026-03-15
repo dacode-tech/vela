@@ -41,3 +41,6 @@ build --jobs=HOST_CPUS*.75
 
 # Try to import user-specific .bazelrc
 try-import %workspace%/.bazelrc.user
+
+# Remote execution config (BuildBarn)
+try-import %workspace%/.bazelrc.remote
