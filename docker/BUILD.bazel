@@ -1,11 +1,23 @@
 # Docker build infrastructure for Vela compiler
 # BuildBarn remote execution and Docker-based builds
+#
+# Platform model (three distinct roles):
+#   1. EXECUTION platform — where velac2 runs (BuildBarn worker arch)
+#   2. TARGET platform    — what velac2 produces code for (--target triple)
+#   3. TEST platform      — where compiled binaries execute (must match target)
+#
+# A single execution platform can cross-compile for ALL targets.
+# Tests that run binaries require execution == target, or QEMU emulation.
 
 package(default_visibility = ["//visibility:public"])
 
-# Platform definition for remote execution on Linux x86_64
+# ============================================================
+# Execution platforms — where the compiler RUNS
+# These define the BuildBarn worker pool architecture.
+# ============================================================
+
 platform(
-    name = "linux_x86_64",
+    name = "exec_linux_x86_64",
     constraint_values = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
@@ -16,15 +28,59 @@ platform(
     },
 )
 
-# Platform for Linux ARM64 (future)
 platform(
-    name = "linux_arm64",
+    name = "exec_linux_arm64",
     constraint_values = [
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
     ],
     exec_properties = {
         "OSFamily": "Linux",
-        "container-image": "docker://vela-builder:latest",
+        "container-image": "docker://vela-builder:arm64",
     },
 )
+
+platform(
+    name = "exec_macos_arm64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+# ============================================================
+# Target platforms — what the compiler PRODUCES code for
+# Used with velac2 --target <triple> for cross-compilation.
+# No exec_properties needed — these describe output, not workers.
+# ============================================================
+
+platform(
+    name = "target_linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+platform(
+    name = "target_linux_arm64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+platform(
+    name = "target_wasm32",
+    constraint_values = [
+        "@platforms//os:none",
+        "@platforms//cpu:wasm32",
+    ],
+)
+
+# Bare-metal / embedded targets (no OS constraint)
+# These will use velac2 --target with appropriate triples:
+#   avr-unknown-none       (8-bit AVR)
+#   riscv32-unknown-none   (32-bit RISC-V)
+#   armv7em-none-eabi      (Cortex-M4/M7)
+#   aarch64-none-elf       (bare-metal ARM64)
