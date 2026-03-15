@@ -268,9 +268,11 @@ Phase B: Pipeline Activation
        HIR errors halt compilation. --hir flag to enable, --no-hir to disable.
        Default OFF until typed ABI becomes production default.
        Known limitation: HIR lowerer crashes on interleaved const/call patterns.
-  B.2  MIR in production compilation path (b2-mir-wire, b2-mir-tests) ⚠️ DOCKER
+  B.2  MIR in production compilation path (b2-mir-wire, b2-mir-tests) ✅
        Parse → AST → HIR → MIR(CFG analyze) → Codegen(AST)
-       MIR allocates per-function. --no-mir flag for debugging.
+       --mir flag enables MIR (auto-enables HIR). Dynamic phase numbering [1/4→4/4].
+       MIR iterates HIR Lowerer decls, builds MIR + CFG per function.
+       Reports fn count, blocks, loops. Test: t395_mir_production.
   B.3  Activate analysis passes (warnings, not errors initially) ⚠️ DOCKER
        B.3a Borrow checking (--warn-borrow, default on)
        B.3b Escape analysis (--warn-escape, default on)

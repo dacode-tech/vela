@@ -77,6 +77,7 @@ struct CliOptions {
     dump_mir: bool
     typed_abi: bool
     enable_hir: bool
+    enable_mir: bool
     no_mir: bool
 }
 
@@ -102,6 +103,7 @@ fn parse_cli(argc: i32) CliOptions {
         dump_mir: false,
         typed_abi: false,
         enable_hir: false,
+        enable_mir: false,
         no_mir: false,
     }
 
@@ -184,6 +186,13 @@ fn parse_cli(argc: i32) CliOptions {
         }
         if arg == "--no-mir" {
             opts.no_mir = true
+            opts.enable_mir = false
+            i = i + 1
+            continue
+        }
+        if arg == "--mir" {
+            opts.enable_mir = true
+            opts.enable_hir = true
             i = i + 1
             continue
         }
@@ -242,7 +251,8 @@ fn print_usage() void {
     eprintln("  --check          Type-check only (no codegen)")
     eprintln("  --hir            Enable HIR validation pass before codegen")
     eprintln("  --no-hir         Disable HIR validation (default until typed ABI)")
-    eprintln("  --no-mir         Skip MIR analysis pass")
+    eprintln("  --mir            Enable MIR analysis pass (implies --hir)")
+    eprintln("  --no-mir         Disable MIR analysis (default until typed ABI)")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
 }
@@ -401,12 +411,17 @@ fn main() void {
     const path = opts.input_path
     const source = read_file(opts.input_cstr, path)
 
-    // Phase 1: Parse
+    // Phase 1: Parse — compute total phases for progress display
+    var parse_total: i64 = 2
     if opts.enable_hir {
-        eprintln("velac2: [1/3] parsing...")
-    } else {
-        eprintln("velac2: [1/2] parsing...")
+        parse_total = 3
     }
+    if opts.enable_mir {
+        parse_total = 4
+    }
+    eprint("velac2: [1/")
+    eprint(__vela_i64_to_string(parse_total))
+    eprintln("] parsing...")
     var parser = Parser.new(source, path)
     var decls = List<Decl>.new()
     parser.parse_file(path, &mut decls)
@@ -597,11 +612,9 @@ fn main() void {
     // Phase 2: Type check (when --check is passed)
     // --check is an early-return path: parse → check → exit (no codegen)
     if opts.check_only {
-        if opts.enable_hir {
-            eprintln("velac2: [2/3] type checking...")
-        } else {
-            eprintln("velac2: [2/2] type checking...")
-        }
+        eprint("velac2: [2/")
+        eprint(__vela_i64_to_string(parse_total))
+        eprintln("] type checking...")
         const file = File{ filename: path, decls: decls }
         var chk = Checker.new()
         Checker.check(&mut chk, &file)
@@ -621,12 +634,28 @@ fn main() void {
         return
     }
 
-    // Phase 2: HIR validation pass (opt-in via --hir)
+    // Compute total phases for progress display
+    // Default: [1/2] parse, [2/2] codegen
+    // --hir:   [1/3] parse, [2/3] HIR, [3/3] codegen
+    // --mir:   [1/4] parse, [2/4] HIR, [3/4] MIR, [4/4] codegen
+    // Note: --mir auto-sets enable_hir=true. Don't combine --hir --mir
+    // (double-writing struct fields triggers i64 ABI corruption).
+    var total_phases: i64 = 2
+    if opts.enable_hir {
+        total_phases = 3
+    }
+    if opts.enable_mir {
+        total_phases = 4
+    }
+
+    // Phase 2: HIR validation pass (opt-in via --hir or --mir)
     // Currently off by default because the HIR lowerer (compiled by velac1
     // with i64 ABI) crashes on complex source files due to P-LIVE ABI bugs.
     // Will become default when typed ABI is the production default.
     if opts.enable_hir {
-        eprintln("velac2: [2/3] validating HIR...")
+        eprint("velac2: [2/")
+        eprint(__vela_i64_to_string(total_phases))
+        eprintln("] validating HIR...")
         const hir_file = File{ filename: path, decls: decls }
         var lowerer = Lowerer.new()
         lowerer.lower_file(&hir_file)
@@ -642,14 +671,53 @@ fn main() void {
             __libc_exit(1)
         }
         eprintln("velac2: HIR validation passed")
+
+        // Phase 3: MIR analysis pass (opt-in via --mir, requires --hir)
+        // Builds MIR for each function, runs CFG analysis.
+        // MIR allocates per-function — use Docker with memory limits for large files.
+        if opts.enable_mir {
+            eprint("velac2: [3/")
+            eprint(__vela_i64_to_string(total_phases))
+            eprintln("] analyzing MIR...")
+            var mir_fn_count: i64 = 0
+            var mir_total_blocks: i64 = 0
+            var mir_total_stmts: i64 = 0
+            var mir_total_loops: i64 = 0
+            const n_decls = lowerer.get_decl_count()
+            var di: i64 = 0
+            for di < n_decls {
+                const d = lowerer.get_decl(di)
+                match d {
+                    HirDecl.Fn(f) => {
+                        mir_build_and_cfg(&f)
+                        mir_fn_count = mir_fn_count + 1
+                        mir_total_blocks = mir_total_blocks + mir_result_blocks()
+                        mir_total_stmts = mir_total_stmts + mir_result_stmts()
+                        mir_total_loops = mir_total_loops + cfg_result_loops()
+                    }
+                    HirDecl.Struct(s) => {}
+                    HirDecl.Enum(e) => {}
+                    HirDecl.Impl(im) => {}
+                    HirDecl.Trait(t) => {}
+                }
+                di = di + 1
+            }
+            eprint("velac2: MIR analysis passed (")
+            eprint(__vela_i64_to_string(mir_fn_count))
+            eprint(" fns, ")
+            eprint(__vela_i64_to_string(mir_total_blocks))
+            eprint(" blocks, ")
+            eprint(__vela_i64_to_string(mir_total_loops))
+            eprintln(" loops)")
+        }
     }
 
-    // Phase 3: Emit LLVM IR via API
-    if opts.enable_hir {
-        eprintln("velac2: [3/3] generating IR...")
-    } else {
-        eprintln("velac2: [2/2] generating IR...")
-    }
+    // Final phase: Emit LLVM IR via API
+    eprint("velac2: [")
+    eprint(__vela_i64_to_string(total_phases))
+    eprint("/")
+    eprint(__vela_i64_to_string(total_phases))
+    eprintln("] generating IR...")
     const file = File{ filename: path, decls: decls }
     var ctx = CodegenCtx.new(path, triple)
     if opts.test_mode {

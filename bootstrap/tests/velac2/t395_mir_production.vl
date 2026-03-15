@@ -1,0 +1,28 @@
+// t395_mir_production.vl — Verify MIR analysis runs in production path
+// Compiled with --mir flag (implies --hir); IR output must still be valid.
+// Uses patterns known to work with HIR+MIR under i64 ABI.
+// Includes a loop to exercise MIR CFG analysis.
+
+fn fib(n: i64) i64 {
+    if n <= 1 {
+        return n
+    }
+    fib(n - 1) + fib(n - 2)
+}
+
+fn count_up(max: i64) i64 {
+    var sum: i64 = 0
+    var i: i64 = 0
+    for i < max {
+        sum = sum + i
+        i = i + 1
+    }
+    sum
+}
+
+fn main() void {
+    const a = fib(10)
+    const b = count_up(100)
+    println(a)
+    println(b)
+}

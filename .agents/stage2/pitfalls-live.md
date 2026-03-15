@@ -444,3 +444,10 @@ Entry format:
 - **Root cause**: velac1 ABI memory layout instability — the CFG analysis code reads memory that is sporadically corrupted. Not tied to any specific code change.
 - **Workaround**: Retry flaky test. Mark as known-flaky in CI. Will be resolved by typed ABI (Phase A).
 - **Source**: S2.24 — observed during Phase A.2 testing
+
+### P-LIVE-040: Double-writing struct bool fields causes i64 ABI corruption
+- **Severity**: HIGH — Deterministic crash (75%+ failure rate)
+- **Symptom**: `velac2 --hir --mir` crashes with Bus error at ~75% rate, but `velac2 --mir` alone is stable (20/20). The flags produce identical final state.
+- **Root cause**: Writing the same CliOptions bool field (`enable_hir`) from two separate code paths (once by `--hir` handler, once by `--mir`'s auto-enable) corrupts adjacent struct fields under i64 ABI. The i64-width store clobbers neighboring fields.
+- **Workaround**: Don't combine flags that write the same field. Use `--mir` alone (it implies `--hir`). Introducing intermediate local variables (`run_hir`) also shifts stack layout and degrades stability.
+- **Source**: S2.24 Phase B.2 — discovered during dual-model review flag-ordering investigation
