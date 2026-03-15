@@ -940,11 +940,17 @@ vela_ir_test(
     compiler_flags = ["--typed-abi"],
     expect_patterns = [
         "call i64 @byte_at(ptr",
-        "call i64 @slice(ptr",
+        "call ptr @slice(ptr",
         "call i64 @len(ptr",
+        "declare i64 @byte_at(ptr, i64)",
+        "declare ptr @slice(ptr, i64, i64)",
+        "declare i64 @len(ptr)",
     ],
     reject_patterns = [
         "inttoptr",
         "ptrtoint",
+        "declare i64 @byte_at(i64",
+        "declare i64 @slice(i64",
+        "declare i64 @len(i64",
     ],
 )

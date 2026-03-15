@@ -21,7 +21,13 @@ fn main() void {
 }
 
 // EXPECT-PATTERN: call i64 @byte_at(ptr
-// EXPECT-PATTERN: call i64 @slice(ptr
+// EXPECT-PATTERN: call ptr @slice(ptr
 // EXPECT-PATTERN: call i64 @len(ptr
+// EXPECT-PATTERN: declare i64 @byte_at(ptr, i64)
+// EXPECT-PATTERN: declare ptr @slice(ptr, i64, i64)
+// EXPECT-PATTERN: declare i64 @len(ptr)
 // REJECT-PATTERN: inttoptr
 // REJECT-PATTERN: ptrtoint
+// REJECT-PATTERN: declare i64 @byte_at(i64
+// REJECT-PATTERN: declare i64 @slice(i64
+// REJECT-PATTERN: declare i64 @len(i64

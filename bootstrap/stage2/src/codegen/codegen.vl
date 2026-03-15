@@ -779,6 +779,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     }
     // Pass 1b: pre-register typed function types for forward references (typed ABI only).
     pre_register_fn_types(&mut ctx, &decls)
+    // Pass 1c: pre-register typed signatures for runtime functions (A.7).
+    register_runtime_typed_fns(&mut ctx)
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
@@ -802,6 +804,8 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     }
     // Pass 1b: pre-register typed function types for forward references (typed ABI only).
     pre_register_fn_types(ctx, decls)
+    // Pass 1c: pre-register typed signatures for runtime functions (A.7).
+    register_runtime_typed_fns(ctx)
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
