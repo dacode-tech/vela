@@ -1,0 +1,132 @@
+// codegen/typed_abi.vl — Type conversion helpers for typed ABI
+//
+// When --typed-abi is active, function signatures use proper LLVM types
+// (i32, ptr, void, etc.) instead of all-i64. The function body still
+// operates on i64 internally. These helpers convert between the typed
+// boundary (function signature) and the i64 internal representation.
+//
+// Activation: abi_is_typed() returns 1 when --typed-abi flag is set.
+
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildBitCast(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+
+fn abi_is_typed() u64
+
+// Convert a typed param value (from function signature) to i64 for internal use.
+// Called at function entry for each parameter when abi_is_typed().
+pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
+    // Pointer types: ptrtoint
+    if type_name == "string" {
+        return LLVMBuildPtrToInt(builder, val, ty_i64, "p.i64")
+    }
+    // Bool: zero-extend (always unsigned)
+    if type_name == "bool" or type_name == "i1" {
+        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+    }
+    // Signed narrow ints: sign-extend to preserve negative values
+    if type_name == "i8" {
+        return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
+    }
+    if type_name == "i16" {
+        return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
+    }
+    if type_name == "i32" {
+        return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
+    }
+    // Unsigned narrow ints: zero-extend
+    if type_name == "u8" or type_name == "byte" {
+        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+    }
+    if type_name == "u16" {
+        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+    }
+    if type_name == "u32" {
+        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+    }
+    // f64: bitcast to i64 (same size, different interpretation)
+    if type_name == "f64" {
+        return LLVMBuildBitCast(builder, val, ty_i64, "p.i64")
+    }
+    // Reference types, structs, enums, collections: ptrtoint
+    if is_ptr_type(type_name) {
+        return LLVMBuildPtrToInt(builder, val, ty_i64, "p.i64")
+    }
+    // i64, u64, usize: no conversion needed
+    return val
+}
+
+// Convert an i64 internal value to the typed return type.
+// Called at function exit (return statement) when abi_is_typed().
+pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64 {
+    // Pointer types: inttoptr
+    if type_name == "string" {
+        return LLVMBuildIntToPtr(builder, val, ty_ptr, "r.ptr")
+    }
+    // Small integer types: truncate from i64
+    if type_name == "bool" or type_name == "i1" {
+        return LLVMBuildTrunc(builder, val, ty_i1, "r.i1")
+    }
+    if type_name == "i8" or type_name == "u8" or type_name == "byte" {
+        return LLVMBuildTrunc(builder, val, ty_i8, "r.i8")
+    }
+    if type_name == "i16" or type_name == "u16" {
+        return LLVMBuildTrunc(builder, val, ty_i16, "r.i16")
+    }
+    if type_name == "i32" or type_name == "u32" {
+        return LLVMBuildTrunc(builder, val, ty_i32, "r.i32")
+    }
+    // f64: bitcast from i64
+    if type_name == "f64" {
+        return LLVMBuildBitCast(builder, val, ty_f64, "r.f64")
+    }
+    // Reference types, structs, enums, collections: inttoptr
+    if is_ptr_type(type_name) {
+        return LLVMBuildIntToPtr(builder, val, ty_ptr, "r.ptr")
+    }
+    // i64, u64, usize: no conversion needed
+    return val
+}
+
+// Convert a typed call result to i64 for internal use.
+// Called after each function call when abi_is_typed().
+pub fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
+    // void: return constant 0 (code that "uses" void result gets 0)
+    if type_name == "void" or type_name == "" {
+        return LLVMConstInt(ty_i64, 0, 0)
+    }
+    // Same logic as typed_param_to_i64 (typed → i64)
+    return typed_param_to_i64(builder, val, type_name, ty_i64, ty_ptr)
+}
+
+// Convert an i64 internal value to a typed argument for a function call.
+// Same conversion as i64_to_typed_ret: trunc for small ints, inttoptr for ptrs.
+pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64 {
+    return i64_to_typed_ret(builder, val, type_name, ty_i1, ty_i8, ty_i16, ty_i32, ty_f64, ty_ptr)
+}
+
+// Check if a Vela type name maps to ptr in LLVM.
+fn is_ptr_type(name: string) bool {
+    if name == "string" { return true }
+    if name == "Option" { return true }
+    if name == "Result" { return true }
+    if name == "List" { return true }
+    if name == "Map" { return true }
+    // References (&T, &mut T) are pointers
+    if strlen(name) > 0 {
+        if byte_at(name, 0) == 38 { return true }
+    }
+    // Any type starting with uppercase is likely a struct → ptr
+    if strlen(name) > 0 {
+        const first = byte_at(name, 0)
+        if first >= 65 and first <= 90 { return true }
+    }
+    return false
+}
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64

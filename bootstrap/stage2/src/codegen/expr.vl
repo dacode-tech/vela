@@ -77,6 +77,14 @@ fn LLVMBuildRet(b: u64, val: u64) u64
 fn LLVMGetParam(fn_val: u64, index: u64) u64
 fn LLVMSetLinkage(val: u64, linkage: u64) void
 
+// Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
+fn abi_is_typed() u64
+fn abi_set_fn_ret(name: string) void
+fn abi_get_fn_ret() string
+fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
+fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
+fn digit_str(n: u64) string
+
 // Closure naming counter
 var closure_counter: u64 = 0
 
@@ -182,6 +190,13 @@ fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
     const save_bb = LLVMGetInsertBlock(ctx.builder)
     ctx.current_fn = fn_val
 
+    // Save and clear the typed ABI return type global to prevent stale values
+    var save_ret_name = ""
+    if abi_is_typed() != 0 {
+        save_ret_name = abi_get_fn_ret()
+        abi_set_fn_ret("")
+    }
+
     // Create entry block
     const entry = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
     LLVMPositionBuilderAtEnd(ctx.builder, entry)
@@ -219,6 +234,10 @@ fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
     ctx.current_fn = save_fn
     if save_bb != 0 {
         LLVMPositionBuilderAtEnd(ctx.builder, save_bb)
+    }
+    // Restore the typed ABI return type global
+    if abi_is_typed() != 0 {
+        abi_set_fn_ret(save_ret_name)
     }
 
     // Return function value directly — for const bindings this is stored
@@ -843,7 +862,40 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         arg_vals.push(arg_val)
     }
 
-    // Create matching function type (all i64 params, i64 return)
+    // When typed ABI is active, try registered typed fn type
+    if abi_is_typed() != 0 {
+        var callee_name = ""
+        match e.func {
+            Expr.Ident(id) => {
+                callee_name = IdentExpr.__field_get_name(id)
+            }
+            _ => {}
+        }
+        if callee_name != "" {
+            const typed_fn_ty = ctx.lookup_fn_type(callee_name)
+            if typed_fn_ty != 0 {
+                // Convert i64 args to typed params using registered param types
+                var typed_args = List<u64>.new()
+                for ti in 0..arg_count {
+                    const pkey = vela_str_concat3(callee_name, "$p", digit_str(ti))
+                    const ptype = ctx.lookup_fn_ret_type(pkey)
+                    if ptype != "" and ptype != "i64" and ptype != "u64" {
+                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                    } else {
+                        typed_args.push(arg_vals[ti])
+                    }
+                }
+                const raw = vela_build_call(ctx.builder, typed_fn_ty, callee, typed_args, "call")
+                const ret_type = ctx.lookup_fn_ret_type(callee_name)
+                if ret_type == "" {
+                    return raw
+                }
+                return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+            }
+        }
+    }
+
+    // Fallback: all-i64 function type
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
 
     // Use shim for all calls (P-LIVE-014: velac1 can't construct C arrays)

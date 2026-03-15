@@ -46,6 +46,16 @@ fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string
 // Typed ABI shims (s217-fn-sigs)
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 
+// Typed ABI conversion helpers (from typed_abi.vl)
+fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
+fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
+fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
+
+// ABI flag (from runtime/abi_flags.ll)
+fn abi_is_typed() u64
+fn abi_set_fn_ret(name: string) void
+fn abi_get_fn_ret() string
+
 // Debug info shims (link-time from debug_shims.ll)
 fn vela_di_create_function(builder: u64, scope: u64, name: string, file: u64, line: u64) u64
 fn vela_di_set_subprogram(func: u64, sp: u64) u64
@@ -111,18 +121,9 @@ fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
 // ============================================================
 
 fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
-    // Stage2 ABI: everything is i64 (matching velac1). Typed ABI replaces this in s217-expr-stmt.
-    const ret_ty = ctx.ty_i64
-
     // Build parameter type array
     const params = d.params
     const param_count = List.len(params)
-
-    // Create function type (i64 ABI for actual definition)
-    var fn_ty = LLVMFunctionType(ret_ty, 0, 0, 0)
-    if param_count > 0 {
-        fn_ty = make_fn_type_all_i64(ctx, ret_ty, param_count)
-    }
 
     // Mangle method name: Type.method when inside an impl block
     var fn_name = d.name
@@ -141,10 +142,23 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         ctx.register_fn_ret_type(fn_name, fn_ret)
     }
 
-    // Build and register typed function type (s217-fn-sigs).
-    // Not yet used for the actual definition — call sites also need updating first.
-    // This registry enables s217-expr-stmt to switch both definitions and calls together.
+    // Build and register typed function type for the registry.
     build_and_register_typed_fn_type(ctx, fn_name, d)
+
+    // Choose function type based on ABI mode
+    var fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    var use_typed = false
+    if abi_is_typed() != 0 {
+        const typed_fn_ty = ctx.lookup_fn_type(fn_name)
+        if typed_fn_ty != 0 {
+            fn_ty = typed_fn_ty
+            use_typed = true
+        } else if param_count > 0 {
+            fn_ty = make_fn_type_all_i64(ctx, ctx.ty_i64, param_count)
+        }
+    } else if param_count > 0 {
+        fn_ty = make_fn_type_all_i64(ctx, ctx.ty_i64, param_count)
+    }
 
     // Check if function already exists (forward declaration)
     const existing = LLVMGetNamedFunction(ctx.module, fn_name)
@@ -169,7 +183,6 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // Create debug scope (DISubprogram) for this function
     const prev_di_scope = ctx.di_scope
     if ctx.enable_debug {
-        // Line=0 placeholder; proper source line tracking in s27-line-info
         const di_sp = vela_di_create_function(ctx.di_builder, ctx.di_file, fn_name, ctx.di_file, 0)
         vela_di_set_subprogram(fn_val, di_sp)
         ctx.di_scope = di_sp
@@ -179,6 +192,18 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     const prev_fn = ctx.current_fn
     ctx.current_fn = fn_val
 
+    // Always set the current function's return type in the global for stmt.vl.
+    // This prevents stale values from a parent function leaking into closures
+    // or functions where lookup_fn_type returned 0 (fell back to i64).
+    if abi_is_typed() != 0 {
+        if use_typed and fn_ret != "" and fn_ret != "void" {
+            abi_set_fn_ret(fn_ret)
+        } else {
+            // i64 fallback or void: clear to prevent stale type conversions
+            abi_set_fn_ret("")
+        }
+    }
+
     // Create entry block
     const entry = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
     LLVMPositionBuilderAtEnd(ctx.builder, entry)
@@ -187,14 +212,20 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     ctx.push_scope()
     ctx.clear_defers()
 
-    // Register parameters as symbols with type tracking
-    // Promote params to allocas so assignment works
+    // Register parameters as symbols with type tracking.
+    // When typed ABI is active, params arrive as typed values (i32, ptr, etc.)
+    // and must be converted to i64 for internal use.
     for i in 0..param_count {
         const param_val = LLVMGetParam(fn_val, i)
         const param_name = Param.__field_get_name(params[i])
         const param_type_name = resolve_param_type_name(Param.__field_get_type_expr(params[i]))
         const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, param_name)
-        LLVMBuildStore(ctx.builder, param_val, alloca)
+        if use_typed {
+            const as_i64 = typed_param_to_i64(ctx.builder, param_val, param_type_name, ctx.ty_i64, ctx.ty_ptr)
+            LLVMBuildStore(ctx.builder, as_i64, alloca)
+        } else {
+            LLVMBuildStore(ctx.builder, param_val, alloca)
+        }
         ctx.define_sym_typed(param_name, alloca, true, param_type_name)
     }
 
@@ -204,10 +235,20 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // If block didn't terminate, add default return
     if not block_has_terminator(ctx) {
-        // Everything-is-i64 ABI: always return i64 0 as default
-        const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-        emit_defer_cleanup(ctx, zero)
-        LLVMBuildRet(ctx.builder, zero)
+        if use_typed and (fn_ret == "" or fn_ret == "void") {
+            // Void function with typed ABI: ret void
+            emit_defer_cleanup(ctx, 0)
+            LLVMBuildRetVoid(ctx.builder)
+        } else {
+            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            emit_defer_cleanup(ctx, zero)
+            if use_typed and fn_ret != "" {
+                const typed_ret = i64_to_typed_ret(ctx.builder, zero, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                LLVMBuildRet(ctx.builder, typed_ret)
+            } else {
+                LLVMBuildRet(ctx.builder, zero)
+            }
+        }
     }
 
     // Pop scope
@@ -288,6 +329,73 @@ fn build_and_register_typed_fn_type(ctx: &mut CodegenCtx, fn_name: string, d: &F
         typed_fn_ty = vela_make_fn_type_typed(typed_ret, typed_params, 0)
     }
     ctx.register_fn_type(fn_name, typed_fn_ty)
+}
+
+// Pre-register typed function types for ALL functions in a declaration list.
+// Called before full codegen so forward references resolve (A calls B defined later).
+// Handles top-level functions and methods inside impl blocks.
+// Also registers param types with composite keys (fn_name$p0, fn_name$p1, etc.)
+// so call sites can convert i64 args to typed params.
+pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
+    if abi_is_typed() == 0 { return }
+    const n = decls.len()
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.Fn(d) => {
+                var fn_name = d.name
+                if fn_name == "main" {
+                    fn_name = "__vela_user_main"
+                }
+                build_and_register_typed_fn_type(ctx, fn_name, &d)
+                register_fn_param_types(ctx, fn_name, &d)
+            }
+            Decl.Impl(imp) => {
+                const methods = imp.methods
+                for mi in 0..List.len(methods) {
+                    const m = methods[mi]
+                    const method_name = vela_str_concat3(imp.type_name, ".", m.name)
+                    build_and_register_typed_fn_type(ctx, method_name, &m)
+                    register_fn_param_types(ctx, method_name, &m)
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+// Register return type and param type names for a function using composite keys.
+// Keys: fn_name → ret type, fn_name$p0 → param 0, fn_name$p1 → param 1, etc.
+fn register_fn_param_types(ctx: &mut CodegenCtx, fn_name: string, d: &FnDecl) void {
+    const fn_ret = ret_ty_name(d)
+    if fn_ret != "" {
+        ctx.register_fn_ret_type(fn_name, fn_ret)
+    }
+    const params = d.params
+    const pc = List.len(params)
+    for pi in 0..pc {
+        const pte = Param.__field_get_type_expr(params[pi])
+        const pname = resolve_param_type_name(&pte)
+        if pname != "" {
+            const key = vela_str_concat3(fn_name, "$p", digit_str(pi))
+            ctx.register_fn_ret_type(key, pname)
+        }
+    }
+}
+
+// Convert single digit (0-9) to string. For param index keys.
+pub fn digit_str(n: u64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    return "x"
 }
 
 // ============================================================

@@ -54,6 +54,11 @@ fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: 
 fn LLVMGetNamedFunction(m: u64, name: string) u64
 fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 
+// Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
+fn abi_is_typed() u64
+fn abi_get_fn_ret() string
+fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
+
 // Pos helpers (defined in token.vl, link-time resolved)
 fn pos_line(p: u64) i64
 fn pos_col(p: u64) i64
@@ -292,19 +297,44 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
 
 fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
     const ret_val = s.value
+    const use_typed = abi_is_typed() != 0
     match ret_val {
         Option.Some(expr) => {
             const val = codegen_expr(ctx, &expr)
             var rv = val
             if rv == 0 { rv = LLVMConstInt(ctx.ty_i64, 0, 0) }
             emit_defer_cleanup(ctx, rv)
-            LLVMBuildRet(ctx.builder, rv)
+            if use_typed {
+                const ret_name = abi_get_fn_ret()
+                if ret_name == "" {
+                    // Void function: discard value, emit ret void
+                    LLVMBuildRetVoid(ctx.builder)
+                } else {
+                    const typed_rv = i64_to_typed_ret(ctx.builder, rv, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    LLVMBuildRet(ctx.builder, typed_rv)
+                }
+            } else {
+                LLVMBuildRet(ctx.builder, rv)
+            }
             return val
         }
         Option.None => {
-            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-            emit_defer_cleanup(ctx, zero)
-            LLVMBuildRet(ctx.builder, zero)
+            if use_typed {
+                const ret_name = abi_get_fn_ret()
+                if ret_name == "" {
+                    emit_defer_cleanup(ctx, 0)
+                    LLVMBuildRetVoid(ctx.builder)
+                } else {
+                    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+                    emit_defer_cleanup(ctx, zero)
+                    const typed_zero = i64_to_typed_ret(ctx.builder, zero, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    LLVMBuildRet(ctx.builder, typed_zero)
+                }
+            } else {
+                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+                emit_defer_cleanup(ctx, zero)
+                LLVMBuildRet(ctx.builder, zero)
+            }
             return 0
         }
     }

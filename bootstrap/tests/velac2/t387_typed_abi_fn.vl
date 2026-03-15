@@ -1,0 +1,31 @@
+// t387_typed_abi_fn.vl — Test typed function signatures with --typed-abi
+//
+// When compiled with --typed-abi, function definitions should use proper
+// LLVM types instead of all-i64.
+
+fn add(a: i32, b: i32) i32 {
+    a + b
+}
+
+fn greet() void {
+    println("hello from typed abi")
+}
+
+fn get_name() string {
+    "vela"
+}
+
+fn main() void {
+    const sum = add(10, 20)
+    greet()
+    const name = get_name()
+    println("done")
+}
+
+// EXPECT: define internal i32 @add(i32
+// EXPECT: define internal void @greet()
+// EXPECT: define internal ptr @get_name()
+// EXPECT: define void @__vela_user_main()
+// EXPECT: call i32 @add(i32
+// EXPECT: call void @greet()
+// EXPECT: call ptr @get_name()

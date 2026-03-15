@@ -109,6 +109,7 @@ STAGE2_SOURCES=(
     "codegen/decl"
     "codegen/expr"
     "codegen/stmt"
+    "codegen/typed_abi"
     "codegen/opt"
     "codegen/emit"
     "codegen/llvm_api"

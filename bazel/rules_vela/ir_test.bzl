@@ -12,9 +12,11 @@ def _vela_ir_test_impl(ctx):
     # Generate IR (capture stderr for diagnostics)
     ir_file = ctx.actions.declare_file(basename + ".ll")
     err_file = ctx.actions.declare_file(basename + ".err")
+    extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
     ctx.actions.run_shell(
-        command = "{compiler} {src} > {out} 2>{err}".format(
+        command = "{compiler} {flags} {src} > {out} 2>{err}".format(
             compiler = compiler.path,
+            flags = extra_flags,
             src = src.path,
             out = ir_file.path,
             err = err_file.path,
@@ -88,5 +90,9 @@ vela_ir_test = rule(
         "src": attr.label(allow_single_file = [".vl"]),
         "compiler": attr.label(allow_single_file = True),
         "expect_patterns": attr.string_list(),
+        "compiler_flags": attr.string_list(
+            default = [],
+            doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
+        ),
     },
 )

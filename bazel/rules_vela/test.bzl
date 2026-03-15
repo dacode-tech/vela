@@ -18,9 +18,11 @@ def _vela_test_impl(ctx):
 
     # Step 1: .vl → .ll (memory-limited to prevent runaway compiler)
     ll_out = ctx.actions.declare_file(basename + ".ll")
+    extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
+        command = COMPILE_MEMLIMIT + "{compiler} {flags} {src} > {out} 2>/dev/null || {compiler} {flags} {src} > {out}".format(
             compiler = compiler.path,
+            flags = extra_flags,
             src = src.path,
             out = ll_out.path,
         ),
@@ -148,6 +150,10 @@ vela_test = rule(
         "runtime": attr.label_list(
             default = [],
             doc = "Runtime object files to link with",
+        ),
+        "compiler_flags": attr.string_list(
+            default = [],
+            doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
         ),
     },
     test = True,
