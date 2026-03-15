@@ -1,0 +1,27 @@
+// t392: Verify runtime .ll functions have typed signatures in typed-abi mode.
+// Tests: byte_at(ptr, i64)->i64, slice(ptr, i64, i64)->ptr, len(ptr)->i64
+
+fn get_char(s: string) u64 {
+    return s.byte_at(0)
+}
+
+fn get_sub(s: string) string {
+    return s.slice(0, 5)
+}
+
+fn get_len(s: string) u64 {
+    return s.len()
+}
+
+fn main() void {
+    const s = "Hello, World!"
+    const ch = get_char(s)
+    const sub = get_sub(s)
+    const n = get_len(s)
+}
+
+// EXPECT-PATTERN: call i64 @byte_at(ptr
+// EXPECT-PATTERN: call i64 @slice(ptr
+// EXPECT-PATTERN: call i64 @len(ptr
+// REJECT-PATTERN: inttoptr
+// REJECT-PATTERN: ptrtoint

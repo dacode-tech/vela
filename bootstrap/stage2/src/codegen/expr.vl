@@ -1434,6 +1434,14 @@ fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
             sl_args.push(start_val)
             sl_args.push(end_val)
             const sl_fn = get_or_declare_fn(ctx, "slice", 3)
+            if abi_is_typed() != 0 {
+                var sl_ptypes = List<u64>.new()
+                sl_ptypes.push(ctx.ty_ptr)
+                sl_ptypes.push(ctx.ty_i64)
+                sl_ptypes.push(ctx.ty_i64)
+                const sl_ty = vela_make_fn_type_typed(ctx.ty_ptr, sl_ptypes, 0)
+                return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
+            }
             const sl_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 3, 0)
             return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
         }
@@ -1491,6 +1499,14 @@ fn codegen_slice(ctx: &mut CodegenCtx, e: &SliceExpr) u64 {
     sl_args.push(low)
     sl_args.push(high)
     const sl_fn = get_or_declare_fn(ctx, "slice", 3)
+    if abi_is_typed() != 0 {
+        var sl_ptypes = List<u64>.new()
+        sl_ptypes.push(ctx.ty_ptr)
+        sl_ptypes.push(ctx.ty_i64)
+        sl_ptypes.push(ctx.ty_i64)
+        const sl_ty = vela_make_fn_type_typed(ctx.ty_ptr, sl_ptypes, 0)
+        return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
+    }
     const sl_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 3, 0)
     return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
 }

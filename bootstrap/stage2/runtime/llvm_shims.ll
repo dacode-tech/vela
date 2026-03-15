@@ -281,31 +281,27 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 ; vela_str_concat3 — Concatenate three strings: a + b + c
 ; Used for method name mangling: type_name + "." + method_name
 ; Returns: heap-allocated concatenated string
-define i64 @vela_str_concat3(i64 %a, i64 %b, i64 %c) {
+define ptr @vela_str_concat3(ptr %a, ptr %b, ptr %c) {
 entry:
-  %ap = inttoptr i64 %a to ptr
-  %bp = inttoptr i64 %b to ptr
-  %cp = inttoptr i64 %c to ptr
-  %la = call i64 @strlen(ptr %ap)
-  %lb = call i64 @strlen(ptr %bp)
-  %lc = call i64 @strlen(ptr %cp)
+  %la = call i64 @strlen(ptr %a)
+  %lb = call i64 @strlen(ptr %b)
+  %lc = call i64 @strlen(ptr %c)
   %lab = add i64 %la, %lb
   %labc = add i64 %lab, %lc
   %total = add i64 %labc, 1
   %buf = call ptr @malloc(i64 %total)
   ; copy a
-  call void @llvm.memcpy.p0.p0.i64(ptr %buf, ptr %ap, i64 %la, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %buf, ptr %a, i64 %la, i1 false)
   ; copy b
   %p1 = getelementptr i8, ptr %buf, i64 %la
-  call void @llvm.memcpy.p0.p0.i64(ptr %p1, ptr %bp, i64 %lb, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %p1, ptr %b, i64 %lb, i1 false)
   ; copy c
   %p2 = getelementptr i8, ptr %p1, i64 %lb
-  call void @llvm.memcpy.p0.p0.i64(ptr %p2, ptr %cp, i64 %lc, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %p2, ptr %c, i64 %lc, i1 false)
   ; null-terminate
   %p3 = getelementptr i8, ptr %p2, i64 %lc
   store i8 0, ptr %p3
-  %r = ptrtoint ptr %buf to i64
-  ret i64 %r
+  ret ptr %buf
 }
 
 declare i64 @strlen(ptr)
