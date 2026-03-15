@@ -253,11 +253,14 @@ These are useful features that should wait until the ABI is correct.
 
 ```
 Phase A: Typed ABI (unblocks everything)
-  A.1  Typed function signatures in codegen
-  A.2  LLVM struct types for Vela structs
-  A.3  Proper enum tagged unions
-  A.4  String as ptr (not i64)
-  A.5  Self-host v2 + triple build verification
+  A.1  ✅ Typed function signatures in codegen (s224-fn-sigs)
+  A.2  ✅ Typed call sites (s224-call-sites)
+  A.3  ✅ LLVM struct types for Vela structs (s224-struct-types)
+  A.4  Proper enum tagged unions (s224-enum-repr)
+  A.5  String as ptr (not i64) (s224-string-type)
+  A.6  Runtime .ll signature updates (s224-runtime-update)
+  A.7  inject.bzl typed declarations (s224-inject-update)
+  A.8  Self-host v2 + triple build verification (s224-selfhost-v2)
 
 Phase B: Pipeline Activation
   B.1  HIR in production compilation path
