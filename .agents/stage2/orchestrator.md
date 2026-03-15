@@ -35,6 +35,8 @@ handle escalation, and ensure milestone gates are met.
 
 All builds and tests use **Bazel exclusively**. Shell scripts (`build.sh`, `run_tests.sh`) are deprecated.
 
+### Native (macOS)
+
 ```bash
 # Build compilers
 bazel build //bootstrap/stage1:velac1          # primary compiler
@@ -42,7 +44,7 @@ bazel build //bootstrap/stage1:velac1_self     # self-hosted compiler
 bazel build //bootstrap/stage2:velac2          # stage2 compiler
 
 # Run tests
-bazel test //bootstrap/...                     # all 95+ tests
+bazel test //bootstrap/...                     # all 178+ tests
 bazel test //bootstrap/tests:stage0_all        # stage0 (velac1)
 bazel test //bootstrap/tests:stage0_velac0_all # stage0 (velac0)
 bazel test //bootstrap/tests:stage1_all        # stage1
@@ -52,6 +54,33 @@ bazel test //bootstrap/tests:bootstrap_chain   # full chain e2e
 bazel test //bootstrap/tests:repro_all         # reproducibility
 bazel test //bootstrap/stage1:velac1_health    # health probe
 ```
+
+### Docker (Linux — recommended for CI and cross-platform verification)
+
+Docker builds provide resource limits (preventing host crashes from runaway
+allocations) and Linux platform verification.
+
+```bash
+# Build the Docker image (one-time)
+docker build --platform linux/arm64 -t vela-builder:arm64 docker/
+
+# Build + test inside Docker
+docker run --rm --memory=12g --cpus=8 \
+  -v "$(pwd)":/workspace -w /workspace \
+  vela-builder:arm64 \
+  bazel test //bootstrap/... --disk_cache=
+
+# Build a single target
+docker run --rm --memory=12g --cpus=8 \
+  -v "$(pwd)":/workspace -w /workspace \
+  vela-builder:arm64 \
+  bazel build //bootstrap/stage1:velac1 --disk_cache=
+```
+
+**Important Docker notes:**
+- Always use `--disk_cache=` (empty) to avoid host cache conflicts
+- Use Docker `--memory` for RAM limits, NOT `VELA_ULIMIT_VMEM` (Bazel JVM needs large VA)
+- Supports `--platform linux/arm64` and `--platform linux/amd64`
 
 ### Structured Output (BEP)
 

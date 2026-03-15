@@ -178,11 +178,37 @@ bazel build //bootstrap/stage1:velac1
 # Stage 2: velac1 → velac1_self (self-host with retry + fallback)
 bazel build //bootstrap/stage1:velac1_self
 
-# Run full test suite (95+ tests: stage0 dual-compiler, stage1, stage2, velac2, chain, repro)
+# Run full test suite (178+ tests: stage0 dual-compiler, stage1, stage2, velac2, chain, repro)
 bazel test //bootstrap/...
 ```
 
 **Why two stages matter**: velac0 generates `ptr`-typed IR, velac1 generates `i64`-typed IR. These compile to different binary layouts. Code that works in the velac0-built binary may crash in the self-hosted binary if it depends on memory layout (e.g., reading beyond allocation boundaries). A passing stage-1-only build does NOT guarantee correctness.
+
+#### Docker builds (Linux verification)
+
+Use Docker for cross-platform verification and resource-limited builds. This prevents
+runaway allocations from crashing the host OS (macOS does not limit this).
+
+```bash
+# Build the image (one-time; supports ARM64 and x86-64)
+docker build --platform linux/arm64 -t vela-builder:arm64 docker/
+
+# Build + test inside Docker with memory limits
+docker run --rm --memory=12g --cpus=8 \
+  -v "$(pwd)":/workspace -w /workspace \
+  vela-builder:arm64 \
+  bazel test //bootstrap/... --disk_cache=
+
+# Single target build
+docker run --rm --memory=12g --cpus=8 \
+  -v "$(pwd)":/workspace -w /workspace \
+  vela-builder:arm64 \
+  bazel build //bootstrap/stage1:velac1 --disk_cache=
+```
+
+**Important**: Always pass `--disk_cache=` (empty) inside Docker to avoid conflicts
+with the host Bazel cache. Docker's `--memory` flag handles physical RAM limits;
+do NOT set `VELA_ULIMIT_VMEM` when running Bazel (its JVM needs large virtual address space).
 
 #### Bisecting regressions
 
@@ -212,8 +238,14 @@ When the self-hosted velac1B crashes but velac1A works:
 #### Test suite
 
 ```bash
-# Full test suite (preferred)
-bazel test //bootstrap/...              # all 95+ tests
+# Full test suite (preferred — native macOS)
+bazel test //bootstrap/...              # all 178+ tests
+
+# Full test suite (Docker — Linux ARM64)
+docker run --rm --memory=12g --cpus=8 \
+  -v "$(pwd)":/workspace -w /workspace \
+  vela-builder:arm64 \
+  bazel test //bootstrap/... --disk_cache=
 
 # Individual suites
 bazel test //bootstrap/tests:stage0_all        # stage0 (velac1)
@@ -241,7 +273,7 @@ bazel test //bootstrap/... --build_event_json_file=tmp/bep.json
 
 ```
 /Users/mouse/RPM/vela/
-├── docs/DEC/                          # Design Decision documents (126 DECs total)
+├── docs/DEC/                          # Design Decision documents (131 DECs total)
 │   ├── overview.md                    # Language Vision & Core Principles (START HERE)
 │   ├── INDEX.md                       # Master index of all DECs
 │   ├── skills.md                      # Quick-reference language syntax
@@ -252,12 +284,23 @@ bazel test //bootstrap/... --build_event_json_file=tmp/bep.json
 ├── bootstrap/
 │   ├── BOOTSTRAP.md                   # Three-stage bootstrap plan
 │   ├── stage0/                        # Go bootstrap compiler (velac0)
-│   └── stage1/                        # Self-hosting compiler in Vela Subset 0
+│   ├── stage1/                        # Self-hosting compiler in Vela Subset 0
+│   │   └── stdlib0/                   # Stage1 runtime (.ll files)
+│   └── stage2/                        # Production compiler (velac2)
+├── docker/                            # Docker build environment
+│   ├── Dockerfile                     # LLVM 22, Go 1.25, Bazel 9 image
+│   ├── docker-entrypoint.sh           # Resource limit entrypoint
+│   └── buildbarn/                     # Remote Build Execution config
+├── bazel/                             # Bazel rules and toolchains
+│   ├── rules_vela/                    # Custom Vela build rules
+│   └── toolchains/                    # LLVM toolchain definitions (macOS + Linux)
 ├── .agents/skills/
 │   └── vela-language/SKILL.md         # Complete language specification for code generation
 ├── .github/
 │   ├── instructions/vela.instructions.md  # Original design instructions
 │   └── copilot-instructions.md        # THIS FILE — for AI agent productivity
+├── linter/                            # Vela linter (Go)
+├── tmp/                               # Scratch files (gitignored, NEVER commit)
 └── [stage2 — production compiler, layout per DEC-126]
 ```
 

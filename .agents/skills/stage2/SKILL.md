@@ -58,7 +58,10 @@ and mark those as 'done' in SQL.
 | `.agents/stage2/task-templates/` | Prompt templates for workers and reviewers |
 | `docs/stage2/FEATURES.md` | All 131 DECs mapped to milestones M0–M10 |
 | `docs/stage2/SOURCE_TREE.md` | Where each file goes in the source tree |
+| `docs/stage2/TECH_DEBT.md` | Known issues and Phase A–D priorities |
 | `.agents/skills/vela-language/SKILL.md` | Language spec — always include for workers |
+| `docker/Dockerfile` | Docker build image (LLVM 22, Go 1.25, Bazel 9) |
+| `docker/docker-entrypoint.sh` | Resource limit entrypoint for Docker builds |
 
 ---
 
@@ -236,12 +239,28 @@ Failed tasks → `.agents/stage2/failures/<task-id>.md` → require human interv
 - **Max 2 parallel workers** (increase only with human approval)
 - **Never skip review**
 - **Never downgrade stage** (after M10: stage2 tests use only self-built stage2)
-- **Never modify stage1** source
+- **Never modify stage1** source (runtime .ll files may be updated for cross-platform fixes)
 - **Never commit tmp/**
 - **Commits**: `stage2/mN: task-id — description` + co-author trailer
 - **Tags**: `stage2-mN` at milestone boundaries
 - **LOC**: 500 target, 700 hard max per source file
 - **Tests**: Separate files under `tests/`, not inline
+- **Docker verification**: For runtime/platform changes, verify on both macOS (native) and Linux ARM64 (Docker)
+
+### Docker Build Commands
+
+```bash
+# Build Docker image (one-time)
+docker build --platform linux/arm64 -t vela-builder:arm64 docker/
+
+# Build + test in Docker (Linux ARM64)
+docker run --rm --memory=12g --cpus=8 \
+  -v "$(pwd)":/workspace -w /workspace \
+  vela-builder:arm64 \
+  bazel test //bootstrap/... --disk_cache=
+```
+
+**Note**: Always use `--disk_cache=` (empty) inside Docker to avoid host cache conflicts.
 
 ---
 

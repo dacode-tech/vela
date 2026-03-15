@@ -200,3 +200,26 @@ Read the pitfalls section carefully. The most common stage1 issues were:
 - [ ] No `// TODO` without a tracker reference
 - [ ] Code compiles under stage1 Subset 1 constraints
 - [ ] No use of features not yet available in stage2
+- [ ] No hardcoded addresses, pointer sizes, or platform-specific constants
+  (remember: code must work on macOS ARM64 + Linux ARM64/x86-64)
+
+---
+
+## Build Verification
+
+### Native (macOS)
+```bash
+bazel test //bootstrap/...
+```
+
+### Docker (Linux — for cross-platform verification)
+```bash
+docker run --rm --memory=12g --cpus=8 \
+  -v "$(pwd)":/workspace -w /workspace \
+  vela-builder:arm64 \
+  bazel test //bootstrap/... --disk_cache=
+```
+
+Use Docker builds when making changes to runtime `.ll` files, address handling,
+or platform-specific code. Pass `--disk_cache=` inside Docker to avoid host
+cache conflicts.
