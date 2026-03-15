@@ -2,7 +2,7 @@
 ; entry.ll calls __vela_store_args before main() to save command-line args.
 ; os.vl calls __vela_get_argc / __vela_get_argv to retrieve them.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 @__vela_argc = internal global i32 0
 @__vela_argv = internal global ptr null

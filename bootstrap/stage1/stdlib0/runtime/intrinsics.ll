@@ -4,7 +4,7 @@
 ;
 ; In stage1 everything is i64 (8 bytes), so sizeof stubs return constants.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 ; --- External declarations ---
 declare ptr @__vela_page_alloc(i64)

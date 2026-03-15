@@ -1,6 +1,6 @@
 ; mem/alloc_shims.ll — stage1-safe alloc wrappers
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 declare ptr @__vela_page_alloc(i64)
 declare void @__vela_page_free(ptr, i64)

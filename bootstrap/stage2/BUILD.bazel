@@ -15,8 +15,11 @@ load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_library"
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================
-# Bootstrap seed: velac1 compiles frozen seed/ sources → velac2_seed
-# This bridge compiler will be needed after S2.2 rewrites src/.
+# Bootstrap seed: compile frozen seed/ sources → velac2_seed
+# On macOS: velac1 (self-hosted, faster, produces i64-typed IR)
+# On Linux: velac0 (Go bootstrap, produces ptr-typed IR)
+# Reason: velac1 hardcodes macOS target triple and mmap flags,
+# producing broken IR on Linux. velac0 detects host platform at runtime.
 # ============================================================
 
 vela_library(
@@ -25,7 +28,10 @@ vela_library(
         ["seed/**/*.vl"],
         exclude = ["seed/main.vl"],
     ) + ["seed/main.vl"],
-    compiler = "//bootstrap/stage1:velac1",
+    compiler = select({
+        "@platforms//os:linux": "//bootstrap/stage0/cmd/velac0",
+        "//conditions:default": "//bootstrap/stage1:velac1",
+    }),
 )
 
 vela_inject_declarations(

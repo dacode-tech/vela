@@ -7,7 +7,7 @@
 ; This file is for: darwin/arm64 and darwin/x86_64 (libc-linked).
 ; A separate entry_linux.ll handles Linux targets.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 ; --- External declarations ---
 

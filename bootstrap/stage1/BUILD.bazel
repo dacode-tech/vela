@@ -73,7 +73,6 @@ filegroup(
     srcs = [
         "stdlib0/runtime/entry.ll",
         "stdlib0/runtime/runtime_shims.ll",
-        "stdlib0/runtime/platform.ll",
         "stdlib0/runtime/args.ll",
         "stdlib0/runtime/intrinsics.ll",
         "stdlib0/runtime/option_result.ll",
@@ -89,7 +88,10 @@ filegroup(
         "stdlib0/collections/list.ll",
         "stdlib0/collections/map.ll",
         "stdlib0/io/io.ll",
-    ],
+    ] + select({
+        "@platforms//os:linux": ["stdlib0/runtime/platform_linux.ll"],
+        "//conditions:default": ["stdlib0/runtime/platform.ll"],
+    }),
     visibility = ["//bootstrap:__subpackages__"],
 )
 

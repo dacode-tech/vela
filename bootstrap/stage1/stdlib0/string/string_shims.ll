@@ -1,6 +1,6 @@
 ; string/string_shims.ll — bootstrap string helpers (raw C-string model)
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 declare i64 @strlen(ptr)
 declare i32 @memcmp(ptr, ptr, i64)

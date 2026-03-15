@@ -70,14 +70,16 @@ RUN BAZELISK_ARCH=$([ "$TARGETARCH" = "arm64" ] && echo "arm64" || echo "amd64")
     chmod +x /usr/local/bin/bazel
 ENV USE_BAZEL_VERSION=${BAZEL_VERSION}
 
-# Resource limit defaults (can be overridden via docker run --ulimit)
-# These prevent runaway allocations from crashing the host.
-# Virtual memory: 12GB per process (compilation + linking headroom)
-# Max processes: 256 (prevent fork bombs)
-# Open files: 4096 (Bazel needs many)
-ENV VELA_ULIMIT_VMEM=12582912
-ENV VELA_ULIMIT_NPROC=256
-ENV VELA_ULIMIT_NOFILE=4096
+# Resource limit defaults (can be overridden via docker run -e)
+# VMEM: disabled by default — Docker --memory handles physical RAM limits.
+#   Set VELA_ULIMIT_VMEM to a KB value to enable (e.g., 12582912 = 12GB).
+#   WARNING: Setting VMEM too low will crash Bazel's JVM (thread stacks need
+#   large virtual address space). Only use for compiled Vela programs, not Bazel.
+# Max processes: 2048 (Bazel JVM needs ~500+ threads for analysis)
+# Open files: 8192 (Bazel + LLVM need many FDs)
+ENV VELA_ULIMIT_VMEM=0
+ENV VELA_ULIMIT_NPROC=2048
+ENV VELA_ULIMIT_NOFILE=8192
 
 # LLVM detection for Bazel toolchain
 ENV LLVM_DIR="/usr/lib/llvm-${LLVM_VERSION}"

@@ -1,7 +1,7 @@
 ; runtime/enum_codec_shims.ll — decode packed enum payload/tag values
 ; and provide GEP-based field access for AST types used by codegen.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 ; AST struct layouts (must match stage0 codegen output)
 %FnDecl = type { i1, i64, ptr, i64, i64, i64, i64, i1, i64, i64, i64 }

@@ -1,6 +1,6 @@
 ; runtime/token_ctor_shims.ll — token data/type shims for strict stage1 bootstrap
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 %Pos = type { ptr, i32, i32, i32 }
 %Token = type { i64, ptr, i64 }

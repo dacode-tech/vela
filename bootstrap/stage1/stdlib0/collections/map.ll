@@ -13,7 +13,7 @@
 ; Entry:  %MapEntry = { i64 hash, i64 key, i64 value, i64 occupied }
 ;         Each entry is 32 bytes (4 x i64).
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 %MapEntry = type { i64, i64, i64, i64 }
 %Map = type { ptr, i64, i64, i64 }

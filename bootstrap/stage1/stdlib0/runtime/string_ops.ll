@@ -6,7 +6,7 @@
 ;
 ; All returned strings are heap-allocated (malloc) and null-terminated.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 declare i64 @strlen(ptr)
 declare ptr @malloc(i64)
@@ -121,10 +121,11 @@ ret_empty:
     ret ptr @.__str_empty
 
 check_raw:
-    ; Accept any user-space pointer (full canonical range on ARM64/x86-64)
+    ; Accept any user-space pointer in 48-bit canonical range (0x1000..0xFFFFFFFFFFFF).
+    ; Covers macOS (~47-bit VA) and Linux ARM64/x86-64 (48-bit VA with ASLR).
     %raw_i64 = ptrtoint ptr %raw to i64
     %raw_gt_min = icmp ugt i64 %raw_i64, 4095
-    %raw_lt_max = icmp ult i64 %raw_i64, 140737488355328
+    %raw_lt_max = icmp ult i64 %raw_i64, 281474976710655
     %raw_in_range = and i1 %raw_gt_min, %raw_lt_max
     br i1 %raw_in_range, label %try_direct, label %ret_empty
 
@@ -165,12 +166,12 @@ load_words:
 
     ; Try first word as pointer
     %fw_gt = icmp ugt i64 %first_word, 4095
-    %fw_lt = icmp ult i64 %first_word, 140737488355328
+    %fw_lt = icmp ult i64 %first_word, 281474976710655
     %fw_ok = and i1 %fw_gt, %fw_lt
 
     ; Try {len, ptr} layout: first word small non-neg, second word ptr-like
     %sw_gt = icmp ugt i64 %second_word, 4095
-    %sw_lt = icmp ult i64 %second_word, 140737488355328
+    %sw_lt = icmp ult i64 %second_word, 281474976710655
     %sw_ok = and i1 %sw_gt, %sw_lt
     %fw_nonneg = icmp sge i64 %first_word, 0
     %fw_small = icmp slt i64 %first_word, 1048576
@@ -207,10 +208,10 @@ ret_empty:
 check_raw:
     ; Strings in the bootstrap compiler are always C strings (null-terminated
     ; byte pointers). No heuristic boxing detection needed — just scan bytes.
-    ; Accept any non-null pointer in the user-space canonical range.
+    ; Accept any non-null pointer in 48-bit canonical range (macOS + Linux ARM64).
     %raw_i64 = ptrtoint ptr %raw to i64
     %raw_gt_min = icmp ugt i64 %raw_i64, 4095
-    %raw_lt_max = icmp ult i64 %raw_i64, 140737488355328
+    %raw_lt_max = icmp ult i64 %raw_i64, 281474976710655
     %raw_in_range = and i1 %raw_gt_min, %raw_lt_max
     br i1 %raw_in_range, label %scan_start, label %ret_empty
 
@@ -243,7 +244,7 @@ try_deref:
 try_deref2:
     %first_word = load i64, ptr %raw
     %fw_gt = icmp ugt i64 %first_word, 4095
-    %fw_lt = icmp ult i64 %first_word, 140737488355328
+    %fw_lt = icmp ult i64 %first_word, 281474976710655
     %fw_ok = and i1 %fw_gt, %fw_lt
     br i1 %fw_ok, label %use_deref, label %ret_empty
 
@@ -269,7 +270,7 @@ try_second_word:
     %raw_plus_8 = getelementptr i64, ptr %raw, i64 1
     %second_word = load i64, ptr %raw_plus_8
     %sw_gt = icmp ugt i64 %second_word, 4095
-    %sw_lt = icmp ult i64 %second_word, 140737488355328
+    %sw_lt = icmp ult i64 %second_word, 281474976710655
     %sw_ok = and i1 %sw_gt, %sw_lt
     br i1 %sw_ok, label %use_second, label %ret_empty
 

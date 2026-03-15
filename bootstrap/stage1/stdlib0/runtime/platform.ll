@@ -1,10 +1,10 @@
-; runtime/platform.ll — OS memory interface for Vela runtime
+; runtime/platform.ll — OS memory interface for Vela runtime (macOS)
 ; Provides page allocation/deallocation via mmap/munmap (macOS ARM64).
 ;
 ; Stage 1: libc-linked. Uses mmap(MAP_ANONYMOUS|MAP_PRIVATE) for pages.
 ; Stage 2: Direct syscalls (no libc dependency on Linux).
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 ; --- libc declarations ---
 ; void *mmap(void *addr, size_t len, int prot, int flags, int fd, off_t offset)
@@ -24,9 +24,7 @@ declare i32 @memcmp(ptr, ptr, i64)
 
 ; --- Constants ---
 ; PROT_READ | PROT_WRITE = 0x01 | 0x02 = 3
-; MAP_ANONYMOUS | MAP_PRIVATE = 0x1000 | 0x02 = 0x1002 (macOS)
-; On Linux: MAP_ANONYMOUS = 0x20, so flags = 0x22
-; The current values are for macOS. For Linux, replace 4098 with 34.
+; MAP_ANONYMOUS | MAP_PRIVATE = 0x1000 | 0x02 = 0x1002 = 4098 (macOS)
 
 ; --- Page allocation ---
 ; __vela_page_alloc(size: u64) -> ptr

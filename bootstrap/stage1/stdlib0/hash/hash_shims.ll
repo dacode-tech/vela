@@ -1,6 +1,6 @@
 ; hash/hash_shims.ll — stage1-safe hash helpers
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 define i64 @hash_string(i64 %s) {
 entry:

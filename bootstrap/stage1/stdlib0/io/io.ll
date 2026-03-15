@@ -5,7 +5,7 @@
 ;
 ; Replaces the velac0-compiled io.vl for stage1 bootstrap only.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 ; --- libc declarations ---
 declare i64 @strlen(ptr)

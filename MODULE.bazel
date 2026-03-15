@@ -22,5 +22,9 @@ go_deps.from_file(go_mod = "//bootstrap/stage0:go.mod")
 llvm = use_extension("//bazel/toolchains/llvm:extensions.bzl", "llvm")
 use_repo(llvm, "llvm")
 
-# Register LLVM toolchain
-register_toolchains("//bazel/toolchains/llvm:llvm_toolchain_impl")
+# Register LLVM toolchains (macOS ARM64, Linux ARM64, Linux x86_64)
+register_toolchains(
+    "//bazel/toolchains/llvm:llvm_toolchain_impl",
+    "//bazel/toolchains/llvm:llvm_toolchain_linux_arm64",
+    "//bazel/toolchains/llvm:llvm_toolchain_linux_x86_64",
+)

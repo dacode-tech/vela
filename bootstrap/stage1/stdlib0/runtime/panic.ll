@@ -2,7 +2,7 @@
 ; Prints an error message to stderr and aborts the process.
 ; Called by bounds checks, assertion failures, and explicit panics.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 ; --- External declarations (libc) ---
 declare i64 @write(i32, ptr, i64)

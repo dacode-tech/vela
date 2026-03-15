@@ -2,7 +2,7 @@
 ; Stage 1 uses __libc_* names to keep source readable and allow future
 ; per-platform remapping without changing Vela source.
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 ; --- libc declarations ---
 declare i32 @open(ptr, i32, i32)

@@ -1,11 +1,14 @@
 #!/bin/bash
 # Vela build entrypoint — applies resource limits before running the command.
 # Limits prevent runaway allocations from crashing the Docker host.
+# Docker --memory flag handles physical RAM; ulimits protect against fork bombs
+# and FD exhaustion.
 set -euo pipefail
 
-# Apply ulimits (soft limits — processes can lower but not raise)
-# Virtual memory limit (KB) — prevents infinite allocation
-if [ -n "${VELA_ULIMIT_VMEM:-}" ]; then
+# Virtual memory limit (KB) — only set if explicitly requested.
+# NOTE: Don't use VMEM limits with Bazel — the JVM needs large virtual address
+# space for thread stacks + mmap. Docker --memory handles physical RAM limits.
+if [ -n "${VELA_ULIMIT_VMEM:-}" ] && [ "$VELA_ULIMIT_VMEM" != "0" ]; then
     ulimit -v "$VELA_ULIMIT_VMEM" 2>/dev/null || true
 fi
 

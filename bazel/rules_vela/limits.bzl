@@ -13,9 +13,13 @@
 # Usage: command = COMPILE_MEMLIMIT + "actual_command args..."
 
 # Default limits in KB (ulimit -v uses KB)
-_COMPILE_LIMIT_KB = 4 * 1024 * 1024   # 4 GB for compiler actions
-_TEST_LIMIT_KB = 2 * 1024 * 1024      # 2 GB for test binaries
-_LINK_LIMIT_KB = 8 * 1024 * 1024      # 8 GB for linker (LLVM libs are large)
+# NOTE: On Linux, ulimit -v limits virtual address space (RLIMIT_AS), which
+# includes ALL mappings (heap, stack, mmap, shared libs). This is typically
+# 3-5x larger than actual RSS. Set limits accordingly.
+# On macOS, ulimit -v is a no-op on recent versions.
+_COMPILE_LIMIT_KB = 8 * 1024 * 1024   # 8 GB for compiler actions
+_TEST_LIMIT_KB = 4 * 1024 * 1024      # 4 GB for test binaries
+_LINK_LIMIT_KB = 12 * 1024 * 1024     # 12 GB for linker (LLVM libs are large)
 
 def memlimit_prefix(limit_kb):
     """Returns a shell prefix that sets virtual memory limit before a command.

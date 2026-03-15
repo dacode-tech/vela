@@ -8,7 +8,7 @@
 ; Layout: %List = { ptr data, i64 len, i64 cap }
 ; Callers pass self as i64 (ptrtoint), items as i64 or ptr (ABI-compatible).
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 %List = type { ptr, i64, i64 }
 

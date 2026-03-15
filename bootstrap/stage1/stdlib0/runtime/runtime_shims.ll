@@ -1,6 +1,6 @@
 ; runtime/runtime_shims.ll — stage1 bootstrap runtime entry shims
 
-target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
+; target datalayout removed — LLC infers from host target
 
 @__global_arena = global i64 0
 @__runtime_initialized = global i1 0
