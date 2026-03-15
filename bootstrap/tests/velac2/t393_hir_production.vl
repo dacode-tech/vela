@@ -1,0 +1,32 @@
+// t393_hir_production.vl — Verify HIR validation runs in production path
+// Compiled with --hir flag; IR output must still be valid.
+// Uses patterns known to work with HIR under i64 ABI.
+// NOTE: Some statement orderings crash the HIR lowerer (i64 ABI bug).
+
+struct Pair {
+    a: i64
+    b: i64
+}
+
+fn make_pair(x: i64, y: i64) Pair {
+    Pair{ a: x, b: y }
+}
+
+fn sum_pair(p: &Pair) i64 {
+    p.a + p.b
+}
+
+fn fib(n: i64) i64 {
+    if n <= 1 {
+        return n
+    }
+    fib(n - 1) + fib(n - 2)
+}
+
+fn main() void {
+    const p = make_pair(10, 20)
+    const s = sum_pair(&p)
+    const f = fib(10)
+    println(s)
+    println(f)
+}

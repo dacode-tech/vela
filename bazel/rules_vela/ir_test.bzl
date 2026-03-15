@@ -44,7 +44,11 @@ def _vela_ir_test_impl(ctx):
     for rpat in reject:
         checks.append('if grep -qF "%s" "$IR_FILE"; then echo "FAIL: rejected pattern found: %s"; FAIL=1; fi' % (rpat, rpat))
 
-    total_checks = len(patterns) + len(reject)
+    # Build stderr checks — patterns that must appear in compiler stderr
+    for spat in ctx.attr.expect_stderr:
+        checks.append('grep -qF "%s" "$ERR_FILE" || { echo "FAIL: stderr pattern not found: %s"; FAIL=1; }' % (spat, spat))
+
+    total_checks = len(patterns) + len(reject) + len(ctx.attr.expect_stderr)
 
     # Test runner script
     runner = ctx.actions.declare_file(basename + "_runner.sh")
@@ -103,6 +107,10 @@ vela_ir_test = rule(
         "compiler_flags": attr.string_list(
             default = [],
             doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
+        ),
+        "expect_stderr": attr.string_list(
+            default = [],
+            doc = "Patterns that must appear in compiler stderr output",
         ),
     },
 )

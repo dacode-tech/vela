@@ -212,7 +212,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production"],
 )
 
 # ============================================================
@@ -221,7 +221,7 @@ test_suite(
 
 test_suite(
     name = "all",
-    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all", ":bootstrap_chain", ":t383_fmt_basic", ":t384_mod_basic", ":t385_lint_basic", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime"],
+    tests = [":all_stage01", ":stage2_all", ":velac2_all", ":toolchain_all", ":bootstrap_chain", ":t383_fmt_basic", ":t384_mod_basic", ":t385_lint_basic", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production"],
 )
 
 # ============================================================
@@ -952,5 +952,25 @@ vela_ir_test(
         "declare i64 @byte_at(i64",
         "declare i64 @slice(i64",
         "declare i64 @len(i64",
+    ],
+)
+
+# B.1: HIR production path tests (--hir flag)
+vela_ir_test(
+    name = "t393_hir_production",
+    src = "velac2/t393_hir_production.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    compiler_flags = ["--hir"],
+    expect_patterns = [
+        "define internal i64 @make_pair(",
+        "define internal i64 @sum_pair(",
+        "define internal i64 @fib(",
+        "define i64 @__vela_user_main(",
+    ],
+    expect_stderr = [
+        "[1/3] parsing",
+        "[2/3] validating HIR",
+        "HIR validation passed",
+        "[3/3] generating IR",
     ],
 )

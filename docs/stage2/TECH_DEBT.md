@@ -263,9 +263,20 @@ Phase A: Typed ABI (unblocks everything)
   A.8  ✅ Self-host v2 + triple build verification (s224-selfhost-v2)
 
 Phase B: Pipeline Activation
-  B.1  HIR in production compilation path
-  B.2  MIR in production compilation path
-  B.3  Activate borrow/escape/lifetime/DCE passes
+  B.1  ✅ HIR in production path (opt-in via --hir; i64 ABI crashes on complex files)
+       Parse → AST → HIR(validate) → Codegen(AST)
+       HIR errors halt compilation. --hir flag to enable, --no-hir to disable.
+       Default OFF until typed ABI becomes production default.
+       Known limitation: HIR lowerer crashes on interleaved const/call patterns.
+  B.2  MIR in production compilation path (b2-mir-wire, b2-mir-tests) ⚠️ DOCKER
+       Parse → AST → HIR → MIR(CFG analyze) → Codegen(AST)
+       MIR allocates per-function. --no-mir flag for debugging.
+  B.3  Activate analysis passes (warnings, not errors initially) ⚠️ DOCKER
+       B.3a Borrow checking (--warn-borrow, default on)
+       B.3b Escape analysis (--warn-escape, default on)
+       B.3c Lifetime analysis (arena scope tracking)
+       B.3d DCE (dead blocks/stmts count as info diagnostic)
+  B.4  Self-host verification with HIR+MIR enabled
 
 Phase C: Compiler Polish (fixable now, lower priority)
   C.1  Escape sequences in strings (P-LIVE-031)

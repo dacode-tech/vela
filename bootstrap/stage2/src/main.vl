@@ -76,6 +76,8 @@ struct CliOptions {
     dump_hir: bool
     dump_mir: bool
     typed_abi: bool
+    enable_hir: bool
+    no_mir: bool
 }
 
 fn make_arg_string(i: i32) string {
@@ -99,6 +101,8 @@ fn parse_cli(argc: i32) CliOptions {
         dump_hir: false,
         dump_mir: false,
         typed_abi: false,
+        enable_hir: false,
+        no_mir: false,
     }
 
     var i: i32 = 1
@@ -168,6 +172,21 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--no-hir" {
+            opts.enable_hir = false
+            i = i + 1
+            continue
+        }
+        if arg == "--hir" {
+            opts.enable_hir = true
+            i = i + 1
+            continue
+        }
+        if arg == "--no-mir" {
+            opts.no_mir = true
+            i = i + 1
+            continue
+        }
         if arg == "--test-filter" {
             i = i + 1
             if i >= argc {
@@ -221,6 +240,9 @@ fn print_usage() void {
     eprintln("  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)")
     eprintln("  --typed-abi      [experimental] Use typed LLVM IR (no effect yet)")
     eprintln("  --check          Type-check only (no codegen)")
+    eprintln("  --hir            Enable HIR validation pass before codegen")
+    eprintln("  --no-hir         Disable HIR validation (default until typed ABI)")
+    eprintln("  --no-mir         Skip MIR analysis pass")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
 }
@@ -380,7 +402,11 @@ fn main() void {
     const source = read_file(opts.input_cstr, path)
 
     // Phase 1: Parse
-    eprintln("velac2: [1/2] parsing...")
+    if opts.enable_hir {
+        eprintln("velac2: [1/3] parsing...")
+    } else {
+        eprintln("velac2: [1/2] parsing...")
+    }
     var parser = Parser.new(source, path)
     var decls = List<Decl>.new()
     parser.parse_file(path, &mut decls)
@@ -569,8 +595,13 @@ fn main() void {
     }
 
     // Phase 2: Type check (when --check is passed)
+    // --check is an early-return path: parse → check → exit (no codegen)
     if opts.check_only {
-        eprintln("velac2: [2/2] type checking...")
+        if opts.enable_hir {
+            eprintln("velac2: [2/3] type checking...")
+        } else {
+            eprintln("velac2: [2/2] type checking...")
+        }
         const file = File{ filename: path, decls: decls }
         var chk = Checker.new()
         Checker.check(&mut chk, &file)
@@ -590,8 +621,35 @@ fn main() void {
         return
     }
 
-    // Phase 2: Emit LLVM IR via API
-    eprintln("velac2: [2/2] generating IR...")
+    // Phase 2: HIR validation pass (opt-in via --hir)
+    // Currently off by default because the HIR lowerer (compiled by velac1
+    // with i64 ABI) crashes on complex source files due to P-LIVE ABI bugs.
+    // Will become default when typed ABI is the production default.
+    if opts.enable_hir {
+        eprintln("velac2: [2/3] validating HIR...")
+        const hir_file = File{ filename: path, decls: decls }
+        var lowerer = Lowerer.new()
+        lowerer.lower_file(&hir_file)
+        const low_errors = lowerer.get_errors()
+        const low_err_count = List.len(low_errors)
+        if low_err_count > 0 {
+            var ei: i64 = 0
+            for ei < low_err_count {
+                eprintln(low_errors[ei])
+                ei = ei + 1
+            }
+            eprintln("velac2: HIR validation failed")
+            __libc_exit(1)
+        }
+        eprintln("velac2: HIR validation passed")
+    }
+
+    // Phase 3: Emit LLVM IR via API
+    if opts.enable_hir {
+        eprintln("velac2: [3/3] generating IR...")
+    } else {
+        eprintln("velac2: [2/2] generating IR...")
+    }
     const file = File{ filename: path, decls: decls }
     var ctx = CodegenCtx.new(path, triple)
     if opts.test_mode {
