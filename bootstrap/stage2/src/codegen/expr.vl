@@ -83,6 +83,7 @@ fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
 fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn digit_str(n: u64) string
 
 // Closure naming counter
@@ -481,10 +482,10 @@ fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
         // If symbol is an alloca (var binding), load the stored value
         if ctx.sym_needs_load(e.name) {
             if abi_is_typed() != 0 {
-                // Typed ABI: load as ptr only for registered struct types.
+                // Typed ABI: load as ptr for registered struct/enum types.
                 // All other types stay i64 internally.
                 const sym_type = ctx.lookup_sym_type(e.name)
-                if ctx.lookup_struct_llvm_type(sym_type) != 0 {
+                if ctx.lookup_struct_llvm_type(sym_type) != 0 or ctx.lookup_enum_llvm_type(sym_type) != 0 {
                     return LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
                 }
             }
@@ -730,6 +731,25 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         // Enum variant constructor (local enum)
                         const args = e.args
                         const arg_count = List.len(args)
+
+                        // Typed ABI: payload enums call constructor functions
+                        if abi_is_typed() != 0 and ctx.lookup_enum_llvm_type(id_name) != 0 {
+                            const ctor_name = vela_str_concat3(id_name, ".", fe_field)
+                            const ctor_fn = get_or_declare_fn(ctx, ctor_name, arg_count)
+                            if arg_count == 0 {
+                                const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+                                var no_args = List<u64>.new()
+                                return vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "enum.ptr")
+                            }
+                            const payload = codegen_expr(ctx, &args[0])
+                            var ctor_args = List<u64>.new()
+                            ctor_args.push(payload)
+                            var param_types = List<u64>.new()
+                            param_types.push(ctx.ty_i64)
+                            const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                            return vela_build_call(ctx.builder, ctor_ty, ctor_fn, ctor_args, "enum.ptr")
+                        }
+
                         if arg_count == 0 {
                             return LLVMConstInt(ctx.ty_i64, tag, 0)
                         }
@@ -763,6 +783,19 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
                                 const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
                                 return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                            }
+                        }
+                        // Typed ABI: payload enum ctor with 1 param returns ptr
+                        if abi_is_typed() != 0 and q_params == 1 and q_args > 0 {
+                            const first_ch = byte_at(fe_field, 0)
+                            if first_ch >= 65 and first_ch <= 90 {
+                                const payload = codegen_expr(ctx, &e.args[0])
+                                var ctor_args = List<u64>.new()
+                                ctor_args.push(payload)
+                                var param_types = List<u64>.new()
+                                param_types.push(ctx.ty_i64)
+                                const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                return vela_build_call(ctx.builder, ctor_ty, qfn, ctor_args, "enum.ptr")
                             }
                         }
                         return codegen_call_with_fn(ctx, qfn, qualified, e)
@@ -812,6 +845,17 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     if q_args > 0 {
                         const first_ch = byte_at(fe_field, 0)
                         if first_ch >= 65 and first_ch <= 90 {
+                            // Typed ABI: payload enum → call ctor with typed signature
+                            if abi_is_typed() != 0 and ctx.lookup_enum_llvm_type(id_name) != 0 {
+                                const ctor_fn = get_or_declare_fn(ctx, qualified, q_args)
+                                const payload = codegen_expr(ctx, &e.args[0])
+                                var ctor_args = List<u64>.new()
+                                ctor_args.push(payload)
+                                var param_types = List<u64>.new()
+                                param_types.push(ctx.ty_i64)
+                                const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                return vela_build_call(ctx.builder, ctor_ty, ctor_fn, ctor_args, "enum.ptr")
+                            }
                             const ctor_fn = auto_declare_fn(ctx, qualified, 0)
                             const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
                             var no_args = List<u64>.new()
@@ -1186,6 +1230,17 @@ fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
 fn resolve_cross_module_enum(ctx: &mut CodegenCtx, enum_name: string, variant: string) u64 {
     const ctor_name = vela_str_concat3(enum_name, ".", variant)
     const existing = LLVMGetNamedFunction(ctx.module, ctor_name)
+    if abi_is_typed() != 0 and ctx.lookup_enum_llvm_type(enum_name) != 0 {
+        // Payload enum: constructor returns ptr
+        const fn_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+        if existing != 0 {
+            var no_args = List<u64>.new()
+            return vela_build_call(ctx.builder, fn_ty, existing, no_args, "etag")
+        }
+        const fn_ref = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
+        var no_args = List<u64>.new()
+        return vela_build_call(ctx.builder, fn_ty, fn_ref, no_args, "etag")
+    }
     if existing != 0 {
         const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
         return vela_build_call(ctx.builder, fn_ty, existing, 0, "etag")
@@ -1219,6 +1274,14 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             // Check enum tag first (same-module enums)
             const tag = ctx.lookup_enum_tag(id_name, e.field)
             if tag != (0 - 1) {
+                // Typed ABI: payload enums must call constructor even for no-payload variants
+                if abi_is_typed() != 0 and ctx.lookup_enum_llvm_type(id_name) != 0 {
+                    const ctor_name = vela_str_concat3(id_name, ".", e.field)
+                    const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
+                    const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+                    var no_args = List<u64>.new()
+                    return vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "enum.ptr")
+                }
                 return LLVMConstInt(ctx.ty_i64, tag, 0)
             }
 
@@ -1482,18 +1545,64 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
     const fn_val = ctx.current_fn
     const b = ctx.builder
 
-    // Extract tag: subject & 0xFF (works for both packed and simple enums)
-    const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
-    const tag = LLVMBuildAnd(b, subject, mask, "tag")
+    const arms = e.arms
+    const arm_count = List.len(arms)
 
     // Result alloca (non-returning arms store here)
     const result_ptr = LLVMBuildAlloca(b, ctx.ty_i64, "match.res")
     LLVMBuildStore(b, LLVMConstInt(ctx.ty_i64, 0, 0), result_ptr)
 
-    const arms = e.arms
-    const arm_count = List.len(arms)
     if arm_count == 0 {
         return LLVMBuildLoad2(b, ctx.ty_i64, result_ptr, "match.val")
+    }
+
+    // Pre-scan to find the enum type name for tag extraction
+    var match_enum_type = ""
+    for si in 0..arm_count {
+        if match_enum_type == "" {
+            const scan_arm = arms[si]
+            const scan_pat = MatchArm.__field_get_pattern(scan_arm)
+            match scan_pat {
+                Expr.Call(sce) => {
+                    match CallExpr.__field_get_func(sce) {
+                        Expr.Field(sfe) => {
+                            match FieldExpr.__field_get_x(sfe) {
+                                Expr.Ident(sid) => {
+                                    match_enum_type = IdentExpr.__field_get_name(sid)
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Expr.Field(sfe) => {
+                    match FieldExpr.__field_get_x(sfe) {
+                        Expr.Ident(sid) => {
+                            match_enum_type = IdentExpr.__field_get_name(sid)
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // Extract tag based on enum type
+    var tag: u64 = 0
+    var is_payload_enum = false
+    if abi_is_typed() != 0 and match_enum_type != "" and ctx.lookup_enum_llvm_type(match_enum_type) != 0 {
+        is_payload_enum = true
+        // Tag extraction via GEP: load i8 from field 0 of the enum struct
+        const enum_ty = ctx.lookup_enum_llvm_type(match_enum_type)
+        const tag_gep = vela_build_struct_gep(b, enum_ty, subject, 0, "tag.ptr")
+        const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "tag.i8")
+        tag = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "tag")
+    } else {
+        // Pure-tag or non-typed: existing mask approach
+        const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+        tag = LLVMBuildAnd(b, subject, mask, "tag")
     }
 
     const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.end")
@@ -1601,10 +1710,22 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                         _ => {}
                     }
                     if ctor_name != "" {
-                        const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
-                        const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
-                        var no_args = List<u64>.new()
-                        tag_const = vela_build_call(b, ctor_ty, ctor_fn, no_args, "tag.val")
+                        if is_payload_enum {
+                            // Payload enum: constructor returns ptr; extract tag from it
+                            const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
+                            const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+                            var no_args = List<u64>.new()
+                            const ctor_result = vela_build_call(b, ctor_ty, ctor_fn, no_args, "ctor.ptr")
+                            const c_enum_ty = ctx.lookup_enum_llvm_type(match_enum_type)
+                            const ctag_gep = vela_build_struct_gep(b, c_enum_ty, ctor_result, 0, "ctag.ptr")
+                            const ctag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, ctag_gep, "ctag.i8")
+                            tag_const = LLVMBuildZExt(b, ctag_i8, ctx.ty_i64, "ctag")
+                        } else {
+                            const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
+                            const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                            var no_args = List<u64>.new()
+                            tag_const = vela_build_call(b, ctor_ty, ctor_fn, no_args, "tag.val")
+                        }
                     } else {
                         tag_const = LLVMConstInt(ctx.ty_i64, arm_tag_val, 0)
                     }
@@ -1625,11 +1746,20 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             ctx.push_scope()
 
             if has_payload {
-                const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
-                const payload = LLVMBuildAShr(b, subject, eight, "payload")
-                // Register payload with its type from enum variant declaration
-                var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
-                ctx.define_sym_typed(payload_name, payload, false, pt)
+                if is_payload_enum {
+                    // Typed ABI: extract payload via GEP
+                    const e_ty = ctx.lookup_enum_llvm_type(pat_enum_type)
+                    const pay_gep = vela_build_struct_gep(b, e_ty, subject, 1, "pay.ptr")
+                    const payload = LLVMBuildLoad2(b, ctx.ty_i64, pay_gep, "payload")
+                    var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
+                    ctx.define_sym_typed(payload_name, payload, false, pt)
+                } else {
+                    // Non-typed: existing shift approach
+                    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                    const payload = LLVMBuildAShr(b, subject, eight, "payload")
+                    var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
+                    ctx.define_sym_typed(payload_name, payload, false, pt)
+                }
             }
 
             const body_val = codegen_expr(ctx, &arm_body)
@@ -1686,7 +1816,28 @@ fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
     const b = ctx.builder
     const fn_val = ctx.current_fn
 
-    // Extract tag: val & 0xFF
+    // Typed ABI: Result/Option are ptr to { i8, i64 }
+    if abi_is_typed() != 0 {
+        var enum_ty = ctx.lookup_enum_llvm_type("Result")
+        if enum_ty == 0 { enum_ty = ctx.lookup_enum_llvm_type("Option") }
+        if enum_ty != 0 {
+            const tag_gep = vela_build_struct_gep(b, enum_ty, val, 0, "prop.tag.ptr")
+            const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "prop.tag.i8")
+            const ptag = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "prop.tag")
+            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const cmp = LLVMBuildICmp(b, 32, ptag, zero, "prop.is_ok")
+            const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.ok")
+            const err_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.err")
+            LLVMBuildCondBr(b, cmp, ok_bb, err_bb)
+            LLVMPositionBuilderAtEnd(b, err_bb)
+            LLVMBuildRet(b, val)
+            LLVMPositionBuilderAtEnd(b, ok_bb)
+            const pay_gep = vela_build_struct_gep(b, enum_ty, val, 1, "prop.pay.ptr")
+            return LLVMBuildLoad2(b, ctx.ty_i64, pay_gep, "prop.payload")
+        }
+    }
+
+    // Non-typed: Extract tag: val & 0xFF
     const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
     const tag = LLVMBuildAnd(b, val, mask, "prop.tag")
 
@@ -1713,7 +1864,43 @@ fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
     const b = ctx.builder
     const fn_val = ctx.current_fn
 
-    // Extract tag: val & 0xFF
+    // Typed ABI: Result/Option are ptr to { i8, i64 }
+    if abi_is_typed() != 0 {
+        var enum_ty = ctx.lookup_enum_llvm_type("Result")
+        if enum_ty == 0 { enum_ty = ctx.lookup_enum_llvm_type("Option") }
+        if enum_ty != 0 {
+            const tag_gep = vela_build_struct_gep(b, enum_ty, val, 0, "fb.tag.ptr")
+            const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "fb.tag.i8")
+            const ftag = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "fb.tag")
+            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const cmp = LLVMBuildICmp(b, 32, ftag, zero, "fb.is_ok")
+            const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.ok")
+            const fallback_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.fallback")
+            const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.merge")
+            LLVMBuildCondBr(b, cmp, ok_bb, fallback_bb)
+            LLVMPositionBuilderAtEnd(b, ok_bb)
+            const pay_gep = vela_build_struct_gep(b, enum_ty, val, 1, "fb.pay.ptr")
+            const payload = LLVMBuildLoad2(b, ctx.ty_i64, pay_gep, "fb.payload")
+            const ok_exit = LLVMGetInsertBlock(b)
+            LLVMBuildBr(b, merge_bb)
+            LLVMPositionBuilderAtEnd(b, fallback_bb)
+            const default_val = codegen_expr(ctx, &e.default)
+            const fb_exit = LLVMGetInsertBlock(b)
+            const fb_has_term = LLVMGetBasicBlockTerminator(fb_exit) != 0
+            if not fb_has_term {
+                LLVMBuildBr(b, merge_bb)
+            }
+            LLVMPositionBuilderAtEnd(b, merge_bb)
+            if fb_has_term {
+                return payload
+            }
+            const phi = LLVMBuildPhi(b, ctx.ty_i64, "fb.val")
+            vela_phi_add_incoming2(phi, payload, ok_exit, default_val, fb_exit)
+            return phi
+        }
+    }
+
+    // Non-typed: Extract tag: val & 0xFF
     const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
     const tag = LLVMBuildAnd(b, val, mask, "fb.tag")
 

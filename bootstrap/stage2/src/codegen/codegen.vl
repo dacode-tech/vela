@@ -51,6 +51,7 @@ fn LLVMDisposeMessage(msg: u64) void
 fn vela_make_fn_type_0(ret: u64) u64
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_struct_type_typed(ctx: u64, types_list: u64, packed: u64) u64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
 
 // Debug info shims (link-time from debug_shims.ll via llvm_api.vl)
 fn vela_di_create_builder(module: u64) u64
@@ -120,6 +121,10 @@ pub struct CodegenCtx {
     // Cached LLVM struct types for typed ABI (parallel lists)
     struct_llvm_names: List<string>
     struct_llvm_types: List<u64>
+
+    // Cached LLVM enum types for typed ABI (parallel lists)
+    enum_llvm_names: List<string>
+    enum_llvm_types: List<u64>
 
     // Current impl type (for method name mangling)
     current_impl_type: string
@@ -231,6 +236,8 @@ pub struct CodegenCtx {
             struct_count_values: List<u64>.new(),
             struct_llvm_names: List<string>.new(),
             struct_llvm_types: List<u64>.new(),
+            enum_llvm_names: List<string>.new(),
+            enum_llvm_types: List<u64>.new(),
             current_impl_type: "",
             errors: 0,
             loop_break_bbs: List<u64>.new(),
@@ -669,6 +676,7 @@ pub struct CodegenCtx {
         if name == "string" or name == "Option" or name == "Result" { return self.ty_ptr }
         if name == "List" or name == "Map" { return self.ty_ptr }
         if self.lookup_struct_field_count(name) > 0 { return self.ty_ptr }
+        if self.lookup_enum_llvm_type(name) != 0 { return self.ty_ptr }
         return self.ty_i64
     }
     pub fn resolve_fn_ret_llvm_type(self: &CodegenCtx, fn_name: string) u64 {
@@ -720,6 +728,33 @@ pub struct CodegenCtx {
             }
         }
         return 0
+    }
+
+    // Cache and retrieve LLVM enum types for typed ABI.
+    pub fn register_enum_llvm_type(self: &mut CodegenCtx, name: string, ty: u64) void {
+        self.enum_llvm_names.push(name)
+        self.enum_llvm_types.push(ty)
+    }
+    pub fn lookup_enum_llvm_type(self: &CodegenCtx, name: string) u64 {
+        var i = self.enum_llvm_types.len()
+        for i > 0 {
+            i = i - 1
+            if self.enum_llvm_names[i] == name {
+                return self.enum_llvm_types[i]
+            }
+        }
+        return 0
+    }
+    // Check if an enum type has any variant with a payload.
+    pub fn enum_type_has_payload(self: &CodegenCtx, type_name: string) bool {
+        var i = self.enum_payload_types.len()
+        for i > 0 {
+            i = i - 1
+            if self.enum_type_names[i] == type_name and self.enum_payload_types[i] != "" {
+                return true
+            }
+        }
+        return false
     }
 }
 

@@ -232,6 +232,45 @@ with_types:
   ret i64 %r
 }
 
+; vela_make_named_struct_typed — Create a NAMED struct type from a List of field types.
+; Args: ctx (LLVMContextRef as i64), name (string), field_types_list (ptr to List<u64>), packed (0/1)
+; Returns: LLVMTypeRef as i64
+; Used for typed ABI enum tagged unions: %enum.Name = type { i8, i64 }
+declare ptr @LLVMStructCreateNamed(ptr %ctx, ptr %name)
+declare void @LLVMStructSetBody(ptr %ty, ptr %elems, i32 %count, i32 %packed)
+
+define i64 @vela_make_named_struct_typed(i64 %ctx, i64 %name, i64 %types_list, i64 %packed) {
+entry:
+  %cp = inttoptr i64 %ctx to ptr
+  %np = inttoptr i64 %name to ptr
+  %pk = trunc i64 %packed to i32
+
+  ; Create the named struct type
+  %st = call ptr @LLVMStructCreateNamed(ptr %cp, ptr %np)
+
+  ; Check if types_list is 0 (no fields)
+  %has_types = icmp ne i64 %types_list, 0
+  br i1 %has_types, label %with_types, label %no_types
+
+no_types:
+  call void @LLVMStructSetBody(ptr %st, ptr null, i32 0, i32 %pk)
+  %rv0 = ptrtoint ptr %st to i64
+  ret i64 %rv0
+
+with_types:
+  ; types_list is a List pointer: { ptr data, i64 len, i64 cap }
+  %list_ptr = inttoptr i64 %types_list to ptr
+  %data_ptr_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 0
+  %data_ptr = load ptr, ptr %data_ptr_ptr
+  %len_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 1
+  %len = load i64, ptr %len_ptr
+  %n = trunc i64 %len to i32
+
+  call void @LLVMStructSetBody(ptr %st, ptr %data_ptr, i32 %n, i32 %pk)
+  %r = ptrtoint ptr %st to i64
+  ret i64 %r
+}
+
 ; ============================================================
 ; String utilities
 ; ============================================================

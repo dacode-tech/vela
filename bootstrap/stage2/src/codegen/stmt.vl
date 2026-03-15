@@ -134,16 +134,16 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         type_name = extract_type_annotation(&s.type_expr)
     }
 
-    // Allocate stack space — ptr for registered struct types in typed ABI, i64 otherwise
+    // Allocate stack space — ptr for registered struct/enum types in typed ABI, i64 otherwise
     var alloca: u64 = 0
-    if abi_is_typed() != 0 and ctx.lookup_struct_llvm_type(type_name) != 0 {
+    if abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0) {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_ptr, s.name)
     } else {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
     }
 
     // Determine appropriate zero value for the alloca type
-    const is_struct_alloca = abi_is_typed() != 0 and ctx.lookup_struct_llvm_type(type_name) != 0
+    const is_struct_alloca = abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0)
 
     // If there's an initializer, store it
     match s.value {

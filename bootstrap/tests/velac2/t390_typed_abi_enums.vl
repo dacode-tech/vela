@@ -1,0 +1,53 @@
+// t390_typed_abi_enums.vl — Test typed enum ABI with --typed-abi
+//
+// When compiled with --typed-abi, payload enums should use tagged union
+// structs allocated on heap. Pure-tag enums stay as i64.
+
+pub enum Color {
+    Red
+    Green
+    Blue
+}
+
+pub enum Value {
+    Num(i64)
+    None
+}
+
+fn make_value(n: i64) Value {
+    Value.Num(n)
+}
+
+fn extract(v: Value) i64 {
+    match v {
+        Value.Num(n) => { return n }
+        Value.None => { return 0 }
+    }
+    return 0
+}
+
+fn get_color_tag() i64 {
+    const c = Color.Red
+    return c
+}
+
+fn main() void {
+    const v = make_value(42)
+    const n = extract(v)
+    const c = get_color_tag()
+    println("done")
+}
+
+// Payload enum constructor returns ptr
+// EXPECT: define ptr @Value.Num(i64
+// EXPECT: define ptr @Value.None()
+
+// Named enum struct type
+// EXPECT: %enum.Value = type { i8, i64 }
+
+// Tag stored as i8 via GEP
+// EXPECT: getelementptr inbounds nuw %enum.Value
+
+// Pure-tag enum constructors still return i64
+// EXPECT: define i64 @Color.Red()
+// EXPECT: define i64 @Color.Green()
