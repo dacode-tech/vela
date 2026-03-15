@@ -1,0 +1,295 @@
+# Vela Stage2 — Tech Debt & Bootstrap Completion Plan
+
+> Created: 2025-03-15
+> Status: Active
+> Last tag: stage2-s223 (176/176 tests pass)
+
+---
+
+## Executive Summary
+
+The Vela stage2 compiler **self-hosts** (velac2 compiles itself), but uses a
+universal **i64 ABI** inherited from velac1. This ABI treats all values as `i64`,
+discarding type information at the LLVM IR level. While functional, this causes
+**38 known pitfalls** and **blocks 11 tasks** including critical safety features
+(borrow analysis, escape analysis, lifetime checking).
+
+Recent work (S2.18–S2.23) added toolchain enhancements (fmt, mod, lint, net)
+that are useful but **not required for bootstrap completion**. This plan
+refocuses priorities on the core compiler path.
+
+---
+
+## Current Architecture
+
+```
+velac0 (Go) ──→ velac1 (Vela, i64 ABI) ──→ velac2_seed (frozen snapshot)
+                                                    │
+                                    ┌───────────────┘
+                                    ▼
+                              velac2 (150 .vl files, 65 KLOC)
+                                    │
+                                    ▼
+                              velac2_self (self-hosted, same i64 ABI)
+```
+
+**Problem**: velac2_self inherits all i64 ABI bugs from velac1. The compiler
+compiles itself but produces the same broken ABI. We need velac2 to emit
+**typed IR** so that velac2_self becomes ABI-correct.
+
+---
+
+## Priority 0 — ABI-Critical Bugs (Root Cause of All Blocks)
+
+These are the fundamental ABI issues. Fixing them in velac2's codegen is the
+**single highest-value work** because it unblocks everything else.
+
+### P0.1 — Typed Function Signatures
+
+**Status**: Infrastructure exists (`vela_make_fn_type_typed()` in codegen.vl:651,
+`resolve_vela_to_llvm_type()` in decl.vl:259) but NOT activated.
+
+**Current**: `define i64 @foo(i64 %a, i64 %b)` for ALL functions
+**Target**: `define i64 @foo(ptr %name, i64 %count)` — types match declarations
+
+**Fixes**: P-LIVE-016 (5+ arg drops), P-LIVE-034 (mode_t corruption)
+**Unblocks**: Correct calling conventions for all cross-module calls
+
+### P0.2 — Struct Types as LLVM Structs
+
+**Current**: `{ i64, i64, i64 }` — flat i64 arrays, field access by index
+**Target**: `%struct.Point = type { i64, i64 }` — named struct types
+
+**Fixes**: P-LIVE-013 (field type loss), P-LIVE-022 (Map struct corruption),
+P-LIVE-025 (TraitDecl field access)
+**Unblocks**: s213-trait-bound, s214-secret, complex data structures
+
+### P0.3 — Enum Representation
+
+**Current**: `(payload << 8) | tag` packed into single i64
+**Target**: Tagged union — `{ i8 tag, [N x i8] payload }` or discriminated union
+
+**Fixes**: P-LIVE-028 (large enum corruption), P-LIVE-019 (payload heuristic),
+P-LIVE-029 (heap-allocated enums)
+**Unblocks**: s216-borrow, s216-dce, s216-escape, s216-lifetime (ALL MIR passes)
+
+### P0.4 — String Type
+
+**Current**: `i64` (raw C-string pointer cast to integer)
+**Target**: `ptr` (LLVM opaque pointer) or `{ ptr, i64 }` (ptr + length)
+
+**Fixes**: P-LIVE-030 (string + = add i64), P-LIVE-032 (.len() → List.len),
+P-LIVE-038 (slice.len() → List.len), P-LIVE-027 (type_name concat crash)
+
+---
+
+## Priority 1 — Codegen Correctness (No ABI Change Required)
+
+These can be fixed in the current velac2 without changing the ABI.
+
+| ID | Issue | Severity | Fix |
+|----|-------|----------|-----|
+| P-LIVE-031 | Escape sequences (`\n` → literal `\n`) | HIGH | Lexer: process escapes in string literals |
+| P-LIVE-033 | No hex literals (`0x1F`) | MEDIUM | Lexer: parse `0x` prefix |
+| P-LIVE-036 | `{` triggers interpolation always | MEDIUM | Parser: add `\{` escape or context |
+| P-LIVE-011 | Module-level const = 0 for large i64 | HIGH | Codegen: emit correct constant values |
+| P-LIVE-020 | Cross-module constants = 0 | HIGH | Codegen/inject: preserve constant values |
+| P-LIVE-010 | linkonce_odr silent collisions | MEDIUM | inject.bzl: detect signature mismatches |
+
+---
+
+## Priority 2 — Pipeline Activation (HIR/MIR in Production Path)
+
+HIR and MIR exist but are **diagnostic-only** (--emit hir, --emit mir). The
+production compilation path is: **Parse → TypeCheck → Codegen from AST directly**.
+
+### P2.1 — Wire HIR into production path
+
+**Current**: AST → Codegen (HIR only used for --emit hir)
+**Target**: AST → HIR → Codegen (codegen reads from HIR, not AST)
+
+**Value**: Desugaring happens once in HIR; codegen is simpler and more correct.
+HIR carries type annotations that codegen can use for typed IR.
+
+### P2.2 — Wire MIR into production path
+
+**Current**: AST → Codegen (MIR only used for --emit mir)
+**Target**: AST → HIR → MIR → Codegen (codegen reads from MIR)
+
+**Value**: Enables optimization passes (DCE, constant folding) and analysis
+passes (borrow checking, escape analysis, lifetime analysis).
+
+**Dependency**: P2.1 (HIR must be in path first), P0.3 (enum ABI must be
+correct for MIR data structures to pass through function boundaries)
+
+---
+
+## Priority 3 — Blocked Safety Features
+
+These are **written and compiled** into velac2 but cannot be activated due to ABI.
+
+| Task | Feature | Blocked By | Impact |
+|------|---------|-----------|--------|
+| s216-borrow | Borrow analysis | P-LIVE-028, P2.2 | Memory safety |
+| s216-escape | Escape analysis | P-LIVE-028, P2.2 | Stack vs heap optimization |
+| s216-lifetime | Lifetime analysis | P-LIVE-028, P2.2 | Reference validity |
+| s216-dce | Dead code elimination | P-LIVE-028, P2.2 | Code quality |
+| s213-trait-bound | Trait bounds checking | P-LIVE-025 | Type safety |
+| s214-secret | Secret\<T\> enforcement | P-LIVE-027 | Security |
+
+---
+
+## Priority 4 — Self-Host v2 (Typed ABI Bootstrap)
+
+Once P0.1–P0.4 are implemented, the bootstrap chain becomes:
+
+```
+velac2_seed (frozen, i64 ABI)
+    │
+    ▼ compiles
+velac2 (typed ABI codegen, compiled by seed with i64 ABI)
+    │
+    ▼ compiles itself
+velac2_self_v2 (typed ABI, compiled by typed velac2)
+    │
+    ▼ compiles itself
+velac2_self_v3 (must be identical to v2 = fixed point)
+```
+
+### S2.27 — Self-Host v2 Gate
+
+- [ ] velac2 emits typed function signatures
+- [ ] velac2 emits LLVM struct types for Vela structs
+- [ ] velac2 emits proper enum tagged unions
+- [ ] velac2_self_v2 builds and passes all tests
+- [ ] Triple build: v2 → v3, v2 == v3 (byte-identical)
+- [ ] All P-LIVE pitfalls re-tested (many should auto-resolve)
+- [ ] MIR analysis passes activated in production path
+- [ ] 176+ tests pass on self-hosted v2
+
+---
+
+## Priority 5 — Deferred Enhancements (Post-Bootstrap)
+
+These are useful features that should wait until the ABI is correct.
+
+### Toolchain (implemented, working under i64 ABI)
+- [x] S2.18 vela fmt — source formatter *(working)*
+- [x] S2.19 vela mod — module manager init/add *(working)*
+- [x] S2.20 vela lint — source linter *(working)*
+- [x] S2.23 std.net — TCP/UDP networking *(working)*
+
+### Toolchain (not yet implemented)
+- [ ] S2.21 JSON parser/emitter
+- [ ] S2.22 SHA-256, HMAC, CSPRNG
+- [ ] S2.24 Async/concurrency (coroutines, channels, executor)
+- [ ] S2.25 FFI/security (trust tiers, C bindings, sandbox)
+- [ ] S2.26 Bare-metal + WASM runtimes
+
+### Dependency Management (blocked on ABI + network)
+- [ ] s219-mvs — Minimum Version Selection (needs Map\<K, List\<V\>\>)
+- [ ] s219-mod-vendor — Package vendoring (needs HTTP client)
+- [ ] s219-mod-tidy — Unused dep removal (needs import analysis)
+- [ ] HTTP/1.1 client over raw TCP
+- [ ] Registry protocol (query, download, verify)
+
+---
+
+## Pitfall Registry (38 Known Issues)
+
+### ABI-Root (will auto-resolve with typed ABI)
+| # | Issue | Severity |
+|---|-------|----------|
+| P-LIVE-013 | Struct field reads lose type | HIGH |
+| P-LIVE-015 | string[i] → List.__index | MEDIUM |
+| P-LIVE-016 | 5+ arg method calls drop args | HIGH |
+| P-LIVE-019 | Enum payload heuristic unreliable | HIGH |
+| P-LIVE-021 | List.len(&list) wrong pointer | HIGH |
+| P-LIVE-022 | Map\<K,V\> struct fields corrupted | HIGH |
+| P-LIVE-023 | types_equal crashes compound types | HIGH |
+| P-LIVE-024 | Method call on match-extracted crash | HIGH |
+| P-LIVE-025 | TraitDecl multi-field crash | HIGH |
+| P-LIVE-027 | type_name + concat crash | HIGH |
+| P-LIVE-028 | Large enum params corrupt | CRITICAL |
+| P-LIVE-029 | Heap-allocated enums blocked | HIGH |
+| P-LIVE-030 | string + = add i64 | HIGH |
+| P-LIVE-032 | .len() → List.len in nested if | HIGH |
+| P-LIVE-034 | open() mode_t corrupted | HIGH |
+| P-LIVE-038 | slice.len() → List.len | HIGH |
+
+### Compiler Bugs (fixable independently)
+| # | Issue | Severity |
+|---|-------|----------|
+| P-LIVE-001 | No `!` operator (use `not`) | LOW |
+| P-LIVE-002 | Multi-line fn params | LOW |
+| P-LIVE-003 | Trailing comma parse error | LOW |
+| P-LIVE-004 | Missing comma confusing error | LOW |
+| P-LIVE-005 | No `as` type cast | LOW |
+| P-LIVE-006 | List.clone() missing | LOW |
+| P-LIVE-007 | Raw string in interpolation | LOW |
+| P-LIVE-008 | Em dash in comments | LOW |
+| P-LIVE-009 | `@` in interpolated strings | LOW |
+| P-LIVE-011 | Module const = 0 | HIGH |
+| P-LIVE-012 | for x in ref = 0 iterations | MEDIUM |
+| P-LIVE-014 | Cannot construct C arrays | MEDIUM |
+| P-LIVE-020 | Cross-module constants = 0 | HIGH |
+| P-LIVE-026 | Nested generics parse error | MEDIUM |
+| P-LIVE-031 | Escape sequences not processed | HIGH |
+| P-LIVE-033 | No hex literals (0x...) | MEDIUM |
+| P-LIVE-035 | String literal memory read-only | MEDIUM |
+| P-LIVE-036 | `{` always triggers interpolation | MEDIUM |
+| P-LIVE-037 | `impl` reserved keyword | LOW |
+
+### Workaround Patterns (documented, not bugs)
+| # | Issue | Type |
+|---|-------|------|
+| P-LIVE-010 | linkonce_odr collisions | Design limitation |
+| P-LIVE-017 | Enum sentinel value 0 | Convention |
+| P-LIVE-018 | Debug self-hosted: compare IR | Technique |
+
+---
+
+## Recommended Execution Order
+
+```
+Phase A: Typed ABI (unblocks everything)
+  A.1  Typed function signatures in codegen
+  A.2  LLVM struct types for Vela structs
+  A.3  Proper enum tagged unions
+  A.4  String as ptr (not i64)
+  A.5  Self-host v2 + triple build verification
+
+Phase B: Pipeline Activation
+  B.1  HIR in production compilation path
+  B.2  MIR in production compilation path
+  B.3  Activate borrow/escape/lifetime/DCE passes
+
+Phase C: Compiler Polish (fixable now, lower priority)
+  C.1  Escape sequences in strings (P-LIVE-031)
+  C.2  Hex literals (P-LIVE-033)
+  C.3  Module-level constants (P-LIVE-011, P-LIVE-020)
+  C.4  String interpolation escaping (P-LIVE-036)
+
+Phase D: Enhancements (post-bootstrap)
+  D.1  JSON parser/emitter
+  D.2  Crypto (SHA-256, HMAC)
+  D.3  HTTP client + registry protocol
+  D.4  Async/concurrency
+  D.5  FFI/security/sandbox
+  D.6  Bare-metal + WASM runtimes
+```
+
+---
+
+## Metrics
+
+| Metric | Value |
+|--------|-------|
+| Total source files | 150 .vl + 8 .ll |
+| Total LOC | ~65,000 |
+| Core compiler LOC | ~43,000 (66%) |
+| Enhancement LOC | ~22,000 (34%) |
+| Tests passing | 176/176 |
+| Known pitfalls | 38 (16 ABI-root, 19 compiler, 3 patterns) |
+| Blocked tasks | 11 |
+| ABI-blocked tasks | 8 (all safety-critical) |
