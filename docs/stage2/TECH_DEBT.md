@@ -260,7 +260,7 @@ Phase A: Typed ABI (unblocks everything)
   A.5  ✅ String as ptr (not i64) (s224-string-type)
   A.6  ✅ Runtime .ll signature updates (s224-runtime-update)
   A.7  ✅ Runtime typed fn registration — inject.bzl unchanged (s224-inject-update)
-  A.8  Self-host v2 + triple build verification (s224-selfhost-v2)
+  A.8  ✅ Self-host v2 + triple build verification (s224-selfhost-v2)
 
 Phase B: Pipeline Activation
   B.1  HIR in production compilation path
