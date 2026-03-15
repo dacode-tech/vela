@@ -757,13 +757,13 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
                             }
                         }
-                        return codegen_call_with_fn(ctx, qfn, e)
+                        return codegen_call_with_fn(ctx, qfn, qualified, e)
                     }
 
                     // string.method(args) → bare @method(args) (runtime convention)
                     if id_name == "string" {
                         const sfn = get_or_declare_fn(ctx, fe_field, List.len(e.args))
-                        return codegen_call_with_fn(ctx, sfn, e)
+                        return codegen_call_with_fn(ctx, sfn, fe_field, e)
                     }
 
                     // Try instance method: x.method(args) → Type.method(x, args)
@@ -772,16 +772,16 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         if sym_type == "string" {
                             // String methods use bare names: @method(self, args)
                             const smfn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
-                            return codegen_method_call(ctx, smfn, id, e)
+                            return codegen_method_call(ctx, smfn, fe_field, id, e)
                         }
                         const method_name = vela_str_concat3(sym_type, ".", fe_field)
                         const mfn = LLVMGetNamedFunction(ctx.module, method_name)
                         if mfn != 0 {
-                            return codegen_method_call(ctx, mfn, id, e)
+                            return codegen_method_call(ctx, mfn, method_name, id, e)
                         }
                         // Auto-declare instance method
                         const amfn = auto_declare_fn(ctx, method_name, List.len(e.args) + 1)
-                        return codegen_method_call(ctx, amfn, id, e)
+                        return codegen_method_call(ctx, amfn, method_name, id, e)
                     }
 
                     // Heuristic: try known stdlib type for untyped vars.
@@ -791,8 +791,9 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     if id_first < 65 or id_first > 90 {
                         const guessed = guess_receiver_type(ctx, fe_field, List.len(e.args))
                         if guessed != "" {
+                            const g_method = vela_str_concat3(guessed, ".", fe_field)
                             const gmfn = resolve_guessed_method(ctx, guessed, fe_field, List.len(e.args) + 1)
-                            return codegen_method_call(ctx, gmfn, id, e)
+                            return codegen_method_call(ctx, gmfn, g_method, id, e)
                         }
                     }
 
@@ -816,20 +817,21 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 
                     // Auto-declare qualified function (cross-module)
                     const aqfn = auto_declare_fn(ctx, qualified, List.len(e.args))
-                    return codegen_call_with_fn(ctx, aqfn, e)
+                    return codegen_call_with_fn(ctx, aqfn, qualified, e)
                 }
                 _ => {
                     // Chained field call: obj.expr.method(args)
                     // Try heuristic for known stdlib methods
                     const chain_guess = guess_receiver_type(ctx, fe_field, List.len(e.args))
                     if chain_guess != "" {
+                        const chain_method = vela_str_concat3(chain_guess, ".", fe_field)
                         const chain_mfn = resolve_guessed_method(ctx, chain_guess, fe_field, List.len(e.args) + 1)
                         const recv_expr = FieldExpr.__field_get_x(fe)
-                        return codegen_method_call_expr(ctx, chain_mfn, &recv_expr, e)
+                        return codegen_method_call_expr(ctx, chain_mfn, chain_method, &recv_expr, e)
                     }
                     // Fallback: auto-declare as standalone fn
                     const chain_fn = auto_declare_fn(ctx, fe_field, List.len(e.args))
-                    return codegen_call_with_fn(ctx, chain_fn, e)
+                    return codegen_call_with_fn(ctx, chain_fn, fe_field, e)
                 }
             }
         }
@@ -877,18 +879,23 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 // Convert i64 args to typed params using registered param types
                 var typed_args = List<u64>.new()
                 for ti in 0..arg_count {
-                    const pkey = vela_str_concat3(callee_name, "$p", digit_str(ti))
-                    const ptype = ctx.lookup_fn_ret_type(pkey)
-                    if ptype != "" and ptype != "i64" and ptype != "u64" {
-                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
-                    } else {
+                    // digit_str only handles 0-9; skip typed conversion for params 10+
+                    if ti >= 10 {
                         typed_args.push(arg_vals[ti])
+                    } else {
+                        const pkey = vela_str_concat3(callee_name, "$p", digit_str(ti))
+                        const ptype = ctx.lookup_fn_ret_type(pkey)
+                        if ptype != "" and ptype != "i64" and ptype != "u64" {
+                            typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                        } else {
+                            typed_args.push(arg_vals[ti])
+                        }
                     }
                 }
                 const raw = vela_build_call(ctx.builder, typed_fn_ty, callee, typed_args, "call")
                 const ret_type = ctx.lookup_fn_ret_type(callee_name)
-                if ret_type == "" {
-                    return raw
+                if ret_type == "" or ret_type == "void" {
+                    return LLVMConstInt(ctx.ty_i64, 0, 0)
                 }
                 return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
             }
@@ -903,7 +910,7 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 }
 
 // Helper: call a known function with CallExpr's args (for qualified calls)
-fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64 {
+fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, e: &CallExpr) u64 {
     const args = e.args
     const arg_count = List.len(args)
     var arg_vals = List<u64>.new()
@@ -912,12 +919,39 @@ fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64 {
         if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
         arg_vals.push(arg_val)
     }
+    // Typed ABI: look up registered typed fn type for this function name
+    if abi_is_typed() != 0 and fn_name != "" {
+        const typed_fn_ty = ctx.lookup_fn_type(fn_name)
+        if typed_fn_ty != 0 {
+            var typed_args = List<u64>.new()
+            for ti in 0..arg_count {
+                // digit_str only handles 0-9; skip typed conversion for params 10+
+                if ti >= 10 {
+                    typed_args.push(arg_vals[ti])
+                } else {
+                    const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
+                    const ptype = ctx.lookup_fn_ret_type(pkey)
+                    if ptype != "" and ptype != "i64" and ptype != "u64" {
+                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                    } else {
+                        typed_args.push(arg_vals[ti])
+                    }
+                }
+            }
+            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, "call")
+            const ret_type = ctx.lookup_fn_ret_type(fn_name)
+            if ret_type == "" or ret_type == "void" {
+                return LLVMConstInt(ctx.ty_i64, 0, 0)
+            }
+            return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+        }
+    }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 
 // Helper: instance method call — prepends receiver as first arg
-fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e: &CallExpr) u64 {
+fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, recv_id: &IdentExpr, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
     // First arg is the receiver (self)
     var recv_val = codegen_ident(ctx, recv_id)
@@ -932,12 +966,39 @@ fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e
         arg_vals.push(arg_val)
     }
     const total = arg_count + 1
+    // Typed ABI: look up registered typed fn type for this method name
+    if abi_is_typed() != 0 and fn_name != "" {
+        const typed_fn_ty = ctx.lookup_fn_type(fn_name)
+        if typed_fn_ty != 0 {
+            var typed_args = List<u64>.new()
+            for ti in 0..total {
+                // digit_str only handles 0-9; skip typed conversion for params 10+
+                if ti >= 10 {
+                    typed_args.push(arg_vals[ti])
+                } else {
+                    const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
+                    const ptype = ctx.lookup_fn_ret_type(pkey)
+                    if ptype != "" and ptype != "i64" and ptype != "u64" {
+                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                    } else {
+                        typed_args.push(arg_vals[ti])
+                    }
+                }
+            }
+            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, "call")
+            const ret_type = ctx.lookup_fn_ret_type(fn_name)
+            if ret_type == "" or ret_type == "void" {
+                return LLVMConstInt(ctx.ty_i64, 0, 0)
+            }
+            return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+        }
+    }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 
 // Helper: method call with arbitrary expression as receiver
-fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, recv_expr: &Expr, e: &CallExpr) u64 {
+fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, recv_expr: &Expr, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
     var recv_val = codegen_expr(ctx, recv_expr)
     if recv_val == 0 { recv_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
@@ -950,6 +1011,33 @@ fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, recv_expr: &Expr,
         arg_vals.push(arg_val)
     }
     const total = arg_count + 1
+    // Typed ABI: look up registered typed fn type for this method name
+    if abi_is_typed() != 0 and fn_name != "" {
+        const typed_fn_ty = ctx.lookup_fn_type(fn_name)
+        if typed_fn_ty != 0 {
+            var typed_args = List<u64>.new()
+            for ti in 0..total {
+                // digit_str only handles 0-9; skip typed conversion for params 10+
+                if ti >= 10 {
+                    typed_args.push(arg_vals[ti])
+                } else {
+                    const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
+                    const ptype = ctx.lookup_fn_ret_type(pkey)
+                    if ptype != "" and ptype != "i64" and ptype != "u64" {
+                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                    } else {
+                        typed_args.push(arg_vals[ti])
+                    }
+                }
+            }
+            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, "call")
+            const ret_type = ctx.lookup_fn_ret_type(fn_name)
+            if ret_type == "" or ret_type == "void" {
+                return LLVMConstInt(ctx.ty_i64, 0, 0)
+            }
+            return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+        }
+    }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }

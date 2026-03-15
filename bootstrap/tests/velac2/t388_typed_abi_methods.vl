@@ -1,0 +1,42 @@
+// t388_typed_abi_methods.vl — Test typed ABI for method and qualified calls
+//
+// When compiled with --typed-abi, method calls should use proper typed
+// function types (from pre_register_fn_types) at call sites.
+
+struct Counter {
+    value: i32
+}
+
+impl Counter {
+    fn new(start: i32) Counter {
+        Counter { value: start }
+    }
+
+    fn get(self: &Counter) i32 {
+        self.value
+    }
+
+    fn add(self: &Counter, n: i32) i32 {
+        self.value + n
+    }
+}
+
+fn main() void {
+    const c = Counter.new(10)
+    const v = c.get()
+    const sum = c.add(5)
+    println("done")
+}
+
+// Verify typed method definitions (methods are NOT internal — impl gives external linkage)
+// Counter.new returns Counter (struct → ptr), takes i32
+// EXPECT: define ptr @Counter.new(i32
+// Counter.get takes ptr (self), returns i32
+// EXPECT: define i32 @Counter.get(ptr
+// Counter.add takes ptr (self) + i32, returns i32
+// EXPECT: define i32 @Counter.add(ptr
+
+// Verify typed call sites use typed args (not i64)
+// EXPECT: call ptr @Counter.new(i32
+// EXPECT: call i32 @Counter.get(ptr
+// EXPECT: call i32 @Counter.add(ptr

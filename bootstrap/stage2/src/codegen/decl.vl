@@ -354,7 +354,9 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
                 const methods = imp.methods
                 for mi in 0..List.len(methods) {
                     const m = methods[mi]
-                    const method_name = vela_str_concat3(imp.type_name, ".", m.name)
+                    // Use __field_get_name — direct .name on List-extracted FnDecl returns ""
+                    const m_name = FnDecl.__field_get_name(m)
+                    const method_name = vela_str_concat3(imp.type_name, ".", m_name)
                     build_and_register_typed_fn_type(ctx, method_name, &m)
                     register_fn_param_types(ctx, method_name, &m)
                 }

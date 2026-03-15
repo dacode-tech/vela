@@ -427,3 +427,20 @@ Entry format:
 - **Workaround**: Use global LLVM IR variables instead of struct fields. Created `runtime/abi_flags.ll` with `@.abi_use_typed` global and accessor functions `abi_set_typed()`/`abi_is_typed()`. Small local structs (like CliOptions in main.vl) are safe for field additions.
 - **Key distinction**: Cross-module structs (CodegenCtx, used in codegen.vl, decl.vl, expr.vl, stmt.vl) = UNSAFE for field addition. Local structs (CliOptions, used only in main.vl) = SAFE.
 - **Source**: S2.24 Phase A — attempting to thread `--typed-abi` flag through CodegenCtx
+
+## P-LIVE-040: FnDecl.name on List-extracted values returns ""
+
+- **Severity**: HIGH — Silent empty string instead of function name
+- **Symptom**: `m.name` on FnDecl extracted from `imp.methods` List returns "" (empty string). Direct field access on stack-local copies of multi-field structs extracted from List fails under velac1 ABI.
+- **Root cause**: Same class as P-LIVE-025 (TraitDecl multi-field access). The i64 ABI loses field data when complex structs are copied out of List storage onto the stack. Only the first field (or accessor functions) work reliably.
+- **Workaround**: Use `FnDecl.__field_get_name(m)` accessor function instead of `m.name`.
+- **Pattern**: Any `StructType.field` on a value extracted from `List<StructType>` → use `StructType.__field_get_field(value)` instead.
+- **Source**: S2.24 Phase A.2 — `pre_register_fn_types` in decl.vl needed impl method names
+
+## P-LIVE-041: t379_mir_multi flaky Bus error in CFG analysis
+
+- **Severity**: MEDIUM — Intermittent test failure (60%+ failure rate)
+- **Symptom**: `velac2 --emit mir` crashes with "Bus error: 10" during CFG analysis phase. Fails ~60% of runs on both clean tree and after code changes.
+- **Root cause**: velac1 ABI memory layout instability — the CFG analysis code reads memory that is sporadically corrupted. Not tied to any specific code change.
+- **Workaround**: Retry flaky test. Mark as known-flaky in CI. Will be resolved by typed ABI (Phase A).
+- **Source**: S2.24 — observed during Phase A.2 testing
