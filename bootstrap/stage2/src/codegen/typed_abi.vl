@@ -52,9 +52,10 @@ pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64
     if type_name == "f64" {
         return LLVMBuildBitCast(builder, val, ty_i64, "p.i64")
     }
-    // Reference types, structs, enums, collections: ptrtoint
+    // Struct/collection ptr types: keep as ptr (A.3 typed structs)
     if is_ptr_type(type_name) {
-        return LLVMBuildPtrToInt(builder, val, ty_i64, "p.i64")
+        // Don't ptrtoint — struct values stay as ptr in typed mode
+        return val
     }
     // i64, u64, usize: no conversion needed
     return val
@@ -84,9 +85,10 @@ pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, t
     if type_name == "f64" {
         return LLVMBuildBitCast(builder, val, ty_f64, "r.f64")
     }
-    // Reference types, structs, enums, collections: inttoptr
+    // Struct/collection ptr types: value is already ptr (A.3 typed structs)
     if is_ptr_type(type_name) {
-        return LLVMBuildIntToPtr(builder, val, ty_ptr, "r.ptr")
+        // Don't inttoptr — struct values stay as ptr in typed mode
+        return val
     }
     // i64, u64, usize: no conversion needed
     return val

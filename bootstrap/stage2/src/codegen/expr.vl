@@ -480,6 +480,14 @@ fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
     if val != 0 {
         // If symbol is an alloca (var binding), load the stored value
         if ctx.sym_needs_load(e.name) {
+            if abi_is_typed() != 0 {
+                // Typed ABI: load as ptr only for registered struct types.
+                // All other types stay i64 internally.
+                const sym_type = ctx.lookup_sym_type(e.name)
+                if ctx.lookup_struct_llvm_type(sym_type) != 0 {
+                    return LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
+                }
+            }
             return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, val, e.name)
         }
         return val
@@ -1193,6 +1201,11 @@ fn resolve_cross_module_getter(ctx: &mut CodegenCtx, sym_type: string, field: st
     var getter_args = List<u64>.new()
     getter_args.push(obj_val)
     const fn_ref = get_or_declare_fn(ctx, getter, 1)
+    if abi_is_typed() != 0 {
+        // Typed: getter takes ptr self, returns i64
+        const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
+        return vela_build_call(ctx.builder, fn_ty, fn_ref, getter_args, "fget")
+    }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_ref, getter_args, "fget")
 }
@@ -1224,8 +1237,17 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             if fcount > 0 {
                 const fidx = ctx.lookup_struct_field_index(sym_type, e.field)
                 if fidx != (0 - 1) {
-                    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
                     const obj_val = codegen_ident(ctx, &id)
+                    if abi_is_typed() != 0 {
+                        // Typed ABI: value is already ptr, use cached struct type
+                        var sty = ctx.lookup_struct_llvm_type(sym_type)
+                        if sty == 0 {
+                            sty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                        }
+                        const gep = vela_build_struct_gep(ctx.builder, sty, obj_val, fidx, "field")
+                        return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, e.field)
+                    }
+                    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
                     const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
                     const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
                     return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, e.field)
@@ -1254,6 +1276,11 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             if gfn != 0 {
                 var gargs = List<u64>.new()
                 gargs.push(obj)
+                if abi_is_typed() != 0 {
+                    // Typed: getter takes ptr, returns i64
+                    const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
+                    return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
+                }
                 const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
                 return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
             }
@@ -1412,6 +1439,10 @@ fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
     }
 
     // Convert struct pointer to i64 for everything-is-i64 ABI
+    if abi_is_typed() != 0 {
+        // Typed ABI: struct values are ptr, no ptrtoint
+        return alloca
+    }
     return LLVMBuildPtrToInt(ctx.builder, alloca, ctx.ty_i64, "struct.i64")
 }
 

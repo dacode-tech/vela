@@ -8,6 +8,7 @@ def _vela_ir_test_impl(ctx):
     compiler = ctx.file.compiler
     basename = ctx.attr.name
     patterns = ctx.attr.expect_patterns
+    reject = ctx.attr.reject_patterns
 
     # Generate IR (capture stderr for diagnostics)
     ir_file = ctx.actions.declare_file(basename + ".ll")
@@ -37,8 +38,13 @@ def _vela_ir_test_impl(ctx):
     # Build check commands reading from pattern file
     checks = []
     for i, pat in enumerate(patterns):
-        # Use line number from patterns file for grep -F
         checks.append('PAT=$(sed -n \'%dp\' "$PAT_FILE"); grep -qF "$PAT" "$IR_FILE" || { echo "FAIL: pattern not found: $PAT"; FAIL=1; }' % (i + 1))
+
+    # Build reject checks — patterns that must NOT appear in IR
+    for rpat in reject:
+        checks.append('if grep -qF "%s" "$IR_FILE"; then echo "FAIL: rejected pattern found: %s"; FAIL=1; fi' % (rpat, rpat))
+
+    total_checks = len(patterns) + len(reject)
 
     # Test runner script
     runner = ctx.actions.declare_file(basename + "_runner.sh")
@@ -73,7 +79,7 @@ fi
             err_file = err_file.short_path,
             pat_file = pat_file.short_path,
             checks = "\n".join(checks),
-            count = len(patterns),
+            count = total_checks,
         ),
         is_executable = True,
     )
@@ -90,6 +96,10 @@ vela_ir_test = rule(
         "src": attr.label(allow_single_file = [".vl"]),
         "compiler": attr.label(allow_single_file = True),
         "expect_patterns": attr.string_list(),
+        "reject_patterns": attr.string_list(
+            default = [],
+            doc = "Patterns that must NOT appear in the IR output",
+        ),
         "compiler_flags": attr.string_list(
             default = [],
             doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",

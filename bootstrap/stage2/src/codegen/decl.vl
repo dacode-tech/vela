@@ -214,19 +214,28 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // Register parameters as symbols with type tracking.
     // When typed ABI is active, params arrive as typed values (i32, ptr, etc.)
-    // and must be converted to i64 for internal use.
+    // and must be converted to i64 for internal use — EXCEPT struct/ptr types
+    // which stay as ptr (A.3: struct values are ptr, not i64).
     for i in 0..param_count {
         const param_val = LLVMGetParam(fn_val, i)
         const param_name = Param.__field_get_name(params[i])
         const param_type_name = resolve_param_type_name(Param.__field_get_type_expr(params[i]))
-        const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, param_name)
         if use_typed {
-            const as_i64 = typed_param_to_i64(ctx.builder, param_val, param_type_name, ctx.ty_i64, ctx.ty_ptr)
-            LLVMBuildStore(ctx.builder, as_i64, alloca)
+            // Use ptr alloca only for registered struct types (typed_param_to_i64
+            // passes them through as ptr). All others convert to i64 → i64 alloca.
+            var alloca_ty = ctx.ty_i64
+            if ctx.lookup_struct_llvm_type(param_type_name) != 0 {
+                alloca_ty = ctx.ty_ptr
+            }
+            const alloca = LLVMBuildAlloca(ctx.builder, alloca_ty, param_name)
+            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_type_name, ctx.ty_i64, ctx.ty_ptr)
+            LLVMBuildStore(ctx.builder, as_internal, alloca)
+            ctx.define_sym_typed(param_name, alloca, true, param_type_name)
         } else {
+            const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, param_name)
             LLVMBuildStore(ctx.builder, param_val, alloca)
+            ctx.define_sym_typed(param_name, alloca, true, param_type_name)
         }
-        ctx.define_sym_typed(param_name, alloca, true, param_type_name)
     }
 
     // Codegen function body
@@ -240,13 +249,15 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             emit_defer_cleanup(ctx, 0)
             LLVMBuildRetVoid(ctx.builder)
         } else {
-            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-            emit_defer_cleanup(ctx, zero)
+            // Use implicit return value from last expression in block
+            var ret_val = body_result
+            if ret_val == 0 { ret_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+            emit_defer_cleanup(ctx, ret_val)
             if use_typed and fn_ret != "" {
-                const typed_ret = i64_to_typed_ret(ctx.builder, zero, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                const typed_ret = i64_to_typed_ret(ctx.builder, ret_val, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
                 LLVMBuildRet(ctx.builder, typed_ret)
             } else {
-                LLVMBuildRet(ctx.builder, zero)
+                LLVMBuildRet(ctx.builder, ret_val)
             }
         }
     }
@@ -416,19 +427,27 @@ fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     }
 
     // Generate field accessor functions for cross-module linking.
-    // velac1 generates @Struct.__field_get_X() and @Struct.__field_set_X()
-    // as linkonce_odr functions. We must match for self-hosting.
     if field_count > 0 {
         const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
-        for fi in 0..field_count {
-            const fname = FieldDecl.__field_get_name(d.fields[fi])
-            emit_field_getter(ctx, d.name, fname, fi, struct_ty)
-            emit_field_setter(ctx, d.name, fname, fi, struct_ty)
+
+        if abi_is_typed() != 0 {
+            // Typed ABI: cache struct type, emit typed getters/setters
+            ctx.register_struct_llvm_type(d.name, struct_ty)
+            for fi in 0..field_count {
+                const fname = FieldDecl.__field_get_name(d.fields[fi])
+                emit_field_getter_typed(ctx, d.name, fname, fi, struct_ty)
+                emit_field_setter_typed(ctx, d.name, fname, fi, struct_ty)
+            }
+        } else {
+            for fi in 0..field_count {
+                const fname = FieldDecl.__field_get_name(d.fields[fi])
+                emit_field_getter(ctx, d.name, fname, fi, struct_ty)
+                emit_field_setter(ctx, d.name, fname, fi, struct_ty)
+            }
         }
     }
 
     // Generate methods defined inside struct body (methods: List<FnDecl>).
-    // These are the same as impl methods — just declared inside the struct.
     const method_count = List.len(d.methods)
     if method_count > 0 {
         ctx.current_impl_type = d.name
@@ -440,7 +459,7 @@ fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     }
 }
 
-// Generate @Struct.__field_get_field(i64 %self) → i64
+// Generate @Struct.__field_get_field(i64 %self) → i64  (i64 ABI)
 fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
     const getter_name = vela_str_concat3(sname, ".__field_get_", fname)
     if LLVMGetNamedFunction(ctx.module, getter_name) != 0 { return }
@@ -458,7 +477,26 @@ fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u6
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
 
-// Generate @Struct.__field_set_field(i64 %self, i64 %val) → void
+// Generate @Struct.__field_get_field(ptr %self) → i64  (typed ABI)
+fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
+    const getter_name = vela_str_concat3(sname, ".__field_get_", fname)
+    if LLVMGetNamedFunction(ctx.module, getter_name) != 0 { return }
+    // ptr self → i64 return (fields still stored as i64 in struct)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
+    const fn_val = LLVMAddFunction(ctx.module, getter_name, fn_ty)
+    LLVMSetLinkage(fn_val, 10)
+    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+    const self_val = LLVMGetParam(fn_val, 0)
+    // self is already ptr — no inttoptr needed
+    const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
+    const val = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, fname)
+    LLVMBuildRet(ctx.builder, val)
+    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+}
+
+// Generate @Struct.__field_set_field(i64 %self, i64 %val) → void  (i64 ABI)
 fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
     const setter_name = vela_str_concat3(sname, ".__field_set_", fname)
     if LLVMGetNamedFunction(ctx.module, setter_name) != 0 { return }
@@ -474,6 +512,29 @@ fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u6
     const gep = vela_build_struct_gep(ctx.builder, sty, ptr, idx, "f.ptr")
     LLVMBuildStore(ctx.builder, new_val, gep)
     // velac1 ABI: all functions return i64, even setters
+    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    LLVMBuildRet(ctx.builder, zero)
+    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+}
+
+// Generate @Struct.__field_set_field(ptr %self, i64 %val) → i64  (typed ABI)
+fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
+    const setter_name = vela_str_concat3(sname, ".__field_set_", fname)
+    if LLVMGetNamedFunction(ctx.module, setter_name) != 0 { return }
+    // Build typed fn: i64 (ptr, i64) — two different param types
+    var param_types = List<u64>.new()
+    param_types.push(ctx.ty_ptr)
+    param_types.push(ctx.ty_i64)
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_i64, param_types, 0)
+    const fn_val = LLVMAddFunction(ctx.module, setter_name, fn_ty)
+    LLVMSetLinkage(fn_val, 10)
+    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+    const self_val = LLVMGetParam(fn_val, 0)
+    const new_val = LLVMGetParam(fn_val, 1)
+    const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
+    LLVMBuildStore(ctx.builder, new_val, gep)
     const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
     LLVMBuildRet(ctx.builder, zero)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }

@@ -117,6 +117,10 @@ pub struct CodegenCtx {
     struct_count_names: List<string>
     struct_count_values: List<u64>
 
+    // Cached LLVM struct types for typed ABI (parallel lists)
+    struct_llvm_names: List<string>
+    struct_llvm_types: List<u64>
+
     // Current impl type (for method name mangling)
     current_impl_type: string
 
@@ -225,6 +229,8 @@ pub struct CodegenCtx {
             struct_field_types: List<string>.new(),
             struct_count_names: List<string>.new(),
             struct_count_values: List<u64>.new(),
+            struct_llvm_names: List<string>.new(),
+            struct_llvm_types: List<u64>.new(),
             current_impl_type: "",
             errors: 0,
             loop_break_bbs: List<u64>.new(),
@@ -695,6 +701,22 @@ pub struct CodegenCtx {
             i = i - 1
             if self.struct_count_names[i] == type_name {
                 return self.struct_count_values[i]
+            }
+        }
+        return 0
+    }
+
+    // Cache and retrieve LLVM struct types for typed ABI.
+    pub fn register_struct_llvm_type(self: &mut CodegenCtx, name: string, ty: u64) void {
+        self.struct_llvm_names.push(name)
+        self.struct_llvm_types.push(ty)
+    }
+    pub fn lookup_struct_llvm_type(self: &CodegenCtx, name: string) u64 {
+        var i = self.struct_llvm_types.len()
+        for i > 0 {
+            i = i - 1
+            if self.struct_llvm_names[i] == name {
+                return self.struct_llvm_types[i]
             }
         }
         return 0

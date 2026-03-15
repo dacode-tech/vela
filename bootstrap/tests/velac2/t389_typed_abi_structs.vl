@@ -1,0 +1,45 @@
+// t389_typed_abi_structs.vl — Test typed struct ABI with --typed-abi
+//
+// When compiled with --typed-abi, struct values should be ptr (not i64).
+// Field getters should take ptr self. No ptrtoint/inttoptr for struct ops.
+
+struct Point {
+    x: i32
+    y: i32
+}
+
+fn make_point(a: i32, b: i32) Point {
+    Point { x: a, y: b }
+}
+
+fn get_x(p: Point) i32 {
+    p.x
+}
+
+fn sum_point(p: Point) i32 {
+    const a = p.x
+    const b = p.y
+    a + b
+}
+
+fn main() void {
+    const p = make_point(10, 20)
+    const x = get_x(p)
+    const total = sum_point(p)
+    println("done")
+}
+
+// Struct-returning function uses ptr return type
+// EXPECT: define internal ptr @make_point(i32
+// EXPECT: ret ptr %struct
+
+// Struct parameter uses ptr type
+// EXPECT: define internal i32 @get_x(ptr
+// EXPECT: define internal i32 @sum_point(ptr
+
+// Field getter takes ptr self (not i64)
+// EXPECT: define i64 @Point.__field_get_x(ptr
+// EXPECT: define i64 @Point.__field_get_y(ptr
+
+// No inttoptr for struct access (field access uses GEP directly)
+// inttoptr from struct would appear as "inttoptr i64 %... to ptr" in codegen

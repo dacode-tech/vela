@@ -42,6 +42,7 @@ fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMConstNull(ty: u64) u64
 fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
@@ -58,6 +59,7 @@ fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 fn abi_is_typed() u64
 fn abi_get_fn_ret() string
 fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 
 // Pos helpers (defined in token.vl, link-time resolved)
 fn pos_line(p: u64) i64
@@ -120,32 +122,51 @@ pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
 // ============================================================
 
 fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
-    // Allocate stack space for the variable
-    const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
-
-    // If there's an initializer, store it
+    // Detect type early for typed ABI alloca decisions
     var type_name = ""
     match s.value {
         Option.Some(init_expr) => {
             type_name = detect_expr_type(ctx, &init_expr)
+        }
+        Option.None => {}
+    }
+    if type_name == "" {
+        type_name = extract_type_annotation(&s.type_expr)
+    }
+
+    // Allocate stack space — ptr for registered struct types in typed ABI, i64 otherwise
+    var alloca: u64 = 0
+    if abi_is_typed() != 0 and ctx.lookup_struct_llvm_type(type_name) != 0 {
+        alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_ptr, s.name)
+    } else {
+        alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
+    }
+
+    // Determine appropriate zero value for the alloca type
+    const is_struct_alloca = abi_is_typed() != 0 and ctx.lookup_struct_llvm_type(type_name) != 0
+
+    // If there's an initializer, store it
+    match s.value {
+        Option.Some(init_expr) => {
             const init_val = codegen_expr(ctx, &init_expr)
             if init_val != 0 {
                 LLVMBuildStore(ctx.builder, init_val, alloca)
             } else {
-                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-                LLVMBuildStore(ctx.builder, zero, alloca)
+                if is_struct_alloca {
+                    LLVMBuildStore(ctx.builder, LLVMConstNull(ctx.ty_ptr), alloca)
+                } else {
+                    LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), alloca)
+                }
             }
         }
         Option.None => {
             // No initializer: store zero (definite init checked by checker)
-            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-            LLVMBuildStore(ctx.builder, zero, alloca)
+            if is_struct_alloca {
+                LLVMBuildStore(ctx.builder, LLVMConstNull(ctx.ty_ptr), alloca)
+            } else {
+                LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), alloca)
+            }
         }
-    }
-
-    // Also try type annotation (var x: Type = ...)
-    if type_name == "" {
-        type_name = extract_type_annotation(&s.type_expr)
     }
 
     // Register in symbol table (alloca — needs load on read)
@@ -245,9 +266,21 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                     if fcount > 0 {
                         const fidx = ctx.lookup_struct_field_index(sym_type, fe_field)
                         if fidx != (0 - 1) {
-                            const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
                             const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
-                            const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
+                            const use_typed = abi_is_typed() != 0
+                            var ptr_val: u64 = 0
+                            var struct_ty: u64 = 0
+                            if use_typed {
+                                // Typed ABI: value is already ptr
+                                ptr_val = obj_val
+                                struct_ty = ctx.lookup_struct_llvm_type(sym_type)
+                                if struct_ty == 0 {
+                                    struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                                }
+                            } else {
+                                struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                                ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
+                            }
                             const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
                             var store_val = rhs
                             if is_compound_assign(s.op) != 0 {
@@ -262,7 +295,6 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                         // Cross-module struct: call @Type.__field_set_field(obj, val)
                         const setter = vela_str_concat3(sym_type, ".__field_set_", fe_field)
                         const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
-                        // Guard: use i64 0 if rhs is null LLVMValueRef
                         var rhs_safe = rhs
                         if rhs_safe == 0 {
                             rhs_safe = LLVMConstInt(ctx.ty_i64, 0, 0)
@@ -271,14 +303,22 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                         set_args.push(obj_val)
                         set_args.push(rhs_safe)
                         const fn_ref = stmt_get_or_declare_fn(ctx, setter, 2)
-                        const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
-                        vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
+                        if abi_is_typed() != 0 {
+                            // Typed: setter takes (ptr, i64)
+                            var st = List<u64>.new()
+                            st.push(ctx.ty_ptr)
+                            st.push(ctx.ty_i64)
+                            const fn_ty = vela_make_fn_type_typed(ctx.ty_i64, st, 0)
+                            vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
+                        } else {
+                            const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                            vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
+                        }
                     }
                     // If type unknown, silently skip (cross-module struct)
                 }
                 _ => {
                     // Nested field assign (a.b.field = val) — codegen target, GEP + store
-                    // For now, evaluate target to keep IR valid
                     const _target = codegen_expr(ctx, &s.target)
                 }
             }
