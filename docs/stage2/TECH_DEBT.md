@@ -259,7 +259,7 @@ Phase A: Typed ABI (unblocks everything)
   A.4  ✅ Proper enum tagged unions (s224-enum-repr)
   A.5  ✅ String as ptr (not i64) (s224-string-type)
   A.6  ✅ Runtime .ll signature updates (s224-runtime-update)
-  A.7  inject.bzl typed declarations (s224-inject-update)
+  A.7  ✅ Runtime typed fn registration — inject.bzl unchanged (s224-inject-update)
   A.8  Self-host v2 + triple build verification (s224-selfhost-v2)
 
 Phase B: Pipeline Activation
