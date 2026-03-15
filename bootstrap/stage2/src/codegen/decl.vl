@@ -223,10 +223,10 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         const param_name = Param.__field_get_name(params[i])
         const param_type_name = resolve_param_type_name(Param.__field_get_type_expr(params[i]))
         if use_typed {
-            // Use ptr alloca for registered struct/enum types (typed_param_to_i64
+            // Use ptr alloca for registered struct/enum/string types (typed_param_to_i64
             // passes them through as ptr). All others convert to i64 → i64 alloca.
             var alloca_ty = ctx.ty_i64
-            if ctx.lookup_struct_llvm_type(param_type_name) != 0 or ctx.lookup_enum_llvm_type(param_type_name) != 0 {
+            if ctx.lookup_struct_llvm_type(param_type_name) != 0 or ctx.lookup_enum_llvm_type(param_type_name) != 0 or param_type_name == "string" {
                 alloca_ty = ctx.ty_ptr
             }
             const alloca = LLVMBuildAlloca(ctx.builder, alloca_ty, param_name)

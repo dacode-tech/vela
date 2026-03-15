@@ -20,10 +20,6 @@ fn abi_is_typed() u64
 // Convert a typed param value (from function signature) to i64 for internal use.
 // Called at function entry for each parameter when abi_is_typed().
 pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
-    // Pointer types: ptrtoint
-    if type_name == "string" {
-        return LLVMBuildPtrToInt(builder, val, ty_i64, "p.i64")
-    }
     // Bool: zero-extend (always unsigned)
     if type_name == "bool" or type_name == "i1" {
         return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
@@ -64,10 +60,6 @@ pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64
 // Convert an i64 internal value to the typed return type.
 // Called at function exit (return statement) when abi_is_typed().
 pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64 {
-    // Pointer types: inttoptr
-    if type_name == "string" {
-        return LLVMBuildIntToPtr(builder, val, ty_ptr, "r.ptr")
-    }
     // Small integer types: truncate from i64
     if type_name == "bool" or type_name == "i1" {
         return LLVMBuildTrunc(builder, val, ty_i1, "r.i1")

@@ -15,14 +15,12 @@ declare i32 @printf(ptr, ...)
 declare i64 @strlen(ptr)
 declare i32 @strcmp(ptr, ptr)
 
-; str_eq — compare two Vela strings (i64-encoded pointers) for equality.
+; str_eq — compare two Vela strings (ptr) for equality.
 ; Returns 1 if equal, 0 if not. Uses libc strcmp so we don't depend on
 ; compiler-emitted str_eq which is only in compiled modules.
-define i64 @str_eq(i64 %a, i64 %b) {
+define i64 @str_eq(ptr %a, ptr %b) {
 entry:
-    %pa = inttoptr i64 %a to ptr
-    %pb = inttoptr i64 %b to ptr
-    %cmp = call i32 @strcmp(ptr %pa, ptr %pb)
+    %cmp = call i32 @strcmp(ptr %a, ptr %b)
     %is_eq = icmp eq i32 %cmp, 0
     %r = zext i1 %is_eq to i64
     ret i64 %r
@@ -125,9 +123,9 @@ pass:
 ; --- Assert functions (string) --------------------------------------------
 
 ; assert_eq for string values — uses str_eq runtime function
-define i64 @__vela_test_assert_eq_str(i64 %a, i64 %b) {
+define i64 @__vela_test_assert_eq_str(ptr %a, ptr %b) {
 entry:
-    %eq = call i64 @str_eq(i64 %a, i64 %b)
+    %eq = call i64 @str_eq(ptr %a, ptr %b)
     %is_eq = icmp ne i64 %eq, 0
     br i1 %is_eq, label %pass, label %fail
 fail:
@@ -139,9 +137,9 @@ pass:
 }
 
 ; assert_ne for string values
-define i64 @__vela_test_assert_ne_str(i64 %a, i64 %b) {
+define i64 @__vela_test_assert_ne_str(ptr %a, ptr %b) {
 entry:
-    %eq = call i64 @str_eq(i64 %a, i64 %b)
+    %eq = call i64 @str_eq(ptr %a, ptr %b)
     %is_ne = icmp eq i64 %eq, 0
     br i1 %is_ne, label %pass, label %fail
 fail:

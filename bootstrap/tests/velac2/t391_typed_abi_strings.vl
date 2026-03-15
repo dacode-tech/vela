@@ -1,0 +1,24 @@
+// t391_typed_abi_strings.vl — typed ABI: strings stay as ptr
+
+fn get_greeting() string {
+    return "hello"
+}
+
+fn is_empty(s: string) bool {
+    if s == "" {
+        return true
+    }
+    return false
+}
+
+fn concat_strings(a: string, b: string) string {
+    return a + b
+}
+
+fn main() i64 {
+    const g = get_greeting()
+    if is_empty(g) {
+        return 1
+    }
+    return 0
+}

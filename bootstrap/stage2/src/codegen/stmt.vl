@@ -136,14 +136,14 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
 
     // Allocate stack space — ptr for registered struct/enum types in typed ABI, i64 otherwise
     var alloca: u64 = 0
-    if abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0) {
+    if abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0 or type_name == "string") {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_ptr, s.name)
     } else {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
     }
 
     // Determine appropriate zero value for the alloca type
-    const is_struct_alloca = abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0)
+    const is_struct_alloca = abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0 or type_name == "string")
 
     // If there's an initializer, store it
     match s.value {
@@ -487,10 +487,19 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     var len_fn_name = "List.len"
     if coll_is_str { len_fn_name = "strlen" }
     const len_fn = stmt_get_or_declare_fn(ctx, len_fn_name, 1)
-    const len_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
     var len_args = List<u64>.new()
     len_args.push(coll_val)
-    const len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
+    var len_val: u64 = 0
+    if coll_is_str and abi_is_typed() != 0 {
+        var len_ptypes = List<u64>.new()
+        len_ptypes.push(ctx.ty_ptr)
+        const typed_len_ty = vela_make_fn_type_typed(ctx.ty_i64, len_ptypes, 0)
+        len_val = vela_build_call(b, typed_len_ty, len_fn, len_args, "len")
+    }
+    if len_val == 0 {
+        const len_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+        len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
+    }
 
     // Index counter + loop variable (allocas before loop to avoid stack growth)
     const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, "__iter_i")
@@ -521,11 +530,21 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     var idx_fn_name = "List.__index"
     if coll_is_str { idx_fn_name = "byte_at" }
     const idx_fn = stmt_get_or_declare_fn(ctx, idx_fn_name, 2)
-    const idx_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
     var idx_args = List<u64>.new()
     idx_args.push(coll_val)
     idx_args.push(i_cur)
-    const elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
+    var elem_val: u64 = 0
+    if coll_is_str and abi_is_typed() != 0 {
+        var ba_ptypes = List<u64>.new()
+        ba_ptypes.push(ctx.ty_ptr)
+        ba_ptypes.push(ctx.ty_i64)
+        const typed_ba_ty = vela_make_fn_type_typed(ctx.ty_i64, ba_ptypes, 0)
+        elem_val = vela_build_call(b, typed_ba_ty, idx_fn, idx_args, "elem")
+    }
+    if elem_val == 0 {
+        const idx_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
+    }
 
     // Bind loop variable (alloca hoisted before loop)
     LLVMBuildStore(b, elem_val, item_alloca)
