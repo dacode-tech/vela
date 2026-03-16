@@ -26,6 +26,8 @@ def memlimit_prefix(limit_kb):
 
     Uses ulimit -v (RLIMIT_AS) which is supported on macOS and Linux.
     The limit applies to the shell and all child processes.
+    Skipped entirely when VELA_ULIMIT_VMEM=0 (e.g., inside Docker where
+    container --memory already provides protection).
 
     Args:
         limit_kb: Maximum virtual memory in kilobytes.
@@ -33,7 +35,7 @@ def memlimit_prefix(limit_kb):
     Returns:
         A string to prepend to shell commands.
     """
-    return "ulimit -v {limit} 2>/dev/null || true; ".format(limit = limit_kb)
+    return "[ \"${{VELA_ULIMIT_VMEM:-}}\" = 0 ] || {{ ulimit -v {limit} 2>/dev/null || true; }}; ".format(limit = limit_kb)
 
 # Pre-built prefixes for common use cases
 COMPILE_MEMLIMIT = memlimit_prefix(_COMPILE_LIMIT_KB)

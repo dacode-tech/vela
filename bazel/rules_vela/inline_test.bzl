@@ -36,9 +36,11 @@ def _vela_inline_test_impl(ctx):
 
     # Step 2: .ll → .o (memory-limited)
     obj_out = ctx.actions.declare_file(basename + ".o")
+    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
+        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
             llc = llvm.llc,
+            triple = triple_flag,
             out = obj_out.path,
             input = ll_out.path,
         ),

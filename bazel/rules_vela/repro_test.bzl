@@ -29,11 +29,13 @@ def _vela_repro_test_impl(ctx):
     llvm = ctx.toolchains["//bazel/toolchains/llvm:toolchain_type"].llvm_info
     obj_a = ctx.actions.declare_file(basename + "_a.o")
     obj_b = ctx.actions.declare_file(basename + "_b.o")
+    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
 
     for (label, ll_in, obj_out) in [("a", ll_a, obj_a), ("b", ll_b, obj_b)]:
         ctx.actions.run_shell(
-            command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+            command = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
                 llc = llvm.llc,
+                triple = triple_flag,
                 out = obj_out.path,
                 input = ll_in.path,
             ),

@@ -11,6 +11,7 @@ LlvmToolchainInfo = provider(
         "libdir": "LLVM library directory",
         "includedir": "LLVM include directory",
         "version": "LLVM version string",
+        "target_triple": "Host target triple (e.g., aarch64-unknown-linux-gnu)",
     },
 )
 
@@ -25,6 +26,7 @@ def _llvm_paths_target_impl(ctx):
         libdir = ctx.attr.libdir,
         includedir = ctx.attr.includedir,
         version = ctx.attr.version,
+        target_triple = ctx.attr.target_triple,
     )]
 
 llvm_paths_target = rule(
@@ -38,6 +40,7 @@ llvm_paths_target = rule(
         "libdir": attr.string(mandatory = True),
         "includedir": attr.string(mandatory = True),
         "version": attr.string(mandatory = True),
+        "target_triple": attr.string(default = "", doc = "Host target triple"),
     },
 )
 
@@ -65,7 +68,8 @@ def get_llvm_toolchain(ctx):
 def llvm_compile_action(ctx, src, output, extra_args = []):
     """Helper to compile LLVM IR to object file."""
     llvm = get_llvm_toolchain(ctx)
-    args = ["-filetype=obj", "-O2"] + extra_args + ["-o", output.path, src.path]
+    triple_args = ["-mtriple=" + llvm.target_triple] if llvm.target_triple else []
+    args = ["-filetype=obj", "-O2"] + triple_args + extra_args + ["-o", output.path, src.path]
 
     ctx.actions.run_shell(
         command = "{llc} {args}".format(

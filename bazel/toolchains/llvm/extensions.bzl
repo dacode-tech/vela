@@ -73,6 +73,12 @@ Or set:                  export LLVM_DIR=/path/to/llvm
     if major != "22":
         fail("LLVM 22.x required, found LLVM %s at %s" % (version, llvm_root))
 
+    # Detect host target triple (needed to override .ll files with wrong triple)
+    triple_result = repository_ctx.execute([bin_dir + "/clang", "-print-target-triple"])
+    if triple_result.return_code != 0:
+        fail("Failed to detect target triple: %s" % triple_result.stderr)
+    target_triple = triple_result.stdout.strip()
+
     # Get library and include directories
     libdir_result = repository_ctx.execute([bin_dir + "/llvm-config", "--libdir"])
     if libdir_result.return_code != 0:
@@ -108,6 +114,7 @@ llvm_paths_target(
     libdir = "{libdir}",
     includedir = "{includedir}",
     version = "{version}",
+    target_triple = "{target_triple}",
 )
 """.format(
         root = llvm_root,
@@ -119,6 +126,7 @@ llvm_paths_target(
         ar = bin_dir + "/llvm-ar",
         libdir = libdir,
         includedir = includedir,
+        target_triple = target_triple,
     ))
 
     # Also generate paths.bzl for direct import

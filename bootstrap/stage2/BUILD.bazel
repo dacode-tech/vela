@@ -16,10 +16,9 @@ load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================
 # Bootstrap seed: compile frozen seed/ sources → velac2_seed
-# On macOS: velac1 (self-hosted, faster, produces i64-typed IR)
-# On Linux: velac0 (Go bootstrap, produces ptr-typed IR)
-# Reason: velac1 hardcodes macOS target triple and mmap flags,
-# producing broken IR on Linux. velac0 detects host platform at runtime.
+# Uses velac1 on all platforms. LLC -mtriple override handles
+# the hardcoded macOS triple in velac1's .ll output, and
+# platform_linux.ll provides correct mmap flags on Linux.
 # ============================================================
 
 vela_library(
@@ -28,10 +27,7 @@ vela_library(
         ["seed/**/*.vl"],
         exclude = ["seed/main.vl"],
     ) + ["seed/main.vl"],
-    compiler = select({
-        "@platforms//os:linux": "//bootstrap/stage0/cmd/velac0",
-        "//conditions:default": "//bootstrap/stage1:velac1",
-    }),
+    compiler = "//bootstrap/stage1:velac1",
 )
 
 vela_inject_declarations(
@@ -71,7 +67,6 @@ vela_library(
 _STAGE1_RUNTIME_MODULES = [
     "runtime/entry",
     "runtime/runtime_shims",
-    "runtime/platform",
     "runtime/args",
     "runtime/intrinsics",
     "runtime/option_result",
@@ -89,7 +84,10 @@ _STAGE1_RUNTIME_MODULES = [
 
 filegroup(
     name = "stage1_runtime_ll",
-    srcs = ["//bootstrap/stage1:stdlib0/" + mod + ".ll" for mod in _STAGE1_RUNTIME_MODULES],
+    srcs = ["//bootstrap/stage1:stdlib0/" + mod + ".ll" for mod in _STAGE1_RUNTIME_MODULES] + select({
+        "@platforms//os:linux": ["//bootstrap/stage1:stdlib0/runtime/platform_linux.ll"],
+        "//conditions:default": ["//bootstrap/stage1:stdlib0/runtime/platform.ll"],
+    }),
 )
 
 # Stage2-specific runtime shims
@@ -156,6 +154,17 @@ _STAGE2_RUNTIME_MODULES = _STAGE1_RUNTIME_MODULES
     visibility = ["//bootstrap:__subpackages__"],
 ) for mod in _STAGE2_RUNTIME_MODULES]
 
+# Platform-specific runtime .o (mmap flags differ between macOS and Linux)
+llc_object(
+    name = "s2rt_runtime_platform",
+    src = select({
+        "@platforms//os:linux": "//bootstrap/stage1:stdlib0/runtime/platform_linux.ll",
+        "//conditions:default": "//bootstrap/stage1:stdlib0/runtime/platform.ll",
+    }),
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 [llc_object(
     name = "s2rt_" + src.replace("/", "_").replace(".ll", ""),
     src = "runtime/" + src,
@@ -193,6 +202,7 @@ llc_object(
 filegroup(
     name = "stage2_runtime_objs",
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
+        ":s2rt_runtime_platform",
         ":s2rt_token_list_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
@@ -206,6 +216,7 @@ _STAGE2_RUNTIME_NOENTRY = [m for m in _STAGE2_RUNTIME_MODULES if m != "runtime/e
 filegroup(
     name = "stage2_test_runtime_objs",
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_NOENTRY] + [
+        ":s2rt_runtime_platform",
         ":s2rt_token_list_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",

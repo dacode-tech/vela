@@ -33,9 +33,11 @@ def _vela_toolchain_test_impl(ctx):
 
     # Step 2: Compile .ll → .o via llc (tests toolchain LLC path)
     obj_out = ctx.actions.declare_file(ctx.attr.name + ".o")
+    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
     ctx.actions.run_shell(
-        command = "{llc} -filetype=obj -O2 -o {out} {input}".format(
+        command = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
             llc = llvm.llc,
+            triple = triple_flag,
             out = obj_out.path,
             input = ll_out.path,
         ),

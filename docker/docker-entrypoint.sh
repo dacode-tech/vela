@@ -22,6 +22,11 @@ if [ -n "${VELA_ULIMIT_NOFILE:-}" ]; then
     ulimit -n "$VELA_ULIMIT_NOFILE" 2>/dev/null || true
 fi
 
+# Disable per-process ulimit -v in Bazel rules when running inside Docker.
+# Docker --memory flag provides memory protection; ulimit -v limits virtual
+# address space which includes JVM/mmap overhead and is too restrictive.
+export VELA_ULIMIT_VMEM=0
+
 echo "[vela-builder] Resource limits:"
 echo "  Virtual memory: $(ulimit -v) KB"
 echo "  Max processes:  $(ulimit -u)"

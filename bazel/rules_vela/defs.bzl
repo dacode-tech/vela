@@ -263,8 +263,9 @@ def _llc_object_impl(ctx):
     obj_out = ctx.actions.declare_file(basename + ".o")
 
     args = ["-filetype=obj", "-O2"]
-    if ctx.attr.target_triple:
-        args.append("-mtriple=" + ctx.attr.target_triple)
+    triple = ctx.attr.target_triple or llvm.target_triple
+    if triple:
+        args.append("-mtriple=" + triple)
     args.extend(ctx.attr.extra_flags)
     args.extend(["-o", obj_out.path, src.path])
 
@@ -366,13 +367,15 @@ def _vela_ll_binary_impl(ctx):
     # Compile each .ll → .o
     obj_files = []
     obj_prefix = ctx.attr.name + "_obj"
+    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
     for ll in ll_files:
         safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
         obj = ctx.actions.declare_file(obj_prefix + "/" + safe_name)
 
         ctx.actions.run_shell(
-            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
+            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
                 llc = llvm.llc,
+                triple = triple_flag,
                 out = obj.path,
                 input = ll.path,
             ),
@@ -459,6 +462,7 @@ def _vela_archive_impl(ctx):
         ll_files.extend(src[DefaultInfo].files.to_list())
 
     obj_files = []
+    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
     for ll in ll_files:
         skip = False
         for pattern in ctx.attr.exclude:
@@ -471,8 +475,9 @@ def _vela_archive_impl(ctx):
         safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
         obj = ctx.actions.declare_file(ctx.attr.name + "_obj/" + safe_name)
         ctx.actions.run_shell(
-            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
+            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
                 llc = llvm.llc,
+                triple = triple_flag,
                 out = obj.path,
                 input = ll.path,
             ),

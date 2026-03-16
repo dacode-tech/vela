@@ -32,11 +32,13 @@ def _vela_test_impl(ctx):
         progress_message = "Test compile %s" % src.short_path,
     )
 
-    # Step 2: .ll → .o (memory-limited)
+    # Step 2: .ll → .o (memory-limited, with host triple override)
     obj_out = ctx.actions.declare_file(basename + ".o")
+    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 -o {out} {input}".format(
+        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
             llc = llvm.llc,
+            triple = triple_flag,
             out = obj_out.path,
             input = ll_out.path,
         ),
