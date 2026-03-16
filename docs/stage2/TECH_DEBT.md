@@ -283,10 +283,10 @@ Phase B: Pipeline Activation
             Test: t396_mir_dead_blocks.
   B.4  Self-host verification with HIR+MIR enabled
 
-Phase B.5: Linux ARM64 Portability (NEW — see P-LINUX below)
-  B.5a ⬜ GDB crash investigation in Docker — get exact backtrace
-  B.5b ⬜ Fix default_target_triple() — use LLVMGetDefaultTargetTriple()
-  B.5c ⬜ Fix string_ops.ll heuristic for Linux address ranges (if needed)
+Phase B.5: Linux ARM64 Portability (see P-LINUX below)
+  B.5a ✅ GDB crash investigation in Docker — exact backtrace obtained
+  B.5b ✅ Fix default_target_triple() — use LLVMGetDefaultTargetTriple() (8e96e13)
+  B.5c ⬜ Fix nested enum shift/or encoding (seed refresh with typed ABI)
   B.5d ⬜ Verify velac2 compiles complex files on Linux ARM64
   B.5e ⬜ Docker test suite: velac2_all passing on Linux ARM64
 
@@ -310,107 +310,92 @@ Phase D: Enhancements (post-bootstrap)
 ## P-LINUX: Linux ARM64 Portability Issues
 
 > Added: 2026-03-16
-> Status: Investigation needed
+> Updated: 2026-03-16 (B.5a GDB investigation complete)
+> Status: Root cause identified — fix requires seed refresh with typed ABI
 > Context: T.3 Docker cross-platform verification revealed velac2 segfaults
-> on complex files when running on Linux ARM64 (simple files work fine).
+> on ALL files when running on Linux ARM64.
 
 ### Symptoms
 
 - velac2 binary builds and links correctly on Linux ARM64 ✅
-- Simple programs (hello world, basic structs) compile fine ✅
-- Complex files (types.vl, most test .vl files) cause SIGSEGV ❌
-- velac2_self build crashes during codegen of types/types.vl ❌
-- Affects: velac2_all test suite, velac2_self build
+- P-LINUX-001 (hardcoded triple) FIXED — 8e96e13 ✅
+- Even simple programs (hello world) crash on Linux ARM64 ❌
+- Crash in `NamedTypeExpr.__field_get_name` (GDB confirmed) ❌
+- velac2_self build crashes during codegen ❌
 
-### Root Causes Identified
+### Root Cause (GDB-Confirmed)
 
-#### P-LINUX-001: Hardcoded macOS default triple (CONFIRMED)
-- **File**: `bootstrap/stage2/src/main.vl:231-233`
-- **Issue**: `default_target_triple()` returns `"arm64-apple-macosx14.0.0"` always
-- **Impact**: On Linux, velac2 creates LLVM target machine for macOS. Applies
-  Mach-O data layout (`e-m:o-`). While LLC `-mtriple` override fixes the
-  .ll→.o step, the LLVM module inside velac2 uses wrong layout for GEP offsets,
-  struct sizing, and symbol mangling during codegen.
-- **Fix**: Use `LLVMGetDefaultTargetTriple()` (already wrapped as
-  `get_default_triple()` in llvm_api.vl:375-377) instead of hardcoded string.
-  Fallback to compile-time constant via Bazel `select()` if LLVM API unavailable.
-- **Severity**: CRITICAL
+#### P-LINUX-001: Hardcoded macOS default triple — FIXED ✅
+- **Commit**: 8e96e13
+- Now uses `LLVMGetDefaultTargetTriple()` at runtime.
 
-#### P-LINUX-002: string_ops.ll heuristic fragility (SUSPECTED)
-- **File**: `bootstrap/stage1/stdlib0/runtime/string_ops.ll:115-193`
-- **Issue**: `__vela_raw_cstr()` tries to interpret raw i64 values as pointers.
-  The heuristic loads bytes at the address to check if they're printable ASCII.
-  Under i64 ABI, non-pointer values (enum tags, type IDs, integers) that pass
-  the 48-bit range check (0x1000..0xFFFFFFFFFFFF) get dereferenced. On macOS
-  ASLR, these typically miss (return empty string). On Linux ASLR with different
-  address distribution, some values may land in valid-but-wrong memory, causing
-  `strlen()` to scan into unmapped pages → SIGSEGV.
-- **Impact**: Crashes in any codegen path that generates many string operations
-  (type name resolution, IR emission, error formatting).
-- **Fix**: Requires investigation (B.5a). If confirmed, tighten the heuristic
-  or add Linux-specific address range validation.
-- **Severity**: HIGH (suspected, needs confirmation via GDB)
+#### P-LINUX-002: Nested enum shift/or `ashr` corruption — ROOT CAUSE ❌
+- **File**: `seed/codegen/expr.vl:1281`, `src/codegen/expr.vl:1979,2086,2147`
+- **Mechanism**: i64 ABI encodes enum payloads via shift/or: `(value << 8) | tag`.
+  Nested enums (e.g., `Option<TypeExpr>.Some(TypeExpr.Named(ptr))`) double-shift:
+  `(ptr << 16) | (Named_tag << 8) | Some_tag`.
+  For a 48-bit Linux pointer like `0x0000_AAAA_C4AC_DB20`, `ptr << 16` sets bit 63.
+  Extraction uses `ashr i64 %v, 8` (arithmetic shift right), which sign-extends
+  from bit 63, producing `0xFFFF_AAAA_...` (invalid kernel-space address).
+  On macOS, pointers never have bit 47 set → `ashr` is harmless.
+- **GDB backtrace** (confirmed 2026-03-16):
+  ```
+  #0  NamedTypeExpr.__field_get_name ()  ← ldr x0, [x0] with x0=0xFFFFAAAA...
+  #1  ret_ty_name ()
+  #2  build_and_register_typed_fn_type ()
+  #3  pre_register_fn_types ()
+  #4  codegen_decls ()
+  ```
+- **Disassembly**: `asr x19, x19, #8` (instruction `9348fe73`) at extraction site
+  (confirmed in BOTH macOS and Linux binaries).
+- **Why lshr alone fails**: Switching to `lshr` fixes pointers but breaks
+  signed integer extraction. `Option<i64>.Some(-1)` decodes as
+  `0x00FFFFFFFFFFFFFF` (positive) instead of `-1`. Confirmed by t366
+  regression when `lshr` was attempted.
+- **Severity**: CRITICAL — blocks all Linux ARM64 usage
 
-#### P-LINUX-003: Mach-O data layout in generated IR (CONFIRMED)
-- **File**: `bootstrap/stage2/src/codegen/target_init.vl:187-192`
-- **Issue**: `target_apply_to_module()` applies data layout from target machine
-  which is created from the hardcoded macOS triple. Generated IR has
-  `target datalayout = "e-m:o-..."` (Mach-O mangling). LLC `-mtriple` override
-  fixes the object code, but any LLVM analysis during codegen uses wrong layout.
-- **Impact**: Downstream of P-LINUX-001. Fix P-LINUX-001 fixes this.
-- **Severity**: HIGH (fixed by P-LINUX-001)
+#### P-LINUX-003: Wrong data layout — FIXED ✅ (derived from P-LINUX-001)
+- **Commit**: 8e96e13 — fixed when triple was fixed.
 
-### Investigation Plan (B.5a)
+### Fix Options for P-LINUX-002
 
-```bash
-# Step 1: Build velac2 in Docker
-docker run --rm -it --memory=8g --cpus=4 \
-  -v "$PWD":/workspace -w /workspace \
-  vela-builder:arm64 bash
+| Option | Effort | Correctness | Recommendation |
+|--------|--------|-------------|----------------|
+| **Seed refresh with typed ABI** | HIGH | Perfect — GEP extraction, no shift/or | **RECOMMENDED** |
+| Heap-allocate nested enum payloads | MEDIUM | Good — avoids double-shift | Partial fix |
+| lshr + 56-bit sign-extension everywhere | MEDIUM | Fragile — every call site | Not recommended |
+| Tag-in-high-bits encoding | HIGH | Good — avoids shift corruption | Breaking change |
 
-# Inside container:
-bazel build //bootstrap/stage2:velac2 --disk_cache=/tmp/cache --jobs=2 \
-  --action_env=VELA_ULIMIT_VMEM=0
+**Recommended path**: Refresh `seed/` to include typed ABI support.
+When `velac2_seed` generates typed ABI code (GEP-based extraction instead
+of shift/or), the nested enum issue disappears. This is the same path
+that already works for velac2's own output.
 
-# Step 2: Get crash backtrace with GDB
-apt-get install -y gdb
-gdb -batch -ex run -ex bt -ex 'info registers' \
-  --args ./bazel-bin/bootstrap/stage2/velac2 \
-  bootstrap/stage2/src/types/types.vl
+### Fix Priority (Updated)
 
-# Step 3: If crash is in __vela_raw_cstr, check which caller
-gdb -batch -ex 'break __vela_raw_cstr' -ex run -ex bt \
-  --args ./bazel-bin/bootstrap/stage2/velac2 \
-  bootstrap/stage2/src/types/types.vl
-
-# Step 4: Compare LLVM module data layout
-./bazel-bin/bootstrap/stage2/velac2 bootstrap/tests/src/t001_hello.vl 2>/dev/null | \
-  head -3  # Check target triple and datalayout
-```
-
-### Fix Priority
-
-| Fix | Effort | Impact | Priority |
-|-----|--------|--------|----------|
-| P-LINUX-001: Use LLVMGetDefaultTargetTriple() | LOW (1 line in main.vl) | Fixes triple + datalayout | P0 |
-| B.5a: GDB investigation | MEDIUM (30 min Docker) | Identifies root cause | P0 |
-| P-LINUX-002: string_ops heuristic | MEDIUM (if needed) | Fixes crashes | P1 |
-| P-LINUX-003: datalayout | NONE (fixed by 001) | N/A | N/A |
+| Fix | Status | Impact |
+|-----|--------|--------|
+| P-LINUX-001: LLVMGetDefaultTargetTriple() | ✅ DONE (8e96e13) | Correct triple + datalayout |
+| B.5a: GDB investigation | ✅ DONE | Root cause identified |
+| P-LINUX-002: Nested enum ashr | ⬜ B.5c (seed refresh) | Fixes ALL Linux crashes |
+| P-LINUX-003: datalayout | ✅ DONE (via 001) | N/A |
 
 ### Relationship to Typed ABI
 
-The i64 ABI amplifies Linux portability issues because:
-1. All values are i64 → pointer/integer confusion
-2. `__vela_raw_cstr` must guess if a value is a pointer → heuristic-dependent
-3. Different ASLR ranges on Linux cause different heuristic outcomes
+The i64 ABI's shift/or encoding is the **direct cause** of the Linux crash:
+1. Nested enums require double-shift: `(ptr << 16) | tags`
+2. 48-bit Linux pointers (bit 47 set) push bits into the sign position
+3. `ashr` extraction sign-extends, corrupting the pointer
+4. `lshr` alternative breaks signed integer payloads
 
-**Typed ABI will largely eliminate these issues** because:
-- Strings are `ptr` type → no heuristic needed
-- Integers are `i64` type → never treated as pointers
-- Struct fields have correct LLVM types → no GEP offset confusion
+**Typed ABI eliminates this entirely** because:
+- Payload enums use heap-allocated `{i8, i64}` tagged unions
+- Extraction uses `GEP` (struct field access), not shift/or
+- No shift-based encoding → no sign extension issue
+- Already working for velac2's own OUTPUT; need it for velac2's INPUT (seed)
 
-However, P-LINUX-001 (default triple) must be fixed regardless of ABI mode,
-as it affects the compiler's target machine and data layout even with typed ABI.
+P-LINUX-001 (default triple) was fixed regardless of ABI mode (8e96e13).
+P-LINUX-002 (nested ashr) requires seed refresh with typed ABI to fix.
 
 ---
 

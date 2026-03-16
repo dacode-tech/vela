@@ -457,13 +457,25 @@ Entry format:
 - **Severity**: CRITICAL — velac2 uses wrong LLVM target on Linux
 - **Symptom**: velac2 running on Linux ARM64 creates LLVM target machine for macOS, applies Mach-O data layout (`e-m:o-`) to all generated IR. Affects struct layout calculations, symbol mangling, and any LLVM analysis during codegen.
 - **Root cause**: `main.vl:231-233` returns hardcoded `"arm64-apple-macosx14.0.0"` from `default_target_triple()`.
-- **Fix**: Replace with `get_default_triple()` call (wraps `LLVMGetDefaultTargetTriple()`, already in llvm_api.vl:375).
+- **Fix**: COMMITTED (8e96e13) — Replaced with `get_default_triple()` call via `LLVMGetDefaultTargetTriple()`.
 - **Source**: T.3 Docker cross-platform verification (2026-03-16)
 
-## P-LINUX-002: __vela_raw_cstr heuristic crashes on Linux ASLR addresses
+## P-LINUX-002: Nested enum shift/or encoding corrupts pointers on Linux ARM64
 
-- **Severity**: HIGH — Suspected cause of complex-file segfaults on Linux
-- **Symptom**: velac2 segfaults when compiling complex .vl files on Linux ARM64. Simple files work. Crash likely in `__vela_raw_cstr()` or callers.
-- **Root cause**: `string_ops.ll:115-193` uses heuristic to distinguish pointers from integers in i64 ABI. Loads bytes at address to check printability. Linux ASLR address distribution differs from macOS — values that "miss" on macOS may "hit" wrong memory on Linux, causing strlen to scan into unmapped pages.
-- **Fix**: Needs GDB investigation (B.5a) to confirm. Typed ABI will eliminate root cause.
+- **Severity**: CRITICAL — velac2 segfaults on ALL files on Linux ARM64
+- **Symptom**: velac2 crashes in `NamedTypeExpr.__field_get_name` during codegen (`pre_register_fn_types → build_and_register_typed_fn_type → ret_ty_name`). GDB shows x0 = `0xFFFF_AAAA_...` (sign-extended pointer, kernel address space). Even `fn main() { print("hello") }` crashes.
+- **Root cause**: The i64 ABI encodes enum payloads via shift/or: `(value << 8) | tag`. Extraction uses `ashr i64 %v, 8` (arithmetic right shift). For NESTED enums (e.g., `Option<TypeExpr>.Some(TypeExpr.Named(ptr))`), the double-shift `(ptr << 16) | tags` sets bit 63 when the pointer has bit 47+ set. On Linux ARM64 with ASLR, heap addresses like `0x0000_AAAA_xxxx_xxxx` have bit 47 set. The `ashr` sign-extends, producing `0xFFFF_AAAA_...` (invalid kernel address). On macOS, pointers never have bit 47 set, so `ashr` is a no-op for the sign extension.
+- **Why lshr alone doesn't fix it**: Switching to `lshr` (logical shift) fixes pointers but breaks signed integer payload extraction. `Option<i64>.Some(-1)` would decode as `0x00FFFFFFFFFFFFFF` (positive) instead of `-1`. The bounds checker (`t366_check_bounds_negative`) depends on correct sign preservation.
+- **Affected code**: `seed/codegen/expr.vl:1281` and `src/codegen/expr.vl:1979,2086,2147` — all use `LLVMBuildAShr` for non-typed enum payload extraction.
+- **Disassembly proof**: Both macOS and Linux binaries show `asr x19, x19, #8` (instruction `9348fe73`) at the match extraction site. On macOS this works by accident; on Linux it corrupts.
+- **Fix**: Requires eliminating nested shift/or encoding. Options:
+  1. **Seed refresh with typed ABI** (recommended) — GEP-based extraction doesn't have shift issues
+  2. **Heap-allocate nested enum payloads** — prevent double-shift by boxing inner enums
+  3. **Use lshr + 56-bit sign-extension** — complex, error-prone for all call sites
+- **Source**: B.5a GDB investigation (2026-03-16). Confirmed via Docker GDB backtrace and objdump disassembly comparison.
+
+## P-LINUX-003: Wrong data layout (derived from P-LINUX-001)
+
+- **Severity**: HIGH — Fixed by P-LINUX-001 fix
+- **Fix**: COMMITTED (8e96e13) — data layout derived from target triple, fixed when triple fixed.
 - **Source**: T.3 Docker cross-platform verification (2026-03-16)
