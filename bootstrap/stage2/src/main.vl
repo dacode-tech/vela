@@ -228,9 +228,19 @@ fn parse_cli(argc: i32) CliOptions {
     return opts
 }
 
+// LLVM target detection (from llvm_api.vl)
+fn get_default_triple() u64
+
 fn default_target_triple() string {
-    // Detect host at compile time (hardcoded per build)
-    return "arm64-apple-macosx14.0.0"
+    // Query LLVM for the host target triple at runtime.
+    // Falls back to hardcoded macOS triple if LLVM returns empty.
+    const raw = get_default_triple()
+    if raw == 0 {
+        return "arm64-apple-macosx14.0.0"
+    }
+    const result = __vela_raw_cstr(raw)
+    LLVMDisposeMessage(raw)
+    return result
 }
 
 fn print_usage() void {
