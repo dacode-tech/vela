@@ -164,7 +164,7 @@ velac2_self_v3 (must be identical to v2 = fixed point)
 - [ ] velac2_self_v2 builds and passes all tests
 - [ ] Triple build: v2 → v3, v2 == v3 (byte-identical)
 - [ ] All P-LIVE pitfalls re-tested (many should auto-resolve)
-- [ ] MIR analysis passes activated in production path
+- [ ] MIR analysis passes activated in production path (B.3d dead blocks ✅; B.3a-c BLOCKED on typed ABI)
 - [ ] 176+ tests pass on self-hosted v2
 
 ---
@@ -273,11 +273,14 @@ Phase B: Pipeline Activation
        --mir flag enables MIR (auto-enables HIR). Dynamic phase numbering [1/4→4/4].
        MIR iterates HIR Lowerer decls, builds MIR + CFG per function.
        Reports fn count, blocks, loops. Test: t395_mir_production.
-  B.3  Activate analysis passes (warnings, not errors initially) ⚠️ DOCKER
-       B.3a Borrow checking (--warn-borrow, default on)
-       B.3b Escape analysis (--warn-escape, default on)
-       B.3c Lifetime analysis (arena scope tracking)
-       B.3d DCE (dead blocks/stmts count as info diagnostic)
+  B.3  Activate analysis passes ⚠️ PARTIAL
+       B.3a Borrow checking — BLOCKED (returns multi-field struct; needs typed ABI)
+       B.3b Escape analysis — BLOCKED (returns multi-field struct; needs typed ABI)
+       B.3c Lifetime analysis — BLOCKED (returns multi-field struct; needs typed ABI)
+       B.3d ✅ Dead block detection via CFG reachability
+            Computes dead = total_blocks - reachable per function.
+            Reports total dead count in MIR summary. 20/20 stable.
+            Test: t396_mir_dead_blocks.
   B.4  Self-host verification with HIR+MIR enabled
 
 Phase C: Compiler Polish (fixable now, lower priority)

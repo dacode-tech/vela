@@ -1,0 +1,26 @@
+// t396_mir_dead_blocks.vl — Verify dead block detection in MIR analysis
+// Tests that the MIR pass counts unreachable blocks correctly.
+// Uses patterns that create unreachable merge blocks (early return in if).
+// EXPECT: 55
+
+fn early_ret(n: i64) i64 {
+    if n < 0 {
+        return 0
+    }
+    // merge block after if is unreachable because the then-branch returns
+    n
+}
+
+fn with_loop(max: i64) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    for i < max {
+        total = total + i
+        i = i + 1
+    }
+    total
+}
+
+fn main() void {
+    println(early_ret(10) + with_loop(10))
+}

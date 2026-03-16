@@ -681,7 +681,7 @@ fn main() void {
             eprintln("] analyzing MIR...")
             var mir_fn_count: i64 = 0
             var mir_total_blocks: i64 = 0
-            var mir_total_stmts: i64 = 0
+            var mir_total_reachable: i64 = 0
             var mir_total_loops: i64 = 0
             const n_decls = lowerer.get_decl_count()
             var di: i64 = 0
@@ -692,8 +692,9 @@ fn main() void {
                         mir_build_and_cfg(&f)
                         mir_fn_count = mir_fn_count + 1
                         mir_total_blocks = mir_total_blocks + mir_result_blocks()
-                        mir_total_stmts = mir_total_stmts + mir_result_stmts()
                         mir_total_loops = mir_total_loops + cfg_result_loops()
+                        // B.3d: accumulate reachable for dead block computation
+                        mir_total_reachable = mir_total_reachable + cfg_result_reachable()
                     }
                     HirDecl.Struct(s) => {}
                     HirDecl.Enum(e) => {}
@@ -708,7 +709,9 @@ fn main() void {
             eprint(__vela_i64_to_string(mir_total_blocks))
             eprint(" blocks, ")
             eprint(__vela_i64_to_string(mir_total_loops))
-            eprintln(" loops)")
+            eprint(" loops, ")
+            eprint(__vela_i64_to_string(mir_total_blocks - mir_total_reachable))
+            eprintln(" dead)")
         }
     }
 
