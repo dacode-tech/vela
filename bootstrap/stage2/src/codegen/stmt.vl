@@ -61,6 +61,10 @@ fn abi_get_fn_ret() string
 fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 
+// LLVM type introspection (for checking actual function return type)
+fn LLVMGlobalGetValueType(val: u64) u64
+fn LLVMGetReturnType(fn_ty: u64) u64
+
 // Pos helpers (defined in token.vl, link-time resolved)
 fn pos_line(p: u64) i64
 fn pos_col(p: u64) i64
@@ -271,8 +275,8 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                             var ptr_val: u64 = 0
                             var struct_ty: u64 = 0
                             if use_typed {
-                                // Typed ABI: value is already ptr
-                                ptr_val = obj_val
+                                // Typed ABI: convert i64 to ptr
+                                ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
                                 struct_ty = ctx.lookup_struct_llvm_type(sym_type)
                                 if struct_ty == 0 {
                                     struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
@@ -338,6 +342,14 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
 fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
     const ret_val = s.value
     const use_typed = abi_is_typed() != 0
+    // Get actual LLVM return type of current function (not Vela type name resolution,
+    // which can change during codegen due to lazy struct registration).
+    var actual_ret_is_ptr = false
+    if use_typed and ctx.current_fn != 0 {
+        const fn_llvm_ty = LLVMGlobalGetValueType(ctx.current_fn)
+        const fn_ret_llvm = LLVMGetReturnType(fn_llvm_ty)
+        actual_ret_is_ptr = fn_ret_llvm == ctx.ty_ptr
+    }
     match ret_val {
         Option.Some(expr) => {
             const val = codegen_expr(ctx, &expr)
@@ -350,7 +362,11 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
                     // Void function: discard value, emit ret void
                     LLVMBuildRetVoid(ctx.builder)
                 } else {
-                    const typed_rv = i64_to_typed_ret(ctx.builder, rv, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    var typed_rv = i64_to_typed_ret(ctx.builder, rv, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    // Only inttoptr if the actual LLVM function return type IS ptr
+                    if actual_ret_is_ptr and typed_rv == rv {
+                        typed_rv = LLVMBuildIntToPtr(ctx.builder, rv, ctx.ty_ptr, "ret.ptr")
+                    }
                     LLVMBuildRet(ctx.builder, typed_rv)
                 }
             } else {
@@ -367,7 +383,10 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
                 } else {
                     const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
                     emit_defer_cleanup(ctx, zero)
-                    const typed_zero = i64_to_typed_ret(ctx.builder, zero, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    var typed_zero = i64_to_typed_ret(ctx.builder, zero, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    if actual_ret_is_ptr and typed_zero == zero {
+                        typed_zero = LLVMBuildIntToPtr(ctx.builder, zero, ctx.ty_ptr, "ret.ptr0")
+                    }
                     LLVMBuildRet(ctx.builder, typed_zero)
                 }
             } else {
@@ -849,12 +868,28 @@ fn register_defer(ctx: &mut CodegenCtx, c: &CallExpr, is_err: bool) u64 {
 pub fn emit_defer_cleanup(ctx: &mut CodegenCtx, ret_val: u64) void {
     var i = List.len(ctx.defer_fn_values)
     if i == 0 { return }
+    // Determine if current function returns a ptr (enum struct) for errdefer tag check.
+    var fn_ret_is_ptr = false
+    if abi_is_typed() != 0 and ctx.current_fn != 0 {
+        const fn_llvm_ty = LLVMGlobalGetValueType(ctx.current_fn)
+        const fn_ret_llvm = LLVMGetReturnType(fn_llvm_ty)
+        fn_ret_is_ptr = fn_ret_llvm == ctx.ty_ptr
+    }
     for i > 0 {
         i = i - 1
         if ctx.defer_is_errdefer[i] {
-            // Check error tag: (ret_val & 0xFF) != 0
-            const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
-            const tag = LLVMBuildAnd(ctx.builder, ret_val, mask, "errtag")
+            // Check error tag: extract tag and test != 0
+            var tag: u64 = 0
+            if abi_is_typed() != 0 and fn_ret_is_ptr {
+                // Typed ABI + function returns ptr (enum struct): tag is first byte
+                const rv_ptr = LLVMBuildIntToPtr(ctx.builder, ret_val, ctx.ty_ptr, "rv.ptr")
+                const tag_i8 = LLVMBuildLoad2(ctx.builder, ctx.ty_i8, rv_ptr, "ed.tag.i8")
+                tag = LLVMBuildZExt(ctx.builder, tag_i8, ctx.ty_i64, "ed.tag")
+            } else {
+                // Non-enum or i64 ABI: safe mask-based tag extraction
+                const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+                tag = LLVMBuildAnd(ctx.builder, ret_val, mask, "errtag")
+            }
             const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
             const cond = LLVMBuildICmp(ctx.builder, 33, tag, zero, "iserr")
             const run_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, ctx.current_fn, "ed.run")

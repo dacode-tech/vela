@@ -156,11 +156,10 @@ while IFS=$'\\t' read -r input output; do
             # Drop declares for symbols defined in this file (velac1 forward-declare bug)
             if (sym in has_define) next
             if (sym in seen) next
-            if (sym in manifest_by_sym && $0 != manifest_by_sym[sym]) {
-                print manifest_by_sym[sym]
-            } else {
-                print
-            }
+            # Keep original declaration to match call sites in this file.
+            # Under typed ABI, the manifest may have ptr types but call sites use i64.
+            # Replacing creates type mismatch → UB. Linker resolves symbols regardless.
+            print
             seen[sym] = 1
         } else {
             print

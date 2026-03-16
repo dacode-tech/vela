@@ -10,6 +10,8 @@ use ast { Decl, FnDecl, StructDecl, EnumDecl, TraitDecl, TypeExpr, File }
 
 fn println(s: string) void
 fn eprintln(s: string) void
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
 
 // Forward declaration from test_gen.vl
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
@@ -675,6 +677,10 @@ pub struct CodegenCtx {
         if name == "f64" { return self.ty_f64 }
         if name == "string" or name == "Option" or name == "Result" { return self.ty_ptr }
         if name == "List" or name == "Map" { return self.ty_ptr }
+        // References (&T, &mut T) are always pointers
+        if strlen(name) > 0 {
+            if byte_at(name, 0) == 38 { return self.ty_ptr }
+        }
         if self.lookup_struct_field_count(name) > 0 { return self.ty_ptr }
         if self.lookup_enum_llvm_type(name) != 0 { return self.ty_ptr }
         return self.ty_i64
@@ -756,6 +762,25 @@ pub struct CodegenCtx {
         }
         return false
     }
+
+    // Pre-register LLVM struct types for ALL payload enums from the enum_registry.
+    // Must run before codegen so both constructors and matches use typed ABI consistently.
+    pub fn pre_register_payload_enum_types(self: &mut CodegenCtx) void {
+        if abi_is_typed() == 0 { return }
+        var i: u64 = 0
+        const n = self.enum_payload_types.len()
+        var etypes = List<u64>.new()
+        etypes.push(self.ty_i8)
+        etypes.push(self.ty_i64)
+        for i < n {
+            const tn = self.enum_type_names[i]
+            if self.enum_payload_types[i] != "" and self.lookup_enum_llvm_type(tn) == 0 {
+                const et = vela_make_named_struct_typed(self.llvm_ctx, tn, etypes, 0)
+                self.register_enum_llvm_type(tn, et)
+            }
+            i = i + 1
+        }
+    }
 }
 
 // ============================================================
@@ -781,6 +806,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     pre_register_fn_types(&mut ctx, &decls)
     // Pass 1c: pre-register typed signatures for runtime functions (A.7).
     register_runtime_typed_fns(&mut ctx)
+    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
+    ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
@@ -806,6 +833,8 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     pre_register_fn_types(ctx, decls)
     // Pass 1c: pre-register typed signatures for runtime functions (A.7).
     register_runtime_typed_fns(ctx)
+    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
+    ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]

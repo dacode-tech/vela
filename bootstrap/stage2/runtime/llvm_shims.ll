@@ -305,3 +305,25 @@ entry:
 }
 
 declare i64 @strlen(ptr)
+
+; vela_fn_type_get_param_type(fn_type, index) → param type at given index
+; Uses LLVMGetParamTypes to extract all param types, then indexes.
+declare void @LLVMGetParamTypes(ptr, ptr)
+declare i32 @LLVMCountParamTypes(ptr)
+
+define ptr @vela_fn_type_get_param_type(ptr %fn_ty, i64 %idx) {
+  %count = call i32 @LLVMCountParamTypes(ptr %fn_ty)
+  %count64 = zext i32 %count to i64
+  ; Bounds check: return null if index >= param count
+  %oob = icmp uge i64 %idx, %count64
+  br i1 %oob, label %bad, label %ok
+bad:
+  ret ptr null
+ok:
+  ; Allocate stack array for param types (max 64 params)
+  %arr = alloca ptr, i64 64
+  call void @LLVMGetParamTypes(ptr %fn_ty, ptr %arr)
+  %ptr = getelementptr ptr, ptr %arr, i64 %idx
+  %ty = load ptr, ptr %ptr
+  ret ptr %ty
+}

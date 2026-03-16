@@ -101,7 +101,7 @@ fn parse_cli(argc: i32) CliOptions {
         check_only: false,
         dump_hir: false,
         dump_mir: false,
-        typed_abi: false,
+        typed_abi: true,
         enable_hir: false,
         enable_mir: false,
         no_mir: false,
@@ -171,6 +171,11 @@ fn parse_cli(argc: i32) CliOptions {
         }
         if arg == "--typed-abi" {
             opts.typed_abi = true
+            i = i + 1
+            continue
+        }
+        if arg == "--no-typed-abi" {
+            opts.typed_abi = false
             i = i + 1
             continue
         }
@@ -247,12 +252,12 @@ fn print_usage() void {
     eprintln("  --test-filter <s> Only run tests whose name contains <s>")
     eprintln("  --dump-hir       Dump HIR declarations (with --emit hir or standalone)")
     eprintln("  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)")
-    eprintln("  --typed-abi      [experimental] Use typed LLVM IR (no effect yet)")
+    eprintln("  --no-typed-abi   Disable typed ABI (use i64 ABI fallback)")
     eprintln("  --check          Type-check only (no codegen)")
     eprintln("  --hir            Enable HIR validation pass before codegen")
-    eprintln("  --no-hir         Disable HIR validation (default until typed ABI)")
+    eprintln("  --no-hir         Disable HIR validation")
     eprintln("  --mir            Enable MIR analysis pass (implies --hir)")
-    eprintln("  --no-mir         Disable MIR analysis (default until typed ABI)")
+    eprintln("  --no-mir         Disable MIR analysis")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
 }

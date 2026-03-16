@@ -58,6 +58,10 @@ fn abi_is_typed() u64
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 
+// LLVM type introspection (for checking actual function return type)
+fn LLVMGlobalGetValueType(val: u64) u64
+fn LLVMGetReturnType(fn_ty: u64) u64
+
 // Debug info shims (link-time from debug_shims.ll)
 fn vela_di_create_function(builder: u64, scope: u64, name: string, file: u64, line: u64) u64
 fn vela_di_set_subprogram(func: u64, sp: u64) u64
@@ -200,8 +204,11 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     if abi_is_typed() != 0 {
         if use_typed and fn_ret != "" and fn_ret != "void" {
             abi_set_fn_ret(fn_ret)
+        } else if not use_typed {
+            // i64 fallback: typed lookup failed, function returns i64
+            abi_set_fn_ret("i64")
         } else {
-            // i64 fallback or void: clear to prevent stale type conversions
+            // Truly void function with typed ABI
             abi_set_fn_ret("")
         }
     }
@@ -221,16 +228,19 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     for i in 0..param_count {
         const param_val = LLVMGetParam(fn_val, i)
         const param_name = Param.__field_get_name(params[i])
-        const param_type_name = resolve_param_type_name(Param.__field_get_type_expr(params[i]))
+        const pte = Param.__field_get_type_expr(params[i])
+        const param_type_name = resolve_param_type_name(&pte)
+        const param_abi_name = resolve_param_type_for_abi(&pte)
         if use_typed {
-            // Use ptr alloca for registered struct/enum/string types (typed_param_to_i64
+            // Use ptr alloca for registered struct/enum/string/ref types (typed_param_to_i64
             // passes them through as ptr). All others convert to i64 → i64 alloca.
             var alloca_ty = ctx.ty_i64
-            if ctx.lookup_struct_llvm_type(param_type_name) != 0 or ctx.lookup_enum_llvm_type(param_type_name) != 0 or param_type_name == "string" {
+            if ctx.lookup_struct_llvm_type(param_type_name) != 0 or ctx.lookup_enum_llvm_type(param_type_name) != 0 or param_type_name == "string" or param_abi_name == "&ref" {
                 alloca_ty = ctx.ty_ptr
             }
             const alloca = LLVMBuildAlloca(ctx.builder, alloca_ty, param_name)
-            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_type_name, ctx.ty_i64, ctx.ty_ptr)
+            // Use ABI name for conversion: &T → "&ref" → ptrtoint (not zext)
+            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, ctx.ty_i64, ctx.ty_ptr)
             LLVMBuildStore(ctx.builder, as_internal, alloca)
             ctx.define_sym_typed(param_name, alloca, true, param_type_name)
         } else {
@@ -256,7 +266,18 @@ fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             if ret_val == 0 { ret_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
             emit_defer_cleanup(ctx, ret_val)
             if use_typed and fn_ret != "" {
-                const typed_ret = i64_to_typed_ret(ctx.builder, ret_val, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                var typed_ret = i64_to_typed_ret(ctx.builder, ret_val, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                // Check actual LLVM function return type (not Vela type name,
+                // which can change due to lazy struct registration)
+                var actual_ret_is_ptr = false
+                if fn_val != 0 {
+                    const fn_llvm_ty = LLVMGlobalGetValueType(fn_val)
+                    const fn_ret_llvm = LLVMGetReturnType(fn_llvm_ty)
+                    actual_ret_is_ptr = fn_ret_llvm == ctx.ty_ptr
+                }
+                if actual_ret_is_ptr and typed_ret == ret_val {
+                    typed_ret = LLVMBuildIntToPtr(ctx.builder, ret_val, ctx.ty_ptr, "ret.ptr")
+                }
                 LLVMBuildRet(ctx.builder, typed_ret)
             } else {
                 LLVMBuildRet(ctx.builder, ret_val)
@@ -276,6 +297,14 @@ fn ret_ty_name(d: &FnDecl) string {
         Option.Some(te) => {
             match te {
                 TypeExpr.Named(n) => { return n.name }
+                TypeExpr.Ref(_) => {
+                    // &Type → always a pointer in LLVM
+                    return "&ref"
+                }
+                TypeExpr.Generic(g) => {
+                    // Generic types (List<T>, Map<K,V>, etc.) are heap pointers
+                    return g.name
+                }
                 _ => { return "" }
             }
         }
@@ -285,15 +314,48 @@ fn ret_ty_name(d: &FnDecl) string {
 }
 
 // Helper: extract type name from a TypeExpr (for param type tracking).
-// Handles Named types and references (&Type, &mut Type).
+// Handles Named types, references (&Type, &mut Type), and generics.
 fn resolve_param_type_name(te: &TypeExpr) string {
     match te {
         TypeExpr.Named(n) => { return n.name }
         TypeExpr.Ref(r) => {
-            // &Type or &mut Type — extract inner type name
+            // &Type or &mut Type — extract inner type name for method dispatch
             const inner = RefTypeExpr.__field_get_elem(r)
             return resolve_param_type_name(&inner)
         }
+        TypeExpr.Generic(g) => { return g.name }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// Helper: resolve a TypeExpr to an LLVM type.
+// Ref types (&T, &mut T) always become ptr.
+// Generic types (List<T>, Map<K,V>) are heap pointers → ptr.
+// Named types use resolve_vela_to_llvm_type.
+fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
+    match te {
+        TypeExpr.Ref(r) => { return ctx.ty_ptr }
+        TypeExpr.Generic(g) => { return ctx.ty_ptr }
+        TypeExpr.Named(n) => {
+            if n.name != "" {
+                return ctx.resolve_vela_to_llvm_type(n.name)
+            }
+            return ctx.ty_i64
+        }
+        _ => { return ctx.ty_i64 }
+    }
+    return ctx.ty_i64
+}
+
+// Helper: resolve param type name for call-site type registration.
+// Ref types return "&ref" so is_ptr_type() recognizes them as pointers.
+// Generic types (List<T>, etc.) are heap pointers.
+fn resolve_param_type_for_abi(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Ref(r) => { return "&ref" }
+        TypeExpr.Named(n) => { return n.name }
+        TypeExpr.Generic(g) => { return g.name }
         _ => { return "" }
     }
     return ""
@@ -329,12 +391,7 @@ fn build_and_register_typed_fn_type(ctx: &mut CodegenCtx, fn_name: string, d: &F
     var typed_params = List<u64>.new()
     for pi in 0..pc {
         const pte = Param.__field_get_type_expr(params[pi])
-        const pname = resolve_param_type_name(&pte)
-        if pname != "" {
-            typed_params.push(ctx.resolve_vela_to_llvm_type(pname))
-        } else {
-            typed_params.push(ctx.ty_i64)
-        }
+        typed_params.push(resolve_type_expr_to_llvm(ctx, &pte))
     }
     // Create typed function type via shim (handles heterogeneous param types)
     var typed_fn_ty = vela_make_fn_type_typed(typed_ret, 0, 0)
@@ -374,6 +431,17 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
                     register_fn_param_types(ctx, method_name, &m)
                 }
             }
+            Decl.Struct(sd) => {
+                // Pre-register methods embedded in struct body (same as impl methods)
+                const smethods = sd.methods
+                for smi in 0..List.len(smethods) {
+                    const sm = smethods[smi]
+                    const sm_name = FnDecl.__field_get_name(sm)
+                    const smethod_name = vela_str_concat3(sd.name, ".", sm_name)
+                    build_and_register_typed_fn_type(ctx, smethod_name, &sm)
+                    register_fn_param_types(ctx, smethod_name, &sm)
+                }
+            }
             _ => {}
         }
     }
@@ -390,7 +458,7 @@ fn register_fn_param_types(ctx: &mut CodegenCtx, fn_name: string, d: &FnDecl) vo
     const pc = List.len(params)
     for pi in 0..pc {
         const pte = Param.__field_get_type_expr(params[pi])
-        const pname = resolve_param_type_name(&pte)
+        const pname = resolve_param_type_for_abi(&pte)
         if pname != "" {
             const key = vela_str_concat3(fn_name, "$p", digit_str(pi))
             ctx.register_fn_ret_type(key, pname)
@@ -482,8 +550,26 @@ fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u6
 // Generate @Struct.__field_get_field(ptr %self) → i64  (typed ABI)
 fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
     const getter_name = vela_str_concat3(sname, ".__field_get_", fname)
-    if LLVMGetNamedFunction(ctx.module, getter_name) != 0 { return }
-    // ptr self → i64 return (fields still stored as i64 in struct)
+    const existing = LLVMGetNamedFunction(ctx.module, getter_name)
+    if existing != 0 {
+        // Only skip if function already has a body (is defined, not just declared).
+        // A declaration with wrong types (e.g. i64 param from inject.bzl) needs
+        // its body added. We use the existing fn_val as-is; the param may be i64,
+        // so inttoptr if needed.
+        if LLVMCountBasicBlocks(existing) != 0 { return }
+        const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, existing, "entry")
+        const prev_bb = LLVMGetInsertBlock(ctx.builder)
+        LLVMPositionBuilderAtEnd(ctx.builder, bb)
+        const self_raw = LLVMGetParam(existing, 0)
+        // Existing declaration might have i64 param — inttoptr to ptr for GEP
+        const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
+        const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
+        const val = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, fname)
+        LLVMBuildRet(ctx.builder, val)
+        if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+        return
+    }
+    // No existing function — create fresh with typed signature (ptr param)
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
     const fn_val = LLVMAddFunction(ctx.module, getter_name, fn_ty)
     LLVMSetLinkage(fn_val, 10)
@@ -522,7 +608,23 @@ fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u6
 // Generate @Struct.__field_set_field(ptr %self, i64 %val) → i64  (typed ABI)
 fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
     const setter_name = vela_str_concat3(sname, ".__field_set_", fname)
-    if LLVMGetNamedFunction(ctx.module, setter_name) != 0 { return }
+    const existing = LLVMGetNamedFunction(ctx.module, setter_name)
+    if existing != 0 {
+        if LLVMCountBasicBlocks(existing) != 0 { return }
+        // Existing declaration with possibly wrong types — add body with inttoptr
+        const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, existing, "entry")
+        const prev_bb = LLVMGetInsertBlock(ctx.builder)
+        LLVMPositionBuilderAtEnd(ctx.builder, bb)
+        const self_raw = LLVMGetParam(existing, 0)
+        const new_val = LLVMGetParam(existing, 1)
+        const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
+        const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
+        LLVMBuildStore(ctx.builder, new_val, gep)
+        const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+        LLVMBuildRet(ctx.builder, zero)
+        if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+        return
+    }
     // Build typed fn: i64 (ptr, i64) — two different param types
     var param_types = List<u64>.new()
     param_types.push(ctx.ty_ptr)
