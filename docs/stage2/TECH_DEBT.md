@@ -283,6 +283,13 @@ Phase B: Pipeline Activation
             Test: t396_mir_dead_blocks.
   B.4  Self-host verification with HIR+MIR enabled
 
+Phase B.5: Linux ARM64 Portability (NEW — see P-LINUX below)
+  B.5a ⬜ GDB crash investigation in Docker — get exact backtrace
+  B.5b ⬜ Fix default_target_triple() — use LLVMGetDefaultTargetTriple()
+  B.5c ⬜ Fix string_ops.ll heuristic for Linux address ranges (if needed)
+  B.5d ⬜ Verify velac2 compiles complex files on Linux ARM64
+  B.5e ⬜ Docker test suite: velac2_all passing on Linux ARM64
+
 Phase C: Compiler Polish (fixable now, lower priority)
   C.1  Escape sequences in strings (P-LIVE-031)
   C.2  Hex literals (P-LIVE-033)
@@ -300,6 +307,113 @@ Phase D: Enhancements (post-bootstrap)
 
 ---
 
+## P-LINUX: Linux ARM64 Portability Issues
+
+> Added: 2026-03-16
+> Status: Investigation needed
+> Context: T.3 Docker cross-platform verification revealed velac2 segfaults
+> on complex files when running on Linux ARM64 (simple files work fine).
+
+### Symptoms
+
+- velac2 binary builds and links correctly on Linux ARM64 ✅
+- Simple programs (hello world, basic structs) compile fine ✅
+- Complex files (types.vl, most test .vl files) cause SIGSEGV ❌
+- velac2_self build crashes during codegen of types/types.vl ❌
+- Affects: velac2_all test suite, velac2_self build
+
+### Root Causes Identified
+
+#### P-LINUX-001: Hardcoded macOS default triple (CONFIRMED)
+- **File**: `bootstrap/stage2/src/main.vl:231-233`
+- **Issue**: `default_target_triple()` returns `"arm64-apple-macosx14.0.0"` always
+- **Impact**: On Linux, velac2 creates LLVM target machine for macOS. Applies
+  Mach-O data layout (`e-m:o-`). While LLC `-mtriple` override fixes the
+  .ll→.o step, the LLVM module inside velac2 uses wrong layout for GEP offsets,
+  struct sizing, and symbol mangling during codegen.
+- **Fix**: Use `LLVMGetDefaultTargetTriple()` (already wrapped as
+  `get_default_triple()` in llvm_api.vl:375-377) instead of hardcoded string.
+  Fallback to compile-time constant via Bazel `select()` if LLVM API unavailable.
+- **Severity**: CRITICAL
+
+#### P-LINUX-002: string_ops.ll heuristic fragility (SUSPECTED)
+- **File**: `bootstrap/stage1/stdlib0/runtime/string_ops.ll:115-193`
+- **Issue**: `__vela_raw_cstr()` tries to interpret raw i64 values as pointers.
+  The heuristic loads bytes at the address to check if they're printable ASCII.
+  Under i64 ABI, non-pointer values (enum tags, type IDs, integers) that pass
+  the 48-bit range check (0x1000..0xFFFFFFFFFFFF) get dereferenced. On macOS
+  ASLR, these typically miss (return empty string). On Linux ASLR with different
+  address distribution, some values may land in valid-but-wrong memory, causing
+  `strlen()` to scan into unmapped pages → SIGSEGV.
+- **Impact**: Crashes in any codegen path that generates many string operations
+  (type name resolution, IR emission, error formatting).
+- **Fix**: Requires investigation (B.5a). If confirmed, tighten the heuristic
+  or add Linux-specific address range validation.
+- **Severity**: HIGH (suspected, needs confirmation via GDB)
+
+#### P-LINUX-003: Mach-O data layout in generated IR (CONFIRMED)
+- **File**: `bootstrap/stage2/src/codegen/target_init.vl:187-192`
+- **Issue**: `target_apply_to_module()` applies data layout from target machine
+  which is created from the hardcoded macOS triple. Generated IR has
+  `target datalayout = "e-m:o-..."` (Mach-O mangling). LLC `-mtriple` override
+  fixes the object code, but any LLVM analysis during codegen uses wrong layout.
+- **Impact**: Downstream of P-LINUX-001. Fix P-LINUX-001 fixes this.
+- **Severity**: HIGH (fixed by P-LINUX-001)
+
+### Investigation Plan (B.5a)
+
+```bash
+# Step 1: Build velac2 in Docker
+docker run --rm -it --memory=8g --cpus=4 \
+  -v "$PWD":/workspace -w /workspace \
+  vela-builder:arm64 bash
+
+# Inside container:
+bazel build //bootstrap/stage2:velac2 --disk_cache=/tmp/cache --jobs=2 \
+  --action_env=VELA_ULIMIT_VMEM=0
+
+# Step 2: Get crash backtrace with GDB
+apt-get install -y gdb
+gdb -batch -ex run -ex bt -ex 'info registers' \
+  --args ./bazel-bin/bootstrap/stage2/velac2 \
+  bootstrap/stage2/src/types/types.vl
+
+# Step 3: If crash is in __vela_raw_cstr, check which caller
+gdb -batch -ex 'break __vela_raw_cstr' -ex run -ex bt \
+  --args ./bazel-bin/bootstrap/stage2/velac2 \
+  bootstrap/stage2/src/types/types.vl
+
+# Step 4: Compare LLVM module data layout
+./bazel-bin/bootstrap/stage2/velac2 bootstrap/tests/src/t001_hello.vl 2>/dev/null | \
+  head -3  # Check target triple and datalayout
+```
+
+### Fix Priority
+
+| Fix | Effort | Impact | Priority |
+|-----|--------|--------|----------|
+| P-LINUX-001: Use LLVMGetDefaultTargetTriple() | LOW (1 line in main.vl) | Fixes triple + datalayout | P0 |
+| B.5a: GDB investigation | MEDIUM (30 min Docker) | Identifies root cause | P0 |
+| P-LINUX-002: string_ops heuristic | MEDIUM (if needed) | Fixes crashes | P1 |
+| P-LINUX-003: datalayout | NONE (fixed by 001) | N/A | N/A |
+
+### Relationship to Typed ABI
+
+The i64 ABI amplifies Linux portability issues because:
+1. All values are i64 → pointer/integer confusion
+2. `__vela_raw_cstr` must guess if a value is a pointer → heuristic-dependent
+3. Different ASLR ranges on Linux cause different heuristic outcomes
+
+**Typed ABI will largely eliminate these issues** because:
+- Strings are `ptr` type → no heuristic needed
+- Integers are `i64` type → never treated as pointers
+- Struct fields have correct LLVM types → no GEP offset confusion
+
+However, P-LINUX-001 (default triple) must be fixed regardless of ABI mode,
+as it affects the compiler's target machine and data layout even with typed ABI.
+
+---
+
 ## Metrics
 
 | Metric | Value |
@@ -308,7 +422,8 @@ Phase D: Enhancements (post-bootstrap)
 | Total LOC | ~65,000 |
 | Core compiler LOC | ~43,000 (66%) |
 | Enhancement LOC | ~22,000 (34%) |
-| Tests passing | 176/176 |
+| Tests passing | 185/185 (macOS native) |
 | Known pitfalls | 38 (16 ABI-root, 19 compiler, 3 patterns) |
+| Linux portability | 3 issues (1 CRITICAL, 1 HIGH suspected, 1 derived) |
 | Blocked tasks | 11 |
 | ABI-blocked tasks | 8 (all safety-critical) |

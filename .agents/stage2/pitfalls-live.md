@@ -451,3 +451,19 @@ Entry format:
 - **Root cause**: Writing the same CliOptions bool field (`enable_hir`) from two separate code paths (once by `--hir` handler, once by `--mir`'s auto-enable) corrupts adjacent struct fields under i64 ABI. The i64-width store clobbers neighboring fields.
 - **Workaround**: Don't combine flags that write the same field. Use `--mir` alone (it implies `--hir`). Introducing intermediate local variables (`run_hir`) also shifts stack layout and degrades stability.
 - **Source**: S2.24 Phase B.2 — discovered during dual-model review flag-ordering investigation
+
+## P-LINUX-001: Hardcoded macOS default target triple
+
+- **Severity**: CRITICAL — velac2 uses wrong LLVM target on Linux
+- **Symptom**: velac2 running on Linux ARM64 creates LLVM target machine for macOS, applies Mach-O data layout (`e-m:o-`) to all generated IR. Affects struct layout calculations, symbol mangling, and any LLVM analysis during codegen.
+- **Root cause**: `main.vl:231-233` returns hardcoded `"arm64-apple-macosx14.0.0"` from `default_target_triple()`.
+- **Fix**: Replace with `get_default_triple()` call (wraps `LLVMGetDefaultTargetTriple()`, already in llvm_api.vl:375).
+- **Source**: T.3 Docker cross-platform verification (2026-03-16)
+
+## P-LINUX-002: __vela_raw_cstr heuristic crashes on Linux ASLR addresses
+
+- **Severity**: HIGH — Suspected cause of complex-file segfaults on Linux
+- **Symptom**: velac2 segfaults when compiling complex .vl files on Linux ARM64. Simple files work. Crash likely in `__vela_raw_cstr()` or callers.
+- **Root cause**: `string_ops.ll:115-193` uses heuristic to distinguish pointers from integers in i64 ABI. Loads bytes at address to check printability. Linux ASLR address distribution differs from macOS — values that "miss" on macOS may "hit" wrong memory on Linux, causing strlen to scan into unmapped pages.
+- **Fix**: Needs GDB investigation (B.5a) to confirm. Typed ABI will eliminate root cause.
+- **Source**: T.3 Docker cross-platform verification (2026-03-16)
