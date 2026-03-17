@@ -36,6 +36,10 @@ fn LLVMPrintModuleToString(m: u64) u64
 fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
 fn LLVMDisposeMessage(msg: u64) void
 
+// Typed ABI support (B.5c seed refresh)
+fn abi_is_typed() u64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+
 // ============================================================
 // CodegenCtx — holds all codegen state
 // ============================================================
@@ -101,6 +105,10 @@ pub struct CodegenCtx {
     fn_type_names: List<string>
     fn_type_values: List<u64>
 
+    // Typed ABI: LLVM struct types for payload enums (B.5c)
+    enum_llvm_names: List<string>
+    enum_llvm_types: List<u64>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -147,6 +155,8 @@ pub struct CodegenCtx {
             fn_ret_types: List<string>.new(),
             fn_type_names: List<string>.new(),
             fn_type_values: List<u64>.new(),
+            enum_llvm_names: List<string>.new(),
+            enum_llvm_types: List<u64>.new(),
         }
     }
 
@@ -491,6 +501,59 @@ pub struct CodegenCtx {
         }
         return 0
     }
+
+    // ============================================================
+    // Typed ABI: Enum LLVM type registry (B.5c)
+    // ============================================================
+
+    pub fn register_enum_llvm_type(self: &mut CodegenCtx, name: string, ty: u64) void {
+        self.enum_llvm_names.push(name)
+        self.enum_llvm_types.push(ty)
+    }
+
+    pub fn lookup_enum_llvm_type(self: &CodegenCtx, name: string) u64 {
+        var i = self.enum_llvm_types.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.enum_llvm_names[i], name) {
+                return self.enum_llvm_types[i]
+            }
+        }
+        return 0
+    }
+
+    pub fn enum_type_has_payload(self: &CodegenCtx, type_name: string) bool {
+        var i = self.enum_payload_types.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.enum_type_names[i], type_name) {
+                if self.enum_payload_types[i] != "" {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    // Pre-register LLVM struct types for ALL payload enums from the enum_registry.
+    pub fn pre_register_payload_enum_types(self: &mut CodegenCtx) void {
+        if abi_is_typed() == 0 { return }
+        var i: u64 = 0
+        const n = self.enum_payload_types.len()
+        var etypes = List<u64>.new()
+        etypes.push(self.ty_i8)
+        etypes.push(self.ty_i64)
+        for i < n {
+            const tn = self.enum_type_names[i]
+            if self.enum_payload_types[i] != "" {
+                if self.lookup_enum_llvm_type(tn) == 0 {
+                    const et = vela_make_named_struct_typed(self.llvm_ctx, tn, etypes, 0)
+                    self.register_enum_llvm_type(tn, et)
+                }
+            }
+            i = i + 1
+        }
+    }
 }
 
 // ============================================================
@@ -511,6 +574,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
             _ => {}
         }
     }
+    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
+    ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
@@ -531,6 +596,8 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
             _ => {}
         }
     }
+    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
+    ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]

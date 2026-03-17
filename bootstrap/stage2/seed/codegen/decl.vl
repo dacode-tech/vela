@@ -47,6 +47,11 @@ fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string
 // Typed ABI shims (s217-fn-sigs)
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 
+// Typed ABI: enum constructors (B.5c seed refresh)
+fn abi_is_typed() u64
+fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+
 // Linkage constants
 // P-LIVE-011: module-level const i64 → 0; inline linkage values
 // LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
@@ -352,6 +357,82 @@ fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
             payload_type = resolve_param_type_name(&vtypes[0])
         }
         ctx.register_enum_tag(d.name, vname, i, payload_type)
+    }
+
+    // Check if this is a payload enum (at least one variant has data)
+    var has_any_payload = false
+    for i in 0..n {
+        const vtypes = VariantDecl.__field_get_types(variants[i])
+        if List.len(vtypes) > 0 {
+            has_any_payload = true
+        }
+    }
+
+    // Typed ABI: payload enums use heap-allocated { i8, i64 } tagged union (B.5c)
+    if abi_is_typed() != 0 {
+        if has_any_payload {
+            // Create named struct type: %enum.TypeName = type { i8, i64 }
+            const enum_name = vela_str_concat3("enum.", d.name, "")
+            var elem_types = List<u64>.new()
+            elem_types.push(ctx.ty_i8)
+            elem_types.push(ctx.ty_i64)
+            const enum_ty = vela_make_named_struct_typed(ctx.llvm_ctx, enum_name, elem_types, 0)
+            ctx.register_enum_llvm_type(d.name, enum_ty)
+
+            // Generate typed constructors for each variant
+            for i in 0..n {
+                const vname = VariantDecl.__field_get_name(variants[i])
+                const vtypes = VariantDecl.__field_get_types(variants[i])
+                const ctor_name = vela_str_concat3(d.name, ".", vname)
+                const existing = LLVMGetNamedFunction(ctx.module, ctor_name)
+                if existing != 0 {
+                    const has_body = LLVMCountBasicBlocks(existing)
+                    if has_body > 0 { continue }
+                }
+
+                if List.len(vtypes) > 0 {
+                    // Payload variant: @Enum.Variant(i64 %payload) → ptr
+                    var param_types = List<u64>.new()
+                    param_types.push(ctx.ty_i64)
+                    const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                    var fn_val = existing
+                    if fn_val == 0 {
+                        fn_val = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
+                    }
+                    LLVMSetLinkage(fn_val, 10)
+                    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+                    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+                    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+                    const payload_param = LLVMGetParam(fn_val, 0)
+                    const mem = LLVMBuildMalloc(ctx.builder, enum_ty, "enum.mem")
+                    const tag_gep = vela_build_struct_gep(ctx.builder, enum_ty, mem, 0, "tag.ptr")
+                    const tag_val = LLVMConstInt(ctx.ty_i8, i, 0)
+                    LLVMBuildStore(ctx.builder, tag_val, tag_gep)
+                    const pay_gep = vela_build_struct_gep(ctx.builder, enum_ty, mem, 1, "pay.ptr")
+                    LLVMBuildStore(ctx.builder, payload_param, pay_gep)
+                    LLVMBuildRet(ctx.builder, mem)
+                    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+                } else {
+                    // No-payload variant of a payload enum: @Enum.Variant() → ptr
+                    const fn_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+                    var fn_val = existing
+                    if fn_val == 0 {
+                        fn_val = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
+                    }
+                    LLVMSetLinkage(fn_val, 10)
+                    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+                    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+                    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+                    const mem = LLVMBuildMalloc(ctx.builder, enum_ty, "enum.mem")
+                    const tag_gep = vela_build_struct_gep(ctx.builder, enum_ty, mem, 0, "tag.ptr")
+                    const tag_val = LLVMConstInt(ctx.ty_i8, i, 0)
+                    LLVMBuildStore(ctx.builder, tag_val, tag_gep)
+                    LLVMBuildRet(ctx.builder, mem)
+                    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+                }
+            }
+            return
+        }
     }
 
     // Generate constructor functions for each variant: @EnumName.Variant() → i64

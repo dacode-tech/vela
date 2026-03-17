@@ -26,6 +26,10 @@ fn print(s: string) void
 fn LLVMDisposeMessage(msg: u64) void
 fn __vela_raw_cstr(ptr: u64) string
 
+// Typed ABI activation (B.5c seed refresh)
+fn abi_set_typed(val: u64) void
+fn get_default_triple() u64
+
 fn main() void {
     const argc = __vela_get_argc()
     if argc < 2 {
@@ -95,7 +99,15 @@ fn main() void {
     // Phase 2: Emit LLVM IR via API
     eprintln("velac2: [2/2] generating IR...")
     const file = File{ filename: path, decls: decls }
-    var ctx = CodegenCtx.new(path, "arm64-apple-macosx14.0.0")
+    // Detect host target triple at runtime (B.5c — fixes P-LINUX-001)
+    var triple = "arm64-apple-macosx14.0.0"
+    const raw_triple = get_default_triple()
+    if raw_triple != 0 {
+        triple = __vela_raw_cstr(raw_triple)
+        LLVMDisposeMessage(raw_triple)
+    }
+    abi_set_typed(1)
+    var ctx = CodegenCtx.new(path, triple)
     register_all_enum_types(&mut ctx)
     codegen_decls(&mut ctx, &decls)
 
