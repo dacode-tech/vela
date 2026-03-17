@@ -1,0 +1,45 @@
+// t399_hex_literals.vl — Verify velac2 parses hex, binary, and underscore literals
+// EXPECT: pass
+
+fn main() i64 {
+    // Hex literals
+    if 0xFF != 255 { return 1 }
+    if 0x0 != 0 { return 2 }
+    if 0x1 != 1 { return 3 }
+    if 0xA != 10 { return 4 }
+    if 0x10 != 16 { return 5 }
+    if 0x100 != 256 { return 6 }
+
+    // Uppercase hex
+    if 0XFF != 255 { return 7 }
+    if 0xABCD != 43981 { return 8 }
+
+    // Mixed case hex digits
+    if 0xaB != 171 { return 9 }
+    if 0xFf != 255 { return 10 }
+
+    // Binary literals
+    if 0b0 != 0 { return 11 }
+    if 0b1 != 1 { return 12 }
+    if 0b101 != 5 { return 13 }
+    if 0b11111111 != 255 { return 14 }
+    if 0B1010 != 10 { return 15 }
+
+    // Underscore separators
+    if 1_000 != 1000 { return 16 }
+    if 1_000_000 != 1000000 { return 17 }
+    if 0xFF_FF != 65535 { return 18 }
+    if 0b1111_0000 != 240 { return 19 }
+
+    // Common hex values used in syscalls
+    if 0x601 != 1537 { return 20 }
+    if 0x1A4 != 420 { return 21 }
+
+    // Plain decimal still works
+    if 42 != 42 { return 22 }
+    if 0 != 0 { return 23 }
+    if 255 != 255 { return 24 }
+
+    println("pass")
+    return 0
+}

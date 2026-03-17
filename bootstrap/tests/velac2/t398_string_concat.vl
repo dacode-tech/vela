@@ -1,0 +1,60 @@
+// t398_string_concat.vl — Verify string + string compiles to __vela_string_concat
+// EXPECT: pass
+
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+
+fn get_greeting() string {
+    return "hi"
+}
+
+fn main() i64 {
+    // Literal + literal
+    const hello = "hello" + " world"
+    if strlen(hello) != 11 { return 1 }
+    if byte_at(hello, 0) != 104 { return 2 }
+    if byte_at(hello, 5) != 32 { return 3 }
+    if byte_at(hello, 6) != 119 { return 4 }
+
+    // Variable + literal
+    const prefix = "abc"
+    const result = prefix + "def"
+    if strlen(result) != 6 { return 5 }
+    if byte_at(result, 3) != 100 { return 6 }
+
+    // Variable + variable
+    const a = "foo"
+    const b = "bar"
+    const ab = a + b
+    if strlen(ab) != 6 { return 7 }
+    if byte_at(ab, 0) != 102 { return 8 }
+    if byte_at(ab, 3) != 98 { return 9 }
+
+    // Integer + still works
+    const x = 10 + 20
+    if x != 30 { return 10 }
+
+    // Empty string + non-empty
+    const empty = ""
+    const padded = empty + "ok"
+    if strlen(padded) != 2 { return 11 }
+    if byte_at(padded, 0) != 111 { return 12 }
+
+    // Non-empty + empty
+    const tail = "ok" + ""
+    if strlen(tail) != 2 { return 13 }
+
+    // Multi-concat chain
+    const chain = "a" + "b" + "c"
+    if strlen(chain) != 3 { return 14 }
+    if byte_at(chain, 2) != 99 { return 15 }
+
+    // Function-returning-string + literal
+    const greeted = get_greeting() + " there"
+    if strlen(greeted) != 8 { return 16 }
+    if byte_at(greeted, 0) != 104 { return 17 }
+    if byte_at(greeted, 3) != 116 { return 18 }
+
+    println("pass")
+    return 0
+}

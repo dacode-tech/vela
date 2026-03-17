@@ -734,7 +734,12 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
     if rhs == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
 
     match e.op {
-        TokenKind.Plus => { return LLVMBuildAdd(b, lhs, rhs, "add") }
+        TokenKind.Plus => {
+            if expr_is_string(ctx, &e.left) or expr_is_string(ctx, &e.right) {
+                return interp_concat(ctx, lhs, rhs)
+            }
+            return LLVMBuildAdd(b, lhs, rhs, "add")
+        }
         TokenKind.Minus => { return LLVMBuildSub(b, lhs, rhs, "sub") }
         TokenKind.Star => { return LLVMBuildMul(b, lhs, rhs, "mul") }
         TokenKind.Slash => { return LLVMBuildSDiv(b, lhs, rhs, "div") }
@@ -2112,14 +2117,62 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 // ============================================================
 
 fn parse_int_value(s: string) u64 {
+    const len = strlen(s)
+    if len == 0 { return 0 }
+
+    var i: u64 = 0
+
+    // Detect 0x/0X (hex) or 0b/0B (binary) prefix
+    if len >= 2 and byte_at(s, 0) == 48 {
+        const prefix = byte_at(s, 1)
+        if prefix == 120 or prefix == 88 {
+            // Hex: 0x or 0X
+            i = 2
+            var result: u64 = 0
+            while i < len {
+                const c = byte_at(s, i)
+                if c != 95 {
+                    if c >= 48 and c <= 57 {
+                        result = result * 16 + (c - 48)
+                    } else if c >= 97 and c <= 102 {
+                        result = result * 16 + (c - 97 + 10)
+                    } else if c >= 65 and c <= 70 {
+                        result = result * 16 + (c - 65 + 10)
+                    }
+                }
+                i = i + 1
+            }
+            return result
+        }
+        if prefix == 98 or prefix == 66 {
+            // Binary: 0b or 0B
+            i = 2
+            var result: u64 = 0
+            while i < len {
+                const c = byte_at(s, i)
+                if c != 95 {
+                    if c == 48 {
+                        result = result * 2
+                    } else if c == 49 {
+                        result = result * 2 + 1
+                    }
+                }
+                i = i + 1
+            }
+            return result
+        }
+    }
+
+    // Decimal (base 10)
     var result: u64 = 0
-    for i in 0..strlen(s) {
+    while i < len {
         const c = byte_at(s, i)
-        if c >= 48 {
-            if c <= 57 {
+        if c != 95 {
+            if c >= 48 and c <= 57 {
                 result = result * 10 + (c - 48)
             }
         }
+        i = i + 1
     }
     return result
 }
