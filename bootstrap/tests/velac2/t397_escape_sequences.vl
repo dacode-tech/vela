@@ -1,0 +1,71 @@
+// t397_escape_sequences.vl — Verify velac2 resolves string literal escapes
+// EXPECT: pass
+
+fn byte_at(s: string, idx: u64) u64
+
+fn main() i64 {
+    const plain = "hello"
+    if byte_at(plain, 0) != 104 { return 1 }
+    if byte_at(plain, 4) != 111 { return 2 }
+
+    const newline = "line1\nline2"
+    if byte_at(newline, 5) != 10 { return 3 }
+    if byte_at(newline, 6) != 108 { return 4 }
+
+    const tab = "col1\tcol2"
+    if byte_at(tab, 4) != 9 { return 5 }
+    if byte_at(tab, 5) != 99 { return 6 }
+
+    const slash = "path\\file"
+    if byte_at(slash, 4) != 92 { return 7 }
+    if byte_at(slash, 5) != 102 { return 8 }
+
+    const quote = "say \"hi\""
+    if byte_at(quote, 4) != 34 { return 9 }
+    if byte_at(quote, 7) != 34 { return 10 }
+
+    const carriage = "car\rry"
+    if byte_at(carriage, 3) != 13 { return 11 }
+    if byte_at(carriage, 4) != 114 { return 12 }
+
+    const zero = "zero\0tail"
+    if byte_at(zero, 4) != 0 { return 13 }
+    if byte_at(zero, 0) != 122 { return 14 }
+    // Note: bytes after embedded \0 ARE in the LLVM constant ([10 x i8] c"zero\00tail\00")
+    // but byte_at() uses strlen for bounds → can't access past first null at runtime.
+    // This is inherent to C-string semantics used by the current runtime.
+
+    const mixed = "a\nb\tc"
+    if byte_at(mixed, 1) != 10 { return 15 }
+    if byte_at(mixed, 3) != 9 { return 16 }
+
+    const braces = "\{ok\}"
+    if byte_at(braces, 0) != 123 { return 17 }
+    if byte_at(braces, 3) != 125 { return 18 }
+
+    const raw = r"\n\t"
+    if byte_at(raw, 0) != 92 { return 19 }
+    if byte_at(raw, 1) != 110 { return 20 }
+    if byte_at(raw, 2) != 92 { return 21 }
+    if byte_at(raw, 3) != 116 { return 22 }
+
+    const trailing = "abc\\"
+    if byte_at(trailing, 3) != 92 { return 23 }
+
+    const unknown = "\x"
+    if byte_at(unknown, 0) != 92 { return 24 }
+    if byte_at(unknown, 1) != 120 { return 25 }
+
+    // Escapes inside interpolated strings
+    const x = 5
+    const interp_esc = "val\n{x}"
+    if byte_at(interp_esc, 3) != 10 { return 28 }
+
+    // Double-backslash should NOT be reinterpreted as escape
+    const interp_dbl = "p\\n{x}"
+    if byte_at(interp_dbl, 1) != 92 { return 29 }
+    if byte_at(interp_dbl, 2) != 110 { return 30 }
+
+    println("pass")
+    return 0
+}

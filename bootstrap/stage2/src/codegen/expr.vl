@@ -70,6 +70,9 @@ fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn byte_at(s: string, idx: u64) u64
 fn strlen(s: string) u64
+fn __vela_page_alloc(size: u64) &u8
+fn __vela_string_from_ptr_len(base: &u8, len: u64) string
+fn memset(dst: &u8, val: u64, len: u64) &u8
 fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
 fn LLVMCountParams(fn_val: u64) u64
@@ -94,6 +97,7 @@ fn digit_str(n: u64) string
 
 // Closure naming counter
 var closure_counter: u64 = 0
+var g_escape_out_len: u64 = 0
 
 // Integer compare predicates
 // ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
@@ -276,14 +280,22 @@ fn codegen_bool_lit(ctx: &CodegenCtx, e: &BoolLitExpr) u64 {
 }
 
 fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
-    if not e.raw and string_has_interpolation(e.value) {
+    if e.raw {
+        return emit_raw_string(ctx, e.value)
+    }
+    if string_has_interpolation(e.value) {
         return codegen_interpolated_string(ctx, e.value)
     }
-    return emit_raw_string(ctx, e.value)
+    const processed = process_escape_sequences(e.value)
+    return emit_string_with_len(ctx, processed, g_escape_out_len)
 }
 
 fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
     const len = strlen(s)
+    return emit_string_with_len(ctx, s, len)
+}
+
+fn emit_string_with_len(ctx: &mut CodegenCtx, s: string, len: u64) u64 {
     const str_const = LLVMConstStringInContext(ctx.llvm_ctx, s, len, 0)
     const arr_ty = LLVMArrayType2(ctx.ty_i8, len + 1)
     const global = LLVMAddGlobal(ctx.module, arr_ty, ".str")
@@ -291,6 +303,89 @@ fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
     LLVMSetGlobalConstant(global, 1)
     // Always ptrtoint — internal pipeline uses i64; typed ABI converts at boundaries
     return LLVMBuildPtrToInt(ctx.builder, global, ctx.ty_i64, "str.i64")
+}
+
+fn process_escape_sequences(s: string) string {
+    const len = strlen(s)
+    if len == 0 {
+        g_escape_out_len = 0
+        return s
+    }
+
+    var out_len: u64 = 0
+    var i: u64 = 0
+    var changed = false
+    while i < len {
+        const ch = byte_at(s, i)
+        if ch == 92 and i + 1 < len {
+            const next = byte_at(s, i + 1)
+            if next == 110 or next == 116 or next == 114 or next == 92 or next == 34 or next == 48 or next == 123 or next == 125 {
+                out_len = out_len + 1
+                i = i + 2
+                changed = true
+                continue
+            }
+        }
+        out_len = out_len + 1
+        i = i + 1
+    }
+
+    if not changed {
+        g_escape_out_len = len
+        return s
+    }
+
+    const buf = __vela_page_alloc(out_len + 1)
+    if buf == 0 {
+        eprintln("codegen: escape processing allocation failed")
+        g_escape_out_len = len
+        return s
+    }
+
+    i = 0
+    var out_idx: u64 = 0
+    while i < len {
+        const ch = byte_at(s, i)
+        if ch == 92 and i + 1 < len {
+            const next = byte_at(s, i + 1)
+            if next == 110 {
+                memset(buf + out_idx, 10, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 116 {
+                memset(buf + out_idx, 9, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 114 {
+                memset(buf + out_idx, 13, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 48 {
+                memset(buf + out_idx, 0, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 92 or next == 34 or next == 123 or next == 125 {
+                memset(buf + out_idx, next, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+        }
+        memset(buf + out_idx, ch, 1)
+        out_idx = out_idx + 1
+        i = i + 1
+    }
+    memset(buf + out_len, 0, 1)
+    g_escape_out_len = out_len
+    return __vela_string_from_ptr_len(buf, out_len)
 }
 
 fn string_has_interpolation(s: string) bool {
@@ -318,7 +413,7 @@ fn codegen_interpolated_string(ctx: &mut CodegenCtx, raw: string) u64 {
         if not in_expr {
             if ch == 92 and i + 1 < len {
                 const next = raw[i + 1]
-                if next == 123 or next == 125 or next == 92 or next == 34 {
+                if next == 123 or next == 125 {
                     current = vela_str_concat3(current, raw.slice(i + 1, i + 2), "")
                     i = i + 2
                     continue
@@ -329,7 +424,8 @@ fn codegen_interpolated_string(ctx: &mut CodegenCtx, raw: string) u64 {
             }
             if ch == 123 {
                 if strlen(current) > 0 {
-                    const lit_val = emit_raw_string(ctx, current)
+                    const processed = process_escape_sequences(current)
+                    const lit_val = emit_string_with_len(ctx, processed, g_escape_out_len)
                     result = interp_concat(ctx, result, lit_val)
                     current = ""
                 }
@@ -353,7 +449,8 @@ fn codegen_interpolated_string(ctx: &mut CodegenCtx, raw: string) u64 {
         i = i + 1
     }
     if strlen(current) > 0 {
-        const lit_val = emit_raw_string(ctx, current)
+        const processed = process_escape_sequences(current)
+        const lit_val = emit_string_with_len(ctx, processed, g_escape_out_len)
         result = interp_concat(ctx, result, lit_val)
     }
     if result == 0 {
