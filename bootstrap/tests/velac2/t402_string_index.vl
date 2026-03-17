@@ -1,0 +1,47 @@
+// t402_string_index.vl — Verify string[i] dispatches to byte_at, not List.__index
+// Tests P-LIVE-015: string indexing should return byte value, not crash
+// EXPECT: pass
+
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+
+fn get_greeting() string {
+    return "hello"
+}
+
+fn main() i64 {
+    // String literal indexing
+    const greeting = "hello"
+    if greeting[0] != 104 { return 1 }
+    if greeting[1] != 101 { return 2 }
+    if greeting[4] != 111 { return 3 }
+
+    // Variable from function return
+    const msg = get_greeting()
+    if msg[0] != 104 { return 4 }
+
+    // String in nested scope
+    if true {
+        const inner = "world"
+        if inner[0] != 119 { return 5 }
+        if inner[4] != 100 { return 6 }
+    }
+
+    // Concatenation result indexing
+    const ab = "ab" + "cd"
+    if ab[0] != 97 { return 7 }
+    if ab[2] != 99 { return 8 }
+
+    // Var binding
+    var s = "test"
+    if s[0] != 116 { return 9 }
+    if s[3] != 116 { return 10 }
+
+    // Empty string boundary (byte_at should return 0 for valid empty case)
+    // Just verify non-empty indexing works consistently
+    const single = "X"
+    if single[0] != 88 { return 11 }
+
+    println("pass")
+    return 0
+}

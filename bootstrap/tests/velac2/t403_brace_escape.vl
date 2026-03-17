@@ -1,0 +1,42 @@
+// t403_brace_escape.vl — Verify \{ and \} in strings produce literal braces
+// Tests P-LIVE-036: { in strings should not always trigger interpolation
+// EXPECT: pass
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
+fn main() i64 {
+    // Escaped left brace: \{ → literal {
+    const lbrace = "\{"
+    if strlen(lbrace) != 1 { return 1 }
+    if byte_at(lbrace, 0) != 123 { return 2 }
+
+    // Escaped right brace: \} → literal }
+    const rbrace = "\}"
+    if strlen(rbrace) != 1 { return 3 }
+    if byte_at(rbrace, 0) != 125 { return 4 }
+
+    // Both braces in one string
+    const braces = "\{\}"
+    if strlen(braces) != 2 { return 5 }
+    if byte_at(braces, 0) != 123 { return 6 }
+    if byte_at(braces, 1) != 125 { return 7 }
+
+    // Mixed: text with escaped braces
+    const json_like = "key: \{value\}"
+    if strlen(json_like) != 12 { return 8 }
+    if byte_at(json_like, 5) != 123 { return 9 }
+    if byte_at(json_like, 11) != 125 { return 10 }
+
+    // Interpolation still works: {expr} without backslash
+    const name = "world"
+    const greeting = "hello {name}"
+    if strlen(greeting) != 11 { return 11 }
+
+    // Mixed: interpolation + escaped braces in same string
+    const mixed = "\{ {name} \}"
+    if byte_at(mixed, 0) != 123 { return 12 }
+
+    println("pass")
+    return 0
+}
