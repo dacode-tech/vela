@@ -239,13 +239,13 @@ Entry format:
 - **Obsoleted by**: stage2 proper type system with enum variant metadata (M2)
 - **Source**: struggle (5+ debug cycles, led to the manifest/registry approach)
 
-### P-LIVE-020: Cross-module constants evaluate to 0
+### P-LIVE-020: Cross-module constants evaluate to 0 — **RESOLVED (W2.5)**
 - **Scope**: velac1-compiled code only
 - **Discovered**: s212-checker-activation, 2026-03-19
-- **Symptom**: `use types { TYPE_I64 }` — TYPE_I64 evaluates to 0 at runtime, causing null pointer crashes when used as Type enum values.
-- **Root cause**: velac1 skips `use` statements in codegen. Cross-module function calls auto-declare correctly, but constants have no similar mechanism. The constant is never emitted in the importing module's IR.
-- **Workaround**: Replace cross-module constants with factory functions. E.g., `pub fn mk_i64() Type { return Type.Prim(PrimType{ name: "i64" }) }` in a helper file, then call `mk_i64()` instead of `TYPE_I64`.
-- **Obsoleted by**: stage2 proper module system with const export (S2.27)
+- **Symptom**: `use types { TYPE_I64 }` — TYPE_I64 evaluates to 0 at runtime.
+- **Root cause**: codegen_use_decl skipped non-std imports. No external global declaration emitted.
+- **Fix**: W2.5 — codegen_use_decl now emits LLVMAddGlobal with external linkage for SCREAMING_SNAKE_CASE imports. Linker resolves from defining module. Note: TYPE_* constants (enum payloads, not i64 literals) still need factory function workaround.
+- **Test**: t405_cross_module_const (10 assertions)
 - **Source**: type checker activation (bus error on first --check run)
 
 ### P-LIVE-021: List.len(&list) passes wrong pointer (value vs reference)
@@ -510,7 +510,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | # | Issue | Notes |
 |---|-------|-------|
 | P-LIVE-011 | Module const = 0 | ✅ **RESOLVED** — S2.3 fix-const + W2.4 regression test (t404) |
-| P-LIVE-020 | Cross-module const = 0 | velac1 limitation |
+| P-LIVE-020 | Cross-module const = 0 | **RESOLVED** W2.5 (external globals) |
 | P-LIVE-031 | No escape processing | ✅ **RESOLVED** — W2.1 (commit 2c50454) |
 | P-LIVE-033 | No hex literals | ✅ **RESOLVED** — W2.2 (commit dbbad0d) |
 | P-LIVE-036 | `{` triggers interp | ✅ **RESOLVED** — W2.3 (commit c265a2f, no code change needed) |
