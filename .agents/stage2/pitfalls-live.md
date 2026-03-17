@@ -190,6 +190,7 @@ Entry format:
 
 ### P-LIVE-015: `string[i]` calls `List.__index` — use `.byte_at(i)` instead
 
+- **Status**: ✅ **RESOLVED** by W1.4 (commit c265a2f). No code change needed — W1.2's `detect_expr_type` fix propagates string type correctly, so `codegen_index` dispatches to `byte_at`.
 - **Symptom**: Segfault in `List.__index` at address like `0x676e69727473` (ASCII string content). Crashes velac2 on every file if any code path uses `str[i]`.
 - **Root cause**: velac1 compiles `string[i]` as `List.__index(string_ptr, i)`, which treats the string pointer as a `List` struct `{data: *i64, len: i64}`. It reads the first 8 bytes of string content as a data pointer and dereferences it.
 - **Workaround**: Always use `my_string.byte_at(i)` for character access. Never use `my_string[i]`.
@@ -401,6 +402,7 @@ Entry format:
 
 ## P-LIVE-036: `{` in string literals triggers interpolation
 
+- **Status**: ✅ **RESOLVED** by W2.3 (commit c265a2f). No code change needed — W2.1's escape processing already handles `\{` and `\}` in both `string_has_interpolation()` and `process_escape_sequences()`.
 - **Severity**: MEDIUM — `"{"` produces empty/wrong string
 - **Symptom**: `var out = "{"` is parsed by velac2 as interpolation start `"{...}"`, consuming following code as the interpolation expression. Results in empty string or parse error.
 - **Root cause**: velac2 string interpolation parser activates on any `{` in a non-raw string literal. There is no way to escape `{` within interpolated strings.
@@ -491,7 +493,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | # | Issue | Why Still Open |
 |---|-------|---------------|
 | P-LIVE-013 | Struct field type loss | velac2 codegen type inference bug |
-| P-LIVE-015 | string[i] → List.__index | Method resolution logic |
+| P-LIVE-015 | string[i] → List.__index | ✅ **RESOLVED** — W1.4 (commit c265a2f, no code change needed) |
 | P-LIVE-016 | 5+ arg drops | Function calling convention |
 | P-LIVE-021 | List.len wrong ptr | Codegen pointer semantics |
 | P-LIVE-022 | Map fields corrupted | Struct ABI |
@@ -511,7 +513,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-020 | Cross-module const = 0 | velac1 limitation |
 | P-LIVE-031 | No escape processing | ✅ **RESOLVED** — W2.1 (commit 2c50454) |
 | P-LIVE-033 | No hex literals | ✅ **RESOLVED** — W2.2 (commit dbbad0d) |
-| P-LIVE-036 | `{` triggers interp | velac2 parser — verified: `"{"` → empty string |
+| P-LIVE-036 | `{` triggers interp | ✅ **RESOLVED** — W2.3 (commit c265a2f, no code change needed) |
 
 ### Key Insight
 B.5c fixed ENUM ABI only. Most "ABI-root" pitfalls are actually about:
