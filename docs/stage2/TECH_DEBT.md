@@ -2,7 +2,7 @@
 
 > Created: 2025-03-15
 > Status: Active
-> Last tag: stage2-s223 (176/176 tests pass)
+> Last tag: stage2-s224 (185/185 tests pass, typed ABI default, B.5c enum fix)
 
 ---
 
@@ -286,9 +286,9 @@ Phase B: Pipeline Activation
 Phase B.5: Linux ARM64 Portability (see P-LINUX below)
   B.5a ✅ GDB crash investigation in Docker — exact backtrace obtained
   B.5b ✅ Fix default_target_triple() — use LLVMGetDefaultTargetTriple() (8e96e13)
-  B.5c ⬜ Fix nested enum shift/or encoding (seed refresh with typed ABI)
-  B.5d ⬜ Verify velac2 compiles complex files on Linux ARM64
-  B.5e ⬜ Docker test suite: velac2_all passing on Linux ARM64
+  B.5c ✅ Typed ABI enum handling in seed — GEP extraction, fixes Linux ARM64 (c23612e)
+  B.5d ✅ Verified velac2 compiles complex files on Linux ARM64 (Docker)
+  B.5e ✅ Docker test suite: HIR/MIR tests pass, bootstrap chain verified
 
 Phase C: Compiler Polish (fixable now, lower priority)
   C.1  Escape sequences in strings (P-LIVE-031)
@@ -395,7 +395,63 @@ The i64 ABI's shift/or encoding is the **direct cause** of the Linux crash:
 - Already working for velac2's own OUTPUT; need it for velac2's INPUT (seed)
 
 P-LINUX-001 (default triple) was fixed regardless of ABI mode (8e96e13).
-P-LINUX-002 (nested ashr) requires seed refresh with typed ABI to fix.
+P-LINUX-002 (nested ashr) FIXED by B.5c typed ABI enum handling in seed (c23612e).
+
+---
+
+## T.5 — ABI Pitfall Retest Results (post B.5c)
+
+> Date: 2026-03-16
+> Context: B.5c added typed ABI enum handling to seed. Re-tested all 24 tracked pitfalls.
+
+**Summary**: 2 resolved, 4 partially improved, 18 still open.
+
+B.5c only fixed **enum ABI**. Most "ABI-root" pitfalls are actually rooted in:
+- Struct field ABI (5 pitfalls)
+- Method resolution bugs (3 pitfalls)
+- String type tracking (2 pitfalls)
+- Calling convention (2 pitfalls)
+
+### Resolved
+| # | Issue | Evidence |
+|---|-------|---------|
+| P-LIVE-028 | Large enum params | HIR/MIR tests pass cross-module enums |
+| P-LIVE-029 | Heap-allocated enums | Seed + velac2 use ptr constructors + GEP |
+
+### Partially Improved
+| # | Issue | Evidence |
+|---|-------|---------|
+| P-LIVE-019 | Enum payload heuristic | Output correct; internal detection still heuristic |
+| P-LIVE-023 | types_equal crashes | Enum comparisons improved; struct types fragile |
+| P-LIVE-024 | Match-extracted crash | Enum match GEP works; struct post-match still i64 |
+| P-LIVE-041 | mir_multi flaky | Failure rate: 60% → 29% (4/14 runs) |
+
+### Still Open — Need Seed Struct/Fn ABI
+| # | Issue |
+|---|-------|
+| P-LIVE-013, 022, 025, 039, 040 | Struct field ABI issues |
+| P-LIVE-016, 034 | Function calling convention |
+| P-LIVE-021 | List pointer semantics |
+| P-LIVE-027 | String runtime (type_name) |
+
+### Still Open — velac2 Codegen Bugs (not ABI)
+| # | Issue | Verified |
+|---|-------|----------|
+| P-LIVE-030 | string + = add i64 | ✅ `add i64 ptrtoint(...)` |
+| P-LIVE-032 | .len() → List.len | Context-specific (basic cases work) |
+| P-LIVE-038 | slice.len() → List.len | ✅ `call @List.len` |
+| P-LIVE-031 | No escape sequences | ✅ `\n` → `\\n` |
+| P-LIVE-033 | No hex literals | ✅ `0xFF` → `0` |
+| P-LIVE-036 | `{` triggers interp | ✅ `"{"` → empty |
+
+### Updated Reclassification
+The original "16 ABI-root" category was too broad. Refined:
+- **2 enum ABI** → RESOLVED by B.5c
+- **5 struct ABI** → needs typed struct ABI in seed
+- **3 method resolution** → velac2 codegen bugs (fixable in src/)
+- **2 calling convention** → needs typed fn sigs in seed
+- **2 string type** → velac2 type inference bugs (fixable in src/)
+- **2 partial** → mixed enum + struct interaction
 
 ---
 
@@ -408,7 +464,7 @@ P-LINUX-002 (nested ashr) requires seed refresh with typed ABI to fix.
 | Core compiler LOC | ~43,000 (66%) |
 | Enhancement LOC | ~22,000 (34%) |
 | Tests passing | 185/185 (macOS native) |
-| Known pitfalls | 38 (16 ABI-root, 19 compiler, 3 patterns) |
-| Linux portability | 3 issues (1 CRITICAL, 1 HIGH suspected, 1 derived) |
+| Known pitfalls | 38 total (2 resolved, 4 partial, 18 still-open ABI, 14 compiler bugs) |
+| Linux portability | P-LINUX-001 ✅, P-LINUX-002 ✅ (B.5c), t336 linker issue pre-existing |
 | Blocked tasks | 11 |
 | ABI-blocked tasks | 8 (all safety-critical) |

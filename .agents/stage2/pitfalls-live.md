@@ -460,6 +460,67 @@ Entry format:
 - **Fix**: COMMITTED (8e96e13) — Replaced with `get_default_triple()` call via `LLVMGetDefaultTargetTriple()`.
 - **Source**: T.3 Docker cross-platform verification (2026-03-16)
 
+---
+
+## T.5 Retest Results (post B.5c typed ABI enum fix)
+
+**Date**: 2026-03-16
+**Context**: B.5c added typed ABI enum handling to seed — GEP-based tag/payload extraction
+replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
+
+### Resolved (2)
+| # | Issue | Notes |
+|---|-------|-------|
+| P-LIVE-028 | Large enum params corrupt | Enums use heap-allocated {i8, i64} tagged unions. Cross-module passing works. HIR/MIR tests pass. |
+| P-LIVE-029 | Heap-allocated enums blocked | Both seed and velac2 use ptr-returning constructors + GEP extraction. Dual-path issue eliminated. |
+
+### Partially Improved (4)
+| # | Issue | Notes |
+|---|-------|-------|
+| P-LIVE-019 | Enum payload heuristic | velac2 OUTPUT correct. Internal cross-module detection still uses heuristics. |
+| P-LIVE-023 | types_equal crashes | Enum type comparisons improved. Compound struct types still fragile. |
+| P-LIVE-024 | Match-extracted method crash | Enum match extraction uses GEP. Struct field access post-match still i64 ABI. |
+| P-LIVE-041 | mir_multi flaky | Failure rate improved from ~60% to ~29% (4/14 runs failed). Still flaky. |
+
+### Still Open (18)
+**Seed struct/function ABI unchanged** — B.5c only fixed enum ABI:
+| # | Issue | Why Still Open |
+|---|-------|---------------|
+| P-LIVE-013 | Struct field type loss | velac2 codegen type inference bug |
+| P-LIVE-015 | string[i] → List.__index | Method resolution logic |
+| P-LIVE-016 | 5+ arg drops | Function calling convention |
+| P-LIVE-021 | List.len wrong ptr | Codegen pointer semantics |
+| P-LIVE-022 | Map fields corrupted | Struct ABI |
+| P-LIVE-025 | TraitDecl multi-field | Struct ABI |
+| P-LIVE-027 | type_name + concat crash | String runtime |
+| P-LIVE-030 | string + = add i64 | velac2 type inference — verified: `add i64 ptrtoint(...)` |
+| P-LIVE-032 | .len() → List.len | Method resolution (basic cases work, context-specific) |
+| P-LIVE-034 | open() mode_t | Variadic calling convention |
+| P-LIVE-038 | slice.len() → List.len | Method resolution — verified: `call @List.len` |
+| P-LIVE-039 | Large struct field add | Struct ABI (only enum ABI fixed) |
+| P-LIVE-040 | --hir --mir crash | Struct double-write — verified: 100% crash (was 75%) |
+
+**Compiler bugs** (not ABI-related, need independent fixes):
+| # | Issue | Notes |
+|---|-------|-------|
+| P-LIVE-011 | Module const = 0 | velac1 limitation |
+| P-LIVE-020 | Cross-module const = 0 | velac1 limitation |
+| P-LIVE-031 | No escape processing | velac2 codegen — verified: `\n` → `\\n` |
+| P-LIVE-033 | No hex literals | velac2 parser — verified: `0xFF` → `0` |
+| P-LIVE-036 | `{` triggers interp | velac2 parser — verified: `"{"` → empty string |
+
+### Key Insight
+B.5c fixed ENUM ABI only. Most "ABI-root" pitfalls are actually about:
+1. **Struct field ABI** (P-LIVE-013, 022, 025, 039, 040) — needs typed struct ABI in seed
+2. **Method resolution** (P-LIVE-015, 032, 038) — velac2 codegen bug, not seed ABI
+3. **String type tracking** (P-LIVE-027, 030) — velac2 type inference, not seed ABI
+4. **Calling convention** (P-LIVE-016, 034) — needs typed function signatures in seed
+
+**Next step**: T.6 (seed refresh) won't fix these — need **typed struct ABI + typed fn sigs in seed**
+or fix the codegen bugs directly in velac2 src/.
+
+---
+
 ## P-LINUX-002: Nested enum shift/or encoding corrupts pointers on Linux ARM64
 
 - **Severity**: CRITICAL — velac2 segfaults on ALL files on Linux ARM64
