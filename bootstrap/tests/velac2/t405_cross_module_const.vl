@@ -1,0 +1,35 @@
+// Test: cross-module constants resolve to correct values at runtime
+// Verifies P-LIVE-020 fix: codegen_use_decl emits external globals for constants
+// EXPECT: pass
+
+use test_const_provider { TEST_MAGIC, TEST_ZERO, TEST_LARGE, TEST_BITS, TEST_NEG }
+
+fn main() i64 {
+    // Direct cross-module constant use
+    if TEST_MAGIC != 42 { return 1 }
+    if TEST_ZERO != 0 { return 2 }
+    if TEST_LARGE != 1099511628211 { return 3 }
+    if TEST_BITS != 255 { return 4 }
+    if TEST_NEG != -7 { return 5 }
+
+    // Arithmetic with cross-module constants
+    const doubled = TEST_MAGIC + TEST_MAGIC
+    if doubled != 84 { return 6 }
+
+    const sum = TEST_MAGIC + TEST_BITS
+    if sum != 297 { return 7 }
+
+    // Cross-module constant in conditional
+    if TEST_MAGIC < 1 { return 8 }
+
+    // Large constant arithmetic
+    const large_plus = TEST_LARGE + 1
+    if large_plus != 1099511628212 { return 9 }
+
+    // Negative constant arithmetic
+    const neg_sum = TEST_NEG + 10
+    if neg_sum != 3 { return 10 }
+
+    print("pass\n")
+    return 0
+}

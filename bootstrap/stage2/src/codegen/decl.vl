@@ -13,6 +13,9 @@ use ast {
 
 fn println(s: string) void
 fn eprintln(s: string) void
+fn eprint(s: string) void
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
 
 // -- LLVM C API (link-time resolved) --
 
@@ -34,6 +37,7 @@ fn vela_str_concat3(a: string, b: string, c: string) string
 fn LLVMGetInsertBlock(b: u64) u64
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMGetNamedGlobal(m: u64, name: string) u64
 fn LLVMSetInitializer(global: u64, val: u64) void
 fn LLVMSetGlobalConstant(global: u64, is_constant: i32) void
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
@@ -102,24 +106,68 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
 }
 
 // ============================================================
-// Use declarations — stdlib module imports
+// Use declarations — module imports
 // ============================================================
 
 fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
     const path = u.path
     const path_len = List.len(path)
-    // Only handle `use std.X` (2-segment paths starting with "std")
-    if path_len < 2 { return }
+    if path_len < 1 { return }
     const first = path[0]
-    if first != "std" { return }
-    const module_name: string = path[1]
-    if not stdlib_is_known_module(module_name) {
-        eprint("velac2: warning: unknown stdlib module '")
-        eprint(module_name)
-        eprintln("' in use statement")
+
+    // Handle `use std.X` — stdlib module function declarations
+    if first == "std" and path_len >= 2 {
+        const module_name: string = path[1]
+        if not stdlib_is_known_module(module_name) {
+            eprint("velac2: warning: unknown stdlib module '")
+            eprint(module_name)
+            eprintln("' in use statement")
+        } else {
+            stdlib_declare_module(ctx, module_name)
+        }
         return
     }
-    stdlib_declare_module(ctx, module_name)
+
+    // Handle user module imports — declare external globals for constants.
+    // Constants follow SCREAMING_SNAKE_CASE convention; types are PascalCase;
+    // functions are snake_case. Only emit external globals for constants.
+    const names = u.names
+    const name_count = List.len(names)
+    var i: u64 = 0
+    for i < name_count {
+        const name = names[i]
+        if is_screaming_case(name) {
+            // Avoid duplicate: check if global already exists in module
+            var global = LLVMGetNamedGlobal(ctx.module, name)
+            if global == 0 {
+                global = LLVMAddGlobal(ctx.module, ctx.ty_i64, name)
+                LLVMSetLinkage(global, 0)
+            }
+            // Register as alloca so codegen_ident emits load i64, ptr @NAME
+            ctx.define_sym(name, global, true)
+        }
+        i = i + 1
+    }
+}
+
+// Check if a name follows SCREAMING_SNAKE_CASE convention (A-Z, 0-9, _).
+// Used to distinguish constants from types (PascalCase) and functions (snake_case).
+fn is_screaming_case(name: string) bool {
+    const n = strlen(name)
+    if n == 0 { return false }
+    const first = byte_at(name, 0)
+    // Must start with uppercase letter
+    if first < 65 or first > 90 { return false }
+    var i: u64 = 1
+    for i < n {
+        const c = byte_at(name, i)
+        // A-Z (65-90), 0-9 (48-57), _ (95)
+        if c >= 65 and c <= 90 { i = i + 1 }
+        else if c >= 48 and c <= 57 { i = i + 1 }
+        else if c == 95 { i = i + 1 }
+        else { return false }
+    }
+    return true
 }
 
 // ============================================================

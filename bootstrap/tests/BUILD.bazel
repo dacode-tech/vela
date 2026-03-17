@@ -23,6 +23,7 @@ load("//bazel/rules_vela:mir_test.bzl", "vela_mir_test")
 load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
+load("//bazel/rules_vela:defs.bzl", "llc_object")
 load("//bazel/rules_vela:test.bzl", "vela_test")
 load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
 
@@ -212,7 +213,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values", ":t405_cross_module_const"],
 )
 
 # ============================================================
@@ -1093,5 +1094,23 @@ vela_test(
     compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+# Cross-module constant provider — compiled .ll defining external constants
+llc_object(
+    name = "test_const_provider",
+    src = "velac2/test_const_provider.ll",
+    extra_flags = ["-relocation-model=pic"],
+)
+
+vela_test(
+    name = "t405_cross_module_const",
+    size = "small",
+    src = "velac2/t405_cross_module_const.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+        ":test_const_provider",
     ],
 )
