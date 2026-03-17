@@ -364,6 +364,8 @@ Entry format:
 
 ## P-LIVE-032: `.len()` on strings resolves to `List.len` in nested if blocks
 
+- **Status**: ✅ **RESOLVED** by W1.2 (commit 501ecc8)
+- **Fix**: Enhanced `detect_expr_type()` in stmt.vl to track string types through StringLit, Ident, and Binary expressions. Fixed early return bug in `lookup_fn_ret_type`. Added `is_string_method()` for fallback detection.
 - **Severity**: MEDIUM — returns garbage value instead of string length
 - **Symptom**: `content.len() > 0` returns unexpected values, causing indentation logic to be skipped. IR shows `call i64 @List.len(i64 %content)` instead of `call i64 @len(i64 %content)` (which maps to strlen).
 - **Root cause**: velac2 method resolution for `.len()` defaults to `List.len` instead of string `len` (strlen) in certain contexts, particularly inside nested `if` blocks. Top-level `.len()` calls resolve correctly.
@@ -414,6 +416,8 @@ Entry format:
 
 ## P-LIVE-038: `.len()` on slice result calls `List.len` instead of `strlen`
 
+- **Status**: ✅ **RESOLVED** by W1.3 (commit 501ecc8)
+- **Fix**: Enhanced `expr_is_string()` in expr.vl with known string methods. Added pre-check in chained call dispatch to use bare string method names before `guess_receiver_type` heuristic.
 - **Severity**: HIGH — Silent wrong result (returns garbage or 0 instead of string length)
 - **Symptom**: `url.slice(a, b).len()` compiles to `call i64 @List.len(...)` instead of `call i64 @len(...)`. The compiler loses type info for return values of method calls.
 - **Workaround**: Don't call `.len()` on the result of `.slice()` or other method calls. Either: (1) inline the computation, (2) assign to a variable first and use `len(variable)`, or (3) parse the data inline without `.len()`.
@@ -493,10 +497,10 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-022 | Map fields corrupted | Struct ABI |
 | P-LIVE-025 | TraitDecl multi-field | Struct ABI |
 | P-LIVE-027 | type_name + concat crash | String runtime |
-| P-LIVE-030 | string + = add i64 | velac2 type inference — verified: `add i64 ptrtoint(...)` |
-| P-LIVE-032 | .len() → List.len | Method resolution (basic cases work, context-specific) |
+| P-LIVE-030 | string + = add i64 | ✅ **RESOLVED** — W1.1 (commit dbbad0d) |
+| P-LIVE-032 | .len() → List.len | ✅ **RESOLVED** — W1.2 (commit 501ecc8) |
 | P-LIVE-034 | open() mode_t | Variadic calling convention |
-| P-LIVE-038 | slice.len() → List.len | Method resolution — verified: `call @List.len` |
+| P-LIVE-038 | slice.len() → List.len | ✅ **RESOLVED** — W1.3 (commit 501ecc8) |
 | P-LIVE-039 | Large struct field add | Struct ABI (only enum ABI fixed) |
 | P-LIVE-040 | --hir --mir crash | Struct double-write — verified: 100% crash (was 75%) |
 
@@ -505,8 +509,8 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 |---|-------|-------|
 | P-LIVE-011 | Module const = 0 | velac1 limitation |
 | P-LIVE-020 | Cross-module const = 0 | velac1 limitation |
-| P-LIVE-031 | No escape processing | velac2 codegen — verified: `\n` → `\\n` |
-| P-LIVE-033 | No hex literals | velac2 parser — verified: `0xFF` → `0` |
+| P-LIVE-031 | No escape processing | ✅ **RESOLVED** — W2.1 (commit 2c50454) |
+| P-LIVE-033 | No hex literals | ✅ **RESOLVED** — W2.2 (commit dbbad0d) |
 | P-LIVE-036 | `{` triggers interp | velac2 parser — verified: `"{"` → empty string |
 
 ### Key Insight
