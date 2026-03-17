@@ -509,7 +509,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 **Compiler bugs** (not ABI-related, need independent fixes):
 | # | Issue | Notes |
 |---|-------|-------|
-| P-LIVE-011 | Module const = 0 | velac1 limitation |
+| P-LIVE-011 | Module const = 0 | ✅ **RESOLVED** — S2.3 fix-const + W2.4 regression test (t404) |
 | P-LIVE-020 | Cross-module const = 0 | velac1 limitation |
 | P-LIVE-031 | No escape processing | ✅ **RESOLVED** — W2.1 (commit 2c50454) |
 | P-LIVE-033 | No hex literals | ✅ **RESOLVED** — W2.2 (commit dbbad0d) |

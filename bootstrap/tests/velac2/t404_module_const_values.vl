@@ -1,0 +1,53 @@
+// Test: module-level constants have correct runtime values
+// Verifies P-LIVE-011 fix: define_sym registers constants in symbol table
+// EXPECT: pass
+
+pub const MAGIC: i64 = 42
+pub const ZERO: i64 = 0
+pub const NEG: i64 = -7
+pub const LARGE: i64 = 1099511628211
+pub const BITS: i64 = 255
+
+fn use_const(x: i64) i64 {
+    return x
+}
+
+fn main() i64 {
+    // Direct constant use
+    if MAGIC != 42 { return 1 }
+    if ZERO != 0 { return 2 }
+    if NEG != -7 { return 3 }
+    if LARGE != 1099511628211 { return 4 }
+    if BITS != 255 { return 5 }
+
+    // Arithmetic with constants
+    const product = MAGIC * 2
+    if product != 84 { return 6 }
+
+    // Constants in binary ops
+    const sum = MAGIC + BITS
+    if sum != 297 { return 7 }
+
+    // Pass constant to function
+    const result = use_const(MAGIC)
+    if result != 42 { return 8 }
+
+    // Constants in conditionals
+    if MAGIC < 1 { return 9 }
+    if ZERO != 0 { return 10 }
+
+    // Multiple references to same constant
+    const doubled = MAGIC + MAGIC
+    if doubled != 84 { return 11 }
+
+    // Negative constant arithmetic
+    const neg_sum = NEG + 10
+    if neg_sum != 3 { return 12 }
+
+    // Large constant in expression
+    const large_plus = LARGE + 1
+    if large_plus != 1099511628212 { return 13 }
+
+    print("pass\n")
+    return 0
+}
