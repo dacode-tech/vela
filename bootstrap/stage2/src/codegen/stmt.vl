@@ -698,8 +698,14 @@ fn detect_struct_type(expr: &Expr) string {
 fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
     const st = detect_struct_type(expr)
     if st != "" { return st }
-    // For Call expressions, try looking up the called function's return type
+
     match expr {
+        Expr.StringLit(_) => { return "string" }
+        Expr.Ident(id) => {
+            // Check if variable is already typed
+            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            if t != "" { return t }
+        }
         Expr.Call(ce) => {
             const callee = CallExpr.__field_get_func(ce)
             match callee {
@@ -716,18 +722,57 @@ fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                             const obj_type = ctx.lookup_sym_type(obj_name)
                             if obj_type != "" {
                                 const mangled = vela_str_concat3(obj_type, ".", field_name)
-                                return ctx.lookup_fn_ret_type(mangled)
+                                const ret = ctx.lookup_fn_ret_type(mangled)
+                                if ret != "" { return ret }
                             }
                         }
                         _ => {}
                     }
+                    // String methods return string
+                    if is_string_method(field_name) { return "string" }
                 }
                 _ => {}
+            }
+        }
+        Expr.Binary(be) => {
+            // String concatenation: any string + any string returns string
+            if BinaryExpr.__field_get_op(be) == TokenKind.Plus {
+                const left = BinaryExpr.__field_get_left(be)
+                match left {
+                    Expr.StringLit(_) => { return "string" }
+                    Expr.Ident(lid) => {
+                        if ctx.lookup_sym_type(IdentExpr.__field_get_name(lid)) == "string" {
+                            return "string"
+                        }
+                    }
+                    _ => {}
+                }
+                const right = BinaryExpr.__field_get_right(be)
+                match right {
+                    Expr.StringLit(_) => { return "string" }
+                    Expr.Ident(rid) => {
+                        if ctx.lookup_sym_type(IdentExpr.__field_get_name(rid)) == "string" {
+                            return "string"
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
         _ => {}
     }
     return ""
+}
+
+// Check if a method name is a known string method that returns string.
+fn is_string_method(name: string) bool {
+    if name == "slice" { return true }
+    if name == "trim" { return true }
+    if name == "to_upper" { return true }
+    if name == "to_lower" { return true }
+    if name == "replace" { return true }
+    if name == "substr" { return true }
+    return false
 }
 
 // Extract type name from a callee expression (Type.method → "Type").

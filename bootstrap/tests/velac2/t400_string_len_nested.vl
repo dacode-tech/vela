@@ -1,0 +1,75 @@
+// t400_string_len_nested.vl — Verify .len() on strings works in nested scopes
+// Tests P-LIVE-032: .len() resolves to strlen, not List.len, in all contexts
+// EXPECT: pass
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
+fn get_greeting() string {
+    return "hello"
+}
+
+fn main() i64 {
+    // Basic: string.len() at top level
+    const greeting = "hello"
+    if greeting.len() != 5 { return 1 }
+
+    // Nested if: string.len() inside if block
+    const content = "world"
+    if true {
+        if content.len() != 5 { return 2 }
+    }
+
+    // Double-nested: string.len() inside if-if
+    const msg = "test"
+    if true {
+        if true {
+            if msg.len() != 4 { return 3 }
+        }
+    }
+
+    // Variable from function call: .len() on result
+    const greet = get_greeting()
+    if greet.len() != 5 { return 4 }
+
+    // Function result .len() inside nested scope
+    if true {
+        const inner = get_greeting()
+        if inner.len() != 5 { return 5 }
+    }
+
+    // Empty string .len()
+    const empty = ""
+    if empty.len() != 0 { return 6 }
+
+    // String literal assigned via concatenation
+    const combined = "ab" + "cd"
+    if combined.len() != 4 { return 7 }
+
+    // .len() on concat result in nested scope
+    if true {
+        const nested_cat = "foo" + "bar"
+        if nested_cat.len() != 6 { return 8 }
+    }
+
+    // Integer addition still works (no interference)
+    const x = 10 + 20
+    if x != 30 { return 9 }
+
+    // String var + string var: concat result .len()
+    const left = "abc"
+    const right = "def"
+    const joined = left + right
+    if joined.len() != 6 { return 10 }
+
+    // Nested: string var + string var .len()
+    if true {
+        const a = "xx"
+        const b = "yy"
+        const ab = a + b
+        if ab.len() != 4 { return 11 }
+    }
+
+    println("pass")
+    return 0
+}

@@ -652,7 +652,15 @@ fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
         Expr.Call(ce) => {
             const callee_name = detect_callee_name(ctx, &ce)
             if callee_name == "vela_str_concat3" { return true }
-            if callee_name == "string.byte_at" { return false }
+            if callee_name == "__vela_string_concat" { return true }
+            if callee_name == "byte_at" { return false }
+            if callee_name == "len" { return false }
+            if callee_name == "slice" { return true }
+            if callee_name == "trim" { return true }
+            if callee_name == "to_upper" { return true }
+            if callee_name == "to_lower" { return true }
+            if callee_name == "replace" { return true }
+            if callee_name == "substr" { return true }
             // Check function return type registry
             const ret_type = ctx.lookup_fn_ret_type(callee_name)
             if ret_type == "string" { return true }
@@ -664,6 +672,16 @@ fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
             if fname == "lexeme" { return true }
             if fname == "name" { return true }
             if fname == "value" { return true }
+            return false
+        }
+        Expr.Binary(be) => {
+            // String + string returns string (check both sides)
+            if BinaryExpr.__field_get_op(be) == TokenKind.Plus {
+                const left = BinaryExpr.__field_get_left(be)
+                if expr_is_string(ctx, &left) { return true }
+                const right = BinaryExpr.__field_get_right(be)
+                if expr_is_string(ctx, &right) { return true }
+            }
             return false
         }
         _ => { return false }
@@ -1053,13 +1071,19 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 }
                 _ => {
                     // Chained field call: obj.expr.method(args)
+                    // Check if receiver expression is a string (e.g., x.slice().len())
+                    const chain_recv = FieldExpr.__field_get_x(fe)
+                    if expr_is_string(ctx, &chain_recv) {
+                        // String methods use bare names: @method(self, args)
+                        const str_fn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
+                        return codegen_method_call_expr(ctx, str_fn, fe_field, &chain_recv, e)
+                    }
                     // Try heuristic for known stdlib methods
                     const chain_guess = guess_receiver_type(ctx, fe_field, List.len(e.args))
                     if chain_guess != "" {
                         const chain_method = vela_str_concat3(chain_guess, ".", fe_field)
                         const chain_mfn = resolve_guessed_method(ctx, chain_guess, fe_field, List.len(e.args) + 1)
-                        const recv_expr = FieldExpr.__field_get_x(fe)
-                        return codegen_method_call_expr(ctx, chain_mfn, chain_method, &recv_expr, e)
+                        return codegen_method_call_expr(ctx, chain_mfn, chain_method, &chain_recv, e)
                     }
                     // Fallback: auto-declare as standalone fn
                     const chain_fn = auto_declare_fn(ctx, fe_field, List.len(e.args))

@@ -1,0 +1,45 @@
+// t401_slice_len.vl — Verify .len() on .slice() result returns string length
+// Tests P-LIVE-038: slice().len() dispatches to strlen, not List.len
+// EXPECT: pass
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn slice(s: string, start: u64, end: u64) string
+
+fn main() i64 {
+    // Basic slice + len
+    const hello = "hello world"
+    const sub = hello.slice(0, 5)
+    if sub.len() != 5 { return 1 }
+    if byte_at(sub, 0) != 104 { return 2 }
+
+    // Chained: .slice().len() directly
+    if hello.slice(6, 11).len() != 5 { return 3 }
+
+    // Slice from middle
+    const mid = hello.slice(3, 8)
+    if mid.len() != 5 { return 4 }
+
+    // Empty slice
+    const empty = hello.slice(0, 0)
+    if empty.len() != 0 { return 5 }
+
+    // Slice whole string
+    const whole = hello.slice(0, 11)
+    if whole.len() != 11 { return 6 }
+
+    // Slice in nested scope
+    if true {
+        const inner = "testing"
+        const islice = inner.slice(0, 4)
+        if islice.len() != 4 { return 7 }
+    }
+
+    // Double-chained slice
+    const first = "abcdef".slice(0, 4)
+    const second = first.slice(1, 3)
+    if second.len() != 2 { return 8 }
+
+    println("pass")
+    return 0
+}
