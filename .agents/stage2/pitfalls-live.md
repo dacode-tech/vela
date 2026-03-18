@@ -170,14 +170,14 @@ Entry format:
 - **Root cause**: for-in codegen was a stub that returned 0 (no iteration). Now properly evaluates collection, gets length, loops with indexing.
 - **Source**: struggle (6+ debug cycles)
 
-### P-LIVE-013: Struct field reads lose type info; `.len()` calls strlen, field access is no-op
+### P-LIVE-013: Struct field reads lose type info; `.len()` calls strlen — **RESOLVED (W1.5)**
 - **Scope**: velac1-compiled code only
 - **Discovered**: m10-self-compile, 2026-03-11
-- **Symptom**: `list.len()` returns garbage (random byte counts) when `list` was read from a struct field. Field chains like `x.field1.field2` silently return `x.field1` without reading field2.
-- **Root cause**: velac1's `__field_get_*` accessors return untyped `i64`. When calling `.len()` on this untyped value, velac1 dispatches to `@len` (which is `strlen` from string_shims.ll) instead of `@List.len`. Similarly, chained field access `x.y` where `x` is untyped is compiled as a no-op (just copies the value).
-- **Workaround**: (1) Use `List.len(list)` instead of `list.len()` for any List obtained from a struct field. (2) Use `StructName.__field_get_fieldname(value)` for chained field access. (3) Indexing (`list[i]`) works correctly via `List.__index` dispatch. (4) String `.len()` is unaffected (correctly calls strlen).
-- **Obsoleted by**: stage2 proper type inference through field access (M2 checker)
-- **Source**: struggle (10+ debug cycles, root cause of the "empty IR" and "struct literal corruption" issues)
+- **Symptom**: `list.len()` returns garbage when `list` was read from a struct field.
+- **Root cause**: Field access result had no type tracking. `detect_expr_type` and chained call handler didn't look up struct field types from registry.
+- **Fix**: W1.5 — `infer_field_expr_type()` recursively resolves field types. `detect_expr_type` and chained call handler use it before heuristic fallbacks. `expr_is_string` early-returns for known non-string types.
+- **Test**: t406_struct_field_type (8 assertions incl. chained c.items.len(), c.name.len())
+- **Source**: struggle (10+ debug cycles)
 
 ### P-LIVE-014: Cannot construct C arrays for LLVM API calls
 - **Scope**: velac1-compiled code only
@@ -492,7 +492,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 **Seed struct/function ABI unchanged** — B.5c only fixed enum ABI:
 | # | Issue | Why Still Open |
 |---|-------|---------------|
-| P-LIVE-013 | Struct field type loss | velac2 codegen type inference bug |
+| P-LIVE-013 | Struct field type loss | ✅ **RESOLVED** — W1.5 (infer_field_expr_type) |
 | P-LIVE-015 | string[i] → List.__index | ✅ **RESOLVED** — W1.4 (commit c265a2f, no code change needed) |
 | P-LIVE-016 | 5+ arg drops | Function calling convention |
 | P-LIVE-021 | List.len wrong ptr | Codegen pointer semantics |
