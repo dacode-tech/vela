@@ -1,0 +1,65 @@
+// t411_multiarg_runtime.vl — P-LIVE-016: runtime validation of 5+ arg calls
+// EXPECT: pass
+//
+// Proves that functions with 5, 6, and 7 arguments receive all values
+// correctly at runtime — both same-file and cross-module (via .ll provider).
+// P-LIVE-016 showed the 5th+ argument was silently dropped in cross-module
+// calls under i64 ABI. Typed ABI resolves this.
+
+fn strlen(s: string) u64
+
+// Same-file functions
+fn sum5(a: i64, b: i64, c: i64, d: i64, e: i64) i64 {
+    return a + b + c + d + e
+}
+
+fn sum7(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64) i64 {
+    return a + b + c + d + e + f + g
+}
+
+fn check5th(a: i64, b: i64, c: i64, d: i64, e: i64) i64 {
+    return e
+}
+
+// Cross-module functions (defined in test_multiarg_provider.ll)
+fn extern_get5th(a: i64, b: i64, c: i64, d: i64, e: i64) i64
+fn extern_get6th(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) i64
+fn extern_sum7(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64) i64
+fn extern_cross5(a: i64, b: i64, c: i64, d: i64, e: i64) i64
+
+fn main() i64 {
+    // === Same-file tests ===
+
+    // Test 1: Sum of 5 args
+    if sum5(1, 2, 3, 4, 5) != 15 { return 1 }
+
+    // Test 2: Sum of 7 args
+    if sum7(1, 2, 3, 4, 5, 6, 7) != 28 { return 2 }
+
+    // Test 3: 5th arg not dropped (same-file)
+    if check5th(10, 20, 30, 40, 50) != 50 { return 3 }
+
+    // === Cross-module tests (P-LIVE-016 regression) ===
+
+    // Test 4: Cross-module 5th arg not dropped
+    if extern_get5th(10, 20, 30, 40, 50) != 50 { return 4 }
+
+    // Test 5: Cross-module 6th arg not dropped
+    if extern_get6th(10, 20, 30, 40, 50, 60) != 60 { return 5 }
+
+    // Test 6: Cross-module 7-arg sum
+    if extern_sum7(1, 2, 3, 4, 5, 6, 7) != 28 { return 6 }
+
+    // Test 7: Cross-module uses first AND last args (detects partial drops)
+    // extern_cross5(2, 3, 0, 4, 5) = 2*5 + 3*4 = 10 + 12 = 22
+    if extern_cross5(2, 3, 0, 4, 5) != 22 { return 7 }
+
+    // Test 8: Large value in 5th cross-module arg
+    if extern_get5th(0, 0, 0, 0, 1000000) != 1000000 { return 8 }
+
+    // Test 9: Negative value in 7th cross-module arg
+    if extern_sum7(0, 0, 0, 0, 0, 0, 0 - 42) != 0 - 42 { return 9 }
+
+    println("pass")
+    return 0
+}

@@ -1,0 +1,39 @@
+// t410_typed_abi_multiarg.vl — P-LIVE-016: typed ABI with 5+ argument functions
+//
+// Validates that typed ABI emits correct LLVM IR signatures for functions
+// with 5, 6, and 7 parameters. P-LIVE-016 showed cross-module 5+ arg calls
+// silently dropped arguments under i64 ABI. Typed ABI fixes this by emitting
+// explicit parameter types in the LLVM function signature.
+
+fn add5(a: i64, b: i64, c: i64, d: i64, e: i64) i64 {
+    a + b + c + d + e
+}
+
+fn add6(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) i32 {
+    a + b + c + d + e + f
+}
+
+fn mixed7(a: i64, b: i32, c: i64, d: i32, e: i64, f: i32, g: i64) i64 {
+    a + c + e + g
+}
+
+fn all_ptr(a: string, b: string, c: string, d: string, e: string) string {
+    a
+}
+
+fn main() void {
+    const r1 = add5(1, 2, 3, 4, 5)
+    const r2 = add6(10, 20, 30, 40, 50, 60)
+    const r3 = mixed7(1, 2, 3, 4, 5, 6, 7)
+    const r4 = all_ptr("a", "b", "c", "d", "e")
+    println("done")
+}
+
+// EXPECT: define internal i64 @add5(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4)
+// EXPECT: define internal i32 @add6(i32 %0, i32 %1, i32 %2, i32 %3, i32 %4, i32 %5)
+// EXPECT: define internal i64 @mixed7(i64 %0, i32 %1, i64 %2, i32 %3, i64 %4, i32 %5, i64 %6)
+// EXPECT: define internal ptr @all_ptr(ptr %0, ptr %1, ptr %2, ptr %3, ptr %4)
+// EXPECT: call i64 @add5(i64
+// EXPECT: call i32 @add6(i32
+// EXPECT: call i64 @mixed7(i64
+// EXPECT: call ptr @all_ptr(ptr
