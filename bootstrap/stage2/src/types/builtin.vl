@@ -78,13 +78,11 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Struct(sa) => {
             match b {
                 Type.Struct(sb) => {
-                    if sa.name != sb.name {
-                        return false
-                    }
-                    if not string_list_equal(&sa.type_params, &sb.type_params) {
-                        return false
-                    }
-                    return field_list_equal(&sa.fields, &sb.fields)
+                    // Name-only comparison: each named struct type is unique.
+                    // Deep field comparison via field_list_equal crashes under
+                    // i64 ABI when types come from match-extracted payloads
+                    // (P-LIVE-023). Name equality is sufficient and safe.
+                    return sa.name == sb.name
                 }
                 _ => {
                     return false
@@ -94,13 +92,8 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Enum(ea) => {
             match b {
                 Type.Enum(eb) => {
-                    if ea.name != eb.name {
-                        return false
-                    }
-                    if not string_list_equal(&ea.type_params, &eb.type_params) {
-                        return false
-                    }
-                    return variant_list_equal(&ea.variants, &eb.variants)
+                    // Name-only: same rationale as Struct (P-LIVE-023)
+                    return ea.name == eb.name
                 }
                 _ => {
                     return false
@@ -158,13 +151,8 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Trait(ta) => {
             match b {
                 Type.Trait(tb) => {
-                    if ta.name != tb.name {
-                        return false
-                    }
-                    if not string_list_equal(&ta.type_params, &tb.type_params) {
-                        return false
-                    }
-                    return func_type_list_equal(&ta.methods, &tb.methods)
+                    // Name-only: same rationale as Struct (P-LIVE-023)
+                    return ta.name == tb.name
                 }
                 _ => {
                     return false

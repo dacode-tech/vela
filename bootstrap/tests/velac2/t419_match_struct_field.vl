@@ -1,0 +1,76 @@
+// t419_match_struct_field.vl — P-LIVE-024: struct field access after match extraction
+//
+// Validates that struct fields can be accessed after extracting
+// a struct value from an enum match arm. Under typed ABI, the
+// extracted payload is i64 but field access converts via IntToPtr.
+
+// EXPECT: pass
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+pub struct Pos {
+    line: i64
+    col: i64
+}
+
+pub enum Location {
+    Known(Pos)
+    Unknown
+}
+
+fn get_line(loc: Location) i64 {
+    match loc {
+        Location.Known(p) => {
+            return p.line
+        }
+        Location.Unknown => {
+            return 0
+        }
+    }
+}
+
+fn get_col(loc: Location) i64 {
+    match loc {
+        Location.Known(p) => {
+            return p.col
+        }
+        Location.Unknown => {
+            return 0
+        }
+    }
+}
+
+fn assert_eq_i64(actual: i64, expected: i64, label: string) i64 {
+    if actual != expected {
+        println("FAIL: " + label + " expected=" + __vela_i64_to_string(expected) + " got=" + __vela_i64_to_string(actual))
+        return 1
+    }
+    return 0
+}
+
+fn main() i64 {
+    var fails: i64 = 0
+
+    // Test 1: extract struct from Known, access line
+    const loc1 = Location.Known(Pos { line: 42, col: 7 })
+    fails = fails + assert_eq_i64(get_line(loc1), 42, "line")
+
+    // Test 2: extract struct from Known, access col
+    fails = fails + assert_eq_i64(get_col(loc1), 7, "col")
+
+    // Test 3: Unknown variant returns 0
+    const loc2 = Location.Unknown
+    fails = fails + assert_eq_i64(get_line(loc2), 0, "unknown_line")
+    fails = fails + assert_eq_i64(get_col(loc2), 0, "unknown_col")
+
+    // Test 4: different values
+    const loc3 = Location.Known(Pos { line: 100, col: 25 })
+    fails = fails + assert_eq_i64(get_line(loc3), 100, "line2")
+    fails = fails + assert_eq_i64(get_col(loc3), 25, "col2")
+
+    if fails == 0 {
+        println("pass")
+    }
+    return fails
+}

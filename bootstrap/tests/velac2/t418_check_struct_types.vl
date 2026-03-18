@@ -1,0 +1,45 @@
+// t418_check_struct_types.vl — P-LIVE-023: types_equal with struct types
+//
+// Validates that type checking works correctly with struct types.
+// Previously, types_equal crashed on compound types when iterating
+// field lists from match-extracted payloads (i64 ABI corruption).
+// Fix: name-only comparison for Struct/Enum/Trait types.
+
+// EXPECT: type check passed
+
+pub struct Point {
+    x: i64
+    y: i64
+}
+
+pub struct Color {
+    r: i64
+    g: i64
+    b: i64
+}
+
+// Return type checking: function returns correct struct type
+fn make_point(x: i64, y: i64) Point {
+    return Point { x: x, y: y }
+}
+
+fn make_color(r: i64, g: i64, b: i64) Color {
+    return Color { r: r, g: g, b: b }
+}
+
+fn get_origin() Point {
+    return Point { x: 0, y: 0 }
+}
+
+// Struct passed as parameter and returned
+fn shift_point(p: Point, dx: i64) Point {
+    return Point { x: dx, y: 0 }
+}
+
+fn main() i64 {
+    const p = make_point(1, 2)
+    const c = make_color(255, 0, 0)
+    const origin = get_origin()
+    const shifted = shift_point(p, 10)
+    return 0
+}

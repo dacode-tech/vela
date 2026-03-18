@@ -1,0 +1,73 @@
+// t421: Regression test for P-LIVE-023 — struct types from enum match extraction
+// flowing through the type checker without crashing.
+//
+// types_equal() in types/builtin.vl was simplified to name-only comparison
+// because deep field comparison (field_list_equal) crashes under i64 ABI
+// when struct types come from match-extracted payloads.
+//
+// This test exercises:
+//   - Struct types inside enum payloads
+//   - Match extraction of struct-typed payloads
+//   - Return type checking for match-extracted structs
+//   - Multiple match arms with different struct payloads
+//
+// Note: check_init_expr crashes on struct construction inside match arms
+// (separate i64 ABI issue), so this test avoids that pattern.
+//
+// EXPECT: type check passed
+
+pub struct Pos {
+    line: i64
+    col: i64
+}
+
+pub enum Location {
+    Known(Pos)
+    Unknown
+}
+
+// Return match-extracted struct — type checker must verify Pos return
+fn get_pos(loc: Location) Pos {
+    match loc {
+        Location.Known(p) => {
+            return p
+        }
+        Location.Unknown => {
+            return Pos { line: 0, col: 0 }
+        }
+    }
+    return Pos { line: 0, col: 0 }
+}
+
+// Access fields of match-extracted struct
+fn get_line(loc: Location) i64 {
+    match loc {
+        Location.Known(p) => {
+            return p.line
+        }
+        Location.Unknown => {
+            return 0
+        }
+    }
+    return 0
+}
+
+fn get_col(loc: Location) i64 {
+    match loc {
+        Location.Known(p) => {
+            return p.col
+        }
+        Location.Unknown => {
+            return 0
+        }
+    }
+    return 0
+}
+
+fn main() i64 {
+    const loc = Location.Known(Pos { line: 10, col: 20 })
+    const p = get_pos(loc)
+    const line = get_line(loc)
+    const col = get_col(loc)
+    return 0
+}

@@ -1,0 +1,61 @@
+// t420_types_equal_ir.vl — P-LIVE-023: types_equal robustness (IR validation)
+//
+// Validates that struct and enum types generate correct IR when used
+// together in type-checked contexts. The types_equal fix uses name-only
+// comparison, avoiding deep field iteration crash (P-LIVE-023).
+
+pub struct Vec2 {
+    x: i64
+    y: i64
+}
+
+pub struct Vec3 {
+    x: i64
+    y: i64
+    z: i64
+}
+
+pub enum Shape {
+    Circle(i64)
+    Rect(Vec2)
+}
+
+fn add_vec2(a: Vec2, b: Vec2) Vec2 {
+    return Vec2 { x: a.x + b.x, y: a.y + b.y }
+}
+
+fn vec2_sum(v: Vec2) i64 {
+    return v.x + v.y
+}
+
+fn vec3_sum(v: Vec3) i64 {
+    return v.x + v.y + v.z
+}
+
+fn shape_area(s: Shape) i64 {
+    match s {
+        Shape.Circle(r) => {
+            return r * r * 3
+        }
+        Shape.Rect(dims) => {
+            return dims.x * dims.y
+        }
+    }
+}
+
+fn main() i64 {
+    const a = Vec2 { x: 1, y: 2 }
+    const b = Vec2 { x: 3, y: 4 }
+    const c = add_vec2(a, b)
+    const s = vec2_sum(c)
+
+    const v3 = Vec3 { x: 1, y: 2, z: 3 }
+    const s3 = vec3_sum(v3)
+
+    const circle = Shape.Circle(5)
+    const rect = Shape.Rect(Vec2 { x: 10, y: 20 })
+    const area1 = shape_area(circle)
+    const area2 = shape_area(rect)
+
+    return s + s3 + area1 + area2
+}
