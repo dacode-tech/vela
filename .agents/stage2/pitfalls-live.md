@@ -493,14 +493,14 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 |---|-------|---------------|
 | P-LIVE-013 | Struct field type loss | ✅ **RESOLVED** — W1.5 (infer_field_expr_type) |
 | P-LIVE-015 | string[i] → List.__index | ✅ **RESOLVED** — W1.4 (commit c265a2f, no code change needed) |
-| P-LIVE-016 | 5+ arg drops | Function calling convention |
+| P-LIVE-016 | 5+ arg drops | ✅ **RESOLVED** — W3.1 (all APIs ≤4 args + typed ABI default, validated by t410/t411) |
 | P-LIVE-021 | List.len wrong ptr | ✅ **RESOLVED** — W1.8 (eef9799, workaround validated by t409) |
 | P-LIVE-022 | Map fields corrupted | Struct ABI |
 | P-LIVE-025 | TraitDecl multi-field | Struct ABI |
 | P-LIVE-027 | type_name + concat crash | RESOLVED (W1.6, 171ce45) |
 | P-LIVE-030 | string + = add i64 | ✅ **RESOLVED** — W1.1 (commit dbbad0d) |
 | P-LIVE-032 | .len() → List.len | ✅ **RESOLVED** — W1.2 (commit 501ecc8) |
-| P-LIVE-034 | open() mode_t | Variadic calling convention |
+| P-LIVE-034 | open() mode_t | ✅ **RESOLVED** — mod_create_file() LLVM IR helper uses explicit i32; no raw open() in Vela source |
 | P-LIVE-038 | slice.len() → List.len | ✅ **RESOLVED** — W1.3 (commit 501ecc8) |
 | P-LIVE-039 | Large struct field add | Struct ABI (only enum ABI fixed) |
 | P-LIVE-040 | --hir --mir crash | Struct double-write — verified: 100% crash (was 75%) |
