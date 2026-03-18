@@ -717,7 +717,8 @@ fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
             const callee = CallExpr.__field_get_func(ce)
             match callee {
                 Expr.Ident(id) => {
-                    return ctx.lookup_fn_ret_type(IdentExpr.__field_get_name(id))
+                    const ret = ctx.lookup_fn_ret_type(IdentExpr.__field_get_name(id))
+                    if ret != "" { return ret }
                 }
                 Expr.Field(fe) => {
                     // Type.method() — try mangled name

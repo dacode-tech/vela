@@ -1,0 +1,77 @@
+// t407_type_name_concat.vl — P-LIVE-027: cross-module string function return + concat
+// EXPECT: pass
+//
+// Verifies that return values from cross-module functions (like type_name)
+// are correctly detected as strings and used in concatenation chains.
+
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+
+// Cross-module string-returning functions (defined in test_string_fn_provider.ll)
+fn type_name_stub() string
+fn string_fn_a() string
+fn string_fn_b() string
+fn string_fn_empty() string
+
+// Declared as i64 (NOT string) to bypass fn_ret_types registry.
+// This exercises the hardcoded name fallback in expr_is_string.
+fn type_name() i64
+fn digit_str() i64
+
+fn main() i64 {
+    // Test 1: Cross-module function result + string literal (registry path)
+    const tn = type_name_stub()
+    const msg1 = "type: " + tn
+    if strlen(msg1) != 9 { return 1 }
+    if byte_at(msg1, 0) != 116 { return 2 }
+
+    // Test 2: String literal + cross-module function result
+    const msg2 = tn + " value"
+    if strlen(msg2) != 9 { return 3 }
+
+    // Test 3: Variable + variable (the P-LIVE-027 crash case)
+    // Both sides are cross-module function returns stored in variables
+    const a = string_fn_a()
+    const b = string_fn_b()
+    const msg3 = a + b
+    if strlen(msg3) != 10 { return 4 }
+    if byte_at(msg3, 0) != 104 { return 5 }
+    if byte_at(msg3, 5) != 119 { return 6 }
+
+    // Test 4: Chain with literals and cross-module variables
+    const msg4 = "got " + tn + " vs " + tn
+    if strlen(msg4) != 14 { return 7 }
+
+    // Test 5: Multi-variable concat chain
+    const msg5 = a + " and " + b
+    if strlen(msg5) != 15 { return 8 }
+
+    // Test 6: Empty cross-module string in concat
+    const e = string_fn_empty()
+    const msg6 = a + e
+    if strlen(msg6) != 5 { return 9 }
+
+    // Test 7: Cross-module result in comparison (should work — validates baseline)
+    if tn != "i32" { return 10 }
+
+    // Test 8: Two cross-module results concatenated then compared
+    const msg8 = a + b
+    if msg8 != "helloworld" { return 11 }
+
+    // Test 9: Hardcoded name fallback — type_name() declared as i64, not string.
+    // expr_is_string detects "type_name" by name, not registry.
+    // Inline call as left operand of +
+    const msg9 = type_name() + " type"
+    if strlen(msg9) != 8 { return 12 }
+
+    // Test 10: Hardcoded name as right operand (string literal on left)
+    const msg10 = "got " + type_name()
+    if strlen(msg10) != 7 { return 13 }
+
+    // Test 11: Hardcoded name fallback for digit_str (also declared as i64)
+    const msg11 = digit_str() + " items"
+    if strlen(msg11) != 7 { return 14 }
+
+    println("pass")
+    return 0
+}

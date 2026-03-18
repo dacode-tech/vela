@@ -641,7 +641,7 @@ fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
 // ============================================================
 
 // Check if an expression is known to be a string type.
-fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
+pub fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
     match expr {
         Expr.StringLit(_) => { return true }
         Expr.Ident(id) => {
@@ -661,6 +661,8 @@ fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
             if callee_name == "to_lower" { return true }
             if callee_name == "replace" { return true }
             if callee_name == "substr" { return true }
+            if callee_name == "type_name" { return true }
+            if callee_name == "digit_str" { return true }
             // Check function return type registry
             const ret_type = ctx.lookup_fn_ret_type(callee_name)
             if ret_type == "string" { return true }
