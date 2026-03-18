@@ -1,0 +1,39 @@
+// t409_list_value_methods.vl — P-LIVE-021: List method calls with value semantics
+// EXPECT: pass
+//
+// Validates that List builtin methods work correctly when called with
+// value semantics (not &reference). P-LIVE-021 showed that List.len(&list)
+// passes wrong pointer under i64 ABI. The workaround is to always use
+// value-based access: List.len(list), list[i], manual indexed loops.
+
+fn main() i64 {
+    // Test 1: List.new() returns valid list
+    var list = List<i64>.new()
+
+    // Test 2: Push items
+    list.push(10)
+    list.push(20)
+    list.push(30)
+
+    // Test 3: Check length via method syntax (value semantics)
+    const count = list.len()
+    if count != 3 { return 3 }
+
+    // Test 4: Get by index operator
+    if list[0] != 10 { return 4 }
+    if list[1] != 20 { return 5 }
+    if list[2] != 30 { return 6 }
+
+    // Test 5: Iterate with manual indexed loop (correct pattern per P-LIVE-021)
+    var sum: i64 = 0
+    var i: i64 = 0
+    const n = list.len()
+    for i < n {
+        sum = sum + list[i]
+        i = i + 1
+    }
+    if sum != 60 { return 7 }
+
+    println("pass")
+    return 0
+}

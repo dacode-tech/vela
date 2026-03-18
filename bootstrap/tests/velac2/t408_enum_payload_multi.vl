@@ -1,0 +1,109 @@
+// t408_enum_payload_multi.vl — P-LIVE-019: enum payload registry validation
+// EXPECT: pass
+//
+// Tests that enum payload extraction works correctly for multiple variant
+// types. P-LIVE-019 was about wrong payload struct names in cross-module
+// matching. The enum_registry.vl (121 entries) replaced the heuristic.
+// This test validates the local registration + match codegen path.
+
+fn strlen(s: string) u64
+
+pub enum Shape {
+    Circle(i64)
+    Rect(i64)
+    None
+}
+
+fn area(s: Shape) i64 {
+    match s {
+        Shape.Circle(r) => {
+            return r * r * 3
+        }
+        Shape.Rect(side) => {
+            return side * side
+        }
+        Shape.None => {
+            return 0
+        }
+    }
+    return 0
+}
+
+pub enum Outcome {
+    Ok(i64)
+    Fail(i64)
+}
+
+fn unwrap_or(r: Outcome, default: i64) i64 {
+    match r {
+        Outcome.Ok(v) => { return v }
+        Outcome.Fail(_e) => { return default }
+    }
+    return default
+}
+
+fn classify(n: i64) Shape {
+    if n > 0 { return Shape.Circle(n) }
+    if n == 0 { return Shape.None }
+    return Shape.Rect(0 - n)
+}
+
+fn main() i64 {
+    // Test 1: Circle payload extraction
+    const c = Shape.Circle(5)
+    if area(c) != 75 { return 1 }
+
+    // Test 2: Rect payload extraction
+    const r = Shape.Rect(4)
+    if area(r) != 16 { return 2 }
+
+    // Test 3: None (no payload)
+    const n = Shape.None
+    if area(n) != 0 { return 3 }
+
+    // Test 4: Outcome.Ok payload
+    const ok = Outcome.Ok(42)
+    if unwrap_or(ok, 0) != 42 { return 4 }
+
+    // Test 5: Outcome.Fail payload
+    const err = Outcome.Fail(99)
+    if unwrap_or(err, 7) != 7 { return 5 }
+
+    // Test 6: Enum returned from function, then matched
+    const s1 = classify(10)
+    if area(s1) != 300 { return 6 }
+
+    // Test 7: Negative → Rect
+    const s2 = classify(0 - 3)
+    if area(s2) != 9 { return 7 }
+
+    // Test 8: Zero → None
+    const s3 = classify(0)
+    if area(s3) != 0 { return 8 }
+
+    // Test 9: Nested match — match on returned enum, use payload in expr
+    const s4 = classify(7)
+    var result: i64 = 0
+    match s4 {
+        Shape.Circle(r2) => { result = r2 + 1 }
+        Shape.Rect(side2) => { result = side2 * 2 }
+        Shape.None => { result = 0 - 1 }
+    }
+    if result != 8 { return 9 }
+
+    // Test 10: Multiple matches on same value
+    const val = Outcome.Ok(100)
+    var sum: i64 = 0
+    match val {
+        Outcome.Ok(v) => { sum = sum + v }
+        Outcome.Fail(_e) => { sum = sum + 0 }
+    }
+    match val {
+        Outcome.Ok(v) => { sum = sum + v }
+        Outcome.Fail(_e) => {}
+    }
+    if sum != 200 { return 10 }
+
+    println("pass")
+    return 0
+}
