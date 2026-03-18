@@ -197,7 +197,6 @@ fn parse_cli(argc: i32) CliOptions {
         }
         if arg == "--mir" {
             opts.enable_mir = true
-            opts.enable_hir = true
             i = i + 1
             continue
         }
@@ -653,13 +652,15 @@ fn main() void {
     // Default: [1/2] parse, [2/2] codegen
     // --hir:   [1/3] parse, [2/3] HIR, [3/3] codegen
     // --mir:   [1/4] parse, [2/4] HIR, [3/4] MIR, [4/4] codegen
-    // Note: --mir auto-sets enable_hir=true. Don't combine --hir --mir
-    // (double-writing struct fields triggers i64 ABI corruption).
+    // --hir --mir: same as --mir (4 phases)
     var total_phases: i64 = 2
+    var run_hir: i64 = 0
     if opts.enable_hir {
+        run_hir = 1
         total_phases = 3
     }
     if opts.enable_mir {
+        run_hir = 1
         total_phases = 4
     }
 
@@ -667,7 +668,7 @@ fn main() void {
     // Currently off by default because the HIR lowerer (compiled by velac1
     // with i64 ABI) crashes on complex source files due to P-LIVE ABI bugs.
     // Will become default when typed ABI is the production default.
-    if opts.enable_hir {
+    if run_hir == 1 {
         eprint("velac2: [2/")
         eprint(__vela_i64_to_string(total_phases))
         eprintln("] validating HIR...")

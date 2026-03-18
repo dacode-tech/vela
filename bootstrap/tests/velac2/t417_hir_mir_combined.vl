@@ -1,0 +1,51 @@
+// t417_hir_mir_combined.vl — P-LIVE-040B: --hir --mir combined flag test
+//
+// Validates that --hir and --mir flags can be used together.
+// Previously crashed 100% due to double-write of CliOptions.enable_hir
+// from both --hir and --mir flag handlers (i64 ABI field corruption).
+//
+// Fix: --mir no longer writes enable_hir; phase execution uses run_hir
+// flag set by either --hir or --mir independently.
+//
+// Note: struct code is excluded — HIR/MIR + struct is a separate known issue.
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn multiply(a: i64, b: i64) i64 {
+    return a * b
+}
+
+fn fib(n: i64) i64 {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn max(a: i64, b: i64) i64 {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+fn clamp(val: i64, lo: i64, hi: i64) i64 {
+    if val < lo {
+        return lo
+    }
+    if val > hi {
+        return hi
+    }
+    return val
+}
+
+fn main() i64 {
+    const s = add(3, 4)
+    const m = multiply(s, 2)
+    const f = fib(6)
+    const mx = max(m, f)
+    const c = clamp(mx, 0, 100)
+    return c
+}
