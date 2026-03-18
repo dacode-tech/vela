@@ -457,7 +457,7 @@ Entry format:
 - **Severity**: HIGH — Deterministic crash (75%+ failure rate)
 - **Symptom**: `velac2 --hir --mir` crashes with Bus error at ~75% rate, but `velac2 --mir` alone is stable (20/20). The flags produce identical final state.
 - **Root cause**: Writing the same CliOptions bool field (`enable_hir`) from two separate code paths (once by `--hir` handler, once by `--mir`'s auto-enable) corrupts adjacent struct fields under i64 ABI. The i64-width store clobbers neighboring fields.
-- **Workaround**: Don't combine flags that write the same field. Use `--mir` alone (it implies `--hir`). Introducing intermediate local variables (`run_hir`) also shifts stack layout and degrades stability.
+- **Fix**: RESOLVED (W3.3, commit b6ecfeb) — Removed double-write from `--mir` handler. Phase execution uses `run_hir` local variable set independently by `enable_hir` and `enable_mir` checks. 20/20 stability. Test: t417_hir_mir_combined.
 - **Source**: S2.24 Phase B.2 — discovered during dual-model review flag-ordering investigation
 
 ## P-LINUX-001: Hardcoded macOS default target triple
@@ -506,7 +506,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-034 | open() mode_t | ✅ **RESOLVED** — mod_create_file() LLVM IR helper uses explicit i32; no raw open() in Vela source |
 | P-LIVE-038 | slice.len() → List.len | ✅ **RESOLVED** — W1.3 (commit 501ecc8) |
 | P-LIVE-039 | Large struct field add | VALIDATED — typed ABI codegen correct (t414) |
-| P-LIVE-040 | --hir --mir crash | Struct double-write — verified: 100% crash (was 75%) |
+| P-LIVE-040 | --hir --mir crash | ✅ **RESOLVED** — W3.3 (commit b6ecfeb): removed double-write, 20/20 stable |
 
 **Compiler bugs** (not ABI-related, need independent fixes):
 | # | Issue | Notes |
