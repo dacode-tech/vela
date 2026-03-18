@@ -482,7 +482,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 ### Partially Improved (4)
 | # | Issue | Notes |
 |---|-------|-------|
-| P-LIVE-019 | Enum payload heuristic | velac2 OUTPUT correct. Internal cross-module detection still uses heuristics. |
+| P-LIVE-019 | Enum payload heuristic | ✅ **RESOLVED** — W1.7 (eef9799, registry validated by t408) |
 | P-LIVE-023 | types_equal crashes | Enum type comparisons improved. Compound struct types still fragile. |
 | P-LIVE-024 | Match-extracted method crash | Enum match extraction uses GEP. Struct field access post-match still i64 ABI. |
 | P-LIVE-041 | mir_multi flaky | Failure rate improved from ~60% to ~29% (4/14 runs failed). Still flaky. |
@@ -494,7 +494,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-013 | Struct field type loss | ✅ **RESOLVED** — W1.5 (infer_field_expr_type) |
 | P-LIVE-015 | string[i] → List.__index | ✅ **RESOLVED** — W1.4 (commit c265a2f, no code change needed) |
 | P-LIVE-016 | 5+ arg drops | Function calling convention |
-| P-LIVE-021 | List.len wrong ptr | Codegen pointer semantics |
+| P-LIVE-021 | List.len wrong ptr | ✅ **RESOLVED** — W1.8 (eef9799, workaround validated by t409) |
 | P-LIVE-022 | Map fields corrupted | Struct ABI |
 | P-LIVE-025 | TraitDecl multi-field | Struct ABI |
 | P-LIVE-027 | type_name + concat crash | RESOLVED (W1.6, 171ce45) |
