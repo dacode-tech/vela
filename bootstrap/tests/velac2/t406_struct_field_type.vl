@@ -1,0 +1,55 @@
+// Test: struct field type propagation for method dispatch
+// Verifies P-LIVE-013 fix: field reads preserve type info for .len() and others
+// EXPECT: pass
+
+struct Container {
+    items: List<i64>
+    name: string
+    count: i64
+}
+
+fn make_container() Container {
+    var items = List<i64>.new()
+    items.push(10)
+    items.push(20)
+    items.push(30)
+    return Container {
+        items: items,
+        name: "test-container",
+        count: 42,
+    }
+}
+
+fn main() i64 {
+    const c = make_container()
+
+    // Mode 1: const assignment preserves type → correct method dispatch
+    const items = c.items
+    const n = List.len(items)
+    if n != 3 { return 1 }
+
+    // Direct field read + arithmetic
+    if c.count != 42 { return 2 }
+
+    // String field: name.len() should call strlen
+    const name = c.name
+    const name_len = len(name)
+    if name_len != 14 { return 3 }
+
+    // Verify list contents via indexing
+    if items[0] != 10 { return 4 }
+    if items[1] != 20 { return 5 }
+    if items[2] != 30 { return 6 }
+
+    // Mode 2: chained field access + method call (the core P-LIVE-013 bug)
+    // c.items.len() must dispatch to List.len, NOT strlen
+    const chained_len = c.items.len()
+    if chained_len != 3 { return 7 }
+
+    // Chained string field: c.name.len() must dispatch to strlen
+    const chained_name_len = c.name.len()
+    if chained_name_len != 14 { return 8 }
+
+    print("pass\n")
+    return 0
+}

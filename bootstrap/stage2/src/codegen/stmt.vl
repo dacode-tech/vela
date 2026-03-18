@@ -17,6 +17,7 @@ use token { TokenKind }
 
 fn println(s: string) void
 fn eprintln(s: string) void
+fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMGetInsertBlock(builder: u64) u64
 fn byte_at(s: string, idx: u64) u64
@@ -705,6 +706,12 @@ fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
             // Check if variable is already typed
             const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
             if t != "" { return t }
+        }
+        Expr.Field(fe) => {
+            // Struct field access: infer type from struct field registry
+            // Uses infer_field_expr_type which handles arbitrary nesting (a.b.c)
+            const ft = infer_field_expr_type(ctx, expr)
+            if ft != "" { return ft }
         }
         Expr.Call(ce) => {
             const callee = CallExpr.__field_get_func(ce)

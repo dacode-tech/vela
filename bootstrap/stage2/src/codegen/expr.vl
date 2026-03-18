@@ -667,7 +667,11 @@ fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
             return false
         }
         Expr.Field(fe) => {
-            // Field access on known string fields (e.g., Token.lexeme)
+            // Field access: check struct field type registry first
+            const ft = infer_field_expr_type(ctx, expr)
+            if ft == "string" { return true }
+            if ft != "" { return false }
+            // Fallback: known string field names (untyped receivers)
             const fname = FieldExpr.__field_get_field(fe)
             if fname == "lexeme" { return true }
             if fname == "name" { return true }
@@ -695,6 +699,32 @@ fn detect_callee_name(ctx: &CodegenCtx, ce: &CallExpr) string {
         Expr.Ident(id) => { return IdentExpr.__field_get_name(id) }
         Expr.Field(fe) => { return FieldExpr.__field_get_field(fe) }
         _ => { return "" }
+    }
+    return ""
+}
+
+// Infer the type of a field expression using struct field type registry.
+// For x.field → lookup_sym_type(x) → lookup_struct_field_type(type, field).
+pub fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
+    match expr {
+        Expr.Ident(id) => {
+            return ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+        }
+        Expr.Field(fe) => {
+            const fx = FieldExpr.__field_get_x(fe)
+            const ff = FieldExpr.__field_get_field(fe)
+            const recv_type = infer_field_expr_type(ctx, &fx)
+            if recv_type != "" {
+                return ctx.lookup_struct_field_type(recv_type, ff)
+            }
+        }
+        Expr.Call(ce) => {
+            const cn = detect_callee_name(ctx, &ce)
+            if cn != "" {
+                return ctx.lookup_fn_ret_type(cn)
+            }
+        }
+        _ => {}
     }
     return ""
 }
@@ -1077,6 +1107,17 @@ fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         // String methods use bare names: @method(self, args)
                         const str_fn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
                         return codegen_method_call_expr(ctx, str_fn, fe_field, &chain_recv, e)
+                    }
+                    // Infer receiver type from struct field registry
+                    const chain_type = infer_field_expr_type(ctx, &chain_recv)
+                    if chain_type != "" {
+                        if chain_type == "string" {
+                            const cstr_fn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
+                            return codegen_method_call_expr(ctx, cstr_fn, fe_field, &chain_recv, e)
+                        }
+                        const ct_method = vela_str_concat3(chain_type, ".", fe_field)
+                        const ct_fn = get_or_declare_fn(ctx, ct_method, List.len(e.args) + 1)
+                        return codegen_method_call_expr(ctx, ct_fn, ct_method, &chain_recv, e)
                     }
                     // Try heuristic for known stdlib methods
                     const chain_guess = guess_receiver_type(ctx, fe_field, List.len(e.args))
