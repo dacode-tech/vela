@@ -1,0 +1,78 @@
+// t412_struct_multifield.vl — P-LIVE-022/025/039: multi-field struct validation
+// EXPECT: pass
+//
+// Tests that multi-field structs work correctly under typed ABI:
+// - Creating structs with 2, 3, and 4+ fields
+// - Accessing ALL fields (not just first) — P-LIVE-025 pattern
+// - Passing structs to functions and returning them
+// - Modifying struct fields via setter
+// - Struct field access after function return
+
+fn strlen(s: string) u64
+
+pub struct Point {
+    x: i64
+    y: i64
+}
+
+pub struct Rect {
+    x: i64
+    y: i64
+    w: i64
+    h: i64
+}
+
+fn make_point(px: i64, py: i64) Point {
+    return Point { x: px, y: py }
+}
+
+fn point_sum(p: Point) i64 {
+    return p.x + p.y
+}
+
+fn rect_area(r: Rect) i64 {
+    return r.w * r.h
+}
+
+fn rect_perimeter(r: Rect) i64 {
+    return 2 * (r.w + r.h)
+}
+
+fn main() i64 {
+    // Test 1: 2-field struct creation + first field
+    const p = Point { x: 10, y: 20 }
+    if p.x != 10 { return 1 }
+
+    // Test 2: 2-field struct second field access (P-LIVE-025 pattern)
+    if p.y != 20 { return 2 }
+
+    // Test 3: Struct from function return
+    const p2 = make_point(30, 40)
+    if p2.x != 30 { return 3 }
+    if p2.y != 40 { return 4 }
+
+    // Test 5: Struct passed to function
+    if point_sum(p) != 30 { return 5 }
+
+    // Test 6: 4-field struct creation
+    const r = Rect { x: 0, y: 0, w: 5, h: 10 }
+    if r.w != 5 { return 6 }
+    if r.h != 10 { return 7 }
+
+    // Test 8: 4-field struct all fields accessible
+    if r.x != 0 { return 8 }
+    if r.y != 0 { return 9 }
+
+    // Test 10: 4-field struct to function
+    if rect_area(r) != 50 { return 10 }
+    if rect_perimeter(r) != 30 { return 11 }
+
+    // Test 12: Struct field modification via var
+    var p3 = Point { x: 1, y: 2 }
+    p3.x = 100
+    if p3.x != 100 { return 12 }
+    if p3.y != 2 { return 13 }
+
+    println("pass")
+    return 0
+}

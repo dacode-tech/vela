@@ -1,0 +1,98 @@
+// t414_struct_large_fields.vl — P-LIVE-039: large struct with many fields
+// EXPECT: pass
+//
+// Tests structs with increasing field counts to validate field offset
+// calculations don't break (P-LIVE-039 pattern: 10+ fields cause issues).
+
+fn strlen(s: string) u64
+
+pub struct Small {
+    a: i64
+    b: i64
+    c: i64
+}
+
+pub struct Medium {
+    f0: i64
+    f1: i64
+    f2: i64
+    f3: i64
+    f4: i64
+    f5: i64
+}
+
+pub struct Large {
+    f0: i64
+    f1: i64
+    f2: i64
+    f3: i64
+    f4: i64
+    f5: i64
+    f6: i64
+    f7: i64
+    f8: i64
+    f9: i64
+}
+
+fn make_small(a: i64, b: i64, c: i64) Small {
+    return Small { a: a, b: b, c: c }
+}
+
+fn make_medium() Medium {
+    return Medium { f0: 10, f1: 20, f2: 30, f3: 40, f4: 50, f5: 60 }
+}
+
+fn sum_medium(m: Medium) i64 {
+    return m.f0 + m.f1 + m.f2 + m.f3 + m.f4 + m.f5
+}
+
+fn make_large() Large {
+    return Large {
+        f0: 1, f1: 2, f2: 3, f3: 4, f4: 5,
+        f5: 6, f6: 7, f7: 8, f8: 9, f9: 10
+    }
+}
+
+fn sum_large(l: Large) i64 {
+    return l.f0 + l.f1 + l.f2 + l.f3 + l.f4 + l.f5 + l.f6 + l.f7 + l.f8 + l.f9
+}
+
+fn last_field_large(l: Large) i64 {
+    return l.f9
+}
+
+fn main() i64 {
+    // Test 1: 3-field struct, access all
+    const s = make_small(11, 22, 33)
+    if s.a != 11 { return 1 }
+    if s.b != 22 { return 2 }
+    if s.c != 33 { return 3 }
+
+    // Test 4: 6-field struct, access all
+    const m = make_medium()
+    if m.f0 != 10 { return 4 }
+    if m.f3 != 40 { return 5 }
+    if m.f5 != 60 { return 6 }
+    if sum_medium(m) != 210 { return 7 }
+
+    // Test 8: 10-field struct, access all
+    const l = make_large()
+    if l.f0 != 1 { return 8 }
+    if l.f4 != 5 { return 9 }
+    if l.f9 != 10 { return 10 }
+    if sum_large(l) != 55 { return 11 }
+
+    // Test 12: Last field specifically (P-LIVE-039 pattern)
+    if last_field_large(l) != 10 { return 12 }
+
+    // Test 13: Modify middle field of large struct
+    var l2 = make_large()
+    l2.f5 = 100
+    if l2.f5 != 100 { return 13 }
+    // Other fields unchanged
+    if l2.f0 != 1 { return 14 }
+    if l2.f9 != 10 { return 15 }
+
+    println("pass")
+    return 0
+}

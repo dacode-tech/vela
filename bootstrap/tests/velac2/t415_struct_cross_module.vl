@@ -1,0 +1,56 @@
+// t415_struct_cross_module.vl — P-LIVE-022: cross-module struct field access
+// EXPECT: pass
+//
+// Tests cross-module struct creation and field access via .ll provider.
+// Validates that structs created externally have all fields accessible
+// (P-LIVE-022 pattern: Map<string, Symbol> corruption of multi-field structs).
+
+fn strlen(s: string) u64
+
+// External functions from test_struct_provider.ll
+fn make_ext_triple(a: i64, b: i64, c: i64) i64
+fn get_ext_field0(s: i64) i64
+fn get_ext_field1(s: i64) i64
+fn get_ext_field2(s: i64) i64
+fn set_ext_field1(s: i64, val: i64)
+
+// Vela struct with same layout
+pub struct Triple {
+    x: i64
+    y: i64
+    z: i64
+}
+
+fn main() i64 {
+    // Test 1: Create struct externally, read field 0
+    const ext = make_ext_triple(100, 200, 300)
+    if get_ext_field0(ext) != 100 { return 1 }
+
+    // Test 2: Read field 1 (second field, P-LIVE-022 pattern)
+    if get_ext_field1(ext) != 200 { return 2 }
+
+    // Test 3: Read field 2 (third field)
+    if get_ext_field2(ext) != 300 { return 3 }
+
+    // Test 4: Mutate field 1 via external setter, then re-read
+    set_ext_field1(ext, 999)
+    if get_ext_field1(ext) != 999 { return 4 }
+    // Other fields unchanged
+    if get_ext_field0(ext) != 100 { return 5 }
+    if get_ext_field2(ext) != 300 { return 6 }
+
+    // Test 7: Create Vela struct, verify local access
+    const local = Triple { x: 10, y: 20, z: 30 }
+    if local.x != 10 { return 7 }
+    if local.y != 20 { return 8 }
+    if local.z != 30 { return 9 }
+
+    // Test 10: Multiple external structs, independent
+    const a = make_ext_triple(1, 2, 3)
+    const b = make_ext_triple(4, 5, 6)
+    if get_ext_field0(a) + get_ext_field0(b) != 5 { return 10 }
+    if get_ext_field2(a) + get_ext_field2(b) != 9 { return 11 }
+
+    println("pass")
+    return 0
+}

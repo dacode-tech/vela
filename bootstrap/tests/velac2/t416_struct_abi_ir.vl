@@ -1,0 +1,24 @@
+// t416_struct_abi_ir.vl — IR patterns for typed ABI struct codegen
+//
+// Validates LLVM IR patterns for struct declarations, getters/setters,
+// constructors, and field access under typed ABI.
+// IR patterns checked via expect_patterns in BUILD.bazel.
+
+pub struct Point {
+    x: i64
+    y: i64
+}
+
+pub struct Big {
+    f0: i64
+    f1: i64
+    f2: i64
+    f3: i64
+    f4: i64
+}
+
+fn main() i64 {
+    const p = Point { x: 1, y: 2 }
+    const b = Big { f0: 10, f1: 20, f2: 30, f3: 40, f4: 50 }
+    return p.x + b.f4
+}

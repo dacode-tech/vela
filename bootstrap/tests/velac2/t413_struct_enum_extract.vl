@@ -1,0 +1,70 @@
+// t413_struct_enum_extract.vl — P-LIVE-025: multi-field struct with mixed types
+// EXPECT: pass
+//
+// Tests struct field access with mixed field types (i64, string, i64):
+// - Accessing ALL fields including non-first fields — P-LIVE-025 pattern
+// - Passing mixed-type structs to functions
+// - Multiple struct instances with independent field values
+
+fn strlen(s: string) u64
+
+pub struct Info {
+    code: i64
+    name: string
+    count: i64
+}
+
+fn make_info(c: i64, n: string, cnt: i64) Info {
+    return Info { code: c, name: n, count: cnt }
+}
+
+fn get_code(info: Info) i64 {
+    return info.code
+}
+
+fn get_count(info: Info) i64 {
+    return info.count
+}
+
+fn access_all_fields(info: Info) i64 {
+    // Access all three fields — P-LIVE-025 pattern:
+    // fields beyond the first are corrupted under i64 ABI
+    const c = info.code
+    const n = info.name
+    const cnt = info.count
+    if c != 42 { return 0 }
+    if cnt != 99 { return 0 }
+    return 1
+}
+
+fn main() i64 {
+    // Test 1: Create struct with 3 fields, access all
+    const info = Info { code: 42, name: "test", count: 99 }
+    if info.code != 42 { return 1 }
+    if info.count != 99 { return 2 }
+
+    // Test 3: Pass struct to function, verify all fields
+    if access_all_fields(info) != 1 { return 3 }
+
+    // Test 4: Struct from function return, access fields
+    const info2 = make_info(10, "hello", 20)
+    if info2.code != 10 { return 4 }
+    if info2.count != 20 { return 5 }
+
+    // Test 6: Struct through helper functions
+    if get_code(info2) != 10 { return 6 }
+    if get_count(info2) != 20 { return 7 }
+
+    // Test 8: Chain — make + access third field
+    const info3 = make_info(1, "x", 77)
+    if info3.count != 77 { return 8 }
+
+    // Test 9: Multiple structs, independent fields
+    const a = Info { code: 100, name: "a", count: 200 }
+    const b = Info { code: 300, name: "b", count: 400 }
+    if a.code + b.code != 400 { return 9 }
+    if a.count + b.count != 600 { return 10 }
+
+    println("pass")
+    return 0
+}
