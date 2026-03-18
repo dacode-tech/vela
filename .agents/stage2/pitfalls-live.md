@@ -305,14 +305,13 @@ Entry format:
 
 ---
 
-## P-LIVE-027: type_name return values crash string concatenation
+## P-LIVE-027: type_name return values crash string concatenation — RESOLVED
 
 - **Severity**: HIGH — prevents including type names in error messages
 - **Symptom**: `self.error(pos, "msg: " + vn + " vs " + rn)` crashes in strlen when vn/rn come from `type_name()`. String comparison (`==`, `!=`) works fine.
-- **Root cause**: Under velac1 ABI, `type_name(&Type)` returns string values that work for `str_eq` but crash when passed to `__vela_string_concat → strlen`. The returned strings may be interior pointers or have incorrect null-termination under the i64 ABI.
-- **Workaround**: Use fixed string messages without interpolated type names. For narrowing detection, compare type name strings with `==` but emit generic error messages without the actual type names.
-- **Obsoleted by**: velac2-compiled checker (S2.27)
-- **Source**: S2.14 narrowing check implementation — `type_name(&vt)` result crashes concat
+- **Root cause**: `type_name()` and `digit_str()` are cross-module functions whose return types aren't registered in `fn_ret_types`, so `expr_is_string` didn't detect their return values as strings, causing `+` to compile as `add i64` instead of `__vela_string_concat`.
+- **Fix**: Added `type_name` and `digit_str` to hardcoded string-returning function list in `expr_is_string`. Changed `detect_expr_type` Ident callee to conditional return (enables future fallback). Test t407 validates with 14 assertions.
+- **Commit**: 171ce45
 
 ---
 
@@ -498,7 +497,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-021 | List.len wrong ptr | Codegen pointer semantics |
 | P-LIVE-022 | Map fields corrupted | Struct ABI |
 | P-LIVE-025 | TraitDecl multi-field | Struct ABI |
-| P-LIVE-027 | type_name + concat crash | String runtime |
+| P-LIVE-027 | type_name + concat crash | RESOLVED (W1.6, 171ce45) |
 | P-LIVE-030 | string + = add i64 | ✅ **RESOLVED** — W1.1 (commit dbbad0d) |
 | P-LIVE-032 | .len() → List.len | ✅ **RESOLVED** — W1.2 (commit 501ecc8) |
 | P-LIVE-034 | open() mode_t | Variadic calling convention |
