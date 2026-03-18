@@ -486,8 +486,8 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | # | Issue | Notes |
 |---|-------|-------|
 | P-LIVE-019 | Enum payload heuristic | ✅ **RESOLVED** — W1.7 (eef9799, registry validated by t408) |
-| P-LIVE-023 | types_equal crashes | Enum type comparisons improved. Compound struct types still fragile. |
-| P-LIVE-024 | Match-extracted method crash | Enum match extraction uses GEP. Struct field access post-match still i64 ABI. |
+| P-LIVE-023 | types_equal crashes | ✅ **RESOLVED** — W3.4: name-only comparison for Struct/Enum/Trait. See P-LIVE-042 for checker workarounds. |
+| P-LIVE-024 | Match-extracted method crash | Struct field access validated (t419). Method calls still broken (no current usage). |
 | P-LIVE-041 | mir_multi flaky | Failure rate improved from ~60% to ~29% (4/14 runs failed). Still flaky. |
 
 ### Still Open (18)
@@ -526,6 +526,41 @@ B.5c fixed ENUM ABI only. Most "ABI-root" pitfalls are actually about:
 
 **Next step**: T.6 (seed refresh) won't fix these — need **typed struct ABI + typed fn sigs in seed**
 or fix the codegen bugs directly in velac2 src/.
+
+---
+
+## P-LIVE-042: Checker uses type_name workarounds instead of types_equal
+
+- **Severity**: MEDIUM — functional correctness maintained, but blocks deeper type validation
+- **Symptom**: 9 locations in `checker/expr.vl` use `type_name()` string comparison instead of `types_equal()` / `compatible()`. These workarounds were added because `types_equal` crashed on struct types from match-extracted payloads (P-LIVE-023).
+- **Root cause**: P-LIVE-023 (now fixed by W3.4 name-only comparison). The workarounds were not removed after the fix because wiring up `types_equal` requires broader checker integration testing.
+- **Affected locations** (all in `checker/expr.vl`):
+  1. Lines 76-78: Return statement type checking
+  2. Lines 138-140: VarDecl type annotation vs initializer
+  3. Lines 170-171: ConstDecl type annotation vs initializer
+  4. Lines 296, 300: Logical AND operand validation
+  5. Lines 307, 311: Logical OR operand validation
+  6. Lines 328-329: Binary operator operand type mismatch
+- **Impact**: String-based comparison works but is fragile — cannot distinguish generic instantiations (e.g., `List<i64>` vs `List<string>` if `type_name` returns same string). Prevents deeper type checking improvements.
+- **Fix**: Replace `type_name()` workarounds with `types_equal()` or `compatible()` calls. Now safe after W3.4. Requires incremental testing of each call site.
+- **Priority**: LOW — current behavior is correct for all existing code. Becomes important when generics or advanced type checking is added.
+- **Source**: GPT-5.4 code review of W3.4 (identified during dual-model review process).
+
+## P-LIVE-043: Unwired checker functions (narrowing, secret, compatible)
+
+- **Severity**: MEDIUM — reduces type checking coverage
+- **Symptom**: Three checker subsystems are implemented but never dispatched from the main checker:
+  1. `check_narrowing_conversion()` in `narrowing.vl:307` — defined but never called. Would detect implicit narrowing (e.g., `i64` → `i32`) at assignment and return sites.
+  2. `check_secret_method_call()` in `secret.vl:166` — defined but never dispatched from `expr.vl` Call handling. Secret type methods (`.expose()`, `.secure_eq()`) are not validated at compile time.
+  3. `compatible()` in `types/builtin.vl:168` — imported in `checker.vl:14` but never called. All type comparison goes through `type_name()` workarounds instead.
+- **Root cause**: These were implemented as part of DEC feature work but not wired into the main checker due to P-LIVE-023 crash risk (now resolved by W3.4).
+- **Impact**: Narrowing bugs (DEC-033) are not caught at compile time. Secret type misuse (DEC-030) is not validated. Type comparison is string-based rather than structural.
+- **Fix**: Wire up each function in `checker/expr.vl`:
+  1. Call `check_narrowing_conversion()` from VarDecl, ConstDecl, Return, and Assign handlers
+  2. Dispatch `check_secret_method_call()` when Call receiver is Secret-typed
+  3. Replace `type_name()` comparisons with `compatible()` calls (depends on P-LIVE-042)
+- **Priority**: MEDIUM — blocks DEC-033 (narrowing) and DEC-030 (secret type safety)
+- **Source**: GPT-5.4 code review of W3.4 + explore agent analysis of checker architecture.
 
 ---
 
