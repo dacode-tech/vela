@@ -258,13 +258,14 @@ Entry format:
 - **Obsoleted by**: stage2 proper reference semantics (S2.27)
 - **Source**: checker param registration crash
 
-### P-LIVE-022: Custom struct fields corrupted from Map retrieval
+### P-LIVE-022: Custom struct fields corrupted from Map retrieval — VALIDATED
 - **Scope**: velac1-compiled code only
+- **Status**: VALIDATED — typed ABI struct codegen correct (t412, t415 cross-module)
 - **Discovered**: s212-checker-activation, 2026-03-19
 - **Symptom**: `Map<string, Symbol>.get()` returns corrupted field data. `sym.name` returns garbled bytes, `sym.typ` returns unrecognizable Type.
 - **Root cause**: Multi-field struct values stored in Maps lose their field layout when retrieved cross-module. Simple values (i64, Type enum) work correctly.
 - **Workaround**: Only store simple values in Maps. For the checker: bypass Scope (Map<string, Symbol>) entirely, store variable types in `self.types` (Map<string, Type>) which works correctly.
-- **Obsoleted by**: stage2 proper ABI with sized types (S2.27)
+- **Validated by**: t415_struct_cross_module (cross-module struct field access via .ll provider), t412 (multi-field struct field access)
 - **Source**: checker symbol lookup returning garbled data
 
 ### P-LIVE-023: types_equal crashes on compound types (field list iteration)
@@ -285,8 +286,9 @@ Entry format:
 - **Obsoleted by**: stage2 proper method dispatch (S2.27)
 - **Source**: checker error formatting crash
 
-### P-LIVE-025: TraitDecl multi-field access after Decl.Trait match crashes
+### P-LIVE-025: TraitDecl multi-field access after Decl.Trait match crashes — VALIDATED
 - **Scope**: velac1-compiled code only
+- **Status**: VALIDATED — typed ABI struct codegen correct (t413 mixed-type multi-field access)
 - **Discovered**: s213-generics-traits, 2026-03-19
 - **Symptom**: Accessing `TraitDecl.__field_get_methods(d)` or any field beyond `name` on a TraitDecl extracted from `Decl.Trait(d)` match crashes in `__map_hash_str` with garbage pointer.
 - **Root cause**: TraitDecl has 6 fields including nested Lists (methods, type_params, where_clauses). When extracted from a Decl enum variant under velac1's i64 ABI, fields beyond the first string (name) are corrupted. The crash depends on function code size — adding more code after the access changes the crash behavior.
@@ -424,9 +426,10 @@ Entry format:
 - **Workaround**: Don't call `.len()` on the result of `.slice()` or other method calls. Either: (1) inline the computation, (2) assign to a variable first and use `len(variable)`, or (3) parse the data inline without `.len()`.
 - **Source**: S2.23 net.vl — `net_url_port` returned default port because `port_str.len()` was 0
 
-## P-LIVE-039: Adding fields to large cross-module structs causes ABI corruption
+## P-LIVE-039: Adding fields to large cross-module structs causes ABI corruption — VALIDATED
 
 - **Severity**: CRITICAL — Bus error / segfault in unrelated code
+- **Status**: VALIDATED — typed ABI struct codegen correct for 10-field structs (t414), velac1 limitation remains for self-hosting
 - **Symptom**: Adding `use_typed_abi: bool` to `CodegenCtx` struct (already 20+ fields) causes bus error during type checking of `impl Clone for Point` — a completely unrelated operation. The crash is in `strlen` with a garbage address, indicating i64/pointer type confusion.
 - **Root cause**: velac1's i64 ABI corrupts field offsets when large cross-module structs gain fields. The field index calculation in `__field_get_*`/`__field_set_*` is fragile — adding a field at the END shifts internal layout in ways that break existing field accesses when the struct crosses module boundaries.
 - **Workaround**: Use global LLVM IR variables instead of struct fields. Created `runtime/abi_flags.ll` with `@.abi_use_typed` global and accessor functions `abi_set_typed()`/`abi_is_typed()`. Small local structs (like CliOptions in main.vl) are safe for field additions.
@@ -495,14 +498,14 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-015 | string[i] → List.__index | ✅ **RESOLVED** — W1.4 (commit c265a2f, no code change needed) |
 | P-LIVE-016 | 5+ arg drops | ✅ **RESOLVED** — W3.1 (all APIs ≤4 args + typed ABI default, validated by t410/t411) |
 | P-LIVE-021 | List.len wrong ptr | ✅ **RESOLVED** — W1.8 (eef9799, workaround validated by t409) |
-| P-LIVE-022 | Map fields corrupted | Struct ABI |
-| P-LIVE-025 | TraitDecl multi-field | Struct ABI |
+| P-LIVE-022 | Map fields corrupted | VALIDATED — typed ABI codegen correct (t415) |
+| P-LIVE-025 | TraitDecl multi-field | VALIDATED — typed ABI codegen correct (t413) |
 | P-LIVE-027 | type_name + concat crash | RESOLVED (W1.6, 171ce45) |
 | P-LIVE-030 | string + = add i64 | ✅ **RESOLVED** — W1.1 (commit dbbad0d) |
 | P-LIVE-032 | .len() → List.len | ✅ **RESOLVED** — W1.2 (commit 501ecc8) |
 | P-LIVE-034 | open() mode_t | ✅ **RESOLVED** — mod_create_file() LLVM IR helper uses explicit i32; no raw open() in Vela source |
 | P-LIVE-038 | slice.len() → List.len | ✅ **RESOLVED** — W1.3 (commit 501ecc8) |
-| P-LIVE-039 | Large struct field add | Struct ABI (only enum ABI fixed) |
+| P-LIVE-039 | Large struct field add | VALIDATED — typed ABI codegen correct (t414) |
 | P-LIVE-040 | --hir --mir crash | Struct double-write — verified: 100% crash (was 75%) |
 
 **Compiler bugs** (not ABI-related, need independent fixes):
