@@ -1,0 +1,245 @@
+# Stage2 Self-Host Completion Roadmap
+
+> Created: 2026-03-18
+> Last updated: 2026-03-18
+> Base tag: stage2-s224 + W-series fixes (20dbe31)
+
+## Current State
+
+| Metric | Value |
+|--------|-------|
+| Source files | 151 .vl, 9 .ll runtime |
+| Source LOC | ~39K (.vl only) |
+| Test files | 114 (velac2/) |
+| Test count | 117 velac2_all pass |
+| Pitfalls total | 43 (P-LIVE-001–043) |
+| Pitfalls resolved | 27 |
+| Pitfalls validated | 4 |
+| Pitfalls open | 12 (incl. P-LIVE-041 flaky, P-LIVE-042/043 new) |
+| P-LINUX issues | 3 (002 critical, 001/003 resolved) |
+| Self-host | ✅ velac2 compiles itself (typed ABI default) |
+| Triple build | ❌ Not yet verified |
+
+### Bootstrap Chain
+
+```
+velac0 (Go) → velac1 → velac2_seed → velac2 → velac2_self
+                                       ↑ typed ABI default (00d1105)
+```
+
+---
+
+## Tier 1 — Bootstrap Critical Path
+
+These tasks are **required** for a production-ready self-hosted compiler.
+Must be done sequentially (each depends on the previous).
+
+### T.4: Triple Build Verification
+- [ ] Add `velac2_v3` Bazel target (velac2_self compiles itself again)
+- [ ] Verify `velac2_self == velac2_v3` (byte-identical fixed point)
+- [ ] Run on Docker Linux ARM64 (cross-platform verification)
+- [ ] Document any non-determinism sources and fix them
+- **Depends on**: T.3 ✅ (typed ABI self-host)
+- **Blocks**: T.7
+- **Risk**: MEDIUM — non-determinism from address-dependent hashing or timestamps
+
+### T.6: Seed Refresh
+- [ ] Freeze current typed-ABI `src/` into `seed/` snapshot
+- [ ] Verify velac1 (and velac0) can still compile the refreshed seed
+- [ ] Run full test suite with refreshed seed
+- [ ] Tag `stage2-seed-refresh`
+- **Depends on**: nothing (can run in parallel with T.4)
+- **Risk**: HIGH — seed changes affect entire bootstrap chain
+- **Note**: After refresh, velac2_seed will emit typed ABI IR, which may
+  change the binary layout of velac2 itself. Must re-verify self-host.
+
+### P-LIVE-042: Replace type_name Workarounds
+- [ ] Replace `type_name()` with `types_equal()` in checker/expr.vl (9 sites)
+  - [ ] Return statement type checking (lines 76-78)
+  - [ ] VarDecl type annotation (lines 138-140)
+  - [ ] ConstDecl type annotation (lines 170-171)
+  - [ ] Logical AND operands (lines 296, 300)
+  - [ ] Logical OR operands (lines 307, 311)
+  - [ ] Binary operator operands (lines 328-329)
+- [ ] Add regression tests for each replaced site
+- [ ] Verify 117/117 tests still pass
+- **Depends on**: W3.4 ✅ (types_equal fix)
+- **Risk**: MEDIUM — each site needs individual testing
+
+### P-LIVE-043: Wire Up Checker Functions
+- [ ] Wire `check_narrowing_conversion()` into VarDecl/ConstDecl/Return/Assign
+- [ ] Wire `check_secret_method_call()` into Call expression dispatch
+- [ ] Replace unused `compatible()` import with actual calls
+- [ ] Add tests for narrowing detection and Secret type validation
+- **Depends on**: P-LIVE-042 (types_equal must work first)
+- **Risk**: MEDIUM — may surface new type errors in existing code
+
+### T.8: Unblock Analysis Passes (B.3a-c)
+- [ ] Wire borrow analysis into MIR pipeline (now that typed ABI works)
+- [ ] Wire escape analysis into MIR pipeline
+- [ ] Wire lifetime analysis into MIR pipeline
+- [ ] Verify passes run without crashing on velac2 source files
+- [ ] Add integration tests
+- **Depends on**: T.6 (seed refresh gives stable typed ABI base)
+- **Blocks**: B.3a, B.3b, B.3c
+- **Risk**: HIGH — analysis passes touch every function in the compiler
+
+### B.4: Self-Host with HIR+MIR Enabled
+- [ ] Build velac2_self with `--hir --mir` flags active
+- [ ] Verify all analysis passes complete without crash
+- [ ] Run full test suite
+- [ ] Triple build verification with analysis passes
+- [ ] Tag `stage2-b4`
+- **Depends on**: T.8 (analysis passes wired up)
+- **Risk**: HIGH — full pipeline stress test
+
+### T.7: Production `vela` Binary
+- [ ] Create `//bootstrap/stage2:vela` Bazel target
+- [ ] Add version string (`vela --version`)
+- [ ] Add install script / packaging
+- [ ] Verify on macOS ARM64 and Linux ARM64
+- **Depends on**: T.4 (triple build proves binary stability)
+- **Risk**: LOW — packaging only
+
+---
+
+## Tier 2 — Feature Tracks (parallelizable)
+
+These are independent feature implementations. Can start after Tier 1
+is stable, or in parallel if resources allow. Each track has its own
+verification gate and git tag.
+
+### S2.21: JSON (std.json)
+- [ ] `s221-json-parse` — Streaming, arena-allocated JSON parser
+- [ ] `s221-json-emit` — Compact + pretty printing
+- [ ] `s221-json-serde` — Struct ↔ JSON via traits
+- [ ] `s221-test-json` — RFC 8259 conformance, roundtrip
+- [ ] `s221-verify` — Roundtrip matches Go reference implementation
+- [ ] `s221-tag` — Tag stage2-s221
+- **DECs**: DEC-052 (serialization)
+- **Model**: gpt-5.4 (straightforward)
+- **Reference**: Go encoding/json for optimization comparison
+
+### S2.22: Crypto (std.crypto)
+- [ ] `s222-sha256` — SHA-256 implementation
+- [ ] `s222-hmac` — HMAC-SHA-256
+- [ ] `s222-random` — CSPRNG (getrandom/arc4random wrapper)
+- [ ] `s222-test-crypto` — NIST test vectors, constant-time verify
+- [ ] `s222-verify` — Passes NIST test vectors
+- [ ] `s222-tag` — Tag stage2-s222
+- **DECs**: DEC-030 (Secret<T>), DEC-036 (hardening)
+- **Model**: claude-opus-4.6 (security-critical)
+- **Note**: Constant-time operations must be verified at IR level
+
+### S2.25: Security (FFI + Trust + Sandbox)
+- [ ] `s225-trust` — 4-level trust tier enforcement (DEC-025)
+- [ ] `s225-ffi-c` — C FFI binding generator (DEC-037)
+- [ ] `s225-sandbox` — Seccomp-BPF sandboxing (DEC-038)
+- [ ] `s225-process-iso` — Process-isolated FFI (DEC-039)
+- [ ] `s225-hardening` — Binary hardening: CFI, PIE, stack canaries (DEC-036)
+- [ ] `s225-test-ffi` — Trust enforcement tests, FFI call tests
+- [ ] `s225-verify` — FFI tests pass, trust violations caught
+- [ ] `s225-tag` — Tag stage2-s225
+- **Model**: claude-opus-4.6 (security-critical)
+
+### S2.26: Runtime + Embedded (multi-platform)
+- [ ] `s226-runtime-os` — OS runtime lifecycle (DEC-122)
+- [ ] `s226-runtime-bare` — Bare-metal startup, interrupt handlers
+- [ ] `s226-runtime-wasm` — WASM runtime profile
+- [ ] `s226-allocator` — Four-layer allocator architecture (DEC-049)
+- [ ] `s226-inline-asm` — Intel syntax inline assembly (DEC-045)
+- [ ] `s226-mmio` — MMIO, bitfield, register access (DEC-043)
+- [ ] `s226-mmu-less` — MMU-less memory safety (DEC-123)
+- [ ] `s226-test-runtime` — Per-platform smoke tests
+- [ ] `s226-verify` — Runtime tests pass all tier-1 targets
+- [ ] `s226-tag` — Tag stage2-s226
+- **Model**: claude-opus-4.6 (low-level, hardware-critical)
+
+### S2.27: Performance + Final Verification
+- [ ] `s227-self-compile` — velac2 compiles itself with full type checker
+- [ ] `s227-triple-build` — A→B, B→C; B==C verified
+- [ ] `s227-binary-size` — Binary size per target platform
+- [ ] `s227-perf-test` — Compilation speed benchmarks
+- [ ] `s227-verify` — Triple-build verified, all tests pass
+- [ ] `s227-tag` — Tag stage2-s227
+- **Note**: This is the final gate before stage2 is declared production-ready
+
+---
+
+## Tier 3 — Currently Blocked
+
+These tasks have unresolved dependencies. They will be unblocked as
+Tier 1/2 work progresses.
+
+| Task | Title | Blocked By | Unblock Path |
+|------|-------|-----------|-------------|
+| s213-trait-bound | Trait bounds | s213-trait-check | Fix checker trait introspection |
+| s214-secret | Secret<T> | s213-tag | Complete trait bounds first |
+| s214-test-secret | Secret tests | s214-secret | Implement Secret<T> |
+| s216-borrow | Borrow analysis | s216-mir-cfg | T.8 wires passes |
+| s216-dce | Dead code elimination | s216-mir-cfg | T.8 wires passes |
+| s216-escape | Escape analysis | s216-mir-cfg | T.8 wires passes |
+| s216-lifetime | Lifetime analysis | s216-borrow | After borrow analysis |
+| s219-mvs | MVS resolver | i64 ABI | Typed ABI default fixes this |
+| s219-mod-tidy | vela mod tidy | resolver | Needs import analysis |
+| s219-mod-vendor | vela mod vendor | network | Needs net + fs integration |
+| s28-multi-file | Multi-file input | Bazel inject | Single-file CLI sufficient |
+| b3-borrow-activate | Activate borrow check | T.8 | Wire into MIR pipeline |
+| b3-escape-activate | Activate escape analysis | T.8 | Wire into MIR pipeline |
+| b3-lifetime-activate | Activate lifetime analysis | T.8 | Wire into MIR pipeline |
+
+---
+
+## Open Pitfalls (Still Affecting Compiler)
+
+| Pitfall | Severity | Description | Fix Path |
+|---------|----------|-------------|----------|
+| P-LIVE-041 | LOW | Flaky parallel builds (segfault in CFG) | Cannot fix without self-host; document-only |
+| P-LIVE-042 | MEDIUM | 9 type_name workarounds in checker | Tier 1 task above |
+| P-LIVE-043 | MEDIUM | 3 unwired checker functions | Tier 1 task above |
+| P-LINUX-002 | CRITICAL | Nested enum ashr sign-extends on Linux ARM64 | Typed ABI eliminates shift/or encoding |
+
+### Resolved This Sprint (W-series)
+
+| Pitfall | Fix | Commit |
+|---------|-----|--------|
+| P-LIVE-011 | Module constants | c3df5f8 |
+| P-LIVE-013 | Struct field types | edc529c |
+| P-LIVE-015 | string[i] indexing | c265a2f |
+| P-LIVE-016 | 5+ arg drops | 6ae4f12 |
+| P-LIVE-019 | Enum payload heuristic | eef9799 |
+| P-LIVE-020 | Cross-module constants | 4abe8df |
+| P-LIVE-021 | List.len wrong ptr | eef9799 |
+| P-LIVE-023 | types_equal crashes | c13f456 |
+| P-LIVE-027 | type_name + concat | 171ce45 |
+| P-LIVE-030 | string + = add i64 | dbbad0d |
+| P-LIVE-031 | No escape sequences | 2c50454 |
+| P-LIVE-032 | .len() → List.len | 501ecc8 |
+| P-LIVE-033 | No hex literals | dbbad0d |
+| P-LIVE-034 | open() mode_t | 6ae4f12 |
+| P-LIVE-036 | { triggers interp | c265a2f |
+| P-LIVE-038 | slice.len() → List.len | 501ecc8 |
+| P-LIVE-040 | --hir --mir crash | b6ecfeb |
+
+---
+
+## Recommended Execution Order
+
+```
+Phase 1 (bootstrap hardening):
+  T.4 ─────────────────────────────→ T.7
+  T.6 ──→ P-LIVE-042 → P-LIVE-043 → T.8 → B.4
+
+Phase 2 (feature tracks, parallel):
+  S2.21 (JSON)     ───→ tag
+  S2.22 (Crypto)   ───→ tag
+  S2.25 (Security) ───→ tag
+  S2.26 (Runtime)  ───→ tag
+
+Phase 3 (final gate):
+  S2.27 (Perf + triple build) → PRODUCTION READY
+```
+
+**T.4 and T.6 can run in parallel** — they're independent.
+After both complete, P-LIVE-042/043 → T.8 → B.4 is the critical chain.
+T.7 only needs T.4. Feature tracks (S2.21–S2.26) can start any time.
