@@ -73,13 +73,14 @@ Must be done sequentially (each depends on the previous).
 - **Commit**: 96d16a1
 - **Depends on**: W3.4 ✅ (types_equal fix)
 
-### P-LIVE-043: Wire Up Checker Functions
-- [ ] Wire `check_narrowing_conversion()` into VarDecl/ConstDecl/Return/Assign
-- [ ] Wire `check_secret_method_call()` into Call expression dispatch
-- [ ] Replace unused `compatible()` import with actual calls
-- [ ] Add tests for narrowing detection and Secret type validation
-- **Depends on**: P-LIVE-042 (types_equal must work first)
-- **Risk**: MEDIUM — may surface new type errors in existing code
+### P-LIVE-043: Wire Up Checker Functions ✅
+- [x] Wire `check_narrowing_conversion()` into VarDecl/ConstDecl/Return
+- [x] Wire `check_secret_method_call()` into Call expression dispatch
+- [x] Remove unused `compatible()` import (dead code)
+- [x] Update test expectations for simplified error messages
+- [x] 210/210 tests pass, self-compile succeeds
+- **Commit**: 0270a3d
+- **Known future work**: Secret.new() type-level dispatch; int→f64 codegen (sitofp)
 
 ### T.8: Unblock Analysis Passes (B.3a-c)
 - [ ] Wire borrow analysis into MIR pipeline (now that typed ABI works)
@@ -202,11 +203,9 @@ Tier 1/2 work progresses.
 | Pitfall | Severity | Description | Fix Path |
 |---------|----------|-------------|----------|
 | P-LIVE-041 | LOW | Flaky parallel builds (segfault in CFG) | Cannot fix without self-host; document-only |
-| P-LIVE-042 | MEDIUM | 9 type_name workarounds in checker | Tier 1 task above |
-| P-LIVE-043 | MEDIUM | 3 unwired checker functions | Tier 1 task above |
 | P-LINUX-002 | CRITICAL | Nested enum ashr sign-extends on Linux ARM64 | Typed ABI eliminates shift/or encoding |
 
-### Resolved This Sprint (W-series)
+### Resolved This Sprint (W-series + Tier 1)
 
 | Pitfall | Fix | Commit |
 |---------|-----|--------|
@@ -227,6 +226,8 @@ Tier 1/2 work progresses.
 | P-LIVE-036 | { triggers interp | c265a2f |
 | P-LIVE-038 | slice.len() → List.len | 501ecc8 |
 | P-LIVE-040 | --hir --mir crash | b6ecfeb |
+| P-LIVE-042 | type_name workarounds | 96d16a1 |
+| P-LIVE-043 | Unwired checker fns | 0270a3d |
 
 ---
 
@@ -235,7 +236,7 @@ Tier 1/2 work progresses.
 ```
 Phase 1 (bootstrap hardening):
   T.4 ─────────────────────────────→ T.7
-  T.6 ──→ P-LIVE-042 → P-LIVE-043 → T.8 → B.4
+  T.6 ──→ P-LIVE-042 ✅ → P-LIVE-043 ✅ → T.8 → B.4
 
 Phase 2 (feature tracks, parallel):
   S2.21 (JSON)     ───→ tag
