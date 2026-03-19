@@ -3,6 +3,8 @@
 # vela_repro_test: compiles a .vl file twice with the same compiler and
 # verifies the outputs are byte-identical. Validates deterministic codegen.
 
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT")
+
 def _vela_repro_test_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
@@ -13,12 +15,13 @@ def _vela_repro_test_impl(ctx):
     ll_b = ctx.actions.declare_file(basename + "_b.ll")
 
     for (label, out) in [("a", ll_a), ("b", ll_b)]:
+        cmd = "{compiler} {src} > {out}".format(
+            compiler = compiler.path,
+            src = src.path,
+            out = out.path,
+        )
         ctx.actions.run_shell(
-            command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
-                compiler = compiler.path,
-                src = src.path,
-                out = out.path,
-            ),
+            command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd,
             inputs = [src, compiler],
             outputs = [out],
             mnemonic = "VelaReproCompile" + label.upper(),
@@ -32,13 +35,14 @@ def _vela_repro_test_impl(ctx):
     triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
 
     for (label, ll_in, obj_out) in [("a", ll_a, obj_a), ("b", ll_b, obj_b)]:
+        llc_cmd = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+            llc = llvm.llc,
+            triple = triple_flag,
+            out = obj_out.path,
+            input = ll_in.path,
+        )
         ctx.actions.run_shell(
-            command = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
-                llc = llvm.llc,
-                triple = triple_flag,
-                out = obj_out.path,
-                input = ll_in.path,
-            ),
+            command = LLC_TIMEOUT + llc_cmd,
             inputs = [ll_in],
             outputs = [obj_out],
             mnemonic = "VelaReproLlc" + label.upper(),
@@ -130,12 +134,13 @@ def _vela_fixedpoint_test_impl(ctx):
     ll_b = ctx.actions.declare_file(basename + "_b.ll")
 
     for (label, compiler, out) in [("a", compiler_a, ll_a), ("b", compiler_b, ll_b)]:
+        cmd = "{compiler} {src} > {out}".format(
+            compiler = compiler.path,
+            src = src.path,
+            out = out.path,
+        )
         ctx.actions.run_shell(
-            command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
-                compiler = compiler.path,
-                src = src.path,
-                out = out.path,
-            ),
+            command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd,
             inputs = [src, compiler],
             outputs = [out],
             mnemonic = "VelaFixedpoint" + label.upper(),

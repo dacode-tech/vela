@@ -12,6 +12,8 @@
 # 3. Compiler attribute is a proper dependency (Bazel tracks it)
 # 4. The full compile → llc → link chain works end-to-end
 
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT")
+
 def _vela_toolchain_test_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
@@ -19,12 +21,13 @@ def _vela_toolchain_test_impl(ctx):
 
     # Step 1: Compile .vl → .ll via velac
     ll_out = ctx.actions.declare_file(ctx.attr.name + ".ll")
+    compile_cmd = "{compiler} {src} > {out}".format(
+        compiler = compiler.path,
+        src = src.path,
+        out = ll_out.path,
+    )
     ctx.actions.run_shell(
-        command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
-            compiler = compiler.path,
-            src = src.path,
-            out = ll_out.path,
-        ),
+        command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + compile_cmd,
         inputs = [src, compiler],
         outputs = [ll_out],
         mnemonic = "ToolchainTestCompile",
@@ -34,13 +37,14 @@ def _vela_toolchain_test_impl(ctx):
     # Step 2: Compile .ll → .o via llc (tests toolchain LLC path)
     obj_out = ctx.actions.declare_file(ctx.attr.name + ".o")
     triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
+    llc_cmd = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+        llc = llvm.llc,
+        triple = triple_flag,
+        out = obj_out.path,
+        input = ll_out.path,
+    )
     ctx.actions.run_shell(
-        command = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
-            llc = llvm.llc,
-            triple = triple_flag,
-            out = obj_out.path,
-            input = ll_out.path,
-        ),
+        command = LLC_TIMEOUT + llc_cmd,
         inputs = [ll_out],
         outputs = [obj_out],
         mnemonic = "ToolchainTestLlc",

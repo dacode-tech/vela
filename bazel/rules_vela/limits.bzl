@@ -4,6 +4,11 @@
 # memory. Uses `ulimit -v` to set RLIMIT_AS (virtual address space limit).
 # Exceeding the limit causes mmap/brk to return ENOMEM.
 #
+# Also provides compilation timeouts via the `timeout` command to detect
+# stuck processes (e.g., infinite loops in codegen). The timeout command
+# is resolved at shell time: prefers `timeout` (Linux, macOS 15+), falls
+# back to `gtimeout` (Homebrew coreutils), or skips if neither is found.
+#
 # Platform notes:
 #   Linux: ulimit -v is enforced reliably.
 #   macOS: ulimit -v may be a no-op on recent versions (silently ignored).
@@ -21,6 +26,12 @@ _COMPILE_LIMIT_KB = 8 * 1024 * 1024   # 8 GB for compiler actions
 _TEST_LIMIT_KB = 4 * 1024 * 1024      # 4 GB for test binaries
 _LINK_LIMIT_KB = 12 * 1024 * 1024     # 12 GB for linker (LLVM libs are large)
 
+# Default timeouts in seconds
+_COMPILE_TIMEOUT_SECS = 120    # 2 min per file (velac2 compiles ~170 files in 15s total)
+_LLC_TIMEOUT_SECS = 60         # 1 min for LLVM IR → object
+_LINK_TIMEOUT_SECS = 120       # 2 min for linking
+_TEST_TIMEOUT_SECS = 60        # 1 min for test binary execution
+
 def memlimit_prefix(limit_kb):
     """Returns a shell prefix that sets virtual memory limit before a command.
 
@@ -37,9 +48,67 @@ def memlimit_prefix(limit_kb):
     """
     return "[ \"${{VELA_ULIMIT_VMEM:-}}\" = 0 ] || {{ ulimit -v {limit} 2>/dev/null || true; }}; ".format(limit = limit_kb)
 
+def timeout_prefix(seconds):
+    """Returns a shell prefix that resolves and invokes a timeout command.
+
+    Resolves the timeout command at shell time for portability:
+    - Linux: uses `timeout` (coreutils, always available)
+    - macOS 15+: uses `timeout` (built-in)
+    - macOS <15: uses `gtimeout` (Homebrew coreutils)
+    - Fallback: runs without timeout if neither is found
+
+    Skipped entirely when VELA_NO_TIMEOUT=1 (e.g., for debugging).
+
+    The prefix both resolves `_VELA_TMOUT` AND prepends `$_VELA_TMOUT`
+    to the next command. Use `timeout_resolve(seconds)` if you need
+    only the resolution part (e.g., before an `||` chain).
+
+    Args:
+        seconds: Maximum time in seconds before the process is killed.
+
+    Returns:
+        A string to prepend to shell commands.
+    """
+    return timeout_resolve(seconds) + "$_VELA_TMOUT "
+
+def timeout_resolve(seconds):
+    """Returns a shell snippet that resolves `_VELA_TMOUT` without invoking it.
+
+    After this snippet executes, `$_VELA_TMOUT` is set to either
+    `timeout N` / `gtimeout N` or empty string (no timeout available).
+
+    Use this before `||` chains, retry loops, or test scripts where
+    `$_VELA_TMOUT` will be referenced multiple times. Then use bare
+    `$_VELA_TMOUT command args` at each invocation point.
+
+    Args:
+        seconds: Maximum time in seconds before the process is killed.
+
+    Returns:
+        A shell snippet ending with `; ` that sets `_VELA_TMOUT`.
+    """
+    template = (
+        "if [ \"${{VELA_NO_TIMEOUT:-}}\" != 1 ]; then " +
+        "_VELA_TMOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo \"\"); " +
+        "else _VELA_TMOUT=\"\"; fi; " +
+        "if [ -n \"$_VELA_TMOUT\" ]; then _VELA_TMOUT=\"$_VELA_TMOUT {secs}\"; fi; "
+    )
+    return template.format(secs = seconds)
+
 # Pre-built prefixes for common use cases
 COMPILE_MEMLIMIT = memlimit_prefix(_COMPILE_LIMIT_KB)
 TEST_MEMLIMIT = memlimit_prefix(_TEST_LIMIT_KB)
 LINK_MEMLIMIT = memlimit_prefix(_LINK_LIMIT_KB)
 
+# Timeout prefixes: resolve + invoke (for single-command use)
+COMPILE_TIMEOUT = timeout_prefix(_COMPILE_TIMEOUT_SECS)
+LLC_TIMEOUT = timeout_prefix(_LLC_TIMEOUT_SECS)
+LINK_TIMEOUT = timeout_prefix(_LINK_TIMEOUT_SECS)
+TEST_TIMEOUT = timeout_prefix(_TEST_TIMEOUT_SECS)
 
+# Timeout resolvers: resolve only (for || chains, retry loops, test scripts)
+# After this snippet, use bare `$_VELA_TMOUT command args` at each call site.
+COMPILE_TIMEOUT_RESOLVE = timeout_resolve(_COMPILE_TIMEOUT_SECS)
+LLC_TIMEOUT_RESOLVE = timeout_resolve(_LLC_TIMEOUT_SECS)
+LINK_TIMEOUT_RESOLVE = timeout_resolve(_LINK_TIMEOUT_SECS)
+TEST_TIMEOUT_RESOLVE = timeout_resolve(_TEST_TIMEOUT_SECS)

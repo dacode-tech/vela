@@ -6,7 +6,7 @@
 # inputs. This is a known hermeticity limitation when using system LLVM.
 # A fully hermetic LLVM toolchain (with File targets) is deferred to D6.
 
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "TEST_MEMLIMIT")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
 
 def _vela_test_impl(ctx):
     src = ctx.file.src
@@ -19,13 +19,14 @@ def _vela_test_impl(ctx):
     # Step 1: .vl → .ll (memory-limited to prevent runaway compiler)
     ll_out = ctx.actions.declare_file(basename + ".ll")
     extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
+    compile_cmd = "{compiler} {flags} {src} > {out}".format(
+        compiler = compiler.path,
+        flags = extra_flags,
+        src = src.path,
+        out = ll_out.path,
+    )
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + "{compiler} {flags} {src} > {out} 2>/dev/null || {compiler} {flags} {src} > {out}".format(
-            compiler = compiler.path,
-            flags = extra_flags,
-            src = src.path,
-            out = ll_out.path,
-        ),
+        command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + compile_cmd,
         inputs = [src, compiler],
         outputs = [ll_out],
         mnemonic = "VelaTestCompile",
@@ -35,13 +36,14 @@ def _vela_test_impl(ctx):
     # Step 2: .ll → .o (memory-limited, with host triple override)
     obj_out = ctx.actions.declare_file(basename + ".o")
     triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
+    llc_cmd = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+        llc = llvm.llc,
+        triple = triple_flag,
+        out = obj_out.path,
+        input = ll_out.path,
+    )
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
-            llc = llvm.llc,
-            triple = triple_flag,
-            out = obj_out.path,
-            input = ll_out.path,
-        ),
+        command = COMPILE_MEMLIMIT + LLC_TIMEOUT + llc_cmd,
         inputs = [ll_out],
         outputs = [obj_out],
         mnemonic = "VelaTestLlc",
@@ -61,7 +63,7 @@ def _vela_test_impl(ctx):
     link_cmd_parts.append("-Wl,-undefined,dynamic_lookup")
 
     ctx.actions.run_shell(
-        command = " ".join(link_cmd_parts),
+        command = LINK_TIMEOUT + " ".join(link_cmd_parts),
         inputs = [obj_out] + runtime_objs,
         outputs = [exe_out],
         # NOTE: Needed for system linker access (same as vela_ll_binary).
@@ -85,6 +87,9 @@ EXE="{exe}"
 # Memory limit: prevent compiled test binary from consuming all system RAM.
 {test_memlimit}
 
+# Resolve timeout command (portable: Linux `timeout`, macOS `gtimeout`)
+{test_timeout_resolve}
+
 # Extract expected output from EXPECT comments
 EXPECTED=$(grep '// EXPECT:' "$SRC" | sed 's/.*EXPECT: //' || true)
 
@@ -92,9 +97,14 @@ EXPECTED=$(grep '// EXPECT:' "$SRC" | sed 's/.*EXPECT: //' || true)
 if echo "$EXPECTED" | grep -q '^exit:'; then
     EXPECTED_EXIT=$(echo "$EXPECTED" | sed 's/exit://')
     set +e
-    "$EXE" >/dev/null 2>&1
+    $_VELA_TMOUT "$EXE" >/dev/null 2>&1
     ACTUAL_EXIT=$?
     set -e
+    # Exit 124 = timeout killed the process (stuck test)
+    if [ "$ACTUAL_EXIT" -eq 124 ]; then
+        echo "FAIL: {name} (timed out — possible infinite loop)"
+        exit 1
+    fi
     if [ "$ACTUAL_EXIT" = "$EXPECTED_EXIT" ]; then
         echo "PASS: {name}"
         exit 0
@@ -105,7 +115,14 @@ if echo "$EXPECTED" | grep -q '^exit:'; then
         exit 1
     fi
 else
-    ACTUAL=$("$EXE" 2>&1 || true)
+    set +e
+    ACTUAL=$($_VELA_TMOUT "$EXE" 2>&1)
+    ACTUAL_EXIT=$?
+    set -e
+    if [ "$ACTUAL_EXIT" -eq 124 ]; then
+        echo "FAIL: {name} (timed out — possible infinite loop)"
+        exit 1
+    fi
     if [ "$EXPECTED" = "$ACTUAL" ]; then
         echo "PASS: {name}"
         exit 0
@@ -123,6 +140,7 @@ fi
             exe = exe_out.short_path,
             name = ctx.attr.name,
             test_memlimit = TEST_MEMLIMIT,
+            test_timeout_resolve = TEST_TIMEOUT_RESOLVE,
         ),
         is_executable = True,
     )

@@ -15,7 +15,7 @@
 # - Seed IR: handled by Bazel action cache (no custom rule needed)
 
 load("//bazel/toolchains/llvm:defs.bzl", "LlvmToolchainInfo", "get_llvm_toolchain")
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "LINK_MEMLIMIT")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LINK_MEMLIMIT", "LINK_TIMEOUT", "LLC_TIMEOUT")
 
 # ============================================================
 # Provider: outputs from a Vela compilation
@@ -42,17 +42,21 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
         fb_ft_flag = ft_flag
 
     if max_retries <= 1 and not fallback_path:
-        # Simple case: single attempt, no fallback (same as before)
-        return COMPILE_MEMLIMIT + "{compiler}{ft} {src} > {out} 2>/dev/null || {compiler}{ft} {src} > {out}".format(
+        # Simple case: single attempt, no fallback
+        # Resolve timeout once, then use in both try and retry branches
+        cmd = "{compiler}{ft} {src} > {out}".format(
             compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
         )
+        return COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd
 
     # Retry loop with optional fallback compiler
+    # Resolve timeout command once at the top (resolver only, no trailing $cmd)
     parts = [
-        COMPILE_MEMLIMIT[:-1],  # 4GB memory limit for compiler (trim trailing space)
+        COMPILE_MEMLIMIT[:-1],          # memory limit (trim trailing space)
+        COMPILE_TIMEOUT_RESOLVE[:-1],   # resolve _VELA_TMOUT (trim trailing space)
         "RETRIES=0; MAX={max}; OK=0;".format(max = max_retries),
         "while [ $RETRIES -lt $MAX ]; do",
-        "  if {compiler}{ft} {src} > {out} 2>/dev/null; then".format(
+        "  if $_VELA_TMOUT {compiler}{ft} {src} > {out} 2>/dev/null; then".format(
             compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
         ),
         "    if [ -s {out} ] && grep -q '^define ' {out} 2>/dev/null; then OK=1; break; fi;".format(out = out_path),
@@ -63,7 +67,7 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
     if fallback_path:
         parts.extend([
             'if [ $OK -eq 0 ]; then',
-            '  {fb}{ft} {src} > {out} 2>/dev/null || {fb}{ft} {src} > {out};'.format(
+            '  $_VELA_TMOUT {fb}{ft} {src} > {out} 2>/dev/null || $_VELA_TMOUT {fb}{ft} {src} > {out};'.format(
                 fb = fallback_path, ft = fb_ft_flag, src = src_path, out = out_path,
             ),
             "fi",
@@ -71,7 +75,7 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
     else:
         parts.extend([
             'if [ $OK -eq 0 ]; then',
-            '  {compiler}{ft} {src} > {out};'.format(
+            '  $_VELA_TMOUT {compiler}{ft} {src} > {out};'.format(
                 compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
             ),
             "fi",
@@ -270,7 +274,7 @@ def _llc_object_impl(ctx):
     args.extend(["-o", obj_out.path, src.path])
 
     ctx.actions.run_shell(
-        command = "{llc} {args}".format(
+        command = LLC_TIMEOUT + "{llc} {args}".format(
             llc = llvm.llc,
             args = " ".join(args),
         ),
@@ -373,7 +377,7 @@ def _vela_ll_binary_impl(ctx):
         obj = ctx.actions.declare_file(obj_prefix + "/" + safe_name)
 
         ctx.actions.run_shell(
-            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+            command = COMPILE_MEMLIMIT + LLC_TIMEOUT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
                 llc = llvm.llc,
                 triple = triple_flag,
                 out = obj.path,
@@ -412,7 +416,7 @@ def _vela_ll_binary_impl(ctx):
         )
 
     ctx.actions.run_shell(
-        command = LINK_MEMLIMIT + link_cmd,
+        command = LINK_MEMLIMIT + LINK_TIMEOUT + link_cmd,
         inputs = obj_files,
         outputs = [output],
         # NOTE: use_default_shell_env required because Homebrew clang needs
@@ -475,7 +479,7 @@ def _vela_archive_impl(ctx):
         safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
         obj = ctx.actions.declare_file(ctx.attr.name + "_obj/" + safe_name)
         ctx.actions.run_shell(
-            command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+            command = COMPILE_MEMLIMIT + LLC_TIMEOUT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
                 llc = llvm.llc,
                 triple = triple_flag,
                 out = obj.path,

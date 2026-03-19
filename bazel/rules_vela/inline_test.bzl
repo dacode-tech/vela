@@ -4,7 +4,7 @@
 # test harness code for all `test "..." { }` blocks. Links with the
 # test_assert runtime and runs the resulting binary.
 
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "TEST_MEMLIMIT")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
 
 def _vela_inline_test_impl(ctx):
     src = ctx.file.src
@@ -23,11 +23,7 @@ def _vela_inline_test_impl(ctx):
     fallback_cmd = " ".join(["'" + a.replace("'", "'\\''") + "'" for a in fallback_args])
     quoted_out = "'" + ll_out.path.replace("'", "'\\''") + "'"
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + "{cmd} 2>/dev/null || {fallback} > {out}".format(
-            cmd = compile_cmd,
-            fallback = fallback_cmd,
-            out = quoted_out,
-        ),
+        command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + fallback_cmd + " > " + quoted_out,
         inputs = [src, compiler],
         outputs = [ll_out],
         mnemonic = "VelaInlineTestCompile",
@@ -37,13 +33,14 @@ def _vela_inline_test_impl(ctx):
     # Step 2: .ll → .o (memory-limited)
     obj_out = ctx.actions.declare_file(basename + ".o")
     triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
+    llc_cmd = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+        llc = llvm.llc,
+        triple = triple_flag,
+        out = obj_out.path,
+        input = ll_out.path,
+    )
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
-            llc = llvm.llc,
-            triple = triple_flag,
-            out = obj_out.path,
-            input = ll_out.path,
-        ),
+        command = COMPILE_MEMLIMIT + LLC_TIMEOUT + llc_cmd,
         inputs = [ll_out],
         outputs = [obj_out],
         mnemonic = "VelaInlineTestLlc",
@@ -62,7 +59,7 @@ def _vela_inline_test_impl(ctx):
     link_cmd_parts.append("-Wl,-undefined,dynamic_lookup")
 
     ctx.actions.run_shell(
-        command = " ".join(link_cmd_parts),
+        command = LINK_TIMEOUT + " ".join(link_cmd_parts),
         inputs = [obj_out] + runtime_objs,
         outputs = [exe_out],
         use_default_shell_env = True,
@@ -84,13 +81,21 @@ EXPECT_FAIL="{expect_fail}"
 # Memory limit: prevent compiled test binary from consuming all system RAM.
 {test_memlimit}
 
+# Resolve timeout command (portable: Linux `timeout`, macOS `gtimeout`)
+{test_timeout_resolve}
+
 echo "=== Running inline tests: {name} ==="
 set +e
-OUTPUT=$("$EXE" 2>&1)
+OUTPUT=$($_VELA_TMOUT "$EXE" 2>&1)
 EXIT=$?
 set -e
 
 echo "$OUTPUT"
+
+if [ "$EXIT" -eq 124 ]; then
+    echo "=== FAIL: {name} (TIMED OUT — possible infinite loop) ==="
+    exit 1
+fi
 
 if [ "$EXPECT_FAIL" = "true" ]; then
     # We expect the test binary to fail (non-zero exit)
@@ -115,6 +120,7 @@ fi
             name = ctx.attr.name,
             expect_fail = "true" if ctx.attr.expect_fail else "false",
             test_memlimit = TEST_MEMLIMIT,
+            test_timeout_resolve = TEST_TIMEOUT_RESOLVE,
         ),
         is_executable = True,
     )

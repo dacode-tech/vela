@@ -7,6 +7,8 @@
 # - Health probe: pre-build validation of stage1 compiler
 # - Func types: cross-module return type resolution for velac0
 
+load("//bazel/rules_vela:limits.bzl", "COMPILE_TIMEOUT")
+
 # ============================================================
 # vela_health_probe: validate compiler produces valid LLVM IR
 # ============================================================
@@ -17,7 +19,7 @@ def _vela_health_probe_impl(ctx):
 
     probe_ll = ctx.actions.declare_file(ctx.attr.name + "_probe.ll")
     ctx.actions.run_shell(
-        command = "{compiler} {src} > {out} 2>/dev/null || true".format(
+        command = COMPILE_TIMEOUT + "{compiler} {src} > {out} 2>/dev/null; _RC=$?; [ $_RC -eq 124 ] && {{ echo 'TIMEOUT: compiler hung' >&2; exit 124; }}; true".format(
             compiler = compiler.path,
             src = src.path,
             out = probe_ll.path,
@@ -152,7 +154,7 @@ def _vela_bootstrap_chain_impl(ctx):
         name = compiler.basename
         probe_ll = ctx.actions.declare_file(ctx.attr.name + "_" + name + ".ll")
         ctx.actions.run_shell(
-            command = "{compiler} {src} > {out} 2>/dev/null || true".format(
+            command = COMPILE_TIMEOUT + "{compiler} {src} > {out} 2>/dev/null; _RC=$?; [ $_RC -eq 124 ] && {{ echo 'TIMEOUT: compiler hung' >&2; exit 124; }}; true".format(
                 compiler = compiler.path,
                 src = src.path,
                 out = probe_ll.path,

@@ -3,6 +3,8 @@
 # Compiles a .vl file and checks that specified patterns appear in the
 # generated LLVM IR. Used for verifying debug info, metadata, etc.
 
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT")
+
 def _vela_ir_test_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
@@ -14,14 +16,15 @@ def _vela_ir_test_impl(ctx):
     ir_file = ctx.actions.declare_file(basename + ".ll")
     err_file = ctx.actions.declare_file(basename + ".err")
     extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
+    compile_cmd = "{compiler} {flags} {src} > {out} 2>{err}".format(
+        compiler = compiler.path,
+        flags = extra_flags,
+        src = src.path,
+        out = ir_file.path,
+        err = err_file.path,
+    )
     ctx.actions.run_shell(
-        command = "{compiler} {flags} {src} > {out} 2>{err}".format(
-            compiler = compiler.path,
-            flags = extra_flags,
-            src = src.path,
-            out = ir_file.path,
-            err = err_file.path,
-        ),
+        command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT + compile_cmd,
         inputs = [src, compiler],
         outputs = [ir_file, err_file],
         mnemonic = "VelaIRGen",
