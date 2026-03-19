@@ -6,7 +6,7 @@ use ast {
 }
 use types {
     Type, RefTypeInfo,
-    type_name,
+    type_name, types_equal,
 }
 use checker { Checker, Scope, Symbol }
 use type_helpers { mk_void, mk_error, mk_i64, mk_f64, mk_bool, mk_string }
@@ -73,14 +73,13 @@ impl Checker {
                     Option.Some(v) => {
                         const vt = self.check_expr(&v)
                         const ret_copy = self.ret_type
-                        // Use name-based comparison (types_equal crashes on struct list fields in velac1)
-                        const rn = type_name(&ret_copy)
-                        const vn = type_name(&vt)
-                        if rn != vn {
-                            // void return type is compatible with anything
-                            if rn != "void" {
-                                if vn != "void" {
+                        const void_t = mk_void()
+                        if not types_equal(&ret_copy, &vt) {
+                            if not types_equal(&ret_copy, &void_t) {
+                                if not types_equal(&vt, &void_t) {
                                     // DEC-033: detect implicit narrowing
+                                    const vn = type_name(&vt)
+                                    const rn = type_name(&ret_copy)
                                     const fr = self.int_rank(vn)
                                     const tr = self.int_rank(rn)
                                     if fr > 0 and tr > 0 and fr >= tr {
@@ -135,12 +134,10 @@ impl Checker {
                         const val_type = self.check_expr(&val)
                         match vd.type_expr {
                             Option.Some(_) => {
-                                // Name-based comparison (types_equal crashes on list fields)
-                                const dn = type_name(&decl_type)
-                                const vn = type_name(&val_type)
-                                if dn != vn {
-                                    if dn != "void" {
-                                        if vn != "void" {
+                                if not types_equal(&decl_type, &val_type) {
+                                    const void_t = mk_void()
+                                    if not types_equal(&decl_type, &void_t) {
+                                        if not types_equal(&val_type, &void_t) {
                                             self.error(vd.pos, "type mismatch in var")
                                         }
                                     }
@@ -167,11 +164,10 @@ impl Checker {
                 const val_type = self.check_expr(&cd.value)
                 match cd.type_expr {
                     Option.Some(_) => {
-                        const dn = type_name(&decl_type)
-                        const vn = type_name(&val_type)
-                        if dn != vn {
-                            if dn != "void" {
-                                if vn != "void" {
+                        if not types_equal(&decl_type, &val_type) {
+                            const void_t = mk_void()
+                            if not types_equal(&decl_type, &void_t) {
+                                if not types_equal(&val_type, &void_t) {
                                     self.error(cd.pos, "type mismatch in const")
                                 }
                             }
@@ -206,9 +202,10 @@ impl Checker {
                 match fs.cond {
                     Option.Some(cond) => {
                         const cond_type = self.check_expr(&cond)
-                        const ctn = type_name(&cond_type)
-                        if ctn != "bool" {
-                            if ctn != "void" {
+                        const bool_t = mk_bool()
+                        const void_t = mk_void()
+                        if not types_equal(&cond_type, &bool_t) {
+                            if not types_equal(&cond_type, &void_t) {
                                 self.error(fs.pos, "for condition must be bool")
                             }
                         }
@@ -293,23 +290,21 @@ impl Checker {
 
                 match b.op {
                     TokenKind.KwAnd => {
-                        const ltn = type_name(&lt)
-                        if ltn != "bool" {
+                        const bool_t = mk_bool()
+                        if not types_equal(&lt, &bool_t) {
                             self.error(b.op_pos, "left operand must be bool")
                         }
-                        const rtn = type_name(&rt)
-                        if rtn != "bool" {
+                        if not types_equal(&rt, &bool_t) {
                             self.error(b.op_pos, "right operand must be bool")
                         }
                         return mk_bool()
                     }
                     TokenKind.KwOr => {
-                        const ltn = type_name(&lt)
-                        if ltn != "bool" {
+                        const bool_t = mk_bool()
+                        if not types_equal(&lt, &bool_t) {
                             self.error(b.op_pos, "left operand must be bool")
                         }
-                        const rtn = type_name(&rt)
-                        if rtn != "bool" {
+                        if not types_equal(&rt, &bool_t) {
                             self.error(b.op_pos, "right operand must be bool")
                         }
                         return mk_bool()
@@ -324,12 +319,10 @@ impl Checker {
                         self.check_overflow(&b, &lt, &rt)
                     }
                 }
-                // Name-based operand type check (compatible crashes on struct types)
-                const ltn = type_name(&lt)
-                const rtn = type_name(&rt)
-                if ltn != rtn {
-                    if ltn != "void" {
-                        if rtn != "void" {
+                if not types_equal(&lt, &rt) {
+                    const void_t = mk_void()
+                    if not types_equal(&lt, &void_t) {
+                        if not types_equal(&rt, &void_t) {
                             self.error(b.op_pos, "type mismatch in binary op")
                         }
                     }
@@ -340,9 +333,10 @@ impl Checker {
                 const xt = self.check_expr(&u.x)
                 match u.op {
                     TokenKind.KwNot => {
-                        const xtn = type_name(&xt)
-                        if xtn != "bool" {
-                            if xtn != "void" {
+                        const bool_t = mk_bool()
+                        const void_t = mk_void()
+                        if not types_equal(&xt, &bool_t) {
+                            if not types_equal(&xt, &void_t) {
                                 self.error(u.op_pos, "operand must be bool")
                             }
                         }
@@ -438,9 +432,10 @@ impl Checker {
             }
             Expr.If(ie) => {
                 const cond_type = self.check_expr(&ie.cond)
-                const ctn = type_name(&cond_type)
-                if ctn != "bool" {
-                    if ctn != "void" {
+                const bool_t = mk_bool()
+                const void_t = mk_void()
+                if not types_equal(&cond_type, &bool_t) {
+                    if not types_equal(&cond_type, &void_t) {
                         self.error(ie.pos, "if condition must be bool")
                     }
                 }
