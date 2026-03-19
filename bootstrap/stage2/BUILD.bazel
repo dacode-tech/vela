@@ -299,6 +299,7 @@ vela_library(
     ) + ["src/main.vl"],
     compiler = ":velac2",
     tags = ["manual"],
+    visibility = ["//bootstrap/tests:__pkg__"],
 )
 
 vela_inject_declarations(
@@ -324,6 +325,43 @@ vela_archive(
 vela_ll_binary(
     name = "velac2_self",
     srcs = [":selfcompile_injected"],
+    linker_flags = [
+        "-lc",
+    ],
+    llvm_libs = ["core", "target", "analysis"],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+# ============================================================
+# Triple build: velac2_v3 — velac2_self compiles its own sources
+# If selfcompile_ll == v3_ll → compiler is a fixed point.
+# Chain: velac2_seed → velac2 → velac2_self → velac2_v3
+#        (A→B, B→C) and we verify B==C via .ll comparison.
+# Tagged "manual" — only built for explicit fixed-point tests.
+# ============================================================
+
+vela_library(
+    name = "v3_ll",
+    srcs = glob(
+        ["src/**/*.vl"],
+        exclude = ["src/main.vl"],
+    ) + ["src/main.vl"],
+    compiler = ":velac2_self",
+    tags = ["manual"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)
+
+vela_inject_declarations(
+    name = "v3_injected",
+    srcs = [":v3_ll"],
+    runtime = [":runtime_ll"],
+    tags = ["manual"],
+)
+
+vela_ll_binary(
+    name = "velac2_v3",
+    srcs = [":v3_injected"],
     linker_flags = [
         "-lc",
     ],

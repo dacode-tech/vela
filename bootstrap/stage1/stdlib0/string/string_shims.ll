@@ -14,7 +14,13 @@ declare ptr @memcpy(ptr, ptr, i64)
 define i64 @len(ptr %self) {
 entry:
     %is_null = icmp eq ptr %self, null
-    br i1 %is_null, label %ret0, label %do_len
+    br i1 %is_null, label %ret0, label %check_low
+check_low:
+    ; Guard against small integers misinterpreted as pointers (e.g. enum tags).
+    ; Addresses below 4096 are never valid user-space pointers.
+    %addr = ptrtoint ptr %self to i64
+    %is_low = icmp ult i64 %addr, 4096
+    br i1 %is_low, label %ret0, label %do_len
 do_len:
     %n = call i64 @strlen(ptr %self)
     ret i64 %n
@@ -33,7 +39,11 @@ entry:
 define i64 @byte_at(ptr %self, i64 %index) {
 entry:
     %is_null = icmp eq ptr %self, null
-    br i1 %is_null, label %ret0, label %bounds
+    br i1 %is_null, label %ret0, label %check_low_ba
+check_low_ba:
+    %addr_ba = ptrtoint ptr %self to i64
+    %is_low_ba = icmp ult i64 %addr_ba, 4096
+    br i1 %is_low_ba, label %ret0, label %bounds
 bounds:
     %n = call i64 @strlen(ptr %self)
     %oob = icmp uge i64 %index, %n
@@ -50,7 +60,11 @@ ret0:
 define ptr @slice(ptr %self, i64 %start, i64 %end) {
 entry:
     %is_null = icmp eq ptr %self, null
-    br i1 %is_null, label %ret_empty, label %calc
+    br i1 %is_null, label %ret_empty, label %check_low_sl
+check_low_sl:
+    %addr_sl = ptrtoint ptr %self to i64
+    %is_low_sl = icmp ult i64 %addr_sl, 4096
+    br i1 %is_low_sl, label %ret_empty, label %calc
 calc:
     %n = call i64 @strlen(ptr %self)
     %s_oob = icmp ugt i64 %start, %n
@@ -73,10 +87,17 @@ ret_empty:
 
 define i64 @eq(ptr %a, ptr %b) {
 entry:
+    ; Guard both pointers against low addresses (enum tags misinterpreted as ptrs)
     %a_is_null = icmp eq ptr %a, null
-    %a_ptr = select i1 %a_is_null, ptr @.__str_empty, ptr %a
+    %a_addr = ptrtoint ptr %a to i64
+    %a_is_low = icmp ult i64 %a_addr, 4096
+    %a_bad = or i1 %a_is_null, %a_is_low
+    %a_ptr = select i1 %a_bad, ptr @.__str_empty, ptr %a
     %b_is_null = icmp eq ptr %b, null
-    %b_ptr = select i1 %b_is_null, ptr @.__str_empty, ptr %b
+    %b_addr = ptrtoint ptr %b to i64
+    %b_is_low = icmp ult i64 %b_addr, 4096
+    %b_bad = or i1 %b_is_null, %b_is_low
+    %b_ptr = select i1 %b_bad, ptr @.__str_empty, ptr %b
     %an = call i64 @strlen(ptr %a_ptr)
     %bn = call i64 @strlen(ptr %b_ptr)
     %same_len = icmp eq i64 %an, %bn

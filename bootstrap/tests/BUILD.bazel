@@ -22,7 +22,7 @@ load("//bazel/rules_vela:net_test.bzl", "vela_net_test")
 load("//bazel/rules_vela:mir_test.bzl", "vela_mir_test")
 load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
-load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test")
+load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test", "vela_fixedpoint_build_test")
 load("//bazel/rules_vela:defs.bzl", "llc_object")
 load("//bazel/rules_vela:test.bzl", "vela_test")
 load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
@@ -301,6 +301,21 @@ vela_fixedpoint_test(
     src = "velac2/t318_method_mutate.vl",
     compiler_a = "//bootstrap/stage2:velac2",
     compiler_b = "//bootstrap/stage2:velac2_self",
+)
+
+# ============================================================
+# Triple-build fixed-point — all 151 .ll files compared
+# selfcompile_ll (velac2 compiles src/) vs v3_ll (velac2_self compiles src/)
+# If identical: compiler is deterministic across self-host iterations.
+# This is the definitive T.4 verification: A→B, B→C, B==C.
+# ============================================================
+
+vela_fixedpoint_build_test(
+    name = "fixedpoint_build",
+    size = "enormous",
+    ll_set_a = "//bootstrap/stage2:selfcompile_ll",
+    ll_set_b = "//bootstrap/stage2:v3_ll",
+    tags = ["manual"],
 )
 
 # ============================================================

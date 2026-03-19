@@ -192,3 +192,100 @@ vela_fixedpoint_test = rule(
     },
     test = True,
 )
+
+# Triple-build fixed-point test: compare .ll output from two vela_library builds.
+# Used for T.4: velac2 compiles src/ → selfcompile_ll; velac2_self compiles src/ → v3_ll.
+# If all .ll files are identical, the compiler is a fixed point (A→B, B→C, B==C).
+
+def _vela_fixedpoint_build_test_impl(ctx):
+    files_a = ctx.files.ll_set_a
+    files_b = ctx.files.ll_set_b
+
+    # Build map: basename → file for each set
+    map_a = {f.basename: f for f in files_a}
+    map_b = {f.basename: f for f in files_b}
+
+    all_files = []
+    checks = []
+    missing = []
+
+    for name in sorted(map_a.keys()):
+        if name not in map_b:
+            missing.append(name)
+            continue
+        fa = map_a[name]
+        fb = map_b[name]
+        all_files.extend([fa, fb])
+        checks.append('diff_pair "{fa}" "{fb}" "{name}"'.format(
+            fa = fa.short_path,
+            fb = fb.short_path,
+            name = name,
+        ))
+
+    # Check for files in B but not A
+    for name in sorted(map_b.keys()):
+        if name not in map_a:
+            missing.append("(only in B) " + name)
+
+    missing_block = ""
+    if missing:
+        missing_block = "\n".join(['echo "MISSING: {m}"'.format(m = m) for m in missing])
+        missing_block += "\nFAILS=$((FAILS + {n}))\n".format(n = len(missing))
+
+    runner = ctx.actions.declare_file(ctx.attr.name + "_runner.sh")
+    ctx.actions.write(
+        output = runner,
+        content = """\
+#!/bin/bash
+set -euo pipefail
+echo "=== Vela Triple-Build Fixed-Point Test ==="
+FAILS=0
+PASS=0
+
+diff_pair() {{
+    if diff -q "$1" "$2" >/dev/null 2>&1; then
+        PASS=$((PASS + 1))
+    else
+        echo "DIFF: $3"
+        diff "$1" "$2" | head -5 || true
+        FAILS=$((FAILS + 1))
+    fi
+}}
+
+{missing}
+{checks}
+
+echo ""
+echo "Results: $PASS identical, $FAILS different (out of {total})"
+if [ $FAILS -gt 0 ]; then
+    echo "FAIL: not a fixed point — IR differs between compilers"
+    exit 1
+fi
+echo "PASS: fixed point verified — all {total} files identical"
+""".format(
+            missing = missing_block,
+            checks = "\n".join(checks),
+            total = len(checks),
+        ),
+        is_executable = True,
+    )
+
+    return [DefaultInfo(
+        executable = runner,
+        runfiles = ctx.runfiles(files = all_files),
+    )]
+
+vela_fixedpoint_build_test = rule(
+    implementation = _vela_fixedpoint_build_test_impl,
+    attrs = {
+        "ll_set_a": attr.label(
+            mandatory = True,
+            doc = "First vela_library output (e.g., selfcompile_ll)",
+        ),
+        "ll_set_b": attr.label(
+            mandatory = True,
+            doc = "Second vela_library output (e.g., v3_ll)",
+        ),
+    },
+    test = True,
+)
