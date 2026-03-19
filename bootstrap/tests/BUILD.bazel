@@ -510,7 +510,7 @@ vela_check_test(
     src = "velac2/t344_check_ret_mismatch.vl",
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
-    expect_pattern = "return type mismatch",
+    expect_pattern = "type mismatch",
 )
 
 vela_check_test(
@@ -519,7 +519,7 @@ vela_check_test(
     src = "velac2/t345_check_var_mismatch.vl",
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
-    expect_pattern = "type mismatch in const",
+    expect_pattern = "type mismatch",
 )
 
 vela_check_test(
@@ -677,7 +677,7 @@ vela_check_test(
     src = "velac2/t363_check_narrowing.vl",
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
-    expect_pattern = "implicit narrowing in return",
+    expect_pattern = "implicit narrowing",
 )
 
 vela_check_test(
@@ -686,7 +686,7 @@ vela_check_test(
     src = "velac2/t364_check_narrowing_cross_sign.vl",
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
-    expect_pattern = "implicit narrowing in return",
+    expect_pattern = "implicit sign conversion",
 )
 
 vela_check_test(

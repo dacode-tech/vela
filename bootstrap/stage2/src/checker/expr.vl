@@ -6,9 +6,10 @@ use ast {
 }
 use types {
     Type, RefTypeInfo,
-    type_name, types_equal,
+    types_equal,
 }
 use checker { Checker, Scope, Symbol }
+use secret { is_secret_type }
 use type_helpers { mk_void, mk_error, mk_i64, mk_f64, mk_bool, mk_string }
 
 impl Checker {
@@ -77,16 +78,8 @@ impl Checker {
                         if not types_equal(&ret_copy, &vt) {
                             if not types_equal(&ret_copy, &void_t) {
                                 if not types_equal(&vt, &void_t) {
-                                    // DEC-033: detect implicit narrowing
-                                    const vn = type_name(&vt)
-                                    const rn = type_name(&ret_copy)
-                                    const fr = self.int_rank(vn)
-                                    const tr = self.int_rank(rn)
-                                    if fr > 0 and tr > 0 and fr >= tr {
-                                        self.error(rs.pos, "implicit narrowing in return; use explicit cast")
-                                    } else {
-                                        self.error(rs.pos, "return type mismatch")
-                                    }
+                                    // DEC-033: detect implicit narrowing via dedicated checker
+                                    self.check_narrowing_conversion(rs.pos, &vt, &ret_copy)
                                 }
                             }
                         }
@@ -138,7 +131,7 @@ impl Checker {
                                     const void_t = mk_void()
                                     if not types_equal(&decl_type, &void_t) {
                                         if not types_equal(&val_type, &void_t) {
-                                            self.error(vd.pos, "type mismatch in var")
+                                            self.check_narrowing_conversion(vd.pos, &val_type, &decl_type)
                                         }
                                     }
                                 }
@@ -168,7 +161,7 @@ impl Checker {
                             const void_t = mk_void()
                             if not types_equal(&decl_type, &void_t) {
                                 if not types_equal(&val_type, &void_t) {
-                                    self.error(cd.pos, "type mismatch in const")
+                                    self.check_narrowing_conversion(cd.pos, &val_type, &decl_type)
                                 }
                             }
                         }
@@ -357,6 +350,25 @@ impl Checker {
                 // Skip arg iteration (velac1 list access on match-extracted structs unreliable)
                 // Just resolve the function return type
                 match c.func {
+                    Expr.Field(f) => {
+                        // Method call: check if receiver is a known Secret<T> variable
+                        match f.x {
+                            Expr.Ident(recv_id) => {
+                                const recv_type = self.locals.get(recv_id.name)
+                                match recv_type {
+                                    Option.Some(rt) => {
+                                        if is_secret_type(&rt) {
+                                            return self.check_secret_method_call(f.field, &c, &rt)
+                                        }
+                                    }
+                                    Option.None => {}
+                                }
+                            }
+                            _ => {}
+                        }
+                        // Non-Secret or non-Ident receiver — return void
+                        return mk_void()
+                    }
                     Expr.Ident(id) => {
                         const found = self.funcs.get(id.name)
                         match found {

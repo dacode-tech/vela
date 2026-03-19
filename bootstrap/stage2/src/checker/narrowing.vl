@@ -6,7 +6,7 @@
 use token { Pos }
 use types {
     Type, PrimType,
-    str_eq, type_name, is_numeric, is_integer, is_float, is_signed, types_equal,
+    str_eq, is_numeric, is_integer, is_float, is_signed, types_equal,
     TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
     TYPE_U8, TYPE_U16, TYPE_U32, TYPE_U64,
     TYPE_F32, TYPE_F64,
@@ -326,9 +326,11 @@ impl Checker {
             return
         }
 
-        // Only check numeric primitives
-        if not is_numeric(&norm_from) { return }
-        if not is_numeric(&norm_to) { return }
+        // Non-numeric type mismatch — generic error
+        if not is_numeric(&norm_from) or not is_numeric(&norm_to) {
+            self.error(pos, "type mismatch")
+            return
+        }
 
         // Widening is fine — no error
         if is_widening(&norm_from, &norm_to) {
@@ -340,23 +342,20 @@ impl Checker {
             return
         }
 
-        const from_n = type_name(from)
-        const to_n = type_name(to)
-
         // Cross-sign gets a distinct message
         if has_sign_mismatch(&norm_from, &norm_to) {
-            self.error(pos, "cannot implicitly convert {from_n} to {to_n} (sign mismatch); use .try_into<{to_n}>() or .truncate<{to_n}>()")
+            self.error(pos, "implicit sign conversion; use explicit cast")
             return
         }
 
         // Float → int
         if is_float(&norm_from) and is_integer(&norm_to) {
-            self.error(pos, "cannot implicitly narrow {from_n} to {to_n} (may lose data); use .try_into<{to_n}>(), .truncate<{to_n}>(), or .saturate<{to_n}>()")
+            self.error(pos, "implicit narrowing from float to integer; use explicit cast")
             return
         }
 
         // General narrowing (int→int smaller, f64→f32, int→float lossy)
-        self.error(pos, "cannot implicitly narrow {from_n} to {to_n} (may lose data); use .try_into<{to_n}>(), .truncate<{to_n}>(), or .saturate<{to_n}>()")
+        self.error(pos, "implicit narrowing; use explicit cast")
     }
 }
 

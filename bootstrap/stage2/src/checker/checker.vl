@@ -11,7 +11,7 @@ use types {
     Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
     StructTypeInfo, EnumTypeInfo, FuncTypeInfo, GenericInstInfo,
     TypeParamInfo, TraitTypeInfo, FieldInfo, VariantInfo,
-    type_name, compatible,
+    type_name,
 }
 use type_helpers {
     mk_void,
