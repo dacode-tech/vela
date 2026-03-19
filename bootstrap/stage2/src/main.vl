@@ -12,6 +12,7 @@ use desugar { HirDesugar }
 use hir { HirDecl, FnHirDecl, StructHirDecl, EnumHirDecl, ImplHirDecl, TraitHirDecl }
 use builder { MirBuilder, mir_build, mir_build_and_cfg, mir_result_fn_name, mir_result_blocks, mir_result_locals, mir_result_stmts }
 use cfg { cfg_result_blocks, cfg_result_loops, cfg_result_reachable }
+use passes { mir_run_passes }
 
 // External runtime/libc declarations
 fn __vela_get_argc() i32
@@ -690,7 +691,7 @@ fn main() void {
 
         // Phase 3: MIR analysis pass (opt-in via --mir, requires --hir)
         // Builds MIR for each function, runs CFG analysis.
-        // MIR allocates per-function — use Docker with memory limits for large files.
+        // Full analysis passes (borrow/lifetime/escape/DCE) deferred to typed ABI.
         if opts.enable_mir {
             eprint("velac2: [3/")
             eprint(__vela_i64_to_string(total_phases))
@@ -706,10 +707,10 @@ fn main() void {
                 match d {
                     HirDecl.Fn(f) => {
                         mir_build_and_cfg(&f)
+                        mir_run_passes()
                         mir_fn_count = mir_fn_count + 1
                         mir_total_blocks = mir_total_blocks + mir_result_blocks()
                         mir_total_loops = mir_total_loops + cfg_result_loops()
-                        // B.3d: accumulate reachable for dead block computation
                         mir_total_reachable = mir_total_reachable + cfg_result_reachable()
                     }
                     HirDecl.Struct(s) => {}

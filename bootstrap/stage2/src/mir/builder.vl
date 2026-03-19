@@ -68,64 +68,8 @@ pub struct MirBuilder {
 // Construction and finishing
 // ============================================================
 impl MirBuilder {
-    pub fn new(name: string, ret_type: Type) MirBuilder {
-        var builder = MirBuilder{
-            name: name,
-            ret_type: ret_type,
-            locals: List<MirLocal>.new(),
-            params: List<MirLocal>.new(),
-            next_local_id: 0,
-            block_labels: List<string>.new(),
-            block_terminators: List<MirTerminator>.new(),
-            block_terminated: List<bool>.new(),
-            next_block_id: 0,
-            current_block: 0,
-            all_stmts: List<MirStmt>.new(),
-            stmt_block_ids: List<u64>.new(),
-            loop_cond_blocks: List<u64>.new(),
-            loop_exit_blocks: List<u64>.new(),
-            binding_ids: List<u64>.new(),
-            local_ids: List<u64>.new(),
-        }
-        // Local 0 is always the return place
-        const ret_id = builder.new_named_local("_ret", ret_type, MirLocalKind.Temporary)
-        // Block 0 is always the entry block
-        const entry = builder.create_block("entry")
-        return builder
-    }
 
-    /// Build MIR for a complete function declaration.
-    pub fn build_fn(self: &mut MirBuilder, f: &FnHirDecl) MirBody {
-        // Register parameters as locals and bind them
-        for i in 0..f.params.len() {
-            const p = f.params[i]
-            const lid = self.new_named_local(p.name, p.typ, MirLocalKind.Parameter)
-            self.params.push(new_local(lid, p.name, p.typ, MirLocalKind.Parameter))
-            self.bind(p.id, lid)
-        }
-        // Build the function body
-        self.build_block_stmts(&f.body)
-        // If the block hasn't been terminated, add an implicit return
-        if not self.current_block_terminated() {
-            match f.body.result {
-                Option.Some(result_expr) => {
-                    const val = self.build_expr(&result_expr)
-                    const pos = hir_expr_pos(&result_expr)
-                    self.emit_assign(local_place(0), use_operand(val), pos)
-                    self.terminate_block(MirTermKind.Return(ReturnMirTermKind{
-                        has_value: true,
-                        value: place_operand(local_place(0)),
-                    }))
-                }
-                Option.None => {
-                    self.terminate_void_return()
-                }
-            }
-        }
-        return self.finish()
-    }
-
-    /// Build MIR in-place (no struct return). Data stays in builder fields.
+    /// Finalize MIR: assemble blocks from parallel lists.
     pub fn run(self: &mut MirBuilder, f: &FnHirDecl) void {
         for i in 0..f.params.len() {
             const p = f.params[i]

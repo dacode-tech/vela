@@ -212,7 +212,7 @@
   "moduleExtensions": {
     "//bazel/toolchains/llvm:extensions.bzl%llvm": {
       "general": {
-        "bzlTransitiveDigest": "3MydJ+WDKuTMFcMkwPjUmnDpCAB8zV1N1XYBPsD6U3M=",
+        "bzlTransitiveDigest": "ZOKM0v447IoYayAD2VcJt1VrN6th1lMNuQk+LZG67AE=",
         "usagesDigest": "KBE/IzUl8fXKBavTY+D67e4ZhlRVl3TYcc0oPTVSKJM=",
         "recordedInputs": [],
         "generatedRepoSpecs": {

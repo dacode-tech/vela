@@ -1,0 +1,43 @@
+// mir/passes.vl — Analysis pass orchestrator for MIR.
+//
+// NOTE: Full analysis passes (borrow, lifetime, escape, DCE) require passing
+// MirBody structs across function boundaries, which crashes under i64 ABI.
+// This module provides stub getters returning 0 until typed ABI is enabled.
+// The analysis pass implementations in borrow.vl, lifetime.vl, escape.vl,
+// and dce.vl are correct but cannot be wired until struct passing works.
+
+fn eprintln(s: string) void
+
+// ============================================================
+// Pass results — module-level storage (stubs until typed ABI)
+// ============================================================
+
+var _pass_borrow_errors: i64 = 0
+var _pass_lifetime_errors: i64 = 0
+var _pass_escape_promotable: i64 = 0
+var _pass_dce_blocks_removed: i64 = 0
+var _pass_dce_stmts_removed: i64 = 0
+var _pass_ran: bool = false
+
+// ============================================================
+// Main entry point
+// ============================================================
+
+/// Run analysis passes. Currently a no-op — full passes deferred to typed ABI.
+/// When typed ABI enables struct passing, this will call:
+///   check_lifetimes → check_borrows → analyze_escapes → compute_liveness → eliminate_dead_code
+pub fn mir_run_passes() void {
+    // Stub: analysis passes cannot receive MirBody under i64 ABI (P-LIVE-039)
+    _pass_ran = true
+}
+
+// ============================================================
+// Result getters
+// ============================================================
+
+pub fn pass_ran() bool { return _pass_ran }
+pub fn pass_borrow_errors() i64 { return _pass_borrow_errors }
+pub fn pass_lifetime_errors() i64 { return _pass_lifetime_errors }
+pub fn pass_escape_promotable() i64 { return _pass_escape_promotable }
+pub fn pass_dce_blocks_removed() i64 { return _pass_dce_blocks_removed }
+pub fn pass_dce_stmts_removed() i64 { return _pass_dce_stmts_removed }
