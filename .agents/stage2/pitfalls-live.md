@@ -583,3 +583,17 @@ or fix the codegen bugs directly in velac2 src/.
 - **Severity**: HIGH — Fixed by P-LINUX-001 fix
 - **Fix**: COMMITTED (8e96e13) — data layout derived from target triple, fixed when triple fixed.
 - **Source**: T.3 Docker cross-platform verification (2026-03-16)
+
+## P-LIVE-044: Chained struct field access crash (typed ABI gap)
+
+- **Severity**: CRITICAL — blocks T.8, B.3a-c, B.4
+- **Symptom**: Crashes when accessing fields on struct values returned from expressions (not direct identifiers). Examples: `o.inner.val`, `make_foo().x`, `c.items.len()`, module-level `_body.params.push(x)`.
+- **Root cause**: In `codegen_field()` general fallback path (expr.vl:1676-1695), the i64 value from `codegen_expr()` is passed directly to a typed-ABI getter expecting `ptr` — no `LLVMBuildIntToPtr` conversion. The direct-identifier path (expr.vl:1650-1658) correctly does inttoptr, but the fallback for non-identifier expressions does not.
+- **Three gaps identified**:
+  1. **Gap 1** (expr.vl:1688): `gargs.push(obj)` — passes i64 to getter expecting ptr
+  2. **Gap 2** (decl.vl:918-923): Module vars always i64 globals — struct ptrs lose type info
+  3. **Gap 3** (decl.vl:598-633): Field getters always return i64 — chained access re-triggers Gap 1
+- **Fix**: Insert `inttoptr` before getter call in typed ABI mode (~5 lines in expr.vl). See `docs/stage2/P-LIVE-044-DEBUG.md` for full analysis.
+- **Workaround**: Use only direct identifier field access (no chaining). Current passes.vl is a no-op stub.
+- **Status**: OPEN — analysis complete, fix plan documented
+- **Source**: T.8 investigation (2026-03-19). Confirmed via repeated crash reproduction during MIR pass wiring.
