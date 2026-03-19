@@ -1,9 +1,27 @@
 # P-LIVE-044: Chained Struct Field Access Crash — Debug & Fix Plan
 
 > Created: 2026-03-19
-> Status: OPEN — Analysis complete, fix plan ready
+> Status: **FIXED** — Commit 624bdf7
 > Severity: CRITICAL — blocks T.8 full, B.3a-c, B.4
 > ABI context: Typed ABI is DEFAULT (commit 00d1105), but gaps remain
+
+## Resolution
+
+**Root cause**: The codegen_field fallback path used string `==` (pointer
+comparison under i64 ABI) to match field names in the struct registry.
+Strings from different AST sources (FieldDecl vs FieldExpr) have different
+pointers, so `o.inner.val` never matched Inner's "val" field.
+
+**Fix**: Use `infer_field_expr_type()` to determine the sub-expression's
+struct type before the fallback search, then use `lookup_struct_field_index`
++ direct GEP (same path as the Ident branch). Also fixed inttoptr gap in
+`resolve_cross_module_getter` and fallback getter calls.
+
+**Discovery**: Byte-by-byte comparison was attempted first but caused 45min
+hangs during self-host compilation — nested var/for/if reassignment triggers
+a seed codegen bug (tracked as P-LIVE-045).
+
+**Test**: t422_struct_chain_field (14 cases). 210/211 full suite pass.
 
 ## Problem Statement
 
