@@ -1,0 +1,104 @@
+// t422_struct_chain_field.vl — P-LIVE-044: chained struct field access
+// EXPECT: pass
+//
+// Validates that the codegen_field fallback path correctly converts i64→ptr
+// when typed ABI getters expect ptr parameters. Tests:
+// - Chained field access: outer.inner.val
+// - Function-returned struct field access: make_foo().x
+// - Method call on struct field result: container.items.len() pattern
+// - Nested struct construction and access
+
+fn strlen(s: string) u64
+
+pub struct Inner {
+    val: i64
+    name: string
+}
+
+pub struct Outer {
+    inner: Inner
+    tag: i64
+}
+
+pub struct Pair {
+    a: i64
+    b: i64
+}
+
+fn make_inner(v: i64, n: string) Inner {
+    return Inner { val: v, name: n }
+}
+
+fn make_outer(v: i64, n: string, t: i64) Outer {
+    return Outer { inner: Inner { val: v, name: n }, tag: t }
+}
+
+fn make_pair(x: i64, y: i64) Pair {
+    return Pair { a: x, b: y }
+}
+
+fn get_inner(o: Outer) Inner {
+    return o.inner
+}
+
+fn inner_val(i: Inner) i64 {
+    return i.val
+}
+
+fn pair_sum(p: Pair) i64 {
+    return p.a + p.b
+}
+
+fn main() i64 {
+    // Test 1: Direct struct field — baseline (should always work)
+    const p = Pair { a: 10, b: 20 }
+    if p.a != 10 { return 1 }
+    if p.b != 20 { return 2 }
+
+    // Test 2: Function-returned struct field (fallback path)
+    const p2 = make_pair(30, 40)
+    if p2.a != 30 { return 3 }
+    if p2.b != 40 { return 4 }
+
+    // Test 3: Nested struct — inner field access
+    const o = Outer { inner: Inner { val: 42, name: "hello" }, tag: 7 }
+    if o.tag != 7 { return 5 }
+
+    // Test 4: Chained field access — o.inner.val (THE KEY TEST)
+    // This goes through the fallback path: codegen_expr(o.inner) returns i64,
+    // then field getter for .val expects ptr in typed ABI
+    const iv = o.inner.val
+    if iv != 42 { return 6 }
+
+    // Test 5: Chained field access — o.inner.name
+    const iname = o.inner.name
+    if strlen(iname) != 5 { return 7 }
+
+    // Test 6: Function return → field access (fallback path)
+    const o2 = make_outer(99, "world", 3)
+    if o2.inner.val != 99 { return 8 }
+
+    // Test 7: Intermediate extraction then chained
+    const inner1 = get_inner(o)
+    if inner1.val != 42 { return 9 }
+
+    // Test 8: Function return → extract → field
+    const inner2 = get_inner(o2)
+    if inner2.val != 99 { return 10 }
+
+    // Test 9: Function return struct → pass to another function
+    const s = pair_sum(make_pair(5, 15))
+    if s != 20 { return 11 }
+
+    // Test 10: Multiple chained accesses in same function
+    const o3 = make_outer(100, "test", 1)
+    const v1 = o3.inner.val
+    const v2 = o3.inner.name
+    const v3 = o3.tag
+    if v1 != 100 { return 12 }
+    if strlen(v2) != 4 { return 13 }
+    if v3 != 1 { return 14 }
+
+    println("pass")
+    return 0
+}

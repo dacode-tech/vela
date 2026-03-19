@@ -1599,13 +1599,15 @@ fn resolve_cross_module_enum(ctx: &mut CodegenCtx, enum_name: string, variant: s
 fn resolve_cross_module_getter(ctx: &mut CodegenCtx, sym_type: string, field: string, obj_val: u64) u64 {
     const getter = vela_str_concat3(sym_type, ".__field_get_", field)
     var getter_args = List<u64>.new()
-    getter_args.push(obj_val)
     const fn_ref = get_or_declare_fn(ctx, getter, 1)
     if abi_is_typed() != 0 {
-        // Typed: getter takes ptr self, returns i64
+        // Typed: getter takes ptr self — convert i64 → ptr (P-LIVE-044 Gap 1)
+        const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "xm.ptr")
+        getter_args.push(obj_ptr)
         const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
         return vela_build_call(ctx.builder, fn_ty, fn_ref, getter_args, "fget")
     }
+    getter_args.push(obj_val)
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_ref, getter_args, "fget")
 }
@@ -1673,9 +1675,42 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
         _ => {}
     }
     // General field access: codegen object, then search for field getter
-    const obj = codegen_expr(ctx, &e.x)
-    // Try to find a struct type with this field by scanning the struct registry
+    // P-LIVE-044: For chained field access (e.g., o.inner.val), infer the
+    // sub-expression's struct type via type registry, then use direct GEP.
+    // The old fallback search used string == which is pointer-based under i64 ABI.
+    // NOTE: infer_field_expr_type handles Ident, Field (recursive), and Call
+    // (via detect_callee_name → fn_ret_type). Method calls like Counter.new()
+    // may not resolve if the return type is registered under a mangled name;
+    // those fall through to the old getter scan below.
+    const inner_type = infer_field_expr_type(ctx, &e.x)
     const field_name = e.field
+    const obj = codegen_expr(ctx, &e.x)
+    if inner_type != "" {
+        const fcount = ctx.lookup_struct_field_count(inner_type)
+        if fcount > 0 {
+            const fidx = ctx.lookup_struct_field_index(inner_type, field_name)
+            if fidx != (0 - 1) {
+                if abi_is_typed() != 0 {
+                    var sty = ctx.lookup_struct_llvm_type(inner_type)
+                    if sty == 0 {
+                        sty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                    }
+                    const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "s.ptr")
+                    const gep = vela_build_struct_gep(ctx.builder, sty, obj_ptr, fidx, "field")
+                    return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, field_name)
+                }
+                const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "s.ptr")
+                const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
+                return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, field_name)
+            }
+        }
+        // Type known but field not found — try cross-module getter
+        return resolve_cross_module_getter(ctx, inner_type, field_name, obj)
+    }
+    // Fallback: scan struct registry for a matching getter (pointer-based ==).
+    // Known limitation: string == compares pointers, not content. Works when
+    // both strings originate from the same AST node; may fail across AST sources.
     var si = ctx.struct_field_names.len()
     for si > 0 {
         si = si - 1
@@ -1685,12 +1720,13 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             const gfn = LLVMGetNamedFunction(ctx.module, getter)
             if gfn != 0 {
                 var gargs = List<u64>.new()
-                gargs.push(obj)
                 if abi_is_typed() != 0 {
-                    // Typed: getter takes ptr, returns i64
+                    const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "f.ptr")
+                    gargs.push(obj_ptr)
                     const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
                     return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
                 }
+                gargs.push(obj)
                 const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
                 return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
             }
