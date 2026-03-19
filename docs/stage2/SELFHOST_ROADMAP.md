@@ -82,15 +82,19 @@ Must be done sequentially (each depends on the previous).
 - **Commit**: 0270a3d
 - **Known future work**: Secret.new() type-level dispatch; int→f64 codegen (sitofp)
 
-### T.8: Unblock Analysis Passes (B.3a-c)
-- [ ] Wire borrow analysis into MIR pipeline (now that typed ABI works)
-- [ ] Wire escape analysis into MIR pipeline
-- [ ] Wire lifetime analysis into MIR pipeline
+### T.8: Unblock Analysis Passes (B.3a-c) — PARTIAL ✅
+- [x] Create passes.vl stub orchestrator (43 lines, getter API)
+- [x] Wire mir_run_passes() into main.vl MIR phase
+- [x] Remove dead code from builder.vl (MirBuilder.new, build_fn — 56 lines)
+- [ ] Wire borrow analysis (deferred: P-LIVE-044 struct field crash under i64 ABI)
+- [ ] Wire escape analysis (deferred: same root cause)
+- [ ] Wire lifetime analysis (deferred: same root cause)
 - [ ] Verify passes run without crashing on velac2 source files
 - [ ] Add integration tests
-- **Depends on**: T.6 (seed refresh gives stable typed ABI base)
+- **Commit**: ec77bcf (stub wiring)
+- **Depends on**: Typed ABI struct passing (P-LIVE-044 resolution)
 - **Blocks**: B.3a, B.3b, B.3c
-- **Risk**: HIGH — analysis passes touch every function in the compiler
+- **Risk**: HIGH — full wiring blocked by P-LIVE-044
 
 ### B.4: Self-Host with HIR+MIR Enabled
 - [ ] Build velac2_self with `--hir --mir` flags active
