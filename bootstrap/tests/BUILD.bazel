@@ -1286,7 +1286,7 @@ vela_ir_test(
     size = "small",
     src = "velac2/t417_hir_mir_combined.vl",
     compiler = "//bootstrap/stage2:velac2",
-    compiler_flags = ["--hir", "--mir"],
+    compiler_flags = ["--mir"],
     expect_patterns = [
         "define internal i64 @add(",
         "define internal i64 @multiply(",

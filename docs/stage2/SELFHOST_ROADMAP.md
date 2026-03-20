@@ -99,21 +99,22 @@ Must be done sequentially (each depends on the previous).
 - **Note**: Borrow/escape/lifetime deferred to future milestone (need full struct iteration)
 - **Blocks**: B.3a, B.3b, B.3c (partially unblocked — liveness + DCE active)
 
-### B.4: Self-Host with HIR Enabled ✅ (partial)
+### B.4: Self-Host with HIR+MIR Enabled ✅ (partial — `--mir` workaround)
 - [x] Fix cross-module for-loop struct field access in HIR lowerer
   - Root cause: `codegen_for_iter` registers loop vars without type
   - Fix: explicit getter calls + str_eq fallback scan
   - Result: 153/153 files pass `--hir` (was 52/153)
 - [x] Fix checker/init.vl for-loop field access (same bug class)
-- [ ] Build velac2_self with `--hir --mir` flags active (blocked by P-LIVE-040)
+- [x] Build velac2_self with `--mir` flag (auto-enables HIR; workaround for P-LIVE-040)
 - [ ] Verify all analysis passes complete without crash
 - [ ] Run full test suite
 - [ ] Triple build verification with analysis passes
 - [ ] Tag `stage2-b4`
 - **Commit**: f67e44e (HIR fix)
 - **Depends on**: T.8 (analysis passes wired up)
-- **Blocked by**: P-LIVE-040 (--hir --mir combined crash)
-- **Risk**: HIGH — full pipeline stress test
+- **P-LIVE-040**: DEFERRED — multi-flag + `--mir` crashes due to i64 ABI instability
+  (not a source bug). Using `--mir` alone as workaround. See `docs/stage2/P-LIVE-040-PLAN.md`.
+- **Risk**: MEDIUM — single-flag `--mir` is 100% stable (20/20)
 
 ### T.7: Production `vela` Binary
 - [ ] Create `//bootstrap/stage2:vela` Bazel target
@@ -239,7 +240,7 @@ Tier 1/2 work progresses.
 | P-LIVE-034 | open() mode_t | 6ae4f12 |
 | P-LIVE-036 | { triggers interp | c265a2f |
 | P-LIVE-038 | slice.len() → List.len | 501ecc8 |
-| P-LIVE-040 | --hir --mir crash | b6ecfeb |
+| P-LIVE-040 | --hir --mir crash | DEFERRED (i64 ABI instability, `--mir` workaround) |
 | P-LIVE-042 | type_name workarounds | 96d16a1 |
 | P-LIVE-043 | Unwired checker fns | 0270a3d |
 

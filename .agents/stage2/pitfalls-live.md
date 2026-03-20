@@ -453,12 +453,14 @@ Entry format:
 - **Workaround**: Retry flaky test. Mark as known-flaky in CI. Will be resolved by typed ABI (Phase A).
 - **Source**: S2.24 — observed during Phase A.2 testing
 
-### P-LIVE-040: Double-writing struct bool fields causes i64 ABI corruption
-- **Severity**: HIGH — Deterministic crash (75%+ failure rate)
-- **Symptom**: `velac2 --hir --mir` crashes with Bus error at ~75% rate, but `velac2 --mir` alone is stable (20/20). The flags produce identical final state.
-- **Root cause**: Writing the same CliOptions bool field (`enable_hir`) from two separate code paths (once by `--hir` handler, once by `--mir`'s auto-enable) corrupts adjacent struct fields under i64 ABI. The i64-width store clobbers neighboring fields.
-- **Fix**: RESOLVED (W3.3, commit b6ecfeb) — Removed double-write from `--mir` handler. Phase execution uses `run_hir` local variable set independently by `enable_hir` and `enable_mir` checks. 20/20 stability. Test: t417_hir_mir_combined.
-- **Source**: S2.24 Phase B.2 — discovered during dual-model review flag-ordering investigation
+### P-LIVE-040: i64 ABI instability with multi-flag CLI parsing
+- **Severity**: HIGH — Deterministic crash (~90% failure rate with 2+ flags + `--mir`)
+- **Symptom**: `velac2 --hir --mir` crashes with SIGSEGV at `mir_build_and_cfg+236` (NULL deref in successor-edge loop). ANY two-flag combination with `--mir` crashes (except `--dump-mir --mir`). Single-flag `--mir` alone is stable (20/20).
+- **Root cause**: i64 ABI binary-level sensitivity. CLI parsing loop iteration count and struct field value patterns affect downstream stack/register state during MIR analysis. This is NOT a source-level bug — code path unification, module-level variables, and structural refactoring all fail to fix it. The crash occurs when `block_terminators[bid]` returns a terminator whose payload pointer is NULL (corrupted data from ABI instability).
+- **Investigation**: Exhaustive 20-run stability tests for ALL flag combinations with `--mir`. Only `--dump-mir --mir` (argc=4) is stable. Even `--mir --mir` (same flag twice) crashes 80%. Adding `--dump-mir` to a crashing combination (e.g. `--dump-mir --hir --mir`, argc=5) does NOT help (20/20 crash).
+- **Workaround**: Use `--mir` alone (which auto-enables HIR validation). Test t417 changed from `["--hir", "--mir"]` to `["--mir"]`.
+- **Status**: DEFERRED — requires typed seed to eliminate i64 ABI instability. No source-level fix possible.
+- **Source**: S2.24 Phase B.2 → deep investigation session (2026-03-20)
 
 ## P-LINUX-001: Hardcoded macOS default target triple
 
@@ -506,7 +508,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-034 | open() mode_t | ✅ **RESOLVED** — mod_create_file() LLVM IR helper uses explicit i32; no raw open() in Vela source |
 | P-LIVE-038 | slice.len() → List.len | ✅ **RESOLVED** — W1.3 (commit 501ecc8) |
 | P-LIVE-039 | Large struct field add | VALIDATED — typed ABI codegen correct (t414) |
-| P-LIVE-040 | --hir --mir crash | ✅ **RESOLVED** — W3.3 (commit b6ecfeb): removed double-write, 20/20 stable |
+| P-LIVE-040 | --hir --mir crash | ⏸️ **DEFERRED** — i64 ABI instability, not a source bug. `--mir` alone (auto-enables HIR) used as workaround. Requires typed seed. |
 
 **Compiler bugs** (not ABI-related, need independent fixes):
 | # | Issue | Notes |
