@@ -119,7 +119,10 @@ pub struct Lowerer {
         var params = List<HirParam>.new()
         for p in d.params {
             const pid = self.next_binding_id()
-            params.push(HirParam{ name: p.name, id: pid, pos: p.pos, typ: TYPE_VOID })
+            // Explicit getter: for-loop variables have no registered type (codegen limitation)
+            const pname = Param.__field_get_name(p)
+            const ppos = Param.__field_get_pos(p)
+            params.push(HirParam{ name: pname, id: pid, pos: ppos, typ: TYPE_VOID })
         }
         // TODO(m3): connect checker type results for ret_type
         const body = self.lower_block(&d.body_block)
@@ -132,7 +135,9 @@ pub struct Lowerer {
     fn lower_struct_decl(self: &mut Lowerer, d: &StructDecl) StructHirDecl {
         var fields = List<HirFieldDecl>.new()
         for f in d.fields {
-            fields.push(HirFieldDecl{ name: f.name, pos: f.pos, typ: TYPE_VOID })
+            const fname = FieldDecl.__field_get_name(f)
+            const fpos = FieldDecl.__field_get_pos(f)
+            fields.push(HirFieldDecl{ name: fname, pos: fpos, typ: TYPE_VOID })
         }
         var methods = List<FnHirDecl>.new()
         for m in d.methods {
@@ -147,7 +152,9 @@ pub struct Lowerer {
     fn lower_enum_decl(self: &mut Lowerer, d: &EnumDecl) EnumHirDecl {
         var variants = List<HirVariantDecl>.new()
         for v in d.variants {
-            variants.push(HirVariantDecl{ name: v.name, pos: v.pos, types: List<Type>.new() })
+            const vname = VariantDecl.__field_get_name(v)
+            const vpos = VariantDecl.__field_get_pos(v)
+            variants.push(HirVariantDecl{ name: vname, pos: vpos, types: List<Type>.new() })
         }
         return EnumHirDecl{
             name: d.name, pos: d.pos, variants: variants, is_pub: d.is_pub,

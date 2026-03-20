@@ -140,8 +140,11 @@ impl Lowerer {
     fn lower_struct_lit(self: &mut Lowerer, e: &StructLitExpr) HirExpr {
         var fields = List<HirFieldInit>.new()
         for fi in e.fields {
-            const val = self.lower_expr(&fi.value)
-            fields.push(HirFieldInit{ name: fi.name, pos: fi.pos, value: val })
+            const fi_val = FieldInit.__field_get_value(fi)
+            const val = self.lower_expr(&fi_val)
+            const fi_name = FieldInit.__field_get_name(fi)
+            const fi_pos = FieldInit.__field_get_pos(fi)
+            fields.push(HirFieldInit{ name: fi_name, pos: fi_pos, value: val })
         }
         match e.spread {
             Option.Some(sp) => {
@@ -186,9 +189,12 @@ impl Lowerer {
         const subject = self.lower_expr(&e.subject)
         var arms = List<HirMatchArm>.new()
         for arm in e.arms {
-            const pat = self.lower_pattern(&arm.pattern)
-            const body = self.lower_expr(&arm.body)
-            arms.push(HirMatchArm{ pattern: pat, pos: arm.arrow_pos, body: body })
+            const arm_pat = MatchArm.__field_get_pattern(arm)
+            const pat = self.lower_pattern(&arm_pat)
+            const arm_body = MatchArm.__field_get_body(arm)
+            const body = self.lower_expr(&arm_body)
+            const arm_pos = MatchArm.__field_get_arrow_pos(arm)
+            arms.push(HirMatchArm{ pattern: pat, pos: arm_pos, body: body })
         }
         return HirExpr.Match(MatchHirExpr{
             pos: e.pos, subject: subject, arms: arms, typ: TYPE_VOID,
@@ -199,7 +205,9 @@ impl Lowerer {
         var params = List<HirParam>.new()
         for p in e.params {
             const pid = self.next_binding_id()
-            params.push(HirParam{ name: p.name, id: pid, pos: p.pos, typ: TYPE_VOID })
+            const pname = ClosureParam.__field_get_name(p)
+            const ppos = ClosureParam.__field_get_pos(p)
+            params.push(HirParam{ name: pname, id: pid, pos: ppos, typ: TYPE_VOID })
         }
         const body = self.lower_expr(&e.body)
         // TODO(m3): capture analysis

@@ -14,6 +14,7 @@ use ast {
     SliceExpr, FieldInit,
 }
 use token { TokenKind }
+use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -1708,13 +1709,13 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
         // Type known but field not found — try cross-module getter
         return resolve_cross_module_getter(ctx, inner_type, field_name, obj)
     }
-    // Fallback: scan struct registry for a matching getter (pointer-based ==).
-    // Known limitation: string == compares pointers, not content. Works when
-    // both strings originate from the same AST node; may fail across AST sources.
+    // Fallback: scan struct registry for a matching getter.
+    // Uses str_eq for content-based comparison (pointer-based == fails
+    // when field name strings come from different AST sources).
     var si = ctx.struct_field_names.len()
     for si > 0 {
         si = si - 1
-        if ctx.struct_field_names[si] == field_name {
+        if str_eq(ctx.struct_field_names[si], field_name) {
             const st = ctx.struct_type_names[si]
             const getter = vela_str_concat3(st, ".__field_get_", field_name)
             const gfn = LLVMGetNamedFunction(ctx.module, getter)

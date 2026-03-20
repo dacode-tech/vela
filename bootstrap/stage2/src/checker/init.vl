@@ -365,8 +365,11 @@ impl Checker {
 
                 for arm in me.arms {
                     tracker.restore(&pre_names, &pre_states)
-                    self.check_init_expr(tracker, &arm.pattern)
-                    self.check_init_expr(tracker, &arm.body)
+                    // Explicit getter: for-loop variables have no registered type (codegen limitation)
+                    const arm_pat = MatchArm.__field_get_pattern(arm)
+                    const arm_body = MatchArm.__field_get_body(arm)
+                    self.check_init_expr(tracker, &arm_pat)
+                    self.check_init_expr(tracker, &arm_body)
                     const arm_names = tracker.snapshot_names()
                     const arm_states = tracker.snapshot_states()
                     if arm_count == 0 {
@@ -385,7 +388,8 @@ impl Checker {
                 // may not execute any arm, so merge with pre-state.
                 var has_wildcard = false
                 for arm in me.arms {
-                    match arm.pattern {
+                    const arm_pat = MatchArm.__field_get_pattern(arm)
+                    match arm_pat {
                         Expr.Ident(id) => {
                             if id.name == "_" {
                                 has_wildcard = true
@@ -424,7 +428,8 @@ impl Checker {
             }
             Expr.StructLiteral(sl) => {
                 for field in sl.fields {
-                    self.check_init_expr(tracker, &field.value)
+                    const fval = FieldInit.__field_get_value(field)
+                    self.check_init_expr(tracker, &fval)
                 }
                 match sl.spread {
                     Option.Some(sp) => { self.check_init_expr(tracker, &sp) }
