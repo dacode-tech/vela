@@ -1,15 +1,23 @@
 // mir/passes.vl — Analysis pass orchestrator for MIR.
 //
-// NOTE: Full analysis passes (borrow, lifetime, escape, DCE) require passing
-// MirBody structs across function boundaries, which crashes under i64 ABI.
-// This module provides stub getters returning 0 until typed ABI is enabled.
-// The analysis pass implementations in borrow.vl, lifetime.vl, escape.vl,
-// and dce.vl are correct but cannot be wired until struct passing works.
+// Implements liveness analysis and dead code counting. Receives all needed
+// data as function parameters so Lists remain local (module-level List<T>
+// initialization is not supported by velac2's parser).
+//
+// Architecture: builder.vl calls mir_run_passes_with_data() passing its
+// flat stmt/terminator/succ lists. This function computes gen/kill + reachability
+// + liveness in local scope and stores only scalar results at module level.
+
+use mir {
+    MirStmt, MirTerminator, MirTermKind,
+}
+use gen_kill { flat_stmt_reads, flat_stmt_writes, flat_term_reads }
+use analysis { set_u64 }
 
 fn eprintln(s: string) void
 
 // ============================================================
-// Pass results — module-level storage (stubs until typed ABI)
+// Pass results — module-level scalar storage
 // ============================================================
 
 var _pass_borrow_errors: i64 = 0
@@ -17,18 +25,130 @@ var _pass_lifetime_errors: i64 = 0
 var _pass_escape_promotable: i64 = 0
 var _pass_dce_blocks_removed: i64 = 0
 var _pass_dce_stmts_removed: i64 = 0
+var _pass_liveness_iters: i64 = 0
 var _pass_ran: bool = false
 
 // ============================================================
-// Main entry point
+// Main entry points
 // ============================================================
 
-/// Run analysis passes. Currently a no-op — full passes deferred to typed ABI.
-/// When typed ABI enables struct passing, this will call:
-///   check_lifetimes → check_borrows → analyze_escapes → compute_liveness → eliminate_dead_code
-pub fn mir_run_passes() void {
-    // Stub: analysis passes cannot receive MirBody under i64 ABI (P-LIVE-039)
+/// Run analysis passes with builder data passed directly.
+/// Called from builder.vl after cfg_analyze_edges().
+pub fn mir_run_passes_with_data(
+    all_stmts: List<MirStmt>,
+    stmt_block_ids: List<u64>,
+    block_terminators: List<MirTerminator>,
+    num_blocks: i64,
+    num_locals: i64,
+    succ_offsets: List<u64>,
+    succ_counts: List<u64>,
+    succ_ids: List<u64>,
+    reachable: List<bool>,
+    rpo_order: List<u64>,
+) void {
+    _pass_borrow_errors = 0
+    _pass_lifetime_errors = 0
+    _pass_escape_promotable = 0
+    _pass_dce_blocks_removed = 0
+    _pass_dce_stmts_removed = 0
+    _pass_liveness_iters = 0
+
+    if num_blocks == 0 {
+        _pass_ran = true
+        return
+    }
+
+    // Phase 1: Compute gen/kill bitmasks per block
+    // NOTE: stmt_block_ids is NOT guaranteed to be monotonic (blocks may be
+    // emitted out of order, e.g. short-circuit and/or). Must scan full list.
+    var gen = List<u64>.new()
+    var kill = List<u64>.new()
+    for bid in 0..num_blocks {
+        gen.push(0)
+        kill.push(0)
+    }
+    for si in 0..all_stmts.len() {
+        const bid = stmt_block_ids[si]
+        if bid >= num_blocks { continue }
+        const r = flat_stmt_reads(all_stmts[si], num_locals)
+        const w = flat_stmt_writes(all_stmts[si], num_locals)
+        const cur_kill = kill[bid]
+        gen = set_u64(gen, bid, gen[bid] | (r ^ (r & cur_kill)), num_blocks)
+        kill = set_u64(kill, bid, cur_kill | w, num_blocks)
+    }
+    // Add terminator reads
+    for bid in 0..num_blocks {
+        const tr = flat_term_reads(block_terminators[bid], num_locals)
+        const cur_kill = kill[bid]
+        gen = set_u64(gen, bid, gen[bid] | (tr ^ (tr & cur_kill)), num_blocks)
+    }
+
+    // Phase 2: Liveness fixed-point (backward dataflow)
+    var live_in = List<u64>.new()
+    var live_out = List<u64>.new()
+    for bid in 0..num_blocks {
+        live_in.push(0)
+        live_out.push(0)
+    }
+
+    var changed = true
+    var iters: u64 = 0
+    const rpo_len = rpo_order.len()
+    while changed {
+        if iters > 1000 {
+            break
+        }
+        iters = iters + 1
+        changed = false
+
+        for ri_plus in 0..rpo_len {
+            const ri = rpo_len - 1 - ri_plus
+            const bid = rpo_order[ri]
+
+            // live_out[bid] = union of live_in[succ]
+            var new_out: u64 = 0
+            const sc = succ_counts[bid]
+            const s_off = succ_offsets[bid]
+            for si in 0..sc {
+                const succ = succ_ids[s_off + si]
+                if succ < num_blocks {
+                    new_out = new_out | live_in[succ]
+                }
+            }
+
+            // live_in = gen | (live_out - kill)
+            const k = kill[bid]
+            const diff = new_out ^ (new_out & k)
+            const new_in = gen[bid] | diff
+
+            if new_in != live_in[bid] {
+                live_in = set_u64(live_in, bid, new_in, num_blocks)
+                changed = true
+            }
+            if new_out != live_out[bid] {
+                live_out = set_u64(live_out, bid, new_out, num_blocks)
+                changed = true
+            }
+        }
+    }
+    _pass_liveness_iters = iters
+
+    // Phase 3: Dead block counting
+    var dead_blocks: i64 = 0
+    for bid in 0..num_blocks {
+        if not reachable[bid] {
+            dead_blocks = dead_blocks + 1
+        }
+    }
+    _pass_dce_blocks_removed = dead_blocks
+
     _pass_ran = true
+}
+
+/// Legacy entry point — kept for main.vl compatibility.
+/// Real work is done in mir_run_passes_with_data() called from builder.vl.
+pub fn mir_run_passes() void {
+    // No-op: analysis was already run by mir_run_passes_with_data()
 }
 
 // ============================================================
@@ -41,3 +161,4 @@ pub fn pass_lifetime_errors() i64 { return _pass_lifetime_errors }
 pub fn pass_escape_promotable() i64 { return _pass_escape_promotable }
 pub fn pass_dce_blocks_removed() i64 { return _pass_dce_blocks_removed }
 pub fn pass_dce_stmts_removed() i64 { return _pass_dce_stmts_removed }
+pub fn pass_liveness_iters() i64 { return _pass_liveness_iters }

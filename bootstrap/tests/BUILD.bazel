@@ -1361,3 +1361,23 @@ vela_test(
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
 )
+
+vela_test(
+    name = "t423_struct_ref_pass",
+    size = "small",
+    src = "velac2/t423_struct_ref_pass.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t424_list_struct_field",
+    size = "small",
+    src = "velac2/t424_list_struct_field.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)

@@ -1,0 +1,158 @@
+// mir/gen_kill.vl — Flat gen/kill helper functions for liveness analysis.
+//
+// These functions take MIR types BY VALUE (not reference) to work around
+// the i64 ABI limitation where List<Struct>[i].field access is broken.
+// Passing a List-indexed struct to a function works correctly (the codegen
+// does inttoptr), and field access on function parameters works.
+//
+// All functions are pure — no module-level state. The gen/kill computation
+// loop lives in passes.vl which calls these helpers.
+
+use mir {
+    MirStmt, MirInstr, AssignMirInstr, CallMirInstr,
+    DropMirInstr, PhiMirInstr, PhiSourceMirInstr,
+    MirOp, PlaceMirOp, MirRVal, MirProj,
+    BinaryOpMirRVal, UnaryOpMirRVal, RefMirRVal,
+    AggregateMirRVal, CastMirRVal,
+    MirTerminator, MirTermKind,
+    BranchMirTermKind, ReturnMirTermKind, SwitchMirTermKind,
+    IndexMirProj,
+}
+
+// ============================================================
+// Bit-vector helpers
+// ============================================================
+
+fn gk_bit(pos: u64) u64 {
+    const one: u64 = 1
+    return one << pos
+}
+
+fn gk_add_bit(set: u64, pos: u64) u64 {
+    if pos >= 64 { return set }
+    return set | gk_bit(pos)
+}
+
+// ============================================================
+// Statement reads/writes — by-value parameter access
+// ============================================================
+
+pub fn flat_stmt_reads(stmt: MirStmt, n: u64) u64 {
+    match stmt.kind {
+        MirInstr.Assign(a) => {
+            return flat_rval_reads(a.value, n) | flat_proj_reads(a.dest, n)
+        }
+        MirInstr.Call(c) => {
+            var result: u64 = 0
+            for i in 0..c.args.len() {
+                result = result | flat_op_reads(c.args[i], n)
+            }
+            if c.has_dest {
+                result = result | flat_proj_reads(c.dest, n)
+            }
+            return result
+        }
+        MirInstr.Drop(d) => {
+            return flat_place_reads(d.place, n)
+        }
+        MirInstr.Phi(p) => {
+            var result: u64 = 0
+            for i in 0..p.sources.len() {
+                result = result | flat_phi_source_reads(p.sources[i], n)
+            }
+            return result
+        }
+    }
+}
+
+pub fn flat_stmt_writes(stmt: MirStmt, n: u64) u64 {
+    match stmt.kind {
+        MirInstr.Assign(a) => { return flat_place_write(a.dest, n) }
+        MirInstr.Call(c) => {
+            if c.has_dest { return flat_place_write(c.dest, n) }
+            return 0
+        }
+        MirInstr.Drop(d) => { return 0 }
+        MirInstr.Phi(p) => { return flat_place_write(p.dest, n) }
+    }
+}
+
+// ============================================================
+// Terminator reads
+// ============================================================
+
+pub fn flat_term_reads(term: MirTerminator, n: u64) u64 {
+    match term.kind {
+        MirTermKind.Branch(b) => { return flat_op_reads(b.cond, n) }
+        MirTermKind.Return(r) => {
+            if r.has_value { return flat_op_reads(r.value, n) }
+            return 0
+        }
+        MirTermKind.Switch(s) => { return flat_op_reads(s.discriminant, n) }
+        MirTermKind.Goto(g) => { return 0 }
+        MirTermKind.Unreachable => { return 0 }
+    }
+}
+
+// ============================================================
+// Operand/RVal/Place helpers — by-value access
+// ============================================================
+
+fn flat_op_reads(op: MirOp, n: u64) u64 {
+    match op {
+        MirOp.Place(p) => {
+            return gk_add_bit(0, p.local_id) | flat_proj_reads(p, n)
+        }
+        MirOp.Constant(c) => { return 0 }
+    }
+}
+
+fn flat_rval_reads(rv: MirRVal, n: u64) u64 {
+    match rv {
+        MirRVal.Use(op) => { return flat_op_reads(op, n) }
+        MirRVal.BinaryOp(b) => {
+            return flat_op_reads(b.left, n) | flat_op_reads(b.right, n)
+        }
+        MirRVal.UnaryOp(u) => { return flat_op_reads(u.operand, n) }
+        MirRVal.Ref(r) => { return flat_place_reads(r.place, n) }
+        MirRVal.Aggregate(a) => {
+            var result: u64 = 0
+            for i in 0..a.operands.len() {
+                result = result | flat_op_reads(a.operands[i], n)
+            }
+            return result
+        }
+        MirRVal.Cast(c) => { return flat_op_reads(c.operand, n) }
+    }
+}
+
+fn flat_place_reads(p: PlaceMirOp, n: u64) u64 {
+    return gk_add_bit(0, p.local_id) | flat_proj_reads(p, n)
+}
+
+fn flat_proj_reads(p: PlaceMirOp, n: u64) u64 {
+    var result: u64 = 0
+    for i in 0..p.projections.len() {
+        match p.projections[i] {
+            MirProj.Index(idx) => {
+                result = gk_add_bit(result, idx.index_local)
+            }
+            MirProj.Field(f) => {}
+            MirProj.Deref => {}
+        }
+    }
+    return result
+}
+
+fn flat_place_write(p: PlaceMirOp, n: u64) u64 {
+    if p.projections.len() == 0 {
+        return gk_add_bit(0, p.local_id)
+    }
+    return 0
+}
+
+/// Wrapper for PhiSourceMirInstr — gets .operand through function parameter
+/// (avoids broken List<Struct>[i].field access pattern).
+fn flat_phi_source_reads(src: PhiSourceMirInstr, n: u64) u64 {
+    return flat_op_reads(src.operand, n)
+}

@@ -1,0 +1,29 @@
+// t423: struct reference and value passing across function boundaries
+// EXPECT: pass
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+fn sum_ref(p: &Point) i64 {
+    return p.x + p.y
+}
+
+fn sum_val(p: Point) i64 {
+    return p.x + p.y
+}
+
+fn main() i64 {
+    var pt = Point{ x: 10, y: 32 }
+    const s1 = sum_ref(&pt)
+    const s2 = sum_val(pt)
+    if s1 == 42 {
+        if s2 == 42 {
+            println("pass")
+            return 0
+        }
+    }
+    println("fail")
+    return 1
+}

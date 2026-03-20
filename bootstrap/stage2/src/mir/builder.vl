@@ -4,7 +4,8 @@
 use token { Pos, TokenKind }
 use types { Type, PrimType, str_eq }
 use builtin { TYPE_VOID, TYPE_I64, TYPE_BOOL }
-use cfg { cfg_analyze_edges }
+use cfg { cfg_analyze_full }
+use passes { mir_run_passes_with_data }
 fn eprintln(s: string) void
 fn eprint(s: string) void
 fn __vela_i64_to_string(n: i64) string
@@ -634,7 +635,15 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
         }
         succ_counts.push(count)
     }
-    cfg_analyze_edges(&succ_offsets, &succ_counts, &succ_ids, mb.next_block_id)
+    // Run CFG analysis + analysis passes with full builder data
+    var reachable = List<bool>.new()
+    var rpo_order = List<u64>.new()
+    cfg_analyze_full(&succ_offsets, &succ_counts, &succ_ids, mb.next_block_id,
+                      &reachable, &rpo_order)
+    mir_run_passes_with_data(mb.all_stmts, mb.stmt_block_ids,
+                              mb.block_terminators, mb.next_block_id,
+                              mb.next_local_id, succ_offsets, succ_counts,
+                              succ_ids, reachable, rpo_order)
 }
 
 pub fn mir_result_fn_name() string { return _mir_fn_name }
