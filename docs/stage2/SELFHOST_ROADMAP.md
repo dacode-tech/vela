@@ -99,13 +99,20 @@ Must be done sequentially (each depends on the previous).
 - **Note**: Borrow/escape/lifetime deferred to future milestone (need full struct iteration)
 - **Blocks**: B.3a, B.3b, B.3c (partially unblocked — liveness + DCE active)
 
-### B.4: Self-Host with HIR+MIR Enabled
-- [ ] Build velac2_self with `--hir --mir` flags active
+### B.4: Self-Host with HIR Enabled ✅ (partial)
+- [x] Fix cross-module for-loop struct field access in HIR lowerer
+  - Root cause: `codegen_for_iter` registers loop vars without type
+  - Fix: explicit getter calls + str_eq fallback scan
+  - Result: 153/153 files pass `--hir` (was 52/153)
+- [x] Fix checker/init.vl for-loop field access (same bug class)
+- [ ] Build velac2_self with `--hir --mir` flags active (blocked by P-LIVE-040)
 - [ ] Verify all analysis passes complete without crash
 - [ ] Run full test suite
 - [ ] Triple build verification with analysis passes
 - [ ] Tag `stage2-b4`
+- **Commit**: f67e44e (HIR fix)
 - **Depends on**: T.8 (analysis passes wired up)
+- **Blocked by**: P-LIVE-040 (--hir --mir combined crash)
 - **Risk**: HIGH — full pipeline stress test
 
 ### T.7: Production `vela` Binary
