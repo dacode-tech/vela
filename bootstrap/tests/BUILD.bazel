@@ -356,11 +356,20 @@ vela_toolchain_test(
     compiler = "//bootstrap/stage2:velac2",
 )
 
+# Production vela binary: same test through self-hosted binary
+vela_toolchain_test(
+    name = "toolchain_vela",
+    size = "small",
+    src = "velac2/t301_basic.vl",
+    compiler = "//bootstrap/stage2:vela",
+)
+
 test_suite(
     name = "toolchain_all",
     tests = [
         ":toolchain_velac1",
         ":toolchain_velac2",
+        ":toolchain_vela",
     ],
 )
 

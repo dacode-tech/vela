@@ -369,3 +369,20 @@ vela_ll_binary(
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
+
+# ============================================================
+# Production binary: `vela`
+# Same self-hosted compiler, named for distribution.
+# Usage: bazel build //bootstrap/stage2:vela
+# Chain: velac2_seed → velac2 → velac2_self → vela (copy)
+# ============================================================
+
+genrule(
+    name = "vela",
+    srcs = [":velac2_self"],
+    outs = ["vela_bin"],
+    cmd = "cp $< $@",
+    executable = True,
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
