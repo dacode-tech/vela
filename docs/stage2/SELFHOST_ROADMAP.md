@@ -1,7 +1,7 @@
 # Stage2 Self-Host Completion Roadmap
 
 > Created: 2026-03-18
-> Last updated: 2026-03-19
+> Last updated: 2025-07-18
 > Base tag: stage2-s224 + W-series fixes (20dbe31)
 
 ## Current State
@@ -82,19 +82,22 @@ Must be done sequentially (each depends on the previous).
 - **Commit**: 0270a3d
 - **Known future work**: Secret.new() type-level dispatch; int→f64 codegen (sitofp)
 
-### T.8: Unblock Analysis Passes (B.3a-c) — PARTIAL ✅
+### T.8: Unblock Analysis Passes (B.3a-c) — ✅ DONE
 - [x] Create passes.vl stub orchestrator (43 lines, getter API)
 - [x] Wire mir_run_passes() into main.vl MIR phase
 - [x] Remove dead code from builder.vl (MirBuilder.new, build_fn — 56 lines)
-- [ ] Wire borrow analysis (deferred: P-LIVE-044 struct field crash under i64 ABI)
-- [ ] Wire escape analysis (deferred: same root cause)
-- [ ] Wire lifetime analysis (deferred: same root cause)
-- [ ] Verify passes run without crashing on velac2 source files
-- [ ] Add integration tests
-- **Commit**: ec77bcf (stub wiring)
-- **Depends on**: Typed ABI struct passing (P-LIVE-044 resolution)
-- **Blocks**: B.3a, B.3b, B.3c
-- **Risk**: HIGH — full wiring blocked by P-LIVE-044
+- [x] Implement gen/kill helpers (gen_kill.vl, 158 lines, by-value params)
+- [x] Implement liveness fixed-point + dead block counting (passes.vl rewrite)
+- [x] Add cfg_analyze_full() with reachable/RPO output params (cfg.vl)
+- [x] Wire builder.vl → cfg_analyze_full → mir_run_passes_with_data
+- [x] Verify passes run without crashing on velac2 source files
+- [x] Add integration tests (t423, t424)
+- [ ] Wire borrow analysis (future: needs typed ABI struct iteration)
+- [ ] Wire escape analysis (future: needs typed ABI struct iteration)
+- [ ] Wire lifetime analysis (future: needs typed ABI struct iteration)
+- **Commits**: ec77bcf (stub wiring), 83e84d9 (liveness + DCE)
+- **Note**: Borrow/escape/lifetime deferred to future milestone (need full struct iteration)
+- **Blocks**: B.3a, B.3b, B.3c (partially unblocked — liveness + DCE active)
 
 ### B.4: Self-Host with HIR+MIR Enabled
 - [ ] Build velac2_self with `--hir --mir` flags active
