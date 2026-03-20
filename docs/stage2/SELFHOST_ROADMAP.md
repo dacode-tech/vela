@@ -119,13 +119,15 @@ Must be done sequentially (each depends on the previous).
 - **MIR on source files**: Deferred to typed seed. MIR builder logic is correct
   (test files prove this), but i64 ABI crash in `mir_build_and_cfg` on complex files.
 
-### T.7: Production `vela` Binary
-- [ ] Create `//bootstrap/stage2:vela` Bazel target
-- [ ] Add version string (`vela --version`)
-- [ ] Add install script / packaging
-- [ ] Verify on macOS ARM64 and Linux ARM64
-- **Depends on**: T.4 (triple build proves binary stability)
-- **Risk**: LOW — packaging only
+### T.7: Production `vela` Binary ✅
+- [x] Create `//bootstrap/stage2:vela` Bazel target (genrule copying velac2_self)
+- [x] Add version string (`vela --version` → reports velac2 0.10.0)
+- [x] Add install script (`scripts/install.sh` with workspace-root resolution)
+- [x] Verify on macOS ARM64: 214/214 tests pass, toolchain_vela PASSED
+- [ ] Verify on Linux ARM64 (Docker) — future
+- **Commit**: 847d937
+- **Note**: Binary internally reports as "velac2" — will rename when typed seed
+  eliminates i64 ABI risk of changing 50+ string literals in main.vl
 
 ---
 
