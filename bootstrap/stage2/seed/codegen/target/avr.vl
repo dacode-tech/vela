@@ -1,8 +1,6 @@
 // codegen/target/avr.vl -- AVR 8-bit target backend (DEC-050).
 // Target triples, ABI info, MCU capabilities, memory maps, data layout.
-// velac1 subset: no !, no as, no index assign, str_eq() for strings.
 
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -379,18 +377,18 @@ pub fn avr_stack_limit(mcu: AvrMcu) u32 {
 // --- Tests ---
 
 test "avr_mcu_names" {
-    assert_eq(str_eq(avr_mcu_name(AvrMcu.ATmega328P), "atmega328p"), true)
-    assert_eq(str_eq(avr_mcu_name(AvrMcu.ATmega2560), "atmega2560"), true)
-    assert_eq(str_eq(avr_mcu_name(AvrMcu.ATmega32U4), "atmega32u4"), true)
-    assert_eq(str_eq(avr_mcu_name(AvrMcu.ATtiny85), "attiny85"), true)
-    assert_eq(str_eq(avr_mcu_name(AvrMcu.ATtiny13A), "attiny13a"), true)
-    assert_eq(str_eq(avr_mcu_name(AvrMcu.ATmega4809), "atmega4809"), true)
+    assert_eq(avr_mcu_name(AvrMcu.ATmega328P) == "atmega328p", true)
+    assert_eq(avr_mcu_name(AvrMcu.ATmega2560) == "atmega2560", true)
+    assert_eq(avr_mcu_name(AvrMcu.ATmega32U4) == "atmega32u4", true)
+    assert_eq(avr_mcu_name(AvrMcu.ATtiny85) == "attiny85", true)
+    assert_eq(avr_mcu_name(AvrMcu.ATtiny13A) == "attiny13a", true)
+    assert_eq(avr_mcu_name(AvrMcu.ATmega4809) == "atmega4809", true)
 }
 
 test "avr_triple_all_mcus" {
-    assert_eq(str_eq(avr_triple(AvrMcu.ATmega328P), "avr-atmel-none"), true)
-    assert_eq(str_eq(avr_triple(AvrMcu.ATtiny85), "avr-atmel-none"), true)
-    assert_eq(str_eq(avr_triple(AvrMcu.ATmega2560), "avr-atmel-none"), true)
+    assert_eq(avr_triple(AvrMcu.ATmega328P) == "avr-atmel-none", true)
+    assert_eq(avr_triple(AvrMcu.ATtiny85) == "avr-atmel-none", true)
+    assert_eq(avr_triple(AvrMcu.ATmega2560) == "avr-atmel-none", true)
 }
 
 test "avr_caps_mega328p" {
@@ -438,19 +436,19 @@ test "avr_abi" {
     assert_eq(abi.return_reg_pairs, 4)
     assert_eq(abi.callee_saved_start, 2)
     assert_eq(abi.callee_saved_end, 17)
-    assert_eq(str_eq(abi.frame_pointer_reg, "Y"), true)
+    assert_eq(abi.frame_pointer_reg == "Y", true)
     assert_eq(abi.frame_pointer_callee_saved, true)
     assert_eq(abi.stack_pointer_size, 16)
 }
 
 test "avr_data_layout_values" {
     const dl = avr_data_layout()
-    assert_eq(str_eq(dl.endianness, "little"), true)
+    assert_eq(dl.endianness == "little", true)
     assert_eq(dl.pointer_size, 16)
     assert_eq(dl.pointer_align, 1)
     assert_eq(dl.i8_align, 1)
     assert_eq(dl.stack_align, 1)
-    assert_eq(str_eq(dl.llvm_data_layout, "e-P1-p:16:8-i8:8-i16:8-i32:8-i64:8-f32:8-f64:8-n8:16-a:8"), true)
+    assert_eq(dl.llvm_data_layout == "e-P1-p:16:8-i8:8-i16:8-i32:8-i64:8-f32:8-f64:8-n8:16-a:8", true)
 }
 
 test "avr_memory_map_mega328p" {
@@ -467,35 +465,35 @@ test "avr_memory_map_mega328p" {
 
 test "avr_validate_ok" {
     const err = avr_validate_mcu(AvrMcu.ATmega328P, 16000)
-    assert_eq(str_eq(err, ""), true)
+    assert_eq(err == "", true)
     const err2 = avr_validate_mcu(AvrMcu.ATtiny13A, 512)
-    assert_eq(str_eq(err2, ""), true)
+    assert_eq(err2 == "", true)
 }
 
 test "avr_validate_overflow" {
     const err = avr_validate_mcu(AvrMcu.ATtiny13A, 2048)
-    assert_eq(str_eq(err, "code size exceeds ATtiny13A flash (1KB)"), true)
+    assert_eq(err == "code size exceeds ATtiny13A flash (1KB)", true)
     const err2 = avr_validate_mcu(AvrMcu.ATtiny85, 10000)
-    assert_eq(str_eq(err2, "code size exceeds ATtiny85 flash (8KB)"), true)
+    assert_eq(err2 == "code size exceeds ATtiny85 flash (8KB)", true)
 }
 
 test "avr_linker_flags_mega328p" {
     const flags = avr_linker_flags(AvrMcu.ATmega328P)
     assert_eq(flags.len(), 3)
-    assert_eq(str_eq(flags[0], "-mmcu=atmega328p"), true)
-    assert_eq(str_eq(flags[1], "-nostdlib"), true)
-    assert_eq(str_eq(flags[2], "-Wl,--gc-sections"), true)
+    assert_eq(flags[0] == "-mmcu=atmega328p", true)
+    assert_eq(flags[1] == "-nostdlib", true)
+    assert_eq(flags[2] == "-Wl,--gc-sections", true)
 }
 
 test "avr_features_and_panic" {
     const feats = avr_default_features(AvrMcu.ATmega328P)
     assert_eq(feats.len(), 5)
-    assert_eq(str_eq(feats[0], "+avr5"), true)
-    assert_eq(str_eq(feats[1], "+mul"), true)
+    assert_eq(feats[0] == "+avr5", true)
+    assert_eq(feats[1] == "+mul", true)
     const tiny_feats = avr_default_features(AvrMcu.ATtiny13A)
     assert_eq(tiny_feats.len(), 1)
-    assert_eq(str_eq(tiny_feats[0], "+avr2"), true)
-    assert_eq(str_eq(avr_panic_strategy(), "halt"), true)
+    assert_eq(tiny_feats[0] == "+avr2", true)
+    assert_eq(avr_panic_strategy() == "halt", true)
     assert_eq(avr_stack_limit(AvrMcu.ATmega328P), 1536)
     assert_eq(avr_stack_limit(AvrMcu.ATtiny13A), 48)
 }

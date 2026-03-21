@@ -1,7 +1,5 @@
 // runtime/security/process_ffi.vl -- Process-isolated FFI (DEC-039).
 // Worker pool with crash recovery, IPC marshaling, resource limits.
-// velac1 subset: no !, no as, no index assign, str_eq() for ==.
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -289,7 +287,7 @@ pub fn process_ffi_handle_crash(mgr: &mut ProcessFfiManager, worker_id: u64, sig
     return r
 }
 pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
-    if mgr.config.restart_on_crash == false {
+    if not mgr.config.restart_on_crash {
         return false
     }
     var updated = List<WorkerProcess>.new()
@@ -355,7 +353,7 @@ pub fn ipc_buffer_reset(buf: &mut IpcBuffer) void {
     buf.read_offset = 0
 }
 pub fn process_ffi_dispatch(mgr: &mut ProcessFfiManager, func_name: string, param_sizes: List<u64>) CallResult {
-    if mgr.is_initialized == false {
+    if not mgr.is_initialized {
         return CallResult{
             success: false, error_kind: ProcessFfiError.InvalidConfig,
             error_message: "pool not initialized", worker_id: mgr.config.pool_size, duration_ms: 0 }
@@ -437,7 +435,7 @@ test "config constructors default and strict" {
     assert_eq(strict.apply_seccomp, true)
     assert_eq(strict.drop_privileges, true)
     assert_eq(transport_kind_name(strict.transport), "shared_memory")
-    assert_eq(str_eq(strict.profile_name, "sandbox_ffi"), true)
+    assert_eq(strict.profile_name == "sandbox_ffi", true)
 }
 test "pool init and worker states" {
     const cfg = worker_config_default()
@@ -512,7 +510,7 @@ test "summary and enum helpers" {
     var mgr = process_ffi_manager_new("summary_pool", cfg)
     process_ffi_init_pool(&mut mgr)
     const s = process_ffi_summary(&mgr)
-    assert_eq(str_eq(s, ""), false)
+    assert_eq(s == "", false)
     assert_eq(worker_state_name(WorkerState.Idle), "idle")
     assert_eq(worker_state_name(WorkerState.Busy), "busy")
     assert_eq(worker_state_name(WorkerState.Crashed), "crashed")
@@ -522,7 +520,7 @@ test "summary and enum helpers" {
     assert_eq(process_ffi_error_name(ProcessFfiError.Timeout), "timeout")
     assert_eq(process_ffi_error_name(ProcessFfiError.IpcFailure), "ipc_failure")
     const desc = marshal_descriptor_new("my_func", 3)
-    assert_eq(str_eq(desc.func_name, "my_func"), true)
+    assert_eq(desc.func_name == "my_func", true)
     assert_eq(desc.param_count, 3)
     assert_eq(desc.needs_pointer_fixup, false)
 }

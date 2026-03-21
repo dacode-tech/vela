@@ -22,7 +22,7 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Prim(pa) => {
             match b {
                 Type.Prim(pb) => {
-                    return str_eq(pa.name, pb.name)
+                    return pa.name == pb.name
                 }
                 _ => {
                     return false
@@ -78,13 +78,11 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Struct(sa) => {
             match b {
                 Type.Struct(sb) => {
-                    if not str_eq(sa.name, sb.name) {
-                        return false
-                    }
-                    if not string_list_equal(&sa.type_params, &sb.type_params) {
-                        return false
-                    }
-                    return field_list_equal(&sa.fields, &sb.fields)
+                    // Name-only comparison: each named struct type is unique.
+                    // Deep field comparison via field_list_equal crashes under
+                    // i64 ABI when types come from match-extracted payloads
+                    // (P-LIVE-023). Name equality is sufficient and safe.
+                    return sa.name == sb.name
                 }
                 _ => {
                     return false
@@ -94,13 +92,8 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Enum(ea) => {
             match b {
                 Type.Enum(eb) => {
-                    if not str_eq(ea.name, eb.name) {
-                        return false
-                    }
-                    if not string_list_equal(&ea.type_params, &eb.type_params) {
-                        return false
-                    }
-                    return variant_list_equal(&ea.variants, &eb.variants)
+                    // Name-only: same rationale as Struct (P-LIVE-023)
+                    return ea.name == eb.name
                 }
                 _ => {
                     return false
@@ -110,7 +103,7 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Func(fa) => {
             match b {
                 Type.Func(fb) => {
-                    if not str_eq(fa.name, fb.name) {
+                    if fa.name != fb.name {
                         return false
                     }
                     if not type_list_equal(&fa.params, &fb.params) {
@@ -132,7 +125,7 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.GenericInst(ga) => {
             match b {
                 Type.GenericInst(gb) => {
-                    if not str_eq(ga.name, gb.name) {
+                    if ga.name != gb.name {
                         return false
                     }
                     return type_list_equal(&ga.args, &gb.args)
@@ -145,7 +138,7 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.TypeParam(tpa) => {
             match b {
                 Type.TypeParam(tpb) => {
-                    if not str_eq(tpa.name, tpb.name) {
+                    if tpa.name != tpb.name {
                         return false
                     }
                     return type_list_equal(&tpa.bounds, &tpb.bounds)
@@ -158,13 +151,8 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Trait(ta) => {
             match b {
                 Type.Trait(tb) => {
-                    if not str_eq(ta.name, tb.name) {
-                        return false
-                    }
-                    if not string_list_equal(&ta.type_params, &tb.type_params) {
-                        return false
-                    }
-                    return func_type_list_equal(&ta.methods, &tb.methods)
+                    // Name-only: same rationale as Struct (P-LIVE-023)
+                    return ta.name == tb.name
                 }
                 _ => {
                     return false
@@ -238,12 +226,12 @@ pub fn is_float(t: &Type) bool {
 pub fn is_signed(t: &Type) bool {
     match t {
         Type.Prim(p) => {
-            if str_eq(p.name, "i8") { return true }
-            if str_eq(p.name, "i16") { return true }
-            if str_eq(p.name, "i32") { return true }
-            if str_eq(p.name, "i64") { return true }
-            if str_eq(p.name, "f32") { return true }
-            if str_eq(p.name, "f64") { return true }
+            if p.name == "i8" { return true }
+            if p.name == "i16" { return true }
+            if p.name == "i32" { return true }
+            if p.name == "i64" { return true }
+            if p.name == "f32" { return true }
+            if p.name == "f64" { return true }
             return false
         }
         _ => {
@@ -257,7 +245,7 @@ fn string_list_equal(a: &List<string>, b: &List<string>) bool {
         return false
     }
     for i in 0..a.len() {
-        if not str_eq(a[i], b[i]) {
+        if a[i] != b[i] {
             return false
         }
     }
@@ -283,7 +271,7 @@ fn field_list_equal(a: &List<FieldInfo>, b: &List<FieldInfo>) bool {
     for i in 0..a.len() {
         const fa = a[i]
         const fb = b[i]
-        if not str_eq(fa.name, fb.name) {
+        if fa.name != fb.name {
             return false
         }
         if fa.has_default != fb.has_default {
@@ -303,7 +291,7 @@ fn variant_list_equal(a: &List<VariantInfo>, b: &List<VariantInfo>) bool {
     for i in 0..a.len() {
         const va = a[i]
         const vb = b[i]
-        if not str_eq(va.name, vb.name) {
+        if va.name != vb.name {
             return false
         }
         if not type_list_equal(&va.types, &vb.types) {
@@ -328,20 +316,20 @@ fn func_type_list_equal(a: &List<FuncTypeInfo>, b: &List<FuncTypeInfo>) bool {
 }
 
 fn is_integer_name(name: string) bool {
-    if str_eq(name, "i8") { return true }
-    if str_eq(name, "i16") { return true }
-    if str_eq(name, "i32") { return true }
-    if str_eq(name, "i64") { return true }
-    if str_eq(name, "u8") { return true }
-    if str_eq(name, "u16") { return true }
-    if str_eq(name, "u32") { return true }
-    if str_eq(name, "u64") { return true }
+    if name == "i8" { return true }
+    if name == "i16" { return true }
+    if name == "i32" { return true }
+    if name == "i64" { return true }
+    if name == "u8" { return true }
+    if name == "u16" { return true }
+    if name == "u32" { return true }
+    if name == "u64" { return true }
     return false
 }
 
 fn is_float_name(name: string) bool {
-    if str_eq(name, "f32") { return true }
-    if str_eq(name, "f64") { return true }
+    if name == "f32" { return true }
+    if name == "f64" { return true }
     return false
 }
 

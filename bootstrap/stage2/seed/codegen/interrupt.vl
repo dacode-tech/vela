@@ -7,16 +7,14 @@
 //   Cortex-M (pointer table), ARM32 (branch table), AArch64 (128-byte
 //   aligned exception vectors), AVR (JMP/RJMP table), RISC-V (mtvec table).
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await, no trust tiers
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments
 //   - First fn parameter on same line as fn name
 
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -216,7 +214,7 @@ pub fn validate_vector_table(def: &VectorTableDef) string {
     if kid == 0 { max_idx = cortex_m_total_entries(def.total_vectors) }
     for i in 0..def.entries.len() {
         const e = def.entries[i]
-        if str_eq(e.handler_name, "") { return "error: empty handler name at vector index" }
+        if e.handler_name == "" { return "error: empty handler name at vector index" }
     }
     for i in 0..def.entries.len() {
         const e = def.entries[i]
@@ -240,7 +238,7 @@ pub fn validate_vector_table(def: &VectorTableDef) string {
             if e.index == 1 { has_reset = true }
             if e.index == 0 { return "error: cortex-m index 0 reserved for stack pointer" }
         }
-        if has_reset == false { return "error: cortex-m requires reset handler at index 1" }
+        if not has_reset { return "error: cortex-m requires reset handler at index 1" }
     }
     if kid == 2 {
         if def.total_vectors < 16 { return "error: aarch64 requires at least 16 vectors" }
@@ -258,10 +256,10 @@ pub fn validate_vector_table(def: &VectorTableDef) string {
 }
 
 pub fn validate_isr(isr: &IsrDef) string {
-    if str_eq(isr.name, "") { return "error: ISR name must not be empty" }
+    if isr.name == "" { return "error: ISR name must not be empty" }
     if isr.stack_budget < 0 { return "error: stack_budget must be >= 0" }
     if isr.vector_index < 0 { return "error: vector_index must be >= 0" }
-    if isr_has_constraint(isr, IsrConstraint.IsrNoPanic) == false {
+    if not isr_has_constraint(isr, IsrConstraint.IsrNoPanic) {
         return "error: ISR must have no_panic constraint per DEC-047"
     }
     return ""
@@ -273,10 +271,10 @@ pub fn check_isr_effect_violations(isr: &IsrDef,
     for i in 0..isr.constraints.len() {
         const c = isr.constraints[i]
         const prohibited = isr_constraint_effect(c)
-        if str_eq(prohibited, "") == false {
+        if prohibited != "" {
             for j in 0..callee_effects.len() {
                 const eff = callee_effects[j]
-                if str_eq(eff, prohibited) {
+                if eff == prohibited {
                     const cn = isr_constraint_name(c)
                     return "error: ISR has {cn} constraint but callee has '{eff}' effect"
                 }
@@ -373,19 +371,19 @@ pub fn aarch64_vector_index(class_index: i32,
 // -- Tests --
 
 test "enum names and effect mappings" {
-    assert_eq(str_eq(vector_table_kind_name(VectorTableKind.VecCortexM), "cortex-m"), true)
-    assert_eq(str_eq(vector_table_kind_name(VectorTableKind.VecArm32), "arm32"), true)
-    assert_eq(str_eq(vector_table_kind_name(VectorTableKind.VecAArch64), "aarch64"), true)
-    assert_eq(str_eq(vector_table_kind_name(VectorTableKind.VecAvr), "avr"), true)
-    assert_eq(str_eq(vector_table_kind_name(VectorTableKind.VecRiscV), "riscv"), true)
-    assert_eq(str_eq(isr_constraint_name(IsrConstraint.IsrNoAlloc), "no_alloc"), true)
-    assert_eq(str_eq(isr_constraint_name(IsrConstraint.IsrNoPanic), "no_panic"), true)
-    assert_eq(str_eq(isr_constraint_name(IsrConstraint.IsrNoFpu), "no_fpu"), true)
-    assert_eq(str_eq(isr_constraint_effect(IsrConstraint.IsrNoAlloc), "alloc"), true)
-    assert_eq(str_eq(isr_constraint_effect(IsrConstraint.IsrNoAsync), "async"), true)
-    assert_eq(str_eq(isr_constraint_effect(IsrConstraint.IsrNoBlocking), "blocking"), true)
-    assert_eq(str_eq(isr_constraint_effect(IsrConstraint.IsrNoPanic), "panic"), true)
-    assert_eq(str_eq(isr_constraint_effect(IsrConstraint.IsrNoFpu), "fpu"), true)
+    assert_eq(vector_table_kind_name(VectorTableKind.VecCortexM) == "cortex-m", true)
+    assert_eq(vector_table_kind_name(VectorTableKind.VecArm32) == "arm32", true)
+    assert_eq(vector_table_kind_name(VectorTableKind.VecAArch64) == "aarch64", true)
+    assert_eq(vector_table_kind_name(VectorTableKind.VecAvr) == "avr", true)
+    assert_eq(vector_table_kind_name(VectorTableKind.VecRiscV) == "riscv", true)
+    assert_eq(isr_constraint_name(IsrConstraint.IsrNoAlloc) == "no_alloc", true)
+    assert_eq(isr_constraint_name(IsrConstraint.IsrNoPanic) == "no_panic", true)
+    assert_eq(isr_constraint_name(IsrConstraint.IsrNoFpu) == "no_fpu", true)
+    assert_eq(isr_constraint_effect(IsrConstraint.IsrNoAlloc) == "alloc", true)
+    assert_eq(isr_constraint_effect(IsrConstraint.IsrNoAsync) == "async", true)
+    assert_eq(isr_constraint_effect(IsrConstraint.IsrNoBlocking) == "blocking", true)
+    assert_eq(isr_constraint_effect(IsrConstraint.IsrNoPanic) == "panic", true)
+    assert_eq(isr_constraint_effect(IsrConstraint.IsrNoFpu) == "fpu", true)
 }
 
 test "valid vector table passes validation" {
@@ -394,23 +392,23 @@ test "valid vector table passes validation" {
     vector_table_add_entry(&mut def, new_vector_entry(1, "Reset_Handler", false))
     vector_table_add_entry(&mut def, new_vector_entry(2, "NMI_Handler", true))
     vector_table_add_entry(&mut def, new_vector_entry(3, "HardFault_Handler", false))
-    assert_eq(str_eq(validate_vector_table(&def), ""), true)
+    assert_eq(validate_vector_table(&def) == "", true)
     var rv = new_vector_table_def(VectorTableKind.VecRiscV, "fe310", 64, ".trap_vector")
     vector_table_add_entry(&mut rv, new_vector_entry(0, "trap_entry", false))
-    assert_eq(str_eq(validate_vector_table(&rv), ""), true)
+    assert_eq(validate_vector_table(&rv) == "", true)
 }
 
 test "vector table validation catches errors" {
     var d1 = new_vector_table_def(VectorTableKind.VecArm32, "generic-arm", 32, ".vectors")
     vector_table_add_entry(&mut d1, new_vector_entry(0, "handler_a", false))
     vector_table_add_entry(&mut d1, new_vector_entry(0, "handler_b", false))
-    assert_eq(str_eq(validate_vector_table(&d1), ""), false)
+    assert_eq(validate_vector_table(&d1) == "", false)
     var d2 = new_vector_table_def(VectorTableKind.VecAvr, "atmega328p", 26, ".vectors")
     vector_table_add_entry(&mut d2, new_vector_entry(30, "bad_handler", false))
-    assert_eq(str_eq(validate_vector_table(&d2), ""), false)
+    assert_eq(validate_vector_table(&d2) == "", false)
     var d3 = new_vector_table_def(VectorTableKind.VecCortexM, "stm32f407", 82, ".isr_vector")
     vector_table_add_entry(&mut d3, new_vector_entry(1, "Reset_Handler", false))
-    assert_eq(str_eq(validate_vector_table(&d3), ""), false)
+    assert_eq(validate_vector_table(&d3) == "", false)
 }
 
 test "isr effect constraint violations" {
@@ -418,28 +416,28 @@ test "isr effect constraint violations" {
     isr_add_constraint(&mut isr1, IsrConstraint.IsrNoAlloc)
     var eff1 = List<string>.new()
     eff1.push("alloc")
-    assert_eq(str_eq(check_isr_effect_violations(&isr1, &eff1), ""), false)
+    assert_eq(check_isr_effect_violations(&isr1, &eff1) == "", false)
     var isr2 = new_isr_def("UART_IRQHandler", 12)
     isr_add_constraint(&mut isr2, IsrConstraint.IsrNoAsync)
     var eff2 = List<string>.new()
     eff2.push("async")
-    assert_eq(str_eq(check_isr_effect_violations(&isr2, &eff2), ""), false)
+    assert_eq(check_isr_effect_violations(&isr2, &eff2) == "", false)
     var isr3 = new_isr_def("DMA_IRQHandler", 11)
     isr_add_constraint(&mut isr3, IsrConstraint.IsrNoBlocking)
     var eff3 = List<string>.new()
     eff3.push("blocking")
-    assert_eq(str_eq(check_isr_effect_violations(&isr3, &eff3), ""), false)
+    assert_eq(check_isr_effect_violations(&isr3, &eff3) == "", false)
     var isr4 = new_isr_def("WDT_IRQHandler", 0)
     isr_add_constraint(&mut isr4, IsrConstraint.IsrNoPanic)
     var eff4 = List<string>.new()
     eff4.push("panic")
-    assert_eq(str_eq(check_isr_effect_violations(&isr4, &eff4), ""), false)
+    assert_eq(check_isr_effect_violations(&isr4, &eff4) == "", false)
     var isr5 = new_isr_def("TIM2_IRQHandler", 28)
     isr_add_constraint(&mut isr5, IsrConstraint.IsrNoAlloc)
     isr_add_constraint(&mut isr5, IsrConstraint.IsrNoPanic)
     var eff5 = List<string>.new()
     eff5.push("pure")
-    assert_eq(str_eq(check_isr_effect_violations(&isr5, &eff5), ""), true)
+    assert_eq(check_isr_effect_violations(&isr5, &eff5) == "", true)
 }
 
 test "codegen helpers per architecture" {
@@ -455,26 +453,26 @@ test "codegen helpers per architecture" {
     assert_eq(vector_table_alignment(VectorTableKind.VecAvr, 0), 2)
     assert_eq(vector_table_alignment(VectorTableKind.VecRiscV, 0), 4)
     assert_eq(vector_table_alignment(VectorTableKind.VecX86_64, 0), 4096)
-    assert_eq(str_eq(vector_table_section(VectorTableKind.VecCortexM), ".isr_vector"), true)
-    assert_eq(str_eq(vector_table_section(VectorTableKind.VecArm32), ".vectors"), true)
-    assert_eq(str_eq(vector_table_section(VectorTableKind.VecRiscV), ".trap_vector"), true)
-    assert_eq(str_eq(vector_table_section(VectorTableKind.VecX86_64), ".idt"), true)
-    assert_eq(str_eq(default_handler_name(), "__vela_default_handler"), true)
+    assert_eq(vector_table_section(VectorTableKind.VecCortexM) == ".isr_vector", true)
+    assert_eq(vector_table_section(VectorTableKind.VecArm32) == ".vectors", true)
+    assert_eq(vector_table_section(VectorTableKind.VecRiscV) == ".trap_vector", true)
+    assert_eq(vector_table_section(VectorTableKind.VecX86_64) == ".idt", true)
+    assert_eq(default_handler_name() == "__vela_default_handler", true)
     assert_eq(vector_table_total_size(VectorTableKind.VecCortexM, 82), 392)
     assert_eq(vector_table_total_size(VectorTableKind.VecAArch64, 16), 2048)
     assert_eq(vector_table_total_size(VectorTableKind.VecAvr, 26), 104)
 }
 
 test "aarch64 exception vectors" {
-    assert_eq(str_eq(aarch64_exception_class(0), "current_sp0"), true)
-    assert_eq(str_eq(aarch64_exception_class(1), "current_spx"), true)
-    assert_eq(str_eq(aarch64_exception_class(2), "lower_a64"), true)
-    assert_eq(str_eq(aarch64_exception_class(3), "lower_a32"), true)
-    assert_eq(str_eq(aarch64_exception_class(99), "unknown"), true)
-    assert_eq(str_eq(aarch64_exception_type(0), "sync"), true)
-    assert_eq(str_eq(aarch64_exception_type(1), "irq"), true)
-    assert_eq(str_eq(aarch64_exception_type(2), "fiq"), true)
-    assert_eq(str_eq(aarch64_exception_type(3), "serror"), true)
+    assert_eq(aarch64_exception_class(0) == "current_sp0", true)
+    assert_eq(aarch64_exception_class(1) == "current_spx", true)
+    assert_eq(aarch64_exception_class(2) == "lower_a64", true)
+    assert_eq(aarch64_exception_class(3) == "lower_a32", true)
+    assert_eq(aarch64_exception_class(99) == "unknown", true)
+    assert_eq(aarch64_exception_type(0) == "sync", true)
+    assert_eq(aarch64_exception_type(1) == "irq", true)
+    assert_eq(aarch64_exception_type(2) == "fiq", true)
+    assert_eq(aarch64_exception_type(3) == "serror", true)
     assert_eq(aarch64_vector_index(0, 0), 0)
     assert_eq(aarch64_vector_index(0, 3), 3)
     assert_eq(aarch64_vector_index(1, 0), 4)
@@ -514,15 +512,15 @@ test "isr has constraint check" {
 
 test "isr validation" {
     var isr1 = new_isr_def("", 5)
-    assert_eq(str_eq(validate_isr(&isr1), ""), false)
+    assert_eq(validate_isr(&isr1) == "", false)
     var isr2 = new_isr_def("Bad_ISR", 5)
     isr2.stack_budget = -1
-    assert_eq(str_eq(validate_isr(&isr2), ""), false)
+    assert_eq(validate_isr(&isr2) == "", false)
     var isr3 = new_isr_def("TIM3_IRQHandler", 29)
     isr_add_constraint(&mut isr3, IsrConstraint.IsrNoAlloc)
     isr_add_constraint(&mut isr3, IsrConstraint.IsrNoPanic)
     isr3.stack_budget = 256
-    assert_eq(str_eq(validate_isr(&isr3), ""), true)
+    assert_eq(validate_isr(&isr3) == "", true)
     var isr4 = new_isr_def("Missing_NoPanic", 10)
-    assert_eq(str_eq(validate_isr(&isr4), ""), false)
+    assert_eq(validate_isr(&isr4) == "", false)
 }

@@ -4,7 +4,6 @@
 // checks effect propagation, and generates audit summaries.
 // velac1 constraints: no !, no as, no index assign, str_eq for strings
 
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -125,7 +124,7 @@ pub fn capability_checker_new() CapabilityChecker {
 pub fn find_module_registered(checker: &CapabilityChecker, name: string) bool {
     for i in 0..checker.modules.len() {
         const m = checker.modules[i]
-        if str_eq(m.module_name, name) { return true }
+        if m.module_name == name { return true }
     }
     return false
 }
@@ -133,7 +132,7 @@ pub fn find_module_registered(checker: &CapabilityChecker, name: string) bool {
 pub fn func_has_ffi_effect(checker: &CapabilityChecker, func_name: string) bool {
     for i in 0..checker.ffi_functions.len() {
         const entry = checker.ffi_functions[i]
-        if str_eq(entry.func_name, func_name) {
+        if entry.func_name == func_name {
             return entry.has_ffi_effect
         }
     }
@@ -143,7 +142,7 @@ pub fn func_has_ffi_effect(checker: &CapabilityChecker, func_name: string) bool 
 pub fn func_module_name(checker: &CapabilityChecker, func_name: string) string {
     for i in 0..checker.ffi_functions.len() {
         const entry = checker.ffi_functions[i]
-        if str_eq(entry.func_name, func_name) {
+        if entry.func_name == func_name {
             return entry.module_name
         }
     }
@@ -154,7 +153,7 @@ pub fn capability_checker_register_module(checker: &mut CapabilityChecker, cap: 
     if checker.validated { checker.validated = false }
     for i in 0..checker.modules.len() {
         const existing = checker.modules[i]
-        if str_eq(existing.module_name, cap.module_name) {
+        if existing.module_name == cap.module_name {
             const v = CapViolation{
                 kind: CapViolationKind.IsolationConflict,
                 message: "duplicate capability registration for module",
@@ -173,7 +172,7 @@ pub fn capability_checker_register_ffi_func(checker: &mut CapabilityChecker, fun
     if checker.validated { checker.validated = false }
     for i in 0..checker.ffi_functions.len() {
         const ef = checker.ffi_functions[i]
-        if str_eq(ef.func_name, func_name) {
+        if ef.func_name == func_name {
             const dv = CapViolation{
                 kind: CapViolationKind.ExcessiveCapability,
                 message: "duplicate ffi function registration",
@@ -188,7 +187,7 @@ pub fn capability_checker_register_ffi_func(checker: &mut CapabilityChecker, fun
     var has_cap = false
     for i in 0..checker.modules.len() {
         const m = checker.modules[i]
-        if str_eq(m.module_name, module_name) {
+        if m.module_name == module_name {
             has_cap = true
         }
     }
@@ -206,7 +205,7 @@ pub fn capability_checker_mark_ffi_effect(checker: &mut CapabilityChecker, func_
     var new_list = List<FfiFuncEntry>.new()
     for i in 0..checker.ffi_functions.len() {
         const entry = checker.ffi_functions[i]
-        if str_eq(entry.func_name, func_name) {
+        if entry.func_name == func_name {
             const updated = FfiFuncEntry{
                 func_name: entry.func_name,
                 module_name: entry.module_name,
@@ -227,9 +226,9 @@ pub fn capability_checker_validate(checker: &mut CapabilityChecker) void {
         var cap_found = false
         for j in 0..checker.modules.len() {
             const m = checker.modules[j]
-            if str_eq(m.module_name, entry.module_name) { cap_found = true }
+            if m.module_name == entry.module_name { cap_found = true }
         }
-        if cap_found == false {
+        if not cap_found {
             const v = CapViolation{
                 kind: CapViolationKind.MissingCapability,
                 message: "ffi function without module capability",
@@ -243,7 +242,7 @@ pub fn capability_checker_validate(checker: &mut CapabilityChecker) void {
     for i in 0..checker.modules.len() {
         const m = checker.modules[i]
         if m.isolation.enabled {
-            if str_eq(m.profile_name, "") {
+            if m.profile_name == "" {
                 const v = CapViolation{
                     kind: CapViolationKind.ProfileMismatch,
                     message: "isolated module requires a profile name",
@@ -274,20 +273,20 @@ pub fn capability_checker_check_call(checker: &mut CapabilityChecker, caller: st
     var callee_module = ""
     for i in 0..checker.ffi_functions.len() {
         const entry = checker.ffi_functions[i]
-        if str_eq(entry.func_name, callee) {
+        if entry.func_name == callee {
             if entry.has_ffi_effect {
                 callee_has_ffi = true
                 callee_module = entry.module_name
             }
         }
-        if str_eq(entry.func_name, caller) {
+        if entry.func_name == caller {
             if entry.has_ffi_effect {
                 caller_has_ffi = true
             }
         }
     }
     if callee_has_ffi {
-        if caller_has_ffi == false {
+        if not caller_has_ffi {
             const v = CapViolation{
                 kind: CapViolationKind.EffectPropagation,
                 message: "non-ffi function calls ffi function",
@@ -300,9 +299,9 @@ pub fn capability_checker_check_call(checker: &mut CapabilityChecker, caller: st
             var caller_exists = false
             for k in 0..checker.ffi_functions.len() {
                 const fk = checker.ffi_functions[k]
-                if str_eq(fk.func_name, caller) { caller_exists = true }
+                if fk.func_name == caller { caller_exists = true }
             }
-            if caller_exists == false {
+            if not caller_exists {
                 const ce = FfiFuncEntry{
                     func_name: caller,
                     module_name: callee_module,
@@ -337,18 +336,18 @@ pub fn capability_checker_generate_audit(checker: &CapabilityChecker) List<Audit
         var func_count: u64 = 0
         for j in 0..checker.ffi_functions.len() {
             const f = checker.ffi_functions[j]
-            if str_eq(f.module_name, m.module_name) {
+            if f.module_name == m.module_name {
                 func_count = func_count + 1
             }
         }
         var viol_count: u64 = 0
         for j in 0..checker.violations.len() {
             const vr = checker.violations[j]
-            if str_eq(vr.module_name, m.module_name) {
+            if vr.module_name == m.module_name {
                 viol_count = viol_count + 1
             }
         }
-        const has_prof = str_eq(m.profile_name, "") == false
+        const has_prof = m.profile_name != ""
         const risk = compute_risk_level(m.isolation.enabled, has_prof, m.no_network, m.no_exec, m.no_fs_write, viol_count)
         const entry = AuditEntry{
             module_name: m.module_name,
@@ -364,7 +363,7 @@ pub fn capability_checker_generate_audit(checker: &CapabilityChecker) List<Audit
 }
 
 pub fn audit_entry_risk_level(entry: &AuditEntry) string {
-    const has_prof = str_eq(entry.profile_name, "") == false
+    const has_prof = entry.profile_name != ""
     return compute_risk_level(entry.is_isolated, has_prof, false, false, false, entry.violation_count)
 }
 
@@ -489,16 +488,16 @@ test "audit generation with risk levels" {
     const audit = capability_checker_generate_audit(&checker)
     assert_eq(audit.len(), 2)
     const e1 = audit[0]
-    assert_eq(str_eq(e1.risk_level, "low"), true)
+    assert_eq(e1.risk_level == "low", true)
     assert_eq(e1.ffi_func_count, 1)
     assert_eq(e1.is_isolated, true)
     const e2 = audit[1]
-    assert_eq(str_eq(e2.risk_level, "high"), true)
+    assert_eq(e2.risk_level == "high", true)
     assert_eq(e2.ffi_func_count, 0)
     assert_eq(e2.is_isolated, false)
     // Check audit_entry_risk_level helper
-    assert_eq(str_eq(audit_entry_risk_level(&e1), "low"), true)
-    assert_eq(str_eq(audit_entry_risk_level(&e2), "high"), true)
+    assert_eq(audit_entry_risk_level(&e1) == "low", true)
+    assert_eq(audit_entry_risk_level(&e2) == "high", true)
 }
 
 test "full lifecycle register validate check audit" {
@@ -518,12 +517,12 @@ test "full lifecycle register validate check audit" {
     assert_eq(capability_checker_violation_count(&checker), 1)
     // Audit summary should contain content
     const summary = capability_checker_audit_summary(&checker)
-    assert_eq(str_eq(summary, ""), false)
+    assert_eq(summary == "", false)
     // Audit entries reflect the violation
     const audit = capability_checker_generate_audit(&checker)
     assert_eq(audit.len(), 1)
     const a0 = audit[0]
     assert_eq(a0.violation_count, 1)
     assert_eq(a0.ffi_func_count, 3)
-    assert_eq(str_eq(a0.risk_level, "high"), true)
+    assert_eq(a0.risk_level == "high", true)
 }

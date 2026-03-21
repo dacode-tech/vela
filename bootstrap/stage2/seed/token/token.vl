@@ -25,6 +25,15 @@ pub struct Pos {
     }
 }
 
+// Standalone helpers for cross-module access (velac1 chained field access workaround)
+pub fn pos_line(p: Pos) i64 {
+    return p.line
+}
+
+pub fn pos_col(p: Pos) i64 {
+    return p.col
+}
+
 // TokenKind enumerates all token types for Vela.
 pub enum TokenKind {
     // Special

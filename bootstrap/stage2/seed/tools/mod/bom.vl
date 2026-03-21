@@ -1,5 +1,4 @@
 // tools/mod/bom.vl -- BOM / Version Catalog for coordinated dependency sets.
-// Implements DEC-074. velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 // A catalog is a published package containing only version constraints (no source).
 // Consumer references catalogs in vela.mod [catalogs] section.
 // Catalog constraints default to "require" strength; enforced = true makes them "strictly".
@@ -18,7 +17,7 @@ fn str_has(haystack: string, needle: string) bool {
         var ok: bool = true
         var j: i64 = 0
         for j < needle.len() {
-            if haystack.byte_at(i + j) != needle.byte_at(j) {
+            if haystack[i + j] != needle[j] {
                 ok = false
                 j = needle.len()
             }
@@ -39,7 +38,7 @@ fn bom_escape_json(s: string) string {
     var out = ""
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 92 { out = "{out}\\\\" }
         else if b == 10 { out = "{out}\\n" }
         else if b == 13 { out = "{out}\\r" }
@@ -55,7 +54,7 @@ fn bom_escape_toml(s: string) string {
     var out = ""
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 92 { out = "{out}\\\\" }
         else if b == 34 { out = "{out}\\{s.slice(i, i + 1)}" }
         else if b == 10 { out = "{out}\\n" }
@@ -138,7 +137,7 @@ pub fn bom_add_enforced_entry(catalog: &mut VersionCatalog, pkg: string, version
 pub fn bom_lookup(catalog: &VersionCatalog, pkg_name: string) CatalogEntry {
     var i: i64 = 0
     for i < catalog.packages.len() {
-        if str_eq(catalog.packages[i], pkg_name) {
+        if catalog.packages[i] == pkg_name {
             var enf: bool = false
             if catalog.pkg_enforced[i] == 1 { enf = true }
             return CatalogEntry{
@@ -159,7 +158,7 @@ pub fn bom_lookup(catalog: &VersionCatalog, pkg_name: string) CatalogEntry {
 pub fn bom_has_entry(catalog: &VersionCatalog, pkg_name: string) bool {
     var i: i64 = 0
     for i < catalog.packages.len() {
-        if str_eq(catalog.packages[i], pkg_name) { return true }
+        if catalog.packages[i] == pkg_name { return true }
         i = i + 1
     }
     return false
@@ -186,7 +185,7 @@ pub fn bom_is_enforced(catalog: &VersionCatalog) bool {
 pub fn bom_resolve_version(catalog: &VersionCatalog, pkg: string) string {
     var i: i64 = 0
     for i < catalog.packages.len() {
-        if str_eq(catalog.packages[i], pkg) {
+        if catalog.packages[i] == pkg {
             return catalog.pkg_versions[i]
         }
         i = i + 1
@@ -199,7 +198,7 @@ pub fn bom_resolve_version(catalog: &VersionCatalog, pkg: string) string {
 // Validate a single version string: must start with digit or valid operator prefix.
 pub fn bom_validate_entry_version(version: string) string {
     if version.len() == 0 { return "version is empty" }
-    const first = version.byte_at(0)
+    const first = version[0]
     if is_digit(first) { return "" }
     if first == 62 { return "" }
     if first == 60 { return "" }
@@ -239,7 +238,7 @@ pub fn bom_validate_catalog(catalog: &VersionCatalog) CatalogValidation {
         // Check for duplicate entries
         var j: i64 = i + 1
         for j < catalog.packages.len() {
-            if str_eq(catalog.packages[i], catalog.packages[j]) {
+            if catalog.packages[i] == catalog.packages[j] {
                 result.warnings.push("duplicate entry: {catalog.packages[i]}")
                 result.error_count = result.error_count + 1
                 result.valid = false
@@ -264,7 +263,7 @@ pub fn bom_merge_catalogs(a: &VersionCatalog, b: &VersionCatalog) VersionCatalog
         var overridden: bool = false
         var j: i64 = 0
         for j < b.packages.len() {
-            if str_eq(a.packages[i], b.packages[j]) {
+            if a.packages[i] == b.packages[j] {
                 merged.packages.push(b.packages[j])
                 merged.pkg_versions.push(b.pkg_versions[j])
                 merged.pkg_enforced.push(b.pkg_enforced[j])
@@ -273,7 +272,7 @@ pub fn bom_merge_catalogs(a: &VersionCatalog, b: &VersionCatalog) VersionCatalog
             }
             j = j + 1
         }
-        if overridden == false {
+        if not overridden {
             merged.packages.push(a.packages[i])
             merged.pkg_versions.push(a.pkg_versions[i])
             merged.pkg_enforced.push(a.pkg_enforced[i])
@@ -286,13 +285,13 @@ pub fn bom_merge_catalogs(a: &VersionCatalog, b: &VersionCatalog) VersionCatalog
         var found: bool = false
         var m: i64 = 0
         for m < a.packages.len() {
-            if str_eq(a.packages[m], b.packages[k]) {
+            if a.packages[m] == b.packages[k] {
                 found = true
                 m = a.packages.len()
             }
             m = m + 1
         }
-        if found == false {
+        if not found {
             merged.packages.push(b.packages[k])
             merged.pkg_versions.push(b.pkg_versions[k])
             merged.pkg_enforced.push(b.pkg_enforced[k])
@@ -382,8 +381,8 @@ pub fn bom_format_toml(catalog: &VersionCatalog) string {
 
 test "bom_create_catalog basic" {
     const cat = bom_create_catalog("my-bom", "1.0.0")
-    assert_eq(str_eq(cat.name, "my-bom"), true)
-    assert_eq(str_eq(cat.version, "1.0.0"), true)
+    assert_eq(cat.name == "my-bom", true)
+    assert_eq(cat.version == "1.0.0", true)
     assert_eq(cat.enforced, false)
     assert_eq(bom_entry_count(&cat), 0)
 }
@@ -417,15 +416,15 @@ test "bom_lookup and resolve" {
     bom_add_entry(&mut cat, "foo.bar", "3.2.1")
     bom_add_enforced_entry(&mut cat, "core.lib", "5.0.0")
     const entry = bom_lookup(&cat, "foo.bar")
-    assert_eq(str_eq(entry.package_name, "foo.bar"), true)
-    assert_eq(str_eq(entry.version, "3.2.1"), true)
+    assert_eq(entry.package_name == "foo.bar", true)
+    assert_eq(entry.version == "3.2.1", true)
     assert_eq(entry.enforced, false)
     const missing = bom_lookup(&cat, "missing.pkg")
-    assert_eq(str_eq(missing.package_name, ""), true)
+    assert_eq(missing.package_name == "", true)
     const found = bom_lookup(&cat, "core.lib")
     assert_eq(found.enforced, true)
-    assert_eq(str_eq(bom_resolve_version(&cat, "foo.bar"), "3.2.1"), true)
-    assert_eq(str_eq(bom_resolve_version(&cat, "none"), ""), true)
+    assert_eq(bom_resolve_version(&cat, "foo.bar") == "3.2.1", true)
+    assert_eq(bom_resolve_version(&cat, "none") == "", true)
 }
 
 test "bom_is_enforced default and set" {
@@ -437,14 +436,14 @@ test "bom_is_enforced default and set" {
 }
 
 test "bom_validate_entry_version cases" {
-    assert_eq(str_eq(bom_validate_entry_version("1.0.0"), ""), true)
-    assert_eq(str_eq(bom_validate_entry_version(">=1.0.0"), ""), true)
-    assert_eq(str_eq(bom_validate_entry_version("<2.0.0"), ""), true)
-    assert_eq(str_eq(bom_validate_entry_version("^1.5.0"), ""), true)
-    assert_eq(str_eq(bom_validate_entry_version("~1.0.0"), ""), true)
-    assert_eq(str_eq(bom_validate_entry_version("=1.0.0"), ""), true)
-    assert_eq(str_eq(bom_validate_entry_version(""), "version is empty"), true)
-    assert_eq(str_eq(bom_validate_entry_version("abc"), "invalid version prefix"), true)
+    assert_eq(bom_validate_entry_version("1.0.0") == "", true)
+    assert_eq(bom_validate_entry_version(">=1.0.0") == "", true)
+    assert_eq(bom_validate_entry_version("<2.0.0") == "", true)
+    assert_eq(bom_validate_entry_version("^1.5.0") == "", true)
+    assert_eq(bom_validate_entry_version("~1.0.0") == "", true)
+    assert_eq(bom_validate_entry_version("=1.0.0") == "", true)
+    assert_eq(bom_validate_entry_version("") == "version is empty", true)
+    assert_eq(bom_validate_entry_version("abc") == "invalid version prefix", true)
 }
 
 test "bom_validate_catalog valid" {
@@ -476,9 +475,9 @@ test "bom_merge_catalogs b overrides a" {
     bom_add_entry(&mut b, "pkg.z", "3.0.0")
     const merged = bom_merge_catalogs(&a, &b)
     assert_eq(bom_entry_count(&merged), 3)
-    assert_eq(str_eq(bom_resolve_version(&merged, "pkg.x"), "1.1.0"), true)
-    assert_eq(str_eq(bom_resolve_version(&merged, "pkg.y"), "2.0.0"), true)
-    assert_eq(str_eq(bom_resolve_version(&merged, "pkg.z"), "3.0.0"), true)
+    assert_eq(bom_resolve_version(&merged, "pkg.x") == "1.1.0", true)
+    assert_eq(bom_resolve_version(&merged, "pkg.y") == "2.0.0", true)
+    assert_eq(bom_resolve_version(&merged, "pkg.z") == "3.0.0", true)
 }
 
 test "bom_format text json toml" {

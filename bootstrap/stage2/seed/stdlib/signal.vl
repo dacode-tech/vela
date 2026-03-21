@@ -2,9 +2,7 @@
 // Implements DEC-116. Provides POSIX signal name/number mapping, default
 // action classification, and bitmask-based signal set operations. All
 // signal numbers follow POSIX/macOS conventions. velac1 subset: no !, no as,
-// str_eq(). ASCII only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -49,37 +47,37 @@ pub fn sig_name(num: i64) string {
 
 pub fn sig_number(name: string) i64 {
     // macOS/Darwin signal numbers
-    if str_eq(name, "SIGHUP") { return 1 }
-    if str_eq(name, "SIGINT") { return 2 }
-    if str_eq(name, "SIGQUIT") { return 3 }
-    if str_eq(name, "SIGILL") { return 4 }
-    if str_eq(name, "SIGTRAP") { return 5 }
-    if str_eq(name, "SIGABRT") { return 6 }
-    if str_eq(name, "SIGEMT") { return 7 }
-    if str_eq(name, "SIGFPE") { return 8 }
-    if str_eq(name, "SIGKILL") { return 9 }
-    if str_eq(name, "SIGBUS") { return 10 }
-    if str_eq(name, "SIGSEGV") { return 11 }
-    if str_eq(name, "SIGSYS") { return 12 }
-    if str_eq(name, "SIGPIPE") { return 13 }
-    if str_eq(name, "SIGALRM") { return 14 }
-    if str_eq(name, "SIGTERM") { return 15 }
-    if str_eq(name, "SIGURG") { return 16 }
-    if str_eq(name, "SIGSTOP") { return 17 }
-    if str_eq(name, "SIGTSTP") { return 18 }
-    if str_eq(name, "SIGCONT") { return 19 }
-    if str_eq(name, "SIGCHLD") { return 20 }
-    if str_eq(name, "SIGTTIN") { return 21 }
-    if str_eq(name, "SIGTTOU") { return 22 }
-    if str_eq(name, "SIGIO") { return 23 }
-    if str_eq(name, "SIGXCPU") { return 24 }
-    if str_eq(name, "SIGXFSZ") { return 25 }
-    if str_eq(name, "SIGVTALRM") { return 26 }
-    if str_eq(name, "SIGPROF") { return 27 }
-    if str_eq(name, "SIGWINCH") { return 28 }
-    if str_eq(name, "SIGINFO") { return 29 }
-    if str_eq(name, "SIGUSR1") { return 30 }
-    if str_eq(name, "SIGUSR2") { return 31 }
+    if name == "SIGHUP" { return 1 }
+    if name == "SIGINT" { return 2 }
+    if name == "SIGQUIT" { return 3 }
+    if name == "SIGILL" { return 4 }
+    if name == "SIGTRAP" { return 5 }
+    if name == "SIGABRT" { return 6 }
+    if name == "SIGEMT" { return 7 }
+    if name == "SIGFPE" { return 8 }
+    if name == "SIGKILL" { return 9 }
+    if name == "SIGBUS" { return 10 }
+    if name == "SIGSEGV" { return 11 }
+    if name == "SIGSYS" { return 12 }
+    if name == "SIGPIPE" { return 13 }
+    if name == "SIGALRM" { return 14 }
+    if name == "SIGTERM" { return 15 }
+    if name == "SIGURG" { return 16 }
+    if name == "SIGSTOP" { return 17 }
+    if name == "SIGTSTP" { return 18 }
+    if name == "SIGCONT" { return 19 }
+    if name == "SIGCHLD" { return 20 }
+    if name == "SIGTTIN" { return 21 }
+    if name == "SIGTTOU" { return 22 }
+    if name == "SIGIO" { return 23 }
+    if name == "SIGXCPU" { return 24 }
+    if name == "SIGXFSZ" { return 25 }
+    if name == "SIGVTALRM" { return 26 }
+    if name == "SIGPROF" { return 27 }
+    if name == "SIGWINCH" { return 28 }
+    if name == "SIGINFO" { return 29 }
+    if name == "SIGUSR1" { return 30 }
+    if name == "SIGUSR2" { return 31 }
     return 0 - 1
 }
 
@@ -274,14 +272,14 @@ pub fn sig_mask_intersect(a: i64, b: i64) i64 {
 // ===========================================================================
 
 test "sig_name returns correct signal names" {
-    assert(str_eq(sig_name(1), "SIGHUP"))
-    assert(str_eq(sig_name(2), "SIGINT"))
-    assert(str_eq(sig_name(9), "SIGKILL"))
-    assert(str_eq(sig_name(11), "SIGSEGV"))
-    assert(str_eq(sig_name(15), "SIGTERM"))
-    assert(str_eq(sig_name(19), "SIGCONT"))
-    assert(str_eq(sig_name(17), "SIGSTOP"))
-    assert(str_eq(sig_name(99), "unknown"))
+    assert(sig_name(1) == "SIGHUP")
+    assert(sig_name(2) == "SIGINT")
+    assert(sig_name(9) == "SIGKILL")
+    assert(sig_name(11) == "SIGSEGV")
+    assert(sig_name(15) == "SIGTERM")
+    assert(sig_name(19) == "SIGCONT")
+    assert(sig_name(17) == "SIGSTOP")
+    assert(sig_name(99) == "unknown")
 }
 
 test "sig_number returns correct signal numbers" {
@@ -297,8 +295,8 @@ test "sig_name and sig_number are inverse" {
     assert_eq(sig_number(sig_name(1)), 1)
     assert_eq(sig_number(sig_name(9)), 9)
     assert_eq(sig_number(sig_name(15)), 15)
-    assert(str_eq(sig_name(sig_number("SIGINT")), "SIGINT"))
-    assert(str_eq(sig_name(sig_number("SIGKILL")), "SIGKILL"))
+    assert(sig_name(sig_number("SIGINT")) == "SIGINT")
+    assert(sig_name(sig_number("SIGKILL")) == "SIGKILL")
 }
 
 test "sig_is_fatal identifies fatal signals" {
@@ -307,41 +305,41 @@ test "sig_is_fatal identifies fatal signals" {
     assert(sig_is_fatal(11))
     assert(sig_is_fatal(15))
     // macOS: SIGSTOP=17 is stop, SIGTSTP=18 is stop, SIGCHLD=20 is ignore
-    assert(sig_is_fatal(17) == false)
-    assert(sig_is_fatal(19) == false)
-    assert(sig_is_fatal(28) == false)
-    assert(sig_is_fatal(0) == false)
+    assert(not sig_is_fatal(17))
+    assert(not sig_is_fatal(19))
+    assert(not sig_is_fatal(28))
+    assert(not sig_is_fatal(0))
 }
 
 test "sig_is_catchable identifies uncatchable signals" {
     // macOS: SIGSTOP=17 is uncatchable
-    assert(sig_is_catchable(9) == false)
-    assert(sig_is_catchable(17) == false)
+    assert(not sig_is_catchable(9))
+    assert(not sig_is_catchable(17))
     assert(sig_is_catchable(2))
     assert(sig_is_catchable(15))
     assert(sig_is_catchable(11))
-    assert(sig_is_catchable(0) == false)
-    assert(sig_is_catchable(32) == false)
+    assert(not sig_is_catchable(0))
+    assert(not sig_is_catchable(32))
 }
 
 test "sig_describe returns descriptions" {
-    assert(str_eq(sig_describe(2), "Interrupt from keyboard"))
-    assert(str_eq(sig_describe(9), "Kill signal (cannot be caught)"))
-    assert(str_eq(sig_describe(11), "Segmentation fault (invalid memory reference)"))
-    assert(str_eq(sig_describe(15), "Termination signal"))
-    assert(str_eq(sig_describe(99), "Unknown signal"))
+    assert(sig_describe(2) == "Interrupt from keyboard")
+    assert(sig_describe(9) == "Kill signal (cannot be caught)")
+    assert(sig_describe(11) == "Segmentation fault (invalid memory reference)")
+    assert(sig_describe(15) == "Termination signal")
+    assert(sig_describe(99) == "Unknown signal")
 }
 
 test "sig_default_action classifies actions" {
-    assert(str_eq(sig_default_action(9), "terminate"))
-    assert(str_eq(sig_default_action(15), "terminate"))
-    assert(str_eq(sig_default_action(6), "core"))
-    assert(str_eq(sig_default_action(11), "core"))
+    assert(sig_default_action(9) == "terminate")
+    assert(sig_default_action(15) == "terminate")
+    assert(sig_default_action(6) == "core")
+    assert(sig_default_action(11) == "core")
     // macOS: SIGSTOP=17 is stop, SIGTSTP=18 is stop, SIGCONT=19 is ignore, SIGCHLD=20 is ignore
-    assert(str_eq(sig_default_action(17), "stop"))
-    assert(str_eq(sig_default_action(18), "stop"))
-    assert(str_eq(sig_default_action(19), "ignore"))
-    assert(str_eq(sig_default_action(28), "ignore"))
+    assert(sig_default_action(17) == "stop")
+    assert(sig_default_action(18) == "stop")
+    assert(sig_default_action(19) == "ignore")
+    assert(sig_default_action(28) == "ignore")
 }
 
 test "sig_mask basic operations" {
@@ -350,7 +348,7 @@ test "sig_mask basic operations" {
     assert_eq(sig_mask_count(m), 0)
     m = sig_mask_add(m, 2)
     assert(sig_mask_has(m, 2))
-    assert(sig_mask_has(m, 3) == false)
+    assert(not sig_mask_has(m, 3))
     assert_eq(sig_mask_count(m), 1)
     m = sig_mask_add(m, 9)
     assert(sig_mask_has(m, 9))
@@ -363,7 +361,7 @@ test "sig_mask_remove clears signal" {
     m = sig_mask_add(m, 15)
     assert_eq(sig_mask_count(m), 2)
     m = sig_mask_remove(m, 2)
-    assert(sig_mask_has(m, 2) == false)
+    assert(not sig_mask_has(m, 2))
     assert(sig_mask_has(m, 15))
     assert_eq(sig_mask_count(m), 1)
 }
@@ -382,7 +380,7 @@ test "sig_mask_union and sig_mask_intersect" {
     assert_eq(sig_mask_count(u), 3)
     const inter = sig_mask_intersect(a, b)
     assert(sig_mask_has(inter, 9))
-    assert(sig_mask_has(inter, 2) == false)
-    assert(sig_mask_has(inter, 15) == false)
+    assert(not sig_mask_has(inter, 2))
+    assert(not sig_mask_has(inter, 15))
     assert_eq(sig_mask_count(inter), 1)
 }

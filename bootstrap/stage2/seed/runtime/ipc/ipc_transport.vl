@@ -1,7 +1,5 @@
 // runtime/ipc/ipc_transport.vl -- IPC transport layer (DEC-121).
 // Compile-time models for pipes, sockets, message queues, signals.
-// velac1 subset: no !, no as, no index assign, str_eq() for strings.
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -128,7 +126,7 @@ pub fn pipe_close(handle: &mut PipeHandle) IpcTransportError {
 }
 
 pub fn pipe_validate(config: &PipeConfig) IpcTransportError {
-    if str_eq(config.name, "") {
+    if config.name == "" {
         return IpcTransportError.InvalidConfig
     }
     if config.name.len() > 255 {
@@ -330,7 +328,7 @@ pub fn message_queue_open(handle: &mut MessageQueueHandle) IpcTransportError {
 }
 
 pub fn message_queue_close(handle: &mut MessageQueueHandle) IpcTransportError {
-    if handle.is_open == false {
+    if not handle.is_open {
         return IpcTransportError.AlreadyClosed
     }
     handle.is_open = false
@@ -339,7 +337,7 @@ pub fn message_queue_close(handle: &mut MessageQueueHandle) IpcTransportError {
 }
 
 pub fn message_queue_validate(config: &MessageQueueConfig) IpcTransportError {
-    if str_eq(config.name, "") {
+    if config.name == "" {
         return IpcTransportError.InvalidConfig
     }
     if config.max_messages == 0 {
@@ -422,7 +420,7 @@ pub fn signal_register(handler: &mut SignalHandler) IpcTransportError {
 }
 
 pub fn signal_unregister(handler: &mut SignalHandler) IpcTransportError {
-    if handler.registered == false {
+    if not handler.registered {
         return IpcTransportError.InvalidState
     }
     handler.registered = false

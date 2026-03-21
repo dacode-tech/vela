@@ -1,8 +1,6 @@
 // stdlib/encoding/toml.vl -- TOML value formatting and simple parsing
-// Implements DEC-116. velac1 subset: no !, no as, str_eq(). ASCII only.
 // All pub fns use toml_ prefix to avoid symbol collisions.
 
-use types { str_eq }
 fn println(s: string) void
 
 // --- Internal Helpers ---
@@ -93,7 +91,7 @@ fn toml_i64_to_str(val: i64) string {
 fn toml_skip_ws(input: string, start: i64) i64 {
     var i = start
     for i < input.len() {
-        if toml_is_ws(input.byte_at(i)) == false {
+        if not toml_is_ws(input[i]) {
             return i
         }
         i = i + 1
@@ -109,7 +107,7 @@ fn toml_trim(input: string) string {
     if start >= len { return "" }
     var end = len - 1
     for end >= start {
-        if toml_is_ws(input.byte_at(end)) == false {
+        if not toml_is_ws(input[end]) {
             return input.slice(start, end + 1)
         }
         end = end - 1
@@ -126,7 +124,7 @@ pub fn toml_escape_string(input: string) string {
     if len == 0 { return "" }
     var result = ""
     for i in 0..len {
-        const b = input.byte_at(i)
+        const b = input[i]
         if b == 92 {
             // backslash
             result = "{result}\\\\"
@@ -200,7 +198,7 @@ pub fn toml_is_bare_key(key: string) bool {
     const len = key.len()
     if len == 0 { return false }
     for i in 0..len {
-        if toml_is_bare_key_char(key.byte_at(i)) == false {
+        if not toml_is_bare_key_char(key[i]) {
             return false
         }
     }
@@ -224,8 +222,8 @@ pub fn toml_validate_key(key: string) bool {
     if toml_is_bare_key(key) { return true }
     // Check if it is a quoted key: starts and ends with double-quote
     if len >= 2 {
-        if key.byte_at(0) == 34 {
-            if key.byte_at(len - 1) == 34 {
+        if key[0] == 34 {
+            if key[len - 1] == 34 {
                 return true
             }
         }
@@ -239,7 +237,7 @@ pub fn toml_validate_key(key: string) bool {
 pub fn toml_is_comment(line: string) bool {
     const trimmed = toml_trim(line)
     if trimmed.len() == 0 { return false }
-    if trimmed.byte_at(0) == 35 { return true }
+    if trimmed[0] == 35 { return true }
     return false
 }
 
@@ -247,7 +245,7 @@ pub fn toml_is_comment(line: string) bool {
 pub fn toml_is_section(line: string) bool {
     const trimmed = toml_trim(line)
     if trimmed.len() == 0 { return false }
-    if trimmed.byte_at(0) == 91 { return true }
+    if trimmed[0] == 91 { return true }
     return false
 }
 
@@ -259,11 +257,11 @@ pub fn toml_skip_comment(line: string) string {
     var in_quotes = false
     var i: i64 = 0
     for i < len {
-        const b = line.byte_at(i)
+        const b = line[i]
         if b == 34 {
             // Toggle quote state on unescaped double-quote
             if i > 0 {
-                if line.byte_at(i - 1) == 92 {
+                if line[i - 1] == 92 {
                     // Escaped quote, do not toggle
                     i = i + 1
                     // Use explicit continue-like pattern
@@ -288,7 +286,7 @@ pub fn toml_skip_comment(line: string) string {
             }
         } else if b == 35 {
             // '#' outside quotes starts a comment
-            if in_quotes == false {
+            if not in_quotes {
                 const before = line.slice(0, i)
                 return toml_trim(before)
             }
@@ -310,7 +308,7 @@ pub fn toml_parse_line(line: string) string {
     var in_quotes = false
     var eq_pos: i64 = 0 - 1
     for i in 0..len {
-        const b = stripped.byte_at(i)
+        const b = stripped[i]
         if b == 34 {
             if in_quotes {
                 in_quotes = false
@@ -318,7 +316,7 @@ pub fn toml_parse_line(line: string) string {
                 in_quotes = true
             }
         } else if b == 61 {
-            if in_quotes == false {
+            if not in_quotes {
                 eq_pos = i
                 // break-like: we found the first =
                 // Set i to len to stop the loop indirectly
@@ -341,12 +339,12 @@ pub fn toml_extract_section_name(line: string) string {
     const len = trimmed.len()
     if len < 3 { return "" }
     // Check for array-of-tables: [[name]]
-    if trimmed.byte_at(0) == 91 {
+    if trimmed[0] == 91 {
         if len >= 4 {
-            if trimmed.byte_at(1) == 91 {
+            if trimmed[1] == 91 {
                 // Look for closing ]]
-                if trimmed.byte_at(len - 1) == 93 {
-                    if trimmed.byte_at(len - 2) == 93 {
+                if trimmed[len - 1] == 93 {
+                    if trimmed[len - 2] == 93 {
                         const inner = trimmed.slice(2, len - 2)
                         return toml_trim(inner)
                     }
@@ -355,7 +353,7 @@ pub fn toml_extract_section_name(line: string) string {
             }
         }
         // Single section: [name]
-        if trimmed.byte_at(len - 1) == 93 {
+        if trimmed[len - 1] == 93 {
             const inner = trimmed.slice(1, len - 1)
             return toml_trim(inner)
         }
@@ -366,64 +364,64 @@ pub fn toml_extract_section_name(line: string) string {
 // --- Tests ---
 
 test "toml_escape_string empty" {
-    assert(str_eq(toml_escape_string(""), ""))
+    assert(toml_escape_string("") == "")
 }
 
 test "toml_escape_string plain text" {
-    assert(str_eq(toml_escape_string("hello"), "hello"))
-    assert(str_eq(toml_escape_string("abc123"), "abc123"))
+    assert(toml_escape_string("hello") == "hello")
+    assert(toml_escape_string("abc123") == "abc123")
 }
 
 test "toml_escape_string special chars" {
     // Tab -> \t, newline -> \n
-    assert(str_eq(toml_escape_string("\t"), "\\t"))
-    assert(str_eq(toml_escape_string("\n"), "\\n"))
-    assert(str_eq(toml_escape_string("\r"), "\\r"))
+    assert(toml_escape_string("\t") == "\\t")
+    assert(toml_escape_string("\n") == "\\n")
+    assert(toml_escape_string("\r") == "\\r")
 }
 
 test "toml_escape_string backslash" {
-    assert(str_eq(toml_escape_string("\\"), "\\\\"))
-    assert(str_eq(toml_escape_string("a\\b"), "a\\\\b"))
+    assert(toml_escape_string("\\") == "\\\\")
+    assert(toml_escape_string("a\\b") == "a\\\\b")
 }
 
 test "toml_format_string wraps in quotes" {
     const dq = toml_byte_chr(34)
     const expected = "{dq}hello{dq}"
-    assert(str_eq(toml_format_string("hello"), expected))
+    assert(toml_format_string("hello") == expected)
 }
 
 test "toml_format_string escapes content" {
     const dq = toml_byte_chr(34)
     const expected = "{dq}a\\tb{dq}"
-    assert(str_eq(toml_format_string("a\tb"), expected))
+    assert(toml_format_string("a\tb") == expected)
 }
 
 test "toml_format_number positive" {
-    assert(str_eq(toml_format_number(0), "0"))
-    assert(str_eq(toml_format_number(42), "42"))
-    assert(str_eq(toml_format_number(1000), "1000"))
+    assert(toml_format_number(0) == "0")
+    assert(toml_format_number(42) == "42")
+    assert(toml_format_number(1000) == "1000")
 }
 
 test "toml_format_number negative" {
-    assert(str_eq(toml_format_number(0 - 1), "-1"))
-    assert(str_eq(toml_format_number(0 - 99), "-99"))
+    assert(toml_format_number(0 - 1) == "-1")
+    assert(toml_format_number(0 - 99) == "-99")
 }
 
 test "toml_format_bool values" {
-    assert(str_eq(toml_format_bool(true), "true"))
-    assert(str_eq(toml_format_bool(false), "false"))
+    assert(toml_format_bool(true) == "true")
+    assert(toml_format_bool(false) == "false")
 }
 
 test "toml_format_kv simple" {
     const dq = toml_byte_chr(34)
     const val = "{dq}world{dq}"
-    assert(str_eq(toml_format_kv("hello", val), "hello = {val}"))
+    assert(toml_format_kv("hello", val) == "hello = {val}")
 }
 
 test "toml_format_section and array_section" {
-    assert(str_eq(toml_format_section("server"), "[server]"))
-    assert(str_eq(toml_format_section("a.b"), "[a.b]"))
-    assert(str_eq(toml_format_array_section("products"), "[[products]]"))
+    assert(toml_format_section("server") == "[server]")
+    assert(toml_format_section("a.b") == "[a.b]")
+    assert(toml_format_array_section("products") == "[[products]]")
 }
 
 test "toml_is_bare_key valid keys" {
@@ -435,60 +433,60 @@ test "toml_is_bare_key valid keys" {
 }
 
 test "toml_is_bare_key invalid keys" {
-    assert(toml_is_bare_key("") == false)
-    assert(toml_is_bare_key("has space") == false)
-    assert(toml_is_bare_key("a.b") == false)
-    assert(toml_is_bare_key("key=val") == false)
+    assert(not toml_is_bare_key(""))
+    assert(not toml_is_bare_key("has space"))
+    assert(not toml_is_bare_key("a.b"))
+    assert(not toml_is_bare_key("key=val"))
 }
 
 test "toml_quote_key bare vs quoted" {
-    assert(str_eq(toml_quote_key("name"), "name"))
-    assert(str_eq(toml_quote_key("my-key"), "my-key"))
+    assert(toml_quote_key("name") == "name")
+    assert(toml_quote_key("my-key") == "my-key")
     // Key with a dot needs quoting
     const dq = toml_byte_chr(34)
     const expected = "{dq}a.b{dq}"
-    assert(str_eq(toml_quote_key("a.b"), expected))
+    assert(toml_quote_key("a.b") == expected)
 }
 
 test "toml_validate_key" {
     assert(toml_validate_key("name"))
     assert(toml_validate_key("key-1"))
-    assert(toml_validate_key("") == false)
+    assert(not toml_validate_key(""))
 }
 
 test "toml_is_comment" {
     assert(toml_is_comment("# this is a comment"))
     assert(toml_is_comment("  # indented comment"))
-    assert(toml_is_comment("not a comment") == false)
-    assert(toml_is_comment("") == false)
+    assert(not toml_is_comment("not a comment"))
+    assert(not toml_is_comment(""))
 }
 
 test "toml_is_section" {
     assert(toml_is_section("[server]"))
     assert(toml_is_section("  [server]"))
     assert(toml_is_section("[[products]]"))
-    assert(toml_is_section("not a section") == false)
-    assert(toml_is_section("") == false)
+    assert(not toml_is_section("not a section"))
+    assert(not toml_is_section(""))
 }
 
 test "toml_skip_comment strips trailing comment" {
-    assert(str_eq(toml_skip_comment("key = 42 # inline"), "key = 42"))
-    assert(str_eq(toml_skip_comment("# full comment"), ""))
-    assert(str_eq(toml_skip_comment("no comment"), "no comment"))
+    assert(toml_skip_comment("key = 42 # inline") == "key = 42")
+    assert(toml_skip_comment("# full comment") == "")
+    assert(toml_skip_comment("no comment") == "no comment")
 }
 
 test "toml_parse_line extracts value" {
-    assert(str_eq(toml_parse_line("name = 42"), "42"))
-    assert(str_eq(toml_parse_line("key = true"), "true"))
-    assert(str_eq(toml_parse_line("no equals"), ""))
+    assert(toml_parse_line("name = 42") == "42")
+    assert(toml_parse_line("key = true") == "true")
+    assert(toml_parse_line("no equals") == "")
 }
 
 test "toml_extract_section_name" {
-    assert(str_eq(toml_extract_section_name("[server]"), "server"))
-    assert(str_eq(toml_extract_section_name("[[products]]"), "products"))
-    assert(str_eq(toml_extract_section_name("[ spaced ]"), "spaced"))
-    assert(str_eq(toml_extract_section_name(""), ""))
-    assert(str_eq(toml_extract_section_name("no brackets"), ""))
+    assert(toml_extract_section_name("[server]") == "server")
+    assert(toml_extract_section_name("[[products]]") == "products")
+    assert(toml_extract_section_name("[ spaced ]") == "spaced")
+    assert(toml_extract_section_name("") == "")
+    assert(toml_extract_section_name("no brackets") == "")
 }
 
 test "toml_format_kv with quoted key" {
@@ -498,5 +496,5 @@ test "toml_format_kv with quoted key" {
     const result = toml_format_kv("foo bar", val)
     const expected_key = "{dq}foo bar{dq}"
     const expected = "{expected_key} = {val}"
-    assert(str_eq(result, expected))
+    assert(result == expected)
 }

@@ -1,7 +1,6 @@
 // DEC-042: Endianness, Packing, Alignment Control
 // Compile-time struct/bitfield layout computation for the Vela compiler.
 
-use types { str_eq }
 pub enum LayoutEndian {
     EndianLittle
     EndianBig
@@ -158,7 +157,7 @@ pub fn endian_name(e: LayoutEndian) string {
 pub fn needs_swap(host_endian: LayoutEndian, field_endian: LayoutEndian) bool {
     if endian_is_native(field_endian) { return false }
     if endian_is_native(host_endian) { return false }
-    return endian_eq(host_endian, field_endian) == false
+    return not endian_eq(host_endian, field_endian)
 }
 // --- Layout Computation ---
 
@@ -197,7 +196,7 @@ pub fn compute_layout(names: &List<string>, type_names: &List<string>, sizes: &L
 
 pub fn field_offset(layout: &StructLayout, name: string) i64 {
     for i in 0..layout.fields.len() {
-        if str_eq(layout.fields[i].name, name) {
+        if layout.fields[i].name == name {
             return layout.fields[i].byte_offset
         }
     }
@@ -217,7 +216,7 @@ pub fn has_padding(layout: &StructLayout) bool {
 }
 
 pub fn validate_size_assertion(layout: &StructLayout) bool {
-    if layout.has_size_assertion == false { return true }
+    if not layout.has_size_assertion { return true }
     return layout.total_size == layout.size_assertion
 }
 // --- Endian Swap Collection ---
@@ -253,7 +252,7 @@ pub fn validate_layout_annotations(input: &LayoutAnnotationInput) List<string> {
             errors.push("alignment value must be positive")
         }
         if input.align_value > 0 {
-            if is_power_of_two(input.align_value) == false {
+            if not is_power_of_two(input.align_value) {
                 errors.push("alignment value is not a power of two")
             }
         }
@@ -290,7 +289,7 @@ pub fn is_packed(p: PackingMode) bool {
 // ============================================================
 
 fn assert_true(cond: bool, label: string) void {
-    if cond == false { eprintln("FAIL: {label}") }
+    if not cond { eprintln("FAIL: {label}") }
 }
 
 fn assert_eq_i64(a: i64, b: i64, label: string) void {
@@ -315,11 +314,11 @@ fn test_is_power_of_two() void {
     assert_true(is_power_of_two(1024), "pot: 1024")
     assert_true(is_power_of_two(4096), "pot: 4096")
     assert_true(is_power_of_two(1048576), "pot: 1048576")
-    assert_true(is_power_of_two(3) == false, "pot: 3 false")
-    assert_true(is_power_of_two(5) == false, "pot: 5 false")
-    assert_true(is_power_of_two(6) == false, "pot: 6 false")
-    assert_true(is_power_of_two(0) == false, "pot: 0 false")
-    assert_true(is_power_of_two(0 - 1) == false, "pot: -1 false")
+    assert_true(not is_power_of_two(3), "pot: 3 false")
+    assert_true(not is_power_of_two(5), "pot: 5 false")
+    assert_true(not is_power_of_two(6), "pot: 6 false")
+    assert_true(not is_power_of_two(0), "pot: 0 false")
+    assert_true(not is_power_of_two(0 - 1), "pot: -1 false")
 }
 
 fn test_natural_align() void {
@@ -370,7 +369,7 @@ fn test_packed_layout() void {
     assert_eq_i64(lay.fields[0].padding_before, 0, "packed: a pad=0")
     assert_eq_i64(lay.fields[1].padding_before, 0, "packed: b pad=0")
     assert_eq_i64(lay.fields[2].padding_before, 0, "packed: c pad=0")
-    assert_true(has_padding(&lay) == false, "packed: no padding")
+    assert_true(not has_padding(&lay), "packed: no padding")
 }
 
 fn test_natural_alignment_layout() void {
@@ -428,20 +427,20 @@ fn test_size_assertion() void {
     assert_true(validate_size_assertion(&l1), "sizeasrt: match")
     var l2 = StructLayout.with_size_assert(PackingMode.PackPacked, LayoutEndian.EndianNative, false, 8)
     l2.total_size = 7
-    assert_true(validate_size_assertion(&l2) == false, "sizeasrt: mismatch")
+    assert_true(not validate_size_assertion(&l2), "sizeasrt: mismatch")
     var l3 = StructLayout.new(PackingMode.PackDefault, LayoutEndian.EndianNative, false)
     l3.total_size = 42
     assert_true(validate_size_assertion(&l3), "sizeasrt: none ok")
 }
 
 fn test_endian_swap() void {
-    assert_true(needs_swap(LayoutEndian.EndianLittle, LayoutEndian.EndianLittle) == false, "swap: LL")
-    assert_true(needs_swap(LayoutEndian.EndianBig, LayoutEndian.EndianBig) == false, "swap: BB")
+    assert_true(not needs_swap(LayoutEndian.EndianLittle, LayoutEndian.EndianLittle), "swap: LL")
+    assert_true(not needs_swap(LayoutEndian.EndianBig, LayoutEndian.EndianBig), "swap: BB")
     assert_true(needs_swap(LayoutEndian.EndianLittle, LayoutEndian.EndianBig), "swap: LB")
     assert_true(needs_swap(LayoutEndian.EndianBig, LayoutEndian.EndianLittle), "swap: BL")
-    assert_true(needs_swap(LayoutEndian.EndianNative, LayoutEndian.EndianBig) == false, "swap: NB")
-    assert_true(needs_swap(LayoutEndian.EndianLittle, LayoutEndian.EndianNative) == false, "swap: LN")
-    assert_true(needs_swap(LayoutEndian.EndianNative, LayoutEndian.EndianNative) == false, "swap: NN")
+    assert_true(not needs_swap(LayoutEndian.EndianNative, LayoutEndian.EndianBig), "swap: NB")
+    assert_true(not needs_swap(LayoutEndian.EndianLittle, LayoutEndian.EndianNative), "swap: LN")
+    assert_true(not needs_swap(LayoutEndian.EndianNative, LayoutEndian.EndianNative), "swap: NN")
 }
 
 fn test_validation() void {
@@ -502,7 +501,7 @@ fn test_swap_collection() void {
     const lay = compute_layout(&ns, &ts, &ss, &als, &bw, PackingMode.PackPacked, LayoutEndian.EndianBig, 0, false)
     const info = collect_swap_entries(&lay, LayoutEndian.EndianLittle)
     assert_eq_i64(info.entries.len(), 1, "swapcol: 1 entry")
-    assert_true(str_eq(info.entries[0].field_name, "b"), "swapcol: field b")
+    assert_true(info.entries[0].field_name == "b", "swapcol: field b")
     assert_eq_i64(info.entries[0].byte_size, 4, "swapcol: b=4bytes")
 }
 

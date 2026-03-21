@@ -5,8 +5,7 @@
 // Trust levels referenced by rank (0=Safe, 1=Internal, 2=Syscall, 3=FFI)
 // since cross-module enum access may not work in velac1.
 //
-// velac1 subset constraints apply:
-//   - No index assignment, no ! negation (use == false)
+//   - No index assignment, no ! negation (not use)
 //   - No as casts, string comparison via str_eq()
 //   - ASCII-only comments, first param on same line as fn name
 
@@ -14,7 +13,6 @@
 // Enums
 // ============================================================
 
-use types { str_eq }
 pub enum FFICheckLevel {
     None
     CanaryOnly
@@ -216,7 +214,7 @@ pub fn ffi_safety_checker_register_call(checker: &mut FFISafetyChecker, name: st
         }
     }
     checker.arenas = updated_arenas
-    if in_block == false {
+    if not in_block {
         checker.violations.push(FFISafetyViolation{
             kind: FFISafetyViolationKind.RawFFIWithoutForeignBlock,
             source_line: line,
@@ -225,7 +223,7 @@ pub fn ffi_safety_checker_register_call(checker: &mut FFISafetyChecker, name: st
             call_name: name,
         })
     }
-    if has_trust == false {
+    if not has_trust {
         checker.violations.push(FFISafetyViolation{
             kind: FFISafetyViolationKind.FFIWithoutTrustTier,
             source_line: line,
@@ -287,7 +285,7 @@ pub fn ffi_safety_checker_validate(checker: &mut FFISafetyChecker) void {
     for i in 0..checker.boundaries.len() {
         const b = checker.boundaries[i]
         if b.pointer_args > 0 {
-            if b.uses_ffi_arena == false {
+            if not b.uses_ffi_arena {
                 checker.violations.push(FFISafetyViolation{
                     kind: FFISafetyViolationKind.MissingArenaIsolation,
                     source_line: b.source_line,
@@ -298,9 +296,9 @@ pub fn ffi_safety_checker_validate(checker: &mut FFISafetyChecker) void {
             }
         }
         if b.pointer_args > 0 {
-            if b.needs_pre_check == false {
+            if not b.needs_pre_check {
                 const wf = check_level_needs_full(checker.check_level)
-                if wf == false {
+                if not wf {
                     checker.warnings.push(FFISafetyViolation{
                         kind: FFISafetyViolationKind.PointerWithoutValidation,
                         source_line: b.source_line,
@@ -311,7 +309,7 @@ pub fn ffi_safety_checker_validate(checker: &mut FFISafetyChecker) void {
                 }
             }
         }
-        if b.in_safe_wrapper == false {
+        if not b.in_safe_wrapper {
             checker.warnings.push(FFISafetyViolation{
                 kind: FFISafetyViolationKind.NoSafeWrapper,
                 source_line: b.source_line,
@@ -320,7 +318,7 @@ pub fn ffi_safety_checker_validate(checker: &mut FFISafetyChecker) void {
                 call_name: b.call_name,
             })
         }
-        if b.in_safe_wrapper == false {
+        if not b.in_safe_wrapper {
             if b.in_foreign_block {
                 checker.violations.push(FFISafetyViolation{
                     kind: FFISafetyViolationKind.DirectFFIInPublicAPI,

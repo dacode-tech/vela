@@ -61,7 +61,7 @@ fn contains_substr(haystack: string, needle: string) bool {
     const limit = haystack.len() - needle.len() + 1
     var i: i64 = 0
     for i < limit {
-        if str_eq(haystack.slice(i, i + needle.len()), needle) {
+        if haystack.slice(i, i + needle.len()) == needle {
             return true
         }
         i = i + 1
@@ -72,7 +72,7 @@ fn contains_substr(haystack: string, needle: string) bool {
 fn find_doc_index(state: &LspState, uri: string) i64 {
     var i: i64 = 0
     for i < state.open_files.len() {
-        if str_eq(state.open_files[i].uri, uri) { return i }
+        if state.open_files[i].uri == uri { return i }
         i = i + 1
     }
     return -1
@@ -132,7 +132,7 @@ pub fn handle_did_change(state: &mut LspState, uri: string, text: string, versio
     var new_files = List<TextDocument>.new()
     var i: i64 = 0
     for i < state.open_files.len() {
-        if str_eq(state.open_files[i].uri, uri) {
+        if state.open_files[i].uri == uri {
             new_files.push(TextDocument{
                 uri: uri,
                 version: version,
@@ -151,7 +151,7 @@ pub fn handle_did_close(state: &mut LspState, uri: string) void {
     var new_files = List<TextDocument>.new()
     var i: i64 = 0
     for i < state.open_files.len() {
-        if str_eq(state.open_files[i].uri, uri) == false {
+        if state.open_files[i].uri != uri {
             new_files.push(state.open_files[i])
         }
         i = i + 1
@@ -288,7 +288,7 @@ pub fn parse_message_method(raw: string) string {
     var found: i64 = -1
     const search_limit = raw.len() - tlen
     for i < search_limit {
-        if str_eq(raw.slice(i, i + tlen), tag) {
+        if raw.slice(i, i + tlen) == tag {
             found = i
             i = search_limit
         }
@@ -299,13 +299,13 @@ pub fn parse_message_method(raw: string) string {
     var j = found + tlen
     var found_colon: bool = false
     for j < raw.len() {
-        if raw.byte_at(j) == 58 { found_colon = true }
+        if raw[j] == 58 { found_colon = true }
         if found_colon {
-            if raw.byte_at(j) == 34 {
+            if raw[j] == 34 {
                 const val_start = j + 1
                 var k = val_start
                 for k < raw.len() {
-                    if raw.byte_at(k) == 34 {
+                    if raw[k] == 34 {
                         return raw.slice(val_start, k)
                     }
                     k = k + 1
@@ -344,7 +344,7 @@ test "handle_shutdown sets state" {
     const result = handle_shutdown(&mut state)
     assert_eq(state.shutdown, true)
     assert_eq(state.initialized, false)
-    assert_eq(str_eq(result, "null"), true)
+    assert_eq(result == "null", true)
 }
 
 test "handle_did_open registers file" {
@@ -471,7 +471,7 @@ test "parse_message_method extracts method" {
 """
     const raw = "{lb}{q}jsonrpc{q}:{q}2.0{q},{q}method{q}:{q}textDocument/completion{q},{q}id{q}:1{rb}"
     const method = parse_message_method(raw)
-    assert_eq(str_eq(method, "textDocument/completion"), true)
+    assert_eq(method == "textDocument/completion", true)
 }
 
 test "parse_message_method returns empty for no method" {

@@ -4,9 +4,8 @@
 // tasks. Tracks children, handles cancellation, guarantees all children
 // complete before the parent continues.
 //
-// velac1 subset 1 constraints apply:
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - ASCII-only comments
 
 // ============================================================
@@ -235,7 +234,7 @@ pub fn task_group_pending_count(group: &TaskGroup) u64 {
     const len = group.children.len()
     for i < len {
         const child = group.children[i]
-        if child_state_is_terminal(child.state) == false {
+        if not child_state_is_terminal(child.state) {
             count = count + 1
         }
         i = i + 1
@@ -305,7 +304,7 @@ pub fn task_group_complete_child(group: &mut TaskGroup, child_index: u64, result
         }
         i = i + 1
     }
-    if updated == false {
+    if not updated {
         return false
     }
     group.children = new_children
@@ -342,13 +341,13 @@ pub fn task_group_fail_child(group: &mut TaskGroup, child_index: u64, error_valu
         }
         i = i + 1
     }
-    if updated == false {
+    if not updated {
         return false
     }
     group.children = new_children
     group.failed_count = group.failed_count + 1
     // Record first error using boolean flag (not sentinel comparison)
-    if group.has_first_error == false {
+    if not group.has_first_error {
         group.first_error_value = error_value
         group.has_first_error = true
     }
@@ -383,7 +382,7 @@ pub fn task_group_cancel_child(group: &mut TaskGroup, child_index: u64) bool {
         }
         i = i + 1
     }
-    if updated == false {
+    if not updated {
         return false
     }
     group.children = new_children
@@ -423,7 +422,7 @@ pub fn task_group_is_all_done(group: &TaskGroup) bool {
     const len = group.children.len()
     for i < len {
         const child = group.children[i]
-        if child_state_is_terminal(child.state) == false {
+        if not child_state_is_terminal(child.state) {
             return false
         }
         i = i + 1
@@ -439,7 +438,7 @@ pub fn task_group_check_completion(group: &mut TaskGroup) void {
     if group_state_is_terminal(group.state) {
         return
     }
-    if task_group_is_all_done(group) == false {
+    if not task_group_is_all_done(group) {
         return
     }
     // In Race mode, if at least one child completed successfully, that wins

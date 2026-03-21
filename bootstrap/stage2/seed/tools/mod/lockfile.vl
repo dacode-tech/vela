@@ -1,7 +1,6 @@
 // tools/mod/lockfile.vl -- Deterministic lockfile (vela.lock) for reproducible builds.
 // Implements DEC-065. velac1 subset: no !, no as, str_eq() for ==.
 
-use types { str_eq }
 fn println(s: string) void
 
 // -- Source type for a locked dependency --
@@ -124,7 +123,7 @@ pub fn is_checksum_valid(checksum: string) bool {
     if checksum.len() == 64 {
         var i: i64 = 0
         for i < 64 {
-            if is_hex_char(checksum.byte_at(i)) == false { return false }
+            if not is_hex_char(checksum[i]) { return false }
             i = i + 1
         }
         return true
@@ -136,7 +135,7 @@ pub fn validate_lock_entry(entry: &LockEntry) string {
     if entry.name.len() == 0 { return "lock entry name is required" }
     if entry.version.len() == 0 { return "lock entry version is required" }
     if entry.checksum.len() > 0 {
-        if is_checksum_valid(entry.checksum) == false {
+        if not is_checksum_valid(entry.checksum) {
             return "lock entry checksum must be 64 hex characters"
         }
     }
@@ -171,14 +170,14 @@ pub fn validate_lockfile(lf: &Lockfile) string {
         if lf.entries[i].len() == 0 { return "empty entry name at index" }
         if lf.entry_versions[i].len() == 0 { return "empty entry version at index" }
         if lf.entry_checksums[i].len() > 0 {
-            if is_checksum_valid(lf.entry_checksums[i]) == false { return "invalid checksum at index" }
+            if not is_checksum_valid(lf.entry_checksums[i]) { return "invalid checksum at index" }
         }
         if lf.entry_sources[i] < 0 { return "invalid source at index" }
         if lf.entry_sources[i] > 3 { return "invalid source at index" }
         // Check for duplicates by scanning prior entries
         var j: i64 = 0
         for j < i {
-            if str_eq(lf.entries[j], lf.entries[i]) {
+            if lf.entries[j] == lf.entries[i] {
                 return "duplicate entry name"
             }
             j = j + 1
@@ -197,7 +196,7 @@ pub fn entry_count(lf: &Lockfile) i64 {
 pub fn has_entry(lf: &Lockfile, name: string) bool {
     var i: i64 = 0
     for i < lf.entries.len() {
-        if str_eq(lf.entries[i], name) { return true }
+        if lf.entries[i] == name { return true }
         i = i + 1
     }
     return false
@@ -206,7 +205,7 @@ pub fn has_entry(lf: &Lockfile, name: string) bool {
 pub fn find_entry_index(lf: &Lockfile, name: string) i64 {
     var i: i64 = 0
     for i < lf.entries.len() {
-        if str_eq(lf.entries[i], name) { return i }
+        if lf.entries[i] == name { return i }
         i = i + 1
     }
     return -1
@@ -380,7 +379,7 @@ test "validate_lockfile invalid schema_version" {
 test "validate_lockfile mismatched lists" {
     var lf = new_lockfile()
     lf.entries.push("foo")
-    assert_eq(str_eq(validate_lockfile(&lf), ""), false)
+    assert_eq(validate_lockfile(&lf) == "", false)
 }
 
 test "validate_lockfile duplicate entries" {
@@ -446,7 +445,7 @@ test "find_entry_index" {
 
 test "format_lock_entry output" {
     const out = format_lock_entry("std/io", "1.2.3", "", 0)
-    assert_eq(str_eq(out, ""), false)
+    assert_eq(out == "", false)
 }
 
 test "diff_summary mixed" {
@@ -468,7 +467,7 @@ test "format_lock_diff with changes" {
     d.old_versions.push("1.0.0")
     d.new_versions.push("2.0.0")
     const out = format_lock_diff(&d)
-    assert_eq(str_eq(out, "no changes\n"), false)
+    assert_eq(out == "no changes\n", false)
 }
 
 test "format_lock_diff no changes" {

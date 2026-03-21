@@ -29,15 +29,15 @@ pub enum CallingConv {
 }
 
 pub fn calling_conv_from_abi(abi: string) CallingConv {
-    if str_eq(abi, "C") { return CallingConv.C }
-    if str_eq(abi, "stdcall") { return CallingConv.Stdcall }
-    if str_eq(abi, "fastcall") { return CallingConv.Fastcall }
-    if str_eq(abi, "vectorcall") { return CallingConv.Vectorcall }
-    if str_eq(abi, "win64") { return CallingConv.Win64 }
-    if str_eq(abi, "sysv64") { return CallingConv.SysV }
-    if str_eq(abi, "aapcs") { return CallingConv.AAPCS }
-    if str_eq(abi, "aapcs-vfp") { return CallingConv.AAPCSVfp }
-    if str_eq(abi, "wasm") { return CallingConv.Wasm }
+    if abi == "C" { return CallingConv.C }
+    if abi == "stdcall" { return CallingConv.Stdcall }
+    if abi == "fastcall" { return CallingConv.Fastcall }
+    if abi == "vectorcall" { return CallingConv.Vectorcall }
+    if abi == "win64" { return CallingConv.Win64 }
+    if abi == "sysv64" { return CallingConv.SysV }
+    if abi == "aapcs" { return CallingConv.AAPCS }
+    if abi == "aapcs-vfp" { return CallingConv.AAPCSVfp }
+    if abi == "wasm" { return CallingConv.Wasm }
     return CallingConv.C
 }
 
@@ -139,9 +139,9 @@ pub enum FfiCheckLevel {
 }
 
 pub fn check_level_from_string(s: string) FfiCheckLevel {
-    if str_eq(s, "none") { return FfiCheckLevel.None }
-    if str_eq(s, "canary") { return FfiCheckLevel.CanaryOnly }
-    if str_eq(s, "full") { return FfiCheckLevel.Full }
+    if s == "none" { return FfiCheckLevel.None }
+    if s == "canary" { return FfiCheckLevel.CanaryOnly }
+    if s == "full" { return FfiCheckLevel.Full }
     return FfiCheckLevel.Full
 }
 
@@ -228,14 +228,14 @@ fn find_len_param(func: &FfiFuncDecl, ptr_idx: u64, out_idx: &u64) bool {
 fn is_integer_type(t: &Type) bool {
     match t {
         Type.Prim(p) => {
-            if str_eq(p.name, "i8") { return true }
-            if str_eq(p.name, "i16") { return true }
-            if str_eq(p.name, "i32") { return true }
-            if str_eq(p.name, "i64") { return true }
-            if str_eq(p.name, "u8") { return true }
-            if str_eq(p.name, "u16") { return true }
-            if str_eq(p.name, "u32") { return true }
-            if str_eq(p.name, "u64") { return true }
+            if p.name == "i8" { return true }
+            if p.name == "i16" { return true }
+            if p.name == "i32" { return true }
+            if p.name == "i64" { return true }
+            if p.name == "u8" { return true }
+            if p.name == "u16" { return true }
+            if p.name == "u32" { return true }
+            if p.name == "u64" { return true }
             return false
         }
         _ => { return false }
@@ -253,9 +253,9 @@ pub enum ArenaPolicy {
 }
 
 pub fn arena_policy_from_string(s: string) ArenaPolicy {
-    if str_eq(s, "shared") { return ArenaPolicy.Shared }
-    if str_eq(s, "isolated") { return ArenaPolicy.Isolated }
-    if str_eq(s, "guarded") { return ArenaPolicy.IsolatedGuardPages }
+    if s == "shared" { return ArenaPolicy.Shared }
+    if s == "isolated" { return ArenaPolicy.Isolated }
+    if s == "guarded" { return ArenaPolicy.IsolatedGuardPages }
     return ArenaPolicy.Isolated
 }
 
@@ -351,7 +351,7 @@ pub fn emit_ffi_call(func: &FfiFuncDecl, ret_llvm: string,
         }
     }
 
-    if str_eq(ret_llvm, "void") {
+    if ret_llvm == "void" {
         return "  call{cc_str} void @{link}({args_str})"
     }
     return "  {result_reg} = call{cc_str} {ret_llvm} @{link}({args_str})"

@@ -431,7 +431,7 @@ pub struct HirDesugar {
                 const obj_type = hir_expr_type(&obj)
                 const type_name = extract_type_name(&obj_type)
 
-                if not str_eq(type_name, "") {
+                if type_name != "" {
                     // Rewrite: obj.method(args) → Type.method(obj, args)
                     self.changes_made = self.changes_made + 1
                     const qualified = "{type_name}.{fa.field_name}"
@@ -509,8 +509,11 @@ pub struct HirDesugar {
         const subject = self.desugar_expr(&m.subject)
         var arms = List<HirMatchArm>.new()
         for arm in m.arms {
-            const body = self.desugar_expr(&arm.body)
-            arms.push(HirMatchArm{ pattern: arm.pattern, pos: arm.pos, body: body })
+            const arm_body = HirMatchArm.__field_get_body(arm)
+            const body = self.desugar_expr(&arm_body)
+            const arm_pat = HirMatchArm.__field_get_pattern(arm)
+            const arm_pos = HirMatchArm.__field_get_pos(arm)
+            arms.push(HirMatchArm{ pattern: arm_pat, pos: arm_pos, body: body })
         }
         return HirExpr.Match(MatchHirExpr{
             pos: m.pos, subject: subject, arms: arms, typ: m.typ
@@ -528,8 +531,11 @@ pub struct HirDesugar {
     fn desugar_struct_lit(self: &mut HirDesugar, s: &StructLitHirExpr) HirExpr {
         var fields = List<HirFieldInit>.new()
         for fi in s.fields {
-            const val = self.desugar_expr(&fi.value)
-            fields.push(HirFieldInit{ name: fi.name, pos: fi.pos, value: val })
+            const fi_val = HirFieldInit.__field_get_value(fi)
+            const val = self.desugar_expr(&fi_val)
+            const fi_name = HirFieldInit.__field_get_name(fi)
+            const fi_pos = HirFieldInit.__field_get_pos(fi)
+            fields.push(HirFieldInit{ name: fi_name, pos: fi_pos, value: val })
         }
         return HirExpr.StructLit(StructLitHirExpr{
             name: s.name, pos: s.pos, fields: fields, typ: s.typ
@@ -685,17 +691,9 @@ fn extract_ref_inner_name(r: &RefTypeInfo) string {
     return extract_type_name(&r.elem)
 }
 
-fn extract_struct_name(s: &StructTypeInfo) string {
-    return s.name
-}
-
-fn extract_enum_name(en: &EnumTypeInfo) string {
-    return en.name
-}
-
-fn extract_generic_inst_name(g: &GenericInstInfo) string {
-    return g.name
-}
+fn extract_struct_name(s: &StructTypeInfo) string { return s.name }
+fn extract_enum_name(en: &EnumTypeInfo) string { return en.name }
+fn extract_generic_inst_name(g: &GenericInstInfo) string { return g.name }
 
 fn is_return_stmt(s: &HirStmt) bool {
     match s {

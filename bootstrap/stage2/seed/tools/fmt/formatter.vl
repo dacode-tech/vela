@@ -1,11 +1,17 @@
 // tools/fmt/formatter.vl -- Formatter engine for vela fmt
-use types { str_eq }
 fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn fmt_newline_str() string
+
+fn scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
 
 fn skip_ws(line: string) i64 {
     var i: i64 = 0
     for i < line.len() {
-        if line.byte_at(i) != 32 and line.byte_at(i) != 9 { return i }
+        if line[i] != 32 and line[i] != 9 { return i }
         i = i + 1
     }
     return i
@@ -14,7 +20,7 @@ fn skip_ws(line: string) i64 {
 fn last_nonws(line: string) i64 {
     var end: i64 = line.len()
     for end > 0 {
-        const b = line.byte_at(end - 1)
+        const b = line[end - 1]
         if b != 32 and b != 9 and b != 13 { return end }
         end = end - 1
     }
@@ -23,7 +29,7 @@ fn last_nonws(line: string) i64 {
 
 fn is_all_ws(line: string) bool {
     for i in 0..line.len() {
-        const b = line.byte_at(i)
+        const b = line[i]
         if b != 32 and b != 9 and b != 13 and b != 10 { return false }
     }
     return true
@@ -76,14 +82,53 @@ pub fn new_format_result() FormatResult {
 }
 
 fn build_indent(level: i64, width: i64) string {
-    var result = ""
-    var i: i64 = 0
+    // Pre-built indents to avoid returning concat-built strings
+    // which get corrupted across function returns under i64 ABI.
+    // Supports up to 10 nesting levels (40 spaces at width=4).
     const total = level * width
-    for i < total {
-        result = "{result} "
-        i = i + 1
-    }
-    return result
+    if total <= 0 { return "" }
+    if total == 1 { return " " }
+    if total == 2 { return "  " }
+    if total == 3 { return "   " }
+    if total == 4 { return "    " }
+    if total == 5 { return "     " }
+    if total == 6 { return "      " }
+    if total == 7 { return "       " }
+    if total == 8 { return "        " }
+    if total == 9 { return "         " }
+    if total == 10 { return "          " }
+    if total == 11 { return "           " }
+    if total == 12 { return "            " }
+    if total == 13 { return "             " }
+    if total == 14 { return "              " }
+    if total == 15 { return "               " }
+    if total == 16 { return "                " }
+    if total == 17 { return "                 " }
+    if total == 18 { return "                  " }
+    if total == 19 { return "                   " }
+    if total == 20 { return "                    " }
+    if total == 21 { return "                     " }
+    if total == 22 { return "                      " }
+    if total == 23 { return "                       " }
+    if total == 24 { return "                        " }
+    if total == 25 { return "                         " }
+    if total == 26 { return "                          " }
+    if total == 27 { return "                           " }
+    if total == 28 { return "                            " }
+    if total == 29 { return "                             " }
+    if total == 30 { return "                              " }
+    if total == 31 { return "                               " }
+    if total == 32 { return "                                " }
+    if total == 33 { return "                                 " }
+    if total == 34 { return "                                  " }
+    if total == 35 { return "                                   " }
+    if total == 36 { return "                                    " }
+    if total == 37 { return "                                     " }
+    if total == 38 { return "                                      " }
+    if total == 39 { return "                                       " }
+    if total == 40 { return "                                        " }
+    // Fallback for >10 nesting levels: cap at 40 spaces
+    return "                                        "
 }
 
 fn trim_trailing(line: string) string {
@@ -98,16 +143,16 @@ fn line_opens_block(line: string) bool {
     var j: i64 = 0
     var qs: bool = false
     for j + 1 < eff {
-        const c = line.byte_at(j)
+        const c = line[j]
         if qs and c == 92 { j = j + 1 }
         else if qs and c == 34 { qs = false }
-        else if qs == false and c == 34 { qs = true }
-        else if qs == false and c == 47 and line.byte_at(j + 1) == 47 { eff = j }
+        else if not qs and c == 34 { qs = true }
+        else if not qs and c == 47 and line[j + 1] == 47 { eff = j }
         j = j + 1
     }
     const end = last_nonws(line.slice(0, eff))
     if end == 0 { return false }
-    const b = line.byte_at(end - 1)
+    const b = line[end - 1]
     if b == 123 or b == 40 { return true }
     return false
 }
@@ -115,7 +160,7 @@ fn line_opens_block(line: string) bool {
 fn line_closes_block(line: string) bool {
     const s = skip_ws(line)
     if s >= line.len() { return false }
-    const b = line.byte_at(s)
+    const b = line[s]
     if b == 125 or b == 41 { return true }
     return false
 }
@@ -131,7 +176,7 @@ fn split_lines(source: string) List<string> {
     var start: i64 = 0
     var i: i64 = 0
     for i < source.len() {
-        if source.byte_at(i) == 10 {
+        if source[i] == 10 {
             lines.push(source.slice(start, i))
             start = i + 1
         }
@@ -143,10 +188,11 @@ fn split_lines(source: string) List<string> {
 
 fn join_lines(lines: List<string>) string {
     if lines.len() == 0 { return "" }
+    const nl = fmt_newline_str()
     var result = lines[0]
     var i: i64 = 1
     for i < lines.len() {
-        result = "{result}\n{lines[i]}"
+        result = scat(scat(result, nl), lines[i])
         i = i + 1
     }
     return result
@@ -166,7 +212,7 @@ pub fn format_line(state: &mut FormatterState, line: string, config: &FormatConf
     detect_comment_state(state, line)
     if state.in_block_comment or state.in_triple_string {
         if is_all_ws(line) { return "" }
-        var r = "{build_indent(state.indent_level, config.indent_width)}{strip_leading(line)}"
+        var r = scat(build_indent(state.indent_level, config.indent_width), strip_leading(line))
         if config.trim_trailing_ws { r = trim_trailing(r) }
         return r
     }
@@ -176,7 +222,7 @@ pub fn format_line(state: &mut FormatterState, line: string, config: &FormatConf
         if state.indent_level > 0 { state.indent_level = state.indent_level - 1 }
     }
     const indent = build_indent(state.indent_level, config.indent_width)
-    var result = "{indent}{content}"
+    var result = scat(indent, content)
     if config.trim_trailing_ws { result = trim_trailing(result) }
     if line_opens_block(line) { state.indent_level = state.indent_level + 1 }
     return result
@@ -190,16 +236,16 @@ pub fn process_indent(state: &mut FormatterState, line: string, width: i64) stri
     }
     const indent = build_indent(state.indent_level, width)
     if line_opens_block(line) { state.indent_level = state.indent_level + 1 }
-    return "{indent}{content}"
+    return scat(indent, content)
 }
 
 pub fn detect_string_state(state: &mut FormatterState, line: string) void {
     var i: i64 = 0
     for i < line.len() {
-        const b = line.byte_at(i)
+        const b = line[i]
         if state.in_triple_string {
             if b == 34 and i + 2 < line.len() {
-                if line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                if line[i + 1] == 34 and line[i + 2] == 34 {
                     state.in_triple_string = false
                     state.in_string = false
                     state.in_raw_string = false
@@ -219,19 +265,19 @@ pub fn detect_string_state(state: &mut FormatterState, line: string) void {
                 i = i + 1
             } else { i = i + 1 }
         } else {
-            if b == 114 and i + 1 < line.len() and line.byte_at(i + 1) == 34 {
+            if b == 114 and i + 1 < line.len() and line[i + 1] == 34 {
                 state.in_raw_string = true
                 state.in_string = true
                 i = i + 2
                 if i + 1 < line.len() {
-                    if line.byte_at(i) == 34 and line.byte_at(i + 1) == 34 {
+                    if line[i] == 34 and line[i + 1] == 34 {
                         state.in_triple_string = true
                         i = i + 2
                     }
                 }
             } else if b == 34 {
                 if i + 2 < line.len() {
-                    if line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                    if line[i + 1] == 34 and line[i + 2] == 34 {
                         state.in_triple_string = true
                         state.in_string = true
                         i = i + 3
@@ -253,8 +299,8 @@ pub fn detect_comment_state(state: &mut FormatterState, line: string) void {
     var i: i64 = 0
     var in_str: bool = state.in_string
     for i + 1 < line.len() {
-        const b0 = line.byte_at(i)
-        const b1 = line.byte_at(i + 1)
+        const b0 = line[i]
+        const b1 = line[i + 1]
         if in_str and b0 == 92 { i = i + 1 }
         else if in_str and b0 == 34 { in_str = false }
         else if in_str { i = i + 0 }
@@ -284,9 +330,10 @@ pub fn collapse_blank_lines(state: &mut FormatterState, line: string) bool {
 }
 
 pub fn ensure_trailing_newline(source: string) string {
-    if source.len() == 0 { return "\n" }
-    if source.byte_at(source.len() - 1) == 10 { return source }
-    return "{source}\n"
+    const nl = fmt_newline_str()
+    if source.len() == 0 { return nl }
+    if source[source.len() - 1] == 10 { return source }
+    return scat(source, nl)
 }
 
 pub fn format_mode_name(mode: FormatMode) string {
@@ -308,7 +355,7 @@ pub fn count_changes(original: string, formatted: string) i64 {
     for i < max_len {
         if i >= orig_lines.len() { changes = changes + 1 }
         else if i >= fmt_lines.len() { changes = changes + 1 }
-        else if str_eq(orig_lines[i], fmt_lines[i]) == false { changes = changes + 1 }
+        else if orig_lines[i] != fmt_lines[i] { changes = changes + 1 }
         i = i + 1
     }
     return changes
@@ -316,7 +363,7 @@ pub fn count_changes(original: string, formatted: string) i64 {
 
 pub fn validate_format_result(result: &FormatResult) bool {
     if result.lines_changed < 0 { return false }
-    if result.changed and result.lines_changed == 0 and str_eq(result.error_message, "") { return false }
+    if result.changed and result.lines_changed == 0 and result.error_message == "" { return false }
     return true
 }
 
@@ -360,6 +407,156 @@ pub fn format_source(source: string) FormatResult {
     result.lines_changed = changes
     if changes > 0 { result.changed = true }
     return result
+}
+
+// Cross-module safe entry point.
+// Avoids List<string> (ABI issues) and multi-field struct returns (P-LIVE-022).
+// Processes source directly: find newlines, slice lines, format, concatenate.
+pub fn fmt_format(source: string) string {
+    const slen = source.len()
+    const nl = fmt_newline_str()
+    if slen == 0 { return nl }
+
+    var state = FormatterState{
+        indent_level: 0,
+        in_block_comment: false,
+        comment_depth: 0,
+        in_string: false,
+        in_raw_string: false,
+        in_triple_string: false,
+        prev_was_blank: false,
+        import_block_start: -1,
+    }
+    // Use separate var instead of state.indent_level for indent tracking
+    // (struct field mutation unreliable under velac2 i64 ABI)
+    var indent_lvl: i64 = 0
+    var output = ""
+    var start: i64 = 0
+    var first = true
+    var prev_blank = false
+    var i: i64 = 0
+    for i < slen {
+        if source[i] == 10 {
+            const line = source.slice(start, i)
+            const content = fmt_process_line(&mut state, line)
+            // Blank line handling: emit at most one blank line between blocks
+            if content == "" {
+                if not prev_blank {
+                    prev_blank = true
+                    if not first {
+                        output = scat(output, nl)
+                    }
+                }
+                start = i + 1
+                i = i + 1
+                // skip to next line (no indent or opens/closes logic for blanks)
+            } else {
+                prev_blank = false
+                // If inside triple string or block comment, emit line verbatim
+                // (no indent adjustment, no block detection)
+                if state.in_triple_string or state.in_block_comment {
+                    if first {
+                        output = content
+                        first = false
+                    } else {
+                        output = scat(scat(output, nl), content)
+                    }
+                    start = i + 1
+                    i = i + 1
+                } else {
+                if line_closes_block(line) {
+                    if indent_lvl > 0 {
+                        indent_lvl = indent_lvl - 1
+                    }
+                }
+                const cur_indent = indent_lvl
+                if line_opens_block(line) {
+                    indent_lvl = indent_lvl + 1
+                }
+                var formatted = content
+                if cur_indent > 0 {
+                    if content != "" {
+                        const indent = build_indent(cur_indent, 4)
+                        formatted = scat(indent, content)
+                    }
+                }
+                if first {
+                    output = formatted
+                    first = false
+                } else {
+                    output = scat(scat(output, nl), formatted)
+                }
+                start = i + 1
+                i = i + 1
+                }
+            }
+        } else {
+            i = i + 1
+        }
+    }
+    // Handle last line (no trailing newline in source)
+    if start < slen {
+        const line = source.slice(start, slen)
+        const content = fmt_process_line(&mut state, line)
+        if content != "" {
+            if state.in_triple_string or state.in_block_comment {
+                // Inside triple string/block comment: emit verbatim
+                if first {
+                    output = content
+                } else {
+                    output = scat(scat(output, nl), content)
+                }
+            } else {
+            if line_closes_block(line) {
+                if indent_lvl > 0 {
+                    indent_lvl = indent_lvl - 1
+                }
+            }
+            var formatted = content
+            if indent_lvl > 0 {
+                const indent = build_indent(indent_lvl, 4)
+                formatted = scat(indent, content)
+            }
+            if first {
+                output = formatted
+            } else {
+                output = scat(scat(output, nl), formatted)
+            }
+            }
+        }
+    }
+
+    // Ensure trailing newline
+    if output.len() == 0 {
+        return nl
+    }
+    if output[output.len() - 1] != 10 {
+        output = scat(output, nl)
+    }
+    return output
+}
+
+fn fmt_process_line(state: &mut FormatterState, line: string) string {
+    if state.in_triple_string or state.in_block_comment {
+        detect_string_state(state, line)
+        detect_comment_state(state, line)
+        state.prev_was_blank = false
+        return line
+    }
+    if is_all_ws(line) {
+        if state.prev_was_blank { return "" }
+        state.prev_was_blank = true
+        return ""
+    }
+    state.prev_was_blank = false
+    detect_string_state(state, line)
+    detect_comment_state(state, line)
+    return strip_leading(line)
+}
+
+pub fn fmt_changed(original: string, formatted: string) bool {
+    if original.len() != formatted.len() { return true }
+    return original != formatted
 }
 
 // ---- Tests ----
@@ -417,20 +614,20 @@ test "collapse_blank_lines keeps first blank" {
 
 test "format_source trailing whitespace" {
     const result = format_source("fn foo()   \n")
-    assert_eq(str_eq(result.error_message, ""), true)
+    assert_eq(result.error_message == "", true)
 }
 
 test "format_source ensures trailing newline" {
     const result = format_source("fn foo()")
     const out = result.output
-    const last = out.byte_at(out.len() - 1)
+    const last = out[out.len() - 1]
     assert_eq(last, 10)
 }
 
 test "format_source empty input" {
     const result = format_source("")
     assert_eq(result.changed, true)
-    assert_eq(str_eq(result.output, "\n"), true)
+    assert_eq(result.output == "\n", true)
 }
 
 test "format_source collapses multiple blank lines" {
@@ -453,7 +650,7 @@ test "format_source idempotent" {
     const input = "fn foo() {\n    return 1\n}\n"
     const r1 = format_source(input)
     const r2 = format_source(r1.output)
-    assert_eq(str_eq(r1.output, r2.output), true)
+    assert_eq(r1.output == r2.output, true)
 }
 
 test "detect_comment_state nesting" {
@@ -479,9 +676,9 @@ test "validate_format_result well formed" {
 test "split_lines basic" {
     const lines = split_lines("a\nb\nc")
     assert_eq(lines.len(), 3)
-    assert_eq(str_eq(lines[0], "a"), true)
-    assert_eq(str_eq(lines[1], "b"), true)
-    assert_eq(str_eq(lines[2], "c"), true)
+    assert_eq(lines[0] == "a", true)
+    assert_eq(lines[1] == "b", true)
+    assert_eq(lines[2] == "c", true)
 }
 
 test "join_lines basic" {
@@ -489,5 +686,5 @@ test "join_lines basic" {
     lines.push("a")
     lines.push("b")
     lines.push("c")
-    assert_eq(str_eq(join_lines(lines), "a\nb\nc"), true)
+    assert_eq(join_lines(lines) == "a\nb\nc", true)
 }

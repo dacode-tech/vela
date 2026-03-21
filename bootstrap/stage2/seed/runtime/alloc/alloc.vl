@@ -1,9 +1,7 @@
 // runtime/alloc/alloc.vl -- Four-Layer Allocator Architecture (DEC-049).
 // Compiler representation of allocator configuration, validation, and codegen helpers.
 // Layers: 0=OS/Platform, 1=System Allocator, 2=Arena Implementation, 3=User Code.
-// velac1 subset: no !, no as, str_eq() for ==, globally unique enum variants.
 // ---- Enums ----
-use types { str_eq }
 pub enum AllocBackend {
     AllocVela
     AllocMiMalloc
@@ -162,12 +160,12 @@ fn is_power_of_two_i64(n: i64) bool {
     return (n & (n - 1)) == 0
 }
 pub fn recommended_chunk_size(b: AllocBackend, target_arch: string) i64 {
-    if str_eq(target_arch, "avr") { return 4096 }
-    if str_eq(target_arch, "arm32_bare") { return 65536 }
-    if str_eq(target_arch, "arm64_bare") { return 65536 }
-    if str_eq(target_arch, "riscv_bare") { return 65536 }
-    if str_eq(target_arch, "wasm_wasi") { return 65536 }
-    if str_eq(target_arch, "wasm_browser") { return 65536 }
+    if target_arch == "avr" { return 4096 }
+    if target_arch == "arm32_bare" { return 65536 }
+    if target_arch == "arm64_bare" { return 65536 }
+    if target_arch == "riscv_bare" { return 65536 }
+    if target_arch == "wasm_wasi" { return 65536 }
+    if target_arch == "wasm_browser" { return 65536 }
     return 262144
 }
 // ---- Validation ----
@@ -181,24 +179,24 @@ pub fn validate_alloc_config(cfg: &AllocConfig) string {
     if cfg.chunk_size_min > cfg.chunk_size_max {
         return "alloc_config: chunk_size_min ({cfg.chunk_size_min}) > chunk_size_max ({cfg.chunk_size_max})"
     }
-    if is_power_of_two_i64(cfg.chunk_size_min) == false {
+    if not is_power_of_two_i64(cfg.chunk_size_min) {
         return "alloc_config: chunk_size_min must be a power of two"
     }
-    if is_power_of_two_i64(cfg.chunk_size_max) == false {
+    if not is_power_of_two_i64(cfg.chunk_size_max) {
         return "alloc_config: chunk_size_max must be a power of two"
     }
     if cfg.quarantine_size > 0 {
-        if cfg.hardened == false {
+        if not cfg.hardened {
             return "alloc_config: quarantine_size requires hardened=true"
         }
     }
     if cfg.guard_pages {
-        if alloc_supports_guard_pages(cfg.backend) == false {
+        if not alloc_supports_guard_pages(cfg.backend) {
             return "alloc_config: guard_pages not supported for backend '{alloc_backend_name(cfg.backend)}'"
         }
     }
     if cfg.thread_cache {
-        if alloc_supports_thread_cache(cfg.backend) == false {
+        if not alloc_supports_thread_cache(cfg.backend) {
             return "alloc_config: thread_cache not supported for backend '{alloc_backend_name(cfg.backend)}'"
         }
     }
@@ -215,7 +213,7 @@ pub fn validate_platform_config(cfg: &PlatformMemoryConfig) string {
     if cfg.layer_zero_source < 0 { return "platform_config: invalid layer_zero_source" }
     if cfg.layer_zero_source > 2 { return "platform_config: invalid layer_zero_source" }
     if cfg.page_size <= 0 { return "platform_config: page_size must be > 0" }
-    if is_power_of_two_i64(cfg.page_size) == false {
+    if not is_power_of_two_i64(cfg.page_size) {
         return "platform_config: page_size must be a power of two"
     }
     if cfg.layer_zero_source == 1 {
@@ -257,7 +255,7 @@ pub fn validate_alloc_profile(profile: &AllocProfile) string {
 // ---- Target Profiles ----
 pub fn profile_for_target(target_name: string) AllocProfile {
     var profile = new_alloc_profile()
-    if str_eq(target_name, "wasm_wasi") {
+    if target_name == "wasm_wasi" {
         profile.alloc_config.chunk_size_min = 65536
         profile.alloc_config.chunk_size_max = 65536
         profile.alloc_config.thread_cache = false
@@ -267,7 +265,7 @@ pub fn profile_for_target(target_name: string) AllocProfile {
         profile.arena_config.growth = ChunkGrowth.GrowLinear
         return profile
     }
-    if str_eq(target_name, "wasm_browser") {
+    if target_name == "wasm_browser" {
         profile.alloc_config.chunk_size_min = 65536
         profile.alloc_config.chunk_size_max = 65536
         profile.alloc_config.thread_cache = false
@@ -277,7 +275,7 @@ pub fn profile_for_target(target_name: string) AllocProfile {
         profile.arena_config.growth = ChunkGrowth.GrowFixed
         return profile
     }
-    if str_eq(target_name, "arm64_bare") {
+    if target_name == "arm64_bare" {
         profile.alloc_config.chunk_size_min = 4096
         profile.alloc_config.chunk_size_max = 65536
         profile.alloc_config.thread_cache = false
@@ -289,7 +287,7 @@ pub fn profile_for_target(target_name: string) AllocProfile {
         profile.arena_config.max_chunks = 16
         return profile
     }
-    if str_eq(target_name, "avr") {
+    if target_name == "avr" {
         profile.alloc_config.chunk_size_min = 256
         profile.alloc_config.chunk_size_max = 4096
         profile.alloc_config.thread_cache = false
@@ -303,12 +301,12 @@ pub fn profile_for_target(target_name: string) AllocProfile {
         profile.arena_config.max_chunks = 4
         return profile
     }
-    if str_eq(target_name, "linux_x86_64") {
+    if target_name == "linux_x86_64" {
         profile.alloc_config.chunk_size_min = 65536
         profile.alloc_config.chunk_size_max = 2097152
         return profile
     }
-    if str_eq(target_name, "darwin_arm64") {
+    if target_name == "darwin_arm64" {
         profile.alloc_config.chunk_size_min = 65536
         profile.alloc_config.chunk_size_max = 2097152
         profile.platform.page_size = 16384

@@ -3,7 +3,6 @@
 // state, and a string intern pool. velac1 subset: no !, no as, str_eq().
 // ASCII only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -61,7 +60,7 @@ pub struct HashConfig {
 pub fn hash_fnv1a(data: string) i64 {
     var h: i64 = (0 - 3750763034362895579)
     for i in 0..data.len() {
-        const b = data.byte_at(i)
+        const b = data[i]
         h = h ^ b
         h = h * 1099511628211
     }
@@ -76,7 +75,7 @@ pub fn hash_fnv1a(data: string) i64 {
 pub fn hash_djb2(data: string) i64 {
     var h: i64 = 5381
     for i in 0..data.len() {
-        const c = data.byte_at(i)
+        const c = data[i]
         h = h * 33 + c
     }
     if h < 0 {
@@ -90,7 +89,7 @@ pub fn hash_djb2(data: string) i64 {
 pub fn hash_sdbm(data: string) i64 {
     var h: i64 = 0
     for i in 0..data.len() {
-        const c = data.byte_at(i)
+        const c = data[i]
         h = c + h * 65599
     }
     if h < 0 {
@@ -162,7 +161,7 @@ pub fn hash_state_create(seed: i64) HashState {
 pub fn hash_state_update(state: &mut HashState, data: string) {
     var h = state.state
     for i in 0..data.len() {
-        const b = data.byte_at(i)
+        const b = data[i]
         h = h ^ b
         h = h * 1099511628211
     }
@@ -203,7 +202,7 @@ pub fn hash_intern_add(pool: &mut InternPool, s: string) i64 {
     // Check if already interned
     for i in 0..pool.entries.len() {
         const entry = pool.entries[i]
-        if str_eq(entry.value, s) {
+        if entry.value == s {
             return entry.hash_val
         }
     }
@@ -222,7 +221,7 @@ pub fn hash_intern_add(pool: &mut InternPool, s: string) i64 {
 pub fn hash_intern_has(pool: &InternPool, s: string) bool {
     for i in 0..pool.entries.len() {
         const entry = pool.entries[i]
-        if str_eq(entry.value, s) {
+        if entry.value == s {
             return true
         }
     }
@@ -275,7 +274,7 @@ pub fn hash_format_state_text(state: &HashState) string {
 fn hash_fnv1a_seeded(data: string, seed: i64) i64 {
     var h: i64 = (0 - 3750763034362895579) ^ seed
     for i in 0..data.len() {
-        const b = data.byte_at(i)
+        const b = data[i]
         h = h ^ b
         h = h * 1099511628211
     }
@@ -396,7 +395,7 @@ test "hash_state_create with seed" {
 test "hash_intern_create returns empty pool" {
     const pool = hash_intern_create()
     assert_eq(hash_intern_count(&pool), 0)
-    assert(hash_intern_has(&pool, "anything") == false)
+    assert(not hash_intern_has(&pool, "anything"))
 }
 
 test "hash_intern_add and has" {
@@ -404,7 +403,7 @@ test "hash_intern_add and has" {
     const h1 = hash_intern_add(&mut pool, "alpha")
     assert(h1 >= 0)
     assert(hash_intern_has(&pool, "alpha"))
-    assert(hash_intern_has(&pool, "beta") == false)
+    assert(not hash_intern_has(&pool, "beta"))
     assert_eq(hash_intern_count(&pool), 1)
     // Adding the same string returns the same hash
     const h2 = hash_intern_add(&mut pool, "alpha")
@@ -426,7 +425,7 @@ test "hash_intern multiple strings" {
     hash_intern_add(&mut pool, "five")
     assert_eq(hash_intern_count(&pool), 5)
     assert(hash_intern_has(&pool, "three"))
-    assert(hash_intern_has(&pool, "six") == false)
+    assert(not hash_intern_has(&pool, "six"))
     // Re-adding existing strings does not change count
     hash_intern_add(&mut pool, "one")
     hash_intern_add(&mut pool, "five")
@@ -434,23 +433,23 @@ test "hash_intern multiple strings" {
 }
 
 test "hash_algorithm_name returns correct names" {
-    assert(str_eq(hash_algorithm_name(0), "fnv1a"))
-    assert(str_eq(hash_algorithm_name(1), "djb2"))
-    assert(str_eq(hash_algorithm_name(2), "sdbm"))
-    assert(str_eq(hash_algorithm_name(3), "unknown"))
-    assert(str_eq(hash_algorithm_name(0 - 1), "unknown"))
+    assert(hash_algorithm_name(0) == "fnv1a")
+    assert(hash_algorithm_name(1) == "djb2")
+    assert(hash_algorithm_name(2) == "sdbm")
+    assert(hash_algorithm_name(3) == "unknown")
+    assert(hash_algorithm_name(0 - 1) == "unknown")
 }
 
 test "hash_default_config uses fnv1a with seed 0" {
     const cfg = hash_default_config()
     assert_eq(cfg.seed, 0)
     assert_eq(cfg.algorithm, 0)
-    assert(str_eq(hash_algorithm_name(cfg.algorithm), "fnv1a"))
+    assert(hash_algorithm_name(cfg.algorithm) == "fnv1a")
 }
 
 test "hash_format_state_text produces readable output" {
     var state = hash_state_create(99)
     hash_state_update(&mut state, "data")
     const text = hash_format_state_text(&state)
-    assert(str_eq(text, "HashState(seed=99, bytes_hashed=4)"))
+    assert(text == "HashState(seed=99, bytes_hashed=4)")
 }

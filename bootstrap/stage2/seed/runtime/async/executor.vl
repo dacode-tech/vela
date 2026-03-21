@@ -24,10 +24,9 @@
 //   6. Wake: re-enqueue suspended task
 //   7. Repeat until all tasks complete or are cancelled
 //
-// velac1 subset 1 constraints apply:
 //   - No closures: function pointers stored as u64
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false or not keyword
+//   - No ! negation: not use or not keyword
 //   - String comparison via str_eq()
 //   - ASCII-only comments
 //   - No async/await syntax
@@ -473,7 +472,7 @@ pub fn executor_run_until_complete(exec: &mut BasicExecutor) void {
     // Main poll loop
     var iterations: u64 = 0
     var done = false
-    for done == false {
+    for not done {
         if iterations >= MAX_POLL_ITERATIONS {
             // Safety limit reached -- break to avoid infinite loop.
             done = true

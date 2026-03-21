@@ -1,8 +1,6 @@
 // codegen/target/aarch64.vl -- ARM64/AArch64 target backend (DEC-050).
 // Target triples, ABI info, register model, capabilities, data layout.
-// velac1 subset: no !, no as, no index assign, str_eq() for strings.
 
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -283,11 +281,11 @@ pub fn aarch64_validate_platform(platform: Arm64Platform,
     if caps.pointer_size != 64 {
         return "error: aarch64 requires 64-bit pointers"
     }
-    if caps.has_neon == false {
+    if not caps.has_neon {
         return "error: aarch64 requires NEON (baseline ARMv8)"
     }
     if caps.has_sve2 {
-        if caps.has_sve == false {
+        if not caps.has_sve {
             return "error: SVE2 requires SVE"
         }
     }
@@ -448,25 +446,25 @@ test "aarch64_data_layout" {
     assert_eq(dl.i8_align, 1)
     assert_eq(dl.i64_align, 8)
     assert_eq(dl.stack_natural_align, 16)
-    assert_eq(str_eq(dl.endianness, "little"), true)
+    assert_eq(dl.endianness == "little", true)
     const dl_mac = aarch64_data_layout(Arm64Platform.DarwinMacOS)
-    assert_eq(str_eq(dl_mac.endianness, "little"), true)
+    assert_eq(dl_mac.endianness == "little", true)
 }
 
 test "aarch64_gp_regs" {
     const regs = aarch64_gp_registers()
     assert_eq(regs.len(), 33)
     const x0 = regs[0]
-    assert_eq(str_eq(x0.name, "X0"), true)
+    assert_eq(x0.name == "X0", true)
     assert_eq(x0.bit_width, 64)
     assert_eq(x0.callee_saved, false)
     assert_eq(x0.allocatable, true)
     const x29 = regs[30]
-    assert_eq(str_eq(x29.name, "X29"), true)
+    assert_eq(x29.name == "X29", true)
     assert_eq(x29.callee_saved, true)
     assert_eq(x29.allocatable, false)
     const sp = regs[32]
-    assert_eq(str_eq(sp.name, "SP"), true)
+    assert_eq(sp.name == "SP", true)
     assert_eq(sp.allocatable, false)
 }
 
@@ -476,27 +474,27 @@ test "aarch64_bare_metal" {
     assert_eq(aarch64_panic_strategy(Arm64Platform.LinuxGnu), "unwind")
     const flags = aarch64_linker_flags(Arm64Platform.BareMetalNone)
     assert_eq(flags.len(), 4)
-    assert_eq(str_eq(flags[2], "-nostdlib"), true)
+    assert_eq(flags[2] == "-nostdlib", true)
 }
 
 test "aarch64_validate_ok" {
     const caps = aarch64_default_caps()
     const result = aarch64_validate_platform(Arm64Platform.LinuxGnu, &caps)
-    assert_eq(str_eq(result, ""), true)
+    assert_eq(result == "", true)
 }
 
 test "aarch64_validate_no_neon_fails" {
     var caps = aarch64_default_caps()
     caps.has_neon = false
     const result = aarch64_validate_platform(Arm64Platform.LinuxGnu, &caps)
-    assert_eq(str_eq(result, "error: aarch64 requires NEON (baseline ARMv8)"), true)
+    assert_eq(result == "error: aarch64 requires NEON (baseline ARMv8)", true)
 }
 
 test "aarch64_validate_sve2_needs_sve" {
     var caps = aarch64_default_caps()
     caps.has_sve2 = true
     const result = aarch64_validate_platform(Arm64Platform.LinuxGnu, &caps)
-    assert_eq(str_eq(result, "error: SVE2 requires SVE"), true)
+    assert_eq(result == "error: SVE2 requires SVE", true)
 }
 
 test "aarch64_callee_saved" {
@@ -515,13 +513,13 @@ test "aarch64_platform_names" {
 test "aarch64_default_features_linux" {
     const feats = aarch64_default_features(Arm64Platform.LinuxGnu)
     assert_eq(feats.len(), 1)
-    assert_eq(str_eq(feats[0], "+neon"), true)
+    assert_eq(feats[0] == "+neon", true)
 }
 
 test "aarch64_default_features_darwin" {
     const feats = aarch64_default_features(Arm64Platform.DarwinMacOS)
     assert_eq(feats.len(), 6)
-    assert_eq(str_eq(feats[0], "+neon"), true)
-    assert_eq(str_eq(feats[1], "+crypto"), true)
-    assert_eq(str_eq(feats[4], "+v8.3a"), true)
+    assert_eq(feats[0] == "+neon", true)
+    assert_eq(feats[1] == "+crypto", true)
+    assert_eq(feats[4] == "+v8.3a", true)
 }

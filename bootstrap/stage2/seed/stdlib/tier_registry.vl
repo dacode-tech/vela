@@ -3,7 +3,6 @@
 // provides target-specific capability profiles (profile_for_target).
 // Types and core logic live in stdlib/tier.vl.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -151,7 +150,7 @@ pub fn register_stdlib_modules(entries: &mut List<ModuleTierEntry>) void {
 
 pub fn profile_for_target(target_name: string) TargetProfile {
     // Full OS targets: Linux x86_64, Linux ARM64, macOS ARM64
-    if str_eq(target_name, "linux_x86_64") {
+    if target_name == "linux_x86_64" {
         var p = new_target_profile("linux_x86_64")
         add_all_caps(&mut p)
         p.max_tier = 2
@@ -160,7 +159,7 @@ pub fn profile_for_target(target_name: string) TargetProfile {
         p.is_filesystem = true
         return p
     }
-    if str_eq(target_name, "linux_arm64") {
+    if target_name == "linux_arm64" {
         var p = new_target_profile("linux_arm64")
         add_all_caps(&mut p)
         p.max_tier = 2
@@ -169,7 +168,7 @@ pub fn profile_for_target(target_name: string) TargetProfile {
         p.is_filesystem = true
         return p
     }
-    if str_eq(target_name, "darwin_arm64") {
+    if target_name == "darwin_arm64" {
         var p = new_target_profile("darwin_arm64")
         add_all_caps(&mut p)
         p.max_tier = 2
@@ -180,7 +179,7 @@ pub fn profile_for_target(target_name: string) TargetProfile {
     }
 
     // WASM + WASI: filesystem, network, atomics
-    if str_eq(target_name, "wasm_wasi") {
+    if target_name == "wasm_wasi" {
         var p = new_target_profile("wasm_wasi")
         p.available_caps.push(cap_id(TargetCapability.CapFilesystem))
         p.available_caps.push(cap_id(TargetCapability.CapNetwork))
@@ -195,7 +194,7 @@ pub fn profile_for_target(target_name: string) TargetProfile {
     }
 
     // WASM browser: atomics + fetch
-    if str_eq(target_name, "wasm_browser") {
+    if target_name == "wasm_browser" {
         var p = new_target_profile("wasm_browser")
         p.available_caps.push(cap_id(TargetCapability.CapAtomics))
         p.available_caps.push(cap_id(TargetCapability.CapFetch))
@@ -207,7 +206,7 @@ pub fn profile_for_target(target_name: string) TargetProfile {
     }
 
     // Bare-metal ARM: atomics only
-    if str_eq(target_name, "arm64_bare") {
+    if target_name == "arm64_bare" {
         var p = new_target_profile("arm64_bare")
         p.available_caps.push(cap_id(TargetCapability.CapAtomics))
         p.max_tier = 2
@@ -216,7 +215,7 @@ pub fn profile_for_target(target_name: string) TargetProfile {
         p.is_filesystem = false
         return p
     }
-    if str_eq(target_name, "arm32_bare") {
+    if target_name == "arm32_bare" {
         var p = new_target_profile("arm32_bare")
         p.available_caps.push(cap_id(TargetCapability.CapAtomics))
         p.max_tier = 2
@@ -227,14 +226,14 @@ pub fn profile_for_target(target_name: string) TargetProfile {
     }
 
     // AVR: no caps at all
-    if str_eq(target_name, "avr") {
+    if target_name == "avr" {
         var p = new_target_profile("avr")
         p.max_tier = 0
         return p
     }
 
     // RISC-V bare-metal: atomics
-    if str_eq(target_name, "riscv_bare") {
+    if target_name == "riscv_bare" {
         var p = new_target_profile("riscv_bare")
         p.available_caps.push(cap_id(TargetCapability.CapAtomics))
         p.max_tier = 2
@@ -285,12 +284,12 @@ test "tier 1 modules blocked on bare-metal" {
     register_stdlib_modules(&mut entries)
     const bare = profile_for_target("arm64_bare")
     const r1 = check_module_access("std.os.file", &bare, &entries)
-    assert(r1.is_allowed == false)
-    assert(str_eq(r1.reason, "missing required capabilities"))
+    assert(not r1.is_allowed)
+    assert(r1.reason == "missing required capabilities")
     const r2 = check_module_access("std.net", &bare, &entries)
-    assert(r2.is_allowed == false)
+    assert(not r2.is_allowed)
     const r3 = check_module_access("std.sync.thread", &bare, &entries)
-    assert(r3.is_allowed == false)
+    assert(not r3.is_allowed)
 }
 
 test "tier 1 partial on WASI -- file OK, env OK, process blocked" {
@@ -302,9 +301,9 @@ test "tier 1 partial on WASI -- file OK, env OK, process blocked" {
     const r_env = check_module_access("std.os.env", &wasi, &entries)
     assert(r_env.is_allowed)
     const r_proc = check_module_access("std.os.process", &wasi, &entries)
-    assert(r_proc.is_allowed == false)
+    assert(not r_proc.is_allowed)
     const r_sig = check_module_access("std.os.signal", &wasi, &entries)
-    assert(r_sig.is_allowed == false)
+    assert(not r_sig.is_allowed)
 }
 
 test "wasm_browser -- atomic OK, thread blocked" {
@@ -314,9 +313,9 @@ test "wasm_browser -- atomic OK, thread blocked" {
     const r_atom = check_module_access("std.sync.atomic", &browser, &entries)
     assert(r_atom.is_allowed)
     const r_thr = check_module_access("std.sync.thread", &browser, &entries)
-    assert(r_thr.is_allowed == false)
+    assert(not r_thr.is_allowed)
     const r_chan = check_module_access("std.sync.channel", &browser, &entries)
-    assert(r_chan.is_allowed == false)
+    assert(not r_chan.is_allowed)
 }
 
 test "tier 2 cascade -- services across targets" {
@@ -334,7 +333,7 @@ test "tier 2 cascade -- services across targets" {
     // AVR (max_tier 0) blocks tier 2
     const avr = profile_for_target("avr")
     const r_json3 = check_module_access("std.json", &avr, &entries)
-    assert(r_json3.is_allowed == false)
+    assert(not r_json3.is_allowed)
 }
 
 test "tier 3 FFI requires explicit opt-in" {
@@ -342,12 +341,12 @@ test "tier 3 FFI requires explicit opt-in" {
     register_stdlib_modules(&mut entries)
     const wasi = profile_for_target("wasm_wasi")
     const r1 = check_module_access("std.ffi", &wasi, &entries)
-    assert(r1.is_allowed == false)
-    assert(str_eq(r1.reason, "FFI requires explicit opt-in"))
+    assert(not r1.is_allowed)
+    assert(r1.reason == "FFI requires explicit opt-in")
     const linux = profile_for_target("linux_x86_64")
     const r2 = check_module_access("std.ffi", &linux, &entries)
-    assert(r2.is_allowed == false)
-    assert(str_eq(r2.reason, "FFI requires explicit opt-in"))
+    assert(not r2.is_allowed)
+    assert(r2.reason == "FFI requires explicit opt-in")
 }
 
 test "error message formatting" {
@@ -356,13 +355,13 @@ test "error message formatting" {
     const bare = profile_for_target("avr")
     const r1 = check_module_access("std.os.file", &bare, &entries)
     const msg1 = format_tier_error(&r1, "std.os.file", "avr")
-    assert(str_eq(msg1, "") == false)
+    assert(msg1 != "")
     const r2 = check_module_access("std.nonexistent", &bare, &entries)
     const msg2 = format_tier_error(&r2, "std.nonexistent", "avr")
-    assert(str_eq(msg2, "") == false)
+    assert(msg2 != "")
     const r3 = check_module_access("std.types", &bare, &entries)
     const msg3 = format_tier_error(&r3, "std.types", "avr")
-    assert(str_eq(msg3, ""))
+    assert(msg3 == "")
 }
 
 test "module registry completeness" {
@@ -391,8 +390,8 @@ test "unknown module returns appropriate error" {
     register_stdlib_modules(&mut entries)
     const linux = profile_for_target("linux_x86_64")
     const r = check_module_access("std.does_not_exist", &linux, &entries)
-    assert(r.is_allowed == false)
-    assert(str_eq(r.reason, "unknown module"))
+    assert(not r.is_allowed)
+    assert(r.reason == "unknown module")
     assert_eq(r.tier, 0 - 1)
 }
 

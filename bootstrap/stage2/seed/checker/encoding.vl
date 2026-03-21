@@ -89,13 +89,13 @@ pub fn profile_name(profile: i64) string {
 // profile_from_name converts a string profile name to its constant.
 // Returns PROFILE_UNICODE as default for unknown names.
 pub fn profile_from_name(name: string) i64 {
-    if str_eq(name, "unicode") {
+    if name == "unicode" {
         return PROFILE_UNICODE
     }
-    if str_eq(name, "unicode-basic") {
+    if name == "unicode-basic" {
         return PROFILE_UNICODE_BASIC
     }
-    if str_eq(name, "ascii") {
+    if name == "ascii" {
         return PROFILE_ASCII
     }
     return PROFILE_UNICODE
@@ -162,55 +162,55 @@ fn find_gated_index(func_name: string) i64 {
     const len = names.len()
     // Manual iteration — no Map iteration available
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     if i < len {
-        if str_eq(names[i], func_name) { return i }
+        if names[i] == func_name { return i }
         i = i + 1
     }
     return -1
@@ -346,22 +346,22 @@ impl Checker {
     // check_encoding_call dispatches validation for encoding conversion calls.
     // Called from check_expr when a known encoding function is invoked.
     pub fn check_encoding_call(self: &mut Checker, call: &CallExpr, func_name: string) Type {
-        if str_eq(func_name, "from_utf8") {
+        if func_name == "from_utf8" {
             return self.check_from_utf8(call)
         }
-        if str_eq(func_name, "from_utf8_lossy") {
+        if func_name == "from_utf8_lossy" {
             return self.check_from_utf8_lossy(call)
         }
-        if str_eq(func_name, "from_utf8_unchecked") {
+        if func_name == "from_utf8_unchecked" {
             return self.check_from_utf8_unchecked(call)
         }
-        if str_eq(func_name, "from_ascii") {
+        if func_name == "from_ascii" {
             return self.check_from_ascii(call)
         }
-        if str_eq(func_name, "from_cstr") {
+        if func_name == "from_cstr" {
             return self.check_from_cstr(call)
         }
-        if str_eq(func_name, "from_cstr_len") {
+        if func_name == "from_cstr_len" {
             return self.check_from_cstr_len(call)
         }
         return Type.Error
@@ -369,12 +369,12 @@ impl Checker {
 
     // is_encoding_function checks if a function name is a known encoding function.
     pub fn is_encoding_function(self: &Checker, name: string) bool {
-        if str_eq(name, "from_utf8") { return true }
-        if str_eq(name, "from_utf8_lossy") { return true }
-        if str_eq(name, "from_utf8_unchecked") { return true }
-        if str_eq(name, "from_ascii") { return true }
-        if str_eq(name, "from_cstr") { return true }
-        if str_eq(name, "from_cstr_len") { return true }
+        if name == "from_utf8" { return true }
+        if name == "from_utf8_lossy" { return true }
+        if name == "from_utf8_unchecked" { return true }
+        if name == "from_ascii" { return true }
+        if name == "from_cstr" { return true }
+        if name == "from_cstr_len" { return true }
         return false
     }
 
@@ -452,7 +452,7 @@ impl Checker {
     pub fn is_result_type(self: &Checker, t: &Type) bool {
         match t {
             Type.GenericInst(g) => {
-                return str_eq(g.name, "Result")
+                return g.name == "Result"
             }
             Type.Ref(r) => {
                 return self.is_result_type(&r.elem)
@@ -471,7 +471,7 @@ impl Checker {
                     Type.Slice(s) => {
                         match s.elem {
                             Type.Prim(p) => {
-                                return str_eq(p.name, "u8")
+                                return p.name == "u8"
                             }
                             _ => { return false }
                         }

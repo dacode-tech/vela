@@ -1,7 +1,5 @@
 // codegen/target/x86_64.vl -- x86-64 target backend (DEC-050).
 // Target triples, ABI info, register model, capabilities, data layout.
-// velac1 subset: no !, no as, no index assign, str_eq() for strings.
-use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
@@ -271,21 +269,21 @@ pub fn x86_64_validate_platform(platform: X86Platform, caps: X86TargetCaps) stri
     if caps.pointer_size != 64 {
         return "x86-64 requires 64-bit pointer size"
     }
-    if caps.has_sse2 == false {
+    if not caps.has_sse2 {
         return "x86-64 baseline requires SSE2 support"
     }
     if caps.has_avx512 == true {
-        if caps.has_avx2 == false {
+        if not caps.has_avx2 {
             return "AVX-512 requires AVX2 support"
         }
     }
     if caps.has_avx2 == true {
-        if caps.has_avx == false {
+        if not caps.has_avx {
             return "AVX2 requires AVX support"
         }
     }
     if caps.has_shadow_stack == true {
-        if caps.has_cet == false {
+        if not caps.has_cet {
             return "shadow stack requires CET support"
         }
     }
@@ -438,26 +436,26 @@ test "x86_64_default_caps" {
 
 test "x86_64_data_layout" {
     const dl = x86_64_data_layout(X86Platform.LinuxGnu)
-    assert_eq(str_eq(dl.endianness, "little"), true)
+    assert_eq(dl.endianness == "little", true)
     assert_eq(dl.pointer_align, 8)
     assert_eq(dl.i64_align, 8)
     assert_eq(dl.stack_natural_align, 16)
-    assert_eq(str_eq(dl.llvm_data_layout, "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"), true)
+    assert_eq(dl.llvm_data_layout == "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", true)
     const mac = x86_64_data_layout(X86Platform.DarwinMacOS)
-    assert_eq(str_eq(mac.llvm_data_layout, "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"), true)
+    assert_eq(mac.llvm_data_layout == "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", true)
     const win = x86_64_data_layout(X86Platform.WindowsMsvc)
-    assert_eq(str_eq(win.llvm_data_layout, "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"), true)
+    assert_eq(win.llvm_data_layout == "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", true)
 }
 
 test "x86_64_gp_regs" {
     const regs = x86_64_gp_registers()
     assert_eq(regs.len(), 16)
-    assert_eq(str_eq(regs[0].name, "RAX"), true)
-    assert_eq(str_eq(regs[3].name, "RBX"), true)
+    assert_eq(regs[0].name == "RAX", true)
+    assert_eq(regs[3].name == "RBX", true)
     assert_eq(regs[3].callee_saved, false)
-    assert_eq(str_eq(regs[4].name, "RSP"), true)
+    assert_eq(regs[4].name == "RSP", true)
     assert_eq(regs[4].allocatable, false)
-    assert_eq(str_eq(regs[15].name, "R15"), true)
+    assert_eq(regs[15].name == "R15", true)
     assert_eq(regs[15].callee_saved, false)
     assert_eq(regs[0].bit_width, 64)
 }
@@ -465,43 +463,43 @@ test "x86_64_gp_regs" {
 test "x86_64_callee_saved" {
     const sysv = x86_64_callee_saved_regs(X86CallingConv.SystemV)
     assert_eq(sysv.len(), 6)
-    assert_eq(str_eq(sysv[0].name, "RBX"), true)
-    assert_eq(str_eq(sysv[1].name, "RBP"), true)
-    assert_eq(str_eq(sysv[2].name, "R12"), true)
-    assert_eq(str_eq(sysv[3].name, "R13"), true)
-    assert_eq(str_eq(sysv[4].name, "R14"), true)
-    assert_eq(str_eq(sysv[5].name, "R15"), true)
+    assert_eq(sysv[0].name == "RBX", true)
+    assert_eq(sysv[1].name == "RBP", true)
+    assert_eq(sysv[2].name == "R12", true)
+    assert_eq(sysv[3].name == "R13", true)
+    assert_eq(sysv[4].name == "R14", true)
+    assert_eq(sysv[5].name == "R15", true)
     const win = x86_64_callee_saved_regs(X86CallingConv.Win64)
     assert_eq(win.len(), 8)
-    assert_eq(str_eq(win[6].name, "RDI"), true)
-    assert_eq(str_eq(win[7].name, "RSI"), true)
+    assert_eq(win[6].name == "RDI", true)
+    assert_eq(win[7].name == "RSI", true)
 }
 
 test "x86_64_validate_ok" {
     const caps = x86_64_default_caps()
     const err = x86_64_validate_platform(X86Platform.LinuxGnu, caps)
-    assert_eq(str_eq(err, ""), true)
+    assert_eq(err == "", true)
 }
 
 test "x86_64_validate_bad_avx" {
     var caps = x86_64_default_caps()
     caps.has_avx2 = true
     const err = x86_64_validate_platform(X86Platform.LinuxGnu, caps)
-    assert_eq(str_eq(err, "AVX2 requires AVX support"), true)
+    assert_eq(err == "AVX2 requires AVX support", true)
 }
 
 test "x86_64_linker_flags_linux" {
     const flags = x86_64_linker_flags(X86Platform.LinuxGnu)
     assert_eq(flags.len(), 5)
-    assert_eq(str_eq(flags[0], "-dynamic-linker"), true)
-    assert_eq(str_eq(flags[2], "-lc"), true)
+    assert_eq(flags[0] == "-dynamic-linker", true)
+    assert_eq(flags[2] == "-lc", true)
 }
 
 test "x86_64_panic_strategy" {
-    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.LinuxGnu), "unwind"), true)
-    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.LinuxMusl), "abort"), true)
-    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.OpenBSD), "abort"), true)
-    assert_eq(str_eq(x86_64_panic_strategy(X86Platform.DarwinMacOS), "unwind"), true)
+    assert_eq(x86_64_panic_strategy(X86Platform.LinuxGnu) == "unwind", true)
+    assert_eq(x86_64_panic_strategy(X86Platform.LinuxMusl) == "abort", true)
+    assert_eq(x86_64_panic_strategy(X86Platform.OpenBSD) == "abort", true)
+    assert_eq(x86_64_panic_strategy(X86Platform.DarwinMacOS) == "unwind", true)
 }
 
 test "x86_64_modern_caps" {
@@ -518,13 +516,13 @@ test "x86_64_modern_caps" {
 test "x86_64_default_features_baseline" {
     const feats = x86_64_default_features(X86Platform.LinuxGnu)
     assert_eq(feats.len(), 6)
-    assert_eq(str_eq(feats[0], "+cx8"), true)
-    assert_eq(str_eq(feats[4], "+sse2"), true)
+    assert_eq(feats[0] == "+cx8", true)
+    assert_eq(feats[4] == "+sse2", true)
 }
 
 test "x86_64_default_features_macos" {
     const feats = x86_64_default_features(X86Platform.DarwinMacOS)
     assert_eq(feats.len(), 10)
-    assert_eq(str_eq(feats[6], "+cx16"), true)
-    assert_eq(str_eq(feats[8], "+sse3"), true)
+    assert_eq(feats[6] == "+cx16", true)
+    assert_eq(feats[8] == "+sse3", true)
 }

@@ -4,10 +4,9 @@
 // case management, priority-based resolution, timeout handling, and
 // diagnostic output. Actual OS blocking deferred to stage2.1 integration.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await, no trust tiers
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments
@@ -360,7 +359,7 @@ pub fn select_set_resolve(set: &mut SelectSet, index: i64) bool {
     for i < len {
         if i != index {
             const c = set.cases[i]
-            if select_case_is_terminal(c) == false {
+            if not select_case_is_terminal(c) {
                 const skipped = select_case_mark_skipped(c)
                 rebuild_case_at(set, i, skipped)
             }
@@ -425,7 +424,7 @@ pub fn select_set_try_poll(set: &mut SelectSet) SelectResult {
         const c = set.cases[i]
         match c.state {
             SelectCaseState.Ready => {
-                if found == false {
+                if not found {
                     best_index = i
                     best_priority = c.priority
                     found = true
@@ -450,7 +449,7 @@ pub fn select_set_try_poll(set: &mut SelectSet) SelectResult {
         i = i + 1
     }
     set.poll_count = set.poll_count + 1
-    if found == false {
+    if not found {
         return empty_result()
     }
     const winning_case = set.cases[best_index]
@@ -471,7 +470,7 @@ pub fn select_set_cancel(set: &mut SelectSet) bool {
     const len = set.cases.len()
     for i < len {
         const c = set.cases[i]
-        if select_case_is_terminal(c) == false {
+        if not select_case_is_terminal(c) {
             const skipped = select_case_mark_skipped(c)
             rebuild_case_at(set, i, skipped)
         }

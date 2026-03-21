@@ -1,7 +1,6 @@
 // tools/codegen/sandbox.vl -- Sandboxed external tool execution.
 // Implements DEC-073: sandbox creation, resource limits, process isolation,
 // I/O capture, timeout enforcement, and output validation for code generators.
-// velac1 subset: no !, no as, no semicolons, str_eq() for string ==. ASCII only.
 use types { str_eq, starts_with }
 fn println(s: string) void
 fn str_has(haystack: string, needle: string) bool {
@@ -13,7 +12,7 @@ fn str_has(haystack: string, needle: string) bool {
         var j: i64 = 0
         var matched = true
         for j < needle.len() {
-            if haystack.byte_at(i + j) != needle.byte_at(j) {
+            if haystack[i + j] != needle[j] {
                 matched = false
                 j = needle.len()
             }
@@ -28,7 +27,7 @@ fn sandbox_escape_json(s: string) string {
     var out = ""
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 92 { out = "{out}\\\\" }
         else if b == 10 { out = "{out}\\n" }
         else if b == 13 { out = "{out}\\r" }
@@ -186,7 +185,7 @@ pub fn sandbox_validate_policy(policy: &SandboxPolicy) SandboxValidation {
     for i < policy.profiles.len() {
         const p = policy.profiles.get(i)
         const v = sandbox_validate_config(&p.config)
-        if v.valid == false {
+        if not v.valid {
             return SandboxValidation{ valid: false, error: "profile {p.name}: {v.error}" }
         }
         i = i + 1
@@ -287,7 +286,7 @@ pub fn sandbox_has_profile_named(policy: &SandboxPolicy, name: string) bool {
     var i: i64 = 0
     for i < policy.profiles.len() {
         const p = policy.profiles.get(i)
-        if str_eq(p.name, name) { return true }
+        if p.name == name { return true }
         i = i + 1
     }
     return false
@@ -297,11 +296,11 @@ pub fn sandbox_config_allows_path(config: &SandboxConfig, path: string) bool {
     var i: i64 = 0
     for i < config.allowed_paths.len() {
         const allowed = config.allowed_paths.get(i)
-        if str_eq(path, allowed) { return true }
+        if path == allowed { return true }
         if starts_with(path, allowed) {
             // Require separator boundary: allowed="/usr/bin" must not match "/usr/bin-evil"
             if path.len() > allowed.len() {
-                if path.byte_at(allowed.len()) == 47 { return true }
+                if path[allowed.len()] == 47 { return true }
             }
         }
         i = i + 1
@@ -312,7 +311,7 @@ pub fn sandbox_config_denies_syscall(config: &SandboxConfig, syscall: string) bo
     var i: i64 = 0
     for i < config.denied_syscalls.len() {
         const denied = config.denied_syscalls.get(i)
-        if str_eq(denied, syscall) { return true }
+        if denied == syscall { return true }
         i = i + 1
     }
     return false
@@ -322,7 +321,7 @@ pub fn sandbox_profile_allows_exec(profile: &SandboxProfile, exec_path: string) 
     var i: i64 = 0
     for i < profile.allowed_executables.len() {
         const allowed = profile.allowed_executables.get(i)
-        if str_eq(allowed, exec_path) { return true }
+        if allowed == exec_path { return true }
         i = i + 1
     }
     return false
@@ -359,13 +358,13 @@ test "sandbox_add_allowed_path and denied_syscall" {
     sandbox_add_denied_syscall(&mut c, "fork")
     assert_eq(c.allowed_paths.len(), 2)
     assert_eq(c.denied_syscalls.len(), 2)
-    assert_eq(str_eq(c.allowed_paths.get(0), "/usr/bin"), true)
-    assert_eq(str_eq(c.denied_syscalls.get(1), "fork"), true)
+    assert_eq(c.allowed_paths.get(0) == "/usr/bin", true)
+    assert_eq(c.denied_syscalls.get(1) == "fork", true)
 }
 test "sandbox_create_profile fields" {
     const c = sandbox_default_config()
     const p = sandbox_create_profile("protoc", &c)
-    assert_eq(str_eq(p.name, "protoc"), true)
+    assert_eq(p.name == "protoc", true)
     assert_eq(p.config.max_cpu_secs, 60)
     assert_eq(p.config.max_memory_mb, 256)
     assert_eq(p.allowed_executables.len(), 0)
@@ -376,7 +375,7 @@ test "sandbox_add_allowed_exec" {
     sandbox_add_allowed_exec(&mut p, "/usr/bin/protoc")
     sandbox_add_allowed_exec(&mut p, "/usr/local/bin/protoc-gen-go")
     assert_eq(p.allowed_executables.len(), 2)
-    assert_eq(str_eq(p.allowed_executables.get(0), "/usr/bin/protoc"), true)
+    assert_eq(p.allowed_executables.get(0) == "/usr/bin/protoc", true)
 }
 test "sandbox_create_policy and add_profile" {
     var policy = sandbox_create_policy()
@@ -389,12 +388,12 @@ test "sandbox_create_policy and add_profile" {
     assert_eq(policy.profiles.len(), 1)
 }
 test "sandbox_profile_name mapping" {
-    assert_eq(str_eq(sandbox_profile_name(0), "none"), true)
-    assert_eq(str_eq(sandbox_profile_name(1), "minimal"), true)
-    assert_eq(str_eq(sandbox_profile_name(2), "standard"), true)
-    assert_eq(str_eq(sandbox_profile_name(3), "strict"), true)
-    assert_eq(str_eq(sandbox_profile_name(4), "custom"), true)
-    assert_eq(str_eq(sandbox_profile_name(99), "unknown"), true)
+    assert_eq(sandbox_profile_name(0) == "none", true)
+    assert_eq(sandbox_profile_name(1) == "minimal", true)
+    assert_eq(sandbox_profile_name(2) == "standard", true)
+    assert_eq(sandbox_profile_name(3) == "strict", true)
+    assert_eq(sandbox_profile_name(4) == "custom", true)
+    assert_eq(sandbox_profile_name(99) == "unknown", true)
 }
 test "sandbox_result_ok checks" {
     const ok = sandbox_create_result(0, "output", "")
@@ -410,7 +409,7 @@ test "sandbox_validate_config valid" {
     const c = sandbox_default_config()
     const v = sandbox_validate_config(&c)
     assert_eq(v.valid, true)
-    assert_eq(str_eq(v.error, ""), true)
+    assert_eq(v.error == "", true)
 }
 test "sandbox_validate_config invalid limits" {
     var c = sandbox_default_config()

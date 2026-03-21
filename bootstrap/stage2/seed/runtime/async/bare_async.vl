@@ -3,10 +3,9 @@
 // on bare-metal targets (no OS, no heap). Supports interrupt-driven
 // (MCU with ISR) and poll-loop (constrained MCU) execution modes.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await, no trust tiers
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments
@@ -154,11 +153,11 @@ pub fn new_bare_task(id: u64, priority: BareTaskPriority) BareTask {
 }
 pub fn bare_task_make_ready(task: &mut BareTask) bool {
     const name = bare_task_state_name(task.state)
-    if str_eq(name, "idle") {
+    if name == "idle" {
         task.state = BareTaskState.Ready
         return true
     }
-    if str_eq(name, "suspended") {
+    if name == "suspended" {
         task.state = BareTaskState.Ready
         return true
     }
@@ -166,7 +165,7 @@ pub fn bare_task_make_ready(task: &mut BareTask) bool {
 }
 pub fn bare_task_start(task: &mut BareTask) bool {
     const name = bare_task_state_name(task.state)
-    if str_eq(name, "ready") {
+    if name == "ready" {
         task.state = BareTaskState.Running
         task.wake_pending = false
         return true
@@ -175,7 +174,7 @@ pub fn bare_task_start(task: &mut BareTask) bool {
 }
 pub fn bare_task_suspend(task: &mut BareTask) bool {
     const name = bare_task_state_name(task.state)
-    if str_eq(name, "running") {
+    if name == "running" {
         task.state = BareTaskState.Suspended
         return true
     }
@@ -183,7 +182,7 @@ pub fn bare_task_suspend(task: &mut BareTask) bool {
 }
 pub fn bare_task_complete(task: &mut BareTask) bool {
     const name = bare_task_state_name(task.state)
-    if str_eq(name, "running") {
+    if name == "running" {
         task.state = BareTaskState.Completed
         return true
     }
@@ -191,7 +190,7 @@ pub fn bare_task_complete(task: &mut BareTask) bool {
 }
 pub fn bare_task_fail(task: &mut BareTask) bool {
     const name = bare_task_state_name(task.state)
-    if str_eq(name, "running") {
+    if name == "running" {
         task.state = BareTaskState.Failed
         return true
     }
@@ -199,20 +198,20 @@ pub fn bare_task_fail(task: &mut BareTask) bool {
 }
 pub fn bare_task_is_terminal(task: &BareTask) bool {
     const name = bare_task_state_name(task.state)
-    if str_eq(name, "completed") {
+    if name == "completed" {
         return true
     }
-    if str_eq(name, "failed") {
+    if name == "failed" {
         return true
     }
     return false
 }
 pub fn bare_task_check_deadline(task: &mut BareTask, now_ns: u64) bool {
-    if task.has_deadline == false {
+    if not task.has_deadline {
         return false
     }
     if now_ns > task.deadline_ns {
-        if bare_task_is_terminal(task) == false {
+        if not bare_task_is_terminal(task) {
             task.state = BareTaskState.Failed
         }
         return true
@@ -241,7 +240,7 @@ pub fn new_bare_scheduler(config: &BareAsyncConfig) BareScheduler {
 }
 pub fn bare_scheduler_start(sched: &mut BareScheduler) bool {
     const name = bare_scheduler_state_name(sched.state)
-    if str_eq(name, "stopped") {
+    if name == "stopped" {
         sched.state = BareSchedulerState.Running
         return true
     }
@@ -272,10 +271,10 @@ pub fn bare_scheduler_remove_completed(sched: &mut BareScheduler) void {
     var i: i64 = 0
     for i < len {
         const task = sched.tasks[i]
-        if bare_task_is_terminal(&task) == false {
+        if not bare_task_is_terminal(&task) {
             new_tasks.push(task)
             const sname = bare_task_state_name(task.state)
-            if str_eq(sname, "ready") {
+            if sname == "ready" {
                 new_ready.push(task.id)
             }
         }
@@ -293,7 +292,7 @@ pub fn bare_scheduler_pick_next(sched: &BareScheduler) PickResult {
     for i < len {
         const task = sched.tasks[i]
         const sname = bare_task_state_name(task.state)
-        if str_eq(sname, "ready") {
+        if sname == "ready" {
             const rank = bare_task_priority_rank(task.priority)
             if rank < best_rank {
                 best_id = task.id
@@ -315,29 +314,29 @@ pub fn bare_scheduler_tick(sched: &mut BareScheduler, now_ns: u64) void {
     var i: i64 = 0
     for i < len {
         var task = sched.tasks[i]
-        if bare_task_is_terminal(&task) == false {
+        if not bare_task_is_terminal(&task) {
             if task.has_deadline {
                 bare_task_check_deadline(&mut task, now_ns)
             }
             if task.wake_pending {
                 const sname = bare_task_state_name(task.state)
-                if str_eq(sname, "suspended") {
-                    if bare_task_is_terminal(&task) == false {
+                if sname == "suspended" {
+                    if not bare_task_is_terminal(&task) {
                         task.state = BareTaskState.Ready
                         task.wake_pending = false
                     }
                 }
             }
             const tname = bare_task_state_name(task.state)
-            if str_eq(tname, "ready") {
+            if tname == "ready" {
                 new_ready.push(task.id)
                 had_ready = true
             }
-            if str_eq(tname, "running") {
+            if tname == "running" {
                 task.last_poll_ns = now_ns
                 task.poll_count = task.poll_count + 1
             }
-            if str_eq(tname, "ready") {
+            if tname == "ready" {
                 task.last_poll_ns = now_ns
                 task.poll_count = task.poll_count + 1
             }
@@ -359,7 +358,7 @@ pub fn bare_scheduler_idle_count(sched: &BareScheduler) u64 {
 // bare_scheduler_watchdog_triggered returns true if the watchdog is
 // enabled and consecutive idle polls exceed the threshold.
 pub fn bare_scheduler_watchdog_triggered(sched: &BareScheduler) bool {
-    if sched.enable_watchdog == false {
+    if not sched.enable_watchdog {
         return false
     }
     if sched.watchdog_timeout_polls == 0 {
@@ -369,7 +368,7 @@ pub fn bare_scheduler_watchdog_triggered(sched: &BareScheduler) bool {
 }
 pub fn bare_scheduler_suspend(sched: &mut BareScheduler) void {
     const name = bare_scheduler_state_name(sched.state)
-    if str_eq(name, "running") {
+    if name == "running" {
         sched.state = BareSchedulerState.Suspended
     }
 }
@@ -390,7 +389,7 @@ pub fn new_bare_timer(id: u64, deadline_ns: u64) BareTimer {
 }
 pub fn bare_timer_arm(timer: &mut BareTimer) bool {
     const name = bare_timer_state_name(timer.state)
-    if str_eq(name, "inactive") {
+    if name == "inactive" {
         timer.state = BareTimerState.Armed
         return true
     }
@@ -398,7 +397,7 @@ pub fn bare_timer_arm(timer: &mut BareTimer) bool {
 }
 pub fn bare_timer_check(timer: &mut BareTimer, now_ns: u64) bool {
     const name = bare_timer_state_name(timer.state)
-    if str_eq(name, "armed") == false {
+    if name != "armed" {
         return false
     }
     if now_ns >= timer.deadline_ns {
@@ -413,7 +412,7 @@ pub fn bare_timer_check(timer: &mut BareTimer, now_ns: u64) bool {
 }
 pub fn bare_timer_cancel(timer: &mut BareTimer) bool {
     const name = bare_timer_state_name(timer.state)
-    if str_eq(name, "armed") {
+    if name == "armed" {
         timer.state = BareTimerState.Cancelled
         return true
     }
@@ -430,9 +429,9 @@ pub fn new_bare_timer_wheel() BareTimerWheel {
 }
 pub fn bare_timer_wheel_add(wheel: &mut BareTimerWheel, timer: BareTimer) void {
     const name = bare_timer_state_name(timer.state)
-    if str_eq(name, "armed") {
+    if name == "armed" {
         wheel.active_count = wheel.active_count + 1
-        if wheel.has_pending == false {
+        if not wheel.has_pending {
             wheel.next_expiry_ns = timer.deadline_ns
             wheel.has_pending = true
         } else {
@@ -459,9 +458,9 @@ pub fn bare_timer_wheel_tick(wheel: &mut BareTimerWheel, now_ns: u64) u64 {
             expired_count = expired_count + 1
         }
         const tname = bare_timer_state_name(timer.state)
-        if str_eq(tname, "armed") {
+        if tname == "armed" {
             new_active = new_active + 1
-            if has_next == false {
+            if not has_next {
                 new_next = timer.deadline_ns
                 has_next = true
             } else {

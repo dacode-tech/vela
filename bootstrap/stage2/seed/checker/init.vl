@@ -10,7 +10,6 @@ use token { Pos }
 use ast {
     Stmt, Expr, Block,
 }
-use types { str_eq }
 use checker { Checker, Scope }
 
 // Init state constants
@@ -33,7 +32,7 @@ struct InitTracker {
         var i: i64 = 0
         const len = self.names.len()
         for i < len {
-            if str_eq(self.names[i], name) {
+            if self.names[i] == name {
                 return i
             }
             i = i + 1
@@ -151,7 +150,7 @@ fn contains_name(names: &List<string>, name: string) bool {
     var i: i64 = 0
     const len = names.len()
     for i < len {
-        if str_eq(names[i], name) {
+        if names[i] == name {
             return true
         }
         i = i + 1
@@ -163,7 +162,7 @@ fn lookup_state(names: &List<string>, states: &List<i64>, name: string) i64 {
     var i: i64 = 0
     const len = names.len()
     for i < len {
-        if str_eq(names[i], name) {
+        if names[i] == name {
             return states[i]
         }
         i = i + 1
@@ -195,7 +194,7 @@ fn merge_two_states(a: i64, b: i64) i64 {
 fn is_undefined_expr(e: &Expr) bool {
     match e {
         Expr.Ident(id) => {
-            return str_eq(id.name, "undefined")
+            return id.name == "undefined"
         }
         _ => { return false }
     }
@@ -287,7 +286,7 @@ impl Checker {
     fn check_init_expr(self: &mut Checker, tracker: &mut InitTracker, e: &Expr) void {
         match e {
             Expr.Ident(id) => {
-                if str_eq(id.name, "undefined") { return }
+                if id.name == "undefined" { return }
                 const state = tracker.get_state(id.name)
                 if state == INIT_UNINITIALIZED {
                     self.error(id.pos, "variable '{id.name}' may be used before initialization")
@@ -366,8 +365,11 @@ impl Checker {
 
                 for arm in me.arms {
                     tracker.restore(&pre_names, &pre_states)
-                    self.check_init_expr(tracker, &arm.pattern)
-                    self.check_init_expr(tracker, &arm.body)
+                    // Explicit getter: for-loop variables have no registered type (codegen limitation)
+                    const arm_pat = MatchArm.__field_get_pattern(arm)
+                    const arm_body = MatchArm.__field_get_body(arm)
+                    self.check_init_expr(tracker, &arm_pat)
+                    self.check_init_expr(tracker, &arm_body)
                     const arm_names = tracker.snapshot_names()
                     const arm_states = tracker.snapshot_states()
                     if arm_count == 0 {
@@ -386,9 +388,10 @@ impl Checker {
                 // may not execute any arm, so merge with pre-state.
                 var has_wildcard = false
                 for arm in me.arms {
-                    match arm.pattern {
+                    const arm_pat = MatchArm.__field_get_pattern(arm)
+                    match arm_pat {
                         Expr.Ident(id) => {
-                            if str_eq(id.name, "_") {
+                            if id.name == "_" {
                                 has_wildcard = true
                             }
                         }
@@ -425,7 +428,8 @@ impl Checker {
             }
             Expr.StructLiteral(sl) => {
                 for field in sl.fields {
-                    self.check_init_expr(tracker, &field.value)
+                    const fval = FieldInit.__field_get_value(field)
+                    self.check_init_expr(tracker, &fval)
                 }
                 match sl.spread {
                     Option.Some(sp) => { self.check_init_expr(tracker, &sp) }

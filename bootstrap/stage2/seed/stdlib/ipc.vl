@@ -1,9 +1,7 @@
 // stdlib/ipc.vl -- Inter-Process Communication primitives
 // Implements message framing, worker coordination, and IPC utilities for the
-// parallel build system. velac1 subset: no !, no as, str_eq(). ASCII only.
 // All pub fns use ipc_ prefix to avoid symbol collisions.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -42,7 +40,7 @@ fn _ipc_is_digit_byte(b: i64) bool {
 // Find first occurrence of a byte value in string, returns -1 if not found
 fn _ipc_find_byte(s: string, target: i64) i64 {
     for i in 0..s.len() {
-        if s.byte_at(i) == target { return i }
+        if s[i] == target { return i }
     }
     return 0 - 1
 }
@@ -75,7 +73,7 @@ pub fn ipc_message_new(tag: string, payload: string) string {
 pub fn ipc_message_tag(msg: string) string {
     for i in 0..msg.len() {
         // 58 = ':'
-        if msg.byte_at(i) == 58 {
+        if msg[i] == 58 {
             return msg.slice(0, i)
         }
     }
@@ -86,7 +84,7 @@ pub fn ipc_message_tag(msg: string) string {
 pub fn ipc_message_payload(msg: string) string {
     for i in 0..msg.len() {
         // 58 = ':'
-        if msg.byte_at(i) == 58 {
+        if msg[i] == 58 {
             return msg.slice(i + 1, msg.len())
         }
     }
@@ -99,7 +97,7 @@ pub fn ipc_message_is_valid(msg: string) i64 {
     if msg.len() == 0 { return 0 }
     for i in 0..msg.len() {
         // 58 = ':'
-        if msg.byte_at(i) == 58 {
+        if msg[i] == 58 {
             if i > 0 {
                 return 1
             }
@@ -111,22 +109,22 @@ pub fn ipc_message_is_valid(msg: string) i64 {
 
 test "ipc_message_new creates tagged message" {
     const m = ipc_message_new("compile", "main.vl")
-    assert(str_eq(m, "compile:main.vl"))
+    assert(m == "compile:main.vl")
     const m2 = ipc_message_new("status", "ok")
-    assert(str_eq(m2, "status:ok"))
+    assert(m2 == "status:ok")
 }
 
 test "ipc_message_tag extracts tag" {
-    assert(str_eq(ipc_message_tag("compile:main.vl"), "compile"))
-    assert(str_eq(ipc_message_tag("status:ok"), "status"))
-    assert(str_eq(ipc_message_tag("nocolon"), ""))
-    assert(str_eq(ipc_message_tag("a:b:c"), "a"))
+    assert(ipc_message_tag("compile:main.vl") == "compile")
+    assert(ipc_message_tag("status:ok") == "status")
+    assert(ipc_message_tag("nocolon") == "")
+    assert(ipc_message_tag("a:b:c") == "a")
 }
 
 test "ipc_message_payload extracts payload" {
-    assert(str_eq(ipc_message_payload("compile:main.vl"), "main.vl"))
-    assert(str_eq(ipc_message_payload("a:b:c"), "b:c"))
-    assert(str_eq(ipc_message_payload("nocolon"), ""))
+    assert(ipc_message_payload("compile:main.vl") == "main.vl")
+    assert(ipc_message_payload("a:b:c") == "b:c")
+    assert(ipc_message_payload("nocolon") == "")
 }
 
 test "ipc_message_is_valid validates format" {
@@ -148,8 +146,8 @@ pub fn ipc_pipe_name(prefix: string, id: i64) string {
 }
 
 test "ipc_pipe_name generates correct path" {
-    assert(str_eq(ipc_pipe_name("/tmp/vela", 0), "/tmp/vela_worker_0.pipe"))
-    assert(str_eq(ipc_pipe_name("/run/build", 42), "/run/build_worker_42.pipe"))
+    assert(ipc_pipe_name("/tmp/vela", 0) == "/tmp/vela_worker_0.pipe")
+    assert(ipc_pipe_name("/run/build", 42) == "/run/build_worker_42.pipe")
 }
 
 // ---------------------------------------------------------------------------
@@ -167,15 +165,15 @@ pub fn ipc_deserialize_i64(s: string) i64 {
     var start: i64 = 0
     var negative = false
     // 45 = '-'
-    if s.byte_at(0) == 45 {
+    if s[0] == 45 {
         negative = true
         start = 1
     }
     if start >= s.len() { return 0 }
     var result: i64 = 0
     for i in start..s.len() {
-        const b = s.byte_at(i)
-        if _ipc_is_digit_byte(b) == false { return 0 }
+        const b = s[i]
+        if not _ipc_is_digit_byte(b) { return 0 }
         result = result * 10 + (b - 48)
     }
     if negative {
@@ -185,10 +183,10 @@ pub fn ipc_deserialize_i64(s: string) i64 {
 }
 
 test "ipc_serialize_i64 converts values" {
-    assert(str_eq(ipc_serialize_i64(0), "0"))
-    assert(str_eq(ipc_serialize_i64(42), "42"))
-    assert(str_eq(ipc_serialize_i64(1000), "1000"))
-    assert(str_eq(ipc_serialize_i64(0 - 7), "-7"))
+    assert(ipc_serialize_i64(0) == "0")
+    assert(ipc_serialize_i64(42) == "42")
+    assert(ipc_serialize_i64(1000) == "1000")
+    assert(ipc_serialize_i64(0 - 7) == "-7")
 }
 
 test "ipc_deserialize_i64 parses values" {
@@ -220,11 +218,11 @@ pub fn ipc_frame_decode_len(frame: string) i64 {
     // Minimum frame: "NNNN:x" = 6 chars, but "NNNN:" = 5 is valid for empty
     if frame.len() < 5 { return 0 }
     // 58 = ':'
-    if frame.byte_at(4) != 58 { return 0 }
+    if frame[4] != 58 { return 0 }
     var result: i64 = 0
     for i in 0..4 {
-        const b = frame.byte_at(i)
-        if _ipc_is_digit_byte(b) == false { return 0 }
+        const b = frame[i]
+        if not _ipc_is_digit_byte(b) { return 0 }
         result = result * 10 + (b - 48)
     }
     return result
@@ -235,18 +233,18 @@ pub fn ipc_frame_decode_len(frame: string) i64 {
 pub fn ipc_frame_decode_data(frame: string) string {
     if frame.len() < 5 { return "" }
     // 58 = ':'
-    if frame.byte_at(4) != 58 { return "" }
+    if frame[4] != 58 { return "" }
     // Validate length digits
     for i in 0..4 {
-        if _ipc_is_digit_byte(frame.byte_at(i)) == false { return "" }
+        if not _ipc_is_digit_byte(frame[i]) { return "" }
     }
     return frame.slice(5, frame.len())
 }
 
 test "ipc_frame_encode creates length-prefixed frame" {
-    assert(str_eq(ipc_frame_encode("hello"), "0005:hello"))
-    assert(str_eq(ipc_frame_encode(""), "0000:"))
-    assert(str_eq(ipc_frame_encode("ab"), "0002:ab"))
+    assert(ipc_frame_encode("hello") == "0005:hello")
+    assert(ipc_frame_encode("") == "0000:")
+    assert(ipc_frame_encode("ab") == "0002:ab")
 }
 
 test "ipc_frame_decode_len extracts length" {
@@ -258,9 +256,9 @@ test "ipc_frame_decode_len extracts length" {
 }
 
 test "ipc_frame_decode_data extracts data" {
-    assert(str_eq(ipc_frame_decode_data("0005:hello"), "hello"))
-    assert(str_eq(ipc_frame_decode_data("0000:"), ""))
-    assert(str_eq(ipc_frame_decode_data("bad"), ""))
+    assert(ipc_frame_decode_data("0005:hello") == "hello")
+    assert(ipc_frame_decode_data("0000:") == "")
+    assert(ipc_frame_decode_data("bad") == "")
 }
 
 // ---------------------------------------------------------------------------
@@ -311,11 +309,11 @@ test "ipc_channel_id packs worker and seq" {
 }
 
 test "ipc_worker_status returns correct names" {
-    assert(str_eq(ipc_worker_status(0), "idle"))
-    assert(str_eq(ipc_worker_status(1), "busy"))
-    assert(str_eq(ipc_worker_status(2), "done"))
-    assert(str_eq(ipc_worker_status(3), "error"))
-    assert(str_eq(ipc_worker_status(99), "unknown"))
+    assert(ipc_worker_status(0) == "idle")
+    assert(ipc_worker_status(1) == "busy")
+    assert(ipc_worker_status(2) == "done")
+    assert(ipc_worker_status(3) == "error")
+    assert(ipc_worker_status(99) == "unknown")
 }
 
 test "ipc_validate_worker_id checks range" {
@@ -351,14 +349,14 @@ pub fn ipc_protocol_version() string {
 }
 
 test "ipc_batch_progress formats correctly" {
-    assert(str_eq(ipc_batch_progress(5, 10), "5/10 (50%)"))
-    assert(str_eq(ipc_batch_progress(0, 10), "0/10 (0%)"))
-    assert(str_eq(ipc_batch_progress(10, 10), "10/10 (100%)"))
-    assert(str_eq(ipc_batch_progress(3, 0), "3/0 (0%)"))
+    assert(ipc_batch_progress(5, 10) == "5/10 (50%)")
+    assert(ipc_batch_progress(0, 10) == "0/10 (0%)")
+    assert(ipc_batch_progress(10, 10) == "10/10 (100%)")
+    assert(ipc_batch_progress(3, 0) == "3/0 (0%)")
 }
 
 test "ipc_protocol_version returns version" {
-    assert(str_eq(ipc_protocol_version(), "vela-ipc-1.0"))
+    assert(ipc_protocol_version() == "vela-ipc-1.0")
 }
 
 // ---------------------------------------------------------------------------
@@ -377,7 +375,7 @@ pub fn ipc_heartbeat_message(worker_id: i64, status: i64) string {
 // Returns -1 if not a valid heartbeat.
 pub fn ipc_heartbeat_worker(msg: string) i64 {
     const tag = ipc_message_tag(msg)
-    if str_eq(tag, "heartbeat") == false { return 0 - 1 }
+    if tag != "heartbeat" { return 0 - 1 }
     const rest = ipc_message_payload(msg)
     // Find the colon separating worker_id from status
     const sep = _ipc_find_byte(rest, 58)
@@ -397,7 +395,7 @@ pub fn ipc_task_message(worker_id: i64, file_path: string) string {
 // Returns empty string if not a valid task message.
 pub fn ipc_task_file(msg: string) string {
     const tag = ipc_message_tag(msg)
-    if str_eq(tag, "task") == false { return "" }
+    if tag != "task" { return "" }
     const rest = ipc_message_payload(msg)
     const sep = _ipc_find_byte(rest, 58)
     if sep < 0 { return "" }
@@ -416,19 +414,19 @@ pub fn ipc_result_message(worker_id: i64, success: i64) string {
 
 test "ipc_heartbeat_message and parse" {
     const hb = ipc_heartbeat_message(3, 1)
-    assert(str_eq(hb, "heartbeat:3:busy"))
+    assert(hb == "heartbeat:3:busy")
     assert_eq(ipc_heartbeat_worker(hb), 3)
     assert_eq(ipc_heartbeat_worker("notaheartbeat"), 0 - 1)
 }
 
 test "ipc_task_message and ipc_task_file" {
     const t = ipc_task_message(7, "src/main.vl")
-    assert(str_eq(t, "task:7:src/main.vl"))
-    assert(str_eq(ipc_task_file(t), "src/main.vl"))
-    assert(str_eq(ipc_task_file("notask"), ""))
+    assert(t == "task:7:src/main.vl")
+    assert(ipc_task_file(t) == "src/main.vl")
+    assert(ipc_task_file("notask") == "")
 }
 
 test "ipc_result_message formats correctly" {
-    assert(str_eq(ipc_result_message(5, 1), "result:5:ok"))
-    assert(str_eq(ipc_result_message(5, 0), "result:5:fail"))
+    assert(ipc_result_message(5, 1) == "result:5:ok")
+    assert(ipc_result_message(5, 0) == "result:5:fail")
 }

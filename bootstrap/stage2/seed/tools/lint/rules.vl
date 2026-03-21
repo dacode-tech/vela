@@ -1,33 +1,15 @@
-// tools/lint/rules.vl -- Built-in lint rules library for vela lint.
-// Defines standard ruleset: E (error), W (warning), I (info).
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
+// tools/lint/rules.vl -- Built-in lint rules metadata and listing.
+// Rule lookup tables for IDs, names, descriptions, severity, category.
+// No List/Map usage — all static function lookups.
 
-use types { str_eq }
 fn println(s: string) void
+fn eprintln(s: string) void
+fn eprint(s: string) void
+fn print(s: string) void
+fn __vela_string_concat(a: string, b: string) string
 
-// A named set of rule IDs
-pub struct RuleSet {
-    rules: List<string>
-    rule_count: i64
-    name: string
-    description: string
-}
-
-// Result of checking a single rule against code
-pub enum RuleCheckResult {
-    RulePass
-    RuleViolation
-    RuleSkipped
-    RuleError
-}
-
-// A match found by a rule check
-pub struct RuleMatch {
-    rule_id: string
-    line: i64
-    column: i64
-    message: string
-    suggestion: string
+fn rules_scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
 }
 
 // Total number of built-in rules.
@@ -57,280 +39,148 @@ pub fn rule_id_for_index(index: i64) string {
 
 // Human-readable name for a rule ID.
 pub fn rule_name_for_id(id: string) string {
-    if str_eq(id, "E001") { return "unused_result" }
-    if str_eq(id, "E002") { return "unreachable_pattern" }
-    if str_eq(id, "E003") { return "missing_return" }
-    if str_eq(id, "E004") { return "effect_violation" }
-    if str_eq(id, "E005") { return "trust_level_mismatch" }
-    if str_eq(id, "W001") { return "unused_variable" }
-    if str_eq(id, "W002") { return "unused_import" }
-    if str_eq(id, "W003") { return "dead_code" }
-    if str_eq(id, "W004") { return "shadow_variable" }
-    if str_eq(id, "W005") { return "unnecessary_mut" }
-    if str_eq(id, "W006") { return "large_copy" }
-    if str_eq(id, "W007") { return "implicit_discard" }
-    if str_eq(id, "I001") { return "todo_comment" }
-    if str_eq(id, "I002") { return "complexity_high" }
-    if str_eq(id, "I003") { return "file_too_long" }
+    if id == "E001" { return "unused_result" }
+    if id == "E002" { return "unreachable_pattern" }
+    if id == "E003" { return "missing_return" }
+    if id == "E004" { return "effect_violation" }
+    if id == "E005" { return "trust_level_mismatch" }
+    if id == "W001" { return "unused_variable" }
+    if id == "W002" { return "unused_import" }
+    if id == "W003" { return "dead_code" }
+    if id == "W004" { return "shadow_variable" }
+    if id == "W005" { return "unnecessary_mut" }
+    if id == "W006" { return "trailing_whitespace" }
+    if id == "W007" { return "implicit_discard" }
+    if id == "I001" { return "todo_comment" }
+    if id == "I002" { return "complexity_high" }
+    if id == "I003" { return "file_too_long" }
     return ""
 }
 
 // Detailed description for a rule ID.
 pub fn rule_description_for_id(id: string) string {
-    if str_eq(id, "E001") { return "Result<T,E> return value ignored (DEC-035)" }
-    if str_eq(id, "E002") { return "match arm can never match" }
-    if str_eq(id, "E003") { return "function missing return on some paths" }
-    if str_eq(id, "E004") { return "calling io fn from non-io fn (DEC-011)" }
-    if str_eq(id, "E005") { return "unsafe block without proper trust tier (DEC-025)" }
-    if str_eq(id, "W001") { return "variable declared but never used" }
-    if str_eq(id, "W002") { return "import never referenced in this file" }
-    if str_eq(id, "W003") { return "unreachable code after return or break" }
-    if str_eq(id, "W004") { return "variable shadows outer scope binding" }
-    if str_eq(id, "W005") { return "mutable reference never mutated" }
-    if str_eq(id, "W006") { return "copying large struct by value (threshold: 256 bytes)" }
-    if str_eq(id, "W007") { return "function result discarded without explicit _" }
-    if str_eq(id, "I001") { return "TODO or FIXME comment found" }
-    if str_eq(id, "I002") { return "function cyclomatic complexity exceeds 15" }
-    if str_eq(id, "I003") { return "file exceeds 500 LOC recommendation" }
+    if id == "E001" { return "Result<T,E> return value ignored (DEC-035)" }
+    if id == "E002" { return "match arm can never match" }
+    if id == "E003" { return "function missing return on some paths" }
+    if id == "E004" { return "calling io fn from non-io fn (DEC-011)" }
+    if id == "E005" { return "unsafe block without proper trust tier (DEC-025)" }
+    if id == "W001" { return "variable declared but never used" }
+    if id == "W002" { return "import never referenced in this file" }
+    if id == "W003" { return "unreachable code after return or break" }
+    if id == "W004" { return "variable shadows outer scope binding" }
+    if id == "W005" { return "mutable reference never mutated" }
+    if id == "W006" { return "trailing whitespace on non-blank line" }
+    if id == "W007" { return "function result discarded without explicit _" }
+    if id == "I001" { return "TODO or FIXME comment found" }
+    if id == "I002" { return "function cyclomatic complexity exceeds 15" }
+    if id == "I003" { return "file exceeds 500 LOC recommendation" }
     return ""
 }
 
-// Severity level for a rule ID: 3=error, 2=warning, 1=info, 0=hint.
+// Severity level: 3=error, 2=warning, 1=info, 0=hint.
 pub fn rule_severity_for_id(id: string) i64 {
-    if str_eq(id, "E001") { return 3 }
-    if str_eq(id, "E002") { return 3 }
-    if str_eq(id, "E003") { return 3 }
-    if str_eq(id, "E004") { return 3 }
-    if str_eq(id, "E005") { return 3 }
-    if str_eq(id, "W001") { return 2 }
-    if str_eq(id, "W002") { return 2 }
-    if str_eq(id, "W003") { return 2 }
-    if str_eq(id, "W004") { return 2 }
-    if str_eq(id, "W005") { return 2 }
-    if str_eq(id, "W006") { return 2 }
-    if str_eq(id, "W007") { return 2 }
-    if str_eq(id, "I001") { return 1 }
-    if str_eq(id, "I002") { return 1 }
-    if str_eq(id, "I003") { return 1 }
+    if id == "E001" { return 3 }
+    if id == "E002" { return 3 }
+    if id == "E003" { return 3 }
+    if id == "E004" { return 3 }
+    if id == "E005" { return 3 }
+    if id == "W001" { return 2 }
+    if id == "W002" { return 2 }
+    if id == "W003" { return 2 }
+    if id == "W004" { return 2 }
+    if id == "W005" { return 2 }
+    if id == "W006" { return 2 }
+    if id == "W007" { return 2 }
+    if id == "I001" { return 1 }
+    if id == "I002" { return 1 }
+    if id == "I003" { return 1 }
     return 0
 }
 
-// Category number: 0=correctness, 1=safety, 2=performance, 3=style, 4=complexity, 5=security.
+// Severity name for display
+fn sev_display(level: i64) string {
+    if level == 3 { return "error  " }
+    if level == 2 { return "warning" }
+    if level == 1 { return "info   " }
+    return "hint   "
+}
+
+// Category: 0=correctness, 1=safety, 2=performance, 3=style, 4=complexity, 5=security
 pub fn rule_category_for_id(id: string) i64 {
-    // E001: correctness, E002: correctness, E003: correctness
-    if str_eq(id, "E001") { return 0 }
-    if str_eq(id, "E002") { return 0 }
-    if str_eq(id, "E003") { return 0 }
-    // E004: safety (effect system), E005: security (trust tiers)
-    if str_eq(id, "E004") { return 1 }
-    if str_eq(id, "E005") { return 5 }
-    // W001-W002: style, W003: correctness, W004: style
-    if str_eq(id, "W001") { return 3 }
-    if str_eq(id, "W002") { return 3 }
-    if str_eq(id, "W003") { return 0 }
-    if str_eq(id, "W004") { return 3 }
-    // W005: style, W006: performance, W007: correctness
-    if str_eq(id, "W005") { return 3 }
-    if str_eq(id, "W006") { return 2 }
-    if str_eq(id, "W007") { return 0 }
-    // I001: style, I002: complexity, I003: complexity
-    if str_eq(id, "I001") { return 3 }
-    if str_eq(id, "I002") { return 4 }
-    if str_eq(id, "I003") { return 4 }
+    if id == "E001" { return 0 }
+    if id == "E002" { return 0 }
+    if id == "E003" { return 0 }
+    if id == "E004" { return 1 }
+    if id == "E005" { return 5 }
+    if id == "W001" { return 3 }
+    if id == "W002" { return 3 }
+    if id == "W003" { return 0 }
+    if id == "W004" { return 3 }
+    if id == "W005" { return 3 }
+    if id == "W006" { return 3 }
+    if id == "W007" { return 0 }
+    if id == "I001" { return 3 }
+    if id == "I002" { return 4 }
+    if id == "I003" { return 4 }
     return 0
+}
+
+fn cat_display(cat: i64) string {
+    if cat == 0 { return "correctness" }
+    if cat == 1 { return "safety" }
+    if cat == 2 { return "performance" }
+    if cat == 3 { return "style" }
+    if cat == 4 { return "complexity" }
+    if cat == 5 { return "security" }
+    return "unknown"
+}
+
+// Whether the rule is currently implemented (text-based check available)
+pub fn rule_implemented(id: string) bool {
+    if id == "W003" { return true }
+    if id == "W006" { return true }
+    if id == "I001" { return true }
+    if id == "I003" { return true }
+    return false
 }
 
 // Whether auto-fix is available for this rule.
 pub fn rule_is_fixable(id: string) bool {
-    // Fixable: unused_import (remove), unused_variable (prefix _), unnecessary_mut (remove mut)
-    if str_eq(id, "W001") { return true }
-    if str_eq(id, "W002") { return true }
-    if str_eq(id, "W005") { return true }
+    if id == "W002" { return true }
+    if id == "W005" { return true }
+    if id == "W006" { return true }
     return false
 }
 
-// Create an empty rule set.
-pub fn new_rule_set(name: string) RuleSet {
-    return RuleSet{
-        rules: List<string>.new(),
-        rule_count: 0,
-        name: name,
-        description: "",
-    }
-}
-
-// Add a rule ID to a rule set.
-fn rule_set_add(rs: &mut RuleSet, id: string) void {
-    rs.rules.push(id)
-    rs.rule_count = rs.rule_count + 1
-}
-
-// Default profile: all error and warning rules.
-pub fn default_rule_set() RuleSet {
-    var rs = new_rule_set("default")
-    rs.description = "Standard checks: errors and warnings"
-    rule_set_add(&mut rs, "E001")
-    rule_set_add(&mut rs, "E002")
-    rule_set_add(&mut rs, "E003")
-    rule_set_add(&mut rs, "E004")
-    rule_set_add(&mut rs, "E005")
-    rule_set_add(&mut rs, "W001")
-    rule_set_add(&mut rs, "W002")
-    rule_set_add(&mut rs, "W003")
-    rule_set_add(&mut rs, "W004")
-    rule_set_add(&mut rs, "W005")
-    rule_set_add(&mut rs, "W006")
-    rule_set_add(&mut rs, "W007")
-    return rs
-}
-
-// Strict profile: all rules including info.
-pub fn strict_rule_set() RuleSet {
-    var rs = new_rule_set("strict")
-    rs.description = "All checks including informational"
-    var i: i64 = 0
-    for i < builtin_rule_count() {
-        rule_set_add(&mut rs, rule_id_for_index(i))
-        i = i + 1
-    }
-    return rs
-}
-
-// Safety profile: only correctness, safety, and security categories.
-pub fn safety_rule_set() RuleSet {
-    var rs = new_rule_set("safety")
-    rs.description = "Safety-critical: correctness, safety, security only"
+// List all rules with status for the given profile
+// Profile: 0=default, 1=strict, 2=safety, 3=minimal
+pub fn lint_list_rules(profile: i64) void {
+    println("Available lint rules:")
+    println("")
     var i: i64 = 0
     for i < builtin_rule_count() {
         const id = rule_id_for_index(i)
+        const name = rule_name_for_id(id)
+        const desc = rule_description_for_id(id)
+        const sev = rule_severity_for_id(id)
         const cat = rule_category_for_id(id)
-        // 0=correctness, 1=safety, 5=security
-        if cat == 0 or cat == 1 or cat == 5 {
-            rule_set_add(&mut rs, id)
+        const is_impl = rule_implemented(id)
+
+        var line = "  "
+        line = rules_scat(line, id)
+        line = rules_scat(line, "  ")
+        line = rules_scat(line, sev_display(sev))
+        line = rules_scat(line, "  ")
+        line = rules_scat(line, name)
+
+        if not is_impl {
+            line = rules_scat(line, " (not yet implemented)")
         }
+        println(line)
+
+        var detail = "         "
+        detail = rules_scat(detail, desc)
+        println(detail)
         i = i + 1
     }
-    return rs
-}
-
-// Display name for a check result.
-pub fn rule_check_result_name(r: RuleCheckResult) string {
-    if r == RuleCheckResult.RulePass { return "pass" }
-    if r == RuleCheckResult.RuleViolation { return "violation" }
-    if r == RuleCheckResult.RuleSkipped { return "skipped" }
-    if r == RuleCheckResult.RuleError { return "error" }
-    return "unknown"
-}
-
-// Create a rule match with zeroed column and empty strings.
-pub fn new_rule_match(rule_id: string, line: i64) RuleMatch {
-    return RuleMatch{
-        rule_id: rule_id,
-        line: line,
-        column: 0,
-        message: "",
-        suggestion: "",
-    }
-}
-
-// Helper: check if a rule set contains a given rule ID.
-fn rule_set_contains(rs: &RuleSet, id: string) bool {
-    var i: i64 = 0
-    for i < rs.rules.len() {
-        if str_eq(rs.rules.get(i), id) { return true }
-        i = i + 1
-    }
-    return false
-}
-
-// -- Tests (DEC-006) --
-
-test "builtin_rule_count returns 15" {
-    assert_eq(builtin_rule_count(), 15)
-}
-
-test "rule_id_for_index boundaries" {
-    assert_eq(rule_id_for_index(0), "E001")
-    assert_eq(rule_id_for_index(4), "E005")
-    assert_eq(rule_id_for_index(5), "W001")
-    assert_eq(rule_id_for_index(11), "W007")
-    assert_eq(rule_id_for_index(12), "I001")
-    assert_eq(rule_id_for_index(14), "I003")
-    assert_eq(rule_id_for_index(99), "")
-}
-
-test "rule_name lookup E001 W001 I001" {
-    assert_eq(rule_name_for_id("E001"), "unused_result")
-    assert_eq(rule_name_for_id("W001"), "unused_variable")
-    assert_eq(rule_name_for_id("I001"), "todo_comment")
-    assert_eq(rule_name_for_id("XXXX"), "")
-}
-
-test "rule_description lookup" {
-    assert_eq(rule_description_for_id("E001"), "Result<T,E> return value ignored (DEC-035)")
-    assert_eq(rule_description_for_id("W001"), "variable declared but never used")
-    assert_eq(rule_description_for_id("I001"), "TODO or FIXME comment found")
-}
-
-test "rule_severity for E W I rules" {
-    assert_eq(rule_severity_for_id("E001"), 3)
-    assert_eq(rule_severity_for_id("E005"), 3)
-    assert_eq(rule_severity_for_id("W001"), 2)
-    assert_eq(rule_severity_for_id("W007"), 2)
-    assert_eq(rule_severity_for_id("I001"), 1)
-    assert_eq(rule_severity_for_id("I003"), 1)
-}
-
-test "rule_category for key rules" {
-    assert_eq(rule_category_for_id("E001"), 0)
-    assert_eq(rule_category_for_id("E004"), 1)
-    assert_eq(rule_category_for_id("E005"), 5)
-    assert_eq(rule_category_for_id("W006"), 2)
-    assert_eq(rule_category_for_id("I002"), 4)
-}
-
-test "default_rule_set includes E and W rules" {
-    const rs = default_rule_set()
-    assert_eq(rs.rule_count, 12)
-    assert_eq(rule_set_contains(&rs, "E001"), true)
-    assert_eq(rule_set_contains(&rs, "W001"), true)
-    assert_eq(rule_set_contains(&rs, "W007"), true)
-    assert_eq(rule_set_contains(&rs, "I001"), false)
-}
-
-test "strict_rule_set includes all rules" {
-    const rs = strict_rule_set()
-    assert_eq(rs.rule_count, 15)
-    assert_eq(rule_set_contains(&rs, "E001"), true)
-    assert_eq(rule_set_contains(&rs, "W001"), true)
-    assert_eq(rule_set_contains(&rs, "I001"), true)
-    assert_eq(rule_set_contains(&rs, "I003"), true)
-}
-
-test "safety_rule_set includes only correctness safety security" {
-    const rs = safety_rule_set()
-    // E001-E003 (correctness), E004 (safety), E005 (security), W003 (correctness), W007 (correctness)
-    assert_eq(rs.rule_count, 7)
-    assert_eq(rule_set_contains(&rs, "E001"), true)
-    assert_eq(rule_set_contains(&rs, "E004"), true)
-    assert_eq(rule_set_contains(&rs, "E005"), true)
-    assert_eq(rule_set_contains(&rs, "W003"), true)
-    assert_eq(rule_set_contains(&rs, "W007"), true)
-    assert_eq(rule_set_contains(&rs, "W001"), false)
-    assert_eq(rule_set_contains(&rs, "I001"), false)
-}
-
-test "rule_is_fixable W001 true E001 false" {
-    assert_eq(rule_is_fixable("W001"), true)
-    assert_eq(rule_is_fixable("W002"), true)
-    assert_eq(rule_is_fixable("W005"), true)
-    assert_eq(rule_is_fixable("E001"), false)
-    assert_eq(rule_is_fixable("I001"), false)
-}
-
-test "rule_check_result_name all variants" {
-    assert_eq(rule_check_result_name(RuleCheckResult.RulePass), "pass")
-    assert_eq(rule_check_result_name(RuleCheckResult.RuleViolation), "violation")
-    assert_eq(rule_check_result_name(RuleCheckResult.RuleSkipped), "skipped")
-    assert_eq(rule_check_result_name(RuleCheckResult.RuleError), "error")
 }

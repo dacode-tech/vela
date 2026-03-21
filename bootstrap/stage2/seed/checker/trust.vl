@@ -9,16 +9,14 @@
 //   Syscall (2)  -- @trust(syscall), OS kernel calls
 //   FFI (3)      -- @trust(ffi), foreign C calls
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await, no trust tiers
 //   - No index assignment: list mutation rebuilds lists
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments
 //   - First fn parameter on same line as fn name
 
-use types { str_eq }
 
 // ============================================================
 // TrustLevel -- 4-tier trust levels per DEC-025
@@ -124,16 +122,16 @@ pub fn trust_level_rank(level: TrustLevel) u64 {
 // trust_level_from_name parses a string into a TrustLevel.
 // Returns Safe for unrecognized names.
 pub fn trust_level_from_name(name: string) TrustLevel {
-    if str_eq(name, "internal") {
+    if name == "internal" {
         return TrustLevel.Internal
     }
-    if str_eq(name, "syscall") {
+    if name == "syscall" {
         return TrustLevel.Syscall
     }
-    if str_eq(name, "ffi") {
+    if name == "ffi" {
         return TrustLevel.FFI
     }
-    if str_eq(name, "safe") {
+    if name == "safe" {
         return TrustLevel.Safe
     }
     return TrustLevel.Safe
@@ -324,7 +322,7 @@ pub fn trust_checker_effective_level(checker: &TrustChecker) TrustLevel {
 // insufficient, a CallerTrustInsufficient violation is recorded.
 pub fn trust_checker_check_call(checker: &mut TrustChecker, callee_level: TrustLevel, line: u64, col: u64) void {
     const effective = trust_checker_effective_level(checker)
-    if trust_level_allows(effective, callee_level) == false {
+    if not trust_level_allows(effective, callee_level) {
         const eff_name = trust_level_name(effective)
         const req_name = trust_level_name(callee_level)
         const v = TrustViolation{
@@ -374,7 +372,7 @@ pub fn trust_checker_check_unsafe_block(checker: &mut TrustChecker, reason: stri
 // explicit opt-in.
 pub fn trust_checker_check_ffi_call(checker: &mut TrustChecker, line: u64, col: u64) void {
     const effective = trust_checker_effective_level(checker)
-    if trust_level_allows(effective, TrustLevel.FFI) == false {
+    if not trust_level_allows(effective, TrustLevel.FFI) {
         const eff_name = trust_level_name(effective)
         const v = TrustViolation{
             kind: TrustViolationKind.FFIEffectNotDeclared,
@@ -392,7 +390,7 @@ pub fn trust_checker_check_ffi_call(checker: &mut TrustChecker, line: u64, col: 
 // @trust(syscall) or higher context.
 pub fn trust_checker_check_syscall(checker: &mut TrustChecker, line: u64, col: u64) void {
     const effective = trust_checker_effective_level(checker)
-    if trust_level_allows(effective, TrustLevel.Syscall) == false {
+    if not trust_level_allows(effective, TrustLevel.Syscall) {
         const eff_name = trust_level_name(effective)
         const v = TrustViolation{
             kind: TrustViolationKind.SyscallInUserCode,
@@ -411,7 +409,7 @@ pub fn trust_checker_check_syscall(checker: &mut TrustChecker, line: u64, col: u
 // higher context.
 pub fn trust_checker_check_internal_op(checker: &mut TrustChecker, line: u64, col: u64) void {
     const effective = trust_checker_effective_level(checker)
-    if trust_level_allows(effective, TrustLevel.Internal) == false {
+    if not trust_level_allows(effective, TrustLevel.Internal) {
         const eff_name = trust_level_name(effective)
         const v = TrustViolation{
             kind: TrustViolationKind.InternalInUserCode,

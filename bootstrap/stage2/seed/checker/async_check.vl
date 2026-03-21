@@ -5,9 +5,8 @@
 // await is only valid inside async functions, effect annotations propagate
 // correctly, and unused Task<T> values produce warnings.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await syntax
-//   - No ! negation: use == false
+//   - No ! negation: not use
 //   - No as casts: use typed variable declarations
 //   - No index assignment: list mutation rebuilds lists
 //   - String comparison via str_eq() (not needed here -- enum-based dispatch)
@@ -332,7 +331,7 @@ pub fn check_async_call(checker: &AsyncChecker, callee_effects: &EffectSet, line
     }
     // IO calls require the caller to declare the io effect
     if callee_effects.has_io {
-        if checker.current_effects.has_io == false {
+        if not checker.current_effects.has_io {
             return AsyncCheckResult{
                 is_valid: false,
                 error_kind: AsyncCheckError.IOWithoutAnnotation,
@@ -383,7 +382,7 @@ pub fn check_spawn_valid(checker: &AsyncChecker, line: u64, col: u64) AsyncCheck
 // not require the caller to be async (DEC-021).
 pub fn check_effect_propagation(caller_effects: &EffectSet, callee_effects: &EffectSet, is_awaited: bool) AsyncCheckResult {
     if callee_effects.has_io {
-        if caller_effects.has_io == false {
+        if not caller_effects.has_io {
             return AsyncCheckResult{
                 is_valid: false,
                 error_kind: AsyncCheckError.EffectMismatch,
@@ -395,7 +394,7 @@ pub fn check_effect_propagation(caller_effects: &EffectSet, callee_effects: &Eff
     }
     if callee_effects.has_async {
         if is_awaited {
-            if caller_effects.has_async == false {
+            if not caller_effects.has_async {
                 return AsyncCheckResult{
                     is_valid: false,
                     error_kind: AsyncCheckError.EffectMismatch,
@@ -407,7 +406,7 @@ pub fn check_effect_propagation(caller_effects: &EffectSet, callee_effects: &Eff
         }
     }
     if callee_effects.has_blocking {
-        if caller_effects.has_blocking == false {
+        if not caller_effects.has_blocking {
             return AsyncCheckResult{
                 is_valid: false,
                 error_kind: AsyncCheckError.EffectMismatch,
@@ -418,7 +417,7 @@ pub fn check_effect_propagation(caller_effects: &EffectSet, callee_effects: &Eff
         }
     }
     if callee_effects.has_alloc {
-        if caller_effects.has_alloc == false {
+        if not caller_effects.has_alloc {
             return AsyncCheckResult{
                 is_valid: false,
                 error_kind: AsyncCheckError.EffectMismatch,
@@ -429,7 +428,7 @@ pub fn check_effect_propagation(caller_effects: &EffectSet, callee_effects: &Eff
         }
     }
     if caller_effects.has_no_panic {
-        if callee_effects.has_no_panic == false {
+        if not callee_effects.has_no_panic {
             return AsyncCheckResult{
                 is_valid: false,
                 error_kind: AsyncCheckError.EffectMismatch,

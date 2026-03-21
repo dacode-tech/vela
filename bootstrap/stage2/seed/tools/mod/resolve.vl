@@ -1,7 +1,5 @@
 // tools/mod/resolve.vl -- DEC-066: Minimum Version Selection (MVS) resolver.
 // Collects constraints, selects minimum satisfying versions, handles conflicts.
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
-use types { str_eq }
 fn println(s: string) void
 fn str_has(haystack: string, needle: string) bool {
     if needle.len() == 0 { return true }
@@ -12,7 +10,7 @@ fn str_has(haystack: string, needle: string) bool {
         var ok: bool = true
         var j: i64 = 0
         for j < needle.len() {
-            if haystack.byte_at(i + j) != needle.byte_at(j) { ok = false }
+            if haystack[i + j] != needle[j] { ok = false }
             j = j + 1
         }
         if ok { return true }
@@ -89,7 +87,7 @@ fn parse_ver(v: string) List<i64> {
     var parts = List<i64>.new()
     var cur: i64 = 0
     for i in 0..v.len() {
-        const ch = v.byte_at(i)
+        const ch = v[i]
         if ch == 46 { parts.push(cur) }
         if ch == 46 { cur = 0 }
         if ch >= 48 { if ch <= 57 { cur = cur * 10 + (ch - 48) } }
@@ -130,7 +128,7 @@ fn satisfies_tilde(ver: string, target: string) bool {
 }
 pub fn satisfies_req(ver: string, req: string) bool {
     if req.len() == 0 { return true }
-    const first = req.byte_at(0)
+    const first = req[0]
     if first == 94 {
         if req.len() > 1 { return satisfies_caret(ver, req.slice(1, req.len())) }
         return true
@@ -141,13 +139,13 @@ pub fn satisfies_req(ver: string, req: string) bool {
     }
     if first == 62 {
         if req.len() > 1 {
-            if req.byte_at(1) == 61 { return compare_ver_str(ver, req.slice(2, req.len())) >= 0 }
+            if req[1] == 61 { return compare_ver_str(ver, req.slice(2, req.len())) >= 0 }
         }
         return compare_ver_str(ver, req.slice(1, req.len())) > 0
     }
     if first == 60 {
         if req.len() > 1 {
-            if req.byte_at(1) == 61 { return compare_ver_str(ver, req.slice(2, req.len())) <= 0 }
+            if req[1] == 61 { return compare_ver_str(ver, req.slice(2, req.len())) <= 0 }
         }
         return compare_ver_str(ver, req.slice(1, req.len())) < 0
     }
@@ -158,7 +156,7 @@ fn collect_available(graph: &DepGraph, pkg: string) List<string> {
     var result = List<string>.new()
     var i: i64 = 0
     for i < graph.available_packages.len() {
-        if str_eq(graph.available_packages[i], pkg) { result.push(graph.available_versions[i]) }
+        if graph.available_packages[i] == pkg { result.push(graph.available_versions[i]) }
         i = i + 1
     }
     return result
@@ -167,7 +165,7 @@ fn collect_reqs(graph: &DepGraph, pkg: string) List<DepRequirement> {
     var result = List<DepRequirement>.new()
     var i: i64 = 0
     for i < graph.requirements.len() {
-        if str_eq(graph.requirements[i].package_name, pkg) { result.push(graph.requirements[i]) }
+        if graph.requirements[i].package_name == pkg { result.push(graph.requirements[i]) }
         i = i + 1
     }
     return result
@@ -180,10 +178,10 @@ fn unique_packages(graph: &DepGraph) List<string> {
         var found: bool = false
         var j: i64 = 0
         for j < result.len() {
-            if str_eq(result[j], name) { found = true }
+            if result[j] == name { found = true }
             j = j + 1
         }
-        if found == false { result.push(name) }
+        if not found { result.push(name) }
         i = i + 1
     }
     return result
@@ -197,13 +195,13 @@ pub fn find_minimum_satisfying(reqs: &List<DepRequirement>, available: &List<str
         var j: i64 = 0
         for j < reqs.len() {
             const req = reqs[j]
-            if req.kind == ReqKind.Reject { if str_eq(ver, req.version_req) { ok = false } }
-            if req.kind == ReqKind.Require { if satisfies_req(ver, req.version_req) == false { ok = false } }
-            if req.kind == ReqKind.Strictly { if satisfies_req(ver, req.version_req) == false { ok = false } }
+            if req.kind == ReqKind.Reject { if ver == req.version_req { ok = false } }
+            if req.kind == ReqKind.Require { if not satisfies_req(ver, req.version_req) { ok = false } }
+            if req.kind == ReqKind.Strictly { if not satisfies_req(ver, req.version_req) { ok = false } }
             j = j + 1
         }
         if ok {
-            if str_eq(best, "") { best = ver }
+            if best == "" { best = ver }
             else { if compare_ver_str(ver, best) < 0 { best = ver } }
         }
         i = i + 1
@@ -214,7 +212,7 @@ pub fn apply_strictly(version: string, constraints: &List<DepRequirement>) strin
     var i: i64 = 0
     for i < constraints.len() {
         if constraints[i].kind == ReqKind.Strictly {
-            if satisfies_req(version, constraints[i].version_req) == false { return "" }
+            if not satisfies_req(version, constraints[i].version_req) { return "" }
         }
         i = i + 1
     }
@@ -223,7 +221,7 @@ pub fn apply_strictly(version: string, constraints: &List<DepRequirement>) strin
 pub fn apply_rejects(version: string, rejects: &List<string>) string {
     var i: i64 = 0
     for i < rejects.len() {
-        if str_eq(version, rejects[i]) { return "" }
+        if version == rejects[i] { return "" }
         i = i + 1
     }
     return version
@@ -249,8 +247,8 @@ pub fn detect_conflicts(reqs: &List<DepRequirement>) List<string> {
                     const ri = reqs[i].version_req
                     const rj = reqs[j].version_req
                     if ri.len() > 1 { if rj.len() > 1 {
-                        const pi = if ri.byte_at(0) == 94 { parse_ver(ri.slice(1, ri.len())) } else { parse_ver(ri) }
-                        const pj = if rj.byte_at(0) == 94 { parse_ver(rj.slice(1, rj.len())) } else { parse_ver(rj) }
+                        const pi = if ri[0] == 94 { parse_ver(ri.slice(1, ri.len())) } else { parse_ver(ri) }
+                        const pj = if rj[0] == 94 { parse_ver(rj.slice(1, rj.len())) } else { parse_ver(rj) }
                         if pi.len() >= 1 { if pj.len() >= 1 {
                             if pi[0] != pj[0] { conflicts.push("major conflict: {ri} vs {rj}") }
                         } }
@@ -293,7 +291,7 @@ pub fn resolve_all(graph: &mut DepGraph) ResolutionResult {
             }
         }
         var selected = find_minimum_satisfying(&reqs, &avail)
-        if str_eq(selected, "") {
+        if selected == "" {
             result.errors.push("no version satisfies constraints for {pkg}")
             result.success = false
             continue
@@ -311,12 +309,12 @@ pub fn validate_resolution(graph: &DepGraph, result: &ResolutionResult) string {
         var j: i64 = 0
         for j < reqs.len() {
             if reqs[j].kind == ReqKind.Require {
-                if satisfies_req(dep.version, reqs[j].version_req) == false {
+                if not satisfies_req(dep.version, reqs[j].version_req) {
                     return "{dep.package_name} {dep.version} fails {reqs[j].version_req}"
                 }
             }
             if reqs[j].kind == ReqKind.Reject {
-                if str_eq(dep.version, reqs[j].version_req) { return "{dep.package_name} {dep.version} is rejected" }
+                if dep.version == reqs[j].version_req { return "{dep.package_name} {dep.version} is rejected" }
             }
             j = j + 1
         }
@@ -352,7 +350,7 @@ test "diamond dep: A->C^1.2 B->C^1.5 selects 1.5.0" {
     add_available(&g, "C", "1.5.0")
     const r = resolve_all(&g)
     assert_eq(r.success, true)
-    assert_eq(str_eq(r.resolved[0].version, "1.5.0"), true)
+    assert_eq(r.resolved[0].version == "1.5.0", true)
 }
 test "conflicting ranges with error policy fails" {
     var g = create_dep_graph()
@@ -371,7 +369,7 @@ test "strictly constraint blocks too-high version" {
     add_available(&g, "x", "1.6.0")
     const r = resolve_all(&g)
     assert_eq(r.success, true)
-    assert_eq(str_eq(r.resolved[0].version, "1.0.0"), true)
+    assert_eq(r.resolved[0].version == "1.0.0", true)
 }
 test "reject list skips specific version" {
     var g = create_dep_graph()
@@ -381,7 +379,7 @@ test "reject list skips specific version" {
     add_available(&g, "pkg", "1.1.0")
     const r = resolve_all(&g)
     assert_eq(r.success, true)
-    assert_eq(str_eq(r.resolved[0].version, "1.1.0"), true)
+    assert_eq(r.resolved[0].version == "1.1.0", true)
 }
 test "empty graph resolves successfully" {
     var g = create_dep_graph()
@@ -395,7 +393,7 @@ test "single dependency resolves to minimum" {
     add_available(&g, "http", "1.0.0")
     add_available(&g, "http", "1.5.0")
     const r = resolve_all(&g)
-    assert_eq(str_eq(r.resolved[0].version, "1.0.0"), true)
+    assert_eq(r.resolved[0].version == "1.0.0", true)
 }
 test "prefer hint selects preferred when valid" {
     var g = create_dep_graph()
@@ -405,7 +403,7 @@ test "prefer hint selects preferred when valid" {
     add_available(&g, "y", "1.3.0")
     const r = resolve_all(&g)
     assert_eq(r.success, true)
-    assert_eq(str_eq(r.resolved[0].version, "1.3.0"), true)
+    assert_eq(r.resolved[0].version == "1.3.0", true)
 }
 test "multiple requirements narrow range correctly" {
     var g = create_dep_graph()
@@ -415,14 +413,14 @@ test "multiple requirements narrow range correctly" {
     add_available(&g, "z", "1.3.0")
     const r = resolve_all(&g)
     assert_eq(r.success, true)
-    assert_eq(str_eq(r.resolved[0].version, "1.3.0"), true)
+    assert_eq(r.resolved[0].version == "1.3.0", true)
 }
 test "validation passes for valid resolution" {
     var g = create_dep_graph()
     add_requirement(&g, DepRequirement { package_name: "a", version_req: "^1.0.0", kind: ReqKind.Require, source_package: "app" })
     add_available(&g, "a", "1.2.0")
     const r = resolve_all(&g)
-    assert_eq(str_eq(validate_resolution(&g, &r), ""), true)
+    assert_eq(validate_resolution(&g, &r) == "", true)
 }
 test "validation fails for version outside constraints" {
     var g = create_dep_graph()
@@ -476,5 +474,5 @@ test "mixed require strictly reject interactions" {
     add_available(&g, "m", "1.4.0")
     const r = resolve_all(&g)
     assert_eq(r.success, true)
-    assert_eq(str_eq(r.resolved[0].version, "1.0.0"), true)
+    assert_eq(r.resolved[0].version == "1.0.0", true)
 }

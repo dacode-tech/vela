@@ -41,13 +41,28 @@ use hir {
 pub struct Lowerer {
     next_id: u64
     errors: List<string>
+    result_decls: List<HirDecl>
+    decl_count: i64
 
     pub fn new() Lowerer {
-        return Lowerer{ next_id: 1, errors: List<string>.new() }
+        return Lowerer{
+            next_id: 1,
+            errors: List<string>.new(),
+            result_decls: List<HirDecl>.new(),
+            decl_count: 0,
+        }
     }
 
     pub fn get_errors(self: &Lowerer) List<string> {
         return self.errors
+    }
+
+    pub fn get_decl_count(self: &Lowerer) i64 {
+        return self.decl_count
+    }
+
+    pub fn get_decl(self: &Lowerer, i: i64) HirDecl {
+        return self.result_decls[i]
     }
 
     fn next_binding_id(self: &mut Lowerer) u64 {
@@ -90,6 +105,8 @@ pub struct Lowerer {
                 Decl.Var(_) => {}
             }
         }
+        self.result_decls = decls
+        self.decl_count = List.len(decls)
         return HirFile{ filename: file.filename, decls: decls }
     }
 
@@ -102,7 +119,10 @@ pub struct Lowerer {
         var params = List<HirParam>.new()
         for p in d.params {
             const pid = self.next_binding_id()
-            params.push(HirParam{ name: p.name, id: pid, pos: p.pos, typ: TYPE_VOID })
+            // Explicit getter: for-loop variables have no registered type (codegen limitation)
+            const pname = Param.__field_get_name(p)
+            const ppos = Param.__field_get_pos(p)
+            params.push(HirParam{ name: pname, id: pid, pos: ppos, typ: TYPE_VOID })
         }
         // TODO(m3): connect checker type results for ret_type
         const body = self.lower_block(&d.body_block)
@@ -115,7 +135,9 @@ pub struct Lowerer {
     fn lower_struct_decl(self: &mut Lowerer, d: &StructDecl) StructHirDecl {
         var fields = List<HirFieldDecl>.new()
         for f in d.fields {
-            fields.push(HirFieldDecl{ name: f.name, pos: f.pos, typ: TYPE_VOID })
+            const fname = FieldDecl.__field_get_name(f)
+            const fpos = FieldDecl.__field_get_pos(f)
+            fields.push(HirFieldDecl{ name: fname, pos: fpos, typ: TYPE_VOID })
         }
         var methods = List<FnHirDecl>.new()
         for m in d.methods {
@@ -130,7 +152,9 @@ pub struct Lowerer {
     fn lower_enum_decl(self: &mut Lowerer, d: &EnumDecl) EnumHirDecl {
         var variants = List<HirVariantDecl>.new()
         for v in d.variants {
-            variants.push(HirVariantDecl{ name: v.name, pos: v.pos, types: List<Type>.new() })
+            const vname = VariantDecl.__field_get_name(v)
+            const vpos = VariantDecl.__field_get_pos(v)
+            variants.push(HirVariantDecl{ name: vname, pos: vpos, types: List<Type>.new() })
         }
         return EnumHirDecl{
             name: d.name, pos: d.pos, variants: variants, is_pub: d.is_pub,
@@ -458,15 +482,15 @@ pub fn parse_int_literal(s: string) i64 {
 
     var start: i64 = 0
     var negative = false
-    if s.byte_at(0) == 45 {
+    if s[0] == 45 {
         negative = true
         start = 1
     }
 
     // Hex (0x/0X) or binary (0b/0B)
     if len - start >= 2 {
-        if s.byte_at(start) == 48 {
-            const second = s.byte_at(start + 1)
+        if s[start] == 48 {
+            const second = s[start + 1]
             if second == 120 or second == 88 {
                 const val = parse_hex(s, start + 2)
                 if negative { return 0 - val }
@@ -483,7 +507,7 @@ pub fn parse_int_literal(s: string) i64 {
     var result: i64 = 0
     var i = start
     for i < len {
-        const ch = s.byte_at(i)
+        const ch = s[i]
         if ch == 95 {
             // underscore separator — skip
         } else {
@@ -501,7 +525,7 @@ fn parse_hex(s: string, start: i64) i64 {
     var result: i64 = 0
     var i = start
     for i < s.len() {
-        const c = s.byte_at(i)
+        const c = s[i]
         if c == 95 {
             // skip
         } else {
@@ -524,7 +548,7 @@ fn parse_bin(s: string, start: i64) i64 {
     var result: i64 = 0
     var i = start
     for i < s.len() {
-        const c = s.byte_at(i)
+        const c = s[i]
         if c == 95 {
             // skip
         } else {
@@ -544,7 +568,7 @@ pub fn parse_float_literal(s: string) f64 {
     }
     var start: i64 = 0
     var negative = false
-    if s.byte_at(0) == 45 {
+    if s[0] == 45 {
         negative = true
         start = 1
     }
@@ -552,7 +576,7 @@ pub fn parse_float_literal(s: string) f64 {
     var int_part: f64 = 0.0
     var i = start
     for i < len {
-        const ch = s.byte_at(i)
+        const ch = s[i]
         if ch == 46 {
             i = i + 1
             break
@@ -570,7 +594,7 @@ pub fn parse_float_literal(s: string) f64 {
     var frac_part: f64 = 0.0
     var frac_div: f64 = 10.0
     for i < len {
-        const ch = s.byte_at(i)
+        const ch = s[i]
         if ch == 95 {
             // skip
         } else {

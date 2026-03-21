@@ -1,7 +1,6 @@
 // tools/audit/supply_chain.vl -- Supply-chain security verification for Vela.
 // Implements DEC-069: content-addressed checksums, signature verification,
 // transparency log checking, and update diffing for dependencies.
-// velac1 subset: no !, no string +, str_eq() for string ==.
 use types { str_eq, starts_with }
 fn println(s: string) void
 
@@ -82,11 +81,11 @@ pub fn verify_checksum(dep: &DependencyInfo, expected_algo: string, expected_has
     if dep.checksum_algo.len() == 0 or dep.checksum_value.len() == 0 {
         return VerifyResult{ dep_name: dep.name, status: 2, message: "no checksum available for {dep.name}" }
     }
-    if str_eq(dep.checksum_algo, expected_algo) == false {
+    if dep.checksum_algo != expected_algo {
         return VerifyResult{ dep_name: dep.name, status: 1, message: "algorithm mismatch: expected {expected_algo}, got {dep.checksum_algo}",
              }
     }
-    if str_eq(dep.checksum_value, expected_hash) == false {
+    if dep.checksum_value != expected_hash {
         return VerifyResult{ dep_name: dep.name, status: 1, message: "checksum mismatch for {dep.name}" }
     }
     return VerifyResult{ dep_name: dep.name, status: 0, message: "checksum verified for {dep.name}" }
@@ -97,7 +96,7 @@ pub fn verify_registry(dep: &DependencyInfo, config: &SupplyChainConfig) VerifyR
     }
     var i: i64 = 0
     for i < config.allowed_registries.len() {
-        if str_eq(dep.registry, config.allowed_registries.get(i)) {
+        if dep.registry == config.allowed_registries.get(i) {
             return VerifyResult{ dep_name: dep.name, status: 0, message: "registry allowed: {dep.registry}" }
         }
         i = i + 1
@@ -165,7 +164,7 @@ fn escape_json_str(s: string) string {
     var out = ""
     var i: i64 = 0
     for i < s.len() {
-        const b = s.byte_at(i)
+        const b = s[i]
         if b == 92 { out = "{out}\\\\" }
         else if b == 10 { out = "{out}\\n" }
         else if b == 34 { out = "{out}\\{s.slice(i, i + 1)}" }
@@ -237,7 +236,7 @@ pub fn validate_supply_chain_config(config: &SupplyChainConfig) string {
     if config.max_dependency_age_days <= 0 {
         return "max_dependency_age_days must be positive"
     }
-    if config.verify_checksums == false and config.verify_signatures == false and config.check_transparency == false {
+    if not config.verify_checksums and not config.verify_signatures and not config.check_transparency {
         return "at least one verification method must be enabled"
     }
     return ""
@@ -261,17 +260,17 @@ test "create_supply_chain_report defaults" {
 }
 test "create_dep_info fields" {
     const d = create_dep_info("pkg-a", "1.0.0", "registry.vela.dev")
-    assert_eq(str_eq(d.name, "pkg-a"), true)
-    assert_eq(str_eq(d.version, "1.0.0"), true)
-    assert_eq(str_eq(d.registry, "registry.vela.dev"), true)
+    assert_eq(d.name == "pkg-a", true)
+    assert_eq(d.version == "1.0.0", true)
+    assert_eq(d.registry == "registry.vela.dev", true)
     assert_eq(d.signature_status, 0)
     assert_eq(d.last_audit_timestamp, 0)
 }
 test "create_diff_entry defaults" {
     const d = create_diff_entry("pkg-a", "1.0.0", "2.0.0")
-    assert_eq(str_eq(d.dep_name, "pkg-a"), true)
-    assert_eq(str_eq(d.old_version, "1.0.0"), true)
-    assert_eq(str_eq(d.new_version, "2.0.0"), true)
+    assert_eq(d.dep_name == "pkg-a", true)
+    assert_eq(d.old_version == "1.0.0", true)
+    assert_eq(d.new_version == "2.0.0", true)
     assert_eq(d.added_files, 0)
     assert_eq(d.removed_files, 0)
     assert_eq(d.changed_files, 0)
@@ -281,7 +280,7 @@ test "verify_checksum no checksum" {
     var dep = create_dep_info("lib-x", "2.0.0", "reg")
     const r = verify_checksum(&dep, "sha256", "abc123")
     assert_eq(r.status, 2)
-    assert_eq(str_eq(r.dep_name, "lib-x"), true)
+    assert_eq(r.dep_name == "lib-x", true)
 }
 test "verify_checksum algo mismatch" {
     var dep = create_dep_info("lib-x", "2.0.0", "reg")
@@ -414,13 +413,13 @@ test "sc_filter_failed returns only failures" {
     assert_eq(failed.len(), 2)
 }
 test "sc_status_name all values" {
-    assert_eq(str_eq(sc_status_name(0), "ok"), true)
-    assert_eq(str_eq(sc_status_name(1), "checksum_mismatch"), true)
-    assert_eq(str_eq(sc_status_name(2), "no_checksum"), true)
-    assert_eq(str_eq(sc_status_name(3), "sig_invalid"), true)
-    assert_eq(str_eq(sc_status_name(4), "registry_blocked"), true)
-    assert_eq(str_eq(sc_status_name(5), "stale"), true)
-    assert_eq(str_eq(sc_status_name(99), "unknown"), true)
+    assert_eq(sc_status_name(0) == "ok", true)
+    assert_eq(sc_status_name(1) == "checksum_mismatch", true)
+    assert_eq(sc_status_name(2) == "no_checksum", true)
+    assert_eq(sc_status_name(3) == "sig_invalid", true)
+    assert_eq(sc_status_name(4) == "registry_blocked", true)
+    assert_eq(sc_status_name(5) == "stale", true)
+    assert_eq(sc_status_name(99) == "unknown", true)
 }
 test "sc_format_verify output" {
     const r = VerifyResult{ dep_name: "lib-x", status: 0, message: "checksum ok" }
@@ -459,7 +458,7 @@ test "sc_format_json structure" {
 }
 test "validate_supply_chain_config valid" {
     const c = create_supply_chain_config()
-    assert_eq(str_eq(validate_supply_chain_config(&c), ""), true)
+    assert_eq(validate_supply_chain_config(&c) == "", true)
 }
 test "validate_supply_chain_config invalid age" {
     var c = create_supply_chain_config()

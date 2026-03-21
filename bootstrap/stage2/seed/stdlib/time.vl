@@ -2,9 +2,7 @@
 // Implements DEC-116. Provides Duration creation, arithmetic, formatting,
 // timestamp conversion, and calendar utilities. All operations use i64
 // since velac1 operates on 64-bit integers. velac1 subset: no !, no as,
-// str_eq(). ASCII only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -371,30 +369,30 @@ test "time_duration_is_zero checks zero" {
     const z = time_duration_from_ns(0)
     assert(time_duration_is_zero(&z))
     const nz = time_duration_from_ns(1)
-    assert(time_duration_is_zero(&nz) == false)
+    assert(not time_duration_is_zero(&nz))
 }
 
 test "time_duration_format displays human readable" {
     const d1 = time_duration_from_ns(500)
-    assert(str_eq(time_duration_format(&d1), "500ns"))
+    assert(time_duration_format(&d1) == "500ns")
     const d2 = time_duration_from_us(100)
-    assert(str_eq(time_duration_format(&d2), "100us"))
+    assert(time_duration_format(&d2) == "100us")
     const d3 = time_duration_from_ms(250)
-    assert(str_eq(time_duration_format(&d3), "250ms"))
+    assert(time_duration_format(&d3) == "250ms")
     const d4 = time_duration_from_secs(2)
-    assert(str_eq(time_duration_format(&d4), "2s"))
+    assert(time_duration_format(&d4) == "2s")
     const d5 = time_duration_from_ns(1500000000)
-    assert(str_eq(time_duration_format(&d5), "1.5s"))
+    assert(time_duration_format(&d5) == "1.5s")
     const d6 = time_duration_from_ns(0)
-    assert(str_eq(time_duration_format(&d6), "0ns"))
+    assert(time_duration_format(&d6) == "0ns")
 }
 
 test "time_is_leap_year identifies leap years" {
     assert(time_is_leap_year(2000))
     assert(time_is_leap_year(2024))
-    assert(time_is_leap_year(1900) == false)
-    assert(time_is_leap_year(2023) == false)
-    assert(time_is_leap_year(2100) == false)
+    assert(not time_is_leap_year(1900))
+    assert(not time_is_leap_year(2023))
+    assert(not time_is_leap_year(2100))
     assert(time_is_leap_year(1600))
     assert(time_is_leap_year(2004))
 }
@@ -410,17 +408,17 @@ test "time_days_in_month returns correct days" {
 }
 
 test "time_format_timestamp epoch zero" {
-    assert(str_eq(time_format_timestamp(0), "1970-01-01 00:00:00"))
+    assert(time_format_timestamp(0) == "1970-01-01 00:00:00")
 }
 
 test "time_format_timestamp known date" {
     // 2024-01-01 00:00:00 UTC = 1704067200
-    assert(str_eq(time_format_timestamp(1704067200), "2024-01-01 00:00:00"))
+    assert(time_format_timestamp(1704067200) == "2024-01-01 00:00:00")
 }
 
 test "time_format_timestamp with time component" {
     // 1970-01-01 01:00:00 = 3600 seconds
-    assert(str_eq(time_format_timestamp(3600), "1970-01-01 01:00:00"))
+    assert(time_format_timestamp(3600) == "1970-01-01 01:00:00")
     // 1970-01-02 00:00:00 = 86400 seconds
-    assert(str_eq(time_format_timestamp(86400), "1970-01-02 00:00:00"))
+    assert(time_format_timestamp(86400) == "1970-01-02 00:00:00")
 }

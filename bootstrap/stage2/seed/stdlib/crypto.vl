@@ -1,9 +1,7 @@
 // stdlib/crypto.vl -- Cryptographic primitives for Vela stdlib
 // Provides hashing, HMAC, PRNG, key derivation, and constant-time
 // operations for the compiler trust tier and secret handling features.
-// velac1 subset: no !, no as, no semicolons, str_eq() local, ASCII only.
 
-use types { str_eq }
 fn println(s: string) void
 
 // ---------------------------------------------------------------------------
@@ -57,7 +55,7 @@ fn _crypto_fnv1a(data: string, seed: i64) i64 {
     var h: i64 = (0 - 3750763034362895579)
     h = h ^ seed
     for i in 0..data.len() {
-        const b = data.byte_at(i)
+        const b = data[i]
         h = h ^ b
         h = h * 1099511628211
     }
@@ -122,7 +120,7 @@ pub fn crypto_hash_mac(key: string, message: string) string {
 pub fn crypto_checksum(data: string) i64 {
     var sum: i64 = 0
     for i in 0..data.len() {
-        sum = sum + data.byte_at(i)
+        sum = sum + data[i]
     }
     return sum
 }
@@ -170,8 +168,8 @@ pub fn crypto_constant_time_eq(a: string, b: string) i64 {
         cmp_len = blen
     }
     for i in 0..cmp_len {
-        const ab = a.byte_at(i)
-        const bb = b.byte_at(i)
+        const ab = a[i]
+        const bb = b[i]
         const xor_val = ab ^ bb
         diff = diff | xor_val
     }
@@ -203,7 +201,7 @@ pub fn crypto_hex_encode(value: i64) string {
 pub fn crypto_hex_decode(hex: string) i64 {
     var result: i64 = 0
     for i in 0..hex.len() {
-        const b = hex.byte_at(i)
+        const b = hex[i]
         const nibble = _crypto_hex_val(b)
         if nibble >= 0 {
             result = result * 16 + nibble
@@ -222,8 +220,8 @@ pub fn crypto_xor_bytes(a: string, b: string) string {
         cmp_len = b.len()
     }
     for i in 0..cmp_len {
-        const av = _crypto_hex_val(a.byte_at(i))
-        const bv = _crypto_hex_val(b.byte_at(i))
+        const av = _crypto_hex_val(a[i])
+        const bv = _crypto_hex_val(b[i])
         if av >= 0 {
             if bv >= 0 {
                 const xor_val = av ^ bv
@@ -430,10 +428,10 @@ test "crypto_hash256 produces deterministic 64-char hex" {
     assert_eq(hash.len(), 64)
     // Same input always produces the same hash
     const hash2 = crypto_hash256("hello")
-    assert(str_eq(hash, hash2))
+    assert(hash == hash2)
     // Different inputs produce different hashes
     const hash3 = crypto_hash256("world")
-    assert(str_eq(hash, hash3) == false)
+    assert(hash != hash3)
 }
 
 test "crypto_hash_mac differs from plain hash" {
@@ -441,10 +439,10 @@ test "crypto_hash_mac differs from plain hash" {
     const hmac_val = crypto_hash_mac("secret", "message")
     assert_eq(hmac_val.len(), 64)
     // HMAC output differs from plain hash of the message
-    assert(str_eq(plain, hmac_val) == false)
+    assert(plain != hmac_val)
     // Different keys produce different HMACs
     const hmac2 = crypto_hash_mac("other", "message")
-    assert(str_eq(hmac_val, hmac2) == false)
+    assert(hmac_val != hmac2)
 }
 
 test "crypto_token_generate produces correct length" {
@@ -454,10 +452,10 @@ test "crypto_token_generate produces correct length" {
     assert_eq(tok2.len(), 8)
     // Deterministic: same seed and length produce the same token
     const tok3 = crypto_token_generate(42, 32)
-    assert(str_eq(tok, tok3))
+    assert(tok == tok3)
     // Different seeds produce different tokens
     const tok4 = crypto_token_generate(99, 32)
-    assert(str_eq(tok, tok4) == false)
+    assert(tok != tok4)
 }
 
 test "crypto_derive_key produces stable 64-char hex" {
@@ -465,10 +463,10 @@ test "crypto_derive_key produces stable 64-char hex" {
     assert_eq(key.len(), 64)
     // Deterministic
     const key2 = crypto_derive_key("password", "salt", 3)
-    assert(str_eq(key, key2))
+    assert(key == key2)
     // More iterations produce a different derived key
     const key3 = crypto_derive_key("password", "salt", 5)
-    assert(str_eq(key, key3) == false)
+    assert(key != key3)
 }
 
 test "crypto_hash_combine is order-dependent" {
@@ -484,13 +482,13 @@ test "crypto_hash_combine is order-dependent" {
 
 test "crypto_xor_bytes identical inputs yield zeros" {
     const result = crypto_xor_bytes("ff", "ff")
-    assert(str_eq(result, "00"))
+    assert(result == "00")
     const result2 = crypto_xor_bytes("abcd", "abcd")
-    assert(str_eq(result2, "0000"))
+    assert(result2 == "0000")
     // XOR with all zeros preserves the input
     const result3 = crypto_xor_bytes("0f", "00")
-    assert(str_eq(result3, "0f"))
+    assert(result3 == "0f")
     // Known XOR: a(10) ^ 5(5) = f(15), b(11) ^ 0(0) = b(11)
     const result4 = crypto_xor_bytes("ab", "50")
-    assert(str_eq(result4, "fb"))
+    assert(result4 == "fb")
 }

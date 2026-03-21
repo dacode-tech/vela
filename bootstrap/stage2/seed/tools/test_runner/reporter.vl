@@ -153,19 +153,19 @@ fn escape_json_str(s: string) string {
     for i < s.len() {
         const ch = s.slice(i, i + 1)
         var escaped = false
-        if str_eq(ch, "\\") {
+        if ch == "\\" {
             out = "{out}\\\\"
             escaped = true
         }
-        if str_eq(ch, "\"") {
+        if ch == "\"" {
             out = "{out}\\\""
             escaped = true
         }
-        if str_eq(ch, "\n") {
+        if ch == "\n" {
             out = "{out}\\n"
             escaped = true
         }
-        if escaped == false {
+        if not escaped {
             out = "{out}{ch}"
         }
         i = i + 1
@@ -197,10 +197,10 @@ pub fn format_junit_test(name: string, classname: string, duration_us: i64, stat
         frac_str = "00{frac}"
     }
     var time_str = "{secs}.{frac_str}"
-    if str_eq(status, "failed") {
+    if status == "failed" {
         return "  <testcase name=\"{name}\" classname=\"{classname}\" time=\"{time_str}\">\n    <failure message=\"test failed\" />\n  </testcase>"
     }
-    if str_eq(status, "skipped") {
+    if status == "skipped" {
         return "  <testcase name=\"{name}\" classname=\"{classname}\" time=\"{time_str}\">\n    <skipped />\n  </testcase>"
     }
     return "  <testcase name=\"{name}\" classname=\"{classname}\" time=\"{time_str}\" />"

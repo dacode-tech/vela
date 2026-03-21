@@ -1,6 +1,5 @@
 // tools/mod/vendor.vl -- DEC-071: Vendoring and mirroring with policy enforcement.
 // Manages vendor directory, registry policies, mirrors, and local overrides.
-// velac1 subset: no !, no as, str_eq() for ==. ASCII comments only.
 use types { str_eq, starts_with }
 fn println(s: string) void
 // -- String helpers (velac1 requires per-file) --
@@ -13,7 +12,7 @@ fn str_has(haystack: string, needle: string) bool {
         var ok: bool = true
         var j: i64 = 0
         for j < needle.len() {
-            if haystack.byte_at(i + j) != needle.byte_at(j) {
+            if haystack[i + j] != needle[j] {
                 ok = false
                 j = needle.len()
             }
@@ -144,7 +143,7 @@ pub fn is_valid_checksum(checksum: string) bool {
     if checksum.len() != 64 { return false }
     var i: i64 = 0
     for i < 64 {
-        if is_hex_char(checksum.byte_at(i)) == false { return false }
+        if not is_hex_char(checksum[i]) { return false }
         i = i + 1
     }
     return true
@@ -156,7 +155,7 @@ pub fn vendor_path_for_package(vendor_dir: string, pkg_name: string, version: st
 pub fn has_vendor_entry(m: &VendorManifest, name: string) bool {
     var i: i64 = 0
     for i < m.pkg_names.len() {
-        if str_eq(m.pkg_names[i], name) { return true }
+        if m.pkg_names[i] == name { return true }
         i = i + 1
     }
     return false
@@ -164,7 +163,7 @@ pub fn has_vendor_entry(m: &VendorManifest, name: string) bool {
 pub fn find_vendor_index(m: &VendorManifest, name: string) i64 {
     var i: i64 = 0
     for i < m.pkg_names.len() {
-        if str_eq(m.pkg_names[i], name) { return i }
+        if m.pkg_names[i] == name { return i }
         i = i + 1
     }
     return -1
@@ -176,7 +175,7 @@ pub fn add_vendor_entry(m: &VendorManifest, name: string, ver: string, cksum: st
     if name.len() == 0 { return "package name is required" }
     if ver.len() == 0 { return "version is required" }
     if cksum.len() > 0 {
-        if is_valid_checksum(cksum) == false { return "invalid checksum format" }
+        if not is_valid_checksum(cksum) { return "invalid checksum format" }
     }
     if has_vendor_entry(m, name) { return "duplicate entry: {name}" }
     return ""
@@ -185,7 +184,7 @@ pub fn add_vendor_entry(m: &VendorManifest, name: string, ver: string, cksum: st
 pub fn verify_entry_checksum(actual: string, expected: string, pkg_name: string) string {
     if expected.len() == 0 { return "" }
     if actual.len() == 0 { return "missing checksum for {pkg_name}" }
-    if str_eq(actual, expected) == false {
+    if actual != expected {
         return "checksum mismatch for {pkg_name}"
     }
     return ""
@@ -196,10 +195,10 @@ pub fn verify_vendor_integrity(m: &VendorManifest, expected: &List<string>) stri
     var i: i64 = 0
     for i < m.pkg_checksums.len() {
         if m.pkg_checksums[i].len() > 0 {
-            if is_valid_checksum(m.pkg_checksums[i]) == false { return "invalid checksum for {m.pkg_names[i]}" }
+            if not is_valid_checksum(m.pkg_checksums[i]) { return "invalid checksum for {m.pkg_names[i]}" }
         }
         if i < expected.len() { if expected[i].len() > 0 {
-            if str_eq(m.pkg_checksums[i], expected[i]) == false { return "checksum mismatch for {m.pkg_names[i]}" }
+            if m.pkg_checksums[i] != expected[i] { return "checksum mismatch for {m.pkg_names[i]}" }
         } }
         i = i + 1
     }
@@ -234,7 +233,7 @@ pub fn check_vendor_policy(policy: &RegistryPolicy, m: &VendorManifest, pkg_name
 // -- Override management --
 
 pub fn validate_override(ovr: &VendorOverride, policy: &RegistryPolicy) string {
-    if policy.allow_overrides == false {
+    if not policy.allow_overrides {
         return "overrides not allowed by policy"
     }
     if ovr.reason.len() == 0 { return "override reason is required" }
@@ -245,7 +244,7 @@ pub fn validate_override(ovr: &VendorOverride, policy: &RegistryPolicy) string {
 
 pub fn apply_override(m: &mut VendorManifest, ovr: &VendorOverride, policy: &RegistryPolicy) string {
     const err = validate_override(ovr, policy)
-    if str_eq(err, "") == false { return err }
+    if err != "" { return err }
     const idx = find_vendor_index(m, ovr.package_name)
     if idx < 0 { return "override target not found: {ovr.package_name}" }
     m.pkg_local_paths[idx] = ovr.local_path
@@ -259,7 +258,7 @@ pub fn apply_override(m: &mut VendorManifest, ovr: &VendorOverride, policy: &Reg
 pub fn validate_mirror_config(mirror: &MirrorConfig) string {
     if mirror.name.len() == 0 { return "mirror name is required" }
     if mirror.url.len() == 0 { return "mirror url is required" }
-    if str_has(mirror.url, "://") == false {
+    if not str_has(mirror.url, "://") {
         return "mirror url must contain protocol"
     }
     return ""
@@ -280,7 +279,7 @@ pub fn validate_vendor_manifest(m: &VendorManifest) string {
         if m.pkg_versions[i].len() == 0 { return "empty version at index" }
         var j: i64 = 0
         for j < i {
-            if str_eq(m.pkg_names[j], m.pkg_names[i]) {
+            if m.pkg_names[j] == m.pkg_names[i] {
                 return "duplicate package name"
             }
             j = j + 1
@@ -423,7 +422,7 @@ test "validate_vendor_manifest empty ok" {
 test "validate_vendor_manifest mismatched lists" {
     var m = create_vendor_manifest()
     m.pkg_names.push("foo")
-    assert_eq(str_eq(validate_vendor_manifest(&m), ""), false)
+    assert_eq(validate_vendor_manifest(&m) == "", false)
 }
 test "apply_override valid target" {
     var m = create_vendor_manifest()

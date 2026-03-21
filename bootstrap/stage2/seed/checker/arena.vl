@@ -111,19 +111,19 @@ impl Checker {
             self.error(call.lp_pos, "method '{method_name}' requires Arena receiver, got '{type_name(receiver_type)}'")
             return Type.Error
         }
-        if str_eq(method_name, "create") {
+        if method_name == "create" {
             return self.check_arena_create(call)
         }
-        if str_eq(method_name, "destroy") {
+        if method_name == "destroy" {
             return self.check_arena_destroy(call, receiver_type)
         }
-        if str_eq(method_name, "alloc") {
+        if method_name == "alloc" {
             return self.check_arena_alloc(call, receiver_type)
         }
-        if str_eq(method_name, "alloc_slice") {
+        if method_name == "alloc_slice" {
             return self.check_arena_alloc_slice(call, receiver_type)
         }
-        if str_eq(method_name, "reset") {
+        if method_name == "reset" {
             return self.check_arena_reset(call, receiver_type)
         }
 
@@ -234,7 +234,7 @@ impl Checker {
     pub fn is_arena_type(self: &Checker, t: &Type) bool {
         match t {
             Type.Struct(s) => {
-                return str_eq(s.name, "Arena")
+                return s.name == "Arena"
             }
             Type.Ref(r) => {
                 return self.is_arena_type(&r.elem)
@@ -253,7 +253,7 @@ impl Checker {
                 }
                 match r.elem {
                     Type.Struct(s) => {
-                        return str_eq(s.name, "Arena")
+                        return s.name == "Arena"
                     }
                     _ => { return false }
                 }

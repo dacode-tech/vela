@@ -3,9 +3,8 @@
 // (synchronization primitives). Atomic operations are single-threaded stubs
 // that will be replaced with LLVM atomic intrinsics in stage2.1.
 //
-// velac1 subset 1 constraints apply:
 //   - No closures, no async/await, no trust tiers
-//   - No ! negation or not keyword: use == false
+//   - No ! negation or not keyword: not use
 //   - No as casts: use typed variable declarations
 //   - String comparison via str_eq()
 //   - ASCII-only comments (no em dashes)
