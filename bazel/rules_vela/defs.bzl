@@ -33,13 +33,16 @@ VelaInfo = provider(
 # Compile command generator (shared by vela_compile + vela_library)
 # ============================================================
 
-def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None):
+def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None, extra_flags = ""):
     """Generate shell command with retry loop and optional fallback."""
     ft_flag = ""
     fb_ft_flag = ""
     if func_types_path:
         ft_flag = " --func-types " + func_types_path
         fb_ft_flag = ft_flag
+    if extra_flags:
+        ft_flag = ft_flag + " " + extra_flags
+        fb_ft_flag = fb_ft_flag + " " + extra_flags
 
     if max_retries <= 1 and not fallback_path:
         # Simple case: single attempt, no fallback
@@ -108,6 +111,7 @@ def _vela_compile_impl(ctx):
     cmd = _compile_command(
         compiler.path, src.path, ll_out.path,
         ctx.attr.max_retries, fb_path, ft_path,
+        extra_flags = " ".join(ctx.attr.compiler_flags),
     )
 
     ctx.actions.run_shell(
@@ -155,8 +159,12 @@ vela_compile = rule(
             allow_single_file = [".tsv"],
             doc = "Function types manifest (.tsv) for velac0 cross-module resolution",
         ),
+        "compiler_flags": attr.string_list(
+            default = [],
+            doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
+        ),
     },
-)# ============================================================
+)
 # vela_library: multiple .vl → .ll files
 # ============================================================
 
@@ -191,6 +199,7 @@ def _vela_library_impl(ctx):
         cmd = _compile_command(
             compiler.path, src.path, ll_out.path,
             ctx.attr.max_retries, fb_path, ft_path,
+            extra_flags = " ".join(ctx.attr.compiler_flags),
         )
 
         ctx.actions.run_shell(
@@ -251,6 +260,10 @@ vela_library = rule(
         "deps": attr.label_list(
             providers = [VelaInfo],
             doc = "Dependent vela_library targets",
+        ),
+        "compiler_flags": attr.string_list(
+            default = [],
+            doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
         ),
     },
 )

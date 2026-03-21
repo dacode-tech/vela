@@ -438,6 +438,7 @@ pub struct Emitter {
     var_type_keys: List<string>
     var_type_vals: List<string>
     use_typed_abi: bool
+    current_fn_ret_type: string
     // Per-function param type info: "fn_name$pN" → "type_kind"
     fn_param_keys: List<string>
     fn_param_vals: List<string>
@@ -465,6 +466,7 @@ pub struct Emitter {
             var_type_keys: List<string>.new(),
             var_type_vals: List<string>.new(),
             use_typed_abi: typed_abi,
+            current_fn_ret_type: "i64",
             fn_param_keys: List<string>.new(),
             fn_param_vals: List<string>.new(),
         }
@@ -706,6 +708,14 @@ pub struct Emitter {
 
     pub fn set_current_struct(self: &mut Emitter, name: string) void {
         self.current_struct = name
+    }
+
+    pub fn set_fn_ret_type(self: &mut Emitter, rt: string) void {
+        self.current_fn_ret_type = rt
+    }
+
+    pub fn get_fn_ret_type(self: &Emitter) string {
+        return self.current_fn_ret_type
     }
 
     pub fn register_field_type(self: &mut Emitter, struct_name: string, field_name: string, type_kind: string) void {
@@ -1253,7 +1263,7 @@ pub struct Emitter {
         }
         self.fn_return_names.push(emit_name)
         self.fn_return_types.push(ret_kind)
-        if __local_string_eq(self.opt_type_to_llvm(d.ret_type), "void") {
+        if __local_string_eq(ret_kind, "void") {
             self.void_fns.push(emit_name)
         }
     }

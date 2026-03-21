@@ -75,10 +75,10 @@ impl Emitter {
         for i in 0..decl_count {
             const d = __list_get(decls, i)
             const tag = __enum_tag(d)
-            if tag == 1 {
+            if tag == 0 {
                 // Decl.Fn
                 self.preregister_fn_params(__enum_payload(d), "")
-            } else if tag == 3 {
+            } else if tag == 1 {
                 // Decl.Struct — methods
                 const sd = __enum_payload(d)
                 const owner = __structdecl_name(sd)
@@ -87,7 +87,7 @@ impl Emitter {
                 for j in 0..mc {
                     self.preregister_fn_params(__list_get(methods, j), owner)
                 }
-            } else if tag == 6 {
+            } else if tag == 3 {
                 // Decl.Impl — methods
                 const id2 = __enum_payload(d)
                 const owner = __impldecl_type_name(id2)
@@ -238,6 +238,13 @@ impl Emitter {
         self.reset_for_fn()
         self.clear_var_types()
 
+        // Store the actual return type for use by nested blocks (if/else, match)
+        if is_typed {
+            self.set_fn_ret_type(typed_ret)
+        } else {
+            self.set_fn_ret_type(ret_type)
+        }
+
         if is_typed {
             self.emit("{linkage} {typed_ret} @{emit_name}({params_joined}) \{")
         } else {
@@ -342,6 +349,10 @@ impl Emitter {
                 self.emit("  ret void")
             } else if __decl_string_eq(typed_ret, "ptr") {
                 self.emit("  ret ptr null")
+            } else if __decl_string_eq(typed_ret, "float") {
+                self.emit("  ret float 0.0")
+            } else if __decl_string_eq(typed_ret, "double") {
+                self.emit("  ret double 0.0")
             } else {
                 self.emit("  ret {typed_ret} 0")
             }

@@ -255,6 +255,12 @@ impl Emitter {
                     Option.None => {
                         if __stmt_string_eq(ret_type, "void") {
                             self.emit("  ret void")
+                        } else if __stmt_string_eq(ret_type, "ptr") {
+                            self.emit("  ret ptr null")
+                        } else if __stmt_string_eq(ret_type, "float") {
+                            self.emit("  ret float 0.0")
+                        } else if __stmt_string_eq(ret_type, "double") {
+                            self.emit("  ret double 0.0")
                         } else {
                             self.emit("  ret {ret_type} 0")
                         }

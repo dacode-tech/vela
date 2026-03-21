@@ -1069,7 +1069,7 @@ impl Emitter {
                 return "0"
             }
             Expr.Block(b) => {
-                self.emit_block(b, "i64")
+                self.emit_block(b, self.get_fn_ret_type())
                 return "0"
             }
             Expr.Closure(_) => {
@@ -1105,7 +1105,7 @@ impl Emitter {
         }
 
         self.emit("L{then_label}:")
-        self.emit_block(__ifexpr_then_block(ie), "i64")
+        self.emit_block(__ifexpr_then_block(ie), self.get_fn_ret_type())
         self.emit("  br label %L{end_label}")
 
         match __ifexpr_else_branch(ie) {
@@ -1478,7 +1478,7 @@ impl Emitter {
 
     fn emit_match_arm_body(self: &mut Emitter, body: Expr) void {
         match body {
-            Expr.Block(b) => self.emit_block(b, "i64")
+            Expr.Block(b) => self.emit_block(b, self.get_fn_ret_type())
             _ => {
                 self.emit_expr(body)
             }
