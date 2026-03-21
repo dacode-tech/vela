@@ -173,6 +173,8 @@ llc_object(
     "token_list_shims.ll",
     "llvm_shims.ll",
     "debug_shims.ll",
+    "debug_stubs.ll",
+    "inline_test_stubs.ll",
 ]]
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
@@ -206,6 +208,7 @@ filegroup(
         ":s2rt_token_list_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
+        ":s2rt_debug_stubs",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -220,6 +223,8 @@ filegroup(
         ":s2rt_token_list_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
+        ":s2rt_debug_stubs",
+        ":s2rt_inline_test_stubs",
         ":s2rt_test_entry",
         ":s2rt_test_assert",
     ],
@@ -279,7 +284,11 @@ vela_archive(
 vela_archive(
     name = "stage2_lib",
     srcs = [":injected_ll"],
-    exclude = ["src_main"],
+    exclude = [
+        "src_main",
+        "stdlib0_",
+        "stage2_runtime",
+    ],
     visibility = ["//bootstrap:__subpackages__"],
 )
 

@@ -49,17 +49,31 @@ def _vela_inline_test_impl(ctx):
 
     # Step 3: link → executable (with runtime + test_assert)
     exe_out = ctx.actions.declare_file(basename + "_bin")
-    link_cmd_parts = [llvm.clang, "-o", exe_out.path, obj_out.path]
+    link_cmd_parts = [llvm.clang, "-o", exe_out.path]
 
     runtime_objs = []
     for rt in ctx.attr.runtime:
         runtime_objs.extend(rt[DefaultInfo].files.to_list())
-    link_cmd_parts.extend([obj.path for obj in runtime_objs])
 
-    link_cmd_parts.append("-Wl,-undefined,dynamic_lookup")
+    # Platform-specific linker flags for test binaries:
+    # macOS: -Wl,-undefined,dynamic_lookup (allow unresolved LLVM-C symbols)
+    # Linux: -Wl,--start-group/--end-group (rescan archives for circular deps)
+    link_cmd_parts.append("$_VELA_GROUP_START")
+    link_cmd_parts.append(obj_out.path)
+    link_cmd_parts.extend([obj.path for obj in runtime_objs])
+    link_cmd_parts.append("$_VELA_GROUP_END")
+    link_cmd_parts.append("$_VELA_LINK_FLAGS")
+    link_detect = \
+        'if [ "$(uname)" = "Darwin" ]; then ' + \
+        '_VELA_GROUP_START="" _VELA_GROUP_END="" ' + \
+        '_VELA_LINK_FLAGS="-Wl,-undefined,dynamic_lookup"; ' + \
+        'else ' + \
+        '_VELA_GROUP_START="-Wl,--start-group" _VELA_GROUP_END="-Wl,--end-group" ' + \
+        '_VELA_LINK_FLAGS=""; ' + \
+        'fi; '
 
     ctx.actions.run_shell(
-        command = LINK_TIMEOUT + " ".join(link_cmd_parts),
+        command = link_detect + LINK_TIMEOUT + " ".join(link_cmd_parts),
         inputs = [obj_out] + runtime_objs,
         outputs = [exe_out],
         use_default_shell_env = True,

@@ -124,8 +124,11 @@ Must be done sequentially (each depends on the previous).
 - [x] Add version string (`vela --version` → reports velac2 0.10.0)
 - [x] Add install script (`scripts/install.sh` with workspace-root resolution)
 - [x] Verify on macOS ARM64: 214/214 tests pass, toolchain_vela PASSED
-- [ ] Verify on Linux ARM64 (Docker) — future
-- **Commit**: 847d937
+- [x] Verify on Linux ARM64 (Docker): 203/214 pass
+  - 4 build failures: 3 AVR (no toolchain), 1 --mir (P-LIVE-040)
+  - 7 runtime failures: i64 ABI, cross-compile, networking, repro (pre-existing)
+  - Fix: debug_stubs.ll + platform-conditional linker flags
+- **Commits**: 847d937 (vela binary), b922bbc (Linux linker fix)
 - **Note**: Binary internally reports as "velac2" — will rename when typed seed
   eliminates i64 ABI risk of changing 50+ string literals in main.vl
 
