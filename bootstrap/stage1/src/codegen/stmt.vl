@@ -299,15 +299,14 @@ impl Emitter {
                 }
                 const var_name = __vela_ident_cstr(__vardecl_name(vd))
                 self.emit("  ; debug bind {var_name} type {ll_type}")
-                const reg = "%r{self.next_reg()}"
-                self.emit("  {reg} = alloca i64")
+                const reg = self.emit_typed_alloca(ll_type)
                 match __vardecl_value(vd) {
                     Option.Some(v) => {
                         var val: string = self.normalize_ll_value_stmt(self.emit_expr(v))
                         if val.len() == 0 {
                             val = "0"
                         }
-                        self.emit("  store i64 {val}, i64* {reg}")
+                        self.emit_typed_store(val, reg, ll_type)
                     }
                     Option.None => {}
                 }
@@ -348,9 +347,8 @@ impl Emitter {
                 }
                 const const_name = __vela_ident_cstr(__constdecl_name(cd))
                 self.emit("  ; debug bind {const_name} type {ll_type}")
-                const reg = "%r{self.next_reg()}"
-                self.emit("  {reg} = alloca i64")
-                self.emit("  store i64 {val}, i64* {reg}")
+                const reg = self.emit_typed_alloca(ll_type)
+                self.emit_typed_store(val, reg, ll_type)
                 self.scope_bind(const_name, LocalVar.new(reg, ll_type, false))
                 if vela_type.len() > 0 {
                     self.register_var_type(const_name, vela_type)
@@ -372,10 +370,11 @@ impl Emitter {
                             }
                             const v_reg = __localvar_reg(v)
                             if assign_op == TokenKind.Assign {
-                                self.emit("  store i64 {val}, i64* {v_reg}")
+                                const ll_type = __localvar_ll_type(v)
+                                self.emit_typed_store(val, v_reg, ll_type)
                             } else {
-                                const cur = self.next_reg()
-                                self.emit("  %r{cur} = load i64, i64* {v_reg}")
+                                const ll_type = __localvar_ll_type(v)
+                                const cur = self.emit_typed_load(v_reg, ll_type)
                                 const res = self.next_reg()
                                 match assign_op {
                                     TokenKind.PlusEq => self.emit("  %r{res} = add i64 %r{cur}, {val}")
@@ -390,7 +389,7 @@ impl Emitter {
                                     TokenKind.ShrEq => self.emit("  %r{res} = ashr i64 %r{cur}, {val}")
                                     _ => self.emit("  %r{res} = add i64 %r{cur}, {val}")
                                 }
-                                self.emit("  store i64 %r{res}, i64* {v_reg}")
+                                self.emit_typed_store("%r{res}", v_reg, ll_type)
                             }
                         }
                     }

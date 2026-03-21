@@ -1348,8 +1348,8 @@ impl Emitter {
                             Expr.Ident(bind_id) => {
                                 const bind_name = __vela_ident_cstr(bind_id.name)
                                 const bind_addr = self.next_reg()
-                                self.emit("  %r{bind_addr} = alloca i64")
-                                self.emit("  store i64 %r{payload_reg}, i64* %r{bind_addr}")
+                                const bind_reg = "%r{bind_addr}"
+                                var bind_type = "i64"
                                 var vela_type = ""
                                 match pat_func {
                                     Expr.Field(pf) => {
@@ -1369,7 +1369,19 @@ impl Emitter {
                                     }
                                     _ => {}
                                 }
-                                self.scope_bind(bind_name, LocalVar.new("%r{bind_addr}", vela_type, false))
+                                if vela_type.len() > 0 {
+                                    bind_type = vela_type
+                                }
+                                if self.is_typed_abi() {
+                                    const abi = self.kind_to_llvm_abi(bind_type)
+                                    self.emit("  {bind_reg} = alloca {abi}")
+                                    const typed_val = self.emit_i64_to_typed("%r{payload_reg}", abi, bind_type)
+                                    self.emit("  store {abi} {typed_val}, ptr {bind_reg}")
+                                } else {
+                                    self.emit("  {bind_reg} = alloca i64")
+                                    self.emit("  store i64 %r{payload_reg}, i64* {bind_reg}")
+                                }
+                                self.scope_bind(bind_name, LocalVar.new(bind_reg, bind_type, false))
                             }
                             _ => {}
                         }

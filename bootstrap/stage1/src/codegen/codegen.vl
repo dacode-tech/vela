@@ -654,10 +654,9 @@ pub struct Emitter {
     pub fn emit_load_local(self: &mut Emitter, name: string) i64 {
         const raw = __emitscope_lookup(self.scope, name)
         if raw != 0 {
-            const reg = self.next_reg()
             const v_reg = __localvar_reg(raw)
-            self.emit("  %r{reg} = load i64, i64* {v_reg}")
-            return reg
+            const ll_type = __localvar_ll_type(raw)
+            return self.emit_typed_load(v_reg, ll_type)
         }
         return 0
     }
@@ -665,10 +664,9 @@ pub struct Emitter {
     pub fn emit_load_local_field(self: &mut Emitter, name: string, field_name: string) i64 {
         const raw = __emitscope_lookup(self.scope, name)
         if raw != 0 {
-            const val_reg = self.next_reg()
             const v_reg = __localvar_reg(raw)
-            self.emit("  %r{val_reg} = load i64, i64* {v_reg}")
             const ll_type = __localvar_ll_type(raw)
+            const val_reg = self.emit_typed_load(v_reg, ll_type)
             self.emit("  ; debug field {name}.{field_name} type {ll_type}")
             if __is_upper_type_name(ll_type) {
                 const get_reg = self.next_reg()
@@ -1031,6 +1029,107 @@ pub struct Emitter {
 
     pub fn is_typed_abi(self: &Emitter) bool {
         return self.use_typed_abi
+    }
+
+    // Emit a typed alloca. Returns the register name (e.g., "%r100").
+    // When typed_abi: uses the proper LLVM type (ptr for strings, i1 for bools, etc.)
+    // When not: uses i64 (backward compatible).
+    pub fn emit_typed_alloca(self: &mut Emitter, ll_type: string) string {
+        const reg = "%r{self.next_reg()}"
+        if self.use_typed_abi {
+            const abi_type = self.kind_to_llvm_abi(ll_type)
+            if __local_string_eq(abi_type, "void") {
+                self.emit("  {reg} = alloca i64")
+                return reg
+            }
+            self.emit("  {reg} = alloca {abi_type}")
+        } else {
+            self.emit("  {reg} = alloca i64")
+        }
+        return reg
+    }
+
+    // Emit a typed store. Converts val (i64) to the proper type before storing.
+    pub fn emit_typed_store(self: &mut Emitter, val: string, v_reg: string, ll_type: string) void {
+        if self.use_typed_abi {
+            const abi_type = self.kind_to_llvm_abi(ll_type)
+            if __local_string_eq(abi_type, "i64") or __local_string_eq(abi_type, "void") {
+                self.emit("  store i64 {val}, i64* {v_reg}")
+                return
+            }
+            const typed_val = self.emit_i64_to_typed(val, abi_type, ll_type)
+            self.emit("  store {abi_type} {typed_val}, ptr {v_reg}")
+            return
+        }
+        self.emit("  store i64 {val}, i64* {v_reg}")
+    }
+
+    // Emit a typed load. Returns the register number containing an i64 value.
+    // Loads with proper type, then converts to i64 for the internal pipeline.
+    pub fn emit_typed_load(self: &mut Emitter, v_reg: string, ll_type: string) i64 {
+        if self.use_typed_abi {
+            const abi_type = self.kind_to_llvm_abi(ll_type)
+            if __local_string_eq(abi_type, "i64") or __local_string_eq(abi_type, "void") {
+                const reg = self.next_reg()
+                self.emit("  %r{reg} = load i64, i64* {v_reg}")
+                return reg
+            }
+            const typed_reg = self.next_reg()
+            self.emit("  %r{typed_reg} = load {abi_type}, ptr {v_reg}")
+            if __local_string_eq(abi_type, "ptr") {
+                const conv = self.next_reg()
+                self.emit("  %r{conv} = ptrtoint ptr %r{typed_reg} to i64")
+                return conv
+            }
+            if __local_string_eq(abi_type, "i1") {
+                const conv = self.next_reg()
+                self.emit("  %r{conv} = zext i1 %r{typed_reg} to i64")
+                return conv
+            }
+            if __local_string_eq(abi_type, "i8") {
+                const conv = self.next_reg()
+                if __local_string_eq(ll_type, "u8") or __local_string_eq(ll_type, "byte") {
+                    self.emit("  %r{conv} = zext i8 %r{typed_reg} to i64")
+                } else {
+                    self.emit("  %r{conv} = sext i8 %r{typed_reg} to i64")
+                }
+                return conv
+            }
+            if __local_string_eq(abi_type, "i16") {
+                const conv = self.next_reg()
+                if __local_string_eq(ll_type, "u16") {
+                    self.emit("  %r{conv} = zext i16 %r{typed_reg} to i64")
+                } else {
+                    self.emit("  %r{conv} = sext i16 %r{typed_reg} to i64")
+                }
+                return conv
+            }
+            if __local_string_eq(abi_type, "i32") {
+                const conv = self.next_reg()
+                if __local_string_eq(ll_type, "u32") {
+                    self.emit("  %r{conv} = zext i32 %r{typed_reg} to i64")
+                } else {
+                    self.emit("  %r{conv} = sext i32 %r{typed_reg} to i64")
+                }
+                return conv
+            }
+            if __local_string_eq(abi_type, "float") {
+                const fp = self.next_reg()
+                self.emit("  %r{fp} = fpext float %r{typed_reg} to double")
+                const conv = self.next_reg()
+                self.emit("  %r{conv} = bitcast double %r{fp} to i64")
+                return conv
+            }
+            if __local_string_eq(abi_type, "double") {
+                const conv = self.next_reg()
+                self.emit("  %r{conv} = bitcast double %r{typed_reg} to i64")
+                return conv
+            }
+            return typed_reg
+        }
+        const reg = self.next_reg()
+        self.emit("  %r{reg} = load i64, i64* {v_reg}")
+        return reg
     }
 
     // ============================================================
