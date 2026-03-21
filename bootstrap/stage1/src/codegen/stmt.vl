@@ -22,6 +22,18 @@ fn __fieldexpr_x(raw: i64) i64
 fn __fieldexpr_field(raw: i64) string
 fn __identexpr_name(raw: i64) string
 
+fn __stmt_string_eq(a: string, b: string) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) {
+            return false
+        }
+    }
+    return true
+}
+
 fn __is_upper_type_name(name: string) bool {
     if name.len() == 0 {
         return false
@@ -207,10 +219,41 @@ impl Emitter {
                         if val.len() == 0 {
                             val = "0"
                         }
-                        self.emit("  ret {ret_type} {val}")
+                        // Typed ABI: convert i64 value to typed return type
+                        if not __stmt_string_eq(ret_type, "i64") and not __stmt_string_eq(ret_type, "void") {
+                            const conv_reg = self.next_reg()
+                            if __stmt_string_eq(ret_type, "ptr") {
+                                self.emit("  %r{conv_reg} = inttoptr i64 {val} to ptr")
+                                self.emit("  ret ptr %r{conv_reg}")
+                            } else if __stmt_string_eq(ret_type, "i1") {
+                                self.emit("  %r{conv_reg} = trunc i64 {val} to i1")
+                                self.emit("  ret i1 %r{conv_reg}")
+                            } else if __stmt_string_eq(ret_type, "i8") {
+                                self.emit("  %r{conv_reg} = trunc i64 {val} to i8")
+                                self.emit("  ret i8 %r{conv_reg}")
+                            } else if __stmt_string_eq(ret_type, "i16") {
+                                self.emit("  %r{conv_reg} = trunc i64 {val} to i16")
+                                self.emit("  ret i16 %r{conv_reg}")
+                            } else if __stmt_string_eq(ret_type, "i32") {
+                                self.emit("  %r{conv_reg} = trunc i64 {val} to i32")
+                                self.emit("  ret i32 %r{conv_reg}")
+                            } else if __stmt_string_eq(ret_type, "float") {
+                                const bc_reg = self.next_reg()
+                                self.emit("  %r{bc_reg} = bitcast i64 {val} to double")
+                                self.emit("  %r{conv_reg} = fptrunc double %r{bc_reg} to float")
+                                self.emit("  ret float %r{conv_reg}")
+                            } else if __stmt_string_eq(ret_type, "double") {
+                                self.emit("  %r{conv_reg} = bitcast i64 {val} to double")
+                                self.emit("  ret double %r{conv_reg}")
+                            } else {
+                                self.emit("  ret {ret_type} {val}")
+                            }
+                        } else {
+                            self.emit("  ret {ret_type} {val}")
+                        }
                     }
                     Option.None => {
-                        if ret_type == "void" {
+                        if __stmt_string_eq(ret_type, "void") {
                             self.emit("  ret void")
                         } else {
                             self.emit("  ret {ret_type} 0")

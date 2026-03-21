@@ -4,7 +4,7 @@
 
 use token { TokenKind }
 use ast {
-    FnDecl, TestDecl, Block, Param,
+    FnDecl, TestDecl, Block, Param, Decl,
 }
 use codegen { Emitter, EmitScope, LocalVar }
 fn __vela_ident_cstr(raw: string) string
@@ -20,6 +20,22 @@ fn __named_type_name(raw: i64) string
 fn __reftypeexpr_elem(raw: i64) i64
 fn __list_len(list: i64) i64
 fn __list_get(list: i64, index: i64) i64
+fn __structdecl_name(raw: i64) string
+fn __struct_methods(raw: i64) i64
+fn __impldecl_type_name(raw: i64) string
+fn __impl_methods(raw: i64) i64
+
+fn __decl_string_eq(a: string, b: string) bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a.byte_at(i) != b.byte_at(i) {
+            return false
+        }
+    }
+    return true
+}
 
 fn __is_main_name(name: string) bool {
     return name.len() == 4 and
@@ -35,7 +51,6 @@ fn __type_kind_from_raw(te_raw: i64) string {
         return __named_type_name(__enum_payload(te_raw))
     }
     if tag == 1 {
-        // Generic type (List<T>, Map<K,V>) — name is the first field, same layout as Named
         return __named_type_name(__enum_payload(te_raw))
     }
     if tag == 2 {
@@ -45,8 +60,83 @@ fn __type_kind_from_raw(te_raw: i64) string {
     return "i64"
 }
 
+fn __type_is_ref(te_raw: i64) bool {
+    const tag = __enum_tag(te_raw)
+    return tag == 2
+}
+
 // Extension methods on Emitter for declaration emission.
 impl Emitter {
+
+    // Pre-register param types for ALL functions before emission starts.
+    // This ensures forward calls have param type info for typed ABI lowering.
+    pub fn preregister_all_param_types(self: &mut Emitter, decls: &List<Decl>) void {
+        const decl_count = __list_len(decls)
+        for i in 0..decl_count {
+            const d = __list_get(decls, i)
+            const tag = __enum_tag(d)
+            if tag == 1 {
+                // Decl.Fn
+                self.preregister_fn_params(__enum_payload(d), "")
+            } else if tag == 3 {
+                // Decl.Struct — methods
+                const sd = __enum_payload(d)
+                const owner = __structdecl_name(sd)
+                const methods = __struct_methods(sd)
+                const mc = __list_len(methods)
+                for j in 0..mc {
+                    self.preregister_fn_params(__list_get(methods, j), owner)
+                }
+            } else if tag == 6 {
+                // Decl.Impl — methods
+                const id2 = __enum_payload(d)
+                const owner = __impldecl_type_name(id2)
+                const methods = __impl_methods(id2)
+                const mc = __list_len(methods)
+                for j in 0..mc {
+                    self.preregister_fn_params(__list_get(methods, j), owner)
+                }
+            }
+        }
+    }
+
+    fn preregister_fn_params(self: &mut Emitter, d_raw: i64, owner_name: string) void {
+        const raw_name = __fndecl_name(d_raw)
+        var emit_owner = owner_name
+        var method_name = raw_name
+        if emit_owner.len() == 0 {
+            var k = 0
+            while k < raw_name.len() {
+                if raw_name.byte_at(k) == 46 {
+                    emit_owner = raw_name.slice(0, k)
+                    method_name = raw_name.slice(k + 1, raw_name.len())
+                    break
+                }
+                k = k + 1
+            }
+        }
+        const fn_name = __vela_ident_cstr(method_name)
+        var emit_name = fn_name
+        if emit_owner.len() > 0 {
+            emit_name = "{emit_owner}.{fn_name}"
+        } else if __is_main_name(method_name) {
+            emit_name = "__vela_user_main"
+        }
+        const params = __fndecl_params(d_raw)
+        const param_count = __list_len(params)
+        for pi in 0..param_count {
+            const p = __list_get(params, pi)
+            const type_expr_raw = __param_type_expr(p)
+            var param_kind = __type_kind_from_raw(type_expr_raw)
+            if param_kind.len() == 0 {
+                param_kind = "i64"
+            }
+            if __type_is_ref(type_expr_raw) {
+                param_kind = "&ref"
+            }
+            self.register_fn_param_type(emit_name, pi, param_kind)
+        }
+    }
 
     fn emit_fn_decl(self: &mut Emitter, d_raw: i64, owner_name: string) void {
         var ret_type = "i64"
@@ -97,17 +187,50 @@ impl Emitter {
         }
         const params = __fndecl_params(d_raw)
         const param_count = __list_len(params)
+
+        // Resolve typed ABI: collect param/return types for this function
+        const is_typed = self.is_typed_abi()
+        var typed_ret = ret_type
+        if is_typed and not __decl_string_eq(ret_type, "void") {
+            const ret_kind = self.get_fn_return_kind(emit_name)
+            if ret_kind.len() > 0 {
+                typed_ret = self.kind_to_llvm_abi(ret_kind)
+            }
+        }
+
         var params_joined = ""
         for i in 0..param_count {
             if i > 0 {
                 params_joined = params_joined + ", "
             }
             const idx = "{i}"
-            params_joined = params_joined + "i64 %{idx}"
+            if is_typed {
+                const p = __list_get(params, i)
+                const type_expr_raw = __param_type_expr(p)
+                var param_kind = __type_kind_from_raw(type_expr_raw)
+                if param_kind.len() == 0 {
+                    param_kind = "i64"
+                }
+                // Reference types are always ptr in LLVM
+                var llvm_type = self.kind_to_llvm_abi(param_kind)
+                if __type_is_ref(type_expr_raw) {
+                    llvm_type = "ptr"
+                    param_kind = "&ref"
+                }
+                params_joined = params_joined + "{llvm_type} %{idx}"
+                // Register param type for call-site lookups
+                self.register_fn_param_type(emit_name, i, param_kind)
+            } else {
+                params_joined = params_joined + "i64 %{idx}"
+            }
         }
 
         if not __fndecl_has_body(d_raw) {
-            self.emit("declare {ret_type} @{emit_name}({params_joined})")
+            if is_typed {
+                self.emit("declare {typed_ret} @{emit_name}({params_joined})")
+            } else {
+                self.emit("declare {ret_type} @{emit_name}({params_joined})")
+            }
             return
         }
 
@@ -115,7 +238,11 @@ impl Emitter {
         self.reset_for_fn()
         self.clear_var_types()
 
-        self.emit("{linkage} {ret_type} @{emit_name}({params_joined}) \{")
+        if is_typed {
+            self.emit("{linkage} {typed_ret} @{emit_name}({params_joined}) \{")
+        } else {
+            self.emit("{linkage} {ret_type} @{emit_name}({params_joined}) \{")
+        }
         self.emit("entry:")
 
         // Allocate parameter shadow copies and register Vela types
@@ -128,10 +255,71 @@ impl Emitter {
             if param_type.len() == 0 {
                 param_type = "i64"
             }
-            const reg = "%p{idx}.addr"
-            self.emit("  {reg} = alloca i64")
-            self.emit("  store i64 %{idx}, i64* {reg}")
-            self.scope_bind_parts(key, reg, param_type, false)
+
+            if is_typed {
+                // Typed ABI: param arrives as typed, convert to i64 for internal use
+                var llvm_type = self.kind_to_llvm_abi(param_type)
+                if __type_is_ref(type_expr_raw) {
+                    llvm_type = "ptr"
+                }
+                const reg = "%p{idx}.addr"
+                self.emit("  {reg} = alloca i64")
+                if __decl_string_eq(llvm_type, "ptr") {
+                    const conv = self.next_reg()
+                    self.emit("  %r{conv} = ptrtoint ptr %{idx} to i64")
+                    self.emit("  store i64 %r{conv}, i64* {reg}")
+                } else if __decl_string_eq(llvm_type, "i1") {
+                    const conv = self.next_reg()
+                    self.emit("  %r{conv} = zext i1 %{idx} to i64")
+                    self.emit("  store i64 %r{conv}, i64* {reg}")
+                } else if __decl_string_eq(llvm_type, "i8") {
+                    const conv = self.next_reg()
+                    const is_signed = __decl_string_eq(param_type, "i8")
+                    if is_signed {
+                        self.emit("  %r{conv} = sext i8 %{idx} to i64")
+                    } else {
+                        self.emit("  %r{conv} = zext i8 %{idx} to i64")
+                    }
+                    self.emit("  store i64 %r{conv}, i64* {reg}")
+                } else if __decl_string_eq(llvm_type, "i16") {
+                    const conv = self.next_reg()
+                    const is_signed = __decl_string_eq(param_type, "i16")
+                    if is_signed {
+                        self.emit("  %r{conv} = sext i16 %{idx} to i64")
+                    } else {
+                        self.emit("  %r{conv} = zext i16 %{idx} to i64")
+                    }
+                    self.emit("  store i64 %r{conv}, i64* {reg}")
+                } else if __decl_string_eq(llvm_type, "i32") {
+                    const conv = self.next_reg()
+                    const is_signed = __decl_string_eq(param_type, "i32")
+                    if is_signed {
+                        self.emit("  %r{conv} = sext i32 %{idx} to i64")
+                    } else {
+                        self.emit("  %r{conv} = zext i32 %{idx} to i64")
+                    }
+                    self.emit("  store i64 %r{conv}, i64* {reg}")
+                } else if __decl_string_eq(llvm_type, "float") {
+                    const conv = self.next_reg()
+                    const conv2 = self.next_reg()
+                    self.emit("  %r{conv} = fpext float %{idx} to double")
+                    self.emit("  %r{conv2} = bitcast double %r{conv} to i64")
+                    self.emit("  store i64 %r{conv2}, i64* {reg}")
+                } else if __decl_string_eq(llvm_type, "double") {
+                    const conv = self.next_reg()
+                    self.emit("  %r{conv} = bitcast double %{idx} to i64")
+                    self.emit("  store i64 %r{conv}, i64* {reg}")
+                } else {
+                    // i64 or unknown — direct store
+                    self.emit("  store i64 %{idx}, i64* {reg}")
+                }
+                self.scope_bind_parts(key, reg, param_type, false)
+            } else {
+                const reg = "%p{idx}.addr"
+                self.emit("  {reg} = alloca i64")
+                self.emit("  store i64 %{idx}, i64* {reg}")
+                self.scope_bind_parts(key, reg, param_type, false)
+            }
             // Register Vela-level type for method resolution on local variables
             const vela_kind = self.type_expr_to_kind_raw(type_expr_raw)
             if vela_kind.len() > 0 {
@@ -141,14 +329,28 @@ impl Emitter {
 
         if __fndecl_has_body(d_raw) {
             const body = __fndecl_body_block(d_raw)
-            self.emit_block(body, ret_type)
+            if is_typed {
+                self.emit_block(body, typed_ret)
+            } else {
+                self.emit_block(body, ret_type)
+            }
         }
 
         // Ensure function has a terminator
-        if ret_type == "void" {
-            self.emit("  ret void")
+        if is_typed {
+            if __decl_string_eq(typed_ret, "void") {
+                self.emit("  ret void")
+            } else if __decl_string_eq(typed_ret, "ptr") {
+                self.emit("  ret ptr null")
+            } else {
+                self.emit("  ret {typed_ret} 0")
+            }
         } else {
-            self.emit("  ret {ret_type} 0")
+            if __decl_string_eq(ret_type, "void") {
+                self.emit("  ret void")
+            } else {
+                self.emit("  ret {ret_type} 0")
+            }
         }
         self.emit("}")
     }

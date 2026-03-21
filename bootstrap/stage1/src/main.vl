@@ -35,8 +35,41 @@ fn main() void {
         __libc_exit(1)
     }
 
-    // Get input filename from argv[1]
-    const path_cstr = __vela_get_arg_cstr(1)
+    // Parse command-line flags
+    var typed_abi = false
+    var file_index = 0
+    var i = 1
+    while i < argc {
+        const arg_cstr = __vela_get_arg_cstr(i)
+        const arg_len = __libc_strlen(arg_cstr)
+        const arg = string{ ptr: arg_cstr, len: arg_len }
+        // Check for --typed-abi flag (byte-level comparison for reliability)
+        if arg_len == 11 and
+           *(arg_cstr + 0) == 45 and  // '-'
+           *(arg_cstr + 1) == 45 and  // '-'
+           *(arg_cstr + 2) == 116 and // 't'
+           *(arg_cstr + 3) == 121 and // 'y'
+           *(arg_cstr + 4) == 112 and // 'p'
+           *(arg_cstr + 5) == 101 and // 'e'
+           *(arg_cstr + 6) == 100 and // 'd'
+           *(arg_cstr + 7) == 45 and  // '-'
+           *(arg_cstr + 8) == 97 and  // 'a'
+           *(arg_cstr + 9) == 98 and  // 'b'
+           *(arg_cstr + 10) == 105 {   // 'i'
+            typed_abi = true
+        } else {
+            file_index = i
+        }
+        i = i + 1
+    }
+
+    if file_index == 0 {
+        eprintln("velac1: error: no input file specified")
+        __libc_exit(1)
+    }
+
+    // Get input filename
+    const path_cstr = __vela_get_arg_cstr(i32(file_index))
     const path_len = __libc_strlen(path_cstr)
     const path = string{ ptr: path_cstr, len: path_len }
 
@@ -106,7 +139,7 @@ fn main() void {
     // Phase 2: Emit LLVM IR (bootstrap mode; checker temporarily skipped)
     // ================================================================
     eprintln("velac1: emit start")
-    var emitter = Emitter.new(false)
+    var emitter = Emitter.new(false, typed_abi)
     const ir = emitter.emit_file(parser.filename_ref(), &decls)
     eprintln("velac1: emit done")
 

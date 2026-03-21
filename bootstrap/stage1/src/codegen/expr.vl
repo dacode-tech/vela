@@ -808,6 +808,11 @@ impl Emitter {
                             }
                             return "0"
                         }
+
+                        if self.is_typed_abi() {
+                            return self.emit_typed_ident_call(fn_name, c, arg_count)
+                        }
+
                         const reg = self.next_reg()
                         if arg_count == 0 {
                             self.emit("  %r{reg} = call i64 @{fn_name}()")
@@ -923,6 +928,12 @@ impl Emitter {
                         if obj.len() == 0 {
                             obj = "0"
                         }
+
+                        // Typed ABI: delegate to typed method call helper
+                        if self.is_typed_abi() {
+                            return self.emit_typed_method_call(qualified_name, obj, c, is_static, method_name)
+                        }
+
                         const reg = self.next_reg()
                         const arg_count = __list_len(__callexpr_args(c))
                         if is_static {
@@ -1117,6 +1128,160 @@ impl Emitter {
             v = "0"
         }
         return v
+    }
+
+    // Typed ABI: emit a function call with proper typed params/return.
+    // Converts i64 args to typed params, calls with typed signature,
+    // then converts typed result back to i64.
+    fn emit_typed_ident_call(self: &mut Emitter, fn_name: string, c: &CallExpr, arg_count: i64) string {
+        // Determine return type
+        const is_void = self.is_void_fn(fn_name)
+        var ret_kind = self.get_fn_return_kind(fn_name)
+        var ret_llvm = "i64"
+        if is_void {
+            ret_llvm = "void"
+            ret_kind = "void"
+        } else if ret_kind.len() > 0 {
+            ret_llvm = self.kind_to_llvm_abi(ret_kind)
+        }
+
+        // Build typed argument list
+        var args_str = ""
+        for i in 0..arg_count {
+            if i > 0 {
+                args_str = args_str + ", "
+            }
+            var arg_val = self.call_arg_at(c, i)
+            const pk = self.get_fn_param_kind(fn_name, i)
+            if pk.len() > 0 {
+                const pt = self.kind_to_llvm_abi(pk)
+                if not __expr_string_eq(pt, "i64") {
+                    const conv = self.emit_i64_to_typed(arg_val, pt, pk)
+                    args_str = args_str + "{pt} {conv}"
+                } else {
+                    args_str = args_str + "i64 {arg_val}"
+                }
+            } else {
+                args_str = args_str + "i64 {arg_val}"
+            }
+        }
+
+        // Emit call
+        if is_void {
+            self.emit("  call void @{fn_name}({args_str})")
+            return "0"
+        }
+        const call_reg = self.next_reg()
+        self.emit("  %r{call_reg} = call {ret_llvm} @{fn_name}({args_str})")
+
+        // Convert result back to i64
+        if not __expr_string_eq(ret_llvm, "i64") {
+            const result = self.emit_typed_to_i64("%r{call_reg}", ret_llvm, ret_kind)
+            return result
+        }
+        return "%r{call_reg}"
+    }
+
+    // Typed ABI: emit a method call with proper typed params/return.
+    // `self` (obj) is always parameter 0 for instance methods.
+    fn emit_typed_method_call(self: &mut Emitter, qualified_name: string, obj: string, c: &CallExpr, is_static: bool, method_name: string) string {
+        const arg_count = __list_len(__callexpr_args(c))
+
+        // Handle static enum variant constructor (uppercase method = variant)
+        if is_static and __is_upper_type_name(method_name) {
+            const reg = self.next_reg()
+            self.emit("  %r{reg} = call i64 @{qualified_name}()")
+            if arg_count > 0 {
+                const payload = self.call_arg_at(c, 0)
+                const shifted = self.next_reg()
+                self.emit("  %r{shifted} = shl i64 {payload}, 8")
+                const packed = self.next_reg()
+                self.emit("  %r{packed} = or i64 %r{shifted}, %r{reg}")
+                return "%r{packed}"
+            }
+            return "%r{reg}"
+        }
+
+        // Determine return type
+        const is_void = self.is_void_fn(qualified_name)
+        var ret_kind = self.get_fn_return_kind(qualified_name)
+        var ret_llvm = "i64"
+        if is_void {
+            ret_llvm = "void"
+            ret_kind = "void"
+        } else if ret_kind.len() > 0 {
+            ret_llvm = self.kind_to_llvm_abi(ret_kind)
+        }
+
+        // Build typed argument list
+        var args_str = ""
+        if is_static {
+            // Static method: no self param, args start at p0
+            for i in 0..arg_count {
+                if i > 0 {
+                    args_str = args_str + ", "
+                }
+                var arg_val = self.call_arg_at(c, i)
+                const pk = self.get_fn_param_kind(qualified_name, i)
+                if pk.len() > 0 {
+                    const pt = self.kind_to_llvm_abi(pk)
+                    if not __expr_string_eq(pt, "i64") {
+                        const conv = self.emit_i64_to_typed(arg_val, pt, pk)
+                        args_str = args_str + "{pt} {conv}"
+                    } else {
+                        args_str = args_str + "i64 {arg_val}"
+                    }
+                } else {
+                    args_str = args_str + "i64 {arg_val}"
+                }
+            }
+        } else {
+            // Instance method: self is p0, args are p1..
+            const p0k = self.get_fn_param_kind(qualified_name, 0)
+            if p0k.len() > 0 {
+                const p0t = self.kind_to_llvm_abi(p0k)
+                if not __expr_string_eq(p0t, "i64") {
+                    const obj_conv = self.emit_i64_to_typed(obj, p0t, p0k)
+                    args_str = "{p0t} {obj_conv}"
+                } else {
+                    args_str = "i64 {obj}"
+                }
+            } else {
+                args_str = "i64 {obj}"
+            }
+            for i in 0..arg_count {
+                args_str = args_str + ", "
+                var arg_val = self.call_arg_at(c, i)
+                const adj = i + 1
+                const pk = self.get_fn_param_kind(qualified_name, adj)
+                if pk.len() > 0 {
+                    const pt = self.kind_to_llvm_abi(pk)
+                    if not __expr_string_eq(pt, "i64") {
+                        const conv = self.emit_i64_to_typed(arg_val, pt, pk)
+                        args_str = args_str + "{pt} {conv}"
+                    } else {
+                        args_str = args_str + "i64 {arg_val}"
+                    }
+                } else {
+                    args_str = args_str + "i64 {arg_val}"
+                }
+            }
+        }
+
+        // Emit call
+        if is_void {
+            self.emit("  call void @{qualified_name}({args_str})")
+            return "0"
+        }
+        const call_reg = self.next_reg()
+        self.emit("  %r{call_reg} = call {ret_llvm} @{qualified_name}({args_str})")
+
+        // Convert result back to i64
+        if not __expr_string_eq(ret_llvm, "i64") {
+            const result = self.emit_typed_to_i64("%r{call_reg}", ret_llvm, ret_kind)
+            return result
+        }
+        return "%r{call_reg}"
     }
 
     fn emit_match_expr(self: &mut Emitter, me: &MatchExpr) string {

@@ -437,8 +437,12 @@ pub struct Emitter {
     field_type_vals: List<string>
     var_type_keys: List<string>
     var_type_vals: List<string>
+    use_typed_abi: bool
+    // Per-function param type info: "fn_name$pN" → "type_kind"
+    fn_param_keys: List<string>
+    fn_param_vals: List<string>
 
-    pub fn new(emit_tests: bool) Emitter {
+    pub fn new(emit_tests: bool, typed_abi: bool) Emitter {
         return Emitter{
             buf: List<string>.new(),
             reg_count: 0,
@@ -460,6 +464,9 @@ pub struct Emitter {
             field_type_vals: List<string>.new(),
             var_type_keys: List<string>.new(),
             var_type_vals: List<string>.new(),
+            use_typed_abi: typed_abi,
+            fn_param_keys: List<string>.new(),
+            fn_param_vals: List<string>.new(),
         }
     }
 
@@ -765,6 +772,123 @@ pub struct Emitter {
         self.var_type_vals = List<string>.new()
     }
 
+    // Per-function param type registration: "fn_name$pN" → vela_kind
+    pub fn register_fn_param_type(self: &mut Emitter, fn_name: string, idx: i64, kind: string) void {
+        const key = "{fn_name}$p{idx}"
+        self.fn_param_keys.push(key)
+        self.fn_param_vals.push(kind)
+    }
+
+    pub fn get_fn_param_kind(self: &Emitter, fn_name: string, idx: i64) string {
+        const key = "{fn_name}$p{idx}"
+        const keys = self.fn_param_keys
+        const vals = self.fn_param_vals
+        const count = __string_list_len(keys)
+        var i = count - 1
+        while i >= 0 {
+            match __string_list_get(keys, i) {
+                Option.Some(k) => {
+                    if __local_string_eq(k, key) {
+                        match __string_list_get(vals, i) {
+                            Option.Some(v) => { return v }
+                            Option.None => {}
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+            i = i - 1
+        }
+        return ""
+    }
+
+    // Convert Vela type kind to LLVM ABI type for typed function signatures.
+    // Returns "ptr" for strings/structs/enums/collections, LLVM primitive for scalars.
+    // Must use __local_string_eq() — velac0's == compares pointers, not content.
+    pub fn kind_to_llvm_abi(self: &Emitter, kind: string) string {
+        const klen = kind.len()
+        if klen == 0 { return "i64" }
+        const b0 = kind.byte_at(0)
+        if __local_string_eq(kind, "void") { return "void" }
+        if __local_string_eq(kind, "bool") { return "i1" }
+        if __local_string_eq(kind, "i8") or __local_string_eq(kind, "u8") or __local_string_eq(kind, "byte") { return "i8" }
+        if __local_string_eq(kind, "i16") or __local_string_eq(kind, "u16") { return "i16" }
+        if __local_string_eq(kind, "i32") or __local_string_eq(kind, "u32") { return "i32" }
+        if __local_string_eq(kind, "i64") or __local_string_eq(kind, "u64") or __local_string_eq(kind, "usize") { return "i64" }
+        if __local_string_eq(kind, "f32") { return "float" }
+        if __local_string_eq(kind, "f64") { return "double" }
+        if __local_string_eq(kind, "string") { return "ptr" }
+        // Uppercase first letter → struct/enum/collection → ptr (A=65, Z=90)
+        if b0 >= 65 and b0 <= 90 { return "ptr" }
+        // References (&T, &mut T) → ptr (& = 38)
+        if b0 == 38 { return "ptr" }
+        return "i64"
+    }
+
+    // Convert an i64 value to a typed LLVM value. Returns the register name.
+    pub fn emit_i64_to_typed(self: &mut Emitter, val: string, llvm_type: string, kind: string) string {
+        if __local_string_eq(llvm_type, "i64") { return val }
+        const conv = self.next_reg()
+        if __local_string_eq(llvm_type, "ptr") {
+            self.emit("  %r{conv} = inttoptr i64 {val} to ptr")
+        } else if __local_string_eq(llvm_type, "i1") {
+            self.emit("  %r{conv} = trunc i64 {val} to i1")
+        } else if __local_string_eq(llvm_type, "i8") {
+            self.emit("  %r{conv} = trunc i64 {val} to i8")
+        } else if __local_string_eq(llvm_type, "i16") {
+            self.emit("  %r{conv} = trunc i64 {val} to i16")
+        } else if __local_string_eq(llvm_type, "i32") {
+            self.emit("  %r{conv} = trunc i64 {val} to i32")
+        } else if __local_string_eq(llvm_type, "float") {
+            const bc = self.next_reg()
+            self.emit("  %r{bc} = bitcast i64 {val} to double")
+            self.emit("  %r{conv} = fptrunc double %r{bc} to float")
+        } else if __local_string_eq(llvm_type, "double") {
+            self.emit("  %r{conv} = bitcast i64 {val} to double")
+        } else {
+            return val
+        }
+        return "%r{conv}"
+    }
+
+    // Convert a typed LLVM value to i64. Returns the register name.
+    pub fn emit_typed_to_i64(self: &mut Emitter, val: string, llvm_type: string, kind: string) string {
+        if __local_string_eq(llvm_type, "i64") { return val }
+        const conv = self.next_reg()
+        if __local_string_eq(llvm_type, "ptr") {
+            self.emit("  %r{conv} = ptrtoint ptr {val} to i64")
+        } else if __local_string_eq(llvm_type, "i1") {
+            self.emit("  %r{conv} = zext i1 {val} to i64")
+        } else if __local_string_eq(llvm_type, "i8") {
+            if __local_string_eq(kind, "i8") {
+                self.emit("  %r{conv} = sext i8 {val} to i64")
+            } else {
+                self.emit("  %r{conv} = zext i8 {val} to i64")
+            }
+        } else if __local_string_eq(llvm_type, "i16") {
+            if __local_string_eq(kind, "i16") {
+                self.emit("  %r{conv} = sext i16 {val} to i64")
+            } else {
+                self.emit("  %r{conv} = zext i16 {val} to i64")
+            }
+        } else if __local_string_eq(llvm_type, "i32") {
+            if __local_string_eq(kind, "i32") {
+                self.emit("  %r{conv} = sext i32 {val} to i64")
+            } else {
+                self.emit("  %r{conv} = zext i32 {val} to i64")
+            }
+        } else if __local_string_eq(llvm_type, "float") {
+            const fp = self.next_reg()
+            self.emit("  %r{fp} = fpext float {val} to double")
+            self.emit("  %r{conv} = bitcast double %r{fp} to i64")
+        } else if __local_string_eq(llvm_type, "double") {
+            self.emit("  %r{conv} = bitcast double {val} to i64")
+        } else {
+            return val
+        }
+        return "%r{conv}"
+    }
+
     pub fn get_break_label(self: &Emitter) i64 {
         return self.break_label
     }
@@ -787,12 +911,19 @@ pub struct Emitter {
         self.scope = EmitScope.new(Option<&EmitScope>.None)
     }
 
+    pub fn is_typed_abi(self: &Emitter) bool {
+        return self.use_typed_abi
+    }
+
     // ============================================================
     // Top-level emission
     // ============================================================
 
     pub fn emit_file(self: &mut Emitter, module_name: string, decls: &List<Decl>) string {
         self.collect_void_fns(decls)
+        if self.use_typed_abi {
+            self.preregister_all_param_types(decls)
+        }
 
         const _module_name = module_name
         self.emit("; ModuleID = 'vela_stage1'")
@@ -1115,10 +1246,14 @@ pub struct Emitter {
             const owner = __vela_ident_cstr(owner_name)
             emit_name = "{owner}.{fn_name}"
         }
-        const ret_kind = self.opt_type_to_kind(d.ret_type)
+        var ret_kind = self.opt_type_to_kind(d.ret_type)
+        // Check if return type is a reference — should map to ptr, not inner type
+        if self.opt_type_is_ref(d.ret_type) {
+            ret_kind = "&ref"
+        }
         self.fn_return_names.push(emit_name)
         self.fn_return_types.push(ret_kind)
-        if self.opt_type_to_llvm(d.ret_type) == "void" {
+        if __local_string_eq(self.opt_type_to_llvm(d.ret_type), "void") {
             self.void_fns.push(emit_name)
         }
     }
@@ -1129,7 +1264,7 @@ pub struct Emitter {
         for i in 0..void_fn_count {
             match __string_list_get(void_fns, i) {
                 Option.Some(n) => {
-                    if n == name {
+                    if __local_string_eq(n, name) {
                         return true
                     }
                 }
@@ -1565,6 +1700,19 @@ pub struct Emitter {
             Option.None => {
                 return "void"
             }
+        }
+    }
+
+    pub fn opt_type_is_ref(self: &Emitter, te: Option<TypeExpr>) bool {
+        const _unused = self
+        match te {
+            Option.Some(t) => {
+                match t {
+                    TypeExpr.Ref(_) => { return true }
+                    _ => { return false }
+                }
+            }
+            Option.None => { return false }
         }
     }
 
