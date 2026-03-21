@@ -18,6 +18,7 @@ fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
 fn __libc_strlen(s: &u8) u64
 fn __libc_exit(code: i32) void
 fn __vela_page_alloc(size: u64) &u8
+fn __vela_raw_cstr(s: string) &u8
 
 // --- I/O (hand-written in io.ll) ---
 fn eprintln(s: string) void
@@ -37,6 +38,7 @@ fn main() void {
 
     // Parse command-line flags
     var typed_abi = false
+    var func_types_path = ""
     var file_index = 0
     var i = 1
     while i < argc {
@@ -57,6 +59,26 @@ fn main() void {
            *(arg_cstr + 9) == 98 and  // 'b'
            *(arg_cstr + 10) == 105 {   // 'i'
             typed_abi = true
+        } else if arg_len == 12 and
+           *(arg_cstr + 0) == 45 and  // '-'
+           *(arg_cstr + 1) == 45 and  // '-'
+           *(arg_cstr + 2) == 102 and // 'f'
+           *(arg_cstr + 3) == 117 and // 'u'
+           *(arg_cstr + 4) == 110 and // 'n'
+           *(arg_cstr + 5) == 99 and  // 'c'
+           *(arg_cstr + 6) == 45 and  // '-'
+           *(arg_cstr + 7) == 116 and // 't'
+           *(arg_cstr + 8) == 121 and // 'y'
+           *(arg_cstr + 9) == 112 and // 'p'
+           *(arg_cstr + 10) == 101 and // 'e'
+           *(arg_cstr + 11) == 115 {   // 's'
+            // Next argument is the file path
+            i = i + 1
+            if i < argc {
+                const ft_cstr = __vela_get_arg_cstr(i)
+                const ft_len = __libc_strlen(ft_cstr)
+                func_types_path = string{ ptr: ft_cstr, len: ft_len }
+            }
         } else {
             file_index = i
         }
@@ -140,6 +162,30 @@ fn main() void {
     // ================================================================
     eprintln("velac1: emit start")
     var emitter = Emitter.new(false, typed_abi)
+
+    // Load cross-module function types if manifest provided
+    if func_types_path.len() > 0 {
+        const ft_cstr = __vela_raw_cstr(func_types_path)
+        const ft_fd = __libc_open(ft_cstr, 0, 0)
+        if ft_fd >= 0 {
+            const ft_size = __libc_lseek(ft_fd, 0, 2)
+            __libc_lseek(ft_fd, 0, 0)
+            if ft_size > 0 {
+                const ft_buf = __vela_page_alloc(u64(ft_size + 1))
+                if ft_buf != 0 {
+                    const ft_read = __libc_read(ft_fd, ft_buf, u64(ft_size))
+                    if ft_read > 0 {
+                        *(ft_buf + u64(ft_read)) = 0
+                        const ft_content = string{ ptr: ft_buf, len: u64(ft_read) }
+                        emitter.set_func_types_content(ft_content)
+                        eprintln("velac1: loaded func-types manifest")
+                    }
+                }
+            }
+            __libc_close(ft_fd)
+        }
+    }
+
     const ir = emitter.emit_file(parser.filename_ref(), &decls)
     eprintln("velac1: emit done")
 

@@ -534,3 +534,82 @@ vela_archive = rule(
     },
     toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
 )
+
+# ============================================================
+# vela_func_types_manifest: extract typed function signatures
+# from .ll files into a TSV manifest for cross-module resolution.
+# Format: fn_name<TAB>ret_type<TAB>p0_type<TAB>p1_type...
+# ============================================================
+
+def _vela_func_types_manifest_impl(ctx):
+    ll_files = []
+    for src in ctx.attr.srcs:
+        ll_files.extend(src[DefaultInfo].files.to_list())
+
+    output = ctx.actions.declare_file(ctx.attr.name + ".tsv")
+
+    # Write awk script to a temp file to avoid shell escaping issues
+    awk_file = ctx.actions.declare_file(ctx.attr.name + "_extract.awk")
+    ctx.actions.write(
+        output = awk_file,
+        content = """/^define / && !/^define internal / {
+    line = $0
+    sub(/^define[ \\t]+/, "", line)
+    sub(/^linkonce_odr[ \\t]+/, "", line)
+    sub(/^weak_odr[ \\t]+/, "", line)
+    sub(/^external[ \\t]+/, "", line)
+    sub(/^available_externally[ \\t]+/, "", line)
+    sub(/^common[ \\t]+/, "", line)
+    if (match(line, /@/)) {
+        ret_type = substr(line, 1, RSTART-1)
+        gsub(/[ \\t]+$/, "", ret_type)
+        gsub(/^[ \\t]+/, "", ret_type)
+        rest = substr(line, RSTART+1)
+    } else { next }
+    if (match(rest, /\\(/)) {
+        fn_name = substr(rest, 1, RSTART-1)
+        rest = substr(rest, RSTART+1)
+    } else { next }
+    if (match(rest, /\\)/)) {
+        params = substr(rest, 1, RSTART-1)
+    } else { params = "" }
+    all_i64 = (ret_type == "i64") ? 1 : 0
+    tsv = fn_name "\\t" ret_type
+    n = split(params, parr, ",")
+    for (i=1; i<=n; i++) {
+        p = parr[i]
+        gsub(/^[ \\t]+/, "", p)
+        gsub(/[ \\t]+$/, "", p)
+        if (p == "" || p == "...") continue
+        split(p, words, /[ \\t]+/)
+        tsv = tsv "\\t" words[1]
+        if (words[1] != "i64") all_i64 = 0
+    }
+    if (!all_i64) print tsv
+}
+""",
+    )
+
+    ctx.actions.run_shell(
+        command = "awk -f {awk} {inputs} > {output}".format(
+            awk = awk_file.path,
+            inputs = " ".join([f.path for f in ll_files]),
+            output = output.path,
+        ),
+        inputs = ll_files + [awk_file],
+        outputs = [output],
+        mnemonic = "VelaFuncTypes",
+        progress_message = "Extracting function types manifest",
+    )
+
+    return [DefaultInfo(files = depset([output]))]
+
+vela_func_types_manifest = rule(
+    implementation = _vela_func_types_manifest_impl,
+    attrs = {
+        "srcs": attr.label_list(
+            mandatory = True,
+            doc = ".ll file targets to extract function types from",
+        ),
+    },
+)

@@ -442,6 +442,7 @@ pub struct Emitter {
     // Per-function param type info: "fn_name$pN" → "type_kind"
     fn_param_keys: List<string>
     fn_param_vals: List<string>
+    pending_func_types: string
 
     pub fn new(emit_tests: bool, typed_abi: bool) Emitter {
         return Emitter{
@@ -469,6 +470,7 @@ pub struct Emitter {
             current_fn_ret_type: "i64",
             fn_param_keys: List<string>.new(),
             fn_param_vals: List<string>.new(),
+            pending_func_types: "",
         }
     }
 
@@ -718,6 +720,112 @@ pub struct Emitter {
         return self.current_fn_ret_type
     }
 
+    // Store func-types content for deferred loading (after collect_void_fns)
+    pub fn set_func_types_content(self: &mut Emitter, content: string) void {
+        self.pending_func_types = content
+    }
+
+    // Load cross-module function type info from a TSV file content.
+    // Format: fn_name<TAB>ret_llvm_type<TAB>p0_llvm_type<TAB>p1_llvm_type...
+    // Pre-populates fn_return_names/types and fn_param_keys/vals so that
+    // emit_typed_ident_call uses correct types for cross-module calls.
+    pub fn load_func_types(self: &mut Emitter, content: string) void {
+        var line_start: i64 = 0
+        var pos: i64 = 0
+        const clen = content.len()
+        while pos <= clen {
+            var is_nl = false
+            if pos < clen {
+                if content.byte_at(pos) == 10 {
+                    is_nl = true
+                }
+            }
+            const is_end = pos == clen
+            if is_nl or is_end {
+                if pos > line_start {
+                    const line = content.slice(line_start, pos)
+                    self.parse_func_type_line(line)
+                }
+                line_start = pos + 1
+            }
+            pos = pos + 1
+        }
+    }
+
+    fn parse_func_type_line(self: &mut Emitter, line: string) void {
+        const llen = line.len()
+        if llen == 0 { return }
+        // Split by tabs: fields[0]=fn_name, fields[1]=ret_type, fields[2..]=param_types
+        var fields = List<string>.new()
+        var field_start: i64 = 0
+        var i: i64 = 0
+        while i <= llen {
+            const is_end = i == llen
+            var is_tab = false
+            if not is_end {
+                if line.byte_at(i) == 9 {
+                    is_tab = true
+                }
+            }
+            if is_tab or is_end {
+                if i > field_start {
+                    fields.push(line.slice(field_start, i))
+                }
+                field_start = i + 1
+            }
+            i = i + 1
+        }
+        if fields.len() < 2 { return }
+        var fn_name = ""
+        var ret_llvm = ""
+        match __string_list_get(fields, 0) {
+            Option.Some(v) => { fn_name = v }
+            Option.None => { return }
+        }
+        match __string_list_get(fields, 1) {
+            Option.Some(v) => { ret_llvm = v }
+            Option.None => { return }
+        }
+        if fn_name.len() == 0 { return }
+        // Skip if already registered (current file's pre-pass has priority)
+        if self.get_fn_return_kind(fn_name).len() > 0 { return }
+        const ret_kind = self.llvm_to_kind(ret_llvm)
+        self.fn_return_names.push(fn_name)
+        self.fn_return_types.push(ret_kind)
+        if __local_string_eq(ret_kind, "void") {
+            self.void_fns.push(fn_name)
+        }
+        // Register param types
+        var pi: i64 = 2
+        while pi < fields.len() {
+            var pt = ""
+            match __string_list_get(fields, pi) {
+                Option.Some(v) => { pt = v }
+                Option.None => { pi = fields.len() }
+            }
+            if pt.len() > 0 {
+                const pk = self.llvm_to_kind(pt)
+                const param_idx = pi - 2
+                self.register_fn_param_type(fn_name, param_idx, pk)
+            }
+            pi = pi + 1
+        }
+    }
+
+    fn llvm_to_kind(self: &Emitter, llvm_type: string) string {
+        const _unused = self
+        if __local_string_eq(llvm_type, "void") { return "void" }
+        if __local_string_eq(llvm_type, "i1") { return "bool" }
+        if __local_string_eq(llvm_type, "i8") { return "i8" }
+        if __local_string_eq(llvm_type, "i16") { return "i16" }
+        if __local_string_eq(llvm_type, "i32") { return "i32" }
+        if __local_string_eq(llvm_type, "i64") { return "i64" }
+        if __local_string_eq(llvm_type, "float") { return "f32" }
+        if __local_string_eq(llvm_type, "double") { return "f64" }
+        if __local_string_eq(llvm_type, "ptr") { return "string" }
+        return "i64"
+    }
+
     pub fn register_field_type(self: &mut Emitter, struct_name: string, field_name: string, type_kind: string) void {
         const key = __vela_concat2(__vela_concat2(struct_name, "."), field_name)
         self.field_type_keys.push(key)
@@ -931,6 +1039,10 @@ pub struct Emitter {
 
     pub fn emit_file(self: &mut Emitter, module_name: string, decls: &List<Decl>) string {
         self.collect_void_fns(decls)
+        // Load cross-module func types AFTER collect_void_fns (which resets registries)
+        if self.pending_func_types.len() > 0 {
+            self.load_func_types(self.pending_func_types)
+        }
         if self.use_typed_abi {
             self.preregister_all_param_types(decls)
         }

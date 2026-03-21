@@ -11,16 +11,40 @@
 #   bazel build //bootstrap/stage2:velac2_self   # self-hosting verification
 #   bazel build //bootstrap/stage2:velac2_seed   # bridge compiler (from seed)
 
-load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_library", "vela_ll_binary")
+load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================
-# Bootstrap seed: compile frozen seed/ sources → velac2_seed
-# Uses velac1 on all platforms. LLC -mtriple override handles
-# the hardcoded macOS triple in velac1's .ll output, and
-# platform_linux.ll provides correct mmap flags on Linux.
+# Bootstrap seed: two-phase typed ABI build
+#
+# Phase 1: velac1 --typed-abi compiles seed/ → .ll files
+#   (typed definitions, but i64 cross-module calls)
+# Phase 2: extract function types → manifest.tsv
+# Phase 3: velac1 --typed-abi --func-types recompiles seed/ → .ll files
+#   (fully typed definitions AND cross-module calls)
+#
+# This eliminates i64 ABI type confusion that caused layout-
+# sensitivity crashes when syncing seed files.
 # ============================================================
 
+# Phase 1: compile seed with typed-abi only (cross-module calls still i64)
+vela_library(
+    name = "seed_ll_pass1",
+    srcs = glob(
+        ["seed/**/*.vl"],
+        exclude = ["seed/main.vl"],
+    ) + ["seed/main.vl"],
+    compiler = "//bootstrap/stage1:velac1",
+    compiler_flags = ["--typed-abi"],
+)
+
+# Phase 2: extract typed function signatures from pass1 .ll output
+vela_func_types_manifest(
+    name = "seed_func_types",
+    srcs = [":seed_ll_pass1"],
+)
+
+# Phase 3: recompile seed with typed-abi + cross-module func-types
 vela_library(
     name = "seed_ll",
     srcs = glob(
@@ -28,6 +52,8 @@ vela_library(
         exclude = ["seed/main.vl"],
     ) + ["seed/main.vl"],
     compiler = "//bootstrap/stage1:velac1",
+    compiler_flags = ["--typed-abi"],
+    func_types = ":seed_func_types",
 )
 
 vela_inject_declarations(
