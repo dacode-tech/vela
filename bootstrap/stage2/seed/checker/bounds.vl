@@ -242,8 +242,8 @@ impl Checker {
         // Skip hex (0x/0X) and binary (0b/0B) — return 0 wrapped in Some,
         // but we need a better approach: detect and parse properly
         if len >= 2 {
-            if s.byte_at(0) == 48 {
-                const second = s.byte_at(1)
+            if s[0] == 48 {
+                const second = s[1]
                 if second == 120 or second == 88 {
                     // Hex: 0x or 0X
                     return self.parse_hex_value(s, 2)
@@ -256,7 +256,7 @@ impl Checker {
         }
         var result: i64 = 0
         for i in 0..len {
-            const c = s.byte_at(i)
+            const c = s[i]
             if c == 95 {
                 // Skip underscores (1_000_000)
             } else {
@@ -273,7 +273,7 @@ impl Checker {
     fn parse_hex_value(self: &Checker, s: string, start: i64) i64 {
         var result: i64 = 0
         for i in start..s.len() {
-            const c = s.byte_at(i)
+            const c = s[i]
             if c == 95 {
                 // skip
             } else {
@@ -294,7 +294,7 @@ impl Checker {
     fn parse_binary_value(self: &Checker, s: string, start: i64) i64 {
         var result: i64 = 0
         for i in start..s.len() {
-            const c = s.byte_at(i)
+            const c = s[i]
             if c == 95 {
                 // skip
             } else {

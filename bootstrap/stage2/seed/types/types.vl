@@ -86,7 +86,7 @@ pub fn str_eq(a: string, b: string) bool {
         return false
     }
     for i in 0..a.len() {
-        if a.byte_at(i) != b.byte_at(i) {
+        if a[i] != b[i] {
             return false
         }
     }
@@ -97,7 +97,7 @@ pub fn starts_with(s: string, prefix: string) bool {
     if prefix.len() > s.len() { return false }
     var i: i64 = 0
     for i < prefix.len() {
-        if s.byte_at(i) != prefix.byte_at(i) { return false }
+        if s[i] != prefix[i] { return false }
         i = i + 1
     }
     return true

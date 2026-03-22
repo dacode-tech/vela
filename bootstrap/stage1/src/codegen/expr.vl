@@ -1031,10 +1031,16 @@ impl Emitter {
             }
 
             Expr.Index(idx) => {
-                const base = self.emit_expr(__indexexpr_x(idx))
+                const base_expr = __indexexpr_x(idx)
+                const base_type = self.infer_expr_value_kind(base_expr)
+                const base = self.emit_expr(base_expr)
                 const index_val = self.emit_expr(__indexexpr_index(idx))
                 const r = self.next_reg()
-                self.emit("  %r{r} = call i64 @List.__index(i64 {base}, i64 {index_val})")
+                if __expr_string_eq(base_type, "string") {
+                    self.emit("  %r{r} = call i64 @byte_at(i64 {base}, i64 {index_val})")
+                } else {
+                    self.emit("  %r{r} = call i64 @List.__index(i64 {base}, i64 {index_val})")
+                }
                 return "%r{r}"
             }
 
