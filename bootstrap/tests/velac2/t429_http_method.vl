@@ -1,0 +1,156 @@
+// T429 — State Machine: HTTP method parser
+// Tests enum dispatch, string byte processing, state transitions.
+// EXPECT: exit:0
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn str_eq(a: string, b: string) i64
+fn println(s: string) void
+
+enum HttpMethod {
+    Get
+    Post
+    Put
+    Delete
+    Head
+    Options
+    Patch
+    Unknown
+}
+
+fn method_name(m: HttpMethod) string {
+    match m {
+        HttpMethod.Get => { return "GET" }
+        HttpMethod.Post => { return "POST" }
+        HttpMethod.Put => { return "PUT" }
+        HttpMethod.Delete => { return "DELETE" }
+        HttpMethod.Head => { return "HEAD" }
+        HttpMethod.Options => { return "OPTIONS" }
+        HttpMethod.Patch => { return "PATCH" }
+        HttpMethod.Unknown => { return "UNKNOWN" }
+    }
+    return "UNKNOWN"
+}
+
+fn parse_method(s: string) HttpMethod {
+    const len = strlen(s)
+    if len == 0 { return HttpMethod.Unknown }
+
+    const first = byte_at(s, 0)
+
+    // G → GET
+    if first == 71 {
+        if len == 3 {
+            if byte_at(s, 1) == 69 {
+                if byte_at(s, 2) == 84 {
+                    return HttpMethod.Get
+                }
+            }
+        }
+        return HttpMethod.Unknown
+    }
+
+    // D → DELETE
+    if first == 68 {
+        if len == 6 {
+            if byte_at(s, 1) == 69 {
+                if byte_at(s, 2) == 76 {
+                    return HttpMethod.Delete
+                }
+            }
+        }
+        return HttpMethod.Unknown
+    }
+
+    // H → HEAD
+    if first == 72 {
+        if len == 4 {
+            if byte_at(s, 1) == 69 {
+                if byte_at(s, 2) == 65 {
+                    if byte_at(s, 3) == 68 {
+                        return HttpMethod.Head
+                    }
+                }
+            }
+        }
+        return HttpMethod.Unknown
+    }
+
+    // O → OPTIONS
+    if first == 79 {
+        if len == 7 {
+            return HttpMethod.Options
+        }
+        return HttpMethod.Unknown
+    }
+
+    // P → POST, PUT, PATCH
+    if first == 80 {
+        if len < 2 { return HttpMethod.Unknown }
+        const second = byte_at(s, 1)
+        if second == 79 {
+            if len == 4 { return HttpMethod.Post }
+            return HttpMethod.Unknown
+        }
+        if second == 85 {
+            if len == 3 { return HttpMethod.Put }
+            return HttpMethod.Unknown
+        }
+        if second == 65 {
+            if len == 5 { return HttpMethod.Patch }
+            return HttpMethod.Unknown
+        }
+        return HttpMethod.Unknown
+    }
+
+    return HttpMethod.Unknown
+}
+
+fn main() i32 {
+    // Test 1: GET
+    const m1 = parse_method("GET")
+    if str_eq(method_name(m1), "GET") == 0 { return 1 }
+
+    // Test 2: POST
+    const m2 = parse_method("POST")
+    if str_eq(method_name(m2), "POST") == 0 { return 2 }
+
+    // Test 3: PUT
+    const m3 = parse_method("PUT")
+    if str_eq(method_name(m3), "PUT") == 0 { return 3 }
+
+    // Test 4: DELETE
+    const m4 = parse_method("DELETE")
+    if str_eq(method_name(m4), "DELETE") == 0 { return 4 }
+
+    // Test 5: HEAD
+    const m5 = parse_method("HEAD")
+    if str_eq(method_name(m5), "HEAD") == 0 { return 5 }
+
+    // Test 6: OPTIONS
+    const m6 = parse_method("OPTIONS")
+    if str_eq(method_name(m6), "OPTIONS") == 0 { return 6 }
+
+    // Test 7: PATCH
+    const m7 = parse_method("PATCH")
+    if str_eq(method_name(m7), "PATCH") == 0 { return 7 }
+
+    // Test 8: empty string → Unknown
+    const m8 = parse_method("")
+    if str_eq(method_name(m8), "UNKNOWN") == 0 { return 8 }
+
+    // Test 9: invalid string → Unknown
+    const m9 = parse_method("INVALID")
+    if str_eq(method_name(m9), "UNKNOWN") == 0 { return 9 }
+
+    // Test 10: single char (too short for any valid method)
+    const m10 = parse_method("G")
+    if str_eq(method_name(m10), "UNKNOWN") == 0 { return 10 }
+
+    // Test 11: lowercase (case sensitive — should fail)
+    const m11 = parse_method("get")
+    if str_eq(method_name(m11), "UNKNOWN") == 0 { return 11 }
+
+    println("pass")
+    return 0
+}

@@ -1,0 +1,178 @@
+// T438 — Flat Binary Tree: struct nesting and sentinel patterns
+// Tests struct fields, -1 sentinels, tree traversal without pointers.
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+struct TreeNode {
+    value: i64
+    left: i64
+    right: i64
+}
+
+fn make_leaf(val: i64) TreeNode {
+    return TreeNode{ value: val, left: 0 - 1, right: 0 - 1 }
+}
+
+fn make_node(val: i64, l: i64, r: i64) TreeNode {
+    return TreeNode{ value: val, left: l, right: r }
+}
+
+fn is_leaf(node: TreeNode) bool {
+    if node.left != 0 - 1 { return false }
+    if node.right != 0 - 1 { return false }
+    return true
+}
+
+fn has_left(node: TreeNode) bool {
+    return node.left != 0 - 1
+}
+
+fn has_right(node: TreeNode) bool {
+    return node.right != 0 - 1
+}
+
+// Tree stored as flat array of 7 nodes (indices 0-6)
+// Manual lookup since we can't do dynamic arrays
+struct Tree7 {
+    n0: TreeNode
+    n1: TreeNode
+    n2: TreeNode
+    n3: TreeNode
+    n4: TreeNode
+    n5: TreeNode
+    n6: TreeNode
+}
+
+fn tree_get(t: Tree7, idx: i64) TreeNode {
+    if idx == 0 { return t.n0 }
+    if idx == 1 { return t.n1 }
+    if idx == 2 { return t.n2 }
+    if idx == 3 { return t.n3 }
+    if idx == 4 { return t.n4 }
+    if idx == 5 { return t.n5 }
+    return t.n6
+}
+
+fn tree_sum(t: Tree7, root: i64) i64 {
+    if root == 0 - 1 { return 0 }
+    const node = tree_get(t, root)
+    const left_sum = tree_sum(t, node.left)
+    const right_sum = tree_sum(t, node.right)
+    return node.value + left_sum + right_sum
+}
+
+fn tree_count(t: Tree7, root: i64) i64 {
+    if root == 0 - 1 { return 0 }
+    const node = tree_get(t, root)
+    return 1 + tree_count(t, node.left) + tree_count(t, node.right)
+}
+
+fn tree_leaf_count(t: Tree7, root: i64) i64 {
+    if root == 0 - 1 { return 0 }
+    const node = tree_get(t, root)
+    if is_leaf(node) { return 1 }
+    return tree_leaf_count(t, node.left) + tree_leaf_count(t, node.right)
+}
+
+fn tree_depth(t: Tree7, root: i64) i64 {
+    if root == 0 - 1 { return 0 }
+    const node = tree_get(t, root)
+    const ld = tree_depth(t, node.left)
+    const rd = tree_depth(t, node.right)
+    if ld > rd { return 1 + ld }
+    return 1 + rd
+}
+
+fn tree_find(t: Tree7, root: i64, target: i64) bool {
+    if root == 0 - 1 { return false }
+    const node = tree_get(t, root)
+    if node.value == target { return true }
+    if tree_find(t, node.left, target) { return true }
+    return tree_find(t, node.right, target)
+}
+
+fn main() i32 {
+    //        10 (idx 0)
+    //       /  \
+    //      5    15 (idx 1, 2)
+    //     / \
+    //    3   7 (idx 3, 4)
+    //   /
+    //  1 (idx 5)
+    const tree = Tree7{
+        n0: make_node(10, 1, 2),
+        n1: make_node(5, 3, 4),
+        n2: make_leaf(15),
+        n3: make_node(3, 5, 0 - 1),
+        n4: make_leaf(7),
+        n5: make_leaf(1),
+        n6: make_leaf(0)
+    }
+
+    // Test 1: root is not a leaf
+    if is_leaf(tree_get(tree, 0)) != false { return 1 }
+
+    // Test 2: node 15 is a leaf
+    if is_leaf(tree_get(tree, 2)) != true { return 2 }
+
+    // Test 3: node 7 is a leaf
+    if is_leaf(tree_get(tree, 4)) != true { return 3 }
+
+    // Test 4: node 1 is a leaf
+    if is_leaf(tree_get(tree, 5)) != true { return 4 }
+
+    // Test 5: node 3 has left child but no right
+    const n3 = tree_get(tree, 3)
+    if has_left(n3) != true { return 5 }
+    if has_right(n3) != false { return 6 }
+
+    // Test 6: sum of all values (10+5+15+3+7+1 = 41)
+    if tree_sum(tree, 0) != 41 { return 10 }
+
+    // Test 7: count all nodes
+    if tree_count(tree, 0) != 6 { return 20 }
+
+    // Test 8: leaf count (15, 7, 1 = 3 leaves)
+    if tree_leaf_count(tree, 0) != 3 { return 30 }
+
+    // Test 9: tree depth (10→5→3→1 = depth 4)
+    if tree_depth(tree, 0) != 4 { return 40 }
+
+    // Test 10: subtree depth (root at node 5: 5→3→1 = depth 3)
+    if tree_depth(tree, 1) != 3 { return 41 }
+
+    // Test 11: subtree depth (leaf = depth 1)
+    if tree_depth(tree, 2) != 1 { return 42 }
+
+    // Test 12: find existing values
+    if tree_find(tree, 0, 10) != true { return 50 }
+    if tree_find(tree, 0, 5) != true { return 51 }
+    if tree_find(tree, 0, 1) != true { return 52 }
+    if tree_find(tree, 0, 15) != true { return 53 }
+
+    // Test 13: find non-existing value
+    if tree_find(tree, 0, 99) != false { return 54 }
+    if tree_find(tree, 0, 0) != false { return 55 }
+
+    // Test 14: subtree sum (left subtree: 5+3+7+1 = 16)
+    if tree_sum(tree, 1) != 16 { return 60 }
+
+    // Test 15: subtree sum (right subtree: just 15)
+    if tree_sum(tree, 2) != 15 { return 61 }
+
+    // Test 16: single-node tree (node 6 is unused leaf with value 0)
+    const single = Tree7{
+        n0: make_leaf(42),
+        n1: make_leaf(0), n2: make_leaf(0), n3: make_leaf(0),
+        n4: make_leaf(0), n5: make_leaf(0), n6: make_leaf(0)
+    }
+    if tree_sum(single, 0) != 42 { return 70 }
+    if tree_count(single, 0) != 1 { return 71 }
+    if tree_leaf_count(single, 0) != 1 { return 72 }
+    if tree_depth(single, 0) != 1 { return 73 }
+    if is_leaf(tree_get(single, 0)) != true { return 74 }
+
+    println("pass")
+    return 0
+}

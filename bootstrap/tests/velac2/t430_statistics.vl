@@ -1,0 +1,102 @@
+// T430 — Data Processing: integer statistics computation
+// Tests loop accumulation, min/max tracking, struct construction.
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+struct Stats {
+    count: i64
+    sum: i64
+    min_val: i64
+    max_val: i64
+    positives: i64
+    negatives: i64
+    zeros: i64
+}
+
+fn compute_stats_8(a: i64, b: i64, c: i64, d: i64,
+    e: i64, f: i64, g: i64, h: i64) Stats {
+    var sum: i64 = 0
+    var min_v: i64 = a
+    var max_v: i64 = a
+    var pos: i64 = 0
+    var neg: i64 = 0
+    var zro: i64 = 0
+
+    // Process each value
+    var i: i64 = 0
+    for i in 0..8 {
+        var v: i64 = a
+        if i == 1 { v = b }
+        if i == 2 { v = c }
+        if i == 3 { v = d }
+        if i == 4 { v = e }
+        if i == 5 { v = f }
+        if i == 6 { v = g }
+        if i == 7 { v = h }
+
+        sum = sum + v
+        if v < min_v { min_v = v }
+        if v > max_v { max_v = v }
+        if v > 0 { pos = pos + 1 }
+        if v < 0 { neg = neg + 1 }
+        if v == 0 { zro = zro + 1 }
+    }
+
+    return Stats{
+        count: 8,
+        sum: sum,
+        min_val: min_v,
+        max_val: max_v,
+        positives: pos,
+        negatives: neg,
+        zeros: zro
+    }
+}
+
+fn main() i32 {
+    // Test 1: all positive
+    const s1 = compute_stats_8(1, 2, 3, 4, 5, 6, 7, 8)
+    if s1.sum != 36 { return 1 }
+    if s1.min_val != 1 { return 2 }
+    if s1.max_val != 8 { return 3 }
+    if s1.positives != 8 { return 4 }
+    if s1.negatives != 0 { return 5 }
+    if s1.zeros != 0 { return 6 }
+
+    // Test 2: mixed positive, negative, zero
+    const s2 = compute_stats_8(0 - 3, 0 - 1, 0, 1, 3, 5, 7, 9)
+    if s2.sum != 21 { return 10 }
+    if s2.min_val != 0 - 3 { return 11 }
+    if s2.max_val != 9 { return 12 }
+    if s2.positives != 5 { return 13 }
+    if s2.negatives != 2 { return 14 }
+    if s2.zeros != 1 { return 15 }
+
+    // Test 3: all same value
+    const s3 = compute_stats_8(5, 5, 5, 5, 5, 5, 5, 5)
+    if s3.sum != 40 { return 20 }
+    if s3.min_val != 5 { return 21 }
+    if s3.max_val != 5 { return 22 }
+    if s3.positives != 8 { return 23 }
+
+    // Test 4: all zeros
+    const s4 = compute_stats_8(0, 0, 0, 0, 0, 0, 0, 0)
+    if s4.sum != 0 { return 30 }
+    if s4.min_val != 0 { return 31 }
+    if s4.max_val != 0 { return 32 }
+    if s4.positives != 0 { return 33 }
+    if s4.negatives != 0 { return 34 }
+    if s4.zeros != 8 { return 35 }
+
+    // Test 5: all negative
+    const s5 = compute_stats_8(0 - 8, 0 - 7, 0 - 6, 0 - 5,
+        0 - 4, 0 - 3, 0 - 2, 0 - 1)
+    if s5.sum != 0 - 36 { return 40 }
+    if s5.min_val != 0 - 8 { return 41 }
+    if s5.max_val != 0 - 1 { return 42 }
+    if s5.negatives != 8 { return 43 }
+
+    println("pass")
+    return 0
+}

@@ -1,0 +1,123 @@
+// T435 — String Processing: CSV field counter
+// Tests byte-by-byte string processing, delimiter handling, edge cases.
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
+fn count_fields(line: string, delim: u64) i64 {
+    const len = strlen(line)
+    if len == 0 { return 0 }
+
+    var count: i64 = 1
+    var i: u64 = 0
+    for i in 0..len {
+        const ch = byte_at(line, i)
+        if ch == delim {
+            count = count + 1
+        }
+    }
+    return count
+}
+
+fn count_empty_fields(line: string, delim: u64) i64 {
+    const len = strlen(line)
+    if len == 0 { return 0 }
+
+    var empties: i64 = 0
+    var prev_was_delim: i64 = 1
+
+    var i: u64 = 0
+    for i in 0..len {
+        const ch = byte_at(line, i)
+        if ch == delim {
+            if prev_was_delim == 1 {
+                empties = empties + 1
+            }
+            prev_was_delim = 1
+        } else {
+            prev_was_delim = 0
+        }
+    }
+    // Trailing delimiter means trailing empty field
+    if prev_was_delim == 1 {
+        empties = empties + 1
+    }
+    return empties
+}
+
+fn first_field_len(line: string, delim: u64) i64 {
+    const len = strlen(line)
+    var i: u64 = 0
+    for i in 0..len {
+        if byte_at(line, i) == delim {
+            const result: i64 = i
+            return result
+        }
+    }
+    const total: i64 = len
+    return total
+}
+
+fn main() i32 {
+    const comma: u64 = 44
+    const pipe: u64 = 124
+
+    // Test 1: basic CSV
+    if count_fields("a,b,c", comma) != 3 { return 1 }
+
+    // Test 2: no delimiter → single field
+    if count_fields("hello", comma) != 1 { return 2 }
+
+    // Test 3: empty string → 0 fields
+    if count_fields("", comma) != 0 { return 3 }
+
+    // Test 4: just a delimiter → 2 (empty) fields
+    if count_fields(",", comma) != 2 { return 4 }
+
+    // Test 5: empty field in middle
+    if count_fields("a,,b", comma) != 3 { return 5 }
+
+    // Test 6: leading delimiter
+    if count_fields(",a,b", comma) != 3 { return 6 }
+
+    // Test 7: trailing delimiter
+    if count_fields("a,b,", comma) != 3 { return 7 }
+
+    // Test 8: all delimiters
+    if count_fields(",,,", comma) != 4 { return 8 }
+
+    // Test 9: single character, no delimiter
+    if count_fields("x", comma) != 1 { return 9 }
+
+    // Test 10: different delimiter (pipe)
+    if count_fields("a|b|c|d", pipe) != 4 { return 10 }
+
+    // Test 11: pipe in comma-delimited string is not a delimiter
+    if count_fields("a|b,c", comma) != 2 { return 11 }
+
+    // Test 12: count empty fields — middle empty
+    if count_empty_fields("a,,b", comma) != 1 { return 20 }
+
+    // Test 13: count empty fields — leading empty
+    if count_empty_fields(",a,b", comma) != 1 { return 21 }
+
+    // Test 14: count empty fields — trailing empty
+    if count_empty_fields("a,b,", comma) != 1 { return 22 }
+
+    // Test 15: count empty fields — all empty
+    if count_empty_fields(",,,", comma) != 4 { return 23 }
+
+    // Test 16: count empty fields — no empties
+    if count_empty_fields("a,b,c", comma) != 0 { return 24 }
+
+    // Test 17: first field length
+    if first_field_len("hello,world", comma) != 5 { return 30 }
+    if first_field_len("a,b", comma) != 1 { return 31 }
+    if first_field_len("xyz", comma) != 3 { return 32 }
+    if first_field_len(",abc", comma) != 0 { return 33 }
+
+    println("pass")
+    return 0
+}

@@ -1,0 +1,166 @@
+// T436 — Error Handling: Res chain validation
+// Tests enum Ok/Err propagation through function chains.
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+enum Res {
+    Ok(i64)
+    Err(i64)
+}
+
+fn is_ok(r: Res) bool {
+    match r {
+        Res.Ok(_v) => { return true }
+        Res.Err(_e) => { return false }
+    }
+    return false
+}
+
+fn unwrap_or(r: Res, default: i64) i64 {
+    match r {
+        Res.Ok(v) => { return v }
+        Res.Err(_e) => { return default }
+    }
+    return default
+}
+
+fn err_code(r: Res) i64 {
+    match r {
+        Res.Ok(_v) => { return 0 }
+        Res.Err(e) => { return e }
+    }
+    return 0
+}
+
+fn validate_positive(val: i64) Res {
+    if val <= 0 { return Res.Err(1) }
+    return Res.Ok(val)
+}
+
+fn validate_range(val: i64, min: i64, max: i64) Res {
+    if val < min { return Res.Err(2) }
+    if val > max { return Res.Err(3) }
+    return Res.Ok(val)
+}
+
+fn validate_even(val: i64) Res {
+    const rem = val - (val / 2) * 2
+    if rem != 0 { return Res.Err(4) }
+    return Res.Ok(val)
+}
+
+fn validate_and_double(val: i64) Res {
+    // Chain: must be positive, in range 1..100, then double
+    const r1 = validate_positive(val)
+    match r1 {
+        Res.Err(e) => { return Res.Err(e) }
+        Res.Ok(v1) => {
+            const r2 = validate_range(v1, 1, 100)
+            match r2 {
+                Res.Err(e2) => { return Res.Err(e2) }
+                Res.Ok(v2) => {
+                    return Res.Ok(v2 * 2)
+                }
+            }
+        }
+    }
+    return Res.Err(99)
+}
+
+fn validate_positive_even_ranged(val: i64) Res {
+    // Chain: positive → even → range 2..50
+    const r1 = validate_positive(val)
+    match r1 {
+        Res.Err(e) => { return Res.Err(e) }
+        Res.Ok(v1) => {
+            const r2 = validate_even(v1)
+            match r2 {
+                Res.Err(e2) => { return Res.Err(e2) }
+                Res.Ok(v2) => {
+                    return validate_range(v2, 2, 50)
+                }
+            }
+        }
+    }
+    return Res.Err(99)
+}
+
+fn main() i32 {
+    // Test 1: simple Ok
+    const r1 = validate_positive(42)
+    if is_ok(r1) != true { return 1 }
+    if unwrap_or(r1, 0) != 42 { return 2 }
+
+    // Test 2: simple Err
+    const r2 = validate_positive(0 - 5)
+    if is_ok(r2) != false { return 3 }
+    if err_code(r2) != 1 { return 4 }
+
+    // Test 3: zero is not positive
+    const r3 = validate_positive(0)
+    if is_ok(r3) != false { return 5 }
+
+    // Test 4: range — in bounds
+    const r4 = validate_range(50, 1, 100)
+    if unwrap_or(r4, 0) != 50 { return 10 }
+
+    // Test 5: range — below min
+    const r5 = validate_range(0, 1, 100)
+    if err_code(r5) != 2 { return 11 }
+
+    // Test 6: range — above max
+    const r6 = validate_range(200, 1, 100)
+    if err_code(r6) != 3 { return 12 }
+
+    // Test 7: range — boundary values OK
+    const r7 = validate_range(1, 1, 100)
+    if is_ok(r7) != true { return 13 }
+    const r8 = validate_range(100, 1, 100)
+    if is_ok(r8) != true { return 14 }
+
+    // Test 8: chained — valid input
+    const r9 = validate_and_double(50)
+    if unwrap_or(r9, 0) != 100 { return 20 }
+
+    // Test 9: chained — negative fails at step 1
+    const r10 = validate_and_double(0 - 5)
+    if err_code(r10) != 1 { return 21 }
+
+    // Test 10: chained — too large fails at step 2
+    const r11 = validate_and_double(200)
+    if err_code(r11) != 3 { return 22 }
+
+    // Test 11: chained — zero fails at step 1 (not positive)
+    const r12 = validate_and_double(0)
+    if err_code(r12) != 1 { return 23 }
+
+    // Test 12: even validation
+    const r13 = validate_even(4)
+    if is_ok(r13) != true { return 30 }
+    const r14 = validate_even(7)
+    if err_code(r14) != 4 { return 31 }
+
+    // Test 13: triple chain — positive + even + ranged
+    const r15 = validate_positive_even_ranged(20)
+    if unwrap_or(r15, 0) != 20 { return 40 }
+
+    // Test 14: triple chain — odd fails
+    const r16 = validate_positive_even_ranged(21)
+    if err_code(r16) != 4 { return 41 }
+
+    // Test 15: triple chain — negative fails first
+    const r17 = validate_positive_even_ranged(0 - 10)
+    if err_code(r17) != 1 { return 42 }
+
+    // Test 16: triple chain — out of range
+    const r18 = validate_positive_even_ranged(60)
+    if err_code(r18) != 3 { return 43 }
+
+    // Test 17: unwrap_or with default on error
+    if unwrap_or(Res.Err(99), 42) != 42 { return 50 }
+    if unwrap_or(Res.Ok(7), 42) != 7 { return 51 }
+
+    println("pass")
+    return 0
+}

@@ -1,0 +1,118 @@
+// T434 — Bit Manipulation: permission flags
+// Tests flag set/clear/check patterns, bitwise simulation.
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+enum Perm {
+    Read
+    Write
+    Execute
+    Admin
+}
+
+fn perm_bit(p: Perm) i64 {
+    match p {
+        Perm.Read => { return 1 }
+        Perm.Write => { return 2 }
+        Perm.Execute => { return 4 }
+        Perm.Admin => { return 8 }
+    }
+    return 0
+}
+
+fn perm_name(p: Perm) string {
+    match p {
+        Perm.Read => { return "read" }
+        Perm.Write => { return "write" }
+        Perm.Execute => { return "execute" }
+        Perm.Admin => { return "admin" }
+    }
+    return "unknown"
+}
+
+fn has_flag(flags: i64, p: Perm) bool {
+    const bit = perm_bit(p)
+    // Manual AND: if flags contains bit, (flags / bit) is odd
+    const div = flags / bit
+    const remainder = div - (div / 2) * 2
+    return remainder == 1
+}
+
+fn set_flag(flags: i64, p: Perm) i64 {
+    if has_flag(flags, p) { return flags }
+    return flags + perm_bit(p)
+}
+
+fn clear_flag(flags: i64, p: Perm) i64 {
+    if has_flag(flags, p) { return flags - perm_bit(p) }
+    return flags
+}
+
+fn count_flags(flags: i64) i64 {
+    var count: i64 = 0
+    if has_flag(flags, Perm.Read) { count = count + 1 }
+    if has_flag(flags, Perm.Write) { count = count + 1 }
+    if has_flag(flags, Perm.Execute) { count = count + 1 }
+    if has_flag(flags, Perm.Admin) { count = count + 1 }
+    return count
+}
+
+fn main() i32 {
+    // Test 1: empty flags
+    var flags: i64 = 0
+    if count_flags(flags) != 0 { return 1 }
+    if has_flag(flags, Perm.Read) != false { return 2 }
+
+    // Test 2: set Read
+    flags = set_flag(flags, Perm.Read)
+    if flags != 1 { return 10 }
+    if has_flag(flags, Perm.Read) != true { return 11 }
+    if has_flag(flags, Perm.Write) != false { return 12 }
+
+    // Test 3: set Write
+    flags = set_flag(flags, Perm.Write)
+    if flags != 3 { return 20 }
+    if count_flags(flags) != 2 { return 21 }
+
+    // Test 4: double-set is idempotent
+    flags = set_flag(flags, Perm.Read)
+    if flags != 3 { return 30 }
+
+    // Test 5: set Execute
+    flags = set_flag(flags, Perm.Execute)
+    if flags != 7 { return 40 }
+    if count_flags(flags) != 3 { return 41 }
+
+    // Test 6: clear Write
+    flags = clear_flag(flags, Perm.Write)
+    if flags != 5 { return 50 }
+    if has_flag(flags, Perm.Write) != false { return 51 }
+    if has_flag(flags, Perm.Read) != true { return 52 }
+    if has_flag(flags, Perm.Execute) != true { return 53 }
+
+    // Test 7: clear non-set flag is no-op
+    flags = clear_flag(flags, Perm.Admin)
+    if flags != 5 { return 60 }
+
+    // Test 8: set Admin (flags = 5 + 8 = 13)
+    flags = set_flag(flags, Perm.Admin)
+    if flags != 13 { return 70 }
+    if count_flags(flags) != 3 { return 71 }
+
+    // Test 9: all flags set
+    flags = set_flag(flags, Perm.Write)
+    if flags != 15 { return 80 }
+    if count_flags(flags) != 4 { return 81 }
+
+    // Test 10: clear all
+    flags = clear_flag(flags, Perm.Read)
+    flags = clear_flag(flags, Perm.Write)
+    flags = clear_flag(flags, Perm.Execute)
+    flags = clear_flag(flags, Perm.Admin)
+    if flags != 0 { return 90 }
+    if count_flags(flags) != 0 { return 91 }
+
+    println("pass")
+    return 0
+}

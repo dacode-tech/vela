@@ -1,0 +1,151 @@
+// T431 — Builder Pattern: config construction and validation
+// Tests struct mutation, default values, validation logic.
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+struct Config {
+    port: i64
+    max_conn: i64
+    timeout_ms: i64
+    debug: bool
+    tls: bool
+}
+
+fn default_config() Config {
+    return Config{
+        port: 8080,
+        max_conn: 100,
+        timeout_ms: 30000,
+        debug: false,
+        tls: false
+    }
+}
+
+fn with_port(c: Config, port: i64) Config {
+    return Config{
+        port: port,
+        max_conn: c.max_conn,
+        timeout_ms: c.timeout_ms,
+        debug: c.debug,
+        tls: c.tls
+    }
+}
+
+fn with_max_conn(c: Config, n: i64) Config {
+    return Config{
+        port: c.port,
+        max_conn: n,
+        timeout_ms: c.timeout_ms,
+        debug: c.debug,
+        tls: c.tls
+    }
+}
+
+fn with_timeout(c: Config, ms: i64) Config {
+    return Config{
+        port: c.port,
+        max_conn: c.max_conn,
+        timeout_ms: ms,
+        debug: c.debug,
+        tls: c.tls
+    }
+}
+
+fn with_debug(c: Config) Config {
+    return Config{
+        port: c.port,
+        max_conn: c.max_conn,
+        timeout_ms: c.timeout_ms,
+        debug: true,
+        tls: c.tls
+    }
+}
+
+fn with_tls(c: Config) Config {
+    // Auto-set port to 443 if still default
+    var new_port = c.port
+    if c.port == 8080 {
+        new_port = 443
+    }
+    return Config{
+        port: new_port,
+        max_conn: c.max_conn,
+        timeout_ms: c.timeout_ms,
+        debug: c.debug,
+        tls: true
+    }
+}
+
+// validate returns 0 for valid, error code otherwise
+fn validate(c: Config) i64 {
+    if c.port < 1 { return 1 }
+    if c.port > 65535 { return 2 }
+    if c.max_conn < 1 { return 3 }
+    if c.timeout_ms < 0 { return 4 }
+    return 0
+}
+
+fn main() i32 {
+    // Test 1: default config has expected values
+    const c1 = default_config()
+    if c1.port != 8080 { return 1 }
+    if c1.max_conn != 100 { return 2 }
+    if c1.timeout_ms != 30000 { return 3 }
+    if c1.debug != false { return 4 }
+    if c1.tls != false { return 5 }
+
+    // Test 2: builder chain — port + debug
+    const c2 = with_debug(with_port(default_config(), 3000))
+    if c2.port != 3000 { return 10 }
+    if c2.debug != true { return 11 }
+    if c2.tls != false { return 12 }
+
+    // Test 3: TLS auto-port from default (8080 → 443)
+    const c3 = with_tls(default_config())
+    if c3.port != 443 { return 20 }
+    if c3.tls != true { return 21 }
+
+    // Test 4: TLS does NOT auto-port when already changed
+    const c4 = with_tls(with_port(default_config(), 3000))
+    if c4.port != 3000 { return 30 }
+    if c4.tls != true { return 31 }
+
+    // Test 5: full chain — port + max_conn + timeout + debug + tls
+    const c5 = with_tls(with_debug(with_timeout(
+        with_max_conn(with_port(default_config(), 9090), 200),
+        5000)))
+    if c5.port != 9090 { return 40 }
+    if c5.max_conn != 200 { return 41 }
+    if c5.timeout_ms != 5000 { return 42 }
+    if c5.debug != true { return 43 }
+    if c5.tls != true { return 44 }
+
+    // Test 6: validation — valid config
+    if validate(c5) != 0 { return 50 }
+
+    // Test 7: validation — port too low
+    const c6 = with_port(default_config(), 0)
+    if validate(c6) != 1 { return 51 }
+
+    // Test 8: validation — port too high
+    const c7 = with_port(default_config(), 70000)
+    if validate(c7) != 2 { return 52 }
+
+    // Test 9: validation — max_conn too low
+    const c8 = with_max_conn(default_config(), 0)
+    if validate(c8) != 3 { return 53 }
+
+    // Test 10: validation — negative timeout
+    const c9 = with_timeout(default_config(), 0 - 1)
+    if validate(c9) != 4 { return 54 }
+
+    // Test 11: validation — boundary values (port=1, port=65535 OK)
+    const c10 = with_port(default_config(), 1)
+    if validate(c10) != 0 { return 60 }
+    const c11 = with_port(default_config(), 65535)
+    if validate(c11) != 0 { return 61 }
+
+    println("pass")
+    return 0
+}

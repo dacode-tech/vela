@@ -1,0 +1,147 @@
+// T437 — Lookup Table: region code mapping
+// Tests large enum dispatch, string-to-enum, multiple property lookups.
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+enum Region {
+    NorthAmerica
+    SouthAmerica
+    Europe
+    Asia
+    Africa
+    Oceania
+    Antarctica
+    Unknown
+}
+
+fn region_from_code(code: string) Region {
+    if str_eq(code, "US") == 1 { return Region.NorthAmerica }
+    if str_eq(code, "CA") == 1 { return Region.NorthAmerica }
+    if str_eq(code, "MX") == 1 { return Region.NorthAmerica }
+    if str_eq(code, "BR") == 1 { return Region.SouthAmerica }
+    if str_eq(code, "AR") == 1 { return Region.SouthAmerica }
+    if str_eq(code, "CL") == 1 { return Region.SouthAmerica }
+    if str_eq(code, "GB") == 1 { return Region.Europe }
+    if str_eq(code, "DE") == 1 { return Region.Europe }
+    if str_eq(code, "FR") == 1 { return Region.Europe }
+    if str_eq(code, "JP") == 1 { return Region.Asia }
+    if str_eq(code, "CN") == 1 { return Region.Asia }
+    if str_eq(code, "IN") == 1 { return Region.Asia }
+    if str_eq(code, "KR") == 1 { return Region.Asia }
+    if str_eq(code, "ZA") == 1 { return Region.Africa }
+    if str_eq(code, "NG") == 1 { return Region.Africa }
+    if str_eq(code, "AU") == 1 { return Region.Oceania }
+    if str_eq(code, "NZ") == 1 { return Region.Oceania }
+    if str_eq(code, "AQ") == 1 { return Region.Antarctica }
+    return Region.Unknown
+}
+
+fn region_name(r: Region) string {
+    match r {
+        Region.NorthAmerica => { return "North America" }
+        Region.SouthAmerica => { return "South America" }
+        Region.Europe => { return "Europe" }
+        Region.Asia => { return "Asia" }
+        Region.Africa => { return "Africa" }
+        Region.Oceania => { return "Oceania" }
+        Region.Antarctica => { return "Antarctica" }
+        Region.Unknown => { return "Unknown" }
+    }
+    return "Unknown"
+}
+
+fn region_utc_offset(r: Region) i64 {
+    match r {
+        Region.NorthAmerica => { return 0 - 5 }
+        Region.SouthAmerica => { return 0 - 3 }
+        Region.Europe => { return 1 }
+        Region.Asia => { return 8 }
+        Region.Africa => { return 2 }
+        Region.Oceania => { return 10 }
+        Region.Antarctica => { return 0 }
+        Region.Unknown => { return 0 }
+    }
+    return 0
+}
+
+fn region_population_millions(r: Region) i64 {
+    match r {
+        Region.NorthAmerica => { return 579 }
+        Region.SouthAmerica => { return 430 }
+        Region.Europe => { return 750 }
+        Region.Asia => { return 4700 }
+        Region.Africa => { return 1400 }
+        Region.Oceania => { return 45 }
+        Region.Antarctica => { return 0 }
+        Region.Unknown => { return 0 }
+    }
+    return 0
+}
+
+fn main() i32 {
+    // Test 1: North America codes
+    const r1 = region_from_code("US")
+    if str_eq(region_name(r1), "North America") == 0 { return 1 }
+    const r2 = region_from_code("CA")
+    if str_eq(region_name(r2), "North America") == 0 { return 2 }
+    const r3 = region_from_code("MX")
+    if str_eq(region_name(r3), "North America") == 0 { return 3 }
+
+    // Test 2: South America
+    const r4 = region_from_code("BR")
+    if str_eq(region_name(r4), "South America") == 0 { return 10 }
+
+    // Test 3: Europe
+    const r5 = region_from_code("DE")
+    if str_eq(region_name(r5), "Europe") == 0 { return 20 }
+
+    // Test 4: Asia — multiple codes same region
+    const r6 = region_from_code("JP")
+    const r7 = region_from_code("CN")
+    const r8 = region_from_code("KR")
+    if str_eq(region_name(r6), "Asia") == 0 { return 30 }
+    if str_eq(region_name(r7), "Asia") == 0 { return 31 }
+    if str_eq(region_name(r8), "Asia") == 0 { return 32 }
+
+    // Test 5: Africa
+    const r9 = region_from_code("ZA")
+    if str_eq(region_name(r9), "Africa") == 0 { return 40 }
+
+    // Test 6: Oceania
+    const r10 = region_from_code("AU")
+    if str_eq(region_name(r10), "Oceania") == 0 { return 50 }
+
+    // Test 7: Antarctica
+    const r11 = region_from_code("AQ")
+    if str_eq(region_name(r11), "Antarctica") == 0 { return 60 }
+
+    // Test 8: Unknown code
+    const r12 = region_from_code("XX")
+    if str_eq(region_name(r12), "Unknown") == 0 { return 70 }
+
+    // Test 9: empty code → Unknown
+    const r13 = region_from_code("")
+    if str_eq(region_name(r13), "Unknown") == 0 { return 71 }
+
+    // Test 10: UTC offsets
+    if region_utc_offset(region_from_code("US")) != 0 - 5 { return 80 }
+    if region_utc_offset(region_from_code("GB")) != 1 { return 81 }
+    if region_utc_offset(region_from_code("JP")) != 8 { return 82 }
+    if region_utc_offset(region_from_code("AU")) != 10 { return 83 }
+
+    // Test 11: population data
+    if region_population_millions(region_from_code("CN")) != 4700 { return 90 }
+    if region_population_millions(region_from_code("AQ")) != 0 { return 91 }
+    if region_population_millions(region_from_code("XX")) != 0 { return 92 }
+
+    // Test 12: multiple properties on same region
+    const europe = region_from_code("FR")
+    if str_eq(region_name(europe), "Europe") == 0 { return 100 }
+    if region_utc_offset(europe) != 1 { return 101 }
+    if region_population_millions(europe) != 750 { return 102 }
+
+    println("pass")
+    return 0
+}

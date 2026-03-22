@@ -1,0 +1,144 @@
+// T433 — Ring Buffer: fixed-size circular queue
+// Tests modular arithmetic, wrap-around, capacity tracking.
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+struct RingBuf {
+    head: i64
+    tail: i64
+    count: i64
+    cap: i64
+    d0: i64
+    d1: i64
+    d2: i64
+    d3: i64
+}
+
+fn ring_new() RingBuf {
+    return RingBuf{
+        head: 0, tail: 0, count: 0, cap: 4,
+        d0: 0, d1: 0, d2: 0, d3: 0
+    }
+}
+
+fn ring_get(r: RingBuf, idx: i64) i64 {
+    if idx == 0 { return r.d0 }
+    if idx == 1 { return r.d1 }
+    if idx == 2 { return r.d2 }
+    return r.d3
+}
+
+fn ring_set(r: RingBuf, idx: i64, val: i64) RingBuf {
+    var n0 = r.d0
+    var n1 = r.d1
+    var n2 = r.d2
+    var n3 = r.d3
+    if idx == 0 { n0 = val }
+    if idx == 1 { n1 = val }
+    if idx == 2 { n2 = val }
+    if idx == 3 { n3 = val }
+    return RingBuf{
+        head: r.head, tail: r.tail, count: r.count, cap: r.cap,
+        d0: n0, d1: n1, d2: n2, d3: n3
+    }
+}
+
+fn ring_push(r: RingBuf, val: i64) RingBuf {
+    if r.count == r.cap { return r }
+    var updated = ring_set(r, r.tail, val)
+    var new_tail = r.tail + 1
+    if new_tail == r.cap { new_tail = 0 }
+    return RingBuf{
+        head: updated.head, tail: new_tail,
+        count: updated.count + 1, cap: updated.cap,
+        d0: updated.d0, d1: updated.d1, d2: updated.d2, d3: updated.d3
+    }
+}
+
+fn ring_pop_val(r: RingBuf) i64 {
+    if r.count == 0 { return 0 - 1 }
+    return ring_get(r, r.head)
+}
+
+fn ring_pop(r: RingBuf) RingBuf {
+    if r.count == 0 { return r }
+    var new_head = r.head + 1
+    if new_head == r.cap { new_head = 0 }
+    return RingBuf{
+        head: new_head, tail: r.tail,
+        count: r.count - 1, cap: r.cap,
+        d0: r.d0, d1: r.d1, d2: r.d2, d3: r.d3
+    }
+}
+
+fn ring_is_empty(r: RingBuf) bool {
+    return r.count == 0
+}
+
+fn ring_is_full(r: RingBuf) bool {
+    return r.count == r.cap
+}
+
+fn main() i32 {
+    // Test 1: empty ring
+    var r = ring_new()
+    if ring_is_empty(r) != true { return 1 }
+    if ring_is_full(r) != false { return 2 }
+    if r.count != 0 { return 3 }
+
+    // Test 2: push one element
+    r = ring_push(r, 10)
+    if r.count != 1 { return 10 }
+    if ring_is_empty(r) != false { return 11 }
+    if ring_pop_val(r) != 10 { return 12 }
+
+    // Test 3: push to full (4 elements)
+    r = ring_push(r, 20)
+    r = ring_push(r, 30)
+    r = ring_push(r, 40)
+    if r.count != 4 { return 20 }
+    if ring_is_full(r) != true { return 21 }
+
+    // Test 4: pop returns FIFO order
+    if ring_pop_val(r) != 10 { return 30 }
+    r = ring_pop(r)
+    if ring_pop_val(r) != 20 { return 31 }
+    r = ring_pop(r)
+    if r.count != 2 { return 32 }
+
+    // Test 5: push after pop (wrap-around)
+    r = ring_push(r, 50)
+    r = ring_push(r, 60)
+    if r.count != 4 { return 40 }
+    if ring_is_full(r) != true { return 41 }
+
+    // Test 6: pop all, verify FIFO order after wrap
+    if ring_pop_val(r) != 30 { return 50 }
+    r = ring_pop(r)
+    if ring_pop_val(r) != 40 { return 51 }
+    r = ring_pop(r)
+    if ring_pop_val(r) != 50 { return 52 }
+    r = ring_pop(r)
+    if ring_pop_val(r) != 60 { return 53 }
+    r = ring_pop(r)
+
+    // Test 7: now empty again
+    if ring_is_empty(r) != true { return 60 }
+    if r.count != 0 { return 61 }
+
+    // Test 8: pop from empty returns sentinel
+    if ring_pop_val(r) != 0 - 1 { return 70 }
+
+    // Test 9: push when full is no-op
+    r = ring_push(r, 1)
+    r = ring_push(r, 2)
+    r = ring_push(r, 3)
+    r = ring_push(r, 4)
+    r = ring_push(r, 5)
+    if r.count != 4 { return 80 }
+    if ring_pop_val(r) != 1 { return 81 }
+
+    println("pass")
+    return 0
+}

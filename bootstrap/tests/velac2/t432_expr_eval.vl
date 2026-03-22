@@ -1,0 +1,118 @@
+// T432 — Expression Evaluator: enum dispatch with payloads
+// Tests enum payloads, nested calls, division-by-zero handling.
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+enum Op {
+    Add
+    Sub
+    Mul
+    Div
+    Mod
+    Neg
+}
+
+fn eval_binop(op: Op, left: i64, right: i64) i64 {
+    match op {
+        Op.Add => { return left + right }
+        Op.Sub => { return left - right }
+        Op.Mul => { return left * right }
+        Op.Div => {
+            if right == 0 { return 0 - 9999 }
+            return left / right
+        }
+        Op.Mod => {
+            if right == 0 { return 0 - 9999 }
+            return left - (left / right) * right
+        }
+        Op.Neg => { return 0 - left }
+    }
+    return 0 - 9999
+}
+
+fn op_name(op: Op) string {
+    match op {
+        Op.Add => { return "+" }
+        Op.Sub => { return "-" }
+        Op.Mul => { return "*" }
+        Op.Div => { return "/" }
+        Op.Mod => { return "%" }
+        Op.Neg => { return "neg" }
+    }
+    return "?"
+}
+
+fn is_commutative(op: Op) bool {
+    match op {
+        Op.Add => { return true }
+        Op.Mul => { return true }
+        Op.Sub => { return false }
+        Op.Div => { return false }
+        Op.Mod => { return false }
+        Op.Neg => { return false }
+    }
+    return false
+}
+
+fn main() i32 {
+    // Test 1-4: basic operations
+    if eval_binop(Op.Add, 10, 20) != 30 { return 1 }
+    if eval_binop(Op.Sub, 50, 30) != 20 { return 2 }
+    if eval_binop(Op.Mul, 7, 6) != 42 { return 3 }
+    if eval_binop(Op.Div, 100, 5) != 20 { return 4 }
+
+    // Test 5: division by zero → sentinel
+    if eval_binop(Op.Div, 42, 0) != 0 - 9999 { return 5 }
+
+    // Test 6: modulo
+    if eval_binop(Op.Mod, 17, 5) != 2 { return 6 }
+
+    // Test 7: modulo by zero → sentinel
+    if eval_binop(Op.Mod, 10, 0) != 0 - 9999 { return 7 }
+
+    // Test 8: negation (ignores right operand)
+    if eval_binop(Op.Neg, 42, 0) != 0 - 42 { return 8 }
+
+    // Test 9: nested evaluation — (3*4) + (10-5) = 12 + 5 = 17
+    const inner1 = eval_binop(Op.Mul, 3, 4)
+    const inner2 = eval_binop(Op.Sub, 10, 5)
+    const result = eval_binop(Op.Add, inner1, inner2)
+    if result != 17 { return 9 }
+
+    // Test 10: deep nesting — ((2+3) * (8-4)) / 2 = (5*4)/2 = 10
+    const a = eval_binop(Op.Add, 2, 3)
+    const b = eval_binop(Op.Sub, 8, 4)
+    const c = eval_binop(Op.Mul, a, b)
+    const d = eval_binop(Op.Div, c, 2)
+    if d != 10 { return 10 }
+
+    // Test 11: negative results
+    if eval_binop(Op.Sub, 5, 10) != 0 - 5 { return 11 }
+
+    // Test 12: multiply by zero
+    if eval_binop(Op.Mul, 999, 0) != 0 { return 12 }
+
+    // Test 13: divide negative by positive
+    if eval_binop(Op.Div, 0 - 20, 4) != 0 - 5 { return 13 }
+
+    // Test 14: op names
+    if str_eq(op_name(Op.Add), "+") == 0 { return 14 }
+    if str_eq(op_name(Op.Div), "/") == 0 { return 15 }
+    if str_eq(op_name(Op.Neg), "neg") == 0 { return 16 }
+
+    // Test 15: commutativity
+    if is_commutative(Op.Add) != true { return 17 }
+    if is_commutative(Op.Mul) != true { return 18 }
+    if is_commutative(Op.Sub) != false { return 19 }
+    if is_commutative(Op.Div) != false { return 20 }
+
+    // Test 16: commutative operations give same result both ways
+    const fwd = eval_binop(Op.Add, 7, 13)
+    const rev = eval_binop(Op.Add, 13, 7)
+    if fwd != rev { return 21 }
+
+    println("pass")
+    return 0
+}
