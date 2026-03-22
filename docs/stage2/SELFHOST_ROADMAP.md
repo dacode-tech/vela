@@ -1,24 +1,26 @@
 # Stage2 Self-Host Completion Roadmap
 
 > Created: 2026-03-18
-> Last updated: 2025-07-18
-> Base tag: stage2-s224 + W-series fixes (20dbe31)
+> Last updated: 2026-03-22
+> Base tag: stage2-d4-mir-fix (96dfb31)
 
 ## Current State
 
 | Metric | Value |
 |--------|-------|
-| Source files | 151 .vl, 9 .ll runtime |
-| Source LOC | ~39K (.vl only) |
-| Test files | 114 (velac2/) |
-| Test count | 117 velac2_all pass |
+| Source files | 153 .vl, 9 .ll runtime |
+| Source LOC | ~67K (.vl only) |
+| Test files | 118 (velac2/) |
+| Test count | 215 all pass (macOS), 213 Docker (2 pre-existing) |
 | Pitfalls total | 43 (P-LIVE-001–043) |
-| Pitfalls resolved | 27 |
-| Pitfalls validated | 4 |
-| Pitfalls open | 12 (incl. P-LIVE-041 flaky, P-LIVE-042/043 new) |
-| P-LINUX issues | 3 (002 critical, 001/003 resolved) |
+| Pitfalls resolved | 29 |
+| Pitfalls open | 2 (P-LIVE-040 partial, P-LIVE-041 flaky) |
+| P-LINUX issues | 1 open (P-LINUX-002 MIR-only, compilation works) |
 | Self-host | ✅ velac2 compiles itself (typed ABI default) |
-| Triple build | ✅ 151/151 .ll identical (16d636d) |
+| Triple build | ✅ 153/153 .ll identical |
+| HIR validation | ✅ 153/153 files pass `--hir` |
+| MIR analysis | ✅ 153/153 files pass `--mir` (macOS) |
+| MIR analysis | ❌ 0/153 on Linux ARM64 (P-LINUX-002) |
 
 ### Bootstrap Chain
 
@@ -95,12 +97,13 @@ Must be done sequentially (each depends on the previous).
 - [x] Wire builder.vl → cfg_analyze_full → mir_run_passes_with_data
 - [x] Verify passes run without crashing on velac2 source files
 - [x] Add integration tests (t423, t424)
-- [ ] Wire borrow analysis (future: needs typed ABI struct iteration)
-- [ ] Wire escape analysis (future: needs typed ABI struct iteration)
-- [ ] Wire lifetime analysis (future: needs typed ABI struct iteration)
+- [ ] Wire borrow analysis (UNBLOCKED by D4 MIR fix — macOS ready)
+- [ ] Wire escape analysis (UNBLOCKED by D4 MIR fix — macOS ready)
+- [ ] Wire lifetime analysis (UNBLOCKED — depends on borrow)
 - **Commits**: ec77bcf (stub wiring), 83e84d9 (liveness + DCE)
-- **Note**: Borrow/escape/lifetime deferred to future milestone (need full struct iteration)
-- **Blocks**: B.3a, B.3b, B.3c (partially unblocked — liveness + DCE active)
+- **Note**: D4 MIR fix (95b1ec1) resolved the crash blocker. Analysis passes
+  can now run on all 153 source files (macOS). Linux ARM64 blocked by P-LINUX-002.
+- **Blocks**: B.3a, B.3b, B.3c (UNBLOCKED on macOS)
 
 ### B.4: Self-Host with HIR+MIR Enabled ✅
 - [x] Fix cross-module for-loop struct field access in HIR lowerer
@@ -123,7 +126,6 @@ Must be done sequentially (each depends on the previous).
 - **P-LIVE-040**: PARTIALLY RESOLVED — `--mir` now works on all 153 source files (macOS).
   Docker Linux ARM64: 0/153 (P-LINUX-002 ashr sign-extension, separate issue).
   Multi-flag crash (`--hir --mir`) still present — use `--mir` alone (auto-enables HIR).
-  (test files prove this), but i64 ABI crash in `mir_build_and_cfg` on complex files.
 
 ### T.7: Production `vela` Binary ✅
 - [x] Create `//bootstrap/stage2:vela` Bazel target (genrule copying velac2_self)
@@ -210,20 +212,24 @@ Tier 1/2 work progresses.
 
 | Task | Title | Blocked By | Unblock Path |
 |------|-------|-----------|-------------|
-| s213-trait-bound | Trait bounds | s213-trait-check | Fix checker trait introspection |
-| s214-secret | Secret<T> | s213-tag | Complete trait bounds first |
-| s214-test-secret | Secret tests | s214-secret | Implement Secret<T> |
-| s216-borrow | Borrow analysis | s216-mir-cfg | T.8 wires passes |
-| s216-dce | Dead code elimination | s216-mir-cfg | T.8 wires passes |
-| s216-escape | Escape analysis | s216-mir-cfg | T.8 wires passes |
 | s216-lifetime | Lifetime analysis | s216-borrow | After borrow analysis |
 | s219-mvs | MVS resolver | i64 ABI | Typed ABI default fixes this |
 | s219-mod-tidy | vela mod tidy | resolver | Needs import analysis |
 | s219-mod-vendor | vela mod vendor | network | Needs net + fs integration |
 | s28-multi-file | Multi-file input | Bazel inject | Single-file CLI sufficient |
-| b3-borrow-activate | Activate borrow check | T.8 | Wire into MIR pipeline |
-| b3-escape-activate | Activate escape analysis | T.8 | Wire into MIR pipeline |
-| b3-lifetime-activate | Activate lifetime analysis | T.8 | Wire into MIR pipeline |
+
+### Newly Unblocked (by D4 MIR fix, 95b1ec1)
+
+| Task | Title | Was Blocked By | Now |
+|------|-------|---------------|-----|
+| b3-borrow-activate | Activate borrow check | MIR crashes | ✅ Ready (macOS) |
+| b3-escape-activate | Activate escape analysis | MIR crashes | ✅ Ready (macOS) |
+| b3-lifetime-activate | Activate lifetime analysis | MIR crashes | ✅ Ready (after borrow) |
+| s216-borrow | Borrow analysis pass | s216-mir-cfg | ✅ Ready |
+| s216-dce | Dead code elimination | s216-mir-cfg | ✅ Ready |
+| s216-escape | Escape analysis pass | s216-mir-cfg | ✅ Ready |
+| s213-trait-bound | Trait bounds checking | s213-trait-check | ✅ Ready |
+| s214-secret | Secret\<T\> enforcement | s213-tag | ✅ Ready |
 
 ---
 
@@ -263,11 +269,17 @@ Tier 1/2 work progresses.
 ## Recommended Execution Order
 
 ```
-Phase 1 (bootstrap hardening):
-  T.4 ─────────────────────────────→ T.7
-  T.6 ──→ P-LIVE-042 ✅ → P-LIVE-043 ✅ → T.8 → B.4
+Phase 1 (bootstrap hardening) — ✅ COMPLETE:
+  T.4 ✅ ──────────────────────────→ T.7 ✅
+  T.6 ✅ → P-042 ✅ → P-043 ✅ → T.8 ✅ → B.4 ✅
+  D1-D5 ✅ (typed ABI, str_eq)
+  D4 MIR fix ✅ (153/153 macOS)
 
-Phase 2 (feature tracks, parallel):
+Phase 1b (remaining bootstrap — OPTIONAL before Tier 2):
+  P-LINUX-002 ──→ MIR on Linux ARM64 (0/153 → target 153/153)
+  B.3a-c ────────→ Wire borrow/escape/lifetime into MIR (macOS ready)
+
+Phase 2 (feature tracks, parallel — READY TO START):
   S2.21 (JSON)     ───→ tag
   S2.22 (Crypto)   ───→ tag
   S2.25 (Security) ───→ tag
@@ -277,6 +289,11 @@ Phase 3 (final gate):
   S2.27 (Perf + triple build) → PRODUCTION READY
 ```
 
-**T.4 and T.6 can run in parallel** — they're independent.
-After both complete, P-LIVE-042/043 → T.8 → B.4 is the critical chain.
-T.7 only needs T.4. Feature tracks (S2.21–S2.26) can start any time.
+**Phase 1 is complete.** All bootstrap targets achieved:
+- Self-host ✅, triple build ✅, HIR 153/153 ✅, MIR 153/153 ✅ (macOS)
+- 215 tests pass, typed ABI default, str_eq content comparison
+
+**Phase 1b is optional** — P-LINUX-002 blocks MIR on Docker only (compilation
+works fine). B.3a-c can proceed on macOS. Feature tracks don't depend on either.
+
+**Phase 2 can start now.** S2.21–S2.26 are independent of MIR/analysis passes.
