@@ -1,0 +1,34 @@
+// t426_borrow_conflict.vl — Verify borrow analysis infrastructure in MIR.
+// Tests that MIR analysis runs borrow counting on functions with borrows.
+// NOTE: MIR builder does not yet emit Ref statements for &x/&mut x,
+// so borrow counts are 0 and conflict detection cannot fire yet.
+// This test verifies the infrastructure runs without crashing and
+// will detect conflicts once Ref MIR statements are implemented.
+
+fn use_ref(r: &i64) i64 {
+    return 0
+}
+
+fn use_mut_ref(r: &mut i64) i64 {
+    return 0
+}
+
+fn conflict_example() i64 {
+    var x: i64 = 42
+    const r1 = &mut x
+    const r2 = &x
+    return use_ref(r2) + use_mut_ref(r1)
+}
+
+fn no_conflict() i64 {
+    var a: i64 = 10
+    const r = &a
+    return use_ref(r)
+}
+
+fn main() void {
+    const result = conflict_example()
+    const safe = no_conflict()
+    println(result)
+    println(safe)
+}

@@ -746,7 +746,10 @@ fn main() void {
             eprint(" total, ")
             eprint(__vela_i64_to_string(borrow_mut))
             eprint(" mut, ")
-            eprint(__vela_i64_to_string(mir_borrow_conflicts))
+            // Unpack borrow_errors: (lifetime_violations << 32) | conflicts
+            const borrow_conflicts = mir_borrow_conflicts & 4294967295
+            const lifetime_violations = mir_borrow_conflicts >> 32
+            eprint(__vela_i64_to_string(borrow_conflicts))
             eprintln(" conflicts")
             // Unpack escape stats: (escaping << 32) | promotable
             const escape_total = mir_escape_packed >> 32
@@ -756,6 +759,10 @@ fn main() void {
             eprint(" escaping, ")
             eprint(__vela_i64_to_string(escape_promotable))
             eprintln(" stack-promotable")
+            // Lifetime summary
+            eprint("velac2: MIR lifetime: ")
+            eprint(__vela_i64_to_string(lifetime_violations))
+            eprintln(" violations")
         }
     }
 

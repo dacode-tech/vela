@@ -10,11 +10,12 @@
 // reachability + liveness + borrow/escape in local scope, storing
 // scalar results at module level.
 //
-// IMPORTANT: passes.vl MUST NOT exceed 7 pub fns (P-LIVE-040: adding
-// an 8th pub fn shifts binary layout enough to crash mir_build_and_cfg).
-// Borrow/escape results are packed into existing getters:
-//   pass_lifetime_errors() → (borrow_mut << 32) | borrow_total
-//   pass_escape_promotable() → (escape_total << 32) | promotable
+// IMPORTANT: passes.vl MUST NOT exceed 9 pub fns (P-LIVE-040: adding
+// a 10th pub fn shifts binary layout enough to crash mir_build_and_cfg).
+// Borrow/escape/lifetime results are packed into existing getters:
+//   pass_borrow_errors()      → (lifetime_violations << 32) | borrow_conflicts
+//   pass_lifetime_errors()    → (borrow_mut << 32) | borrow_total
+//   pass_escape_promotable()  → (escape_total << 32) | promotable
 
 use mir {
     MirStmt, MirTerminator, MirTermKind,
@@ -27,6 +28,8 @@ use gen_kill {
 use analysis { set_u64 }
 
 fn eprintln(s: string) void
+fn eprint(s: string) void
+fn str_eq(a: string, b: string) bool
 
 // ============================================================
 // Pass results — module-level scalar storage
@@ -57,6 +60,8 @@ pub fn mir_run_passes_with_data(
     succ_ids: List<u64>,
     reachable: List<bool>,
     rpo_order: List<u64>,
+    fn_name: string,
+    local_names: List<string>,
 ) void {
     _pass_borrow_errors = 0
     _pass_lifetime_errors = 0
@@ -161,9 +166,9 @@ pub fn mir_run_passes_with_data(
     var total_borrows: i64 = 0
     var total_mut_borrows: i64 = 0
     var borrow_conflicts: i64 = 0
+    var shared_mask: u64 = 0
+    var mut_mask: u64 = 0
     if num_locals <= 64 {
-        var shared_mask: u64 = 0
-        var mut_mask: u64 = 0
         for si in 0..all_stmts.len() {
             const sid = stmt_block_ids[si]
             if sid >= num_blocks { continue }
@@ -193,9 +198,29 @@ pub fn mir_run_passes_with_data(
             }
         }
     }
-    _pass_borrow_errors = borrow_conflicts
     // Pack: (borrow_mut << 32) | borrow_total
     _pass_lifetime_errors = (total_mut_borrows << 32) | (total_borrows & 4294967295)
+    // Emit per-conflict diagnostics
+    if borrow_conflicts > 0 {
+        for lid in 0..num_locals {
+            if lid >= 64 { break }
+            const one: u64 = 1
+            const lbit = one << lid
+            const has_shared = (shared_mask & lbit) != 0
+            const has_mut = (mut_mask & lbit) != 0
+            if has_shared and has_mut {
+                eprint("  borrow: conflicting borrows on `")
+                if lid < local_names.len() {
+                    eprint(local_names[lid])
+                } else {
+                    eprint("?")
+                }
+                eprint("` in fn `")
+                eprint(fn_name)
+                eprintln("`")
+            }
+        }
+    }
 
     // Phase 5: Escape analysis (forward scan)
     // Track locals that escape via call arguments or return values.
@@ -222,6 +247,73 @@ pub fn mir_run_passes_with_data(
     const promotable = num_locals - escape_count
     // Pack: (escape_total << 32) | promotable
     _pass_escape_promotable = (escape_count << 32) | (promotable & 4294967295)
+    // Emit per-local escape diagnostics
+    if escape_count > 0 {
+        for lid in 0..num_locals {
+            if lid >= 64 { break }
+            const one: u64 = 1
+            const lbit = one << lid
+            if (escape_mask & lbit) != 0 {
+                eprint("  escape: `")
+                if lid < local_names.len() {
+                    eprint(local_names[lid])
+                } else {
+                    eprint("?")
+                }
+                eprint("` escapes in fn `")
+                eprint(fn_name)
+                eprintln("`")
+            }
+        }
+    }
+
+    // Phase 6: Arena lifetime analysis
+    // Identify arena locals by name convention. If a function contains
+    // arena-named locals AND has a non-void return, the arena's value
+    // could potentially escape the function scope.
+    var arena_mask: u64 = 0
+    var lifetime_violations: i64 = 0
+    if num_locals <= 64 {
+        for lid in 0..num_locals {
+            if lid >= local_names.len() { break }
+            if lid >= 64 { break }
+            const name = local_names[lid]
+            if is_arena_name(name) {
+                const one: u64 = 1
+                arena_mask = arena_mask | (one << lid)
+            }
+        }
+        if arena_mask != 0 {
+            var has_value_return = false
+            for bid in 0..num_blocks {
+                if not reachable[bid] { continue }
+                if is_value_return(block_terminators[bid]) {
+                    has_value_return = true
+                    break
+                }
+            }
+            if has_value_return {
+                for lid in 0..num_locals {
+                    if lid >= 64 { break }
+                    const one: u64 = 1
+                    const lbit = one << lid
+                    if (arena_mask & lbit) != 0 {
+                        lifetime_violations = lifetime_violations + 1
+                        eprint("  lifetime: `")
+                        if lid < local_names.len() {
+                            eprint(local_names[lid])
+                        } else {
+                            eprint("?")
+                        }
+                        eprint("` may outlive scope in fn `")
+                        eprint(fn_name)
+                        eprintln("`")
+                    }
+                }
+            }
+        }
+    }
+    _pass_borrow_errors = (lifetime_violations << 32) | (borrow_conflicts & 4294967295)
 
     _pass_ran = true
 }
@@ -243,3 +335,25 @@ pub fn pass_escape_promotable() i64 { return _pass_escape_promotable }
 pub fn pass_dce_blocks_removed() i64 { return _pass_dce_blocks_removed }
 pub fn pass_dce_stmts_removed() i64 { return _pass_dce_stmts_removed }
 pub fn pass_liveness_iters() i64 { return _pass_liveness_iters }
+
+// ============================================================
+// Internal helpers
+// ============================================================
+
+fn is_arena_name(name: string) bool {
+    if str_eq(name, "arena") { return true }
+    if str_eq(name, "scratch") { return true }
+    if str_eq(name, "temp_arena") { return true }
+    if str_eq(name, "alloc") { return true }
+    return false
+}
+
+fn is_value_return(term: MirTerminator) bool {
+    match term.kind {
+        MirTermKind.Return(r) => { return r.has_value }
+        MirTermKind.Goto(g) => { return false }
+        MirTermKind.Branch(b) => { return false }
+        MirTermKind.Switch(s) => { return false }
+        MirTermKind.Unreachable => { return false }
+    }
+}

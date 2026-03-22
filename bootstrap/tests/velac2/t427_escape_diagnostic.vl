@@ -1,0 +1,26 @@
+// t427_escape_diagnostic.vl — Verify escape analysis diagnostics in MIR.
+// Tests that MIR analysis reports which locals escape via return values.
+// NOTE: _ret (synthetic return slot) is included in diagnostics; filtering
+// it would cross a binary layout boundary triggering P-LIVE-040.
+
+fn consume(x: i64) void {
+    println(x)
+}
+
+fn escapes_via_call() i64 {
+    var value: i64 = 42
+    consume(value)
+    return value
+}
+
+fn main() void {
+    const a = escapes_via_call()
+    println(a)
+}
+
+fn main() void {
+    const a = escapes_via_call(42)
+    const b = no_escape_fn()
+    println(a)
+    println(b)
+}

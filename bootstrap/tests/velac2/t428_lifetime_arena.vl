@@ -1,0 +1,20 @@
+// t428_lifetime_arena.vl — Verify arena lifetime analysis in MIR.
+// Tests that MIR analysis detects arena-named locals and reports
+// lifetime violations when they escape their scope via return.
+
+fn arena_escapes_return() i64 {
+    var arena: i64 = 100
+    return arena
+}
+
+fn safe_function() i64 {
+    var x: i64 = 42
+    return x
+}
+
+fn main() void {
+    const a = arena_escapes_return()
+    const b = safe_function()
+    println(a)
+    println(b)
+}

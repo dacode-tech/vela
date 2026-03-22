@@ -635,10 +635,22 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
     var rpo_order = List<u64>.new()
     cfg_analyze_full(&succ_offsets, &succ_counts, &succ_ids, mb.next_block_id,
                       &reachable, &rpo_order)
+    // Extract local names for diagnostic output
+    // NOTE: Must use helper function — mb.locals[lid].name is cross-module
+    // List<Struct>[i].field access which is broken under i64 ABI.
+    var local_names = List<string>.new()
+    for lid in 0..mb.next_local_id {
+        if lid < mb.locals.len() {
+            local_names.push(_get_local_name(mb.locals[lid]))
+        } else {
+            local_names.push("?")
+        }
+    }
     mir_run_passes_with_data(mb.all_stmts, mb.stmt_block_ids,
                               mb.block_terminators, mb.next_block_id,
                               mb.next_local_id, succ_offsets, succ_counts,
-                              succ_ids, reachable, rpo_order)
+                              succ_ids, reachable, rpo_order,
+                              mb.name, local_names)
 }
 
 pub fn mir_result_fn_name() string { return _mir_fn_name }
@@ -646,3 +658,8 @@ pub fn mir_result_blocks() i64 { return _mir_blocks }
 pub fn mir_result_locals() i64 { return _mir_locals }
 pub fn mir_result_stmts() i64 { return _mir_stmts }
 pub fn mir_result_params() i64 { return _mir_params }
+
+/// Extract local name by value — avoids cross-module List<Struct>[i].field.
+fn _get_local_name(local: MirLocal) string {
+    return local.name
+}
