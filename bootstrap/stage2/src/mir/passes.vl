@@ -1,17 +1,29 @@
 // mir/passes.vl — Analysis pass orchestrator for MIR.
 //
-// Implements liveness analysis and dead code counting. Receives all needed
-// data as function parameters so Lists remain local (module-level List<T>
-// initialization is not supported by velac2's parser).
+// Implements liveness analysis, dead code counting, borrow tracking,
+// and escape analysis. Receives all needed data as function parameters
+// so Lists remain local (module-level List<T> initialization is not
+// supported by velac2's parser).
 //
 // Architecture: builder.vl calls mir_run_passes_with_data() passing its
-// flat stmt/terminator/succ lists. This function computes gen/kill + reachability
-// + liveness in local scope and stores only scalar results at module level.
+// flat stmt/terminator/succ lists. This function computes gen/kill +
+// reachability + liveness + borrow/escape in local scope, storing
+// scalar results at module level.
+//
+// IMPORTANT: passes.vl MUST NOT exceed 7 pub fns (P-LIVE-040: adding
+// an 8th pub fn shifts binary layout enough to crash mir_build_and_cfg).
+// Borrow/escape results are packed into existing getters:
+//   pass_lifetime_errors() → (borrow_mut << 32) | borrow_total
+//   pass_escape_promotable() → (escape_total << 32) | promotable
 
 use mir {
     MirStmt, MirTerminator, MirTermKind,
 }
-use gen_kill { flat_stmt_reads, flat_stmt_writes, flat_term_reads }
+use gen_kill {
+    flat_stmt_reads, flat_stmt_writes, flat_term_reads,
+    flat_stmt_borrow_count, flat_stmt_mut_borrow_count,
+    flat_stmt_arg_escapes, flat_term_return_escapes,
+}
 use analysis { set_u64 }
 
 fn eprintln(s: string) void
@@ -141,6 +153,75 @@ pub fn mir_run_passes_with_data(
         }
     }
     _pass_dce_blocks_removed = dead_blocks
+
+    // Phase 4: Borrow counting (forward scan)
+    // Count total Ref operations (shared + mutable) across reachable blocks.
+    // Track per-local borrow state via bitmask (limited to 64 locals).
+    // Detect conflicts: mut+shared or mut+mut on same local.
+    var total_borrows: i64 = 0
+    var total_mut_borrows: i64 = 0
+    var borrow_conflicts: i64 = 0
+    if num_locals <= 64 {
+        var shared_mask: u64 = 0
+        var mut_mask: u64 = 0
+        for si in 0..all_stmts.len() {
+            const sid = stmt_block_ids[si]
+            if sid >= num_blocks { continue }
+            if not reachable[sid] { continue }
+            const bc = flat_stmt_borrow_count(all_stmts[si])
+            const mc = flat_stmt_mut_borrow_count(all_stmts[si])
+            total_borrows = total_borrows + bc
+            total_mut_borrows = total_mut_borrows + mc
+            if mc > 0 {
+                const writes = flat_stmt_writes(all_stmts[si], num_locals)
+                if (writes & shared_mask) != 0 {
+                    borrow_conflicts = borrow_conflicts + 1
+                }
+                if (writes & mut_mask) != 0 {
+                    borrow_conflicts = borrow_conflicts + 1
+                }
+                mut_mask = mut_mask | writes
+            }
+            if bc > 0 {
+                if mc == 0 {
+                    const writes = flat_stmt_writes(all_stmts[si], num_locals)
+                    if (writes & mut_mask) != 0 {
+                        borrow_conflicts = borrow_conflicts + 1
+                    }
+                    shared_mask = shared_mask | writes
+                }
+            }
+        }
+    }
+    _pass_borrow_errors = borrow_conflicts
+    // Pack: (borrow_mut << 32) | borrow_total
+    _pass_lifetime_errors = (total_mut_borrows << 32) | (total_borrows & 4294967295)
+
+    // Phase 5: Escape analysis (forward scan)
+    // Track locals that escape via call arguments or return values.
+    // Compute stack-promotable count (non-escaping locals).
+    var escape_mask: u64 = 0
+    if num_locals <= 64 {
+        for si in 0..all_stmts.len() {
+            const sid = stmt_block_ids[si]
+            if sid >= num_blocks { continue }
+            if not reachable[sid] { continue }
+            escape_mask = escape_mask | flat_stmt_arg_escapes(all_stmts[si], num_locals)
+        }
+        for bid in 0..num_blocks {
+            if not reachable[bid] { continue }
+            escape_mask = escape_mask | flat_term_return_escapes(block_terminators[bid], num_locals)
+        }
+    }
+    var escape_count: i64 = 0
+    var local_mask = escape_mask
+    while local_mask != 0 {
+        escape_count = escape_count + 1
+        local_mask = local_mask & (local_mask - 1)
+    }
+    const promotable = num_locals - escape_count
+    // Pack: (escape_total << 32) | promotable
+    _pass_escape_promotable = (escape_count << 32) | (promotable & 4294967295)
 
     _pass_ran = true
 }

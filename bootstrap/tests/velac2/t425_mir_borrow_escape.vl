@@ -1,0 +1,24 @@
+// t425_mir_borrow_escape.vl — Verify borrow/escape analysis in MIR pipeline.
+// Tests that MIR analysis reports borrow and escape statistics.
+// Limited to 4 functions to stay within i64 ABI layout threshold.
+
+fn identity(x: i64) i64 {
+    return x
+}
+
+fn escape_via_call(n: i64) i64 {
+    const result = identity(n)
+    return result
+}
+
+fn no_escape() i64 {
+    var sum: i64 = 0
+    return sum
+}
+
+fn main() void {
+    const a = escape_via_call(42)
+    const b = no_escape()
+    println(a)
+    println(b)
+}

@@ -12,7 +12,10 @@ use desugar { HirDesugar }
 use hir { HirDecl, FnHirDecl, StructHirDecl, EnumHirDecl, ImplHirDecl, TraitHirDecl }
 use builder { MirBuilder, mir_build, mir_build_and_cfg, mir_result_fn_name, mir_result_blocks, mir_result_locals, mir_result_stmts }
 use cfg { cfg_result_blocks, cfg_result_loops, cfg_result_reachable }
-use passes { mir_run_passes }
+use passes {
+    mir_run_passes,
+    pass_borrow_errors, pass_lifetime_errors, pass_escape_promotable,
+}
 
 // External runtime/libc declarations
 fn __vela_get_argc() i32
@@ -690,8 +693,7 @@ fn main() void {
         eprintln("velac2: HIR validation passed")
 
         // Phase 3: MIR analysis pass (opt-in via --mir, requires --hir)
-        // Builds MIR for each function, runs CFG analysis.
-        // Full analysis passes (borrow/lifetime/escape/DCE) deferred to typed ABI.
+        // Builds MIR for each function, runs CFG + borrow + escape analysis.
         if opts.enable_mir {
             eprint("velac2: [3/")
             eprint(__vela_i64_to_string(total_phases))
@@ -700,6 +702,9 @@ fn main() void {
             var mir_total_blocks: i64 = 0
             var mir_total_reachable: i64 = 0
             var mir_total_loops: i64 = 0
+            var mir_borrow_conflicts: i64 = 0
+            var mir_borrow_packed: i64 = 0
+            var mir_escape_packed: i64 = 0
             const n_decls = lowerer.get_decl_count()
             var di: i64 = 0
             for di < n_decls {
@@ -712,6 +717,9 @@ fn main() void {
                         mir_total_blocks = mir_total_blocks + mir_result_blocks()
                         mir_total_loops = mir_total_loops + cfg_result_loops()
                         mir_total_reachable = mir_total_reachable + cfg_result_reachable()
+                        mir_borrow_conflicts = mir_borrow_conflicts + pass_borrow_errors()
+                        mir_borrow_packed = mir_borrow_packed + pass_lifetime_errors()
+                        mir_escape_packed = mir_escape_packed + pass_escape_promotable()
                     }
                     HirDecl.Struct(s) => {}
                     HirDecl.Enum(e) => {}
@@ -729,6 +737,25 @@ fn main() void {
             eprint(" loops, ")
             eprint(__vela_i64_to_string(mir_total_blocks - mir_total_reachable))
             eprintln(" dead)")
+            // Unpack borrow stats: (mut << 32) | total
+            // Safe to sum packed values across functions: halves won't overflow for realistic counts
+            const borrow_total = mir_borrow_packed & 4294967295
+            const borrow_mut = mir_borrow_packed >> 32
+            eprint("velac2: MIR borrows: ")
+            eprint(__vela_i64_to_string(borrow_total))
+            eprint(" total, ")
+            eprint(__vela_i64_to_string(borrow_mut))
+            eprint(" mut, ")
+            eprint(__vela_i64_to_string(mir_borrow_conflicts))
+            eprintln(" conflicts")
+            // Unpack escape stats: (escaping << 32) | promotable
+            const escape_total = mir_escape_packed >> 32
+            const escape_promotable = mir_escape_packed & 4294967295
+            eprint("velac2: MIR escapes: ")
+            eprint(__vela_i64_to_string(escape_total))
+            eprint(" escaping, ")
+            eprint(__vela_i64_to_string(escape_promotable))
+            eprintln(" stack-promotable")
         }
     }
 

@@ -213,7 +213,7 @@ _VELAC2_TESTS = [
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values", ":t405_cross_module_const", ":t406_struct_field_type", ":t407_type_name_concat", ":t408_enum_payload_multi", ":t409_list_value_methods", ":t410_typed_abi_multiarg", ":t411_multiarg_runtime", ":t412_struct_multifield", ":t413_struct_enum_extract", ":t414_struct_large_fields", ":t415_struct_cross_module", ":t416_struct_abi_ir", ":t417_hir_mir_combined", ":t418_check_struct_types", ":t419_match_struct_field", ":t420_types_equal_ir", ":t421_match_struct_typecheck", ":t422_struct_chain_field"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values", ":t405_cross_module_const", ":t406_struct_field_type", ":t407_type_name_concat", ":t408_enum_payload_multi", ":t409_list_value_methods", ":t410_typed_abi_multiarg", ":t411_multiarg_runtime", ":t412_struct_multifield", ":t413_struct_enum_extract", ":t414_struct_large_fields", ":t415_struct_cross_module", ":t416_struct_abi_ir", ":t417_hir_mir_combined", ":t418_check_struct_types", ":t419_match_struct_field", ":t420_types_equal_ir", ":t421_match_struct_typecheck", ":t422_struct_chain_field", ":t425_mir_borrow_escape"],
 )
 
 # ============================================================
@@ -1020,6 +1020,10 @@ vela_ir_test(
         "[3/4] analyzing MIR",
         "MIR analysis passed",
         "dead)",
+        "MIR borrows:",
+        "conflicts",
+        "MIR escapes:",
+        "stack-promotable",
         "[4/4] generating IR",
     ],
 )
@@ -1388,5 +1392,26 @@ vela_test(
     compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+# D4: Borrow/escape analysis test
+vela_ir_test(
+    name = "t425_mir_borrow_escape",
+    size = "small",
+    src = "velac2/t425_mir_borrow_escape.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    compiler_flags = ["--mir"],
+    expect_patterns = [
+        "define internal i64 @identity(",
+        "define internal i64 @escape_via_call(",
+        "define internal i64 @no_escape(",
+        "define void @__vela_user_main(",
+    ],
+    expect_stderr = [
+        "MIR analysis passed",
+        "MIR borrows:",
+        "MIR escapes:",
+        "stack-promotable",
     ],
 )
