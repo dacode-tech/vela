@@ -111,15 +111,18 @@ Must be done sequentially (each depends on the previous).
 - [x] HIR validation: 153/153 files pass with velac2 `--hir`
 - [x] HIR validation: 153/153 files pass with velac2_self `--hir` (self-hosted)
 - [x] MIR analysis verified on test files (12 MIR tests pass: t374-t380, t395-t396, t417, t423-t424)
-- [x] Run full test suite: 213/213 pass
+- [x] Run full test suite: 215/215 pass
 - [x] Triple build verification: selfcompile_ll == v3_ll (153/153 identical)
 - [x] Bootstrap chain: PASSED
 - [x] Tag `stage2-b4`
-- **Commits**: f67e44e (HIR fix), 7102840 (P-LIVE-040 workaround)
-- **P-LIVE-040**: DEFERRED — multi-flag + `--mir` crashes due to i64 ABI instability
-  (not a source bug). MIR on source files: 17/153 pass, 136/153 crash (i64 ABI).
-  Using `--mir` alone on test files as workaround. See `docs/stage2/P-LIVE-040-PLAN.md`.
-- **MIR on source files**: Deferred to typed seed. MIR builder logic is correct
+- [x] **MIR on source files: 153/153 pass** (macOS, was 17/153)
+  - Fix 1: Enum tag reorder — safe variants at tag 0 (Constant, Unreachable, Deref)
+  - Fix 2: Skip projection copy in build_field_access (i64 ABI struct return corruption)
+  - Commit: 95b1ec1
+- **Commits**: f67e44e (HIR fix), 7102840 (P-LIVE-040 workaround), 95b1ec1 (MIR null-tag fix)
+- **P-LIVE-040**: PARTIALLY RESOLVED — `--mir` now works on all 153 source files (macOS).
+  Docker Linux ARM64: 0/153 (P-LINUX-002 ashr sign-extension, separate issue).
+  Multi-flag crash (`--hir --mir`) still present — use `--mir` alone (auto-enables HIR).
   (test files prove this), but i64 ABI crash in `mir_build_and_cfg` on complex files.
 
 ### T.7: Production `vela` Binary ✅
@@ -251,7 +254,7 @@ Tier 1/2 work progresses.
 | P-LIVE-034 | open() mode_t | 6ae4f12 |
 | P-LIVE-036 | { triggers interp | c265a2f |
 | P-LIVE-038 | slice.len() → List.len | 501ecc8 |
-| P-LIVE-040 | --hir --mir crash | DEFERRED (i64 ABI instability, `--mir` workaround) |
+| P-LIVE-040 | --hir --mir crash | PARTIALLY RESOLVED (MIR 153/153 macOS, multi-flag still crashes) |
 | P-LIVE-042 | type_name workarounds | 96d16a1 |
 | P-LIVE-043 | Unwired checker fns | 0270a3d |
 
