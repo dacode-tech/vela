@@ -1,0 +1,92 @@
+// Test: Seccomp syscall filtering (runtime/security/seccomp.vl, DEC-038)
+// Tests enum name functions for syscall actions, platforms, and violations.
+//
+// EXPECT: === t226_seccomp ===
+// EXPECT: action 0: allow
+// EXPECT: action 1: deny
+// EXPECT: action 2: log
+// EXPECT: action 3: trap
+// EXPECT: action 4: errno
+// EXPECT: platform 0: linux_x86_64
+// EXPECT: platform 1: linux_aarch64
+// EXPECT: platform 2: linux_riscv64
+// EXPECT: platform 3: generic
+// EXPECT: violation 0: DeniedSyscall
+// EXPECT: violation 1: NoProfile
+// EXPECT: violation 2: ProfileConflict
+// EXPECT: violation 3: UnsupportedPlatform
+// EXPECT: allow_result 0: allowed
+// EXPECT: allow_result 1: denied
+// EXPECT: allow_result 2: conditional
+// EXPECT: syscall read x86_64: 0
+// EXPECT: syscall write x86_64: 1
+// EXPECT: syscall open x86_64: 2
+// EXPECT: syscall read aarch64: 63
+// EXPECT: syscall write aarch64: 64
+// EXPECT: syscall unknown: 9999
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// SyscallAction enum: Allow=0, Deny=1, Log=2, Trap=3, Errno=4
+fn syscall_action_name(action: i64) string
+
+// PlatformSyscalls enum: Linux_x86_64=0, Linux_aarch64=1, Linux_riscv64=2, Generic=3
+fn platform_syscalls_name(platform: i64) string
+
+// SeccompViolationKind enum: DeniedSyscall=0, NoProfile=1, ProfileConflict=2, UnsupportedPlatform=3
+fn seccomp_violation_kind_name(kind: i64) string
+
+// AllowResult enum: Allowed=0, Denied=1, Conditional=2
+fn allow_result_name(result: i64) string
+
+// Syscall number lookup: platform_syscall_num(platform, name) -> number
+fn platform_syscall_num(platform: i64, name: string) i64
+
+fn main() void {
+    println("=== t226_seccomp ===")
+
+    // Syscall action names
+    println("action 0: {syscall_action_name(0)}")
+    println("action 1: {syscall_action_name(1)}")
+    println("action 2: {syscall_action_name(2)}")
+    println("action 3: {syscall_action_name(3)}")
+    println("action 4: {syscall_action_name(4)}")
+
+    // Platform names
+    println("platform 0: {platform_syscalls_name(0)}")
+    println("platform 1: {platform_syscalls_name(1)}")
+    println("platform 2: {platform_syscalls_name(2)}")
+    println("platform 3: {platform_syscalls_name(3)}")
+
+    // Violation kind names
+    println("violation 0: {seccomp_violation_kind_name(0)}")
+    println("violation 1: {seccomp_violation_kind_name(1)}")
+    println("violation 2: {seccomp_violation_kind_name(2)}")
+    println("violation 3: {seccomp_violation_kind_name(3)}")
+
+    // Allow result names
+    println("allow_result 0: {allow_result_name(0)}")
+    println("allow_result 1: {allow_result_name(1)}")
+    println("allow_result 2: {allow_result_name(2)}")
+
+    // Syscall number lookup (platform=0 is Linux_x86_64)
+    const s_read = platform_syscall_num(0, "read")
+    println("syscall read x86_64: {s_read}")
+    const s_write = platform_syscall_num(0, "write")
+    println("syscall write x86_64: {s_write}")
+    const s_open = platform_syscall_num(0, "open")
+    println("syscall open x86_64: {s_open}")
+
+    // Syscall number lookup (platform=1 is Linux_aarch64)
+    const s_read_a = platform_syscall_num(1, "read")
+    println("syscall read aarch64: {s_read_a}")
+    const s_write_a = platform_syscall_num(1, "write")
+    println("syscall write aarch64: {s_write_a}")
+
+    // Unknown syscall
+    const s_bogus = platform_syscall_num(0, "bogus_syscall")
+    println("syscall unknown: {s_bogus}")
+
+    println("PASS")
+}

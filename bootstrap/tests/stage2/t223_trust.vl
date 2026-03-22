@@ -1,0 +1,107 @@
+// Test: Trust tier system (checker/trust.vl, DEC-025)
+// Tests trust level names, ranks, ordering, and permission checks.
+//
+// EXPECT: === t223_trust ===
+// EXPECT: level 0: safe
+// EXPECT: level 1: internal
+// EXPECT: level 2: syscall
+// EXPECT: level 3: ffi
+// EXPECT: rank safe: 0
+// EXPECT: rank internal: 1
+// EXPECT: rank syscall: 2
+// EXPECT: rank ffi: 3
+// EXPECT: from_name safe: safe
+// EXPECT: from_name internal: internal
+// EXPECT: from_name syscall: syscall
+// EXPECT: from_name ffi: ffi
+// EXPECT: from_name unknown: safe
+// EXPECT: safe allows safe: yes
+// EXPECT: safe allows ffi: no
+// EXPECT: ffi allows safe: yes
+// EXPECT: ffi allows ffi: yes
+// EXPECT: internal allows syscall: no
+// EXPECT: syscall allows internal: yes
+// EXPECT: syscall allows syscall: yes
+// EXPECT: violation 0: UnsafeWithoutTrust
+// EXPECT: violation 1: TrustLevelExceeded
+// EXPECT: violation 2: MissingReason
+// EXPECT: violation 3: EmptyReason
+// EXPECT: violation 4: CallerTrustInsufficient
+// EXPECT: violation 5: FFIEffectNotDeclared
+// EXPECT: violation 6: InternalInUserCode
+// EXPECT: violation 7: SyscallInUserCode
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+// Trust level functions from checker/trust.vl
+// TrustLevel enum: Safe=0, Internal=1, Syscall=2, FFI=3
+fn trust_level_name(level: i64) string
+fn trust_level_rank(level: i64) i64
+fn trust_level_from_name(name: string) i64
+fn trust_level_allows(context_level: i64, required_level: i64) i64
+
+// TrustViolationKind enum names
+fn trust_violation_kind_name(kind: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t223_trust ===")
+
+    // Trust level names
+    println("level 0: {trust_level_name(0)}")
+    println("level 1: {trust_level_name(1)}")
+    println("level 2: {trust_level_name(2)}")
+    println("level 3: {trust_level_name(3)}")
+
+    // Trust level ranks
+    println("rank safe: {trust_level_rank(0)}")
+    println("rank internal: {trust_level_rank(1)}")
+    println("rank syscall: {trust_level_rank(2)}")
+    println("rank ffi: {trust_level_rank(3)}")
+
+    // Parse trust level from name
+    const safe_lvl = trust_level_from_name("safe")
+    println("from_name safe: {trust_level_name(safe_lvl)}")
+    const int_lvl = trust_level_from_name("internal")
+    println("from_name internal: {trust_level_name(int_lvl)}")
+    const sys_lvl = trust_level_from_name("syscall")
+    println("from_name syscall: {trust_level_name(sys_lvl)}")
+    const ffi_lvl = trust_level_from_name("ffi")
+    println("from_name ffi: {trust_level_name(ffi_lvl)}")
+    const unk_lvl = trust_level_from_name("bogus")
+    println("from_name unknown: {trust_level_name(unk_lvl)}")
+
+    // Permission checks: trust_level_allows(context, required)
+    // safe context can do safe ops, but not ffi
+    println("safe allows safe: {yn(trust_level_allows(0, 0))}")
+    println("safe allows ffi: {yn(trust_level_allows(0, 3))}")
+
+    // ffi context can do everything
+    println("ffi allows safe: {yn(trust_level_allows(3, 0))}")
+    println("ffi allows ffi: {yn(trust_level_allows(3, 3))}")
+
+    // internal cannot do syscall, but syscall can do internal
+    println("internal allows syscall: {yn(trust_level_allows(1, 2))}")
+    println("syscall allows internal: {yn(trust_level_allows(2, 1))}")
+    println("syscall allows syscall: {yn(trust_level_allows(2, 2))}")
+
+    // Violation kind names
+    println("violation 0: {trust_violation_kind_name(0)}")
+    println("violation 1: {trust_violation_kind_name(1)}")
+    println("violation 2: {trust_violation_kind_name(2)}")
+    println("violation 3: {trust_violation_kind_name(3)}")
+    println("violation 4: {trust_violation_kind_name(4)}")
+    println("violation 5: {trust_violation_kind_name(5)}")
+    println("violation 6: {trust_violation_kind_name(6)}")
+    println("violation 7: {trust_violation_kind_name(7)}")
+
+    println("PASS")
+}

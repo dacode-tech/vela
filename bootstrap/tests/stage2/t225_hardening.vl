@@ -1,0 +1,76 @@
+// Test: Hardening features and levels (codegen/hardening.vl, DEC-036)
+// Tests enum name functions for hardening feature/level/platform enums.
+//
+// EXPECT: === t225_hardening ===
+// EXPECT: feature 0: PIE
+// EXPECT: feature 1: StackCanary
+// EXPECT: feature 2: ShadowStack
+// EXPECT: feature 3: CFI
+// EXPECT: feature 4: WriteXorExecute
+// EXPECT: feature 5: FullRELRO
+// EXPECT: feature 6: StackClash
+// EXPECT: feature 7: NoExecStack
+// EXPECT: feature 8: FortifySource
+// EXPECT: level 0: none
+// EXPECT: level 1: minimal
+// EXPECT: level 2: standard
+// EXPECT: level 3: full
+// EXPECT: platform 0: x86_64
+// EXPECT: platform 1: aarch64
+// EXPECT: platform 2: wasm
+// EXPECT: platform 3: riscv
+// EXPECT: platform 4: avr
+// EXPECT: platform 5: bare-generic
+// EXPECT: id 0: 0
+// EXPECT: id 3: 3
+// EXPECT: id 8: 8
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// HardeningFeature enum: PIE=0, StackCanary=1, ShadowStack=2, CFI=3,
+//   WriteXorExecute=4, FullRELRO=5, StackClash=6, NoExecStack=7, FortifySource=8
+fn hardening_feature_name(f: i64) string
+fn hardening_feature_id(f: i64) i64
+
+// HardeningLevel enum: None=0, Minimal=1, Standard=2, Full=3
+fn hardening_level_name(level: i64) string
+
+// PlatformHardening enum: X86_64=0, AArch64=1, WASM=2, RiscV=3, AVR=4, BareGeneric=5
+fn platform_hardening_name(p: i64) string
+
+fn main() void {
+    println("=== t225_hardening ===")
+
+    // Feature names
+    println("feature 0: {hardening_feature_name(0)}")
+    println("feature 1: {hardening_feature_name(1)}")
+    println("feature 2: {hardening_feature_name(2)}")
+    println("feature 3: {hardening_feature_name(3)}")
+    println("feature 4: {hardening_feature_name(4)}")
+    println("feature 5: {hardening_feature_name(5)}")
+    println("feature 6: {hardening_feature_name(6)}")
+    println("feature 7: {hardening_feature_name(7)}")
+    println("feature 8: {hardening_feature_name(8)}")
+
+    // Level names
+    println("level 0: {hardening_level_name(0)}")
+    println("level 1: {hardening_level_name(1)}")
+    println("level 2: {hardening_level_name(2)}")
+    println("level 3: {hardening_level_name(3)}")
+
+    // Platform names
+    println("platform 0: {platform_hardening_name(0)}")
+    println("platform 1: {platform_hardening_name(1)}")
+    println("platform 2: {platform_hardening_name(2)}")
+    println("platform 3: {platform_hardening_name(3)}")
+    println("platform 4: {platform_hardening_name(4)}")
+    println("platform 5: {platform_hardening_name(5)}")
+
+    // Feature IDs (round-trip check)
+    println("id 0: {hardening_feature_id(0)}")
+    println("id 3: {hardening_feature_id(3)}")
+    println("id 8: {hardening_feature_id(8)}")
+
+    println("PASS")
+}

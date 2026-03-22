@@ -1,0 +1,59 @@
+// Test: Process-isolated FFI (runtime/security/process_ffi.vl, DEC-039)
+// Tests enum name functions for transport, worker state, and error types.
+//
+// EXPECT: === t227_process_ffi ===
+// EXPECT: transport 0: shared_memory
+// EXPECT: transport 1: pipe
+// EXPECT: state 0: idle
+// EXPECT: state 1: busy
+// EXPECT: state 2: crashed
+// EXPECT: state 3: restarting
+// EXPECT: state 4: terminated
+// EXPECT: error 0: none
+// EXPECT: error 1: worker_crash
+// EXPECT: error 2: timeout
+// EXPECT: error 3: ipc_failure
+// EXPECT: error 4: resource_exhausted
+// EXPECT: error 5: pool_exhausted
+// EXPECT: error 6: restart_limit_reached
+// EXPECT: error 7: invalid_config
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// TransportKind enum: SharedMemory=0, Pipe=1
+fn transport_kind_name(t: i64) string
+
+// WorkerState enum: Idle=0, Busy=1, Crashed=2, Restarting=3, Terminated=4
+fn worker_state_name(s: i64) string
+
+// ProcessFfiError enum: None=0, WorkerCrash=1, Timeout=2, IpcFailure=3,
+//   ResourceExhausted=4, PoolExhausted=5, RestartLimitReached=6, InvalidConfig=7
+fn process_ffi_error_name(e: i64) string
+
+fn main() void {
+    println("=== t227_process_ffi ===")
+
+    // Transport kind names
+    println("transport 0: {transport_kind_name(0)}")
+    println("transport 1: {transport_kind_name(1)}")
+
+    // Worker state names
+    println("state 0: {worker_state_name(0)}")
+    println("state 1: {worker_state_name(1)}")
+    println("state 2: {worker_state_name(2)}")
+    println("state 3: {worker_state_name(3)}")
+    println("state 4: {worker_state_name(4)}")
+
+    // Error names
+    println("error 0: {process_ffi_error_name(0)}")
+    println("error 1: {process_ffi_error_name(1)}")
+    println("error 2: {process_ffi_error_name(2)}")
+    println("error 3: {process_ffi_error_name(3)}")
+    println("error 4: {process_ffi_error_name(4)}")
+    println("error 5: {process_ffi_error_name(5)}")
+    println("error 6: {process_ffi_error_name(6)}")
+    println("error 7: {process_ffi_error_name(7)}")
+
+    println("PASS")
+}

@@ -146,6 +146,11 @@ _STAGE2_TESTS = [
     "t220_net",
     "t221_ipc",
     "t222_embedded",
+    "t223_trust",
+    "t224_ffi_core",
+    "t225_hardening",
+    "t226_seccomp",
+    "t227_process_ffi",
 ]
 
 [vela_test(

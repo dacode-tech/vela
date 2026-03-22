@@ -1,0 +1,93 @@
+// Test: FFI calling conventions and type mapping (ffi/core.vl, ffi/types.vl, DEC-037)
+// Tests enum-to-name helpers and string-to-enum parsers for FFI subsystem.
+//
+// EXPECT: === t224_ffi_core ===
+// EXPECT: cc C: 0
+// EXPECT: cc stdcall: 1
+// EXPECT: cc fastcall: 2
+// EXPECT: cc sysv64: 5
+// EXPECT: cc aapcs: 6
+// EXPECT: cc wasm: 8
+// EXPECT: check none: 0
+// EXPECT: check canary: 1
+// EXPECT: check full: 2
+// EXPECT: arena shared: 0
+// EXPECT: arena isolated: 1
+// EXPECT: arena guarded: 2
+// EXPECT: ctype void: 0
+// EXPECT: ctype bool: 1
+// EXPECT: ctype i8: 17
+// EXPECT: ctype i32: 19
+// EXPECT: ctype u64: 24
+// EXPECT: ctype f32: 25
+// EXPECT: ctype f64: 26
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// CallingConv enum: C=0, Stdcall=1, Fastcall=2, Vectorcall=3,
+//   Win64=4, SysV=5, AAPCS=6, AAPCSVfp=7, Wasm=8
+fn calling_conv_from_abi(abi: string) i64
+
+// FfiCheckLevel enum: None=0, CanaryOnly=1, Full=2
+fn check_level_from_string(s: string) i64
+
+// ArenaPolicy enum: Shared=0, Isolated=1, IsolatedGuardPages=2
+fn arena_policy_from_string(s: string) i64
+
+// CType enum (simple variants only, no payload):
+// Void=0, Bool=1, ..., I8=17, I16=18, I32=19, I64=20,
+// U8=21, U16=22, U32=23, U64=24, F32=25, F64=26
+fn vela_type_name_to_c(name: string) i64
+
+fn main() void {
+    println("=== t224_ffi_core ===")
+
+    // Calling convention parsing
+    const cc_c = calling_conv_from_abi("C")
+    println("cc C: {cc_c}")
+    const cc_std = calling_conv_from_abi("stdcall")
+    println("cc stdcall: {cc_std}")
+    const cc_fast = calling_conv_from_abi("fastcall")
+    println("cc fastcall: {cc_fast}")
+    const cc_sysv = calling_conv_from_abi("sysv64")
+    println("cc sysv64: {cc_sysv}")
+    const cc_aapcs = calling_conv_from_abi("aapcs")
+    println("cc aapcs: {cc_aapcs}")
+    const cc_wasm = calling_conv_from_abi("wasm")
+    println("cc wasm: {cc_wasm}")
+
+    // FFI check level parsing
+    const chk_none = check_level_from_string("none")
+    println("check none: {chk_none}")
+    const chk_canary = check_level_from_string("canary")
+    println("check canary: {chk_canary}")
+    const chk_full = check_level_from_string("full")
+    println("check full: {chk_full}")
+
+    // Arena policy parsing
+    const ap_shared = arena_policy_from_string("shared")
+    println("arena shared: {ap_shared}")
+    const ap_isolated = arena_policy_from_string("isolated")
+    println("arena isolated: {ap_isolated}")
+    const ap_guarded = arena_policy_from_string("guarded")
+    println("arena guarded: {ap_guarded}")
+
+    // Vela type to C type mapping (non-payload variants only)
+    const ct_void = vela_type_name_to_c("void")
+    println("ctype void: {ct_void}")
+    const ct_bool = vela_type_name_to_c("bool")
+    println("ctype bool: {ct_bool}")
+    const ct_i8 = vela_type_name_to_c("i8")
+    println("ctype i8: {ct_i8}")
+    const ct_i32 = vela_type_name_to_c("i32")
+    println("ctype i32: {ct_i32}")
+    const ct_u64 = vela_type_name_to_c("u64")
+    println("ctype u64: {ct_u64}")
+    const ct_f32 = vela_type_name_to_c("f32")
+    println("ctype f32: {ct_f32}")
+    const ct_f64 = vela_type_name_to_c("f64")
+    println("ctype f64: {ct_f64}")
+
+    println("PASS")
+}
