@@ -15,16 +15,9 @@ declare i32 @printf(ptr, ...)
 declare i64 @strlen(ptr)
 declare i32 @strcmp(ptr, ptr)
 
-; str_eq — compare two Vela strings (ptr) for equality.
-; Returns 1 if equal, 0 if not. Uses libc strcmp so we don't depend on
-; compiler-emitted str_eq which is only in compiled modules.
-define i64 @str_eq(ptr %a, ptr %b) {
-entry:
-    %cmp = call i32 @strcmp(ptr %a, ptr %b)
-    %is_eq = icmp eq i32 %cmp, 0
-    %r = zext i1 %is_eq to i64
-    ret i64 %r
-}
+; str_eq — provided by string_ops.ll runtime (null-safe, strcmp-based).
+; Declared here so test_assert functions can call it.
+declare i64 @str_eq(ptr, ptr)
 
 ; --- Global state ---------------------------------------------------------
 

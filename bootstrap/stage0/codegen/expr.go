@@ -178,6 +178,20 @@ func (e *Emitter) emitBinaryExpr(expr *ast.BinaryExpr) string {
 		return reg
 	}
 
+	// String equality: use str_eq for content-based comparison
+	if (expr.Op == token.Eq || expr.Op == token.NotEq) && leftType == "ptr" && rightType == "ptr" {
+		callReg := e.nextReg()
+		e.emit("  %s = call i64 @str_eq(ptr %s, ptr %s)", callReg, left, right)
+		reg := e.nextReg()
+		if expr.Op == token.Eq {
+			e.emit("  %s = icmp ne i64 %s, 0", reg, callReg)
+		} else {
+			e.emit("  %s = icmp eq i64 %s, 0", reg, callReg)
+		}
+		e.regTypes[reg] = "i1"
+		return reg
+	}
+
 	// Promote both operands to the wider integer type
 	llType := e.widenType(leftType, rightType)
 	left = e.emitCoerce(left, leftType, llType)

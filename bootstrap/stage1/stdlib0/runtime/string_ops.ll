@@ -395,3 +395,29 @@ entry:
     %eq = icmp eq i32 %cmp, 0
     ret i1 %eq
 }
+
+; --- str_eq: content-based string equality ---
+; Compares two Vela strings (ptr to null-terminated C strings) by content.
+; Handles null pointers: null == null is true, null == non-null is false.
+; Returns i64 1 for equal, 0 for not equal (matches Vela bool convention).
+define linkonce_odr i64 @str_eq(ptr %a, ptr %b) {
+entry:
+    %a_null = icmp eq ptr %a, null
+    %b_null = icmp eq ptr %b, null
+    %both_null = and i1 %a_null, %b_null
+    br i1 %both_null, label %ret_true, label %check_one_null
+
+check_one_null:
+    %either_null = or i1 %a_null, %b_null
+    br i1 %either_null, label %ret_false, label %compare
+
+compare:
+    %cmp = call i32 @strcmp(ptr %a, ptr %b)
+    %eq = icmp eq i32 %cmp, 0
+    br i1 %eq, label %ret_true, label %ret_false
+
+ret_true:
+    ret i64 1
+ret_false:
+    ret i64 0
+}
