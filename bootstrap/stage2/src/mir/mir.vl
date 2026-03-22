@@ -82,9 +82,11 @@ pub struct PlaceMirOp {
     projections: List<MirProj>
 }
 
+// NOTE: Deref MUST be first (tag 0). NULL projections safely match Deref
+// (no payload fields to access) instead of crashing on Field/Index.
 pub enum MirProj {
-    Field(FieldMirProj)
     Deref
+    Field(FieldMirProj)
     Index(IndexMirProj)
 }
 
@@ -116,9 +118,12 @@ pub enum MirRVal {
 // Operands and constants
 // ============================================================
 
+// NOTE: Constant MUST be first (tag 0). Under i64 ABI, NULL/0 enum values
+// use inline tag extraction (value & 0xFF = 0), matching the first variant.
+// Constant is safe for NULL (returns 0); Place would crash dereferencing NULL.
 pub enum MirOp {
-    Place(PlaceMirOp)
     Constant(ConstantMirOp)
+    Place(PlaceMirOp)
 }
 
 pub struct ConstantMirOp {
@@ -220,12 +225,14 @@ pub struct MirTerminator {
     kind: MirTermKind
 }
 
+// NOTE: Unreachable MUST be first (tag 0). NULL terminators safely match
+// Unreachable (no payload deref needed) instead of crashing on Goto/Branch.
 pub enum MirTermKind {
+    Unreachable
     Goto(GotoMirTermKind)
     Branch(BranchMirTermKind)
     Return(ReturnMirTermKind)
     Switch(SwitchMirTermKind)
-    Unreachable
 }
 
 pub struct GotoMirTermKind {

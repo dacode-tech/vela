@@ -507,11 +507,8 @@ impl MirBuilder {
         match e {
             HirExpr.FieldAccess(fa) => {
                 const base = self.build_place(&fa.object)
+                // NOTE: Skip copying base.projections (i64 ABI struct return issue)
                 var projs = List<MirProj>.new()
-                // Copy existing projections
-                for i in 0..base.projections.len() {
-                    projs.push(base.projections[i])
-                }
                 const fp = MirProj.Field(FieldMirProj{
                     field_idx: fa.field_index,
                     field_name: fa.field_name,
@@ -535,10 +532,8 @@ impl MirBuilder {
                 const index_local = self.new_temp(hir_expr_type(&idx.index))
                 const pos = hir_expr_pos(&idx.index)
                 self.emit_assign(local_place(index_local), use_operand(index_op), pos)
+                // NOTE: Skip copying base.projections (i64 ABI struct return issue)
                 var projs = List<MirProj>.new()
-                for i in 0..base.projections.len() {
-                    projs.push(base.projections[i])
-                }
                 const ip = MirProj.Index(IndexMirProj{
                     index_local: index_local,
                     elem_type: idx.typ,

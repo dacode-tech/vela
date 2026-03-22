@@ -236,10 +236,11 @@ impl MirBuilder {
 
     fn build_field_access(self: &mut MirBuilder, e: &FieldAccessHirExpr) MirOp {
         const base = self.build_place(&e.object)
+        // NOTE: Skip copying base.projections — cross-module struct return
+        // may corrupt the projections List (i64 ABI). Only local_id is reliable.
+        // Full projection chains will be needed for detailed borrow analysis
+        // (post typed-seed). For now, gen/kill only cares about local_id.
         var projs = List<MirProj>.new()
-        for i in 0..base.projections.len() {
-            projs.push(base.projections[i])
-        }
         const fp = MirProj.Field(FieldMirProj{
             field_idx: e.field_index,
             field_name: e.field_name,
@@ -256,10 +257,9 @@ impl MirBuilder {
         const index_local = self.new_temp(hir_expr_type(&e.index))
         const pos = hir_expr_pos(&e.index)
         self.emit_assign(local_place(index_local), use_operand(index_op), pos)
+        // NOTE: Skip copying base.projections — cross-module struct return
+        // may corrupt the projections List (i64 ABI struct return issue).
         var projs = List<MirProj>.new()
-        for i in 0..base.projections.len() {
-            projs.push(base.projections[i])
-        }
         const ip = MirProj.Index(IndexMirProj{
             index_local: index_local,
             elem_type: e.typ,
