@@ -1022,7 +1022,13 @@ impl Emitter {
                         const recv_type = self.infer_expr_value_kind(recv_expr)
                         if __is_upper_type_name(recv_type) {
                             const reg = self.next_reg()
-                            self.emit("  %r{reg} = call i64 @{recv_type}.__field_get_{field_name}(i64 {obj})")
+                            if self.is_typed_abi() {
+                                const ptr_reg = self.next_reg()
+                                self.emit("  %r{ptr_reg} = inttoptr i64 {obj} to ptr")
+                                self.emit("  %r{reg} = call i64 @{recv_type}.__field_get_{field_name}(ptr %r{ptr_reg})")
+                            } else {
+                                self.emit("  %r{reg} = call i64 @{recv_type}.__field_get_{field_name}(i64 {obj})")
+                            }
                             return "%r{reg}"
                         }
                         return obj
@@ -1584,7 +1590,13 @@ impl Emitter {
                 val = "0"
             }
             const setter_fn = __vela_concat2(__vela_concat2(type_name, ".__field_set_"), field_name)
-            self.emit("  call void @{setter_fn}(i64 %r{alloc_reg}, i64 {val})")
+            if self.is_typed_abi() {
+                const ptr_reg = self.next_reg()
+                self.emit("  %r{ptr_reg} = inttoptr i64 %r{alloc_reg} to ptr")
+                self.emit("  call void @{setter_fn}(ptr %r{ptr_reg}, i64 {val})")
+            } else {
+                self.emit("  call void @{setter_fn}(i64 %r{alloc_reg}, i64 {val})")
+            }
             fi += 1
         }
         return "%r{alloc_reg}"

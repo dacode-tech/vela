@@ -412,10 +412,22 @@ impl Emitter {
                                         }
                                         const field_name = __vela_ident_cstr(__fieldexpr_field(f))
                                         if assign_op == TokenKind.Assign {
-                                            self.emit("  call void @{recv_type}.__field_set_{field_name}(i64 {obj}, i64 {val})")
+                                            if self.is_typed_abi() {
+                                                const obj_ptr = self.next_reg()
+                                                self.emit("  %r{obj_ptr} = inttoptr i64 {obj} to ptr")
+                                                self.emit("  call void @{recv_type}.__field_set_{field_name}(ptr %r{obj_ptr}, i64 {val})")
+                                            } else {
+                                                self.emit("  call void @{recv_type}.__field_set_{field_name}(i64 {obj}, i64 {val})")
+                                            }
                                         } else {
                                             const cur = self.next_reg()
-                                            self.emit("  %r{cur} = call i64 @{recv_type}.__field_get_{field_name}(i64 {obj})")
+                                            if self.is_typed_abi() {
+                                                const obj_ptr = self.next_reg()
+                                                self.emit("  %r{obj_ptr} = inttoptr i64 {obj} to ptr")
+                                                self.emit("  %r{cur} = call i64 @{recv_type}.__field_get_{field_name}(ptr %r{obj_ptr})")
+                                            } else {
+                                                self.emit("  %r{cur} = call i64 @{recv_type}.__field_get_{field_name}(i64 {obj})")
+                                            }
                                             const res = self.next_reg()
                                             match assign_op {
                                                 TokenKind.PlusEq => self.emit("  %r{res} = add i64 %r{cur}, {val}")
@@ -430,7 +442,13 @@ impl Emitter {
                                                 TokenKind.ShrEq => self.emit("  %r{res} = ashr i64 %r{cur}, {val}")
                                                 _ => self.emit("  %r{res} = add i64 %r{cur}, {val}")
                                             }
-                                            self.emit("  call void @{recv_type}.__field_set_{field_name}(i64 {obj}, i64 %r{res})")
+                                            if self.is_typed_abi() {
+                                                const obj_ptr2 = self.next_reg()
+                                                self.emit("  %r{obj_ptr2} = inttoptr i64 {obj} to ptr")
+                                                self.emit("  call void @{recv_type}.__field_set_{field_name}(ptr %r{obj_ptr2}, i64 %r{res})")
+                                            } else {
+                                                self.emit("  call void @{recv_type}.__field_set_{field_name}(i64 {obj}, i64 %r{res})")
+                                            }
                                         }
                                     }
                                 }

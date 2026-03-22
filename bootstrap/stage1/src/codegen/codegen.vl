@@ -670,7 +670,13 @@ pub struct Emitter {
             self.emit("  ; debug field {name}.{field_name} type {ll_type}")
             if __is_upper_type_name(ll_type) {
                 const get_reg = self.next_reg()
-                self.emit("  %r{get_reg} = call i64 @{ll_type}.__field_get_{field_name}(i64 %r{val_reg})")
+                if self.use_typed_abi {
+                    const ptr_reg = self.next_reg()
+                    self.emit("  %r{ptr_reg} = inttoptr i64 %r{val_reg} to ptr")
+                    self.emit("  %r{get_reg} = call i64 @{ll_type}.__field_get_{field_name}(ptr %r{ptr_reg})")
+                } else {
+                    self.emit("  %r{get_reg} = call i64 @{ll_type}.__field_get_{field_name}(i64 %r{val_reg})")
+                }
                 return get_reg
             }
             return val_reg
@@ -1195,7 +1201,11 @@ pub struct Emitter {
         }
         if __local_string_eq(_module_name, "src/codegen/codegen.vl") {
             self.emit("declare i64 @Emitter.emit_stmt(i64, i64, i64)")
-            self.emit("declare i64 @Block.__field_get_stmts(i64)")
+            if self.use_typed_abi {
+                self.emit("declare i64 @Block.__field_get_stmts(ptr)")
+            } else {
+                self.emit("declare i64 @Block.__field_get_stmts(i64)")
+            }
             self.emit("declare i64 @TypeExpr.Named()")
             self.emit("declare i64 @TypeExpr.Generic()")
             self.emit("declare i64 @TypeExpr.Ref()")
@@ -1203,7 +1213,11 @@ pub struct Emitter {
             self.emit("declare i64 @TypeExpr.Array()")
             self.emit("declare i64 @TypeExpr.Func()")
             self.emit("declare i64 @TypeExpr.Infer()")
-            self.emit("declare i64 @ArrayTypeExpr.__field_get_elem(i64)")
+            if self.use_typed_abi {
+                self.emit("declare i64 @ArrayTypeExpr.__field_get_elem(ptr)")
+            } else {
+                self.emit("declare i64 @ArrayTypeExpr.__field_get_elem(i64)")
+            }
             self.emit("declare i64 @Option.Some()")
             self.emit("declare i64 @Option.None()")
         }
@@ -1683,9 +1697,14 @@ pub struct Emitter {
 
     // Emit a field getter that always returns i64, with internal cast from native type.
     fn emit_field_getter(self: &mut Emitter, name: string, struct_name: string, ll_type: string, idx: i64) void {
-        self.emit("define i64 @{name}(i64 %self) \{")
-        self.emit("  %ptr = inttoptr i64 %self to ptr")
-        self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {idx}")
+        if self.use_typed_abi {
+            self.emit("define i64 @{name}(ptr %self) \{")
+            self.emit("  %gep = getelementptr %{struct_name}, ptr %self, i32 0, i32 {idx}")
+        } else {
+            self.emit("define i64 @{name}(i64 %self) \{")
+            self.emit("  %ptr = inttoptr i64 %self to ptr")
+            self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {idx}")
+        }
         if __local_string_eq(ll_type, "i64") {
             self.emit("  %val = load i64, ptr %gep")
             self.emit("  ret i64 %val")
@@ -1728,9 +1747,14 @@ pub struct Emitter {
 
     // Emit a field setter that always accepts i64 %val, with internal cast to native type.
     fn emit_field_setter(self: &mut Emitter, name: string, struct_name: string, ll_type: string, idx: i64) void {
-        self.emit("define void @{name}(i64 %self, i64 %val) \{")
-        self.emit("  %ptr = inttoptr i64 %self to ptr")
-        self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {idx}")
+        if self.use_typed_abi {
+            self.emit("define void @{name}(ptr %self, i64 %val) \{")
+            self.emit("  %gep = getelementptr %{struct_name}, ptr %self, i32 0, i32 {idx}")
+        } else {
+            self.emit("define void @{name}(i64 %self, i64 %val) \{")
+            self.emit("  %ptr = inttoptr i64 %self to ptr")
+            self.emit("  %gep = getelementptr %{struct_name}, ptr %ptr, i32 0, i32 {idx}")
+        }
         if __local_string_eq(ll_type, "i64") {
             self.emit("  store i64 %val, ptr %gep")
         } else if __local_string_eq(ll_type, "i32") {

@@ -570,6 +570,7 @@ def _vela_func_types_manifest_impl(ctx):
         fn_name = substr(rest, 1, RSTART-1)
         rest = substr(rest, RSTART+1)
     } else { next }
+    if (fn_name ~ /__field_get_/ || fn_name ~ /__field_set_/) next
     if (match(rest, /\\)/)) {
         params = substr(rest, 1, RSTART-1)
     } else { params = "" }
