@@ -11,16 +11,16 @@
 | Source files | 153 .vl, 9 .ll runtime |
 | Source LOC | ~67K (.vl only) |
 | Test files | 118 (velac2/) |
-| Test count | 215 all pass (macOS), 213 Docker (2 pre-existing) |
+| Test count | 218 all pass (macOS), 167/170 Docker (3 pre-existing platform) |
 | Pitfalls total | 43 (P-LIVE-001–043) |
 | Pitfalls resolved | 29 |
 | Pitfalls open | 2 (P-LIVE-040 partial, P-LIVE-041 flaky) |
-| P-LINUX issues | 1 open (P-LINUX-002 MIR-only, compilation works) |
+| P-LINUX issues | 0 open (P-LINUX-002 resolved by typed ABI default) |
 | Self-host | ✅ velac2 compiles itself (typed ABI default) |
 | Triple build | ✅ 153/153 .ll identical |
 | HIR validation | ✅ 153/153 files pass `--hir` |
 | MIR analysis | ✅ 153/153 files pass `--mir` (macOS) |
-| MIR analysis | ❌ 0/153 on Linux ARM64 (P-LINUX-002) |
+| MIR analysis | ✅ 153/153 files pass `--mir` (Linux ARM64) |
 
 ### Bootstrap Chain
 
@@ -97,13 +97,13 @@ Must be done sequentially (each depends on the previous).
 - [x] Wire builder.vl → cfg_analyze_full → mir_run_passes_with_data
 - [x] Verify passes run without crashing on velac2 source files
 - [x] Add integration tests (t423, t424)
-- [ ] Wire borrow analysis (UNBLOCKED by D4 MIR fix — macOS ready)
-- [ ] Wire escape analysis (UNBLOCKED by D4 MIR fix — macOS ready)
-- [ ] Wire lifetime analysis (UNBLOCKED — depends on borrow)
-- **Commits**: ec77bcf (stub wiring), 83e84d9 (liveness + DCE)
+- [x] Wire borrow analysis (B.3a — ed84c84)
+- [x] Wire escape analysis (B.3b — ed84c84)
+- [x] Wire lifetime analysis (B.3c — ed84c84)
+- **Commits**: ec77bcf (stub wiring), 83e84d9 (liveness + DCE), ed84c84 (B.3a-c diagnostics)
 - **Note**: D4 MIR fix (95b1ec1) resolved the crash blocker. Analysis passes
-  can now run on all 153 source files (macOS). Linux ARM64 blocked by P-LINUX-002.
-- **Blocks**: B.3a, B.3b, B.3c (UNBLOCKED on macOS)
+  run on all 153 source files (macOS + Linux ARM64). P-LINUX-002 resolved by typed ABI.
+- **Blocks**: None — B.3a-c COMPLETE
 
 ### B.4: Self-Host with HIR+MIR Enabled ✅
 - [x] Fix cross-module for-loop struct field access in HIR lowerer
@@ -123,8 +123,8 @@ Must be done sequentially (each depends on the previous).
   - Fix 2: Skip projection copy in build_field_access (i64 ABI struct return corruption)
   - Commit: 95b1ec1
 - **Commits**: f67e44e (HIR fix), 7102840 (P-LIVE-040 workaround), 95b1ec1 (MIR null-tag fix)
-- **P-LIVE-040**: PARTIALLY RESOLVED — `--mir` now works on all 153 source files (macOS).
-  Docker Linux ARM64: 0/153 (P-LINUX-002 ashr sign-extension, separate issue).
+- **P-LIVE-040**: PARTIALLY RESOLVED — `--mir` now works on all 153 source files (macOS + Linux ARM64).
+  P-LINUX-002 resolved by typed ABI default (00d1105) — 153/153 MIR on Docker.
   Multi-flag crash (`--hir --mir`) still present — use `--mir` alone (auto-enables HIR).
 
 ### T.7: Production `vela` Binary ✅
@@ -238,11 +238,12 @@ Tier 1/2 work progresses.
 | Pitfall | Severity | Description | Fix Path |
 |---------|----------|-------------|----------|
 | P-LIVE-041 | LOW | Flaky parallel builds (segfault in CFG) | Cannot fix without self-host; document-only |
-| P-LINUX-002 | CRITICAL | Nested enum ashr sign-extends on Linux ARM64 | Typed ABI eliminates shift/or encoding |
 
 ### Resolved This Sprint (W-series + Tier 1)
 
 | Pitfall | Fix | Commit |
+|---------|-----|--------|
+| P-LINUX-002 | Typed ABI default eliminates shift/or encoding | 00d1105 (typed ABI default) — verified 153/153 MIR on Linux ARM64 |
 |---------|-----|--------|
 | P-LIVE-011 | Module constants | c3df5f8 |
 | P-LIVE-013 | Struct field types | edc529c |
@@ -275,9 +276,9 @@ Phase 1 (bootstrap hardening) — ✅ COMPLETE:
   D1-D5 ✅ (typed ABI, str_eq)
   D4 MIR fix ✅ (153/153 macOS)
 
-Phase 1b (remaining bootstrap — OPTIONAL before Tier 2):
-  P-LINUX-002 ──→ MIR on Linux ARM64 (0/153 → target 153/153)
-  B.3a-c ────────→ Wire borrow/escape/lifetime into MIR (macOS ready)
+Phase 1b ✅ (COMPLETE):
+  P-LINUX-002 ──→ RESOLVED by typed ABI default (153/153 MIR on Linux ARM64)
+  B.3a-c ────────→ DONE (borrow/escape/lifetime diagnostics activated, ed84c84)
 
 Phase 2 (feature tracks, parallel — READY TO START):
   S2.21 (JSON)     ───→ tag
@@ -289,11 +290,10 @@ Phase 3 (final gate):
   S2.27 (Perf + triple build) → PRODUCTION READY
 ```
 
-**Phase 1 is complete.** All bootstrap targets achieved:
-- Self-host ✅, triple build ✅, HIR 153/153 ✅, MIR 153/153 ✅ (macOS)
-- 215 tests pass, typed ABI default, str_eq content comparison
-
-**Phase 1b is optional** — P-LINUX-002 blocks MIR on Docker only (compilation
-works fine). B.3a-c can proceed on macOS. Feature tracks don't depend on either.
+**Phase 1 + 1b are complete.** All bootstrap targets achieved:
+- Self-host ✅, triple build ✅, HIR 153/153 ✅, MIR 153/153 ✅ (macOS + Linux)
+- 218 tests pass (macOS), 167/170 (Docker, 3 pre-existing platform issues)
+- Typed ABI default, str_eq content comparison, B.3 diagnostics active
+- P-LINUX-002 resolved, P-LIVE-040 partially resolved
 
 **Phase 2 can start now.** S2.21–S2.26 are independent of MIR/analysis passes.

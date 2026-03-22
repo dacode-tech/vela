@@ -568,17 +568,13 @@ or fix the codegen bugs directly in velac2 src/.
 
 ## P-LINUX-002: Nested enum shift/or encoding corrupts pointers on Linux ARM64
 
-- **Severity**: CRITICAL — velac2 segfaults on ALL files on Linux ARM64
-- **Symptom**: velac2 crashes in `NamedTypeExpr.__field_get_name` during codegen (`pre_register_fn_types → build_and_register_typed_fn_type → ret_ty_name`). GDB shows x0 = `0xFFFF_AAAA_...` (sign-extended pointer, kernel address space). Even `fn main() { print("hello") }` crashes.
-- **Root cause**: The i64 ABI encodes enum payloads via shift/or: `(value << 8) | tag`. Extraction uses `ashr i64 %v, 8` (arithmetic right shift). For NESTED enums (e.g., `Option<TypeExpr>.Some(TypeExpr.Named(ptr))`), the double-shift `(ptr << 16) | tags` sets bit 63 when the pointer has bit 47+ set. On Linux ARM64 with ASLR, heap addresses like `0x0000_AAAA_xxxx_xxxx` have bit 47 set. The `ashr` sign-extends, producing `0xFFFF_AAAA_...` (invalid kernel address). On macOS, pointers never have bit 47 set, so `ashr` is a no-op for the sign extension.
-- **Why lshr alone doesn't fix it**: Switching to `lshr` (logical shift) fixes pointers but breaks signed integer payload extraction. `Option<i64>.Some(-1)` would decode as `0x00FFFFFFFFFFFFFF` (positive) instead of `-1`. The bounds checker (`t366_check_bounds_negative`) depends on correct sign preservation.
-- **Affected code**: `seed/codegen/expr.vl:1281` and `src/codegen/expr.vl:1979,2086,2147` — all use `LLVMBuildAShr` for non-typed enum payload extraction.
-- **Disassembly proof**: Both macOS and Linux binaries show `asr x19, x19, #8` (instruction `9348fe73`) at the match extraction site. On macOS this works by accident; on Linux it corrupts.
-- **Fix**: Requires eliminating nested shift/or encoding. Options:
-  1. **Seed refresh with typed ABI** (recommended) — GEP-based extraction doesn't have shift issues
-  2. **Heap-allocate nested enum payloads** — prevent double-shift by boxing inner enums
-  3. **Use lshr + 56-bit sign-extension** — complex, error-prone for all call sites
-- **Source**: B.5a GDB investigation (2026-03-16). Confirmed via Docker GDB backtrace and objdump disassembly comparison.
+- **Severity**: ~~CRITICAL~~ RESOLVED
+- **Status**: FIXED — typed ABI default (00d1105) uses GEP-based enum extraction, bypassing shift/or encoding entirely. Verified 153/153 MIR on Linux ARM64 Docker (2026-03-22).
+- **Original symptom**: velac2 crashes in `NamedTypeExpr.__field_get_name` during codegen (`pre_register_fn_types → build_and_register_typed_fn_type → ret_ty_name`). GDB shows x0 = `0xFFFF_AAAA_...` (sign-extended pointer, kernel address space).
+- **Root cause**: The i64 ABI encodes enum payloads via shift/or: `(value << 8) | tag`. Extraction uses `ashr i64 %v, 8` (arithmetic right shift). For NESTED enums, the double-shift sets bit 63 when the pointer has bit 47+ set. On Linux ARM64 with ASLR, `ashr` sign-extends, producing invalid kernel addresses. On macOS, pointers never have bit 47 set, so `ashr` is a no-op for the sign extension.
+- **Fix applied**: Typed ABI (default since 00d1105) uses GEP-based struct extraction for enum payloads, completely avoiding the shift/or encoding path.
+- **Non-typed path still broken**: The `ashr` fallback in seed/codegen/expr.vl:1486 and src/codegen/expr.vl:2185,2340,2401 remains. If typed ABI is ever disabled, this bug would resurface.
+- **Source**: B.5a GDB investigation (2026-03-16). Resolution verified 2026-03-22.
 
 ## P-LINUX-003: Wrong data layout (derived from P-LINUX-001)
 
