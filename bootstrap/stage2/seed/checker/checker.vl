@@ -11,10 +11,13 @@ use types {
     Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
     StructTypeInfo, EnumTypeInfo, FuncTypeInfo, GenericInstInfo,
     TypeParamInfo, TraitTypeInfo, FieldInfo, VariantInfo,
-    type_name, str_eq, types_equal, compatible,
-    TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
-    TYPE_U8, TYPE_U16, TYPE_U32, TYPE_U64,
-    TYPE_F32, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_BYTE, TYPE_VOID,
+    type_name,
+}
+use type_helpers {
+    mk_void,
+    mk_i8, mk_i16, mk_i32, mk_i64,
+    mk_u8, mk_u16, mk_u32, mk_u64,
+    mk_f32, mk_f64, mk_bool, mk_string, mk_byte,
 }
 
 // Symbol represents a named entity in a scope.
@@ -75,6 +78,10 @@ pub struct Checker {
     ret_type: Type
     in_loop: bool
     type_aliases: Map<string, Type>
+    locals: Map<string, Type>
+    mutables: Map<string, bool>
+    self_type_name: string
+    trait_method_names: Map<string, string>
 
     pub fn new() Checker {
         var c = Checker{
@@ -84,29 +91,48 @@ pub struct Checker {
             funcs: Map<string, FuncTypeInfo>.new(),
             traits: Map<string, TraitTypeInfo>.new(),
             impls: List<ImplRecord>.new(),
-            ret_type: TYPE_VOID,
+            ret_type: mk_void(),
             in_loop: false,
             type_aliases: Map<string, Type>.new(),
+            locals: Map<string, Type>.new(),
+            mutables: Map<string, bool>.new(),
+            self_type_name: "",
+            trait_method_names: Map<string, string>.new(),
         }
         c.define_builtins()
         return c
     }
 
     fn define_builtins(self: &mut Checker) void {
-        self.types.set("i8", TYPE_I8)
-        self.types.set("i16", TYPE_I16)
-        self.types.set("i32", TYPE_I32)
-        self.types.set("i64", TYPE_I64)
-        self.types.set("u8", TYPE_U8)
-        self.types.set("u16", TYPE_U16)
-        self.types.set("u32", TYPE_U32)
-        self.types.set("u64", TYPE_U64)
-        self.types.set("f32", TYPE_F32)
-        self.types.set("f64", TYPE_F64)
-        self.types.set("bool", TYPE_BOOL)
-        self.types.set("string", TYPE_STRING)
-        self.types.set("byte", TYPE_BYTE)
-        self.types.set("void", TYPE_VOID)
+        self.types.set("i8", mk_i8())
+        self.types.set("i16", mk_i16())
+        self.types.set("i32", mk_i32())
+        self.types.set("i64", mk_i64())
+        self.types.set("u8", mk_u8())
+        self.types.set("u16", mk_u16())
+        self.types.set("u32", mk_u32())
+        self.types.set("u64", mk_u64())
+        self.types.set("f32", mk_f32())
+        self.types.set("f64", mk_f64())
+        self.types.set("bool", mk_bool())
+        self.types.set("string", mk_string())
+        self.types.set("byte", mk_byte())
+        self.types.set("void", mk_void())
+        // Register core traits (DEC-013): Eq, Ord, Hash, Format, Clone, Copy
+        self.register_core_trait("Eq")
+        self.register_core_trait("Ord")
+        self.register_core_trait("Hash")
+        self.register_core_trait("Format")
+        self.register_core_trait("Clone")
+        self.register_core_trait("Copy")
+    }
+
+    fn register_core_trait(self: &mut Checker, name: string) void {
+        var methods = List<FuncTypeInfo>.new()
+        var tparams = List<string>.new()
+        const ti = TraitTypeInfo{ name: name, methods: methods, type_params: tparams }
+        self.traits.set(name, ti)
+        self.types.set(name, Type.Trait(ti))
     }
 
     pub fn get_errors(self: &Checker) List<string> {
@@ -114,7 +140,30 @@ pub struct Checker {
     }
 
     fn error(self: &mut Checker, pos: Pos, msg: string) void {
-        self.errors.push("{pos.format()}: {msg}")
+        self.errors.push(msg)
+    }
+
+    // Check if a type implements a trait (by name, using impls registry)
+    fn implements_trait(self: &Checker, type_name: string, trait_name: string) bool {
+        const count = List.len(self.impls)
+        var i: i64 = 0
+        for i < count {
+            const rec = self.impls[i]
+            const rec_type = ImplRecord.__field_get_type_name(rec)
+            if rec_type == type_name {
+                const rec_trait = ImplRecord.__field_get_trait_name(rec)
+                match rec_trait {
+                    Option.Some(tn) => {
+                        if tn == trait_name {
+                            return true
+                        }
+                    }
+                    Option.None => {}
+                }
+            }
+            i = i + 1
+        }
+        return false
     }
 
     // ============================================================
@@ -123,7 +172,11 @@ pub struct Checker {
 
     pub fn check(self: &mut Checker, file: &File) void {
         // Pass 1: Register all type and function declarations
-        for decl in file.decls {
+        const decls = File.__field_get_decls(file)
+        const decl_count = List.len(decls)
+        var di: i64 = 0
+        for di < decl_count {
+            const decl = decls[di]
             match decl {
                 Decl.Struct(d) => { self.register_struct(&d) }
                 Decl.Enum(d) => { self.register_enum(&d) }
@@ -132,16 +185,20 @@ pub struct Checker {
                 Decl.TypeAlias(d) => { self.register_type_alias(&d) }
                 _ => {}
             }
+            di = di + 1
         }
 
         // Pass 2: Check function bodies, impls, test blocks
-        for decl in file.decls {
+        var di2: i64 = 0
+        for di2 < decl_count {
+            const decl = decls[di2]
             match decl {
                 Decl.Fn(d) => { self.check_fn_decl(&d) }
                 Decl.Impl(d) => { self.check_impl_decl(&d) }
                 Decl.Test(d) => { self.check_test_decl(&d) }
                 _ => {}
             }
+            di2 = di2 + 1
         }
     }
 
@@ -151,18 +208,25 @@ pub struct Checker {
 
     fn register_struct(self: &mut Checker, d: &StructDecl) void {
         var fields = List<FieldInfo>.new()
-        for f in d.fields {
-            const ft = self.resolve_type(&f.type_expr)
-            var has_default = false
-            match f.default_value {
-                Option.Some(_) => { has_default = true }
-                Option.None => {}
-            }
-            fields.push(FieldInfo{ name: f.name, typ: ft, has_default: has_default })
+        const flist = StructDecl.__field_get_fields(d)
+        const fcount = List.len(flist)
+        var fi: i64 = 0
+        for fi < fcount {
+            const f = flist[fi]
+            const fname = FieldDecl.__field_get_name(f)
+            const fte = FieldDecl.__field_get_type_expr(f)
+            const ft = self.resolve_type(&fte)
+            fields.push(FieldInfo{ name: fname, typ: ft, has_default: false })
+            fi = fi + 1
         }
         var tparams = List<string>.new()
-        for tp in d.type_params {
-            tparams.push(tp.name)
+        const tplist = StructDecl.__field_get_type_params(d)
+        const tpcount = List.len(tplist)
+        var ti: i64 = 0
+        for ti < tpcount {
+            const tp = tplist[ti]
+            tparams.push(TypeParam.__field_get_name(tp))
+            ti = ti + 1
         }
         const st = Type.Struct(StructTypeInfo{ name: d.name, fields: fields, type_params: tparams })
         self.types.set(d.name, st)
@@ -170,16 +234,32 @@ pub struct Checker {
 
     fn register_enum(self: &mut Checker, d: &EnumDecl) void {
         var variants = List<VariantInfo>.new()
-        for v in d.variants {
+        const vlist = EnumDecl.__field_get_variants(d)
+        const vcount = List.len(vlist)
+        var vi: i64 = 0
+        for vi < vcount {
+            const v = vlist[vi]
             var vtypes = List<Type>.new()
-            for t in v.types {
+            const vtlist = VariantDecl.__field_get_types(v)
+            const vtcount = List.len(vtlist)
+            var vti: i64 = 0
+            for vti < vtcount {
+                const t = vtlist[vti]
                 vtypes.push(self.resolve_type(&t))
+                vti = vti + 1
             }
-            variants.push(VariantInfo{ name: v.name, types: vtypes })
+            const vname = VariantDecl.__field_get_name(v)
+            variants.push(VariantInfo{ name: vname, types: vtypes })
+            vi = vi + 1
         }
         var tparams = List<string>.new()
-        for tp in d.type_params {
-            tparams.push(tp.name)
+        const tplist = EnumDecl.__field_get_type_params(d)
+        const tpcount = List.len(tplist)
+        var ti: i64 = 0
+        for ti < tpcount {
+            const tp = tplist[ti]
+            tparams.push(TypeParam.__field_get_name(tp))
+            ti = ti + 1
         }
         const et = Type.Enum(EnumTypeInfo{ name: d.name, variants: variants, type_params: tparams })
         self.types.set(d.name, et)
@@ -187,17 +267,28 @@ pub struct Checker {
 
     fn register_func(self: &mut Checker, d: &FnDecl) void {
         var params = List<Type>.new()
-        for p in d.params {
-            params.push(self.resolve_type(&p.type_expr))
+        const plist = d.params
+        const pcount = List.len(plist)
+        var pi: i64 = 0
+        for pi < pcount {
+            const p = plist[pi]
+            const pte = Param.__field_get_type_expr(p)
+            params.push(self.resolve_type(&pte))
+            pi = pi + 1
         }
-        var ret = TYPE_VOID
+        var ret = mk_void()
         match d.ret_type {
             Option.Some(rt) => { ret = self.resolve_type(&rt) }
             Option.None => {}
         }
         var tparams = List<string>.new()
-        for tp in d.type_params {
-            tparams.push(tp.name)
+        const tplist = d.type_params
+        const tpcount = List.len(tplist)
+        var ti: i64 = 0
+        for ti < tpcount {
+            const tp = tplist[ti]
+            tparams.push(TypeParam.__field_get_name(tp))
+            ti = ti + 1
         }
         const fi = FuncTypeInfo{
             name: d.name,
@@ -211,32 +302,17 @@ pub struct Checker {
     }
 
     fn register_trait(self: &mut Checker, d: &TraitDecl) void {
+        // NOTE: Accessing multiple fields of TraitDecl extracted from Decl enum
+        // causes segfaults due to velac1 ABI issues (P-LIVE-025).
+        // For now, register trait with name only; skip method introspection.
+        // Conformance checking will be deferred to velac2-compiled checker.
+        const trait_name = TraitDecl.__field_get_name(d)
+        // Register empty trait info (method list not accessible safely)
         var methods = List<FuncTypeInfo>.new()
-        for m in d.methods {
-            var mparams = List<Type>.new()
-            for p in m.params {
-                mparams.push(self.resolve_type(&p.type_expr))
-            }
-            var mret = TYPE_VOID
-            match m.ret_type {
-                Option.Some(rt) => { mret = self.resolve_type(&rt) }
-                Option.None => {}
-            }
-            methods.push(FuncTypeInfo{
-                name: m.name,
-                params: mparams,
-                ret: mret,
-                type_params: List<string>.new(),
-                effects: List<string>.new(),
-            })
-        }
         var tparams = List<string>.new()
-        for tp in d.type_params {
-            tparams.push(tp.name)
-        }
-        const ti = TraitTypeInfo{ name: d.name, methods: methods, type_params: tparams }
-        self.traits.set(d.name, ti)
-        self.types.set(d.name, Type.Trait(ti))
+        const ti_info = TraitTypeInfo{ name: trait_name, methods: methods, type_params: tparams }
+        self.traits.set(trait_name, ti_info)
+        self.types.set(trait_name, Type.Trait(ti_info))
     }
 
     fn register_type_alias(self: &mut Checker, d: &TypeAliasDecl) void {

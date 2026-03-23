@@ -6,10 +6,10 @@ use token { Pos, TokenKind }
 use ast { IndexExpr, SliceExpr, Expr, IntLitExpr, UnaryExpr }
 use types {
     Type, ArrayTypeInfo, SliceTypeInfo, PrimType,
-    str_eq, type_name, is_integer,
-    TYPE_BYTE, TYPE_VOID,
+    type_name, is_integer,
 }
 use checker { Checker }
+use type_helpers { mk_byte, mk_void, mk_error }
 
 impl Checker {
 
@@ -27,7 +27,7 @@ impl Checker {
         if not is_integer(index_type) {
             match index_type {
                 Type.Void => {}
-                Type.Error => {}
+                mk_error() => {}
                 _ => {
                     self.error(idx.lb_pos, "index must be an integer type, got '{type_name(index_type)}'")
                 }
@@ -74,7 +74,7 @@ impl Checker {
                 if not is_integer(low_type) {
                     match low_type {
                         Type.Void => {}
-                        Type.Error => {}
+                        mk_error() => {}
                         _ => {
                             self.error(sl.lb_pos, "slice lower bound must be integer, got '{type_name(low_type)}'")
                         }
@@ -90,7 +90,7 @@ impl Checker {
                 if not is_integer(high_type) {
                     match high_type {
                         Type.Void => {}
-                        Type.Error => {}
+                        mk_error() => {}
                         _ => {
                             self.error(sl.lb_pos, "slice upper bound must be integer, got '{type_name(high_type)}'")
                         }
@@ -170,13 +170,13 @@ impl Checker {
             Type.Array(_) => { return true }
             Type.Slice(_) => { return true }
             Type.Prim(p) => {
-                return str_eq(p.name, "string")
+                return p.name == "string"
             }
             Type.Ref(r) => {
                 return self.is_indexable(&r.elem)
             }
             Type.Void => { return true }
-            Type.Error => { return true }
+            mk_error() => { return true }
             _ => { return false }
         }
     }
@@ -191,16 +191,16 @@ impl Checker {
                 return sl.elem
             }
             Type.Prim(p) => {
-                if str_eq(p.name, "string") {
-                    return TYPE_BYTE
+                if p.name == "string" {
+                    return mk_byte()
                 }
-                return TYPE_VOID
+                return mk_void()
             }
             Type.Ref(r) => {
                 return self.element_type(&r.elem)
             }
             _ => {
-                return TYPE_VOID
+                return mk_void()
             }
         }
     }

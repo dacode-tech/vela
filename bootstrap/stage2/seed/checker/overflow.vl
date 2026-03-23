@@ -5,9 +5,9 @@
 use token { Pos, TokenKind }
 use ast { Expr, BinaryExpr, IntLitExpr, FloatLitExpr }
 use types {
-    Type, str_eq, type_name, is_numeric, is_integer, is_float,
-    TYPE_I64, TYPE_VOID,
+    Type, type_name, is_numeric, is_integer, is_float,
 }
+use type_helpers { mk_i64, mk_void }
 use checker { Checker }
 
 // TODO: Checked operators +?, -?, *? (return Result) are not yet tokenized
@@ -77,7 +77,7 @@ impl Checker {
     fn check_division_by_zero(self: &mut Checker, b: &BinaryExpr, rt: &Type) void {
         match b.right {
             Expr.IntLit(lit) => {
-                if str_eq(lit.value, "0") {
+                if lit.value == "0" {
                     self.error(b.op_pos, "division by zero is always undefined")
                 }
             }
@@ -197,14 +197,14 @@ fn is_shift_op(op: TokenKind) bool {
 fn bit_width_of(t: &Type) i64 {
     match t {
         Type.Prim(p) => {
-            if str_eq(p.name, "i8") { return 8 }
-            if str_eq(p.name, "u8") { return 8 }
-            if str_eq(p.name, "i16") { return 16 }
-            if str_eq(p.name, "u16") { return 16 }
-            if str_eq(p.name, "i32") { return 32 }
-            if str_eq(p.name, "u32") { return 32 }
-            if str_eq(p.name, "i64") { return 64 }
-            if str_eq(p.name, "u64") { return 64 }
+            if p.name == "i8" { return 8 }
+            if p.name == "u8" { return 8 }
+            if p.name == "i16" { return 16 }
+            if p.name == "u16" { return 16 }
+            if p.name == "i32" { return 32 }
+            if p.name == "u32" { return 32 }
+            if p.name == "i64" { return 64 }
+            if p.name == "u64" { return 64 }
             return 0
         }
         _ => {
