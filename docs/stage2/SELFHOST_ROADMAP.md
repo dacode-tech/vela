@@ -1,7 +1,7 @@
 # Stage2 Self-Host Completion Roadmap
 
 > Created: 2026-03-18
-> Last updated: 2026-03-22
+> Last updated: 2026-03-23
 > Base tag: stage2-d4-mir-fix (96dfb31)
 
 ## Current State
@@ -11,7 +11,7 @@
 | Source files | 153 .vl, 9 .ll runtime |
 | Source LOC | ~67K (.vl only) |
 | Test files | 118 (velac2/) |
-| Test count | 218 all pass (macOS), 167/170 Docker (3 pre-existing platform) |
+| Test count | 233 all pass (macOS), 208/215 Docker (7 pre-existing platform) |
 | Pitfalls total | 43 (P-LIVE-001–043) |
 | Pitfalls resolved | 29 |
 | Pitfalls open | 2 (P-LIVE-040 partial, P-LIVE-041 flaky) |
@@ -63,7 +63,29 @@ Must be done sequentially (each depends on the previous).
 - **Note**: 13 files could NOT be updated (6 depend on type_helpers.vl, 4 codegen
   core files crash from layout shift, 1 types.vl, 1 mir/builder.vl, main.vl).
   15 new files in src/ not added to seed. Full refresh blocked on typed ABI pipeline.
+  **See S2.28 below** — resolved all but 9 codegen/main files.
 - **Commit**: 7a69b9e
+
+### S2.28: Seed Unification ✅ (partial — 9 files remaining)
+- [x] P1: Fix velac0 cross-module constant handling (21f6f34)
+- [x] P2: Rebuild velac1 with const fix
+- [x] P2b: Port UseDecl const handling to velac1 codegen + parser (2c9259a)
+  - `__is_screaming_case()`, module_const_names, Pass 1b UseDecl+Fn processing
+  - Parser: `pub const NAME = EXPR` → synthesized Decl.Fn with ret_type i64
+- [x] P3: Add 11 missing files to seed/ (0c8872f)
+  - checker/type_helpers.vl, mir/gen_kill.vl, mir/passes.vl, stdlib/, tools/
+- [x] P4 Batch 1+2: Sync 8 files — mir/mir.vl, mir/builder_expr.vl, 6 checker files (9119c1b)
+  - Enabled by P1+P2b cross-module constant fix (TYPE_VOID, TYPE_I64, etc.)
+- [x] P4 Batch 3a: Sync mir/builder.vl — CFG analysis + pass wiring (cb95551)
+- [ ] P4 Batch 3b: Sync codegen/*.vl + main.vl (9 files) — **BLOCKED by P-LIVE-039**
+- **Results**: 149/153 files identical (was 103/138 at T.6)
+- **Remaining**: 4 divergent codegen files, 4 missing codegen files, 1 main.vl
+- **Blocker**: P-LIVE-039 — CodegenCtx struct layout sensitivity under i64 ABI.
+  Any modification to seed/codegen/codegen.vl (even adding an import) can crash
+  the resulting binary. Unblock path: resolve i64 ABI sensitivity in velac1.
+- **Commits**: 21f6f34, 2c9259a, 0c8872f, 9119c1b, cb95551
+- **Depends on**: T.6 ✅
+- **Blocks**: Nothing (remaining 9 files are nice-to-have; velac2 works without them)
 
 ### P-LIVE-042: Replace type_name Workarounds ✅
 - [x] Replace `type_name()` with `types_equal()` in checker/expr.vl (9 sites)
@@ -279,6 +301,7 @@ Phase 1 (bootstrap hardening) — ✅ COMPLETE:
 Phase 1b ✅ (COMPLETE):
   P-LINUX-002 ──→ RESOLVED by typed ABI default (153/153 MIR on Linux ARM64)
   B.3a-c ────────→ DONE (borrow/escape/lifetime diagnostics activated, ed84c84)
+  S2.28 (Seed Unification) → 149/153 files synced; 9 blocked by P-LIVE-039
 
 Phase 2 (feature tracks, parallel — READY TO START):
   S2.21 (JSON)     ───→ tag
