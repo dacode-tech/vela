@@ -1,0 +1,143 @@
+// stdlib/net_tcp.vl -- TCP socket operations using net_helpers.ll
+// Combined listen/connect operations with proper BSD socket types.
+// All functions prefixed tcp_ to avoid cross-module collisions.
+
+fn println(s: string) void
+fn print(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+
+// Socket helpers from net_helpers.ll
+fn net_tcp_listen(ip: i64, port: i64, backlog: i64) i64
+fn net_tcp_accept(server_fd: i64) i64
+fn net_tcp_connect(ip: i64, port: i64) i64
+fn net_send(fd: i64, buf: i64, len: i64) i64
+fn net_recv(fd: i64, buf: i64, max_len: i64) i64
+fn net_close(fd: i64) i64
+fn net_shutdown(fd: i64, how: i64) i64
+fn net_get_port(fd: i64) i64
+fn net_sleep_ms(ms: i64) void
+
+// Address helpers from net.vl
+fn net_inaddr_any() i64
+fn net_inaddr_loopback() i64
+
+pub fn tcp_scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- TCP Listener ---
+
+// Create a TCP listener on ip:port. Returns server fd or -1.
+// Use port=0 to let the OS pick an ephemeral port, then tcp_get_port().
+pub fn tcp_listen(ip: i64, port: i64) i64 {
+    return net_tcp_listen(ip, port, 16)
+}
+
+// Listen on any address with given port
+pub fn tcp_listen_any(port: i64) i64 {
+    return net_tcp_listen(net_inaddr_any(), port, 16)
+}
+
+// Listen on loopback (127.0.0.1) with given port
+pub fn tcp_listen_loopback(port: i64) i64 {
+    return net_tcp_listen(net_inaddr_loopback(), port, 16)
+}
+
+// Accept one client connection (blocking). Returns client fd or -1.
+pub fn tcp_accept(server_fd: i64) i64 {
+    return net_tcp_accept(server_fd)
+}
+
+// Get the port a server socket is bound to (useful after bind to port 0)
+pub fn tcp_get_port(fd: i64) i64 {
+    return net_get_port(fd)
+}
+
+// --- TCP Connection ---
+
+// Connect to ip:port. Returns fd or -1.
+pub fn tcp_connect(ip: i64, port: i64) i64 {
+    return net_tcp_connect(ip, port)
+}
+
+// Connect to loopback:port
+pub fn tcp_connect_loopback(port: i64) i64 {
+    return net_tcp_connect(net_inaddr_loopback(), port)
+}
+
+// --- Send/Receive ---
+
+// Send a string over TCP. Returns bytes sent or -1.
+// Under i64 ABI, string IS a raw C-string pointer — pass directly.
+pub fn tcp_send_str(fd: i64, msg: string) i64 {
+    const len = msg.len()
+    if len == 0 { return 0 }
+    // String value is already the pointer to char data (C-string ABI)
+    return net_send(fd, msg, len)
+}
+
+// Receive up to max_len bytes. Returns received string or "" on error.
+pub fn tcp_recv_str(fd: i64, max_len: i64) string {
+    if max_len <= 0 { return "" }
+    const buf = __vela_page_alloc(max_len + 1)
+    if buf == 0 { return "" }
+    const n = net_recv(fd, buf, max_len)
+    if n <= 0 { return "" }
+    // Null-terminate: write 0 at buf+n
+    tcp_store_byte_at(buf + n, 0)
+    // Under C-string ABI, the buffer pointer IS the string
+    return tcp_ptr_to_string(buf)
+}
+
+// LLVM IR helpers for byte store and pointer-to-string cast
+fn tcp_store_byte_at(addr: i64, val: i64) void
+fn tcp_ptr_to_string(ptr: i64) string
+
+// --- Connection lifecycle ---
+
+// Close connection (shutdown write + close)
+pub fn tcp_close(fd: i64) i64 {
+    net_shutdown(fd, 1)
+    return net_close(fd)
+}
+
+// Close without shutdown
+pub fn tcp_close_now(fd: i64) i64 {
+    return net_close(fd)
+}
+
+// --- Echo server/client helpers (for testing) ---
+
+// Accept one connection, echo data back, close. Returns 0 or -1.
+pub fn tcp_echo_once(server_fd: i64) i64 {
+    const client = tcp_accept(server_fd)
+    if client < 0 { return 0 - 1 }
+    const buf = __vela_page_alloc(4096)
+    if buf == 0 {
+        tcp_close_now(client)
+        return 0 - 1
+    }
+    const n = net_recv(client, buf, 4095)
+    if n > 0 {
+        net_send(client, buf, n)
+    }
+    tcp_close_now(client)
+    if n < 0 { return 0 - 1 }
+    return 0
+}
+
+// Connect to loopback:port, send msg, read response.
+pub fn tcp_echo_client(port: i64, msg: string) string {
+    const fd = tcp_connect_loopback(port)
+    if fd < 0 { return "" }
+    const sent = tcp_send_str(fd, msg)
+    if sent < 0 {
+        tcp_close_now(fd)
+        return ""
+    }
+    net_shutdown(fd, 1)
+    const response = tcp_recv_str(fd, 4096)
+    tcp_close_now(fd)
+    return response
+}

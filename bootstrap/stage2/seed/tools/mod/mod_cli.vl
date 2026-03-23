@@ -1,0 +1,273 @@
+// tools/mod/mod_cli.vl -- CLI entry point for vela mod subcommand
+// Implements: mod init, mod add. Stubs for tidy/vendor (deferred).
+// Uses string-based TOML manipulation to avoid ABI issues with List/Map.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn eprint(s: string) void
+fn print(s: string) void
+
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(index: i32) &u8
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_write(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __libc_strlen(s: &u8) u64
+fn __libc_exit(code: i32) void
+fn __vela_page_alloc(size: u64) &u8
+fn __vela_string_concat(a: string, b: string) string
+fn fmt_newline_str() string
+fn mod_create_file(path: u64) i32
+fn mod_create_file_excl(path: u64) i32
+
+// Cross-module entry points
+fn mod_init(name: string) string
+fn mod_add(existing: string, dep_name: string, dep_version: string) string
+
+fn scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn mod_make_arg(i: i32) string {
+    const cstr = __vela_get_arg_cstr(i)
+    const slen = __libc_strlen(cstr)
+    return string{ ptr: cstr, len: slen }
+}
+
+fn mod_read_file(path_cstr: u64) string {
+    const fd = __libc_open(path_cstr, 0, 0)
+    if fd < 0 { return "" }
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+    if size <= 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const buf = __vela_page_alloc(size + 1)
+    if buf == 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const bytes_read = __libc_read(fd, buf, size)
+    __libc_close(fd)
+    if bytes_read < 0 { return "" }
+    *(buf + bytes_read) = 0
+    return string{ ptr: buf, len: bytes_read }
+}
+
+fn mod_write_file(path_cstr: u64, content: string) bool {
+    // Use mod_create_file (LLVM IR helper) for proper i32 mode passing
+    const fd = mod_create_file(path_cstr)
+    if fd < 0 { return false }
+    const clen = __libc_strlen(content)
+    var total_written: i64 = 0
+    for total_written < clen {
+        const written = __libc_write(fd, content + total_written, clen - total_written)
+        if written <= 0 {
+            __libc_close(fd)
+            return false
+        }
+        total_written = total_written + written
+    }
+    __libc_close(fd)
+    return true
+}
+
+// Create and write a new file atomically using O_CREAT|O_EXCL.
+// Fails if the file already exists — no TOCTOU race.
+fn mod_write_new_file(path_cstr: u64, content: string) i32 {
+    const fd = mod_create_file_excl(path_cstr)
+    if fd < 0 { return -1 }
+    const clen = __libc_strlen(content)
+    var total_written: i64 = 0
+    for total_written < clen {
+        const written = __libc_write(fd, content + total_written, clen - total_written)
+        if written <= 0 {
+            __libc_close(fd)
+            return -2
+        }
+        total_written = total_written + written
+    }
+    __libc_close(fd)
+    return 0
+}
+
+fn mod_file_exists(path_cstr: u64) bool {
+    const fd = __libc_open(path_cstr, 0, 0)
+    if fd < 0 { return false }
+    __libc_close(fd)
+    return true
+}
+
+// Convert a C-string literal to u64 for use with libc functions
+fn mod_cstr_path(s: string) u64 {
+    return s
+}
+
+fn print_mod_help() void {
+    println("Usage: velac2 mod <command> [options]")
+    const nl = fmt_newline_str()
+    println("Commands:")
+    println("  init [name]     Create a new vela.mod manifest")
+    println("  add <dep>       Add a dependency (e.g., @ns/pkg@1.0.0)")
+    println("  tidy            Remove unused dependencies (not yet implemented)")
+    println("  vendor          Vendor dependencies locally (not yet implemented)")
+    println("")
+    println("Examples:")
+    println("  velac2 mod init myproject")
+    println("  velac2 mod add @vela/http@0.9.0")
+}
+
+pub fn run_mod(argc: i32) void {
+    if argc < 3 {
+        print_mod_help()
+        return
+    }
+
+    const subcmd = mod_make_arg(2)
+
+    if subcmd == "init" {
+        run_mod_init(argc)
+        return
+    }
+    if subcmd == "add" {
+        run_mod_add(argc)
+        return
+    }
+    if subcmd == "tidy" {
+        eprintln("velac2 mod tidy: not yet implemented (requires import analysis)")
+        __libc_exit(1)
+    }
+    if subcmd == "vendor" {
+        eprintln("velac2 mod vendor: not yet implemented (requires network support)")
+        __libc_exit(1)
+    }
+    if subcmd == "--help" or subcmd == "-h" {
+        print_mod_help()
+        return
+    }
+
+    eprint("velac2 mod: unknown command: ")
+    eprintln(subcmd)
+    print_mod_help()
+    __libc_exit(1)
+}
+
+fn run_mod_init(argc: i32) void {
+    var name = "myproject"
+    if argc > 3 {
+        name = mod_make_arg(3)
+    }
+
+    const path_str = "vela.mod"
+    const path_cstr = mod_cstr_path(path_str)
+    const content = mod_init(name)
+
+    // Atomic create — fails if file already exists (O_CREAT|O_EXCL)
+    const rc = mod_write_new_file(path_cstr, content)
+    if rc == -1 {
+        eprintln("velac2 mod init: vela.mod already exists")
+        __libc_exit(1)
+    }
+    if rc == -2 {
+        eprintln("velac2 mod init: error: could not write vela.mod")
+        __libc_exit(1)
+    }
+    eprint("created vela.mod for ")
+    eprintln(name)
+}
+
+fn run_mod_add(argc: i32) void {
+    if argc < 4 {
+        eprintln("velac2 mod add: missing dependency argument")
+        eprintln("Usage: velac2 mod add @ns/pkg@version")
+        __libc_exit(1)
+    }
+
+    const dep_arg = mod_make_arg(3)
+
+    // Parse @ns/pkg@version — find the last @ for version split
+    var dep_name = dep_arg
+    var dep_version = ""
+    var at_pos: i64 = -1
+    var i: i64 = 1
+    for i < dep_arg.len() {
+        if dep_arg[i] == 64 { at_pos = i }
+        i = i + 1
+    }
+    if at_pos > 0 {
+        dep_name = dep_arg.slice(0, at_pos)
+        dep_version = dep_arg.slice(at_pos + 1, dep_arg.len())
+    }
+
+    if dep_name == "" {
+        eprintln("velac2 mod add: invalid dependency name")
+        __libc_exit(1)
+    }
+
+    // Read existing vela.mod
+    const path_str = "vela.mod"
+    const path_cstr = mod_cstr_path(path_str)
+    const existing = mod_read_file(path_cstr)
+    if existing == "" {
+        eprintln("velac2 mod add: no vela.mod found (run 'velac2 mod init' first)")
+        __libc_exit(1)
+    }
+
+    // Check for duplicate
+    if mod_has_dep(existing, dep_name) {
+        eprint("velac2 mod add: dependency already exists: ")
+        eprintln(dep_name)
+        __libc_exit(1)
+    }
+
+    const updated = mod_add(existing, dep_name, dep_version)
+    if not mod_write_file(path_cstr, updated) {
+        eprintln("velac2 mod add: error: could not write vela.mod")
+        __libc_exit(1)
+    }
+    eprint("added ")
+    if dep_version != "" {
+        eprint(dep_name)
+        eprint("@")
+        eprintln(dep_version)
+    } else {
+        eprintln(dep_name)
+    }
+}
+
+fn mod_has_dep(content: string, dep_name: string) bool {
+    // Search for dep_name in content with word-boundary check.
+    // After a match, the next character must be ' ', '=', '\n', or end-of-content
+    // to avoid false positives on prefix matches (e.g., @vela/http vs @vela/http-server).
+    const nlen = dep_name.len()
+    const clen = content.len()
+    if nlen == 0 or clen == 0 { return false }
+    if nlen > clen { return false }
+    var i: i64 = 0
+    for i <= clen - nlen {
+        var matched = true
+        var j: i64 = 0
+        for j < nlen {
+            if content[i + j] != dep_name[j] {
+                matched = false
+                j = nlen
+            } else {
+                j = j + 1
+            }
+        }
+        if matched {
+            // Check word boundary after match
+            const end_pos = i + nlen
+            if end_pos == clen { return true }
+            const next_ch = content[end_pos]
+            if next_ch == 32 or next_ch == 61 or next_ch == 10 {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}

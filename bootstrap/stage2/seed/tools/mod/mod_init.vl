@@ -1,0 +1,62 @@
+// tools/mod/mod_init.vl -- Generate vela.mod manifest template (DEC-064)
+// Uses scat() for string building to avoid P-LIVE-030 (string + → add i64).
+// Uses fmt_newline_str() for real newlines to avoid P-LIVE-031.
+// Uses fmt_dquote_str() for real double-quotes (P-LIVE-031: \" → literal backslash-quote).
+
+fn __vela_string_concat(a: string, b: string) string
+fn fmt_newline_str() string
+fn fmt_dquote_str() string
+
+fn scat_init(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// Wrap a string in double-quotes: "value"
+fn quoted(value: string) string {
+    const dq = fmt_dquote_str()
+    var r = dq
+    r = scat_init(r, value)
+    r = scat_init(r, dq)
+    return r
+}
+
+// Generate a minimal vela.mod manifest for a new project.
+// Returns the file content as a string.
+pub fn mod_init(name: string) string {
+    const nl = fmt_newline_str()
+
+    // [project]
+    var out = scat_init("[project]", nl)
+    out = scat_init(out, "name    = ")
+    out = scat_init(out, quoted(name))
+    out = scat_init(out, nl)
+    out = scat_init(out, "version = ")
+    out = scat_init(out, quoted("0.1.0"))
+    out = scat_init(out, nl)
+    out = scat_init(out, "edition = ")
+    out = scat_init(out, quoted("2026"))
+    out = scat_init(out, nl)
+    out = scat_init(out, "license = ")
+    out = scat_init(out, quoted("MIT"))
+    out = scat_init(out, nl)
+    out = scat_init(out, nl)
+
+    // [deps]
+    out = scat_init(out, "[deps]")
+    out = scat_init(out, nl)
+    out = scat_init(out, nl)
+
+    // [deps.dev]
+    out = scat_init(out, "[deps.dev]")
+    out = scat_init(out, nl)
+    out = scat_init(out, nl)
+
+    // [registries]
+    out = scat_init(out, "[registries]")
+    out = scat_init(out, nl)
+    out = scat_init(out, "default = ")
+    out = scat_init(out, quoted("https://registry.vela-lang.org"))
+    out = scat_init(out, nl)
+
+    return out
+}
