@@ -3,7 +3,7 @@
 
 use token { Token, TokenKind, Pos, token_name }
 use ast {
-    Decl, Expr, TypeExpr, Block, Stmt,
+    Decl, Expr, TypeExpr, Block, Stmt, ReturnStmt,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, UseDecl, TestDecl, TypeAliasDecl,
     TypeParam, WhereClause, Param, FieldDecl, VariantDecl,
     NamedTypeExpr,
@@ -47,12 +47,53 @@ impl Parser {
         } else if k == TokenKind.KwType {
             const d = self.parse_type_alias(is_pub)
             return Decl.TypeAlias(d)
-        } else if k == TokenKind.KwVar or k == TokenKind.KwConst {
+        } else if k == TokenKind.KwVar {
             const pos = self.cur_pos()
             self.skip_top_level_binding()
             const path = List<string>.new()
             const names = List<string>.new()
             return Decl.Use(UseDecl{ pos: pos, path: path, names: names })
+        } else if k == TokenKind.KwConst {
+            // Parse module-level const as a zero-arg accessor function
+            const const_pos = self.advance_pos()
+            var const_name = "<error>"
+            if self.check(TokenKind.Ident) {
+                const_name = self.advance_lexeme()
+            }
+            // Skip optional type annotation
+            if self.check(TokenKind.Colon) {
+                self.advance()
+                for not self.check(TokenKind.Assign) and not self.check(TokenKind.Newline) and not self.at_end() {
+                    self.advance()
+                }
+            }
+            if self.check(TokenKind.Assign) {
+                self.advance()
+            }
+            const value_expr = self.parse_expr()
+            // Consume trailing newline
+            if self.check(TokenKind.Newline) {
+                self.advance()
+            }
+            // Synthesize: fn NAME() i64 { return value_expr }
+            var stmts = List<Stmt>.new()
+            stmts.push(Stmt.Return(ReturnStmt{ pos: const_pos, value: Option<Expr>.Some(value_expr) }))
+            const body_block = Block{ lb_pos: const_pos, stmts: stmts, rb_pos: const_pos }
+            const ret_type_expr = TypeExpr.Named(NamedTypeExpr{ name: "i64", pos: const_pos })
+            const fd = FnDecl{
+                is_pub: is_pub,
+                pos: const_pos,
+                name: const_name,
+                type_params: List<TypeParam>.new(),
+                params: List<Param>.new(),
+                ret_type: Option<TypeExpr>.Some(ret_type_expr),
+                where_clauses: List<WhereClause>.new(),
+                has_body: true,
+                body_block: body_block,
+                body: Option<Block>.Some(body_block),
+                effect: Option<string>.None,
+            }
+            return Decl.Fn(fd)
         }
 
         self.error(self.cur_pos(), "expected declaration")

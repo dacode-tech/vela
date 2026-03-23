@@ -676,6 +676,12 @@ impl Emitter {
                 if reg != 0 {
                     return __vela_rreg_name(reg)
                 }
+                // Cross-module constant: emit call to accessor function
+                if self.is_module_const(key) {
+                    const creg = self.next_reg()
+                    self.emit("  %r{creg} = call i64 @{key}()")
+                    return __vela_rreg_name(creg)
+                }
                 return "0"
             }
 

@@ -129,6 +129,32 @@ fn __is_upper_type_name(name: string) bool {
     return c0 >= 65 and c0 <= 90
 }
 
+// __is_screaming_case checks if a name is SCREAMING_SNAKE_CASE (e.g., TYPE_VOID).
+// Allows uppercase letters, digits, and underscores, starting with an uppercase letter.
+// Matches velac0's isScreamingCase exactly.
+fn __is_screaming_case(name: string) bool {
+    if name.len() == 0 {
+        return false
+    }
+    const c0 = name.byte_at(0)
+    if c0 < 65 or c0 > 90 {
+        return false
+    }
+    for i in 1..name.len() {
+        const ch = name.byte_at(i)
+        if ch >= 65 and ch <= 90 {
+            // uppercase letter OK
+        } else if ch >= 48 and ch <= 57 {
+            // digit OK
+        } else if ch == 95 {
+            // underscore OK
+        } else {
+            return false
+        }
+    }
+    return true
+}
+
 // LocalVar tracks an LLVM register for a local variable.
 pub struct LocalVar {
     reg: string
@@ -443,6 +469,7 @@ pub struct Emitter {
     fn_param_keys: List<string>
     fn_param_vals: List<string>
     pending_func_types: string
+    module_const_names: List<string>
 
     pub fn new(emit_tests: bool, typed_abi: bool) Emitter {
         return Emitter{
@@ -471,6 +498,7 @@ pub struct Emitter {
             fn_param_keys: List<string>.new(),
             fn_param_vals: List<string>.new(),
             pending_func_types: "",
+            module_const_names: List<string>.new(),
         }
     }
 
@@ -1347,6 +1375,40 @@ pub struct Emitter {
         }
         self.emit_blank()
 
+        // Pass 1b: Register SCREAMING_CASE constants from UseDecl and same-module
+        for i in 0..decl_count {
+            const decl = __list_get(decls, i)
+            const dtag_u = __decl_tag(decl)
+            if dtag_u == 5 {
+                // Decl.Use — tag 5: register imported SCREAMING_CASE names
+                const payload_u = __decl_payload(decl)
+                const names_list = UseDecl.__field_get_names(payload_u)
+                const name_count = __list_len(names_list)
+                for j in 0..name_count {
+                    const raw_name = __list_get(names_list, j)
+                    const name = __vela_ident_cstr(raw_name)
+                    if __is_screaming_case(name) {
+                        if not __string_list_contains(self.module_const_names, name) {
+                            self.module_const_names.push(name)
+                        }
+                    }
+                }
+            }
+            if dtag_u == 0 {
+                // Decl.Fn — tag 0: register same-module const accessor functions
+                const payload_fn = __decl_payload(decl)
+                const fn_name = __vela_ident_cstr(__fndecl_name(payload_fn))
+                if __is_screaming_case(fn_name) {
+                    const fn_params = __fndecl_params(payload_fn)
+                    if __list_len(fn_params) == 0 {
+                        if not __string_list_contains(self.module_const_names, fn_name) {
+                            self.module_const_names.push(fn_name)
+                        }
+                    }
+                }
+            }
+        }
+
         // Pass 2: Emit function bodies (functions, struct methods, impl methods)
         for i in 0..decl_count {
             const decl = __list_get(decls, i)
@@ -1507,6 +1569,10 @@ pub struct Emitter {
             }
         }
         return false
+    }
+
+    pub fn is_module_const(self: &Emitter, name: string) bool {
+        return __string_list_contains(self.module_const_names, name)
     }
 
     pub fn get_fn_return_kind(self: &Emitter, name: string) string {
