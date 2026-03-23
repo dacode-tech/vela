@@ -56,6 +56,13 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 			e.regTypes[reg] = v.llType
 			return reg
 		}
+		// Cross-module or local accessor constant: call @NAME()
+		if e.moduleConsts[expr.Name] {
+			reg := e.nextReg()
+			e.emit("  %s = call i64 @%s()", reg, expr.Name)
+			e.regTypes[reg] = "i64"
+			return reg
+		}
 		return "0" // undefined
 
 	case *ast.BinaryExpr:

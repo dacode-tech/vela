@@ -2,7 +2,6 @@ package codegen
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/vela-lang/vela/bootstrap/stage0/ast"
@@ -108,31 +107,64 @@ func (e *Emitter) emitEnumAccessors(d *ast.EnumDecl) {
 }
 
 func (e *Emitter) emitGlobalConst(d *ast.ConstDecl) {
-	llType := "i64"
-	if d.Type != nil {
-		llType = velaTypeExprToLLVM(d.Type)
-	}
-	// For bootstrap, emit as global with initializer placeholder
-	if intLit, ok := d.Value.(*ast.IntLit); ok {
-		val := intLit.Value
-		if strings.HasPrefix(val, "0x") || strings.HasPrefix(val, "0X") ||
-			strings.HasPrefix(val, "0o") || strings.HasPrefix(val, "0O") ||
-			strings.HasPrefix(val, "0b") || strings.HasPrefix(val, "0B") {
-			cleaned := strings.ReplaceAll(val, "_", "")
-			n, err := strconv.ParseInt(cleaned, 0, 64)
-			if err == nil {
-				val = fmt.Sprintf("%d", n)
-			}
-		} else {
-			val = strings.ReplaceAll(val, "_", "")
-		}
-		e.emit("@%s = private constant %s %s", d.Name, llType, val)
-	} else if strLit, ok := d.Value.(*ast.StringLit); ok {
+	if strLit, ok := d.Value.(*ast.StringLit); ok {
+		// String consts: keep as global char arrays (referenced via stringMap)
 		escaped := escapeIR(strLit.Value)
 		e.emit(`@%s = private unnamed_addr constant [%d x i8] c"%s\00"`, d.Name, len(strLit.Value)+1, escaped)
-	} else {
-		e.emit("@%s = private constant %s 0", d.Name, llType)
+		return
 	}
+	// All non-string consts (int, bool, enum constructors, etc.):
+	// emit as accessor function so cross-module imports can call @NAME().
+	e.emitConstAccessor(d)
+}
+
+// emitConstAccessor emits a top-level const as a zero-arg function that
+// evaluates and returns the const expression. This enables cross-module
+// constant access via `call i64 @NAME()` instead of `load i64, ptr @NAME`.
+func (e *Emitter) emitConstAccessor(d *ast.ConstDecl) {
+	// Save emitter state (we're in the globals section, not inside a function)
+	savedRegCount := e.regCount
+	savedLabelCount := e.labelCount
+	savedScope := e.scope
+	savedRegTypes := e.regTypes
+	savedCurRetType := e.curRetType
+
+	// Set up clean function state
+	e.regCount = 0
+	e.labelCount = 0
+	e.scope = newScope(nil)
+	e.regTypes = make(map[string]string)
+	e.curRetType = "i64"
+
+	linkage := "define internal"
+	if d.Pub {
+		linkage = "define"
+	}
+	e.emit("%s i64 @%s() {", linkage, d.Name)
+	e.emit("entry:")
+
+	val := e.emitExpr(d.Value)
+	// BoolLit returns "1"/"0" which are valid i64 literals — skip coerce
+	// to avoid sext i1 1 → -1. For other types, coerce to i64.
+	if _, isBool := d.Value.(*ast.BoolLit); !isBool {
+		valType := e.inferExprType(d.Value)
+		val = e.emitCoerce(val, valType, "i64")
+	}
+	e.emit("  ret i64 %s", val)
+	e.emit("}")
+	e.emitRaw("")
+
+	// Register so pre-pass doesn't add to crossModuleFuncs
+	e.funcTypes[d.Name] = "i64"
+	// Register so Ident references call this accessor
+	e.moduleConsts[d.Name] = true
+
+	// Restore emitter state
+	e.regCount = savedRegCount
+	e.labelCount = savedLabelCount
+	e.scope = savedScope
+	e.regTypes = savedRegTypes
+	e.curRetType = savedCurRetType
 }
 
 func (e *Emitter) emitGlobalVar(d *ast.VarDecl) {

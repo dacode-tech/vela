@@ -50,6 +50,11 @@ type Emitter struct {
 	externSigs       map[string]string // name → param type list (e.g. "ptr, ptr")
 	externRetTypes   map[string]string // name → return type (e.g. "i64")
 
+	// Cross-module constant support: tracks SCREAMING_SNAKE_CASE constants
+	// accessible via accessor function calls @NAME() → value.
+	// Populated from UseDecl imports and local complex-value const declarations.
+	moduleConsts map[string]bool
+
 	// Loop label stacks for break/continue.
 	breakLabels    []string
 	continueLabels []string
@@ -283,6 +288,7 @@ func New(checker *types.Checker) *Emitter {
 		externRetTypes:   make(map[string]string),
 		stringMap:        make(map[string]string),
 		regTypes:         make(map[string]string),
+		moduleConsts:     make(map[string]bool),
 	}
 }
 
@@ -397,6 +403,19 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	for _, d := range file.Decls {
 		if ed, ok := d.(*ast.EnumDecl); ok {
 			e.emitEnumType(ed)
+		}
+	}
+
+	// Process UseDecl — register imported SCREAMING_SNAKE_CASE constants.
+	// These are accessed via cross-module accessor function calls: @NAME() → value.
+	for _, d := range file.Decls {
+		if ud, ok := d.(*ast.UseDecl); ok {
+			for _, name := range ud.Names {
+				if isScreamingCase(name) {
+					e.moduleConsts[name] = true
+					e.crossModuleFuncs[name] = true
+				}
+			}
 		}
 	}
 
@@ -556,7 +575,8 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 			}
 			e.currentStruct = ""
 		}
-		// TraitDecl, TestDecl, TypeAliasDecl, UseDecl, ForeignDecl → no codegen needed
+		// TraitDecl, TestDecl, TypeAliasDecl, ForeignDecl → no codegen needed
+		// UseDecl → processed earlier (imported constants registered)
 	}
 
 	// Emit enum variant accessor functions (for cross-module enum resolution).

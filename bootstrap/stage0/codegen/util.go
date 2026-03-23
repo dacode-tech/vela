@@ -152,6 +152,25 @@ func llvmTarget() (datalayout, triple string) {
 
 // --- Helper Functions ---
 
+// isScreamingCase checks if a name follows SCREAMING_SNAKE_CASE convention.
+// Used to distinguish constants from types (PascalCase) and functions (snake_case).
+func isScreamingCase(name string) bool {
+	if len(name) == 0 {
+		return false
+	}
+	if name[0] < 'A' || name[0] > 'Z' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		c := name[i]
+		if (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
 // isEnumConstructor returns true for Type.Variant patterns where both parts
 // start with an uppercase letter, indicating an enum variant constructor.
 // These are identity wrappers in bootstrap codegen.
