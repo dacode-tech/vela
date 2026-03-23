@@ -77,12 +77,20 @@ Must be done sequentially (each depends on the previous).
 - [x] P4 Batch 1+2: Sync 8 files — mir/mir.vl, mir/builder_expr.vl, 6 checker files (9119c1b)
   - Enabled by P1+P2b cross-module constant fix (TYPE_VOID, TYPE_I64, etc.)
 - [x] P4 Batch 3a: Sync mir/builder.vl — CFG analysis + pass wiring (cb95551)
-- [ ] P4 Batch 3b: Sync codegen/*.vl + main.vl (9 files) — **BLOCKED by P-LIVE-039**
+- [ ] P4 Batch 3b: Sync codegen/*.vl + main.vl (9 files) — **BLOCKED**
 - **Results**: 149/153 files identical (was 103/138 at T.6)
 - **Remaining**: 4 divergent codegen files, 4 missing codegen files, 1 main.vl
-- **Blocker**: P-LIVE-039 — CodegenCtx struct layout sensitivity under i64 ABI.
-  Any modification to seed/codegen/codegen.vl (even adding an import) can crash
-  the resulting binary. Unblock path: resolve i64 ABI sensitivity in velac1.
+- **Blocker**: NOT P-LIVE-039 (struct layout sensitivity) as originally believed.
+  Actual root cause: src/ codegen uses typed ABI code paths
+  (`lookup_struct_llvm_type`, `lookup_enum_llvm_type`, `lookup_sym_type`) that
+  produce null LLVM Value* pointers when compiled by velac1. The null values
+  propagate to `LLVMBuildAnd`, `LLVMBuildAShr`, `LLVMBuildShl` etc., causing
+  segfaults. The old seed codegen uses simpler paths that avoid these methods.
+  Tested: brute-force sync of all 8 codegen files builds successfully, but crashes
+  on ANY file containing match expressions or enum constructors. Adding null guards
+  is insufficient (whack-a-mole — each fix reveals new crash sites).
+- **Unblock path**: Typed seed (D5) — codegen files can only be synced when velac2
+  compiles the seed instead of velac1.
 - **Commits**: 21f6f34, 2c9259a, 0c8872f, 9119c1b, cb95551
 - **Depends on**: T.6 ✅
 - **Blocks**: Nothing (remaining 9 files are nice-to-have; velac2 works without them)
@@ -301,7 +309,7 @@ Phase 1 (bootstrap hardening) — ✅ COMPLETE:
 Phase 1b ✅ (COMPLETE):
   P-LINUX-002 ──→ RESOLVED by typed ABI default (153/153 MIR on Linux ARM64)
   B.3a-c ────────→ DONE (borrow/escape/lifetime diagnostics activated, ed84c84)
-  S2.28 (Seed Unification) → 149/153 files synced; 9 blocked by P-LIVE-039
+  S2.28 (Seed Unification) → 149/153 files synced; 9 codegen/main blocked (typed ABI paths crash under velac1)
 
 Phase 2 (feature tracks, parallel — READY TO START):
   S2.21 (JSON)     ───→ tag
