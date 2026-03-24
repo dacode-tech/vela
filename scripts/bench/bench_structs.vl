@@ -1,0 +1,178 @@
+// bench_structs.vl — Struct-like benchmark using function groups.
+// Vela stage1 uses i64 ABI, so "structs" are simulated as tuples of args.
+// Equivalent algorithms to bench_structs.c / .cpp / .rs
+
+// Point3D as (x, y, z) function args
+fn point_add_x(ax: i64, bx: i64) i64 { return ax + bx }
+fn point_add_y(ay: i64, by: i64) i64 { return ay + by }
+fn point_add_z(az: i64, bz: i64) i64 { return az + bz }
+
+fn point_dot(ax: i64, ay: i64, az: i64, bx: i64, by: i64, bz: i64) i64 {
+    return ax * bx + ay * by + az * bz
+}
+
+fn point_magnitude_sq(x: i64, y: i64, z: i64) i64 {
+    return x * x + y * y + z * z
+}
+
+// BBox as (min_x, min_y, max_x, max_y)
+fn min_val(a: i64, b: i64) i64 {
+    if a < b { return a }
+    return b
+}
+
+fn max_val(a: i64, b: i64) i64 {
+    if a > b { return a }
+    return b
+}
+
+fn bbox_area(min_x: i64, min_y: i64, max_x: i64, max_y: i64) i64 {
+    var w: i64 = max_x - min_x
+    var h: i64 = max_y - min_y
+    if w < 0 { w = 0 }
+    if h < 0 { h = 0 }
+    return w * h
+}
+
+// Stack array sum: sum of i^2 for i in 0..63
+fn stack_sum() i64 {
+    var sum: i64 = 0
+    for i in 0..64 {
+        sum = sum + i * i
+    }
+    return sum
+}
+
+// Bubble sort on small list, return median
+fn sort_median() i64 {
+    var a0: i64 = 42
+    var a1: i64 = 17
+    var a2: i64 = 93
+    var a3: i64 = 5
+    var a4: i64 = 28
+    var a5: i64 = 71
+    var a6: i64 = 36
+    var a7: i64 = 84
+    var a8: i64 = 9
+    var a9: i64 = 50
+    var a10: i64 = 63
+    var a11: i64 = 21
+    var a12: i64 = 77
+    var a13: i64 = 14
+    var a14: i64 = 88
+    var a15: i64 = 31
+
+    var tmp: i64 = 0
+    for pass in 0..16 {
+        if a0 > a1 {
+            tmp = a0
+            a0 = a1
+            a1 = tmp
+        }
+        if a1 > a2 {
+            tmp = a1
+            a1 = a2
+            a2 = tmp
+        }
+        if a2 > a3 {
+            tmp = a2
+            a2 = a3
+            a3 = tmp
+        }
+        if a3 > a4 {
+            tmp = a3
+            a3 = a4
+            a4 = tmp
+        }
+        if a4 > a5 {
+            tmp = a4
+            a4 = a5
+            a5 = tmp
+        }
+        if a5 > a6 {
+            tmp = a5
+            a5 = a6
+            a6 = tmp
+        }
+        if a6 > a7 {
+            tmp = a6
+            a6 = a7
+            a7 = tmp
+        }
+        if a7 > a8 {
+            tmp = a7
+            a7 = a8
+            a8 = tmp
+        }
+        if a8 > a9 {
+            tmp = a8
+            a8 = a9
+            a9 = tmp
+        }
+        if a9 > a10 {
+            tmp = a9
+            a9 = a10
+            a10 = tmp
+        }
+        if a10 > a11 {
+            tmp = a10
+            a10 = a11
+            a11 = tmp
+        }
+        if a11 > a12 {
+            tmp = a11
+            a11 = a12
+            a12 = tmp
+        }
+        if a12 > a13 {
+            tmp = a12
+            a12 = a13
+            a13 = tmp
+        }
+        if a13 > a14 {
+            tmp = a13
+            a13 = a14
+            a14 = tmp
+        }
+        if a14 > a15 {
+            tmp = a14
+            a14 = a15
+            a15 = tmp
+        }
+    }
+    return a8
+}
+
+fn main() {
+    // Point3D operations
+    const ax: i64 = 1
+    const ay: i64 = 2
+    const az: i64 = 3
+    const bx: i64 = 4
+    const by: i64 = 5
+    const bz: i64 = 6
+
+    const cx: i64 = point_add_x(ax, bx)
+    const cy: i64 = point_add_y(ay, by)
+    const cz: i64 = point_add_z(az, bz)
+    println("add: {cx} {cy} {cz}")
+    println("dot: {point_dot(ax, ay, az, bx, by, bz)}")
+    println("mag_sq: {point_magnitude_sq(bx, by, bz)}")
+
+    // BBox union + area
+    const u_min_x: i64 = min_val(0, 5)
+    const u_min_y: i64 = min_val(0, 5)
+    const u_max_x: i64 = max_val(10, 20)
+    const u_max_y: i64 = max_val(10, 15)
+    println("union area: {bbox_area(u_min_x, u_min_y, u_max_x, u_max_y)}")
+
+    println("stack_sum: {stack_sum()}")
+    println("sort_median: {sort_median()}")
+}
+
+// EXPECT: add: 5 7 9
+// EXPECT: dot: 32
+// EXPECT: mag_sq: 77
+// EXPECT: union area: 300
+// EXPECT: stack_sum: 85344
+// EXPECT: sort_median: 42

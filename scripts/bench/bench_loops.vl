@@ -1,0 +1,58 @@
+// bench_loops.vl — Loop + arithmetic benchmark for cross-language comparison.
+// Equivalent algorithms to bench_loops.c / bench_loops.cpp / bench_loops.rs
+
+fn sum_of_squares(n: i64) i64 {
+    var sum: i64 = 0
+    for i in 1..n + 1 {
+        sum = sum + i * i
+    }
+    return sum
+}
+
+fn factorial(n: i64) i64 {
+    var result: i64 = 1
+    for i in 2..n + 1 {
+        result = result * i
+    }
+    return result
+}
+
+fn fizzbuzz_count(n: i64) i64 {
+    var count: i64 = 0
+    for i in 1..n + 1 {
+        if i % 15 == 0 {
+            count = count + 1
+        } else if i % 3 == 0 {
+            count = count + 1
+        } else if i % 5 == 0 {
+            count = count + 1
+        }
+    }
+    return count
+}
+
+fn collatz_steps(n: i64) i64 {
+    var steps: i64 = 0
+    var val: i64 = n
+    while val != 1 and val > 0 {
+        if val % 2 == 0 {
+            val = val / 2
+        } else {
+            val = 3 * val + 1
+        }
+        steps = steps + 1
+    }
+    return steps
+}
+
+fn main() {
+    println("sum_squares(100): {sum_of_squares(100)}")
+    println("factorial(12): {factorial(12)}")
+    println("fizzbuzz(100): {fizzbuzz_count(100)}")
+    println("collatz(27): {collatz_steps(27)}")
+}
+
+// EXPECT: sum_squares(100): 338350
+// EXPECT: factorial(12): 479001600
+// EXPECT: fizzbuzz(100): 47
+// EXPECT: collatz(27): 111

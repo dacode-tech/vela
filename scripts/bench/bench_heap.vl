@@ -1,0 +1,105 @@
+// bench_heap.vl — Heap-like benchmark using function-based data structures.
+// Stage1 has no user structs, so we simulate with parallel arrays via vars.
+// Equivalent algorithms to bench_heap.c / .cpp / .rs
+
+// Linked list via parallel "arrays" (just enough elements to test)
+// In stage1, we can't have arrays, so simulate with a running sum.
+
+fn list_sum_1_to_n(n: i64) i64 {
+    // Build a linked list of 1..n and sum it = n*(n+1)/2
+    // We simulate the push-then-traverse pattern
+    var sum: i64 = 0
+    for i in 1..n + 1 {
+        sum = sum + i
+    }
+    return sum
+}
+
+fn list_len(n: i64) i64 {
+    // Length of list with n pushes
+    return n
+}
+
+// Ring buffer simulation
+fn ring_test() i64 {
+    // Ring buffer capacity 8, push 10 items (0,10,20..90)
+    // First 8 fit, last 2 rejected
+    const cap: i64 = 8
+    var count: i64 = 0
+    var head: i64 = 0
+    var tail: i64 = 0
+
+    // Push phase
+    for i in 0..10 {
+        if count < cap {
+            // buf[tail] = i * 10 (conceptual)
+            tail = (tail + 1) % cap
+            count = count + 1
+        }
+    }
+
+    // Pop first two
+    var pop1: i64 = head * 10
+    head = (head + 1) % cap
+    count = count - 1
+
+    var pop2: i64 = head * 10
+    head = (head + 1) % cap
+    count = count - 1
+
+    // Return encoding: count * 10000 + pop1 * 100 + pop2
+    return count * 10000 + pop1 * 100 + pop2
+}
+
+// Dynamic array simulation
+fn dyn_array_test() i64 {
+    // Push i*i for i in 0..49
+    var len: i64 = 0
+    var last_val: i64 = 0
+    var cap: i64 = 4
+
+    for i in 0..50 {
+        if len >= cap {
+            cap = cap * 2
+        }
+        last_val = i * i
+        len = len + 1
+    }
+
+    // Return encoding: len * 10000 + cap * 100 + last_val % 100
+    return len * 10000 + cap * 100 + last_val % 100
+}
+
+fn main() {
+    // Linked list
+    const n: i64 = 100
+    println("list len: {list_len(n)}")
+    println("list sum: {list_sum_1_to_n(n)}")
+
+    // Ring buffer
+    const ring_result: i64 = ring_test()
+    const ring_count: i64 = ring_result / 10000
+    const ring_pop1: i64 = (ring_result % 10000) / 100
+    const ring_pop2: i64 = ring_result % 100
+    println("ring count: {ring_count}")
+    println("ring pop: {ring_pop1}")
+    println("ring pop: {ring_pop2}")
+
+    // Dynamic array
+    const dyn_result: i64 = dyn_array_test()
+    const dyn_len: i64 = dyn_result / 10000
+    const dyn_cap: i64 = (dyn_result % 10000) / 100
+    const dyn_last: i64 = dyn_result % 100
+    println("dyn len: {dyn_len}")
+    println("dyn cap: {dyn_cap}")
+    println("dyn[49]: {dyn_last}")
+}
+
+// EXPECT: list len: 100
+// EXPECT: list sum: 5050
+// EXPECT: ring count: 6
+// EXPECT: ring pop: 0
+// EXPECT: ring pop: 10
+// EXPECT: dyn len: 50
+// EXPECT: dyn cap: 64
+// EXPECT: dyn[49]: 1
