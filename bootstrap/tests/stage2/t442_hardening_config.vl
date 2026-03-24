@@ -1,0 +1,129 @@
+// Test: Hardening config logic (codegen/hardening.vl, DEC-036)
+// Exercises platform-specific flag selection, config presets,
+// feature enable/disable. Uses only pub fn return values.
+//
+// EXPECT: === t442_hardening_config ===
+// EXPECT: --- release config ---
+// EXPECT: release active > 0: yes
+// EXPECT: release has PIE: yes
+// EXPECT: release has canary: yes
+// EXPECT: --- debug config ---
+// EXPECT: debug active > 0: yes
+// EXPECT: --- fast config ---
+// EXPECT: fast active: 2
+// EXPECT: --- hardened config ---
+// EXPECT: hardened active >= release: yes
+// EXPECT: --- disable feature ---
+// EXPECT: has pie before: yes
+// EXPECT: has pie after disable: no
+// EXPECT: --- force feature ---
+// EXPECT: has cfi after force: yes
+// EXPECT: --- ffi checks ---
+// EXPECT: release ffi checks: yes
+// EXPECT: fast ffi checks: yes
+// EXPECT: --- format summary ---
+// EXPECT: summary not empty: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// HardeningFeature: PIE=0, StackCanary=1, ShadowStack=2, CFI=3,
+//   WriteXorExecute=4, FullRELRO=5, StackClash=6, NoExecStack=7, FortifySource=8
+// PlatformHardening: X86_64=0, AArch64=1, WASM=2, RiscV=3, AVR=4, BareGeneric=5
+
+fn config_for_debug(platform: i64) i64
+fn config_for_release(platform: i64) i64
+fn config_for_fast(platform: i64) i64
+fn config_for_hardened(platform: i64) i64
+
+fn hardening_config_has_feature(config: i64, feature: i64) i64
+fn hardening_config_count_active(config: i64) i64
+fn hardening_config_disable_feature(config: i64, feature: i64) void
+fn hardening_config_force_feature(config: i64, feature: i64) void
+fn hardening_config_ffi_checks_enabled(config: i64) i64
+fn hardening_config_format_summary(config: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t442_hardening_config ===")
+
+    // --- Release config (x86_64) ---
+    println("--- release config ---")
+    const rel = config_for_release(0)
+    const rel_active = hardening_config_count_active(rel)
+    if rel_active > 0 {
+        println("release active > 0: yes")
+    } else {
+        println("release active > 0: no")
+    }
+    const rel_pie = hardening_config_has_feature(rel, 0)
+    println("release has PIE: {yn(rel_pie)}")
+    const rel_canary = hardening_config_has_feature(rel, 1)
+    println("release has canary: {yn(rel_canary)}")
+
+    // --- Debug config ---
+    println("--- debug config ---")
+    const dbg = config_for_debug(0)
+    const dbg_active = hardening_config_count_active(dbg)
+    if dbg_active > 0 {
+        println("debug active > 0: yes")
+    } else {
+        println("debug active > 0: no")
+    }
+
+    // --- Fast config (minimal: StackCanary + CFI only) ---
+    println("--- fast config ---")
+    const fast = config_for_fast(0)
+    const fast_active = hardening_config_count_active(fast)
+    println("fast active: {fast_active}")
+
+    // --- Hardened config (full) ---
+    println("--- hardened config ---")
+    const hard = config_for_hardened(0)
+    const hard_active = hardening_config_count_active(hard)
+    if hard_active >= rel_active {
+        println("hardened active >= release: yes")
+    } else {
+        println("hardened active >= release: no")
+    }
+
+    // --- Disable feature ---
+    println("--- disable feature ---")
+    const cfg1 = config_for_release(0)
+    const has_pie_before = hardening_config_has_feature(cfg1, 0)
+    println("has pie before: {yn(has_pie_before)}")
+    hardening_config_disable_feature(cfg1, 0)
+    const has_pie_after = hardening_config_has_feature(cfg1, 0)
+    println("has pie after disable: {yn(has_pie_after)}")
+
+    // --- Force feature ---
+    println("--- force feature ---")
+    const cfg2 = config_for_fast(0)
+    hardening_config_force_feature(cfg2, 3)
+    const has_cfi = hardening_config_has_feature(cfg2, 3)
+    println("has cfi after force: {yn(has_cfi)}")
+
+    // --- FFI checks ---
+    println("--- ffi checks ---")
+    const rel_ffi = hardening_config_ffi_checks_enabled(rel)
+    println("release ffi checks: {yn(rel_ffi)}")
+    const fast_ffi = hardening_config_ffi_checks_enabled(fast)
+    println("fast ffi checks: {yn(fast_ffi)}")
+
+    // --- Format summary ---
+    println("--- format summary ---")
+    const summary = hardening_config_format_summary(rel)
+    if summary.len() > 0 {
+        println("summary not empty: yes")
+    } else {
+        println("summary not empty: no")
+    }
+
+    println("PASS")
+}

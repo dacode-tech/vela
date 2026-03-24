@@ -151,6 +151,10 @@ _STAGE2_TESTS = [
     "t225_hardening",
     "t226_seccomp",
     "t227_process_ffi",
+    "t439_trust_enforce",
+    "t440_process_pool",
+    "t441_seccomp_rules",
+    "t442_hardening_config",
 ]
 
 [vela_test(
