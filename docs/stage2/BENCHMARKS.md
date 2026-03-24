@@ -109,11 +109,44 @@ web/edge deployment target.
 - AVR is 8-bit with 16-bit pointers, but the C benchmark uses `int64_t` structs
 - 64-bit arithmetic on AVR requires multi-byte software emulation (8 registers per operation)
 - Bubble sort with 64-bit comparisons generates extensive code
-- **Lesson for Vela**: AVR targets should use `i8`/`i16`/`i32` types;
-  the type system should warn or error when `i64` is used on 8-bit targets
 
 **ARM64 is most efficient** for 64-bit code — the ISA was designed for it.
 RISC-V32 struct handling is 52% larger than ARM64 due to ABI calling conventions.
+
+### AVR-Sized Types: i8/i16 vs i64 on AVR
+
+Using target-appropriate types (i8 for coordinates, i16 for sums) instead of
+i64 dramatically reduces code size on 8-bit targets:
+
+| Program | AVR (i64) | AVR (i8/i16) | Reduction |
+|---------|-----------|-------------|-----------|
+| bench_loops | 2,884 | 1,764 | **61%** (39% smaller) |
+| bench_structs | 14,140 | 1,620 | **11%** (89% smaller) |
+| bench_heap | 3,336 | 2,836 | **85%** (15% smaller) |
+
+The struct benchmark shows a **8.7× reduction** — from 14 KB down to 1.6 KB —
+when using native-width types. This is the single most impactful optimization
+for AVR targets.
+
+#### Full cross-target comparison with AVR-sized types
+
+| Program (i8/i16) | ARM64 | x86-64 | WASM32 | RISC-V32 | AVR |
+|-------------------|-------|--------|--------|----------|-----|
+| bench_loops_avr | 1,744 | 1,552 | 944 | 1,488 | 1,764 |
+| bench_structs_avr | 1,888 | 1,632 | 1,045 | 1,596 | 1,620 |
+| bench_heap_avr | 3,112 | 2,656 | 2,090 | 2,572 | 2,836 |
+
+With appropriate types, AVR object sizes are **comparable to other targets**
+(within 20% of ARM64). The lesson: the type system, not the ISA, is the
+dominant factor in embedded code size.
+
+**Implications for Vela**:
+1. **Mandatory**: Compiler must warn when `i64`/`u64` is used targeting 8-bit
+2. **Default word size**: `isize`/`usize` should map to target word width
+3. **Type inference**: Numeric literals should infer smallest sufficient type
+   on embedded targets (e.g., `42` → `i8`, `300` → `i16`)
+4. **Static pools**: Vela's arena allocator maps naturally to fixed-size static
+   pools on no-heap targets (the `bench_heap_avr.c` pattern)
 
 ---
 
@@ -196,6 +229,9 @@ All targets verified working with LLVM 22's `llc`. The Vela compiler needs:
 
 | File | LOC | Description |
 |------|-----|-------------|
-| `scripts/bench/bench_loops.c` | 49 | Loops, arithmetic, Collatz |
-| `scripts/bench/bench_structs.c` | 83 | Struct ops, stack arrays, sort |
-| `scripts/bench/bench_heap.c` | 128 | Linked list, ring buffer, dynamic array |
+| `scripts/bench/bench_loops.c` | 49 | Loops, arithmetic, Collatz (i64) |
+| `scripts/bench/bench_structs.c` | 83 | Struct ops, stack arrays, sort (i64) |
+| `scripts/bench/bench_heap.c` | 128 | Linked list, ring buffer, dynamic array (i64) |
+| `scripts/bench/bench_loops_avr.c` | 49 | Same algorithms, i16 types |
+| `scripts/bench/bench_structs_avr.c` | 83 | Same struct ops, i8/i16 types |
+| `scripts/bench/bench_heap_avr.c` | 103 | Static pools (no malloc), i8/i16 types |

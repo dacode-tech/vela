@@ -48,6 +48,57 @@ for bench in bench_loops bench_structs bench_heap; do
 done
 
 echo ""
+echo "=== AVR-SIZED BENCHMARKS (8/16-bit types) ==="
+echo "Comparing i64 vs i8/i16 object sizes on AVR target:"
+echo ""
+for bench in bench_loops bench_structs bench_heap; do
+    src64="scripts/bench/${bench}.c"
+    srcavr="scripts/bench/${bench}_avr.c"
+    ir64="tmp/bench/${bench}_i64_avr.ll"
+    iravr="tmp/bench/${bench}_i8i16_avr.ll"
+    obj64="tmp/bench/${bench}_i64_avr.o"
+    objavr="tmp/bench/${bench}_i8i16_avr.o"
+
+    clang -S -emit-llvm -O2 -o "$ir64" "$src64" 2>/dev/null
+    clang -S -emit-llvm -O2 -o "$iravr" "$srcavr" 2>/dev/null
+
+    s64="FAIL"
+    savr="FAIL"
+    if llc -mtriple=avr-unknown-unknown -filetype=obj -O2 -o "$obj64" "$ir64" 2>/dev/null; then
+        s64=$(wc -c < "$obj64" | tr -d " ")
+    fi
+    if llc -mtriple=avr-unknown-unknown -filetype=obj -O2 -o "$objavr" "$iravr" 2>/dev/null; then
+        savr=$(wc -c < "$objavr" | tr -d " ")
+    fi
+    if [ "$s64" != "FAIL" ] && [ "$savr" != "FAIL" ]; then
+        pct=$((savr * 100 / s64))
+        printf "  %-16s i64: %6d bytes  i8/i16: %6d bytes  (%d%% of i64)\n" "$bench:" "$s64" "$savr" "$pct"
+    else
+        printf "  %-16s i64: %s  i8/i16: %s\n" "$bench:" "$s64" "$savr"
+    fi
+done
+
+echo ""
+echo "--- All targets with AVR-sized types ---"
+for bench in bench_loops_avr bench_structs_avr bench_heap_avr; do
+    clang -S -emit-llvm -O2 -o "tmp/bench/${bench}.ll" "scripts/bench/${bench}.c" 2>/dev/null
+    for triple in \
+        "aarch64-unknown-linux-gnu ARM64" \
+        "x86_64-unknown-linux-gnu x86-64" \
+        "wasm32-unknown-unknown WASM32" \
+        "riscv32-unknown-unknown-elf RISC-V32" \
+        "avr-unknown-unknown AVR-8bit"; do
+        arch=$(echo "$triple" | cut -d' ' -f1)
+        label=$(echo "$triple" | cut -d' ' -f2)
+        obj="tmp/bench/${bench}_${label}.o"
+        if llc -mtriple="$arch" -filetype=obj -O2 -o "$obj" "tmp/bench/${bench}.ll" 2>/dev/null; then
+            size=$(wc -c < "$obj" | tr -d " ")
+            printf "  %-20s %-10s %6d bytes\n" "$bench:" "$label" "$size"
+        fi
+    done
+done
+
+echo ""
 echo "=== VELAC1 BINARY SIZE (Linux) ==="
 bazel build //bootstrap/stage1:velac1 --disk_cache= 2>/dev/null
 ls -la bazel-bin/bootstrap/stage1/velac1
