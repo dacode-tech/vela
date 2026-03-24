@@ -1,7 +1,7 @@
 # Stage2 Self-Host Completion Roadmap
 
 > Created: 2026-03-18
-> Last updated: 2026-03-23
+> Last updated: 2026-03-24
 > Base tag: stage2-d4-mir-fix (96dfb31)
 
 ## Current State
@@ -80,17 +80,37 @@ Must be done sequentially (each depends on the previous).
 - [ ] P4 Batch 3b: Sync codegen/*.vl + main.vl (9 files) — **BLOCKED**
 - **Results**: 149/153 files identical (was 103/138 at T.6)
 - **Remaining**: 4 divergent codegen files, 4 missing codegen files, 1 main.vl
-- **Blocker**: NOT P-LIVE-039 (struct layout sensitivity) as originally believed.
-  Actual root cause: src/ codegen uses typed ABI code paths
-  (`lookup_struct_llvm_type`, `lookup_enum_llvm_type`, `lookup_sym_type`) that
-  produce null LLVM Value* pointers when compiled by velac1. The null values
-  propagate to `LLVMBuildAnd`, `LLVMBuildAShr`, `LLVMBuildShl` etc., causing
-  segfaults. The old seed codegen uses simpler paths that avoid these methods.
-  Tested: brute-force sync of all 8 codegen files builds successfully, but crashes
-  on ANY file containing match expressions or enum constructors. Adding null guards
-  is insufficient (whack-a-mole — each fix reveals new crash sites).
-- **Unblock path**: Typed seed (D5) — codegen files can only be synced when velac2
-  compiles the seed instead of velac1.
+- **Blocker**: velac1 string `==` semantics (D5 investigation, 2026-03-24).
+  Root cause is NOT struct layout sensitivity (P-LIVE-039) or null LLVM Values.
+  The actual issue: **velac1 compiles `a == b` for strings as `icmp eq i64`**
+  (pointer comparison — always false for different string instances). The src/
+  codegen files use `==` for all 300+ string comparisons in `lookup_sym`,
+  `lookup_struct_llvm_type`, symbol scoping, etc. When compiled by velac1,
+  these comparisons silently fail (always false), causing codegen_ident to
+  return 0 (symbol not found), which propagates as null LLVM Value* to
+  LLVMBuild* functions → segfault.
+
+  **D5 fix attempt**: Modified velac1 to emit `str_eq()` calls for string `==`.
+  The fix is semantically correct — `d5_const.vl` (const x=10; print_i64(x))
+  produces correct output (`i64 10`) instead of broken output (`i64 0`). However,
+  the fix simultaneously changes behavior of ~90 seed files synced in S2.28
+  Batches 1-3 (checker files that also use `==` for strings). These files had
+  silently broken `==` comparisons under old velac1 (always false → checker
+  logic skipped); under new velac1, these comparisons now work (content
+  comparison) → checker logic executes → changes velac2_seed's parser behavior
+  → `for COND {}` loops parsed as `for ... in` → parse failures on src/ files.
+
+  **Conclusion**: The velac1 string `==` fix is correct but introduces too many
+  simultaneous behavioral changes. Fixing this requires either:
+  1. Replacing `==` with `str_eq()` in ALL synced seed files (re-introduces
+     divergence), or
+  2. Fixing velac1 + fixing ALL resulting behavioral regressions (too complex),
+     or
+  3. Waiting for typed seed (velac2 compiles seed instead of velac1).
+
+  **Decision**: Accept 9 divergent files. Defer to Phase 3 (typed seed).
+- **Unblock path**: Typed seed — velac2 compiles seed instead of velac1.
+  This eliminates the string `==` semantics gap entirely.
 - **Commits**: 21f6f34, 2c9259a, 0c8872f, 9119c1b, cb95551
 - **Depends on**: T.6 ✅
 - **Blocks**: Nothing (remaining 9 files are nice-to-have; velac2 works without them)
