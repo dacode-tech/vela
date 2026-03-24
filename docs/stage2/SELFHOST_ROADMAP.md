@@ -198,47 +198,100 @@ These are independent feature implementations. Can start after Tier 1
 is stable, or in parallel if resources allow. Each track has its own
 verification gate and git tag.
 
-### S2.21: JSON (std.json) ✅
-- [x] `s221-json-parse` — Streaming, arena-allocated JSON parser — encoding/json.vl (459 LOC)
-- [x] `s221-json-emit` — Compact + pretty printing (in json.vl)
-- [x] `s221-json-serde` — Struct ↔ JSON via traits (in json.vl)
-- [x] `s221-test-json` — t213_json PASSED
-- [x] `s221-verify` — Test passes
+**Status key**: 🟢 Source = real implementation exists, 🟡 Tests = smoke tests
+only (enum names / basic output), 🔴 Tests = no meaningful coverage,
+⬜ Integration = not wired into compiler pipeline.
+
+### S2.21: JSON + Encoding (std.encoding) — Source ✅, Tests 🟡
+- [x] `s221-json-parse` — JSON parser (string, number, bool, type detection) — json.vl (459 LOC)
+- [x] `s221-json-emit` — Formatters (string, number, bool, null, kv, object, array)
+- [ ] `s221-json-serde` — Struct ↔ JSON via traits — **NOT IMPLEMENTED** (no trait-based serde)
+- [ ] `s221-json-nested` — Nested object/array parsing — **NOT IMPLEMENTED** (flat values only)
+- [x] `s221-encoding-base64` — RFC 4648 base64 encode/decode — base64.vl (344 LOC)
+- [x] `s221-encoding-hex` — Hex encode/decode with dump — hex.vl (334 LOC)
+- [x] `s221-encoding-toml` — TOML parsing/formatting — toml.vl (500 LOC)
+- [x] `s221-encoding-protobuf` — Protobuf varint/zigzag/fixed — protobuf.vl (478 LOC)
+- [x] `s221-inline-tests` — 30+ inline `test` blocks in json.vl — **REAL tests, good coverage**
+- [🟡] `s221-test-json` — t213_json: smoke test only (validate_string + detect_type)
+- [ ] `s221-test-deep` — Missing: roundtrip, edge cases, RFC conformance, nested parsing
+- [ ] `s221-verify` — Pending deep test coverage
 - [ ] `s221-tag` — Tag stage2-s221
+- **Commit**: 5efc031 (M9 batch 3-4)
 - **DECs**: DEC-052 (serialization)
-- **Note**: Also has base64.vl (344), hex.vl (334), toml.vl (500), protobuf.vl (478)
+- **Gap**: No streaming parser, no nested object/array support, no serde traits.
+  Inline tests are good but t213_json is a minimal smoke test.
 
-### S2.22: Crypto (std.crypto) ✅
-- [x] `s222-sha256` — SHA-256 implementation — crypto.vl (494 LOC)
-- [x] `s222-hmac` — HMAC-SHA-256 (in crypto.vl)
-- [x] `s222-random` — CSPRNG (in crypto.vl)
-- [x] `s222-test-crypto` — t219_crypto PASSED
-- [x] `s222-verify` — Test passes
+### S2.22: Crypto (std.crypto) — Source ✅, Tests 🟡
+- [x] `s222-hash` — FNV-1a 4-lane hash (64-char hex) — crypto.vl (494 LOC)
+- [ ] `s222-sha256` — SHA-256 — **NOT IMPLEMENTED** (uses FNV-1a, NOT cryptographic)
+- [x] `s222-hmac` — Hash-MAC (FNV-1a based, NOT HMAC-SHA-256)
+- [x] `s222-prng` — LCG PRNG (NOT CSPRNG — uses linear congruential generator)
+- [x] `s222-constant-time` — Constant-time compare + branchless select (real)
+- [x] `s222-hex` — Hex encode/decode
+- [x] `s222-kdf` — Key derivation (FNV-1a based)
+- [🟡] `s222-test-crypto` — t219_crypto: smoke test (hash output + basic ops)
+- [ ] `s222-test-vectors` — Missing: NIST test vectors, edge cases
+- [ ] `s222-verify` — Pending real crypto implementation
 - [ ] `s222-tag` — Tag stage2-s222
+- **Commit**: 5efc031 (M9 batch 3-4)
 - **DECs**: DEC-030 (Secret<T>), DEC-036 (hardening)
-- **Note**: Constant-time operations must be verified at IR level (future work)
+- **Gap**: NO real cryptography. All hash functions use FNV-1a (non-cryptographic).
+  PRNG is LCG (predictable). Constant-time ops are real but untested at IR level.
+  Comments say "NOT cryptographic — use for fingerprinting only."
 
-### S2.25: Security (FFI + Trust + Sandbox) ✅
-- [x] `s225-trust` — 4-level trust tier enforcement (DEC-025) — checker/trust.vl (518 LOC)
-- [x] `s225-ffi-c` — C FFI binding generator (DEC-037) — ffi/*.vl (5 files, 2283 LOC)
-- [x] `s225-sandbox` — Seccomp-BPF sandboxing (DEC-038) — tools/codegen/sandbox.vl (525 LOC)
-- [x] `s225-process-iso` — Process-isolated FFI (DEC-039) — runtime/security/process_ffi.vl (526 LOC)
-- [x] `s225-hardening` — Binary hardening: CFI, PIE, stack canaries (DEC-036) — codegen/hardening.vl (507 LOC)
-- [x] `s225-test-ffi` — Trust enforcement tests, FFI call tests — t206, t225, t226 (62 assertions)
-- [x] `s225-verify` — All 3 tests pass (t206_sandbox, t225_hardening, t226_seccomp)
+### S2.25: Security (FFI + Trust + Sandbox) — Source ✅, Tests 🔴
+- [x] `s225-trust-src` — Trust checker with state machine — checker/trust.vl (518 LOC)
+  - Real: TrustChecker with enter/exit function/block, check_call, check_ffi_call,
+    check_syscall, check_internal_op, violation tracking
+- [x] `s225-ffi-src` — FFI infrastructure — ffi/*.vl (5 files, 2283 LOC)
+  - Real: calling conventions (9 types), C type layout, boundary checks, capability validation
+  - Scaffold: llvm_bind.vl (363 LOC) is just declaration constants
+- [x] `s225-sandbox-src` — Sandbox tool — tools/codegen/sandbox.vl (525 LOC)
+  - Real: profile management, JSON config, path matching, validation
+- [x] `s225-process-iso-src` — Process isolation — runtime/security/process_ffi.vl (526 LOC)
+  - Real: worker pool init, idle worker search, mark busy/crashed, crash recovery
+  - Missing: actual fork/exec, SIGCHLD, IPC buffer creation
+- [x] `s225-hardening-src` — Binary hardening — codegen/hardening.vl (507 LOC)
+  - Real: platform-aware flag selection, PIE/CFI/canary feature set
+  - Missing: actual LLVM IR emission (no stack canary codegen, no CFI metadata)
+- [x] `s225-seccomp-src` — Seccomp filtering — runtime/security/seccomp.vl (529 LOC)
+  - Real: syscall number lookup (x86_64/aarch64/riscv), rule validation
+  - Missing: BPF bytecode generation, runtime installation
+- [🔴] `s225-test-ffi` — Tests are enum-name-only:
+  - t223_trust: trust_level_name(0..3), trust_level_allows(ctx,req) — **DOES test allows logic**
+  - t225_hardening: hardening_feature_name(0..8) — enum names only
+  - t226_seccomp: syscall_action_name(0..4), platform_syscall_num — enum names + syscall nums
+  - t227_process_ffi: transport_kind_name, worker_state_name — enum names only
+  - t206_sandbox: sandbox_profile_name, sandbox_result_ok — enum names + result check
+- [ ] `s225-test-trust-enforce` — Missing: test that safe code CANNOT call ffi code
+- [ ] `s225-test-trust-escalation` — Missing: test enter_function/exit_function state machine
+- [ ] `s225-test-ffi-boundary` — Missing: test boundary check computation
+- [ ] `s225-test-process-pool` — Missing: test pool init, idle find, mark busy/crash/recover
+- [ ] `s225-test-hardening-flags` — Missing: test platform-specific flag selection
+- [ ] `s225-test-seccomp-rules` — Missing: test rule validation, profile matching
+- [ ] `s225-verify` — Pending test coverage for actual logic
 - [ ] `s225-tag` — Tag stage2-s225
+- ⬜ `s225-integration` — Trust checker NOT wired into main type checker
+- ⬜ `s225-codegen-integration` — Hardening flags NOT emitted in LLVM IR
 - **Model**: claude-opus-4.6 (security-critical)
 
-### S2.26: Runtime + Embedded (multi-platform) ✅
-- [x] `s226-runtime-os` — OS runtime lifecycle — runtime/platform/profile.vl (525 LOC)
+### S2.26: Runtime + Embedded (multi-platform) — Source ✅, Tests 🟡
+- [x] `s226-runtime-os` — OS runtime profiles — runtime/platform/profile.vl (525 LOC)
 - [x] `s226-runtime-bare` — Bare-metal startup — runtime/platform/bare_metal.vl (529 LOC)
-- [x] `s226-runtime-wasm` — WASM runtime profile — runtime/platform/wasm.vl (496 LOC)
+  - Real: 7 ARM/RISC-V/AVR presets, boot sequence configs, clock/interrupt setup
+- [x] `s226-runtime-wasm` — WASM runtime — runtime/platform/wasm.vl (496 LOC)
+  - Real: 3 WASM targets (browser, WASI, WasmEdge), memory model validation
 - [x] `s226-allocator` — Allocator architecture — runtime/alloc/{alloc,multicore}.vl (1018 LOC)
-- [x] `s226-inline-asm` — Intel syntax inline assembly — codegen/inline_asm.vl
-- [x] `s226-mmio` — MMIO, bitfield, register access — codegen/interrupt.vl
-- [x] `s226-mmu-less` — MMU-less memory safety — runtime/safety/mmuless.vl
-- [x] `s226-test-runtime` — t222_embedded PASSED
-- [x] `s226-verify` — Test passes
+  - Real: 3-layer hierarchy validation, chip profiles, DMA validation
+- [x] `s226-inline-asm` — Inline assembly — codegen/inline_asm.vl (518 LOC)
+  - Real: per-arch register validation, alias detection, LLVM constraint formatting
+- [x] `s226-mmio` — Interrupt/vector table — codegen/interrupt.vl (527 LOC)
+  - Real: multi-arch vector validation, ISR effect checking, Cortex-M/AArch64 rules
+- [x] `s226-mmu-less` — MMU-less safety — runtime/safety/mmuless.vl
+  - Real: region validation, safety tier logic
+- [🟡] `s226-test-runtime` — t222_embedded: smoke test only
+- [ ] `s226-test-deep` — Missing: arch-specific validation, register constraints, vector tables
+- [ ] `s226-verify` — Pending deeper tests
 - [ ] `s226-tag` — Tag stage2-s226
 - **Model**: claude-opus-4.6 (low-level, hardware-critical)
 
@@ -329,11 +382,11 @@ Phase 1b ✅ (COMPLETE):
   B.3a-c ────────→ DONE (borrow/escape/lifetime diagnostics activated, ed84c84)
   S2.28 (Seed Unification) → 149/153 files synced; 9 codegen/main blocked (typed ABI paths crash under velac1)
 
-Phase 2 (feature tracks, parallel — READY TO START):
-  S2.21 (JSON)     ───→ tag
-  S2.22 (Crypto)   ───→ tag
-  S2.25 (Security) ───→ tag
-  S2.26 (Runtime)  ───→ tag
+Phase 2 (feature tracks — SOURCE EXISTS, TESTS NEEDED):
+  S2.21 (JSON)     ── src ✅, inline tests ✅, integration test 🟡 → deep tests needed
+  S2.22 (Crypto)   ── src ✅ (FNV-1a, NOT real SHA-256), test 🟡   → real crypto needed
+  S2.25 (Security) ── src ✅ (4888 LOC), tests 🔴 (enum names only) → logic tests needed
+  S2.26 (Runtime)  ── src ✅ (3633 LOC), test 🟡                    → deep tests needed
 
 Phase 3 (final gate):
   S2.27 (Perf + triple build) → PRODUCTION READY
@@ -341,8 +394,15 @@ Phase 3 (final gate):
 
 **Phase 1 + 1b are complete.** All bootstrap targets achieved:
 - Self-host ✅, triple build ✅, HIR 153/153 ✅, MIR 153/153 ✅ (macOS + Linux)
-- 218 tests pass (macOS), 167/170 (Docker, 3 pre-existing platform issues)
+- 233 tests pass (macOS), 208/215 (Docker, 7 pre-existing platform issues)
 - Typed ABI default, str_eq content comparison, B.3 diagnostics active
 - P-LINUX-002 resolved, P-LIVE-040 partially resolved
 
-**Phase 2 can start now.** S2.21–S2.26 are independent of MIR/analysis passes.
+**Phase 2 status (2026-03-24):** Source implementations exist for all tracks
+(~12,000 LOC across 24 files). However:
+- Tests are shallow — most only verify enum names and basic constructors
+- No integration tests for trust enforcement, FFI boundary validation,
+  process isolation pool management, or hardening codegen
+- Crypto uses FNV-1a (non-cryptographic), not SHA-256
+- JSON has no nested object/array parsing or serde traits
+- Security features are NOT wired into the main compiler pipeline
