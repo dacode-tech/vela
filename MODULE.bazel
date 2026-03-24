@@ -28,3 +28,15 @@ register_toolchains(
     "//bazel/toolchains/llvm:llvm_toolchain_linux_arm64",
     "//bazel/toolchains/llvm:llvm_toolchain_linux_x86_64",
 )
+
+# C/C++ rules for benchmark binaries
+bazel_dep(name = "rules_cc", version = "0.0.9")
+
+# Rust toolchain for benchmark comparisons and future FFI
+bazel_dep(name = "rules_rust", version = "0.69.0")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2021",
+    versions = ["1.85.0"],
+)

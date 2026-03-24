@@ -1,0 +1,79 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+# ── C benchmarks (with stdlib) ──────────────────────────────
+[cc_binary(
+    name = "bench_%s_c" % bench,
+    srcs = ["bench_%s.c" % bench],
+    copts = ["-O2", "-std=c11"],
+) for bench in ["loops", "structs", "heap"]]
+
+# ── C benchmarks (freestanding / no stdlib) ─────────────────
+[cc_binary(
+    name = "bench_%s_c_nostd" % bench,
+    srcs = ["bench_%s_nostd.c" % bench],
+    copts = ["-O2", "-std=c11"],
+) for bench in ["loops", "structs", "heap"]]
+
+# ── C benchmarks (AVR-sized types, i8/i16) ──────────────────
+[cc_binary(
+    name = "bench_%s_c_avr" % bench,
+    srcs = ["bench_%s_avr.c" % bench],
+    copts = ["-O2", "-std=c11"],
+) for bench in ["loops", "structs", "heap"]]
+
+# ── C++ benchmarks (with stdlib) ────────────────────────────
+[cc_binary(
+    name = "bench_%s_cpp" % bench,
+    srcs = ["bench_%s.cpp" % bench],
+    copts = ["-O2", "-std=c++17"],
+) for bench in ["loops", "structs", "heap"]]
+
+# ── C++ benchmarks (freestanding / no stdlib) ────────────────
+[cc_binary(
+    name = "bench_%s_cpp_nostd" % bench,
+    srcs = ["bench_%s_nostd.cpp" % bench],
+    copts = ["-O2", "-std=c++17", "-fno-exceptions", "-fno-rtti"],
+) for bench in ["loops", "structs", "heap"]]
+
+# ── Rust benchmarks (with stdlib) ───────────────────────────
+[rust_binary(
+    name = "bench_%s_rust" % bench,
+    srcs = ["bench_%s.rs" % bench],
+    edition = "2021",
+    rustc_flags = ["-C", "opt-level=2"],
+) for bench in ["loops", "structs", "heap"]]
+
+# ── Rust benchmarks (no_std) ────────────────────────────────
+[rust_binary(
+    name = "bench_%s_rust_nostd" % bench,
+    srcs = ["bench_%s_nostd.rs" % bench],
+    edition = "2021",
+    rustc_flags = ["-C", "opt-level=2", "-C", "panic=abort"],
+) for bench in ["loops", "structs", "heap"]]
+
+# ── Convenience target groups ────────────────────────────────
+filegroup(
+    name = "all_c",
+    srcs = [":bench_%s_c" % b for b in ["loops", "structs", "heap"]] +
+           [":bench_%s_c_nostd" % b for b in ["loops", "structs", "heap"]],
+)
+
+filegroup(
+    name = "all_cpp",
+    srcs = [":bench_%s_cpp" % b for b in ["loops", "structs", "heap"]] +
+           [":bench_%s_cpp_nostd" % b for b in ["loops", "structs", "heap"]],
+)
+
+filegroup(
+    name = "all_rust",
+    srcs = [":bench_%s_rust" % b for b in ["loops", "structs", "heap"]] +
+           [":bench_%s_rust_nostd" % b for b in ["loops", "structs", "heap"]],
+)
+
+filegroup(
+    name = "all_bench",
+    srcs = [":all_c", ":all_cpp", ":all_rust"],
+)
