@@ -1,0 +1,211 @@
+// Test: Sync primitives (runtime/sync/sync.vl, DEC-119)
+// Exercises mutex, rwlock, semaphore, barrier, and once primitives.
+// These structs have only simple i64/bool/enum fields (no Lists),
+// so struct field access should work under i64 ABI.
+//
+// EXPECT: === t446_sync_primitives ===
+// EXPECT: --- enum names ---
+// EXPECT: ordering 0: Relaxed
+// EXPECT: ordering 1: Acquire
+// EXPECT: ordering 2: Release
+// EXPECT: ordering 3: AcqRel
+// EXPECT: ordering 4: SeqCst
+// EXPECT: mutex state 0: Unlocked
+// EXPECT: mutex state 1: Locked
+// EXPECT: rwlock state 0: Free
+// EXPECT: rwlock state 1: Reading
+// EXPECT: rwlock state 2: Writing
+// EXPECT: barrier state 0: Waiting
+// EXPECT: once state 0: Uninitialized
+// EXPECT: once state 2: Complete
+// EXPECT: --- mutex lifecycle ---
+// EXPECT: lock t1: yes
+// EXPECT: is locked: yes
+// EXPECT: lock t2 while held: no
+// EXPECT: unlock t1: yes
+// EXPECT: unlock t1 again: no
+// EXPECT: relock t2: yes
+// EXPECT: --- rwlock lifecycle ---
+// EXPECT: read lock 1: yes
+// EXPECT: read lock 2: yes
+// EXPECT: write while reading: no
+// EXPECT: release read 1: yes
+// EXPECT: release read 2: yes
+// EXPECT: write after reads: yes
+// EXPECT: read while writing: no
+// EXPECT: release write: yes
+// EXPECT: --- semaphore lifecycle ---
+// EXPECT: acquire 1: yes
+// EXPECT: acquire 2: yes
+// EXPECT: acquire 3 over max: no
+// EXPECT: release 1: yes
+// EXPECT: acquire after release: yes
+// EXPECT: --- barrier lifecycle ---
+// EXPECT: arrive 1: no
+// EXPECT: arrive 2: no
+// EXPECT: arrive 3 triggers: yes
+// EXPECT: --- once lifecycle ---
+// EXPECT: once complete before: no
+// EXPECT: set once: yes
+// EXPECT: once complete after: yes
+// EXPECT: get once: 42
+// EXPECT: set again: no
+// EXPECT: get still: 42
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// MemoryOrdering: Relaxed=0, Acquire=1, Release=2, AcqRel=3, SeqCst=4
+// MutexState: Unlocked=0, Locked=1, Contended=2
+// RwLockState: Free=0, Reading=1, Writing=2
+// BarrierState: Waiting=0, Released=1
+// OnceState: Uninitialized=0, Initializing=1, Complete=2
+
+fn memory_ordering_name(order: i64) string
+fn mutex_state_name(state: i64) string
+fn rwlock_state_name(state: i64) string
+fn barrier_state_name(state: i64) string
+fn once_state_name(state: i64) string
+
+fn new_mutex() i64
+fn mutex_try_lock(m: i64, thread_id: i64) i64
+fn mutex_unlock(m: i64, thread_id: i64) i64
+fn mutex_is_locked(m: i64) i64
+
+fn new_rwlock() i64
+fn rwlock_try_read(rw: i64) i64
+fn rwlock_try_write(rw: i64, thread_id: i64) i64
+fn rwlock_release_read(rw: i64) i64
+fn rwlock_release_write(rw: i64, thread_id: i64) i64
+
+fn new_semaphore(max_permits: i64) i64
+fn semaphore_try_acquire(sem: i64) i64
+fn semaphore_release(sem: i64) i64
+
+fn new_barrier(threshold: i64) i64
+fn barrier_arrive(b: i64) i64
+
+fn new_once() i64
+fn once_is_complete(o: i64) i64
+fn once_set(o: i64, value: i64) i64
+fn once_get(o: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t446_sync_primitives ===")
+
+    // --- Enum names ---
+    println("--- enum names ---")
+    println("ordering 0: {memory_ordering_name(0)}")
+    println("ordering 1: {memory_ordering_name(1)}")
+    println("ordering 2: {memory_ordering_name(2)}")
+    println("ordering 3: {memory_ordering_name(3)}")
+    println("ordering 4: {memory_ordering_name(4)}")
+    println("mutex state 0: {mutex_state_name(0)}")
+    println("mutex state 1: {mutex_state_name(1)}")
+    println("rwlock state 0: {rwlock_state_name(0)}")
+    println("rwlock state 1: {rwlock_state_name(1)}")
+    println("rwlock state 2: {rwlock_state_name(2)}")
+    println("barrier state 0: {barrier_state_name(0)}")
+    println("once state 0: {once_state_name(0)}")
+    println("once state 2: {once_state_name(2)}")
+
+    // --- Mutex: try_lock, unlock, double-lock rejection ---
+    println("--- mutex lifecycle ---")
+    const m = new_mutex()
+    const l1 = mutex_try_lock(m, 1)
+    println("lock t1: {yn(l1)}")
+    const il = mutex_is_locked(m)
+    println("is locked: {yn(il)}")
+    // Thread 2 should fail while thread 1 holds lock
+    const l2 = mutex_try_lock(m, 2)
+    println("lock t2 while held: {yn(l2)}")
+    // Unlock by owner
+    const u1 = mutex_unlock(m, 1)
+    println("unlock t1: {yn(u1)}")
+    // Double unlock should fail
+    const u1b = mutex_unlock(m, 1)
+    println("unlock t1 again: {yn(u1b)}")
+    // Thread 2 should now succeed
+    const l2b = mutex_try_lock(m, 2)
+    println("relock t2: {yn(l2b)}")
+
+    // --- RwLock: multiple readers, writer exclusion ---
+    println("--- rwlock lifecycle ---")
+    const rw = new_rwlock()
+    const r1 = rwlock_try_read(rw)
+    println("read lock 1: {yn(r1)}")
+    const r2 = rwlock_try_read(rw)
+    println("read lock 2: {yn(r2)}")
+    // Write should fail while readers hold
+    const w1 = rwlock_try_write(rw, 1)
+    println("write while reading: {yn(w1)}")
+    // Release both readers
+    const rr1 = rwlock_release_read(rw)
+    println("release read 1: {yn(rr1)}")
+    const rr2 = rwlock_release_read(rw)
+    println("release read 2: {yn(rr2)}")
+    // Now write should succeed
+    const w2 = rwlock_try_write(rw, 1)
+    println("write after reads: {yn(w2)}")
+    // Read should fail during write
+    const r3 = rwlock_try_read(rw)
+    println("read while writing: {yn(r3)}")
+    // Release write
+    const rw1 = rwlock_release_write(rw, 1)
+    println("release write: {yn(rw1)}")
+
+    // --- Semaphore: acquire up to max, release, re-acquire ---
+    println("--- semaphore lifecycle ---")
+    const sem = new_semaphore(2)
+    const sa1 = semaphore_try_acquire(sem)
+    println("acquire 1: {yn(sa1)}")
+    const sa2 = semaphore_try_acquire(sem)
+    println("acquire 2: {yn(sa2)}")
+    // Third acquire should fail (max=2)
+    const sa3 = semaphore_try_acquire(sem)
+    println("acquire 3 over max: {yn(sa3)}")
+    // Release one
+    const sr1 = semaphore_release(sem)
+    println("release 1: {yn(sr1)}")
+    // Should succeed again
+    const sa4 = semaphore_try_acquire(sem)
+    println("acquire after release: {yn(sa4)}")
+
+    // --- Barrier: arrive until threshold ---
+    println("--- barrier lifecycle ---")
+    const bar = new_barrier(3)
+    const ba1 = barrier_arrive(bar)
+    println("arrive 1: {yn(ba1)}")
+    const ba2 = barrier_arrive(bar)
+    println("arrive 2: {yn(ba2)}")
+    // Third arrival should trigger release
+    const ba3 = barrier_arrive(bar)
+    println("arrive 3 triggers: {yn(ba3)}")
+
+    // --- Once: single initialization ---
+    println("--- once lifecycle ---")
+    const once = new_once()
+    const oc1 = once_is_complete(once)
+    println("once complete before: {yn(oc1)}")
+    const os1 = once_set(once, 42)
+    println("set once: {yn(os1)}")
+    const oc2 = once_is_complete(once)
+    println("once complete after: {yn(oc2)}")
+    const og1 = once_get(once)
+    println("get once: {og1}")
+    // Second set should fail
+    const os2 = once_set(once, 99)
+    println("set again: {yn(os2)}")
+    // Value should still be 42
+    const og2 = once_get(once)
+    println("get still: {og2}")
+
+    println("PASS")
+}

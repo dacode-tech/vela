@@ -1,0 +1,137 @@
+// Test: WASM platform config (runtime/platform/wasm.vl, DEC-052)
+// Exercises WASM target configs, capability queries, WASI imports,
+// standard exports. All functions are pure enum/index lookups
+// with zero i64 ABI risk.
+//
+// EXPECT: === t445_wasm_config ===
+// EXPECT: --- target names ---
+// EXPECT: target 0: wasm_browser
+// EXPECT: target 1: wasm_wasi
+// EXPECT: target 2: wasm_edge
+// EXPECT: target 3: wasm_unknown
+// EXPECT: --- feature names ---
+// EXPECT: feat 0: bulk_memory
+// EXPECT: feat 1: multi_value
+// EXPECT: feat 2: simd
+// EXPECT: feat 3: threads
+// EXPECT: feat 4: tail_call
+// EXPECT: --- import kinds ---
+// EXPECT: kind 0: function
+// EXPECT: kind 1: memory
+// EXPECT: kind 2: table
+// EXPECT: kind 3: global
+// EXPECT: --- capability queries ---
+// EXPECT: browser needs js: yes
+// EXPECT: wasi needs js: no
+// EXPECT: browser has fs: no
+// EXPECT: wasi has fs: yes
+// EXPECT: edge has fs: yes
+// EXPECT: browser has net: yes
+// EXPECT: wasi has net: yes
+// EXPECT: unknown has net: no
+// EXPECT: --- WASI core imports ---
+// EXPECT: import count: 15
+// EXPECT: import 0: args_get
+// EXPECT: import 7: fd_close
+// EXPECT: import 10: fd_read
+// EXPECT: import 12: fd_write
+// EXPECT: import 14: proc_exit
+// EXPECT: import 99: unknown
+// EXPECT: --- standard exports ---
+// EXPECT: export count: 5
+// EXPECT: export 0: memory
+// EXPECT: export 1: _start
+// EXPECT: export 2: __heap_base
+// EXPECT: export 3: __data_end
+// EXPECT: export 4: __stack_pointer
+// EXPECT: export 99: unknown
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// WasmTarget: Browser=0, Wasi=1, Edge=2, Unknown=3
+// WasmFeature: BulkMemory=0, MultiValue=1, SIMD=2, Threads=3,
+//   TailCall=4, ExceptionHandling=5, GC=6, Memory64=7
+// WasmImportKind: Function=0, Memory=1, Table=2, Global=3
+
+fn wasm_target_name(target: i64) string
+fn wasm_feature_name(feature: i64) string
+fn wasm_import_kind_name(kind: i64) string
+fn wasm_needs_js_glue(target: i64) i64
+fn wasm_supports_filesystem(target: i64) i64
+fn wasm_supports_networking(target: i64) i64
+fn wasi_core_import_count() i64
+fn wasi_import_name(index: i64) string
+fn wasm_default_exports() i64
+fn wasm_export_name(index: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t445_wasm_config ===")
+
+    // --- Target names ---
+    println("--- target names ---")
+    println("target 0: {wasm_target_name(0)}")
+    println("target 1: {wasm_target_name(1)}")
+    println("target 2: {wasm_target_name(2)}")
+    println("target 3: {wasm_target_name(3)}")
+
+    // --- Feature names ---
+    println("--- feature names ---")
+    println("feat 0: {wasm_feature_name(0)}")
+    println("feat 1: {wasm_feature_name(1)}")
+    println("feat 2: {wasm_feature_name(2)}")
+    println("feat 3: {wasm_feature_name(3)}")
+    println("feat 4: {wasm_feature_name(4)}")
+
+    // --- Import kinds ---
+    println("--- import kinds ---")
+    println("kind 0: {wasm_import_kind_name(0)}")
+    println("kind 1: {wasm_import_kind_name(1)}")
+    println("kind 2: {wasm_import_kind_name(2)}")
+    println("kind 3: {wasm_import_kind_name(3)}")
+
+    // --- Platform capability queries ---
+    println("--- capability queries ---")
+    // Browser needs JS glue, WASI does not
+    println("browser needs js: {yn(wasm_needs_js_glue(0))}")
+    println("wasi needs js: {yn(wasm_needs_js_glue(1))}")
+    // Filesystem: WASI and Edge yes, Browser no
+    println("browser has fs: {yn(wasm_supports_filesystem(0))}")
+    println("wasi has fs: {yn(wasm_supports_filesystem(1))}")
+    println("edge has fs: {yn(wasm_supports_filesystem(2))}")
+    // Networking: all except Unknown
+    println("browser has net: {yn(wasm_supports_networking(0))}")
+    println("wasi has net: {yn(wasm_supports_networking(1))}")
+    println("unknown has net: {yn(wasm_supports_networking(3))}")
+
+    // --- WASI core imports (preview1 subset) ---
+    println("--- WASI core imports ---")
+    const ic = wasi_core_import_count()
+    println("import count: {ic}")
+    println("import 0: {wasi_import_name(0)}")
+    println("import 7: {wasi_import_name(7)}")
+    println("import 10: {wasi_import_name(10)}")
+    println("import 12: {wasi_import_name(12)}")
+    println("import 14: {wasi_import_name(14)}")
+    println("import 99: {wasi_import_name(99)}")
+
+    // --- Standard WASM exports ---
+    println("--- standard exports ---")
+    const ec = wasm_default_exports()
+    println("export count: {ec}")
+    println("export 0: {wasm_export_name(0)}")
+    println("export 1: {wasm_export_name(1)}")
+    println("export 2: {wasm_export_name(2)}")
+    println("export 3: {wasm_export_name(3)}")
+    println("export 4: {wasm_export_name(4)}")
+    println("export 99: {wasm_export_name(99)}")
+
+    println("PASS")
+}
