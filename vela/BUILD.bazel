@@ -1,0 +1,25 @@
+# //vela:vela — The Vela compiler and toolchain binary
+#
+# This is the production entry point. It wraps the self-hosted stage2
+# compiler (velac2_self) which includes all toolchain subcommands:
+#
+#   vela build     — compile Vela source files
+#   vela lsp       — Language Server Protocol server
+#   vela fmt       — code formatter
+#   vela lint      — linter
+#   vela mod       — module/dependency manager
+#   vela test      — test runner
+#   vela audit     — supply chain auditor
+#   vela bench     — benchmark harness
+#
+# Build:
+#   bazel build //vela
+#
+# The binary is built by the full bootstrap chain:
+#   velac0 (Go) → velac1 (Vela) → velac2_seed (bridge) → velac2 → velac2_self
+
+alias(
+    name = "vela",
+    actual = "//bootstrap/stage2:vela",
+    visibility = ["//visibility:public"],
+)
