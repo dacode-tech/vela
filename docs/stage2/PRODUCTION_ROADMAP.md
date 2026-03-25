@@ -50,14 +50,14 @@ Every subcommand (LSP, mod, lint, fmt) needs string matching.
 - **Test:** `"hello" == "hello"` must return true at runtime
 - **Pitfall:** P-LIVE-005 (string equality), D5 seed sync blocker
 
-### P0.2 — Seed Refresh (Typed ABI) ⬜
-**Blocker:** Seed still uses legacy i64 ABI. Self-hosted binary crashes on complex
-programs (nested structs, enums, 5+ arg calls).
+### P0.2 — Seed → Bridge Migration ✅ DONE
+**Resolved:** Replaced 149-file `seed/` directory with 5-file `bridge/` overlay.
 
-- **Fix:** Sync all 153 src/ files → seed/ with typed ABI codegen
-- **Files:** `bootstrap/stage2/seed/` (103/153 synced, 50 remaining)
-- **Risk:** High — binary layout changes can cascade
-- **Depends on:** P0.1 (string comparison needed for self-host)
+- **Approach:** Bazel merges `src/` (144 files) + `bridge/` (5 overrides) at build time
+- **Removed:** `bootstrap/stage2/seed/` — 144 duplicated files eliminated from git
+- **Kept:** `bootstrap/stage2/bridge/` — 5 velac1-incompatible overrides (codegen core + main)
+- **Next:** Shrink bridge/ toward zero by enhancing velac1 capabilities
+- **Commit:** `0dd1fbe`
 
 ### P0.3 — Compiler Bug Fixes ⬜
 Known bugs that produce incorrect code:
@@ -130,7 +130,7 @@ Missing: JSON-RPC framing (Content-Length header), request dispatch, response wr
 **Target:** Default compilation path with `--no-hir` fallback
 
 - Activate B.1 — HIR lowering in production path
-- Depends on: P0.2 (seed refresh) to self-host with HIR enabled
+- Depends on: P0.2 (bridge — done) to self-host with HIR enabled
 - **Pitfall:** P-LIVE-040 (--hir --mir crash with i64 ABI)
 
 ### P2.2 — MIR Analysis Passes ⬜
@@ -141,20 +141,20 @@ Missing: JSON-RPC framing (Content-Length header), request dispatch, response wr
 |------|--------|-----------|
 | CFG construction | ✅ Active | — |
 | Dead block detection (B.3d) | ✅ Stable, 20/20 tests | — |
-| Borrow checking (B.3a) | ⬜ Code-complete | P0.2 (struct ABI in seed) |
-| Escape analysis (B.3b) | ⬜ Code-complete | P0.2 (enum ABI in seed) |
-| Lifetime analysis (B.3c) | ⬜ Code-complete | P0.2 (enum ABI in seed) |
+| Borrow checking (B.3a) | ⬜ Code-complete | P0.2 (bridge — done) |
+| Escape analysis (B.3b) | ⬜ Code-complete | P0.2 (bridge — done) |
+| Lifetime analysis (B.3c) | ⬜ Code-complete | P0.2 (bridge — done) |
 | Dead code elimination | ⬜ Written | P0.2 |
 
 ### P2.3 — Trait Bounds Checking ⬜
 - Validate generic type parameters satisfy trait constraints
 - **Files:** `bootstrap/stage2/src/checker/trait_check.vl`
-- **Depends on:** P0.2 (struct field ABI)
+- **Depends on:** P0.2 (bridge — done)
 
 ### P2.4 — Secret<T> Enforcement ⬜
 - Prevent Secret values from leaking to logs, string interpolation, serialization
 - **Files:** `bootstrap/stage2/src/checker/secret.vl` (495 LOC)
-- **Depends on:** P0.2 (struct ABI)
+- **Depends on:** P0.2 (bridge — done)
 
 ---
 
@@ -320,7 +320,7 @@ Missing: JSON-RPC framing (Content-Length header), request dispatch, response wr
 
 ```
 P0.1 (string ==)
-  ├── P0.2 (seed refresh)
+  ├── P0.2 (bridge — done)
   │     ├── P2.1 (HIR default path)
   │     ├── P2.2 (MIR analysis passes)
   │     │     ├── P2.3 (trait bounds)
