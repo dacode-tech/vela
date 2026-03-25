@@ -3,3 +3,8 @@ src/
 *.vsix
 .vscode-test/
 tsconfig.json
+BUILD.bazel
+package_vsix.sh
+pnpm-lock.yaml
+pnpm-workspace.yaml
+.gitignore

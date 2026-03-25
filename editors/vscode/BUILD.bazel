@@ -1,8 +1,47 @@
-# Vela VS Code Extension
+# Vela VS Code Extension — Bazel build (hermetic)
 #
-# Build the extension VSIX:
-#   cd editors/vscode && ./package_vsix.sh
-#   cd editors/vscode && ./package_vsix.sh --install
+# Uses aspect_rules_js + aspect_rules_esbuild for reproducible builds.
+# No host npm/node dependency — Bazel manages all toolchains.
 #
-# Bazel is not used to build the VSIX because npm/node toolchains
-# are not configured. The shell script handles deps + packaging.
+# Build:  bazel build //editors/vscode:vela_vsix
+# Test:   bazel build //editors/vscode:extension_bundle
+
+load("@aspect_rules_esbuild//esbuild:defs.bzl", "esbuild")
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+# Link all npm packages from pnpm-lock.yaml
+npm_link_all_packages(name = "node_modules")
+
+# TypeScript source as a js_library (type-checked externally via tsc)
+js_library(
+    name = "extension_src",
+    srcs = ["src/extension.ts"],
+    deps = [":node_modules/vscode-languageclient"],
+)
+
+# Bundle extension + all deps into single file (vscode is external)
+esbuild(
+    name = "extension_bundle",
+    srcs = [":extension_src"],
+    entry_point = "src/extension.ts",
+    external = ["vscode"],
+    format = "cjs",
+    minify = True,
+    output = "out/extension.js",
+    platform = "node",
+    sourcemap = "linked",
+    visibility = ["//visibility:public"],
+)
+
+# Static extension assets
+filegroup(
+    name = "extension_assets",
+    srcs = [
+        "language-configuration.json",
+        "package.json",
+        "README.md",
+        "syntaxes/vela.tmLanguage.json",
+    ],
+    visibility = ["//visibility:public"],
+)

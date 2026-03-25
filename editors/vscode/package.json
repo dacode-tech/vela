@@ -32,11 +32,7 @@
         "extensions": [
           ".vl"
         ],
-        "configuration": "./language-configuration.json",
-        "icon": {
-          "light": "./icons/vela-light.png",
-          "dark": "./icons/vela-dark.png"
-        }
+        "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
@@ -93,11 +89,12 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
+    "vscode:prepublish": "npm run bundle",
     "compile": "tsc -p ./",
+    "bundle": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --minify --sourcemap",
     "watch": "tsc -watch -p ./",
     "lint": "eslint src --ext ts",
-    "package": "npx @vscode/vsce package --no-dependencies"
+    "package": "npx @vscode/vsce package --skip-license"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -106,6 +103,7 @@
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.27.3",
     "typescript": "^5.3.3"
   }
 }

@@ -10,11 +10,18 @@ if [ ! -d node_modules ]; then
     npm install --prefer-offline 2>/dev/null || npm install
 fi
 
-echo "Compiling TypeScript..."
-npm run compile
+echo "Bundling with esbuild..."
+npx esbuild src/extension.ts \
+    --bundle \
+    --outfile=out/extension.js \
+    --external:vscode \
+    --format=cjs \
+    --platform=node \
+    --minify \
+    --sourcemap
 
 echo "Packaging VSIX..."
-npx @vscode/vsce package --no-dependencies --allow-missing-repository --skip-license 2>&1
+npx @vscode/vsce package --skip-license 2>&1
 
 VSIX=$(ls -t *.vsix 2>/dev/null | head -1)
 if [ -z "$VSIX" ]; then
