@@ -1,0 +1,8 @@
+# Vela VS Code Extension
+#
+# Build the extension VSIX:
+#   cd editors/vscode && ./package_vsix.sh
+#   cd editors/vscode && ./package_vsix.sh --install
+#
+# Bazel is not used to build the VSIX because npm/node toolchains
+# are not configured. The shell script handles deps + packaging.

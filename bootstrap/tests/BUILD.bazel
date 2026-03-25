@@ -159,6 +159,7 @@ _STAGE2_TESTS = [
     "t444_bare_metal",
     "t445_wasm_config",
     "t446_sync_primitives",
+    "t447_lsp_server",
 ]
 
 [vela_test(

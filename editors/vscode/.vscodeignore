@@ -1,0 +1,5 @@
+node_modules/
+src/
+*.vsix
+.vscode-test/
+tsconfig.json

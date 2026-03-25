@@ -1,0 +1,111 @@
+{
+  "name": "vela-lang",
+  "displayName": "Vela Language",
+  "description": "Language support for Vela (.vl) — syntax highlighting, LSP integration, and inline test runner",
+  "version": "0.1.0",
+  "publisher": "vela-lang",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/user/vela"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "activationEvents": [
+    "onLanguage:vela"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "vela",
+        "aliases": [
+          "Vela",
+          "vela"
+        ],
+        "extensions": [
+          ".vl"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/vela-light.png",
+          "dark": "./icons/vela-dark.png"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "vela",
+        "scopeName": "source.vela",
+        "path": "./syntaxes/vela.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Vela",
+      "properties": {
+        "vela.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the Vela Language Server"
+        },
+        "vela.lsp.path": {
+          "type": "string",
+          "default": "vela",
+          "description": "Path to the Vela compiler binary (used for LSP)"
+        },
+        "vela.lsp.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "lsp"
+          ],
+          "description": "Arguments passed to the Vela binary to start LSP mode"
+        },
+        "vela.lsp.trace": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Trace communication between VS Code and the Vela LSP server"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "vela.restartServer",
+        "title": "Vela: Restart Language Server"
+      },
+      {
+        "command": "vela.runTests",
+        "title": "Vela: Run Inline Tests"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "lint": "eslint src --ext ts",
+    "package": "npx @vscode/vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.3.3"
+  }
+}
