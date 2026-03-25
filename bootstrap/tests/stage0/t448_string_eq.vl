@@ -1,0 +1,101 @@
+// t448_string_eq.vl — Test string content-based equality.
+// Verifies that == and != compare string contents, not pointers.
+// This is the P0.1 fix: velac1 must emit call @str_eq, not icmp eq.
+//
+// EXPECT: === t448_string_eq ===
+// EXPECT: --- literal equality ---
+// EXPECT: hello == hello: yes
+// EXPECT: hello != world: yes
+// EXPECT: hello == world: no
+// EXPECT: hello != hello: no
+// EXPECT: --- empty strings ---
+// EXPECT: empty == empty: yes
+// EXPECT: empty != non-empty: yes
+// EXPECT: --- runtime strings ---
+// EXPECT: concat eq: yes
+// EXPECT: concat ne: no
+// EXPECT: --- mixed comparisons ---
+// EXPECT: int eq works: yes
+// EXPECT: int ne works: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn main() {
+    println("=== t448_string_eq ===")
+
+    // --- Literal equality ---
+    println("--- literal equality ---")
+    if "hello" == "hello" {
+        println("hello == hello: yes")
+    } else {
+        println("hello == hello: no")
+    }
+
+    if "hello" != "world" {
+        println("hello != world: yes")
+    } else {
+        println("hello != world: no")
+    }
+
+    if "hello" == "world" {
+        println("hello == world: yes")
+    } else {
+        println("hello == world: no")
+    }
+
+    if "hello" != "hello" {
+        println("hello != hello: yes")
+    } else {
+        println("hello != hello: no")
+    }
+
+    // --- Empty strings ---
+    println("--- empty strings ---")
+    if "" == "" {
+        println("empty == empty: yes")
+    } else {
+        println("empty == empty: no")
+    }
+
+    if "" != "a" {
+        println("empty != non-empty: yes")
+    } else {
+        println("empty != non-empty: no")
+    }
+
+    // --- Runtime strings (different pointers, same content) ---
+    println("--- runtime strings ---")
+    const a = "hel"
+    const b = "lo"
+    const ab = "{a}{b}"
+    if ab == "hello" {
+        println("concat eq: yes")
+    } else {
+        println("concat eq: no")
+    }
+
+    if ab != "hello" {
+        println("concat ne: yes")
+    } else {
+        println("concat ne: no")
+    }
+
+    // --- Integer comparisons still work ---
+    println("--- mixed comparisons ---")
+    const x: i64 = 42
+    const y: i64 = 42
+    if x == y {
+        println("int eq works: yes")
+    } else {
+        println("int eq works: no")
+    }
+
+    if x != 99 {
+        println("int ne works: yes")
+    } else {
+        println("int ne works: no")
+    }
+
+    println("PASS")
+}

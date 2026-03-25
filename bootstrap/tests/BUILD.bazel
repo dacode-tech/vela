@@ -47,6 +47,12 @@ _STAGE0_TESTS = [
     "t013_early_return",
     "t014_recursion",
     "t015_unary_ops",
+    "t448_string_eq",
+]
+
+# Tests that only work with velac1 (not velac0)
+_VELAC1_ONLY_TESTS = [
+    "t448_string_eq",  # velac0 missing declare for @str_eq
 ]
 
 [vela_test(
@@ -73,11 +79,11 @@ test_suite(
     src = "stage0/" + t + ".vl",
     compiler = "//bootstrap/stage0/cmd/velac0",
     runtime = ["//bootstrap/stage1:runtime_objs"],
-) for t in _STAGE0_TESTS]
+) for t in _STAGE0_TESTS if t not in _VELAC1_ONLY_TESTS]
 
 test_suite(
     name = "stage0_velac0_all",
-    tests = [":" + t + "_velac0" for t in _STAGE0_TESTS],
+    tests = [":" + t + "_velac0" for t in _STAGE0_TESTS if t not in _VELAC1_ONLY_TESTS],
 )
 
 # ============================================================

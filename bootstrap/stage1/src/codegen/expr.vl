@@ -713,14 +713,44 @@ impl Emitter {
                     TokenKind.Slash => self.emit("  %r{reg} = sdiv {ll} {left}, {right}")
                     TokenKind.Percent => self.emit("  %r{reg} = srem {ll} {left}, {right}")
                     TokenKind.Eq => {
-                        const cmp = self.next_reg()
-                        self.emit("  %r{cmp} = icmp eq {ll} {left}, {right}")
-                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                        const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
+                        const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
+                        if __expr_string_eq(left_kind, "string") and __expr_string_eq(right_kind, "string") {
+                            // String content comparison via str_eq
+                            const left_ptr = self.next_reg()
+                            self.emit("  %r{left_ptr} = inttoptr i64 {left} to ptr")
+                            const right_ptr = self.next_reg()
+                            self.emit("  %r{right_ptr} = inttoptr i64 {right} to ptr")
+                            const call_reg = self.next_reg()
+                            self.emit("  %r{call_reg} = call i64 @str_eq(ptr %r{left_ptr}, ptr %r{right_ptr})")
+                            const cmp = self.next_reg()
+                            self.emit("  %r{cmp} = icmp ne i64 %r{call_reg}, 0")
+                            self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                        } else {
+                            const cmp = self.next_reg()
+                            self.emit("  %r{cmp} = icmp eq {ll} {left}, {right}")
+                            self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                        }
                     }
                     TokenKind.NotEq => {
-                        const cmp = self.next_reg()
-                        self.emit("  %r{cmp} = icmp ne {ll} {left}, {right}")
-                        self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                        const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
+                        const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
+                        if __expr_string_eq(left_kind, "string") and __expr_string_eq(right_kind, "string") {
+                            // String content comparison via str_eq (inverted)
+                            const left_ptr = self.next_reg()
+                            self.emit("  %r{left_ptr} = inttoptr i64 {left} to ptr")
+                            const right_ptr = self.next_reg()
+                            self.emit("  %r{right_ptr} = inttoptr i64 {right} to ptr")
+                            const call_reg = self.next_reg()
+                            self.emit("  %r{call_reg} = call i64 @str_eq(ptr %r{left_ptr}, ptr %r{right_ptr})")
+                            const cmp = self.next_reg()
+                            self.emit("  %r{cmp} = icmp eq i64 %r{call_reg}, 0")
+                            self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                        } else {
+                            const cmp = self.next_reg()
+                            self.emit("  %r{cmp} = icmp ne {ll} {left}, {right}")
+                            self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                        }
                     }
                     TokenKind.Lt => {
                         const cmp = self.next_reg()
