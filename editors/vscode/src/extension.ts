@@ -1,4 +1,5 @@
-import * as path from "path";
+import { existsSync } from "fs";
+import { execFileSync } from "child_process";
 import {
   workspace,
   window,
@@ -16,6 +17,17 @@ import {
 let client: LanguageClient | undefined;
 let outputChannel: OutputChannel;
 
+function resolveCommand(cmd: string): string | undefined {
+  if (existsSync(cmd)) return cmd;
+  try {
+    const resolved = execFileSync("which", [cmd], { encoding: "utf8" }).trim();
+    if (resolved) return resolved;
+  } catch {
+    // not found on PATH
+  }
+  return undefined;
+}
+
 export function activate(context: ExtensionContext): void {
   outputChannel = window.createOutputChannel("Vela");
   outputChannel.appendLine("Vela extension activated");
@@ -25,6 +37,8 @@ export function activate(context: ExtensionContext): void {
 
   if (lspEnabled) {
     startLanguageServer(context);
+  } else {
+    outputChannel.appendLine("LSP disabled by setting vela.lsp.enabled");
   }
 
   context.subscriptions.push(
@@ -61,10 +75,20 @@ function startLanguageServer(context: ExtensionContext): void {
   const config = workspace.getConfiguration("vela");
   const velaPath = config.get<string>("lsp.path", "vela");
   const velaArgs = config.get<string[]>("lsp.args", ["lsp"]);
-  const trace = config.get<string>("lsp.trace", "off");
+
+  const resolved = resolveCommand(velaPath);
+  if (!resolved) {
+    outputChannel.appendLine(
+      `Vela binary not found: "${velaPath}". Syntax highlighting active; LSP disabled.`,
+    );
+    outputChannel.appendLine(
+      'Set "vela.lsp.path" in settings to the path of your vela binary.',
+    );
+    return;
+  }
 
   const serverOptions: ServerOptions = {
-    command: velaPath,
+    command: resolved,
     args: velaArgs,
     transport: TransportKind.stdio,
   };
@@ -84,11 +108,11 @@ function startLanguageServer(context: ExtensionContext): void {
     clientOptions,
   );
 
-  outputChannel.appendLine(`Starting LSP: ${velaPath} ${velaArgs.join(" ")}`);
+  outputChannel.appendLine(`Starting LSP: ${resolved} ${velaArgs.join(" ")}`);
   client.start().catch((err: Error) => {
     outputChannel.appendLine(`LSP failed to start: ${err.message}`);
-    window.showErrorMessage(
-      `Vela LSP failed: ${err.message}. Check "vela.lsp.path" setting.`,
+    outputChannel.appendLine(
+      "Syntax highlighting remains active. LSP features (completion, hover) unavailable.",
     );
   });
 
