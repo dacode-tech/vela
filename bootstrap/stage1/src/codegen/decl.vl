@@ -226,6 +226,10 @@ impl Emitter {
         }
 
         if not __fndecl_has_body(d_raw) {
+            // str_eq is declared in runtime declarations — skip to avoid duplicate
+            if __decl_string_eq(emit_name, "str_eq") {
+                return
+            }
             if is_typed {
                 self.emit("declare {typed_ret} @{emit_name}({params_joined})")
             } else {

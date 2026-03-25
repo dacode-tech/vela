@@ -1214,7 +1214,7 @@ pub struct Emitter {
         self.emit("declare i64 @push(i64, i64)")
         self.emit("declare i64 @len(i64)")
         self.emit("declare ptr @__vela_string_concat(ptr, ptr)")
-        self.emit("declare i64 @str_eq(ptr, ptr)")
+        self.emit("declare i64 @str_eq(i64, i64)")
         self.emit("declare ptr @__vela_string_from_ptr_len(ptr, i64)")
         self.emit("declare ptr @__vela_i64_to_string(i64)")
         self.emit("declare ptr @__vela_bool_to_string(i1)")
