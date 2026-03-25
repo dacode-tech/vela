@@ -1,0 +1,382 @@
+# Vela Compiler — Production Readiness Roadmap
+
+> Tracks what's needed to grow velac2 into a production-ready single `vela` binary
+> with compilation, LSP, linting, formatting, module management, and more.
+
+**Last updated:** 2026-03-25
+**Current state:** 153 source files, 68K LOC, 185/185 tests passing, typed ABI default
+
+---
+
+## Executive Summary
+
+The stage2 compiler (velac2) is **self-hosting** with a working compilation pipeline
+(lexer → parser → checker → HIR → MIR → codegen → LLVM IR). However, the **seed
+compiler** (used for bootstrap) still uses the legacy i64 ABI, creating correctness
+issues for complex programs. Production readiness requires completing the typed ABI
+migration, activating safety analysis passes, and adding toolchain features.
+
+### Readiness by Component
+
+| Component | Ready | Critical Gaps |
+|-----------|-------|---------------|
+| Lexer | 95% | Hex/binary literals, escape sequences |
+| Parser | 78% | Async/await, annotations, inline asm syntax |
+| Checker | 65% | Trait bounds, struct/enum ABI, borrow analysis |
+| HIR | 60% | Async lowering, not in default path |
+| MIR | 40% | Borrow/escape/lifetime blocked on enum ABI |
+| Codegen | 55% | Type casts, 5+ arg calls, constant propagation |
+| Self-hosting | 50% | Seed refresh needed for typed ABI |
+| Stdlib | 70% | stdin, full JSON, HTTP, TOML missing |
+| Tools | 60% | LSP basic, mod/lint/fmt shells only |
+| Error reporting | 55% | No code snippets, no suggestions |
+| Incremental build | 0% | Not started |
+| Target support | 85% | 6 targets work; SIMD/BPF not started |
+
+---
+
+## Phase 0: Critical Blockers (Must Fix First)
+
+These block everything downstream. Without them, the compiler cannot be trusted
+for non-trivial programs.
+
+### P0.1 — String Content Comparison ⬜
+**Blocker:** velac1 compiles `==` on strings as pointer comparison (icmp eq i64).
+Every subcommand (LSP, mod, lint, fmt) needs string matching.
+
+- **Fix:** Emit `call @str_eq(ptr, ptr)` for string == in velac1 codegen
+- **Files:** `bootstrap/stage1/src/codegen/expr.vl` (BinaryExpr == handling)
+- **Risk:** Medium — velac0 already has this fix (commit 946ca05)
+- **Test:** `"hello" == "hello"` must return true at runtime
+- **Pitfall:** P-LIVE-005 (string equality), D5 seed sync blocker
+
+### P0.2 — Seed Refresh (Typed ABI) ⬜
+**Blocker:** Seed still uses legacy i64 ABI. Self-hosted binary crashes on complex
+programs (nested structs, enums, 5+ arg calls).
+
+- **Fix:** Sync all 153 src/ files → seed/ with typed ABI codegen
+- **Files:** `bootstrap/stage2/seed/` (103/153 synced, 50 remaining)
+- **Risk:** High — binary layout changes can cascade
+- **Depends on:** P0.1 (string comparison needed for self-host)
+
+### P0.3 — Compiler Bug Fixes ⬜
+Known bugs that produce incorrect code:
+
+| Bug | Impact | Fix Complexity |
+|-----|--------|---------------|
+| P-LIVE-031: Escape sequences (`\n`) not processed | HIGH | Low — lexer fix |
+| P-LIVE-033: Hex literals (`0xFF`) → 0 | MEDIUM | Low — lexer fix |
+| P-LIVE-011/020: Module constants = 0 | HIGH | Medium — codegen constant propagation |
+| P-LIVE-036: String interpolation always triggers `{` | MEDIUM | Medium — parser fix |
+| P-LIVE-005: No `as` type cast operator | MEDIUM | Medium — parser + codegen |
+| P-LIVE-016: 5+ arg method calls drop args | HIGH | Done in velac2; seed needs refresh |
+| P-LIVE-013: Struct field reads lose type | HIGH | Done in velac2; seed needs refresh |
+
+---
+
+## Phase 1: Single Binary Foundation
+
+### P1.1 — Stdin/Stdout Buffered I/O ⬜
+**Needed for:** LSP (reads JSON-RPC from stdin), interactive tools
+
+- Add `readline()` / `read_exact(fd, buf, n)` to stdlib
+- Add `write_all(fd, buf, n)` for stdout
+- Wrap libc `read(0, ...)` with buffering (LineReader exists in io.vl)
+- **Files:** `bootstrap/stage2/src/stdlib/io.vl` (454 LOC, has ByteBuffer)
+- **LOC estimate:** ~80 lines
+
+### P1.2 — Full JSON Parser ⬜
+**Needed for:** LSP protocol, config files, module manifests
+
+Current: Primitives only (string, number, bool format/parse)
+Missing: Object/array parsing, nested structures, proper error recovery
+
+- Add `json_parse_value()` → recursive descent parser
+- Add `json_parse_object()` → returns key-value pairs
+- Add `json_parse_array()` → returns list of values
+- **Files:** `bootstrap/stage2/src/stdlib/encoding/json.vl` (459 LOC)
+- **LOC estimate:** ~200 lines
+- **Depends on:** P0.1 (string comparison for key matching)
+
+### P1.3 — CLI Subcommand Router ⬜
+**Needed for:** `vela build`, `vela lsp`, `vela lint`, `vela fmt`, `vela mod`
+
+Current: main.vl has `if first_arg == "fmt"` dispatch for 4 subcommands.
+Missing: Help text per subcommand, flag parsing per subcommand, `--version`
+
+- Extend main.vl dispatch with `lsp`, `test`, `build`, `audit`, `config`
+- Add `run_lsp()` entry point → stdin/stdout JSON-RPC loop
+- **Files:** `bootstrap/stage2/src/main.vl` (~900 LOC)
+- **Depends on:** P0.1 (string comparison for arg matching)
+
+### P1.4 — LSP Main Loop ⬜
+**Needed for:** `vela lsp` command
+
+Current: `server.vl` has protocol handlers (14 pub fns), but no stdin loop.
+Missing: JSON-RPC framing (Content-Length header), request dispatch, response writing.
+
+- Add `lsp_main_loop()`: read Content-Length, parse JSON, dispatch, respond
+- Wire to `run_lsp()` in main.vl
+- **Files:** `bootstrap/stage2/src/lsp/server.vl` (499 LOC)
+- **LOC estimate:** ~150 lines
+- **Depends on:** P1.1 (stdin I/O), P1.2 (JSON parser), P0.1 (string ==)
+
+---
+
+## Phase 2: Safety Analysis Activation
+
+### P2.1 — HIR in Default Path ⬜
+**Currently:** Diagnostic-only (opt-in via `--hir`)
+**Target:** Default compilation path with `--no-hir` fallback
+
+- Activate B.1 — HIR lowering in production path
+- Depends on: P0.2 (seed refresh) to self-host with HIR enabled
+- **Pitfall:** P-LIVE-040 (--hir --mir crash with i64 ABI)
+
+### P2.2 — MIR Analysis Passes ⬜
+**Currently:** CFG and dead-block detection work. Borrow/escape/lifetime blocked.
+**Target:** Full MIR pipeline as default
+
+| Pass | Status | Blocked By |
+|------|--------|-----------|
+| CFG construction | ✅ Active | — |
+| Dead block detection (B.3d) | ✅ Stable, 20/20 tests | — |
+| Borrow checking (B.3a) | ⬜ Code-complete | P0.2 (struct ABI in seed) |
+| Escape analysis (B.3b) | ⬜ Code-complete | P0.2 (enum ABI in seed) |
+| Lifetime analysis (B.3c) | ⬜ Code-complete | P0.2 (enum ABI in seed) |
+| Dead code elimination | ⬜ Written | P0.2 |
+
+### P2.3 — Trait Bounds Checking ⬜
+- Validate generic type parameters satisfy trait constraints
+- **Files:** `bootstrap/stage2/src/checker/trait_check.vl`
+- **Depends on:** P0.2 (struct field ABI)
+
+### P2.4 — Secret<T> Enforcement ⬜
+- Prevent Secret values from leaking to logs, string interpolation, serialization
+- **Files:** `bootstrap/stage2/src/checker/secret.vl` (495 LOC)
+- **Depends on:** P0.2 (struct ABI)
+
+---
+
+## Phase 3: Toolchain Features
+
+### P3.1 — Formatter (`vela fmt`) ⬜
+**Current:** `tools/fmt/fmt_cli.vl` exists (shell only, 3 pub fns)
+**Missing:** AST pretty-printer, whitespace normalization, configurable style
+
+- Parse source → AST → re-emit with canonical formatting
+- Handle comments preservation
+- **LOC estimate:** ~400 lines
+
+### P3.2 — Linter (`vela lint`) ⬜
+**Current:** `tools/lint/lint_cli.vl` exists (shell only, 3 pub fns)
+**Missing:** Lint rules, diagnostic output, config file support
+
+- Implement lint rules: unused variables, unreachable code, naming conventions
+- **LOC estimate:** ~300 lines
+
+### P3.3 — Module Manager (`vela mod`) ⬜
+**Current:** `tools/mod/mod_cli.vl` exists (shell only, 3 pub fns)
+**Missing:** Dependency resolution, version management, registry fetch
+
+- `vela mod init` — create vela.toml
+- `vela mod tidy` — resolve and lock dependencies
+- `vela mod vendor` — download deps locally
+- **Depends on:** P1.2 (JSON/TOML parser), HTTP client
+- **LOC estimate:** ~600 lines (across multiple files)
+
+### P3.4 — LSP Semantic Features ⬜
+**Current:** Static keyword/type completions, empty hover/goto-def
+**Missing:** Semantic analysis integration
+
+| Feature | Priority | Depends On |
+|---------|----------|-----------|
+| Diagnostics publish | HIGH | Checker integration |
+| Semantic completion | HIGH | Type-aware scope analysis |
+| Hover with type info | MEDIUM | Checker integration |
+| Goto definition | MEDIUM | Symbol table with locations |
+| Find references | LOW | Reverse symbol index |
+| Rename symbol | LOW | Multi-file refactoring |
+| Document symbols | MEDIUM | AST visitor |
+| Semantic tokens | LOW | Token classification |
+
+### P3.5 — Test Runner (`vela test`) ⬜
+**Current:** `--test` flag exists in velac2, runs inline test blocks
+**Missing:** Test discovery across project, parallel execution, reporting
+
+- Collect all `test "..." { }` blocks across project
+- Run in isolation, report pass/fail/skip
+- Support `--test-filter` for substring matching
+- **LOC estimate:** ~200 lines
+
+### P3.6 — Audit (`vela audit`) ⬜
+- Supply chain security scanning
+- Dependency vulnerability checking
+- **Depends on:** P3.3 (module manager)
+
+### P3.7 — Config Menu (`vela config`) ⬜
+- Interactive configuration for project settings
+- **Depends on:** TOML parser, terminal I/O
+
+---
+
+## Phase 4: Stdlib Completion
+
+### P4.1 — Core (must-have for production)
+
+| Module | File | Status | LOC | Notes |
+|--------|------|--------|-----|-------|
+| `io` | io.vl | ✅ Written | 454 | Needs stdin readline |
+| `fs` | fs.vl | ✅ Written | 420 | File operations |
+| `collections` | collections.vl | ✅ Written | 449 | List, Map, Set |
+| `math` | math.vl | ✅ Written | 488 | Arithmetic, trig |
+| `hash` | hash.vl | ✅ Written | 478 | FNV, SipHash, HMAC |
+| `time` | time.vl | ✅ Written | 443 | Timestamp, duration |
+| `process` | process.vl | ✅ Written | 485 | Spawn, wait, signal |
+| `signal` | signal.vl | ✅ Written | 466 | Signal handling |
+
+### P4.2 — Encoding (needed for tools)
+
+| Module | File | Status | LOC | Notes |
+|--------|------|--------|-----|-------|
+| `json` | encoding/json.vl | ⚠️ Partial | 459 | Primitives only; needs object/array |
+| `toml` | encoding/toml.vl | ✅ Written | 482 | Config file format |
+| `protobuf` | encoding/protobuf.vl | ✅ Written | 474 | Wire format |
+
+### P4.3 — Networking (needed for LSP TCP, mod registry)
+
+| Module | File | Status | LOC | Notes |
+|--------|------|--------|-----|-------|
+| `net` | net.vl | ✅ Written | 477 | TCP/UDP sockets |
+| `ipc` | ipc.vl | ✅ Written | 487 | Unix domain sockets, shared memory |
+| `http` | — | ⬜ Not started | — | Needed for mod registry |
+
+### P4.4 — Security (needed for trust/sandbox)
+
+| Module | File | Status | LOC | Notes |
+|--------|------|--------|-----|-------|
+| `crypto` | crypto.vl | ✅ Written | 498 | ChaCha20, Poly1305, X25519, HKDF |
+| `trust` | checker/trust.vl | ✅ Written | 496 | 4-level trust enforcement |
+| `sandbox` | runtime/sandbox.vl | ✅ Written | 498 | Seccomp-BPF, pledge |
+| `hardening` | runtime/hardening.vl | ✅ Written | 487 | CFI, PIE, stack canaries |
+
+---
+
+## Phase 5: Target Platform Support
+
+### Current Target Status
+
+| Target | Codegen | Tests | Runtime | Binary Size |
+|--------|---------|-------|---------|-------------|
+| aarch64-linux | ✅ | ✅ 185/185 | ✅ | 325 KB |
+| aarch64-macos | ✅ | ✅ 185/185 | ✅ | 270 KB |
+| x86_64-linux | ✅ | ⚠️ Cross only | ✅ | — |
+| wasm32-wasi | ✅ | ⚠️ Object only | ⚠️ Partial | 2 KB .o |
+| riscv64 | ✅ | ⚠️ Object only | ⬜ | — |
+| avr (8-bit) | ✅ | ⚠️ Object only | ⬜ | 1.6-14 KB .o |
+
+### Missing Target Work
+
+| Task | Priority | Notes |
+|------|----------|-------|
+| WASM runtime (memory, I/O stubs) | HIGH | Needed for browser/edge |
+| RISC-V runtime | MEDIUM | Growing embedded market |
+| AVR runtime (no-alloc) | MEDIUM | 8-bit embedded |
+| x86_64-macos native tests | LOW | Cross-compile works |
+| BPF target | LOW | eBPF programs |
+| Xtensa (ESP32) | LOW | IoT |
+
+---
+
+## Phase 6: Developer Experience
+
+### P6.1 — Error Reporting ⬜
+| Feature | Status | Priority |
+|---------|--------|----------|
+| Source location in errors | ✅ Line/column | — |
+| Code snippet in errors | ⬜ Not started | HIGH |
+| Multi-line error spans | ⬜ Not started | MEDIUM |
+| Suggestions ("did you mean?") | ⬜ Not started | MEDIUM |
+| ANSI color output | ⬜ Not started | LOW |
+| Error code index (E0001) | ⬜ Not started | LOW |
+
+### P6.2 — Incremental Compilation ⬜
+| Feature | Status | Priority |
+|---------|--------|----------|
+| Module dependency graph | ⬜ Not started | HIGH |
+| File hash invalidation | ⬜ Not started | HIGH |
+| Cached parse/check results | ⬜ Not started | MEDIUM |
+| Cached LLVM IR modules | ⬜ Not started | MEDIUM |
+| Parallel compilation | ⬜ Not started | LOW |
+
+### P6.3 — Debug Info ⬜
+- DWARF debug info in LLVM IR
+- Source-level debugging in lldb/gdb
+- Variable inspection, breakpoints in .vl source
+
+---
+
+## Dependency Graph
+
+```
+P0.1 (string ==)
+  ├── P0.2 (seed refresh)
+  │     ├── P2.1 (HIR default path)
+  │     ├── P2.2 (MIR analysis passes)
+  │     │     ├── P2.3 (trait bounds)
+  │     │     └── P2.4 (Secret<T>)
+  │     └── P5 (target runtime)
+  ├── P1.2 (JSON parser)
+  │     └── P1.4 (LSP main loop)
+  │           └── P3.4 (LSP semantic features)
+  ├── P1.3 (CLI router)
+  │     ├── P3.1 (fmt)
+  │     ├── P3.2 (lint)
+  │     ├── P3.3 (mod)
+  │     └── P3.5 (test runner)
+  └── P1.1 (stdin I/O)
+        └── P1.4 (LSP main loop)
+
+P0.3 (bug fixes) — independent, can be done in parallel
+P4 (stdlib) — independent, can be done in parallel
+P6 (DX) — independent, can be done in parallel
+```
+
+---
+
+## Priority Order
+
+**Immediate (unblocks everything):**
+1. P0.1 — String content comparison
+2. P0.3 — Escape sequences, hex literals, constant propagation
+3. P0.2 — Seed refresh
+
+**Short-term (single binary MVP):**
+4. P1.1 — Stdin I/O
+5. P1.2 — Full JSON parser
+6. P1.3 — CLI subcommand router
+7. P1.4 — LSP main loop
+
+**Medium-term (safety + tools):**
+8. P2.1 — HIR default path
+9. P2.2 — MIR analysis passes
+10. P3.1–P3.5 — Toolchain features
+11. P4.3 — HTTP client (for mod registry)
+
+**Long-term (polish):**
+12. P6.1 — Error reporting improvements
+13. P6.2 — Incremental compilation
+14. P6.3 — Debug info
+15. P3.4 — LSP semantic features
+
+---
+
+## Related Documents
+
+- [TECH_DEBT.md](TECH_DEBT.md) — Open pitfalls and known issues
+- [FEATURES.md](FEATURES.md) — DEC mapping to milestones
+- [SELFHOST_ROADMAP.md](SELFHOST_ROADMAP.md) — Self-hosting status
+- [BENCHMARKS.md](BENCHMARKS.md) — Binary size and performance data
+- [TARGETS.md](TARGETS.md) — Platform target details
+- [STDLIB.md](STDLIB.md) — Standard library design
+- [TASKS.md](TASKS.md) — Task checkbox tracker
