@@ -231,19 +231,93 @@ Did not produce output in this consilium round. To be re-consulted if needed.
 
 ---
 
-## 7. Decision & Next Steps
+## 7. Decision: Seedless Bootstrap
 
-### Agreed Strategy: velac1.5 + Gated Wave Sync
+### Revised Strategy (2026-03-25)
 
-**Immediate actions** (before any seed file changes):
+After consilium review, the **human decision** supersedes the wave-based seed sync:
 
-1. Re-test seed compilation with P0.1 string fix active — some previously-broken
-   code paths may now work (or expose new specific failures worth diagnosing)
-2. Classify all 50 unsynced files into Waves A/B/C
-3. Spec the minimal type registry needed for velac1.5
+> **Goal: Eliminate `seed/` entirely. Make velac1 compile `src/` directly.**
 
-**Open questions for human decision**:
+The `seed/` directory exists only because velac1 couldn't handle `src/`. Rather than
+maintaining a frozen snapshot and doing painful wave syncs, the correct fix is to enhance
+velac1 until it can compile `src/` directly. Then `seed/` is deleted from git.
 
-- Should velac1.5 be a separate binary target or a flag on existing velac1?
-- What is the acceptable risk tolerance for Wave C? (All-at-once vs. more surgery?)
-- Should we attempt Wave A (non-codegen sync) immediately with current velac1?
+### New Bootstrap Chain (Target)
+
+```
+velac0 (Go, in git)
+  ↓ compiles
+velac1 (Vela, in git)
+  ↓ compiles src/ directly (no seed/)
+velac2 (Bazel intermediate artifact, NOT in git)
+  ↓ compiles src/ again (self-host verification)
+velac2_self (verification artifact)
+```
+
+### Why This Is Better
+
+1. **Single source of truth** — `src/` is the only stage2 code, no divergence possible
+2. **Eliminates 149 duplicated files** (6,914 LOC) from version control
+3. **Kills seed sync permanently** — no more avalanche crashes from partial syncs
+4. **Bazel-native** — intermediate artifacts are build outputs, properly cached
+5. **Simpler CI** — one chain to verify, not two codebases to keep in sync
+
+### Safety: Pre-Commit Bootstrap Validation
+
+To prevent breaking the chain when `src/` changes:
+
+1. **CI gate**: Every PR must pass `velac1 → compile src/ → velac2 → compile corpus`
+2. **Git tags**: Mark known-good bootstrap points (e.g., `bootstrap-ok-YYYY-MM-DD`)
+3. **Bazel caching**: Last-known-good velac2 binary cached as hermetic artifact
+4. **Rollback**: If a `src/` change breaks velac1 compatibility, revert before merge
+
+### Implementation Plan
+
+#### Phase 1: Make velac1 Capable of Compiling src/
+
+This is the velac1.5 work, but reframed — the goal is NOT "fix seed sync" but
+"make velac1 handle all of src/":
+
+- [ ] Add minimal LLVM type registry (struct/enum type tracking)
+- [ ] Hard-fail diagnostics for missing type lookup (no silent NULL)
+- [ ] Raise func-types manifest capacity limit
+- [ ] Ensure func-types manifest is deterministic
+- [ ] Verify all 153 src/ files compile under enhanced velac1
+- [ ] Self-host verification: velac1_self still builds
+
+#### Phase 2: Migrate Build Rules
+
+- [ ] Update `bootstrap/stage2/BUILD.bazel` to compile from `src/` not `seed/`
+- [ ] Remove 3-phase seed build (velac1 compiles src/ in one pass with flags)
+- [ ] Update declaration injection to work with src/ directly
+- [ ] Verify full chain: velac0 → velac1 → velac2 → velac2_self
+- [ ] Run full test corpus (all 91+ input files)
+
+#### Phase 3: Delete seed/ and Clean Up
+
+- [ ] Remove `bootstrap/stage2/seed/` directory from git
+- [ ] Update all docs referencing seed (BOOTSTRAP.md, PRODUCTION_ROADMAP.md, etc.)
+- [ ] Update `.agents/stage2/` instructions (no more seed sync rules)
+- [ ] Update pitfalls-live.md (many seed-related entries become historical)
+- [ ] Tag: `seedless-bootstrap-v1`
+
+### Acceptance Criteria
+
+1. `bazel build //bootstrap/stage2:velac2` works without any `seed/` directory
+2. `velac2` compiles the full test corpus on Darwin + Linux ARM64
+3. Self-host chain completes end-to-end
+4. No `seed/` directory exists in the repository
+5. Adding a harmless change to any `src/` file does not break the chain
+6. CI can detect and block breaking changes before merge
+
+### Estimated Complexity
+
+| Component | Files | LOC Change |
+|-----------|-------|------------|
+| velac1 type registry | 8-15 | 300-900 new |
+| Manifest/diagnostics | 3-5 | 100-200 |
+| BUILD.bazel migration | 2-3 | ~200 modified |
+| seed/ deletion | 149 | -6,914 deleted |
+| Doc updates | 5-8 | ~200 modified |
+| **Net effect** | | **~5,500 LOC removed** |
