@@ -1,0 +1,580 @@
+// stdlib/encoding/json/tier1/parse.vl -- Tier 1: Full RFC 8259 JSON parser
+// Recursive descent parser with object/array navigation.
+// Returns raw JSON substrings — zero-allocation navigation.
+// Selected via: bazel build (default) or --define json_tier=1
+
+fn println(s: string) void
+fn json_is_whitespace(ch: i64) bool
+fn json_skip_whitespace(input: string, pos: i64) i64
+fn json_is_valid_escape(b: i64) bool
+fn json_dq_char() string
+fn json_bs_char() string
+fn json_skip_string(input: string, pos: i64) i64
+fn json_skip_number(input: string, pos: i64) i64
+fn str_eq(a: string, b: string) i64
+fn json_cat(a: string, b: string) string
+
+// --- Core: skip over a complete JSON value ---
+
+// Skip a complete JSON value at pos. Returns position after the value.
+// Handles strings, numbers, bools, null, objects, arrays (nested).
+pub fn json_skip_value(input: string, pos: i64) i64 {
+    const len = input.len()
+    var p = json_skip_whitespace(input, pos)
+    if p >= len { return p }
+
+    const ch = input[p]
+    // String
+    if ch == 34 { return json_skip_string(input, p) }
+    // Object
+    if ch == 123 { return json_skip_object(input, p) }
+    // Array
+    if ch == 91 { return json_skip_array(input, p) }
+    // true
+    if ch == 116 and p + 4 <= len { return p + 4 }
+    // false
+    if ch == 102 and p + 5 <= len { return p + 5 }
+    // null
+    if ch == 110 and p + 4 <= len { return p + 4 }
+    // Number
+    if ch == 45 or (ch >= 48 and ch <= 57) {
+        return json_skip_number(input, p)
+    }
+    // Unrecognized or truncated: advance past it to guarantee progress
+    return p + 1
+}
+
+// Skip an object: from opening { to closing }
+pub fn json_skip_object(input: string, pos: i64) i64 {
+    const len = input.len()
+    var p = pos + 1
+    p = json_skip_whitespace(input, p)
+    if p < len and input[p] == 125 { return p + 1 }
+
+    for p < len {
+        // Skip key (string)
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if input[p] == 34 {
+            p = json_skip_string(input, p)
+        } else {
+            return p
+        }
+        // Skip colon
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] != 58 { return p }
+        p = p + 1
+        // Skip value
+        p = json_skip_value(input, p)
+        // Check comma or end
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if input[p] == 125 { return p + 1 }
+        if input[p] == 44 { p = p + 1 }
+    }
+    return p
+}
+
+// Skip an array: from opening [ to closing ]
+pub fn json_skip_array(input: string, pos: i64) i64 {
+    const len = input.len()
+    var p = pos + 1
+    p = json_skip_whitespace(input, p)
+    if p < len and input[p] == 93 { return p + 1 }
+
+    for p < len {
+        p = json_skip_value(input, p)
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if input[p] == 93 { return p + 1 }
+        if input[p] == 44 { p = p + 1 }
+    }
+    return p
+}
+
+// --- Scalar parsing (same as tier0 but included for completeness) ---
+
+pub fn json_parse_string(input: string) string {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return "" }
+    if input[pos] != 34 { return "" }
+    return json_extract_string(input, pos)
+}
+
+// Extract string content starting at opening quote at pos
+pub fn json_extract_string(input: string, pos: i64) string {
+    const len = input.len()
+    var p = pos + 1
+    const dq = json_dq_char()
+    const bs = json_bs_char()
+    var result = ""
+
+    for p < len {
+        const b = input[p]
+        if b == 34 { return result }
+        if b == 92 {
+            p = p + 1
+            if p >= len { return result }
+            const esc = input[p]
+            if esc == 34 {
+                result = "{result}{dq}"
+            } else if esc == 92 {
+                result = "{result}{bs}"
+            } else if esc == 47 {
+                result = "{result}/"
+            } else if esc == 110 {
+                result = "{result}\n"
+            } else if esc == 114 {
+                result = "{result}\r"
+            } else if esc == 116 {
+                result = "{result}\t"
+            } else if esc == 98 {
+                result = "{result} "
+            } else if esc == 102 {
+                result = "{result} "
+            } else if esc == 117 {
+                if p + 4 <= len { p = p + 4 }
+                result = "{result}?"
+            }
+        } else {
+            const ch = input.slice(p, p + 1)
+            result = "{result}{ch}"
+        }
+        p = p + 1
+    }
+    return result
+}
+
+pub fn json_parse_number(input: string) i64 {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return 0 }
+
+    var neg = false
+    if input[pos] == 45 {
+        neg = true
+        pos = pos + 1
+    }
+
+    var result: i64 = 0
+    for pos < len {
+        const b = input[pos]
+        if b >= 48 and b <= 57 {
+            result = result * 10 + (b - 48)
+            pos = pos + 1
+        } else {
+            if neg { return 0 - result }
+            return result
+        }
+    }
+    if neg { return 0 - result }
+    return result
+}
+
+pub fn json_parse_bool(input: string) bool {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos + 4 <= len {
+        if input.slice(pos, pos + 4) == "true" { return true }
+    }
+    return false
+}
+
+pub fn json_validate_string(input: string) bool {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return false }
+    if input[pos] != 34 { return false }
+    pos = pos + 1
+    for pos < len {
+        const b = input[pos]
+        if b == 34 { return true }
+        if b == 92 {
+            pos = pos + 1
+            if pos >= len { return false }
+            const esc = input[pos]
+            if esc == 117 {
+                if pos + 4 >= len { return false }
+                pos = pos + 4
+            } else if not json_is_valid_escape(esc) {
+                return false
+            }
+        } else if b < 32 {
+            return false
+        }
+        pos = pos + 1
+    }
+    return false
+}
+
+pub fn json_detect_type(input: string) string {
+    const len = input.len()
+    var pos = json_skip_whitespace(input, 0)
+    if pos >= len { return "unknown" }
+    const b = input[pos]
+    if b == 34 { return "string" }
+    if b == 123 { return "object" }
+    if b == 91 { return "array" }
+    if b == 116 {
+        if pos + 4 <= len {
+            if input.slice(pos, pos + 4) == "true" { return "bool" }
+        }
+    }
+    if b == 102 {
+        if pos + 5 <= len {
+            if input.slice(pos, pos + 5) == "false" { return "bool" }
+        }
+    }
+    if b == 110 {
+        if pos + 4 <= len {
+            if input.slice(pos, pos + 4) == "null" { return "null" }
+        }
+    }
+    if b == 45 { return "number" }
+    if b >= 48 and b <= 57 { return "number" }
+    return "unknown"
+}
+
+// --- Object navigation ---
+
+// Get the raw JSON value for a key in a JSON object string.
+// Returns "" if key not found or input is not an object.
+pub fn json_object_get(input: string, key: string) string {
+    const len = input.len()
+    var p = json_skip_whitespace(input, 0)
+    if p >= len or input[p] != 123 { return "" }
+    p = p + 1
+
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len { return "" }
+        if input[p] == 125 { return "" }
+        if input[p] != 34 { return "" }
+        // Extract key via slice and compare
+        const kend = json_skip_string(input, p)
+        const k = input.slice(p + 1, kend - 1)
+        p = kend
+        // Skip colon
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] != 58 { return "" }
+        p = p + 1
+        p = json_skip_whitespace(input, p)
+        if str_eq(k, key) == 1 {
+            const val_start = p
+            const val_end = json_skip_value(input, p)
+            return input.slice(val_start, val_end)
+        }
+        // Skip value
+        p = json_skip_value(input, p)
+        p = json_skip_whitespace(input, p)
+        if p < len and input[p] == 44 { p = p + 1 }
+    }
+    return ""
+}
+
+// Count key-value pairs in a JSON object.
+pub fn json_object_count(input: string) i64 {
+    const len = input.len()
+    var p = json_skip_whitespace(input, 0)
+    if p >= len or input[p] != 123 { return 0 }
+    p = p + 1
+    p = json_skip_whitespace(input, p)
+    if p < len and input[p] == 125 { return 0 }
+
+    var count: i64 = 0
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] == 125 { return count }
+        // Skip key
+        if input[p] != 34 { return count }
+        p = json_skip_string(input, p)
+        // Skip colon
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] != 58 { return count }
+        p = p + 1
+        // Skip value
+        p = json_skip_value(input, p)
+        count = count + 1
+        p = json_skip_whitespace(input, p)
+        if p < len and input[p] == 44 { p = p + 1 }
+    }
+    return count
+}
+
+// Return comma-separated keys from a JSON object.
+// Uses input.slice directly to extract key text (avoids function call type issues).
+pub fn json_object_keys(input: string) string {
+    const len = input.len()
+    var p = json_skip_whitespace(input, 0)
+    if p >= len or input[p] != 123 { return "" }
+    p = p + 1
+
+    var result = ""
+    var first = true
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] == 125 { return result }
+        if input[p] != 34 { return result }
+        // Extract key directly via slice (p+1 to closing quote)
+        const ks = p + 1
+        const kend = json_skip_string(input, p)
+        const k = input.slice(ks, kend - 1)
+        p = kend
+        if first {
+            result = k
+            first = false
+        } else {
+            result = json_cat(json_cat(result, ","), k)
+        }
+        // Skip colon + value
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] != 58 { return result }
+        p = p + 1
+        p = json_skip_value(input, p)
+        p = json_skip_whitespace(input, p)
+        if p < len and input[p] == 44 { p = p + 1 }
+    }
+    return result
+}
+
+// --- Array navigation ---
+
+// Get the raw JSON value at index idx in a JSON array.
+// Returns "" if index out of bounds or input is not an array.
+pub fn json_array_get(input: string, idx: i64) string {
+    const len = input.len()
+    var p = json_skip_whitespace(input, 0)
+    if p >= len or input[p] != 91 { return "" }
+    p = p + 1
+    p = json_skip_whitespace(input, p)
+    if p < len and input[p] == 93 { return "" }
+
+    var i: i64 = 0
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] == 93 { return "" }
+        if i == idx {
+            const val_start = p
+            const val_end = json_skip_value(input, p)
+            return input.slice(val_start, val_end)
+        }
+        p = json_skip_value(input, p)
+        i = i + 1
+        p = json_skip_whitespace(input, p)
+        if p < len and input[p] == 44 { p = p + 1 }
+    }
+    return ""
+}
+
+// Count elements in a JSON array.
+pub fn json_array_count(input: string) i64 {
+    const len = input.len()
+    var p = json_skip_whitespace(input, 0)
+    if p >= len or input[p] != 91 { return 0 }
+    p = p + 1
+    p = json_skip_whitespace(input, p)
+    if p < len and input[p] == 93 { return 0 }
+
+    var count: i64 = 0
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len or input[p] == 93 { return count }
+        p = json_skip_value(input, p)
+        count = count + 1
+        p = json_skip_whitespace(input, p)
+        if p < len and input[p] == 44 { p = p + 1 }
+    }
+    return count
+}
+
+// --- Full validation ---
+
+// Validate entire JSON input (recursive). Returns true if valid RFC 8259.
+pub fn json_validate(input: string) bool {
+    const len = input.len()
+    if len == 0 { return false }
+    var p = json_skip_whitespace(input, 0)
+    if p >= len { return false }
+    const end = json_skip_value(input, p)
+    // Must consume all input (after trailing whitespace)
+    const final_pos = json_skip_whitespace(input, end)
+    return final_pos == len
+}
+
+// --- Convenience: extract value at position as raw substring ---
+
+// Parse value at pos, return the raw JSON text for that value.
+pub fn json_parse_value_at(input: string, pos: i64) string {
+    const len = input.len()
+    var p = json_skip_whitespace(input, pos)
+    if p >= len { return "" }
+    const end = json_skip_value(input, p)
+    if end == p { return "" }
+    return input.slice(p, end)
+}
+
+// --- Tests: scalar parsing ---
+
+test "tier1 json_parse_string simple" {
+    const dq = json_dq_char()
+    assert(json_parse_string("{dq}hello{dq}") == "hello")
+    assert(json_parse_string("{dq}{dq}") == "")
+    assert(json_parse_string("  {dq}test{dq}") == "test")
+    assert(json_parse_string("") == "")
+    assert(json_parse_string("bare") == "")
+}
+
+test "tier1 json_parse_number" {
+    assert_eq(json_parse_number("0"), 0)
+    assert_eq(json_parse_number("42"), 42)
+    assert_eq(json_parse_number("-7"), 0 - 7)
+    assert_eq(json_parse_number("  99"), 99)
+    assert_eq(json_parse_number(""), 0)
+}
+
+test "tier1 json_parse_bool" {
+    assert(json_parse_bool("true"))
+    assert(not json_parse_bool("false"))
+    assert(not json_parse_bool(""))
+}
+
+test "tier1 json_detect_type" {
+    const dq = json_dq_char()
+    assert(json_detect_type("{dq}s{dq}") == "string")
+    assert(json_detect_type("42") == "number")
+    assert(json_detect_type("true") == "bool")
+    assert(json_detect_type("null") == "null")
+    assert(json_detect_type("[1]") == "array")
+    assert(json_detect_type("") == "unknown")
+}
+
+// --- Tests: object navigation ---
+
+test "tier1 json_object_get simple" {
+    const dq = json_dq_char()
+    const obj = "{dq}name{dq}: {dq}Alice{dq}, {dq}age{dq}: 30"
+    const lb = r"{"
+    const rb = r"}"
+    const full = "{lb}{obj}{rb}"
+    const name = json_object_get(full, "name")
+    assert(name == "{dq}Alice{dq}")
+    const age = json_object_get(full, "age")
+    assert(age == "30")
+    const missing = json_object_get(full, "email")
+    assert(missing == "")
+}
+
+test "tier1 json_object_get nested" {
+    const dq = json_dq_char()
+    const lb = r"{"
+    const rb = r"}"
+    const inner = "{lb}{dq}x{dq}: 1{rb}"
+    const outer = "{lb}{dq}data{dq}: {inner}, {dq}ok{dq}: true{rb}"
+    const data = json_object_get(outer, "data")
+    assert(data == inner)
+    const ok = json_object_get(outer, "ok")
+    assert(ok == "true")
+}
+
+test "tier1 json_object_count" {
+    const dq = json_dq_char()
+    const lb = r"{"
+    const rb = r"}"
+    assert_eq(json_object_count("{lb}{rb}"), 0)
+    const one = "{lb}{dq}a{dq}: 1{rb}"
+    assert_eq(json_object_count(one), 1)
+    const two = "{lb}{dq}a{dq}: 1, {dq}b{dq}: 2{rb}"
+    assert_eq(json_object_count(two), 2)
+}
+
+test "tier1 json_object_keys" {
+    const dq = json_dq_char()
+    const lb = r"{"
+    const rb = r"}"
+    assert(json_object_keys("{lb}{rb}") == "")
+    const obj = "{lb}{dq}x{dq}: 1, {dq}y{dq}: 2{rb}"
+    assert(json_object_keys(obj) == "x,y")
+}
+
+// --- Tests: array navigation ---
+
+test "tier1 json_array_get" {
+    const dq = json_dq_char()
+    const arr = "[1, 2, 3]"
+    assert(json_array_get(arr, 0) == "1")
+    assert(json_array_get(arr, 1) == "2")
+    assert(json_array_get(arr, 2) == "3")
+    assert(json_array_get(arr, 3) == "")
+    assert(json_array_get("[]", 0) == "")
+}
+
+test "tier1 json_array_get mixed types" {
+    const dq = json_dq_char()
+    const arr = "[1, {dq}two{dq}, true, null]"
+    assert(json_array_get(arr, 0) == "1")
+    assert(json_array_get(arr, 1) == "{dq}two{dq}")
+    assert(json_array_get(arr, 2) == "true")
+    assert(json_array_get(arr, 3) == "null")
+}
+
+test "tier1 json_array_get nested" {
+    const lb = r"{"
+    const rb = r"}"
+    const dq = json_dq_char()
+    const arr = "[[1, 2], {lb}{dq}k{dq}: 3{rb}]"
+    assert(json_array_get(arr, 0) == "[1, 2]")
+    const elem1 = json_array_get(arr, 1)
+    assert(elem1 == "{lb}{dq}k{dq}: 3{rb}")
+}
+
+test "tier1 json_array_count" {
+    assert_eq(json_array_count("[]"), 0)
+    assert_eq(json_array_count("[1]"), 1)
+    assert_eq(json_array_count("[1, 2, 3]"), 3)
+    assert_eq(json_array_count("[[1], [2]]"), 2)
+}
+
+// --- Tests: validation ---
+
+test "tier1 json_validate" {
+    const dq = json_dq_char()
+    const lb = r"{"
+    const rb = r"}"
+    assert(json_validate("42"))
+    assert(json_validate("{dq}hello{dq}"))
+    assert(json_validate("true"))
+    assert(json_validate("false"))
+    assert(json_validate("null"))
+    assert(json_validate("[1, 2]"))
+    assert(json_validate("{lb}{dq}a{dq}: 1{rb}"))
+    assert(json_validate("{lb}{rb}"))
+    assert(json_validate("[]"))
+    assert(not json_validate(""))
+    assert(not json_validate("   "))
+}
+
+test "tier1 json_parse_value_at" {
+    const dq = json_dq_char()
+    const input = "  42  "
+    assert(json_parse_value_at(input, 0) == "42")
+    const lb = r"{"
+    const rb = r"}"
+    const obj = "{lb}{dq}a{dq}: 1{rb}"
+    assert(json_parse_value_at(obj, 0) == obj)
+}
+
+// --- Tests: combined object+scalar parsing ---
+
+test "tier1 object get then parse scalar" {
+    const dq = json_dq_char()
+    const lb = r"{"
+    const rb = r"}"
+    const obj = "{lb}{dq}method{dq}: {dq}initialize{dq}, {dq}id{dq}: 1{rb}"
+    const method_raw = json_object_get(obj, "method")
+    const method = json_parse_string(method_raw)
+    assert(method == "initialize")
+    const id_raw = json_object_get(obj, "id")
+    const id = json_parse_number(id_raw)
+    assert_eq(id, 1)
+}

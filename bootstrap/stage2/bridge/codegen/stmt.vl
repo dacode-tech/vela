@@ -575,7 +575,7 @@ fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                     return ctx.lookup_fn_ret_type(IdentExpr.__field_get_name(id))
                 }
                 Expr.Field(fe) => {
-                    // Type.method() — try mangled name
+                    // Type.method() — try mangled name, then bare method name
                     const field_name = FieldExpr.__field_get_field(fe)
                     const x = FieldExpr.__field_get_x(fe)
                     match x {
@@ -584,11 +584,17 @@ fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                             const obj_type = ctx.lookup_sym_type(obj_name)
                             if str_eq(obj_type, "") == false {
                                 const mangled = vela_str_concat3(obj_type, ".", field_name)
-                                return ctx.lookup_fn_ret_type(mangled)
+                                const mret = ctx.lookup_fn_ret_type(mangled)
+                                if str_eq(mret, "") == false { return mret }
                             }
                         }
                         _ => {}
                     }
+                    // Fallback: try just the method name
+                    const bare_ret = ctx.lookup_fn_ret_type(field_name)
+                    if str_eq(bare_ret, "") == false { return bare_ret }
+                    // Builtin string methods: slice returns string
+                    if str_eq(field_name, "slice") { return "string" }
                 }
                 _ => {}
             }

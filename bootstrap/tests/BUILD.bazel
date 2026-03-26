@@ -179,9 +179,25 @@ _STAGE2_TESTS = [
     ],
 ) for t in _STAGE2_TESTS]
 
+# Tier 1 JSON test (requires object/array navigation; skipped in tier 0)
+vela_test(
+    name = "t449_json_objects",
+    size = "small",
+    src = "stage2/t449_json_objects.vl",
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+    target_compatible_with = select({
+        "//bootstrap/stage2:json_tier_0": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects"],
 )
 
 # ============================================================

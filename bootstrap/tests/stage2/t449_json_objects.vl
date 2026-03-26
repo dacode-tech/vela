@@ -1,0 +1,118 @@
+// Test: JSON Tier 1 object/array navigation (RFC 8259)
+// Uses __vela_string_concat for string building (avoids velac1 interpolation type issue)
+//
+// EXPECT: === t449_json_objects ===
+// EXPECT: object_get name: Alice
+// EXPECT: object_get age: 30
+// EXPECT: object_get missing: [empty]
+// EXPECT: object_count 2: yes
+// EXPECT: object_keys: name,age
+// EXPECT: array_get 0: 10
+// EXPECT: array_get 1: 20
+// EXPECT: array_get 2: 30
+// EXPECT: array_count 3: yes
+// EXPECT: nested get: 42
+// EXPECT: nested array: second
+// EXPECT: validate obj: yes
+// EXPECT: validate arr: yes
+// EXPECT: validate bad: no
+// EXPECT: PASS
+
+fn println(s: string) void
+fn json_object_get(input: string, key: string) string
+fn json_object_count(input: string) i64
+fn json_object_keys(input: string) string
+fn json_array_get(input: string, idx: i64) string
+fn json_array_count(input: string) i64
+fn json_validate(input: string) i64
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_format_string(val: string) string
+fn json_format_number(val: i64) string
+fn json_format_kv(key: string, val: string) string
+fn json_format_object(pairs: string) string
+fn json_format_array(items: string) string
+fn str_eq(a: string, b: string) i64
+fn json_cat(a: string, b: string) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn print_lv(label: string, val: string) void {
+    println(json_cat(label, val))
+}
+
+fn main() void {
+    println("=== t449_json_objects ===")
+
+    // Build: {"name": "Alice", "age": 30}
+    const kv1 = json_format_kv("name", json_format_string("Alice"))
+    const kv2 = json_format_kv("age", json_format_number(30))
+    const pairs = json_cat(json_cat(kv1, ", "), kv2)
+    const obj = json_format_object(pairs)
+
+    // Object get
+    const name_raw = json_object_get(obj, "name")
+    const name = json_parse_string(name_raw)
+    print_lv("object_get name: ", name)
+
+    const age_raw = json_object_get(obj, "age")
+    const age = json_parse_number(age_raw)
+    println("object_get age: {age}")
+
+    const miss = json_object_get(obj, "email")
+    if str_eq(miss, "") == 1 {
+        println("object_get missing: [empty]")
+    } else {
+        print_lv("object_get missing: ", miss)
+    }
+
+    const cnt = json_object_count(obj)
+    println("object_count 2: {yn(cnt == 2)}")
+
+    const keys = json_object_keys(obj)
+    print_lv("object_keys: ", keys)
+
+    // Array operations
+    const arr = "[10, 20, 30]"
+    const a0 = json_array_get(arr, 0)
+    print_lv("array_get 0: ", a0)
+    const a1 = json_array_get(arr, 1)
+    print_lv("array_get 1: ", a1)
+    const a2 = json_array_get(arr, 2)
+    print_lv("array_get 2: ", a2)
+    const acnt = json_array_count(arr)
+    println("array_count 3: {yn(acnt == 3)}")
+
+    // Nested: {"data": {"value": 42}}
+    const inner_kv = json_format_kv("value", json_format_number(42))
+    const inner = json_format_object(inner_kv)
+    const outer_kv = json_format_kv("data", inner)
+    const outer = json_format_object(outer_kv)
+    const data = json_object_get(outer, "data")
+    const val = json_object_get(data, "value")
+    print_lv("nested get: ", val)
+
+    // Nested array with strings
+    const s0 = json_format_string("first")
+    const s1 = json_format_string("second")
+    const s2 = json_format_string("third")
+    const sarr_items = json_cat(json_cat(s0, ", "), json_cat(json_cat(s1, ", "), s2))
+    const sarr = json_format_array(sarr_items)
+    const s1_raw = json_array_get(sarr, 1)
+    const s1_val = json_parse_string(s1_raw)
+    print_lv("nested array: ", s1_val)
+
+    const good_obj = json_validate(obj)
+    println("validate obj: {yn(good_obj)}")
+    const good_arr = json_validate(arr)
+    println("validate arr: {yn(good_arr)}")
+    const bad = json_validate("")
+    println("validate bad: {yn(bad)}")
+
+    println("PASS")
+}

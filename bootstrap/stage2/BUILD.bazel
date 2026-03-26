@@ -28,6 +28,37 @@ load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_typ
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================
+# JSON parser tier selection (kconfig-style build configuration)
+# Default: Tier 1 (full RFC 8259 with object/array navigation)
+# Override: bazel build --define json_tier=0  (scalar-only, minimal)
+# ============================================================
+
+config_setting(
+    name = "json_tier_0",
+    values = {"define": "json_tier=0"},
+)
+
+config_setting(
+    name = "json_tier_1",
+    values = {"define": "json_tier=1"},
+)
+
+# Exclude ALL json tier subdirectories from main globs
+_JSON_TIER_EXCLUDE = [
+    "src/stdlib/encoding/json/tier0/**",
+    "src/stdlib/encoding/json/tier1/**",
+    "src/stdlib/encoding/json/tier2/**",
+    "src/stdlib/encoding/json/tier3/**",
+]
+
+# Select exactly one tier's source files
+_JSON_TIER_SRCS = select({
+    ":json_tier_0": glob(["src/stdlib/encoding/json/tier0/**/*.vl"]),
+    ":json_tier_1": glob(["src/stdlib/encoding/json/tier1/**/*.vl"]),
+    "//conditions:default": glob(["src/stdlib/encoding/json/tier1/**/*.vl"]),
+})
+
+# ============================================================
 # Bootstrap bridge: velac1 compiles src/ with bridge/ overrides
 #
 # Phase 1: velac1 --typed-abi compiles (src/ + bridge/) → .ll
@@ -54,11 +85,11 @@ _SRC_ONLY_EXCLUDES = [
     "src/codegen/typed_abi.vl",
 ]
 
-# Combined source: src/ (minus overrides and excludes) + bridge/
+# Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier
 _BRIDGE_SRCS = glob(
     ["src/**/*.vl"],
-    exclude = _BRIDGE_OVERRIDES + _SRC_ONLY_EXCLUDES,
-) + glob(["bridge/**/*.vl"])
+    exclude = _BRIDGE_OVERRIDES + _SRC_ONLY_EXCLUDES + _JSON_TIER_EXCLUDE,
+) + glob(["bridge/**/*.vl"]) + _JSON_TIER_SRCS
 
 # Phase 1: compile with typed-abi only (cross-module calls still i64)
 vela_library(
@@ -106,8 +137,8 @@ vela_library(
     name = "compiler_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl"],
-    ) + ["src/main.vl"],
+        exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
+    ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2_seed",
 )
 
@@ -357,8 +388,8 @@ vela_library(
     name = "selfcompile_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl"],
-    ) + ["src/main.vl"],
+        exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
+    ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2",
     tags = ["manual"],
     visibility = ["//bootstrap/tests:__pkg__"],
@@ -407,8 +438,8 @@ vela_library(
     name = "v3_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl"],
-    ) + ["src/main.vl"],
+        exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
+    ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2_self",
     tags = ["manual"],
     visibility = ["//bootstrap/tests:__pkg__"],

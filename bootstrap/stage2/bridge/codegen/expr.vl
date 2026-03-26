@@ -390,7 +390,10 @@ fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
         Expr.Call(ce) => {
             const callee_name = detect_callee_name(ctx, &ce)
             if str_eq(callee_name, "vela_str_concat3") { return true }
+            if str_eq(callee_name, "json_cat") { return true }
+            if str_eq(callee_name, "slice") { return true }
             if str_eq(callee_name, "string.byte_at") { return false }
+            if str_eq(callee_name, "byte_at") { return false }
             // Check function return type registry
             const ret_type = ctx.lookup_fn_ret_type(callee_name)
             if str_eq(ret_type, "string") { return true }
