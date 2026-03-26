@@ -59,6 +59,9 @@ fn run_lint(argc: i32) void
 // Network tests (from tools/net_test.vl — dispatched as subcommand)
 fn run_net_test(argc: i64) void
 
+// LSP server (from lsp/main_loop.vl — dispatched as subcommand)
+fn run_lsp() void
+
 // ABI mode flags (from runtime/abi_flags.ll — global, no struct field needed)
 fn abi_set_typed(val: u64) void
 
@@ -251,11 +254,13 @@ fn print_usage() void {
     eprintln("       velac2 fmt [options] <file.vl>")
     eprintln("       velac2 lint [options] <file.vl>")
     eprintln("       velac2 mod <command> [options]")
+    eprintln("       velac2 lsp")
     eprintln("")
     eprintln("Commands:")
     eprintln("  fmt              Format source file (canonical style)")
     eprintln("  lint             Run lint checks on source file")
     eprintln("  mod              Module manager (init, add)")
+    eprintln("  lsp              Start Language Server Protocol server (stdio)")
     eprintln("")
     eprintln("Compiler options:")
     eprintln("  -o <file>        Write output to <file>")
@@ -378,6 +383,10 @@ fn main() void {
     }
     if first_arg == "net-test" {
         run_net_test(argc)
+        return
+    }
+    if first_arg == "lsp" {
+        run_lsp()
         return
     }
 

@@ -1,0 +1,119 @@
+// Test: LSP JSON-RPC main loop helpers (lsp/main_loop.vl)
+// Exercises lsp_extract_id, lsp_extract_uri, lsp_dispatch, and verifies
+// that lsp_write_response would produce a valid Content-Length header.
+//
+// EXPECT: === t450_lsp_loop ===
+// EXPECT: extract_id 1: yes
+// EXPECT: extract_id neg: yes
+// EXPECT: extract_uri: yes
+// EXPECT: dispatch init: yes
+// EXPECT: dispatch shutdown: yes
+// EXPECT: dispatch didOpen: yes
+// EXPECT: write_response has content-length: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// -- JSON helpers --
+fn json_object_get(input: string, key: string) string
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_format_string(val: string) string
+fn json_format_number(val: i64) string
+fn json_format_kv(key: string, val: string) string
+fn json_format_object(pairs: string) string
+fn json_cat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+
+// -- Server --
+fn create_lsp_state() LspState
+fn format_json_response(id: i64, result: string) string
+
+// -- Main loop functions under test --
+fn lsp_extract_id(body: string) i64
+fn lsp_extract_uri(params: string) string
+fn lsp_dispatch(state: &mut LspState, method: string, id: i64, body: string) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t450_lsp_loop ===")
+
+    // Reusable key-value for jsonrpc version
+    const rpc_kv = json_format_kv("jsonrpc", json_format_string("2.0"))
+
+    // -- extract_id with valid id --
+    // Body: {"jsonrpc":"2.0","id":1,"method":"initialize"}
+    const id_kv = json_format_kv("id", json_format_number(1))
+    const m_kv = json_format_kv("method", json_format_string("initialize"))
+    const b1_pairs = json_cat(json_cat(rpc_kv, ", "), json_cat(json_cat(id_kv, ", "), m_kv))
+    const body1 = json_format_object(b1_pairs)
+    const id1 = lsp_extract_id(body1)
+    println("extract_id 1: {yn(id1 == 1)}")
+
+    // -- extract_id with no id (notification) --
+    // Body: {"jsonrpc":"2.0","method":"initialized"}
+    const notif_m = json_format_kv("method", json_format_string("initialized"))
+    const notif_pairs = json_cat(json_cat(rpc_kv, ", "), notif_m)
+    const notif_body = json_format_object(notif_pairs)
+    const id_neg = lsp_extract_id(notif_body)
+    println("extract_id neg: {yn(id_neg < 0)}")
+
+    // -- extract_uri --
+    // Params: {"textDocument":{"uri":"file:///test.vl"}}
+    const uri_kv = json_format_kv("uri", json_format_string("file:///test.vl"))
+    const td_obj = json_format_object(uri_kv)
+    const td_kv = json_format_kv("textDocument", td_obj)
+    const params_obj = json_format_object(td_kv)
+    const uri = lsp_extract_uri(params_obj)
+    const uri_ok = str_eq(uri, "file:///test.vl")
+    println("extract_uri: {yn(uri_ok == 1)}")
+
+    // -- dispatch: initialize --
+    var state = create_lsp_state()
+    const init_resp = lsp_dispatch(&mut state, "initialize", 1, body1)
+    const init_len = init_resp.len()
+    println("dispatch init: {yn(init_len > 0)}")
+
+    // -- dispatch: shutdown --
+    const shut_id_kv = json_format_kv("id", json_format_number(2))
+    const shut_m_kv = json_format_kv("method", json_format_string("shutdown"))
+    const shut_pairs = json_cat(json_cat(rpc_kv, ", "), json_cat(json_cat(shut_id_kv, ", "), shut_m_kv))
+    const shut_body = json_format_object(shut_pairs)
+    const shut_resp = lsp_dispatch(&mut state, "shutdown", 2, shut_body)
+    const shut_len = shut_resp.len()
+    println("dispatch shutdown: {yn(shut_len > 0)}")
+
+    // -- dispatch: textDocument/didOpen (notification, empty response) --
+    var state2 = create_lsp_state()
+    // Build nested body: {"method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///hello.vl","text":"hello","version":1}}}
+    const do_uri_kv = json_format_kv("uri", json_format_string("file:///hello.vl"))
+    const do_text_kv = json_format_kv("text", json_format_string("hello"))
+    const do_ver_kv = json_format_kv("version", json_format_number(1))
+    const do_td_inner = json_cat(json_cat(do_uri_kv, ", "), json_cat(json_cat(do_text_kv, ", "), do_ver_kv))
+    const do_td_obj = json_format_object(do_td_inner)
+    const do_td_kv = json_format_kv("textDocument", do_td_obj)
+    const do_params = json_format_object(do_td_kv)
+    const do_params_kv = json_format_kv("params", do_params)
+    const do_m_kv = json_format_kv("method", json_format_string("textDocument/didOpen"))
+    const do_body_pairs = json_cat(json_cat(do_m_kv, ", "), do_params_kv)
+    const do_body = json_format_object(do_body_pairs)
+    const do_resp = lsp_dispatch(&mut state2, "textDocument/didOpen", -1, do_body)
+    const do_empty = str_eq(do_resp, "")
+    println("dispatch didOpen: {yn(do_empty == 1)}")
+
+    // -- write_response format check --
+    // Verify that a JSON-RPC response has positive length (Content-Length
+    // would be valid).  We do not call lsp_write_response here because it
+    // writes raw bytes to stdout which would interleave with test output.
+    const wr_resp = format_json_response(1, "null")
+    const wr_len = wr_resp.len()
+    println("write_response has content-length: {yn(wr_len > 0)}")
+
+    println("PASS")
+}

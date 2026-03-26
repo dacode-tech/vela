@@ -1,0 +1,336 @@
+// lsp/main_loop.vl -- JSON-RPC main loop for the Vela LSP server.
+// Reads Content-Length-framed messages from stdin, dispatches to handlers
+// in server.vl, and writes JSON-RPC responses to stdout.
+
+// -- Runtime ---------------------------------------------------------------
+
+fn __vela_page_alloc(size: u64) &u8
+fn __libc_strlen(s: &u8) u64
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- I/O helpers -----------------------------------------------------------
+
+fn io_read_exact(fd: i32, buf: &u8, count: i64) i64
+fn io_write_all(fd: i32, buf: &u8, count: i64) i64
+fn io_read_stdin_line() string
+fn io_write_stdout(s: string) i64
+fn io_write_stderr(s: string) i64
+
+// -- JSON tier1 ------------------------------------------------------------
+
+fn json_object_get(input: string, key: string) string
+fn json_array_get(input: string, idx: i64) string
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_format_number(val: i64) string
+fn json_cat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+
+// -- LSP server (server.vl) -----------------------------------------------
+
+fn create_lsp_state() LspState
+fn handle_initialize(state: &mut LspState) string
+fn handle_shutdown(state: &mut LspState) string
+fn handle_did_open(state: &mut LspState, uri: string, text: string, version: i64) void
+fn handle_did_change(state: &mut LspState, uri: string, text: string, version: i64) void
+fn handle_did_close(state: &mut LspState, uri: string) void
+fn handle_hover(state: &LspState, uri: string, line: i64, col: i64) string
+fn handle_goto_definition(state: &LspState, uri: string, line: i64, col: i64) string
+fn format_json_response(id: i64, result: string) string
+
+// ---------------------------------------------------------------------------
+// Header parsing
+// ---------------------------------------------------------------------------
+
+/// Read the Content-Length header from stdin.  Returns body length, or -1 on
+/// EOF / malformed input.  Wire format:
+///     Content-Length: 52\r\n
+///     \r\n
+/// io_read_stdin_line strips \n, so the line arrives as "Content-Length: 52\r".
+pub fn lsp_read_header() i64 {
+    // Read headers until we find Content-Length or hit EOF.
+    // Other headers (Content-Type, etc.) are skipped.
+    var content_length: i64 = -1
+    var done: i64 = 0
+    for done == 0 {
+        const line = io_read_stdin_line()
+        if str_eq(line, "") == 1 {
+            return -1
+        }
+        const len = line.len()
+        // Blank separator line: just "\r" (len 1) or "" (len 0)
+        if len <= 1 {
+            done = 1
+        } else {
+            // Check if line starts with "Content-Length:" (16 bytes)
+            // C=67 o=111 n=110 t=116 e=101 n=110 t=116 -=45
+            // L=76 e=101 n=110 g=103 t=116 h=104 :=58
+            if len >= 16 {
+                if line[0] == 67 {
+                    if line[8] == 76 {
+                        if line[14] == 58 {
+                            // Parse number after ": " (position 16+)
+                            var i: i64 = 16
+                            var num: i64 = 0
+                            for i < len {
+                                const ch = line[i]
+                                if ch >= 48 {
+                                    if ch <= 57 {
+                                        num = num * 10 + (ch - 48)
+                                    }
+                                }
+                                i = i + 1
+                            }
+                            // Cap at 16MB to prevent DoS
+                            if num > 16777216 {
+                                return -1
+                            }
+                            content_length = num
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return content_length
+}
+
+// ---------------------------------------------------------------------------
+// Body reading
+// ---------------------------------------------------------------------------
+
+/// Read exactly `length` bytes from stdin into a fresh buffer.
+pub fn lsp_read_body(length: i64) string {
+    if length <= 0 {
+        return ""
+    }
+    const buf = __vela_page_alloc(length + 1)
+    if buf == 0 {
+        return ""
+    }
+    const n = io_read_exact(0, buf, length)
+    if n < length {
+        return ""
+    }
+    *(buf + length) = 0
+    return buf
+}
+
+// ---------------------------------------------------------------------------
+// Response writing
+// ---------------------------------------------------------------------------
+
+/// Write a JSON-RPC response with Content-Length header to stdout.
+/// Wire format: Content-Length: N\r\n\r\nBODY
+pub fn lsp_write_response(response: string) void {
+    const body_len = response.len()
+    const len_str = json_format_number(body_len)
+    io_write_stdout("Content-Length: ")
+    io_write_stdout(len_str)
+    // \r\n\r\n as raw bytes (13=CR, 10=LF)
+    const crlf = __vela_page_alloc(8)
+    *(crlf) = 13
+    *(crlf + 1) = 10
+    *(crlf + 2) = 13
+    *(crlf + 3) = 10
+    *(crlf + 4) = 0
+    io_write_all(1, crlf, 4)
+    io_write_stdout(response)
+}
+
+// ---------------------------------------------------------------------------
+// Field extraction helpers
+// ---------------------------------------------------------------------------
+
+/// Extract the "id" field from a JSON-RPC body.  Returns -1 for notifications
+/// (messages that lack an "id" field).
+pub fn lsp_extract_id(body: string) i64 {
+    const id_raw = json_object_get(body, "id")
+    if str_eq(id_raw, "") == 1 {
+        return -1
+    }
+    return json_parse_number(id_raw)
+}
+
+/// Extract textDocument.uri from a params JSON object.
+pub fn lsp_extract_uri(params: string) string {
+    const td = json_object_get(params, "textDocument")
+    if str_eq(td, "") == 1 {
+        return ""
+    }
+    const uri_raw = json_object_get(td, "uri")
+    return json_parse_string(uri_raw)
+}
+
+/// Extract position.line from a params JSON object (simplified: line only).
+pub fn lsp_extract_position(params: string) i64 {
+    const pos = json_object_get(params, "position")
+    if str_eq(pos, "") == 1 {
+        return 0
+    }
+    const line_raw = json_object_get(pos, "line")
+    return json_parse_number(line_raw)
+}
+
+// -- Internal helpers (not pub) --------------------------------------------
+
+fn lsp_extract_character(params: string) i64 {
+    const pos = json_object_get(params, "position")
+    if str_eq(pos, "") == 1 {
+        return 0
+    }
+    const ch_raw = json_object_get(pos, "character")
+    return json_parse_number(ch_raw)
+}
+
+fn lsp_extract_text(params: string) string {
+    const td = json_object_get(params, "textDocument")
+    if str_eq(td, "") == 1 {
+        return ""
+    }
+    const text_raw = json_object_get(td, "text")
+    return json_parse_string(text_raw)
+}
+
+fn lsp_extract_version(params: string) i64 {
+    const td = json_object_get(params, "textDocument")
+    if str_eq(td, "") == 1 {
+        return 0
+    }
+    const ver_raw = json_object_get(td, "version")
+    if str_eq(ver_raw, "") == 1 {
+        return 0
+    }
+    return json_parse_number(ver_raw)
+}
+
+// ---------------------------------------------------------------------------
+// Dispatch
+// ---------------------------------------------------------------------------
+
+/// Dispatch a JSON-RPC request/notification to the appropriate handler.
+/// Returns the full JSON-RPC response string for requests, or "" for
+/// notifications (which produce no wire response).
+pub fn lsp_dispatch(state: &mut LspState, method: string, id: i64, body: string) string {
+    // -- Requests (have id, expect response) --------------------------------
+    if str_eq(method, "initialize") == 1 {
+        const result = handle_initialize(state)
+        return format_json_response(id, result)
+    }
+    if str_eq(method, "shutdown") == 1 {
+        const result = handle_shutdown(state)
+        return format_json_response(id, result)
+    }
+    if str_eq(method, "textDocument/hover") == 1 {
+        const params = json_object_get(body, "params")
+        const uri = lsp_extract_uri(params)
+        const line = lsp_extract_position(params)
+        const col = lsp_extract_character(params)
+        const result = handle_hover(state, uri, line, col)
+        if str_eq(result, "") == 1 {
+            return format_json_response(id, "null")
+        }
+        return format_json_response(id, result)
+    }
+    if str_eq(method, "textDocument/definition") == 1 {
+        const params = json_object_get(body, "params")
+        const uri = lsp_extract_uri(params)
+        const line = lsp_extract_position(params)
+        const col = lsp_extract_character(params)
+        const result = handle_goto_definition(state, uri, line, col)
+        if str_eq(result, "") == 1 {
+            return format_json_response(id, "null")
+        }
+        return format_json_response(id, result)
+    }
+
+    // -- Notifications (no id, no response) ---------------------------------
+    if str_eq(method, "textDocument/didOpen") == 1 {
+        const params = json_object_get(body, "params")
+        const uri = lsp_extract_uri(params)
+        const text = lsp_extract_text(params)
+        const ver = lsp_extract_version(params)
+        handle_did_open(state, uri, text, ver)
+        return ""
+    }
+    if str_eq(method, "textDocument/didChange") == 1 {
+        const params = json_object_get(body, "params")
+        const uri = lsp_extract_uri(params)
+        const ver = lsp_extract_version(params)
+        // LSP spec: text is in contentChanges[0].text, not textDocument.text
+        const changes = json_object_get(params, "contentChanges")
+        const first_change = json_array_get(changes, 0)
+        const text_raw = json_object_get(first_change, "text")
+        const text = json_parse_string(text_raw)
+        handle_did_change(state, uri, text, ver)
+        return ""
+    }
+    if str_eq(method, "textDocument/didClose") == 1 {
+        const params = json_object_get(body, "params")
+        const uri = lsp_extract_uri(params)
+        handle_did_close(state, uri)
+        return ""
+    }
+    if str_eq(method, "initialized") == 1 {
+        return ""
+    }
+    if str_eq(method, "exit") == 1 {
+        return ""
+    }
+
+    // -- Unknown method: return JSON-RPC error -32601 (Method not found) -----
+    // NOTE: id is i64 only; string IDs (allowed by JSON-RPC) not yet supported
+    if id >= 0 {
+        const err_obj = json_cat(json_cat(json_cat(json_cat(
+            json_format_kv("code", json_format_number(-32601)), ", "),
+            json_format_kv("message", json_format_string("Method not found"))), ", "),
+            json_format_kv("data", json_format_string(method)))
+        const err_body = json_format_object(err_obj)
+        const err_kv = json_format_kv("error", err_body)
+        const rpc_kv = json_format_kv("jsonrpc", json_format_string("2.0"))
+        const id_kv = json_format_kv("id", json_format_number(id))
+        const pairs = json_cat(json_cat(json_cat(json_cat(rpc_kv, ", "), id_kv), ", "), err_kv)
+        return json_format_object(pairs)
+    }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+
+/// Entry point for the LSP server.  Reads JSON-RPC messages from stdin,
+/// dispatches to handlers, and writes responses to stdout.  Returns on EOF
+/// or after processing an "exit" notification.
+pub fn run_lsp() void {
+    var state = create_lsp_state()
+    for true {
+        const length = lsp_read_header()
+        if length < 0 {
+            return
+        }
+        const body = lsp_read_body(length)
+        if str_eq(body, "") == 1 {
+            return
+        }
+
+        const method_raw = json_object_get(body, "method")
+        const method_str = json_parse_string(method_raw)
+        const id = lsp_extract_id(body)
+
+        const response = lsp_dispatch(&mut state, method_str, id, body)
+
+        // Requests get responses; notifications don't
+        if id >= 0 {
+            if str_eq(response, "") == 0 {
+                lsp_write_response(response)
+            }
+        }
+
+        // Exit after processing the exit notification
+        if str_eq(method_str, "exit") == 1 {
+            return
+        }
+    }
+}
