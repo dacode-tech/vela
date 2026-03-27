@@ -29,6 +29,10 @@ define ptr @fmt_rbrace_str() {
 ; CRLF pair (\r\n) and double CRLF for LSP framing
 @.crlf_str = private constant [3 x i8] c"\0D\0A\00"
 @.crlf2_str = private constant [5 x i8] c"\0D\0A\0D\0A\00"
+@.tab_str = private constant [2 x i8] c"\09\00"
+@.cr_str = private constant [2 x i8] c"\0D\00"
+@.bs_str = private constant [2 x i8] c"\5C\00"
+@.fslash_str = private constant [2 x i8] c"\2F\00"
 
 define ptr @fmt_crlf_str() {
   ret ptr @.crlf_str
@@ -36,6 +40,22 @@ define ptr @fmt_crlf_str() {
 
 define ptr @fmt_crlf2_str() {
   ret ptr @.crlf2_str
+}
+
+define ptr @fmt_tab_str() {
+  ret ptr @.tab_str
+}
+
+define ptr @fmt_cr_str() {
+  ret ptr @.cr_str
+}
+
+define ptr @fmt_backslash_str() {
+  ret ptr @.bs_str
+}
+
+define ptr @fmt_fslash_str() {
+  ret ptr @.fslash_str
 }
 
 ; Create a file with O_WRONLY|O_CREAT|O_TRUNC and mode 0644.

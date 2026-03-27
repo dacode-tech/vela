@@ -1,6 +1,7 @@
 // lsp/server.vl -- Language Server Protocol core for Vela
 
 fn println(s: string) void
+fn str_eq(a: string, b: string) i64
 fn json_dq_char() string
 fn find_word_at(content: string, line: i64, col: i64) string
 fn scan_and_find(content: string, uri: string, target: string) string
@@ -52,7 +53,9 @@ pub struct LspResponse {
 pub struct LspState {
     initialized: bool
     shutdown: bool
-    open_files: List<TextDocument>
+    doc_uris: List<string>
+    doc_contents: List<string>
+    doc_versions: List<i64>
     capabilities: string
 }
 
@@ -74,8 +77,8 @@ fn contains_substr(haystack: string, needle: string) bool {
 
 fn find_doc_index(state: &LspState, uri: string) i64 {
     var i: i64 = 0
-    for i < state.open_files.len() {
-        if state.open_files[i].uri == uri { return i }
+    for i < state.doc_uris.len() {
+        if str_eq(state.doc_uris[i], uri) == 1 { return i }
         i = i + 1
     }
     return -1
@@ -96,7 +99,9 @@ pub fn create_lsp_state() LspState {
     return LspState{
         initialized: false,
         shutdown: false,
-        open_files: List<TextDocument>.new(),
+        doc_uris: List<string>.new(),
+        doc_contents: List<string>.new(),
+        doc_versions: List<i64>.new(),
         capabilities: "",
     }
 }
@@ -121,43 +126,49 @@ pub fn handle_shutdown(state: &mut LspState) string {
 // -- Document synchronization ----------------------------------------------
 
 pub fn handle_did_open(state: &mut LspState, uri: string, text: string, version: i64) void {
-    state.open_files.push(TextDocument{
-        uri: uri,
-        version: version,
-        content: text,
-        language_id: "vela",
-    })
+    state.doc_uris.push(uri)
+    state.doc_contents.push(text)
+    state.doc_versions.push(version)
 }
 
 pub fn handle_did_change(state: &mut LspState, uri: string, text: string, version: i64) void {
-    var new_files = List<TextDocument>.new()
+    var new_uris = List<string>.new()
+    var new_contents = List<string>.new()
+    var new_versions = List<i64>.new()
     var i: i64 = 0
-    for i < state.open_files.len() {
-        if state.open_files[i].uri == uri {
-            new_files.push(TextDocument{
-                uri: uri,
-                version: version,
-                content: text,
-                language_id: "vela",
-            })
+    for i < state.doc_uris.len() {
+        if str_eq(state.doc_uris[i], uri) == 1 {
+            new_uris.push(uri)
+            new_contents.push(text)
+            new_versions.push(version)
         } else {
-            new_files.push(state.open_files[i])
+            new_uris.push(state.doc_uris[i])
+            new_contents.push(state.doc_contents[i])
+            new_versions.push(state.doc_versions[i])
         }
         i = i + 1
     }
-    state.open_files = new_files
+    state.doc_uris = new_uris
+    state.doc_contents = new_contents
+    state.doc_versions = new_versions
 }
 
 pub fn handle_did_close(state: &mut LspState, uri: string) void {
-    var new_files = List<TextDocument>.new()
+    var new_uris = List<string>.new()
+    var new_contents = List<string>.new()
+    var new_versions = List<i64>.new()
     var i: i64 = 0
-    for i < state.open_files.len() {
-        if state.open_files[i].uri != uri {
-            new_files.push(state.open_files[i])
+    for i < state.doc_uris.len() {
+        if str_eq(state.doc_uris[i], uri) == 0 {
+            new_uris.push(state.doc_uris[i])
+            new_contents.push(state.doc_contents[i])
+            new_versions.push(state.doc_versions[i])
         }
         i = i + 1
     }
-    state.open_files = new_files
+    state.doc_uris = new_uris
+    state.doc_contents = new_contents
+    state.doc_versions = new_versions
 }
 
 // -- Completions -----------------------------------------------------------
@@ -227,8 +238,7 @@ pub fn handle_completion(state: &LspState, uri: string, line: i64, col: i64) Lis
 pub fn handle_hover(state: &LspState, uri: string, line: i64, col: i64) string {
     const idx = find_doc_index(state, uri)
     if idx < 0 { return "" }
-    const doc = state.open_files[idx]
-    if doc.content.len() == 0 { return "" }
+    if state.doc_contents[idx].len() == 0 { return "" }
     return ""
 }
 
@@ -237,11 +247,11 @@ pub fn handle_hover(state: &LspState, uri: string, line: i64, col: i64) string {
 pub fn handle_goto_definition(state: &LspState, uri: string, line: i64, col: i64) string {
     const idx = find_doc_index(state, uri)
     if idx < 0 { return "" }
-    const doc = state.open_files[idx]
-    if doc.content.len() == 0 { return "" }
-    const word = find_word_at(doc.content, line, col)
+    const content = state.doc_contents[idx]
+    if content.len() == 0 { return "" }
+    const word = find_word_at(content, line, col)
     if word.len() == 0 { return "" }
-    return scan_and_find(doc.content, uri, word)
+    return scan_and_find(content, uri, word)
 }
 
 // -- JSON-RPC formatting ---------------------------------------------------
@@ -325,7 +335,7 @@ test "create_lsp_state initial values" {
     const state = create_lsp_state()
     assert_eq(state.initialized, false)
     assert_eq(state.shutdown, false)
-    assert_eq(state.open_files.len(), 0)
+    assert_eq(state.doc_uris.len(), 0)
     assert_eq(state.capabilities, "")
 }
 
@@ -483,10 +493,10 @@ test "multiple files can be open" {
     handle_did_open(&mut state, "file:///a.vl", "a", 1)
     handle_did_open(&mut state, "file:///b.vl", "b", 1)
     handle_did_open(&mut state, "file:///c.vl", "c", 1)
-    assert_eq(state.open_files.len(), 3)
-    assert_eq(state.open_files[0].content, "a")
-    assert_eq(state.open_files[1].content, "b")
-    assert_eq(state.open_files[2].content, "c")
+    assert_eq(state.doc_uris.len(), 3)
+    assert_eq(state.doc_contents[0], "a")
+    assert_eq(state.doc_contents[1], "b")
+    assert_eq(state.doc_contents[2], "c")
 }
 
 test "get_vela_keywords count and values" {

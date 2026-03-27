@@ -9,6 +9,11 @@ fn json_skip_whitespace(input: string, pos: i64) i64
 fn json_is_valid_escape(b: i64) bool
 fn json_dq_char() string
 fn json_bs_char() string
+fn fmt_newline_str() string
+fn fmt_cr_str() string
+fn fmt_tab_str() string
+fn fmt_backslash_str() string
+fn fmt_fslash_str() string
 fn json_skip_string(input: string, pos: i64) i64
 
 pub fn json_parse_string(input: string) string {
@@ -34,15 +39,20 @@ pub fn json_parse_string(input: string) string {
             if esc == 34 {
                 result = "{result}{dq}"
             } else if esc == 92 {
-                result = "{result}{bs}"
+                const bsl = fmt_backslash_str()
+                result = "{result}{bsl}"
             } else if esc == 47 {
-                result = "{result}/"
+                const fsl = fmt_fslash_str()
+                result = "{result}{fsl}"
             } else if esc == 110 {
-                result = "{result}\n"
+                const nl = fmt_newline_str()
+                result = "{result}{nl}"
             } else if esc == 114 {
-                result = "{result}\r"
+                const cr = fmt_cr_str()
+                result = "{result}{cr}"
             } else if esc == 116 {
-                result = "{result}\t"
+                const tab = fmt_tab_str()
+                result = "{result}{tab}"
             } else if esc == 98 {
                 result = "{result} "
             } else if esc == 102 {
