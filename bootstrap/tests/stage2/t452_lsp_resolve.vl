@@ -1,0 +1,140 @@
+// t452_lsp_resolve.vl — Tests for cross-file symbol resolution (lsp/resolve.vl)
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn json_cat(a: string, b: string) string
+fn fmt_newline_str() string
+fn fmt_lbrace_str() string
+fn fmt_rbrace_str() string
+
+// Functions under test (from resolve.vl)
+fn extract_src_root(uri: string) string
+fn is_use_line(line: string) i64
+fn extract_use_module(line: string) string
+fn use_has_symbol(line: string, symbol: string) i64
+fn find_import_module(content: string, symbol: string) string
+fn resolve_module_path(src_root: string, module_path: string) string
+
+// Build a use-statement string without triggering string interpolation.
+// "use <module> { <syms> }"
+fn mk_use(module: string, syms: string) string {
+    const lb = fmt_lbrace_str()
+    const rb = fmt_rbrace_str()
+    return json_cat(json_cat(json_cat(json_cat("use ", module), json_cat(" ", lb)), json_cat(" ", syms)), json_cat(" ", rb))
+}
+
+fn main() void {
+    // -- extract_src_root ---
+    const r1 = extract_src_root("file:///home/user/project/src/lsp/server.vl")
+    if str_eq(r1, "/home/user/project/src/") == 1 {
+        println("PASS: extract_src_root basic")
+    }
+
+    const r2 = extract_src_root("file:///a/b/c/src/parser/expr.vl")
+    if str_eq(r2, "/a/b/c/src/") == 1 {
+        println("PASS: extract_src_root deep")
+    }
+
+    const r3 = extract_src_root("file:///home/user/project/lib/foo.vl")
+    if str_eq(r3, "") == 1 {
+        println("PASS: extract_src_root no src")
+    }
+
+    // -- is_use_line ---
+    const u1 = mk_use("token", "Pos")
+    if is_use_line(u1) == 1 {
+        println("PASS: is_use_line positive")
+    }
+    if is_use_line("fn main() void {") == 0 {
+        println("PASS: is_use_line negative fn")
+    }
+
+    // -- extract_use_module ---
+    const u2 = mk_use("parser.expr", "parse_expression")
+    const m1 = extract_use_module(u2)
+    if str_eq(m1, "parser.expr") == 1 {
+        println("PASS: extract_use_module dotted")
+    }
+
+    const u3 = mk_use("token", "Pos, TokenKind")
+    const m2 = extract_use_module(u3)
+    if str_eq(m2, "token") == 1 {
+        println("PASS: extract_use_module single")
+    }
+
+    const u4 = mk_use("mir.cfg", "CfgInfo")
+    const m3 = extract_use_module(u4)
+    if str_eq(m3, "mir.cfg") == 1 {
+        println("PASS: extract_use_module mir.cfg")
+    }
+
+    // -- use_has_symbol ---
+    const u5 = mk_use("types", "Type, PrimType, str_eq")
+    if use_has_symbol(u5, "Type") == 1 {
+        println("PASS: use_has_symbol first")
+    }
+    if use_has_symbol(u5, "str_eq") == 1 {
+        println("PASS: use_has_symbol last")
+    }
+    if use_has_symbol(u5, "Unknown") == 0 {
+        println("PASS: use_has_symbol missing")
+    }
+    const u6 = mk_use("token", "Pos")
+    if use_has_symbol(u6, "Pos") == 1 {
+        println("PASS: use_has_symbol single")
+    }
+
+    // -- find_import_module ---
+    const nl = fmt_newline_str()
+    const line1 = mk_use("token", "Pos")
+    const line2 = mk_use("parser.expr", "parse_expression")
+    const src = json_cat(json_cat(json_cat(json_cat(
+        line1, nl), line2), nl), "fn main() void {")
+
+    const fm1 = find_import_module(src, "Pos")
+    if str_eq(fm1, "token") == 1 {
+        println("PASS: find_import_module Pos")
+    }
+
+    const fm2 = find_import_module(src, "parse_expression")
+    if str_eq(fm2, "parser.expr") == 1 {
+        println("PASS: find_import_module parse_expression")
+    }
+
+    const fm3 = find_import_module(src, "unknown")
+    if str_eq(fm3, "") == 1 {
+        println("PASS: find_import_module unknown")
+    }
+
+    // -- resolve_module_path ---
+    const rp1 = resolve_module_path("/a/src/", "token")
+    if str_eq(rp1, "/a/src/token/token.vl") == 1 {
+        println("PASS: resolve_module_path single")
+    }
+
+    const rp2 = resolve_module_path("/a/src/", "parser.expr")
+    if str_eq(rp2, "/a/src/parser/expr.vl") == 1 {
+        println("PASS: resolve_module_path dotted")
+    }
+
+    println("all resolve tests done")
+}
+
+// EXPECT: PASS: extract_src_root basic
+// EXPECT: PASS: extract_src_root deep
+// EXPECT: PASS: extract_src_root no src
+// EXPECT: PASS: is_use_line positive
+// EXPECT: PASS: is_use_line negative fn
+// EXPECT: PASS: extract_use_module dotted
+// EXPECT: PASS: extract_use_module single
+// EXPECT: PASS: extract_use_module mir.cfg
+// EXPECT: PASS: use_has_symbol first
+// EXPECT: PASS: use_has_symbol last
+// EXPECT: PASS: use_has_symbol missing
+// EXPECT: PASS: use_has_symbol single
+// EXPECT: PASS: find_import_module Pos
+// EXPECT: PASS: find_import_module parse_expression
+// EXPECT: PASS: find_import_module unknown
+// EXPECT: PASS: resolve_module_path single
+// EXPECT: PASS: resolve_module_path dotted
+// EXPECT: all resolve tests done

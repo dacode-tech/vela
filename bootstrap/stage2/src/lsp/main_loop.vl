@@ -119,13 +119,11 @@ pub fn lsp_read_body(length: i64) string {
 /// Write a JSON-RPC response with Content-Length header to stdout.
 /// Wire format: Content-Length: N\r\n\r\nBODY
 pub fn lsp_write_response(response: string) void {
-    const body_len = response.len()
-    const len_str = json_format_number(body_len)
-    io_write_stdout("Content-Length: ")
-    io_write_stdout(len_str)
-    // CRLF constant from runtime (velac1 drops *(ptr) = val writes)
-    io_write_stdout(fmt_crlf2_str())
-    io_write_stdout(response)
+    const crlf2 = fmt_crlf2_str()
+    const len_str = json_format_number(response.len())
+    const header = json_cat(json_cat("Content-Length: ", len_str), crlf2)
+    const full = json_cat(header, response)
+    io_write_stdout(full)
 }
 
 // ---------------------------------------------------------------------------

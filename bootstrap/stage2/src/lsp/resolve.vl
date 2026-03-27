@@ -1,0 +1,475 @@
+// lsp/resolve.vl — Cross-file symbol resolution for the Vela LSP server.
+// Maps `use` imports to file paths and finds symbol definitions across files.
+// Avoids List<Struct> (velac1 ABI limitation on macOS).
+
+// Libc I/O
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __vela_page_alloc(size: u64) &u8
+fn __vela_raw_cstr(s: string) &u8
+
+// String helpers
+fn str_eq(a: string, b: string) i64
+fn byte_at(s: string, i: i64) i64
+fn slice(s: string, start: i64, end: i64) string
+
+// JSON formatting (for Location results)
+fn json_cat(a: string, b: string) string
+fn json_format_string(s: string) string
+fn json_format_kv(key: string, value: string) string
+fn json_format_number(n: i64) string
+
+// From symbols.vl
+fn scan_and_find(content: string, uri: string, target: string) string
+fn fmt_newline_str() string
+
+// ---------------------------------------------------------------------------
+// File I/O
+// ---------------------------------------------------------------------------
+
+/// Read a file from disk.  Returns empty string on failure.
+pub fn lsp_read_file(path: string) string {
+    const cstr = __vela_raw_cstr(path)
+    const fd = __libc_open(cstr, 0, 0)
+    if fd < 0 { return "" }
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+    if size <= 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const buf = __vela_page_alloc(size + 1)
+    if buf == 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const bytes_read = __libc_read(fd, buf, size)
+    __libc_close(fd)
+    if bytes_read <= 0 { return "" }
+    *(buf + bytes_read) = 0
+    return string{ ptr: buf, len: bytes_read }
+}
+
+/// Check if a file exists by attempting to open it.
+pub fn lsp_file_exists(path: string) i64 {
+    const cstr = __vela_raw_cstr(path)
+    const fd = __libc_open(cstr, 0, 0)
+    if fd < 0 { return 0 }
+    __libc_close(fd)
+    return 1
+}
+
+// ---------------------------------------------------------------------------
+// Source root extraction
+// ---------------------------------------------------------------------------
+
+/// Extract source root from a file URI.
+/// Given "file:///path/to/project/src/lsp/server.vl",
+/// returns "/path/to/project/src/" (everything up to and including "src/").
+pub fn extract_src_root(uri: string) string {
+    const uri_len = uri.len()
+    if uri_len < 12 { return "" }
+    // Strip "file://" prefix (7 chars) to get filesystem path
+    const path = slice(uri, 7, uri_len)
+    const path_len = path.len()
+    if path_len < 5 { return "" }
+    // Find last "/src/" in the path (scan backwards)
+    var i: i64 = path_len - 5
+    for i >= 0 {
+        // Check for "/src/" pattern: 47='/' 115='s' 114='r' 99='c'
+        if byte_at(path, i) == 47 {
+            if byte_at(path, i + 1) == 115 {
+                if byte_at(path, i + 2) == 114 {
+                    if byte_at(path, i + 3) == 99 {
+                        if byte_at(path, i + 4) == 47 {
+                            return slice(path, 0, i + 5)
+                        }
+                    }
+                }
+            }
+        }
+        i = i - 1
+    }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Use statement parsing
+// ---------------------------------------------------------------------------
+
+/// Skip leading whitespace and check if line starts with "use ".
+/// Returns the index after "use " or -1 if not a use line.
+fn skip_to_use(line: string) i64 {
+    const len = line.len()
+    var i: i64 = 0
+    for i < len {
+        if byte_at(line, i) != 32 { break }
+        i = i + 1
+    }
+    if i + 4 > len { return -1 }
+    // 117='u' 115='s' 101='e' 32=' '
+    if byte_at(line, i) != 117 { return -1 }
+    if byte_at(line, i + 1) != 115 { return -1 }
+    if byte_at(line, i + 2) != 101 { return -1 }
+    if byte_at(line, i + 3) != 32 { return -1 }
+    return i + 4
+}
+
+/// Check if a line is a `use` statement.
+pub fn is_use_line(line: string) i64 {
+    if skip_to_use(line) >= 0 { return 1 }
+    return 0
+}
+
+/// Extract module path from a use line.
+/// "use parser.expr { Symbol }" returns "parser.expr"
+pub fn extract_use_module(line: string) string {
+    const after_use = skip_to_use(line)
+    if after_use < 0 { return "" }
+    const len = line.len()
+    var i: i64 = after_use
+    // Read module path until '{' or whitespace
+    const start = i
+    for i < len {
+        const c = byte_at(line, i)
+        if c == 32 { break }
+        if c == 123 { break }
+        i = i + 1
+    }
+    if i == start { return "" }
+    return slice(line, start, i)
+}
+
+/// Check if a symbol appears in a use line's import list.
+/// "use module { Sym1, Sym2 }" returns 1 if symbol matches any name.
+pub fn use_has_symbol(line: string, symbol: string) i64 {
+    const len = line.len()
+    // Find '{'
+    var i: i64 = 0
+    for i < len {
+        if byte_at(line, i) == 123 { break }
+        i = i + 1
+    }
+    if i >= len { return 0 }
+    i = i + 1
+
+    // Parse comma-separated identifiers between { and }
+    for i < len {
+        const c = byte_at(line, i)
+        if c == 125 { return 0 }
+        // Skip whitespace, commas, newlines
+        if c == 32 {
+            i = i + 1
+            continue
+        }
+        if c == 44 {
+            i = i + 1
+            continue
+        }
+        if c == 10 {
+            i = i + 1
+            continue
+        }
+        // Read identifier
+        const id_start = i
+        for i < len {
+            const ic = byte_at(line, i)
+            if ic == 32 { break }
+            if ic == 44 { break }
+            if ic == 125 { break }
+            if ic == 10 { break }
+            i = i + 1
+        }
+        const id = slice(line, id_start, i)
+        if str_eq(id, symbol) == 1 { return 1 }
+    }
+    return 0
+}
+
+/// Find the module path that imports a given symbol.
+/// Scans all `use` lines in the content.
+pub fn find_import_module(content: string, symbol: string) string {
+    const total = content.len()
+    var pos: i64 = 0
+    var line_start: i64 = 0
+
+    for pos <= total {
+        const at_end = pos == total
+        var is_newline: i64 = 0
+        if at_end == false {
+            if byte_at(content, pos) == 10 { is_newline = 1 }
+        }
+        if at_end == false {
+            if is_newline == 0 {
+                pos = pos + 1
+                continue
+            }
+        }
+
+        // Process current line (either at newline or end of content)
+        if pos > line_start {
+            const line = slice(content, line_start, pos)
+            if is_use_line(line) == 1 {
+                if use_has_symbol(line, symbol) == 1 {
+                    return extract_use_module(line)
+                }
+            }
+        }
+
+        pos = pos + 1
+        line_start = pos
+    }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Module path resolution
+// ---------------------------------------------------------------------------
+
+/// Resolve a module dot-path to a filesystem path.
+/// "parser.expr" + root → "/path/src/parser/expr.vl"
+/// "token" + root → "/path/src/token/token.vl"
+pub fn resolve_module_path(src_root: string, module_path: string) string {
+    const mlen = module_path.len()
+    if mlen == 0 { return "" }
+
+    // Find first dot separator
+    var dot_pos: i64 = -1
+    var i: i64 = 0
+    for i < mlen {
+        if byte_at(module_path, i) == 46 {
+            dot_pos = i
+            break
+        }
+        i = i + 1
+    }
+
+    if dot_pos < 0 {
+        // Single segment: "token" → src_root + "token/token.vl"
+        return "{src_root}{module_path}/{module_path}.vl"
+    }
+
+    // Multi-segment: "parser.expr" → src_root + "parser/expr.vl"
+    const dir = slice(module_path, 0, dot_pos)
+    const file = slice(module_path, dot_pos + 1, mlen)
+    return "{src_root}{dir}/{file}.vl"
+}
+
+/// Try to find a file for a single-segment module by searching known directories.
+/// Used when src/X/X.vl doesn't exist (e.g., "builtin" lives in types/builtin.vl).
+fn try_find_in_dirs(src_root: string, name: string) string {
+    var path = "{src_root}types/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}checker/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}codegen/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}parser/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}ast/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}hir/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}mir/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}lsp/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}lexer/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}token/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}diagnostic/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}ffi/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}optimize/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}runtime/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}stdlib/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}debug/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    path = "{src_root}tools/{name}.vl"
+    if lsp_file_exists(path) == 1 { return path }
+    return ""
+}
+
+/// Check if a module path has no dot (single segment).
+fn is_single_segment(module_path: string) i64 {
+    const mlen = module_path.len()
+    var i: i64 = 0
+    for i < mlen {
+        if byte_at(module_path, i) == 46 { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+/// Resolve a module path to a file, trying standard layout then fallback dirs.
+fn resolve_and_check(src_root: string, module_path: string) string {
+    var file_path = resolve_module_path(src_root, module_path)
+    if lsp_file_exists(file_path) == 1 { return file_path }
+    // Fallback: search known directories for single-segment names
+    if is_single_segment(module_path) == 1 {
+        const found = try_find_in_dirs(src_root, module_path)
+        if found.len() > 0 { return found }
+    }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Location JSON formatting
+// ---------------------------------------------------------------------------
+
+/// Format a JSON Location object: {"uri": "...", "range": {...}}
+fn format_loc(uri: string, line: i64, col: i64, end_col: i64) string {
+    const u = json_format_kv("uri", json_format_string(uri))
+    const sl = json_format_kv("line", json_format_number(line))
+    const sc = json_format_kv("character", json_format_number(col))
+    const el = json_format_kv("line", json_format_number(line))
+    const ec = json_format_kv("character", json_format_number(end_col))
+    const s_obj = json_cat(json_cat("{", json_cat(sl, json_cat(", ", sc))), "}")
+    const e_obj = json_cat(json_cat("{", json_cat(el, json_cat(", ", ec))), "}")
+    const rng = json_cat(json_cat("{", json_cat(json_format_kv("start", s_obj), json_cat(", ", json_format_kv("end", e_obj)))), "}")
+    return json_cat(json_cat("{", json_cat(u, json_cat(", ", json_format_kv("range", rng)))), "}")
+}
+
+// ---------------------------------------------------------------------------
+// Cross-file goto-definition (public API)
+// ---------------------------------------------------------------------------
+
+/// Main cross-file resolution.  Called when local lookup fails.
+pub fn cross_file_definition(content: string, uri: string, word: string) string {
+    const src_root = extract_src_root(uri)
+    if src_root.len() == 0 { return "" }
+
+    const module_path = find_import_module(content, word)
+    if module_path.len() == 0 { return "" }
+
+    const file_path = resolve_and_check(src_root, module_path)
+    if file_path.len() == 0 { return "" }
+
+    const file_content = lsp_read_file(file_path)
+    if file_content.len() == 0 { return "" }
+
+    const file_uri = "file://{file_path}"
+    return scan_and_find(file_content, file_uri, word)
+}
+
+/// Handle F12 on a `use` line — navigate to the module file or specific symbol.
+/// If word matches a symbol in the import list, go to its definition in the file.
+/// Otherwise navigate to line 0 of the module file.
+pub fn use_line_goto(content: string, uri: string, line: i64, word: string) string {
+    const src_root = extract_src_root(uri)
+    if src_root.len() == 0 { return "" }
+
+    // Get the line at cursor
+    const total = content.len()
+    var pos: i64 = 0
+    var cur_line: i64 = 0
+    var line_start: i64 = 0
+    for pos < total {
+        if cur_line == line { break }
+        if byte_at(content, pos) == 10 {
+            cur_line = cur_line + 1
+            line_start = pos + 1
+        }
+        pos = pos + 1
+    }
+    if cur_line != line { return "" }
+    var line_end = line_start
+    for line_end < total {
+        if byte_at(content, line_end) == 10 { break }
+        line_end = line_end + 1
+    }
+    const use_line = slice(content, line_start, line_end)
+    if is_use_line(use_line) == 0 { return "" }
+
+    const module_path = extract_use_module(use_line)
+    if module_path.len() == 0 { return "" }
+
+    const file_path = resolve_and_check(src_root, module_path)
+    if file_path.len() == 0 { return "" }
+
+    const file_uri = "file://{file_path}"
+
+    // If word is a symbol in the import list, find it in the target file
+    if use_has_symbol(use_line, word) == 1 {
+        const file_content = lsp_read_file(file_path)
+        if file_content.len() > 0 {
+            const result = scan_and_find(file_content, file_uri, word)
+            if result.len() > 0 { return result }
+        }
+    }
+
+    // Otherwise navigate to line 0 of the module file
+    return format_loc(file_uri, 0, 0, 0)
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+test "extract_src_root basic" {
+    const r = extract_src_root("file:///home/user/project/src/lsp/server.vl")
+    assert_eq(r, "/home/user/project/src/")
+}
+
+test "extract_src_root deep" {
+    const r = extract_src_root("file:///a/b/c/src/parser/expr.vl")
+    assert_eq(r, "/a/b/c/src/")
+}
+
+test "extract_src_root no src" {
+    const r = extract_src_root("file:///home/user/project/lib/foo.vl")
+    assert_eq(r, "")
+}
+
+test "is_use_line" {
+    assert_eq(is_use_line("use token { Pos }"), 1)
+    assert_eq(is_use_line("  use ast { Expr }"), 1)
+    assert_eq(is_use_line("fn main() void {"), 0)
+    assert_eq(is_use_line("// use foo"), 0)
+}
+
+test "extract_use_module" {
+    assert_eq(extract_use_module("use parser.expr { parse_expression }"), "parser.expr")
+    assert_eq(extract_use_module("use token { Pos, TokenKind }"), "token")
+    assert_eq(extract_use_module("use mir.cfg { CfgInfo }"), "mir.cfg")
+}
+
+test "use_has_symbol" {
+    assert_eq(use_has_symbol("use types { Type, PrimType, str_eq }", "Type"), 1)
+    assert_eq(use_has_symbol("use types { Type, PrimType, str_eq }", "str_eq"), 1)
+    assert_eq(use_has_symbol("use types { Type, PrimType, str_eq }", "Unknown"), 0)
+    assert_eq(use_has_symbol("use token { Pos }", "Pos"), 1)
+}
+
+test "find_import_module" {
+    const nl = fmt_newline_str()
+    const src = json_cat(json_cat(json_cat(json_cat(
+        "use token { Pos }", nl),
+        "use parser.expr { parse_expression }"), nl),
+        "fn main() void {")
+    assert_eq(find_import_module(src, "Pos"), "token")
+    assert_eq(find_import_module(src, "parse_expression"), "parser.expr")
+    assert_eq(find_import_module(src, "unknown"), "")
+}
+
+test "resolve_module_path single segment" {
+    const r = resolve_module_path("/a/src/", "token")
+    assert_eq(r, "/a/src/token/token.vl")
+}
+
+test "resolve_module_path multi segment" {
+    const r = resolve_module_path("/a/src/", "parser.expr")
+    assert_eq(r, "/a/src/parser/expr.vl")
+}
+
+test "is_single_segment" {
+    assert_eq(is_single_segment("token"), 1)
+    assert_eq(is_single_segment("parser.expr"), 0)
+}

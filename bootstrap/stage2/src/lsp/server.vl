@@ -5,6 +5,8 @@ fn str_eq(a: string, b: string) i64
 fn json_dq_char() string
 fn find_word_at(content: string, line: i64, col: i64) string
 fn scan_and_find(content: string, uri: string, target: string) string
+fn cross_file_definition(content: string, uri: string, word: string) string
+fn use_line_goto(content: string, uri: string, line: i64, word: string) string
 
 // -- Data structures -------------------------------------------------------
 
@@ -251,7 +253,14 @@ pub fn handle_goto_definition(state: &LspState, uri: string, line: i64, col: i64
     if content.len() == 0 { return "" }
     const word = find_word_at(content, line, col)
     if word.len() == 0 { return "" }
-    return scan_and_find(content, uri, word)
+    // Try same-file lookup first
+    const local = scan_and_find(content, uri, word)
+    if local.len() > 0 { return local }
+    // Check if cursor is on a `use` line — navigate to module/symbol
+    const use_result = use_line_goto(content, uri, line, word)
+    if use_result.len() > 0 { return use_result }
+    // Try cross-file lookup via use imports
+    return cross_file_definition(content, uri, word)
 }
 
 // -- JSON-RPC formatting ---------------------------------------------------

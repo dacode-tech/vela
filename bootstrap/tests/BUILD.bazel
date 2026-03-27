@@ -217,9 +217,20 @@ vela_test(
     ],
 )
 
+vela_test(
+    name = "t452_lsp_resolve",
+    size = "small",
+    src = "stage2/t452_lsp_resolve.vl",
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve"],
 )
 
 # ============================================================
