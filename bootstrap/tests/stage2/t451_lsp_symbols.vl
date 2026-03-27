@@ -1,0 +1,111 @@
+// Test: LSP symbol scanner — scan_symbols, find_word_at, find_definition
+//
+// EXPECT: === t451_lsp_symbols ===
+// EXPECT: scan fn: yes
+// EXPECT: scan struct: yes
+// EXPECT: scan pub fn: yes
+// EXPECT: scan enum: yes
+// EXPECT: find_word hello: yes
+// EXPECT: find_word at fn: yes
+// EXPECT: find_def found: yes
+// EXPECT: find_def missing: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn json_cat(a: string, b: string) string
+fn fmt_newline_str() string
+
+// symbols.vl
+fn scan_and_find(content: string, uri: string, target: string) string
+fn scan_count(content: string) i64
+fn find_word_at(content: string, line: i64, col: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 { return "no" }
+    return "yes"
+}
+
+fn not_empty(s: string) i64 {
+    if str_eq(s, "") == 1 { return 0 }
+    return 1
+}
+
+fn main() void {
+    println("=== t451_lsp_symbols ===")
+
+    // Build test source using json_cat to avoid escape / interpolation issues.
+    //   Line 0: fn hello() void {
+    //   Line 1: }
+    //   Line 2: (blank)
+    //   Line 3: pub struct MyType {
+    //   Line 4: }
+    //   Line 5: (blank)
+    //   Line 6: pub fn process(x: i32) i32 {
+    //   Line 7: }
+    //   Line 8: (blank)
+    //   Line 9: enum Color {
+    //   Line 10: }
+    const nl = fmt_newline_str()
+    const lb = r"{"
+    const rb = r"}"
+
+    var src = json_cat("fn hello() void ", lb)
+    src = json_cat(src, nl)
+    src = json_cat(src, rb)
+    src = json_cat(src, nl)
+    src = json_cat(src, nl)
+    src = json_cat(src, "pub struct MyType ")
+    src = json_cat(src, lb)
+    src = json_cat(src, nl)
+    src = json_cat(src, rb)
+    src = json_cat(src, nl)
+    src = json_cat(src, nl)
+    src = json_cat(src, "pub fn process(x: i32) i32 ")
+    src = json_cat(src, lb)
+    src = json_cat(src, nl)
+    src = json_cat(src, rb)
+    src = json_cat(src, nl)
+    src = json_cat(src, nl)
+    src = json_cat(src, "enum Color ")
+    src = json_cat(src, lb)
+    src = json_cat(src, nl)
+    src = json_cat(src, rb)
+    src = json_cat(src, nl)
+
+    const uri = "file:///test.vl"
+
+    // ---- scan_symbols tests (via scan_and_find) ----
+
+    const r_fn = scan_and_find(src, uri, "hello")
+    println(json_cat("scan fn: ", yn(not_empty(r_fn))))
+
+    const r_struct = scan_and_find(src, uri, "MyType")
+    println(json_cat("scan struct: ", yn(not_empty(r_struct))))
+
+    const r_pubfn = scan_and_find(src, uri, "process")
+    println(json_cat("scan pub fn: ", yn(not_empty(r_pubfn))))
+
+    const r_enum = scan_and_find(src, uri, "Color")
+    println(json_cat("scan enum: ", yn(not_empty(r_enum))))
+
+    // ---- find_word_at tests ----
+    // Line 0 = "fn hello() void {"
+    //           col 4 is inside "hello" (the 'e')
+    const w1 = find_word_at(src, 0, 4)
+    println(json_cat("find_word hello: ", yn(str_eq(w1, "hello"))))
+
+    // col 0 is the 'f' of "fn"
+    const w2 = find_word_at(src, 0, 0)
+    println(json_cat("find_word at fn: ", yn(str_eq(w2, "fn"))))
+
+    // ---- find_definition tests ----
+
+    const d1 = scan_and_find(src, uri, "hello")
+    println(json_cat("find_def found: ", yn(not_empty(d1))))
+
+    const d2 = scan_and_find(src, uri, "nonexistent")
+    println(json_cat("find_def missing: ", yn(str_eq(d2, ""))))
+
+    println("PASS")
+}

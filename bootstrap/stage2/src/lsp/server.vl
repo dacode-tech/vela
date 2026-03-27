@@ -2,6 +2,8 @@
 
 fn println(s: string) void
 fn json_dq_char() string
+fn find_word_at(content: string, line: i64, col: i64) string
+fn scan_and_find(content: string, uri: string, target: string) string
 
 // -- Data structures -------------------------------------------------------
 
@@ -235,7 +237,11 @@ pub fn handle_hover(state: &LspState, uri: string, line: i64, col: i64) string {
 pub fn handle_goto_definition(state: &LspState, uri: string, line: i64, col: i64) string {
     const idx = find_doc_index(state, uri)
     if idx < 0 { return "" }
-    return ""
+    const doc = state.open_files[idx]
+    if doc.content.len() == 0 { return "" }
+    const word = find_word_at(doc.content, line, col)
+    if word.len() == 0 { return "" }
+    return scan_and_find(doc.content, uri, word)
 }
 
 // -- JSON-RPC formatting ---------------------------------------------------
