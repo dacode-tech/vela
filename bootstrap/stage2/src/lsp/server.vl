@@ -1,6 +1,7 @@
 // lsp/server.vl -- Language Server Protocol core for Vela
 
 fn println(s: string) void
+fn json_dq_char() string
 
 // -- Data structures -------------------------------------------------------
 
@@ -101,9 +102,7 @@ pub fn create_lsp_state() LspState {
 pub fn handle_initialize(state: &mut LspState) string {
     const lb = r"{"
     const rb = r"}"
-    const q = r"""
-"
-"""
+    const q = json_dq_char()
     state.initialized = true
     var caps = "{lb}{q}completionProvider{q}:{lb}{q}triggerCharacters{q}:[{q}.{q}]{rb}"
     caps = "{caps},{q}hoverProvider{q}:true,{q}definitionProvider{q}:true,{q}textDocumentSync{q}:1{rb}"
@@ -244,18 +243,14 @@ pub fn handle_goto_definition(state: &LspState, uri: string, line: i64, col: i64
 pub fn format_json_response(id: i64, result: string) string {
     const lb = r"{"
     const rb = r"}"
-    const q = r"""
-"
-"""
+    const q = json_dq_char()
     return "{lb}{q}jsonrpc{q}:{q}2.0{q},{q}id{q}:{id},{q}result{q}:{result}{rb}"
 }
 
 pub fn format_diagnostics(uri: string, diagnostics: &List<Diagnostic>) string {
     const lb = r"{"
     const rb = r"}"
-    const q = r"""
-"
-"""
+    const q = json_dq_char()
     var items = ""
     var i: i64 = 0
     for i < diagnostics.len() {
@@ -466,9 +461,7 @@ test "format_diagnostics includes severity" {
 test "parse_message_method extracts method" {
     const lb = r"{"
     const rb = r"}"
-    const q = r"""
-"
-"""
+    const q = json_dq_char()
     const raw = "{lb}{q}jsonrpc{q}:{q}2.0{q},{q}method{q}:{q}textDocument/completion{q},{q}id{q}:1{rb}"
     const method = parse_message_method(raw)
     assert_eq(method == "textDocument/completion", true)

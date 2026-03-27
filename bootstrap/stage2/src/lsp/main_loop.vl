@@ -16,6 +16,7 @@ fn io_write_all(fd: i32, buf: &u8, count: i64) i64
 fn io_read_stdin_line() string
 fn io_write_stdout(s: string) i64
 fn io_write_stderr(s: string) i64
+fn fmt_crlf2_str() string
 
 // -- JSON tier1 ------------------------------------------------------------
 
@@ -49,8 +50,6 @@ fn format_json_response(id: i64, result: string) string
 ///     \r\n
 /// io_read_stdin_line strips \n, so the line arrives as "Content-Length: 52\r".
 pub fn lsp_read_header() i64 {
-    // Read headers until we find Content-Length or hit EOF.
-    // Other headers (Content-Type, etc.) are skipped.
     var content_length: i64 = -1
     var done: i64 = 0
     for done == 0 {
@@ -59,18 +58,14 @@ pub fn lsp_read_header() i64 {
             return -1
         }
         const len = line.len()
-        // Blank separator line: just "\r" (len 1) or "" (len 0)
         if len <= 1 {
             done = 1
         } else {
-            // Check if line starts with "Content-Length:" (16 bytes)
-            // C=67 o=111 n=110 t=116 e=101 n=110 t=116 -=45
-            // L=76 e=101 n=110 g=103 t=116 h=104 :=58
+            // Check for "Content-Length:" header (C=67, L=76, :=58)
             if len >= 16 {
                 if line[0] == 67 {
                     if line[8] == 76 {
                         if line[14] == 58 {
-                            // Parse number after ": " (position 16+)
                             var i: i64 = 16
                             var num: i64 = 0
                             for i < len {
@@ -128,14 +123,8 @@ pub fn lsp_write_response(response: string) void {
     const len_str = json_format_number(body_len)
     io_write_stdout("Content-Length: ")
     io_write_stdout(len_str)
-    // \r\n\r\n as raw bytes (13=CR, 10=LF)
-    const crlf = __vela_page_alloc(8)
-    *(crlf) = 13
-    *(crlf + 1) = 10
-    *(crlf + 2) = 13
-    *(crlf + 3) = 10
-    *(crlf + 4) = 0
-    io_write_all(1, crlf, 4)
+    // CRLF constant from runtime (velac1 drops *(ptr) = val writes)
+    io_write_stdout(fmt_crlf2_str())
     io_write_stdout(response)
 }
 

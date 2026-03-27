@@ -461,6 +461,7 @@ fn __libc_read(fd: i32, buf: &u8, count: u64) i64
 fn __libc_write(fd: i32, buf: &u8, count: u64) i64
 fn __libc_strlen(s: &u8) u64
 fn __vela_page_alloc(size: u64) &u8
+fn byte_at(s: string, i: i64) i64
 
 /// Read exactly `count` bytes from file descriptor `fd` into `buf`.
 /// Returns number of bytes read, or -1 on error. May return less than
@@ -499,29 +500,37 @@ pub fn io_write_all(fd: i32, buf: &u8, count: i64) i64 {
 /// which becomes the string's backing memory (C-string ABI: the
 /// null-terminated buffer pointer IS the string). Returns "" on EOF
 /// with no data, or "" on allocation failure. Max line length: 4096 bytes.
+fn __vela_memcpy(dst: &u8, src: &u8, len: u64) void
+
 pub fn io_read_line(fd: i32) string {
     const buf = __vela_page_alloc(4096)
     if buf == 0 {
         return ""
     }
+    // Temp 1-byte buffer: read here first, check for \n, then copy to buf.
+    // velac1 drops *(ptr) reads AND writes, so we can't use *(buf+pos) at all.
+    // mmap pages are zero-filled, so buf[pos] = 0 by default (no write needed).
+    const tmp = __vela_page_alloc(8)
+    if tmp == 0 {
+        return ""
+    }
     var pos: i64 = 0
     for pos < 4095 {
-        const n = __libc_read(fd, buf + pos, 1)
+        const n = __libc_read(fd, tmp, 1)
         if n <= 0 {
             if pos == 0 {
                 return ""
             }
-            *(buf + pos) = 0
             return buf
         }
-        const ch = *(buf + pos)
-        if ch == 10 {
-            *(buf + pos) = 0
+        if byte_at(tmp, 0) == 10 {
+            // \n found — buf[pos] is already 0 from mmap zero-fill
             return buf
         }
+        // Copy non-\n byte to output buffer
+        __vela_memcpy(buf + pos, tmp, 1)
         pos = pos + 1
     }
-    *(buf + pos) = 0
     return buf
 }
 

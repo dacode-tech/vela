@@ -26,6 +26,18 @@ define ptr @fmt_rbrace_str() {
   ret ptr @.rbrace_str
 }
 
+; CRLF pair (\r\n) and double CRLF for LSP framing
+@.crlf_str = private constant [3 x i8] c"\0D\0A\00"
+@.crlf2_str = private constant [5 x i8] c"\0D\0A\0D\0A\00"
+
+define ptr @fmt_crlf_str() {
+  ret ptr @.crlf_str
+}
+
+define ptr @fmt_crlf2_str() {
+  ret ptr @.crlf2_str
+}
+
 ; Create a file with O_WRONLY|O_CREAT|O_TRUNC and mode 0644.
 ; Proper i32 argument passing to open() avoids i64 ABI mode corruption.
 declare i32 @open(ptr, i32, ...)

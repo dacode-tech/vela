@@ -259,6 +259,7 @@ llc_object(
     "debug_shims.ll",
     "debug_stubs.ll",
     "inline_test_stubs.ll",
+    "fmt_helpers.ll",
 ]]
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
@@ -293,6 +294,7 @@ filegroup(
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
+        ":s2rt_fmt_helpers",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -308,6 +310,7 @@ filegroup(
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
+        ":s2rt_fmt_helpers",
         ":s2rt_inline_test_stubs",
         ":s2rt_test_entry",
         ":s2rt_test_assert",

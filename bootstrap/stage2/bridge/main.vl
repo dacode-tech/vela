@@ -30,11 +30,16 @@ fn __vela_raw_cstr(ptr: u64) string
 fn abi_set_typed(val: u64) void
 fn get_default_triple() u64
 
+// LSP server (from lsp/main_loop.vl)
+fn run_lsp() void
+fn str_eq(a: string, b: string) i64
+
 fn main() void {
     const argc = __vela_get_argc()
     if argc < 2 {
         eprintln("velac2: error: no input file specified")
         eprintln("Usage: velac2 <input.vl>")
+        eprintln("       velac2 lsp")
         __libc_exit(1)
     }
 
@@ -42,6 +47,12 @@ fn main() void {
     const path_cstr = __vela_get_arg_cstr(1)
     const path_len = __libc_strlen(path_cstr)
     const path = string{ ptr: path_cstr, len: path_len }
+
+    // Check for subcommands before treating as filename
+    if str_eq(path, "lsp") == 1 {
+        run_lsp()
+        return
+    }
 
     // Open file
     const fd = __libc_open(path_cstr, 0, 0)
