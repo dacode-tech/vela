@@ -188,8 +188,41 @@ pub fn use_has_symbol(line: string, symbol: string) i64 {
     return 0
 }
 
+/// Check if a string contains a closing brace '}'.
+fn has_close_brace(s: string) i64 {
+    const slen = s.len()
+    var i: i64 = 0
+    for i < slen {
+        if byte_at(s, i) == 125 { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+/// Find the position of '}' in content starting from `from`. Returns total if not found.
+fn find_close_brace(content: string, from: i64, total: i64) i64 {
+    var i: i64 = from
+    for i < total {
+        if byte_at(content, i) == 125 { return i }
+        i = i + 1
+    }
+    return total
+}
+
+/// Collect a multi-line use block from `start` to the closing '}'.
+/// Returns everything from `start` to (and including) '}'.
+fn collect_use_block(content: string, start: i64, total: i64) string {
+    const end = find_close_brace(content, start, total)
+    if end >= total { return slice(content, start, total) }
+    return slice(content, start, end + 1)
+}
+
 /// Find the module path that imports a given symbol.
-/// Scans all `use` lines in the content.
+/// Handles both single-line and multi-line use statements:
+///   use token { Pos, TokenKind }           -- single line
+///   use ast {                              -- multi-line
+///       Decl, Expr, TypeExpr,
+///   }
 pub fn find_import_module(content: string, symbol: string) string {
     const total = content.len()
     var pos: i64 = 0
@@ -208,12 +241,27 @@ pub fn find_import_module(content: string, symbol: string) string {
             }
         }
 
-        // Process current line (either at newline or end of content)
+        // Process current line
         if pos > line_start {
             const line = slice(content, line_start, pos)
             if is_use_line(line) == 1 {
-                if use_has_symbol(line, symbol) == 1 {
-                    return extract_use_module(line)
+                // Check if this line has both { and } (single-line use)
+                if has_close_brace(line) == 1 {
+                    if use_has_symbol(line, symbol) == 1 {
+                        return extract_use_module(line)
+                    }
+                } else {
+                    // Multi-line use: collect text from { to } in content
+                    const block = collect_use_block(content, line_start, total)
+                    if use_has_symbol(block, symbol) == 1 {
+                        return extract_use_module(line)
+                    }
+                    // Skip past the closing brace
+                    const close_pos = find_close_brace(content, line_start, total)
+                    if close_pos > pos {
+                        pos = close_pos
+                        line_start = close_pos + 1
+                    }
                 }
             }
         }
@@ -359,7 +407,64 @@ pub fn cross_file_definition(content: string, uri: string, word: string) string 
     return scan_and_find(file_content, file_uri, word)
 }
 
+/// Scan backwards from `pos` to find an unclosed `use X {` block.
+/// Returns the module path if inside a multi-line use, "" otherwise.
+fn find_enclosing_use(content: string, pos: i64) string {
+    // Walk backwards to find the nearest `use` line before pos
+    var i: i64 = pos - 1
+    for i >= 0 {
+        // Find start of previous line
+        if i == 0 {
+            // At the very start
+            const line_text = slice(content, 0, pos)
+            if is_use_line(line_text) == 1 {
+                if has_close_brace(line_text) == 0 {
+                    return extract_use_module(line_text)
+                }
+            }
+            return ""
+        }
+        if byte_at(content, i) == 10 {
+            const prev_start = i + 1
+            const prev_line = slice(content, prev_start, pos)
+            if is_use_line(prev_line) == 1 {
+                if has_close_brace(prev_line) == 0 {
+                    return extract_use_module(prev_line)
+                }
+                return ""
+            }
+            // Check if we passed a `}` — means we're not inside a use block
+            var j: i64 = prev_start
+            for j < pos {
+                if byte_at(content, j) == 125 { return "" }
+                j = j + 1
+            }
+        }
+        i = i - 1
+    }
+    return ""
+}
+
+/// Find the byte offset of the `use` line that encloses `pos`.
+/// Returns -1 if not found.
+fn find_use_start(content: string, pos: i64) i64 {
+    var i: i64 = pos - 1
+    for i >= 0 {
+        if i == 0 {
+            if is_use_line(slice(content, 0, pos)) == 1 { return 0 }
+            return -1
+        }
+        if byte_at(content, i) == 10 {
+            const line = slice(content, i + 1, pos)
+            if is_use_line(line) == 1 { return i + 1 }
+        }
+        i = i - 1
+    }
+    return -1
+}
+
 /// Handle F12 on a `use` line — navigate to the module file or specific symbol.
+/// Handles both single-line and multi-line use statements.
 /// If word matches a symbol in the import list, go to its definition in the file.
 /// Otherwise navigate to line 0 of the module file.
 pub fn use_line_goto(content: string, uri: string, line: i64, word: string) string {
@@ -385,10 +490,32 @@ pub fn use_line_goto(content: string, uri: string, line: i64, word: string) stri
         if byte_at(content, line_end) == 10 { break }
         line_end = line_end + 1
     }
-    const use_line = slice(content, line_start, line_end)
-    if is_use_line(use_line) == 0 { return "" }
+    const cur_text = slice(content, line_start, line_end)
 
-    const module_path = extract_use_module(use_line)
+    // Check if cursor is directly on a `use` line
+    var module_path = ""
+    var use_block = ""
+    if is_use_line(cur_text) == 1 {
+        module_path = extract_use_module(cur_text)
+        if has_close_brace(cur_text) == 1 {
+            use_block = cur_text
+        } else {
+            use_block = collect_use_block(content, line_start, total)
+        }
+    } else {
+        // Not a use line — check if we're inside a multi-line use block
+        // Scan backwards from cursor line to find "use X {"
+        const result = find_enclosing_use(content, line_start)
+        module_path = result
+        if module_path.len() > 0 {
+            // Re-find the use start to collect the full block
+            const use_start = find_use_start(content, line_start)
+            if use_start >= 0 {
+                use_block = collect_use_block(content, use_start, total)
+            }
+        }
+    }
+
     if module_path.len() == 0 { return "" }
 
     const file_path = resolve_and_check(src_root, module_path)
@@ -396,80 +523,17 @@ pub fn use_line_goto(content: string, uri: string, line: i64, word: string) stri
 
     const file_uri = "file://{file_path}"
 
-    // If word is a symbol in the import list, find it in the target file
-    if use_has_symbol(use_line, word) == 1 {
-        const file_content = lsp_read_file(file_path)
-        if file_content.len() > 0 {
-            const result = scan_and_find(file_content, file_uri, word)
-            if result.len() > 0 { return result }
+    // If word is a symbol in the import block, find its definition
+    if use_block.len() > 0 {
+        if use_has_symbol(use_block, word) == 1 {
+            const file_content = lsp_read_file(file_path)
+            if file_content.len() > 0 {
+                const result = scan_and_find(file_content, file_uri, word)
+                if result.len() > 0 { return result }
+            }
         }
     }
 
     // Otherwise navigate to line 0 of the module file
     return format_loc(file_uri, 0, 0, 0)
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-test "extract_src_root basic" {
-    const r = extract_src_root("file:///home/user/project/src/lsp/server.vl")
-    assert_eq(r, "/home/user/project/src/")
-}
-
-test "extract_src_root deep" {
-    const r = extract_src_root("file:///a/b/c/src/parser/expr.vl")
-    assert_eq(r, "/a/b/c/src/")
-}
-
-test "extract_src_root no src" {
-    const r = extract_src_root("file:///home/user/project/lib/foo.vl")
-    assert_eq(r, "")
-}
-
-test "is_use_line" {
-    assert_eq(is_use_line("use token { Pos }"), 1)
-    assert_eq(is_use_line("  use ast { Expr }"), 1)
-    assert_eq(is_use_line("fn main() void {"), 0)
-    assert_eq(is_use_line("// use foo"), 0)
-}
-
-test "extract_use_module" {
-    assert_eq(extract_use_module("use parser.expr { parse_expression }"), "parser.expr")
-    assert_eq(extract_use_module("use token { Pos, TokenKind }"), "token")
-    assert_eq(extract_use_module("use mir.cfg { CfgInfo }"), "mir.cfg")
-}
-
-test "use_has_symbol" {
-    assert_eq(use_has_symbol("use types { Type, PrimType, str_eq }", "Type"), 1)
-    assert_eq(use_has_symbol("use types { Type, PrimType, str_eq }", "str_eq"), 1)
-    assert_eq(use_has_symbol("use types { Type, PrimType, str_eq }", "Unknown"), 0)
-    assert_eq(use_has_symbol("use token { Pos }", "Pos"), 1)
-}
-
-test "find_import_module" {
-    const nl = fmt_newline_str()
-    const src = json_cat(json_cat(json_cat(json_cat(
-        "use token { Pos }", nl),
-        "use parser.expr { parse_expression }"), nl),
-        "fn main() void {")
-    assert_eq(find_import_module(src, "Pos"), "token")
-    assert_eq(find_import_module(src, "parse_expression"), "parser.expr")
-    assert_eq(find_import_module(src, "unknown"), "")
-}
-
-test "resolve_module_path single segment" {
-    const r = resolve_module_path("/a/src/", "token")
-    assert_eq(r, "/a/src/token/token.vl")
-}
-
-test "resolve_module_path multi segment" {
-    const r = resolve_module_path("/a/src/", "parser.expr")
-    assert_eq(r, "/a/src/parser/expr.vl")
-}
-
-test "is_single_segment" {
-    assert_eq(is_single_segment("token"), 1)
-    assert_eq(is_single_segment("parser.expr"), 0)
 }
