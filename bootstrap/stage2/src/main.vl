@@ -13,7 +13,7 @@ use hir { HirDecl, FnHirDecl, StructHirDecl, EnumHirDecl, ImplHirDecl, TraitHirD
 use builder { MirBuilder, mir_build, mir_build_and_cfg, mir_result_fn_name, mir_result_blocks, mir_result_locals, mir_result_stmts }
 use cfg { cfg_result_blocks, cfg_result_loops, cfg_result_reachable }
 use passes {
-    mir_run_passes,
+    mir_run_passes, mir_set_verbose,
     pass_borrow_errors, pass_lifetime_errors, pass_escape_promotable,
 }
 
@@ -109,8 +109,8 @@ fn parse_cli(argc: i32) CliOptions {
         dump_hir: false,
         dump_mir: false,
         typed_abi: true,
-        enable_hir: false,
-        enable_mir: false,
+        enable_hir: true,
+        enable_mir: true,
         no_mir: false,
     }
 
@@ -188,6 +188,7 @@ fn parse_cli(argc: i32) CliOptions {
         }
         if arg == "--no-hir" {
             opts.enable_hir = false
+            opts.enable_mir = false
             i = i + 1
             continue
         }
@@ -272,9 +273,9 @@ fn print_usage() void {
     eprintln("  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)")
     eprintln("  --no-typed-abi   Disable typed ABI (use i64 ABI fallback)")
     eprintln("  --check          Type-check only (no codegen)")
-    eprintln("  --hir            Enable HIR validation pass before codegen")
-    eprintln("  --no-hir         Disable HIR validation")
-    eprintln("  --mir            Enable MIR analysis pass (implies --hir)")
+    eprintln("  --hir            Enable HIR validation (default: on)")
+    eprintln("  --no-hir         Disable HIR validation (implies --no-mir)")
+    eprintln("  --mir            Enable MIR analysis (default: on, implies --hir)")
     eprintln("  --no-mir         Disable MIR analysis")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
@@ -439,12 +440,27 @@ fn main() void {
     const source = read_file(opts.input_cstr, path)
 
     // Phase 1: Parse — compute total phases for progress display
+    // Early-return paths (--emit hir/mir, --check) override this below
     var parse_total: i64 = 2
-    if opts.enable_hir {
-        parse_total = 3
-    }
-    if opts.enable_mir {
-        parse_total = 4
+    if opts.emit_mode == "hir" or opts.emit_mode == "mir" {
+        // --emit paths have their own phase counts
+        if opts.emit_mode == "hir" {
+            parse_total = 2
+        }
+        if opts.emit_mode == "mir" {
+            parse_total = 4
+        }
+    } else {
+        if opts.check_only {
+            parse_total = 2
+        } else {
+            if opts.enable_hir {
+                parse_total = 3
+            }
+            if opts.enable_mir {
+                parse_total = 4
+            }
+        }
     }
     eprint("vela: [1/")
     eprint(__vela_i64_to_string(parse_total))
@@ -677,10 +693,8 @@ fn main() void {
         total_phases = 4
     }
 
-    // Phase 2: HIR validation pass (opt-in via --hir or --mir)
-    // Currently off by default because the HIR lowerer (compiled by velac1
-    // with i64 ABI) crashes on complex source files due to P-LIVE ABI bugs.
-    // Will become default when typed ABI is the production default.
+    // Phase 2: HIR validation pass (default on since T.8; disable with --no-hir)
+    // Runs type-directed lowering and catches structural errors before codegen.
     if run_hir == 1 {
         eprint("vela: [2/")
         eprint(__vela_i64_to_string(total_phases))
@@ -701,9 +715,12 @@ fn main() void {
         }
         eprintln("vela: HIR validation passed")
 
-        // Phase 3: MIR analysis pass (opt-in via --mir, requires --hir)
-        // Builds MIR for each function, runs CFG + borrow + escape analysis.
+        // Phase 3: MIR analysis pass (default on since T.8; disable with --no-mir)
+        // Builds MIR for each function, runs CFG + borrow + escape + lifetime analysis.
         if opts.enable_mir {
+            if opts.dump_mir {
+                mir_set_verbose(true)
+            }
             eprint("vela: [3/")
             eprint(__vela_i64_to_string(total_phases))
             eprintln("] analyzing MIR...")

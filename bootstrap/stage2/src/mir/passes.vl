@@ -42,6 +42,13 @@ var _pass_dce_blocks_removed: i64 = 0
 var _pass_dce_stmts_removed: i64 = 0
 var _pass_liveness_iters: i64 = 0
 var _pass_ran: bool = false
+var _verbose: bool = false
+
+/// Enable per-local diagnostic output (borrow conflicts, escapes, lifetime).
+/// Call before mir_build_and_cfg(). Without this, only summary counts are computed.
+pub fn mir_set_verbose(v: bool) void {
+    _verbose = v
+}
 
 // ============================================================
 // Main entry points
@@ -200,8 +207,8 @@ pub fn mir_run_passes_with_data(
     }
     // Pack: (borrow_mut << 32) | borrow_total
     _pass_lifetime_errors = (total_mut_borrows << 32) | (total_borrows & 4294967295)
-    // Emit per-conflict diagnostics
-    if borrow_conflicts > 0 {
+    // Emit per-conflict diagnostics (only in verbose mode)
+    if borrow_conflicts > 0 and _verbose {
         for lid in 0..num_locals {
             if lid >= 64 { break }
             const one: u64 = 1
@@ -247,8 +254,8 @@ pub fn mir_run_passes_with_data(
     const promotable = num_locals - escape_count
     // Pack: (escape_total << 32) | promotable
     _pass_escape_promotable = (escape_count << 32) | (promotable & 4294967295)
-    // Emit per-local escape diagnostics
-    if escape_count > 0 {
+    // Emit per-local escape diagnostics (only in verbose mode)
+    if escape_count > 0 and _verbose {
         for lid in 0..num_locals {
             if lid >= 64 { break }
             const one: u64 = 1
@@ -299,15 +306,17 @@ pub fn mir_run_passes_with_data(
                     const lbit = one << lid
                     if (arena_mask & lbit) != 0 {
                         lifetime_violations = lifetime_violations + 1
-                        eprint("  lifetime: `")
-                        if lid < local_names.len() {
-                            eprint(local_names[lid])
-                        } else {
-                            eprint("?")
+                        if _verbose {
+                            eprint("  lifetime: `")
+                            if lid < local_names.len() {
+                                eprint(local_names[lid])
+                            } else {
+                                eprint("?")
+                            }
+                            eprint("` may outlive scope in fn `")
+                            eprint(fn_name)
+                            eprintln("`")
                         }
-                        eprint("` may outlive scope in fn `")
-                        eprint(fn_name)
-                        eprintln("`")
                     }
                 }
             }
