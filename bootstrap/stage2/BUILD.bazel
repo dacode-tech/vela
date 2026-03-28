@@ -479,6 +479,5 @@ genrule(
     outs = ["vela_bin"],
     cmd = "cp $< $@",
     executable = True,
-    tags = ["manual"],
     visibility = ["//visibility:public"],
 )

@@ -100,7 +100,7 @@ pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
 pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     const test_count = ctx.test_names.len()
     if test_count == 0 {
-        eprintln("velac2: no test blocks found")
+        eprintln("vela: no test blocks found")
         return
     }
 

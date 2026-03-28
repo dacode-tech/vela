@@ -53,10 +53,10 @@ check_err() {{
     fi
 }}
 
-echo "=== velac2 CLI tests ==="
+echo "=== vela CLI tests ==="
 
 # --version
-check_ok "--version" "velac2" $VELAC2 --version
+check_ok "--version" "vela" $VELAC2 --version
 
 # --help
 check_ok "--help" "Usage:" $VELAC2 --help

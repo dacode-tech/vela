@@ -9,7 +9,7 @@ declare i32 @LLVMGetTargetFromTriple(ptr, ptr, ptr)
 declare void @LLVMDisposeMessage(ptr)
 declare i64 @write(i32, ptr, i64)
 
-@.err_no_target = private unnamed_addr constant [50 x i8] c"velac2: error: LLVM cannot resolve target triple\0A\00"
+@.err_no_target = private unnamed_addr constant [48 x i8] c"vela: error: LLVM cannot resolve target triple\0A\00"
 
 ; vela_resolve_target_from_triple(triple_cstr) -> LLVMTargetRef (or 0 on failure)
 ;
@@ -32,7 +32,7 @@ entry:
 
 fail:
     ; Write error to stderr (fd=2), not stdout
-    call i64 @write(i32 2, ptr @.err_no_target, i64 49)
+    call i64 @write(i32 2, ptr @.err_no_target, i64 47)
     %err_msg = load ptr, ptr %err_out, align 8
     %has_err = icmp ne ptr %err_msg, null
     br i1 %has_err, label %dispose_err, label %ret_fail

@@ -107,7 +107,7 @@ fn mod_cstr_path(s: string) u64 {
 }
 
 fn print_mod_help() void {
-    println("Usage: velac2 mod <command> [options]")
+    println("Usage: vela mod <command> [options]")
     const nl = fmt_newline_str()
     println("Commands:")
     println("  init [name]     Create a new vela.mod manifest")
@@ -116,8 +116,8 @@ fn print_mod_help() void {
     println("  vendor          Vendor dependencies locally (not yet implemented)")
     println("")
     println("Examples:")
-    println("  velac2 mod init myproject")
-    println("  velac2 mod add @vela/http@0.9.0")
+    println("  vela mod init myproject")
+    println("  vela mod add @vela/http@0.9.0")
 }
 
 pub fn run_mod(argc: i32) void {
@@ -137,11 +137,11 @@ pub fn run_mod(argc: i32) void {
         return
     }
     if subcmd == "tidy" {
-        eprintln("velac2 mod tidy: not yet implemented (requires import analysis)")
+        eprintln("vela mod tidy: not yet implemented (requires import analysis)")
         __libc_exit(1)
     }
     if subcmd == "vendor" {
-        eprintln("velac2 mod vendor: not yet implemented (requires network support)")
+        eprintln("vela mod vendor: not yet implemented (requires network support)")
         __libc_exit(1)
     }
     if subcmd == "--help" or subcmd == "-h" {
@@ -149,7 +149,7 @@ pub fn run_mod(argc: i32) void {
         return
     }
 
-    eprint("velac2 mod: unknown command: ")
+    eprint("vela mod: unknown command: ")
     eprintln(subcmd)
     print_mod_help()
     __libc_exit(1)
@@ -168,11 +168,11 @@ fn run_mod_init(argc: i32) void {
     // Atomic create — fails if file already exists (O_CREAT|O_EXCL)
     const rc = mod_write_new_file(path_cstr, content)
     if rc == -1 {
-        eprintln("velac2 mod init: vela.mod already exists")
+        eprintln("vela mod init: vela.mod already exists")
         __libc_exit(1)
     }
     if rc == -2 {
-        eprintln("velac2 mod init: error: could not write vela.mod")
+        eprintln("vela mod init: error: could not write vela.mod")
         __libc_exit(1)
     }
     eprint("created vela.mod for ")
@@ -181,8 +181,8 @@ fn run_mod_init(argc: i32) void {
 
 fn run_mod_add(argc: i32) void {
     if argc < 4 {
-        eprintln("velac2 mod add: missing dependency argument")
-        eprintln("Usage: velac2 mod add @ns/pkg@version")
+        eprintln("vela mod add: missing dependency argument")
+        eprintln("Usage: vela mod add @ns/pkg@version")
         __libc_exit(1)
     }
 
@@ -203,7 +203,7 @@ fn run_mod_add(argc: i32) void {
     }
 
     if dep_name == "" {
-        eprintln("velac2 mod add: invalid dependency name")
+        eprintln("vela mod add: invalid dependency name")
         __libc_exit(1)
     }
 
@@ -212,20 +212,20 @@ fn run_mod_add(argc: i32) void {
     const path_cstr = mod_cstr_path(path_str)
     const existing = mod_read_file(path_cstr)
     if existing == "" {
-        eprintln("velac2 mod add: no vela.mod found (run 'velac2 mod init' first)")
+        eprintln("vela mod add: no vela.mod found (run 'vela mod init' first)")
         __libc_exit(1)
     }
 
     // Check for duplicate
     if mod_has_dep(existing, dep_name) {
-        eprint("velac2 mod add: dependency already exists: ")
+        eprint("vela mod add: dependency already exists: ")
         eprintln(dep_name)
         __libc_exit(1)
     }
 
     const updated = mod_add(existing, dep_name, dep_version)
     if not mod_write_file(path_cstr, updated) {
-        eprintln("velac2 mod add: error: could not write vela.mod")
+        eprintln("vela mod add: error: could not write vela.mod")
         __libc_exit(1)
     }
     eprint("added ")

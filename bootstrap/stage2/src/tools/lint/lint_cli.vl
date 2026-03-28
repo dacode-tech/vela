@@ -62,7 +62,7 @@ fn lint_read_file(path_cstr: u64) string {
 }
 
 fn print_lint_help() void {
-    println("Usage: velac2 lint [options] <file.vl>")
+    println("Usage: vela lint [options] <file.vl>")
     println("")
     println("Options:")
     println("  --profile <name>  Lint profile: default, strict, safety, minimal")
@@ -117,13 +117,13 @@ pub fn run_lint(argc: i32) void {
         if arg == "--profile" {
             i = i + 1
             if i >= argc {
-                eprintln("velac2 lint: --profile requires a value")
+                eprintln("vela lint: --profile requires a value")
                 __libc_exit(1)
             }
             const pname = lint_make_arg(i)
             profile = parse_profile(pname)
             if profile < 0 {
-                eprint("velac2 lint: unknown profile: ")
+                eprint("vela lint: unknown profile: ")
                 eprintln(pname)
                 __libc_exit(1)
             }
@@ -133,13 +133,13 @@ pub fn run_lint(argc: i32) void {
         if arg == "--format" {
             i = i + 1
             if i >= argc {
-                eprintln("velac2 lint: --format requires a value")
+                eprintln("vela lint: --format requires a value")
                 __libc_exit(1)
             }
             const fname = lint_make_arg(i)
             format = parse_format(fname)
             if format < 0 {
-                eprint("velac2 lint: unknown format: ")
+                eprint("vela lint: unknown format: ")
                 eprintln(fname)
                 __libc_exit(1)
             }
@@ -150,22 +150,22 @@ pub fn run_lint(argc: i32) void {
             file_cstr = __vela_get_arg_cstr(i)
             file_path = arg
         } else {
-            eprintln("velac2 lint: error: multiple input files not yet supported")
+            eprintln("vela lint: error: multiple input files not yet supported")
             __libc_exit(1)
         }
         i = i + 1
     }
 
     if file_path == "" {
-        eprintln("velac2 lint: error: no input file specified")
-        eprintln("Usage: velac2 lint [options] <file.vl>")
+        eprintln("vela lint: error: no input file specified")
+        eprintln("Usage: vela lint [options] <file.vl>")
         __libc_exit(1)
     }
 
     // Try to open file first to check it exists and is readable
     const check_fd = __libc_open(file_cstr, 0, 0)
     if check_fd < 0 {
-        eprint("velac2 lint: error: could not read ")
+        eprint("vela lint: error: could not read ")
         eprintln(file_path)
         __libc_exit(1)
     }
@@ -173,7 +173,7 @@ pub fn run_lint(argc: i32) void {
     const check_size = __libc_lseek(check_fd, 0, 2)
     if check_size < 0 {
         __libc_close(check_fd)
-        eprint("velac2 lint: error: not a regular file: ")
+        eprint("vela lint: error: not a regular file: ")
         eprintln(file_path)
         __libc_exit(1)
     }
@@ -184,7 +184,7 @@ pub fn run_lint(argc: i32) void {
         const probe_read = __libc_read(check_fd, probe_buf, 1)
         if probe_read < 0 {
             __libc_close(check_fd)
-            eprint("velac2 lint: error: could not read ")
+            eprint("vela lint: error: could not read ")
             eprintln(file_path)
             __libc_exit(1)
         }

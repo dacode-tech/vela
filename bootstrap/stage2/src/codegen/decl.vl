@@ -119,7 +119,7 @@ fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
     if first == "std" and path_len >= 2 {
         const module_name: string = path[1]
         if not stdlib_is_known_module(module_name) {
-            eprint("velac2: warning: unknown stdlib module '")
+            eprint("vela: warning: unknown stdlib module '")
             eprint(module_name)
             eprintln("' in use statement")
         } else {

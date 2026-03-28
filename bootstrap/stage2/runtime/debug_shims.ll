@@ -68,7 +68,7 @@ declare i64 @strlen(ptr)
 @.current_module = global ptr null
 
 ; Producer string constant
-@.producer = private unnamed_addr constant [7 x i8] c"velac2\00"
+@.producer = private unnamed_addr constant [5 x i8] c"vela\00"
 
 ; ============================================================
 ; Shim implementations
@@ -120,7 +120,7 @@ entry:
 }
 
 ; vela_di_create_compile_unit(builder, file) → DICompileUnit
-; Hardcodes: lang=C, producer="velac2", optimized=false, emission=Full
+; Hardcodes: lang=C, producer="vela", optimized=false, emission=Full
 ; 2 args
 define i64 @vela_di_create_compile_unit(i64 %builder, i64 %file) {
 entry:
@@ -130,7 +130,7 @@ entry:
         ptr %b,
         i32 1,                    ; LLVMDWARFSourceLanguageC
         ptr %f,
-        ptr @.producer, i64 6,    ; producer = "velac2"
+        ptr @.producer, i64 4,    ; producer = "vela"
         i32 0,                    ; isOptimized = false
         ptr null, i64 0,          ; flags = ""
         i32 0,                    ; runtimeVer = 0

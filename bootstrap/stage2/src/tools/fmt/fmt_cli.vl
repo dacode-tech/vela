@@ -28,7 +28,7 @@ fn fmt_make_arg_string(i: i32) string {
 fn fmt_read_file(path_cstr: u64, path: string) string {
     const fd = __libc_open(path_cstr, 0, 0)
     if fd < 0 {
-        eprintln("velac2: error: could not open file")
+        eprintln("vela: error: could not open file")
         __libc_exit(1)
     }
     const size = __libc_lseek(fd, 0, 2)
@@ -39,14 +39,14 @@ fn fmt_read_file(path_cstr: u64, path: string) string {
     }
     const buf = __vela_page_alloc(size + 1)
     if buf == 0 {
-        eprintln("velac2: error: out of memory")
+        eprintln("vela: error: out of memory")
         __libc_close(fd)
         __libc_exit(1)
     }
     const bytes_read = __libc_read(fd, buf, size)
     __libc_close(fd)
     if bytes_read < 0 {
-        eprintln("velac2: error: failed to read file")
+        eprintln("vela: error: failed to read file")
         __libc_exit(1)
     }
     *(buf + bytes_read) = 0
@@ -86,7 +86,7 @@ pub fn run_fmt(argc: i32) void {
             continue
         }
         if arg == "--help" or arg == "-h" {
-            println("Usage: velac2 fmt [options] <file.vl>")
+            println("Usage: vela fmt [options] <file.vl>")
             println("")
             println("Options:")
             println("  -check    Check formatting without modifying (exit 1 if changes needed)")
@@ -97,15 +97,15 @@ pub fn run_fmt(argc: i32) void {
             file_cstr = __vela_get_arg_cstr(i)
             file_path = arg
         } else {
-            eprintln("velac2 fmt: error: multiple input files not yet supported")
+            eprintln("vela fmt: error: multiple input files not yet supported")
             __libc_exit(1)
         }
         i = i + 1
     }
 
     if file_path == "" {
-        eprintln("velac2 fmt: error: no input file specified")
-        eprintln("Usage: velac2 fmt [options] <file.vl>")
+        eprintln("vela fmt: error: no input file specified")
+        eprintln("Usage: vela fmt [options] <file.vl>")
         __libc_exit(1)
     }
 
@@ -114,7 +114,7 @@ pub fn run_fmt(argc: i32) void {
 
     if check_mode {
         if fmt_changed(source, formatted) {
-            eprint("velac2 fmt: ")
+            eprint("vela fmt: ")
             eprint(file_path)
             eprintln(" needs formatting")
             __libc_exit(1)
@@ -125,7 +125,7 @@ pub fn run_fmt(argc: i32) void {
     // Write formatted output back to file
     if fmt_changed(source, formatted) {
         if not fmt_write_file(file_cstr, formatted) {
-            eprint("velac2 fmt: error: could not write ")
+            eprint("vela fmt: error: could not write ")
             eprintln(file_path)
             __libc_exit(1)
         }

@@ -1,4 +1,4 @@
-// main.vl — CLI driver for velac2
+// main.vl — CLI driver for vela
 // Reads .vl files, parses, and emits LLVM IR to stdout or file.
 // Supports --target, -o, --emit, --version flags.
 
@@ -129,7 +129,7 @@ fn parse_cli(argc: i32) CliOptions {
         if arg == "-o" {
             i = i + 1
             if i >= argc {
-                eprintln("velac2: error: -o requires an argument")
+                eprintln("vela: error: -o requires an argument")
                 __libc_exit(1)
             }
             opts.output_path = make_arg_string(i)
@@ -139,7 +139,7 @@ fn parse_cli(argc: i32) CliOptions {
         if arg == "--target" {
             i = i + 1
             if i >= argc {
-                eprintln("velac2: error: --target requires an argument")
+                eprintln("vela: error: --target requires an argument")
                 __libc_exit(1)
             }
             opts.target_triple = make_arg_string(i)
@@ -149,7 +149,7 @@ fn parse_cli(argc: i32) CliOptions {
         if arg == "--emit" {
             i = i + 1
             if i >= argc {
-                eprintln("velac2: error: --emit requires an argument")
+                eprintln("vela: error: --emit requires an argument")
                 __libc_exit(1)
             }
             opts.emit_mode = make_arg_string(i)
@@ -210,7 +210,7 @@ fn parse_cli(argc: i32) CliOptions {
         if arg == "--test-filter" {
             i = i + 1
             if i >= argc {
-                eprintln("velac2: error: --test-filter requires an argument")
+                eprintln("vela: error: --test-filter requires an argument")
                 __libc_exit(1)
             }
             opts.test_filter = make_arg_string(i)
@@ -218,7 +218,7 @@ fn parse_cli(argc: i32) CliOptions {
             continue
         }
         if starts_with(arg, "-") {
-            eprintln("velac2: error: unknown flag")
+            eprintln("vela: error: unknown flag")
             __libc_exit(1)
         }
         // Positional argument: input file
@@ -226,7 +226,7 @@ fn parse_cli(argc: i32) CliOptions {
             opts.input_path = arg
             opts.input_cstr = __vela_get_arg_cstr(i)
         } else {
-            eprintln("velac2: error: multiple input files not yet supported")
+            eprintln("vela: error: multiple input files not yet supported")
             __libc_exit(1)
         }
         i = i + 1
@@ -250,11 +250,11 @@ fn default_target_triple() string {
 }
 
 fn print_usage() void {
-    eprintln("Usage: velac2 [options] <input.vl>")
-    eprintln("       velac2 fmt [options] <file.vl>")
-    eprintln("       velac2 lint [options] <file.vl>")
-    eprintln("       velac2 mod <command> [options]")
-    eprintln("       velac2 lsp")
+    eprintln("Usage: vela [options] <input.vl>")
+    eprintln("       vela fmt [options] <file.vl>")
+    eprintln("       vela lint [options] <file.vl>")
+    eprintln("       vela mod <command> [options]")
+    eprintln("       vela lsp")
     eprintln("")
     eprintln("Commands:")
     eprintln("  fmt              Format source file (canonical style)")
@@ -287,7 +287,7 @@ fn print_usage() void {
 fn read_file(path_cstr: u64, path: string) string {
     const fd = __libc_open(path_cstr, 0, 0)
     if fd < 0 {
-        eprintln("velac2: error: could not open file")
+        eprintln("vela: error: could not open file")
         __libc_exit(1)
     }
 
@@ -295,14 +295,14 @@ fn read_file(path_cstr: u64, path: string) string {
     __libc_lseek(fd, 0, 0)
 
     if size <= 0 {
-        eprintln("velac2: error: empty or unreadable file")
+        eprintln("vela: error: empty or unreadable file")
         __libc_close(fd)
         __libc_exit(1)
     }
 
     const buf = __vela_page_alloc(size + 1)
     if buf == 0 {
-        eprintln("velac2: error: out of memory")
+        eprintln("vela: error: out of memory")
         __libc_close(fd)
         __libc_exit(1)
     }
@@ -311,7 +311,7 @@ fn read_file(path_cstr: u64, path: string) string {
     __libc_close(fd)
 
     if bytes_read < 0 {
-        eprintln("velac2: error: failed to read file")
+        eprintln("vela: error: failed to read file")
         __libc_exit(1)
     }
 
@@ -393,7 +393,7 @@ fn main() void {
     const opts = parse_cli(argc)
 
     if opts.show_version {
-        println("velac2 0.10.0 (stage2-s223)")
+        println("vela 0.11.0 (stage2-t7)")
         return
     }
     if opts.show_help {
@@ -402,7 +402,7 @@ fn main() void {
     }
 
     if opts.input_path == "" {
-        eprintln("velac2: error: no input file specified")
+        eprintln("vela: error: no input file specified")
         print_usage()
         __libc_exit(1)
     }
@@ -410,7 +410,7 @@ fn main() void {
     // Validate --test-filter requires --test
     if opts.test_filter != "" {
         if not opts.test_mode {
-            eprintln("velac2: error: --test-filter requires --test")
+            eprintln("vela: error: --test-filter requires --test")
             __libc_exit(1)
         }
     }
@@ -427,7 +427,7 @@ fn main() void {
             if opts.emit_mode != "asm" {
                 if opts.emit_mode != "hir" {
                     if opts.emit_mode != "mir" {
-                        eprintln("velac2: error: unsupported emit mode (supported: llvm-ir, obj, asm, hir, mir)")
+                        eprintln("vela: error: unsupported emit mode (supported: llvm-ir, obj, asm, hir, mir)")
                         __libc_exit(1)
                     }
                 }
@@ -446,7 +446,7 @@ fn main() void {
     if opts.enable_mir {
         parse_total = 4
     }
-    eprint("velac2: [1/")
+    eprint("vela: [1/")
     eprint(__vela_i64_to_string(parse_total))
     eprintln("] parsing...")
     var parser = Parser.new(source, path)
@@ -454,18 +454,18 @@ fn main() void {
     parser.parse_file(path, &mut decls)
 
     if parser.error_count() > 0 {
-        eprintln("velac2: parse failed")
+        eprintln("vela: parse failed")
         __libc_exit(1)
     }
 
     if decls.len() == 0 {
-        eprintln("velac2: warning: no declarations found")
+        eprintln("vela: warning: no declarations found")
     }
 
     // HIR lowering (when --emit hir or --dump-hir is passed)
     if opts.emit_mode == "hir" {
         const file = File{ filename: path, decls: decls }
-        eprintln("velac2: [2/2] lowering to HIR...")
+        eprintln("vela: [2/2] lowering to HIR...")
         var lowerer = Lowerer.new()
         var hir = lowerer.lower_file(&file)
         const low_errors = lowerer.get_errors()
@@ -476,7 +476,7 @@ fn main() void {
                 eprintln(low_errors[ei])
                 ei = ei + 1
             }
-            eprintln("velac2: HIR lowering failed")
+            eprintln("vela: HIR lowering failed")
             __libc_exit(1)
         }
         // Desugar pass (result unused until codegen consumes HIR)
@@ -485,7 +485,7 @@ fn main() void {
         const n_changes = ds.changes()
         // Count from lowerer (struct return field access is unreliable under i64 ABI)
         const n_decls = lowerer.get_decl_count()
-        eprintln("velac2: HIR lowering complete")
+        eprintln("vela: HIR lowering complete")
         println("HIR summary:")
         print("  declarations: ")
         println(__vela_i64_to_string(n_decls))
@@ -500,7 +500,7 @@ fn main() void {
     // MIR building (when --emit mir is passed)
     if opts.emit_mode == "mir" {
         const file = File{ filename: path, decls: decls }
-        eprintln("velac2: [2/4] lowering to HIR...")
+        eprintln("vela: [2/4] lowering to HIR...")
         var lowerer = Lowerer.new()
         lowerer.lower_file(&file)
         const low_errors = lowerer.get_errors()
@@ -511,11 +511,11 @@ fn main() void {
                 eprintln(low_errors[ei])
                 ei = ei + 1
             }
-            eprintln("velac2: HIR lowering failed")
+            eprintln("vela: HIR lowering failed")
             __libc_exit(1)
         }
         // Desugar skipped — MIR builder reads from lowerer's internal storage
-        eprintln("velac2: [3/4] building MIR...")
+        eprintln("vela: [3/4] building MIR...")
         var fn_count: i64 = 0
         var total_blocks: i64 = 0
         var total_stmts: i64 = 0
@@ -525,7 +525,7 @@ fn main() void {
             const d = lowerer.get_decl(di)
             match d {
                 HirDecl.Fn(f) => {
-                    eprint("velac2: mir: building fn ")
+                    eprint("vela: mir: building fn ")
                     eprintln(f.name)
                     mir_build(&f)
                     const bcount = mir_result_blocks()
@@ -551,10 +551,10 @@ fn main() void {
             }
             di = di + 1
         }
-        eprintln("velac2: MIR build complete")
+        eprintln("vela: MIR build complete")
 
         // CFG analysis
-        eprintln("velac2: [4/4] analyzing CFG...")
+        eprintln("vela: [4/4] analyzing CFG...")
         var cfg_total_loops: i64 = 0
         var cfg_total_reachable: i64 = 0
         di = 0
@@ -639,7 +639,7 @@ fn main() void {
     // Phase 2: Type check (when --check is passed)
     // --check is an early-return path: parse → check → exit (no codegen)
     if opts.check_only {
-        eprint("velac2: [2/")
+        eprint("vela: [2/")
         eprint(__vela_i64_to_string(parse_total))
         eprintln("] type checking...")
         const file = File{ filename: path, decls: decls }
@@ -654,10 +654,10 @@ fn main() void {
                 eprintln(msg)
                 ei = ei + 1
             }
-            eprintln("velac2: type check failed")
+            eprintln("vela: type check failed")
             __libc_exit(1)
         }
-        eprintln("velac2: type check passed")
+        eprintln("vela: type check passed")
         return
     }
 
@@ -682,7 +682,7 @@ fn main() void {
     // with i64 ABI) crashes on complex source files due to P-LIVE ABI bugs.
     // Will become default when typed ABI is the production default.
     if run_hir == 1 {
-        eprint("velac2: [2/")
+        eprint("vela: [2/")
         eprint(__vela_i64_to_string(total_phases))
         eprintln("] validating HIR...")
         const hir_file = File{ filename: path, decls: decls }
@@ -696,15 +696,15 @@ fn main() void {
                 eprintln(low_errors[ei])
                 ei = ei + 1
             }
-            eprintln("velac2: HIR validation failed")
+            eprintln("vela: HIR validation failed")
             __libc_exit(1)
         }
-        eprintln("velac2: HIR validation passed")
+        eprintln("vela: HIR validation passed")
 
         // Phase 3: MIR analysis pass (opt-in via --mir, requires --hir)
         // Builds MIR for each function, runs CFG + borrow + escape analysis.
         if opts.enable_mir {
-            eprint("velac2: [3/")
+            eprint("vela: [3/")
             eprint(__vela_i64_to_string(total_phases))
             eprintln("] analyzing MIR...")
             var mir_fn_count: i64 = 0
@@ -737,7 +737,7 @@ fn main() void {
                 }
                 di = di + 1
             }
-            eprint("velac2: MIR analysis passed (")
+            eprint("vela: MIR analysis passed (")
             eprint(__vela_i64_to_string(mir_fn_count))
             eprint(" fns, ")
             eprint(__vela_i64_to_string(mir_total_blocks))
@@ -750,7 +750,7 @@ fn main() void {
             // Safe to sum packed values across functions: halves won't overflow for realistic counts
             const borrow_total = mir_borrow_packed & 4294967295
             const borrow_mut = mir_borrow_packed >> 32
-            eprint("velac2: MIR borrows: ")
+            eprint("vela: MIR borrows: ")
             eprint(__vela_i64_to_string(borrow_total))
             eprint(" total, ")
             eprint(__vela_i64_to_string(borrow_mut))
@@ -763,20 +763,20 @@ fn main() void {
             // Unpack escape stats: (escaping << 32) | promotable
             const escape_total = mir_escape_packed >> 32
             const escape_promotable = mir_escape_packed & 4294967295
-            eprint("velac2: MIR escapes: ")
+            eprint("vela: MIR escapes: ")
             eprint(__vela_i64_to_string(escape_total))
             eprint(" escaping, ")
             eprint(__vela_i64_to_string(escape_promotable))
             eprintln(" stack-promotable")
             // Lifetime summary
-            eprint("velac2: MIR lifetime: ")
+            eprint("vela: MIR lifetime: ")
             eprint(__vela_i64_to_string(lifetime_violations))
             eprintln(" violations")
         }
     }
 
     // Final phase: Emit LLVM IR via API
-    eprint("velac2: [")
+    eprint("vela: [")
     eprint(__vela_i64_to_string(total_phases))
     eprint("/")
     eprint(__vela_i64_to_string(total_phases))
@@ -801,34 +801,34 @@ fn main() void {
     // Emit based on mode
     if opts.emit_mode == "obj" {
         if opts.output_path == "" {
-            eprintln("velac2: error: --emit obj requires -o <file>")
+            eprintln("vela: error: --emit obj requires -o <file>")
             __libc_exit(1)
         }
         const tm = CodegenCtx.get_target_machine(&ctx)
         if tm == 0 {
-            eprintln("velac2: error: no target machine for object emission")
+            eprintln("vela: error: no target machine for object emission")
             __libc_exit(1)
         }
         // file_type 1 = object
         const rc = emit_to_file(tm, m, opts.output_path, 1)
         if rc != 0 {
-            eprintln("velac2: error: failed to emit object file")
+            eprintln("vela: error: failed to emit object file")
             __libc_exit(1)
         }
     } else if opts.emit_mode == "asm" {
         if opts.output_path == "" {
-            eprintln("velac2: error: --emit asm requires -o <file>")
+            eprintln("vela: error: --emit asm requires -o <file>")
             __libc_exit(1)
         }
         const tm = CodegenCtx.get_target_machine(&ctx)
         if tm == 0 {
-            eprintln("velac2: error: no target machine for assembly emission")
+            eprintln("vela: error: no target machine for assembly emission")
             __libc_exit(1)
         }
         // file_type 0 = assembly
         const rc = emit_to_file(tm, m, opts.output_path, 0)
         if rc != 0 {
-            eprintln("velac2: error: failed to emit assembly file")
+            eprintln("vela: error: failed to emit assembly file")
             __libc_exit(1)
         }
     } else if opts.output_path != "" {
@@ -837,7 +837,7 @@ fn main() void {
         *(err_buf) = 0
         const result = LLVMPrintModuleToFile(m, opts.output_path, err_buf)
         if result != 0 {
-            eprintln("velac2: error: failed to write output file")
+            eprintln("vela: error: failed to write output file")
             __libc_exit(1)
         }
     } else {
@@ -851,5 +851,5 @@ fn main() void {
     }
 
     CodegenCtx.dispose(&mut ctx)
-    eprintln("velac2: done")
+    eprintln("vela: done")
 }
