@@ -1,8 +1,8 @@
 // checker/decl.vl — Declaration checking for stage2.
 
 use token { Pos }
-use ast { FnDecl, ImplDecl, TestDecl, TypeParam, Param }
-use types { Type }
+use ast { FnDecl, ImplDecl, TestDecl, TypeParam, Param, WhereClause }
+use types { Type, FuncTypeInfo, TraitTypeInfo, TypeParamInfo, type_name, str_eq }
 use checker { Checker, Scope, Symbol, ImplRecord }
 use type_helpers { mk_void }
 
@@ -14,6 +14,17 @@ impl Checker {
         self.locals = Map<string, Type>.new()
         self.mutables = Map<string, bool>.new()
 
+        // Register generic type params as valid types for this function scope
+        const tplist = FnDecl.__field_get_type_params(d)
+        const tpcount = List.len(tplist)
+        var tpi: i64 = 0
+        for tpi < tpcount {
+            const tp = tplist[tpi]
+            const tpname = TypeParam.__field_get_name(tp)
+            self.types.set(tpname, Type.TypeParam(TypeParamInfo{ name: tpname, bounds: List<Type>.new() }))
+            tpi = tpi + 1
+        }
+
         // Params — use indexed access (velac1 for-in on cross-module lists crashes)
         const plist = d.params
         const pcount = List.len(plist)
@@ -23,9 +34,7 @@ impl Checker {
             const pname = Param.__field_get_name(p)
             const pte = Param.__field_get_type_expr(p)
             const pt = self.resolve_type(&pte)
-            // Store param in locals (not global types — preserves function scope)
             self.locals.set(pname, pt)
-            // Params are immutable (not in mutables map)
             pi = pi + 1
         }
 
@@ -37,6 +46,12 @@ impl Checker {
             Option.None => {}
         }
 
+        // Validate type param bounds and where clauses
+        const fn_pos = FnDecl.__field_get_pos(d)
+        self.check_type_param_bounds(&tplist, fn_pos)
+        const wclist = FnDecl.__field_get_where_clauses(d)
+        self.check_where_clauses(&wclist, fn_pos)
+
         const saved_ret = self.ret_type
         self.ret_type = ret
         self.check_block(&d.body_block)
@@ -45,6 +60,15 @@ impl Checker {
         self.check_init(&d.body_block)
 
         self.ret_type = saved_ret
+
+        // Clean up type param registrations to avoid leaking into other functions
+        var tpj: i64 = 0
+        for tpj < tpcount {
+            const tp2 = tplist[tpj]
+            const tpn = TypeParam.__field_get_name(tp2)
+            self.types.remove(tpn)
+            tpj = tpj + 1
+        }
 
         // Restore function-local state
         self.locals = saved_locals
@@ -88,6 +112,10 @@ impl Checker {
             Option.None => {}
         }
 
+        // Validate where clauses on the impl block
+        const wclist = ImplDecl.__field_get_where_clauses(d)
+        self.check_where_clauses(&wclist, d.pos)
+
         self.impls.push(ImplRecord{
             type_name: d.type_name,
             trait_name: d.trait_name,
@@ -106,28 +134,47 @@ impl Checker {
     }
 
     fn check_trait_conformance(self: &mut Checker, pos: Pos, impl_type: string, trait_name: string, impl_names: &List<string>, impl_methods: &List<FnDecl>, impl_count: i64) void {
-        // NOTE: Trait method introspection deferred due to velac1 ABI issues (P-LIVE-025).
-        // Only validates trait existence, not method completeness.
-        // Full conformance checking requires velac2-compiled checker.
         const found_trait = self.traits.get(trait_name)
         match found_trait {
-            Option.Some(_) => {}
+            Option.Some(trait_info) => {
+                // Check each required method is present with matching signature
+                const req_methods = TraitTypeInfo.__field_get_methods(trait_info)
+                const req_count = List.len(req_methods)
+                var ri: i64 = 0
+                for ri < req_count {
+                    const req = req_methods[ri]
+                    const req_name = FuncTypeInfo.__field_get_name(req)
+                    const req_params = FuncTypeInfo.__field_get_params(req)
+                    const req_param_count = List.len(req_params)
+
+                    // Search for this method in the impl.
+                    // Use helper with typed params for correct string comparison.
+                    var found: bool = false
+                    var ji: i64 = 0
+                    for ji < impl_count {
+                        const iname = impl_names[ji]
+                        if str_eq(iname, req_name) {
+                            found = true
+                            // Check parameter count matches
+                            const im = impl_methods[ji]
+                            const im_params = FnDecl.__field_get_params(im)
+                            const im_param_count = List.len(im_params)
+                            if im_param_count != req_param_count {
+                                self.emit_param_count_error(pos, req_name, im_param_count, trait_name, req_param_count)
+                            }
+                        }
+                        ji = ji + 1
+                    }
+                    if found == false {
+                        self.emit_missing_method_error(pos, impl_type, req_name, trait_name)
+                    }
+                    ri = ri + 1
+                }
+            }
             Option.None => {
                 self.error(pos, "unknown trait in impl")
             }
         }
-    }
-
-    fn check_method_in_impl(self: &mut Checker, pos: Pos, req_name: string, impl_names: &List<string>, impl_count: i64) void {
-        var j: i64 = 0
-        for j < impl_count {
-            const iname = impl_names[j]
-            if iname == req_name {
-                return
-            }
-            j = j + 1
-        }
-        self.error(pos, "missing trait method")
     }
 
     fn check_test_decl(self: &mut Checker, d: &TestDecl) void {
@@ -145,5 +192,16 @@ impl Checker {
         self.locals = saved_locals
         self.mutables = saved_mutables
         self.ret_type = saved_ret
+    }
+
+    // Helper: emit missing method error with declared string params.
+    // Workaround for velac1 not tracking __field_get_* returns as string
+    // type in string interpolation (P-LIVE-027 variant).
+    fn emit_missing_method_error(self: &mut Checker, pos: Pos, impl_type: string, method_name: string, trait_name: string) void {
+        self.error(pos, "impl for '{impl_type}' missing method '{method_name}' required by trait '{trait_name}'")
+    }
+
+    fn emit_param_count_error(self: &mut Checker, pos: Pos, method_name: string, actual: i64, trait_name: string, expected: i64) void {
+        self.error(pos, "method '{method_name}' has {actual} params but trait '{trait_name}' requires {expected}")
     }
 }

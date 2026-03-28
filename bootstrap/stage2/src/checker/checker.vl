@@ -5,13 +5,13 @@ use token { Pos, TokenKind }
 use ast {
     File, Decl, TypeExpr, Block,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, TypeAliasDecl, TestDecl,
-    TypeParam, Param, FieldDecl, VariantDecl,
+    TypeParam, Param, FieldDecl, VariantDecl, WhereClause,
 }
 use types {
     Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
     StructTypeInfo, EnumTypeInfo, FuncTypeInfo, GenericInstInfo,
     TypeParamInfo, TraitTypeInfo, FieldInfo, VariantInfo,
-    type_name,
+    type_name, str_eq,
 }
 use type_helpers {
     mk_void,
@@ -67,6 +67,14 @@ pub struct ImplRecord {
     trait_name: Option<string>
 }
 
+// BoundRecord tracks trait bounds on function type parameters.
+// Used at call sites to verify concrete types satisfy bounds.
+pub struct BoundRecord {
+    func_name: string
+    param_index: i64
+    trait_name: string
+}
+
 // Checker performs type checking and semantic analysis.
 pub struct Checker {
     errors: List<string>
@@ -75,13 +83,13 @@ pub struct Checker {
     funcs: Map<string, FuncTypeInfo>
     traits: Map<string, TraitTypeInfo>
     impls: List<ImplRecord>
+    func_bounds: List<BoundRecord>
     ret_type: Type
     in_loop: bool
     type_aliases: Map<string, Type>
     locals: Map<string, Type>
     mutables: Map<string, bool>
     self_type_name: string
-    trait_method_names: Map<string, string>
 
     pub fn new() Checker {
         var c = Checker{
@@ -91,13 +99,13 @@ pub struct Checker {
             funcs: Map<string, FuncTypeInfo>.new(),
             traits: Map<string, TraitTypeInfo>.new(),
             impls: List<ImplRecord>.new(),
+            func_bounds: List<BoundRecord>.new(),
             ret_type: mk_void(),
             in_loop: false,
             type_aliases: Map<string, Type>.new(),
             locals: Map<string, Type>.new(),
             mutables: Map<string, bool>.new(),
             self_type_name: "",
-            trait_method_names: Map<string, string>.new(),
         }
         c.define_builtins()
         return c
@@ -150,11 +158,11 @@ pub struct Checker {
         for i < count {
             const rec = self.impls[i]
             const rec_type = ImplRecord.__field_get_type_name(rec)
-            if rec_type == type_name {
+            if str_eq(rec_type, type_name) {
                 const rec_trait = ImplRecord.__field_get_trait_name(rec)
                 match rec_trait {
                     Option.Some(tn) => {
-                        if tn == trait_name {
+                        if str_eq(tn, trait_name) {
                             return true
                         }
                     }
@@ -226,6 +234,25 @@ pub struct Checker {
         for ti < tpcount {
             const tp = tplist[ti]
             tparams.push(TypeParam.__field_get_name(tp))
+            // Validate bound traits exist
+            const tp_bounds = TypeParam.__field_get_bounds(tp)
+            const bcount = List.len(tp_bounds)
+            var bi: i64 = 0
+            for bi < bcount {
+                const bound = tp_bounds[bi]
+                const bname = self.resolve_bound_name(&bound)
+                if bname != "" {
+                    const found = self.traits.get(bname)
+                    match found {
+                        Option.Some(_) => {}
+                        Option.None => {
+                            const spos = StructDecl.__field_get_pos(d)
+                            self.error(spos, "unknown trait '{bname}' in type param bound")
+                        }
+                    }
+                }
+                bi = bi + 1
+            }
             ti = ti + 1
         }
         const st = Type.Struct(StructTypeInfo{ name: d.name, fields: fields, type_params: tparams })
@@ -266,6 +293,32 @@ pub struct Checker {
     }
 
     fn register_func(self: &mut Checker, d: &FnDecl) void {
+        // Register type params FIRST so param type resolution can reference them
+        var tparams = List<string>.new()
+        const tplist = d.type_params
+        const tpcount = List.len(tplist)
+        var ti: i64 = 0
+        for ti < tpcount {
+            const tp = tplist[ti]
+            const tp_name = TypeParam.__field_get_name(tp)
+            tparams.push(tp_name)
+            self.types.set(tp_name, Type.TypeParam(TypeParamInfo{ name: tp_name, bounds: List<Type>.new() }))
+            // Record bounds for call-site checking
+            const tp_bounds = TypeParam.__field_get_bounds(tp)
+            const bcount = List.len(tp_bounds)
+            var bi: i64 = 0
+            for bi < bcount {
+                const bound = tp_bounds[bi]
+                const bname = self.resolve_bound_name(&bound)
+                if bname != "" {
+                    self.func_bounds.push(BoundRecord{ func_name: d.name, param_index: ti, trait_name: bname })
+                }
+                bi = bi + 1
+            }
+            ti = ti + 1
+        }
+
+        // Resolve param types (can now reference type params like T)
         var params = List<Type>.new()
         const plist = d.params
         const pcount = List.len(plist)
@@ -281,15 +334,7 @@ pub struct Checker {
             Option.Some(rt) => { ret = self.resolve_type(&rt) }
             Option.None => {}
         }
-        var tparams = List<string>.new()
-        const tplist = d.type_params
-        const tpcount = List.len(tplist)
-        var ti: i64 = 0
-        for ti < tpcount {
-            const tp = tplist[ti]
-            tparams.push(TypeParam.__field_get_name(tp))
-            ti = ti + 1
-        }
+
         const fi = FuncTypeInfo{
             name: d.name,
             params: params,
@@ -299,17 +344,63 @@ pub struct Checker {
         }
         self.funcs.set(d.name, fi)
         Scope.define(self.scope, d.name, Symbol{ name: d.name, typ: Type.Func(fi), mutable: false })
+
+        // Clean up type param registrations to avoid leaking into other declarations
+        var ci: i64 = 0
+        for ci < tpcount {
+            self.types.remove(tparams[ci])
+            ci = ci + 1
+        }
     }
 
     fn register_trait(self: &mut Checker, d: &TraitDecl) void {
-        // NOTE: Accessing multiple fields of TraitDecl extracted from Decl enum
-        // causes segfaults due to velac1 ABI issues (P-LIVE-025).
-        // For now, register trait with name only; skip method introspection.
-        // Conformance checking will be deferred to velac2-compiled checker.
         const trait_name = TraitDecl.__field_get_name(d)
-        // Register empty trait info (method list not accessible safely)
+
+        // Build method list for conformance checking.
+        // Use accessor for methods list, then extract just method count.
+        // Do NOT resolve param types (Self unavailable outside impl context).
         var methods = List<FuncTypeInfo>.new()
+        const mlist = TraitDecl.__field_get_methods(d)
+        const mcount = List.len(mlist)
+
+        // For each method, construct a FuncTypeInfo with name + param count.
+        // NOTE: We iterate impl methods during conformance checking to get
+        // trait method names. Store the count per trait for arity validation.
+        var mi: i64 = 0
+        for mi < mcount {
+            const m = mlist[mi]
+            // Extract param count (for signature matching in conformance check)
+            const mplist = FnDecl.__field_get_params(m)
+            const mpcount = List.len(mplist)
+            var mparams = List<Type>.new()
+            var mpi: i64 = 0
+            for mpi < mpcount {
+                mparams.push(mk_void())
+                mpi = mpi + 1
+            }
+            // Method name from accessor — may return pointer value under ABI mismatch.
+            // Extract raw name and store; conformance uses string comparison.
+            const raw_name = FnDecl.__field_get_name(m)
+            methods.push(FuncTypeInfo{
+                name: raw_name,
+                params: mparams,
+                ret: mk_void(),
+                type_params: List<string>.new(),
+                effects: List<string>.new(),
+            })
+            mi = mi + 1
+        }
+
         var tparams = List<string>.new()
+        const tplist = TraitDecl.__field_get_type_params(d)
+        const tpcount = List.len(tplist)
+        var ti: i64 = 0
+        for ti < tpcount {
+            const tp = tplist[ti]
+            tparams.push(TypeParam.__field_get_name(tp))
+            ti = ti + 1
+        }
+
         const ti_info = TraitTypeInfo{ name: trait_name, methods: methods, type_params: tparams }
         self.traits.set(trait_name, ti_info)
         self.types.set(trait_name, Type.Trait(ti_info))

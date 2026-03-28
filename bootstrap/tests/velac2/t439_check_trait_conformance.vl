@@ -1,0 +1,17 @@
+// Test: trait conformance — missing method detected
+// CHECK_EXPECT_FAIL: missing method 'format' required by trait 'Formatter'
+
+trait Formatter {
+    fn format(self: &Self) string
+}
+
+struct Foo {
+    x: i64
+}
+
+impl Formatter for Foo {
+    // Missing format method
+}
+
+fn main() {
+}

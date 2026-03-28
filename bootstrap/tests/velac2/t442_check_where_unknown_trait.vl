@@ -1,0 +1,8 @@
+// Test: where clause with unknown trait is error
+// CHECK_EXPECT_FAIL: unknown trait 'Nonexistent' in where clause
+
+fn process<T>(item: T) void where T: Nonexistent {
+}
+
+fn main() {
+}

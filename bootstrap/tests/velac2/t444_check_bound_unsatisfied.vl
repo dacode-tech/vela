@@ -1,0 +1,12 @@
+// Test: bound checking — function with unknown trait bound detected
+// CHECK_EXPECT_FAIL: unknown trait 'Sortable' in type param bound
+
+fn sort_items<T: Sortable>(items: &List<i64>) void {
+}
+
+struct Plain {
+    x: i64
+}
+
+fn main() {
+}

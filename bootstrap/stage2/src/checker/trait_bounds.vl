@@ -1,0 +1,144 @@
+// checker/trait_bounds.vl — Where clause, type param bound, and bound satisfaction checking.
+// Validates that trait bounds reference known traits and that concrete types satisfy bounds.
+
+use token { Pos }
+use ast { TypeExpr, TypeParam, WhereClause, NamedTypeExpr }
+use types { Type, TraitTypeInfo, str_eq }
+use checker { Checker, BoundRecord }
+
+impl Checker {
+
+    // Validate where clauses on a function or impl declaration.
+    // For each clause, resolve each bound TypeExpr to a trait name and verify the trait exists.
+    pub fn check_where_clauses(self: &mut Checker, clauses: &List<WhereClause>, pos: Pos) void {
+        const count = List.len(clauses)
+        var i: i64 = 0
+        for i < count {
+            const clause = clauses[i]
+            const ctype_name = WhereClause.__field_get_type_name(clause)
+            const cbounds = WhereClause.__field_get_bounds(clause)
+            const cpos = WhereClause.__field_get_pos(clause)
+            const bcount = List.len(cbounds)
+            var bi: i64 = 0
+            for bi < bcount {
+                const bound = cbounds[bi]
+                const trait_name = self.resolve_bound_name(&bound)
+                if trait_name != "" {
+                    const found = self.traits.get(trait_name)
+                    match found {
+                        Option.Some(_) => {}
+                        Option.None => {
+                            self.emit_unknown_trait_where(cpos, trait_name)
+                        }
+                    }
+                }
+                bi = bi + 1
+            }
+            i = i + 1
+        }
+    }
+
+    // Validate inline type param bounds (e.g., <T: Clone>).
+    // For each type param with bounds, verify each bound trait exists.
+    pub fn check_type_param_bounds(self: &mut Checker, params: &List<TypeParam>, pos: Pos) void {
+        const count = List.len(params)
+        var i: i64 = 0
+        for i < count {
+            const tp = params[i]
+            const tp_bounds = TypeParam.__field_get_bounds(tp)
+            const tp_pos = TypeParam.__field_get_pos(tp)
+            const bcount = List.len(tp_bounds)
+            var bi: i64 = 0
+            for bi < bcount {
+                const bound = tp_bounds[bi]
+                const trait_name = self.resolve_bound_name(&bound)
+                if trait_name != "" {
+                    const found = self.traits.get(trait_name)
+                    match found {
+                        Option.Some(_) => {}
+                        Option.None => {
+                            self.emit_unknown_trait_param(tp_pos, trait_name)
+                        }
+                    }
+                }
+                bi = bi + 1
+            }
+            i = i + 1
+        }
+    }
+
+    // Check that a concrete type satisfies all bounds of a type parameter.
+    // Used at call sites and generic instantiation.
+    pub fn check_bound_satisfaction(self: &mut Checker, concrete_type: string, bounds: &List<string>, pos: Pos) void {
+        const bcount = List.len(bounds)
+        var bi: i64 = 0
+        for bi < bcount {
+            const bound_name = bounds[bi]
+            const satisfied = self.implements_trait(concrete_type, bound_name)
+            if satisfied == false {
+                self.emit_bound_unsatisfied(pos, concrete_type, bound_name)
+            }
+            bi = bi + 1
+        }
+    }
+
+    // Check bounds for a specific call site: look up all BoundRecords for
+    // (func_name, param_index) and verify the concrete type satisfies each.
+    pub fn check_call_bounds(self: &mut Checker, func_name: string, param_index: i64, concrete_type: string, pos: Pos) void {
+        const count = List.len(self.func_bounds)
+        var i: i64 = 0
+        for i < count {
+            const rec = self.func_bounds[i]
+            const rec_fn = BoundRecord.__field_get_func_name(rec)
+            if str_eq(rec_fn, func_name) {
+                const rec_idx = BoundRecord.__field_get_param_index(rec)
+                if rec_idx == param_index {
+                    const rec_trait = BoundRecord.__field_get_trait_name(rec)
+                    const satisfied = self.implements_trait(concrete_type, rec_trait)
+                    if satisfied == false {
+                        self.emit_bound_unsatisfied(pos, concrete_type, rec_trait)
+                    }
+                }
+            }
+            i = i + 1
+        }
+    }
+
+    // Extract the concrete type name from a TypeExpr used as a type argument.
+    fn resolve_type_arg_name(self: &mut Checker, te: &TypeExpr) string {
+        match te {
+            TypeExpr.Named(n) => {
+                return NamedTypeExpr.__field_get_name(n)
+            }
+            _ => {
+                return ""
+            }
+        }
+    }
+
+    // Extract the trait name from a bound TypeExpr (Named type only).
+    fn resolve_bound_name(self: &mut Checker, te: &TypeExpr) string {
+        match te {
+            TypeExpr.Named(n) => {
+                return NamedTypeExpr.__field_get_name(n)
+            }
+            _ => {
+                return ""
+            }
+        }
+    }
+
+    // Error helpers — string params force velac1 to track values as strings
+    // for correct string interpolation (workaround for P-LIVE-027 variant).
+    fn emit_unknown_trait_where(self: &mut Checker, pos: Pos, trait_name: string) void {
+        self.error(pos, "unknown trait '{trait_name}' in where clause")
+    }
+
+    fn emit_unknown_trait_param(self: &mut Checker, pos: Pos, trait_name: string) void {
+        self.error(pos, "unknown trait '{trait_name}' in type param bound")
+    }
+
+    fn emit_bound_unsatisfied(self: &mut Checker, pos: Pos, concrete_type: string, trait_name: string) void {
+        self.error(pos, "type '{concrete_type}' does not implement trait '{trait_name}' required by bound")
+    }
+}

@@ -1,0 +1,23 @@
+// Test: inline type param bound works
+// EXPECT: type check passed
+
+trait Hashable {
+    fn hash_val(self: &Self) i64
+}
+
+struct Key {
+    k: i64
+}
+
+impl Hashable for Key {
+    fn hash_val(self: &Key) i64 {
+        return self.k
+    }
+}
+
+fn lookup<T: Hashable>(key: &T) i64 {
+    return 0
+}
+
+fn main() {
+}

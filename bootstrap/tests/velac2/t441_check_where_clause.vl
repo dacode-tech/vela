@@ -1,0 +1,23 @@
+// Test: where clause with known trait passes
+// EXPECT: type check passed
+
+trait Printable {
+    fn print_val(self: &Self) string
+}
+
+struct Widget {
+    id: i64
+}
+
+impl Printable for Widget {
+    fn print_val(self: &Widget) string {
+        return "widget"
+    }
+}
+
+fn display<T>(item: &T) string where T: Printable {
+    return "ok"
+}
+
+fn main() {
+}

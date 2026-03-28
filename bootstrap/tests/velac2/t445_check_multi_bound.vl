@@ -1,0 +1,33 @@
+// Test: multiple bounds on type param via where clause
+// EXPECT: type check passed
+
+trait Cloneable {
+    fn clone_val(self: &Self) i64
+}
+
+trait Printable2 {
+    fn print_val(self: &Self) string
+}
+
+struct Record {
+    id: i64
+}
+
+impl Cloneable for Record {
+    fn clone_val(self: &Record) i64 {
+        return self.id
+    }
+}
+
+impl Printable2 for Record {
+    fn print_val(self: &Record) string {
+        return "rec"
+    }
+}
+
+fn process<T>(item: &T) i64 where T: Cloneable, T: Printable2 {
+    return 0
+}
+
+fn main() {
+}

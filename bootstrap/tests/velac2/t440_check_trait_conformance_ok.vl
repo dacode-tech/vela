@@ -1,0 +1,19 @@
+// Test: trait conformance passes when all methods present
+// EXPECT: type check passed
+
+trait Greetable {
+    fn greet(self: &Self) string
+}
+
+struct Person {
+    name: string
+}
+
+impl Greetable for Person {
+    fn greet(self: &Person) string {
+        return "hello"
+    }
+}
+
+fn main() {
+}

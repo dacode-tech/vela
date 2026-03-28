@@ -2,7 +2,7 @@
 
 use token { TokenKind }
 use ast {
-    Stmt, Expr, Block,
+    Stmt, Expr, Block, CallExpr,
 }
 use types {
     Type, RefTypeInfo,
@@ -373,6 +373,18 @@ impl Checker {
                         const found = self.funcs.get(id.name)
                         match found {
                             Option.Some(fi) => {
+                                // Check explicit type arg bounds at call site
+                                const ta_list = CallExpr.__field_get_type_args(c)
+                                const ta_count = List.len(ta_list)
+                                var tai: i64 = 0
+                                for tai < ta_count {
+                                    const ta = ta_list[tai]
+                                    const concrete = self.resolve_type_arg_name(&ta)
+                                    if concrete != "" {
+                                        self.check_call_bounds(id.name, tai, concrete, c.lp_pos)
+                                    }
+                                    tai = tai + 1
+                                }
                                 return fi.ret
                             }
                             Option.None => {
