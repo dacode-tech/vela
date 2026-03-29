@@ -1,0 +1,24 @@
+// t472_lifetime_scope_cross.vl — Verify scope-aware lifetime analysis.
+// Tests that MIR analysis detects cross-scope violations when an
+// arena-scoped value is stored into a variable with longer lifetime.
+
+fn scope_violation() i64 {
+    var scratch: i64 = 10
+    var result: i64 = 0
+    result = scratch
+    return result
+}
+
+fn no_violation() i64 {
+    var x: i64 = 42
+    var y: i64 = 0
+    y = x
+    return y
+}
+
+fn main() void {
+    const a = scope_violation()
+    const b = no_violation()
+    println(a)
+    println(b)
+}

@@ -15,6 +15,7 @@ use cfg { cfg_result_blocks, cfg_result_loops, cfg_result_reachable }
 use passes {
     mir_run_passes, mir_set_verbose,
     pass_borrow_errors, pass_lifetime_errors, pass_escape_promotable,
+    pass_scope_violations, pass_num_arenas,
 }
 
 // External runtime/libc declarations
@@ -731,6 +732,8 @@ fn main() void {
             var mir_borrow_conflicts: i64 = 0
             var mir_borrow_packed: i64 = 0
             var mir_escape_packed: i64 = 0
+            var mir_scope_violations: i64 = 0
+            var mir_num_arenas: i64 = 0
             const n_decls = lowerer.get_decl_count()
             var di: i64 = 0
             for di < n_decls {
@@ -746,6 +749,8 @@ fn main() void {
                         mir_borrow_conflicts = mir_borrow_conflicts + pass_borrow_errors()
                         mir_borrow_packed = mir_borrow_packed + pass_lifetime_errors()
                         mir_escape_packed = mir_escape_packed + pass_escape_promotable()
+                        mir_scope_violations = mir_scope_violations + pass_scope_violations()
+                        mir_num_arenas = mir_num_arenas + pass_num_arenas()
                     }
                     HirDecl.Struct(s) => {}
                     HirDecl.Enum(e) => {}
@@ -789,6 +794,11 @@ fn main() void {
             eprint("vela: MIR lifetime: ")
             eprint(__vela_i64_to_string(lifetime_violations))
             eprintln(" violations")
+            eprint("vela: MIR scope: ")
+            eprint(__vela_i64_to_string(mir_scope_violations))
+            eprint(" cross-scope, ")
+            eprint(__vela_i64_to_string(mir_num_arenas))
+            eprintln(" arena locals")
         }
     }
 
