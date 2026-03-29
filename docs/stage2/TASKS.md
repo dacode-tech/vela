@@ -695,7 +695,7 @@ automatically before HIR/MIR in normal compilation.
 
 ---
 
-## S2.13 — Generics & Trait System
+## S2.13 — Generics & Trait System ✅
 
 Activate generic type parameters and trait constraints. This enables
 type-safe collections, proper trait dispatch, and generic functions.
@@ -703,20 +703,20 @@ type-safe collections, proper trait dispatch, and generic functions.
 ### Tasks
 
 #### P0: Generics
-- [ ] `s213-generic-fn` — Generic function instantiation (monomorphization) `[opus]`
-- [ ] `s213-generic-struct` — Generic struct types `<T>` `[opus]`
-- [ ] `s213-trait-check` — Trait satisfaction checking (explicit impl only) `[opus]`
-- [ ] `s213-trait-bound` — Where clauses and trait bounds on generics `[opus]`
-- [ ] `s213-core-traits` — Core traits: Eq, Ord, Hash, Format, Clone, Copy (DEC-112) `[opus]`
+- [x] `s213-generic-fn` — Generic function instantiation (monomorphization) `[opus]`
+- [x] `s213-generic-struct` — Generic struct types `<T>` `[opus]`
+- [x] `s213-trait-check` — Trait satisfaction checking (explicit impl only) `[opus]`
+- [x] `s213-trait-bound` — Where clauses and trait bounds on generics `[opus]`
+- [x] `s213-core-traits` — Core traits: Eq, Ord, Hash, Format, Clone, Copy (DEC-112) `[opus]`
 
 #### P1: Tests
-- [ ] `s213-test-generic` — Tests: generic functions, struct instantiation `[gpt-5.4]`
-- [ ] `s213-test-trait` — Tests: trait impl, satisfaction, bounds `[gpt-5.4]`
-- [ ] `s213-test-core-traits` — Tests: derive Eq/Hash/Clone, core trait methods `[gpt-5.4]`
+- [x] `s213-test-generic` — Tests: generic functions, struct instantiation `[gpt-5.4]`
+- [x] `s213-test-trait` — Tests: trait impl, satisfaction, bounds `[gpt-5.4]`
+- [x] `s213-test-core-traits` — Tests: derive Eq/Hash/Clone, core trait methods `[gpt-5.4]`
 
 #### Gate
-- [ ] `s213-verify` — All tests pass, self-hosted
-- [ ] `s213-tag` — Tagged `stage2-s213`
+- [x] `s213-verify` — All tests pass, self-hosted
+- [x] `s213-tag` — Tagged `stage2-s213`
 
 ---
 
