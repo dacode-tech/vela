@@ -66,8 +66,12 @@ impl Lowerer {
     }
 
     fn lower_ident(self: &mut Lowerer, e: &IdentExpr) HirExpr {
-        // TODO(m3): resolve to actual binding ID from scope
-        const id = self.next_binding_id()
+        // Resolve to existing binding ID from scope table.
+        // Falls back to a new ID if not found (globals, builtins).
+        var id = self.resolve_name(e.name)
+        if id == 0 {
+            id = self.next_binding_id()
+        }
         return HirExpr.Ident(IdentHirExpr{
             name: e.name, id: id, pos: e.pos, typ: TYPE_VOID,
         })
@@ -189,12 +193,14 @@ impl Lowerer {
         const subject = self.lower_expr(&e.subject)
         var arms = List<HirMatchArm>.new()
         for arm in e.arms {
+            const arm_depth = self.save_scope()
             const arm_pat = MatchArm.__field_get_pattern(arm)
             const pat = self.lower_pattern(&arm_pat)
             const arm_body = MatchArm.__field_get_body(arm)
             const body = self.lower_expr(&arm_body)
             const arm_pos = MatchArm.__field_get_arrow_pos(arm)
             arms.push(HirMatchArm{ pattern: pat, pos: arm_pos, body: body })
+            self.restore_scope(arm_depth)
         }
         return HirExpr.Match(MatchHirExpr{
             pos: e.pos, subject: subject, arms: arms, typ: TYPE_VOID,
@@ -202,14 +208,17 @@ impl Lowerer {
     }
 
     fn lower_closure(self: &mut Lowerer, e: &ClosureExpr) HirExpr {
+        const scope_depth = self.save_scope()
         var params = List<HirParam>.new()
         for p in e.params {
             const pid = self.next_binding_id()
             const pname = ClosureParam.__field_get_name(p)
             const ppos = ClosureParam.__field_get_pos(p)
+            self.register_binding(pname, pid)
             params.push(HirParam{ name: pname, id: pid, pos: ppos, typ: TYPE_VOID })
         }
         const body = self.lower_expr(&e.body)
+        self.restore_scope(scope_depth)
         // TODO(m3): capture analysis
         return HirExpr.Closure(ClosureHirExpr{
             pos: e.pos, params: params, ret_type: TYPE_VOID,
@@ -356,6 +365,7 @@ impl Lowerer {
                 }
                 // Binding or variant name — check if starts with uppercase
                 const id = self.next_binding_id()
+                self.register_binding(x.name, id)
                 return HirPattern.Ident(IdentHirPattern{ name: x.name, id: id, pos: x.pos })
             }
             Expr.IntLit(x) => {

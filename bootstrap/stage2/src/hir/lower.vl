@@ -43,6 +43,10 @@ pub struct Lowerer {
     errors: List<string>
     result_decls: List<HirDecl>
     decl_count: i64
+    // Name resolution scope — parallel lists mapping name → binding ID.
+    // Search backwards for shadowing; push on var/const decl, lookup on ident.
+    scope_names: List<string>
+    scope_ids: List<u64>
 
     pub fn new() Lowerer {
         return Lowerer{
@@ -50,6 +54,8 @@ pub struct Lowerer {
             errors: List<string>.new(),
             result_decls: List<HirDecl>.new(),
             decl_count: 0,
+            scope_names: List<string>.new(),
+            scope_ids: List<u64>.new(),
         }
     }
 
@@ -69,6 +75,38 @@ pub struct Lowerer {
         const id = self.next_id
         self.next_id = self.next_id + 1
         return id
+    }
+
+    /// Register a name → binding ID mapping in the current scope.
+    fn register_binding(self: &mut Lowerer, name: string, id: u64) void {
+        self.scope_names.push(name)
+        self.scope_ids.push(id)
+    }
+
+    /// Save current scope depth for later restore (function/block boundaries).
+    fn save_scope(self: &Lowerer) u64 {
+        return self.scope_names.len()
+    }
+
+    /// Restore scope to a saved depth, discarding inner bindings.
+    fn restore_scope(self: &mut Lowerer, depth: u64) void {
+        for _ in depth..self.scope_names.len() {
+            self.scope_names.pop()
+            self.scope_ids.pop()
+        }
+    }
+
+    /// Look up a name in scope, returning its binding ID.
+    /// Returns 0 if not found (for globals/builtins handled elsewhere).
+    fn resolve_name(self: &Lowerer, name: string) u64 {
+        var i = self.scope_names.len()
+        for _ in 0..self.scope_names.len() {
+            i = i - 1
+            if str_eq(self.scope_names[i], name) {
+                return self.scope_ids[i]
+            }
+        }
+        return 0
     }
 
     fn error(self: &mut Lowerer, pos: Pos, msg: string) void {
@@ -115,17 +153,19 @@ pub struct Lowerer {
     // ============================================================
 
     fn lower_fn_decl(self: &mut Lowerer, d: &FnDecl) FnHirDecl {
+        const scope_depth = self.save_scope()
         const id = self.next_binding_id()
         var params = List<HirParam>.new()
         for p in d.params {
             const pid = self.next_binding_id()
-            // Explicit getter: for-loop variables have no registered type (codegen limitation)
             const pname = Param.__field_get_name(p)
             const ppos = Param.__field_get_pos(p)
+            self.register_binding(pname, pid)
             params.push(HirParam{ name: pname, id: pid, pos: ppos, typ: TYPE_VOID })
         }
         // TODO(m3): connect checker type results for ret_type
         const body = self.lower_block(&d.body_block)
+        self.restore_scope(scope_depth)
         return FnHirDecl{
             name: d.name, id: id, pos: d.pos, params: params,
             ret_type: TYPE_VOID, body: body, is_pub: d.is_pub,
@@ -187,10 +227,12 @@ pub struct Lowerer {
     // ============================================================
 
     fn lower_block(self: &mut Lowerer, b: &Block) BlockHirExpr {
+        const scope_depth = self.save_scope()
         var stmts = List<HirStmt>.new()
         for s in b.stmts {
             stmts.push(self.lower_stmt(&s))
         }
+        self.restore_scope(scope_depth)
         return BlockHirExpr{
             pos: b.lb_pos, stmts: stmts,
             result: Option<HirExpr>.None, typ: TYPE_VOID,
@@ -221,6 +263,8 @@ pub struct Lowerer {
 
     fn lower_var_decl(self: &mut Lowerer, s: &VarDeclStmt) HirStmt {
         const id = self.next_binding_id()
+        // Lower initializer BEFORE registering — so `var x = x + 1` resolves
+        // the RHS `x` to the outer binding, not the new (uninitialized) one.
         var init = Option<HirExpr>.None
         match s.value {
             Option.Some(v) => {
@@ -228,6 +272,7 @@ pub struct Lowerer {
             }
             Option.None => {}
         }
+        self.register_binding(s.name, id)
         return HirStmt.VarDecl(VarDeclHirStmt{
             name: s.name, id: id, pos: s.pos, typ: TYPE_VOID, init: init,
         })
@@ -235,7 +280,9 @@ pub struct Lowerer {
 
     fn lower_const_decl(self: &mut Lowerer, s: &ConstDeclStmt) HirStmt {
         const id = self.next_binding_id()
+        // Lower initializer BEFORE registering — same reason as lower_var_decl.
         const init = self.lower_expr(&s.value)
+        self.register_binding(s.name, id)
         return HirStmt.ConstDecl(ConstDeclHirStmt{
             name: s.name, id: id, pos: s.pos, typ: TYPE_VOID, init: init,
         })
@@ -300,9 +347,12 @@ pub struct Lowerer {
     fn lower_for_range(self: &mut Lowerer, r: &ForRange, body: &Block, pos: Pos) HirStmt {
         // Desugar: for i in start..end { body }
         // Into: { var i = start; loop (cond: i < end) { body; i = i + 1 } }
+        const scope_depth = self.save_scope()
         const iter_id = self.next_binding_id()
+        // Lower start/end BEFORE registering iter — so `for i in i..n` uses outer `i`.
         const start_expr = self.lower_expr(&r.start)
         const end_expr = self.lower_expr(&r.end)
+        self.register_binding(r.name, iter_id)
 
         // Condition: i < end (or i <= end for inclusive)
         const iter_ref = hir_ident(r.name, iter_id, TYPE_I64, r.pos)
@@ -347,16 +397,22 @@ pub struct Lowerer {
             pos: pos, stmts: outer_stmts,
             result: Option<HirExpr>.None, typ: TYPE_VOID,
         }
+        self.restore_scope(scope_depth)
         return HirStmt.Expr(ExprHirStmt{ expr: HirExpr.Block(outer) })
     }
 
     fn lower_for_iter(self: &mut Lowerer, it: &ForIter, body: &Block, pos: Pos) HirStmt {
         // Desugar: for item in collection { body }
         // Into: { const _coll = <expr>; var _i = 0; loop (_i < _coll.len()) { const item = _coll[_i]; body; _i = _i + 1 } }
+        const scope_depth = self.save_scope()
         const counter_id = self.next_binding_id()
         const item_id = self.next_binding_id()
         const coll_id = self.next_binding_id()
+        // Lower collection expr BEFORE registering — so `for x in x` uses outer `x`.
         const coll = self.lower_expr(&it.expr)
+        // Only register user-visible loop item; _i and _coll are compiler
+        // temporaries referenced by synthesized HIR via binding ID directly.
+        self.register_binding(it.name, item_id)
 
         // _i < _coll.len()
         const counter_ref = hir_ident("_i", counter_id, TYPE_I64, it.pos)
@@ -418,6 +474,7 @@ pub struct Lowerer {
             pos: pos, stmts: outer_stmts,
             result: Option<HirExpr>.None, typ: TYPE_VOID,
         }
+        self.restore_scope(scope_depth)
         return HirStmt.Expr(ExprHirStmt{ expr: HirExpr.Block(outer) })
     }
 

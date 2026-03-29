@@ -1,0 +1,28 @@
+// t473_bitwise_not.vl — Verify bitwise NOT (~) operator codegen.
+// EXPECT: pass
+
+fn main() i64 {
+    // ~0 = -1 (all bits set)
+    const a: i64 = 0
+    if ~a != -1 { return 1 }
+
+    // ~1 = -2
+    const b: i64 = 1
+    if ~b != -2 { return 2 }
+
+    // ~255 = -256
+    const c: i64 = 255
+    if ~c != -256 { return 3 }
+
+    // Bitwise NOT in expressions: 7 & ~6 = 1
+    const mask: i64 = 6
+    const val: i64 = 7
+    if (val & (~mask)) != 1 { return 4 }
+
+    // Double NOT is identity
+    const d: i64 = 42
+    if ~~d != 42 { return 5 }
+
+    println("pass")
+    return 0
+}
