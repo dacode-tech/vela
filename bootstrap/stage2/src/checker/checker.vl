@@ -133,6 +133,8 @@ pub struct Checker {
         self.register_core_trait("Format")
         self.register_core_trait("Clone")
         self.register_core_trait("Copy")
+        // Register Secret<T> type (DEC-030)
+        self.register_secret_type()
     }
 
     fn register_core_trait(self: &mut Checker, name: string) void {
@@ -149,6 +151,11 @@ pub struct Checker {
 
     fn error(self: &mut Checker, pos: Pos, msg: string) void {
         self.errors.push(msg)
+    }
+
+    // Check if a name is the Secret type (for static method dispatch)
+    pub fn is_secret_type_name(self: &Checker, name: string) bool {
+        return str_eq(name, "Secret")
     }
 
     // Check if a type implements a trait (by name, using impls registry)

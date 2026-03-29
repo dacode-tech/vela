@@ -302,8 +302,16 @@ impl Checker {
                         }
                         return mk_bool()
                     }
-                    TokenKind.Eq => { return mk_bool() }
-                    TokenKind.NotEq => { return mk_bool() }
+                    TokenKind.Eq => {
+                        self.check_secret_forbidden_ops(b.op_pos, &lt, "==")
+                        self.check_secret_forbidden_ops(b.op_pos, &rt, "==")
+                        return mk_bool()
+                    }
+                    TokenKind.NotEq => {
+                        self.check_secret_forbidden_ops(b.op_pos, &lt, "!=")
+                        self.check_secret_forbidden_ops(b.op_pos, &rt, "!=")
+                        return mk_bool()
+                    }
                     TokenKind.Lt => { return mk_bool() }
                     TokenKind.Gt => { return mk_bool() }
                     TokenKind.LtEq => { return mk_bool() }
@@ -352,6 +360,7 @@ impl Checker {
                 match c.func {
                     Expr.Field(f) => {
                         // Method call: check if receiver is a known Secret<T> variable
+                        // or a static call like Secret.new()
                         match f.x {
                             Expr.Ident(recv_id) => {
                                 const recv_type = self.locals.get(recv_id.name)
@@ -361,7 +370,18 @@ impl Checker {
                                             return self.check_secret_method_call(f.field, &c, &rt)
                                         }
                                     }
-                                    Option.None => {}
+                                    Option.None => {
+                                        // Static method call: check if receiver is a type name
+                                        const type_lookup = self.types.get(recv_id.name)
+                                        match type_lookup {
+                                            Option.Some(tt) => {
+                                                if self.is_secret_type_name(recv_id.name) {
+                                                    return self.check_secret_method_call(f.field, &c, &tt)
+                                                }
+                                            }
+                                            Option.None => {}
+                                        }
+                                    }
                                 }
                             }
                             _ => {}
