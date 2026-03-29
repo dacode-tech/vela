@@ -159,8 +159,9 @@ pub fn analyze_escapes(body: &MirBody, cfg: &CfgInfo,
 
     // Parameters escape at ArgEscape level (caller controls them)
     for i in 0..num_locals {
-        const local = &body.locals[i]
-        if local.kind == MirLocalKind.Parameter {
+        const local = body.locals[i]
+        const local_kind = MirLocal.__field_get_kind(local)
+        if local_kind == MirLocalKind.Parameter {
             escape_of = set_u64(escape_of, i, ESCAPE_ARG, num_locals)
         }
     }
@@ -185,11 +186,12 @@ pub fn analyze_escapes(body: &MirBody, cfg: &CfgInfo,
             if bid >= body.blocks.len() {
                 continue
             }
-            const block = &body.blocks[bid]
+            const block = body.blocks[bid]
+            const block_stmts = MirBlock.__field_get_stmts(block)
 
             // Process statements
-            for si in 0..block.stmts.len() {
-                const stmt = &block.stmts[si]
+            for si in 0..List.len(block_stmts) {
+                const stmt = List.__index(block_stmts, si)
                 const r = process_stmt(stmt, body, &escape_of, &points_to,
                                        num_locals)
                 if r.esc_changed {
@@ -203,7 +205,8 @@ pub fn analyze_escapes(body: &MirBody, cfg: &CfgInfo,
             }
 
             // Process terminator
-            const r = process_term(&block.terminator, body, &escape_of,
+            const block_term = MirBlock.__field_get_terminator(block)
+            const r = process_term(block_term, body, &escape_of,
                                    &points_to, num_locals)
             if r.esc_changed {
                 escape_of = r.new_escape
@@ -611,7 +614,8 @@ fn build_result(body: &MirBody, cfg: &CfgInfo,
     var promotable: u64 = 0
 
     for lid in 0..num_locals {
-        const local = &body.locals[lid]
+        const local = body.locals[lid]
+        const local_name = MirLocal.__field_get_name(local)
         const esc = escape_of[lid]
         const scope = lifetimes.scope_of[lid]
 
@@ -620,7 +624,7 @@ fn build_result(body: &MirBody, cfg: &CfgInfo,
             if esc == ESCAPE_RETURN {
                 errs.push(EscapeError{
                     pos: Pos{ line: 0, col: 0, offset: 0 },
-                    local_name: local.name,
+                    local_name: local_name,
                     message: "arena-allocated value escapes via return",
                 })
             }
@@ -639,10 +643,11 @@ fn build_result(body: &MirBody, cfg: &CfgInfo,
                     if target_scope > 0 {
                         if target_scope != scope {
                             if esc >= ESCAPE_ARG {
-                                const target_local = &body.locals[target_lid]
+                                const target_local = body.locals[target_lid]
+                                const target_name = MirLocal.__field_get_name(target_local)
                                 errs.push(EscapeError{
                                     pos: Pos{ line: 0, col: 0, offset: 0 },
-                                    local_name: local.name,
+                                    local_name: local_name,
                                     message: "cross-arena reference: references value from different arena scope",
                                 })
                             }

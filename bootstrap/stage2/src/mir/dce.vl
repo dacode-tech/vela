@@ -35,32 +35,52 @@ pub fn eliminate_dead_code(body: &MirBody, cfg: &CfgInfo,
     var blocks_removed: u64 = 0
     var stmts_removed: u64 = 0
     var new_blocks = List<MirBlock>.new()
-    for bid in 0..body.blocks.len() {
+    const body_blocks = MirBody.__field_get_blocks(body)
+    for bid in 0..List.len(body_blocks) {
         if not is_reachable(cfg, bid) {
             blocks_removed = blocks_removed + 1
             continue
         }
-        const blk = body.blocks[bid]
+        const blk = List.__index(body_blocks, bid)
+        const blk_stmts = MirBlock.__field_get_stmts(blk)
+        const blk_label = MirBlock.__field_get_label(blk)
+        const blk_term = MirBlock.__field_get_terminator(blk)
         // Filter dead statements within reachable blocks
         var new_stmts = List<MirStmt>.new()
-        for si in 0..blk.stmts.len() {
-            const stmt = blk.stmts[si]
-            if is_dead_stmt(&stmt, bid, liveness) {
+        for si in 0..List.len(blk_stmts) {
+            const stmt = List.__index(blk_stmts, si)
+            if is_dead_stmt(stmt, bid, liveness) {
                 stmts_removed = stmts_removed + 1
             } else {
-                new_stmts.push(stmt)
+                List.push(new_stmts, stmt)
             }
         }
-        var new_blk = new_block(bid, blk.label)
-        new_blk.stmts = new_stmts
-        new_blk.terminator = blk.terminator
-        new_blocks.push(new_blk)
+        var new_blk = new_block(bid, blk_label)
+        const new_blk_stmts = MirBlock.__field_get_stmts(new_blk)
+        for nsi in 0..List.len(new_stmts) {
+            List.push(new_blk_stmts, List.__index(new_stmts, nsi))
+        }
+        MirBlock.__field_set_terminator(new_blk, blk_term)
+        List.push(new_blocks, new_blk)
     }
     // Build result body
-    var result = new_body(body.name, body.ret_type)
-    result.params = body.params
-    result.locals = body.locals
-    result.blocks = new_blocks
+    const body_name = MirBody.__field_get_name(body)
+    const body_ret = MirBody.__field_get_ret_type(body)
+    var result = new_body(body_name, body_ret)
+    const body_params = MirBody.__field_get_params(body)
+    const body_locals = MirBody.__field_get_locals(body)
+    const result_params = MirBody.__field_get_params(result)
+    const result_locals = MirBody.__field_get_locals(result)
+    const result_blocks = MirBody.__field_get_blocks(result)
+    for pi in 0..List.len(body_params) {
+        List.push(result_params, List.__index(body_params, pi))
+    }
+    for li in 0..List.len(body_locals) {
+        List.push(result_locals, List.__index(body_locals, li))
+    }
+    for bi in 0..List.len(new_blocks) {
+        List.push(result_blocks, List.__index(new_blocks, bi))
+    }
     return DceResult{
         body: result,
         blocks_removed: blocks_removed,

@@ -1,0 +1,36 @@
+// t475_mir_struct_analysis.vl — Test structured MIR analysis passes.
+// Verifies that analyze_cfg, check_borrows, check_lifetimes,
+// analyze_escapes all run without crashing on basic input.
+// EXPECT: pass
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn choose(flag: bool) i64 {
+    if flag {
+        return 42
+    }
+    return 0
+}
+
+fn loop_sum(n: i64) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    for i < n {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+
+fn main() i64 {
+    const x = add(10, 20)
+    if x != 30 { return 1 }
+    const y = choose(true)
+    if y != 42 { return 2 }
+    const z = loop_sum(5)
+    if z != 10 { return 3 }
+    println("pass")
+    return 0
+}

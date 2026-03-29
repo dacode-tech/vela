@@ -69,9 +69,11 @@ pub fn check_borrows(body: &MirBody, cfg: &CfgInfo) BorrowResult {
             continue
         }
         const blk = body.blocks[bid]
+        // Explicit getter: blk from List.__index has unknown type under i64 ABI
+        const blk_stmts = MirBlock.__field_get_stmts(blk)
         // Process each statement in the block
-        for si in 0..blk.stmts.len() {
-            const stmt = blk.stmts[si]
+        for si in 0..List.len(blk_stmts) {
+            const stmt = blk_stmts[si]
             check_stmt(&stmt, bid, num_locals, body, &borrow_state,
                        n, &errors, &total_borrows)
         }
@@ -184,8 +186,10 @@ fn release_borrow(state: &List<i64>, idx: u64, len: u64) void {
 // ============================================================
 
 fn local_name(body: &MirBody, lid: u64) string {
-    if lid < body.locals.len() {
-        return body.locals[lid].name
+    const locals = MirBody.__field_get_locals(body)
+    if lid < List.len(locals) {
+        const local = List.__index(locals, lid)
+        return MirLocal.__field_get_name(local)
     }
     return "<unknown>"
 }

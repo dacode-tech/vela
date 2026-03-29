@@ -58,7 +58,9 @@ pub fn analyze_cfg(body: &MirBody) CfgInfo {
         const blk = body.blocks[bid]
         const offset = succ_ids.len()
         succ_offsets.push(offset)
-        const count = extract_succs(&blk.terminator, &succ_ids)
+        // Explicit getter: blk from List.__index has unknown type under i64 ABI
+        const blk_term = MirBlock.__field_get_terminator(blk)
+        const count = extract_succs(blk_term, &succ_ids)
         succ_counts.push(count)
     }
     // 2. Build predecessors by inverting successor edges

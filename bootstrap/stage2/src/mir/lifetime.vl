@@ -62,7 +62,9 @@ pub fn check_lifetimes(body: &MirBody, cfg: &CfgInfo) LifetimeResult {
     // In Vela, arena parameters/locals have Arena type
     var num_arenas: u64 = 0
     for i in 0..num_locals {
-        if is_arena_type(body.locals[i].name) {
+        const local = body.locals[i]
+        const lname = MirLocal.__field_get_name(local)
+        if is_arena_type(lname) {
             num_arenas = num_arenas + 1
             // Arena itself has its own scope
             scope_of = set_u64(scope_of, i, num_arenas, num_locals)
@@ -82,13 +84,15 @@ pub fn check_lifetimes(body: &MirBody, cfg: &CfgInfo) LifetimeResult {
             continue
         }
         const blk = body.blocks[bid]
-        for si in 0..blk.stmts.len() {
-            const stmt = blk.stmts[si]
-            check_lifetime_stmt(&stmt, body, &scope_of, num_locals,
+        const blk_stmts = MirBlock.__field_get_stmts(blk)
+        for si in 0..List.len(blk_stmts) {
+            const stmt = blk_stmts[si]
+            check_lifetime_stmt(stmt, body, &scope_of, num_locals,
                                 &errors)
         }
         // Check terminator for return of arena-scoped values
-        check_lifetime_term(&blk.terminator, body, &scope_of,
+        const blk_term = MirBlock.__field_get_terminator(blk)
+        check_lifetime_term(blk_term, body, &scope_of,
                             num_locals, &errors)
     }
     return LifetimeResult{
@@ -208,15 +212,17 @@ fn place_scope(p: &PlaceMirOp, scope_of: &List<u64>, n: u64) u64 {
 // Heuristic: detect arena locals by name convention
 // TODO(stage2): Use proper type-based detection
 fn is_arena_type(name: string) bool {
-    if name == "arena" { return true }
-    if name == "scratch" { return true }
-    if name == "temp_arena" { return true }
+    if str_eq(name, "arena") { return true }
+    if str_eq(name, "scratch") { return true }
+    if str_eq(name, "temp_arena") { return true }
     return false
 }
 
 fn local_name(body: &MirBody, lid: u64) string {
-    if lid < body.locals.len() {
-        return body.locals[lid].name
+    const locals = MirBody.__field_get_locals(body)
+    if lid < List.len(locals) {
+        const local = List.__index(locals, lid)
+        return MirLocal.__field_get_name(local)
     }
     return "<unknown>"
 }

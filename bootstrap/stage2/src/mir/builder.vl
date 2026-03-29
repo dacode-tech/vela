@@ -4,8 +4,11 @@
 use token { Pos, TokenKind }
 use types { Type, PrimType, str_eq }
 use builtin { TYPE_VOID, TYPE_I64, TYPE_BOOL }
-use cfg { cfg_analyze_full }
+use cfg { cfg_analyze_full, analyze_cfg }
 use passes { mir_run_passes_with_data }
+use borrow { check_borrows, borrow_error_count }
+use lifetime { check_lifetimes, lifetime_error_count }
+use escape { analyze_escapes, escape_error_count }
 fn eprintln(s: string) void
 fn eprint(s: string) void
 fn __vela_i64_to_string(n: i64) string
@@ -561,6 +564,9 @@ var _mir_blocks: i64 = 0
 var _mir_locals: i64 = 0
 var _mir_stmts: i64 = 0
 var _mir_params: i64 = 0
+var _struct_borrow_errors: u64 = 0
+var _struct_lifetime_errors: u64 = 0
+var _struct_escape_errors: u64 = 0
 
 fn _run_and_store(mb: &mut MirBuilder, f: &FnHirDecl) void {
     const ret_id = mb.new_named_local("_ret", f.ret_type, MirLocalKind.Temporary)
@@ -652,6 +658,15 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
     }
     // Build structured MirBody (validates cross-module struct construction)
     const mir_body = mb.finish()
+    // Run structured analysis passes on the MirBody
+    const cfg_info = analyze_cfg(mir_body)
+    const borrow_result = check_borrows(mir_body, cfg_info)
+    const lifetime_result = check_lifetimes(mir_body, cfg_info)
+    const escape_result = analyze_escapes(mir_body, cfg_info, lifetime_result)
+    // Store structured pass results for reporting
+    _struct_borrow_errors = borrow_error_count(borrow_result)
+    _struct_lifetime_errors = lifetime_error_count(lifetime_result)
+    _struct_escape_errors = escape_error_count(escape_result)
     mir_run_passes_with_data(mb.all_stmts, mb.stmt_block_ids,
                               mb.block_terminators, mb.next_block_id,
                               mb.next_local_id, succ_offsets, succ_counts,
@@ -664,6 +679,9 @@ pub fn mir_result_blocks() i64 { return _mir_blocks }
 pub fn mir_result_locals() i64 { return _mir_locals }
 pub fn mir_result_stmts() i64 { return _mir_stmts }
 pub fn mir_result_params() i64 { return _mir_params }
+pub fn mir_result_struct_borrow_errors() u64 { return _struct_borrow_errors }
+pub fn mir_result_struct_lifetime_errors() u64 { return _struct_lifetime_errors }
+pub fn mir_result_struct_escape_errors() u64 { return _struct_escape_errors }
 
 /// Extract local name by value — avoids cross-module List<Struct>[i].field.
 fn _get_local_name(local: MirLocal) string {
