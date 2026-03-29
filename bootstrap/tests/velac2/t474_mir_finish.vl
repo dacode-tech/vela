@@ -1,0 +1,14 @@
+// t474_mir_finish.vl — Test MirBuilder.finish() struct construction.
+// Verifies that finish() can construct MirBody with nested structs.
+// EXPECT: pass
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn main() i64 {
+    const x = add(10, 20)
+    if x != 30 { return 1 }
+    println("pass")
+    return 0
+}

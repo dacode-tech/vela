@@ -98,27 +98,34 @@ impl MirBuilder {
     }
 
     /// Assemble the final MirBody from accumulated state.
+    /// Uses explicit cross-module getters because body/blk are MirBody/MirBlock
+    /// (defined in mir.vl) — chained field.method calls (body.params.push)
+    /// fail under i64 ABI when the receiver's type is not tracked.
     pub fn finish(self: &MirBuilder) MirBody {
         var body = new_body(self.name, self.ret_type)
+        const body_params = MirBody.__field_get_params(body)
+        const body_locals = MirBody.__field_get_locals(body)
+        const body_blocks = MirBody.__field_get_blocks(body)
         // Copy params
         for i in 0..self.params.len() {
-            body.params.push(self.params[i])
+            List.push(body_params, self.params[i])
         }
         // Copy locals
         for i in 0..self.locals.len() {
-            body.locals.push(self.locals[i])
+            List.push(body_locals, self.locals[i])
         }
         // Assemble blocks from parallel lists
         for bid in 0..self.next_block_id {
             var blk = new_block(bid, self.block_labels[bid])
+            const blk_stmts = MirBlock.__field_get_stmts(blk)
             // Collect stmts belonging to this block
             for si in 0..self.all_stmts.len() {
                 if self.stmt_block_ids[si] == bid {
-                    blk.stmts.push(self.all_stmts[si])
+                    List.push(blk_stmts, self.all_stmts[si])
                 }
             }
-            blk.terminator = self.block_terminators[bid]
-            body.blocks.push(blk)
+            MirBlock.__field_set_terminator(blk, self.block_terminators[bid])
+            List.push(body_blocks, blk)
         }
         return body
     }
@@ -643,6 +650,8 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
             local_names.push("?")
         }
     }
+    // Build structured MirBody (validates cross-module struct construction)
+    const mir_body = mb.finish()
     mir_run_passes_with_data(mb.all_stmts, mb.stmt_block_ids,
                               mb.block_terminators, mb.next_block_id,
                               mb.next_local_id, succ_offsets, succ_counts,
