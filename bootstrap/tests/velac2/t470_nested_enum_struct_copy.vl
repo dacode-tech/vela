@@ -1,0 +1,109 @@
+// t470_nested_enum_struct_copy.vl — Test MirBody.finish()-like pattern
+// Exercises: struct containing enum with struct payloads, pushed to List,
+// iterated and copied. This is the exact pattern that blocks p028 tasks.
+//
+// MirLocal { id, name, typ: Type } where Type has nested payloads
+// MirBody.finish() copies List<MirLocal> elements by value
+
+pub enum TypeKind {
+    Void
+    Int(i64)
+    Str
+    Ref(string)
+    Func(i64)
+}
+
+pub struct Local {
+    id: i64
+    name: string
+    typ: TypeKind
+}
+
+fn make_local(id: i64, name: string, typ: TypeKind) Local {
+    return Local{ id: id, name: name, typ: typ }
+}
+
+fn type_name(t: TypeKind) string {
+    match t {
+        TypeKind.Void => { return "void" }
+        TypeKind.Int(bits) => {
+            if bits == 32 { return "i32" }
+            if bits == 64 { return "i64" }
+            return "int"
+        }
+        TypeKind.Str => { return "string" }
+        TypeKind.Ref(target) => { return target }
+        TypeKind.Func(arity) => {
+            if arity == 0 { return "fn()" }
+            return "fn(...)"
+        }
+    }
+    return "?"
+}
+
+// Simulates MirBuilder.finish() — copies locals from builder to body
+fn build_and_copy(locals: List<Local>) List<Local> {
+    var result = List<Local>.new()
+    for i in 0..locals.len() {
+        const local = locals[i]
+        result.push(local)
+    }
+    return result
+}
+
+fn main() i64 {
+    var locals = List<Local>.new()
+
+    // Build up locals with various types (like MIR builder does)
+    locals.push(make_local(0, "x", TypeKind.Int(64)))
+    locals.push(make_local(1, "msg", TypeKind.Str))
+    locals.push(make_local(2, "ptr", TypeKind.Ref("Entry")))
+    locals.push(make_local(3, "cb", TypeKind.Func(2)))
+    locals.push(make_local(4, "ret", TypeKind.Void))
+
+    // "finish()" — copy all locals to new list
+    const body_locals = build_and_copy(locals)
+
+    if body_locals.len() != 5 { return 1 }
+
+    // Verify each local survives the copy
+    const l0 = body_locals[0]
+    if l0.id != 0 { return 10 }
+    println(l0.name)
+    println(type_name(l0.typ))
+
+    const l1 = body_locals[1]
+    if l1.id != 1 { return 20 }
+    println(l1.name)
+    println(type_name(l1.typ))
+
+    const l2 = body_locals[2]
+    if l2.id != 2 { return 30 }
+    println(l2.name)
+    println(type_name(l2.typ))
+
+    const l3 = body_locals[3]
+    if l3.id != 3 { return 40 }
+    println(l3.name)
+    println(type_name(l3.typ))
+
+    const l4 = body_locals[4]
+    if l4.id != 4 { return 50 }
+    println(l4.name)
+    println(type_name(l4.typ))
+
+    println("pass")
+    return 0
+}
+
+// EXPECT: x
+// EXPECT: i64
+// EXPECT: msg
+// EXPECT: string
+// EXPECT: ptr
+// EXPECT: Entry
+// EXPECT: cb
+// EXPECT: fn(...)
+// EXPECT: ret
+// EXPECT: void
+// EXPECT: pass

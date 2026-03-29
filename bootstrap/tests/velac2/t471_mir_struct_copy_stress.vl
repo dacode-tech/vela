@@ -1,0 +1,73 @@
+// t471_mir_struct_copy_stress.vl — Stress test for MIR analysis with struct copy
+// Tests that MIR analysis works on functions that create/copy structs with enums.
+// Compiled with --mir flag. Validates that:
+// 1. MIR builder handles struct-with-enum parameters
+// 2. MIR analysis doesn't crash on borrow/escape for these patterns
+// 3. The whole pipeline (parse→typecheck→HIR→MIR→codegen) works end-to-end
+
+pub enum Color {
+    Red
+    Green
+    Blue
+    Custom(i64)
+}
+
+pub struct Pixel {
+    x: i64
+    y: i64
+    color: Color
+}
+
+fn make_pixel(x: i64, y: i64, c: Color) Pixel {
+    return Pixel{ x: x, y: y, color: c }
+}
+
+fn color_value(c: Color) i64 {
+    match c {
+        Color.Red => { return 1 }
+        Color.Green => { return 2 }
+        Color.Blue => { return 3 }
+        Color.Custom(v) => { return v }
+    }
+    return 0
+}
+
+fn sum_colors(pixels: List<Pixel>) i64 {
+    var total: i64 = 0
+    for i in 0..pixels.len() {
+        const p = pixels[i]
+        total = total + color_value(p.color)
+    }
+    return total
+}
+
+fn clone_pixels(src: List<Pixel>) List<Pixel> {
+    var dst = List<Pixel>.new()
+    for i in 0..src.len() {
+        const p = src[i]
+        dst.push(make_pixel(p.x, p.y, p.color))
+    }
+    return dst
+}
+
+fn main() i64 {
+    var pixels = List<Pixel>.new()
+    pixels.push(make_pixel(0, 0, Color.Red))
+    pixels.push(make_pixel(1, 0, Color.Green))
+    pixels.push(make_pixel(2, 0, Color.Blue))
+    pixels.push(make_pixel(3, 0, Color.Custom(10)))
+
+    const total = sum_colors(pixels)
+    if total != 16 { return 1 }
+
+    const cloned = clone_pixels(pixels)
+    const total2 = sum_colors(cloned)
+    if total2 != 16 { return 2 }
+
+    if cloned.len() != 4 { return 3 }
+
+    println("pass")
+    return 0
+}
+
+// EXPECT: pass

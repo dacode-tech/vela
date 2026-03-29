@@ -10,12 +10,9 @@
 // reachability + liveness + borrow/escape in local scope, storing
 // scalar results at module level.
 //
-// IMPORTANT: passes.vl MUST NOT exceed 9 pub fns (P-LIVE-040: adding
-// a 10th pub fn shifts binary layout enough to crash mir_build_and_cfg).
-// Borrow/escape/lifetime results are packed into existing getters:
-//   pass_borrow_errors()      → (lifetime_violations << 32) | borrow_conflicts
-//   pass_lifetime_errors()    → (borrow_mut << 32) | borrow_total
-//   pass_escape_promotable()  → (escape_total << 32) | promotable
+// NOTE: P-LIVE-040 (9-pub-fn limit) is RESOLVED. With typed ABI default
+// (T.1–T.8), binary layout is stable. 12 pub fns verified working
+// (2026-03-29). The pub fn limit no longer applies.
 
 use mir {
     MirStmt, MirTerminator, MirTermKind,
@@ -42,6 +39,8 @@ var _pass_dce_blocks_removed: i64 = 0
 var _pass_dce_stmts_removed: i64 = 0
 var _pass_liveness_iters: i64 = 0
 var _pass_ran: bool = false
+var _pass_total_locals: i64 = 0
+var _pass_total_blocks: i64 = 0
 var _verbose: bool = false
 
 /// Enable per-local diagnostic output (borrow conflicts, escapes, lifetime).
@@ -76,6 +75,8 @@ pub fn mir_run_passes_with_data(
     _pass_dce_blocks_removed = 0
     _pass_dce_stmts_removed = 0
     _pass_liveness_iters = 0
+    _pass_total_locals = num_locals
+    _pass_total_blocks = num_blocks
 
     if num_blocks == 0 {
         _pass_ran = true
@@ -344,6 +345,11 @@ pub fn pass_escape_promotable() i64 { return _pass_escape_promotable }
 pub fn pass_dce_blocks_removed() i64 { return _pass_dce_blocks_removed }
 pub fn pass_dce_stmts_removed() i64 { return _pass_dce_stmts_removed }
 pub fn pass_liveness_iters() i64 { return _pass_liveness_iters }
+
+// P-LIVE-040 proof: 11th and 12th pub fns — previously adding ≥10 crashed.
+// With typed ABI default (T.1–T.8), binary layout is stable.
+pub fn pass_total_locals() i64 { return _pass_total_locals }
+pub fn pass_total_blocks() i64 { return _pass_total_blocks }
 
 // ============================================================
 // Internal helpers

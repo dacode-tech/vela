@@ -1,0 +1,85 @@
+// t469_struct_enum_list_copy.vl — Test struct copy with nested enum in List
+// This pattern is what crashes in MirBuilder.finish(): List<MirLocal>.push()
+// where MirLocal contains a Type enum with variable-sized payloads.
+//
+// Simulates the crash pattern:
+// 1. Define an enum with multiple variants (some with nested data)
+// 2. Put it in a struct
+// 3. Push structs to a List
+// 4. Iterate the List and copy each struct by value
+// 5. Access the copied struct's enum field
+
+pub enum Kind {
+    Empty
+    Simple(i64)
+    Named(string)
+}
+
+pub struct Entry {
+    id: i64
+    name: string
+    kind: Kind
+}
+
+fn make_entry(id: i64, name: string, kind: Kind) Entry {
+    return Entry{ id: id, name: name, kind: kind }
+}
+
+fn kind_label(k: Kind) string {
+    match k {
+        Kind.Empty => { return "empty" }
+        Kind.Simple(v) => { return "simple" }
+        Kind.Named(n) => { return n }
+    }
+    return "unknown"
+}
+
+fn main() i64 {
+    var entries = List<Entry>.new()
+
+    // Push entries with different enum variants
+    entries.push(make_entry(1, "first", Kind.Empty))
+    entries.push(make_entry(2, "second", Kind.Simple(42)))
+    entries.push(make_entry(3, "third", Kind.Named("hello")))
+
+    // Verify count
+    if entries.len() != 3 { return 1 }
+
+    // Copy from list by value (this is the crash pattern)
+    var copied = List<Entry>.new()
+    for i in 0..entries.len() {
+        const e = entries[i]
+        copied.push(e)
+    }
+
+    if copied.len() != 3 { return 2 }
+
+    // Verify first entry (Kind.Empty)
+    const c0 = copied[0]
+    if c0.id != 1 { return 10 }
+    println(c0.name)
+    println(kind_label(c0.kind))
+
+    // Verify second entry (Kind.Simple)
+    const c1 = copied[1]
+    if c1.id != 2 { return 20 }
+    println(c1.name)
+    println(kind_label(c1.kind))
+
+    // Verify third entry (Kind.Named)
+    const c2 = copied[2]
+    if c2.id != 3 { return 30 }
+    println(c2.name)
+    println(kind_label(c2.kind))
+
+    println("pass")
+    return 0
+}
+
+// EXPECT: first
+// EXPECT: empty
+// EXPECT: second
+// EXPECT: simple
+// EXPECT: third
+// EXPECT: hello
+// EXPECT: pass
