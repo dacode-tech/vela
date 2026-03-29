@@ -1,0 +1,26 @@
+// t462: Match on enum with payload variants — subject type checked
+// Tests: match subject type resolution, enum with mixed payload types
+// EXPECT: type check passed
+
+enum Token {
+    Number(i64)
+    Name(string)
+    Eof
+}
+
+fn token_kind(t: Token) i64 {
+    match t {
+        Token.Number(n) => { return 1 }
+        Token.Name(s) => { return 2 }
+        Token.Eof => { return 0 }
+    }
+}
+
+fn main() {
+    const t1: Token = Token.Number(42)
+    const t2: Token = Token.Name("x")
+    const t3: Token = Token.Eof
+    const k1 = token_kind(t1)
+    const k2 = token_kind(t2)
+    const k3 = token_kind(t3)
+}

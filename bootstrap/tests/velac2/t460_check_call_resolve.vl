@@ -1,0 +1,29 @@
+// t460: Function call type checking — return types resolved correctly
+// Tests: function signatures registered, return type inference from calls
+// EXPECT: type check passed
+
+fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn greet(name: string) string {
+    return name
+}
+
+fn is_positive(x: i64) bool {
+    return x > 0
+}
+
+fn multi_param(a: i64, b: string, c: bool) i64 {
+    if c {
+        return a
+    }
+    return 0
+}
+
+fn main() {
+    const sum = add(10, 20)
+    const msg = greet("world")
+    const ok = is_positive(42)
+    const r = multi_param(1, "hi", true)
+}

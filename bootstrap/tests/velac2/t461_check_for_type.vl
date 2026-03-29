@@ -1,0 +1,8 @@
+// t461: For-loop condition must be bool
+// EXPECT: for condition must be bool
+
+fn main() {
+    for 42 {
+        const x: i64 = 1
+    }
+}

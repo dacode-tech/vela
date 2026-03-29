@@ -1,0 +1,36 @@
+// t459: Enum declaration and match subject type checking
+// Tests: enum type registration, variant construction, match subject resolution
+// EXPECT: type check passed
+
+enum Color {
+    Red
+    Green
+    Blue
+}
+
+enum Shape {
+    Circle(i64)
+    Rect(i64)
+}
+
+fn color_code(c: Color) i64 {
+    match c {
+        Color.Red => { return 1 }
+        Color.Green => { return 2 }
+        Color.Blue => { return 3 }
+    }
+}
+
+fn area(s: Shape) i64 {
+    match s {
+        Shape.Circle(r) => { return r * r * 3 }
+        Shape.Rect(w) => { return w * w }
+    }
+}
+
+fn main() {
+    const c: Color = Color.Red
+    const s: Shape = Shape.Circle(5)
+    const code = color_code(c)
+    const a = area(s)
+}
