@@ -345,6 +345,8 @@ fn declare_test_runtime(ctx: &mut CodegenCtx) void {
     get_or_declare_test_fn(ctx, "__vela_test_assert_ge", 2)
     get_or_declare_test_fn(ctx, "__vela_test_assert_le", 2)
     get_or_declare_test_fn(ctx, "__vela_test_fail", 1)
+    // S2.17: Source location tracking
+    get_or_declare_test_fn(ctx, "__vela_test_set_loc", 1)
 }
 
 fn i64_to_string(n: u64) string {

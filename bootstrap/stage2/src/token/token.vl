@@ -26,6 +26,10 @@ pub struct Pos {
 }
 
 // Standalone helpers for cross-module access (velac1 chained field access workaround)
+pub fn pos_file(p: Pos) string {
+    return p.file
+}
+
 pub fn pos_line(p: Pos) i64 {
     return p.line
 }

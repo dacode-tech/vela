@@ -26,6 +26,7 @@ declare i64 @str_eq(ptr, ptr)
 @__test_name_ptr   = global ptr null
 @__test_pass_count = global i64 0
 @__test_fail_count = global i64 0
+@__test_loc_ptr    = global ptr null
 
 ; --- Format strings -------------------------------------------------------
 
@@ -41,6 +42,7 @@ declare i64 @str_eq(ptr, ptr)
 @.assert_ge_fail = private unnamed_addr constant [50 x i8] c"    FAIL: assert_ge - got %lld, expected >= %lld\0A\00"
 @.assert_le_fail = private unnamed_addr constant [50 x i8] c"    FAIL: assert_le - got %lld, expected <= %lld\0A\00"
 @.fail_msg_fmt   = private unnamed_addr constant [14 x i8] c"    FAIL: %s\0A\00"
+@.loc_fmt        = private unnamed_addr constant [13 x i8] c"      at %s\0A\00"
 
 ; --- Test state management ------------------------------------------------
 ; NOTE: These return i64 (not void) to match velac2's everything-is-i64 ABI.
@@ -92,6 +94,29 @@ entry:
     ret i64 0
 }
 
+; --- Source location tracking -------------------------------------------------
+
+; set_loc stores the current assertion source location (e.g., "file.vl:42").
+; Codegen emits a call to this before every assertion.
+define i64 @__vela_test_set_loc(ptr %loc) {
+entry:
+    store ptr %loc, ptr @__test_loc_ptr
+    ret i64 0
+}
+
+; print_loc prints the stored location if set. Called from assertion fail blocks.
+define private i64 @print_loc() {
+entry:
+    %loc = load ptr, ptr @__test_loc_ptr
+    %is_null = icmp eq ptr %loc, null
+    br i1 %is_null, label %done, label %print
+print:
+    call i32 (ptr, ...) @printf(ptr @.loc_fmt, ptr %loc)
+    br label %done
+done:
+    ret i64 0
+}
+
 ; --- Assert functions (i64) -----------------------------------------------
 
 ; assert_eq for i64 values (integers, booleans, enum tags)
@@ -101,6 +126,7 @@ entry:
     br i1 %cmp, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_eq_fail, i64 %a, i64 %b)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -114,6 +140,7 @@ entry:
     br i1 %cmp, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_ne_fail, i64 %a)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -130,6 +157,7 @@ entry:
     br i1 %is_eq, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_eq_str_diff, ptr %b, ptr %a)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -144,6 +172,7 @@ entry:
     br i1 %is_ne, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_ne_str_fail)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -159,6 +188,7 @@ entry:
     br i1 %is_true, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_fail)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -172,6 +202,7 @@ entry:
     br i1 %is_true, label %pass, label %warn
 warn:
     call i32 (ptr, ...) @printf(ptr @.expect_fail)
+    call i64 @print_loc()
     br label %pass
 pass:
     ret i64 0
@@ -187,6 +218,7 @@ entry:
     br i1 %is_found, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_contains_fail, ptr %needle, ptr %haystack)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -202,6 +234,7 @@ entry:
     br i1 %cmp, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_gt_fail, i64 %a, i64 %b)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -215,6 +248,7 @@ entry:
     br i1 %cmp, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_lt_fail, i64 %a, i64 %b)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -228,6 +262,7 @@ entry:
     br i1 %cmp, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_ge_fail, i64 %a, i64 %b)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -241,6 +276,7 @@ entry:
     br i1 %cmp, label %pass, label %fail
 fail:
     call i32 (ptr, ...) @printf(ptr @.assert_le_fail, i64 %a, i64 %b)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     br label %pass
 pass:
@@ -253,6 +289,7 @@ pass:
 define i64 @__vela_test_fail(ptr %msg) {
 entry:
     call i32 (ptr, ...) @printf(ptr @.fail_msg_fmt, ptr %msg)
+    call i64 @print_loc()
     store i64 1, ptr @__test_fail_flag
     ret i64 0
 }

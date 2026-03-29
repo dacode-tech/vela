@@ -13,7 +13,7 @@ use ast {
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
     SliceExpr, FieldInit,
 }
-use token { TokenKind }
+use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
 
 fn println(s: string) void
@@ -69,6 +69,7 @@ fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
+fn LLVMBuildGlobalStringPtr(b: u64, s: string, n: string) u64
 fn byte_at(s: string, idx: u64) u64
 fn strlen(s: string) u64
 fn __vela_page_alloc(size: u64) &u8
@@ -170,6 +171,31 @@ fn make_closure_name(n: u64) string {
     const tens = rem / 10
     const ones = rem - tens * 10
     const prefix = vela_str_concat3("__closure_", closure_digit(hundreds), closure_digit(tens))
+    return vela_str_concat3(prefix, closure_digit(ones), "")
+}
+
+// Line number to string for source location display (up to 9999)
+fn loc_num_str(n: u64) string {
+    if n < 10 { return closure_digit(n) }
+    if n < 100 {
+        const tens = n / 10
+        const ones = n - tens * 10
+        return vela_str_concat3(closure_digit(tens), closure_digit(ones), "")
+    }
+    if n < 1000 {
+        const hundreds = n / 100
+        const rem = n - hundreds * 100
+        const tens = rem / 10
+        const ones = rem - tens * 10
+        return vela_str_concat3(closure_digit(hundreds), closure_digit(tens), closure_digit(ones))
+    }
+    const thousands = n / 1000
+    const rem = n - thousands * 1000
+    const hundreds = rem / 100
+    const rem2 = rem - hundreds * 100
+    const tens = rem2 / 10
+    const ones = rem2 - tens * 10
+    const prefix = vela_str_concat3(closure_digit(thousands), closure_digit(hundreds), closure_digit(tens))
     return vela_str_concat3(prefix, closure_digit(ones), "")
 }
 
@@ -2497,6 +2523,26 @@ fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
 // Test assert rewriting (active only when ctx.test_mode == true)
 // ============================================================
 
+// Emit a __vela_test_set_loc("file.vl:42") call to set current assertion location.
+fn emit_test_loc(ctx: &mut CodegenCtx, e: &CallExpr) void {
+    const file = pos_file(e.lp_pos)
+    const line = pos_line(e.lp_pos)
+    const loc_str = vela_str_concat3(file, ":", loc_num_str(line))
+    const loc_ptr = LLVMBuildGlobalStringPtr(ctx.builder, loc_str, "loc")
+    var loc_args = List<u64>.new()
+    loc_args.push(loc_ptr)
+    const set_loc = get_or_declare_fn(ctx, "__vela_test_set_loc", 1)
+    if abi_is_typed() != 0 {
+        var ptypes = List<u64>.new()
+        ptypes.push(ctx.ty_ptr)
+        const ft = vela_make_fn_type_typed(ctx.ty_i64, ptypes, 0)
+        vela_build_call(ctx.builder, ft, set_loc, loc_args, "sl")
+    } else {
+        const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+        vela_build_call(ctx.builder, fn_ty, set_loc, loc_args, "sl")
+    }
+}
+
 // Returns codegen result if rewritten, or NOT_TEST_ASSERT sentinel if not a test assert.
 // Sentinel is 0xFFFFFFFFFFFFFFFE — safe because LLVM handles are heap pointers, never this high.
 fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
@@ -2517,6 +2563,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 if is_str {
                     const rt = get_or_declare_fn(ctx, "__vela_test_assert_eq_str", 2)
                     if abi_is_typed() != 0 {
@@ -2540,6 +2587,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 if is_str {
                     const rt = get_or_declare_fn(ctx, "__vela_test_assert_ne_str", 2)
                     if abi_is_typed() != 0 {
@@ -2560,6 +2608,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const cond = codegen_expr(ctx, &args[0])
                 var avals = List<u64>.new()
                 avals.push(cond)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "asrt")
@@ -2568,6 +2617,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const cond = codegen_expr(ctx, &args[0])
                 var avals = List<u64>.new()
                 avals.push(cond)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_expect", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "exp")
@@ -2579,6 +2629,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_eq", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "aeqi")
@@ -2587,6 +2638,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const cond = codegen_expr(ctx, &args[0])
                 var avals = List<u64>.new()
                 avals.push(cond)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "at")
@@ -2598,6 +2650,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_contains", 2)
                 if abi_is_typed() != 0 {
                     var ptypes = List<u64>.new()
@@ -2616,6 +2669,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_gt", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "agt")
@@ -2626,6 +2680,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_lt", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "alt")
@@ -2636,6 +2691,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_ge", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "age")
@@ -2646,6 +2702,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(a)
                 avals.push(b)
+                emit_test_loc(ctx, e)
                 const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_le", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "ale")
@@ -2655,6 +2712,7 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const msg = codegen_expr(ctx, &args[0])
                 var avals = List<u64>.new()
                 avals.push(msg)
+                emit_test_loc(ctx, e)
                 const rt = get_or_declare_fn(ctx, "__vela_test_fail", 1)
                 if abi_is_typed() != 0 {
                     var ptypes = List<u64>.new()

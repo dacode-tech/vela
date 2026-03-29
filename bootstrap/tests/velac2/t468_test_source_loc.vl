@@ -1,0 +1,12 @@
+// t468: Source location appears in assertion failure output
+// Verifies that assertion failures include "at file.vl:line" information.
+// Uses expect_fail since the test intentionally triggers assertion failures.
+// EXPECT: FAIL: assert_eq
+// EXPECT: at t468_test_source_loc.vl:
+// EXPECT: 1 failed
+
+fn main() {}
+
+test "source location in assert_eq failure" {
+    assert_eq(1, 2)
+}
