@@ -53,17 +53,42 @@ main.vl → mir_build_and_cfg(&f)
 main.vl ← reads results (error counts, diagnostics, struct fields)
 ```
 
-## Phased Implementation
+## Status Update (2026-03-28)
 
-### Phase 1: Construct MirBody in builder.vl (LOW risk)
+**mb.finish() CRASHES under typed ABI.** MirBody construction copies nested
+List<MirLocal> containing Type enums, triggering segfault in memmove. This means
+the struct-based analysis modules (borrow.vl, escape.vl, lifetime.vl, dce.vl)
+cannot be activated via the original plan. The flat analysis in passes.vl remains
+the working implementation and provides correct borrow/escape/lifetime/DCE counts.
 
-The builder already has all the data but passes it flat. Change `mir_build_and_cfg()`
-to also construct a proper MirBody via `MirBuilder.finish()` (already exists, line 101).
+**P-LIVE-028 is PARTIALLY RESOLVED:** Typed ABI fixed the original cross-module
+struct parameter issue, but large nested struct CONSTRUCTION (not just return)
+is still fragile. The flat passes.vl workaround is now the permanent implementation
+until velac2 gets native struct copy support (likely requires codegen improvements
+for deep struct copy with enum fields).
 
-**Changes:**
-- In `mir_build_and_cfg()`, call `mb.finish()` to get MirBody
-- Construct CfgInfo from existing reachable/rpo_order data
-- Keep flat passes.vl call as fallback (don't remove yet)
+### Remaining Blocker
+
+The root cause is velac1's codegen for struct construction with nested enum fields.
+When `MirBuilder.finish()` copies `List<MirLocal>` (where MirLocal contains a Type
+field, which is a tagged union), the generated memmove operates on incorrect sizes.
+This is a velac1 codegen limitation, not an ABI issue.
+
+**Path forward:** Either:
+1. Fix velac1's struct copy codegen for nested enum fields (hard, stage1 change)
+2. Restructure analysis modules to use flat data (like passes.vl already does)
+3. Wait for velac2 to self-host with proper struct copy support
+
+Option 2 is the practical choice — passes.vl already works.
+
+## Phased Implementation (REVISED)
+
+### Phase 1: ~~Construct MirBody in builder.vl~~ BLOCKED
+
+~~The builder already has all the data but passes it flat.~~
+
+**BLOCKED:** `mb.finish()` crashes. MirBody construction with nested Type enums
+triggers segfault in memmove under current velac1 codegen.
 
 ### Phase 2: Call standalone borrow + lifetime (MEDIUM risk)
 
