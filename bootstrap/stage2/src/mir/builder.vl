@@ -548,10 +548,7 @@ impl MirBuilder {
     }
 }
 
-// Module-level MIR build API (avoids returning large MirBuilder/MirBody structs)
-// NOTE: MirBuilder calls mir.vl helpers (new_local, use_operand, mk_assign) that take
-// Type/MirOp by value. Safe now (only tag-only variants flow through). Complex Type
-// variants would hit P-LIVE-028. Full fix deferred to S2.17 (typed ABI).
+// Module-level MIR build API
 var _mir_fn_name: string = ""
 var _mir_blocks: i64 = 0
 var _mir_locals: i64 = 0
