@@ -809,7 +809,7 @@ See `docs/stage2/S217_TEST_INFRA.md` for full plan.
 - [x] `s217-assert-contains` — assert_contains(haystack, needle) `[opus]`
 - [x] `s217-assert-cmp` — assert_gt, assert_lt, assert_ge, assert_le `[gpt-5.4]`
 - [x] `s217-fail-msg` — fail(msg) explicit failure with custom message `[gpt-5.4]`
-- [ ] `s217-source-loc` — Source file:line in assertion failure messages `[opus]`
+- [x] `s217-source-loc` — Source file:line in assertion failure messages `[opus]`
 - [x] `s217-test-count` — Show "running N tests" in harness header `[gpt-5.4]`
 
 ### P1: Tests for the test infra
@@ -817,11 +817,11 @@ See `docs/stage2/S217_TEST_INFRA.md` for full plan.
 - [x] `s217-test-contains` — Test: assert_contains positive and negative (t464) `[gpt-5.4]`
 - [x] `s217-test-cmp` — Test: comparison assertions pass and fail (t465) `[gpt-5.4]`
 - [x] `s217-test-fail` — Test: fail("msg") produces failure output (t466) `[gpt-5.4]`
-- [ ] `s217-test-loc` — Test: source location appears in failure output `[gpt-5.4]`
+- [x] `s217-test-loc` — Test: source location appears in failure output (t468) `[gpt-5.4]`
 
 ### Gate
-- [ ] `s217-verify` — All tests pass, new assertions work
-- [ ] `s217-tag` — Tagged `stage2-s217`
+- [x] `s217-verify` — All tests pass, new assertions work
+- [x] `s217-tag` — Tagged `stage2-s217`
 
 ### Deferred
 - ~~`s217-expr-stmt`~~ — Deferred to S2.27 (unified enum resolution)
