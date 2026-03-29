@@ -785,39 +785,52 @@ Activate MIR: basic blocks, CFG, SSA, escape analysis, borrow checking.
 
 ---
 
-## S2.17 — Typed ABI Transition
+## S2.17 — Test Infrastructure Evolution
 
-**Re-scoped**: Original LLVM C API tasks (context, codegen rewrite, opt pipeline, obj emit,
-emit-llvm) are already implemented. S2.17 builds the infrastructure for typed function
-signatures and documents ABI limitations. The actual ABI switch (replacing i64-for-everything)
-is deferred to S2.27 due to dual-path enum resolution (P-LIVE-029).
+**Re-scoped (2026-03-29)**: Original typed ABI tasks complete. S2.17 now covers
+evolving the inline test framework toward DEC-013 three-tier architecture.
+See `docs/stage2/S217_TEST_INFRA.md` for full plan.
 
-### Already Complete (pre-existing infrastructure)
+### Already Complete (typed ABI infrastructure)
 - [x] `s217-llvm-context` — CodegenCtx with LLVM handles (codegen.vl)
 - [x] `s217-codegen-rewrite` — 120+ LLVMBuild* API calls (expr.vl, stmt.vl, decl.vl)
 - [x] `s217-opt-pipeline` — Pass manager O0-Oz (opt.vl)
 - [x] `s217-obj-emit` — LLVMTargetMachineEmitToFile (emit.vl)
 - [x] `s217-emit-llvm` — --emit llvm-ir (main.vl)
-
-### New Tasks (Typed ABI Infrastructure)
 - [x] `s217-type-infra` — Extend type tracking: struct field types, resolve_vela_to_llvm() `[opus]`
 - [x] `s217-fn-shim` — New LLVM C shim for typed function types (variadic param array) `[opus]`
 - [x] `s217-fn-sigs` — Function type registry + typed fn type construction `[opus]`
 - [x] `s217-struct-abi` — Struct ABI analysis: documented ptrtoint/inttoptr patterns `[opus]`
-- [x] `s217-enum-abi` — Enum ABI analysis: bit-packed (payload<<8|tag) works; heap-allocated global constants break parser due to P-LIVE-029 dual-path resolution. Deferred to S2.27 `[opus]`
-- [x] `s217-resource-limits` — Build resource limits: ulimit 4GB compile/2GB test/8GB link, .bazelrc JVM+sandbox caps `[opus]`
-- [ ] ~~`s217-expr-stmt`~~ — Deferred to S2.27: requires unified enum resolution path first
-- [ ] ~~`s217-runtime-typed`~~ — Deferred to S2.27: requires s217-expr-stmt first
+- [x] `s217-enum-abi` — Enum ABI analysis: bit-packed, deferred heap constants to S2.27 `[opus]`
+- [x] `s217-resource-limits` — Build resource limits: ulimit, .bazelrc caps `[opus]`
 
-### Deferred to S2.27 (Full Typed ABI)
-The full ABI switch requires:
-1. Unify enum dual-path resolution (P-LIVE-029) — both same-module and cross-module must use same path
-2. Switch function definitions + call sites to typed fn types (was s217-expr-stmt)
-3. Update runtime .ll signatures (was s217-runtime-typed)
+### P0: Enhanced Assertion Runtime
+- [ ] `s217-assert-diff` — assert_eq_str shows actual vs expected strings `[opus]`
+- [ ] `s217-assert-contains` — assert_contains(haystack, needle) `[opus]`
+- [ ] `s217-assert-cmp` — assert_gt, assert_lt, assert_ge, assert_le `[gpt-5.4]`
+- [ ] `s217-fail-msg` — fail(msg) explicit failure with custom message `[gpt-5.4]`
+- [ ] `s217-source-loc` — Source file:line in assertion failure messages `[opus]`
+- [ ] `s217-test-count` — Show "running N tests" in harness header `[gpt-5.4]`
 
-#### Gate
-- [ ] `s217-verify` — All 170+ tests pass, infrastructure verified
+### P1: Tests for the test infra
+- [ ] `s217-test-diff` — Test: assert_eq_str shows both strings on failure `[gpt-5.4]`
+- [ ] `s217-test-contains` — Test: assert_contains positive and negative `[gpt-5.4]`
+- [ ] `s217-test-cmp` — Test: comparison assertions pass and fail `[gpt-5.4]`
+- [ ] `s217-test-fail` — Test: fail("msg") produces failure output `[gpt-5.4]`
+- [ ] `s217-test-loc` — Test: source location appears in failure output `[gpt-5.4]`
+
+### Gate
+- [ ] `s217-verify` — All tests pass, new assertions work
 - [ ] `s217-tag` — Tagged `stage2-s217`
+
+### Deferred
+- ~~`s217-expr-stmt`~~ — Deferred to S2.27 (unified enum resolution)
+- ~~`s217-runtime-typed`~~ — Deferred to S2.27
+- `s217-test-duration` — Duration per test (Phase 2, clock_gettime)
+- `s217-json-output` — --test-output=json for CI (Phase 2)
+- Three-tier .test.vl architecture — blocked on multi-file compilation
+- Table-driven tests — requires parser changes
+- bench/fuzz blocks — DEC-055/DEC-014
 
 ---
 
