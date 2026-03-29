@@ -1,0 +1,9 @@
+// t466: fail(msg) — explicit test failure with custom message
+// EXPECT: FAIL: custom error message
+// EXPECT: 1 failed
+
+fn main() {}
+
+test "explicit failure" {
+    fail("custom error message")
+}

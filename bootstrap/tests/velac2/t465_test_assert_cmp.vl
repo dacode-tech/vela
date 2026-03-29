@@ -1,0 +1,19 @@
+// t465: assert_gt/lt/ge/le — comparison assertions
+// EXPECT: ok: comparisons pass
+// EXPECT: FAIL: gt fails
+// EXPECT: 1 failed
+
+fn main() {}
+
+test "comparisons pass" {
+    assert_gt(10, 5)
+    assert_lt(3, 7)
+    assert_ge(5, 5)
+    assert_ge(6, 5)
+    assert_le(5, 5)
+    assert_le(4, 5)
+}
+
+test "gt fails" {
+    assert_gt(3, 10)
+}

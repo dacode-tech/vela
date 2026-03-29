@@ -1,0 +1,12 @@
+// t463: assert_eq_str shows actual vs expected on failure
+// Tests: string diff output shows both strings when they differ
+// EXPECT: FAIL: assert_eq_str
+// EXPECT: expected: hello
+// EXPECT: got:      world
+// EXPECT: 1 failed
+
+fn main() {}
+
+test "string diff on failure" {
+    assert_eq("world", "hello")
+}

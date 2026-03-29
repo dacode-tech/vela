@@ -1,0 +1,19 @@
+// t467: Test count header shows correct number
+// EXPECT: running 3 tests
+// EXPECT: passed: 3, failed: 0
+
+fn add(a: i64, b: i64) i64 { return a + b }
+
+fn main() {}
+
+test "one" {
+    assert_eq(add(1, 1), 2)
+}
+
+test "two" {
+    assert_eq(add(2, 2), 4)
+}
+
+test "three" {
+    assert_eq(add(3, 3), 6)
+}

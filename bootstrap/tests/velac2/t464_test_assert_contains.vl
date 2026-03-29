@@ -1,0 +1,15 @@
+// t464: assert_contains — string containment assertion
+// EXPECT: ok: contains match
+// EXPECT: FAIL: assert_contains
+// EXPECT: 1 failed
+
+fn main() {}
+
+test "contains match" {
+    assert_contains("hello world", "world")
+    assert_contains("abcdef", "cde")
+}
+
+test "contains miss" {
+    assert_contains("hello", "xyz")
+}

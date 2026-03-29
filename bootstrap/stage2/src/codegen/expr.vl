@@ -2591,6 +2591,80 @@ fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "at")
             }
+            // S2.17: assert_contains(haystack, needle) — string containment
+            if fn_name == "assert_contains" and arg_count == 2 {
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_contains", 2)
+                if abi_is_typed() != 0 {
+                    var ptypes = List<u64>.new()
+                    ptypes.push(ctx.ty_ptr)
+                    ptypes.push(ctx.ty_ptr)
+                    const ft = vela_make_fn_type_typed(ctx.ty_i64, ptypes, 0)
+                    return vela_build_call(ctx.builder, ft, rt, avals, "acnt")
+                }
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "acnt")
+            }
+            // S2.17: assert_gt/lt/ge/le — comparison assertions
+            if fn_name == "assert_gt" and arg_count == 2 {
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_gt", 2)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "agt")
+            }
+            if fn_name == "assert_lt" and arg_count == 2 {
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_lt", 2)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "alt")
+            }
+            if fn_name == "assert_ge" and arg_count == 2 {
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_ge", 2)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "age")
+            }
+            if fn_name == "assert_le" and arg_count == 2 {
+                const a = codegen_expr(ctx, &args[0])
+                const b = codegen_expr(ctx, &args[1])
+                var avals = List<u64>.new()
+                avals.push(a)
+                avals.push(b)
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const rt = get_or_declare_fn(ctx, "__vela_test_assert_le", 2)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "ale")
+            }
+            // S2.17: fail(msg) — explicit test failure
+            if fn_name == "fail" and arg_count == 1 {
+                const msg = codegen_expr(ctx, &args[0])
+                var avals = List<u64>.new()
+                avals.push(msg)
+                const rt = get_or_declare_fn(ctx, "__vela_test_fail", 1)
+                if abi_is_typed() != 0 {
+                    var ptypes = List<u64>.new()
+                    ptypes.push(ctx.ty_ptr)
+                    const ft = vela_make_fn_type_typed(ctx.ty_i64, ptypes, 0)
+                    return vela_build_call(ctx.builder, ft, rt, avals, "fl")
+                }
+                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                return vela_build_call(ctx.builder, fn_ty, rt, avals, "fl")
+            }
             return NOT_TEST_ASSERT
         }
         _ => { return NOT_TEST_ASSERT }
