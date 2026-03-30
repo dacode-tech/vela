@@ -95,8 +95,12 @@ pub fn eliminate_dead_code(body: &MirBody, cfg: &CfgInfo,
 // A statement is dead if:
 // 1. It's a pure assignment (no side effects)
 // 2. The destination local is not live at block exit
-// 3. The destination local is not used by any later stmt in same block
-//    (approximated by checking live_out only — conservative)
+//
+// KNOWN LIMITATION: Only checks block-level live_out, not per-statement
+// liveness. A local read later in the same block but dead at exit will
+// be incorrectly marked dead. This is sound ONLY when the DCE body is
+// not applied to codegen (current usage: metrics-only in builder.vl).
+// TODO(stage2): Add intra-block scan before enabling DCE output path.
 fn is_dead_stmt(stmt: &MirStmt, block_id: u64,
                 liveness: &LivenessInfo) bool {
     if not is_pure_assign(stmt) {
@@ -111,10 +115,7 @@ fn is_dead_stmt(stmt: &MirStmt, block_id: u64,
     if is_live_at_exit(liveness, block_id, dest) {
         return false
     }
-    // Conservative: if there are later uses in the same block that
-    // refer to this local, it might not be dead. But since we check
-    // live_out only, we might be too conservative (keeping some dead
-    // code). This is safe — never removes live code.
+    // Not live at block exit — mark dead (see limitation note above)
     return true
 }
 
@@ -156,4 +157,12 @@ pub fn run_dce(body: &MirBody, cfg: &CfgInfo) DceResult {
 
 pub fn had_changes(result: &DceResult) bool {
     return result.blocks_removed > 0 or result.stmts_removed > 0
+}
+
+pub fn dce_blocks_removed(result: &DceResult) u64 {
+    return result.blocks_removed
+}
+
+pub fn dce_stmts_removed(result: &DceResult) u64 {
+    return result.stmts_removed
 }

@@ -319,14 +319,11 @@ Entry format:
 
 ## P-LIVE-028: Large enum types (>8 i64 words) corrupt when passed as function parameters
 
-- **Severity**: CRITICAL — silent data corruption, manifests as crashes in callee
-- **Symptom**: Calling `fn foo(t: Type)` across module boundaries crashes; the callee sees corrupted data (only first i64 word arrives). Inlining the same construction at the call site works perfectly.
-- **Root cause**: Under velac1's i64 ABI, all function parameters are single `i64` values. Large enum types like `Type` (14 variants, largest ~12+ i64 words) cannot fit in a single parameter slot. Only the first i64 word (the tag or first field) is transmitted; remaining words are stack garbage.
-- **Affected**: Any function that takes `Type`, `MirOp` (Constant variant contains Type), or other large enums as parameters. Also affects struct return values >8 words (see P-LIVE-014).
-- **Not affected**: Small enums (≤8 words), simple struct fields, module-level constants loaded directly.
-- **Workaround**: Define "safe wrapper" functions in the SAME file as the caller. These construct the full struct/enum inline using imported constants (e.g., `TYPE_I64`) rather than passing them as parameters. Return values use module-level storage + single-value accessor functions.
-- **Pattern**: `safe_const_int(value: i64) MirOp` constructs `MirOp.Constant(ConstantMirOp { kind: MirConstKind.Int(value), typ: TYPE_I64 })` inline — no Type parameter crossing module boundary.
-- **Obsoleted by**: Proper typed ABI in velac2 (S2.17+)
+- **Severity**: ~~CRITICAL~~ **RESOLVED** (2026-03-30, commit 9fb2cdb)
+- **Resolution**: Structured MIR analysis passes now use explicit getter pattern (`Type.__field_get_field(obj)`) to avoid cross-module field access failures. All passes (borrow, lifetime, escape, DCE) wired into pipeline. 275/276 tests pass.
+- **Original symptom**: Calling `fn foo(t: Type)` across module boundaries crashes; the callee sees corrupted data (only first i64 word arrives).
+- **Root cause**: Under velac1's i64 ABI, all function parameters are single `i64` values. Large enum types like `Type` cannot fit in a single parameter slot.
+- **Fix applied**: Instead of passing large structs/enums cross-module, use explicit field getter/setter calls. Builder safe-wrapper pattern (`safe_const_int`) remains for MirOp construction.
 - **Source**: S2.16 MIR builder — const_int(value, typ) crash, discovered via bisect
 
 ## P-LIVE-029: Enum ABI — heap-allocated tagged unions blocked by dual-path resolution

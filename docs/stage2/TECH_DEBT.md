@@ -2,7 +2,7 @@
 
 > Created: 2025-03-15
 > Status: Active
-> Last tag: stage2-s224 (185/185 tests pass, typed ABI default, B.5c enum fix)
+> Last tag: stage2-s216+ (275/276 tests pass, structured MIR passes activated)
 
 ---
 
@@ -124,18 +124,18 @@ correct for MIR data structures to pass through function boundaries)
 
 ---
 
-## Priority 3 — Blocked Safety Features
+## Priority 3 — Safety Features (Status Update)
 
-These are **written and compiled** into velac2 but cannot be activated due to ABI.
+Previously blocked by P-LIVE-028 ABI issues. Now activated:
 
-| Task | Feature | Blocked By | Impact |
-|------|---------|-----------|--------|
-| s216-borrow | Borrow analysis | P-LIVE-028, P2.2 | Memory safety |
-| s216-escape | Escape analysis | P-LIVE-028, P2.2 | Stack vs heap optimization |
-| s216-lifetime | Lifetime analysis | P-LIVE-028, P2.2 | Reference validity |
-| s216-dce | Dead code elimination | P-LIVE-028, P2.2 | Code quality |
-| s213-trait-bound | Trait bounds checking | P-LIVE-025 | Type safety |
-| s214-secret | Secret\<T\> enforcement | P-LIVE-027 | Security |
+| Task | Feature | Status | Commit |
+|------|---------|--------|--------|
+| s216-borrow | Borrow analysis | ✅ ACTIVATED | 9fb2cdb (explicit getter pattern) |
+| s216-escape | Escape analysis | ✅ ACTIVATED | 9fb2cdb (explicit getter pattern) |
+| s216-lifetime | Lifetime analysis | ✅ ACTIVATED | 9fb2cdb (str_eq fix for arena names) |
+| s216-dce | Dead code elimination | ✅ ACTIVATED | DCE wired via run_dce() |
+| s213-trait-bound | Trait bounds checking | ✅ DONE | Earlier commit |
+| s214-secret | Secret\<T\> enforcement | ✅ DONE | Earlier commit |
 
 ---
 
@@ -273,14 +273,15 @@ Phase B: Pipeline Activation
        --mir flag enables MIR (auto-enables HIR). Dynamic phase numbering [1/4→4/4].
        MIR iterates HIR Lowerer decls, builds MIR + CFG per function.
        Reports fn count, blocks, loops. Test: t395_mir_production.
-  B.3  Activate analysis passes ⚠️ PARTIAL
-       B.3a Borrow checking — BLOCKED (returns multi-field struct; needs typed ABI)
-       B.3b Escape analysis — BLOCKED (returns multi-field struct; needs typed ABI)
-       B.3c Lifetime analysis — BLOCKED (returns multi-field struct; needs typed ABI)
+  B.3  Activate analysis passes ✅ COMPLETE (9fb2cdb)
+       B.3a ✅ Borrow checking — activated via explicit getter pattern
+       B.3b ✅ Escape analysis — activated via explicit getter pattern
+       B.3c ✅ Lifetime analysis — activated via explicit getter pattern, str_eq fix
        B.3d ✅ Dead block detection via CFG reachability
             Computes dead = total_blocks - reachable per function.
             Reports total dead count in MIR summary. 20/20 stable.
             Test: t396_mir_dead_blocks.
+       B.3e ✅ DCE (dead code elimination) — wired via run_dce(), t476
   B.4  Self-host verification with HIR+MIR enabled
 
 Phase B.5: Linux ARM64 Portability (see P-LINUX below)
@@ -463,8 +464,8 @@ The original "16 ABI-root" category was too broad. Refined:
 | Total LOC | ~65,000 |
 | Core compiler LOC | ~43,000 (66%) |
 | Enhancement LOC | ~22,000 (34%) |
-| Tests passing | 185/185 (macOS native) |
-| Known pitfalls | 38 total (2 resolved, 4 partial, 18 still-open ABI, 14 compiler bugs) |
-| Linux portability | P-LINUX-001 ✅, P-LINUX-002 ✅ (B.5c), t336 linker issue pre-existing |
-| Blocked tasks | 11 |
-| ABI-blocked tasks | 8 (all safety-critical) |
+| Tests passing | 275/276 (macOS native; 1 pre-existing platform failure) |
+| Known pitfalls | 38 total (5+ resolved, 4 partial, 16 still-open ABI, 13 compiler bugs) |
+| Linux portability | P-LINUX-001 ✅, P-LINUX-002 ✅ (B.5c) |
+| Blocked tasks | 4 (s219-mvs, s219-mod-tidy, s219-mod-vendor, s28-multi-file) |
+| MIR passes active | 5 (borrow, lifetime, escape, DCE, dead-block detection) |

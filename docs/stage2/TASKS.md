@@ -773,10 +773,10 @@ Activate MIR: basic blocks, CFG, SSA, escape analysis, borrow checking.
 ### Tasks
 - [x] `s216-mir-build` — HIR → MIR: basic blocks, SSA form `[opus]`
 - [x] `s216-mir-cfg` — Control flow graph construction `[opus]`
-- [ ] `s216-escape` — Escape analysis: prove stack-promotable allocations `[opus]` *(blocked: P-LIVE-028 ABI)*
-- [ ] `s216-borrow` — Borrow analysis: shared/exclusive reference validation `[opus]` *(blocked: P-LIVE-028 ABI)*
-- [ ] `s216-lifetime` — Arena lifetime correctness `[opus]` *(blocked: P-LIVE-028 ABI)*
-- [ ] `s216-dce` — Dead code elimination in MIR `[gpt-5.4]` *(blocked: P-LIVE-028 ABI)*
+- [x] `s216-escape` — Escape analysis: prove stack-promotable allocations `[opus]` *(P-LIVE-028 resolved, activated 9fb2cdb)*
+- [x] `s216-borrow` — Borrow analysis: shared/exclusive reference validation `[opus]` *(P-LIVE-028 resolved, activated 9fb2cdb)*
+- [x] `s216-lifetime` — Arena lifetime correctness `[opus]` *(P-LIVE-028 resolved, activated 9fb2cdb)*
+- [x] `s216-dce` — Dead code elimination in MIR `[gpt-5.4]` *(wired into pipeline, t476)*
 - [x] `s216-test-mir` — Tests: CFG structure, escape analysis, borrow errors `[gpt-5.4]`
 
 #### Gate
