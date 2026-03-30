@@ -370,7 +370,7 @@ fn stmt_defs(stmt: &MirStmt) u64 {
     }
 }
 
-fn stmt_uses(stmt: &MirStmt, n: u64) u64 {
+pub fn stmt_uses(stmt: &MirStmt, n: u64) u64 {
     match stmt.kind {
         MirInstr.Assign(a) => {
             return rval_reads(&a.value, n) | proj_reads(&a.dest, n)
@@ -398,7 +398,7 @@ fn stmt_uses(stmt: &MirStmt, n: u64) u64 {
     }
 }
 
-fn term_uses(term: &MirTerminator, n: u64) u64 {
+pub fn term_uses(term: &MirTerminator, n: u64) u64 {
     match term.kind {
         MirTermKind.Branch(b) => {
             return op_reads(&b.cond, n)

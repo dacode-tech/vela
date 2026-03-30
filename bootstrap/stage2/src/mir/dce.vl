@@ -13,7 +13,7 @@ use mir {
 use mir.cfg { CfgInfo, is_reachable }
 use mir.analysis {
     LivenessInfo, compute_liveness, is_live_at_exit,
-    is_pure_assign, has_bit,
+    is_pure_assign, has_bit, stmt_uses, term_uses,
 }
 
 // ============================================================
@@ -47,9 +47,11 @@ pub fn eliminate_dead_code(body: &MirBody, cfg: &CfgInfo,
         const blk_term = MirBlock.__field_get_terminator(blk)
         // Filter dead statements within reachable blocks
         var new_stmts = List<MirStmt>.new()
+        const num_locals = MirBody.__field_get_locals(body).len()
         for si in 0..List.len(blk_stmts) {
             const stmt = List.__index(blk_stmts, si)
-            if is_dead_stmt(stmt, bid, liveness) {
+            if is_dead_stmt(stmt, bid, si, blk_stmts, blk_term,
+                            liveness, num_locals) {
                 stmts_removed = stmts_removed + 1
             } else {
                 List.push(new_stmts, stmt)
@@ -95,28 +97,42 @@ pub fn eliminate_dead_code(body: &MirBody, cfg: &CfgInfo,
 // A statement is dead if:
 // 1. It's a pure assignment (no side effects)
 // 2. The destination local is not live at block exit
-//
-// KNOWN LIMITATION: Only checks block-level live_out, not per-statement
-// liveness. A local read later in the same block but dead at exit will
-// be incorrectly marked dead. This is sound ONLY when the DCE body is
-// not applied to codegen (current usage: metrics-only in builder.vl).
-// TODO(stage2): Add intra-block scan before enabling DCE output path.
-fn is_dead_stmt(stmt: &MirStmt, block_id: u64,
-                liveness: &LivenessInfo) bool {
+// 3. The destination local is not read by any later stmt/terminator in block
+fn is_dead_stmt(stmt: &MirStmt, block_id: u64, si: u64,
+                blk_stmts: &List<MirStmt>, term: &MirTerminator,
+                liveness: &LivenessInfo, num_locals: u64) bool {
     if not is_pure_assign(stmt) {
         return false
     }
-    // Get the destination local
     const dest = stmt_dest_local(stmt)
     if dest >= 64 {
         return false
     }
-    // If dest is live at block exit, it's not dead
     if is_live_at_exit(liveness, block_id, dest) {
         return false
     }
-    // Not live at block exit — mark dead (see limitation note above)
+    // Check intra-block: any later statement or the terminator reads dest
+    if is_used_after(blk_stmts, si, dest, term, num_locals) {
+        return false
+    }
     return true
+}
+
+// Scan statements after index si and the block terminator for reads of local.
+fn is_used_after(stmts: &List<MirStmt>, si: u64, local: u64,
+                 term: &MirTerminator, num_locals: u64) bool {
+    for j in (si + 1)..List.len(stmts) {
+        const later = List.__index(stmts, j)
+        const reads = stmt_uses(later, num_locals)
+        if has_bit(reads, local) {
+            return true
+        }
+    }
+    const term_reads = term_uses(term, num_locals)
+    if has_bit(term_reads, local) {
+        return true
+    }
+    return false
 }
 
 fn stmt_dest_local(stmt: &MirStmt) u64 {

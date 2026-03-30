@@ -1,0 +1,45 @@
+// t477_dce_intrablock.vl — Regression test for intra-block DCE soundness.
+// Verifies that a pure assignment followed by a call reading the
+// assigned local is NOT eliminated even when the local is dead at
+// block exit. This was the opus-review finding on the original DCE.
+// EXPECT: pass
+
+fn identity(x: i64) i64 {
+    return x
+}
+
+fn intrablock_use() i64 {
+    // _x is assigned then read by identity() in the same block,
+    // but _x is dead at block exit (return uses identity's result).
+    // Incorrect DCE would remove _x = 42, making identity read garbage.
+    var x: i64 = 42
+    const result = identity(x)
+    return result
+}
+
+fn chained_intrablock() i64 {
+    // Multiple intra-block uses: each assignment feeds the next
+    var a: i64 = 10
+    var b: i64 = a + 5
+    var c: i64 = b * 2
+    return c
+}
+
+fn dead_then_live() i64 {
+    // _dead is truly dead (never read), _live is used intra-block
+    var dead: i64 = 999
+    var live: i64 = 7
+    const r = identity(live)
+    return r
+}
+
+fn main() i64 {
+    const a = intrablock_use()
+    if a != 42 { return 1 }
+    const b = chained_intrablock()
+    if b != 30 { return 2 }
+    const c = dead_then_live()
+    if c != 7 { return 3 }
+    println("pass")
+    return 0
+}

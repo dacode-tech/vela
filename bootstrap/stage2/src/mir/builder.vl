@@ -671,7 +671,7 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
     _struct_lifetime_errors = lifetime_error_count(lifetime_result)
     _struct_escape_errors = escape_error_count(escape_result)
     // Run structured DCE (metrics-only: body is discarded since codegen
-    // reads AST not MIR; counts may overestimate due to intra-block gap)
+    // reads AST not MIR)
     const dce_result = run_dce(mir_body, cfg_info)
     _struct_dce_blocks = dce_blocks_removed(dce_result)
     _struct_dce_stmts = dce_stmts_removed(dce_result)
