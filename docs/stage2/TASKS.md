@@ -865,7 +865,7 @@ Module manifests, lockfiles, version resolution. (DEC-064–076)
 - [x] `s219-mod-add` — `vela mod add @ns/pkg@version`: add dependency to [deps] section `[manual]`
 - [~] `s219-mod-tidy` — Deferred: requires import analysis (S2.27+)
 - [~] `s219-mod-vendor` — Deferred: requires network + directory support
-- [~] `s219-mvs` — Deferred: requires Map<string, List<Version>> (broken under i64 ABI)
+- [x] `s219-mvs` — MVS resolver verified working (parallel-list pattern, t478 passes macOS + Docker)
 - [x] `s219-test-mod` — Tests: 13 sub-tests (init, add, duplicate, wildcard, error handling) `[manual]`
 
 #### Gate

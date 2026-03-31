@@ -109,22 +109,27 @@ pub fn compare_ver_str(a: string, b: string) i64 {
     return 0
 }
 fn satisfies_caret(ver: string, target: string) bool {
+    // ^M.m.p: lock leftmost nonzero component
     const vp = parse_ver(ver)
     const tp = parse_ver(target)
     if vp.len() < 3 { return false }
     if tp.len() < 3 { return false }
     if compare_ver_str(ver, target) < 0 { return false }
     if tp[0] > 0 { return vp[0] == tp[0] }
-    if tp[1] > 0 { return vp[0] == 0 }
-    return vp[0] == 0
+    if vp[0] > 0 { return false }
+    if tp[1] > 0 { return vp[1] == tp[1] }
+    if vp[1] > 0 { return false }
+    return vp[2] == tp[2]
 }
 fn satisfies_tilde(ver: string, target: string) bool {
+    // ~M.m.p: lock major + minor
     const vp = parse_ver(ver)
     const tp = parse_ver(target)
     if vp.len() < 3 { return false }
     if tp.len() < 3 { return false }
     if compare_ver_str(ver, target) < 0 { return false }
-    return vp[0] == tp[0]
+    if vp[0] != tp[0] { return false }
+    return vp[1] == tp[1]
 }
 pub fn satisfies_req(ver: string, req: string) bool {
     if req.len() == 0 { return true }

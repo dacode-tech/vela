@@ -1,0 +1,123 @@
+// t478_mvs_resolve.vl — Test MVS version parsing and comparison logic.
+// Self-contained implementation of core MVS algorithms to verify
+// they work correctly under velac2 codegen.
+// EXPECT: pass
+
+fn parse_ver(v: string) List<i64> {
+    var parts = List<i64>.new()
+    var cur: i64 = 0
+    for i in 0..v.len() {
+        const ch = v[i]
+        if ch == 46 {
+            parts.push(cur)
+            cur = 0
+        } else {
+            if ch >= 48 {
+                if ch <= 57 {
+                    cur = cur * 10 + (ch - 48)
+                }
+            }
+        }
+    }
+    parts.push(cur)
+    return parts
+}
+
+fn compare_ver(a: string, b: string) i64 {
+    const pa = parse_ver(a)
+    const pb = parse_ver(b)
+    var i: i64 = 0
+    for i < 3 {
+        const va = if i < pa.len() { pa[i] } else { 0 }
+        const vb = if i < pb.len() { pb[i] } else { 0 }
+        if va < vb { return -1 }
+        if va > vb { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+fn satisfies_caret(ver: string, target: string) bool {
+    // ^M.m.p: lock leftmost nonzero component
+    const vp = parse_ver(ver)
+    const tp = parse_ver(target)
+    if vp.len() < 3 { return false }
+    if tp.len() < 3 { return false }
+    if compare_ver(ver, target) < 0 { return false }
+    if tp[0] > 0 { return vp[0] == tp[0] }
+    if vp[0] > 0 { return false }
+    if tp[1] > 0 { return vp[1] == tp[1] }
+    if vp[1] > 0 { return false }
+    return vp[2] == tp[2]
+}
+
+fn find_minimum(reqs: &List<string>, available: &List<string>) string {
+    var best: string = ""
+    for i in 0..available.len() {
+        const ver = available[i]
+        var ok: bool = true
+        for j in 0..reqs.len() {
+            if not satisfies_caret(ver, reqs[j]) {
+                ok = false
+            }
+        }
+        if ok {
+            if best.len() == 0 {
+                best = ver
+            } else {
+                if compare_ver(ver, best) < 0 {
+                    best = ver
+                }
+            }
+        }
+    }
+    return best
+}
+
+fn main() i64 {
+    // Test 1: version parsing
+    const parts = parse_ver("1.2.3")
+    if parts.len() != 3 { return 1 }
+    if parts[0] != 1 { return 2 }
+    if parts[1] != 2 { return 3 }
+    if parts[2] != 3 { return 4 }
+
+    // Test 2: version comparison
+    if compare_ver("1.2.0", "1.5.0") != -1 { return 5 }
+    if compare_ver("2.0.0", "1.9.9") != 1 { return 6 }
+    if compare_ver("1.0.0", "1.0.0") != 0 { return 7 }
+
+    // Test 3: caret satisfaction (1.x — lock major)
+    if not satisfies_caret("1.5.0", "1.2.0") { return 8 }
+    if satisfies_caret("2.0.0", "1.2.0") { return 9 }
+    if not satisfies_caret("1.2.0", "1.2.0") { return 10 }
+
+    // Test 3b: caret 0.x — lock minor (^0.2.3 allows 0.2.x, not 0.9.x)
+    if satisfies_caret("0.9.0", "0.2.3") { return 20 }
+    if not satisfies_caret("0.2.5", "0.2.3") { return 21 }
+    if not satisfies_caret("0.2.3", "0.2.3") { return 22 }
+
+    // Test 3c: caret 0.0.x — lock patch (^0.0.3 allows only 0.0.3)
+    if satisfies_caret("0.0.4", "0.0.3") { return 23 }
+    if not satisfies_caret("0.0.3", "0.0.3") { return 24 }
+    if satisfies_caret("0.1.0", "0.0.3") { return 25 }
+
+    // Test 4: diamond dependency — MVS minimum selection
+    // A requires C ^1.2.0, B requires C ^1.5.0
+    // Available: 1.0.0, 1.2.0, 1.5.0, 1.8.0, 2.0.0
+    // MVS should select 1.5.0 (minimum satisfying both)
+    var reqs = List<string>.new()
+    reqs.push("1.2.0")
+    reqs.push("1.5.0")
+    var available = List<string>.new()
+    available.push("1.0.0")
+    available.push("1.2.0")
+    available.push("1.5.0")
+    available.push("1.8.0")
+    available.push("2.0.0")
+    const selected = find_minimum(&reqs, &available)
+    if compare_ver(selected, "1.5.0") != 0 { return 11 }
+
+    println("pass")
+    return 0
+}
