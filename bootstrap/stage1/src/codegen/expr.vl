@@ -59,6 +59,31 @@ fn __expr_string_eq(a: string, b: string) bool {
     return true
 }
 
+fn __expr_find_substr(s: string, needle: string) i64 {
+    if needle.len() == 0 { return 0 }
+    if s.len() < needle.len() { return -1 }
+    var i = 0
+    while i + needle.len() <= s.len() {
+        var matched = true
+        for j in 0..needle.len() {
+            if s.byte_at(i + j) != needle.byte_at(j) {
+                matched = false
+                break
+            }
+        }
+        if matched { return i }
+        i += 1
+    }
+    return -1
+}
+
+// Detect cross-module field getter/setter calls (TypeName.__field_get_xyz)
+fn __is_field_accessor(name: string) bool {
+    if __expr_find_substr(name, ".__field_get_") >= 0 { return true }
+    if __expr_find_substr(name, ".__field_set_") >= 0 { return true }
+    return false
+}
+
 fn __known_string_fn_name(name: string) bool {
     if __expr_string_eq(name, "type_name") or __expr_string_eq(name, "escape_ir") or __expr_string_eq(name, "hex_byte") or __expr_string_eq(name, "hex_digit") {
         return true
@@ -716,12 +741,24 @@ impl Emitter {
                         const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
                         const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
                         if __expr_string_eq(left_kind, "string") and __expr_string_eq(right_kind, "string") {
-                            // String content comparison via str_eq (i64 ABI)
-                            const call_reg = self.next_reg()
-                            self.emit("  %r{call_reg} = call i64 @str_eq(i64 {left}, i64 {right})")
-                            const cmp = self.next_reg()
-                            self.emit("  %r{cmp} = icmp ne i64 %r{call_reg}, 0")
-                            self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                            // String content comparison via str_eq
+                            if self.use_typed_abi {
+                                const lp = self.next_reg()
+                                self.emit("  %r{lp} = inttoptr i64 {left} to ptr")
+                                const rp = self.next_reg()
+                                self.emit("  %r{rp} = inttoptr i64 {right} to ptr")
+                                const call_reg = self.next_reg()
+                                self.emit("  %r{call_reg} = call i64 @str_eq(ptr %r{lp}, ptr %r{rp})")
+                                const cmp = self.next_reg()
+                                self.emit("  %r{cmp} = icmp ne i64 %r{call_reg}, 0")
+                                self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                            } else {
+                                const call_reg = self.next_reg()
+                                self.emit("  %r{call_reg} = call i64 @str_eq(i64 {left}, i64 {right})")
+                                const cmp = self.next_reg()
+                                self.emit("  %r{cmp} = icmp ne i64 %r{call_reg}, 0")
+                                self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                            }
                         } else {
                             const cmp = self.next_reg()
                             self.emit("  %r{cmp} = icmp eq {ll} {left}, {right}")
@@ -732,12 +769,24 @@ impl Emitter {
                         const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
                         const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
                         if __expr_string_eq(left_kind, "string") and __expr_string_eq(right_kind, "string") {
-                            // String content comparison via str_eq (i64 ABI, inverted)
-                            const call_reg = self.next_reg()
-                            self.emit("  %r{call_reg} = call i64 @str_eq(i64 {left}, i64 {right})")
-                            const cmp = self.next_reg()
-                            self.emit("  %r{cmp} = icmp eq i64 %r{call_reg}, 0")
-                            self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                            // String content comparison via str_eq (inverted)
+                            if self.use_typed_abi {
+                                const lp = self.next_reg()
+                                self.emit("  %r{lp} = inttoptr i64 {left} to ptr")
+                                const rp = self.next_reg()
+                                self.emit("  %r{rp} = inttoptr i64 {right} to ptr")
+                                const call_reg = self.next_reg()
+                                self.emit("  %r{call_reg} = call i64 @str_eq(ptr %r{lp}, ptr %r{rp})")
+                                const cmp = self.next_reg()
+                                self.emit("  %r{cmp} = icmp eq i64 %r{call_reg}, 0")
+                                self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                            } else {
+                                const call_reg = self.next_reg()
+                                self.emit("  %r{call_reg} = call i64 @str_eq(i64 {left}, i64 {right})")
+                                const cmp = self.next_reg()
+                                self.emit("  %r{cmp} = icmp eq i64 %r{call_reg}, 0")
+                                self.emit("  %r{reg} = zext i1 %r{cmp} to i64")
+                            }
                         } else {
                             const cmp = self.next_reg()
                             self.emit("  %r{cmp} = icmp ne {ll} {left}, {right}")
@@ -1202,7 +1251,17 @@ impl Emitter {
                     args_str = args_str + "i64 {arg_val}"
                 }
             } else {
-                args_str = args_str + "i64 {arg_val}"
+                // Field getter/setter arg 0 is always ptr (self)
+                if i == 0 and self.use_typed_abi and __is_field_accessor(fn_name) {
+                    const conv = self.emit_i64_to_typed(arg_val, "ptr", "ptr")
+                    args_str = args_str + "ptr {conv}"
+                } else if self.use_typed_abi and __expr_string_eq(fn_name, "str_eq") {
+                    // str_eq takes (ptr, ptr) — both args are string pointers
+                    const conv = self.emit_i64_to_typed(arg_val, "ptr", "ptr")
+                    args_str = args_str + "ptr {conv}"
+                } else {
+                    args_str = args_str + "i64 {arg_val}"
+                }
             }
         }
 
@@ -1272,7 +1331,13 @@ impl Emitter {
                         args_str = args_str + "i64 {arg_val}"
                     }
                 } else {
-                    args_str = args_str + "i64 {arg_val}"
+                    // Field getter/setter arg 0 is always ptr (self)
+                    if i == 0 and self.use_typed_abi and __is_field_accessor(qualified_name) {
+                        const conv = self.emit_i64_to_typed(arg_val, "ptr", "ptr")
+                        args_str = args_str + "ptr {conv}"
+                    } else {
+                        args_str = args_str + "i64 {arg_val}"
+                    }
                 }
             }
         } else {
@@ -1287,7 +1352,13 @@ impl Emitter {
                     args_str = "i64 {obj}"
                 }
             } else {
-                args_str = "i64 {obj}"
+                // Field getter/setter self is always ptr
+                if self.use_typed_abi and __is_field_accessor(qualified_name) {
+                    const obj_conv = self.emit_i64_to_typed(obj, "ptr", "ptr")
+                    args_str = "ptr {obj_conv}"
+                } else {
+                    args_str = "i64 {obj}"
+                }
             }
             for i in 0..arg_count {
                 args_str = args_str + ", "
