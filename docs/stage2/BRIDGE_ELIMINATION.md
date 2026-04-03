@@ -118,3 +118,37 @@ Bridge elimination becomes natural once typed seed is complete.
 - `keyword_lookup()` in token.vl already uses `byte_at()` to avoid velac1 str_eq issue
 - The `or` change is **semantically correct** — only breaks due to ABI sensitivity
 - Parser IR is byte-identical with/without `or` change — failure is pure layout shift
+
+## Infrastructure Fixes (commit 401e8bd)
+
+While bridge elimination itself remains blocked, several infrastructure issues
+were fixed to prevent LLVM UB from `linkonce_odr` symbol collisions:
+
+### linkonce_odr str_eq Collision
+
+**Problem**: Two conflicting `linkonce_odr` definitions of `@str_eq`:
+- Runtime (`string_ops.ll`): `define linkonce_odr i64 @str_eq(ptr, ptr)` — returns i64
+- Compiled (`types.vl`): `define linkonce_odr i1 @str_eq(ptr, ptr)` — returns i1
+
+The linker picks one arbitrarily. Mismatched return types = LLVM undefined behavior.
+
+**Fixes applied**:
+
+1. **func-types manifest filter** (`defs.bzl`): Removes `str_eq`/`str_eq_impl` from
+   the cross-module function types manifest. Cross-module callers default to i64
+   return, matching the runtime definition.
+
+2. **Runtime-priority manifest dedup** (`inject.bzl` Phase 3): When the same symbol
+   exists in both runtime and compiled .ll files, the runtime version takes priority
+   in the declaration manifest. Prevents wrong-signature injection.
+
+3. **Phase 3.5b privatization** (`inject.bzl`): Compiled `linkonce_odr` functions that
+   conflict with runtime definitions (different return type) are downgraded to
+   `internal` linkage. This eliminates linker-level collisions while preserving
+   the function for module-internal use.
+
+### Remaining Collisions
+
+Only 2 symbols are shared between runtime and compiled code:
+- `__vela_user_main` — intentional (entry point)
+- `str_eq` — now handled by Phase 3.5b privatization
