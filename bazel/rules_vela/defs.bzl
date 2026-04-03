@@ -571,6 +571,10 @@ def _vela_func_types_manifest_impl(ctx):
         rest = substr(rest, RSTART+1)
     } else { next }
     if (fn_name ~ /__field_get_/ || fn_name ~ /__field_set_/) next
+    # str_eq is defined in the runtime (string_ops.ll) with i64 return.
+    # types.vl also defines str_eq with i1 return. Filtering from the
+    # manifest ensures cross-module callers use the runtime signature.
+    if (fn_name == "str_eq" || fn_name == "str_eq_impl") next
     if (match(rest, /\\)/)) {
         params = substr(rest, 1, RSTART-1)
     } else { params = "" }

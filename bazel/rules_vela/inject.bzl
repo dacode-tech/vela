@@ -101,10 +101,39 @@ for ll in $LL_PATHS; do
     ' "$ll" >> "$MANIFEST" || true
 done
 
-# Sort and dedup by symbol name (keep first occurrence per symbol)
-sort -t "$(printf '\\t')" -k1,1 "$MANIFEST" | awk -F '\\t' '
-!seen[$1]++ { print }
-' > "${MANIFEST}.dedup"
+# Sort and dedup by symbol name.
+# Runtime entries must take priority over compiled entries for the same symbol
+# (e.g., runtime str_eq returns i64; compiled str_eq returns i1). Since
+# LL_PATHS lists compiled files first, we derive the runtime file list and
+# build a runtime-priority manifest.
+_RT_MAP="${MANIFEST}.rt_map_early"
+comm -23 <(sort "$FILE_MAP") <(sort "$COMPILED_MAP") > "$_RT_MAP" 2>/dev/null || true
+
+> "${MANIFEST}.rt_only"
+while IFS=$'\t' read -r input output; do
+    awk '
+    /^define / && !/^define internal / && !/^define private / {
+        decl = $0
+        sub(/^define linkonce_odr /, "define ", decl)
+        sub(/^define weak /, "define ", decl)
+        sub(/^define /, "declare ", decl)
+        sub(/ [{]$/, "", decl)
+        sub(/ #[0-9]+/, "", decl)
+        gsub(/ !dbg ![0-9]+/, "", decl)
+        gsub(/ !prof ![0-9]+/, "", decl)
+        if (match(decl, /@[a-zA-Z_][a-zA-Z0-9_.]*[(]/)) {
+            sym = substr(decl, RSTART + 1, RLENGTH - 2)
+            print sym "\t" decl
+        }
+    }
+    ' "$input" >> "${MANIFEST}.rt_only" || true
+done < "$_RT_MAP"
+
+# Dedup: runtime entries first (take priority), then all entries
+{
+    sort -t "$(printf '\t')" -k1,1 "${MANIFEST}.rt_only" | awk -F '\t' '!seen[$1]++ { print }'
+    sort -t "$(printf '\t')" -k1,1 "$MANIFEST"
+} | awk -F '\t' '!seen[$1]++ { print }' > "${MANIFEST}.dedup"
 mv "${MANIFEST}.dedup" "$MANIFEST"
 
 # ---- Phase 3 cont: Inject declarations (single-pass awk per file) ----
@@ -241,6 +270,63 @@ while IFS=$'\\t' read -r input output; do
         ' "$output" > "${output}.tmp" && mv "${output}.tmp" "$output"
     fi
 done < "$COMPILED_MAP"
+
+# ── Phase 3.5b: Privatize compiled linkonce_odr that conflict with runtime ──
+# When a compiled file defines a linkonce_odr function that also exists in
+# runtime .ll with a DIFFERENT return type, downgrade the compiled version
+# to internal. This prevents LLVM UB from mismatched linkonce_odr signatures.
+# (e.g., types.vl defines str_eq → i1, runtime defines str_eq → i64)
+
+# Collect runtime linkonce_odr signatures: symbol<TAB>ret_type
+RUNTIME_LOD="${MANIFEST}.runtime_lod"
+> "$RUNTIME_LOD"
+while IFS=$'\\t' read -r input output; do
+    awk '/^define linkonce_odr / {
+        line = $0
+        sub(/^define linkonce_odr /, "", line)
+        if (match(line, /@[a-zA-Z_][a-zA-Z0-9_.]*/)) {
+            sym = substr(line, RSTART+1, RLENGTH-1)
+            ret = substr(line, 1, RSTART-1)
+            gsub(/[ \t]+$/, "", ret)
+            print sym "\t" ret
+        }
+    }' "$output" >> "$RUNTIME_LOD" || true
+done < "${MANIFEST}.runtime_map"
+
+if [ -s "$RUNTIME_LOD" ]; then
+    while IFS=$'\\t' read -r input output; do
+        awk -v rtfile="$RUNTIME_LOD" '
+        BEGIN {
+            while ((getline line < rtfile) > 0) {
+                idx = index(line, "\t")
+                if (idx > 0) {
+                    s = substr(line, 1, idx-1)
+                    rt = substr(line, idx+1)
+                    rt_ret["@" s] = rt
+                }
+            }
+        }
+        /^define linkonce_odr / {
+            if (match($0, /@[a-zA-Z_][a-zA-Z0-9_.]*/)) {
+                sym = substr($0, RSTART, RLENGTH)
+                if (sym in rt_ret) {
+                    hdr = $0
+                    sub(/^define linkonce_odr /, "", hdr)
+                    # Extract return type: everything before @symbol
+                    if (match(hdr, /@[a-zA-Z_][a-zA-Z0-9_.]*/)) {
+                        ret = substr(hdr, 1, RSTART - 1)
+                        gsub(/[ \t]+$/, "", ret)
+                    } else { ret = "" }
+                    if (ret != rt_ret[sym]) {
+                        sub(/^define linkonce_odr /, "define internal ")
+                    }
+                }
+            }
+        }
+        { print }
+        ' "$output" > "${output}.tmp" && mv "${output}.tmp" "$output"
+    done < "$COMPILED_MAP"
+fi
 
 # ── Phase 3.6: Privatize string constants & dedup global constants ──
 # String constants (@.str, @.str.1, ...) are always module-local: make them private.
