@@ -1,0 +1,120 @@
+# Bridge Elimination Analysis
+
+## Status: BLOCKED on P-LIVE-040 (ABI Layout Sensitivity)
+
+## Background
+
+The bridge (`bootstrap/stage2/bridge/`) contains 5 files (~3,557 LOC) that override
+`src/codegen/` files because velac1 cannot compile them correctly. The bridge files
+use manual `str_eq()` calls instead of `==` for string comparison, stub closures/defer/debug,
+and avoid patterns that trigger velac1 codegen bugs.
+
+**Goal**: Eliminate the bridge so velac1 compiles all src/ files directly.
+
+## Root Cause Analysis
+
+### 1. String `==` is pointer comparison in velac1
+
+velac1 compiles `string == string` as `icmp eq i64` (pointer comparison), not content
+comparison. The `str_eq()` runtime function exists and works, but velac1 only emits it
+when **both** sides are inferred as `"string"` by `infer_expr_value_kind()`.
+
+**Key gap**: `infer_expr_value_kind()` returns `"i64"` (fallback) for:
+- `Expr.Index` — list indexing (e.g., `self.sym_names[i]` returns "i64" not "string")
+- Variables whose type couldn't be resolved
+- Many cross-module function call returns
+
+This means comparisons like `self.sym_names[i] == name` use pointer equality:
+- Left: `self.sym_names[i]` → inferred as "i64" (Index not handled)
+- Right: `name` → inferred as "string" (parameter type in scope)
+- `"i64" and "string"` → false → `icmp eq` → pointer comparison → WRONG
+
+### 2. The `or` fix: progress but blocked
+
+**Change**: `and` → `or` on lines 718 and 734 of `bootstrap/stage1/src/codegen/expr.vl`
+
+**Effect**: Use str_eq when EITHER side is inferred as "string".
+
+**Results**:
+| Metric | Before (and) | After (or) |
+|--------|-------------|------------|
+| Bridgeless seed compile | All pass | All pass |
+| Bridgeless seed link | Success | Success |
+| Bridgeless seed runtime | 28/95 pass, 67 segfault | 61/95 pass, 34 parse errors |
+| Existing test suite (bridge) | 279/279 pass | 62/279, **217 broken** |
+
+**Why `or` breaks existing tests**: The change adds 2 `str_eq` calls to checker.ll
+(for `bname != ""` comparisons). This changes the .o file size by a few bytes, which
+shifts the linked binary layout, which triggers P-LIVE-040 ABI sensitivity — causing
+the parser in the bridge-based velac2_seed to misparse `for i < x` patterns.
+
+**Proof**: IR diff shows parser.vl, stmt.vl, expr.vl, lexer.vl, decl.vl are IDENTICAL
+with and without the `or` change. Only checker.ll has 2 changed comparison instructions.
+The parser failure is purely a binary layout artifact.
+
+### 3. Remaining 34/95 failures (bridgeless + or)
+
+All 34 fail with: `error: expected in, got <`
+
+Pattern: Files containing `for i < expr {` (while-style for loop) misparse because
+`self.check(TokenKind.Ident) and self.peek_kind() == TokenKind.KwIn` evaluates to TRUE
+when `peek` is `<` (Lt), not `in` (KwIn).
+
+This comparison uses `icmp eq i64` on enum tag values (22 vs 57), which SHOULD work.
+The failure is caused by **binary layout corruption** in the bridgeless seed — struct
+field offsets or token array data is read incorrectly due to ABI instability.
+
+## Options
+
+### Option A: Fix P-LIVE-040 (ABI Layout Sensitivity) — RECOMMENDED
+
+**Problem**: ANY change to ANY .o file's size shifts the linked binary layout, causing
+unrelated code to malfunction. This is the fundamental blocker.
+
+**Root cause**: velac1's i64 ABI stores everything as i64. Struct fields are accessed
+by heap offset. When the binary layout shifts, heap allocations land at different
+addresses relative to code, causing subtle data corruption.
+
+**Fix strategy**:
+1. Ensure struct field accessors use stable offsets (not position-dependent)
+2. Add padding/alignment to critical data structures
+3. Use typed ABI for the seed build (structs become LLVM struct types with stable layout)
+
+**Dependency**: Typed seed (all struct fields typed, not just function parameters)
+
+### Option B: Improve `infer_expr_value_kind` — PARTIAL FIX
+
+Add cases for:
+- `Expr.Index`: Infer element type from container (needs generic type tracking)
+- Better function return type inference
+- Cross-module type propagation
+
+**Limitation**: Only fixes cases where inference can be improved. Doesn't fix all
+string comparisons (e.g., variables assigned from complex expressions).
+
+### Option C: Keep bridge, focus elsewhere — PRAGMATIC
+
+The bridge works. It's 5 files of maintainable code. Focus on:
+- stdlib/crypto/json (P1 from ROADMAP.md)
+- FFI parser wiring
+- Self-hosting improvements
+
+Bridge elimination becomes natural once typed seed is complete.
+
+## Key Files
+
+| File | Role |
+|------|------|
+| `bootstrap/stage1/src/codegen/expr.vl:718,734` | str_eq gating (`and` vs `or`) |
+| `bootstrap/stage1/src/codegen/expr.vl:316-515` | `infer_expr_value_kind()` |
+| `bootstrap/stage2/bridge/codegen/` | 5 bridge override files |
+| `bootstrap/stage2/BUILD.bazel:72-92` | Bridge overlay configuration |
+| `bootstrap/stage2/src/token/token.vl:166` | Comment noting velac1 str_eq issue |
+
+## Verified Facts
+
+- velac0 already uses `str_eq` for all string `==` (Go codegen: `expr.go:181-191`)
+- Bridge files use manual `str_eq()` calls — immune to velac1's pointer comparison
+- `keyword_lookup()` in token.vl already uses `byte_at()` to avoid velac1 str_eq issue
+- The `or` change is **semantically correct** — only breaks due to ABI sensitivity
+- Parser IR is byte-identical with/without `or` change — failure is pure layout shift
