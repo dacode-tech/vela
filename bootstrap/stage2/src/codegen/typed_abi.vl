@@ -14,38 +14,43 @@ fn LLVMBuildBitCast(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn str_eq(a: string, b: string) i64
 
 fn abi_is_typed() u64
+
+fn __typed_str_eq(a: string, b: string) bool {
+    return str_eq(a, b) != 0
+}
 
 // Convert a typed param value (from function signature) to i64 for internal use.
 // Called at function entry for each parameter when abi_is_typed().
 pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
     // Bool: zero-extend (always unsigned)
-    if type_name == "bool" or type_name == "i1" {
+    if __typed_str_eq(type_name, "bool") or __typed_str_eq(type_name, "i1") {
         return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
     }
     // Signed narrow ints: sign-extend to preserve negative values
-    if type_name == "i8" {
+    if __typed_str_eq(type_name, "i8") {
         return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
     }
-    if type_name == "i16" {
+    if __typed_str_eq(type_name, "i16") {
         return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
     }
-    if type_name == "i32" {
+    if __typed_str_eq(type_name, "i32") {
         return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
     }
     // Unsigned narrow ints: zero-extend
-    if type_name == "u8" or type_name == "byte" {
+    if __typed_str_eq(type_name, "u8") or __typed_str_eq(type_name, "byte") {
         return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
     }
-    if type_name == "u16" {
+    if __typed_str_eq(type_name, "u16") {
         return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
     }
-    if type_name == "u32" {
+    if __typed_str_eq(type_name, "u32") {
         return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
     }
     // f64: bitcast to i64 (same size, different interpretation)
-    if type_name == "f64" {
+    if __typed_str_eq(type_name, "f64") {
         return LLVMBuildBitCast(builder, val, ty_i64, "p.i64")
     }
     // Struct/collection ptr types: keep as ptr (A.3 typed structs)
@@ -61,20 +66,20 @@ pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64
 // Called at function exit (return statement) when abi_is_typed().
 pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64 {
     // Small integer types: truncate from i64
-    if type_name == "bool" or type_name == "i1" {
+    if __typed_str_eq(type_name, "bool") or __typed_str_eq(type_name, "i1") {
         return LLVMBuildTrunc(builder, val, ty_i1, "r.i1")
     }
-    if type_name == "i8" or type_name == "u8" or type_name == "byte" {
+    if __typed_str_eq(type_name, "i8") or __typed_str_eq(type_name, "u8") or __typed_str_eq(type_name, "byte") {
         return LLVMBuildTrunc(builder, val, ty_i8, "r.i8")
     }
-    if type_name == "i16" or type_name == "u16" {
+    if __typed_str_eq(type_name, "i16") or __typed_str_eq(type_name, "u16") {
         return LLVMBuildTrunc(builder, val, ty_i16, "r.i16")
     }
-    if type_name == "i32" or type_name == "u32" {
+    if __typed_str_eq(type_name, "i32") or __typed_str_eq(type_name, "u32") {
         return LLVMBuildTrunc(builder, val, ty_i32, "r.i32")
     }
     // f64: bitcast from i64
-    if type_name == "f64" {
+    if __typed_str_eq(type_name, "f64") {
         return LLVMBuildBitCast(builder, val, ty_f64, "r.f64")
     }
     // Struct/collection/enum ptr types: return as-is for returns
@@ -90,7 +95,7 @@ pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, t
 // Called after each function call when abi_is_typed().
 pub fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
     // void: return constant 0 (code that "uses" void result gets 0)
-    if type_name == "void" or type_name == "" {
+    if __typed_str_eq(type_name, "void") or __typed_str_eq(type_name, "") {
         return LLVMConstInt(ty_i64, 0, 0)
     }
     // ptr types (string, struct, collection): ptrtoint to i64
@@ -106,20 +111,20 @@ pub fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u6
 // the call instruction must pass ptr where the function signature expects ptr.
 pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64 {
     // Small integer types: truncate from i64
-    if type_name == "bool" or type_name == "i1" {
+    if __typed_str_eq(type_name, "bool") or __typed_str_eq(type_name, "i1") {
         return LLVMBuildTrunc(builder, val, ty_i1, "a.i1")
     }
-    if type_name == "i8" or type_name == "u8" or type_name == "byte" {
+    if __typed_str_eq(type_name, "i8") or __typed_str_eq(type_name, "u8") or __typed_str_eq(type_name, "byte") {
         return LLVMBuildTrunc(builder, val, ty_i8, "a.i8")
     }
-    if type_name == "i16" or type_name == "u16" {
+    if __typed_str_eq(type_name, "i16") or __typed_str_eq(type_name, "u16") {
         return LLVMBuildTrunc(builder, val, ty_i16, "a.i16")
     }
-    if type_name == "i32" or type_name == "u32" {
+    if __typed_str_eq(type_name, "i32") or __typed_str_eq(type_name, "u32") {
         return LLVMBuildTrunc(builder, val, ty_i32, "a.i32")
     }
     // f64: bitcast from i64
-    if type_name == "f64" {
+    if __typed_str_eq(type_name, "f64") {
         return LLVMBuildBitCast(builder, val, ty_f64, "a.f64")
     }
     // Ptr types (string, struct, collection, ref): inttoptr
@@ -132,11 +137,11 @@ pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, t
 
 // Check if a Vela type name maps to ptr in LLVM.
 fn is_ptr_type(name: string) bool {
-    if name == "string" { return true }
-    if name == "Option" { return true }
-    if name == "Result" { return true }
-    if name == "List" { return true }
-    if name == "Map" { return true }
+    if __typed_str_eq(name, "string") { return true }
+    if __typed_str_eq(name, "Option") { return true }
+    if __typed_str_eq(name, "Result") { return true }
+    if __typed_str_eq(name, "List") { return true }
+    if __typed_str_eq(name, "Map") { return true }
     // References (&T, &mut T) are pointers
     if strlen(name) > 0 {
         if byte_at(name, 0) == 38 { return true }

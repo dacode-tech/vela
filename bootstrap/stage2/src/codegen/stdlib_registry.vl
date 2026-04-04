@@ -6,6 +6,11 @@
 //
 // In velac2's everything-is-i64 ABI, we only need: name + param_count.
 // All params are i64, return is i64 (void returns i64 0).
+fn str_eq(a: string, b: string) i64
+
+fn __stdlib_str_eq(a: string, b: string) bool {
+    return str_eq(a, b) != 0
+}
 
 // Declare a single stdlib function: (i64, ...) -> i64
 fn stdlib_declare_fn(ctx: &mut CodegenCtx, name: string, param_count: u64) void {
@@ -18,31 +23,31 @@ fn stdlib_declare_fn(ctx: &mut CodegenCtx, name: string, param_count: u64) void 
 // Declare all functions for a named stdlib module.
 // Returns true if the module was found, false if unknown.
 pub fn stdlib_declare_module(ctx: &mut CodegenCtx, module_name: string) bool {
-    if module_name == "math" {
+    if __stdlib_str_eq(module_name, "math") {
         stdlib_declare_math(ctx)
         return true
     }
-    if module_name == "collections" {
+    if __stdlib_str_eq(module_name, "collections") {
         stdlib_declare_collections(ctx)
         return true
     }
-    if module_name == "io" {
+    if __stdlib_str_eq(module_name, "io") {
         stdlib_declare_io(ctx)
         return true
     }
-    if module_name == "fs" {
+    if __stdlib_str_eq(module_name, "fs") {
         stdlib_declare_fs(ctx)
         return true
     }
-    if module_name == "hash" {
+    if __stdlib_str_eq(module_name, "hash") {
         stdlib_declare_hash(ctx)
         return true
     }
-    if module_name == "unicode" {
+    if __stdlib_str_eq(module_name, "unicode") {
         stdlib_declare_unicode(ctx)
         return true
     }
-    if module_name == "time" {
+    if __stdlib_str_eq(module_name, "time") {
         stdlib_declare_time(ctx)
         return true
     }
@@ -51,13 +56,13 @@ pub fn stdlib_declare_module(ctx: &mut CodegenCtx, module_name: string) bool {
 
 // Check if a module name is a known stdlib module.
 pub fn stdlib_is_known_module(name: string) bool {
-    if name == "math" { return true }
-    if name == "collections" { return true }
-    if name == "io" { return true }
-    if name == "fs" { return true }
-    if name == "hash" { return true }
-    if name == "unicode" { return true }
-    if name == "time" { return true }
+    if __stdlib_str_eq(name, "math") { return true }
+    if __stdlib_str_eq(name, "collections") { return true }
+    if __stdlib_str_eq(name, "io") { return true }
+    if __stdlib_str_eq(name, "fs") { return true }
+    if __stdlib_str_eq(name, "hash") { return true }
+    if __stdlib_str_eq(name, "unicode") { return true }
+    if __stdlib_str_eq(name, "time") { return true }
     return false
 }
 
