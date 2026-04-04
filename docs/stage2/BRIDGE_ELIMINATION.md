@@ -1,6 +1,6 @@
 # Bridge Elimination Analysis
 
-## Status: BLOCKED on P-LIVE-040 (ABI Layout Sensitivity)
+## Status: BLOCKED on seed/bridge ABI layout sensitivity (P-LIVE-039 class)
 
 ## Background
 
@@ -45,7 +45,7 @@ This means comparisons like `self.sym_names[i] == name` use pointer equality:
 
 **Why `or` breaks existing tests**: The change adds 2 `str_eq` calls to checker.ll
 (for `bname != ""` comparisons). This changes the .o file size by a few bytes, which
-shifts the linked binary layout, which triggers P-LIVE-040 ABI sensitivity — causing
+shifts the linked binary layout, which triggers seed/bridge ABI layout sensitivity — causing
 the parser in the bridge-based velac2_seed to misparse `for i < x` patterns.
 
 **Proof**: IR diff shows parser.vl, stmt.vl, expr.vl, lexer.vl, decl.vl are IDENTICAL
@@ -66,7 +66,7 @@ field offsets or token array data is read incorrectly due to ABI instability.
 
 ## Options
 
-### Option A: Fix P-LIVE-040 (ABI Layout Sensitivity) — RECOMMENDED
+### Option A: Fix seed/bridge ABI layout sensitivity — RECOMMENDED
 
 **Problem**: ANY change to ANY .o file's size shifts the linked binary layout, causing
 unrelated code to malfunction. This is the fundamental blocker.

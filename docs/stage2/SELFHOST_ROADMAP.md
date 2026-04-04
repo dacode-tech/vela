@@ -14,7 +14,7 @@
 | Test count | 233 all pass (macOS), 208/215 Docker (7 pre-existing platform) |
 | Pitfalls total | 43 (P-LIVE-001–043) |
 | Pitfalls resolved | 29 |
-| Pitfalls open | 2 (P-LIVE-040 partial, P-LIVE-041 flaky) |
+| Pitfalls open | 1 (seed/bridge ABI layout sensitivity class) |
 | P-LINUX issues | 0 open (P-LINUX-002 resolved by typed ABI default) |
 | Self-host | ✅ velac2 compiles itself (typed ABI default) |
 | Triple build | ✅ 153/153 .ll identical |
@@ -173,9 +173,9 @@ Must be done sequentially (each depends on the previous).
   - Fix 2: Skip projection copy in build_field_access (i64 ABI struct return corruption)
   - Commit: 95b1ec1
 - **Commits**: f67e44e (HIR fix), 7102840 (P-LIVE-040 workaround), 95b1ec1 (MIR null-tag fix)
-- **P-LIVE-040**: PARTIALLY RESOLVED — `--mir` now works on all 153 source files (macOS + Linux ARM64).
+- **P-LIVE-040 (CLI multi-flag crash)**: RESOLVED — `--hir --mir` stable (20/20, velac2 + velac2_self).
   P-LINUX-002 resolved by typed ABI default (00d1105) — 153/153 MIR on Docker.
-  Multi-flag crash (`--hir --mir`) still present — use `--mir` alone (auto-enables HIR).
+  Remaining instability belongs to seed/bridge layout-sensitivity class (tracked separately).
 
 ### T.7: Production `vela` Binary ✅
 - [x] Create `//bootstrap/stage2:vela` Bazel target (genrule copying velac2_self)
@@ -183,7 +183,7 @@ Must be done sequentially (each depends on the previous).
 - [x] Add install script (`scripts/install.sh` with workspace-root resolution)
 - [x] Verify on macOS ARM64: 214/214 tests pass, toolchain_vela PASSED
 - [x] Verify on Linux ARM64 (Docker): 203/214 pass
-  - 4 build failures: 3 AVR (no toolchain), 1 --mir (P-LIVE-040)
+  - 4 build failures: 3 AVR (no toolchain), 1 --mir (P-LIVE-040, now resolved)
   - 7 runtime failures: i64 ABI, cross-compile, networking, repro (pre-existing)
   - Fix: debug_stubs.ll + platform-conditional linker flags
 - **Commits**: 847d937 (vela binary), b922bbc (Linux linker fix)
@@ -336,9 +336,8 @@ Tier 1/2 work progresses.
 
 ## Open Pitfalls (Still Affecting Compiler)
 
-| Pitfall | Severity | Description | Fix Path |
-|---------|----------|-------------|----------|
-| P-LIVE-041 | LOW | Flaky parallel builds (segfault in CFG) | Cannot fix without self-host; document-only |
+Current open pitfall class: seed/bridge ABI layout sensitivity during bridge elimination
+(tracked separately from the resolved CLI P-LIVE-040 crash class).
 
 ### Resolved This Sprint (W-series + Tier 1)
 
@@ -362,7 +361,7 @@ Tier 1/2 work progresses.
 | P-LIVE-034 | open() mode_t | 6ae4f12 |
 | P-LIVE-036 | { triggers interp | c265a2f |
 | P-LIVE-038 | slice.len() → List.len | 501ecc8 |
-| P-LIVE-040 | --hir --mir crash | PARTIALLY RESOLVED (MIR 153/153 macOS, multi-flag still crashes) |
+| P-LIVE-040 | --hir --mir crash | RESOLVED (20/20 stability with null-guard fix) |
 | P-LIVE-042 | type_name workarounds | 96d16a1 |
 | P-LIVE-043 | Unwired checker fns | 0270a3d |
 
@@ -396,7 +395,7 @@ Phase 3 (final gate):
 - Self-host ✅, triple build ✅, HIR 153/153 ✅, MIR 153/153 ✅ (macOS + Linux)
 - 233 tests pass (macOS), 208/215 (Docker, 7 pre-existing platform issues)
 - Typed ABI default, str_eq content comparison, B.3 diagnostics active
-- P-LINUX-002 resolved, P-LIVE-040 partially resolved
+- P-LINUX-002 resolved, P-LIVE-040 resolved (CLI multi-flag crash class)
 
 **Phase 2 status (2026-03-24):** Source implementations exist for all tracks
 (~12,000 LOC across 24 files). However:

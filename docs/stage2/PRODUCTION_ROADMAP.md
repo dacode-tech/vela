@@ -131,7 +131,7 @@ Missing: JSON-RPC framing (Content-Length header), request dispatch, response wr
 
 - Activate B.1 — HIR lowering in production path
 - Depends on: P0.2 (bridge — done) to self-host with HIR enabled
-- **Pitfall:** P-LIVE-040 (--hir --mir crash with i64 ABI)
+- **Pitfall:** seed/bridge ABI layout sensitivity (bridge elimination blocker; separate from resolved CLI P-LIVE-040 crash)
 
 ### P2.2 — MIR Analysis Passes ⬜
 **Currently:** CFG and dead-block detection work. Borrow/escape/lifetime blocked.

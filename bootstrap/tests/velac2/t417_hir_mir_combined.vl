@@ -1,10 +1,9 @@
-// t417_hir_mir_combined.vl — MIR analysis (includes HIR validation)
+// t417_hir_mir_combined.vl — explicit combined HIR+MIR validation
 //
-// Tests that --mir flag works correctly, which implicitly enables HIR.
-// P-LIVE-040: --hir --mir combined crashes due to i64 ABI sensitivity
-// where ANY two-flag combination with --mir triggers a NULL deref in
-// mir_build_and_cfg. Deferred until typed seed eliminates ABI instability.
-// Using --mir alone (which implies HIR) as the stable workaround.
+// Runs with compiler flags ["--hir", "--mir"] to assert explicit combined-path
+// stability and expected MIR/codegen output.
+// P-LIVE-040 multi-flag crash was resolved by the enum match null guard fix
+// (same class as P-LIVE-041).
 
 fn add(a: i64, b: i64) i64 {
     return a + b
