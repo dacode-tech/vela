@@ -78,6 +78,8 @@ def _vela_inject_declarations_impl(ctx):
 # Performance: single-pass awk per file (O(manifest + file)), not O(manifest * file).
 _INJECT_SCRIPT = """\
 set -euo pipefail
+export LC_ALL=C
+export LANG=C
 
 # ---- Phase 3: Build manifest of all public function declarations ----
 # Output: TSV file with symbol<TAB>declaration
@@ -279,7 +281,9 @@ done < "$COMPILED_MAP"
 
 # Collect runtime linkonce_odr signatures: symbol<TAB>ret_type
 RUNTIME_LOD="${MANIFEST}.runtime_lod"
+PHASE35B_MISMATCHES="${MANIFEST}.phase35b_mismatches"
 > "$RUNTIME_LOD"
+> "$PHASE35B_MISMATCHES"
 while IFS=$'\\t' read -r input output; do
     awk '/^define linkonce_odr / {
         line = $0
@@ -295,7 +299,7 @@ done < "${MANIFEST}.runtime_map"
 
 if [ -s "$RUNTIME_LOD" ]; then
     while IFS=$'\\t' read -r input output; do
-        awk -v rtfile="$RUNTIME_LOD" '
+        awk -v rtfile="$RUNTIME_LOD" -v diagfile="$PHASE35B_MISMATCHES" '
         BEGIN {
             while ((getline line < rtfile) > 0) {
                 idx = index(line, "\t")
@@ -318,6 +322,7 @@ if [ -s "$RUNTIME_LOD" ]; then
                         gsub(/[ \t]+$/, "", ret)
                     } else { ret = "" }
                     if (ret != rt_ret[sym]) {
+                        print sym "\t" rt_ret[sym] "\t" ret "\t" FILENAME >> diagfile
                         sub(/^define linkonce_odr /, "define internal ")
                     }
                 }
@@ -326,6 +331,19 @@ if [ -s "$RUNTIME_LOD" ]; then
         { print }
         ' "$output" > "${output}.tmp" && mv "${output}.tmp" "$output"
     done < "$COMPILED_MAP"
+
+    if [ -s "$PHASE35B_MISMATCHES" ]; then
+        sort -u "$PHASE35B_MISMATCHES" > "${PHASE35B_MISMATCHES}.tmp" && mv "${PHASE35B_MISMATCHES}.tmp" "$PHASE35B_MISMATCHES"
+        awk -F '\t' '$1 != "@str_eq" && $1 != "@str_eq_impl" { print }' "$PHASE35B_MISMATCHES" > "${PHASE35B_MISMATCHES}.unexpected"
+        if [ -s "${PHASE35B_MISMATCHES}.unexpected" ]; then
+            {
+                echo "ERROR: unexpected runtime-vs-compiled linkonce_odr return-type mismatches detected in inject pipeline:"
+                awk -F '\t' '{ printf("  %s: runtime=%s compiled=%s file=%s\\n", $1, $2, $3, $4) }' "${PHASE35B_MISMATCHES}.unexpected"
+                echo "Known allowlist: @str_eq @str_eq_impl"
+            } >&2
+            exit 1
+        fi
+    fi
 fi
 
 # ── Phase 3.6: Privatize string constants & dedup global constants ──
