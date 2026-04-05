@@ -40,6 +40,24 @@ fn main() void {
         println("PASS: extract_src_root no src")
     }
 
+    // Tests directory → sibling src/
+    const r4 = extract_src_root("file:///home/user/project/tests/mir/mir_test.vl")
+    if str_eq(r4, "/home/user/project/src/") == 1 {
+        println("PASS: extract_src_root tests dir")
+    }
+
+    // Bridge directory → sibling src/
+    const r5 = extract_src_root("file:///home/user/project/bridge/codegen/expr.vl")
+    if str_eq(r5, "/home/user/project/src/") == 1 {
+        println("PASS: extract_src_root bridge dir")
+    }
+
+    // Deep tests path
+    const r6 = extract_src_root("file:///a/b/stage2/tests/checker/check_test.vl")
+    if str_eq(r6, "/a/b/stage2/src/") == 1 {
+        println("PASS: extract_src_root tests deep")
+    }
+
     // -- is_use_line ---
     const u1 = mk_use("token", "Pos")
     if is_use_line(u1) == 1 {
@@ -123,6 +141,9 @@ fn main() void {
 // EXPECT: PASS: extract_src_root basic
 // EXPECT: PASS: extract_src_root deep
 // EXPECT: PASS: extract_src_root no src
+// EXPECT: PASS: extract_src_root tests dir
+// EXPECT: PASS: extract_src_root bridge dir
+// EXPECT: PASS: extract_src_root tests deep
 // EXPECT: PASS: is_use_line positive
 // EXPECT: PASS: is_use_line negative fn
 // EXPECT: PASS: extract_use_module dotted
