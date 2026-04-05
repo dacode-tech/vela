@@ -101,6 +101,7 @@ _STAGE1_TESTS = [
     "t108_var_scoping",
     "t109_bitwise",
     "t110_algorithm",
+    "t111_string_match_bind",
 ]
 
 [vela_test(

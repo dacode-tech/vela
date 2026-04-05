@@ -1,0 +1,44 @@
+// Test: match binding preserves string type for ==/!= decisions.
+// EXPECT: === t111_string_match_bind ===
+// EXPECT: matched hello
+// EXPECT: kept string type: yes
+// EXPECT: inequality works: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+pub enum MaybeStr {
+    Val(string)
+    Empty
+}
+
+fn check(ms: MaybeStr) void {
+    match ms {
+        MaybeStr.Val(v) => {
+            println("matched hello")
+            const expected = "he" + "llo"
+            if v == expected {
+                println("kept string type: yes")
+            } else {
+                println("kept string type: no")
+            }
+            const different = "wor" + "ld"
+            if v != different {
+                println("inequality works: yes")
+            } else {
+                println("inequality works: no")
+            }
+            return
+        }
+        MaybeStr.Empty => {
+            println("matched empty")
+            return
+        }
+    }
+}
+
+fn main() void {
+    println("=== t111_string_match_bind ===")
+    check(MaybeStr.Val("he" + "llo"))
+    println("PASS")
+}

@@ -113,6 +113,14 @@ fn __known_string_method_name(name: string) bool {
     return false
 }
 
+// Methods on string receiver that return string values.
+fn __known_string_result_method(name: string) bool {
+    if __expr_string_eq(name, "slice") or __expr_string_eq(name, "trim") or __expr_string_eq(name, "to_upper") or __expr_string_eq(name, "to_lower") or __expr_string_eq(name, "replace") or __expr_string_eq(name, "substr") {
+        return true
+    }
+    return false
+}
+
 fn __binaryexpr_left(raw: BinaryExpr) Expr {
     return raw.left
 }
@@ -356,12 +364,21 @@ impl Emitter {
                 return sl.type_name
             }
             Expr.Ident(id) => {
-                const lv = self.scope_lookup_raw(__vela_ident_cstr(id.name))
+                const key = __vela_ident_cstr(id.name)
+                var ll_type = ""
+                const lv = self.scope_lookup_raw(key)
                 if lv != 0 {
-                    const ll_type = __localvar_ll_type(lv)
-                    if ll_type.len() > 0 {
+                    ll_type = __localvar_ll_type(lv)
+                    if ll_type.len() > 0 and not __expr_string_eq(ll_type, "i64") {
                         return ll_type
                     }
+                }
+                const vela_type = self.lookup_var_type(key)
+                if vela_type.len() > 0 {
+                    return vela_type
+                }
+                if ll_type.len() > 0 {
+                    return ll_type
                 }
                 return "i64"
             }
@@ -401,10 +418,22 @@ impl Emitter {
                         var owner_kind = ""
                         if __vela_ident_eq(recv_fn, "self") {
                             owner_kind = self.get_current_struct()
+                            if owner_kind.len() == 0 {
+                                const self_lv = self.scope_lookup_raw(recv_fn)
+                                if self_lv != 0 {
+                                    owner_kind = __localvar_ll_type(self_lv)
+                                }
+                            }
+                            if owner_kind.len() == 0 or __expr_string_eq(owner_kind, "i64") {
+                                owner_kind = self.lookup_var_type(recv_fn)
+                            }
                         } else {
                             const lv_f = self.scope_lookup_raw(recv_fn)
                             if lv_f != 0 {
                                 owner_kind = __localvar_ll_type(lv_f)
+                            }
+                            if owner_kind.len() == 0 or __expr_string_eq(owner_kind, "i64") {
+                                owner_kind = self.lookup_var_type(recv_fn)
                             }
                         }
                         if owner_kind.len() > 0 {
@@ -438,6 +467,10 @@ impl Emitter {
                             return "string"
                         }
                         const recv_expr = __fieldexpr_x(f)
+                        const recv_hint = self.infer_expr_value_kind(recv_expr)
+                        if __expr_string_eq(recv_hint, "string") and __known_string_result_method(method_name) {
+                            return "string"
+                        }
                         var qualified_name = ""
                         match recv_expr {
                             Expr.Ident(recv_id) => {
@@ -466,6 +499,11 @@ impl Emitter {
                                             const self_type = __localvar_ll_type(self_lv)
                                             if __is_upper_type_name(self_type) {
                                                 qualified_name = __vela_concat2(__vela_concat2(self_type, "."), method_name)
+                                            } else {
+                                                const self_vt = self.lookup_var_type(recv_name)
+                                                if __is_upper_type_name(self_vt) {
+                                                    qualified_name = __vela_concat2(__vela_concat2(self_vt, "."), method_name)
+                                                }
                                             }
                                         }
                                     }
@@ -475,6 +513,16 @@ impl Emitter {
                                         const vt = __localvar_ll_type(lv)
                                         if __is_upper_type_name(vt) {
                                             qualified_name = __vela_concat2(__vela_concat2(vt, "."), method_name)
+                                        } else {
+                                            const vela_vt = self.lookup_var_type(recv_name)
+                                            if __is_upper_type_name(vela_vt) {
+                                                qualified_name = __vela_concat2(__vela_concat2(vela_vt, "."), method_name)
+                                            }
+                                        }
+                                    } else {
+                                        const vela_vt2 = self.lookup_var_type(recv_name)
+                                        if __is_upper_type_name(vela_vt2) {
+                                            qualified_name = __vela_concat2(__vela_concat2(vela_vt2, "."), method_name)
                                         }
                                     }
                                 }
@@ -492,6 +540,9 @@ impl Emitter {
                                             const lv3 = self.scope_lookup_raw(inner_name2)
                                             if lv3 != 0 {
                                                 owner2 = __localvar_ll_type(lv3)
+                                            }
+                                            if owner2.len() == 0 or __expr_string_eq(owner2, "i64") {
+                                                owner2 = self.lookup_var_type(inner_name2)
                                             }
                                         }
                                         if owner2.len() > 0 {
@@ -1397,6 +1448,7 @@ impl Emitter {
 
     fn emit_match_expr(self: &mut Emitter, me: &MatchExpr) string {
         const match_subject = __matchexpr_subject(me)
+        const subject_kind = self.infer_expr_value_kind(match_subject)
         var subject = self.normalize_ll_value_expr(self.emit_expr(match_subject))
         if subject.len() == 0 {
             subject = "0"
@@ -1461,27 +1513,31 @@ impl Emitter {
                                 const bind_addr = self.next_reg()
                                 const bind_reg = "%r{bind_addr}"
                                 var bind_type = "i64"
-                                var vela_type = ""
+                                var enum_name = ""
+                                var variant_name = ""
                                 match pat_func {
                                     Expr.Field(pf) => {
-                                        const variant_name = __vela_ident_cstr(pf.field)
+                                        variant_name = __vela_ident_cstr(pf.field)
                                         const enum_x = __fieldexpr_x(pf)
                                         match enum_x {
                                             Expr.Ident(enum_id) => {
-                                                const enum_name = __vela_ident_cstr(enum_id.name)
-                                                if __expr_string_eq(enum_name, "Option") or __expr_string_eq(enum_name, "Result") {
-                                                    vela_type = ""
-                                                } else {
-                                                    vela_type = self.resolve_variant_struct(enum_name, variant_name)
-                                                }
+                                                enum_name = __vela_ident_cstr(enum_id.name)
                                             }
                                             _ => {}
                                         }
                                     }
                                     _ => {}
                                 }
-                                if vela_type.len() > 0 {
-                                    bind_type = vela_type
+                                if enum_name.len() > 0 and variant_name.len() > 0 {
+                                    const payload_type = self.lookup_variant_payload_type(enum_name, variant_name)
+                                    if payload_type.len() > 0 {
+                                        bind_type = payload_type
+                                    } else if not __expr_string_eq(enum_name, "Option") and not __expr_string_eq(enum_name, "Result") {
+                                        const vela_type = self.resolve_variant_struct(enum_name, variant_name)
+                                        if vela_type.len() > 0 {
+                                            bind_type = vela_type
+                                        }
+                                    }
                                 }
                                 if self.is_typed_abi() {
                                     const abi = self.kind_to_llvm_abi(bind_type)
@@ -1548,10 +1604,14 @@ impl Emitter {
                         self.push_scope()
                         self.emit("  br label %L{arm_label}")
                         self.emit("L{arm_label}:")
+                        var bind_type = "i64"
+                        if __expr_string_eq(subject_kind, "string") {
+                            bind_type = "string"
+                        }
                         const bind_addr = self.next_reg()
                         self.emit("  %r{bind_addr} = alloca i64")
                         self.emit("  store i64 {subject}, i64* %r{bind_addr}")
-                        self.scope_bind(pat_name, LocalVar.new("%r{bind_addr}", "", false))
+                        self.scope_bind(pat_name, LocalVar.new("%r{bind_addr}", bind_type, false))
                         self.emit_match_arm_body(arm_body)
                         self.emit("  br label %L{end_label}")
                         self.restore_scope(saved)

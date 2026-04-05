@@ -461,6 +461,8 @@ pub struct Emitter {
     continue_label: i64
     field_type_keys: List<string>
     field_type_vals: List<string>
+    variant_payload_keys: List<string>
+    variant_payload_vals: List<string>
     var_type_keys: List<string>
     var_type_vals: List<string>
     use_typed_abi: bool
@@ -491,6 +493,8 @@ pub struct Emitter {
             continue_label: 0,
             field_type_keys: List<string>.new(),
             field_type_vals: List<string>.new(),
+            variant_payload_keys: List<string>.new(),
+            variant_payload_vals: List<string>.new(),
             var_type_keys: List<string>.new(),
             var_type_vals: List<string>.new(),
             use_typed_abi: typed_abi,
@@ -883,6 +887,40 @@ pub struct Emitter {
                 }
                 Option.None => {}
             }
+        }
+        return ""
+    }
+
+    pub fn register_variant_payload_type(self: &mut Emitter, enum_name: string, variant_name: string, payload_kind: string) void {
+        if payload_kind.len() == 0 {
+            return
+        }
+        const key = __vela_concat2(__vela_concat2(enum_name, "."), variant_name)
+        self.variant_payload_keys.push(key)
+        self.variant_payload_vals.push(payload_kind)
+    }
+
+    pub fn lookup_variant_payload_type(self: &Emitter, enum_name: string, variant_name: string) string {
+        const key = __vela_concat2(__vela_concat2(enum_name, "."), variant_name)
+        const n = __string_list_len(self.variant_payload_keys)
+        var i = n - 1
+        for i >= 0 {
+            match __string_list_get(self.variant_payload_keys, i) {
+                Option.Some(k) => {
+                    if __local_string_eq(k, key) {
+                        match __string_list_get(self.variant_payload_vals, i) {
+                            Option.Some(v) => {
+                                return v
+                            }
+                            Option.None => {
+                                return ""
+                            }
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+            i = i - 1
         }
         return ""
     }
@@ -1376,6 +1414,7 @@ pub struct Emitter {
                 // Decl.Enum
                 const payload = __decl_payload(decl)
                 self.emit_enum_type_shim(payload)
+                self.register_enum_variant_payload_types(payload)
             }
         }
         self.emit_blank()
@@ -1639,6 +1678,24 @@ pub struct Emitter {
             const kind = self.type_expr_to_kind_raw(f_type_raw)
             if kind.len() > 0 {
                 self.register_field_type(struct_name, f_name, kind)
+            }
+        }
+    }
+
+    fn register_enum_variant_payload_types(self: &mut Emitter, d_raw: i64) void {
+        const enum_name = __enumdecl_name(d_raw)
+        const variants = __enumdecl_variants(d_raw)
+        const variant_count = __list_len(variants)
+        for i in 0..variant_count {
+            const v = __list_get(variants, i)
+            const variant_name = __variantdecl_name(v)
+            const v_types = __variantdecl_types(v)
+            if __list_len(v_types) > 0 {
+                const payload_type_raw = __list_get(v_types, 0)
+                const payload_kind = self.type_expr_to_kind_raw(payload_type_raw)
+                if payload_kind.len() > 0 {
+                    self.register_variant_payload_type(enum_name, variant_name, payload_kind)
+                }
             }
         }
     }
