@@ -412,7 +412,6 @@ RUNTIME_LL=(
     "runtime/platform"
     "runtime/args"
     "runtime/intrinsics"
-    "runtime/option_result"
     "runtime/panic_shims"
     "runtime/libc_shims"
     "runtime/string_ops"
@@ -420,11 +419,16 @@ RUNTIME_LL=(
     "runtime/enum_codec_shims"
     "mem/arena_shims"
     "mem/alloc_shims"
-    "hash/hash_shims"
     "string/string_shims"
     "collections/list"
     "collections/map"
     "io/io"
+)
+
+# --- Runtime .vl files (compiled by velac0, replacing hand-written .ll) ---
+RUNTIME_VL=(
+    "runtime/option_result"
+    "hash/hash_shims"
 )
 
 # --- Compiler sources ---
@@ -491,6 +495,22 @@ for mod in "${RUNTIME_LL[@]}"; do
 
     info "  copy: stdlib0/${mod}.ll → ${flat}.ll"
     cp "$src" "$ll"
+    normalize_ll_target "$ll"
+done
+
+# Step 1b2: Compile runtime .vl files to .ll using velac0
+info "Compiling runtime .vl files..."
+for mod in "${RUNTIME_VL[@]}"; do
+    src="$STDLIB_DIR/${mod}.vl"
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+
+    if [ ! -f "$src" ]; then
+        error "Runtime .vl file not found: $src"
+    fi
+
+    info "  compile: stdlib0/${mod}.vl → ${flat}.ll"
+    $DEFAULT_VELAC0 "$src" > "$ll" 2>/dev/null || $DEFAULT_VELAC0 "$src" > "$ll"
     normalize_ll_target "$ll"
 done
 
@@ -568,6 +588,16 @@ for mod in "${RUNTIME_LL[@]}"; do
     llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic "$ll" -o "$obj"
 done
 
+# Compiled runtime .vl files
+for mod in "${RUNTIME_VL[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+    obj="$BUILD_DIR/${flat}.o"
+
+    info "  llc: ${flat}.ll → ${flat}.o"
+    llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic "$ll" -o "$obj"
+done
+
 # Compiler modules
 for mod in "${SOURCES[@]}"; do
     flat="${mod//\//_}"
@@ -591,6 +621,12 @@ done
 
 # Runtime .ll objects
 for mod in "${RUNTIME_LL[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    OBJECTS+=("$BUILD_DIR/${flat}.o")
+done
+
+# Compiled runtime .vl objects
+for mod in "${RUNTIME_VL[@]}"; do
     flat="stdlib0_${mod//\//_}"
     OBJECTS+=("$BUILD_DIR/${flat}.o")
 done

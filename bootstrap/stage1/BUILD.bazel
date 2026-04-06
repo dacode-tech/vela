@@ -13,7 +13,7 @@
 #   bazel build //bootstrap/stage1:velac1
 #   bazel test //bootstrap/stage1:velac1_health
 
-load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_library", "vela_ll_binary")
+load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_compile", "vela_library", "vela_ll_binary")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 load("//bazel/rules_vela:bootstrap.bzl", "gen_func_types", "vela_health_probe_test")
 
@@ -65,6 +65,22 @@ vela_library(
 )
 
 # ============================================================
+# Runtime .vl files compiled by velac0 (replacing hand-written .ll)
+# ============================================================
+
+vela_compile(
+    name = "rt_option_result_ll",
+    src = "stdlib0/runtime/option_result.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+)
+
+vela_compile(
+    name = "rt_hash_shims_ll",
+    src = "stdlib0/hash/hash_shims.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+)
+
+# ============================================================
 # Runtime .ll files (hand-written LLVM IR — no compilation)
 # ============================================================
 
@@ -75,7 +91,6 @@ filegroup(
         "stdlib0/runtime/runtime_shims.ll",
         "stdlib0/runtime/args.ll",
         "stdlib0/runtime/intrinsics.ll",
-        "stdlib0/runtime/option_result.ll",
         "stdlib0/runtime/panic_shims.ll",
         "stdlib0/runtime/libc_shims.ll",
         "stdlib0/runtime/string_ops.ll",
@@ -83,11 +98,13 @@ filegroup(
         "stdlib0/runtime/enum_codec_shims.ll",
         "stdlib0/mem/arena_shims.ll",
         "stdlib0/mem/alloc_shims.ll",
-        "stdlib0/hash/hash_shims.ll",
         "stdlib0/string/string_shims.ll",
         "stdlib0/collections/list.ll",
         "stdlib0/collections/map.ll",
         "stdlib0/io/io.ll",
+        # Compiled from .vl by velac0 (formerly hand-written .ll):
+        ":rt_option_result_ll",
+        ":rt_hash_shims_ll",
     ] + select({
         "@platforms//os:linux": ["stdlib0/runtime/platform_linux.ll"],
         "//conditions:default": ["stdlib0/runtime/platform.ll"],
@@ -156,7 +173,6 @@ _RUNTIME_LL_MODULES = [
     "runtime/runtime_shims",
     "runtime/args",
     "runtime/intrinsics",
-    "runtime/option_result",
     "runtime/panic_shims",
     "runtime/libc_shims",
     "runtime/string_ops",
@@ -164,7 +180,6 @@ _RUNTIME_LL_MODULES = [
     "runtime/enum_codec_shims",
     "mem/arena_shims",
     "mem/alloc_shims",
-    "hash/hash_shims",
     "string/string_shims",
     "collections/list",
     "collections/map",
@@ -176,6 +191,19 @@ _RUNTIME_LL_MODULES = [
     src = "stdlib0/" + mod + ".ll",
     extra_flags = ["-relocation-model=pic"],
 ) for mod in _RUNTIME_LL_MODULES]
+
+# Runtime .vl → .ll → .o (compiled by velac0, replaces hand-written .ll)
+llc_object(
+    name = "rt_runtime_option_result",
+    src = ":rt_option_result_ll",
+    extra_flags = ["-relocation-model=pic"],
+)
+
+llc_object(
+    name = "rt_hash_hash_shims",
+    src = ":rt_hash_shims_ll",
+    extra_flags = ["-relocation-model=pic"],
+)
 
 # Platform-specific runtime .o (mmap flags differ between macOS and Linux)
 llc_object(
@@ -191,6 +219,9 @@ filegroup(
     name = "runtime_objs",
     srcs = [":rt_" + mod.replace("/", "_") for mod in _RUNTIME_LL_MODULES] + [
         ":rt_runtime_platform",
+        # Compiled from .vl by velac0:
+        ":rt_runtime_option_result",
+        ":rt_hash_hash_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

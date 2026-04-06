@@ -81,16 +81,31 @@ build_runtime() {
 
     local RUNTIME_LLS=(
         "runtime/entry" "runtime/runtime_shims" "runtime/platform" "runtime/args"
-        "runtime/intrinsics" "runtime/option_result" "runtime/panic_shims"
+        "runtime/intrinsics" "runtime/panic_shims"
         "runtime/libc_shims" "runtime/string_ops" "runtime/token_ctor_shims"
         "runtime/enum_codec_shims"
-        "mem/arena_shims" "mem/alloc_shims" "hash/hash_shims"
+        "mem/arena_shims" "mem/alloc_shims"
         "string/string_shims" "collections/list" "collections/map" "io/io"
+    )
+
+    # Runtime .vl files compiled by velac0 (replacing hand-written .ll)
+    local RUNTIME_VLS=(
+        "runtime/option_result"
+        "hash/hash_shims"
     )
 
     local need_rebuild=0
     for mod in "${RUNTIME_LLS[@]}"; do
         local src="$STDLIB0_DIR/${mod}.ll"
+        local flat="${mod//\//_}"
+        local obj="$RT_OBJ_DIR/${flat}.o"
+        if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ]; then
+            need_rebuild=1
+            break
+        fi
+    done
+    for mod in "${RUNTIME_VLS[@]}"; do
+        local src="$STDLIB0_DIR/${mod}.vl"
         local flat="${mod//\//_}"
         local obj="$RT_OBJ_DIR/${flat}.o"
         if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ]; then
@@ -107,6 +122,23 @@ build_runtime() {
             local obj="$RT_OBJ_DIR/${flat}.o"
             llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic \
                 "$src" -o "$obj" 2>/dev/null
+        done
+        # Compile .vl runtime files with velac0 then llc
+        local VELAC0="${SCRIPT_DIR}/../stage0/velac0/velac0"
+        [ ! -x "$VELAC0" ] && VELAC0="$(command -v velac0 2>/dev/null || true)"
+        for mod in "${RUNTIME_VLS[@]}"; do
+            local src="$STDLIB0_DIR/${mod}.vl"
+            local flat="${mod//\//_}"
+            local ll="$RT_OBJ_DIR/${flat}.ll"
+            local obj="$RT_OBJ_DIR/${flat}.o"
+            if [ -n "$VELAC0" ] && [ -x "$VELAC0" ]; then
+                "$VELAC0" "$src" > "$ll" 2>/dev/null || "$VELAC0" "$src" > "$ll"
+            else
+                # Fallback: use pre-existing .ll if velac0 not available
+                cp "$STDLIB0_DIR/${mod}.ll" "$ll" 2>/dev/null || true
+            fi
+            llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic \
+                "$ll" -o "$obj" 2>/dev/null
         done
         printf "${GREEN}Runtime objects built.${NC}\n"
     fi
