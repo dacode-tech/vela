@@ -386,6 +386,10 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	e.emit(`target triple = "%s"`, triple)
 	e.emitRaw("")
 
+	// VelaString struct type: {ptr, i64} = {data pointer, length}
+	e.emit(`%%VelaString = type { ptr, i64 }`)
+	e.emitRaw("")
+
 	// Quick pass: collect bodyless function names for duplicate suppression
 	bodylessFnNames := make(map[string]bool)
 	for _, d := range file.Decls {
