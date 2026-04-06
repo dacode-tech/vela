@@ -944,12 +944,8 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
     const operand = codegen_expr(ctx, &e.x)
     const b = ctx.builder
 
-    // Handle bitwise NOT before match — velac2_seed drops 5th match arms
-    if e.op == TokenKind.Tilde {
-        return LLVMBuildNot(b, operand, "bitnot")
-    }
-
     match e.op {
+        TokenKind.Tilde => { return LLVMBuildNot(b, operand, "bitnot") }
         TokenKind.Minus => { return LLVMBuildNeg(b, operand, "neg") }
         TokenKind.KwNot => {
             // Logical NOT: compare == 0, then zext back to i64
