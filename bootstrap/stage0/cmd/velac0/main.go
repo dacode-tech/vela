@@ -19,6 +19,7 @@ func main() {
 	emit := flag.String("emit", "llvm-ir", "Output format: llvm-ir, ast")
 	output := flag.String("o", "", "Output file (default: stdout)")
 	funcTypesFile := flag.String("func-types", "", "TSV file of funcName\\treturnType for cross-module type info")
+	runtimeABI := flag.Bool("runtime-abi", false, "Use i64 ABI for pub function signatures (for stage1 runtime compilation)")
 	flag.Parse()
 
 	if flag.NArg() < 1 {
@@ -68,6 +69,7 @@ func main() {
 	switch *emit {
 	case "llvm-ir":
 		emitter := codegen.New(checker)
+		emitter.SetRuntimeABI(*runtimeABI)
 		if *funcTypesFile != "" {
 			if err := emitter.PreloadFuncTypes(*funcTypesFile); err != nil {
 				fmt.Fprintf(os.Stderr, "warning: failed to load func-types: %s\n", err)

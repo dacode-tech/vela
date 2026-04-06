@@ -55,6 +55,14 @@ type Emitter struct {
 	// Populated from UseDecl imports and local complex-value const declarations.
 	moduleConsts map[string]bool
 
+	// Parameter type tracking for typed function declarations (bodyless extern FFI).
+	// Used to coerce call arguments to match declared parameter types.
+	funcParamTypes map[string][]string // function name -> ordered LLVM param types
+
+	// Runtime ABI mode: forces pub function signatures to use i64 params/return.
+	// Enables compiled .vl files to be linked with velac1-compiled code (which uses i64 ABI).
+	runtimeABI bool
+
 	// Loop label stacks for break/continue.
 	breakLabels    []string
 	continueLabels []string
@@ -289,7 +297,15 @@ func New(checker *types.Checker) *Emitter {
 		stringMap:        make(map[string]string),
 		regTypes:         make(map[string]string),
 		moduleConsts:     make(map[string]bool),
+		funcParamTypes:   make(map[string][]string),
 	}
+}
+
+// SetRuntimeABI enables i64 ABI mode for pub function signatures.
+// When enabled, pub functions use i64 for all params and return values,
+// with internal coercion to/from the declared types.
+func (e *Emitter) SetRuntimeABI(enabled bool) {
+	e.runtimeABI = enabled
 }
 
 // PreloadFuncTypes reads a TSV file of "funcName\treturnType" pairs and
@@ -370,12 +386,36 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	e.emit(`target triple = "%s"`, triple)
 	e.emitRaw("")
 
+	// Quick pass: collect bodyless function names for duplicate suppression
+	bodylessFnNames := make(map[string]bool)
+	for _, d := range file.Decls {
+		if fd, ok := d.(*ast.FnDecl); ok && fd.Body == nil {
+			bodylessFnNames[fd.Name] = true
+		}
+		if fr, ok := d.(*ast.ForeignDecl); ok {
+			for _, fd := range fr.Funcs {
+				bodylessFnNames[fd.Name] = true
+			}
+		}
+	}
+
 	// Declare external functions (opaque pointers for LLVM 15+)
-	e.emit(`declare i32 @printf(ptr nocapture readonly, ...) nounwind`)
-	e.emit(`declare i32 @puts(ptr nocapture readonly) nounwind`)
-	e.emit(`declare i64 @strlen(ptr) nounwind`)
-	e.emit(`declare ptr @malloc(i64) nounwind`)
-	e.emit(`declare i32 @strcmp(ptr, ptr) nounwind`)
+	// Skip builtins that have explicit bodyless declarations (avoids duplicate)
+	if !bodylessFnNames["printf"] {
+		e.emit(`declare i32 @printf(ptr nocapture readonly, ...) nounwind`)
+	}
+	if !bodylessFnNames["puts"] {
+		e.emit(`declare i32 @puts(ptr nocapture readonly) nounwind`)
+	}
+	if !bodylessFnNames["strlen"] {
+		e.emit(`declare i64 @strlen(ptr) nounwind`)
+	}
+	if !bodylessFnNames["malloc"] {
+		e.emit(`declare ptr @malloc(i64) nounwind`)
+	}
+	if !bodylessFnNames["strcmp"] {
+		e.emit(`declare i32 @strcmp(ptr, ptr) nounwind`)
+	}
 	e.emit(`declare ptr @__vela_string_concat(ptr, ptr)`)
 	e.emit(`declare ptr @__vela_i64_to_string(i64)`)
 	e.emit(`declare ptr @__vela_bool_to_string(i1)`)
@@ -482,14 +522,25 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	}
 
 	// Collect bodyless FnDecl names (extern declarations with typed signatures)
+	// and their parameter types for argument coercion at call sites.
 	bodylessFns := make(map[string]bool)
 	for _, d := range file.Decls {
 		if fd, ok := d.(*ast.FnDecl); ok && fd.Body == nil {
 			bodylessFns[fd.Name] = true
+			var ptypes []string
+			for _, p := range fd.Params {
+				ptypes = append(ptypes, velaTypeExprToLLVM(p.Type))
+			}
+			e.funcParamTypes[fd.Name] = ptypes
 		}
 		if fr, ok := d.(*ast.ForeignDecl); ok {
 			for _, fd := range fr.Funcs {
 				bodylessFns[fd.Name] = true
+				var ptypes []string
+				for _, p := range fd.Params {
+					ptypes = append(ptypes, velaTypeExprToLLVM(p.Type))
+				}
+				e.funcParamTypes[fd.Name] = ptypes
 			}
 		}
 	}

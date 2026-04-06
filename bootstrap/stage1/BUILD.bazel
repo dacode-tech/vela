@@ -80,6 +80,21 @@ vela_compile(
     compiler = "//bootstrap/stage0/cmd/velac0",
 )
 
+# Runtime .vl → .ll compiled by velac0 with --runtime-abi (i64 ABI for pub functions)
+vela_compile(
+    name = "rt_alloc_ll",
+    src = "stdlib0/mem/alloc.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+    compiler_flags = ["--runtime-abi"],
+)
+
+vela_compile(
+    name = "rt_libc_ll",
+    src = "stdlib0/runtime/libc.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+    compiler_flags = ["--runtime-abi"],
+)
+
 # ============================================================
 # Runtime .ll files (hand-written LLVM IR — no compilation)
 # ============================================================
@@ -92,12 +107,10 @@ filegroup(
         "stdlib0/runtime/args.ll",
         "stdlib0/runtime/intrinsics.ll",
         "stdlib0/runtime/panic_shims.ll",
-        "stdlib0/runtime/libc_shims.ll",
         "stdlib0/runtime/string_ops.ll",
         "stdlib0/runtime/token_ctor_shims.ll",
         "stdlib0/runtime/enum_codec_shims.ll",
         "stdlib0/mem/arena_shims.ll",
-        "stdlib0/mem/alloc_shims.ll",
         "stdlib0/string/string_shims.ll",
         "stdlib0/collections/list.ll",
         "stdlib0/collections/map.ll",
@@ -105,6 +118,8 @@ filegroup(
         # Compiled from .vl by velac0 (formerly hand-written .ll):
         ":rt_option_result_ll",
         ":rt_hash_shims_ll",
+        ":rt_alloc_ll",
+        ":rt_libc_ll",
     ] + select({
         "@platforms//os:linux": ["stdlib0/runtime/platform_linux.ll"],
         "//conditions:default": ["stdlib0/runtime/platform.ll"],
@@ -174,12 +189,10 @@ _RUNTIME_LL_MODULES = [
     "runtime/args",
     "runtime/intrinsics",
     "runtime/panic_shims",
-    "runtime/libc_shims",
     "runtime/string_ops",
     "runtime/token_ctor_shims",
     "runtime/enum_codec_shims",
     "mem/arena_shims",
-    "mem/alloc_shims",
     "string/string_shims",
     "collections/list",
     "collections/map",
@@ -205,6 +218,18 @@ llc_object(
     extra_flags = ["-relocation-model=pic"],
 )
 
+llc_object(
+    name = "rt_mem_alloc",
+    src = ":rt_alloc_ll",
+    extra_flags = ["-relocation-model=pic"],
+)
+
+llc_object(
+    name = "rt_runtime_libc",
+    src = ":rt_libc_ll",
+    extra_flags = ["-relocation-model=pic"],
+)
+
 # Platform-specific runtime .o (mmap flags differ between macOS and Linux)
 llc_object(
     name = "rt_runtime_platform",
@@ -222,6 +247,8 @@ filegroup(
         # Compiled from .vl by velac0:
         ":rt_runtime_option_result",
         ":rt_hash_hash_shims",
+        ":rt_mem_alloc",
+        ":rt_runtime_libc",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

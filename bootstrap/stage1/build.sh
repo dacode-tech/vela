@@ -413,12 +413,10 @@ RUNTIME_LL=(
     "runtime/args"
     "runtime/intrinsics"
     "runtime/panic_shims"
-    "runtime/libc_shims"
     "runtime/string_ops"
     "runtime/token_ctor_shims"
     "runtime/enum_codec_shims"
     "mem/arena_shims"
-    "mem/alloc_shims"
     "string/string_shims"
     "collections/list"
     "collections/map"
@@ -429,6 +427,12 @@ RUNTIME_LL=(
 RUNTIME_VL=(
     "runtime/option_result"
     "hash/hash_shims"
+)
+
+# --- Runtime .vl files requiring --runtime-abi (i64 ABI for pub functions) ---
+RUNTIME_VL_ABI=(
+    "mem/alloc"
+    "runtime/libc"
 )
 
 # --- Compiler sources ---
@@ -511,6 +515,22 @@ for mod in "${RUNTIME_VL[@]}"; do
 
     info "  compile: stdlib0/${mod}.vl → ${flat}.ll"
     $DEFAULT_VELAC0 "$src" > "$ll" 2>/dev/null || $DEFAULT_VELAC0 "$src" > "$ll"
+    normalize_ll_target "$ll"
+done
+
+# Step 1b3: Compile runtime .vl files with --runtime-abi (i64 ABI for pub functions)
+info "Compiling runtime .vl files (runtime ABI)..."
+for mod in "${RUNTIME_VL_ABI[@]}"; do
+    src="$STDLIB_DIR/${mod}.vl"
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+
+    if [ ! -f "$src" ]; then
+        error "Runtime .vl file not found: $src"
+    fi
+
+    info "  compile: stdlib0/${mod}.vl → ${flat}.ll (--runtime-abi)"
+    $DEFAULT_VELAC0 --runtime-abi "$src" > "$ll" 2>/dev/null || $DEFAULT_VELAC0 --runtime-abi "$src" > "$ll"
     normalize_ll_target "$ll"
 done
 
@@ -598,6 +618,16 @@ for mod in "${RUNTIME_VL[@]}"; do
     llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic "$ll" -o "$obj"
 done
 
+# Compiled runtime .vl files (runtime ABI)
+for mod in "${RUNTIME_VL_ABI[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    ll="$BUILD_DIR/${flat}.ll"
+    obj="$BUILD_DIR/${flat}.o"
+
+    info "  llc: ${flat}.ll → ${flat}.o"
+    llc -mtriple="$TARGET_TRIPLE" -filetype=obj -relocation-model=pic "$ll" -o "$obj"
+done
+
 # Compiler modules
 for mod in "${SOURCES[@]}"; do
     flat="${mod//\//_}"
@@ -627,6 +657,12 @@ done
 
 # Compiled runtime .vl objects
 for mod in "${RUNTIME_VL[@]}"; do
+    flat="stdlib0_${mod//\//_}"
+    OBJECTS+=("$BUILD_DIR/${flat}.o")
+done
+
+# Compiled runtime .vl objects (runtime ABI)
+for mod in "${RUNTIME_VL_ABI[@]}"; do
     flat="stdlib0_${mod//\//_}"
     OBJECTS+=("$BUILD_DIR/${flat}.o")
 done

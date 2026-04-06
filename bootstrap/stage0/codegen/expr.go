@@ -303,14 +303,26 @@ func (e *Emitter) emitUnaryExpr(expr *ast.UnaryExpr) string {
 }
 
 func (e *Emitter) emitCallExpr(expr *ast.CallExpr) string {
+	// Resolve callee name for parameter type lookup
+	var calleeName string
+	if ident, ok := expr.Func.(*ast.Ident); ok {
+		calleeName = ident.Name
+	}
+	paramTypes := e.funcParamTypes[calleeName]
+
 	var args []string
-	for _, a := range expr.Args {
+	for i, a := range expr.Args {
 		val := e.emitExpr(a)
 		aType := e.inferExprType(a)
 		// If the register's actual type differs from inferred, coerce to match.
 		// This handles cases like List.__index returning i64 but inferExprType
 		// reporting ptr (e.g., &list[i] passed to a function expecting ptr).
 		val = e.emitCoerce(val, aType, aType)
+		// Coerce argument to match declared parameter type if known
+		if paramTypes != nil && i < len(paramTypes) && paramTypes[i] != aType {
+			val = e.emitCoerce(val, aType, paramTypes[i])
+			aType = paramTypes[i]
+		}
 		args = append(args, aType+" "+val)
 	}
 	argStr := strings.Join(args, ", ")

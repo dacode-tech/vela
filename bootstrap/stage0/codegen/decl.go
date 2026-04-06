@@ -216,11 +216,26 @@ func (e *Emitter) emitFnDeclAs(d *ast.FnDecl, name string) {
 
 func (e *Emitter) emitFnDecl(d *ast.FnDecl) {
 	e.populateVarTypes(d)
-	retType := velaTypeExprToLLVM(d.RetType)
+	realRetType := velaTypeExprToLLVM(d.RetType)
+	retType := realRetType
+
+	// In runtime ABI mode, pub functions use i64 for params and return.
+	// This allows compiled .vl files to link with velac1 (i64 ABI) code.
+	useRuntimeABI := e.runtimeABI && d.Pub && d.Name != "main"
+	if useRuntimeABI && retType != "void" {
+		retType = "i64"
+	}
+
 	var params []string
+	var realParamTypes []string
 	for _, p := range d.Params {
 		pType := velaTypeExprToLLVM(p.Type)
-		params = append(params, fmt.Sprintf("%s %%%s", pType, p.Name))
+		realParamTypes = append(realParamTypes, pType)
+		abiType := pType
+		if useRuntimeABI {
+			abiType = "i64"
+		}
+		params = append(params, fmt.Sprintf("%s %%%s", abiType, p.Name))
 	}
 	paramStr := strings.Join(params, ", ")
 
@@ -245,12 +260,18 @@ func (e *Emitter) emitFnDecl(d *ast.FnDecl) {
 	e.emit("entry:")
 
 	e.curRetType = retType
-	// Allocate parameter shadow copies
-	for _, p := range d.Params {
-		pType := velaTypeExprToLLVM(p.Type)
+	// Allocate parameter shadow copies, coercing from i64 if in runtime ABI mode
+	for i, p := range d.Params {
+		pType := realParamTypes[i]
 		reg := "%" + p.Name + ".addr"
 		e.emit("  %s = alloca %s", reg, pType)
-		e.emit("  store %s %%%s, ptr %s", pType, p.Name, reg)
+		if useRuntimeABI && pType != "i64" {
+			// Coerce i64 ABI param to declared type before storing
+			coerced := e.emitCoerce("%"+p.Name, "i64", pType)
+			e.emit("  store %s %s, ptr %s", pType, coerced, reg)
+		} else {
+			e.emit("  store %s %%%s, ptr %s", pType, p.Name, reg)
+		}
 		e.scope.vars[p.Name] = localVar{reg: reg, llType: pType, mutable: false}
 	}
 
