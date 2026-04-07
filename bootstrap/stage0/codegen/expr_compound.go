@@ -303,35 +303,8 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 			structType = e.guessStructByField(expr.Field)
 		}
 
-		// Special case: string.ptr — string value IS the data pointer (length-prefix layout)
-		if expr.Field == "ptr" {
-			v, ok := e.scope.lookup(ident.Name)
-			if ok {
-				reg := e.nextReg()
-				e.emit("  %s = load %s, ptr %s", reg, v.llType, v.reg)
-				e.regTypes[reg] = v.llType
-				return reg
-			}
-		}
-		// Special case: string.len — length is at (ptr - 8) in length-prefix layout
-		if expr.Field == "len" {
-			v, ok := e.scope.lookup(ident.Name)
-			if ok {
-				velaStr := e.nextReg()
-				e.emit("  %s = load %s, ptr %s", velaStr, v.llType, v.reg)
-				// If stored as i64, convert to ptr first
-				var ptrReg string
-				if v.llType == "ptr" {
-					ptrReg = velaStr
-				} else {
-					ptrReg = e.nextReg()
-					e.emit("  %s = inttoptr %s %s to ptr", ptrReg, v.llType, velaStr)
-				}
-				return e.emitStringLen(ptrReg)
-			}
-		}
-
-		// Struct field access with GEP
+		// Struct field access with GEP — MUST come before string .len/.ptr special cases
+		// to avoid P-LIVE-013 (struct .len being treated as string LPS length).
 		if structType != "" {
 			if fields, ok := e.structFieldList[structType]; ok {
 				for _, f := range fields {
@@ -362,8 +335,39 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 						}
 					}
 				}
-			} else {
-				// Cross-module struct field access: call @StructName.__field_get_fieldName()
+			}
+		}
+
+		// String .ptr/.len via LPS layout — only when NOT a known struct with this field.
+		// This handles: string variables, unknown types, cross-module strings.
+		if expr.Field == "ptr" {
+			v, ok := e.scope.lookup(ident.Name)
+			if ok {
+				reg := e.nextReg()
+				e.emit("  %s = load %s, ptr %s", reg, v.llType, v.reg)
+				e.regTypes[reg] = v.llType
+				return reg
+			}
+		}
+		if expr.Field == "len" {
+			v, ok := e.scope.lookup(ident.Name)
+			if ok {
+				velaStr := e.nextReg()
+				e.emit("  %s = load %s, ptr %s", velaStr, v.llType, v.reg)
+				var ptrReg string
+				if v.llType == "ptr" {
+					ptrReg = velaStr
+				} else {
+					ptrReg = e.nextReg()
+					e.emit("  %s = inttoptr %s %s to ptr", ptrReg, v.llType, velaStr)
+				}
+				return e.emitStringLen(ptrReg)
+			}
+		}
+
+		// Cross-module struct field access: call @StructName.__field_get_fieldName()
+		if structType != "" {
+			if _, ok := e.structFieldList[structType]; !ok {
 				getterName := structType + ".__field_get_" + expr.Field
 				v, ok := e.scope.lookup(ident.Name)
 				if ok {
@@ -389,8 +393,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 		}
 
 		// Fallback for variables without known struct type (e.g., match payload bindings):
-		// Load the value and call cross-module field getter if appropriate.
-		if structType == "" {
+		{
 			v, ok := e.scope.lookup(ident.Name)
 			if ok {
 				val := e.nextReg()

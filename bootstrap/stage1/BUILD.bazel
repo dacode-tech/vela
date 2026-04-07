@@ -105,7 +105,6 @@ filegroup(
         "stdlib0/runtime/entry.ll",
         "stdlib0/runtime/runtime_shims.ll",
         "stdlib0/runtime/args.ll",
-        "stdlib0/runtime/intrinsics.ll",
         "stdlib0/runtime/panic_shims.ll",
         "stdlib0/runtime/string_ops.ll",
         "stdlib0/runtime/token_ctor_shims.ll",
