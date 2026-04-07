@@ -1,8 +1,11 @@
 ; runtime/args.ll — argc/argv storage and accessors
 ; entry.ll calls __vela_store_args before main() to save command-line args.
 ; os.vl calls __vela_get_argc / __vela_get_argv to retrieve them.
+; Returns length-prefixed string pointers (C-string compatible, length at ptr-8).
 
-; target datalayout removed — LLC infers from host target
+declare i64 @strlen(ptr)
+declare ptr @malloc(i64)
+declare ptr @memcpy(ptr, ptr, i64)
 
 @__vela_argc = internal global i32 0
 @__vela_argv = internal global ptr null
@@ -26,12 +29,20 @@ define ptr @__vela_get_argv() {
     ret ptr %r
 }
 
-; Returns a pointer to the null-terminated C string at argv[index].
-; Used by os.args() because velac0 cannot compile pointer-to-pointer indexing.
+; Returns a length-prefixed string wrapping argv[index].
+; Copies the C-string data into a new allocation with length prefix.
 define ptr @__vela_get_arg_cstr(i32 %index) {
     %argv = load ptr, ptr @__vela_argv
     %idx64 = sext i32 %index to i64
     %slot = getelementptr ptr, ptr %argv, i64 %idx64
     %str = load ptr, ptr %slot
-    ret ptr %str
+    %len = call i64 @strlen(ptr %str)
+    ; Allocate 8 (length) + len + 1 (null)
+    %alloc_size = add i64 %len, 9
+    %buf = call ptr @malloc(i64 %alloc_size)
+    store i64 %len, ptr %buf
+    %data_start = getelementptr i8, ptr %buf, i64 8
+    %copy_len = add i64 %len, 1
+    call ptr @memcpy(ptr %data_start, ptr %str, i64 %copy_len)
+    ret ptr %data_start
 }

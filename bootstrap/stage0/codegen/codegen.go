@@ -386,8 +386,9 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	e.emit(`target triple = "%s"`, triple)
 	e.emitRaw("")
 
-	// VelaString struct type: {ptr, i64} = {data pointer, length}
-	e.emit(`%%VelaString = type { ptr, i64 }`)
+	// VelaString uses length-prefix layout: <{ i64 len, [N x i8] data\00 }>
+	// String values point to the DATA portion (offset +8), so they are C-string compatible.
+	// Length is at (ptr - 8). No struct type needed — LLVM APIs receive valid char* directly.
 	e.emitRaw("")
 
 	// Quick pass: collect bodyless function names for duplicate suppression
@@ -420,17 +421,23 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	if !bodylessFnNames["strcmp"] {
 		e.emit(`declare i32 @strcmp(ptr, ptr) nounwind`)
 	}
+	if !bodylessFnNames["memcpy"] {
+		e.emit(`declare ptr @memcpy(ptr, ptr, i64) nounwind`)
+	}
 	e.emit(`declare ptr @__vela_string_concat(ptr, ptr)`)
 	e.emit(`declare ptr @__vela_i64_to_string(i64)`)
 	e.emit(`declare ptr @__vela_bool_to_string(i1)`)
+	e.emit(`declare ptr @__vela_string_from_ptr_len(ptr, i64)`)
 	e.emit(`declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1) nounwind`)
 	e.emitRaw("")
 
-	// String constants
+	// String constants: length-prefixed layout <{ i64 len, [N x i8] data }>
+	// String value = pointer to data portion (GEP offset 8), C-string compatible
 	var strConsts []stringConst
 	e.collectStrings(file, &strConsts)
 	for _, sc := range strConsts {
-		e.emit(`@%s = private unnamed_addr constant [%d x i8] c"%s\00"`, sc.name, len(sc.value)+1, escapeIR(sc.value))
+		arrayLen := len(sc.value) + 1 // +1 for null terminator
+		e.emit(`@%s = private unnamed_addr constant <{ i64, [%d x i8] }> <{ i64 %d, [%d x i8] c"%s\00" }>`, sc.name, arrayLen, len(sc.value), arrayLen, escapeIR(sc.value))
 	}
 	if len(strConsts) > 0 {
 		e.emitRaw("")
@@ -663,8 +670,10 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	}
 
 	// Emit deferred string constants (registered dynamically during interpolation).
+	// Length-prefixed format: <{ i64 len, [N x i8] data }>
 	for _, sc := range e.deferredStrConsts {
-		e.emit(`@%s = private unnamed_addr constant [%d x i8] c"%s\00"`, sc.name, len(sc.value)+1, escapeIR(sc.value))
+		arrayLen := len(sc.value) + 1
+		e.emit(`@%s = private unnamed_addr constant <{ i64, [%d x i8] }> <{ i64 %d, [%d x i8] c"%s\00" }>`, sc.name, arrayLen, len(sc.value), arrayLen, escapeIR(sc.value))
 	}
 
 	return e.buf.String()

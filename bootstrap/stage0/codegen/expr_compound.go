@@ -138,8 +138,8 @@ func (e *Emitter) emitMatchExpr(expr *ast.MatchExpr) string {
 			e.emit("  br label %%%s", endLabel)
 
 		case *ast.StringLit:
-			// String literal pattern: use strcmp
-			patVal := e.emitExpr(arm.Pattern) // emits @.str.N
+			// String literal pattern: string values ARE C-strings in length-prefix layout
+			patVal := e.emitExpr(arm.Pattern) // emits GEP to data portion
 			cmpResult := e.nextReg()
 			e.emit("  %s = call i32 @strcmp(ptr %s, ptr %s)", cmpResult, subject, patVal)
 			cmpReg := e.nextReg()
@@ -303,7 +303,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 			structType = e.guessStructByField(expr.Field)
 		}
 
-		// Special case: string.ptr = identity (strings are ptrs)
+		// Special case: string.ptr — string value IS the data pointer (length-prefix layout)
 		if expr.Field == "ptr" {
 			v, ok := e.scope.lookup(ident.Name)
 			if ok {
@@ -313,21 +313,21 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 				return reg
 			}
 		}
-		// Special case: string.len / slice.len = call strlen
+		// Special case: string.len — length is at (ptr - 8) in length-prefix layout
 		if expr.Field == "len" {
 			v, ok := e.scope.lookup(ident.Name)
 			if ok {
-				ptrReg := e.nextReg()
-				e.emit("  %s = load %s, ptr %s", ptrReg, v.llType, v.reg)
-				if v.llType != "ptr" {
-					tmp := e.nextReg()
-					e.emit("  %s = inttoptr %s %s to ptr", tmp, v.llType, ptrReg)
-					ptrReg = tmp
+				velaStr := e.nextReg()
+				e.emit("  %s = load %s, ptr %s", velaStr, v.llType, v.reg)
+				// If stored as i64, convert to ptr first
+				var ptrReg string
+				if v.llType == "ptr" {
+					ptrReg = velaStr
+				} else {
+					ptrReg = e.nextReg()
+					e.emit("  %s = inttoptr %s %s to ptr", ptrReg, v.llType, velaStr)
 				}
-				lenReg := e.nextReg()
-				e.emit("  %s = call i64 @strlen(ptr %s)", lenReg, ptrReg)
-				e.regTypes[lenReg] = "i64"
-				return lenReg
+				return e.emitStringLen(ptrReg)
 			}
 		}
 
@@ -402,23 +402,17 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 	}
 
 	// Non-Ident receiver: handle .ptr / .len on expression results
-	// (e.g. parts[i].len, some_call().ptr, etc.)
+	// Length-prefix layout: string value IS the data pointer, length at (ptr - 8)
 	if _, isIdent := expr.X.(*ast.Ident); !isIdent {
 		val := e.emitExpr(expr.X)
 		valType := e.inferExprType(expr.X)
 		if expr.Field == "ptr" {
-			// .ptr on a value that's already a ptr → return as-is
-			if valType == "ptr" {
-				return val
-			}
-			// inttoptr if needed
-			reg := e.nextReg()
-			e.emit("  %s = inttoptr %s %s to ptr", reg, valType, val)
-			e.regTypes[reg] = "ptr"
-			return reg
+			// .ptr on a string — value IS the data pointer, just return it
+			e.regTypes[val] = valType
+			return val
 		}
 		if expr.Field == "len" {
-			// .len → call strlen on ptr
+			// .len on a string — length at (ptr - 8)
 			var ptrReg string
 			if valType == "ptr" {
 				ptrReg = val
@@ -426,10 +420,7 @@ func (e *Emitter) emitFieldExpr(expr *ast.FieldExpr) string {
 				ptrReg = e.nextReg()
 				e.emit("  %s = inttoptr %s %s to ptr", ptrReg, valType, val)
 			}
-			lenReg := e.nextReg()
-			e.emit("  %s = call i64 @strlen(ptr %s)", lenReg, ptrReg)
-			e.regTypes[lenReg] = "i64"
-			return lenReg
+			return e.emitStringLen(ptrReg)
 		}
 		// Struct field access on method/call return value
 		// e.g. self.cur().kind, some_func().field
@@ -603,9 +594,8 @@ func (e *Emitter) emitFallbackExpr(expr *ast.FallbackExpr) string {
 }
 
 func (e *Emitter) emitStructLiteral(expr *ast.StructLiteral) string {
-	// Special case: string{ ptr: X, len: Y } → __vela_string_from_ptr_len(X, Y)
-	// In C-string mode, strings are just ptr; struct literals constructing strings
-	// need to allocate a new null-terminated C string from source pointer + length.
+	// Special case: string{ ptr: X, len: Y } → create length-prefixed string
+	// Allocates 8 (length prefix) + len + 1 (null), copies data, returns ptr to data.
 	if expr.TypeName == "string" {
 		var ptrVal, lenVal string
 		for _, init := range expr.Fields {
@@ -627,19 +617,18 @@ func (e *Emitter) emitStructLiteral(expr *ast.StructLiteral) string {
 		if rt, ok := e.regTypes[ptrVal]; ok {
 			ptrType = rt
 		} else if !strings.HasPrefix(ptrVal, "@") && ptrVal != "null" {
-			ptrType = "i64" // default assumption for computed values
+			ptrType = "i64"
 		}
 		if ptrType != "ptr" {
 			tmp := e.nextReg()
 			e.emit("  %s = inttoptr %s %s to ptr", tmp, ptrType, ptrVal)
 			ptrVal = tmp
 		}
-		e.crossModuleFuncs["__vela_string_from_ptr_len"] = true
-		e.recordExternSig("__vela_string_from_ptr_len", "ptr "+ptrVal+", i64 "+lenVal, "ptr")
-		result := e.nextReg()
-		e.emit("  %s = call ptr @__vela_string_from_ptr_len(ptr %s, i64 %s)", result, ptrVal, lenVal)
-		e.regTypes[result] = "ptr"
-		return result
+		// Call __vela_string_from_ptr_len which creates a length-prefixed string
+		resultReg := e.nextReg()
+		e.emit("  %s = call ptr @__vela_string_from_ptr_len(ptr %s, i64 %s)", resultReg, ptrVal, lenVal)
+		e.regTypes[resultReg] = "ptr"
+		return resultReg
 	}
 
 	// Struct literal: Type { field: value, ... }

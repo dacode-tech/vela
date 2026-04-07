@@ -272,6 +272,83 @@ with_types:
 }
 
 ; ============================================================
+; Length-prefixed string constant creation
+; ============================================================
+
+; Additional LLVM C API declarations for string constant creation
+declare ptr @LLVMConstStringInContext(ptr, ptr, i32, i32)
+declare ptr @LLVMConstInt(ptr, i64, i32)
+declare ptr @LLVMConstStructInContext(ptr, ptr, i32, i32)
+declare ptr @LLVMAddGlobal(ptr, ptr, ptr)
+declare void @LLVMSetInitializer(ptr, ptr)
+declare void @LLVMSetGlobalConstant(ptr, i32)
+declare void @LLVMSetLinkage(ptr, i32)
+declare ptr @LLVMArrayType2(ptr, i64)
+declare ptr @LLVMBuildPtrToInt(ptr, ptr, ptr, ptr)
+declare ptr @LLVMInt8TypeInContext(ptr)
+
+@.vstr_name = private unnamed_addr constant [6 x i8] c".vstr\00"
+@.lps_data_name = private unnamed_addr constant [9 x i8] c"str.data\00"
+@.lps_i64_name = private unnamed_addr constant [8 x i8] c"str.i64\00"
+
+; vela_make_lps_global — Create a length-prefixed string global constant.
+; Layout: <{ i64 len, [len+1 x i8] data\00 }>
+; Returns: i64 (ptrtoint of pointer to data portion, offset +8)
+;
+; Args: ctx (LLVMContextRef), mod (LLVMModuleRef), builder (LLVMBuilderRef),
+;       str (char*), len (i64)
+define i64 @vela_make_lps_global(i64 %ctx_i, i64 %mod_i, i64 %builder_i, i64 %str_i, i64 %len) {
+entry:
+  %ctx = inttoptr i64 %ctx_i to ptr
+  %mod = inttoptr i64 %mod_i to ptr
+  %builder = inttoptr i64 %builder_i to ptr
+  %str = inttoptr i64 %str_i to ptr
+
+  ; Get LLVM types
+  %ty_i64 = call ptr @LLVMInt64TypeInContext(ptr %ctx)
+  %ty_i8 = call ptr @LLVMInt8TypeInContext(ptr %ctx)
+
+  ; Array type: [len+1 x i8] (includes null terminator)
+  %arr_len = add i64 %len, 1
+  %arr_ty = call ptr @LLVMArrayType2(ptr %ty_i8, i64 %arr_len)
+
+  ; Packed struct type: <{ i64, [len+1 x i8] }>
+  %types = alloca ptr, i32 2
+  store ptr %ty_i64, ptr %types
+  %types_1 = getelementptr ptr, ptr %types, i32 1
+  store ptr %arr_ty, ptr %types_1
+  %struct_ty = call ptr @LLVMStructTypeInContext(ptr %ctx, ptr %types, i32 2, i32 1)
+
+  ; Create length constant
+  %len_const = call ptr @LLVMConstInt(ptr %ty_i64, i64 %len, i32 0)
+
+  ; Create string data constant (null-terminated)
+  %len32 = trunc i64 %len to i32
+  %str_const = call ptr @LLVMConstStringInContext(ptr %ctx, ptr %str, i32 %len32, i32 0)
+
+  ; Create packed struct constant: <{ i64 len, [len+1 x i8] data\00 }>
+  %vals = alloca ptr, i32 2
+  store ptr %len_const, ptr %vals
+  %vals_1 = getelementptr ptr, ptr %vals, i32 1
+  store ptr %str_const, ptr %vals_1
+  %struct_const = call ptr @LLVMConstStructInContext(ptr %ctx, ptr %vals, i32 2, i32 1)
+
+  ; Add as global constant with private linkage (avoid duplicate symbols across modules)
+  %global = call ptr @LLVMAddGlobal(ptr %mod, ptr %struct_ty, ptr @.vstr_name)
+  call void @LLVMSetInitializer(ptr %global, ptr %struct_const)
+  call void @LLVMSetGlobalConstant(ptr %global, i32 1)
+  call void @LLVMSetLinkage(ptr %global, i32 8)  ; 8 = LLVMPrivateLinkage
+
+  ; GEP to data portion (field index 1 = past the i64 length)
+  %data_gep = call ptr @LLVMBuildStructGEP2(ptr %builder, ptr %struct_ty, ptr %global, i32 1, ptr @.lps_data_name)
+
+  ; Convert to i64 for the Vela i64 ABI
+  %result = call ptr @LLVMBuildPtrToInt(ptr %builder, ptr %data_gep, ptr %ty_i64, ptr @.lps_i64_name)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}
+
+; ============================================================
 ; String utilities
 ; ============================================================
 
@@ -280,7 +357,8 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 
 ; vela_str_concat3 — Concatenate three strings: a + b + c
 ; Used for method name mangling: type_name + "." + method_name
-; Returns: heap-allocated concatenated string
+; Returns: heap-allocated length-prefixed string (pointer to data portion)
+; Layout: [i64 len][data...]['\0']
 define ptr @vela_str_concat3(ptr %a, ptr %b, ptr %c) {
 entry:
   %la = call i64 @strlen(ptr %a)
@@ -288,12 +366,17 @@ entry:
   %lc = call i64 @strlen(ptr %c)
   %lab = add i64 %la, %lb
   %labc = add i64 %lab, %lc
-  %total = add i64 %labc, 1
-  %buf = call ptr @malloc(i64 %total)
+  ; Allocate: 8 (length prefix) + total_len + 1 (null terminator)
+  %alloc_size = add i64 %labc, 9
+  %raw = call ptr @malloc(i64 %alloc_size)
+  ; Store length at offset 0
+  store i64 %labc, ptr %raw
+  ; Data starts at offset 8
+  %data = getelementptr i8, ptr %raw, i64 8
   ; copy a
-  call void @llvm.memcpy.p0.p0.i64(ptr %buf, ptr %a, i64 %la, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %data, ptr %a, i64 %la, i1 false)
   ; copy b
-  %p1 = getelementptr i8, ptr %buf, i64 %la
+  %p1 = getelementptr i8, ptr %data, i64 %la
   call void @llvm.memcpy.p0.p0.i64(ptr %p1, ptr %b, i64 %lb, i1 false)
   ; copy c
   %p2 = getelementptr i8, ptr %p1, i64 %lb
@@ -301,7 +384,8 @@ entry:
   ; null-terminate
   %p3 = getelementptr i8, ptr %p2, i64 %lc
   store i8 0, ptr %p3
-  ret ptr %buf
+  ; Return pointer to data portion (not the allocation start)
+  ret ptr %data
 }
 
 declare i64 @strlen(ptr)

@@ -35,6 +35,7 @@ fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
 fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
 fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
+fn vela_make_lps_global(ctx: u64, module: u64, builder: u64, s: string, len: u64) u64
 
 // -- Forward declarations for codegen helpers --
 
@@ -266,13 +267,15 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     const fail_str = vela_build_call(ctx.builder, i64_to_str_ty, i64_to_str_fn, fc_args, "fs")
 
     // Build summary string: "passed: N, failed: N"
-    const summary_prefix = LLVMBuildGlobalStringPtr(ctx.builder, "passed: ", "sp")
+    // Use vela_make_lps_global (length-prefixed) because __vela_string_concat
+    // reads (ptr - 8) for length — plain C-strings would crash.
+    const summary_prefix = vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, "passed: ", 8)
     var c1_args = List<u64>.new()
     c1_args.push(summary_prefix)
     c1_args.push(pass_str)
     const s1 = vela_build_call(ctx.builder, concat_ty, concat_fn, c1_args, "s1")
 
-    const mid = LLVMBuildGlobalStringPtr(ctx.builder, ", failed: ", "mid")
+    const mid = vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, ", failed: ", 10)
     var c2_args = List<u64>.new()
     c2_args.push(s1)
     c2_args.push(mid)

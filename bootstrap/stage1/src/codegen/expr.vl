@@ -338,11 +338,12 @@ impl Emitter {
         const id = self.next_string_id()
         const escaped = __vela_raw_cstr(escape_ir(value))
         const byte_len = value.len() + 1
-        self.add_string_const("@.str.{id} = private unnamed_addr constant [{byte_len} x i8] c\"{escaped}\\00\"")
-        const ptr_reg = self.next_reg()
-        self.emit("  %r{ptr_reg} = getelementptr [{byte_len} x i8], [{byte_len} x i8]* @.str.{id}, i64 0, i64 0")
+        const str_len = value.len()
+        // Length-prefixed constant: <{ i64 len, [N x i8] data }>
+        self.add_string_const("@.vstr.{id} = private unnamed_addr constant <\{ i64, [{byte_len} x i8] \}> <\{ i64 {str_len}, [{byte_len} x i8] c\"{escaped}\\00\" \}>")
+        // String value = pointer to data portion (offset 8 from struct start)
         const int_reg = self.next_reg()
-        self.emit("  %r{int_reg} = ptrtoint ptr %r{ptr_reg} to i64")
+        self.emit("  %r{int_reg} = ptrtoint ptr getelementptr (i8, ptr @.vstr.{id}, i64 8) to i64")
         return "%r{int_reg}"
     }
 

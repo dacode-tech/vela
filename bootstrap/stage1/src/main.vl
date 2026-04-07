@@ -42,42 +42,40 @@ fn main() void {
     var file_index = 0
     var i = 1
     while i < argc {
-        const arg_cstr = __vela_get_arg_cstr(i)
-        const arg_len = __libc_strlen(arg_cstr)
-        const arg = string{ ptr: arg_cstr, len: arg_len }
+        const arg = __vela_get_arg_cstr(i)
+        const arg_len = arg.len()
         // Check for --typed-abi flag (byte-level comparison for reliability)
+        // In length-prefix model, arg IS a C-string data pointer
         if arg_len == 11 and
-           *(arg_cstr + 0) == 45 and  // '-'
-           *(arg_cstr + 1) == 45 and  // '-'
-           *(arg_cstr + 2) == 116 and // 't'
-           *(arg_cstr + 3) == 121 and // 'y'
-           *(arg_cstr + 4) == 112 and // 'p'
-           *(arg_cstr + 5) == 101 and // 'e'
-           *(arg_cstr + 6) == 100 and // 'd'
-           *(arg_cstr + 7) == 45 and  // '-'
-           *(arg_cstr + 8) == 97 and  // 'a'
-           *(arg_cstr + 9) == 98 and  // 'b'
-           *(arg_cstr + 10) == 105 {   // 'i'
+           *(arg + 0) == 45 and  // '-'
+           *(arg + 1) == 45 and  // '-'
+           *(arg + 2) == 116 and // 't'
+           *(arg + 3) == 121 and // 'y'
+           *(arg + 4) == 112 and // 'p'
+           *(arg + 5) == 101 and // 'e'
+           *(arg + 6) == 100 and // 'd'
+           *(arg + 7) == 45 and  // '-'
+           *(arg + 8) == 97 and  // 'a'
+           *(arg + 9) == 98 and  // 'b'
+           *(arg + 10) == 105 {   // 'i'
             typed_abi = true
         } else if arg_len == 12 and
-           *(arg_cstr + 0) == 45 and  // '-'
-           *(arg_cstr + 1) == 45 and  // '-'
-           *(arg_cstr + 2) == 102 and // 'f'
-           *(arg_cstr + 3) == 117 and // 'u'
-           *(arg_cstr + 4) == 110 and // 'n'
-           *(arg_cstr + 5) == 99 and  // 'c'
-           *(arg_cstr + 6) == 45 and  // '-'
-           *(arg_cstr + 7) == 116 and // 't'
-           *(arg_cstr + 8) == 121 and // 'y'
-           *(arg_cstr + 9) == 112 and // 'p'
-           *(arg_cstr + 10) == 101 and // 'e'
-           *(arg_cstr + 11) == 115 {   // 's'
+           *(arg + 0) == 45 and  // '-'
+           *(arg + 1) == 45 and  // '-'
+           *(arg + 2) == 102 and // 'f'
+           *(arg + 3) == 117 and // 'u'
+           *(arg + 4) == 110 and // 'n'
+           *(arg + 5) == 99 and  // 'c'
+           *(arg + 6) == 45 and  // '-'
+           *(arg + 7) == 116 and // 't'
+           *(arg + 8) == 121 and // 'y'
+           *(arg + 9) == 112 and // 'p'
+           *(arg + 10) == 101 and // 'e'
+           *(arg + 11) == 115 {   // 's'
             // Next argument is the file path
             i = i + 1
             if i < argc {
-                const ft_cstr = __vela_get_arg_cstr(i)
-                const ft_len = __libc_strlen(ft_cstr)
-                func_types_path = string{ ptr: ft_cstr, len: ft_len }
+                func_types_path = __vela_get_arg_cstr(i)
             }
         } else {
             file_index = i
@@ -91,12 +89,10 @@ fn main() void {
     }
 
     // Get input filename
-    const path_cstr = __vela_get_arg_cstr(i32(file_index))
-    const path_len = __libc_strlen(path_cstr)
-    const path = string{ ptr: path_cstr, len: path_len }
+    const path = __vela_get_arg_cstr(i32(file_index))
 
-    // Open the file
-    const fd = __libc_open(path_cstr, 0, 0)
+    // Open the file — path is already a C-string in length-prefix model
+    const fd = __libc_open(path, 0, 0)
     if fd < 0 {
         eprintln("velac1: error: could not open file")
         __libc_exit(1)
@@ -165,8 +161,7 @@ fn main() void {
 
     // Load cross-module function types if manifest provided
     if func_types_path.len() > 0 {
-        const ft_cstr = __vela_raw_cstr(func_types_path)
-        const ft_fd = __libc_open(ft_cstr, 0, 0)
+        const ft_fd = __libc_open(func_types_path, 0, 0)
         if ft_fd >= 0 {
             const ft_size = __libc_lseek(ft_fd, 0, 2)
             __libc_lseek(ft_fd, 0, 0)

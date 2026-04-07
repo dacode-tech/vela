@@ -90,11 +90,12 @@ func (e *Emitter) collectStringsInExpr(expr ast.Expr, out *[]stringConst) {
 	case *ast.StringLit:
 		val := expr.Value
 		// Skip interpolated strings — they'll be handled dynamically during emission
-		if containsInterpolation(val) {
+		// Raw strings are never interpolated
+		if !expr.Raw && containsInterpolation(val) {
 			return
 		}
 		if _, exists := e.stringMap[val]; !exists {
-			name := fmt.Sprintf(".str.%d", e.stringID)
+			name := fmt.Sprintf(".vstr.%d", e.stringID)
 			e.stringID++
 			e.stringMap[val] = name
 			*out = append(*out, stringConst{name: name, value: val})

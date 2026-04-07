@@ -1222,6 +1222,10 @@ pub struct Emitter {
         self.emit("; ModuleID = 'vela_stage1'")
         self.emit("target triple = \"{self.target_triple}\"")
         self.emit_blank()
+        // Length-prefix string model: no struct type needed.
+        // String values are C-string-compatible data pointers.
+        // Length at (ptr - 8).
+        self.emit_blank()
 
         // External declarations
         self.emit("declare i32 @printf(i8* nocapture readonly, ...) nounwind")

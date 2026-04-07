@@ -302,16 +302,61 @@ func splitInterpolation(s string) []interpolationPart {
 	return parts
 }
 
-// makeStringConstant registers a string literal and returns its LLVM global reference.
+// makeStringConstant registers a string literal and emits a GEP instruction
+// to get the data pointer from the length-prefixed constant.
+// Layout: @.vstr.N = <{ i64 len, [K x i8] data\00 }>
+// Returns a register pointing to the data portion (C-string compatible).
 func (e *Emitter) makeStringConstant(s string) string {
-	if name, ok := e.stringMap[s]; ok {
-		return "@" + name
+	if _, ok := e.stringMap[s]; !ok {
+		name := fmt.Sprintf(".vstr.%d", e.stringID)
+		e.stringID++
+		e.stringMap[s] = name
+		e.deferredStrConsts = append(e.deferredStrConsts, stringConst{name: name, value: s})
 	}
-	name := fmt.Sprintf(".str.%d", e.stringID)
-	e.stringID++
-	e.stringMap[s] = name
-	e.deferredStrConsts = append(e.deferredStrConsts, stringConst{name: name, value: s})
-	return "@" + name
+	return e.emitStringRef(e.stringMap[s])
+}
+
+// emitStringRef emits a GEP instruction to get the data pointer from a
+// length-prefixed string constant. Returns a register of type ptr.
+func (e *Emitter) emitStringRef(constName string) string {
+	reg := e.nextReg()
+	e.emit("  %s = getelementptr i8, ptr @%s, i64 8", reg, constName)
+	e.regTypes[reg] = "ptr"
+	return reg
+}
+
+// emitStringLen reads the length from a length-prefixed string pointer.
+// String layout: length is at (ptr - 8).
+func (e *Emitter) emitStringLen(strPtr string) string {
+	gepReg := e.nextReg()
+	e.emit("  %s = getelementptr i64, ptr %s, i64 -1", gepReg, strPtr)
+	lenReg := e.nextReg()
+	e.emit("  %s = load i64, ptr %s", lenReg, gepReg)
+	e.regTypes[lenReg] = "i64"
+	return lenReg
+}
+
+// emitWrapCString wraps a raw C-string (from LLVM APIs, __vela_i64_to_string etc.)
+// into a length-prefixed Vela string. Calls strlen, then allocates {i64 len, [N+1 x i8] data}.
+func (e *Emitter) emitWrapCString(cstrPtr string) string {
+	lenReg := e.nextReg()
+	e.emit("  %s = call i64 @strlen(ptr %s)", lenReg, cstrPtr)
+	// Allocate 8 (length) + len + 1 (null terminator)
+	allocSize := e.nextReg()
+	e.emit("  %s = add i64 %s, 9", allocSize, lenReg)
+	allocReg := e.nextReg()
+	e.emit("  %s = call ptr @malloc(i64 %s)", allocReg, allocSize)
+	// Store length at start of allocation
+	e.emit("  store i64 %s, ptr %s", lenReg, allocReg)
+	// Data starts at offset 8
+	dataReg := e.nextReg()
+	e.emit("  %s = getelementptr i8, ptr %s, i64 8", dataReg, allocReg)
+	// Copy data including null terminator
+	copyLen := e.nextReg()
+	e.emit("  %s = add i64 %s, 1", copyLen, lenReg)
+	e.emit("  call ptr @memcpy(ptr %s, ptr %s, i64 %s)", dataReg, cstrPtr, copyLen)
+	e.regTypes[dataReg] = "ptr"
+	return dataReg
 }
 
 // emitInterpolatedString handles a string with {expr} interpolation.
@@ -390,7 +435,8 @@ func (e *Emitter) evaluateInterpolationExpr(exprStr string) string {
 	return e.valueToString(val, valType)
 }
 
-// valueToString converts a value to a string pointer if it isn't one already.
+// valueToString converts a value to a VelaString pointer if it isn't one already.
+// Runtime functions (__vela_i64_to_string, __vela_bool_to_string) return VelaString directly.
 func (e *Emitter) valueToString(val string, valType string) string {
 	if valType == "ptr" {
 		return val

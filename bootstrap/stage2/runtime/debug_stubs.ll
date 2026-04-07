@@ -130,6 +130,47 @@ define i32 @LLVMCountParamTypes(ptr %fn) {
     ret i32 0
 }
 
+; Stubs for vela_make_lps_global (length-prefixed string creation)
+define ptr @LLVMConstStringInContext(ptr %c, ptr %s, i32 %len, i32 %nt) {
+    ret ptr null
+}
+
+define ptr @LLVMConstInt(ptr %ty, i64 %val, i32 %se) {
+    ret ptr null
+}
+
+define ptr @LLVMConstStructInContext(ptr %c, ptr %v, i32 %n, i32 %p) {
+    ret ptr null
+}
+
+define ptr @LLVMAddGlobal(ptr %m, ptr %ty, ptr %name) {
+    ret ptr null
+}
+
+define void @LLVMSetInitializer(ptr %g, ptr %v) {
+    ret void
+}
+
+define void @LLVMSetGlobalConstant(ptr %g, i32 %c) {
+    ret void
+}
+
+define void @LLVMSetLinkage(ptr %g, i32 %l) {
+    ret void
+}
+
+define ptr @LLVMArrayType2(ptr %ty, i64 %n) {
+    ret ptr null
+}
+
+define ptr @LLVMBuildPtrToInt(ptr %b, ptr %v, ptr %ty, ptr %name) {
+    ret ptr null
+}
+
+define ptr @LLVMInt8TypeInContext(ptr %c) {
+    ret ptr null
+}
+
 ; ============================================================
 ; Stubs for target_helper.ll (LLVM Target API)
 ; ============================================================

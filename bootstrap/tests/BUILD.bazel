@@ -1296,7 +1296,7 @@ vela_ir_test(
     compiler = "//bootstrap/stage2:velac2",
     compiler_flags = ["--typed-abi"],
     expect_patterns = [
-        "@.str",
+        "@.vstr",
         "define internal ptr @get_greeting()",
         "define internal i1 @is_empty(ptr",
         "alloca ptr",

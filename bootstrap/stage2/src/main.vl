@@ -90,9 +90,7 @@ struct CliOptions {
 }
 
 fn make_arg_string(i: i32) string {
-    const cstr = __vela_get_arg_cstr(i)
-    const len = __libc_strlen(cstr)
-    return string{ ptr: cstr, len: len }
+    return __vela_get_arg_cstr(i)
 }
 
 fn parse_cli(argc: i32) CliOptions {

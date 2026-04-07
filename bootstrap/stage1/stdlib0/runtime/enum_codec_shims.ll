@@ -511,8 +511,9 @@ entry:
 
 define i64 @__str_first_byte(i64 %s) {
 entry:
-  %ptr = inttoptr i64 %s to ptr
-  %byte = load i8, ptr %ptr
+  ; In length-prefix model, string value IS the data pointer
+  %data = inttoptr i64 %s to ptr
+  %byte = load i8, ptr %data
   %ext = zext i8 %byte to i64
   ret i64 %ext
 }

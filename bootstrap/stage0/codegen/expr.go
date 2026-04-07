@@ -38,12 +38,13 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		return "0"
 
 	case *ast.StringLit:
-		// Check for string interpolation
-		if containsInterpolation(expr.Value) {
+		// Check for string interpolation (skip for raw strings)
+		if !expr.Raw && containsInterpolation(expr.Value) {
 			return e.emitInterpolatedString(expr.Value)
 		}
 		if name, ok := e.stringMap[expr.Value]; ok {
-			return fmt.Sprintf("@%s", name)
+			// Emit GEP to data portion of length-prefixed constant
+			return e.emitStringRef(name)
 		}
 		// Dynamic string constant (not pre-collected)
 		return e.makeStringConstant(expr.Value)
@@ -177,7 +178,7 @@ func (e *Emitter) emitBinaryExpr(expr *ast.BinaryExpr) string {
 	leftType := e.inferExprType(expr.Left)
 	rightType := e.inferExprType(expr.Right)
 
-	// String concatenation: ptr + ptr
+	// String concatenation: both args are length-prefixed C-string pointers
 	if expr.Op == token.Plus && leftType == "ptr" && rightType == "ptr" {
 		reg := e.nextReg()
 		e.emit("  %s = call ptr @__vela_string_concat(ptr %s, ptr %s)", reg, left, right)
@@ -185,7 +186,7 @@ func (e *Emitter) emitBinaryExpr(expr *ast.BinaryExpr) string {
 		return reg
 	}
 
-	// String equality: use str_eq for content-based comparison
+	// String equality: both args are length-prefixed C-string pointers
 	if (expr.Op == token.Eq || expr.Op == token.NotEq) && leftType == "ptr" && rightType == "ptr" {
 		callReg := e.nextReg()
 		e.emit("  %s = call i64 @str_eq(ptr %s, ptr %s)", callReg, left, right)
