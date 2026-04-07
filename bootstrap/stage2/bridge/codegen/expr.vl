@@ -161,12 +161,7 @@ fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
 
 fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
     const len = strlen(s)
-    const str_const = LLVMConstStringInContext(ctx.llvm_ctx, s, len, 0)
-    const arr_ty = LLVMArrayType2(ctx.ty_i8, len + 1)
-    const global = LLVMAddGlobal(ctx.module, arr_ty, ".str")
-    LLVMSetInitializer(global, str_const)
-    LLVMSetGlobalConstant(global, 1)
-    return LLVMBuildPtrToInt(ctx.builder, global, ctx.ty_i64, "str.i64")
+    return vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, s, len)
 }
 
 fn string_has_interpolation(s: string) bool {
@@ -1080,7 +1075,7 @@ fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
     const obj = codegen_expr(ctx, &e.x)
     // Try to find a struct type with this field by scanning the struct registry
     const field_name = e.field
-    var si = ctx.struct_field_names.len()
+    var si = List.len(ctx.struct_field_names)
     for si > 0 {
         si = si - 1
         if str_eq(ctx.struct_field_names[si], field_name) {

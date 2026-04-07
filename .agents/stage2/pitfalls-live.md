@@ -170,14 +170,18 @@ Entry format:
 - **Root cause**: for-in codegen was a stub that returned 0 (no iteration). Now properly evaluates collection, gets length, loops with indexing.
 - **Source**: struggle (6+ debug cycles)
 
-### P-LIVE-013: Struct field reads lose type info; `.len()` calls strlen — **RESOLVED (W1.5)**
+### P-LIVE-013: Struct field reads lose type info; `.len()` calls strlen — **PARTIALLY RESOLVED (W1.5 + LPS fix)**
 - **Scope**: velac1-compiled code only
 - **Discovered**: m10-self-compile, 2026-03-11
 - **Symptom**: `list.len()` returns garbage when `list` was read from a struct field.
 - **Root cause**: Field access result had no type tracking. `detect_expr_type` and chained call handler didn't look up struct field types from registry.
-- **Fix**: W1.5 — `infer_field_expr_type()` recursively resolves field types. `detect_expr_type` and chained call handler use it before heuristic fallbacks. `expr_is_string` early-returns for known non-string types.
+- **Partial fix (W1.5)**: `infer_field_expr_type()` recursively resolves field types. `detect_expr_type` and chained call handler use it before heuristic fallbacks. `expr_is_string` early-returns for known non-string types. Works for some patterns but **not all** — see LPS regression below.
+- **LPS regression (2026-04-07)**: After switching from C-strings to length-prefix strings (LPS), the W1.5 fix proved insufficient for bridge/ code. With C-strings, `len()` called `strlen()` on List pointers → returned small garbage (4–8) → loops usually found elements. With LPS, `len()` reads `*(i64*)(ptr-8)` → gets heap metadata (32–48 on Linux glibc) → massive out-of-bounds access → SIGSEGV in `strcmp(0x1, ...)`. macOS worked by luck (different malloc metadata layout).
+- **LPS workaround (2026-04-07)**: Changed all `.len()` → `List.len(x)` in bridge/codegen/codegen.vl (10 sites), bridge/codegen/expr.vl (1 site), bridge/main.vl (1 site). This is a **call-site workaround**, not a root cause fix.
+- **Remaining risk**: Any NEW `.len()` call on a List field in bridge/ code will silently call string `len()` and crash on Linux. See P-LIVE-045 for the `guess_receiver_type` ambiguity in src/ code.
+- **True fix**: Requires velac2 self-hosting with proper type resolution, or fixing velac1's `infer_field_expr_type` to cover all patterns.
 - **Test**: t406_struct_field_type (8 assertions incl. chained c.items.len(), c.name.len())
-- **Source**: struggle (10+ debug cycles)
+- **Source**: struggle (10+ debug cycles original, 5+ debug cycles LPS regression)
 
 ### P-LIVE-014: Cannot construct C arrays for LLVM API calls
 - **Scope**: velac1-compiled code only
@@ -491,7 +495,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 **Seed struct/function ABI unchanged** — B.5c only fixed enum ABI:
 | # | Issue | Status |
 |---|-------|--------|
-| P-LIVE-013 | Struct field type loss | ✅ **RESOLVED** — W1.5 (infer_field_expr_type) |
+| P-LIVE-013 | Struct field type loss | ⚠️ **PARTIAL** — W1.5 covers some patterns; bridge `.len()` manually fixed for LPS; root cause unfixed |
 | P-LIVE-015 | string[i] → List.__index | ✅ **RESOLVED** — W1.4 (commit c265a2f) |
 | P-LIVE-016 | 5+ arg drops | ✅ **RESOLVED** — W3.1 (all APIs ≤4 args + typed ABI, t410/t411) |
 | P-LIVE-021 | List.len wrong ptr | ✅ **RESOLVED** — W1.8 (eef9799, t409) |
@@ -504,6 +508,7 @@ replaces shift/or for enums. Seed now uses `abi_set_typed(1)`.
 | P-LIVE-038 | slice.len() → List.len | ✅ **RESOLVED** — W1.3 (commit 501ecc8) |
 | P-LIVE-039 | Large struct field add | ✅ **RESOLVED** — typed ABI codegen correct (t414) |
 | P-LIVE-040 | --hir --mir crash | ✅ **RESOLVED** (T.5 final, 2026-03-28). See below. |
+| P-LIVE-045 | guess_receiver_type ambiguity | ⚠️ **OPEN** — `len`→List, `slice`→string; wrong for opposite types |
 
 **Compiler bugs** (not ABI-related, independently fixed):
 | # | Issue | Notes |
@@ -612,3 +617,20 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Root cause**: In `codegen_field()` general fallback path (expr.vl:1676-1695), the i64 value from `codegen_expr()` is passed directly to a typed-ABI getter expecting `ptr` — no `LLVMBuildIntToPtr` conversion. The direct-identifier path (expr.vl:1650-1658) correctly does inttoptr, but the fallback for non-identifier expressions does not.
 - **Resolution**: The match null guard fix (expr.vl:2013-2042) prevents the downstream crash that manifested as P-LIVE-044 symptoms. The underlying inttoptr gap may still exist but doesn't trigger crashes with the null guard in place.
 - **Source**: T.8 investigation (2026-03-19). Resolved 2026-03-28 T.5 final retest.
+
+## P-LIVE-045: `guess_receiver_type` len/slice ambiguity (string vs List)
+
+- **Severity**: MEDIUM — latent correctness bug, no crash yet
+- **Scope**: src/ code compiled by velac2_seed (bridge codegen)
+- **Discovered**: 2026-04-07, during P-LIVE-013 LPS regression analysis
+- **Symptom**: None observed yet. The bug is that `guess_receiver_type("len", 0)` returns `"List"` (line 918 of expr.vl), so ALL `.len()` calls — including on strings — get resolved to `List.len()` instead of bare `len()`.
+- **Root cause**: velac2_seed's bridge codegen cannot determine the receiver type for chained method calls (e.g., `obj.field.len()`). It uses a heuristic table (`guess_receiver_type`) that maps method names to likely types. For `len` and `slice`, both List and string are valid receivers, but only one can win.
+- **Current heuristic**: `len` → `List`, `slice` → `string`. This means:
+  - `list.len()` → `List.len(list)` ✅ correct
+  - `str.len()` → `List.len(str)` ❌ wrong (should be bare `len(str)`)
+  - `str.slice(a,b)` → `slice(str,a,b)` ✅ correct
+  - `list.slice(a,b)` → `slice(list,a,b)` ❌ wrong (should be `List.slice(list,a,b)`)
+- **Why no crash yet**: In practice, string `.len()` in src/ code is called on local variables (not struct fields), so it goes through the direct `Ident` path in codegen_call, not the chained `Field.Field` path that hits `guess_receiver_type`. Also, `List.len()` and string `len()` both return an integer, so even if the wrong one is called, it may return a plausible value (List.len reads field at offset 8; string len reads ptr-8 for LPS).
+- **Workaround**: Use explicit `List.len(x)` for Lists and bare `len(s)` for strings when writing src/ code that goes through velac2_seed codegen.
+- **True fix**: velac2 self-hosted with proper type resolution, or add type-tracking to velac2_seed's bridge codegen (sym_type propagation through chained expressions).
+- **Source**: P-LIVE-013 LPS regression analysis (2026-04-07).

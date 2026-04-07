@@ -44,9 +44,8 @@ fn main() void {
     }
 
     // Read input filename from argv[1]
-    const path_cstr = __vela_get_arg_cstr(1)
-    const path_len = __libc_strlen(path_cstr)
-    const path = string{ ptr: path_cstr, len: path_len }
+    // In length-prefix model, path IS a C-string — no extraction needed
+    const path = __vela_get_arg_cstr(1)
 
     // Check for subcommands before treating as filename
     if str_eq(path, "lsp") == 1 {
@@ -55,7 +54,7 @@ fn main() void {
     }
 
     // Open file
-    const fd = __libc_open(path_cstr, 0, 0)
+    const fd = __libc_open(path, 0, 0)
     if fd < 0 {
         eprintln("velac2: error: could not open file: {path}")
         __libc_exit(1)
@@ -103,7 +102,7 @@ fn main() void {
         __libc_exit(1)
     }
 
-    if decls.len() == 0 {
+    if List.len(decls) == 0 {
         eprintln("velac2: warning: no declarations found")
     }
 
