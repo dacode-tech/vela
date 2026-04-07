@@ -95,6 +95,20 @@ vela_compile(
     compiler_flags = ["--runtime-abi"],
 )
 
+vela_compile(
+    name = "rt_panic_ll",
+    src = "stdlib0/runtime/panic.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+    compiler_flags = ["--runtime-abi"],
+)
+
+vela_compile(
+    name = "rt_io_ll",
+    src = "stdlib0/io/io.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+    compiler_flags = ["--runtime-abi"],
+)
+
 # ============================================================
 # Runtime .ll files (hand-written LLVM IR — no compilation)
 # ============================================================
@@ -105,7 +119,6 @@ filegroup(
         "stdlib0/runtime/entry.ll",
         "stdlib0/runtime/runtime_shims.ll",
         "stdlib0/runtime/args.ll",
-        "stdlib0/runtime/panic_shims.ll",
         "stdlib0/runtime/string_ops.ll",
         "stdlib0/runtime/token_ctor_shims.ll",
         "stdlib0/runtime/enum_codec_shims.ll",
@@ -113,12 +126,14 @@ filegroup(
         "stdlib0/string/string_shims.ll",
         "stdlib0/collections/list.ll",
         "stdlib0/collections/map.ll",
-        "stdlib0/io/io.ll",
+        "stdlib0/io/io_helpers.ll",
         # Compiled from .vl by velac0 (formerly hand-written .ll):
         ":rt_option_result_ll",
         ":rt_hash_shims_ll",
         ":rt_alloc_ll",
         ":rt_libc_ll",
+        ":rt_panic_ll",
+        ":rt_io_ll",
     ] + select({
         "@platforms//os:linux": ["stdlib0/runtime/platform_linux.ll"],
         "//conditions:default": ["stdlib0/runtime/platform.ll"],
@@ -187,7 +202,6 @@ _RUNTIME_LL_MODULES = [
     "runtime/runtime_shims",
     "runtime/args",
     "runtime/intrinsics",
-    "runtime/panic_shims",
     "runtime/string_ops",
     "runtime/token_ctor_shims",
     "runtime/enum_codec_shims",
@@ -195,7 +209,7 @@ _RUNTIME_LL_MODULES = [
     "string/string_shims",
     "collections/list",
     "collections/map",
-    "io/io",
+    "io/io_helpers",
 ]
 
 [llc_object(
@@ -229,6 +243,18 @@ llc_object(
     extra_flags = ["-relocation-model=pic"],
 )
 
+llc_object(
+    name = "rt_runtime_panic",
+    src = ":rt_panic_ll",
+    extra_flags = ["-relocation-model=pic"],
+)
+
+llc_object(
+    name = "rt_io_io",
+    src = ":rt_io_ll",
+    extra_flags = ["-relocation-model=pic"],
+)
+
 # Platform-specific runtime .o (mmap flags differ between macOS and Linux)
 llc_object(
     name = "rt_runtime_platform",
@@ -248,6 +274,8 @@ filegroup(
         ":rt_hash_hash_shims",
         ":rt_mem_alloc",
         ":rt_runtime_libc",
+        ":rt_runtime_panic",
+        ":rt_io_io",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

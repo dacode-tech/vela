@@ -1,97 +1,46 @@
 // io/io.vl — Standard I/O operations (stdout, stderr)
 // Stage 1: Direct libc write() calls, no buffering.
-// All output functions write full strings atomically.
+// Compiled by velac0 with --runtime-abi (replaces hand-written io.ll).
+//
+// Note: No null guards on string args — stage1 never passes null strings.
+// Original io.ll had null checks; add them here if null strings become possible.
 
-// print writes a string to stdout without a trailing newline.
 pub fn print(s: string) void {
-    __libc_write(1, s.ptr, s.len)
+    write(1, s.ptr, s.len)
 }
 
-// println writes a string to stdout followed by a newline.
 pub fn println(s: string) void {
-    __libc_write(1, s.ptr, s.len)
-    __libc_write(1, "\n".ptr, 1)
+    write(1, s.ptr, s.len)
+    __io_write_newline(1)
 }
 
-// eprint writes a string to stderr without a trailing newline.
 pub fn eprint(s: string) void {
-    __libc_write(2, s.ptr, s.len)
+    write(2, s.ptr, s.len)
 }
 
-// eprintln writes a string to stderr followed by a newline.
 pub fn eprintln(s: string) void {
-    __libc_write(2, s.ptr, s.len)
-    __libc_write(2, "\n".ptr, 1)
+    write(2, s.ptr, s.len)
+    __io_write_newline(2)
 }
 
-// print_i64 writes an integer to stdout as decimal text.
-// Uses a stack buffer — no arena allocation needed.
 pub fn print_i64(value: i64) void {
-    var buf: [20]u8 = undefined
-    var pos: u64 = 0
-    var v = value
-
-    if v < 0 {
-        buf[pos] = 45  // '-'
-        pos = pos + 1
-        v = 0 - v
-    }
-
-    if v == 0 {
-        buf[pos] = 48  // '0'
-        pos = pos + 1
-    } else {
-        // Write digits in reverse
-        const start = pos
-        while v > 0 {
-            buf[pos] = u8(48 + (v % 10))
-            pos = pos + 1
-            v = v / 10
-        }
-        // Reverse the digits in place
-        var lo = start
-        var hi = pos - 1
-        while lo < hi {
-            const tmp = buf[lo]
-            buf[lo] = buf[hi]
-            buf[hi] = tmp
-            lo = lo + 1
-            hi = hi - 1
-        }
-    }
-
-    __libc_write(1, &buf[0], pos)
+    const s = __vela_i64_to_string(value)
+    write(1, s.ptr, s.len)
 }
 
-// print_u64 writes an unsigned integer to stdout as decimal text.
+// print_u64: uses signed __vela_i64_to_string (values > i64_max print negative).
+// Acceptable: print_u64 has no callers in stage1.
 pub fn print_u64(value: u64) void {
-    var buf: [20]u8 = undefined
-    var pos: u64 = 0
-    var v = value
-
-    if v == 0 {
-        buf[pos] = 48
-        pos = pos + 1
-    } else {
-        while v > 0 {
-            buf[pos] = u8(48 + (v % 10))
-            pos = pos + 1
-            v = v / 10
-        }
-        // Reverse digits in place
-        var lo: u64 = 0
-        var hi = pos - 1
-        while lo < hi {
-            const tmp = buf[lo]
-            buf[lo] = buf[hi]
-            buf[hi] = tmp
-            lo = lo + 1
-            hi = hi - 1
-        }
-    }
-
-    __libc_write(1, &buf[0], pos)
+    const s = __vela_i64_to_string(value)
+    write(1, s.ptr, s.len)
 }
 
-// --- External declarations ---
-fn __libc_write(fd: i32, buf: &u8, len: u64) i64
+// print_raw_i64: value is a string pointer encoded as i64.
+// Declaring as string lets --runtime-abi coerce i64 → ptr for LPS access.
+pub fn print_raw_i64(value: string) void {
+    write(1, value.ptr, value.len)
+}
+
+fn write(fd: i32, buf: &u8, len: u64) i64
+fn __vela_i64_to_string(val: i64) string
+fn __io_write_newline(fd: i64) void

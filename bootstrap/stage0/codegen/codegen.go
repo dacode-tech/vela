@@ -424,10 +424,18 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 	if !bodylessFnNames["memcpy"] {
 		e.emit(`declare ptr @memcpy(ptr, ptr, i64) nounwind`)
 	}
-	e.emit(`declare ptr @__vela_string_concat(ptr, ptr)`)
-	e.emit(`declare ptr @__vela_i64_to_string(i64)`)
-	e.emit(`declare ptr @__vela_bool_to_string(i1)`)
-	e.emit(`declare ptr @__vela_string_from_ptr_len(ptr, i64)`)
+	if !bodylessFnNames["__vela_string_concat"] {
+		e.emit(`declare ptr @__vela_string_concat(ptr, ptr)`)
+	}
+	if !bodylessFnNames["__vela_i64_to_string"] {
+		e.emit(`declare ptr @__vela_i64_to_string(i64)`)
+	}
+	if !bodylessFnNames["__vela_bool_to_string"] {
+		e.emit(`declare ptr @__vela_bool_to_string(i1)`)
+	}
+	if !bodylessFnNames["__vela_string_from_ptr_len"] {
+		e.emit(`declare ptr @__vela_string_from_ptr_len(ptr, i64)`)
+	}
 	e.emit(`declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1) nounwind`)
 	e.emitRaw("")
 
