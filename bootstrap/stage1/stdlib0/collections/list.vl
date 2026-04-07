@@ -1,144 +1,169 @@
-// collections/list.vl — Dynamic array (List<T>)
-// Arena-backed growable sequence. The primary collection for Stage 1.
+// collections/list.vl — Dynamic array (List) for stage1 bootstrap.
+// Compiled by velac0 with --runtime-abi (replaces hand-written list.ll).
 //
-// In Stage 1, List<T> is a compiler builtin — velac0 monomorphizes it
-// at each use site. This file defines the interface and behavior.
-// The actual LLVM IR is emitted by velac0's codegen.
+// Layout: { data: ptr, len: i64, cap: i64 } = 24 bytes.
+// Fields accessed via ptr[idx]: [0]=data, [1]=len, [2]=cap.
+// All elements are i64 (8 bytes) in the bootstrap's uniform representation.
+// Option encoding: None = 0, Some(val) = (val << 8) | 1.
 //
-// Layout: { data: *T, len: u64, cap: u64 }
-//   - data: pointer to contiguous array of T
-//   - len: number of elements currently stored
-//   - cap: number of elements the buffer can hold
-//
-// Growth strategy: double capacity when full (amortized O(1) push).
-// Old buffers are abandoned in the arena (no per-object free).
+// Known velac0 limitations (non-blocking — verified on both platforms):
+//   - Comparisons emit icmp sge/slt (signed) instead of uge/ult (unsigned).
+//     Safe: indices and lengths are always non-negative in the bootstrap.
+//   - is_empty/contains return i64 under --runtime-abi, but the func-types
+//     manifest declares i1. Safe: we link .o files (not bitcode), return
+//     values are 0/1 which fit in both types, and the calling convention
+//     uses the same register. Same pattern as str_eq (see inject.bzl).
 
-// List<T> is a generic dynamic array.
-// For Stage 1, T is monomorphized by the compiler.
-pub struct List<T> {
-    data: &T
+pub struct List {
+    data: &u8
     len: u64
     cap: u64
+}
 
-    // new creates an empty list with default initial capacity (16).
-    pub fn new() List<T> {
-        return List<T>{ data: 0, len: 0, cap: 0 }
+impl List {
+    pub fn new() i64 {
+        const p = malloc(24)
+        p[0] = 0
+        p[1] = 0
+        p[2] = 0
+        return p
     }
 
-    // with_capacity creates an empty list pre-allocated for `cap` items.
-    pub fn with_capacity(cap: u64) List<T> {
-        // NOTE: actual allocation happens on first push (lazy init)
-        return List<T>{ data: 0, len: 0, cap: 0 }
+    pub fn with_capacity(cap: i64) i64 {
+        const p = malloc(24)
+        const buf = malloc(cap * 8)
+        p[0] = buf
+        p[1] = 0
+        p[2] = cap
+        return p
     }
 
-    // push appends an item to the end of the list.
-    // Grows the backing array if needed.
-    pub fn push(self: &mut List<T>, item: T) void {
-        if self.len >= self.cap {
-            self.grow()
+    pub fn push(self_i64: i64, item: i64) i64 {
+        const len = self_i64[1]
+        const cap = self_i64[2]
+        if len >= cap {
+            List.grow(self_i64)
         }
-        *(self.data + self.len) = item
-        self.len += 1
+        const data = self_i64[0]
+        data[len] = item
+        self_i64[1] = len + 1
+        return 0
     }
 
-    // pop removes and returns the last item, or None if empty.
-    pub fn pop(self: &mut List<T>) Option<T> {
-        if self.len == 0 {
-            return Option<T>.None
+    pub fn get(self_i64: i64, index: i64) i64 {
+        const len = self_i64[1]
+        if index >= len {
+            return 0
         }
-        self.len -= 1
-        return Option<T>.Some(*(self.data + self.len))
+        const data = self_i64[0]
+        const val = data[index]
+        return (val << 8) | 1
     }
 
-    // get returns a reference to the item at index, or None if OOB.
-    pub fn get(self: &List<T>, index: u64) Option<&T> {
-        if index >= self.len {
-            return Option<&T>.None
+    pub fn __index(self_i64: i64, index: i64) i64 {
+        const data = self_i64[0]
+        return data[index]
+    }
+
+    pub fn len(self_i64: i64) i64 {
+        return self_i64[1]
+    }
+
+    pub fn pop(self_i64: i64) i64 {
+        const len = self_i64[1]
+        if len == 0 {
+            return 0
         }
-        return Option<&T>.Some(&(*(self.data + index)))
+        const new_len = len - 1
+        self_i64[1] = new_len
+        const data = self_i64[0]
+        const val = data[new_len]
+        return (val << 8) | 1
     }
 
-    // len returns the number of items in the list.
-    pub fn len(self: &List<T>) u64 {
-        return self.len
-    }
-
-    // is_empty returns true if the list has no items.
-    pub fn is_empty(self: &List<T>) bool {
-        return self.len == 0
-    }
-
-    // clear removes all items without deallocating.
-    pub fn clear(self: &mut List<T>) void {
-        self.len = 0
-    }
-
-    // last returns the last item, or None if empty.
-    pub fn last(self: &List<T>) Option<&T> {
-        if self.len == 0 {
-            return Option<&T>.None
+    pub fn is_empty(self_i64: i64) i64 {
+        const len = self_i64[1]
+        if len == 0 {
+            return 1
         }
-        return Option<&T>.Some(&(*(self.data + self.len - 1)))
+        return 0
     }
 
-    // first returns the first item, or None if empty.
-    pub fn first(self: &List<T>) Option<&T> {
-        if self.len == 0 {
-            return Option<&T>.None
+    pub fn clear(self_i64: i64) void {
+        self_i64[1] = 0
+    }
+
+    pub fn last(self_i64: i64) i64 {
+        const len = self_i64[1]
+        if len == 0 {
+            return 0
         }
-        return Option<&T>.Some(&(*(self.data)))
+        const data = self_i64[0]
+        const val = data[len - 1]
+        return (val << 8) | 1
     }
 
-    // contains returns true if the list contains an item equal to `item`.
-    // Requires T to support equality comparison.
-    pub fn contains(self: &List<T>, item: &T) bool {
-        var i: u64 = 0
-        for i < self.len {
-            if *(self.data + i) == *item {
-                return true
+    pub fn first(self_i64: i64) i64 {
+        const len = self_i64[1]
+        if len == 0 {
+            return 0
+        }
+        const data = self_i64[0]
+        const val = data[0]
+        return (val << 8) | 1
+    }
+
+    pub fn contains(self_i64: i64, item: i64) i64 {
+        const len = self_i64[1]
+        const data = self_i64[0]
+        var i = 0
+        for i < len {
+            if data[i] == item {
+                return 1
             }
             i += 1
         }
-        return false
+        return 0
     }
 
-    // reverse reverses the list in place.
-    pub fn reverse(self: &mut List<T>) void {
-        if self.len < 2 {
+    pub fn reverse(self_i64: i64) void {
+        const len = self_i64[1]
+        if len < 2 {
             return
         }
-        var lo: u64 = 0
-        var hi = self.len - 1
+        const data = self_i64[0]
+        var lo = 0
+        var hi = len - 1
         for lo < hi {
-            const tmp = *(self.data + lo)
-            *(self.data + lo) = *(self.data + hi)
-            *(self.data + hi) = tmp
+            const tmp = data[lo]
+            data[lo] = data[hi]
+            data[hi] = tmp
             lo += 1
             hi -= 1
         }
     }
 
-    // --- Indexing ---
-    // self[index] is bounds-checked; panics on OOB.
-    // Implemented by the compiler as syntactic sugar for pointer arithmetic.
-
-    // --- Internal ---
-
-    // grow doubles the capacity of the list.
-    fn grow(self: &mut List<T>) void {
-        const new_cap = if self.cap == 0 { 16 } else { self.cap * 2 }
-        const elem_size = __sizeof_T()  // Compiler intrinsic
-        const new_data = __arena_alloc(new_cap * elem_size, 8)
-        if self.len > 0 {
-            __vela_memcpy(new_data, self.data, self.len * elem_size)
+    fn grow(self_i64: i64) void {
+        const cap = self_i64[2]
+        var new_cap = cap * 2
+        if cap == 0 {
+            new_cap = 16
         }
-        self.data = new_data
-        self.cap = new_cap
+        const new_buf = malloc(new_cap * 8)
+        const len = self_i64[1]
+        if len > 0 {
+            const old_data = self_i64[0]
+            memcpy(new_buf, old_data, len * 8)
+        }
+        self_i64[0] = new_buf
+        self_i64[2] = new_cap
     }
 }
 
-// --- External declarations ---
-// These are compiler-provided intrinsics, not user-visible.
-fn __arena_alloc(size: u64, align: u64) &u8
-fn __vela_memcpy(dst: &u8, src: &u8, n: u64) &u8
-fn __sizeof_T() u64  // Compiler intrinsic: size of monomorphized T
+// Generic alias — overrides weak stub in runtime_shims.ll.
+pub fn get(self_i64: i64, index: i64) i64 {
+    return List.get(self_i64, index)
+}
+
+fn malloc(size: u64) &u8
+fn memcpy(dst: &u8, src: &u8, n: u64) &u8

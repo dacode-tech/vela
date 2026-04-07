@@ -109,6 +109,13 @@ vela_compile(
     compiler_flags = ["--runtime-abi"],
 )
 
+vela_compile(
+    name = "rt_list_ll",
+    src = "stdlib0/collections/list.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+    compiler_flags = ["--runtime-abi"],
+)
+
 # ============================================================
 # Runtime .ll files (hand-written LLVM IR — no compilation)
 # ============================================================
@@ -124,7 +131,6 @@ filegroup(
         "stdlib0/runtime/enum_codec_shims.ll",
         "stdlib0/mem/arena_shims.ll",
         "stdlib0/string/string_shims.ll",
-        "stdlib0/collections/list.ll",
         "stdlib0/collections/map.ll",
         "stdlib0/io/io_helpers.ll",
         # Compiled from .vl by velac0 (formerly hand-written .ll):
@@ -134,6 +140,7 @@ filegroup(
         ":rt_libc_ll",
         ":rt_panic_ll",
         ":rt_io_ll",
+        ":rt_list_ll",
     ] + select({
         "@platforms//os:linux": ["stdlib0/runtime/platform_linux.ll"],
         "//conditions:default": ["stdlib0/runtime/platform.ll"],
@@ -207,7 +214,6 @@ _RUNTIME_LL_MODULES = [
     "runtime/enum_codec_shims",
     "mem/arena_shims",
     "string/string_shims",
-    "collections/list",
     "collections/map",
     "io/io_helpers",
 ]
@@ -255,6 +261,12 @@ llc_object(
     extra_flags = ["-relocation-model=pic"],
 )
 
+llc_object(
+    name = "rt_collections_list",
+    src = ":rt_list_ll",
+    extra_flags = ["-relocation-model=pic"],
+)
+
 # Platform-specific runtime .o (mmap flags differ between macOS and Linux)
 llc_object(
     name = "rt_runtime_platform",
@@ -276,6 +288,7 @@ filegroup(
         ":rt_runtime_libc",
         ":rt_runtime_panic",
         ":rt_io_io",
+        ":rt_collections_list",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
