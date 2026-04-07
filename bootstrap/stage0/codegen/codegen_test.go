@@ -73,3 +73,53 @@ func TestEmitIfBranch(t *testing.T) {
 		t.Error("missing if.then label")
 	}
 }
+
+func TestEmitIndexRead(t *testing.T) {
+	src := "pub struct Buf {\ndata: &u8\nlen: u64\n}\n" +
+		"fn read(b: &Buf) i64 {\nreturn b.data[0]\n}"
+	ir := emitSrc(t, src)
+	if !strings.Contains(ir, "getelementptr i64, ptr") {
+		t.Errorf("missing element-level GEP for index read\n%s", ir)
+	}
+	if !strings.Contains(ir, "load i64, ptr") {
+		t.Errorf("missing i64 load for index read\n%s", ir)
+	}
+}
+
+func TestEmitIndexWrite(t *testing.T) {
+	src := "pub struct Buf {\ndata: &u8\nlen: u64\n}\n" +
+		"fn write(b: &mut Buf, val: i64) void {\nb.data[0] = val\n}"
+	ir := emitSrc(t, src)
+	if !strings.Contains(ir, "getelementptr i64, ptr") {
+		t.Errorf("missing element-level GEP for index write\n%s", ir)
+	}
+	if !strings.Contains(ir, "store i64") {
+		t.Errorf("missing i64 store for index write\n%s", ir)
+	}
+}
+
+func TestEmitIndexCompoundAssign(t *testing.T) {
+	src := "pub struct Buf {\ndata: &u8\nlen: u64\n}\n" +
+		"fn inc(b: &mut Buf) void {\nb.data[0] += 5\n}"
+	ir := emitSrc(t, src)
+	if !strings.Contains(ir, "getelementptr i64, ptr") {
+		t.Errorf("missing element-level GEP for compound index assign\n%s", ir)
+	}
+	// Should load current, add, then store back
+	if !strings.Contains(ir, "add i64") {
+		t.Errorf("missing add for compound index assign\n%s", ir)
+	}
+}
+
+func TestEmitIfThenDerefStore(t *testing.T) {
+	// Regression: if-block followed by *(ptr) = val was silently dropped
+	src := "pub struct Buf {\ndata: &u8\nlen: u64\ncap: u64\n}\n" +
+		"fn push(b: &mut Buf, val: i64) void {\nif b.len >= b.cap {\nb.len = 0\n}\n*(b.data) = val\nb.len += 1\n}"
+	ir := emitSrc(t, src)
+	if !strings.Contains(ir, "if.then") {
+		t.Errorf("if-block was dropped when followed by deref-store\n%s", ir)
+	}
+	if !strings.Contains(ir, "store i64") {
+		t.Errorf("deref-store was dropped after if-block\n%s", ir)
+	}
+}

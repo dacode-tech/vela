@@ -108,6 +108,62 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 			e.emit("  store %s %s, ptr %s", storeType, val, ptrReg)
 			return
 		}
+		// Handle index assignment: data[idx] = value, data[idx] += value
+		if idxExpr, ok := s.Target.(*ast.IndexExpr); ok {
+			base := e.emitExpr(idxExpr.X)
+			baseType := e.inferExprType(idxExpr.X)
+			idx := e.emitExpr(idxExpr.Index)
+			idxType := e.inferExprType(idxExpr.Index)
+			val := e.emitExpr(s.Value)
+			valType := e.inferExprType(s.Value)
+			// Coerce base to ptr
+			var basePtr string
+			if baseType == "ptr" {
+				basePtr = base
+			} else {
+				basePtr = e.nextReg()
+				e.emit("  %s = inttoptr %s %s to ptr", basePtr, baseType, base)
+			}
+			idx = e.emitCoerce(idx, idxType, "i64")
+			// Element-level GEP (i64 elements in bootstrap)
+			gepReg := e.nextReg()
+			e.emit("  %s = getelementptr i64, ptr %s, i64 %s", gepReg, basePtr, idx)
+			elemType := "i64"
+			val = e.emitCoerce(val, valType, elemType)
+			if s.Op == token.Assign {
+				e.emit("  store %s %s, ptr %s", elemType, val, gepReg)
+			} else {
+				cur := e.nextReg()
+				e.emit("  %s = load %s, ptr %s", cur, elemType, gepReg)
+				res := e.nextReg()
+				switch s.Op {
+				case token.PlusEq:
+					e.emit("  %s = add %s %s, %s", res, elemType, cur, val)
+				case token.MinusEq:
+					e.emit("  %s = sub %s %s, %s", res, elemType, cur, val)
+				case token.StarEq:
+					e.emit("  %s = mul %s %s, %s", res, elemType, cur, val)
+				case token.SlashEq:
+					e.emit("  %s = sdiv %s %s, %s", res, elemType, cur, val)
+				case token.PercentEq:
+					e.emit("  %s = srem %s %s, %s", res, elemType, cur, val)
+				case token.AmpEq:
+					e.emit("  %s = and %s %s, %s", res, elemType, cur, val)
+				case token.PipeEq:
+					e.emit("  %s = or %s %s, %s", res, elemType, cur, val)
+				case token.CaretEq:
+					e.emit("  %s = xor %s %s, %s", res, elemType, cur, val)
+				case token.ShlEq:
+					e.emit("  %s = shl %s %s, %s", res, elemType, cur, val)
+				case token.ShrEq:
+					e.emit("  %s = ashr %s %s, %s", res, elemType, cur, val)
+				default:
+					e.emit("  %s = add %s %s, %s", res, elemType, cur, val)
+				}
+				e.emit("  store %s %s, ptr %s", elemType, res, gepReg)
+			}
+			return
+		}
 		// Handle struct field assignment: self.field = value, obj.field = value
 		if fieldExpr, ok := s.Target.(*ast.FieldExpr); ok {
 			e.emitFieldAssign(fieldExpr, s.Op, s.Value)

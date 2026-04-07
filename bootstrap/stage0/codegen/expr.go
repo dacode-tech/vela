@@ -113,12 +113,13 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		// Coerce index to i64
 		idx = e.emitCoerce(idx, idxType, "i64")
 
-		// GEP: assume elements are ptr-sized (for string/ptr arrays)
-		// This handles &[string], argv arrays, etc.
+		// Element-level GEP: ptr[idx] advances by idx * sizeof(i64).
+		// In the bootstrap compiler, all elements are i64-sized.
 		gepReg := e.nextReg()
-		e.emit("  %s = getelementptr ptr, ptr %s, i64 %s", gepReg, basePtr, idx)
+		e.emit("  %s = getelementptr i64, ptr %s, i64 %s", gepReg, basePtr, idx)
 		loadReg := e.nextReg()
-		e.emit("  %s = load ptr, ptr %s", loadReg, gepReg)
+		e.emit("  %s = load i64, ptr %s", loadReg, gepReg)
+		e.regTypes[loadReg] = "i64"
 		return loadReg
 
 	case *ast.IfExpr:

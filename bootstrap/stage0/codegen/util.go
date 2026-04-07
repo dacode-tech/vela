@@ -594,10 +594,7 @@ func (e *Emitter) inferExprType(expr ast.Expr) string {
 		}
 		return "i64"
 	case *ast.IndexExpr:
-		if e.isListExpr(expr.X) {
-			return "i64" // List.__index returns i64
-		}
-		return "ptr" // bootstrap: raw array indexed elements are ptr-sized
+		return "i64" // bootstrap: all elements are i64-sized
 	default:
 		return "i64"
 	}
