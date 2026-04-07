@@ -381,6 +381,11 @@ func (p *Parser) parseIfExpr() ast.Expr {
 	then := p.parseBlock()
 
 	var elseNode ast.Node
+	// Save position before skipping newlines — if there's no 'else',
+	// the newlines act as statement boundaries and must not be consumed.
+	// Without this, `if cond { ... }\n*(ptr) = val` parses the `*` as
+	// binary multiplication of the if-expression result.
+	savedPos := p.pos
 	p.skipNewlines()
 	if p.check(token.Else) {
 		p.advance()
@@ -390,6 +395,8 @@ func (p *Parser) parseIfExpr() ast.Expr {
 		} else {
 			elseNode = p.parseBlock()
 		}
+	} else {
+		p.pos = savedPos
 	}
 
 	return &ast.IfExpr{IfPos: ifPos, Cond: cond, Then: then, Else: elseNode}

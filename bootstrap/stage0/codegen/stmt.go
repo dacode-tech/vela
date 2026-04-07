@@ -97,11 +97,14 @@ func (e *Emitter) emitStmt(s ast.Stmt, retType string) {
 				ptrReg = e.nextReg()
 				e.emit("  %s = inttoptr i64 %s to ptr", ptrReg, ptrVal)
 			}
-			// Default to i8 store for byte-level access
-			storeType := "i8"
-			if valType != "i8" {
-				val = e.emitCoerce(val, valType, storeType)
+			// Use the value's actual type for the store.
+			// i64 values (List elements, integers) → store i64.
+			// i8/u8 (byte buffers) → store i8.
+			storeType := valType
+			if storeType == "" || storeType == "ptr" {
+				storeType = "i64"
 			}
+			val = e.emitCoerce(val, valType, storeType)
 			e.emit("  store %s %s, ptr %s", storeType, val, ptrReg)
 			return
 		}
