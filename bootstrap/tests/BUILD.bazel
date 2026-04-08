@@ -83,7 +83,18 @@ test_suite(
 
 test_suite(
     name = "stage0_velac0_all",
-    tests = [":" + t + "_velac0" for t in _STAGE0_TESTS if t not in _VELAC1_ONLY_TESTS],
+    tests = [":" + t + "_velac0" for t in _STAGE0_TESTS if t not in _VELAC1_ONLY_TESTS] + [
+        ":t016_string_escape",
+    ],
+)
+
+# velac0-only test: escape sequences (velac1 doesn't process escapes yet)
+vela_test(
+    name = "t016_string_escape",
+    size = "small",
+    src = "stage0/t016_string_escape.vl",
+    compiler = "//bootstrap/stage0/cmd/velac0",
+    runtime = ["//bootstrap/stage1:runtime_objs"],
 )
 
 # ============================================================

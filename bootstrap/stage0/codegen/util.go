@@ -207,6 +207,53 @@ func guessTypeFromMethod(method string) string {
 	}
 }
 
+// processVelaEscapes converts Vela-level escape sequences (\n, \t, \r, \0, \\, \", \{, \})
+// in a raw source string to their actual byte values.
+// For example, the two-character sequence `\n` becomes the single byte 0x0A.
+func processVelaEscapes(s string) string {
+	var b []byte
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			switch s[i+1] {
+			case 'n':
+				b = append(b, '\n')
+				i++
+				continue
+			case 't':
+				b = append(b, '\t')
+				i++
+				continue
+			case 'r':
+				b = append(b, '\r')
+				i++
+				continue
+			case '0':
+				b = append(b, 0)
+				i++
+				continue
+			case '\\':
+				b = append(b, '\\')
+				i++
+				continue
+			case '"':
+				b = append(b, '"')
+				i++
+				continue
+			case '{':
+				b = append(b, '{')
+				i++
+				continue
+			case '}':
+				b = append(b, '}')
+				i++
+				continue
+			}
+		}
+		b = append(b, s[i])
+	}
+	return string(b)
+}
+
 func escapeIR(s string) string {
 	var b strings.Builder
 	for _, c := range s {

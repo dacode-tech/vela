@@ -94,6 +94,10 @@ func (e *Emitter) collectStringsInExpr(expr ast.Expr, out *[]stringConst) {
 		if !expr.Raw && containsInterpolation(val) {
 			return
 		}
+		// Process Vela escape sequences (\n → 0x0A, etc.) for non-raw strings
+		if !expr.Raw {
+			val = processVelaEscapes(val)
+		}
 		if _, exists := e.stringMap[val]; !exists {
 			name := fmt.Sprintf(".vstr.%d", e.stringID)
 			e.stringID++

@@ -42,12 +42,17 @@ func (e *Emitter) emitExpr(expr ast.Expr) string {
 		if !expr.Raw && containsInterpolation(expr.Value) {
 			return e.emitInterpolatedString(expr.Value)
 		}
-		if name, ok := e.stringMap[expr.Value]; ok {
+		// Process Vela escape sequences (\n → 0x0A, etc.) for non-raw strings
+		value := expr.Value
+		if !expr.Raw {
+			value = processVelaEscapes(value)
+		}
+		if name, ok := e.stringMap[value]; ok {
 			// Emit GEP to data portion of length-prefixed constant
 			return e.emitStringRef(name)
 		}
 		// Dynamic string constant (not pre-collected)
-		return e.makeStringConstant(expr.Value)
+		return e.makeStringConstant(value)
 
 	case *ast.Ident:
 		v, ok := e.scope.lookup(expr.Name)

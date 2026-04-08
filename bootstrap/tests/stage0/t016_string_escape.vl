@@ -1,0 +1,25 @@
+// Test: String escape sequences (velac0 only — velac1 doesn't process escapes yet)
+// EXPECT: === t016_string_escape ===
+// EXPECT: line1
+// EXPECT: line2
+// EXPECT: tab	here
+// EXPECT: back\slash
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn main() void {
+    println("=== t016_string_escape ===")
+
+    // Newline escape
+    const msg = "line1\nline2"
+    println(msg)
+
+    // Tab escape
+    println("tab\there")
+
+    // Backslash escape
+    println("back\\slash")
+
+    println("PASS")
+}

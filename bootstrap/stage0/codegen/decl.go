@@ -109,8 +109,12 @@ func (e *Emitter) emitEnumAccessors(d *ast.EnumDecl) {
 func (e *Emitter) emitGlobalConst(d *ast.ConstDecl) {
 	if strLit, ok := d.Value.(*ast.StringLit); ok {
 		// String consts: keep as global char arrays (referenced via stringMap)
-		escaped := escapeIR(strLit.Value)
-		e.emit(`@%s = private unnamed_addr constant [%d x i8] c"%s\00"`, d.Name, len(strLit.Value)+1, escaped)
+		val := strLit.Value
+		if !strLit.Raw {
+			val = processVelaEscapes(val)
+		}
+		escaped := escapeIR(val)
+		e.emit(`@%s = private unnamed_addr constant [%d x i8] c"%s\00"`, d.Name, len(val)+1, escaped)
 		return
 	}
 	// All non-string consts (int, bool, enum constructors, etc.):
