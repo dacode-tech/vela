@@ -136,6 +136,7 @@ pub enum TokenKind {
     Question2
     DotDot
     DotDotEq
+    At
 
     // Wrapping/Checked/Saturating arithmetic (DEC-029)
     PlusPercent
@@ -332,6 +333,7 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.Question2 => { return "??" }
         TokenKind.DotDot => { return ".." }
         TokenKind.DotDotEq => { return "..=" }
+        TokenKind.At => { return "@" }
         TokenKind.PlusPercent => { return "+%" }
         TokenKind.MinusPercent => { return "-%" }
         TokenKind.StarPercent => { return "*%" }

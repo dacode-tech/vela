@@ -1,0 +1,23 @@
+// t482_feature_decl.vl — @feature annotation parsing and validation
+//
+// Tests that @feature("name", ...) declarations are parsed correctly,
+// codegen ignores them, and the program runs normally.
+
+// Basic feature declaration with all keyword args
+@feature("tls", default = true, desc = "Enable TLS support")
+
+// Feature with requires list
+@feature("http2", default = false, requires = ["tls"], desc = "HTTP/2 protocol")
+
+// Feature with minimal args (name only)
+@feature("debug_mode")
+
+// Feature with multiple requires
+@feature("grpc", default = false, requires = ["http2", "tls"], desc = "gRPC support")
+
+fn main() i64 {
+    println("feature decls parsed")
+    return 0
+}
+
+// EXPECT: feature decls parsed

@@ -5,13 +5,21 @@ use ast {
     Decl, Expr, TypeExpr, Block, Stmt,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, UseDecl, TestDecl, TypeAliasDecl,
     TypeParam, WhereClause, Param, FieldDecl, VariantDecl, NamedTypeExpr,
+    FeatureDecl,
 }
 use parser { Parser }
 
 fn strlen(s: string) u64
 fn byte_at(s: string, idx: u64) u64
+fn str_eq(a: string, b: string) i64
 
 impl Parser {
+    // Advance past a string literal and return its content.
+    // The lexer already strips surrounding quotes, so advance_lexeme() is sufficient.
+    fn parse_string_content(self: &mut Parser) string {
+        return self.advance_lexeme()
+    }
+
     fn empty_block(self: &Parser, pos: Pos) Block {
         return Block{ stmts: List<Stmt>.new(), lb_pos: pos, rb_pos: pos }
     }
@@ -52,6 +60,12 @@ impl Parser {
 
     fn parse_decl(self: &mut Parser) Decl {
         const start = self.cur_pos()
+
+        // @feature annotation — must come before pub/fn/struct
+        if self.check(TokenKind.At) {
+            return self.parse_annotation_decl()
+        }
+
         var is_pub = false
         if self.check(TokenKind.KwPub) {
             is_pub = true
@@ -85,6 +99,81 @@ impl Parser {
             self.advance()
         }
         return Decl.Use(self.empty_use_decl(start))
+    }
+
+    // Parse @annotation — currently only @feature is supported.
+    fn parse_annotation_decl(self: &mut Parser) Decl {
+        const at_pos = self.expect_pos(TokenKind.At)
+        if not self.check(TokenKind.Ident) {
+            self.error(self.cur_pos(), "expected annotation name after @")
+            return Decl.Use(self.empty_use_decl(at_pos))
+        }
+        const name = self.advance_lexeme()
+        if str_eq(name, "feature") == 1 {
+            return Decl.Feature(self.parse_feature_decl(at_pos))
+        }
+        self.error(at_pos, "unknown annotation @{name}")
+        return Decl.Use(self.empty_use_decl(at_pos))
+    }
+
+    // Parse @feature("name", default = true, requires = ["dep"], desc = "...")
+    fn parse_feature_decl(self: &mut Parser, pos: Pos) FeatureDecl {
+        self.expect(TokenKind.LParen)
+        var feat_name = ""
+        if self.check(TokenKind.StringLit) {
+            feat_name = self.parse_string_content()
+        } else {
+            self.error(self.cur_pos(), "expected feature name string")
+        }
+        var default_val = false
+        var description = ""
+        var requires = List<string>.new()
+        // Parse optional keyword arguments: default, desc, requires
+        for self.check(TokenKind.Comma) and not self.at_end() {
+            self.advance()
+            if self.check(TokenKind.RParen) { break }
+            if not self.check(TokenKind.Ident) {
+                self.error(self.cur_pos(), "expected keyword argument")
+                break
+            }
+            const key = self.advance_lexeme()
+            self.expect(TokenKind.Assign)
+            if str_eq(key, "default") == 1 {
+                if self.check(TokenKind.KwTrue) {
+                    default_val = true
+                    self.advance()
+                } else if self.check(TokenKind.KwFalse) {
+                    default_val = false
+                    self.advance()
+                } else {
+                    self.error(self.cur_pos(), "expected true or false for default")
+                }
+            } else if str_eq(key, "desc") == 1 {
+                if self.check(TokenKind.StringLit) {
+                    description = self.parse_string_content()
+                } else {
+                    self.error(self.cur_pos(), "expected string for desc")
+                }
+            } else if str_eq(key, "requires") == 1 {
+                self.expect(TokenKind.LBracket)
+                for not self.check(TokenKind.RBracket) and not self.at_end() {
+                    if self.check(TokenKind.StringLit) {
+                        requires.push(self.parse_string_content())
+                    } else {
+                        self.error(self.cur_pos(), "expected string in requires list")
+                        break
+                    }
+                    if self.check(TokenKind.Comma) {
+                        self.advance()
+                    }
+                }
+                self.expect(TokenKind.RBracket)
+            } else {
+                self.error(self.cur_pos(), "unknown @feature argument: {key}")
+            }
+        }
+        self.expect(TokenKind.RParen)
+        return FeatureDecl{ pos: pos, name: feat_name, default_val: default_val, description: description, requires: requires }
     }
 
     fn parse_fn_decl(self: &mut Parser, is_pub: bool) FnDecl {

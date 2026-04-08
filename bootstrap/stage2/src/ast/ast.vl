@@ -77,6 +77,16 @@ pub enum Decl {
     TypeAlias(TypeAliasDecl)
     Const(ModuleConst)
     Var(ModuleVar)
+    Feature(FeatureDecl)
+}
+
+// @feature declaration: metadata for conditional compilation (DEC-075)
+pub struct FeatureDecl {
+    pos: Pos
+    name: string
+    default_val: bool
+    description: string
+    requires: List<string>
 }
 
 // Flattened to avoid embedding Expr (which enlarges Decl union payload)

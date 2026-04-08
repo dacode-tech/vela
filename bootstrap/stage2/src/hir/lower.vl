@@ -141,6 +141,7 @@ pub struct Lowerer {
                 Decl.TypeAlias(_) => {}
                 Decl.Const(_) => {}
                 Decl.Var(_) => {}
+                Decl.Feature(_) => {}
             }
         }
         self.result_decls = decls

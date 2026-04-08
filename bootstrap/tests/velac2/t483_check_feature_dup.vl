@@ -1,0 +1,10 @@
+// t483_check_feature_dup.vl — Duplicate @feature detection
+//
+// Two @feature declarations with the same name should produce a checker error.
+
+@feature("tls", default = true, desc = "TLS support")
+@feature("tls", default = false, desc = "Duplicate TLS")
+
+fn main() i64 {
+    return 0
+}

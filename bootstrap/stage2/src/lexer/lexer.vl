@@ -321,6 +321,9 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Illegal, "?", pos)
                 self.advance()
             }
+        } else if self.ch == '@' {
+            tok = self.make_token(TokenKind.At, "@", pos)
+            self.advance()
         } else if self.ch == '\'' {
             tok = self.scan_char_literal(pos)
         } else if self.ch == '"' {

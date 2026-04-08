@@ -1,10 +1,13 @@
 // checker/checker.vl — Checker struct, scopes, symbols, and declaration registration.
 // Core infrastructure for type checking, name resolution, and semantic analysis.
 
+fn __vela_string_concat(a: string, b: string) string
+
 use token { Pos, TokenKind }
 use ast {
     File, Decl, TypeExpr, Block,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, TypeAliasDecl, TestDecl,
+    FeatureDecl,
     TypeParam, Param, FieldDecl, VariantDecl, WhereClause,
 }
 use types {
@@ -90,6 +93,7 @@ pub struct Checker {
     locals: Map<string, Type>
     mutables: Map<string, bool>
     self_type_name: string
+    features: Map<string, bool>
 
     pub fn new() Checker {
         var c = Checker{
@@ -106,6 +110,7 @@ pub struct Checker {
             locals: Map<string, Type>.new(),
             mutables: Map<string, bool>.new(),
             self_type_name: "",
+            features: Map<string, bool>.new(),
         }
         c.define_builtins()
         return c
@@ -198,6 +203,7 @@ pub struct Checker {
                 Decl.Fn(d) => { self.register_func(&d) }
                 Decl.Trait(d) => { self.register_trait(&d) }
                 Decl.TypeAlias(d) => { self.register_type_alias(&d) }
+                Decl.Feature(d) => { self.register_feature(&d) }
                 _ => {}
             }
             di = di + 1
@@ -417,5 +423,18 @@ pub struct Checker {
         const resolved = self.resolve_type(&d.type_expr)
         self.type_aliases.set(d.name, resolved)
         self.types.set(d.name, resolved)
+    }
+
+    fn register_feature(self: &mut Checker, d: &FeatureDecl) void {
+        const name = FeatureDecl.__field_get_name(d)
+        const has = self.features.get(name)
+        match has {
+            Option.Some(_) => {
+                const msg = __vela_string_concat("duplicate @feature declaration: ", name)
+                self.error(Pos.new("", 0, 0, 0), msg)
+            }
+            Option.None => {}
+        }
+        self.features.set(name, true)
     }
 }
