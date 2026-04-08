@@ -1,0 +1,137 @@
+// driver.vl — Compiler driver helpers extracted from main.vl
+//
+// Contains: read_file, default_target_triple, print_usage, print_hir_decl_names
+
+use lower { Lowerer }
+use hir { HirDecl }
+
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __libc_exit(code: i32) void
+fn __vela_page_alloc(size: u64) &u8
+
+fn eprintln(s: string) void
+fn eprint(s: string) void
+
+fn LLVMDisposeMessage(msg: u64) void
+fn __vela_raw_cstr(ptr: u64) string
+
+fn get_default_triple() u64
+
+pub fn default_target_triple() string {
+    const raw = get_default_triple()
+    if raw == 0 {
+        return "arm64-apple-macosx14.0.0"
+    }
+    const result = __vela_raw_cstr(raw)
+    LLVMDisposeMessage(raw)
+    return result
+}
+
+pub fn print_usage() void {
+    eprintln("Usage: vela [options] <input.vl>")
+    eprintln("       vela fmt [options] <file.vl>")
+    eprintln("       vela lint [options] <file.vl>")
+    eprintln("       vela mod <command> [options]")
+    eprintln("       vela lsp")
+    eprintln("")
+    eprintln("Commands:")
+    eprintln("  fmt              Format source file (canonical style)")
+    eprintln("  lint             Run lint checks on source file")
+    eprintln("  mod              Module manager (init, add)")
+    eprintln("  lsp              Start Language Server Protocol server (stdio)")
+    eprintln("")
+    eprintln("Compiler options:")
+    eprintln("  -o <file>        Write output to <file>")
+    eprintln("  --target <triple> Set target triple (default: host)")
+    eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir")
+    eprintln("  --test           Compile and emit test harness")
+    eprintln("  --test-filter <s> Only run tests whose name contains <s>")
+    eprintln("  --dump-hir       Dump HIR declarations (with --emit hir or standalone)")
+    eprintln("  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)")
+    eprintln("  --no-typed-abi   Disable typed ABI (use i64 ABI fallback)")
+    eprintln("  --check          Type-check only (no codegen)")
+    eprintln("  --hir            Enable HIR validation (default: on)")
+    eprintln("  --no-hir         Disable HIR validation (implies --no-mir)")
+    eprintln("  --mir            Enable MIR analysis (default: on, implies --hir)")
+    eprintln("  --no-mir         Disable MIR analysis")
+    eprintln("  --version        Print version and exit")
+    eprintln("  -h, --help       Print this help and exit")
+}
+
+// ============================================================
+// File reading
+// ============================================================
+
+pub fn read_file(path_cstr: u64, path: string) string {
+    const fd = __libc_open(path_cstr, 0, 0)
+    if fd < 0 {
+        eprintln("vela: error: could not open file")
+        __libc_exit(1)
+    }
+
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+
+    if size <= 0 {
+        eprintln("vela: error: empty or unreadable file")
+        __libc_close(fd)
+        __libc_exit(1)
+    }
+
+    const buf = __vela_page_alloc(size + 1)
+    if buf == 0 {
+        eprintln("vela: error: out of memory")
+        __libc_close(fd)
+        __libc_exit(1)
+    }
+
+    const bytes_read = __libc_read(fd, buf, size)
+    __libc_close(fd)
+
+    if bytes_read < 0 {
+        eprintln("vela: error: failed to read file")
+        __libc_exit(1)
+    }
+
+    *(buf + bytes_read) = 0
+    return string{ ptr: buf, len: bytes_read }
+}
+
+// ============================================================
+// HIR dump
+// ============================================================
+
+pub fn print_hir_decl_names(lowerer: &Lowerer) void {
+    eprintln("HIR declarations:")
+    const n = lowerer.get_decl_count()
+    var i: i64 = 0
+    for i < n {
+        const d = lowerer.get_decl(i)
+        match d {
+            HirDecl.Fn(f) => {
+                eprint("  fn ")
+                eprintln(f.name)
+            }
+            HirDecl.Struct(s) => {
+                eprint("  struct ")
+                eprintln(s.name)
+            }
+            HirDecl.Enum(e) => {
+                eprint("  enum ")
+                eprintln(e.name)
+            }
+            HirDecl.Impl(im) => {
+                eprint("  impl ")
+                eprintln(im.type_name)
+            }
+            HirDecl.Trait(t) => {
+                eprint("  trait ")
+                eprintln(t.name)
+            }
+        }
+        i = i + 1
+    }
+}
