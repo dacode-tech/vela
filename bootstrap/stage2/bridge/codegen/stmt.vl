@@ -292,264 +292,7 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
     return 0
 }
 
-// ============================================================
-// For loops
-// ============================================================
-
-fn codegen_for(ctx: &mut CodegenCtx, s: &ForStmt) u64 {
-    const fn_val = ctx.current_fn
-
-    // Handle range-based for: for i in start..end { body }
-    match s.range {
-        Option.Some(range) => {
-            return codegen_for_range(ctx, &range, &s.body)
-        }
-        Option.None => {}
-    }
-
-    // Handle condition-only for: for cond { body }
-    match s.cond {
-        Option.Some(cond_expr) => {
-            return codegen_for_cond(ctx, &cond_expr, &s.body)
-        }
-        Option.None => {}
-    }
-
-    // Handle iterator for: for item in collection { body }
-    match s.iter {
-        Option.Some(iter) => {
-            return codegen_for_iter(ctx, &iter, &s.body)
-        }
-        Option.None => {}
-    }
-
-    // Infinite loop: for { body }
-    return codegen_for_cond_infinite(ctx, &s.body)
-}
-
-fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
-    const fn_val = ctx.current_fn
-    const b = ctx.builder
-
-    // Emit: start value
-    const start_val = codegen_expr(ctx, &range.start)
-    const end_val = codegen_expr(ctx, &range.end)
-
-    // Allocate loop variable
-    const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, range.name)
-    LLVMBuildStore(b, start_val, i_alloca)
-
-    // Create blocks
-    const cond_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.cond")
-    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.body")
-    const inc_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.inc")
-    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "for.end")
-
-    LLVMBuildBr(b, cond_bb)
-
-    // Condition: i < end
-    LLVMPositionBuilderAtEnd(b, cond_bb)
-    const i_val = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i")
-    const cmp = LLVMBuildICmp(b, 40, i_val, end_val, "cmp")
-    LLVMBuildCondBr(b, cmp, body_bb, end_bb)
-
-    // Body
-    LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
-    ctx.define_sym(range.name, i_alloca, true)
-    const _body_val = codegen_block(ctx, body)
-    ctx.pop_scope()
-    LLVMBuildBr(b, inc_bb)
-
-    // Increment: i = i + 1
-    LLVMPositionBuilderAtEnd(b, inc_bb)
-    const i_curr = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.cur")
-    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
-    const i_next = LLVMBuildAdd(b, i_curr, one, "i.next")
-    LLVMBuildStore(b, i_next, i_alloca)
-    LLVMBuildBr(b, cond_bb)
-
-    // After loop
-    LLVMPositionBuilderAtEnd(b, end_bb)
-    return 0
-}
-
-fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
-    const fn_val = ctx.current_fn
-    const b = ctx.builder
-
-    // Evaluate collection expression once
-    const coll_val = codegen_expr(ctx, &iter.expr)
-
-    // Detect if collection is a string
-    var coll_is_str = false
-    match iter.expr {
-        Expr.StringLit(_) => { coll_is_str = true }
-        Expr.Ident(id) => {
-            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
-            if str_eq(t, "string") { coll_is_str = true }
-        }
-        _ => {}
-    }
-
-    // Get collection length
-    var len_fn_name = "List.len"
-    if coll_is_str { len_fn_name = "strlen" }
-    const len_fn = stmt_get_or_declare_fn(ctx, len_fn_name, 1)
-    const len_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
-    var len_args = List<u64>.new()
-    len_args.push(coll_val)
-    const len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
-
-    // Index counter + loop variable (allocas before loop to avoid stack growth)
-    const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, "__iter_i")
-    const item_alloca = LLVMBuildAlloca(b, ctx.ty_i64, iter.name)
-    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-    LLVMBuildStore(b, zero, i_alloca)
-
-    // Create blocks
-    const cond_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.cond")
-    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.body")
-    const inc_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.inc")
-    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.end")
-
-    ctx.push_loop(end_bb, inc_bb)
-    LLVMBuildBr(b, cond_bb)
-
-    // Condition: i < len
-    LLVMPositionBuilderAtEnd(b, cond_bb)
-    const i_val = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i")
-    const cmp = LLVMBuildICmp(b, 40, i_val, len_val, "cmp")
-    LLVMBuildCondBr(b, cmp, body_bb, end_bb)
-
-    // Body: item = collection[i]
-    LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
-
-    const i_cur = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.cur")
-    var idx_fn_name = "List.__index"
-    if coll_is_str { idx_fn_name = "byte_at" }
-    const idx_fn = stmt_get_or_declare_fn(ctx, idx_fn_name, 2)
-    const idx_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
-    var idx_args = List<u64>.new()
-    idx_args.push(coll_val)
-    idx_args.push(i_cur)
-    const elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
-
-    // Bind loop variable (alloca hoisted before loop)
-    LLVMBuildStore(b, elem_val, item_alloca)
-    ctx.define_sym(iter.name, item_alloca, true)
-
-    const _body_val = codegen_block(ctx, body)
-    ctx.pop_scope()
-
-    // Only add back-edge if block not already terminated
-    const cur_bb = LLVMGetInsertBlock(b)
-    if LLVMGetBasicBlockTerminator(cur_bb) == 0 {
-        LLVMBuildBr(b, inc_bb)
-    }
-
-    // Increment: i = i + 1
-    LLVMPositionBuilderAtEnd(b, inc_bb)
-    const i_inc = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.inc")
-    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
-    const i_next = LLVMBuildAdd(b, i_inc, one, "i.next")
-    LLVMBuildStore(b, i_next, i_alloca)
-    LLVMBuildBr(b, cond_bb)
-
-    // After loop
-    LLVMPositionBuilderAtEnd(b, end_bb)
-    ctx.pop_loop()
-    return 0
-}
-
-fn codegen_for_cond(ctx: &mut CodegenCtx, cond: &Expr, body: &Block) u64 {
-    const fn_val = ctx.current_fn
-    const b = ctx.builder
-
-    const cond_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.cond")
-    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.body")
-    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.end")
-
-    ctx.push_loop(end_bb, cond_bb)
-    LLVMBuildBr(b, cond_bb)
-
-    LLVMPositionBuilderAtEnd(b, cond_bb)
-    const cond_raw = codegen_expr(ctx, cond)
-    if cond_raw == 0 {
-        LLVMBuildBr(b, end_bb)
-    } else {
-        const cond_val = LLVMBuildTrunc(b, cond_raw, ctx.ty_i1, "cond")
-        LLVMBuildCondBr(b, cond_val, body_bb, end_bb)
-    }
-
-    LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
-    const _body_val = codegen_block(ctx, body)
-    ctx.pop_scope()
-    // Only add back-edge if block not already terminated (break/continue/return)
-    const cur_bb2 = LLVMGetInsertBlock(b)
-    if LLVMGetBasicBlockTerminator(cur_bb2) == 0 {
-        LLVMBuildBr(b, cond_bb)
-    }
-    ctx.pop_loop()
-
-    LLVMPositionBuilderAtEnd(b, end_bb)
-    return 0
-}
-
-fn codegen_for_cond_infinite(ctx: &mut CodegenCtx, body: &Block) u64 {
-    const fn_val = ctx.current_fn
-    const b = ctx.builder
-
-    const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "loop.body")
-    const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "loop.end")
-
-    ctx.push_loop(end_bb, body_bb)
-    LLVMBuildBr(b, body_bb)
-    LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
-    const _val = codegen_block(ctx, body)
-    ctx.pop_scope()
-    // Only add back-edge if block not already terminated (break/continue/return)
-    const cur_bb = LLVMGetInsertBlock(b)
-    if LLVMGetBasicBlockTerminator(cur_bb) == 0 {
-        LLVMBuildBr(b, body_bb)
-    }
-    ctx.pop_loop()
-
-    LLVMPositionBuilderAtEnd(b, end_bb)
-    return 0
-}
-
-// ============================================================
-// Break / Continue
-// ============================================================
-
-fn codegen_break(ctx: &mut CodegenCtx) u64 {
-    const bb = ctx.loop_break_bb()
-    if bb != 0 {
-        LLVMBuildBr(ctx.builder, bb)
-        // Create unreachable block for dead code after break
-        const dead_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, ctx.current_fn, "post.break")
-        LLVMPositionBuilderAtEnd(ctx.builder, dead_bb)
-    }
-    return 0
-}
-
-fn codegen_continue(ctx: &mut CodegenCtx) u64 {
-    const bb = ctx.loop_cont_bb()
-    if bb != 0 {
-        LLVMBuildBr(ctx.builder, bb)
-        // Create unreachable block for dead code after continue
-        const dead_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, ctx.current_fn, "post.cont")
-        LLVMPositionBuilderAtEnd(ctx.builder, dead_bb)
-    }
-    return 0
-}
-
-// Helper: detect if an expression is a struct literal and return its type name.
-fn detect_struct_type(expr: &Expr) string {
+pub fn detect_struct_type(expr: &Expr) string {
     match expr {
         Expr.StructLiteral(e) => { return e.type_name }
         Expr.StringLit(_) => { return "string" }
@@ -566,7 +309,7 @@ fn detect_struct_type(expr: &Expr) string {
 
 // Context-aware type detection: tries detect_struct_type first, then
 // checks function return type registry for plain function calls.
-fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
+pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
     const st = detect_struct_type(expr)
     if str_eq(st, "") == false { return st }
     // For Call expressions, try looking up the called function's return type
@@ -608,7 +351,7 @@ fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
 }
 
 // Extract type name from a callee expression (Type.method → "Type").
-fn detect_type_from_callee(expr: &Expr) string {
+pub fn detect_type_from_callee(expr: &Expr) string {
     match expr {
         Expr.Field(fe) => {
             const field_name = FieldExpr.__field_get_field(fe)
@@ -632,7 +375,7 @@ fn detect_type_from_callee(expr: &Expr) string {
 }
 
 // Extract type name from an Option<TypeExpr> annotation.
-fn extract_type_annotation(te_opt: &Option<TypeExpr>) string {
+pub fn extract_type_annotation(te_opt: &Option<TypeExpr>) string {
     match te_opt {
         Option.Some(te) => {
             match te {
@@ -654,7 +397,7 @@ fn extract_type_annotation(te_opt: &Option<TypeExpr>) string {
 }
 
 // Get existing function or forward-declare it with given arg count.
-fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
+pub fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
     const existing = LLVMGetNamedFunction(ctx.module, name)
     if existing != 0 { return existing }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
