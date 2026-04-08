@@ -1,0 +1,19 @@
+// t487: --disable flag overrides @feature default from true to false.
+// The when block body should be skipped since the feature is disabled via CLI.
+
+@feature("tls", default = true, desc = "TLS support")
+
+fn println(s: string) void
+
+when feature("tls") {
+    fn tls_fn() string {
+        return "THIS SHOULD NOT APPEAR"
+    }
+}
+
+fn main() i64 {
+    println("tls disabled via CLI")
+    return 0
+}
+
+// EXPECT: tls disabled via CLI

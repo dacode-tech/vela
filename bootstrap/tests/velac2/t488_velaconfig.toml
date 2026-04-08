@@ -1,0 +1,3 @@
+# .velaconfig for t488 test
+[features]
+networking = true

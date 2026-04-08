@@ -1,0 +1,18 @@
+// t488: --config flag loads .velaconfig and enables features.
+
+@feature("networking", default = false, desc = "Networking support")
+
+fn println(s: string) void
+
+when feature("networking") {
+    fn net_greeting() string {
+        return "networking enabled via config"
+    }
+}
+
+fn main() i64 {
+    println(net_greeting())
+    return 0
+}
+
+// EXPECT: networking enabled via config

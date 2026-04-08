@@ -15,6 +15,18 @@ use lexer { Lexer }
 
 fn eprintln(s: string) void
 fn str_eq(a: string, b: string) i64
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
+// Runtime FFI for reading CLI args and config files
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(index: i32) string
+fn __libc_open(path: string, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __vela_page_alloc(size: u64) &u8
+fn __vela_raw_cstr(p: &u8) string
 
 pub struct Parser {
     tokens: List<Token>
@@ -370,6 +382,9 @@ pub struct Parser {
     pub fn parse_file(self: &mut Parser, filename: string, decls: &mut List<Decl>) void {
         // Track @feature defaults for evaluating when blocks at parse time.
         var features = Map<string, bool>.new()
+        // Seed features from CLI flags (--enable/--disable) and --config file.
+        // CLI overrides win over @feature source defaults.
+        load_cli_features(&features)
         for not self.at_end() and self.steps < self.step_budget {
             self.skip_newlines()
             if self.at_end() { break }
@@ -382,11 +397,18 @@ pub struct Parser {
                 const prev_pos = self.pos
                 const decl = self.parse_decl()
                 // Register @feature defaults for later when evaluation.
+                // CLI overrides are preserved: only set if not already overridden.
                 match decl {
                     Decl.Feature(f) => {
                         const fname = FeatureDecl.__field_get_name(&f)
-                        const fval = FeatureDecl.__field_get_default_val(&f)
-                        features.set(fname, fval)
+                        const existing = features.get(fname)
+                        match existing {
+                            Option.Some(_) => {}
+                            Option.None => {
+                                const fval = FeatureDecl.__field_get_default_val(&f)
+                                features.set(fname, fval)
+                            }
+                        }
                     }
                     _ => {}
                 }
@@ -500,5 +522,154 @@ pub struct Parser {
 
     pub fn final_decls_len(self: &Parser) u64 {
         return 0
+    }
+}
+
+// ============================================================
+// .velaconfig file reading and TOML parsing (DEC-075, Step 5)
+// ============================================================
+
+// Read a file at the given path into a string. Returns "" on failure with warning.
+fn read_config_file(path: string) string {
+    const fd = __libc_open(path, 0, 0)
+    if fd < 0 {
+        eprintln("vela: warning: cannot open config file")
+        return ""
+    }
+    const size = __libc_lseek(fd, 0, 2)
+    if size <= 0 {
+        __libc_close(fd)
+        eprintln("vela: warning: config file is empty")
+        return ""
+    }
+    __libc_lseek(fd, 0, 0)
+    const buf = __vela_page_alloc(size + 1)
+    if buf == 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const n = __libc_read(fd, buf, size)
+    __libc_close(fd)
+    if n <= 0 { return "" }
+    return __vela_raw_cstr(buf)
+}
+
+// Parse a TOML-subset .velaconfig and populate the features map.
+// Format:   [features]
+//           tls = true
+//           http2 = false
+fn parse_velaconfig(content: string, features: &mut Map<string, bool>) void {
+    const len = strlen(content)
+    var in_features = false
+    var pos: u64 = 0
+    for pos < len {
+        // Skip whitespace at line start
+        for pos < len and (byte_at(content, pos) == 32 or byte_at(content, pos) == 9) {
+            pos = pos + 1
+        }
+        if pos >= len { break }
+        const ch = byte_at(content, pos)
+        // Skip newlines
+        if ch == 10 or ch == 13 {
+            pos = pos + 1
+            continue
+        }
+        // Skip comment lines
+        if ch == 35 {
+            for pos < len and byte_at(content, pos) != 10 {
+                pos = pos + 1
+            }
+            continue
+        }
+        // Section header: [features]
+        if ch == 91 {
+            // Find ']'
+            var end = pos + 1
+            for end < len and byte_at(content, end) != 93 {
+                end = end + 1
+            }
+            if end < len {
+                const section = content.slice(pos + 1, end)
+                in_features = str_eq(section, "features") == 1
+            }
+            // Skip to end of line
+            for pos < len and byte_at(content, pos) != 10 {
+                pos = pos + 1
+            }
+            continue
+        }
+        // Key = value line
+        if in_features {
+            // Read key (bare identifier)
+            var key_start = pos
+            for pos < len {
+                const b = byte_at(content, pos)
+                if b == 32 or b == 9 or b == 61 { break }
+                pos = pos + 1
+            }
+            const key = content.slice(key_start, pos)
+            // Skip whitespace and '='
+            for pos < len and (byte_at(content, pos) == 32 or byte_at(content, pos) == 9) {
+                pos = pos + 1
+            }
+            if pos < len and byte_at(content, pos) == 61 {
+                pos = pos + 1
+            }
+            for pos < len and (byte_at(content, pos) == 32 or byte_at(content, pos) == 9) {
+                pos = pos + 1
+            }
+            // Read value: true/false
+            var val_start = pos
+            for pos < len {
+                const b = byte_at(content, pos)
+                if b == 10 or b == 13 or b == 32 or b == 9 { break }
+                pos = pos + 1
+            }
+            const val = content.slice(val_start, pos)
+            if strlen(key) > 0 {
+                if str_eq(val, "true") == 1 {
+                    features.set(key, true)
+                } else if str_eq(val, "false") == 1 {
+                    features.set(key, false)
+                }
+            }
+        }
+        // Skip to end of line
+        for pos < len and byte_at(content, pos) != 10 {
+            pos = pos + 1
+        }
+    }
+}
+
+// Load feature overrides from CLI flags (--enable, --disable, --config).
+// Called at the start of parse_file() to seed the features map.
+fn load_cli_features(features: &mut Map<string, bool>) void {
+    const argc = __vela_get_argc()
+    var i: i32 = 1
+    for i < argc {
+        const arg = __vela_get_arg_cstr(i)
+        if str_eq(arg, "--enable") == 1 {
+            i = i + 1
+            if i < argc {
+                const name = __vela_get_arg_cstr(i)
+                features.set(name, true)
+            }
+        } else if str_eq(arg, "--disable") == 1 {
+            i = i + 1
+            if i < argc {
+                const name = __vela_get_arg_cstr(i)
+                features.set(name, false)
+            }
+        } else if str_eq(arg, "--config") == 1 {
+            i = i + 1
+            if i < argc {
+                const path = __vela_get_arg_cstr(i)
+                const content = read_config_file(path)
+                if strlen(content) > 0 {
+                    parse_velaconfig(content, features)
+                }
+            }
+        }
+        i = i + 1
     }
 }

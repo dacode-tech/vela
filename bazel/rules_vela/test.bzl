@@ -25,9 +25,12 @@ def _vela_test_impl(ctx):
         src = src.path,
         out = ll_out.path,
     )
+    data_files = []
+    for d in ctx.attr.data:
+        data_files += d.files.to_list()
     ctx.actions.run_shell(
         command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + compile_cmd,
-        inputs = [src, compiler],
+        inputs = [src, compiler] + data_files,
         outputs = [ll_out],
         mnemonic = "VelaTestCompile",
         progress_message = "Test compile %s" % src.short_path,
@@ -188,6 +191,11 @@ vela_test = rule(
         "compiler_flags": attr.string_list(
             default = [],
             doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
+        ),
+        "data": attr.label_list(
+            default = [],
+            allow_files = True,
+            doc = "Additional data files needed at compile time (e.g., .velaconfig)",
         ),
     },
     test = True,

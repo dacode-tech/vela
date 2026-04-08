@@ -1,0 +1,18 @@
+// t486: --enable flag overrides @feature default from false to true.
+
+@feature("experimental", default = false, desc = "Experimental features")
+
+fn println(s: string) void
+
+when feature("experimental") {
+    fn get_experimental() string {
+        return "experimental enabled via CLI"
+    }
+}
+
+fn main() i64 {
+    println(get_experimental())
+    return 0
+}
+
+// EXPECT: experimental enabled via CLI

@@ -226,6 +226,15 @@ fn parse_cli(argc: i32) CliOptions {
             continue
         }
         if starts_with(arg, "-") {
+            // --enable/--disable/--config are consumed by the parser directly from argv.
+            if arg == "--enable" or arg == "--disable" or arg == "--config" {
+                if i + 1 >= argc {
+                    eprintln("vela: error: flag requires a value")
+                    __libc_exit(1)
+                }
+                i = i + 2
+                continue
+            }
             eprintln("vela: error: unknown flag")
             __libc_exit(1)
         }
@@ -254,6 +263,9 @@ fn is_valued_flag(arg: string) bool {
     if arg == "--emit" { return true }
     if arg == "--test-filter" { return true }
     if arg == "--emit-dir" { return true }
+    if arg == "--enable" { return true }
+    if arg == "--disable" { return true }
+    if arg == "--config" { return true }
     return false
 }
 
