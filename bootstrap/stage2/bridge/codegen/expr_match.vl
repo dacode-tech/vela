@@ -1,0 +1,436 @@
+// codegen/expr_match.vl — Match expression codegen (bridge)
+//
+// Split from codegen/expr.vl for maintainability.
+// Compiled by velac1; all LLVM handles are u64.
+
+use ast {
+    Expr, Block,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
+    SliceExpr, FieldInit,
+}
+use token { TokenKind }
+use types { str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API (link-time resolved) --
+
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildMul(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSRem(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildXor(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
+fn LLVMBuildNot(b: u64, v: u64, n: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, count: u64, name: string) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildGEP2(b: u64, ty: u64, ptr: u64, indices: u64, count: u64, name: string) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildPhi(b: u64, ty: u64, name: string) u64
+fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_phi_add_incoming2(phi: u64, v1: u64, bb1: u64, v2: u64, bb2: u64) void
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMGetBasicBlockTerminator(bb: u64) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
+fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMCountParams(fn_val: u64) u64
+fn LLVMCountBasicBlocks(fn_val: u64) u64
+
+// Typed ABI support (B.5c seed refresh)
+fn abi_is_typed() u64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+
+// Integer compare predicates
+// P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
+// ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
+
+
+
+// ============================================================
+// Match expressions
+// ============================================================
+
+pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
+    const subject = codegen_expr(ctx, &e.subject)
+    const fn_val = ctx.current_fn
+    const b = ctx.builder
+
+    // Result alloca (non-returning arms store here)
+    const result_ptr = LLVMBuildAlloca(b, ctx.ty_i64, "match.res")
+    LLVMBuildStore(b, LLVMConstInt(ctx.ty_i64, 0, 0), result_ptr)
+
+    const arms = e.arms
+    const arm_count = List.len(arms)
+    if arm_count == 0 {
+        return LLVMBuildLoad2(b, ctx.ty_i64, result_ptr, "match.val")
+    }
+
+    // Pre-scan to find the enum type name for typed ABI tag extraction (B.5c)
+    var match_enum_type = ""
+    for si in 0..arm_count {
+        if str_eq(match_enum_type, "") {
+            const scan_arm = arms[si]
+            const scan_pat = MatchArm.__field_get_pattern(scan_arm)
+            match scan_pat {
+                Expr.Call(sce) => {
+                    match CallExpr.__field_get_func(sce) {
+                        Expr.Field(sfe) => {
+                            match FieldExpr.__field_get_x(sfe) {
+                                Expr.Ident(sid) => {
+                                    match_enum_type = IdentExpr.__field_get_name(sid)
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Expr.Field(sfe) => {
+                    match FieldExpr.__field_get_x(sfe) {
+                        Expr.Ident(sid) => {
+                            match_enum_type = IdentExpr.__field_get_name(sid)
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // Extract tag based on enum type (B.5c: typed ABI uses GEP, non-typed uses mask)
+    var tag: u64 = 0
+    var is_payload_enum = false
+    if abi_is_typed() != 0 {
+        if str_eq(match_enum_type, "") == false {
+            var enum_ty = ctx.lookup_enum_llvm_type(match_enum_type)
+            if enum_ty == 0 {
+                if ctx.enum_type_has_payload(match_enum_type) {
+                    // Cross-module payload enum: create {i8, i64} struct type on-demand
+                    const ename = vela_str_concat3("enum.", match_enum_type, "")
+                    var etypes = List<u64>.new()
+                    etypes.push(ctx.ty_i8)
+                    etypes.push(ctx.ty_i64)
+                    enum_ty = vela_make_named_struct_typed(ctx.llvm_ctx, ename, etypes, 0)
+                    ctx.register_enum_llvm_type(match_enum_type, enum_ty)
+                }
+            }
+            if enum_ty != 0 and ctx.enum_type_has_payload(match_enum_type) {
+                is_payload_enum = true
+                // Null guard: if subject is 0 (P-LIVE-020 cross-module const = 0),
+                // fall back to mask extraction to avoid null-pointer GEP crash.
+                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+                const is_null = LLVMBuildICmp(b, 32, subject, zero, "is.null")
+                const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.gep")
+                const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.null")
+                const done_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.done")
+                LLVMBuildCondBr(b, is_null, null_bb, gep_bb)
+                // GEP path: extract tag from heap-allocated enum struct
+                LLVMPositionBuilderAtEnd(b, gep_bb)
+                const subject_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr")
+                const tag_gep = vela_build_struct_gep(b, enum_ty, subject_ptr, 0, "tag.ptr")
+                const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "tag.i8")
+                const tag_ext = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "tag.ext")
+                LLVMBuildBr(b, done_bb)
+                // Null path: use mask (old ABI compat for P-LIVE-020 zero constants)
+                LLVMPositionBuilderAtEnd(b, null_bb)
+                const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+                const tag_mask = LLVMBuildAnd(b, subject, mask, "tag.mask")
+                LLVMBuildBr(b, done_bb)
+                // Merge: phi to select correct tag
+                LLVMPositionBuilderAtEnd(b, done_bb)
+                const phi = LLVMBuildPhi(b, ctx.ty_i64, "tag")
+                vela_phi_add_incoming2(phi, tag_ext, gep_bb, tag_mask, null_bb)
+                tag = phi
+            } else {
+                // Pure-tag enum: existing mask approach
+                const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+                tag = LLVMBuildAnd(b, subject, mask, "tag")
+            }
+        } else {
+            // No enum type found: existing mask approach
+            const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+            tag = LLVMBuildAnd(b, subject, mask, "tag")
+        }
+    } else {
+        // Non-typed ABI: existing mask approach
+        const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+        tag = LLVMBuildAnd(b, subject, mask, "tag")
+    }
+
+    const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.end")
+
+    var done = false
+    for ai in 0..arm_count {
+        if done == false {
+            const arm = arms[ai]
+            // P-LIVE-013: arm from indexed access is untyped
+            const pat = MatchArm.__field_get_pattern(arm)
+            const arm_body = MatchArm.__field_get_body(arm)
+
+            // Analyze pattern to determine: wildcard, variant tag, payload binding
+            var is_wildcard = false
+            var arm_tag_val: u64 = 0 - 1
+            var has_payload = false
+            var payload_name = ""
+            var pat_enum_type = ""
+            var pat_variant_name = ""
+
+            match pat {
+                Expr.Ident(id) => {
+                    if str_eq(IdentExpr.__field_get_name(id), "_") {
+                        is_wildcard = true
+                    }
+                }
+                Expr.Call(ce) => {
+                    // EnumType.Variant(binding) — variant with payload
+                    match CallExpr.__field_get_func(ce) {
+                        Expr.Field(fe) => {
+                            const vname = FieldExpr.__field_get_field(fe)
+                            match FieldExpr.__field_get_x(fe) {
+                                Expr.Ident(tid) => {
+                                    const tname = IdentExpr.__field_get_name(tid)
+                                    arm_tag_val = ctx.lookup_enum_tag(tname, vname)
+                                    pat_enum_type = tname
+                                    pat_variant_name = vname
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                    const call_args = CallExpr.__field_get_args(ce)
+                    if List.len(call_args) > 0 {
+                        match call_args[0] {
+                            Expr.Ident(bid) => {
+                                payload_name = IdentExpr.__field_get_name(bid)
+                                has_payload = true
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Expr.Field(fe) => {
+                    // EnumType.Variant — variant without payload
+                    const vname = FieldExpr.__field_get_field(fe)
+                    match FieldExpr.__field_get_x(fe) {
+                        Expr.Ident(tid) => {
+                            const tname = IdentExpr.__field_get_name(tid)
+                            arm_tag_val = ctx.lookup_enum_tag(tname, vname)
+                        }
+                        _ => {}
+                    }
+                }
+                _ => { is_wildcard = true }
+            }
+
+            // Create body block + comparison chain
+            const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.arm")
+            var next_check: u64 = 0
+
+            if is_wildcard {
+                LLVMBuildBr(b, body_bb)
+            } else {
+                // If tag not found locally (cross-module enum), call constructor fn
+                var tag_const: u64 = 0
+                if arm_tag_val == (0 - 1) {
+                    // Cross-module: call @EnumType.Variant() to get tag at runtime
+                    // Extract type.variant from the pattern
+                    var ctor_name = ""
+                    match pat {
+                        Expr.Call(pce) => {
+                            match CallExpr.__field_get_func(pce) {
+                                Expr.Field(pfe) => {
+                                    const pvn = FieldExpr.__field_get_field(pfe)
+                                    match FieldExpr.__field_get_x(pfe) {
+                                        Expr.Ident(pid) => {
+                                            ctor_name = vela_str_concat3(IdentExpr.__field_get_name(pid), ".", pvn)
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        Expr.Field(pfe) => {
+                            const pvn = FieldExpr.__field_get_field(pfe)
+                            match FieldExpr.__field_get_x(pfe) {
+                                Expr.Ident(pid) => {
+                                    ctor_name = vela_str_concat3(IdentExpr.__field_get_name(pid), ".", pvn)
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                    if str_eq(ctor_name, "") == false {
+                        if is_payload_enum {
+                            if has_payload {
+                                // Payload variant: call ctor with 1 dummy arg (actual ctor takes payload)
+                                const ctor_fn = get_or_declare_fn(ctx, ctor_name, 1)
+                                var param_types = List<u64>.new()
+                                param_types.push(ctx.ty_i64)
+                                const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                var dummy_args = List<u64>.new()
+                                dummy_args.push(LLVMConstInt(ctx.ty_i64, 0, 0))
+                                const ctor_result = vela_build_call(b, ctor_ty, ctor_fn, dummy_args, "ctor.ptr")
+                                const c_enum_ty = ctx.lookup_enum_llvm_type(match_enum_type)
+                                const ctag_gep = vela_build_struct_gep(b, c_enum_ty, ctor_result, 0, "ctag.ptr")
+                                const ctag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, ctag_gep, "ctag.i8")
+                                tag_const = LLVMBuildZExt(b, ctag_i8, ctx.ty_i64, "ctag")
+                            } else {
+                                // No-payload variant of payload enum: 0 args, ptr return
+                                const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
+                                const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+                                var no_args = List<u64>.new()
+                                const ctor_result = vela_build_call(b, ctor_ty, ctor_fn, no_args, "ctor.ptr")
+                                const c_enum_ty = ctx.lookup_enum_llvm_type(match_enum_type)
+                                const ctag_gep = vela_build_struct_gep(b, c_enum_ty, ctor_result, 0, "ctag.ptr")
+                                const ctag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, ctag_gep, "ctag.i8")
+                                tag_const = LLVMBuildZExt(b, ctag_i8, ctx.ty_i64, "ctag")
+                            }
+                        } else {
+                            const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
+                            const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                            var no_args = List<u64>.new()
+                            tag_const = vela_build_call(b, ctor_ty, ctor_fn, no_args, "tag.val")
+                        }
+                    } else {
+                        tag_const = LLVMConstInt(ctx.ty_i64, arm_tag_val, 0)
+                    }
+                } else {
+                    tag_const = LLVMConstInt(ctx.ty_i64, arm_tag_val, 0)
+                }
+                const cmp = LLVMBuildICmp(b, 32, tag, tag_const, "match.cmp")
+                if ai + 1 < arm_count {
+                    next_check = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.next")
+                    LLVMBuildCondBr(b, cmp, body_bb, next_check)
+                } else {
+                    LLVMBuildCondBr(b, cmp, body_bb, merge_bb)
+                }
+            }
+
+            // Codegen arm body
+            LLVMPositionBuilderAtEnd(b, body_bb)
+            ctx.push_scope()
+
+            if has_payload {
+                if is_payload_enum {
+                    // Typed ABI: extract payload via GEP (B.5c — fixes Linux ARM64 crash)
+                    const e_ty = ctx.lookup_enum_llvm_type(pat_enum_type)
+                    const subj_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr2")
+                    const pay_gep = vela_build_struct_gep(b, e_ty, subj_ptr, 1, "pay.ptr")
+                    const payload = LLVMBuildLoad2(b, ctx.ty_i64, pay_gep, "payload")
+                    var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
+                    ctx.define_sym_typed(payload_name, payload, false, pt)
+                } else {
+                    // Non-typed: existing shift approach
+                    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                    const payload = LLVMBuildAShr(b, subject, eight, "payload")
+                    var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
+                    ctx.define_sym_typed(payload_name, payload, false, pt)
+                }
+            }
+
+            const body_val = codegen_expr(ctx, &arm_body)
+            const exit_bb = LLVMGetInsertBlock(b)
+            const has_term = LLVMGetBasicBlockTerminator(exit_bb) != 0
+
+            ctx.pop_scope()
+
+            if has_term == false {
+                if body_val != 0 {
+                    LLVMBuildStore(b, body_val, result_ptr)
+                }
+                LLVMBuildBr(b, merge_bb)
+            }
+
+            // Position at next check block for next arm
+            if is_wildcard {
+                done = true
+            } else {
+                if next_check != 0 {
+                    LLVMPositionBuilderAtEnd(b, next_check)
+                }
+            }
+        }
+    }
+
+    LLVMPositionBuilderAtEnd(b, merge_bb)
+    return LLVMBuildLoad2(b, ctx.ty_i64, result_ptr, "match.val")
+}
+
+// ============================================================
+// Integer parsing helper
+// ============================================================
+
+pub fn parse_int_value(s: string) u64 {
+    var result: u64 = 0
+    for i in 0..strlen(s) {
+        const c = byte_at(s, i)
+        if c >= 48 {
+            if c <= 57 {
+                result = result * 10 + (c - 48)
+            }
+        }
+    }
+    return result
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "ICMP predicates match LLVM" {
+    assert_eq(ICMP_EQ, 32)
+    assert_eq(ICMP_NE, 33)
+    assert_eq(ICMP_SGT, 38)
+    assert_eq(ICMP_SLT, 40)
+}
+
+test "parse_int_value basic" {
+    assert_eq(parse_int_value("42"), 42)
+    assert_eq(parse_int_value("0"), 0)
+    assert_eq(parse_int_value("123"), 123)
+}
+
+test "parse_int_value ignores non-digits" {
+    // hex prefix handling deferred
+    assert_eq(parse_int_value("100"), 100)
+}

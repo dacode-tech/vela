@@ -1,0 +1,283 @@
+// codegen/expr_strings.vl — String expression codegen (bridge)
+//
+// Split from codegen/expr.vl for maintainability.
+// Compiled by velac1; all LLVM handles are u64.
+
+use ast {
+    Expr, Block,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
+    SliceExpr, FieldInit,
+}
+use token { TokenKind }
+use types { str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API (link-time resolved) --
+
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildMul(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSRem(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildXor(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
+fn LLVMBuildNot(b: u64, v: u64, n: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, count: u64, name: string) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildGEP2(b: u64, ty: u64, ptr: u64, indices: u64, count: u64, name: string) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildPhi(b: u64, ty: u64, name: string) u64
+fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_phi_add_incoming2(phi: u64, v1: u64, bb1: u64, v2: u64, bb2: u64) void
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMGetBasicBlockTerminator(bb: u64) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
+fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMCountParams(fn_val: u64) u64
+fn LLVMCountBasicBlocks(fn_val: u64) u64
+
+// Typed ABI support (B.5c seed refresh)
+fn abi_is_typed() u64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+
+// Integer compare predicates
+// P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
+// ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
+
+
+// ============================================================
+// String literals + interpolation
+// ============================================================
+
+pub fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
+    if e.raw == false and string_has_interpolation(e.value) {
+        return codegen_interpolated_string(ctx, e.value)
+    }
+    return emit_raw_string(ctx, e.value)
+}
+
+pub fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
+    const len = strlen(s)
+    return vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, s, len)
+}
+
+fn string_has_interpolation(s: string) bool {
+    var i: i64 = 0
+    const len = strlen(s)
+    while i < len {
+        if s.byte_at(i) == 92 and i + 1 < len {
+            i = i + 2
+            continue
+        }
+        if s.byte_at(i) == 123 { return true }
+        i = i + 1
+    }
+    return false
+}
+
+pub fn codegen_interpolated_string(ctx: &mut CodegenCtx, raw: string) u64 {
+    var result: i64 = 0
+    var current = ""
+    var in_expr = false
+    var i: i64 = 0
+    const len = strlen(raw)
+    while i < len {
+        const ch = raw.byte_at(i)
+        if in_expr == false {
+            if ch == 92 and i + 1 < len {
+                const next = raw.byte_at(i + 1)
+                if next == 123 or next == 125 or next == 92 or next == 34 {
+                    current = vela_str_concat3(current, raw.slice(i + 1, i + 2), "")
+                    i = i + 2
+                    continue
+                }
+                current = vela_str_concat3(current, raw.slice(i, i + 2), "")
+                i = i + 2
+                continue
+            }
+            if ch == 123 {
+                if strlen(current) > 0 {
+                    const lit_val = emit_raw_string(ctx, current)
+                    result = interp_concat(ctx, result, lit_val)
+                    current = ""
+                }
+                in_expr = true
+                i = i + 1
+                continue
+            }
+            current = vela_str_concat3(current, raw.slice(i, i + 1), "")
+            i = i + 1
+            continue
+        }
+        if ch == 125 {
+            const expr_val = interp_eval_expr(ctx, current)
+            result = interp_concat(ctx, result, expr_val)
+            current = ""
+            in_expr = false
+            i = i + 1
+            continue
+        }
+        current = vela_str_concat3(current, raw.slice(i, i + 1), "")
+        i = i + 1
+    }
+    if strlen(current) > 0 {
+        const lit_val = emit_raw_string(ctx, current)
+        result = interp_concat(ctx, result, lit_val)
+    }
+    if result == 0 {
+        return emit_raw_string(ctx, "")
+    }
+    return result
+}
+
+pub fn interp_concat(ctx: &mut CodegenCtx, a: i64, b: i64) i64 {
+    if a == 0 { return b }
+    const fn_val = get_or_declare_fn(ctx, "__vela_string_concat", 2)
+    var args = List<u64>.new()
+    args.push(a)
+    args.push(b)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, args, "concat")
+}
+
+fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) i64 {
+    if interp_has_paren(expr_text) {
+        return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+    }
+    const dot_pos = interp_find_dot(expr_text)
+    if dot_pos > 0 {
+        const var_name = expr_text.slice(0, dot_pos)
+        const field_name = expr_text.slice(dot_pos + 1, strlen(expr_text))
+        if interp_find_dot(field_name) > 0 {
+            return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+        }
+        return interp_eval_field(ctx, var_name, field_name)
+    }
+    const val = ctx.lookup_sym(expr_text)
+    if val != 0 {
+        if ctx.sym_needs_load(expr_text) {
+            const loaded = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, val, expr_text)
+            return interp_to_string(ctx, loaded, ctx.lookup_sym_type(expr_text))
+        }
+        return interp_to_string(ctx, val, ctx.lookup_sym_type(expr_text))
+    }
+    return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+}
+
+fn interp_has_paren(s: string) bool {
+    var i: i64 = 0
+    const len = strlen(s)
+    while i < len {
+        if s.byte_at(i) == 40 or s.byte_at(i) == 41 or s.byte_at(i) == 91 or s.byte_at(i) == 93 { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn interp_eval_field(ctx: &mut CodegenCtx, var_name: string, field_name: string) i64 {
+    const var_type = ctx.lookup_sym_type(var_name)
+    if str_eq(var_type, "") {
+        return emit_raw_string(ctx, vela_str_concat3("{", vela_str_concat3(var_name, ".", field_name), "}"))
+    }
+    const getter = vela_str_concat3(var_type, ".__field_get_", field_name)
+    var fn_val = LLVMGetNamedFunction(ctx.module, getter)
+    if fn_val == 0 {
+        fn_val = auto_declare_fn(ctx, getter, 1)
+    }
+    var recv = ctx.lookup_sym(var_name)
+    if recv != 0 and ctx.sym_needs_load(var_name) {
+        recv = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, recv, var_name)
+    }
+    if recv == 0 { recv = LLVMConstInt(ctx.ty_i64, 0, 0) }
+    var args = List<u64>.new()
+    args.push(recv)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const field_val = vela_build_call(ctx.builder, fn_ty, fn_val, args, "field")
+    return interp_to_string(ctx, field_val, interp_guess_field_type(field_name))
+}
+
+fn interp_to_string(ctx: &mut CodegenCtx, val: i64, type_hint: string) i64 {
+    if str_eq(type_hint, "string") { return val }
+    if str_eq(type_hint, "bool") {
+        const fn_val = get_or_declare_fn(ctx, "__vela_bool_to_string", 1)
+        const trunc = LLVMBuildTrunc(ctx.builder, val, LLVMInt1TypeInContext(ctx.llvm_ctx), "bval")
+        var args = List<u64>.new()
+        args.push(trunc)
+        const fn_ty = LLVMFunctionType(ctx.ty_i64, ctx.ty_i64, 1, 0)
+        return vela_build_call(ctx.builder, fn_ty, fn_val, args, "bstr")
+    }
+    const fn_val = get_or_declare_fn(ctx, "__vela_i64_to_string", 1)
+    var args = List<u64>.new()
+    args.push(val)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, args, "istr")
+}
+
+fn interp_guess_field_type(field_name: string) string {
+    if str_eq(field_name, "name") { return "string" }
+    if str_eq(field_name, "value") { return "string" }
+    if str_eq(field_name, "lexeme") { return "string" }
+    if str_eq(field_name, "message") { return "string" }
+    if str_eq(field_name, "path") { return "string" }
+    if str_eq(field_name, "url") { return "string" }
+    if str_eq(field_name, "label") { return "string" }
+    if str_eq(field_name, "description") { return "string" }
+    if str_eq(field_name, "text") { return "string" }
+    if str_eq(field_name, "key") { return "string" }
+    if str_eq(field_name, "hash") { return "string" }
+    if str_eq(field_name, "source_hash") { return "string" }
+    if str_eq(field_name, "flags_hash") { return "string" }
+    if str_eq(field_name, "dep_hash") { return "string" }
+    if str_eq(field_name, "target") { return "string" }
+    if str_eq(field_name, "arch") { return "string" }
+    if str_eq(field_name, "os") { return "string" }
+    if str_eq(field_name, "syscall_name") { return "string" }
+    return "i64"
+}
+
+fn interp_find_dot(s: string) i64 {
+    var i: i64 = 0
+    const len = strlen(s)
+    while i < len {
+        if s.byte_at(i) == 46 { return i }
+        i = i + 1
+    }
+    return 0
+}
+

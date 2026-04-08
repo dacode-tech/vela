@@ -1,0 +1,433 @@
+// codegen/expr_calls.vl — Function/method call expression codegen (bridge)
+//
+// Split from codegen/expr.vl for maintainability.
+// Compiled by velac1; all LLVM handles are u64.
+
+use ast {
+    Expr, Block,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
+    SliceExpr, FieldInit,
+}
+use token { TokenKind }
+use types { str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API (link-time resolved) --
+
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildMul(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSRem(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildXor(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
+fn LLVMBuildNot(b: u64, v: u64, n: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, count: u64, name: string) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildGEP2(b: u64, ty: u64, ptr: u64, indices: u64, count: u64, name: string) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildPhi(b: u64, ty: u64, name: string) u64
+fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_phi_add_incoming2(phi: u64, v1: u64, bb1: u64, v2: u64, bb2: u64) void
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMGetBasicBlockTerminator(bb: u64) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
+fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMCountParams(fn_val: u64) u64
+fn LLVMCountBasicBlocks(fn_val: u64) u64
+
+// Typed ABI support (B.5c seed refresh)
+fn abi_is_typed() u64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+
+// Integer compare predicates
+// P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
+// ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
+
+
+// ============================================================
+// Call expressions
+// ============================================================
+
+pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    // Check if this is an enum variant constructor or method call: X.method(args)
+    match e.func {
+        Expr.Field(fe) => {
+            // P-LIVE-013: fe from match extraction is untyped
+            const fe_field = FieldExpr.__field_get_field(fe)
+            match FieldExpr.__field_get_x(fe) {
+                Expr.Ident(id) => {
+                    const id_name = IdentExpr.__field_get_name(id)
+                    const tag = ctx.lookup_enum_tag(id_name, fe_field)
+                    if tag != (0 - 1) {
+                        // Enum variant constructor (local enum)
+                        const args = e.args
+                        const arg_count = List.len(args)
+
+                        // Typed ABI: payload enums call constructor functions (B.5c)
+                        if abi_is_typed() != 0 {
+                            if ctx.lookup_enum_llvm_type(id_name) != 0 {
+                                const ctor_name = vela_str_concat3(id_name, ".", fe_field)
+                                const ctor_fn = get_or_declare_fn(ctx, ctor_name, arg_count)
+                                if arg_count == 0 {
+                                    const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+                                    var no_args = List<u64>.new()
+                                    const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "enum.ptr")
+                                    return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                                }
+                                const payload = codegen_expr(ctx, &args[0])
+                                var ctor_args = List<u64>.new()
+                                ctor_args.push(payload)
+                                var param_types = List<u64>.new()
+                                param_types.push(ctx.ty_i64)
+                                const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, ctor_args, "enum.ptr")
+                                return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                            }
+                        }
+
+                        if arg_count == 0 {
+                            return LLVMConstInt(ctx.ty_i64, tag, 0)
+                        }
+                        // Single-payload: pack as (payload << 8) | tag
+                        const payload = codegen_expr(ctx, &args[0])
+                        const tag_val = LLVMConstInt(ctx.ty_i64, tag, 0)
+                        const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                        const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
+                        return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                    }
+
+                    // Try TypeName.method(args) — qualified method call
+                    const qualified = vela_str_concat3(id_name, ".", fe_field)
+                    const qfn = LLVMGetNamedFunction(ctx.module, qualified)
+                    if qfn != 0 {
+                        // Cross-module enum constructor: Type.Variant(payload)
+                        const q_params = LLVMCountParams(qfn)
+                        const q_args = List.len(e.args)
+                        if q_params == 0 and q_args > 0 {
+                            const first_ch = byte_at(fe_field, 0)
+                            if first_ch >= 65 and first_ch <= 90 {
+                                // Typed ABI: payload enum found with 0 params (match declared it)
+                                // but actual ctor has 1 param. Use typed fn type to call correctly.
+                                if abi_is_typed() != 0 and ctx.lookup_enum_llvm_type(id_name) != 0 {
+                                    const payload = codegen_expr(ctx, &e.args[0])
+                                    var ctor_args = List<u64>.new()
+                                    ctor_args.push(payload)
+                                    var param_types = List<u64>.new()
+                                    param_types.push(ctx.ty_i64)
+                                    const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                    const ep = vela_build_call(ctx.builder, ctor_ty, qfn, ctor_args, "enum.ptr")
+                                    return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                                }
+                                // Non-typed: PascalCase field → enum variant constructor (shift/or)
+                                const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                                var no_args = List<u64>.new()
+                                const tag_val = vela_build_call(ctx.builder, ctor_ty, qfn, no_args, "tag")
+                                const payload = codegen_expr(ctx, &e.args[0])
+                                const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                                const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
+                                return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                            }
+                        }
+                        // Typed ABI: payload enum ctor with 1 param returns ptr (B.5c)
+                        if abi_is_typed() != 0 {
+                            if q_params == 1 and q_args > 0 {
+                                const first_ch = byte_at(fe_field, 0)
+                                if first_ch >= 65 and first_ch <= 90 {
+                                    const payload = codegen_expr(ctx, &e.args[0])
+                                    var ctor_args = List<u64>.new()
+                                    ctor_args.push(payload)
+                                    var param_types = List<u64>.new()
+                                    param_types.push(ctx.ty_i64)
+                                    const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                    const ep = vela_build_call(ctx.builder, ctor_ty, qfn, ctor_args, "enum.ptr")
+                                    return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                                }
+                            }
+                        }
+                        return codegen_call_with_fn(ctx, qfn, e)
+                    }
+
+                    // string.method(args) → bare @method(args) (runtime convention)
+                    if str_eq(id_name, "string") {
+                        const sfn = get_or_declare_fn(ctx, fe_field, List.len(e.args))
+                        return codegen_call_with_fn(ctx, sfn, e)
+                    }
+
+                    // Try instance method: x.method(args) → Type.method(x, args)
+                    const sym_type = ctx.lookup_sym_type(id_name)
+                    if str_eq(sym_type, "") == false {
+                        if str_eq(sym_type, "string") {
+                            // String methods use bare names: @method(self, args)
+                            const smfn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
+                            return codegen_method_call(ctx, smfn, id, e)
+                        }
+                        const method_name = vela_str_concat3(sym_type, ".", fe_field)
+                        const mfn = LLVMGetNamedFunction(ctx.module, method_name)
+                        if mfn != 0 {
+                            return codegen_method_call(ctx, mfn, id, e)
+                        }
+                        // Auto-declare instance method
+                        const amfn = auto_declare_fn(ctx, method_name, List.len(e.args) + 1)
+                        return codegen_method_call(ctx, amfn, id, e)
+                    }
+
+                    // Heuristic: try known stdlib type for untyped vars.
+                    // ONLY for lowercase receiver names (variables).
+                    // PascalCase names (Type.method) are always qualified static calls.
+                    const id_first = byte_at(id_name, 0)
+                    if id_first < 65 or id_first > 90 {
+                        const guessed = guess_receiver_type(ctx, fe_field, List.len(e.args))
+                        if str_eq(guessed, "") == false {
+                            const gmfn = resolve_guessed_method(ctx, guessed, fe_field, List.len(e.args) + 1)
+                            return codegen_method_call(ctx, gmfn, id, e)
+                        }
+                    }
+
+                    // Cross-module enum constructor: Type.Variant(payload)
+                    // PascalCase field = enum variant (methods are snake_case).
+                    const q_args = List.len(e.args)
+                    if q_args > 0 {
+                        const first_ch = byte_at(fe_field, 0)
+                        if first_ch >= 65 and first_ch <= 90 {
+                            // Typed ABI: payload enum → call ctor with typed signature (B.5c)
+                            if abi_is_typed() != 0 {
+                                if ctx.lookup_enum_llvm_type(id_name) != 0 {
+                                    const ctor_fn = get_or_declare_fn(ctx, qualified, q_args)
+                                    const payload = codegen_expr(ctx, &e.args[0])
+                                    var ctor_args = List<u64>.new()
+                                    ctor_args.push(payload)
+                                    var param_types = List<u64>.new()
+                                    param_types.push(ctx.ty_i64)
+                                    const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                    const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, ctor_args, "enum.ptr")
+                                    return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                                }
+                            }
+                            // Non-typed: 0-arg ctor, pack payload at call site
+                            const ctor_fn = auto_declare_fn(ctx, qualified, 0)
+                            const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                            var no_args = List<u64>.new()
+                            const tag_val = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "tag")
+                            const payload = codegen_expr(ctx, &e.args[0])
+                            const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                            const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
+                            return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
+                        }
+                    }
+
+                    // Auto-declare qualified function (cross-module)
+                    // Typed ABI: 0-arg no-payload ctors of payload enums must return ptr
+                    if abi_is_typed() != 0 and List.len(e.args) == 0 {
+                        const first_ch = byte_at(fe_field, 0)
+                        if first_ch >= 65 and first_ch <= 90 {
+                            if ctx.lookup_enum_llvm_type(id_name) != 0 {
+                                const ctor_fn = get_or_declare_fn(ctx, qualified, 0)
+                                const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+                                var no_args = List<u64>.new()
+                                const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "ctor.ptr")
+                                return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                            }
+                        }
+                    }
+                    const aqfn = auto_declare_fn(ctx, qualified, List.len(e.args))
+                    return codegen_call_with_fn(ctx, aqfn, e)
+                }
+                _ => {
+                    // Chained field call: obj.expr.method(args)
+                    // Try heuristic for known stdlib methods
+                    const chain_guess = guess_receiver_type(ctx, fe_field, List.len(e.args))
+                    if str_eq(chain_guess, "") == false {
+                        const chain_mfn = resolve_guessed_method(ctx, chain_guess, fe_field, List.len(e.args) + 1)
+                        const recv_expr = FieldExpr.__field_get_x(fe)
+                        return codegen_method_call_expr(ctx, chain_mfn, &recv_expr, e)
+                    }
+                    // Fallback: auto-declare as standalone fn
+                    const chain_fn = auto_declare_fn(ctx, fe_field, List.len(e.args))
+                    return codegen_call_with_fn(ctx, chain_fn, e)
+                }
+            }
+        }
+        _ => {}
+    }
+
+    // Regular function call
+    var callee = codegen_expr(ctx, &e.func)
+    if callee == 0 {
+        // Auto-declare: try to extract function name and declare it
+        match e.func {
+            Expr.Ident(id) => {
+                const fn_name = IdentExpr.__field_get_name(id)
+                callee = auto_declare_fn(ctx, fn_name, List.len(e.args))
+            }
+            _ => {
+                ctx.error("unresolved function in call expression")
+                return LLVMConstInt(ctx.ty_i64, 0, 0)
+            }
+        }
+    }
+
+    // Build argument list
+    // P-LIVE-013: e.args is untyped; use List.len explicitly
+    const args = e.args
+    const arg_count = List.len(args)
+    var arg_vals = List<u64>.new()
+    for ai in 0..arg_count {
+        var arg_val = codegen_expr(ctx, &args[ai])
+        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        arg_vals.push(arg_val)
+    }
+
+    // Create matching function type (all i64 params, i64 return)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+
+    // Use shim for all calls (P-LIVE-014: velac1 can't construct C arrays)
+    return vela_build_call(ctx.builder, fn_ty, callee, arg_vals, "call")
+}
+
+// Helper: call a known function with CallExpr's args (for qualified calls)
+pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64 {
+    const args = e.args
+    const arg_count = List.len(args)
+    var arg_vals = List<u64>.new()
+    for ai in 0..arg_count {
+        var arg_val = codegen_expr(ctx, &args[ai])
+        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        arg_vals.push(arg_val)
+    }
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+}
+
+// Helper: instance method call — prepends receiver as first arg
+pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e: &CallExpr) u64 {
+    var arg_vals = List<u64>.new()
+    // First arg is the receiver (self)
+    var recv_val = codegen_ident(ctx, recv_id)
+    if recv_val == 0 { recv_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+    arg_vals.push(recv_val)
+    // Then the explicit args
+    const args = e.args
+    const arg_count = List.len(args)
+    for ai in 0..arg_count {
+        var arg_val = codegen_expr(ctx, &args[ai])
+        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        arg_vals.push(arg_val)
+    }
+    const total = arg_count + 1
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+}
+
+// Helper: method call with arbitrary expression as receiver
+pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, recv_expr: &Expr, e: &CallExpr) u64 {
+    var arg_vals = List<u64>.new()
+    var recv_val = codegen_expr(ctx, recv_expr)
+    if recv_val == 0 { recv_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+    arg_vals.push(recv_val)
+    const args = e.args
+    const arg_count = List.len(args)
+    for ai in 0..arg_count {
+        var arg_val = codegen_expr(ctx, &args[ai])
+        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        arg_vals.push(arg_val)
+    }
+    const total = arg_count + 1
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+}
+pub fn auto_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    return LLVMAddFunction(ctx.module, name, fn_ty)
+}
+
+// Get existing function or forward-declare it with given arg count.
+pub fn get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
+    const existing = LLVMGetNamedFunction(ctx.module, name)
+    if existing != 0 { return existing }
+    return auto_declare_fn(ctx, name, arg_count)
+}
+
+// Guess receiver type from method name for untyped variables.
+// Returns "List" for known List methods, "string" for string-only methods, "" otherwise.
+pub fn guess_receiver_type(ctx: &mut CodegenCtx, method: string, arg_count: u64) string {
+    if str_eq(method, "push") { return "List" }
+    if str_eq(method, "pop") { return "List" }
+    if str_eq(method, "append") { return "List" }
+    if str_eq(method, "last") { return "List" }
+    if str_eq(method, "first") { return "List" }
+    if str_eq(method, "clear") { return "List" }
+    if str_eq(method, "reverse") { return "List" }
+    // set: 2 args → Map.set(key,val), 1 arg → List.set(idx)
+    if str_eq(method, "set") {
+        if arg_count >= 2 { return "Map" }
+        return "List"
+    }
+    // get: 1 arg, could be List or Map; use Map if it looks map-like
+    if str_eq(method, "get") { return "Map" }
+    if str_eq(method, "keys") { return "Map" }
+    if str_eq(method, "values") { return "Map" }
+    if str_eq(method, "remove") { return "Map" }
+    // byte_at, slice, len: use bare name (string runtime uses @byte_at, @len, @slice)
+    if str_eq(method, "byte_at") { return "string" }
+    if str_eq(method, "starts_with") { return "string" }
+    if str_eq(method, "ends_with") { return "string" }
+    if str_eq(method, "contains") { return "string" }
+    if str_eq(method, "trim") { return "string" }
+    if str_eq(method, "to_upper") { return "string" }
+    if str_eq(method, "to_lower") { return "string" }
+    if str_eq(method, "replace") { return "string" }
+    if str_eq(method, "index_of") { return "string" }
+    // len and slice: prefer List (more common receiver)
+    if str_eq(method, "len") { return "List" }
+    if str_eq(method, "slice") { return "string" }
+    if str_eq(method, "is_empty") { return "List" }
+    return ""
+}
+
+// Resolve method name for guessed type.
+// List methods use "List.method", string methods use bare "method" (runtime convention).
+pub fn resolve_guessed_method(ctx: &mut CodegenCtx, guessed: string, method: string, total_args: u64) u64 {
+    if str_eq(guessed, "string") {
+        return get_or_declare_fn(ctx, method, total_args)
+    }
+    const qualified = vela_str_concat3(guessed, ".", method)
+    return get_or_declare_fn(ctx, qualified, total_args)
+}
+

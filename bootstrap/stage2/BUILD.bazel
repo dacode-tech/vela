@@ -8,12 +8,16 @@
 # that velac1 cannot compile (idiomatic string ==, closures, debug info,
 # large struct fields, full CLI). Everything else comes from src/ directly.
 #
-# bridge/ files (5):
-#   codegen/codegen.vl  — simplified CodegenCtx (no debug/defer/trait fields)
-#   codegen/decl.vl     — str_eq() calls instead of == operator
-#   codegen/expr.vl     — stubs for closures, slices, float literals
-#   codegen/stmt.vl     — stubs for defer, debug info
-#   main.vl             — minimal CLI (no HIR/MIR/tools pipeline)
+# bridge/ files (9):
+#   codegen/codegen.vl       — simplified CodegenCtx (no debug/defer/trait fields)
+#   codegen/decl.vl          — str_eq() calls instead of == operator
+#   codegen/expr.vl          — core dispatch + literals + ident + binary/unary
+#   codegen/expr_calls.vl    — function/method call codegen
+#   codegen/expr_compound.vl — if, field, index, struct/array lit codegen
+#   codegen/expr_match.vl    — match + parse_int_value
+#   codegen/expr_strings.vl  — string literals + interpolation
+#   codegen/stmt.vl          — stubs for defer, debug info
+#   main.vl                  — minimal CLI (no HIR/MIR/tools pipeline)
 #
 # src/-only files excluded from bridge build (velac1 can't compile):
 #   codegen/stdlib_registry.vl, codegen/target_init.vl,
@@ -73,6 +77,10 @@ _BRIDGE_OVERRIDES = [
     "src/codegen/codegen.vl",
     "src/codegen/decl.vl",
     "src/codegen/expr.vl",
+    "src/codegen/expr_calls.vl",
+    "src/codegen/expr_compound.vl",
+    "src/codegen/expr_match.vl",
+    "src/codegen/expr_strings.vl",
     "src/codegen/stmt.vl",
     "src/main.vl",
 ]

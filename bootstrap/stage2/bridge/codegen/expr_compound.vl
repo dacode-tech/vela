@@ -1,0 +1,358 @@
+// codegen/expr_compound.vl — Compound expression codegen (bridge)
+//
+// Split from codegen/expr.vl for maintainability.
+// Compiled by velac1; all LLVM handles are u64.
+
+use ast {
+    Expr, Block,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
+    SliceExpr, FieldInit,
+}
+use token { TokenKind }
+use types { str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API (link-time resolved) --
+
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildMul(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSRem(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildXor(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
+fn LLVMBuildNot(b: u64, v: u64, n: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, count: u64, name: string) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildGEP2(b: u64, ty: u64, ptr: u64, indices: u64, count: u64, name: string) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildPhi(b: u64, ty: u64, name: string) u64
+fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_phi_add_incoming2(phi: u64, v1: u64, bb1: u64, v2: u64, bb2: u64) void
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMGetBasicBlockTerminator(bb: u64) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
+fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMCountParams(fn_val: u64) u64
+fn LLVMCountBasicBlocks(fn_val: u64) u64
+
+// Typed ABI support (B.5c seed refresh)
+fn abi_is_typed() u64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+
+// Integer compare predicates
+// P-LIVE-011: module-level const i64 values are 0; inline all ICMP predicates
+// ICMP_EQ=32, ICMP_NE=33, ICMP_SGT=38, ICMP_SGE=39, ICMP_SLT=40, ICMP_SLE=41
+
+
+// ============================================================
+// If expressions
+// ============================================================
+
+pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
+    const cond_raw = codegen_expr(ctx, &e.cond)
+    if cond_raw == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
+    // Truncate i64 → i1 for branch condition
+    const cond_val = LLVMBuildTrunc(ctx.builder, cond_raw, ctx.ty_i1, "cond")
+    const fn_val = ctx.current_fn
+
+    const then_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "then")
+    const else_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "else")
+    const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "merge")
+
+    LLVMBuildCondBr(ctx.builder, cond_val, then_bb, else_bb)
+
+    // Then block
+    LLVMPositionBuilderAtEnd(ctx.builder, then_bb)
+    ctx.push_scope()
+    const then_val = codegen_block(ctx, &e.then_block)
+    ctx.pop_scope()
+    const then_exit_bb = LLVMGetInsertBlock(ctx.builder)
+    const then_has_term = LLVMGetBasicBlockTerminator(then_exit_bb) != 0
+    if then_has_term == false {
+        LLVMBuildBr(ctx.builder, merge_bb)
+    }
+
+    // Else block
+    LLVMPositionBuilderAtEnd(ctx.builder, else_bb)
+    var else_val = LLVMConstInt(ctx.ty_i64, 0, 0)
+    match e.else_branch {
+        Option.Some(else_expr) => {
+            else_val = codegen_expr(ctx, &else_expr)
+        }
+        Option.None => {}
+    }
+    const else_exit_bb = LLVMGetInsertBlock(ctx.builder)
+    const else_has_term = LLVMGetBasicBlockTerminator(else_exit_bb) != 0
+    if else_has_term == false {
+        LLVMBuildBr(ctx.builder, merge_bb)
+    }
+
+    // If both branches return, the merge block is unreachable
+    if then_has_term and else_has_term {
+        // Both branches terminated — merge is dead code, position there for any subsequent code
+        LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+
+    // Merge with PHI
+    LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
+    if then_has_term == false and else_has_term == false {
+        // Guard: if either value is null, use i64 0 constant
+        var phi_then = then_val
+        if phi_then == 0 { phi_then = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        var phi_else = else_val
+        if phi_else == 0 { phi_else = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        const phi = LLVMBuildPhi(ctx.builder, ctx.ty_i64, "ifval")
+        vela_phi_add_incoming2(phi, phi_then, then_exit_bb, phi_else, else_exit_bb)
+        return phi
+    }
+    // One branch terminated, one didn't — return the non-terminated value
+    if then_has_term {
+        return else_val
+    }
+    return then_val
+}
+
+// ============================================================
+// Field access, index, struct/array literals
+// ============================================================
+
+// Resolve cross-module enum access: call @EnumName.Variant() constructor.
+// Extracted to separate function to keep codegen_field stack frame small.
+pub fn resolve_cross_module_enum(ctx: &mut CodegenCtx, enum_name: string, variant: string) u64 {
+    const ctor_name = vela_str_concat3(enum_name, ".", variant)
+    const existing = LLVMGetNamedFunction(ctx.module, ctor_name)
+    if existing != 0 {
+        const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+        return vela_build_call(ctx.builder, fn_ty, existing, 0, "etag")
+    }
+    const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const fn_ref = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
+    return vela_build_call(ctx.builder, fn_ty, fn_ref, 0, "etag")
+}
+
+// Resolve cross-module struct field: call @Type.__field_get_field(obj).
+pub fn resolve_cross_module_getter(ctx: &mut CodegenCtx, sym_type: string, field: string, obj_val: u64) u64 {
+    const getter = vela_str_concat3(sym_type, ".__field_get_", field)
+    var getter_args = List<u64>.new()
+    getter_args.push(obj_val)
+    const fn_ref = get_or_declare_fn(ctx, getter, 1)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_ref, getter_args, "fget")
+}
+
+pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
+    // Check if this is EnumName.Variant pattern
+    match e.x {
+        Expr.Ident(id) => {
+            const id_name = IdentExpr.__field_get_name(id)
+
+            // Check enum tag first (same-module enums)
+            const tag = ctx.lookup_enum_tag(id_name, e.field)
+            if tag != (0 - 1) {
+                return LLVMConstInt(ctx.ty_i64, tag, 0)
+            }
+
+            // Cross-module enum: uppercase name + not a known local sym
+            const first_byte = byte_at(id_name, 0)
+            if first_byte >= 65 and first_byte <= 90 {
+                if ctx.lookup_sym(id_name) == 0 {
+                    const xr = resolve_cross_module_enum(ctx, id_name, e.field)
+                    return xr
+                }
+            }
+
+            // Check struct field access via type tracking
+            const sym_type = ctx.lookup_sym_type(id_name)
+            const fcount = ctx.lookup_struct_field_count(sym_type)
+            if fcount > 0 {
+                const fidx = ctx.lookup_struct_field_index(sym_type, e.field)
+                if fidx != (0 - 1) {
+                    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                    const obj_val = codegen_ident(ctx, &id)
+                    const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
+                    const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
+                    return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, e.field)
+                }
+            }
+
+            // Cross-module struct: call accessor function
+            if str_eq(sym_type, "") == false {
+                const obj_val = codegen_ident(ctx, &id)
+                return resolve_cross_module_getter(ctx, sym_type, e.field, obj_val)
+            }
+        }
+        _ => {}
+    }
+    // General field access: codegen object, then search for field getter
+    const obj = codegen_expr(ctx, &e.x)
+    // Try to find a struct type with this field by scanning the struct registry
+    const field_name = e.field
+    var si = List.len(ctx.struct_field_names)
+    for si > 0 {
+        si = si - 1
+        if str_eq(ctx.struct_field_names[si], field_name) {
+            const st = ctx.struct_type_names[si]
+            const getter = vela_str_concat3(st, ".__field_get_", field_name)
+            const gfn = LLVMGetNamedFunction(ctx.module, getter)
+            if gfn != 0 {
+                var gargs = List<u64>.new()
+                gargs.push(obj)
+                const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
+            }
+        }
+    }
+    return obj
+}
+
+pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
+    const arr = codegen_expr(ctx, &e.x)
+    const idx = codegen_expr(ctx, &e.index)
+    // Type-aware indexing: string[i] → byte_at, otherwise List.__index
+    if expr_is_string(ctx, &e.x) {
+        var ba_args = List<u64>.new()
+        ba_args.push(arr)
+        ba_args.push(idx)
+        const ba_fn = get_or_declare_fn(ctx, "byte_at", 2)
+        const ba_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        return vela_build_call(ctx.builder, ba_ty, ba_fn, ba_args, "chr")
+    }
+    var index_args = List<u64>.new()
+    index_args.push(arr)
+    index_args.push(idx)
+    const fn_ref = get_or_declare_fn(ctx, "List.__index", 2)
+    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    return vela_build_call(ctx.builder, fn_ty, fn_ref, index_args, "idx")
+}
+
+pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
+    // Special case: string{ ptr: p, len: n } → __vela_string_from_ptr_len(p, n)
+    // In velac1 ABI, strings are C string pointers (i64), not structs.
+    const sname = e.type_name
+    if str_eq(sname, "string") {
+        const inits = e.fields
+        const init_count = List.len(inits)
+        var ptr_val: u64 = 0
+        var len_val: u64 = 0
+        for si in 0..init_count {
+            const init_s = inits[si]
+            const fname = FieldInit.__field_get_name(init_s)
+            const fval_expr = FieldInit.__field_get_value(init_s)
+            const fval = codegen_expr(ctx, &fval_expr)
+            if str_eq(fname, "ptr") {
+                ptr_val = fval
+            }
+            if str_eq(fname, "len") {
+                len_val = fval
+            }
+        }
+        const sfn = get_or_declare_fn(ctx, "__vela_string_from_ptr_len", 2)
+        const sft = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        var sargs = List<u64>.new()
+        sargs.push(ptr_val)
+        sargs.push(len_val)
+        return vela_build_call(ctx.builder, sft, sfn, sargs, "strlit")
+    }
+
+    // Look up struct field count
+    const sname = e.type_name
+    var field_count = ctx.lookup_struct_field_count(sname)
+    if field_count == 0 {
+        // Auto-register struct from literal fields (cross-module struct)
+        const inits = e.fields
+        const init_count = List.len(inits)
+        if init_count == 0 {
+            ctx.error("unknown struct in literal or zero fields")
+            return LLVMConstInt(ctx.ty_i64, 0, 0)
+        }
+        // Register each field
+        for ri in 0..init_count {
+            const init_r = inits[ri]
+            const rname = FieldInit.__field_get_name(init_r)
+            ctx.register_struct_field(sname, rname, ri)
+        }
+        ctx.register_struct_count(sname, init_count)
+        field_count = init_count
+    }
+
+    // Create LLVM struct type: { i64, i64, ..., i64 }
+    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
+
+    // Allocate struct on HEAP via LLVMBuildMalloc.
+    // Stack alloca creates dangling pointers when struct escapes the function.
+    const alloca = LLVMBuildMalloc(ctx.builder, struct_ty, "struct")
+
+    // Store each field initializer
+    // P-LIVE-013: e.fields elements are untyped from List index
+    const inits = e.fields
+    const init_count = List.len(inits)
+    for fi in 0..init_count {
+        const init_i = inits[fi]
+        const fname = FieldInit.__field_get_name(init_i)
+        const fval_expr = FieldInit.__field_get_value(init_i)
+        const fval = codegen_expr(ctx, &fval_expr)
+
+        // Look up field index in struct
+        const idx = ctx.lookup_struct_field_index(sname, fname)
+        if idx != (0 - 1) {
+            const gep = vela_build_struct_gep(ctx.builder, struct_ty, alloca, idx, "field")
+            if fval != 0 {
+                LLVMBuildStore(ctx.builder, fval, gep)
+            } else {
+                LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), gep)
+            }
+        }
+    }
+
+    // Convert struct pointer to i64 for everything-is-i64 ABI
+    return LLVMBuildPtrToInt(ctx.builder, alloca, ctx.ty_i64, "struct.i64")
+}
+
+pub fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
+    // Array literal -- codegen elements (P-LIVE-012: copy local)
+    const elems = e.elems
+    // P-LIVE-013: struct field reads lose List type
+    for ei in 0..List.len(elems) {
+        const _v = codegen_expr(ctx, &elems[ei])
+    }
+    return LLVMConstInt(ctx.ty_i64, 0, 0)
+}
+
