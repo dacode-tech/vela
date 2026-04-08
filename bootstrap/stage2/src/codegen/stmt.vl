@@ -220,16 +220,19 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
 
 fn apply_compound_op(ctx: &mut CodegenCtx, op: u64, lhs: u64, rhs: u64) u64 {
     const b = ctx.builder
-    if op == TokenKind.PlusEq { return LLVMBuildAdd(b, lhs, rhs, "addaug") }
-    if op == TokenKind.MinusEq { return LLVMBuildSub(b, lhs, rhs, "subaug") }
-    if op == TokenKind.StarEq { return LLVMBuildMul(b, lhs, rhs, "mulaug") }
-    if op == TokenKind.SlashEq { return LLVMBuildSDiv(b, lhs, rhs, "divaug") }
-    if op == TokenKind.PercentEq { return LLVMBuildSRem(b, lhs, rhs, "remaug") }
-    if op == TokenKind.AmpEq { return LLVMBuildAnd(b, lhs, rhs, "andaug") }
-    if op == TokenKind.PipeEq { return LLVMBuildOr(b, lhs, rhs, "oraug") }
-    if op == TokenKind.CaretEq { return LLVMBuildXor(b, lhs, rhs, "xoraug") }
-    if op == TokenKind.ShlEq { return LLVMBuildShl(b, lhs, rhs, "shlaug") }
-    if op == TokenKind.ShrEq { return LLVMBuildAShr(b, lhs, rhs, "shraug") }
+    match op {
+        TokenKind.PlusEq => { return LLVMBuildAdd(b, lhs, rhs, "addaug") }
+        TokenKind.MinusEq => { return LLVMBuildSub(b, lhs, rhs, "subaug") }
+        TokenKind.StarEq => { return LLVMBuildMul(b, lhs, rhs, "mulaug") }
+        TokenKind.SlashEq => { return LLVMBuildSDiv(b, lhs, rhs, "divaug") }
+        TokenKind.PercentEq => { return LLVMBuildSRem(b, lhs, rhs, "remaug") }
+        TokenKind.AmpEq => { return LLVMBuildAnd(b, lhs, rhs, "andaug") }
+        TokenKind.PipeEq => { return LLVMBuildOr(b, lhs, rhs, "oraug") }
+        TokenKind.CaretEq => { return LLVMBuildXor(b, lhs, rhs, "xoraug") }
+        TokenKind.ShlEq => { return LLVMBuildShl(b, lhs, rhs, "shlaug") }
+        TokenKind.ShrEq => { return LLVMBuildAShr(b, lhs, rhs, "shraug") }
+        _ => { return rhs }
+    }
     return rhs
 }
 

@@ -1271,7 +1271,7 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                     ctx.register_enum_llvm_type(match_enum_type, enum_ty)
                 }
             }
-            if enum_ty != 0 {
+            if enum_ty != 0 and ctx.enum_type_has_payload(match_enum_type) {
                 is_payload_enum = true
                 // Null guard: if subject is 0 (P-LIVE-020 cross-module const = 0),
                 // fall back to mask extraction to avoid null-pointer GEP crash.

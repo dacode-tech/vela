@@ -2035,7 +2035,7 @@ fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             enum_ty = vela_make_named_struct_typed(ctx.llvm_ctx, ename, etypes, 0)
             ctx.register_enum_llvm_type(match_enum_type, enum_ty)
         }
-        if enum_ty != 0 {
+        if enum_ty != 0 and ctx.enum_type_has_payload(match_enum_type) {
             is_payload_enum = true
             // Null guard: no-payload variants (e.g. Type.Void) may be stored as
             // small integer tags (constant i64 0/1/...) rather than heap pointers.

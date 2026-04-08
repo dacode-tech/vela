@@ -12,6 +12,7 @@ fn println(s: string) void
 fn eprintln(s: string) void
 fn strlen(s: string) u64
 fn byte_at(s: string, idx: u64) u64
+fn str_eq(a: string, b: string) bool
 
 // Forward declaration from test_gen.vl
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
@@ -756,7 +757,7 @@ pub struct CodegenCtx {
         var i = self.enum_payload_types.len()
         for i > 0 {
             i = i - 1
-            if self.enum_type_names[i] == type_name and self.enum_payload_types[i] != "" {
+            if str_eq(self.enum_type_names[i], type_name) and str_eq(self.enum_payload_types[i], "") == false {
                 return true
             }
         }
@@ -774,7 +775,7 @@ pub struct CodegenCtx {
         etypes.push(self.ty_i64)
         for i < n {
             const tn = self.enum_type_names[i]
-            if self.enum_payload_types[i] != "" and self.lookup_enum_llvm_type(tn) == 0 {
+            if str_eq(self.enum_payload_types[i], "") == false and self.lookup_enum_llvm_type(tn) == 0 {
                 const et = vela_make_named_struct_typed(self.llvm_ctx, tn, etypes, 0)
                 self.register_enum_llvm_type(tn, et)
             }
