@@ -112,7 +112,7 @@ fn join_segments(segments: &List<string>, count: u64) string {
 }
 
 // Extract a substring [start, end) from a string.
-fn substr(s: string, start: u64, end: u64) string {
+pub fn substr(s: string, start: u64, end: u64) string {
     const total = strlen(s)
     if start >= total or start >= end { return "" }
     var actual_end = end
@@ -130,7 +130,7 @@ fn substr(s: string, start: u64, end: u64) string {
 }
 
 // Convert a single byte value to a one-character string.
-fn char_to_string(c: u64) string {
+pub fn char_to_string(c: u64) string {
     // '/' = 47, '.' = 46, '_' = 95
     if c == 47 { return "/" }
     if c == 46 { return "." }

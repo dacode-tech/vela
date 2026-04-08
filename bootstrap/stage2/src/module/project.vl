@@ -1,0 +1,123 @@
+// module/project.vl — Multi-file project utilities
+//
+// Output path computation for --emit-dir mode.
+// File list parsing for --files mode (future).
+//
+// Used by main.vl's multi-file compilation loop.
+
+use resolve { char_to_string, substr }
+
+fn strlen(s: string) u64
+fn byte_at(s: string, i: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+
+// Compute output .ll path from input .vl path and emit directory.
+// Replaces path separators with underscores and changes .vl to .ll.
+// Example: make_output_path("out", "src/parser/parser.vl") => "out/src_parser_parser.ll"
+pub fn make_output_path(emit_dir: string, input_path: string) string {
+    const path_len = strlen(input_path)
+    var safe = ""
+    var i: u64 = 0
+    for i < path_len {
+        const c = byte_at(input_path, i)
+        if c == 47 {
+            safe = __vela_string_concat(safe, "_")
+        } else {
+            safe = __vela_string_concat(safe, char_to_string(c))
+        }
+        i = i + 1
+    }
+    // Replace .vl suffix with .ll
+    const safe_len = strlen(safe)
+    if safe_len >= 3 {
+        const e1 = byte_at(safe, safe_len - 3)
+        const e2 = byte_at(safe, safe_len - 2)
+        const e3 = byte_at(safe, safe_len - 1)
+        // '.' = 46, 'v' = 118, 'l' = 108
+        if e1 == 46 and e2 == 118 and e3 == 108 {
+            safe = __vela_string_concat(substr(safe, 0, safe_len - 3), ".ll")
+        }
+    }
+    var result = __vela_string_concat(emit_dir, "/")
+    result = __vela_string_concat(result, safe)
+    return result
+}
+
+// Parse a file list (one path per line). Skips empty lines and # comments.
+pub fn parse_file_list(content: string) List<string> {
+    var paths = List<string>.new()
+    const total = strlen(content)
+    var line_start: u64 = 0
+    var i: u64 = 0
+    for i < total {
+        // '\n' = 10
+        if byte_at(content, i) == 10 {
+            if i > line_start {
+                // '#' = 35 — check comment on raw content (not substr output)
+                if byte_at(content, line_start) != 35 {
+                    const line = substr(content, line_start, i)
+                    paths.push(line)
+                }
+            }
+            line_start = i + 1
+        }
+        i = i + 1
+    }
+    // Handle last line (no trailing newline)
+    if line_start < total {
+        if byte_at(content, line_start) != 35 {
+            const line = substr(content, line_start, total)
+            paths.push(line)
+        }
+    }
+    return paths
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "make_output_path: nested path" {
+    const out = make_output_path("out", "src/parser/parser.vl")
+    assert_eq(out, "out/src_parser_parser.ll")
+}
+
+test "make_output_path: flat file" {
+    const out = make_output_path("build", "main.vl")
+    assert_eq(out, "build/main.ll")
+}
+
+test "make_output_path: deep path" {
+    const out = make_output_path(".", "src/codegen/target/aarch64.vl")
+    assert_eq(out, "./src_codegen_target_aarch64.ll")
+}
+
+test "parse_file_list: basic" {
+    const content = "a.vl\nb.vl\nc.vl\n"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 3)
+    assert_eq(paths[0], "a.vl")
+    assert_eq(paths[1], "b.vl")
+    assert_eq(paths[2], "c.vl")
+}
+
+test "parse_file_list: skip comment line" {
+    const content = "#c\na.vl\n"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 1)
+    assert_eq(paths[0], "a.vl")
+}
+
+test "parse_file_list: two lines with empty between" {
+    const content = "a.vl\n\nb.vl\n"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 2)
+    assert_eq(paths[0], "a.vl")
+    assert_eq(paths[1], "b.vl")
+}
+
+test "parse_file_list: no trailing newline" {
+    const content = "x.vl\ny.vl"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 2)
+}

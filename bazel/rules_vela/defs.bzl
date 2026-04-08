@@ -618,3 +618,107 @@ vela_func_types_manifest = rule(
         ),
     },
 )
+
+# ============================================================
+# vela_project: multi-file compilation via velac2 --emit-dir
+# ============================================================
+
+def _vela_project_output_name(src_path, target_prefix):
+    """Compute output .ll filename from a .vl source path.
+
+    Replaces '/' with '_' and '.vl' with '.ll'.
+    Matches make_output_path() in module/project.vl.
+    NOTE: src_path must be src.path (exec-root relative), not src.short_path,
+    because velac2 receives src.path on the command line.
+    """
+    safe = src_path.replace("/", "_")
+    if safe.endswith(".vl"):
+        safe = safe[:-3] + ".ll"
+    return target_prefix + "/" + safe
+
+def _vela_project_impl(ctx):
+    compiler = ctx.file.compiler
+    target_prefix = ctx.attr.name
+
+    # Collect source paths and declare output .ll files
+    srcs = ctx.files.srcs
+    if not srcs:
+        fail("vela_project requires at least one source file")
+
+    ll_files = []
+    src_paths = []
+    for src in srcs:
+        out_name = _vela_project_output_name(src.path, target_prefix)
+        ll_out = ctx.actions.declare_file(out_name)
+        ll_files.append(ll_out)
+        src_paths.append(src.path)
+
+    # Build the output directory path (all outputs share the same dir)
+    # Use the first output's dirname
+    emit_dir = ll_files[0].path.rsplit("/", 1)[0] if ll_files else ""
+
+    # Build the command: velac2 --emit-dir <dir> [flags] file1.vl file2.vl ...
+    extra = " ".join(ctx.attr.compiler_flags)
+    extra_flag = ""
+    if extra:
+        extra_flag = " " + extra
+
+    cmd = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE
+    cmd += "$_VELA_TMOUT {compiler} --emit-dir {emit_dir}{extra} {srcs}".format(
+        compiler = compiler.path,
+        emit_dir = emit_dir,
+        extra = extra_flag,
+        srcs = " ".join(src_paths),
+    )
+
+    inputs = srcs + [compiler]
+
+    ctx.actions.run_shell(
+        command = cmd,
+        inputs = inputs,
+        outputs = ll_files,
+        mnemonic = "VelaProject",
+        progress_message = "Compiling %d Vela sources (project)" % len(srcs),
+    )
+
+    # Collect transitive .ll files from deps
+    transitive = []
+    for dep in ctx.attr.deps:
+        if VelaInfo in dep:
+            transitive.append(dep[VelaInfo].ll_files)
+
+    all_ll = depset(ll_files, transitive = transitive)
+
+    return [
+        DefaultInfo(files = all_ll),
+        VelaInfo(
+            ll_files = all_ll,
+            source_files = depset(ctx.files.srcs),
+        ),
+    ]
+
+vela_project = rule(
+    implementation = _vela_project_impl,
+    attrs = {
+        "srcs": attr.label_list(
+            mandatory = True,
+            allow_files = [".vl"],
+            doc = "Vela source files (.vl) to compile as a project",
+        ),
+        "compiler": attr.label(
+            mandatory = True,
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "Vela compiler binary (must support --emit-dir)",
+        ),
+        "deps": attr.label_list(
+            providers = [VelaInfo],
+            doc = "Dependent vela_library targets",
+        ),
+        "compiler_flags": attr.string_list(
+            default = [],
+            doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
+        ),
+    },
+)

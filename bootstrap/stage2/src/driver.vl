@@ -32,6 +32,7 @@ pub fn default_target_triple() string {
 
 pub fn print_usage() void {
     eprintln("Usage: vela [options] <input.vl>")
+    eprintln("       vela --emit-dir <dir> <file1.vl> [file2.vl ...]")
     eprintln("       vela fmt [options] <file.vl>")
     eprintln("       vela lint [options] <file.vl>")
     eprintln("       vela mod <command> [options]")
@@ -47,6 +48,7 @@ pub fn print_usage() void {
     eprintln("  -o <file>        Write output to <file>")
     eprintln("  --target <triple> Set target triple (default: host)")
     eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir")
+    eprintln("  --emit-dir <dir> Multi-file: write per-file .ll to directory")
     eprintln("  --test           Compile and emit test harness")
     eprintln("  --test-filter <s> Only run tests whose name contains <s>")
     eprintln("  --dump-hir       Dump HIR declarations (with --emit hir or standalone)")

@@ -1,0 +1,224 @@
+// t481_multi_file_project.vl — Tests for multi-file project utilities
+//
+// Tests make_output_path and parse_file_list functions.
+// Self-contained: duplicates core string utilities from resolve.vl/project.vl.
+//
+// EXPECT: pass
+
+fn strlen(s: string) u64
+fn byte_at(s: string, i: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+
+// Duplicate of resolve.vl char_to_string (self-contained test)
+fn char_to_string(c: u64) string {
+    if c == 47 { return "/" }
+    if c == 46 { return "." }
+    if c == 95 { return "_" }
+    if c >= 97 and c <= 122 {
+        const idx = c - 97
+        if idx == 0 { return "a" }
+        if idx == 1 { return "b" }
+        if idx == 2 { return "c" }
+        if idx == 3 { return "d" }
+        if idx == 4 { return "e" }
+        if idx == 5 { return "f" }
+        if idx == 6 { return "g" }
+        if idx == 7 { return "h" }
+        if idx == 8 { return "i" }
+        if idx == 9 { return "j" }
+        if idx == 10 { return "k" }
+        if idx == 11 { return "l" }
+        if idx == 12 { return "m" }
+        if idx == 13 { return "n" }
+        if idx == 14 { return "o" }
+        if idx == 15 { return "p" }
+        if idx == 16 { return "q" }
+        if idx == 17 { return "r" }
+        if idx == 18 { return "s" }
+        if idx == 19 { return "t" }
+        if idx == 20 { return "u" }
+        if idx == 21 { return "v" }
+        if idx == 22 { return "w" }
+        if idx == 23 { return "x" }
+        if idx == 24 { return "y" }
+        if idx == 25 { return "z" }
+    }
+    if c >= 65 and c <= 90 {
+        const idx = c - 65
+        if idx == 0 { return "A" }
+        if idx == 1 { return "B" }
+        if idx == 2 { return "C" }
+        if idx == 3 { return "D" }
+        if idx == 4 { return "E" }
+        if idx == 5 { return "F" }
+        if idx == 6 { return "G" }
+        if idx == 7 { return "H" }
+        if idx == 8 { return "I" }
+        if idx == 9 { return "J" }
+        if idx == 10 { return "K" }
+        if idx == 11 { return "L" }
+        if idx == 12 { return "M" }
+        if idx == 13 { return "N" }
+        if idx == 14 { return "O" }
+        if idx == 15 { return "P" }
+        if idx == 16 { return "Q" }
+        if idx == 17 { return "R" }
+        if idx == 18 { return "S" }
+        if idx == 19 { return "T" }
+        if idx == 20 { return "U" }
+        if idx == 21 { return "V" }
+        if idx == 22 { return "W" }
+        if idx == 23 { return "X" }
+        if idx == 24 { return "Y" }
+        if idx == 25 { return "Z" }
+    }
+    if c >= 48 and c <= 57 {
+        const idx = c - 48
+        if idx == 0 { return "0" }
+        if idx == 1 { return "1" }
+        if idx == 2 { return "2" }
+        if idx == 3 { return "3" }
+        if idx == 4 { return "4" }
+        if idx == 5 { return "5" }
+        if idx == 6 { return "6" }
+        if idx == 7 { return "7" }
+        if idx == 8 { return "8" }
+        if idx == 9 { return "9" }
+    }
+    return "?"
+}
+
+// Duplicate of resolve.vl substr
+fn substr(s: string, start: u64, end: u64) string {
+    const total = strlen(s)
+    if start >= total or start >= end { return "" }
+    var actual_end = end
+    if actual_end > total { actual_end = total }
+    var result = ""
+    var i = start
+    for i < actual_end {
+        const c = byte_at(s, i)
+        result = __vela_string_concat(result, char_to_string(c))
+        i = i + 1
+    }
+    return result
+}
+
+// Duplicate of project.vl make_output_path
+fn make_output_path(emit_dir: string, input_path: string) string {
+    const path_len = strlen(input_path)
+    var safe = ""
+    var i: u64 = 0
+    for i < path_len {
+        const c = byte_at(input_path, i)
+        if c == 47 {
+            safe = __vela_string_concat(safe, "_")
+        } else {
+            safe = __vela_string_concat(safe, char_to_string(c))
+        }
+        i = i + 1
+    }
+    const safe_len = strlen(safe)
+    if safe_len >= 3 {
+        const e1 = byte_at(safe, safe_len - 3)
+        const e2 = byte_at(safe, safe_len - 2)
+        const e3 = byte_at(safe, safe_len - 1)
+        // '.' = 46, 'v' = 118, 'l' = 108
+        if e1 == 46 and e2 == 118 and e3 == 108 {
+            safe = __vela_string_concat(substr(safe, 0, safe_len - 3), ".ll")
+        }
+    }
+    var result = __vela_string_concat(emit_dir, "/")
+    result = __vela_string_concat(result, safe)
+    return result
+}
+
+// Duplicate of project.vl parse_file_list
+fn parse_file_list(content: string) List<string> {
+    var paths = List<string>.new()
+    const total = strlen(content)
+    var line_start: u64 = 0
+    var i: u64 = 0
+    for i < total {
+        if byte_at(content, i) == 10 {
+            if i > line_start {
+                // '#' = 35 — check on raw content, not substr (which lacks '#')
+                if byte_at(content, line_start) != 35 {
+                    const line = substr(content, line_start, i)
+                    paths.push(line)
+                }
+            }
+            line_start = i + 1
+        }
+        i = i + 1
+    }
+    if line_start < total {
+        if byte_at(content, line_start) != 35 {
+            const line = substr(content, line_start, total)
+            paths.push(line)
+        }
+    }
+    return paths
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "make_output_path: nested directory" {
+    const out = make_output_path("out", "src/parser/parser.vl")
+    assert_eq(out, "out/src_parser_parser.ll")
+}
+
+test "make_output_path: flat file" {
+    const out = make_output_path("build", "main.vl")
+    assert_eq(out, "build/main.ll")
+}
+
+test "make_output_path: deep path" {
+    const out = make_output_path(".", "src/codegen/target/aarch64.vl")
+    assert_eq(out, "./src_codegen_target_aarch64.ll")
+}
+
+test "make_output_path: dot-dir emit" {
+    const out = make_output_path("/tmp/out", "driver.vl")
+    assert_eq(out, "/tmp/out/driver.ll")
+}
+
+test "parse_file_list: basic three files" {
+    const content = "a.vl\nb.vl\nc.vl\n"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 3)
+    assert_eq(paths[0], "a.vl")
+    assert_eq(paths[1], "b.vl")
+    assert_eq(paths[2], "c.vl")
+}
+
+test "parse_file_list: skip comment line" {
+    const content = "#c\na.vl\n"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 1)
+    assert_eq(paths[0], "a.vl")
+}
+
+test "parse_file_list: two lines with empty between" {
+    const content = "a.vl\n\nb.vl\n"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 2)
+    assert_eq(paths[0], "a.vl")
+    assert_eq(paths[1], "b.vl")
+}
+
+test "parse_file_list: no trailing newline" {
+    const content = "x.vl\ny.vl"
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 2)
+    assert_eq(paths[0], "x.vl")
+    assert_eq(paths[1], "y.vl")
+}
+
+test "parse_file_list: empty content" {
+    const content = ""
+    const paths = parse_file_list(content)
+    assert_eq(paths.len(), 0)
+}
