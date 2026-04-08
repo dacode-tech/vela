@@ -359,6 +359,10 @@ pub struct Lexer {
                 self.advance()
             }
 
+        // Character literals: 'x' or '\n'
+        } else if self.ch == 39 { // '
+            tok = self.scan_char_literal(pos)
+
         // Strings
         } else if self.ch == 34 { // "
             if self.peek() == 34 and self.peek2() == 34 {
@@ -444,6 +448,35 @@ pub struct Lexer {
             }
             break
         }
+    }
+
+    // Scan a character literal: 'x' or '\n', '\t', '\r', '\0', '\\', '\''
+    // Emits IntLit with the decimal byte value as lexeme.
+    // Note: malformed literals ('', 'ab', unterminated) are not diagnosed —
+    // this lexer only processes well-formed compiler source files.
+    fn scan_char_literal(self: &mut Lexer, start_pos: Pos) Token {
+        self.advance()  // skip opening '
+        var val: u64 = 0
+        if self.ch == 92 {  // backslash — escape sequence
+            self.advance()
+            if self.ch == -1 { val = 0 }
+            else if self.ch == 110 { val = 10 }       // \n
+            else if self.ch == 116 { val = 9 }        // \t
+            else if self.ch == 114 { val = 13 }       // \r
+            else if self.ch == 48 { val = 0 }         // \0
+            else if self.ch == 92 { val = 92 }        // \\
+            else if self.ch == 39 { val = 39 }        // \'
+            else { val = self.ch }
+            if self.ch != -1 { self.advance() }
+        } else if self.ch != -1 and self.ch != 39 {
+            val = self.ch
+            self.advance()
+        }
+        if self.ch == 39 {  // closing '
+            self.advance()
+        }
+        const val_str = "{val}"
+        return self.make_token(TokenKind.IntLit, val_str, start_pos)
     }
 
     fn scan_ident(self: &mut Lexer, start_pos: Pos) Token {

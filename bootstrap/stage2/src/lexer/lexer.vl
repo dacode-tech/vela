@@ -83,7 +83,7 @@ pub struct Lexer {
         const pos = self.cur_pos()
 
         // ASI: emit synthetic newline if previous token ended a statement
-        if self.ch == 10 {
+        if self.ch == '\n' {
             if self.prev_ends {
                 self.prev_ends = false
                 self.consume_newline()
@@ -103,44 +103,44 @@ pub struct Lexer {
 
         var tok = self.make_token(TokenKind.Illegal, "", pos)
 
-        if self.ch == 40 {
+        if self.ch == '(' {
             tok = self.make_token(TokenKind.LParen, "(", pos)
             self.advance()
-        } else if self.ch == 41 {
+        } else if self.ch == ')' {
             tok = self.make_token(TokenKind.RParen, ")", pos)
             self.advance()
-        } else if self.ch == 123 {
+        } else if self.ch == '{' {
             tok = self.make_token(TokenKind.LBrace, "{", pos)
             self.advance()
-        } else if self.ch == 125 {
+        } else if self.ch == '}' {
             tok = self.make_token(TokenKind.RBrace, "}", pos)
             self.advance()
-        } else if self.ch == 91 {
+        } else if self.ch == '[' {
             tok = self.make_token(TokenKind.LBracket, "[", pos)
             self.advance()
-        } else if self.ch == 93 {
+        } else if self.ch == ']' {
             tok = self.make_token(TokenKind.RBracket, "]", pos)
             self.advance()
-        } else if self.ch == 44 {
+        } else if self.ch == ',' {
             tok = self.make_token(TokenKind.Comma, ",", pos)
             self.advance()
-        } else if self.ch == 58 {
+        } else if self.ch == ':' {
             tok = self.make_token(TokenKind.Colon, ":", pos)
             self.advance()
-        } else if self.ch == 59 {
+        } else if self.ch == ';' {
             tok = self.make_token(TokenKind.Semicolon, ";", pos)
             self.advance()
-        } else if self.ch == 126 {
+        } else if self.ch == '~' {
             tok = self.make_token(TokenKind.Tilde, "~", pos)
             self.advance()
-        } else if self.ch == 46 {
-            if self.peek() == 46 {
+        } else if self.ch == '.' {
+            if self.peek() == '.' {
                 self.advance()
-                if self.peek() == 61 {
+                if self.peek() == '=' {
                     self.advance()
                     tok = self.make_token(TokenKind.DotDotEq, "..=", pos)
                     self.advance()
-                } else if self.peek() == 46 {
+                } else if self.peek() == '.' {
                     self.advance()
                     tok = self.make_token(TokenKind.DotDotDot, "...", pos)
                     self.advance()
@@ -152,12 +152,12 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Dot, ".", pos)
                 self.advance()
             }
-        } else if self.ch == 61 {
-            if self.peek() == 61 {
+        } else if self.ch == '=' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.Eq, "==", pos)
                 self.advance()
-            } else if self.peek() == 62 {
+            } else if self.peek() == '>' {
                 self.advance()
                 tok = self.make_token(TokenKind.FatArrow, "=>", pos)
                 self.advance()
@@ -165,8 +165,8 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Assign, "=", pos)
                 self.advance()
             }
-        } else if self.ch == 33 {
-            if self.peek() == 61 {
+        } else if self.ch == '!' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.NotEq, "!=", pos)
                 self.advance()
@@ -174,14 +174,14 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Illegal, "!", pos)
                 self.advance()
             }
-        } else if self.ch == 60 {
-            if self.peek() == 61 {
+        } else if self.ch == '<' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.LtEq, "<=", pos)
                 self.advance()
-            } else if self.peek() == 60 {
+            } else if self.peek() == '<' {
                 self.advance()
-                if self.peek() == 61 {
+                if self.peek() == '=' {
                     self.advance()
                     tok = self.make_token(TokenKind.ShlEq, "<<=", pos)
                     self.advance()
@@ -193,14 +193,14 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Lt, "<", pos)
                 self.advance()
             }
-        } else if self.ch == 62 {
-            if self.peek() == 61 {
+        } else if self.ch == '>' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.GtEq, ">=", pos)
                 self.advance()
-            } else if self.peek() == 62 {
+            } else if self.peek() == '>' {
                 self.advance()
-                if self.peek() == 61 {
+                if self.peek() == '=' {
                     self.advance()
                     tok = self.make_token(TokenKind.ShrEq, ">>=", pos)
                     self.advance()
@@ -212,16 +212,16 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Gt, ">", pos)
                 self.advance()
             }
-        } else if self.ch == 43 {
-            if self.peek() == 61 {
+        } else if self.ch == '+' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.PlusEq, "+=", pos)
                 self.advance()
-            } else if self.peek() == 37 {
+            } else if self.peek() == '%' {
                 self.advance()
                 tok = self.make_token(TokenKind.PlusPercent, "+%", pos)
                 self.advance()
-            } else if self.peek() == 124 {
+            } else if self.peek() == '|' {
                 self.advance()
                 tok = self.make_token(TokenKind.PlusPipe, "+|", pos)
                 self.advance()
@@ -229,20 +229,20 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Plus, "+", pos)
                 self.advance()
             }
-        } else if self.ch == 45 {
-            if self.peek() == 62 {
+        } else if self.ch == '-' {
+            if self.peek() == '>' {
                 self.advance()
                 tok = self.make_token(TokenKind.Arrow, "->", pos)
                 self.advance()
-            } else if self.peek() == 61 {
+            } else if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.MinusEq, "-=", pos)
                 self.advance()
-            } else if self.peek() == 37 {
+            } else if self.peek() == '%' {
                 self.advance()
                 tok = self.make_token(TokenKind.MinusPercent, "-%", pos)
                 self.advance()
-            } else if self.peek() == 124 {
+            } else if self.peek() == '|' {
                 self.advance()
                 tok = self.make_token(TokenKind.MinusPipe, "-|", pos)
                 self.advance()
@@ -250,16 +250,16 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Minus, "-", pos)
                 self.advance()
             }
-        } else if self.ch == 42 {
-            if self.peek() == 61 {
+        } else if self.ch == '*' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.StarEq, "*=", pos)
                 self.advance()
-            } else if self.peek() == 37 {
+            } else if self.peek() == '%' {
                 self.advance()
                 tok = self.make_token(TokenKind.StarPercent, "*%", pos)
                 self.advance()
-            } else if self.peek() == 124 {
+            } else if self.peek() == '|' {
                 self.advance()
                 tok = self.make_token(TokenKind.StarPipe, "*|", pos)
                 self.advance()
@@ -267,8 +267,8 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Star, "*", pos)
                 self.advance()
             }
-        } else if self.ch == 47 {
-            if self.peek() == 61 {
+        } else if self.ch == '/' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.SlashEq, "/=", pos)
                 self.advance()
@@ -276,8 +276,8 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Slash, "/", pos)
                 self.advance()
             }
-        } else if self.ch == 37 {
-            if self.peek() == 61 {
+        } else if self.ch == '%' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.PercentEq, "%=", pos)
                 self.advance()
@@ -285,8 +285,8 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Percent, "%", pos)
                 self.advance()
             }
-        } else if self.ch == 38 {
-            if self.peek() == 61 {
+        } else if self.ch == '&' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.AmpEq, "&=", pos)
                 self.advance()
@@ -294,8 +294,8 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Amp, "&", pos)
                 self.advance()
             }
-        } else if self.ch == 124 {
-            if self.peek() == 61 {
+        } else if self.ch == '|' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.PipeEq, "|=", pos)
                 self.advance()
@@ -303,8 +303,8 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Pipe, "|", pos)
                 self.advance()
             }
-        } else if self.ch == 94 {
-            if self.peek() == 61 {
+        } else if self.ch == '^' {
+            if self.peek() == '=' {
                 self.advance()
                 tok = self.make_token(TokenKind.CaretEq, "^=", pos)
                 self.advance()
@@ -312,8 +312,8 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Caret, "^", pos)
                 self.advance()
             }
-        } else if self.ch == 63 {
-            if self.peek() == 63 {
+        } else if self.ch == '?' {
+            if self.peek() == '?' {
                 self.advance()
                 tok = self.make_token(TokenKind.Question2, "??", pos)
                 self.advance()
@@ -321,14 +321,16 @@ pub struct Lexer {
                 tok = self.make_token(TokenKind.Illegal, "?", pos)
                 self.advance()
             }
-        } else if self.ch == 34 {
+        } else if self.ch == '\'' {
+            tok = self.scan_char_literal(pos)
+        } else if self.ch == '"' {
             tok = self.scan_string(pos)
         } else if is_digit(self.ch) {
             tok = self.scan_number(pos)
         } else if is_ident_start(self.ch) {
             tok = self.scan_ident(pos)
             const lex = Token.__field_get_lexeme(tok)
-            if strlen(lex) == 1 and byte_at(lex, 0) == 114 and self.ch == 34 {
+            if strlen(lex) == 1 and byte_at(lex, 0) == 'r' and self.ch == '"' {
                 tok = self.scan_raw_string(pos)
             }
         } else {
@@ -348,29 +350,29 @@ pub struct Lexer {
 
     fn skip_whitespace_and_comments(self: &mut Lexer) void {
         for true {
-            for self.ch == 32 or self.ch == 9 or self.ch == 13 {
+            for self.ch == ' ' or self.ch == '\t' or self.ch == '\r' {
                 self.advance()
             }
-            if self.ch == 47 and self.peek() == 47 {
-                for self.ch != 10 and self.ch != -1 {
+            if self.ch == '/' and self.peek() == '/' {
+                for self.ch != '\n' and self.ch != -1 {
                     self.advance()
                 }
                 continue
             }
-            if self.ch == 47 and self.peek() == 42 {
+            if self.ch == '/' and self.peek() == '*' {
                 self.advance()
                 self.advance()
                 var depth: u32 = 1
                 for depth > 0 and self.ch != -1 {
-                    if self.ch == 47 and self.peek() == 42 {
+                    if self.ch == '/' and self.peek() == '*' {
                         self.advance()
                         self.advance()
                         depth += 1
-                    } else if self.ch == 42 and self.peek() == 47 {
+                    } else if self.ch == '*' and self.peek() == '/' {
                         self.advance()
                         self.advance()
                         depth -= 1
-                    } else if self.ch == 10 {
+                    } else if self.ch == '\n' {
                         self.consume_newline()
                     } else {
                         self.advance()
@@ -395,34 +397,34 @@ pub struct Lexer {
     fn scan_string(self: &mut Lexer, start_pos: Pos) Token {
         self.advance() // skip opening "
         const start = self.pos
-        for self.ch != 34 and self.ch != -1 and self.ch != 10 {
-            if self.ch == 92 {
+        for self.ch != '"' and self.ch != -1 and self.ch != '\n' {
+            if self.ch == '\\' {
                 self.advance() // skip backslash
             }
             self.advance()
         }
         const lit = self.source.slice(start, self.pos)
-        if self.ch == 34 {
+        if self.ch == '"' {
             self.advance() // skip closing "
         }
         return self.make_token(TokenKind.StringLit, lit, start_pos)
     }
 
     fn scan_raw_string(self: &mut Lexer, start_pos: Pos) Token {
-        if self.ch == 34 and self.peek() == 34 and self.peek2() == 34 {
+        if self.ch == '"' and self.peek() == '"' and self.peek2() == '"' {
             self.advance()
             self.advance()
             self.advance()
             const start = self.pos
             for self.ch != -1 {
-                if self.ch == 34 and self.peek() == 34 and self.peek2() == 34 {
+                if self.ch == '"' and self.peek() == '"' and self.peek2() == '"' {
                     const lit = self.source.slice(start, self.pos)
                     self.advance()
                     self.advance()
                     self.advance()
                     return self.make_token(TokenKind.MultiLineRawStringLit, lit, start_pos)
                 }
-                if self.ch == 10 {
+                if self.ch == '\n' {
                     self.consume_newline()
                 } else {
                     self.advance()
@@ -433,11 +435,11 @@ pub struct Lexer {
         }
         self.advance()
         const start = self.pos
-        for self.ch != 34 and self.ch != -1 and self.ch != 10 {
+        for self.ch != '"' and self.ch != -1 and self.ch != '\n' {
             self.advance()
         }
         const lit = self.source.slice(start, self.pos)
-        if self.ch == 34 {
+        if self.ch == '"' {
             self.advance()
         }
         return self.make_token(TokenKind.RawStringLit, lit, start_pos)
@@ -447,43 +449,43 @@ pub struct Lexer {
         const start = self.pos
         var is_float = false
 
-        if self.ch == 48 and (self.peek() == 120 or self.peek() == 88) {
+        if self.ch == '0' and (self.peek() == 'x' or self.peek() == 'X') {
             self.advance()
             self.advance()
-            for is_hex_digit(self.ch) or self.ch == 95 {
+            for is_hex_digit(self.ch) or self.ch == '_' {
                 self.advance()
             }
             return self.make_token(TokenKind.IntLit, self.source.slice(start, self.pos), start_pos)
         }
 
-        if self.ch == 48 and (self.peek() == 98 or self.peek() == 66) {
+        if self.ch == '0' and (self.peek() == 'b' or self.peek() == 'B') {
             self.advance()
             self.advance()
-            for self.ch == 48 or self.ch == 49 or self.ch == 95 {
+            for self.ch == '0' or self.ch == '1' or self.ch == '_' {
                 self.advance()
             }
             return self.make_token(TokenKind.IntLit, self.source.slice(start, self.pos), start_pos)
         }
 
-        for is_digit(self.ch) or self.ch == 95 {
+        for is_digit(self.ch) or self.ch == '_' {
             self.advance()
         }
 
-        if self.ch == 46 and self.peek() != 46 {
+        if self.ch == '.' and self.peek() != '.' {
             is_float = true
             self.advance()
-            for is_digit(self.ch) or self.ch == 95 {
+            for is_digit(self.ch) or self.ch == '_' {
                 self.advance()
             }
         }
 
-        if self.ch == 101 or self.ch == 69 {
+        if self.ch == 'e' or self.ch == 'E' {
             is_float = true
             self.advance()
-            if self.ch == 43 or self.ch == 45 {
+            if self.ch == '+' or self.ch == '-' {
                 self.advance()
             }
-            for is_digit(self.ch) or self.ch == 95 {
+            for is_digit(self.ch) or self.ch == '_' {
                 self.advance()
             }
         }
@@ -494,18 +496,47 @@ pub struct Lexer {
         }
         return self.make_token(TokenKind.IntLit, lit, start_pos)
     }
+
+    // Scan a character literal: 'x' or '\n', '\t', '\r', '\0', '\\', '\''
+    // Emits IntLit with the decimal byte value as lexeme.
+    // Note: malformed literals ('', 'ab', unterminated) are not diagnosed —
+    // this lexer only processes well-formed compiler source files.
+    fn scan_char_literal(self: &mut Lexer, start_pos: Pos) Token {
+        self.advance()  // skip opening '
+        var val: u64 = 0
+        if self.ch == 92 {  // backslash — escape sequence
+            self.advance()
+            if self.ch == -1 { val = 0 }
+            else if self.ch == 110 { val = 10 }       // \n
+            else if self.ch == 116 { val = 9 }        // \t
+            else if self.ch == 114 { val = 13 }       // \r
+            else if self.ch == 48 { val = 0 }         // \0
+            else if self.ch == 92 { val = 92 }        // \\
+            else if self.ch == 39 { val = 39 }        // \'
+            else { val = self.ch }
+            if self.ch != -1 { self.advance() }
+        } else if self.ch != -1 and self.ch != 39 {
+            val = self.ch
+            self.advance()
+        }
+        if self.ch == 39 {  // closing '
+            self.advance()
+        }
+        const val_str = "{val}"
+        return self.make_token(TokenKind.IntLit, val_str, start_pos)
+    }
 }
 
 fn is_digit(ch: i32) bool {
-    return ch >= 48 and ch <= 57
+    return ch >= '0' and ch <= '9'
 }
 
 fn is_hex_digit(ch: i32) bool {
-    return is_digit(ch) or (ch >= 97 and ch <= 102) or (ch >= 65 and ch <= 70)
+    return is_digit(ch) or (ch >= 'a' and ch <= 'f') or (ch >= 'A' and ch <= 'F')
 }
 
 fn is_ident_start(ch: i32) bool {
-    return ch == 95 or (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122)
+    return ch == '_' or (ch >= 'A' and ch <= 'Z') or (ch >= 'a' and ch <= 'z')
 }
 
 fn is_ident_cont(ch: i32) bool {

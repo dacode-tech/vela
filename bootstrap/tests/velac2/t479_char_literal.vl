@@ -1,0 +1,25 @@
+// t479_char_literal.vl — Verify character literal syntax in velac2.
+// EXPECT: pass
+
+fn main() i64 {
+    // Basic ASCII characters
+    if 'a' != 97 { return 1 }
+    if 'A' != 65 { return 2 }
+    if '0' != 48 { return 3 }
+    if ' ' != 32 { return 4 }
+
+    // Escape sequences
+    if '\n' != 10 { return 5 }
+    if '\t' != 9 { return 6 }
+    if '\r' != 13 { return 7 }
+    if '\0' != 0 { return 8 }
+    if '\\' != 92 { return 9 }
+    if '\'' != 39 { return 10 }
+
+    // Use in comparison (the main use case)
+    const ch: i64 = 42
+    if ch == '*' {
+        println("pass")
+    }
+    return 0
+}
