@@ -1,0 +1,439 @@
+// tools/features/features_cli.vl -- CLI entry point for vela features subcommand
+// Scans source files for @feature declarations and displays them.
+// Uses text-based scanning (no cross-module parser dependency).
+// Limitations: does not detect @feature inside multi-line string literals or
+// block comments. Single-line comments (//) are correctly skipped.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn eprint(s: string) void
+fn print(s: string) void
+
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(index: i32) &u8
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __libc_strlen(s: &u8) i64
+fn __libc_exit(code: i32) void
+fn __vela_page_alloc(size: u64) &u8
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+
+// Runtime helpers for special characters (velac2 doesn't process string escapes)
+fn fmt_dquote_str() string
+fn fmt_lbrace_str() string
+fn fmt_rbrace_str() string
+
+// Runtime helper for byte-level stores (avoids 8-byte i64 store corruption)
+fn __vela_store_byte(buf: &u8, offset: i64, val: i64) void
+
+fn scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn feat_make_arg(i: i32) string {
+    const cstr = __vela_get_arg_cstr(i)
+    const slen = __libc_strlen(cstr)
+    return string{ ptr: cstr, len: slen }
+}
+
+fn feat_read_file(path_cstr: u64) string {
+    const fd = __libc_open(path_cstr, 0, 0)
+    if fd < 0 { return "" }
+    const size = __libc_lseek(fd, 0, 2)
+    if size < 0 {
+        __libc_close(fd)
+        return ""
+    }
+    if size == 0 {
+        __libc_close(fd)
+        return " "
+    }
+    __libc_lseek(fd, 0, 0)
+    const buf = __vela_page_alloc(size + 1)
+    if buf == 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const n = __libc_read(fd, buf, size)
+    __libc_close(fd)
+    if n <= 0 { return "" }
+    __vela_store_byte(buf, n, 0)
+    return string{ ptr: buf, len: n }
+}
+
+// Skip whitespace (space, tab, newline, CR) and return new position.
+fn feat_skip_ws(source: string, pos: i64, len: i64) i64 {
+    var p = pos
+    for p < len {
+        const b = byte_at(source, p)
+        if b != 32 and b != 9 and b != 10 and b != 13 { break }
+        p = p + 1
+    }
+    return p
+}
+
+// Check if source at pos matches the given keyword.
+fn feat_match(source: string, pos: i64, keyword: string, slen: i64) bool {
+    const klen = strlen(keyword)
+    if pos + klen > slen { return false }
+    var i: i64 = 0
+    for i < klen {
+        if byte_at(source, pos + i) != byte_at(keyword, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Extract substring source[from..to) into a new string.
+fn feat_substr(source: string, from: i64, to: i64) string {
+    if to <= from { return "" }
+    const len = to - from
+    const buf = __vela_page_alloc(len + 1)
+    if buf == 0 { return "" }
+    var i: i64 = 0
+    for i < len {
+        __vela_store_byte(buf, i, byte_at(source, from + i))
+        i = i + 1
+    }
+    __vela_store_byte(buf, len, 0)
+    return string{ ptr: buf, len: len }
+}
+
+// Print one feature in text format.
+fn print_feature_text(name: string, default_val: bool, desc: string, req: string, file_path: string) void {
+    print("  ")
+    print(name)
+    print(" [default: ")
+    if default_val { print("true") } else { print("false") }
+    print("]")
+    if strlen(file_path) > 0 {
+        print("  (")
+        print(file_path)
+        print(")")
+    }
+    println("")
+    if strlen(desc) > 0 {
+        print("    ")
+        println(desc)
+    }
+    if strlen(req) > 0 {
+        print("    requires: ")
+        println(req)
+    }
+    println("")
+}
+
+// Print one feature in JSON format (no trailing comma/newline).
+fn print_feature_json(name: string, default_val: bool, desc: string, req_json: string, file_path: string) void {
+    const dq = fmt_dquote_str()
+    const lb = fmt_lbrace_str()
+    const rb = fmt_rbrace_str()
+    var out = scat("  ", lb)
+    out = scat(out, dq)
+    out = scat(out, "name")
+    out = scat(out, dq)
+    out = scat(out, ": ")
+    out = scat(out, dq)
+    out = scat(out, name)
+    out = scat(out, dq)
+    out = scat(out, ", ")
+    out = scat(out, dq)
+    out = scat(out, "default")
+    out = scat(out, dq)
+    out = scat(out, ": ")
+    if default_val { out = scat(out, "true") } else { out = scat(out, "false") }
+    out = scat(out, ", ")
+    out = scat(out, dq)
+    out = scat(out, "description")
+    out = scat(out, dq)
+    out = scat(out, ": ")
+    out = scat(out, dq)
+    out = scat(out, desc)
+    out = scat(out, dq)
+    out = scat(out, ", ")
+    out = scat(out, dq)
+    out = scat(out, "requires")
+    out = scat(out, dq)
+    out = scat(out, ": [")
+    out = scat(out, req_json)
+    out = scat(out, "], ")
+    out = scat(out, dq)
+    out = scat(out, "file")
+    out = scat(out, dq)
+    out = scat(out, ": ")
+    out = scat(out, dq)
+    out = scat(out, file_path)
+    out = scat(out, dq)
+    out = scat(out, rb)
+    print(out)
+}
+
+// Check if position is inside a line comment (// before pos on same line).
+fn feat_in_line_comment(source: string, pos: i64) bool {
+    var p = pos - 1
+    for p >= 0 {
+        const b = byte_at(source, p)
+        if b == 10 { break }
+        if b == 47 and p + 1 < pos and byte_at(source, p + 1) == 47 {
+            return true
+        }
+        p = p - 1
+    }
+    return false
+}
+
+// Scan source for @feature(...) declarations, print each one.
+// format: 0=text, 1=json
+// offset: features already printed (for JSON comma handling)
+// Returns number of features found in this source.
+fn scan_and_print(source: string, file_path: string, format: i64, offset: i64) i64 {
+    const slen: i64 = strlen(source)
+    var pos: i64 = 0
+    var count: i64 = 0
+
+    for pos < slen {
+        // Look for '@' (64) followed by "feature("
+        if byte_at(source, pos) != 64 {
+            pos = pos + 1
+            continue
+        }
+        if not feat_match(source, pos + 1, "feature(", slen) {
+            pos = pos + 1
+            continue
+        }
+
+        // Skip @feature inside line comments
+        if feat_in_line_comment(source, pos) {
+            pos = pos + 1
+            continue
+        }
+
+        // Found @feature( — extract text until matching ')'
+        const args_start = pos + 9
+        var depth: i64 = 1
+        var aend: i64 = 0
+        aend = args_start
+
+        for depth > 0 {
+            if aend >= slen { break }
+            const b = byte_at(source, aend)
+            if b == 40 { depth = depth + 1 }
+            if b == 41 { depth = depth - 1 }
+            if depth > 0 { aend = aend + 1 }
+        }
+        const args = feat_substr(source, args_start, aend)
+        pos = aend + 1
+
+        // Parse the args: "name", default = bool, desc = "...", requires = [...]
+        const alen = strlen(args)
+        var apos: i64 = 0
+        apos = feat_skip_ws(args, apos, alen)
+
+        // Extract feature name (first quoted string)
+        var name = ""
+        if apos < alen and byte_at(args, apos) == 34 {
+            const ns = apos + 1
+            var ne: i64 = ns
+            for ne < alen {
+                if byte_at(args, ne) == 34 { break }
+                ne = ne + 1
+            }
+            name = feat_substr(args, ns, ne)
+            apos = ne + 1
+        }
+
+        var default_val = false
+        var description = ""
+        var requires_text = ""
+        var requires_json = ""
+
+        // Parse keyword arguments
+        for apos < alen {
+            apos = feat_skip_ws(args, apos, alen)
+            if apos >= alen { break }
+            if byte_at(args, apos) == 44 {
+                apos = apos + 1
+                continue
+            }
+            if feat_match(args, apos, "default", alen) {
+                apos = apos + 7
+                apos = feat_skip_ws(args, apos, alen)
+                if apos < alen and byte_at(args, apos) == 61 {
+                    apos = apos + 1
+                    apos = feat_skip_ws(args, apos, alen)
+                    if feat_match(args, apos, "true", alen) {
+                        default_val = true
+                        apos = apos + 4
+                    } else if feat_match(args, apos, "false", alen) {
+                        default_val = false
+                        apos = apos + 5
+                    }
+                }
+            } else if feat_match(args, apos, "desc", alen) {
+                apos = apos + 4
+                apos = feat_skip_ws(args, apos, alen)
+                if apos < alen and byte_at(args, apos) == 61 {
+                    apos = apos + 1
+                    apos = feat_skip_ws(args, apos, alen)
+                    if apos < alen and byte_at(args, apos) == 34 {
+                        const ds = apos + 1
+                        var de: i64 = ds
+                        for de < alen {
+                            if byte_at(args, de) == 34 { break }
+                            de = de + 1
+                        }
+                        description = feat_substr(args, ds, de)
+                        apos = de + 1
+                    }
+                }
+            } else if feat_match(args, apos, "requires", alen) {
+                apos = apos + 8
+                apos = feat_skip_ws(args, apos, alen)
+                if apos < alen and byte_at(args, apos) == 61 {
+                    apos = apos + 1
+                    apos = feat_skip_ws(args, apos, alen)
+                    if apos < alen and byte_at(args, apos) == 91 {
+                        apos = apos + 1
+                        var first_req = true
+                        for apos < alen {
+                            if byte_at(args, apos) == 93 { break }
+                            apos = feat_skip_ws(args, apos, alen)
+                            if apos >= alen or byte_at(args, apos) == 93 { break }
+                            if byte_at(args, apos) == 44 {
+                                apos = apos + 1
+                                continue
+                            }
+                            if byte_at(args, apos) == 34 {
+                                const rs = apos + 1
+                                var re: i64 = rs
+                                for re < alen {
+                                    if byte_at(args, re) == 34 { break }
+                                    re = re + 1
+                                }
+                                const rname = feat_substr(args, rs, re)
+                                const dq = fmt_dquote_str()
+                                if first_req {
+                                    requires_text = rname
+                                    requires_json = scat(dq, scat(rname, dq))
+                                    first_req = false
+                                } else {
+                                    requires_text = scat(requires_text, scat(", ", rname))
+                                    requires_json = scat(requires_json, scat(", ", scat(dq, scat(rname, dq))))
+                                }
+                                apos = re + 1
+                            } else {
+                                apos = apos + 1
+                            }
+                        }
+                        if apos < alen { apos = apos + 1 }
+                    }
+                }
+            } else {
+                apos = apos + 1
+            }
+        }
+
+        // Print feature
+        const idx = offset + count
+        if format == 1 {
+            if idx > 0 {
+                println(",")
+            }
+            print_feature_json(name, default_val, description, requires_json, file_path)
+        } else {
+            print_feature_text(name, default_val, description, requires_text, file_path)
+        }
+        count = count + 1
+    }
+
+    return count
+}
+
+fn print_features_help() void {
+    println("Usage: vela features [options] <file.vl> [file2.vl ...]")
+    println("")
+    println("Options:")
+    println("  --json      Output in JSON format")
+    println("  -h, --help  Print this help")
+    println("")
+    println("Scans source files for @feature declarations and displays them.")
+}
+
+pub fn run_features(argc: i32) void {
+    var format: i64 = 0
+    var has_files = false
+
+    // First pass: check for --help and --json
+    var i: i32 = 2
+    for i < argc {
+        const arg = feat_make_arg(i)
+        if arg == "--help" or arg == "-h" {
+            print_features_help()
+            return
+        }
+        if arg == "--json" {
+            format = 1
+        } else {
+            has_files = true
+        }
+        i = i + 1
+    }
+
+    if not has_files {
+        eprintln("vela features: error: no input files specified")
+        __libc_exit(1)
+    }
+
+    if format == 0 {
+        println("Features:")
+        println("")
+    } else {
+        println("[")
+    }
+
+    var total: i64 = 0
+    var file_count: i64 = 0
+
+    // Second pass: process files
+    i = 2
+    for i < argc {
+        const arg = feat_make_arg(i)
+        if arg == "--json" {
+            i = i + 1
+            continue
+        }
+        const file_cstr = __vela_get_arg_cstr(i)
+        const source = feat_read_file(file_cstr)
+        if strlen(source) == 0 {
+            eprint("vela features: warning: cannot read ")
+            eprintln(arg)
+            i = i + 1
+            continue
+        }
+        const found = scan_and_print(source, arg, format, total)
+        total = total + found
+        if found > 0 {
+            file_count = file_count + 1
+        }
+        i = i + 1
+    }
+
+    if format == 1 {
+        println("")
+        println("]")
+    } else {
+        eprint(__vela_i64_to_string(total))
+        eprint(" features found")
+        if file_count > 1 {
+            eprint(" in ")
+            eprint(__vela_i64_to_string(file_count))
+            eprint(" files")
+        }
+        eprintln(".")
+    }
+}

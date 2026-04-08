@@ -76,3 +76,13 @@ define i64 @mod_create_file_excl(ptr %path) {
   %r = sext i32 %fd to i64
   ret i64 %r
 }
+
+; Store a single byte at buf[offset]. Truncates val to i8.
+; Needed because Vela's *(ptr + offset) = val stores i64 (8 bytes),
+; which corrupts adjacent memory during byte-by-byte copies.
+define void @__vela_store_byte(ptr %buf, i64 %offset, i64 %val) {
+  %addr = getelementptr i8, ptr %buf, i64 %offset
+  %byte = trunc i64 %val to i8
+  store i8 %byte, ptr %addr
+  ret void
+}

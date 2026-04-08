@@ -14,6 +14,7 @@ load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
 load("//bazel/rules_vela:check_test.bzl", "vela_check_test")
 load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
 load("//bazel/rules_vela:cross_test.bzl", "vela_cross_test")
+load("//bazel/rules_vela:features_test.bzl", "vela_features_test")
 load("//bazel/rules_vela:fmt_test.bzl", "vela_fmt_test")
 load("//bazel/rules_vela:hir_test.bzl", "vela_hir_test", "vela_hir_dump_test")
 load("//bazel/rules_vela:lint_test.bzl", "vela_lint_test")
@@ -1216,6 +1217,13 @@ vela_mod_test(
 
 vela_lint_test(
     name = "t385_lint_basic",
+    size = "small",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# ── kc-6 — Feature extraction tool ────────────────────────
+vela_features_test(
+    name = "t489_features_basic",
     size = "small",
     compiler = "//bootstrap/stage2:velac2",
 )
