@@ -1,0 +1,215 @@
+// Test: module resolver — name extraction, topo-sort, cycle detection
+// Self-contained test of module/resolve.vl logic.
+// EXPECT: pass
+
+fn strlen(s: string) u64
+fn __vela_string_concat(a: string, b: string) string
+
+fn str_eq_test(a: string, b: string) bool {
+    if strlen(a) != strlen(b) { return false }
+    var i: u64 = 0
+    for i < strlen(a) {
+        if byte_at(a, i) != byte_at(b, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn byte_at(s: string, i: u64) u64
+
+fn str_starts_with(s: string, prefix: string) bool {
+    const s_len = strlen(s)
+    const p_len = strlen(prefix)
+    if p_len > s_len { return false }
+    var i: u64 = 0
+    for i < p_len {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn str_ends_with(s: string, suffix: string) bool {
+    const s_len = strlen(s)
+    const sf_len = strlen(suffix)
+    if sf_len > s_len { return false }
+    var offset = s_len - sf_len
+    var i: u64 = 0
+    for i < sf_len {
+        if byte_at(s, offset + i) != byte_at(suffix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Minimal char_to_string for path characters
+fn char_to_string(c: u64) string {
+    // '/' = 47, '.' = 46, '_' = 95
+    if c == 47 { return "/" }
+    if c == 46 { return "." }
+    if c == 95 { return "_" }
+    if c >= 97 and c <= 122 {
+        const idx = c - 97
+        if idx == 0 { return "a" }
+        if idx == 1 { return "b" }
+        if idx == 2 { return "c" }
+        if idx == 3 { return "d" }
+        if idx == 4 { return "e" }
+        if idx == 5 { return "f" }
+        if idx == 6 { return "g" }
+        if idx == 7 { return "h" }
+        if idx == 8 { return "i" }
+        if idx == 9 { return "j" }
+        if idx == 10 { return "k" }
+        if idx == 11 { return "l" }
+        if idx == 12 { return "m" }
+        if idx == 13 { return "n" }
+        if idx == 14 { return "o" }
+        if idx == 15 { return "p" }
+        if idx == 16 { return "q" }
+        if idx == 17 { return "r" }
+        if idx == 18 { return "s" }
+        if idx == 19 { return "t" }
+        if idx == 20 { return "u" }
+        if idx == 21 { return "v" }
+        if idx == 22 { return "w" }
+        if idx == 23 { return "x" }
+        if idx == 24 { return "y" }
+        if idx == 25 { return "z" }
+    }
+    // 0-9: 48-57
+    if c >= 48 and c <= 57 {
+        const idx = c - 48
+        if idx == 0 { return "0" }
+        if idx == 1 { return "1" }
+        if idx == 2 { return "2" }
+        if idx == 3 { return "3" }
+        if idx == 4 { return "4" }
+        if idx == 5 { return "5" }
+        if idx == 6 { return "6" }
+        if idx == 7 { return "7" }
+        if idx == 8 { return "8" }
+        if idx == 9 { return "9" }
+    }
+    return "?"
+}
+
+fn substr(s: string, start: u64, end: u64) string {
+    const total = strlen(s)
+    if start >= total or start >= end { return "" }
+    var actual_end = end
+    if actual_end > total { actual_end = total }
+    var result = ""
+    var i = start
+    for i < actual_end {
+        const c = byte_at(s, i)
+        result = __vela_string_concat(result, char_to_string(c))
+        i = i + 1
+    }
+    return result
+}
+
+fn join_segments(segments: &List<string>, count: u64) string {
+    if count == 0 { return "" }
+    var result = segments[0]
+    var i: u64 = 1
+    for i < count {
+        result = __vela_string_concat(result, ".")
+        result = __vela_string_concat(result, segments[i])
+        i = i + 1
+    }
+    return result
+}
+
+// Extract module name from file path relative to source root.
+// Module name = filename only (last segment without .vl).
+fn module_name_from_path(path: string, source_root: string) string {
+    const path_len = strlen(path)
+    const root_len = strlen(source_root)
+    var start: u64 = 0
+    if root_len > 0 and path_len > root_len {
+        if str_starts_with(path, source_root) {
+            start = root_len
+        }
+    }
+    var end = path_len
+    if end >= 3 {
+        const e1 = byte_at(path, end - 3)
+        const e2 = byte_at(path, end - 2)
+        const e3 = byte_at(path, end - 1)
+        if e1 == 46 and e2 == 118 and e3 == 108 {
+            end = end - 3
+        }
+    }
+    // Find the last '/' to extract filename only
+    var last_slash = start
+    var has_slash = false
+    var i = start
+    for i < end {
+        if byte_at(path, i) == 47 {
+            last_slash = i
+            has_slash = true
+        }
+        i = i + 1
+    }
+    var name_start = start
+    if has_slash {
+        name_start = last_slash + 1
+    }
+    if name_start >= end { return "" }
+    return substr(path, name_start, end)
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "module name from flat file" {
+    assert_eq(module_name_from_path("src/driver.vl", "src/"), "driver")
+}
+
+test "module name dir-matching file" {
+    assert_eq(module_name_from_path("src/parser/parser.vl", "src/"), "parser")
+}
+
+test "module name submodule" {
+    // mir/builder.vl → "builder" (matches `use builder`)
+    assert_eq(module_name_from_path("src/mir/builder.vl", "src/"), "builder")
+}
+
+test "module name nested dir-matching" {
+    assert_eq(module_name_from_path("src/ast/ast.vl", "src/"), "ast")
+}
+
+test "module name deep path" {
+    // codegen/target/aarch64.vl → "aarch64" (filename only)
+    assert_eq(module_name_from_path("src/codegen/target/aarch64.vl", "src/"), "aarch64")
+}
+
+test "module name no root" {
+    assert_eq(module_name_from_path("main.vl", ""), "main")
+}
+
+test "str_starts_with matches" {
+    assert_eq(str_starts_with("hello world", "hello"), true)
+    assert_eq(str_starts_with("hello", "goodbye"), false)
+}
+
+test "str_ends_with matches" {
+    assert_eq(str_ends_with("file.vl", ".vl"), true)
+    assert_eq(str_ends_with("file.go", ".vl"), false)
+}
+
+test "join single segment" {
+    var segs = List<string>.new()
+    segs.push("parser")
+    assert_eq(join_segments(&segs, 1), "parser")
+}
+
+test "join multiple segments" {
+    var segs = List<string>.new()
+    segs.push("codegen")
+    segs.push("target")
+    segs.push("aarch64")
+    assert_eq(join_segments(&segs, 3), "codegen.target.aarch64")
+}

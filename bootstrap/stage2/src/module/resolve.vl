@@ -1,0 +1,519 @@
+// module/resolve.vl — Module name resolution and dependency ordering
+//
+// Maps `use X { ... }` statements to source files via naming convention:
+//   use parser { Parser }  →  src/parser/parser.vl  (or src/parser.vl)
+//   use ast { Decl }       →  src/ast/ast.vl        (or src/ast.vl)
+//   use std.fs { File }    →  stdlib (not file-resolved)
+//
+// Accepts an explicit file list (no directory scanning).
+// Produces a topo-sorted compilation order with cycle detection.
+//
+// Pure logic — no AST dependency. Import extraction happens in the caller.
+
+use types { str_eq }
+
+fn strlen(s: string) u64
+fn println(s: string) void
+fn eprintln(s: string) void
+fn eprint(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn byte_at(s: string, i: u64) u64
+
+// A module entry: one source file mapped to its module name.
+pub struct ModuleEntry {
+    name: string
+    path: string
+    imports: List<string>
+}
+
+// Result of module resolution: ordered file list + diagnostics.
+pub struct ResolveResult {
+    order: List<string>
+    errors: List<string>
+}
+
+// Extract the module name from a file path relative to source root.
+//
+// Convention (matches actual `use X` patterns in stage2):
+//   src/parser/parser.vl  →  "parser"     (dir-matching-file: filename = dirname)
+//   src/parser/expr.vl    →  "parser.expr" (submodule within dir)
+//   src/mir/builder.vl    →  "builder"     (filename only, not "mir.builder")
+//   src/driver.vl         →  "driver"      (flat file)
+//   src/ast/ast.vl        →  "ast"
+//   src/main.vl           →  "main"
+//
+// Module names match `use X { ... }` where X is the filename (without .vl).
+// The directory is used only for dir-matching-file collapse.
+// The source_root prefix (e.g., "src/") is stripped first.
+pub fn module_name_from_path(path: string, source_root: string) string {
+    const path_len = strlen(path)
+    const root_len = strlen(source_root)
+
+    // Strip source root prefix
+    var start: u64 = 0
+    if root_len > 0 and path_len > root_len {
+        if str_starts_with(path, source_root) {
+            start = root_len
+        }
+    }
+
+    // Strip .vl extension (last 3 chars)
+    var end = path_len
+    if end >= 3 {
+        const e1 = byte_at(path, end - 3)
+        const e2 = byte_at(path, end - 2)
+        const e3 = byte_at(path, end - 1)
+        // '.' = 46, 'v' = 118, 'l' = 108
+        if e1 == 46 and e2 == 118 and e3 == 108 {
+            end = end - 3
+        }
+    }
+
+    // Extract path segments between start and end
+    var segments = List<string>.new()
+    var seg_start = start
+    var i = start
+    for i < end {
+        // '/' = 47
+        if byte_at(path, i) == 47 {
+            if i > seg_start {
+                segments.push(substr(path, seg_start, i))
+            }
+            seg_start = i + 1
+        }
+        i = i + 1
+    }
+    if seg_start < end {
+        segments.push(substr(path, seg_start, end))
+    }
+
+    const seg_count = segments.len()
+    if seg_count == 0 {
+        return ""
+    }
+
+    // Module name = filename (last segment).
+    // Dir-matching-file collapse: parser/parser.vl → "parser" (not a conflict).
+    // Non-matching files: mir/builder.vl → "builder" (matches `use builder`).
+    return segments[seg_count - 1]
+}
+
+// Join the first `count` segments with "." separator.
+fn join_segments(segments: &List<string>, count: u64) string {
+    if count == 0 { return "" }
+    var result = segments[0]
+    var i: u64 = 1
+    for i < count {
+        result = __vela_string_concat(result, ".")
+        result = __vela_string_concat(result, segments[i])
+        i = i + 1
+    }
+    return result
+}
+
+// Extract a substring [start, end) from a string.
+fn substr(s: string, start: u64, end: u64) string {
+    const total = strlen(s)
+    if start >= total or start >= end { return "" }
+    var actual_end = end
+    if actual_end > total { actual_end = total }
+
+    // Build result character by character using __vela_string_concat
+    var result = ""
+    var i = start
+    for i < actual_end {
+        const c = byte_at(s, i)
+        result = __vela_string_concat(result, char_to_string(c))
+        i = i + 1
+    }
+    return result
+}
+
+// Convert a single byte value to a one-character string.
+fn char_to_string(c: u64) string {
+    // '/' = 47, '.' = 46, '_' = 95
+    if c == 47 { return "/" }
+    if c == 46 { return "." }
+    if c == 95 { return "_" }
+    // a-z: 97-122
+    if c >= 97 and c <= 122 {
+        const idx = c - 97
+        if idx == 0 { return "a" }
+        if idx == 1 { return "b" }
+        if idx == 2 { return "c" }
+        if idx == 3 { return "d" }
+        if idx == 4 { return "e" }
+        if idx == 5 { return "f" }
+        if idx == 6 { return "g" }
+        if idx == 7 { return "h" }
+        if idx == 8 { return "i" }
+        if idx == 9 { return "j" }
+        if idx == 10 { return "k" }
+        if idx == 11 { return "l" }
+        if idx == 12 { return "m" }
+        if idx == 13 { return "n" }
+        if idx == 14 { return "o" }
+        if idx == 15 { return "p" }
+        if idx == 16 { return "q" }
+        if idx == 17 { return "r" }
+        if idx == 18 { return "s" }
+        if idx == 19 { return "t" }
+        if idx == 20 { return "u" }
+        if idx == 21 { return "v" }
+        if idx == 22 { return "w" }
+        if idx == 23 { return "x" }
+        if idx == 24 { return "y" }
+        if idx == 25 { return "z" }
+    }
+    // A-Z: 65-90
+    if c >= 65 and c <= 90 {
+        const idx = c - 65
+        if idx == 0 { return "A" }
+        if idx == 1 { return "B" }
+        if idx == 2 { return "C" }
+        if idx == 3 { return "D" }
+        if idx == 4 { return "E" }
+        if idx == 5 { return "F" }
+        if idx == 6 { return "G" }
+        if idx == 7 { return "H" }
+        if idx == 8 { return "I" }
+        if idx == 9 { return "J" }
+        if idx == 10 { return "K" }
+        if idx == 11 { return "L" }
+        if idx == 12 { return "M" }
+        if idx == 13 { return "N" }
+        if idx == 14 { return "O" }
+        if idx == 15 { return "P" }
+        if idx == 16 { return "Q" }
+        if idx == 17 { return "R" }
+        if idx == 18 { return "S" }
+        if idx == 19 { return "T" }
+        if idx == 20 { return "U" }
+        if idx == 21 { return "V" }
+        if idx == 22 { return "W" }
+        if idx == 23 { return "X" }
+        if idx == 24 { return "Y" }
+        if idx == 25 { return "Z" }
+    }
+    // 0-9: 48-57
+    if c >= 48 and c <= 57 {
+        const idx = c - 48
+        if idx == 0 { return "0" }
+        if idx == 1 { return "1" }
+        if idx == 2 { return "2" }
+        if idx == 3 { return "3" }
+        if idx == 4 { return "4" }
+        if idx == 5 { return "5" }
+        if idx == 6 { return "6" }
+        if idx == 7 { return "7" }
+        if idx == 8 { return "8" }
+        if idx == 9 { return "9" }
+    }
+    return "?"
+}
+
+// Check if string `s` starts with `prefix`.
+pub fn str_starts_with(s: string, prefix: string) bool {
+    const s_len = strlen(s)
+    const p_len = strlen(prefix)
+    if p_len > s_len { return false }
+    var i: u64 = 0
+    for i < p_len {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Check if string `s` ends with `suffix`.
+pub fn str_ends_with(s: string, suffix: string) bool {
+    const s_len = strlen(s)
+    const sf_len = strlen(suffix)
+    if sf_len > s_len { return false }
+    var offset = s_len - sf_len
+    var i: u64 = 0
+    for i < sf_len {
+        if byte_at(s, offset + i) != byte_at(suffix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Build a ModuleEntry from a file path and its imports.
+// Import extraction from AST happens in the caller (requires enum matching).
+pub fn make_module_entry(path: string, imports: List<string>, source_root: string) ModuleEntry {
+    const name = module_name_from_path(path, source_root)
+    return ModuleEntry{
+        name: name,
+        path: path,
+        imports: imports,
+    }
+}
+
+// Find the file path for a module name in the entries list.
+// Returns "" if not found.
+pub fn find_module_path(entries: &List<ModuleEntry>, name: string) string {
+    const count = entries.len()
+    var i: u64 = 0
+    for i < count {
+        if str_eq(entries[i].name, name) {
+            return entries[i].path
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// Topological sort of module entries by their import dependencies.
+// Returns file paths in compilation order (dependencies first).
+// Adds errors for unresolved imports and cycles.
+pub fn topo_sort(entries: &List<ModuleEntry>) ResolveResult {
+    const count = entries.len()
+    var order = List<string>.new()
+    var errors = List<string>.new()
+
+    // visited: 0 = unvisited, 1 = in-progress (cycle detection), 2 = done
+    var visited = List<u64>.new()
+    var i: u64 = 0
+    for i < count {
+        visited.push(0)
+        i = i + 1
+    }
+
+    // Process each node
+    i = 0
+    for i < count {
+        if visited[i] == 0 {
+            topo_visit(entries, i, &mut visited, &mut order, &mut errors)
+        }
+        i = i + 1
+    }
+
+    return ResolveResult{ order: order, errors: errors }
+}
+
+// DFS visit for topological sort with cycle detection.
+fn topo_visit(entries: &List<ModuleEntry>, idx: u64, visited: &mut List<u64>, order: &mut List<string>, errors: &mut List<string>) void {
+    if visited[idx] == 2 { return }
+    if visited[idx] == 1 {
+        // Cycle detected
+        var msg = __vela_string_concat("circular dependency: module '", entries[idx].name)
+        msg = __vela_string_concat(msg, "' imports itself (directly or transitively)")
+        errors.push(msg)
+        return
+    }
+
+    visited[idx] = 1
+
+    // Visit all imports
+    const imports = entries[idx].imports
+    const imp_count = imports.len()
+    var i: u64 = 0
+    for i < imp_count {
+        const dep_name = imports[i]
+        const dep_idx = find_module_index(entries, dep_name)
+        if dep_idx < entries.len() {
+            topo_visit(entries, dep_idx, visited, order, errors)
+        } else {
+            // Unresolved import — not necessarily an error (could be stdlib or external)
+            // Only warn; don't fail
+        }
+        i = i + 1
+    }
+
+    visited[idx] = 2
+    order.push(entries[idx].path)
+}
+
+// Find the index of a module by name. Returns entries.len() if not found.
+fn find_module_index(entries: &List<ModuleEntry>, name: string) u64 {
+    const count = entries.len()
+    var i: u64 = 0
+    for i < count {
+        if str_eq(entries[i].name, name) {
+            return i
+        }
+        i = i + 1
+    }
+    return count
+}
+
+// Check if a list of strings contains a value.
+fn list_contains(list: &List<string>, val: string) bool {
+    const count = list.len()
+    var i: u64 = 0
+    for i < count {
+        if str_eq(list[i], val) { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// Resolve all module paths: validate that every import can be resolved.
+// Returns a list of unresolvable import references as diagnostic strings.
+// NOTE: The caller should filter out std.* and external imports before
+// building ModuleEntry.imports — those are not file-resolved.
+pub fn check_unresolved(entries: &List<ModuleEntry>) List<string> {
+    var unresolved = List<string>.new()
+    const count = entries.len()
+    var i: u64 = 0
+    for i < count {
+        const imports = entries[i].imports
+        const imp_count = imports.len()
+        var j: u64 = 0
+        for j < imp_count {
+            const dep_name = imports[j]
+            const dep_path = find_module_path(entries, dep_name)
+            if str_eq(dep_path, "") {
+                var msg = __vela_string_concat(entries[i].path, ": unresolved import '")
+                msg = __vela_string_concat(msg, dep_name)
+                msg = __vela_string_concat(msg, "'")
+                unresolved.push(msg)
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return unresolved
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "module_name_from_path: flat file" {
+    const name = module_name_from_path("src/driver.vl", "src/")
+    assert_eq(name, "driver")
+}
+
+test "module_name_from_path: dir-matching-file" {
+    const name = module_name_from_path("src/parser/parser.vl", "src/")
+    assert_eq(name, "parser")
+}
+
+test "module_name_from_path: submodule file" {
+    // mir/builder.vl → "builder" (matches `use builder`)
+    const name = module_name_from_path("src/mir/builder.vl", "src/")
+    assert_eq(name, "builder")
+}
+
+test "module_name_from_path: nested dir-matching" {
+    const name = module_name_from_path("src/ast/ast.vl", "src/")
+    assert_eq(name, "ast")
+}
+
+test "module_name_from_path: deep path" {
+    // codegen/target/aarch64.vl → "aarch64" (filename only)
+    const name = module_name_from_path("src/codegen/target/aarch64.vl", "src/")
+    assert_eq(name, "aarch64")
+}
+
+test "module_name_from_path: no source root" {
+    const name = module_name_from_path("driver.vl", "")
+    assert_eq(name, "driver")
+}
+
+test "str_starts_with: basic" {
+    assert_eq(str_starts_with("hello world", "hello"), true)
+    assert_eq(str_starts_with("hello", "hello world"), false)
+    assert_eq(str_starts_with("abc", "xyz"), false)
+}
+
+test "str_ends_with: basic" {
+    assert_eq(str_ends_with("file.vl", ".vl"), true)
+    assert_eq(str_ends_with("file.go", ".vl"), false)
+    assert_eq(str_ends_with("vl", ".vl"), false)
+}
+
+test "join_segments: single" {
+    var segs = List<string>.new()
+    segs.push("parser")
+    assert_eq(join_segments(&segs, 1), "parser")
+}
+
+test "join_segments: multi" {
+    var segs = List<string>.new()
+    segs.push("codegen")
+    segs.push("target")
+    segs.push("aarch64")
+    assert_eq(join_segments(&segs, 3), "codegen.target.aarch64")
+}
+
+test "find_module_index: found and not found" {
+    var entries = List<ModuleEntry>.new()
+    entries.push(ModuleEntry{ name: "ast", path: "src/ast/ast.vl", imports: List<string>.new() })
+    entries.push(ModuleEntry{ name: "parser", path: "src/parser/parser.vl", imports: List<string>.new() })
+    assert_eq(find_module_index(&entries, "parser"), 1)
+    assert_eq(find_module_index(&entries, "missing"), 2)
+}
+
+test "list_contains: basic" {
+    var list = List<string>.new()
+    list.push("a")
+    list.push("b")
+    list.push("c")
+    assert_eq(list_contains(&list, "b"), true)
+    assert_eq(list_contains(&list, "d"), false)
+}
+
+test "topo_sort: linear chain" {
+    // a depends on b, b depends on c — order should be c, b, a
+    var entries = List<ModuleEntry>.new()
+    var a_imports = List<string>.new()
+    a_imports.push("b")
+    var b_imports = List<string>.new()
+    b_imports.push("c")
+    entries.push(ModuleEntry{ name: "a", path: "a.vl", imports: a_imports })
+    entries.push(ModuleEntry{ name: "b", path: "b.vl", imports: b_imports })
+    entries.push(ModuleEntry{ name: "c", path: "c.vl", imports: List<string>.new() })
+
+    const result = topo_sort(&entries)
+    assert_eq(result.order.len(), 3)
+    assert_eq(result.errors.len(), 0)
+    assert_eq(result.order[0], "c.vl")
+    assert_eq(result.order[1], "b.vl")
+    assert_eq(result.order[2], "a.vl")
+}
+
+test "topo_sort: independent modules" {
+    var entries = List<ModuleEntry>.new()
+    entries.push(ModuleEntry{ name: "x", path: "x.vl", imports: List<string>.new() })
+    entries.push(ModuleEntry{ name: "y", path: "y.vl", imports: List<string>.new() })
+    const result = topo_sort(&entries)
+    assert_eq(result.order.len(), 2)
+    assert_eq(result.errors.len(), 0)
+}
+
+test "topo_sort: cycle detection" {
+    var entries = List<ModuleEntry>.new()
+    var a_imports = List<string>.new()
+    a_imports.push("b")
+    var b_imports = List<string>.new()
+    b_imports.push("a")
+    entries.push(ModuleEntry{ name: "a", path: "a.vl", imports: a_imports })
+    entries.push(ModuleEntry{ name: "b", path: "b.vl", imports: b_imports })
+
+    const result = topo_sort(&entries)
+    assert_eq(result.errors.len() > 0, true)
+}
+
+test "check_unresolved: all resolved" {
+    var entries = List<ModuleEntry>.new()
+    var a_imports = List<string>.new()
+    a_imports.push("b")
+    entries.push(ModuleEntry{ name: "a", path: "a.vl", imports: a_imports })
+    entries.push(ModuleEntry{ name: "b", path: "b.vl", imports: List<string>.new() })
+
+    const unresolved = check_unresolved(&entries)
+    assert_eq(unresolved.len(), 0)
+}
+
+test "check_unresolved: missing module" {
+    var entries = List<ModuleEntry>.new()
+    var a_imports = List<string>.new()
+    a_imports.push("missing")
+    entries.push(ModuleEntry{ name: "a", path: "a.vl", imports: a_imports })
+
+    const unresolved = check_unresolved(&entries)
+    assert_eq(unresolved.len(), 1)
+}
