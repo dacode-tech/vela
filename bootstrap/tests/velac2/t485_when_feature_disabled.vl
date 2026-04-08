@@ -1,0 +1,19 @@
+// t485: when feature() with disabled feature — body should NOT be compiled.
+// The function inside the when block should not exist; main should work without it.
+
+@feature("experimental", default = false, desc = "Experimental features")
+
+fn println(s: string) void
+
+when feature("experimental") {
+    fn experimental_fn() string {
+        return "THIS SHOULD NOT APPEAR"
+    }
+}
+
+fn main() i64 {
+    println("disabled feature skipped")
+    return 0
+}
+
+// EXPECT: disabled feature skipped

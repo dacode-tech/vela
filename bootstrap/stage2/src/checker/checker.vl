@@ -435,6 +435,7 @@ pub struct Checker {
             }
             Option.None => {}
         }
-        self.features.set(name, true)
+        const default_val = FeatureDecl.__field_get_default_val(d)
+        self.features.set(name, default_val)
     }
 }
