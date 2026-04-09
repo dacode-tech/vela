@@ -11,8 +11,17 @@ impl Checker {
         // Save and reset function-local state
         const saved_locals = self.locals
         const saved_mutables = self.mutables
+        const saved_effects = self.current_fn_effects
         self.locals = Map<string, Type>.new()
         self.mutables = Map<string, bool>.new()
+
+        // DEC-011: set current function's effects from declaration
+        var fn_effects = List<string>.new()
+        match d.effect {
+            Option.Some(eff) => { fn_effects.push(eff) }
+            Option.None => {}
+        }
+        self.current_fn_effects = fn_effects
 
         // Register generic type params as valid types for this function scope
         const tplist = FnDecl.__field_get_type_params(d)
@@ -73,6 +82,7 @@ impl Checker {
         // Restore function-local state
         self.locals = saved_locals
         self.mutables = saved_mutables
+        self.current_fn_effects = saved_effects
     }
 
     fn check_impl_decl(self: &mut Checker, d: &ImplDecl) void {

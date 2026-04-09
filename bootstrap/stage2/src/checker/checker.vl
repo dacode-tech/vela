@@ -94,6 +94,7 @@ pub struct Checker {
     mutables: Map<string, bool>
     self_type_name: string
     features: Map<string, bool>
+    current_fn_effects: List<string>
 
     pub fn new() Checker {
         var c = Checker{
@@ -111,6 +112,7 @@ pub struct Checker {
             mutables: Map<string, bool>.new(),
             self_type_name: "",
             features: Map<string, bool>.new(),
+            current_fn_effects: List<string>.new(),
         }
         c.define_builtins()
         return c
@@ -350,12 +352,19 @@ pub struct Checker {
             Option.None => {}
         }
 
+        // DEC-011: populate effects from parsed effect annotation
+        var effects = List<string>.new()
+        match d.effect {
+            Option.Some(eff) => { effects.push(eff) }
+            Option.None => {}
+        }
+
         const fi = FuncTypeInfo{
             name: d.name,
             params: params,
             ret: ret,
             type_params: tparams,
-            effects: List<string>.new(),
+            effects: effects,
         }
         self.funcs.set(d.name, fi)
         Scope.define(self.scope, d.name, Symbol{ name: d.name, typ: Type.Func(fi), mutable: false })
@@ -439,5 +448,19 @@ pub struct Checker {
         }
         const default_val = FeatureDecl.__field_get_default_val(d)
         self.features.set(name, default_val)
+    }
+
+    // DEC-011: check if the current function declares a given effect
+    pub fn current_fn_has_effect(self: &Checker, eff: string) bool {
+        const count = List.len(self.current_fn_effects)
+        var i: i64 = 0
+        for i < count {
+            const e = self.current_fn_effects[i]
+            if str_eq(e, eff) {
+                return true
+            }
+            i = i + 1
+        }
+        return false
     }
 }

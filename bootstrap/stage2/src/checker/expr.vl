@@ -1,12 +1,12 @@
 // checker/expr.vl — Expression type inference for velac2.
 
-use token { TokenKind }
+use token { TokenKind, Pos }
 use ast {
     Stmt, Expr, Block, CallExpr,
 }
 use types {
-    Type, RefTypeInfo,
-    types_equal,
+    Type, RefTypeInfo, FuncTypeInfo,
+    types_equal, str_eq,
 }
 use checker { Checker, Scope, Symbol }
 use secret { is_secret_type }
@@ -405,6 +405,17 @@ impl Checker {
                                     }
                                     tai = tai + 1
                                 }
+                                // DEC-011: validate effect propagation
+                                const callee_effects = FuncTypeInfo.__field_get_effects(fi)
+                                const callee_eff_count = List.len(callee_effects)
+                                var ei: i64 = 0
+                                for ei < callee_eff_count {
+                                    const eff = callee_effects[ei]
+                                    if self.current_fn_has_effect(eff) == false {
+                                        self.emit_effect_error(c.lp_pos, id.name, eff)
+                                    }
+                                    ei = ei + 1
+                                }
                                 return fi.ret
                             }
                             Option.None => {
@@ -514,5 +525,10 @@ impl Checker {
                 return self.check_expr(&sp.x)
             }
         }
+    }
+
+    // DEC-011: helper for effect error messages (avoids velac1 interpolation issue)
+    fn emit_effect_error(self: &mut Checker, pos: Pos, callee: string, eff: string) void {
+        self.error(pos, "calling '{callee}' requires '{eff}' effect annotation on caller")
     }
 }

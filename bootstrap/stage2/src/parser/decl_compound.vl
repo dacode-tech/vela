@@ -78,7 +78,10 @@ impl Parser {
                 self.advance()
             }
             if self.check(TokenKind.KwFn) {
-                methods.push(self.parse_fn_decl(is_pub))
+                methods.push(self.parse_fn_decl(is_pub, Option<string>.None))
+            } else if self.is_effect_ident() and self.peek_kind() == TokenKind.KwFn {
+                const eff_name = self.advance_lexeme()
+                methods.push(self.parse_fn_decl(is_pub, Option<string>.Some(eff_name)))
             } else {
                 self.error(self.cur_pos(), "expected impl method")
                 while not self.at_end() and not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.is_decl_start() {
@@ -155,7 +158,10 @@ impl Parser {
                 self.advance()
             }
             if self.check(TokenKind.KwFn) {
-                methods.push(self.parse_fn_decl(method_pub))
+                methods.push(self.parse_fn_decl(method_pub, Option<string>.None))
+            } else if self.is_effect_ident() and self.peek_kind() == TokenKind.KwFn {
+                const eff_name = self.advance_lexeme()
+                methods.push(self.parse_fn_decl(method_pub, Option<string>.Some(eff_name)))
             } else {
                 self.error(self.cur_pos(), "expected trait method")
                 while not self.at_end() and not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.is_decl_start() {

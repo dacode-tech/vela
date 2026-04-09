@@ -89,6 +89,12 @@ pub enum TokenKind {
     KwType
     KwWhere
 
+    // Keywords — effect annotations (DEC-011)
+    KwIo
+    KwAsync
+    KwBlocking
+    KwAlloc
+
     // Delimiters
     LParen
     RParen
@@ -299,6 +305,10 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.KwSelf => { return "self" }
         TokenKind.KwType => { return "type" }
         TokenKind.KwWhere => { return "where" }
+        TokenKind.KwIo => { return "io" }
+        TokenKind.KwAsync => { return "async" }
+        TokenKind.KwBlocking => { return "blocking" }
+        TokenKind.KwAlloc => { return "alloc" }
         TokenKind.LParen => { return "(" }
         TokenKind.RParen => { return ")" }
         TokenKind.LBrace => { return "{" }

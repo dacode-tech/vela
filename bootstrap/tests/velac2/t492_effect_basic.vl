@@ -1,0 +1,17 @@
+// t492_effect_basic.vl — Basic effect annotation parsing and checking (DEC-011)
+
+io fn do_io() void {}
+
+io fn caller_io() void {
+    do_io()
+}
+
+async fn do_async() void {}
+
+blocking fn do_blocking() void {}
+
+alloc fn do_alloc() void {}
+
+fn main() i64 {
+    return 0
+}

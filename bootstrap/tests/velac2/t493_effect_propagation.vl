@@ -1,0 +1,12 @@
+// t493_effect_propagation.vl — Effect propagation violation (DEC-011)
+// A plain fn calling an io fn must produce a checker error.
+
+io fn save_data() void {}
+
+fn bad_caller() void {
+    save_data()
+}
+
+fn main() i64 {
+    return 0
+}

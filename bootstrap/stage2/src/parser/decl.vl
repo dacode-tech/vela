@@ -72,8 +72,14 @@ impl Parser {
             self.advance()
         }
 
+        // DEC-011: detect effect ident (io/async/blocking/alloc) before fn
+        var effect = Option<string>.None
+        if self.is_effect_ident() and self.peek_kind() == TokenKind.KwFn {
+            effect = Option<string>.Some(self.advance_lexeme())
+        }
+
         if self.check(TokenKind.KwFn) {
-            return Decl.Fn(self.parse_fn_decl(is_pub))
+            return Decl.Fn(self.parse_fn_decl(is_pub, effect))
         } else if self.check(TokenKind.KwStruct) {
             return Decl.Struct(self.parse_struct_decl(is_pub))
         } else if self.check(TokenKind.KwEnum) {
@@ -176,7 +182,7 @@ impl Parser {
         return FeatureDecl{ pos: pos, name: feat_name, default_val: default_val, description: description, requires: requires }
     }
 
-    fn parse_fn_decl(self: &mut Parser, is_pub: bool) FnDecl {
+    fn parse_fn_decl(self: &mut Parser, is_pub: bool, effect: Option<string>) FnDecl {
         const fn_pos = self.expect_pos(TokenKind.KwFn)
         var name = "<error>"
         if self.check(TokenKind.Ident) {
@@ -255,7 +261,7 @@ impl Parser {
             has_body: has_body,
             body_block: body_block,
             body: body,
-            effect: Option<string>.None,
+            effect: effect,
         }
     }
 
@@ -287,7 +293,7 @@ impl Parser {
             if self.check(TokenKind.RBrace) {
                 break
             }
-            if self.is_decl_start() and not self.check(TokenKind.KwFn) and not (self.check(TokenKind.KwPub) and self.peek_kind() == TokenKind.KwFn) {
+            if self.is_decl_start() and not self.check(TokenKind.KwFn) and not (self.check(TokenKind.KwPub) and self.peek_kind() == TokenKind.KwFn) and not (self.is_effect_ident() and self.peek_kind() == TokenKind.KwFn) {
                 self.error(self.cur_pos(), "missing '{rb}' before declaration")
                 break
             }
@@ -300,7 +306,11 @@ impl Parser {
             }
 
             if self.check(TokenKind.KwFn) {
-                methods.push(self.parse_fn_decl(member_pub))
+                methods.push(self.parse_fn_decl(member_pub, Option<string>.None))
+            } else if self.is_effect_ident() and self.peek_kind() == TokenKind.KwFn {
+                // DEC-011: effect-annotated method
+                const eff_name = self.advance_lexeme()
+                methods.push(self.parse_fn_decl(member_pub, Option<string>.Some(eff_name)))
             } else if self.check(TokenKind.Ident) {
                 const field_pos = self.cur_pos()
                 const field_name = self.advance_lexeme()

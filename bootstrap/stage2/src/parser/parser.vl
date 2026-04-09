@@ -99,6 +99,39 @@ pub struct Parser {
         return self.cur_kind() == kind
     }
 
+    // DEC-011: contextual effect keywords — only meaningful before fn
+    fn is_effect_ident(self: &Parser) bool {
+        if self.check(TokenKind.Ident) == false { return false }
+        const lex = Token.__field_get_lexeme(self.cur())
+        const len = strlen(lex)
+        if len == 2 {
+            const c0 = byte_at(lex, 0)
+            const c1 = byte_at(lex, 1)
+            if c0 == 'i' and c1 == 'o' { return true }
+        }
+        if len == 5 {
+            const c0 = byte_at(lex, 0)
+            const c1 = byte_at(lex, 1)
+            const c2 = byte_at(lex, 2)
+            const c3 = byte_at(lex, 3)
+            const c4 = byte_at(lex, 4)
+            if c0 == 'a' and c1 == 's' and c2 == 'y' and c3 == 'n' and c4 == 'c' { return true }
+            if c0 == 'a' and c1 == 'l' and c2 == 'l' and c3 == 'o' and c4 == 'c' { return true }
+        }
+        if len == 8 {
+            const c0 = byte_at(lex, 0)
+            const c1 = byte_at(lex, 1)
+            const c2 = byte_at(lex, 2)
+            const c3 = byte_at(lex, 3)
+            const c4 = byte_at(lex, 4)
+            const c5 = byte_at(lex, 5)
+            const c6 = byte_at(lex, 6)
+            const c7 = byte_at(lex, 7)
+            if c0 == 'b' and c1 == 'l' and c2 == 'o' and c3 == 'c' and c4 == 'k' and c5 == 'i' and c6 == 'n' and c7 == 'g' { return true }
+        }
+        return false
+    }
+
     fn expect(self: &mut Parser, kind: TokenKind) Token {
         if self.cur_kind() == kind {
             return self.advance()
@@ -368,9 +401,15 @@ pub struct Parser {
         if self.check(TokenKind.KwFn) or self.check(TokenKind.KwStruct) or self.check(TokenKind.KwEnum) or self.check(TokenKind.KwImpl) or self.check(TokenKind.KwTrait) or self.check(TokenKind.KwUse) or self.check(TokenKind.KwTest) or self.check(TokenKind.KwType) {
             return true
         }
+        // DEC-011: effect ident before fn starts a declaration
+        if self.is_effect_ident() {
+            if self.peek_kind() == TokenKind.KwFn { return true }
+        }
         if self.check(TokenKind.KwPub) {
             const next = self.peek_kind()
-            return next == TokenKind.KwFn or next == TokenKind.KwStruct or next == TokenKind.KwEnum or next == TokenKind.KwImpl or next == TokenKind.KwTrait or next == TokenKind.KwUse or next == TokenKind.KwTest or next == TokenKind.KwType
+            if next == TokenKind.KwFn or next == TokenKind.KwStruct or next == TokenKind.KwEnum or next == TokenKind.KwImpl or next == TokenKind.KwTrait or next == TokenKind.KwUse or next == TokenKind.KwTest or next == TokenKind.KwType {
+                return true
+            }
         }
         return false
     }
