@@ -138,6 +138,8 @@ pub struct Checker {
         self.register_core_trait("Format")
         self.register_core_trait("Clone")
         self.register_core_trait("Copy")
+        // Register Error trait (DEC-128)
+        self.register_core_trait("Error")
         // Register Secret<T> type (DEC-030)
         self.register_secret_type()
     }

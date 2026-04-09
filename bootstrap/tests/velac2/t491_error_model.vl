@@ -1,0 +1,315 @@
+// T491 — Error Model: creation, wrapping, chain formatting (DEC-128)
+// Tests ErrorKind enum, VelaError struct, wrapping, chain strings,
+// kind checking through wrapped errors, location info, and edge cases.
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+// ---- Types (self-contained for velac2 test) --------------------------------
+
+enum ErrorKind {
+    IO
+    Parse
+    Type
+    Codegen
+    Runtime
+    Custom
+}
+
+struct VelaError {
+    kind: ErrorKind
+    message: string
+    source_file: string
+    source_line: i64
+    cause_message: string
+    cause_kind: ErrorKind
+    has_cause_val: i64
+}
+
+// ---- Helpers ---------------------------------------------------------------
+
+fn error_kind_to_i64(kind: ErrorKind) i64 {
+    match kind {
+        ErrorKind.IO => { return 0 }
+        ErrorKind.Parse => { return 1 }
+        ErrorKind.Type => { return 2 }
+        ErrorKind.Codegen => { return 3 }
+        ErrorKind.Runtime => { return 4 }
+        ErrorKind.Custom => { return 5 }
+    }
+    return 5
+}
+
+fn error_kind_eq(a: ErrorKind, b: ErrorKind) bool {
+    return error_kind_to_i64(a) == error_kind_to_i64(b)
+}
+
+fn error_kind_name(kind: ErrorKind) string {
+    match kind {
+        ErrorKind.IO => { return "IO" }
+        ErrorKind.Parse => { return "Parse" }
+        ErrorKind.Type => { return "Type" }
+        ErrorKind.Codegen => { return "Codegen" }
+        ErrorKind.Runtime => { return "Runtime" }
+        ErrorKind.Custom => { return "Custom" }
+    }
+    return "Unknown"
+}
+
+// ---- Constructors ----------------------------------------------------------
+
+fn error_new(kind: ErrorKind, message: string) VelaError {
+    return VelaError {
+        kind: kind,
+        message: message,
+        source_file: "",
+        source_line: 0,
+        cause_message: "",
+        cause_kind: ErrorKind.Custom,
+        has_cause_val: 0
+    }
+}
+
+fn error_with_location(kind: ErrorKind, message: string, file: string, line: i64) VelaError {
+    return VelaError {
+        kind: kind,
+        message: message,
+        source_file: file,
+        source_line: line,
+        cause_message: "",
+        cause_kind: ErrorKind.Custom,
+        has_cause_val: 0
+    }
+}
+
+fn error_chain_string(err: VelaError) string {
+    if err.has_cause_val == 0 {
+        return err.message
+    }
+    return err.message + ": " + err.cause_message
+}
+
+fn error_wrap(inner: VelaError, context: string) VelaError {
+    const cause = error_chain_string(inner)
+    return VelaError {
+        kind: inner.kind,
+        message: context,
+        source_file: inner.source_file,
+        source_line: inner.source_line,
+        cause_message: cause,
+        cause_kind: inner.kind,
+        has_cause_val: 1
+    }
+}
+
+fn error_wrap_with_kind(inner: VelaError, kind: ErrorKind, context: string) VelaError {
+    const cause = error_chain_string(inner)
+    return VelaError {
+        kind: kind,
+        message: context,
+        source_file: inner.source_file,
+        source_line: inner.source_line,
+        cause_message: cause,
+        cause_kind: inner.kind,
+        has_cause_val: 1
+    }
+}
+
+// ---- Accessors -------------------------------------------------------------
+
+fn error_message(err: VelaError) string {
+    return err.message
+}
+
+fn error_has_cause(err: VelaError) bool {
+    if err.has_cause_val == 1 { return true }
+    return false
+}
+
+fn error_cause_message(err: VelaError) string {
+    return err.cause_message
+}
+
+fn error_is_kind(err: VelaError, kind: ErrorKind) bool {
+    if error_kind_eq(err.kind, kind) { return true }
+    if err.has_cause_val == 1 {
+        if error_kind_eq(err.cause_kind, kind) { return true }
+    }
+    return false
+}
+
+fn io_error(message: string) VelaError {
+    return error_new(ErrorKind.IO, message)
+}
+
+fn parse_error(message: string) VelaError {
+    return error_new(ErrorKind.Parse, message)
+}
+
+fn type_error(message: string) VelaError {
+    return error_new(ErrorKind.Type, message)
+}
+
+// ---- Tests -----------------------------------------------------------------
+
+fn main() i64 {
+    // Test: create leaf error, verify message
+    const e1 = error_new(ErrorKind.IO, "file not found")
+    println(error_message(e1))
+
+    // Test: kind names for all variants
+    println(error_kind_name(ErrorKind.IO))
+    println(error_kind_name(ErrorKind.Parse))
+    println(error_kind_name(ErrorKind.Type))
+    println(error_kind_name(ErrorKind.Codegen))
+    println(error_kind_name(ErrorKind.Runtime))
+    println(error_kind_name(ErrorKind.Custom))
+
+    // Test: leaf error has no cause
+    if error_has_cause(e1) == true { return 1 }
+
+    // Test: wrap error preserves cause
+    const e2 = error_wrap(e1, "reading config")
+    if error_has_cause(e2) == false { return 2 }
+    if str_eq(error_cause_message(e2), "file not found") == 0 { return 3 }
+    println(error_chain_string(e2))
+
+    // Test: double-wrap builds full chain
+    const e3 = error_wrap(e2, "compiling module")
+    if error_has_cause(e3) == false { return 4 }
+    println(error_chain_string(e3))
+
+    // Test: kind checking on leaf error
+    if error_is_kind(e1, ErrorKind.IO) == false { return 5 }
+    if error_is_kind(e1, ErrorKind.Parse) == true { return 6 }
+
+    // Test: wrap_with_kind — kind checking through cause chain
+    const e4 = error_wrap_with_kind(e1, ErrorKind.Runtime, "service failed")
+    if error_is_kind(e4, ErrorKind.Runtime) == false { return 7 }
+    if error_is_kind(e4, ErrorKind.IO) == false { return 8 }
+    if error_is_kind(e4, ErrorKind.Parse) == true { return 9 }
+
+    // Test: error with location
+    const e5 = error_with_location(ErrorKind.Parse, "unexpected token", "parser.vl", 42)
+    if str_eq(error_message(e5), "unexpected token") == 0 { return 10 }
+    if e5.source_line != 42 { return 11 }
+    if str_eq(e5.source_file, "parser.vl") == 0 { return 12 }
+
+    // Test: shorthand constructors produce correct kind
+    const e6 = io_error("disk full")
+    const e7 = parse_error("bad syntax")
+    const e8 = type_error("mismatch")
+    if error_is_kind(e6, ErrorKind.IO) == false { return 13 }
+    if error_is_kind(e7, ErrorKind.Parse) == false { return 14 }
+    if error_is_kind(e8, ErrorKind.Type) == false { return 15 }
+
+    // Test: empty message
+    const e9 = error_new(ErrorKind.Custom, "")
+    if str_eq(error_message(e9), "") == 0 { return 16 }
+    if error_has_cause(e9) == true { return 17 }
+
+    // Test: wrap preserves location from inner error
+    const e10 = error_with_location(ErrorKind.IO, "read failed", "io.vl", 99)
+    const e11 = error_wrap(e10, "loading data")
+    if e11.source_line != 99 { return 18 }
+    if str_eq(e11.source_file, "io.vl") == 0 { return 19 }
+
+    // Test: remaining shorthand constructors
+    const ec1 = codegen_error("bad IR")
+    const ec2 = runtime_error("panic")
+    const ec3 = custom_error("custom thing")
+    if error_is_kind(ec1, ErrorKind.Codegen) == false { return 20 }
+    if error_is_kind(ec2, ErrorKind.Runtime) == false { return 21 }
+    if error_is_kind(ec3, ErrorKind.Custom) == false { return 22 }
+
+    // Test: error_from_string uses Custom kind
+    const efs = error_from_string("plain error")
+    if error_is_kind(efs, ErrorKind.Custom) == false { return 23 }
+    if str_eq(error_message(efs), "plain error") == 0 { return 24 }
+
+    // Test: error_format with location
+    const ef1 = error_with_location(ErrorKind.Parse, "bad token", "lex.vl", 7)
+    println(error_format(ef1))
+
+    // Test: error_format without location (leaf, no source_line)
+    const ef2 = error_new(ErrorKind.IO, "timeout")
+    println(error_format(ef2))
+
+    // Test: error_location_string
+    println(error_location_string(ef1))
+    const ef3 = error_new(ErrorKind.Custom, "no loc")
+    if str_eq(error_location_string(ef3), "") == 0 { return 25 }
+
+    println("pass")
+    return 0
+}
+
+fn codegen_error(message: string) VelaError {
+    return error_new(ErrorKind.Codegen, message)
+}
+
+fn runtime_error(message: string) VelaError {
+    return error_new(ErrorKind.Runtime, message)
+}
+
+fn custom_error(message: string) VelaError {
+    return error_new(ErrorKind.Custom, message)
+}
+
+fn error_from_string(msg: string) VelaError {
+    return error_new(ErrorKind.Custom, msg)
+}
+
+fn err_scat(a: string, b: string) string {
+    return a + b
+}
+
+fn err_i64_to_str(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    if n < 0 { n = 0 - n }
+    const digits = "0123456789"
+    var buf = ""
+    for n > 0 {
+        const d = n % 10
+        const ch = digits.slice(d, d + 1)
+        buf = err_scat(ch, buf)
+        n = n / 10
+    }
+    if val < 0 { buf = err_scat("-", buf) }
+    return buf
+}
+
+fn error_format(err: VelaError) string {
+    var result = err_scat("[", error_kind_name(err.kind))
+    result = err_scat(result, "] ")
+    result = err_scat(result, error_chain_string(err))
+    if err.source_line > 0 {
+        result = err_scat(result, " at ")
+        result = err_scat(result, err.source_file)
+        result = err_scat(result, ":")
+        result = err_scat(result, err_i64_to_str(err.source_line))
+    }
+    return result
+}
+
+fn error_location_string(err: VelaError) string {
+    if err.source_line <= 0 {
+        return ""
+    }
+    return err_scat(err_scat(err.source_file, ":"), err_i64_to_str(err.source_line))
+}
+
+// EXPECT: file not found
+// EXPECT: IO
+// EXPECT: Parse
+// EXPECT: Type
+// EXPECT: Codegen
+// EXPECT: Runtime
+// EXPECT: Custom
+// EXPECT: reading config: file not found
+// EXPECT: compiling module: reading config: file not found
+// EXPECT: [Parse] bad token at lex.vl:7
+// EXPECT: [IO] timeout
+// EXPECT: lex.vl:7
+// EXPECT: pass

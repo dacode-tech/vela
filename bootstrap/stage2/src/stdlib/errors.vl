@@ -1,0 +1,301 @@
+// errors.vl — Error model infrastructure (DEC-128)
+//
+// Provides ErrorKind classification, VelaError concrete error type, and
+// wrapping/chain utilities for the stage2 compiler. All functions follow
+// Subset 1 constraints (no closures, no dyn dispatch, no negation operator).
+//
+// When stage2 gains full trait dispatch (M10+), VelaError can implement the
+// Error trait with proper message() and source() methods. The free-function
+// API (error_new, error_wrap, etc.) will remain as convenience constructors.
+
+fn __vela_string_concat(a: string, b: string) string
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn err_scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn err_i64_to_str(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    if n < 0 { n = 0 - n }
+    const digits = "0123456789"
+    var buf = ""
+    for n > 0 {
+        const d = n % 10
+        const ch = digits.slice(d, d + 1)
+        buf = err_scat(ch, buf)
+        n = n / 10
+    }
+    if val < 0 { buf = err_scat("-", buf) }
+    return buf
+}
+
+// ---------------------------------------------------------------------------
+// ErrorKind — Categorization of errors
+// ---------------------------------------------------------------------------
+
+pub enum ErrorKind {
+    IO
+    Parse
+    Type
+    Codegen
+    Runtime
+    Custom
+}
+
+/// Returns a human-readable name for the given ErrorKind.
+pub fn error_kind_name(kind: ErrorKind) string {
+    match kind {
+        ErrorKind.IO => { return "IO" }
+        ErrorKind.Parse => { return "Parse" }
+        ErrorKind.Type => { return "Type" }
+        ErrorKind.Codegen => { return "Codegen" }
+        ErrorKind.Runtime => { return "Runtime" }
+        ErrorKind.Custom => { return "Custom" }
+    }
+    return "Unknown"
+}
+
+/// Maps ErrorKind to a stable integer for comparison.
+fn error_kind_to_i64(kind: ErrorKind) i64 {
+    match kind {
+        ErrorKind.IO => { return 0 }
+        ErrorKind.Parse => { return 1 }
+        ErrorKind.Type => { return 2 }
+        ErrorKind.Codegen => { return 3 }
+        ErrorKind.Runtime => { return 4 }
+        ErrorKind.Custom => { return 5 }
+    }
+    return 5
+}
+
+/// Compares two ErrorKind values for equality.
+fn error_kind_eq(a: ErrorKind, b: ErrorKind) bool {
+    return error_kind_to_i64(a) == error_kind_to_i64(b)
+}
+
+// ---------------------------------------------------------------------------
+// VelaError — Concrete universal error type
+//
+// Fields:
+//   kind          — classification of the error
+//   message       — human-readable description
+//   source_file   — originating source file (empty if unknown)
+//   source_line   — originating line number (0 if unknown)
+//   cause_message — flattened chain string of the wrapped inner error
+//   cause_kind    — ErrorKind of the immediate inner error
+//   has_cause_val — 1 if this error wraps another, 0 otherwise
+// ---------------------------------------------------------------------------
+
+pub struct VelaError {
+    kind: ErrorKind
+    message: string
+    source_file: string
+    source_line: i64
+    cause_message: string
+    cause_kind: ErrorKind
+    has_cause_val: i64
+}
+
+// ---------------------------------------------------------------------------
+// Primary constructors
+// ---------------------------------------------------------------------------
+
+/// Creates a leaf error with the given kind and message.
+pub fn error_new(kind: ErrorKind, message: string) VelaError {
+    return VelaError {
+        kind: kind,
+        message: message,
+        source_file: "",
+        source_line: 0,
+        cause_message: "",
+        cause_kind: ErrorKind.Custom,
+        has_cause_val: 0
+    }
+}
+
+/// Creates a leaf error with source location information.
+pub fn error_with_location(kind: ErrorKind, message: string, file: string, line: i64) VelaError {
+    return VelaError {
+        kind: kind,
+        message: message,
+        source_file: file,
+        source_line: line,
+        cause_message: "",
+        cause_kind: ErrorKind.Custom,
+        has_cause_val: 0
+    }
+}
+
+/// Wraps an existing error with additional context. The new error inherits
+/// the inner error's kind and location. The inner error's chain string
+/// becomes the cause_message.
+pub fn error_wrap(inner: VelaError, context: string) VelaError {
+    const cause = error_chain_string(inner)
+    return VelaError {
+        kind: inner.kind,
+        message: context,
+        source_file: inner.source_file,
+        source_line: inner.source_line,
+        cause_message: cause,
+        cause_kind: inner.kind,
+        has_cause_val: 1
+    }
+}
+
+/// Wraps an existing error with additional context and a different ErrorKind.
+/// Useful when an IO error should be reported as a Runtime error, etc.
+pub fn error_wrap_with_kind(inner: VelaError, kind: ErrorKind, context: string) VelaError {
+    const cause = error_chain_string(inner)
+    return VelaError {
+        kind: kind,
+        message: context,
+        source_file: inner.source_file,
+        source_line: inner.source_line,
+        cause_message: cause,
+        cause_kind: inner.kind,
+        has_cause_val: 1
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shorthand constructors — one per ErrorKind
+// ---------------------------------------------------------------------------
+
+pub fn io_error(message: string) VelaError {
+    return error_new(ErrorKind.IO, message)
+}
+
+pub fn parse_error(message: string) VelaError {
+    return error_new(ErrorKind.Parse, message)
+}
+
+pub fn type_error(message: string) VelaError {
+    return error_new(ErrorKind.Type, message)
+}
+
+pub fn codegen_error(message: string) VelaError {
+    return error_new(ErrorKind.Codegen, message)
+}
+
+pub fn runtime_error(message: string) VelaError {
+    return error_new(ErrorKind.Runtime, message)
+}
+
+pub fn custom_error(message: string) VelaError {
+    return error_new(ErrorKind.Custom, message)
+}
+
+/// Creates an error from a plain string message (Custom kind).
+pub fn error_from_string(msg: string) VelaError {
+    return error_new(ErrorKind.Custom, msg)
+}
+
+// ---------------------------------------------------------------------------
+// Accessors
+// ---------------------------------------------------------------------------
+
+pub fn error_message(err: VelaError) string {
+    return err.message
+}
+
+pub fn error_kind(err: VelaError) ErrorKind {
+    return err.kind
+}
+
+pub fn error_source_file(err: VelaError) string {
+    return err.source_file
+}
+
+pub fn error_source_line(err: VelaError) i64 {
+    return err.source_line
+}
+
+pub fn error_has_cause(err: VelaError) bool {
+    if err.has_cause_val == 1 { return true }
+    return false
+}
+
+pub fn error_cause_message(err: VelaError) string {
+    return err.cause_message
+}
+
+pub fn error_cause_kind(err: VelaError) ErrorKind {
+    return err.cause_kind
+}
+
+// ---------------------------------------------------------------------------
+// Chain formatting and inspection
+// ---------------------------------------------------------------------------
+
+/// Formats the error as "message" for leaf errors, or
+/// "context: inner_chain" for wrapped errors.
+pub fn error_chain_string(err: VelaError) string {
+    if err.has_cause_val == 0 {
+        return err.message
+    }
+    return err_scat(err_scat(err.message, ": "), err.cause_message)
+}
+
+/// Returns true if the error's kind (or its immediate cause's kind) matches
+/// the given kind. Only checks one level deep — in Subset 1 we flatten
+/// the cause chain into a string, so deeply nested kinds are not traversable.
+/// When full trait dispatch is available (M10+), upgrade to linked error chain.
+pub fn error_is_kind(err: VelaError, kind: ErrorKind) bool {
+    if error_kind_eq(err.kind, kind) { return true }
+    if err.has_cause_val == 1 {
+        if error_kind_eq(err.cause_kind, kind) { return true }
+    }
+    return false
+}
+
+/// Formats the full error for display: "[Kind] chain_string at file:line".
+/// Location is omitted when source_line is 0.
+pub fn error_format(err: VelaError) string {
+    var result = err_scat("[", error_kind_name(err.kind))
+    result = err_scat(result, "] ")
+    result = err_scat(result, error_chain_string(err))
+    if err.source_line > 0 {
+        result = err_scat(result, " at ")
+        result = err_scat(result, err.source_file)
+        result = err_scat(result, ":")
+        result = err_scat(result, err_i64_to_str(err.source_line))
+    }
+    return result
+}
+
+/// Returns "file:line" for errors with location, or "" otherwise.
+pub fn error_location_string(err: VelaError) string {
+    if err.source_line <= 0 {
+        return ""
+    }
+    return err_scat(err_scat(err.source_file, ":"), err_i64_to_str(err.source_line))
+}
+
+// ---------------------------------------------------------------------------
+// Convenience kind checks
+// ---------------------------------------------------------------------------
+
+pub fn error_is_io(err: VelaError) bool {
+    return error_is_kind(err, ErrorKind.IO)
+}
+
+pub fn error_is_parse(err: VelaError) bool {
+    return error_is_kind(err, ErrorKind.Parse)
+}
+
+pub fn error_is_type(err: VelaError) bool {
+    return error_is_kind(err, ErrorKind.Type)
+}
+
+pub fn error_is_codegen(err: VelaError) bool {
+    return error_is_kind(err, ErrorKind.Codegen)
+}
+
+pub fn error_is_runtime(err: VelaError) bool {
+    return error_is_kind(err, ErrorKind.Runtime)
+}
