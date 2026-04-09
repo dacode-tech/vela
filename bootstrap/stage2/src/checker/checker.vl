@@ -7,7 +7,7 @@ use token { Pos, TokenKind }
 use ast {
     File, Decl, TypeExpr, Block,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, TypeAliasDecl, TestDecl,
-    FeatureDecl,
+    FeatureDecl, GenericTypeExpr, NamedTypeExpr,
     TypeParam, Param, FieldDecl, VariantDecl, WhereClause,
 }
 use types {
@@ -81,6 +81,7 @@ pub struct BoundRecord {
 // Checker performs type checking and semantic analysis.
 pub struct Checker {
     errors: List<string>
+    warnings: List<string>
     scope: Scope
     types: Map<string, Type>
     funcs: Map<string, FuncTypeInfo>
@@ -95,10 +96,13 @@ pub struct Checker {
     self_type_name: string
     features: Map<string, bool>
     current_fn_effects: List<string>
+    // DEC-035: return type kind per function ("void", "Result", "Option", or absent = other)
+    func_ret_kinds: Map<string, string>
 
     pub fn new() Checker {
         var c = Checker{
             errors: List<string>.new(),
+            warnings: List<string>.new(),
             scope: Scope.new(Option<&Scope>.None),
             types: Map<string, Type>.new(),
             funcs: Map<string, FuncTypeInfo>.new(),
@@ -113,6 +117,7 @@ pub struct Checker {
             self_type_name: "",
             features: Map<string, bool>.new(),
             current_fn_effects: List<string>.new(),
+            func_ret_kinds: Map<string, string>.new(),
         }
         c.define_builtins()
         return c
@@ -162,9 +167,51 @@ pub struct Checker {
         self.errors.push(msg)
     }
 
+    fn warning(self: &mut Checker, pos: Pos, msg: string) void {
+        self.warnings.push(msg)
+    }
+
+    pub fn get_warnings(self: &Checker) List<string> {
+        return self.warnings
+    }
+
+    // DEC-035: get return type kind for a function ("void", "Result", "Option", or "other")
+    pub fn get_ret_kind(self: &Checker, fname: string) string {
+        const found = self.func_ret_kinds.get(fname)
+        match found {
+            Option.Some(k) => { return k }
+            Option.None => { return "other" }
+        }
+    }
+
     // Check if a name is the Secret type (for static method dispatch)
     pub fn is_secret_type_name(self: &Checker, name: string) bool {
         return str_eq(name, "Secret")
+    }
+
+    // DEC-035: classify a return TypeExpr as "Result", "Option", "void", or leave unset (= "other")
+    fn classify_ret_kind(self: &mut Checker, fname: string, te: &TypeExpr) void {
+        match te {
+            TypeExpr.Generic(g) => {
+                const gname = GenericTypeExpr.__field_get_name(g)
+                if str_eq(gname, "Result") {
+                    self.func_ret_kinds.set(fname, "Result")
+                    return
+                }
+                if str_eq(gname, "Option") {
+                    self.func_ret_kinds.set(fname, "Option")
+                    return
+                }
+            }
+            TypeExpr.Named(n) => {
+                const nname = NamedTypeExpr.__field_get_name(n)
+                if str_eq(nname, "void") {
+                    self.func_ret_kinds.set(fname, "void")
+                    return
+                }
+            }
+            _ => {}
+        }
     }
 
     // Check if a type implements a trait (by name, using impls registry)
@@ -348,8 +395,14 @@ pub struct Checker {
         }
         var ret = mk_void()
         match d.ret_type {
-            Option.Some(rt) => { ret = self.resolve_type(&rt) }
-            Option.None => {}
+            Option.Some(rt) => {
+                ret = self.resolve_type(&rt)
+                // DEC-035: classify return type for unused-result checking
+                self.classify_ret_kind(d.name, &rt)
+            }
+            Option.None => {
+                self.func_ret_kinds.set(d.name, "void")
+            }
         }
 
         // DEC-011: populate effects from parsed effect annotation

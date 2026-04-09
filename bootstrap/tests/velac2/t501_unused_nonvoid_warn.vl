@@ -1,0 +1,11 @@
+// t501: DEC-035 — Unused non-void return value produces warning (not error)
+// Non-Result/Option return should warn but still pass type check.
+// EXPECT: type check passed
+
+fn get_count() i64 {
+    return 42
+}
+
+fn main() {
+    get_count()
+}

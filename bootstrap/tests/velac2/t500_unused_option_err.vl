@@ -1,0 +1,8 @@
+// t500: DEC-035 — Unused Option from function call is a hard error
+
+fn find_item(id: i64) Option<string> {
+}
+
+fn main() {
+    find_item(1)
+}

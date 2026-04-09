@@ -1,0 +1,10 @@
+// t498: DEC-035 — Unused Result from function call is a hard error
+// A function returning Result<i64, string> called without handling must fail.
+
+fn try_parse(s: string) Result<i64, string> {
+    return Result<i64, string>.Ok(42)
+}
+
+fn main() {
+    try_parse("hello")
+}

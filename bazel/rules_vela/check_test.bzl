@@ -13,7 +13,32 @@ def _vela_check_test_impl(ctx):
     script = ctx.actions.declare_file(basename + "_check_test.sh")
 
     if expect_pass:
-        script_content = """#!/bin/bash
+        if expect_pattern and expect_pattern != "type check failed":
+            # Pass mode with pattern: check exits 0 AND output contains pattern
+            script_content = """#!/bin/bash
+set -eu
+VELAC2="{compiler}"
+SRC="{src}"
+PATTERN="{pattern}"
+out=$("$VELAC2" --check "$SRC" 2>&1) || {{
+    echo "FAIL: --check exited non-zero (expected pass)"
+    echo "$out"
+    exit 1
+}}
+if ! echo "$out" | grep -q "type check passed"; then
+    echo "FAIL: expected 'type check passed' in output"
+    echo "$out"
+    exit 1
+fi
+if ! echo "$out" | grep -q "$PATTERN"; then
+    echo "FAIL: expected pattern '$PATTERN' in output"
+    echo "$out"
+    exit 1
+fi
+echo "PASS: type check passed with expected pattern"
+""".format(compiler = compiler.short_path, src = src.short_path, pattern = expect_pattern)
+        else:
+            script_content = """#!/bin/bash
 set -eu
 VELAC2="{compiler}"
 SRC="{src}"

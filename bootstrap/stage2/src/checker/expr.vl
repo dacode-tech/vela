@@ -70,6 +70,8 @@ impl Checker {
         match s {
             Stmt.Expr(es) => {
                 self.check_expr(&es.expr)
+                // DEC-035: check if expression result is unused
+                self.check_unused_result(&es.expr)
             }
             Stmt.Return(rs) => {
                 match rs.value {
@@ -659,5 +661,40 @@ impl Checker {
 
     fn emit_wildcard_required(self: &mut Checker, pos: Pos, tname: string) void {
         self.error(pos, "match on '{tname}' requires a wildcard '_' pattern")
+    }
+
+    // ============================================================
+    // DEC-035: Unused result detection
+    // ============================================================
+
+    // check_unused_result verifies that call expressions with non-void return
+    // types are not silently discarded. Result/Option → hard error; other
+    // non-void → warning.
+    //
+    // Uses func_ret_kinds map populated at registration time (from TypeExpr,
+    // which is reliable under velac1 ABI). Avoids type_name() which produces
+    // garbage on stack-local Type values under the current seed compiler.
+    fn check_unused_result(self: &mut Checker, e: &Expr) void {
+        match e {
+            Expr.Call(c) => {
+                match c.func {
+                    Expr.Ident(id) => {
+                        const kind = self.get_ret_kind(id.name)
+                        if str_eq(kind, "void") { return }
+                        if str_eq(kind, "Result") {
+                            self.error(c.lp_pos, "unused Result from '{id.name}' must be handled")
+                            return
+                        }
+                        if str_eq(kind, "Option") {
+                            self.error(c.lp_pos, "unused Option from '{id.name}' must be handled")
+                            return
+                        }
+                        self.warning(c.lp_pos, "unused return value from '{id.name}'")
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
     }
 }

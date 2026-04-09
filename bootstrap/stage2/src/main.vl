@@ -666,6 +666,17 @@ fn main() void {
         const file = File{ filename: path, decls: decls }
         var chk = Checker.new()
         Checker.check(&mut chk, &file)
+        // Print warnings (non-fatal)
+        const warnings = Checker.get_warnings(&chk)
+        const warn_count = List.len(warnings)
+        if warn_count > 0 {
+            var wi: i64 = 0
+            for wi < warn_count {
+                const wmsg = warnings[wi]
+                eprintln(wmsg)
+                wi = wi + 1
+            }
+        }
         const errors = Checker.get_errors(&chk)
         const err_count = List.len(errors)
         if err_count > 0 {
