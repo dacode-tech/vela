@@ -1,12 +1,14 @@
 // checker/expr.vl — Expression type inference for velac2.
 
+fn __vela_string_concat(a: string, b: string) string
+
 use token { TokenKind, Pos }
 use ast {
     Stmt, Expr, Block, CallExpr,
 }
 use types {
     Type, RefTypeInfo, FuncTypeInfo,
-    types_equal, str_eq,
+    types_equal, str_eq, type_name,
 }
 use checker { Checker, Scope, Symbol }
 use secret { is_secret_type }
@@ -504,8 +506,55 @@ impl Checker {
                 return mk_void()
             }
             Expr.Match(me) => {
-                self.check_expr(&me.subject)
-                // Skip arm iteration (velac1 list access on match-extracted structs unreliable)
+                const subject_type = self.check_expr(&me.subject)
+
+                // DEC-034: collect pattern coverage
+                var has_wildcard = false
+                var has_true = false
+                var has_false = false
+                var covered = List<string>.new()
+
+                for arm in me.arms {
+                    const pat = MatchArm.__field_get_pattern(arm)
+                    var has_binding = false
+
+                    match pat {
+                        Expr.Ident(id) => {
+                            if str_eq(id.name, "_") { has_wildcard = true }
+                        }
+                        Expr.BoolLit(bl) => {
+                            const bval = BoolLitExpr.__field_get_value(bl)
+                            if bval == true { has_true = true }
+                            if bval == false { has_false = true }
+                        }
+                        Expr.Field(f) => {
+                            covered.push(f.field)
+                        }
+                        Expr.Call(c) => {
+                            has_binding = true
+                            match c.func {
+                                Expr.Field(f2) => {
+                                    covered.push(f2.field)
+                                }
+                                Expr.Ident(id2) => {
+                                    covered.push(id2.name)
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+
+                    // Type-check arm body (skip payload arms — bindings not yet in scope)
+                    if has_binding == false {
+                        const body = MatchArm.__field_get_body(arm)
+                        self.check_expr(&body)
+                    }
+                }
+
+                if has_wildcard == false {
+                    self.check_exhaustive_coverage(me.pos, &subject_type, has_true, has_false, &covered)
+                }
                 return mk_void()
             }
             Expr.Block(b) => {
@@ -530,5 +579,85 @@ impl Checker {
     // DEC-011: helper for effect error messages (avoids velac1 interpolation issue)
     fn emit_effect_error(self: &mut Checker, pos: Pos, callee: string, eff: string) void {
         self.error(pos, "calling '{callee}' requires '{eff}' effect annotation on caller")
+    }
+
+    // DEC-034: exhaustive match coverage check (called after pattern collection)
+    fn check_exhaustive_coverage(self: &mut Checker, pos: Pos, subject_type: &Type,
+            has_true: bool, has_false: bool, covered: &List<string>) void {
+        match subject_type {
+            Type.Enum(ei) => {
+                var missing = List<string>.new()
+                const variants = ei.variants
+                const vcount = List.len(variants)
+                var vi: i64 = 0
+                for vi < vcount {
+                    const v = variants[vi]
+                    const vname = VariantInfo.__field_get_name(v)
+                    if self.is_variant_covered(covered, vname) == false {
+                        missing.push(vname)
+                    }
+                    vi = vi + 1
+                }
+                if missing.len() > 0 {
+                    const missing_str = self.join_names(&missing)
+                    self.emit_non_exhaustive_enum(pos, ei.name, missing_str)
+                }
+            }
+            Type.Prim(p) => {
+                if str_eq(p.name, "bool") {
+                    self.check_bool_exhaustive(pos, has_true, has_false)
+                } else {
+                    self.emit_wildcard_required(pos, p.name)
+                }
+            }
+            Type.Void => {}
+            Type.Error => {}
+            _ => {
+                const tname = type_name(subject_type)
+                self.emit_wildcard_required(pos, tname)
+            }
+        }
+    }
+
+    fn is_variant_covered(self: &Checker, covered: &List<string>, name: string) bool {
+        const count = covered.len()
+        var i: i64 = 0
+        for i < count {
+            const c = covered[i]
+            if str_eq(c, name) { return true }
+            i = i + 1
+        }
+        return false
+    }
+
+    fn join_names(self: &Checker, names: &List<string>) string {
+        var result = ""
+        const count = names.len()
+        var i: i64 = 0
+        for i < count {
+            if i > 0 {
+                result = __vela_string_concat(result, ", ")
+            }
+            result = __vela_string_concat(result, names[i])
+            i = i + 1
+        }
+        return result
+    }
+
+    fn check_bool_exhaustive(self: &mut Checker, pos: Pos, has_true: bool, has_false: bool) void {
+        if has_true == false {
+            self.error(pos, "non-exhaustive match on 'bool': missing 'true'")
+        }
+        if has_false == false {
+            self.error(pos, "non-exhaustive match on 'bool': missing 'false'")
+        }
+    }
+
+    fn emit_non_exhaustive_enum(self: &mut Checker, pos: Pos, enum_name: string, missing: string) void {
+        self.error(pos, "non-exhaustive match on '{enum_name}': missing variants: {missing}")
+    }
+
+    fn emit_wildcard_required(self: &mut Checker, pos: Pos, tname: string) void {
+        self.error(pos, "match on '{tname}' requires a wildcard '_' pattern")
     }
 }

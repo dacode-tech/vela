@@ -1,0 +1,52 @@
+// t494: DEC-034 — Exhaustive match checking (valid cases)
+// Tests: enum all-variants covered, enum with wildcard, bool both branches
+// EXPECT: type check passed
+
+enum Color {
+    Red
+    Green
+    Blue
+}
+
+enum Shape {
+    Circle(i64)
+    Rect(i64)
+}
+
+fn color_code(c: Color) i64 {
+    match c {
+        Color.Red => { return 1 }
+        Color.Green => { return 2 }
+        Color.Blue => { return 3 }
+    }
+}
+
+fn color_default(c: Color) i64 {
+    match c {
+        Color.Red => { return 1 }
+        _ => { return 0 }
+    }
+}
+
+fn shape_area(s: Shape) i64 {
+    match s {
+        Shape.Circle(r) => { return r * r * 3 }
+        Shape.Rect(w) => { return w * w }
+    }
+}
+
+fn check_flag(b: bool) i64 {
+    match b {
+        true => { return 1 }
+        false => { return 0 }
+    }
+}
+
+fn main() {
+    const c: Color = Color.Red
+    const s: Shape = Shape.Circle(5)
+    const code = color_code(c)
+    const def = color_default(c)
+    const area = shape_area(s)
+    const flag = check_flag(true)
+}

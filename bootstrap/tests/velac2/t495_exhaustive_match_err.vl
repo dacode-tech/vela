@@ -1,0 +1,18 @@
+// t495: DEC-034 — Non-exhaustive enum match (missing variant)
+
+enum Direction {
+    North
+    South
+    East
+    West
+}
+
+fn go(d: Direction) i64 {
+    match d {
+        Direction.North => { return 1 }
+        Direction.South => { return 2 }
+    }
+}
+
+fn main() {
+}

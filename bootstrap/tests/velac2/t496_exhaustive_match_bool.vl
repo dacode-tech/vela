@@ -1,0 +1,10 @@
+// t496: DEC-034 — Non-exhaustive bool match (missing false)
+
+fn check(b: bool) i64 {
+    match b {
+        true => { return 1 }
+    }
+}
+
+fn main() {
+}
