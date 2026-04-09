@@ -56,6 +56,9 @@ fn run_lint(argc: i32) void
 // Feature extraction (from tools/features/features_cli.vl — dispatched as subcommand)
 fn run_features(argc: i32) void
 
+// Interactive configuration (from tools/configure/configure_cli.vl — dispatched as subcommand)
+fn run_configure(argc: i32) void
+
 // Network tests (from tools/net_test.vl — dispatched as subcommand)
 fn run_net_test(argc: i64) void
 
@@ -372,6 +375,10 @@ fn main() void {
     }
     if first_arg == "features" {
         run_features(argc)
+        return
+    }
+    if first_arg == "configure" {
+        run_configure(argc)
         return
     }
     if first_arg == "net-test" {

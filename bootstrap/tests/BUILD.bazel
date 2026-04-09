@@ -13,6 +13,7 @@
 load("//bazel/rules_vela:bootstrap.bzl", "vela_bootstrap_chain_test")
 load("//bazel/rules_vela:check_test.bzl", "vela_check_test")
 load("//bazel/rules_vela:cli_test.bzl", "vela_cli_test")
+load("//bazel/rules_vela:configure_test.bzl", "vela_configure_test")
 load("//bazel/rules_vela:cross_test.bzl", "vela_cross_test")
 load("//bazel/rules_vela:features_test.bzl", "vela_features_test")
 load("//bazel/rules_vela:fmt_test.bzl", "vela_fmt_test")
@@ -1224,6 +1225,13 @@ vela_lint_test(
 # ── kc-6 — Feature extraction tool ────────────────────────
 vela_features_test(
     name = "t489_features_basic",
+    size = "small",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# ── S2.24 — Configure TUI tests ──────────────────────────────
+vela_configure_test(
+    name = "t490_configure_basic",
     size = "small",
     compiler = "//bootstrap/stage2:velac2",
 )

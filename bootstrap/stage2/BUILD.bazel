@@ -197,6 +197,7 @@ filegroup(
         "runtime/fmt_helpers.ll",
         "runtime/net_helpers.ll",
         "runtime/abi_flags.ll",
+        "runtime/tui_helpers.ll",
     ],
 )
 

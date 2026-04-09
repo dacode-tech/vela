@@ -1,0 +1,209 @@
+// tools/configure/configure_tui.vl -- TUI rendering and input loop
+// Separated from configure_cli.vl to keep files under LOC limit.
+// Accesses feature state via accessor functions from configure_cli.vl.
+
+fn println(s: string) void
+fn print(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+
+// TUI runtime helpers (from tui_helpers.ll)
+fn tui_enter_raw_mode() void
+fn tui_exit_raw_mode() void
+fn tui_read_key() i64
+fn tui_esc_str() string
+fn tui_clear_screen() void
+fn tui_move_cursor(row: i64, col: i64) void
+fn tui_hide_cursor() void
+fn tui_show_cursor() void
+
+// Feature state accessors (from configure_cli.vl)
+fn conf_get_count() i64
+fn conf_get_cursor() i64
+fn conf_set_cursor(v: i64) void
+fn conf_is_dirty() bool
+fn conf_set_dirty(v: bool) void
+fn conf_get_name(idx: i64) string
+fn conf_get_desc(idx: i64) string
+fn conf_get_enabled(idx: i64) i64
+fn conf_get_default(idx: i64) i64
+fn conf_set_enabled(idx: i64, val: i64) void
+fn conf_reset_all_defaults() void
+fn conf_resolve_deps(idx: i64) void
+fn conf_check_required_by(idx: i64) string
+fn conf_save_config(path: string) i64
+
+fn scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// =========== TUI Rendering ===========
+
+pub fn conf_render() void {
+    const esc = tui_esc_str()
+    const rev = scat(esc, "[7m")
+    const bold = scat(esc, "[1m")
+    const green = scat(esc, "[32m")
+    const dim = scat(esc, "[2m")
+    const reset = scat(esc, "[0m")
+
+    const count = conf_get_count()
+    const cur = conf_get_cursor()
+
+    tui_clear_screen()
+    tui_move_cursor(1, 1)
+    print(bold)
+    print("Vela Configuration")
+    println(reset)
+    println("")
+
+    var i: i64 = 0
+    for i < count {
+        const row = i + 3
+        tui_move_cursor(row, 1)
+
+        const is_cur = i == cur
+        if is_cur { print(rev) }
+
+        const enabled = conf_get_enabled(i) != 0
+        const is_default = conf_get_enabled(i) == conf_get_default(i)
+
+        if is_cur {
+            print(" > ")
+        } else {
+            print("   ")
+        }
+
+        if enabled {
+            print(green)
+            print("[X] ")
+        } else {
+            print(dim)
+            print("[ ] ")
+        }
+        print(reset)
+        if is_cur { print(rev) }
+
+        const name = conf_get_name(i)
+        print(name)
+
+        // Pad name to 20 chars
+        const nlen = strlen(name)
+        var pad: i64 = 20 - nlen
+        for pad > 0 {
+            print(" ")
+            pad = pad - 1
+        }
+
+        const desc = conf_get_desc(i)
+        if strlen(desc) > 0 {
+            print(desc)
+        }
+
+        if not is_default {
+            print(" *")
+        }
+
+        if is_cur { print(reset) }
+        i = i + 1
+    }
+
+    // Status bar
+    const status_row = count + 4
+    tui_move_cursor(status_row, 1)
+    if conf_is_dirty() {
+        print(bold)
+        print("  [modified]")
+        print(reset)
+        print("  ")
+    } else {
+        print("  ")
+    }
+    println("")
+    tui_move_cursor(status_row + 1, 1)
+    println("  Up/Down: navigate  Space: toggle  s: save  q: quit  r: reset")
+}
+
+// =========== TUI Main Loop ===========
+
+pub fn conf_tui_loop() void {
+    tui_enter_raw_mode()
+    tui_hide_cursor()
+    conf_render()
+
+    var running = true
+    for running {
+        const key = tui_read_key()
+        const count = conf_get_count()
+        const cur = conf_get_cursor()
+
+        if key == 113 or key == 81 {
+            // q or Q — quit
+            running = false
+        } else if key == 256 {
+            // Up arrow
+            if cur > 0 {
+                conf_set_cursor(cur - 1)
+                conf_render()
+            }
+        } else if key == 257 {
+            // Down arrow
+            if cur < count - 1 {
+                conf_set_cursor(cur + 1)
+                conf_render()
+            }
+        } else if key == 32 {
+            // Space — toggle
+            if conf_get_enabled(cur) != 0 {
+                const required_by = conf_check_required_by(cur)
+                if strlen(required_by) > 0 {
+                    const warn_row = count + 6
+                    tui_move_cursor(warn_row, 1)
+                    const esc = tui_esc_str()
+                    print(scat(esc, "[31m"))
+                    print("  Required by: ")
+                    print(required_by)
+                    print(" (disabled anyway)")
+                    print(scat(esc, "[0m"))
+                }
+                conf_set_enabled(cur, 0)
+            } else {
+                conf_set_enabled(cur, 1)
+                conf_resolve_deps(cur)
+            }
+            conf_set_dirty(true)
+            conf_render()
+        } else if key == 115 or key == 83 {
+            // s or S — save
+            const save_ok = conf_save_config(".velaconfig")
+            const save_row = count + 6
+            const esc = tui_esc_str()
+            if save_ok != 0 {
+                conf_set_dirty(false)
+                conf_render()
+                tui_move_cursor(save_row, 1)
+                print(scat(esc, "[32m"))
+                print("  Saved to .velaconfig")
+                print(scat(esc, "[0m"))
+            } else {
+                conf_render()
+                tui_move_cursor(save_row, 1)
+                print(scat(esc, "[31m"))
+                print("  Save failed!")
+                print(scat(esc, "[0m"))
+            }
+        } else if key == 114 or key == 82 {
+            // r or R — reset to defaults
+            conf_reset_all_defaults()
+            conf_set_dirty(true)
+            conf_render()
+        } else if key == -1 or key == 3 or key == 4 {
+            // EOF, Ctrl-C, Ctrl-D
+            running = false
+        }
+    }
+
+    tui_show_cursor()
+    tui_exit_raw_mode()
+    println("")
+}
