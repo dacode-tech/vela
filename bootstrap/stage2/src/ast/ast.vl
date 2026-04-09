@@ -118,6 +118,7 @@ pub struct FnDecl {
     body_block: Block
     body: Option<Block>
     effect: Option<string>
+    annotations: List<string>
 }
 
 pub struct TypeParam {

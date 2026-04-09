@@ -61,9 +61,14 @@ impl Parser {
     fn parse_decl(self: &mut Parser) Decl {
         const start = self.cur_pos()
 
-        // @feature annotation — must come before pub/fn/struct
-        if self.check(TokenKind.At) {
-            return self.parse_annotation_decl()
+        // Collect @annotations before declaration
+        for self.check(TokenKind.At) and not self.at_end() {
+            const ann = self.parse_simple_annotation()
+            if str_eq(ann, "feature") == 1 {
+                return Decl.Feature(self.parse_feature_decl(start))
+            }
+            self.pending_annotations.push(ann)
+            self.skip_newlines()
         }
 
         var is_pub = false
@@ -81,25 +86,35 @@ impl Parser {
         if self.check(TokenKind.KwFn) {
             return Decl.Fn(self.parse_fn_decl(is_pub, effect))
         } else if self.check(TokenKind.KwStruct) {
+            self.warn_unsupported_annotations("struct")
             return Decl.Struct(self.parse_struct_decl(is_pub))
         } else if self.check(TokenKind.KwEnum) {
+            self.warn_unsupported_annotations("enum")
             return Decl.Enum(self.parse_enum_decl(is_pub))
         } else if self.check(TokenKind.KwImpl) {
+            self.warn_unsupported_annotations("impl")
             return Decl.Impl(self.parse_impl_decl())
         } else if self.check(TokenKind.KwTrait) {
+            self.warn_unsupported_annotations("trait")
             return Decl.Trait(self.parse_trait_decl(is_pub))
         } else if self.check(TokenKind.KwUse) {
+            self.warn_unsupported_annotations("use")
             return Decl.Use(self.parse_use_decl())
         } else if self.check(TokenKind.KwTest) {
+            self.warn_unsupported_annotations("test")
             return Decl.Test(self.parse_test_decl())
         } else if self.check(TokenKind.KwType) {
+            self.warn_unsupported_annotations("type")
             return Decl.TypeAlias(self.parse_type_alias(is_pub))
         } else if self.check(TokenKind.KwConst) {
+            self.warn_unsupported_annotations("const")
             return Decl.Const(self.parse_module_const(is_pub))
         } else if self.check(TokenKind.KwVar) {
+            self.warn_unsupported_annotations("var")
             return Decl.Var(self.parse_module_var(is_pub))
         }
 
+        self.pending_annotations = List<string>.new()
         self.error(self.cur_pos(), "expected declaration, got {token_name(self.cur_kind())}")
         if not self.at_end() {
             self.advance()
@@ -107,19 +122,37 @@ impl Parser {
         return Decl.Use(self.empty_use_decl(start))
     }
 
-    // Parse @annotation — currently only @feature is supported.
-    fn parse_annotation_decl(self: &mut Parser) Decl {
+    // Parse a simple @annotation name (without processing its meaning).
+    // Validates against known annotation names. Skips optional parens.
+    // Exception: @feature — returns early so parse_feature_decl can handle args.
+    fn parse_simple_annotation(self: &mut Parser) string {
         const at_pos = self.expect_pos(TokenKind.At)
         if not self.check(TokenKind.Ident) {
-            self.error(self.cur_pos(), "expected annotation name after @")
-            return Decl.Use(self.empty_use_decl(at_pos))
+            self.error(at_pos, "expected annotation name after @")
+            return ""
         }
         const name = self.advance_lexeme()
+        // @feature has structured args handled by parse_feature_decl
         if str_eq(name, "feature") == 1 {
-            return Decl.Feature(self.parse_feature_decl(at_pos))
+            return name
         }
-        self.error(at_pos, "unknown annotation @{name}")
-        return Decl.Use(self.empty_use_decl(at_pos))
+        // Validate known annotation names
+        if str_eq(name, "must_use") == false {
+            if str_eq(name, "deprecated") == false {
+                if str_eq(name, "inline") == false {
+                    self.error(at_pos, "unknown annotation")
+                }
+            }
+        }
+        // Skip optional parenthesized args (future: parse message string)
+        if self.check(TokenKind.LParen) {
+            self.advance()
+            for not self.check(TokenKind.RParen) and not self.at_end() {
+                self.advance()
+            }
+            if self.check(TokenKind.RParen) { self.advance() }
+        }
+        return name
     }
 
     // Parse @feature("name", default = true, requires = ["dep"], desc = "...")
@@ -262,6 +295,22 @@ impl Parser {
             body_block: body_block,
             body: body,
             effect: effect,
+            annotations: self.consume_annotations(),
+        }
+    }
+
+    // Consume and return pending annotations, resetting the list.
+    fn consume_annotations(self: &mut Parser) List<string> {
+        const anns = self.pending_annotations
+        self.pending_annotations = List<string>.new()
+        return anns
+    }
+
+    // Warn if annotations are present on an unsupported declaration kind, then clear.
+    fn warn_unsupported_annotations(self: &mut Parser, kind: string) void {
+        if self.pending_annotations.len() > 0 {
+            self.error(self.cur_pos(), "annotations are not supported on this declaration")
+            self.pending_annotations = List<string>.new()
         }
     }
 

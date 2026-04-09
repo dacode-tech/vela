@@ -1,0 +1,10 @@
+// t503: DEC-012 — @deprecated annotation emits warning on call
+// EXPECT: type check passed
+
+@deprecated
+fn old_api(x: i64) void {
+}
+
+fn main() {
+    old_api(1)
+}

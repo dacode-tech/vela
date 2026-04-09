@@ -68,6 +68,7 @@ fn make_fn_decl(name: string, params: List<Param>, body: Block) FnDecl {
         where_clauses: List<WhereClause>.new(),
         has_body: true, body_block: body, body: Option<Block>.None,
         effect: Option<string>.None,
+        annotations: List<string>.new(),
     }
 }
 

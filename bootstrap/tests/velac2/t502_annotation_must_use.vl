@@ -1,0 +1,10 @@
+// t502: DEC-012 — @must_use annotation makes unused return value a hard error
+
+@must_use
+fn compute(x: i64) i64 {
+    return x * 2
+}
+
+fn main() {
+    compute(5)
+}

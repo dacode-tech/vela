@@ -98,6 +98,8 @@ pub struct Checker {
     current_fn_effects: List<string>
     // DEC-035: return type kind per function ("void", "Result", "Option", or absent = other)
     func_ret_kinds: Map<string, string>
+    // DEC-012: deprecated function registry
+    deprecated_fns: Map<string, bool>
 
     pub fn new() Checker {
         var c = Checker{
@@ -118,6 +120,7 @@ pub struct Checker {
             features: Map<string, bool>.new(),
             current_fn_effects: List<string>.new(),
             func_ret_kinds: Map<string, string>.new(),
+            deprecated_fns: Map<string, bool>.new(),
         }
         c.define_builtins()
         return c
@@ -412,6 +415,21 @@ pub struct Checker {
             Option.None => {}
         }
 
+        // DEC-012: process @annotations (must_use, deprecated)
+        const ann_list = FnDecl.__field_get_annotations(d)
+        const ann_count = List.len(ann_list)
+        var ai: i64 = 0
+        for ai < ann_count {
+            const ann = ann_list[ai]
+            if str_eq(ann, "must_use") {
+                self.func_ret_kinds.set(d.name, "must_use")
+            }
+            if str_eq(ann, "deprecated") {
+                self.deprecated_fns.set(d.name, true)
+            }
+            ai = ai + 1
+        }
+
         const fi = FuncTypeInfo{
             name: d.name,
             params: params,
@@ -515,5 +533,14 @@ pub struct Checker {
             i = i + 1
         }
         return false
+    }
+
+    // DEC-012: check if a function is marked @deprecated
+    pub fn is_deprecated(self: &Checker, name: string) bool {
+        const found = self.deprecated_fns.get(name)
+        match found {
+            Option.Some(v) => { return true }
+            Option.None => { return false }
+        }
     }
 }

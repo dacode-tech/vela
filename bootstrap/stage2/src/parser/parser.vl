@@ -36,6 +36,7 @@ pub struct Parser {
     filename: string
     step_budget: u64
     steps: u64
+    pending_annotations: List<string>
 
     pub fn new(source: string, filename: string) Parser {
         var lex = Lexer.new(source, filename)
@@ -48,6 +49,7 @@ pub struct Parser {
             filename: filename,
             step_budget: 200000,
             steps: 0,
+            pending_annotations: List<string>.new(),
         }
     }
 

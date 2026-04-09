@@ -420,6 +420,10 @@ impl Checker {
                                     }
                                     ei = ei + 1
                                 }
+                                // DEC-012: warn if calling a @deprecated function
+                                if self.is_deprecated(id.name) {
+                                    self.warning(c.lp_pos, "'{id.name}' is deprecated")
+                                }
                                 return fi.ret
                             }
                             Option.None => {
@@ -663,17 +667,8 @@ impl Checker {
         self.error(pos, "match on '{tname}' requires a wildcard '_' pattern")
     }
 
-    // ============================================================
-    // DEC-035: Unused result detection
-    // ============================================================
-
-    // check_unused_result verifies that call expressions with non-void return
-    // types are not silently discarded. Result/Option → hard error; other
-    // non-void → warning.
-    //
-    // Uses func_ret_kinds map populated at registration time (from TypeExpr,
-    // which is reliable under velac1 ABI). Avoids type_name() which produces
-    // garbage on stack-local Type values under the current seed compiler.
+    // DEC-035: Unused result detection — Result/Option → error, must_use → error, other → warning.
+    // Uses func_ret_kinds map (populated at registration from TypeExpr + annotations).
     fn check_unused_result(self: &mut Checker, e: &Expr) void {
         match e {
             Expr.Call(c) => {
@@ -687,6 +682,10 @@ impl Checker {
                         }
                         if str_eq(kind, "Option") {
                             self.error(c.lp_pos, "unused Option from '{id.name}' must be handled")
+                            return
+                        }
+                        if str_eq(kind, "must_use") {
+                            self.error(c.lp_pos, "unused return value from '{id.name}' must be used (@must_use)")
                             return
                         }
                         self.warning(c.lp_pos, "unused return value from '{id.name}'")

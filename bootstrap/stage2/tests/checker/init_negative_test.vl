@@ -209,6 +209,7 @@ fn test_reassign_const_binding() void {
         body_block: block_from(body_stmts),
         body: Option<Block>.Some(block_from(body_stmts)),
         effect: Option<string>.None,
+        annotations: List<string>.new(),
     }))
 
     c.check(&File{ filename: "init_negative_test.vl", decls: decls })
