@@ -5,6 +5,7 @@
 // -- Runtime ---------------------------------------------------------------
 
 fn __vela_page_alloc(size: u64) &u8
+fn __vela_raw_cstr(raw: &u8) string
 fn __libc_strlen(s: &u8) u64
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -109,7 +110,7 @@ pub fn lsp_read_body(length: i64) string {
         return ""
     }
     *(buf + length) = 0
-    return buf
+    return __vela_raw_cstr(buf)
 }
 
 // ---------------------------------------------------------------------------
