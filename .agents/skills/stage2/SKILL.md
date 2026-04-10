@@ -234,6 +234,53 @@ Failed tasks → `.agents/stage2/failures/<task-id>.md` → require human interv
 
 ---
 
+## Knowledge Evolution Protocol
+
+Agents maintain a shared knowledge base alongside code. Three knowledge tiers:
+
+| Tier | Location | What goes there |
+|------|----------|-----------------|
+| Module-specific | Per-module `AGENTS.md` | Architecture, APIs, internal patterns |
+| Cross-cutting | `.agents/knowledge/{patterns,workflows}/` | Shared how-tos, procedures |
+| Pitfalls | `.agents/pitfalls-live.md` | Bug classes, gotchas, workarounds |
+| Design docs | `docs/DEC/`, `docs/stage2/` | Architecture specs, design decisions |
+
+**Pre-task (search existing knowledge):**
+1. If working on a module: READ its `AGENTS.md` (if it exists)
+2. SEARCH `.agents/knowledge/` for relevant patterns/workflows
+3. READ `.agents/pitfalls.md` + `pitfalls-live.md` for known gotchas
+4. SEARCH `docs/` for architecture context
+
+**During task:** Track noteworthy discoveries, design decisions, and explored
+domain knowledge not yet captured in `docs/` or `.agents/knowledge/`.
+
+**Post-commit (update knowledge):**
+1. ASSESS — did this task reveal new patterns, gotchas, or design decisions?
+2. If yes, UPDATE the appropriate tier:
+   - Module pattern/API change → module `AGENTS.md`
+   - Cross-cutting procedure → `.agents/knowledge/<category>/<article>.md`
+   - Bug class / workaround → `.agents/pitfalls-live.md`
+3. ASSESS `docs/` — did the work change architecture described in existing docs,
+   or did exploration produce knowledge worth a new doc?
+   - Stale existing doc → update it
+   - New domain knowledge → create `docs/<domain>/<topic>.md`
+   - Suggest to user before committing: "These docs should be updated/created: ..."
+4. COMMIT knowledge + docs together: `knowledge: update <topic>`
+
+Knowledge and docs updates are **exempt from dual review** (same as docs-only changes).
+Skip this step only if the task was purely mechanical with no new learnings.
+
+### Key Reference Files
+
+| File | Purpose |
+|------|---------|
+| `.agents/config/agent-rules.yaml` | Models, review config, escalation thresholds, verification gates |
+| `.agents/knowledge/` | Shared procedural knowledge — patterns, workflows, how-tos |
+| `.agents/pitfalls.md` | Fixed lessons learned — include relevant sections in worker prompts |
+| `.agents/pitfalls-live.md` | **Adaptive** — always include ALL entries in worker prompts |
+
+---
+
 ## Rules
 
 - **Max 2 parallel workers** (increase only with human approval)

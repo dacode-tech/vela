@@ -1,0 +1,221 @@
+# Agent Rules Configuration — Vela Stage2 Compiler
+# ─────────────────────────────────────────────────────────────────────────
+# All {{PLACEHOLDER}} values in template files resolve from this config.
+# Manual edits welcome — bump version.custom when you do.
+#
+# Effective version: {version.template}-stage2.{version.custom}
+
+# ─── Template Versioning ───────────────────────────────────────────────
+version:
+  template: "0.1"          # From agent-rules template repo (shelly/agent-rules)
+  custom: 1                # Local adjustment counter
+
+# ─── Project Identity ──────────────────────────────────────────────────
+project:
+  name: "vela"
+  description: "Compiled language optimized for LLM code generation — LLVM backend, arena allocation, no GC"
+  language: "vela"
+  file_extension: ".vl"
+  status: "active development — stage2 self-hosting compiler"
+
+# ─── Directory Layout ──────────────────────────────────────────────────
+paths:
+  project_root: "."
+  source_root: "bootstrap/stage2/src"
+  test_root: "bootstrap/tests"
+  docs_dir: "docs"
+  tmp_dir: "tmp"                     # gitignored, NEVER commit
+
+# ─── Build, Test, Debug ────────────────────────────────────────────────
+commands:
+  build: "bazel build //bootstrap/stage2:velac2"
+  build_stdlib: "bazel build //bootstrap/stage2:stdlib_lib"
+  build_all: "bazel build //bootstrap/..."
+  test: "bazel test //bootstrap/..."
+  test_velac2: "bazel test //bootstrap/tests:velac2_all"
+  test_stage0: "bazel test //bootstrap/tests:stage0_all"
+  test_stage1: "bazel test //bootstrap/tests:stage1_all"
+  test_stage2: "bazel test //bootstrap/tests:stage2_all"
+  lint: ""                           # Not yet implemented
+  format: ""                         # Not yet implemented (vela fmt is stage2 tool)
+
+verification:
+  - name: "build"
+    command: "bazel build //bootstrap/stage2:velac2"
+    required: true
+  - name: "stdlib"
+    command: "bazel build //bootstrap/stage2:stdlib_lib"
+    required: true
+  - name: "tests"
+    command: "bazel test //bootstrap/..."
+    required: true
+
+# ─── Debugging Workflows ───────────────────────────────────────────────
+debugging:
+  overview: "Two-stage bootstrap: velac0 (Go) → velac1, velac1 → velac1_self. Always verify both stages."
+  recipes:
+    - name: "Quick crash diagnosis with lldb"
+      command: "cd bootstrap/stage1 && lldb -b -Q -o 'run path/to/test.vl' -o 'register read x0 x1 pc lr' -o 'thread backtrace all' -- ./velac1 </dev/null | cat"
+      notes: "</dev/null prevents stdin blocking. | cat disables pager."
+    - name: "Docker cross-platform build"
+      command: "docker run --rm --memory=12g --cpus=8 -v \"$(pwd)\":/workspace -w /workspace vela-builder:arm64 bazel test //bootstrap/... --disk_cache="
+      notes: "Always pass --disk_cache= (empty) inside Docker. Do NOT set VELA_ULIMIT_VMEM."
+    - name: "Compare generated IR between stages"
+      command: "diff <(grep -A20 'define.*func_name' out_s0.ll) <(grep -A20 'define.*func_name' out_s1.ll)"
+      notes: "velac0 generates ptr-typed IR, velac1 generates i64-typed IR"
+  crash_patterns:
+    - symptom: "Crash in strlen with large address"
+      likely_cause: "i64 value treated as string pointer — type mismatch in codegen"
+    - symptom: "Crash in strlen with small address"
+      likely_cause: "Null or near-null pointer — uninitialized variable or failed lookup"
+    - symptom: "Works in velac1A, crashes in velac1B"
+      likely_cause: "Binary layout difference — runtime reads beyond allocation boundary"
+    - symptom: "add i64 instead of string_concat"
+      likely_cause: "infer_expr_value_kind returns wrong type — check type propagation"
+
+# ─── Code Quality Limits ───────────────────────────────────────────────
+limits:
+  target_loc: 500                    # Target LOC per source file (DEC-126)
+  max_loc: 700                       # Hard maximum LOC per file
+  max_file_depth: 2                  # src/phase/file.vl — one level of subdirectories
+
+# ─── AI Model Configuration ───────────────────────────────────────────
+models:
+  worker_primary: "gpt-5.4"
+  worker_secondary: "claude-sonnet-4.6"
+  review_primary: "claude-opus-4.6"    # Deep semantic analysis
+  review_secondary: "gpt-5.4"         # Pattern/consistency checks
+  orchestrator: "claude-opus-4.6"
+
+# ─── Review Configuration ──────────────────────────────────────────────
+review:
+  dual_review: true                  # ALWAYS dual — two independent reviews from different model families
+  # Verdict merge rules:
+  # both_approved           → commit with dual sign-off
+  # one_requests_changes    → address feedback, re-review with blocking model only
+  # both_request_changes    → address combined feedback, re-review with both
+  # one_rejects             → escalate to human (fundamental disagreement)
+
+# ─── Escalation Thresholds ─────────────────────────────────────────────
+escalation:
+  phase1_max_iterations: 5           # Same-model retries before switching models
+  phase2_max_iterations: 3           # Switched-model retries before fresh worker
+  phase3_max_iterations: 8           # Fresh worker total before marking failed
+  max_parallel_workers: 2            # Max concurrent worker agents
+
+# ─── Git Conventions ───────────────────────────────────────────────────
+git:
+  commit_prefix: "stage2/"           # e.g., "stage2/s221: json-types"
+  milestone_tag_pattern: "stage2-{id}"  # e.g., "stage2-m1", "stage2-s221"
+  commit_trailer: |
+    Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+  review_signoff: true               # Include "Reviewed-by:" lines in commits
+
+# ─── Coding Conventions ────────────────────────────────────────────────
+conventions:
+  naming:
+    functions: "snake_case"
+    types: "PascalCase"
+    constants: "SCREAMING_SNAKE_CASE"
+    modules: "snake_case"
+  error_handling: "Use ?? operator for Result<T,E> propagation, 'or' for Option<T> fallback. Errors are values."
+  testing: "Inline test blocks co-located with source. // EXPECT: comments for expected output. Table-driven when appropriate."
+  comments: "Explain 'why' not 'what'. Minimal comments — code should be self-documenting."
+
+# ─── Prohibited Actions ────────────────────────────────────────────────
+prohibited:
+  - "Never commit the tmp/ directory"
+  - "Never skip the review step"
+  - "Never downgrade stage (e.g., don't modify stage1 compiler from stage2 work)"
+  - "Never modify bootstrap/stage0/ Go source (frozen)"
+  - "Never use runtime type_name() on stack-local values (ABI limitation)"
+
+# ─── Architecture ──────────────────────────────────────────────────────
+architecture:
+  overview: |
+    Three-stage bootstrap: stage0 (Go, frozen) → stage1 (Vela subset, self-hosting) → stage2 (production).
+    Stage2 compiles with velac1 (stage1 compiler) and targets LLVM IR.
+  pipeline: |
+    Vela Source → Lexer → Parser → AST → Checker → HIR → MIR → LLVM IR → Native Code
+  key_files:
+    - path: "bootstrap/stage2/src/main.vl"
+      description: "CLI driver, argument parsing, subcommands"
+    - path: "bootstrap/stage2/src/lexer/lexer.vl"
+      description: "Tokenizer"
+    - path: "bootstrap/stage2/src/parser/parser.vl"
+      description: "Parser shell — dispatches to decl/stmt/expr"
+    - path: "bootstrap/stage2/src/checker/checker.vl"
+      description: "Type checker — registers types, validates declarations"
+    - path: "bootstrap/stage2/src/codegen/codegen.vl"
+      description: "LLVM IR emitter"
+    - path: "bootstrap/stage2/src/lsp/lsp.vl"
+      description: "LSP server for editor integration"
+  module_boundaries: "One file = one module. Directory = namespace. Max depth: src/phase/file.vl"
+
+# ─── Domain Knowledge ──────────────────────────────────────────────────
+domain:
+  design_docs:
+    - path: "docs/DEC/overview.md"
+      description: "Language vision and core principles"
+      when_to_read: "Start here for any design work"
+    - path: "docs/DEC/INDEX.md"
+      description: "Master index of all 131 DECs"
+      when_to_read: "Looking up a specific design decision"
+    - path: "docs/DEC/skills.md"
+      description: "Condensed language quick-reference"
+      when_to_read: "Need syntax reminder"
+    - path: "docs/DEC/compiler.md"
+      description: "Compiler architecture reference"
+      when_to_read: "Working on compiler phases"
+    - path: "docs/stage2/JSON_DESIGN.md"
+      description: "Dual-backend JSON library design"
+      when_to_read: "Working on s221 JSON tasks"
+  key_concepts:
+    - name: "Arena allocation"
+      description: "Primary memory strategy — explicit, scoped, visible in function signatures"
+      reference: "docs/DEC/25.md"
+    - name: "Effect annotations"
+      description: "io/async/blocking/alloc/no_panic on function signatures"
+      reference: "docs/DEC/11.md"
+    - name: "?? operator"
+      description: "Error propagation — propagate, default, transform"
+      reference: "docs/DEC/02.md"
+    - name: "velac1 ABI limitations"
+      description: "i64-typed IR, struct field access limitations, cross-module string issues"
+      reference: ".agents/stage2/pitfalls-live.md"
+
+# ─── Milestones ─────────────────────────────────────────────────────────
+milestones:
+  - id: "m1"
+    name: "Core Language"
+    status: "done"
+    tag: "stage2-m1"
+  - id: "m2"
+    name: "Memory Safety"
+    status: "done"
+  - id: "s221"
+    name: "std.encoding.json"
+    status: "in-progress"
+    tasks:
+      - "s221-json-types (done)"
+      - "s221-json-parse"
+      - "s221-json-emit"
+      - "s221-json-serde"
+      - "s221-json-simd"
+      - "s221-verify"
+
+# ─── Discovered Context ────────────────────────────────────────────────
+discovered:
+  last_scan_date: "2026-04-10"
+  repo_summary: "Vela compiler — 150+ .vl source files, 65k+ LOC, 275+ tests"
+  file_patterns:
+    - "bootstrap/stage2/src/**/*.vl"
+    - "bootstrap/stage2/runtime/**/*.ll"
+  test_patterns:
+    - "bootstrap/tests/velac2/*.vl"
+    - "bootstrap/tests/stage0/*.vl"
+    - "bootstrap/tests/stage1/*.vl"
+  entry_points:
+    - "bootstrap/stage2/src/main.vl"
+  existing_ci: "Bazel build system"
+  toolchain: "LLVM 22, Go 1.25, Bazel 9"
