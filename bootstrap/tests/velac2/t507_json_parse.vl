@@ -1,0 +1,315 @@
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+enum TJsonValueKind {
+    Null
+    Bool
+    Int
+    Float
+    String
+    Array
+    Object
+}
+
+enum TJsonErrorKind {
+    UnexpectedToken
+    UnexpectedEOF
+    InvalidNumber
+    InvalidEscape
+    InvalidUtf8
+    DuplicateKey
+    DepthExceeded
+    TypeMismatch
+    MissingField
+}
+
+struct TJsonValue {
+    kind: TJsonValueKind
+    bool_val: bool
+    int_val: i64
+    float_val: f64
+    str_val: string
+    container_id: i64
+}
+
+struct TJsonError {
+    kind: TJsonErrorKind
+    message: string
+    line: i64
+    column: i64
+}
+
+struct TJsonObject {
+    keys: List<string>
+    values: List<TJsonValue>
+}
+
+struct TJsonArray {
+    elements: List<TJsonValue>
+}
+
+struct TJsonParseResult {
+    value: TJsonValue
+    has_error: bool
+    error: TJsonError
+    objects: List<TJsonObject>
+    arrays: List<TJsonArray>
+}
+
+fn json_parse(input: string) TJsonParseResult
+fn jv_is_null(val: &TJsonValue) bool
+fn jv_is_bool(val: &TJsonValue) bool
+fn jv_is_int(val: &TJsonValue) bool
+fn jv_is_float(val: &TJsonValue) bool
+fn jv_is_string(val: &TJsonValue) bool
+fn jv_is_array(val: &TJsonValue) bool
+fn jv_is_object(val: &TJsonValue) bool
+fn jv_as_bool(val: &TJsonValue) bool
+fn jv_as_int(val: &TJsonValue) i64
+fn jv_as_float(val: &TJsonValue) f64
+fn jv_as_string(val: &TJsonValue) string
+fn jv_kind_name(val: &TJsonValue) string
+fn jv_container_id(val: &TJsonValue) i64
+fn json_error_format(err: &TJsonError) string
+fn json_object_get_string(obj: &TJsonObject, key: string) string
+fn json_object_get_int(obj: &TJsonObject, key: string) i64
+fn json_object_len(obj: &TJsonObject) i64
+fn json_object_get_container_id(obj: &TJsonObject, key: string) i64
+fn json_array_len(arr: &TJsonArray) i64
+fn json_array_get_int(arr: &TJsonArray, index: i64) i64
+fn json_array_get_string(arr: &TJsonArray, index: i64) string
+
+fn fmt_newline_str() string
+fn fmt_tab_str() string
+fn fmt_cr_str() string
+fn fmt_backslash_str() string
+fn fmt_backspace_str() string
+fn fmt_formfeed_str() string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn fail(msg: string) bool {
+    println(msg)
+    return false
+}
+
+fn fail_parse(label: string, result: &TJsonParseResult) bool {
+    return fail(tcat(tcat(label, ": "), json_error_format(&result.error)))
+}
+
+fn float_between(value: f64, low: f64, high: f64) bool {
+    if value < low { return false }
+    if value > high { return false }
+    return true
+}
+
+fn test_null() bool {
+    const result = json_parse("null")
+    if result.has_error { return fail_parse("null fail", &result) }
+    if jv_is_null(&result.value) == false { return fail("null wrong kind") }
+    println("null: ok")
+    return true
+}
+
+fn test_bool() bool {
+    const t = json_parse("true")
+    if t.has_error { return fail_parse("bool true fail", &t) }
+    if jv_is_bool(&t.value) == false { return fail(tcat("bool true kind ", jv_kind_name(&t.value))) }
+    if jv_as_bool(&t.value) == false { return fail("bool true wrong value") }
+    const f = json_parse("false")
+    if f.has_error { return fail_parse("bool false fail", &f) }
+    if jv_is_bool(&f.value) == false { return fail(tcat("bool false kind ", jv_kind_name(&f.value))) }
+    if jv_as_bool(&f.value) { return fail("bool false wrong value") }
+    println("bool: ok")
+    return true
+}
+
+fn test_int() bool {
+    const a = json_parse("42")
+    if a.has_error { return fail_parse("int 42 fail", &a) }
+    if jv_is_int(&a.value) == false { return fail("int 42 wrong kind") }
+    if jv_as_int(&a.value) != 42 { return fail("int 42 wrong value") }
+    const b = json_parse("-7")
+    if b.has_error { return fail_parse("int -7 fail", &b) }
+    if jv_as_int(&b.value) != (0 - 7) { return fail("int -7 wrong value") }
+    const c = json_parse("0")
+    if c.has_error { return fail_parse("int 0 fail", &c) }
+    if jv_as_int(&c.value) != 0 { return fail("int 0 wrong value") }
+    println("int: ok")
+    return true
+}
+
+fn test_float() bool {
+    // Note: velac2's i64-only codegen means float VALUES are not meaningful
+    // (10.0 emits as i64 0, arithmetic uses sdiv/mul instead of fdiv/fmul).
+    // We only validate kind detection here. Float value tests require proper
+    // f64 codegen (tracked as velac2 limitation).
+    const a = json_parse("3.14")
+    if a.has_error { return fail_parse("float 3.14 fail", &a) }
+    if jv_is_float(&a.value) == false { return fail("float 3.14 wrong kind") }
+    const b = json_parse("-0.5")
+    if b.has_error { return fail_parse("float -0.5 fail", &b) }
+    if jv_is_float(&b.value) == false { return fail("float -0.5 wrong kind") }
+    const c = json_parse("1e10")
+    if c.has_error { return fail_parse("float 1e10 fail", &c) }
+    if jv_is_float(&c.value) == false { return fail("float 1e10 wrong kind") }
+    const d = json_parse("1.25e2")
+    if d.has_error { return fail_parse("float 1.25e2 fail", &d) }
+    if jv_is_float(&d.value) == false { return fail("float 1.25e2 wrong kind") }
+    println("float: ok")
+    return true
+}
+
+fn test_string() bool {
+    const a = json_parse("\"hello\"")
+    if a.has_error { return fail_parse("string hello fail", &a) }
+    if jv_is_string(&a.value) == false { return fail("string hello wrong kind") }
+    if jv_as_string(&a.value) != "hello" { return fail("string hello wrong value") }
+    const b = json_parse("\"\"")
+    if b.has_error { return fail_parse("string empty fail", &b) }
+    if jv_as_string(&b.value) != "" { return fail("string empty wrong value") }
+    const c = json_parse("\"with \\\"escape\\\"\"")
+    if c.has_error { return fail_parse("string escape fail", &c) }
+    if jv_as_string(&c.value) != "with \"escape\"" { return fail("string escape wrong value") }
+    println("string: ok")
+    return true
+}
+
+fn test_escapes() bool {
+    // \n → newline
+    const a = json_parse("\"hello\\nworld\"")
+    if a.has_error { return fail_parse("esc newline fail", &a) }
+    const a_exp = tcat(tcat("hello", fmt_newline_str()), "world")
+    if jv_as_string(&a.value) != a_exp { return fail("esc newline wrong") }
+    // \t → tab
+    const b = json_parse("\"x\\ty\"")
+    if b.has_error { return fail_parse("esc tab fail", &b) }
+    const b_exp = tcat(tcat("x", fmt_tab_str()), "y")
+    if jv_as_string(&b.value) != b_exp { return fail("esc tab wrong") }
+    // \\ → backslash
+    const c = json_parse("\"a\\\\b\"")
+    if c.has_error { return fail_parse("esc backslash fail", &c) }
+    if jv_as_string(&c.value) != "a\\b" { return fail("esc backslash wrong") }
+    // \/ → forward slash
+    const d = json_parse("\"\\/x\"")
+    if d.has_error { return fail_parse("esc fslash fail", &d) }
+    if jv_as_string(&d.value) != "/x" { return fail("esc fslash wrong") }
+    // \r → carriage return
+    const e = json_parse("\"x\\ry\"")
+    if e.has_error { return fail_parse("esc cr fail", &e) }
+    const e_exp = tcat(tcat("x", fmt_cr_str()), "y")
+    if jv_as_string(&e.value) != e_exp { return fail("esc cr wrong") }
+    // \b → backspace
+    const f_r = json_parse("\"a\\bb\"")
+    if f_r.has_error { return fail_parse("esc backspace fail", &f_r) }
+    const f_exp = tcat(tcat("a", fmt_backspace_str()), "b")
+    if jv_as_string(&f_r.value) != f_exp { return fail("esc backspace wrong") }
+    // \f → formfeed
+    const g = json_parse("\"a\\fb\"")
+    if g.has_error { return fail_parse("esc formfeed fail", &g) }
+    const g_exp = tcat(tcat("a", fmt_formfeed_str()), "b")
+    if jv_as_string(&g.value) != g_exp { return fail("esc formfeed wrong") }
+    // \uXXXX → ASCII char
+    const h = json_parse("\"\\u0041\"")
+    if h.has_error { return fail_parse("esc unicode fail", &h) }
+    if jv_as_string(&h.value) != "A" { return fail("esc unicode wrong") }
+    println("escapes: ok")
+    return true
+}
+
+fn test_array() bool {
+    const result = json_parse("[1, 2, 3]")
+    if result.has_error { return fail_parse("array fail", &result) }
+    if jv_is_array(&result.value) == false { return fail("array wrong kind") }
+    const id = jv_container_id(&result.value)
+    const arr = result.arrays[id]
+    if json_array_len(&arr) != 3 { return fail("array wrong len") }
+    if json_array_get_int(&arr, 0) != 1 { return fail("array idx0 wrong") }
+    if json_array_get_int(&arr, 1) != 2 { return fail("array idx1 wrong") }
+    if json_array_get_int(&arr, 2) != 3 { return fail("array idx2 wrong") }
+    println("array: ok")
+    return true
+}
+
+fn test_object() bool {
+    const result = json_parse(r"""{"name": "Alice", "age": 30}""")
+    if result.has_error { return fail_parse("object fail", &result) }
+    if jv_is_object(&result.value) == false { return fail("object wrong kind") }
+    const id = jv_container_id(&result.value)
+    const obj = result.objects[id]
+    if json_object_len(&obj) != 2 { return fail("object wrong len") }
+    if json_object_get_string(&obj, "name") != "Alice" { return fail("object name wrong") }
+    if json_object_get_int(&obj, "age") != 30 { return fail("object age wrong") }
+    println("object: ok")
+    return true
+}
+
+fn test_nested() bool {
+    const result = json_parse(r"""{"items": [1, 2], "meta": {"count": 2}}""")
+    if result.has_error { return fail_parse("nested fail", &result) }
+    const root_id = jv_container_id(&result.value)
+    const root = result.objects[root_id]
+    const items_id = json_object_get_container_id(&root, "items")
+    const meta_id = json_object_get_container_id(&root, "meta")
+    const items = result.arrays[items_id]
+    const meta = result.objects[meta_id]
+    if json_array_len(&items) != 2 { return fail("nested items len wrong") }
+    if json_array_get_int(&items, 0) != 1 { return fail("nested items[0] wrong") }
+    if json_array_get_int(&items, 1) != 2 { return fail("nested items[1] wrong") }
+    if json_object_get_int(&meta, "count") != 2 { return fail("nested meta wrong") }
+    println("nested: ok")
+    return true
+}
+
+fn test_error_eof() bool {
+    const result = json_parse("{")
+    if result.has_error == false { return fail("error eof missing") }
+    println("error-eof: ok")
+    return true
+}
+
+fn test_error_trailing_comma() bool {
+    const result = json_parse("[1, 2,]")
+    if result.has_error == false { return fail("error trailing comma missing") }
+    println("error-trailing-comma: ok")
+    return true
+}
+
+fn test_error_large_int() bool {
+    const result = json_parse("99999999999999999999")
+    if result.has_error == false { return fail("error large int missing") }
+    println("error-large-int: ok")
+    return true
+}
+
+// EXPECT: null: ok
+// EXPECT: bool: ok
+// EXPECT: int: ok
+// EXPECT: float: ok
+// EXPECT: string: ok
+// EXPECT: escapes: ok
+// EXPECT: array: ok
+// EXPECT: object: ok
+// EXPECT: nested: ok
+// EXPECT: error-eof: ok
+// EXPECT: error-trailing-comma: ok
+// EXPECT: error-large-int: ok
+// EXPECT: pass
+fn main() i64 {
+    if test_null() == false { return 1 }
+    if test_bool() == false { return 1 }
+    if test_int() == false { return 1 }
+    if test_float() == false { return 1 }
+    if test_string() == false { return 1 }
+    if test_escapes() == false { return 1 }
+    if test_array() == false { return 1 }
+    if test_object() == false { return 1 }
+    if test_nested() == false { return 1 }
+    if test_error_eof() == false { return 1 }
+    if test_error_trailing_comma() == false { return 1 }
+    if test_error_large_int() == false { return 1 }
+    println("pass")
+    return 0
+}

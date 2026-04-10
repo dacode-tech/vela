@@ -1,0 +1,705 @@
+fn __vela_string_concat(a: string, b: string) string
+fn fmt_newline_str() string
+fn fmt_cr_str() string
+fn fmt_tab_str() string
+fn fmt_backslash_str() string
+fn fmt_fslash_str() string
+fn fmt_dquote_str() string
+fn fmt_backspace_str() string
+fn fmt_formfeed_str() string
+fn jv_null() JsonValue
+fn jv_bool(val: bool) JsonValue
+fn jv_int(val: i64) JsonValue
+fn jv_float(val: f64) JsonValue
+fn jv_string(val: string) JsonValue
+fn jv_array(id: i64) JsonValue
+fn jv_object(id: i64) JsonValue
+fn json_error_new(kind: JsonErrorKind, msg: string, line: i64, col: i64) JsonError
+fn json_object_new() JsonObject
+fn json_object_set(obj: &mut JsonObject, key: string, val: JsonValue) void
+fn json_object_has(obj: &JsonObject, key: string) bool
+fn json_array_new() JsonArray
+fn json_array_push(arr: &mut JsonArray, val: JsonValue) void
+
+const JSON_MAX_DEPTH: i64 = 128
+const JSON_MAX_STEPS: i64 = 200000
+
+pub struct JsonParseResult {
+    value: JsonValue
+    has_error: bool
+    error: JsonError
+    objects: List<JsonObject>
+    arrays: List<JsonArray>
+}
+struct JsonParser {
+    input: string
+    input_len: i64
+    pos: i64
+    line: i64
+    column: i64
+    depth: i64
+    steps: i64
+    has_error: bool
+    error: JsonError
+    objects: List<JsonObject>
+    arrays: List<JsonArray>
+}
+struct ParsedValue {
+    value: JsonValue
+    ok: bool
+}
+struct ParsedString {
+    value: string
+    ok: bool
+}
+struct ParsedInt {
+    value: i64
+    ok: bool
+}
+fn json_naive_scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn json_naive_i64_to_str(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    if n < 0 { n = 0 - n }
+    const digits = "0123456789"
+    var buf = ""
+    for n > 0 {
+        const d = n % 10
+        const ch = digits.slice(d, d + 1)
+        buf = json_naive_scat(ch, buf)
+        n = n / 10
+    }
+    if val < 0 {
+        return json_naive_scat("-", buf)
+    }
+    return buf
+}
+fn json_naive_default_error() JsonError {
+    return json_error_new(JsonErrorKind.UnexpectedToken, "", 0, 0)
+}
+fn parsed_value_ok(value: JsonValue) ParsedValue {
+    return ParsedValue { value: value, ok: true }
+}
+fn parsed_value_err() ParsedValue {
+    return ParsedValue { value: jv_null(), ok: false }
+}
+fn parsed_string_ok(value: string) ParsedString {
+    return ParsedString { value: value, ok: true }
+}
+fn parsed_string_err() ParsedString {
+    return ParsedString { value: "", ok: false }
+}
+fn parsed_int_ok(value: i64) ParsedInt {
+    return ParsedInt { value: value, ok: true }
+}
+fn parsed_int_err() ParsedInt {
+    return ParsedInt { value: 0, ok: false }
+}
+fn parser_new(input: string) JsonParser {
+    return JsonParser {
+        input: input,
+        input_len: input.len(),
+        pos: 0,
+        line: 1,
+        column: 1,
+        depth: 0,
+        steps: 0,
+        has_error: false,
+        error: json_naive_default_error(),
+        objects: List<JsonObject>.new(),
+        arrays: List<JsonArray>.new()
+    }
+}
+fn parser_result(p: &JsonParser, value: JsonValue) JsonParseResult {
+    return JsonParseResult {
+        value: value,
+        has_error: p.has_error,
+        error: p.error,
+        objects: p.objects,
+        arrays: p.arrays
+    }
+}
+fn parser_fail_at(p: &mut JsonParser, kind: JsonErrorKind, message: string, line: i64, column: i64) void {
+    if p.has_error { return }
+    p.has_error = true
+    p.error = json_error_new(kind, message, line, column)
+}
+fn parser_fail(p: &mut JsonParser, kind: JsonErrorKind, message: string) void {
+    parser_fail_at(p, kind, message, p.line, p.column)
+}
+fn parser_is_whitespace(ch: i64) bool {
+    if ch == 32 { return true }
+    if ch == 9 { return true }
+    if ch == 10 { return true }
+    if ch == 13 { return true }
+    return false
+}
+fn parser_is_digit(ch: i64) bool {
+    if ch >= 48 {
+        if ch <= 57 { return true }
+    }
+    return false
+}
+fn parser_is_hex_digit(ch: i64) bool {
+    if parser_is_digit(ch) { return true }
+    if ch >= 65 {
+        if ch <= 70 { return true }
+    }
+    if ch >= 97 {
+        if ch <= 102 { return true }
+    }
+    return false
+}
+fn parser_hex_value(ch: i64) i64 {
+    if ch >= 48 {
+        if ch <= 57 { return ch - 48 }
+    }
+    if ch >= 65 {
+        if ch <= 70 { return ch - 65 + 10 }
+    }
+    if ch >= 97 {
+        if ch <= 102 { return ch - 97 + 10 }
+    }
+    return 0 - 1
+}
+fn parser_peek(p: &JsonParser) i64 {
+    if p.pos >= p.input_len { return 0 - 1 }
+    return p.input.byte_at(p.pos)
+}
+fn parser_advance(p: &mut JsonParser) i64 {
+    if p.pos >= p.input_len { return 0 - 1 }
+    const ch = p.input.byte_at(p.pos)
+    p.pos = p.pos + 1
+    p.steps = p.steps + 1
+    if p.steps > JSON_MAX_STEPS {
+        parser_fail(p, JsonErrorKind.UnexpectedToken, "step limit exceeded")
+        return ch
+    }
+    if ch == 10 {
+        p.line = p.line + 1
+        p.column = 1
+    } else {
+        p.column = p.column + 1
+    }
+    return ch
+}
+fn parser_skip_whitespace(p: &mut JsonParser) void {
+    for true {
+        const ch = parser_peek(p)
+        if parser_is_whitespace(ch) == false { return }
+        parser_advance(p)
+        if p.has_error { return }
+    }
+}
+fn parser_match_text(p: &mut JsonParser, text: string) bool {
+    const n = text.len()
+    if p.pos + n > p.input_len { return false }
+    if p.input.slice(p.pos, p.pos + n) != text { return false }
+    var i: i64 = 0
+    for i < n {
+        parser_advance(p)
+        i = i + 1
+    }
+    return true
+}
+fn parser_ascii_char(code: i64) string {
+    if code >= 48 {
+        if code <= 57 {
+            const digits = "0123456789"
+            return digits.slice(code - 48, code - 47)
+        }
+    }
+    if code >= 65 {
+        if code <= 90 {
+            const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            return upper.slice(code - 65, code - 64)
+        }
+    }
+    if code >= 97 {
+        if code <= 122 {
+            const lower = "abcdefghijklmnopqrstuvwxyz"
+            return lower.slice(code - 97, code - 96)
+        }
+    }
+    if code == 32 { return " " }
+    if code == 33 { return "!" }
+    if code == 34 { return fmt_dquote_str() }
+    if code == 35 { return "#" }
+    if code == 36 { return "$" }
+    if code == 37 { return "%" }
+    if code == 38 { return "&" }
+    if code == 39 { return "'" }
+    if code == 40 { return "(" }
+    if code == 41 { return ")" }
+    if code == 42 { return "*" }
+    if code == 43 { return "+" }
+    if code == 44 { return "," }
+    if code == 45 { return "-" }
+    if code == 46 { return "." }
+    if code == 47 { return "/" }
+    if code == 58 { return ":" }
+    if code == 59 { return ";" }
+    if code == 60 { return "<" }
+    if code == 61 { return "=" }
+    if code == 62 { return ">" }
+    if code == 63 { return "?" }
+    if code == 64 { return "@" }
+    if code == 91 { return "[" }
+    if code == 92 { return fmt_backslash_str() }
+    if code == 93 { return "]" }
+    if code == 94 { return "^" }
+    if code == 95 { return "_" }
+    if code == 96 { return "`" }
+    if code == 123 { return "{" }
+    if code == 124 { return "|" }
+    if code == 125 { return "}" }
+    if code == 126 { return "~" }
+    return "?"
+}
+fn parser_enter_depth(p: &mut JsonParser) bool {
+    if p.depth >= JSON_MAX_DEPTH {
+        parser_fail(p, JsonErrorKind.DepthExceeded, "maximum JSON nesting depth exceeded")
+        return false
+    }
+    p.depth = p.depth + 1
+    return true
+}
+fn parser_leave_depth(p: &mut JsonParser) void {
+    if p.depth > 0 {
+        p.depth = p.depth - 1
+    }
+}
+fn parse_hex_quad(p: &mut JsonParser) ParsedInt {
+    var value: i64 = 0
+    var i: i64 = 0
+    for i < 4 {
+        const ch = parser_peek(p)
+        if ch < 0 {
+            parser_fail(p, JsonErrorKind.UnexpectedEOF, "unexpected end in unicode escape")
+            return parsed_int_err()
+        }
+        if parser_is_hex_digit(ch) == false {
+            parser_fail(p, JsonErrorKind.InvalidEscape, "invalid unicode escape")
+            return parsed_int_err()
+        }
+        value = value * 16 + parser_hex_value(ch)
+        parser_advance(p)
+        if p.has_error { return parsed_int_err() }
+        i = i + 1
+    }
+    return parsed_int_ok(value)
+}
+fn parse_unicode_escape(p: &mut JsonParser) ParsedString {
+    const first = parse_hex_quad(p)
+    if first.ok == false { return parsed_string_err() }
+    var code = first.value
+    if code >= 55296 {
+        if code <= 56319 {
+            if parser_peek(p) != 92 {
+                parser_fail(p, JsonErrorKind.InvalidUtf8, "missing low surrogate")
+                return parsed_string_err()
+            }
+            parser_advance(p)
+            if parser_peek(p) != 117 {
+                parser_fail(p, JsonErrorKind.InvalidUtf8, "missing low surrogate")
+                return parsed_string_err()
+            }
+            parser_advance(p)
+            const second = parse_hex_quad(p)
+            if second.ok == false { return parsed_string_err() }
+            if second.value < 56320 {
+                parser_fail(p, JsonErrorKind.InvalidUtf8, "invalid low surrogate")
+                return parsed_string_err()
+            }
+            if second.value > 57343 {
+                parser_fail(p, JsonErrorKind.InvalidUtf8, "invalid low surrogate")
+                return parsed_string_err()
+            }
+            code = 65536 + ((code - 55296) * 1024) + (second.value - 56320)
+        }
+    }
+    if code >= 56320 {
+        if code <= 57343 {
+            parser_fail(p, JsonErrorKind.InvalidUtf8, "unexpected low surrogate")
+            return parsed_string_err()
+        }
+    }
+    if code == 8 { return parsed_string_ok(fmt_backspace_str()) }
+    if code == 9 { return parsed_string_ok(fmt_tab_str()) }
+    if code == 10 { return parsed_string_ok(fmt_newline_str()) }
+    if code == 12 { return parsed_string_ok(fmt_formfeed_str()) }
+    if code == 13 { return parsed_string_ok(fmt_cr_str()) }
+    if code == 34 { return parsed_string_ok(fmt_dquote_str()) }
+    if code == 47 { return parsed_string_ok(fmt_fslash_str()) }
+    if code == 92 { return parsed_string_ok(fmt_backslash_str()) }
+    if code < 32 {
+        parser_fail(p, JsonErrorKind.InvalidUtf8, "invalid control character")
+        return parsed_string_err()
+    }
+    if code <= 127 {
+        return parsed_string_ok(parser_ascii_char(code))
+    }
+    // Non-ASCII codepoints (>127): velac1 has no UTF-8 encoding helper,
+    // so we substitute "?" as a placeholder. Future: add __vela_utf8_encode().
+    return parsed_string_ok("?")
+}
+fn parse_string_raw(p: &mut JsonParser) ParsedString {
+    if parser_peek(p) != 34 {
+        parser_fail(p, JsonErrorKind.UnexpectedToken, "expected string")
+        return parsed_string_err()
+    }
+    parser_advance(p)
+    var result = ""
+    for true {
+        const ch = parser_peek(p)
+        if ch < 0 {
+            parser_fail(p, JsonErrorKind.UnexpectedEOF, "unterminated string")
+            return parsed_string_err()
+        }
+        if ch == 34 {
+            parser_advance(p)
+            return parsed_string_ok(result)
+        }
+        if ch == 92 {
+            parser_advance(p)
+            const esc = parser_peek(p)
+            if esc < 0 {
+                parser_fail(p, JsonErrorKind.UnexpectedEOF, "unterminated escape")
+                return parsed_string_err()
+            }
+            if esc == 34 {
+                result = json_naive_scat(result, p.input.slice(p.pos, p.pos + 1))
+                parser_advance(p)
+            } else if esc == 92 {
+                result = json_naive_scat(result, fmt_backslash_str())
+                parser_advance(p)
+            } else if esc == 47 {
+                result = json_naive_scat(result, fmt_fslash_str())
+                parser_advance(p)
+            } else if esc == 98 {
+                result = json_naive_scat(result, fmt_backspace_str())
+                parser_advance(p)
+            } else if esc == 102 {
+                result = json_naive_scat(result, fmt_formfeed_str())
+                parser_advance(p)
+            } else if esc == 110 {
+                result = json_naive_scat(result, fmt_newline_str())
+                parser_advance(p)
+            } else if esc == 114 {
+                result = json_naive_scat(result, fmt_cr_str())
+                parser_advance(p)
+            } else if esc == 116 {
+                result = json_naive_scat(result, fmt_tab_str())
+                parser_advance(p)
+            } else if esc == 117 {
+                parser_advance(p)
+                const decoded = parse_unicode_escape(p)
+                if decoded.ok == false { return parsed_string_err() }
+                result = json_naive_scat(result, decoded.value)
+            } else {
+                parser_fail(p, JsonErrorKind.InvalidEscape, "invalid escape sequence")
+                return parsed_string_err()
+            }
+        } else {
+            if ch < 32 {
+                parser_fail(p, JsonErrorKind.InvalidEscape, "unescaped control character")
+                return parsed_string_err()
+            }
+            result = json_naive_scat(result, p.input.slice(p.pos, p.pos + 1))
+            parser_advance(p)
+        }
+        if p.has_error { return parsed_string_err() }
+    }
+    return parsed_string_err()
+}
+fn parse_string(p: &mut JsonParser) ParsedValue {
+    const parsed = parse_string_raw(p)
+    if parsed.ok == false { return parsed_value_err() }
+    return parsed_value_ok(jv_string(parsed.value))
+}
+fn parse_number(p: &mut JsonParser) ParsedValue {
+    var negative = false
+    if parser_peek(p) == 45 {
+        negative = true
+        parser_advance(p)
+    }
+
+    const first = parser_peek(p)
+    if first < 0 {
+        parser_fail(p, JsonErrorKind.UnexpectedEOF, "unexpected end in number")
+        return parsed_value_err()
+    }
+    if parser_is_digit(first) == false {
+        parser_fail(p, JsonErrorKind.InvalidNumber, "expected digit in number")
+        return parsed_value_err()
+    }
+
+    var int_value: i64 = 0
+    var int_part: f64 = 0.0
+    if first == 48 {
+        parser_advance(p)
+        if parser_is_digit(parser_peek(p)) {
+            parser_fail(p, JsonErrorKind.InvalidNumber, "leading zero in number")
+            return parsed_value_err()
+        }
+    } else {
+        var int_digits: i64 = 0
+        for parser_is_digit(parser_peek(p)) {
+            int_digits = int_digits + 1
+            // Conservative 18-digit limit: max 18-digit value (999999999999999999)
+            // fits in i64. Proper 19-digit overflow detection needs checked arithmetic
+            // which velac1 doesn't support. Some valid 19-digit i64 values are rejected.
+            if int_digits > 18 {
+                parser_fail(p, JsonErrorKind.InvalidNumber, "integer exceeds i64 range")
+                return parsed_value_err()
+            }
+            const digit = parser_peek(p) - 48
+            int_value = int_value * 10 + digit
+            int_part = int_part * 10.0 + digit
+            parser_advance(p)
+            if p.has_error { return parsed_value_err() }
+        }
+    }
+
+    var is_float = false
+    var frac_part: f64 = 0.0
+    var frac_div: f64 = 10.0
+    if parser_peek(p) == 46 {
+        is_float = true
+        parser_advance(p)
+        if parser_is_digit(parser_peek(p)) == false {
+            parser_fail(p, JsonErrorKind.InvalidNumber, "expected digit after decimal point")
+            return parsed_value_err()
+        }
+        for parser_is_digit(parser_peek(p)) {
+            const digit = parser_peek(p) - 48
+            var fdigit: f64 = 0.0
+            fdigit = fdigit + digit
+            frac_part = frac_part + fdigit / frac_div
+            frac_div = frac_div * 10.0
+            parser_advance(p)
+            if p.has_error { return parsed_value_err() }
+        }
+    }
+
+    var exp_negative = false
+    var exp_value: i64 = 0
+    const exp_ch = parser_peek(p)
+    if exp_ch == 101 or exp_ch == 69 {
+        is_float = true
+        parser_advance(p)
+        const sign_ch = parser_peek(p)
+        if sign_ch == 43 {
+            parser_advance(p)
+        } else if sign_ch == 45 {
+            exp_negative = true
+            parser_advance(p)
+        }
+        if parser_is_digit(parser_peek(p)) == false {
+            parser_fail(p, JsonErrorKind.InvalidNumber, "expected exponent digits")
+            return parsed_value_err()
+        }
+        for parser_is_digit(parser_peek(p)) {
+            exp_value = exp_value * 10 + (parser_peek(p) - 48)
+            parser_advance(p)
+            if p.has_error { return parsed_value_err() }
+        }
+        if exp_value > 308 { exp_value = 308 }
+    }
+
+    if is_float {
+        var value = int_part + frac_part
+        var i: i64 = 0
+        for i < exp_value {
+            if exp_negative {
+                value = value / 10.0
+            } else {
+                value = value * 10.0
+            }
+            i = i + 1
+        }
+        if negative { value = 0.0 - value }
+        return parsed_value_ok(jv_float(value))
+    }
+
+    if negative { int_value = 0 - int_value }
+    return parsed_value_ok(jv_int(int_value))
+}
+fn parse_literal(p: &mut JsonParser) ParsedValue {
+    const ch = parser_peek(p)
+    if ch == 110 {
+        if parser_match_text(p, "null") == false {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "invalid literal")
+            return parsed_value_err()
+        }
+        return parsed_value_ok(jv_null())
+    }
+    if ch == 116 {
+        if parser_match_text(p, "true") == false {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "invalid literal")
+            return parsed_value_err()
+        }
+        return parsed_value_ok(jv_bool(true))
+    }
+    if ch == 102 {
+        if parser_match_text(p, "false") == false {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "invalid literal")
+            return parsed_value_err()
+        }
+        return parsed_value_ok(jv_bool(false))
+    }
+    parser_fail(p, JsonErrorKind.UnexpectedToken, "expected literal")
+    return parsed_value_err()
+}
+fn parse_value(p: &mut JsonParser) ParsedValue
+fn parse_object(p: &mut JsonParser) ParsedValue
+fn parse_array(p: &mut JsonParser) ParsedValue
+fn parse_object(p: &mut JsonParser) ParsedValue {
+    if parser_enter_depth(p) == false { return parsed_value_err() }
+    parser_advance(p)
+    var obj = json_object_new()
+    parser_skip_whitespace(p)
+    if parser_peek(p) == 125 {
+        parser_advance(p)
+        const id = List.len(p.objects)
+        p.objects.push(obj)
+        parser_leave_depth(p)
+        return parsed_value_ok(jv_object(id))
+    }
+
+    for true {
+        if parser_peek(p) != 34 {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "expected object key")
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        const key = parse_string_raw(p)
+        if key.ok == false {
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        parser_skip_whitespace(p)
+        if parser_peek(p) != 58 {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "expected key separator")
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        parser_advance(p)
+        const value = parse_value(p)
+        if value.ok == false {
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        if json_object_has(&obj, key.value) {
+            const msg = json_naive_scat("duplicate key: ", key.value)
+            parser_fail(p, JsonErrorKind.DuplicateKey, msg)
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        json_object_set(&mut obj, key.value, value.value)
+        parser_skip_whitespace(p)
+        const next = parser_peek(p)
+        if next == 125 {
+            parser_advance(p)
+            const id = List.len(p.objects)
+            p.objects.push(obj)
+            parser_leave_depth(p)
+            return parsed_value_ok(jv_object(id))
+        }
+        if next != 44 {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "expected object separator")
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        parser_advance(p)
+        parser_skip_whitespace(p)
+        if parser_peek(p) == 125 {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "trailing comma in object")
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+    }
+    parser_leave_depth(p)
+    return parsed_value_err()
+}
+fn parse_array(p: &mut JsonParser) ParsedValue {
+    if parser_enter_depth(p) == false { return parsed_value_err() }
+    parser_advance(p)
+    var arr = json_array_new()
+    parser_skip_whitespace(p)
+    if parser_peek(p) == 93 {
+        parser_advance(p)
+        const id = List.len(p.arrays)
+        p.arrays.push(arr)
+        parser_leave_depth(p)
+        return parsed_value_ok(jv_array(id))
+    }
+
+    for true {
+        const value = parse_value(p)
+        if value.ok == false {
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        json_array_push(&mut arr, value.value)
+        parser_skip_whitespace(p)
+        const next = parser_peek(p)
+        if next == 93 {
+            parser_advance(p)
+            const id = List.len(p.arrays)
+            p.arrays.push(arr)
+            parser_leave_depth(p)
+            return parsed_value_ok(jv_array(id))
+        }
+        if next != 44 {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "expected array separator")
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+        parser_advance(p)
+        parser_skip_whitespace(p)
+        if parser_peek(p) == 93 {
+            parser_fail(p, JsonErrorKind.UnexpectedToken, "trailing comma in array")
+            parser_leave_depth(p)
+            return parsed_value_err()
+        }
+    }
+    parser_leave_depth(p)
+    return parsed_value_err()
+}
+fn parse_value(p: &mut JsonParser) ParsedValue {
+    parser_skip_whitespace(p)
+    const ch = parser_peek(p)
+    if ch < 0 {
+        parser_fail(p, JsonErrorKind.UnexpectedEOF, "expected JSON value")
+        return parsed_value_err()
+    }
+    if ch == 123 { return parse_object(p) }
+    if ch == 91 { return parse_array(p) }
+    if ch == 34 { return parse_string(p) }
+    if ch == 110 { return parse_literal(p) }
+    if ch == 116 { return parse_literal(p) }
+    if ch == 102 { return parse_literal(p) }
+    if ch == 45 { return parse_number(p) }
+    if parser_is_digit(ch) { return parse_number(p) }
+    const msg = json_naive_scat("unexpected byte ", json_naive_i64_to_str(ch))
+    parser_fail(p, JsonErrorKind.UnexpectedToken, msg)
+    return parsed_value_err()
+}
+
+pub fn json_parse(input: string) JsonParseResult {
+    var p = parser_new(input)
+    const parsed = parse_value(&mut p)
+    if parsed.ok == false {
+        return parser_result(&p, jv_null())
+    }
+    parser_skip_whitespace(&mut p)
+    if p.has_error == false {
+        if p.pos != p.input_len {
+            parser_fail(&mut p, JsonErrorKind.UnexpectedToken, "trailing characters after JSON value")
+        }
+    }
+    return parser_result(&p, parsed.value)
+}

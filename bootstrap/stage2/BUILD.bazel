@@ -350,6 +350,7 @@ _STDLIB_MODULES = [
     "src/stdlib/json/json.vl",
     "src/stdlib/json/json_error.vl",
     "src/stdlib/json/json_object.vl",
+    "src/stdlib/json/json_naive.vl",
 ]
 
 vela_library(

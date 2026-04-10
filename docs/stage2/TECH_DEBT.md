@@ -257,6 +257,21 @@ behavior of stdlib modules is validated by velac1 compilation (`stdlib_lib` targ
 **Resolution:** When velac2 gains multi-file `--check` support, migrate checker tests
 to import real stdlib modules instead of reimplementing types inline.
 
+### JSON Parser Known Limitations (s221-json-parse)
+
+1. **f64 arithmetic broken under i64 codegen**: velac2 emits `sdiv`/`mul` instead of
+   `fdiv`/`fmul`; float literals like `10.0` compile to integer `0`. Float kind
+   detection works but parsed values are incorrect. Blocked on typed ABI (Phase A).
+
+2. **Integer limit at 18 digits**: Conservative bound to prevent silent overflow
+   without checked arithmetic. Rejects valid 19-digit i64 values like
+   `9223372036854775807`. Fix when velac2 supports checked arithmetic or typed ABI
+   enables proper overflow detection.
+
+3. **Non-ASCII \uXXXX → "?"**: Codepoints > 127 produce placeholder "?" because
+   velac1 has no UTF-8 byte-sequence encoding helper. Fix by adding
+   `__vela_utf8_encode(codepoint: i64) string` to runtime.
+
 ---
 
 ## Recommended Execution Order

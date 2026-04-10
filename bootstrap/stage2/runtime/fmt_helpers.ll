@@ -58,6 +58,18 @@ define ptr @fmt_fslash_str() {
   ret ptr @.fslash_str
 }
 
+; JSON escape helpers: backspace (\b = 0x08) and formfeed (\f = 0x0C)
+@.backspace_str = private constant [2 x i8] c"\08\00"
+@.formfeed_str = private constant [2 x i8] c"\0C\00"
+
+define ptr @fmt_backspace_str() {
+  ret ptr @.backspace_str
+}
+
+define ptr @fmt_formfeed_str() {
+  ret ptr @.formfeed_str
+}
+
 ; Create a file with O_WRONLY|O_CREAT|O_TRUNC and mode 0644.
 ; Proper i32 argument passing to open() avoids i64 ABI mode corruption.
 declare i32 @open(ptr, i32, ...)

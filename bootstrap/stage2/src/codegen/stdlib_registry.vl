@@ -51,6 +51,22 @@ pub fn stdlib_declare_module(ctx: &mut CodegenCtx, module_name: string) bool {
         stdlib_declare_time(ctx)
         return true
     }
+    if __stdlib_str_eq(module_name, "json") {
+        stdlib_declare_json(ctx)
+        return true
+    }
+    if __stdlib_str_eq(module_name, "json_error") {
+        stdlib_declare_json_error(ctx)
+        return true
+    }
+    if __stdlib_str_eq(module_name, "json_object") {
+        stdlib_declare_json_object(ctx)
+        return true
+    }
+    if __stdlib_str_eq(module_name, "json_naive") {
+        stdlib_declare_json_naive(ctx)
+        return true
+    }
     return false
 }
 
@@ -63,6 +79,10 @@ pub fn stdlib_is_known_module(name: string) bool {
     if __stdlib_str_eq(name, "hash") { return true }
     if __stdlib_str_eq(name, "unicode") { return true }
     if __stdlib_str_eq(name, "time") { return true }
+    if __stdlib_str_eq(name, "json") { return true }
+    if __stdlib_str_eq(name, "json_error") { return true }
+    if __stdlib_str_eq(name, "json_object") { return true }
+    if __stdlib_str_eq(name, "json_naive") { return true }
     return false
 }
 
@@ -247,6 +267,67 @@ fn stdlib_declare_time(ctx: &mut CodegenCtx) void {
     stdlib_declare_fn(ctx, "time_is_leap_year", 1)
     stdlib_declare_fn(ctx, "time_days_in_month", 2)
     stdlib_declare_fn(ctx, "time_format_timestamp", 1)
+}
+
+// ============================================================
+// std.json* — JSON value, error, container, and parser helpers
+// ============================================================
+
+fn stdlib_declare_json(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "json_value_kind_name", 1)
+    stdlib_declare_fn(ctx, "jv_is_null", 1)
+    stdlib_declare_fn(ctx, "jv_is_bool", 1)
+    stdlib_declare_fn(ctx, "jv_is_int", 1)
+    stdlib_declare_fn(ctx, "jv_is_float", 1)
+    stdlib_declare_fn(ctx, "jv_is_string", 1)
+    stdlib_declare_fn(ctx, "jv_is_array", 1)
+    stdlib_declare_fn(ctx, "jv_is_object", 1)
+    stdlib_declare_fn(ctx, "jv_null", 0)
+    stdlib_declare_fn(ctx, "jv_bool", 1)
+    stdlib_declare_fn(ctx, "jv_int", 1)
+    stdlib_declare_fn(ctx, "jv_float", 1)
+    stdlib_declare_fn(ctx, "jv_string", 1)
+    stdlib_declare_fn(ctx, "jv_array", 1)
+    stdlib_declare_fn(ctx, "jv_object", 1)
+    stdlib_declare_fn(ctx, "jv_container_id", 1)
+    stdlib_declare_fn(ctx, "jv_as_bool", 1)
+    stdlib_declare_fn(ctx, "jv_as_int", 1)
+    stdlib_declare_fn(ctx, "jv_as_float", 1)
+    stdlib_declare_fn(ctx, "jv_as_string", 1)
+    stdlib_declare_fn(ctx, "jv_kind_name", 1)
+}
+
+fn stdlib_declare_json_error(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "json_error_new", 4)
+    stdlib_declare_fn(ctx, "json_error_kind_name", 1)
+    stdlib_declare_fn(ctx, "json_error_format", 1)
+}
+
+fn stdlib_declare_json_object(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "json_object_new", 0)
+    stdlib_declare_fn(ctx, "json_object_set", 3)
+    stdlib_declare_fn(ctx, "json_object_get_kind", 2)
+    stdlib_declare_fn(ctx, "json_object_get_string", 2)
+    stdlib_declare_fn(ctx, "json_object_get_int", 2)
+    stdlib_declare_fn(ctx, "json_object_get_bool", 2)
+    stdlib_declare_fn(ctx, "json_object_has", 2)
+    stdlib_declare_fn(ctx, "json_object_len", 1)
+    stdlib_declare_fn(ctx, "json_object_key_at", 2)
+    stdlib_declare_fn(ctx, "json_array_new", 0)
+    stdlib_declare_fn(ctx, "json_array_push", 2)
+    stdlib_declare_fn(ctx, "json_array_len", 1)
+    stdlib_declare_fn(ctx, "json_array_get_kind", 2)
+    stdlib_declare_fn(ctx, "json_array_get_string", 2)
+    stdlib_declare_fn(ctx, "json_array_get_int", 2)
+    stdlib_declare_fn(ctx, "json_object_get_float", 2)
+    stdlib_declare_fn(ctx, "json_array_get_bool", 2)
+    stdlib_declare_fn(ctx, "json_array_get_float", 2)
+    stdlib_declare_fn(ctx, "json_object_get_container_id", 2)
+    stdlib_declare_fn(ctx, "json_array_get_container_id", 2)
+}
+
+fn stdlib_declare_json_naive(ctx: &mut CodegenCtx) void {
+    stdlib_declare_fn(ctx, "json_parse", 1)
 }
 
 // Forward declarations for LLVM functions used by registry
