@@ -61,8 +61,12 @@ impl Parser {
     fn parse_decl(self: &mut Parser) Decl {
         const start = self.cur_pos()
 
-        // Collect @annotations before declaration
+        // Collect @annotations before declaration.
+        // Track with local bool — List.len() is unreliable on Linux ARM64
+        // under velac0-compiled binary (P-LIVE-046).
+        var has_annotations = false
         for self.check(TokenKind.At) and not self.at_end() {
+            has_annotations = true
             const ann = self.parse_simple_annotation()
             if str_eq(ann, "feature") == 1 {
                 return Decl.Feature(self.parse_feature_decl(start))
@@ -86,31 +90,31 @@ impl Parser {
         if self.check(TokenKind.KwFn) {
             return Decl.Fn(self.parse_fn_decl(is_pub, effect))
         } else if self.check(TokenKind.KwStruct) {
-            self.warn_unsupported_annotations("struct")
+            if has_annotations { self.warn_unsupported_annotations("struct") }
             return Decl.Struct(self.parse_struct_decl(is_pub))
         } else if self.check(TokenKind.KwEnum) {
-            self.warn_unsupported_annotations("enum")
+            if has_annotations { self.warn_unsupported_annotations("enum") }
             return Decl.Enum(self.parse_enum_decl(is_pub))
         } else if self.check(TokenKind.KwImpl) {
-            self.warn_unsupported_annotations("impl")
+            if has_annotations { self.warn_unsupported_annotations("impl") }
             return Decl.Impl(self.parse_impl_decl())
         } else if self.check(TokenKind.KwTrait) {
-            self.warn_unsupported_annotations("trait")
+            if has_annotations { self.warn_unsupported_annotations("trait") }
             return Decl.Trait(self.parse_trait_decl(is_pub))
         } else if self.check(TokenKind.KwUse) {
-            self.warn_unsupported_annotations("use")
+            if has_annotations { self.warn_unsupported_annotations("use") }
             return Decl.Use(self.parse_use_decl())
         } else if self.check(TokenKind.KwTest) {
-            self.warn_unsupported_annotations("test")
+            if has_annotations { self.warn_unsupported_annotations("test") }
             return Decl.Test(self.parse_test_decl())
         } else if self.check(TokenKind.KwType) {
-            self.warn_unsupported_annotations("type")
+            if has_annotations { self.warn_unsupported_annotations("type") }
             return Decl.TypeAlias(self.parse_type_alias(is_pub))
         } else if self.check(TokenKind.KwConst) {
-            self.warn_unsupported_annotations("const")
+            if has_annotations { self.warn_unsupported_annotations("const") }
             return Decl.Const(self.parse_module_const(is_pub))
         } else if self.check(TokenKind.KwVar) {
-            self.warn_unsupported_annotations("var")
+            if has_annotations { self.warn_unsupported_annotations("var") }
             return Decl.Var(self.parse_module_var(is_pub))
         }
 
