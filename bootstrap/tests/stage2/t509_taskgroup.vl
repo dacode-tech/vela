@@ -1,0 +1,224 @@
+// Test: Structured concurrency task groups (runtime/async/taskgroup.vl, DEC-022)
+//
+// EXPECT: === t509_taskgroup ===
+// EXPECT: --- enum names ---
+// EXPECT: group state 0: Idle
+// EXPECT: group state 1: Running
+// EXPECT: group state 2: Completing
+// EXPECT: group state 3: Cancelling
+// EXPECT: group state 4: Done
+// EXPECT: group state 5: Failed
+// EXPECT: group mode 0: WaitAll
+// EXPECT: group mode 1: Race
+// EXPECT: group mode 2: FirstError
+// EXPECT: child state 0: Pending
+// EXPECT: child state 1: Completed
+// EXPECT: child state 2: Failed
+// EXPECT: child state 3: Cancelled
+// EXPECT: --- terminal states ---
+// EXPECT: group idle terminal: no
+// EXPECT: group done terminal: yes
+// EXPECT: group failed terminal: yes
+// EXPECT: child pending terminal: no
+// EXPECT: child completed terminal: yes
+// EXPECT: child failed terminal: yes
+// EXPECT: child cancelled terminal: yes
+// EXPECT: --- constructors ---
+// EXPECT: child init: ChildTask(id=90, idx=3, state=Pending)
+// EXPECT: waitall init: TaskGroup(id=100, state=Idle, mode=WaitAll, children=0, done=0, failed=0, cancelled=0)
+// EXPECT: race init: TaskGroup(id=200, state=Idle, mode=Race, children=0, done=0, failed=0, cancelled=0)
+// EXPECT: firsterror init: TaskGroup(id=300, state=Idle, mode=FirstError, children=0, done=0, failed=0, cancelled=0)
+// EXPECT: --- waitall lifecycle ---
+// EXPECT: spawn idx 0: 0
+// EXPECT: spawn idx 1: 1
+// EXPECT: spawn idx 2: 2
+// EXPECT: waitall after spawn: TaskGroup(id=100, state=Running, mode=WaitAll, children=3, done=0, failed=0, cancelled=0)
+// EXPECT: waitall child count: 3
+// EXPECT: waitall pending count: 1
+// EXPECT: waitall all done before: no
+// EXPECT: waitall cancel siblings: no
+// EXPECT: waitall complete 0: yes
+// EXPECT: waitall complete 1: no
+// EXPECT: waitall complete 2: no
+// EXPECT: waitall pending after complete: 1
+// EXPECT: waitall all done after complete: no
+// EXPECT: waitall after check: TaskGroup(id=100, state=Running, mode=WaitAll, children=3, done=1, failed=0, cancelled=0)
+// EXPECT: waitall first error: 0
+// EXPECT: --- waitall failure ---
+// EXPECT: fail group spawn 0: 0
+// EXPECT: fail group spawn 1: 1
+// EXPECT: fail group complete 0: yes
+// EXPECT: fail group fail 1: no
+// EXPECT: fail group pending: 1
+// EXPECT: fail group all done: no
+// EXPECT: fail group first error: 0
+// EXPECT: fail group after check: TaskGroup(id=101, state=Running, mode=WaitAll, children=2, done=1, failed=0, cancelled=0)
+// EXPECT: --- race mode ---
+// EXPECT: race spawn 0: 0
+// EXPECT: race spawn 1: 1
+// EXPECT: race complete 0: yes
+// EXPECT: race cancel siblings before cancel: yes
+// EXPECT: race cancel 1: no
+// EXPECT: race all done: no
+// EXPECT: race after check: TaskGroup(id=200, state=Running, mode=Race, children=2, done=1, failed=0, cancelled=0)
+// EXPECT: --- first error mode ---
+// EXPECT: firsterror spawn 0: 0
+// EXPECT: firsterror spawn 1: 1
+// EXPECT: firsterror fail 0: yes
+// EXPECT: firsterror cancel siblings: yes
+// EXPECT: firsterror first error: 88
+// EXPECT: firsterror cancel 1: no
+// EXPECT: firsterror after check: TaskGroup(id=300, state=Running, mode=FirstError, children=2, done=0, failed=1, cancelled=0)
+// EXPECT: --- cancellation ---
+// EXPECT: cancel group before cancel: TaskGroup(id=400, state=Running, mode=WaitAll, children=1, done=0, failed=0, cancelled=0)
+// EXPECT: cancel request: yes
+// EXPECT: cancel group after cancel: TaskGroup(id=400, state=Cancelling, mode=WaitAll, children=1, done=0, failed=0, cancelled=0)
+// EXPECT: cancel spawn result: -1
+// EXPECT: cancel child count unchanged: 1
+// EXPECT: cancel pending unchanged: 1
+// EXPECT: --- summary output ---
+// EXPECT: summary group: TaskGroup(id=500, state=Running, mode=WaitAll, children=1, done=1, failed=0, cancelled=0)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn group_state_name(state: i64) string
+fn group_state_is_terminal(state: i64) i64
+fn group_mode_name(mode: i64) string
+fn child_state_name(state: i64) string
+fn child_state_is_terminal(state: i64) i64
+fn new_child_task(task_id: i64, index: i64) i64
+fn child_task_summary(child: i64) string
+fn new_task_group(id: i64) i64
+fn new_task_group_race(id: i64) i64
+fn new_task_group_first_error(id: i64) i64
+fn task_group_child_count(group: i64) i64
+fn task_group_pending_count(group: i64) i64
+fn task_group_spawn(group: i64, task_id: i64) i64
+fn task_group_complete_child(group: i64, child_index: i64, result_value: i64) i64
+fn task_group_fail_child(group: i64, child_index: i64, error_value: i64) i64
+fn task_group_cancel_child(group: i64, child_index: i64) i64
+fn task_group_request_cancel(group: i64) i64
+fn task_group_is_all_done(group: i64) i64
+fn task_group_check_completion(group: i64) void
+fn task_group_should_cancel_siblings(group: i64) i64
+fn task_group_first_error(group: i64) i64
+fn task_group_summary(group: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t509_taskgroup ===")
+
+    println("--- enum names ---")
+    println("group state 0: {group_state_name(0)}")
+    println("group state 1: {group_state_name(1)}")
+    println("group state 2: {group_state_name(2)}")
+    println("group state 3: {group_state_name(3)}")
+    println("group state 4: {group_state_name(4)}")
+    println("group state 5: {group_state_name(5)}")
+    println("group mode 0: {group_mode_name(0)}")
+    println("group mode 1: {group_mode_name(1)}")
+    println("group mode 2: {group_mode_name(2)}")
+    println("child state 0: {child_state_name(0)}")
+    println("child state 1: {child_state_name(1)}")
+    println("child state 2: {child_state_name(2)}")
+    println("child state 3: {child_state_name(3)}")
+
+    println("--- terminal states ---")
+    println("group idle terminal: {yn(group_state_is_terminal(0))}")
+    println("group done terminal: {yn(group_state_is_terminal(4))}")
+    println("group failed terminal: {yn(group_state_is_terminal(5))}")
+    println("child pending terminal: {yn(child_state_is_terminal(0))}")
+    println("child completed terminal: {yn(child_state_is_terminal(1))}")
+    println("child failed terminal: {yn(child_state_is_terminal(2))}")
+    println("child cancelled terminal: {yn(child_state_is_terminal(3))}")
+
+    println("--- constructors ---")
+    const child = new_child_task(90, 3)
+    const waitall_init = new_task_group(100)
+    const race_init = new_task_group_race(200)
+    const firsterror_init = new_task_group_first_error(300)
+    println("child init: {child_task_summary(child)}")
+    println("waitall init: {task_group_summary(waitall_init)}")
+    println("race init: {task_group_summary(race_init)}")
+    println("firsterror init: {task_group_summary(firsterror_init)}")
+
+    println("--- waitall lifecycle ---")
+    const waitall = new_task_group(100)
+    println("spawn idx 0: {task_group_spawn(waitall, 11)}")
+    println("spawn idx 1: {task_group_spawn(waitall, 12)}")
+    println("spawn idx 2: {task_group_spawn(waitall, 13)}")
+    println("waitall after spawn: {task_group_summary(waitall)}")
+    println("waitall child count: {task_group_child_count(waitall)}")
+    println("waitall pending count: {task_group_pending_count(waitall)}")
+    println("waitall all done before: {yn(task_group_is_all_done(waitall))}")
+    println("waitall cancel siblings: {yn(task_group_should_cancel_siblings(waitall))}")
+    println("waitall complete 0: {yn(task_group_complete_child(waitall, 0, 101))}")
+    println("waitall complete 1: {yn(task_group_complete_child(waitall, 1, 102))}")
+    println("waitall complete 2: {yn(task_group_complete_child(waitall, 2, 103))}")
+    println("waitall pending after complete: {task_group_pending_count(waitall)}")
+    println("waitall all done after complete: {yn(task_group_is_all_done(waitall))}")
+    task_group_check_completion(waitall)
+    println("waitall after check: {task_group_summary(waitall)}")
+    println("waitall first error: {task_group_first_error(waitall)}")
+
+    println("--- waitall failure ---")
+    const fail_group = new_task_group(101)
+    println("fail group spawn 0: {task_group_spawn(fail_group, 21)}")
+    println("fail group spawn 1: {task_group_spawn(fail_group, 22)}")
+    println("fail group complete 0: {yn(task_group_complete_child(fail_group, 0, 501))}")
+    println("fail group fail 1: {yn(task_group_fail_child(fail_group, 1, 77))}")
+    println("fail group pending: {task_group_pending_count(fail_group)}")
+    println("fail group all done: {yn(task_group_is_all_done(fail_group))}")
+    println("fail group first error: {task_group_first_error(fail_group)}")
+    task_group_check_completion(fail_group)
+    println("fail group after check: {task_group_summary(fail_group)}")
+
+    println("--- race mode ---")
+    const race_group = new_task_group_race(200)
+    println("race spawn 0: {task_group_spawn(race_group, 31)}")
+    println("race spawn 1: {task_group_spawn(race_group, 32)}")
+    println("race complete 0: {yn(task_group_complete_child(race_group, 0, 901))}")
+    println("race cancel siblings before cancel: {yn(task_group_should_cancel_siblings(race_group))}")
+    println("race cancel 1: {yn(task_group_cancel_child(race_group, 1))}")
+    println("race all done: {yn(task_group_is_all_done(race_group))}")
+    task_group_check_completion(race_group)
+    println("race after check: {task_group_summary(race_group)}")
+
+    println("--- first error mode ---")
+    const firsterror = new_task_group_first_error(300)
+    println("firsterror spawn 0: {task_group_spawn(firsterror, 41)}")
+    println("firsterror spawn 1: {task_group_spawn(firsterror, 42)}")
+    println("firsterror fail 0: {yn(task_group_fail_child(firsterror, 0, 88))}")
+    println("firsterror cancel siblings: {yn(task_group_should_cancel_siblings(firsterror))}")
+    println("firsterror first error: {task_group_first_error(firsterror)}")
+    println("firsterror cancel 1: {yn(task_group_cancel_child(firsterror, 1))}")
+    task_group_check_completion(firsterror)
+    println("firsterror after check: {task_group_summary(firsterror)}")
+
+    println("--- cancellation ---")
+    const cancel_group = new_task_group(400)
+    task_group_spawn(cancel_group, 51)
+    println("cancel group before cancel: {task_group_summary(cancel_group)}")
+    println("cancel request: {yn(task_group_request_cancel(cancel_group))}")
+    println("cancel group after cancel: {task_group_summary(cancel_group)}")
+    const cancel_spawn = task_group_spawn(cancel_group, 52)
+    println("cancel spawn result: {cancel_spawn}")
+    println("cancel child count unchanged: {task_group_child_count(cancel_group)}")
+    println("cancel pending unchanged: {task_group_pending_count(cancel_group)}")
+
+    println("--- summary output ---")
+    const summary_group = new_task_group(500)
+    task_group_spawn(summary_group, 61)
+    task_group_complete_child(summary_group, 0, 777)
+    task_group_check_completion(summary_group)
+    println("summary group: {task_group_summary(summary_group)}")
+
+    println("PASS")
+}

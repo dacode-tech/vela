@@ -43,6 +43,7 @@ use async {
     task_state_name, task_state_is_terminal,
     new_task, task_is_complete, task_is_suspended, task_is_pending,
     task_set_state, task_cancel, task_set_result, task_get_result,
+    task_id, task_state,
     mock_poll, task_summary
 }
 
@@ -234,6 +235,7 @@ pub fn run_queue_contains(rq: &RunQueue, task_id: u64) bool {
 //   cancelled_count -- number of tasks that reached Cancelled state
 pub struct BasicExecutor {
     config: ExecutorConfig
+    name: string
     tasks: List<Task>
     run_queue: RunQueue
     next_id: u64
@@ -244,8 +246,26 @@ pub struct BasicExecutor {
 
 // new_basic_executor creates an executor ready to accept tasks.
 pub fn new_basic_executor(config: ExecutorConfig) BasicExecutor {
+    const copied_config = new_executor_config(config.max_tasks, config.name)
+    return BasicExecutor{
+        config: copied_config,
+        name: config.name,
+        tasks: List<Task>.new(),
+        run_queue: new_run_queue(),
+        next_id: FIRST_TASK_ID,
+        is_running: false,
+        completed_count: 0,
+        cancelled_count: 0
+    }
+}
+
+// new_basic_executor_named constructs an executor without passing
+// ExecutorConfig through the external ABI.
+pub fn new_basic_executor_named(max_tasks: u64, name: string) BasicExecutor {
+    const config = new_executor_config(max_tasks, name)
     return BasicExecutor{
         config: config,
+        name: name,
         tasks: List<Task>.new(),
         run_queue: new_run_queue(),
         next_id: FIRST_TASK_ID,
@@ -261,11 +281,11 @@ pub fn new_basic_executor(config: ExecutorConfig) BasicExecutor {
 
 // executor_find_task_index returns the index of the task with the given
 // ID in the executor's task list. Returns -1 if not found.
-fn executor_find_task_index(exec: &BasicExecutor, task_id: u64) i64 {
+fn executor_find_task_index(exec: &BasicExecutor, search_task_id: u64) i64 {
     var i: i64 = 0
     const len = exec.tasks.len()
     for i < len {
-        if exec.tasks[i].id == task_id {
+        if task_id(&exec.tasks[i]) == search_task_id {
             return i
         }
         i = i + 1
@@ -306,6 +326,18 @@ fn executor_task_count_as_u64(exec: &BasicExecutor) u64 {
     return count
 }
 
+// executor_make_task constructs a Task locally to avoid cross-module
+// struct-return ABI issues under velac1.
+fn executor_make_task(id: u64, poll_fn: u64, task_data: u64) Task {
+    return Task{
+        id: id,
+        state: TaskState.Created,
+        poll_fn: poll_fn,
+        task_data: task_data,
+        result: 0
+    }
+}
+
 // ============================================================
 // Task spawning
 // ============================================================
@@ -329,7 +361,7 @@ pub fn executor_spawn(exec: &mut BasicExecutor, poll_fn: u64, task_data: u64) u6
     const id = exec.next_id
     exec.next_id = exec.next_id + 1
 
-    const task = new_task(id, poll_fn, task_data)
+    const task = executor_make_task(id, poll_fn, task_data)
     exec.tasks.push(task)
     run_queue_push(&mut exec.run_queue, id)
 
@@ -393,7 +425,7 @@ pub fn executor_poll_once(exec: &mut BasicExecutor) u64 {
     var task = exec.tasks[idx]
 
     // Skip tasks already in a terminal state
-    if task_state_is_terminal(task.state) {
+    if task_state_is_terminal(task_state(&task)) {
         return task_id
     }
 
@@ -458,10 +490,11 @@ pub fn executor_run_until_complete(exec: &mut BasicExecutor) void {
     const qlen = exec.tasks.len()
     for qi < qlen {
         const t = &exec.tasks[qi]
-        match t.state {
+        match task_state(t) {
             TaskState.Created => {
-                if not run_queue_contains(&exec.run_queue, t.id) {
-                    run_queue_push(&mut exec.run_queue, t.id)
+                const queued_task_id = task_id(t)
+                if not run_queue_contains(&exec.run_queue, queued_task_id) {
+                    run_queue_push(&mut exec.run_queue, queued_task_id)
                 }
             }
             _ => {}
@@ -593,7 +626,7 @@ pub fn executor_get_task_state(exec: &BasicExecutor, task_id: u64) TaskState {
     if idx < 0 {
         return TaskState.Cancelled
     }
-    return exec.tasks[idx].state
+    return task_state(&exec.tasks[idx])
 }
 
 // ============================================================
@@ -647,7 +680,8 @@ pub fn executor_summary(exec: &BasicExecutor) string {
     const total = executor_task_count(exec)
     const pending = executor_pending_count(exec)
     const qlen = run_queue_len(&exec.run_queue)
-    return "BasicExecutor(name={exec.config.name}, tasks={total}, pending={pending}, queue={qlen}, completed={exec.completed_count})"
+    const completed = exec.completed_count
+    return "BasicExecutor(tasks={total}, pending={pending}, queue={qlen}, completed={completed})"
 }
 
 // executor_run_queue_len returns the current run queue depth.

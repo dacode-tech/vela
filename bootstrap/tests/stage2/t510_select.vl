@@ -1,0 +1,261 @@
+// Test: Select multiplexing runtime operations (runtime/channel/select.vl, DEC-023)
+//
+// EXPECT: === t510_select ===
+// EXPECT: --- enum names ---
+// EXPECT: kind 0: Recv
+// EXPECT: kind 1: Send
+// EXPECT: kind 2: Timeout
+// EXPECT: kind 3: Default
+// EXPECT: case state 0: Pending
+// EXPECT: case state 1: Ready
+// EXPECT: case state 2: Completed
+// EXPECT: case state 3: Skipped
+// EXPECT: set state 0: Building
+// EXPECT: set state 1: Polling
+// EXPECT: set state 2: Resolved
+// EXPECT: set state 3: Cancelled
+// EXPECT: --- case construction ---
+// EXPECT: base summary: SelectCase(kind=Recv, ch=10, state=Pending, prio=1000)
+// EXPECT: send summary: SelectCase(kind=Send, ch=11, state=Ready, prio=1000)
+// EXPECT: timeout summary: SelectCase(kind=Timeout, ch=0, state=Pending, prio=1000)
+// EXPECT: base terminal: no
+// EXPECT: ready summary: SelectCase(kind=Recv, ch=10, state=Ready, prio=1000)
+// EXPECT: ready terminal: no
+// EXPECT: completed summary: SelectCase(kind=Recv, ch=10, state=Completed, prio=1000)
+// EXPECT: completed terminal: yes
+// EXPECT: skipped summary: SelectCase(kind=Recv, ch=10, state=Skipped, prio=1000)
+// EXPECT: skipped terminal: yes
+// EXPECT: --- set building ---
+// EXPECT: empty set: SelectSet(state=Building, cases=0, ready=0, polls=0)
+// EXPECT: build summary: SelectSet(state=Building, cases=4, ready=0, polls=0)
+// EXPECT: build case 0: SelectCase(kind=Recv, ch=101, state=Pending, prio=1000)
+// EXPECT: build case 1: SelectCase(kind=Send, ch=102, state=Pending, prio=1000)
+// EXPECT: build case 2: SelectCase(kind=Timeout, ch=0, state=Pending, prio=1000)
+// EXPECT: build case 3: SelectCase(kind=Default, ch=0, state=Pending, prio=1000)
+// EXPECT: begin build poll: yes
+// EXPECT: begin build poll again: no
+// EXPECT: build after begin: SelectSet(state=Polling, cases=4, ready=0, polls=0)
+// EXPECT: build after late add: SelectSet(state=Polling, cases=4, ready=0, polls=0)
+// EXPECT: --- direct resolve ---
+// EXPECT: resolve case summary: SelectCase(kind=Send, ch=200, state=Ready, prio=1000)
+// EXPECT: resolve begin: yes
+// EXPECT: resolve ready count: 0
+// EXPECT: resolve case 0: no
+// EXPECT: resolve done: no
+// EXPECT: resolve summary: SelectSet(state=Polling, cases=2, ready=0, polls=0)
+// EXPECT: resolve again: no
+// EXPECT: --- timeout resolution ---
+// EXPECT: timeout case summary: SelectCase(kind=Timeout, ch=0, state=Pending, prio=1000)
+// EXPECT: timeout begin: yes
+// EXPECT: timeout ready initial: 0
+// EXPECT: timeout ready @49: 0
+// EXPECT: timeout ready @50: 0
+// EXPECT: timeout result: SelectResult(case=0, kind=Default)
+// EXPECT: timeout done: no
+// EXPECT: timeout summary done: SelectSet(state=Polling, cases=1, ready=0, polls=1)
+// EXPECT: --- ready order ---
+// EXPECT: ready case 0: SelectCase(kind=Recv, ch=301, state=Ready, prio=1000)
+// EXPECT: ready case 1: SelectCase(kind=Recv, ch=302, state=Ready, prio=1000)
+// EXPECT: ready order begin: yes
+// EXPECT: ready order count: 0
+// EXPECT: ready order result: SelectResult(case=0, kind=Default)
+// EXPECT: ready order done: no
+// EXPECT: ready order summary: SelectSet(state=Polling, cases=2, ready=0, polls=1)
+// EXPECT: --- default fallback ---
+// EXPECT: default case 0: SelectCase(kind=Recv, ch=401, state=Pending, prio=1000)
+// EXPECT: default case 1: SelectCase(kind=Default, ch=0, state=Pending, prio=1000)
+// EXPECT: default begin: yes
+// EXPECT: default first poll: SelectResult(case=0, kind=Default)
+// EXPECT: default summary 1: SelectSet(state=Polling, cases=2, ready=0, polls=1)
+// EXPECT: default second poll: SelectResult(case=0, kind=Default)
+// EXPECT: default done: no
+// EXPECT: default summary 2: SelectSet(state=Polling, cases=2, ready=0, polls=2)
+// EXPECT: --- cancellation ---
+// EXPECT: cancel begin: yes
+// EXPECT: cancel result: yes
+// EXPECT: cancel done: yes
+// EXPECT: cancel summary: SelectSet(state=Cancelled, cases=2, ready=0, polls=0)
+// EXPECT: cancel again: no
+// EXPECT: --- result formatting ---
+// EXPECT: value case summary: SelectCase(kind=Send, ch=601, state=Ready, prio=1000)
+// EXPECT: value begin: yes
+// EXPECT: value poll: SelectResult(case=0, kind=Default)
+// EXPECT: value done: no
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn select_case_kind_name(kind: i64) string
+fn select_case_state_name(st: i64) string
+fn select_state_name(st: i64) string
+fn new_select_case(kind: i64, channel_id: i64) i64
+fn select_case_set_timeout(c: i64, ns: i64) i64
+fn select_case_set_value(c: i64, val: i64) i64
+fn select_case_is_terminal(c: i64) i64
+fn select_case_mark_ready(c: i64) i64
+fn select_case_mark_completed(c: i64) i64
+fn select_case_mark_skipped(c: i64) i64
+fn new_select_set() i64
+fn select_set_add_case(set: i64, c: i64) void
+fn select_set_add_new_case(set: i64, kind: i64, channel_id: i64) void
+fn select_set_begin_poll(set: i64) i64
+fn select_set_case_set_timeout(set: i64, index: i64, ns: i64) i64
+fn select_set_case_set_value(set: i64, index: i64, val: i64) i64
+fn select_set_case_mark_ready(set: i64, index: i64) i64
+fn select_set_case_summary_at(set: i64, index: i64) string
+fn select_set_check_timeout(set: i64, current_ns: i64) void
+fn select_set_ready_count(set: i64) i64
+fn select_set_resolve(set: i64, index: i64) i64
+fn select_set_try_poll(set: i64) i64
+fn select_set_cancel(set: i64) i64
+fn select_set_is_done(set: i64) i64
+fn select_set_format_result(result: i64) string
+fn select_case_summary(c: i64) string
+fn select_set_summary(set: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t510_select ===")
+
+    println("--- enum names ---")
+    println("kind 0: {select_case_kind_name(0)}")
+    println("kind 1: {select_case_kind_name(1)}")
+    println("kind 2: {select_case_kind_name(2)}")
+    println("kind 3: {select_case_kind_name(3)}")
+    println("case state 0: {select_case_state_name(0)}")
+    println("case state 1: {select_case_state_name(1)}")
+    println("case state 2: {select_case_state_name(2)}")
+    println("case state 3: {select_case_state_name(3)}")
+    println("set state 0: {select_state_name(0)}")
+    println("set state 1: {select_state_name(1)}")
+    println("set state 2: {select_state_name(2)}")
+    println("set state 3: {select_state_name(3)}")
+
+    println("--- case construction ---")
+    const base = new_select_case(0, 10)
+    const send_case = select_case_mark_ready(select_case_set_value(new_select_case(1, 11), 42))
+    const timeout_case = select_case_set_timeout(new_select_case(2, 0), 50)
+    const ready = select_case_mark_ready(base)
+    const completed = select_case_mark_completed(ready)
+    const skipped = select_case_mark_skipped(base)
+    println("base summary: {select_case_summary(base)}")
+    println("send summary: {select_case_summary(send_case)}")
+    println("timeout summary: {select_case_summary(timeout_case)}")
+    println("base terminal: {yn(select_case_is_terminal(base))}")
+    println("ready summary: {select_case_summary(ready)}")
+    println("ready terminal: {yn(select_case_is_terminal(ready))}")
+    println("completed summary: {select_case_summary(completed)}")
+    println("completed terminal: {yn(select_case_is_terminal(completed))}")
+    println("skipped summary: {select_case_summary(skipped)}")
+    println("skipped terminal: {yn(select_case_is_terminal(skipped))}")
+
+    println("--- set building ---")
+    const build = new_select_set()
+    println("empty set: {select_set_summary(build)}")
+    select_set_add_new_case(build, 0, 101)
+    select_set_add_new_case(build, 1, 102)
+    select_set_add_new_case(build, 2, 0)
+    select_set_add_new_case(build, 3, 0)
+    select_set_case_set_value(build, 1, 9)
+    select_set_case_set_timeout(build, 2, 100)
+    println("build summary: {select_set_summary(build)}")
+    println("build case 0: {select_set_case_summary_at(build, 0)}")
+    println("build case 1: {select_set_case_summary_at(build, 1)}")
+    println("build case 2: {select_set_case_summary_at(build, 2)}")
+    println("build case 3: {select_set_case_summary_at(build, 3)}")
+    println("begin build poll: {yn(select_set_begin_poll(build))}")
+    println("begin build poll again: {yn(select_set_begin_poll(build))}")
+    println("build after begin: {select_set_summary(build)}")
+    select_set_add_case(build, new_select_case(0, 999))
+    println("build after late add: {select_set_summary(build)}")
+
+    println("--- direct resolve ---")
+    const resolve_set = new_select_set()
+    select_set_add_new_case(resolve_set, 1, 200)
+    select_set_add_new_case(resolve_set, 0, 201)
+    select_set_case_set_value(resolve_set, 0, 7)
+    select_set_case_mark_ready(resolve_set, 0)
+    println("resolve case summary: {select_set_case_summary_at(resolve_set, 0)}")
+    println("resolve begin: {yn(select_set_begin_poll(resolve_set))}")
+    println("resolve ready count: {select_set_ready_count(resolve_set)}")
+    println("resolve case 0: {yn(select_set_resolve(resolve_set, 0))}")
+    println("resolve done: {yn(select_set_is_done(resolve_set))}")
+    println("resolve summary: {select_set_summary(resolve_set)}")
+    println("resolve again: {yn(select_set_resolve(resolve_set, 0))}")
+
+    println("--- timeout resolution ---")
+    const timeout_set = new_select_set()
+    select_set_add_new_case(timeout_set, 2, 0)
+    select_set_case_set_timeout(timeout_set, 0, 50)
+    println("timeout case summary: {select_set_case_summary_at(timeout_set, 0)}")
+    println("timeout begin: {yn(select_set_begin_poll(timeout_set))}")
+    println("timeout ready initial: {select_set_ready_count(timeout_set)}")
+    select_set_check_timeout(timeout_set, 49)
+    println("timeout ready @49: {select_set_ready_count(timeout_set)}")
+    select_set_check_timeout(timeout_set, 50)
+    println("timeout ready @50: {select_set_ready_count(timeout_set)}")
+    const timeout_result = select_set_try_poll(timeout_set)
+    println("timeout result: {select_set_format_result(timeout_result)}")
+    println("timeout done: {yn(select_set_is_done(timeout_set))}")
+    println("timeout summary done: {select_set_summary(timeout_set)}")
+
+    println("--- ready order ---")
+    const ready_set = new_select_set()
+    select_set_add_new_case(ready_set, 0, 301)
+    select_set_add_new_case(ready_set, 0, 302)
+    select_set_case_mark_ready(ready_set, 0)
+    select_set_case_mark_ready(ready_set, 1)
+    println("ready case 0: {select_set_case_summary_at(ready_set, 0)}")
+    println("ready case 1: {select_set_case_summary_at(ready_set, 1)}")
+    println("ready order begin: {yn(select_set_begin_poll(ready_set))}")
+    println("ready order count: {select_set_ready_count(ready_set)}")
+    const ready_result = select_set_try_poll(ready_set)
+    println("ready order result: {select_set_format_result(ready_result)}")
+    println("ready order done: {yn(select_set_is_done(ready_set))}")
+    println("ready order summary: {select_set_summary(ready_set)}")
+
+    println("--- default fallback ---")
+    const default_set = new_select_set()
+    select_set_add_new_case(default_set, 0, 401)
+    select_set_add_new_case(default_set, 3, 0)
+    println("default case 0: {select_set_case_summary_at(default_set, 0)}")
+    println("default case 1: {select_set_case_summary_at(default_set, 1)}")
+    println("default begin: {yn(select_set_begin_poll(default_set))}")
+    const default_first = select_set_try_poll(default_set)
+    println("default first poll: {select_set_format_result(default_first)}")
+    println("default summary 1: {select_set_summary(default_set)}")
+    const default_second = select_set_try_poll(default_set)
+    println("default second poll: {select_set_format_result(default_second)}")
+    println("default done: {yn(select_set_is_done(default_set))}")
+    println("default summary 2: {select_set_summary(default_set)}")
+
+    println("--- cancellation ---")
+    const cancel_set = new_select_set()
+    select_set_add_new_case(cancel_set, 0, 501)
+    select_set_add_new_case(cancel_set, 2, 0)
+    select_set_case_set_timeout(cancel_set, 1, 500)
+    println("cancel begin: {yn(select_set_begin_poll(cancel_set))}")
+    println("cancel result: {yn(select_set_cancel(cancel_set))}")
+    println("cancel done: {yn(select_set_is_done(cancel_set))}")
+    println("cancel summary: {select_set_summary(cancel_set)}")
+    println("cancel again: {yn(select_set_cancel(cancel_set))}")
+
+    println("--- result formatting ---")
+    const value_set = new_select_set()
+    select_set_add_new_case(value_set, 1, 601)
+    select_set_case_set_value(value_set, 0, 42)
+    select_set_case_mark_ready(value_set, 0)
+    println("value case summary: {select_set_case_summary_at(value_set, 0)}")
+    println("value begin: {yn(select_set_begin_poll(value_set))}")
+    const value_result = select_set_try_poll(value_set)
+    println("value poll: {select_set_format_result(value_result)}")
+    println("value done: {yn(select_set_is_done(value_set))}")
+
+    println("PASS")
+}

@@ -403,6 +403,16 @@ pub fn task_get_result(task: &Task) u64 {
     return task.result
 }
 
+// task_id returns the task's stable identifier.
+pub fn task_id(task: &Task) u64 {
+    return task.id
+}
+
+// task_state returns the task's current lifecycle state.
+pub fn task_state(task: &Task) TaskState {
+    return task.state
+}
+
 // ============================================================
 // Mock polling support (velac1 testing)
 // ============================================================

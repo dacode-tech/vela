@@ -233,6 +233,57 @@ pub fn select_set_add_case(set: &mut SelectSet, c: SelectCase) void {
     }
 }
 
+// select_set_add_new_case constructs a case inside the runtime before adding it.
+// This avoids stage1 ABI issues when tests pass SelectCase values across FFI.
+pub fn select_set_add_new_case(set: &mut SelectSet, kind: SelectCaseKind, channel_id: u64) void {
+    select_set_add_case(set, new_select_case(kind, channel_id))
+}
+
+fn select_set_has_index(set: &SelectSet, index: i64) bool {
+    if index < 0 {
+        return false
+    }
+    const len = set.cases.len()
+    if index >= len {
+        return false
+    }
+    return true
+}
+
+pub fn select_set_case_set_timeout(set: &mut SelectSet, index: i64, ns: u64) bool {
+    if not select_set_has_index(set, index) {
+        return false
+    }
+    const updated = select_case_set_timeout(set.cases[index], ns)
+    rebuild_case_at(set, index, updated)
+    return true
+}
+
+pub fn select_set_case_set_value(set: &mut SelectSet, index: i64, val: u64) bool {
+    if not select_set_has_index(set, index) {
+        return false
+    }
+    const updated = select_case_set_value(set.cases[index], val)
+    rebuild_case_at(set, index, updated)
+    return true
+}
+
+pub fn select_set_case_mark_ready(set: &mut SelectSet, index: i64) bool {
+    if not select_set_has_index(set, index) {
+        return false
+    }
+    const updated = select_case_mark_ready(set.cases[index])
+    rebuild_case_at(set, index, updated)
+    return true
+}
+
+pub fn select_set_case_summary_at(set: &SelectSet, index: i64) string {
+    if not select_set_has_index(set, index) {
+        return "SelectCase(invalid)"
+    }
+    return select_case_summary(&set.cases[index])
+}
+
 // -- SelectSet polling lifecycle --
 
 pub fn select_set_begin_poll(set: &mut SelectSet) bool {

@@ -1,0 +1,248 @@
+// Test: Basic executor runtime (runtime/async/executor.vl, DEC-024)
+//
+// EXPECT: === t508_executor ===
+// EXPECT: --- run queue ---
+// EXPECT: rq empty init: yes
+// EXPECT: rq len init: 0
+// EXPECT: rq has 2 init: no
+// EXPECT: rq len push: 3
+// EXPECT: rq has 2 push: yes
+// EXPECT: rq pop 1: 1
+// EXPECT: rq pop 2: 2
+// EXPECT: rq len mid: 1
+// EXPECT: rq pop 3: 3
+// EXPECT: rq empty end: yes
+// EXPECT: rq pop empty: 0
+// EXPECT: rq len refill: 2
+// EXPECT: rq clear empty: yes
+// EXPECT: --- config ---
+// EXPECT: config summary: ExecutorConfig(name=test, max_tasks=10)
+// EXPECT: --- spawn ---
+// EXPECT: spawn id 1: 1
+// EXPECT: spawn id 2: 2
+// EXPECT: spawn id 3: 3
+// EXPECT: spawn count: 3
+// EXPECT: spawn queue: 3
+// EXPECT: spawn has 1: yes
+// EXPECT: spawn has 3: yes
+// EXPECT: spawn has 9: no
+// EXPECT: --- poll once ---
+// EXPECT: poll once id: 1
+// EXPECT: poll once state: Completed
+// EXPECT: poll once result: 100
+// EXPECT: poll once completed: 1
+// EXPECT: poll once pending: 0
+// EXPECT: poll once idle: yes
+// EXPECT: --- run until complete ---
+// EXPECT: run task count: 3
+// EXPECT: run pending before: 3
+// EXPECT: run queue before: 3
+// EXPECT: run all complete: yes
+// EXPECT: run idle: yes
+// EXPECT: run pending after: 0
+// EXPECT: run completed: 3
+// EXPECT: run queue after: 0
+// EXPECT: run state 1: Completed
+// EXPECT: run state 2: Completed
+// EXPECT: run state 3: Completed
+// EXPECT: run result 1: 0
+// EXPECT: run result 2: 0
+// EXPECT: run result 3: 0
+// EXPECT: --- cancel single ---
+// EXPECT: cancel single ok: yes
+// EXPECT: cancel single state: Cancelled
+// EXPECT: cancel single cancelled: 1
+// EXPECT: cancel single pending: 0
+// EXPECT: cancel single queue before drain: 1
+// EXPECT: cancel single idle before drain: no
+// EXPECT: cancel single poll: 1
+// EXPECT: cancel single queue after drain: 0
+// EXPECT: cancel single idle after drain: yes
+// EXPECT: --- cancel all ---
+// EXPECT: cancel all cancelled: 3
+// EXPECT: cancel all pending: 0
+// EXPECT: cancel all queue: 0
+// EXPECT: cancel all complete: yes
+// EXPECT: cancel all idle: yes
+// EXPECT: cancel all state 1: Cancelled
+// EXPECT: cancel all state 2: Cancelled
+// EXPECT: cancel all state 3: Cancelled
+// EXPECT: --- summary ---
+// EXPECT: summary init: BasicExecutor(tasks=0, pending=0, queue=0, completed=0)
+// EXPECT: summary spawned: BasicExecutor(tasks=2, pending=2, queue=2, completed=0)
+// EXPECT: summary done: BasicExecutor(tasks=2, pending=0, queue=0, completed=2)
+// EXPECT: --- capacity ---
+// EXPECT: cap id 1: 1
+// EXPECT: cap id 2: 2
+// EXPECT: cap id 3: 0
+// EXPECT: cap count: 2
+// EXPECT: cap queue: 2
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// From task.vl
+fn task_state_name(state: i64) string
+
+// From executor.vl
+fn new_executor_config(max_tasks: i64, name: string) i64
+fn default_executor_config() i64
+fn executor_config_summary(config: i64) string
+fn new_run_queue() i64
+fn run_queue_push(rq: i64, task_id: i64) void
+fn run_queue_pop(rq: i64) i64
+fn run_queue_is_empty(rq: i64) i64
+fn run_queue_len(rq: i64) i64
+fn run_queue_clear(rq: i64) void
+fn run_queue_contains(rq: i64, task_id: i64) i64
+fn new_basic_executor(config: i64) i64
+fn new_basic_executor_named(max_tasks: i64, name: string) i64
+fn executor_spawn(exec: i64, poll_fn: i64, task_data: i64) i64
+fn executor_wake(exec: i64, task_id: i64) void
+fn executor_poll_once(exec: i64) i64
+fn executor_run_until_complete(exec: i64) void
+fn executor_task_count(exec: i64) i64
+fn executor_completed_count(exec: i64) i64
+fn executor_cancelled_count(exec: i64) i64
+fn executor_pending_count(exec: i64) i64
+fn executor_is_idle(exec: i64) i64
+fn executor_all_complete(exec: i64) i64
+fn executor_has_task(exec: i64, task_id: i64) i64
+fn executor_get_task_result(exec: i64, task_id: i64) i64
+fn executor_get_task_state(exec: i64, task_id: i64) i64
+fn executor_cancel_task(exec: i64, task_id: i64) i64
+fn executor_cancel_all(exec: i64) void
+fn executor_summary(exec: i64) string
+fn executor_run_queue_len(exec: i64) i64
+
+// Mock poll IDs from task.vl
+// MOCK_POLL_READY=1, MOCK_POLL_PENDING=2, MOCK_POLL_COUNTDOWN=3
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t508_executor ===")
+
+    println("--- run queue ---")
+    const rq = new_run_queue()
+    println("rq empty init: {yn(run_queue_is_empty(rq))}")
+    println("rq len init: {run_queue_len(rq)}")
+    println("rq has 2 init: {yn(run_queue_contains(rq, 2))}")
+    run_queue_push(rq, 1)
+    run_queue_push(rq, 2)
+    run_queue_push(rq, 3)
+    println("rq len push: {run_queue_len(rq)}")
+    println("rq has 2 push: {yn(run_queue_contains(rq, 2))}")
+    println("rq pop 1: {run_queue_pop(rq)}")
+    println("rq pop 2: {run_queue_pop(rq)}")
+    println("rq len mid: {run_queue_len(rq)}")
+    println("rq pop 3: {run_queue_pop(rq)}")
+    println("rq empty end: {yn(run_queue_is_empty(rq))}")
+    println("rq pop empty: {run_queue_pop(rq)}")
+    run_queue_push(rq, 7)
+    run_queue_push(rq, 8)
+    println("rq len refill: {run_queue_len(rq)}")
+    run_queue_clear(rq)
+    println("rq clear empty: {yn(run_queue_is_empty(rq))}")
+
+    println("--- config ---")
+    const config = new_executor_config(10, "test")
+    println("config summary: {executor_config_summary(config)}")
+
+    println("--- spawn ---")
+    const spawn_exec = new_basic_executor(new_executor_config(10, "spawn"))
+    const spawn_1 = executor_spawn(spawn_exec, 1, 100)
+    const spawn_2 = executor_spawn(spawn_exec, 3, 1)
+    const spawn_3 = executor_spawn(spawn_exec, 3, 2)
+    println("spawn id 1: {spawn_1}")
+    println("spawn id 2: {spawn_2}")
+    println("spawn id 3: {spawn_3}")
+    println("spawn count: {executor_task_count(spawn_exec)}")
+    println("spawn queue: {executor_run_queue_len(spawn_exec)}")
+    println("spawn has 1: {yn(executor_has_task(spawn_exec, spawn_1))}")
+    println("spawn has 3: {yn(executor_has_task(spawn_exec, spawn_3))}")
+    println("spawn has 9: {yn(executor_has_task(spawn_exec, 9))}")
+
+    println("--- poll once ---")
+    const poll_exec = new_basic_executor(new_executor_config(10, "poll"))
+    const poll_id = executor_spawn(poll_exec, 1, 100)
+    println("poll once id: {executor_poll_once(poll_exec)}")
+    println("poll once state: {task_state_name(executor_get_task_state(poll_exec, poll_id))}")
+    println("poll once result: {executor_get_task_result(poll_exec, poll_id)}")
+    println("poll once completed: {executor_completed_count(poll_exec)}")
+    println("poll once pending: {executor_pending_count(poll_exec)}")
+    println("poll once idle: {yn(executor_is_idle(poll_exec))}")
+
+    println("--- run until complete ---")
+    const run_exec = new_basic_executor(new_executor_config(10, "run"))
+    const run_1 = executor_spawn(run_exec, 3, 0)
+    const run_2 = executor_spawn(run_exec, 3, 1)
+    const run_3 = executor_spawn(run_exec, 3, 2)
+    println("run task count: {executor_task_count(run_exec)}")
+    println("run pending before: {executor_pending_count(run_exec)}")
+    println("run queue before: {executor_run_queue_len(run_exec)}")
+    executor_run_until_complete(run_exec)
+    println("run all complete: {yn(executor_all_complete(run_exec))}")
+    println("run idle: {yn(executor_is_idle(run_exec))}")
+    println("run pending after: {executor_pending_count(run_exec)}")
+    println("run completed: {executor_completed_count(run_exec)}")
+    println("run queue after: {executor_run_queue_len(run_exec)}")
+    println("run state 1: {task_state_name(executor_get_task_state(run_exec, run_1))}")
+    println("run state 2: {task_state_name(executor_get_task_state(run_exec, run_2))}")
+    println("run state 3: {task_state_name(executor_get_task_state(run_exec, run_3))}")
+    println("run result 1: {executor_get_task_result(run_exec, run_1)}")
+    println("run result 2: {executor_get_task_result(run_exec, run_2)}")
+    println("run result 3: {executor_get_task_result(run_exec, run_3)}")
+
+    println("--- cancel single ---")
+    const cancel_exec = new_basic_executor(new_executor_config(10, "cancel-one"))
+    const cancel_id = executor_spawn(cancel_exec, 3, 1)
+    println("cancel single ok: {yn(executor_cancel_task(cancel_exec, cancel_id))}")
+    println("cancel single state: {task_state_name(executor_get_task_state(cancel_exec, cancel_id))}")
+    println("cancel single cancelled: {executor_cancelled_count(cancel_exec)}")
+    println("cancel single pending: {executor_pending_count(cancel_exec)}")
+    println("cancel single queue before drain: {executor_run_queue_len(cancel_exec)}")
+    println("cancel single idle before drain: {yn(executor_is_idle(cancel_exec))}")
+    println("cancel single poll: {executor_poll_once(cancel_exec)}")
+    println("cancel single queue after drain: {executor_run_queue_len(cancel_exec)}")
+    println("cancel single idle after drain: {yn(executor_is_idle(cancel_exec))}")
+
+    println("--- cancel all ---")
+    const cancel_all_exec = new_basic_executor(new_executor_config(10, "cancel-all"))
+    const cancel_all_1 = executor_spawn(cancel_all_exec, 1, 100)
+    const cancel_all_2 = executor_spawn(cancel_all_exec, 3, 1)
+    const cancel_all_3 = executor_spawn(cancel_all_exec, 3, 2)
+    executor_cancel_all(cancel_all_exec)
+    println("cancel all cancelled: {executor_cancelled_count(cancel_all_exec)}")
+    println("cancel all pending: {executor_pending_count(cancel_all_exec)}")
+    println("cancel all queue: {executor_run_queue_len(cancel_all_exec)}")
+    println("cancel all complete: {yn(executor_all_complete(cancel_all_exec))}")
+    println("cancel all idle: {yn(executor_is_idle(cancel_all_exec))}")
+    println("cancel all state 1: {task_state_name(executor_get_task_state(cancel_all_exec, cancel_all_1))}")
+    println("cancel all state 2: {task_state_name(executor_get_task_state(cancel_all_exec, cancel_all_2))}")
+    println("cancel all state 3: {task_state_name(executor_get_task_state(cancel_all_exec, cancel_all_3))}")
+
+    println("--- summary ---")
+    const summary_exec = new_basic_executor_named(10, "diag")
+    println("summary init: {executor_summary(summary_exec)}")
+    executor_spawn(summary_exec, 1, 10)
+    executor_spawn(summary_exec, 1, 20)
+    println("summary spawned: {executor_summary(summary_exec)}")
+    executor_run_until_complete(summary_exec)
+    println("summary done: {executor_summary(summary_exec)}")
+
+    println("--- capacity ---")
+    const cap_exec = new_basic_executor(new_executor_config(2, "cap"))
+    println("cap id 1: {executor_spawn(cap_exec, 1, 1)}")
+    println("cap id 2: {executor_spawn(cap_exec, 1, 1)}")
+    println("cap id 3: {executor_spawn(cap_exec, 1, 1)}")
+    println("cap count: {executor_task_count(cap_exec)}")
+    println("cap queue: {executor_run_queue_len(cap_exec)}")
+
+    println("PASS")
+}

@@ -187,6 +187,9 @@ _STAGE2_TESTS = [
     "t505_await_state",
     "t506_bare_async",
     "t507_executor_variants",
+    "t508_executor",
+    "t509_taskgroup",
+    "t510_select",
 ]
 
 [vela_test(
