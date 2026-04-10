@@ -190,6 +190,11 @@ _STAGE2_TESTS = [
     "t508_executor",
     "t509_taskgroup",
     "t510_select",
+    "t511_trust",
+    "t512_seccomp",
+    "t513_process_ffi",
+    "t514_ipc_types",
+    "t515_ipc_transport",
 ]
 
 [vela_test(

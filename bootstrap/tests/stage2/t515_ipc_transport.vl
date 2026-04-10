@@ -1,0 +1,404 @@
+// Test: Comprehensive IPC transport coverage (runtime/ipc/ipc_transport.vl)
+//
+// EXPECT: === t515_ipc_transport ===
+// EXPECT: --- transport errors ---
+// EXPECT: error 0: none
+// EXPECT: error 1: invalid_state
+// EXPECT: error 2: already_open
+// EXPECT: error 3: already_closed
+// EXPECT: error 4: not_connected
+// EXPECT: error 5: invalid_config
+// EXPECT: error 6: name_too_long
+// EXPECT: error 7: buffer_too_small
+// EXPECT: error 8: queue_full
+// EXPECT: error 9: signal_blocked
+// EXPECT: error 10: platform_unsupported
+// EXPECT: --- pipe names ---
+// EXPECT: pipe mode 0: read_only
+// EXPECT: pipe mode 1: write_only
+// EXPECT: pipe mode 2: read_write
+// EXPECT: pipe state 0: created
+// EXPECT: pipe state 1: open
+// EXPECT: pipe state 2: closed
+// EXPECT: pipe state 3: broken
+// EXPECT: --- pipe lifecycle ---
+// EXPECT: pipe initial: created
+// EXPECT: pipe open: none
+// EXPECT: pipe after open: open
+// EXPECT: pipe close: none
+// EXPECT: pipe after close: closed
+// EXPECT: --- pipe error states ---
+// EXPECT: pipe double open first: none
+// EXPECT: pipe double open second: already_open
+// EXPECT: pipe open after close: invalid_state
+// EXPECT: pipe close created: invalid_state
+// EXPECT: --- pipe broken close ---
+// EXPECT: pipe broken close: none
+// EXPECT: pipe broken after close: closed
+// EXPECT: --- pipe validate ---
+// EXPECT: pipe validate valid: none
+// EXPECT: pipe validate empty: invalid_config
+// EXPECT: pipe validate long: name_too_long
+// EXPECT: pipe validate zero buffer: buffer_too_small
+// EXPECT: --- socket names ---
+// EXPECT: socket kind 0: stream
+// EXPECT: socket kind 1: datagram
+// EXPECT: socket state 0: unbound
+// EXPECT: socket state 1: bound
+// EXPECT: socket state 2: listening
+// EXPECT: socket state 3: connected
+// EXPECT: socket state 4: closed
+// EXPECT: --- socket stream lifecycle ---
+// EXPECT: socket stream initial: unbound
+// EXPECT: socket bind: none
+// EXPECT: socket after bind: bound
+// EXPECT: socket listen: none
+// EXPECT: socket after listen: listening
+// EXPECT: socket accept: none
+// EXPECT: socket after accept: connected
+// EXPECT: socket close: none
+// EXPECT: socket after close: closed
+// EXPECT: --- socket direct connect ---
+// EXPECT: socket direct connect: none
+// EXPECT: socket direct state: connected
+// EXPECT: --- socket connect from bound ---
+// EXPECT: socket bound bind: none
+// EXPECT: socket bound connect: none
+// EXPECT: socket bound state: connected
+// EXPECT: --- socket datagram reject listen ---
+// EXPECT: socket datagram bind: none
+// EXPECT: socket datagram listen: invalid_state
+// EXPECT: socket datagram state: bound
+// EXPECT: --- socket close and accept errors ---
+// EXPECT: socket double close first: none
+// EXPECT: socket double close second: already_closed
+// EXPECT: socket accept bound: invalid_state
+// EXPECT: socket connect connected: already_open
+// EXPECT: socket connect listening: invalid_state
+// EXPECT: --- message priorities ---
+// EXPECT: priority 0: low
+// EXPECT: priority 1: normal
+// EXPECT: priority 2: high
+// EXPECT: priority 3: critical
+// EXPECT: --- message queue lifecycle ---
+// EXPECT: mq initial open: no
+// EXPECT: mq open: none
+// EXPECT: mq after open: yes
+// EXPECT: mq close: none
+// EXPECT: mq after close: no
+// EXPECT: mq was closed: yes
+// EXPECT: mq reopen: already_closed
+// EXPECT: --- message queue validate ---
+// EXPECT: mq validate valid: none
+// EXPECT: mq validate empty: invalid_config
+// EXPECT: mq validate zero messages: invalid_config
+// EXPECT: mq validate zero size: buffer_too_small
+// EXPECT: --- signal names ---
+// EXPECT: signal kind 0: interrupt
+// EXPECT: signal kind 1: terminate
+// EXPECT: signal kind 2: user_defined_1
+// EXPECT: signal kind 3: user_defined_2
+// EXPECT: signal kind 4: child
+// EXPECT: signal kind 5: alarm
+// EXPECT: signal kind 6: hangup
+// EXPECT: signal kind 7: pipe
+// EXPECT: --- signal dispositions ---
+// EXPECT: signal disposition 0: default
+// EXPECT: signal disposition 1: ignore
+// EXPECT: signal disposition 2: handle
+// EXPECT: signal disposition 3: block
+// EXPECT: --- signal lifecycle ---
+// EXPECT: signal initial registered: no
+// EXPECT: signal register: none
+// EXPECT: signal after register: yes
+// EXPECT: signal unregister: none
+// EXPECT: signal after unregister: no
+// EXPECT: --- signal errors ---
+// EXPECT: signal block register: signal_blocked
+// EXPECT: signal block registered: no
+// EXPECT: signal double register first: none
+// EXPECT: signal double register second: already_open
+// EXPECT: signal unregister idle: invalid_state
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn ipc_transport_error_name(e: i64) string
+fn pipe_mode_name(m: i64) string
+fn pipe_state_name(s: i64) string
+fn pipe_config_default(name: string) i64
+fn pipe_config_with_buffer_size(config: i64, buffer_size: i64) i64
+fn pipe_handle_new(config: i64, id: i64) i64
+fn pipe_handle_state(handle: i64) i64
+fn pipe_handle_force_state(handle: i64, state: i64) void
+fn pipe_open(handle: i64) i64
+fn pipe_close(handle: i64) i64
+fn pipe_validate(config: i64) i64
+
+fn socket_kind_name(k: i64) string
+fn socket_state_name(s: i64) string
+fn unix_socket_config_default(path: string) i64
+fn unix_socket_config_with_kind(config: i64, kind: i64) i64
+fn unix_socket_new(config: i64, id: i64) i64
+fn unix_socket_state(handle: i64) i64
+fn unix_socket_bind(handle: i64) i64
+fn unix_socket_listen(handle: i64) i64
+fn unix_socket_accept(handle: i64) i64
+fn unix_socket_connect(handle: i64) i64
+fn unix_socket_close(handle: i64) i64
+
+fn message_priority_name(p: i64) string
+fn message_queue_config_default(name: string) i64
+fn message_queue_config_with_max_messages(config: i64, max_messages: i64) i64
+fn message_queue_config_with_max_message_size(config: i64, max_message_size: i64) i64
+fn message_queue_new(config: i64, id: i64) i64
+fn message_queue_is_open(handle: i64) i64
+fn message_queue_was_closed(handle: i64) i64
+fn message_queue_open(handle: i64) i64
+fn message_queue_close(handle: i64) i64
+fn message_queue_validate(config: i64) i64
+
+fn signal_kind_name(kind: i64) string
+fn signal_disposition_name(d: i64) string
+fn signal_handler_new(signal: i64, disposition: i64, name: string) i64
+fn signal_handler_registered(handler: i64) i64
+fn signal_register(handler: i64) i64
+fn signal_unregister(handler: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t515_ipc_transport ===")
+
+    println("--- transport errors ---")
+    println("error 0: {ipc_transport_error_name(0)}")
+    println("error 1: {ipc_transport_error_name(1)}")
+    println("error 2: {ipc_transport_error_name(2)}")
+    println("error 3: {ipc_transport_error_name(3)}")
+    println("error 4: {ipc_transport_error_name(4)}")
+    println("error 5: {ipc_transport_error_name(5)}")
+    println("error 6: {ipc_transport_error_name(6)}")
+    println("error 7: {ipc_transport_error_name(7)}")
+    println("error 8: {ipc_transport_error_name(8)}")
+    println("error 9: {ipc_transport_error_name(9)}")
+    println("error 10: {ipc_transport_error_name(10)}")
+
+    println("--- pipe names ---")
+    println("pipe mode 0: {pipe_mode_name(0)}")
+    println("pipe mode 1: {pipe_mode_name(1)}")
+    println("pipe mode 2: {pipe_mode_name(2)}")
+    println("pipe state 0: {pipe_state_name(0)}")
+    println("pipe state 1: {pipe_state_name(1)}")
+    println("pipe state 2: {pipe_state_name(2)}")
+    println("pipe state 3: {pipe_state_name(3)}")
+
+    println("--- pipe lifecycle ---")
+    var pipe = pipe_handle_new(pipe_config_default("transport.pipe"), 11)
+    const pipe_initial = pipe_state_name(pipe_handle_state(pipe))
+    println("pipe initial: {pipe_initial}")
+    const pipe_open_result = ipc_transport_error_name(pipe_open(&mut pipe))
+    println("pipe open: {pipe_open_result}")
+    const pipe_after_open = pipe_state_name(pipe_handle_state(pipe))
+    println("pipe after open: {pipe_after_open}")
+    const pipe_close_result = ipc_transport_error_name(pipe_close(&mut pipe))
+    println("pipe close: {pipe_close_result}")
+    const pipe_after_close = pipe_state_name(pipe_handle_state(pipe))
+    println("pipe after close: {pipe_after_close}")
+
+    println("--- pipe error states ---")
+    var pipe_twice = pipe_handle_new(pipe_config_default("twice.pipe"), 12)
+    const pipe_double_open_first = ipc_transport_error_name(pipe_open(&mut pipe_twice))
+    println("pipe double open first: {pipe_double_open_first}")
+    const pipe_double_open_second = ipc_transport_error_name(pipe_open(&mut pipe_twice))
+    println("pipe double open second: {pipe_double_open_second}")
+    pipe_close(&mut pipe_twice)
+    const pipe_open_after_close = ipc_transport_error_name(pipe_open(&mut pipe_twice))
+    println("pipe open after close: {pipe_open_after_close}")
+    var pipe_created = pipe_handle_new(pipe_config_default("created.pipe"), 13)
+    const pipe_close_created = ipc_transport_error_name(pipe_close(&mut pipe_created))
+    println("pipe close created: {pipe_close_created}")
+
+    println("--- pipe broken close ---")
+    var pipe_broken = pipe_handle_new(pipe_config_default("broken.pipe"), 14)
+    pipe_handle_force_state(&mut pipe_broken, 3)
+    const pipe_broken_close = ipc_transport_error_name(pipe_close(&mut pipe_broken))
+    println("pipe broken close: {pipe_broken_close}")
+    const pipe_broken_after = pipe_state_name(pipe_handle_state(pipe_broken))
+    println("pipe broken after close: {pipe_broken_after}")
+
+    println("--- pipe validate ---")
+    const valid_pipe_cfg = pipe_config_default("vp")
+    const pipe_valid = ipc_transport_error_name(pipe_validate(valid_pipe_cfg))
+    println("pipe validate valid: {pipe_valid}")
+    const empty_pipe_cfg = pipe_config_default("")
+    const pipe_empty = ipc_transport_error_name(pipe_validate(empty_pipe_cfg))
+    println("pipe validate empty: {pipe_empty}")
+    const long_name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" +
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" +
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" +
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    const long_pipe_cfg = pipe_config_default(long_name)
+    const pipe_long = ipc_transport_error_name(pipe_validate(long_pipe_cfg))
+    println("pipe validate long: {pipe_long}")
+    const zero_buffer_cfg = pipe_config_with_buffer_size(pipe_config_default("zero.pipe"), 0)
+    const pipe_zero_buffer = ipc_transport_error_name(pipe_validate(zero_buffer_cfg))
+    println("pipe validate zero buffer: {pipe_zero_buffer}")
+
+    println("--- socket names ---")
+    println("socket kind 0: {socket_kind_name(0)}")
+    println("socket kind 1: {socket_kind_name(1)}")
+    println("socket state 0: {socket_state_name(0)}")
+    println("socket state 1: {socket_state_name(1)}")
+    println("socket state 2: {socket_state_name(2)}")
+    println("socket state 3: {socket_state_name(3)}")
+    println("socket state 4: {socket_state_name(4)}")
+
+    println("--- socket stream lifecycle ---")
+    var stream_socket = unix_socket_new(unix_socket_config_default("stream.sock"), 21)
+    const stream_initial = socket_state_name(unix_socket_state(stream_socket))
+    println("socket stream initial: {stream_initial}")
+    const stream_bind = ipc_transport_error_name(unix_socket_bind(&mut stream_socket))
+    println("socket bind: {stream_bind}")
+    const stream_after_bind = socket_state_name(unix_socket_state(stream_socket))
+    println("socket after bind: {stream_after_bind}")
+    const stream_listen = ipc_transport_error_name(unix_socket_listen(&mut stream_socket))
+    println("socket listen: {stream_listen}")
+    const stream_after_listen = socket_state_name(unix_socket_state(stream_socket))
+    println("socket after listen: {stream_after_listen}")
+    const stream_accept = ipc_transport_error_name(unix_socket_accept(&mut stream_socket))
+    println("socket accept: {stream_accept}")
+    const stream_after_accept = socket_state_name(unix_socket_state(stream_socket))
+    println("socket after accept: {stream_after_accept}")
+    const stream_close = ipc_transport_error_name(unix_socket_close(&mut stream_socket))
+    println("socket close: {stream_close}")
+    const stream_after_close = socket_state_name(unix_socket_state(stream_socket))
+    println("socket after close: {stream_after_close}")
+
+    println("--- socket direct connect ---")
+    var direct_socket = unix_socket_new(unix_socket_config_default("direct.sock"), 22)
+    const direct_connect = ipc_transport_error_name(unix_socket_connect(&mut direct_socket))
+    println("socket direct connect: {direct_connect}")
+    const direct_state = socket_state_name(unix_socket_state(direct_socket))
+    println("socket direct state: {direct_state}")
+
+    println("--- socket connect from bound ---")
+    var bound_socket = unix_socket_new(unix_socket_config_default("bound.sock"), 23)
+    const bound_bind = ipc_transport_error_name(unix_socket_bind(&mut bound_socket))
+    println("socket bound bind: {bound_bind}")
+    const bound_connect = ipc_transport_error_name(unix_socket_connect(&mut bound_socket))
+    println("socket bound connect: {bound_connect}")
+    const bound_state = socket_state_name(unix_socket_state(bound_socket))
+    println("socket bound state: {bound_state}")
+
+    println("--- socket datagram reject listen ---")
+    const datagram_cfg = unix_socket_config_with_kind(unix_socket_config_default("dgram.sock"), 1)
+    var datagram_socket = unix_socket_new(datagram_cfg, 24)
+    const datagram_bind = ipc_transport_error_name(unix_socket_bind(&mut datagram_socket))
+    println("socket datagram bind: {datagram_bind}")
+    const datagram_listen = ipc_transport_error_name(unix_socket_listen(&mut datagram_socket))
+    println("socket datagram listen: {datagram_listen}")
+    const datagram_state = socket_state_name(unix_socket_state(datagram_socket))
+    println("socket datagram state: {datagram_state}")
+
+    println("--- socket close and accept errors ---")
+    var close_socket = unix_socket_new(unix_socket_config_default("close.sock"), 25)
+    unix_socket_connect(&mut close_socket)
+    const close_first = ipc_transport_error_name(unix_socket_close(&mut close_socket))
+    println("socket double close first: {close_first}")
+    const close_second = ipc_transport_error_name(unix_socket_close(&mut close_socket))
+    println("socket double close second: {close_second}")
+    var accept_socket = unix_socket_new(unix_socket_config_default("accept.sock"), 26)
+    unix_socket_bind(&mut accept_socket)
+    const accept_bound = ipc_transport_error_name(unix_socket_accept(&mut accept_socket))
+    println("socket accept bound: {accept_bound}")
+    var connected_socket = unix_socket_new(unix_socket_config_default("connected.sock"), 27)
+    unix_socket_connect(&mut connected_socket)
+    const connect_connected = ipc_transport_error_name(unix_socket_connect(&mut connected_socket))
+    println("socket connect connected: {connect_connected}")
+    var listening_socket = unix_socket_new(unix_socket_config_default("listening.sock"), 28)
+    unix_socket_bind(&mut listening_socket)
+    unix_socket_listen(&mut listening_socket)
+    const connect_listening = ipc_transport_error_name(unix_socket_connect(&mut listening_socket))
+    println("socket connect listening: {connect_listening}")
+
+    println("--- message priorities ---")
+    println("priority 0: {message_priority_name(0)}")
+    println("priority 1: {message_priority_name(1)}")
+    println("priority 2: {message_priority_name(2)}")
+    println("priority 3: {message_priority_name(3)}")
+
+    println("--- message queue lifecycle ---")
+    var mq = message_queue_new(message_queue_config_default("transport.mq"), 31)
+    println("mq initial open: {yn(message_queue_is_open(mq))}")
+    const mq_open = ipc_transport_error_name(message_queue_open(&mut mq))
+    println("mq open: {mq_open}")
+    println("mq after open: {yn(message_queue_is_open(mq))}")
+    const mq_close = ipc_transport_error_name(message_queue_close(&mut mq))
+    println("mq close: {mq_close}")
+    println("mq after close: {yn(message_queue_is_open(mq))}")
+    println("mq was closed: {yn(message_queue_was_closed(mq))}")
+    const mq_reopen = ipc_transport_error_name(message_queue_open(&mut mq))
+    println("mq reopen: {mq_reopen}")
+
+    println("--- message queue validate ---")
+    const mq_valid = ipc_transport_error_name(message_queue_validate(message_queue_config_default("valid.mq")))
+    println("mq validate valid: {mq_valid}")
+    const mq_empty = ipc_transport_error_name(message_queue_validate(message_queue_config_default("")))
+    println("mq validate empty: {mq_empty}")
+    const mq_zero_messages_cfg = message_queue_config_with_max_messages(message_queue_config_default("zero-msg.mq"), 0)
+    const mq_zero_messages = ipc_transport_error_name(message_queue_validate(mq_zero_messages_cfg))
+    println("mq validate zero messages: {mq_zero_messages}")
+    const mq_zero_size_cfg = message_queue_config_with_max_message_size(message_queue_config_default("zero-size.mq"), 0)
+    const mq_zero_size = ipc_transport_error_name(message_queue_validate(mq_zero_size_cfg))
+    println("mq validate zero size: {mq_zero_size}")
+
+    println("--- signal names ---")
+    println("signal kind 0: {signal_kind_name(0)}")
+    println("signal kind 1: {signal_kind_name(1)}")
+    println("signal kind 2: {signal_kind_name(2)}")
+    println("signal kind 3: {signal_kind_name(3)}")
+    println("signal kind 4: {signal_kind_name(4)}")
+    println("signal kind 5: {signal_kind_name(5)}")
+    println("signal kind 6: {signal_kind_name(6)}")
+    println("signal kind 7: {signal_kind_name(7)}")
+
+    println("--- signal dispositions ---")
+    println("signal disposition 0: {signal_disposition_name(0)}")
+    println("signal disposition 1: {signal_disposition_name(1)}")
+    println("signal disposition 2: {signal_disposition_name(2)}")
+    println("signal disposition 3: {signal_disposition_name(3)}")
+
+    println("--- signal lifecycle ---")
+    var signal_handler = signal_handler_new(0, 2, "on_interrupt")
+    println("signal initial registered: {yn(signal_handler_registered(signal_handler))}")
+    const signal_register_result = ipc_transport_error_name(signal_register(&mut signal_handler))
+    println("signal register: {signal_register_result}")
+    println("signal after register: {yn(signal_handler_registered(signal_handler))}")
+    const signal_unregister_result = ipc_transport_error_name(signal_unregister(&mut signal_handler))
+    println("signal unregister: {signal_unregister_result}")
+    println("signal after unregister: {yn(signal_handler_registered(signal_handler))}")
+
+    println("--- signal errors ---")
+    var blocked_handler = signal_handler_new(7, 3, "block_pipe")
+    const blocked_register = ipc_transport_error_name(signal_register(&mut blocked_handler))
+    println("signal block register: {blocked_register}")
+    println("signal block registered: {yn(signal_handler_registered(blocked_handler))}")
+    var double_handler = signal_handler_new(1, 2, "double_term")
+    const double_register_first = ipc_transport_error_name(signal_register(&mut double_handler))
+    println("signal double register first: {double_register_first}")
+    const double_register_second = ipc_transport_error_name(signal_register(&mut double_handler))
+    println("signal double register second: {double_register_second}")
+    var idle_handler = signal_handler_new(2, 1, "idle_usr1")
+    const idle_unregister = ipc_transport_error_name(signal_unregister(&mut idle_handler))
+    println("signal unregister idle: {idle_unregister}")
+
+    if str_eq("PASS", "PASS") == 1 {
+        println("PASS")
+    }
+}

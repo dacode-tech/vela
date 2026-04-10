@@ -1,0 +1,382 @@
+// EXPECT: === t514_ipc_types ===
+// EXPECT: --- ipc error names ---
+// EXPECT: error 0: none
+// EXPECT: error 1: not_found
+// EXPECT: error 2: permission_denied
+// EXPECT: error 3: invalid_argument
+// EXPECT: error 4: already_exists
+// EXPECT: error 5: out_of_memory
+// EXPECT: error 6: connection_closed
+// EXPECT: error 7: timeout
+// EXPECT: error 8: interrupted
+// EXPECT: error 9: io_error
+// EXPECT: error 10: platform_not_supported
+// EXPECT: error 11: buffer_overflow
+// EXPECT: error 12: serialization_failed
+// EXPECT: --- ipc error fatality ---
+// EXPECT: fatal 0: no
+// EXPECT: fatal 1: no
+// EXPECT: fatal 2: yes
+// EXPECT: fatal 3: yes
+// EXPECT: fatal 4: no
+// EXPECT: fatal 5: yes
+// EXPECT: fatal 6: yes
+// EXPECT: fatal 7: no
+// EXPECT: fatal 8: no
+// EXPECT: fatal 9: yes
+// EXPECT: fatal 10: yes
+// EXPECT: fatal 11: yes
+// EXPECT: fatal 12: yes
+// EXPECT: --- shared memory modes ---
+// EXPECT: mode 0: read_only
+// EXPECT: mode 1: read_write
+// EXPECT: mode 2: copy_on_write
+// EXPECT: --- shared memory lifecycle ---
+// EXPECT: region initial: unmapped
+// EXPECT: map before validate: invalid_argument
+// EXPECT: validate default: none
+// EXPECT: lock before map: not_found
+// EXPECT: map after validate: none
+// EXPECT: region mapped: mapped
+// EXPECT: lock write: none
+// EXPECT: region locked: mapped_locked
+// EXPECT: double lock: already_exists
+// EXPECT: unmap while locked: permission_denied
+// EXPECT: unlock write: none
+// EXPECT: region unlocked: mapped
+// EXPECT: unmap after unlock: none
+// EXPECT: region final: unmapped
+// EXPECT: unmap when empty: not_found
+// EXPECT: lock when empty: not_found
+// EXPECT: --- shared memory map overflow ---
+// EXPECT: overflow validate: none
+// EXPECT: overflow map 1: none
+// EXPECT: overflow map 2: none
+// EXPECT: overflow map 3: none
+// EXPECT: overflow map 4: none
+// EXPECT: overflow map 5: none
+// EXPECT: overflow map 6: none
+// EXPECT: overflow map 7: none
+// EXPECT: overflow map 8: none
+// EXPECT: overflow map 9: none
+// EXPECT: overflow map 10: already_exists
+// EXPECT: overflow status full: mapped
+// EXPECT: overflow unmap 1: none
+// EXPECT: overflow unmap 2: none
+// EXPECT: overflow unmap 3: none
+// EXPECT: overflow unmap 4: none
+// EXPECT: overflow unmap 5: none
+// EXPECT: overflow unmap 6: none
+// EXPECT: overflow unmap 7: none
+// EXPECT: overflow unmap 8: none
+// EXPECT: overflow unmap 9: none
+// EXPECT: overflow status empty: unmapped
+// EXPECT: --- ipc channel kinds ---
+// EXPECT: kind 0: shared_memory
+// EXPECT: kind 1: named_pipe
+// EXPECT: kind 2: unix_socket
+// EXPECT: kind 3: message_queue
+// EXPECT: kind 4: hardware_mailbox
+// EXPECT: --- endpoint lifecycle ---
+// EXPECT: shared sender initial: disconnected
+// EXPECT: shared sender connect: none
+// EXPECT: shared sender connected: connected_sender
+// EXPECT: shared sender double connect: already_exists
+// EXPECT: shared sender disconnect: none
+// EXPECT: shared sender double disconnect: connection_closed
+// EXPECT: named receiver initial: disconnected
+// EXPECT: named receiver connect: none
+// EXPECT: named receiver connected: connected_receiver
+// EXPECT: named receiver disconnect: none
+// EXPECT: unix sender connected: connected_sender
+// EXPECT: message receiver connected: connected_receiver
+// EXPECT: mailbox sender connected: connected_sender
+// EXPECT: --- platform support ---
+// EXPECT: linux shared_memory: yes
+// EXPECT: linux named_pipe: yes
+// EXPECT: linux unix_socket: yes
+// EXPECT: linux message_queue: yes
+// EXPECT: linux hardware_mailbox: no
+// EXPECT: bare shared_memory: no
+// EXPECT: bare named_pipe: no
+// EXPECT: bare unix_socket: no
+// EXPECT: bare message_queue: no
+// EXPECT: bare hardware_mailbox: yes
+// EXPECT: unknown shared_memory: no
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn ipc_error_name(e: i64) string
+fn ipc_error_is_fatal(e: i64) i64
+fn shared_memory_mode_name(m: i64) string
+fn shared_memory_config_default() i64
+fn shared_memory_region_new(config: i64, id: i64) i64
+fn shared_memory_validate(region: i64) i64
+fn shared_memory_map(region: i64) i64
+fn shared_memory_unmap(region: i64) i64
+fn shared_memory_lock_write(region: i64) i64
+fn shared_memory_unlock_write(region: i64) i64
+fn shared_memory_region_status(region: i64) string
+fn ipc_channel_kind_name(k: i64) string
+fn ipc_channel_config_default(kind: i64) i64
+fn ipc_endpoint_new(config: i64, id: i64, is_sender: i64) i64
+fn ipc_endpoint_connect(ep: i64) i64
+fn ipc_endpoint_disconnect(ep: i64) i64
+fn ipc_endpoint_status(ep: i64) string
+fn ipc_platform_supported(kind: i64, platform: string) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t514_ipc_types ===")
+
+    println("--- ipc error names ---")
+    const error0 = ipc_error_name(0)
+    println("error 0: {error0}")
+    const error1 = ipc_error_name(1)
+    println("error 1: {error1}")
+    const error2 = ipc_error_name(2)
+    println("error 2: {error2}")
+    const error3 = ipc_error_name(3)
+    println("error 3: {error3}")
+    const error4 = ipc_error_name(4)
+    println("error 4: {error4}")
+    const error5 = ipc_error_name(5)
+    println("error 5: {error5}")
+    const error6 = ipc_error_name(6)
+    println("error 6: {error6}")
+    const error7 = ipc_error_name(7)
+    println("error 7: {error7}")
+    const error8 = ipc_error_name(8)
+    println("error 8: {error8}")
+    const error9 = ipc_error_name(9)
+    println("error 9: {error9}")
+    const error10 = ipc_error_name(10)
+    println("error 10: {error10}")
+    const error11 = ipc_error_name(11)
+    println("error 11: {error11}")
+    const error12 = ipc_error_name(12)
+    println("error 12: {error12}")
+
+    println("--- ipc error fatality ---")
+    const fatal0 = yn(ipc_error_is_fatal(0))
+    println("fatal 0: {fatal0}")
+    const fatal1 = yn(ipc_error_is_fatal(1))
+    println("fatal 1: {fatal1}")
+    const fatal2 = yn(ipc_error_is_fatal(2))
+    println("fatal 2: {fatal2}")
+    const fatal3 = yn(ipc_error_is_fatal(3))
+    println("fatal 3: {fatal3}")
+    const fatal4 = yn(ipc_error_is_fatal(4))
+    println("fatal 4: {fatal4}")
+    const fatal5 = yn(ipc_error_is_fatal(5))
+    println("fatal 5: {fatal5}")
+    const fatal6 = yn(ipc_error_is_fatal(6))
+    println("fatal 6: {fatal6}")
+    const fatal7 = yn(ipc_error_is_fatal(7))
+    println("fatal 7: {fatal7}")
+    const fatal8 = yn(ipc_error_is_fatal(8))
+    println("fatal 8: {fatal8}")
+    const fatal9 = yn(ipc_error_is_fatal(9))
+    println("fatal 9: {fatal9}")
+    const fatal10 = yn(ipc_error_is_fatal(10))
+    println("fatal 10: {fatal10}")
+    const fatal11 = yn(ipc_error_is_fatal(11))
+    println("fatal 11: {fatal11}")
+    const fatal12 = yn(ipc_error_is_fatal(12))
+    println("fatal 12: {fatal12}")
+
+    println("--- shared memory modes ---")
+    const mode0 = shared_memory_mode_name(0)
+    println("mode 0: {mode0}")
+    const mode1 = shared_memory_mode_name(1)
+    println("mode 1: {mode1}")
+    const mode2 = shared_memory_mode_name(2)
+    println("mode 2: {mode2}")
+
+    println("--- shared memory lifecycle ---")
+    const shm_cfg = shared_memory_config_default()
+    const shm_region = shared_memory_region_new(shm_cfg, 100)
+    const shm_status0 = shared_memory_region_status(shm_region)
+    println("region initial: {shm_status0}")
+    const shm_map0 = ipc_error_name(shared_memory_map(shm_region))
+    println("map before validate: {shm_map0}")
+    const shm_validate = ipc_error_name(shared_memory_validate(shm_region))
+    println("validate default: {shm_validate}")
+    const shm_lock0 = ipc_error_name(shared_memory_lock_write(shm_region))
+    println("lock before map: {shm_lock0}")
+    const shm_map1 = ipc_error_name(shared_memory_map(shm_region))
+    println("map after validate: {shm_map1}")
+    const shm_status1 = shared_memory_region_status(shm_region)
+    println("region mapped: {shm_status1}")
+    const shm_lock1 = ipc_error_name(shared_memory_lock_write(shm_region))
+    println("lock write: {shm_lock1}")
+    const shm_status2 = shared_memory_region_status(shm_region)
+    println("region locked: {shm_status2}")
+    const shm_lock2 = ipc_error_name(shared_memory_lock_write(shm_region))
+    println("double lock: {shm_lock2}")
+    const shm_unmap_locked = ipc_error_name(shared_memory_unmap(shm_region))
+    println("unmap while locked: {shm_unmap_locked}")
+    const shm_unlock1 = ipc_error_name(shared_memory_unlock_write(shm_region))
+    println("unlock write: {shm_unlock1}")
+    const shm_status3 = shared_memory_region_status(shm_region)
+    println("region unlocked: {shm_status3}")
+    const shm_unmap1 = ipc_error_name(shared_memory_unmap(shm_region))
+    println("unmap after unlock: {shm_unmap1}")
+    const shm_status4 = shared_memory_region_status(shm_region)
+    println("region final: {shm_status4}")
+    const shm_unmap2 = ipc_error_name(shared_memory_unmap(shm_region))
+    println("unmap when empty: {shm_unmap2}")
+    const shm_lock3 = ipc_error_name(shared_memory_lock_write(shm_region))
+    println("lock when empty: {shm_lock3}")
+
+    println("--- shared memory map overflow ---")
+    const overflow_cfg = shared_memory_config_default()
+    const overflow_region = shared_memory_region_new(overflow_cfg, 101)
+    const overflow_validate = ipc_error_name(shared_memory_validate(overflow_region))
+    println("overflow validate: {overflow_validate}")
+    const overflow_map1 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 1: {overflow_map1}")
+    const overflow_map2 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 2: {overflow_map2}")
+    const overflow_map3 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 3: {overflow_map3}")
+    const overflow_map4 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 4: {overflow_map4}")
+    const overflow_map5 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 5: {overflow_map5}")
+    const overflow_map6 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 6: {overflow_map6}")
+    const overflow_map7 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 7: {overflow_map7}")
+    const overflow_map8 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 8: {overflow_map8}")
+    const overflow_map9 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 9: {overflow_map9}")
+    const overflow_map10 = ipc_error_name(shared_memory_map(overflow_region))
+    println("overflow map 10: {overflow_map10}")
+    const overflow_status0 = shared_memory_region_status(overflow_region)
+    println("overflow status full: {overflow_status0}")
+    const overflow_unmap1 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 1: {overflow_unmap1}")
+    const overflow_unmap2 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 2: {overflow_unmap2}")
+    const overflow_unmap3 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 3: {overflow_unmap3}")
+    const overflow_unmap4 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 4: {overflow_unmap4}")
+    const overflow_unmap5 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 5: {overflow_unmap5}")
+    const overflow_unmap6 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 6: {overflow_unmap6}")
+    const overflow_unmap7 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 7: {overflow_unmap7}")
+    const overflow_unmap8 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 8: {overflow_unmap8}")
+    const overflow_unmap9 = ipc_error_name(shared_memory_unmap(overflow_region))
+    println("overflow unmap 9: {overflow_unmap9}")
+    const overflow_status1 = shared_memory_region_status(overflow_region)
+    println("overflow status empty: {overflow_status1}")
+
+    println("--- ipc channel kinds ---")
+    const kind0 = ipc_channel_kind_name(0)
+    println("kind 0: {kind0}")
+    const kind1 = ipc_channel_kind_name(1)
+    println("kind 1: {kind1}")
+    const kind2 = ipc_channel_kind_name(2)
+    println("kind 2: {kind2}")
+    const kind3 = ipc_channel_kind_name(3)
+    println("kind 3: {kind3}")
+    const kind4 = ipc_channel_kind_name(4)
+    println("kind 4: {kind4}")
+
+    println("--- endpoint lifecycle ---")
+    const shared_channel_cfg = ipc_channel_config_default(0)
+    const shared_sender = ipc_endpoint_new(shared_channel_cfg, 200, 1)
+    const shared_sender_status0 = ipc_endpoint_status(shared_sender)
+    println("shared sender initial: {shared_sender_status0}")
+    const shared_sender_connect = ipc_error_name(ipc_endpoint_connect(shared_sender))
+    println("shared sender connect: {shared_sender_connect}")
+    const shared_sender_status1 = ipc_endpoint_status(shared_sender)
+    println("shared sender connected: {shared_sender_status1}")
+    const shared_sender_connect2 = ipc_error_name(ipc_endpoint_connect(shared_sender))
+    println("shared sender double connect: {shared_sender_connect2}")
+    const shared_sender_disconnect = ipc_error_name(ipc_endpoint_disconnect(shared_sender))
+    println("shared sender disconnect: {shared_sender_disconnect}")
+    const shared_sender_disconnect2 = ipc_error_name(ipc_endpoint_disconnect(shared_sender))
+    println("shared sender double disconnect: {shared_sender_disconnect2}")
+
+    const named_channel_cfg = ipc_channel_config_default(1)
+    const named_receiver = ipc_endpoint_new(named_channel_cfg, 201, 0)
+    const named_receiver_status0 = ipc_endpoint_status(named_receiver)
+    println("named receiver initial: {named_receiver_status0}")
+    const named_receiver_connect = ipc_error_name(ipc_endpoint_connect(named_receiver))
+    println("named receiver connect: {named_receiver_connect}")
+    const named_receiver_status1 = ipc_endpoint_status(named_receiver)
+    println("named receiver connected: {named_receiver_status1}")
+    const named_receiver_disconnect = ipc_error_name(ipc_endpoint_disconnect(named_receiver))
+    println("named receiver disconnect: {named_receiver_disconnect}")
+
+    const unix_channel_cfg = ipc_channel_config_default(2)
+    const unix_sender = ipc_endpoint_new(unix_channel_cfg, 202, 1)
+    const unix_connect = ipc_error_name(ipc_endpoint_connect(unix_sender))
+    if str_eq(unix_connect, "none") == 1 {
+        const unix_status = ipc_endpoint_status(unix_sender)
+        println("unix sender connected: {unix_status}")
+    } else {
+        println("unix sender connected: {unix_connect}")
+    }
+
+    const message_channel_cfg = ipc_channel_config_default(3)
+    const message_receiver = ipc_endpoint_new(message_channel_cfg, 203, 0)
+    const message_connect = ipc_error_name(ipc_endpoint_connect(message_receiver))
+    if str_eq(message_connect, "none") == 1 {
+        const message_status = ipc_endpoint_status(message_receiver)
+        println("message receiver connected: {message_status}")
+    } else {
+        println("message receiver connected: {message_connect}")
+    }
+
+    const mailbox_channel_cfg = ipc_channel_config_default(4)
+    const mailbox_sender = ipc_endpoint_new(mailbox_channel_cfg, 204, 1)
+    const mailbox_connect = ipc_error_name(ipc_endpoint_connect(mailbox_sender))
+    if str_eq(mailbox_connect, "none") == 1 {
+        const mailbox_status = ipc_endpoint_status(mailbox_sender)
+        println("mailbox sender connected: {mailbox_status}")
+    } else {
+        println("mailbox sender connected: {mailbox_connect}")
+    }
+
+    println("--- platform support ---")
+    const linux0 = yn(ipc_platform_supported(0, "linux"))
+    println("linux shared_memory: {linux0}")
+    const linux1 = yn(ipc_platform_supported(1, "linux"))
+    println("linux named_pipe: {linux1}")
+    const linux2 = yn(ipc_platform_supported(2, "linux"))
+    println("linux unix_socket: {linux2}")
+    const linux3 = yn(ipc_platform_supported(3, "linux"))
+    println("linux message_queue: {linux3}")
+    const linux4 = yn(ipc_platform_supported(4, "linux"))
+    println("linux hardware_mailbox: {linux4}")
+    const bare0 = yn(ipc_platform_supported(0, "bare_metal"))
+    println("bare shared_memory: {bare0}")
+    const bare1 = yn(ipc_platform_supported(1, "bare_metal"))
+    println("bare named_pipe: {bare1}")
+    const bare2 = yn(ipc_platform_supported(2, "bare_metal"))
+    println("bare unix_socket: {bare2}")
+    const bare3 = yn(ipc_platform_supported(3, "bare_metal"))
+    println("bare message_queue: {bare3}")
+    const bare4 = yn(ipc_platform_supported(4, "bare_metal"))
+    println("bare hardware_mailbox: {bare4}")
+    const unknown0 = yn(ipc_platform_supported(0, "unknown"))
+    println("unknown shared_memory: {unknown0}")
+
+    println("PASS")
+}

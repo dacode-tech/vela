@@ -1,0 +1,399 @@
+// Test: Seccomp sandboxing module deeper coverage (runtime/security/seccomp.vl, DEC-038)
+// Focuses on i64-ABI-safe accessors, filter descriptors, validation, and profile switching.
+//
+// EXPECT: === t512_seccomp ===
+// EXPECT: --- enum names ---
+// EXPECT: action 0: allow
+// EXPECT: action 1: deny
+// EXPECT: action 2: log
+// EXPECT: action 3: trap
+// EXPECT: action 4: errno
+// EXPECT: platform 0: linux_x86_64
+// EXPECT: platform 1: linux_aarch64
+// EXPECT: platform 2: linux_riscv64
+// EXPECT: platform 3: generic
+// EXPECT: violation 0: DeniedSyscall
+// EXPECT: violation 1: NoProfile
+// EXPECT: violation 2: ProfileConflict
+// EXPECT: violation 3: UnsupportedPlatform
+// EXPECT: allow result 0: allowed
+// EXPECT: allow result 1: denied
+// EXPECT: allow result 2: conditional
+// EXPECT: --- platform syscall numbers ---
+// EXPECT: x86 read: 0
+// EXPECT: arm read: 63
+// EXPECT: x86 write: 1
+// EXPECT: arm write: 64
+// EXPECT: x86 socket: 41
+// EXPECT: arm socket: 198
+// EXPECT: x86 exit_group: 231
+// EXPECT: arm exit_group: 94
+// EXPECT: x86 unknown: 9999
+// EXPECT: arm unknown: 9999
+// EXPECT: riscv read: 9999
+// EXPECT: generic read: 9999
+// EXPECT: --- rule construction ---
+// EXPECT: plain name: read
+// EXPECT: plain num: 0
+// EXPECT: plain action: allow
+// EXPECT: plain arg filter: no
+// EXPECT: plain arg index: 0
+// EXPECT: arg name: socket
+// EXPECT: arg num: 41
+// EXPECT: arg action: deny
+// EXPECT: arg filter: yes
+// EXPECT: arg index: 0
+// EXPECT: arg value: 2
+// EXPECT: --- profile allow deny ---
+// EXPECT: profile rule count: 2
+// EXPECT: profile arg filter: no
+// EXPECT: read result: allowed
+// EXPECT: write result: denied
+// EXPECT: socket default: denied
+// EXPECT: --- profile arg filtering ---
+// EXPECT: arg profile count: 1
+// EXPECT: arg profile arg filter: yes
+// EXPECT: connect result: conditional
+// EXPECT: unknown result: denied
+// EXPECT: --- strict mode ---
+// EXPECT: strict rule count: 0
+// EXPECT: strict known: denied
+// EXPECT: strict unknown: denied
+// EXPECT: --- checker lifecycle ---
+// EXPECT: checker start violations: 0
+// EXPECT: checker start has violations: no
+// EXPECT: after allowed violations: 0
+// EXPECT: after denied violations: 1
+// EXPECT: after denied has violations: yes
+// EXPECT: after deactivate violations: 2
+// EXPECT: last violation kind: NoProfile
+// EXPECT: --- checker validate ---
+// EXPECT: dup validate count: 1
+// EXPECT: dup validate has violations: yes
+// EXPECT: dup violation kind: ProfileConflict
+// EXPECT: riscv validate count: 1
+// EXPECT: riscv violation kind: UnsupportedPlatform
+// EXPECT: --- filter descriptor ---
+// EXPECT: filter name: argprof
+// EXPECT: filter rule count: 1
+// EXPECT: filter default deny: yes
+// EXPECT: filter platform: linux_aarch64
+// EXPECT: filter arg filtering: yes
+// EXPECT: missing filter name: missing
+// EXPECT: missing filter count: 0
+// EXPECT: missing filter default deny: no
+// EXPECT: --- preset profiles ---
+// EXPECT: compute socket: denied
+// EXPECT: compute exit_group: allowed
+// EXPECT: network socket: allowed
+// EXPECT: network exit_group: allowed
+// EXPECT: file open: allowed
+// EXPECT: file socket: denied
+// EXPECT: --- multiple profiles ---
+// EXPECT: multi first violations: 0
+// EXPECT: multi second violations: 1
+// EXPECT: multi switch violations: 1
+// EXPECT: --- checker summary ---
+// EXPECT: summary non-empty: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn syscall_action_name(action: i64) string
+fn platform_syscalls_name(platform: i64) string
+fn seccomp_violation_kind_name(kind: i64) string
+fn allow_result_name(result: i64) string
+
+fn platform_syscall_num(platform: i64, name: string) i64
+
+fn syscall_rule_new(syscall_name: string, syscall_num: i64, action: i64) i64
+fn syscall_rule_with_arg(syscall_name: string, syscall_num: i64, action: i64, arg_index: i64, arg_value: i64, arg_op: i64) i64
+fn syscall_rule_syscall_name(rule: i64) string
+fn syscall_rule_syscall_num(rule: i64) i64
+fn syscall_rule_action(rule: i64) i64
+fn syscall_rule_has_arg_filter(rule: i64) i64
+fn syscall_rule_arg_index(rule: i64) i64
+fn syscall_rule_arg_value(rule: i64) i64
+
+fn sandbox_profile_new(name: string, default_action: i64) i64
+fn sandbox_profile_allow(profile: i64, syscall_name: string, syscall_num: i64) void
+fn sandbox_profile_deny(profile: i64, syscall_name: string, syscall_num: i64) void
+fn sandbox_profile_add_rule(profile: i64, rule: i64) void
+fn sandbox_profile_set_strict(profile: i64) void
+fn sandbox_profile_is_allowed(profile: i64, syscall_num: i64) i64
+fn sandbox_profile_rule_count(profile: i64) i64
+fn sandbox_profile_has_arg_filtering(profile: i64) i64
+
+fn seccomp_checker_new(platform: i64) i64
+fn seccomp_checker_register_profile(checker: i64, profile: i64) void
+fn seccomp_checker_activate_profile(checker: i64, name: string) void
+fn seccomp_checker_deactivate(checker: i64) void
+fn seccomp_checker_check_syscall(checker: i64, syscall_name: string, syscall_num: i64, line: i64, col: i64) void
+fn seccomp_checker_validate(checker: i64) void
+fn seccomp_checker_get_filter(checker: i64, profile_name: string) i64
+fn seccomp_checker_violation_count(checker: i64) i64
+fn seccomp_checker_violation_kind_at(checker: i64, index: i64) i64
+fn seccomp_checker_has_violations(checker: i64) i64
+fn seccomp_checker_summary(checker: i64) string
+
+fn filter_descriptor_profile_name(desc: i64) string
+fn filter_descriptor_rule_count(desc: i64) i64
+fn filter_descriptor_has_default_deny(desc: i64) i64
+fn filter_descriptor_platform(desc: i64) i64
+fn filter_descriptor_needs_arg_filtering(desc: i64) i64
+
+fn seccomp_profile_compute_only(platform: i64) i64
+fn seccomp_profile_network_server(platform: i64) i64
+fn seccomp_profile_file_processor(platform: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t512_seccomp ===")
+
+    println("--- enum names ---")
+    const action0 = syscall_action_name(0)
+    println("action 0: {action0}")
+    const action1 = syscall_action_name(1)
+    println("action 1: {action1}")
+    const action2 = syscall_action_name(2)
+    println("action 2: {action2}")
+    const action3 = syscall_action_name(3)
+    println("action 3: {action3}")
+    const action4 = syscall_action_name(4)
+    println("action 4: {action4}")
+    const platform0 = platform_syscalls_name(0)
+    println("platform 0: {platform0}")
+    const platform1 = platform_syscalls_name(1)
+    println("platform 1: {platform1}")
+    const platform2 = platform_syscalls_name(2)
+    println("platform 2: {platform2}")
+    const platform3 = platform_syscalls_name(3)
+    println("platform 3: {platform3}")
+    const violation0 = seccomp_violation_kind_name(0)
+    println("violation 0: {violation0}")
+    const violation1 = seccomp_violation_kind_name(1)
+    println("violation 1: {violation1}")
+    const violation2 = seccomp_violation_kind_name(2)
+    println("violation 2: {violation2}")
+    const violation3 = seccomp_violation_kind_name(3)
+    println("violation 3: {violation3}")
+    const result0 = allow_result_name(0)
+    println("allow result 0: {result0}")
+    const result1 = allow_result_name(1)
+    println("allow result 1: {result1}")
+    const result2 = allow_result_name(2)
+    println("allow result 2: {result2}")
+
+    println("--- platform syscall numbers ---")
+    const x86_read = platform_syscall_num(0, "read")
+    println("x86 read: {x86_read}")
+    const arm_read = platform_syscall_num(1, "read")
+    println("arm read: {arm_read}")
+    const x86_write = platform_syscall_num(0, "write")
+    println("x86 write: {x86_write}")
+    const arm_write = platform_syscall_num(1, "write")
+    println("arm write: {arm_write}")
+    const x86_socket = platform_syscall_num(0, "socket")
+    println("x86 socket: {x86_socket}")
+    const arm_socket = platform_syscall_num(1, "socket")
+    println("arm socket: {arm_socket}")
+    const x86_exit = platform_syscall_num(0, "exit_group")
+    println("x86 exit_group: {x86_exit}")
+    const arm_exit = platform_syscall_num(1, "exit_group")
+    println("arm exit_group: {arm_exit}")
+    const x86_unknown = platform_syscall_num(0, "bogus")
+    println("x86 unknown: {x86_unknown}")
+    const arm_unknown = platform_syscall_num(1, "bogus")
+    println("arm unknown: {arm_unknown}")
+    const riscv_read = platform_syscall_num(2, "read")
+    println("riscv read: {riscv_read}")
+    const generic_read = platform_syscall_num(3, "read")
+    println("generic read: {generic_read}")
+
+    println("--- rule construction ---")
+    const plain_rule = syscall_rule_new("read", 0, 0)
+    const plain_name = syscall_rule_syscall_name(plain_rule)
+    println("plain name: {plain_name}")
+    const plain_num = syscall_rule_syscall_num(plain_rule)
+    println("plain num: {plain_num}")
+    const plain_action_name = syscall_action_name(syscall_rule_action(plain_rule))
+    println("plain action: {plain_action_name}")
+    const plain_has_arg = syscall_rule_has_arg_filter(plain_rule)
+    println("plain arg filter: {yn(plain_has_arg)}")
+    const plain_arg_index = syscall_rule_arg_index(plain_rule)
+    println("plain arg index: {plain_arg_index}")
+
+    const arg_rule = syscall_rule_with_arg("socket", 41, 1, 0, 2, 0)
+    const arg_name = syscall_rule_syscall_name(arg_rule)
+    println("arg name: {arg_name}")
+    const arg_num = syscall_rule_syscall_num(arg_rule)
+    println("arg num: {arg_num}")
+    const arg_action_name = syscall_action_name(syscall_rule_action(arg_rule))
+    println("arg action: {arg_action_name}")
+    const arg_has_filter = syscall_rule_has_arg_filter(arg_rule)
+    println("arg filter: {yn(arg_has_filter)}")
+    const arg_index = syscall_rule_arg_index(arg_rule)
+    println("arg index: {arg_index}")
+    const arg_value = syscall_rule_arg_value(arg_rule)
+    println("arg value: {arg_value}")
+
+    println("--- profile allow deny ---")
+    const profile = sandbox_profile_new("profile", 1)
+    sandbox_profile_allow(profile, "read", 0)
+    sandbox_profile_deny(profile, "write", 1)
+    const profile_count = sandbox_profile_rule_count(profile)
+    println("profile rule count: {profile_count}")
+    const profile_has_arg = sandbox_profile_has_arg_filtering(profile)
+    println("profile arg filter: {yn(profile_has_arg)}")
+    const profile_read = allow_result_name(sandbox_profile_is_allowed(profile, 0))
+    println("read result: {profile_read}")
+    const profile_write = allow_result_name(sandbox_profile_is_allowed(profile, 1))
+    println("write result: {profile_write}")
+    const profile_socket = allow_result_name(sandbox_profile_is_allowed(profile, 41))
+    println("socket default: {profile_socket}")
+
+    println("--- profile arg filtering ---")
+    const arg_profile = sandbox_profile_new("argprof", 1)
+    const connect_rule = syscall_rule_with_arg("connect", 203, 0, 1, 8080, 0)
+    sandbox_profile_add_rule(arg_profile, connect_rule)
+    const arg_profile_count = sandbox_profile_rule_count(arg_profile)
+    println("arg profile count: {arg_profile_count}")
+    const arg_profile_has_filter = sandbox_profile_has_arg_filtering(arg_profile)
+    println("arg profile arg filter: {yn(arg_profile_has_filter)}")
+    const connect_result = allow_result_name(sandbox_profile_is_allowed(arg_profile, 203))
+    println("connect result: {connect_result}")
+    const unknown_result = allow_result_name(sandbox_profile_is_allowed(arg_profile, 999))
+    println("unknown result: {unknown_result}")
+
+    println("--- strict mode ---")
+    const strict_profile = sandbox_profile_new("strict", 0)
+    sandbox_profile_set_strict(strict_profile)
+    const strict_count = sandbox_profile_rule_count(strict_profile)
+    println("strict rule count: {strict_count}")
+    const strict_known = allow_result_name(sandbox_profile_is_allowed(strict_profile, 0))
+    println("strict known: {strict_known}")
+    const strict_unknown = allow_result_name(sandbox_profile_is_allowed(strict_profile, 9999))
+    println("strict unknown: {strict_unknown}")
+
+    println("--- checker lifecycle ---")
+    const checker = seccomp_checker_new(0)
+    const checker_start_count = seccomp_checker_violation_count(checker)
+    println("checker start violations: {checker_start_count}")
+    const checker_start_has = seccomp_checker_has_violations(checker)
+    println("checker start has violations: {yn(checker_start_has)}")
+    const checker_profile = sandbox_profile_new("active", 1)
+    sandbox_profile_allow(checker_profile, "read", 0)
+    seccomp_checker_register_profile(checker, checker_profile)
+    seccomp_checker_activate_profile(checker, "active")
+    seccomp_checker_check_syscall(checker, "read", 0, 10, 1)
+    const checker_after_allowed = seccomp_checker_violation_count(checker)
+    println("after allowed violations: {checker_after_allowed}")
+    seccomp_checker_check_syscall(checker, "write", 1, 11, 1)
+    const checker_after_denied = seccomp_checker_violation_count(checker)
+    println("after denied violations: {checker_after_denied}")
+    const checker_after_denied_has = seccomp_checker_has_violations(checker)
+    println("after denied has violations: {yn(checker_after_denied_has)}")
+    seccomp_checker_deactivate(checker)
+    seccomp_checker_check_syscall(checker, "read", 0, 12, 1)
+    const checker_after_deactivate = seccomp_checker_violation_count(checker)
+    println("after deactivate violations: {checker_after_deactivate}")
+    const last_violation_kind_name = seccomp_violation_kind_name(seccomp_checker_violation_kind_at(checker, checker_after_deactivate - 1))
+    println("last violation kind: {last_violation_kind_name}")
+
+    println("--- checker validate ---")
+    const dup_checker = seccomp_checker_new(0)
+    const dup_a = sandbox_profile_new("dup", 0)
+    const dup_b = sandbox_profile_new("dup", 1)
+    seccomp_checker_register_profile(dup_checker, dup_a)
+    seccomp_checker_register_profile(dup_checker, dup_b)
+    seccomp_checker_validate(dup_checker)
+    const dup_count = seccomp_checker_violation_count(dup_checker)
+    println("dup validate count: {dup_count}")
+    const dup_has = seccomp_checker_has_violations(dup_checker)
+    println("dup validate has violations: {yn(dup_has)}")
+    const dup_kind_name = seccomp_violation_kind_name(seccomp_checker_violation_kind_at(dup_checker, 0))
+    println("dup violation kind: {dup_kind_name}")
+
+    const riscv_checker = seccomp_checker_new(2)
+    seccomp_checker_validate(riscv_checker)
+    const riscv_count = seccomp_checker_violation_count(riscv_checker)
+    println("riscv validate count: {riscv_count}")
+    const riscv_kind_name = seccomp_violation_kind_name(seccomp_checker_violation_kind_at(riscv_checker, 0))
+    println("riscv violation kind: {riscv_kind_name}")
+
+    println("--- filter descriptor ---")
+    const filter_checker = seccomp_checker_new(1)
+    seccomp_checker_register_profile(filter_checker, arg_profile)
+    const filter_desc = seccomp_checker_get_filter(filter_checker, "argprof")
+    const filter_name = filter_descriptor_profile_name(filter_desc)
+    println("filter name: {filter_name}")
+    const filter_count = filter_descriptor_rule_count(filter_desc)
+    println("filter rule count: {filter_count}")
+    const filter_default = filter_descriptor_has_default_deny(filter_desc)
+    println("filter default deny: {yn(filter_default)}")
+    const filter_platform = platform_syscalls_name(filter_descriptor_platform(filter_desc))
+    println("filter platform: {filter_platform}")
+    const filter_args = filter_descriptor_needs_arg_filtering(filter_desc)
+    println("filter arg filtering: {yn(filter_args)}")
+    const missing_desc = seccomp_checker_get_filter(filter_checker, "missing")
+    const missing_name = filter_descriptor_profile_name(missing_desc)
+    println("missing filter name: {missing_name}")
+    const missing_count = filter_descriptor_rule_count(missing_desc)
+    println("missing filter count: {missing_count}")
+    const missing_default = filter_descriptor_has_default_deny(missing_desc)
+    println("missing filter default deny: {yn(missing_default)}")
+
+    println("--- preset profiles ---")
+    const compute = seccomp_profile_compute_only(0)
+    const compute_socket = allow_result_name(sandbox_profile_is_allowed(compute, 41))
+    println("compute socket: {compute_socket}")
+    const compute_exit = allow_result_name(sandbox_profile_is_allowed(compute, 231))
+    println("compute exit_group: {compute_exit}")
+    const network = seccomp_profile_network_server(0)
+    const network_socket = allow_result_name(sandbox_profile_is_allowed(network, 41))
+    println("network socket: {network_socket}")
+    const network_exit = allow_result_name(sandbox_profile_is_allowed(network, 231))
+    println("network exit_group: {network_exit}")
+    const file_profile = seccomp_profile_file_processor(0)
+    const file_open = allow_result_name(sandbox_profile_is_allowed(file_profile, 2))
+    println("file open: {file_open}")
+    const file_socket = allow_result_name(sandbox_profile_is_allowed(file_profile, 41))
+    println("file socket: {file_socket}")
+
+    println("--- multiple profiles ---")
+    const multi_checker = seccomp_checker_new(0)
+    const alpha = sandbox_profile_new("alpha", 1)
+    sandbox_profile_allow(alpha, "read", 0)
+    const beta = sandbox_profile_new("beta", 1)
+    sandbox_profile_allow(beta, "socket", 41)
+    seccomp_checker_register_profile(multi_checker, alpha)
+    seccomp_checker_register_profile(multi_checker, beta)
+    seccomp_checker_activate_profile(multi_checker, "alpha")
+    seccomp_checker_check_syscall(multi_checker, "read", 0, 20, 1)
+    const multi_first = seccomp_checker_violation_count(multi_checker)
+    println("multi first violations: {multi_first}")
+    seccomp_checker_check_syscall(multi_checker, "socket", 41, 21, 1)
+    const multi_second = seccomp_checker_violation_count(multi_checker)
+    println("multi second violations: {multi_second}")
+    seccomp_checker_activate_profile(multi_checker, "beta")
+    seccomp_checker_check_syscall(multi_checker, "socket", 41, 22, 1)
+    const multi_switch = seccomp_checker_violation_count(multi_checker)
+    println("multi switch violations: {multi_switch}")
+
+    println("--- checker summary ---")
+    const summary = seccomp_checker_summary(multi_checker)
+    if str_eq(summary, "") == 0 {
+        println("summary non-empty: yes")
+    } else {
+        println("summary non-empty: no")
+    }
+
+    println("PASS")
+}

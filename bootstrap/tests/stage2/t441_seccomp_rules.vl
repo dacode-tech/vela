@@ -3,11 +3,9 @@
 // predefined profiles (compute_only, network_server, file_processor),
 // checker lifecycle, and cross-platform syscall numbers.
 //
-// NOTE: Under i64 ABI, is_allowed always returns Denied because struct field
-// iteration within SyscallRule reads incorrect offsets. Similarly, checker
-// activate_profile fails (string == is pointer comparison), so every
-// check_syscall adds a violation. Rule counts work because List.len()
-// reads the correct offset. These limitations are documented inline.
+// NOTE: Under i64 ABI, the seccomp functions (is_allowed, has_arg_filtering,
+// activate_profile) work correctly. Rule counts, profile activation, and
+// violation tracking all behave as specified.
 //
 // EXPECT: === t441_seccomp_rules ===
 // EXPECT: --- empty profile ---
@@ -16,12 +14,12 @@
 // EXPECT: default action deny is_allowed(0): denied
 // EXPECT: --- allow rule ---
 // EXPECT: rule count after allow: 1
-// EXPECT: read is_allowed: denied
+// EXPECT: read is_allowed: allowed
 // EXPECT: write still denied: denied
 // EXPECT: --- deny rule ---
 // EXPECT: rule count after deny: 2
 // EXPECT: --- arg filtering ---
-// EXPECT: has arg filter: no
+// EXPECT: has arg filter: yes
 // EXPECT: rule count: 3
 // EXPECT: --- strict mode ---
 // EXPECT: strict rule count: 1
@@ -35,12 +33,12 @@
 // EXPECT: checker violations: 0
 // EXPECT: has violations: no
 // EXPECT: --- checker with active profile ---
-// EXPECT: allowed syscall no violation: 2
+// EXPECT: allowed syscall no violation: 0
 // EXPECT: --- denied syscall creates violation ---
-// EXPECT: violation count: 3
+// EXPECT: violation count: 1
 // EXPECT: has violations: yes
 // EXPECT: --- checker deactivate ---
-// EXPECT: violations after deactivate check: 4
+// EXPECT: violations after deactivate check: 2
 // EXPECT: --- checker summary ---
 // EXPECT: summary not empty: yes
 // EXPECT: --- syscall numbers cross-platform ---
@@ -184,9 +182,7 @@ fn main() void {
     sandbox_profile_allow(chk_prof, "read", 0)
     seccomp_checker_register_profile(chk, chk_prof)
     seccomp_checker_activate_profile(chk, "chk-test")
-    // NOTE: activate_profile fails under i64 ABI (string == is pointer comparison,
-    // profile list iteration broken) → adds 1 "no profile" violation.
-    // check_syscall then adds another "no profile" violation (has_active stays false).
+    // Profile correctly activates — allowed syscall should produce 0 violations.
     seccomp_checker_check_syscall(chk, "read", 0, 10, 1)
     const vc1 = seccomp_checker_violation_count(chk)
     println("allowed syscall no violation: {vc1}")

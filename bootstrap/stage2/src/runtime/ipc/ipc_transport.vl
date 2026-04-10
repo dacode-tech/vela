@@ -93,10 +93,24 @@ pub fn pipe_config_default(name: string) PipeConfig {
         buffer_size: 4096, blocking: true, timeout_ms: 5000 }
 }
 
+pub fn pipe_config_with_buffer_size(config: PipeConfig, buffer_size: u64) PipeConfig {
+    return PipeConfig{
+        name: config.name, mode: config.mode,
+        buffer_size: buffer_size, blocking: config.blocking, timeout_ms: config.timeout_ms }
+}
+
 pub fn pipe_handle_new(config: PipeConfig, id: u64) PipeHandle {
     return PipeHandle{
         config: config, handle_id: id, state: PipeState.Created,
         bytes_written: 0, bytes_read: 0 }
+}
+
+pub fn pipe_handle_state(handle: &PipeHandle) PipeState {
+    return handle.state
+}
+
+pub fn pipe_handle_force_state(handle: &mut PipeHandle, state: PipeState) void {
+    handle.state = state
 }
 
 pub fn pipe_open(handle: &mut PipeHandle) IpcTransportError {
@@ -197,10 +211,21 @@ pub fn unix_socket_config_default(path: string) UnixSocketConfig {
         blocking: true, timeout_ms: 10000 }
 }
 
+pub fn unix_socket_config_with_kind(config: UnixSocketConfig, kind: SocketKind) UnixSocketConfig {
+    return UnixSocketConfig{
+        path: config.path, kind: kind,
+        backlog: config.backlog, buffer_size: config.buffer_size,
+        blocking: config.blocking, timeout_ms: config.timeout_ms }
+}
+
 pub fn unix_socket_new(config: UnixSocketConfig, id: u64) UnixSocketHandle {
     return UnixSocketHandle{
         config: config, handle_id: id, state: SocketState.Unbound,
         peer_connected: false, messages_sent: 0, messages_received: 0 }
+}
+
+pub fn unix_socket_state(handle: &UnixSocketHandle) SocketState {
+    return handle.state
 }
 
 pub fn unix_socket_bind(handle: &mut UnixSocketHandle) IpcTransportError {
@@ -310,10 +335,34 @@ pub fn message_queue_config_default(name: string) MessageQueueConfig {
         max_message_size: 8192, blocking: true, timeout_ms: 5000 }
 }
 
+pub fn message_queue_config_with_max_messages(config: MessageQueueConfig,
+                                              max_messages: u64) MessageQueueConfig {
+    return MessageQueueConfig{
+        name: config.name, max_messages: max_messages,
+        max_message_size: config.max_message_size,
+        blocking: config.blocking, timeout_ms: config.timeout_ms }
+}
+
+pub fn message_queue_config_with_max_message_size(config: MessageQueueConfig,
+                                                  max_message_size: u64) MessageQueueConfig {
+    return MessageQueueConfig{
+        name: config.name, max_messages: config.max_messages,
+        max_message_size: max_message_size,
+        blocking: config.blocking, timeout_ms: config.timeout_ms }
+}
+
 pub fn message_queue_new(config: MessageQueueConfig, id: u64) MessageQueueHandle {
     return MessageQueueHandle{
         config: config, handle_id: id, is_open: false, was_closed: false,
         current_depth: 0, total_sent: 0, total_received: 0 }
+}
+
+pub fn message_queue_is_open(handle: &MessageQueueHandle) bool {
+    return handle.is_open
+}
+
+pub fn message_queue_was_closed(handle: &MessageQueueHandle) bool {
+    return handle.was_closed
 }
 
 pub fn message_queue_open(handle: &mut MessageQueueHandle) IpcTransportError {
@@ -405,6 +454,10 @@ pub fn signal_handler_new(signal: SignalKind, disposition: SignalDisposition,
     return SignalHandler{
         signal: signal, disposition: disposition,
         handler_name: name, registered: false }
+}
+
+pub fn signal_handler_registered(handler: &SignalHandler) bool {
+    return handler.registered
 }
 
 pub fn signal_register(handler: &mut SignalHandler) IpcTransportError {

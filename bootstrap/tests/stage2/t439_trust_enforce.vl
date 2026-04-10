@@ -32,7 +32,7 @@
 // EXPECT: --- check_unsafe_block without trust ---
 // EXPECT: violations after bad unsafe: 6
 // EXPECT: --- check_unsafe_block with empty reason ---
-// EXPECT: violations after empty reason: 8
+// EXPECT: violations after empty reason: 7
 // EXPECT: --- format summary ---
 // EXPECT: summary not empty: yes
 // EXPECT: --- result type ---

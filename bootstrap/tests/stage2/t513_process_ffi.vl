@@ -1,0 +1,318 @@
+// EXPECT: === t513_process_ffi ===
+// EXPECT: --- enum names ---
+// EXPECT: transport 0: shared_memory
+// EXPECT: transport 1: pipe
+// EXPECT: state 0: idle
+// EXPECT: state 1: busy
+// EXPECT: state 2: crashed
+// EXPECT: state 3: restarting
+// EXPECT: state 4: terminated
+// EXPECT: error 0: none
+// EXPECT: error 1: worker_crash
+// EXPECT: error 2: timeout
+// EXPECT: error 3: ipc_failure
+// EXPECT: error 4: resource_exhausted
+// EXPECT: error 5: pool_exhausted
+// EXPECT: error 6: restart_limit_reached
+// EXPECT: error 7: invalid_config
+// EXPECT: --- config constructors ---
+// EXPECT: default pool_size: 2
+// EXPECT: default transport: pipe
+// EXPECT: default timeout: 30
+// EXPECT: default max_memory: 268435456
+// EXPECT: default max_cpu: 60
+// EXPECT: default restart_on_crash: yes
+// EXPECT: default max_restarts: 3
+// EXPECT: default seccomp: no
+// EXPECT: default profile: default
+// EXPECT: default drop_privileges: no
+// EXPECT: strict pool_size: 4
+// EXPECT: strict transport: shared_memory
+// EXPECT: strict timeout: 12
+// EXPECT: strict max_restarts: 5
+// EXPECT: strict seccomp: yes
+// EXPECT: strict profile ok: yes
+// EXPECT: strict drop_privileges: yes
+// EXPECT: --- constructors ---
+// EXPECT: worker id: 7
+// EXPECT: worker pid: 0
+// EXPECT: worker state: idle
+// EXPECT: worker call_count: 0
+// EXPECT: worker last_exit: 0
+// EXPECT: buffer id: 5
+// EXPECT: buffer size: 2048
+// EXPECT: buffer allocated: yes
+// EXPECT: buffer write_offset: 0
+// EXPECT: buffer read_offset: 0
+// EXPECT: descriptor name ok: yes
+// EXPECT: descriptor params: 3
+// EXPECT: descriptor result_size: 0
+// EXPECT: descriptor total_buffer: 0
+// EXPECT: descriptor pointer_fixup: no
+// EXPECT: --- pool lifecycle ---
+// EXPECT: lifecycle: init=1 workers=2 healthy=1 double_init=1 zero_init=0 zero_workers=0
+// EXPECT: --- worker transitions ---
+// EXPECT: transition: first_idle=0 busy=1 busy_state=busy call_count=1 idle=1 idle_state=idle busy_again=1 crash_kind=worker_crash crash_msg=1 crash_count=1 crash_state=restarting restart=1 restart_state=idle restart_count=1 last_signal=11
+// EXPECT: --- find idle worker ---
+// EXPECT: find_idle: after_one_busy=1 all_busy=2
+// EXPECT: --- dispatch ---
+// EXPECT: dispatch: pre=invalid_config pre_msg=1 d1=1 d1w=0 a1=1 d2=1 d2w=1 a2=2 d3=pool_exhausted d3_msg=1 calls=2
+// EXPECT: --- crash limit ---
+// EXPECT: crash_limit: kind=restart_limit_reached count=4 state=terminated restarts=4
+// EXPECT: --- timeout handling ---
+// EXPECT: timeout: kind1=timeout state1=crashed count1=1 restart=1 limit=restart_limit_reached count=4 state=terminated
+// EXPECT: --- buffer management ---
+// EXPECT: buffer0 id: 0
+// EXPECT: buffer1 id: 1
+// EXPECT: buffer count after alloc: 2
+// EXPECT: release buffer0: yes
+// EXPECT: buffer count after release: 1
+// EXPECT: buffer2 id: 2
+// EXPECT: release missing: no
+// EXPECT: buffer count final: 2
+// EXPECT: --- descriptor registry ---
+// EXPECT: descriptor count: 1
+// EXPECT: --- health check ---
+// EXPECT: health: initial=1 all_busy=0 one_idle=1
+// EXPECT: --- summary ---
+// EXPECT: summary non-empty: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn transport_kind_name(t: i64) string
+fn worker_state_name(s: i64) string
+fn process_ffi_error_name(e: i64) string
+
+fn worker_config_default() i64
+fn worker_config_strict(pool_size: i64, timeout_secs: i64, profile_name: string) i64
+fn worker_config_pool_size(cfg: i64) i64
+fn worker_config_transport(cfg: i64) i64
+fn worker_config_timeout_secs(cfg: i64) i64
+fn worker_config_max_memory_bytes(cfg: i64) i64
+fn worker_config_max_cpu_secs(cfg: i64) i64
+fn worker_config_restart_on_crash(cfg: i64) i64
+fn worker_config_max_restarts(cfg: i64) i64
+fn worker_config_apply_seccomp(cfg: i64) i64
+fn worker_config_profile_name(cfg: i64) string
+fn worker_config_drop_privileges(cfg: i64) i64
+
+fn worker_process_new(worker_id: i64) i64
+fn worker_process_worker_id(w: i64) i64
+fn worker_process_pid(w: i64) i64
+fn worker_process_state(w: i64) i64
+fn worker_process_call_count(w: i64) i64
+fn worker_process_last_exit_code(w: i64) i64
+
+fn ipc_buffer_new(buffer_id: i64, size_bytes: i64) i64
+fn ipc_buffer_buffer_id(buf: i64) i64
+fn ipc_buffer_size_bytes(buf: i64) i64
+fn ipc_buffer_is_allocated(buf: i64) i64
+fn ipc_buffer_write_offset(buf: i64) i64
+fn ipc_buffer_read_offset(buf: i64) i64
+
+fn marshal_descriptor_new(func_name: string, param_count: i64) i64
+fn marshal_descriptor_func_name(desc: i64) string
+fn marshal_descriptor_param_count(desc: i64) i64
+fn marshal_descriptor_result_size(desc: i64) i64
+fn marshal_descriptor_total_buffer_size(desc: i64) i64
+fn marshal_descriptor_needs_pointer_fixup(desc: i64) i64
+
+fn process_ffi_manager_new(pool_name: string, config: i64) i64
+fn process_ffi_init_pool(mgr: i64) i64
+fn process_ffi_register_descriptor(mgr: i64, desc: i64) void
+fn process_ffi_descriptor_count(mgr: i64) i64
+fn process_ffi_allocate_buffer(mgr: i64, size_bytes: i64) i64
+fn process_ffi_release_buffer(mgr: i64, buffer_id: i64) i64
+fn process_ffi_buffer_count(mgr: i64) i64
+fn process_ffi_summary(mgr: i64) string
+
+fn process_ffi_test_pool_lifecycle_report() string
+fn process_ffi_test_worker_transition_report() string
+fn process_ffi_test_find_idle_report() string
+fn process_ffi_test_dispatch_report() string
+fn process_ffi_test_crash_limit_report() string
+fn process_ffi_test_timeout_report() string
+fn process_ffi_test_health_report() string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t513_process_ffi ===")
+
+    println("--- enum names ---")
+    const transport0 = transport_kind_name(0)
+    println("transport 0: {transport0}")
+    const transport1 = transport_kind_name(1)
+    println("transport 1: {transport1}")
+    const state0 = worker_state_name(0)
+    println("state 0: {state0}")
+    const state1 = worker_state_name(1)
+    println("state 1: {state1}")
+    const state2 = worker_state_name(2)
+    println("state 2: {state2}")
+    const state3 = worker_state_name(3)
+    println("state 3: {state3}")
+    const state4 = worker_state_name(4)
+    println("state 4: {state4}")
+    const error0 = process_ffi_error_name(0)
+    println("error 0: {error0}")
+    const error1 = process_ffi_error_name(1)
+    println("error 1: {error1}")
+    const error2 = process_ffi_error_name(2)
+    println("error 2: {error2}")
+    const error3 = process_ffi_error_name(3)
+    println("error 3: {error3}")
+    const error4 = process_ffi_error_name(4)
+    println("error 4: {error4}")
+    const error5 = process_ffi_error_name(5)
+    println("error 5: {error5}")
+    const error6 = process_ffi_error_name(6)
+    println("error 6: {error6}")
+    const error7 = process_ffi_error_name(7)
+    println("error 7: {error7}")
+
+    println("--- config constructors ---")
+    const cfg_default = worker_config_default()
+    const def_pool = worker_config_pool_size(cfg_default)
+    println("default pool_size: {def_pool}")
+    const def_transport_name = transport_kind_name(worker_config_transport(cfg_default))
+    println("default transport: {def_transport_name}")
+    const def_timeout = worker_config_timeout_secs(cfg_default)
+    println("default timeout: {def_timeout}")
+    const def_mem = worker_config_max_memory_bytes(cfg_default)
+    println("default max_memory: {def_mem}")
+    const def_cpu = worker_config_max_cpu_secs(cfg_default)
+    println("default max_cpu: {def_cpu}")
+    const def_restart = yn(worker_config_restart_on_crash(cfg_default))
+    println("default restart_on_crash: {def_restart}")
+    const def_restarts = worker_config_max_restarts(cfg_default)
+    println("default max_restarts: {def_restarts}")
+    const def_seccomp = yn(worker_config_apply_seccomp(cfg_default))
+    println("default seccomp: {def_seccomp}")
+    const def_profile = worker_config_profile_name(cfg_default)
+    println("default profile: {def_profile}")
+    const def_drop = yn(worker_config_drop_privileges(cfg_default))
+    println("default drop_privileges: {def_drop}")
+
+    const cfg_strict = worker_config_strict(4, 12, "strict-profile")
+    const strict_pool = worker_config_pool_size(cfg_strict)
+    println("strict pool_size: {strict_pool}")
+    const strict_transport_name = transport_kind_name(worker_config_transport(cfg_strict))
+    println("strict transport: {strict_transport_name}")
+    const strict_timeout = worker_config_timeout_secs(cfg_strict)
+    println("strict timeout: {strict_timeout}")
+    const strict_restarts = worker_config_max_restarts(cfg_strict)
+    println("strict max_restarts: {strict_restarts}")
+    const strict_seccomp = yn(worker_config_apply_seccomp(cfg_strict))
+    println("strict seccomp: {strict_seccomp}")
+    const strict_profile_ok = yn(str_eq(worker_config_profile_name(cfg_strict), "strict-profile"))
+    println("strict profile ok: {strict_profile_ok}")
+    const strict_drop = yn(worker_config_drop_privileges(cfg_strict))
+    println("strict drop_privileges: {strict_drop}")
+
+    println("--- constructors ---")
+    const worker = worker_process_new(7)
+    const worker_id = worker_process_worker_id(worker)
+    println("worker id: {worker_id}")
+    const worker_pid = worker_process_pid(worker)
+    println("worker pid: {worker_pid}")
+    const worker_state = worker_state_name(worker_process_state(worker))
+    println("worker state: {worker_state}")
+    const worker_calls = worker_process_call_count(worker)
+    println("worker call_count: {worker_calls}")
+    const worker_exit = worker_process_last_exit_code(worker)
+    println("worker last_exit: {worker_exit}")
+
+    const buffer = ipc_buffer_new(5, 2048)
+    const buffer_id = ipc_buffer_buffer_id(buffer)
+    println("buffer id: {buffer_id}")
+    const buffer_size = ipc_buffer_size_bytes(buffer)
+    println("buffer size: {buffer_size}")
+    const buffer_alloc = yn(ipc_buffer_is_allocated(buffer))
+    println("buffer allocated: {buffer_alloc}")
+    const buffer_write = ipc_buffer_write_offset(buffer)
+    println("buffer write_offset: {buffer_write}")
+    const buffer_read = ipc_buffer_read_offset(buffer)
+    println("buffer read_offset: {buffer_read}")
+
+    const desc = marshal_descriptor_new("ffi_call", 3)
+    const desc_name_ok = yn(str_eq(marshal_descriptor_func_name(desc), "ffi_call"))
+    println("descriptor name ok: {desc_name_ok}")
+    const desc_params = marshal_descriptor_param_count(desc)
+    println("descriptor params: {desc_params}")
+    const desc_result = marshal_descriptor_result_size(desc)
+    println("descriptor result_size: {desc_result}")
+    const desc_total = marshal_descriptor_total_buffer_size(desc)
+    println("descriptor total_buffer: {desc_total}")
+    const desc_fixup = yn(marshal_descriptor_needs_pointer_fixup(desc))
+    println("descriptor pointer_fixup: {desc_fixup}")
+
+    println("--- pool lifecycle ---")
+    const lifecycle = process_ffi_test_pool_lifecycle_report()
+    println("lifecycle: {lifecycle}")
+
+    println("--- worker transitions ---")
+    const transition = process_ffi_test_worker_transition_report()
+    println("transition: {transition}")
+
+    println("--- find idle worker ---")
+    const find_idle = process_ffi_test_find_idle_report()
+    println("find_idle: {find_idle}")
+
+    println("--- dispatch ---")
+    const dispatch = process_ffi_test_dispatch_report()
+    println("dispatch: {dispatch}")
+
+    println("--- crash limit ---")
+    const crash_limit = process_ffi_test_crash_limit_report()
+    println("crash_limit: {crash_limit}")
+
+    println("--- timeout handling ---")
+    const timeout = process_ffi_test_timeout_report()
+    println("timeout: {timeout}")
+
+    println("--- buffer management ---")
+    const mgr_buffer = process_ffi_manager_new("buffer", worker_config_default())
+    const buffer0_id = process_ffi_allocate_buffer(mgr_buffer, 4096)
+    println("buffer0 id: {buffer0_id}")
+    const buffer1_id = process_ffi_allocate_buffer(mgr_buffer, 8192)
+    println("buffer1 id: {buffer1_id}")
+    const buffer_count_alloc = process_ffi_buffer_count(mgr_buffer)
+    println("buffer count after alloc: {buffer_count_alloc}")
+    const release0 = yn(process_ffi_release_buffer(mgr_buffer, 0))
+    println("release buffer0: {release0}")
+    const buffer_count_release = process_ffi_buffer_count(mgr_buffer)
+    println("buffer count after release: {buffer_count_release}")
+    const buffer2_id = process_ffi_allocate_buffer(mgr_buffer, 2048)
+    println("buffer2 id: {buffer2_id}")
+    const release_missing = yn(process_ffi_release_buffer(mgr_buffer, 99))
+    println("release missing: {release_missing}")
+    const buffer_count_final = process_ffi_buffer_count(mgr_buffer)
+    println("buffer count final: {buffer_count_final}")
+
+    println("--- descriptor registry ---")
+    const mgr_desc = process_ffi_manager_new("desc", worker_config_default())
+    process_ffi_register_descriptor(mgr_desc, desc)
+    const desc_count = process_ffi_descriptor_count(mgr_desc)
+    println("descriptor count: {desc_count}")
+
+    println("--- health check ---")
+    const health = process_ffi_test_health_report()
+    println("health: {health}")
+
+    println("--- summary ---")
+    const mgr_summary = process_ffi_manager_new("summary", worker_config_default())
+    process_ffi_init_pool(mgr_summary)
+    const summary = process_ffi_summary(mgr_summary)
+    const summary_non_empty = yn(str_eq(summary, "") == 0)
+    println("summary non-empty: {summary_non_empty}")
+
+    println("PASS")
+}

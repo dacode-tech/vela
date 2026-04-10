@@ -247,6 +247,9 @@ pub fn trust_checker_exit_function(checker: &mut TrustChecker) void {
 // level is set to the declared tier, allowing safe functions to
 // contain @trust(ffi) unsafe blocks per DEC-025. Saves previous
 // block state for nested unsafe block support.
+// NOTE: prev_* fields store only one level of history (not a stack).
+// Nesting depths > 2 will lose intermediate state on exit.
+// TODO(stage2.1): replace prev_* with a List-based stack for full nesting.
 pub fn trust_checker_enter_unsafe(checker: &mut TrustChecker, level: TrustLevel, reason: string) void {
     checker.prev_block_level = checker.context.block_level
     checker.prev_in_unsafe = checker.context.in_unsafe_block
@@ -266,8 +269,24 @@ pub fn trust_checker_enter_unsafe(checker: &mut TrustChecker, level: TrustLevel,
 // trust_checker_exit_unsafe leaves an unsafe block, restoring the
 // previous block-level trust context. Supports nested blocks.
 pub fn trust_checker_exit_unsafe(checker: &mut TrustChecker) void {
-    if checker.unsafe_depth > 0 {
-        checker.unsafe_depth = checker.unsafe_depth - 1
+    if checker.unsafe_depth == 0 {
+        return
+    }
+    checker.unsafe_depth = checker.unsafe_depth - 1
+    if checker.unsafe_depth == 0 {
+        checker.context = TrustContext{
+            module_level: checker.context.module_level,
+            module_contained: checker.context.module_contained,
+            function_level: checker.context.function_level,
+            has_function_trust: checker.context.has_function_trust,
+            block_level: TrustLevel.Safe,
+            in_unsafe_block: false,
+            reason: ""
+        }
+        checker.prev_block_level = TrustLevel.Safe
+        checker.prev_in_unsafe = false
+        checker.prev_reason = ""
+        return
     }
     checker.context = TrustContext{
         module_level: checker.context.module_level,
@@ -277,11 +296,6 @@ pub fn trust_checker_exit_unsafe(checker: &mut TrustChecker) void {
         block_level: checker.prev_block_level,
         in_unsafe_block: checker.prev_in_unsafe,
         reason: checker.prev_reason
-    }
-    if checker.unsafe_depth == 0 {
-        checker.prev_block_level = TrustLevel.Safe
-        checker.prev_in_unsafe = false
-        checker.prev_reason = ""
     }
 }
 
@@ -341,6 +355,7 @@ pub fn trust_checker_check_call(checker: &mut TrustChecker, callee_level: TrustL
 //   1. Must declare a trust tier (block_level must not be Safe)
 //   2. Must have a non-empty reason string for audit trail
 pub fn trust_checker_check_unsafe_block(checker: &mut TrustChecker, reason: string, line: u64, col: u64) void {
+    const effective = trust_checker_effective_level(checker)
     const block_rank = trust_level_rank(checker.context.block_level)
     if block_rank == 0 {
         const v = TrustViolation{
@@ -515,4 +530,18 @@ pub fn trust_checker_get_result(checker: &TrustChecker) TrustCheckResult {
         is_valid: false,
         violations: checker.violations
     }
+}
+
+// trust_check_result_is_valid exposes TrustCheckResult validity to
+// cross-module callers compiled under the i64 ABI.
+pub fn trust_check_result_is_valid(result: &TrustCheckResult) bool {
+    return result.is_valid
+}
+
+// trust_check_result_violation_count exposes the number of violations
+// carried by a TrustCheckResult for cross-module tests.
+pub fn trust_check_result_violation_count(result: &TrustCheckResult) u64 {
+    const len = result.violations.len()
+    const count: u64 = len
+    return count
 }

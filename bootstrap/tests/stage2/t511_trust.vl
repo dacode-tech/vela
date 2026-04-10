@@ -1,0 +1,354 @@
+// Test: Trust tier helper and checker behavior (checker/trust.vl, DEC-025)
+// EXPECT: === t511_trust ===
+// EXPECT: --- level names and ranks ---
+// EXPECT: level 0 name: safe
+// EXPECT: level 0 rank: 0
+// EXPECT: level 1 name: internal
+// EXPECT: level 1 rank: 1
+// EXPECT: level 2 name: syscall
+// EXPECT: level 2 rank: 2
+// EXPECT: level 3 name: ffi
+// EXPECT: level 3 rank: 3
+// EXPECT: --- level from name ---
+// EXPECT: from safe: safe
+// EXPECT: from internal: internal
+// EXPECT: from syscall: syscall
+// EXPECT: from ffi: ffi
+// EXPECT: from unknown: safe
+// EXPECT: --- level allows ---
+// EXPECT: safe allows safe: yes
+// EXPECT: safe allows internal: no
+// EXPECT: safe allows syscall: no
+// EXPECT: safe allows ffi: no
+// EXPECT: internal allows safe: yes
+// EXPECT: internal allows syscall: no
+// EXPECT: syscall allows internal: yes
+// EXPECT: ffi allows safe: yes
+// EXPECT: ffi allows ffi: yes
+// EXPECT: --- violation kind names ---
+// EXPECT: kind 0: UnsafeWithoutTrust
+// EXPECT: kind 1: TrustLevelExceeded
+// EXPECT: kind 2: MissingReason
+// EXPECT: kind 3: EmptyReason
+// EXPECT: kind 4: CallerTrustInsufficient
+// EXPECT: kind 5: FFIEffectNotDeclared
+// EXPECT: kind 6: InternalInUserCode
+// EXPECT: kind 7: SyscallInUserCode
+// EXPECT: --- checker init ---
+// EXPECT: init effective: safe
+// EXPECT: init violations: 0
+// EXPECT: init has violations: no
+// EXPECT: init propagates ffi: no
+// EXPECT: --- module level ---
+// EXPECT: module internal effective: internal
+// EXPECT: module ffi effective: ffi
+// EXPECT: module ffi propagates: yes
+// EXPECT: module ffi contained propagates: no
+// EXPECT: --- function scope ---
+// EXPECT: function module base: internal
+// EXPECT: function scope effective: syscall
+// EXPECT: after fn exit syscall rejected: yes
+// EXPECT: after fn exit internal ok: yes
+// EXPECT: --- unsafe blocks ---
+// EXPECT: unsafe internal effective: internal
+// EXPECT: unsafe internal op ok: yes
+// EXPECT: after unsafe exit internal rejected: yes
+// EXPECT: --- nested unsafe ---
+// EXPECT: nested outer effective: syscall
+// EXPECT: nested inner effective: ffi
+// EXPECT: after inner exit ffi rejected: yes
+// EXPECT: after outer exit syscall rejected: yes
+// EXPECT: --- check_call ---
+// EXPECT: safe->ffi violations: 1
+// EXPECT: safe->internal violations: 2
+// EXPECT: ffi->safe added violation: no
+// EXPECT: internal->syscall added violation: yes
+// EXPECT: --- check_ffi_call ---
+// EXPECT: safe ffi rejected: yes
+// EXPECT: ffi ffi accepted: yes
+// EXPECT: --- check_syscall ---
+// EXPECT: safe syscall rejected: yes
+// EXPECT: syscall syscall accepted: yes
+// EXPECT: ffi syscall accepted: yes
+// EXPECT: --- check_internal_op ---
+// EXPECT: safe internal rejected: yes
+// EXPECT: internal internal accepted: yes
+// EXPECT: ffi internal accepted: yes
+// EXPECT: --- check_unsafe_block ---
+// EXPECT: unsafe without trust added: yes
+// EXPECT: unsafe empty reason added: yes
+// EXPECT: unsafe valid block clean: yes
+// EXPECT: --- format_summary ---
+// EXPECT: summary non-empty: yes
+// EXPECT: summary exact: yes
+// EXPECT: --- result type ---
+// EXPECT: ok result valid: yes
+// EXPECT: ok result violations: 0
+// EXPECT: bad result valid: no
+// EXPECT: bad result violations: 1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn trust_level_name(level: i64) string
+fn trust_level_rank(level: i64) i64
+fn trust_level_from_name(name: string) i64
+fn trust_level_allows(context_level: i64, required_level: i64) i64
+fn trust_violation_kind_name(kind: i64) string
+
+fn new_trust_checker() i64
+fn trust_checker_set_module(checker: i64, level: i64, contained: i64) void
+fn trust_checker_enter_function(checker: i64, level: i64) void
+fn trust_checker_exit_function(checker: i64) void
+fn trust_checker_enter_unsafe(checker: i64, level: i64, reason: string) void
+fn trust_checker_exit_unsafe(checker: i64) void
+fn trust_checker_effective_level(checker: i64) i64
+fn trust_checker_check_call(checker: i64, callee_level: i64, line: i64, col: i64) void
+fn trust_checker_check_unsafe_block(checker: i64, reason: string, line: i64, col: i64) void
+fn trust_checker_check_ffi_call(checker: i64, line: i64, col: i64) void
+fn trust_checker_check_syscall(checker: i64, line: i64, col: i64) void
+fn trust_checker_check_internal_op(checker: i64, line: i64, col: i64) void
+fn trust_checker_propagates_ffi(checker: i64) i64
+fn trust_checker_has_violations(checker: i64) i64
+fn trust_checker_violation_count(checker: i64) i64
+fn trust_checker_format_summary(checker: i64) string
+fn trust_checker_get_result(checker: i64) i64
+fn new_trust_check_result_ok() i64
+fn trust_check_result_is_valid(result: i64) i64
+fn trust_check_result_violation_count(result: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t511_trust ===")
+
+    println("--- level names and ranks ---")
+    const level0_name = trust_level_name(0)
+    const level1_name = trust_level_name(1)
+    const level2_name = trust_level_name(2)
+    const level3_name = trust_level_name(3)
+    println("level 0 name: {level0_name}")
+    println("level 0 rank: {trust_level_rank(0)}")
+    println("level 1 name: {level1_name}")
+    println("level 1 rank: {trust_level_rank(1)}")
+    println("level 2 name: {level2_name}")
+    println("level 2 rank: {trust_level_rank(2)}")
+    println("level 3 name: {level3_name}")
+    println("level 3 rank: {trust_level_rank(3)}")
+
+    println("--- level from name ---")
+    const from_safe = trust_level_name(trust_level_from_name("safe"))
+    const from_internal = trust_level_name(trust_level_from_name("internal"))
+    const from_syscall = trust_level_name(trust_level_from_name("syscall"))
+    const from_ffi = trust_level_name(trust_level_from_name("ffi"))
+    const from_unknown = trust_level_name(trust_level_from_name("mystery"))
+    println("from safe: {from_safe}")
+    println("from internal: {from_internal}")
+    println("from syscall: {from_syscall}")
+    println("from ffi: {from_ffi}")
+    println("from unknown: {from_unknown}")
+
+    println("--- level allows ---")
+    println("safe allows safe: {yn(trust_level_allows(0, 0))}")
+    println("safe allows internal: {yn(trust_level_allows(0, 1))}")
+    println("safe allows syscall: {yn(trust_level_allows(0, 2))}")
+    println("safe allows ffi: {yn(trust_level_allows(0, 3))}")
+    println("internal allows safe: {yn(trust_level_allows(1, 0))}")
+    println("internal allows syscall: {yn(trust_level_allows(1, 2))}")
+    println("syscall allows internal: {yn(trust_level_allows(2, 1))}")
+    println("ffi allows safe: {yn(trust_level_allows(3, 0))}")
+    println("ffi allows ffi: {yn(trust_level_allows(3, 3))}")
+
+    println("--- violation kind names ---")
+    println("kind 0: {trust_violation_kind_name(0)}")
+    println("kind 1: {trust_violation_kind_name(1)}")
+    println("kind 2: {trust_violation_kind_name(2)}")
+    println("kind 3: {trust_violation_kind_name(3)}")
+    println("kind 4: {trust_violation_kind_name(4)}")
+    println("kind 5: {trust_violation_kind_name(5)}")
+    println("kind 6: {trust_violation_kind_name(6)}")
+    println("kind 7: {trust_violation_kind_name(7)}")
+
+    println("--- checker init ---")
+    const init_chk = new_trust_checker()
+    const init_level = trust_level_name(trust_checker_effective_level(init_chk))
+    println("init effective: {init_level}")
+    println("init violations: {trust_checker_violation_count(init_chk)}")
+    println("init has violations: {yn(trust_checker_has_violations(init_chk))}")
+    println("init propagates ffi: {yn(trust_checker_propagates_ffi(init_chk))}")
+
+    println("--- module level ---")
+    const mod_chk = new_trust_checker()
+    trust_checker_set_module(mod_chk, 1, 0)
+    const mod_internal = trust_level_name(trust_checker_effective_level(mod_chk))
+    println("module internal effective: {mod_internal}")
+    trust_checker_set_module(mod_chk, 3, 0)
+    const mod_ffi = trust_level_name(trust_checker_effective_level(mod_chk))
+    println("module ffi effective: {mod_ffi}")
+    println("module ffi propagates: {yn(trust_checker_propagates_ffi(mod_chk))}")
+    trust_checker_set_module(mod_chk, 3, 1)
+    println("module ffi contained propagates: {yn(trust_checker_propagates_ffi(mod_chk))}")
+
+    println("--- function scope ---")
+    const fn_chk = new_trust_checker()
+    trust_checker_set_module(fn_chk, 1, 0)
+    const fn_base = trust_level_name(trust_checker_effective_level(fn_chk))
+    println("function module base: {fn_base}")
+    trust_checker_enter_function(fn_chk, 2)
+    const fn_effective = trust_level_name(trust_checker_effective_level(fn_chk))
+    println("function scope effective: {fn_effective}")
+    trust_checker_exit_function(fn_chk)
+    const fn_before_sys = trust_checker_violation_count(fn_chk)
+    trust_checker_check_syscall(fn_chk, 10, 1)
+    const fn_after_sys = trust_checker_violation_count(fn_chk)
+    println("after fn exit syscall rejected: {yn(fn_after_sys > fn_before_sys)}")
+    const fn_before_internal = trust_checker_violation_count(fn_chk)
+    trust_checker_check_internal_op(fn_chk, 11, 1)
+    const fn_after_internal = trust_checker_violation_count(fn_chk)
+    println("after fn exit internal ok: {yn(fn_after_internal == fn_before_internal)}")
+
+    println("--- unsafe blocks ---")
+    const unsafe_chk = new_trust_checker()
+    trust_checker_enter_unsafe(unsafe_chk, 1, "internal helper")
+    const unsafe_effective = trust_level_name(trust_checker_effective_level(unsafe_chk))
+    println("unsafe internal effective: {unsafe_effective}")
+    const unsafe_before_ok = trust_checker_violation_count(unsafe_chk)
+    trust_checker_check_internal_op(unsafe_chk, 12, 1)
+    const unsafe_after_ok = trust_checker_violation_count(unsafe_chk)
+    println("unsafe internal op ok: {yn(unsafe_after_ok == unsafe_before_ok)}")
+    trust_checker_exit_unsafe(unsafe_chk)
+    const unsafe_before_fail = trust_checker_violation_count(unsafe_chk)
+    trust_checker_check_internal_op(unsafe_chk, 13, 1)
+    const unsafe_after_fail = trust_checker_violation_count(unsafe_chk)
+    println("after unsafe exit internal rejected: {yn(unsafe_after_fail > unsafe_before_fail)}")
+
+    println("--- nested unsafe ---")
+    const nested_chk = new_trust_checker()
+    trust_checker_enter_unsafe(nested_chk, 2, "outer syscall")
+    const nested_outer = trust_level_name(trust_checker_effective_level(nested_chk))
+    println("nested outer effective: {nested_outer}")
+    trust_checker_enter_unsafe(nested_chk, 3, "inner ffi")
+    const nested_inner = trust_level_name(trust_checker_effective_level(nested_chk))
+    println("nested inner effective: {nested_inner}")
+    trust_checker_exit_unsafe(nested_chk)
+    const nested_before_ffi = trust_checker_violation_count(nested_chk)
+    trust_checker_check_ffi_call(nested_chk, 14, 1)
+    const nested_after_ffi = trust_checker_violation_count(nested_chk)
+    println("after inner exit ffi rejected: {yn(nested_after_ffi > nested_before_ffi)}")
+    trust_checker_exit_unsafe(nested_chk)
+    const nested_before_sys = trust_checker_violation_count(nested_chk)
+    trust_checker_check_syscall(nested_chk, 15, 1)
+    const nested_after_sys = trust_checker_violation_count(nested_chk)
+    println("after outer exit syscall rejected: {yn(nested_after_sys > nested_before_sys)}")
+
+    println("--- check_call ---")
+    const call_chk = new_trust_checker()
+    trust_checker_check_call(call_chk, 3, 20, 1)
+    println("safe->ffi violations: {trust_checker_violation_count(call_chk)}")
+    trust_checker_check_call(call_chk, 1, 21, 1)
+    println("safe->internal violations: {trust_checker_violation_count(call_chk)}")
+    trust_checker_enter_function(call_chk, 3)
+    const call_before_safe = trust_checker_violation_count(call_chk)
+    trust_checker_check_call(call_chk, 0, 22, 1)
+    const call_after_safe = trust_checker_violation_count(call_chk)
+    println("ffi->safe added violation: {yn(call_after_safe > call_before_safe)}")
+    const call_chk2 = new_trust_checker()
+    trust_checker_set_module(call_chk2, 1, 0)
+    const call2_before = trust_checker_violation_count(call_chk2)
+    trust_checker_check_call(call_chk2, 2, 23, 1)
+    const call2_after = trust_checker_violation_count(call_chk2)
+    println("internal->syscall added violation: {yn(call2_after > call2_before)}")
+
+    println("--- check_ffi_call ---")
+    const ffi_chk = new_trust_checker()
+    const ffi_before_bad = trust_checker_violation_count(ffi_chk)
+    trust_checker_check_ffi_call(ffi_chk, 24, 1)
+    const ffi_after_bad = trust_checker_violation_count(ffi_chk)
+    println("safe ffi rejected: {yn(ffi_after_bad > ffi_before_bad)}")
+    trust_checker_set_module(ffi_chk, 3, 0)
+    const ffi_before_ok = trust_checker_violation_count(ffi_chk)
+    trust_checker_check_ffi_call(ffi_chk, 25, 1)
+    const ffi_after_ok = trust_checker_violation_count(ffi_chk)
+    println("ffi ffi accepted: {yn(ffi_after_ok == ffi_before_ok)}")
+
+    println("--- check_syscall ---")
+    const sys_chk = new_trust_checker()
+    const sys_before_bad = trust_checker_violation_count(sys_chk)
+    trust_checker_check_syscall(sys_chk, 26, 1)
+    const sys_after_bad = trust_checker_violation_count(sys_chk)
+    println("safe syscall rejected: {yn(sys_after_bad > sys_before_bad)}")
+    trust_checker_set_module(sys_chk, 2, 0)
+    const sys_before_ok = trust_checker_violation_count(sys_chk)
+    trust_checker_check_syscall(sys_chk, 27, 1)
+    const sys_after_ok = trust_checker_violation_count(sys_chk)
+    println("syscall syscall accepted: {yn(sys_after_ok == sys_before_ok)}")
+    trust_checker_set_module(sys_chk, 3, 0)
+    const sys_before_ffi = trust_checker_violation_count(sys_chk)
+    trust_checker_check_syscall(sys_chk, 28, 1)
+    const sys_after_ffi = trust_checker_violation_count(sys_chk)
+    println("ffi syscall accepted: {yn(sys_after_ffi == sys_before_ffi)}")
+
+    println("--- check_internal_op ---")
+    const int_chk = new_trust_checker()
+    const int_before_bad = trust_checker_violation_count(int_chk)
+    trust_checker_check_internal_op(int_chk, 29, 1)
+    const int_after_bad = trust_checker_violation_count(int_chk)
+    println("safe internal rejected: {yn(int_after_bad > int_before_bad)}")
+    trust_checker_set_module(int_chk, 1, 0)
+    const int_before_ok = trust_checker_violation_count(int_chk)
+    trust_checker_check_internal_op(int_chk, 30, 1)
+    const int_after_ok = trust_checker_violation_count(int_chk)
+    println("internal internal accepted: {yn(int_after_ok == int_before_ok)}")
+    trust_checker_set_module(int_chk, 3, 0)
+    const int_before_ffi = trust_checker_violation_count(int_chk)
+    trust_checker_check_internal_op(int_chk, 31, 1)
+    const int_after_ffi = trust_checker_violation_count(int_chk)
+    println("ffi internal accepted: {yn(int_after_ffi == int_before_ffi)}")
+
+    println("--- check_unsafe_block ---")
+    const block_chk = new_trust_checker()
+    trust_checker_enter_unsafe(block_chk, 0, "missing trust")
+    const block_before_bad = trust_checker_violation_count(block_chk)
+    trust_checker_check_unsafe_block(block_chk, "missing trust", 32, 1)
+    const block_after_bad = trust_checker_violation_count(block_chk)
+    println("unsafe without trust added: {yn(block_after_bad > block_before_bad)}")
+    trust_checker_exit_unsafe(block_chk)
+    trust_checker_enter_unsafe(block_chk, 1, "")
+    const block_before_empty = trust_checker_violation_count(block_chk)
+    trust_checker_check_unsafe_block(block_chk, "", 33, 1)
+    const block_after_empty = trust_checker_violation_count(block_chk)
+    println("unsafe empty reason added: {yn(block_after_empty > block_before_empty)}")
+    trust_checker_exit_unsafe(block_chk)
+    trust_checker_enter_unsafe(block_chk, 1, "audit trail")
+    const block_before_ok = trust_checker_violation_count(block_chk)
+    trust_checker_check_unsafe_block(block_chk, "audit trail", 34, 1)
+    const block_after_ok = trust_checker_violation_count(block_chk)
+    println("unsafe valid block clean: {yn(block_after_ok == block_before_ok)}")
+    trust_checker_exit_unsafe(block_chk)
+
+    println("--- format_summary ---")
+    const sum_chk = new_trust_checker()
+    trust_checker_set_module(sum_chk, 3, 1)
+    const summary = trust_checker_format_summary(sum_chk)
+    println("summary non-empty: {yn(summary.len() > 0)}")
+    const expected_summary = "TrustChecker(effective=ffi, violations=0, warnings=0)"
+    println("summary exact: {yn(str_eq(summary, expected_summary))}")
+
+    println("--- result type ---")
+    const ok_result = new_trust_check_result_ok()
+    println("ok result valid: {yn(trust_check_result_is_valid(ok_result))}")
+    println("ok result violations: {trust_check_result_violation_count(ok_result)}")
+    const bad_chk = new_trust_checker()
+    trust_checker_check_ffi_call(bad_chk, 35, 1)
+    const bad_result = trust_checker_get_result(bad_chk)
+    println("bad result valid: {yn(trust_check_result_is_valid(bad_result))}")
+    println("bad result violations: {trust_check_result_violation_count(bad_result)}")
+
+    println("PASS")
+}

@@ -163,6 +163,24 @@ pub fn syscall_rule_with_arg(syscall_name: string, syscall_num: u64, action: Sys
         arg_op: arg_op,
     }
 }
+pub fn syscall_rule_syscall_name(rule: &SyscallRule) string {
+    return rule.syscall_name
+}
+pub fn syscall_rule_syscall_num(rule: &SyscallRule) u64 {
+    return rule.syscall_num
+}
+pub fn syscall_rule_action(rule: &SyscallRule) SyscallAction {
+    return rule.action
+}
+pub fn syscall_rule_has_arg_filter(rule: &SyscallRule) bool {
+    return rule.has_arg_filter
+}
+pub fn syscall_rule_arg_index(rule: &SyscallRule) u64 {
+    return rule.arg_index
+}
+pub fn syscall_rule_arg_value(rule: &SyscallRule) u64 {
+    return rule.arg_value
+}
 pub fn sandbox_profile_new(name: string, default_action: SyscallAction) SandboxProfile {
     return SandboxProfile{
         name: name,
@@ -373,8 +391,29 @@ pub fn seccomp_checker_get_filter(checker: &SeccompChecker, profile_name: string
         needs_arg_filtering: false,
     }
 }
+pub fn filter_descriptor_profile_name(desc: &FilterDescriptor) string {
+    return desc.profile_name
+}
+pub fn filter_descriptor_rule_count(desc: &FilterDescriptor) u64 {
+    return desc.rule_count
+}
+pub fn filter_descriptor_has_default_deny(desc: &FilterDescriptor) bool {
+    return desc.has_default_deny
+}
+pub fn filter_descriptor_platform(desc: &FilterDescriptor) PlatformSyscalls {
+    return desc.platform
+}
+pub fn filter_descriptor_needs_arg_filtering(desc: &FilterDescriptor) bool {
+    return desc.needs_arg_filtering
+}
 pub fn seccomp_checker_violation_count(checker: &SeccompChecker) u64 {
     return checker.violations.len()
+}
+pub fn seccomp_checker_violation_kind_at(checker: &SeccompChecker, index: u64) SeccompViolationKind {
+    if index >= checker.violations.len() {
+        return SeccompViolationKind.NoProfile
+    }
+    return checker.violations[index].kind
 }
 pub fn seccomp_checker_has_violations(checker: &SeccompChecker) bool {
     if checker.violations.len() > 0 {
