@@ -628,3 +628,16 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Workaround**: Use explicit `List.len(x)` for Lists and bare `len(s)` for strings when writing src/ code that goes through velac2_seed codegen.
 - **True fix**: velac2 self-hosted with proper type resolution, or add type-tracking to velac2_seed's bridge codegen (sym_type propagation through chained expressions).
 - **Source**: P-LIVE-013 LPS regression analysis (2026-04-07).
+
+---
+
+## P-LIVE-046: List<T>.new().len() returns non-zero on Linux ARM64 — RESOLVED
+
+- **Severity**: ~~CRITICAL~~ RESOLVED
+- **Status**: FIXED (83d74de) — has_annotations bool flag bypasses buggy List.len() check.
+- **Original symptom**: velac2_seed (compiled by velac0) emits false "annotations are not supported on this declaration" errors for every enum, struct, trait, use, const, var declaration on Linux ARM64. Docker builds fail 0/194.
+- **Root cause**: List<string>.new() under velac0-compiled binary on Linux ARM64 returns a list whose .len() reads as non-zero. The warn_unsupported_annotations() function checks self.pending_annotations.len() > 0 and falsely triggers.
+- **Fix**: Track @-token parsing with a local has_annotations bool variable in parse_decl(). Only call warn_unsupported_annotations() when has_annotations is true.
+- **Impact of fix**: Docker builds restored: 0/194 to 192/194 (2 pre-existing: t386 timeout, t338 cross-compile).
+- **Workaround pattern**: In any code compiled by velac2_seed, use local bool flags instead of List.len() for empty-list detection.
+- **Source**: Docker build investigation (2026-04-10).

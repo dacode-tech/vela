@@ -365,7 +365,7 @@ workaround pattern in ~15 files can be gradually replaced with direct `"\n"` /
 | Runtime files (.ll) | 12 |
 | Total LOC | ~74,500 |
 | velac2 tests passing | 193/194 (1 pre-existing t386 timeout) |
-| Known pitfalls | 38 original → 29 resolved, 3 open (LOW), 5 unconfirmed, 3 design |
+| Known pitfalls | 39 original — 30 resolved, 3 open (LOW), 5 unconfirmed, 3 design |
 | Linux portability | ✅ All P-LINUX issues resolved |
 | MIR passes active | 5 (borrow, lifetime, escape, DCE, dead-block) |
 | Phase status | A ✅ B ✅ C ✅ D 🔄 M1 ✅ |
