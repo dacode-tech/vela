@@ -195,6 +195,8 @@ filegroup(
         "runtime/debug_shims.ll",
         "runtime/target_helper.ll",
         "runtime/fmt_helpers.ll",
+        "runtime/async/atomic_shims.ll",
+        "runtime/async/thread_shims.ll",
         "runtime/net_helpers.ll",
         "runtime/abi_flags.ll",
         "runtime/tui_helpers.ll",
@@ -268,6 +270,8 @@ llc_object(
     extra_flags = ["-relocation-model=pic"],
 ) for src in [
     "token_list_shims.ll",
+    "async/atomic_shims.ll",
+    "async/thread_shims.ll",
     "llvm_shims.ll",
     "debug_shims.ll",
     "debug_stubs.ll",
@@ -304,6 +308,8 @@ filegroup(
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
         ":s2rt_runtime_platform",
         ":s2rt_token_list_shims",
+        ":s2rt_async_atomic_shims",
+        ":s2rt_async_thread_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
@@ -320,6 +326,8 @@ filegroup(
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_NOENTRY] + [
         ":s2rt_runtime_platform",
         ":s2rt_token_list_shims",
+        ":s2rt_async_atomic_shims",
+        ":s2rt_async_thread_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
