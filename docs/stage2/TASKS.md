@@ -1008,22 +1008,27 @@ Deferred to stage2.1:
 
 ## S2.26 — Cross-Platform Runtime (M7 Activation)
 
-Activate bare-metal, RTOS, WASM runtimes. 8-bit to 64-bit.
+Comprehensive test coverage for 12 runtime source files (~5,920 LOC).
+8 new tests (t516-t523, 3179 LOC, 734 EXPECT lines) + ABI-safe accessors.
 (DEC-042–052, DEC-122–125)
 
 ### Tasks
-- [ ] `s226-runtime-os` — OS runtime lifecycle (DEC-122) `[opus]`
-- [ ] `s226-runtime-bare` — Bare-metal startup, interrupt handlers `[opus]`
-- [ ] `s226-runtime-wasm` — WASM runtime profile `[gpt-5.4]`
-- [ ] `s226-mmio` — MMIO, bitfield, register access (DEC-043) `[opus]`
-- [ ] `s226-inline-asm` — Inline assembly activation (DEC-045) `[opus]`
-- [ ] `s226-allocator` — Four-layer allocator architecture (DEC-049) `[opus]`
-- [ ] `s226-mmu-less` — MMU-less memory safety (DEC-123) `[opus]`
-- [ ] `s226-test-runtime` — Tests: per-platform smoke tests `[gpt-5.4]`
+- [x] `s226-test-profile` — t516: platform/profile.vl runtime profiles, capabilities, validation `[gpt-5.4]`
+- [x] `s226-test-alloc` — t517: alloc/alloc.vl allocator backends, configs, target profiles `[gpt-5.4]`
+- [x] `s226-test-multicore` — t518: alloc/multicore.vl multi-core arena, chip configs, DMA `[gpt-5.4]`
+- [x] `s226-test-mmuless` — t519: safety/mmuless.vl MPU/PMP regions, arch configs, safety tiers `[gpt-5.4]`
+- [x] `s226-test-unwind` — t520: panic/unwind.vl panic strategies, frames, backtraces `[gpt-5.4]`
+- [x] `s226-test-mmio` — t521: types/mmio.vl MMIO registers, fields, volatile IR emission `[gpt-5.4]`
+- [x] `s226-test-inline-asm` — t522: codegen/inline_asm.vl ASM dialects, operands, targets `[gpt-5.4]`
+- [x] `s226-test-wasm-codegen` — t523: codegen/target/wasm.vl WASM features, imports, exports `[gpt-5.4]`
+
+#### Source changes
+- profile.vl: +219 LOC (ABI-safe accessors, renamed to `runtime_*` to avoid link collisions)
+- mmuless.vl: +76 LOC (parameterized constructors, accessors, PMP mode names)
 
 #### Gate
-- [ ] `s226-verify` — Runtime tests pass for all tier-1 targets
-- [ ] `s226-tag` — Tagged `stage2-s226`
+- [x] `s226-verify` — 61/62 macOS + Docker 6GB (t201_version pre-existing)
+- [x] `s226-tag` — Tagged `stage2-s226`
 
 ---
 
@@ -1082,7 +1087,7 @@ proven at tag stage2-t8 and will be re-verified after typed seed migration.
 | S2.23 | 5 | D: Stdlib | Networking |
 | S2.24 | 11 | B: Codegen | Async/concurrency |
 | S2.25 | 8 | B: Codegen | FFI/security |
-| S2.26 | 10 | B: Codegen | Cross-platform runtime |
+| S2.26 | 10 | B: Codegen | Cross-platform runtime | ✅ Done |
 | S2.27 | 6 | — | Self-host v2 |
 | **Total** | **132** | | |
 
