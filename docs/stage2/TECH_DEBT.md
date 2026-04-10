@@ -242,9 +242,9 @@ to import real stdlib modules instead of reimplementing types inline.
 
 ### JSON Parser Known Limitations (s221-json-parse)
 
-1. **f64 arithmetic broken under i64 codegen**: velac2 emits `sdiv`/`mul` instead of
-   `fdiv`/`fmul`; float literals like `10.0` compile to integer `0`. Float kind
-   detection works but parsed values are incorrect. Blocked on typed ABI (Phase A).
+1. ~~**f64 arithmetic broken**~~ ✅ RESOLVED (095871a) — `expr_is_float()` detection
+   + `float_binop()`/`float_cmp()` dispatch to `LLVMBuildFAdd`/`FSub`/`FMul`/`FDiv`/`FCmp`.
+   Test: t508_float_arith.
 
 2. **Integer limit at 18 digits**: Conservative bound to prevent silent overflow
    without checked arithmetic. Rejects valid 19-digit i64 values like
@@ -330,9 +330,8 @@ to import real stdlib modules.
 
 ### JSON Parser Known Limitations (s221-json-parse)
 
-1. **f64 arithmetic wrong under velac2 codegen**: velac2 emits `sdiv`/`mul` instead
-   of `fdiv`/`fmul` for f64 operations; float literals like `10.0` compile to `0`.
-   Float kind detection works but parsed float values are incorrect.
+1. ~~**f64 arithmetic wrong**~~ ✅ RESOLVED (095871a) — `expr_is_float()` + float
+   LLVM instruction dispatch. Test: t508_float_arith.
 
 2. **Integer limit at 18 digits**: Conservative bound to prevent silent overflow.
    Rejects valid 19-digit i64 values like `9223372036854775807`.
