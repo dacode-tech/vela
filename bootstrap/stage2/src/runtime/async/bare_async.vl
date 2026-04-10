@@ -100,6 +100,12 @@ pub struct PickResult {
     found: bool
 }
 // --- Enum helpers ---
+pub fn bare_async_mode_name(mode: BareAsyncMode) string {
+    match mode {
+        BareAsyncMode.InterruptDriven => { return "interrupt_driven" }
+        BareAsyncMode.PollLoop => { return "poll_loop" }
+    }
+}
 pub fn bare_task_state_name(s: BareTaskState) string {
     match s {
         BareTaskState.Idle => { return "idle" }
@@ -108,6 +114,15 @@ pub fn bare_task_state_name(s: BareTaskState) string {
         BareTaskState.Suspended => { return "suspended" }
         BareTaskState.Completed => { return "completed" }
         BareTaskState.Failed => { return "failed" }
+    }
+}
+pub fn bare_task_priority_name(p: BareTaskPriority) string {
+    match p {
+        BareTaskPriority.Critical => { return "critical" }
+        BareTaskPriority.High => { return "high" }
+        BareTaskPriority.Normal => { return "normal" }
+        BareTaskPriority.Low => { return "low" }
+        BareTaskPriority.Background => { return "background" }
     }
 }
 pub fn bare_task_priority_rank(p: BareTaskPriority) u64 {
@@ -206,6 +221,28 @@ pub fn bare_task_is_terminal(task: &BareTask) bool {
     }
     return false
 }
+pub fn bare_task_state(task: &BareTask) BareTaskState {
+    return task.state
+}
+pub fn bare_task_priority(task: &BareTask) BareTaskPriority {
+    return task.priority
+}
+pub fn bare_task_poll_count(task: &BareTask) u64 {
+    return task.poll_count
+}
+pub fn bare_task_deadline_ns(task: &BareTask) u64 {
+    return task.deadline_ns
+}
+pub fn bare_task_has_deadline(task: &BareTask) bool {
+    return task.has_deadline
+}
+pub fn bare_task_wake_pending(task: &BareTask) bool {
+    return task.wake_pending
+}
+pub fn bare_task_set_deadline(task: &mut BareTask, deadline_ns: u64) void {
+    task.deadline_ns = deadline_ns
+    task.has_deadline = true
+}
 pub fn bare_task_check_deadline(task: &mut BareTask, now_ns: u64) bool {
     if not task.has_deadline {
         return false
@@ -264,6 +301,9 @@ pub fn bare_scheduler_add_task(sched: &mut BareScheduler, task: BareTask) bool {
     sched.tasks.push(task)
     return true
 }
+pub fn bare_scheduler_task_count(sched: &BareScheduler) u64 {
+    return bare_task_count_u64(sched)
+}
 pub fn bare_scheduler_remove_completed(sched: &mut BareScheduler) void {
     var new_tasks = List<BareTask>.new()
     var new_ready = List<u64>.new()
@@ -303,6 +343,14 @@ pub fn bare_scheduler_pick_next(sched: &BareScheduler) PickResult {
         i = i + 1
     }
     return PickResult{task_id: best_id, found: found}
+}
+pub fn bare_scheduler_pick_next_task_id(sched: &BareScheduler) u64 {
+    const result = bare_scheduler_pick_next(sched)
+    return result.task_id
+}
+pub fn bare_scheduler_has_ready_task(sched: &BareScheduler) bool {
+    const result = bare_scheduler_pick_next(sched)
+    return result.found
 }
 pub fn bare_scheduler_tick(sched: &mut BareScheduler, now_ns: u64) void {
     sched.tick_count = sched.tick_count + 1
@@ -354,6 +402,16 @@ pub fn bare_scheduler_tick(sched: &mut BareScheduler, now_ns: u64) void {
 }
 pub fn bare_scheduler_idle_count(sched: &BareScheduler) u64 {
     return sched.idle_polls
+}
+pub fn bare_scheduler_tick_count(sched: &BareScheduler) u64 {
+    return sched.tick_count
+}
+pub fn bare_scheduler_total_polls(sched: &BareScheduler) u64 {
+    return sched.total_polls
+}
+pub fn bare_scheduler_configure_watchdog(sched: &mut BareScheduler, enable_watchdog: bool, timeout_polls: u64) void {
+    sched.enable_watchdog = enable_watchdog
+    sched.watchdog_timeout_polls = timeout_polls
 }
 // bare_scheduler_watchdog_triggered returns true if the watchdog is
 // enabled and consecutive idle polls exceed the threshold.
@@ -418,6 +476,9 @@ pub fn bare_timer_cancel(timer: &mut BareTimer) bool {
     }
     return false
 }
+pub fn bare_timer_state(timer: &BareTimer) BareTimerState {
+    return timer.state
+}
 pub fn new_bare_timer_wheel() BareTimerWheel {
     return BareTimerWheel{
         timers: List<BareTimer>.new(),
@@ -480,6 +541,12 @@ pub fn bare_timer_wheel_tick(wheel: &mut BareTimerWheel, now_ns: u64) u64 {
 }
 pub fn bare_timer_wheel_next_deadline(wheel: &BareTimerWheel) u64 {
     return wheel.next_expiry_ns
+}
+pub fn bare_timer_wheel_active_count(wheel: &BareTimerWheel) u64 {
+    return wheel.active_count
+}
+pub fn bare_timer_wheel_has_pending(wheel: &BareTimerWheel) bool {
+    return wheel.has_pending
 }
 
 // --- Configuration ---

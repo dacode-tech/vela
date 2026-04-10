@@ -1,0 +1,202 @@
+// Test: Async await state machine runtime scaffolding (runtime/async/await_state.vl, DEC-020/DEC-021)
+//
+// EXPECT: === t505_await_state ===
+// EXPECT: --- await states ---
+// EXPECT: await state 0: NotStarted
+// EXPECT: await state 1: Polling
+// EXPECT: await state 2: Suspended
+// EXPECT: await state 3: Completed
+// EXPECT: await state 4: Failed
+// EXPECT: notstarted terminal: no
+// EXPECT: polling terminal: no
+// EXPECT: suspended terminal: no
+// EXPECT: completed terminal: yes
+// EXPECT: failed terminal: yes
+// EXPECT: --- phases ---
+// EXPECT: phase 0: Start
+// EXPECT: phase 1: Running
+// EXPECT: phase 2: Suspended
+// EXPECT: phase 3: Completed
+// EXPECT: phase 4: Cancelled
+// EXPECT: start->running: yes
+// EXPECT: start->cancelled: yes
+// EXPECT: running->suspended: yes
+// EXPECT: running->completed: yes
+// EXPECT: running->cancelled: yes
+// EXPECT: suspended->running: yes
+// EXPECT: suspended->cancelled: yes
+// EXPECT: start->completed: no
+// EXPECT: running->start: no
+// EXPECT: suspended->completed: no
+// EXPECT: completed->running: no
+// EXPECT: cancelled->start: no
+// EXPECT: --- await site lifecycle ---
+// EXPECT: site initial: AwaitSite(id=7, state=NotStarted, inner=0, line=101:9)
+// EXPECT: site initial active: no
+// EXPECT: site initial result: no
+// EXPECT: site begin: yes
+// EXPECT: site polling active: yes
+// EXPECT: site polling summary: AwaitSite(id=7, state=Polling, inner=55, line=101:9)
+// EXPECT: site suspend: yes
+// EXPECT: site suspended active: yes
+// EXPECT: site suspended summary: AwaitSite(id=7, state=Suspended, inner=55, line=101:9)
+// EXPECT: site repoll: yes
+// EXPECT: site repoll summary: AwaitSite(id=7, state=Polling, inner=56, line=101:9)
+// EXPECT: site complete: yes
+// EXPECT: site complete active: no
+// EXPECT: site complete result: yes
+// EXPECT: site complete summary: AwaitSite(id=7, state=Completed, inner=56, line=101:9)
+// EXPECT: site fail begin: yes
+// EXPECT: site fail: yes
+// EXPECT: site fail active: no
+// EXPECT: site fail result: no
+// EXPECT: site fail summary: AwaitSite(id=8, state=Failed, inner=77, line=202:4)
+// EXPECT: --- state machine ---
+// EXPECT: machine initial: StateMachine(phase=Start, await=0, sites=0, resume=0, result=0)
+// EXPECT: add await 1: 1
+// EXPECT: add await 2: 2
+// EXPECT: machine after add: StateMachine(phase=Start, await=0, sites=2, resume=0, result=0)
+// EXPECT: begin await 2: yes
+// EXPECT: add await after start: 0
+// EXPECT: machine running: StateMachine(phase=Running, await=2, sites=2, resume=0, result=0)
+// EXPECT: suspend machine: yes
+// EXPECT: machine suspended: StateMachine(phase=Suspended, await=2, sites=2, resume=0, result=0)
+// EXPECT: resume await 2: yes
+// EXPECT: complete await 2: yes
+// EXPECT: machine after complete: StateMachine(phase=Running, await=0, sites=2, resume=2, result=0)
+// EXPECT: finish machine: yes
+// EXPECT: machine finished: StateMachine(phase=Completed, await=0, sites=2, resume=2, result=1234)
+// EXPECT: --- cancellation ---
+// EXPECT: cancel initial: StateMachine(phase=Start, await=0, sites=0, resume=0, result=0)
+// EXPECT: cancel flag before: no
+// EXPECT: cancel request: yes
+// EXPECT: cancel flag after request: yes
+// EXPECT: accept cancel: yes
+// EXPECT: cancel summary: StateMachine(phase=Cancelled, await=0, sites=0, resume=0, result=0)
+// EXPECT: accept without request: no
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// AwaitState / AwaitSite
+fn await_state_name(state: i64) string
+fn await_state_is_terminal(state: i64) i64
+fn new_await_site(id: i64, source_line: i64, source_col: i64) i64
+fn await_site_begin_poll(site: i64, inner_task_id: i64) i64
+fn await_site_suspend(site: i64) i64
+fn await_site_complete(site: i64, value: i64) i64
+fn await_site_fail(site: i64) i64
+fn await_site_is_active(site: i64) i64
+fn await_site_has_result(site: i64) i64
+fn await_site_summary(site: i64) string
+
+// StateMachinePhase / StateMachine
+fn phase_name(phase: i64) string
+fn is_valid_phase_transition(from: i64, to: i64) i64
+fn new_state_machine() i64
+fn state_machine_add_await(sm: i64, source_line: i64, source_col: i64) i64
+fn state_machine_begin_await(sm: i64, await_index: i64, inner_task_id: i64) i64
+fn state_machine_suspend(sm: i64) i64
+fn state_machine_complete_await(sm: i64, value: i64) i64
+fn state_machine_finish(sm: i64, result: i64) i64
+fn state_machine_request_cancel(sm: i64) i64
+fn state_machine_is_cancel_requested(sm: i64) i64
+fn state_machine_accept_cancel(sm: i64) i64
+fn state_machine_summary(sm: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t505_await_state ===")
+
+    println("--- await states ---")
+    println("await state 0: {await_state_name(0)}")
+    println("await state 1: {await_state_name(1)}")
+    println("await state 2: {await_state_name(2)}")
+    println("await state 3: {await_state_name(3)}")
+    println("await state 4: {await_state_name(4)}")
+    println("notstarted terminal: {yn(await_state_is_terminal(0))}")
+    println("polling terminal: {yn(await_state_is_terminal(1))}")
+    println("suspended terminal: {yn(await_state_is_terminal(2))}")
+    println("completed terminal: {yn(await_state_is_terminal(3))}")
+    println("failed terminal: {yn(await_state_is_terminal(4))}")
+
+    println("--- phases ---")
+    println("phase 0: {phase_name(0)}")
+    println("phase 1: {phase_name(1)}")
+    println("phase 2: {phase_name(2)}")
+    println("phase 3: {phase_name(3)}")
+    println("phase 4: {phase_name(4)}")
+    println("start->running: {yn(is_valid_phase_transition(0, 1))}")
+    println("start->cancelled: {yn(is_valid_phase_transition(0, 4))}")
+    println("running->suspended: {yn(is_valid_phase_transition(1, 2))}")
+    println("running->completed: {yn(is_valid_phase_transition(1, 3))}")
+    println("running->cancelled: {yn(is_valid_phase_transition(1, 4))}")
+    println("suspended->running: {yn(is_valid_phase_transition(2, 1))}")
+    println("suspended->cancelled: {yn(is_valid_phase_transition(2, 4))}")
+    println("start->completed: {yn(is_valid_phase_transition(0, 3))}")
+    println("running->start: {yn(is_valid_phase_transition(1, 0))}")
+    println("suspended->completed: {yn(is_valid_phase_transition(2, 3))}")
+    println("completed->running: {yn(is_valid_phase_transition(3, 1))}")
+    println("cancelled->start: {yn(is_valid_phase_transition(4, 0))}")
+
+    println("--- await site lifecycle ---")
+    const site = new_await_site(7, 101, 9)
+    println("site initial: {await_site_summary(site)}")
+    println("site initial active: {yn(await_site_is_active(site))}")
+    println("site initial result: {yn(await_site_has_result(site))}")
+    println("site begin: {yn(await_site_begin_poll(site, 55))}")
+    println("site polling active: {yn(await_site_is_active(site))}")
+    println("site polling summary: {await_site_summary(site)}")
+    println("site suspend: {yn(await_site_suspend(site))}")
+    println("site suspended active: {yn(await_site_is_active(site))}")
+    println("site suspended summary: {await_site_summary(site)}")
+    println("site repoll: {yn(await_site_begin_poll(site, 56))}")
+    println("site repoll summary: {await_site_summary(site)}")
+    println("site complete: {yn(await_site_complete(site, 999))}")
+    println("site complete active: {yn(await_site_is_active(site))}")
+    println("site complete result: {yn(await_site_has_result(site))}")
+    println("site complete summary: {await_site_summary(site)}")
+
+    const failed_site = new_await_site(8, 202, 4)
+    println("site fail begin: {yn(await_site_begin_poll(failed_site, 77))}")
+    println("site fail: {yn(await_site_fail(failed_site))}")
+    println("site fail active: {yn(await_site_is_active(failed_site))}")
+    println("site fail result: {yn(await_site_has_result(failed_site))}")
+    println("site fail summary: {await_site_summary(failed_site)}")
+
+    println("--- state machine ---")
+    const sm = new_state_machine()
+    println("machine initial: {state_machine_summary(sm)}")
+    println("add await 1: {state_machine_add_await(sm, 11, 3)}")
+    println("add await 2: {state_machine_add_await(sm, 22, 6)}")
+    println("machine after add: {state_machine_summary(sm)}")
+    println("begin await 2: {yn(state_machine_begin_await(sm, 2, 88))}")
+    println("add await after start: {state_machine_add_await(sm, 33, 9)}")
+    println("machine running: {state_machine_summary(sm)}")
+    println("suspend machine: {yn(state_machine_suspend(sm))}")
+    println("machine suspended: {state_machine_summary(sm)}")
+    println("resume await 2: {yn(state_machine_begin_await(sm, 2, 89))}")
+    println("complete await 2: {yn(state_machine_complete_await(sm, 444))}")
+    println("machine after complete: {state_machine_summary(sm)}")
+    println("finish machine: {yn(state_machine_finish(sm, 1234))}")
+    println("machine finished: {state_machine_summary(sm)}")
+
+    println("--- cancellation ---")
+    const cancel_sm = new_state_machine()
+    println("cancel initial: {state_machine_summary(cancel_sm)}")
+    println("cancel flag before: {yn(state_machine_is_cancel_requested(cancel_sm))}")
+    println("cancel request: {yn(state_machine_request_cancel(cancel_sm))}")
+    println("cancel flag after request: {yn(state_machine_is_cancel_requested(cancel_sm))}")
+    println("accept cancel: {yn(state_machine_accept_cancel(cancel_sm))}")
+    println("cancel summary: {state_machine_summary(cancel_sm)}")
+
+    const no_cancel_sm = new_state_machine()
+    println("accept without request: {yn(state_machine_accept_cancel(no_cancel_sm))}")
+    println("PASS")
+}

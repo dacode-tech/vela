@@ -1,0 +1,277 @@
+// Test: Bare async runtime primitives (runtime/async/bare_async.vl, DEC-024)
+//
+// EXPECT: === t506_bare_async ===
+// EXPECT: --- enum names ---
+// EXPECT: mode 0: interrupt_driven
+// EXPECT: mode 1: poll_loop
+// EXPECT: state 0: idle
+// EXPECT: state 1: ready
+// EXPECT: state 2: running
+// EXPECT: state 3: suspended
+// EXPECT: state 4: completed
+// EXPECT: state 5: failed
+// EXPECT: priority 0: critical
+// EXPECT: priority 1: high
+// EXPECT: priority 2: normal
+// EXPECT: priority 3: low
+// EXPECT: priority 4: background
+// EXPECT: --- task lifecycle ---
+// EXPECT: task state: idle
+// EXPECT: task priority: high
+// EXPECT: make ready: yes
+// EXPECT: ready state: ready
+// EXPECT: start: yes
+// EXPECT: running state: running
+// EXPECT: suspend: yes
+// EXPECT: suspended state: suspended
+// EXPECT: wake pending: yes
+// EXPECT: make ready again: yes
+// EXPECT: ready again: ready
+// EXPECT: start again: yes
+// EXPECT: complete: yes
+// EXPECT: completed state: completed
+// EXPECT: completed terminal: yes
+// EXPECT: fail path ready: yes
+// EXPECT: fail path start: yes
+// EXPECT: fail path fail: yes
+// EXPECT: failed state: failed
+// EXPECT: failed terminal: yes
+// EXPECT: --- task deadline ---
+// EXPECT: has deadline before: no
+// EXPECT: deadline set: 100
+// EXPECT: has deadline after: yes
+// EXPECT: deadline @100: no
+// EXPECT: state @100: ready
+// EXPECT: deadline @101: yes
+// EXPECT: state @101: failed
+// EXPECT: --- scheduler ---
+// EXPECT: add low: yes
+// EXPECT: add critical: yes
+// EXPECT: add high: yes
+// EXPECT: task count: 3
+// EXPECT: pick found: yes
+// EXPECT: pick next id: 11
+// EXPECT: tick count: 1
+// EXPECT: total polls: 1
+// EXPECT: idle polls: 0
+// EXPECT: pick after tick: 11
+// EXPECT: --- watchdog ---
+// EXPECT: watchdog 1: no
+// EXPECT: watchdog 2: no
+// EXPECT: watchdog 3: yes
+// EXPECT: idle after 3: 3
+// EXPECT: --- timer lifecycle ---
+// EXPECT: timer initial: inactive
+// EXPECT: arm timer: yes
+// EXPECT: timer armed: armed
+// EXPECT: check @90: no
+// EXPECT: timer @90: armed
+// EXPECT: check @100: yes
+// EXPECT: timer @100: expired
+// EXPECT: cancel armed: yes
+// EXPECT: cancelled state: cancelled
+// EXPECT: --- timer wheel ---
+// EXPECT: wheel active after add: 2
+// EXPECT: wheel pending after add: yes
+// EXPECT: wheel next after add: 120
+// EXPECT: wheel tick @100: 0
+// EXPECT: wheel active @100: 2
+// EXPECT: wheel next @100: 120
+// EXPECT: wheel tick @130: 1
+// EXPECT: wheel active @130: 1
+// EXPECT: wheel next @130: 200
+// EXPECT: wheel tick @250: 1
+// EXPECT: wheel active @250: 0
+// EXPECT: wheel pending @250: no
+// EXPECT: wheel next @250: 0
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// BareAsyncMode: InterruptDriven=0, PollLoop=1
+// BareTaskState: Idle=0, Ready=1, Running=2, Suspended=3, Completed=4, Failed=5
+// BareTaskPriority: Critical=0, High=1, Normal=2, Low=3, Background=4
+// BareTimerState: Inactive=0, Armed=1, Expired=2, Cancelled=3
+
+fn bare_async_mode_name(mode: i64) string
+fn bare_task_state_name(state: i64) string
+fn bare_task_priority_name(priority: i64) string
+fn bare_timer_state_name(state: i64) string
+
+fn new_bare_task(id: i64, priority: i64) i64
+fn bare_task_make_ready(task: i64) i64
+fn bare_task_start(task: i64) i64
+fn bare_task_suspend(task: i64) i64
+fn bare_task_complete(task: i64) i64
+fn bare_task_fail(task: i64) i64
+fn bare_task_is_terminal(task: i64) i64
+fn bare_task_state(task: i64) i64
+fn bare_task_priority(task: i64) i64
+fn bare_task_deadline_ns(task: i64) i64
+fn bare_task_has_deadline(task: i64) i64
+fn bare_task_wake_pending(task: i64) i64
+fn bare_task_set_deadline(task: i64, deadline_ns: i64) void
+fn bare_task_check_deadline(task: i64, now_ns: i64) i64
+fn bare_task_wake(task: i64) void
+
+fn new_bare_async_config(mode: i64) i64
+fn new_bare_scheduler(config: i64) i64
+fn bare_scheduler_add_task(sched: i64, task: i64) i64
+fn bare_scheduler_task_count(sched: i64) i64
+fn bare_scheduler_pick_next_task_id(sched: i64) i64
+fn bare_scheduler_has_ready_task(sched: i64) i64
+fn bare_scheduler_tick(sched: i64, now_ns: i64) void
+fn bare_scheduler_idle_count(sched: i64) i64
+fn bare_scheduler_tick_count(sched: i64) i64
+fn bare_scheduler_total_polls(sched: i64) i64
+fn bare_scheduler_configure_watchdog(sched: i64, enable_watchdog: i64, timeout_polls: i64) void
+fn bare_scheduler_watchdog_triggered(sched: i64) i64
+
+fn new_bare_timer(id: i64, deadline_ns: i64) i64
+fn bare_timer_arm(timer: i64) i64
+fn bare_timer_check(timer: i64, now_ns: i64) i64
+fn bare_timer_cancel(timer: i64) i64
+fn bare_timer_state(timer: i64) i64
+
+fn new_bare_timer_wheel() i64
+fn bare_timer_wheel_add(wheel: i64, timer: i64) void
+fn bare_timer_wheel_tick(wheel: i64, now_ns: i64) i64
+fn bare_timer_wheel_next_deadline(wheel: i64) i64
+fn bare_timer_wheel_active_count(wheel: i64) i64
+fn bare_timer_wheel_has_pending(wheel: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t506_bare_async ===")
+
+    println("--- enum names ---")
+    println("mode 0: {bare_async_mode_name(0)}")
+    println("mode 1: {bare_async_mode_name(1)}")
+    println("state 0: {bare_task_state_name(0)}")
+    println("state 1: {bare_task_state_name(1)}")
+    println("state 2: {bare_task_state_name(2)}")
+    println("state 3: {bare_task_state_name(3)}")
+    println("state 4: {bare_task_state_name(4)}")
+    println("state 5: {bare_task_state_name(5)}")
+    println("priority 0: {bare_task_priority_name(0)}")
+    println("priority 1: {bare_task_priority_name(1)}")
+    println("priority 2: {bare_task_priority_name(2)}")
+    println("priority 3: {bare_task_priority_name(3)}")
+    println("priority 4: {bare_task_priority_name(4)}")
+
+    println("--- task lifecycle ---")
+    const task = new_bare_task(7, 1)
+    println("task state: {bare_task_state_name(bare_task_state(task))}")
+    println("task priority: {bare_task_priority_name(bare_task_priority(task))}")
+    println("make ready: {yn(bare_task_make_ready(task))}")
+    println("ready state: {bare_task_state_name(bare_task_state(task))}")
+    println("start: {yn(bare_task_start(task))}")
+    println("running state: {bare_task_state_name(bare_task_state(task))}")
+    println("suspend: {yn(bare_task_suspend(task))}")
+    println("suspended state: {bare_task_state_name(bare_task_state(task))}")
+    bare_task_wake(task)
+    println("wake pending: {yn(bare_task_wake_pending(task))}")
+    println("make ready again: {yn(bare_task_make_ready(task))}")
+    println("ready again: {bare_task_state_name(bare_task_state(task))}")
+    println("start again: {yn(bare_task_start(task))}")
+    println("complete: {yn(bare_task_complete(task))}")
+    println("completed state: {bare_task_state_name(bare_task_state(task))}")
+    println("completed terminal: {yn(bare_task_is_terminal(task))}")
+
+    const failed = new_bare_task(8, 0)
+    println("fail path ready: {yn(bare_task_make_ready(failed))}")
+    println("fail path start: {yn(bare_task_start(failed))}")
+    println("fail path fail: {yn(bare_task_fail(failed))}")
+    println("failed state: {bare_task_state_name(bare_task_state(failed))}")
+    println("failed terminal: {yn(bare_task_is_terminal(failed))}")
+
+    println("--- task deadline ---")
+    const deadline_task = new_bare_task(9, 2)
+    println("has deadline before: {yn(bare_task_has_deadline(deadline_task))}")
+    bare_task_make_ready(deadline_task)
+    bare_task_set_deadline(deadline_task, 100)
+    println("deadline set: {bare_task_deadline_ns(deadline_task)}")
+    println("has deadline after: {yn(bare_task_has_deadline(deadline_task))}")
+    println("deadline @100: {yn(bare_task_check_deadline(deadline_task, 100))}")
+    println("state @100: {bare_task_state_name(bare_task_state(deadline_task))}")
+    println("deadline @101: {yn(bare_task_check_deadline(deadline_task, 101))}")
+    println("state @101: {bare_task_state_name(bare_task_state(deadline_task))}")
+
+    println("--- scheduler ---")
+    const config = new_bare_async_config(1)
+    const sched = new_bare_scheduler(config)
+    const low = new_bare_task(10, 3)
+    const critical = new_bare_task(11, 0)
+    const high = new_bare_task(12, 1)
+    bare_task_make_ready(low)
+    bare_task_make_ready(critical)
+    bare_task_make_ready(high)
+    println("add low: {yn(bare_scheduler_add_task(sched, low))}")
+    println("add critical: {yn(bare_scheduler_add_task(sched, critical))}")
+    println("add high: {yn(bare_scheduler_add_task(sched, high))}")
+    println("task count: {bare_scheduler_task_count(sched)}")
+    println("pick found: {yn(bare_scheduler_has_ready_task(sched))}")
+    println("pick next id: {bare_scheduler_pick_next_task_id(sched)}")
+    bare_scheduler_tick(sched, 50)
+    println("tick count: {bare_scheduler_tick_count(sched)}")
+    println("total polls: {bare_scheduler_total_polls(sched)}")
+    println("idle polls: {bare_scheduler_idle_count(sched)}")
+    println("pick after tick: {bare_scheduler_pick_next_task_id(sched)}")
+
+    println("--- watchdog ---")
+    const watchdog_config = new_bare_async_config(1)
+    const watchdog_sched = new_bare_scheduler(watchdog_config)
+    bare_scheduler_configure_watchdog(watchdog_sched, 1, 2)
+    bare_scheduler_tick(watchdog_sched, 1)
+    println("watchdog 1: {yn(bare_scheduler_watchdog_triggered(watchdog_sched))}")
+    bare_scheduler_tick(watchdog_sched, 2)
+    println("watchdog 2: {yn(bare_scheduler_watchdog_triggered(watchdog_sched))}")
+    bare_scheduler_tick(watchdog_sched, 3)
+    println("watchdog 3: {yn(bare_scheduler_watchdog_triggered(watchdog_sched))}")
+    println("idle after 3: {bare_scheduler_idle_count(watchdog_sched)}")
+
+    println("--- timer lifecycle ---")
+    const timer = new_bare_timer(20, 100)
+    println("timer initial: {bare_timer_state_name(bare_timer_state(timer))}")
+    println("arm timer: {yn(bare_timer_arm(timer))}")
+    println("timer armed: {bare_timer_state_name(bare_timer_state(timer))}")
+    println("check @90: {yn(bare_timer_check(timer, 90))}")
+    println("timer @90: {bare_timer_state_name(bare_timer_state(timer))}")
+    println("check @100: {yn(bare_timer_check(timer, 100))}")
+    println("timer @100: {bare_timer_state_name(bare_timer_state(timer))}")
+
+    const cancel_timer = new_bare_timer(21, 50)
+    bare_timer_arm(cancel_timer)
+    println("cancel armed: {yn(bare_timer_cancel(cancel_timer))}")
+    println("cancelled state: {bare_timer_state_name(bare_timer_state(cancel_timer))}")
+
+    println("--- timer wheel ---")
+    const wheel = new_bare_timer_wheel()
+    const wheel_timer_1 = new_bare_timer(31, 200)
+    const wheel_timer_2 = new_bare_timer(32, 120)
+    bare_timer_arm(wheel_timer_1)
+    bare_timer_arm(wheel_timer_2)
+    bare_timer_wheel_add(wheel, wheel_timer_1)
+    bare_timer_wheel_add(wheel, wheel_timer_2)
+    println("wheel active after add: {bare_timer_wheel_active_count(wheel)}")
+    println("wheel pending after add: {yn(bare_timer_wheel_has_pending(wheel))}")
+    println("wheel next after add: {bare_timer_wheel_next_deadline(wheel)}")
+    println("wheel tick @100: {bare_timer_wheel_tick(wheel, 100)}")
+    println("wheel active @100: {bare_timer_wheel_active_count(wheel)}")
+    println("wheel next @100: {bare_timer_wheel_next_deadline(wheel)}")
+    println("wheel tick @130: {bare_timer_wheel_tick(wheel, 130)}")
+    println("wheel active @130: {bare_timer_wheel_active_count(wheel)}")
+    println("wheel next @130: {bare_timer_wheel_next_deadline(wheel)}")
+    println("wheel tick @250: {bare_timer_wheel_tick(wheel, 250)}")
+    println("wheel active @250: {bare_timer_wheel_active_count(wheel)}")
+    println("wheel pending @250: {yn(bare_timer_wheel_has_pending(wheel))}")
+    println("wheel next @250: {bare_timer_wheel_next_deadline(wheel)}")
+
+    println("PASS")
+}

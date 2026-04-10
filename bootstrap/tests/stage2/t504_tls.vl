@@ -1,0 +1,202 @@
+// Test: Thread-local storage runtime helpers (runtime/thread/tls.vl, DEC-120)
+//
+// EXPECT: === t504_tls ===
+// EXPECT: --- enum names ---
+// EXPECT: state 0: Uninitialized
+// EXPECT: state 1: Initialized
+// EXPECT: state 2: Destroyed
+// EXPECT: --- slot lifecycle ---
+// EXPECT: slot init summary: TlsSlot(id=11, name=worker-cache, state=Uninitialized, thread=7)
+// EXPECT: slot init value: 0
+// EXPECT: slot init initialized: no
+// EXPECT: slot set: yes
+// EXPECT: slot after set summary: TlsSlot(id=11, name=worker-cache, state=Initialized, thread=7)
+// EXPECT: slot after set initialized: yes
+// EXPECT: slot get value: 1234
+// EXPECT: slot after destroy summary: TlsSlot(id=11, name=worker-cache, state=Destroyed, thread=7)
+// EXPECT: slot after destroy initialized: no
+// EXPECT: slot after destroy value: 0
+// EXPECT: slot set after destroy: no
+// EXPECT: --- registry lifecycle ---
+// EXPECT: registry init: TlsRegistry(thread=42, slots=0, active)
+// EXPECT: registry active: yes
+// EXPECT: registry slot id: 1
+// EXPECT: registry set slot: yes
+// EXPECT: registry get slot: 9001
+// EXPECT: registry summary after slot: TlsRegistry(thread=42, slots=1, active)
+// EXPECT: registry destroy slot: yes
+// EXPECT: registry get destroyed: 0
+// EXPECT: registry set destroyed: no
+// EXPECT: --- registry multi-slot ---
+// EXPECT: slot a id: 1
+// EXPECT: slot b id: 2
+// EXPECT: slot c id: 3
+// EXPECT: slot a value: 10
+// EXPECT: slot b value: 20
+// EXPECT: slot c value: 30
+// EXPECT: summary before cleanup: TlsRegistry(thread=99, slots=3, active)
+// EXPECT: index a before cleanup: 0
+// EXPECT: index b before cleanup: 1
+// EXPECT: index c before cleanup: 2
+// EXPECT: active before cleanup: yes
+// EXPECT: active after cleanup: no
+// EXPECT: summary after cleanup: TlsRegistry(thread=99, slots=3, inactive)
+// EXPECT: index c after cleanup: 0
+// EXPECT: index b after cleanup: 1
+// EXPECT: index a after cleanup: 2
+// EXPECT: get a after cleanup: 0
+// EXPECT: get b after cleanup: 0
+// EXPECT: get c after cleanup: 0
+// EXPECT: create after cleanup: 0
+// EXPECT: set after cleanup: no
+// EXPECT: destroy after cleanup: no
+// EXPECT: --- tls arena ---
+// EXPECT: arena init summary: TlsArena(thread=303, allocated=0, resets=0, valid)
+// EXPECT: arena valid init: yes
+// EXPECT: arena after alloc 64: TlsArena(thread=303, allocated=64, resets=0, valid)
+// EXPECT: arena after alloc 96: TlsArena(thread=303, allocated=96, resets=0, valid)
+// EXPECT: arena after reset: TlsArena(thread=303, allocated=0, resets=1, valid)
+// EXPECT: arena after alloc 8: TlsArena(thread=303, allocated=8, resets=1, valid)
+// EXPECT: arena after invalidate: TlsArena(thread=303, allocated=8, resets=1, invalid)
+// EXPECT: arena valid after invalidate: no
+// EXPECT: arena after invalid alloc: TlsArena(thread=303, allocated=8, resets=1, invalid)
+// EXPECT: arena after invalid reset: TlsArena(thread=303, allocated=8, resets=1, invalid)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// TlsState: Uninitialized=0, Initialized=1, Destroyed=2
+
+fn tls_state_name(state: i64) string
+
+fn new_tls_slot(id: i64, thread_id: i64, name: string) i64
+fn tls_slot_get(slot: i64) i64
+fn tls_slot_set(slot: i64, value: i64) i64
+fn tls_slot_is_initialized(slot: i64) i64
+fn tls_slot_destroy(slot: i64) void
+fn tls_slot_summary(slot: i64) string
+
+fn new_tls_registry(thread_id: i64) i64
+fn tls_find_slot_index(reg: i64, slot_id: i64) i64
+fn tls_registry_create_slot(reg: i64, name: string) i64
+fn tls_registry_get(reg: i64, slot_id: i64) i64
+fn tls_registry_set(reg: i64, slot_id: i64, value: i64) i64
+fn tls_registry_destroy_slot(reg: i64, slot_id: i64) i64
+fn tls_registry_cleanup(reg: i64) void
+fn tls_registry_is_active(reg: i64) i64
+fn tls_registry_summary(reg: i64) string
+
+fn new_tls_arena(thread_id: i64) i64
+fn tls_arena_track_alloc(arena: i64, bytes: i64) void
+fn tls_arena_reset(arena: i64) void
+fn tls_arena_invalidate(arena: i64) void
+fn tls_arena_is_valid(arena: i64) i64
+fn tls_arena_summary(arena: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t504_tls ===")
+
+    println("--- enum names ---")
+    println("state 0: {tls_state_name(0)}")
+    println("state 1: {tls_state_name(1)}")
+    println("state 2: {tls_state_name(2)}")
+
+    println("--- slot lifecycle ---")
+    const slot = new_tls_slot(11, 7, "worker-cache")
+    println("slot init summary: {tls_slot_summary(slot)}")
+    println("slot init value: {tls_slot_get(slot)}")
+    println("slot init initialized: {yn(tls_slot_is_initialized(slot))}")
+    println("slot set: {yn(tls_slot_set(slot, 1234))}")
+    println("slot after set summary: {tls_slot_summary(slot)}")
+    println("slot after set initialized: {yn(tls_slot_is_initialized(slot))}")
+    println("slot get value: {tls_slot_get(slot)}")
+    tls_slot_destroy(slot)
+    println("slot after destroy summary: {tls_slot_summary(slot)}")
+    println("slot after destroy initialized: {yn(tls_slot_is_initialized(slot))}")
+    println("slot after destroy value: {tls_slot_get(slot)}")
+    println("slot set after destroy: {yn(tls_slot_set(slot, 55))}")
+
+    println("--- registry lifecycle ---")
+    const registry = new_tls_registry(42)
+    println("registry init: {tls_registry_summary(registry)}")
+    println("registry active: {yn(tls_registry_is_active(registry))}")
+    const registry_slot = tls_registry_create_slot(registry, "primary")
+    println("registry slot id: {registry_slot}")
+    println("registry set slot: {yn(tls_registry_set(registry, registry_slot, 9001))}")
+    println("registry get slot: {tls_registry_get(registry, registry_slot)}")
+    println("registry summary after slot: {tls_registry_summary(registry)}")
+    println("registry destroy slot: {yn(tls_registry_destroy_slot(registry, registry_slot))}")
+    println("registry get destroyed: {tls_registry_get(registry, registry_slot)}")
+    println("registry set destroyed: {yn(tls_registry_set(registry, registry_slot, 77))}")
+
+    println("--- registry multi-slot ---")
+    const multi = new_tls_registry(99)
+    const slot_a = tls_registry_create_slot(multi, "A")
+    const slot_b = tls_registry_create_slot(multi, "B")
+    const slot_c = tls_registry_create_slot(multi, "C")
+    println("slot a id: {slot_a}")
+    println("slot b id: {slot_b}")
+    println("slot c id: {slot_c}")
+    const set_a = tls_registry_set(multi, slot_a, 10)
+    const set_b = tls_registry_set(multi, slot_b, 20)
+    const set_c = tls_registry_set(multi, slot_c, 30)
+    if set_a == 0 {
+        println("multi set a failed")
+    }
+    if set_b == 0 {
+        println("multi set b failed")
+    }
+    if set_c == 0 {
+        println("multi set c failed")
+    }
+    println("slot a value: {tls_registry_get(multi, slot_a)}")
+    println("slot b value: {tls_registry_get(multi, slot_b)}")
+    println("slot c value: {tls_registry_get(multi, slot_c)}")
+    println("summary before cleanup: {tls_registry_summary(multi)}")
+    println("index a before cleanup: {tls_find_slot_index(multi, slot_a)}")
+    println("index b before cleanup: {tls_find_slot_index(multi, slot_b)}")
+    println("index c before cleanup: {tls_find_slot_index(multi, slot_c)}")
+    println("active before cleanup: {yn(tls_registry_is_active(multi))}")
+    tls_registry_cleanup(multi)
+    println("active after cleanup: {yn(tls_registry_is_active(multi))}")
+    println("summary after cleanup: {tls_registry_summary(multi)}")
+    println("index c after cleanup: {tls_find_slot_index(multi, slot_c)}")
+    println("index b after cleanup: {tls_find_slot_index(multi, slot_b)}")
+    println("index a after cleanup: {tls_find_slot_index(multi, slot_a)}")
+    println("get a after cleanup: {tls_registry_get(multi, slot_a)}")
+    println("get b after cleanup: {tls_registry_get(multi, slot_b)}")
+    println("get c after cleanup: {tls_registry_get(multi, slot_c)}")
+    const after_slot = tls_registry_create_slot(multi, "after")
+    println("create after cleanup: {after_slot}")
+    println("set after cleanup: {yn(tls_registry_set(multi, slot_a, 999))}")
+    println("destroy after cleanup: {yn(tls_registry_destroy_slot(multi, slot_b))}")
+
+    println("--- tls arena ---")
+    const arena = new_tls_arena(303)
+    println("arena init summary: {tls_arena_summary(arena)}")
+    println("arena valid init: {yn(tls_arena_is_valid(arena))}")
+    tls_arena_track_alloc(arena, 64)
+    println("arena after alloc 64: {tls_arena_summary(arena)}")
+    tls_arena_track_alloc(arena, 32)
+    println("arena after alloc 96: {tls_arena_summary(arena)}")
+    tls_arena_reset(arena)
+    println("arena after reset: {tls_arena_summary(arena)}")
+    tls_arena_track_alloc(arena, 8)
+    println("arena after alloc 8: {tls_arena_summary(arena)}")
+    tls_arena_invalidate(arena)
+    println("arena after invalidate: {tls_arena_summary(arena)}")
+    println("arena valid after invalidate: {yn(tls_arena_is_valid(arena))}")
+    tls_arena_track_alloc(arena, 100)
+    println("arena after invalid alloc: {tls_arena_summary(arena)}")
+    tls_arena_reset(arena)
+    println("arena after invalid reset: {tls_arena_summary(arena)}")
+
+    println("PASS")
+}

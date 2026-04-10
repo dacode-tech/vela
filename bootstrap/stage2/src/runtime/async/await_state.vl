@@ -161,6 +161,25 @@ pub fn await_site_fail(site: &mut AwaitSite) bool {
     return true
 }
 
+// await_site_is_active returns true while the site may be polled again.
+// Polling and Suspended are the active states.
+pub fn await_site_is_active(site: &AwaitSite) bool {
+    match site.state {
+        AwaitState.Polling => { return true }
+        AwaitState.Suspended => { return true }
+        _ => { return false }
+    }
+}
+
+// await_site_has_result returns true once the await completed successfully.
+// Failed does not carry a result value.
+pub fn await_site_has_result(site: &AwaitSite) bool {
+    match site.state {
+        AwaitState.Completed => { return true }
+        _ => { return false }
+    }
+}
+
 // await_site_summary returns a diagnostic string for an await site.
 pub fn await_site_summary(site: &AwaitSite) string {
     const sname = await_state_name(site.state)

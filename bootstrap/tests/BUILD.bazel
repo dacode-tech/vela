@@ -182,6 +182,10 @@ _STAGE2_TESTS = [
     "t447_lsp_server",
     "t501_async_task",
     "t502_channel",
+    "t503_thread",
+    "t504_tls",
+    "t505_await_state",
+    "t506_bare_async",
 ]
 
 [vela_test(

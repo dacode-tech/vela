@@ -1,0 +1,273 @@
+// Test: Thread runtime primitives (runtime/thread/thread.vl, DEC-118)
+//
+// EXPECT: === t503_thread ===
+// EXPECT: --- enum names ---
+// EXPECT: priority 0: Low
+// EXPECT: priority 1: Normal
+// EXPECT: priority 2: High
+// EXPECT: priority 3: Realtime
+// EXPECT: state 0: Created
+// EXPECT: state 1: Running
+// EXPECT: state 2: Suspended
+// EXPECT: state 3: Completed
+// EXPECT: state 4: Failed
+// EXPECT: state 5: Detached
+// EXPECT: --- state transitions ---
+// EXPECT: created->running: yes
+// EXPECT: created->failed: yes
+// EXPECT: running->suspended: yes
+// EXPECT: running->completed: yes
+// EXPECT: running->detached: yes
+// EXPECT: suspended->running: yes
+// EXPECT: suspended->failed: yes
+// EXPECT: suspended->completed: yes
+// EXPECT: created->completed: no
+// EXPECT: running->created: no
+// EXPECT: completed->running: no
+// EXPECT: failed->completed: no
+// EXPECT: detached->running: no
+// EXPECT: --- terminal states ---
+// EXPECT: completed alive: no
+// EXPECT: completed complete: yes
+// EXPECT: failed alive: no
+// EXPECT: failed failed: yes
+// EXPECT: detached alive: no
+// EXPECT: detached detached: yes
+// EXPECT: --- cpu affinity ---
+// EXPECT: all has cpu0: yes
+// EXPECT: all has cpu63: yes
+// EXPECT: all count: 64
+// EXPECT: single2 has cpu2: yes
+// EXPECT: single2 has cpu3: no
+// EXPECT: single2 count: 1
+// EXPECT: invalid single count: 0
+// EXPECT: --- thread config ---
+// EXPECT: default summary: ThreadConfig(name=, stack=2097152, priority=Normal, cpus=64)
+// EXPECT: named summary: ThreadConfig(name=worker-a, stack=2097152, priority=Normal, cpus=64)
+// EXPECT: stack summary: ThreadConfig(name=worker-a, stack=16384, priority=Normal, cpus=64)
+// EXPECT: priority summary: ThreadConfig(name=worker-a, stack=16384, priority=High, cpus=64)
+// EXPECT: affinity summary: ThreadConfig(name=worker-a, stack=16384, priority=High, cpus=1)
+// EXPECT: detached config valid: yes
+// EXPECT: --- config validation ---
+// EXPECT: stack too small: no
+// EXPECT: stack valid: yes
+// EXPECT: stack too large: no
+// EXPECT: default config valid: yes
+// EXPECT: tuned config valid: yes
+// EXPECT: invalid affinity valid: no
+// EXPECT: --- thread handles ---
+// EXPECT: created summary: Thread(id=11, state=Created, error=0)
+// EXPECT: created alive: yes
+// EXPECT: running alive: yes
+// EXPECT: completed complete: yes
+// EXPECT: completed summary: Thread(id=11, state=Completed, error=0)
+// EXPECT: failed summary: Thread(id=12, state=Failed, error=7)
+// EXPECT: failed query: yes
+// EXPECT: detached summary: Thread(id=13, state=Detached, error=0)
+// EXPECT: detached query: yes
+// EXPECT: --- thread groups ---
+// EXPECT: group count: 2
+// EXPECT: group all complete: yes
+// EXPECT: group join failures: 1
+// EXPECT: group completed count: 1
+// EXPECT: group failed count: 1
+// EXPECT: group active after join: no
+// EXPECT: pending group all complete: no
+// EXPECT: pending group active after close: no
+// EXPECT: pending group count after close add: 1
+// EXPECT: detached group count: 0
+// EXPECT: --- thread builder ---
+// EXPECT: builder summary: ThreadConfig(name=builder-x, stack=32768, priority=Realtime, cpus=1)
+// EXPECT: builder valid: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn thread_priority_name(priority: i64) string
+fn thread_state_name(state: i64) string
+fn is_valid_state_transition(from: i64, to: i64) i64
+
+fn cpu_affinity_all() i64
+fn cpu_affinity_single(cpu: i64) i64
+fn cpu_affinity_has(affinity: i64, cpu: i64) i64
+fn cpu_affinity_count(affinity: i64) i64
+
+fn default_thread_config() i64
+fn thread_config_with_name(config: i64, name: string) i64
+fn thread_config_with_stack(config: i64, stack_size: i64) i64
+fn thread_config_with_priority(config: i64, priority: i64) i64
+fn thread_config_with_affinity(config: i64, affinity: i64) i64
+fn thread_config_set_detached(config: i64) i64
+fn validate_stack_size(size: i64) i64
+fn validate_thread_config(config: i64) i64
+fn thread_config_summary(config: i64) string
+
+fn new_thread_handle(id: i64, config: i64) i64
+fn thread_is_alive(handle: i64) i64
+fn thread_is_complete(handle: i64) i64
+fn thread_has_failed(handle: i64) i64
+fn thread_is_detached(handle: i64) i64
+fn thread_set_state(handle: i64, state: i64) void
+fn thread_set_result(handle: i64, result: i64) void
+fn thread_set_error(handle: i64, code: i64) void
+fn thread_set_os_handle(handle: i64, os_handle: i64) void
+fn thread_handle_summary(handle: i64) string
+
+fn new_thread_group(name: string, max_threads: i64) i64
+fn thread_group_add(group: i64, handle: i64) i64
+fn thread_group_is_active(group: i64) i64
+fn thread_group_all_complete(group: i64) i64
+fn thread_group_count(group: i64) i64
+fn thread_group_completed_count(group: i64) i64
+fn thread_group_failed_count(group: i64) i64
+fn thread_group_close(group: i64) void
+fn thread_group_join_all(group: i64) i64
+
+fn new_thread_builder() i64
+fn builder_name(b: i64, name: string) i64
+fn builder_stack_size(b: i64, size: i64) i64
+fn builder_priority(b: i64, priority: i64) i64
+fn builder_affinity(b: i64, affinity: i64) i64
+fn builder_build(b: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t503_thread ===")
+
+    println("--- enum names ---")
+    println("priority 0: {thread_priority_name(0)}")
+    println("priority 1: {thread_priority_name(1)}")
+    println("priority 2: {thread_priority_name(2)}")
+    println("priority 3: {thread_priority_name(3)}")
+    println("state 0: {thread_state_name(0)}")
+    println("state 1: {thread_state_name(1)}")
+    println("state 2: {thread_state_name(2)}")
+    println("state 3: {thread_state_name(3)}")
+    println("state 4: {thread_state_name(4)}")
+    println("state 5: {thread_state_name(5)}")
+
+    println("--- state transitions ---")
+    println("created->running: {yn(is_valid_state_transition(0, 1))}")
+    println("created->failed: {yn(is_valid_state_transition(0, 4))}")
+    println("running->suspended: {yn(is_valid_state_transition(1, 2))}")
+    println("running->completed: {yn(is_valid_state_transition(1, 3))}")
+    println("running->detached: {yn(is_valid_state_transition(1, 5))}")
+    println("suspended->running: {yn(is_valid_state_transition(2, 1))}")
+    println("suspended->failed: {yn(is_valid_state_transition(2, 4))}")
+    println("suspended->completed: {yn(is_valid_state_transition(2, 3))}")
+    println("created->completed: {yn(is_valid_state_transition(0, 3))}")
+    println("running->created: {yn(is_valid_state_transition(1, 0))}")
+    println("completed->running: {yn(is_valid_state_transition(3, 1))}")
+    println("failed->completed: {yn(is_valid_state_transition(4, 3))}")
+    println("detached->running: {yn(is_valid_state_transition(5, 1))}")
+
+    println("--- terminal states ---")
+    const base_config = default_thread_config()
+    const completed = new_thread_handle(1, base_config)
+    thread_set_result(completed, 99)
+    const failed = new_thread_handle(2, base_config)
+    thread_set_error(failed, 5)
+    const detached = new_thread_handle(3, thread_config_set_detached(base_config))
+    thread_set_state(detached, 5)
+    println("completed alive: {yn(thread_is_alive(completed))}")
+    println("completed complete: {yn(thread_is_complete(completed))}")
+    println("failed alive: {yn(thread_is_alive(failed))}")
+    println("failed failed: {yn(thread_has_failed(failed))}")
+    println("detached alive: {yn(thread_is_alive(detached))}")
+    println("detached detached: {yn(thread_is_detached(detached))}")
+
+    println("--- cpu affinity ---")
+    const affinity_all = cpu_affinity_all()
+    const affinity_single2 = cpu_affinity_single(2)
+    const affinity_invalid = cpu_affinity_single(64)
+    println("all has cpu0: {yn(cpu_affinity_has(affinity_all, 0))}")
+    println("all has cpu63: {yn(cpu_affinity_has(affinity_all, 63))}")
+    println("all count: {cpu_affinity_count(affinity_all)}")
+    println("single2 has cpu2: {yn(cpu_affinity_has(affinity_single2, 2))}")
+    println("single2 has cpu3: {yn(cpu_affinity_has(affinity_single2, 3))}")
+    println("single2 count: {cpu_affinity_count(affinity_single2)}")
+    println("invalid single count: {cpu_affinity_count(affinity_invalid)}")
+
+    println("--- thread config ---")
+    const named_config = thread_config_with_name(base_config, "worker-a")
+    const stacked_config = thread_config_with_stack(named_config, 1)
+    const priority_config = thread_config_with_priority(stacked_config, 2)
+    const affinity_config = thread_config_with_affinity(priority_config, affinity_single2)
+    const detached_config = thread_config_set_detached(affinity_config)
+    println("default summary: {thread_config_summary(base_config)}")
+    println("named summary: {thread_config_summary(named_config)}")
+    println("stack summary: {thread_config_summary(stacked_config)}")
+    println("priority summary: {thread_config_summary(priority_config)}")
+    println("affinity summary: {thread_config_summary(affinity_config)}")
+    println("detached config valid: {yn(validate_thread_config(detached_config))}")
+
+    println("--- config validation ---")
+    println("stack too small: {yn(validate_stack_size(16383))}")
+    println("stack valid: {yn(validate_stack_size(16384))}")
+    println("stack too large: {yn(validate_stack_size(1073741825))}")
+    println("default config valid: {yn(validate_thread_config(base_config))}")
+    println("tuned config valid: {yn(validate_thread_config(affinity_config))}")
+    const invalid_affinity_config = thread_config_with_affinity(base_config, affinity_invalid)
+    println("invalid affinity valid: {yn(validate_thread_config(invalid_affinity_config))}")
+
+    println("--- thread handles ---")
+    const handle_created = new_thread_handle(11, affinity_config)
+    const handle_failed = new_thread_handle(12, affinity_config)
+    const handle_detached = new_thread_handle(13, detached_config)
+    thread_set_os_handle(handle_created, 101)
+    println("created summary: {thread_handle_summary(handle_created)}")
+    println("created alive: {yn(thread_is_alive(handle_created))}")
+    thread_set_state(handle_created, 1)
+    println("running alive: {yn(thread_is_alive(handle_created))}")
+    thread_set_result(handle_created, 77)
+    println("completed complete: {yn(thread_is_complete(handle_created))}")
+    println("completed summary: {thread_handle_summary(handle_created)}")
+    thread_set_error(handle_failed, 7)
+    println("failed summary: {thread_handle_summary(handle_failed)}")
+    println("failed query: {yn(thread_has_failed(handle_failed))}")
+    thread_set_state(handle_detached, 5)
+    println("detached summary: {thread_handle_summary(handle_detached)}")
+    println("detached query: {yn(thread_is_detached(handle_detached))}")
+
+    println("--- thread groups ---")
+    const group = new_thread_group("workers", 4)
+    thread_group_add(group, handle_created)
+    thread_group_add(group, handle_failed)
+    println("group count: {thread_group_count(group)}")
+    println("group all complete: {yn(thread_group_all_complete(group))}")
+    println("group join failures: {thread_group_join_all(group)}")
+    println("group completed count: {thread_group_completed_count(group)}")
+    println("group failed count: {thread_group_failed_count(group)}")
+    println("group active after join: {yn(thread_group_is_active(group))}")
+
+    const pending_group = new_thread_group("pending", 2)
+    const pending_handle = new_thread_handle(21, base_config)
+    thread_group_add(pending_group, pending_handle)
+    println("pending group all complete: {yn(thread_group_all_complete(pending_group))}")
+    thread_group_close(pending_group)
+    thread_group_add(pending_group, completed)
+    println("pending group active after close: {yn(thread_group_is_active(pending_group))}")
+    println("pending group count after close add: {thread_group_count(pending_group)}")
+
+    const detached_group = new_thread_group("detached", 2)
+    thread_group_add(detached_group, handle_detached)
+    println("detached group count: {thread_group_count(detached_group)}")
+
+    println("--- thread builder ---")
+    const builder0 = new_thread_builder()
+    const builder1 = builder_name(builder0, "builder-x")
+    const builder2 = builder_stack_size(builder1, 32768)
+    const builder3 = builder_priority(builder2, 3)
+    const builder4 = builder_affinity(builder3, cpu_affinity_single(5))
+    const builder_config = builder_build(builder4)
+    println("builder summary: {thread_config_summary(builder_config)}")
+    println("builder valid: {yn(validate_thread_config(builder_config))}")
+
+    println("PASS")
+}
