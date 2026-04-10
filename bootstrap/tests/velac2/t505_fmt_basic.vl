@@ -1,0 +1,160 @@
+// T505 -- Formatting basics: FormatMode, StringBuilder types (DEC-113 M1)
+// Self-contained checker test for velac2 type validation.
+// Validates enum, struct, match, function signatures compile cleanly.
+// Note: velac2 --check does not support string concat or extern calls,
+// so this test focuses on type-level correctness, not runtime output.
+
+fn println(s: string) void
+
+// ---- FormatMode enum -------------------------------------------------------
+
+enum FormatMode {
+    Display
+    Debug
+    Compact
+}
+
+fn format_mode_to_i64(mode: FormatMode) i64 {
+    match mode {
+        FormatMode.Display => { return 0 }
+        FormatMode.Debug => { return 1 }
+        FormatMode.Compact => { return 2 }
+    }
+    return 0
+}
+
+fn format_mode_eq(a: FormatMode, b: FormatMode) bool {
+    return format_mode_to_i64(a) == format_mode_to_i64(b)
+}
+
+fn format_mode_name(mode: FormatMode) string {
+    match mode {
+        FormatMode.Display => { return "Display" }
+        FormatMode.Debug => { return "Debug" }
+        FormatMode.Compact => { return "Compact" }
+    }
+    return "Unknown"
+}
+
+// ---- StringBuilder struct --------------------------------------------------
+
+struct StringBuilder {
+    buffer: string
+    count: i64
+}
+
+fn sb_new() StringBuilder {
+    return StringBuilder {
+        buffer: "",
+        count: 0
+    }
+}
+
+fn sb_with(buf: string, cnt: i64) StringBuilder {
+    return StringBuilder {
+        buffer: buf,
+        count: cnt
+    }
+}
+
+fn sb_write_count(sb: StringBuilder) i64 {
+    return sb.count
+}
+
+fn sb_to_string(sb: StringBuilder) string {
+    return sb.buffer
+}
+
+fn sb_is_empty(sb: StringBuilder) bool {
+    if sb.count == 0 { return true }
+    return false
+}
+
+// ---- Formatting helpers ----------------------------------------------------
+
+fn fmt_bool_to_str(val: bool) string {
+    if val { return "true" }
+    return "false"
+}
+
+fn fmt_int_to_str_simple(val: i64) string {
+    if val == 0 { return "0" }
+    if val == 1 { return "1" }
+    if val == 42 { return "42" }
+    if val == 100 { return "100" }
+    return "other"
+}
+
+fn fmt_select(cond: bool, a: string, b: string) string {
+    if cond { return a }
+    return b
+}
+
+// ---- Tests -----------------------------------------------------------------
+
+fn main() i64 {
+    // FormatMode enum -- all variant names via match
+    println(format_mode_name(FormatMode.Display))
+    println(format_mode_name(FormatMode.Debug))
+    println(format_mode_name(FormatMode.Compact))
+
+    // FormatMode -- equality via integer mapping
+    if format_mode_eq(FormatMode.Display, FormatMode.Display) == false { return 1 }
+    if format_mode_eq(FormatMode.Display, FormatMode.Debug) == true { return 2 }
+    if format_mode_eq(FormatMode.Debug, FormatMode.Debug) == false { return 3 }
+    if format_mode_eq(FormatMode.Compact, FormatMode.Compact) == false { return 4 }
+    if format_mode_eq(FormatMode.Display, FormatMode.Compact) == true { return 5 }
+    if format_mode_eq(FormatMode.Debug, FormatMode.Compact) == true { return 6 }
+
+    // FormatMode -- integer mapping values
+    if format_mode_to_i64(FormatMode.Display) != 0 { return 7 }
+    if format_mode_to_i64(FormatMode.Debug) != 1 { return 8 }
+    if format_mode_to_i64(FormatMode.Compact) != 2 { return 9 }
+
+    // StringBuilder -- construction and empty state
+    const sb = sb_new()
+    if sb_is_empty(sb) == false { return 10 }
+    if sb_write_count(sb) != 0 { return 11 }
+
+    // StringBuilder -- field access through function
+    const s = sb_to_string(sb)
+    const c = sb_write_count(sb)
+    if c != 0 { return 12 }
+
+    // StringBuilder -- non-empty via constructor
+    const sb2 = sb_with("hello", 1)
+    if sb_is_empty(sb2) == true { return 13 }
+    if sb_write_count(sb2) != 1 { return 14 }
+    println(sb_to_string(sb2))
+
+    // StringBuilder -- multi-write tracking
+    const sb3 = sb_with("data", 5)
+    if sb_write_count(sb3) != 5 { return 15 }
+
+    // Bool formatting
+    println(fmt_bool_to_str(true))
+    println(fmt_bool_to_str(false))
+
+    // Integer formatting (simple)
+    println(fmt_int_to_str_simple(0))
+    println(fmt_int_to_str_simple(42))
+
+    // Conditional string selection
+    println(fmt_select(true, "yes", "no"))
+    println(fmt_select(false, "yes", "no"))
+
+    println("pass")
+    return 0
+}
+
+// EXPECT: Display
+// EXPECT: Debug
+// EXPECT: Compact
+// EXPECT: hello
+// EXPECT: true
+// EXPECT: false
+// EXPECT: 0
+// EXPECT: 42
+// EXPECT: yes
+// EXPECT: no
+// EXPECT: pass

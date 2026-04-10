@@ -1,0 +1,393 @@
+// stdlib/fmt.vl -- Formatting and string building utilities (DEC-113, M1)
+//
+// Provides FormatMode classification, StringBuilder for efficient string
+// accumulation, and basic formatting helpers. M1 foundation -- arena-based
+// Writer and full Formatter are deferred to M2+.
+
+fn __vela_string_concat(a: string, b: string) string
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn fmt_scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn fmt_i64_to_str(val: i64) string {
+    if val == 0 { return "0" }
+    // MIN_I64 cannot be negated without overflow; handle specially.
+    // -9223372036854775808 == MIN_I64 (0 - n would wrap to itself)
+    if val < 0 {
+        const negated = 0 - val
+        if negated < 0 {
+            return "-9223372036854775808"
+        }
+    }
+    var n = val
+    if n < 0 { n = 0 - n }
+    const digits = "0123456789"
+    var buf = ""
+    for n > 0 {
+        const d = n % 10
+        const ch = digits.slice(d, d + 1)
+        buf = fmt_scat(ch, buf)
+        n = n / 10
+    }
+    if val < 0 { buf = fmt_scat("-", buf) }
+    return buf
+}
+
+fn fmt_bool_to_str(val: bool) string {
+    if val { return "true" }
+    return "false"
+}
+
+// ---------------------------------------------------------------------------
+// FormatMode -- controls formatting style
+// ---------------------------------------------------------------------------
+
+pub enum FormatMode {
+    Display
+    Debug
+    Compact
+}
+
+/// Returns a human-readable name for the given FormatMode.
+pub fn format_mode_name(mode: FormatMode) string {
+    match mode {
+        FormatMode.Display => { return "Display" }
+        FormatMode.Debug => { return "Debug" }
+        FormatMode.Compact => { return "Compact" }
+    }
+    return "Unknown"
+}
+
+/// Maps FormatMode to a stable integer for comparison.
+fn format_mode_to_i64(mode: FormatMode) i64 {
+    match mode {
+        FormatMode.Display => { return 0 }
+        FormatMode.Debug => { return 1 }
+        FormatMode.Compact => { return 2 }
+    }
+    return 0
+}
+
+/// Compares two FormatMode values for equality.
+pub fn format_mode_eq(a: FormatMode, b: FormatMode) bool {
+    return format_mode_to_i64(a) == format_mode_to_i64(b)
+}
+
+// ---------------------------------------------------------------------------
+// StringBuilder -- string accumulator using concat
+//
+// Builds a string incrementally by appending fragments. Uses
+// __vela_string_concat internally. When M2+ arenas are available,
+// this can be backed by a contiguous buffer for better performance.
+// ---------------------------------------------------------------------------
+
+pub struct StringBuilder {
+    buffer: string
+    count: i64
+}
+
+/// Creates a new empty StringBuilder.
+pub fn sb_new() StringBuilder {
+    return StringBuilder {
+        buffer: "",
+        count: 0
+    }
+}
+
+/// Appends a string to the builder.
+pub fn sb_write(sb: &mut StringBuilder, s: string) void {
+    sb.buffer = fmt_scat(sb.buffer, s)
+    sb.count = sb.count + 1
+}
+
+/// Appends an i64 value as its string representation.
+pub fn sb_write_i64(sb: &mut StringBuilder, val: i64) void {
+    sb.buffer = fmt_scat(sb.buffer, fmt_i64_to_str(val))
+    sb.count = sb.count + 1
+}
+
+/// Appends a bool value as "true" or "false".
+pub fn sb_write_bool(sb: &mut StringBuilder, val: bool) void {
+    sb.buffer = fmt_scat(sb.buffer, fmt_bool_to_str(val))
+    sb.count = sb.count + 1
+}
+
+/// Returns the current length of the accumulated string.
+pub fn sb_len(sb: &StringBuilder) i64 {
+    return sb.buffer.len()
+}
+
+/// Returns the number of write operations performed.
+pub fn sb_write_count(sb: &StringBuilder) i64 {
+    return sb.count
+}
+
+/// Returns the accumulated string.
+pub fn sb_to_string(sb: &StringBuilder) string {
+    return sb.buffer
+}
+
+/// Resets the builder to empty state.
+pub fn sb_reset(sb: &mut StringBuilder) void {
+    sb.buffer = ""
+    sb.count = 0
+}
+
+/// Returns true if the builder contains no content.
+pub fn sb_is_empty(sb: &StringBuilder) bool {
+    if sb.buffer == "" { return true }
+    return false
+}
+
+// ---------------------------------------------------------------------------
+// Convenience formatting functions
+// ---------------------------------------------------------------------------
+
+/// Concatenates two strings with a separator between them.
+pub fn fmt_join2(a: string, sep: string, b: string) string {
+    return fmt_scat(fmt_scat(a, sep), b)
+}
+
+/// Wraps a string with a prefix and suffix.
+pub fn fmt_wrap(prefix: string, content: string, suffix: string) string {
+    return fmt_scat(fmt_scat(prefix, content), suffix)
+}
+
+/// Formats an i64 as a string.
+pub fn fmt_int(val: i64) string {
+    return fmt_i64_to_str(val)
+}
+
+/// Formats a bool as "true" or "false".
+pub fn fmt_bool(val: bool) string {
+    return fmt_bool_to_str(val)
+}
+
+/// Formats a key-value pair as "key=value".
+pub fn fmt_kv(key: string, value: string) string {
+    return fmt_scat(fmt_scat(key, "="), value)
+}
+
+/// Formats an i64 key-value pair as "key=123".
+pub fn fmt_kv_int(key: string, value: i64) string {
+    return fmt_scat(fmt_scat(key, "="), fmt_i64_to_str(value))
+}
+
+/// Formats a bool key-value pair as "key=true".
+pub fn fmt_kv_bool(key: string, value: bool) string {
+    return fmt_scat(fmt_scat(key, "="), fmt_bool_to_str(value))
+}
+
+/// Simple sprint-style formatter: concatenates parts with spaces.
+/// Takes up to 4 string parts (Subset 1 arg limit).
+pub fn fmt_sprint(a: string, b: string, c: string, d: string) string {
+    var result = a
+    if b != "" {
+        result = fmt_scat(result, " ")
+        result = fmt_scat(result, b)
+    }
+    if c != "" {
+        result = fmt_scat(result, " ")
+        result = fmt_scat(result, c)
+    }
+    if d != "" {
+        result = fmt_scat(result, " ")
+        result = fmt_scat(result, d)
+    }
+    return result
+}
+
+/// Two-part sprint for convenience.
+pub fn fmt_sprint2(a: string, b: string) string {
+    return fmt_sprint(a, b, "", "")
+}
+
+/// Three-part sprint for convenience.
+pub fn fmt_sprint3(a: string, b: string, c: string) string {
+    return fmt_sprint(a, b, c, "")
+}
+
+/// Repeats a string n times.
+pub fn fmt_repeat(s: string, n: i64) string {
+    if n <= 0 { return "" }
+    var result = ""
+    var i: i64 = 0
+    for i < n {
+        result = fmt_scat(result, s)
+        i = i + 1
+    }
+    return result
+}
+
+/// Pads a string on the right with spaces to reach min_width.
+pub fn fmt_pad_right(s: string, min_width: i64) string {
+    const slen = s.len()
+    if slen >= min_width { return s }
+    const padding = min_width - slen
+    return fmt_scat(s, fmt_repeat(" ", padding))
+}
+
+/// Pads a string on the left with spaces to reach min_width.
+pub fn fmt_pad_left(s: string, min_width: i64) string {
+    const slen = s.len()
+    if slen >= min_width { return s }
+    const padding = min_width - slen
+    return fmt_scat(fmt_repeat(" ", padding), s)
+}
+
+// ---------------------------------------------------------------------------
+// Debug formatting helpers
+// ---------------------------------------------------------------------------
+
+/// Wraps a string in quotes for debug output.
+pub fn fmt_debug_string(s: string) string {
+    return fmt_wrap("\"", s, "\"")
+}
+
+/// Formats an i64 for debug output (same as display for integers).
+pub fn fmt_debug_int(val: i64) string {
+    return fmt_i64_to_str(val)
+}
+
+/// Formats a bool for debug output.
+pub fn fmt_debug_bool(val: bool) string {
+    return fmt_bool_to_str(val)
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+test "fmt_i64_to_str converts integers" {
+    assert(fmt_i64_to_str(0) == "0")
+    assert(fmt_i64_to_str(1) == "1")
+    assert(fmt_i64_to_str(42) == "42")
+    assert(fmt_i64_to_str(12345) == "12345")
+    const neg1: i64 = 0 - 1
+    const neg42: i64 = 0 - 42
+    assert(fmt_i64_to_str(neg1) == "-1")
+    assert(fmt_i64_to_str(neg42) == "-42")
+}
+
+test "fmt_bool_to_str converts booleans" {
+    assert(fmt_bool_to_str(true) == "true")
+    assert(fmt_bool_to_str(false) == "false")
+}
+
+test "format_mode_name returns correct names" {
+    assert(format_mode_name(FormatMode.Display) == "Display")
+    assert(format_mode_name(FormatMode.Debug) == "Debug")
+    assert(format_mode_name(FormatMode.Compact) == "Compact")
+}
+
+test "format_mode_eq compares correctly" {
+    assert(format_mode_eq(FormatMode.Display, FormatMode.Display))
+    assert(format_mode_eq(FormatMode.Debug, FormatMode.Debug))
+    assert(format_mode_eq(FormatMode.Compact, FormatMode.Compact))
+    assert(not format_mode_eq(FormatMode.Display, FormatMode.Debug))
+    assert(not format_mode_eq(FormatMode.Debug, FormatMode.Compact))
+}
+
+test "sb_new creates empty builder" {
+    const sb = sb_new()
+    assert(sb_is_empty(&sb))
+    assert_eq(sb_len(&sb), 0)
+    assert_eq(sb_write_count(&sb), 0)
+    assert(sb_to_string(&sb) == "")
+}
+
+test "sb_write appends strings" {
+    var sb = sb_new()
+    sb_write(&mut sb, "hello")
+    assert(sb_to_string(&sb) == "hello")
+    assert_eq(sb_write_count(&sb), 1)
+    sb_write(&mut sb, " world")
+    assert(sb_to_string(&sb) == "hello world")
+    assert_eq(sb_write_count(&sb), 2)
+}
+
+test "sb_write_i64 appends integers" {
+    var sb = sb_new()
+    sb_write(&mut sb, "count: ")
+    sb_write_i64(&mut sb, 42)
+    assert(sb_to_string(&sb) == "count: 42")
+}
+
+test "sb_write_bool appends booleans" {
+    var sb = sb_new()
+    sb_write(&mut sb, "ok: ")
+    sb_write_bool(&mut sb, true)
+    assert(sb_to_string(&sb) == "ok: true")
+}
+
+test "sb_reset clears builder" {
+    var sb = sb_new()
+    sb_write(&mut sb, "data")
+    sb_reset(&mut sb)
+    assert(sb_is_empty(&sb))
+    assert_eq(sb_len(&sb), 0)
+    assert_eq(sb_write_count(&sb), 0)
+}
+
+test "fmt_sprint joins parts with spaces" {
+    assert(fmt_sprint("hello", "world", "", "") == "hello world")
+    assert(fmt_sprint("a", "b", "c", "") == "a b c")
+    assert(fmt_sprint("a", "b", "c", "d") == "a b c d")
+    assert(fmt_sprint("only", "", "", "") == "only")
+}
+
+test "fmt_sprint2 and fmt_sprint3 convenience" {
+    assert(fmt_sprint2("hello", "world") == "hello world")
+    assert(fmt_sprint3("a", "b", "c") == "a b c")
+}
+
+test "fmt_join2 joins with separator" {
+    assert(fmt_join2("key", "=", "value") == "key=value")
+    assert(fmt_join2("hello", ", ", "world") == "hello, world")
+}
+
+test "fmt_wrap adds prefix and suffix" {
+    assert(fmt_wrap("[", "hello", "]") == "[hello]")
+    assert(fmt_wrap("(", "42", ")") == "(42)")
+}
+
+test "fmt_kv formats key-value pairs" {
+    assert(fmt_kv("name", "vela") == "name=vela")
+    assert(fmt_kv_int("count", 42) == "count=42")
+    assert(fmt_kv_bool("ok", true) == "ok=true")
+}
+
+test "fmt_repeat repeats string" {
+    assert(fmt_repeat("ab", 3) == "ababab")
+    assert(fmt_repeat("x", 0) == "")
+    const neg: i64 = 0 - 1
+    assert(fmt_repeat("x", neg) == "")
+    assert(fmt_repeat(".", 5) == ".....")
+}
+
+test "fmt_pad_right pads correctly" {
+    assert(fmt_pad_right("hi", 5) == "hi   ")
+    assert(fmt_pad_right("hello", 3) == "hello")
+    assert(fmt_pad_right("", 3) == "   ")
+}
+
+test "fmt_pad_left pads correctly" {
+    assert(fmt_pad_left("42", 5) == "   42")
+    assert(fmt_pad_left("hello", 3) == "hello")
+    assert(fmt_pad_left("", 3) == "   ")
+}
+
+test "fmt_debug_string wraps in quotes" {
+    assert(fmt_debug_string("hello") == "\"hello\"")
+    assert(fmt_debug_string("") == "\"\"")
+}
+
+test "fmt_int and fmt_bool convenience" {
+    assert(fmt_int(99) == "99")
+    assert(fmt_bool(false) == "false")
+}
