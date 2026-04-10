@@ -575,20 +575,14 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Priority**: LOW — current behavior is correct for all existing code. Becomes important when generics or advanced type checking is added.
 - **Source**: GPT-5.4 code review of W3.4 (identified during dual-model review process).
 
-## P-LIVE-043: Unwired checker functions (narrowing, secret, compatible)
+## P-LIVE-043: Unwired checker functions (narrowing, secret, compatible) — RESOLVED
 
-- **Severity**: MEDIUM — reduces type checking coverage
-- **Symptom**: Three checker subsystems are implemented but never dispatched from the main checker:
-  1. `check_narrowing_conversion()` in `narrowing.vl:307` — defined but never called. Would detect implicit narrowing (e.g., `i64` → `i32`) at assignment and return sites.
-  2. `check_secret_method_call()` in `secret.vl:166` — defined but never dispatched from `expr.vl` Call handling. Secret type methods (`.expose()`, `.secure_eq()`) are not validated at compile time.
-  3. `compatible()` in `types/builtin.vl:168` — imported in `checker.vl:14` but never called. All type comparison goes through `type_name()` workarounds instead.
-- **Root cause**: These were implemented as part of DEC feature work but not wired into the main checker due to P-LIVE-023 crash risk (now resolved by W3.4).
-- **Impact**: Narrowing bugs (DEC-033) are not caught at compile time. Secret type misuse (DEC-030) is not validated. Type comparison is string-based rather than structural.
-- **Fix**: Wire up each function in `checker/expr.vl`:
-  1. Call `check_narrowing_conversion()` from VarDecl, ConstDecl, Return, and Assign handlers
-  2. Dispatch `check_secret_method_call()` when Call receiver is Secret-typed
-  3. Replace `type_name()` comparisons with `compatible()` calls (depends on P-LIVE-042)
-- **Priority**: MEDIUM — blocks DEC-033 (narrowing) and DEC-030 (secret type safety)
+- **Severity**: ~~MEDIUM~~ RESOLVED
+- **Status**: ✅ All three subsystems are now wired into the main checker:
+  1. `check_narrowing_conversion()` — wired at 3 sites: Return (expr.vl:81), VarDecl (expr.vl:129), ConstDecl (expr.vl:154)
+  2. `check_secret_method_call()` — wired at 2 sites: direct method (expr.vl:374), trait method (expr.vl:383)
+  3. `compatible()` — wired at 7 sites (9dca3c0): Return, VarDecl, ConstDecl, For-cond, Binary-mismatch, Not-operand, If-cond. Replaced manual triple/double-nested `types_equal` + `mk_void()` patterns.
+- **Resolution date**: 2026-04-10 (compatible wiring). Narrowing and secret were wired in earlier M1 work.
 - **Source**: GPT-5.4 code review of W3.4 + explore agent analysis of checker architecture.
 
 ---

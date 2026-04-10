@@ -194,7 +194,7 @@ All verified with passing tests.
 |---|-------|--------|-------|
 | P-LIVE-022 | Map\<K,V\> struct fields | Tests pass (t412, t413) | Workaround in mod_init.vl avoids List\<string\> |
 
-### 🔴 Still Open — Low Severity (4 issues)
+### 🔴 Still Open — Low Severity (3 issues)
 
 These are velac1 parser/codegen limitations with known workarounds, not correctness bugs.
 They go away when velac2 self-hosts.
@@ -204,7 +204,6 @@ They go away when velac2 self-hosts.
 | P-LIVE-003 | Trailing comma parse error | LOW | Omit trailing commas |
 | P-LIVE-004 | Missing comma confusing error | LOW | Parser limitation, not blocking |
 | P-LIVE-045 | guess_receiver_type ambiguity | LOW | Use explicit `List.len(x)` / bare `len(s)` |
-| P-LIVE-043 | Unwired checker functions | MEDIUM | secret/compatible not dispatched yet |
 
 ### ✅ Recently Resolved (moved from Open)
 
@@ -214,6 +213,7 @@ They go away when velac2 self-hosts.
 | P-LIVE-005 | No `as` type cast | BY DESIGN — use typed variable declarations |
 | P-LIVE-012 | for-in ref = 0 iterations | RESOLVED — codegen_for_iter() (t406) |
 | P-LIVE-042 | type_name workarounds | RESOLVED — all 9 sites use types_equal() (f15a34c) |
+| P-LIVE-043 | Unwired checker functions | RESOLVED — narrowing (3 sites), secret (2 sites), compatible (7 sites, 9dca3c0) |
 
 ### ❓ Unconfirmed / Not Tested (5 issues)
 
@@ -365,7 +365,7 @@ workaround pattern in ~15 files can be gradually replaced with direct `"\n"` /
 | Runtime files (.ll) | 12 |
 | Total LOC | ~74,500 |
 | velac2 tests passing | 193/194 (1 pre-existing t386 timeout) |
-| Known pitfalls | 38 original → 28 resolved, 4 open (LOW/MED), 5 unconfirmed, 3 design |
+| Known pitfalls | 38 original → 29 resolved, 3 open (LOW), 5 unconfirmed, 3 design |
 | Linux portability | ✅ All P-LINUX issues resolved |
 | MIR passes active | 5 (borrow, lifetime, escape, DCE, dead-block) |
 | Phase status | A ✅ B ✅ C ✅ D 🔄 M1 ✅ |
