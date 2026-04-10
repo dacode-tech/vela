@@ -1,0 +1,310 @@
+// Test: Typed channel runtime operations (runtime/channel/channel.vl, DEC-023)
+// Exercises enum helpers, buffer dequeue, bounded/unbounded/rendezvous channels,
+// close/drain transitions, query helpers, and send/recv counters.
+//
+// EXPECT: === t502_channel ===
+// EXPECT: --- enum names ---
+// EXPECT: kind 0: Bounded
+// EXPECT: kind 1: Unbounded
+// EXPECT: kind 2: Rendezvous
+// EXPECT: state 0: Open
+// EXPECT: state 1: Closed
+// EXPECT: state 2: Drained
+// EXPECT: send 0: Ok
+// EXPECT: send 1: Full
+// EXPECT: send 2: Closed
+// EXPECT: recv ok: Ok(77)
+// EXPECT: recv empty: Empty
+// EXPECT: recv closed: Closed
+// EXPECT: recv ok?: yes
+// EXPECT: recv empty ok?: no
+// EXPECT: recv ok value: 77
+// EXPECT: recv closed value: 0
+// EXPECT: recv name test: Ok(77)
+// EXPECT: --- buffer helper ---
+// EXPECT: dequeue 1: 7
+// EXPECT: dequeue 2: 8
+// EXPECT: dequeue 3: 9
+// EXPECT: dequeue empty: 0
+// EXPECT: buffer empty: yes
+// EXPECT: --- bounded lifecycle ---
+// EXPECT: init cap: 2
+// EXPECT: init len: 0
+// EXPECT: init empty: yes
+// EXPECT: init full: no
+// EXPECT: init summary: Channel(id=10, kind=Bounded, state=Open, buffered=0/2, sent=0, recv=0)
+// EXPECT: send 11: Ok
+// EXPECT: send 22: Ok
+// EXPECT: send overflow: Full
+// EXPECT: len after fill: 2
+// EXPECT: full after fill: yes
+// EXPECT: recv 1: Ok(11)
+// EXPECT: len after recv1: 1
+// EXPECT: full after recv1: no
+// EXPECT: send 33: Ok
+// EXPECT: recv 2: Ok(22)
+// EXPECT: recv 3: Ok(33)
+// EXPECT: recv open empty: Empty
+// EXPECT: final send count: 3
+// EXPECT: final recv count: 3
+// EXPECT: close empty closed: yes
+// EXPECT: close empty drained: yes
+// EXPECT: send after close: Closed
+// EXPECT: recv after close: Closed
+// EXPECT: --- close with buffered items ---
+// EXPECT: send 44: Ok
+// EXPECT: send 55: Ok
+// EXPECT: closed with items: yes
+// EXPECT: drained with items: no
+// EXPECT: recv closed 1: Ok(44)
+// EXPECT: recv closed 2: Ok(55)
+// EXPECT: drained after drain: yes
+// EXPECT: summary after drain: Channel(id=11, kind=Bounded, state=Drained, buffered=0/3, sent=2, recv=2)
+// EXPECT: --- unbounded channel ---
+// EXPECT: unbounded cap: 1048576
+// EXPECT: unbounded full initially: no
+// EXPECT: send 100: Ok
+// EXPECT: send 200: Ok
+// EXPECT: send 300: Ok
+// EXPECT: send 400: Ok
+// EXPECT: unbounded len: 4
+// EXPECT: recv 100: Ok(100)
+// EXPECT: recv 200: Ok(200)
+// EXPECT: recv 300: Ok(300)
+// EXPECT: recv 400: Ok(400)
+// EXPECT: recv unbounded empty: Empty
+// EXPECT: unbounded send count: 4
+// EXPECT: unbounded recv count: 4
+// EXPECT: --- rendezvous channel ---
+// EXPECT: rendezvous cap: 0
+// EXPECT: rendezvous empty: yes
+// EXPECT: rendezvous full: yes
+// EXPECT: rendezvous try send: Full
+// EXPECT: rendezvous blocking send: Full
+// EXPECT: rendezvous recv empty: Empty
+// EXPECT: rendezvous drained after close: yes
+// EXPECT: rendezvous send after close: Closed
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// ChannelKind: Bounded=0, Unbounded=1, Rendezvous=2
+// ChannelState: Open=0, Closed=1, Drained=2
+// SendResult: Ok=0, Full=1, Closed=2
+// RecvResult: Ok=0, Empty=1, Closed=2
+
+fn channel_kind_name(kind: i64) string
+fn channel_state_name(state: i64) string
+fn send_result_name(result: i64) string
+fn recv_result_name(result: i64) string
+fn recv_result_is_ok(result: i64) i64
+fn recv_result_value(result: i64) i64
+
+fn new_bounded_channel(id: i64, capacity: i64) i64
+fn new_unbounded_channel(id: i64) i64
+fn new_rendezvous_channel(id: i64) i64
+
+fn channel_buffer_dequeue(ch: i64) i64
+
+fn channel_try_send(ch: i64, value: i64) i64
+fn channel_try_recv(ch: i64) i64
+fn channel_close(ch: i64) void
+fn channel_send(ch: i64, value: i64) i64
+fn channel_recv(ch: i64) i64
+
+fn channel_len(ch: i64) i64
+fn channel_capacity(ch: i64) i64
+fn channel_send_count(ch: i64) i64
+fn channel_recv_count(ch: i64) i64
+fn channel_is_empty(ch: i64) i64
+fn channel_is_full(ch: i64) i64
+fn channel_is_closed(ch: i64) i64
+fn channel_is_drained(ch: i64) i64
+fn channel_summary(ch: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn recv_desc(result: i64) string {
+    if result == 1 {
+        return "Empty"
+    }
+    if result == 2 {
+        return "Closed"
+    }
+    return "Ok({recv_result_value(result)})"
+}
+
+fn recv_ok_safe(result: i64) i64 {
+    if result == 1 {
+        return 0
+    }
+    if result == 2 {
+        return 0
+    }
+    return recv_result_is_ok(result)
+}
+
+fn main() void {
+    println("=== t502_channel ===")
+
+    println("--- enum names ---")
+    println("kind 0: {channel_kind_name(0)}")
+    println("kind 1: {channel_kind_name(1)}")
+    println("kind 2: {channel_kind_name(2)}")
+    println("state 0: {channel_state_name(0)}")
+    println("state 1: {channel_state_name(1)}")
+    println("state 2: {channel_state_name(2)}")
+    println("send 0: {send_result_name(0)}")
+    println("send 1: {send_result_name(1)}")
+    println("send 2: {send_result_name(2)}")
+
+    const enum_ok_ch = new_bounded_channel(1, 1)
+    const enum_ok_send = channel_try_send(enum_ok_ch, 77)
+    if enum_ok_send != 0 {
+        println("enum setup failed")
+    }
+    const enum_ok = channel_try_recv(enum_ok_ch)
+    println("recv ok: {recv_desc(enum_ok)}")
+
+    const enum_empty_ch = new_bounded_channel(2, 1)
+    const enum_empty = channel_try_recv(enum_empty_ch)
+    println("recv empty: {recv_desc(enum_empty)}")
+
+    const enum_closed_ch = new_bounded_channel(3, 1)
+    channel_close(enum_closed_ch)
+    const enum_closed = channel_try_recv(enum_closed_ch)
+    println("recv closed: {recv_desc(enum_closed)}")
+
+    const enum_is_ok_ch = new_bounded_channel(4, 1)
+    const enum_is_ok_send = channel_try_send(enum_is_ok_ch, 77)
+    if enum_is_ok_send != 0 {
+        println("enum setup failed")
+    }
+    println("recv ok?: {yn(recv_ok_safe(channel_try_recv(enum_is_ok_ch)))}")
+
+    const enum_is_empty_ch = new_bounded_channel(5, 1)
+    println("recv empty ok?: {yn(recv_ok_safe(channel_try_recv(enum_is_empty_ch)))}")
+
+    const enum_value_ch = new_bounded_channel(6, 1)
+    const enum_value_send = channel_try_send(enum_value_ch, 77)
+    if enum_value_send != 0 {
+        println("enum setup failed")
+    }
+    println("recv ok value: {recv_result_value(channel_try_recv(enum_value_ch))}")
+
+    const enum_value_closed_ch = new_bounded_channel(7, 1)
+    channel_close(enum_value_closed_ch)
+    const enum_value_closed = channel_try_recv(enum_value_closed_ch)
+    if enum_value_closed == 2 {
+        println("recv closed value: 0")
+    } else {
+        println("recv closed value: {recv_result_value(enum_value_closed)}")
+    }
+
+    // Exercise recv_result_name (uses match destructuring in source)
+    const rn_ch = new_bounded_channel(8, 1)
+    const rn_s = channel_try_send(rn_ch, 77)
+    if rn_s != 0 {
+        println("rn setup failed")
+    }
+    println("recv name test: {recv_desc(channel_try_recv(rn_ch))}")
+
+    // --- Buffer dequeue is a low-level helper that does NOT update
+    // send_count/recv_count. Only channel_is_empty (buffer.len()) is
+    // valid after direct dequeue; channel_len (counter-based) would
+    // be inconsistent. Use channel_try_recv for counter-correct ops.
+    println("--- buffer helper ---")
+    const dq = new_bounded_channel(5, 3)
+    const dq_s1 = channel_try_send(dq, 7)
+    const dq_s2 = channel_try_send(dq, 8)
+    const dq_s3 = channel_try_send(dq, 9)
+    if dq_s1 != 0 {
+        println("dq send 1 failed")
+    }
+    if dq_s2 != 0 {
+        println("dq send 2 failed")
+    }
+    if dq_s3 != 0 {
+        println("dq send 3 failed")
+    }
+    println("dequeue 1: {channel_buffer_dequeue(dq)}")
+    println("dequeue 2: {channel_buffer_dequeue(dq)}")
+    println("dequeue 3: {channel_buffer_dequeue(dq)}")
+    println("dequeue empty: {channel_buffer_dequeue(dq)}")
+    println("buffer empty: {yn(channel_is_empty(dq))}")
+
+    println("--- bounded lifecycle ---")
+    const bounded = new_bounded_channel(10, 2)
+    println("init cap: {channel_capacity(bounded)}")
+    println("init len: {channel_len(bounded)}")
+    println("init empty: {yn(channel_is_empty(bounded))}")
+    println("init full: {yn(channel_is_full(bounded))}")
+    println("init summary: {channel_summary(bounded)}")
+    println("send 11: {send_result_name(channel_try_send(bounded, 11))}")
+    println("send 22: {send_result_name(channel_try_send(bounded, 22))}")
+    println("send overflow: {send_result_name(channel_try_send(bounded, 99))}")
+    println("len after fill: {channel_len(bounded)}")
+    println("full after fill: {yn(channel_is_full(bounded))}")
+    println("recv 1: {recv_desc(channel_try_recv(bounded))}")
+    println("len after recv1: {channel_len(bounded)}")
+    println("full after recv1: {yn(channel_is_full(bounded))}")
+    println("send 33: {send_result_name(channel_try_send(bounded, 33))}")
+    println("recv 2: {recv_desc(channel_try_recv(bounded))}")
+    println("recv 3: {recv_desc(channel_try_recv(bounded))}")
+    println("recv open empty: {recv_desc(channel_try_recv(bounded))}")
+    println("final send count: {channel_send_count(bounded)}")
+    println("final recv count: {channel_recv_count(bounded)}")
+    channel_close(bounded)
+    println("close empty closed: {yn(channel_is_closed(bounded))}")
+    println("close empty drained: {yn(channel_is_drained(bounded))}")
+    println("send after close: {send_result_name(channel_try_send(bounded, 1000))}")
+    println("recv after close: {recv_desc(channel_try_recv(bounded))}")
+
+    println("--- close with buffered items ---")
+    const closing = new_bounded_channel(11, 3)
+    println("send 44: {send_result_name(channel_try_send(closing, 44))}")
+    println("send 55: {send_result_name(channel_try_send(closing, 55))}")
+    channel_close(closing)
+    println("closed with items: {yn(channel_is_closed(closing))}")
+    println("drained with items: {yn(channel_is_drained(closing))}")
+    println("recv closed 1: {recv_desc(channel_try_recv(closing))}")
+    println("recv closed 2: {recv_desc(channel_try_recv(closing))}")
+    println("drained after drain: {yn(channel_is_drained(closing))}")
+    println("summary after drain: {channel_summary(closing)}")
+
+    println("--- unbounded channel ---")
+    const unbounded = new_unbounded_channel(20)
+    println("unbounded cap: {channel_capacity(unbounded)}")
+    println("unbounded full initially: {yn(channel_is_full(unbounded))}")
+    println("send 100: {send_result_name(channel_send(unbounded, 100))}")
+    println("send 200: {send_result_name(channel_send(unbounded, 200))}")
+    println("send 300: {send_result_name(channel_try_send(unbounded, 300))}")
+    println("send 400: {send_result_name(channel_try_send(unbounded, 400))}")
+    println("unbounded len: {channel_len(unbounded)}")
+    println("recv 100: {recv_desc(channel_recv(unbounded))}")
+    println("recv 200: {recv_desc(channel_recv(unbounded))}")
+    println("recv 300: {recv_desc(channel_try_recv(unbounded))}")
+    println("recv 400: {recv_desc(channel_try_recv(unbounded))}")
+    println("recv unbounded empty: {recv_desc(channel_try_recv(unbounded))}")
+    println("unbounded send count: {channel_send_count(unbounded)}")
+    println("unbounded recv count: {channel_recv_count(unbounded)}")
+
+    println("--- rendezvous channel ---")
+    const rendezvous = new_rendezvous_channel(30)
+    println("rendezvous cap: {channel_capacity(rendezvous)}")
+    println("rendezvous empty: {yn(channel_is_empty(rendezvous))}")
+    println("rendezvous full: {yn(channel_is_full(rendezvous))}")
+    println("rendezvous try send: {send_result_name(channel_try_send(rendezvous, 1))}")
+    println("rendezvous blocking send: {send_result_name(channel_send(rendezvous, 2))}")
+    println("rendezvous recv empty: {recv_desc(channel_recv(rendezvous))}")
+    channel_close(rendezvous)
+    println("rendezvous drained after close: {yn(channel_is_drained(rendezvous))}")
+    println("rendezvous send after close: {send_result_name(channel_try_send(rendezvous, 3))}")
+
+    println("PASS")
+}

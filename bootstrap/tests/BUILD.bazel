@@ -180,6 +180,8 @@ _STAGE2_TESTS = [
     "t445_wasm_config",
     "t446_sync_primitives",
     "t447_lsp_server",
+    "t501_async_task",
+    "t502_channel",
 ]
 
 [vela_test(

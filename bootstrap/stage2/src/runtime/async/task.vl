@@ -71,6 +71,9 @@ pub fn poll_result_pending() PollResult {
 
 // poll_result_is_ready returns true if the result indicates completion.
 pub fn poll_result_is_ready(result: &PollResult) bool {
+    if result == PollResult.Pending {
+        return false
+    }
     match result {
         PollResult.Ready(_) => { return true }
         PollResult.Pending => { return false }
@@ -79,6 +82,9 @@ pub fn poll_result_is_ready(result: &PollResult) bool {
 
 // poll_result_is_pending returns true if the result indicates more work needed.
 pub fn poll_result_is_pending(result: &PollResult) bool {
+    if result == PollResult.Pending {
+        return true
+    }
     match result {
         PollResult.Ready(_) => { return false }
         PollResult.Pending => { return true }
@@ -89,6 +95,9 @@ pub fn poll_result_is_pending(result: &PollResult) bool {
 // Returns 0 if the result is Pending (caller should check with
 // poll_result_is_ready first).
 pub fn poll_result_value(result: &PollResult) u64 {
+    if result == PollResult.Pending {
+        return 0
+    }
     match result {
         PollResult.Ready(r) => { return r.value }
         PollResult.Pending => { return 0 }
@@ -97,8 +106,14 @@ pub fn poll_result_value(result: &PollResult) u64 {
 
 // poll_result_name returns a human-readable string for a PollResult.
 pub fn poll_result_name(result: &PollResult) string {
+    if result == PollResult.Pending {
+        return "Pending"
+    }
     match result {
-        PollResult.Ready(r) => { return "Ready({r.value})" }
+        PollResult.Ready(r) => {
+            const value = r.value
+            return "Ready({value})"
+        }
         PollResult.Pending => { return "Pending" }
     }
 }
@@ -172,7 +187,8 @@ pub fn waker_summary(waker: &Waker) string {
     if waker.wake_fn == WAKE_FN_NONE {
         return "Waker(null)"
     }
-    return "Waker(task_id={waker.task_id})"
+    const task_id = waker.task_id
+    return "Waker(task_id={task_id})"
 }
 
 // ============================================================
@@ -429,7 +445,9 @@ pub fn mock_poll(task: &mut Task, waker: &Waker) PollResult {
 // task_summary returns a short diagnostic string for a task.
 pub fn task_summary(task: &Task) string {
     const sname = task_state_name(task.state)
-    return "Task(id={task.id}, state={sname}, result={task.result})"
+    const id = task.id
+    const result = task.result
+    return "Task(id={id}, state={sname}, result={result})"
 }
 
 // poll_result_summary returns a diagnostic string with context about

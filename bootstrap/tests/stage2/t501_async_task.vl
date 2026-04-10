@@ -1,0 +1,208 @@
+// Test: Async task runtime primitives (runtime/async/task.vl, DEC-020/DEC-024)
+//
+// EXPECT: === t501_async_task ===
+// EXPECT: --- poll results ---
+// EXPECT: ready is ready: yes
+// EXPECT: ready is pending: no
+// EXPECT: ready value: 77
+// EXPECT: ready name: Ready(77)
+// EXPECT: pending is ready: no
+// EXPECT: pending is pending: yes
+// EXPECT: pending value: 0
+// EXPECT: pending name: Pending
+// EXPECT: --- wakers ---
+// EXPECT: waker null: no
+// EXPECT: waker task id: 42
+// EXPECT: waker summary: Waker(task_id=42)
+// EXPECT: null waker null: yes
+// EXPECT: null waker task id: 0
+// EXPECT: null waker summary: Waker(null)
+// EXPECT: wake calls: ok
+// EXPECT: --- task states ---
+// EXPECT: state 0: Created
+// EXPECT: state 1: Running
+// EXPECT: state 2: Suspended
+// EXPECT: state 3: Completed
+// EXPECT: state 4: Cancelled
+// EXPECT: created terminal: no
+// EXPECT: completed terminal: yes
+// EXPECT: cancelled terminal: yes
+// EXPECT: created->running: yes
+// EXPECT: created->cancelled: yes
+// EXPECT: running->suspended: yes
+// EXPECT: running->completed: yes
+// EXPECT: running->cancelled: yes
+// EXPECT: suspended->running: yes
+// EXPECT: suspended->completed: yes
+// EXPECT: suspended->cancelled: yes
+// EXPECT: created->completed: no
+// EXPECT: completed->running: no
+// EXPECT: cancelled->created: no
+// EXPECT: --- task lifecycle ---
+// EXPECT: task initial: Task(id=7, state=Created, result=0)
+// EXPECT: initial pending: yes
+// EXPECT: initial running: no
+// EXPECT: running now: yes
+// EXPECT: running summary: Task(id=7, state=Running, result=0)
+// EXPECT: suspended now: yes
+// EXPECT: suspended pending: yes
+// EXPECT: completed now: yes
+// EXPECT: completed result: 88
+// EXPECT: completed pending: no
+// EXPECT: completed summary: Task(id=7, state=Completed, result=88)
+// EXPECT: cancelled now: yes
+// EXPECT: cancelled pending: no
+// EXPECT: cancelled summary: Task(id=8, state=Cancelled, result=0)
+// EXPECT: --- mock poll ---
+// EXPECT: mock ready: Ready(55)
+// EXPECT: mock pending: Pending
+// EXPECT: mock countdown 1: Pending
+// EXPECT: mock countdown 2: Pending
+// EXPECT: mock countdown 3: Ready(0)
+// EXPECT: poll summary: Poll(task=13, result=Ready(55))
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// PollResult helpers
+fn poll_result_ready(value: i64) i64
+fn poll_result_pending() i64
+fn poll_result_is_ready(result: i64) i64
+fn poll_result_is_pending(result: i64) i64
+fn poll_result_value(result: i64) i64
+fn poll_result_name(result: i64) string
+fn poll_result_summary(task_id: i64, result: i64) string
+
+// Waker
+fn new_waker(task_id: i64, executor_ptr: i64, wake_fn: i64) i64
+fn null_waker() i64
+fn waker_is_null(waker: i64) i64
+fn waker_task_id(waker: i64) i64
+fn waker_summary(waker: i64) string
+fn wake(waker: i64) void
+
+// TaskState
+fn task_state_name(state: i64) string
+fn task_state_is_terminal(state: i64) i64
+fn is_valid_task_transition(from: i64, to: i64) i64
+
+// Task
+fn new_task(id: i64, poll_fn: i64, task_data: i64) i64
+fn task_is_complete(task: i64) i64
+fn task_is_cancelled(task: i64) i64
+fn task_is_running(task: i64) i64
+fn task_is_suspended(task: i64) i64
+fn task_is_pending(task: i64) i64
+fn task_set_state(task: i64, state: i64) void
+fn task_cancel(task: i64) void
+fn task_set_result(task: i64, value: i64) void
+fn task_get_result(task: i64) i64
+fn task_summary(task: i64) string
+
+// Mock poll
+fn mock_poll(task: i64, waker: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t501_async_task ===")
+
+    println("--- poll results ---")
+    const ready = poll_result_ready(77)
+    println("ready is ready: {yn(poll_result_is_ready(ready))}")
+    println("ready is pending: {yn(poll_result_is_pending(ready))}")
+    println("ready value: {poll_result_value(ready)}")
+    println("ready name: {poll_result_name(ready)}")
+
+    const pending = poll_result_pending()
+    println("pending is ready: {yn(poll_result_is_ready(pending))}")
+    println("pending is pending: {yn(poll_result_is_pending(pending))}")
+    println("pending value: {poll_result_value(pending)}")
+    println("pending name: {poll_result_name(pending)}")
+
+    println("--- wakers ---")
+    const waker = new_waker(42, 1234, 99)
+    println("waker null: {yn(waker_is_null(waker))}")
+    println("waker task id: {waker_task_id(waker)}")
+    println("waker summary: {waker_summary(waker)}")
+
+    const nw = null_waker()
+    println("null waker null: {yn(waker_is_null(nw))}")
+    println("null waker task id: {waker_task_id(nw)}")
+    println("null waker summary: {waker_summary(nw)}")
+    wake(waker)
+    wake(nw)
+    println("wake calls: ok")
+
+    println("--- task states ---")
+    println("state 0: {task_state_name(0)}")
+    println("state 1: {task_state_name(1)}")
+    println("state 2: {task_state_name(2)}")
+    println("state 3: {task_state_name(3)}")
+    println("state 4: {task_state_name(4)}")
+    println("created terminal: {yn(task_state_is_terminal(0))}")
+    println("completed terminal: {yn(task_state_is_terminal(3))}")
+    println("cancelled terminal: {yn(task_state_is_terminal(4))}")
+    println("created->running: {yn(is_valid_task_transition(0, 1))}")
+    println("created->cancelled: {yn(is_valid_task_transition(0, 4))}")
+    println("running->suspended: {yn(is_valid_task_transition(1, 2))}")
+    println("running->completed: {yn(is_valid_task_transition(1, 3))}")
+    println("running->cancelled: {yn(is_valid_task_transition(1, 4))}")
+    println("suspended->running: {yn(is_valid_task_transition(2, 1))}")
+    println("suspended->completed: {yn(is_valid_task_transition(2, 3))}")
+    println("suspended->cancelled: {yn(is_valid_task_transition(2, 4))}")
+    println("created->completed: {yn(is_valid_task_transition(0, 3))}")
+    println("completed->running: {yn(is_valid_task_transition(3, 1))}")
+    println("cancelled->created: {yn(is_valid_task_transition(4, 0))}")
+
+    println("--- task lifecycle ---")
+    const task = new_task(7, 1, 55)
+    println("task initial: {task_summary(task)}")
+    println("initial pending: {yn(task_is_pending(task))}")
+    println("initial running: {yn(task_is_running(task))}")
+
+    task_set_state(task, 1)
+    println("running now: {yn(task_is_running(task))}")
+    println("running summary: {task_summary(task)}")
+
+    task_set_state(task, 2)
+    println("suspended now: {yn(task_is_suspended(task))}")
+    println("suspended pending: {yn(task_is_pending(task))}")
+
+    task_set_result(task, 88)
+    println("completed now: {yn(task_is_complete(task))}")
+    println("completed result: {task_get_result(task)}")
+    println("completed pending: {yn(task_is_pending(task))}")
+    println("completed summary: {task_summary(task)}")
+
+    const cancelled = new_task(8, 2, 0)
+    task_cancel(cancelled)
+    println("cancelled now: {yn(task_is_cancelled(cancelled))}")
+    println("cancelled pending: {yn(task_is_pending(cancelled))}")
+    println("cancelled summary: {task_summary(cancelled)}")
+
+    println("--- mock poll ---")
+    const ready_task = new_task(13, 1, 55)
+    const ready_result = mock_poll(ready_task, waker)
+    println("mock ready: {poll_result_name(ready_result)}")
+
+    const pending_task = new_task(14, 2, 99)
+    const pending_result = mock_poll(pending_task, waker)
+    println("mock pending: {poll_result_name(pending_result)}")
+
+    const countdown_task = new_task(15, 3, 2)
+    const countdown_1 = mock_poll(countdown_task, waker)
+    println("mock countdown 1: {poll_result_name(countdown_1)}")
+    const countdown_2 = mock_poll(countdown_task, waker)
+    println("mock countdown 2: {poll_result_name(countdown_2)}")
+    const countdown_3 = mock_poll(countdown_task, waker)
+    println("mock countdown 3: {poll_result_name(countdown_3)}")
+
+    println("poll summary: {poll_result_summary(13, ready_result)}")
+    println("PASS")
+}

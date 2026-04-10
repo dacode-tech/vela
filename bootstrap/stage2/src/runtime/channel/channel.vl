@@ -127,7 +127,10 @@ pub fn send_result_name(result: &SendResult) string {
 // recv_result_name returns a human-readable name for a RecvResult.
 pub fn recv_result_name(result: &RecvResult) string {
     match result {
-        RecvResult.Ok(r) => { return "Ok({r.value})" }
+        RecvResult.Ok(r) => {
+            const value = r.value
+            return "Ok({value})"
+        }
         RecvResult.Empty => { return "Empty" }
         RecvResult.Closed => { return "Closed" }
     }
