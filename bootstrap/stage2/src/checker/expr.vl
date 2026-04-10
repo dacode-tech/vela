@@ -8,7 +8,7 @@ use ast {
 }
 use types {
     Type, RefTypeInfo, FuncTypeInfo,
-    types_equal, str_eq, type_name,
+    types_equal, compatible, str_eq, type_name,
 }
 use checker { Checker, Scope, Symbol }
 use secret { is_secret_type }
@@ -78,14 +78,9 @@ impl Checker {
                     Option.Some(v) => {
                         const vt = self.check_expr(&v)
                         const ret_copy = self.ret_type
-                        const void_t = mk_void()
-                        if not types_equal(&ret_copy, &vt) {
-                            if not types_equal(&ret_copy, &void_t) {
-                                if not types_equal(&vt, &void_t) {
-                                    // DEC-033: detect implicit narrowing via dedicated checker
-                                    self.check_narrowing_conversion(rs.pos, &vt, &ret_copy)
-                                }
-                            }
+                        if not compatible(&ret_copy, &vt) {
+                            // DEC-033: detect implicit narrowing via dedicated checker
+                            self.check_narrowing_conversion(rs.pos, &vt, &ret_copy)
                         }
                     }
                     Option.None => {}
@@ -131,13 +126,8 @@ impl Checker {
                         const val_type = self.check_expr(&val)
                         match vd.type_expr {
                             Option.Some(_) => {
-                                if not types_equal(&decl_type, &val_type) {
-                                    const void_t = mk_void()
-                                    if not types_equal(&decl_type, &void_t) {
-                                        if not types_equal(&val_type, &void_t) {
-                                            self.check_narrowing_conversion(vd.pos, &val_type, &decl_type)
-                                        }
-                                    }
+                                if not compatible(&decl_type, &val_type) {
+                                    self.check_narrowing_conversion(vd.pos, &val_type, &decl_type)
                                 }
                             }
                             Option.None => {
@@ -161,13 +151,8 @@ impl Checker {
                 const val_type = self.check_expr(&cd.value)
                 match cd.type_expr {
                     Option.Some(_) => {
-                        if not types_equal(&decl_type, &val_type) {
-                            const void_t = mk_void()
-                            if not types_equal(&decl_type, &void_t) {
-                                if not types_equal(&val_type, &void_t) {
-                                    self.check_narrowing_conversion(cd.pos, &val_type, &decl_type)
-                                }
-                            }
+                        if not compatible(&decl_type, &val_type) {
+                            self.check_narrowing_conversion(cd.pos, &val_type, &decl_type)
                         }
                     }
                     Option.None => {
@@ -200,11 +185,8 @@ impl Checker {
                     Option.Some(cond) => {
                         const cond_type = self.check_expr(&cond)
                         const bool_t = mk_bool()
-                        const void_t = mk_void()
-                        if not types_equal(&cond_type, &bool_t) {
-                            if not types_equal(&cond_type, &void_t) {
-                                self.error(fs.pos, "for condition must be bool")
-                            }
+                        if not compatible(&cond_type, &bool_t) {
+                            self.error(fs.pos, "for condition must be bool")
                         }
                     }
                     Option.None => {}
@@ -324,13 +306,8 @@ impl Checker {
                         self.check_overflow(&b, &lt, &rt)
                     }
                 }
-                if not types_equal(&lt, &rt) {
-                    const void_t = mk_void()
-                    if not types_equal(&lt, &void_t) {
-                        if not types_equal(&rt, &void_t) {
-                            self.error(b.op_pos, "type mismatch in binary op")
-                        }
-                    }
+                if not compatible(&lt, &rt) {
+                    self.error(b.op_pos, "type mismatch in binary op")
                 }
                 return lt
             }
@@ -339,11 +316,8 @@ impl Checker {
                 match u.op {
                     TokenKind.KwNot => {
                         const bool_t = mk_bool()
-                        const void_t = mk_void()
-                        if not types_equal(&xt, &bool_t) {
-                            if not types_equal(&xt, &void_t) {
-                                self.error(u.op_pos, "operand must be bool")
-                            }
+                        if not compatible(&xt, &bool_t) {
+                            self.error(u.op_pos, "operand must be bool")
                         }
                         return mk_bool()
                     }
@@ -496,11 +470,8 @@ impl Checker {
             Expr.If(ie) => {
                 const cond_type = self.check_expr(&ie.cond)
                 const bool_t = mk_bool()
-                const void_t = mk_void()
-                if not types_equal(&cond_type, &bool_t) {
-                    if not types_equal(&cond_type, &void_t) {
-                        self.error(ie.pos, "if condition must be bool")
-                    }
+                if not compatible(&cond_type, &bool_t) {
+                    self.error(ie.pos, "if condition must be bool")
                 }
                 self.check_expr_block(&ie.then_block)
                 match ie.else_branch {
