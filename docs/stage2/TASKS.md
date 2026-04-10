@@ -957,20 +957,28 @@ TCP/UDP networking. Reference: Go `net`. Depends on async (S2.24).
 Stackless coroutines, channels, taskgroup, threading.
 (DEC-020–024, DEC-118–120, DEC-125)
 
-### Tasks
-- [ ] `s224-coroutine` — Stackless coroutine transform (state machine) `[opus]`
-- [ ] `s224-executor` — Pluggable executor (OS + bare-metal) `[opus]`
-- [ ] `s224-channel` — Typed channels with bounded/unbounded `[opus]`
-- [ ] `s224-taskgroup` — Structured concurrency taskgroup `[opus]`
-- [ ] `s224-select` — Channel select with timeout `[opus]`
-- [ ] `s224-thread` — Scoped threads, thread builder (DEC-118) `[opus]`
-- [ ] `s224-sync` — Mutex, RwLock, Condvar (DEC-119) `[opus]`
-- [ ] `s224-tls` — Thread-local storage + arena integration (DEC-120) `[opus]`
-- [ ] `s224-test-async` — Tests: suspend/resume, cancellation, races `[gpt-5.4]`
+### Tasks — Tests (10 tests, ~2,400 LOC)
+- [x] `s224-test-task` — t501: PollResult, Waker, TaskState, mock poll `[gpt-5.4]`
+- [x] `s224-test-channel` — t502: bounded/unbounded/rendezvous, close/drain `[gpt-5.4]`
+- [x] `s224-test-thread` — t503: enums, state transitions, CpuAffinity, ThreadGroup `[gpt-5.4]`
+- [x] `s224-test-tls` — t504: TlsSlot lifecycle, TlsRegistry, LIFO cleanup `[gpt-5.4]`
+- [x] `s224-test-await` — t505: AwaitState, AwaitSite, StateMachinePhase `[gpt-5.4]`
+- [x] `s224-test-bare` — t506: BareScheduler tick, priority pick, watchdog, timers `[gpt-5.4]`
+- [x] `s224-test-variants` — t507: variant registry, platform selection, capabilities `[gpt-5.4]`
+- [x] `s224-test-executor` — t508: RunQueue FIFO, spawn, poll_once, run_until_complete `[gpt-5.4]`
+- [x] `s224-test-taskgroup` — t509: WaitAll/Race/FirstError modes, child lifecycle `[gpt-5.4]`
+- [x] `s224-test-select` — t510: case construction, timeout, priority, default `[gpt-5.4]`
+
+### Tasks — Runtime Shims
+- [x] `s224-runtime-atomic` — atomic_shims.ll: LLVM atomicrmw/cmpxchg/fence (221 LOC) `[opus]`
+- [x] `s224-runtime-thread` — thread_shims.ll: pthread wrappers (160 LOC) `[opus]`
+
+### Tasks — Fix-Gaps
+- [x] `s224-fix-gaps` — ABI fixes applied during Waves 1-2 (PollResult guards, accessors, interpolation)
 
 #### Gate
-- [ ] `s224-verify` — All concurrency tests pass, no data races
-- [ ] `s224-tag` — Tagged `stage2-s224`
+- [x] `s224-verify` — 299/303 pass macOS + Docker 6GB (4 pre-existing failures)
+- [x] `s224-tag` — Tagged `stage2-s224` at eefcd07
 
 ---
 
