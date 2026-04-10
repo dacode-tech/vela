@@ -1,0 +1,225 @@
+// Test: Executor variant registry and platform selection (runtime/async/executor_variants.vl, DEC-024)
+//
+// EXPECT: === t507_executor_variants ===
+// EXPECT: --- executor kinds ---
+// EXPECT: kind 0: native.multi_thread
+// EXPECT: kind 1: native.single_thread
+// EXPECT: kind 2: wasm.event_loop
+// EXPECT: kind 3: bare_metal.interrupt
+// EXPECT: kind 4: bare_metal.poll_loop
+// EXPECT: kind eq mt/mt: yes
+// EXPECT: kind eq mt/st: no
+// EXPECT: kind eq int/poll: no
+// EXPECT: --- capability names ---
+// EXPECT: cap 0: Threading
+// EXPECT: cap 1: Timer
+// EXPECT: cap 2: IO
+// EXPECT: cap 3: WorkStealing
+// EXPECT: --- platform targets ---
+// EXPECT: linux name: linux-amd64
+// EXPECT: linux os: yes
+// EXPECT: linux threads: yes
+// EXPECT: mac name: macos-arm64
+// EXPECT: mac threads: yes
+// EXPECT: wasm-browser name: wasm-browser
+// EXPECT: wasm-browser os: no
+// EXPECT: wasm-browser threads: no
+// EXPECT: wasm-wasi name: wasm-wasi
+// EXPECT: wasm-wasi os: yes
+// EXPECT: wasm-wasi threads: no
+// EXPECT: bare name: bare_metal-riscv
+// EXPECT: bare os: no
+// EXPECT: bare threads: no
+// EXPECT: --- default configs ---
+// EXPECT: custom config: VariantConfig(max_tasks=7, preempt=1, slice_us=99, stack=2048)
+// EXPECT: native config: VariantConfig(max_tasks=1024, preempt=1, slice_us=10000, stack=65536)
+// EXPECT: single config: VariantConfig(max_tasks=1024, preempt=0, slice_us=0, stack=65536)
+// EXPECT: wasm config: VariantConfig(max_tasks=256, preempt=0, slice_us=0, stack=16384)
+// EXPECT: bare config: VariantConfig(max_tasks=32, preempt=0, slice_us=0, stack=4096)
+// EXPECT: --- variant construction ---
+// EXPECT: native mt: ExecutorVariant(kind=native.multi_thread, name=mt, threads=4, heap=1, os=1)
+// EXPECT: native mt threading: yes
+// EXPECT: native mt timer: yes
+// EXPECT: native mt io: yes
+// EXPECT: native mt stealing: yes
+// EXPECT: native st: ExecutorVariant(kind=native.single_thread, name=st, threads=0, heap=1, os=1)
+// EXPECT: native st threading: no
+// EXPECT: native st timer: yes
+// EXPECT: native st io: yes
+// EXPECT: wasm: ExecutorVariant(kind=wasm.event_loop, name=wasm, threads=0, heap=1, os=0)
+// EXPECT: wasm threading: no
+// EXPECT: wasm io: yes
+// EXPECT: bare interrupt: ExecutorVariant(kind=bare_metal.interrupt, name=interrupt, threads=0, heap=0, os=0)
+// EXPECT: bare interrupt io: no
+// EXPECT: bare poll: ExecutorVariant(kind=bare_metal.poll_loop, name=poll, threads=0, heap=0, os=0)
+// EXPECT: bare poll io: no
+// EXPECT: --- registry operations ---
+// EXPECT: reg init: ExecutorRegistry(variants=0, default=native.multi_thread, initialized=1)
+// EXPECT: reg count init: 0
+// EXPECT: reg find mt empty: -1
+// EXPECT: reg add mt: yes
+// EXPECT: reg add st: yes
+// EXPECT: reg add wasm: yes
+// EXPECT: reg add interrupt: yes
+// EXPECT: reg add poll: yes
+// EXPECT: reg count full: 5
+// EXPECT: reg find wasm: 2
+// EXPECT: reg default set wasm: yes
+// EXPECT: reg default kind: wasm.event_loop
+// EXPECT: reg add mt dup: no
+// EXPECT: reg summary full: ExecutorRegistry(variants=5, default=wasm.event_loop, initialized=1)
+// EXPECT: --- platform selection ---
+// EXPECT: full linux: native.multi_thread
+// EXPECT: full wasm: wasm.event_loop
+// EXPECT: full bare: bare_metal.interrupt
+// EXPECT: fallback linux: native.single_thread
+// EXPECT: fallback wasm: native.multi_thread
+// EXPECT: fallback bare: bare_metal.poll_loop
+// EXPECT: fallback set poll default: yes
+// EXPECT: fallback wasm after default: bare_metal.poll_loop
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// ExecutorKind: NativeMultiThread=0, NativeSingleThread=1, WasmEventLoop=2, BareMetalInterrupt=3, BareMetalPollLoop=4
+// ExecutorCapability: Threading=0, Timer=1, IO=2, WorkStealing=3
+// PlatformTarget: LinuxAmd64=0, LinuxArm64=1, MacosArm64=2, MacosAmd64=3, WasmBrowser=4, WasmWasi=5, BareMetalArm=6, BareMetalRiscV=7
+
+fn executor_kind_name(kind: i64) string
+fn executor_kind_eq(a: i64, b: i64) i64
+fn executor_capability_name(cap: i64) string
+fn platform_target_name(target: i64) string
+fn platform_requires_os(target: i64) i64
+fn platform_supports_threads(target: i64) i64
+fn new_variant_config(max_tasks: i64, enable_preemption: i64, time_slice_us: i64, stack_size: i64) i64
+fn variant_config_summary(config: i64) string
+fn default_native_config() i64
+fn default_single_thread_config() i64
+fn default_wasm_config() i64
+fn default_bare_metal_config() i64
+fn new_executor_variant(kind: i64, name: string) i64
+fn variant_has_capability(variant: i64, cap: i64) i64
+fn variant_summary(variant: i64) string
+fn new_executor_registry() i64
+fn registry_register(reg: i64, variant: i64) i64
+fn registry_find_by_kind(reg: i64, kind: i64) i64
+fn registry_get_default(reg: i64) i64
+fn registry_set_default(reg: i64, kind: i64) i64
+fn registry_select_for_platform(reg: i64, target: i64) i64
+fn registry_variant_count(reg: i64) i64
+fn registry_summary(reg: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t507_executor_variants ===")
+
+    println("--- executor kinds ---")
+    println("kind 0: {executor_kind_name(0)}")
+    println("kind 1: {executor_kind_name(1)}")
+    println("kind 2: {executor_kind_name(2)}")
+    println("kind 3: {executor_kind_name(3)}")
+    println("kind 4: {executor_kind_name(4)}")
+    println("kind eq mt/mt: {yn(executor_kind_eq(0, 0))}")
+    println("kind eq mt/st: {yn(executor_kind_eq(0, 1))}")
+    println("kind eq int/poll: {yn(executor_kind_eq(3, 4))}")
+
+    println("--- capability names ---")
+    println("cap 0: {executor_capability_name(0)}")
+    println("cap 1: {executor_capability_name(1)}")
+    println("cap 2: {executor_capability_name(2)}")
+    println("cap 3: {executor_capability_name(3)}")
+
+    println("--- platform targets ---")
+    println("linux name: {platform_target_name(0)}")
+    println("linux os: {yn(platform_requires_os(0))}")
+    println("linux threads: {yn(platform_supports_threads(0))}")
+    println("mac name: {platform_target_name(2)}")
+    println("mac threads: {yn(platform_supports_threads(2))}")
+    println("wasm-browser name: {platform_target_name(4)}")
+    println("wasm-browser os: {yn(platform_requires_os(4))}")
+    println("wasm-browser threads: {yn(platform_supports_threads(4))}")
+    println("wasm-wasi name: {platform_target_name(5)}")
+    println("wasm-wasi os: {yn(platform_requires_os(5))}")
+    println("wasm-wasi threads: {yn(platform_supports_threads(5))}")
+    println("bare name: {platform_target_name(7)}")
+    println("bare os: {yn(platform_requires_os(7))}")
+    println("bare threads: {yn(platform_supports_threads(7))}")
+
+    println("--- default configs ---")
+    const custom_config = new_variant_config(7, 1, 99, 2048)
+    println("custom config: {variant_config_summary(custom_config)}")
+    println("native config: {variant_config_summary(default_native_config())}")
+    println("single config: {variant_config_summary(default_single_thread_config())}")
+    println("wasm config: {variant_config_summary(default_wasm_config())}")
+    println("bare config: {variant_config_summary(default_bare_metal_config())}")
+
+    println("--- variant construction ---")
+    const native_mt = new_executor_variant(0, "mt")
+    const native_st = new_executor_variant(1, "st")
+    const wasm = new_executor_variant(2, "wasm")
+    const interrupt = new_executor_variant(3, "interrupt")
+    const poll = new_executor_variant(4, "poll")
+    println("native mt: {variant_summary(native_mt)}")
+    println("native mt threading: {yn(variant_has_capability(native_mt, 0))}")
+    println("native mt timer: {yn(variant_has_capability(native_mt, 1))}")
+    println("native mt io: {yn(variant_has_capability(native_mt, 2))}")
+    println("native mt stealing: {yn(variant_has_capability(native_mt, 3))}")
+    println("native st: {variant_summary(native_st)}")
+    println("native st threading: {yn(variant_has_capability(native_st, 0))}")
+    println("native st timer: {yn(variant_has_capability(native_st, 1))}")
+    println("native st io: {yn(variant_has_capability(native_st, 2))}")
+    println("wasm: {variant_summary(wasm)}")
+    println("wasm threading: {yn(variant_has_capability(wasm, 0))}")
+    println("wasm io: {yn(variant_has_capability(wasm, 2))}")
+    println("bare interrupt: {variant_summary(interrupt)}")
+    println("bare interrupt io: {yn(variant_has_capability(interrupt, 2))}")
+    println("bare poll: {variant_summary(poll)}")
+    println("bare poll io: {yn(variant_has_capability(poll, 2))}")
+
+    println("--- registry operations ---")
+    const reg = new_executor_registry()
+    println("reg init: {registry_summary(reg)}")
+    println("reg count init: {registry_variant_count(reg)}")
+    println("reg find mt empty: {registry_find_by_kind(reg, 0)}")
+    println("reg add mt: {yn(registry_register(reg, native_mt))}")
+    println("reg add st: {yn(registry_register(reg, native_st))}")
+    println("reg add wasm: {yn(registry_register(reg, wasm))}")
+    println("reg add interrupt: {yn(registry_register(reg, interrupt))}")
+    println("reg add poll: {yn(registry_register(reg, poll))}")
+    println("reg count full: {registry_variant_count(reg)}")
+    println("reg find wasm: {registry_find_by_kind(reg, 2)}")
+    println("reg default set wasm: {yn(registry_set_default(reg, 2))}")
+    const reg_default = executor_kind_name(registry_get_default(reg))
+    println("reg default kind: {reg_default}")
+    println("reg add mt dup: {yn(registry_register(reg, native_mt))}")
+    println("reg summary full: {registry_summary(reg)}")
+
+    println("--- platform selection ---")
+    const full_linux = executor_kind_name(registry_select_for_platform(reg, 0))
+    const full_wasm = executor_kind_name(registry_select_for_platform(reg, 4))
+    const full_bare = executor_kind_name(registry_select_for_platform(reg, 6))
+    println("full linux: {full_linux}")
+    println("full wasm: {full_wasm}")
+    println("full bare: {full_bare}")
+
+    const fallback = new_executor_registry()
+    registry_register(fallback, native_st)
+    registry_register(fallback, poll)
+    const fallback_linux = executor_kind_name(registry_select_for_platform(fallback, 1))
+    const fallback_wasm = executor_kind_name(registry_select_for_platform(fallback, 5))
+    const fallback_bare = executor_kind_name(registry_select_for_platform(fallback, 7))
+    println("fallback linux: {fallback_linux}")
+    println("fallback wasm: {fallback_wasm}")
+    println("fallback bare: {fallback_bare}")
+    println("fallback set poll default: {yn(registry_set_default(fallback, 4))}")
+    const fallback_wasm_after = executor_kind_name(registry_select_for_platform(fallback, 5))
+    println("fallback wasm after default: {fallback_wasm_after}")
+
+    println("PASS")
+}

@@ -111,6 +111,11 @@ pub fn capability_name(cap: ExecutorCapability) string {
     }
 }
 
+// executor_capability_name provides a unique exported symbol for tests.
+pub fn executor_capability_name(cap: ExecutorCapability) string {
+    return capability_name(cap)
+}
+
 // ============================================================
 // PlatformTarget -- compilation target for executor auto-selection
 // ============================================================
