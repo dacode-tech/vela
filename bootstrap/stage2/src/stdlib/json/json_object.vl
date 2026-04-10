@@ -1,0 +1,216 @@
+fn jv_kind_name(val: &JsonValue) string
+fn jv_is_string(val: &JsonValue) bool
+fn jv_is_int(val: &JsonValue) bool
+fn jv_is_bool(val: &JsonValue) bool
+fn jv_is_float(val: &JsonValue) bool
+fn jv_is_array(val: &JsonValue) bool
+fn jv_is_object(val: &JsonValue) bool
+fn jv_as_string(val: &JsonValue) string
+fn jv_as_int(val: &JsonValue) i64
+fn jv_as_bool(val: &JsonValue) bool
+fn jv_as_float(val: &JsonValue) f64
+fn jv_container_id(val: &JsonValue) i64
+
+pub struct JsonObject {
+    keys: List<string>
+    values: List<JsonValue>
+}
+
+pub struct JsonArray {
+    elements: List<JsonValue>
+}
+
+fn json_object_find_index(obj: &JsonObject, key: string) i64 {
+    const keys = obj.keys
+    const n = List.len(keys)
+    var i: i64 = 0
+    for i < n {
+        if keys[i] == key {
+            return i
+        }
+        i = i + 1
+    }
+    return 0 - 1
+}
+
+fn json_array_in_bounds(arr: &JsonArray, index: i64) bool {
+    if index < 0 { return false }
+    const elements = arr.elements
+    const n = List.len(elements)
+    if index >= n { return false }
+    return true
+}
+
+pub fn json_object_new() JsonObject {
+    return JsonObject {
+        keys: List<string>.new(),
+        values: List<JsonValue>.new()
+    }
+}
+
+pub fn json_object_set(obj: &mut JsonObject, key: string, val: JsonValue) void {
+    const idx = json_object_find_index(obj, key)
+    if idx < 0 {
+        obj.keys.push(key)
+        obj.values.push(val)
+        return
+    }
+
+    const old_keys = obj.keys
+    const old_values = obj.values
+    const n = List.len(old_keys)
+    var new_keys = List<string>.new()
+    var new_values = List<JsonValue>.new()
+    var i: i64 = 0
+    for i < n {
+        if i == idx {
+            new_keys.push(key)
+            new_values.push(val)
+        } else {
+            new_keys.push(old_keys[i])
+            new_values.push(old_values[i])
+        }
+        i = i + 1
+    }
+    obj.keys = new_keys
+    obj.values = new_values
+}
+
+pub fn json_object_get_kind(obj: &JsonObject, key: string) string {
+    const idx = json_object_find_index(obj, key)
+    if idx < 0 { return "" }
+    const values = obj.values
+    const val = values[idx]
+    return jv_kind_name(&val)
+}
+
+pub fn json_object_get_string(obj: &JsonObject, key: string) string {
+    const idx = json_object_find_index(obj, key)
+    if idx < 0 { return "" }
+    const values = obj.values
+    const val = values[idx]
+    if jv_is_string(&val) == false { return "" }
+    return jv_as_string(&val)
+}
+
+pub fn json_object_get_int(obj: &JsonObject, key: string) i64 {
+    const idx = json_object_find_index(obj, key)
+    if idx < 0 { return 0 }
+    const values = obj.values
+    const val = values[idx]
+    if jv_is_int(&val) == false { return 0 }
+    return jv_as_int(&val)
+}
+
+pub fn json_object_get_bool(obj: &JsonObject, key: string) bool {
+    const idx = json_object_find_index(obj, key)
+    if idx < 0 { return false }
+    const values = obj.values
+    const val = values[idx]
+    if jv_is_bool(&val) == false { return false }
+    return jv_as_bool(&val)
+}
+
+pub fn json_object_has(obj: &JsonObject, key: string) bool {
+    const idx = json_object_find_index(obj, key)
+    if idx >= 0 { return true }
+    return false
+}
+
+pub fn json_object_len(obj: &JsonObject) i64 {
+    const keys = obj.keys
+    return List.len(keys)
+}
+
+pub fn json_object_key_at(obj: &JsonObject, index: i64) string {
+    if index < 0 { return "" }
+    const keys = obj.keys
+    const n = List.len(keys)
+    if index >= n { return "" }
+    return keys[index]
+}
+
+pub fn json_array_new() JsonArray {
+    return JsonArray {
+        elements: List<JsonValue>.new()
+    }
+}
+
+pub fn json_array_push(arr: &mut JsonArray, val: JsonValue) void {
+    arr.elements.push(val)
+}
+
+pub fn json_array_len(arr: &JsonArray) i64 {
+    const elements = arr.elements
+    return List.len(elements)
+}
+
+pub fn json_array_get_kind(arr: &JsonArray, index: i64) string {
+    if json_array_in_bounds(arr, index) == false { return "" }
+    const elements = arr.elements
+    const val = elements[index]
+    return jv_kind_name(&val)
+}
+
+pub fn json_array_get_string(arr: &JsonArray, index: i64) string {
+    if json_array_in_bounds(arr, index) == false { return "" }
+    const elements = arr.elements
+    const val = elements[index]
+    if jv_is_string(&val) == false { return "" }
+    return jv_as_string(&val)
+}
+
+pub fn json_array_get_int(arr: &JsonArray, index: i64) i64 {
+    if json_array_in_bounds(arr, index) == false { return 0 }
+    const elements = arr.elements
+    const val = elements[index]
+    if jv_is_int(&val) == false { return 0 }
+    return jv_as_int(&val)
+}
+
+pub fn json_object_get_float(obj: &JsonObject, key: string) f64 {
+    const idx = json_object_find_index(obj, key)
+    if idx < 0 { return 0.0 }
+    const values = obj.values
+    const val = values[idx]
+    if jv_is_float(&val) == false { return 0.0 }
+    return jv_as_float(&val)
+}
+
+pub fn json_array_get_bool(arr: &JsonArray, index: i64) bool {
+    if json_array_in_bounds(arr, index) == false { return false }
+    const elements = arr.elements
+    const val = elements[index]
+    if jv_is_bool(&val) == false { return false }
+    return jv_as_bool(&val)
+}
+
+pub fn json_array_get_float(arr: &JsonArray, index: i64) f64 {
+    if json_array_in_bounds(arr, index) == false { return 0.0 }
+    const elements = arr.elements
+    const val = elements[index]
+    if jv_is_float(&val) == false { return 0.0 }
+    return jv_as_float(&val)
+}
+
+// Container ID accessors for nested JSON (Array/Object values)
+pub fn json_object_get_container_id(obj: &JsonObject, key: string) i64 {
+    const idx = json_object_find_index(obj, key)
+    if idx < 0 { return 0 - 1 }
+    const values = obj.values
+    const val = values[idx]
+    if jv_is_array(&val) == false {
+        if jv_is_object(&val) == false { return 0 - 1 }
+    }
+    return jv_container_id(&val)
+}
+
+pub fn json_array_get_container_id(arr: &JsonArray, index: i64) i64 {
+    if json_array_in_bounds(arr, index) == false { return 0 - 1 }
+    const elements = arr.elements
+    const val = elements[index]
+    if jv_is_array(&val) == false {
+        if jv_is_object(&val) == false { return 0 - 1 }
+    }
+    return jv_container_id(&val)
+}

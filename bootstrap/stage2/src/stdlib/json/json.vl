@@ -1,0 +1,186 @@
+fn __vela_string_concat(a: string, b: string) string
+
+pub enum JsonValueKind {
+    Null
+    Bool
+    Int
+    Float
+    String
+    Array
+    Object
+}
+
+// Flat struct -- velac1 cannot store struct payloads in enums.
+// For Array/Object kinds, container_id references an entry in a
+// JsonDocument's object/array storage (see s221-json-parse).
+pub struct JsonValue {
+    kind: JsonValueKind
+    bool_val: bool
+    int_val: i64
+    float_val: f64
+    str_val: string
+    container_id: i64
+}
+
+fn json_value_kind_id(kind: JsonValueKind) i64 {
+    match kind {
+        JsonValueKind.Null => { return 0 }
+        JsonValueKind.Bool => { return 1 }
+        JsonValueKind.Int => { return 2 }
+        JsonValueKind.Float => { return 3 }
+        JsonValueKind.String => { return 4 }
+        JsonValueKind.Array => { return 5 }
+        JsonValueKind.Object => { return 6 }
+    }
+    return 0
+}
+
+fn json_value_kind_eq(a: JsonValueKind, b: JsonValueKind) bool {
+    return json_value_kind_id(a) == json_value_kind_id(b)
+}
+
+pub fn json_value_kind_name(kind: JsonValueKind) string {
+    match kind {
+        JsonValueKind.Null => { return "null" }
+        JsonValueKind.Bool => { return "bool" }
+        JsonValueKind.Int => { return "int" }
+        JsonValueKind.Float => { return "float" }
+        JsonValueKind.String => { return "string" }
+        JsonValueKind.Array => { return "array" }
+        JsonValueKind.Object => { return "object" }
+    }
+    return "unknown"
+}
+
+pub fn jv_is_null(val: &JsonValue) bool {
+    return json_value_kind_eq(val.kind, JsonValueKind.Null)
+}
+
+pub fn jv_is_bool(val: &JsonValue) bool {
+    return json_value_kind_eq(val.kind, JsonValueKind.Bool)
+}
+
+pub fn jv_is_int(val: &JsonValue) bool {
+    return json_value_kind_eq(val.kind, JsonValueKind.Int)
+}
+
+pub fn jv_is_float(val: &JsonValue) bool {
+    return json_value_kind_eq(val.kind, JsonValueKind.Float)
+}
+
+pub fn jv_is_string(val: &JsonValue) bool {
+    return json_value_kind_eq(val.kind, JsonValueKind.String)
+}
+
+pub fn jv_is_array(val: &JsonValue) bool {
+    return json_value_kind_eq(val.kind, JsonValueKind.Array)
+}
+
+pub fn jv_is_object(val: &JsonValue) bool {
+    return json_value_kind_eq(val.kind, JsonValueKind.Object)
+}
+
+pub fn jv_null() JsonValue {
+    return JsonValue {
+        kind: JsonValueKind.Null,
+        bool_val: false,
+        int_val: 0,
+        float_val: 0.0,
+        str_val: "",
+        container_id: 0
+    }
+}
+
+pub fn jv_bool(val: bool) JsonValue {
+    return JsonValue {
+        kind: JsonValueKind.Bool,
+        bool_val: val,
+        int_val: 0,
+        float_val: 0.0,
+        str_val: "",
+        container_id: 0
+    }
+}
+
+pub fn jv_int(val: i64) JsonValue {
+    return JsonValue {
+        kind: JsonValueKind.Int,
+        bool_val: false,
+        int_val: val,
+        float_val: 0.0,
+        str_val: "",
+        container_id: 0
+    }
+}
+
+pub fn jv_float(val: f64) JsonValue {
+    return JsonValue {
+        kind: JsonValueKind.Float,
+        bool_val: false,
+        int_val: 0,
+        float_val: val,
+        str_val: "",
+        container_id: 0
+    }
+}
+
+pub fn jv_string(val: string) JsonValue {
+    return JsonValue {
+        kind: JsonValueKind.String,
+        bool_val: false,
+        int_val: 0,
+        float_val: 0.0,
+        str_val: val,
+        container_id: 0
+    }
+}
+
+pub fn jv_array(id: i64) JsonValue {
+    return JsonValue {
+        kind: JsonValueKind.Array,
+        bool_val: false,
+        int_val: 0,
+        float_val: 0.0,
+        str_val: "",
+        container_id: id
+    }
+}
+
+pub fn jv_object(id: i64) JsonValue {
+    return JsonValue {
+        kind: JsonValueKind.Object,
+        bool_val: false,
+        int_val: 0,
+        float_val: 0.0,
+        str_val: "",
+        container_id: id
+    }
+}
+
+pub fn jv_container_id(val: &JsonValue) i64 {
+    return val.container_id
+}
+
+pub fn jv_as_bool(val: &JsonValue) bool {
+    if jv_is_bool(val) { return val.bool_val }
+    return false
+}
+
+pub fn jv_as_int(val: &JsonValue) i64 {
+    if jv_is_int(val) { return val.int_val }
+    return 0
+}
+
+pub fn jv_as_float(val: &JsonValue) f64 {
+    if jv_is_float(val) { return val.float_val }
+    return 0.0
+}
+
+pub fn jv_as_string(val: &JsonValue) string {
+    if jv_is_string(val) { return val.str_val }
+    return ""
+}
+
+pub fn jv_kind_name(val: &JsonValue) string {
+    return json_value_kind_name(val.kind)
+}

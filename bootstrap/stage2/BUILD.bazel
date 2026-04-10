@@ -347,6 +347,9 @@ _STDLIB_MODULES = [
     "src/stdlib/hash.vl",
     "src/stdlib/unicode.vl",
     "src/stdlib/time.vl",
+    "src/stdlib/json/json.vl",
+    "src/stdlib/json/json_error.vl",
+    "src/stdlib/json/json_object.vl",
 ]
 
 vela_library(
@@ -359,7 +362,7 @@ vela_library(
 genrule(
     name = "stdlib_ll",
     srcs = [":stdlib_ll_raw"],
-    outs = ["stdlib_ll_out/bootstrap_stage2_src_stdlib_" + m.replace("src/stdlib/", "").replace(".vl", ".ll") for m in _STDLIB_MODULES],
+    outs = ["stdlib_ll_out/bootstrap_stage2_src_stdlib_" + m.replace("src/stdlib/", "").replace("/", "_").replace(".vl", ".ll") for m in _STDLIB_MODULES],
     cmd = """
         for ll in $(SRCS); do
             base=$$(basename $$ll)

@@ -1,0 +1,241 @@
+// T506 -- JSON types: JsonValue, JsonObject, JsonArray, JsonError (s221)
+// Self-contained checker test for velac2 type validation.
+// Validates enum, struct, match, constructors compile cleanly.
+//
+// NOTE: velac2 --check cannot resolve struct field types on function
+// parameters (P-LIVE-013 variant), so type checks and accessors that
+// operate on param fields are tested via local extraction in main().
+
+fn println(s: string) void
+
+// ---- JsonValueKind enum ----------------------------------------------------
+
+enum JsonValueKind {
+    Null
+    Bool
+    Int
+    Float
+    String
+    Array
+    Object
+}
+
+fn kind_id(kind: JsonValueKind) i64 {
+    match kind {
+        JsonValueKind.Null => { return 0 }
+        JsonValueKind.Bool => { return 1 }
+        JsonValueKind.Int => { return 2 }
+        JsonValueKind.Float => { return 3 }
+        JsonValueKind.String => { return 4 }
+        JsonValueKind.Array => { return 5 }
+        JsonValueKind.Object => { return 6 }
+    }
+    return 0
+}
+
+fn kind_eq(a: JsonValueKind, b: JsonValueKind) bool {
+    return kind_id(a) == kind_id(b)
+}
+
+fn kind_name(kind: JsonValueKind) string {
+    match kind {
+        JsonValueKind.Null => { return "null" }
+        JsonValueKind.Bool => { return "bool" }
+        JsonValueKind.Int => { return "int" }
+        JsonValueKind.Float => { return "float" }
+        JsonValueKind.String => { return "string" }
+        JsonValueKind.Array => { return "array" }
+        JsonValueKind.Object => { return "object" }
+    }
+    return "unknown"
+}
+
+// ---- JsonValue struct ------------------------------------------------------
+
+struct JsonValue {
+    kind: JsonValueKind
+    bool_val: bool
+    int_val: i64
+    float_val: f64
+    str_val: string
+    container_id: i64
+}
+
+fn jv_null() JsonValue {
+    return JsonValue { kind: JsonValueKind.Null, bool_val: false, int_val: 0, float_val: 0.0, str_val: "", container_id: 0 }
+}
+
+fn jv_bool(val: bool) JsonValue {
+    return JsonValue { kind: JsonValueKind.Bool, bool_val: val, int_val: 0, float_val: 0.0, str_val: "", container_id: 0 }
+}
+
+fn jv_int(val: i64) JsonValue {
+    return JsonValue { kind: JsonValueKind.Int, bool_val: false, int_val: val, float_val: 0.0, str_val: "", container_id: 0 }
+}
+
+fn jv_float(val: f64) JsonValue {
+    return JsonValue { kind: JsonValueKind.Float, bool_val: false, int_val: 0, float_val: val, str_val: "", container_id: 0 }
+}
+
+fn jv_string(val: string) JsonValue {
+    return JsonValue { kind: JsonValueKind.String, bool_val: false, int_val: 0, float_val: 0.0, str_val: val, container_id: 0 }
+}
+
+fn jv_array(id: i64) JsonValue {
+    return JsonValue { kind: JsonValueKind.Array, bool_val: false, int_val: 0, float_val: 0.0, str_val: "", container_id: id }
+}
+
+fn jv_object(id: i64) JsonValue {
+    return JsonValue { kind: JsonValueKind.Object, bool_val: false, int_val: 0, float_val: 0.0, str_val: "", container_id: id }
+}
+
+// ---- JsonErrorKind enum ----------------------------------------------------
+
+enum JsonErrorKind {
+    UnexpectedToken
+    UnexpectedEOF
+    InvalidNumber
+    InvalidEscape
+    InvalidUtf8
+    DuplicateKey
+    DepthExceeded
+    TypeMismatch
+    MissingField
+}
+
+fn error_kind_id(kind: JsonErrorKind) i64 {
+    match kind {
+        JsonErrorKind.UnexpectedToken => { return 0 }
+        JsonErrorKind.UnexpectedEOF => { return 1 }
+        JsonErrorKind.InvalidNumber => { return 2 }
+        JsonErrorKind.InvalidEscape => { return 3 }
+        JsonErrorKind.InvalidUtf8 => { return 4 }
+        JsonErrorKind.DuplicateKey => { return 5 }
+        JsonErrorKind.DepthExceeded => { return 6 }
+        JsonErrorKind.TypeMismatch => { return 7 }
+        JsonErrorKind.MissingField => { return 8 }
+    }
+    return 0
+}
+
+fn error_kind_name(kind: JsonErrorKind) string {
+    match kind {
+        JsonErrorKind.UnexpectedToken => { return "UnexpectedToken" }
+        JsonErrorKind.UnexpectedEOF => { return "UnexpectedEOF" }
+        JsonErrorKind.InvalidNumber => { return "InvalidNumber" }
+        JsonErrorKind.InvalidEscape => { return "InvalidEscape" }
+        JsonErrorKind.InvalidUtf8 => { return "InvalidUtf8" }
+        JsonErrorKind.DuplicateKey => { return "DuplicateKey" }
+        JsonErrorKind.DepthExceeded => { return "DepthExceeded" }
+        JsonErrorKind.TypeMismatch => { return "TypeMismatch" }
+        JsonErrorKind.MissingField => { return "MissingField" }
+    }
+    return "Unknown"
+}
+
+// ---- JsonError struct ------------------------------------------------------
+
+struct JsonError {
+    kind: JsonErrorKind
+    message: string
+    line: i64
+    column: i64
+}
+
+fn json_error_new(kind: JsonErrorKind, msg: string, line: i64, col: i64) JsonError {
+    return JsonError { kind: kind, message: msg, line: line, column: col }
+}
+
+// ---- Container struct stubs ------------------------------------------------
+
+struct JsonObject {
+    keys: List<string>
+    values: List<JsonValue>
+}
+
+struct JsonArray {
+    elements: List<JsonValue>
+}
+
+fn json_object_new() JsonObject {
+    return JsonObject { keys: List<string>.new(), values: List<JsonValue>.new() }
+}
+
+fn json_array_new() JsonArray {
+    return JsonArray { elements: List<JsonValue>.new() }
+}
+
+// ---- main ------------------------------------------------------------------
+
+fn main() i64 {
+    // 1. All 7 JsonValueKind constructors
+    const v_null = jv_null()
+    const v_bool = jv_bool(true)
+    const v_int = jv_int(42)
+    const v_float = jv_float(3.14)
+    const v_str = jv_string("hello")
+    const v_arr = jv_array(1)
+    const v_obj = jv_object(2)
+
+    // 2. Kind checks via local field extraction
+    const k_null = v_null.kind
+    const k_bool = v_bool.kind
+    const k_int = v_int.kind
+    const k_float = v_float.kind
+    const k_str = v_str.kind
+    const k_arr = v_arr.kind
+    const k_obj = v_obj.kind
+
+    if kind_eq(k_null, JsonValueKind.Null) == false { return 1 }
+    if kind_eq(k_bool, JsonValueKind.Bool) == false { return 2 }
+    if kind_eq(k_int, JsonValueKind.Int) == false { return 3 }
+    if kind_eq(k_float, JsonValueKind.Float) == false { return 4 }
+    if kind_eq(k_str, JsonValueKind.String) == false { return 5 }
+    if kind_eq(k_arr, JsonValueKind.Array) == false { return 6 }
+    if kind_eq(k_obj, JsonValueKind.Object) == false { return 7 }
+
+    // 3. Kind names
+    if kind_name(k_null) != "null" { return 10 }
+    if kind_name(k_bool) != "bool" { return 11 }
+    if kind_name(k_int) != "int" { return 12 }
+    if kind_name(k_float) != "float" { return 13 }
+    if kind_name(k_str) != "string" { return 14 }
+    if kind_name(k_arr) != "array" { return 15 }
+    if kind_name(k_obj) != "object" { return 16 }
+
+    // 4. Scalar field access
+    if v_bool.bool_val == false { return 20 }
+    if v_int.int_val != 42 { return 21 }
+    if v_str.str_val != "hello" { return 22 }
+    if v_arr.container_id != 1 { return 23 }
+    if v_obj.container_id != 2 { return 24 }
+
+    // 5. Cross-kind: wrong field returns default
+    if v_null.bool_val == true { return 30 }
+    if v_null.int_val != 0 { return 31 }
+    if v_bool.int_val != 0 { return 32 }
+    if v_int.bool_val == true { return 33 }
+
+    // 6. JsonErrorKind enum -- all 9 variants
+    if error_kind_id(JsonErrorKind.UnexpectedToken) != 0 { return 40 }
+    if error_kind_id(JsonErrorKind.InvalidNumber) != 2 { return 41 }
+    if error_kind_id(JsonErrorKind.TypeMismatch) != 7 { return 42 }
+    if error_kind_id(JsonErrorKind.MissingField) != 8 { return 43 }
+    if error_kind_name(JsonErrorKind.TypeMismatch) != "TypeMismatch" { return 44 }
+    if error_kind_name(JsonErrorKind.DuplicateKey) != "DuplicateKey" { return 45 }
+
+    // 7. JsonError struct
+    const err = json_error_new(JsonErrorKind.InvalidNumber, "bad num", 5, 10)
+    if err.line != 5 { return 50 }
+    if err.column != 10 { return 51 }
+    if err.message != "bad num" { return 52 }
+    const ek = err.kind
+    if error_kind_id(ek) != 2 { return 53 }
+    if error_kind_name(ek) != "InvalidNumber" { return 54 }
+
+    // 8. Container structs compile
+    const obj = json_object_new()
+    const arr = json_array_new()
+
+    return 0
+}

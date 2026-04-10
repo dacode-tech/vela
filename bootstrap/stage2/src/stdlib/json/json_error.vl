@@ -1,0 +1,77 @@
+fn __vela_string_concat(a: string, b: string) string
+
+fn json_error_scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn json_error_i64_to_str(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    if n < 0 { n = 0 - n }
+    const digits = "0123456789"
+    var buf = ""
+    for n > 0 {
+        const d = n % 10
+        const ch = digits.slice(d, d + 1)
+        buf = json_error_scat(ch, buf)
+        n = n / 10
+    }
+    if val < 0 {
+        return json_error_scat("-", buf)
+    }
+    return buf
+}
+
+pub enum JsonErrorKind {
+    UnexpectedToken
+    UnexpectedEOF
+    InvalidNumber
+    InvalidEscape
+    InvalidUtf8
+    DuplicateKey
+    DepthExceeded
+    TypeMismatch
+    MissingField
+}
+
+pub struct JsonError {
+    kind: JsonErrorKind
+    message: string
+    line: i64
+    column: i64
+}
+
+pub fn json_error_new(kind: JsonErrorKind, msg: string, line: i64, col: i64) JsonError {
+    return JsonError {
+        kind: kind,
+        message: msg,
+        line: line,
+        column: col
+    }
+}
+
+pub fn json_error_kind_name(kind: JsonErrorKind) string {
+    match kind {
+        JsonErrorKind.UnexpectedToken => { return "UnexpectedToken" }
+        JsonErrorKind.UnexpectedEOF => { return "UnexpectedEOF" }
+        JsonErrorKind.InvalidNumber => { return "InvalidNumber" }
+        JsonErrorKind.InvalidEscape => { return "InvalidEscape" }
+        JsonErrorKind.InvalidUtf8 => { return "InvalidUtf8" }
+        JsonErrorKind.DuplicateKey => { return "DuplicateKey" }
+        JsonErrorKind.DepthExceeded => { return "DepthExceeded" }
+        JsonErrorKind.TypeMismatch => { return "TypeMismatch" }
+        JsonErrorKind.MissingField => { return "MissingField" }
+    }
+    return "Unknown"
+}
+
+pub fn json_error_format(err: &JsonError) string {
+    var result = json_error_scat("[", json_error_kind_name(err.kind))
+    result = json_error_scat(result, "] ")
+    result = json_error_scat(result, err.message)
+    result = json_error_scat(result, " at ")
+    result = json_error_scat(result, json_error_i64_to_str(err.line))
+    result = json_error_scat(result, ":")
+    result = json_error_scat(result, json_error_i64_to_str(err.column))
+    return result
+}

@@ -909,6 +909,7 @@ Text-based static analysis with profile support. (DEC-078)
 JSON encoder/decoder per RFC 8259. Reference: Go `encoding/json`.
 
 ### Tasks
+- [x] `s221-json-types` — JsonValue, JsonError, JsonObject, JsonArray core types `[gpt-5.4]`
 - [ ] `s221-json-parse` — JSON parser (streaming, arena-allocated) `[gpt-5.4]`
 - [ ] `s221-json-emit` — JSON emitter (compact + pretty) `[gpt-5.4]`
 - [ ] `s221-json-serde` — Struct ↔ JSON (reflection via traits) `[opus]`

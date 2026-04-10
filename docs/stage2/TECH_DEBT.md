@@ -180,7 +180,7 @@ These are useful features that should wait until the ABI is correct.
 - [x] S2.23 std.net — TCP/UDP networking *(working)*
 
 ### Toolchain (not yet implemented)
-- [ ] S2.21 JSON parser/emitter
+- [ ] S2.21 JSON parser/emitter *(types done, parse/emit pending)*
 - [ ] S2.22 SHA-256, HMAC, CSPRNG
 - [ ] S2.24 Async/concurrency (coroutines, channels, executor)
 - [ ] S2.25 FFI/security (trust tiers, C bindings, sandbox)
@@ -246,6 +246,16 @@ These are useful features that should wait until the ABI is correct.
 | P-LIVE-010 | linkonce_odr collisions | Design limitation |
 | P-LIVE-017 | Enum sentinel value 0 | Convention |
 | P-LIVE-018 | Debug self-hosted: compare IR | Technique |
+
+### Testing Gap: Checker Tests Are Self-Contained
+
+`vela_check_test` rules run `velac2 --check` on a single file — they cannot import
+multi-module stdlib. This means checker tests (e.g., t506_json_types) reimplement
+type stubs locally rather than validating the actual stdlib API surface. Runtime
+behavior of stdlib modules is validated by velac1 compilation (`stdlib_lib` target).
+
+**Resolution:** When velac2 gains multi-file `--check` support, migrate checker tests
+to import real stdlib modules instead of reimplementing types inline.
 
 ---
 
