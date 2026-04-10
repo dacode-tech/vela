@@ -1,0 +1,359 @@
+// Test: MMU-less memory safety runtime coverage (runtime/safety/mmuless.vl, DEC-123)
+//
+// EXPECT: === t519_mmuless ===
+// EXPECT: --- protection hardware names ---
+// EXPECT: hw 0: none
+// EXPECT: hw 1: MPU
+// EXPECT: hw 2: PMP
+// EXPECT: hw 3: TrustZone-M
+// EXPECT: hw 4: CHERI
+// EXPECT: --- region access names ---
+// EXPECT: access 0: no-access
+// EXPECT: access 1: read-only
+// EXPECT: access 2: read-write
+// EXPECT: access 3: read-execute
+// EXPECT: access 4: privileged
+// EXPECT: --- mpu region type names ---
+// EXPECT: region 0: null-guard
+// EXPECT: region 1: stack-guard
+// EXPECT: region 2: flash
+// EXPECT: region 3: SRAM
+// EXPECT: region 4: peripheral
+// EXPECT: region 5: external-RAM
+// EXPECT: region 6: DMA-buffer
+// EXPECT: --- pmp mode names ---
+// EXPECT: mode 0: off
+// EXPECT: mode 1: TOR
+// EXPECT: mode 2: NA4
+// EXPECT: mode 3: NAPOT
+// EXPECT: --- default config ---
+// EXPECT: default hw: none
+// EXPECT: default regions: 0
+// EXPECT: default null guard: 256
+// EXPECT: default stack guard: 64
+// EXPECT: default bounds: yes
+// EXPECT: default canary: yes
+// EXPECT: --- arch configs ---
+// EXPECT: cortex_m0 hw: none
+// EXPECT: cortex_m0 regions: 0
+// EXPECT: cortex_m4 hw: MPU
+// EXPECT: cortex_m4 regions: 8
+// EXPECT: cortex_m7 hw: MPU
+// EXPECT: cortex_m7 regions: 8
+// EXPECT: cortex_a53 hw: none
+// EXPECT: riscv32 hw: PMP
+// EXPECT: riscv32 regions: 16
+// EXPECT: riscv64 hw: PMP
+// EXPECT: riscv64 regions: 16
+// EXPECT: avr hw: none
+// EXPECT: avr regions: 0
+// EXPECT: avr null guard: 0
+// EXPECT: --- mpu validation ---
+// EXPECT: mpu valid: valid
+// EXPECT: mpu bad size: MPU region size must be power of 2
+// EXPECT: mpu misaligned: MPU region base must be aligned to size
+// EXPECT: mpu too small: MPU region size must be >= 32 bytes
+// EXPECT: --- pmp validation ---
+// EXPECT: pmp valid: valid
+// EXPECT: pmp index negative: PMP index must be non-negative
+// EXPECT: pmp index high: PMP index must be < max entries
+// EXPECT: pmp napot size: NAPOT mode requires power-of-2 size
+// EXPECT: pmp napot align: NAPOT mode requires base aligned to size
+// EXPECT: pmp na4 size: NA4 mode requires size of exactly 4 bytes
+// EXPECT: pmp na4 align: NA4 mode requires 4-byte aligned base
+// EXPECT: --- standard layouts ---
+// EXPECT: cortex_m4 layout: 5
+// EXPECT: riscv32 layout: 4
+// EXPECT: --- safety tiers ---
+// EXPECT: m0 tier1: yes
+// EXPECT: m0 tier2: yes
+// EXPECT: m0 tier3: no
+// EXPECT: m0 tier4: no
+// EXPECT: m0 tier overhead: 6
+// EXPECT: m4 tier1: yes
+// EXPECT: m4 tier2: yes
+// EXPECT: m4 tier3: yes
+// EXPECT: m4 tier4: no
+// EXPECT: m4 tier overhead: 7
+// EXPECT: rv32 tier3: yes
+// EXPECT: avr tier3: no
+// EXPECT: --- overhead estimates ---
+// EXPECT: overhead default: 400
+// EXPECT: overhead m0: 400
+// EXPECT: overhead m4: 656
+// EXPECT: overhead rv32: 656
+// EXPECT: overhead avr: 144
+// EXPECT: m4 >= m0: yes
+// EXPECT: rv32 >= m0: yes
+// EXPECT: avr < m0: yes
+// EXPECT: --- region descriptions ---
+// EXPECT: desc 0: null guard: base=0x00000000, no access
+// EXPECT: desc 1: stack guard: top of SRAM, no access
+// EXPECT: desc 2: flash: read+execute, no write
+// EXPECT: desc 3: SRAM: read+write, no execute
+// EXPECT: desc 4: peripheral: privileged access only
+// EXPECT: desc 99: unknown region
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn protection_hw_name(hw: i64) string
+fn region_access_name(access: i64) string
+fn mpu_region_type_name(region_type: i64) string
+fn pmp_address_mode_name(mode: i64) string
+
+fn new_safety_config() i64
+fn safety_config_for_arch(arch_name: string) i64
+fn safety_config_hardware(config: i64) i64
+fn safety_config_max_regions(config: i64) i64
+fn safety_config_null_guard_size(config: i64) i64
+fn safety_config_stack_guard_size(config: i64) i64
+fn safety_config_bounds_check_enabled(config: i64) i64
+fn safety_config_stack_canary_enabled(config: i64) i64
+
+fn mpu_region_new(region_type: i64, base: i64, size: i64, access: i64) i64
+fn pmp_entry_new(index: i64, base: i64, size: i64, mode: i64, access: i64) i64
+fn validate_mpu_region(region: i64) string
+fn validate_pmp_entry(entry: i64, max_entries: i64) string
+
+fn standard_mpu_layout(sram_base: i64, sram_size: i64, flash_base: i64, flash_size: i64) i64
+fn standard_pmp_layout(sram_base: i64, sram_size: i64) i64
+fn mpu_region_description(index: i64, sram_base: i64, sram_size: i64, flash_base: i64, flash_size: i64) string
+
+fn safety_tiers_for_config(config: i64) i64
+fn safety_tier1_enabled(info: i64) i64
+fn safety_tier2_enabled(info: i64) i64
+fn safety_tier3_enabled(info: i64) i64
+fn safety_tier4_enabled(info: i64) i64
+fn safety_tier_overhead_pct(info: i64) i64
+fn estimated_safety_overhead(config: i64) i64
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t519_mmuless ===")
+
+    println("--- protection hardware names ---")
+    const hw0 = protection_hw_name(0)
+    const hw1 = protection_hw_name(1)
+    const hw2 = protection_hw_name(2)
+    const hw3 = protection_hw_name(3)
+    const hw4 = protection_hw_name(4)
+    println("hw 0: {hw0}")
+    println("hw 1: {hw1}")
+    println("hw 2: {hw2}")
+    println("hw 3: {hw3}")
+    println("hw 4: {hw4}")
+
+    println("--- region access names ---")
+    const access0 = region_access_name(0)
+    const access1 = region_access_name(1)
+    const access2 = region_access_name(2)
+    const access3 = region_access_name(3)
+    const access4 = region_access_name(4)
+    println("access 0: {access0}")
+    println("access 1: {access1}")
+    println("access 2: {access2}")
+    println("access 3: {access3}")
+    println("access 4: {access4}")
+
+    println("--- mpu region type names ---")
+    const region0 = mpu_region_type_name(0)
+    const region1 = mpu_region_type_name(1)
+    const region2 = mpu_region_type_name(2)
+    const region3 = mpu_region_type_name(3)
+    const region4 = mpu_region_type_name(4)
+    const region5 = mpu_region_type_name(5)
+    const region6 = mpu_region_type_name(6)
+    println("region 0: {region0}")
+    println("region 1: {region1}")
+    println("region 2: {region2}")
+    println("region 3: {region3}")
+    println("region 4: {region4}")
+    println("region 5: {region5}")
+    println("region 6: {region6}")
+
+    println("--- pmp mode names ---")
+    const mode0 = pmp_address_mode_name(0)
+    const mode1 = pmp_address_mode_name(1)
+    const mode2 = pmp_address_mode_name(2)
+    const mode3 = pmp_address_mode_name(3)
+    println("mode 0: {mode0}")
+    println("mode 1: {mode1}")
+    println("mode 2: {mode2}")
+    println("mode 3: {mode3}")
+
+    println("--- default config ---")
+    const default_cfg = new_safety_config()
+    const default_hw_id = safety_config_hardware(default_cfg)
+    const default_hw = protection_hw_name(default_hw_id)
+    const default_regions = safety_config_max_regions(default_cfg)
+    const default_null_guard = safety_config_null_guard_size(default_cfg)
+    const default_stack_guard = safety_config_stack_guard_size(default_cfg)
+    const default_bounds = yn(safety_config_bounds_check_enabled(default_cfg))
+    const default_canary = yn(safety_config_stack_canary_enabled(default_cfg))
+    println("default hw: {default_hw}")
+    println("default regions: {default_regions}")
+    println("default null guard: {default_null_guard}")
+    println("default stack guard: {default_stack_guard}")
+    println("default bounds: {default_bounds}")
+    println("default canary: {default_canary}")
+
+    println("--- arch configs ---")
+    const cfg_m0 = safety_config_for_arch("cortex_m0")
+    const cfg_m4 = safety_config_for_arch("cortex_m4")
+    const cfg_m7 = safety_config_for_arch("cortex_m7")
+    const cfg_a53 = safety_config_for_arch("cortex_a53")
+    const cfg_rv32 = safety_config_for_arch("riscv32")
+    const cfg_rv64 = safety_config_for_arch("riscv64")
+    const cfg_avr = safety_config_for_arch("avr")
+    const m0_hw = protection_hw_name(safety_config_hardware(cfg_m0))
+    const m4_hw = protection_hw_name(safety_config_hardware(cfg_m4))
+    const m7_hw = protection_hw_name(safety_config_hardware(cfg_m7))
+    const a53_hw = protection_hw_name(safety_config_hardware(cfg_a53))
+    const rv32_hw = protection_hw_name(safety_config_hardware(cfg_rv32))
+    const rv64_hw = protection_hw_name(safety_config_hardware(cfg_rv64))
+    const avr_hw = protection_hw_name(safety_config_hardware(cfg_avr))
+    const m0_regions = safety_config_max_regions(cfg_m0)
+    const m4_regions = safety_config_max_regions(cfg_m4)
+    const m7_regions = safety_config_max_regions(cfg_m7)
+    const rv32_regions = safety_config_max_regions(cfg_rv32)
+    const rv64_regions = safety_config_max_regions(cfg_rv64)
+    const avr_regions = safety_config_max_regions(cfg_avr)
+    const avr_null_guard = safety_config_null_guard_size(cfg_avr)
+    println("cortex_m0 hw: {m0_hw}")
+    println("cortex_m0 regions: {m0_regions}")
+    println("cortex_m4 hw: {m4_hw}")
+    println("cortex_m4 regions: {m4_regions}")
+    println("cortex_m7 hw: {m7_hw}")
+    println("cortex_m7 regions: {m7_regions}")
+    println("cortex_a53 hw: {a53_hw}")
+    println("riscv32 hw: {rv32_hw}")
+    println("riscv32 regions: {rv32_regions}")
+    println("riscv64 hw: {rv64_hw}")
+    println("riscv64 regions: {rv64_regions}")
+    println("avr hw: {avr_hw}")
+    println("avr regions: {avr_regions}")
+    println("avr null guard: {avr_null_guard}")
+
+    println("--- mpu validation ---")
+    const mpu_ok = mpu_region_new(2, 134217728, 65536, 3)
+    const mpu_bad_size_region = mpu_region_new(3, 536870912, 48, 2)
+    const mpu_misaligned_region = mpu_region_new(3, 4096, 8192, 2)
+    const mpu_too_small_region = mpu_region_new(1, 536870912, 16, 0)
+    const mpu_ok_msg = validate_mpu_region(mpu_ok)
+    const mpu_bad_size_msg = validate_mpu_region(mpu_bad_size_region)
+    const mpu_misaligned_msg = validate_mpu_region(mpu_misaligned_region)
+    const mpu_too_small_msg = validate_mpu_region(mpu_too_small_region)
+    if str_eq(mpu_ok_msg, "") == 1 {
+        println("mpu valid: valid")
+    } else {
+        println("mpu valid: {mpu_ok_msg}")
+    }
+    println("mpu bad size: {mpu_bad_size_msg}")
+    println("mpu misaligned: {mpu_misaligned_msg}")
+    println("mpu too small: {mpu_too_small_msg}")
+
+    println("--- pmp validation ---")
+    const pmp_ok = pmp_entry_new(0, 0, 8, 3, 2)
+    const pmp_index_negative = pmp_entry_new(-1, 0, 8, 3, 2)
+    const pmp_index_high = pmp_entry_new(16, 0, 8, 3, 2)
+    const pmp_napot_size = pmp_entry_new(1, 0, 12, 3, 2)
+    const pmp_napot_align = pmp_entry_new(1, 4, 8, 3, 2)
+    const pmp_na4_size = pmp_entry_new(1, 0, 8, 2, 2)
+    const pmp_na4_align = pmp_entry_new(1, 2, 4, 2, 2)
+    const pmp_ok_msg = validate_pmp_entry(pmp_ok, 16)
+    const pmp_index_negative_msg = validate_pmp_entry(pmp_index_negative, 16)
+    const pmp_index_high_msg = validate_pmp_entry(pmp_index_high, 16)
+    const pmp_napot_size_msg = validate_pmp_entry(pmp_napot_size, 16)
+    const pmp_napot_align_msg = validate_pmp_entry(pmp_napot_align, 16)
+    const pmp_na4_size_msg = validate_pmp_entry(pmp_na4_size, 16)
+    const pmp_na4_align_msg = validate_pmp_entry(pmp_na4_align, 16)
+    if str_eq(pmp_ok_msg, "") == 1 {
+        println("pmp valid: valid")
+    } else {
+        println("pmp valid: {pmp_ok_msg}")
+    }
+    println("pmp index negative: {pmp_index_negative_msg}")
+    println("pmp index high: {pmp_index_high_msg}")
+    println("pmp napot size: {pmp_napot_size_msg}")
+    println("pmp napot align: {pmp_napot_align_msg}")
+    println("pmp na4 size: {pmp_na4_size_msg}")
+    println("pmp na4 align: {pmp_na4_align_msg}")
+
+    println("--- standard layouts ---")
+    const mpu_layout = standard_mpu_layout(536870912, 262144, 134217728, 1048576)
+    const pmp_layout = standard_pmp_layout(536870912, 262144)
+    println("cortex_m4 layout: {mpu_layout}")
+    println("riscv32 layout: {pmp_layout}")
+
+    println("--- safety tiers ---")
+    const m0_tiers = safety_tiers_for_config(cfg_m0)
+    const m4_tiers = safety_tiers_for_config(cfg_m4)
+    const rv32_tiers = safety_tiers_for_config(cfg_rv32)
+    const avr_tiers = safety_tiers_for_config(cfg_avr)
+    const m0_tier1 = yn(safety_tier1_enabled(m0_tiers))
+    const m0_tier2 = yn(safety_tier2_enabled(m0_tiers))
+    const m0_tier3 = yn(safety_tier3_enabled(m0_tiers))
+    const m0_tier4 = yn(safety_tier4_enabled(m0_tiers))
+    const m0_tier_overhead = safety_tier_overhead_pct(m0_tiers)
+    const m4_tier1 = yn(safety_tier1_enabled(m4_tiers))
+    const m4_tier2 = yn(safety_tier2_enabled(m4_tiers))
+    const m4_tier3 = yn(safety_tier3_enabled(m4_tiers))
+    const m4_tier4 = yn(safety_tier4_enabled(m4_tiers))
+    const m4_tier_overhead = safety_tier_overhead_pct(m4_tiers)
+    const rv32_tier3 = yn(safety_tier3_enabled(rv32_tiers))
+    const avr_tier3 = yn(safety_tier3_enabled(avr_tiers))
+    println("m0 tier1: {m0_tier1}")
+    println("m0 tier2: {m0_tier2}")
+    println("m0 tier3: {m0_tier3}")
+    println("m0 tier4: {m0_tier4}")
+    println("m0 tier overhead: {m0_tier_overhead}")
+    println("m4 tier1: {m4_tier1}")
+    println("m4 tier2: {m4_tier2}")
+    println("m4 tier3: {m4_tier3}")
+    println("m4 tier4: {m4_tier4}")
+    println("m4 tier overhead: {m4_tier_overhead}")
+    println("rv32 tier3: {rv32_tier3}")
+    println("avr tier3: {avr_tier3}")
+
+    println("--- overhead estimates ---")
+    const overhead_default = estimated_safety_overhead(default_cfg)
+    const overhead_m0 = estimated_safety_overhead(cfg_m0)
+    const overhead_m4 = estimated_safety_overhead(cfg_m4)
+    const overhead_rv32 = estimated_safety_overhead(cfg_rv32)
+    const overhead_avr = estimated_safety_overhead(cfg_avr)
+    const overhead_m4_ge_m0 = yn(overhead_m4 >= overhead_m0)
+    const overhead_rv32_ge_m0 = yn(overhead_rv32 >= overhead_m0)
+    const overhead_avr_lt_m0 = yn(overhead_avr < overhead_m0)
+    println("overhead default: {overhead_default}")
+    println("overhead m0: {overhead_m0}")
+    println("overhead m4: {overhead_m4}")
+    println("overhead rv32: {overhead_rv32}")
+    println("overhead avr: {overhead_avr}")
+    println("m4 >= m0: {overhead_m4_ge_m0}")
+    println("rv32 >= m0: {overhead_rv32_ge_m0}")
+    println("avr < m0: {overhead_avr_lt_m0}")
+
+    println("--- region descriptions ---")
+    const desc0 = mpu_region_description(0, 0, 0, 0, 0)
+    const desc1 = mpu_region_description(1, 0, 0, 0, 0)
+    const desc2 = mpu_region_description(2, 0, 0, 0, 0)
+    const desc3 = mpu_region_description(3, 0, 0, 0, 0)
+    const desc4 = mpu_region_description(4, 0, 0, 0, 0)
+    const desc99 = mpu_region_description(99, 0, 0, 0, 0)
+    println("desc 0: {desc0}")
+    println("desc 1: {desc1}")
+    println("desc 2: {desc2}")
+    println("desc 3: {desc3}")
+    println("desc 4: {desc4}")
+    println("desc 99: {desc99}")
+
+    println("PASS")
+}

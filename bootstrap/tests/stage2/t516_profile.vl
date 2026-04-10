@@ -1,0 +1,456 @@
+// Test: Runtime profile selection and validation coverage (runtime/platform/profile.vl)
+//
+// EXPECT: === t516_profile ===
+// EXPECT: --- runtime profile names ---
+// EXPECT: profile 0: OS
+// EXPECT: profile 1: Bare-Metal
+// EXPECT: profile 2: WASM
+// EXPECT: profile 3: RTOS
+// EXPECT: --- platform names ---
+// EXPECT: platform 0: Linux
+// EXPECT: platform 1: Darwin
+// EXPECT: platform 2: Windows
+// EXPECT: platform 3: ARM Bare-Metal
+// EXPECT: platform 4: RISC-V Bare-Metal
+// EXPECT: platform 5: AVR Bare-Metal
+// EXPECT: platform 6: WASM Browser
+// EXPECT: platform 7: WASM WASI
+// EXPECT: platform 8: Zephyr RTOS
+// EXPECT: platform 9: FreeRTOS
+// EXPECT: --- io backend names ---
+// EXPECT: io 0: Syscall
+// EXPECT: io 1: LibC
+// EXPECT: io 2: None
+// EXPECT: io 3: WASI Preview
+// EXPECT: io 4: Browser Fetch
+// EXPECT: --- panic strategy names ---
+// EXPECT: panic 0: Unwind
+// EXPECT: panic 1: Abort
+// EXPECT: panic 2: Trap
+// EXPECT: panic 3: Halt
+// EXPECT: panic 4: Reset
+// EXPECT: --- default config ---
+// EXPECT: default profile: OS
+// EXPECT: default platform: Linux
+// EXPECT: default io: Syscall
+// EXPECT: default panic: Unwind
+// EXPECT: default alloc0: 0
+// EXPECT: default executor: 0
+// EXPECT: default debug: no
+// EXPECT: default canary: yes
+// EXPECT: default bounds: yes
+// EXPECT: default threads: yes
+// EXPECT: default mmu: yes
+// EXPECT: default fs: yes
+// EXPECT: default word: 64
+// EXPECT: default stack: 8388608
+// EXPECT: --- target profiles ---
+// EXPECT: linux_x86_64 profile: OS
+// EXPECT: linux_x86_64 platform: Linux
+// EXPECT: linux_x86_64 io: Syscall
+// EXPECT: linux_x86_64 threads: yes
+// EXPECT: darwin_arm64 profile: OS
+// EXPECT: darwin_arm64 platform: Darwin
+// EXPECT: darwin_arm64 fs: yes
+// EXPECT: darwin_arm64 stack: 8388608
+// EXPECT: arm_bare profile: Bare-Metal
+// EXPECT: arm_bare io: None
+// EXPECT: arm_bare panic: Halt
+// EXPECT: arm_bare threads: no
+// EXPECT: arm_bare word: 32
+// EXPECT: avr profile: Bare-Metal
+// EXPECT: avr platform: AVR Bare-Metal
+// EXPECT: avr panic: Reset
+// EXPECT: avr heap: no
+// EXPECT: avr word: 8
+// EXPECT: wasm_browser profile: WASM
+// EXPECT: wasm_browser platform: WASM Browser
+// EXPECT: wasm_browser io: Browser Fetch
+// EXPECT: wasm_browser fs: no
+// EXPECT: wasm_browser net: yes
+// EXPECT: wasm_wasi profile: WASM
+// EXPECT: wasm_wasi platform: WASM WASI
+// EXPECT: wasm_wasi io: WASI Preview
+// EXPECT: wasm_wasi fs: yes
+// EXPECT: wasm_wasi net: no
+// EXPECT: zephyr_arm profile: RTOS
+// EXPECT: zephyr_arm platform: Zephyr RTOS
+// EXPECT: zephyr_arm io: LibC
+// EXPECT: zephyr_arm threads: yes
+// EXPECT: freertos_arm profile: RTOS
+// EXPECT: freertos_arm platform: FreeRTOS
+// EXPECT: freertos_arm io: LibC
+// EXPECT: freertos_arm threads: yes
+// EXPECT: --- platform capabilities ---
+// EXPECT: linux caps threads: yes
+// EXPECT: linux caps fs: yes
+// EXPECT: linux caps net: yes
+// EXPECT: linux caps word: 64
+// EXPECT: arm_bare caps threads: no
+// EXPECT: arm_bare caps heap: yes
+// EXPECT: arm_bare caps fp: yes
+// EXPECT: arm_bare caps stack: 4096
+// EXPECT: avr caps heap: no
+// EXPECT: avr caps timer: yes
+// EXPECT: avr caps atomics: no
+// EXPECT: avr caps word: 8
+// EXPECT: wasm_browser caps fs: no
+// EXPECT: wasm_browser caps net: yes
+// EXPECT: wasm_browser caps heap: yes
+// EXPECT: wasm_browser caps word: 32
+// EXPECT: wasm_wasi caps fs: yes
+// EXPECT: wasm_wasi caps net: no
+// EXPECT: wasm_wasi caps stack: 131072
+// EXPECT: --- validation ---
+// EXPECT: validate linux: valid
+// EXPECT: validate arm threads: bare-metal profile must not have threading capability
+// EXPECT: validate wasm alloc: wasm profile requires memory.grow allocator (alloc_layer_zero = 2)
+// EXPECT: validate avr float: warning: avr target with floating point may be slow
+// EXPECT: validate unknown: unknown target: no matching profile
+// EXPECT: --- async support ---
+// EXPECT: async linux: yes
+// EXPECT: async avr: yes
+// EXPECT: async wasm_browser: yes
+// EXPECT: async freertos_arm: yes
+// EXPECT: --- memory overhead ---
+// EXPECT: mem linux: 4194304
+// EXPECT: mem wasm_browser: 262144
+// EXPECT: mem zephyr_arm: 131072
+// EXPECT: mem arm_bare: 8192
+// EXPECT: mem avr: 512
+// EXPECT: mem order os>wasm: yes
+// EXPECT: mem order wasm>rtos: yes
+// EXPECT: mem order rtos>bare: yes
+// EXPECT: mem order bare>avr: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn runtime_profile_name(p: i64) string
+fn runtime_platform_name(p: i64) string
+fn runtime_io_backend_name(b: i64) string
+fn runtime_panic_mode_name(m: i64) string
+
+fn new_runtime_profile_config() i64
+fn runtime_profile_for_target(target: string) i64
+fn runtime_capabilities_for_platform(name: string) i64
+fn runtime_validate_for_target(target: string) string
+fn runtime_validate_for_target_with_threads(target: string, enabled: i64) string
+fn runtime_validate_for_target_with_alloc(target: string, value: i64) string
+fn runtime_validate_for_target_with_fp(target: string, enabled: i64) string
+fn runtime_supports_async_ref(cfg: i64) i64
+fn runtime_memory_overhead_ref(cfg: i64) i64
+
+fn platform_capabilities_has_threads(caps: i64) i64
+fn platform_capabilities_has_filesystem(caps: i64) i64
+fn platform_capabilities_has_networking(caps: i64) i64
+fn platform_capabilities_has_heap(caps: i64) i64
+fn platform_capabilities_has_timer(caps: i64) i64
+fn platform_capabilities_has_floating_point(caps: i64) i64
+fn platform_capabilities_has_atomics(caps: i64) i64
+fn platform_capabilities_word_size(caps: i64) i64
+fn platform_capabilities_stack_size(caps: i64) i64
+
+fn runtime_profile_config_profile(cfg: i64) i64
+fn runtime_profile_config_platform(cfg: i64) i64
+fn runtime_profile_config_io_backend(cfg: i64) i64
+fn runtime_profile_config_panic_strategy(cfg: i64) i64
+fn runtime_profile_config_alloc_layer_zero(cfg: i64) i64
+fn runtime_profile_config_executor_kind(cfg: i64) i64
+fn runtime_profile_config_debug_mode(cfg: i64) i64
+fn runtime_profile_config_stack_canary_enabled(cfg: i64) i64
+fn runtime_profile_config_bounds_check_enabled(cfg: i64) i64
+fn runtime_profile_config_has_mmu(cfg: i64) i64
+fn runtime_profile_config_has_threads(cfg: i64) i64
+fn runtime_profile_config_has_filesystem(cfg: i64) i64
+fn runtime_profile_config_has_networking(cfg: i64) i64
+fn runtime_profile_config_has_heap(cfg: i64) i64
+fn runtime_profile_config_word_size(cfg: i64) i64
+fn runtime_profile_config_stack_size(cfg: i64) i64
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn valid_or_message(msg: string) string {
+    if str_eq(msg, "") == 1 {
+        return "valid"
+    }
+    return msg
+}
+
+fn main() void {
+    println("=== t516_profile ===")
+
+    println("--- runtime profile names ---")
+    const profile0 = runtime_profile_name(0)
+    println("profile 0: {profile0}")
+    const profile1 = runtime_profile_name(1)
+    println("profile 1: {profile1}")
+    const profile2 = runtime_profile_name(2)
+    println("profile 2: {profile2}")
+    const profile3 = runtime_profile_name(3)
+    println("profile 3: {profile3}")
+
+    println("--- platform names ---")
+    const platform0 = runtime_platform_name(0)
+    println("platform 0: {platform0}")
+    const platform1 = runtime_platform_name(1)
+    println("platform 1: {platform1}")
+    const platform2 = runtime_platform_name(2)
+    println("platform 2: {platform2}")
+    const platform3 = runtime_platform_name(3)
+    println("platform 3: {platform3}")
+    const platform4 = runtime_platform_name(4)
+    println("platform 4: {platform4}")
+    const platform5 = runtime_platform_name(5)
+    println("platform 5: {platform5}")
+    const platform6 = runtime_platform_name(6)
+    println("platform 6: {platform6}")
+    const platform7 = runtime_platform_name(7)
+    println("platform 7: {platform7}")
+    const platform8 = runtime_platform_name(8)
+    println("platform 8: {platform8}")
+    const platform9 = runtime_platform_name(9)
+    println("platform 9: {platform9}")
+
+    println("--- io backend names ---")
+    const io0 = runtime_io_backend_name(0)
+    println("io 0: {io0}")
+    const io1 = runtime_io_backend_name(1)
+    println("io 1: {io1}")
+    const io2 = runtime_io_backend_name(2)
+    println("io 2: {io2}")
+    const io3 = runtime_io_backend_name(3)
+    println("io 3: {io3}")
+    const io4 = runtime_io_backend_name(4)
+    println("io 4: {io4}")
+
+    println("--- panic strategy names ---")
+    const panic0 = runtime_panic_mode_name(0)
+    println("panic 0: {panic0}")
+    const panic1 = runtime_panic_mode_name(1)
+    println("panic 1: {panic1}")
+    const panic2 = runtime_panic_mode_name(2)
+    println("panic 2: {panic2}")
+    const panic3 = runtime_panic_mode_name(3)
+    println("panic 3: {panic3}")
+    const panic4 = runtime_panic_mode_name(4)
+    println("panic 4: {panic4}")
+
+    println("--- default config ---")
+    const default_cfg = new_runtime_profile_config()
+    const default_profile = runtime_profile_name(runtime_profile_config_profile(default_cfg))
+    println("default profile: {default_profile}")
+    const default_platform = runtime_platform_name(runtime_profile_config_platform(default_cfg))
+    println("default platform: {default_platform}")
+    const default_io = runtime_io_backend_name(runtime_profile_config_io_backend(default_cfg))
+    println("default io: {default_io}")
+    const default_panic = runtime_panic_mode_name(runtime_profile_config_panic_strategy(default_cfg))
+    println("default panic: {default_panic}")
+    const default_alloc0 = runtime_profile_config_alloc_layer_zero(default_cfg)
+    println("default alloc0: {default_alloc0}")
+    const default_executor = runtime_profile_config_executor_kind(default_cfg)
+    println("default executor: {default_executor}")
+    const default_debug = yn(runtime_profile_config_debug_mode(default_cfg))
+    println("default debug: {default_debug}")
+    const default_canary = yn(runtime_profile_config_stack_canary_enabled(default_cfg))
+    println("default canary: {default_canary}")
+    const default_bounds = yn(runtime_profile_config_bounds_check_enabled(default_cfg))
+    println("default bounds: {default_bounds}")
+    const default_threads = yn(runtime_profile_config_has_threads(default_cfg))
+    println("default threads: {default_threads}")
+    const default_mmu = yn(runtime_profile_config_has_mmu(default_cfg))
+    println("default mmu: {default_mmu}")
+    const default_fs = yn(runtime_profile_config_has_filesystem(default_cfg))
+    println("default fs: {default_fs}")
+    const default_word = runtime_profile_config_word_size(default_cfg)
+    println("default word: {default_word}")
+    const default_stack = runtime_profile_config_stack_size(default_cfg)
+    println("default stack: {default_stack}")
+
+    println("--- target profiles ---")
+    const linux_cfg = runtime_profile_for_target("linux_x86_64")
+    const linux_profile = runtime_profile_name(runtime_profile_config_profile(linux_cfg))
+    println("linux_x86_64 profile: {linux_profile}")
+    const linux_platform = runtime_platform_name(runtime_profile_config_platform(linux_cfg))
+    println("linux_x86_64 platform: {linux_platform}")
+    const linux_io = runtime_io_backend_name(runtime_profile_config_io_backend(linux_cfg))
+    println("linux_x86_64 io: {linux_io}")
+    const linux_threads = yn(runtime_profile_config_has_threads(linux_cfg))
+    println("linux_x86_64 threads: {linux_threads}")
+
+    const darwin_cfg = runtime_profile_for_target("darwin_arm64")
+    const darwin_profile = runtime_profile_name(runtime_profile_config_profile(darwin_cfg))
+    println("darwin_arm64 profile: {darwin_profile}")
+    const darwin_platform = runtime_platform_name(runtime_profile_config_platform(darwin_cfg))
+    println("darwin_arm64 platform: {darwin_platform}")
+    const darwin_fs = yn(runtime_profile_config_has_filesystem(darwin_cfg))
+    println("darwin_arm64 fs: {darwin_fs}")
+    const darwin_stack = runtime_profile_config_stack_size(darwin_cfg)
+    println("darwin_arm64 stack: {darwin_stack}")
+
+    const arm_cfg = runtime_profile_for_target("arm_bare")
+    const arm_profile = runtime_profile_name(runtime_profile_config_profile(arm_cfg))
+    println("arm_bare profile: {arm_profile}")
+    const arm_io = runtime_io_backend_name(runtime_profile_config_io_backend(arm_cfg))
+    println("arm_bare io: {arm_io}")
+    const arm_panic = runtime_panic_mode_name(runtime_profile_config_panic_strategy(arm_cfg))
+    println("arm_bare panic: {arm_panic}")
+    const arm_threads = yn(runtime_profile_config_has_threads(arm_cfg))
+    println("arm_bare threads: {arm_threads}")
+    const arm_word = runtime_profile_config_word_size(arm_cfg)
+    println("arm_bare word: {arm_word}")
+
+    const avr_cfg = runtime_profile_for_target("avr")
+    const avr_profile = runtime_profile_name(runtime_profile_config_profile(avr_cfg))
+    println("avr profile: {avr_profile}")
+    const avr_platform = runtime_platform_name(runtime_profile_config_platform(avr_cfg))
+    println("avr platform: {avr_platform}")
+    const avr_panic = runtime_panic_mode_name(runtime_profile_config_panic_strategy(avr_cfg))
+    println("avr panic: {avr_panic}")
+    const avr_heap = yn(runtime_profile_config_has_heap(avr_cfg))
+    println("avr heap: {avr_heap}")
+    const avr_word = runtime_profile_config_word_size(avr_cfg)
+    println("avr word: {avr_word}")
+
+    const wasm_browser_cfg = runtime_profile_for_target("wasm_browser")
+    const wasm_browser_profile = runtime_profile_name(runtime_profile_config_profile(wasm_browser_cfg))
+    println("wasm_browser profile: {wasm_browser_profile}")
+    const wasm_browser_platform = runtime_platform_name(runtime_profile_config_platform(wasm_browser_cfg))
+    println("wasm_browser platform: {wasm_browser_platform}")
+    const wasm_browser_io = runtime_io_backend_name(runtime_profile_config_io_backend(wasm_browser_cfg))
+    println("wasm_browser io: {wasm_browser_io}")
+    const wasm_browser_fs = yn(runtime_profile_config_has_filesystem(wasm_browser_cfg))
+    println("wasm_browser fs: {wasm_browser_fs}")
+    const wasm_browser_net = yn(runtime_profile_config_has_networking(wasm_browser_cfg))
+    println("wasm_browser net: {wasm_browser_net}")
+
+    const wasm_wasi_cfg = runtime_profile_for_target("wasm_wasi")
+    const wasm_wasi_profile = runtime_profile_name(runtime_profile_config_profile(wasm_wasi_cfg))
+    println("wasm_wasi profile: {wasm_wasi_profile}")
+    const wasm_wasi_platform = runtime_platform_name(runtime_profile_config_platform(wasm_wasi_cfg))
+    println("wasm_wasi platform: {wasm_wasi_platform}")
+    const wasm_wasi_io = runtime_io_backend_name(runtime_profile_config_io_backend(wasm_wasi_cfg))
+    println("wasm_wasi io: {wasm_wasi_io}")
+    const wasm_wasi_fs = yn(runtime_profile_config_has_filesystem(wasm_wasi_cfg))
+    println("wasm_wasi fs: {wasm_wasi_fs}")
+    const wasm_wasi_net = yn(runtime_profile_config_has_networking(wasm_wasi_cfg))
+    println("wasm_wasi net: {wasm_wasi_net}")
+
+    const zephyr_cfg = runtime_profile_for_target("zephyr_arm")
+    const zephyr_profile = runtime_profile_name(runtime_profile_config_profile(zephyr_cfg))
+    println("zephyr_arm profile: {zephyr_profile}")
+    const zephyr_platform = runtime_platform_name(runtime_profile_config_platform(zephyr_cfg))
+    println("zephyr_arm platform: {zephyr_platform}")
+    const zephyr_io = runtime_io_backend_name(runtime_profile_config_io_backend(zephyr_cfg))
+    println("zephyr_arm io: {zephyr_io}")
+    const zephyr_threads = yn(runtime_profile_config_has_threads(zephyr_cfg))
+    println("zephyr_arm threads: {zephyr_threads}")
+
+    const freertos_cfg = runtime_profile_for_target("freertos_arm")
+    const freertos_profile = runtime_profile_name(runtime_profile_config_profile(freertos_cfg))
+    println("freertos_arm profile: {freertos_profile}")
+    const freertos_platform = runtime_platform_name(runtime_profile_config_platform(freertos_cfg))
+    println("freertos_arm platform: {freertos_platform}")
+    const freertos_io = runtime_io_backend_name(runtime_profile_config_io_backend(freertos_cfg))
+    println("freertos_arm io: {freertos_io}")
+    const freertos_threads = yn(runtime_profile_config_has_threads(freertos_cfg))
+    println("freertos_arm threads: {freertos_threads}")
+
+    println("--- platform capabilities ---")
+    const linux_caps = runtime_capabilities_for_platform("linux")
+    const linux_caps_threads = yn(platform_capabilities_has_threads(linux_caps))
+    println("linux caps threads: {linux_caps_threads}")
+    const linux_caps_fs = yn(platform_capabilities_has_filesystem(linux_caps))
+    println("linux caps fs: {linux_caps_fs}")
+    const linux_caps_net = yn(platform_capabilities_has_networking(linux_caps))
+    println("linux caps net: {linux_caps_net}")
+    const linux_caps_word = platform_capabilities_word_size(linux_caps)
+    println("linux caps word: {linux_caps_word}")
+
+    const arm_caps = runtime_capabilities_for_platform("arm_bare")
+    const arm_caps_threads = yn(platform_capabilities_has_threads(arm_caps))
+    println("arm_bare caps threads: {arm_caps_threads}")
+    const arm_caps_heap = yn(platform_capabilities_has_heap(arm_caps))
+    println("arm_bare caps heap: {arm_caps_heap}")
+    const arm_caps_fp = yn(platform_capabilities_has_floating_point(arm_caps))
+    println("arm_bare caps fp: {arm_caps_fp}")
+    const arm_caps_stack = platform_capabilities_stack_size(arm_caps)
+    println("arm_bare caps stack: {arm_caps_stack}")
+
+    const avr_caps = runtime_capabilities_for_platform("avr")
+    const avr_caps_heap = yn(platform_capabilities_has_heap(avr_caps))
+    println("avr caps heap: {avr_caps_heap}")
+    const avr_caps_timer = yn(platform_capabilities_has_timer(avr_caps))
+    println("avr caps timer: {avr_caps_timer}")
+    const avr_caps_atomics = yn(platform_capabilities_has_atomics(avr_caps))
+    println("avr caps atomics: {avr_caps_atomics}")
+    const avr_caps_word = platform_capabilities_word_size(avr_caps)
+    println("avr caps word: {avr_caps_word}")
+
+    const wasm_browser_caps = runtime_capabilities_for_platform("wasm_browser")
+    const wasm_browser_caps_fs = yn(platform_capabilities_has_filesystem(wasm_browser_caps))
+    println("wasm_browser caps fs: {wasm_browser_caps_fs}")
+    const wasm_browser_caps_net = yn(platform_capabilities_has_networking(wasm_browser_caps))
+    println("wasm_browser caps net: {wasm_browser_caps_net}")
+    const wasm_browser_caps_heap = yn(platform_capabilities_has_heap(wasm_browser_caps))
+    println("wasm_browser caps heap: {wasm_browser_caps_heap}")
+    const wasm_browser_caps_word = platform_capabilities_word_size(wasm_browser_caps)
+    println("wasm_browser caps word: {wasm_browser_caps_word}")
+
+    const wasm_wasi_caps = runtime_capabilities_for_platform("wasm_wasi")
+    const wasm_wasi_caps_fs = yn(platform_capabilities_has_filesystem(wasm_wasi_caps))
+    println("wasm_wasi caps fs: {wasm_wasi_caps_fs}")
+    const wasm_wasi_caps_net = yn(platform_capabilities_has_networking(wasm_wasi_caps))
+    println("wasm_wasi caps net: {wasm_wasi_caps_net}")
+    const wasm_wasi_caps_stack = platform_capabilities_stack_size(wasm_wasi_caps)
+    println("wasm_wasi caps stack: {wasm_wasi_caps_stack}")
+
+    println("--- validation ---")
+    const linux_validate = valid_or_message(runtime_validate_for_target("linux_x86_64"))
+    println("validate linux: {linux_validate}")
+    const arm_validate = valid_or_message(runtime_validate_for_target_with_threads("arm_bare", 1))
+    println("validate arm threads: {arm_validate}")
+    const wasm_validate = valid_or_message(runtime_validate_for_target_with_alloc("wasm_browser", 0))
+    println("validate wasm alloc: {wasm_validate}")
+    const avr_validate = valid_or_message(runtime_validate_for_target_with_fp("avr", 1))
+    println("validate avr float: {avr_validate}")
+    const unknown_validate = valid_or_message(runtime_validate_for_target("unknown_target"))
+    println("validate unknown: {unknown_validate}")
+
+    println("--- async support ---")
+    const async_linux = yn(runtime_supports_async_ref(linux_cfg))
+    println("async linux: {async_linux}")
+    const async_avr = yn(runtime_supports_async_ref(avr_cfg))
+    println("async avr: {async_avr}")
+    const async_wasm = yn(runtime_supports_async_ref(wasm_browser_cfg))
+    println("async wasm_browser: {async_wasm}")
+    const async_freertos = yn(runtime_supports_async_ref(freertos_cfg))
+    println("async freertos_arm: {async_freertos}")
+
+    println("--- memory overhead ---")
+    const mem_linux = runtime_memory_overhead_ref(linux_cfg)
+    println("mem linux: {mem_linux}")
+    const mem_wasm = runtime_memory_overhead_ref(wasm_browser_cfg)
+    println("mem wasm_browser: {mem_wasm}")
+    const mem_rtos = runtime_memory_overhead_ref(zephyr_cfg)
+    println("mem zephyr_arm: {mem_rtos}")
+    const mem_arm = runtime_memory_overhead_ref(arm_cfg)
+    println("mem arm_bare: {mem_arm}")
+    const mem_avr = runtime_memory_overhead_ref(avr_cfg)
+    println("mem avr: {mem_avr}")
+    const order_os_wasm = yn(mem_linux > mem_wasm)
+    println("mem order os>wasm: {order_os_wasm}")
+    const order_wasm_rtos = yn(mem_wasm > mem_rtos)
+    println("mem order wasm>rtos: {order_wasm_rtos}")
+    const order_rtos_bare = yn(mem_rtos > mem_arm)
+    println("mem order rtos>bare: {order_rtos_bare}")
+    const order_bare_avr = yn(mem_arm > mem_avr)
+    println("mem order bare>avr: {order_bare_avr}")
+
+    println("PASS")
+}

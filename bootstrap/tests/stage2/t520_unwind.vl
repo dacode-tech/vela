@@ -1,0 +1,317 @@
+// EXPECT: === t520_unwind ===
+// EXPECT: --- strategy names ---
+// EXPECT: strategy 0: unwind
+// EXPECT: strategy 1: abort
+// EXPECT: strategy 2: halt
+// EXPECT: strategy 0 exact: yes
+// EXPECT: strategy 1 exact: yes
+// EXPECT: strategy 2 exact: yes
+// EXPECT: --- strategy capabilities ---
+// EXPECT: runs defers 0: yes
+// EXPECT: runs defers 1: no
+// EXPECT: runs defers 2: no
+// EXPECT: captures trace 0: yes
+// EXPECT: captures trace 1: yes
+// EXPECT: captures trace 2: no
+// EXPECT: --- panic info ---
+// EXPECT: info summary nonempty: yes
+// EXPECT: info location differs message: yes
+// EXPECT: info full empty uses location: yes
+// EXPECT: info line empty uses location: yes
+// EXPECT: info addr empty uses location: yes
+// EXPECT: info halt message uses location: yes
+// EXPECT: --- frames ---
+// EXPECT: known debug: yes
+// EXPECT: unknown debug: no
+// EXPECT: known summary differs unknown: yes
+// EXPECT: unknown summary exact: yes
+// EXPECT: --- backtrace zero depth ---
+// EXPECT: zero depth initial: 0
+// EXPECT: zero empty initial: yes
+// EXPECT: zero depth after push: 0
+// EXPECT: zero empty after push: yes
+// EXPECT: zero format exact: yes
+// EXPECT: zero compact exact: yes
+// EXPECT: --- backtrace populated ---
+// EXPECT: bt empty before: yes
+// EXPECT: bt depth before: 0
+// EXPECT: bt depth after 1: 1
+// EXPECT: bt depth after 2: 2
+// EXPECT: bt depth after 3: 2
+// EXPECT: bt empty after: no
+// EXPECT: bt format exact: yes
+// EXPECT: bt format changed from empty: yes
+// EXPECT: bt compact exact: yes
+// EXPECT: bt compact changed from empty: yes
+// EXPECT: --- unwind context ---
+// EXPECT: ctx active initial: no
+// EXPECT: ctx summary initial nonempty: yes
+// EXPECT: ctx active after begin: yes
+// EXPECT: ctx summary after begin nonempty: yes
+// EXPECT: ctx active after frame 1: yes
+// EXPECT: ctx summary after frame 1 nonempty: yes
+// EXPECT: ctx active after frame 2: yes
+// EXPECT: ctx summary after frame 2 nonempty: yes
+// EXPECT: ctx active after complete: no
+// EXPECT: ctx summary after complete nonempty: yes
+// EXPECT: ctx summary changed on begin: yes
+// EXPECT: ctx summary changed on complete: yes
+// EXPECT: --- format helpers ---
+// EXPECT: format full empty exact: yes
+// EXPECT: format line empty exact: yes
+// EXPECT: format addr empty exact: yes
+// EXPECT: format full exact: yes
+// EXPECT: format line exact: yes
+// EXPECT: format addr exact: yes
+// EXPECT: format full changed from empty: yes
+// EXPECT: format line changed from empty: yes
+// EXPECT: format addr changed from empty: yes
+// EXPECT: format full differs line: yes
+// EXPECT: format line differs addr: yes
+// EXPECT: message unwind exact: yes
+// EXPECT: message abort exact: yes
+// EXPECT: message halt exact: yes
+// EXPECT: message unwind differs abort: yes
+// EXPECT: message abort differs halt: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn panic_strategy_name(s: i64) string
+fn panic_strategy_runs_defers(s: i64) i64
+fn panic_strategy_captures_trace(s: i64) i64
+fn new_panic_info(msg: string, file: string, line: i64, col: i64) i64
+fn panic_info_summary(info: i64) string
+fn panic_info_location(info: i64) string
+fn new_frame(addr: i64, func_name: string, file: string, line: i64, col: i64) i64
+fn unknown_frame(addr: i64) i64
+fn frame_has_debug_info(frame: i64) i64
+fn frame_summary(frame: i64) string
+fn new_backtrace(max_depth: i64) i64
+fn backtrace_push(bt: i64, frame: i64) void
+fn backtrace_depth(bt: i64) i64
+fn backtrace_is_empty(bt: i64) i64
+fn backtrace_format(bt: i64) string
+fn backtrace_format_compact(bt: i64) string
+fn new_unwind_context(info: i64, strategy: i64) i64
+fn unwind_begin(ctx: i64) void
+fn unwind_process_frame(ctx: i64, frame: i64) void
+fn unwind_complete(ctx: i64) void
+fn unwind_is_active(ctx: i64) i64
+fn unwind_summary(ctx: i64) string
+fn format_panic_full(info: i64, bt: i64) string
+fn format_panic_line_only(info: i64, bt: i64) string
+fn format_panic_address_only(info: i64, bt: i64) string
+fn format_panic_message(info: i64, strategy: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t520_unwind ===")
+
+    println("--- strategy names ---")
+    const strategy0 = panic_strategy_name(0)
+    println("strategy 0: {strategy0}")
+    const strategy1 = panic_strategy_name(1)
+    println("strategy 1: {strategy1}")
+    const strategy2 = panic_strategy_name(2)
+    println("strategy 2: {strategy2}")
+    const strategy0_exact = yn(str_eq(strategy0, "unwind"))
+    println("strategy 0 exact: {strategy0_exact}")
+    const strategy1_exact = yn(str_eq(strategy1, "abort"))
+    println("strategy 1 exact: {strategy1_exact}")
+    const strategy2_exact = yn(str_eq(strategy2, "halt"))
+    println("strategy 2 exact: {strategy2_exact}")
+
+    println("--- strategy capabilities ---")
+    const runs0 = yn(panic_strategy_runs_defers(0))
+    println("runs defers 0: {runs0}")
+    const runs1 = yn(panic_strategy_runs_defers(1))
+    println("runs defers 1: {runs1}")
+    const runs2 = yn(panic_strategy_runs_defers(2))
+    println("runs defers 2: {runs2}")
+    const trace0 = yn(panic_strategy_captures_trace(0))
+    println("captures trace 0: {trace0}")
+    const trace1 = yn(panic_strategy_captures_trace(1))
+    println("captures trace 1: {trace1}")
+    const trace2 = yn(panic_strategy_captures_trace(2))
+    println("captures trace 2: {trace2}")
+
+    const info = new_panic_info("boom", "src/main.vl", 12, 34)
+    const loc = panic_info_location(info)
+    const summary = panic_info_summary(info)
+    const known_frame = new_frame(8192, "main::run", "src/main.vl", 99, 7)
+    const unknown = unknown_frame(4660)
+    const known_summary = frame_summary(known_frame)
+    const unknown_summary = frame_summary(unknown)
+
+    println("--- panic info ---")
+    const summary_nonempty = yn(str_eq(summary, "") == 0)
+    println("info summary nonempty: {summary_nonempty}")
+    const location_differs_message = yn(str_eq(loc, "boom") == 0)
+    println("info location differs message: {location_differs_message}")
+
+    var zero_bt = new_backtrace(0)
+    const full_empty = format_panic_full(info, zero_bt)
+    const full_empty_expected = "panic: boom\\n       at {loc}"
+    const full_empty_uses_location = yn(str_eq(full_empty, full_empty_expected))
+    println("info full empty uses location: {full_empty_uses_location}")
+    const line_empty = format_panic_line_only(info, zero_bt)
+    const line_empty_expected = "panic: boom\\n       at {loc}"
+    const line_empty_uses_location = yn(str_eq(line_empty, line_empty_expected))
+    println("info line empty uses location: {line_empty_uses_location}")
+    const addr_empty = format_panic_address_only(info, zero_bt)
+    const addr_empty_expected = "panic: boom\\n       at {loc}"
+    const addr_empty_uses_location = yn(str_eq(addr_empty, addr_empty_expected))
+    println("info addr empty uses location: {addr_empty_uses_location}")
+    const halt_message = format_panic_message(info, 2)
+    const halt_message_expected = "PANIC: boom at {loc}"
+    const halt_message_uses_location = yn(str_eq(halt_message, halt_message_expected))
+    println("info halt message uses location: {halt_message_uses_location}")
+
+    println("--- frames ---")
+    const known_debug = yn(frame_has_debug_info(known_frame))
+    println("known debug: {known_debug}")
+    const unknown_debug = yn(frame_has_debug_info(unknown))
+    println("unknown debug: {unknown_debug}")
+    const known_summary_differs = yn(str_eq(known_summary, unknown_summary) == 0)
+    println("known summary differs unknown: {known_summary_differs}")
+    const unknown_summary_exact = yn(str_eq(unknown_summary, "<unknown> [4660]"))
+    println("unknown summary exact: {unknown_summary_exact}")
+
+    println("--- backtrace zero depth ---")
+    const zero_depth_initial = backtrace_depth(zero_bt)
+    println("zero depth initial: {zero_depth_initial}")
+    const zero_empty_initial = yn(backtrace_is_empty(zero_bt))
+    println("zero empty initial: {zero_empty_initial}")
+    backtrace_push(&mut zero_bt, known_frame)
+    const zero_depth_after = backtrace_depth(zero_bt)
+    println("zero depth after push: {zero_depth_after}")
+    const zero_empty_after = yn(backtrace_is_empty(zero_bt))
+    println("zero empty after push: {zero_empty_after}")
+    const zero_format = backtrace_format(zero_bt)
+    const zero_format_exact = yn(str_eq(zero_format, "  <no backtrace captured>"))
+    println("zero format exact: {zero_format_exact}")
+    const zero_compact = backtrace_format_compact(zero_bt)
+    const zero_compact_exact = yn(str_eq(zero_compact, "  <no backtrace>"))
+    println("zero compact exact: {zero_compact_exact}")
+
+    println("--- backtrace populated ---")
+    var bt = new_backtrace(2)
+    const bt_empty_before = yn(backtrace_is_empty(bt))
+    println("bt empty before: {bt_empty_before}")
+    const bt_depth_before = backtrace_depth(bt)
+    println("bt depth before: {bt_depth_before}")
+    backtrace_push(&mut bt, known_frame)
+    const bt_depth_after1 = backtrace_depth(bt)
+    println("bt depth after 1: {bt_depth_after1}")
+    backtrace_push(&mut bt, unknown)
+    const bt_depth_after2 = backtrace_depth(bt)
+    println("bt depth after 2: {bt_depth_after2}")
+    const dropped_frame = new_frame(12288, "ignored", "ignored.vl", 1, 1)
+    backtrace_push(&mut bt, dropped_frame)
+    const bt_depth_after3 = backtrace_depth(bt)
+    println("bt depth after 3: {bt_depth_after3}")
+    const bt_empty_after = yn(backtrace_is_empty(bt))
+    println("bt empty after: {bt_empty_after}")
+    const bt_format = backtrace_format(bt)
+    const bt_format_expected = "stack backtrace:\\n  0: {known_summary}\\n  1: {unknown_summary}"
+    const bt_format_exact = yn(str_eq(bt_format, bt_format_expected))
+    println("bt format exact: {bt_format_exact}")
+    const bt_format_changed = yn(str_eq(bt_format, zero_format) == 0)
+    println("bt format changed from empty: {bt_format_changed}")
+    const bt_compact = backtrace_format_compact(bt)
+    const bt_compact_expected = "backtrace (compact):\\n  [f.address}]\\n  [f.address}]"
+    const bt_compact_exact = yn(str_eq(bt_compact, bt_compact_expected))
+    println("bt compact exact: {bt_compact_exact}")
+    const bt_compact_changed = yn(str_eq(bt_compact, zero_compact) == 0)
+    println("bt compact changed from empty: {bt_compact_changed}")
+
+    println("--- unwind context ---")
+    var ctx = new_unwind_context(info, 0)
+    const ctx_active_initial = yn(unwind_is_active(ctx))
+    println("ctx active initial: {ctx_active_initial}")
+    const ctx_summary_initial = unwind_summary(ctx)
+    const ctx_summary_initial_nonempty = yn(str_eq(ctx_summary_initial, "") == 0)
+    println("ctx summary initial nonempty: {ctx_summary_initial_nonempty}")
+    unwind_begin(&mut ctx)
+    const ctx_active_begin = yn(unwind_is_active(ctx))
+    println("ctx active after begin: {ctx_active_begin}")
+    const ctx_summary_begin = unwind_summary(ctx)
+    const ctx_summary_begin_nonempty = yn(str_eq(ctx_summary_begin, "") == 0)
+    println("ctx summary after begin nonempty: {ctx_summary_begin_nonempty}")
+    unwind_process_frame(&mut ctx, known_frame)
+    const ctx_active_frame1 = yn(unwind_is_active(ctx))
+    println("ctx active after frame 1: {ctx_active_frame1}")
+    const ctx_summary_frame1 = unwind_summary(ctx)
+    const ctx_summary_frame1_nonempty = yn(str_eq(ctx_summary_frame1, "") == 0)
+    println("ctx summary after frame 1 nonempty: {ctx_summary_frame1_nonempty}")
+    unwind_process_frame(&mut ctx, unknown)
+    const ctx_active_frame2 = yn(unwind_is_active(ctx))
+    println("ctx active after frame 2: {ctx_active_frame2}")
+    const ctx_summary_frame2 = unwind_summary(ctx)
+    const ctx_summary_frame2_nonempty = yn(str_eq(ctx_summary_frame2, "") == 0)
+    println("ctx summary after frame 2 nonempty: {ctx_summary_frame2_nonempty}")
+    unwind_complete(&mut ctx)
+    const ctx_active_complete = yn(unwind_is_active(ctx))
+    println("ctx active after complete: {ctx_active_complete}")
+    const ctx_summary_complete = unwind_summary(ctx)
+    const ctx_summary_complete_nonempty = yn(str_eq(ctx_summary_complete, "") == 0)
+    println("ctx summary after complete nonempty: {ctx_summary_complete_nonempty}")
+    const ctx_summary_changed_begin = yn(str_eq(ctx_summary_initial, ctx_summary_begin) == 0)
+    println("ctx summary changed on begin: {ctx_summary_changed_begin}")
+    const ctx_summary_changed_complete = yn(str_eq(ctx_summary_begin, ctx_summary_complete) == 0)
+    println("ctx summary changed on complete: {ctx_summary_changed_complete}")
+
+    println("--- format helpers ---")
+    const format_full_empty_exact = yn(str_eq(full_empty, full_empty_expected))
+    println("format full empty exact: {format_full_empty_exact}")
+    const format_line_empty_exact = yn(str_eq(line_empty, line_empty_expected))
+    println("format line empty exact: {format_line_empty_exact}")
+    const format_addr_empty_exact = yn(str_eq(addr_empty, addr_empty_expected))
+    println("format addr empty exact: {format_addr_empty_exact}")
+    const format_full = format_panic_full(info, bt)
+    const format_full_expected = "panic: boom\\n       at {loc}\\n\\nstack trace (most recent call first):\\n  0: f.function_name}\\n        at f.file}:f.line}:f.column}\\n  1: [f.address}]"
+    const format_full_exact = yn(str_eq(format_full, format_full_expected))
+    println("format full exact: {format_full_exact}")
+    const format_line = format_panic_line_only(info, bt)
+    const format_line_expected = "panic: boom\\n       at {loc}\\n\\nstack trace:\\n  0: [f.address}] (f.file}:f.line})\\n  1: [f.address}]"
+    const format_line_exact = yn(str_eq(format_line, format_line_expected))
+    println("format line exact: {format_line_exact}")
+    const format_addr = format_panic_address_only(info, bt)
+    const format_addr_expected = "panic: boom\\n       at {loc}\\n\\nstack trace:\\n  0: [f.address}]\\n  1: [f.address}]"
+    const format_addr_exact = yn(str_eq(format_addr, format_addr_expected))
+    println("format addr exact: {format_addr_exact}")
+    const format_full_changed = yn(str_eq(format_full, full_empty) == 0)
+    println("format full changed from empty: {format_full_changed}")
+    const format_line_changed = yn(str_eq(format_line, line_empty) == 0)
+    println("format line changed from empty: {format_line_changed}")
+    const format_addr_changed = yn(str_eq(format_addr, addr_empty) == 0)
+    println("format addr changed from empty: {format_addr_changed}")
+    const format_full_differs_line = yn(str_eq(format_full, format_line) == 0)
+    println("format full differs line: {format_full_differs_line}")
+    const format_line_differs_addr = yn(str_eq(format_line, format_addr) == 0)
+    println("format line differs addr: {format_line_differs_addr}")
+    const message_unwind = format_panic_message(info, 0)
+    const message_unwind_expected = "panic: boom at {loc}\\nnote: run with VELA_BACKTRACE=1 for a backtrace"
+    const message_unwind_exact = yn(str_eq(message_unwind, message_unwind_expected))
+    println("message unwind exact: {message_unwind_exact}")
+    const message_abort = format_panic_message(info, 1)
+    const message_abort_expected = "panic: boom at {loc}\\nnote: panic strategy is abort -- terminating"
+    const message_abort_exact = yn(str_eq(message_abort, message_abort_expected))
+    println("message abort exact: {message_abort_exact}")
+    const message_halt_exact = yn(str_eq(halt_message, halt_message_expected))
+    println("message halt exact: {message_halt_exact}")
+    const message_unwind_differs_abort = yn(str_eq(message_unwind, message_abort) == 0)
+    println("message unwind differs abort: {message_unwind_differs_abort}")
+    const message_abort_differs_halt = yn(str_eq(message_abort, halt_message) == 0)
+    println("message abort differs halt: {message_abort_differs_halt}")
+
+    println("PASS")
+}

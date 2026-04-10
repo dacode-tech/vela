@@ -1,0 +1,312 @@
+// EXPECT: === t523_wasm_codegen ===
+// EXPECT: --- platform ids ---
+// EXPECT: id browser: 0
+// EXPECT: id wasi: 1
+// EXPECT: id wasi-preview2: 2
+// EXPECT: id emscripten: 3
+// EXPECT: id standalone: 4
+// EXPECT: id invalid: 99
+// EXPECT: --- platform names ---
+// EXPECT: name browser: browser
+// EXPECT: name wasi: wasi
+// EXPECT: name wasi-preview2: wasi-preview2
+// EXPECT: name emscripten: emscripten
+// EXPECT: name standalone: standalone
+// EXPECT: name invalid: unknown
+// EXPECT: --- platform names exact ---
+// EXPECT: name browser exact: yes
+// EXPECT: name wasi exact: yes
+// EXPECT: name wasi-preview2 exact: yes
+// EXPECT: name emscripten exact: yes
+// EXPECT: name standalone exact: yes
+// EXPECT: name invalid exact: yes
+// EXPECT: --- wasm32 triples ---
+// EXPECT: triple32 browser: wasm32-unknown-unknown
+// EXPECT: triple32 wasi: wasm32-wasi
+// EXPECT: triple32 wasi-preview2: wasm32-wasip2
+// EXPECT: triple32 emscripten: wasm32-unknown-emscripten
+// EXPECT: triple32 standalone: wasm32-unknown-unknown
+// EXPECT: triple32 invalid: wasm32-unknown-unknown
+// EXPECT: --- wasm32 triples exact ---
+// EXPECT: triple32 browser exact: yes
+// EXPECT: triple32 wasi exact: yes
+// EXPECT: triple32 wasi-preview2 exact: yes
+// EXPECT: triple32 emscripten exact: yes
+// EXPECT: triple32 standalone exact: yes
+// EXPECT: triple32 invalid exact: yes
+// EXPECT: --- wasm64 triples ---
+// EXPECT: triple64 browser: wasm64-unknown-unknown
+// EXPECT: triple64 wasi: wasm64-wasi
+// EXPECT: triple64 wasi-preview2: wasm64-wasip2
+// EXPECT: triple64 emscripten: wasm64-unknown-emscripten
+// EXPECT: triple64 standalone: wasm64-unknown-unknown
+// EXPECT: triple64 invalid: wasm64-unknown-unknown
+// EXPECT: --- wasm64 triples exact ---
+// EXPECT: triple64 browser exact: yes
+// EXPECT: triple64 wasi exact: yes
+// EXPECT: triple64 wasi-preview2 exact: yes
+// EXPECT: triple64 emscripten exact: yes
+// EXPECT: triple64 standalone exact: yes
+// EXPECT: triple64 invalid exact: yes
+// EXPECT: --- panic strategies ---
+// EXPECT: panic browser: throw
+// EXPECT: panic wasi: abort
+// EXPECT: panic wasi-preview2: abort
+// EXPECT: panic emscripten: abort
+// EXPECT: panic standalone: trap
+// EXPECT: panic invalid: abort
+// EXPECT: --- panic strategies exact ---
+// EXPECT: panic browser exact: yes
+// EXPECT: panic wasi exact: yes
+// EXPECT: panic wasi-preview2 exact: yes
+// EXPECT: panic emscripten exact: yes
+// EXPECT: panic standalone exact: yes
+// EXPECT: panic invalid exact: yes
+// EXPECT: --- validation default caps ---
+// EXPECT: validate default browser empty: yes
+// EXPECT: validate default wasi empty: yes
+// EXPECT: validate default wasi-preview2 empty: yes
+// EXPECT: validate default emscripten empty: yes
+// EXPECT: validate default standalone empty: yes
+// EXPECT: validate default invalid empty: yes
+// EXPECT: --- validation modern caps ---
+// EXPECT: validate modern browser empty: yes
+// EXPECT: validate modern wasi empty: yes
+// EXPECT: validate modern wasi-preview2 empty: yes
+// EXPECT: validate modern emscripten empty: yes
+// EXPECT: validate modern standalone empty: yes
+// EXPECT: validate modern invalid empty: yes
+// EXPECT: --- memory configs ---
+// EXPECT: memory default: (memory 256 65536)
+// EXPECT: memory modern: (memory (shared 256 65536))
+// EXPECT: memory default exact: yes
+// EXPECT: memory modern exact: yes
+// EXPECT: memory configs differ: yes
+// EXPECT: --- triple comparisons ---
+// EXPECT: browser 32 vs 64 differ: yes
+// EXPECT: wasi 32 vs 64 differ: yes
+// EXPECT: wasi-preview2 32 vs 64 differ: yes
+// EXPECT: emscripten 32 vs 64 differ: yes
+// EXPECT: standalone 32 vs 64 differ: yes
+// EXPECT: invalid 32 vs 64 differ: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn wasm_platform_id(p: i64) i64
+fn wasm_triple(platform: i64) string
+fn wasm_triple_with_model(platform: i64, model: i64) string
+fn wasm_platform_name(platform: i64) string
+fn wasm_default_caps() i64
+fn wasm_modern_caps() i64
+fn wasm_validate_platform(platform: i64, caps: i64) string
+fn wasm_panic_strategy(platform: i64) string
+fn wasm_memory_config(caps: i64) string
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t523_wasm_codegen ===")
+
+    println("--- platform ids ---")
+    const id_browser = wasm_platform_id(0)
+    println("id browser: {id_browser}")
+    const id_wasi = wasm_platform_id(1)
+    println("id wasi: {id_wasi}")
+    const id_wasip2 = wasm_platform_id(2)
+    println("id wasi-preview2: {id_wasip2}")
+    const id_emscripten = wasm_platform_id(3)
+    println("id emscripten: {id_emscripten}")
+    const id_standalone = wasm_platform_id(4)
+    println("id standalone: {id_standalone}")
+    const id_invalid = wasm_platform_id(99)
+    println("id invalid: {id_invalid}")
+
+    println("--- platform names ---")
+    const name_browser = wasm_platform_name(0)
+    println("name browser: {name_browser}")
+    const name_wasi = wasm_platform_name(1)
+    println("name wasi: {name_wasi}")
+    const name_wasip2 = wasm_platform_name(2)
+    println("name wasi-preview2: {name_wasip2}")
+    const name_emscripten = wasm_platform_name(3)
+    println("name emscripten: {name_emscripten}")
+    const name_standalone = wasm_platform_name(4)
+    println("name standalone: {name_standalone}")
+    const name_invalid = wasm_platform_name(99)
+    println("name invalid: {name_invalid}")
+
+    println("--- platform names exact ---")
+    const name_browser_exact = yn(str_eq(name_browser, "browser"))
+    println("name browser exact: {name_browser_exact}")
+    const name_wasi_exact = yn(str_eq(name_wasi, "wasi"))
+    println("name wasi exact: {name_wasi_exact}")
+    const name_wasip2_exact = yn(str_eq(name_wasip2, "wasi-preview2"))
+    println("name wasi-preview2 exact: {name_wasip2_exact}")
+    const name_emscripten_exact = yn(str_eq(name_emscripten, "emscripten"))
+    println("name emscripten exact: {name_emscripten_exact}")
+    const name_standalone_exact = yn(str_eq(name_standalone, "standalone"))
+    println("name standalone exact: {name_standalone_exact}")
+    const name_invalid_exact = yn(str_eq(name_invalid, "unknown"))
+    println("name invalid exact: {name_invalid_exact}")
+
+    println("--- wasm32 triples ---")
+    const triple32_browser = wasm_triple(0)
+    println("triple32 browser: {triple32_browser}")
+    const triple32_wasi = wasm_triple(1)
+    println("triple32 wasi: {triple32_wasi}")
+    const triple32_wasip2 = wasm_triple(2)
+    println("triple32 wasi-preview2: {triple32_wasip2}")
+    const triple32_emscripten = wasm_triple(3)
+    println("triple32 emscripten: {triple32_emscripten}")
+    const triple32_standalone = wasm_triple(4)
+    println("triple32 standalone: {triple32_standalone}")
+    const triple32_invalid = wasm_triple(99)
+    println("triple32 invalid: {triple32_invalid}")
+
+    println("--- wasm32 triples exact ---")
+    const triple32_browser_exact = yn(str_eq(triple32_browser, "wasm32-unknown-unknown"))
+    println("triple32 browser exact: {triple32_browser_exact}")
+    const triple32_wasi_exact = yn(str_eq(triple32_wasi, "wasm32-wasi"))
+    println("triple32 wasi exact: {triple32_wasi_exact}")
+    const triple32_wasip2_exact = yn(str_eq(triple32_wasip2, "wasm32-wasip2"))
+    println("triple32 wasi-preview2 exact: {triple32_wasip2_exact}")
+    const triple32_emscripten_exact = yn(str_eq(triple32_emscripten, "wasm32-unknown-emscripten"))
+    println("triple32 emscripten exact: {triple32_emscripten_exact}")
+    const triple32_standalone_exact = yn(str_eq(triple32_standalone, "wasm32-unknown-unknown"))
+    println("triple32 standalone exact: {triple32_standalone_exact}")
+    const triple32_invalid_exact = yn(str_eq(triple32_invalid, "wasm32-unknown-unknown"))
+    println("triple32 invalid exact: {triple32_invalid_exact}")
+
+    println("--- wasm64 triples ---")
+    const triple64_browser = wasm_triple_with_model(0, 1)
+    println("triple64 browser: {triple64_browser}")
+    const triple64_wasi = wasm_triple_with_model(1, 1)
+    println("triple64 wasi: {triple64_wasi}")
+    const triple64_wasip2 = wasm_triple_with_model(2, 1)
+    println("triple64 wasi-preview2: {triple64_wasip2}")
+    const triple64_emscripten = wasm_triple_with_model(3, 1)
+    println("triple64 emscripten: {triple64_emscripten}")
+    const triple64_standalone = wasm_triple_with_model(4, 1)
+    println("triple64 standalone: {triple64_standalone}")
+    const triple64_invalid = wasm_triple_with_model(99, 1)
+    println("triple64 invalid: {triple64_invalid}")
+
+    println("--- wasm64 triples exact ---")
+    const triple64_browser_exact = yn(str_eq(triple64_browser, "wasm64-unknown-unknown"))
+    println("triple64 browser exact: {triple64_browser_exact}")
+    const triple64_wasi_exact = yn(str_eq(triple64_wasi, "wasm64-wasi"))
+    println("triple64 wasi exact: {triple64_wasi_exact}")
+    const triple64_wasip2_exact = yn(str_eq(triple64_wasip2, "wasm64-wasip2"))
+    println("triple64 wasi-preview2 exact: {triple64_wasip2_exact}")
+    const triple64_emscripten_exact = yn(str_eq(triple64_emscripten, "wasm64-unknown-emscripten"))
+    println("triple64 emscripten exact: {triple64_emscripten_exact}")
+    const triple64_standalone_exact = yn(str_eq(triple64_standalone, "wasm64-unknown-unknown"))
+    println("triple64 standalone exact: {triple64_standalone_exact}")
+    const triple64_invalid_exact = yn(str_eq(triple64_invalid, "wasm64-unknown-unknown"))
+    println("triple64 invalid exact: {triple64_invalid_exact}")
+
+    println("--- panic strategies ---")
+    const panic_browser = wasm_panic_strategy(0)
+    println("panic browser: {panic_browser}")
+    const panic_wasi = wasm_panic_strategy(1)
+    println("panic wasi: {panic_wasi}")
+    const panic_wasip2 = wasm_panic_strategy(2)
+    println("panic wasi-preview2: {panic_wasip2}")
+    const panic_emscripten = wasm_panic_strategy(3)
+    println("panic emscripten: {panic_emscripten}")
+    const panic_standalone = wasm_panic_strategy(4)
+    println("panic standalone: {panic_standalone}")
+    const panic_invalid = wasm_panic_strategy(99)
+    println("panic invalid: {panic_invalid}")
+
+    println("--- panic strategies exact ---")
+    const panic_browser_exact = yn(str_eq(panic_browser, "throw"))
+    println("panic browser exact: {panic_browser_exact}")
+    const panic_wasi_exact = yn(str_eq(panic_wasi, "abort"))
+    println("panic wasi exact: {panic_wasi_exact}")
+    const panic_wasip2_exact = yn(str_eq(panic_wasip2, "abort"))
+    println("panic wasi-preview2 exact: {panic_wasip2_exact}")
+    const panic_emscripten_exact = yn(str_eq(panic_emscripten, "abort"))
+    println("panic emscripten exact: {panic_emscripten_exact}")
+    const panic_standalone_exact = yn(str_eq(panic_standalone, "trap"))
+    println("panic standalone exact: {panic_standalone_exact}")
+    const panic_invalid_exact = yn(str_eq(panic_invalid, "abort"))
+    println("panic invalid exact: {panic_invalid_exact}")
+
+    const default_caps = wasm_default_caps()
+    const modern_caps = wasm_modern_caps()
+
+    println("--- validation default caps ---")
+    const validate_default_browser = wasm_validate_platform(0, default_caps)
+    const validate_default_browser_empty = yn(str_eq(validate_default_browser, ""))
+    println("validate default browser empty: {validate_default_browser_empty}")
+    const validate_default_wasi = wasm_validate_platform(1, default_caps)
+    const validate_default_wasi_empty = yn(str_eq(validate_default_wasi, ""))
+    println("validate default wasi empty: {validate_default_wasi_empty}")
+    const validate_default_wasip2 = wasm_validate_platform(2, default_caps)
+    const validate_default_wasip2_empty = yn(str_eq(validate_default_wasip2, ""))
+    println("validate default wasi-preview2 empty: {validate_default_wasip2_empty}")
+    const validate_default_emscripten = wasm_validate_platform(3, default_caps)
+    const validate_default_emscripten_empty = yn(str_eq(validate_default_emscripten, ""))
+    println("validate default emscripten empty: {validate_default_emscripten_empty}")
+    const validate_default_standalone = wasm_validate_platform(4, default_caps)
+    const validate_default_standalone_empty = yn(str_eq(validate_default_standalone, ""))
+    println("validate default standalone empty: {validate_default_standalone_empty}")
+    const validate_default_invalid = wasm_validate_platform(99, default_caps)
+    const validate_default_invalid_empty = yn(str_eq(validate_default_invalid, ""))
+    println("validate default invalid empty: {validate_default_invalid_empty}")
+
+    println("--- validation modern caps ---")
+    const validate_modern_browser = wasm_validate_platform(0, modern_caps)
+    const validate_modern_browser_empty = yn(str_eq(validate_modern_browser, ""))
+    println("validate modern browser empty: {validate_modern_browser_empty}")
+    const validate_modern_wasi = wasm_validate_platform(1, modern_caps)
+    const validate_modern_wasi_empty = yn(str_eq(validate_modern_wasi, ""))
+    println("validate modern wasi empty: {validate_modern_wasi_empty}")
+    const validate_modern_wasip2 = wasm_validate_platform(2, modern_caps)
+    const validate_modern_wasip2_empty = yn(str_eq(validate_modern_wasip2, ""))
+    println("validate modern wasi-preview2 empty: {validate_modern_wasip2_empty}")
+    const validate_modern_emscripten = wasm_validate_platform(3, modern_caps)
+    const validate_modern_emscripten_empty = yn(str_eq(validate_modern_emscripten, ""))
+    println("validate modern emscripten empty: {validate_modern_emscripten_empty}")
+    const validate_modern_standalone = wasm_validate_platform(4, modern_caps)
+    const validate_modern_standalone_empty = yn(str_eq(validate_modern_standalone, ""))
+    println("validate modern standalone empty: {validate_modern_standalone_empty}")
+    const validate_modern_invalid = wasm_validate_platform(99, modern_caps)
+    const validate_modern_invalid_empty = yn(str_eq(validate_modern_invalid, ""))
+    println("validate modern invalid empty: {validate_modern_invalid_empty}")
+
+    println("--- memory configs ---")
+    const memory_default = wasm_memory_config(default_caps)
+    println("memory default: {memory_default}")
+    const memory_modern = wasm_memory_config(modern_caps)
+    println("memory modern: {memory_modern}")
+    const memory_default_exact = yn(str_eq(memory_default, "(memory 256 65536)"))
+    println("memory default exact: {memory_default_exact}")
+    const memory_modern_exact = yn(str_eq(memory_modern, "(memory (shared 256 65536))"))
+    println("memory modern exact: {memory_modern_exact}")
+    const memory_configs_differ = yn(str_eq(memory_default, memory_modern) == 0)
+    println("memory configs differ: {memory_configs_differ}")
+
+    println("--- triple comparisons ---")
+    const browser_diff = yn(str_eq(triple32_browser, triple64_browser) == 0)
+    println("browser 32 vs 64 differ: {browser_diff}")
+    const wasi_diff = yn(str_eq(triple32_wasi, triple64_wasi) == 0)
+    println("wasi 32 vs 64 differ: {wasi_diff}")
+    const wasip2_diff = yn(str_eq(triple32_wasip2, triple64_wasip2) == 0)
+    println("wasi-preview2 32 vs 64 differ: {wasip2_diff}")
+    const emscripten_diff = yn(str_eq(triple32_emscripten, triple64_emscripten) == 0)
+    println("emscripten 32 vs 64 differ: {emscripten_diff}")
+    const standalone_diff = yn(str_eq(triple32_standalone, triple64_standalone) == 0)
+    println("standalone 32 vs 64 differ: {standalone_diff}")
+    const invalid_diff = yn(str_eq(triple32_invalid, triple64_invalid) == 0)
+    println("invalid 32 vs 64 differ: {invalid_diff}")
+
+    println("PASS")
+}

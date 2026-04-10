@@ -1,0 +1,407 @@
+// EXPECT: === t517_alloc ===
+// EXPECT: --- backend names ---
+// EXPECT: backend 0: vela
+// EXPECT: backend 1: mimalloc
+// EXPECT: backend 2: jemalloc
+// EXPECT: backend 3: scudo
+// EXPECT: backend 4: extern
+// EXPECT: --- backend ids ---
+// EXPECT: backend id 0: 0
+// EXPECT: backend id 1: 1
+// EXPECT: backend id 2: 2
+// EXPECT: backend id 3: 3
+// EXPECT: backend id 4: 4
+// EXPECT: --- layer names ---
+// EXPECT: layer 0: os_platform
+// EXPECT: layer 1: system_allocator
+// EXPECT: layer 2: arena_impl
+// EXPECT: layer 3: user_code
+// EXPECT: --- layer ids ---
+// EXPECT: layer id 0: 0
+// EXPECT: layer id 1: 1
+// EXPECT: layer id 2: 2
+// EXPECT: layer id 3: 3
+// EXPECT: --- growth names ---
+// EXPECT: growth 0: fixed
+// EXPECT: growth 1: double
+// EXPECT: growth 2: linear
+// EXPECT: --- growth ids ---
+// EXPECT: growth id 0: 0
+// EXPECT: growth id 1: 1
+// EXPECT: growth id 2: 2
+// EXPECT: --- backend capabilities ---
+// EXPECT: vela thread cache: yes
+// EXPECT: mimalloc thread cache: yes
+// EXPECT: jemalloc thread cache: yes
+// EXPECT: scudo thread cache: yes
+// EXPECT: extern thread cache: no
+// EXPECT: vela guard pages: yes
+// EXPECT: mimalloc guard pages: yes
+// EXPECT: jemalloc guard pages: yes
+// EXPECT: scudo guard pages: yes
+// EXPECT: extern guard pages: no
+// EXPECT: --- platform growth support ---
+// EXPECT: mmap growth: yes
+// EXPECT: static pool growth: no
+// EXPECT: wasm growth: yes
+// EXPECT: --- default configs ---
+// EXPECT: default alloc valid: yes
+// EXPECT: default arena valid: yes
+// EXPECT: default platform valid: yes
+// EXPECT: default profile valid: yes
+// EXPECT: default profile ir emitted: yes
+// EXPECT: --- recommended chunk sizes ---
+// EXPECT: linux_x86_64: 262144
+// EXPECT: wasm_wasi: 65536
+// EXPECT: wasm_browser: 65536
+// EXPECT: arm64_bare: 65536
+// EXPECT: avr: 4096
+// EXPECT: --- validation ---
+// EXPECT: alloc min zero: yes
+// EXPECT: alloc max zero: yes
+// EXPECT: alloc min gt max: yes
+// EXPECT: alloc min pow2: yes
+// EXPECT: alloc max pow2: yes
+// EXPECT: alloc quarantine hardened: no
+// EXPECT: alloc guard pages extern: no
+// EXPECT: alloc thread cache extern: no
+// EXPECT: arena initial zero: yes
+// EXPECT: arena max zero: yes
+// EXPECT: arena reset neg: yes
+// EXPECT: arena reset big: yes
+// EXPECT: platform source neg: yes
+// EXPECT: platform source big: yes
+// EXPECT: platform page zero: yes
+// EXPECT: platform page pow2: yes
+// EXPECT: platform static pool size: yes
+// EXPECT: platform wasm page: yes
+// EXPECT: profile below min: yes
+// EXPECT: profile above max: yes
+// EXPECT: profile guard pages mmap: no
+// EXPECT: --- target profiles ---
+// EXPECT: linux profile valid: yes
+// EXPECT: linux profile ir emitted: yes
+// EXPECT: darwin profile valid: yes
+// EXPECT: darwin profile ir emitted: yes
+// EXPECT: wasm_wasi profile valid: yes
+// EXPECT: wasm_wasi profile ir emitted: yes
+// EXPECT: wasm_browser profile valid: yes
+// EXPECT: wasm_browser profile ir emitted: yes
+// EXPECT: arm64_bare profile valid: yes
+// EXPECT: arm64_bare profile ir emitted: yes
+// EXPECT: avr profile valid: yes
+// EXPECT: avr profile ir emitted: yes
+// EXPECT: --- llvm emission ---
+// EXPECT: default ir non-empty: yes
+// EXPECT: default ir long: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn alloc_backend_name(b: i64) string
+fn alloc_layer_name(l: i64) string
+fn chunk_growth_name(g: i64) string
+fn alloc_backend_id(b: i64) i64
+fn alloc_layer_id(l: i64) i64
+fn chunk_growth_id(g: i64) i64
+
+fn new_alloc_config() i64
+fn new_arena_config() i64
+fn new_platform_config() i64
+fn new_alloc_profile() i64
+
+fn alloc_supports_thread_cache(b: i64) i64
+fn alloc_supports_guard_pages(b: i64) i64
+fn alloc_supports_growth(platform: i64) i64
+fn recommended_chunk_size(b: i64, target: string) i64
+
+fn validate_alloc_config(cfg: i64) string
+fn validate_arena_config(cfg: i64) string
+fn validate_platform_config(cfg: i64) string
+fn validate_alloc_profile(cfg: i64) string
+fn profile_for_target(target: string) i64
+fn emit_alloc_globals(cfg: i64) string
+
+struct TestAllocConfig {
+    backend: i64
+    chunk_size_min: i64
+    chunk_size_max: i64
+    thread_cache: bool
+    hardened: bool
+    quarantine_size: i64
+    guard_pages: bool
+}
+
+struct TestArenaConfig {
+    initial_chunk: i64
+    max_chunks: i64
+    growth: i64
+    reset_policy: i32
+}
+
+struct TestPlatformConfig {
+    layer_zero_source: i32
+    pool_base: i64
+    pool_size: i64
+    page_size: i64
+}
+
+struct TestAllocProfile {
+    alloc_config: TestAllocConfig
+    arena_config: TestArenaConfig
+    platform: TestPlatformConfig
+}
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t517_alloc ===")
+
+    println("--- backend names ---")
+    const backend0 = alloc_backend_name(0)
+    println("backend 0: {backend0}")
+    const backend1 = alloc_backend_name(1)
+    println("backend 1: {backend1}")
+    const backend2 = alloc_backend_name(2)
+    println("backend 2: {backend2}")
+    const backend3 = alloc_backend_name(3)
+    println("backend 3: {backend3}")
+    const backend4 = alloc_backend_name(4)
+    println("backend 4: {backend4}")
+
+    println("--- backend ids ---")
+    const backend_id0 = alloc_backend_id(0)
+    println("backend id 0: {backend_id0}")
+    const backend_id1 = alloc_backend_id(1)
+    println("backend id 1: {backend_id1}")
+    const backend_id2 = alloc_backend_id(2)
+    println("backend id 2: {backend_id2}")
+    const backend_id3 = alloc_backend_id(3)
+    println("backend id 3: {backend_id3}")
+    const backend_id4 = alloc_backend_id(4)
+    println("backend id 4: {backend_id4}")
+
+    println("--- layer names ---")
+    const layer0 = alloc_layer_name(0)
+    println("layer 0: {layer0}")
+    const layer1 = alloc_layer_name(1)
+    println("layer 1: {layer1}")
+    const layer2 = alloc_layer_name(2)
+    println("layer 2: {layer2}")
+    const layer3 = alloc_layer_name(3)
+    println("layer 3: {layer3}")
+
+    println("--- layer ids ---")
+    const layer_id0 = alloc_layer_id(0)
+    println("layer id 0: {layer_id0}")
+    const layer_id1 = alloc_layer_id(1)
+    println("layer id 1: {layer_id1}")
+    const layer_id2 = alloc_layer_id(2)
+    println("layer id 2: {layer_id2}")
+    const layer_id3 = alloc_layer_id(3)
+    println("layer id 3: {layer_id3}")
+
+    println("--- growth names ---")
+    const growth0 = chunk_growth_name(0)
+    println("growth 0: {growth0}")
+    const growth1 = chunk_growth_name(1)
+    println("growth 1: {growth1}")
+    const growth2 = chunk_growth_name(2)
+    println("growth 2: {growth2}")
+
+    println("--- growth ids ---")
+    const growth_id0 = chunk_growth_id(0)
+    println("growth id 0: {growth_id0}")
+    const growth_id1 = chunk_growth_id(1)
+    println("growth id 1: {growth_id1}")
+    const growth_id2 = chunk_growth_id(2)
+    println("growth id 2: {growth_id2}")
+
+    println("--- backend capabilities ---")
+    const vela_tc = yn(alloc_supports_thread_cache(0))
+    println("vela thread cache: {vela_tc}")
+    const mimalloc_tc = yn(alloc_supports_thread_cache(1))
+    println("mimalloc thread cache: {mimalloc_tc}")
+    const jemalloc_tc = yn(alloc_supports_thread_cache(2))
+    println("jemalloc thread cache: {jemalloc_tc}")
+    const scudo_tc = yn(alloc_supports_thread_cache(3))
+    println("scudo thread cache: {scudo_tc}")
+    const extern_tc = yn(alloc_supports_thread_cache(4))
+    println("extern thread cache: {extern_tc}")
+    const vela_gp = yn(alloc_supports_guard_pages(0))
+    println("vela guard pages: {vela_gp}")
+    const mimalloc_gp = yn(alloc_supports_guard_pages(1))
+    println("mimalloc guard pages: {mimalloc_gp}")
+    const jemalloc_gp = yn(alloc_supports_guard_pages(2))
+    println("jemalloc guard pages: {jemalloc_gp}")
+    const scudo_gp = yn(alloc_supports_guard_pages(3))
+    println("scudo guard pages: {scudo_gp}")
+    const extern_gp = yn(alloc_supports_guard_pages(4))
+    println("extern guard pages: {extern_gp}")
+
+    println("--- platform growth support ---")
+    const mmap_platform = TestPlatformConfig{ layer_zero_source: 0, pool_base: 0, pool_size: 0, page_size: 4096 }
+    const mmap_growth = yn(alloc_supports_growth(&mmap_platform))
+    println("mmap growth: {mmap_growth}")
+    const static_platform = TestPlatformConfig{ layer_zero_source: 1, pool_base: 0, pool_size: 1048576, page_size: 4096 }
+    const static_growth = yn(alloc_supports_growth(&static_platform))
+    println("static pool growth: {static_growth}")
+    const wasm_platform = TestPlatformConfig{ layer_zero_source: 2, pool_base: 0, pool_size: 0, page_size: 65536 }
+    const wasm_growth = yn(alloc_supports_growth(&wasm_platform))
+    println("wasm growth: {wasm_growth}")
+
+    println("--- default configs ---")
+    const default_alloc = new_alloc_config()
+    const default_arena = new_arena_config()
+    const default_platform = new_platform_config()
+    const default_profile = new_alloc_profile()
+    const default_alloc_valid = yn(str_eq(validate_alloc_config(default_alloc), ""))
+    println("default alloc valid: {default_alloc_valid}")
+    const default_arena_valid = yn(str_eq(validate_arena_config(default_arena), ""))
+    println("default arena valid: {default_arena_valid}")
+    const default_platform_valid = yn(str_eq(validate_platform_config(default_platform), ""))
+    println("default platform valid: {default_platform_valid}")
+    const default_profile_valid = yn(str_eq(validate_alloc_profile(default_profile), ""))
+    println("default profile valid: {default_profile_valid}")
+    const default_ir = emit_alloc_globals(default_profile)
+    const default_ir_emitted = yn(default_ir.len() > 100)
+    println("default profile ir emitted: {default_ir_emitted}")
+
+    println("--- recommended chunk sizes ---")
+    const chunk_linux = recommended_chunk_size(0, "linux_x86_64")
+    println("linux_x86_64: {chunk_linux}")
+    const chunk_wasi = recommended_chunk_size(0, "wasm_wasi")
+    println("wasm_wasi: {chunk_wasi}")
+    const chunk_browser = recommended_chunk_size(0, "wasm_browser")
+    println("wasm_browser: {chunk_browser}")
+    const chunk_bare = recommended_chunk_size(0, "arm64_bare")
+    println("arm64_bare: {chunk_bare}")
+    const chunk_avr = recommended_chunk_size(0, "avr")
+    println("avr: {chunk_avr}")
+
+    println("--- validation ---")
+    const alloc_min_zero = TestAllocConfig{ backend: 0, chunk_size_min: 0, chunk_size_max: 2097152, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false }
+    const alloc_min_zero_ok = yn(str_eq(validate_alloc_config(&alloc_min_zero), "alloc_config: chunk_size_min must be > 0"))
+    println("alloc min zero: {alloc_min_zero_ok}")
+    const alloc_max_zero = TestAllocConfig{ backend: 0, chunk_size_min: 65536, chunk_size_max: 0, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false }
+    const alloc_max_zero_ok = yn(str_eq(validate_alloc_config(&alloc_max_zero), "alloc_config: chunk_size_max must be > 0"))
+    println("alloc max zero: {alloc_max_zero_ok}")
+    const alloc_min_gt_max = TestAllocConfig{ backend: 0, chunk_size_min: 4096, chunk_size_max: 1024, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false }
+    const alloc_min_gt_max_ok = yn(str_eq(validate_alloc_config(&alloc_min_gt_max), "alloc_config: chunk_size_min (4096) > chunk_size_max (1024)"))
+    println("alloc min gt max: {alloc_min_gt_max_ok}")
+    const alloc_min_pow2 = TestAllocConfig{ backend: 0, chunk_size_min: 3000, chunk_size_max: 2097152, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false }
+    const alloc_min_pow2_ok = yn(str_eq(validate_alloc_config(&alloc_min_pow2), "alloc_config: chunk_size_min must be a power of two"))
+    println("alloc min pow2: {alloc_min_pow2_ok}")
+    const alloc_max_pow2 = TestAllocConfig{ backend: 0, chunk_size_min: 1024, chunk_size_max: 3000, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false }
+    const alloc_max_pow2_ok = yn(str_eq(validate_alloc_config(&alloc_max_pow2), "alloc_config: chunk_size_max must be a power of two"))
+    println("alloc max pow2: {alloc_max_pow2_ok}")
+    const alloc_quarantine = TestAllocConfig{ backend: 0, chunk_size_min: 65536, chunk_size_max: 2097152, thread_cache: true, hardened: false, quarantine_size: 4096, guard_pages: false }
+    const alloc_quarantine_ok = yn(str_eq(validate_alloc_config(&alloc_quarantine), "alloc_config: quarantine_size requires hardened=true"))
+    println("alloc quarantine hardened: {alloc_quarantine_ok}")
+    const alloc_guard_extern = TestAllocConfig{ backend: 4, chunk_size_min: 65536, chunk_size_max: 2097152, thread_cache: false, hardened: false, quarantine_size: 0, guard_pages: true }
+    const alloc_guard_extern_ok = yn(str_eq(validate_alloc_config(&alloc_guard_extern), "alloc_config: guard_pages not supported for backend 'extern'"))
+    println("alloc guard pages extern: {alloc_guard_extern_ok}")
+    const alloc_tc_extern = TestAllocConfig{ backend: 4, chunk_size_min: 65536, chunk_size_max: 2097152, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false }
+    const alloc_tc_extern_ok = yn(str_eq(validate_alloc_config(&alloc_tc_extern), "alloc_config: thread_cache not supported for backend 'extern'"))
+    println("alloc thread cache extern: {alloc_tc_extern_ok}")
+
+    const arena_initial_zero = TestArenaConfig{ initial_chunk: 0, max_chunks: 256, growth: 1, reset_policy: 0 }
+    const arena_initial_zero_ok = yn(str_eq(validate_arena_config(&arena_initial_zero), "arena_config: initial_chunk must be > 0"))
+    println("arena initial zero: {arena_initial_zero_ok}")
+    const arena_max_zero = TestArenaConfig{ initial_chunk: 65536, max_chunks: 0, growth: 1, reset_policy: 0 }
+    const arena_max_zero_ok = yn(str_eq(validate_arena_config(&arena_max_zero), "arena_config: max_chunks must be > 0"))
+    println("arena max zero: {arena_max_zero_ok}")
+    const arena_reset_neg = TestArenaConfig{ initial_chunk: 65536, max_chunks: 256, growth: 1, reset_policy: 0 - 1 }
+    const arena_reset_neg_ok = yn(str_eq(validate_arena_config(&arena_reset_neg), "arena_config: invalid reset_policy"))
+    println("arena reset neg: {arena_reset_neg_ok}")
+    const arena_reset_big = TestArenaConfig{ initial_chunk: 65536, max_chunks: 256, growth: 1, reset_policy: 5 }
+    const arena_reset_big_ok = yn(str_eq(validate_arena_config(&arena_reset_big), "arena_config: invalid reset_policy"))
+    println("arena reset big: {arena_reset_big_ok}")
+
+    const platform_source_neg = TestPlatformConfig{ layer_zero_source: 0 - 1, pool_base: 0, pool_size: 0, page_size: 4096 }
+    const platform_source_neg_ok = yn(str_eq(validate_platform_config(&platform_source_neg), "platform_config: invalid layer_zero_source"))
+    println("platform source neg: {platform_source_neg_ok}")
+    const platform_source_big = TestPlatformConfig{ layer_zero_source: 3, pool_base: 0, pool_size: 0, page_size: 4096 }
+    const platform_source_big_ok = yn(str_eq(validate_platform_config(&platform_source_big), "platform_config: invalid layer_zero_source"))
+    println("platform source big: {platform_source_big_ok}")
+    const platform_page_zero = TestPlatformConfig{ layer_zero_source: 0, pool_base: 0, pool_size: 0, page_size: 0 }
+    const platform_page_zero_ok = yn(str_eq(validate_platform_config(&platform_page_zero), "platform_config: page_size must be > 0"))
+    println("platform page zero: {platform_page_zero_ok}")
+    const platform_page_pow2 = TestPlatformConfig{ layer_zero_source: 0, pool_base: 0, pool_size: 0, page_size: 3000 }
+    const platform_page_pow2_ok = yn(str_eq(validate_platform_config(&platform_page_pow2), "platform_config: page_size must be a power of two"))
+    println("platform page pow2: {platform_page_pow2_ok}")
+    const platform_static_pool = TestPlatformConfig{ layer_zero_source: 1, pool_base: 0, pool_size: 0, page_size: 4096 }
+    const platform_static_pool_ok = yn(str_eq(validate_platform_config(&platform_static_pool), "platform_config: static_pool requires pool_size > 0"))
+    println("platform static pool size: {platform_static_pool_ok}")
+    const platform_wasm_page = TestPlatformConfig{ layer_zero_source: 2, pool_base: 0, pool_size: 0, page_size: 4096 }
+    const platform_wasm_page_ok = yn(str_eq(validate_platform_config(&platform_wasm_page), "platform_config: wasm_grow requires page_size = 65536"))
+    println("platform wasm page: {platform_wasm_page_ok}")
+
+    const profile_below_min = TestAllocProfile{
+        alloc_config: TestAllocConfig{ backend: 0, chunk_size_min: 4096, chunk_size_max: 2097152, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false },
+        arena_config: TestArenaConfig{ initial_chunk: 32, max_chunks: 256, growth: 1, reset_policy: 0 },
+        platform: TestPlatformConfig{ layer_zero_source: 0, pool_base: 0, pool_size: 0, page_size: 4096 },
+    }
+    const profile_below_min_ok = yn(str_eq(validate_alloc_profile(&profile_below_min), "alloc_profile: arena initial_chunk below alloc chunk_size_min"))
+    println("profile below min: {profile_below_min_ok}")
+    const profile_above_max = TestAllocProfile{
+        alloc_config: TestAllocConfig{ backend: 0, chunk_size_min: 4096, chunk_size_max: 65536, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: false },
+        arena_config: TestArenaConfig{ initial_chunk: 131072, max_chunks: 256, growth: 1, reset_policy: 0 },
+        platform: TestPlatformConfig{ layer_zero_source: 0, pool_base: 0, pool_size: 0, page_size: 4096 },
+    }
+    const profile_above_max_ok = yn(str_eq(validate_alloc_profile(&profile_above_max), "alloc_profile: arena initial_chunk above alloc chunk_size_max"))
+    println("profile above max: {profile_above_max_ok}")
+    const profile_guard_pages = TestAllocProfile{
+        alloc_config: TestAllocConfig{ backend: 0, chunk_size_min: 65536, chunk_size_max: 2097152, thread_cache: true, hardened: false, quarantine_size: 0, guard_pages: true },
+        arena_config: TestArenaConfig{ initial_chunk: 65536, max_chunks: 256, growth: 1, reset_policy: 0 },
+        platform: TestPlatformConfig{ layer_zero_source: 1, pool_base: 0, pool_size: 1048576, page_size: 4096 },
+    }
+    const profile_guard_pages_ok = yn(str_eq(validate_alloc_profile(&profile_guard_pages), "alloc_profile: guard pages require mmap-based memory (layer_zero_source = 0)"))
+    println("profile guard pages mmap: {profile_guard_pages_ok}")
+
+    println("--- target profiles ---")
+    const linux_profile = profile_for_target("linux_x86_64")
+    const linux_valid = yn(str_eq(validate_alloc_profile(linux_profile), ""))
+    println("linux profile valid: {linux_valid}")
+    const linux_ir_emitted = yn(emit_alloc_globals(linux_profile).len() > 100)
+    println("linux profile ir emitted: {linux_ir_emitted}")
+    const darwin_profile = profile_for_target("darwin_arm64")
+    const darwin_valid = yn(str_eq(validate_alloc_profile(darwin_profile), ""))
+    println("darwin profile valid: {darwin_valid}")
+    const darwin_ir_emitted = yn(emit_alloc_globals(darwin_profile).len() > 100)
+    println("darwin profile ir emitted: {darwin_ir_emitted}")
+    const wasi_profile = profile_for_target("wasm_wasi")
+    const wasi_valid = yn(str_eq(validate_alloc_profile(wasi_profile), ""))
+    println("wasm_wasi profile valid: {wasi_valid}")
+    const wasi_ir_emitted = yn(emit_alloc_globals(wasi_profile).len() > 100)
+    println("wasm_wasi profile ir emitted: {wasi_ir_emitted}")
+    const browser_profile = profile_for_target("wasm_browser")
+    const browser_valid = yn(str_eq(validate_alloc_profile(browser_profile), ""))
+    println("wasm_browser profile valid: {browser_valid}")
+    const browser_ir_emitted = yn(emit_alloc_globals(browser_profile).len() > 100)
+    println("wasm_browser profile ir emitted: {browser_ir_emitted}")
+    const bare_profile = profile_for_target("arm64_bare")
+    const bare_valid = yn(str_eq(validate_alloc_profile(bare_profile), ""))
+    println("arm64_bare profile valid: {bare_valid}")
+    const bare_ir_emitted = yn(emit_alloc_globals(bare_profile).len() > 100)
+    println("arm64_bare profile ir emitted: {bare_ir_emitted}")
+    const avr_profile = profile_for_target("avr")
+    const avr_valid = yn(str_eq(validate_alloc_profile(avr_profile), ""))
+    println("avr profile valid: {avr_valid}")
+    const avr_ir_emitted = yn(emit_alloc_globals(avr_profile).len() > 100)
+    println("avr profile ir emitted: {avr_ir_emitted}")
+
+    println("--- llvm emission ---")
+    const ir_non_empty = yn(default_ir.len() > 0)
+    println("default ir non-empty: {ir_non_empty}")
+    const ir_long = yn(default_ir.len() > 100)
+    println("default ir long: {ir_long}")
+
+    println("PASS")
+}

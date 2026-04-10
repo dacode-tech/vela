@@ -1,0 +1,455 @@
+// Test: Multi-core embedded arena strategies (runtime/alloc/multicore.vl, DEC-124)
+//
+// EXPECT: === t518_multicore ===
+// EXPECT: --- enum names ---
+// EXPECT: strategy 0: core_local_only
+// EXPECT: strategy 1: shared_with_lock
+// EXPECT: strategy 2: shared_with_hw_sem
+// EXPECT: strategy 3: hybrid_local_shared
+// EXPECT: cache 0: none
+// EXPECT: cache 1: write_back
+// EXPECT: cache 2: write_through
+// EXPECT: cache 3: non_cacheable
+// EXPECT: sync 0: none
+// EXPECT: sync 1: spinlock
+// EXPECT: sync 2: hw_semaphore
+// EXPECT: sync 3: sev_wfe
+// EXPECT: --- chip configs ---
+// EXPECT: stm32h7 cores: 2
+// EXPECT: stm32h7 shared: 524288
+// EXPECT: stm32h7 hwsem: 32
+// EXPECT: stm32h7 coherent: no
+// EXPECT: stm32h7 per core: 262144
+// EXPECT: rp2040 cores: 2
+// EXPECT: rp2040 shared: 270336
+// EXPECT: rp2040 coherent: yes
+// EXPECT: rp2040 per core: 131072
+// EXPECT: esp32 cores: 2
+// EXPECT: esp32 shared: 532480
+// EXPECT: esp32 coherent: no
+// EXPECT: esp32 per core: 262144
+// EXPECT: single cores: 1
+// EXPECT: single shared: 131072
+// EXPECT: single coherent: yes
+// EXPECT: single per core: 131072
+// EXPECT: --- core configs ---
+// EXPECT: h7 c0 id: 0
+// EXPECT: h7 c0 base: 603979776
+// EXPECT: h7 c0 size: 524288
+// EXPECT: h7 c0 strategy: hybrid_local_shared
+// EXPECT: h7 c0 cache: write_back
+// EXPECT: h7 c0 sync: hw_semaphore
+// EXPECT: h7 c0 maint: yes
+// EXPECT: h7 c1 id: 1
+// EXPECT: h7 c1 base: 268435456
+// EXPECT: h7 c1 size: 131072
+// EXPECT: h7 c1 strategy: shared_with_hw_sem
+// EXPECT: h7 c1 cache: none
+// EXPECT: h7 c1 sync: hw_semaphore
+// EXPECT: h7 c1 maint: no
+// EXPECT: --- validation ---
+// EXPECT: multicore default: ok
+// EXPECT: multicore zero cores: multicore: num_cores must be > 0
+// EXPECT: multicore too many: multicore: num_cores must be <= 8
+// EXPECT: multicore zero per core: multicore: per_core_size must be > 0
+// EXPECT: multicore zero shared: multicore: total_shared_size must be > 0
+// EXPECT: multicore oversized: multicore: per_core_size * num_cores exceeds total_shared_size
+// EXPECT: core valid: ok
+// EXPECT: core negative id: core_arena: core_id must be >= 0
+// EXPECT: core id overflow: core_arena: core_id >= num_cores
+// EXPECT: core zero size: core_arena: size must be > 0
+// EXPECT: core range overflow: core_arena: base + size overflows
+// EXPECT: core hwsem missing: core_arena: SharedWithHwSem requires hw_semaphore_count > 0
+// EXPECT: dma default: ok
+// EXPECT: dma zero size: dma_buffer: size must be > 0
+// EXPECT: dma negative base: dma_buffer: base must be >= 0
+// EXPECT: dma negative owner: dma_buffer: owner_core must be >= 0
+// EXPECT: dma zero access: dma_buffer: access_cores bitmask must be > 0
+// EXPECT: dma write back: dma_buffer: write_back cache not safe for DMA
+// EXPECT: dma unaligned: dma_buffer: base must be 32-byte aligned
+// EXPECT: --- recommendations ---
+// EXPECT: rec stm32h7 strategy: shared_with_hw_sem
+// EXPECT: rec stm32h7 sync: hw_semaphore
+// EXPECT: rec stm32wb strategy: shared_with_hw_sem
+// EXPECT: rec stm32wb sync: hw_semaphore
+// EXPECT: rec rp2040 strategy: shared_with_lock
+// EXPECT: rec rp2040 sync: sev_wfe
+// EXPECT: rec esp32 strategy: core_local_only
+// EXPECT: rec esp32 sync: spinlock
+// EXPECT: rec single strategy: core_local_only
+// EXPECT: rec single sync: none
+// EXPECT: --- cache lines ---
+// EXPECT: line stm32h7: 32
+// EXPECT: line stm32wb: 0
+// EXPECT: line rp2040: 0
+// EXPECT: line esp32: 32
+// EXPECT: line single: 0
+// EXPECT: line unknown: 0
+// EXPECT: --- cache maintenance ---
+// EXPECT: maint none: no
+// EXPECT: maint write_back: yes
+// EXPECT: maint write_through: yes
+// EXPECT: maint non_cacheable: no
+// EXPECT: --- memory usage ---
+// EXPECT: mem default: 131072
+// EXPECT: mem stm32h7: 524288
+// EXPECT: mem stm32wb: 262144
+// EXPECT: mem rp2040: 262144
+// EXPECT: mem esp32: 524288
+// EXPECT: mem single: 131072
+// EXPECT: PASS
+
+pub enum TestCoreAllocStrategy {
+    CoreLocalOnly
+    SharedWithLock
+    SharedWithHwSem
+    HybridLocalShared
+}
+
+pub enum TestCachePolicy {
+    CachePolicyNone
+    CachePolicyWriteBack
+    CachePolicyWriteThrough
+    CachePolicyNonCacheable
+}
+
+pub enum TestSyncPrimitive {
+    SyncNone
+    SyncSpinlock
+    SyncHwSemaphore
+    SyncSev
+}
+
+pub struct TestCoreArenaConfig {
+    core_id: i64
+    base: i64
+    size: i64
+    strategy: TestCoreAllocStrategy
+    cache_policy: TestCachePolicy
+    sync: TestSyncPrimitive
+    is_tcm: bool
+}
+
+pub struct TestMultiCoreConfig {
+    num_cores: i64
+    total_shared_size: i64
+    shared_base: i64
+    per_core_size: i64
+    hw_semaphore_count: i64
+    cache_coherent: bool
+    ipi_available: bool
+}
+
+pub struct TestDmaBufferConfig {
+    base: i64
+    size: i64
+    cache_policy: TestCachePolicy
+    owner_core: i64
+    access_cores: i64
+}
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn strategy_name(s: TestCoreAllocStrategy) string
+fn cache_policy_name(p: TestCachePolicy) string
+fn sync_primitive_name(s: TestSyncPrimitive) string
+fn new_core_arena_config() TestCoreArenaConfig
+fn new_multicore_config() TestMultiCoreConfig
+fn new_dma_buffer_config() TestDmaBufferConfig
+fn multicore_config_for_chip(chip: string) TestMultiCoreConfig
+fn core_config_for_chip(chip: string, core_id: i64) TestCoreArenaConfig
+fn validate_multicore_config(cfg: TestMultiCoreConfig) string
+fn validate_core_arena(core: TestCoreArenaConfig, multi: TestMultiCoreConfig) string
+fn validate_dma_buffer(buf: TestDmaBufferConfig) string
+fn recommended_strategy(cfg: TestMultiCoreConfig) TestCoreAllocStrategy
+fn recommended_sync(cfg: TestMultiCoreConfig) TestSyncPrimitive
+fn total_memory_usage(cfg: TestMultiCoreConfig) i64
+fn cache_line_size(chip: string) i64
+fn needs_cache_maintenance(core: TestCoreArenaConfig) bool
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t518_multicore ===")
+
+    println("--- enum names ---")
+    const strategy0 = strategy_name(TestCoreAllocStrategy.CoreLocalOnly)
+    println("strategy 0: {strategy0}")
+    const strategy1 = strategy_name(TestCoreAllocStrategy.SharedWithLock)
+    println("strategy 1: {strategy1}")
+    const strategy2 = strategy_name(TestCoreAllocStrategy.SharedWithHwSem)
+    println("strategy 2: {strategy2}")
+    const strategy3 = strategy_name(TestCoreAllocStrategy.HybridLocalShared)
+    println("strategy 3: {strategy3}")
+    const cache0 = cache_policy_name(TestCachePolicy.CachePolicyNone)
+    println("cache 0: {cache0}")
+    const cache1 = cache_policy_name(TestCachePolicy.CachePolicyWriteBack)
+    println("cache 1: {cache1}")
+    const cache2 = cache_policy_name(TestCachePolicy.CachePolicyWriteThrough)
+    println("cache 2: {cache2}")
+    const cache3 = cache_policy_name(TestCachePolicy.CachePolicyNonCacheable)
+    println("cache 3: {cache3}")
+    const sync0 = sync_primitive_name(TestSyncPrimitive.SyncNone)
+    println("sync 0: {sync0}")
+    const sync1 = sync_primitive_name(TestSyncPrimitive.SyncSpinlock)
+    println("sync 1: {sync1}")
+    const sync2 = sync_primitive_name(TestSyncPrimitive.SyncHwSemaphore)
+    println("sync 2: {sync2}")
+    const sync3 = sync_primitive_name(TestSyncPrimitive.SyncSev)
+    println("sync 3: {sync3}")
+
+    println("--- chip configs ---")
+    const h7 = multicore_config_for_chip("stm32h7")
+    println("stm32h7 cores: {h7.num_cores}")
+    println("stm32h7 shared: {h7.total_shared_size}")
+    println("stm32h7 hwsem: {h7.hw_semaphore_count}")
+    if h7.cache_coherent {
+        println("stm32h7 coherent: yes")
+    } else {
+        println("stm32h7 coherent: no")
+    }
+    println("stm32h7 per core: {h7.per_core_size}")
+
+    const rp = multicore_config_for_chip("rp2040")
+    println("rp2040 cores: {rp.num_cores}")
+    println("rp2040 shared: {rp.total_shared_size}")
+    if rp.cache_coherent {
+        println("rp2040 coherent: yes")
+    } else {
+        println("rp2040 coherent: no")
+    }
+    println("rp2040 per core: {rp.per_core_size}")
+
+    const esp = multicore_config_for_chip("esp32")
+    println("esp32 cores: {esp.num_cores}")
+    println("esp32 shared: {esp.total_shared_size}")
+    if esp.cache_coherent {
+        println("esp32 coherent: yes")
+    } else {
+        println("esp32 coherent: no")
+    }
+    println("esp32 per core: {esp.per_core_size}")
+
+    const single = multicore_config_for_chip("single_core")
+    println("single cores: {single.num_cores}")
+    println("single shared: {single.total_shared_size}")
+    if single.cache_coherent {
+        println("single coherent: yes")
+    } else {
+        println("single coherent: no")
+    }
+    println("single per core: {single.per_core_size}")
+
+    println("--- core configs ---")
+    const h7c0 = core_config_for_chip("stm32h7", 0)
+    const h7c0_strategy = strategy_name(h7c0.strategy)
+    const h7c0_cache = cache_policy_name(h7c0.cache_policy)
+    const h7c0_sync = sync_primitive_name(h7c0.sync)
+    println("h7 c0 id: {h7c0.core_id}")
+    println("h7 c0 base: {h7c0.base}")
+    println("h7 c0 size: {h7c0.size}")
+    println("h7 c0 strategy: {h7c0_strategy}")
+    println("h7 c0 cache: {h7c0_cache}")
+    println("h7 c0 sync: {h7c0_sync}")
+    if needs_cache_maintenance(h7c0) {
+        println("h7 c0 maint: yes")
+    } else {
+        println("h7 c0 maint: no")
+    }
+
+    const h7c1 = core_config_for_chip("stm32h7", 1)
+    const h7c1_strategy = strategy_name(h7c1.strategy)
+    const h7c1_cache = cache_policy_name(h7c1.cache_policy)
+    const h7c1_sync = sync_primitive_name(h7c1.sync)
+    println("h7 c1 id: {h7c1.core_id}")
+    println("h7 c1 base: {h7c1.base}")
+    println("h7 c1 size: {h7c1.size}")
+    println("h7 c1 strategy: {h7c1_strategy}")
+    println("h7 c1 cache: {h7c1_cache}")
+    println("h7 c1 sync: {h7c1_sync}")
+    if needs_cache_maintenance(h7c1) {
+        println("h7 c1 maint: yes")
+    } else {
+        println("h7 c1 maint: no")
+    }
+
+    println("--- validation ---")
+    const multi_default_msg = validate_multicore_config(new_multicore_config())
+    if str_eq(multi_default_msg, "") == 1 {
+        println("multicore default: ok")
+    } else {
+        println("multicore default: {multi_default_msg}")
+    }
+
+    var multi_zero = new_multicore_config()
+    multi_zero.num_cores = 0
+    println("multicore zero cores: {validate_multicore_config(multi_zero)}")
+
+    var multi_too_many = new_multicore_config()
+    multi_too_many.num_cores = 10
+    println("multicore too many: {validate_multicore_config(multi_too_many)}")
+
+    var multi_zero_per_core = new_multicore_config()
+    multi_zero_per_core.per_core_size = 0
+    println("multicore zero per core: {validate_multicore_config(multi_zero_per_core)}")
+
+    var multi_zero_shared = new_multicore_config()
+    multi_zero_shared.total_shared_size = 0
+    println("multicore zero shared: {validate_multicore_config(multi_zero_shared)}")
+
+    var multi_oversized = new_multicore_config()
+    multi_oversized.num_cores = 4
+    multi_oversized.per_core_size = 65536
+    multi_oversized.total_shared_size = 131072
+    println("multicore oversized: {validate_multicore_config(multi_oversized)}")
+
+    const core_valid_msg = validate_core_arena(h7c0, h7)
+    if str_eq(core_valid_msg, "") == 1 {
+        println("core valid: ok")
+    } else {
+        println("core valid: {core_valid_msg}")
+    }
+
+    var core_negative = new_core_arena_config()
+    core_negative.core_id = -1
+    core_negative.size = 1024
+    println("core negative id: {validate_core_arena(core_negative, single)}")
+
+    var core_bad_id = new_core_arena_config()
+    core_bad_id.core_id = 5
+    core_bad_id.base = 536870912
+    core_bad_id.size = 1024
+    println("core id overflow: {validate_core_arena(core_bad_id, single)}")
+
+    var core_zero_size = new_core_arena_config()
+    core_zero_size.size = 0
+    println("core zero size: {validate_core_arena(core_zero_size, h7)}")
+
+    var core_overflow = new_core_arena_config()
+    core_overflow.core_id = 0
+    core_overflow.base = 9223372036854775800
+    core_overflow.size = 16
+    println("core range overflow: {validate_core_arena(core_overflow, h7)}")
+
+    var core_hwsem = new_core_arena_config()
+    core_hwsem.core_id = 0
+    core_hwsem.base = 536870912
+    core_hwsem.size = 65536
+    core_hwsem.strategy = TestCoreAllocStrategy.SharedWithHwSem
+    core_hwsem.sync = TestSyncPrimitive.SyncHwSemaphore
+    var multi_no_hwsem = new_multicore_config()
+    multi_no_hwsem.hw_semaphore_count = 0
+    println("core hwsem missing: {validate_core_arena(core_hwsem, multi_no_hwsem)}")
+
+    const dma_default_msg = validate_dma_buffer(new_dma_buffer_config())
+    if str_eq(dma_default_msg, "") == 1 {
+        println("dma default: ok")
+    } else {
+        println("dma default: {dma_default_msg}")
+    }
+
+    var dma_zero = new_dma_buffer_config()
+    dma_zero.size = 0
+    println("dma zero size: {validate_dma_buffer(dma_zero)}")
+
+    var dma_negative_base = new_dma_buffer_config()
+    dma_negative_base.base = -32
+    println("dma negative base: {validate_dma_buffer(dma_negative_base)}")
+
+    var dma_negative_owner = new_dma_buffer_config()
+    dma_negative_owner.owner_core = -1
+    println("dma negative owner: {validate_dma_buffer(dma_negative_owner)}")
+
+    var dma_zero_access = new_dma_buffer_config()
+    dma_zero_access.access_cores = 0
+    println("dma zero access: {validate_dma_buffer(dma_zero_access)}")
+
+    var dma_write_back = new_dma_buffer_config()
+    dma_write_back.cache_policy = TestCachePolicy.CachePolicyWriteBack
+    println("dma write back: {validate_dma_buffer(dma_write_back)}")
+
+    var dma_unaligned = new_dma_buffer_config()
+    dma_unaligned.base = 17
+    println("dma unaligned: {validate_dma_buffer(dma_unaligned)}")
+
+    println("--- recommendations ---")
+    const wb = multicore_config_for_chip("stm32wb")
+    const rec_h7_strategy = strategy_name(recommended_strategy(h7))
+    println("rec stm32h7 strategy: {rec_h7_strategy}")
+    const rec_h7_sync = sync_primitive_name(recommended_sync(h7))
+    println("rec stm32h7 sync: {rec_h7_sync}")
+    const rec_wb_strategy = strategy_name(recommended_strategy(wb))
+    println("rec stm32wb strategy: {rec_wb_strategy}")
+    const rec_wb_sync = sync_primitive_name(recommended_sync(wb))
+    println("rec stm32wb sync: {rec_wb_sync}")
+    const rec_rp_strategy = strategy_name(recommended_strategy(rp))
+    println("rec rp2040 strategy: {rec_rp_strategy}")
+    const rec_rp_sync = sync_primitive_name(recommended_sync(rp))
+    println("rec rp2040 sync: {rec_rp_sync}")
+    const rec_esp_strategy = strategy_name(recommended_strategy(esp))
+    println("rec esp32 strategy: {rec_esp_strategy}")
+    const rec_esp_sync = sync_primitive_name(recommended_sync(esp))
+    println("rec esp32 sync: {rec_esp_sync}")
+    const rec_single_strategy = strategy_name(recommended_strategy(single))
+    println("rec single strategy: {rec_single_strategy}")
+    const rec_single_sync = sync_primitive_name(recommended_sync(single))
+    println("rec single sync: {rec_single_sync}")
+
+    println("--- cache lines ---")
+    const line_h7 = cache_line_size("stm32h7")
+    println("line stm32h7: {line_h7}")
+    const line_wb = cache_line_size("stm32wb")
+    println("line stm32wb: {line_wb}")
+    const line_rp = cache_line_size("rp2040")
+    println("line rp2040: {line_rp}")
+    const line_esp = cache_line_size("esp32")
+    println("line esp32: {line_esp}")
+    const line_single = cache_line_size("single_core")
+    println("line single: {line_single}")
+    const line_unknown = cache_line_size("unknown")
+    println("line unknown: {line_unknown}")
+
+    println("--- cache maintenance ---")
+    if needs_cache_maintenance(core_config_for_chip("single_core", 0)) {
+        println("maint none: yes")
+    } else {
+        println("maint none: no")
+    }
+    var core_wb = new_core_arena_config()
+    core_wb.cache_policy = TestCachePolicy.CachePolicyWriteBack
+    if needs_cache_maintenance(core_wb) {
+        println("maint write_back: yes")
+    } else {
+        println("maint write_back: no")
+    }
+    var core_wt = new_core_arena_config()
+    core_wt.cache_policy = TestCachePolicy.CachePolicyWriteThrough
+    if needs_cache_maintenance(core_wt) {
+        println("maint write_through: yes")
+    } else {
+        println("maint write_through: no")
+    }
+    var core_nc = new_core_arena_config()
+    core_nc.cache_policy = TestCachePolicy.CachePolicyNonCacheable
+    if needs_cache_maintenance(core_nc) {
+        println("maint non_cacheable: yes")
+    } else {
+        println("maint non_cacheable: no")
+    }
+
+    println("--- memory usage ---")
+    println("mem default: {total_memory_usage(new_multicore_config())}")
+    println("mem stm32h7: {total_memory_usage(h7)}")
+    println("mem stm32wb: {total_memory_usage(wb)}")
+    println("mem rp2040: {total_memory_usage(rp)}")
+    println("mem esp32: {total_memory_usage(esp)}")
+    println("mem single: {total_memory_usage(single)}")
+
+    println("PASS")
+}

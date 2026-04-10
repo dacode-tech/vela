@@ -159,6 +159,29 @@ pub fn new_pmp_entry() PmpEntry {
     }
 }
 
+pub fn mpu_region_new(region_type: MpuRegionType, base: i64, size: i64, access: RegionAccess) MpuRegion {
+    return MpuRegion{
+        region_type: region_type,
+        base: base,
+        size: size,
+        access: access,
+        is_cacheable: false,
+        is_bufferable: false,
+        is_shareable: false
+    }
+}
+
+pub fn pmp_entry_new(index: i64, base: i64, size: i64, mode: PmpAddressMode, access: RegionAccess) PmpEntry {
+    return PmpEntry{
+        index: index,
+        base: base,
+        size: size,
+        mode: mode,
+        access: access,
+        is_locked: false
+    }
+}
+
 // ---- Helper ----
 pub fn is_power_of_2(n: i64) bool {
     if n <= 0 { return false }
@@ -313,6 +336,15 @@ pub fn mpu_region_type_name(rt: MpuRegionType) string {
     }
 }
 
+pub fn pmp_address_mode_name(mode: PmpAddressMode) string {
+    match mode {
+        PmpAddressMode.PmpOff => { return "off" }
+        PmpAddressMode.PmpTor => { return "TOR" }
+        PmpAddressMode.PmpNa4 => { return "NA4" }
+        PmpAddressMode.PmpNapot => { return "NAPOT" }
+    }
+}
+
 // ---- Overhead Estimation ----
 
 pub fn estimated_safety_overhead(config: SafetyConfig) i64 {
@@ -327,6 +359,50 @@ pub fn estimated_safety_overhead(config: SafetyConfig) i64 {
     if config.trustzone_enabled { bytes = bytes + 128 }
     if config.cheri_available { bytes = bytes + 256 }
     return bytes
+}
+
+pub fn safety_config_hardware(config: SafetyConfig) ProtectionHardware {
+    return config.hardware
+}
+
+pub fn safety_config_max_regions(config: SafetyConfig) i64 {
+    return config.max_regions
+}
+
+pub fn safety_config_null_guard_size(config: SafetyConfig) i64 {
+    return config.null_guard_size
+}
+
+pub fn safety_config_stack_guard_size(config: SafetyConfig) i64 {
+    return config.stack_guard_size
+}
+
+pub fn safety_config_bounds_check_enabled(config: SafetyConfig) bool {
+    return config.bounds_check_enabled
+}
+
+pub fn safety_config_stack_canary_enabled(config: SafetyConfig) bool {
+    return config.stack_canary_enabled
+}
+
+pub fn safety_tier1_enabled(info: SafetyTierInfo) bool {
+    return info.tier1_active
+}
+
+pub fn safety_tier2_enabled(info: SafetyTierInfo) bool {
+    return info.tier2_active
+}
+
+pub fn safety_tier3_enabled(info: SafetyTierInfo) bool {
+    return info.tier3_active
+}
+
+pub fn safety_tier4_enabled(info: SafetyTierInfo) bool {
+    return info.tier4_active
+}
+
+pub fn safety_tier_overhead_pct(info: SafetyTierInfo) i64 {
+    return info.estimated_overhead_pct
 }
 
 // ---- Tests ----

@@ -1,0 +1,349 @@
+// EXPECT: === t522_inline_asm ===
+// EXPECT: --- architecture ids ---
+// EXPECT: arch id 0: 0
+// EXPECT: arch id 1: 1
+// EXPECT: arch id 2: 2
+// EXPECT: arch id 3: 3
+// EXPECT: arch id 4: 4
+// EXPECT: arch id 5: 5
+// EXPECT: arch id 6: 6
+// EXPECT: --- architecture names ---
+// EXPECT: arch name 0: x86_64
+// EXPECT: arch name 1: aarch64
+// EXPECT: arch name 2: arm32
+// EXPECT: arch name 3: riscv
+// EXPECT: arch name 4: avr
+// EXPECT: arch name 5: wasm
+// EXPECT: arch name 6: any
+// EXPECT: --- operand kinds ---
+// EXPECT: operand kind 0: input
+// EXPECT: operand kind 1: output
+// EXPECT: operand kind 2: inout
+// EXPECT: --- clobber kinds ---
+// EXPECT: clobber kind 0: register
+// EXPECT: clobber kind 1: memory
+// EXPECT: clobber kind 2: flags
+// EXPECT: --- register validation ---
+// EXPECT: x86 xmm5 valid: yes
+// EXPECT: x86 rsp valid: yes
+// EXPECT: aarch64 d15 valid: yes
+// EXPECT: riscv fa3 valid: yes
+// EXPECT: avr ZH valid: yes
+// EXPECT: wasm local valid: yes
+// EXPECT: aarch64 rax valid: no
+// EXPECT: x86 bogus valid: no
+// EXPECT: width eax x86: 32
+// EXPECT: width reg avr: 8
+// EXPECT: width v0 aarch64: 128
+// EXPECT: width r7 arm32: 32
+// EXPECT: --- operand validation ---
+// EXPECT: operand ok empty: yes
+// EXPECT: operand empty class exact: yes
+// EXPECT: operand zero width exact: yes
+// EXPECT: operand bad arch exact: yes
+// EXPECT: operand too wide exact: yes
+// EXPECT: --- block validation ---
+// EXPECT: ctor block valid: yes
+// EXPECT: block output needs name: yes
+// EXPECT: block inout needs name: yes
+// EXPECT: block duplicate binding nonempty: yes
+// EXPECT: block clobber alias nonempty: yes
+// EXPECT: block valid pair: yes
+// EXPECT: --- match and trust ---
+// EXPECT: match missing exact: yes
+// EXPECT: match wildcard exact: yes
+// EXPECT: match exhaustive exact: yes
+// EXPECT: trust any false: 1
+// EXPECT: trust wasm false: 1
+// EXPECT: trust x86 false: 2
+// EXPECT: trust x86 raw: 3
+// EXPECT: --- llvm constraints ---
+// EXPECT: constraint input reg x86 exact: yes
+// EXPECT: constraint output eax x86 braced: yes
+// EXPECT: constraint inout reg x86 exact: yes
+// EXPECT: constraint freg aarch64 exact: yes
+// EXPECT: constraint freg riscv exact: yes
+// EXPECT: constraint vreg x86 exact: yes
+// EXPECT: clobber reg braced: yes
+// EXPECT: clobber memory exact: yes
+// EXPECT: clobber flags exact: yes
+// EXPECT: --- llvm asm ---
+// EXPECT: llvm empty prefix: yes
+// EXPECT: llvm volatile out prefix: yes
+// EXPECT: llvm multi prefix: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn asm_arch_id(arch: i64) i64
+fn asm_operand_kind_id(kind: i64) i64
+fn asm_clobber_kind_id(kind: i64) i64
+fn asm_arch_name(arch: i64) string
+fn asm_operand_kind_name(kind: i64) string
+fn asm_clobber_kind_name(kind: i64) string
+fn new_asm_operand(kind: i64, register_class: string, vela_name: string, type_width: i64) i64
+fn new_asm_clobber(kind: i64, register_name: string) i64
+fn new_asm_block(arch: i64) i64
+fn new_asm_match_branch(arch: i64, block: i64) i64
+fn new_asm_match_block() i64
+fn is_valid_reg_for_arch(reg: string, arch: i64) i64
+fn max_reg_width(reg: string, arch: i64) i64
+fn validate_asm_operand(op: i64, arch: i64) string
+fn validate_asm_block(block: i64) string
+fn validate_asm_match(match_block: i64, target: i64) string
+fn asm_trust_level(arch: i64, has_raw_bytes: i64) i64
+fn format_llvm_constraint(op: i64, arch: i64) string
+fn format_llvm_clobber(clob: i64) string
+fn format_llvm_asm(block: i64) string
+fn starts_with(s: string, prefix: string) i64
+
+struct TestAsmBlock {
+    architecture: i64
+    instructions: i64
+    operands: i64
+    clobbers: i64
+    is_volatile: bool
+    trust_level: i32
+}
+
+struct TestAsmMatchBlock {
+    branches: i64
+    has_wildcard: bool
+}
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t522_inline_asm ===")
+
+    println("--- architecture ids ---")
+    const arch_id0 = asm_arch_id(0)
+    println("arch id 0: {arch_id0}")
+    const arch_id1 = asm_arch_id(1)
+    println("arch id 1: {arch_id1}")
+    const arch_id2 = asm_arch_id(2)
+    println("arch id 2: {arch_id2}")
+    const arch_id3 = asm_arch_id(3)
+    println("arch id 3: {arch_id3}")
+    const arch_id4 = asm_arch_id(4)
+    println("arch id 4: {arch_id4}")
+    const arch_id5 = asm_arch_id(5)
+    println("arch id 5: {arch_id5}")
+    const arch_id6 = asm_arch_id(6)
+    println("arch id 6: {arch_id6}")
+
+    println("--- architecture names ---")
+    const arch_name0 = asm_arch_name(0)
+    println("arch name 0: {arch_name0}")
+    const arch_name1 = asm_arch_name(1)
+    println("arch name 1: {arch_name1}")
+    const arch_name2 = asm_arch_name(2)
+    println("arch name 2: {arch_name2}")
+    const arch_name3 = asm_arch_name(3)
+    println("arch name 3: {arch_name3}")
+    const arch_name4 = asm_arch_name(4)
+    println("arch name 4: {arch_name4}")
+    const arch_name5 = asm_arch_name(5)
+    println("arch name 5: {arch_name5}")
+    const arch_name6 = asm_arch_name(6)
+    println("arch name 6: {arch_name6}")
+
+    println("--- operand kinds ---")
+    const operand_kind0 = asm_operand_kind_name(asm_operand_kind_id(0))
+    println("operand kind 0: {operand_kind0}")
+    const operand_kind1 = asm_operand_kind_name(asm_operand_kind_id(1))
+    println("operand kind 1: {operand_kind1}")
+    const operand_kind2 = asm_operand_kind_name(asm_operand_kind_id(2))
+    println("operand kind 2: {operand_kind2}")
+
+    println("--- clobber kinds ---")
+    const clobber_kind0 = asm_clobber_kind_name(asm_clobber_kind_id(0))
+    println("clobber kind 0: {clobber_kind0}")
+    const clobber_kind1 = asm_clobber_kind_name(asm_clobber_kind_id(1))
+    println("clobber kind 1: {clobber_kind1}")
+    const clobber_kind2 = asm_clobber_kind_name(asm_clobber_kind_id(2))
+    println("clobber kind 2: {clobber_kind2}")
+
+    println("--- register validation ---")
+    const x86_xmm5 = yn(is_valid_reg_for_arch("xmm5", 0))
+    println("x86 xmm5 valid: {x86_xmm5}")
+    const x86_rsp = yn(is_valid_reg_for_arch("rsp", 0))
+    println("x86 rsp valid: {x86_rsp}")
+    const aarch64_d15 = yn(is_valid_reg_for_arch("d15", 1))
+    println("aarch64 d15 valid: {aarch64_d15}")
+    const riscv_fa3 = yn(is_valid_reg_for_arch("fa3", 3))
+    println("riscv fa3 valid: {riscv_fa3}")
+    const avr_zh = yn(is_valid_reg_for_arch("ZH", 4))
+    println("avr ZH valid: {avr_zh}")
+    const wasm_local = yn(is_valid_reg_for_arch("local", 5))
+    println("wasm local valid: {wasm_local}")
+    const aarch64_rax = yn(is_valid_reg_for_arch("rax", 1))
+    println("aarch64 rax valid: {aarch64_rax}")
+    const x86_bogus = yn(is_valid_reg_for_arch("bogus", 0))
+    println("x86 bogus valid: {x86_bogus}")
+    const width_eax = max_reg_width("eax", 0)
+    println("width eax x86: {width_eax}")
+    const width_reg_avr = max_reg_width("reg", 4)
+    println("width reg avr: {width_reg_avr}")
+    const width_v0 = max_reg_width("v0", 1)
+    println("width v0 aarch64: {width_v0}")
+    const width_r7 = max_reg_width("r7", 2)
+    println("width r7 arm32: {width_r7}")
+
+    println("--- operand validation ---")
+    const ok_operand = new_asm_operand(0, "rax", "val", 64)
+    const ok_operand_empty = yn(str_eq(validate_asm_operand(ok_operand, 0), ""))
+    println("operand ok empty: {ok_operand_empty}")
+    const empty_class = new_asm_operand(0, "", "val", 64)
+    const empty_class_ok = yn(str_eq(validate_asm_operand(empty_class, 0), "operand register class must not be empty"))
+    println("operand empty class exact: {empty_class_ok}")
+    const zero_width = new_asm_operand(0, "rax", "val", 0)
+    const zero_width_ok = yn(str_eq(validate_asm_operand(zero_width, 0), "operand type_width must be positive"))
+    println("operand zero width exact: {zero_width_ok}")
+    const bad_arch = new_asm_operand(0, "eax", "val", 32)
+    const bad_arch_ok = yn(str_eq(validate_asm_operand(bad_arch, 1), "invalid register class for aarch64"))
+    println("operand bad arch exact: {bad_arch_ok}")
+    const too_wide = new_asm_operand(0, "eax", "val", 64)
+    const too_wide_ok = yn(str_eq(validate_asm_operand(too_wide, 0), "operand type_width exceeds register capacity"))
+    println("operand too wide exact: {too_wide_ok}")
+
+    println("--- block validation ---")
+    const ctor_block_ok = yn(str_eq(validate_asm_block(new_asm_block(0)), ""))
+    println("ctor block valid: {ctor_block_ok}")
+
+    var output_block = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(output_block.instructions, "mov $0, $1")
+    List.push(output_block.operands, new_asm_operand(1, "reg", "", 64))
+    const output_block_ok = yn(str_eq(validate_asm_block(&output_block), "output operand must have a binding name"))
+    println("block output needs name: {output_block_ok}")
+
+    var inout_block = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(inout_block.instructions, "add $1, $0")
+    List.push(inout_block.operands, new_asm_operand(2, "reg", "", 64))
+    const inout_block_ok = yn(str_eq(validate_asm_block(&inout_block), "inout operand must have a binding name"))
+    println("block inout needs name: {inout_block_ok}")
+
+    var dup_block = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    const shared_name = "same"
+    List.push(dup_block.operands, new_asm_operand(0, "reg", shared_name, 64))
+    List.push(dup_block.operands, new_asm_operand(1, "reg", shared_name, 64))
+    const dup_block_err = validate_asm_block(&dup_block)
+    const dup_block_ok = yn(str_eq(dup_block_err, "") == 0)
+    println("block duplicate binding nonempty: {dup_block_ok}")
+
+    var clobber_block = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(clobber_block.operands, new_asm_operand(0, "eax", "leaf", 32))
+    List.push(clobber_block.clobbers, new_asm_clobber(0, "rax"))
+    const clobber_block_err = validate_asm_block(&clobber_block)
+    const clobber_block_ok = yn(str_eq(clobber_block_err, "") == 0)
+    println("block clobber alias nonempty: {clobber_block_ok}")
+
+    var valid_block = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(valid_block.operands, new_asm_operand(0, "reg", "src", 64))
+    List.push(valid_block.operands, new_asm_operand(1, "reg", "dst", 64))
+    const valid_block_ok = yn(str_eq(validate_asm_block(&valid_block), ""))
+    println("block valid pair: {valid_block_ok}")
+
+    println("--- match and trust ---")
+    var missing_match = TestAsmMatchBlock{ branches: List.new(), has_wildcard: false }
+    var only_x86 = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(missing_match.branches, new_asm_match_branch(0, &only_x86))
+    const missing_match_ok = yn(str_eq(validate_asm_match(&missing_match, 0), "asm match not exhaustive: missing architecture branch"))
+    println("match missing exact: {missing_match_ok}")
+
+    var wildcard_match = TestAsmMatchBlock{ branches: List.new(), has_wildcard: true }
+    const wildcard_match_ok = yn(str_eq(validate_asm_match(&wildcard_match, 3), ""))
+    println("match wildcard exact: {wildcard_match_ok}")
+
+    var exhaustive_match = TestAsmMatchBlock{ branches: List.new(), has_wildcard: false }
+    var match_b0 = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    var match_b1 = TestAsmBlock{ architecture: 1, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    var match_b2 = TestAsmBlock{ architecture: 2, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    var match_b3 = TestAsmBlock{ architecture: 3, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    var match_b4 = TestAsmBlock{ architecture: 4, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    var match_b5 = TestAsmBlock{ architecture: 5, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(exhaustive_match.branches, new_asm_match_branch(0, &match_b0))
+    List.push(exhaustive_match.branches, new_asm_match_branch(1, &match_b1))
+    List.push(exhaustive_match.branches, new_asm_match_branch(2, &match_b2))
+    List.push(exhaustive_match.branches, new_asm_match_branch(3, &match_b3))
+    List.push(exhaustive_match.branches, new_asm_match_branch(4, &match_b4))
+    List.push(exhaustive_match.branches, new_asm_match_branch(5, &match_b5))
+    const exhaustive_match_ok = yn(str_eq(validate_asm_match(&exhaustive_match, 0), ""))
+    println("match exhaustive exact: {exhaustive_match_ok}")
+
+    const trust_any = asm_trust_level(6, 0)
+    println("trust any false: {trust_any}")
+    const trust_wasm = asm_trust_level(5, 0)
+    println("trust wasm false: {trust_wasm}")
+    const trust_x86 = asm_trust_level(0, 0)
+    println("trust x86 false: {trust_x86}")
+    const trust_x86_raw = asm_trust_level(0, 1)
+    println("trust x86 raw: {trust_x86_raw}")
+
+    println("--- llvm constraints ---")
+    const lb = r"{"
+    const rb = r"}"
+    const input_reg = new_asm_operand(0, "reg", "val", 64)
+    const input_reg_ok = yn(str_eq(format_llvm_constraint(input_reg, 0), "r"))
+    println("constraint input reg x86 exact: {input_reg_ok}")
+    const output_eax = new_asm_operand(1, "eax", "dst", 32)
+    const output_eax_constraint = format_llvm_constraint(output_eax, 0)
+    const output_eax_ok = yn(starts_with(output_eax_constraint, "={"))
+    println("constraint output eax x86 braced: {output_eax_ok}")
+    const inout_reg = new_asm_operand(2, "reg", "acc", 64)
+    const inout_reg_ok = yn(str_eq(format_llvm_constraint(inout_reg, 0), "+r"))
+    println("constraint inout reg x86 exact: {inout_reg_ok}")
+    const freg_aarch64 = new_asm_operand(0, "freg", "fp", 64)
+    const freg_aarch64_ok = yn(str_eq(format_llvm_constraint(freg_aarch64, 1), "w"))
+    println("constraint freg aarch64 exact: {freg_aarch64_ok}")
+    const freg_riscv = new_asm_operand(0, "freg", "fp", 64)
+    const freg_riscv_ok = yn(str_eq(format_llvm_constraint(freg_riscv, 3), "f"))
+    println("constraint freg riscv exact: {freg_riscv_ok}")
+    const vreg_x86 = new_asm_operand(0, "vreg", "vec", 128)
+    const vreg_x86_ok = yn(str_eq(format_llvm_constraint(vreg_x86, 0), "x"))
+    println("constraint vreg x86 exact: {vreg_x86_ok}")
+    const clobber_reg = new_asm_clobber(0, "rax")
+    const clobber_reg_text = format_llvm_clobber(clobber_reg)
+    const clobber_reg_ok = yn(starts_with(clobber_reg_text, "~{"))
+    println("clobber reg braced: {clobber_reg_ok}")
+    const clobber_mem = new_asm_clobber(1, "")
+    const clobber_mem_expected = "~{lb}memory{rb}"
+    const clobber_mem_ok = yn(str_eq(format_llvm_clobber(clobber_mem), clobber_mem_expected))
+    println("clobber memory exact: {clobber_mem_ok}")
+    const clobber_flags = new_asm_clobber(2, "")
+    const clobber_flags_expected = "~{lb}cc{rb}"
+    const clobber_flags_ok = yn(str_eq(format_llvm_clobber(clobber_flags), clobber_flags_expected))
+    println("clobber flags exact: {clobber_flags_ok}")
+
+    println("--- llvm asm ---")
+    var empty_asm = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(empty_asm.instructions, "nop")
+    const empty_asm_text = format_llvm_asm(&empty_asm)
+    const empty_asm_ok = yn(starts_with(empty_asm_text, "call void asm"))
+    println("llvm empty prefix: {empty_asm_ok}")
+
+    var volatile_out = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: true, trust_level: 0 }
+    List.push(volatile_out.instructions, "mov $0, eax")
+    List.push(volatile_out.operands, new_asm_operand(1, "eax", "dst", 32))
+    const volatile_out_text = format_llvm_asm(&volatile_out)
+    const volatile_out_ok = yn(starts_with(volatile_out_text, "call i32 asm sideeffect"))
+    println("llvm volatile out prefix: {volatile_out_ok}")
+
+    var multi_asm = TestAsmBlock{ architecture: 0, instructions: List.new(), operands: List.new(), clobbers: List.new(), is_volatile: false, trust_level: 0 }
+    List.push(multi_asm.instructions, "nop")
+    List.push(multi_asm.instructions, "ret")
+    List.push(multi_asm.operands, new_asm_operand(1, "reg", "lo", 32))
+    List.push(multi_asm.operands, new_asm_operand(1, "reg", "hi", 64))
+    List.push(multi_asm.clobbers, new_asm_clobber(1, ""))
+    const multi_text = format_llvm_asm(&multi_asm)
+    const multi_ok = yn(starts_with(multi_text, "call {"))
+    println("llvm multi prefix: {multi_ok}")
+
+    println("PASS")
+}

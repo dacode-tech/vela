@@ -1,0 +1,524 @@
+// Test: MMIO type helpers and validation (types/mmio.vl, DEC-043)
+//
+// EXPECT: === t521_mmio ===
+// EXPECT: --- bit masks ---
+// EXPECT: mask 0..0: 1
+// EXPECT: mask 7..0: 255
+// EXPECT: mask 7..4: 240
+// EXPECT: mask 15..0: 65535
+// EXPECT: mask 31..0: 4294967295
+// EXPECT: mask 63..0: -1
+// EXPECT: mask 62..0: 9223372036854775807
+// EXPECT: --- extract bits ---
+// EXPECT: extract 255 7..4: 15
+// EXPECT: extract 255 3..0: 15
+// EXPECT: extract 170 7..4: 10
+// EXPECT: extract 170 3..0: 10
+// EXPECT: extract 128 7..7: 1
+// EXPECT: extract 0 7..0: 0
+// EXPECT: --- insert bits ---
+// EXPECT: insert 0 7..4 <- 15: 240
+// EXPECT: insert 0 3..0 <- 15: 15
+// EXPECT: insert 255 7..4 <- 0: 15
+// EXPECT: insert 255 3..0 <- 0: 240
+// EXPECT: insert 0 0..0 <- 1: 1
+// EXPECT: insert 1 0..0 <- 0: 0
+// EXPECT: --- bit ranges ---
+// EXPECT: width status: 4
+// EXPECT: shift status: 4
+// EXPECT: mask status: 240
+// EXPECT: reserved underscore: yes
+// EXPECT: reserved explicit: yes
+// EXPECT: reserved normal: no
+// EXPECT: has enum normal: yes
+// EXPECT: has enum typed: yes
+// EXPECT: --- bitfield valid ---
+// EXPECT: bitfield valid: yes
+// EXPECT: bitfield total: 8
+// EXPECT: bitfield count: 2
+// EXPECT: find low: 0
+// EXPECT: find high: 1
+// EXPECT: find missing: -1
+// EXPECT: --- bitfield invalid ---
+// EXPECT: incomplete rejected: yes
+// EXPECT: overlap rejected: yes
+// EXPECT: reversed rejected: yes
+// EXPECT: negative low rejected: yes
+// EXPECT: exceeds width rejected: yes
+// EXPECT: --- access modes ---
+// EXPECT: access 0: read-write
+// EXPECT: access 1: read-only
+// EXPECT: access 2: write-only
+// EXPECT: rw readable: yes
+// EXPECT: rw writable: yes
+// EXPECT: ro readable: yes
+// EXPECT: ro writable: no
+// EXPECT: wo readable: no
+// EXPECT: wo writable: yes
+// EXPECT: --- peripheral addresses ---
+// EXPECT: instance 0: 1073741824
+// EXPECT: instance 1: 1073742080
+// EXPECT: instance 2: 1073742336
+// EXPECT: register -1: 1024
+// EXPECT: register 0: 1024
+// EXPECT: register 1: 1032
+// EXPECT: register 9: 1024
+// EXPECT: abs 0/0: 1024
+// EXPECT: abs 1/0: 1088
+// EXPECT: abs 1/1: 1096
+// EXPECT: --- peripheral validation ---
+// EXPECT: peripheral valid: yes
+// EXPECT: peripheral overlap rejected: yes
+// EXPECT: peripheral stride rejected: yes
+// EXPECT: peripheral negative stride rejected: yes
+// EXPECT: peripheral negative offset rejected: yes
+// EXPECT: --- modify ops ---
+// EXPECT: modify valid: yes
+// EXPECT: modify count: 2
+// EXPECT: modify missing rejected: yes
+// EXPECT: modify readonly rejected: yes
+// EXPECT: modify writeonly rejected: yes
+// EXPECT: modify duplicate rejected: no
+// EXPECT: PASS
+
+pub enum TestRegisterAccessMode {
+    MmioReadWrite
+    MmioReadOnly
+    MmioWriteOnly
+}
+
+pub struct TestBitRange {
+    name: string
+    high_bit: i64
+    low_bit: i64
+    is_reserved: bool
+    bit_enum_name: string
+}
+
+pub struct TestBitfieldDef {
+    name: string
+    backing_type_width: i64
+    fields: List<TestBitRange>
+}
+
+pub struct TestRegisterDef {
+    name: string
+    bitfield_name: string
+    address: i64
+    access_mode: TestRegisterAccessMode
+    is_volatile: bool
+    reg_width: i64
+}
+
+pub struct TestPeripheralDef {
+    name: string
+    base_address: i64
+    stride: i64
+    registers: List<TestRegisterDef>
+}
+
+pub struct TestMmioFieldAssign {
+    field_name: string
+    value: i64
+}
+
+pub struct TestModifyOp {
+    register_name: string
+    field_assignments: List<TestMmioFieldAssign>
+}
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+fn make_mask(high: i64, low: i64) i64
+fn extract_bits(value: i64, high: i64, low: i64) i64
+fn insert_bits(value: i64, high: i64, low: i64, new_val: i64) i64
+fn bit_range_width(r: &TestBitRange) i64
+fn bit_range_shift(r: &TestBitRange) i64
+fn bit_range_mask(r: &TestBitRange) i64
+fn bit_range_is_reserved(r: &TestBitRange) i64
+fn bit_range_has_enum(r: &TestBitRange) i64
+fn bitfield_total_bits(def: &TestBitfieldDef) i64
+fn bitfield_field_count(def: &TestBitfieldDef) i64
+fn bitfield_find_field(def: &TestBitfieldDef, name: string) i64
+fn validate_bitfield(def: &TestBitfieldDef) string
+fn register_is_readable(r: &TestRegisterDef) i64
+fn register_is_writable(r: &TestRegisterDef) i64
+fn access_mode_name(mode: TestRegisterAccessMode) string
+fn peripheral_instance_address(def: &TestPeripheralDef, index: i64) i64
+fn peripheral_register_address(def: &TestPeripheralDef, reg_index: i64) i64
+fn peripheral_register_abs_address(def: &TestPeripheralDef, instance: i64, reg_index: i64) i64
+fn validate_peripheral(def: &TestPeripheralDef) string
+fn validate_modify_op(op: &TestModifyOp, bitfield: &TestBitfieldDef, access_mode: TestRegisterAccessMode) string
+fn modify_op_field_count(op: &TestModifyOp) i64
+fn make_bit_range(name: string, high: i64, low: i64) TestBitRange
+fn make_bit_range_with_enum(name: string, high: i64, low: i64, enum_name: string) TestBitRange
+fn make_register(name: string, bitfield: string, addr: i64, mode: TestRegisterAccessMode, width: i64) TestRegisterDef
+
+fn yn(val: i64) string {
+    if val == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t521_mmio ===")
+
+    println("--- bit masks ---")
+    const mask00 = make_mask(0, 0)
+    println("mask 0..0: {mask00}")
+    const mask70 = make_mask(7, 0)
+    println("mask 7..0: {mask70}")
+    const mask74 = make_mask(7, 4)
+    println("mask 7..4: {mask74}")
+    const mask150 = make_mask(15, 0)
+    println("mask 15..0: {mask150}")
+    const mask310 = make_mask(31, 0)
+    println("mask 31..0: {mask310}")
+    const mask630 = make_mask(63, 0)
+    println("mask 63..0: {mask630}")
+    const mask620 = make_mask(62, 0)
+    println("mask 62..0: {mask620}")
+
+    println("--- extract bits ---")
+    const extract255hi = extract_bits(255, 7, 4)
+    println("extract 255 7..4: {extract255hi}")
+    const extract255lo = extract_bits(255, 3, 0)
+    println("extract 255 3..0: {extract255lo}")
+    const extract170hi = extract_bits(170, 7, 4)
+    println("extract 170 7..4: {extract170hi}")
+    const extract170lo = extract_bits(170, 3, 0)
+    println("extract 170 3..0: {extract170lo}")
+    const extract128 = extract_bits(128, 7, 7)
+    println("extract 128 7..7: {extract128}")
+    const extract0 = extract_bits(0, 7, 0)
+    println("extract 0 7..0: {extract0}")
+
+    println("--- insert bits ---")
+    const insert0hi = insert_bits(0, 7, 4, 15)
+    println("insert 0 7..4 <- 15: {insert0hi}")
+    const insert0lo = insert_bits(0, 3, 0, 15)
+    println("insert 0 3..0 <- 15: {insert0lo}")
+    const insert255hi = insert_bits(255, 7, 4, 0)
+    println("insert 255 7..4 <- 0: {insert255hi}")
+    const insert255lo = insert_bits(255, 3, 0, 0)
+    println("insert 255 3..0 <- 0: {insert255lo}")
+    const insertone = insert_bits(0, 0, 0, 1)
+    println("insert 0 0..0 <- 1: {insertone}")
+    const insertzero = insert_bits(1, 0, 0, 0)
+    println("insert 1 0..0 <- 0: {insertzero}")
+
+    const status = make_bit_range("status", 7, 4)
+    const reserved = make_bit_range("_reserved0", 3, 1)
+    const explicit_reserved = TestBitRange{
+        name: "kept",
+        high_bit: 0,
+        low_bit: 0,
+        is_reserved: true,
+        bit_enum_name: "",
+    }
+    const normal = make_bit_range("enable", 0, 0)
+    const typed = make_bit_range_with_enum("mode", 3, 0, "ClockMode")
+
+    println("--- bit ranges ---")
+    const status_width = bit_range_width(&status)
+    println("width status: {status_width}")
+    const status_shift = bit_range_shift(&status)
+    println("shift status: {status_shift}")
+    const status_mask = bit_range_mask(&status)
+    println("mask status: {status_mask}")
+    const reserved_underscore = yn(bit_range_is_reserved(&reserved))
+    println("reserved underscore: {reserved_underscore}")
+    const reserved_explicit = yn(bit_range_is_reserved(&explicit_reserved))
+    println("reserved explicit: {reserved_explicit}")
+    const reserved_normal = yn(bit_range_is_reserved(&normal))
+    println("reserved normal: {reserved_normal}")
+    const has_enum_normal = yn(bit_range_has_enum(&normal))
+    println("has enum normal: {has_enum_normal}")
+    const has_enum_typed = yn(bit_range_has_enum(&typed))
+    println("has enum typed: {has_enum_typed}")
+
+    var good_fields = List<TestBitRange>.new()
+    good_fields.push(make_bit_range("low", 3, 0))
+    good_fields.push(make_bit_range("high", 7, 4))
+    const good_bf = TestBitfieldDef{
+        name: "SR",
+        backing_type_width: 8,
+        fields: good_fields,
+    }
+
+    println("--- bitfield valid ---")
+    const good_bf_err = validate_bitfield(&good_bf)
+    const good_bf_ok = yn(str_eq(good_bf_err, ""))
+    println("bitfield valid: {good_bf_ok}")
+    const good_total = bitfield_total_bits(&good_bf)
+    println("bitfield total: {good_total}")
+    const good_count = bitfield_field_count(&good_bf)
+    println("bitfield count: {good_count}")
+    const good_low = bitfield_find_field(&good_bf, "low")
+    println("find low: {good_low}")
+    const good_high = bitfield_find_field(&good_bf, "high")
+    println("find high: {good_high}")
+    const good_missing = bitfield_find_field(&good_bf, "missing")
+    println("find missing: {good_missing}")
+
+    var incomplete_fields = List<TestBitRange>.new()
+    incomplete_fields.push(make_bit_range("low", 3, 0))
+    const incomplete_bf = TestBitfieldDef{
+        name: "SR",
+        backing_type_width: 8,
+        fields: incomplete_fields,
+    }
+    const incomplete_err = validate_bitfield(&incomplete_bf)
+    const incomplete_rejected = yn(str_eq(incomplete_err, "") == 0)
+
+    var overlap_fields = List<TestBitRange>.new()
+    overlap_fields.push(make_bit_range("a", 5, 0))
+    overlap_fields.push(make_bit_range("b", 7, 4))
+    const overlap_bf = TestBitfieldDef{
+        name: "CR",
+        backing_type_width: 8,
+        fields: overlap_fields,
+    }
+    const overlap_err = validate_bitfield(&overlap_bf)
+    const overlap_rejected = yn(str_eq(overlap_err, "") == 0)
+
+    var reversed_fields = List<TestBitRange>.new()
+    reversed_fields.push(TestBitRange{
+        name: "bad",
+        high_bit: 2,
+        low_bit: 5,
+        is_reserved: false,
+        bit_enum_name: "",
+    })
+    const reversed_bf = TestBitfieldDef{
+        name: "X",
+        backing_type_width: 8,
+        fields: reversed_fields,
+    }
+    const reversed_err = validate_bitfield(&reversed_bf)
+    const reversed_rejected = yn(str_eq(reversed_err, "") == 0)
+
+    var negative_fields = List<TestBitRange>.new()
+    negative_fields.push(TestBitRange{
+        name: "neg",
+        high_bit: 3,
+        low_bit: -1,
+        is_reserved: false,
+        bit_enum_name: "",
+    })
+    const negative_bf = TestBitfieldDef{
+        name: "N",
+        backing_type_width: 8,
+        fields: negative_fields,
+    }
+    const negative_err = validate_bitfield(&negative_bf)
+    const negative_rejected = yn(str_eq(negative_err, "") == 0)
+
+    var wide_fields = List<TestBitRange>.new()
+    wide_fields.push(TestBitRange{
+        name: "wide",
+        high_bit: 8,
+        low_bit: 0,
+        is_reserved: false,
+        bit_enum_name: "",
+    })
+    const wide_bf = TestBitfieldDef{
+        name: "W",
+        backing_type_width: 8,
+        fields: wide_fields,
+    }
+    const wide_err = validate_bitfield(&wide_bf)
+    const wide_rejected = yn(str_eq(wide_err, "") == 0)
+
+    println("--- bitfield invalid ---")
+    println("incomplete rejected: {incomplete_rejected}")
+    println("overlap rejected: {overlap_rejected}")
+    println("reversed rejected: {reversed_rejected}")
+    println("negative low rejected: {negative_rejected}")
+    println("exceeds width rejected: {wide_rejected}")
+
+    const rw = make_register("CR", "CR_bits", 0, TestRegisterAccessMode.MmioReadWrite, 4)
+    const ro = make_register("SR", "SR_bits", 4, TestRegisterAccessMode.MmioReadOnly, 4)
+    const wo = make_register("DR", "DR_bits", 8, TestRegisterAccessMode.MmioWriteOnly, 4)
+
+    println("--- access modes ---")
+    const access0 = access_mode_name(TestRegisterAccessMode.MmioReadWrite)
+    println("access 0: {access0}")
+    const access1 = access_mode_name(TestRegisterAccessMode.MmioReadOnly)
+    println("access 1: {access1}")
+    const access2 = access_mode_name(TestRegisterAccessMode.MmioWriteOnly)
+    println("access 2: {access2}")
+    const rw_readable = yn(register_is_readable(&rw))
+    println("rw readable: {rw_readable}")
+    const rw_writable = yn(register_is_writable(&rw))
+    println("rw writable: {rw_writable}")
+    const ro_readable = yn(register_is_readable(&ro))
+    println("ro readable: {ro_readable}")
+    const ro_writable = yn(register_is_writable(&ro))
+    println("ro writable: {ro_writable}")
+    const wo_readable = yn(register_is_readable(&wo))
+    println("wo readable: {wo_readable}")
+    const wo_writable = yn(register_is_writable(&wo))
+    println("wo writable: {wo_writable}")
+
+    var uart_regs = List<TestRegisterDef>.new()
+    uart_regs.push(rw)
+    uart_regs.push(ro)
+    const uart = TestPeripheralDef{
+        name: "UART",
+        base_address: 1073741824,
+        stride: 256,
+        registers: uart_regs,
+    }
+
+    var spi_regs = List<TestRegisterDef>.new()
+    spi_regs.push(rw)
+    spi_regs.push(wo)
+    const spi = TestPeripheralDef{
+        name: "SPI",
+        base_address: 1024,
+        stride: 64,
+        registers: spi_regs,
+    }
+
+    println("--- peripheral addresses ---")
+    const instance0 = peripheral_instance_address(&uart, 0)
+    println("instance 0: {instance0}")
+    const instance1 = peripheral_instance_address(&uart, 1)
+    println("instance 1: {instance1}")
+    const instance2 = peripheral_instance_address(&uart, 2)
+    println("instance 2: {instance2}")
+    const regneg = peripheral_register_address(&spi, -1)
+    println("register -1: {regneg}")
+    const reg0 = peripheral_register_address(&spi, 0)
+    println("register 0: {reg0}")
+    const reg1 = peripheral_register_address(&spi, 1)
+    println("register 1: {reg1}")
+    const reg9 = peripheral_register_address(&spi, 9)
+    println("register 9: {reg9}")
+    const abs00 = peripheral_register_abs_address(&spi, 0, 0)
+    println("abs 0/0: {abs00}")
+    const abs10 = peripheral_register_abs_address(&spi, 1, 0)
+    println("abs 1/0: {abs10}")
+    const abs11 = peripheral_register_abs_address(&spi, 1, 1)
+    println("abs 1/1: {abs11}")
+
+    const uart_err = validate_peripheral(&uart)
+    const uart_ok = yn(str_eq(uart_err, ""))
+
+    var overlap_regs = List<TestRegisterDef>.new()
+    overlap_regs.push(make_register("A", "bits", 0, TestRegisterAccessMode.MmioReadWrite, 4))
+    overlap_regs.push(make_register("B", "bits", 2, TestRegisterAccessMode.MmioReadWrite, 4))
+    const bad_overlap = TestPeripheralDef{
+        name: "BAD",
+        base_address: 0,
+        stride: 16,
+        registers: overlap_regs,
+    }
+    const bad_overlap_err = validate_peripheral(&bad_overlap)
+    const bad_overlap_rejected = yn(str_eq(bad_overlap_err, "") == 0)
+
+    var stride_regs = List<TestRegisterDef>.new()
+    stride_regs.push(make_register("X", "bits", 20, TestRegisterAccessMode.MmioReadWrite, 4))
+    const bad_stride = TestPeripheralDef{
+        name: "OVR",
+        base_address: 0,
+        stride: 16,
+        registers: stride_regs,
+    }
+    const bad_stride_err = validate_peripheral(&bad_stride)
+    const bad_stride_rejected = yn(str_eq(bad_stride_err, "") == 0)
+
+    var empty_regs = List<TestRegisterDef>.new()
+    const bad_negative_stride = TestPeripheralDef{
+        name: "NEG",
+        base_address: 0,
+        stride: -1,
+        registers: empty_regs,
+    }
+    const bad_negative_stride_err = validate_peripheral(&bad_negative_stride)
+    const bad_negative_stride_rejected = yn(str_eq(bad_negative_stride_err, "") == 0)
+
+    var negative_offset_regs = List<TestRegisterDef>.new()
+    negative_offset_regs.push(TestRegisterDef{
+        name: "NEG",
+        bitfield_name: "bits",
+        address: -1,
+        access_mode: TestRegisterAccessMode.MmioReadWrite,
+        is_volatile: true,
+        reg_width: 4,
+    })
+    const bad_negative_offset = TestPeripheralDef{
+        name: "OFF",
+        base_address: 0,
+        stride: 0,
+        registers: negative_offset_regs,
+    }
+    const bad_negative_offset_err = validate_peripheral(&bad_negative_offset)
+    const bad_negative_offset_rejected = yn(str_eq(bad_negative_offset_err, "") == 0)
+
+    println("--- peripheral validation ---")
+    println("peripheral valid: {uart_ok}")
+    println("peripheral overlap rejected: {bad_overlap_rejected}")
+    println("peripheral stride rejected: {bad_stride_rejected}")
+    println("peripheral negative stride rejected: {bad_negative_stride_rejected}")
+    println("peripheral negative offset rejected: {bad_negative_offset_rejected}")
+
+    var op_fields = List<TestMmioFieldAssign>.new()
+    op_fields.push(TestMmioFieldAssign{ field_name: "enable", value: 1 })
+    op_fields.push(TestMmioFieldAssign{ field_name: "mode", value: 3 })
+    const valid_op = TestModifyOp{
+        register_name: "CR",
+        field_assignments: op_fields,
+    }
+
+    var cr_fields = List<TestBitRange>.new()
+    cr_fields.push(make_bit_range("enable", 0, 0))
+    cr_fields.push(make_bit_range("mode", 3, 1))
+    cr_fields.push(make_bit_range("_reserved", 7, 4))
+    const cr_bits = TestBitfieldDef{
+        name: "CR_bits",
+        backing_type_width: 8,
+        fields: cr_fields,
+    }
+
+    const modify_valid_err = validate_modify_op(&valid_op, &cr_bits, TestRegisterAccessMode.MmioReadWrite)
+    const modify_valid = yn(str_eq(modify_valid_err, ""))
+    const modify_count = modify_op_field_count(&valid_op)
+
+    var missing_fields = List<TestMmioFieldAssign>.new()
+    missing_fields.push(TestMmioFieldAssign{ field_name: "bogus", value: 0 })
+    const missing_op = TestModifyOp{
+        register_name: "CR",
+        field_assignments: missing_fields,
+    }
+    const missing_err = validate_modify_op(&missing_op, &cr_bits, TestRegisterAccessMode.MmioReadWrite)
+    const missing_rejected = yn(str_eq(missing_err, "") == 0)
+
+    const readonly_err = validate_modify_op(&valid_op, &cr_bits, TestRegisterAccessMode.MmioReadOnly)
+    const readonly_rejected = yn(str_eq(readonly_err, "") == 0)
+    const writeonly_err = validate_modify_op(&valid_op, &cr_bits, TestRegisterAccessMode.MmioWriteOnly)
+    const writeonly_rejected = yn(str_eq(writeonly_err, "") == 0)
+
+    var dup_fields = List<TestMmioFieldAssign>.new()
+    dup_fields.push(TestMmioFieldAssign{ field_name: "enable", value: 1 })
+    dup_fields.push(TestMmioFieldAssign{ field_name: "enable", value: 0 })
+    const dup_op = TestModifyOp{
+        register_name: "CR",
+        field_assignments: dup_fields,
+    }
+    const dup_err = validate_modify_op(&dup_op, &cr_bits, TestRegisterAccessMode.MmioReadWrite)
+    const dup_rejected = yn(str_eq(dup_err, "") == 0)
+
+    println("--- modify ops ---")
+    println("modify valid: {modify_valid}")
+    println("modify count: {modify_count}")
+    println("modify missing rejected: {missing_rejected}")
+    println("modify readonly rejected: {readonly_rejected}")
+    println("modify writeonly rejected: {writeonly_rejected}")
+    println("modify duplicate rejected: {dup_rejected}")
+
+    println("PASS")
+}
