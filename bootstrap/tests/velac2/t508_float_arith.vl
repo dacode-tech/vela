@@ -1,0 +1,58 @@
+// t508_float_arith.vl -- f64 arithmetic codegen
+// EXPECT: pass
+
+fn println(s: string) void
+
+fn main() i64 {
+    // Basic arithmetic with float literals
+    const a = 10.0
+    const b = 4.0
+
+    // Addition
+    if a + b != 14.0 { return 1 }
+
+    // Subtraction
+    if a - b != 6.0 { return 2 }
+
+    // Multiplication
+    if a * b != 40.0 { return 3 }
+
+    // Division
+    if a / b != 2.5 { return 4 }
+
+    // Comparisons: equality
+    if a == b { return 5 }
+    if a != 10.0 { return 6 }
+
+    // Comparisons: ordering
+    if a < b { return 7 }
+    if b > a { return 8 }
+    if a <= b { return 9 }
+    if a >= 16.0 { return 10 }
+
+    // Less/greater-or-equal with equal values
+    const c = 4.0
+    if c > b { return 11 }
+    if c < b { return 12 }
+
+    // Negation
+    const d = 8.0
+    const neg_d = -d
+    if neg_d + d != 0.0 { return 13 }
+
+    // Compound expression
+    const x = 2.0
+    const y = 3.0
+    const z = 4.0
+    const compound = x + y * z
+    if compound != 14.0 { return 14 }
+
+    // Fractional values (exact in IEEE 754)
+    const half = 0.5
+    const quarter = 0.25
+    if half + quarter != 0.75 { return 15 }
+    if half * half != quarter { return 16 }
+
+    println("pass")
+    return 0
+}

@@ -37,6 +37,12 @@ fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
 fn LLVMBuildNot(b: u64, v: u64, n: string) u64
 fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFMul(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFDiv(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildFNeg(b: u64, v: u64, n: string) u64
+fn LLVMBuildFCmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, count: u64, name: string) u64
 fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
 fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
@@ -290,6 +296,68 @@ pub fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
     return ""
 }
 
+// Check if an expression is known to be a float (f64) type.
+pub fn expr_is_float(ctx: &CodegenCtx, expr: &Expr) bool {
+    match expr {
+        Expr.FloatLit(_) => { return true }
+        Expr.Ident(id) => {
+            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            if __expr_str_eq(t, "f64") { return true }
+            if __expr_str_eq(t, "f32") { return true }
+            return false
+        }
+        Expr.Call(ce) => {
+            const callee_name = detect_callee_name(ctx, &ce)
+            const ret_type = ctx.lookup_fn_ret_type(callee_name)
+            if __expr_str_eq(ret_type, "f64") { return true }
+            if __expr_str_eq(ret_type, "f32") { return true }
+            return false
+        }
+        Expr.Field(fe) => {
+            const ft = infer_field_expr_type(ctx, expr)
+            if __expr_str_eq(ft, "f64") { return true }
+            if __expr_str_eq(ft, "f32") { return true }
+            return false
+        }
+        Expr.Unary(ue) => {
+            const inner = UnaryExpr.__field_get_x(ue)
+            return expr_is_float(ctx, &inner)
+        }
+        Expr.Binary(be) => {
+            const left = BinaryExpr.__field_get_left(be)
+            if expr_is_float(ctx, &left) { return true }
+            const right = BinaryExpr.__field_get_right(be)
+            if expr_is_float(ctx, &right) { return true }
+            return false
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+// Bitcast two i64 operands to f64, apply float op, bitcast result to i64.
+// op: 0=add, 1=sub, 2=mul, 3=div
+fn float_binop(ctx: &CodegenCtx, lhs: u64, rhs: u64, op: u64) u64 {
+    const b = ctx.builder
+    const fl = LLVMBuildBitCast(b, lhs, ctx.ty_f64, "fl")
+    const fr = LLVMBuildBitCast(b, rhs, ctx.ty_f64, "fr")
+    var result: u64 = 0
+    if op == 0 { result = LLVMBuildFAdd(b, fl, fr, "fadd") }
+    if op == 1 { result = LLVMBuildFSub(b, fl, fr, "fsub") }
+    if op == 2 { result = LLVMBuildFMul(b, fl, fr, "fmul") }
+    if op == 3 { result = LLVMBuildFDiv(b, fl, fr, "fdiv") }
+    return LLVMBuildBitCast(b, result, ctx.ty_i64, "f.i64")
+}
+
+// Bitcast two i64 operands to f64, compare with given predicate, return i64.
+fn float_cmp(ctx: &CodegenCtx, lhs: u64, rhs: u64, pred: u64) u64 {
+    const b = ctx.builder
+    const fl = LLVMBuildBitCast(b, lhs, ctx.ty_f64, "fl")
+    const fr = LLVMBuildBitCast(b, rhs, ctx.ty_f64, "fr")
+    const cmp = LLVMBuildFCmp(b, pred, fl, fr, "fcmp")
+    return LLVMBuildZExt(b, cmp, ctx.ty_i64, "fcmp.i64")
+}
+
 fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
     const b = ctx.builder
 
@@ -347,11 +415,29 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
             if expr_is_string(ctx, &e.left) or expr_is_string(ctx, &e.right) {
                 return interp_concat(ctx, lhs, rhs)
             }
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_binop(ctx, lhs, rhs, 0)
+            }
             return LLVMBuildAdd(b, lhs, rhs, "add")
         }
-        TokenKind.Minus => { return LLVMBuildSub(b, lhs, rhs, "sub") }
-        TokenKind.Star => { return LLVMBuildMul(b, lhs, rhs, "mul") }
-        TokenKind.Slash => { return LLVMBuildSDiv(b, lhs, rhs, "div") }
+        TokenKind.Minus => {
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_binop(ctx, lhs, rhs, 1)
+            }
+            return LLVMBuildSub(b, lhs, rhs, "sub")
+        }
+        TokenKind.Star => {
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_binop(ctx, lhs, rhs, 2)
+            }
+            return LLVMBuildMul(b, lhs, rhs, "mul")
+        }
+        TokenKind.Slash => {
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_binop(ctx, lhs, rhs, 3)
+            }
+            return LLVMBuildSDiv(b, lhs, rhs, "div")
+        }
         TokenKind.Percent => { return LLVMBuildSRem(b, lhs, rhs, "rem") }
         TokenKind.Amp => { return LLVMBuildAnd(b, lhs, rhs, "and") }
         TokenKind.Pipe => { return LLVMBuildOr(b, lhs, rhs, "or") }
@@ -389,6 +475,9 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
                 }
                 const seq_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
                 return vela_build_call(b, seq_ty, seq_fn, seq_args, "streq")
+            }
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_cmp(ctx, lhs, rhs, 1)
             }
             const cmp = LLVMBuildICmp(b, 32, lhs, rhs, "eq")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "eq.i64")
@@ -437,22 +526,37 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
                 const neq = LLVMBuildICmp(b, 32, eq_result, zero, "strne.cmp")
                 return LLVMBuildZExt(b, neq, ctx.ty_i64, "strne")
             }
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_cmp(ctx, lhs, rhs, 6)
+            }
             const cmp = LLVMBuildICmp(b, 33, lhs, rhs, "ne")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "ne.i64")
         }
         TokenKind.Lt => {
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_cmp(ctx, lhs, rhs, 4)
+            }
             const cmp = LLVMBuildICmp(b, 40, lhs, rhs, "lt")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "lt.i64")
         }
         TokenKind.LtEq => {
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_cmp(ctx, lhs, rhs, 5)
+            }
             const cmp = LLVMBuildICmp(b, 41, lhs, rhs, "le")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "le.i64")
         }
         TokenKind.Gt => {
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_cmp(ctx, lhs, rhs, 2)
+            }
             const cmp = LLVMBuildICmp(b, 38, lhs, rhs, "gt")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "gt.i64")
         }
         TokenKind.GtEq => {
+            if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
+                return float_cmp(ctx, lhs, rhs, 3)
+            }
             const cmp = LLVMBuildICmp(b, 39, lhs, rhs, "ge")
             return LLVMBuildZExt(b, cmp, ctx.ty_i64, "ge.i64")
         }
@@ -474,7 +578,14 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
 
     match e.op {
         TokenKind.Tilde => { return LLVMBuildNot(b, operand, "bitnot") }
-        TokenKind.Minus => { return LLVMBuildNeg(b, operand, "neg") }
+        TokenKind.Minus => {
+            if expr_is_float(ctx, &e.x) {
+                const fv = LLVMBuildBitCast(b, operand, ctx.ty_f64, "fv")
+                const neg = LLVMBuildFNeg(b, fv, "fneg")
+                return LLVMBuildBitCast(b, neg, ctx.ty_i64, "fneg.i64")
+            }
+            return LLVMBuildNeg(b, operand, "neg")
+        }
         TokenKind.KwNot => {
             // Logical NOT: compare == 0, then zext back to i64
             const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
