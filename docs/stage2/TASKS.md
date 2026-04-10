@@ -988,16 +988,21 @@ Trust tiers, C bindings, sandboxing, process isolation.
 (DEC-025, DEC-036–040, DEC-072)
 
 ### Tasks
-- [ ] `s225-trust` — Trust tier enforcement (4 levels) `[opus]`
-- [ ] `s225-ffi-c` — C FFI binding generator `[gpt-5.4]`
-- [ ] `s225-hardening` — Binary hardening defaults (CFI, PIE) `[opus]`
-- [ ] `s225-sandbox` — Seccomp-BPF sandboxing (Linux) `[opus]`
-- [ ] `s225-process-iso` — Process-isolated FFI `[opus]`
-- [ ] `s225-test-ffi` — Tests: trust enforcement, FFI calls, sandbox `[gpt-5.4]`
+- [x] `s225-fix-t439` — Fix trust.vl exit_unsafe + undeclared variable (t439_trust_enforce) `[orchestrator]`
+- [x] `s225-fix-t441` — Fix seccomp.vl false ABI assumptions in test expectations `[orchestrator]`
+- [x] `s225-test-trust` — t511_trust.vl: comprehensive trust tier test (354 LOC, 88 EXPECT) `[gpt-5.4]`
+- [x] `s225-test-seccomp` — t512_seccomp.vl: comprehensive seccomp test (399 LOC, 95 EXPECT) `[gpt-5.4]`
+- [x] `s225-test-process-ffi` — t513_process_ffi.vl: worker pool, crash, dispatch (318 LOC, 79 EXPECT) `[gpt-5.4]`
+- [x] `s225-test-ipc-types` — t514_ipc_types.vl: shared memory, channels, platforms (382 LOC, 106 EXPECT) `[gpt-5.4]`
+- [x] `s225-test-ipc-transport` — t515_ipc_transport.vl: pipes, sockets, queues, signals (404 LOC, 120 EXPECT) `[gpt-5.4]`
+
+Deferred to stage2.1:
+- [ ] `s225-ffi-c` — C FFI binding generator (DEC-036)
+- [ ] `s225-hardening` — Binary hardening defaults (DEC-040)
 
 #### Gate
-- [ ] `s225-verify` — FFI tests pass, trust violations caught
-- [ ] `s225-tag` — Tagged `stage2-s225`
+- [x] `s225-verify` — 53/54 stage2 pass macOS + Docker 6GB (t201_version pre-existing)
+- [x] `s225-tag` — Tagged `stage2-s225` at ff542d4
 
 ---
 
