@@ -133,13 +133,13 @@ Analysis passes (borrow, escape, lifetime, DCE, dead-block) all activated.
 - [x] S2.20 vela lint — source linter
 - [x] S2.23 std.net — TCP/UDP networking
 
-### s221 JSON Library (in progress)
+### s221 JSON Library (partially complete — remainder deferred to stage2.1)
 - [x] s221-json-types — JsonValue enum, JsonObject, JsonArray (bcb8dd2)
 - [x] s221-json-parse — naive RFC 8259 parser (b941360)
-- [ ] s221-json-emit — compact + pretty stringifier
-- [ ] s221-json-serde — JsonSerializable trait + typed parse
-- [ ] s221-json-simd — simdjson port (NEON/AVX2) behind @feature
-- [ ] s221-verify — roundtrip + cross-backend verification
+- [ ] ~~s221-json-emit~~ — deferred: velac2_seed limitations make this throwaway code
+- [ ] ~~s221-json-serde~~ — deferred: needs generics + trait dispatch (velac2_self)
+- [ ] ~~s221-json-simd~~ — deferred: needs LLVM intrinsics (velac2_self)
+- [ ] ~~s221-verify~~ — deferred: needs emit for roundtrip tests
 
 ### Not yet implemented
 - [ ] S2.22 SHA-256, HMAC, CSPRNG — tests exist (s222), stubs only
@@ -288,10 +288,10 @@ Phase C: Compiler Polish ✅ COMPLETE
   C.3 ✅ Module constants (P-LIVE-011, P-LIVE-020) — t404, t405
   C.4 ✅ Brace escape (P-LIVE-036) — t403
 
-Phase D: Enhancements — IN PROGRESS
-  D.1 🔄 JSON library (types+parse done; emit/serde/simd/verify pending)
+Phase D: Enhancements — COMPLETE (except stage2.1 deferred items)
+  D.1 🟡 JSON library (types+parse done; emit/serde/simd deferred to stage2.1)
   D.2 🟡 Crypto (SHA-256, HMAC) — stubs + tests exist (s222)
-  D.3 ⬜ HTTP client + registry protocol
+  D.3 ⬜ HTTP client + registry protocol — deferred to stage2.1
   D.4 ✅ Async/concurrency — done (s224, 10 tests)
   D.5 ✅ FFI/security/sandbox — done (s225, 5 tests)
   D.6 ✅ Bare-metal + WASM runtimes — done (s226, 8 tests)
@@ -407,3 +407,46 @@ All blocked items share one root cause: **velac1's limitations**. They all
 resolve naturally when velac2 achieves full self-hosting (compiles itself
 without velac1 in the loop). This is the "stage2.1" milestone — where
 velac2_seed is replaced by a velac2-compiled velac2.
+
+---
+
+## Stage 2.1 — The Next Milestone
+
+### What it is
+Replace `velac2_seed` (produced by velac1) with `velac2_self` (produced by
+velac2) as the seed compiler in the build chain. This breaks the dependency
+on velac1 entirely.
+
+### Current chain
+```
+velac1 → velac2_seed → velac2 → velac2_self (proof only, not used)
+```
+
+### Target chain (stage2.1)
+```
+velac2_self_frozen (checked in) → velac2 (production)
+```
+
+### What it unblocks
+| Item | Why blocked now | How stage2.1 fixes it |
+|------|----------------|----------------------|
+| s221-json-emit | Throwaway code under velac2_seed limits | velac2 compiles itself: full string handling, closures |
+| s221-json-serde | Needs generics + trait dispatch | velac2 supports its own generic system |
+| s221-json-simd | Needs LLVM intrinsics | velac2 can emit arbitrary intrinsics |
+| p3 (split codegen) | velac1 field accessor limitation | No velac1 in chain |
+| p4 (.ll audit) | Binary layout sensitivity | No velac1 ABI dependency |
+| p0c/p0e (stage1 .ll→.vl) | Stage1 improvements pointless | Stage1 no longer in chain |
+| All tech debt | velac1 limitations propagate | Clean break from velac1 |
+
+### Prerequisites
+1. velac2_self must produce byte-identical output to velac2 (fixed-point proven at stage2-t8)
+2. velac2_self binary must be checked into repo as frozen seed (like Go's bootstrap)
+3. Build rules must switch from `velac1 → seed` to `frozen_seed → velac2`
+4. Full test suite must pass with new chain on macOS + Docker
+
+### Risk
+The fixed-point was proven at tag stage2-t8 but broke after s217 source changes
+(P-LIVE-039 ABI layout sensitivity). Stage2.1 activation requires either:
+- Re-proving the fixed point with current sources, or
+- Accepting that velac2 and velac2_self produce functionally equivalent (not
+  byte-identical) output, verified by test suite equivalence

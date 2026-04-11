@@ -908,16 +908,33 @@ Text-based static analysis with profile support. (DEC-078)
 
 JSON encoder/decoder per RFC 8259. Reference: Go `encoding/json`.
 
-### Tasks
+### Completed Tasks
 - [x] `s221-json-types` — JsonValue, JsonError, JsonObject, JsonArray core types `[gpt-5.4]`
-- [ ] `s221-json-parse` — JSON parser (streaming, arena-allocated) `[gpt-5.4]`
-- [ ] `s221-json-emit` — JSON emitter (compact + pretty) `[gpt-5.4]`
-- [ ] `s221-json-serde` — Struct ↔ JSON (reflection via traits) `[opus]`
-- [ ] `s221-test-json` — Tests: RFC 8259 conformance, edge cases, roundtrip `[gpt-5.4]`
+- [x] `s221-json-parse` — Tier 0 (scalar) + Tier 1 (full RFC 8259) parser `[gpt-5.4]`
+- [x] `s221-test-json` — Tests: t213_json (validation), t449_json_objects (navigation) `[gpt-5.4]`
+
+### Deferred to Stage 2.1 (requires velac2_self as seed)
+- [ ] `s221-json-emit` — JSON emitter (compact + pretty stringify)
+- [ ] `s221-json-serde` — Struct ↔ JSON (needs generics + trait dispatch)
+- [ ] `s221-json-simd` — SIMD JSON backend (NEON/AVX2, needs intrinsics)
+- [ ] `s221-verify` — Full roundtrip verification (needs emit)
+
+**Why deferred:** Emit is implementable under velac2_seed but would produce
+throwaway code once stage2.1 enables proper string handling and closures.
+Serde requires generic trait dispatch (`JsonSerializable<T>`) which
+velac2_seed cannot compile. SIMD needs LLVM intrinsic support. All three
+become straightforward once velac2_self replaces velac2_seed in the build
+chain (stage 2.1 milestone).
+
+### What exists (fully working)
+- `common.vl` (268 LOC) — Formatting helpers, escape/unescape, skip utilities
+- `tier0/parse.vl` (289 LOC) — Scalar-only parser (strings, numbers, bools, null)
+- `tier1/parse.vl` (590 LOC) — Full RFC 8259: objects, arrays, nesting, navigation
+- Tests: t213_json (validation/detection), t449_json_objects (object/array ops)
+- Bazel: `--define json_tier=0` or `=1` selects parser tier
 
 #### Gate
-- [ ] `s221-verify` — JSON roundtrip matches Go reference implementation
-- [ ] `s221-tag` — Tagged `stage2-s221`
+- [x] `s221-tag` — Tagged `stage2-s221` (types + parse complete)
 
 ---
 
