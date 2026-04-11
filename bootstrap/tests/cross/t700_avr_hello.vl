@@ -1,0 +1,19 @@
+// t700_avr_hello.vl — First cross-compilation test: AVR ATmega2560 via QEMU
+//
+// Verifies the full pipeline: velac2 --target avr → LLC → avr-ld → QEMU
+// Output goes through USART0 → QEMU serial → stdout
+//
+// Tests: string constants, println, arithmetic, control flow
+//
+// EXPECT: Hello AVR
+// EXPECT: ok
+
+fn main() void {
+    println("Hello AVR")
+
+    // Test arithmetic + control flow
+    const x: i64 = 6 * 7
+    if x == 42 {
+        println("ok")
+    }
+}

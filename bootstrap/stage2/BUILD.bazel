@@ -543,3 +543,21 @@ genrule(
     executable = True,
     visibility = ["//visibility:public"],
 )
+
+# ============================================================
+# Cross-compilation runtime files (M7)
+# ============================================================
+
+# AVR bare-metal runtime (crt0 with UART output + .data init)
+filegroup(
+    name = "avr_crt0",
+    srcs = ["runtime/platform/avr_crt0.ll"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)
+
+# AVR linker script (ATmega2560 memory layout)
+filegroup(
+    name = "avr_atmega2560_ld",
+    srcs = ["linker/avr_atmega2560.ld"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)

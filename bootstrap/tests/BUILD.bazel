@@ -2235,3 +2235,28 @@ vela_test(
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
 )
+
+# ============================================================
+# Cross-compilation QEMU tests (M7)
+# ============================================================
+
+load("//bazel/rules_vela:qemu.bzl", "vela_qemu_test")
+
+vela_qemu_test(
+    name = "t700_avr_hello",
+    size = "small",
+    src = "cross/t700_avr_hello.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "avr",
+    runtime = ["//bootstrap/stage2:avr_crt0"],
+    linker_script = "//bootstrap/stage2:avr_atmega2560_ld",
+    tags = ["cross", "avr", "qemu"],
+)
+
+test_suite(
+    name = "cross_qemu_all",
+    tags = ["cross"],
+    tests = [
+        ":t700_avr_hello",
+    ],
+)
