@@ -142,10 +142,10 @@ Analysis passes (borrow, escape, lifetime, DCE, dead-block) all activated.
 - [ ] s221-verify — roundtrip + cross-backend verification
 
 ### Not yet implemented
-- [ ] S2.22 SHA-256, HMAC, CSPRNG
-- [ ] S2.24 Async/concurrency (coroutines, channels, executor)
-- [ ] S2.25 FFI/security (trust tiers, C bindings, sandbox)
-- [ ] S2.26 Bare-metal + WASM runtimes
+- [ ] S2.22 SHA-256, HMAC, CSPRNG — tests exist (s222), stubs only
+- [x] S2.24 Async/concurrency — ✅ Done (s224, 10 tests t501-t510)
+- [x] S2.25 FFI/security — ✅ Done (s225, 5 tests t511-t515)
+- [x] S2.26 Bare-metal + WASM runtimes — ✅ Done (s226, 8 tests t516-t523)
 
 ### Dependency Management
 - [ ] s219-mvs — Minimum Version Selection
@@ -290,11 +290,11 @@ Phase C: Compiler Polish ✅ COMPLETE
 
 Phase D: Enhancements — IN PROGRESS
   D.1 🔄 JSON library (types+parse done; emit/serde/simd/verify pending)
-  D.2 ⬜ Crypto (SHA-256, HMAC)
+  D.2 🟡 Crypto (SHA-256, HMAC) — stubs + tests exist (s222)
   D.3 ⬜ HTTP client + registry protocol
-  D.4 ⬜ Async/concurrency
-  D.5 ⬜ FFI/security/sandbox
-  D.6 ⬜ Bare-metal + WASM runtimes
+  D.4 ✅ Async/concurrency — done (s224, 10 tests)
+  D.5 ✅ FFI/security/sandbox — done (s225, 5 tests)
+  D.6 ✅ Bare-metal + WASM runtimes — done (s226, 8 tests)
 
 M1: Core Language ✅ COMPLETE (tagged stage2-m1)
   Error model, effect annotations, exhaustive match, unused result,
@@ -357,15 +357,53 @@ workaround pattern in ~15 files can be gradually replaced with direct `"\n"` /
 
 ---
 
-## Metrics (2026-04-10)
+## Metrics (2026-04-11)
 
 | Metric | Value |
 |--------|-------|
 | Source files (.vl) | 178 |
 | Runtime files (.ll) | 12 |
 | Total LOC | ~74,500 |
-| velac2 tests passing | 193/194 (1 pre-existing t386 timeout) |
+| velac2 tests passing | 61/62 (1 pre-existing t201_version) |
 | Known pitfalls | 39 original — 30 resolved, 3 open (LOW), 5 unconfirmed, 3 design |
 | Linux portability | ✅ All P-LINUX issues resolved |
 | MIR passes active | 5 (borrow, lifetime, escape, DCE, dead-block) |
 | Phase status | A ✅ B ✅ C ✅ D 🔄 M1 ✅ |
+| Sprints complete | s210–s227 (all tagged) |
+
+---
+
+## Blocked Tech Debt — Root Cause Analysis
+
+Three tech debt items are permanently blocked by velac1 (stage1 compiler)
+limitations. Per project rules, stage1 source is never modified.
+
+### p0d: Platform .ll → C conversion — CANCELLED
+User vetoed C code approach. Options: (a) keep as .ll, (b) rewrite in Vela
+with FFI when velac2 self-hosts. Not actionable now.
+
+### p3: Split codegen.vl (893 LOC) — DEFERRED to velac2 self-host
+velac1 only generates struct field accessors in the struct-defining file.
+Splitting codegen.vl across files would require workarounds for every field
+access. 893 LOC is barely over the 700 LOC soft limit — not worth the effort.
+When velac2 self-hosts, this constraint vanishes and the split becomes trivial.
+
+### p4: Audit/rewrite runtime .ll files — BLOCKED by binary layout sensitivity
+Converting .ll files to .vl works on macOS but removing any .ll from the
+link changes the Docker (Linux ARM64) binary layout, causing velac2 to
+segfault during codegen. This is the P-LIVE-040 class of issues: the
+self-hosted binary is sensitive to link-time object ordering.
+**Requires**: Either velac2 self-host (eliminates velac1 ABI dependency)
+or fixing the layout sensitivity in the linker configuration.
+
+### p0c/p0e: Stage1 .ll → .vl conversion — STALLED
+These were attempts to improve stage1's runtime by converting hand-written
+.ll to compiled .vl. Progress: 4/18 files converted. Stalled because the
+remaining files need velac0 features (monomorphization, pointer arithmetic)
+that are complex to add and won't be needed once velac2 self-hosts.
+
+### Summary
+All blocked items share one root cause: **velac1's limitations**. They all
+resolve naturally when velac2 achieves full self-hosting (compiles itself
+without velac1 in the loop). This is the "stage2.1" milestone — where
+velac2_seed is replaced by a velac2-compiled velac2.
