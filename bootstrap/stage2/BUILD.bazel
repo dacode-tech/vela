@@ -1,8 +1,14 @@
-# Stage2 velac2 compiler — two-pass bootstrap
+# Stage2 velac2 compiler — two-pass bootstrap with frozen seed
 #
-# Architecture:
-#   velac1 compiles (src/ + bridge/ overrides) → velac2_seed
-#   velac2_seed compiles src/ → velac2 (production)
+# Default build path (still uses velac1 for now):
+#   velac1 compiles (src/ + bridge/) → velac2_seed → compiles src/ → velac2
+#
+# Frozen seed (ready, blocked on secondary path fixes):
+#   seed/*.ll (frozen) → velac2_frozen (can compile .vl → .ll correctly)
+#   Phase 3 swap blocked: ptr-ABI binary has --emit hir / enum tag bugs
+#
+# Full bootstrap chain (unchanged):
+#   velac0 → velac1 → velac1_self → velac2_seed → velac2 → velac2_self
 #
 # The bridge/ directory contains ONLY the files where src/ uses features
 # that velac1 cannot compile (idiomatic string ==, closures, debug info,
@@ -141,8 +147,39 @@ vela_ll_binary(
 )
 
 # ============================================================
+# Frozen seed: pre-compiled LLVM IR from a verified self-hosted build.
+# The .ll files in seed/ were produced by velac2_self (selfcompile_ll)
+# and verified as byte-identical to velac2 output (177/177 fixed point).
+# velac2_frozen can compile any .vl → .ll correctly (same output as
+# velac2), but the resulting binary has secondary path bugs (--emit hir,
+# enum tag printing) due to ptr-ABI vs i64-ABI layout sensitivity.
+# To refresh: see docs/stage2/STAGE21_PLAN.md §7.
+# ============================================================
+
+filegroup(
+    name = "frozen_seed_ll",
+    srcs = glob(["seed/*.ll"], allow_empty = False),
+)
+
+vela_inject_declarations(
+    name = "frozen_injected",
+    srcs = [":frozen_seed_ll"],
+    runtime = [":runtime_ll"],
+)
+
+vela_ll_binary(
+    name = "velac2_frozen",
+    srcs = [":frozen_injected"],
+    linker_flags = ["-lc"],
+    llvm_libs = ["core", "target", "analysis"],
+    visibility = ["//visibility:public"],
+)
+
+# ============================================================
 # Production compiler: velac2_seed compiles src/ → velac2
 # src/ uses idiomatic Vela (not, ==, [i]) — requires velac2+ compiler
+# NOTE: Still uses velac2_seed (via velac1) because the velac2_frozen-
+# compiled binary has secondary path bugs. See STAGE21_PLAN.md Phase 3.
 # ============================================================
 
 vela_library(
