@@ -3,7 +3,7 @@
 # vela_repro_test: compiles a .vl file twice with the same compiler and
 # verifies the outputs are byte-identical. Validates deterministic codegen.
 
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT")
 
 def _vela_repro_test_impl(ctx):
     src = ctx.file.src
@@ -21,7 +21,7 @@ def _vela_repro_test_impl(ctx):
             out = out.path,
         )
         ctx.actions.run_shell(
-            command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd,
+            command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd,
             inputs = [src, compiler],
             outputs = [out],
             mnemonic = "VelaReproCompile" + label.upper(),
@@ -140,7 +140,7 @@ def _vela_fixedpoint_test_impl(ctx):
             out = out.path,
         )
         ctx.actions.run_shell(
-            command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd,
+            command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd,
             inputs = [src, compiler],
             outputs = [out],
             mnemonic = "VelaFixedpoint" + label.upper(),

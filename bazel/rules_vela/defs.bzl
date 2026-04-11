@@ -15,7 +15,7 @@
 # - Seed IR: handled by Bazel action cache (no custom rule needed)
 
 load("//bazel/toolchains/llvm:defs.bzl", "LlvmToolchainInfo", "get_llvm_toolchain")
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LINK_MEMLIMIT", "LINK_TIMEOUT", "LLC_TIMEOUT")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LINK_MEMLIMIT", "LINK_TIMEOUT", "LLC_TIMEOUT")
 
 # ============================================================
 # Provider: outputs from a Vela compilation
@@ -50,12 +50,13 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
         cmd = "{compiler}{ft} {src} > {out}".format(
             compiler = compiler_path, ft = ft_flag, src = src_path, out = out_path,
         )
-        return COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd
+        return COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + cmd + " 2>/dev/null || $_VELA_TMOUT " + cmd
 
     # Retry loop with optional fallback compiler
     # Resolve timeout command once at the top (resolver only, no trailing $cmd)
     parts = [
         COMPILE_MEMLIMIT[:-1],          # memory limit (trim trailing space)
+        COMPILE_STACKLIMIT[:-1],        # stack limit (trim trailing space)
         COMPILE_TIMEOUT_RESOLVE[:-1],   # resolve _VELA_TMOUT (trim trailing space)
         "RETRIES=0; MAX={max}; OK=0;".format(max = max_retries),
         "while [ $RETRIES -lt $MAX ]; do",
@@ -663,7 +664,7 @@ def _vela_project_impl(ctx):
     if extra:
         extra_flag = " " + extra
 
-    cmd = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE
+    cmd = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE
     cmd += "$_VELA_TMOUT {compiler} --emit-dir {emit_dir}{extra} {srcs}".format(
         compiler = compiler.path,
         emit_dir = emit_dir,

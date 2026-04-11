@@ -13,6 +13,8 @@
 # NOTE: avr-binutils and qemu-system-avr must be installed on host.
 # This is bare-metal — no libc, no OS, no heap. Pure Vela.
 
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE")
+
 def _vela_avr_test_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
@@ -23,7 +25,7 @@ def _vela_avr_test_impl(ctx):
     # Step 1: .vl → .ll (velac1 compiles to host-style IR)
     ll_out = ctx.actions.declare_file(basename + ".ll")
     ctx.actions.run_shell(
-        command = "{compiler} {src} > {out} 2>/dev/null || {compiler} {src} > {out}".format(
+        command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT {compiler} {src} > {out} 2>/dev/null || $_VELA_TMOUT {compiler} {src} > {out}".format(
             compiler = compiler.path,
             src = src.path,
             out = ll_out.path,

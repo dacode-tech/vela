@@ -6,7 +6,7 @@
 # inputs. This is a known hermeticity limitation when using system LLVM.
 # A fully hermetic LLVM toolchain (with File targets) is deferred to D6.
 
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
 
 def _vela_test_impl(ctx):
     src = ctx.file.src
@@ -29,7 +29,7 @@ def _vela_test_impl(ctx):
     for d in ctx.attr.data:
         data_files += d.files.to_list()
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + compile_cmd,
+        command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + compile_cmd,
         inputs = [src, compiler] + data_files,
         outputs = [ll_out],
         mnemonic = "VelaTestCompile",

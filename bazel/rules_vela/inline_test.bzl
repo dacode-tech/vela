@@ -4,7 +4,7 @@
 # test harness code for all `test "..." { }` blocks. Links with the
 # test_assert runtime and runs the resulting binary.
 
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
 
 def _vela_inline_test_impl(ctx):
     src = ctx.file.src
@@ -23,7 +23,7 @@ def _vela_inline_test_impl(ctx):
     fallback_cmd = " ".join(["'" + a.replace("'", "'\\''") + "'" for a in fallback_args])
     quoted_out = "'" + ll_out.path.replace("'", "'\\''") + "'"
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + fallback_cmd + " > " + quoted_out,
+        command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + fallback_cmd + " > " + quoted_out,
         inputs = [src, compiler],
         outputs = [ll_out],
         mnemonic = "VelaInlineTestCompile",

@@ -12,7 +12,7 @@
 # 3. Compiler attribute is a proper dependency (Bazel tracks it)
 # 4. The full compile → llc → link chain works end-to-end
 
-load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT")
+load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT")
 
 def _vela_toolchain_test_impl(ctx):
     src = ctx.file.src
@@ -27,7 +27,7 @@ def _vela_toolchain_test_impl(ctx):
         out = ll_out.path,
     )
     ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + compile_cmd,
+        command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd + " 2>/dev/null || $_VELA_TMOUT " + compile_cmd,
         inputs = [src, compiler],
         outputs = [ll_out],
         mnemonic = "ToolchainTestCompile",

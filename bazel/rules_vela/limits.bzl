@@ -26,6 +26,11 @@ _COMPILE_LIMIT_KB = 64 * 1024 * 1024  # 64 GB for compiler actions (LLVM needs l
 _TEST_LIMIT_KB = 4 * 1024 * 1024      # 4 GB for test binaries
 _LINK_LIMIT_KB = 12 * 1024 * 1024     # 12 GB for linker (LLVM libs are large)
 
+# Stack size in KB (ulimit -s uses KB)
+# MIR build_preds() overflows the default 8MB stack on files with 700+ CFG blocks
+# (e.g., token.vl has 724 blocks from chained if-else). 32MB is sufficient.
+_COMPILE_STACK_KB = 32 * 1024  # 32 MB
+
 # Default timeouts in seconds
 _COMPILE_TIMEOUT_SECS = 120    # 2 min per file (velac2 compiles ~170 files in 15s total)
 _LLC_TIMEOUT_SECS = 60         # 1 min for LLVM IR → object
@@ -47,6 +52,25 @@ def memlimit_prefix(limit_kb):
         A string to prepend to shell commands.
     """
     return "[ \"${{VELA_ULIMIT_VMEM:-}}\" = 0 ] || {{ ulimit -v {limit} 2>/dev/null || true; }}; ".format(limit = limit_kb)
+
+def stacklimit_prefix(limit_kb):
+    """Returns a shell prefix that raises the stack size soft limit.
+
+    Uses ulimit -s (RLIMIT_STACK). The Vela MIR pass build_preds() uses
+    O(n^2) iteration over CFG blocks; files with 700+ blocks overflow the
+    default 8MB stack. This raises it to a safe level.
+
+    Applied unconditionally (not gated by VELA_ULIMIT_VMEM) because raising
+    the stack soft limit is always safe and costs nothing. If the hard limit
+    is lower, the command fails silently.
+
+    Args:
+        limit_kb: Stack size in kilobytes.
+
+    Returns:
+        A string to prepend to shell commands.
+    """
+    return "ulimit -s {limit} 2>/dev/null || true; ".format(limit = limit_kb)
 
 def timeout_prefix(seconds):
     """Returns a shell prefix that resolves and invokes a timeout command.
@@ -97,6 +121,7 @@ def timeout_resolve(seconds):
 
 # Pre-built prefixes for common use cases
 COMPILE_MEMLIMIT = memlimit_prefix(_COMPILE_LIMIT_KB)
+COMPILE_STACKLIMIT = stacklimit_prefix(_COMPILE_STACK_KB)
 TEST_MEMLIMIT = memlimit_prefix(_TEST_LIMIT_KB)
 LINK_MEMLIMIT = memlimit_prefix(_LINK_LIMIT_KB)
 
