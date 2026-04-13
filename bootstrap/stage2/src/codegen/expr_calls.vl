@@ -99,6 +99,9 @@ fn digit_str(n: u64) string
 fn vela_build_inline_asm_void(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64) u64
 fn vela_build_inline_asm_i64(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64, n_outputs: u64, args_list: u64) u64
 
+// DEC-043: volatile MMIO support (LLVM C API — no .ll shims needed)
+fn LLVMSetVolatile(inst: u64, is_volatile: u64) void
+
 // Closure naming counter
 
 
@@ -113,6 +116,13 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             const fn_name = IdentExpr.__field_get_name(id)
             if __expr_str_eq(fn_name, "__vela_asm") {
                 return codegen_inline_asm(ctx, e)
+            }
+            // DEC-043: volatile MMIO intrinsics (no .ll shims — pure LLVM C API)
+            if __expr_str_eq(fn_name, "volatile_store") {
+                return codegen_volatile_store(ctx, e)
+            }
+            if __expr_str_eq(fn_name, "volatile_load") {
+                return codegen_volatile_load(ctx, e)
             }
         }
         _ => {}
@@ -810,5 +820,42 @@ fn codegen_asm_get_string_arg(e: &Expr) string {
         }
         _ => { return "" }
     }
+}
+
+// ============================================================
+// DEC-043: Volatile MMIO intrinsics
+// ============================================================
+
+// volatile_store(addr: i64, val: i64) → void
+// Emits: %ptr = inttoptr i64 %addr to ptr; store volatile i64 %val, ptr %ptr
+fn codegen_volatile_store(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    const args = e.args
+    const arg_count = List.len(args)
+    if arg_count != 2 {
+        ctx.error("volatile_store requires 2 arguments (addr, val)")
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+    const addr_val = codegen_expr(ctx, &args[0])
+    const data_val = codegen_expr(ctx, &args[1])
+    const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "vstore.ptr")
+    const store_inst = LLVMBuildStore(ctx.builder, data_val, ptr)
+    LLVMSetVolatile(store_inst, 1)
+    return LLVMConstInt(ctx.ty_i64, 0, 0)
+}
+
+// volatile_load(addr: i64) → i64
+// Emits: %ptr = inttoptr i64 %addr to ptr; %v = load volatile i64, ptr %ptr
+fn codegen_volatile_load(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    const args = e.args
+    const arg_count = List.len(args)
+    if arg_count != 1 {
+        ctx.error("volatile_load requires 1 argument (addr)")
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+    const addr_val = codegen_expr(ctx, &args[0])
+    const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "vload.ptr")
+    const load_inst = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "vload")
+    LLVMSetVolatile(load_inst, 1)
+    return load_inst
 }
 
