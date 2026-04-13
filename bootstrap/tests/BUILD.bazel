@@ -2287,10 +2287,22 @@ vela_qemu_test(
     tags = ["cross", "avr", "qemu"],
 )
 
+vela_qemu_test(
+    name = "t701_avr_asm",
+    size = "small",
+    src = "cross/t701_avr_asm.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "avr",
+    runtime = ["//bootstrap/stage2:avr_crt0"],
+    linker_script = "//bootstrap/stage2:avr_atmega2560_ld",
+    tags = ["cross", "avr", "qemu"],
+)
+
 test_suite(
     name = "cross_qemu_all",
     tags = ["cross"],
     tests = [
         ":t700_avr_hello",
+        ":t701_avr_asm",
     ],
 )

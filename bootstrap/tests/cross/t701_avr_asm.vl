@@ -1,0 +1,46 @@
+// t701_avr_asm.vl — AVR inline assembly end-to-end test via QEMU
+//
+// Tests DEC-045 inline asm on a real target (AVR ATmega2560 under
+// qemu-system-avr).  Verifies the full pipeline:
+//   velac2 --target avr → .ll with inline asm → LLC → avr-ld → QEMU
+//
+// Wave 4 coverage:
+//   1. Void asm, no operands (nop)
+//   2. @naked function with asm body + manual ret
+//   3. Normal control flow survives asm insertion
+//
+// EXPECT: nop-ok
+// EXPECT: naked-ok
+// EXPECT: done
+
+// @naked function: no prologue/epilogue, manual ret
+@naked
+fn nop_sled() void {
+    asm avr {
+        "nop"
+        volatile
+    }
+    asm avr {
+        "nop"
+        volatile
+    }
+    asm avr {
+        "ret"
+        volatile
+    }
+}
+
+fn main() void {
+    // Test 1: inline nop in a normal function
+    asm avr {
+        "nop"
+        volatile
+    }
+    println("nop-ok")
+
+    // Test 2: call a @naked function with manual asm ret
+    nop_sled()
+    println("naked-ok")
+
+    println("done")
+}
