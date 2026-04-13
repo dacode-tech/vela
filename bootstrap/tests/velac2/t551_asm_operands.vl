@@ -1,0 +1,104 @@
+// T551 — DEC-045 Wave 2: Inline assembly operand binding
+// Tests in/out operands and clobber constraints.
+// ARM64-only tests (arch-filtered blocks skip on other targets).
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn i64_to_string(val: i64) string
+
+// Test 1: Output operand — asm writes a value into a variable
+fn test_asm_output() i64 {
+    var result: i64 = 0
+    asm aarch64 {
+        "mov $0, #42"
+        out(reg) -> result
+    }
+    return result
+}
+
+// Test 2: Input operand — pass a value into asm
+fn test_asm_input() void {
+    var x: i64 = 7
+    asm aarch64 {
+        "nop"
+        in(reg) <- x
+        volatile
+    }
+}
+
+// Test 3: Input + Output — compute in asm, return result
+fn test_asm_in_out() i64 {
+    var input: i64 = 10
+    var result: i64 = 0
+    asm aarch64 {
+        "add $0, $1, #5"
+        out(reg) -> result
+        in(reg) <- input
+    }
+    return result
+}
+
+// Test 4: Clobbers — asm with memory clobber
+fn test_asm_clobbers() void {
+    asm aarch64 {
+        "nop"
+        clobbers(memory)
+        volatile
+    }
+}
+
+// Test 5: Input with clobber — combined
+fn test_asm_input_clobber() void {
+    var val: i64 = 99
+    asm aarch64 {
+        "nop"
+        in(reg) <- val
+        clobbers(memory)
+        volatile
+    }
+}
+
+// Wave 1 compat: void asm still works
+fn test_void_asm() void {
+    asm {
+        "nop"
+        volatile
+    }
+}
+
+fn main() i64 {
+    test_void_asm()
+
+    const out_val = test_asm_output()
+    if out_val == 42 {
+        println("output:ok")
+    } else {
+        println(__vela_string_concat("output:FAIL got ", i64_to_string(out_val)))
+    }
+
+    test_asm_input()
+    println("input:ok")
+
+    const io_val = test_asm_in_out()
+    if io_val == 15 {
+        println("in_out:ok")
+    } else {
+        println(__vela_string_concat("in_out:FAIL got ", i64_to_string(io_val)))
+    }
+
+    test_asm_clobbers()
+    println("clobbers:ok")
+
+    test_asm_input_clobber()
+    println("in_clobber:ok")
+
+    return 0
+}
+
+fn __vela_string_concat(a: string, b: string) string
+
+// EXPECT: output:ok
+// EXPECT: input:ok
+// EXPECT: in_out:ok
+// EXPECT: clobbers:ok
+// EXPECT: in_clobber:ok

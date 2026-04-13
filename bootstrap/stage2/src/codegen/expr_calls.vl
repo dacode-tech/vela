@@ -97,6 +97,7 @@ fn digit_str(n: u64) string
 
 // DEC-045: inline asm runtime shims (from asm_shims.ll)
 fn vela_build_inline_asm_void(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64) u64
+fn vela_build_inline_asm_i64(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64, n_outputs: u64, args_list: u64) u64
 
 // Closure naming counter
 
@@ -683,8 +684,8 @@ pub fn resolve_guessed_method(ctx: &mut CodegenCtx, guessed: string, method: str
 fn codegen_inline_asm(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const args = e.args
     const arg_count = List.len(args)
-    if arg_count < 5 {
-        ctx.error("__vela_asm requires 5 arguments")
+    if arg_count < 6 {
+        ctx.error("__vela_asm requires at least 6 arguments")
         return 0
     }
 
@@ -700,7 +701,19 @@ fn codegen_inline_asm(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const template = codegen_asm_get_string_arg(&args[1])
     const constraints = codegen_asm_get_string_arg(&args[2])
 
-    // Extract volatile flag from int literal
+    // Extract n_outputs from IntLit arg[3]
+    var n_outputs = 0
+    match args[3] {
+        Expr.IntLit(il) => {
+            const nval = IntLitExpr.__field_get_value(il)
+            if __expr_str_eq(nval, "1") {
+                n_outputs = 1
+            }
+        }
+        _ => {}
+    }
+
+    // Extract volatile flag from int literal arg[4]
     var is_volatile = 1  // default: volatile for safety
     match args[4] {
         Expr.IntLit(il) => {
@@ -712,8 +725,47 @@ fn codegen_inline_asm(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         _ => {}
     }
 
-    // Emit the inline asm call via runtime shim
-    vela_build_inline_asm_void(ctx.builder, ctx.llvm_ctx, template, constraints, is_volatile)
+    // Extract output variable name from StringLit arg[5]
+    const out_var_name = codegen_asm_get_string_arg(&args[5])
+
+    // Count input expressions (args[6+])
+    var n_inputs = 0
+    if arg_count > 6 {
+        n_inputs = arg_count - 6
+    }
+
+    // Fast path: no operands → use simple void shim (Wave 1 compat)
+    if n_outputs == 0 and n_inputs == 0 {
+        vela_build_inline_asm_void(ctx.builder, ctx.llvm_ctx, template, constraints, is_volatile)
+        return 0
+    }
+
+    // Build input operand values list
+    var input_vals = List<u64>.new()
+    if n_inputs > 0 {
+        var idx = 6
+        for idx < arg_count {
+            const in_val = codegen_expr(ctx, &args[idx])
+            if in_val == 0 {
+                input_vals.push(LLVMConstInt(ctx.ty_i64, 0, 0))
+            } else {
+                input_vals.push(in_val)
+            }
+            idx = idx + 1
+        }
+    }
+
+    // Call asm shim with operands — pass input_vals List directly (velac1 ABI: List is i64)
+    const result = vela_build_inline_asm_i64(ctx.builder, ctx.llvm_ctx, template, constraints, is_volatile, n_outputs, input_vals)
+
+    // Store output to variable alloca if output binding present
+    if n_outputs > 0 and strlen(out_var_name) > 0 and result != 0 {
+        const alloca = ctx.lookup_sym(out_var_name)
+        if alloca != 0 {
+            LLVMBuildStore(ctx.builder, result, alloca)
+        }
+    }
+
     return 0
 }
 
