@@ -54,7 +54,10 @@ fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed:
 
 // DEC-045: inline asm function attribute shims (from asm_shims.ll)
 fn vela_fn_add_naked(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_entry_attrs(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_isr_attrs(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_set_section(fn_val: u64, section_name: string) void
+fn __vela_substr_after(s: string, offset: u64) string
 
 // Typed ABI conversion helpers (from typed_abi.vl)
 fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
@@ -639,7 +642,24 @@ fn apply_fn_annotations(ctx: &mut CodegenCtx, fn_val: u64, d: &FnDecl) void {
         const ann = anns[ai]
         if __decl_str_eq(ann, "naked") {
             vela_fn_add_naked(ctx.llvm_ctx, fn_val)
+        } else if __decl_str_eq(ann, "entry") {
+            // @entry: noreturn + nounwind + noinline (NOT naked — compiler generates code)
+            // Section placement done via explicit @link_section (platform-specific format)
+            vela_fn_add_entry_attrs(ctx.llvm_ctx, fn_val)
+        } else if __decl_str_eq(ann, "interrupt") {
+            // @interrupt: nounwind + noinline (normal save/restore, not naked)
+            vela_fn_add_isr_attrs(ctx.llvm_ctx, fn_val)
+        } else if __decl_str_eq(ann, "stackless") {
+            // @stackless: naked attrs (no prologue/epilogue, register-only code)
+            vela_fn_add_naked(ctx.llvm_ctx, fn_val)
+        } else if __decl_str_starts_with(ann, "link_section:") {
+            // @link_section("section") encoded as "link_section:section"
+            const section = __decl_str_after_colon(ann)
+            if strlen(section) > 0 {
+                vela_fn_set_section(fn_val, section)
+            }
         }
+        // @trust, @registers, @must_use, @deprecated, @inline — no codegen effect (checker/optimizer concern)
     }
 }
 
@@ -649,4 +669,26 @@ fn __decl_str_eq(a: string, b: string) bool {
         if byte_at(a, i) != byte_at(b, i) { return false }
     }
     return true
+}
+
+// Check if string starts with given prefix.
+fn __decl_str_starts_with(s: string, prefix: string) bool {
+    const slen = strlen(s)
+    const plen = strlen(prefix)
+    if slen < plen { return false }
+    for i in 0..plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+    }
+    return true
+}
+
+// Extract substring after first ':' in "prefix:value" encoded annotation.
+fn __decl_str_after_colon(s: string) string {
+    const slen = strlen(s)
+    for i in 0..slen {
+        if byte_at(s, i) == 58 {  // ':'
+            return __vela_substr_after(s, i + 1)
+        }
+    }
+    return ""
 }

@@ -206,6 +206,46 @@ entry:
   ret void
 }
 
+; vela_fn_add_entry_attrs — Add "noreturn" + "nounwind" + "noinline" for @entry functions.
+; @entry functions have normal prologue/epilogue (not naked) but don't return.
+define void @vela_fn_add_entry_attrs(i64 %llvm_ctx, i64 %fn_val) {
+entry:
+  %ctx = inttoptr i64 %llvm_ctx to ptr
+  %fn = inttoptr i64 %fn_val to ptr
+
+  %noret_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.noreturn, i64 8)
+  %noret_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %noret_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %noret_attr)
+
+  %nuw_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.nounwind, i64 8)
+  %nuw_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %nuw_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %nuw_attr)
+
+  %nil_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.noinline, i64 8)
+  %nil_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %nil_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %nil_attr)
+
+  ret void
+}
+
+; vela_fn_add_isr_attrs — Add "nounwind" + "noinline" for @interrupt handlers.
+; ISRs have normal save/restore prologue but must not unwind or be inlined.
+define void @vela_fn_add_isr_attrs(i64 %llvm_ctx, i64 %fn_val) {
+entry:
+  %ctx = inttoptr i64 %llvm_ctx to ptr
+  %fn = inttoptr i64 %fn_val to ptr
+
+  %nuw_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.nounwind, i64 8)
+  %nuw_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %nuw_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %nuw_attr)
+
+  %nil_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.noinline, i64 8)
+  %nil_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %nil_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %nil_attr)
+
+  ret void
+}
+
 ; vela_fn_set_section — Set the section attribute on a function.
 ; Args: fn_val (LLVMValueRef as i64), section_name (vela string as i64)
 define void @vela_fn_set_section(i64 %fn_val, i64 %section_name) {
@@ -219,6 +259,52 @@ entry:
 ; vela_asm_join — Join two asm instruction strings with a newline separator.
 ; Uses __vela_string_concat to produce proper vela length-prefixed strings.
 declare i64 @__vela_string_concat(i64 %a, i64 %b)
+
+; __vela_substr_after — Extract substring after byte offset from a vela string.
+; Creates a new vela length-prefixed string from s[offset..].
+; Uses malloc for the new string allocation (same as __vela_string_concat).
+declare ptr @malloc(i64)
+define i64 @__vela_substr_after(i64 %s_i64, i64 %offset) {
+entry:
+  %s = inttoptr i64 %s_i64 to ptr
+  %is_null = icmp eq ptr %s, null
+  br i1 %is_null, label %ret_empty, label %compute
+
+compute:
+  ; Read original length
+  %len_ptr = getelementptr i8, ptr %s, i64 -8
+  %orig_len = load i64, ptr %len_ptr
+  ; New length = orig_len - offset
+  %new_len = sub i64 %orig_len, %offset
+  %valid = icmp sgt i64 %new_len, 0
+  br i1 %valid, label %do_alloc, label %ret_empty
+
+do_alloc:
+  ; Allocate: 8 (length prefix) + new_len + 1 (null terminator)
+  %alloc_size = add i64 %new_len, 9
+  %raw = call ptr @malloc(i64 %alloc_size)
+  ; Write length prefix
+  store i64 %new_len, ptr %raw
+  ; Copy bytes from s[offset..]
+  %body = getelementptr i8, ptr %raw, i64 8
+  %src = getelementptr i8, ptr %s, i64 %offset
+  call void @llvm.memcpy.p0.p0.i64(ptr %body, ptr %src, i64 %new_len, i1 false)
+  ; Null terminate
+  %term = getelementptr i8, ptr %body, i64 %new_len
+  store i8 0, ptr %term
+  %result = ptrtoint ptr %body to i64
+  ret i64 %result
+
+ret_empty:
+  ; Return empty string constant
+  %empty_body = getelementptr i8, ptr @.vela_empty_storage, i64 8
+  %empty_i64 = ptrtoint ptr %empty_body to i64
+  ret i64 %empty_i64
+}
+
+declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
+@.vela_empty_storage = private unnamed_addr constant <{ i64, [1 x i8] }> <{ i64 0, [1 x i8] c"\00" }>
+
 define i64 @vela_asm_join(i64 %a, i64 %b) {
 entry:
   %nl_body = getelementptr i8, ptr @.vela_nl_storage, i64 8
@@ -233,6 +319,7 @@ entry:
 
 ; String constants for attribute names
 @.str.naked = private unnamed_addr constant [6 x i8] c"naked\00"
+@.str.noreturn = private unnamed_addr constant [9 x i8] c"noreturn\00"
 @.str.nounwind = private unnamed_addr constant [9 x i8] c"nounwind\00"
 @.str.noinline = private unnamed_addr constant [9 x i8] c"noinline\00"
 @.str.empty = private unnamed_addr constant [1 x i8] c"\00"

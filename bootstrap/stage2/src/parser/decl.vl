@@ -12,6 +12,7 @@ use parser { Parser }
 fn strlen(s: string) u64
 fn byte_at(s: string, idx: u64) u64
 fn str_eq(a: string, b: string) i64
+fn __vela_string_concat(a: string, b: string) string
 
 impl Parser {
     // Advance past a string literal and return its content.
@@ -129,6 +130,7 @@ impl Parser {
     // Parse a simple @annotation name (without processing its meaning).
     // Validates against known annotation names. Skips optional parens.
     // Exception: @feature — returns early so parse_feature_decl can handle args.
+    // Exception: @link_section — captures string arg as "link_section:SECTION".
     fn parse_simple_annotation(self: &mut Parser) string {
         const at_pos = self.expect_pos(TokenKind.At)
         if not self.check(TokenKind.Ident) {
@@ -149,7 +151,11 @@ impl Parser {
                             if str_eq(name, "link_section") == false {
                                 if str_eq(name, "trust") == false {
                                     if str_eq(name, "interrupt") == false {
-                                        self.error(at_pos, "unknown annotation")
+                                        if str_eq(name, "stackless") == false {
+                                            if str_eq(name, "registers") == false {
+                                                self.error(at_pos, "unknown annotation")
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -158,7 +164,24 @@ impl Parser {
                 }
             }
         }
-        // Skip optional parenthesized args (future: parse message string)
+        // @link_section("section_name") — capture section string arg
+        if str_eq(name, "link_section") == 1 {
+            if self.check(TokenKind.LParen) {
+                self.advance()  // (
+                if self.check(TokenKind.StringLit) {
+                    const section = self.parse_string_content()
+                    if self.check(TokenKind.RParen) { self.advance() }
+                    return __vela_string_concat("link_section:", section)
+                }
+                // Skip to closing paren if not a string
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    self.advance()
+                }
+                if self.check(TokenKind.RParen) { self.advance() }
+            }
+            return name
+        }
+        // Skip optional parenthesized args (future: parse structured args)
         if self.check(TokenKind.LParen) {
             self.advance()
             for not self.check(TokenKind.RParen) and not self.at_end() {

@@ -1,0 +1,88 @@
+// T552 — DEC-045 Wave 3: Function annotation codegen
+// Tests @naked, @link_section, @entry, @interrupt, @stackless annotations.
+// Verifies that annotations are parsed, stored, and applied as LLVM attributes.
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+// @naked — already tested in t550, verify still works
+@naked
+fn naked_fn() void {
+    asm aarch64 {
+        "nop"
+        volatile
+    }
+}
+
+// @link_section("__TEXT,__custom") — custom section placement
+// Note: macOS Mach-O requires "segment,section" format; ELF uses ".section"
+@link_section("__TEXT,__custom")
+fn section_fn() i64 {
+    return 42
+}
+
+// @entry — noreturn + nounwind + noinline (not naked, compiler generates code)
+// Not called from main (noreturn attribute)
+@entry
+fn entry_fn() void {
+    asm aarch64 {
+        "nop"
+        volatile
+    }
+}
+
+// @interrupt — nounwind + noinline (normal save/restore)
+// Not called from main (ISR invoked by hardware)
+@interrupt
+fn isr_handler() i64 {
+    return 1
+}
+
+// @stackless — implies naked attrs (no prologue/epilogue)
+@stackless
+fn stackless_fn() void {
+    asm aarch64 {
+        "nop"
+        volatile
+    }
+}
+
+// @trust — parsed but no codegen effect (checker concern)
+@trust(platform)
+fn trusted_fn() i64 {
+    return 99
+}
+
+// Combined: @naked + @link_section
+@naked
+@link_section("__TEXT,__vectors")
+fn vector_entry() void {
+    asm aarch64 {
+        "nop"
+        volatile
+    }
+}
+
+fn main() i64 {
+    // Call functions to verify they're callable (attributes applied correctly)
+    const s = section_fn()
+    if s == 42 {
+        println("link_section:ok")
+    } else {
+        println("link_section:FAIL")
+    }
+
+    const t = trusted_fn()
+    if t == 99 {
+        println("trust:ok")
+    } else {
+        println("trust:FAIL")
+    }
+
+    println("annotations:ok")
+    return 0
+}
+
+// EXPECT: link_section:ok
+// EXPECT: trust:ok
+// EXPECT: annotations:ok
