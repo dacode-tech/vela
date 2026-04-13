@@ -237,6 +237,7 @@ filegroup(
         "runtime/net_helpers.ll",
         "runtime/abi_flags.ll",
         "runtime/tui_helpers.ll",
+        "runtime/asm_shims.ll",
     ],
 )
 

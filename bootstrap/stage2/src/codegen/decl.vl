@@ -52,6 +52,10 @@ fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
 
+// DEC-045: inline asm function attribute shims (from asm_shims.ll)
+fn vela_fn_add_naked(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_set_section(fn_val: u64, section_name: string) void
+
 // Typed ABI conversion helpers (from typed_abi.vl)
 fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
 fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
@@ -234,6 +238,9 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // If no body, this is a declaration only
     if not d.has_body { return }
+
+    // DEC-045: Apply function attributes from annotations (only for definitions)
+    apply_fn_annotations(ctx, fn_val, d)
 
     // Create debug scope (DISubprogram) for this function
     const prev_di_scope = ctx.di_scope
@@ -621,4 +628,25 @@ fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
     const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
     LLVMSetInitializer(global, init)
     ctx.define_sym(d.name, global, true)
+}
+
+// DEC-045: Apply annotations (@naked, @link_section, etc.) as LLVM function attributes.
+fn apply_fn_annotations(ctx: &mut CodegenCtx, fn_val: u64, d: &FnDecl) void {
+    const anns = d.annotations
+    const ann_count = List.len(anns)
+    if ann_count == 0 { return }
+    for ai in 0..ann_count {
+        const ann = anns[ai]
+        if __decl_str_eq(ann, "naked") {
+            vela_fn_add_naked(ctx.llvm_ctx, fn_val)
+        }
+    }
+}
+
+fn __decl_str_eq(a: string, b: string) bool {
+    if strlen(a) != strlen(b) { return false }
+    for i in 0..strlen(a) {
+        if byte_at(a, i) != byte_at(b, i) { return false }
+    }
+    return true
 }

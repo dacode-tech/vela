@@ -1,13 +1,20 @@
 // parser/stmt.vl — Statement parsing for velac2
 // Handles all Subset 1 statement forms and assignment operators.
 
-use token { TokenKind, token_name }
+use token { Token, TokenKind, token_name, Pos }
 use ast {
     Stmt, Expr, TypeExpr, Block,
     ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
     ForStmt, ForIter, ForRange, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+    CallExpr, IdentExpr, StringLitExpr, IntLitExpr,
 }
 use parser { Parser }
+use types { str_eq }
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+fn vela_asm_join(a: string, b: string) string
 
 impl Parser {
 
@@ -33,6 +40,12 @@ impl Parser {
         } else if self.check(TokenKind.KwMatch) {
             const expr = self.parse_match_expr()
             return self.finish_expr_stmt(expr)
+        }
+        // DEC-045: contextual asm keyword — asm [arch] { ... }
+        if self.check(TokenKind.Ident) {
+            if self.is_asm_start() {
+                return self.parse_asm_stmt()
+            }
         }
         return self.parse_expr_or_assign_stmt()
     }
@@ -279,5 +292,160 @@ impl Parser {
         const pos = self.cur_pos()
         self.error(pos, "expected block after '{loop_name}', got {token_name(self.cur_kind())}")
         return Block{ stmts: List<Stmt>.new(), lb_pos: pos, rb_pos: pos }
+    }
+
+    // DEC-045: Check if current Ident token starts an asm block.
+    // Disambiguate: asm { or asm <arch> { is asm; asm = or asm.x is not.
+    fn is_asm_start(self: &Parser) bool {
+        const lex = Token.__field_get_lexeme(self.cur())
+        if strlen(lex) != 3 { return false }
+        if byte_at(lex, 0) != 97 { return false }  // 'a'
+        if byte_at(lex, 1) != 115 { return false } // 's'
+        if byte_at(lex, 2) != 109 { return false } // 'm'
+        // Next token must be { or an arch name (Ident)
+        const pk = self.peek_kind()
+        if pk == TokenKind.LBrace { return true }
+        if pk == TokenKind.Ident { return true }
+        return false
+    }
+
+    // DEC-045: Parse asm [arch] { instructions; in/out/clobber; volatile }
+    // Encoded as synthetic call: __vela_asm(arch, template, operands, clobbers, volatile)
+    fn parse_asm_stmt(self: &mut Parser) Stmt {
+        const asm_pos = self.advance_pos()  // consume "asm"
+
+        // Optional architecture name
+        var arch = ""
+        if self.check(TokenKind.Ident) and self.peek_kind() == TokenKind.LBrace {
+            arch = self.advance_lexeme()
+        }
+
+        self.skip_newlines()
+        if not self.check(TokenKind.LBrace) {
+            self.error(self.cur_pos(), "expected '{' after asm")
+            return Stmt.Expr(ExprStmt{ expr: Expr.IntLit(IntLitExpr{ value: "0", pos: asm_pos }) })
+        }
+        self.advance()  // consume {
+        self.skip_newlines()
+
+        var template = ""
+        var is_volatile = 0
+
+        // Parse body: string literals are instructions, idents are directives.
+        // Note: "in" is KwIn (keyword), handled separately from Ident directives.
+        // Operands (in/out/inout) and clobbers are parsed but NOT emitted — Wave 2.
+        // NOTE: Use __vela_string_concat for all concatenation — string interpolation
+        // produces garbage numbers on Linux ARM64 due to cross-platform ABI differences.
+        for not self.check(TokenKind.RBrace) and not self.at_end() {
+            if self.check(TokenKind.StringLit) {
+                const instr = self.parse_string_content()
+                if str_eq(template, "") == 1 {
+                    template = instr
+                } else {
+                    template = vela_asm_join(template, instr)
+                }
+                self.skip_newlines()
+            } else if self.check(TokenKind.KwIn) {
+                // "in" keyword → input operand (parsed but not emitted; Wave 2)
+                self.advance()
+                self.skip_asm_operand_tokens()
+                self.skip_newlines()
+            } else if self.check(TokenKind.Ident) {
+                const directive = self.advance_lexeme()
+                if str_eq(directive, "volatile") == 1 {
+                    is_volatile = 1
+                    self.skip_newlines()
+                } else if str_eq(directive, "out") == 1 {
+                    // Output operand (parsed but not emitted; Wave 2)
+                    self.skip_asm_operand_tokens()
+                    self.skip_newlines()
+                } else if str_eq(directive, "inout") == 1 {
+                    // In/out operand (parsed but not emitted; Wave 2)
+                    self.skip_asm_operand_tokens()
+                    self.skip_newlines()
+                } else if str_eq(directive, "clobber") == 1 or str_eq(directive, "clobbers") == 1 {
+                    // Parse and skip clobber registers (clobber constraints require
+                    // literal braces in LLVM IR which are complex to emit through
+                    // the velac1 ABI string pipeline; deferred to future wave)
+                    if self.check(TokenKind.LParen) {
+                        self.advance()
+                        for not self.check(TokenKind.RParen) and not self.at_end() {
+                            if self.check(TokenKind.Comma) {
+                                self.advance()
+                            } else {
+                                self.advance()
+                            }
+                        }
+                        if self.check(TokenKind.RParen) { self.advance() }
+                    }
+                    self.skip_newlines()
+                } else {
+                    self.error(self.cur_pos(), "unexpected asm directive")
+                    self.advance()
+                    self.skip_newlines()
+                }
+            } else {
+                self.error(self.cur_pos(), "expected instruction string or directive in asm block")
+                self.advance()
+                self.skip_newlines()
+            }
+        }
+
+        // Constraints: empty for Wave 1 (operand binding deferred to Wave 2)
+        var constraints = ""
+
+        if self.check(TokenKind.RBrace) { self.advance() }
+        if self.check(TokenKind.Newline) { self.advance() }
+
+        // Build synthetic call: __vela_asm(arch, template, constraints, _, volatile)
+        // constraints is already the LLVM constraint string (built by parser)
+        // Mark all as raw to prevent interpolation processing at codegen time
+        var vol_str = "0"
+        if is_volatile == 1 {
+            vol_str = "1"
+        }
+        var args = List<Expr>.new()
+        args.push(Expr.StringLit(StringLitExpr{ value: arch, pos: asm_pos, raw: true, multiline: false }))
+        args.push(Expr.StringLit(StringLitExpr{ value: template, pos: asm_pos, raw: true, multiline: false }))
+        args.push(Expr.StringLit(StringLitExpr{ value: constraints, pos: asm_pos, raw: true, multiline: false }))
+        args.push(Expr.StringLit(StringLitExpr{ value: "", pos: asm_pos, raw: true, multiline: false }))
+        args.push(Expr.IntLit(IntLitExpr{ value: vol_str, pos: asm_pos }))
+
+        const call = Expr.Call(CallExpr{
+            func: Expr.Ident(IdentExpr{ name: "__vela_asm", pos: asm_pos }),
+            lp_pos: asm_pos,
+            args: args,
+            rp_pos: asm_pos,
+            type_args: List<TypeExpr>.new(),
+        })
+        return Stmt.Expr(ExprStmt{ expr: call })
+    }
+
+    // Skip operand tokens: (constraint) [<- name] [-> name] [name]
+    // Used to advance past in/out/inout operand syntax without building constraint strings.
+    fn skip_asm_operand_tokens(self: &mut Parser) void {
+        if self.check(TokenKind.LParen) {
+            self.advance()
+            // skip constraint name
+            if self.check(TokenKind.StringLit) {
+                self.advance()
+            } else if self.check(TokenKind.Ident) {
+                self.advance()
+            }
+            if self.check(TokenKind.RParen) { self.advance() }
+        }
+        // <- name (input arrow)
+        if self.check(TokenKind.Lt) {
+            self.advance()  // <
+            if self.check(TokenKind.Minus) { self.advance() }  // -
+            if self.check(TokenKind.Ident) { self.advance() }
+        }
+        // -> name (output arrow)
+        if self.check(TokenKind.Arrow) {
+            self.advance()  // ->
+            if self.check(TokenKind.Ident) { self.advance() }
+        }
+        // bare name
+        if self.check(TokenKind.Ident) { self.advance() }
     }
 }

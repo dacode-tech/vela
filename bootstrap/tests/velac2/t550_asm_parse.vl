@@ -1,0 +1,55 @@
+// T550 — DEC-045: Inline assembly parse + codegen test
+// Tests that asm blocks parse correctly and emit valid LLVM inline asm calls.
+// Also tests @naked annotation acceptance.
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+
+// Test 1: Basic asm block with no operands (void, volatile)
+fn test_nop() void {
+    asm {
+        "nop"
+        volatile
+    }
+}
+
+// Test 2: Multi-instruction asm block
+fn test_multi_asm() void {
+    asm {
+        "nop"
+        "nop"
+        volatile
+    }
+}
+
+// Test 3: Arch-filtered asm — x86_64 block skipped on ARM64 (would fail to assemble)
+fn test_arch_filtered() void {
+    asm x86_64 {
+        "int $$3"
+        volatile
+    }
+    asm aarch64 {
+        "nop"
+        volatile
+    }
+}
+
+// Test 4: @naked annotation accepted on function
+@naked
+fn test_naked_fn() void {
+    asm {
+        "ret"
+        volatile
+    }
+}
+
+fn main() i64 {
+    test_nop()
+    test_multi_asm()
+    // test_arch_filtered — not called; compilation alone proves arch filtering
+    // (x86_64 block skipped on ARM64, would fail LLC if emitted)
+    println("ok")
+    return 0
+}
+
+// EXPECT: ok

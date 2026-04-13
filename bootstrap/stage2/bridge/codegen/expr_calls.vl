@@ -86,6 +86,17 @@ fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 // ============================================================
 
 pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    // DEC-045: skip __vela_asm synthetic calls in bridge (seed won't compile asm)
+    match e.func {
+        Expr.Ident(id) => {
+            const fn_name = IdentExpr.__field_get_name(id)
+            if str_eq(fn_name, "__vela_asm") {
+                return LLVMConstInt(ctx.ty_i64, 0, 0)
+            }
+        }
+        _ => {}
+    }
+
     // Check if this is an enum variant constructor or method call: X.method(args)
     match e.func {
         Expr.Field(fe) => {
