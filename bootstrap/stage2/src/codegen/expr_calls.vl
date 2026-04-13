@@ -98,6 +98,7 @@ fn digit_str(n: u64) string
 // DEC-045: inline asm runtime shims (from asm_shims.ll)
 fn vela_build_inline_asm_void(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64) u64
 fn vela_build_inline_asm_i64(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64, n_outputs: u64, args_list: u64) u64
+fn vela_asm_wrap_brace(prefix: string, name: string) string
 
 // DEC-043: volatile MMIO support (LLVM C API — no .ll shims needed)
 fn LLVMSetVolatile(inst: u64, is_volatile: u64) void
@@ -123,6 +124,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             }
             if __expr_str_eq(fn_name, "volatile_load") {
                 return codegen_volatile_load(ctx, e)
+            }
+            // DEC-045: enable_stack() intrinsic — arch-specific SP write
+            if __expr_str_eq(fn_name, "enable_stack") {
+                return codegen_enable_stack(ctx, e)
             }
         }
         _ => {}
@@ -857,5 +862,66 @@ fn codegen_volatile_load(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const load_inst = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "vload")
     LLVMSetVolatile(load_inst, 1)
     return load_inst
+}
+
+// ============================================================
+// DEC-045: enable_stack() intrinsic
+// ============================================================
+
+// enable_stack(sp_value) — arch-specific stack pointer write via inline asm.
+// Emits volatile asm with memory clobber to prevent reordering.
+fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    const args = e.args
+    const arg_count = List.len(args)
+    if arg_count != 1 {
+        ctx.error("enable_stack requires 1 argument (stack pointer value)")
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+    const sp_val = codegen_expr(ctx, &args[0])
+
+    // Select asm template + constraints based on target triple
+    // Use vela_asm_wrap_brace to build "~{memory}" (braces can't be in Vela string literals)
+    const mem_clobber = vela_asm_wrap_brace("~", "memory")
+    var asm_str = ""
+    var constraints = ""
+    if codegen_asm_arch_matches(ctx.target_triple, "aarch64") or codegen_asm_arch_matches(ctx.target_triple, "arm64") {
+        asm_str = "mov sp, $0"
+        constraints = vela_str_concat3("r,", mem_clobber, "")
+    } else if codegen_asm_arch_matches(ctx.target_triple, "x86_64") or codegen_asm_arch_matches(ctx.target_triple, "x86-64") {
+        asm_str = "mov $0, %rsp"
+        constraints = vela_str_concat3("r,", mem_clobber, "")
+    } else if codegen_asm_arch_matches(ctx.target_triple, "riscv") {
+        asm_str = "mv sp, $0"
+        constraints = vela_str_concat3("r,", mem_clobber, "")
+    } else if codegen_asm_arch_matches(ctx.target_triple, "avr") {
+        // AVR: 16-bit SP via volatile stores to SPL and SPH (data-space addresses)
+        // SPL = data-space 0x5D (93), SPH = data-space 0x5E (94)
+        // Note: I/O addresses are 0x3D/0x3E, but STS uses data-space (+0x20 offset)
+        const sp_trunc = LLVMBuildTrunc(ctx.builder, sp_val, ctx.ty_i16, "sp16")
+        const sp_lo = LLVMBuildTrunc(ctx.builder, sp_trunc, ctx.ty_i8, "sp.lo")
+        const sp_hi_shifted = LLVMBuildLShr(ctx.builder, sp_trunc, LLVMConstInt(ctx.ty_i16, 8, 0), "sp.shr")
+        const sp_hi = LLVMBuildTrunc(ctx.builder, sp_hi_shifted, ctx.ty_i8, "sp.hi")
+        const spl_ptr = LLVMBuildIntToPtr(ctx.builder, LLVMConstInt(ctx.ty_i16, 93, 0), ctx.ty_ptr, "spl.ptr")
+        const sph_ptr = LLVMBuildIntToPtr(ctx.builder, LLVMConstInt(ctx.ty_i16, 94, 0), ctx.ty_ptr, "sph.ptr")
+        // Write SPH first, then SPL (datasheet requirement for atomic 16-bit SP update)
+        const st_hi = LLVMBuildStore(ctx.builder, sp_hi, sph_ptr)
+        LLVMSetVolatile(st_hi, 1)
+        const st_lo = LLVMBuildStore(ctx.builder, sp_lo, spl_ptr)
+        LLVMSetVolatile(st_lo, 1)
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    } else {
+        ctx.error("enable_stack: unsupported target")
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+
+    // Build inline asm: void, sideeffect, 1 input (sp value)
+    // Use vela_build_inline_asm_void for the void case with an input
+    // We need a custom call since the void shim doesn't take inputs.
+    // Instead, build manually via LLVMGetInlineAsm + LLVMBuildCall2.
+    // Simpler: use the i64 shim with 0 outputs + 1 input.
+    var input_vals = List<u64>.new()
+    input_vals.push(sp_val)
+    vela_build_inline_asm_i64(ctx.builder, ctx.llvm_ctx, asm_str, constraints, 1, 0, input_vals)
+    return LLVMConstInt(ctx.ty_i64, 0, 0)
 }
 
