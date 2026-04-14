@@ -1,0 +1,95 @@
+// T580 — DEC-043 Wave 4: MMIO bit manipulation runtime test
+// Verifies the bit extraction/insertion math used by register field codegen.
+//
+// EXPECT: extract-ok
+// EXPECT: insert-ok
+// EXPECT: multi-field-ok
+// EXPECT: single-bit-ok
+
+fn println(s: string) void
+fn i64_to_string(val: i64) string
+
+// Simulate register.field read: (raw >> lo) & ((1 << width) - 1)
+fn extract_bits(raw: i64, hi: i64, lo: i64) i64 {
+    const width = hi - lo + 1
+    const mask = (1 << width) - 1
+    const shifted = raw >> lo
+    return shifted & mask
+}
+
+// Simulate register.field write: clear bits [hi:lo], OR in new value
+fn insert_bits(raw: i64, val: i64, hi: i64, lo: i64) i64 {
+    const width = hi - lo + 1
+    const mask = (1 << width) - 1
+    const shifted_mask = mask << lo
+    // NOT via XOR with all-ones
+    const inv_mask = shifted_mask ^ (0 - 1)
+    const cleared = raw & inv_mask
+    const masked_val = val & mask
+    const shifted_val = masked_val << lo
+    return cleared | shifted_val
+}
+
+fn test_extract() void {
+    // raw = 0xAB = 0b10101011
+    // bits[1:0] = 0b11 = 3
+    // bits[3:2] = 0b10 = 2
+    const raw: i64 = 171
+    const f0 = extract_bits(raw, 1, 0)
+    const f1 = extract_bits(raw, 3, 2)
+    if f0 == 3 {
+        if f1 == 2 {
+            println("extract-ok")
+            return
+        }
+    }
+    println("extract-FAIL")
+}
+
+fn test_insert() void {
+    // Start with 0, set bits[3:2] = 3 → 0b1100 = 12
+    const raw: i64 = 0
+    const result = insert_bits(raw, 3, 3, 2)
+    if result == 12 {
+        println("insert-ok")
+    } else {
+        println("insert-FAIL")
+    }
+}
+
+fn test_multi_field() void {
+    // Write mode0=1 (bits[1:0]), mode1=2 (bits[3:2]) → 0b1001 = 9
+    const r0: i64 = 0
+    const r1 = insert_bits(r0, 1, 1, 0)
+    const r2 = insert_bits(r1, 2, 3, 2)
+    const m0 = extract_bits(r2, 1, 0)
+    const m1 = extract_bits(r2, 3, 2)
+    if m0 == 1 {
+        if m1 == 2 {
+            if r2 == 9 {
+                println("multi-field-ok")
+                return
+            }
+        }
+    }
+    println("multi-field-FAIL")
+}
+
+fn test_single_bit() void {
+    // Single bit field: bits[0:0] acts as bool
+    const raw: i64 = 0
+    const r1 = insert_bits(raw, 1, 0, 0)
+    const b = extract_bits(r1, 0, 0)
+    if b == 1 {
+        println("single-bit-ok")
+    } else {
+        println("single-bit-FAIL")
+    }
+}
+
+fn main() void {
+    test_extract()
+    test_insert()
+    test_multi_field()
+    test_single_bit()
+}

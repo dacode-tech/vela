@@ -23,6 +23,13 @@ fn LLVMGetInsertBlock(builder: u64) u64
 fn byte_at(s: string, idx: u64) u64
 fn stackless_pre_stack_get() i64
 fn stackless_pre_stack_set(val: i64) void
+
+// DEC-043: MMIO lookup/codegen (from mmio.vl)
+fn mmio_lookup_register(name: string) i64
+fn mmio_lookup_periph(name: string) i64
+fn mmio_codegen_reg_write(ctx: &mut CodegenCtx, reg_idx: i64, field_name: string, val: u64) void
+fn mmio_codegen_reg_write_full(ctx: &mut CodegenCtx, reg_idx: i64, val: u64) void
+fn mmio_codegen_periph_write(ctx: &mut CodegenCtx, periph_idx: i64, entry_name: string, field_name: string, val: u64) void
 fn vela_is_addressable(val: u64) i64
 
 // -- LLVM C API (link-time resolved) --
@@ -279,6 +286,16 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
     if stackless_pre_stack_get() != 0 {
         match s.target {
             Expr.Ident(id) => {
+                // DEC-043: MMIO register writes work even in stackless mode
+                const sl_reg_idx = mmio_lookup_register(id.name)
+                if sl_reg_idx != (0 - 1) {
+                    var sl_rhs = rhs
+                    if is_compound_assign(s.op) != 0 {
+                        sl_rhs = apply_compound_op(ctx, s.op, LLVMConstInt(ctx.ty_i64, 0, 0), rhs)
+                    }
+                    mmio_codegen_reg_write_full(ctx, sl_reg_idx, sl_rhs)
+                    return 0
+                }
                 var effective_rhs = rhs
                 if is_compound_assign(s.op) != 0 {
                     const cur = ctx.lookup_sym(id.name)
@@ -300,6 +317,13 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
 
     match s.target {
         Expr.Ident(id) => {
+            // DEC-043: Whole register write: REGISTER = val → volatile store
+            const reg_idx = mmio_lookup_register(id.name)
+            if reg_idx != (0 - 1) {
+                mmio_codegen_reg_write_full(ctx, reg_idx, effective_rhs)
+                return 0
+            }
+
             const ptr = ctx.lookup_sym(id.name)
             if ptr != 0 {
                 // DEC-045 Wave D: guard against store to SSA-direct value
@@ -320,8 +344,38 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
             }
         }
         Expr.Field(fe) => {
-            // Field assignment: x.field = val → GEP + store
+            // DEC-043: Check for register field write: REGISTER.field = val
             const fe_field = FieldExpr.__field_get_field(fe)
+            match FieldExpr.__field_get_x(fe) {
+                Expr.Ident(id) => {
+                    const id_name = IdentExpr.__field_get_name(id)
+
+                    // Register field write → volatile RMW
+                    const reg_idx = mmio_lookup_register(id_name)
+                    if reg_idx != (0 - 1) {
+                        mmio_codegen_reg_write(ctx, reg_idx, fe_field, effective_rhs)
+                        return 0
+                    }
+                }
+                // DEC-043: PERIPH.ENTRY.field = val (chained)
+                Expr.Field(inner_fe) => {
+                    const entry_name = FieldExpr.__field_get_field(inner_fe)
+                    match FieldExpr.__field_get_x(inner_fe) {
+                        Expr.Ident(inner_id) => {
+                            const pname = IdentExpr.__field_get_name(inner_id)
+                            const pidx = mmio_lookup_periph(pname)
+                            if pidx != (0 - 1) {
+                                mmio_codegen_periph_write(ctx, pidx, entry_name, fe_field, effective_rhs)
+                                return 0
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+
+            // Field assignment: x.field = val → GEP + store (original path)
             match FieldExpr.__field_get_x(fe) {
                 Expr.Ident(id) => {
                     const id_name = IdentExpr.__field_get_name(id)

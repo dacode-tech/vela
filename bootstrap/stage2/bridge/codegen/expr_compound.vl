@@ -17,6 +17,12 @@ use types { str_eq }
 fn println(s: string) void
 fn eprintln(s: string) void
 
+// DEC-043: MMIO lookup/codegen (from mmio.vl)
+fn mmio_lookup_register(name: string) i64
+fn mmio_lookup_periph(name: string) i64
+fn mmio_codegen_reg_read(ctx: &mut CodegenCtx, reg_idx: i64, field_name: string) u64
+fn mmio_codegen_periph_read(ctx: &mut CodegenCtx, periph_idx: i64, entry_name: string, field_name: string) u64
+
 // -- LLVM C API (link-time resolved) --
 
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
@@ -184,6 +190,18 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
         Expr.Ident(id) => {
             const id_name = IdentExpr.__field_get_name(id)
 
+            // DEC-043: Check if ident is a register name → volatile field read
+            const reg_idx = mmio_lookup_register(id_name)
+            if reg_idx != (0 - 1) {
+                return mmio_codegen_reg_read(ctx, reg_idx, e.field)
+            }
+
+            // DEC-043: Check if ident is a periph name (PERIPH.ENTRY sentinel)
+            const periph_idx = mmio_lookup_periph(id_name)
+            if periph_idx != (0 - 1) {
+                return LLVMConstInt(ctx.ty_i64, 0, 0)
+            }
+
             // Check enum tag first (same-module enums)
             const tag = ctx.lookup_enum_tag(id_name, e.field)
             if tag != (0 - 1) {
@@ -221,6 +239,25 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
         }
         _ => {}
     }
+
+    // DEC-043: Check for PERIPH.ENTRY.field pattern (chained field access)
+    match e.x {
+        Expr.Field(inner_fe) => {
+            const entry_name = FieldExpr.__field_get_field(inner_fe)
+            match FieldExpr.__field_get_x(inner_fe) {
+                Expr.Ident(inner_id) => {
+                    const pname = IdentExpr.__field_get_name(inner_id)
+                    const pidx = mmio_lookup_periph(pname)
+                    if pidx != (0 - 1) {
+                        return mmio_codegen_periph_read(ctx, pidx, entry_name, e.field)
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+
     // General field access: codegen object, then search for field getter
     const obj = codegen_expr(ctx, &e.x)
     // Try to find a struct type with this field by scanning the struct registry

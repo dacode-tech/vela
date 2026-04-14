@@ -1,0 +1,41 @@
+// T579 — DEC-043 Wave 4: MMIO codegen IR patterns
+// Verifies register field access generates volatile load/store + mask/shift.
+//
+// This is an IR test — velac2 compiles this file and we check the output
+// for expected LLVM IR patterns (volatile, inttoptr, shift, mask).
+
+bitfield GpioMode : u32 {
+    mode0: [1:0]
+    mode1: [3:2]
+    mode2: [5:4]
+    mode3: [7:6]
+    mode4: [9:8]
+    mode5: [11:10]
+    mode6: [13:12]
+    mode7: [15:14]
+    mode8: [17:16]
+    mode9: [19:18]
+    mode10: [21:20]
+    mode11: [23:22]
+    mode12: [25:24]
+    mode13: [27:26]
+    mode14: [29:28]
+    mode15: [31:30]
+}
+
+register GPIOA_MODER: GpioMode @ 0x48000000
+
+fn println(s: string) void
+
+fn read_mode0() i64 {
+    return GPIOA_MODER.mode0
+}
+
+fn write_mode1(val: i64) void {
+    GPIOA_MODER.mode1 = val
+}
+
+fn main() void {
+    const m = read_mode0()
+    write_mode1(2)
+}

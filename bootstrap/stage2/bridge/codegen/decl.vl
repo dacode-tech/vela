@@ -9,11 +9,17 @@ use ast {
     Decl, FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl,
     Param, FieldDecl, VariantDecl, TypeExpr, RefTypeExpr, Block,
     ModuleConst, ModuleVar,
+    BitfieldDecl, RegisterDecl, PeriphDecl,
 }
 use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
+
+// DEC-043: MMIO registration (from mmio.vl)
+fn mmio_register_bitfield(d: &BitfieldDecl) void
+fn mmio_register_register(d: &RegisterDecl) void
+fn mmio_register_periph(d: &PeriphDecl) void
 
 // -- LLVM C API (link-time resolved) --
 
@@ -71,6 +77,9 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
         Decl.Use(_) => {}
         Decl.Test(_) => {}
         Decl.TypeAlias(_) => {}
+        Decl.Bitfield(bd) => { mmio_register_bitfield(&bd) }
+        Decl.Register(rd) => { mmio_register_register(&rd) }
+        Decl.Periph(pd) => { mmio_register_periph(&pd) }
         Decl.Const(d) => { codegen_module_const(ctx, &d) }
         Decl.Var(d) => { codegen_module_var(ctx, &d) }
         Decl.Feature(_) => {}

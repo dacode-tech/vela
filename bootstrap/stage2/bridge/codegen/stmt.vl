@@ -22,6 +22,13 @@ fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMGetInsertBlock(builder: u64) u64
 fn byte_at(s: string, idx: u64) u64
 
+// DEC-043: MMIO lookup/codegen (from mmio.vl)
+fn mmio_lookup_register(name: string) i64
+fn mmio_lookup_periph(name: string) i64
+fn mmio_codegen_reg_write(ctx: &mut CodegenCtx, reg_idx: i64, field_name: string, val: u64) void
+fn mmio_codegen_reg_write_full(ctx: &mut CodegenCtx, reg_idx: i64, val: u64) void
+fn mmio_codegen_periph_write(ctx: &mut CodegenCtx, periph_idx: i64, entry_name: string, field_name: string, val: u64) void
+
 // -- LLVM C API (link-time resolved) --
 
 fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
@@ -194,6 +201,13 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
 
     match s.target {
         Expr.Ident(id) => {
+            // DEC-043: Whole register write: REGISTER = val → volatile store
+            const reg_idx = mmio_lookup_register(id.name)
+            if reg_idx != (0 - 1) {
+                mmio_codegen_reg_write_full(ctx, reg_idx, effective_rhs)
+                return 0
+            }
+
             const ptr = ctx.lookup_sym(id.name)
             if ptr != 0 {
                 if is_compound_assign(s.op) != 0 {
@@ -208,8 +222,36 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
             }
         }
         Expr.Field(fe) => {
-            // Field assignment: x.field = val → GEP + store
+            // DEC-043: Check for register field write: REGISTER.field = val
             const fe_field = FieldExpr.__field_get_field(fe)
+            match FieldExpr.__field_get_x(fe) {
+                Expr.Ident(id) => {
+                    const id_name = IdentExpr.__field_get_name(id)
+                    const ri = mmio_lookup_register(id_name)
+                    if ri != (0 - 1) {
+                        mmio_codegen_reg_write(ctx, ri, fe_field, effective_rhs)
+                        return 0
+                    }
+                }
+                // DEC-043: PERIPH.ENTRY.field = val (chained)
+                Expr.Field(inner_fe) => {
+                    const entry_name = FieldExpr.__field_get_field(inner_fe)
+                    match FieldExpr.__field_get_x(inner_fe) {
+                        Expr.Ident(inner_id) => {
+                            const pname = IdentExpr.__field_get_name(inner_id)
+                            const pidx = mmio_lookup_periph(pname)
+                            if pidx != (0 - 1) {
+                                mmio_codegen_periph_write(ctx, pidx, entry_name, fe_field, effective_rhs)
+                                return 0
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+
+            // Field assignment: x.field = val → GEP + store (original path)
             match FieldExpr.__field_get_x(fe) {
                 Expr.Ident(id) => {
                     const id_name = IdentExpr.__field_get_name(id)

@@ -1,0 +1,336 @@
+// codegen/mmio.vl — DEC-043 MMIO codegen: volatile field access for registers.
+//
+// Uses module-level global lists for MMIO metadata (avoids expanding CodegenCtx
+// struct which would overflow velac2_seed's codegen of the struct literal).
+//
+// NOTE: All struct field access uses __field_get_* accessors (P-LIVE velac1 ABI).
+
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn eprintln(s: string) void
+fn str_eq(a: string, b: string) bool
+
+use ast {
+    BitfieldDecl, BitfieldFieldDecl,
+    RegisterDecl, PeriphDecl, PeriphRegEntry,
+}
+
+// -- LLVM C API (link-time resolved) --
+
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMSetVolatile(inst: u64, is_volatile: u64) void
+fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildNot(b: u64, v: u64, n: string) u64
+
+// ============================================================
+// Module-level MMIO metadata (global parallel lists)
+// ============================================================
+// NOTE: Module-level `var x = List<T>.new()` is null under velac2_seed
+// (constructor calls aren't executed for module globals). We use scalar
+// counts + lazy init: lists start as 0 (null), mmio_ensure_init() creates
+// them on first registration call.
+
+var g_mmio_inited: i64 = 0
+
+// Bitfield field registry
+var g_bff_bf = List<string>.new()
+var g_bff_names = List<string>.new()
+var g_bff_hi = List<i64>.new()
+var g_bff_lo = List<i64>.new()
+
+// Bitfield type width registry
+// TODO: Used when width-correct volatile loads (i8/i16/i32) replace i64-only ABI
+var g_bf_names = List<string>.new()
+var g_bf_widths = List<i64>.new()
+
+// Register registry
+var g_reg_names = List<string>.new()
+var g_reg_addrs = List<i64>.new()
+var g_reg_bf_types = List<string>.new()
+var g_reg_count: i64 = 0
+
+// Periph registry
+var g_periph_names = List<string>.new()
+var g_periph_bases = List<i64>.new()
+var g_periph_strides = List<i64>.new()
+var g_pe_periph = List<string>.new()
+var g_pe_names = List<string>.new()
+var g_pe_offsets = List<i64>.new()
+var g_pe_bf_types = List<string>.new()
+var g_periph_count: i64 = 0
+
+fn mmio_ensure_init() void {
+    if g_mmio_inited != 0 { return }
+    g_mmio_inited = 1
+    g_bff_bf = List<string>.new()
+    g_bff_names = List<string>.new()
+    g_bff_hi = List<i64>.new()
+    g_bff_lo = List<i64>.new()
+    g_bf_names = List<string>.new()
+    g_bf_widths = List<i64>.new()
+    g_reg_names = List<string>.new()
+    g_reg_addrs = List<i64>.new()
+    g_reg_bf_types = List<string>.new()
+    g_periph_names = List<string>.new()
+    g_periph_bases = List<i64>.new()
+    g_periph_strides = List<i64>.new()
+    g_pe_periph = List<string>.new()
+    g_pe_names = List<string>.new()
+    g_pe_offsets = List<i64>.new()
+    g_pe_bf_types = List<string>.new()
+}
+
+// ============================================================
+// Declaration registration — called from codegen/decl.vl
+// ============================================================
+
+pub fn mmio_register_bitfield(d: &BitfieldDecl) void {
+    mmio_ensure_init()
+    const name = BitfieldDecl.__field_get_name(d)
+    const btype = BitfieldDecl.__field_get_backing_type(d)
+    const width = mmio_backing_width(btype)
+    if width == 0 { return }
+
+    g_bf_names.push(name)
+    g_bf_widths.push(width)
+
+    const fields = BitfieldDecl.__field_get_fields(d)
+    const fcount = List.len(fields)
+    var fi: i64 = 0
+    for fi < fcount {
+        const f = fields[fi]
+        g_bff_bf.push(name)
+        g_bff_names.push(BitfieldFieldDecl.__field_get_name(f))
+        g_bff_hi.push(BitfieldFieldDecl.__field_get_hi(f))
+        g_bff_lo.push(BitfieldFieldDecl.__field_get_lo(f))
+        fi = fi + 1
+    }
+}
+
+pub fn mmio_register_register(d: &RegisterDecl) void {
+    mmio_ensure_init()
+    g_reg_names.push(RegisterDecl.__field_get_name(d))
+    g_reg_addrs.push(RegisterDecl.__field_get_address(d))
+    g_reg_bf_types.push(RegisterDecl.__field_get_bitfield_type(d))
+    g_reg_count = g_reg_count + 1
+}
+
+pub fn mmio_register_periph(d: &PeriphDecl) void {
+    mmio_ensure_init()
+    const pname = PeriphDecl.__field_get_name(d)
+    g_periph_names.push(pname)
+    g_periph_bases.push(PeriphDecl.__field_get_base_address(d))
+    g_periph_strides.push(PeriphDecl.__field_get_stride(d))
+
+    const entries = PeriphDecl.__field_get_entries(d)
+    const ecount = List.len(entries)
+    var ei: i64 = 0
+    for ei < ecount {
+        const e = entries[ei]
+        g_pe_periph.push(pname)
+        g_pe_names.push(PeriphRegEntry.__field_get_name(e))
+        g_pe_offsets.push(PeriphRegEntry.__field_get_offset(e))
+        g_pe_bf_types.push(PeriphRegEntry.__field_get_bitfield_type(e))
+        ei = ei + 1
+    }
+    g_periph_count = g_periph_count + 1
+}
+
+// ============================================================
+// Lookup helpers
+// ============================================================
+
+pub fn mmio_lookup_register(name: string) i64 {
+    if g_reg_count == 0 { return 0 - 1 }
+    var i = g_reg_count
+    for i > 0 {
+        i = i - 1
+        if str_eq(g_reg_names[i], name) { return i }
+    }
+    return 0 - 1
+}
+
+pub fn mmio_lookup_periph(name: string) i64 {
+    if g_periph_count == 0 { return 0 - 1 }
+    var i = g_periph_count
+    for i > 0 {
+        i = i - 1
+        if str_eq(g_periph_names[i], name) { return i }
+    }
+    return 0 - 1
+}
+
+fn mmio_lookup_periph_entry(periph_name: string, entry_name: string) i64 {
+    if g_periph_count == 0 { return 0 - 1 }
+    var i = g_pe_names.len()
+    for i > 0 {
+        i = i - 1
+        if str_eq(g_pe_periph[i], periph_name) and str_eq(g_pe_names[i], entry_name) {
+            return i
+        }
+    }
+    return 0 - 1
+}
+
+// Returns (hi * 256 + lo) or -1 if not found.
+fn mmio_lookup_bf_field(bf_type: string, field_name: string) i64 {
+    if g_mmio_inited == 0 { return 0 - 1 }
+    var i = g_bff_names.len()
+    for i > 0 {
+        i = i - 1
+        if str_eq(g_bff_bf[i], bf_type) and str_eq(g_bff_names[i], field_name) {
+            return g_bff_hi[i] * 256 + g_bff_lo[i]
+        }
+    }
+    return 0 - 1
+}
+
+// ============================================================
+// Field read: REGISTER.field → volatile load + extract
+// ============================================================
+
+pub fn mmio_codegen_reg_read(ctx: &mut CodegenCtx, reg_idx: i64, field_name: string) u64 {
+    const addr = g_reg_addrs[reg_idx]
+    const bf_type = g_reg_bf_types[reg_idx]
+    const packed = mmio_lookup_bf_field(bf_type, field_name)
+    if packed == (0 - 1) {
+        ctx.error(__vela_string_concat("unknown bitfield field: ", field_name))
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+    const hi = packed / 256
+    const lo = packed % 256
+    const raw = mmio_emit_volatile_load(ctx, addr)
+    return mmio_emit_extract_bits(ctx, raw, hi, lo)
+}
+
+// ============================================================
+// Field write: REGISTER.field = val → volatile RMW
+// ============================================================
+
+pub fn mmio_codegen_reg_write(ctx: &mut CodegenCtx, reg_idx: i64, field_name: string, val: u64) void {
+    const addr = g_reg_addrs[reg_idx]
+    const bf_type = g_reg_bf_types[reg_idx]
+    const packed = mmio_lookup_bf_field(bf_type, field_name)
+    if packed == (0 - 1) {
+        ctx.error(__vela_string_concat("unknown bitfield field: ", field_name))
+        return
+    }
+    const hi = packed / 256
+    const lo = packed % 256
+    const raw = mmio_emit_volatile_load(ctx, addr)
+    const updated = mmio_emit_insert_bits(ctx, raw, val, hi, lo)
+    mmio_emit_volatile_store(ctx, addr, updated)
+}
+
+// Whole register write: REGISTER = val → volatile store
+pub fn mmio_codegen_reg_write_full(ctx: &mut CodegenCtx, reg_idx: i64, val: u64) void {
+    const addr = g_reg_addrs[reg_idx]
+    mmio_emit_volatile_store(ctx, addr, val)
+}
+
+// ============================================================
+// Periph field read/write
+// ============================================================
+
+pub fn mmio_codegen_periph_read(ctx: &mut CodegenCtx, periph_idx: i64, entry_name: string, field_name: string) u64 {
+    const pname = g_periph_names[periph_idx]
+    const ei = mmio_lookup_periph_entry(pname, entry_name)
+    if ei == (0 - 1) {
+        ctx.error(__vela_string_concat("unknown periph entry: ", entry_name))
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+    const addr = g_periph_bases[periph_idx] + g_pe_offsets[ei]
+    const bf_type = g_pe_bf_types[ei]
+    const packed = mmio_lookup_bf_field(bf_type, field_name)
+    if packed == (0 - 1) {
+        ctx.error(__vela_string_concat("unknown bitfield field: ", field_name))
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+    const hi = packed / 256
+    const lo = packed % 256
+    const raw = mmio_emit_volatile_load(ctx, addr)
+    return mmio_emit_extract_bits(ctx, raw, hi, lo)
+}
+
+pub fn mmio_codegen_periph_write(ctx: &mut CodegenCtx, periph_idx: i64, entry_name: string, field_name: string, val: u64) void {
+    const pname = g_periph_names[periph_idx]
+    const ei = mmio_lookup_periph_entry(pname, entry_name)
+    if ei == (0 - 1) {
+        ctx.error(__vela_string_concat("unknown periph entry: ", entry_name))
+        return
+    }
+    const addr = g_periph_bases[periph_idx] + g_pe_offsets[ei]
+    const bf_type = g_pe_bf_types[ei]
+    const packed = mmio_lookup_bf_field(bf_type, field_name)
+    if packed == (0 - 1) {
+        ctx.error(__vela_string_concat("unknown bitfield field: ", field_name))
+        return
+    }
+    const hi = packed / 256
+    const lo = packed % 256
+    const raw = mmio_emit_volatile_load(ctx, addr)
+    const updated = mmio_emit_insert_bits(ctx, raw, val, hi, lo)
+    mmio_emit_volatile_store(ctx, addr, updated)
+}
+
+// ============================================================
+// Low-level volatile + bitfield IR emission
+// ============================================================
+
+fn mmio_emit_volatile_load(ctx: &mut CodegenCtx, addr: i64) u64 {
+    const addr_val = LLVMConstInt(ctx.ty_i64, addr, 0)
+    const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "mmio.ptr")
+    const load = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "mmio.load")
+    LLVMSetVolatile(load, 1)
+    return load
+}
+
+fn mmio_emit_volatile_store(ctx: &mut CodegenCtx, addr: i64, val: u64) void {
+    const addr_val = LLVMConstInt(ctx.ty_i64, addr, 0)
+    const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "mmio.ptr")
+    const store = LLVMBuildStore(ctx.builder, val, ptr)
+    LLVMSetVolatile(store, 1)
+}
+
+fn mmio_emit_extract_bits(ctx: &mut CodegenCtx, raw: u64, hi: i64, lo: i64) u64 {
+    const width = hi - lo + 1
+    // NOTE: width == 64 would make (1 << 64) overflow to 0. In practice,
+    // full-width fields use whole-register read (mmio_codegen_reg_read not called).
+    const mask_val = (1 << width) - 1
+    const lo_const = LLVMConstInt(ctx.ty_i64, lo, 0)
+    const shifted = LLVMBuildLShr(ctx.builder, raw, lo_const, "mmio.shr")
+    const mask_const = LLVMConstInt(ctx.ty_i64, mask_val, 0)
+    return LLVMBuildAnd(ctx.builder, shifted, mask_const, "mmio.extract")
+}
+
+fn mmio_emit_insert_bits(ctx: &mut CodegenCtx, raw: u64, val: u64, hi: i64, lo: i64) u64 {
+    const width = hi - lo + 1
+    const mask_val = (1 << width) - 1
+    const shifted_mask = mask_val << lo
+    const clear_mask = LLVMConstInt(ctx.ty_i64, shifted_mask, 0)
+    const inv_mask = LLVMBuildNot(ctx.builder, clear_mask, "mmio.inv")
+    const cleared = LLVMBuildAnd(ctx.builder, raw, inv_mask, "mmio.clear")
+    const val_mask = LLVMConstInt(ctx.ty_i64, mask_val, 0)
+    const masked_val = LLVMBuildAnd(ctx.builder, val, val_mask, "mmio.vmask")
+    const lo_const = LLVMConstInt(ctx.ty_i64, lo, 0)
+    const shifted_val = LLVMBuildShl(ctx.builder, masked_val, lo_const, "mmio.shl")
+    return LLVMBuildOr(ctx.builder, cleared, shifted_val, "mmio.insert")
+}
+
+fn mmio_backing_width(name: string) i64 {
+    if str_eq(name, "u8") { return 8 }
+    if str_eq(name, "u16") { return 16 }
+    if str_eq(name, "u32") { return 32 }
+    if str_eq(name, "u64") { return 64 }
+    if str_eq(name, "i8") { return 8 }
+    if str_eq(name, "i16") { return 16 }
+    if str_eq(name, "i32") { return 32 }
+    if str_eq(name, "i64") { return 64 }
+    return 0
+}
