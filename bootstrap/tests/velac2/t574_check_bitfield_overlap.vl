@@ -1,0 +1,11 @@
+// DEC-043 Wave 3: checker detects bitfield overlap errors
+
+// Error: bits overlap at bit 1 (both fields claim [1])
+bitfield BadOverlap : u8 {
+    a: [1:0]
+    b: [2:1]
+    _reserved: [7:3]
+}
+
+fn main() {
+}

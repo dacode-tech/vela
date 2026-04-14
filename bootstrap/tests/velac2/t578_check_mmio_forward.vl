@@ -1,0 +1,15 @@
+// DEC-043 Wave 3: forward references — register before bitfield
+
+// Register declared BEFORE its bitfield — should pass
+register EARLY_REG: LateBf @ 0x40000000
+
+bitfield LateBf : u8 {
+    val: [7:0]
+}
+
+periph EARLY_PERIPH @ 0x50000000 {
+    R1: LateBf @ 0x00
+}
+
+fn main() {
+}

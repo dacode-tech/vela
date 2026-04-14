@@ -1,0 +1,15 @@
+// DEC-043 Wave 3: checker detects periph referencing unknown bitfield
+
+bitfield ValidBf : u8 {
+    a: [3:0]
+    b: [7:4]
+}
+
+// Error: entry references unknown bitfield
+periph BAD_PERIPH @ 0x40000000 {
+    GOOD: ValidBf @ 0x00
+    BAD: UnknownBf @ 0x04
+}
+
+fn main() {
+}

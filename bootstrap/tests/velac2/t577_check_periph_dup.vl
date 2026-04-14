@@ -1,0 +1,14 @@
+// DEC-043 Wave 3: checker detects duplicate periph entry names
+
+bitfield RegA : u8 {
+    val: [7:0]
+}
+
+// Error: duplicate entry 'STATUS'
+periph DUP_PERIPH @ 0x40000000 {
+    STATUS: RegA @ 0x00
+    STATUS: RegA @ 0x04
+}
+
+fn main() {
+}

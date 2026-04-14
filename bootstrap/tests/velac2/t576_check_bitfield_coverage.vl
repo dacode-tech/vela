@@ -1,0 +1,9 @@
+// DEC-043 Wave 3: checker detects incomplete bit coverage
+
+// Error: only covers bits [3:0] = 4 bits, but u8 needs 8
+bitfield IncompleteBf : u8 {
+    nibble: [3:0]
+}
+
+fn main() {
+}

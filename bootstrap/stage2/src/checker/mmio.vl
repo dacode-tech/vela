@@ -1,0 +1,192 @@
+// checker/mmio.vl — DEC-043 MMIO declaration validation.
+//
+// Validates bitfield, register, and periph declarations:
+// - Bitfield: backing type width, overlapping bit ranges, total coverage
+// - Register: bitfield_type must reference a known bitfield
+// - Periph: each entry's bitfield_type must reference a known bitfield
+//
+// NOTE: All struct field access uses __field_get_* accessors (P-LIVE velac1 ABI).
+
+fn __vela_string_concat(a: string, b: string) string
+
+use token { Pos }
+use ast {
+    BitfieldDecl, BitfieldFieldDecl,
+    RegisterDecl, PeriphDecl, PeriphRegEntry,
+}
+
+// BitfieldInfo stores validated bitfield metadata for cross-referencing.
+pub struct BitfieldInfo {
+    name: string
+    backing_type: string
+    backing_width: i64
+    field_count: i64
+}
+
+impl Checker {
+
+    // ============================================================
+    // Bitfield validation (Pass 1)
+    // ============================================================
+
+    fn register_bitfield(self: &mut Checker, d: &BitfieldDecl) void {
+        const pos = BitfieldDecl.__field_get_pos(d)
+        const name = BitfieldDecl.__field_get_name(d)
+        const btype = BitfieldDecl.__field_get_backing_type(d)
+
+        // Resolve backing type to bit width
+        const width = self.backing_type_width(btype)
+        if width == 0 {
+            self.error(pos, __vela_string_concat("bitfield '", __vela_string_concat(name, __vela_string_concat("': unknown backing type '", __vela_string_concat(btype, "'")))))
+            return
+        }
+
+        // Validate fields
+        const fields = BitfieldDecl.__field_get_fields(d)
+        const fcount = List.len(fields)
+
+        // Check for overlapping bit ranges using a coverage bitmap (up to 64 bits)
+        var used: i64 = 0
+        var fi: i64 = 0
+        for fi < fcount {
+            const f = fields[fi]
+            const fname = BitfieldFieldDecl.__field_get_name(f)
+            const hi = BitfieldFieldDecl.__field_get_hi(f)
+            const lo = BitfieldFieldDecl.__field_get_lo(f)
+
+            // Validate range bounds
+            if lo < 0 or hi < 0 {
+                self.error(pos, __vela_string_concat("bitfield '", __vela_string_concat(name, __vela_string_concat("': field '", __vela_string_concat(fname, "' has negative bit index")))))
+                fi = fi + 1
+                continue
+            }
+            if hi >= width {
+                self.error(pos, __vela_string_concat("bitfield '", __vela_string_concat(name, __vela_string_concat("': field '", __vela_string_concat(fname, "' exceeds backing type width")))))
+                fi = fi + 1
+                continue
+            }
+            if lo > hi {
+                self.error(pos, __vela_string_concat("bitfield '", __vela_string_concat(name, __vela_string_concat("': field '", __vela_string_concat(fname, "' has lo > hi")))))
+                fi = fi + 1
+                continue
+            }
+
+            // Check overlap: set bits [lo..hi] in used mask
+            var overlapped: bool = false
+            var bit: i64 = lo
+            for bit <= hi {
+                const mask = 1 << bit
+                if (used & mask) != 0 {
+                    if not overlapped {
+                        self.error(pos, __vela_string_concat("bitfield '", __vela_string_concat(name, __vela_string_concat("': field '", __vela_string_concat(fname, "' overlaps with a previously declared field")))))
+                        overlapped = true
+                    }
+                }
+                used = used | mask
+                bit = bit + 1
+            }
+            fi = fi + 1
+        }
+
+        // Check total coverage equals backing width
+        var covered: i64 = 0
+        var ci: i64 = 0
+        for ci < width {
+            const mask = 1 << ci
+            if (used & mask) != 0 {
+                covered = covered + 1
+            }
+            ci = ci + 1
+        }
+        if covered != width {
+            self.error(pos, __vela_string_concat("bitfield '", __vela_string_concat(name, "': bit coverage does not match backing type width")))
+        }
+
+        // Store bitfield info for register/periph validation
+        self.bitfields.set(name, BitfieldInfo{
+            name: name,
+            backing_type: btype,
+            backing_width: width,
+            field_count: fcount,
+        })
+    }
+
+    // ============================================================
+    // Register validation (Pass 1)
+    // ============================================================
+
+    fn validate_register(self: &mut Checker, d: &RegisterDecl) void {
+        const pos = RegisterDecl.__field_get_pos(d)
+        const name = RegisterDecl.__field_get_name(d)
+        const bf_type = RegisterDecl.__field_get_bitfield_type(d)
+
+        const found = self.bitfields.get(bf_type)
+        match found {
+            Option.Some(_) => {}
+            Option.None => {
+                self.error(pos, __vela_string_concat("register '", __vela_string_concat(name, __vela_string_concat("': unknown bitfield type '", __vela_string_concat(bf_type, "'")))))
+            }
+        }
+    }
+
+    // ============================================================
+    // Periph validation (Pass 1)
+    // ============================================================
+
+    fn validate_periph(self: &mut Checker, d: &PeriphDecl) void {
+        const pos = PeriphDecl.__field_get_pos(d)
+        const name = PeriphDecl.__field_get_name(d)
+
+        const entries = PeriphDecl.__field_get_entries(d)
+        const ecount = List.len(entries)
+
+        // Track entry names for duplicate detection
+        var seen_names = Map<string, bool>.new()
+
+        var ei: i64 = 0
+        for ei < ecount {
+            const entry = entries[ei]
+            const ename = PeriphRegEntry.__field_get_name(entry)
+            const epos = PeriphRegEntry.__field_get_pos(entry)
+            const etype = PeriphRegEntry.__field_get_bitfield_type(entry)
+
+            // Check for duplicate entry names
+            const dup = seen_names.get(ename)
+            match dup {
+                Option.Some(_) => {
+                    self.error(epos, __vela_string_concat("periph '", __vela_string_concat(name, __vela_string_concat("': duplicate entry '", __vela_string_concat(ename, "'")))))
+                }
+                Option.None => {
+                    seen_names.set(ename, true)
+                }
+            }
+
+            // Check that entry's bitfield type exists
+            const found = self.bitfields.get(etype)
+            match found {
+                Option.Some(_) => {}
+                Option.None => {
+                    self.error(epos, __vela_string_concat("periph '", __vela_string_concat(name, __vela_string_concat("': entry '", __vela_string_concat(ename, __vela_string_concat("' references unknown bitfield type '", __vela_string_concat(etype, "'")))))))
+                }
+            }
+
+            ei = ei + 1
+        }
+    }
+
+    // ============================================================
+    // Helper: resolve backing type name to bit width
+    // ============================================================
+
+    fn backing_type_width(self: &Checker, name: string) i64 {
+        if name == "u8" { return 8 }
+        if name == "u16" { return 16 }
+        if name == "u32" { return 32 }
+        if name == "u64" { return 64 }
+        if name == "i8" { return 8 }
+        if name == "i16" { return 16 }
+        if name == "i32" { return 32 }
+        if name == "i64" { return 64 }
+        return 0
+    }
+}
