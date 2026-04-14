@@ -1,0 +1,66 @@
+// T561 — Leaf @stackless functions: no __vela_enable_stack() needed
+// Verifies that @stackless functions can omit __vela_enable_stack()
+// for pure-register leaf helpers (only volatile builtins + other @stackless calls).
+//
+// EXPECT: leaf stackless ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// ============================================================
+// Leaf @stackless: volatile-only, no __vela_enable_stack
+// ============================================================
+
+@stackless
+fn mmio_write(addr: i64, val: i64) void {
+    __vela_volatile_store(addr, val)
+}
+
+@stackless
+fn mmio_read(addr: i64) i64 {
+    return __vela_volatile_load(addr)
+}
+
+@stackless
+fn mmio_write_pair(addr1: i64, v1: i64, addr2: i64, v2: i64) void {
+    __vela_volatile_store(addr1, v1)
+    __vela_volatile_store(addr2, v2)
+}
+
+// ============================================================
+// @stackless calling another @stackless (leaf-to-leaf)
+// ============================================================
+
+@stackless
+fn boot_uart_marker(uart_addr: i64) void {
+    mmio_write(uart_addr, 0xBB)
+}
+
+@stackless
+fn boot_init_sequence(uart: i64, gpio: i64) void {
+    mmio_write(uart, 0x41)
+    mmio_write(gpio, 0xFF)
+    boot_uart_marker(uart)
+}
+
+// ============================================================
+// @stackless with __vela_enable_stack calling leaf @stackless
+// ============================================================
+
+@stackless
+fn full_boot(sp: i64, uart: i64) void {
+    // Pre-stack: call leaf @stackless helpers (no stack needed)
+    boot_uart_marker(uart)
+    mmio_write(uart, 0xAA)
+
+    // Enable stack
+    __vela_enable_stack(sp)
+
+    // Post-stack: normal code
+    __vela_volatile_store(uart, 0xCC)
+}
+
+fn main() void {
+    println("leaf stackless ok")
+    println("PASS")
+}

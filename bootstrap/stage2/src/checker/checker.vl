@@ -103,6 +103,7 @@ pub struct Checker {
     // DEC-045: @stackless function enforcement
     current_fn_is_stackless: bool
     stackless_stack_enabled: bool
+    stackless_fns: Map<string, bool>
 
     pub fn new() Checker {
         var c = Checker{
@@ -126,6 +127,7 @@ pub struct Checker {
             deprecated_fns: Map<string, bool>.new(),
             current_fn_is_stackless: false,
             stackless_stack_enabled: false,
+            stackless_fns: Map<string, bool>.new(),
         }
         c.define_builtins()
         return c
@@ -431,6 +433,9 @@ pub struct Checker {
             }
             if str_eq(ann, "deprecated") {
                 self.deprecated_fns.set(d.name, true)
+            }
+            if str_eq(ann, "stackless") {
+                self.stackless_fns.set(d.name, true)
             }
             ai = ai + 1
         }

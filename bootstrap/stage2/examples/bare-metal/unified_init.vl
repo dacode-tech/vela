@@ -46,11 +46,11 @@ const AVR_UDR0: i64 = 0xC6
 @stackless
 fn uart_boot_marker(uart_addr: i64, marker: i64) void {
     __vela_volatile_store(uart_addr, marker)
-    // Note: no __vela_enable_stack — this is a leaf helper called
-    // from within the pre-stack region of the caller.
-    // The caller provides the stack.
-    // TODO: checker may need a "leaf stackless" exemption to allow
-    // @stackless without __vela_enable_stack() for pure-register helpers.
+    // Note: no __vela_enable_stack — this is a leaf @stackless helper
+    // called from within the pre-stack region of the caller.
+    // The checker allows this: leaf @stackless functions can call
+    // volatile builtins and other @stackless functions without
+    // ever calling __vela_enable_stack().
 }
 
 // Main early init — called from reset vector, no stack yet.

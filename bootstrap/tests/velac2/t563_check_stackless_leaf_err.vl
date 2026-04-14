@@ -1,0 +1,21 @@
+// T563 — Checker rejects non-@stackless call from pre-stack region
+// Verifies that only @stackless functions (and volatile builtins) are
+// allowed in the pre-stack region of a @stackless function.
+//
+// EXPECT-ERROR: call not allowed in stackless function before __vela_enable_stack()
+
+fn println(s: string) void
+
+fn normal_fn() void {
+    println("hello")
+}
+
+@stackless
+fn bad_caller(sp: i64) void {
+    normal_fn()
+    __vela_enable_stack(sp)
+}
+
+fn main() void {
+    println("should not reach")
+}

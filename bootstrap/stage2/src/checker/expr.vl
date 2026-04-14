@@ -357,7 +357,16 @@ impl Checker {
                             } else if str_eq(cid.name, "__vela_volatile_store") or str_eq(cid.name, "__vela_volatile_load") {
                                 // Compiler builtins — allowed before __vela_enable_stack
                             } else {
-                                self.error(c.lp_pos, "call not allowed in stackless function before __vela_enable_stack()")
+                                // DEC-045: check if callee is @stackless (leaf calls allowed in pre-stack)
+                                const callee_stackless = self.stackless_fns.get(cid.name)
+                                match callee_stackless {
+                                    Option.Some(_) => {
+                                        // @stackless callee — allowed in pre-stack region
+                                    }
+                                    Option.None => {
+                                        self.error(c.lp_pos, "call not allowed in stackless function before __vela_enable_stack()")
+                                    }
+                                }
                             }
                         }
                         _ => {
