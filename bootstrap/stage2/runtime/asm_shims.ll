@@ -12,6 +12,7 @@ declare ptr @LLVMInt64TypeInContext(ptr %ctx)
 declare void @LLVMSetSection(ptr %val, ptr %section)
 declare i32 @LLVMGetEnumAttributeKindForName(ptr %name, i64 %len)
 declare ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %kind_id, i64 %val)
+declare ptr @LLVMCreateStringAttribute(ptr %ctx, ptr %key, i32 %key_len, ptr %val, i32 %val_len)
 declare void @LLVMAddAttributeAtIndex(ptr %fn_val, i32 %idx, ptr %attr)
 declare i64 @llvm.umin.i64(i64, i64)
 
@@ -206,6 +207,35 @@ entry:
   ret void
 }
 
+; vela_fn_add_stackless — DEC-045: @stackless function attributes.
+; No "naked" (LLVM forbids param use in naked). Instead: noinline + nounwind +
+; "frame-pointer"="none" (suppresses frame pointer setup).
+; Combined with register-only codegen (no alloca), LLVM produces frameless code.
+@.str.fp_key = private unnamed_addr constant [14 x i8] c"frame-pointer\00"
+@.str.fp_none = private unnamed_addr constant [5 x i8] c"none\00"
+
+define void @vela_fn_add_stackless(i64 %llvm_ctx, i64 %fn_val) {
+entry:
+  %ctx = inttoptr i64 %llvm_ctx to ptr
+  %fn = inttoptr i64 %fn_val to ptr
+
+  ; "nounwind" attribute
+  %nuw_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.nounwind, i64 8)
+  %nuw_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %nuw_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %nuw_attr)
+
+  ; "noinline" attribute
+  %nil_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.noinline, i64 8)
+  %nil_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %nil_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %nil_attr)
+
+  ; "frame-pointer"="none" string attribute (suppresses prologue frame setup)
+  %fp_attr = call ptr @LLVMCreateStringAttribute(ptr %ctx, ptr @.str.fp_key, i32 13, ptr @.str.fp_none, i32 4)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %fp_attr)
+
+  ret void
+}
+
 ; vela_fn_add_entry_attrs — Add "noreturn" + "nounwind" + "noinline" for @entry functions.
 ; @entry functions have normal prologue/epilogue (not naked) but don't return.
 define void @vela_fn_add_entry_attrs(i64 %llvm_ctx, i64 %fn_val) {
@@ -323,3 +353,35 @@ entry:
 @.str.nounwind = private unnamed_addr constant [9 x i8] c"nounwind\00"
 @.str.noinline = private unnamed_addr constant [9 x i8] c"noinline\00"
 @.str.empty = private unnamed_addr constant [1 x i8] c"\00"
+
+; ============================================================
+; DEC-045: Module-level state for @stackless register-only codegen.
+; Avoids adding a struct field to CodegenCtx (which crashes velac2_seed on Linux ARM64).
+; ============================================================
+
+@__stackless_pre_stack = internal global i64 0
+
+define i64 @stackless_pre_stack_get() {
+  %v = load i64, ptr @__stackless_pre_stack
+  ret i64 %v
+}
+
+define void @stackless_pre_stack_set(i64 %val) {
+  store i64 %val, ptr @__stackless_pre_stack
+  ret void
+}
+
+; DEC-045 Wave D: check if an LLVM value is addressable storage
+; Returns non-zero if it's an alloca or global variable, zero if SSA-direct.
+declare ptr @LLVMIsAAllocaInst(ptr)
+declare ptr @LLVMIsAGlobalVariable(ptr)
+
+define i64 @vela_is_addressable(i64 %val) {
+  %p = inttoptr i64 %val to ptr
+  %a = call ptr @LLVMIsAAllocaInst(ptr %p)
+  %ai = ptrtoint ptr %a to i64
+  %g = call ptr @LLVMIsAGlobalVariable(ptr %p)
+  %gi = ptrtoint ptr %g to i64
+  %r = or i64 %ai, %gi
+  ret i64 %r
+}

@@ -1,0 +1,13 @@
+// T558 — DEC-045 Wave D: @stackless rejects control flow before enable_stack
+// EXPECT-ERROR: if expression not allowed in stackless function before enable_stack()
+
+@stackless
+fn bad_stackless_if(flag: i64) void {
+    // Control flow in pre-stack region is rejected
+    if flag == 1 {
+        volatile_store(0x40000000, 255)
+    }
+    enable_stack(0x20010000)
+}
+
+fn main() void {}

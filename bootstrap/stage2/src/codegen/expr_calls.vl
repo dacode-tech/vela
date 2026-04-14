@@ -16,6 +16,7 @@ use types { str_eq }
 
 fn println(s: string) void
 fn eprintln(s: string) void
+fn stackless_pre_stack_set(val: i64) void
 
 // -- LLVM C API (link-time resolved) --
 
@@ -908,6 +909,8 @@ fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         LLVMSetVolatile(st_hi, 1)
         const st_lo = LLVMBuildStore(ctx.builder, sp_lo, spl_ptr)
         LLVMSetVolatile(st_lo, 1)
+        // DEC-045: Stack is now available — exit register-only mode
+        stackless_pre_stack_set(0)
         return LLVMConstInt(ctx.ty_i64, 0, 0)
     } else {
         ctx.error("enable_stack: unsupported target")
@@ -922,6 +925,10 @@ fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     var input_vals = List<u64>.new()
     input_vals.push(sp_val)
     vela_build_inline_asm_i64(ctx.builder, ctx.llvm_ctx, asm_str, constraints, 1, 0, input_vals)
+
+    // DEC-045: Stack is now available — exit register-only mode
+    stackless_pre_stack_set(0)
+
     return LLVMConstInt(ctx.ty_i64, 0, 0)
 }
 

@@ -54,10 +54,13 @@ fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed:
 
 // DEC-045: inline asm function attribute shims (from asm_shims.ll)
 fn vela_fn_add_naked(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_stackless(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_add_entry_attrs(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_add_isr_attrs(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_set_section(fn_val: u64, section_name: string) void
 fn __vela_substr_after(s: string, offset: u64) string
+fn stackless_pre_stack_get() i64
+fn stackless_pre_stack_set(val: i64) void
 
 // Typed ABI conversion helpers (from typed_abi.vl)
 fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
@@ -280,6 +283,19 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     ctx.push_scope()
     ctx.clear_defers()
 
+    // DEC-045: Detect @stackless — enable register-only codegen (no alloca)
+    const saved_stackless = stackless_pre_stack_get()
+    stackless_pre_stack_set(0)
+    const anns2 = d.annotations
+    const ann_count2 = List.len(anns2)
+    var aidx: i64 = 0
+    for aidx < ann_count2 {
+        if __decl_str_eq(anns2[aidx], "stackless") {
+            stackless_pre_stack_set(1)
+        }
+        aidx = aidx + 1
+    }
+
     // Register parameters as symbols with type tracking.
     // When typed ABI is active, params arrive as typed values (i32, ptr, etc.)
     // and must be converted to i64 for internal use — EXCEPT struct/ptr types
@@ -290,7 +306,15 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         const pte = Param.__field_get_type_expr(params[i])
         const param_type_name = resolve_param_type_name(&pte)
         const param_abi_name = resolve_param_type_for_abi(&pte)
-        if use_typed {
+        if stackless_pre_stack_get() != 0 {
+            // DEC-045: SSA-direct mode — no alloca, use param value directly
+            if use_typed {
+                const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, ctx.ty_i64, ctx.ty_ptr)
+                ctx.define_sym_typed(param_name, as_internal, false, param_type_name)
+            } else {
+                ctx.define_sym_typed(param_name, param_val, false, param_type_name)
+            }
+        } else if use_typed {
             // Use ptr alloca for registered struct/enum/string/ref types (typed_param_to_i64
             // passes them through as ptr). All others convert to i64 → i64 alloca.
             var alloca_ty = ctx.ty_i64
@@ -346,6 +370,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // Pop scope
     ctx.pop_scope()
+    stackless_pre_stack_set(saved_stackless)
     ctx.di_scope = prev_di_scope
     ctx.current_fn = prev_fn
 }
@@ -650,8 +675,8 @@ fn apply_fn_annotations(ctx: &mut CodegenCtx, fn_val: u64, d: &FnDecl) void {
             // @interrupt: nounwind + noinline (normal save/restore, not naked)
             vela_fn_add_isr_attrs(ctx.llvm_ctx, fn_val)
         } else if __decl_str_eq(ann, "stackless") {
-            // @stackless: naked attrs (no prologue/epilogue, register-only code)
-            vela_fn_add_naked(ctx.llvm_ctx, fn_val)
+            // @stackless: register-only codegen without naked (LLVM forbids param use in naked)
+            vela_fn_add_stackless(ctx.llvm_ctx, fn_val)
         } else if __decl_str_starts_with(ann, "link_section:") {
             // @link_section("section") encoded as "link_section:section"
             const section = __decl_str_after_colon(ann)

@@ -21,6 +21,9 @@ fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMGetInsertBlock(builder: u64) u64
 fn byte_at(s: string, idx: u64) u64
+fn stackless_pre_stack_get() i64
+fn stackless_pre_stack_set(val: i64) void
+fn vela_is_addressable(val: u64) i64
 
 // -- LLVM C API (link-time resolved) --
 
@@ -127,6 +130,32 @@ pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
 // ============================================================
 
 fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
+    // DEC-045: @stackless register-only mode — no alloca, SSA-direct
+    if stackless_pre_stack_get() != 0 {
+        var val: u64 = LLVMConstInt(ctx.ty_i64, 0, 0)
+        match s.value {
+            Option.Some(init_expr) => {
+                const init_val = codegen_expr(ctx, &init_expr)
+                if init_val != 0 { val = init_val }
+            }
+            Option.None => {}
+        }
+        var type_name = ""
+        match s.value {
+            Option.Some(ie) => { type_name = detect_expr_type(ctx, &ie) }
+            Option.None => {}
+        }
+        if type_name == "" {
+            type_name = extract_type_annotation(&s.type_expr)
+        }
+        if type_name != "" {
+            ctx.define_sym_typed(s.name, val, false, type_name)
+        } else {
+            ctx.define_sym(s.name, val, false)
+        }
+        return val
+    }
+
     // Detect type early for typed ABI alloca decisions
     var type_name = ""
     match s.value {
@@ -205,7 +234,8 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
 
     // Emit DWARF debug info: create a debug-only alloca for the const value
     // so debuggers can inspect it. LLVM's mem2reg optimizes this away in -O1+.
-    if ctx.enable_debug and ctx.di_scope != 0 and val != 0 {
+    // DEC-045: Skip debug alloca in @stackless pre-stack mode (naked functions can't use alloca)
+    if ctx.enable_debug and ctx.di_scope != 0 and val != 0 and stackless_pre_stack_get() == 0 {
         const dbg_alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
         LLVMBuildStore(ctx.builder, val, dbg_alloca)
         ctx.emit_var_debug(s.name, dbg_alloca, pos_line(s.pos))
@@ -245,6 +275,26 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
     // Evaluate the RHS expression
     const rhs = codegen_expr(ctx, &s.value)
 
+    // DEC-045: @stackless register-only mode — update SSA value in-place
+    if stackless_pre_stack_get() != 0 {
+        match s.target {
+            Expr.Ident(id) => {
+                var effective_rhs = rhs
+                if is_compound_assign(s.op) != 0 {
+                    const cur = ctx.lookup_sym(id.name)
+                    effective_rhs = apply_compound_op(ctx, s.op, cur, rhs)
+                }
+                // Shadow the old entry (lookup_sym searches from end)
+                ctx.define_sym(id.name, effective_rhs, false)
+                return effective_rhs
+            }
+            _ => {
+                ctx.error("field assignment not supported in stackless pre-stack mode")
+                return 0
+            }
+        }
+    }
+
     // For compound assignments (+=, -=, etc.), compute: lhs OP rhs
     var effective_rhs = rhs
 
@@ -252,6 +302,12 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
         Expr.Ident(id) => {
             const ptr = ctx.lookup_sym(id.name)
             if ptr != 0 {
+                // DEC-045 Wave D: guard against store to SSA-direct value
+                // (pre-stack var reassigned after enable_stack)
+                if vela_is_addressable(ptr) == 0 {
+                    ctx.error("cannot assign to register-only variable after enable_stack()")
+                    return 0
+                }
                 if is_compound_assign(s.op) != 0 {
                     const cur = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "cur")
                     effective_rhs = apply_compound_op(ctx, s.op, cur, rhs)

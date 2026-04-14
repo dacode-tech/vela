@@ -1,0 +1,13 @@
+// T559 — DEC-045 Wave D: @stackless rejects pre-stack var reassignment after enable_stack
+// EXPECT-ERROR: cannot assign to immutable variable
+
+@stackless
+fn bad_stackless_reassign(sp: i64) void {
+    var config: i64 = 0
+    volatile_store(0x40000000, config)
+    enable_stack(sp)
+    // Pre-stack var 'config' is frozen after enable_stack — cannot reassign
+    config = 42
+}
+
+fn main() void {}
