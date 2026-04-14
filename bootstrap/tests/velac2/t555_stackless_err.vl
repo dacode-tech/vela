@@ -1,0 +1,13 @@
+// T555 — DEC-045: @stackless checker rejects calls before enable_stack
+// EXPECT-ERROR: call not allowed in stackless function before enable_stack()
+
+fn setup_hardware() void {}
+
+@stackless
+fn bad_stackless_fn() void {
+    // This call must be rejected — no stack available yet
+    setup_hardware()
+    enable_stack(0x20010000)
+}
+
+fn main() void {}

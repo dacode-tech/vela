@@ -333,6 +333,24 @@ impl Checker {
                 }
             }
             Expr.Call(c) => {
+                // DEC-045: @stackless enforcement — reject calls before enable_stack
+                // TODO: DEC-045 Wave D — use dominator analysis for enable_stack in branches
+                if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
+                    match c.func {
+                        Expr.Ident(cid) => {
+                            if str_eq(cid.name, "enable_stack") {
+                                self.stackless_stack_enabled = true
+                            } else if str_eq(cid.name, "volatile_store") or str_eq(cid.name, "volatile_load") {
+                                // Compiler builtins — allowed before enable_stack
+                            } else {
+                                self.error(c.lp_pos, "call not allowed in stackless function before enable_stack()")
+                            }
+                        }
+                        _ => {
+                            self.error(c.lp_pos, "call not allowed in stackless function before enable_stack()")
+                        }
+                    }
+                }
                 // Skip arg iteration (velac1 list access on match-extracted structs unreliable)
                 // Just resolve the function return type
                 match c.func {

@@ -63,12 +63,31 @@ impl Checker {
 
         const saved_ret = self.ret_type
         self.ret_type = ret
+
+        // DEC-045: detect @stackless annotation for call enforcement
+        const saved_stackless = self.current_fn_is_stackless
+        const saved_stack_enabled = self.stackless_stack_enabled
+        self.current_fn_is_stackless = false
+        self.stackless_stack_enabled = false
+        const ann_list2 = FnDecl.__field_get_annotations(d)
+        const ann_count2 = List.len(ann_list2)
+        var aj: i64 = 0
+        for aj < ann_count2 {
+            const a2 = ann_list2[aj]
+            if str_eq(a2, "stackless") {
+                self.current_fn_is_stackless = true
+            }
+            aj = aj + 1
+        }
+
         self.check_block(&d.body_block)
 
         // DEC-031: definite initialization analysis
         self.check_init(&d.body_block)
 
         self.ret_type = saved_ret
+        self.current_fn_is_stackless = saved_stackless
+        self.stackless_stack_enabled = saved_stack_enabled
 
         // Clean up type param registrations to avoid leaking into other functions
         var tpj: i64 = 0
