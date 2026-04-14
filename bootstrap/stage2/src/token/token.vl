@@ -61,6 +61,8 @@ pub enum TokenKind {
     KwStruct
     KwEnum
     KwBitfield
+    KwRegister
+    KwPeriph
     KwPub
     KwReturn
     KwIf
@@ -232,6 +234,7 @@ pub fn keyword_lookup(name: string) TokenKind {
         const c5 = byte_at(name, 5)
         if c0 == 'r' and c1 == 'e' and c2 == 't' and c3 == 'u' and c4 == 'r' and c5 == 'n' { return TokenKind.KwReturn }
         if c0 == 's' and c1 == 't' and c2 == 'r' and c3 == 'u' and c4 == 'c' and c5 == 't' { return TokenKind.KwStruct }
+        if c0 == 'p' and c1 == 'e' and c2 == 'r' and c3 == 'i' and c4 == 'p' and c5 == 'h' { return TokenKind.KwPeriph }
     }
     if len == 8 {
         const c0 = byte_at(name, 0)
@@ -245,6 +248,7 @@ pub fn keyword_lookup(name: string) TokenKind {
         if c0 == 'c' and c1 == 'o' and c2 == 'n' and c3 == 't' and c4 == 'i' and c5 == 'n' and c6 == 'u' and c7 == 'e' { return TokenKind.KwContinue }
         if c0 == 'e' and c1 == 'r' and c2 == 'r' and c3 == 'd' and c4 == 'e' and c5 == 'f' and c6 == 'e' and c7 == 'r' { return TokenKind.KwErrdefer }
         if c0 == 'b' and c1 == 'i' and c2 == 't' and c3 == 'f' and c4 == 'i' and c5 == 'e' and c6 == 'l' and c7 == 'd' { return TokenKind.KwBitfield }
+        if c0 == 'r' and c1 == 'e' and c2 == 'g' and c3 == 'i' and c4 == 's' and c5 == 't' and c6 == 'e' and c7 == 'r' { return TokenKind.KwRegister }
     }
     if len == 9 {
         const c0 = byte_at(name, 0)
@@ -282,6 +286,8 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.KwStruct => { return "struct" }
         TokenKind.KwEnum => { return "enum" }
         TokenKind.KwBitfield => { return "bitfield" }
+        TokenKind.KwRegister => { return "register" }
+        TokenKind.KwPeriph => { return "periph" }
         TokenKind.KwPub => { return "pub" }
         TokenKind.KwReturn => { return "return" }
         TokenKind.KwIf => { return "if" }
@@ -395,6 +401,8 @@ pub fn is_keyword(kind: TokenKind) bool {
         TokenKind.KwStruct => { return true }
         TokenKind.KwEnum => { return true }
         TokenKind.KwBitfield => { return true }
+        TokenKind.KwRegister => { return true }
+        TokenKind.KwPeriph => { return true }
         TokenKind.KwPub => { return true }
         TokenKind.KwReturn => { return true }
         TokenKind.KwIf => { return true }

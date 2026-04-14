@@ -1,0 +1,179 @@
+// DEC-043: MMIO declaration parsers (register, periph)
+//
+// Split from decl.vl to stay under 800 LOC per file (DEC-126).
+// These are `impl Parser` methods called from parse_decl dispatch.
+
+impl Parser {
+
+    // DEC-043: parse `register Name: BitfieldType @ 0xAddress`
+    fn parse_register_decl(self: &mut Parser, is_pub: bool) RegisterDecl {
+        const reg_pos = self.expect_pos(TokenKind.KwRegister)
+        var name = "<error>"
+        if self.check(TokenKind.Ident) {
+            name = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected register name")
+        }
+
+        // Expect `: BitfieldType`
+        var bf_type = "<error>"
+        if self.check(TokenKind.Colon) {
+            self.advance()
+            if self.check(TokenKind.Ident) {
+                bf_type = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected bitfield type after ':'")
+            }
+        } else {
+            self.error(self.cur_pos(), "expected ':' after register name")
+        }
+
+        // Expect `@ address`
+        var addr: i64 = 0
+        if self.check(TokenKind.At) {
+            self.advance()
+            if self.check(TokenKind.IntLit) {
+                const lit = self.advance_lexeme()
+                addr = self.parse_int_literal(lit)
+            } else {
+                self.error(self.cur_pos(), "expected address after '@'")
+            }
+        } else {
+            self.error(self.cur_pos(), "expected '@' for register address")
+        }
+
+        self.expect_newline()
+
+        return RegisterDecl{
+            is_pub: is_pub,
+            pos: reg_pos,
+            name: name,
+            bitfield_type: bf_type,
+            address: addr,
+        }
+    }
+
+    // DEC-043: parse `periph Name @ base, stride N { entries... }`
+    fn parse_periph_decl(self: &mut Parser, is_pub: bool) PeriphDecl {
+        const periph_pos = self.expect_pos(TokenKind.KwPeriph)
+        var name = "<error>"
+        if self.check(TokenKind.Ident) {
+            name = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected peripheral name")
+        }
+
+        // Expect `@ base_address`
+        var base: i64 = 0
+        if self.check(TokenKind.At) {
+            self.advance()
+            if self.check(TokenKind.IntLit) {
+                const lit = self.advance_lexeme()
+                base = self.parse_int_literal(lit)
+            } else {
+                self.error(self.cur_pos(), "expected base address after '@'")
+            }
+        } else {
+            self.error(self.cur_pos(), "expected '@' for peripheral base address")
+        }
+
+        // Optional: `, stride N`
+        var stride: i64 = 0
+        if self.check(TokenKind.Comma) {
+            self.advance()
+            // Expect identifier "stride"
+            if self.check(TokenKind.Ident) {
+                const kw = self.advance_lexeme()
+                if kw != "stride" {
+                    self.error(self.cur_pos(), "expected 'stride' keyword")
+                }
+                if self.check(TokenKind.IntLit) {
+                    const lit = self.advance_lexeme()
+                    stride = self.parse_int_literal(lit)
+                } else {
+                    self.error(self.cur_pos(), "expected stride value")
+                }
+            } else {
+                self.error(self.cur_pos(), "expected 'stride' after ','")
+            }
+        }
+
+        self.skip_newlines()
+        self.expect(TokenKind.LBrace)
+        self.skip_newlines()
+
+        // Parse register entries: `NAME: BitfieldType @ offset`
+        var entries = List<PeriphRegEntry>.new()
+        const rb = r"}"
+        var steps: u64 = 0
+        for not self.at_end() {
+            if steps >= 10000 {
+                self.error(self.cur_pos(), "periph parser exceeded step budget")
+                break
+            }
+            steps += 1
+            self.skip_newlines()
+            if self.check(TokenKind.RBrace) {
+                break
+            }
+            if self.is_decl_start() {
+                self.error(self.cur_pos(), "missing '{rb}' before declaration")
+                break
+            }
+
+            const entry_pos = self.cur_pos()
+            var entry_name = "<error>"
+            if self.check(TokenKind.Ident) {
+                entry_name = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected register entry name")
+                while not self.at_end() and not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) {
+                    self.advance()
+                }
+                if self.check(TokenKind.Newline) { self.advance() }
+                continue
+            }
+
+            // `: BitfieldType`
+            var entry_type = "<error>"
+            self.expect(TokenKind.Colon)
+            if self.check(TokenKind.Ident) {
+                entry_type = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected bitfield type")
+            }
+
+            // `@ offset`
+            var offset: i64 = 0
+            if self.check(TokenKind.At) {
+                self.advance()
+                if self.check(TokenKind.IntLit) {
+                    const lit = self.advance_lexeme()
+                    offset = self.parse_int_literal(lit)
+                } else {
+                    self.error(self.cur_pos(), "expected offset after '@'")
+                }
+            } else {
+                self.error(self.cur_pos(), "expected '@' for register offset")
+            }
+
+            entries.push(PeriphRegEntry{ name: entry_name, pos: entry_pos, bitfield_type: entry_type, offset: offset })
+            self.expect_newline()
+        }
+
+        if self.check(TokenKind.RBrace) {
+            self.advance()
+        } else if self.at_end() {
+            self.error(periph_pos, "expected '{rb}' to close peripheral")
+        }
+
+        return PeriphDecl{
+            is_pub: is_pub,
+            pos: periph_pos,
+            name: name,
+            base_address: base,
+            stride: stride,
+            entries: entries,
+        }
+    }
+}

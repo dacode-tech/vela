@@ -1,0 +1,41 @@
+// EXPECT: register parsed ok
+// EXPECT: periph parsed ok
+// EXPECT: periph stride parsed ok
+
+// DEC-043 Wave 2: register and periph declaration parsing test
+
+bitfield GpioMode : u32 {
+    mode0: [1:0]
+    mode1: [3:2]
+    _reserved: [31:4]
+}
+
+bitfield SpiControl : u8 {
+    enabled: [0]
+    master: [1]
+    _reserved: [7:2]
+}
+
+// Simple register declaration
+register GPIO_MODER: GpioMode @ 0x48000000
+
+// Public register
+pub register SPI_CR1: SpiControl @ 0x40013000
+
+// Peripheral with entries
+periph GPIOA @ 0x48000000 {
+    MODER: GpioMode @ 0x00
+    OSPEEDR: GpioMode @ 0x08
+}
+
+// Peripheral with stride
+periph UART @ 0x40004400, stride 0x400 {
+    CR1: SpiControl @ 0x00
+    SR: SpiControl @ 0x04
+}
+
+pub fn main() void {
+    println("register parsed ok")
+    println("periph parsed ok")
+    println("periph stride parsed ok")
+}

@@ -140,6 +140,8 @@ pub struct Lowerer {
                 Decl.Test(_) => {}
                 Decl.TypeAlias(_) => {}
                 Decl.Bitfield(_) => {}
+                Decl.Register(_) => {}
+                Decl.Periph(_) => {}
                 Decl.Const(_) => {}
                 Decl.Var(_) => {}
                 Decl.Feature(_) => {}

@@ -99,6 +99,12 @@ impl Parser {
         } else if self.check(TokenKind.KwBitfield) {
             if has_annotations { self.warn_unsupported_annotations("bitfield") }
             return Decl.Bitfield(self.parse_bitfield_decl(is_pub))
+        } else if self.check(TokenKind.KwRegister) {
+            if has_annotations { self.warn_unsupported_annotations("register") }
+            return Decl.Register(self.parse_register_decl(is_pub))
+        } else if self.check(TokenKind.KwPeriph) {
+            if has_annotations { self.warn_unsupported_annotations("periph") }
+            return Decl.Periph(self.parse_periph_decl(is_pub))
         } else if self.check(TokenKind.KwImpl) {
             if has_annotations { self.warn_unsupported_annotations("impl") }
             return Decl.Impl(self.parse_impl_decl())
@@ -671,4 +677,5 @@ impl Parser {
             fields: fields,
         }
     }
+    // DEC-043 register and periph parsers are in decl_mmio.vl as impl Parser.
 }

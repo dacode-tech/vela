@@ -111,6 +111,8 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
         }
         Decl.TypeAlias(_) => {}
         Decl.Bitfield(_) => {}
+        Decl.Register(_) => {}
+        Decl.Periph(_) => {}
         Decl.Const(d) => { codegen_module_const(ctx, &d) }
         Decl.Var(d) => { codegen_module_var(ctx, &d) }
         Decl.Feature(_) => {}

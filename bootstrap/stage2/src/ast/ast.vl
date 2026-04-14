@@ -71,6 +71,8 @@ pub enum Decl {
     Struct(StructDecl)
     Enum(EnumDecl)
     Bitfield(BitfieldDecl)
+    Register(RegisterDecl)
+    Periph(PeriphDecl)
     Impl(ImplDecl)
     Trait(TraitDecl)
     Use(UseDecl)
@@ -186,6 +188,32 @@ pub struct BitfieldFieldDecl {
     pos: Pos
     hi: i64
     lo: i64
+}
+
+// DEC-043: register declaration — bitfield bound to a volatile memory address
+pub struct RegisterDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    bitfield_type: string
+    address: i64
+}
+
+// DEC-043: peripheral declaration — groups registers at a base address
+pub struct PeriphDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    base_address: i64
+    stride: i64
+    entries: List<PeriphRegEntry>
+}
+
+pub struct PeriphRegEntry {
+    name: string
+    pos: Pos
+    bitfield_type: string
+    offset: i64
 }
 
 pub struct ImplDecl {
