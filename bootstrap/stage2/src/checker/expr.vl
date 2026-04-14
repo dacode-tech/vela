@@ -165,7 +165,7 @@ impl Checker {
             Stmt.For(fs) => {
                 // DEC-045: reject control flow in @stackless pre-stack region
                 if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
-                    self.error(fs.pos, "for loop not allowed in stackless function before enable_stack()")
+                    self.error(fs.pos, "for loop not allowed in stackless function before __vela_enable_stack()")
                 }
                 const saved_loop = self.in_loop
                 self.in_loop = true
@@ -212,14 +212,14 @@ impl Checker {
             Stmt.Defer(ds) => {
                 // DEC-045: reject defer in @stackless pre-stack region
                 if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
-                    self.error(ds.pos, "defer not allowed in stackless function before enable_stack()")
+                    self.error(ds.pos, "defer not allowed in stackless function before __vela_enable_stack()")
                 }
                 self.check_expr(&ds.call)
             }
             Stmt.Errdefer(eds) => {
                 // DEC-045: reject errdefer in @stackless pre-stack region
                 if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
-                    self.error(eds.pos, "errdefer not allowed in stackless function before enable_stack()")
+                    self.error(eds.pos, "errdefer not allowed in stackless function before __vela_enable_stack()")
                 }
                 self.check_expr(&eds.call)
             }
@@ -345,23 +345,23 @@ impl Checker {
                 }
             }
             Expr.Call(c) => {
-                // DEC-045: @stackless enforcement — reject calls before enable_stack
+                // DEC-045: @stackless enforcement — reject calls before __vela_enable_stack
                 if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
                     match c.func {
                         Expr.Ident(cid) => {
-                            if str_eq(cid.name, "enable_stack") {
+                            if str_eq(cid.name, "__vela_enable_stack") {
                                 self.stackless_stack_enabled = true
                                 // DEC-045 Wave D: freeze pre-stack vars — they are SSA-direct
-                                // in codegen and cannot be reassigned after enable_stack()
+                                // in codegen and cannot be reassigned after __vela_enable_stack()
                                 self.mutables = Map<string, bool>.new()
-                            } else if str_eq(cid.name, "volatile_store") or str_eq(cid.name, "volatile_load") {
-                                // Compiler builtins — allowed before enable_stack
+                            } else if str_eq(cid.name, "__vela_volatile_store") or str_eq(cid.name, "__vela_volatile_load") {
+                                // Compiler builtins — allowed before __vela_enable_stack
                             } else {
-                                self.error(c.lp_pos, "call not allowed in stackless function before enable_stack()")
+                                self.error(c.lp_pos, "call not allowed in stackless function before __vela_enable_stack()")
                             }
                         }
                         _ => {
-                            self.error(c.lp_pos, "call not allowed in stackless function before enable_stack()")
+                            self.error(c.lp_pos, "call not allowed in stackless function before __vela_enable_stack()")
                         }
                     }
                 }
@@ -502,7 +502,7 @@ impl Checker {
             Expr.If(ie) => {
                 // DEC-045: reject control flow in @stackless pre-stack region
                 if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
-                    self.error(ie.pos, "if expression not allowed in stackless function before enable_stack()")
+                    self.error(ie.pos, "if expression not allowed in stackless function before __vela_enable_stack()")
                 }
                 const cond_type = self.check_expr(&ie.cond)
                 const bool_t = mk_bool()
@@ -521,7 +521,7 @@ impl Checker {
             Expr.Match(me) => {
                 // DEC-045: reject control flow in @stackless pre-stack region
                 if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
-                    self.error(me.pos, "match expression not allowed in stackless function before enable_stack()")
+                    self.error(me.pos, "match expression not allowed in stackless function before __vela_enable_stack()")
                 }
                 const subject_type = self.check_expr(&me.subject)
 

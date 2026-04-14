@@ -1,5 +1,5 @@
-// T555 — DEC-045: @stackless checker rejects calls before enable_stack
-// EXPECT-ERROR: call not allowed in stackless function before enable_stack()
+// T555 — DEC-045: @stackless checker rejects calls before __vela_enable_stack
+// EXPECT-ERROR: call not allowed in stackless function before __vela_enable_stack()
 
 fn setup_hardware() void {}
 
@@ -7,7 +7,7 @@ fn setup_hardware() void {}
 fn bad_stackless_fn() void {
     // This call must be rejected — no stack available yet
     setup_hardware()
-    enable_stack(0x20010000)
+    __vela_enable_stack(0x20010000)
 }
 
 fn main() void {}

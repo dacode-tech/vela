@@ -1,5 +1,5 @@
 // EXPECT: regonly_ok
-// Test DEC-045 Wave D: @stackless register-only codegen (no alloca before enable_stack)
+// Test DEC-045 Wave D: @stackless register-only codegen (no alloca before __vela_enable_stack)
 // This test verifies that the @stackless function compiles correctly.
 // The boot_init function is NOT called at runtime (it would crash in userspace).
 // Instead we verify the codegen by checking that compilation succeeds.
@@ -7,39 +7,39 @@
 fn println(s: string) void
 fn malloc(size: i64) i64
 
-// A normal function callable after enable_stack
+// A normal function callable after __vela_enable_stack
 fn after_stack() i64 {
     return 42
 }
 
-// @stackless function: all code before enable_stack must use registers only (no alloca)
+// @stackless function: all code before __vela_enable_stack must use registers only (no alloca)
 // This function is defined to verify codegen, not called from main.
 @stackless
 fn boot_init(sp_addr: i64) void {
     // const binding — already SSA-direct, works in register-only mode
     const base: i64 = 0x40000000
 
-    // var binding — Wave D: SSA-direct (no alloca) before enable_stack
+    // var binding — Wave D: SSA-direct (no alloca) before __vela_enable_stack
     var reg: i64 = 0xFF
-    volatile_store(base, reg)
+    __vela_volatile_store(base, reg)
 
     // var reassignment — Wave D: updates sym table value in-place
     reg = 0xAA
-    volatile_store(base + 4, reg)
+    __vela_volatile_store(base + 4, reg)
 
     // compound assignment — Wave D: read + op + update sym table
     reg = reg + 1
-    volatile_store(base + 8, reg)
+    __vela_volatile_store(base + 8, reg)
 
-    // volatile_load into var
-    var readback: i64 = volatile_load(base)
+    // __vela_volatile_load into var
+    var readback: i64 = __vela_volatile_load(base)
 
     // Now enable the stack — after this, normal codegen resumes
-    enable_stack(sp_addr)
+    __vela_enable_stack(sp_addr)
 
-    // After enable_stack: normal calls work (stack is available)
+    // After __vela_enable_stack: normal calls work (stack is available)
     const result = after_stack()
-    volatile_store(base + 12, result)
+    __vela_volatile_store(base + 12, result)
 }
 
 fn main() i64 {

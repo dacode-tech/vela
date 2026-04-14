@@ -1,15 +1,15 @@
-// T556 — DEC-045: @stackless checker allows calls after enable_stack
+// T556 — DEC-045: @stackless checker allows calls after __vela_enable_stack
 // EXPECT-ERROR: (none)
 
 fn setup_hardware() void {}
 
 @stackless
 fn good_stackless_fn() void {
-    // Builtins allowed before enable_stack
-    volatile_store(0x40000000, 1)
-    volatile_load(0x40000000)
-    enable_stack(0x20010000)
-    // Normal calls allowed after enable_stack
+    // Builtins allowed before __vela_enable_stack
+    __vela_volatile_store(0x40000000, 1)
+    __vela_volatile_load(0x40000000)
+    __vela_enable_stack(0x20010000)
+    // Normal calls allowed after __vela_enable_stack
     setup_hardware()
 }
 

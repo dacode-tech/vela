@@ -2299,7 +2299,7 @@ vela_check_test(
     src = "velac2/t555_stackless_err.vl",
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
-    expect_pattern = "call not allowed in stackless function before enable_stack",
+    expect_pattern = "call not allowed in stackless function before __vela_enable_stack",
 )
 
 vela_check_test(
@@ -2328,10 +2328,10 @@ vela_check_test(
     src = "velac2/t558_stackless_flow_err.vl",
     compiler = "//bootstrap/stage2:velac2",
     expect_pass = False,
-    expect_pattern = "if expression not allowed in stackless function before enable_stack",
+    expect_pattern = "if expression not allowed in stackless function before __vela_enable_stack",
 )
 
-# DEC-045 Wave D: @stackless pre-stack var frozen after enable_stack
+# DEC-045 Wave D: @stackless pre-stack var frozen after __vela_enable_stack
 vela_check_test(
     name = "t559_stackless_frozen_var",
     size = "small",

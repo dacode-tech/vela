@@ -303,9 +303,9 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
             const ptr = ctx.lookup_sym(id.name)
             if ptr != 0 {
                 // DEC-045 Wave D: guard against store to SSA-direct value
-                // (pre-stack var reassigned after enable_stack)
+                // (pre-stack var reassigned after __vela_enable_stack)
                 if vela_is_addressable(ptr) == 0 {
-                    ctx.error("cannot assign to register-only variable after enable_stack()")
+                    ctx.error("cannot assign to register-only variable after __vela_enable_stack()")
                     return 0
                 }
                 if is_compound_assign(s.op) != 0 {

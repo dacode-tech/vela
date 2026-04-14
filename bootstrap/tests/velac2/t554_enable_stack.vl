@@ -1,54 +1,54 @@
-// T554 — DEC-045: enable_stack() intrinsic
-// Tests the enable_stack() compiler builtin that writes the stack pointer.
+// T554 — DEC-045: __vela_enable_stack() intrinsic
+// Tests the __vela_enable_stack() compiler builtin that writes the stack pointer.
 //
 // On AVR: emits volatile stores to SPL(0x5D) and SPH(0x5E).
 // On AArch64/x86-64/RISC-V: emits inline asm "mov sp, $0" (or equivalent).
 //
 // This test verifies:
-// 1. enable_stack() compiles without error on native target
+// 1. __vela_enable_stack() compiles without error on native target
 // 2. Volatile store/load intrinsics work (used by AVR path internally)
 //
-// EXPECT: enable_stack-volatile-ok
-// EXPECT: enable_stack-compile-ok
+// EXPECT: __vela_enable_stack-volatile-ok
+// EXPECT: __vela_enable_stack-compile-ok
 
 fn println(s: string) void
 fn i64_to_string(val: i64) string
 fn malloc(size: i64) i64
 
-// Test 1: Volatile store/load round-trip (foundation for AVR enable_stack path)
+// Test 1: Volatile store/load round-trip (foundation for AVR __vela_enable_stack path)
 fn test_volatile_roundtrip() void {
     const buf = malloc(16)
     // Simulate AVR SP byte splitting: lo=0xFF, hi=0x21
-    volatile_store(buf, 255)
-    const lo = volatile_load(buf)
-    volatile_store(buf + 8, 33)
-    const hi = volatile_load(buf + 8)
+    __vela_volatile_store(buf, 255)
+    const lo = __vela_volatile_load(buf)
+    __vela_volatile_store(buf + 8, 33)
+    const hi = __vela_volatile_load(buf + 8)
     if lo == 255 and hi == 33 {
-        println("enable_stack-volatile-ok")
+        println("__vela_enable_stack-volatile-ok")
     } else {
-        println("enable_stack-volatile-FAIL")
+        println("__vela_enable_stack-volatile-FAIL")
     }
 }
 
-// Test 2: enable_stack() actually compiles and dispatches on native target.
-// We allocate a fake "stack" region and point SP at it via enable_stack,
+// Test 2: __vela_enable_stack() actually compiles and dispatches on native target.
+// We allocate a fake "stack" region and point SP at it via __vela_enable_stack,
 // then immediately restore the real SP. This verifies the intrinsic codepath.
-// NOTE: On hosted targets (aarch64/x86-64), enable_stack emits inline asm
+// NOTE: On hosted targets (aarch64/x86-64), __vela_enable_stack emits inline asm
 // that changes the real SP. We use a large malloc'd buffer so the program
 // survives long enough to restore. This is inherently fragile but validates
 // the codegen path end-to-end.
-fn test_enable_stack_compiles() void {
-    // We can't safely call enable_stack on a hosted target without crashing,
+fn test___vela_enable_stack_compiles() void {
+    // We can't safely call __vela_enable_stack on a hosted target without crashing,
     // but we can verify it compiles by testing it in a dead branch.
     // The compiler still generates the IR for both branches.
     const should_run = 0
     if should_run == 1 {
-        enable_stack(0x20010000)
+        __vela_enable_stack(0x20010000)
     }
-    println("enable_stack-compile-ok")
+    println("__vela_enable_stack-compile-ok")
 }
 
 fn main() void {
     test_volatile_roundtrip()
-    test_enable_stack_compiles()
+    test___vela_enable_stack_compiles()
 }

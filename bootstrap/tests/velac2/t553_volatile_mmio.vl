@@ -1,5 +1,5 @@
 // T553 — DEC-043: Volatile MMIO intrinsics
-// Tests volatile_store and volatile_load compiler builtins.
+// Tests __vela_volatile_store and __vela_volatile_load compiler builtins.
 // These emit LLVM volatile load/store without .ll shims.
 //
 // EXPECT: store-ok
@@ -9,12 +9,12 @@
 fn println(s: string) void
 fn malloc(size: i64) i64
 
-// Test volatile_store: write 42, read back via normal pointer
-fn test_volatile_store() void {
+// Test __vela_volatile_store: write 42, read back via normal pointer
+fn test___vela_volatile_store() void {
     const addr = malloc(8)
-    volatile_store(addr, 42)
-    // Read back via volatile_load to verify
-    const val = volatile_load(addr)
+    __vela_volatile_store(addr, 42)
+    // Read back via __vela_volatile_load to verify
+    const val = __vela_volatile_load(addr)
     if val == 42 {
         println("store-ok")
     } else {
@@ -22,11 +22,11 @@ fn test_volatile_store() void {
     }
 }
 
-// Test volatile_load: write normally via volatile_store, read via volatile_load
-fn test_volatile_load() void {
+// Test __vela_volatile_load: write normally via __vela_volatile_store, read via __vela_volatile_load
+fn test___vela_volatile_load() void {
     const addr = malloc(8)
-    volatile_store(addr, 99)
-    const val = volatile_load(addr)
+    __vela_volatile_store(addr, 99)
+    const val = __vela_volatile_load(addr)
     if val == 99 {
         println("load-ok")
     } else {
@@ -34,12 +34,12 @@ fn test_volatile_load() void {
     }
 }
 
-// Test roundtrip: volatile_store then volatile_load with different value
+// Test roundtrip: __vela_volatile_store then __vela_volatile_load with different value
 fn test_roundtrip() void {
     const addr = malloc(8)
-    volatile_store(addr, 0)
-    volatile_store(addr, 777)
-    const val = volatile_load(addr)
+    __vela_volatile_store(addr, 0)
+    __vela_volatile_store(addr, 777)
+    const val = __vela_volatile_load(addr)
     if val == 777 {
         println("roundtrip-ok")
     } else {
@@ -48,7 +48,7 @@ fn test_roundtrip() void {
 }
 
 fn main() void {
-    test_volatile_store()
-    test_volatile_load()
+    test___vela_volatile_store()
+    test___vela_volatile_load()
     test_roundtrip()
 }

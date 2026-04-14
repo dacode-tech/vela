@@ -120,14 +120,14 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 return codegen_inline_asm(ctx, e)
             }
             // DEC-043: volatile MMIO intrinsics (no .ll shims — pure LLVM C API)
-            if __expr_str_eq(fn_name, "volatile_store") {
+            if __expr_str_eq(fn_name, "__vela_volatile_store") {
                 return codegen_volatile_store(ctx, e)
             }
-            if __expr_str_eq(fn_name, "volatile_load") {
+            if __expr_str_eq(fn_name, "__vela_volatile_load") {
                 return codegen_volatile_load(ctx, e)
             }
-            // DEC-045: enable_stack() intrinsic — arch-specific SP write
-            if __expr_str_eq(fn_name, "enable_stack") {
+            // DEC-045: __vela_enable_stack() intrinsic — arch-specific SP write
+            if __expr_str_eq(fn_name, "__vela_enable_stack") {
                 return codegen_enable_stack(ctx, e)
             }
         }
@@ -832,13 +832,13 @@ fn codegen_asm_get_string_arg(e: &Expr) string {
 // DEC-043: Volatile MMIO intrinsics
 // ============================================================
 
-// volatile_store(addr: i64, val: i64) → void
+// __vela_volatile_store(addr: i64, val: i64) → void
 // Emits: %ptr = inttoptr i64 %addr to ptr; store volatile i64 %val, ptr %ptr
 fn codegen_volatile_store(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const args = e.args
     const arg_count = List.len(args)
     if arg_count != 2 {
-        ctx.error("volatile_store requires 2 arguments (addr, val)")
+        ctx.error("__vela_volatile_store requires 2 arguments (addr, val)")
         return LLVMConstInt(ctx.ty_i64, 0, 0)
     }
     const addr_val = codegen_expr(ctx, &args[0])
@@ -849,13 +849,13 @@ fn codegen_volatile_store(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     return LLVMConstInt(ctx.ty_i64, 0, 0)
 }
 
-// volatile_load(addr: i64) → i64
+// __vela_volatile_load(addr: i64) → i64
 // Emits: %ptr = inttoptr i64 %addr to ptr; %v = load volatile i64, ptr %ptr
 fn codegen_volatile_load(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const args = e.args
     const arg_count = List.len(args)
     if arg_count != 1 {
-        ctx.error("volatile_load requires 1 argument (addr)")
+        ctx.error("__vela_volatile_load requires 1 argument (addr)")
         return LLVMConstInt(ctx.ty_i64, 0, 0)
     }
     const addr_val = codegen_expr(ctx, &args[0])
@@ -866,16 +866,16 @@ fn codegen_volatile_load(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 }
 
 // ============================================================
-// DEC-045: enable_stack() intrinsic
+// DEC-045: __vela_enable_stack() intrinsic
 // ============================================================
 
-// enable_stack(sp_value) — arch-specific stack pointer write via inline asm.
+// __vela_enable_stack(sp_value) — arch-specific stack pointer write via inline asm.
 // Emits volatile asm with memory clobber to prevent reordering.
 fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const args = e.args
     const arg_count = List.len(args)
     if arg_count != 1 {
-        ctx.error("enable_stack requires 1 argument (stack pointer value)")
+        ctx.error("__vela_enable_stack requires 1 argument (stack pointer value)")
         return LLVMConstInt(ctx.ty_i64, 0, 0)
     }
     const sp_val = codegen_expr(ctx, &args[0])
@@ -913,7 +913,7 @@ fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         stackless_pre_stack_set(0)
         return LLVMConstInt(ctx.ty_i64, 0, 0)
     } else {
-        ctx.error("enable_stack: unsupported target")
+        ctx.error("__vela_enable_stack: unsupported target")
         return LLVMConstInt(ctx.ty_i64, 0, 0)
     }
 
