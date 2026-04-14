@@ -60,6 +60,7 @@ pub enum TokenKind {
     KwVar
     KwStruct
     KwEnum
+    KwBitfield
     KwPub
     KwReturn
     KwIf
@@ -243,6 +244,7 @@ pub fn keyword_lookup(name: string) TokenKind {
         const c7 = byte_at(name, 7)
         if c0 == 'c' and c1 == 'o' and c2 == 'n' and c3 == 't' and c4 == 'i' and c5 == 'n' and c6 == 'u' and c7 == 'e' { return TokenKind.KwContinue }
         if c0 == 'e' and c1 == 'r' and c2 == 'r' and c3 == 'd' and c4 == 'e' and c5 == 'f' and c6 == 'e' and c7 == 'r' { return TokenKind.KwErrdefer }
+        if c0 == 'b' and c1 == 'i' and c2 == 't' and c3 == 'f' and c4 == 'i' and c5 == 'e' and c6 == 'l' and c7 == 'd' { return TokenKind.KwBitfield }
     }
     if len == 9 {
         const c0 = byte_at(name, 0)
@@ -279,6 +281,7 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.KwVar => { return "var" }
         TokenKind.KwStruct => { return "struct" }
         TokenKind.KwEnum => { return "enum" }
+        TokenKind.KwBitfield => { return "bitfield" }
         TokenKind.KwPub => { return "pub" }
         TokenKind.KwReturn => { return "return" }
         TokenKind.KwIf => { return "if" }
@@ -391,6 +394,7 @@ pub fn is_keyword(kind: TokenKind) bool {
         TokenKind.KwVar => { return true }
         TokenKind.KwStruct => { return true }
         TokenKind.KwEnum => { return true }
+        TokenKind.KwBitfield => { return true }
         TokenKind.KwPub => { return true }
         TokenKind.KwReturn => { return true }
         TokenKind.KwIf => { return true }

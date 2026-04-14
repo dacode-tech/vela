@@ -274,7 +274,7 @@ pub fn validate_peripheral(def: &PeripheralDef) string {
     return ""
 }
 
-pub fn validate_modify_op(op: &ModifyOp, bitfield: &BitfieldDef, access_mode: RegisterAccessMode) string {
+pub fn validate_modify_op(op: &ModifyOp, bf: &BitfieldDef, access_mode: RegisterAccessMode) string {
     match access_mode {
         RegisterAccessMode.MmioReadOnly => { return "modify '{op.register_name}': cannot modify read-only register" }
         RegisterAccessMode.MmioWriteOnly => { return "modify '{op.register_name}': cannot modify write-only register" }
@@ -289,9 +289,9 @@ pub fn validate_modify_op(op: &ModifyOp, bitfield: &BitfieldDef, access_mode: Re
             }
             k = k + 1
         }
-        const idx = bitfield_find_field(bitfield, assign.field_name)
+        const idx = bitfield_find_field(bf, assign.field_name)
         if idx < 0 {
-            return "modify '{op.register_name}': field '{assign.field_name}' not found in bitfield '{bitfield.name}'"
+            return "modify '{op.register_name}': field '{assign.field_name}' not found in bitfield '{bf.name}'"
         }
     }
     return ""
@@ -315,9 +315,9 @@ pub fn make_bit_range_with_enum(name: string, high: i64, low: i64, enum_name: st
     }
 }
 
-pub fn make_register(name: string, bitfield: string, addr: i64, mode: RegisterAccessMode, width: i64) RegisterDef {
+pub fn make_register(name: string, bf_name: string, addr: i64, mode: RegisterAccessMode, width: i64) RegisterDef {
     return RegisterDef{
-        name: name, bitfield_name: bitfield, address: addr,
+        name: name, bitfield_name: bf_name, address: addr,
         access_mode: mode, is_volatile: true, reg_width: width,
     }
 }

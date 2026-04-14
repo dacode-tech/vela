@@ -96,6 +96,9 @@ impl Parser {
         } else if self.check(TokenKind.KwEnum) {
             if has_annotations { self.warn_unsupported_annotations("enum") }
             return Decl.Enum(self.parse_enum_decl(is_pub))
+        } else if self.check(TokenKind.KwBitfield) {
+            if has_annotations { self.warn_unsupported_annotations("bitfield") }
+            return Decl.Bitfield(self.parse_bitfield_decl(is_pub))
         } else if self.check(TokenKind.KwImpl) {
             if has_annotations { self.warn_unsupported_annotations("impl") }
             return Decl.Impl(self.parse_impl_decl())
@@ -565,4 +568,107 @@ impl Parser {
     // Compound declarations (impl, trait, use, test, type alias, module const/var)
     // and helpers (parse_int_literal, skip_to_newline, skip_top_level_binding)
     // are in decl_compound.vl as impl Parser.
+
+    // DEC-043: parse `bitfield Name : type { field: [hi:lo], ... }`
+    fn parse_bitfield_decl(self: &mut Parser, is_pub: bool) BitfieldDecl {
+        const bf_pos = self.expect_pos(TokenKind.KwBitfield)
+        var name = "<error>"
+        if self.check(TokenKind.Ident) {
+            name = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected bitfield name")
+        }
+
+        // Expect `: backing_type` (e.g. `: u32`)
+        var backing = "u32"
+        if self.check(TokenKind.Colon) {
+            self.advance()
+            if self.check(TokenKind.Ident) {
+                backing = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected backing type after ':'")
+            }
+        } else {
+            self.error(self.cur_pos(), "expected ':' after bitfield name")
+        }
+
+        self.skip_newlines()
+        self.expect(TokenKind.LBrace)
+        self.skip_newlines()
+
+        var fields = List<BitfieldFieldDecl>.new()
+        const rb = r"}"
+        var steps: u64 = 0
+        for not self.at_end() {
+            if steps >= 10000 {
+                self.error(self.cur_pos(), "bitfield parser exceeded step budget")
+                break
+            }
+            steps += 1
+            self.skip_newlines()
+            if self.check(TokenKind.RBrace) {
+                break
+            }
+            if self.is_decl_start() {
+                self.error(self.cur_pos(), "missing '{rb}' before declaration")
+                break
+            }
+
+            const field_pos = self.cur_pos()
+            var field_name = "<error>"
+            if self.check(TokenKind.Ident) {
+                field_name = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected field name")
+                while not self.at_end() and not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) {
+                    self.advance()
+                }
+                if self.check(TokenKind.Newline) { self.advance() }
+                continue
+            }
+
+            self.expect(TokenKind.Colon)
+            self.expect(TokenKind.LBracket)
+
+            // Parse bit range: [hi:lo] or single bit: [N]
+            var hi: i64 = 0
+            var lo: i64 = 0
+            if self.check(TokenKind.IntLit) {
+                const hi_lit = self.advance_lexeme()
+                hi = self.parse_int_literal(hi_lit)
+                if self.check(TokenKind.Colon) {
+                    self.advance()
+                    if self.check(TokenKind.IntLit) {
+                        const lo_lit = self.advance_lexeme()
+                        lo = self.parse_int_literal(lo_lit)
+                    } else {
+                        self.error(self.cur_pos(), "expected low bit index after ':'")
+                    }
+                } else {
+                    // Single bit: [N] means [N:N]
+                    lo = hi
+                }
+            } else {
+                self.error(self.cur_pos(), "expected bit index")
+            }
+
+            self.expect(TokenKind.RBracket)
+            fields.push(BitfieldFieldDecl{ name: field_name, pos: field_pos, hi: hi, lo: lo })
+            self.expect_newline()
+        }
+
+        if self.check(TokenKind.RBrace) {
+            self.advance()
+        } else if self.at_end() {
+            self.error(bf_pos, "expected '{rb}' to close bitfield")
+        }
+
+        return BitfieldDecl{
+            is_pub: is_pub,
+            pos: bf_pos,
+            name: name,
+            backing_type: backing,
+            fields: fields,
+        }
+    }
 }

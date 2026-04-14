@@ -400,7 +400,7 @@ pub struct Parser {
     }
 
     fn is_decl_start(self: &Parser) bool {
-        if self.check(TokenKind.KwFn) or self.check(TokenKind.KwStruct) or self.check(TokenKind.KwEnum) or self.check(TokenKind.KwImpl) or self.check(TokenKind.KwTrait) or self.check(TokenKind.KwUse) or self.check(TokenKind.KwTest) or self.check(TokenKind.KwType) {
+        if self.check(TokenKind.KwFn) or self.check(TokenKind.KwStruct) or self.check(TokenKind.KwEnum) or self.check(TokenKind.KwBitfield) or self.check(TokenKind.KwImpl) or self.check(TokenKind.KwTrait) or self.check(TokenKind.KwUse) or self.check(TokenKind.KwTest) or self.check(TokenKind.KwType) {
             return true
         }
         // DEC-011: effect ident before fn starts a declaration
@@ -409,7 +409,7 @@ pub struct Parser {
         }
         if self.check(TokenKind.KwPub) {
             const next = self.peek_kind()
-            if next == TokenKind.KwFn or next == TokenKind.KwStruct or next == TokenKind.KwEnum or next == TokenKind.KwImpl or next == TokenKind.KwTrait or next == TokenKind.KwUse or next == TokenKind.KwTest or next == TokenKind.KwType {
+            if next == TokenKind.KwFn or next == TokenKind.KwStruct or next == TokenKind.KwEnum or next == TokenKind.KwBitfield or next == TokenKind.KwImpl or next == TokenKind.KwTrait or next == TokenKind.KwUse or next == TokenKind.KwTest or next == TokenKind.KwType {
                 return true
             }
         }

@@ -265,6 +265,7 @@ pub struct Checker {
                 Decl.Trait(d) => { self.register_trait(&d) }
                 Decl.TypeAlias(d) => { self.register_type_alias(&d) }
                 Decl.Feature(d) => { self.register_feature(&d) }
+                Decl.Bitfield(_) => {}
                 _ => {}
             }
             di = di + 1

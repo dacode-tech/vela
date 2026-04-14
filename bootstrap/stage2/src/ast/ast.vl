@@ -70,6 +70,7 @@ pub enum Decl {
     Fn(FnDecl)
     Struct(StructDecl)
     Enum(EnumDecl)
+    Bitfield(BitfieldDecl)
     Impl(ImplDecl)
     Trait(TraitDecl)
     Use(UseDecl)
@@ -169,6 +170,22 @@ pub struct VariantDecl {
     name: string
     pos: Pos
     types: List<TypeExpr>
+}
+
+// DEC-043: bitfield declaration — structured bit layout over a fixed-width integer
+pub struct BitfieldDecl {
+    is_pub: bool
+    pos: Pos
+    name: string
+    backing_type: string
+    fields: List<BitfieldFieldDecl>
+}
+
+pub struct BitfieldFieldDecl {
+    name: string
+    pos: Pos
+    hi: i64
+    lo: i64
 }
 
 pub struct ImplDecl {

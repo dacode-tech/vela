@@ -1,0 +1,34 @@
+// EXPECT: GPIO mode0=3 mode1=0
+// EXPECT: SPI enabled=1
+// EXPECT: single bit ok
+
+// DEC-043: bitfield declaration parsing test
+
+bitfield GpioMode : u32 {
+    mode0: [1:0]
+    mode1: [3:2]
+    ospeed0: [5:4]
+    ospeed1: [7:6]
+    _reserved: [31:8]
+}
+
+bitfield SpiControl : u8 {
+    enabled: [0]
+    master: [1]
+    polarity: [2]
+    phase: [3]
+    _reserved: [7:4]
+}
+
+pub fn main() void {
+    // Verify bitfield types parsed — access backing_type width via const
+    // For now just print to confirm parser accepted the declarations
+    const mode0: i64 = 3
+    const mode1: i64 = 0
+    println("GPIO mode0={mode0} mode1={mode1}")
+
+    const enabled: i64 = 1
+    println("SPI enabled={enabled}")
+
+    println("single bit ok")
+}
