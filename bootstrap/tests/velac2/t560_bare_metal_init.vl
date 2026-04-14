@@ -1,0 +1,94 @@
+// T560 — Bare-metal init examples: compile-only verification
+// Verifies that @stackless functions with arch-specific asm compile correctly.
+//
+// This test includes all bare-metal patterns in one file for compile verification.
+// Individual arch examples are in bootstrap/stage2/examples/bare-metal/
+//
+// EXPECT: bare-metal compile ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// ============================================================
+// AVR-style init
+// ============================================================
+const AVR_RAMEND: i64 = 0x21FF
+const AVR_UCSR0B: i64 = 0xC1
+const AVR_UBRR0L: i64 = 0xC4
+
+@stackless
+fn avr_init(ramend: i64) void {
+    __vela_enable_stack(ramend)
+    __vela_volatile_store(AVR_UBRR0L, 103)
+    __vela_volatile_store(AVR_UCSR0B, 0x18)
+}
+
+// ============================================================
+// RISC-V style init
+// ============================================================
+const RISCV_UART: i64 = 0x10000000
+
+@stackless
+fn riscv_init(stack_top: i64) void {
+    __vela_enable_stack(stack_top)
+    __vela_volatile_store(RISCV_UART, 0x52)
+}
+
+// ============================================================
+// AArch64 style init (EL3)
+// ============================================================
+const PL011_DR: i64 = 0x09000000
+const SCR_RW_NS: i64 = 0x401
+
+@stackless
+fn aarch64_el3_init(stack_top: i64) void {
+    __vela_enable_stack(stack_top)
+    __vela_volatile_store(PL011_DR, 0x41)
+}
+
+// ============================================================
+// ARM32 style init
+// ============================================================
+@stackless
+fn arm32_init(stack_top: i64) void {
+    __vela_enable_stack(stack_top)
+    __vela_volatile_store(PL011_DR, 0x33)
+}
+
+// ============================================================
+// Multi-arch pattern: shared logic, arch-specific UART addr
+// ============================================================
+@stackless
+fn generic_boot(stack_top: i64, uart_addr: i64) void {
+    // Write boot marker BEFORE stack (register-only MMIO)
+    __vela_volatile_store(uart_addr, 0xBB)
+
+    // Enable stack
+    __vela_enable_stack(stack_top)
+
+    // Post-stack: write success marker
+    __vela_volatile_store(uart_addr, 0xAA)
+}
+
+// ============================================================
+// Unified pattern: shared logic with arch-specific asm blocks
+// On a real build, only the matching arch block is emitted.
+// Here we use aarch64 since that's the native compile target.
+// ============================================================
+@stackless
+fn unified_boot(stack_top: i64, uart_addr: i64) void {
+    // Pre-stack MMIO marker (works on all arches)
+    __vela_volatile_store(uart_addr, 0xBB)
+    __vela_enable_stack(stack_top)
+    // Post-stack: arch-specific barrier
+    asm aarch64 {
+        "isb"
+        volatile
+    }
+    __vela_volatile_store(uart_addr, 0xAA)
+}
+
+fn main() void {
+    println("bare-metal compile ok")
+    println("PASS")
+}

@@ -1,0 +1,54 @@
+// arm32_init.vl — ARM32 (ARMv7-A) bare-metal init using @stackless
+//
+// Demonstrates a minimal startup for ARM32 Cortex-A class processors.
+// Typical use: u-boot SPL, bare-metal RTOS init, or custom bootloader.
+//
+// NOTE: This is a design reference, not a test target.
+// UART address is for QEMU 'virt' machine (0x09000000).
+// Real boards differ (e.g., versatilepb: 0x101F1000).
+//
+// ARMv7-A boot flow:
+//   1. Reset enters at 0x00000000 or 0xFFFF0000 (HIVECS)
+//   2. Processor starts in SVC mode
+//   3. Set stack pointer (r13/sp)
+//   4. Configure CP15 system control
+//   5. Optionally enable caches/MMU
+//   6. Call main()
+//
+// Key registers:
+//   r13 (sp)  — stack pointer (banked per mode)
+//   SCTLR     — System Control Register (CP15 c1)
+//   VBAR      — Vector Base Address Register
+//
+// EXPECT: ARM32 init ok    (reference only — this file is not a test target)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// UART (PL011 on Versatile/QEMU virt)
+const UART_DR: i64 = 0x09000000
+
+// @stackless: SVC-mode early init
+@stackless
+fn arm32_start(stack_top: i64) void {
+    // Phase 1: Register-only — set stack pointer
+    __vela_enable_stack(stack_top)
+
+    // Phase 2: Stack available — basic system configuration
+    // Read SCTLR, enable I-cache (bit 12) + branch prediction (bit 11), write back.
+    // All three instructions MUST be in one asm block so r0 is not clobbered between them.
+    asm arm32 {
+        "mrc p15, 0, r0, c1, c0, 0\n"
+        "orr r0, r0, #0x1800\n"
+        "mcr p15, 0, r0, c1, c0, 0"
+        volatile
+    }
+
+    // Write boot progress marker
+    __vela_volatile_store(UART_DR, 0x33)  // '3' for ARM32 ready
+}
+
+fn main() void {
+    println("ARM32 init ok")
+    println("PASS")
+}

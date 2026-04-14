@@ -1,0 +1,70 @@
+// aarch64_init.vl — ARM64 bare-metal init using @stackless
+//
+// Demonstrates an EL3 → EL2/EL1 init sequence for AArch64.
+// Typical use: TF-A BL31, OP-TEE boot, or a custom firmware loader.
+//
+// AArch64 boot flow:
+//   1. Reset enters at EL3 (or EL2 for hypervisors)
+//   2. Set stack pointer for current exception level
+//   3. Configure SCTLR, SCR_EL3, HCR_EL2
+//   4. Optionally enable MMU (requires careful identity-mapped page tables)
+//   5. Drop to lower EL or call main
+//
+// Key registers:
+//   SP_EL3  — EL3 stack pointer
+//   SCR_EL3 — Secure Configuration Register
+//   HCR_EL2 — Hypervisor Configuration Register
+//   SCTLR_EL1 — System Control Register
+//
+// EXPECT: AArch64 init ok  (reference only — this file is not a test target)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// PL011 UART (QEMU virt or RPi)
+const UART_BASE: i64 = 0x09000000   // QEMU virt PL011
+const UART_DR: i64 = 0x09000000     // Data register
+const UART_FR: i64 = 0x09000018     // Flag register
+
+// SCR_EL3 bits
+const SCR_RW: i64 = 0x400   // bit 10: EL2 is AArch64
+const SCR_NS: i64 = 0x1     // bit 0: Non-secure
+const SCR_HCE: i64 = 0x100  // bit 8: HVC enable
+
+// @stackless: EL3 early init — no stack available yet
+@stackless
+fn el3_early_init(stack_top: i64) void {
+    // Phase 1: Register-only — set stack pointer
+    __vela_enable_stack(stack_top)
+
+    // Phase 2: Stack available — configure system registers
+    // Set SCR_EL3: enable AArch64 at EL2, non-secure, HVC enabled
+    var scr_val: i64 = SCR_RW + SCR_NS + SCR_HCE
+    asm aarch64 {
+        "msr scr_el3, $0"
+        in(reg) <- scr_val
+        volatile
+    }
+
+    // Write boot progress marker to UART
+    __vela_volatile_store(UART_DR, 0x41)  // 'A' for AArch64 ready
+}
+
+// @stackless: EL2 init after EL3 drops down
+@stackless
+fn el2_init(stack_top: i64) void {
+    __vela_enable_stack(stack_top)
+
+    // Configure HCR_EL2: route physical IRQ/FIQ, set AArch64 for EL1
+    var hcr_val: i64 = 0x80000000  // RW bit (EL1 is AArch64)
+    asm aarch64 {
+        "msr hcr_el2, $0"
+        in(reg) <- hcr_val
+        volatile
+    }
+}
+
+fn main() void {
+    println("AArch64 init ok")
+    println("PASS")
+}

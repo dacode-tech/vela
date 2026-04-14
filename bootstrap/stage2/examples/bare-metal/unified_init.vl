@@ -1,0 +1,166 @@
+// unified_init.vl — Multi-architecture boot init using @stackless + asm dispatch
+//
+// DESIGN PREVIEW: demonstrates how a SINGLE Vela function can handle
+// architecture-specific low-level init using asm { arch { } } dispatch blocks.
+// The compiler selects the correct block at compile time based on --target.
+//
+// NOTE: The multi-arch asm { arch1 {} arch2 {} } dispatch syntax is specified
+// in DEC-045 and defined in the AST (AsmMatchBlock), but the parser does not
+// yet support it. Currently, use separate `asm aarch64 {}` blocks per file.
+// This file is a design reference for the target syntax.
+//
+// This pattern is key to Vela's bare-metal story: write high-level boot logic
+// ONCE, with arch-specific asm only where hardware demands it.
+//
+// Supported architectures:
+//   - AVR (ATmega2560): 8-bit, memory-mapped I/O
+//   - RISC-V (RV32/64): CSR-based configuration
+//   - AArch64 (ARMv8): system register access via MSR/MRS
+//   - ARM32 (ARMv7-A): CP15 coprocessor instructions
+//
+// EXPECT: unified init ok  (reference only — this file is not a test target)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// ============================================================
+// UART addresses per platform (selected at compile time)
+// In a real project these would come from a board-support package.
+// ============================================================
+
+// QEMU virt PL011 (AArch64, ARM32)
+const PL011_DR: i64 = 0x09000000
+
+// QEMU virt RISC-V UART
+const RISCV_UART_TX: i64 = 0x10000000
+
+// ATmega2560 UART
+const AVR_UDR0: i64 = 0xC6
+
+// ============================================================
+// Unified early init: @stackless with asm [arch] {} dispatch
+// ============================================================
+
+// Phase 1 helper: write a boot-progress marker to the platform UART.
+// Uses __vela_volatile_store which works on all architectures.
+@stackless
+fn uart_boot_marker(uart_addr: i64, marker: i64) void {
+    __vela_volatile_store(uart_addr, marker)
+    // Note: no __vela_enable_stack — this is a leaf helper called
+    // from within the pre-stack region of the caller.
+    // The caller provides the stack.
+    // TODO: checker may need a "leaf stackless" exemption to allow
+    // @stackless without __vela_enable_stack() for pure-register helpers.
+}
+
+// Main early init — called from reset vector, no stack yet.
+// The function body is straight-line (required by @stackless),
+// but the asm blocks select the right instructions per target.
+@stackless
+fn platform_early_init(stack_top: i64) void {
+    // Step 1: Architecture-specific pre-stack setup
+    // Some architectures need register setup before SP is valid.
+    // AVR needs interrupts disabled (cli). RISC-V may need
+    // machine-mode trap vector. AArch64/ARM32 may need
+    // to clear pending exceptions.
+    //
+    // This asm block compiles to the correct instruction set
+    // based on --target. Only ONE branch is emitted.
+    asm {
+        aarch64 {
+            "dsb sy"  // data synchronization barrier
+            volatile
+        }
+        arm32 {
+            "cpsid if"  // disable IRQ+FIQ
+            volatile
+        }
+        riscv {
+            "csrw mie, zero"  // disable all machine interrupts
+            volatile
+        }
+        avr {
+            "cli"  // clear global interrupt flag
+            volatile
+        }
+    }
+
+    // Step 2: Set up the stack pointer (arch-independent intrinsic)
+    // The compiler emits the correct SP-write instruction:
+    //   AArch64: mov sp, x0
+    //   ARM32:   mov sp, r0  (conceptual — uses mov r13, r0)
+    //   RISC-V:  mv sp, a0
+    //   AVR:     out SPH/SPL
+    __vela_enable_stack(stack_top)
+
+    // Step 3: Post-stack arch-specific configuration
+    // Now we have a stack, so normal function calls work.
+    // Configure architecture-specific control registers.
+    asm {
+        aarch64 {
+            "isb"  // instruction synchronization barrier
+            volatile
+        }
+        arm32 {
+            "isb"
+            volatile
+        }
+        riscv {
+            "fence.i"  // instruction fence
+            volatile
+        }
+        avr {
+            "nop"  // AVR has no equivalent barrier
+            volatile
+        }
+    }
+}
+
+// ============================================================
+// Platform-specific UART init (post-stack, normal functions)
+// ============================================================
+
+// These are normal functions (not @stackless) called after
+// platform_early_init has set up the stack.
+fn uart_init_pl011() void {
+    // PL011 UART init for AArch64/ARM32 QEMU virt
+    // In production: set baud rate, enable TX/RX, configure FIFO
+    __vela_volatile_store(PL011_DR, 0x3E)  // '>' boot marker
+}
+
+fn uart_init_riscv() void {
+    // SiFive UART init for RISC-V QEMU virt
+    __vela_volatile_store(RISCV_UART_TX, 0x3E)
+}
+
+fn uart_init_avr() void {
+    // ATmega2560 UART init
+    const UBRR0L: i64 = 0xC4
+    const UBRR0H: i64 = 0xC5
+    const UCSR0B: i64 = 0xC1
+    __vela_volatile_store(UBRR0H, 0)
+    __vela_volatile_store(UBRR0L, 103)    // 9600 baud at 16MHz
+    __vela_volatile_store(UCSR0B, 0x18)   // RXEN0 | TXEN0
+}
+
+// ============================================================
+// Example: full boot sequence
+// ============================================================
+//
+// In a real bare-metal project, the linker script would place
+// platform_early_init at the reset vector. The boot flow is:
+//
+//   RESET → platform_early_init(STACK_TOP)
+//         → uart_init_xxx()
+//         → main()
+//
+// The @stackless annotation ensures the compiler generates
+// register-only code for the pre-stack phase. After
+// __vela_enable_stack(), normal Vela code runs.
+
+fn main() void {
+    // We can't call platform_early_init from userspace (would crash SP).
+    // Just verify everything compiles and the architecture dispatch works.
+    println("unified init ok")
+    println("PASS")
+}

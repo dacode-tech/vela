@@ -1,0 +1,46 @@
+// riscv_init.vl — RISC-V bare-metal init using @stackless
+//
+// Demonstrates a minimal _start for RISC-V (RV32/RV64).
+// Runs in register-only mode until stack pointer is configured.
+//
+// Typical RISC-V boot flow:
+//   1. Hardware resets to _start (mtvec or reset vector)
+//   2. Set sp to top of SRAM/DRAM
+//   3. Configure trap handler (mtvec)
+//   4. Optionally set up PMP, enable interrupts
+//   5. Call main()
+//
+// RISC-V convention: sp = x2, gp = x3, tp = x4
+//
+// EXPECT: RISC-V init ok   (reference only — this file is not a test target)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// RISC-V UART (SiFive UART0 or QEMU virt UART at 0x10000000)
+const UART_BASE: i64 = 0x10000000
+const UART_TXDATA: i64 = 0x10000000  // TX data register
+
+// @stackless: pure register-based init before stack is available
+@stackless
+fn riscv_start(stack_top: i64, trap_handler: i64) void {
+    // Phase 1: Register-only — set up stack pointer
+    // On real hardware, sp is undefined after reset
+    __vela_enable_stack(stack_top)
+
+    // Phase 2: Stack available — configure CSRs via inline asm
+    // Set mtvec (machine trap vector) to our trap handler
+    asm riscv {
+        "csrw mtvec, $0"
+        in(reg) <- trap_handler
+        volatile
+    }
+
+    // Write a marker byte to UART to signal boot progress
+    __vela_volatile_store(UART_TXDATA, 0x52)  // 'R' for RISC-V ready
+}
+
+fn main() void {
+    println("RISC-V init ok")
+    println("PASS")
+}
