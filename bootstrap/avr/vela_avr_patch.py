@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Vela IR → AVR IR patcher.
 
-Transforms velac1's host-targeted LLVM IR into AVR-compatible IR.
-This is a temporary bridge until the compiler gains cross-compilation.
+Transforms velac2's host-targeted (64-bit) LLVM IR into AVR-compatible IR.
+This is a temporary bridge until velac2 gains native cross-compilation.
+See docs/stage2/AVR_CROSS_COMPILATION.md for the elimination roadmap.
 
 Key transformations:
   - Replace target triple with avr-atmel-none
