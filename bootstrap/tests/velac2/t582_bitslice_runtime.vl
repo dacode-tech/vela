@@ -1,0 +1,107 @@
+// T582 -- DEC-043 Wave 5: bit-slice runtime test
+// Verifies .[hi:lo] extract and x.[hi:lo] = val insert at runtime.
+//
+// EXPECT: extract-4bit-ok
+// EXPECT: extract-1bit-ok
+// EXPECT: insert-ok
+// EXPECT: rmw-ok
+// EXPECT: chain-ok
+// EXPECT: fullwidth-ok
+// EXPECT: bit63-ok
+
+fn println(s: string) void
+fn i64_to_string(val: i64) string
+
+fn test_extract_4bit() void {
+    // 0xAB = 0b10101011
+    // bits[7:4] = 0b1010 = 10
+    const x: i64 = 171
+    const nibble = x.[7:4]
+    if nibble == 10 {
+        println("extract-4bit-ok")
+    } else {
+        println("extract-4bit-FAIL")
+    }
+}
+
+fn test_extract_1bit() void {
+    // 0b10101011, bit[5] = 1
+    const x: i64 = 171
+    const b = x.[5:5]
+    if b == 1 {
+        println("extract-1bit-ok")
+    } else {
+        println("extract-1bit-FAIL")
+    }
+}
+
+fn test_insert() void {
+    // Set bits[3:0] = 0xF on zero → 15
+    var x: i64 = 0
+    x.[3:0] = 15
+    if x == 15 {
+        println("insert-ok")
+    } else {
+        println("insert-FAIL")
+    }
+}
+
+fn test_read_modify_write() void {
+    // Start with 0xFF (255), set bits[7:4] = 0x5 → 0x5F = 95
+    var x: i64 = 255
+    x.[7:4] = 5
+    if x == 95 {
+        println("rmw-ok")
+    } else {
+        println("rmw-FAIL")
+    }
+}
+
+fn test_chained() void {
+    // Set two separate nibbles
+    var x: i64 = 0
+    x.[3:0] = 10
+    x.[7:4] = 5
+    // Should be 0x5A = 90
+    if x == 90 {
+        println("chain-ok")
+    } else {
+        println("chain-FAIL")
+    }
+}
+
+fn main() void {
+    test_extract_4bit()
+    test_extract_1bit()
+    test_insert()
+    test_read_modify_write()
+    test_chained()
+    test_fullwidth()
+    test_bit63()
+}
+
+fn test_fullwidth() void {
+    // x.[63:0] extracts the whole value — exercises width-64 guard
+    const x: i64 = 42
+    const all = x.[63:0]
+    if all == 42 {
+        println("fullwidth-ok")
+    } else {
+        println("fullwidth-FAIL")
+    }
+}
+
+fn test_bit63() void {
+    // Test single bit at position 63 (sign bit boundary)
+    // 1 << 63 as unsigned = -9223372036854775808 as signed i64
+    // We use negative literal: -9223372036854775808 is MIN_I64
+    // Instead: set bit 63 via insert, then read it back
+    var x: i64 = 0
+    x.[63:63] = 1
+    const b = x.[63:63]
+    if b == 1 {
+        println("bit63-ok")
+    } else {
+        println("bit63-FAIL")
+    }
+}

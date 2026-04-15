@@ -62,6 +62,13 @@ impl Lowerer {
                 self.error(x.pos, "spread expressions not supported in HIR")
                 return hir_int_lit(0, TYPE_I64, x.pos)
             }
+            Expr.BitSlice(x) => {
+                // TODO(stage2): lower bit-slice as extract_bits builtin
+                self.lower_expr(&x.x)
+                self.lower_expr(&x.hi)
+                self.lower_expr(&x.lo)
+                return hir_int_lit(0, TYPE_I64, x.dot_pos)
+            }
         }
     }
 
@@ -488,6 +495,7 @@ fn pattern_pos(e: &Expr) Pos {
         Expr.Range(x) => { return x.pos }
         Expr.Closure(x) => { return x.pos }
         Expr.Slice(x) => { return x.lb_pos }
+        Expr.BitSlice(x) => { return x.dot_pos }
         Expr.Spread(x) => { return x.pos }
     }
 }

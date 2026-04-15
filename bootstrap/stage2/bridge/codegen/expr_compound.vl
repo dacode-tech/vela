@@ -9,7 +9,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit,
+    SliceExpr, FieldInit, BitSliceExpr,
 }
 use token { TokenKind }
 use types { str_eq }
@@ -40,6 +40,7 @@ fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
 fn LLVMBuildNot(b: u64, v: u64, n: string) u64
 fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSelect(b: u64, cond: u64, then_v: u64, else_v: u64, n: string) u64
 fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, count: u64, name: string) u64
 fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
 fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
@@ -391,5 +392,27 @@ pub fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
         const _v = codegen_expr(ctx, &elems[ei])
     }
     return LLVMConstInt(ctx.ty_i64, 0, 0)
+}
+
+// ============================================================
+// DEC-043: Bit-slice expr.[hi:lo] — extract bits from integer
+// ============================================================
+
+pub fn codegen_bitslice(ctx: &mut CodegenCtx, e: &BitSliceExpr) u64 {
+    const val = codegen_expr(ctx, &e.x)
+    const hi_val = codegen_expr(ctx, &e.hi)
+    const lo_val = codegen_expr(ctx, &e.lo)
+    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const diff = LLVMBuildSub(ctx.builder, hi_val, lo_val, "bs.diff")
+    const width = LLVMBuildAdd(ctx.builder, diff, one, "bs.width")
+    // Guard: width >= 64 → mask = -1 (avoids shl i64 1, 64 UB)
+    const c64 = LLVMConstInt(ctx.ty_i64, 64, 0)
+    const all_ones = LLVMConstInt(ctx.ty_i64, 0 - 1, 0)
+    const is_full = LLVMBuildICmp(ctx.builder, 35, width, c64, "bs.full")
+    const shl = LLVMBuildShl(ctx.builder, one, width, "bs.shl")
+    const narrow_mask = LLVMBuildSub(ctx.builder, shl, one, "bs.nmask")
+    const mask = LLVMBuildSelect(ctx.builder, is_full, all_ones, narrow_mask, "bs.mask")
+    const shifted = LLVMBuildLShr(ctx.builder, val, lo_val, "bs.shr")
+    return LLVMBuildAnd(ctx.builder, shifted, mask, "bs.extract")
 }
 

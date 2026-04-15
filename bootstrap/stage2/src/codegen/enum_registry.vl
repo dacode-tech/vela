@@ -41,6 +41,7 @@ pub fn register_all_enum_types(ctx: &mut CodegenCtx) void {
     CodegenCtx.register_enum_payload(ctx, "Expr", "Propagate", "PropagateExpr")
     CodegenCtx.register_enum_payload(ctx, "Expr", "Range", "RangeExpr")
     CodegenCtx.register_enum_payload(ctx, "Expr", "Slice", "SliceExpr")
+    CodegenCtx.register_enum_payload(ctx, "Expr", "BitSlice", "BitSliceExpr")
     CodegenCtx.register_enum_payload(ctx, "Expr", "Spread", "SpreadExpr")
     CodegenCtx.register_enum_payload(ctx, "Expr", "StringLit", "StringLitExpr")
     CodegenCtx.register_enum_payload(ctx, "Expr", "StructLiteral", "StructLitExpr")

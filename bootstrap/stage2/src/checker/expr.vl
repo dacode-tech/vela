@@ -599,6 +599,22 @@ impl Checker {
             Expr.Spread(sp) => {
                 return self.check_expr(&sp.x)
             }
+            Expr.BitSlice(bs) => {
+                // TODO(stage2): validate bs.x is integer type (velac1 type_name on
+                // check_expr return is unreliable — DEC-033 string-based narrowing)
+                const x_ty = self.check_expr(&bs.x)
+                const hi_ty = self.check_expr(&bs.hi)
+                const lo_ty = self.check_expr(&bs.lo)
+                // Best-effort: check type name when available
+                const xtn = type_name(x_ty)
+                if xtn == "string" {
+                    self.error(bs.dot_pos, "bit-slice .[hi:lo] requires integer operand, found 'string'")
+                }
+                if xtn == "bool" {
+                    self.error(bs.dot_pos, "bit-slice .[hi:lo] requires integer operand, found 'bool'")
+                }
+                return mk_i64()
+            }
         }
     }
 

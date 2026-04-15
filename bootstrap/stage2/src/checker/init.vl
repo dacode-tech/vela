@@ -447,6 +447,11 @@ impl Checker {
             Expr.Spread(sp) => {
                 self.check_init_expr(tracker, &sp.x)
             }
+            Expr.BitSlice(bs) => {
+                self.check_init_expr(tracker, &bs.x)
+                self.check_init_expr(tracker, &bs.hi)
+                self.check_init_expr(tracker, &bs.lo)
+            }
         }
     }
 }

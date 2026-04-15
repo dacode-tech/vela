@@ -8,6 +8,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, RangeExpr,
     ClosureExpr, ClosureParam, SpreadExpr, FieldInit,
+    BitSliceExpr,
 }
 use parser { Parser }
 
@@ -170,8 +171,18 @@ impl Parser {
             }
             if self.check(TokenKind.Dot) {
                 const dot = self.advance_pos()
-                const field = self.expect_lexeme(TokenKind.Ident)
-                expr = Expr.Field(FieldExpr{ x: expr, field: field, dot_pos: dot })
+                // DEC-043: .[hi:lo] bit-slice syntax
+                if self.check(TokenKind.LBracket) {
+                    self.advance_pos()
+                    const hi = self.parse_expr()
+                    self.expect(TokenKind.Colon)
+                    const lo = self.parse_expr()
+                    self.expect(TokenKind.RBracket)
+                    expr = Expr.BitSlice(BitSliceExpr{ x: expr, dot_pos: dot, hi: hi, lo: lo })
+                } else {
+                    const field = self.expect_lexeme(TokenKind.Ident)
+                    expr = Expr.Field(FieldExpr{ x: expr, field: field, dot_pos: dot })
+                }
             } else if self.check(TokenKind.LParen) {
                 const lp = self.advance_pos()
                 var args = List<Expr>.new()

@@ -11,7 +11,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit,
+    SliceExpr, FieldInit, BitSliceExpr,
 }
 use token { TokenKind }
 use types { str_eq }
@@ -125,6 +125,7 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
             ctx.error("slice expr not yet implemented in codegen")
             return LLVMConstInt(ctx.ty_i64, 0, 0)
         }
+        Expr.BitSlice(e) => { return codegen_bitslice(ctx, &e) }
     }
     return LLVMConstInt(ctx.ty_i64, 0, 0)
 }

@@ -357,6 +357,7 @@ pub enum Expr {
     Field(FieldExpr)
     Index(IndexExpr)
     Slice(SliceExpr)
+    BitSlice(BitSliceExpr)
     Propagate(PropagateExpr)
     Fallback(FallbackExpr)
     StructLiteral(StructLitExpr)
@@ -437,6 +438,14 @@ pub struct SliceExpr {
     low: Option<Expr>
     high: Option<Expr>
     rb_pos: Pos
+}
+
+// DEC-043: expr.[hi:lo] bit-slice on integers
+pub struct BitSliceExpr {
+    x: Expr
+    dot_pos: Pos
+    hi: Expr
+    lo: Expr
 }
 
 pub struct PropagateExpr {

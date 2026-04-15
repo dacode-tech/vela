@@ -11,7 +11,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit,
+    SliceExpr, FieldInit, BitSliceExpr,
 }
 use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
@@ -143,6 +143,7 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
             return LLVMConstInt(ctx.ty_i64, 0, 0)
         }
         Expr.Slice(e) => { return codegen_slice(ctx, &e) }
+        Expr.BitSlice(e) => { return codegen_bitslice(ctx, &e) }
     }
     return LLVMConstInt(ctx.ty_i64, 0, 0)
 }

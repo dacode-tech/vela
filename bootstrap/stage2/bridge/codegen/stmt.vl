@@ -12,6 +12,7 @@ use ast {
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
     StructLitExpr, FieldExpr, IdentExpr, CallExpr,
     TypeExpr, NamedTypeExpr, GenericTypeExpr,
+    BitSliceExpr,
 }
 use token { TokenKind }
 use types { str_eq }
@@ -46,9 +47,11 @@ fn LLVMBuildSRem(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildXor(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildNot(b: u64, v: u64, n: string) u64
 fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSelect(b: u64, cond: u64, then_v: u64, else_v: u64, n: string) u64
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
 fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
@@ -298,6 +301,28 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 }
             }
         }
+        Expr.BitSlice(bs) => {
+            // DEC-043: x.[hi:lo] = val → read-modify-write on variable
+            // Compound assignment (+=, -=) not supported on bit-slices
+            if is_compound_assign(s.op) != 0 {
+                ctx.error("compound assignment (+=, -=, etc.) not supported on bit-slice targets")
+                return 0
+            }
+            const bs_x = BitSliceExpr.__field_get_x(bs)
+            match bs_x {
+                Expr.Ident(id) => {
+                    const ptr = ctx.lookup_sym(IdentExpr.__field_get_name(id))
+                    if ptr != 0 {
+                        const cur = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "bs.cur")
+                        const updated = bitslice_insert(ctx, cur, effective_rhs, &bs)
+                        LLVMBuildStore(ctx.builder, updated, ptr)
+                    }
+                }
+                _ => {
+                    ctx.error("bit-slice assignment requires a variable on the left-hand side")
+                }
+            }
+        }
         _ => {
             // Index/complex assignment — evaluate both sides to keep IR valid
             const _target = codegen_expr(ctx, &s.target)
@@ -448,6 +473,31 @@ pub fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64
 
 // ============================================================
 // Tests
+// ============================================================
+// DEC-043: Bit-slice insert helper for x.[hi:lo] = val
+// ============================================================
+
+fn bitslice_insert(ctx: &mut CodegenCtx, cur: u64, val: u64, bs: &BitSliceExpr) u64 {
+    const hi_val = codegen_expr(ctx, &bs.hi)
+    const lo_val = codegen_expr(ctx, &bs.lo)
+    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const diff = LLVMBuildSub(ctx.builder, hi_val, lo_val, "bsi.diff")
+    const width = LLVMBuildAdd(ctx.builder, diff, one, "bsi.width")
+    // Guard: width >= 64 → mask = -1 (avoids shl i64 1, 64 UB)
+    const c64 = LLVMConstInt(ctx.ty_i64, 64, 0)
+    const all_ones = LLVMConstInt(ctx.ty_i64, 0 - 1, 0)
+    const is_full = LLVMBuildICmp(ctx.builder, 35, width, c64, "bsi.full")
+    const shl = LLVMBuildShl(ctx.builder, one, width, "bsi.shl")
+    const narrow_mask = LLVMBuildSub(ctx.builder, shl, one, "bsi.nmask")
+    const mask = LLVMBuildSelect(ctx.builder, is_full, all_ones, narrow_mask, "bsi.mask")
+    const shifted_mask = LLVMBuildShl(ctx.builder, mask, lo_val, "bsi.smask")
+    const inv_mask = LLVMBuildNot(ctx.builder, shifted_mask, "bsi.inv")
+    const cleared = LLVMBuildAnd(ctx.builder, cur, inv_mask, "bsi.clear")
+    const masked_val = LLVMBuildAnd(ctx.builder, val, mask, "bsi.vmask")
+    const shifted_val = LLVMBuildShl(ctx.builder, masked_val, lo_val, "bsi.vshl")
+    return LLVMBuildOr(ctx.builder, cleared, shifted_val, "bsi.insert")
+}
+
 // ============================================================
 
 test "ICMP_SLT matches LLVM" {
