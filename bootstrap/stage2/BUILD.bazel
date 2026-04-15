@@ -604,3 +604,10 @@ filegroup(
     srcs = ["linker/arm32_virt.ld"],
     visibility = ["//bootstrap/tests:__pkg__"],
 )
+
+# x86-64 Linux user-mode runtime (crt0 with syscall-based I/O)
+filegroup(
+    name = "x86_64_crt0",
+    srcs = ["runtime/platform/x86_64_crt0.ll"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)

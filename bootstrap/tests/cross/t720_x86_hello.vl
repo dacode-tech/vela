@@ -1,0 +1,20 @@
+// t720_x86_hello.vl — x86-64 cross-compilation test: QEMU user-mode
+//
+// Verifies the full pipeline: velac2 --target x86_64 → LLC → ld.lld → qemu-x86_64
+// Output goes through Linux write(2) syscall → QEMU user-mode → stdout
+//
+// Tests: string constants, println, arithmetic, control flow
+//
+// NOTE: Requires Linux or qemu-x86_64 user-mode emulator (not available on macOS).
+//
+// EXPECT: Hello x86_64
+// EXPECT: ok
+
+fn main() void {
+    println("Hello x86_64")
+
+    const x: i64 = 8 * 8
+    if x == 64 {
+        println("ok")
+    }
+}

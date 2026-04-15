@@ -2585,6 +2585,16 @@ vela_qemu_test(
     tags = ["cross", "arm32", "qemu"],
 )
 
+vela_qemu_test(
+    name = "t720_x86_hello",
+    size = "small",
+    src = "cross/t720_x86_hello.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "x86_64",
+    runtime = ["//bootstrap/stage2:x86_64_crt0"],
+    tags = ["cross", "x86_64", "qemu"],
+)
+
 test_suite(
     name = "cross_qemu_all",
     tags = ["cross"],
@@ -2593,6 +2603,7 @@ test_suite(
         ":t701_avr_asm",
         ":t710_riscv_hello",
         ":t711_riscv_stackless",
+        ":t720_x86_hello",
         ":t730_aarch64_hello",
         ":t740_arm32_hello",
     ],

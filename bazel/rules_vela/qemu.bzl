@@ -59,8 +59,17 @@ def _vela_qemu_test_impl(ctx):
         qemu_cmd = "qemu-system-arm"
         qemu_args = "-machine virt -cpu cortex-a15 -nographic -kernel"
         qemu_timeout = "5"
+    elif target == "x86_64":
+        triple = "x86_64-unknown-linux-gnu"
+        mcpu = "generic"
+        linker_cmd = "ld.lld"
+        alt_linker_cmd = ""
+        linker_args = "--nostdlib --static"
+        qemu_cmd = "qemu-x86_64"
+        qemu_args = ""
+        qemu_timeout = "5"
     else:
-        fail("Unsupported target: %s. Supported: avr, riscv64, aarch64, arm32" % target)
+        fail("Unsupported target: %s. Supported: avr, riscv64, aarch64, arm32, x86_64" % target)
 
     # --- Step 1: .vl → .ll (velac2 --target) ---
     ll_out = ctx.actions.declare_file(basename + ".ll")
@@ -193,14 +202,21 @@ if [ -z "$EXPECTED" ]; then
     exit 1
 fi
 
-# Run under QEMU with serial capture to file (avoids monitor text pollution)
+# Run under QEMU with output capture
 OUTFILE=$(mktemp)
 trap "rm -f $OUTFILE" EXIT
-timeout "$TIMEOUT" $QEMU {qemu_args} "$ELF" \\
-    -chardev file,id=ser0,path="$OUTFILE" \\
-    -serial chardev:ser0 \\
-    -monitor none \\
-    2>/dev/null || true
+QEMU_ARGS="{qemu_args}"
+if [ -z "$QEMU_ARGS" ]; then
+    # User-mode emulation: stdout goes directly to file
+    timeout "$TIMEOUT" $QEMU "$ELF" > "$OUTFILE" 2>/dev/null || true
+else
+    # System emulation: serial capture to file (avoids monitor text pollution)
+    timeout "$TIMEOUT" $QEMU $QEMU_ARGS "$ELF" \\
+        -chardev file,id=ser0,path="$OUTFILE" \\
+        -serial chardev:ser0 \\
+        -monitor none \\
+        2>/dev/null || true
+fi
 ACTUAL=$(cat "$OUTFILE" | tr -d '\\r' | sed '/^$/d')
 
 if [ "$EXPECTED" = "$ACTUAL" ]; then
@@ -249,7 +265,7 @@ vela_qemu_test = rule(
         ),
         "target": attr.string(
             mandatory = True,
-            doc = "Target architecture: avr, riscv64, aarch64, arm32",
+            doc = "Target architecture: avr, riscv64, aarch64, arm32, x86_64",
         ),
         "runtime": attr.label_list(
             default = [],
