@@ -73,6 +73,55 @@ fn vela_di_create_auto_variable(builder: u64, scope: u64, name: string, type_ref
 fn vela_di_insert_declare(builder: u64, alloca: u64, var_info: u64, loc: u64, bb: u64) u64
 fn LLVMGetInsertBlock(builder: u64) u64
 
+// String prefix check for target triples (inline, no cross-file deps).
+fn target_starts_with_prefix(s: string, prefix: string) bool {
+    const slen = strlen(s)
+    const plen = strlen(prefix)
+    if plen > slen { return false }
+    var i: u64 = 0
+    while i < plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn codegen_str_contains(s: string, sub: string) bool {
+    const slen = strlen(s)
+    const sublen = strlen(sub)
+    if sublen > slen { return false }
+    var i: u64 = 0
+    const limit = slen - sublen + 1
+    while i < limit {
+        var matched = true
+        var j: u64 = 0
+        while j < sublen {
+            if byte_at(s, i + j) != byte_at(sub, j) {
+                matched = false
+                j = sublen
+            } else {
+                j = j + 1
+            }
+        }
+        if matched { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn codegen_str_ends_with(s: string, suffix: string) bool {
+    const slen = strlen(s)
+    const suflen = strlen(suffix)
+    if suflen > slen { return false }
+    var i: u64 = 0
+    const start = slen - suflen
+    while i < suflen {
+        if byte_at(s, start + i) != byte_at(suffix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
 // ============================================================
 // CodegenCtx — holds all codegen state
 // ============================================================
@@ -181,6 +230,11 @@ pub struct CodegenCtx {
     test_names: List<string>
     test_fn_names: List<string>
 
+    // Target properties (appended to preserve existing field indices)
+    // ptr_bits: 16=AVR, 32=ARM32/WASM32/RISCV32, 64=default
+    // Bit 8 set = bare-metal target (encoded to avoid struct field limit)
+    target_flags: u64
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -192,7 +246,20 @@ pub struct CodegenCtx {
 
         const b = LLVMCreateBuilderInContext(ctx)
 
-        // Initialize debug info: DIBuilder → DIFile → compile unit
+        // Compute target_flags: bits 0-7 = pointer width, bit 8 = bare-metal
+        var tflags: u64 = 64
+        if target_starts_with_prefix(triple, "avr") { tflags = 16 }
+        else if target_starts_with_prefix(triple, "wasm32") { tflags = 32 }
+        else if target_starts_with_prefix(triple, "riscv32") { tflags = 32 }
+        else if target_starts_with_prefix(triple, "armv") { tflags = 32 }
+        else if target_starts_with_prefix(triple, "arm-") { tflags = 32 }
+        else if target_starts_with_prefix(triple, "thumb") { tflags = 32 }
+        // Set bare-metal flag (bit 8 = 256)
+        if target_starts_with_prefix(triple, "avr") { tflags = tflags + 256 }
+        else if codegen_str_contains(triple, "-none") { tflags = tflags + 256 }
+        else if codegen_str_ends_with(triple, "-elf") { tflags = tflags + 256 }
+
+        // Initialize debug info: DIBuilder -> DIFile -> compile unit
         const dib = vela_di_create_builder(m)
         const dif = vela_di_create_file(dib, name, ".")
         const dicu = vela_di_create_compile_unit(dib, dif)
@@ -270,6 +337,7 @@ pub struct CodegenCtx {
             test_filter: "",
             test_names: List<string>.new(),
             test_fn_names: List<string>.new(),
+            target_flags: tflags,
         }
     }
 
@@ -344,6 +412,31 @@ pub struct CodegenCtx {
     // Get the builder handle.
     pub fn get_builder(self: &CodegenCtx) u64 {
         return self.builder
+    }
+
+    // Get pointer width in bits for the target (16/32/64).
+    pub fn get_ptr_bits(self: &CodegenCtx) u64 {
+        // Bits 0-7 of target_flags hold pointer width
+        return self.target_flags % 256
+    }
+
+    // Get LLVM type for pointer-width integers (i16/i32/i64).
+    pub fn get_ty_size(self: &CodegenCtx) u64 {
+        const bits = self.target_flags % 256
+        if bits == 16 { return self.ty_i16 }
+        if bits == 32 { return self.ty_i32 }
+        return self.ty_i64
+    }
+
+    // Check if target is bare-metal (no OS runtime).
+    pub fn get_is_bare_metal(self: &CodegenCtx) bool {
+        // Bit 8 (256) of target_flags is the bare-metal flag
+        return self.target_flags > 255
+    }
+
+    // Check if target is AVR.
+    pub fn get_is_avr(self: &CodegenCtx) bool {
+        return target_starts_with_prefix(self.target_triple, "avr")
     }
 
     // Print module IR to string (returns LLVMMessage, caller disposes).
@@ -785,6 +878,30 @@ pub struct CodegenCtx {
 }
 
 // ============================================================
+// Target query helpers (free-standing, for cross-file forward declarations)
+// ============================================================
+
+pub fn codegen_target_is_avr(ctx: &CodegenCtx) bool {
+    return target_starts_with_prefix(ctx.target_triple, "avr")
+}
+
+pub fn codegen_target_is_bare_metal(ctx: &CodegenCtx) bool {
+    return ctx.target_flags > 255
+}
+
+pub fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64 {
+    return ctx.target_flags % 256
+}
+
+// Get LLVM type for pointer-width integers (free-standing version).
+pub fn codegen_target_ty_size(ctx: &CodegenCtx) u64 {
+    const bits = ctx.target_flags % 256
+    if bits == 16 { return ctx.ty_i16 }
+    if bits == 32 { return ctx.ty_i32 }
+    return ctx.ty_i64
+}
+
+// ============================================================
 // Orchestration: codegen a file
 // ============================================================
 
@@ -889,5 +1006,50 @@ test "CodegenCtx scope push/pop" {
     ctx.pop_scope()
     assert_eq(ctx.lookup_sym("inner"), 0)
     assert_eq(ctx.lookup_sym("outer"), 1)
+    ctx.dispose()
+}
+
+test "target_starts_with_prefix basic cases" {
+    assert_eq(target_starts_with_prefix("avr-atmel-none", "avr"), true)
+    assert_eq(target_starts_with_prefix("arm64-apple-macosx", "arm64"), true)
+    assert_eq(target_starts_with_prefix("x86_64-linux", "avr"), false)
+    assert_eq(target_starts_with_prefix("", "avr"), false)
+}
+
+test "codegen_str_contains and codegen_str_ends_with" {
+    assert_eq(codegen_str_contains("arm-none-eabi", "-none"), true)
+    assert_eq(codegen_str_contains("x86_64-linux-gnu", "-none"), false)
+    assert_eq(codegen_str_ends_with("riscv64-unknown-elf", "-elf"), true)
+    assert_eq(codegen_str_ends_with("arm64-apple-macosx", "-elf"), false)
+}
+
+test "CodegenCtx target flags for AVR" {
+    var ctx = CodegenCtx.new("test", "avr-atmel-none")
+    assert_eq(ctx.get_ptr_bits(), 16)
+    assert_eq(ctx.get_is_bare_metal(), true)
+    assert_eq(ctx.get_is_avr(), true)
+    assert(ctx.get_ty_size() != 0)
+    assert_eq(codegen_target_is_avr(&ctx), true)
+    assert_eq(codegen_target_is_bare_metal(&ctx), true)
+    assert_eq(codegen_target_ptr_bits(&ctx), 16)
+    ctx.dispose()
+}
+
+test "CodegenCtx target flags for host" {
+    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
+    assert_eq(ctx.get_ptr_bits(), 64)
+    assert_eq(ctx.get_is_bare_metal(), false)
+    assert_eq(ctx.get_is_avr(), false)
+    assert_eq(codegen_target_is_avr(&ctx), false)
+    assert_eq(codegen_target_is_bare_metal(&ctx), false)
+    assert_eq(codegen_target_ptr_bits(&ctx), 64)
+    ctx.dispose()
+}
+
+test "CodegenCtx target flags for ARM32 bare-metal" {
+    var ctx = CodegenCtx.new("test", "armv7-none-eabi")
+    assert_eq(ctx.get_ptr_bits(), 32)
+    assert_eq(ctx.get_is_bare_metal(), true)
+    assert_eq(ctx.get_is_avr(), false)
     ctx.dispose()
 }

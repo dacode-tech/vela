@@ -215,6 +215,59 @@ fn target_starts_with(s: string, prefix: string) bool {
     return true
 }
 
+// String contains check (byte-level scan).
+fn target_contains(s: string, sub: string) bool {
+    const slen = s.len()
+    const sublen = sub.len()
+    if sublen > slen { return false }
+    var i: u64 = 0
+    const limit = slen - sublen + 1
+    while i < limit {
+        var found = true
+        var j: u64 = 0
+        while j < sublen {
+            if s.byte_at(i + j) != sub.byte_at(j) {
+                found = false
+                j = sublen
+            } else {
+                j = j + 1
+            }
+        }
+        if found { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// String ends-with check (byte-level).
+fn target_ends_with(s: string, suffix: string) bool {
+    const slen = s.len()
+    const suflen = suffix.len()
+    if suflen > slen { return false }
+    var i: u64 = 0
+    const start = slen - suflen
+    while i < suflen {
+        if s.byte_at(start + i) != suffix.byte_at(i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Determine pointer width in bits from a target triple string.
+pub fn target_ptr_bits_from_triple(triple: string) u64 {
+    const arch = target_parse_arch(triple)
+    return target_pointer_bits(arch)
+}
+
+// Detect bare-metal target (no OS runtime available).
+// Matches: avr-*, *-none-*, *-none, *-unknown-elf, *-elf
+pub fn target_is_bare_metal(triple: string) bool {
+    if target_starts_with(triple, "avr") { return true }
+    if target_contains(triple, "-none") { return true }
+    if target_ends_with(triple, "-elf") { return true }
+    return false
+}
+
 test "target_parse_arch identifies architectures" {
     assert_eq(target_parse_arch("aarch64-apple-macosx14.0.0"), TargetArch.AArch64)
     assert_eq(target_parse_arch("arm64-apple-macosx14.0.0"), TargetArch.AArch64)
@@ -243,4 +296,23 @@ test "target_arch_name returns human-readable names" {
     assert_eq(target_arch_name(TargetArch.AArch64), "aarch64")
     assert_eq(target_arch_name(TargetArch.AVR), "avr")
     assert_eq(target_arch_name(TargetArch.WASM32), "wasm32")
+}
+
+test "target_ptr_bits_from_triple resolves via arch" {
+    assert_eq(target_ptr_bits_from_triple("avr-atmel-none"), 16)
+    assert_eq(target_ptr_bits_from_triple("arm64-apple-macosx14.0.0"), 64)
+    assert_eq(target_ptr_bits_from_triple("wasm32-unknown-wasi"), 32)
+    assert_eq(target_ptr_bits_from_triple("riscv32-unknown-elf"), 32)
+    assert_eq(target_ptr_bits_from_triple("armv7-none-eabi"), 32)
+    assert_eq(target_ptr_bits_from_triple("x86_64-unknown-linux-gnu"), 64)
+}
+
+test "target_is_bare_metal detects bare-metal" {
+    assert_eq(target_is_bare_metal("avr-atmel-none"), true)
+    assert_eq(target_is_bare_metal("arm-none-eabi"), true)
+    assert_eq(target_is_bare_metal("riscv64-unknown-elf"), true)
+    assert_eq(target_is_bare_metal("aarch64-none-elf"), true)
+    assert_eq(target_is_bare_metal("arm64-apple-macosx14.0.0"), false)
+    assert_eq(target_is_bare_metal("x86_64-unknown-linux-gnu"), false)
+    assert_eq(target_is_bare_metal("wasm32-unknown-wasi"), false)
 }
