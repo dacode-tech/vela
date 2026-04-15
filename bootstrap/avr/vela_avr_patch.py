@@ -159,7 +159,12 @@ def patch_function(func_lines, is_main):
             if orig_ptr != reg_arg:
                 patched = f'  call addrspace(1) void @println(ptr {orig_ptr})'
             else:
-                patched = f'  call addrspace(1) void @println(ptr inttoptr (i16 {reg_arg} to ptr))'
+                # Can't use inttoptr as constant expression with local SSA value;
+                # emit a separate inttoptr instruction instead.
+                patched = (
+                    f'  %{reg_arg[1:]}_ptr = inttoptr i16 {reg_arg} to ptr\n'
+                    f'  call addrspace(1) void @println(ptr %{reg_arg[1:]}_ptr)'
+                )
             result.append(patched)
             continue
 
