@@ -562,3 +562,17 @@ filegroup(
     srcs = ["linker/avr_atmega2560.ld"],
     visibility = ["//bootstrap/tests:__pkg__"],
 )
+
+# RISC-V 64-bit bare-metal runtime (crt0 with 16550 UART output)
+filegroup(
+    name = "riscv64_crt0",
+    srcs = ["runtime/platform/riscv64_crt0.ll"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)
+
+# RISC-V 64-bit linker script (QEMU virt machine memory layout)
+filegroup(
+    name = "riscv64_virt_ld",
+    srcs = ["linker/riscv64_virt.ld"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)

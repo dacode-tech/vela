@@ -1,0 +1,36 @@
+// t711_riscv_stackless.vl — RISC-V @stackless init + MMIO test under QEMU
+//
+// Verifies that @stackless + __vela_enable_stack + __vela_volatile_store
+// compile and run correctly on RISC-V. The volatile store writes to the
+// 16550 UART (0x10000000), which QEMU captures as serial output.
+//
+// EXPECT: V
+// EXPECT: post-stack-ok
+
+fn println(s: string) void
+
+const UART_THR: i64 = 0x10000000
+
+@stackless
+fn riscv_boot(stack_top: i64) void {
+    // Pre-stack: write 'V' (0x56) directly to UART via volatile store
+    __vela_volatile_store(UART_THR, 0x56)
+    // Write newline so EXPECT matching works
+    __vela_volatile_store(UART_THR, 0x0A)
+
+    // Enable stack
+    __vela_enable_stack(stack_top)
+
+    // Post-stack: normal function calls work
+    println("post-stack-ok")
+}
+
+fn main() void {
+    // In QEMU test mode, main() is called by crt0 (stack is already set up).
+    // We simulate the @stackless pattern by calling riscv_boot with current SP.
+    // The __vela_enable_stack will overwrite SP with the same value (no-op).
+    //
+    // NOTE: This tests the codegen path, not true bare-metal boot.
+    // True boot testing would require the _start entry to be riscv_boot itself.
+    riscv_boot(0x80100000)
+}

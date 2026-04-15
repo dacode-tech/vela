@@ -21,6 +21,8 @@ def _vela_qemu_test_impl(ctx):
     basename = ctx.attr.name
 
     # --- Resolve target-specific parameters ---
+    llc_extra_args = ""
+    alt_linker_cmd = ""
     if target == "avr":
         triple = "avr-atmel-none"
         mcpu = "atmega2560"
@@ -32,8 +34,10 @@ def _vela_qemu_test_impl(ctx):
     elif target == "riscv64":
         triple = "riscv64-unknown-elf"
         mcpu = "generic-rv64"
-        linker_cmd = "riscv64-unknown-elf-ld"
+        linker_cmd = "riscv64-elf-ld"
+        alt_linker_cmd = "riscv64-unknown-elf-ld"
         linker_args = ""
+        llc_extra_args = " -code-model=medium"
         qemu_cmd = "qemu-system-riscv64"
         qemu_args = "-machine virt -nographic -bios"
         qemu_timeout = "5"
@@ -63,10 +67,11 @@ def _vela_qemu_test_impl(ctx):
     for rt in ctx.attr.runtime:
         for rt_file in rt[DefaultInfo].files.to_list():
             rt_obj = ctx.actions.declare_file(basename + "_" + rt_file.basename.replace(".ll", ".o"))
-            rt_llc_cmd = "{llc} -mtriple={triple} -mcpu={mcpu} -filetype=obj -O2 -o {out} {input}".format(
+            rt_llc_cmd = "{llc} -mtriple={triple} -mcpu={mcpu}{extra} -filetype=obj -O2 -o {out} {input}".format(
                 llc = llvm.llc,
                 triple = triple,
                 mcpu = mcpu,
+                extra = llc_extra_args,
                 out = rt_obj.path,
                 input = rt_file.path,
             )
@@ -81,10 +86,11 @@ def _vela_qemu_test_impl(ctx):
 
     # --- Step 3: .ll → .o (test source) ---
     obj_out = ctx.actions.declare_file(basename + ".o")
-    llc_cmd = "{llc} -mtriple={triple} -mcpu={mcpu} -filetype=obj -O2 -o {out} {input}".format(
+    llc_cmd = "{llc} -mtriple={triple} -mcpu={mcpu}{extra} -filetype=obj -O2 -o {out} {input}".format(
         llc = llvm.llc,
         triple = triple,
         mcpu = mcpu,
+        extra = llc_extra_args,
         out = obj_out.path,
         input = ll_out.path,
     )
@@ -108,11 +114,19 @@ def _vela_qemu_test_impl(ctx):
 
     # Cross-compilation linkers are system-installed tools not under Bazel control.
     # Detect at action time since PATH inside sandbox is restricted.
-    detect_linker = (
-        'export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; ' +
-        'LINKER="$(command -v {cmd})"; ' +
-        'if [ -z "$LINKER" ]; then echo "ERROR: {cmd} not found" >&2; exit 1; fi; '
-    ).format(cmd = linker_cmd)
+    # Try primary linker name first, then alternate (e.g., riscv64-elf-ld vs riscv64-unknown-elf-ld).
+    if alt_linker_cmd:
+        detect_linker = (
+            'export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; ' +
+            'LINKER="$(command -v {cmd} 2>/dev/null || command -v {alt} 2>/dev/null)"; ' +
+            'if [ -z "$LINKER" ]; then echo "ERROR: neither {cmd} nor {alt} found" >&2; exit 1; fi; '
+        ).format(cmd = linker_cmd, alt = alt_linker_cmd)
+    else:
+        detect_linker = (
+            'export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; ' +
+            'LINKER="$(command -v {cmd})"; ' +
+            'if [ -z "$LINKER" ]; then echo "ERROR: {cmd} not found" >&2; exit 1; fi; '
+        ).format(cmd = linker_cmd)
 
     link_full_cmd = detect_linker + LINK_TIMEOUT + '"$LINKER" {args}{script} -o {out} {objs}'.format(
         args = linker_args,

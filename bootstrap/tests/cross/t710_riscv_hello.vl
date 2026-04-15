@@ -1,0 +1,19 @@
+// t710_riscv_hello.vl — First RISC-V cross-compilation test: QEMU virt machine
+//
+// Verifies the full pipeline: velac2 --target riscv64 → LLC → riscv64-ld → QEMU
+// Output goes through 16550 UART → QEMU serial → stdout
+//
+// Tests: string constants, println, arithmetic, control flow
+//
+// EXPECT: Hello RISC-V
+// EXPECT: ok
+
+fn main() void {
+    println("Hello RISC-V")
+
+    // Test arithmetic + control flow
+    const x: i64 = 6 * 7
+    if x == 42 {
+        println("ok")
+    }
+}
