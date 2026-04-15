@@ -1,0 +1,12 @@
+// T750 — AVR bare-metal entry point (Wave 2)
+// Verifies that --target avr-atmel-none emits @main directly
+// (not @__vela_user_main), since bare-metal has no OS runtime wrapper.
+//
+// This is an IR test — velac2 compiles with --target avr-atmel-none
+// and we check the IR output for correct function names.
+
+fn println(s: string) void
+
+fn main() void {
+    println("avr ok")
+}

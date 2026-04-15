@@ -10,7 +10,7 @@ target triple = "riscv64-unknown-elf"
 target datalayout = "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128"
 
 ; Forward declaration — provided by compiled Vela source
-declare void @__vela_user_main()
+declare void @main()
 
 ; Linker-defined symbols
 @_sbss = external global i8
@@ -59,7 +59,7 @@ bss_next:
   br label %bss_loop
 
 call_main:
-  call void @__vela_user_main()
+  call void @main()
   br label %halt
 halt:
   call void asm sideeffect "wfi", ""()

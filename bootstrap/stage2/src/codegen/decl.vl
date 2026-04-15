@@ -68,6 +68,9 @@ fn __vela_substr_after(s: string, offset: u64) string
 fn stackless_pre_stack_get() i64
 fn stackless_pre_stack_set(val: i64) void
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_is_bare_metal(ctx: &CodegenCtx) bool
+
 // Typed ABI conversion helpers (from typed_abi.vl)
 fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
 fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
@@ -205,8 +208,9 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         fn_name = vela_str_concat3(ctx.current_impl_type, ".", d.name)
     }
 
-    // Runtime ABI: rename main → __vela_user_main so entry.ll can wrap it
-    if fn_name == "main" {
+    // Runtime ABI: rename main → __vela_user_main so entry.ll can wrap it.
+    // Skip for bare-metal targets — they define main() directly (no OS runtime).
+    if fn_name == "main" and not codegen_target_is_bare_metal(ctx) {
         fn_name = "__vela_user_main"
     }
 
@@ -507,7 +511,7 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
         match decl {
             Decl.Fn(d) => {
                 var fn_name = d.name
-                if fn_name == "main" {
+                if fn_name == "main" and not codegen_target_is_bare_metal(ctx) {
                     fn_name = "__vela_user_main"
                 }
                 build_and_register_typed_fn_type(ctx, fn_name, &d)

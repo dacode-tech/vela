@@ -10,7 +10,7 @@ target triple = "avr-atmel-none"
 target datalayout = "e-P1-p:16:8-i8:8-i16:8-i32:8-i64:8-f32:8-f64:8-n8:16-a:8"
 
 ; Forward declaration — provided by compiled Vela source
-declare void @__vela_user_main() addrspace(1)
+declare void @main() addrspace(1)
 
 ; Linker-defined symbols for .data initialization and stack
 @_data_load = external addrspace(1) constant i8
@@ -80,7 +80,7 @@ bss_next:
 
 call_main:
   ; Run user program
-  call addrspace(1) void @__vela_user_main()
+  call addrspace(1) void @main()
   ; Halt after return
   br label %halt
 halt:

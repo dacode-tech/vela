@@ -923,7 +923,10 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     // Pass 1b: pre-register typed function types for forward references (typed ABI only).
     pre_register_fn_types(&mut ctx, &decls)
     // Pass 1c: pre-register typed signatures for runtime functions (A.7).
-    register_runtime_typed_fns(&mut ctx)
+    // Skip for bare-metal targets — host runtime shims are not linked.
+    if not codegen_target_is_bare_metal(&ctx) {
+        register_runtime_typed_fns(&mut ctx)
+    }
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.
@@ -950,7 +953,10 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     // Pass 1b: pre-register typed function types for forward references (typed ABI only).
     pre_register_fn_types(ctx, decls)
     // Pass 1c: pre-register typed signatures for runtime functions (A.7).
-    register_runtime_typed_fns(ctx)
+    // Skip for bare-metal targets — host runtime shims are not linked.
+    if not codegen_target_is_bare_metal(ctx) {
+        register_runtime_typed_fns(ctx)
+    }
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.

@@ -10,7 +10,7 @@ target triple = "aarch64-none-elf"
 target datalayout = "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
 
 ; Forward declaration — provided by compiled Vela source
-declare void @__vela_user_main()
+declare void @main()
 
 ; Linker-defined symbols
 @_sbss = external global i8
@@ -57,7 +57,7 @@ bss_next:
   br label %bss_loop
 
 call_main:
-  call void @__vela_user_main()
+  call void @main()
   br label %halt
 halt:
   call void asm sideeffect "wfi", ""()
