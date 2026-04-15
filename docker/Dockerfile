@@ -55,6 +55,35 @@ RUN for tool in llc clang clang++ llvm-config llvm-ar llvm-dis opt ld.lld; do \
     done && \
     llc --version | head -2
 
+# QEMU + cross-compilation toolchains for M7 cross-compilation tests
+# Packages:
+#   qemu-system-arm     — qemu-system-aarch64, qemu-system-arm (bare-metal)
+#   qemu-system-misc    — qemu-system-riscv64, qemu-system-avr
+#   qemu-user-static    — qemu-x86_64 (Linux user-mode, static build)
+#   gcc-arm-none-eabi   — arm-none-eabi-ld (ARM32 bare-metal linker)
+#   binutils-avr        — avr-ld (AVR bare-metal linker)
+#   binutils-riscv64-linux-gnu  — riscv64-linux-gnu-ld (works for bare-metal with linker script)
+#   binutils-aarch64-linux-gnu  — aarch64-linux-gnu-ld (works for bare-metal with linker script)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    qemu-system-arm \
+    qemu-system-misc \
+    qemu-system-data \
+    qemu-user-static \
+    gcc-arm-none-eabi \
+    binutils-avr \
+    binutils-riscv64-linux-gnu \
+    binutils-aarch64-linux-gnu \
+    && rm -rf /var/lib/apt/lists/*
+
+# Symlink cross-linkers to names expected by qemu.bzl
+# RISC-V: Ubuntu's linux-gnu-ld works with -bios loading
+# AArch64: Use ld.lld (LLVM universal linker) — no bare-metal aarch64 linker in Ubuntu repos
+# ARM32: gcc-arm-none-eabi provides arm-none-eabi-ld directly (no symlink needed)
+# x86_64: qemu-user-static provides qemu-x86_64-static; qemu.bzl expects qemu-x86_64
+RUN ln -sf /usr/bin/riscv64-linux-gnu-ld /usr/local/bin/riscv64-unknown-elf-ld && \
+    ln -sf /usr/local/bin/ld.lld /usr/local/bin/aarch64-none-elf-ld && \
+    ln -sf /usr/bin/qemu-x86_64-static /usr/local/bin/qemu-x86_64
+
 # Go (for stage0 bootstrap compiler)
 RUN GOARCH=$([ "$TARGETARCH" = "arm64" ] && echo "arm64" || echo "amd64") && \
     wget -q "https://go.dev/dl/go${GO_VERSION}.linux-${GOARCH}.tar.gz" -O /tmp/go.tar.gz && \
@@ -93,6 +122,15 @@ RUN echo "=== Tool Versions ===" && \
     go version && \
     bazel --version && \
     python3 --version && \
+    echo "=== Cross-compilation tools ===" && \
+    qemu-system-aarch64 --version 2>&1 | head -1 && \
+    qemu-system-arm --version 2>&1 | head -1 && \
+    qemu-system-riscv64 --version 2>&1 | head -1 && \
+    qemu-x86_64 --version 2>&1 | head -1 && \
+    arm-none-eabi-ld --version 2>&1 | head -1 && \
+    riscv64-unknown-elf-ld --version 2>&1 | head -1 && \
+    aarch64-none-elf-ld --version 2>&1 | head -1 && \
+    ld.lld --version 2>&1 | head -1 && \
     echo "=== Ready ==="
 
 # Entrypoint: apply ulimits then exec the command

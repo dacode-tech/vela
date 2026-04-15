@@ -39,7 +39,7 @@ def _vela_qemu_test_impl(ctx):
         linker_args = ""
         llc_extra_args = " -code-model=medium"
         qemu_cmd = "qemu-system-riscv64"
-        qemu_args = "-machine virt -nographic -bios"
+        qemu_args = "-machine virt -nic none -nographic -bios"
         qemu_timeout = "5"
     elif target == "aarch64":
         triple = "aarch64-none-elf"
@@ -48,7 +48,7 @@ def _vela_qemu_test_impl(ctx):
         alt_linker_cmd = "aarch64-none-elf-ld"
         linker_args = ""
         qemu_cmd = "qemu-system-aarch64"
-        qemu_args = "-machine virt -cpu cortex-a72 -nographic -kernel"
+        qemu_args = "-machine virt -cpu cortex-a72 -nic none -nographic -kernel"
         qemu_timeout = "5"
     elif target == "arm32":
         triple = "armv7-none-eabi"
@@ -57,7 +57,7 @@ def _vela_qemu_test_impl(ctx):
         alt_linker_cmd = "arm-elf-ld"
         linker_args = ""
         qemu_cmd = "qemu-system-arm"
-        qemu_args = "-machine virt -cpu cortex-a15 -nographic -kernel"
+        qemu_args = "-machine virt -cpu cortex-a15 -nic none -nographic -kernel"
         qemu_timeout = "5"
     elif target == "x86_64":
         triple = "x86_64-unknown-linux-gnu"
@@ -210,12 +210,11 @@ if [ -z "$QEMU_ARGS" ]; then
     # User-mode emulation: stdout goes directly to file
     timeout "$TIMEOUT" $QEMU "$ELF" > "$OUTFILE" 2>/dev/null || true
 else
-    # System emulation: serial capture to file (avoids monitor text pollution)
+    # System emulation: -nographic sends serial to stdout, -monitor none
+    # suppresses QEMU monitor. Capture stdout to file.
     timeout "$TIMEOUT" $QEMU $QEMU_ARGS "$ELF" \\
-        -chardev file,id=ser0,path="$OUTFILE" \\
-        -serial chardev:ser0 \\
         -monitor none \\
-        2>/dev/null || true
+        > "$OUTFILE" 2>/dev/null || true
 fi
 ACTUAL=$(cat "$OUTFILE" | tr -d '\\r' | sed '/^$/d')
 
