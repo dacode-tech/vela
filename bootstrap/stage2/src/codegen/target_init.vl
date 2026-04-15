@@ -18,6 +18,7 @@ fn init_target_x86() void
 fn init_target_wasm() void
 fn init_target_avr() void
 fn init_target_riscv() void
+fn init_target_arm() void
 fn create_target_machine(target: u64, triple: string, cpu: string, features: string, opt: u64, reloc: u64, model: u64) u64
 fn apply_data_layout(tm: u64, mod_handle: u64) void
 
@@ -35,6 +36,7 @@ fn LLVMSetTarget(m: u64, triple: string) void
 
 pub enum TargetArch {
     AArch64
+    ARM32
     X86_64
     WASM32
     WASM64
@@ -48,6 +50,9 @@ pub enum TargetArch {
 pub fn target_parse_arch(triple: string) TargetArch {
     if target_starts_with(triple, "aarch64") { return TargetArch.AArch64 }
     if target_starts_with(triple, "arm64") { return TargetArch.AArch64 }
+    if target_starts_with(triple, "armv") { return TargetArch.ARM32 }
+    if target_starts_with(triple, "arm-") { return TargetArch.ARM32 }
+    if target_starts_with(triple, "thumb") { return TargetArch.ARM32 }
     if target_starts_with(triple, "x86_64") { return TargetArch.X86_64 }
     if target_starts_with(triple, "x86-64") { return TargetArch.X86_64 }
     if target_starts_with(triple, "wasm32") { return TargetArch.WASM32 }
@@ -63,6 +68,10 @@ pub fn target_init_backend(arch: TargetArch) bool {
     match arch {
         TargetArch.AArch64 => {
             init_target_aarch64()
+            return true
+        }
+        TargetArch.ARM32 => {
+            init_target_arm()
             return true
         }
         TargetArch.X86_64 => {
@@ -124,6 +133,7 @@ pub fn target_pointer_bits(arch: TargetArch) u64 {
         TargetArch.RISCV64 => { return 64 }
         TargetArch.WASM32 => { return 32 }
         TargetArch.RISCV32 => { return 32 }
+        TargetArch.ARM32 => { return 32 }
         TargetArch.AVR => { return 16 }
         _ => { return 64 }
     }
@@ -134,6 +144,7 @@ pub fn target_pointer_bits(arch: TargetArch) u64 {
 pub fn target_arch_name(arch: TargetArch) string {
     match arch {
         TargetArch.AArch64 => { return "aarch64" }
+        TargetArch.ARM32 => { return "arm32" }
         TargetArch.X86_64 => { return "x86_64" }
         TargetArch.WASM32 => { return "wasm32" }
         TargetArch.WASM64 => { return "wasm64" }
@@ -212,6 +223,9 @@ test "target_parse_arch identifies architectures" {
     assert_eq(target_parse_arch("avr-atmel-none"), TargetArch.AVR)
     assert_eq(target_parse_arch("riscv64-unknown-elf"), TargetArch.RISCV64)
     assert_eq(target_parse_arch("riscv32-unknown-elf"), TargetArch.RISCV32)
+    assert_eq(target_parse_arch("armv7-none-eabi"), TargetArch.ARM32)
+    assert_eq(target_parse_arch("arm-none-eabi"), TargetArch.ARM32)
+    assert_eq(target_parse_arch("thumbv7m-none-eabi"), TargetArch.ARM32)
     assert_eq(target_parse_arch("mips-unknown-linux"), TargetArch.Unknown)
 }
 
@@ -221,6 +235,7 @@ test "target_pointer_bits returns correct sizes" {
     assert_eq(target_pointer_bits(TargetArch.WASM32), 32)
     assert_eq(target_pointer_bits(TargetArch.AVR), 16)
     assert_eq(target_pointer_bits(TargetArch.RISCV32), 32)
+    assert_eq(target_pointer_bits(TargetArch.ARM32), 32)
     assert_eq(target_pointer_bits(TargetArch.RISCV64), 64)
 }
 

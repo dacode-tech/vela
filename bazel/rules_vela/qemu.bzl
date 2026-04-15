@@ -41,8 +41,26 @@ def _vela_qemu_test_impl(ctx):
         qemu_cmd = "qemu-system-riscv64"
         qemu_args = "-machine virt -nographic -bios"
         qemu_timeout = "5"
+    elif target == "aarch64":
+        triple = "aarch64-none-elf"
+        mcpu = "generic"
+        linker_cmd = "aarch64-elf-ld"
+        alt_linker_cmd = "aarch64-none-elf-ld"
+        linker_args = ""
+        qemu_cmd = "qemu-system-aarch64"
+        qemu_args = "-machine virt -cpu cortex-a72 -nographic -kernel"
+        qemu_timeout = "5"
+    elif target == "arm32":
+        triple = "armv7-none-eabi"
+        mcpu = "cortex-a15"
+        linker_cmd = "arm-none-eabi-ld"
+        alt_linker_cmd = "arm-elf-ld"
+        linker_args = ""
+        qemu_cmd = "qemu-system-arm"
+        qemu_args = "-machine virt -cpu cortex-a15 -nographic -kernel"
+        qemu_timeout = "5"
     else:
-        fail("Unsupported target: %s. Supported: avr, riscv64" % target)
+        fail("Unsupported target: %s. Supported: avr, riscv64, aarch64, arm32" % target)
 
     # --- Step 1: .vl → .ll (velac2 --target) ---
     ll_out = ctx.actions.declare_file(basename + ".ll")
@@ -231,7 +249,7 @@ vela_qemu_test = rule(
         ),
         "target": attr.string(
             mandatory = True,
-            doc = "Target architecture: avr, riscv64",
+            doc = "Target architecture: avr, riscv64, aarch64, arm32",
         ),
         "runtime": attr.label_list(
             default = [],

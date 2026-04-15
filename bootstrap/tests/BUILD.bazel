@@ -2563,6 +2563,28 @@ vela_qemu_test(
     tags = ["cross", "riscv64", "qemu"],
 )
 
+vela_qemu_test(
+    name = "t730_aarch64_hello",
+    size = "small",
+    src = "cross/t730_aarch64_hello.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "aarch64",
+    runtime = ["//bootstrap/stage2:aarch64_crt0"],
+    linker_script = "//bootstrap/stage2:aarch64_virt_ld",
+    tags = ["cross", "aarch64", "qemu"],
+)
+
+vela_qemu_test(
+    name = "t740_arm32_hello",
+    size = "small",
+    src = "cross/t740_arm32_hello.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "arm32",
+    runtime = ["//bootstrap/stage2:arm32_crt0"],
+    linker_script = "//bootstrap/stage2:arm32_virt_ld",
+    tags = ["cross", "arm32", "qemu"],
+)
+
 test_suite(
     name = "cross_qemu_all",
     tags = ["cross"],
@@ -2571,5 +2593,7 @@ test_suite(
         ":t701_avr_asm",
         ":t710_riscv_hello",
         ":t711_riscv_stackless",
+        ":t730_aarch64_hello",
+        ":t740_arm32_hello",
     ],
 )

@@ -576,3 +576,31 @@ filegroup(
     srcs = ["linker/riscv64_virt.ld"],
     visibility = ["//bootstrap/tests:__pkg__"],
 )
+
+# AArch64 bare-metal runtime (crt0 with PL011 UART output)
+filegroup(
+    name = "aarch64_crt0",
+    srcs = ["runtime/platform/aarch64_crt0.ll"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)
+
+# AArch64 linker script (QEMU virt machine memory layout)
+filegroup(
+    name = "aarch64_virt_ld",
+    srcs = ["linker/aarch64_virt.ld"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)
+
+# ARM32 (ARMv7-A) bare-metal runtime (crt0 with PL011 UART output)
+filegroup(
+    name = "arm32_crt0",
+    srcs = ["runtime/platform/arm32_crt0.ll"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)
+
+# ARM32 linker script (QEMU virt machine memory layout)
+filegroup(
+    name = "arm32_virt_ld",
+    srcs = ["linker/arm32_virt.ld"],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)

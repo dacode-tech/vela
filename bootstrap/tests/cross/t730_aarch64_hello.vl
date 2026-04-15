@@ -1,0 +1,18 @@
+// t730_aarch64_hello.vl — AArch64 cross-compilation test: QEMU virt machine
+//
+// Verifies the full pipeline: velac2 --target aarch64 → LLC → aarch64-ld → QEMU
+// Output goes through PL011 UART → QEMU serial → stdout
+//
+// Tests: string constants, println, arithmetic, control flow
+//
+// EXPECT: Hello AArch64
+// EXPECT: ok
+
+fn main() void {
+    println("Hello AArch64")
+
+    const x: i64 = 8 * 8
+    if x == 64 {
+        println("ok")
+    }
+}

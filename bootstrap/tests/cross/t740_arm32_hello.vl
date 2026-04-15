@@ -1,0 +1,18 @@
+// t740_arm32_hello.vl — ARM32 (ARMv7-A) cross-compilation test: QEMU virt machine
+//
+// Verifies the full pipeline: velac2 --target arm32 → LLC → arm-ld → QEMU
+// Output goes through PL011 UART → QEMU serial → stdout
+//
+// Tests: string constants, println, arithmetic, control flow
+//
+// EXPECT: Hello ARM32
+// EXPECT: ok
+
+fn main() void {
+    println("Hello ARM32")
+
+    const x: i64 = 4 * 8
+    if x == 32 {
+        println("ok")
+    }
+}

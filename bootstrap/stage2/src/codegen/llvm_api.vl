@@ -101,6 +101,10 @@ fn LLVMInitializeRISCVTargetInfo() void
 fn LLVMInitializeRISCVTarget() void
 fn LLVMInitializeRISCVTargetMC() void
 fn LLVMInitializeRISCVAsmPrinter() void
+fn LLVMInitializeARMTargetInfo() void
+fn LLVMInitializeARMTarget() void
+fn LLVMInitializeARMTargetMC() void
+fn LLVMInitializeARMAsmPrinter() void
 
 // Target data
 fn LLVMDisposeTargetData(td: u64) void
@@ -332,12 +336,20 @@ pub fn init_target_riscv() void {
     LLVMInitializeRISCVAsmPrinter()
 }
 
+pub fn init_target_arm() void {
+    LLVMInitializeARMTargetInfo()
+    LLVMInitializeARMTarget()
+    LLVMInitializeARMTargetMC()
+    LLVMInitializeARMAsmPrinter()
+}
+
 pub fn init_all_targets() void {
     init_target_aarch64()
     init_target_x86()
     init_target_wasm()
     init_target_avr()
     init_target_riscv()
+    init_target_arm()
 }
 
 // ============================================================
