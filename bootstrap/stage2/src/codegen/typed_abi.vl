@@ -24,6 +24,9 @@ fn __typed_str_eq(a: string, b: string) bool {
 
 // Convert a typed param value (from function signature) to i64 for internal use.
 // Called at function entry for each parameter when abi_is_typed().
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
     // Bool: zero-extend (always unsigned)
     if __typed_str_eq(type_name, "bool") or __typed_str_eq(type_name, "i1") {
@@ -208,31 +211,31 @@ pub fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void {
 
     // -- String methods (string_shims.ll) --
     // byte_at(ptr self, i64 index) → i64
-    register_rt2(ctx, "byte_at", ctx.ty_i64, ctx.ty_ptr, ctx.ty_i64, "i64")
+    register_rt2(ctx, "byte_at", codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ty_size(ctx), "i64")
     // slice(ptr self, i64 start, i64 end) → ptr (returns string)
-    register_rt3(ctx, "slice", ctx.ty_ptr, ctx.ty_ptr, ctx.ty_i64, ctx.ty_i64, "string")
+    register_rt3(ctx, "slice", ctx.ty_ptr, ctx.ty_ptr, codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), "string")
     // len(ptr self) → i64
-    register_rt1(ctx, "len", ctx.ty_i64, ctx.ty_ptr, "i64")
+    register_rt1(ctx, "len", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
     // is_empty(ptr self) → i64
-    register_rt1(ctx, "is_empty", ctx.ty_i64, ctx.ty_ptr, "i64")
+    register_rt1(ctx, "is_empty", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
     // eq(ptr a, ptr b) → i64
-    register_rt2(ctx, "eq", ctx.ty_i64, ctx.ty_ptr, ctx.ty_ptr, "i64")
+    register_rt2(ctx, "eq", codegen_target_ty_size(ctx), ctx.ty_ptr, ctx.ty_ptr, "i64")
 
     // -- String operations (string_ops.ll / runtime) --
     // str_eq(ptr a, ptr b) → i64
-    register_rt2(ctx, "str_eq", ctx.ty_i64, ctx.ty_ptr, ctx.ty_ptr, "i64")
+    register_rt2(ctx, "str_eq", codegen_target_ty_size(ctx), ctx.ty_ptr, ctx.ty_ptr, "i64")
     // __vela_string_concat(ptr a, ptr b) → ptr
     register_rt2(ctx, "__vela_string_concat", ctx.ty_ptr, ctx.ty_ptr, ctx.ty_ptr, "string")
     // strlen(ptr s) → i64
-    register_rt1(ctx, "strlen", ctx.ty_i64, ctx.ty_ptr, "i64")
+    register_rt1(ctx, "strlen", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
     // __vela_i64_to_string(i64 val) → ptr
-    register_rt1(ctx, "__vela_i64_to_string", ctx.ty_ptr, ctx.ty_i64, "string")
+    register_rt1(ctx, "__vela_i64_to_string", ctx.ty_ptr, codegen_target_ty_size(ctx), "string")
     // __vela_string_from_ptr_len(ptr base, i64 len) → ptr
-    register_rt2(ctx, "__vela_string_from_ptr_len", ctx.ty_ptr, ctx.ty_ptr, ctx.ty_i64, "string")
+    register_rt2(ctx, "__vela_string_from_ptr_len", ctx.ty_ptr, ctx.ty_ptr, codegen_target_ty_size(ctx), "string")
 
     // -- Test assertions (test_assert.ll) --
     // __vela_test_assert_eq_str(ptr expected, ptr actual) → i64
-    register_rt2(ctx, "__vela_test_assert_eq_str", ctx.ty_i64, ctx.ty_ptr, ctx.ty_ptr, "i64")
+    register_rt2(ctx, "__vela_test_assert_eq_str", codegen_target_ty_size(ctx), ctx.ty_ptr, ctx.ty_ptr, "i64")
     // __vela_test_assert_ne_str(ptr expected, ptr actual) → i64
-    register_rt2(ctx, "__vela_test_assert_ne_str", ctx.ty_i64, ctx.ty_ptr, ctx.ty_ptr, "i64")
+    register_rt2(ctx, "__vela_test_assert_ne_str", codegen_target_ty_size(ctx), ctx.ty_ptr, ctx.ty_ptr, "i64")
 }

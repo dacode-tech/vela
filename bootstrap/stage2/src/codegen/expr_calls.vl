@@ -107,6 +107,9 @@ fn LLVMSetVolatile(inst: u64, is_volatile: u64) void
 // Closure naming counter
 
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 // ============================================================
 // Call expressions
 // ============================================================
@@ -162,25 +165,25 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
                                 var no_args = List<u64>.new()
                                 const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "enum.ptr")
-                                return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                                return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
                             }
                             const payload = codegen_expr(ctx, &args[0])
                             var ctor_args = List<u64>.new()
                             ctor_args.push(payload)
                             var param_types = List<u64>.new()
-                            param_types.push(ctx.ty_i64)
+                            param_types.push(codegen_target_ty_size(ctx))
                             const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
                             const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, ctor_args, "enum.ptr")
-                            return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                            return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
                         }
 
                         if arg_count == 0 {
-                            return LLVMConstInt(ctx.ty_i64, tag, 0)
+                            return LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)
                         }
                         // Single-payload: pack as (payload << 8) | tag
                         const payload = codegen_expr(ctx, &args[0])
-                        const tag_val = LLVMConstInt(ctx.ty_i64, tag, 0)
-                        const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                        const tag_val = LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)
+                        const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                         const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
                         return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
                     }
@@ -200,11 +203,11 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                             const first_ch = byte_at(fe_field, 0)
                             if first_ch >= 65 and first_ch <= 90 {
                                 // PascalCase field → enum variant constructor
-                                const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                                const ctor_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
                                 var no_args = List<u64>.new()
                                 const tag_val = vela_build_call(ctx.builder, ctor_ty, qfn, no_args, "tag")
                                 const payload = codegen_expr(ctx, &e.args[0])
-                                const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                                const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                                 const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
                                 return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
                             }
@@ -217,10 +220,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 var ctor_args = List<u64>.new()
                                 ctor_args.push(payload)
                                 var param_types = List<u64>.new()
-                                param_types.push(ctx.ty_i64)
+                                param_types.push(codegen_target_ty_size(ctx))
                                 const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
                                 const ep = vela_build_call(ctx.builder, ctor_ty, qfn, ctor_args, "enum.ptr")
-                                return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                                return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
                             }
                         }
                         return codegen_call_with_fn(ctx, qfn, qualified, e)
@@ -277,17 +280,17 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 var ctor_args = List<u64>.new()
                                 ctor_args.push(payload)
                                 var param_types = List<u64>.new()
-                                param_types.push(ctx.ty_i64)
+                                param_types.push(codegen_target_ty_size(ctx))
                                 const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
                                 const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, ctor_args, "enum.ptr")
-                                return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                                return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
                             }
                             const ctor_fn = auto_declare_fn(ctx, qualified, 0)
-                            const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                            const ctor_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
                             var no_args = List<u64>.new()
                             const tag_val = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "tag")
                             const payload = codegen_expr(ctx, &e.args[0])
-                            const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                            const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                             const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
                             return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
                         }
@@ -344,7 +347,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             }
             _ => {
                 ctx.error("unresolved function in call expression")
-                return LLVMConstInt(ctx.ty_i64, 0, 0)
+                return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
         }
     }
@@ -355,7 +358,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
     for ai in 0..arg_count {
         var arg_val = codegen_expr(ctx, &args[ai])
-        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         arg_vals.push(arg_val)
     }
 
@@ -394,9 +397,9 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 }
                 const raw = vela_build_call(ctx.builder, typed_fn_ty, callee, typed_args, call_name)
                 if ret_type == "" or ret_type == "void" {
-                    return LLVMConstInt(ctx.ty_i64, 0, 0)
+                    return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
                 }
-                return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+                return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
             }
         }
         // Fallback: use actual LLVM function type
@@ -409,7 +412,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     }
 
     // Fallback: all-i64 function type
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count, 0)
 
     // Use shim for all calls (P-LIVE-014: velac1 can't construct C arrays)
     return vela_build_call(ctx.builder, fn_ty, callee, arg_vals, "call")
@@ -422,7 +425,7 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
     var arg_vals = List<u64>.new()
     for ai in 0..arg_count {
         var arg_val = codegen_expr(ctx, &args[ai])
-        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         arg_vals.push(arg_val)
     }
     // Typed ABI: look up registered typed fn type for this function name
@@ -451,9 +454,9 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
             }
             const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, call_name)
             if ret_type == "" or ret_type == "void" {
-                return LLVMConstInt(ctx.ty_i64, 0, 0)
+                return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
-            return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
         }
         // Fallback: use actual LLVM function type to match args to declaration
         if fn_val != 0 {
@@ -463,7 +466,7 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
             }
         }
     }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 
@@ -496,20 +499,20 @@ pub fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty:
     }
     const raw = vela_build_call(ctx.builder, actual_fn_ty, fn_val, typed_args, call_name)
     if actual_ret_ty == ctx.ty_void {
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
     if actual_ret_ty == ctx.ty_ptr {
-        return LLVMBuildPtrToInt(ctx.builder, raw, ctx.ty_i64, "r.i64")
+        return LLVMBuildPtrToInt(ctx.builder, raw, codegen_target_ty_size(ctx), "r.i64")
     }
     if actual_ret_ty == ctx.ty_i1 {
-        return LLVMBuildZExt(ctx.builder, raw, ctx.ty_i64, "r.i64")
+        return LLVMBuildZExt(ctx.builder, raw, codegen_target_ty_size(ctx), "r.i64")
     }
     if actual_ret_ty == ctx.ty_f64 {
-        return LLVMBuildBitCast(ctx.builder, raw, ctx.ty_i64, "r.i64")
+        return LLVMBuildBitCast(ctx.builder, raw, codegen_target_ty_size(ctx), "r.i64")
     }
     // Narrow ints: zext is safe default (preserves bit pattern for both signed/unsigned)
     if actual_ret_ty == ctx.ty_i32 or actual_ret_ty == ctx.ty_i16 or actual_ret_ty == ctx.ty_i8 {
-        return LLVMBuildZExt(ctx.builder, raw, ctx.ty_i64, "r.i64")
+        return LLVMBuildZExt(ctx.builder, raw, codegen_target_ty_size(ctx), "r.i64")
     }
     return raw
 }
@@ -519,14 +522,14 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
     var arg_vals = List<u64>.new()
     // First arg is the receiver (self)
     var recv_val = codegen_ident(ctx, recv_id)
-    if recv_val == 0 { recv_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+    if recv_val == 0 { recv_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
     arg_vals.push(recv_val)
     // Then the explicit args
     const args = e.args
     const arg_count = List.len(args)
     for ai in 0..arg_count {
         var arg_val = codegen_expr(ctx, &args[ai])
-        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         arg_vals.push(arg_val)
     }
     const total = arg_count + 1
@@ -555,9 +558,9 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
             }
             const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, call_name)
             if ret_type == "" or ret_type == "void" {
-                return LLVMConstInt(ctx.ty_i64, 0, 0)
+                return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
-            return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
         }
         // Fallback: use actual LLVM function type to match args to declaration
         if fn_val != 0 {
@@ -567,7 +570,7 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
             }
         }
     }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), total, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 
@@ -575,13 +578,13 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
 pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, recv_expr: &Expr, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
     var recv_val = codegen_expr(ctx, recv_expr)
-    if recv_val == 0 { recv_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+    if recv_val == 0 { recv_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
     arg_vals.push(recv_val)
     const args = e.args
     const arg_count = List.len(args)
     for ai in 0..arg_count {
         var arg_val = codegen_expr(ctx, &args[ai])
-        if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         arg_vals.push(arg_val)
     }
     const total = arg_count + 1
@@ -610,9 +613,9 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
             }
             const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, call_name)
             if ret_type == "" or ret_type == "void" {
-                return LLVMConstInt(ctx.ty_i64, 0, 0)
+                return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
-            return typed_result_to_i64(ctx.builder, raw, ret_type, ctx.ty_i64, ctx.ty_ptr)
+            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
         }
         // Fallback: use actual LLVM function type to match args to declaration
         if fn_val != 0 {
@@ -622,7 +625,7 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
             }
         }
     }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), total, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 pub fn auto_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
@@ -633,7 +636,7 @@ pub fn auto_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
             return LLVMAddFunction(ctx.module, name, typed)
         }
     }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count, 0)
     return LLVMAddFunction(ctx.module, name, fn_ty)
 }
 
@@ -763,7 +766,7 @@ fn codegen_inline_asm(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         for idx < arg_count {
             const in_val = codegen_expr(ctx, &args[idx])
             if in_val == 0 {
-                input_vals.push(LLVMConstInt(ctx.ty_i64, 0, 0))
+                input_vals.push(LLVMConstInt(codegen_target_ty_size(ctx), 0, 0))
             } else {
                 input_vals.push(in_val)
             }
@@ -839,14 +842,14 @@ fn codegen_volatile_store(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const arg_count = List.len(args)
     if arg_count != 2 {
         ctx.error("__vela_volatile_store requires 2 arguments (addr, val)")
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
     const addr_val = codegen_expr(ctx, &args[0])
     const data_val = codegen_expr(ctx, &args[1])
     const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "vstore.ptr")
     const store_inst = LLVMBuildStore(ctx.builder, data_val, ptr)
     LLVMSetVolatile(store_inst, 1)
-    return LLVMConstInt(ctx.ty_i64, 0, 0)
+    return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
 }
 
 // __vela_volatile_load(addr: i64) → i64
@@ -856,11 +859,11 @@ fn codegen_volatile_load(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const arg_count = List.len(args)
     if arg_count != 1 {
         ctx.error("__vela_volatile_load requires 1 argument (addr)")
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
     const addr_val = codegen_expr(ctx, &args[0])
     const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "vload.ptr")
-    const load_inst = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "vload")
+    const load_inst = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), ptr, "vload")
     LLVMSetVolatile(load_inst, 1)
     return load_inst
 }
@@ -876,7 +879,7 @@ fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const arg_count = List.len(args)
     if arg_count != 1 {
         ctx.error("__vela_enable_stack requires 1 argument (stack pointer value)")
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
     const sp_val = codegen_expr(ctx, &args[0])
 
@@ -911,10 +914,10 @@ fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         LLVMSetVolatile(st_lo, 1)
         // DEC-045: Stack is now available — exit register-only mode
         stackless_pre_stack_set(0)
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     } else {
         ctx.error("__vela_enable_stack: unsupported target")
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
 
     // Build inline asm: void, sideeffect, 1 input (sp value)
@@ -929,6 +932,6 @@ fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // DEC-045: Stack is now available — exit register-only mode
     stackless_pre_stack_set(0)
 
-    return LLVMConstInt(ctx.ty_i64, 0, 0)
+    return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
 }
 

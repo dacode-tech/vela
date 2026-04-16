@@ -71,6 +71,9 @@ fn pos_col(p: u64) i64
 // Compare predicate
 
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 // ============================================================
 // For loops
 // ============================================================
@@ -115,7 +118,7 @@ fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
     const end_val = codegen_expr(ctx, &range.end)
 
     // Allocate loop variable
-    const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, range.name)
+    const i_alloca = LLVMBuildAlloca(b, codegen_target_ty_size(ctx), range.name)
     LLVMBuildStore(b, start_val, i_alloca)
 
     // Create blocks
@@ -128,7 +131,7 @@ fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
 
     // Condition: i < end
     LLVMPositionBuilderAtEnd(b, cond_bb)
-    const i_val = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i")
+    const i_val = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i")
     const cmp = LLVMBuildICmp(b, 40, i_val, end_val, "cmp")
     LLVMBuildCondBr(b, cmp, body_bb, end_bb)
 
@@ -142,8 +145,8 @@ fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
 
     // Increment: i = i + 1
     LLVMPositionBuilderAtEnd(b, inc_bb)
-    const i_curr = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.cur")
-    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const i_curr = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i.cur")
+    const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
     const i_next = LLVMBuildAdd(b, i_curr, one, "i.next")
     LLVMBuildStore(b, i_next, i_alloca)
     LLVMBuildBr(b, cond_bb)
@@ -183,18 +186,18 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     if coll_is_str and abi_is_typed() != 0 {
         var len_ptypes = List<u64>.new()
         len_ptypes.push(ctx.ty_ptr)
-        const typed_len_ty = vela_make_fn_type_typed(ctx.ty_i64, len_ptypes, 0)
+        const typed_len_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), len_ptypes, 0)
         len_val = vela_build_call(b, typed_len_ty, len_fn, len_args, "len")
     }
     if len_val == 0 {
-        const len_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+        const len_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
         len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
     }
 
     // Index counter + loop variable (allocas before loop to avoid stack growth)
-    const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, "__iter_i")
-    const item_alloca = LLVMBuildAlloca(b, ctx.ty_i64, iter.name)
-    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const i_alloca = LLVMBuildAlloca(b, codegen_target_ty_size(ctx), "__iter_i")
+    const item_alloca = LLVMBuildAlloca(b, codegen_target_ty_size(ctx), iter.name)
+    const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildStore(b, zero, i_alloca)
 
     // Create blocks
@@ -208,7 +211,7 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
 
     // Condition: i < len
     LLVMPositionBuilderAtEnd(b, cond_bb)
-    const i_val = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i")
+    const i_val = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i")
     const cmp = LLVMBuildICmp(b, 40, i_val, len_val, "cmp")
     LLVMBuildCondBr(b, cmp, body_bb, end_bb)
 
@@ -216,7 +219,7 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     LLVMPositionBuilderAtEnd(b, body_bb)
     ctx.push_scope()
 
-    const i_cur = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.cur")
+    const i_cur = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i.cur")
     var idx_fn_name = "List.__index"
     if coll_is_str { idx_fn_name = "byte_at" }
     const idx_fn = stmt_get_or_declare_fn(ctx, idx_fn_name, 2)
@@ -227,12 +230,12 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     if coll_is_str and abi_is_typed() != 0 {
         var ba_ptypes = List<u64>.new()
         ba_ptypes.push(ctx.ty_ptr)
-        ba_ptypes.push(ctx.ty_i64)
-        const typed_ba_ty = vela_make_fn_type_typed(ctx.ty_i64, ba_ptypes, 0)
+        ba_ptypes.push(codegen_target_ty_size(ctx))
+        const typed_ba_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), ba_ptypes, 0)
         elem_val = vela_build_call(b, typed_ba_ty, idx_fn, idx_args, "elem")
     }
     if elem_val == 0 {
-        const idx_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        const idx_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
         elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
     }
 
@@ -251,8 +254,8 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
 
     // Increment: i = i + 1
     LLVMPositionBuilderAtEnd(b, inc_bb)
-    const i_inc = LLVMBuildLoad2(b, ctx.ty_i64, i_alloca, "i.inc")
-    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const i_inc = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i.inc")
+    const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
     const i_next = LLVMBuildAdd(b, i_inc, one, "i.next")
     LLVMBuildStore(b, i_next, i_alloca)
     LLVMBuildBr(b, cond_bb)
@@ -397,7 +400,7 @@ pub fn register_defer(ctx: &mut CodegenCtx, c: &CallExpr, is_err: bool) u64 {
                         n_args = List.len(c.args) + 1
                         fn_val = stmt_get_or_declare_fn(ctx, mn, n_args)
                         const rv = codegen_expr(ctx, &rx)
-                        arg_al = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, "d.recv")
+                        arg_al = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), "d.recv")
                         LLVMBuildStore(ctx.builder, rv, arg_al)
                         ctx.push_defer(fn_val, arg_al, 1, is_err)
                         return 0
@@ -419,7 +422,7 @@ pub fn register_defer(ctx: &mut CodegenCtx, c: &CallExpr, is_err: bool) u64 {
     if fn_val == 0 { return 0 }
     if n_args > 0 and List.len(c.args) > 0 {
         const av = codegen_expr(ctx, &c.args[0])
-        arg_al = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, "d.arg")
+        arg_al = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), "d.arg")
         LLVMBuildStore(ctx.builder, av, arg_al)
     }
     ctx.push_defer(fn_val, arg_al, n_args, is_err)
@@ -448,13 +451,13 @@ pub fn emit_defer_cleanup(ctx: &mut CodegenCtx, ret_val: u64) void {
                 // Typed ABI + function returns ptr (enum struct): tag is first byte
                 const rv_ptr = LLVMBuildIntToPtr(ctx.builder, ret_val, ctx.ty_ptr, "rv.ptr")
                 const tag_i8 = LLVMBuildLoad2(ctx.builder, ctx.ty_i8, rv_ptr, "ed.tag.i8")
-                tag = LLVMBuildZExt(ctx.builder, tag_i8, ctx.ty_i64, "ed.tag")
+                tag = LLVMBuildZExt(ctx.builder, tag_i8, codegen_target_ty_size(ctx), "ed.tag")
             } else {
                 // Non-enum or i64 ABI: safe mask-based tag extraction
-                const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+                const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
                 tag = LLVMBuildAnd(ctx.builder, ret_val, mask, "errtag")
             }
-            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const cond = LLVMBuildICmp(ctx.builder, 33, tag, zero, "iserr")
             const run_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, ctx.current_fn, "ed.run")
             const skip_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, ctx.current_fn, "ed.skip")
@@ -477,11 +480,11 @@ pub fn emit_one_defer(ctx: &mut CodegenCtx, idx: u64) void {
     if ac > 0 {
         const ap = ctx.defer_arg_allocas[idx]
         if ap != 0 {
-            const ld = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ap, "d.ld")
+            const ld = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), ap, "d.ld")
             args.push(ld)
         }
     }
-    const ft = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, ac, 0)
+    const ft = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), ac, 0)
     vela_build_call(ctx.builder, ft, fn_val, args, "d.call")
 }
 

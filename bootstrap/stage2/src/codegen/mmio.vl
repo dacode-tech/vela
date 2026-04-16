@@ -28,6 +28,9 @@ fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildNot(b: u64, v: u64, n: string) u64
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 // ============================================================
 // Module-level MMIO metadata (global parallel lists)
 // ============================================================
@@ -201,7 +204,7 @@ pub fn mmio_codegen_reg_read(ctx: &mut CodegenCtx, reg_idx: i64, field_name: str
     const packed = mmio_lookup_bf_field(bf_type, field_name)
     if packed == (0 - 1) {
         ctx.error(__vela_string_concat("unknown bitfield field: ", field_name))
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
     const hi = packed / 256
     const lo = packed % 256
@@ -243,14 +246,14 @@ pub fn mmio_codegen_periph_read(ctx: &mut CodegenCtx, periph_idx: i64, entry_nam
     const ei = mmio_lookup_periph_entry(pname, entry_name)
     if ei == (0 - 1) {
         ctx.error(__vela_string_concat("unknown periph entry: ", entry_name))
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
     const addr = g_periph_bases[periph_idx] + g_pe_offsets[ei]
     const bf_type = g_pe_bf_types[ei]
     const packed = mmio_lookup_bf_field(bf_type, field_name)
     if packed == (0 - 1) {
         ctx.error(__vela_string_concat("unknown bitfield field: ", field_name))
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
     const hi = packed / 256
     const lo = packed % 256
@@ -284,15 +287,15 @@ pub fn mmio_codegen_periph_write(ctx: &mut CodegenCtx, periph_idx: i64, entry_na
 // ============================================================
 
 fn mmio_emit_volatile_load(ctx: &mut CodegenCtx, addr: i64) u64 {
-    const addr_val = LLVMConstInt(ctx.ty_i64, addr, 0)
+    const addr_val = LLVMConstInt(codegen_target_ty_size(ctx), addr, 0)
     const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "mmio.ptr")
-    const load = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "mmio.load")
+    const load = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), ptr, "mmio.load")
     LLVMSetVolatile(load, 1)
     return load
 }
 
 fn mmio_emit_volatile_store(ctx: &mut CodegenCtx, addr: i64, val: u64) void {
-    const addr_val = LLVMConstInt(ctx.ty_i64, addr, 0)
+    const addr_val = LLVMConstInt(codegen_target_ty_size(ctx), addr, 0)
     const ptr = LLVMBuildIntToPtr(ctx.builder, addr_val, ctx.ty_ptr, "mmio.ptr")
     const store = LLVMBuildStore(ctx.builder, val, ptr)
     LLVMSetVolatile(store, 1)
@@ -303,9 +306,9 @@ fn mmio_emit_extract_bits(ctx: &mut CodegenCtx, raw: u64, hi: i64, lo: i64) u64 
     // NOTE: width == 64 would make (1 << 64) overflow to 0. In practice,
     // full-width fields use whole-register read (mmio_codegen_reg_read not called).
     const mask_val = (1 << width) - 1
-    const lo_const = LLVMConstInt(ctx.ty_i64, lo, 0)
+    const lo_const = LLVMConstInt(codegen_target_ty_size(ctx), lo, 0)
     const shifted = LLVMBuildLShr(ctx.builder, raw, lo_const, "mmio.shr")
-    const mask_const = LLVMConstInt(ctx.ty_i64, mask_val, 0)
+    const mask_const = LLVMConstInt(codegen_target_ty_size(ctx), mask_val, 0)
     return LLVMBuildAnd(ctx.builder, shifted, mask_const, "mmio.extract")
 }
 
@@ -313,12 +316,12 @@ fn mmio_emit_insert_bits(ctx: &mut CodegenCtx, raw: u64, val: u64, hi: i64, lo: 
     const width = hi - lo + 1
     const mask_val = (1 << width) - 1
     const shifted_mask = mask_val << lo
-    const clear_mask = LLVMConstInt(ctx.ty_i64, shifted_mask, 0)
+    const clear_mask = LLVMConstInt(codegen_target_ty_size(ctx), shifted_mask, 0)
     const inv_mask = LLVMBuildNot(ctx.builder, clear_mask, "mmio.inv")
     const cleared = LLVMBuildAnd(ctx.builder, raw, inv_mask, "mmio.clear")
-    const val_mask = LLVMConstInt(ctx.ty_i64, mask_val, 0)
+    const val_mask = LLVMConstInt(codegen_target_ty_size(ctx), mask_val, 0)
     const masked_val = LLVMBuildAnd(ctx.builder, val, val_mask, "mmio.vmask")
-    const lo_const = LLVMConstInt(ctx.ty_i64, lo, 0)
+    const lo_const = LLVMConstInt(codegen_target_ty_size(ctx), lo, 0)
     const shifted_val = LLVMBuildShl(ctx.builder, masked_val, lo_const, "mmio.shl")
     return LLVMBuildOr(ctx.builder, cleared, shifted_val, "mmio.insert")
 }

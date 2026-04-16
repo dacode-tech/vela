@@ -99,6 +99,9 @@ fn digit_str(n: u64) string
 
 
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 // ============================================================
 // Match expressions
 // ============================================================
@@ -112,11 +115,11 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
     const arm_count = List.len(arms)
 
     // Result alloca (non-returning arms store here)
-    const result_ptr = LLVMBuildAlloca(b, ctx.ty_i64, "match.res")
-    LLVMBuildStore(b, LLVMConstInt(ctx.ty_i64, 0, 0), result_ptr)
+    const result_ptr = LLVMBuildAlloca(b, codegen_target_ty_size(ctx), "match.res")
+    LLVMBuildStore(b, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), result_ptr)
 
     if arm_count == 0 {
-        return LLVMBuildLoad2(b, ctx.ty_i64, result_ptr, "match.val")
+        return LLVMBuildLoad2(b, codegen_target_ty_size(ctx), result_ptr, "match.val")
     }
 
     // Pre-scan to find the enum type name for tag extraction
@@ -163,7 +166,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             const ename = vela_str_concat3("enum.", match_enum_type, "")
             var etypes = List<u64>.new()
             etypes.push(ctx.ty_i8)
-            etypes.push(ctx.ty_i64)
+            etypes.push(codegen_target_ty_size(ctx))
             enum_ty = vela_make_named_struct_typed(ctx.llvm_ctx, ename, etypes, 0)
             ctx.register_enum_llvm_type(match_enum_type, enum_ty)
         }
@@ -173,7 +176,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             // small integer tags (constant i64 0/1/...) rather than heap pointers.
             // If subject is 0, dereferencing it as a pointer would crash.
             // Branch: if null → mask to get tag; else → GEP to read tag byte.
-            const zero_val = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const zero_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const is_null = LLVMBuildICmp(b, 32, subject, zero_val, "is.null")
             const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.gep")
             const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.null")
@@ -185,27 +188,27 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             const subject_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr")
             const tag_gep = vela_build_struct_gep(b, enum_ty, subject_ptr, 0, "tag.ptr")
             const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "tag.i8")
-            const tag_from_gep = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "tag.ext")
+            const tag_from_gep = LLVMBuildZExt(b, tag_i8, codegen_target_ty_size(ctx), "tag.ext")
             LLVMBuildBr(b, done_bb)
 
             // Null path: subject is a small integer tag
             LLVMPositionBuilderAtEnd(b, null_bb)
-            const mask_val = LLVMConstInt(ctx.ty_i64, 255, 0)
+            const mask_val = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
             const tag_from_mask = LLVMBuildAnd(b, subject, mask_val, "tag.mask")
             LLVMBuildBr(b, done_bb)
 
             // Merge with phi
             LLVMPositionBuilderAtEnd(b, done_bb)
-            tag = LLVMBuildPhi(b, ctx.ty_i64, "tag")
+            tag = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "tag")
             vela_phi_add_incoming2(tag, tag_from_gep, gep_bb, tag_from_mask, null_bb)
         } else {
             // Pure-tag enum or no payload: mask approach
-            const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+            const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
             tag = LLVMBuildAnd(b, subject, mask, "tag")
         }
     } else {
         // Pure-tag or non-typed: existing mask approach
-        const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+        const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
         tag = LLVMBuildAnd(b, subject, mask, "tag")
     }
 
@@ -323,18 +326,18 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                             const c_enum_ty = ctx.lookup_enum_llvm_type(match_enum_type)
                             const ctag_gep = vela_build_struct_gep(b, c_enum_ty, ctor_result, 0, "ctag.ptr")
                             const ctag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, ctag_gep, "ctag.i8")
-                            tag_const = LLVMBuildZExt(b, ctag_i8, ctx.ty_i64, "ctag")
+                            tag_const = LLVMBuildZExt(b, ctag_i8, codegen_target_ty_size(ctx), "ctag")
                         } else {
                             const ctor_fn = get_or_declare_fn(ctx, ctor_name, 0)
-                            const ctor_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+                            const ctor_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
                             var no_args = List<u64>.new()
                             tag_const = vela_build_call(b, ctor_ty, ctor_fn, no_args, "tag.val")
                         }
                     } else {
-                        tag_const = LLVMConstInt(ctx.ty_i64, arm_tag_val, 0)
+                        tag_const = LLVMConstInt(codegen_target_ty_size(ctx), arm_tag_val, 0)
                     }
                 } else {
-                    tag_const = LLVMConstInt(ctx.ty_i64, arm_tag_val, 0)
+                    tag_const = LLVMConstInt(codegen_target_ty_size(ctx), arm_tag_val, 0)
                 }
                 const cmp = LLVMBuildICmp(b, 32, tag, tag_const, "match.cmp")
                 if ai + 1 < arm_count {
@@ -356,12 +359,12 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                     // Subject may be i64; convert to ptr for GEP
                     const subj_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr2")
                     const pay_gep = vela_build_struct_gep(b, e_ty, subj_ptr, 1, "pay.ptr")
-                    const payload = LLVMBuildLoad2(b, ctx.ty_i64, pay_gep, "payload")
+                    const payload = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), pay_gep, "payload")
                     var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
                     ctx.define_sym_typed(payload_name, payload, false, pt)
                 } else {
                     // Non-typed: existing shift approach
-                    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+                    const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                     const payload = LLVMBuildAShr(b, subject, eight, "payload")
                     var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
                     ctx.define_sym_typed(payload_name, payload, false, pt)
@@ -393,7 +396,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
     }
 
     LLVMPositionBuilderAtEnd(b, merge_bb)
-    return LLVMBuildLoad2(b, ctx.ty_i64, result_ptr, "match.val")
+    return LLVMBuildLoad2(b, codegen_target_ty_size(ctx), result_ptr, "match.val")
 }
 
 // ============================================================
@@ -476,7 +479,7 @@ pub fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
         if enum_ty == 0 { enum_ty = ctx.lookup_enum_llvm_type("Option") }
         if enum_ty != 0 {
             // Null guard: defensive check for raw integer enum values
-            const null_zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const null_zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const is_null = LLVMBuildICmp(b, 32, val, null_zero, "prop.is.null")
             const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.tag.gep")
             const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.tag.null")
@@ -488,22 +491,22 @@ pub fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
             const val_ptr = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "prop.ptr")
             const tag_gep = vela_build_struct_gep(b, enum_ty, val_ptr, 0, "prop.tag.ptr")
             const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "prop.tag.i8")
-            const tag_from_gep = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "prop.tag.ext")
+            const tag_from_gep = LLVMBuildZExt(b, tag_i8, codegen_target_ty_size(ctx), "prop.tag.ext")
             LLVMBuildBr(b, tag_done_bb)
 
             // Null path: small integer tag
             LLVMPositionBuilderAtEnd(b, null_bb)
-            const prop_mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+            const prop_mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
             const tag_from_mask = LLVMBuildAnd(b, val, prop_mask, "prop.tag.mask")
             LLVMBuildBr(b, tag_done_bb)
 
             // Merge
             LLVMPositionBuilderAtEnd(b, tag_done_bb)
-            const ptag = LLVMBuildPhi(b, ctx.ty_i64, "prop.tag")
+            const ptag = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "prop.tag")
             vela_phi_add_incoming2(ptag, tag_from_gep, gep_bb, tag_from_mask, null_bb)
             const val_ptr2 = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "prop.ptr2")
 
-            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const cmp = LLVMBuildICmp(b, 32, ptag, zero, "prop.is_ok")
             const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.ok")
             const err_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.err")
@@ -519,16 +522,16 @@ pub fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
             }
             LLVMPositionBuilderAtEnd(b, ok_bb)
             const pay_gep = vela_build_struct_gep(b, enum_ty, val_ptr2, 1, "prop.pay.ptr")
-            return LLVMBuildLoad2(b, ctx.ty_i64, pay_gep, "prop.payload")
+            return LLVMBuildLoad2(b, codegen_target_ty_size(ctx), pay_gep, "prop.payload")
         }
     }
 
     // Non-typed: Extract tag: val & 0xFF
-    const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+    const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
     const tag = LLVMBuildAnd(b, val, mask, "prop.tag")
 
     // Branch: tag == 0 (Ok/Some) → ok_bb, else → err_bb
-    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     const cmp = LLVMBuildICmp(b, 32, tag, zero, "prop.is_ok")
     const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.ok")
     const err_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.err")
@@ -540,7 +543,7 @@ pub fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
 
     // ok_bb: extract payload = val >> 8
     LLVMPositionBuilderAtEnd(b, ok_bb)
-    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+    const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
     const payload = LLVMBuildAShr(b, val, eight, "prop.payload")
     return payload
 }
@@ -556,7 +559,7 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
         if enum_ty == 0 { enum_ty = ctx.lookup_enum_llvm_type("Option") }
         if enum_ty != 0 {
             // Null guard: defensive check for raw integer enum values
-            const null_zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const null_zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const is_null = LLVMBuildICmp(b, 32, val, null_zero, "fb.is.null")
             const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.tag.gep")
             const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.tag.null")
@@ -568,22 +571,22 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
             const val_ptr = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "fb.ptr")
             const tag_gep = vela_build_struct_gep(b, enum_ty, val_ptr, 0, "fb.tag.ptr")
             const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "fb.tag.i8")
-            const tag_from_gep = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "fb.tag.ext")
+            const tag_from_gep = LLVMBuildZExt(b, tag_i8, codegen_target_ty_size(ctx), "fb.tag.ext")
             LLVMBuildBr(b, tag_done_bb)
 
             // Null path: small integer tag
             LLVMPositionBuilderAtEnd(b, null_bb)
-            const fb_mask_val = LLVMConstInt(ctx.ty_i64, 255, 0)
+            const fb_mask_val = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
             const tag_from_mask = LLVMBuildAnd(b, val, fb_mask_val, "fb.tag.mask")
             LLVMBuildBr(b, tag_done_bb)
 
             // Merge
             LLVMPositionBuilderAtEnd(b, tag_done_bb)
-            const ftag = LLVMBuildPhi(b, ctx.ty_i64, "fb.tag")
+            const ftag = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "fb.tag")
             vela_phi_add_incoming2(ftag, tag_from_gep, gep_bb, tag_from_mask, null_bb)
             const val_ptr2 = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "fb.ptr2")
 
-            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const cmp = LLVMBuildICmp(b, 32, ftag, zero, "fb.is_ok")
             const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.ok")
             const fallback_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.fallback")
@@ -591,7 +594,7 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
             LLVMBuildCondBr(b, cmp, ok_bb, fallback_bb)
             LLVMPositionBuilderAtEnd(b, ok_bb)
             const pay_gep = vela_build_struct_gep(b, enum_ty, val_ptr2, 1, "fb.pay.ptr")
-            const payload = LLVMBuildLoad2(b, ctx.ty_i64, pay_gep, "fb.payload")
+            const payload = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), pay_gep, "fb.payload")
             const ok_exit = LLVMGetInsertBlock(b)
             LLVMBuildBr(b, merge_bb)
             LLVMPositionBuilderAtEnd(b, fallback_bb)
@@ -605,18 +608,18 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
             if fb_has_term {
                 return payload
             }
-            const phi = LLVMBuildPhi(b, ctx.ty_i64, "fb.val")
+            const phi = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "fb.val")
             vela_phi_add_incoming2(phi, payload, ok_exit, default_val, fb_exit)
             return phi
         }
     }
 
     // Non-typed: Extract tag: val & 0xFF
-    const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
+    const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
     const tag = LLVMBuildAnd(b, val, mask, "fb.tag")
 
     // Branch: tag == 0 (Ok/Some) → ok_bb, else → fallback_bb
-    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     const cmp = LLVMBuildICmp(b, 32, tag, zero, "fb.is_ok")
     const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.ok")
     const fallback_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.fallback")
@@ -625,7 +628,7 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
 
     // ok_bb: extract payload = val >> 8
     LLVMPositionBuilderAtEnd(b, ok_bb)
-    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+    const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
     const payload = LLVMBuildAShr(b, val, eight, "fb.payload")
     const ok_exit = LLVMGetInsertBlock(b)
     LLVMBuildBr(b, merge_bb)
@@ -645,7 +648,7 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
         // Default expression already returned — only ok path reaches merge
         return payload
     }
-    const phi = LLVMBuildPhi(b, ctx.ty_i64, "fb.val")
+    const phi = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "fb.val")
     vela_phi_add_incoming2(phi, payload, ok_exit, default_val, fb_exit)
     return phi
 }
@@ -666,10 +669,10 @@ pub fn emit_test_loc(ctx: &mut CodegenCtx, e: &CallExpr) void {
     if abi_is_typed() != 0 {
         var ptypes = List<u64>.new()
         ptypes.push(ctx.ty_ptr)
-        const ft = vela_make_fn_type_typed(ctx.ty_i64, ptypes, 0)
+        const ft = vela_make_fn_type_typed(codegen_target_ty_size(ctx), ptypes, 0)
         vela_build_call(ctx.builder, ft, set_loc, loc_args, "sl")
     } else {
-        const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+        const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
         vela_build_call(ctx.builder, fn_ty, set_loc, loc_args, "sl")
     }
 }
@@ -701,13 +704,13 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         var str_ptypes = List<u64>.new()
                         str_ptypes.push(ctx.ty_ptr)
                         str_ptypes.push(ctx.ty_ptr)
-                        const str_fn_ty = vela_make_fn_type_typed(ctx.ty_i64, str_ptypes, 0)
+                        const str_fn_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), str_ptypes, 0)
                         return vela_build_call(ctx.builder, str_fn_ty, rt, avals, "aeqs")
                     }
-                    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                     return vela_build_call(ctx.builder, fn_ty, rt, avals, "aeqs")
                 }
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_eq", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "aeq")
             }
@@ -725,13 +728,13 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         var str_ptypes = List<u64>.new()
                         str_ptypes.push(ctx.ty_ptr)
                         str_ptypes.push(ctx.ty_ptr)
-                        const str_fn_ty = vela_make_fn_type_typed(ctx.ty_i64, str_ptypes, 0)
+                        const str_fn_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), str_ptypes, 0)
                         return vela_build_call(ctx.builder, str_fn_ty, rt, avals, "anes")
                     }
-                    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                     return vela_build_call(ctx.builder, fn_ty, rt, avals, "anes")
                 }
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_ne", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "ane")
             }
@@ -740,7 +743,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(cond)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "asrt")
             }
@@ -749,7 +752,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(cond)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_expect", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "exp")
             }
@@ -761,7 +764,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 avals.push(a)
                 avals.push(b)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_eq", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "aeqi")
             }
@@ -770,7 +773,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 var avals = List<u64>.new()
                 avals.push(cond)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "at")
             }
@@ -787,10 +790,10 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     var ptypes = List<u64>.new()
                     ptypes.push(ctx.ty_ptr)
                     ptypes.push(ctx.ty_ptr)
-                    const ft = vela_make_fn_type_typed(ctx.ty_i64, ptypes, 0)
+                    const ft = vela_make_fn_type_typed(codegen_target_ty_size(ctx), ptypes, 0)
                     return vela_build_call(ctx.builder, ft, rt, avals, "acnt")
                 }
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "acnt")
             }
             // S2.17: assert_gt/lt/ge/le — comparison assertions
@@ -801,7 +804,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 avals.push(a)
                 avals.push(b)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_gt", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "agt")
             }
@@ -812,7 +815,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 avals.push(a)
                 avals.push(b)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_lt", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "alt")
             }
@@ -823,7 +826,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 avals.push(a)
                 avals.push(b)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_ge", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "age")
             }
@@ -834,7 +837,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 avals.push(a)
                 avals.push(b)
                 emit_test_loc(ctx, e)
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_le", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "ale")
             }
@@ -848,10 +851,10 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 if abi_is_typed() != 0 {
                     var ptypes = List<u64>.new()
                     ptypes.push(ctx.ty_ptr)
-                    const ft = vela_make_fn_type_typed(ctx.ty_i64, ptypes, 0)
+                    const ft = vela_make_fn_type_typed(codegen_target_ty_size(ctx), ptypes, 0)
                     return vela_build_call(ctx.builder, ft, rt, avals, "fl")
                 }
-                const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "fl")
             }
             return NOT_TEST_ASSERT

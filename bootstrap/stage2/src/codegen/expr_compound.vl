@@ -105,13 +105,17 @@ fn digit_str(n: u64) string
 // Closure naming counter
 
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
+
 // ============================================================
 // If expressions
 // ============================================================
 
 pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     const cond_raw = codegen_expr(ctx, &e.cond)
-    if cond_raw == 0 { return LLVMConstInt(ctx.ty_i64, 0, 0) }
+    if cond_raw == 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
     // Truncate i64 → i1 for branch condition
     const cond_val = LLVMBuildTrunc(ctx.builder, cond_raw, ctx.ty_i1, "cond")
     const fn_val = ctx.current_fn
@@ -135,7 +139,7 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
 
     // Else block
     LLVMPositionBuilderAtEnd(ctx.builder, else_bb)
-    var else_val = LLVMConstInt(ctx.ty_i64, 0, 0)
+    var else_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     match e.else_branch {
         Option.Some(else_expr) => {
             else_val = codegen_expr(ctx, &else_expr)
@@ -152,7 +156,7 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     if then_has_term and else_has_term {
         // Both branches terminated — merge is dead code, position there for any subsequent code
         LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
 
     // Merge with PHI
@@ -160,10 +164,10 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     if not then_has_term and not else_has_term {
         // Guard: if either value is null, use i64 0 constant
         var phi_then = then_val
-        if phi_then == 0 { phi_then = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        if phi_then == 0 { phi_then = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         var phi_else = else_val
-        if phi_else == 0 { phi_else = LLVMConstInt(ctx.ty_i64, 0, 0) }
-        const phi = LLVMBuildPhi(ctx.builder, ctx.ty_i64, "ifval")
+        if phi_else == 0 { phi_else = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+        const phi = LLVMBuildPhi(ctx.builder, codegen_target_ty_size(ctx), "ifval")
         vela_phi_add_incoming2(phi, phi_then, then_exit_bb, phi_else, else_exit_bb)
         return phi
     }
@@ -189,18 +193,18 @@ pub fn resolve_cross_module_enum(ctx: &mut CodegenCtx, enum_name: string, varian
         if existing != 0 {
             var no_args = List<u64>.new()
             const ep = vela_build_call(ctx.builder, fn_ty, existing, no_args, "etag")
-            return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+            return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
         }
         const fn_ref = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
         var no_args = List<u64>.new()
         const ep = vela_build_call(ctx.builder, fn_ty, fn_ref, no_args, "etag")
-        return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+        return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
     }
     if existing != 0 {
-        const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+        const fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
         return vela_build_call(ctx.builder, fn_ty, existing, 0, "etag")
     }
-    const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
     const fn_ref = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
     return vela_build_call(ctx.builder, fn_ty, fn_ref, 0, "etag")
 }
@@ -214,11 +218,11 @@ pub fn resolve_cross_module_getter(ctx: &mut CodegenCtx, sym_type: string, field
         // Typed: getter takes ptr self — convert i64 → ptr (P-LIVE-044 Gap 1)
         const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "xm.ptr")
         getter_args.push(obj_ptr)
-        const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
+        const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), ctx.ty_ptr, 1, 0)
         return vela_build_call(ctx.builder, fn_ty, fn_ref, getter_args, "fget")
     }
     getter_args.push(obj_val)
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_ref, getter_args, "fget")
 }
 
@@ -237,7 +241,7 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             // DEC-043: Check if ident is a periph name → delegate to periph.entry handling
             const periph_idx = mmio_lookup_periph(id_name)
             if periph_idx != (0 - 1) {
-                return LLVMConstInt(ctx.ty_i64, 0, 0)
+                return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
 
             // Check enum tag first (same-module enums)
@@ -250,9 +254,9 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
                     const ctor_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
                     var no_args = List<u64>.new()
                     const ep = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "enum.ptr")
-                    return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+                    return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
                 }
-                return LLVMConstInt(ctx.ty_i64, tag, 0)
+                return LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)
             }
 
             // Cross-module enum: uppercase name + not a known local sym
@@ -279,12 +283,12 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
                         }
                         const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
                         const gep = vela_build_struct_gep(ctx.builder, sty, obj_ptr, fidx, "field")
-                        return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, e.field)
+                        return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, e.field)
                     }
                     const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
                     const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
                     const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
-                    return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, e.field)
+                    return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, e.field)
                 }
             }
 
@@ -339,12 +343,12 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
                     }
                     const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "s.ptr")
                     const gep = vela_build_struct_gep(ctx.builder, sty, obj_ptr, fidx, "field")
-                    return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, field_name)
+                    return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, field_name)
                 }
                 const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
                 const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "s.ptr")
                 const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
-                return LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, field_name)
+                return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, field_name)
             }
         }
         // Type known but field not found — try cross-module getter
@@ -365,11 +369,11 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
                 if abi_is_typed() != 0 {
                     const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "f.ptr")
                     gargs.push(obj_ptr)
-                    const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
+                    const gfn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), ctx.ty_ptr, 1, 0)
                     return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
                 }
                 gargs.push(obj)
-                const gfn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+                const gfn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
                 return vela_build_call(ctx.builder, gfn_ty, gfn, gargs, "fget")
             }
         }
@@ -386,7 +390,7 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
             const start_val = codegen_expr(ctx, &range.start)
             var end_val = codegen_expr(ctx, &range.end)
             if range.inclusive {
-                const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+                const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
                 end_val = LLVMBuildAdd(ctx.builder, end_val, one, "incl.end")
             }
             var sl_args = List<u64>.new()
@@ -397,13 +401,13 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
             if abi_is_typed() != 0 {
                 var sl_ptypes = List<u64>.new()
                 sl_ptypes.push(ctx.ty_ptr)
-                sl_ptypes.push(ctx.ty_i64)
-                sl_ptypes.push(ctx.ty_i64)
+                sl_ptypes.push(codegen_target_ty_size(ctx))
+                sl_ptypes.push(codegen_target_ty_size(ctx))
                 const sl_ty = vela_make_fn_type_typed(ctx.ty_ptr, sl_ptypes, 0)
                 const sl_raw = vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
-                return LLVMBuildPtrToInt(ctx.builder, sl_raw, ctx.ty_i64, "slc.i64")
+                return LLVMBuildPtrToInt(ctx.builder, sl_raw, codegen_target_ty_size(ctx), "slc.i64")
             }
-            const sl_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 3, 0)
+            const sl_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 3, 0)
             return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
         }
         _ => {}
@@ -419,18 +423,18 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
         if abi_is_typed() != 0 {
             var ba_ptypes = List<u64>.new()
             ba_ptypes.push(ctx.ty_ptr)
-            ba_ptypes.push(ctx.ty_i64)
-            const ba_ty = vela_make_fn_type_typed(ctx.ty_i64, ba_ptypes, 0)
+            ba_ptypes.push(codegen_target_ty_size(ctx))
+            const ba_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), ba_ptypes, 0)
             return vela_build_call(ctx.builder, ba_ty, ba_fn, ba_args, "chr")
         }
-        const ba_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        const ba_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
         return vela_build_call(ctx.builder, ba_ty, ba_fn, ba_args, "chr")
     }
     var index_args = List<u64>.new()
     index_args.push(arr)
     index_args.push(idx)
     const fn_ref = get_or_declare_fn(ctx, "List.__index", 2)
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_ref, index_args, "idx")
 }
 
@@ -441,7 +445,7 @@ pub fn codegen_slice(ctx: &mut CodegenCtx, e: &SliceExpr) u64 {
     const subject = codegen_expr(ctx, &e.x)
 
     // Low bound defaults to 0 when omitted (e.g., arr[..end])
-    var low: u64 = LLVMConstInt(ctx.ty_i64, 0, 0)
+    var low: u64 = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     match e.low {
         Option.Some(lo) => { low = codegen_expr(ctx, &lo) }
         Option.None => {}
@@ -449,7 +453,7 @@ pub fn codegen_slice(ctx: &mut CodegenCtx, e: &SliceExpr) u64 {
 
     // High bound defaults to 0 when omitted (e.g., arr[start..])
     // Callers that need len-based default should provide it explicitly.
-    var high: u64 = LLVMConstInt(ctx.ty_i64, 0, 0)
+    var high: u64 = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     match e.high {
         Option.Some(hi) => { high = codegen_expr(ctx, &hi) }
         Option.None => {}
@@ -463,13 +467,13 @@ pub fn codegen_slice(ctx: &mut CodegenCtx, e: &SliceExpr) u64 {
     if abi_is_typed() != 0 {
         var sl_ptypes = List<u64>.new()
         sl_ptypes.push(ctx.ty_ptr)
-        sl_ptypes.push(ctx.ty_i64)
-        sl_ptypes.push(ctx.ty_i64)
+        sl_ptypes.push(codegen_target_ty_size(ctx))
+        sl_ptypes.push(codegen_target_ty_size(ctx))
         const sl_ty = vela_make_fn_type_typed(ctx.ty_ptr, sl_ptypes, 0)
         const sl_raw = vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
-        return LLVMBuildPtrToInt(ctx.builder, sl_raw, ctx.ty_i64, "slc.i64")
+        return LLVMBuildPtrToInt(ctx.builder, sl_raw, codegen_target_ty_size(ctx), "slc.i64")
     }
-    const sl_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 3, 0)
+    const sl_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 3, 0)
     return vela_build_call(ctx.builder, sl_ty, sl_fn, sl_args, "slc")
 }
 
@@ -495,7 +499,7 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
             }
         }
         const sfn = get_or_declare_fn(ctx, "__vela_string_from_ptr_len", 2)
-        const sft = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        const sft = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
         var sargs = List<u64>.new()
         sargs.push(ptr_val)
         sargs.push(len_val)
@@ -511,7 +515,7 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         const init_count = List.len(inits)
         if init_count == 0 {
             ctx.error("unknown struct in literal or zero fields")
-            return LLVMConstInt(ctx.ty_i64, 0, 0)
+            return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         }
         // Register each field
         for ri in 0..init_count {
@@ -546,31 +550,31 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
             if fval != 0 {
                 LLVMBuildStore(ctx.builder, fval, gep)
             } else {
-                LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), gep)
+                LLVMBuildStore(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), gep)
             }
         }
     }
 
     // Convert struct pointer to i64 for internal ABI
     // Struct is always i64 internally; typed ABI converts at call/ret boundaries
-    return LLVMBuildPtrToInt(ctx.builder, alloca, ctx.ty_i64, "struct.i64")
+    return LLVMBuildPtrToInt(ctx.builder, alloca, codegen_target_ty_size(ctx), "struct.i64")
 }
 
 pub fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
     const elems = e.elems
     const count = List.len(elems)
     if count == 0 {
-        return LLVMConstInt(ctx.ty_i64, 0, 0)
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
 
     var cap_args = List<u64>.new()
-    cap_args.push(LLVMConstInt(ctx.ty_i64, count, 0))
+    cap_args.push(LLVMConstInt(codegen_target_ty_size(ctx), count, 0))
     const cap_fn = get_or_declare_fn(ctx, "List.with_capacity", 1)
-    const cap_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const cap_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
     const list_val = vela_build_call(ctx.builder, cap_ty, cap_fn, cap_args, "array")
 
     const push_fn = get_or_declare_fn(ctx, "List.push", 2)
-    const push_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    const push_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
     for ei in 0..count {
         const elem_val = codegen_expr(ctx, &elems[ei])
         var push_args = List<u64>.new()
@@ -580,7 +584,7 @@ pub fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
         if elem_val != 0 {
             push_args.push(elem_val)
         } else {
-            push_args.push(LLVMConstInt(ctx.ty_i64, 0, 0))
+            push_args.push(LLVMConstInt(codegen_target_ty_size(ctx), 0, 0))
         }
         const _push = vela_build_call(ctx.builder, push_ty, push_fn, push_args, "arr.push")
     }
@@ -595,12 +599,12 @@ pub fn codegen_bitslice(ctx: &mut CodegenCtx, e: &BitSliceExpr) u64 {
     const val = codegen_expr(ctx, &e.x)
     const hi_val = codegen_expr(ctx, &e.hi)
     const lo_val = codegen_expr(ctx, &e.lo)
-    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
     const diff = LLVMBuildSub(ctx.builder, hi_val, lo_val, "bs.diff")
     const width = LLVMBuildAdd(ctx.builder, diff, one, "bs.width")
-    // Guard: width >= 64 → mask = -1 (avoids shl i64 1, 64 UB)
-    const c64 = LLVMConstInt(ctx.ty_i64, 64, 0)
-    const all_ones = LLVMConstInt(ctx.ty_i64, 0 - 1, 0)
+    // Guard: width >= target bits → mask = -1 (avoids shl 1, N UB)
+    const c64 = LLVMConstInt(codegen_target_ty_size(ctx), codegen_target_ptr_bits(ctx), 0)
+    const all_ones = LLVMConstInt(codegen_target_ty_size(ctx), 0 - 1, 0)
     const is_full = LLVMBuildICmp(ctx.builder, 35, width, c64, "bs.full")
     const shl = LLVMBuildShl(ctx.builder, one, width, "bs.shl")
     const narrow_mask = LLVMBuildSub(ctx.builder, shl, one, "bs.nmask")

@@ -565,6 +565,11 @@ pub struct CodegenCtx {
 // Orchestration: codegen a file
 // ============================================================
 
+// Target-aware type helper (seed always targets host → i64)
+pub fn codegen_target_ty_size(ctx: &CodegenCtx) u64 {
+    return ctx.ty_i64
+}
+
 // Codegen an entire parsed file. Returns the module handle (for emit/opt).
 // Caller is responsible for calling ctx.dispose() when done.
 pub fn codegen_file(file: &File, triple: string) CodegenCtx {

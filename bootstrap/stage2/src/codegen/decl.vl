@@ -70,6 +70,7 @@ fn stackless_pre_stack_set(val: i64) void
 
 // Target query helpers (from codegen.vl — Wave 1)
 fn codegen_target_is_bare_metal(ctx: &CodegenCtx) bool
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 // Typed ABI conversion helpers (from typed_abi.vl)
 fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
@@ -163,7 +164,7 @@ pub fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
             // Avoid duplicate: check if global already exists in module
             var global = LLVMGetNamedGlobal(ctx.module, name)
             if global == 0 {
-                global = LLVMAddGlobal(ctx.module, ctx.ty_i64, name)
+                global = LLVMAddGlobal(ctx.module, codegen_target_ty_size(ctx), name)
                 LLVMSetLinkage(global, 0)
             }
             // Register as alloca so codegen_ident emits load i64, ptr @NAME
@@ -224,7 +225,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     build_and_register_typed_fn_type(ctx, fn_name, d)
 
     // Choose function type based on ABI mode
-    var fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    var fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
     var use_typed = false
     if abi_is_typed() != 0 {
         const typed_fn_ty = ctx.lookup_fn_type(fn_name)
@@ -232,10 +233,10 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             fn_ty = typed_fn_ty
             use_typed = true
         } else if param_count > 0 {
-            fn_ty = make_fn_type_all_i64(ctx, ctx.ty_i64, param_count)
+            fn_ty = make_fn_type_all_i64(ctx, codegen_target_ty_size(ctx), param_count)
         }
     } else if param_count > 0 {
-        fn_ty = make_fn_type_all_i64(ctx, ctx.ty_i64, param_count)
+        fn_ty = make_fn_type_all_i64(ctx, codegen_target_ty_size(ctx), param_count)
     }
 
     // Check if function already exists (forward declaration)
@@ -322,7 +323,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         if stackless_pre_stack_get() != 0 {
             // DEC-045: SSA-direct mode — no alloca, use param value directly
             if use_typed {
-                const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, ctx.ty_i64, ctx.ty_ptr)
+                const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr)
                 ctx.define_sym_typed(param_name, as_internal, false, param_type_name)
             } else {
                 ctx.define_sym_typed(param_name, param_val, false, param_type_name)
@@ -330,17 +331,17 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         } else if use_typed {
             // Use ptr alloca for registered struct/enum/string/ref types (typed_param_to_i64
             // passes them through as ptr). All others convert to i64 → i64 alloca.
-            var alloca_ty = ctx.ty_i64
+            var alloca_ty = codegen_target_ty_size(ctx)
             if ctx.lookup_struct_llvm_type(param_type_name) != 0 or ctx.lookup_enum_llvm_type(param_type_name) != 0 or param_type_name == "string" or param_abi_name == "&ref" {
                 alloca_ty = ctx.ty_ptr
             }
             const alloca = LLVMBuildAlloca(ctx.builder, alloca_ty, param_name)
             // Use ABI name for conversion: &T → "&ref" → ptrtoint (not zext)
-            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, ctx.ty_i64, ctx.ty_ptr)
+            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr)
             LLVMBuildStore(ctx.builder, as_internal, alloca)
             ctx.define_sym_typed(param_name, alloca, true, param_type_name)
         } else {
-            const alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, param_name)
+            const alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), param_name)
             LLVMBuildStore(ctx.builder, param_val, alloca)
             ctx.define_sym_typed(param_name, alloca, true, param_type_name)
         }
@@ -359,7 +360,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         } else {
             // Use implicit return value from last expression in block
             var ret_val = body_result
-            if ret_val == 0 { ret_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
+            if ret_val == 0 { ret_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
             emit_defer_cleanup(ctx, ret_val)
             if use_typed and fn_ret != "" {
                 var typed_ret = i64_to_typed_ret(ctx.builder, ret_val, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
@@ -438,11 +439,11 @@ fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
             if n.name != "" {
                 return ctx.resolve_vela_to_llvm_type(n.name)
             }
-            return ctx.ty_i64
+            return codegen_target_ty_size(ctx)
         }
-        _ => { return ctx.ty_i64 }
+        _ => { return codegen_target_ty_size(ctx) }
     }
-    return ctx.ty_i64
+    return codegen_target_ty_size(ctx)
 }
 
 // Helper: resolve param type name for call-site type registration.
@@ -466,7 +467,7 @@ fn resolve_param_type_for_abi(te: &TypeExpr) string {
 fn make_fn_type_all_i64(ctx: &CodegenCtx, ret: u64, count: u64) u64 {
     // Use C shim to construct function type with 'count' i64 parameters.
     // velac1 can't construct C arrays, so the shim handles it.
-    return vela_make_fn_type_i64(ret, ctx.ty_i64, count, 0)
+    return vela_make_fn_type_i64(ret, codegen_target_ty_size(ctx), count, 0)
 }
 
 // Build properly-typed LLVMTypeRef for a function and register it in CodegenCtx.
@@ -655,18 +656,18 @@ test "linkage constants" {
 // ============================================================
 
 fn codegen_module_const(ctx: &mut CodegenCtx, d: &ModuleConst) void {
-    const global = LLVMAddGlobal(ctx.module, ctx.ty_i64, d.name)
+    const global = LLVMAddGlobal(ctx.module, codegen_target_ty_size(ctx), d.name)
     LLVMSetLinkage(global, 0)
     LLVMSetGlobalConstant(global, 1)
-    const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
+    const init = LLVMConstInt(codegen_target_ty_size(ctx), d.int_value, 0)
     LLVMSetInitializer(global, init)
     ctx.define_sym(d.name, init, false)
 }
 
 fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
-    const global = LLVMAddGlobal(ctx.module, ctx.ty_i64, d.name)
+    const global = LLVMAddGlobal(ctx.module, codegen_target_ty_size(ctx), d.name)
     LLVMSetLinkage(global, 0)
-    const init = LLVMConstInt(ctx.ty_i64, d.int_value, 0)
+    const init = LLVMConstInt(codegen_target_ty_size(ctx), d.int_value, 0)
     LLVMSetInitializer(global, init)
     ctx.define_sym(d.name, global, true)
 }

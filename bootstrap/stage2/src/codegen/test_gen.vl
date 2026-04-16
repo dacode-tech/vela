@@ -39,6 +39,9 @@ fn vela_make_lps_global(ctx: u64, module: u64, builder: u64, s: string, len: u64
 
 // -- Forward declarations for codegen helpers --
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 fn codegen_block(ctx: &mut CodegenCtx, block: &Block) u64
 fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void
 
@@ -55,7 +58,7 @@ pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
     const fn_name = vela_str_concat3("__vela_test_", i64_to_string(index), "")
 
     // Create function: () -> i64
-    const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
     const fn_val = LLVMAddFunction(ctx.module, fn_name, fn_ty)
     LLVMSetLinkage(fn_val, 0)
 
@@ -80,7 +83,7 @@ pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
     if bb != 0 {
         const term = LLVMGetBasicBlockTerminator(bb)
         if term == 0 {
-            const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+            const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             LLVMBuildRet(ctx.builder, zero)
         }
     }
@@ -117,7 +120,7 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     declare_test_runtime(ctx)
 
     // Create __vela_user_main() -> i64
-    const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
     const fn_val = LLVMAddFunction(ctx.module, "__vela_user_main", fn_ty)
     LLVMSetLinkage(fn_val, 0)
 
@@ -129,37 +132,37 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
 
     // Declare puts for output
     const puts_fn = get_or_declare_test_fn(ctx, "puts", 1)
-    const puts_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const puts_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
 
     // Reset function
     const reset_fn = get_or_declare_test_fn(ctx, "__vela_test_reset", 0)
-    const reset_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const reset_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
 
     // Set name function
     const set_name_fn = get_or_declare_test_fn(ctx, "__vela_test_set_name", 1)
-    const set_name_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const set_name_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
 
     // Did fail function
     const did_fail_fn = get_or_declare_test_fn(ctx, "__vela_test_did_fail", 0)
-    const did_fail_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const did_fail_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
 
     // Record pass/fail
     const record_pass_fn = get_or_declare_test_fn(ctx, "__vela_test_record_pass", 0)
     const record_fail_fn = get_or_declare_test_fn(ctx, "__vela_test_record_fail", 0)
-    const record_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const record_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
 
     // Get counts
     const get_pass_fn = get_or_declare_test_fn(ctx, "__vela_test_get_pass_count", 0)
     const get_fail_fn = get_or_declare_test_fn(ctx, "__vela_test_get_fail_count", 0)
-    const get_count_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+    const get_count_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
 
     // i64_to_string for printing counts
     const i64_to_str_fn = get_or_declare_test_fn(ctx, "__vela_i64_to_string", 1)
-    const i64_to_str_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const i64_to_str_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
 
     // string_concat for building messages
     const concat_fn = get_or_declare_test_fn(ctx, "__vela_string_concat", 2)
-    const concat_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    const concat_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
 
     // Print header: "running N tests"
     const count_str = i64_to_string(emit_count)
@@ -170,8 +173,8 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     vela_build_call(ctx.builder, puts_ty, puts_fn, puts_args, "")
 
     // Allocate fail_count local
-    const fail_alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, "fail_count")
-    LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), fail_alloca)
+    const fail_alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), "fail_count")
+    LLVMBuildStore(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), fail_alloca)
 
     // For each test: reset, set name, call test fn, check fail, record
     for i in 0..test_count {
@@ -202,7 +205,7 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
         // Call the test function
         const test_fn = LLVMGetNamedFunction(ctx.module, test_fn_name)
         if test_fn != 0 {
-            const test_fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+            const test_fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
             var test_args = List<u64>.new()
             vela_build_call(ctx.builder, test_fn_ty, test_fn, test_args, "")
         }
@@ -210,7 +213,7 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
         // Check if test failed
         var no_args2 = List<u64>.new()
         const failed = vela_build_call(ctx.builder, did_fail_ty, did_fail_fn, no_args2, "failed")
-        const is_fail = LLVMBuildICmp(ctx.builder, ICMP_NE, failed, LLVMConstInt(ctx.ty_i64, 0, 0), "is_fail")
+        const is_fail = LLVMBuildICmp(ctx.builder, ICMP_NE, failed, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), "is_fail")
 
         // Branch: fail or pass
         const fail_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tfail")
@@ -228,8 +231,8 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
         var no_args3 = List<u64>.new()
         vela_build_call(ctx.builder, record_ty, record_fail_fn, no_args3, "")
         // Increment local fail count
-        const cur_fail = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, fail_alloca, "cf")
-        const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+        const cur_fail = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), fail_alloca, "cf")
+        const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
         const new_fail = LLVMBuildAdd(ctx.builder, cur_fail, one, "nf")
         LLVMBuildStore(ctx.builder, new_fail, fail_alloca)
         LLVMBuildBr(ctx.builder, cont_bb)
@@ -289,7 +292,7 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     // Print summary via puts (need raw cstr from vela string)
     // Use __vela_raw_cstr to get C string from vela string
     const raw_cstr_fn = get_or_declare_test_fn(ctx, "__vela_raw_cstr", 1)
-    const raw_cstr_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const raw_cstr_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
     var raw_args = List<u64>.new()
     raw_args.push(summary)
     const summary_cstr = vela_build_call(ctx.builder, raw_cstr_ty, raw_cstr_fn, raw_args, "sc")
@@ -299,18 +302,18 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     vela_build_call(ctx.builder, puts_ty, puts_fn, sum_args, "")
 
     // Return: 0 if all pass, 1 if any fail
-    const final_fail = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, fail_alloca, "ff")
-    const has_fail = LLVMBuildICmp(ctx.builder, ICMP_NE, final_fail, LLVMConstInt(ctx.ty_i64, 0, 0), "hf")
+    const final_fail = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), fail_alloca, "ff")
+    const has_fail = LLVMBuildICmp(ctx.builder, ICMP_NE, final_fail, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), "hf")
 
     const ret_fail_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "ret_fail")
     const ret_pass_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "ret_pass")
     LLVMBuildCondBr(ctx.builder, has_fail, ret_fail_bb, ret_pass_bb)
 
     LLVMPositionBuilderAtEnd(ctx.builder, ret_fail_bb)
-    LLVMBuildRet(ctx.builder, LLVMConstInt(ctx.ty_i64, 1, 0))
+    LLVMBuildRet(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 1, 0))
 
     LLVMPositionBuilderAtEnd(ctx.builder, ret_pass_bb)
-    LLVMBuildRet(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0))
+    LLVMBuildRet(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0))
 
     ctx.current_fn = prev_fn
 }
@@ -322,7 +325,7 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
 fn get_or_declare_test_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
     const existing = LLVMGetNamedFunction(ctx.module, name)
     if existing != 0 { return existing }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count, 0)
     return LLVMAddFunction(ctx.module, name, fn_ty)
 }
 

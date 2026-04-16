@@ -16,12 +16,15 @@ fn __stdlib_str_eq(a: string, b: string) bool {
 fn stdlib_declare_fn(ctx: &mut CodegenCtx, name: string, param_count: u64) void {
     const existing = LLVMGetNamedFunction(ctx.module, name)
     if existing != 0 { return }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, param_count, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), param_count, 0)
     LLVMAddFunction(ctx.module, name, fn_ty)
 }
 
 // Declare all functions for a named stdlib module.
 // Returns true if the module was found, false if unknown.
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 pub fn stdlib_declare_module(ctx: &mut CodegenCtx, module_name: string) bool {
     if __stdlib_str_eq(module_name, "math") {
         stdlib_declare_math(ctx)

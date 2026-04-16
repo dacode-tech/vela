@@ -72,6 +72,9 @@ fn vela_di_set_subprogram(func: u64, sp: u64) u64
 // LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
 
 
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 // ============================================================
 // Struct declarations
 // ============================================================
@@ -124,7 +127,7 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
 pub fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
     const getter_name = vela_str_concat3(sname, ".__field_get_", fname)
     if LLVMGetNamedFunction(ctx.module, getter_name) != 0 { return }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
     const fn_val = LLVMAddFunction(ctx.module, getter_name, fn_ty)
     LLVMSetLinkage(fn_val, 10)
     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
@@ -133,7 +136,7 @@ pub fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     const self_val = LLVMGetParam(fn_val, 0)
     const ptr = LLVMBuildIntToPtr(ctx.builder, self_val, ctx.ty_ptr, "s.ptr")
     const gep = vela_build_struct_gep(ctx.builder, sty, ptr, idx, "f.ptr")
-    const val = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, fname)
+    const val = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, fname)
     LLVMBuildRet(ctx.builder, val)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
@@ -155,13 +158,13 @@ pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
         // Existing declaration might have i64 param — inttoptr to ptr for GEP
         const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
         const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
-        const val = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, fname)
+        const val = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, fname)
         LLVMBuildRet(ctx.builder, val)
         if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
         return
     }
     // No existing function — create fresh with typed signature (ptr param)
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_ptr, 1, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), ctx.ty_ptr, 1, 0)
     const fn_val = LLVMAddFunction(ctx.module, getter_name, fn_ty)
     LLVMSetLinkage(fn_val, 10)
     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
@@ -170,7 +173,7 @@ pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
     const self_val = LLVMGetParam(fn_val, 0)
     // self is already ptr — no inttoptr needed
     const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
-    const val = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, fname)
+    const val = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, fname)
     LLVMBuildRet(ctx.builder, val)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
@@ -179,7 +182,7 @@ pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
 pub fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
     const setter_name = vela_str_concat3(sname, ".__field_set_", fname)
     if LLVMGetNamedFunction(ctx.module, setter_name) != 0 { return }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
     const fn_val = LLVMAddFunction(ctx.module, setter_name, fn_ty)
     LLVMSetLinkage(fn_val, 10)
     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
@@ -191,7 +194,7 @@ pub fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     const gep = vela_build_struct_gep(ctx.builder, sty, ptr, idx, "f.ptr")
     LLVMBuildStore(ctx.builder, new_val, gep)
     // velac1 ABI: all functions return i64, even setters
-    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildRet(ctx.builder, zero)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
@@ -211,7 +214,7 @@ pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
         const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
         const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
         LLVMBuildStore(ctx.builder, new_val, gep)
-        const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+        const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         LLVMBuildRet(ctx.builder, zero)
         if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
         return
@@ -219,8 +222,8 @@ pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
     // Build typed fn: i64 (ptr, i64) — two different param types
     var param_types = List<u64>.new()
     param_types.push(ctx.ty_ptr)
-    param_types.push(ctx.ty_i64)
-    const fn_ty = vela_make_fn_type_typed(ctx.ty_i64, param_types, 0)
+    param_types.push(codegen_target_ty_size(ctx))
+    const fn_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), param_types, 0)
     const fn_val = LLVMAddFunction(ctx.module, setter_name, fn_ty)
     LLVMSetLinkage(fn_val, 10)
     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
@@ -230,7 +233,7 @@ pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
     const new_val = LLVMGetParam(fn_val, 1)
     const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
     LLVMBuildStore(ctx.builder, new_val, gep)
-    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildRet(ctx.builder, zero)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
@@ -284,7 +287,7 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
         const enum_name = vela_str_concat3("enum.", d.name, "")
         var elem_types = List<u64>.new()
         elem_types.push(ctx.ty_i8)
-        elem_types.push(ctx.ty_i64)
+        elem_types.push(codegen_target_ty_size(ctx))
         const enum_ty = vela_make_named_struct_typed(ctx.llvm_ctx, enum_name, elem_types, 0)
         ctx.register_enum_llvm_type(d.name, enum_ty)
 
@@ -302,7 +305,7 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
             if List.len(vtypes) > 0 {
                 // Payload variant: @Enum.Variant(i64 %payload) → ptr
                 var param_types = List<u64>.new()
-                param_types.push(ctx.ty_i64)
+                param_types.push(codegen_target_ty_size(ctx))
                 const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
                 var fn_val = existing
                 if fn_val == 0 {
@@ -359,16 +362,16 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
             LLVMSetLinkage(existing, 10)
             const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, existing, "entry")
             LLVMPositionBuilderAtEnd(ctx.builder, bb)
-            const tag = LLVMConstInt(ctx.ty_i64, i, 0)
+            const tag = LLVMConstInt(codegen_target_ty_size(ctx), i, 0)
             LLVMBuildRet(ctx.builder, tag)
             continue
         }
-        const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
+        const fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
         const fn_val = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
         LLVMSetLinkage(fn_val, 10)
         const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
         LLVMPositionBuilderAtEnd(ctx.builder, bb)
-        const tag = LLVMConstInt(ctx.ty_i64, i, 0)
+        const tag = LLVMConstInt(codegen_target_ty_size(ctx), i, 0)
         LLVMBuildRet(ctx.builder, tag)
     }
 }

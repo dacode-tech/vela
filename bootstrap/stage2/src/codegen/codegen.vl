@@ -984,7 +984,7 @@ test "CodegenCtx type resolution for primitives" {
     // All types should be non-zero (valid LLVM type refs)
     assert(ctx.ty_void != 0)
     assert(ctx.ty_i1 != 0)
-    assert(ctx.ty_i64 != 0)
+    assert(codegen_target_ty_size(ctx) != 0)
     assert(ctx.ty_f64 != 0)
     assert(ctx.ty_ptr != 0)
     ctx.dispose()

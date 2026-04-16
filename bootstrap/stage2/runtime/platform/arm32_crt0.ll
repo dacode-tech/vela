@@ -4,9 +4,8 @@
 ; and Vela string helpers (len, byte_at). Targets QEMU virt machine with
 ; PL011 UART at 0x09000000.
 ;
-; NOTE: velac2 uses i64 ABI for all values. On ARM32 this means values
-; are passed/returned in register pairs (r0:r1, r2:r3). The string runtime
-; helpers must handle i64 parameters on a 32-bit architecture.
+; ABI: velac2 emits i32 values on ARM32 targets (codegen_target_ty_size).
+; String headers are i32 length at ptr-4.
 ;
 ; Usage: link with arm-none-eabi-ld -T arm32_virt.ld
 
@@ -67,13 +66,10 @@ halt:
 
 ; ---------------------------------------------------------------
 ; UART output: write one byte to PL011 UART
-; velac2 passes char as i64 — on ARM32 this is a register pair.
-; We only use the low 32 bits (first param register).
 ; ---------------------------------------------------------------
-define void @arm32_putchar(i64 %c) {
+define void @arm32_putchar(i32 %c) {
 entry:
-  %c32 = trunc i64 %c to i32
-  %byte = trunc i32 %c32 to i8
+  %byte = trunc i32 %c to i8
   ; UART base = 0x09000000
   %uart_base = inttoptr i32 150994944 to ptr  ; 0x09000000
   ; FR = base + 0x18
@@ -90,43 +86,37 @@ send:
 }
 
 ; ---------------------------------------------------------------
-; Vela string runtime: len(i64) → i64
-; On ARM32: i64 arg comes in r0:r1 pair. The pointer is in the
-; low 32 bits (r0). Length prefix is i64 at ptr-8.
+; Vela string runtime: len(i32) → i32
+; String header: i32 length at ptr-4.
 ; ---------------------------------------------------------------
-define i64 @len(i64 %s_i64) {
+define i32 @len(i32 %s_i32) {
 entry:
-  %s32 = trunc i64 %s_i64 to i32
-  %s = inttoptr i32 %s32 to ptr
-  %len_ptr = getelementptr i8, ptr %s, i32 -8
-  %length = load i64, ptr %len_ptr
-  ret i64 %length
+  %s = inttoptr i32 %s_i32 to ptr
+  %len_ptr = getelementptr i8, ptr %s, i32 -4
+  %length = load i32, ptr %len_ptr
+  ret i32 %length
 }
 
 ; ---------------------------------------------------------------
-; Vela string runtime: byte_at(i64, i64) → i64
+; Vela string runtime: byte_at(i32, i32) → i32
 ; ---------------------------------------------------------------
-define i64 @byte_at(i64 %s_i64, i64 %idx) {
+define i32 @byte_at(i32 %s_i32, i32 %idx) {
 entry:
-  %s32 = trunc i64 %s_i64 to i32
-  %idx32 = trunc i64 %idx to i32
-  %s = inttoptr i32 %s32 to ptr
-  %bp = getelementptr i8, ptr %s, i32 %idx32
+  %s = inttoptr i32 %s_i32 to ptr
+  %bp = getelementptr i8, ptr %s, i32 %idx
   %byte = load i8, ptr %bp
-  %result = zext i8 %byte to i64
-  ret i64 %result
+  %result = zext i8 %byte to i32
+  ret i32 %result
 }
 
 ; ---------------------------------------------------------------
 ; println — Vela's println(string) runtime call
 ; ---------------------------------------------------------------
-define i64 @println(i64 %s_i64) {
+define i32 @println(i32 %s_i32) {
 entry:
-  %s32 = trunc i64 %s_i64 to i32
-  %s = inttoptr i32 %s32 to ptr
-  %len_ptr = getelementptr i8, ptr %s, i32 -8
-  %len64 = load i64, ptr %len_ptr
-  %len32 = trunc i64 %len64 to i32
+  %s = inttoptr i32 %s_i32 to ptr
+  %len_ptr = getelementptr i8, ptr %s, i32 -4
+  %len32 = load i32, ptr %len_ptr
   %is_zero = icmp eq i32 %len32, 0
   br i1 %is_zero, label %newline, label %loop_start
 loop_start:
@@ -135,21 +125,21 @@ loop:
   %i = phi i32 [0, %loop_start], [%i_next, %loop_cont]
   %bp = getelementptr i8, ptr %s, i32 %i
   %byte = load i8, ptr %bp
-  %byte64 = zext i8 %byte to i64
-  call void @arm32_putchar(i64 %byte64)
+  %byte32 = zext i8 %byte to i32
+  call void @arm32_putchar(i32 %byte32)
   %i_next = add i32 %i, 1
   %done = icmp uge i32 %i_next, %len32
   br i1 %done, label %newline, label %loop_cont
 loop_cont:
   br label %loop
 newline:
-  call void @arm32_putchar(i64 10)
-  ret i64 0
+  call void @arm32_putchar(i32 10)
+  ret i32 0
 }
 
-define i64 @eprintln(i64 %s_i64) {
-  %r = call i64 @println(i64 %s_i64)
-  ret i64 0
+define i32 @eprintln(i32 %s_i32) {
+  %r = call i32 @println(i32 %s_i32)
+  ret i32 0
 }
 
 ; ARM EABI unwinder personality stub — required by ARM exception index tables.
@@ -162,6 +152,6 @@ define void @__aeabi_unwind_cpp_pr1() {
   ret void
 }
 
-define i64 @i64_to_string(i64 %val) {
-  ret i64 0
+define i32 @i64_to_string(i32 %val) {
+  ret i32 0
 }

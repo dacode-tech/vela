@@ -83,7 +83,9 @@ fn LLVMGetReturnType(fn_ty: u64) u64
 fn pos_line(p: u64) i64
 fn pos_col(p: u64) i64
 
-// Compare predicate
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 
 // ============================================================
 // codegen_stmt — main dispatch
@@ -142,7 +144,7 @@ pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
 fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     // DEC-045: @stackless register-only mode — no alloca, SSA-direct
     if stackless_pre_stack_get() != 0 {
-        var val: u64 = LLVMConstInt(ctx.ty_i64, 0, 0)
+        var val: u64 = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         match s.value {
             Option.Some(init_expr) => {
                 const init_val = codegen_expr(ctx, &init_expr)
@@ -183,7 +185,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     if abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0 or type_name == "string") {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_ptr, s.name)
     } else {
-        alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
+        alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), s.name)
     }
 
     // Determine appropriate zero value for the alloca type
@@ -199,7 +201,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
                 if is_struct_alloca {
                     LLVMBuildStore(ctx.builder, LLVMConstNull(ctx.ty_ptr), alloca)
                 } else {
-                    LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), alloca)
+                    LLVMBuildStore(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), alloca)
                 }
             }
         }
@@ -208,7 +210,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
             if is_struct_alloca {
                 LLVMBuildStore(ctx.builder, LLVMConstNull(ctx.ty_ptr), alloca)
             } else {
-                LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), alloca)
+                LLVMBuildStore(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), alloca)
             }
         }
     }
@@ -246,7 +248,7 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // so debuggers can inspect it. LLVM's mem2reg optimizes this away in -O1+.
     // DEC-045: Skip debug alloca in @stackless pre-stack mode (naked functions can't use alloca)
     if ctx.enable_debug and ctx.di_scope != 0 and val != 0 and stackless_pre_stack_get() == 0 {
-        const dbg_alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, s.name)
+        const dbg_alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), s.name)
         LLVMBuildStore(ctx.builder, val, dbg_alloca)
         ctx.emit_var_debug(s.name, dbg_alloca, pos_line(s.pos))
     }
@@ -294,7 +296,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 if sl_reg_idx != (0 - 1) {
                     var sl_rhs = rhs
                     if is_compound_assign(s.op) != 0 {
-                        sl_rhs = apply_compound_op(ctx, s.op, LLVMConstInt(ctx.ty_i64, 0, 0), rhs)
+                        sl_rhs = apply_compound_op(ctx, s.op, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), rhs)
                     }
                     mmio_codegen_reg_write_full(ctx, sl_reg_idx, sl_rhs)
                     return 0
@@ -336,7 +338,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                     return 0
                 }
                 if is_compound_assign(s.op) != 0 {
-                    const cur = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "cur")
+                    const cur = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), ptr, "cur")
                     effective_rhs = apply_compound_op(ctx, s.op, cur, rhs)
                 }
                 if effective_rhs != 0 {
@@ -405,7 +407,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                             const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
                             var store_val = rhs
                             if is_compound_assign(s.op) != 0 {
-                                const cur = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, gep, "fcur")
+                                const cur = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, "fcur")
                                 store_val = apply_compound_op(ctx, s.op, cur, rhs)
                             }
                             if store_val != 0 {
@@ -418,7 +420,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                         const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
                         var rhs_safe = rhs
                         if rhs_safe == 0 {
-                            rhs_safe = LLVMConstInt(ctx.ty_i64, 0, 0)
+                            rhs_safe = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
                         }
                         var set_args = List<u64>.new()
                         set_args.push(obj_val)
@@ -428,11 +430,11 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                             // Typed: setter takes (ptr, i64)
                             var st = List<u64>.new()
                             st.push(ctx.ty_ptr)
-                            st.push(ctx.ty_i64)
-                            const fn_ty = vela_make_fn_type_typed(ctx.ty_i64, st, 0)
+                            st.push(codegen_target_ty_size(ctx))
+                            const fn_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), st, 0)
                             vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
                         } else {
-                            const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+                            const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                             vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
                         }
                     }
@@ -456,7 +458,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 Expr.Ident(id) => {
                     const ptr = ctx.lookup_sym(IdentExpr.__field_get_name(id))
                     if ptr != 0 {
-                        const cur = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, ptr, "bs.cur")
+                        const cur = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), ptr, "bs.cur")
                         const updated = bitslice_insert(ctx, cur, effective_rhs, &bs)
                         LLVMBuildStore(ctx.builder, updated, ptr)
                     }
@@ -493,7 +495,7 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
         Option.Some(expr) => {
             const val = codegen_expr(ctx, &expr)
             var rv = val
-            if rv == 0 { rv = LLVMConstInt(ctx.ty_i64, 0, 0) }
+            if rv == 0 { rv = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
             emit_defer_cleanup(ctx, rv)
             if use_typed {
                 const ret_name = abi_get_fn_ret()
@@ -520,7 +522,7 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
                     emit_defer_cleanup(ctx, 0)
                     LLVMBuildRetVoid(ctx.builder)
                 } else {
-                    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+                    const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
                     emit_defer_cleanup(ctx, zero)
                     var typed_zero = i64_to_typed_ret(ctx.builder, zero, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
                     if actual_ret_is_ptr and typed_zero == zero {
@@ -529,7 +531,7 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
                     LLVMBuildRet(ctx.builder, typed_zero)
                 }
             } else {
-                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+                const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
                 emit_defer_cleanup(ctx, zero)
                 LLVMBuildRet(ctx.builder, zero)
             }
@@ -694,7 +696,7 @@ pub fn extract_type_annotation(te_opt: &Option<TypeExpr>) string {
 pub fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
     const existing = LLVMGetNamedFunction(ctx.module, name)
     if existing != 0 { return existing }
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count, 0)
     return LLVMAddFunction(ctx.module, name, fn_ty)
 }
 
@@ -705,12 +707,12 @@ pub fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64
 fn bitslice_insert(ctx: &mut CodegenCtx, cur: u64, val: u64, bs: &BitSliceExpr) u64 {
     const hi_val = codegen_expr(ctx, &bs.hi)
     const lo_val = codegen_expr(ctx, &bs.lo)
-    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
     const diff = LLVMBuildSub(ctx.builder, hi_val, lo_val, "bsi.diff")
     const width = LLVMBuildAdd(ctx.builder, diff, one, "bsi.width")
-    // Guard: width >= 64 → mask = -1 (avoids shl i64 1, 64 UB)
-    const c64 = LLVMConstInt(ctx.ty_i64, 64, 0)
-    const all_ones = LLVMConstInt(ctx.ty_i64, 0 - 1, 0)
+    // Guard: width >= target bits → mask = -1 (avoids shl 1, N UB)
+    const c64 = LLVMConstInt(codegen_target_ty_size(ctx), codegen_target_ptr_bits(ctx), 0)
+    const all_ones = LLVMConstInt(codegen_target_ty_size(ctx), 0 - 1, 0)
     const is_full = LLVMBuildICmp(ctx.builder, 35, width, c64, "bsi.full")
     const shl = LLVMBuildShl(ctx.builder, one, width, "bsi.shl")
     const narrow_mask = LLVMBuildSub(ctx.builder, shl, one, "bsi.nmask")
