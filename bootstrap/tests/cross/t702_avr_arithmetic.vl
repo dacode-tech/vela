@@ -1,0 +1,29 @@
+// t702_avr_arithmetic.vl — AVR bare-metal: integer arithmetic via QEMU
+//
+// Migrated from bootstrap/avr/examples/02_arithmetic.vl
+// Tests basic math operations on AVR 16-bit target
+//
+// EXPECT: add-ok
+// EXPECT: sub-ok
+// EXPECT: mul-ok
+// EXPECT: PASS
+
+fn main() void {
+    const a: i16 = 30
+    const b: i16 = 12
+
+    if a + b == 42 {
+        println("add-ok")
+    }
+
+    if a - 20 == 10 {
+        println("sub-ok")
+    }
+
+    const c: i16 = 10
+    if c * c == 100 {
+        println("mul-ok")
+    }
+
+    println("PASS")
+}

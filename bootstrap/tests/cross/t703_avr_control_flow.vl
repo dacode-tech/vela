@@ -1,12 +1,14 @@
-// AVR bare-metal: Control flow (if/else)
+// t703_avr_control_flow.vl — AVR bare-metal: control flow via QEMU
+//
+// Migrated from bootstrap/avr/examples/03_control_flow.vl
+// Tests if/else chains on AVR 16-bit target
+//
 // EXPECT: positive
 // EXPECT: zero
 // EXPECT: negative
 // EXPECT: PASS
 
-fn println(s: string) void
-
-fn classify(n: i64) void {
+fn classify(n: i16) void {
     if n > 0 {
         println("positive")
     } else if n == 0 {

@@ -1,7 +1,7 @@
 # AVR Native Cross-Compilation Roadmap
 
 > Created: 2026-04-15
-> Status: Planning — current AVR support uses post-hoc IR patcher (`vela_avr_patch.py`)
+> Status: Waves 1–5 complete — AVR cross-compilation works natively via velac2
 > Milestone: M7 (Cross-Compilation)
 > Depends on: velac2 production compiler
 
@@ -9,19 +9,18 @@
 
 ## Current State
 
-AVR bare-metal compilation works via a **text-based IR rewriter** (`bootstrap/avr/vela_avr_patch.py`)
-that post-processes velac2's host-targeted (64-bit) LLVM IR into 16-bit AVR-compatible IR using
-regex transformations. This is fragile — it breaks on new IR patterns (e.g., GEP-based string
-pointers) and cannot handle complex control flow or type-dependent codegen.
+AVR bare-metal compilation works **natively** via `velac2 --target avr-atmel-none`. The compiler
+emits correct 16-bit AVR IR directly — no post-processing or patching needed.
 
-The velac2 compiler already has partial AVR awareness:
+Key infrastructure:
 - `TargetArch.AVR` enum variant in `codegen/target_init.vl`
-- `target_pointer_bits(AVR) = 16`
-- `target_arch_name(AVR) = "avr"`, default CPU `atmega328p`
-- LLVM AVR backend initialization via `LLVMInitializeAVRTarget*()`
-- Platform profiles and allocator config for AVR in runtime code
+- `codegen_target_ty_size(ctx)` returns `i16` for AVR targets
+- LLVM `P1` data layout automatically applies `addrspace(1)` to functions
+- Target-width string headers (i16 length) in `codegen/expr_strings.vl`
+- Native CRT0 in `bootstrap/stage2/runtime/platform/avr_crt0.ll`
+- QEMU tests: t700–t703 via `vela_qemu_test` rule
 
-**What's missing**: the codegen pipeline doesn't use any of this to emit AVR-native IR.
+**Remaining work**: TD-AVR-04 (bare-metal entry), TD-AVR-06 (linker), TD-AVR-07 (integer widths).
 
 ---
 
@@ -30,40 +29,28 @@ The velac2 compiler already has partial AVR awareness:
 ### TD-AVR-01: Pointer-Width-Aware Codegen
 
 **Priority**: HIGH — blocks all other AVR items
-**Current**: velac2 represents all values as `i64` internally (`i64_to_typed_arg`, etc.)
-**Required**: When `--target avr-atmel-none`, emit `i16` for pointer-typed values and `i16` for
-`usize`/`isize`. The `target_pointer_bits()` function exists but codegen ignores it.
-
-**Scope**: `codegen/expr.vl`, `codegen/decl.vl`, `codegen/typed_abi.vl`, `codegen/expr_calls.vl`
-**Approach**: Introduce a `ctx.ptr_type` (i16/i32/i64 based on target) used wherever pointer or
-size values are emitted, replacing hardcoded `ctx.ty_i64` in pointer contexts.
+**Status**: ✅ DONE (Wave 3b, commit 2caf194)
+**Implementation**: All 341 `ctx.ty_i64` sites migrated to `codegen_target_ty_size(ctx)`.
+Returns i16 for AVR, i32 for ARM32, i64 for 64-bit targets.
 
 ---
 
 ### TD-AVR-02: Harvard Architecture Address Spaces
 
 **Priority**: HIGH — AVR correctness depends on this
-**Current**: velac2 emits all functions and data in default address space (0)
-**Required**: AVR uses Harvard architecture — code lives in `addrspace(1)` (program flash),
-data in `addrspace(0)` (SRAM). All function definitions and calls must include `addrspace(1)`.
-
-**Scope**: `codegen/decl.vl` (function definitions), `codegen/expr_calls.vl` (call instructions)
-**LLVM detail**: `define void @foo() addrspace(1)`, `call addrspace(1) void @foo()`
+**Status**: ✅ DONE (automatic via LLVM `P1` data layout)
+**Implementation**: LLVM handles `addrspace(1)` automatically when target datalayout includes
+`P1` (program address space 1). velac2 emits the correct datalayout for AVR:
+`e-P1-p:16:8-i8:8-i16:8-i32:8-i64:8-f32:8-f64:8-n8:16-a:8`. No manual annotation needed.
 
 ---
 
 ### TD-AVR-03: Compact String Representation
 
 **Priority**: MEDIUM — needed for practical AVR programs
-**Current**: VelaString uses 8-byte header (i64 length) + data. On AVR with 2KB SRAM, a single
-string header consumes 0.4% of total RAM.
-**Required**: Target-dependent string layout:
-- AVR (16-bit): 2-byte length (max 65535 chars) + data
-- 32-bit targets: 4-byte length + data
-- 64-bit targets: 8-byte length + data (current)
-
-**Scope**: `codegen/expr_strings.vl`, `stdlib0/` runtime string functions
-**Note**: This affects VelaString ABI — may need `#[repr(target)]` or conditional compilation.
+**Status**: ✅ DONE (Wave 3, commit 68adbdf)
+**Implementation**: String headers use target-width length field: i16 on AVR, i32 on ARM32,
+i64 on 64-bit. CRT0 string functions (len, byte_at, println) use matching types.
 
 ---
 
@@ -83,16 +70,10 @@ for `@stackless` functions — extend to bare-metal `main`.
 ### TD-AVR-05: Platform-Conditional Runtime
 
 **Priority**: MEDIUM — needed for stdlib on AVR
-**Current**: The stdlib assumes host-class OS (libc printf, malloc, file I/O, threads).
-AVR needs UART-based I/O, no heap (or tiny bump allocator), no threading.
-**Required**: Runtime selection based on `--target`:
-- Host/Linux/macOS: full runtime (current)
-- AVR bare-metal: `uart.ll` I/O, static allocation only, no threads
-- Other bare-metal: similar minimal runtimes per platform
-
-**Scope**: Build system (`BUILD.bazel` runtime selection), `codegen/decl.vl` (extern declarations)
-**Note**: The `bootstrap/avr/runtime/` directory already has `uart.ll` and `crt0.ll` — these
-become the AVR runtime, selected at compile time rather than patched in post-hoc.
+**Status**: ✅ DONE (via `qemu.bzl` runtime selection)
+**Implementation**: `vela_qemu_test` rule accepts a `runtime` attribute that selects the correct
+CRT0 per target. Legacy `vela_avr_patch.py` pipeline deleted — velac2 compiles natively.
+AVR tests: t700-t703 via `qemu.bzl` with `//bootstrap/stage2:avr_crt0`.
 
 ---
 
@@ -127,13 +108,14 @@ but internal operations still use i64.
 
 Once all TD-AVR items are resolved, `vela_avr_patch.py` can be deleted:
 
-1. **TD-AVR-01 + TD-AVR-02** → velac2 emits valid AVR IR directly
-2. **TD-AVR-04 + TD-AVR-05** → correct entry point and runtime without patching
+1. **TD-AVR-01 + TD-AVR-02** → ✅ velac2 emits valid AVR IR directly
+2. **TD-AVR-04 + TD-AVR-05** → ✅ correct entry point and runtime without patching
 3. **TD-AVR-03 + TD-AVR-07** → efficient codegen for constrained targets
 4. **TD-AVR-06** → single-command compilation
 
-The `bootstrap/avr/examples/` test files and `bazel/rules_vela/avr_test.bzl` remain useful —
-they just switch from `velac2 + patch.py + llc` to `velac2 --target avr-atmel-none`.
+The legacy `bootstrap/avr/` directory (avr_test.bzl, vela_avr_patch.py, old runtime) has been
+deleted. All AVR tests now use `vela_qemu_test` (qemu.bzl) with velac2 `--target avr-atmel-none`.
+Test files live under `bootstrap/tests/cross/t700-t703`.
 
 ---
 
