@@ -72,7 +72,7 @@ fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
 // Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
 fn abi_is_typed() u64
 fn abi_get_fn_ret() string
-fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
+fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 
 // LLVM type introspection (for checking actual function return type)
@@ -503,7 +503,7 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
                     // Void function: discard value, emit ret void
                     LLVMBuildRetVoid(ctx.builder)
                 } else {
-                    var typed_rv = i64_to_typed_ret(ctx.builder, rv, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    var typed_rv = i64_to_typed_ret(ctx.builder, rv, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx))
                     // Only inttoptr if the actual LLVM function return type IS ptr
                     if actual_ret_is_ptr and typed_rv == rv {
                         typed_rv = LLVMBuildIntToPtr(ctx.builder, rv, ctx.ty_ptr, "ret.ptr")
@@ -524,7 +524,7 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
                 } else {
                     const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
                     emit_defer_cleanup(ctx, zero)
-                    var typed_zero = i64_to_typed_ret(ctx.builder, zero, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                    var typed_zero = i64_to_typed_ret(ctx.builder, zero, ret_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx))
                     if actual_ret_is_ptr and typed_zero == zero {
                         typed_zero = LLVMBuildIntToPtr(ctx.builder, zero, ctx.ty_ptr, "ret.ptr0")
                     }

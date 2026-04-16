@@ -51,9 +51,9 @@ fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
 
 // Typed ABI conversion helpers (from typed_abi.vl)
-fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
-fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
-fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
+fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
+fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64
+fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
 
 // ABI flag (from runtime/abi_flags.ll)
 fn abi_is_typed() u64

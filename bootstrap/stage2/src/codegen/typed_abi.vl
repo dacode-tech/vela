@@ -22,111 +22,177 @@ fn __typed_str_eq(a: string, b: string) bool {
     return str_eq(a, b) != 0
 }
 
-// Convert a typed param value (from function signature) to i64 for internal use.
+// Convert a typed param value (from function signature) to native for internal use.
 // Called at function entry for each parameter when abi_is_typed().
+// target_bits: native integer width (16 for AVR, 32 for ARM32, 64 for x86-64).
+// ty_native: LLVM type for native integer (i16/i32/i64).
 // Target query helpers (from codegen.vl — Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
-pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
-    // Bool: zero-extend (always unsigned)
+pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64 {
+    // Bool: always widen (1 bit < any target)
     if __typed_str_eq(type_name, "bool") or __typed_str_eq(type_name, "i1") {
-        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+        return LLVMBuildZExt(builder, val, ty_native, "p.nat")
     }
-    // Signed narrow ints: sign-extend to preserve negative values
+    // i8: always widen (8 < any supported target ≥ 16)
     if __typed_str_eq(type_name, "i8") {
-        return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
+        return LLVMBuildSExt(builder, val, ty_native, "p.nat")
     }
-    if __typed_str_eq(type_name, "i16") {
-        return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
-    }
-    if __typed_str_eq(type_name, "i32") {
-        return LLVMBuildSExt(builder, val, ty_i64, "p.i64")
-    }
-    // Unsigned narrow ints: zero-extend
     if __typed_str_eq(type_name, "u8") or __typed_str_eq(type_name, "byte") {
-        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+        return LLVMBuildZExt(builder, val, ty_native, "p.nat")
+    }
+    // i16: widen/identity/narrow depending on target
+    if __typed_str_eq(type_name, "i16") {
+        if target_bits > 16 { return LLVMBuildSExt(builder, val, ty_native, "p.nat") }
+        if target_bits < 16 { return LLVMBuildTrunc(builder, val, ty_native, "p.nat") }
+        return val
     }
     if __typed_str_eq(type_name, "u16") {
-        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+        if target_bits > 16 { return LLVMBuildZExt(builder, val, ty_native, "p.nat") }
+        if target_bits < 16 { return LLVMBuildTrunc(builder, val, ty_native, "p.nat") }
+        return val
+    }
+    // i32: widen/identity/narrow depending on target
+    if __typed_str_eq(type_name, "i32") {
+        if target_bits > 32 { return LLVMBuildSExt(builder, val, ty_native, "p.nat") }
+        if target_bits < 32 { return LLVMBuildTrunc(builder, val, ty_native, "p.nat") }
+        return val
     }
     if __typed_str_eq(type_name, "u32") {
-        return LLVMBuildZExt(builder, val, ty_i64, "p.i64")
+        if target_bits > 32 { return LLVMBuildZExt(builder, val, ty_native, "p.nat") }
+        if target_bits < 32 { return LLVMBuildTrunc(builder, val, ty_native, "p.nat") }
+        return val
     }
-    // f64: bitcast to i64 (same size, different interpretation)
+    // i64/u64: narrow on sub-64-bit targets, identity on 64-bit
+    if __typed_str_eq(type_name, "i64") or __typed_str_eq(type_name, "u64") {
+        if target_bits < 64 { return LLVMBuildTrunc(builder, val, ty_native, "p.nat") }
+        return val
+    }
+    // f64: bitcast to native (only valid when target_bits == 64)
     if __typed_str_eq(type_name, "f64") {
-        return LLVMBuildBitCast(builder, val, ty_i64, "p.i64")
+        return LLVMBuildBitCast(builder, val, ty_native, "p.nat")
     }
     // Struct/collection ptr types: keep as ptr (A.3 typed structs)
     if is_ptr_type(type_name) {
-        // Don't ptrtoint — struct values stay as ptr in typed mode
         return val
     }
-    // i64, u64, usize: no conversion needed
     return val
 }
 
-// Convert an i64 internal value to the typed return type.
+// Convert a native internal value to the typed return type.
 // Called at function exit (return statement) when abi_is_typed().
-pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64 {
-    // Small integer types: truncate from i64
+// target_bits: native integer width; ty_i64: LLVM i64 type for widening.
+pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64 {
+    // Bool/i1: always truncate (target ≥ 16 > 1)
     if __typed_str_eq(type_name, "bool") or __typed_str_eq(type_name, "i1") {
         return LLVMBuildTrunc(builder, val, ty_i1, "r.i1")
     }
+    // i8/u8: always truncate (target ≥ 16 > 8)
     if __typed_str_eq(type_name, "i8") or __typed_str_eq(type_name, "u8") or __typed_str_eq(type_name, "byte") {
         return LLVMBuildTrunc(builder, val, ty_i8, "r.i8")
     }
-    if __typed_str_eq(type_name, "i16") or __typed_str_eq(type_name, "u16") {
-        return LLVMBuildTrunc(builder, val, ty_i16, "r.i16")
+    // i16/u16: trunc/identity/widen depending on target
+    if __typed_str_eq(type_name, "i16") {
+        if target_bits > 16 { return LLVMBuildTrunc(builder, val, ty_i16, "r.i16") }
+        if target_bits < 16 { return LLVMBuildSExt(builder, val, ty_i16, "r.i16") }
+        return val
     }
-    if __typed_str_eq(type_name, "i32") or __typed_str_eq(type_name, "u32") {
-        return LLVMBuildTrunc(builder, val, ty_i32, "r.i32")
+    if __typed_str_eq(type_name, "u16") {
+        if target_bits > 16 { return LLVMBuildTrunc(builder, val, ty_i16, "r.i16") }
+        if target_bits < 16 { return LLVMBuildZExt(builder, val, ty_i16, "r.i16") }
+        return val
     }
-    // f64: bitcast from i64
+    // i32/u32: trunc/identity/widen depending on target
+    if __typed_str_eq(type_name, "i32") {
+        if target_bits > 32 { return LLVMBuildTrunc(builder, val, ty_i32, "r.i32") }
+        if target_bits < 32 { return LLVMBuildSExt(builder, val, ty_i32, "r.i32") }
+        return val
+    }
+    if __typed_str_eq(type_name, "u32") {
+        if target_bits > 32 { return LLVMBuildTrunc(builder, val, ty_i32, "r.i32") }
+        if target_bits < 32 { return LLVMBuildZExt(builder, val, ty_i32, "r.i32") }
+        return val
+    }
+    // i64: sign-extend on sub-64-bit targets; u64: zero-extend
+    if __typed_str_eq(type_name, "i64") {
+        if target_bits < 64 { return LLVMBuildSExt(builder, val, ty_i64, "r.i64") }
+        return val
+    }
+    if __typed_str_eq(type_name, "u64") {
+        if target_bits < 64 { return LLVMBuildZExt(builder, val, ty_i64, "r.i64") }
+        return val
+    }
+    // f64: bitcast from native (only valid when target_bits == 64)
     if __typed_str_eq(type_name, "f64") {
         return LLVMBuildBitCast(builder, val, ty_f64, "r.f64")
     }
     // Struct/collection/enum ptr types: return as-is for returns
-    // The caller (stmt.vl) handles inttoptr based on actual LLVM fn ret type
     if is_ptr_type(type_name) {
         return val
     }
-    // i64, u64, usize: no conversion needed
     return val
 }
 
-// Convert a typed call result to i64 for internal use.
+// Convert a typed call result to native for internal use.
 // Called after each function call when abi_is_typed().
-pub fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64 {
+pub fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64 {
     // void: return constant 0 (code that "uses" void result gets 0)
     if __typed_str_eq(type_name, "void") or __typed_str_eq(type_name, "") {
-        return LLVMConstInt(ty_i64, 0, 0)
+        return LLVMConstInt(ty_native, 0, 0)
     }
-    // ptr types (string, struct, collection): ptrtoint to i64
+    // ptr types (string, struct, collection): ptrtoint to native
     if is_ptr_type(type_name) {
-        return LLVMBuildPtrToInt(builder, val, ty_i64, "r.i64")
+        return LLVMBuildPtrToInt(builder, val, ty_native, "r.nat")
     }
     // Narrow ints, f64, i64: use standard conversion
-    return typed_param_to_i64(builder, val, type_name, ty_i64, ty_ptr)
+    return typed_param_to_i64(builder, val, type_name, ty_native, ty_ptr, target_bits)
 }
 
-// Convert an i64 internal value to a typed argument for a function call.
+// Convert a native internal value to a typed argument for a function call.
 // Unlike i64_to_typed_ret, this MUST inttoptr for ptr types because
 // the call instruction must pass ptr where the function signature expects ptr.
-pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64 {
-    // Small integer types: truncate from i64
+// target_bits: native integer width; ty_i64: LLVM i64 type for widening.
+pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64 {
+    // Bool/i1: always truncate (target ≥ 16 > 1)
     if __typed_str_eq(type_name, "bool") or __typed_str_eq(type_name, "i1") {
         return LLVMBuildTrunc(builder, val, ty_i1, "a.i1")
     }
+    // i8/u8: always truncate (target ≥ 16 > 8)
     if __typed_str_eq(type_name, "i8") or __typed_str_eq(type_name, "u8") or __typed_str_eq(type_name, "byte") {
         return LLVMBuildTrunc(builder, val, ty_i8, "a.i8")
     }
-    if __typed_str_eq(type_name, "i16") or __typed_str_eq(type_name, "u16") {
-        return LLVMBuildTrunc(builder, val, ty_i16, "a.i16")
+    // i16/u16: trunc/identity/widen depending on target
+    if __typed_str_eq(type_name, "i16") {
+        if target_bits > 16 { return LLVMBuildTrunc(builder, val, ty_i16, "a.i16") }
+        if target_bits < 16 { return LLVMBuildSExt(builder, val, ty_i16, "a.i16") }
+        return val
     }
-    if __typed_str_eq(type_name, "i32") or __typed_str_eq(type_name, "u32") {
-        return LLVMBuildTrunc(builder, val, ty_i32, "a.i32")
+    if __typed_str_eq(type_name, "u16") {
+        if target_bits > 16 { return LLVMBuildTrunc(builder, val, ty_i16, "a.i16") }
+        if target_bits < 16 { return LLVMBuildZExt(builder, val, ty_i16, "a.i16") }
+        return val
     }
-    // f64: bitcast from i64
+    // i32/u32: trunc/identity/widen depending on target
+    if __typed_str_eq(type_name, "i32") {
+        if target_bits > 32 { return LLVMBuildTrunc(builder, val, ty_i32, "a.i32") }
+        if target_bits < 32 { return LLVMBuildSExt(builder, val, ty_i32, "a.i32") }
+        return val
+    }
+    if __typed_str_eq(type_name, "u32") {
+        if target_bits > 32 { return LLVMBuildTrunc(builder, val, ty_i32, "a.i32") }
+        if target_bits < 32 { return LLVMBuildZExt(builder, val, ty_i32, "a.i32") }
+        return val
+    }
+    // i64: sign-extend on sub-64-bit targets; u64: zero-extend
+    if __typed_str_eq(type_name, "i64") {
+        if target_bits < 64 { return LLVMBuildSExt(builder, val, ty_i64, "a.i64") }
+        return val
+    }
+    if __typed_str_eq(type_name, "u64") {
+        if target_bits < 64 { return LLVMBuildZExt(builder, val, ty_i64, "a.i64") }
+        return val
+    }
+    // f64: bitcast from native (only valid when target_bits == 64)
     if __typed_str_eq(type_name, "f64") {
         return LLVMBuildBitCast(builder, val, ty_f64, "a.f64")
     }
@@ -134,7 +200,6 @@ pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, t
     if is_ptr_type(type_name) {
         return LLVMBuildIntToPtr(builder, val, ty_ptr, "a.ptr")
     }
-    // i64, u64, usize: no conversion needed
     return val
 }
 

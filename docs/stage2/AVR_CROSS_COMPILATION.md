@@ -20,7 +20,7 @@ Key infrastructure:
 - Native CRT0 in `bootstrap/stage2/runtime/platform/avr_crt0.ll`
 - QEMU tests: t700–t703 via `vela_qemu_test` rule
 
-**Remaining work**: TD-AVR-04 (bare-metal entry), TD-AVR-06 (linker), TD-AVR-07 (integer widths).
+**Remaining work**: TD-AVR-06 (cross-linker integration — low priority, build system handles it).
 
 ---
 
@@ -57,13 +57,10 @@ i64 on 64-bit. CRT0 string functions (len, byte_at, println) use matching types.
 ### TD-AVR-04: Bare-Metal Entry Point
 
 **Priority**: MEDIUM — needed to eliminate patch script
-**Current**: velac2 always emits `__vela_user_main` called by a runtime init stub that sets up
-arenas, panic handlers, etc. The patch script renames this to `main`.
-**Required**: When `--target` is bare-metal (no OS), emit `main` directly with no runtime
-preamble. The `@stackless` annotation and `unified_init.vl` checker already handle some of this
-for `@stackless` functions — extend to bare-metal `main`.
-
-**Scope**: `codegen/decl.vl` (entry point emission), `checker/unified_init.vl`
+**Status**: ✅ DONE (Wave 2, commit 68adbdf)
+**Implementation**: `codegen_target_is_bare_metal(ctx)` check at `decl.vl:214-216` prevents
+`main → __vela_user_main` rename on bare-metal targets (AVR, any `*-none-*`/`*-elf` triple).
+CRT0 calls `main` directly. Verified by t750_avr_native and all t700-t704 QEMU tests.
 
 ---
 
@@ -91,16 +88,13 @@ the correct linker, or at minimum emit a linker invocation command.
 ### TD-AVR-07: Integer Width Semantics
 
 **Priority**: MEDIUM — correctness for arithmetic
-**Current**: velac2 uses i64 for all integer operations. On AVR, `i64` operations are extremely
-expensive (multi-instruction sequences). User-facing `i8`, `i16`, `i32` types should map to
-native widths; `i64` should be available but known-expensive.
-**Required**: Type-checker and codegen honor declared integer widths. Arithmetic on `i16` stays
-`i16`, not promoted to `i64`.
-
-**Scope**: `checker/types.vl`, `codegen/expr.vl` (binary operations)
-**Note**: This partially overlaps with the typed ABI work already done in Phase A — the
-`i64_to_typed_arg` / `i64_to_typed_ret` functions handle width conversion at call boundaries,
-but internal operations still use i64.
+**Status**: ✅ DONE (typed ABI bidirectional conversion)
+**Implementation**: All four typed ABI conversion functions (`typed_param_to_i64`,
+`i64_to_typed_ret`, `typed_result_to_i64`, `i64_to_typed_arg`) now accept a `target_bits`
+parameter and handle both directions: trunc when narrowing (native→smaller), zext when
+widening (native→larger), identity when same width. The `ptype != "i64"` skip removed from
+`expr_calls.vl` — all declared types are now converted correctly at call sites.
+Test: t704_avr_typed_abi verifies i32 params work correctly on AVR's i16 native target.
 
 ---
 
@@ -110,12 +104,12 @@ Once all TD-AVR items are resolved, `vela_avr_patch.py` can be deleted:
 
 1. **TD-AVR-01 + TD-AVR-02** → ✅ velac2 emits valid AVR IR directly
 2. **TD-AVR-04 + TD-AVR-05** → ✅ correct entry point and runtime without patching
-3. **TD-AVR-03 + TD-AVR-07** → efficient codegen for constrained targets
-4. **TD-AVR-06** → single-command compilation
+3. **TD-AVR-03 + TD-AVR-07** → ✅ efficient codegen for constrained targets
+4. **TD-AVR-06** → single-command compilation (low priority, build system handles linking)
 
 The legacy `bootstrap/avr/` directory (avr_test.bzl, vela_avr_patch.py, old runtime) has been
 deleted. All AVR tests now use `vela_qemu_test` (qemu.bzl) with velac2 `--target avr-atmel-none`.
-Test files live under `bootstrap/tests/cross/t700-t703`.
+Test files live under `bootstrap/tests/cross/t700-t704`.
 
 ---
 

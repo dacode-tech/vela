@@ -91,8 +91,8 @@ fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
 fn abi_is_typed() u64
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
-fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
-fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
+fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
+fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn digit_str(n: u64) string
 
@@ -109,6 +109,7 @@ fn LLVMSetVolatile(inst: u64, is_volatile: u64) void
 
 // Target query helpers (from codegen.vl — Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 
 // ============================================================
 // Call expressions
@@ -383,8 +384,8 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     } else {
                         const pkey = vela_str_concat3(callee_name, "$p", digit_str(ti))
                         const ptype = ctx.lookup_fn_ret_type(pkey)
-                        if ptype != "" and ptype != "i64" and ptype != "u64" {
-                            typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                        if ptype != "" {
+                            typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
                         } else {
                             typed_args.push(arg_vals[ti])
                         }
@@ -399,7 +400,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 if ret_type == "" or ret_type == "void" {
                     return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
                 }
-                return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
+                return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
             }
         }
         // Fallback: use actual LLVM function type
@@ -440,8 +441,8 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
                 } else {
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
-                    if ptype != "" and ptype != "i64" and ptype != "u64" {
-                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                    if ptype != "" {
+                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
                     } else {
                         typed_args.push(arg_vals[ti])
                     }
@@ -456,7 +457,7 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
             if ret_type == "" or ret_type == "void" {
                 return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
-            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
+            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
         }
         // Fallback: use actual LLVM function type to match args to declaration
         if fn_val != 0 {
@@ -544,8 +545,8 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
                 } else {
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
-                    if ptype != "" and ptype != "i64" and ptype != "u64" {
-                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                    if ptype != "" {
+                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
                     } else {
                         typed_args.push(arg_vals[ti])
                     }
@@ -560,7 +561,7 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
             if ret_type == "" or ret_type == "void" {
                 return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
-            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
+            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
         }
         // Fallback: use actual LLVM function type to match args to declaration
         if fn_val != 0 {
@@ -599,8 +600,8 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
                 } else {
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
-                    if ptype != "" and ptype != "i64" and ptype != "u64" {
-                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr))
+                    if ptype != "" {
+                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
                     } else {
                         typed_args.push(arg_vals[ti])
                     }
@@ -615,7 +616,7 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
             if ret_type == "" or ret_type == "void" {
                 return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
-            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr)
+            return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
         }
         // Fallback: use actual LLVM function type to match args to declaration
         if fn_val != 0 {

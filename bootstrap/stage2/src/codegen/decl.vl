@@ -71,11 +71,12 @@ fn stackless_pre_stack_set(val: i64) void
 // Target query helpers (from codegen.vl — Wave 1)
 fn codegen_target_is_bare_metal(ctx: &CodegenCtx) bool
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 
 // Typed ABI conversion helpers (from typed_abi.vl)
-fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
-fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_f64: u64, ty_ptr: u64) u64
-fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_i64: u64, ty_ptr: u64) u64
+fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
+fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64
+fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
 
 // ABI flag (from runtime/abi_flags.ll)
 fn abi_is_typed() u64
@@ -323,7 +324,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         if stackless_pre_stack_get() != 0 {
             // DEC-045: SSA-direct mode — no alloca, use param value directly
             if use_typed {
-                const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr)
+                const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
                 ctx.define_sym_typed(param_name, as_internal, false, param_type_name)
             } else {
                 ctx.define_sym_typed(param_name, param_val, false, param_type_name)
@@ -337,7 +338,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             }
             const alloca = LLVMBuildAlloca(ctx.builder, alloca_ty, param_name)
             // Use ABI name for conversion: &T → "&ref" → ptrtoint (not zext)
-            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr)
+            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
             LLVMBuildStore(ctx.builder, as_internal, alloca)
             ctx.define_sym_typed(param_name, alloca, true, param_type_name)
         } else {
@@ -363,7 +364,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             if ret_val == 0 { ret_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
             emit_defer_cleanup(ctx, ret_val)
             if use_typed and fn_ret != "" {
-                var typed_ret = i64_to_typed_ret(ctx.builder, ret_val, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_f64, ctx.ty_ptr)
+                var typed_ret = i64_to_typed_ret(ctx.builder, ret_val, fn_ret, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx))
                 // Check actual LLVM function return type (not Vela type name,
                 // which can change due to lazy struct registration)
                 var actual_ret_is_ptr = false

@@ -2594,6 +2594,17 @@ vela_qemu_test(
 )
 
 vela_qemu_test(
+    name = "t704_avr_typed_abi",
+    size = "small",
+    src = "cross/t704_avr_typed_abi.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "avr",
+    runtime = ["//bootstrap/stage2:avr_crt0"],
+    linker_script = "//bootstrap/stage2:avr_atmega2560_ld",
+    tags = ["cross", "avr", "qemu"],
+)
+
+vela_qemu_test(
     name = "t710_riscv_hello",
     size = "small",
     src = "cross/t710_riscv_hello.vl",
@@ -2655,6 +2666,7 @@ test_suite(
         ":t701_avr_asm",
         ":t702_avr_arithmetic",
         ":t703_avr_control_flow",
+        ":t704_avr_typed_abi",
         ":t710_riscv_hello",
         ":t711_riscv_stackless",
         ":t720_x86_hello",

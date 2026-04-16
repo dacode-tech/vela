@@ -1,0 +1,37 @@
+// t704_avr_typed_abi.vl — AVR bare-metal: cross-width typed ABI calls via QEMU
+//
+// Verifies TD-AVR-07 fix: function params wider than native (i16) are
+// correctly widened at call sites and narrowed at function entry.
+// Also tests signed widening (negative values preserve sign).
+//
+// EXPECT: i32-ok
+// EXPECT: neg-ok
+// EXPECT: call-ok
+// EXPECT: PASS
+
+fn add_i32(a: i32, b: i32) i32 {
+    return a + b
+}
+
+fn check_large(n: i32) void {
+    if n == 1000 {
+        println("call-ok")
+    }
+}
+
+fn main() void {
+    const result = add_i32(30, 12)
+    if result == 42 {
+        println("i32-ok")
+    }
+
+    // Signed widening: -1 (i16 0xFFFF) must sext to i32 0xFFFFFFFF, not zext to 0x0000FFFF
+    const neg = add_i32(0 - 1, 1)
+    if neg == 0 {
+        println("neg-ok")
+    }
+
+    check_large(1000)
+
+    println("PASS")
+}
