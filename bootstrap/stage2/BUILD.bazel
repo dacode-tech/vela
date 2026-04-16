@@ -14,13 +14,15 @@
 # that velac1 cannot compile (idiomatic string ==, closures, debug info,
 # large struct fields, full CLI). Everything else comes from src/ directly.
 #
-# bridge/ files (11):
+# bridge/ files (13):
 #   codegen/codegen.vl       — simplified CodegenCtx (no debug/defer/trait fields)
 #   codegen/decl.vl          — fn/use/impl/trait/block declarations
 #   codegen/decl_types.vl    — struct + enum declarations
 #   codegen/expr.vl          — core dispatch + literals + ident + binary/unary
 #   codegen/expr_calls.vl    — function/method call codegen
 #   codegen/expr_compound.vl — if, field, index, struct/array lit codegen
+#   codegen/expr_error.vl    — error propagation (?? / or) + test assertions
+#   codegen/expr_intrinsics.vl — fn resolution, inline asm, volatile, intrinsics
 #   codegen/expr_match.vl    — match + parse_int_value
 #   codegen/expr_strings.vl  — string literals + interpolation
 #   codegen/stmt.vl          — core statements (var/const/assign/return)
@@ -88,6 +90,8 @@ _BRIDGE_OVERRIDES = [
     "src/codegen/expr.vl",
     "src/codegen/expr_calls.vl",
     "src/codegen/expr_compound.vl",
+    "src/codegen/expr_error.vl",
+    "src/codegen/expr_intrinsics.vl",
     "src/codegen/expr_match.vl",
     "src/codegen/expr_strings.vl",
     "src/codegen/stmt.vl",

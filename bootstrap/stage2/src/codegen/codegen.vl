@@ -44,16 +44,11 @@ fn LLVMInt64TypeInContext(ctx: u64) u64
 fn LLVMFloatTypeInContext(ctx: u64) u64
 fn LLVMDoubleTypeInContext(ctx: u64) u64
 fn LLVMPointerTypeInContext(ctx: u64, addr_space: u64) u64
-fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
-fn LLVMStructTypeInContext(ctx: u64, elems: u64, count: u64, packed: u64) u64
 fn LLVMPrintModuleToString(m: u64) u64
 fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
 fn LLVMDisposeMessage(msg: u64) void
 
 // Typed ABI shims (link-time from llvm_shims.ll)
-fn vela_make_fn_type_0(ret: u64) u64
-fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
-fn vela_make_struct_type_typed(ctx: u64, types_list: u64, packed: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
 
 // Debug info shims (link-time from debug_shims.ll via llvm_api.vl)
