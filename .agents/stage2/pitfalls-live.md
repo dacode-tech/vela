@@ -641,3 +641,12 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Impact of fix**: Docker builds restored: 0/194 to 192/194 (2 pre-existing: t386 timeout, t338 cross-compile).
 - **Workaround pattern**: In any code compiled by velac2_seed, use local bool flags instead of List.len() for empty-list detection.
 - **Source**: Docker build investigation (2026-04-10).
+
+## P-LIVE-047: velac2_seed struct literal field limit (~58 fields) — OPEN
+
+- **Symptom**: Adding a 59th field to CodegenCtx struct causes velac2_seed to segfault in `LLVMBuildCall` during codegen (near-null access at 0x14).
+- **Root cause**: Unknown. velac2_seed (the frozen compiler) crashes when constructing struct literals with more than ~58 fields. The crash is in LLVM's `IRBuilderBase::CreateCall`.
+- **Workaround**: Pack multiple properties into a single `u64` using bit encoding. For target_flags: bits 0-7 = pointer width, bit 8 = bare-metal flag.
+- **Impact**: Any struct approaching 58 fields cannot have new fields added directly. Must pack or split.
+- **Affected structs**: CodegenCtx (57 fields before Wave 1, now 58 with target_flags).
+- **Source**: AVR Wave 1 investigation (2025-07-14).

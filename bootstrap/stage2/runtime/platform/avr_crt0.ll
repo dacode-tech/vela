@@ -90,9 +90,9 @@ halt:
 ; ---------------------------------------------------------------
 ; UART output: write one byte to USART0
 ; ---------------------------------------------------------------
-define void @avr_putchar(i64 %c) addrspace(1) {
+define void @avr_putchar(i16 %c) addrspace(1) {
 entry:
-  %byte = trunc i64 %c to i8
+  %byte = trunc i16 %c to i8
   ; Wait for UDRE0 (bit 5 of UCSR0A at 0xC0)
   br label %wait
 wait:
@@ -106,42 +106,40 @@ send:
 }
 
 ; ---------------------------------------------------------------
-; Vela string runtime: len(i64) → i64
-; velac2 passes strings as i64 (ptrtoint); we recover the ptr.
-; Vela strings have an i64 length prefix at ptr - 8
+; Vela string runtime: len(i16) → i16
+; velac2 passes strings as i16 (ptrtoint); we recover the ptr.
+; AVR strings have an i16 length prefix at ptr - 2
 ; ---------------------------------------------------------------
-define i64 @len(i64 %s_i64) addrspace(1) {
+define i16 @len(i16 %s_i16) addrspace(1) {
 entry:
-  %s = inttoptr i64 %s_i64 to ptr
-  %len_ptr = getelementptr i8, ptr %s, i16 -8
-  %length = load i64, ptr %len_ptr
-  ret i64 %length
+  %s = inttoptr i16 %s_i16 to ptr
+  %len_ptr = getelementptr i8, ptr %s, i16 -2
+  %length = load i16, ptr %len_ptr
+  ret i16 %length
 }
 
 ; ---------------------------------------------------------------
-; Vela string runtime: byte_at(i64, i64) → i64
-; Returns the byte at the given index as i64
+; Vela string runtime: byte_at(i16, i16) → i16
+; Returns the byte at the given index as i16
 ; ---------------------------------------------------------------
-define i64 @byte_at(i64 %s_i64, i64 %idx) addrspace(1) {
+define i16 @byte_at(i16 %s_i16, i16 %idx) addrspace(1) {
 entry:
-  %s = inttoptr i64 %s_i64 to ptr
-  %idx16 = trunc i64 %idx to i16
-  %bp = getelementptr i8, ptr %s, i16 %idx16
+  %s = inttoptr i16 %s_i16 to ptr
+  %bp = getelementptr i8, ptr %s, i16 %idx
   %byte = load i8, ptr %bp
-  %result = zext i8 %byte to i64
-  ret i64 %result
+  %result = zext i8 %byte to i16
+  ret i16 %result
 }
 
 ; ---------------------------------------------------------------
 ; println — Vela's println(string) runtime call
-; velac2 passes the string as i64 (ptrtoint of Vela string ptr)
+; velac2 passes the string as i16 (ptrtoint of Vela string ptr)
 ; ---------------------------------------------------------------
-define i64 @println(i64 %s_i64) addrspace(1) {
+define i16 @println(i16 %s_i16) addrspace(1) {
 entry:
-  %s = inttoptr i64 %s_i64 to ptr
-  %len_ptr = getelementptr i8, ptr %s, i16 -8
-  %len64 = load i64, ptr %len_ptr
-  %len = trunc i64 %len64 to i16
+  %s = inttoptr i16 %s_i16 to ptr
+  %len_ptr = getelementptr i8, ptr %s, i16 -2
+  %len = load i16, ptr %len_ptr
   %is_zero = icmp eq i16 %len, 0
   br i1 %is_zero, label %newline, label %loop_start
 loop_start:
@@ -150,20 +148,20 @@ loop:
   %i = phi i16 [0, %loop_start], [%i_next, %loop_cont]
   %bp = getelementptr i8, ptr %s, i16 %i
   %byte = load i8, ptr %bp
-  %byte64 = zext i8 %byte to i64
-  call addrspace(1) void @avr_putchar(i64 %byte64)
+  %byte16 = zext i8 %byte to i16
+  call addrspace(1) void @avr_putchar(i16 %byte16)
   %i_next = add i16 %i, 1
   %done = icmp uge i16 %i_next, %len
   br i1 %done, label %newline, label %loop_cont
 loop_cont:
   br label %loop
 newline:
-  call addrspace(1) void @avr_putchar(i64 10)
-  ret i64 0
+  call addrspace(1) void @avr_putchar(i16 10)
+  ret i16 0
 }
 
 ; Alias for eprintln (same as println on bare-metal)
-define i64 @eprintln(i64 %s_i64) addrspace(1) {
-  %r = call addrspace(1) i64 @println(i64 %s_i64)
-  ret i64 0
+define i16 @eprintln(i16 %s_i16) addrspace(1) {
+  %r = call addrspace(1) i16 @println(i16 %s_i16)
+  ret i16 0
 }

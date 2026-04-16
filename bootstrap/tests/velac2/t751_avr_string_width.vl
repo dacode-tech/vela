@@ -1,0 +1,12 @@
+// T751 — AVR pointer-width string headers (Wave 3)
+// Verifies that --target avr-atmel-none emits i16 string length headers
+// instead of i64. The VelaString struct for AVR is <{ i16, [N x i8] }>.
+//
+// This is an IR test — velac2 compiles with --target avr-atmel-none
+// and we check the IR output for correct integer widths.
+
+fn println(s: string) void
+
+fn main() void {
+    println("hello avr")
+}

@@ -95,6 +95,12 @@ fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn digit_str(n: u64) string
 
+// Target-aware string creation (from llvm_shims.ll)
+fn vela_make_lps_global_sized(ctx: u64, module: u64, builder: u64, s: string, len: u64, ty_int: u64) u64
+
+// Target query helpers (from codegen.vl — Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
 // Closure naming counter
 var closure_counter: u64 = 0
 var g_escape_out_len: u64 = 0
@@ -265,7 +271,8 @@ pub fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
 }
 
 pub fn emit_string_with_len(ctx: &mut CodegenCtx, s: string, len: u64) u64 {
-    return vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, s, len)
+    // Use target-aware string creation — i16 header for AVR, i32 for ARM32, i64 for host
+    return vela_make_lps_global_sized(ctx.llvm_ctx, ctx.module, ctx.builder, s, len, codegen_target_ty_size(ctx))
 }
 
 pub fn process_escape_sequences(s: string) string {

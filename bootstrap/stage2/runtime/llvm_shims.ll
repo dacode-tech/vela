@@ -300,33 +300,48 @@ declare ptr @LLVMInt8TypeInContext(ptr)
 define i64 @vela_make_lps_global(i64 %ctx_i, i64 %mod_i, i64 %builder_i, i64 %str_i, i64 %len) {
 entry:
   %ctx = inttoptr i64 %ctx_i to ptr
+  ; Get i64 type and delegate to sized version
+  %ty_i64 = call ptr @LLVMInt64TypeInContext(ptr %ctx)
+  %ty_i64_i = ptrtoint ptr %ty_i64 to i64
+  %r = call i64 @vela_make_lps_global_sized(i64 %ctx_i, i64 %mod_i, i64 %builder_i, i64 %str_i, i64 %len, i64 %ty_i64_i)
+  ret i64 %r
+}
+
+; vela_make_lps_global_sized — Target-aware length-prefixed string constant.
+; Like vela_make_lps_global but uses caller-provided integer type for the
+; length field and return ptrtoint. For AVR: i16, ARM32: i32, host: i64.
+;
+; Args: ctx, mod, builder, str, len, ty_int (LLVMTypeRef for length field)
+define i64 @vela_make_lps_global_sized(i64 %ctx_i, i64 %mod_i, i64 %builder_i, i64 %str_i, i64 %len, i64 %ty_int_i) {
+entry:
+  %ctx = inttoptr i64 %ctx_i to ptr
   %mod = inttoptr i64 %mod_i to ptr
   %builder = inttoptr i64 %builder_i to ptr
   %str = inttoptr i64 %str_i to ptr
+  %ty_int = inttoptr i64 %ty_int_i to ptr
 
   ; Get LLVM types
-  %ty_i64 = call ptr @LLVMInt64TypeInContext(ptr %ctx)
   %ty_i8 = call ptr @LLVMInt8TypeInContext(ptr %ctx)
 
   ; Array type: [len+1 x i8] (includes null terminator)
   %arr_len = add i64 %len, 1
   %arr_ty = call ptr @LLVMArrayType2(ptr %ty_i8, i64 %arr_len)
 
-  ; Packed struct type: <{ i64, [len+1 x i8] }>
+  ; Packed struct type: <{ ty_int, [len+1 x i8] }>
   %types = alloca ptr, i32 2
-  store ptr %ty_i64, ptr %types
+  store ptr %ty_int, ptr %types
   %types_1 = getelementptr ptr, ptr %types, i32 1
   store ptr %arr_ty, ptr %types_1
   %struct_ty = call ptr @LLVMStructTypeInContext(ptr %ctx, ptr %types, i32 2, i32 1)
 
-  ; Create length constant
-  %len_const = call ptr @LLVMConstInt(ptr %ty_i64, i64 %len, i32 0)
+  ; Create length constant using the target integer type
+  %len_const = call ptr @LLVMConstInt(ptr %ty_int, i64 %len, i32 0)
 
   ; Create string data constant (null-terminated)
   %len32 = trunc i64 %len to i32
   %str_const = call ptr @LLVMConstStringInContext(ptr %ctx, ptr %str, i32 %len32, i32 0)
 
-  ; Create packed struct constant: <{ i64 len, [len+1 x i8] data\00 }>
+  ; Create packed struct constant: <{ ty_int len, [len+1 x i8] data\00 }>
   %vals = alloca ptr, i32 2
   store ptr %len_const, ptr %vals
   %vals_1 = getelementptr ptr, ptr %vals, i32 1
@@ -339,11 +354,11 @@ entry:
   call void @LLVMSetGlobalConstant(ptr %global, i32 1)
   call void @LLVMSetLinkage(ptr %global, i32 8)  ; 8 = LLVMPrivateLinkage
 
-  ; GEP to data portion (field index 1 = past the i64 length)
+  ; GEP to data portion (field index 1 = past the length field)
   %data_gep = call ptr @LLVMBuildStructGEP2(ptr %builder, ptr %struct_ty, ptr %global, i32 1, ptr @.lps_data_name)
 
-  ; Convert to i64 for the Vela i64 ABI
-  %result = call ptr @LLVMBuildPtrToInt(ptr %builder, ptr %data_gep, ptr %ty_i64, ptr @.lps_i64_name)
+  ; Convert to target integer type for the ABI
+  %result = call ptr @LLVMBuildPtrToInt(ptr %builder, ptr %data_gep, ptr %ty_int, ptr @.lps_i64_name)
   %r = ptrtoint ptr %result to i64
   ret i64 %r
 }
