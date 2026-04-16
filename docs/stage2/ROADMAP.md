@@ -1,10 +1,12 @@
-# Vela Compiler — Remaining Work Roadmap
+# Vela Compiler — Unified Roadmap
 
-> What needs to be done, in what order, and why.
+> Single source of truth for all remaining work: tech debt, live pitfalls,
+> cross-compilation, ABI migration, stdlib, and deferred features.
 
-**Created:** 2026-03-31
-**Current state:** 159 source files, ~41K LOC, 279/280 tests passing (1 quarantined),
-self-hosted, triple-build fixed-point verified, typed ABI infrastructure built.
+**Updated:** 2026-04-16
+**Current state:** 183 source files, ~47K LOC, 368/370 tests passing,
+self-hosted, triple-build fixed-point verified, typed ABI active,
+all milestones M0–M10 complete.
 
 ---
 
@@ -12,247 +14,206 @@ self-hosted, triple-build fixed-point verified, typed ABI infrastructure built.
 
 | Area | Done | Remaining | Blocked By |
 |------|------|-----------|------------|
-| Milestones M0–M11 | ✅ 11/11 | — | — |
-| Phase 2 (S2.12–S2.27) | 113/132 tasks | 19 tasks | See below |
-| DECs implemented | 92/132 | 40 deferred to Stage 3 | Design choice |
-| Self-hosting | ✅ verified | — | — |
-| i64 → Typed ABI | Infrastructure built | Activation (P0.1–P0.4) | Seed refresh |
-| Stdlib (production) | Stubs/scaffolding | JSON, crypto, net, time | None (can start now) |
-| FFI user syntax | Enforcement done | Parser wiring for `foreign` blocks | Typed ABI |
-| SVD tooling | MMIO types done | SVD parser + code generation | None |
-| Test count | 279 passing | t442 quarantined (ABI) | Typed ABI |
+| Milestones M0–M10 | ✅ 11/11 | — | — |
+| TASKS.md tasks | 415/433 | 18 deferred | See §2 below |
+| DECs implemented | 16 ACCEPTED, 116 PROPOSED | 116 deferred to Stage 3 | Design choice |
+| Self-hosting | ✅ fixed-point proven | — | — |
+| Typed ABI | ✅ active + bidirectional | ty_i64 migration waves 3b-5/6 | File splits done |
+| Live pitfalls | 25 resolved, 9 by-design | 3 LOW + 5 unconfirmed | See §4 |
+| AVR cross-compilation | 6/7 done | TD-AVR-06 (linker) | LOW priority |
+| Stage 2.1 (seed swap) | Phase 2 done (177 frozen .ll) | Phases 3–4 | ptr-ABI secondary bugs |
+| Tech debt | Phases A–C done | Phase D partial + 4 blocked | velac1 limitations |
+| Tests | 368/370 passing | t201_version, t386_net_basic | Pre-existing |
 
 ---
 
-## Phase 1: Foundation Fixes (No External Dependencies)
+## §1 — Immediate: ty_i64 ABI Migration (Waves 3b-5, 3b-6)
 
-These can be done NOW with the current compiler. No ABI changes needed.
+File splits completed (commit 22d1002). These are unblocked and ready:
 
-### P1.1 — Stdlib: JSON (S2.21)
+| Wave | Files | ABI Sites | Status |
+|------|-------|-----------|--------|
+| 3b-5 | expr_calls.vl, expr_match.vl, expr_error.vl, expr_intrinsics.vl | ~90 | **READY** |
+| 3b-6 | codegen.vl, test_gen.vl | ~26 | **READY** |
 
-**Goal:** RFC 8259-compliant JSON parser and emitter.
+**What:** Replace hardcoded `ctx.ty_i64` with `codegen_target_ty_size(ctx)`
+for pointer-width-aware codegen (AVR 16-bit, ARM32 32-bit, host 64-bit).
 
-**Why first:** JSON is needed by toolchain (test output, LSP messages, build
-event protocol), module registry responses, and config files. Zero blockers —
-pure algorithmic code that exercises string handling, lists, and recursion.
-
-**Files:**
-- `src/stdlib/encoding/json/parser.vl` — Recursive descent, arena-allocated AST
-- `src/stdlib/encoding/json/emitter.vl` — Serialize JsonValue → string
-- `src/stdlib/encoding/json/types.vl` — JsonValue enum (Null, Bool, Number, String, Array, Object)
-
-**Tests:** Parse roundtrip, nested objects, Unicode escapes, number edge cases
-(leading zeros, exponents), error recovery, large documents.
-
-**Reference:** Use existing C/Go JSON implementations as optimization baselines.
-
-### P1.2 — Stdlib: Crypto (S2.22)
-
-**Goal:** SHA-256, HMAC-SHA256, CSPRNG — needed for module integrity verification.
-
-**Files:**
-- `src/stdlib/crypto/sha256.vl` — FIPS 180-4 reference implementation
-- `src/stdlib/crypto/hmac.vl` — RFC 2104 HMAC using SHA-256
-- `src/stdlib/crypto/random.vl` — `getrandom(2)` / `arc4random` wrapper
-
-**Tests:** NIST test vectors (SHA-256), RFC 4231 test vectors (HMAC),
-entropy quality checks (chi-squared on random output).
-
-**Reference:** Use C reference implementations for correctness comparison.
-
-### P1.3 — Lexer/Parser Fixes (Priority 1 Codegen)
-
-Quick fixes that improve correctness without ABI changes:
-
-| Issue | Fix | Effort |
-|-------|-----|--------|
-| P-LIVE-031: Escape sequences | Lexer: `\n` → 0x0A, `\"` → 0x22 | 0.5 day |
-| P-LIVE-033: Hex/binary literals | Lexer: `0xFF`, `0b1010` parsing | 0.5 day |
-| P-LIVE-011: Module-level const=0 | Codegen: default initializer | 0.5 day |
-| P-LIVE-036: String interpolation | Codegen: escape in interpolated strings | 0.5 day |
+**Why:** Completes the target-width migration started in waves 3b-1 through 3b-4.
 
 ---
 
-## Phase 2: Typed ABI Activation (Critical Path)
+## §2 — Deferred Tasks (from TASKS.md)
 
-The i64 ABI is the single largest technical debt. All values are `i64`, causing:
-- Struct field access corruption for cross-module types
-- 5+ argument drops on function calls
-- Enum payload corruption for large variants
-- String/pointer type confusion
+### Stdlib (not yet started)
 
-Infrastructure is **already built** (commits s217, c23612e). Activation requires
-a careful seed refresh.
+| Task ID | Description | Model |
+|---------|-------------|-------|
+| s221-json-emit | JSON emitter (compact + pretty) | — |
+| s221-json-serde | Struct ↔ JSON (needs generics) | — |
+| s221-json-simd | SIMD JSON backend (NEON/AVX2) | — |
+| s221-verify | Full roundtrip verification | — |
+| s222-sha256 | SHA-256 (FIPS 180-4) | opus |
+| s222-hmac | HMAC-SHA-256 (RFC 2104) | opus |
+| s222-random | CSPRNG (getrandom/arc4random) | opus |
+| s222-test-crypto | Tests: NIST vectors | opus |
+| s222-verify | Passes NIST test vectors | — |
+| s222-tag | Tagged stage2-s222 | — |
+| s223-tcp | TCP listener + connection | gpt-5.4 |
+| s223-udp | UDP socket | gpt-5.4 |
+| s223-test-net | Tests: echo server | gpt-5.4 |
+| s223-verify | TCP echo test passes | — |
+| s223-tag | Tagged stage2-s223 | — |
+| s225-ffi-c | C FFI binding generator (DEC-036) | — |
+| s225-hardening | Binary hardening defaults (DEC-040) | — |
 
-### P2.1 — Typed Function Signatures (P0.4)
+### Infrastructure
 
-**What:** Activate `--typed-abi` as default. Functions emit typed LLVM params
-(`i32`, `ptr`, `float`) instead of universal `i64`.
-
-**Impact:** Fixes P-LIVE-016 (5+ arg calls), P-LIVE-034 (method arg drops),
-P-LIVE-030 (string tracking).
-
-**Risk:** Seed refresh required — velac1 must compile the new seed correctly.
-
-### P2.2 — Typed Struct Layout (P0.1–P0.2)
-
-**What:** Struct fields use LLVM struct types with GEP instead of `i64` offset
-arithmetic. Cross-module struct access uses typed getters.
-
-**Impact:** Fixes P-LIVE-013 (field access), P-LIVE-022 (nested structs),
-P-LIVE-025 (cross-module structs). Unquarantines t442.
-
-**Risk:** Binary layout changes — every test must be re-verified.
-
-### P2.3 — Typed Enum Representation (P0.3)
-
-**What:** Enums use LLVM tagged unions (`{ i8, [max_variant x i8] }`) instead
-of shift/or encoding in `i64`.
-
-**Impact:** Fixes P-LIVE-028 (large enum corruption), P-LIVE-029 (enum payloads).
-Already partially done (c23612e for nested enums).
-
-### P2.4 — Seed Refresh & Verification
-
-**What:** Full seed sync (src/ → seed/) with typed ABI. Rebuild bootstrap chain.
-Triple-build verification: velac2-A → velac2-B → velac2-C, B == C.
-
-**Gate:** All 280 tests pass. Docker cross-platform verification.
+| Task ID | Description | Status |
+|---------|-------------|--------|
+| m8-bzl-ci | GitHub Actions CI workflow | Deferred (not blocking) |
 
 ---
 
-## Phase 3: Production Features (After Typed ABI)
+## §3 — Stage 2.1: Frozen Seed Bootstrap
 
-These features have scaffolding/data structures but aren't wired into the
-production pipeline because they need typed ABI for correct struct passing.
+**Goal:** Replace velac1→velac2_seed with velac2_frozen as default build path.
+Eliminates 18+ velac1 workarounds from the default path.
 
-### P3.1 — FFI User Syntax (S2.25)
+| Phase | Description | Status |
+|-------|-------------|--------|
+| P1 — Freeze | Snapshot velac2_self .ll → seed/ | ✅ Done (177 files) |
+| P2 — Build target | velac2_frozen vela_ll_binary target | ✅ Done |
+| P3 — Swap | Replace compiler_ll with velac2_frozen | 🔴 BLOCKED |
+| P4 — Cleanup | Tag bridge/ as manual, update docs | ⏳ Pending |
 
-**Goal:** Users can write `foreign "C" { fn malloc(size: usize) ptr }` and call
-C functions with full safety enforcement.
+**P3 blocker:** 9 test failures in ptr-ABI compiled binary:
+- `--emit hir` crashes (t368–t373)
+- Enum tag printing (t224)
+- Channel/unwind/mmio (t502/t520/t521)
 
-**Current state:**
-- ✅ Trust tier checker (4 levels: Safe, Internal, Syscall, FFI)
-- ✅ FFI core types (calling conventions, arena policies, boundary checks)
-- ✅ FFI safety enforcement (8 violation kinds, foreign block tracking)
-- ✅ Capability checker (per-module declarations, audit trail)
-- ✅ C header binding generator (`vela bind --c`)
+**After P3 completes:** All velac1 tech debt (p3, p4, s6) auto-resolves.
+
+---
+
+## §4 — Live Pitfalls (pitfalls-live.md)
+
+### Open (3 LOW severity — workarounds exist)
+
+| ID | Issue | Workaround |
+|----|-------|------------|
+| P-LIVE-003 | Trailing comma parse error | Omit trailing commas |
+| P-LIVE-004 | Missing comma confusing error | Check commas carefully |
+| P-LIVE-045 | guess_receiver_type ambiguity | Explicit type annotations |
+
+### Unconfirmed (5 — may resolve with typed ABI or stage 2.1)
+
+| ID | Issue | Notes |
+|----|-------|-------|
+| P-LIVE-006 | List.clone() missing | Not implemented |
+| P-LIVE-014 | Cannot construct C arrays | No test coverage |
+| P-LIVE-026 | Nested generics parse error | No test coverage |
+| P-LIVE-034 | open() mode_t corrupted | No filesystem test |
+| P-LIVE-035 | String literal read-only memory | No mutability test |
+
+### Resolved: 25 issues — Verified with passing tests
+### By Design: 9 issues — Not bugs, documented limitations
+
+---
+
+## §5 — Tech Debt (TECH_DEBT.md)
+
+### Active Tech Debt
+
+| ID | Description | Priority | Status |
+|----|-------------|----------|--------|
+| codegen.vl 1056 LOC | CodegenCtx struct atomic in Subset 0 | LOW | Accepted DEC-126 exception |
+| td-avr-06 | Cross-linker integration (velac2 --link) | LOW | Not started |
+
+### Blocked by velac1 (resolve at Stage 2.1)
+
+| ID | Description | Resolves When |
+|----|-------------|---------------|
+| p3 | Split codegen.vl further | velac2 self-host (struct methods across files) |
+| p4 | Audit/rewrite runtime .ll files | velac2 self-host (binary layout stability) |
+| p0c/p0e | Stage1 .ll → .vl conversion | velac2 self-host (no more velac1 dependency) |
+| s6 | Compile string/io .vl with --runtime-abi | velac2 self-host |
+
+### Completed Tech Debt Phases
+
+- ✅ **Phase A** — Typed ABI infrastructure + activation
+- ✅ **Phase B** — Pipeline (HIR/MIR/checker integration)
+- ✅ **Phase C** — Compiler polish
+- 🔄 **Phase D** — Enhancements (JSON parse ✅, emit/serde/simd deferred; crypto stubs)
+
+---
+
+## §6 — AVR Cross-Compilation (AVR_CROSS_COMPILATION.md)
+
+| ID | Description | Priority | Status |
+|----|-------------|----------|--------|
+| TD-AVR-01 | Pointer-width-aware codegen | HIGH | ✅ Done |
+| TD-AVR-02 | Harvard architecture address spaces | HIGH | ✅ Done |
+| TD-AVR-03 | Compact string representation | MEDIUM | ✅ Done |
+| TD-AVR-04 | Bare-metal entry point (crt0) | MEDIUM | ✅ Done |
+| TD-AVR-05 | Platform-conditional runtime | MEDIUM | ✅ Done |
+| TD-AVR-06 | Cross-linker integration | LOW | ⏳ Not started |
+| TD-AVR-07 | Integer width semantics (bidirectional) | MEDIUM | ✅ Done |
+
+---
+
+## §7 — Production Features (After Stage 2.1)
+
+These have scaffolding but aren't wired to production codepaths.
+
+### FFI User Syntax (S2.25)
+
+- ✅ Trust tier checker, safety enforcement, capability checker, C binding generator
 - ❌ Parser: no `foreign` block syntax
-- ❌ Codegen: no user-level FFI call emission (only compiler's own LLVM calls)
+- ❌ Codegen: no user-level FFI call emission
 
-**Work:** Wire parser → checker → codegen for `foreign` blocks. The enforcement
-infrastructure is 100% ready.
+### Async/Concurrency Activation (S2.24)
 
-### P3.2 — Async/Concurrency Activation (S2.24)
-
-**Goal:** `async fn`, `await`, `taskgroup`, channels, `select` work end-to-end.
-
-**Current state:**
-- ✅ Executor (OS/bare-metal/WASM variants)
-- ✅ State machine coroutine transform
-- ✅ Typed channels with backpressure
-- ✅ Taskgroup structured concurrency
-- ✅ Scoped threads, Mutex, RwLock, Condvar, Barrier
+- ✅ Executor, state machine transform, channels, taskgroup, threads, sync primitives
 - ❌ Parser: `async fn` not wired
-- ❌ HIR: async lowering to state machines
-- ❌ Codegen: coroutine frame allocation
+- ❌ HIR/codegen: async lowering to state machines
 
-**Depends on:** Typed ABI (state machine frames are structs).
+### Security Runtime Activation (S2.25–S2.26)
 
-### P3.3 — Networking (S2.23)
+- ✅ Seccomp BPF, process FFI pools, IPC transports
+- ❌ Not wired to runtime — diagnostic-only via `--mir`
 
-**Goal:** `std.net` — TCP listener/stream, UDP socket, DNS resolution.
+### SVD Integration (DEC-048)
 
-**Current state:** Stubs in `src/stdlib/net.vl`, `net_tcp.vl`, `net_udp.vl`.
-
-**Depends on:** Async (S2.24) for non-blocking I/O. Can implement blocking
-variants first.
-
-### P3.4 — Security Runtime Activation (S2.25–S2.26)
-
-**Goal:** Seccomp filters, process-isolated FFI, capability enforcement all
-work at runtime, not just as compile-time diagnostics.
-
-**Current state:**
-- ✅ Seccomp BPF generation (Linux x86-64, ARM64, RISC-V)
-- ✅ Process FFI worker pools with crash recovery
-- ✅ IPC transports (shared memory, pipes)
-- ❌ Not wired to runtime — currently diagnostic-only via `--mir`
-
-**Depends on:** Typed ABI (worker pool uses structs for config/state).
+- ✅ MMIO types, access mode validation, bitfield checks
+- ❌ SVD XML parser, code generation, `.velachip` cache
 
 ---
 
-## Phase 4: Tooling & Platform Polish
+## §8 — Additional Stdlib (No blockers — can start anytime)
 
-### P4.1 — SVD Integration (DEC-048)
-
-**Goal:** `vela bind --svd STM32F407.svd` generates typed peripheral modules.
-
-**Current state:**
-- ✅ MMIO types (BitfieldDef, RegisterDef, PeripheralDef) in `types/mmio.vl`
-- ✅ Access mode validation (read-only, write-only, read-write)
-- ✅ Bitfield validation (overlap, range, width checks)
-- ❌ SVD XML parser
-- ❌ `.velachip` binary cache format
-- ❌ Code generation (SVD → Vela peripheral struct)
-- ❌ Patch system for vendor SVD corrections
-
-**Work:**
-1. XML parser (minimal recursive descent — SVD is well-structured)
-2. Peripheral struct generator (register → method, bitfield → accessor)
-3. Special pattern recognition (w1c, alternate registers, derivedFrom)
-4. Enum generation from SVD enumeratedValues
-5. Vector table integration (IRQ → slot mapping from DEC-047)
-6. `vela chip import` command + cache format
-
-**No blockers** — can be done in parallel with Phase 2/3.
-
-### P4.2 — Module System Completion
-
-| Task | Status | Blocker |
-|------|--------|---------|
-| `vela mod init` | ✅ Done | — |
-| `vela mod add` | ✅ Done | — |
-| `vela mod resolve` (MVS) | ✅ Done | — |
-| `vela mod tidy` | ❌ Blocked | Needs import analysis |
-| `vela mod vendor` | ❌ Blocked | Needs HTTP client (→ S2.23 networking) |
-
-### P4.3 — Additional Stdlib
-
-| Module | Priority | Depends On |
-|--------|----------|------------|
-| `std.encoding.base64` | Medium | Nothing |
-| `std.encoding.hex` | Medium | Nothing |
-| `std.encoding.toml` (full) | Medium | JSON types for shared value model |
-| `std.encoding.protobuf` | Low | Complex; deferred (DEC-044) |
-| `std.time` (full) | Medium | OS syscalls |
-| `std.os.signal` | Medium | Platform FFI |
-| `std.regex` | Low | Can defer |
-
-### P4.4 — Build System Integration
-
-| Feature | DEC | Priority | Notes |
-|---------|-----|----------|-------|
-| Bazel rules | DEC-058 | Medium | Stage 3 — Bazel manages builds today |
-| Gazelle plugin | DEC-059 | Low | Auto-generate BUILD files |
-| RBE support | DEC-063 | Medium | Remote Build Execution via Bazel |
-| Kconfig | DEC-062 | Low | Kernel-style feature configuration |
-
-### P4.5 — Dialog-like Configuration
-
-**Goal:** `vela mod config` for interactive feature selection (like `make menuconfig`).
-
-**Approach:** Text-only mode first (no ncurses dependency). Parse/display
-Kconfig-style files, present choices via stdin/stdout. Optionally support
-ncurses via FFI for TUI mode (after P3.1 FFI user syntax).
+| Module | Priority | Status |
+|--------|----------|--------|
+| `std.encoding.json` (parse) | HIGH | ✅ Done (t507) |
+| `std.encoding.json` (emit) | MEDIUM | ⏳ Deferred |
+| `std.encoding.base64` | MEDIUM | Not started |
+| `std.encoding.hex` | MEDIUM | Not started |
+| `std.encoding.toml` (full) | MEDIUM | Not started |
+| `std.encoding.protobuf` | LOW | Deferred (DEC-044) |
+| `std.crypto.sha256` | HIGH | Stubs exist |
+| `std.crypto.hmac` | HIGH | Stubs exist |
+| `std.crypto.random` | HIGH | Stubs exist |
+| `std.net.tcp` | MEDIUM | Stubs exist |
+| `std.net.udp` | MEDIUM | Stubs exist |
+| `std.time` (full) | MEDIUM | Not started |
+| `std.os.signal` | MEDIUM | Not started |
+| `std.regex` | LOW | Deferred |
 
 ---
 
-## Phase 5: Stage 3 Deferred Features
+## §9 — Stage 3 Deferred Features
 
-These are explicitly deferred per `STAGE3_DEFERRED.md`. They require the
-stage2 compiler to be fully production-ready before starting.
+Explicitly deferred per `STAGE3_DEFERRED.md`. Require production-ready stage2.
 
 | Group | DECs | Description |
 |-------|------|-------------|
@@ -268,53 +229,37 @@ stage2 compiler to be fully production-ready before starting.
 
 ---
 
-## Recommended Execution Order
+## §10 — Execution Priority
 
 ```
-Phase 1 (parallel, no blockers)
-├── P1.1 JSON ─────────────────────┐
-├── P1.2 Crypto ───────────────────┤
-└── P1.3 Lexer/parser fixes ───────┤
-                                    │
-Phase 2 (sequential, critical path) │
-├── P2.1 Typed function sigs ──────┤
-├── P2.2 Typed struct layout ──────┤  ← can overlap with P1
-├── P2.3 Typed enum repr ─────────┤
-└── P2.4 Seed refresh + verify ───┘
-                                    │
-Phase 3 (after typed ABI)           │
-├── P3.1 FFI user syntax ──────────┤
-├── P3.2 Async activation ─────────┤  ← P3.1 and P3.2 can be parallel
-├── P3.3 Networking ────────────────┤  ← after P3.2
-└── P3.4 Security runtime ─────────┘
-                                    │
-Phase 4 (parallel with Phase 3)     │
-├── P4.1 SVD integration ──────────┤  ← no blockers
-├── P4.2 Module completion ─────────┤  ← after P3.3 (vendor needs HTTP)
-├── P4.3 Additional stdlib ─────────┤  ← no blockers
-├── P4.4 Build system ──────────────┤  ← no blockers
-└── P4.5 Config dialog ────────────┘
-                                    │
-Phase 5 (Stage 3 features)          │
-└── GPU, JS, safety-critical, etc. ─┘
+NOW (no blockers)
+├── §1  ty_i64 waves 3b-5, 3b-6 ──────── completes AVR target-width
+├── §8  Stdlib: crypto, base64, hex ────── pure algorithmic, no ABI deps
+│
+NEXT (sequential, critical path)
+├── §3  Stage 2.1 P3: fix 9 ptr-ABI bugs → swap seed
+├── §3  Stage 2.1 P4: cleanup + tag
+│   └── Auto-unblocks: p3, p4, p0c/p0e, s6 tech debt
+│
+AFTER STAGE 2.1
+├── §7  Wire FFI user syntax ──────────── infrastructure 100% ready
+├── §7  Wire async/concurrency ────────── infrastructure 100% ready
+├── §7  Wire security runtime ─────────── infrastructure 100% ready
+├── §6  TD-AVR-06 linker integration ──── low priority
+│
+PARALLEL (anytime)
+├── §8  Additional stdlib ─────────────── no blockers
+├── §7  SVD integration ───────────────── no blockers
+│
+STAGE 3
+└── §9  GPU, JS, safety-critical, etc.
 ```
-
-### Parallelism Opportunities
-
-- **P1 + P2** fully overlap — JSON/crypto need no ABI changes
-- **P3.1 + P3.2** can run in parallel (different subsystems)
-- **P4.1 (SVD)** can run anytime — no dependency on ABI or async
-- **P4.3 (base64, hex, time)** can run anytime
 
 ### Critical Path
 
 ```
-P2.1 → P2.2 → P2.3 → P2.4 → P3.1 → P3.4
-                              └───→ P3.2 → P3.3
+ty_i64 3b-5/6 → Stage 2.1 P3 (9 bugs) → P4 (swap) → Wire FFI/Async/Security
 ```
-
-The typed ABI activation (P2) is the single longest pole. Everything else
-can be parallelized around it.
 
 ---
 
@@ -327,10 +272,10 @@ can be parallelized around it.
 | macOS ARM64 | ✅ | ✅ Full | 2 (full) | Development host |
 | macOS x86-64 | ✅ | ✅ Full | 2 (full) | Via Rosetta |
 | WASM32 | ✅ | ⚠️ Limited | 1 (no OS) | No filesystem, no threads |
-| RISC-V 64 | ✅ | ⚠️ Bare-metal | 0 (core only) | No OS runtime yet |
+| RISC-V 64 | ✅ | ⚠️ Bare-metal | 0 (core only) | QEMU tested |
 | RISC-V 32 | ✅ | ⚠️ Bare-metal | 0 (core only) | Embedded targets |
-| AVR 8-bit | ✅ | ⚠️ Bare-metal | 0 (core only) | Arduino-class MCUs |
-| ARM Cortex-M | ✅ | ⚠️ Bare-metal | 0 (core only) | MPU/TrustZone support designed |
+| AVR 8-bit | ✅ | ⚠️ Bare-metal | 0 (core only) | Arduino-class MCUs, 4 tests |
+| ARM Cortex-M | ✅ | ⚠️ Bare-metal | 0 (core only) | QEMU tested, MPU/TrustZone designed |
 
 **Stdlib Tiers:**
 - **Tier 0 (core):** Types, math, bitwise — no OS, no allocator
@@ -339,29 +284,15 @@ can be parallelized around it.
 
 ---
 
-## Test Strategy
+## Cross-References
 
-| Phase | New Tests | Focus |
-|-------|-----------|-------|
-| P1.1 JSON | ~10 tests | Parse/emit roundtrip, edge cases, errors |
-| P1.2 Crypto | ~8 tests | NIST/RFC test vectors, entropy |
-| P2.x ABI | Re-verify all 280 | Regression — nothing should break |
-| P3.1 FFI | ~6 tests | foreign block parsing, trust enforcement |
-| P3.2 Async | ~10 tests | Coroutine state machine, channel, select |
-| P3.3 Net | ~4 tests | TCP echo, UDP, DNS |
-| P4.1 SVD | ~8 tests | Parse, generate, validate peripherals |
-
-**Total estimated new tests:** ~46
-**Running total after all phases:** ~326 tests
-
----
-
-## Known Risks
-
-| Risk | Mitigation |
-|------|------------|
-| Typed ABI seed refresh crashes | Incremental activation; typed-abi flag exists for gradual rollout |
-| Async state machine codegen complexity | Scaffolding exists; lower to LLVM coroutines if needed |
-| SVD parser XML complexity | SVD is well-structured; minimal parser sufficient |
-| Networking platform differences | Abstract behind `std.net` trait; platform-specific impls |
-| i64 ABI quarantined tests accumulate | Track in TECH_DEBT.md; resolve all in P2.4 |
+| Document | What It Tracks |
+|----------|---------------|
+| `TASKS.md` | Per-task checkbox tracker (415/433 done) |
+| `TECH_DEBT.md` | Detailed tech debt with phases A–D |
+| `AVR_CROSS_COMPILATION.md` | TD-AVR-01 through TD-AVR-07 |
+| `STAGE21_PLAN.md` | Stage 2.1 frozen seed plan (phases 1–4) |
+| `STAGE3_DEFERRED.md` | Features deferred beyond stage2 |
+| `.agents/stage2/pitfalls-live.md` | Live pitfalls with status |
+| `FEATURES.md` | All 132 DECs mapped to milestones |
+| `EXECUTION_PLAN.md` | Model assignments and verification gates |
