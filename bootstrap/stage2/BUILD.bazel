@@ -184,8 +184,8 @@ vela_ll_binary(
 # src/ uses idiomatic Vela (not, ==, [i]) — requires velac2+ compiler.
 # Stage 2.1 swap (p30-catB + p30-hir): compiler_ll now builds from
 # frozen .ll seed instead of velac1→velac2_seed. velac2_seed remains
-# available as a target — still used by stdlib_ll_raw (line 410) and
-# exercised explicitly by the bootstrap_chain test.
+# available as a target — exercised explicitly by the bootstrap_chain test.
+# stdlib_ll_raw was flipped to velac2_frozen in p4-stdlib.
 # ============================================================
 
 vela_library(
@@ -408,7 +408,7 @@ _STDLIB_MODULES = [
 vela_library(
     name = "stdlib_ll_raw",
     srcs = _STDLIB_MODULES,
-    compiler = ":velac2_seed",
+    compiler = ":velac2_frozen",
 )
 
 # Post-process: rename @.str* constants per-module to avoid cross-module duplicates
