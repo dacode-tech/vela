@@ -206,7 +206,6 @@ pub fn keyword_lookup(name: string) TokenKind {
         const c3 = byte_at(name, 3)
         if c0 == 'e' and c1 == 'l' and c2 == 's' and c3 == 'e' { return TokenKind.KwElse }
         if c0 == 'e' and c1 == 'n' and c2 == 'u' and c3 == 'm' { return TokenKind.KwEnum }
-        if c0 == 'l' and c1 == 'i' and c2 == 'n' and c3 == 'k' { return TokenKind.KwLink }
         if c0 == 't' and c1 == 'r' and c2 == 'u' and c3 == 'e' { return TokenKind.KwTrue }
         if c0 == 's' and c1 == 'e' and c2 == 'l' and c3 == 'f' { return TokenKind.KwSelf }
         if c0 == 't' and c1 == 'e' and c2 == 's' and c3 == 't' { return TokenKind.KwTest }

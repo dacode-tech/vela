@@ -1622,7 +1622,22 @@ or.rhs22:                                         ; preds = %or.merge12
 
 or.merge23:                                       ; preds = %or.rhs22, %or.merge12
   %or31 = phi i64 [ 1, %or.merge12 ], [ %p.nat30, %or.rhs22 ], !dbg !186
-  %r.i1 = trunc i64 %or31 to i1, !dbg !186
+  %or.l32 = trunc i64 %or31 to i1, !dbg !186
+  br i1 %or.l32, label %or.merge34, label %or.rhs33, !dbg !186
+
+or.rhs33:                                         ; preds = %or.merge23
+  %self35 = load ptr, ptr %self, align 8, !dbg !186
+  %v.i6436 = ptrtoint ptr %self35 to i64, !dbg !186
+  %etag37 = call i64 @TokenKind.Star(), !dbg !186
+  %a.ptr38 = inttoptr i64 %v.i6436 to ptr, !dbg !186
+  %a.ptr39 = inttoptr i64 %etag37 to ptr, !dbg !186
+  %call40 = call i1 @Parser.check(ptr %a.ptr38, ptr %a.ptr39), !dbg !186
+  %p.nat41 = zext i1 %call40 to i64, !dbg !186
+  br label %or.merge34, !dbg !186
+
+or.merge34:                                       ; preds = %or.rhs33, %or.merge23
+  %or42 = phi i64 [ 1, %or.merge23 ], [ %p.nat41, %or.rhs33 ], !dbg !186
+  %r.i1 = trunc i64 %or42 to i1, !dbg !186
   ret i1 %r.i1, !dbg !186
 }
 
@@ -2453,6 +2468,8 @@ declare i64 @TokenKind.Amp()
 declare i64 @TokenKind.LBracket()
 
 declare i64 @TokenKind.KwFn()
+
+declare i64 @TokenKind.Star()
 
 define i1 @Parser.is_decl_start(ptr %0) !dbg !244 {
 entry:

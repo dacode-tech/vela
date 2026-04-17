@@ -699,15 +699,18 @@ impl Parser {
 
         var link_lib = ""
         self.skip_newlines()
-        if self.check(TokenKind.KwLink) {
-            self.advance()
-            self.expect(TokenKind.LParen)
-            if self.check(TokenKind.StringLit) {
-                link_lib = self.advance_lexeme()
-            } else {
-                self.error(self.cur_pos(), "expected library name string inside link(...)")
+        if self.check(TokenKind.Ident) {
+            const lex = Token.__field_get_lexeme(self.cur())
+            if str_eq(lex, "link") {
+                self.advance()
+                self.expect(TokenKind.LParen)
+                if self.check(TokenKind.StringLit) {
+                    link_lib = self.advance_lexeme()
+                } else {
+                    self.error(self.cur_pos(), "expected library name string inside link(...)")
+                }
+                self.expect(TokenKind.RParen)
             }
-            self.expect(TokenKind.RParen)
         }
 
         self.skip_newlines()

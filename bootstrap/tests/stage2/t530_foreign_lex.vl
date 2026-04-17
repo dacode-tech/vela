@@ -1,9 +1,11 @@
 // Test: Token keyword lookup helpers recognize DEC-037 FFI lexemes.
+// `link` is a contextual keyword (only meaningful inside `foreign "C"` block),
+// so it lexes as an identifier; `foreign` and `unsafe` remain hard keywords.
 //
 // EXPECT: === t530_foreign_lex ===
 // EXPECT: foreign: foreign 39 yes
 // EXPECT: unsafe: unsafe 45 yes
-// EXPECT: link: link 40 yes
+// EXPECT: link: identifier 3 no
 // EXPECT: PASS
 
 fn println(s: string) void
