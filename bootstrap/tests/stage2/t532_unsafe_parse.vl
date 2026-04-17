@@ -1,0 +1,21 @@
+// Test: DEC-037 `unsafe("reason") { ... }` expression parses and executes.
+//
+// EXPECT: === t532_unsafe_parse ===
+// EXPECT: answer=42
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn answer() i64 {
+    return unsafe("sample computation") {
+        const x: i64 = 42
+        x
+    }
+}
+
+fn main() void {
+    println("=== t532_unsafe_parse ===")
+    const a = answer()
+    println("answer={a}")
+    println("PASS")
+}

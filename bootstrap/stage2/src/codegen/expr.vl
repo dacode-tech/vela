@@ -11,7 +11,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit, BitSliceExpr,
+    SliceExpr, FieldInit, BitSliceExpr, UnsafeExpr,
 }
 use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
@@ -131,6 +131,10 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         Expr.Call(e) => { return codegen_call(ctx, &e) }
         Expr.If(e) => { return codegen_if(ctx, &e) }
         Expr.Block(bl) => { return codegen_block(ctx, &bl) }
+        Expr.Unsafe(u) => {
+            const body = UnsafeExpr.__field_get_body(u)
+            return codegen_block(ctx, &body)
+        }
         Expr.Field(e) => { return codegen_field(ctx, &e) }
         Expr.Index(e) => { return codegen_index(ctx, &e) }
         Expr.StructLiteral(e) => { return codegen_struct_lit(ctx, &e) }

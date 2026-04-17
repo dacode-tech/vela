@@ -11,6 +11,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, FieldInit,
     ArrayLitExpr, IfExpr, MatchExpr, MatchArm, ClosureExpr,
     RangeExpr, SpreadExpr, SliceExpr, ClosureParam, ExprStmt,
+    UnsafeExpr,
 }
 use hir {
     HirExpr, IdentHirExpr, IntLitHirExpr, FloatLitHirExpr,
@@ -49,6 +50,11 @@ impl Lowerer {
             Expr.Match(x) => { return self.lower_match(&x) }
             Expr.Block(x) => {
                 const blk = self.lower_block(&x)
+                return HirExpr.Block(blk)
+            }
+            Expr.Unsafe(x) => {
+                const body = UnsafeExpr.__field_get_body(x)
+                const blk = self.lower_block(&body)
                 return HirExpr.Block(blk)
             }
             Expr.Range(x) => { return self.lower_range(&x) }
@@ -492,6 +498,7 @@ fn pattern_pos(e: &Expr) Pos {
         Expr.If(x) => { return x.pos }
         Expr.Match(x) => { return x.pos }
         Expr.Block(x) => { return block_lb_pos(&x) }
+        Expr.Unsafe(x) => { return x.pos }
         Expr.Range(x) => { return x.pos }
         Expr.Closure(x) => { return x.pos }
         Expr.Slice(x) => { return x.lb_pos }

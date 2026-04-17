@@ -396,7 +396,7 @@ pub struct Parser {
     }
 
     fn is_type_start_token(self: &Parser) bool {
-        return self.check(TokenKind.Ident) or self.check(TokenKind.Amp) or self.check(TokenKind.LBracket) or self.check(TokenKind.KwFn)
+        return self.check(TokenKind.Ident) or self.check(TokenKind.Amp) or self.check(TokenKind.LBracket) or self.check(TokenKind.KwFn) or self.check(TokenKind.Star)
     }
 
     fn is_decl_start(self: &Parser) bool {

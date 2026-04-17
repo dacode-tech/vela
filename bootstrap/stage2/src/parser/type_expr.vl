@@ -3,13 +3,16 @@
 use token { Token, TokenKind, Pos, token_name }
 use ast {
     TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr,
-    ArrayTypeExpr, FuncTypeExpr,
+    ArrayTypeExpr, FuncTypeExpr, RawPtrTypeExpr,
 }
 use parser { Parser }
 
 impl Parser {
 
     fn parse_type(self: &mut Parser) TypeExpr {
+        if self.check(TokenKind.Star) {
+            return self.parse_raw_ptr_type()
+        }
         if self.check(TokenKind.Amp) {
             return self.parse_ref_type()
         }
@@ -20,6 +23,21 @@ impl Parser {
             return self.parse_func_type()
         }
         return self.parse_named_type()
+    }
+
+    fn parse_raw_ptr_type(self: &mut Parser) TypeExpr {
+        const star_pos = self.advance_pos()
+        var mutable = false
+        if self.check(TokenKind.KwMut) {
+            mutable = true
+            self.advance()
+        } else if self.check(TokenKind.KwConst) {
+            self.advance()
+        } else {
+            self.error(self.cur_pos(), "expected 'const' or 'mut' after '*' in raw pointer type")
+        }
+        const elem = self.parse_type()
+        return TypeExpr.RawPtr(RawPtrTypeExpr{ pos: star_pos, mutable: mutable, elem: elem })
     }
 
     fn parse_ref_type(self: &mut Parser) TypeExpr {

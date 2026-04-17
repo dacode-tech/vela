@@ -415,6 +415,10 @@ impl Checker {
             Expr.Block(b) => {
                 self.check_init_block(tracker, &b)
             }
+            Expr.Unsafe(u) => {
+                const body = UnsafeExpr.__field_get_body(u)
+                self.check_init_block(tracker, &body)
+            }
             Expr.Range(r) => {
                 self.check_init_expr(tracker, &r.start)
                 self.check_init_expr(tracker, &r.end)

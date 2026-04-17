@@ -5,7 +5,7 @@ use ast {
     Decl, Expr, TypeExpr, Block, Stmt,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl, UseDecl, TestDecl, TypeAliasDecl,
     TypeParam, WhereClause, Param, FieldDecl, VariantDecl, NamedTypeExpr,
-    FeatureDecl,
+    FeatureDecl, ForeignBlockDecl, ForeignFnDecl,
 }
 use parser { Parser }
 
@@ -126,6 +126,9 @@ impl Parser {
         } else if self.check(TokenKind.KwVar) {
             if has_annotations { self.warn_unsupported_annotations("var") }
             return Decl.Var(self.parse_module_var(is_pub))
+        } else if self.check(TokenKind.KwForeign) {
+            if has_annotations { self.warn_unsupported_annotations("foreign") }
+            return Decl.ForeignBlock(self.parse_foreign_block(start))
         }
 
         self.pending_annotations = List<string>.new()
@@ -678,4 +681,87 @@ impl Parser {
         }
     }
     // DEC-043 register and periph parsers are in decl_mmio.vl as impl Parser.
+
+    // DEC-037: foreign blocks for FFI declarations.
+    // foreign "C" link("libname") { fn name(...) RetType ... }
+    fn parse_foreign_block(self: &mut Parser, start: Pos) ForeignBlockDecl {
+        self.expect(TokenKind.KwForeign)
+
+        var abi = "C"
+        if self.check(TokenKind.StringLit) {
+            abi = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected ABI string after 'foreign' (e.g. \"C\")")
+        }
+        if str_eq(abi, "C") == 0 {
+            self.error(start, "only \"C\" ABI is currently supported for foreign blocks")
+        }
+
+        var link_lib = ""
+        self.skip_newlines()
+        if self.check(TokenKind.KwLink) {
+            self.advance()
+            self.expect(TokenKind.LParen)
+            if self.check(TokenKind.StringLit) {
+                link_lib = self.advance_lexeme()
+            } else {
+                self.error(self.cur_pos(), "expected library name string inside link(...)")
+            }
+            self.expect(TokenKind.RParen)
+        }
+
+        self.skip_newlines()
+        self.expect(TokenKind.LBrace)
+        self.skip_newlines()
+
+        var funcs = List<ForeignFnDecl>.new()
+        var steps: u64 = 0
+        for not self.check(TokenKind.RBrace) and not self.at_end() {
+            if steps >= 1024 {
+                self.error(self.cur_pos(), "foreign block parser exceeded step budget")
+                break
+            }
+            if self.check(TokenKind.KwFn) {
+                funcs.push(self.parse_foreign_fn_sig())
+            } else {
+                self.error(self.cur_pos(), "expected 'fn' inside foreign block")
+                if not self.at_end() {
+                    self.advance()
+                }
+            }
+            self.skip_newlines()
+            steps += 1
+        }
+        self.expect(TokenKind.RBrace)
+
+        return ForeignBlockDecl{
+            pos: start,
+            abi: abi,
+            link_lib: link_lib,
+            funcs: funcs,
+        }
+    }
+
+    fn parse_foreign_fn_sig(self: &mut Parser) ForeignFnDecl {
+        const fn_pos = self.expect_pos(TokenKind.KwFn)
+        var name = "<error>"
+        if self.check(TokenKind.Ident) {
+            name = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected foreign function name")
+        }
+        self.expect(TokenKind.LParen)
+        const params = self.parse_params()
+        if self.check(TokenKind.RParen) {
+            self.advance()
+        }
+
+        var ret_type = Option<TypeExpr>.None
+        if not self.check(TokenKind.Newline) and not self.check(TokenKind.EOF) and not self.check(TokenKind.RBrace) {
+            if self.is_type_start_token() {
+                ret_type = Option<TypeExpr>.Some(self.parse_type())
+            }
+        }
+        return ForeignFnDecl{ pos: fn_pos, name: name, params: params, ret_type: ret_type }
+    }
 }

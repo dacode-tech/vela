@@ -8,7 +8,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, RangeExpr,
     ClosureExpr, ClosureParam, SpreadExpr, FieldInit,
-    BitSliceExpr,
+    BitSliceExpr, UnsafeExpr,
 }
 use parser { Parser }
 
@@ -290,6 +290,9 @@ impl Parser {
         }
         if self.check(TokenKind.KwMatch) {
             return self.parse_match_expr()
+        }
+        if self.check(TokenKind.KwUnsafe) {
+            return self.parse_unsafe_expr()
         }
         if self.check(TokenKind.Pipe) {
             return self.parse_closure()
@@ -618,5 +621,28 @@ impl Parser {
         }
         self.expect(TokenKind.Pipe)
         return Expr.Closure(ClosureExpr{ pos: pipe_pos, params: params, ret_type: Option<TypeExpr>.None, body: self.parse_expr() })
+    }
+
+    fn parse_unsafe_expr(self: &mut Parser) Expr {
+        const kw_pos = self.expect_pos(TokenKind.KwUnsafe)
+        self.expect(TokenKind.LParen)
+        var reason = ""
+        if self.check(TokenKind.StringLit) {
+            reason = self.advance_lexeme()
+        } else {
+            self.error(self.cur_pos(), "expected \"reason\" string literal after 'unsafe('")
+        }
+        self.expect(TokenKind.RParen)
+        self.skip_newlines()
+        if not self.check(TokenKind.LBrace) {
+            self.error(self.cur_pos(), "expected '{' after unsafe(\"reason\")")
+            return Expr.Unsafe(UnsafeExpr{
+                pos: kw_pos,
+                reason: reason,
+                body: Block{ stmts: List<Stmt>.new(), lb_pos: kw_pos, rb_pos: kw_pos },
+            })
+        }
+        const body = self.parse_block()
+        return Expr.Unsafe(UnsafeExpr{ pos: kw_pos, reason: reason, body: body })
     }
 }

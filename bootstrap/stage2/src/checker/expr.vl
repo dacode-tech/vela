@@ -587,6 +587,11 @@ impl Checker {
                 self.check_expr_block(&b)
                 return mk_void()
             }
+            Expr.Unsafe(u) => {
+                const body = UnsafeExpr.__field_get_body(u)
+                self.check_expr_block(&body)
+                return mk_void()
+            }
             Expr.Range(r) => {
                 self.check_expr(&r.start)
                 self.check_expr(&r.end)

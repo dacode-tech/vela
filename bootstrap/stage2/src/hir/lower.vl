@@ -145,6 +145,7 @@ pub struct Lowerer {
                 Decl.Const(_) => {}
                 Decl.Var(_) => {}
                 Decl.Feature(_) => {}
+                Decl.ForeignBlock(_) => {}
             }
         }
         self.result_decls = decls

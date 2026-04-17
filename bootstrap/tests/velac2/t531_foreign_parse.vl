@@ -1,0 +1,15 @@
+// DEC-037: foreign block parser accepts "C" ABI declarations.
+// This is a --check-only test: it verifies parse + check succeed.
+// Codegen for foreign blocks is a follow-up task and intentionally skipped.
+
+foreign "C" link("z") {
+    fn compress(src: *const u8, src_len: u64, dst: *mut u8, dst_len: *mut u64) i32
+    fn free_buffer(ptr: *mut u8)
+}
+
+foreign "C" {
+    fn puts(s: *const u8) i32
+}
+
+fn main() void {
+}
