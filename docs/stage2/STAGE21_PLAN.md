@@ -193,7 +193,7 @@ Tasks:
   OBSOLETE ON DEFAULT PATH (still relevant for full bootstrap verification)
 - [x] P4.4: Update TECH_DEBT.md — unblock p3, p4, s221 items
 - [x] P4.5: Update BOOTSTRAP.md, OVERVIEW.md, SELFHOST_ROADMAP.md
-- [ ] P4.6: Tag `stage2.1`
+- [x] P4.6: Tag `stage2.1` ✅ (2026-04-17)
 
 Note: `bridge/`, `velac2_seed`, and velac1 build rules are **preserved**
 for full bootstrap chain verification, not deleted.
