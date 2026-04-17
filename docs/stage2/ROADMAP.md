@@ -21,7 +21,7 @@ all milestones M0–M10 complete.
 | Typed ABI | ✅ active + bidirectional | ty_i64 migration waves 3b-5/6 | File splits done |
 | Live pitfalls | 25 resolved, 9 by-design | 3 LOW + 5 unconfirmed | See §4 |
 | AVR cross-compilation | 6/7 done | TD-AVR-06 (linker) | LOW priority |
-| Stage 2.1 (seed swap) | Phase 2 done (177 frozen .ll) | Phases 3–4 | ptr-ABI secondary bugs |
+| Stage 2.1 (seed swap) | ✅ Phase 3 done (compiler_ll uses frozen) | Phase 4 cleanup | — |
 | Tech debt | Phases A–C done | Phase D partial + 4 blocked | velac1 limitations |
 | Tests | 368/370 passing | t201_version, t386_net_basic | Pre-existing |
 
@@ -84,15 +84,13 @@ Eliminates 18+ velac1 workarounds from the default path.
 |-------|-------------|--------|
 | P1 — Freeze | Snapshot velac2_self .ll → seed/ | ✅ Done (177 files) |
 | P2 — Build target | velac2_frozen vela_ll_binary target | ✅ Done |
-| P3 — Swap | Replace compiler_ll with velac2_frozen | 🔴 BLOCKED |
-| P4 — Cleanup | Tag bridge/ as manual, update docs | ⏳ Pending |
+| P3 — Swap | Replace compiler_ll with velac2_frozen | ✅ Done (e3b9020) |
+| P4 — Cleanup | Tag bridge/ as manual, update docs | 🟡 In progress |
 
-**P3 blocker:** 9 test failures in ptr-ABI compiled binary:
-- `--emit hir` crashes (t368–t373)
-- Enum tag printing (t224)
-- Channel/unwind/mmio (t502/t520/t521)
-
-**After P3 completes:** All velac1 tech debt (p3, p4, s6) auto-resolves.
+**P3 resolution:** The 9 ptr-ABI secondary-path bugs were fixed via the
+p30-hir and p30-catB task series. compiler_ll now uses velac2_frozen;
+stdlib_ll_raw followed in 58a6db0. All velac1 tech debt (p3, p4, s6)
+is now unblocked on the default path.
 
 ---
 
@@ -237,8 +235,7 @@ NOW (no blockers)
 ├── §8  Stdlib: crypto, base64, hex ────── pure algorithmic, no ABI deps
 │
 NEXT (sequential, critical path)
-├── §3  Stage 2.1 P3: fix 9 ptr-ABI bugs → swap seed
-├── §3  Stage 2.1 P4: cleanup + tag
+├── §3  Stage 2.1 P4: cleanup + tag (batches 1-3 landed; tag pending)
 │   └── Auto-unblocks: p3, p4, p0c/p0e, s6 tech debt
 │
 AFTER STAGE 2.1

@@ -1,13 +1,14 @@
-# Stage2 velac2 compiler — two-pass bootstrap with frozen seed
+# Stage2 velac2 compiler — self-hosted via frozen seed (Stage 2.1 complete)
 #
-# Default build path (still uses velac1 for now):
-#   velac1 compiles (src/ + bridge/) → velac2_seed → compiles src/ → velac2
+# Default build path (post-Stage-2.1):
+#   seed/*.ll (frozen) → velac2_frozen → compiles src/ → velac2
 #
-# Frozen seed (ready, blocked on secondary path fixes):
-#   seed/*.ll (frozen) → velac2_frozen (can compile .vl → .ll correctly)
-#   Phase 3 swap blocked: ptr-ABI binary has --emit hir / enum tag bugs
+# Legacy bridge path (TEST-ONLY, retained for bootstrap_chain):
+#   velac1 compiles (src/ + bridge/) → velac2_seed
+#   Only the bootstrap_chain test builds velac2_seed; all production
+#   targets (compiler_ll, stdlib_ll_raw) use velac2_frozen.
 #
-# Full bootstrap chain (unchanged):
+# Full bootstrap chain (unchanged, exercised by bootstrap_chain test):
 #   velac0 → velac1 → velac1_self → velac2_seed → velac2 → velac2_self
 #
 # The bridge/ directory contains ONLY the files where src/ uses features
@@ -34,9 +35,9 @@
 #   codegen/test_gen.vl, codegen/typed_abi.vl
 #
 # Usage:
-#   bazel build //bootstrap/stage2:velac2
-#   bazel build //bootstrap/stage2:velac2_self   # self-hosting verification
-#   bazel build //bootstrap/stage2:velac2_seed   # bridge compiler
+#   bazel build //bootstrap/stage2:velac2           # default (frozen-based)
+#   bazel build //bootstrap/stage2:velac2_self      # self-hosting verification
+#   bazel build //bootstrap/stage2:velac2_seed      # legacy bridge compiler (test-only)
 
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
@@ -113,18 +114,27 @@ _BRIDGE_SRCS = glob(
     exclude = _BRIDGE_OVERRIDES + _SRC_ONLY_EXCLUDES + _JSON_TIER_EXCLUDE,
 ) + glob(["bridge/**/*.vl"]) + _JSON_TIER_SRCS
 
+# ============================================================
+# Legacy bootstrap (manual) — retained for bootstrap_chain test only.
+# These targets use velac1 as the compiler; post Stage 2.1, production
+# builds use velac2_frozen (see compiler_ll below). Tagged `manual` to
+# exclude from `bazel build //...` wildcards.
+# ============================================================
+
 # Phase 1: compile with typed-abi only (cross-module calls still i64)
 vela_library(
     name = "seed_ll_pass1",
     srcs = _BRIDGE_SRCS,
     compiler = "//bootstrap/stage1:velac1",
     compiler_flags = ["--typed-abi"],
+    tags = ["manual"],
 )
 
 # Phase 2: extract typed function signatures from pass1 .ll output
 vela_func_types_manifest(
     name = "seed_func_types",
     srcs = [":seed_ll_pass1"],
+    tags = ["manual"],
 )
 
 # Phase 3: recompile with typed-abi + cross-module func-types
@@ -134,12 +144,14 @@ vela_library(
     compiler = "//bootstrap/stage1:velac1",
     compiler_flags = ["--typed-abi"],
     func_types = ":seed_func_types",
+    tags = ["manual"],
 )
 
 vela_inject_declarations(
     name = "seed_injected",
     srcs = [":seed_ll"],
     runtime = [":runtime_ll"],
+    tags = ["manual"],
 )
 
 vela_ll_binary(
@@ -147,6 +159,7 @@ vela_ll_binary(
     srcs = [":seed_injected"],
     linker_flags = ["-lc"],
     llvm_libs = ["core", "target", "analysis"],
+    tags = ["manual"],
     visibility = ["//visibility:public"],
 )
 
@@ -154,9 +167,10 @@ vela_ll_binary(
 # Frozen seed: pre-compiled LLVM IR from a verified self-hosted build.
 # The .ll files in seed/ were produced by velac2_self (selfcompile_ll)
 # and verified as byte-identical to velac2 output (177/177 fixed point).
-# velac2_frozen can compile any .vl → .ll correctly (same output as
-# velac2), but the resulting binary has secondary path bugs (--emit hir,
-# enum tag printing) due to ptr-ABI vs i64-ABI layout sensitivity.
+# Default production compiler for all stage2 .vl → .ll paths since
+# Stage 2.1 (see commits e3b9020, 58a6db0). Secondary-path bugs that
+# previously blocked the swap (--emit hir truncation, enum-tag printing)
+# were fixed in p30-hir and p30-catB.
 # To refresh: see docs/stage2/STAGE21_PLAN.md §7.
 # ============================================================
 
@@ -501,7 +515,7 @@ vela_ll_binary(
 # ============================================================
 # Triple build: velac2_v3 — velac2_self compiles its own sources
 # If selfcompile_ll == v3_ll → compiler is a fixed point.
-# Chain: velac2_seed → velac2 → velac2_self → velac2_v3
+# Chain: velac2_frozen → velac2 → velac2_self → velac2_v3
 #        (A→B, B→C) and we verify B==C via .ll comparison.
 # Tagged "manual" — only built for explicit fixed-point tests.
 # ============================================================
@@ -539,7 +553,7 @@ vela_ll_binary(
 # Production binary: `vela`
 # Same self-hosted compiler, named for distribution.
 # Usage: bazel build //bootstrap/stage2:vela
-# Chain: velac2_seed → velac2 → velac2_self → vela (copy)
+# Chain: velac2_frozen → velac2 → velac2_self → vela (copy)
 # ============================================================
 
 genrule(

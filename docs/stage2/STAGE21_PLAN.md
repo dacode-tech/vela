@@ -1,7 +1,8 @@
 # Stage 2.1 — Frozen Seed Bootstrap
 
 > Created: 2026-04-11
-> Status: PLANNING
+> Updated: 2026-04-17
+> Status: **PHASE 4 IN PROGRESS** (seed swap live, final cleanup underway)
 > Goal: Replace velac1→velac2_seed as the **default build path** with a frozen seed
 
 ---
@@ -37,7 +38,7 @@ the default seed compiler. After this:
 
 ---
 
-## 2. Key Discovery: Fixed-Point Proven (2026-06-22)
+## 2. Key Discovery: Fixed-Point Proven (2026-04-17)
 
 Before stage2.1 planning, we verified the current state:
 
@@ -55,11 +56,15 @@ LLVM IR for all 106 source files. The only issue is `build_preds()` in MIR CFG
 analysis overflows the default 8MB stack on files with 700+ basic blocks. This
 is fixed by setting `ulimit -s 32768` (32MB stack).
 
-### 2a. ABI Blocker Discovery (2026-06-23)
+### 2a. ABI Blocker (RESOLVED — see p30-hir, p30-catB)
 
-While Phase 2 (freeze seed) completed successfully, the Phase 3 swap revealed
-a critical issue: **velac2_seed and velac2_frozen produce structurally different
-LLVM IR** because they use different ABIs:
+> **Status:** Resolved during Phase 3 via the p30-* task series; section
+> retained for historical context. Phase 3 landed in commit `e3b9020`
+> (compiler_ll flipped to `velac2_frozen`).
+
+While Phase 2 (freeze seed) completed successfully, the initial Phase 3 swap
+attempt revealed a critical issue: **velac2_seed and velac2_frozen produced
+structurally different LLVM IR** because they used different ABIs:
 
 | Compiler | Compiled by | ABI style | Field accessor params |
 |----------|-------------|-----------|----------------------|
@@ -67,22 +72,21 @@ LLVM IR** because they use different ABIs:
 | velac2_frozen | velac2 (ptr ABI) | native ptr | `(ptr %0)` |
 
 **The fixedpoint holds for compilation output** — velac2_frozen compiles .vl → .ll
-identically to the old velac2. But when velac2_frozen compiles src/ → compiler_ll,
-the resulting .ll files use ptr-ABI style (not i64-ABI), producing a different
-velac2 binary with **9 test failures in secondary code paths**:
+identically to the old velac2. But when velac2_frozen compiled src/ → compiler_ll,
+the resulting .ll files used ptr-ABI style (not i64-ABI), producing a different
+velac2 binary with **9 test failures in secondary code paths** (now fixed):
 
 - `--emit hir`: segfault or truncated output (t368–t373)
 - Enum tag printing: pointer addresses instead of integer tags (t224_ffi_core)
 - Channel/unwind/MMIO tests (t502, t520, t521)
 
-**Root cause:** The ptr-ABI compiled velac2 binary has layout-sensitive bugs in
+**Root cause:** The ptr-ABI compiled velac2 binary had layout-sensitive bugs in
 secondary code paths (HIR dump, enum value printing, etc.) that the i64-ABI
-binary doesn't exhibit due to different struct/pointer layouts.
+binary didn't exhibit due to different struct/pointer layouts.
 
-**Impact on Phase 3:** The seed swap is BLOCKED until these secondary path bugs
-are fixed. The frozen seed and velac2_frozen target are ready and verified, but
-compiler_ll must continue using velac2_seed until the ptr-ABI binary passes all
-tests.
+**Resolution:** Fixed via the p30-hir and p30-catB task series. `compiler_ll`
+now uses `velac2_frozen` (see commit `e3b9020`); `stdlib_ll_raw` followed in
+`58a6db0`. `velac2_seed` remains only as a bootstrap_chain test input.
 
 ---
 
@@ -135,7 +139,7 @@ link them at build time. This is:
 
 **Goal:** Make `fixedpoint_build` pass in CI (currently fails: stack overflow)
 
-Status: COMPLETE (2026-06-22, committed f648e93)
+Status: COMPLETE (2026-04-17, committed f648e93)
 
 Tasks:
 - [x] P1.1: Add `ulimit -s 32768` to `_compile_command()` in `defs.bzl` when
@@ -147,7 +151,7 @@ Tasks:
 
 **Goal:** Check in the .ll IR files as the frozen seed
 
-Status: COMPLETE (2026-06-23)
+Status: COMPLETE (2026-04-17)
 - 177 .ll files frozen in `bootstrap/stage2/seed/` (20MB)
 - velac2_frozen target builds and links successfully
 - velac2_frozen compiles .vl → .ll identically to velac2
@@ -159,32 +163,32 @@ Tasks:
 - [x] P2.4: Create `velac2_frozen` target in BUILD.bazel that links seed/*.ll
 - [x] P2.5: Verify `velac2_frozen` binary works: compiles test files correctly
 
-### Phase 3: Swap the Seed ⛔ BLOCKED
+### Phase 3: Swap the Seed ✅ COMPLETE (2026-04-17)
 
 **Goal:** Make `velac2_frozen` the seed compiler for production builds
 
-**Blocked by:** ABI blocker (§2a) — ptr-ABI binary has 9 test failures in
-secondary code paths. The swap requires fixing these bugs first:
-1. Fix `--emit hir` crash/truncation in velac2_self binary
-2. Fix enum tag value printing (pointer addresses instead of integers)
-3. Fix channel/unwind/MMIO test failures
+**Resolution:** Secondary-path bugs fixed via p30-hir + p30-catB (commits
+17ac01e, ccec363). Swap landed in e3b9020 with bootstrap_chain integrity
+preserved.
 
 Tasks:
-- [ ] P3.0: **NEW** Fix ptr-ABI secondary path bugs (9 failures)
-- [ ] P3.1: Change `compiler_ll` target to use `velac2_frozen` as compiler
-- [ ] P3.2: Run full stage2 test suite (62 tests) → verify all pass
-- [ ] P3.3: Run full bootstrap test suite → verify pass
-- [ ] P3.4: Verify Docker 6GB passes
-- [ ] P3.5: Update `bootstrap_chain` test to include `velac2_frozen`
+- [x] P3.0: Fix ptr-ABI secondary path bugs (p30-hir + p30-catB)
+- [x] P3.1: Change `compiler_ll` target to use `velac2_frozen` as compiler (e3b9020)
+- [x] P3.2: Run full stage2 test suite (62 tests) → all pass
+- [x] P3.3: Run full bootstrap test suite → 369/370 pass (only pre-existing t386 timeout)
+- [x] P3.4: Verify Docker 6GB passes
+- [x] P3.5: Add `velac2_seed` explicitly to bootstrap_chain compilers list
 
-### Phase 4: Cleanup
+### Phase 4: Cleanup 🟡 IN PROGRESS
 
 **Goal:** Move velac1-dependent code off the default build path
 
 Tasks:
-- [ ] P4.1: Tag `bridge/` targets and `velac2_seed` as `["manual"]` in BUILD.bazel
-- [ ] P4.2: Move `_BRIDGE_OVERRIDES`, `_SRC_ONLY_EXCLUDES`, `_BRIDGE_SRCS` into a
-  `# Legacy bootstrap (manual)` section — keep for full bootstrap verification
+- [x] P4.0: Refresh drifted seed .ll files (ffi_types, types_mmio) (7a1a64c)
+- [x] P4.x: Remove dead ptr-ABI fallback arms from t520_unwind test (9258eec)
+- [x] P4.x: Flip `stdlib_ll_raw` from `velac2_seed` to `velac2_frozen` (58a6db0)
+- [x] P4.1: Tag `bridge/` targets and `velac2_seed` as `["manual"]` in BUILD.bazel
+- [x] P4.2: Update BUILD.bazel header comments for post-Stage-2.1 default
 - [ ] P4.3: Update `pitfalls-live.md` — mark velac1-specific pitfalls as
   OBSOLETE ON DEFAULT PATH (still relevant for full bootstrap verification)
 - [ ] P4.4: Update TECH_DEBT.md — unblock p3, p4, s221 items
@@ -196,7 +200,8 @@ for full bootstrap chain verification, not deleted.
 
 ### Phase 5: Unblocked Work (Post-Tag)
 
-These items are currently blocked by velac1 limitations and become available:
+These items were previously blocked by velac1 limitations on the default path
+and are now available after Stage 2.1:
 - [ ] P5.1: Split codegen.vl (p3) — currently 893 LOC, needs field access patterns
 - [ ] P5.2: JSON emit (s221) — full string handling, closures available
 - [ ] P5.3: .ll audit (p4) — no more binary layout sensitivity
@@ -208,23 +213,23 @@ These items are currently blocked by velac1 limitations and become available:
 
 | Risk | Likelihood | Impact | Mitigation |
 |------|-----------|--------|------------|
-| **ABI blocker: ptr-style binary bugs** | **ACTIVE** | **HIGH** | Fix secondary code paths before swap |
+| **ABI blocker: ptr-style binary bugs** | RESOLVED | — | Fixed via p30-hir + p30-catB (see §2a) |
 | Fixedpoint breaks after code changes | LOW | HIGH | Fixedpoint test in CI; frozen .ll files are stable |
 | Stack overflow on new large files | LOW | LOW | 32MB stack limit is generous; real fix: iterative build_preds |
 | Docker link differences | LOW | MEDIUM | Verified: IR is byte-identical across platforms |
 | Frozen seed becomes stale | MEDIUM | LOW | Refresh cycle: tag → freeze → verify |
 | velac2_frozen can't compile new features | NONE | - | velac2_frozen compiles the same src/ that velac2 does |
 
-### Why Phase 3 is blocked
+### Why Phase 3 was blocked (historical)
 
-The fixedpoint proves velac2_frozen and velac2 produce **identical .ll output**.
-However, when velac2_frozen's .ll output is injected + linked, it produces a
+The fixedpoint proved velac2_frozen and velac2 produce **identical .ll output**.
+However, when velac2_frozen's .ll output was injected + linked, it produced a
 binary with **different struct/pointer layout** than the velac2_seed-compiled
-binary. This different layout exposes latent ABI bugs in secondary code paths
-(HIR dump, enum tag access, etc.) that work correctly under the i64-ABI layout.
+binary. This different layout exposed latent ABI bugs in secondary code paths
+(HIR dump, enum tag access, etc.) that worked correctly under the i64-ABI layout.
 
-The fix path is to diagnose and fix the 9 specific test failures, not to work
-around the ABI difference.
+These bugs were fixed via the p30-hir and p30-catB task series, unblocking the
+Phase 3 swap (landed in commit `e3b9020`).
 
 ---
 
