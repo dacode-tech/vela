@@ -180,10 +180,12 @@ vela_ll_binary(
 )
 
 # ============================================================
-# Production compiler: velac2_seed compiles src/ → velac2
-# src/ uses idiomatic Vela (not, ==, [i]) — requires velac2+ compiler
-# NOTE: Still uses velac2_seed (via velac1) because the velac2_frozen-
-# compiled binary has secondary path bugs. See STAGE21_PLAN.md Phase 3.
+# Production compiler: velac2_frozen compiles src/ → velac2
+# src/ uses idiomatic Vela (not, ==, [i]) — requires velac2+ compiler.
+# Stage 2.1 swap (p30-catB + p30-hir): compiler_ll now builds from
+# frozen .ll seed instead of velac1→velac2_seed. velac2_seed remains
+# available as a target — still used by stdlib_ll_raw (line 410) and
+# exercised explicitly by the bootstrap_chain test.
 # ============================================================
 
 vela_library(
@@ -192,7 +194,7 @@ vela_library(
         ["src/**/*.vl"],
         exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
-    compiler = ":velac2_seed",
+    compiler = ":velac2_frozen",
 )
 
 # ============================================================

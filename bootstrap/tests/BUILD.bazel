@@ -451,7 +451,11 @@ vela_fixedpoint_build_test(
 
 # ============================================================
 # Bootstrap chain test — validate full pipeline works e2e
-# velac0 → velac1 → velac1_self → velac2 all produce valid IR
+# velac0 → velac1 → velac1_self → velac2_seed → velac2 → velac2_self all produce valid IR
+# Stage 2.1: velac2 is now built from velac2_frozen (not velac2_seed) for
+# the production compiler_ll path, but the bootstrap_chain still exercises
+# velac2_seed explicitly to verify the velac1 → stage2 transition remains
+# intact while velac2_seed is supported.
 # ============================================================
 
 vela_bootstrap_chain_test(
@@ -462,6 +466,7 @@ vela_bootstrap_chain_test(
         "//bootstrap/stage0/cmd/velac0",
         "//bootstrap/stage1:velac1",
         "//bootstrap/stage1:velac1_self",
+        "//bootstrap/stage2:velac2_seed",
         "//bootstrap/stage2:velac2",
         "//bootstrap/stage2:velac2_self",
     ],
