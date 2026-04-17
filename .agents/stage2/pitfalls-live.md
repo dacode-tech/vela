@@ -10,6 +10,22 @@
 > - Stage2's own stdlib, runtime, or codegen design
 > - User-facing documentation or error messages
 > - Any code that will be compiled by stage2 itself (M10+)
+>
+> ### Status after Stage 2.1 (2026-04-17)
+>
+> **The default build path no longer uses velac1.** `compiler_ll` and
+> `stdlib_ll_raw` are both compiled by `velac2_frozen` (see `STAGE21_PLAN.md`).
+> All `P-LIVE-*` entries below are therefore **OBSOLETE ON THE DEFAULT PATH**
+> — new stage2 source code (`bootstrap/stage2/src/**`) does not need to observe
+> these restrictions.
+>
+> They remain relevant only for the `bootstrap_chain` test target, which still
+> exercises the full `velac0 → velac1 → velac2_seed` chain to verify end-to-end
+> boot from the Go compiler. When editing `bridge/` shims or files inside
+> `bootstrap/tests/bootstrap_chain/`, the velac1 constraints still apply.
+>
+> Consolidation into static `pitfalls.md` is pending (P4.x follow-up); do not
+> add new `P-LIVE-*` entries for stage2 source code work.
 
 ---
 

@@ -189,10 +189,10 @@ Tasks:
 - [x] P4.x: Flip `stdlib_ll_raw` from `velac2_seed` to `velac2_frozen` (58a6db0)
 - [x] P4.1: Tag `bridge/` targets and `velac2_seed` as `["manual"]` in BUILD.bazel
 - [x] P4.2: Update BUILD.bazel header comments for post-Stage-2.1 default
-- [ ] P4.3: Update `pitfalls-live.md` — mark velac1-specific pitfalls as
+- [x] P4.3: Update `pitfalls-live.md` — mark velac1-specific pitfalls as
   OBSOLETE ON DEFAULT PATH (still relevant for full bootstrap verification)
-- [ ] P4.4: Update TECH_DEBT.md — unblock p3, p4, s221 items
-- [ ] P4.5: Update BOOTSTRAP.md, OVERVIEW.md, SELFHOST_ROADMAP.md
+- [x] P4.4: Update TECH_DEBT.md — unblock p3, p4, s221 items
+- [x] P4.5: Update BOOTSTRAP.md, OVERVIEW.md, SELFHOST_ROADMAP.md
 - [ ] P4.6: Tag `stage2.1`
 
 Note: `bridge/`, `velac2_seed`, and velac1 build rules are **preserved**

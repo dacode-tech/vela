@@ -1,8 +1,15 @@
 # Stage2 Self-Host Completion Roadmap
 
 > Created: 2026-03-18
-> Last updated: 2026-03-24
+> Last updated: 2026-04-17 (post-Stage-2.1 Phase 3)
 > Base tag: stage2-d4-mir-fix (96dfb31)
+>
+> **Stage 2.1 status:** The frozen-seed swap has landed (commit `e3b9020`).
+> The default build path no longer uses velac1; `compiler_ll` and
+> `stdlib_ll_raw` are compiled by `velac2_frozen` (rebuilt from checked-in
+> `bootstrap/stage2/seed/*.ll`). See `STAGE21_PLAN.md`. This roadmap document
+> predates that transition; chain diagrams below describe the historical
+> bootstrap chain, which is now exercised only by the `bootstrap_chain` test.
 
 ## Current State
 
@@ -25,8 +32,12 @@
 ### Bootstrap Chain
 
 ```
+Default build (post Stage 2.1):
+velac2_frozen (seed/*.ll) → velac2 → velac2_self
+                              ↑ typed ABI default (00d1105)
+
+bootstrap_chain test (full boot verification):
 velac0 (Go) → velac1 → velac2_seed → velac2 → velac2_self
-                                       ↑ typed ABI default (00d1105)
 ```
 
 ---

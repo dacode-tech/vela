@@ -1,5 +1,14 @@
 # BOOTSTRAP.md — Vela Compiler Bootstrap Plan
 
+> **Status note (2026-04-17 — Stage 2.1 Phase 3 landed).** This document
+> describes the original three-stage plan (`velac0 → velac1 → velac2`), which
+> remains the conceptual reference and is still exercised end-to-end by the
+> `bootstrap_chain` test. The **default build path** has since moved to a
+> frozen-seed model — `velac2_frozen` is rebuilt from checked-in `.ll` files
+> under `bootstrap/stage2/seed/` and replaces `velac1 → velac2_seed` as the
+> compiler of record for `compiler_ll` and `stdlib_ll_raw`. See
+> `docs/stage2/STAGE21_PLAN.md` for details.
+
 ## Executive Summary
 
 Bootstrap the Vela compiler in three stages using Go as the initial host language.

@@ -1,9 +1,17 @@
 # Stage 2 — Architecture Overview
 
-**Status:** PLANNING  
-**Compiled by:** stage1 (velac1, Vela Subset 1)  
-**Self-hosts:** Yes — stage2 compiles itself once bootstrapped  
-**Binary name:** `velac` (production compiler)
+**Status:** Stage 2.1 Phase 3 LANDED (default build path no longer uses velac1)
+**Compiled by (default path):** `velac2_frozen` (rebuilt from checked-in `bootstrap/stage2/seed/*.ll`)
+**Compiled by (bootstrap_chain test):** stage1 (velac1) → `velac2_seed`
+**Self-hosts:** Yes — fixed-point proven; see `STAGE21_PLAN.md`
+**Binary name:** `vela` (production compiler; see `bootstrap/stage2/BUILD.bazel`)
+
+> **Note on terminology.** This doc's original "Phase 2.1 / Phase 3" bootstrap
+> sequence below is pre-Stage-2.1 design-phase planning. The _currently live_
+> "Stage 2.1" is the frozen-seed swap described in `STAGE21_PLAN.md`, which
+> replaced `velac1 → velac2_seed` with `velac2_frozen` on the default path.
+> The LLVM C API backend migration referenced in §2 is tracked separately
+> and is unrelated to the Stage 2.1 seed swap.
 
 ---
 

@@ -1,8 +1,8 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-06-17 (post-M1 comprehensive audit)
-> Status: Active — Phases A–C complete, Phase D in progress
+> Updated: 2026-04-17 (post-Stage-2.1 Phase 3 unblock)
+> Status: Active — Phases A–D complete, Stage 2.1 Phase 3 landed (default path no longer uses velac1)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
 
 ---
@@ -27,14 +27,13 @@ the majority of the original 38 pitfalls.
 ## Current Architecture
 
 ```
-velac0 (Go) ──→ velac1 (Vela, i64 ABI) ──→ velac2_seed (frozen, typed ABI)
-                                                    │
-                                    ┌───────────────┘
-                                    ▼
-                              velac2 (178 .vl + 12 .ll files, ~74 KLOC)
-                                    │
-                                    ▼
-                              velac2_self (self-hosted, typed ABI)
+velac0 (Go) ──→ velac1 (Vela, i64 ABI) ──→ velac2_seed (test-only, bootstrap_chain)
+
+Default build (post Stage 2.1):
+velac2_frozen (checked-in seed/*.ll) ──→ velac2 (178 .vl + 12 .ll, ~74 KLOC)
+                                              │
+                                              ▼
+                                        velac2_self (self-hosted, typed ABI)
 ```
 
 **Typed ABI** is active: velac2 emits LLVM struct types, typed function
@@ -133,13 +132,13 @@ Analysis passes (borrow, escape, lifetime, DCE, dead-block) all activated.
 - [x] S2.20 vela lint — source linter
 - [x] S2.23 std.net — TCP/UDP networking
 
-### s221 JSON Library (partially complete — remainder deferred to stage2.1)
+### s221 JSON Library (partially complete — remainder unblocked by Stage 2.1)
 - [x] s221-json-types — JsonValue enum, JsonObject, JsonArray (bcb8dd2)
 - [x] s221-json-parse — naive RFC 8259 parser (b941360)
-- [ ] ~~s221-json-emit~~ — deferred: velac2_seed limitations make this throwaway code
-- [ ] ~~s221-json-serde~~ — deferred: needs generics + trait dispatch (velac2_self)
-- [ ] ~~s221-json-simd~~ — deferred: needs LLVM intrinsics (velac2_self)
-- [ ] ~~s221-verify~~ — deferred: needs emit for roundtrip tests
+- [ ] s221-json-emit — **unblocked** (default path no longer velac1; ready to pick up)
+- [ ] s221-json-serde — **unblocked** (generics + trait dispatch available)
+- [ ] s221-json-simd — **unblocked** (LLVM intrinsics available)
+- [ ] s221-verify — queued behind s221-json-emit (needs emit for roundtrip tests)
 
 ### Not yet implemented
 - [ ] S2.22 SHA-256, HMAC, CSPRNG — tests exist (s222), stubs only
@@ -375,78 +374,84 @@ workaround pattern in ~15 files can be gradually replaced with direct `"\n"` /
 
 ## Blocked Tech Debt — Root Cause Analysis
 
-Three tech debt items are permanently blocked by velac1 (stage1 compiler)
+> **Status update (2026-04-17 — Stage 2.1 Phase 3 landed):** All items in this
+> section are **UNBLOCKED on the default build path**. `compiler_ll` and
+> `stdlib_ll_raw` are compiled by `velac2_frozen` (from checked-in seed .ll
+> files), so velac1 is no longer in the default chain. The items remain listed
+> here for historical context; pick-up of each is tracked separately as
+> post-Stage-2.1 follow-up work (Phase 5 in `STAGE21_PLAN.md`).
+
+Three tech debt items were permanently blocked by velac1 (stage1 compiler)
 limitations. Per project rules, stage1 source is never modified.
 
 ### p0d: Platform .ll → C conversion — CANCELLED
 User vetoed C code approach. Options: (a) keep as .ll, (b) rewrite in Vela
 with FFI when velac2 self-hosts. Not actionable now.
 
-### p3: Split codegen.vl (893 LOC) — DEFERRED to velac2 self-host
+### p3: Split codegen.vl (893 LOC) — ✅ UNBLOCKED (post Stage 2.1)
 velac1 only generates struct field accessors in the struct-defining file.
 Splitting codegen.vl across files would require workarounds for every field
-access. 893 LOC is barely over the 700 LOC soft limit — not worth the effort.
-When velac2 self-hosts, this constraint vanishes and the split becomes trivial.
+access. With velac2_frozen on the default path this constraint is gone; the
+split is queued as a Phase 5 follow-up.
 
-### p4: Audit/rewrite runtime .ll files — BLOCKED by binary layout sensitivity
-Converting .ll files to .vl works on macOS but removing any .ll from the
-link changes the Docker (Linux ARM64) binary layout, causing velac2 to
-segfault during codegen. This is the P-LIVE-040 class of issues: the
-self-hosted binary is sensitive to link-time object ordering.
-**Requires**: Either velac2 self-host (eliminates velac1 ABI dependency)
-or fixing the layout sensitivity in the linker configuration.
+### p4: Audit/rewrite runtime .ll files — ✅ UNBLOCKED (post Stage 2.1)
+Converting .ll files to .vl previously broke the Docker (Linux ARM64) binary
+layout, causing velac2 to segfault during codegen. That was the P-LIVE-040
+class of issue — the self-hosted binary was sensitive to link-time object
+ordering introduced by velac1's i64 ABI. With velac2_frozen (ptr ABI) on the
+default path, this layout dependency is eliminated and the audit can proceed.
 
-### p0c/p0e: Stage1 .ll → .vl conversion — STALLED
+### p0c/p0e: Stage1 .ll → .vl conversion — STALLED (now obsolete on default path)
 These were attempts to improve stage1's runtime by converting hand-written
 .ll to compiled .vl. Progress: 4/18 files converted. Stalled because the
-remaining files need velac0 features (monomorphization, pointer arithmetic)
-that are complex to add and won't be needed once velac2 self-hosts.
+remaining files need velac0 features. **Default path no longer uses stage1**,
+so the remaining conversions are low priority — stage1 is exercised only by
+the `bootstrap_chain` test.
 
 ### Summary
-All blocked items share one root cause: **velac1's limitations**. They all
-resolve naturally when velac2 achieves full self-hosting (compiles itself
-without velac1 in the loop). This is the "stage2.1" milestone — where
-velac2_seed is replaced by a velac2-compiled velac2.
+All blocked items shared one root cause: **velac1's limitations**. Stage 2.1
+broke the default build's dependency on velac1, unblocking each item for
+follow-up work at its own cadence.
 
 ---
 
-## Stage 2.1 — The Next Milestone
+## Stage 2.1 — ✅ LANDED (Phase 3 in commit e3b9020, 2026-04-17)
 
 ### What it is
-Replace `velac2_seed` (produced by velac1) with `velac2_self` (produced by
-velac2) as the seed compiler in the build chain. This breaks the dependency
-on velac1 entirely.
+Replace `velac2_seed` (produced by velac1) with `velac2_frozen` (rebuilt from
+checked-in .ll files under `bootstrap/stage2/seed/`) as the compiler used for
+`compiler_ll` and `stdlib_ll_raw`. This breaks the default-path dependency
+on velac1 entirely. `bootstrap_chain` still verifies full boot from
+`velac0 → velac1 → velac2_seed`.
 
-### Current chain
+### Old default chain
 ```
 velac1 → velac2_seed → velac2 → velac2_self (proof only, not used)
 ```
 
-### Target chain (stage2.1)
+### New default chain (post Stage 2.1)
 ```
-velac2_self_frozen (checked in) → velac2 (production)
+velac2_frozen (checked-in seed/*.ll) → velac2 (production)
 ```
 
-### What it unblocks
-| Item | Why blocked now | How stage2.1 fixes it |
-|------|----------------|----------------------|
-| s221-json-emit | Throwaway code under velac2_seed limits | velac2 compiles itself: full string handling, closures |
-| s221-json-serde | Needs generics + trait dispatch | velac2 supports its own generic system |
-| s221-json-simd | Needs LLVM intrinsics | velac2 can emit arbitrary intrinsics |
-| p3 (split codegen) | velac1 field accessor limitation | No velac1 in chain |
-| p4 (.ll audit) | Binary layout sensitivity | No velac1 ABI dependency |
-| p0c/p0e (stage1 .ll→.vl) | Stage1 improvements pointless | Stage1 no longer in chain |
-| All tech debt | velac1 limitations propagate | Clean break from velac1 |
+### What it unblocked
+| Item | Why blocked previously | Status after Stage 2.1 |
+|------|----------------------|------------------------|
+| s221-json-emit | Throwaway code under velac2_seed limits | ✅ unblocked; full string handling, closures available |
+| s221-json-serde | Needed generics + trait dispatch | ✅ unblocked |
+| s221-json-simd | Needed LLVM intrinsics | ✅ unblocked |
+| p3 (split codegen) | velac1 field accessor limitation | ✅ unblocked |
+| p4 (.ll audit) | Binary layout sensitivity | ✅ unblocked |
+| p0c/p0e (stage1 .ll→.vl) | Stage1 improvements pointless | ✅ low priority (stage1 test-only) |
+| All default-path tech debt | velac1 limitations propagated | ✅ clean break from velac1 on default path |
 
-### Prerequisites
-1. velac2_self must produce byte-identical output to velac2 (fixed-point proven at stage2-t8)
-2. velac2_self binary must be checked into repo as frozen seed (like Go's bootstrap)
-3. Build rules must switch from `velac1 → seed` to `frozen_seed → velac2`
-4. Full test suite must pass with new chain on macOS + Docker
+### Prerequisites (all met — historical record)
+1. ✅ velac2_self produces byte-identical output to velac2 (fixed-point proven at tag stage2-t8)
+2. ✅ velac2_frozen binary rebuilt from checked-in seed .ll files (`bootstrap/stage2/seed/`)
+3. ✅ Build rules switched from `velac1 → seed` to `frozen_seed → velac2` in `e3b9020`
+4. ✅ Full test suite passes with new chain on macOS + Docker
 
-### Risk
+### Historical risk (now resolved)
 The fixed-point was proven at tag stage2-t8 but broke after s217 source changes
-(P-LIVE-039 ABI layout sensitivity). Stage2.1 activation requires either:
-- Re-proving the fixed point with current sources, or
-- Accepting that velac2 and velac2_self produce functionally equivalent (not
-  byte-identical) output, verified by test suite equivalence
+(P-LIVE-039 ABI layout sensitivity). That was ultimately resolved via the
+p30-hir and p30-catB task series before the Phase 3 swap.
