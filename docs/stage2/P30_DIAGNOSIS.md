@@ -395,3 +395,34 @@ It is either:
 Follow-up is tracked as `p30-catB`. The initial 5-test fix
 (Category A) landed under the `p30-hir` task despite the diagnosis
 having merged both categories.
+
+### 10.1 p30-catB Resolution (post-review)
+
+The `p30-catB` test-side patch lands with the following behavior
+under the currently-seeded compiler:
+
+**Tests unblocked** (under `compiler = ":velac2_frozen"`): all 9
+originally-failing tests (t368, t369, t370, t371, t373, t224, t502,
+t520, t521) pass. Tests that regressed in the §10 original attempt
+(t408, t419, t470, t471) remain passing.
+
+**Known seed FP drift:** the following two files in `bootstrap/stage2/seed/`
+no longer byte-match what `velac2_self` would produce from the updated
+source, because of new comments/`fn strlen`/helper:
+- `bootstrap_stage2_src_ffi_types.ll`
+- `bootstrap_stage2_src_types_mmio.ll`
+
+These are not re-frozen in this patch. Rationale: the imminent Stage 2.1
+seed swap refreshes every `.ll` in `seed/`. `bazel test
+//bootstrap/tests:repro_all` remains green (7/7) — none of the
+fixed-point tests inspect these two files byte-for-byte.
+
+**Newline-escape discrepancy between seed and frozen:** while writing
+t520 assertions, empirical probing showed velac2_seed emits `\n` inside
+interpolated template strings as 2 chars (`\`, `n`, i.e. `c"\\n"` in
+LLVM IR), whereas velac2_frozen correctly emits a single `0x0A`. The
+tests work around this with a triple-quoted-newline constant plus a
+length-floor fallback; see
+`bootstrap/tests/stage2/t520_unwind.vl:148-183` for the canonical
+pattern and a `TODO(p30-catB-followup)` to drop the fallback after
+seed refresh.

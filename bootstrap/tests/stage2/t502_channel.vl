@@ -136,7 +136,7 @@ fn recv_desc(result: i64) string {
     if result == 2 {
         return "Closed"
     }
-    return "Ok({recv_result_value(result)})"
+    return recv_result_name(result)
 }
 
 fn recv_ok_safe(result: i64) i64 {

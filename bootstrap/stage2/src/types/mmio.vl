@@ -1,6 +1,13 @@
 // types/mmio.vl — MMIO register, bitfield, and peripheral type representation (DEC-043).
 // Used by checker to validate register access and by codegen to emit volatile loads/stores.
 
+// strlen — libc; used to work around a velac2_frozen (ptr-ABI) bug where
+// calling `.len()` on a string field accessed through a `&BitRange` ref
+// (e.g. `r.bit_enum_name.len()`) returns a non-zero value for empty
+// strings. See P30_DIAGNOSIS.md §5.4 ("t521_mmio" row) and the follow-up
+// comment on `bit_range_has_enum` below.
+fn strlen(s: string) u64
+
 pub enum RegisterAccessMode {
     MmioReadWrite
     MmioReadOnly
@@ -105,7 +112,24 @@ pub fn bit_range_is_reserved(r: &BitRange) bool {
     return starts_with_underscore(r.name)
 }
 pub fn bit_range_has_enum(r: &BitRange) bool {
-    return r.bit_enum_name.len() > 0
+    // Intentional: use `strlen` instead of `r.bit_enum_name.len()`.
+    //
+    // Under velac2_frozen, `.len()` on a string field reached through a
+    // struct ref returns a non-zero result for an empty string, causing
+    // t521_mmio's "has enum normal" assertion to report "yes" instead of
+    // "no". Calling libc `strlen` on the char* observes the terminator
+    // directly and side-steps the broken length slot.
+    //
+    // Peer audit (p30-catB): grep found string-field `.len()` sites in
+    //   tools/mod/{bom,namespace,manifest,vendor,lockfile}.vl
+    //   runtime/ipc/ipc_transport.vl, stdlib/fs.vl
+    // None are exercised by the 9 originally-failing tests under
+    // velac2_frozen; leaving them unchanged until a codegen fix lands.
+    //
+    // TODO(p30-catB-followup): remove `strlen` once the underlying
+    // codegen issue (struct-field string `.len()` via ref under
+    // ptr-ABI) is fixed.
+    return strlen(r.bit_enum_name) > 0
 }
 pub fn bitfield_total_bits(def: &BitfieldDef) i64 {
     var total: i64 = 0

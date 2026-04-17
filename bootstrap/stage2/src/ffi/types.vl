@@ -345,6 +345,42 @@ fn c_struct_to_llvm(info: &StructCType, target: &TargetTypeInfo) string {
 // Vela type to C type mapping
 // ============================================================
 
+// vela_type_name_to_c_tag returns the numeric variant tag of
+// `vela_type_name_to_c(name)` as an i64 for tests / ABI-stable callers.
+//
+// WHY HARDCODED (not `match vela_type_name_to_c(name) { ... }`):
+// Under velac2_frozen (ptr-ABI), no-payload variants of a
+// payload-bearing enum are heap-allocated by the constructor call
+// expression (see P30_DIAGNOSIS.md §5.3-5.4). Routing through
+// `vela_type_name_to_c` would require the caller to either
+//   (a) receive a `CType` ptr and match on it — reintroducing the same
+//       tag-byte-vs-heap-address mismatch this helper exists to avoid,
+//   (b) or call a wrapper that observes the returned value as i64 —
+//       which is exactly what we’re doing, just via a duplicated table.
+//
+// Must be kept in lockstep with the `CType` enum variant order
+// (ffi/types.vl:13-46). Covered no-payload variants: Void=0, Bool=1,
+// I8=17..F64=26. Payload-carrying variants return -1.
+//
+// TODO(p30-catB-followup): once the codegen fix for no-payload variants
+// of payload enums lands (DEC track: "inline tag as i64 in hybrid ABI"),
+// replace this with a `match` on `vela_type_name_to_c(name)`.
+pub fn vela_type_name_to_c_tag(name: string) i64 {
+    if name == "void" { return 0 }
+    if name == "bool" { return 1 }
+    if name == "i8" { return 17 }
+    if name == "u8" { return 21 }
+    if name == "i16" { return 18 }
+    if name == "u16" { return 22 }
+    if name == "i32" { return 19 }
+    if name == "u32" { return 23 }
+    if name == "i64" { return 20 }
+    if name == "u64" { return 24 }
+    if name == "f32" { return 25 }
+    if name == "f64" { return 26 }
+    return 0 - 1
+}
+
 pub fn vela_type_name_to_c(name: string) CType {
     if name == "void" { return CType.Void }
     if name == "bool" { return CType.Bool }

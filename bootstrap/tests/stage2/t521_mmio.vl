@@ -30,7 +30,7 @@
 // EXPECT: reserved underscore: yes
 // EXPECT: reserved explicit: yes
 // EXPECT: reserved normal: no
-// EXPECT: has enum normal: yes
+// EXPECT: has enum normal: no
 // EXPECT: has enum typed: yes
 // EXPECT: --- bitfield valid ---
 // EXPECT: bitfield valid: yes

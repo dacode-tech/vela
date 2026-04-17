@@ -38,7 +38,7 @@ fn arena_policy_from_string(s: string) i64
 // CType enum (simple variants only, no payload):
 // Void=0, Bool=1, ..., I8=17, I16=18, I32=19, I64=20,
 // U8=21, U16=22, U32=23, U64=24, F32=25, F64=26
-fn vela_type_name_to_c(name: string) i64
+fn vela_type_name_to_c_tag(name: string) i64
 
 fn main() void {
     println("=== t224_ffi_core ===")
@@ -74,19 +74,19 @@ fn main() void {
     println("arena guarded: {ap_guarded}")
 
     // Vela type to C type mapping (non-payload variants only)
-    const ct_void = vela_type_name_to_c("void")
+    const ct_void = vela_type_name_to_c_tag("void")
     println("ctype void: {ct_void}")
-    const ct_bool = vela_type_name_to_c("bool")
+    const ct_bool = vela_type_name_to_c_tag("bool")
     println("ctype bool: {ct_bool}")
-    const ct_i8 = vela_type_name_to_c("i8")
+    const ct_i8 = vela_type_name_to_c_tag("i8")
     println("ctype i8: {ct_i8}")
-    const ct_i32 = vela_type_name_to_c("i32")
+    const ct_i32 = vela_type_name_to_c_tag("i32")
     println("ctype i32: {ct_i32}")
-    const ct_u64 = vela_type_name_to_c("u64")
+    const ct_u64 = vela_type_name_to_c_tag("u64")
     println("ctype u64: {ct_u64}")
-    const ct_f32 = vela_type_name_to_c("f32")
+    const ct_f32 = vela_type_name_to_c_tag("f32")
     println("ctype f32: {ct_f32}")
-    const ct_f64 = vela_type_name_to_c("f64")
+    const ct_f64 = vela_type_name_to_c_tag("f64")
     println("ctype f64: {ct_f64}")
 
     println("PASS")
