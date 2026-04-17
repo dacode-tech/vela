@@ -21,6 +21,7 @@ pub enum TypeExpr {
     Named(NamedTypeExpr)
     Generic(GenericTypeExpr)
     Ref(RefTypeExpr)
+    RawPtr(RawPtrTypeExpr)
     Slice(SliceTypeExpr)
     Array(ArrayTypeExpr)
     Func(FuncTypeExpr)
@@ -39,6 +40,12 @@ pub struct GenericTypeExpr {
 }
 
 pub struct RefTypeExpr {
+    pos: Pos
+    mutable: bool
+    elem: TypeExpr
+}
+
+pub struct RawPtrTypeExpr {
     pos: Pos
     mutable: bool
     elem: TypeExpr
@@ -81,6 +88,7 @@ pub enum Decl {
     Const(ModuleConst)
     Var(ModuleVar)
     Feature(FeatureDecl)
+    ForeignBlock(ForeignBlockDecl)
 }
 
 // @feature declaration: metadata for conditional compilation (DEC-075)
@@ -246,6 +254,20 @@ pub struct TestDecl {
     body: Block
 }
 
+pub struct ForeignBlockDecl {
+    pos: Pos
+    abi: string
+    link_lib: string
+    funcs: List<ForeignFnDecl>
+}
+
+pub struct ForeignFnDecl {
+    pos: Pos
+    name: string
+    params: List<Param>
+    ret_type: Option<TypeExpr>
+}
+
 pub struct TypeAliasDecl {
     is_pub: bool
     pos: Pos
@@ -368,6 +390,7 @@ pub enum Expr {
     Range(RangeExpr)
     Closure(ClosureExpr)
     Spread(SpreadExpr)
+    Unsafe(UnsafeExpr)
 }
 
 pub struct IdentExpr {
@@ -529,4 +552,10 @@ pub struct ClosureParam {
 pub struct SpreadExpr {
     pos: Pos
     x: Expr
+}
+
+pub struct UnsafeExpr {
+    pos: Pos
+    reason: string
+    body: Block
 }
