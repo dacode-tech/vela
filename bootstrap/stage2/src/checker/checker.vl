@@ -395,6 +395,22 @@ pub struct Checker {
     }
 
     fn register_func(self: &mut Checker, d: &FnDecl) void {
+        // Reject collision with an already-registered foreign fn (DEC-037).
+        // Without this, a later `fn X(...)` would silently overwrite
+        // `self.funcs["X"]` while leaving `self.foreign_fns["X"]` set, causing
+        // calls to the user fn to be treated as FFI.
+        const dup_foreign = self.foreign_fns.get(d.name)
+        match dup_foreign {
+            Option.Some(_) => {
+                const msg = __vela_string_concat(
+                    __vela_string_concat("function \"", d.name),
+                    "\" conflicts with a foreign function of the same name")
+                self.error(d.pos, msg)
+                return
+            }
+            Option.None => {}
+        }
+
         // Register type params FIRST so param type resolution can reference them
         var tparams = List<string>.new()
         const tplist = d.type_params

@@ -1,0 +1,16 @@
+// DEC-037 Phase C: a user-defined fn with the same name as an already-registered
+// foreign fn must be rejected. Otherwise a later `fn puts(...)` would silently
+// overwrite self.funcs["puts"] while leaving self.foreign_fns["puts"] set,
+// causing calls to the user fn to still require unsafe(...).
+
+foreign "C" link("c") {
+    fn puts(s: *const u8) i32
+}
+
+fn puts(s: *const u8) i32 {
+    return 0
+}
+
+fn main() i32 {
+    return 0
+}
