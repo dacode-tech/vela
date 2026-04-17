@@ -10,6 +10,7 @@ use ast {
     FeatureDecl, GenericTypeExpr, NamedTypeExpr,
     BitfieldDecl, RegisterDecl, PeriphDecl,
     TypeParam, Param, FieldDecl, VariantDecl, WhereClause,
+    ForeignBlockDecl, ForeignFnDecl,
 }
 use types {
     Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
@@ -23,6 +24,7 @@ use type_helpers {
     mk_u8, mk_u16, mk_u32, mk_u64,
     mk_f32, mk_f64, mk_bool, mk_string, mk_byte,
 }
+use ffi.core { ForeignModule, FfiFuncDecl, FfiParam }
 
 // Symbol represents a named entity in a scope.
 pub struct Symbol {
@@ -107,6 +109,10 @@ pub struct Checker {
     stackless_fns: Map<string, bool>
     // DEC-043: bitfield registry for register/periph validation
     bitfields: Map<string, BitfieldInfo>
+    // DEC-037: FFI state
+    foreign_modules: List<ForeignModule>
+    foreign_fns: Map<string, bool>
+    in_unsafe_depth: i64
 
     pub fn new() Checker {
         var c = Checker{
@@ -132,6 +138,9 @@ pub struct Checker {
             stackless_stack_enabled: false,
             stackless_fns: Map<string, bool>.new(),
             bitfields: Map<string, BitfieldInfo>.new(),
+            foreign_modules: List<ForeignModule>.new(),
+            foreign_fns: Map<string, bool>.new(),
+            in_unsafe_depth: 0,
         }
         c.define_builtins()
         return c
@@ -270,6 +279,7 @@ pub struct Checker {
                 Decl.TypeAlias(d) => { self.register_type_alias(&d) }
                 Decl.Feature(d) => { self.register_feature(&d) }
                 Decl.Bitfield(d) => { self.register_bitfield(&d) }
+                Decl.ForeignBlock(d) => { self.register_foreign_block(&d) }
                 _ => {}
             }
             di = di + 1

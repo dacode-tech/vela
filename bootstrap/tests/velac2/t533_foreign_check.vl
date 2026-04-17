@@ -1,0 +1,14 @@
+// DEC-037 Phase C: foreign block check — valid foreign block + FFI call inside
+// unsafe() passes the checker.
+
+foreign "C" link("c") {
+    fn puts(s: *const u8) i32
+    fn malloc(size: u64) *mut u8
+}
+
+fn main() i32 {
+    return unsafe("demo ffi call") {
+        puts(malloc(16))
+        0
+    }
+}

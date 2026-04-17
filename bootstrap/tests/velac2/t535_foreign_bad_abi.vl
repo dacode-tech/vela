@@ -1,0 +1,9 @@
+// DEC-037 Phase C: non-C ABI must be rejected with "unsupported abi".
+
+foreign "Rust" {
+    fn greet(s: *const u8) i32
+}
+
+fn main() i32 {
+    return 0
+}

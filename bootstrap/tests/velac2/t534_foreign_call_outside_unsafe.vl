@@ -1,0 +1,11 @@
+// DEC-037 Phase C: calling an FFI function outside an unsafe() block must error.
+
+foreign "C" link("c") {
+    fn puts(s: *const u8) i32
+}
+
+fn main() i32 {
+    // Not wrapped in unsafe(...) — must be rejected.
+    puts(malloc(0))
+    return 0
+}

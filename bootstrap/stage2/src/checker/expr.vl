@@ -439,6 +439,16 @@ impl Checker {
                                 if self.is_deprecated(id.name) {
                                     self.warning(c.lp_pos, "'{id.name}' is deprecated")
                                 }
+                                // DEC-037: FFI calls must be inside unsafe(...) block
+                                const is_foreign = self.foreign_fns.get(id.name)
+                                match is_foreign {
+                                    Option.Some(_) => {
+                                        if self.in_unsafe_depth == 0 {
+                                            self.emit_ffi_unsafe_error(c.lp_pos, id.name)
+                                        }
+                                    }
+                                    Option.None => {}
+                                }
                                 return fi.ret
                             }
                             Option.None => {
@@ -589,7 +599,9 @@ impl Checker {
             }
             Expr.Unsafe(u) => {
                 const body = UnsafeExpr.__field_get_body(u)
+                self.in_unsafe_depth = self.in_unsafe_depth + 1
                 self.check_expr_block(&body)
+                self.in_unsafe_depth = self.in_unsafe_depth - 1
                 return mk_void()
             }
             Expr.Range(r) => {
@@ -626,6 +638,14 @@ impl Checker {
     // DEC-011: helper for effect error messages (avoids velac1 interpolation issue)
     fn emit_effect_error(self: &mut Checker, pos: Pos, callee: string, eff: string) void {
         self.error(pos, "calling '{callee}' requires '{eff}' effect annotation on caller")
+    }
+
+    // DEC-037: FFI call outside unsafe block.
+    fn emit_ffi_unsafe_error(self: &mut Checker, pos: Pos, callee: string) void {
+        const msg = __vela_string_concat(
+            __vela_string_concat("FFI: call to foreign function \"", callee),
+            "\" must be inside an `unsafe(\"...\")` block")
+        self.error(pos, msg)
     }
 
     // DEC-034: exhaustive match coverage check (called after pattern collection)

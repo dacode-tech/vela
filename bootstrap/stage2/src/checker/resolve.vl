@@ -4,7 +4,7 @@
 use token { Pos }
 use ast {
     TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr,
-    ArrayTypeExpr, FuncTypeExpr,
+    ArrayTypeExpr, FuncTypeExpr, RawPtrTypeExpr,
 }
 use types {
     Type, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
@@ -45,6 +45,14 @@ impl Checker {
             TypeExpr.Ref(r) => {
                 const elem = self.resolve_type(&r.elem)
                 return Type.Ref(RefTypeInfo{ mutable: r.mutable, elem: elem })
+            }
+            TypeExpr.RawPtr(rp) => {
+                // DEC-037: lower raw pointer types to Ref for checker-level purposes.
+                // Codegen will distinguish raw ptrs (see Phase D of DEC-037).
+                const rp_elem_te = RawPtrTypeExpr.__field_get_elem(rp)
+                const rp_mut = RawPtrTypeExpr.__field_get_mutable(rp)
+                const rp_elem = self.resolve_type(&rp_elem_te)
+                return Type.Ref(RefTypeInfo{ mutable: rp_mut, elem: rp_elem })
             }
             TypeExpr.Slice(s) => {
                 const elem = self.resolve_type(&s.elem)

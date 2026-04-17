@@ -1,0 +1,152 @@
+// checker/ffi.vl — FFI checker pass (DEC-037, Phase C).
+// Registers `foreign "C" link("lib") { ... }` blocks so regular call resolution
+// finds foreign functions, validates ABI, and accumulates ForeignModule records
+// for codegen.
+
+fn __vela_string_concat(a: string, b: string) string
+
+use token { Pos }
+use ast {
+    TypeExpr, RawPtrTypeExpr,
+    ForeignBlockDecl, ForeignFnDecl, Param,
+}
+use types { Type, FuncTypeInfo, str_eq }
+use type_helpers { mk_void }
+use checker { Checker, Scope, Symbol }
+use ffi.core {
+    ForeignModule, FfiFuncDecl, FfiParam, CallingConv,
+    new_foreign_module, new_ffi_func,
+    ffi_func_add_param, foreign_module_add_func,
+    calling_conv_from_abi,
+}
+
+impl Checker {
+
+    // Register a foreign block: validate abi, register each foreign fn as a
+    // callable in the normal funcs/scope maps, and accumulate a ForeignModule
+    // for codegen.
+    pub fn register_foreign_block(self: &mut Checker, fb: &ForeignBlockDecl) void {
+        const pos = ForeignBlockDecl.__field_get_pos(fb)
+        const abi = ForeignBlockDecl.__field_get_abi(fb)
+        const link_lib = ForeignBlockDecl.__field_get_link_lib(fb)
+        const funcs = ForeignBlockDecl.__field_get_funcs(fb)
+
+        // Validate ABI — only "C" supported for now. Continue registering so
+        // downstream passes do not cascade errors.
+        if str_eq(abi, "C") == false {
+            self.error(pos, __vela_string_concat(
+                __vela_string_concat("FFI: unsupported abi \"", abi),
+                "\" (only \"C\" supported)"))
+        }
+
+        var module = new_foreign_module(abi, link_lib)
+        const cc = calling_conv_from_abi(abi)
+
+        const fcount = List.len(funcs)
+        var fi: i64 = 0
+        for fi < fcount {
+            const fn_decl = funcs[fi]
+            self.register_foreign_fn(&module, cc, &fn_decl)
+            fi = fi + 1
+        }
+
+        self.foreign_modules.push(module)
+    }
+
+    fn register_foreign_fn(self: &mut Checker, module: &mut ForeignModule,
+            cc: CallingConv, fn_decl: &ForeignFnDecl) void {
+        const fname = ForeignFnDecl.__field_get_name(fn_decl)
+        const fpos = ForeignFnDecl.__field_get_pos(fn_decl)
+        const fparams = ForeignFnDecl.__field_get_params(fn_decl)
+        const fret = ForeignFnDecl.__field_get_ret_type(fn_decl)
+
+        // Reject duplicates (between foreign + foreign, or with existing fn).
+        const dup_foreign = self.foreign_fns.get(fname)
+        match dup_foreign {
+            Option.Some(_) => {
+                self.error(fpos, __vela_string_concat(
+                    __vela_string_concat("FFI: duplicate foreign function \"", fname),
+                    "\""))
+                return
+            }
+            Option.None => {}
+        }
+        const dup_fn = self.funcs.get(fname)
+        match dup_fn {
+            Option.Some(_) => {
+                self.error(fpos, __vela_string_concat(
+                    __vela_string_concat("FFI: duplicate foreign function \"", fname),
+                    "\" (conflicts with existing function)"))
+                return
+            }
+            Option.None => {}
+        }
+
+        var ffi_fn = new_ffi_func(fname, cc)
+        var param_types = List<Type>.new()
+
+        const pcount = List.len(fparams)
+        var pi: i64 = 0
+        for pi < pcount {
+            const p = fparams[pi]
+            const pname = Param.__field_get_name(p)
+            const pte = Param.__field_get_type_expr(p)
+            const ptype = self.resolve_type(&pte)
+            const pconst = self.raw_ptr_is_const(&pte)
+            ffi_func_add_param(&mut ffi_fn, FfiParam{
+                name: pname, typ: ptype, is_const: pconst,
+            })
+            param_types.push(ptype)
+            pi = pi + 1
+        }
+
+        // Lower return type. Option.None => void.
+        var ret = mk_void()
+        match fret {
+            Option.Some(rt) => {
+                ret = self.resolve_type(&rt)
+            }
+            Option.None => {}
+        }
+        // Rebuild with the resolved ret_type (avoid direct field mutation on
+        // a local struct — not universally supported by velac2_seed).
+        var ffi_fn2 = FfiFuncDecl{
+            name: ffi_fn.name,
+            link_name: ffi_fn.link_name,
+            params: ffi_fn.params,
+            ret_type: ret,
+            is_variadic: ffi_fn.is_variadic,
+            calling_conv: ffi_fn.calling_conv,
+        }
+
+        // Register as a regular callable so check_call resolves it.
+        const func_info = FuncTypeInfo{
+            name: fname,
+            params: param_types,
+            ret: ret,
+            type_params: List<string>.new(),
+            effects: List<string>.new(),
+        }
+        self.funcs.set(fname, func_info)
+        Scope.define(self.scope, fname, Symbol{
+            name: fname, typ: Type.Func(func_info), mutable: false,
+        })
+        self.foreign_fns.set(fname, true)
+        self.func_ret_kinds.set(fname, "other")
+
+        foreign_module_add_func(module, ffi_fn2)
+    }
+
+    // A raw pointer `*const T` lowers to is_const=true; `*mut T` => is_const=false.
+    // Other types default to is_const=false.
+    fn raw_ptr_is_const(self: &Checker, te: &TypeExpr) bool {
+        match te {
+            TypeExpr.RawPtr(rp) => {
+                const is_mut = RawPtrTypeExpr.__field_get_mutable(rp)
+                if is_mut { return false }
+                return true
+            }
+            _ => { return false }
+        }
+    }
+}
