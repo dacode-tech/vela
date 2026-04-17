@@ -58,6 +58,23 @@ config_setting(
     values = {"define": "json_tier=1"},
 )
 
+# DEC-038 sw-2: linux+aarch64 detection for security shims selection.
+config_setting(
+    name = "linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
 # Exclude ALL json tier subdirectories from main globs
 _JSON_TIER_EXCLUDE = [
     "src/stdlib/encoding/json/tier0/**",
@@ -263,7 +280,11 @@ filegroup(
         "runtime/tui_helpers.ll",
         "runtime/asm_shims.ll",
         "runtime/ffi_shims.ll",
-    ],
+    ] + select({
+        ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
+        ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],
+        "//conditions:default": ["runtime/security_shims_stub.ll"],
+    }),
 )
 
 # Combined runtime
@@ -367,6 +388,30 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# DEC-038 sw-2: seccomp-bpf install + SIGSYS handler shims.
+# Linux: real implementation (per-arch syscall nr).
+# Other OSes: no-op stubs so high-level wrappers compile and run.
+filegroup(
+    name = "security_shims_ll_src",
+    srcs = select({
+        ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
+        ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],
+        "//conditions:default": ["runtime/security_shims_stub.ll"],
+    }),
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+llc_object(
+    name = "s2rt_security_shims",
+    src = select({
+        ":linux_aarch64": "runtime/security_shims_linux_aarch64.ll",
+        ":linux_x86_64":  "runtime/security_shims_linux_x86_64.ll",
+        "//conditions:default": "runtime/security_shims_stub.ll",
+    }),
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 filegroup(
     name = "stage2_runtime_objs",
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
@@ -379,6 +424,7 @@ filegroup(
         ":s2rt_debug_stubs",
         ":s2rt_fmt_helpers",
         ":s2rt_ffi_shims",
+        ":s2rt_security_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -401,6 +447,7 @@ filegroup(
         ":s2rt_test_entry",
         ":s2rt_test_assert",
         ":s2rt_ffi_shims",
+        ":s2rt_security_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

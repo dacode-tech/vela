@@ -1,0 +1,30 @@
+// runtime/security/install.vl -- Thin Vela wrappers over sw-2 runtime shims.
+//
+// DEC-038. The actual seccomp/SIGSYS work lives in the platform-selected
+// security_shims_*.ll runtime objects; this file just exposes a typed Vela
+// API. On macOS the shims are no-ops, so install_seccomp_filter() returns 0
+// and last_seccomp_violation() returns -1.
+//
+// __vela_list_data_ptr unwraps the underlying buffer of a stage1
+// List<u64> handle. We need this because stage1's List has no public
+// data_ptr() accessor and sw-2 may not modify stage1 source. sw-3 may
+// replace this with a proper List method once stage1 grows the API.
+fn __vela_seccomp_install(filter_words: u64, len: u64) i32
+fn __vela_sigsys_install_handler() i32
+fn __vela_sigsys_check_violation() i64
+fn __vela_list_data_ptr(handle: u64) u64
+
+pub fn install_seccomp_filter(filter: &BpfFilter) i32 {
+    const packed = bpf_filter_pack(filter)
+    const data = __vela_list_data_ptr(packed)
+    const n = packed.len()
+    return __vela_seccomp_install(data, n)
+}
+
+pub fn install_sigsys_handler() i32 {
+    return __vela_sigsys_install_handler()
+}
+
+pub fn last_seccomp_violation() i64 {
+    return __vela_sigsys_check_violation()
+}
