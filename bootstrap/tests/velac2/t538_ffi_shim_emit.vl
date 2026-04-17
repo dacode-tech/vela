@@ -1,0 +1,17 @@
+// DEC-037 Phase D: FFI boundary-check shim emission.
+// The call to `puts` has a pointer argument, so codegen must emit a
+// `__vela_check_ptr_readable` stub call before the real FFI call.
+// The runtime stub always returns 1 (safe) — this test just verifies
+// the emitted IR links and runs without crashing.
+// EXPECT: exit:0
+
+foreign "C" link("c") {
+    fn puts(s: *const u8) i32
+}
+
+fn main() i32 {
+    return unsafe("ffi shim test") {
+        puts("shim-guarded call")
+        0
+    }
+}

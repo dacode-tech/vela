@@ -111,6 +111,9 @@ fn LLVMSetVolatile(inst: u64, is_volatile: u64) void
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 
+// DEC-037 Phase D: FFI call lowering (from codegen/ffi.vl).
+fn codegen_ffi_call(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64
+
 // ============================================================
 // Call expressions
 // ============================================================
@@ -133,6 +136,12 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             // DEC-045: __vela_enable_stack() intrinsic — arch-specific SP write
             if __expr_str_eq(fn_name, "__vela_enable_stack") {
                 return codegen_enable_stack(ctx, e)
+            }
+            // DEC-037 Phase D: foreign-function call. Must come before test
+            // rewrites / method resolution so the registered LLVM fn type is
+            // used (rather than the fallback all-i64 signature).
+            if ctx.is_foreign_fn(fn_name) {
+                return codegen_ffi_call(ctx, fn_name, e)
             }
         }
         _ => {}

@@ -1,0 +1,15 @@
+// DEC-037 Phase D: FFI codegen — runtime test for declare + call wiring.
+// Foreign `puts` is declared at IR level, then invoked from inside an
+// `unsafe(...)` block. EXPECT matches stdout.
+// EXPECT: hello
+
+foreign "C" link("c") {
+    fn puts(s: *const u8) i32
+}
+
+fn main() i32 {
+    return unsafe("ffi smoke test") {
+        puts("hello")
+        0
+    }
+}

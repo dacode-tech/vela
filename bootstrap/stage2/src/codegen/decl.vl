@@ -10,6 +10,7 @@ use ast {
     Param, FieldDecl, VariantDecl, TypeExpr, RefTypeExpr, Block,
     ModuleConst, ModuleVar,
     BitfieldDecl, RegisterDecl, PeriphDecl,
+    ForeignBlockDecl,
 }
 
 fn println(s: string) void
@@ -101,6 +102,9 @@ fn vela_di_set_subprogram(func: u64, sp: u64) u64
 // From test_gen.vl — compile test blocks
 fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void
 
+// From ffi.vl — emit LLVM declares for foreign blocks (DEC-037 Phase D)
+fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void
+
 // codegen_decl — main dispatch for all declaration types.
 pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
     match decl {
@@ -127,7 +131,7 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
         Decl.Const(d) => { codegen_module_const(ctx, &d) }
         Decl.Var(d) => { codegen_module_var(ctx, &d) }
         Decl.Feature(_) => {}
-        Decl.ForeignBlock(_) => {}
+        Decl.ForeignBlock(fb) => { codegen_foreign_block(ctx, &fb) }
     }
 }
 

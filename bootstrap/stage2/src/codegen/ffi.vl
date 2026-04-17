@@ -1,0 +1,234 @@
+// codegen/ffi.vl — DEC-037 Phase D: FFI codegen.
+//
+// For each `foreign "C" link(...) { fn ... }` block encountered in the AST,
+// emit an LLVM `declare` for every foreign function and cache its LLVM
+// function value + type in CodegenCtx's foreign-fn registry so call sites
+// in expr_calls.vl can route calls through the declared symbol.
+//
+// Phase D is intentionally minimal:
+//   * ABI validation already happened in the checker (Phase C).
+//   * Only the "C" ABI is wired; other ABIs still make it here as declares
+//     but are treated as C (callers will see a checker error earlier).
+//   * Boundary-check shims are inserted at call sites (Task 3) using the
+//     runtime stubs from runtime/ffi_shims.ll (always return 1 / success
+//     until Phase F implements real probes).
+
+use ast {
+    TypeExpr, Param,
+    ForeignBlockDecl, ForeignFnDecl, RawPtrTypeExpr,
+    CallExpr, Expr,
+}
+
+// -- LLVM C API (link-time resolved) --
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+
+// Cross-file forward declarations.
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
+fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty: u64, arg_vals: &List<u64>, total: u64) u64
+
+// Map an FFI TypeExpr (param or return) to its LLVM type.
+// Raw pointers and reference types always become `ptr`. Named primitive
+// types use the existing resolve_vela_to_llvm_type logic. Unknown/composite
+// types fall back to the target-size integer so the declare is still valid.
+fn ffi_lower_type(ctx: &CodegenCtx, te: &TypeExpr) u64 {
+    match te {
+        TypeExpr.RawPtr(_) => { return ctx.ty_ptr }
+        TypeExpr.Ref(_) => { return ctx.ty_ptr }
+        TypeExpr.Slice(_) => { return ctx.ty_ptr }
+        TypeExpr.Named(n) => {
+            if n.name != "" {
+                return ctx.resolve_vela_to_llvm_type(n.name)
+            }
+            return codegen_target_ty_size(ctx)
+        }
+        _ => { return codegen_target_ty_size(ctx) }
+    }
+    return codegen_target_ty_size(ctx)
+}
+
+// Return true if a foreign-function parameter is a raw/reference pointer.
+// Used by call sites to decide whether to emit a __vela_check_ptr_readable
+// shim (Phase D Task 3 — stub that always returns safe for now).
+pub fn ffi_param_is_pointer(te: &TypeExpr) bool {
+    match te {
+        TypeExpr.RawPtr(_) => { return true }
+        TypeExpr.Ref(_) => { return true }
+        TypeExpr.Slice(_) => { return true }
+        _ => { return false }
+    }
+    return false
+}
+
+// Declare a single foreign function and register it with the CodegenCtx.
+// Idempotent: if the symbol already exists, reuse it and still register.
+fn codegen_foreign_fn(ctx: &mut CodegenCtx, fn_decl: &ForeignFnDecl) void {
+    const fname = ForeignFnDecl.__field_get_name(fn_decl)
+    const fparams = ForeignFnDecl.__field_get_params(fn_decl)
+    const fret = ForeignFnDecl.__field_get_ret_type(fn_decl)
+
+    // Lower return type (Option.None => void).
+    var ret_ty = ctx.ty_void
+    match fret {
+        Option.Some(rt) => { ret_ty = ffi_lower_type(ctx, &rt) }
+        Option.None => {}
+    }
+
+    // Lower param types.
+    var param_types = List<u64>.new()
+    const pc = List.len(fparams)
+    var pi: i64 = 0
+    for pi < pc {
+        const p = fparams[pi]
+        const pte = Param.__field_get_type_expr(p)
+        param_types.push(ffi_lower_type(ctx, &pte))
+        pi = pi + 1
+    }
+
+    // Build the function type and declare the symbol. LLVM treats a function
+    // with no body as a `declare` automatically, which is exactly what we want
+    // for foreign symbols resolved by the linker.
+    var fn_ty: u64 = 0
+    if pc == 0 {
+        fn_ty = vela_make_fn_type_typed(ret_ty, 0, 0)
+    } else {
+        fn_ty = vela_make_fn_type_typed(ret_ty, param_types, 0)
+    }
+
+    var fn_val = LLVMGetNamedFunction(ctx.module, fname)
+    if fn_val == 0 {
+        fn_val = LLVMAddFunction(ctx.module, fname, fn_ty)
+    }
+
+    ctx.register_foreign_fn(fname, fn_val, fn_ty)
+}
+
+// Main entry: codegen an entire foreign block.
+pub fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void {
+    const funcs = ForeignBlockDecl.__field_get_funcs(fb)
+    const n = List.len(funcs)
+    var i: i64 = 0
+    for i < n {
+        const fd = funcs[i]
+        codegen_foreign_fn(ctx, &fd)
+        i = i + 1
+    }
+}
+
+// ============================================================
+// Task 2/3: codegen_ffi_call — route calls to registered foreign fns.
+// ============================================================
+
+// Lower a single FFI call: `puts(arg0, arg1, ...)`.
+//   1. Look up the LLVM fn value + fn type from the registry.
+//   2. Codegen each argument (all as i64 in Vela's ABI).
+//   3. Emit boundary-check shim calls for pointer params (Task 3).
+//   4. Delegate to call_with_actual_fn_type to coerce i64 args to the
+//      declared LLVM parameter types and build the LLVMBuildCall2.
+pub fn codegen_ffi_call(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64 {
+    const fn_val = ctx.lookup_foreign_fn_val(fname)
+    const fn_ty = ctx.lookup_foreign_fn_ty(fname)
+
+    // If the registry lookup failed for any reason, fall back to a declare
+    // with all-i64 params. This keeps codegen progressing; the checker is
+    // the source of truth for whether the call was valid in the first place.
+    if fn_val == 0 or fn_ty == 0 {
+        return ffi_call_fallback(ctx, fname, e)
+    }
+
+    // Codegen args to Vela's native i64/ptr representation.
+    const args = e.args
+    const arg_count = List.len(args)
+    var arg_vals = List<u64>.new()
+    var ai: u64 = 0
+    for ai < arg_count {
+        var v = codegen_expr(ctx, &args[ai])
+        if v == 0 { v = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+        arg_vals.push(v)
+        ai = ai + 1
+    }
+
+    // Task 3: emit __vela_check_ptr_readable for each pointer parameter.
+    // The runtime stub in runtime/ffi_shims.ll always returns i1 1 today
+    // (Phase F will implement real probes). We intentionally drop the
+    // returned i1 for now; see TODO below.
+    ffi_emit_boundary_checks(ctx, fn_ty, &arg_vals, arg_count)
+
+    // Use the shared "actual fn type" helper to coerce args (IntToPtr,
+    // Trunc, etc.) and emit the call. This also handles the ret coercion
+    // (ptr → i64, narrow int → i64 via ZExt).
+    return call_with_actual_fn_type(ctx, fn_val, fn_ty, &arg_vals, arg_count)
+}
+
+// Fallback when the registry lookup is empty (shouldn't happen for a
+// properly-checked foreign fn, but keeps codegen robust).
+fn ffi_call_fallback(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64 {
+    const args = e.args
+    const arg_count = List.len(args)
+    var arg_vals = List<u64>.new()
+    var ai: u64 = 0
+    for ai < arg_count {
+        var v = codegen_expr(ctx, &args[ai])
+        if v == 0 { v = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+        arg_vals.push(v)
+        ai = ai + 1
+    }
+    var existing = LLVMGetNamedFunction(ctx.module, fname)
+    if existing == 0 {
+        const ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 1)
+        existing = LLVMAddFunction(ctx.module, fname, ty)
+    }
+    const fn_ty2 = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 1)
+    return vela_build_call(ctx.builder, fn_ty2, existing, arg_vals, "ffi.result")
+}
+
+// Emit __vela_check_ptr_readable(arg, 1) for each pointer-typed param.
+// Today the runtime stub just returns i1 1 (safe). We ignore the return
+// value — a real Phase F implementation will branch to a panic path.
+// TODO(DEC-037 Phase F): verify the check result and jump to
+// __vela_panic_ffi_violation on failure.
+fn ffi_emit_boundary_checks(ctx: &mut CodegenCtx, fn_ty: u64, arg_vals: &List<u64>, total: u64) void {
+    // Declare the check function once per module.
+    var check_fn = LLVMGetNamedFunction(ctx.module, "__vela_check_ptr_readable")
+    var check_ty: u64 = 0
+    if check_fn == 0 {
+        var cparams = List<u64>.new()
+        cparams.push(ctx.ty_ptr)
+        cparams.push(ctx.ty_i64)
+        check_ty = vela_make_fn_type_typed(ctx.ty_i1, cparams, 0)
+        check_fn = LLVMAddFunction(ctx.module, "__vela_check_ptr_readable", check_ty)
+    } else {
+        var cparams = List<u64>.new()
+        cparams.push(ctx.ty_ptr)
+        cparams.push(ctx.ty_i64)
+        check_ty = vela_make_fn_type_typed(ctx.ty_i1, cparams, 0)
+    }
+
+    var ai: u64 = 0
+    for ai < total {
+        const pty = vela_fn_type_get_param_type(fn_ty, ai)
+        if pty == ctx.ty_ptr {
+            // Coerce the i64 arg to ptr for the check, then call.
+            const arg_ptr = ffi_int_to_ptr(ctx, arg_vals[ai])
+            var cargs = List<u64>.new()
+            cargs.push(arg_ptr)
+            // Size hint: placeholder 1 byte; Phase F can refine.
+            cargs.push(LLVMConstInt(ctx.ty_i64, 1, 0))
+            vela_build_call(ctx.builder, check_ty, check_fn, cargs, "")
+        }
+        ai = ai + 1
+    }
+}
+
+// Forward from llvm_api helpers.
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+
+fn ffi_int_to_ptr(ctx: &mut CodegenCtx, v: u64) u64 {
+    return LLVMBuildIntToPtr(ctx.builder, v, ctx.ty_ptr, "ffi.arg.ptr")
+}

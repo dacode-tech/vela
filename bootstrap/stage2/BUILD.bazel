@@ -106,6 +106,10 @@ _SRC_ONLY_EXCLUDES = [
     "src/codegen/target_init.vl",
     "src/codegen/test_gen.vl",
     "src/codegen/typed_abi.vl",
+    # DEC-037 Phase D: ffi.vl uses new CodegenCtx methods that bridge/
+    # codegen.vl doesn't expose. velac2_seed is legacy (bootstrap_chain
+    # only); the production velac2 path has the real implementation.
+    "src/codegen/ffi.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier
@@ -258,6 +262,7 @@ filegroup(
         "runtime/abi_flags.ll",
         "runtime/tui_helpers.ll",
         "runtime/asm_shims.ll",
+        "runtime/ffi_shims.ll",
     ],
 )
 
@@ -335,6 +340,7 @@ llc_object(
     "debug_stubs.ll",
     "inline_test_stubs.ll",
     "fmt_helpers.ll",
+    "ffi_shims.ll",
 ]]
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
@@ -372,6 +378,7 @@ filegroup(
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
         ":s2rt_fmt_helpers",
+        ":s2rt_ffi_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -393,6 +400,7 @@ filegroup(
         ":s2rt_inline_test_stubs",
         ":s2rt_test_entry",
         ":s2rt_test_assert",
+        ":s2rt_ffi_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

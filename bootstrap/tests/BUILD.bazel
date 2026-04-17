@@ -277,9 +277,44 @@ vela_test(
     ],
 )
 
+# DEC-037 Phase D: FFI codegen runtime tests.
+vela_test(
+    name = "t537_ffi_declare_ir",
+    size = "small",
+    src = "velac2/t537_ffi_declare_ir.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t538_ffi_shim_emit",
+    size = "small",
+    src = "velac2/t538_ffi_shim_emit.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+# DEC-037 Phase D: discriminating IR-shape check for FFI codegen.
+vela_ir_test(
+    name = "t539_ffi_ir_shapes",
+    size = "small",
+    src = "velac2/t539_ffi_ir_shapes.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        "declare i32 @puts(ptr)",
+        "call i1 @__vela_check_ptr_readable(ptr",
+        "call i32 @puts(ptr",
+        "declare i1 @__vela_check_ptr_readable(ptr, i64)",
+    ],
+)
+
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes"],
 )
 
 # ============================================================

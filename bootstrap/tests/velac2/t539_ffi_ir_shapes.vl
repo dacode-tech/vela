@@ -1,0 +1,15 @@
+// DEC-037 Phase D: FFI codegen — IR-shape verification.
+// Discriminating test: asserts the emitted LLVM IR actually contains
+// the FFI declare, the boundary-check shim call, and the typed FFI call.
+// Patterns are checked by BUILD.bazel via vela_ir_test (expect_patterns).
+
+foreign "C" link("c") {
+    fn puts(s: *const u8) i32
+}
+
+fn main() i32 {
+    return unsafe("ffi ir shapes") {
+        puts("shape check")
+        0
+    }
+}
