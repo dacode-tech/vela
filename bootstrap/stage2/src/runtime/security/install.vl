@@ -28,3 +28,31 @@ pub fn install_sigsys_handler() i32 {
 pub fn last_seccomp_violation() i64 {
     return __vela_sigsys_check_violation()
 }
+
+// current_platform -- placeholder build-time host-arch detection.
+// TODO(sw-7): wire to actual target arch detection via codegen target_init.
+// Returning Generic on every host is conservative: the BPF encoder will then
+// emit no audit-arch prologue and rely on the syscall-num table the user
+// supplied. Once sw-7 plumbs the real target triple, this becomes
+// PlatformSyscalls.Linux_x86_64 / Linux_aarch64 / Linux_riscv64 as appropriate.
+pub fn current_platform() PlatformSyscalls {
+    return PlatformSyscalls.Generic
+}
+
+// __vela_install_sandbox -- compiler-emitted entry point for @sandbox.
+//
+// sw-3-cgemit synthesises a single call `__vela_install_sandbox(<builder>())`
+// at the top of every function annotated `@sandbox("builder")`. Taking the
+// profile by value lets us reference `&profile` for the encoder without
+// requiring the caller to materialise an addressable temporary.
+//
+// Returns the install_seccomp_filter result code (0 on success, -1 on the
+// macOS/non-Linux stub path). The SIGSYS handler is installed unconditionally
+// so last_seccomp_violation() can report violations once a real filter is
+// active.
+pub fn __vela_install_sandbox(profile: SandboxProfile) i32 {
+    const filter = bpf_encode_profile(&profile, current_platform())
+    const r = install_seccomp_filter(&filter)
+    install_sigsys_handler()
+    return r
+}

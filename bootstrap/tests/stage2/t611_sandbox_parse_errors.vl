@@ -1,0 +1,44 @@
+// Test: sw-3-cgemit (DEC-038) — @sandbox parser error diagnostics.
+//
+// Negative test for parse_sandbox_annotation_args (decl_sandbox.vl).
+// Run under velac2 --check (vela_check_test, expect_pass = False).
+// Covers four malformed forms; we match a single substring "@sandbox"
+// because vela_check_test only verifies one pattern per file. The
+// presence of any of these errors proves the parser rejected the
+// malformed annotation rather than accepting it silently.
+//
+// TODO(sw-3): once vela_check_test (or a new rule) supports
+// per-line / multi-pattern assertion, split this into four targets to
+// pin each diagnostic individually.
+//
+// Cases:
+//   1. @sandbox            — no parens
+//   2. @sandbox(           — no string literal
+//   3. @sandbox("foo"      — no closing paren
+//   4. @sandbox("")        — empty profile name
+
+fn println(s: string) void
+
+@sandbox
+fn no_parens() void {
+    println("unreachable")
+}
+
+@sandbox(
+fn no_string() void {
+    println("unreachable")
+}
+
+@sandbox("foo"
+fn no_close_paren() void {
+    println("unreachable")
+}
+
+@sandbox("")
+fn empty_name() void {
+    println("unreachable")
+}
+
+fn main() void {
+    println("unreachable")
+}

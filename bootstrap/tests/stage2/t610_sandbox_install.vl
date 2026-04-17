@@ -1,0 +1,53 @@
+// Test: sw-3-cgemit (DEC-038) — annotation-driven seccomp install (smoke).
+//
+// Verifies that @sandbox("builder") on a function causes the compiler to
+// emit a synthetic call to __vela_install_sandbox(builder()) at function
+// entry. The actual filter behavior is tested by sw-6/sec-tests; here we
+// only verify:
+//   - the source compiles (parser + codegen accept the annotation),
+//   - the synthetic install call is invoked (builder runs, marker is set),
+//   - the function body still runs after the install prologue.
+//
+// Portable across macOS (install shim is a no-op returning 0) and Linux
+// (real seccomp filter installed, but we use an allow-all profile so no
+// downstream syscall is blocked). No hardcoded syscall numbers.
+//
+// EXPECT: === t610_sandbox_install ===
+// EXPECT: builder_calls=0
+// EXPECT: entered=0
+// EXPECT: builder_calls=1
+// EXPECT: entered=1
+// EXPECT: ok
+
+fn println(s: string) void
+
+// Imported from runtime/security: sandbox profile builders.
+fn sandbox_profile_new(name: string, default_action: i64) i64
+
+// Marker that the builder ran (proves @sandbox-emitted install call fired).
+var builder_calls: i64 = 0
+// Marker that the body actually executed after the install prologue.
+var entered: i64 = 0
+
+// Allow-all profile (default_action = 0 = SyscallAction.Allow). Portable:
+// installs a filter that lets every syscall through, so this test cannot
+// hang on an unexpected syscall regardless of host arch / libc.
+fn build_allow_all_profile() i64 {
+    builder_calls = builder_calls + 1
+    return sandbox_profile_new("allow_all", 0)
+}
+
+@sandbox("build_allow_all_profile")
+fn run_sandboxed_work() void {
+    entered = 1
+}
+
+fn main() void {
+    println("=== t610_sandbox_install ===")
+    println("builder_calls={builder_calls}")
+    println("entered={entered}")
+    run_sandboxed_work()
+    println("builder_calls={builder_calls}")
+    println("entered={entered}")
+    println("ok")
+}

@@ -1,0 +1,59 @@
+// Test: sw-3-cgemit (DEC-038) — multiple stacked @sandbox annotations.
+//
+// Verifies that two @sandbox("builder") annotations on the same function
+// cause the parser to emit two install calls in source order (first
+// annotation = first install). Each builder bumps a counter so we can
+// observe the order semantically. Both calls must succeed; the body must
+// still run afterwards.
+//
+// Portable: both profiles are allow-all (default_action = 0) so no
+// hardcoded syscall numbers, no arch-specific behavior. On macOS the
+// install shim is a no-op returning 0; on Linux a real (allow-all)
+// seccomp filter is installed twice.
+//
+// EXPECT: === t612_sandbox_multi ===
+// EXPECT: a_calls=1 b_calls=1 order=12
+// EXPECT: entered=1
+// EXPECT: ok
+
+fn println(s: string) void
+
+fn sandbox_profile_new(name: string, default_action: i64) i64
+
+var a_calls: i64 = 0
+var b_calls: i64 = 0
+// `order` records the call sequence: each builder appends its tag digit.
+// After stacked installs we expect "12" (a first, then b).
+var order_lo: i64 = 0
+var order_hi: i64 = 0
+
+fn build_profile_a() i64 {
+    a_calls = a_calls + 1
+    if order_lo == 0 { order_lo = 1 } else { order_hi = 1 }
+    return sandbox_profile_new("a", 0)
+}
+
+fn build_profile_b() i64 {
+    b_calls = b_calls + 1
+    if order_lo == 0 { order_lo = 2 } else { order_hi = 2 }
+    return sandbox_profile_new("b", 0)
+}
+
+var entered: i64 = 0
+
+// Two stacked @sandbox annotations — parser emits one install stmt per
+// annotation in source order at the head of the body.
+@sandbox("build_profile_a")
+@sandbox("build_profile_b")
+fn run() void {
+    entered = 1
+}
+
+fn main() void {
+    println("=== t612_sandbox_multi ===")
+    run()
+    const order_val = order_lo * 10 + order_hi
+    println("a_calls={a_calls} b_calls={b_calls} order={order_val}")
+    println("entered={entered}")
+    println("ok")
+}

@@ -1,0 +1,164 @@
+// parser/decl_sandbox.vl — sw-3-cgemit (DEC-038): @sandbox annotation
+// argument parsing and AST-injection of __vela_install_sandbox() calls.
+//
+// Split from decl.vl to stay under 800 LOC (DEC-126). Companion to
+// decl_compound.vl and decl_mmio.vl. Lives in the `parser` package and
+// extends `impl Parser`.
+//
+// Public surface (called from decl.vl):
+//   - parse_sandbox_annotation_args : called from parse_simple_annotation
+//     after the "sandbox" name has been consumed. Returns the encoded
+//     "sandbox:<profile>" annotation, or "" on any parse error (callers
+//     must skip pushing empty annotations).
+//   - inject_sandbox_installs       : called from parse_fn_decl right after
+//     the body block is parsed. Prepends one synthetic
+//     `__vela_install_sandbox(<builder>())` Stmt per pending @sandbox.
+//   - make_sandbox_install_stmt     : helper used by inject_sandbox_installs.
+
+use token { TokenKind, Pos }
+use ast {
+    Block, Stmt, Expr, TypeExpr,
+    ExprStmt, CallExpr, IdentExpr,
+}
+use parser { Parser }
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_substr_after(s: string, offset: u64) string
+
+// Local prefix check — mirrors codegen/decl.vl's __decl_str_starts_with so
+// we don't take a cross-module dep just for parser-side annotation triage.
+fn __sandbox_str_starts_with(s: string, prefix: string) bool {
+    const slen = strlen(s)
+    const plen = strlen(prefix)
+    if slen < plen { return false }
+    var i: u64 = 0
+    for i < plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn __sandbox_str_after_colon(s: string) string {
+    const slen = strlen(s)
+    var i: u64 = 0
+    for i < slen {
+        if byte_at(s, i) == 58 {
+            return __vela_substr_after(s, i + 1)
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+impl Parser {
+
+    // Parse the `("profile_name")` arguments of @sandbox after the
+    // annotation name has been consumed by parse_simple_annotation.
+    //
+    // Returns "sandbox:<profile>" on success. On any error returns "" so
+    // the caller's push-site can skip recording a malformed annotation.
+    // Diagnostics emitted (all at `at_pos`):
+    //   - "expected '(' after @sandbox"
+    //   - "expected sandbox profile-builder name string"
+    //   - "expected ')' after @sandbox profile name"
+    //   - "@sandbox profile name must not be empty"
+    fn parse_sandbox_annotation_args(self: &mut Parser, at_pos: Pos) string {
+        if not self.check(TokenKind.LParen) {
+            self.error(at_pos, "expected '(' after @sandbox")
+            return ""
+        }
+        self.advance()  // (
+        if not self.check(TokenKind.StringLit) {
+            self.error(at_pos, "expected sandbox profile-builder name string")
+            for not self.check(TokenKind.RParen) and not self.at_end() {
+                self.advance()
+            }
+            if self.check(TokenKind.RParen) { self.advance() }
+            return ""
+        }
+        const profile = self.parse_string_content()
+        if not self.check(TokenKind.RParen) {
+            self.error(at_pos, "expected ')' after @sandbox profile name")
+            return ""
+        }
+        self.advance()  // )
+        if strlen(profile) == 0 {
+            self.error(at_pos, "@sandbox profile name must not be empty")
+            return ""
+        }
+        return __vela_string_concat("sandbox:", profile)
+    }
+
+    // sw-3-cgemit (DEC-038): for every pending @sandbox("name") annotation,
+    // prepend `__vela_install_sandbox(<name>())` as the first statement of
+    // the function body. The builder fn is expected to return SandboxProfile;
+    // __vela_install_sandbox lives in runtime/security/install.vl and takes
+    // it by value so it can take its address for the BPF encoder.
+    //
+    // We do not consume the annotations here (consume_annotations does that
+    // at the FnDecl-construction site); we only peek. Multiple @sandbox
+    // annotations stack — each emits its own install call in source order
+    // (the last one wins at runtime since seccomp filters are append-only
+    // but practically only one is meaningful).
+    fn inject_sandbox_installs(self: &Parser, body: Block, fn_pos: Pos) Block {
+        const anns = self.pending_annotations
+        const ann_count = anns.len()
+        if ann_count == 0 { return body }
+        var installs = List<Stmt>.new()
+        var ai: u64 = 0
+        for ai < ann_count {
+            const ann = anns[ai]
+            if __sandbox_str_starts_with(ann, "sandbox:") {
+                const profile_name = __sandbox_str_after_colon(ann)
+                if strlen(profile_name) > 0 {
+                    installs.push(self.make_sandbox_install_stmt(profile_name, fn_pos))
+                }
+            }
+            ai = ai + 1
+        }
+        const inject_count = installs.len()
+        if inject_count == 0 { return body }
+        var new_stmts = List<Stmt>.new()
+        var ii: u64 = 0
+        for ii < inject_count {
+            new_stmts.push(installs[ii])
+            ii = ii + 1
+        }
+        const orig = body.stmts
+        const orig_count = orig.len()
+        var oi: u64 = 0
+        for oi < orig_count {
+            new_stmts.push(orig[oi])
+            oi = oi + 1
+        }
+        return Block{ stmts: new_stmts, lb_pos: body.lb_pos, rb_pos: body.rb_pos }
+    }
+
+    fn make_sandbox_install_stmt(self: &Parser, profile_name: string, pos: Pos) Stmt {
+        const builder_ident = Expr.Ident(IdentExpr{ name: profile_name, pos: pos })
+        var builder_args = List<Expr>.new()
+        var builder_targs = List<TypeExpr>.new()
+        const builder_call = Expr.Call(CallExpr{
+            func: builder_ident,
+            lp_pos: pos,
+            args: builder_args,
+            rp_pos: pos,
+            type_args: builder_targs,
+        })
+        const install_ident = Expr.Ident(IdentExpr{ name: "__vela_install_sandbox", pos: pos })
+        var install_args = List<Expr>.new()
+        install_args.push(builder_call)
+        var install_targs = List<TypeExpr>.new()
+        const install_call = Expr.Call(CallExpr{
+            func: install_ident,
+            lp_pos: pos,
+            args: install_args,
+            rp_pos: pos,
+            type_args: install_targs,
+        })
+        return Stmt.Expr(ExprStmt{ expr: install_call })
+    }
+}

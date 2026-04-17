@@ -9,10 +9,7 @@ use ast {
 }
 use parser { Parser }
 
-fn strlen(s: string) u64
-fn byte_at(s: string, idx: u64) u64
 fn str_eq(a: string, b: string) i64
-fn __vela_string_concat(a: string, b: string) string
 
 impl Parser {
     // Advance past a string literal and return its content.
@@ -72,7 +69,12 @@ impl Parser {
             if str_eq(ann, "feature") == 1 {
                 return Decl.Feature(self.parse_feature_decl(start))
             }
-            self.pending_annotations.push(ann)
+            // parse_simple_annotation returns "" when annotation arg parsing
+            // failed (e.g. malformed @sandbox); skip pushing so downstream
+            // codegen / annotation-applier never sees a half-formed entry.
+            if str_eq(ann, "") == 0 {
+                self.pending_annotations.push(ann)
+            }
             self.skip_newlines()
         }
 
@@ -139,130 +141,9 @@ impl Parser {
         return Decl.Use(self.empty_use_decl(start))
     }
 
-    // Parse a simple @annotation name (without processing its meaning).
-    // Validates against known annotation names. Skips optional parens.
-    // Exception: @feature — returns early so parse_feature_decl can handle args.
-    // Exception: @link_section — captures string arg as "link_section:SECTION".
-    fn parse_simple_annotation(self: &mut Parser) string {
-        const at_pos = self.expect_pos(TokenKind.At)
-        if not self.check(TokenKind.Ident) {
-            self.error(at_pos, "expected annotation name after @")
-            return ""
-        }
-        const name = self.advance_lexeme()
-        // @feature has structured args handled by parse_feature_decl
-        if str_eq(name, "feature") == 1 {
-            return name
-        }
-        // Validate known annotation names
-        if str_eq(name, "must_use") == false {
-            if str_eq(name, "deprecated") == false {
-                if str_eq(name, "inline") == false {
-                    if str_eq(name, "naked") == false {
-                        if str_eq(name, "entry") == false {
-                            if str_eq(name, "link_section") == false {
-                                if str_eq(name, "trust") == false {
-                                    if str_eq(name, "interrupt") == false {
-                                        if str_eq(name, "stackless") == false {
-                                            if str_eq(name, "registers") == false {
-                                                self.error(at_pos, "unknown annotation")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // @link_section("section_name") — capture section string arg
-        if str_eq(name, "link_section") == 1 {
-            if self.check(TokenKind.LParen) {
-                self.advance()  // (
-                if self.check(TokenKind.StringLit) {
-                    const section = self.parse_string_content()
-                    if self.check(TokenKind.RParen) { self.advance() }
-                    return __vela_string_concat("link_section:", section)
-                }
-                // Skip to closing paren if not a string
-                for not self.check(TokenKind.RParen) and not self.at_end() {
-                    self.advance()
-                }
-                if self.check(TokenKind.RParen) { self.advance() }
-            }
-            return name
-        }
-        // Skip optional parenthesized args (future: parse structured args)
-        if self.check(TokenKind.LParen) {
-            self.advance()
-            for not self.check(TokenKind.RParen) and not self.at_end() {
-                self.advance()
-            }
-            if self.check(TokenKind.RParen) { self.advance() }
-        }
-        return name
-    }
-
-    // Parse @feature("name", default = true, requires = ["dep"], desc = "...")
-    fn parse_feature_decl(self: &mut Parser, pos: Pos) FeatureDecl {
-        self.expect(TokenKind.LParen)
-        var feat_name = ""
-        if self.check(TokenKind.StringLit) {
-            feat_name = self.parse_string_content()
-        } else {
-            self.error(self.cur_pos(), "expected feature name string")
-        }
-        var default_val = false
-        var description = ""
-        var requires = List<string>.new()
-        // Parse optional keyword arguments: default, desc, requires
-        for self.check(TokenKind.Comma) and not self.at_end() {
-            self.advance()
-            if self.check(TokenKind.RParen) { break }
-            if not self.check(TokenKind.Ident) {
-                self.error(self.cur_pos(), "expected keyword argument")
-                break
-            }
-            const key = self.advance_lexeme()
-            self.expect(TokenKind.Assign)
-            if str_eq(key, "default") == 1 {
-                if self.check(TokenKind.KwTrue) {
-                    default_val = true
-                    self.advance()
-                } else if self.check(TokenKind.KwFalse) {
-                    default_val = false
-                    self.advance()
-                } else {
-                    self.error(self.cur_pos(), "expected true or false for default")
-                }
-            } else if str_eq(key, "desc") == 1 {
-                if self.check(TokenKind.StringLit) {
-                    description = self.parse_string_content()
-                } else {
-                    self.error(self.cur_pos(), "expected string for desc")
-                }
-            } else if str_eq(key, "requires") == 1 {
-                self.expect(TokenKind.LBracket)
-                for not self.check(TokenKind.RBracket) and not self.at_end() {
-                    if self.check(TokenKind.StringLit) {
-                        requires.push(self.parse_string_content())
-                    } else {
-                        self.error(self.cur_pos(), "expected string in requires list")
-                        break
-                    }
-                    if self.check(TokenKind.Comma) {
-                        self.advance()
-                    }
-                }
-                self.expect(TokenKind.RBracket)
-            } else {
-                self.error(self.cur_pos(), "unknown @feature argument: {key}")
-            }
-        }
-        self.expect(TokenKind.RParen)
-        return FeatureDecl{ pos: pos, name: feat_name, default_val: default_val, description: description, requires: requires }
-    }
+    // Annotation parsing helpers (parse_simple_annotation, parse_feature_decl)
+    // and @sandbox-specific helpers live in decl_annotations.vl /
+    // decl_sandbox.vl per DEC-126 LOC limits.
 
     fn parse_fn_decl(self: &mut Parser, is_pub: bool, effect: Option<string>) FnDecl {
         const fn_pos = self.expect_pos(TokenKind.KwFn)
@@ -329,6 +210,12 @@ impl Parser {
         if self.check(TokenKind.LBrace) {
             body_block = self.parse_block()
             has_body = true
+            // sw-3-cgemit (DEC-038): scan pending @sandbox annotations and
+            // prepend a synthetic `__vela_install_sandbox(<builder>())` call
+            // to the body so codegen lowers it as a normal call (no special
+            // codegen path needed). Annotations remain in d.annotations for
+            // diagnostics; apply_fn_annotations ignores "sandbox:" prefixes.
+            body_block = self.inject_sandbox_installs(body_block, fn_pos)
             body = Option<Block>.Some(body_block)
         }
 
@@ -354,6 +241,10 @@ impl Parser {
         self.pending_annotations = List<string>.new()
         return anns
     }
+
+    // sw-3-cgemit (DEC-038): inject_sandbox_installs / make_sandbox_install_stmt
+    // and the parse_sandbox_annotation_args helper live in decl_sandbox.vl
+    // (companion-split per DEC-126 LOC limits).
 
     // Warn if annotations are present on an unsupported declaration kind, then clear.
     fn warn_unsupported_annotations(self: &mut Parser, kind: string) void {
