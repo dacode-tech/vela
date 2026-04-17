@@ -86,10 +86,13 @@ pub enum TokenKind {
 
     // Keywords — extended
     KwErrdefer
+    KwForeign
+    KwLink
+    KwSelf
     KwTest
     KwTrait
-    KwSelf
     KwType
+    KwUnsafe
     KwWhere
 
     // Keywords — effect annotations (DEC-011)
@@ -203,6 +206,7 @@ pub fn keyword_lookup(name: string) TokenKind {
         const c3 = byte_at(name, 3)
         if c0 == 'e' and c1 == 'l' and c2 == 's' and c3 == 'e' { return TokenKind.KwElse }
         if c0 == 'e' and c1 == 'n' and c2 == 'u' and c3 == 'm' { return TokenKind.KwEnum }
+        if c0 == 'l' and c1 == 'i' and c2 == 'n' and c3 == 'k' { return TokenKind.KwLink }
         if c0 == 't' and c1 == 'r' and c2 == 'u' and c3 == 'e' { return TokenKind.KwTrue }
         if c0 == 's' and c1 == 'e' and c2 == 'l' and c3 == 'f' { return TokenKind.KwSelf }
         if c0 == 't' and c1 == 'e' and c2 == 's' and c3 == 't' { return TokenKind.KwTest }
@@ -235,6 +239,17 @@ pub fn keyword_lookup(name: string) TokenKind {
         if c0 == 'r' and c1 == 'e' and c2 == 't' and c3 == 'u' and c4 == 'r' and c5 == 'n' { return TokenKind.KwReturn }
         if c0 == 's' and c1 == 't' and c2 == 'r' and c3 == 'u' and c4 == 'c' and c5 == 't' { return TokenKind.KwStruct }
         if c0 == 'p' and c1 == 'e' and c2 == 'r' and c3 == 'i' and c4 == 'p' and c5 == 'h' { return TokenKind.KwPeriph }
+        if c0 == 'u' and c1 == 'n' and c2 == 's' and c3 == 'a' and c4 == 'f' and c5 == 'e' { return TokenKind.KwUnsafe }
+    }
+    if len == 7 {
+        const c0 = byte_at(name, 0)
+        const c1 = byte_at(name, 1)
+        const c2 = byte_at(name, 2)
+        const c3 = byte_at(name, 3)
+        const c4 = byte_at(name, 4)
+        const c5 = byte_at(name, 5)
+        const c6 = byte_at(name, 6)
+        if c0 == 'f' and c1 == 'o' and c2 == 'r' and c3 == 'e' and c4 == 'i' and c5 == 'g' and c6 == 'n' { return TokenKind.KwForeign }
     }
     if len == 8 {
         const c0 = byte_at(name, 0)
@@ -309,10 +324,13 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.KwMut => { return "mut" }
         TokenKind.KwImpl => { return "impl" }
         TokenKind.KwErrdefer => { return "errdefer" }
+        TokenKind.KwForeign => { return "foreign" }
+        TokenKind.KwLink => { return "link" }
+        TokenKind.KwSelf => { return "self" }
         TokenKind.KwTest => { return "test" }
         TokenKind.KwTrait => { return "trait" }
-        TokenKind.KwSelf => { return "self" }
         TokenKind.KwType => { return "type" }
+        TokenKind.KwUnsafe => { return "unsafe" }
         TokenKind.KwWhere => { return "where" }
         TokenKind.KwIo => { return "io" }
         TokenKind.KwAsync => { return "async" }
@@ -424,10 +442,13 @@ pub fn is_keyword(kind: TokenKind) bool {
         TokenKind.KwMut => { return true }
         TokenKind.KwImpl => { return true }
         TokenKind.KwErrdefer => { return true }
+        TokenKind.KwForeign => { return true }
+        TokenKind.KwLink => { return true }
+        TokenKind.KwSelf => { return true }
         TokenKind.KwTest => { return true }
         TokenKind.KwTrait => { return true }
-        TokenKind.KwSelf => { return true }
         TokenKind.KwType => { return true }
+        TokenKind.KwUnsafe => { return true }
         TokenKind.KwWhere => { return true }
         _ => { return false }
     }

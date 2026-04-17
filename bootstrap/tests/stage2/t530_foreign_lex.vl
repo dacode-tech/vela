@@ -1,0 +1,35 @@
+// Test: Token keyword lookup helpers recognize DEC-037 FFI lexemes.
+//
+// EXPECT: === t530_foreign_lex ===
+// EXPECT: foreign: foreign 39 yes
+// EXPECT: unsafe: unsafe 45 yes
+// EXPECT: link: link 40 yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn keyword_lookup(name: string) i64
+fn token_name(kind: i64) string
+fn is_keyword(kind: i64) bool
+
+fn yn(value: bool) string {
+    if value {
+        return "yes"
+    }
+    return "no"
+}
+
+fn main() void {
+    println("=== t530_foreign_lex ===")
+
+    const foreign_kind = keyword_lookup("foreign")
+    println("foreign: {token_name(foreign_kind)} {foreign_kind} {yn(is_keyword(foreign_kind))}")
+
+    const unsafe_kind = keyword_lookup("unsafe")
+    println("unsafe: {token_name(unsafe_kind)} {unsafe_kind} {yn(is_keyword(unsafe_kind))}")
+
+    const link_kind = keyword_lookup("link")
+    println("link: {token_name(link_kind)} {link_kind} {yn(is_keyword(link_kind))}")
+
+    println("PASS")
+}
