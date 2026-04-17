@@ -327,8 +327,8 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !12
   %a.ptr = inttoptr i64 %state to ptr, !dbg !12
   %call = call i1 @tls_state_is_accessible(ptr %a.ptr), !dbg !12
-  %p.i64 = zext i1 %call to i64, !dbg !12
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !12
+  %p.nat = zext i1 %call to i64, !dbg !12
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !12
   %not = zext i1 %not.cmp to i64, !dbg !12
   %cond = trunc i64 %not to i1, !dbg !12
   br i1 %cond, label %then, label %else, !dbg !12
@@ -401,8 +401,8 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !22
   %a.ptr = inttoptr i64 %state to ptr, !dbg !22
   %call = call i1 @tls_state_is_accessible(ptr %a.ptr), !dbg !22
-  %p.i64 = zext i1 %call to i64, !dbg !22
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !22
+  %p.nat = zext i1 %call to i64, !dbg !22
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !22
   ret i1 %r.i1, !dbg !22
 }
 
@@ -434,9 +434,9 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !30
   %a.ptr = inttoptr i64 %state to ptr, !dbg !30
   %call = call ptr @tls_state_name(ptr %a.ptr), !dbg !30
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !30
+  %r.nat = ptrtoint ptr %call to i64, !dbg !30
   %sname = alloca i64, align 8, !dbg !30
-  store i64 %r.i64, ptr %sname, align 8, !dbg !30
+  store i64 %r.nat, ptr %sname, align 8, !dbg !30
     #dbg_declare(ptr %sname, !28, !DIExpression(), !31)
   %slot2 = load ptr, ptr %slot, align 8, !dbg !32
   %field3 = call i64 @TlsSlot.__field_get_id(ptr %slot2), !dbg !32
@@ -452,7 +452,7 @@ entry:
   %concat.i649 = ptrtoint ptr %concat8 to i64, !dbg !32
   %concat10 = call ptr @__vela_string_concat(i64 %concat.i649, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !32
   %concat.i6411 = ptrtoint ptr %concat10 to i64, !dbg !32
-  %concat12 = call ptr @__vela_string_concat(i64 %concat.i6411, i64 %r.i64), !dbg !32
+  %concat12 = call ptr @__vela_string_concat(i64 %concat.i6411, i64 %r.nat), !dbg !32
   %concat.i6413 = ptrtoint ptr %concat12 to i64, !dbg !32
   %concat14 = call ptr @__vela_string_concat(i64 %concat.i6413, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !32
   %concat.i6415 = ptrtoint ptr %concat14 to i64, !dbg !32
@@ -645,16 +645,16 @@ merge15:                                          ; preds = %else14
   %v.i6425 = ptrtoint ptr %name24 to i64, !dbg !67
   %a.ptr = inttoptr i64 %v.i6425 to ptr, !dbg !67
   %call26 = call ptr @new_tls_slot(i64 %next_slot_id, i64 %thread_id, ptr %a.ptr), !dbg !67
-  %r.i64 = ptrtoint ptr %call26 to i64, !dbg !67
+  %r.nat = ptrtoint ptr %call26 to i64, !dbg !67
   %slot = alloca i64, align 8, !dbg !67
-  store i64 %r.i64, ptr %slot, align 8, !dbg !67
+  store i64 %r.nat, ptr %slot, align 8, !dbg !67
     #dbg_declare(ptr %slot, !53, !DIExpression(), !68)
   %reg27 = load ptr, ptr %reg, align 8, !dbg !67
   %v.i6428 = ptrtoint ptr %reg27 to i64, !dbg !67
   %s.ptr29 = inttoptr i64 %v.i6428 to ptr, !dbg !67
   %field30 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr29, i32 0, i32 0, !dbg !67
   %slots31 = load i64, ptr %field30, align 8, !dbg !67
-  %call32 = call i64 @List.push(i64 %slots31, i64 %r.i64), !dbg !67
+  %call32 = call i64 @List.push(i64 %slots31, i64 %r.nat), !dbg !67
   %reg33 = load ptr, ptr %reg, align 8, !dbg !69
   %v.i6434 = ptrtoint ptr %reg33 to i64, !dbg !69
   %s.ptr35 = inttoptr i64 %v.i6434 to ptr, !dbg !69

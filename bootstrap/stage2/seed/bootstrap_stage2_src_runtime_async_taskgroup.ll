@@ -394,9 +394,9 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !33
   %a.ptr = inttoptr i64 %state to ptr, !dbg !33
   %call = call ptr @child_state_name(ptr %a.ptr), !dbg !33
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !33
+  %r.nat = ptrtoint ptr %call to i64, !dbg !33
   %sname = alloca i64, align 8, !dbg !33
-  store i64 %r.i64, ptr %sname, align 8, !dbg !33
+  store i64 %r.nat, ptr %sname, align 8, !dbg !33
     #dbg_declare(ptr %sname, !31, !DIExpression(), !34)
   %child2 = load ptr, ptr %child, align 8, !dbg !35
   %field3 = call i64 @ChildTask.__field_get_task_id(ptr %child2), !dbg !35
@@ -414,7 +414,7 @@ entry:
   %concat.i6411 = ptrtoint ptr %concat10 to i64, !dbg !35
   %concat12 = call ptr @__vela_string_concat(i64 %concat.i6411, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64)), !dbg !35
   %concat.i6413 = ptrtoint ptr %concat12 to i64, !dbg !35
-  %concat14 = call ptr @__vela_string_concat(i64 %concat.i6413, i64 %r.i64), !dbg !35
+  %concat14 = call ptr @__vela_string_concat(i64 %concat.i6413, i64 %r.nat), !dbg !35
   %concat.i6415 = ptrtoint ptr %concat14 to i64, !dbg !35
   %concat16 = call ptr @__vela_string_concat(i64 %concat.i6415, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64)), !dbg !35
   %concat.i6417 = ptrtoint ptr %concat16 to i64, !dbg !35
@@ -751,8 +751,8 @@ while.body:                                       ; preds = %while.cond
   %fget = call i64 @TaskGroup.__field_get_state(ptr %f.ptr), !dbg !70
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !70
   %call9 = call i1 @child_state_is_terminal(ptr %a.ptr), !dbg !70
-  %p.i64 = zext i1 %call9 to i64, !dbg !70
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !70
+  %p.nat = zext i1 %call9 to i64, !dbg !70
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !70
   %not = zext i1 %not.cmp to i64, !dbg !70
   %cond10 = trunc i64 %not to i1, !dbg !70
   br i1 %cond10, label %then, label %else, !dbg !70
@@ -793,8 +793,8 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !72
   %a.ptr = inttoptr i64 %state to ptr, !dbg !72
   %call = call i1 @group_state_is_terminal(ptr %a.ptr), !dbg !72
-  %p.i64 = zext i1 %call to i64, !dbg !72
-  %cond = trunc i64 %p.i64 to i1, !dbg !72
+  %p.nat = zext i1 %call to i64, !dbg !72
+  %cond = trunc i64 %p.nat to i1, !dbg !72
   br i1 %cond, label %then, label %else, !dbg !72
 
 then:                                             ; preds = %entry
@@ -826,16 +826,16 @@ match.end:                                        ; preds = %match.arm10
     #dbg_declare(ptr %index, !77, !DIExpression(), !82)
   %task_id15 = load i64, ptr %task_id, align 8, !dbg !83
   %call16 = call ptr @new_child_task(i64 %task_id15, i64 %call14), !dbg !83
-  %r.i64 = ptrtoint ptr %call16 to i64, !dbg !83
+  %r.nat = ptrtoint ptr %call16 to i64, !dbg !83
   %child = alloca i64, align 8, !dbg !83
-  store i64 %r.i64, ptr %child, align 8, !dbg !83
+  store i64 %r.nat, ptr %child, align 8, !dbg !83
     #dbg_declare(ptr %child, !78, !DIExpression(), !84)
   %group17 = load ptr, ptr %group, align 8, !dbg !83
   %v.i6418 = ptrtoint ptr %group17 to i64, !dbg !83
   %s.ptr19 = inttoptr i64 %v.i6418 to ptr, !dbg !83
   %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 3, !dbg !83
   %children = load i64, ptr %field20, align 8, !dbg !83
-  %call21 = call i64 @List.push(i64 %children, i64 %r.i64), !dbg !83
+  %call21 = call i64 @List.push(i64 %children, i64 %r.nat), !dbg !83
   %group22 = load ptr, ptr %group, align 8, !dbg !83
   %v.i6423 = ptrtoint ptr %group22 to i64, !dbg !83
   %s.ptr24 = inttoptr i64 %v.i6423 to ptr, !dbg !83
@@ -975,8 +975,8 @@ then12:                                           ; preds = %while.body
   %fget = call i64 @TaskGroup.__field_get_state(ptr %f.ptr), !dbg !112
   %a.ptr22 = inttoptr i64 %fget to ptr, !dbg !112
   %call23 = call i1 @child_state_is_terminal(ptr %a.ptr22), !dbg !112
-  %p.i64 = zext i1 %call23 to i64, !dbg !112
-  %cond24 = trunc i64 %p.i64 to i1, !dbg !112
+  %p.nat = zext i1 %call23 to i64, !dbg !112
+  %cond24 = trunc i64 %p.nat to i1, !dbg !112
   br i1 %cond24, label %then25, label %else26, !dbg !112
 
 else13:                                           ; preds = %while.body
@@ -1129,8 +1129,8 @@ then12:                                           ; preds = %while.body
   %fget = call i64 @TaskGroup.__field_get_state(ptr %f.ptr), !dbg !146
   %a.ptr22 = inttoptr i64 %fget to ptr, !dbg !146
   %call23 = call i1 @child_state_is_terminal(ptr %a.ptr22), !dbg !146
-  %p.i64 = zext i1 %call23 to i64, !dbg !146
-  %cond24 = trunc i64 %p.i64 to i1, !dbg !146
+  %p.nat = zext i1 %call23 to i64, !dbg !146
+  %cond24 = trunc i64 %p.nat to i1, !dbg !146
   br i1 %cond24, label %then25, label %else26, !dbg !146
 
 else13:                                           ; preds = %while.body
@@ -1310,8 +1310,8 @@ then12:                                           ; preds = %while.body
   %fget = call i64 @TaskGroup.__field_get_state(ptr %f.ptr), !dbg !182
   %a.ptr22 = inttoptr i64 %fget to ptr, !dbg !182
   %call23 = call i1 @child_state_is_terminal(ptr %a.ptr22), !dbg !182
-  %p.i64 = zext i1 %call23 to i64, !dbg !182
-  %cond24 = trunc i64 %p.i64 to i1, !dbg !182
+  %p.nat = zext i1 %call23 to i64, !dbg !182
+  %cond24 = trunc i64 %p.nat to i1, !dbg !182
   br i1 %cond24, label %then25, label %else26, !dbg !182
 
 else13:                                           ; preds = %while.body
@@ -1384,8 +1384,8 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !190
   %a.ptr = inttoptr i64 %state to ptr, !dbg !190
   %call = call i1 @group_state_is_terminal(ptr %a.ptr), !dbg !190
-  %p.i64 = zext i1 %call to i64, !dbg !190
-  %cond = trunc i64 %p.i64 to i1, !dbg !190
+  %p.nat = zext i1 %call to i64, !dbg !190
+  %cond = trunc i64 %p.nat to i1, !dbg !190
   br i1 %cond, label %then, label %else, !dbg !190
 
 then:                                             ; preds = %entry
@@ -1497,8 +1497,8 @@ while.body:                                       ; preds = %while.cond
   %fget = call i64 @TaskGroup.__field_get_state(ptr %f.ptr), !dbg !208
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !208
   %call9 = call i1 @child_state_is_terminal(ptr %a.ptr), !dbg !208
-  %p.i64 = zext i1 %call9 to i64, !dbg !208
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !208
+  %p.nat = zext i1 %call9 to i64, !dbg !208
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !208
   %not = zext i1 %not.cmp to i64, !dbg !208
   %cond10 = trunc i64 %not to i1, !dbg !208
   br i1 %cond10, label %then, label %else, !dbg !208
@@ -1530,8 +1530,8 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !210
   %a.ptr = inttoptr i64 %state to ptr, !dbg !210
   %call = call i1 @group_state_is_terminal(ptr %a.ptr), !dbg !210
-  %p.i64 = zext i1 %call to i64, !dbg !210
-  %cond = trunc i64 %p.i64 to i1, !dbg !210
+  %p.nat = zext i1 %call to i64, !dbg !210
+  %cond = trunc i64 %p.nat to i1, !dbg !210
   br i1 %cond, label %then, label %else, !dbg !210
 
 then:                                             ; preds = %entry
@@ -1545,8 +1545,8 @@ merge:                                            ; preds = %else
   %v.i643 = ptrtoint ptr %group2 to i64, !dbg !214
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !214
   %call5 = call i1 @task_group_is_all_done(ptr %a.ptr4), !dbg !214
-  %p.i646 = zext i1 %call5 to i64, !dbg !214
-  %not.cmp = icmp eq i64 %p.i646, 0, !dbg !214
+  %p.nat6 = zext i1 %call5 to i64, !dbg !214
+  %not.cmp = icmp eq i64 %p.nat6, 0, !dbg !214
   %not = zext i1 %not.cmp to i64, !dbg !214
   %cond7 = trunc i64 %not to i1, !dbg !214
   br i1 %cond7, label %then8, label %else9, !dbg !214
@@ -1754,9 +1754,9 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !238
   %a.ptr = inttoptr i64 %state to ptr, !dbg !238
   %call = call ptr @group_state_name(ptr %a.ptr), !dbg !238
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !238
+  %r.nat = ptrtoint ptr %call to i64, !dbg !238
   %sname = alloca i64, align 8, !dbg !238
-  store i64 %r.i64, ptr %sname, align 8, !dbg !238
+  store i64 %r.nat, ptr %sname, align 8, !dbg !238
     #dbg_declare(ptr %sname, !235, !DIExpression(), !239)
   %group2 = load ptr, ptr %group, align 8, !dbg !240
   %v.i643 = ptrtoint ptr %group2 to i64, !dbg !240
@@ -1765,9 +1765,9 @@ entry:
   %mode = load i64, ptr %field5, align 8, !dbg !240
   %a.ptr6 = inttoptr i64 %mode to ptr, !dbg !240
   %call7 = call ptr @group_mode_name(ptr %a.ptr6), !dbg !240
-  %r.i648 = ptrtoint ptr %call7 to i64, !dbg !240
+  %r.nat8 = ptrtoint ptr %call7 to i64, !dbg !240
   %mname = alloca i64, align 8, !dbg !240
-  store i64 %r.i648, ptr %mname, align 8, !dbg !240
+  store i64 %r.nat8, ptr %mname, align 8, !dbg !240
     #dbg_declare(ptr %mname, !236, !DIExpression(), !241)
   %group9 = load ptr, ptr %group, align 8, !dbg !242
   %v.i6410 = ptrtoint ptr %group9 to i64, !dbg !242
@@ -1784,11 +1784,11 @@ entry:
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !244
   %concat15 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !244
   %concat.i6416 = ptrtoint ptr %concat15 to i64, !dbg !244
-  %concat17 = call ptr @__vela_string_concat(i64 %concat.i6416, i64 %r.i64), !dbg !244
+  %concat17 = call ptr @__vela_string_concat(i64 %concat.i6416, i64 %r.nat), !dbg !244
   %concat.i6418 = ptrtoint ptr %concat17 to i64, !dbg !244
   %concat19 = call ptr @__vela_string_concat(i64 %concat.i6418, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !244
   %concat.i6420 = ptrtoint ptr %concat19 to i64, !dbg !244
-  %concat21 = call ptr @__vela_string_concat(i64 %concat.i6420, i64 %r.i648), !dbg !244
+  %concat21 = call ptr @__vela_string_concat(i64 %concat.i6420, i64 %r.nat8), !dbg !244
   %concat.i6422 = ptrtoint ptr %concat21 to i64, !dbg !244
   %concat23 = call ptr @__vela_string_concat(i64 %concat.i6422, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !244
   %concat.i6424 = ptrtoint ptr %concat23 to i64, !dbg !244

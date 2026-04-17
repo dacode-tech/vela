@@ -1131,8 +1131,8 @@ then:                                             ; preds = %entry
   %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 3, !dbg !103
   %task_data = load i64, ptr %field5, align 8, !dbg !103
   %call = call ptr @poll_result_ready(i64 %task_data), !dbg !103
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !103
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !103
+  %r.nat = ptrtoint ptr %call to i64, !dbg !103
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !103
   ret ptr %ret.ptr, !dbg !103
 
 else:                                             ; preds = %entry
@@ -1151,8 +1151,8 @@ merge:                                            ; preds = %else
 
 then14:                                           ; preds = %merge
   %call17 = call ptr @poll_result_pending(), !dbg !104
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !104
-  %ret.ptr19 = inttoptr i64 %r.i6418 to ptr, !dbg !104
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !104
+  %ret.ptr19 = inttoptr i64 %r.nat18 to ptr, !dbg !104
   ret ptr %ret.ptr19, !dbg !104
 
 else15:                                           ; preds = %merge
@@ -1185,14 +1185,14 @@ else29:                                           ; preds = %merge16
 
 merge30:                                          ; preds = %else29
   %call57 = call ptr @poll_result_pending(), !dbg !106
-  %r.i6458 = ptrtoint ptr %call57 to i64, !dbg !106
-  %ret.ptr59 = inttoptr i64 %r.i6458 to ptr, !dbg !106
+  %r.nat58 = ptrtoint ptr %call57 to i64, !dbg !106
+  %ret.ptr59 = inttoptr i64 %r.nat58 to ptr, !dbg !106
   ret ptr %ret.ptr59, !dbg !106
 
 then39:                                           ; preds = %then28
   %call42 = call ptr @poll_result_ready(i64 0), !dbg !107
-  %r.i6443 = ptrtoint ptr %call42 to i64, !dbg !107
-  %ret.ptr44 = inttoptr i64 %r.i6443 to ptr, !dbg !107
+  %r.nat43 = ptrtoint ptr %call42 to i64, !dbg !107
+  %ret.ptr44 = inttoptr i64 %r.nat43 to ptr, !dbg !107
   ret ptr %ret.ptr44, !dbg !107
 
 else40:                                           ; preds = %then28
@@ -1211,8 +1211,8 @@ merge41:                                          ; preds = %else40
   %field53 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr52, i32 0, i32 3, !dbg !108
   store i64 %sub, ptr %field53, align 8, !dbg !108
   %call54 = call ptr @poll_result_pending(), !dbg !105
-  %r.i6455 = ptrtoint ptr %call54 to i64, !dbg !105
-  %ret.ptr56 = inttoptr i64 %r.i6455 to ptr, !dbg !105
+  %r.nat55 = ptrtoint ptr %call54 to i64, !dbg !105
+  %ret.ptr56 = inttoptr i64 %r.nat55 to ptr, !dbg !105
   ret ptr %ret.ptr56, !dbg !105
 }
 
@@ -1227,9 +1227,9 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !114
   %a.ptr = inttoptr i64 %state to ptr, !dbg !114
   %call = call ptr @task_state_name(ptr %a.ptr), !dbg !114
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !114
+  %r.nat = ptrtoint ptr %call to i64, !dbg !114
   %sname = alloca i64, align 8, !dbg !114
-  store i64 %r.i64, ptr %sname, align 8, !dbg !114
+  store i64 %r.nat, ptr %sname, align 8, !dbg !114
     #dbg_declare(ptr %sname, !111, !DIExpression(), !115)
   %task2 = load ptr, ptr %task, align 8, !dbg !116
   %v.i643 = ptrtoint ptr %task2 to i64, !dbg !116
@@ -1253,7 +1253,7 @@ entry:
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !120
   %concat12 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !120
   %concat.i6413 = ptrtoint ptr %concat12 to i64, !dbg !120
-  %concat14 = call ptr @__vela_string_concat(i64 %concat.i6413, i64 %r.i64), !dbg !120
+  %concat14 = call ptr @__vela_string_concat(i64 %concat.i6413, i64 %r.nat), !dbg !120
   %concat.i6415 = ptrtoint ptr %concat14 to i64, !dbg !120
   %concat16 = call ptr @__vela_string_concat(i64 %concat.i6415, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64)), !dbg !120
   %concat.i6417 = ptrtoint ptr %concat16 to i64, !dbg !120
@@ -1277,9 +1277,9 @@ entry:
   %v.i64 = ptrtoint ptr %result1 to i64, !dbg !124
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !124
   %call = call ptr @poll_result_name(ptr %a.ptr), !dbg !124
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !124
+  %r.nat = ptrtoint ptr %call to i64, !dbg !124
   %rname = alloca i64, align 8, !dbg !124
-  store i64 %r.i64, ptr %rname, align 8, !dbg !124
+  store i64 %r.nat, ptr %rname, align 8, !dbg !124
     #dbg_declare(ptr %rname, !123, !DIExpression(), !125)
   %task_id2 = load i64, ptr %task_id, align 8, !dbg !126
   %istr = call ptr @__vela_i64_to_string(i64 %task_id2), !dbg !126
@@ -1288,7 +1288,7 @@ entry:
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !126
   %concat3 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !126
   %concat.i644 = ptrtoint ptr %concat3 to i64, !dbg !126
-  %concat5 = call ptr @__vela_string_concat(i64 %concat.i644, i64 %r.i64), !dbg !126
+  %concat5 = call ptr @__vela_string_concat(i64 %concat.i644, i64 %r.nat), !dbg !126
   %concat.i646 = ptrtoint ptr %concat5 to i64, !dbg !126
   %concat7 = call ptr @__vela_string_concat(i64 %concat.i646, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !126
   %concat.i648 = ptrtoint ptr %concat7 to i64, !dbg !126

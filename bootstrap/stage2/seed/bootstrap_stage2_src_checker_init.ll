@@ -534,8 +534,8 @@ while.body12:                                     ; preds = %while.cond11
   %a.ptr = inttoptr i64 %all_names18 to ptr, !dbg !108
   %a.ptr22 = inttoptr i64 %idx21 to ptr, !dbg !108
   %call23 = call i1 @contains_name(ptr %a.ptr, ptr %a.ptr22), !dbg !108
-  %p.i64 = zext i1 %call23 to i64, !dbg !108
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !108
+  %p.nat = zext i1 %call23 to i64, !dbg !108
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !108
   %not = zext i1 %not.cmp to i64, !dbg !108
   %cond24 = trunc i64 %not to i1, !dbg !108
   br i1 %cond24, label %then, label %else, !dbg !108
@@ -887,25 +887,25 @@ entry:
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !164
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !164
   %call = call ptr @InitTracker.snapshot_names(ptr %a.ptr), !dbg !164
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !164
+  %r.nat = ptrtoint ptr %call to i64, !dbg !164
   %cur_names = alloca i64, align 8, !dbg !164
-  store i64 %r.i64, ptr %cur_names, align 8, !dbg !164
+  store i64 %r.nat, ptr %cur_names, align 8, !dbg !164
     #dbg_declare(ptr %cur_names, !130, !DIExpression(), !165)
   %self2 = load ptr, ptr %self, align 8, !dbg !127
   %v.i643 = ptrtoint ptr %self2 to i64, !dbg !127
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !127
   %call5 = call ptr @InitTracker.snapshot_states(ptr %a.ptr4), !dbg !127
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !127
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !127
   %cur_states = alloca i64, align 8, !dbg !127
-  store i64 %r.i646, ptr %cur_states, align 8, !dbg !127
+  store i64 %r.nat6, ptr %cur_states, align 8, !dbg !127
     #dbg_declare(ptr %cur_states, !131, !DIExpression(), !166)
   %self7 = load ptr, ptr %self, align 8, !dbg !127
   %v.i648 = ptrtoint ptr %self7 to i64, !dbg !127
   %branch_names9 = load i64, ptr %branch_names, align 8, !dbg !127
   %branch_states10 = load i64, ptr %branch_states, align 8, !dbg !127
   %a.ptr11 = inttoptr i64 %v.i648 to ptr, !dbg !127
-  %a.ptr12 = inttoptr i64 %r.i64 to ptr, !dbg !127
-  %a.ptr13 = inttoptr i64 %r.i646 to ptr, !dbg !127
+  %a.ptr12 = inttoptr i64 %r.nat to ptr, !dbg !127
+  %a.ptr13 = inttoptr i64 %r.nat6 to ptr, !dbg !127
   %a.ptr14 = inttoptr i64 %branch_names9 to ptr, !dbg !127
   %a.ptr15 = inttoptr i64 %branch_states10 to ptr, !dbg !127
   call void @InitTracker.merge(ptr %a.ptr11, ptr %a.ptr12, ptr %a.ptr13, ptr %a.ptr14, ptr %a.ptr15), !dbg !127
@@ -977,8 +977,8 @@ entry:
   store ptr %1, ptr %block, align 8, !dbg !168
   %tracker = alloca ptr, align 8, !dbg !173
   %call = call ptr @InitTracker.new(), !dbg !173
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !173
-  store i64 %r.i64, ptr %tracker, align 8, !dbg !173
+  %r.nat = ptrtoint ptr %call to i64, !dbg !173
+  store i64 %r.nat, ptr %tracker, align 8, !dbg !173
     #dbg_declare(ptr %tracker, !172, !DIExpression(), !174)
   %self1 = load i64, ptr %self, align 8, !dbg !173
   %tracker2 = load ptr, ptr %tracker, align 8, !dbg !173
@@ -1108,8 +1108,8 @@ match.arm5:                                       ; preds = %match.arm
   %payload8 = ashr i64 %fget, 8, !dbg !176
   %a.ptr = inttoptr i64 %payload8 to ptr, !dbg !176
   %call = call i1 @is_undefined_expr(ptr %a.ptr), !dbg !176
-  %p.i64 = zext i1 %call to i64, !dbg !176
-  %cond = trunc i64 %p.i64 to i1, !dbg !176
+  %p.nat = zext i1 %call to i64, !dbg !176
+  %cond = trunc i64 %p.nat to i1, !dbg !176
   br i1 %cond, label %then, label %else, !dbg !176
 
 match.next7:                                      ; preds = %match.arm
@@ -1440,17 +1440,17 @@ match.end226:                                     ; preds = %match.arm238, %matc
   %v.i64243 = ptrtoint ptr %tracker242 to i64, !dbg !182
   %a.ptr244 = inttoptr i64 %v.i64243 to ptr, !dbg !182
   %call245 = call ptr @InitTracker.snapshot_names(ptr %a.ptr244), !dbg !182
-  %r.i64 = ptrtoint ptr %call245 to i64, !dbg !182
+  %r.nat = ptrtoint ptr %call245 to i64, !dbg !182
   %saved_names = alloca i64, align 8, !dbg !182
-  store i64 %r.i64, ptr %saved_names, align 8, !dbg !182
+  store i64 %r.nat, ptr %saved_names, align 8, !dbg !182
     #dbg_declare(ptr %saved_names, !179, !DIExpression(), !183)
   %tracker246 = load ptr, ptr %tracker, align 8, !dbg !181
   %v.i64247 = ptrtoint ptr %tracker246 to i64, !dbg !181
   %a.ptr248 = inttoptr i64 %v.i64247 to ptr, !dbg !181
   %call249 = call ptr @InitTracker.snapshot_states(ptr %a.ptr248), !dbg !181
-  %r.i64250 = ptrtoint ptr %call249 to i64, !dbg !181
+  %r.nat250 = ptrtoint ptr %call249 to i64, !dbg !181
   %saved_states = alloca i64, align 8, !dbg !181
-  store i64 %r.i64250, ptr %saved_states, align 8, !dbg !181
+  store i64 %r.nat250, ptr %saved_states, align 8, !dbg !181
     #dbg_declare(ptr %saved_states, !180, !DIExpression(), !184)
   %self251 = load i64, ptr %self, align 8, !dbg !181
   %tracker252 = load ptr, ptr %tracker, align 8, !dbg !181
@@ -1464,8 +1464,8 @@ match.end226:                                     ; preds = %match.arm238, %matc
   %tracker259 = load ptr, ptr %tracker, align 8, !dbg !181
   %v.i64260 = ptrtoint ptr %tracker259 to i64, !dbg !181
   %a.ptr261 = inttoptr i64 %v.i64260 to ptr, !dbg !181
-  %a.ptr262 = inttoptr i64 %r.i64 to ptr, !dbg !181
-  %a.ptr263 = inttoptr i64 %r.i64250 to ptr, !dbg !181
+  %a.ptr262 = inttoptr i64 %r.nat to ptr, !dbg !181
+  %a.ptr263 = inttoptr i64 %r.nat250 to ptr, !dbg !181
   call void @InitTracker.restore(ptr %a.ptr261, ptr %a.ptr262, ptr %a.ptr263), !dbg !181
   store i64 0, ptr %match.res, align 8, !dbg !181
   br label %match.end, !dbg !181
@@ -1602,8 +1602,8 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
   %match.cmp = icmp eq i64 %tag, %ctag, !dbg !181
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !181
 
-match.end:                                        ; preds = %match.arm745, %match.next733, %match.arm727, %iter.end713, %match.end679, %match.arm616, %match.arm598, %match.arm572, %match.arm556, %merge514, %match.end309, %match.end244, %match.arm178, %match.arm160, %iter.end, %match.arm115, %match.arm89, %match.arm79, %match.arm69, %match.arm59, %match.arm49, %merge38
-  %match.val762 = load i64, ptr %match.res, align 8, !dbg !206
+match.end:                                        ; preds = %match.arm763, %match.next751, %match.arm745, %match.arm727, %iter.end713, %match.end679, %match.arm616, %match.arm598, %match.arm572, %match.arm556, %merge514, %match.end309, %match.end244, %match.arm178, %match.arm160, %iter.end, %match.arm115, %match.arm89, %match.arm79, %match.arm69, %match.arm59, %match.arm49, %merge38
+  %match.val796 = load i64, ptr %match.res, align 8, !dbg !206
   ret void, !dbg !206
 
 match.arm:                                        ; preds = %tag.done
@@ -2040,17 +2040,17 @@ match.arm260:                                     ; preds = %match.next210
   %v.i64279 = ptrtoint ptr %tracker278 to i64, !dbg !211
   %a.ptr280 = inttoptr i64 %v.i64279 to ptr, !dbg !211
   %call281 = call ptr @InitTracker.snapshot_names(ptr %a.ptr280), !dbg !211
-  %r.i64 = ptrtoint ptr %call281 to i64, !dbg !211
+  %r.nat = ptrtoint ptr %call281 to i64, !dbg !211
   %pre_names = alloca i64, align 8, !dbg !211
-  store i64 %r.i64, ptr %pre_names, align 8, !dbg !211
+  store i64 %r.nat, ptr %pre_names, align 8, !dbg !211
     #dbg_declare(ptr %pre_names, !188, !DIExpression(), !212)
   %tracker282 = load ptr, ptr %tracker, align 8, !dbg !213
   %v.i64283 = ptrtoint ptr %tracker282 to i64, !dbg !213
   %a.ptr284 = inttoptr i64 %v.i64283 to ptr, !dbg !213
   %call285 = call ptr @InitTracker.snapshot_states(ptr %a.ptr284), !dbg !213
-  %r.i64286 = ptrtoint ptr %call285 to i64, !dbg !213
+  %r.nat286 = ptrtoint ptr %call285 to i64, !dbg !213
   %pre_states = alloca i64, align 8, !dbg !213
-  store i64 %r.i64286, ptr %pre_states, align 8, !dbg !213
+  store i64 %r.nat286, ptr %pre_states, align 8, !dbg !213
     #dbg_declare(ptr %pre_states, !189, !DIExpression(), !214)
   %self287 = load i64, ptr %self, align 8, !dbg !213
   %tracker288 = load ptr, ptr %tracker, align 8, !dbg !213
@@ -2065,17 +2065,17 @@ match.arm260:                                     ; preds = %match.next210
   %v.i64296 = ptrtoint ptr %tracker295 to i64, !dbg !215
   %a.ptr297 = inttoptr i64 %v.i64296 to ptr, !dbg !215
   %call298 = call ptr @InitTracker.snapshot_names(ptr %a.ptr297), !dbg !215
-  %r.i64299 = ptrtoint ptr %call298 to i64, !dbg !215
+  %r.nat299 = ptrtoint ptr %call298 to i64, !dbg !215
   %then_names = alloca i64, align 8, !dbg !215
-  store i64 %r.i64299, ptr %then_names, align 8, !dbg !215
+  store i64 %r.nat299, ptr %then_names, align 8, !dbg !215
     #dbg_declare(ptr %then_names, !190, !DIExpression(), !216)
   %tracker300 = load ptr, ptr %tracker, align 8, !dbg !217
   %v.i64301 = ptrtoint ptr %tracker300 to i64, !dbg !217
   %a.ptr302 = inttoptr i64 %v.i64301 to ptr, !dbg !217
   %call303 = call ptr @InitTracker.snapshot_states(ptr %a.ptr302), !dbg !217
-  %r.i64304 = ptrtoint ptr %call303 to i64, !dbg !217
+  %r.nat304 = ptrtoint ptr %call303 to i64, !dbg !217
   %then_states = alloca i64, align 8, !dbg !217
-  store i64 %r.i64304, ptr %then_states, align 8, !dbg !217
+  store i64 %r.nat304, ptr %then_states, align 8, !dbg !217
     #dbg_declare(ptr %then_states, !191, !DIExpression(), !218)
   %xm.ptr305 = inttoptr i64 %payload269 to ptr, !dbg !217
   %fget306 = call i64 @IfExpr.__field_get_else_branch(ptr %xm.ptr305), !dbg !217
@@ -2100,25 +2100,25 @@ match.end309:                                     ; preds = %match.arm326, %matc
   %v.i64336 = ptrtoint ptr %tracker335 to i64, !dbg !220
   %a.ptr337 = inttoptr i64 %v.i64336 to ptr, !dbg !220
   %call338 = call ptr @InitTracker.snapshot_names(ptr %a.ptr337), !dbg !220
-  %r.i64339 = ptrtoint ptr %call338 to i64, !dbg !220
+  %r.nat339 = ptrtoint ptr %call338 to i64, !dbg !220
   %else_names = alloca i64, align 8, !dbg !220
-  store i64 %r.i64339, ptr %else_names, align 8, !dbg !220
+  store i64 %r.nat339, ptr %else_names, align 8, !dbg !220
     #dbg_declare(ptr %else_names, !192, !DIExpression(), !221)
   %tracker340 = load ptr, ptr %tracker, align 8, !dbg !219
   %v.i64341 = ptrtoint ptr %tracker340 to i64, !dbg !219
   %a.ptr342 = inttoptr i64 %v.i64341 to ptr, !dbg !219
   %call343 = call ptr @InitTracker.snapshot_states(ptr %a.ptr342), !dbg !219
-  %r.i64344 = ptrtoint ptr %call343 to i64, !dbg !219
+  %r.nat344 = ptrtoint ptr %call343 to i64, !dbg !219
   %else_states = alloca i64, align 8, !dbg !219
-  store i64 %r.i64344, ptr %else_states, align 8, !dbg !219
+  store i64 %r.nat344, ptr %else_states, align 8, !dbg !219
     #dbg_declare(ptr %else_states, !193, !DIExpression(), !222)
   %tracker345 = load ptr, ptr %tracker, align 8, !dbg !219
   %v.i64346 = ptrtoint ptr %tracker345 to i64, !dbg !219
   %a.ptr347 = inttoptr i64 %v.i64346 to ptr, !dbg !219
-  %a.ptr348 = inttoptr i64 %r.i64299 to ptr, !dbg !219
-  %a.ptr349 = inttoptr i64 %r.i64304 to ptr, !dbg !219
-  %a.ptr350 = inttoptr i64 %r.i64339 to ptr, !dbg !219
-  %a.ptr351 = inttoptr i64 %r.i64344 to ptr, !dbg !219
+  %a.ptr348 = inttoptr i64 %r.nat299 to ptr, !dbg !219
+  %a.ptr349 = inttoptr i64 %r.nat304 to ptr, !dbg !219
+  %a.ptr350 = inttoptr i64 %r.nat339 to ptr, !dbg !219
+  %a.ptr351 = inttoptr i64 %r.nat344 to ptr, !dbg !219
   call void @InitTracker.merge(ptr %a.ptr347, ptr %a.ptr348, ptr %a.ptr349, ptr %a.ptr350, ptr %a.ptr351), !dbg !219
   store i64 0, ptr %match.res, align 8, !dbg !219
   br label %match.end, !dbg !219
@@ -2128,8 +2128,8 @@ match.arm310:                                     ; preds = %match.arm260
   %tracker315 = load ptr, ptr %tracker, align 8, !dbg !217
   %v.i64316 = ptrtoint ptr %tracker315 to i64, !dbg !217
   %a.ptr317 = inttoptr i64 %v.i64316 to ptr, !dbg !217
-  %a.ptr318 = inttoptr i64 %r.i64 to ptr, !dbg !217
-  %a.ptr319 = inttoptr i64 %r.i64286 to ptr, !dbg !217
+  %a.ptr318 = inttoptr i64 %r.nat to ptr, !dbg !217
+  %a.ptr319 = inttoptr i64 %r.nat286 to ptr, !dbg !217
   call void @InitTracker.restore(ptr %a.ptr317, ptr %a.ptr318, ptr %a.ptr319), !dbg !217
   %self320 = load i64, ptr %self, align 8, !dbg !217
   %tracker321 = load ptr, ptr %tracker, align 8, !dbg !217
@@ -2150,8 +2150,8 @@ match.arm326:                                     ; preds = %match.next313
   %tracker329 = load ptr, ptr %tracker, align 8, !dbg !217
   %v.i64330 = ptrtoint ptr %tracker329 to i64, !dbg !217
   %a.ptr331 = inttoptr i64 %v.i64330 to ptr, !dbg !217
-  %a.ptr332 = inttoptr i64 %r.i64 to ptr, !dbg !217
-  %a.ptr333 = inttoptr i64 %r.i64286 to ptr, !dbg !217
+  %a.ptr332 = inttoptr i64 %r.nat to ptr, !dbg !217
+  %a.ptr333 = inttoptr i64 %r.nat286 to ptr, !dbg !217
   call void @InitTracker.restore(ptr %a.ptr331, ptr %a.ptr332, ptr %a.ptr333), !dbg !217
   store i64 0, ptr %match.res307, align 8, !dbg !217
   br label %match.end309, !dbg !217
@@ -2173,17 +2173,17 @@ match.arm352:                                     ; preds = %match.next266
   %v.i64371 = ptrtoint ptr %tracker370 to i64, !dbg !223
   %a.ptr372 = inttoptr i64 %v.i64371 to ptr, !dbg !223
   %call373 = call ptr @InitTracker.snapshot_names(ptr %a.ptr372), !dbg !223
-  %r.i64374 = ptrtoint ptr %call373 to i64, !dbg !223
+  %r.nat374 = ptrtoint ptr %call373 to i64, !dbg !223
   %pre_names375 = alloca i64, align 8, !dbg !223
-  store i64 %r.i64374, ptr %pre_names375, align 8, !dbg !223
+  store i64 %r.nat374, ptr %pre_names375, align 8, !dbg !223
     #dbg_declare(ptr %pre_names375, !194, !DIExpression(), !224)
   %tracker376 = load ptr, ptr %tracker, align 8, !dbg !225
   %v.i64377 = ptrtoint ptr %tracker376 to i64, !dbg !225
   %a.ptr378 = inttoptr i64 %v.i64377 to ptr, !dbg !225
   %call379 = call ptr @InitTracker.snapshot_states(ptr %a.ptr378), !dbg !225
-  %r.i64380 = ptrtoint ptr %call379 to i64, !dbg !225
+  %r.nat380 = ptrtoint ptr %call379 to i64, !dbg !225
   %pre_states381 = alloca i64, align 8, !dbg !225
-  store i64 %r.i64380, ptr %pre_states381, align 8, !dbg !225
+  store i64 %r.nat380, ptr %pre_states381, align 8, !dbg !225
     #dbg_declare(ptr %pre_states381, !195, !DIExpression(), !226)
   %arm_count = alloca i64, align 8, !dbg !227
   store i64 0, ptr %arm_count, align 8, !dbg !227
@@ -2224,8 +2224,8 @@ iter.body389:                                     ; preds = %iter.cond388
   %tracker396 = load ptr, ptr %tracker, align 8, !dbg !233
   %v.i64397 = ptrtoint ptr %tracker396 to i64, !dbg !233
   %a.ptr398 = inttoptr i64 %v.i64397 to ptr, !dbg !233
-  %a.ptr399 = inttoptr i64 %r.i64374 to ptr, !dbg !233
-  %a.ptr400 = inttoptr i64 %r.i64380 to ptr, !dbg !233
+  %a.ptr399 = inttoptr i64 %r.nat374 to ptr, !dbg !233
+  %a.ptr400 = inttoptr i64 %r.nat380 to ptr, !dbg !233
   call void @InitTracker.restore(ptr %a.ptr398, ptr %a.ptr399, ptr %a.ptr400), !dbg !233
   %arm401 = load i64, ptr %arm, align 8, !dbg !235
   %call402 = call i64 @MatchArm.__field_get_pattern(i64 %arm401), !dbg !235
@@ -2255,17 +2255,17 @@ iter.body389:                                     ; preds = %iter.cond388
   %v.i64418 = ptrtoint ptr %tracker417 to i64, !dbg !239
   %a.ptr419 = inttoptr i64 %v.i64418 to ptr, !dbg !239
   %call420 = call ptr @InitTracker.snapshot_names(ptr %a.ptr419), !dbg !239
-  %r.i64421 = ptrtoint ptr %call420 to i64, !dbg !239
+  %r.nat421 = ptrtoint ptr %call420 to i64, !dbg !239
   %arm_names = alloca i64, align 8, !dbg !239
-  store i64 %r.i64421, ptr %arm_names, align 8, !dbg !239
+  store i64 %r.nat421, ptr %arm_names, align 8, !dbg !239
     #dbg_declare(ptr %arm_names, !201, !DIExpression(), !240)
   %tracker422 = load ptr, ptr %tracker, align 8, !dbg !241
   %v.i64423 = ptrtoint ptr %tracker422 to i64, !dbg !241
   %a.ptr424 = inttoptr i64 %v.i64423 to ptr, !dbg !241
   %call425 = call ptr @InitTracker.snapshot_states(ptr %a.ptr424), !dbg !241
-  %r.i64426 = ptrtoint ptr %call425 to i64, !dbg !241
+  %r.nat426 = ptrtoint ptr %call425 to i64, !dbg !241
   %arm_states = alloca i64, align 8, !dbg !241
-  store i64 %r.i64426, ptr %arm_states, align 8, !dbg !241
+  store i64 %r.nat426, ptr %arm_states, align 8, !dbg !241
     #dbg_declare(ptr %arm_states, !202, !DIExpression(), !242)
   %arm_count427 = load i64, ptr %arm_count, align 8, !dbg !241
   %eq428 = icmp eq i64 %arm_count427, 0, !dbg !241
@@ -2292,8 +2292,8 @@ iter.end391:                                      ; preds = %iter.cond388
   br label %iter.cond465, !dbg !246
 
 then431:                                          ; preds = %iter.body389
-  store i64 %r.i64421, ptr %accum_names, align 8, !dbg !247
-  store i64 %r.i64426, ptr %accum_states, align 8, !dbg !248
+  store i64 %r.nat421, ptr %accum_names, align 8, !dbg !247
+  store i64 %r.nat426, ptr %accum_states, align 8, !dbg !248
   br label %merge433, !dbg !248
 
 else432:                                          ; preds = %iter.body389
@@ -2308,25 +2308,25 @@ else432:                                          ; preds = %iter.body389
   %tracker441 = load ptr, ptr %tracker, align 8, !dbg !248
   %v.i64442 = ptrtoint ptr %tracker441 to i64, !dbg !248
   %a.ptr443 = inttoptr i64 %v.i64442 to ptr, !dbg !248
-  %a.ptr444 = inttoptr i64 %r.i64421 to ptr, !dbg !248
-  %a.ptr445 = inttoptr i64 %r.i64426 to ptr, !dbg !248
+  %a.ptr444 = inttoptr i64 %r.nat421 to ptr, !dbg !248
+  %a.ptr445 = inttoptr i64 %r.nat426 to ptr, !dbg !248
   call void @InitTracker.merge_branch(ptr %a.ptr443, ptr %a.ptr444, ptr %a.ptr445), !dbg !248
   %tracker446 = load ptr, ptr %tracker, align 8, !dbg !249
   %v.i64447 = ptrtoint ptr %tracker446 to i64, !dbg !249
   %a.ptr448 = inttoptr i64 %v.i64447 to ptr, !dbg !249
   %call449 = call ptr @InitTracker.snapshot_names(ptr %a.ptr448), !dbg !249
-  %r.i64450 = ptrtoint ptr %call449 to i64, !dbg !249
-  store i64 %r.i64450, ptr %accum_names, align 8, !dbg !249
+  %r.nat450 = ptrtoint ptr %call449 to i64, !dbg !249
+  store i64 %r.nat450, ptr %accum_names, align 8, !dbg !249
   %tracker451 = load ptr, ptr %tracker, align 8, !dbg !250
   %v.i64452 = ptrtoint ptr %tracker451 to i64, !dbg !250
   %a.ptr453 = inttoptr i64 %v.i64452 to ptr, !dbg !250
   %call454 = call ptr @InitTracker.snapshot_states(ptr %a.ptr453), !dbg !250
-  %r.i64455 = ptrtoint ptr %call454 to i64, !dbg !250
-  store i64 %r.i64455, ptr %accum_states, align 8, !dbg !250
+  %r.nat455 = ptrtoint ptr %call454 to i64, !dbg !250
+  store i64 %r.nat455, ptr %accum_states, align 8, !dbg !250
   br label %merge433, !dbg !250
 
 merge433:                                         ; preds = %else432, %then431
-  %ifval456 = phi i64 [ %r.i64426, %then431 ], [ %r.i64455, %else432 ], !dbg !250
+  %ifval456 = phi i64 [ %r.nat426, %then431 ], [ %r.nat455, %else432 ], !dbg !250
   %arm_count457 = load i64, ptr %arm_count, align 8, !dbg !243
   %add = add i64 %arm_count457, 1, !dbg !243
   store i64 %add, ptr %arm_count, align 8, !dbg !243
@@ -2427,8 +2427,8 @@ else513:                                          ; preds = %iter.end468
   %tracker550 = load ptr, ptr %tracker, align 8, !dbg !234
   %v.i64551 = ptrtoint ptr %tracker550 to i64, !dbg !234
   %a.ptr552 = inttoptr i64 %v.i64551 to ptr, !dbg !234
-  %a.ptr553 = inttoptr i64 %r.i64374 to ptr, !dbg !234
-  %a.ptr554 = inttoptr i64 %r.i64380 to ptr, !dbg !234
+  %a.ptr553 = inttoptr i64 %r.nat374 to ptr, !dbg !234
+  %a.ptr554 = inttoptr i64 %r.nat380 to ptr, !dbg !234
   call void @InitTracker.restore(ptr %a.ptr552, ptr %a.ptr553, ptr %a.ptr554), !dbg !234
   br label %merge514, !dbg !234
 
@@ -2449,28 +2449,28 @@ then517:                                          ; preds = %then512
   %tracker527 = load ptr, ptr %tracker, align 8, !dbg !253
   %v.i64528 = ptrtoint ptr %tracker527 to i64, !dbg !253
   %a.ptr529 = inttoptr i64 %v.i64528 to ptr, !dbg !253
-  %a.ptr530 = inttoptr i64 %r.i64374 to ptr, !dbg !253
-  %a.ptr531 = inttoptr i64 %r.i64380 to ptr, !dbg !253
+  %a.ptr530 = inttoptr i64 %r.nat374 to ptr, !dbg !253
+  %a.ptr531 = inttoptr i64 %r.nat380 to ptr, !dbg !253
   call void @InitTracker.merge_branch(ptr %a.ptr529, ptr %a.ptr530, ptr %a.ptr531), !dbg !253
   %tracker532 = load ptr, ptr %tracker, align 8, !dbg !254
   %v.i64533 = ptrtoint ptr %tracker532 to i64, !dbg !254
   %a.ptr534 = inttoptr i64 %v.i64533 to ptr, !dbg !254
   %call535 = call ptr @InitTracker.snapshot_names(ptr %a.ptr534), !dbg !254
-  %r.i64536 = ptrtoint ptr %call535 to i64, !dbg !254
-  store i64 %r.i64536, ptr %accum_names, align 8, !dbg !254
+  %r.nat536 = ptrtoint ptr %call535 to i64, !dbg !254
+  store i64 %r.nat536, ptr %accum_names, align 8, !dbg !254
   %tracker537 = load ptr, ptr %tracker, align 8, !dbg !234
   %v.i64538 = ptrtoint ptr %tracker537 to i64, !dbg !234
   %a.ptr539 = inttoptr i64 %v.i64538 to ptr, !dbg !234
   %call540 = call ptr @InitTracker.snapshot_states(ptr %a.ptr539), !dbg !234
-  %r.i64541 = ptrtoint ptr %call540 to i64, !dbg !234
-  store i64 %r.i64541, ptr %accum_states, align 8, !dbg !234
+  %r.nat541 = ptrtoint ptr %call540 to i64, !dbg !234
+  store i64 %r.nat541, ptr %accum_states, align 8, !dbg !234
   br label %merge519, !dbg !234
 
 else518:                                          ; preds = %then512
   br label %merge519, !dbg !234
 
 merge519:                                         ; preds = %else518, %then517
-  %ifval542 = phi i64 [ %r.i64541, %then517 ], [ 0, %else518 ], !dbg !234
+  %ifval542 = phi i64 [ %r.nat541, %then517 ], [ 0, %else518 ], !dbg !234
   %tracker543 = load ptr, ptr %tracker, align 8, !dbg !234
   %v.i64544 = ptrtoint ptr %tracker543 to i64, !dbg !234
   %accum_names545 = load i64, ptr %accum_names, align 8, !dbg !234
@@ -2747,21 +2747,63 @@ match.next733:                                    ; preds = %match.next701
   %ctag.i8748 = load i8, ptr %ctag.ptr747, align 1, !dbg !206
   %ctag749 = zext i8 %ctag.i8748 to i64, !dbg !206
   %match.cmp750 = icmp eq i64 %tag, %ctag749, !dbg !206
-  br i1 %match.cmp750, label %match.arm745, label %match.end, !dbg !206
+  br i1 %match.cmp750, label %match.arm745, label %match.next751, !dbg !206
 
 match.arm745:                                     ; preds = %match.next733
-  %subj.ptr2751 = inttoptr i64 %v.i64 to ptr, !dbg !206
-  %pay.ptr752 = getelementptr inbounds nuw %Expr, ptr %subj.ptr2751, i32 0, i32 1, !dbg !206
-  %payload753 = load i64, ptr %pay.ptr752, align 8, !dbg !206
-  %self754 = load i64, ptr %self, align 8, !dbg !206
-  %tracker755 = load ptr, ptr %tracker, align 8, !dbg !206
-  %v.i64756 = ptrtoint ptr %tracker755 to i64, !dbg !206
-  %xm.ptr757 = inttoptr i64 %payload753 to ptr, !dbg !206
-  %fget758 = call i64 @SpreadExpr.__field_get_x(ptr %xm.ptr757), !dbg !206
-  %a.ptr759 = inttoptr i64 %self754 to ptr, !dbg !206
-  %a.ptr760 = inttoptr i64 %v.i64756 to ptr, !dbg !206
-  %a.ptr761 = inttoptr i64 %fget758 to ptr, !dbg !206
-  call void @Checker.check_init_expr(ptr %a.ptr759, ptr %a.ptr760, ptr %a.ptr761), !dbg !206
+  %subj.ptr2752 = inttoptr i64 %v.i64 to ptr, !dbg !206
+  %pay.ptr753 = getelementptr inbounds nuw %Expr, ptr %subj.ptr2752, i32 0, i32 1, !dbg !206
+  %payload754 = load i64, ptr %pay.ptr753, align 8, !dbg !206
+  %self755 = load i64, ptr %self, align 8, !dbg !206
+  %tracker756 = load ptr, ptr %tracker, align 8, !dbg !206
+  %v.i64757 = ptrtoint ptr %tracker756 to i64, !dbg !206
+  %xm.ptr758 = inttoptr i64 %payload754 to ptr, !dbg !206
+  %fget759 = call i64 @SpreadExpr.__field_get_x(ptr %xm.ptr758), !dbg !206
+  %a.ptr760 = inttoptr i64 %self755 to ptr, !dbg !206
+  %a.ptr761 = inttoptr i64 %v.i64757 to ptr, !dbg !206
+  %a.ptr762 = inttoptr i64 %fget759 to ptr, !dbg !206
+  call void @Checker.check_init_expr(ptr %a.ptr760, ptr %a.ptr761, ptr %a.ptr762), !dbg !206
+  store i64 0, ptr %match.res, align 8, !dbg !206
+  br label %match.end, !dbg !206
+
+match.next751:                                    ; preds = %match.next733
+  %ctor.ptr764 = call ptr @Expr.BitSlice(), !dbg !206
+  %ctag.ptr765 = getelementptr inbounds nuw %Expr, ptr %ctor.ptr764, i32 0, i32 0, !dbg !206
+  %ctag.i8766 = load i8, ptr %ctag.ptr765, align 1, !dbg !206
+  %ctag767 = zext i8 %ctag.i8766 to i64, !dbg !206
+  %match.cmp768 = icmp eq i64 %tag, %ctag767, !dbg !206
+  br i1 %match.cmp768, label %match.arm763, label %match.end, !dbg !206
+
+match.arm763:                                     ; preds = %match.next751
+  %subj.ptr2769 = inttoptr i64 %v.i64 to ptr, !dbg !206
+  %pay.ptr770 = getelementptr inbounds nuw %Expr, ptr %subj.ptr2769, i32 0, i32 1, !dbg !206
+  %payload771 = load i64, ptr %pay.ptr770, align 8, !dbg !206
+  %self772 = load i64, ptr %self, align 8, !dbg !206
+  %tracker773 = load ptr, ptr %tracker, align 8, !dbg !206
+  %v.i64774 = ptrtoint ptr %tracker773 to i64, !dbg !206
+  %xm.ptr775 = inttoptr i64 %payload771 to ptr, !dbg !206
+  %fget776 = call i64 @BitSliceExpr.__field_get_x(ptr %xm.ptr775), !dbg !206
+  %a.ptr777 = inttoptr i64 %self772 to ptr, !dbg !206
+  %a.ptr778 = inttoptr i64 %v.i64774 to ptr, !dbg !206
+  %a.ptr779 = inttoptr i64 %fget776 to ptr, !dbg !206
+  call void @Checker.check_init_expr(ptr %a.ptr777, ptr %a.ptr778, ptr %a.ptr779), !dbg !206
+  %self780 = load i64, ptr %self, align 8, !dbg !206
+  %tracker781 = load ptr, ptr %tracker, align 8, !dbg !206
+  %v.i64782 = ptrtoint ptr %tracker781 to i64, !dbg !206
+  %xm.ptr783 = inttoptr i64 %payload771 to ptr, !dbg !206
+  %fget784 = call i64 @BitSliceExpr.__field_get_hi(ptr %xm.ptr783), !dbg !206
+  %a.ptr785 = inttoptr i64 %self780 to ptr, !dbg !206
+  %a.ptr786 = inttoptr i64 %v.i64782 to ptr, !dbg !206
+  %a.ptr787 = inttoptr i64 %fget784 to ptr, !dbg !206
+  call void @Checker.check_init_expr(ptr %a.ptr785, ptr %a.ptr786, ptr %a.ptr787), !dbg !206
+  %self788 = load i64, ptr %self, align 8, !dbg !206
+  %tracker789 = load ptr, ptr %tracker, align 8, !dbg !206
+  %v.i64790 = ptrtoint ptr %tracker789 to i64, !dbg !206
+  %xm.ptr791 = inttoptr i64 %payload771 to ptr, !dbg !206
+  %fget792 = call i64 @BitSliceExpr.__field_get_lo(ptr %xm.ptr791), !dbg !206
+  %a.ptr793 = inttoptr i64 %self788 to ptr, !dbg !206
+  %a.ptr794 = inttoptr i64 %v.i64790 to ptr, !dbg !206
+  %a.ptr795 = inttoptr i64 %fget792 to ptr, !dbg !206
+  call void @Checker.check_init_expr(ptr %a.ptr793, ptr %a.ptr794, ptr %a.ptr795), !dbg !206
   store i64 0, ptr %match.res, align 8, !dbg !206
   br label %match.end, !dbg !206
 }
@@ -2913,6 +2955,14 @@ declare i64 @ClosureExpr.__field_get_body(i64)
 declare i64 @Expr.Spread()
 
 declare i64 @SpreadExpr.__field_get_x(i64)
+
+declare i64 @Expr.BitSlice()
+
+declare i64 @BitSliceExpr.__field_get_x(i64)
+
+declare i64 @BitSliceExpr.__field_get_hi(i64)
+
+declare i64 @BitSliceExpr.__field_get_lo(i64)
 
 !llvm.dbg.cu = !{!0}
 

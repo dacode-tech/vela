@@ -1028,8 +1028,8 @@ entry:
   %v.i64 = ptrtoint ptr %target1 to i64, !dbg !59
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !59
   %call2 = call i1 @starts_at(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !59
-  %p.i64 = zext i1 %call2 to i64, !dbg !59
-  %cond = trunc i64 %p.i64 to i1, !dbg !59
+  %p.nat = zext i1 %call2 to i64, !dbg !59
+  %cond = trunc i64 %p.nat to i1, !dbg !59
   br i1 %cond, label %then, label %else, !dbg !59
 
 then:                                             ; preds = %entry
@@ -1052,8 +1052,8 @@ then6:                                            ; preds = %merge
   %v.i6410 = ptrtoint ptr %target9 to i64, !dbg !61
   %a.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !61
   %call12 = call i1 @starts_at(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !61
-  %p.i6413 = zext i1 %call12 to i64, !dbg !61
-  %cond14 = trunc i64 %p.i6413 to i1, !dbg !61
+  %p.nat13 = zext i1 %call12 to i64, !dbg !61
+  %cond14 = trunc i64 %p.nat13 to i1, !dbg !61
   br i1 %cond14, label %then15, label %else16, !dbg !61
 
 else7:                                            ; preds = %merge
@@ -1083,8 +1083,8 @@ then24:                                           ; preds = %merge8
   %v.i6428 = ptrtoint ptr %target27 to i64, !dbg !62
   %a.ptr29 = inttoptr i64 %v.i6428 to ptr, !dbg !62
   %call30 = call i1 @starts_at(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !62
-  %p.i6431 = zext i1 %call30 to i64, !dbg !62
-  %cond32 = trunc i64 %p.i6431 to i1, !dbg !62
+  %p.nat31 = zext i1 %call30 to i64, !dbg !62
+  %cond32 = trunc i64 %p.nat31 to i1, !dbg !62
   br i1 %cond32, label %then33, label %else34, !dbg !62
 
 else25:                                           ; preds = %merge8
@@ -1114,8 +1114,8 @@ then42:                                           ; preds = %merge26
   %v.i6446 = ptrtoint ptr %target45 to i64, !dbg !63
   %a.ptr47 = inttoptr i64 %v.i6446 to ptr, !dbg !63
   %call48 = call i1 @starts_at(ptr %a.ptr47, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !63
-  %p.i6449 = zext i1 %call48 to i64, !dbg !63
-  %cond50 = trunc i64 %p.i6449 to i1, !dbg !63
+  %p.nat49 = zext i1 %call48 to i64, !dbg !63
+  %cond50 = trunc i64 %p.nat49 to i1, !dbg !63
   br i1 %cond50, label %then51, label %else52, !dbg !63
 
 else43:                                           ; preds = %merge26
@@ -1170,8 +1170,8 @@ merge62:                                          ; preds = %else61, %then60
   %arch_start73 = load i64, ptr %arch_start, align 8, !dbg !68
   %a.ptr74 = inttoptr i64 %v.i6472 to ptr, !dbg !68
   %call75 = call i1 @starts_at(ptr %a.ptr74, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr), i64 %arch_start73), !dbg !68
-  %p.i6476 = zext i1 %call75 to i64, !dbg !68
-  %cond77 = trunc i64 %p.i6476 to i1, !dbg !68
+  %p.nat76 = zext i1 %call75 to i64, !dbg !68
+  %cond77 = trunc i64 %p.nat76 to i1, !dbg !68
   br i1 %cond77, label %then78, label %else79, !dbg !68
 
 then78:                                           ; preds = %merge62
@@ -1195,8 +1195,8 @@ then86:                                           ; preds = %merge80
   %arch_start91 = load i64, ptr %arch_start, align 8, !dbg !70
   %a.ptr92 = inttoptr i64 %v.i6490 to ptr, !dbg !70
   %call93 = call i1 @starts_at(ptr %a.ptr92, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr), i64 %arch_start91), !dbg !70
-  %p.i6494 = zext i1 %call93 to i64, !dbg !70
-  %cond95 = trunc i64 %p.i6494 to i1, !dbg !70
+  %p.nat94 = zext i1 %call93 to i64, !dbg !70
+  %cond95 = trunc i64 %p.nat94 to i1, !dbg !70
   br i1 %cond95, label %then96, label %else97, !dbg !70
 
 else87:                                           ; preds = %merge80
@@ -1227,8 +1227,8 @@ then105:                                          ; preds = %merge88
   %arch_start110 = load i64, ptr %arch_start, align 8, !dbg !71
   %a.ptr111 = inttoptr i64 %v.i64109 to ptr, !dbg !71
   %call112 = call i1 @starts_at(ptr %a.ptr111, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr), i64 %arch_start110), !dbg !71
-  %p.i64113 = zext i1 %call112 to i64, !dbg !71
-  %cond114 = trunc i64 %p.i64113 to i1, !dbg !71
+  %p.nat113 = zext i1 %call112 to i64, !dbg !71
+  %cond114 = trunc i64 %p.nat113 to i1, !dbg !71
   br i1 %cond114, label %then115, label %else116, !dbg !71
 
 else106:                                          ; preds = %merge88
@@ -1259,8 +1259,8 @@ then124:                                          ; preds = %merge107
   %arch_start129 = load i64, ptr %arch_start, align 8, !dbg !72
   %a.ptr130 = inttoptr i64 %v.i64128 to ptr, !dbg !72
   %call131 = call i1 @starts_at(ptr %a.ptr130, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr), i64 %arch_start129), !dbg !72
-  %p.i64132 = zext i1 %call131 to i64, !dbg !72
-  %cond133 = trunc i64 %p.i64132 to i1, !dbg !72
+  %p.nat132 = zext i1 %call131 to i64, !dbg !72
+  %cond133 = trunc i64 %p.nat132 to i1, !dbg !72
   br i1 %cond133, label %then134, label %else135, !dbg !72
 
 else125:                                          ; preds = %merge107
@@ -1291,8 +1291,8 @@ then143:                                          ; preds = %merge126
   %arch_start148 = load i64, ptr %arch_start, align 8, !dbg !73
   %a.ptr149 = inttoptr i64 %v.i64147 to ptr, !dbg !73
   %call150 = call i1 @starts_at(ptr %a.ptr149, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr), i64 %arch_start148), !dbg !73
-  %p.i64151 = zext i1 %call150 to i64, !dbg !73
-  %cond152 = trunc i64 %p.i64151 to i1, !dbg !73
+  %p.nat151 = zext i1 %call150 to i64, !dbg !73
+  %cond152 = trunc i64 %p.nat151 to i1, !dbg !73
   br i1 %cond152, label %then153, label %else154, !dbg !73
 
 else144:                                          ; preds = %merge126
@@ -1362,8 +1362,8 @@ then181:                                          ; preds = %then168
   %v.i64185 = ptrtoint ptr %target184 to i64, !dbg !77
   %a.ptr186 = inttoptr i64 %v.i64185 to ptr, !dbg !77
   %call187 = call i1 @starts_at(ptr %a.ptr186, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr), i64 %add176), !dbg !77
-  %p.i64188 = zext i1 %call187 to i64, !dbg !77
-  %cond189 = trunc i64 %p.i64188 to i1, !dbg !77
+  %p.nat188 = zext i1 %call187 to i64, !dbg !77
+  %cond189 = trunc i64 %p.nat188 to i1, !dbg !77
   br i1 %cond189, label %then190, label %else191, !dbg !77
 
 else182:                                          ; preds = %then168
@@ -1393,8 +1393,8 @@ then198:                                          ; preds = %merge192
   %v.i64202 = ptrtoint ptr %target201 to i64, !dbg !81
   %a.ptr203 = inttoptr i64 %v.i64202 to ptr, !dbg !81
   %call204 = call i1 @starts_at(ptr %a.ptr203, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64) to ptr), i64 %add176), !dbg !81
-  %p.i64205 = zext i1 %call204 to i64, !dbg !81
-  %cond206 = trunc i64 %p.i64205 to i1, !dbg !81
+  %p.nat205 = zext i1 %call204 to i64, !dbg !81
+  %cond206 = trunc i64 %p.nat205 to i1, !dbg !81
   br i1 %cond206, label %then207, label %else208, !dbg !81
 
 else199:                                          ; preds = %merge192
@@ -1424,8 +1424,8 @@ then216:                                          ; preds = %merge200
   %v.i64220 = ptrtoint ptr %target219 to i64, !dbg !82
   %a.ptr221 = inttoptr i64 %v.i64220 to ptr, !dbg !82
   %call222 = call i1 @starts_at(ptr %a.ptr221, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64) to ptr), i64 %add176), !dbg !82
-  %p.i64223 = zext i1 %call222 to i64, !dbg !82
-  %cond224 = trunc i64 %p.i64223 to i1, !dbg !82
+  %p.nat223 = zext i1 %call222 to i64, !dbg !82
+  %cond224 = trunc i64 %p.nat223 to i1, !dbg !82
   br i1 %cond224, label %then225, label %else226, !dbg !82
 
 else217:                                          ; preds = %merge200
@@ -1525,9 +1525,9 @@ entry:
   %a.ptr6 = inttoptr i64 %v.i643 to ptr, !dbg !98
   %a.ptr7 = inttoptr i64 %v.i645 to ptr, !dbg !98
   %call = call ptr @format_variant_target(ptr %a.ptr, ptr %a.ptr6, ptr %a.ptr7), !dbg !98
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !98
+  %r.nat = ptrtoint ptr %call to i64, !dbg !98
   %tgt = alloca i64, align 8, !dbg !98
-  store i64 %r.i64, ptr %tgt, align 8, !dbg !98
+  store i64 %r.nat, ptr %tgt, align 8, !dbg !98
     #dbg_declare(ptr %tgt, !94, !DIExpression(), !99)
   %sel = alloca ptr, align 8, !dbg !100
   %pkg8 = load ptr, ptr %pkg, align 8, !dbg !100
@@ -1542,10 +1542,10 @@ entry:
   %version = load i64, ptr %field13, align 8, !dbg !100
   %a.ptr14 = inttoptr i64 %package_name to ptr, !dbg !100
   %a.ptr15 = inttoptr i64 %version to ptr, !dbg !100
-  %a.ptr16 = inttoptr i64 %r.i64 to ptr, !dbg !100
+  %a.ptr16 = inttoptr i64 %r.nat to ptr, !dbg !100
   %call17 = call ptr @new_variant_selection(ptr %a.ptr14, ptr %a.ptr15, ptr %a.ptr16), !dbg !100
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !100
-  store i64 %r.i6418, ptr %sel, align 8, !dbg !100
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !100
+  store i64 %r.nat18, ptr %sel, align 8, !dbg !100
     #dbg_declare(ptr %sel, !95, !DIExpression(), !101)
   %pkg19 = load ptr, ptr %pkg, align 8, !dbg !100
   %v.i6420 = ptrtoint ptr %pkg19 to i64, !dbg !100
@@ -1801,8 +1801,8 @@ then160:                                          ; preds = %then146
   %a.ptr172 = inttoptr i64 %v.i64164 to ptr, !dbg !107
   %a.ptr173 = inttoptr i64 %idx171 to ptr, !dbg !107
   %call174 = call i1 @is_libc_compatible(ptr %a.ptr172, ptr %a.ptr173), !dbg !107
-  %p.i64 = zext i1 %call174 to i64, !dbg !107
-  %cond175 = trunc i64 %p.i64 to i1, !dbg !107
+  %p.nat = zext i1 %call174 to i64, !dbg !107
+  %cond175 = trunc i64 %p.nat to i1, !dbg !107
   br i1 %cond175, label %then176, label %else177, !dbg !107
 
 else161:                                          ; preds = %then146
@@ -1888,8 +1888,8 @@ entry:
   store ptr %0, ptr %caps, align 8, !dbg !123
   %cs = alloca ptr, align 8, !dbg !135
   %call = call ptr @new_conflict_set(), !dbg !135
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !135
-  store i64 %r.i64, ptr %cs, align 8, !dbg !135
+  %r.nat = ptrtoint ptr %call to i64, !dbg !135
+  store i64 %r.nat, ptr %cs, align 8, !dbg !135
     #dbg_declare(ptr %cs, !126, !DIExpression(), !136)
   %i = alloca i64, align 8, !dbg !137
   store i64 0, ptr %i, align 8, !dbg !137
@@ -2148,8 +2148,8 @@ merge:                                            ; preds = %else
   %a.ptr = inttoptr i64 %v.i643 to ptr, !dbg !168
   %a.ptr6 = inttoptr i64 %v.i645 to ptr, !dbg !168
   %call7 = call i1 @starts_at(ptr %a.ptr, ptr %a.ptr6, i64 0), !dbg !168
-  %p.i64 = zext i1 %call7 to i64, !dbg !168
-  %cond8 = trunc i64 %p.i64 to i1, !dbg !168
+  %p.nat = zext i1 %call7 to i64, !dbg !168
+  %cond8 = trunc i64 %p.nat to i1, !dbg !168
   br i1 %cond8, label %then9, label %else10, !dbg !168
 
 then9:                                            ; preds = %merge
@@ -2224,8 +2224,8 @@ while.body:                                       ; preds = %while.cond
   %a.ptr44 = inttoptr i64 %v.i6442 to ptr, !dbg !174
   %a.ptr45 = inttoptr i64 %concat.i64 to ptr, !dbg !174
   %call46 = call i1 @starts_at(ptr %a.ptr44, ptr %a.ptr45, i64 %pos43), !dbg !174
-  %p.i6447 = zext i1 %call46 to i64, !dbg !174
-  %cond48 = trunc i64 %p.i6447 to i1, !dbg !174
+  %p.nat47 = zext i1 %call46 to i64, !dbg !174
+  %cond48 = trunc i64 %p.nat47 to i1, !dbg !174
   br i1 %cond48, label %then49, label %else50, !dbg !174
 
 while.end:                                        ; preds = %while.cond

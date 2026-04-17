@@ -122,9 +122,9 @@ then10:                                           ; preds = %merge
   %self15 = load i64, ptr %self, align 8, !dbg !24
   %a.ptr = inttoptr i64 %self15 to ptr, !dbg !24
   %call16 = call ptr @Parser.parse_type(ptr %a.ptr), !dbg !24
-  %r.i64 = ptrtoint ptr %call16 to i64, !dbg !24
+  %r.nat = ptrtoint ptr %call16 to i64, !dbg !24
   %elem = alloca i64, align 8, !dbg !24
-  store i64 %r.i64, ptr %elem, align 8, !dbg !24
+  store i64 %r.nat, ptr %elem, align 8, !dbg !24
     #dbg_declare(ptr %elem, !15, !DIExpression(), !25)
   %self17 = load i64, ptr %self, align 8, !dbg !24
   %etag18 = call i64 @TokenKind.RBracket(), !dbg !24
@@ -136,7 +136,7 @@ then10:                                           ; preds = %merge
   %field21 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !26
   store i64 %mutable20, ptr %field21, align 8, !dbg !26
   %field22 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !26
-  store i64 %r.i64, ptr %field22, align 8, !dbg !26
+  store i64 %r.nat, ptr %field22, align 8, !dbg !26
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !26
   %enum.ptr = call ptr @TypeExpr.Slice(i64 %struct.i64), !dbg !26
   %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !26
@@ -149,9 +149,9 @@ merge12:                                          ; preds = %else11
   %self23 = load i64, ptr %self, align 8, !dbg !27
   %a.ptr24 = inttoptr i64 %self23 to ptr, !dbg !27
   %call25 = call ptr @Parser.parse_type(ptr %a.ptr24), !dbg !27
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !27
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !27
   %elem27 = alloca i64, align 8, !dbg !27
-  store i64 %r.i6426, ptr %elem27, align 8, !dbg !27
+  store i64 %r.nat26, ptr %elem27, align 8, !dbg !27
     #dbg_declare(ptr %elem27, !16, !DIExpression(), !28)
   %struct28 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !29
   %field29 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct28, i32 0, i32 0, !dbg !29
@@ -160,7 +160,7 @@ merge12:                                          ; preds = %else11
   %field31 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct28, i32 0, i32 1, !dbg !29
   store i64 %mutable30, ptr %field31, align 8, !dbg !29
   %field32 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct28, i32 0, i32 2, !dbg !29
-  store i64 %r.i6426, ptr %field32, align 8, !dbg !29
+  store i64 %r.nat26, ptr %field32, align 8, !dbg !29
   %struct.i6433 = ptrtoint ptr %struct28 to i64, !dbg !29
   %enum.ptr34 = call ptr @TypeExpr.Ref(i64 %struct.i6433), !dbg !29
   %enum.i6435 = ptrtoint ptr %enum.ptr34 to i64, !dbg !29
@@ -189,9 +189,9 @@ entry:
   %self6 = load i64, ptr %self, align 8, !dbg !39
   %a.ptr = inttoptr i64 %self6 to ptr, !dbg !39
   %call7 = call ptr @Parser.parse_type(ptr %a.ptr), !dbg !39
-  %r.i64 = ptrtoint ptr %call7 to i64, !dbg !39
+  %r.nat = ptrtoint ptr %call7 to i64, !dbg !39
   %elem = alloca i64, align 8, !dbg !39
-  store i64 %r.i64, ptr %elem, align 8, !dbg !39
+  store i64 %r.nat, ptr %elem, align 8, !dbg !39
     #dbg_declare(ptr %elem, !34, !DIExpression(), !40)
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !41
   %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !41
@@ -199,7 +199,7 @@ entry:
   %field8 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !41
   store i64 %call3, ptr %field8, align 8, !dbg !41
   %field9 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !41
-  store i64 %r.i64, ptr %field9, align 8, !dbg !41
+  store i64 %r.nat, ptr %field9, align 8, !dbg !41
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !41
   %enum.ptr = call ptr @TypeExpr.Array(i64 %struct.i64), !dbg !41
   %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !41
@@ -329,8 +329,8 @@ merge24:                                          ; preds = %else23, %merge34
   %self40 = load i64, ptr %self, align 8, !dbg !61
   %a.ptr = inttoptr i64 %self40 to ptr, !dbg !61
   %call41 = call ptr @Parser.parse_type(ptr %a.ptr), !dbg !61
-  %r.i64 = ptrtoint ptr %call41 to i64, !dbg !61
-  %call42 = call i64 @List.push(i64 %params39, i64 %r.i64), !dbg !61
+  %r.nat = ptrtoint ptr %call41 to i64, !dbg !61
+  %call42 = call i64 @List.push(i64 %params39, i64 %r.nat), !dbg !61
   %self43 = load i64, ptr %self, align 8, !dbg !61
   %xm.ptr44 = inttoptr i64 %self43 to ptr, !dbg !61
   %fget45 = call i64 @Parser.__field_get_pos(ptr %xm.ptr44), !dbg !61
@@ -488,15 +488,15 @@ then146:                                          ; preds = %and.merge137
   %self149 = load i64, ptr %self, align 8, !dbg !63
   %a.ptr150 = inttoptr i64 %self149 to ptr, !dbg !63
   %call151 = call ptr @Parser.parse_type(ptr %a.ptr150), !dbg !63
-  %r.i64152 = ptrtoint ptr %call151 to i64, !dbg !63
-  store i64 %r.i64152, ptr %ret, align 8, !dbg !63
+  %r.nat152 = ptrtoint ptr %call151 to i64, !dbg !63
+  store i64 %r.nat152, ptr %ret, align 8, !dbg !63
   br label %merge148, !dbg !63
 
 else147:                                          ; preds = %and.merge137
   br label %merge148, !dbg !63
 
 merge148:                                         ; preds = %else147, %then146
-  %ifval153 = phi i64 [ %r.i64152, %then146 ], [ 0, %else147 ], !dbg !63
+  %ifval153 = phi i64 [ %r.nat152, %then146 ], [ 0, %else147 ], !dbg !63
   %struct154 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !64
   %field155 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct154, i32 0, i32 0, !dbg !64
   store i64 %call, ptr %field155, align 8, !dbg !64
@@ -774,8 +774,8 @@ merge99:                                          ; preds = %else98, %merge109
   %self115 = load i64, ptr %self, align 8, !dbg !92
   %a.ptr = inttoptr i64 %self115 to ptr, !dbg !92
   %call116 = call ptr @Parser.parse_type(ptr %a.ptr), !dbg !92
-  %r.i64 = ptrtoint ptr %call116 to i64, !dbg !92
-  %call117 = call i64 @List.push(i64 %args114, i64 %r.i64), !dbg !92
+  %r.nat = ptrtoint ptr %call116 to i64, !dbg !92
+  %call117 = call i64 @List.push(i64 %args114, i64 %r.nat), !dbg !92
   %self118 = load i64, ptr %self, align 8, !dbg !92
   %xm.ptr119 = inttoptr i64 %self118 to ptr, !dbg !92
   %fget120 = call i64 @Parser.__field_get_pos(ptr %xm.ptr119), !dbg !92

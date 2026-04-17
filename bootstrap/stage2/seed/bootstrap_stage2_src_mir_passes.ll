@@ -43,8 +43,8 @@ declare i1 @str_eq(ptr, ptr)
 define void @mir_set_verbose(i1 %0) !dbg !2 {
 entry:
   %v = alloca i64, align 8
-  %p.i64 = zext i1 %0 to i64
-  store i64 %p.i64, ptr %v, align 8
+  %p.nat = zext i1 %0 to i64
+  store i64 %p.nat, ptr %v, align 8
   %v1 = load i64, ptr %v, align 8, !dbg !5
   store i64 %v1, ptr @_verbose, align 8, !dbg !5
   ret void, !dbg !5
@@ -1238,8 +1238,8 @@ merge571:                                         ; preds = %else570, %then569
   %idx575 = call i64 @List.__index(i64 %local_names573, i64 %lid574), !dbg !224
   %a.ptr576 = inttoptr i64 %idx575 to ptr, !dbg !224
   %call577 = call i1 @is_arena_name(ptr %a.ptr576), !dbg !224
-  %p.i64 = zext i1 %call577 to i64, !dbg !224
-  %cond578 = trunc i64 %p.i64 to i1, !dbg !224
+  %p.nat = zext i1 %call577 to i64, !dbg !224
+  %cond578 = trunc i64 %p.nat to i1, !dbg !224
   br i1 %cond578, label %then579, label %else580, !dbg !224
 
 then579:                                          ; preds = %merge571
@@ -1479,8 +1479,8 @@ merge697:                                         ; preds = %else696, %then695
   %idx701 = call i64 @List.__index(i64 %block_terminators699, i64 %bid700), !dbg !252
   %a.ptr702 = inttoptr i64 %idx701 to ptr, !dbg !252
   %call703 = call i1 @is_value_return(ptr %a.ptr702), !dbg !252
-  %p.i64704 = zext i1 %call703 to i64, !dbg !252
-  %cond705 = trunc i64 %p.i64704 to i1, !dbg !252
+  %p.nat704 = zext i1 %call703 to i64, !dbg !252
+  %cond705 = trunc i64 %p.nat704 to i1, !dbg !252
   br i1 %cond705, label %then706, label %else707, !dbg !252
 
 then706:                                          ; preds = %merge697
@@ -1558,8 +1558,8 @@ entry:
   %v.i64 = ptrtoint ptr %name1 to i64, !dbg !255
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !255
   %call = call i1 @str_eq(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64) to ptr)), !dbg !255
-  %p.i64 = zext i1 %call to i64, !dbg !255
-  %cond = trunc i64 %p.i64 to i1, !dbg !255
+  %p.nat = zext i1 %call to i64, !dbg !255
+  %cond = trunc i64 %p.nat to i1, !dbg !255
   br i1 %cond, label %then, label %else, !dbg !255
 
 then:                                             ; preds = %entry
@@ -1573,8 +1573,8 @@ merge:                                            ; preds = %else
   %v.i643 = ptrtoint ptr %name2 to i64, !dbg !257
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !257
   %call5 = call i1 @str_eq(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64) to ptr)), !dbg !257
-  %p.i646 = zext i1 %call5 to i64, !dbg !257
-  %cond7 = trunc i64 %p.i646 to i1, !dbg !257
+  %p.nat6 = zext i1 %call5 to i64, !dbg !257
+  %cond7 = trunc i64 %p.nat6 to i1, !dbg !257
   br i1 %cond7, label %then8, label %else9, !dbg !257
 
 then8:                                            ; preds = %merge
@@ -1588,8 +1588,8 @@ merge10:                                          ; preds = %else9
   %v.i6412 = ptrtoint ptr %name11 to i64, !dbg !258
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !258
   %call14 = call i1 @str_eq(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr)), !dbg !258
-  %p.i6415 = zext i1 %call14 to i64, !dbg !258
-  %cond16 = trunc i64 %p.i6415 to i1, !dbg !258
+  %p.nat15 = zext i1 %call14 to i64, !dbg !258
+  %cond16 = trunc i64 %p.nat15 to i1, !dbg !258
   br i1 %cond16, label %then17, label %else18, !dbg !258
 
 then17:                                           ; preds = %merge10
@@ -1603,8 +1603,8 @@ merge19:                                          ; preds = %else18
   %v.i6421 = ptrtoint ptr %name20 to i64, !dbg !259
   %a.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !259
   %call23 = call i1 @str_eq(ptr %a.ptr22, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr)), !dbg !259
-  %p.i6424 = zext i1 %call23 to i64, !dbg !259
-  %cond25 = trunc i64 %p.i6424 to i1, !dbg !259
+  %p.nat24 = zext i1 %call23 to i64, !dbg !259
+  %cond25 = trunc i64 %p.nat24 to i1, !dbg !259
   br i1 %cond25, label %then26, label %else27, !dbg !259
 
 then26:                                           ; preds = %merge19

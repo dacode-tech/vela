@@ -718,8 +718,8 @@ else64:                                           ; preds = %merge48
 
 merge65:                                          ; preds = %else64
   %call = call ptr @new_multicore_config(), !dbg !31
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !31
-  %ret.ptr76 = inttoptr i64 %r.i64 to ptr, !dbg !31
+  %r.nat = ptrtoint ptr %call to i64, !dbg !31
+  %ret.ptr76 = inttoptr i64 %r.nat to ptr, !dbg !31
   ret ptr %ret.ptr76, !dbg !31
 }
 
@@ -973,8 +973,8 @@ else114:                                          ; preds = %merge81
 
 merge115:                                         ; preds = %else114
   %call = call ptr @new_core_arena_config(), !dbg !41
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !41
-  %ret.ptr126 = inttoptr i64 %r.i64 to ptr, !dbg !41
+  %r.nat = ptrtoint ptr %call to i64, !dbg !41
+  %ret.ptr126 = inttoptr i64 %r.nat to ptr, !dbg !41
   ret ptr %ret.ptr126, !dbg !41
 }
 

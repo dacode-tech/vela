@@ -906,11 +906,11 @@ entry:
   %pointer_arg_count = alloca i64, align 8, !dbg !37
   store i64 %4, ptr %pointer_arg_count, align 8, !dbg !37
   %has_trust = alloca i64, align 8, !dbg !37
-  %p.i64 = zext i1 %5 to i64, !dbg !37
-  store i64 %p.i64, ptr %has_trust, align 8, !dbg !37
+  %p.nat = zext i1 %5 to i64, !dbg !37
+  store i64 %p.nat, ptr %has_trust, align 8, !dbg !37
   %has_reason = alloca i64, align 8, !dbg !37
-  %p.i641 = zext i1 %6 to i64, !dbg !37
-  store i64 %p.i641, ptr %has_reason, align 8, !dbg !37
+  %p.nat1 = zext i1 %6 to i64, !dbg !37
+  store i64 %p.nat1, ptr %has_reason, align 8, !dbg !37
   %reason = alloca ptr, align 8, !dbg !37
   store ptr %7, ptr %reason, align 8, !dbg !37
   %arena_id = alloca i64, align 8, !dbg !37
@@ -942,9 +942,9 @@ entry:
   %check_level = load i64, ptr %field12, align 8, !dbg !56
   %a.ptr = inttoptr i64 %check_level to ptr, !dbg !56
   %call = call i1 @check_level_needs_canary(ptr %a.ptr), !dbg !56
-  %p.i6413 = zext i1 %call to i64, !dbg !56
+  %p.nat13 = zext i1 %call to i64, !dbg !56
   %wants_canary = alloca i64, align 8, !dbg !56
-  store i64 %p.i6413, ptr %wants_canary, align 8, !dbg !56
+  store i64 %p.nat13, ptr %wants_canary, align 8, !dbg !56
     #dbg_declare(ptr %wants_canary, !43, !DIExpression(), !57)
   %checker14 = load ptr, ptr %checker, align 8, !dbg !58
   %v.i6415 = ptrtoint ptr %checker14 to i64, !dbg !58
@@ -953,9 +953,9 @@ entry:
   %check_level18 = load i64, ptr %field17, align 8, !dbg !58
   %a.ptr19 = inttoptr i64 %check_level18 to ptr, !dbg !58
   %call20 = call i1 @check_level_needs_full(ptr %a.ptr19), !dbg !58
-  %p.i6421 = zext i1 %call20 to i64, !dbg !58
+  %p.nat21 = zext i1 %call20 to i64, !dbg !58
   %wants_full = alloca i64, align 8, !dbg !58
-  store i64 %p.i6421, ptr %wants_full, align 8, !dbg !58
+  store i64 %p.nat21, ptr %wants_full, align 8, !dbg !58
     #dbg_declare(ptr %wants_full, !44, !DIExpression(), !59)
   %needs_pre = alloca i64, align 8, !dbg !60
   store i64 0, ptr %needs_pre, align 8, !dbg !60
@@ -963,7 +963,7 @@ entry:
   %needs_post = alloca i64, align 8, !dbg !62
   store i64 0, ptr %needs_post, align 8, !dbg !62
     #dbg_declare(ptr %needs_post, !46, !DIExpression(), !63)
-  %cond = trunc i64 %p.i6421 to i1, !dbg !62
+  %cond = trunc i64 %p.nat21 to i1, !dbg !62
   br i1 %cond, label %then, label %else, !dbg !62
 
 then:                                             ; preds = %entry
@@ -1051,7 +1051,7 @@ merge36:                                          ; preds = %else35, %for.end
   %field85 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 10, !dbg !70
   store i64 %needs_post84, ptr %field85, align 8, !dbg !70
   %field86 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 11, !dbg !70
-  store i64 %p.i6413, ptr %field86, align 8, !dbg !70
+  store i64 %p.nat13, ptr %field86, align 8, !dbg !70
   %field87 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 12, !dbg !70
   store i64 %gt.i64, ptr %field87, align 8, !dbg !70
   %field88 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 13, !dbg !70
@@ -1295,8 +1295,8 @@ entry:
   %size = alloca i64, align 8, !dbg !79
   store i64 %1, ptr %size, align 8, !dbg !79
   %guard_pages = alloca i64, align 8, !dbg !79
-  %p.i64 = zext i1 %2 to i64, !dbg !79
-  store i64 %p.i64, ptr %guard_pages, align 8, !dbg !79
+  %p.nat = zext i1 %2 to i64, !dbg !79
+  store i64 %p.nat, ptr %guard_pages, align 8, !dbg !79
   %checker1 = load ptr, ptr %checker, align 8, !dbg !83
   %v.i64 = ptrtoint ptr %checker1 to i64, !dbg !83
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !83
@@ -1610,11 +1610,11 @@ then57:                                           ; preds = %then49
   %check_level = load i64, ptr %field63, align 8, !dbg !113
   %a.ptr = inttoptr i64 %check_level to ptr, !dbg !113
   %call64 = call i1 @check_level_needs_full(ptr %a.ptr), !dbg !113
-  %p.i64 = zext i1 %call64 to i64, !dbg !113
+  %p.nat = zext i1 %call64 to i64, !dbg !113
   %wf = alloca i64, align 8, !dbg !113
-  store i64 %p.i64, ptr %wf, align 8, !dbg !113
+  store i64 %p.nat, ptr %wf, align 8, !dbg !113
     #dbg_declare(ptr %wf, !105, !DIExpression(), !115)
-  %not.cmp65 = icmp eq i64 %p.i64, 0, !dbg !113
+  %not.cmp65 = icmp eq i64 %p.nat, 0, !dbg !113
   %not66 = zext i1 %not.cmp65 to i64, !dbg !113
   %cond67 = trunc i64 %not66 to i1, !dbg !113
   br i1 %cond67, label %then68, label %else69, !dbg !113
@@ -2169,11 +2169,11 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !179
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !179
   %call = call ptr @ffi_violation_kind_name(ptr %a.ptr), !dbg !179
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !179
+  %r.nat = ptrtoint ptr %call to i64, !dbg !179
   %kind_name = alloca i64, align 8, !dbg !179
-  store i64 %r.i64, ptr %kind_name, align 8, !dbg !179
+  store i64 %r.nat, ptr %kind_name, align 8, !dbg !179
     #dbg_declare(ptr %kind_name, !178, !DIExpression(), !180)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64), i64 %r.i64), !dbg !181
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64), i64 %r.nat), !dbg !181
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !181
   %concat2 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64)), !dbg !181
   %concat.i643 = ptrtoint ptr %concat2 to i64, !dbg !181
@@ -2252,11 +2252,11 @@ entry:
   %check_level = load i64, ptr %field20, align 8, !dbg !197
   %a.ptr = inttoptr i64 %check_level to ptr, !dbg !197
   %call21 = call ptr @ffi_check_level_name(ptr %a.ptr), !dbg !197
-  %r.i64 = ptrtoint ptr %call21 to i64, !dbg !197
+  %r.nat = ptrtoint ptr %call21 to i64, !dbg !197
   %level_name = alloca i64, align 8, !dbg !197
-  store i64 %r.i64, ptr %level_name, align 8, !dbg !197
+  store i64 %r.nat, ptr %level_name, align 8, !dbg !197
     #dbg_declare(ptr %level_name, !188, !DIExpression(), !198)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [24 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64), i64 %r.i64), !dbg !199
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [24 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64), i64 %r.nat), !dbg !199
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !199
   %concat22 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64)), !dbg !199
   %concat.i6423 = ptrtoint ptr %concat22 to i64, !dbg !199

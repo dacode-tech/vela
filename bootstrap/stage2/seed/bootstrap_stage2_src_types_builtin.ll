@@ -336,8 +336,8 @@ merge:                                            ; preds = %else
   %a.ptr = inttoptr i64 %fget144 to ptr, !dbg !13
   %a.ptr147 = inttoptr i64 %fget146 to ptr, !dbg !13
   %call = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr147), !dbg !13
-  %p.i64 = zext i1 %call to i64, !dbg !13
-  %r.i1148 = trunc i64 %p.i64 to i1, !dbg !13
+  %p.nat = zext i1 %call to i64, !dbg !13
+  %r.i1148 = trunc i64 %p.nat to i1, !dbg !13
   ret i1 %r.i1148, !dbg !13
 
 match.arm149:                                     ; preds = %match.next135
@@ -398,8 +398,8 @@ match.arm175:                                     ; preds = %tag.done167
   %a.ptr189 = inttoptr i64 %fget186 to ptr, !dbg !16
   %a.ptr190 = inttoptr i64 %fget188 to ptr, !dbg !16
   %call191 = call i1 @types_equal(ptr %a.ptr189, ptr %a.ptr190), !dbg !16
-  %p.i64192 = zext i1 %call191 to i64, !dbg !16
-  %r.i1193 = trunc i64 %p.i64192 to i1, !dbg !16
+  %p.nat192 = zext i1 %call191 to i64, !dbg !16
+  %r.i1193 = trunc i64 %p.nat192 to i1, !dbg !16
   ret i1 %r.i1193, !dbg !16
 
 match.next181:                                    ; preds = %tag.done167
@@ -482,8 +482,8 @@ merge239:                                         ; preds = %else238
   %a.ptr244 = inttoptr i64 %fget241 to ptr, !dbg !18
   %a.ptr245 = inttoptr i64 %fget243 to ptr, !dbg !18
   %call246 = call i1 @types_equal(ptr %a.ptr244, ptr %a.ptr245), !dbg !18
-  %p.i64247 = zext i1 %call246 to i64, !dbg !18
-  %r.i1248 = trunc i64 %p.i64247 to i1, !dbg !18
+  %p.nat247 = zext i1 %call246 to i64, !dbg !18
+  %r.i1248 = trunc i64 %p.nat247 to i1, !dbg !18
   ret i1 %r.i1248, !dbg !18
 
 match.arm249:                                     ; preds = %match.next226
@@ -688,8 +688,8 @@ merge378:                                         ; preds = %else377
   %a.ptr383 = inttoptr i64 %fget380 to ptr, !dbg !26
   %a.ptr384 = inttoptr i64 %fget382 to ptr, !dbg !26
   %call385 = call i1 @type_list_equal(ptr %a.ptr383, ptr %a.ptr384), !dbg !26
-  %p.i64386 = zext i1 %call385 to i64, !dbg !26
-  %not.cmp = icmp eq i64 %p.i64386, 0, !dbg !26
+  %p.nat386 = zext i1 %call385 to i64, !dbg !26
+  %not.cmp = icmp eq i64 %p.nat386, 0, !dbg !26
   %not = zext i1 %not.cmp to i64, !dbg !26
   %cond387 = trunc i64 %not to i1, !dbg !26
   br i1 %cond387, label %then388, label %else389, !dbg !26
@@ -708,8 +708,8 @@ merge390:                                         ; preds = %else389
   %a.ptr395 = inttoptr i64 %fget392 to ptr, !dbg !27
   %a.ptr396 = inttoptr i64 %fget394 to ptr, !dbg !27
   %call397 = call i1 @types_equal(ptr %a.ptr395, ptr %a.ptr396), !dbg !27
-  %p.i64398 = zext i1 %call397 to i64, !dbg !27
-  %not.cmp399 = icmp eq i64 %p.i64398, 0, !dbg !27
+  %p.nat398 = zext i1 %call397 to i64, !dbg !27
+  %not.cmp399 = icmp eq i64 %p.nat398, 0, !dbg !27
   %not400 = zext i1 %not.cmp399 to i64, !dbg !27
   %cond401 = trunc i64 %not400 to i1, !dbg !27
   br i1 %cond401, label %then402, label %else403, !dbg !27
@@ -728,8 +728,8 @@ merge404:                                         ; preds = %else403
   %a.ptr409 = inttoptr i64 %fget406 to ptr, !dbg !28
   %a.ptr410 = inttoptr i64 %fget408 to ptr, !dbg !28
   %call411 = call i1 @string_list_equal(ptr %a.ptr409, ptr %a.ptr410), !dbg !28
-  %p.i64412 = zext i1 %call411 to i64, !dbg !28
-  %not.cmp413 = icmp eq i64 %p.i64412, 0, !dbg !28
+  %p.nat412 = zext i1 %call411 to i64, !dbg !28
+  %not.cmp413 = icmp eq i64 %p.nat412, 0, !dbg !28
   %not414 = zext i1 %not.cmp413 to i64, !dbg !28
   %cond415 = trunc i64 %not414 to i1, !dbg !28
   br i1 %cond415, label %then416, label %else417, !dbg !28
@@ -748,8 +748,8 @@ merge418:                                         ; preds = %else417
   %a.ptr423 = inttoptr i64 %fget420 to ptr, !dbg !25
   %a.ptr424 = inttoptr i64 %fget422 to ptr, !dbg !25
   %call425 = call i1 @string_list_equal(ptr %a.ptr423, ptr %a.ptr424), !dbg !25
-  %p.i64426 = zext i1 %call425 to i64, !dbg !25
-  %r.i1427 = trunc i64 %p.i64426 to i1, !dbg !25
+  %p.nat426 = zext i1 %call425 to i64, !dbg !25
+  %r.i1427 = trunc i64 %p.nat426 to i1, !dbg !25
   ret i1 %r.i1427, !dbg !25
 
 match.arm428:                                     ; preds = %match.next366
@@ -830,8 +830,8 @@ merge474:                                         ; preds = %else473
   %a.ptr479 = inttoptr i64 %fget476 to ptr, !dbg !31
   %a.ptr480 = inttoptr i64 %fget478 to ptr, !dbg !31
   %call481 = call i1 @type_list_equal(ptr %a.ptr479, ptr %a.ptr480), !dbg !31
-  %p.i64482 = zext i1 %call481 to i64, !dbg !31
-  %r.i1483 = trunc i64 %p.i64482 to i1, !dbg !31
+  %p.nat482 = zext i1 %call481 to i64, !dbg !31
+  %r.i1483 = trunc i64 %p.nat482 to i1, !dbg !31
   ret i1 %r.i1483, !dbg !31
 
 match.arm484:                                     ; preds = %match.next460
@@ -912,8 +912,8 @@ merge530:                                         ; preds = %else529
   %a.ptr535 = inttoptr i64 %fget532 to ptr, !dbg !34
   %a.ptr536 = inttoptr i64 %fget534 to ptr, !dbg !34
   %call537 = call i1 @type_list_equal(ptr %a.ptr535, ptr %a.ptr536), !dbg !34
-  %p.i64538 = zext i1 %call537 to i64, !dbg !34
-  %r.i1539 = trunc i64 %p.i64538 to i1, !dbg !34
+  %p.nat538 = zext i1 %call537 to i64, !dbg !34
+  %r.i1539 = trunc i64 %p.nat538 to i1, !dbg !34
   ret i1 %r.i1539, !dbg !34
 
 match.arm540:                                     ; preds = %match.next516
@@ -1061,8 +1061,8 @@ for.body:                                         ; preds = %for.cond
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !42
   %a.ptr12 = inttoptr i64 %idx11 to ptr, !dbg !42
   %call13 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr12), !dbg !42
-  %p.i64 = zext i1 %call13 to i64, !dbg !42
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !42
+  %p.nat = zext i1 %call13 to i64, !dbg !42
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !42
   %not = zext i1 %not.cmp to i64, !dbg !42
   %cond14 = trunc i64 %not to i1, !dbg !42
   br i1 %cond14, label %then15, label %else16, !dbg !42
@@ -1265,8 +1265,8 @@ match.end23:                                      ; preds = %match.arm38
   %a.ptr = inttoptr i64 %v.i6441 to ptr, !dbg !54
   %a.ptr44 = inttoptr i64 %v.i6443 to ptr, !dbg !54
   %call = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr44), !dbg !54
-  %p.i64 = zext i1 %call to i64, !dbg !54
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !54
+  %p.nat = zext i1 %call to i64, !dbg !54
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !54
   ret i1 %r.i1, !dbg !54
 
 match.arm24:                                      ; preds = %tag.done16
@@ -1334,8 +1334,8 @@ match.arm:                                        ; preds = %tag.done
   %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !54
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !54
   %call = call i1 @is_integer_name(ptr %a.ptr), !dbg !54
-  %p.i64 = zext i1 %call to i64, !dbg !54
-  %cond = trunc i64 %p.i64 to i1, !dbg !54
+  %p.nat = zext i1 %call to i64, !dbg !54
+  %cond = trunc i64 %p.nat to i1, !dbg !54
   br i1 %cond, label %then, label %else, !dbg !54
 
 match.next:                                       ; preds = %tag.done
@@ -1352,8 +1352,8 @@ merge:                                            ; preds = %else
   %fget3 = call i64 @PrimType.__field_get_name(ptr %xm.ptr2), !dbg !58
   %a.ptr4 = inttoptr i64 %fget3 to ptr, !dbg !58
   %call5 = call i1 @is_float_name(ptr %a.ptr4), !dbg !58
-  %p.i646 = zext i1 %call5 to i64, !dbg !58
-  %r.i1 = trunc i64 %p.i646 to i1, !dbg !58
+  %p.nat6 = zext i1 %call5 to i64, !dbg !58
+  %r.i1 = trunc i64 %p.nat6 to i1, !dbg !58
   ret i1 %r.i1, !dbg !58
 
 match.arm7:                                       ; preds = %match.next
@@ -1548,8 +1548,8 @@ match.arm:                                        ; preds = %tag.done
   %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !82
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !82
   %call = call i1 @is_integer_name(ptr %a.ptr), !dbg !82
-  %p.i64 = zext i1 %call to i64, !dbg !82
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !82
+  %p.nat = zext i1 %call to i64, !dbg !82
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !82
   ret i1 %r.i1, !dbg !82
 
 match.next:                                       ; preds = %tag.done
@@ -1603,8 +1603,8 @@ match.arm:                                        ; preds = %tag.done
   %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !85
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !85
   %call = call i1 @is_float_name(ptr %a.ptr), !dbg !85
-  %p.i64 = zext i1 %call to i64, !dbg !85
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !85
+  %p.nat = zext i1 %call to i64, !dbg !85
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !85
   ret i1 %r.i1, !dbg !85
 
 match.next:                                       ; preds = %tag.done
@@ -1828,8 +1828,8 @@ merge21:                                          ; preds = %else20
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !106
   %a.ptr22 = inttoptr i64 %idx11 to ptr, !dbg !106
   %call23 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr22), !dbg !106
-  %p.i64 = zext i1 %call23 to i64, !dbg !106
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !106
+  %p.nat = zext i1 %call23 to i64, !dbg !106
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !106
   %not = zext i1 %not.cmp to i64, !dbg !106
   %cond24 = trunc i64 %not to i1, !dbg !106
   br i1 %cond24, label %then25, label %else26, !dbg !106
@@ -1915,8 +1915,8 @@ merge15:                                          ; preds = %else14
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !119
   %a.ptr16 = inttoptr i64 %idx11 to ptr, !dbg !119
   %call17 = call i1 @type_list_equal(ptr %a.ptr, ptr %a.ptr16), !dbg !119
-  %p.i64 = zext i1 %call17 to i64, !dbg !119
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !119
+  %p.nat = zext i1 %call17 to i64, !dbg !119
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !119
   %not = zext i1 %not.cmp to i64, !dbg !119
   %cond18 = trunc i64 %not to i1, !dbg !119
   br i1 %cond18, label %then19, label %else20, !dbg !119
@@ -1965,34 +1965,32 @@ for.cond:                                         ; preds = %for.inc, %merge
   br i1 %cmp, label %for.body, label %for.end, !dbg !121
 
 for.body:                                         ; preds = %for.cond
-  %tag = call i64 @Type.Func(), !dbg !122
   %a7 = load i64, ptr %a, align 8, !dbg !122
   %i8 = load i64, ptr %i, align 8, !dbg !122
   %idx = call i64 @List.__index(i64 %a7, i64 %i8), !dbg !122
-  %shl = shl i64 %idx, 8, !dbg !122
-  %enum = or i64 %shl, %tag, !dbg !122
+  %enum.ptr = call ptr @Type.Func(i64 %idx), !dbg !122
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !122
   %fa = alloca i64, align 8, !dbg !122
-  store i64 %enum, ptr %fa, align 8, !dbg !122
+  store i64 %enum.i64, ptr %fa, align 8, !dbg !122
     #dbg_declare(ptr %fa, !64, !DIExpression(), !123)
-  %tag9 = call i64 @Type.Func(), !dbg !124
-  %b10 = load i64, ptr %b, align 8, !dbg !124
-  %i11 = load i64, ptr %i, align 8, !dbg !124
-  %idx12 = call i64 @List.__index(i64 %b10, i64 %i11), !dbg !124
-  %shl13 = shl i64 %idx12, 8, !dbg !124
-  %enum14 = or i64 %shl13, %tag9, !dbg !124
+  %b9 = load i64, ptr %b, align 8, !dbg !124
+  %i10 = load i64, ptr %i, align 8, !dbg !124
+  %idx11 = call i64 @List.__index(i64 %b9, i64 %i10), !dbg !124
+  %enum.ptr12 = call ptr @Type.Func(i64 %idx11), !dbg !124
+  %enum.i6413 = ptrtoint ptr %enum.ptr12 to i64, !dbg !124
   %fb = alloca i64, align 8, !dbg !124
-  store i64 %enum14, ptr %fb, align 8, !dbg !124
+  store i64 %enum.i6413, ptr %fb, align 8, !dbg !124
     #dbg_declare(ptr %fb, !66, !DIExpression(), !125)
-  %a.ptr = inttoptr i64 %enum to ptr, !dbg !124
-  %a.ptr15 = inttoptr i64 %enum14 to ptr, !dbg !124
-  %call16 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr15), !dbg !124
-  %p.i64 = zext i1 %call16 to i64, !dbg !124
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !124
+  %a.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !124
+  %a.ptr14 = inttoptr i64 %enum.i6413 to ptr, !dbg !124
+  %call15 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr14), !dbg !124
+  %p.nat = zext i1 %call15 to i64, !dbg !124
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !124
   %not = zext i1 %not.cmp to i64, !dbg !124
-  %cond17 = trunc i64 %not to i1, !dbg !124
-  br i1 %cond17, label %then18, label %else19, !dbg !124
+  %cond16 = trunc i64 %not to i1, !dbg !124
+  br i1 %cond16, label %then17, label %else18, !dbg !124
 
-for.inc:                                          ; preds = %merge20
+for.inc:                                          ; preds = %merge19
   %i.cur = load i64, ptr %i, align 8, !dbg !126
   %i.next = add i64 %i.cur, 1, !dbg !126
   store i64 %i.next, ptr %i, align 8, !dbg !126
@@ -2001,13 +1999,13 @@ for.inc:                                          ; preds = %merge20
 for.end:                                          ; preds = %for.cond
   ret i1 true, !dbg !61
 
-then18:                                           ; preds = %for.body
+then17:                                           ; preds = %for.body
   ret i1 false, !dbg !126
 
-else19:                                           ; preds = %for.body
-  br label %merge20, !dbg !126
+else18:                                           ; preds = %for.body
+  br label %merge19, !dbg !126
 
-merge20:                                          ; preds = %else19
+merge19:                                          ; preds = %else18
   br label %for.inc, !dbg !126
 }
 

@@ -350,8 +350,8 @@ for.end:                                          ; preds = %for.cond
   %a.ptr39 = inttoptr i64 %succ_counts36 to ptr, !dbg !50
   %a.ptr40 = inttoptr i64 %succ_ids37 to ptr, !dbg !50
   %call41 = call ptr @compute_reachable(i64 %call, ptr %a.ptr38, ptr %a.ptr39, ptr %a.ptr40), !dbg !50
-  %r.i64 = ptrtoint ptr %call41 to i64, !dbg !50
-  store i64 %r.i64, ptr %reachable, align 8, !dbg !50
+  %r.nat = ptrtoint ptr %call41 to i64, !dbg !50
+  store i64 %r.nat, ptr %reachable, align 8, !dbg !50
     #dbg_declare(ptr %reachable, !18, !DIExpression(), !51)
   %rpo_order = alloca i64, align 8, !dbg !52
   %call42 = call i64 @List.new(), !dbg !52
@@ -384,8 +384,8 @@ for.end:                                          ; preds = %for.cond
   %a.ptr62 = inttoptr i64 %rpo_order57 to ptr, !dbg !56
   %a.ptr63 = inttoptr i64 %rpo_pos58 to ptr, !dbg !56
   %call64 = call ptr @compute_dominators(i64 %call, ptr %a.ptr59, ptr %a.ptr60, ptr %a.ptr61, ptr %a.ptr62, ptr %a.ptr63), !dbg !56
-  %r.i6465 = ptrtoint ptr %call64 to i64, !dbg !56
-  store i64 %r.i6465, ptr %idom, align 8, !dbg !56
+  %r.nat65 = ptrtoint ptr %call64 to i64, !dbg !56
+  store i64 %r.nat65, ptr %idom, align 8, !dbg !56
     #dbg_declare(ptr %idom, !21, !DIExpression(), !57)
   %loop_headers = alloca i64, align 8, !dbg !58
   %call66 = call i64 @List.new(), !dbg !58
@@ -1166,13 +1166,13 @@ then41:                                           ; preds = %merge28
   %stack_bid46 = load i64, ptr %stack_bid, align 8, !dbg !181
   %a.ptr = inttoptr i64 %stack_bid46 to ptr, !dbg !181
   %call47 = call ptr @pop_u64(ptr %a.ptr), !dbg !181
-  %r.i64 = ptrtoint ptr %call47 to i64, !dbg !181
-  store i64 %r.i64, ptr %stack_bid, align 8, !dbg !181
+  %r.nat = ptrtoint ptr %call47 to i64, !dbg !181
+  store i64 %r.nat, ptr %stack_bid, align 8, !dbg !181
   %stack_idx48 = load i64, ptr %stack_idx, align 8, !dbg !182
   %a.ptr49 = inttoptr i64 %stack_idx48 to ptr, !dbg !182
   %call50 = call ptr @pop_u64(ptr %a.ptr49), !dbg !182
-  %r.i6451 = ptrtoint ptr %call50 to i64, !dbg !182
-  store i64 %r.i6451, ptr %stack_idx, align 8, !dbg !182
+  %r.nat51 = ptrtoint ptr %call50 to i64, !dbg !182
+  store i64 %r.nat51, ptr %stack_idx, align 8, !dbg !182
   br label %merge43, !dbg !182
 
 else42:                                           ; preds = %merge28
@@ -1195,7 +1195,7 @@ else42:                                           ; preds = %merge28
   br i1 %cond61, label %then62, label %else63, !dbg !184
 
 merge43:                                          ; preds = %merge64, %then41
-  %ifval80 = phi i64 [ %r.i6451, %then41 ], [ %ifval79, %merge64 ], !dbg !186
+  %ifval80 = phi i64 [ %r.nat51, %then41 ], [ %ifval79, %merge64 ], !dbg !186
   br label %while.cond, !dbg !186
 
 then62:                                           ; preds = %else42
@@ -1672,8 +1672,8 @@ then:                                             ; preds = %for.body8
   %n19 = load i64, ptr %n, align 8, !dbg !261
   %a.ptr = inttoptr i64 %idom17 to ptr, !dbg !261
   %call = call i1 @dom_query(ptr %a.ptr, i64 %idx15, i64 %bid18, i64 %n19), !dbg !261
-  %p.i64 = zext i1 %call to i64, !dbg !261
-  %cond20 = trunc i64 %p.i64 to i1, !dbg !261
+  %p.nat = zext i1 %call to i64, !dbg !261
+  %cond20 = trunc i64 %p.nat to i1, !dbg !261
   br i1 %cond20, label %then21, label %else22, !dbg !261
 
 else:                                             ; preds = %for.body8
@@ -2447,8 +2447,8 @@ entry:
   %num_blocks = load i64, ptr %field7, align 8, !dbg !381
   %a.ptr = inttoptr i64 %idom to ptr, !dbg !381
   %call = call i1 @dom_query(ptr %a.ptr, i64 %a2, i64 %b3, i64 %num_blocks), !dbg !381
-  %p.i64 = zext i1 %call to i64, !dbg !381
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !381
+  %p.nat = zext i1 %call to i64, !dbg !381
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !381
   ret i1 %r.i1, !dbg !381
 }
 
@@ -2714,8 +2714,8 @@ merge:                                            ; preds = %else
   %a.ptr22 = inttoptr i64 %succ_counts19 to ptr, !dbg !426
   %a.ptr23 = inttoptr i64 %succ_ids20 to ptr, !dbg !426
   %call24 = call ptr @compute_reachable(i64 %n17, ptr %a.ptr21, ptr %a.ptr22, ptr %a.ptr23), !dbg !426
-  %r.i64 = ptrtoint ptr %call24 to i64, !dbg !426
-  store i64 %r.i64, ptr %reachable, align 8, !dbg !426
+  %r.nat = ptrtoint ptr %call24 to i64, !dbg !426
+  store i64 %r.nat, ptr %reachable, align 8, !dbg !426
     #dbg_declare(ptr %reachable, !407, !DIExpression(), !427)
   %reach_count = alloca i64, align 8, !dbg !428
   store i64 0, ptr %reach_count, align 8, !dbg !428
@@ -2779,8 +2779,8 @@ for.end:                                          ; preds = %for.cond
   %a.ptr57 = inttoptr i64 %rpo_order52 to ptr, !dbg !437
   %a.ptr58 = inttoptr i64 %rpo_pos53 to ptr, !dbg !437
   %call59 = call ptr @compute_dominators(i64 %n48, ptr %a.ptr54, ptr %a.ptr55, ptr %a.ptr56, ptr %a.ptr57, ptr %a.ptr58), !dbg !437
-  %r.i6460 = ptrtoint ptr %call59 to i64, !dbg !437
-  store i64 %r.i6460, ptr %idom, align 8, !dbg !437
+  %r.nat60 = ptrtoint ptr %call59 to i64, !dbg !437
+  store i64 %r.nat60, ptr %idom, align 8, !dbg !437
     #dbg_declare(ptr %idom, !411, !DIExpression(), !438)
   %loop_headers = alloca i64, align 8, !dbg !439
   %call61 = call i64 @List.new(), !dbg !439
@@ -2923,8 +2923,8 @@ merge:                                            ; preds = %else
   %a.ptr22 = inttoptr i64 %succ_counts19 to ptr, !dbg !478
   %a.ptr23 = inttoptr i64 %succ_ids20 to ptr, !dbg !478
   %call24 = call ptr @compute_reachable(i64 %n17, ptr %a.ptr21, ptr %a.ptr22, ptr %a.ptr23), !dbg !478
-  %r.i64 = ptrtoint ptr %call24 to i64, !dbg !478
-  store i64 %r.i64, ptr %reachable, align 8, !dbg !478
+  %r.nat = ptrtoint ptr %call24 to i64, !dbg !478
+  store i64 %r.nat, ptr %reachable, align 8, !dbg !478
     #dbg_declare(ptr %reachable, !459, !DIExpression(), !479)
   %reach_count = alloca i64, align 8, !dbg !480
   store i64 0, ptr %reach_count, align 8, !dbg !480
@@ -3032,8 +3032,8 @@ for.end59:                                        ; preds = %for.cond56
   %a.ptr78 = inttoptr i64 %rpo_order73 to ptr, !dbg !490
   %a.ptr79 = inttoptr i64 %rpo_pos74 to ptr, !dbg !490
   %call80 = call ptr @compute_dominators(i64 %n69, ptr %a.ptr75, ptr %a.ptr76, ptr %a.ptr77, ptr %a.ptr78, ptr %a.ptr79), !dbg !490
-  %r.i6481 = ptrtoint ptr %call80 to i64, !dbg !490
-  store i64 %r.i6481, ptr %idom, align 8, !dbg !490
+  %r.nat81 = ptrtoint ptr %call80 to i64, !dbg !490
+  store i64 %r.nat81, ptr %idom, align 8, !dbg !490
     #dbg_declare(ptr %idom, !463, !DIExpression(), !491)
   %loop_headers = alloca i64, align 8, !dbg !492
   %call82 = call i64 @List.new(), !dbg !492

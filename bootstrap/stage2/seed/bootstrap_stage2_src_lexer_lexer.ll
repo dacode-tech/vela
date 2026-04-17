@@ -953,8 +953,8 @@ then298:                                          ; preds = %else278
   %v.i64302 = ptrtoint ptr %self301 to i64, !dbg !72
   %a.ptr303 = inttoptr i64 %v.i64302 to ptr, !dbg !72
   %call304 = call i32 @Lexer.peek(ptr %a.ptr303), !dbg !72
-  %p.i64 = sext i32 %call304 to i64, !dbg !72
-  %eq305 = icmp eq i64 %p.i64, 46, !dbg !72
+  %p.nat = sext i32 %call304 to i64, !dbg !72
+  %eq305 = icmp eq i64 %p.nat, 46, !dbg !72
   %eq.i64306 = zext i1 %eq305 to i64, !dbg !72
   %cond307 = trunc i64 %eq.i64306 to i1, !dbg !72
   br i1 %cond307, label %then308, label %else309, !dbg !72
@@ -983,8 +983,8 @@ then308:                                          ; preds = %then298
   %v.i64315 = ptrtoint ptr %self314 to i64, !dbg !72
   %a.ptr316 = inttoptr i64 %v.i64315 to ptr, !dbg !72
   %call317 = call i32 @Lexer.peek(ptr %a.ptr316), !dbg !72
-  %p.i64318 = sext i32 %call317 to i64, !dbg !72
-  %eq319 = icmp eq i64 %p.i64318, 61, !dbg !72
+  %p.nat318 = sext i32 %call317 to i64, !dbg !72
+  %eq319 = icmp eq i64 %p.nat318, 61, !dbg !72
   %eq.i64320 = zext i1 %eq319 to i64, !dbg !72
   %cond321 = trunc i64 %eq.i64320 to i1, !dbg !72
   br i1 %cond321, label %then322, label %else323, !dbg !72
@@ -1032,8 +1032,8 @@ else323:                                          ; preds = %then308
   %v.i64339 = ptrtoint ptr %self338 to i64, !dbg !74
   %a.ptr340 = inttoptr i64 %v.i64339 to ptr, !dbg !74
   %call341 = call i32 @Lexer.peek(ptr %a.ptr340), !dbg !74
-  %p.i64342 = sext i32 %call341 to i64, !dbg !74
-  %eq343 = icmp eq i64 %p.i64342, 46, !dbg !74
+  %p.nat342 = sext i32 %call341 to i64, !dbg !74
+  %eq343 = icmp eq i64 %p.nat342, 46, !dbg !74
   %eq.i64344 = zext i1 %eq343 to i64, !dbg !74
   %cond345 = trunc i64 %eq.i64344 to i1, !dbg !74
   br i1 %cond345, label %then346, label %else347, !dbg !74
@@ -1085,8 +1085,8 @@ then392:                                          ; preds = %else299
   %v.i64396 = ptrtoint ptr %self395 to i64, !dbg !73
   %a.ptr397 = inttoptr i64 %v.i64396 to ptr, !dbg !73
   %call398 = call i32 @Lexer.peek(ptr %a.ptr397), !dbg !73
-  %p.i64399 = sext i32 %call398 to i64, !dbg !73
-  %eq400 = icmp eq i64 %p.i64399, 61, !dbg !73
+  %p.nat399 = sext i32 %call398 to i64, !dbg !73
+  %eq400 = icmp eq i64 %p.nat399, 61, !dbg !73
   %eq.i64401 = zext i1 %eq400 to i64, !dbg !73
   %cond402 = trunc i64 %eq.i64401 to i1, !dbg !73
   br i1 %cond402, label %then403, label %else404, !dbg !73
@@ -1130,8 +1130,8 @@ else404:                                          ; preds = %then392
   %v.i64420 = ptrtoint ptr %self419 to i64, !dbg !78
   %a.ptr421 = inttoptr i64 %v.i64420 to ptr, !dbg !78
   %call422 = call i32 @Lexer.peek(ptr %a.ptr421), !dbg !78
-  %p.i64423 = sext i32 %call422 to i64, !dbg !78
-  %eq424 = icmp eq i64 %p.i64423, 62, !dbg !78
+  %p.nat423 = sext i32 %call422 to i64, !dbg !78
+  %eq424 = icmp eq i64 %p.nat423, 62, !dbg !78
   %eq.i64425 = zext i1 %eq424 to i64, !dbg !78
   %cond426 = trunc i64 %eq.i64425 to i1, !dbg !78
   br i1 %cond426, label %then427, label %else428, !dbg !78
@@ -1183,8 +1183,8 @@ then463:                                          ; preds = %else393
   %v.i64467 = ptrtoint ptr %self466 to i64, !dbg !77
   %a.ptr468 = inttoptr i64 %v.i64467 to ptr, !dbg !77
   %call469 = call i32 @Lexer.peek(ptr %a.ptr468), !dbg !77
-  %p.i64470 = sext i32 %call469 to i64, !dbg !77
-  %eq471 = icmp eq i64 %p.i64470, 61, !dbg !77
+  %p.nat470 = sext i32 %call469 to i64, !dbg !77
+  %eq471 = icmp eq i64 %p.nat470, 61, !dbg !77
   %eq.i64472 = zext i1 %eq471 to i64, !dbg !77
   %cond473 = trunc i64 %eq.i64472 to i1, !dbg !77
   br i1 %cond473, label %then474, label %else475, !dbg !77
@@ -1247,8 +1247,8 @@ then509:                                          ; preds = %else464
   %v.i64513 = ptrtoint ptr %self512 to i64, !dbg !80
   %a.ptr514 = inttoptr i64 %v.i64513 to ptr, !dbg !80
   %call515 = call i32 @Lexer.peek(ptr %a.ptr514), !dbg !80
-  %p.i64516 = sext i32 %call515 to i64, !dbg !80
-  %eq517 = icmp eq i64 %p.i64516, 61, !dbg !80
+  %p.nat516 = sext i32 %call515 to i64, !dbg !80
+  %eq517 = icmp eq i64 %p.nat516, 61, !dbg !80
   %eq.i64518 = zext i1 %eq517 to i64, !dbg !80
   %cond519 = trunc i64 %eq.i64518 to i1, !dbg !80
   br i1 %cond519, label %then520, label %else521, !dbg !80
@@ -1292,8 +1292,8 @@ else521:                                          ; preds = %then509
   %v.i64537 = ptrtoint ptr %self536 to i64, !dbg !83
   %a.ptr538 = inttoptr i64 %v.i64537 to ptr, !dbg !83
   %call539 = call i32 @Lexer.peek(ptr %a.ptr538), !dbg !83
-  %p.i64540 = sext i32 %call539 to i64, !dbg !83
-  %eq541 = icmp eq i64 %p.i64540, 60, !dbg !83
+  %p.nat540 = sext i32 %call539 to i64, !dbg !83
+  %eq541 = icmp eq i64 %p.nat540, 60, !dbg !83
   %eq.i64542 = zext i1 %eq541 to i64, !dbg !83
   %cond543 = trunc i64 %eq.i64542 to i1, !dbg !83
   br i1 %cond543, label %then544, label %else545, !dbg !83
@@ -1311,8 +1311,8 @@ then544:                                          ; preds = %else521
   %v.i64551 = ptrtoint ptr %self550 to i64, !dbg !83
   %a.ptr552 = inttoptr i64 %v.i64551 to ptr, !dbg !83
   %call553 = call i32 @Lexer.peek(ptr %a.ptr552), !dbg !83
-  %p.i64554 = sext i32 %call553 to i64, !dbg !83
-  %eq555 = icmp eq i64 %p.i64554, 61, !dbg !83
+  %p.nat554 = sext i32 %call553 to i64, !dbg !83
+  %eq555 = icmp eq i64 %p.nat554, 61, !dbg !83
   %eq.i64556 = zext i1 %eq555 to i64, !dbg !83
   %cond557 = trunc i64 %eq.i64556 to i1, !dbg !83
   br i1 %cond557, label %then558, label %else559, !dbg !83
@@ -1379,8 +1379,8 @@ then605:                                          ; preds = %else510
   %v.i64609 = ptrtoint ptr %self608 to i64, !dbg !82
   %a.ptr610 = inttoptr i64 %v.i64609 to ptr, !dbg !82
   %call611 = call i32 @Lexer.peek(ptr %a.ptr610), !dbg !82
-  %p.i64612 = sext i32 %call611 to i64, !dbg !82
-  %eq613 = icmp eq i64 %p.i64612, 61, !dbg !82
+  %p.nat612 = sext i32 %call611 to i64, !dbg !82
+  %eq613 = icmp eq i64 %p.nat612, 61, !dbg !82
   %eq.i64614 = zext i1 %eq613 to i64, !dbg !82
   %cond615 = trunc i64 %eq.i64614 to i1, !dbg !82
   br i1 %cond615, label %then616, label %else617, !dbg !82
@@ -1424,8 +1424,8 @@ else617:                                          ; preds = %then605
   %v.i64633 = ptrtoint ptr %self632 to i64, !dbg !87
   %a.ptr634 = inttoptr i64 %v.i64633 to ptr, !dbg !87
   %call635 = call i32 @Lexer.peek(ptr %a.ptr634), !dbg !87
-  %p.i64636 = sext i32 %call635 to i64, !dbg !87
-  %eq637 = icmp eq i64 %p.i64636, 62, !dbg !87
+  %p.nat636 = sext i32 %call635 to i64, !dbg !87
+  %eq637 = icmp eq i64 %p.nat636, 62, !dbg !87
   %eq.i64638 = zext i1 %eq637 to i64, !dbg !87
   %cond639 = trunc i64 %eq.i64638 to i1, !dbg !87
   br i1 %cond639, label %then640, label %else641, !dbg !87
@@ -1443,8 +1443,8 @@ then640:                                          ; preds = %else617
   %v.i64647 = ptrtoint ptr %self646 to i64, !dbg !87
   %a.ptr648 = inttoptr i64 %v.i64647 to ptr, !dbg !87
   %call649 = call i32 @Lexer.peek(ptr %a.ptr648), !dbg !87
-  %p.i64650 = sext i32 %call649 to i64, !dbg !87
-  %eq651 = icmp eq i64 %p.i64650, 61, !dbg !87
+  %p.nat650 = sext i32 %call649 to i64, !dbg !87
+  %eq651 = icmp eq i64 %p.nat650, 61, !dbg !87
   %eq.i64652 = zext i1 %eq651 to i64, !dbg !87
   %cond653 = trunc i64 %eq.i64652 to i1, !dbg !87
   br i1 %cond653, label %then654, label %else655, !dbg !87
@@ -1511,8 +1511,8 @@ then701:                                          ; preds = %else606
   %v.i64705 = ptrtoint ptr %self704 to i64, !dbg !86
   %a.ptr706 = inttoptr i64 %v.i64705 to ptr, !dbg !86
   %call707 = call i32 @Lexer.peek(ptr %a.ptr706), !dbg !86
-  %p.i64708 = sext i32 %call707 to i64, !dbg !86
-  %eq709 = icmp eq i64 %p.i64708, 61, !dbg !86
+  %p.nat708 = sext i32 %call707 to i64, !dbg !86
+  %eq709 = icmp eq i64 %p.nat708, 61, !dbg !86
   %eq.i64710 = zext i1 %eq709 to i64, !dbg !86
   %cond711 = trunc i64 %eq.i64710 to i1, !dbg !86
   br i1 %cond711, label %then712, label %else713, !dbg !86
@@ -1556,8 +1556,8 @@ else713:                                          ; preds = %then701
   %v.i64729 = ptrtoint ptr %self728 to i64, !dbg !91
   %a.ptr730 = inttoptr i64 %v.i64729 to ptr, !dbg !91
   %call731 = call i32 @Lexer.peek(ptr %a.ptr730), !dbg !91
-  %p.i64732 = sext i32 %call731 to i64, !dbg !91
-  %eq733 = icmp eq i64 %p.i64732, 37, !dbg !91
+  %p.nat732 = sext i32 %call731 to i64, !dbg !91
+  %eq733 = icmp eq i64 %p.nat732, 37, !dbg !91
   %eq.i64734 = zext i1 %eq733 to i64, !dbg !91
   %cond735 = trunc i64 %eq.i64734 to i1, !dbg !91
   br i1 %cond735, label %then736, label %else737, !dbg !91
@@ -1590,8 +1590,8 @@ else737:                                          ; preds = %else713
   %v.i64753 = ptrtoint ptr %self752 to i64, !dbg !92
   %a.ptr754 = inttoptr i64 %v.i64753 to ptr, !dbg !92
   %call755 = call i32 @Lexer.peek(ptr %a.ptr754), !dbg !92
-  %p.i64756 = sext i32 %call755 to i64, !dbg !92
-  %eq757 = icmp eq i64 %p.i64756, 124, !dbg !92
+  %p.nat756 = sext i32 %call755 to i64, !dbg !92
+  %eq757 = icmp eq i64 %p.nat756, 124, !dbg !92
   %eq.i64758 = zext i1 %eq757 to i64, !dbg !92
   %cond759 = trunc i64 %eq.i64758 to i1, !dbg !92
   br i1 %cond759, label %then760, label %else761, !dbg !92
@@ -1643,8 +1643,8 @@ then797:                                          ; preds = %else702
   %v.i64801 = ptrtoint ptr %self800 to i64, !dbg !90
   %a.ptr802 = inttoptr i64 %v.i64801 to ptr, !dbg !90
   %call803 = call i32 @Lexer.peek(ptr %a.ptr802), !dbg !90
-  %p.i64804 = sext i32 %call803 to i64, !dbg !90
-  %eq805 = icmp eq i64 %p.i64804, 62, !dbg !90
+  %p.nat804 = sext i32 %call803 to i64, !dbg !90
+  %eq805 = icmp eq i64 %p.nat804, 62, !dbg !90
   %eq.i64806 = zext i1 %eq805 to i64, !dbg !90
   %cond807 = trunc i64 %eq.i64806 to i1, !dbg !90
   br i1 %cond807, label %then808, label %else809, !dbg !90
@@ -1688,8 +1688,8 @@ else809:                                          ; preds = %then797
   %v.i64825 = ptrtoint ptr %self824 to i64, !dbg !95
   %a.ptr826 = inttoptr i64 %v.i64825 to ptr, !dbg !95
   %call827 = call i32 @Lexer.peek(ptr %a.ptr826), !dbg !95
-  %p.i64828 = sext i32 %call827 to i64, !dbg !95
-  %eq829 = icmp eq i64 %p.i64828, 61, !dbg !95
+  %p.nat828 = sext i32 %call827 to i64, !dbg !95
+  %eq829 = icmp eq i64 %p.nat828, 61, !dbg !95
   %eq.i64830 = zext i1 %eq829 to i64, !dbg !95
   %cond831 = trunc i64 %eq.i64830 to i1, !dbg !95
   br i1 %cond831, label %then832, label %else833, !dbg !95
@@ -1722,8 +1722,8 @@ else833:                                          ; preds = %else809
   %v.i64849 = ptrtoint ptr %self848 to i64, !dbg !96
   %a.ptr850 = inttoptr i64 %v.i64849 to ptr, !dbg !96
   %call851 = call i32 @Lexer.peek(ptr %a.ptr850), !dbg !96
-  %p.i64852 = sext i32 %call851 to i64, !dbg !96
-  %eq853 = icmp eq i64 %p.i64852, 37, !dbg !96
+  %p.nat852 = sext i32 %call851 to i64, !dbg !96
+  %eq853 = icmp eq i64 %p.nat852, 37, !dbg !96
   %eq.i64854 = zext i1 %eq853 to i64, !dbg !96
   %cond855 = trunc i64 %eq.i64854 to i1, !dbg !96
   br i1 %cond855, label %then856, label %else857, !dbg !96
@@ -1756,8 +1756,8 @@ else857:                                          ; preds = %else833
   %v.i64873 = ptrtoint ptr %self872 to i64, !dbg !97
   %a.ptr874 = inttoptr i64 %v.i64873 to ptr, !dbg !97
   %call875 = call i32 @Lexer.peek(ptr %a.ptr874), !dbg !97
-  %p.i64876 = sext i32 %call875 to i64, !dbg !97
-  %eq877 = icmp eq i64 %p.i64876, 124, !dbg !97
+  %p.nat876 = sext i32 %call875 to i64, !dbg !97
+  %eq877 = icmp eq i64 %p.nat876, 124, !dbg !97
   %eq.i64878 = zext i1 %eq877 to i64, !dbg !97
   %cond879 = trunc i64 %eq.i64878 to i1, !dbg !97
   br i1 %cond879, label %then880, label %else881, !dbg !97
@@ -1809,8 +1809,8 @@ then918:                                          ; preds = %else798
   %v.i64922 = ptrtoint ptr %self921 to i64, !dbg !94
   %a.ptr923 = inttoptr i64 %v.i64922 to ptr, !dbg !94
   %call924 = call i32 @Lexer.peek(ptr %a.ptr923), !dbg !94
-  %p.i64925 = sext i32 %call924 to i64, !dbg !94
-  %eq926 = icmp eq i64 %p.i64925, 61, !dbg !94
+  %p.nat925 = sext i32 %call924 to i64, !dbg !94
+  %eq926 = icmp eq i64 %p.nat925, 61, !dbg !94
   %eq.i64927 = zext i1 %eq926 to i64, !dbg !94
   %cond928 = trunc i64 %eq.i64927 to i1, !dbg !94
   br i1 %cond928, label %then929, label %else930, !dbg !94
@@ -1854,8 +1854,8 @@ else930:                                          ; preds = %then918
   %v.i64946 = ptrtoint ptr %self945 to i64, !dbg !100
   %a.ptr947 = inttoptr i64 %v.i64946 to ptr, !dbg !100
   %call948 = call i32 @Lexer.peek(ptr %a.ptr947), !dbg !100
-  %p.i64949 = sext i32 %call948 to i64, !dbg !100
-  %eq950 = icmp eq i64 %p.i64949, 37, !dbg !100
+  %p.nat949 = sext i32 %call948 to i64, !dbg !100
+  %eq950 = icmp eq i64 %p.nat949, 37, !dbg !100
   %eq.i64951 = zext i1 %eq950 to i64, !dbg !100
   %cond952 = trunc i64 %eq.i64951 to i1, !dbg !100
   br i1 %cond952, label %then953, label %else954, !dbg !100
@@ -1888,8 +1888,8 @@ else954:                                          ; preds = %else930
   %v.i64970 = ptrtoint ptr %self969 to i64, !dbg !101
   %a.ptr971 = inttoptr i64 %v.i64970 to ptr, !dbg !101
   %call972 = call i32 @Lexer.peek(ptr %a.ptr971), !dbg !101
-  %p.i64973 = sext i32 %call972 to i64, !dbg !101
-  %eq974 = icmp eq i64 %p.i64973, 124, !dbg !101
+  %p.nat973 = sext i32 %call972 to i64, !dbg !101
+  %eq974 = icmp eq i64 %p.nat973, 124, !dbg !101
   %eq.i64975 = zext i1 %eq974 to i64, !dbg !101
   %cond976 = trunc i64 %eq.i64975 to i1, !dbg !101
   br i1 %cond976, label %then977, label %else978, !dbg !101
@@ -1941,8 +1941,8 @@ then1014:                                         ; preds = %else919
   %v.i641018 = ptrtoint ptr %self1017 to i64, !dbg !99
   %a.ptr1019 = inttoptr i64 %v.i641018 to ptr, !dbg !99
   %call1020 = call i32 @Lexer.peek(ptr %a.ptr1019), !dbg !99
-  %p.i641021 = sext i32 %call1020 to i64, !dbg !99
-  %eq1022 = icmp eq i64 %p.i641021, 61, !dbg !99
+  %p.nat1021 = sext i32 %call1020 to i64, !dbg !99
+  %eq1022 = icmp eq i64 %p.nat1021, 61, !dbg !99
   %eq.i641023 = zext i1 %eq1022 to i64, !dbg !99
   %cond1024 = trunc i64 %eq.i641023 to i1, !dbg !99
   br i1 %cond1024, label %then1025, label %else1026, !dbg !99
@@ -2005,8 +2005,8 @@ then1060:                                         ; preds = %else1015
   %v.i641064 = ptrtoint ptr %self1063 to i64, !dbg !103
   %a.ptr1065 = inttoptr i64 %v.i641064 to ptr, !dbg !103
   %call1066 = call i32 @Lexer.peek(ptr %a.ptr1065), !dbg !103
-  %p.i641067 = sext i32 %call1066 to i64, !dbg !103
-  %eq1068 = icmp eq i64 %p.i641067, 61, !dbg !103
+  %p.nat1067 = sext i32 %call1066 to i64, !dbg !103
+  %eq1068 = icmp eq i64 %p.nat1067, 61, !dbg !103
   %eq.i641069 = zext i1 %eq1068 to i64, !dbg !103
   %cond1070 = trunc i64 %eq.i641069 to i1, !dbg !103
   br i1 %cond1070, label %then1071, label %else1072, !dbg !103
@@ -2069,8 +2069,8 @@ then1106:                                         ; preds = %else1061
   %v.i641110 = ptrtoint ptr %self1109 to i64, !dbg !105
   %a.ptr1111 = inttoptr i64 %v.i641110 to ptr, !dbg !105
   %call1112 = call i32 @Lexer.peek(ptr %a.ptr1111), !dbg !105
-  %p.i641113 = sext i32 %call1112 to i64, !dbg !105
-  %eq1114 = icmp eq i64 %p.i641113, 61, !dbg !105
+  %p.nat1113 = sext i32 %call1112 to i64, !dbg !105
+  %eq1114 = icmp eq i64 %p.nat1113, 61, !dbg !105
   %eq.i641115 = zext i1 %eq1114 to i64, !dbg !105
   %cond1116 = trunc i64 %eq.i641115 to i1, !dbg !105
   br i1 %cond1116, label %then1117, label %else1118, !dbg !105
@@ -2133,8 +2133,8 @@ then1152:                                         ; preds = %else1107
   %v.i641156 = ptrtoint ptr %self1155 to i64, !dbg !107
   %a.ptr1157 = inttoptr i64 %v.i641156 to ptr, !dbg !107
   %call1158 = call i32 @Lexer.peek(ptr %a.ptr1157), !dbg !107
-  %p.i641159 = sext i32 %call1158 to i64, !dbg !107
-  %eq1160 = icmp eq i64 %p.i641159, 61, !dbg !107
+  %p.nat1159 = sext i32 %call1158 to i64, !dbg !107
+  %eq1160 = icmp eq i64 %p.nat1159, 61, !dbg !107
   %eq.i641161 = zext i1 %eq1160 to i64, !dbg !107
   %cond1162 = trunc i64 %eq.i641161 to i1, !dbg !107
   br i1 %cond1162, label %then1163, label %else1164, !dbg !107
@@ -2197,8 +2197,8 @@ then1198:                                         ; preds = %else1153
   %v.i641202 = ptrtoint ptr %self1201 to i64, !dbg !109
   %a.ptr1203 = inttoptr i64 %v.i641202 to ptr, !dbg !109
   %call1204 = call i32 @Lexer.peek(ptr %a.ptr1203), !dbg !109
-  %p.i641205 = sext i32 %call1204 to i64, !dbg !109
-  %eq1206 = icmp eq i64 %p.i641205, 61, !dbg !109
+  %p.nat1205 = sext i32 %call1204 to i64, !dbg !109
+  %eq1206 = icmp eq i64 %p.nat1205, 61, !dbg !109
   %eq.i641207 = zext i1 %eq1206 to i64, !dbg !109
   %cond1208 = trunc i64 %eq.i641207 to i1, !dbg !109
   br i1 %cond1208, label %then1209, label %else1210, !dbg !109
@@ -2261,8 +2261,8 @@ then1244:                                         ; preds = %else1199
   %v.i641248 = ptrtoint ptr %self1247 to i64, !dbg !111
   %a.ptr1249 = inttoptr i64 %v.i641248 to ptr, !dbg !111
   %call1250 = call i32 @Lexer.peek(ptr %a.ptr1249), !dbg !111
-  %p.i641251 = sext i32 %call1250 to i64, !dbg !111
-  %eq1252 = icmp eq i64 %p.i641251, 63, !dbg !111
+  %p.nat1251 = sext i32 %call1250 to i64, !dbg !111
+  %eq1252 = icmp eq i64 %p.nat1251, 63, !dbg !111
   %eq.i641253 = zext i1 %eq1252 to i64, !dbg !111
   %cond1254 = trunc i64 %eq.i641253 to i1, !dbg !111
   br i1 %cond1254, label %then1255, label %else1256, !dbg !111
@@ -2391,8 +2391,8 @@ else1328:                                         ; preds = %else1312
   %ch1339 = load i64, ptr %field1338, align 8, !dbg !117
   %a.i32 = trunc i64 %ch1339 to i32, !dbg !117
   %call1340 = call i1 @is_digit(i32 %a.i32), !dbg !117
-  %p.i641341 = zext i1 %call1340 to i64, !dbg !117
-  %cond1342 = trunc i64 %p.i641341 to i1, !dbg !117
+  %p.nat1341 = zext i1 %call1340 to i64, !dbg !117
+  %cond1342 = trunc i64 %p.nat1341 to i1, !dbg !117
   br i1 %cond1342, label %then1343, label %else1344, !dbg !117
 
 merge1329:                                        ; preds = %merge1345, %then1327
@@ -2416,8 +2416,8 @@ else1344:                                         ; preds = %else1328
   %ch1355 = load i64, ptr %field1354, align 8, !dbg !118
   %a.i321356 = trunc i64 %ch1355 to i32, !dbg !118
   %call1357 = call i1 @is_ident_start(i32 %a.i321356), !dbg !118
-  %p.i641358 = zext i1 %call1357 to i64, !dbg !118
-  %cond1359 = trunc i64 %p.i641358 to i1, !dbg !118
+  %p.nat1358 = zext i1 %call1357 to i64, !dbg !118
+  %cond1359 = trunc i64 %p.nat1358 to i1, !dbg !118
   br i1 %cond1359, label %then1360, label %else1361, !dbg !118
 
 merge1345:                                        ; preds = %merge1362, %then1343
@@ -2463,10 +2463,10 @@ else1361:                                         ; preds = %else1344
   %pos1414 = load i64, ptr %field1413, align 8, !dbg !61
   %add = add i64 %pos1414, 1, !dbg !61
   %call1415 = call ptr @slice(i64 %source, i64 %pos1409, i64 %add), !dbg !61
-  %r.i64 = ptrtoint ptr %call1415 to i64, !dbg !61
+  %r.nat = ptrtoint ptr %call1415 to i64, !dbg !61
   %a.ptr1416 = inttoptr i64 %v.i641399 to ptr, !dbg !61
   %a.ptr1417 = inttoptr i64 %etag1400 to ptr, !dbg !61
-  %a.ptr1418 = inttoptr i64 %r.i64 to ptr, !dbg !61
+  %a.ptr1418 = inttoptr i64 %r.nat to ptr, !dbg !61
   %a.ptr1419 = inttoptr i64 %call to ptr, !dbg !61
   %call1420 = call i64 @Lexer.make_token(ptr %a.ptr1416, ptr %a.ptr1417, ptr %a.ptr1418, ptr %a.ptr1419), !dbg !61
   store i64 %call1420, ptr %tok, align 8, !dbg !61
@@ -2610,8 +2610,8 @@ and.rhs:                                          ; preds = %while.end3
   %v.i6433 = ptrtoint ptr %self32 to i64, !dbg !129
   %a.ptr34 = inttoptr i64 %v.i6433 to ptr, !dbg !129
   %call = call i32 @Lexer.peek(ptr %a.ptr34), !dbg !129
-  %p.i64 = sext i32 %call to i64, !dbg !129
-  %eq35 = icmp eq i64 %p.i64, 47, !dbg !129
+  %p.nat = sext i32 %call to i64, !dbg !129
+  %eq35 = icmp eq i64 %p.nat, 47, !dbg !129
   %eq.i6436 = zext i1 %eq35 to i64, !dbg !129
   %and.r = trunc i64 %eq.i6436 to i1, !dbg !129
   br label %and.merge, !dbg !129
@@ -2684,8 +2684,8 @@ and.rhs70:                                        ; preds = %merge
   %v.i6473 = ptrtoint ptr %self72 to i64, !dbg !132
   %a.ptr74 = inttoptr i64 %v.i6473 to ptr, !dbg !132
   %call75 = call i32 @Lexer.peek(ptr %a.ptr74), !dbg !132
-  %p.i6476 = sext i32 %call75 to i64, !dbg !132
-  %eq77 = icmp eq i64 %p.i6476, 42, !dbg !132
+  %p.nat76 = sext i32 %call75 to i64, !dbg !132
+  %eq77 = icmp eq i64 %p.nat76, 42, !dbg !132
   %eq.i6478 = zext i1 %eq77 to i64, !dbg !132
   %and.r79 = trunc i64 %eq.i6478 to i1, !dbg !132
   br label %and.merge71, !dbg !132
@@ -2758,8 +2758,8 @@ and.rhs116:                                       ; preds = %while.body92
   %v.i64119 = ptrtoint ptr %self118 to i64, !dbg !135
   %a.ptr120 = inttoptr i64 %v.i64119 to ptr, !dbg !135
   %call121 = call i32 @Lexer.peek(ptr %a.ptr120), !dbg !135
-  %p.i64122 = sext i32 %call121 to i64, !dbg !135
-  %eq123 = icmp eq i64 %p.i64122, 42, !dbg !135
+  %p.nat122 = sext i32 %call121 to i64, !dbg !135
+  %eq123 = icmp eq i64 %p.nat122, 42, !dbg !135
   %eq.i64124 = zext i1 %eq123 to i64, !dbg !135
   %and.r125 = trunc i64 %eq.i64124 to i1, !dbg !135
   br label %and.merge117, !dbg !135
@@ -2803,8 +2803,8 @@ and.rhs145:                                       ; preds = %else129
   %v.i64148 = ptrtoint ptr %self147 to i64, !dbg !137
   %a.ptr149 = inttoptr i64 %v.i64148 to ptr, !dbg !137
   %call150 = call i32 @Lexer.peek(ptr %a.ptr149), !dbg !137
-  %p.i64151 = sext i32 %call150 to i64, !dbg !137
-  %eq152 = icmp eq i64 %p.i64151, 47, !dbg !137
+  %p.nat151 = sext i32 %call150 to i64, !dbg !137
+  %eq152 = icmp eq i64 %p.nat151, 47, !dbg !137
   %eq.i64153 = zext i1 %eq152 to i64, !dbg !137
   %and.r154 = trunc i64 %eq.i64153 to i1, !dbg !137
   br label %and.merge146, !dbg !137
@@ -3331,9 +3331,9 @@ while.end:                                        ; preds = %and.merge17
   %field46 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr45, i32 0, i32 2, !dbg !177
   %pos47 = load i64, ptr %field46, align 8, !dbg !177
   %call = call ptr @slice(i64 %source, i64 %pos, i64 %pos47), !dbg !177
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !177
+  %r.nat = ptrtoint ptr %call to i64, !dbg !177
   %lit = alloca i64, align 8, !dbg !177
-  store i64 %r.i64, ptr %lit, align 8, !dbg !177
+  store i64 %r.nat, ptr %lit, align 8, !dbg !177
     #dbg_declare(ptr %lit, !167, !DIExpression(), !178)
   %self48 = load ptr, ptr %self, align 8, !dbg !177
   %v.i6449 = ptrtoint ptr %self48 to i64, !dbg !177
@@ -3413,7 +3413,7 @@ merge58:                                          ; preds = %else57, %then56
   %start_pos65 = load i64, ptr %start_pos, align 8, !dbg !179
   %a.ptr66 = inttoptr i64 %v.i6464 to ptr, !dbg !179
   %a.ptr67 = inttoptr i64 %etag to ptr, !dbg !179
-  %a.ptr68 = inttoptr i64 %r.i64 to ptr, !dbg !179
+  %a.ptr68 = inttoptr i64 %r.nat to ptr, !dbg !179
   %a.ptr69 = inttoptr i64 %start_pos65 to ptr, !dbg !179
   %call70 = call i64 @Lexer.make_token(ptr %a.ptr66, ptr %a.ptr67, ptr %a.ptr68, ptr %a.ptr69), !dbg !179
   ret i64 %call70, !dbg !179
@@ -3422,8 +3422,8 @@ merge58:                                          ; preds = %else57, %then56
 define internal i1 @is_digit(i32 %0) !dbg !180 {
 entry:
   %ch = alloca i64, align 8, !dbg !163
-  %p.i64 = sext i32 %0 to i64, !dbg !163
-  store i64 %p.i64, ptr %ch, align 8, !dbg !163
+  %p.nat = sext i32 %0 to i64, !dbg !163
+  store i64 %p.nat, ptr %ch, align 8, !dbg !163
   %ch1 = load i64, ptr %ch, align 8, !dbg !181
   %ge = icmp sge i64 %ch1, 48, !dbg !181
   %ge.i64 = zext i1 %ge to i64, !dbg !181
@@ -3475,8 +3475,8 @@ and.rhs:                                          ; preds = %entry
   %v.i647 = ptrtoint ptr %self6 to i64, !dbg !192
   %a.ptr = inttoptr i64 %v.i647 to ptr, !dbg !192
   %call = call i32 @Lexer.peek(ptr %a.ptr), !dbg !192
-  %p.i64 = sext i32 %call to i64, !dbg !192
-  %eq8 = icmp eq i64 %p.i64, 120, !dbg !192
+  %p.nat = sext i32 %call to i64, !dbg !192
+  %eq8 = icmp eq i64 %p.nat, 120, !dbg !192
   %eq.i649 = zext i1 %eq8 to i64, !dbg !192
   %or.l = trunc i64 %eq.i649 to i1, !dbg !192
   br i1 %or.l, label %or.merge, label %or.rhs, !dbg !192
@@ -3491,8 +3491,8 @@ or.rhs:                                           ; preds = %and.rhs
   %v.i6411 = ptrtoint ptr %self10 to i64, !dbg !192
   %a.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !192
   %call13 = call i32 @Lexer.peek(ptr %a.ptr12), !dbg !192
-  %p.i6414 = sext i32 %call13 to i64, !dbg !192
-  %eq15 = icmp eq i64 %p.i6414, 88, !dbg !192
+  %p.nat14 = sext i32 %call13 to i64, !dbg !192
+  %eq15 = icmp eq i64 %p.nat14, 88, !dbg !192
   %eq.i6416 = zext i1 %eq15 to i64, !dbg !192
   br label %or.merge, !dbg !192
 
@@ -3534,8 +3534,8 @@ while.cond:                                       ; preds = %while.body, %then
   %ch27 = load i64, ptr %field26, align 8, !dbg !194
   %a.i32 = trunc i64 %ch27 to i32, !dbg !194
   %call28 = call i1 @is_hex_digit(i32 %a.i32), !dbg !194
-  %p.i6429 = zext i1 %call28 to i64, !dbg !194
-  %or.l30 = trunc i64 %p.i6429 to i1, !dbg !194
+  %p.nat29 = zext i1 %call28 to i64, !dbg !194
+  %or.l30 = trunc i64 %p.nat29 to i1, !dbg !194
   br i1 %or.l30, label %or.merge32, label %or.rhs31, !dbg !194
 
 while.body:                                       ; preds = %or.merge32
@@ -3560,11 +3560,11 @@ while.end:                                        ; preds = %or.merge32
   %field54 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr53, i32 0, i32 2, !dbg !195
   %pos55 = load i64, ptr %field54, align 8, !dbg !195
   %call56 = call ptr @slice(i64 %source, i64 %pos, i64 %pos55), !dbg !195
-  %r.i64 = ptrtoint ptr %call56 to i64, !dbg !195
+  %r.nat = ptrtoint ptr %call56 to i64, !dbg !195
   %start_pos57 = load i64, ptr %start_pos, align 8, !dbg !195
   %a.ptr58 = inttoptr i64 %v.i6446 to ptr, !dbg !195
   %a.ptr59 = inttoptr i64 %etag to ptr, !dbg !195
-  %a.ptr60 = inttoptr i64 %r.i64 to ptr, !dbg !195
+  %a.ptr60 = inttoptr i64 %r.nat to ptr, !dbg !195
   %a.ptr61 = inttoptr i64 %start_pos57 to ptr, !dbg !195
   %call62 = call i64 @Lexer.make_token(ptr %a.ptr58, ptr %a.ptr59, ptr %a.ptr60, ptr %a.ptr61), !dbg !195
   ret i64 %call62, !dbg !195
@@ -3589,8 +3589,8 @@ and.rhs71:                                        ; preds = %merge
   %v.i6474 = ptrtoint ptr %self73 to i64, !dbg !195
   %a.ptr75 = inttoptr i64 %v.i6474 to ptr, !dbg !195
   %call76 = call i32 @Lexer.peek(ptr %a.ptr75), !dbg !195
-  %p.i6477 = sext i32 %call76 to i64, !dbg !195
-  %eq78 = icmp eq i64 %p.i6477, 98, !dbg !195
+  %p.nat77 = sext i32 %call76 to i64, !dbg !195
+  %eq78 = icmp eq i64 %p.nat77, 98, !dbg !195
   %eq.i6479 = zext i1 %eq78 to i64, !dbg !195
   %or.l80 = trunc i64 %eq.i6479 to i1, !dbg !195
   br i1 %or.l80, label %or.merge82, label %or.rhs81, !dbg !195
@@ -3605,8 +3605,8 @@ or.rhs81:                                         ; preds = %and.rhs71
   %v.i6484 = ptrtoint ptr %self83 to i64, !dbg !195
   %a.ptr85 = inttoptr i64 %v.i6484 to ptr, !dbg !195
   %call86 = call i32 @Lexer.peek(ptr %a.ptr85), !dbg !195
-  %p.i6487 = sext i32 %call86 to i64, !dbg !195
-  %eq88 = icmp eq i64 %p.i6487, 66, !dbg !195
+  %p.nat87 = sext i32 %call86 to i64, !dbg !195
+  %eq88 = icmp eq i64 %p.nat87, 66, !dbg !195
   %eq.i6489 = zext i1 %eq88 to i64, !dbg !195
   br label %or.merge82, !dbg !195
 
@@ -3665,11 +3665,11 @@ while.end105:                                     ; preds = %or.merge126
   %field150 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr149, i32 0, i32 2, !dbg !197
   %pos151 = load i64, ptr %field150, align 8, !dbg !197
   %call152 = call ptr @slice(i64 %source146, i64 %pos, i64 %pos151), !dbg !197
-  %r.i64153 = ptrtoint ptr %call152 to i64, !dbg !197
+  %r.nat153 = ptrtoint ptr %call152 to i64, !dbg !197
   %start_pos154 = load i64, ptr %start_pos, align 8, !dbg !197
   %a.ptr155 = inttoptr i64 %v.i64140 to ptr, !dbg !197
   %a.ptr156 = inttoptr i64 %etag141 to ptr, !dbg !197
-  %a.ptr157 = inttoptr i64 %r.i64153 to ptr, !dbg !197
+  %a.ptr157 = inttoptr i64 %r.nat153 to ptr, !dbg !197
   %a.ptr158 = inttoptr i64 %start_pos154 to ptr, !dbg !197
   %call159 = call i64 @Lexer.make_token(ptr %a.ptr155, ptr %a.ptr156, ptr %a.ptr157, ptr %a.ptr158), !dbg !197
   ret i64 %call159, !dbg !197
@@ -3712,8 +3712,8 @@ while.cond160:                                    ; preds = %while.body161, %mer
   %ch167 = load i64, ptr %field166, align 8, !dbg !198
   %a.i32168 = trunc i64 %ch167 to i32, !dbg !198
   %call169 = call i1 @is_digit(i32 %a.i32168), !dbg !198
-  %p.i64170 = zext i1 %call169 to i64, !dbg !198
-  %or.l171 = trunc i64 %p.i64170 to i1, !dbg !198
+  %p.nat170 = zext i1 %call169 to i64, !dbg !198
+  %or.l171 = trunc i64 %p.nat170 to i1, !dbg !198
   br i1 %or.l171, label %or.merge173, label %or.rhs172, !dbg !198
 
 while.body161:                                    ; preds = %or.merge173
@@ -3754,8 +3754,8 @@ and.rhs194:                                       ; preds = %while.end162
   %v.i64197 = ptrtoint ptr %self196 to i64, !dbg !198
   %a.ptr198 = inttoptr i64 %v.i64197 to ptr, !dbg !198
   %call199 = call i32 @Lexer.peek(ptr %a.ptr198), !dbg !198
-  %p.i64200 = sext i32 %call199 to i64, !dbg !198
-  %ne = icmp ne i64 %p.i64200, 46, !dbg !198
+  %p.nat200 = sext i32 %call199 to i64, !dbg !198
+  %ne = icmp ne i64 %p.nat200, 46, !dbg !198
   %ne.i64 = zext i1 %ne to i64, !dbg !198
   %and.r201 = trunc i64 %ne.i64 to i1, !dbg !198
   br label %and.merge195, !dbg !198
@@ -3796,8 +3796,8 @@ while.cond210:                                    ; preds = %while.body211, %the
   %ch217 = load i64, ptr %field216, align 8, !dbg !200
   %a.i32218 = trunc i64 %ch217 to i32, !dbg !200
   %call219 = call i1 @is_digit(i32 %a.i32218), !dbg !200
-  %p.i64220 = zext i1 %call219 to i64, !dbg !200
-  %or.l221 = trunc i64 %p.i64220 to i1, !dbg !200
+  %p.nat220 = zext i1 %call219 to i64, !dbg !200
+  %or.l221 = trunc i64 %p.nat220 to i1, !dbg !200
   br i1 %or.l221, label %or.merge223, label %or.rhs222, !dbg !200
 
 while.body211:                                    ; preds = %or.merge223
@@ -3872,9 +3872,9 @@ merge257:                                         ; preds = %else256, %while.end
   %field322 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr321, i32 0, i32 2, !dbg !203
   %pos323 = load i64, ptr %field322, align 8, !dbg !203
   %call324 = call ptr @slice(i64 %source318, i64 %pos, i64 %pos323), !dbg !203
-  %r.i64325 = ptrtoint ptr %call324 to i64, !dbg !203
+  %r.nat325 = ptrtoint ptr %call324 to i64, !dbg !203
   %lit = alloca i64, align 8, !dbg !203
-  store i64 %r.i64325, ptr %lit, align 8, !dbg !203
+  store i64 %r.nat325, ptr %lit, align 8, !dbg !203
     #dbg_declare(ptr %lit, !149, !DIExpression(), !204)
   %is_float326 = load i64, ptr %is_float, align 8, !dbg !203
   %cond327 = trunc i64 %is_float326 to i1, !dbg !203
@@ -3917,8 +3917,8 @@ while.cond287:                                    ; preds = %while.body288, %mer
   %ch294 = load i64, ptr %field293, align 8, !dbg !202
   %a.i32295 = trunc i64 %ch294 to i32, !dbg !202
   %call296 = call i1 @is_digit(i32 %a.i32295), !dbg !202
-  %p.i64297 = zext i1 %call296 to i64, !dbg !202
-  %or.l298 = trunc i64 %p.i64297 to i1, !dbg !202
+  %p.nat297 = zext i1 %call296 to i64, !dbg !202
+  %or.l298 = trunc i64 %p.nat297 to i1, !dbg !202
   br i1 %or.l298, label %or.merge300, label %or.rhs299, !dbg !202
 
 while.body288:                                    ; preds = %or.merge300
@@ -3953,7 +3953,7 @@ then328:                                          ; preds = %merge257
   %start_pos334 = load i64, ptr %start_pos, align 8, !dbg !205
   %a.ptr335 = inttoptr i64 %v.i64332 to ptr, !dbg !205
   %a.ptr336 = inttoptr i64 %etag333 to ptr, !dbg !205
-  %a.ptr337 = inttoptr i64 %r.i64325 to ptr, !dbg !205
+  %a.ptr337 = inttoptr i64 %r.nat325 to ptr, !dbg !205
   %a.ptr338 = inttoptr i64 %start_pos334 to ptr, !dbg !205
   %call339 = call i64 @Lexer.make_token(ptr %a.ptr335, ptr %a.ptr336, ptr %a.ptr337, ptr %a.ptr338), !dbg !205
   ret i64 %call339, !dbg !205
@@ -3968,7 +3968,7 @@ merge330:                                         ; preds = %else329
   %start_pos343 = load i64, ptr %start_pos, align 8, !dbg !144
   %a.ptr344 = inttoptr i64 %v.i64341 to ptr, !dbg !144
   %a.ptr345 = inttoptr i64 %etag342 to ptr, !dbg !144
-  %a.ptr346 = inttoptr i64 %r.i64325 to ptr, !dbg !144
+  %a.ptr346 = inttoptr i64 %r.nat325 to ptr, !dbg !144
   %a.ptr347 = inttoptr i64 %start_pos343 to ptr, !dbg !144
   %call348 = call i64 @Lexer.make_token(ptr %a.ptr344, ptr %a.ptr345, ptr %a.ptr346, ptr %a.ptr347), !dbg !144
   ret i64 %call348, !dbg !144
@@ -3977,8 +3977,8 @@ merge330:                                         ; preds = %else329
 define internal i1 @is_ident_start(i32 %0) !dbg !206 {
 entry:
   %ch = alloca i64, align 8, !dbg !207
-  %p.i64 = sext i32 %0 to i64, !dbg !207
-  store i64 %p.i64, ptr %ch, align 8, !dbg !207
+  %p.nat = sext i32 %0 to i64, !dbg !207
+  store i64 %p.nat, ptr %ch, align 8, !dbg !207
   %ch1 = load i64, ptr %ch, align 8, !dbg !209
   %eq = icmp eq i64 %ch1, 95, !dbg !209
   %eq.i64 = zext i1 %eq to i64, !dbg !209
@@ -4056,8 +4056,8 @@ while.cond:                                       ; preds = %while.body, %entry
   %ch = load i64, ptr %field5, align 8, !dbg !212
   %a.i32 = trunc i64 %ch to i32, !dbg !212
   %call = call i1 @is_ident_cont(i32 %a.i32), !dbg !212
-  %p.i64 = zext i1 %call to i64, !dbg !212
-  %cond = trunc i64 %p.i64 to i1, !dbg !212
+  %p.nat = zext i1 %call to i64, !dbg !212
+  %cond = trunc i64 %p.nat to i1, !dbg !212
   br i1 %cond, label %while.body, label %while.end, !dbg !212
 
 while.body:                                       ; preds = %while.cond
@@ -4079,11 +4079,11 @@ while.end:                                        ; preds = %while.cond
   %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 2, !dbg !213
   %pos16 = load i64, ptr %field15, align 8, !dbg !213
   %call17 = call ptr @slice(i64 %source, i64 %pos, i64 %pos16), !dbg !213
-  %r.i64 = ptrtoint ptr %call17 to i64, !dbg !213
+  %r.nat = ptrtoint ptr %call17 to i64, !dbg !213
   %lit = alloca i64, align 8, !dbg !213
-  store i64 %r.i64, ptr %lit, align 8, !dbg !213
+  store i64 %r.nat, ptr %lit, align 8, !dbg !213
     #dbg_declare(ptr %lit, !172, !DIExpression(), !214)
-  %call18 = call i64 @keyword_lookup(i64 %r.i64), !dbg !215
+  %call18 = call i64 @keyword_lookup(i64 %r.nat), !dbg !215
   %kind = alloca i64, align 8, !dbg !215
   store i64 %call18, ptr %kind, align 8, !dbg !215
     #dbg_declare(ptr %kind, !173, !DIExpression(), !216)
@@ -4092,7 +4092,7 @@ while.end:                                        ; preds = %while.cond
   %start_pos21 = load i64, ptr %start_pos, align 8, !dbg !168
   %a.ptr22 = inttoptr i64 %v.i6420 to ptr, !dbg !168
   %a.ptr23 = inttoptr i64 %call18 to ptr, !dbg !168
-  %a.ptr24 = inttoptr i64 %r.i64 to ptr, !dbg !168
+  %a.ptr24 = inttoptr i64 %r.nat to ptr, !dbg !168
   %a.ptr25 = inttoptr i64 %start_pos21 to ptr, !dbg !168
   %call26 = call i64 @Lexer.make_token(ptr %a.ptr22, ptr %a.ptr23, ptr %a.ptr24, ptr %a.ptr25), !dbg !168
   ret i64 %call26, !dbg !168
@@ -4121,8 +4121,8 @@ and.rhs:                                          ; preds = %entry
   %v.i643 = ptrtoint ptr %self2 to i64, !dbg !179
   %a.ptr = inttoptr i64 %v.i643 to ptr, !dbg !179
   %call = call i32 @Lexer.peek(ptr %a.ptr), !dbg !179
-  %p.i64 = sext i32 %call to i64, !dbg !179
-  %eq4 = icmp eq i64 %p.i64, 34, !dbg !179
+  %p.nat = sext i32 %call to i64, !dbg !179
+  %eq4 = icmp eq i64 %p.nat, 34, !dbg !179
   %eq.i645 = zext i1 %eq4 to i64, !dbg !179
   %and.r = trunc i64 %eq.i645 to i1, !dbg !179
   br label %and.merge, !dbg !179
@@ -4137,8 +4137,8 @@ and.rhs7:                                         ; preds = %and.merge
   %v.i6410 = ptrtoint ptr %self9 to i64, !dbg !179
   %a.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !179
   %call12 = call i32 @Lexer.peek2(ptr %a.ptr11), !dbg !179
-  %p.i6413 = sext i32 %call12 to i64, !dbg !179
-  %eq14 = icmp eq i64 %p.i6413, 34, !dbg !179
+  %p.nat13 = sext i32 %call12 to i64, !dbg !179
+  %eq14 = icmp eq i64 %p.nat13, 34, !dbg !179
   %eq.i6415 = zext i1 %eq14 to i64, !dbg !179
   %and.r16 = trunc i64 %eq.i6415 to i1, !dbg !179
   br label %and.merge8, !dbg !179
@@ -4223,9 +4223,9 @@ while.end:                                        ; preds = %while.cond
   %field124 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr123, i32 0, i32 2, !dbg !224
   %pos125 = load i64, ptr %field124, align 8, !dbg !224
   %call126 = call ptr @slice(i64 %source120, i64 %pos, i64 %pos125), !dbg !224
-  %r.i64127 = ptrtoint ptr %call126 to i64, !dbg !224
+  %r.nat127 = ptrtoint ptr %call126 to i64, !dbg !224
   %lit128 = alloca i64, align 8, !dbg !224
-  store i64 %r.i64127, ptr %lit128, align 8, !dbg !224
+  store i64 %r.nat127, ptr %lit128, align 8, !dbg !224
     #dbg_declare(ptr %lit128, !187, !DIExpression(), !225)
   %self129 = load ptr, ptr %self, align 8, !dbg !220
   %v.i64130 = ptrtoint ptr %self129 to i64, !dbg !220
@@ -4233,7 +4233,7 @@ while.end:                                        ; preds = %while.cond
   %start_pos132 = load i64, ptr %start_pos, align 8, !dbg !220
   %a.ptr133 = inttoptr i64 %v.i64130 to ptr, !dbg !220
   %a.ptr134 = inttoptr i64 %etag131 to ptr, !dbg !220
-  %a.ptr135 = inttoptr i64 %r.i64127 to ptr, !dbg !220
+  %a.ptr135 = inttoptr i64 %r.nat127 to ptr, !dbg !220
   %a.ptr136 = inttoptr i64 %start_pos132 to ptr, !dbg !220
   %call137 = call i64 @Lexer.make_token(ptr %a.ptr133, ptr %a.ptr134, ptr %a.ptr135, ptr %a.ptr136), !dbg !220
   ret i64 %call137, !dbg !220
@@ -4243,8 +4243,8 @@ and.rhs45:                                        ; preds = %while.body
   %v.i6448 = ptrtoint ptr %self47 to i64, !dbg !219
   %a.ptr49 = inttoptr i64 %v.i6448 to ptr, !dbg !219
   %call50 = call i32 @Lexer.peek(ptr %a.ptr49), !dbg !219
-  %p.i6451 = sext i32 %call50 to i64, !dbg !219
-  %eq52 = icmp eq i64 %p.i6451, 34, !dbg !219
+  %p.nat51 = sext i32 %call50 to i64, !dbg !219
+  %eq52 = icmp eq i64 %p.nat51, 34, !dbg !219
   %eq.i6453 = zext i1 %eq52 to i64, !dbg !219
   %and.r54 = trunc i64 %eq.i6453 to i1, !dbg !219
   br label %and.merge46, !dbg !219
@@ -4259,8 +4259,8 @@ and.rhs57:                                        ; preds = %and.merge46
   %v.i6460 = ptrtoint ptr %self59 to i64, !dbg !219
   %a.ptr61 = inttoptr i64 %v.i6460 to ptr, !dbg !219
   %call62 = call i32 @Lexer.peek2(ptr %a.ptr61), !dbg !219
-  %p.i6463 = sext i32 %call62 to i64, !dbg !219
-  %eq64 = icmp eq i64 %p.i6463, 34, !dbg !219
+  %p.nat63 = sext i32 %call62 to i64, !dbg !219
+  %eq64 = icmp eq i64 %p.nat63, 34, !dbg !219
   %eq.i6465 = zext i1 %eq64 to i64, !dbg !219
   %and.r66 = trunc i64 %eq.i6465 to i1, !dbg !219
   br label %and.merge58, !dbg !219
@@ -4282,9 +4282,9 @@ then69:                                           ; preds = %and.merge58
   %field79 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr78, i32 0, i32 2, !dbg !226
   %pos80 = load i64, ptr %field79, align 8, !dbg !226
   %call81 = call ptr @slice(i64 %source, i64 %pos, i64 %pos80), !dbg !226
-  %r.i64 = ptrtoint ptr %call81 to i64, !dbg !226
+  %r.nat = ptrtoint ptr %call81 to i64, !dbg !226
   %lit = alloca i64, align 8, !dbg !226
-  store i64 %r.i64, ptr %lit, align 8, !dbg !226
+  store i64 %r.nat, ptr %lit, align 8, !dbg !226
     #dbg_declare(ptr %lit, !186, !DIExpression(), !227)
   %self82 = load ptr, ptr %self, align 8, !dbg !226
   %v.i6483 = ptrtoint ptr %self82 to i64, !dbg !226
@@ -4304,7 +4304,7 @@ then69:                                           ; preds = %and.merge58
   %start_pos93 = load i64, ptr %start_pos, align 8, !dbg !228
   %a.ptr94 = inttoptr i64 %v.i6492 to ptr, !dbg !228
   %a.ptr95 = inttoptr i64 %etag to ptr, !dbg !228
-  %a.ptr96 = inttoptr i64 %r.i64 to ptr, !dbg !228
+  %a.ptr96 = inttoptr i64 %r.nat to ptr, !dbg !228
   %a.ptr97 = inttoptr i64 %start_pos93 to ptr, !dbg !228
   %call98 = call i64 @Lexer.make_token(ptr %a.ptr94, ptr %a.ptr95, ptr %a.ptr96, ptr %a.ptr97), !dbg !228
   ret i64 %call98, !dbg !228
@@ -4371,9 +4371,9 @@ while.end149:                                     ; preds = %and.merge171
   %field193 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr192, i32 0, i32 2, !dbg !229
   %pos194 = load i64, ptr %field193, align 8, !dbg !229
   %call195 = call ptr @slice(i64 %source189, i64 %pos145, i64 %pos194), !dbg !229
-  %r.i64196 = ptrtoint ptr %call195 to i64, !dbg !229
+  %r.nat196 = ptrtoint ptr %call195 to i64, !dbg !229
   %lit197 = alloca i64, align 8, !dbg !229
-  store i64 %r.i64196, ptr %lit197, align 8, !dbg !229
+  store i64 %r.nat196, ptr %lit197, align 8, !dbg !229
     #dbg_declare(ptr %lit197, !189, !DIExpression(), !230)
   %self198 = load ptr, ptr %self, align 8, !dbg !229
   %v.i64199 = ptrtoint ptr %self198 to i64, !dbg !229
@@ -4435,7 +4435,7 @@ merge208:                                         ; preds = %else207, %then206
   %start_pos216 = load i64, ptr %start_pos, align 8, !dbg !182
   %a.ptr217 = inttoptr i64 %v.i64214 to ptr, !dbg !182
   %a.ptr218 = inttoptr i64 %etag215 to ptr, !dbg !182
-  %a.ptr219 = inttoptr i64 %r.i64196 to ptr, !dbg !182
+  %a.ptr219 = inttoptr i64 %r.nat196 to ptr, !dbg !182
   %a.ptr220 = inttoptr i64 %start_pos216 to ptr, !dbg !182
   %call221 = call i64 @Lexer.make_token(ptr %a.ptr217, ptr %a.ptr218, ptr %a.ptr219, ptr %a.ptr220), !dbg !182
   ret i64 %call221, !dbg !182
@@ -4448,24 +4448,24 @@ declare i64 @ends_stmt(i64)
 define internal i1 @is_ident_cont(i32 %0) !dbg !231 {
 entry:
   %ch = alloca i64, align 8, !dbg !209
-  %p.i64 = sext i32 %0 to i64, !dbg !209
-  store i64 %p.i64, ptr %ch, align 8, !dbg !209
+  %p.nat = sext i32 %0 to i64, !dbg !209
+  store i64 %p.nat, ptr %ch, align 8, !dbg !209
   %ch1 = load i64, ptr %ch, align 8, !dbg !232
   %a.i32 = trunc i64 %ch1 to i32, !dbg !232
   %call = call i1 @is_ident_start(i32 %a.i32), !dbg !232
-  %p.i642 = zext i1 %call to i64, !dbg !232
-  %or.l = trunc i64 %p.i642 to i1, !dbg !232
+  %p.nat2 = zext i1 %call to i64, !dbg !232
+  %or.l = trunc i64 %p.nat2 to i1, !dbg !232
   br i1 %or.l, label %or.merge, label %or.rhs, !dbg !232
 
 or.rhs:                                           ; preds = %entry
   %ch3 = load i64, ptr %ch, align 8, !dbg !232
   %a.i324 = trunc i64 %ch3 to i32, !dbg !232
   %call5 = call i1 @is_digit(i32 %a.i324), !dbg !232
-  %p.i646 = zext i1 %call5 to i64, !dbg !232
+  %p.nat6 = zext i1 %call5 to i64, !dbg !232
   br label %or.merge, !dbg !232
 
 or.merge:                                         ; preds = %or.rhs, %entry
-  %or = phi i64 [ 1, %entry ], [ %p.i646, %or.rhs ], !dbg !232
+  %or = phi i64 [ 1, %entry ], [ %p.nat6, %or.rhs ], !dbg !232
   %r.i1 = trunc i64 %or to i1, !dbg !232
   ret i1 %r.i1, !dbg !232
 }
@@ -4481,13 +4481,13 @@ declare i64 @TokenKind.RawStringLit()
 define internal i1 @is_hex_digit(i32 %0) !dbg !208 {
 entry:
   %ch = alloca i64, align 8, !dbg !181
-  %p.i64 = sext i32 %0 to i64, !dbg !181
-  store i64 %p.i64, ptr %ch, align 8, !dbg !181
+  %p.nat = sext i32 %0 to i64, !dbg !181
+  store i64 %p.nat, ptr %ch, align 8, !dbg !181
   %ch1 = load i64, ptr %ch, align 8, !dbg !207
   %a.i32 = trunc i64 %ch1 to i32, !dbg !207
   %call = call i1 @is_digit(i32 %a.i32), !dbg !207
-  %p.i642 = zext i1 %call to i64, !dbg !207
-  %or.l = trunc i64 %p.i642 to i1, !dbg !207
+  %p.nat2 = zext i1 %call to i64, !dbg !207
+  %or.l = trunc i64 %p.nat2 to i1, !dbg !207
   br i1 %or.l, label %or.merge, label %or.rhs, !dbg !207
 
 or.rhs:                                           ; preds = %entry

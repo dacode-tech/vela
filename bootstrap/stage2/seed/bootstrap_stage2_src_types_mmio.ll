@@ -654,8 +654,8 @@ merge:                                            ; preds = %else
   %name = load i64, ptr %field5, align 8, !dbg !68
   %a.ptr = inttoptr i64 %name to ptr, !dbg !68
   %call = call i1 @starts_with_underscore(ptr %a.ptr), !dbg !68
-  %p.i64 = zext i1 %call to i64, !dbg !68
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !68
+  %p.nat = zext i1 %call to i64, !dbg !68
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !68
   ret i1 %r.i1, !dbg !68
 }
 
@@ -1063,18 +1063,18 @@ entry:
   %v.i64 = ptrtoint ptr %def1 to i64, !dbg !119
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !119
   %call = call ptr @bitfield_validate_ranges(ptr %a.ptr), !dbg !119
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !119
+  %r.nat = ptrtoint ptr %call to i64, !dbg !119
   %range_err = alloca i64, align 8, !dbg !119
-  store i64 %r.i64, ptr %range_err, align 8, !dbg !119
+  store i64 %r.nat, ptr %range_err, align 8, !dbg !119
     #dbg_declare(ptr %range_err, !116, !DIExpression(), !120)
-  %call2 = call i64 @len(i64 %r.i64), !dbg !119
+  %call2 = call i64 @len(i64 %r.nat), !dbg !119
   %gt = icmp sgt i64 %call2, 0, !dbg !119
   %gt.i64 = zext i1 %gt to i64, !dbg !119
   %cond = trunc i64 %gt.i64 to i1, !dbg !119
   br i1 %cond, label %then, label %else, !dbg !119
 
 then:                                             ; preds = %entry
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !121
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !121
   ret ptr %ret.ptr, !dbg !121
 
 else:                                             ; preds = %entry
@@ -1085,18 +1085,18 @@ merge:                                            ; preds = %else
   %v.i644 = ptrtoint ptr %def3 to i64, !dbg !122
   %a.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !122
   %call6 = call ptr @bitfield_validate_no_overlap(ptr %a.ptr5), !dbg !122
-  %r.i647 = ptrtoint ptr %call6 to i64, !dbg !122
+  %r.nat7 = ptrtoint ptr %call6 to i64, !dbg !122
   %overlap_err = alloca i64, align 8, !dbg !122
-  store i64 %r.i647, ptr %overlap_err, align 8, !dbg !122
+  store i64 %r.nat7, ptr %overlap_err, align 8, !dbg !122
     #dbg_declare(ptr %overlap_err, !117, !DIExpression(), !123)
-  %call8 = call i64 @len(i64 %r.i647), !dbg !122
+  %call8 = call i64 @len(i64 %r.nat7), !dbg !122
   %gt9 = icmp sgt i64 %call8, 0, !dbg !122
   %gt.i6410 = zext i1 %gt9 to i64, !dbg !122
   %cond11 = trunc i64 %gt.i6410 to i1, !dbg !122
   br i1 %cond11, label %then12, label %else13, !dbg !122
 
 then12:                                           ; preds = %merge
-  %ret.ptr15 = inttoptr i64 %r.i647 to ptr, !dbg !124
+  %ret.ptr15 = inttoptr i64 %r.nat7 to ptr, !dbg !124
   ret ptr %ret.ptr15, !dbg !124
 
 else13:                                           ; preds = %merge
@@ -1643,11 +1643,11 @@ for.end:                                          ; preds = %for.cond
   %v.i6435 = ptrtoint ptr %def34 to i64, !dbg !188
   %a.ptr = inttoptr i64 %v.i6435 to ptr, !dbg !188
   %call36 = call ptr @peripheral_validate_no_overlap(ptr %a.ptr), !dbg !188
-  %r.i64 = ptrtoint ptr %call36 to i64, !dbg !188
+  %r.nat = ptrtoint ptr %call36 to i64, !dbg !188
   %overlap_err = alloca i64, align 8, !dbg !188
-  store i64 %r.i64, ptr %overlap_err, align 8, !dbg !188
+  store i64 %r.nat, ptr %overlap_err, align 8, !dbg !188
     #dbg_declare(ptr %overlap_err, !181, !DIExpression(), !189)
-  %call37 = call i64 @len(i64 %r.i64), !dbg !188
+  %call37 = call i64 @len(i64 %r.nat), !dbg !188
   %gt = icmp sgt i64 %call37, 0, !dbg !188
   %gt.i64 = zext i1 %gt to i64, !dbg !188
   %cond38 = trunc i64 %gt.i64 to i1, !dbg !188
@@ -1674,7 +1674,7 @@ merge22:                                          ; preds = %else21
   br label %for.inc, !dbg !187
 
 then39:                                           ; preds = %for.end
-  %ret.ptr42 = inttoptr i64 %r.i64 to ptr, !dbg !190
+  %ret.ptr42 = inttoptr i64 %r.nat to ptr, !dbg !190
   ret ptr %ret.ptr42, !dbg !190
 
 else40:                                           ; preds = %for.end
@@ -1781,8 +1781,8 @@ define ptr @validate_modify_op(ptr %0, ptr %1, i64 %2) !dbg !196 {
 entry:
   %op = alloca ptr, align 8, !dbg !193
   store ptr %0, ptr %op, align 8, !dbg !193
-  %bitfield = alloca ptr, align 8, !dbg !193
-  store ptr %1, ptr %bitfield, align 8, !dbg !193
+  %bf = alloca ptr, align 8, !dbg !193
+  store ptr %1, ptr %bf, align 8, !dbg !193
   %access_mode = alloca i64, align 8, !dbg !193
   store i64 %2, ptr %access_mode, align 8, !dbg !193
   %access_mode1 = load i64, ptr %access_mode, align 8, !dbg !193
@@ -1895,8 +1895,8 @@ while.body:                                       ; preds = %while.cond
   br i1 %cond39, label %then, label %else, !dbg !208
 
 while.end:                                        ; preds = %while.cond
-  %bitfield54 = load ptr, ptr %bitfield, align 8, !dbg !211
-  %v.i6455 = ptrtoint ptr %bitfield54 to i64, !dbg !211
+  %bf54 = load ptr, ptr %bf, align 8, !dbg !211
+  %v.i6455 = ptrtoint ptr %bf54 to i64, !dbg !211
   %f.ptr56 = inttoptr i64 %idx to ptr, !dbg !211
   %fget57 = call i64 @MmioFieldAssign.__field_get_field_name(ptr %f.ptr56), !dbg !211
   %a.ptr = inttoptr i64 %v.i6455 to ptr, !dbg !211
@@ -1948,8 +1948,8 @@ then64:                                           ; preds = %while.end
   %concat.i6476 = ptrtoint ptr %concat75 to i64, !dbg !209
   %concat77 = call ptr @__vela_string_concat(i64 %concat.i6476, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [26 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64)), !dbg !209
   %concat.i6478 = ptrtoint ptr %concat77 to i64, !dbg !209
-  %bitfield79 = load ptr, ptr %bitfield, align 8, !dbg !209
-  %field80 = call i64 @BitfieldDef.__field_get_name(ptr %bitfield79), !dbg !209
+  %bf79 = load ptr, ptr %bf, align 8, !dbg !209
+  %field80 = call i64 @BitfieldDef.__field_get_name(ptr %bf79), !dbg !209
   %concat81 = call ptr @__vela_string_concat(i64 %concat.i6478, i64 %field80), !dbg !209
   %concat.i6482 = ptrtoint ptr %concat81 to i64, !dbg !209
   %concat83 = call ptr @__vela_string_concat(i64 %concat.i6482, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64)), !dbg !209
@@ -2000,9 +2000,9 @@ entry:
   %v.i647 = ptrtoint ptr %name6 to i64, !dbg !218
   %a.ptr = inttoptr i64 %v.i647 to ptr, !dbg !218
   %call = call i1 @starts_with_underscore(ptr %a.ptr), !dbg !218
-  %p.i64 = zext i1 %call to i64, !dbg !218
+  %p.nat = zext i1 %call to i64, !dbg !218
   %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !218
-  store i64 %p.i64, ptr %field8, align 8, !dbg !218
+  store i64 %p.nat, ptr %field8, align 8, !dbg !218
   %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !218
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64), ptr %field9, align 8, !dbg !218
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !218
@@ -2048,8 +2048,8 @@ define ptr @make_register(ptr %0, ptr %1, i64 %2, i64 %3, i64 %4) !dbg !221 {
 entry:
   %name = alloca ptr, align 8, !dbg !220
   store ptr %0, ptr %name, align 8, !dbg !220
-  %bitfield = alloca ptr, align 8, !dbg !220
-  store ptr %1, ptr %bitfield, align 8, !dbg !220
+  %bf_name = alloca ptr, align 8, !dbg !220
+  store ptr %1, ptr %bf_name, align 8, !dbg !220
   %addr = alloca i64, align 8, !dbg !220
   store i64 %2, ptr %addr, align 8, !dbg !220
   %mode = alloca i64, align 8, !dbg !220
@@ -2061,8 +2061,8 @@ entry:
   %v.i64 = ptrtoint ptr %name1 to i64, !dbg !222
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !222
   store i64 %v.i64, ptr %field, align 8, !dbg !222
-  %bitfield2 = load ptr, ptr %bitfield, align 8, !dbg !222
-  %v.i643 = ptrtoint ptr %bitfield2 to i64, !dbg !222
+  %bf_name2 = load ptr, ptr %bf_name, align 8, !dbg !222
+  %v.i643 = ptrtoint ptr %bf_name2 to i64, !dbg !222
   %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !222
   store i64 %v.i643, ptr %field4, align 8, !dbg !222
   %addr5 = load i64, ptr %addr, align 8, !dbg !222

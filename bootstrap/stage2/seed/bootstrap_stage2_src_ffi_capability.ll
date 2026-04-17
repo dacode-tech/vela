@@ -687,9 +687,9 @@ entry:
   %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !17
   store i64 %v.i643, ptr %field4, align 8, !dbg !17
   %call = call ptr @isolation_config_default(), !dbg !17
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !17
+  %r.nat = ptrtoint ptr %call to i64, !dbg !17
   %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !17
-  store i64 %r.i64, ptr %field5, align 8, !dbg !17
+  store i64 %r.nat, ptr %field5, align 8, !dbg !17
   %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !17
   store i64 0, ptr %field6, align 8, !dbg !17
   %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !17
@@ -1862,20 +1862,20 @@ merge99:                                          ; preds = %else98, %then97
 define ptr @compute_risk_level(i1 %0, i1 %1, i1 %2, i1 %3, i1 %4, i64 %5) !dbg !151 {
 entry:
   %is_isolated = alloca i64, align 8, !dbg !141
-  %p.i64 = zext i1 %0 to i64, !dbg !141
-  store i64 %p.i64, ptr %is_isolated, align 8, !dbg !141
+  %p.nat = zext i1 %0 to i64, !dbg !141
+  store i64 %p.nat, ptr %is_isolated, align 8, !dbg !141
   %has_profile = alloca i64, align 8, !dbg !141
-  %p.i641 = zext i1 %1 to i64, !dbg !141
-  store i64 %p.i641, ptr %has_profile, align 8, !dbg !141
+  %p.nat1 = zext i1 %1 to i64, !dbg !141
+  store i64 %p.nat1, ptr %has_profile, align 8, !dbg !141
   %no_network = alloca i64, align 8, !dbg !141
-  %p.i642 = zext i1 %2 to i64, !dbg !141
-  store i64 %p.i642, ptr %no_network, align 8, !dbg !141
+  %p.nat2 = zext i1 %2 to i64, !dbg !141
+  store i64 %p.nat2, ptr %no_network, align 8, !dbg !141
   %no_exec = alloca i64, align 8, !dbg !141
-  %p.i643 = zext i1 %3 to i64, !dbg !141
-  store i64 %p.i643, ptr %no_exec, align 8, !dbg !141
+  %p.nat3 = zext i1 %3 to i64, !dbg !141
+  store i64 %p.nat3, ptr %no_exec, align 8, !dbg !141
   %no_fs_write = alloca i64, align 8, !dbg !141
-  %p.i644 = zext i1 %4 to i64, !dbg !141
-  store i64 %p.i644, ptr %no_fs_write, align 8, !dbg !141
+  %p.nat4 = zext i1 %4 to i64, !dbg !141
+  store i64 %p.nat4, ptr %no_fs_write, align 8, !dbg !141
   %violation_count = alloca i64, align 8, !dbg !141
   store i64 %5, ptr %violation_count, align 8, !dbg !141
   %violation_count5 = load i64, ptr %violation_count, align 8, !dbg !141
@@ -2135,9 +2135,9 @@ for.end40:                                        ; preds = %for.cond37
   %a.i180 = trunc i64 %fget74 to i1, !dbg !190
   %a.i181 = trunc i64 %fget76 to i1, !dbg !190
   %call82 = call ptr @compute_risk_level(i1 %a.i1, i1 %a.i178, i1 %a.i179, i1 %a.i180, i1 %a.i181, i64 %viol_count77), !dbg !190
-  %r.i64 = ptrtoint ptr %call82 to i64, !dbg !190
+  %r.nat = ptrtoint ptr %call82 to i64, !dbg !190
   %risk = alloca i64, align 8, !dbg !190
-  store i64 %r.i64, ptr %risk, align 8, !dbg !190
+  store i64 %r.nat, ptr %risk, align 8, !dbg !190
     #dbg_declare(ptr %risk, !167, !DIExpression(), !191)
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !177
   %f.ptr83 = inttoptr i64 %idx to ptr, !dbg !177
@@ -2161,7 +2161,7 @@ for.end40:                                        ; preds = %for.cond37
   %field97 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !177
   store i64 %viol_count96, ptr %field97, align 8, !dbg !177
   %field98 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !177
-  store i64 %r.i64, ptr %field98, align 8, !dbg !177
+  store i64 %r.nat, ptr %field98, align 8, !dbg !177
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !177
   %entry99 = alloca i64, align 8, !dbg !177
   store i64 %struct.i64, ptr %entry99, align 8, !dbg !177
@@ -2212,8 +2212,8 @@ entry:
   %a.i1 = trunc i64 %is_isolated to i1, !dbg !198
   %a.i111 = trunc i64 %strne to i1, !dbg !198
   %call = call ptr @compute_risk_level(i1 %a.i1, i1 %a.i111, i1 false, i1 false, i1 false, i64 %violation_count), !dbg !198
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !198
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !198
+  %r.nat = ptrtoint ptr %call to i64, !dbg !198
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !198
   ret ptr %ret.ptr, !dbg !198
 }
 

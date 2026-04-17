@@ -361,8 +361,8 @@ for.end:                                          ; preds = %for.cond
   %v.i6431 = ptrtoint ptr %self30 to i64, !dbg !20
   %a.ptr32 = inttoptr i64 %v.i6431 to ptr, !dbg !20
   %call33 = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr32), !dbg !20
-  %p.i64 = zext i1 %call33 to i64, !dbg !20
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !20
+  %p.nat = zext i1 %call33 to i64, !dbg !20
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !20
   %not = zext i1 %not.cmp to i64, !dbg !20
   %cond = trunc i64 %not to i1, !dbg !20
   br i1 %cond, label %then, label %else, !dbg !20
@@ -547,8 +547,8 @@ for.body:                                         ; preds = %for.cond
   %v.i64 = ptrtoint ptr %self3 to i64, !dbg !46
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !46
   %call4 = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr), !dbg !46
-  %p.i64 = zext i1 %call4 to i64, !dbg !46
-  %cond = trunc i64 %p.i64 to i1, !dbg !46
+  %p.nat = zext i1 %call4 to i64, !dbg !46
+  %cond = trunc i64 %p.nat to i1, !dbg !46
   br i1 %cond, label %then, label %else, !dbg !46
 
 for.inc:                                          ; preds = %merge
@@ -646,8 +646,8 @@ entry:
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !62
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !62
   %call = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr), !dbg !62
-  %p.i64 = zext i1 %call to i64, !dbg !62
-  %cond = trunc i64 %p.i64 to i1, !dbg !62
+  %p.nat = zext i1 %call to i64, !dbg !62
+  %cond = trunc i64 %p.nat to i1, !dbg !62
   br i1 %cond, label %then, label %else, !dbg !62
 
 then:                                             ; preds = %entry
@@ -699,8 +699,8 @@ entry:
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !69
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !69
   %call = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr), !dbg !69
-  %p.i64 = zext i1 %call to i64, !dbg !69
-  %cond = trunc i64 %p.i64 to i1, !dbg !69
+  %p.nat = zext i1 %call to i64, !dbg !69
+  %cond = trunc i64 %p.nat to i1, !dbg !69
   br i1 %cond, label %then, label %else, !dbg !69
 
 then:                                             ; preds = %entry
@@ -823,9 +823,9 @@ entry:
   %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !81
   store i64 0, ptr %field, align 8, !dbg !81
   %call = call ptr @safe_const_unit(), !dbg !81
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !81
+  %r.nat = ptrtoint ptr %call to i64, !dbg !81
   %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !81
-  store i64 %r.i64, ptr %field2, align 8, !dbg !81
+  store i64 %r.nat, ptr %field2, align 8, !dbg !81
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !81
   %enum.ptr = call ptr @MirTermKind.Return(i64 %struct.i64), !dbg !81
   %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !81
@@ -1337,8 +1337,8 @@ entry:
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !67
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !67
   %call = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr), !dbg !67
-  %p.i64 = zext i1 %call to i64, !dbg !67
-  %cond = trunc i64 %p.i64 to i1, !dbg !67
+  %p.nat = zext i1 %call to i64, !dbg !67
+  %cond = trunc i64 %p.nat to i1, !dbg !67
   br i1 %cond, label %then, label %else, !dbg !67
 
 then:                                             ; preds = %entry
@@ -1395,8 +1395,8 @@ entry:
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !141
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !141
   %call = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr), !dbg !141
-  %p.i64 = zext i1 %call to i64, !dbg !141
-  %cond = trunc i64 %p.i64 to i1, !dbg !141
+  %p.nat = zext i1 %call to i64, !dbg !141
+  %cond = trunc i64 %p.nat to i1, !dbg !141
   br i1 %cond, label %then, label %else, !dbg !141
 
 then:                                             ; preds = %entry
@@ -1686,8 +1686,8 @@ entry:
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !47
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !47
   %call = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr), !dbg !47
-  %p.i64 = zext i1 %call to i64, !dbg !47
-  %cond = trunc i64 %p.i64 to i1, !dbg !47
+  %p.nat = zext i1 %call to i64, !dbg !47
+  %cond = trunc i64 %p.nat to i1, !dbg !47
   br i1 %cond, label %then, label %else, !dbg !47
 
 then:                                             ; preds = %entry
@@ -2513,8 +2513,8 @@ match.end:                                        ; preds = %match.arm24, %match
   %v.i6444 = ptrtoint ptr %self43 to i64, !dbg !251
   %a.ptr45 = inttoptr i64 %v.i6444 to ptr, !dbg !251
   %call46 = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr45), !dbg !251
-  %p.i64 = zext i1 %call46 to i64, !dbg !251
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !251
+  %p.nat = zext i1 %call46 to i64, !dbg !251
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !251
   %not = zext i1 %not.cmp to i64, !dbg !251
   %cond = trunc i64 %not to i1, !dbg !251
   br i1 %cond, label %then, label %else, !dbg !251
@@ -2615,8 +2615,8 @@ entry:
   %v.i6421 = ptrtoint ptr %self20 to i64, !dbg !209
   %a.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !209
   %call23 = call i1 @MirBuilder.current_block_terminated(ptr %a.ptr22), !dbg !209
-  %p.i64 = zext i1 %call23 to i64, !dbg !209
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !209
+  %p.nat = zext i1 %call23 to i64, !dbg !209
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !209
   %not = zext i1 %not.cmp to i64, !dbg !209
   %cond = trunc i64 %not to i1, !dbg !209
   br i1 %cond, label %then, label %else, !dbg !209
@@ -3438,8 +3438,8 @@ then:                                             ; preds = %for.body140
   %idx158 = call i64 @List.__index(i64 %locals156, i64 %lid157), !dbg !349
   %a.ptr159 = inttoptr i64 %idx158 to ptr, !dbg !349
   %call160 = call ptr @_get_local_name(ptr %a.ptr159), !dbg !349
-  %r.i64 = ptrtoint ptr %call160 to i64, !dbg !349
-  %call161 = call i64 @List.push(i64 %local_names151, i64 %r.i64), !dbg !349
+  %r.nat = ptrtoint ptr %call160 to i64, !dbg !349
+  %call161 = call i64 @List.push(i64 %local_names151, i64 %r.nat), !dbg !349
   br label %merge, !dbg !349
 
 else:                                             ; preds = %for.body140

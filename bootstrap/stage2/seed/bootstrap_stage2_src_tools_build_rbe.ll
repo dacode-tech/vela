@@ -884,9 +884,9 @@ entry:
   %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !51
   store i64 %v.i64, ptr %field4, align 8, !dbg !51
   %call5 = call ptr @rbe_stats_create(), !dbg !51
-  %r.i64 = ptrtoint ptr %call5 to i64, !dbg !51
+  %r.nat = ptrtoint ptr %call5 to i64, !dbg !51
   %field6 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !51
-  store i64 %r.i64, ptr %field6, align 8, !dbg !51
+  store i64 %r.nat, ptr %field6, align 8, !dbg !51
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !51
   %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !51
   ret ptr %ret.ptr, !dbg !51
@@ -1634,9 +1634,9 @@ entry:
   %config = load i64, ptr %field, align 8, !dbg !139
   %a.ptr = inttoptr i64 %config to ptr, !dbg !139
   %call3 = call ptr @rbe_validate_config(ptr %a.ptr), !dbg !139
-  %r.i64 = ptrtoint ptr %call3 to i64, !dbg !139
+  %r.nat = ptrtoint ptr %call3 to i64, !dbg !139
   %cfg_v = alloca i64, align 8, !dbg !139
-  store i64 %r.i64, ptr %cfg_v, align 8, !dbg !139
+  store i64 %r.nat, ptr %cfg_v, align 8, !dbg !139
     #dbg_declare(ptr %cfg_v, !129, !DIExpression(), !140)
   %ei = alloca i64, align 8, !dbg !141
   store i64 0, ptr %ei, align 8, !dbg !141
@@ -1645,7 +1645,7 @@ entry:
 
 while.cond:                                       ; preds = %while.body, %entry
   %ei4 = load i64, ptr %ei, align 8, !dbg !143
-  %s.ptr5 = inttoptr i64 %r.i64 to ptr, !dbg !143
+  %s.ptr5 = inttoptr i64 %r.nat to ptr, !dbg !143
   %field6 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 2, !dbg !143
   %errors7 = load i64, ptr %field6, align 8, !dbg !143
   %call8 = call i64 @List.len(i64 %errors7), !dbg !143
@@ -1656,7 +1656,7 @@ while.cond:                                       ; preds = %while.body, %entry
 
 while.body:                                       ; preds = %while.cond
   %errors9 = load i64, ptr %errors, align 8, !dbg !143
-  %s.ptr10 = inttoptr i64 %r.i64 to ptr, !dbg !143
+  %s.ptr10 = inttoptr i64 %r.nat to ptr, !dbg !143
   %field11 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 2, !dbg !143
   %errors12 = load i64, ptr %field11, align 8, !dbg !143
   %ei13 = load i64, ptr %ei, align 8, !dbg !143
@@ -1675,7 +1675,7 @@ while.end:                                        ; preds = %while.cond
 
 while.cond16:                                     ; preds = %while.body17, %while.end
   %wi19 = load i64, ptr %wi, align 8, !dbg !147
-  %s.ptr20 = inttoptr i64 %r.i64 to ptr, !dbg !147
+  %s.ptr20 = inttoptr i64 %r.nat to ptr, !dbg !147
   %field21 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr20, i32 0, i32 3, !dbg !147
   %warnings22 = load i64, ptr %field21, align 8, !dbg !147
   %call23 = call i64 @List.len(i64 %warnings22), !dbg !147
@@ -1686,7 +1686,7 @@ while.cond16:                                     ; preds = %while.body17, %whil
 
 while.body17:                                     ; preds = %while.cond16
   %warnings27 = load i64, ptr %warnings, align 8, !dbg !147
-  %s.ptr28 = inttoptr i64 %r.i64 to ptr, !dbg !147
+  %s.ptr28 = inttoptr i64 %r.nat to ptr, !dbg !147
   %field29 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr28, i32 0, i32 3, !dbg !147
   %warnings30 = load i64, ptr %field29, align 8, !dbg !147
   %wi31 = load i64, ptr %wi, align 8, !dbg !147
@@ -2226,9 +2226,9 @@ while.body:                                       ; preds = %while.cond
   %f.ptr = inttoptr i64 %idx to ptr, !dbg !222
   %fget = call i64 @RbeJob.__field_get_status(ptr %f.ptr), !dbg !222
   %call21 = call ptr @rbe_worker_status_name(i64 %fget), !dbg !222
-  %r.i64 = ptrtoint ptr %call21 to i64, !dbg !222
+  %r.nat = ptrtoint ptr %call21 to i64, !dbg !222
   %st = alloca i64, align 8, !dbg !222
-  store i64 %r.i64, ptr %st, align 8, !dbg !222
+  store i64 %r.nat, ptr %st, align 8, !dbg !222
     #dbg_declare(ptr %st, !209, !DIExpression(), !223)
   %out22 = load ptr, ptr %out, align 8, !dbg !224
   %concat23 = call ptr @__vela_string_concat(ptr %out22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64)), !dbg !224
@@ -2241,7 +2241,7 @@ while.body:                                       ; preds = %while.cond
   %concat.i6430 = ptrtoint ptr %concat29 to i64, !dbg !224
   %concat31 = call ptr @__vela_string_concat(i64 %concat.i6430, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64)), !dbg !224
   %concat.i6432 = ptrtoint ptr %concat31 to i64, !dbg !224
-  %concat33 = call ptr @__vela_string_concat(i64 %concat.i6432, i64 %r.i64), !dbg !224
+  %concat33 = call ptr @__vela_string_concat(i64 %concat.i6432, i64 %r.nat), !dbg !224
   %concat.i6434 = ptrtoint ptr %concat33 to i64, !dbg !224
   %concat35 = call ptr @__vela_string_concat(i64 %concat.i6434, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64)), !dbg !224
   %concat.i6436 = ptrtoint ptr %concat35 to i64, !dbg !224
@@ -2292,9 +2292,9 @@ while.body47:                                     ; preds = %while.cond46
   %f.ptr65 = inttoptr i64 %idx64 to ptr, !dbg !231
   %fget66 = call i64 @RbeJob.__field_get_status(ptr %f.ptr65), !dbg !231
   %call67 = call ptr @rbe_job_status_name(i64 %fget66), !dbg !231
-  %r.i6468 = ptrtoint ptr %call67 to i64, !dbg !231
+  %r.nat68 = ptrtoint ptr %call67 to i64, !dbg !231
   %js = alloca i64, align 8, !dbg !231
-  store i64 %r.i6468, ptr %js, align 8, !dbg !231
+  store i64 %r.nat68, ptr %js, align 8, !dbg !231
     #dbg_declare(ptr %js, !212, !DIExpression(), !232)
   %out69 = load ptr, ptr %out, align 8, !dbg !233
   %concat70 = call ptr @__vela_string_concat(ptr %out69, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.92, i32 0, i32 1) to i64)), !dbg !233
@@ -2307,7 +2307,7 @@ while.body47:                                     ; preds = %while.cond46
   %concat.i6477 = ptrtoint ptr %concat76 to i64, !dbg !233
   %concat78 = call ptr @__vela_string_concat(i64 %concat.i6477, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.96, i32 0, i32 1) to i64)), !dbg !233
   %concat.i6479 = ptrtoint ptr %concat78 to i64, !dbg !233
-  %concat80 = call ptr @__vela_string_concat(i64 %concat.i6479, i64 %r.i6468), !dbg !233
+  %concat80 = call ptr @__vela_string_concat(i64 %concat.i6479, i64 %r.nat68), !dbg !233
   %concat.i6481 = ptrtoint ptr %concat80 to i64, !dbg !233
   %concat82 = call ptr @__vela_string_concat(i64 %concat.i6481, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.97, i32 0, i32 1) to i64)), !dbg !233
   %concat.i6483 = ptrtoint ptr %concat82 to i64, !dbg !233

@@ -164,8 +164,8 @@ match.arm2:                                       ; preds = %match.next
   %fget = call i64 @RefTypeInfo.__field_get_elem(ptr %xm.ptr), !dbg !14
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !14
   %call12 = call i1 @is_secret_type(ptr %a.ptr), !dbg !14
-  %p.i64 = zext i1 %call12 to i64, !dbg !14
-  %r.i113 = trunc i64 %p.i64 to i1, !dbg !14
+  %p.nat = zext i1 %call12 to i64, !dbg !14
+  %r.i113 = trunc i64 %p.nat to i1, !dbg !14
   ret i1 %r.i113, !dbg !14
 
 match.next8:                                      ; preds = %match.next
@@ -278,8 +278,8 @@ match.arm13:                                      ; preds = %match.next
   %fget = call i64 @RefTypeInfo.__field_get_elem(ptr %xm.ptr), !dbg !19
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !19
   %call23 = call ptr @unwrap_secret_inner(ptr %a.ptr), !dbg !19
-  %r.i64 = ptrtoint ptr %call23 to i64, !dbg !19
-  %ret.ptr24 = inttoptr i64 %r.i64 to ptr, !dbg !19
+  %r.nat = ptrtoint ptr %call23 to i64, !dbg !19
+  %ret.ptr24 = inttoptr i64 %r.nat to ptr, !dbg !19
   ret ptr %ret.ptr24, !dbg !19
 
 match.next19:                                     ; preds = %match.next
@@ -694,8 +694,8 @@ match.end:                                        ; preds = %match.arm15
   %match.val = load i64, ptr %match.res, align 8, !dbg !61
   %a.ptr = inttoptr i64 %call12 to ptr, !dbg !61
   %call16 = call i1 @is_secret_type(ptr %a.ptr), !dbg !61
-  %p.i64 = zext i1 %call16 to i64, !dbg !61
-  %cond17 = trunc i64 %p.i64 to i1, !dbg !61
+  %p.nat = zext i1 %call16 to i64, !dbg !61
+  %cond17 = trunc i64 %p.nat to i1, !dbg !61
   br i1 %cond17, label %then18, label %else19, !dbg !61
 
 match.arm:                                        ; preds = %tag.done
@@ -725,8 +725,8 @@ else19:                                           ; preds = %match.end
 merge20:                                          ; preds = %else19
   %a.ptr28 = inttoptr i64 %call12 to ptr, !dbg !63
   %call29 = call ptr @make_secret_type(ptr %a.ptr28), !dbg !63
-  %r.i64 = ptrtoint ptr %call29 to i64, !dbg !63
-  ret i64 %r.i64, !dbg !63
+  %r.nat = ptrtoint ptr %call29 to i64, !dbg !63
+  ret i64 %r.nat, !dbg !63
 }
 
 define i64 @Checker.check_secret_expose(ptr %0, ptr %1, ptr %2) !dbg !64 {
@@ -764,24 +764,24 @@ merge:                                            ; preds = %else
   %v.i64 = ptrtoint ptr %receiver_type8 to i64, !dbg !74
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !74
   %call9 = call ptr @unwrap_secret_inner(ptr %a.ptr), !dbg !74
-  %r.i64 = ptrtoint ptr %call9 to i64, !dbg !74
+  %r.nat = ptrtoint ptr %call9 to i64, !dbg !74
   %inner = alloca i64, align 8, !dbg !74
-  store i64 %r.i64, ptr %inner, align 8, !dbg !74
+  store i64 %r.nat, ptr %inner, align 8, !dbg !74
     #dbg_declare(ptr %inner, !66, !DIExpression(), !75)
   %match.res = alloca i64, align 8, !dbg !74
   store i64 0, ptr %match.res, align 8, !dbg !74
-  %is.null = icmp eq i64 %r.i64, 0, !dbg !74
+  %is.null = icmp eq i64 %r.nat, 0, !dbg !74
   br i1 %is.null, label %tag.null, label %tag.gep, !dbg !74
 
 tag.gep:                                          ; preds = %merge
-  %subj.ptr = inttoptr i64 %r.i64 to ptr, !dbg !74
+  %subj.ptr = inttoptr i64 %r.nat to ptr, !dbg !74
   %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !74
   %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !74
   %tag.ext = zext i8 %tag.i8 to i64, !dbg !74
   br label %tag.done, !dbg !74
 
 tag.null:                                         ; preds = %merge
-  %tag.mask = and i64 %r.i64, 255, !dbg !74
+  %tag.mask = and i64 %r.nat, 255, !dbg !74
   br label %tag.done, !dbg !74
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
@@ -886,26 +886,25 @@ merge48:                                          ; preds = %else47
   %param = alloca i64, align 8, !dbg !82
   store i64 %idx59, ptr %param, align 8, !dbg !82
     #dbg_declare(ptr %param, !68, !DIExpression(), !83)
-  %tag60 = call i64 @Type.Ref(), !dbg !84
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !84
-  %field61 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !84
-  store i64 0, ptr %field61, align 8, !dbg !84
-  %field62 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !84
-  store i64 %r.i64, ptr %field62, align 8, !dbg !84
+  %field60 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !84
+  store i64 0, ptr %field60, align 8, !dbg !84
+  %field61 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !84
+  store i64 %r.nat, ptr %field61, align 8, !dbg !84
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !84
-  %shl = shl i64 %struct.i64, 8, !dbg !84
-  %enum = or i64 %shl, %tag60, !dbg !84
+  %enum.ptr = call ptr @Type.Ref(i64 %struct.i64), !dbg !84
+  %enum.i6462 = ptrtoint ptr %enum.ptr to i64, !dbg !84
   %ref_inner = alloca i64, align 8, !dbg !84
-  store i64 %enum, ptr %ref_inner, align 8, !dbg !84
+  store i64 %enum.i6462, ptr %ref_inner, align 8, !dbg !84
     #dbg_declare(ptr %ref_inner, !69, !DIExpression(), !85)
-  %call63 = call i64 @types_equal(i64 %idx59, i64 %r.i64), !dbg !84
+  %call63 = call i64 @types_equal(i64 %idx59, i64 %r.nat), !dbg !84
   %not.cmp = icmp eq i64 %call63, 0, !dbg !84
   %not = zext i1 %not.cmp to i64, !dbg !84
   %cond64 = trunc i64 %not to i1, !dbg !84
   br i1 %cond64, label %then65, label %else66, !dbg !84
 
 then65:                                           ; preds = %merge48
-  %call68 = call i64 @types_equal(i64 %idx59, i64 %enum), !dbg !84
+  %call68 = call i64 @types_equal(i64 %idx59, i64 %enum.i6462), !dbg !84
   %not.cmp69 = icmp eq i64 %call68, 0, !dbg !84
   %not70 = zext i1 %not.cmp69 to i64, !dbg !84
   %cond71 = trunc i64 %not70 to i1, !dbg !84
@@ -922,7 +921,7 @@ merge67:                                          ; preds = %else66, %merge74
   ret i64 %ret, !dbg !80
 
 then72:                                           ; preds = %then65
-  %call75 = call i64 @type_name(i64 %r.i64), !dbg !87
+  %call75 = call i64 @type_name(i64 %r.nat), !dbg !87
   %expected = alloca i64, align 8, !dbg !87
   store i64 %call75, ptr %expected, align 8, !dbg !87
     #dbg_declare(ptr %expected, !70, !DIExpression(), !88)
@@ -994,8 +993,8 @@ merge:                                            ; preds = %else
   %v.i64 = ptrtoint ptr %receiver_type8 to i64, !dbg !94
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !94
   %call9 = call i1 @is_secret_type(ptr %a.ptr), !dbg !94
-  %p.i64 = zext i1 %call9 to i64, !dbg !94
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !94
+  %p.nat = zext i1 %call9 to i64, !dbg !94
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !94
   %not = zext i1 %not.cmp to i64, !dbg !94
   %cond10 = trunc i64 %not to i1, !dbg !94
   br i1 %cond10, label %then11, label %else12, !dbg !94
@@ -1053,24 +1052,24 @@ merge:                                            ; preds = %else
   %v.i64 = ptrtoint ptr %receiver_type8 to i64, !dbg !105
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !105
   %call9 = call ptr @unwrap_secret_inner(ptr %a.ptr), !dbg !105
-  %r.i64 = ptrtoint ptr %call9 to i64, !dbg !105
+  %r.nat = ptrtoint ptr %call9 to i64, !dbg !105
   %receiver_inner = alloca i64, align 8, !dbg !105
-  store i64 %r.i64, ptr %receiver_inner, align 8, !dbg !105
+  store i64 %r.nat, ptr %receiver_inner, align 8, !dbg !105
     #dbg_declare(ptr %receiver_inner, !99, !DIExpression(), !106)
   %match.res = alloca i64, align 8, !dbg !105
   store i64 0, ptr %match.res, align 8, !dbg !105
-  %is.null = icmp eq i64 %r.i64, 0, !dbg !105
+  %is.null = icmp eq i64 %r.nat, 0, !dbg !105
   br i1 %is.null, label %tag.null, label %tag.gep, !dbg !105
 
 tag.gep:                                          ; preds = %merge
-  %subj.ptr = inttoptr i64 %r.i64 to ptr, !dbg !105
+  %subj.ptr = inttoptr i64 %r.nat to ptr, !dbg !105
   %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !105
   %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !105
   %tag.ext = zext i8 %tag.i8 to i64, !dbg !105
   br label %tag.done, !dbg !105
 
 tag.null:                                         ; preds = %merge
-  %tag.mask = and i64 %r.i64, 255, !dbg !105
+  %tag.mask = and i64 %r.nat, 255, !dbg !105
   br label %tag.done, !dbg !105
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
@@ -1095,8 +1094,8 @@ match.end:                                        ; preds = %match.arm17
     #dbg_declare(ptr %arg_type, !100, !DIExpression(), !109)
   %a.ptr23 = inttoptr i64 %call22 to ptr, !dbg !108
   %call24 = call i1 @is_secret_type(ptr %a.ptr23), !dbg !108
-  %p.i64 = zext i1 %call24 to i64, !dbg !108
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !108
+  %p.nat = zext i1 %call24 to i64, !dbg !108
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !108
   %not = zext i1 %not.cmp to i64, !dbg !108
   %cond25 = trunc i64 %not to i1, !dbg !108
   br i1 %cond25, label %then26, label %else27, !dbg !108
@@ -1133,11 +1132,11 @@ else27:                                           ; preds = %match.end
 merge28:                                          ; preds = %else27
   %a.ptr36 = inttoptr i64 %call22 to ptr, !dbg !111
   %call37 = call ptr @unwrap_secret_inner(ptr %a.ptr36), !dbg !111
-  %r.i6438 = ptrtoint ptr %call37 to i64, !dbg !111
+  %r.nat38 = ptrtoint ptr %call37 to i64, !dbg !111
   %arg_inner = alloca i64, align 8, !dbg !111
-  store i64 %r.i6438, ptr %arg_inner, align 8, !dbg !111
+  store i64 %r.nat38, ptr %arg_inner, align 8, !dbg !111
     #dbg_declare(ptr %arg_inner, !101, !DIExpression(), !112)
-  %call39 = call i64 @types_equal(i64 %r.i64, i64 %r.i6438), !dbg !111
+  %call39 = call i64 @types_equal(i64 %r.nat, i64 %r.nat38), !dbg !111
   %not.cmp40 = icmp eq i64 %call39, 0, !dbg !111
   %not41 = zext i1 %not.cmp40 to i64, !dbg !111
   %cond42 = trunc i64 %not41 to i1, !dbg !111
@@ -1213,8 +1212,8 @@ entry:
   %v.i64 = ptrtoint ptr %t1 to i64, !dbg !118
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !118
   %call = call i1 @is_secret_type(ptr %a.ptr), !dbg !118
-  %p.i64 = zext i1 %call to i64, !dbg !118
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !118
+  %p.nat = zext i1 %call to i64, !dbg !118
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !118
   %not = zext i1 %not.cmp to i64, !dbg !118
   %cond = trunc i64 %not to i1, !dbg !118
   br i1 %cond, label %then, label %else, !dbg !118
@@ -1391,8 +1390,8 @@ entry:
   %t = alloca ptr, align 8, !dbg !131
   store ptr %2, ptr %t, align 8, !dbg !131
   %mutable = alloca i64, align 8, !dbg !131
-  %p.i64 = zext i1 %3 to i64, !dbg !131
-  store i64 %p.i64, ptr %mutable, align 8, !dbg !131
+  %p.nat = zext i1 %3 to i64, !dbg !131
+  store i64 %p.nat, ptr %mutable, align 8, !dbg !131
   %self1 = load i64, ptr %self, align 8, !dbg !131
   %xm.ptr = inttoptr i64 %self1 to ptr, !dbg !131
   %fget = call i64 @Checker.__field_get_scope(ptr %xm.ptr), !dbg !131

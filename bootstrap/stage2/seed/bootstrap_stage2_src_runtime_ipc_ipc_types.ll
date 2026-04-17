@@ -1447,8 +1447,8 @@ entry:
   %id = alloca i64, align 8, !dbg !96
   store i64 %1, ptr %id, align 8, !dbg !96
   %is_sender = alloca i64, align 8, !dbg !96
-  %p.i64 = zext i1 %2 to i64, !dbg !96
-  store i64 %p.i64, ptr %is_sender, align 8, !dbg !96
+  %p.nat = zext i1 %2 to i64, !dbg !96
+  store i64 %p.nat, ptr %is_sender, align 8, !dbg !96
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !109
   %config1 = load ptr, ptr %config, align 8, !dbg !109
   %v.i64 = ptrtoint ptr %config1 to i64, !dbg !109
@@ -1663,8 +1663,8 @@ entry:
   %platform = alloca ptr, align 8, !dbg !121
   store ptr %2, ptr %platform, align 8, !dbg !121
   %supported = alloca i64, align 8, !dbg !121
-  %p.i64 = zext i1 %3 to i64, !dbg !121
-  store i64 %p.i64, ptr %supported, align 8, !dbg !121
+  %p.nat = zext i1 %3 to i64, !dbg !121
+  store i64 %p.nat, ptr %supported, align 8, !dbg !121
   %syscall_name = alloca ptr, align 8, !dbg !121
   store ptr %4, ptr %syscall_name, align 8, !dbg !121
   %cap = alloca ptr, align 8, !dbg !121
@@ -1825,21 +1825,21 @@ entry:
   %platform = alloca ptr, align 8, !dbg !128
   store ptr %1, ptr %platform, align 8, !dbg !128
   %call = call ptr @ipc_platform_mappings(), !dbg !136
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !136
+  %r.nat = ptrtoint ptr %call to i64, !dbg !136
   %table = alloca i64, align 8, !dbg !136
-  store i64 %r.i64, ptr %table, align 8, !dbg !136
+  store i64 %r.nat, ptr %table, align 8, !dbg !136
     #dbg_declare(ptr %table, !131, !DIExpression(), !137)
   %kind1 = load i64, ptr %kind, align 8, !dbg !138
   %a.ptr = inttoptr i64 %kind1 to ptr, !dbg !138
   %call2 = call ptr @ipc_channel_kind_name(ptr %a.ptr), !dbg !138
-  %r.i643 = ptrtoint ptr %call2 to i64, !dbg !138
+  %r.nat3 = ptrtoint ptr %call2 to i64, !dbg !138
   %kind_name = alloca i64, align 8, !dbg !138
-  store i64 %r.i643, ptr %kind_name, align 8, !dbg !138
+  store i64 %r.nat3, ptr %kind_name, align 8, !dbg !138
     #dbg_declare(ptr %kind_name, !132, !DIExpression(), !139)
   %i = alloca i64, align 8, !dbg !140
   store i64 0, ptr %i, align 8, !dbg !140
     #dbg_declare(ptr %i, !133, !DIExpression(), !141)
-  %s.ptr = inttoptr i64 %r.i64 to ptr, !dbg !142
+  %s.ptr = inttoptr i64 %r.nat to ptr, !dbg !142
   %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !142
   %mappings = load i64, ptr %field, align 8, !dbg !142
   %call4 = call i64 @List.len(i64 %mappings), !dbg !142
@@ -1856,7 +1856,7 @@ while.cond:                                       ; preds = %merge, %entry
   br i1 %cond, label %while.body, label %while.end, !dbg !144
 
 while.body:                                       ; preds = %while.cond
-  %s.ptr6 = inttoptr i64 %r.i64 to ptr, !dbg !145
+  %s.ptr6 = inttoptr i64 %r.nat to ptr, !dbg !145
   %field7 = getelementptr inbounds nuw { i64 }, ptr %s.ptr6, i32 0, i32 0, !dbg !145
   %mappings8 = load i64, ptr %field7, align 8, !dbg !145
   %i9 = load i64, ptr %i, align 8, !dbg !145
@@ -1880,8 +1880,8 @@ then:                                             ; preds = %while.body
   %fget13 = call i64 @IpcPlatformMapping.__field_get_channel_kind(ptr %f.ptr12), !dbg !145
   %a.ptr14 = inttoptr i64 %fget13 to ptr, !dbg !145
   %call15 = call ptr @ipc_channel_kind_name(ptr %a.ptr14), !dbg !145
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !145
-  %streq17 = call i64 @str_eq(i64 %r.i6416, i64 %r.i643), !dbg !145
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !145
+  %streq17 = call i64 @str_eq(i64 %r.nat16, i64 %r.nat3), !dbg !145
   %cond18 = trunc i64 %streq17 to i1, !dbg !145
   br i1 %cond18, label %then19, label %else20, !dbg !145
 

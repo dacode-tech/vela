@@ -90,8 +90,8 @@ declare noalias ptr @malloc(i32)
 define ptr @default_executor_config() !dbg !12 {
 entry:
   %call = call ptr @new_executor_config(i64 1024, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64) to ptr)), !dbg !13
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !13
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !13
+  %r.nat = ptrtoint ptr %call to i64, !dbg !13
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !13
   ret ptr %ret.ptr, !dbg !13
 }
 
@@ -501,13 +501,13 @@ entry:
   %name = load i64, ptr %field5, align 8, !dbg !72
   %a.ptr = inttoptr i64 %name to ptr, !dbg !72
   %call = call ptr @new_executor_config(i64 %max_tasks, ptr %a.ptr), !dbg !72
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !72
+  %r.nat = ptrtoint ptr %call to i64, !dbg !72
   %copied_config = alloca i64, align 8, !dbg !72
-  store i64 %r.i64, ptr %copied_config, align 8, !dbg !72
+  store i64 %r.nat, ptr %copied_config, align 8, !dbg !72
     #dbg_declare(ptr %copied_config, !71, !DIExpression(), !73)
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !74
   %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !74
-  store i64 %r.i64, ptr %field6, align 8, !dbg !74
+  store i64 %r.nat, ptr %field6, align 8, !dbg !74
   %config7 = load ptr, ptr %config, align 8, !dbg !74
   %v.i648 = ptrtoint ptr %config7 to i64, !dbg !74
   %s.ptr9 = inttoptr i64 %v.i648 to ptr, !dbg !74
@@ -519,9 +519,9 @@ entry:
   %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !74
   store i64 %call13, ptr %field14, align 8, !dbg !74
   %call15 = call ptr @new_run_queue(), !dbg !74
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !74
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !74
   %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !74
-  store i64 %r.i6416, ptr %field17, align 8, !dbg !74
+  store i64 %r.nat16, ptr %field17, align 8, !dbg !74
   %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !74
   store i64 1, ptr %field18, align 8, !dbg !74
   %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !74
@@ -546,13 +546,13 @@ entry:
   %v.i64 = ptrtoint ptr %name2 to i64, !dbg !78
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !78
   %call = call ptr @new_executor_config(i64 %max_tasks1, ptr %a.ptr), !dbg !78
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !78
+  %r.nat = ptrtoint ptr %call to i64, !dbg !78
   %config = alloca i64, align 8, !dbg !78
-  store i64 %r.i64, ptr %config, align 8, !dbg !78
+  store i64 %r.nat, ptr %config, align 8, !dbg !78
     #dbg_declare(ptr %config, !77, !DIExpression(), !79)
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !80
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !80
-  store i64 %r.i64, ptr %field, align 8, !dbg !80
+  store i64 %r.nat, ptr %field, align 8, !dbg !80
   %name3 = load ptr, ptr %name, align 8, !dbg !80
   %v.i644 = ptrtoint ptr %name3 to i64, !dbg !80
   %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !80
@@ -561,9 +561,9 @@ entry:
   %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !80
   store i64 %call6, ptr %field7, align 8, !dbg !80
   %call8 = call ptr @new_run_queue(), !dbg !80
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !80
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !80
   %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !80
-  store i64 %r.i649, ptr %field10, align 8, !dbg !80
+  store i64 %r.nat9, ptr %field10, align 8, !dbg !80
   %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !80
   store i64 1, ptr %field11, align 8, !dbg !80
   %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !80
@@ -910,8 +910,8 @@ then8:                                            ; preds = %merge
   %task_id15 = load i64, ptr %task_id, align 8, !dbg !145
   %a.ptr16 = inttoptr i64 %run_queue to ptr, !dbg !145
   %call17 = call i1 @run_queue_contains(ptr %a.ptr16, i64 %task_id15), !dbg !145
-  %p.i64 = zext i1 %call17 to i64, !dbg !145
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !145
+  %p.nat = zext i1 %call17 to i64, !dbg !145
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !145
   %not = zext i1 %not.cmp to i64, !dbg !145
   %cond18 = trunc i64 %not to i1, !dbg !145
   br i1 %cond18, label %then19, label %else20, !dbg !145
@@ -1166,8 +1166,8 @@ match.arm:                                        ; preds = %while.body
   %run_queue = load i64, ptr %field18, align 8, !dbg !191
   %a.ptr = inttoptr i64 %run_queue to ptr, !dbg !191
   %call19 = call i1 @run_queue_contains(ptr %a.ptr, i64 %call14), !dbg !191
-  %p.i64 = zext i1 %call19 to i64, !dbg !191
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !191
+  %p.nat = zext i1 %call19 to i64, !dbg !191
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !191
   %not = zext i1 %not.cmp to i64, !dbg !191
   %cond20 = trunc i64 %not to i1, !dbg !191
   br i1 %cond20, label %then, label %else, !dbg !191
@@ -1230,8 +1230,8 @@ else39:                                           ; preds = %while.body30
   %run_queue45 = load i64, ptr %field44, align 8, !dbg !195
   %a.ptr46 = inttoptr i64 %run_queue45 to ptr, !dbg !195
   %call47 = call i1 @run_queue_is_empty(ptr %a.ptr46), !dbg !195
-  %p.i6448 = zext i1 %call47 to i64, !dbg !195
-  %cond49 = trunc i64 %p.i6448 to i1, !dbg !195
+  %p.nat48 = zext i1 %call47 to i64, !dbg !195
+  %cond49 = trunc i64 %p.nat48 to i1, !dbg !195
   br i1 %cond49, label %then50, label %else51, !dbg !195
 
 merge40:                                          ; preds = %merge52, %then38
@@ -1383,8 +1383,8 @@ entry:
   %run_queue = load i64, ptr %field, align 8, !dbg !219
   %a.ptr = inttoptr i64 %run_queue to ptr, !dbg !219
   %call = call i1 @run_queue_is_empty(ptr %a.ptr), !dbg !219
-  %p.i64 = zext i1 %call to i64, !dbg !219
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !219
+  %p.nat = zext i1 %call to i64, !dbg !219
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !219
   %not = zext i1 %not.cmp to i64, !dbg !219
   %cond = trunc i64 %not to i1, !dbg !219
   br i1 %cond, label %then, label %else, !dbg !219
@@ -1921,8 +1921,8 @@ entry:
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !323
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !323
   %call = call i1 @executor_is_idle(ptr %a.ptr), !dbg !323
-  %p.i64 = zext i1 %call to i64, !dbg !323
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !323
+  %p.nat = zext i1 %call to i64, !dbg !323
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !323
   ret i1 %r.i1, !dbg !323
 }
 

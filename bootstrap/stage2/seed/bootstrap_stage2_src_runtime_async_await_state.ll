@@ -263,8 +263,8 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !15
   %a.ptr = inttoptr i64 %state to ptr, !dbg !15
   %call = call i1 @await_state_is_terminal(ptr %a.ptr), !dbg !15
-  %p.i64 = zext i1 %call to i64, !dbg !15
-  %cond = trunc i64 %p.i64 to i1, !dbg !15
+  %p.nat = zext i1 %call to i64, !dbg !15
+  %cond = trunc i64 %p.nat to i1, !dbg !15
   br i1 %cond, label %then, label %else, !dbg !15
 
 then:                                             ; preds = %entry
@@ -505,9 +505,9 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !46
   %a.ptr = inttoptr i64 %state to ptr, !dbg !46
   %call = call ptr @await_state_name(ptr %a.ptr), !dbg !46
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !46
+  %r.nat = ptrtoint ptr %call to i64, !dbg !46
   %sname = alloca i64, align 8, !dbg !46
-  store i64 %r.i64, ptr %sname, align 8, !dbg !46
+  store i64 %r.nat, ptr %sname, align 8, !dbg !46
     #dbg_declare(ptr %sname, !44, !DIExpression(), !47)
   %site2 = load ptr, ptr %site, align 8, !dbg !48
   %field3 = call i64 @AwaitSite.__field_get_id(ptr %site2), !dbg !48
@@ -517,7 +517,7 @@ entry:
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !48
   %concat4 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !48
   %concat.i645 = ptrtoint ptr %concat4 to i64, !dbg !48
-  %concat6 = call ptr @__vela_string_concat(i64 %concat.i645, i64 %r.i64), !dbg !48
+  %concat6 = call ptr @__vela_string_concat(i64 %concat.i645, i64 %r.nat), !dbg !48
   %concat.i647 = ptrtoint ptr %concat6 to i64, !dbg !48
   %concat8 = call ptr @__vela_string_concat(i64 %concat.i647, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !48
   %concat.i649 = ptrtoint ptr %concat8 to i64, !dbg !48
@@ -957,16 +957,16 @@ match.end:                                        ; preds = %match.arm
   %source_line7 = load i64, ptr %source_line, align 8, !dbg !87
   %source_col8 = load i64, ptr %source_col, align 8, !dbg !87
   %call9 = call ptr @new_await_site(i64 %add, i64 %source_line7, i64 %source_col8), !dbg !87
-  %r.i64 = ptrtoint ptr %call9 to i64, !dbg !87
+  %r.nat = ptrtoint ptr %call9 to i64, !dbg !87
   %site = alloca i64, align 8, !dbg !87
-  store i64 %r.i64, ptr %site, align 8, !dbg !87
+  store i64 %r.nat, ptr %site, align 8, !dbg !87
     #dbg_declare(ptr %site, !79, !DIExpression(), !88)
   %sm10 = load ptr, ptr %sm, align 8, !dbg !87
   %v.i6411 = ptrtoint ptr %sm10 to i64, !dbg !87
   %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !87
   %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 2, !dbg !87
   %await_sites14 = load i64, ptr %field13, align 8, !dbg !87
-  %call15 = call i64 @List.push(i64 %await_sites14, i64 %r.i64), !dbg !87
+  %call15 = call i64 @List.push(i64 %await_sites14, i64 %r.nat), !dbg !87
   ret i64 %add, !dbg !89
 
 match.arm:                                        ; preds = %entry
@@ -998,8 +998,8 @@ entry:
   %current_phase = load i64, ptr %field, align 8, !dbg !89
   %a.ptr = inttoptr i64 %current_phase to ptr, !dbg !89
   %call = call i1 @phase_is_terminal(ptr %a.ptr), !dbg !89
-  %p.i64 = zext i1 %call to i64, !dbg !89
-  %cond = trunc i64 %p.i64 to i1, !dbg !89
+  %p.nat = zext i1 %call to i64, !dbg !89
+  %cond = trunc i64 %p.nat to i1, !dbg !89
   br i1 %cond, label %then, label %else, !dbg !89
 
 then:                                             ; preds = %entry
@@ -1087,8 +1087,8 @@ match.end:                                        ; preds = %match.arm33, %match
   %fget = call i64 @AwaitSite.__field_get_state(ptr %f.ptr), !dbg !115
   %a.ptr46 = inttoptr i64 %fget to ptr, !dbg !115
   %call47 = call i1 @await_state_is_terminal(ptr %a.ptr46), !dbg !115
-  %p.i6448 = zext i1 %call47 to i64, !dbg !115
-  %cond49 = trunc i64 %p.i6448 to i1, !dbg !115
+  %p.nat48 = zext i1 %call47 to i64, !dbg !115
+  %cond49 = trunc i64 %p.nat48 to i1, !dbg !115
   br i1 %cond49, label %then50, label %else51, !dbg !115
 
 match.arm:                                        ; preds = %merge16
@@ -1182,11 +1182,11 @@ then66:                                           ; preds = %while.body
   %inner_task_id77 = load i64, ptr %inner_task_id, align 8, !dbg !130
   %a.ptr78 = inttoptr i64 %site76 to ptr, !dbg !130
   %call79 = call i1 @await_site_begin_poll(ptr %a.ptr78, i64 %inner_task_id77), !dbg !130
-  %p.i6480 = zext i1 %call79 to i64, !dbg !130
+  %p.nat80 = zext i1 %call79 to i64, !dbg !130
   %ok = alloca i64, align 8, !dbg !130
-  store i64 %p.i6480, ptr %ok, align 8, !dbg !130
+  store i64 %p.nat80, ptr %ok, align 8, !dbg !130
     #dbg_declare(ptr %ok, !101, !DIExpression(), !131)
-  %not.cmp = icmp eq i64 %p.i6480, 0, !dbg !130
+  %not.cmp = icmp eq i64 %p.nat80, 0, !dbg !130
   %not = zext i1 %not.cmp to i64, !dbg !130
   %cond81 = trunc i64 %not to i1, !dbg !130
   br i1 %cond81, label %then82, label %else83, !dbg !130
@@ -1253,8 +1253,8 @@ merge:                                            ; preds = %else
   %current_phase = load i64, ptr %field5, align 8, !dbg !142
   %a.ptr = inttoptr i64 %current_phase to ptr, !dbg !142
   %call = call i1 @phase_is_terminal(ptr %a.ptr), !dbg !142
-  %p.i64 = zext i1 %call to i64, !dbg !142
-  %cond6 = trunc i64 %p.i64 to i1, !dbg !142
+  %p.nat = zext i1 %call to i64, !dbg !142
+  %cond6 = trunc i64 %p.nat to i1, !dbg !142
   br i1 %cond6, label %then7, label %else8, !dbg !142
 
 then7:                                            ; preds = %merge
@@ -1336,7 +1336,7 @@ then31:                                           ; preds = %while.body
   %site40 = load i64, ptr %site, align 8, !dbg !158
   %a.ptr41 = inttoptr i64 %site40 to ptr, !dbg !158
   %call42 = call i1 @await_site_suspend(ptr %a.ptr41), !dbg !158
-  %p.i6443 = zext i1 %call42 to i64, !dbg !158
+  %p.nat43 = zext i1 %call42 to i64, !dbg !158
   %new_sites44 = load i64, ptr %new_sites, align 8, !dbg !158
   %site45 = load i64, ptr %site, align 8, !dbg !158
   %call46 = call i64 @List.push(i64 %new_sites44, i64 %site45), !dbg !158
@@ -1392,8 +1392,8 @@ merge:                                            ; preds = %else
   %current_phase = load i64, ptr %field5, align 8, !dbg !169
   %a.ptr = inttoptr i64 %current_phase to ptr, !dbg !169
   %call = call i1 @phase_is_terminal(ptr %a.ptr), !dbg !169
-  %p.i64 = zext i1 %call to i64, !dbg !169
-  %cond6 = trunc i64 %p.i64 to i1, !dbg !169
+  %p.nat = zext i1 %call to i64, !dbg !169
+  %cond6 = trunc i64 %p.nat to i1, !dbg !169
   br i1 %cond6, label %then7, label %else8, !dbg !169
 
 then7:                                            ; preds = %merge
@@ -1491,7 +1491,7 @@ then31:                                           ; preds = %while.body
   %value41 = load i64, ptr %value, align 8, !dbg !187
   %a.ptr42 = inttoptr i64 %site40 to ptr, !dbg !187
   %call43 = call i1 @await_site_complete(ptr %a.ptr42, i64 %value41), !dbg !187
-  %p.i6444 = zext i1 %call43 to i64, !dbg !187
+  %p.nat44 = zext i1 %call43 to i64, !dbg !187
   %new_sites45 = load i64, ptr %new_sites, align 8, !dbg !187
   %site46 = load i64, ptr %site, align 8, !dbg !187
   %call47 = call i64 @List.push(i64 %new_sites45, i64 %site46), !dbg !187
@@ -1530,8 +1530,8 @@ entry:
   %current_phase = load i64, ptr %field, align 8, !dbg !186
   %a.ptr = inttoptr i64 %current_phase to ptr, !dbg !186
   %call = call i1 @phase_is_terminal(ptr %a.ptr), !dbg !186
-  %p.i64 = zext i1 %call to i64, !dbg !186
-  %cond = trunc i64 %p.i64 to i1, !dbg !186
+  %p.nat = zext i1 %call to i64, !dbg !186
+  %cond = trunc i64 %p.nat to i1, !dbg !186
   br i1 %cond, label %then, label %else, !dbg !186
 
 then:                                             ; preds = %entry
@@ -1571,8 +1571,8 @@ entry:
   %current_phase = load i64, ptr %field, align 8, !dbg !195
   %a.ptr = inttoptr i64 %current_phase to ptr, !dbg !195
   %call = call i1 @phase_is_terminal(ptr %a.ptr), !dbg !195
-  %p.i64 = zext i1 %call to i64, !dbg !195
-  %cond = trunc i64 %p.i64 to i1, !dbg !195
+  %p.nat = zext i1 %call to i64, !dbg !195
+  %cond = trunc i64 %p.nat to i1, !dbg !195
   br i1 %cond, label %then, label %else, !dbg !195
 
 then:                                             ; preds = %entry
@@ -1614,8 +1614,8 @@ entry:
   %current_phase = load i64, ptr %field, align 8, !dbg !201
   %a.ptr = inttoptr i64 %current_phase to ptr, !dbg !201
   %call = call i1 @phase_is_terminal(ptr %a.ptr), !dbg !201
-  %p.i64 = zext i1 %call to i64, !dbg !201
-  %cond = trunc i64 %p.i64 to i1, !dbg !201
+  %p.nat = zext i1 %call to i64, !dbg !201
+  %cond = trunc i64 %p.nat to i1, !dbg !201
   br i1 %cond, label %then, label %else, !dbg !201
 
 then:                                             ; preds = %entry
@@ -1666,9 +1666,9 @@ entry:
   %current_phase = load i64, ptr %field, align 8, !dbg !212
   %a.ptr = inttoptr i64 %current_phase to ptr, !dbg !212
   %call = call ptr @phase_name(ptr %a.ptr), !dbg !212
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !212
+  %r.nat = ptrtoint ptr %call to i64, !dbg !212
   %pname = alloca i64, align 8, !dbg !212
-  store i64 %r.i64, ptr %pname, align 8, !dbg !212
+  store i64 %r.nat, ptr %pname, align 8, !dbg !212
     #dbg_declare(ptr %pname, !210, !DIExpression(), !213)
   %sm2 = load ptr, ptr %sm, align 8, !dbg !214
   %v.i643 = ptrtoint ptr %sm2 to i64, !dbg !214
@@ -1679,7 +1679,7 @@ entry:
   %site_count = alloca i64, align 8, !dbg !214
   store i64 %call6, ptr %site_count, align 8, !dbg !214
     #dbg_declare(ptr %site_count, !211, !DIExpression(), !215)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), i64 %r.i64), !dbg !216
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), i64 %r.nat), !dbg !216
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !216
   %concat7 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !216
   %concat.i648 = ptrtoint ptr %concat7 to i64, !dbg !216

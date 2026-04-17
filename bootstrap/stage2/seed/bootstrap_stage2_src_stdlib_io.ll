@@ -712,9 +712,9 @@ entry:
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !66
   %buf_size1 = load i64, ptr %buf_size, align 8, !dbg !66
   %call = call ptr @io_buffer_create(i64 %buf_size1), !dbg !66
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !66
+  %r.nat = ptrtoint ptr %call to i64, !dbg !66
   %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !66
-  store i64 %r.i64, ptr %field, align 8, !dbg !66
+  store i64 %r.nat, ptr %field, align 8, !dbg !66
   %field2 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !66
   store i64 0, ptr %field2, align 8, !dbg !66
   %field3 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !66
@@ -1130,8 +1130,8 @@ declare ptr @__vela_raw_cstr(ptr)
 define i64 @io_read_exact(i32 %0, ptr %1, i64 %2) !dbg !114 {
 entry:
   %fd = alloca i64, align 8, !dbg !113
-  %p.i64 = sext i32 %0 to i64, !dbg !113
-  store i64 %p.i64, ptr %fd, align 8, !dbg !113
+  %p.nat = sext i32 %0 to i64, !dbg !113
+  store i64 %p.nat, ptr %fd, align 8, !dbg !113
   %buf = alloca ptr, align 8, !dbg !113
   store ptr %1, ptr %buf, align 8, !dbg !113
   %count = alloca i64, align 8, !dbg !113
@@ -1201,8 +1201,8 @@ merge12:                                          ; preds = %else11
 define i64 @io_write_all(i32 %0, ptr %1, i64 %2) !dbg !127 {
 entry:
   %fd = alloca i64, align 8, !dbg !123
-  %p.i64 = sext i32 %0 to i64, !dbg !123
-  store i64 %p.i64, ptr %fd, align 8, !dbg !123
+  %p.nat = sext i32 %0 to i64, !dbg !123
+  store i64 %p.nat, ptr %fd, align 8, !dbg !123
   %buf = alloca ptr, align 8, !dbg !123
   store ptr %1, ptr %buf, align 8, !dbg !123
   %count = alloca i64, align 8, !dbg !123
@@ -1261,14 +1261,14 @@ declare void @__vela_memcpy(ptr, ptr, i64)
 define ptr @io_read_line(i32 %0) !dbg !139 {
 entry:
   %fd = alloca i64, align 8, !dbg !136
-  %p.i64 = sext i32 %0 to i64, !dbg !136
-  store i64 %p.i64, ptr %fd, align 8, !dbg !136
+  %p.nat = sext i32 %0 to i64, !dbg !136
+  store i64 %p.nat, ptr %fd, align 8, !dbg !136
   %call = call ptr @__vela_page_alloc(i64 4096), !dbg !146
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !146
+  %r.nat = ptrtoint ptr %call to i64, !dbg !146
   %buf = alloca i64, align 8, !dbg !146
-  store i64 %r.i64, ptr %buf, align 8, !dbg !146
+  store i64 %r.nat, ptr %buf, align 8, !dbg !146
     #dbg_declare(ptr %buf, !141, !DIExpression(), !147)
-  %eq = icmp eq i64 %r.i64, 0, !dbg !146
+  %eq = icmp eq i64 %r.nat, 0, !dbg !146
   %eq.i64 = zext i1 %eq to i64, !dbg !146
   %cond = trunc i64 %eq.i64 to i1, !dbg !146
   br i1 %cond, label %then, label %else, !dbg !146
@@ -1281,11 +1281,11 @@ else:                                             ; preds = %entry
 
 merge:                                            ; preds = %else
   %call1 = call ptr @__vela_page_alloc(i64 8), !dbg !149
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !149
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !149
   %tmp = alloca i64, align 8, !dbg !149
-  store i64 %r.i642, ptr %tmp, align 8, !dbg !149
+  store i64 %r.nat2, ptr %tmp, align 8, !dbg !149
     #dbg_declare(ptr %tmp, !142, !DIExpression(), !150)
-  %eq3 = icmp eq i64 %r.i642, 0, !dbg !149
+  %eq3 = icmp eq i64 %r.nat2, 0, !dbg !149
   %eq.i644 = zext i1 %eq3 to i64, !dbg !149
   %cond5 = trunc i64 %eq.i644 to i1, !dbg !149
   br i1 %cond5, label %then6, label %else7, !dbg !149
@@ -1312,7 +1312,7 @@ while.cond:                                       ; preds = %merge37, %merge8
 while.body:                                       ; preds = %while.cond
   %fd11 = load i64, ptr %fd, align 8, !dbg !155
   %a.i32 = trunc i64 %fd11 to i32, !dbg !155
-  %a.ptr = inttoptr i64 %r.i642 to ptr, !dbg !155
+  %a.ptr = inttoptr i64 %r.nat2 to ptr, !dbg !155
   %call12 = call i64 @__libc_read(i32 %a.i32, ptr %a.ptr, i64 1), !dbg !155
   %n = alloca i64, align 8, !dbg !155
   store i64 %call12, ptr %n, align 8, !dbg !155
@@ -1323,10 +1323,10 @@ while.body:                                       ; preds = %while.cond
   br i1 %cond13, label %then14, label %else15, !dbg !155
 
 while.end:                                        ; preds = %while.cond
-  %a.ptr47 = inttoptr i64 %r.i64 to ptr, !dbg !157
+  %a.ptr47 = inttoptr i64 %r.nat to ptr, !dbg !157
   %call48 = call ptr @__vela_raw_cstr(ptr %a.ptr47), !dbg !157
-  %r.i6449 = ptrtoint ptr %call48 to i64, !dbg !157
-  %ret.ptr50 = inttoptr i64 %r.i6449 to ptr, !dbg !157
+  %r.nat49 = ptrtoint ptr %call48 to i64, !dbg !157
+  %ret.ptr50 = inttoptr i64 %r.nat49 to ptr, !dbg !157
   ret ptr %ret.ptr50, !dbg !157
 
 then14:                                           ; preds = %while.body
@@ -1340,13 +1340,13 @@ else15:                                           ; preds = %while.body
   br label %merge16, !dbg !158
 
 merge16:                                          ; preds = %else15
-  %a.ptr27 = inttoptr i64 %r.i642 to ptr, !dbg !159
+  %a.ptr27 = inttoptr i64 %r.nat2 to ptr, !dbg !159
   %call28 = call ptr @__vela_raw_cstr(ptr %a.ptr27), !dbg !159
-  %r.i6429 = ptrtoint ptr %call28 to i64, !dbg !159
+  %r.nat29 = ptrtoint ptr %call28 to i64, !dbg !159
   %tmp_str = alloca i64, align 8, !dbg !159
-  store i64 %r.i6429, ptr %tmp_str, align 8, !dbg !159
+  store i64 %r.nat29, ptr %tmp_str, align 8, !dbg !159
     #dbg_declare(ptr %tmp_str, !145, !DIExpression(), !160)
-  %a.ptr30 = inttoptr i64 %r.i6429 to ptr, !dbg !159
+  %a.ptr30 = inttoptr i64 %r.nat29 to ptr, !dbg !159
   %call31 = call i64 @byte_at(ptr %a.ptr30, i64 0), !dbg !159
   %eq32 = icmp eq i64 %call31, 10, !dbg !159
   %eq.i6433 = zext i1 %eq32 to i64, !dbg !159
@@ -1360,17 +1360,17 @@ else22:                                           ; preds = %then14
   br label %merge23, !dbg !161
 
 merge23:                                          ; preds = %else22
-  %a.ptr24 = inttoptr i64 %r.i64 to ptr, !dbg !158
+  %a.ptr24 = inttoptr i64 %r.nat to ptr, !dbg !158
   %call25 = call ptr @__vela_raw_cstr(ptr %a.ptr24), !dbg !158
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !158
-  %ret.ptr = inttoptr i64 %r.i6426 to ptr, !dbg !158
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !158
+  %ret.ptr = inttoptr i64 %r.nat26 to ptr, !dbg !158
   ret ptr %ret.ptr, !dbg !158
 
 then35:                                           ; preds = %merge16
-  %a.ptr38 = inttoptr i64 %r.i64 to ptr, !dbg !162
+  %a.ptr38 = inttoptr i64 %r.nat to ptr, !dbg !162
   %call39 = call ptr @__vela_raw_cstr(ptr %a.ptr38), !dbg !162
-  %r.i6440 = ptrtoint ptr %call39 to i64, !dbg !162
-  %ret.ptr41 = inttoptr i64 %r.i6440 to ptr, !dbg !162
+  %r.nat40 = ptrtoint ptr %call39 to i64, !dbg !162
+  %ret.ptr41 = inttoptr i64 %r.nat40 to ptr, !dbg !162
   ret ptr %ret.ptr41, !dbg !162
 
 else36:                                           ; preds = %merge16
@@ -1378,9 +1378,9 @@ else36:                                           ; preds = %merge16
 
 merge37:                                          ; preds = %else36
   %pos42 = load i64, ptr %pos, align 8, !dbg !162
-  %add = add i64 %r.i64, %pos42, !dbg !162
+  %add = add i64 %r.nat, %pos42, !dbg !162
   %a.ptr43 = inttoptr i64 %add to ptr, !dbg !162
-  %a.ptr44 = inttoptr i64 %r.i642 to ptr, !dbg !162
+  %a.ptr44 = inttoptr i64 %r.nat2 to ptr, !dbg !162
   call void @__vela_memcpy(ptr %a.ptr43, ptr %a.ptr44, i64 1), !dbg !162
   %pos45 = load i64, ptr %pos, align 8, !dbg !163
   %add46 = add i64 %pos45, 1, !dbg !163
@@ -1427,8 +1427,8 @@ entry:
 define ptr @io_read_stdin_line() !dbg !176 {
 entry:
   %call = call ptr @io_read_line(i32 0), !dbg !177
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !177
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !177
+  %r.nat = ptrtoint ptr %call to i64, !dbg !177
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !177
   ret ptr %ret.ptr, !dbg !177
 }
 

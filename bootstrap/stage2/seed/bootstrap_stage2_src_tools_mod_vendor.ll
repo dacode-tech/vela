@@ -956,8 +956,8 @@ while.body:                                       ; preds = %while.cond
   %i6 = load i64, ptr %i, align 8, !dbg !52
   %chr = call i64 @byte_at(i64 %v.i645, i64 %i6), !dbg !52
   %call7 = call i1 @is_hex_char(i64 %chr), !dbg !52
-  %p.i64 = zext i1 %call7 to i64, !dbg !52
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !52
+  %p.nat = zext i1 %call7 to i64, !dbg !52
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !52
   %not = zext i1 %not.cmp to i64, !dbg !52
   %cond8 = trunc i64 %not to i1, !dbg !52
   br i1 %cond8, label %then9, label %else10, !dbg !52
@@ -1173,8 +1173,8 @@ then15:                                           ; preds = %merge10
   %v.i6419 = ptrtoint ptr %cksum18 to i64, !dbg !78
   %a.ptr = inttoptr i64 %v.i6419 to ptr, !dbg !78
   %call20 = call i1 @is_valid_checksum(ptr %a.ptr), !dbg !78
-  %p.i64 = zext i1 %call20 to i64, !dbg !78
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !78
+  %p.nat = zext i1 %call20 to i64, !dbg !78
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !78
   %not = zext i1 %not.cmp to i64, !dbg !78
   %cond21 = trunc i64 %not to i1, !dbg !78
   br i1 %cond21, label %then22, label %else23, !dbg !78
@@ -1191,8 +1191,8 @@ merge17:                                          ; preds = %else16, %merge24
   %a.ptr29 = inttoptr i64 %v.i6426 to ptr, !dbg !79
   %a.ptr30 = inttoptr i64 %v.i6428 to ptr, !dbg !79
   %call31 = call i1 @has_vendor_entry(ptr %a.ptr29, ptr %a.ptr30), !dbg !79
-  %p.i6432 = zext i1 %call31 to i64, !dbg !79
-  %cond33 = trunc i64 %p.i6432 to i1, !dbg !79
+  %p.nat32 = zext i1 %call31 to i64, !dbg !79
+  %cond33 = trunc i64 %p.nat32 to i1, !dbg !79
   br i1 %cond33, label %then34, label %else35, !dbg !79
 
 then22:                                           ; preds = %then15
@@ -1335,8 +1335,8 @@ then:                                             ; preds = %while.body
   %idx17 = call i64 @List.__index(i64 %pkg_checksums15, i64 %i16), !dbg !92
   %a.ptr = inttoptr i64 %idx17 to ptr, !dbg !92
   %call18 = call i1 @is_valid_checksum(ptr %a.ptr), !dbg !92
-  %p.i64 = zext i1 %call18 to i64, !dbg !92
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !92
+  %p.nat = zext i1 %call18 to i64, !dbg !92
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !92
   %not = zext i1 %not.cmp to i64, !dbg !92
   %cond19 = trunc i64 %not to i1, !dbg !92
   br i1 %cond19, label %then20, label %else21, !dbg !92
@@ -1469,8 +1469,8 @@ then12:                                           ; preds = %merge8
   %v.i6416 = ptrtoint ptr %url15 to i64, !dbg !101
   %a.ptr = inttoptr i64 %v.i6416 to ptr, !dbg !101
   %call17 = call i1 @str_has(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr)), !dbg !101
-  %p.i64 = zext i1 %call17 to i64, !dbg !101
-  %cond18 = trunc i64 %p.i64 to i1, !dbg !101
+  %p.nat = zext i1 %call17 to i64, !dbg !101
+  %cond18 = trunc i64 %p.nat to i1, !dbg !101
   br i1 %cond18, label %then19, label %else20, !dbg !101
 
 else13:                                           ; preds = %merge8
@@ -1725,18 +1725,18 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !128
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !128
   %call = call ptr @validate_override(ptr %a.ptr, ptr %a.ptr4), !dbg !128
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !128
+  %r.nat = ptrtoint ptr %call to i64, !dbg !128
   %err = alloca i64, align 8, !dbg !128
-  store i64 %r.i64, ptr %err, align 8, !dbg !128
+  store i64 %r.nat, ptr %err, align 8, !dbg !128
     #dbg_declare(ptr %err, !126, !DIExpression(), !129)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !128
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !128
   %strne.cmp = icmp eq i64 %streq, 0, !dbg !128
   %strne = zext i1 %strne.cmp to i64, !dbg !128
   %cond = trunc i64 %strne to i1, !dbg !128
   br i1 %cond, label %then, label %else, !dbg !128
 
 then:                                             ; preds = %entry
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !130
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !130
   ret ptr %ret.ptr, !dbg !130
 
 else:                                             ; preds = %entry
@@ -1855,8 +1855,8 @@ merge12:                                          ; preds = %else11
   %url17 = load i64, ptr %field16, align 8, !dbg !140
   %a.ptr = inttoptr i64 %url17 to ptr, !dbg !140
   %call18 = call i1 @str_has(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr)), !dbg !140
-  %p.i64 = zext i1 %call18 to i64, !dbg !140
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !140
+  %p.nat = zext i1 %call18 to i64, !dbg !140
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !140
   %not = zext i1 %not.cmp to i64, !dbg !140
   %cond19 = trunc i64 %not to i1, !dbg !140
   br i1 %cond19, label %then20, label %else21, !dbg !140

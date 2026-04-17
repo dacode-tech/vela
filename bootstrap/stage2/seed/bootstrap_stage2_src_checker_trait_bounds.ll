@@ -90,11 +90,11 @@ while.body10:                                     ; preds = %while.cond9
   %a.ptr = inttoptr i64 %self18 to ptr, !dbg !39
   %a.ptr19 = inttoptr i64 %idx17 to ptr, !dbg !39
   %call20 = call ptr @Checker.resolve_bound_name(ptr %a.ptr, ptr %a.ptr19), !dbg !39
-  %r.i64 = ptrtoint ptr %call20 to i64, !dbg !39
+  %r.nat = ptrtoint ptr %call20 to i64, !dbg !39
   %trait_name = alloca i64, align 8, !dbg !39
-  store i64 %r.i64, ptr %trait_name, align 8, !dbg !39
+  store i64 %r.nat, ptr %trait_name, align 8, !dbg !39
     #dbg_declare(ptr %trait_name, !16, !DIExpression(), !40)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !39
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !39
   %strne.cmp = icmp eq i64 %streq, 0, !dbg !39
   %strne = zext i1 %strne.cmp to i64, !dbg !39
   %cond21 = trunc i64 %strne to i1, !dbg !39
@@ -110,7 +110,7 @@ then:                                             ; preds = %while.body10
   %self22 = load i64, ptr %self, align 8, !dbg !41
   %xm.ptr = inttoptr i64 %self22 to ptr, !dbg !41
   %fget = call i64 @Checker.__field_get_traits(ptr %xm.ptr), !dbg !41
-  %call23 = call i64 @Map.get(i64 %fget, i64 %r.i64), !dbg !41
+  %call23 = call i64 @Map.get(i64 %fget, i64 %r.nat), !dbg !41
   %found = alloca i64, align 8, !dbg !41
   store i64 %call23, ptr %found, align 8, !dbg !41
     #dbg_declare(ptr %found, !17, !DIExpression(), !42)
@@ -148,7 +148,7 @@ match.arm24:                                      ; preds = %match.next
   %self27 = load i64, ptr %self, align 8, !dbg !41
   %a.ptr28 = inttoptr i64 %self27 to ptr, !dbg !41
   %a.ptr29 = inttoptr i64 %call7 to ptr, !dbg !41
-  %a.ptr30 = inttoptr i64 %r.i64 to ptr, !dbg !41
+  %a.ptr30 = inttoptr i64 %r.nat to ptr, !dbg !41
   call void @Checker.emit_unknown_trait_where(ptr %a.ptr28, ptr %a.ptr29, ptr %a.ptr30), !dbg !41
   store i64 0, ptr %match.res, align 8, !dbg !41
   br label %match.end, !dbg !41
@@ -315,11 +315,11 @@ while.body9:                                      ; preds = %while.cond8
   %a.ptr = inttoptr i64 %self17 to ptr, !dbg !81
   %a.ptr18 = inttoptr i64 %idx16 to ptr, !dbg !81
   %call19 = call ptr @Checker.resolve_bound_name(ptr %a.ptr, ptr %a.ptr18), !dbg !81
-  %r.i64 = ptrtoint ptr %call19 to i64, !dbg !81
+  %r.nat = ptrtoint ptr %call19 to i64, !dbg !81
   %trait_name = alloca i64, align 8, !dbg !81
-  store i64 %r.i64, ptr %trait_name, align 8, !dbg !81
+  store i64 %r.nat, ptr %trait_name, align 8, !dbg !81
     #dbg_declare(ptr %trait_name, !60, !DIExpression(), !82)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !81
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !81
   %strne.cmp = icmp eq i64 %streq, 0, !dbg !81
   %strne = zext i1 %strne.cmp to i64, !dbg !81
   %cond20 = trunc i64 %strne to i1, !dbg !81
@@ -335,7 +335,7 @@ then:                                             ; preds = %while.body9
   %self21 = load i64, ptr %self, align 8, !dbg !83
   %xm.ptr = inttoptr i64 %self21 to ptr, !dbg !83
   %fget = call i64 @Checker.__field_get_traits(ptr %xm.ptr), !dbg !83
-  %call22 = call i64 @Map.get(i64 %fget, i64 %r.i64), !dbg !83
+  %call22 = call i64 @Map.get(i64 %fget, i64 %r.nat), !dbg !83
   %found = alloca i64, align 8, !dbg !83
   store i64 %call22, ptr %found, align 8, !dbg !83
     #dbg_declare(ptr %found, !61, !DIExpression(), !84)
@@ -373,7 +373,7 @@ match.arm23:                                      ; preds = %match.next
   %self26 = load i64, ptr %self, align 8, !dbg !83
   %a.ptr27 = inttoptr i64 %self26 to ptr, !dbg !83
   %a.ptr28 = inttoptr i64 %call6 to ptr, !dbg !83
-  %a.ptr29 = inttoptr i64 %r.i64 to ptr, !dbg !83
+  %a.ptr29 = inttoptr i64 %r.nat to ptr, !dbg !83
   call void @Checker.emit_unknown_trait_param(ptr %a.ptr27, ptr %a.ptr28, ptr %a.ptr29), !dbg !83
   store i64 0, ptr %match.res, align 8, !dbg !83
   br label %match.end, !dbg !83

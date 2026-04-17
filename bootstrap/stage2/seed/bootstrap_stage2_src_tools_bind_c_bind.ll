@@ -1803,16 +1803,16 @@ merge50:                                          ; preds = %else49, %then48
   %fget56 = call i64 @CStructField.__field_get_c_type(ptr %f.ptr55), !dbg !136
   %a.ptr = inttoptr i64 %fget56 to ptr, !dbg !136
   %call57 = call ptr @c_type_to_vela(ptr %a.ptr), !dbg !136
-  %r.i64 = ptrtoint ptr %call57 to i64, !dbg !136
+  %r.nat = ptrtoint ptr %call57 to i64, !dbg !136
   %vt = alloca i64, align 8, !dbg !136
-  store i64 %r.i64, ptr %vt, align 8, !dbg !136
+  store i64 %r.nat, ptr %vt, align 8, !dbg !136
     #dbg_declare(ptr %vt, !112, !DIExpression(), !137)
   %sig58 = load ptr, ptr %sig, align 8, !dbg !134
   %concat59 = call ptr @__vela_string_concat(ptr %sig58, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.100, i32 0, i32 1) to i64)), !dbg !134
   %concat.i6460 = ptrtoint ptr %concat59 to i64, !dbg !134
   %concat61 = call ptr @__vela_string_concat(i64 %concat.i6460, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.101, i32 0, i32 1) to i64)), !dbg !134
   %concat.i6462 = ptrtoint ptr %concat61 to i64, !dbg !134
-  %concat63 = call ptr @__vela_string_concat(i64 %concat.i6462, i64 %r.i64), !dbg !134
+  %concat63 = call ptr @__vela_string_concat(i64 %concat.i6462, i64 %r.nat), !dbg !134
   %concat.i6464 = ptrtoint ptr %concat63 to i64, !dbg !134
   store i64 %concat.i6464, ptr %sig, align 8, !dbg !134
   br label %for.inc38, !dbg !134
@@ -1835,11 +1835,11 @@ merge70:                                          ; preds = %else69, %merge79
   %fget86 = call i64 @CFuncDecl.__field_get_return_type(ptr %f.ptr85), !dbg !139
   %a.ptr87 = inttoptr i64 %fget86 to ptr, !dbg !139
   %call88 = call ptr @c_type_to_vela(ptr %a.ptr87), !dbg !139
-  %r.i6489 = ptrtoint ptr %call88 to i64, !dbg !139
+  %r.nat89 = ptrtoint ptr %call88 to i64, !dbg !139
   %ret = alloca i64, align 8, !dbg !139
-  store i64 %r.i6489, ptr %ret, align 8, !dbg !139
+  store i64 %r.nat89, ptr %ret, align 8, !dbg !139
     #dbg_declare(ptr %ret, !113, !DIExpression(), !140)
-  %streq = call i64 @str_eq(i64 %r.i6489, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.103, i32 0, i32 1) to i64)), !dbg !139
+  %streq = call i64 @str_eq(i64 %r.nat89, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.103, i32 0, i32 1) to i64)), !dbg !139
   %cond90 = trunc i64 %streq to i1, !dbg !139
   br i1 %cond90, label %then91, label %else92, !dbg !139
 
@@ -1868,7 +1868,7 @@ else92:                                           ; preds = %merge70
   %sig97 = load ptr, ptr %sig, align 8, !dbg !142
   %concat98 = call ptr @__vela_string_concat(ptr %sig97, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.105, i32 0, i32 1) to i64)), !dbg !142
   %concat.i6499 = ptrtoint ptr %concat98 to i64, !dbg !142
-  %concat100 = call ptr @__vela_string_concat(i64 %concat.i6499, i64 %r.i6489), !dbg !142
+  %concat100 = call ptr @__vela_string_concat(i64 %concat.i6499, i64 %r.nat89), !dbg !142
   %concat.i64101 = ptrtoint ptr %concat100 to i64, !dbg !142
   store i64 %concat.i64101, ptr %sig, align 8, !dbg !142
   br label %merge93, !dbg !142
@@ -1974,11 +1974,11 @@ for.end:                                          ; preds = %for.cond
   %return_type = load i64, ptr %field36, align 8, !dbg !170
   %a.ptr37 = inttoptr i64 %return_type to ptr, !dbg !170
   %call38 = call ptr @c_type_to_vela(ptr %a.ptr37), !dbg !170
-  %r.i6439 = ptrtoint ptr %call38 to i64, !dbg !170
+  %r.nat39 = ptrtoint ptr %call38 to i64, !dbg !170
   %ret = alloca i64, align 8, !dbg !170
-  store i64 %r.i6439, ptr %ret, align 8, !dbg !170
+  store i64 %r.nat39, ptr %ret, align 8, !dbg !170
     #dbg_declare(ptr %ret, !152, !DIExpression(), !171)
-  %streq = call i64 @str_eq(i64 %r.i6439, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.118, i32 0, i32 1) to i64)), !dbg !170
+  %streq = call i64 @str_eq(i64 %r.nat39, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.118, i32 0, i32 1) to i64)), !dbg !170
   %cond40 = trunc i64 %streq to i1, !dbg !170
   br i1 %cond40, label %then41, label %else42, !dbg !170
 
@@ -1998,16 +1998,16 @@ merge:                                            ; preds = %else, %then
   %fget = call i64 @CStructField.__field_get_c_type(ptr %f.ptr), !dbg !173
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !173
   %call25 = call ptr @c_type_to_vela(ptr %a.ptr), !dbg !173
-  %r.i64 = ptrtoint ptr %call25 to i64, !dbg !173
+  %r.nat = ptrtoint ptr %call25 to i64, !dbg !173
   %vt = alloca i64, align 8, !dbg !173
-  store i64 %r.i64, ptr %vt, align 8, !dbg !173
+  store i64 %r.nat, ptr %vt, align 8, !dbg !173
     #dbg_declare(ptr %vt, !151, !DIExpression(), !174)
   %sig26 = load ptr, ptr %sig, align 8, !dbg !169
   %concat27 = call ptr @__vela_string_concat(ptr %sig26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.116, i32 0, i32 1) to i64)), !dbg !169
   %concat.i6428 = ptrtoint ptr %concat27 to i64, !dbg !169
   %concat29 = call ptr @__vela_string_concat(i64 %concat.i6428, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.117, i32 0, i32 1) to i64)), !dbg !169
   %concat.i6430 = ptrtoint ptr %concat29 to i64, !dbg !169
-  %concat31 = call ptr @__vela_string_concat(i64 %concat.i6430, i64 %r.i64), !dbg !169
+  %concat31 = call ptr @__vela_string_concat(i64 %concat.i6430, i64 %r.nat), !dbg !169
   %concat.i6432 = ptrtoint ptr %concat31 to i64, !dbg !169
   store i64 %concat.i6432, ptr %sig, align 8, !dbg !169
   br label %for.inc, !dbg !169
@@ -2023,7 +2023,7 @@ else42:                                           ; preds = %for.end
   %sig47 = load ptr, ptr %sig, align 8, !dbg !176
   %concat48 = call ptr @__vela_string_concat(ptr %sig47, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.120, i32 0, i32 1) to i64)), !dbg !176
   %concat.i6449 = ptrtoint ptr %concat48 to i64, !dbg !176
-  %concat50 = call ptr @__vela_string_concat(i64 %concat.i6449, i64 %r.i6439), !dbg !176
+  %concat50 = call ptr @__vela_string_concat(i64 %concat.i6449, i64 %r.nat39), !dbg !176
   %concat.i6451 = ptrtoint ptr %concat50 to i64, !dbg !176
   store i64 %concat.i6451, ptr %sig, align 8, !dbg !176
   br label %merge43, !dbg !176
@@ -2058,7 +2058,7 @@ merge43:                                          ; preds = %else42, %then41
   %call76 = alloca ptr, align 8, !dbg !179
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.126, i32 0, i32 1) to i64), ptr %call76, align 8, !dbg !179
     #dbg_declare(ptr %call76, !153, !DIExpression(), !180)
-  %streq77 = call i64 @str_eq(i64 %r.i6439, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.127, i32 0, i32 1) to i64)), !dbg !179
+  %streq77 = call i64 @str_eq(i64 %r.nat39, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.127, i32 0, i32 1) to i64)), !dbg !179
   %strne.cmp = icmp eq i64 %streq77, 0, !dbg !179
   %strne = zext i1 %strne.cmp to i64, !dbg !179
   %cond78 = trunc i64 %strne to i1, !dbg !179
@@ -2140,7 +2140,7 @@ for.end103:                                       ; preds = %for.cond100
   %concat142 = call ptr @__vela_string_concat(i64 %concat.i64141, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.134, i32 0, i32 1) to i64)), !dbg !189
   %concat.i64143 = ptrtoint ptr %concat142 to i64, !dbg !189
   store i64 %concat.i64143, ptr %wrapper, align 8, !dbg !189
-  %streq144 = call i64 @str_eq(i64 %r.i6439, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.135, i32 0, i32 1) to i64)), !dbg !189
+  %streq144 = call i64 @str_eq(i64 %r.nat39, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.135, i32 0, i32 1) to i64)), !dbg !189
   %strne.cmp145 = icmp eq i64 %streq144, 0, !dbg !189
   %strne146 = zext i1 %strne.cmp145 to i64, !dbg !189
   %cond147 = trunc i64 %strne146 to i1, !dbg !189
@@ -2283,9 +2283,9 @@ for.body:                                         ; preds = %for.cond
   %fget = call i64 @CStructField.__field_get_c_type(ptr %f.ptr), !dbg !211
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !211
   %call47 = call ptr @c_type_to_vela(ptr %a.ptr), !dbg !211
-  %r.i64 = ptrtoint ptr %call47 to i64, !dbg !211
+  %r.nat = ptrtoint ptr %call47 to i64, !dbg !211
   %vt = alloca i64, align 8, !dbg !211
-  store i64 %r.i64, ptr %vt, align 8, !dbg !211
+  store i64 %r.nat, ptr %vt, align 8, !dbg !211
     #dbg_declare(ptr %vt, !200, !DIExpression(), !212)
   %out48 = load ptr, ptr %out, align 8, !dbg !213
   %concat49 = call ptr @__vela_string_concat(ptr %out48, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.149, i32 0, i32 1) to i64)), !dbg !213
@@ -2294,7 +2294,7 @@ for.body:                                         ; preds = %for.cond
   %concat.i6452 = ptrtoint ptr %concat51 to i64, !dbg !213
   %concat53 = call ptr @__vela_string_concat(i64 %concat.i6452, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.151, i32 0, i32 1) to i64)), !dbg !213
   %concat.i6454 = ptrtoint ptr %concat53 to i64, !dbg !213
-  %concat55 = call ptr @__vela_string_concat(i64 %concat.i6454, i64 %r.i64), !dbg !213
+  %concat55 = call ptr @__vela_string_concat(i64 %concat.i6454, i64 %r.nat), !dbg !213
   %concat.i6456 = ptrtoint ptr %concat55 to i64, !dbg !213
   %concat57 = call ptr @__vela_string_concat(i64 %concat.i6456, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.152, i32 0, i32 1) to i64)), !dbg !213
   %concat.i6458 = ptrtoint ptr %concat57 to i64, !dbg !213
@@ -2394,7 +2394,7 @@ then:                                             ; preds = %for.end
   %v.i6426 = ptrtoint ptr %gen25 to i64, !dbg !229
   %a.ptr = inttoptr i64 %v.i6426 to ptr, !dbg !229
   %call27 = call ptr @generate_foreign_block(ptr %a.ptr), !dbg !229
-  %r.i64 = ptrtoint ptr %call27 to i64, !dbg !229
+  %r.nat = ptrtoint ptr %call27 to i64, !dbg !229
   %gen28 = load ptr, ptr %gen, align 8, !dbg !229
   %v.i6429 = ptrtoint ptr %gen28 to i64, !dbg !229
   %s.ptr30 = inttoptr i64 %v.i6429 to ptr, !dbg !229
@@ -2409,7 +2409,7 @@ else:                                             ; preds = %for.end
   br label %merge, !dbg !229
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %r.i64, %then ], [ 0, %else ], !dbg !229
+  %ifval = phi i64 [ %r.nat, %then ], [ 0, %else ], !dbg !229
   %gen35 = load ptr, ptr %gen, align 8, !dbg !229
   %v.i6436 = ptrtoint ptr %gen35 to i64, !dbg !229
   %s.ptr37 = inttoptr i64 %v.i6436 to ptr, !dbg !229

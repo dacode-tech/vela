@@ -106,14 +106,14 @@ entry:
   %self = alloca ptr, align 8, !dbg !5
   store ptr %0, ptr %self, align 8, !dbg !5
   %call = call ptr @make_arena_type(), !dbg !16
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !16
+  %r.nat = ptrtoint ptr %call to i64, !dbg !16
   %arena_type = alloca i64, align 8, !dbg !16
-  store i64 %r.i64, ptr %arena_type, align 8, !dbg !16
+  store i64 %r.nat, ptr %arena_type, align 8, !dbg !16
     #dbg_declare(ptr %arena_type, !8, !DIExpression(), !17)
   %self1 = load i64, ptr %self, align 8, !dbg !16
   %xm.ptr = inttoptr i64 %self1 to ptr, !dbg !16
   %fget = call i64 @Checker.__field_get_types(ptr %xm.ptr), !dbg !16
-  %call2 = call i64 @Map.set(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), i64 %r.i64), !dbg !16
+  %call2 = call i64 @Map.set(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), i64 %r.nat), !dbg !16
   %self3 = load i64, ptr %self, align 8, !dbg !16
   %xm.ptr4 = inttoptr i64 %self3 to ptr, !dbg !16
   %fget5 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr4), !dbg !16
@@ -124,7 +124,7 @@ entry:
   %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !16
   store i64 %call6, ptr %field7, align 8, !dbg !16
   %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !16
-  store i64 %r.i64, ptr %field8, align 8, !dbg !16
+  store i64 %r.nat, ptr %field8, align 8, !dbg !16
   %call9 = call i64 @List.new(), !dbg !16
   %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !16
   store i64 %call9, ptr %field10, align 8, !dbg !16
@@ -142,7 +142,7 @@ entry:
   %field17 = getelementptr inbounds nuw { i64, i64 }, ptr %struct16, i32 0, i32 0, !dbg !18
   store i64 1, ptr %field17, align 8, !dbg !18
   %field18 = getelementptr inbounds nuw { i64, i64 }, ptr %struct16, i32 0, i32 1, !dbg !18
-  store i64 %r.i64, ptr %field18, align 8, !dbg !18
+  store i64 %r.nat, ptr %field18, align 8, !dbg !18
   %struct.i6419 = ptrtoint ptr %struct16 to i64, !dbg !18
   %enum.ptr = call ptr @Type.Ref(i64 %struct.i6419), !dbg !18
   %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !18
@@ -176,7 +176,7 @@ entry:
   %field38 = getelementptr inbounds nuw { i64, i64 }, ptr %struct37, i32 0, i32 0, !dbg !20
   store i64 0, ptr %field38, align 8, !dbg !20
   %field39 = getelementptr inbounds nuw { i64, i64 }, ptr %struct37, i32 0, i32 1, !dbg !20
-  store i64 %r.i64, ptr %field39, align 8, !dbg !20
+  store i64 %r.nat, ptr %field39, align 8, !dbg !20
   %struct.i6440 = ptrtoint ptr %struct37 to i64, !dbg !20
   %enum.ptr41 = call ptr @Type.Ref(i64 %struct.i6440), !dbg !20
   %enum.i6442 = ptrtoint ptr %enum.ptr41 to i64, !dbg !20
@@ -224,7 +224,7 @@ entry:
   %field71 = getelementptr inbounds nuw { i64, i64 }, ptr %struct70, i32 0, i32 0, !dbg !24
   store i64 0, ptr %field71, align 8, !dbg !24
   %field72 = getelementptr inbounds nuw { i64, i64 }, ptr %struct70, i32 0, i32 1, !dbg !24
-  store i64 %r.i64, ptr %field72, align 8, !dbg !24
+  store i64 %r.nat, ptr %field72, align 8, !dbg !24
   %struct.i6473 = ptrtoint ptr %struct70 to i64, !dbg !24
   %enum.ptr74 = call ptr @Type.Ref(i64 %struct.i6473), !dbg !24
   %enum.i6475 = ptrtoint ptr %enum.ptr74 to i64, !dbg !24
@@ -275,7 +275,7 @@ entry:
   %field106 = getelementptr inbounds nuw { i64, i64 }, ptr %struct105, i32 0, i32 0, !dbg !28
   store i64 1, ptr %field106, align 8, !dbg !28
   %field107 = getelementptr inbounds nuw { i64, i64 }, ptr %struct105, i32 0, i32 1, !dbg !28
-  store i64 %r.i64, ptr %field107, align 8, !dbg !28
+  store i64 %r.nat, ptr %field107, align 8, !dbg !28
   %struct.i64108 = ptrtoint ptr %struct105 to i64, !dbg !28
   %enum.ptr109 = call ptr @Type.Ref(i64 %struct.i64108), !dbg !28
   %enum.i64110 = ptrtoint ptr %enum.ptr109 to i64, !dbg !28
@@ -331,8 +331,8 @@ entry:
   %a.ptr = inttoptr i64 %self1 to ptr, !dbg !28
   %a.ptr3 = inttoptr i64 %v.i64 to ptr, !dbg !28
   %call4 = call i1 @Checker.is_arena_type(ptr %a.ptr, ptr %a.ptr3), !dbg !28
-  %p.i64 = zext i1 %call4 to i64, !dbg !28
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !28
+  %p.nat = zext i1 %call4 to i64, !dbg !28
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !28
   %not = zext i1 %not.cmp to i64, !dbg !28
   %cond = trunc i64 %not to i1, !dbg !28
   br i1 %cond, label %then, label %else, !dbg !28
@@ -552,8 +552,8 @@ match.arm2:                                       ; preds = %match.next
   %a.ptr = inttoptr i64 %self12 to ptr, !dbg !43
   %a.ptr15 = inttoptr i64 %elem to ptr, !dbg !43
   %call = call i1 @Checker.is_arena_type(ptr %a.ptr, ptr %a.ptr15), !dbg !43
-  %p.i64 = zext i1 %call to i64, !dbg !43
-  %r.i116 = trunc i64 %p.i64 to i1, !dbg !43
+  %p.nat = zext i1 %call to i64, !dbg !43
+  %r.i116 = trunc i64 %p.nat to i1, !dbg !43
   ret i1 %r.i116, !dbg !43
 
 match.next8:                                      ; preds = %match.next
@@ -737,13 +737,13 @@ entry:
   %a.ptr = inttoptr i64 %self1 to ptr, !dbg !56
   %a.ptr3 = inttoptr i64 %call2 to ptr, !dbg !56
   %call4 = call ptr @Checker.resolve_arena_type_arg(ptr %a.ptr, ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr)), !dbg !56
-  %r.i64 = ptrtoint ptr %call4 to i64, !dbg !56
+  %r.nat = ptrtoint ptr %call4 to i64, !dbg !56
   %resolved = alloca i64, align 8, !dbg !56
-  store i64 %r.i64, ptr %resolved, align 8, !dbg !56
+  store i64 %r.nat, ptr %resolved, align 8, !dbg !56
     #dbg_declare(ptr %resolved, !55, !DIExpression(), !57)
   %match.res = alloca i64, align 8, !dbg !56
   store i64 0, ptr %match.res, align 8, !dbg !56
-  %tag = and i64 %r.i64, 255, !dbg !56
+  %tag = and i64 %r.nat, 255, !dbg !56
   %tag.val = call i64 @Option.Some(), !dbg !56
   %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !56
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !56
@@ -753,13 +753,13 @@ match.end:                                        ; preds = %match.next
   ret i64 %match.val, !dbg !58
 
 match.arm:                                        ; preds = %entry
-  %payload = ashr i64 %r.i64, 8, !dbg !56
+  %payload = ashr i64 %r.nat, 8, !dbg !56
   %self5 = load i64, ptr %self, align 8, !dbg !56
   %a.ptr6 = inttoptr i64 %self5 to ptr, !dbg !56
   %a.ptr7 = inttoptr i64 %payload to ptr, !dbg !56
   %call8 = call i1 @Checker.is_allocatable(ptr %a.ptr6, ptr %a.ptr7), !dbg !56
-  %p.i64 = zext i1 %call8 to i64, !dbg !56
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !56
+  %p.nat = zext i1 %call8 to i64, !dbg !56
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !56
   %not = zext i1 %not.cmp to i64, !dbg !56
   %cond = trunc i64 %not to i1, !dbg !56
   br i1 %cond, label %then, label %else, !dbg !56
@@ -897,8 +897,8 @@ merge25:                                          ; preds = %else24
   %a.ptr = inttoptr i64 %self40 to ptr, !dbg !68
   %a.ptr41 = inttoptr i64 %call39 to ptr, !dbg !68
   %call42 = call i1 @Checker.is_allocatable(ptr %a.ptr, ptr %a.ptr41), !dbg !68
-  %p.i64 = zext i1 %call42 to i64, !dbg !68
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !68
+  %p.nat = zext i1 %call42 to i64, !dbg !68
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !68
   %not = zext i1 %not.cmp to i64, !dbg !68
   %cond43 = trunc i64 %not to i1, !dbg !68
   br i1 %cond43, label %then44, label %else45, !dbg !68
@@ -953,13 +953,13 @@ merge68:                                          ; preds = %else67
   %a.ptr83 = inttoptr i64 %self78 to ptr, !dbg !72
   %a.ptr84 = inttoptr i64 %idx82 to ptr, !dbg !72
   %call85 = call ptr @Checker.resolve_type_arg_from_expr(ptr %a.ptr83, ptr %a.ptr84), !dbg !72
-  %r.i64 = ptrtoint ptr %call85 to i64, !dbg !72
+  %r.nat = ptrtoint ptr %call85 to i64, !dbg !72
   %type_from_arg = alloca i64, align 8, !dbg !72
-  store i64 %r.i64, ptr %type_from_arg, align 8, !dbg !72
+  store i64 %r.nat, ptr %type_from_arg, align 8, !dbg !72
     #dbg_declare(ptr %type_from_arg, !64, !DIExpression(), !73)
   %match.res = alloca i64, align 8, !dbg !72
   store i64 0, ptr %match.res, align 8, !dbg !72
-  %tag = and i64 %r.i64, 255, !dbg !72
+  %tag = and i64 %r.nat, 255, !dbg !72
   %tag.val = call i64 @Option.Some(), !dbg !72
   %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !72
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !72
@@ -969,13 +969,13 @@ match.end:                                        ; preds = %match.next
   ret i64 %match.val, !dbg !74
 
 match.arm:                                        ; preds = %merge68
-  %payload = ashr i64 %r.i64, 8, !dbg !72
+  %payload = ashr i64 %r.nat, 8, !dbg !72
   %self86 = load i64, ptr %self, align 8, !dbg !72
   %a.ptr87 = inttoptr i64 %self86 to ptr, !dbg !72
   %a.ptr88 = inttoptr i64 %payload to ptr, !dbg !72
   %call89 = call i1 @Checker.is_allocatable(ptr %a.ptr87, ptr %a.ptr88), !dbg !72
-  %p.i6490 = zext i1 %call89 to i64, !dbg !72
-  %not.cmp91 = icmp eq i64 %p.i6490, 0, !dbg !72
+  %p.nat90 = zext i1 %call89 to i64, !dbg !72
+  %not.cmp91 = icmp eq i64 %p.nat90, 0, !dbg !72
   %not92 = zext i1 %not.cmp91 to i64, !dbg !72
   %cond93 = trunc i64 %not92 to i1, !dbg !72
   br i1 %cond93, label %then94, label %else95, !dbg !72
@@ -1322,13 +1322,13 @@ merge56:                                          ; preds = %else55
   %a.ptr = inttoptr i64 %self69 to ptr, !dbg !92
   %a.ptr74 = inttoptr i64 %idx73 to ptr, !dbg !92
   %call75 = call ptr @Checker.resolve_type_arg_from_expr(ptr %a.ptr, ptr %a.ptr74), !dbg !92
-  %r.i64 = ptrtoint ptr %call75 to i64, !dbg !92
+  %r.nat = ptrtoint ptr %call75 to i64, !dbg !92
   %from_expr = alloca i64, align 8, !dbg !92
-  store i64 %r.i64, ptr %from_expr, align 8, !dbg !92
+  store i64 %r.nat, ptr %from_expr, align 8, !dbg !92
     #dbg_declare(ptr %from_expr, !85, !DIExpression(), !93)
   %match.res = alloca i64, align 8, !dbg !92
   store i64 0, ptr %match.res, align 8, !dbg !92
-  %tag76 = and i64 %r.i64, 255, !dbg !92
+  %tag76 = and i64 %r.nat, 255, !dbg !92
   %tag.val = call i64 @Option.Some(), !dbg !92
   %match.cmp = icmp eq i64 %tag76, %tag.val, !dbg !92
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !92
@@ -1339,7 +1339,7 @@ match.end:                                        ; preds = %match.next
   ret ptr %ret.ptr94, !dbg !94
 
 match.arm:                                        ; preds = %merge56
-  %payload = ashr i64 %r.i64, 8, !dbg !92
+  %payload = ashr i64 %r.nat, 8, !dbg !92
   %tag77 = call i64 @Option.Some(), !dbg !95
   %shl78 = shl i64 %payload, 8, !dbg !95
   %enum79 = or i64 %shl78, %tag77, !dbg !95

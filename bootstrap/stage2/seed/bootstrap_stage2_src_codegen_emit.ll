@@ -323,14 +323,14 @@ entry:
   store ptr %2, ptr %path, align 8, !dbg !31
   %tm1 = load i64, ptr %tm, align 8, !dbg !49
   %call = call ptr @FileEmitter.new(i64 %tm1), !dbg !49
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !49
+  %r.nat = ptrtoint ptr %call to i64, !dbg !49
   %emitter = alloca i64, align 8, !dbg !49
-  store i64 %r.i64, ptr %emitter, align 8, !dbg !49
+  store i64 %r.nat, ptr %emitter, align 8, !dbg !49
     #dbg_declare(ptr %emitter, !48, !DIExpression(), !50)
   %module2 = load i64, ptr %module, align 8, !dbg !51
   %path3 = load ptr, ptr %path, align 8, !dbg !51
   %v.i64 = ptrtoint ptr %path3 to i64, !dbg !51
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !51
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !51
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !51
   %call5 = call i64 @FileEmitter.emit_object(ptr %a.ptr, i64 %module2, ptr %a.ptr4), !dbg !51
   ret i64 %call5, !dbg !51
@@ -346,14 +346,14 @@ entry:
   store ptr %2, ptr %path, align 8, !dbg !51
   %tm1 = load i64, ptr %tm, align 8, !dbg !55
   %call = call ptr @FileEmitter.new(i64 %tm1), !dbg !55
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !55
+  %r.nat = ptrtoint ptr %call to i64, !dbg !55
   %emitter = alloca i64, align 8, !dbg !55
-  store i64 %r.i64, ptr %emitter, align 8, !dbg !55
+  store i64 %r.nat, ptr %emitter, align 8, !dbg !55
     #dbg_declare(ptr %emitter, !54, !DIExpression(), !56)
   %module2 = load i64, ptr %module, align 8, !dbg !57
   %path3 = load ptr, ptr %path, align 8, !dbg !57
   %v.i64 = ptrtoint ptr %path3 to i64, !dbg !57
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !57
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !57
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !57
   %call5 = call i64 @FileEmitter.emit_assembly(ptr %a.ptr, i64 %module2, ptr %a.ptr4), !dbg !57
   ret i64 %call5, !dbg !57

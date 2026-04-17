@@ -203,6 +203,24 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         if q_params == 0 and q_args > 0 {
                             const first_ch = byte_at(fe_field, 0)
                             if first_ch >= 65 and first_ch <= 90 {
+                                // Typed ABI: the linked constructor definition is
+                                // `ptr @Type.Variant(i64)` — call it with the payload
+                                // argument and ptrtoint the result, rather than the
+                                // legacy bit-packed `(payload<<8) | tag` encoding.
+                                // Using `qfn` here tolerates that the forward
+                                // declaration may have been emitted with zero
+                                // parameters; the call-site type supplies the real
+                                // signature to the linker.
+                                if abi_is_typed() != 0 and ctx.enum_type_has_payload(id_name) {
+                                    const payload = codegen_expr(ctx, &e.args[0])
+                                    var ctor_args = List<u64>.new()
+                                    ctor_args.push(payload)
+                                    var param_types = List<u64>.new()
+                                    param_types.push(codegen_target_ty_size(ctx))
+                                    const ctor_ty = vela_make_fn_type_typed(ctx.ty_ptr, param_types, 0)
+                                    const ep = vela_build_call(ctx.builder, ctor_ty, qfn, ctor_args, "enum.ptr")
+                                    return LLVMBuildPtrToInt(ctx.builder, ep, codegen_target_ty_size(ctx), "enum.i64")
+                                }
                                 // PascalCase field → enum variant constructor
                                 const ctor_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
                                 var no_args = List<u64>.new()
@@ -274,8 +292,11 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     if q_args > 0 {
                         const first_ch = byte_at(fe_field, 0)
                         if first_ch >= 65 and first_ch <= 90 {
-                            // Typed ABI: payload enum → call ctor with typed signature
-                            if abi_is_typed() != 0 and ctx.lookup_enum_llvm_type(id_name) != 0 {
+                            // Typed ABI: payload enum → call ctor with typed signature.
+                            // Accept both locally-declared enums (lookup_enum_llvm_type)
+                            // and cross-module payload enums (enum_type_has_payload —
+                            // populated via enum_registry.vl).
+                            if abi_is_typed() != 0 and (ctx.lookup_enum_llvm_type(id_name) != 0 or ctx.enum_type_has_payload(id_name)) {
                                 const ctor_fn = get_or_declare_fn(ctx, qualified, q_args)
                                 const payload = codegen_expr(ctx, &e.args[0])
                                 var ctor_args = List<u64>.new()

@@ -366,9 +366,9 @@ entry:
   %a.ptr = inttoptr i64 %span2 to ptr, !dbg !24
   %a.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !24
   %call = call ptr @Diagnostic.error(ptr %a.ptr, ptr %a.ptr5), !dbg !24
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !24
+  %r.nat = ptrtoint ptr %call to i64, !dbg !24
   %a.ptr6 = inttoptr i64 %v.i64 to ptr, !dbg !24
-  %a.ptr7 = inttoptr i64 %r.i64 to ptr, !dbg !24
+  %a.ptr7 = inttoptr i64 %r.nat to ptr, !dbg !24
   call void @DiagnosticList.add(ptr %a.ptr6, ptr %a.ptr7), !dbg !24
   ret void, !dbg !24
 }
@@ -389,9 +389,9 @@ entry:
   %a.ptr = inttoptr i64 %span2 to ptr, !dbg !24
   %a.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !24
   %call = call ptr @Diagnostic.warning(ptr %a.ptr, ptr %a.ptr5), !dbg !24
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !24
+  %r.nat = ptrtoint ptr %call to i64, !dbg !24
   %a.ptr6 = inttoptr i64 %v.i64 to ptr, !dbg !24
-  %a.ptr7 = inttoptr i64 %r.i64 to ptr, !dbg !24
+  %a.ptr7 = inttoptr i64 %r.nat to ptr, !dbg !24
   call void @DiagnosticList.add(ptr %a.ptr6, ptr %a.ptr7), !dbg !24
   ret void, !dbg !24
 }

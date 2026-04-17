@@ -974,11 +974,11 @@ for.body:                                         ; preds = %for.cond
   %fget = call i64 @FfiParam.__field_get_typ(ptr %f.ptr), !dbg !69
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !69
   %call30 = call i1 @is_pointer_type(ptr %a.ptr), !dbg !69
-  %p.i64 = zext i1 %call30 to i64, !dbg !69
+  %p.nat = zext i1 %call30 to i64, !dbg !69
   %is_ptr = alloca i64, align 8, !dbg !69
-  store i64 %p.i64, ptr %is_ptr, align 8, !dbg !69
+  store i64 %p.nat, ptr %is_ptr, align 8, !dbg !69
     #dbg_declare(ptr %is_ptr, !56, !DIExpression(), !70)
-  %cond = trunc i64 %p.i64 to i1, !dbg !69
+  %cond = trunc i64 %p.nat to i1, !dbg !69
   br i1 %cond, label %then, label %else, !dbg !69
 
 for.inc:                                          ; preds = %merge
@@ -1014,9 +1014,9 @@ then:                                             ; preds = %for.body
   %a.ptr35 = inttoptr i64 %v.i6432 to ptr, !dbg !75
   %a.ptr36 = inttoptr i64 %len_idx34 to ptr, !dbg !75
   %call37 = call i1 @find_len_param(ptr %a.ptr35, i64 %i33, ptr %a.ptr36), !dbg !75
-  %p.i6438 = zext i1 %call37 to i64, !dbg !75
+  %p.nat38 = zext i1 %call37 to i64, !dbg !75
   %has_len = alloca i64, align 8, !dbg !75
-  store i64 %p.i6438, ptr %has_len, align 8, !dbg !75
+  store i64 %p.nat38, ptr %has_len, align 8, !dbg !75
     #dbg_declare(ptr %has_len, !58, !DIExpression(), !76)
   %struct39 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !71
   %i40 = load i64, ptr %i, align 8, !dbg !71
@@ -1171,8 +1171,8 @@ then:                                             ; preds = %entry
   %fget = call i64 @FfiParam.__field_get_typ(ptr %f.ptr), !dbg !88
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !88
   %call10 = call i1 @is_integer_type(ptr %a.ptr), !dbg !88
-  %p.i64 = zext i1 %call10 to i64, !dbg !88
-  %cond11 = trunc i64 %p.i64 to i1, !dbg !88
+  %p.nat = zext i1 %call10 to i64, !dbg !88
+  %cond11 = trunc i64 %p.nat to i1, !dbg !88
   br i1 %cond11, label %then12, label %else13, !dbg !88
 
 else:                                             ; preds = %entry
@@ -1771,11 +1771,11 @@ match.arm34:                                      ; preds = %match.next
   %calling_conv39 = load i64, ptr %field38, align 8, !dbg !141
   %a.ptr = inttoptr i64 %calling_conv39 to ptr, !dbg !141
   %call40 = call ptr @calling_conv_to_llvm(ptr %a.ptr), !dbg !141
-  %r.i64 = ptrtoint ptr %call40 to i64, !dbg !141
+  %r.nat = ptrtoint ptr %call40 to i64, !dbg !141
   %cc = alloca i64, align 8, !dbg !141
-  store i64 %r.i64, ptr %cc, align 8, !dbg !141
+  store i64 %r.nat, ptr %cc, align 8, !dbg !141
     #dbg_declare(ptr %cc, !127, !DIExpression(), !142)
-  %concat41 = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64), i64 %r.i64), !dbg !139
+  %concat41 = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64), i64 %r.nat), !dbg !139
   %concat.i6442 = ptrtoint ptr %concat41 to i64, !dbg !139
   store i64 %concat.i6442, ptr %cc_str, align 8, !dbg !139
   store i64 %concat.i6442, ptr %match.res, align 8, !dbg !139
@@ -1836,11 +1836,11 @@ match.arm6:                                       ; preds = %match.next
   %calling_conv11 = load i64, ptr %field10, align 8, !dbg !153
   %a.ptr = inttoptr i64 %calling_conv11 to ptr, !dbg !153
   %call = call ptr @calling_conv_to_llvm(ptr %a.ptr), !dbg !153
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !153
+  %r.nat = ptrtoint ptr %call to i64, !dbg !153
   %cc = alloca i64, align 8, !dbg !153
-  store i64 %r.i64, ptr %cc, align 8, !dbg !153
+  store i64 %r.nat, ptr %cc, align 8, !dbg !153
     #dbg_declare(ptr %cc, !147, !DIExpression(), !154)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64), i64 %r.i64), !dbg !152
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64), i64 %r.nat), !dbg !152
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !152
   store i64 %concat.i64, ptr %cc_str, align 8, !dbg !152
   store i64 %concat.i64, ptr %match.res, align 8, !dbg !152

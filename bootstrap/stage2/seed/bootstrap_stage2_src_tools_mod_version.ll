@@ -1352,8 +1352,8 @@ match.arm:                                        ; preds = %entry
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !128
   %a.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !128
   %call = call i1 @version_eq(ptr %a.ptr, ptr %a.ptr5), !dbg !128
-  %p.i64 = zext i1 %call to i64, !dbg !128
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !128
+  %p.nat = zext i1 %call to i64, !dbg !128
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !128
   ret i1 %r.i1, !dbg !128
 
 match.next:                                       ; preds = %entry
@@ -1368,8 +1368,8 @@ match.arm6:                                       ; preds = %match.next
   %a.ptr13 = inttoptr i64 %v.i6410 to ptr, !dbg !129
   %a.ptr14 = inttoptr i64 %v.i6412 to ptr, !dbg !129
   %call15 = call i1 @version_gte(ptr %a.ptr13, ptr %a.ptr14), !dbg !129
-  %p.i6416 = zext i1 %call15 to i64, !dbg !129
-  %r.i117 = trunc i64 %p.i6416 to i1, !dbg !129
+  %p.nat16 = zext i1 %call15 to i64, !dbg !129
+  %r.i117 = trunc i64 %p.nat16 to i1, !dbg !129
   ret i1 %r.i117, !dbg !129
 
 match.next8:                                      ; preds = %match.next
@@ -1384,8 +1384,8 @@ match.arm18:                                      ; preds = %match.next8
   %a.ptr25 = inttoptr i64 %v.i6422 to ptr, !dbg !130
   %a.ptr26 = inttoptr i64 %v.i6424 to ptr, !dbg !130
   %call27 = call i1 @version_lt(ptr %a.ptr25, ptr %a.ptr26), !dbg !130
-  %p.i6428 = zext i1 %call27 to i64, !dbg !130
-  %r.i129 = trunc i64 %p.i6428 to i1, !dbg !130
+  %p.nat28 = zext i1 %call27 to i64, !dbg !130
+  %r.i129 = trunc i64 %p.nat28 to i1, !dbg !130
   ret i1 %r.i129, !dbg !130
 
 match.next20:                                     ; preds = %match.next8
@@ -1400,8 +1400,8 @@ match.arm30:                                      ; preds = %match.next20
   %a.ptr37 = inttoptr i64 %v.i6434 to ptr, !dbg !131
   %a.ptr38 = inttoptr i64 %v.i6436 to ptr, !dbg !131
   %call39 = call i1 @version_gt(ptr %a.ptr37, ptr %a.ptr38), !dbg !131
-  %p.i6440 = zext i1 %call39 to i64, !dbg !131
-  %r.i141 = trunc i64 %p.i6440 to i1, !dbg !131
+  %p.nat40 = zext i1 %call39 to i64, !dbg !131
+  %r.i141 = trunc i64 %p.nat40 to i1, !dbg !131
   ret i1 %r.i141, !dbg !131
 
 match.next32:                                     ; preds = %match.next20
@@ -1416,8 +1416,8 @@ match.arm42:                                      ; preds = %match.next32
   %a.ptr49 = inttoptr i64 %v.i6446 to ptr, !dbg !132
   %a.ptr50 = inttoptr i64 %v.i6448 to ptr, !dbg !132
   %call51 = call i1 @version_lte(ptr %a.ptr49, ptr %a.ptr50), !dbg !132
-  %p.i6452 = zext i1 %call51 to i64, !dbg !132
-  %r.i153 = trunc i64 %p.i6452 to i1, !dbg !132
+  %p.nat52 = zext i1 %call51 to i64, !dbg !132
+  %r.i153 = trunc i64 %p.nat52 to i1, !dbg !132
   ret i1 %r.i153, !dbg !132
 
 match.next44:                                     ; preds = %match.next32
@@ -1432,8 +1432,8 @@ match.arm54:                                      ; preds = %match.next44
   %a.ptr61 = inttoptr i64 %v.i6458 to ptr, !dbg !132
   %a.ptr62 = inttoptr i64 %v.i6460 to ptr, !dbg !132
   %call63 = call i1 @version_gte(ptr %a.ptr61, ptr %a.ptr62), !dbg !132
-  %p.i6464 = zext i1 %call63 to i64, !dbg !132
-  %not.cmp = icmp eq i64 %p.i6464, 0, !dbg !132
+  %p.nat64 = zext i1 %call63 to i64, !dbg !132
+  %not.cmp = icmp eq i64 %p.nat64, 0, !dbg !132
   %not = zext i1 %not.cmp to i64, !dbg !132
   %cond = trunc i64 %not to i1, !dbg !132
   br i1 %cond, label %then, label %else, !dbg !132
@@ -1605,8 +1605,8 @@ then170:                                          ; preds = %then154
   %a.ptr177 = inttoptr i64 %v.i64174 to ptr, !dbg !139
   %a.ptr178 = inttoptr i64 %v.i64176 to ptr, !dbg !139
   %call179 = call i1 @version_gte(ptr %a.ptr177, ptr %a.ptr178), !dbg !139
-  %p.i64180 = zext i1 %call179 to i64, !dbg !139
-  %r.i1181 = trunc i64 %p.i64180 to i1, !dbg !139
+  %p.nat180 = zext i1 %call179 to i64, !dbg !139
+  %r.i1181 = trunc i64 %p.nat180 to i1, !dbg !139
   ret i1 %r.i1181, !dbg !139
 
 else171:                                          ; preds = %then154

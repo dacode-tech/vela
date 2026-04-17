@@ -370,14 +370,14 @@ entry:
   %func_name = alloca ptr, align 8, !dbg !38
   store ptr %0, ptr %func_name, align 8, !dbg !38
   %call = call ptr @gated_function_names(), !dbg !44
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !44
+  %r.nat = ptrtoint ptr %call to i64, !dbg !44
   %names = alloca i64, align 8, !dbg !44
-  store i64 %r.i64, ptr %names, align 8, !dbg !44
+  store i64 %r.nat, ptr %names, align 8, !dbg !44
     #dbg_declare(ptr %names, !41, !DIExpression(), !45)
   %i = alloca i64, align 8, !dbg !46
   store i64 0, ptr %i, align 8, !dbg !46
     #dbg_declare(ptr %i, !42, !DIExpression(), !47)
-  %call1 = call i64 @List.len(i64 %r.i64), !dbg !48
+  %call1 = call i64 @List.len(i64 %r.nat), !dbg !48
   %len = alloca i64, align 8, !dbg !48
   store i64 %call1, ptr %len, align 8, !dbg !48
     #dbg_declare(ptr %len, !43, !DIExpression(), !49)
@@ -389,7 +389,7 @@ entry:
 
 then:                                             ; preds = %entry
   %i3 = load i64, ptr %i, align 8, !dbg !48
-  %idx = call i64 @List.__index(i64 %r.i64, i64 %i3), !dbg !48
+  %idx = call i64 @List.__index(i64 %r.nat, i64 %i3), !dbg !48
   %func_name4 = load ptr, ptr %func_name, align 8, !dbg !48
   %v.i64 = ptrtoint ptr %func_name4 to i64, !dbg !48
   %streq = call i64 @str_eq(i64 %idx, i64 %v.i64), !dbg !48
@@ -422,7 +422,7 @@ merge8:                                           ; preds = %else7
 
 then15:                                           ; preds = %merge
   %i18 = load i64, ptr %i, align 8, !dbg !50
-  %idx19 = call i64 @List.__index(i64 %r.i64, i64 %i18), !dbg !50
+  %idx19 = call i64 @List.__index(i64 %r.nat, i64 %i18), !dbg !50
   %func_name20 = load ptr, ptr %func_name, align 8, !dbg !50
   %v.i6421 = ptrtoint ptr %func_name20 to i64, !dbg !50
   %streq22 = call i64 @str_eq(i64 %idx19, i64 %v.i6421), !dbg !50
@@ -455,7 +455,7 @@ merge26:                                          ; preds = %else25
 
 then35:                                           ; preds = %merge17
   %i38 = load i64, ptr %i, align 8, !dbg !52
-  %idx39 = call i64 @List.__index(i64 %r.i64, i64 %i38), !dbg !52
+  %idx39 = call i64 @List.__index(i64 %r.nat, i64 %i38), !dbg !52
   %func_name40 = load ptr, ptr %func_name, align 8, !dbg !52
   %v.i6441 = ptrtoint ptr %func_name40 to i64, !dbg !52
   %streq42 = call i64 @str_eq(i64 %idx39, i64 %v.i6441), !dbg !52
@@ -488,7 +488,7 @@ merge46:                                          ; preds = %else45
 
 then55:                                           ; preds = %merge37
   %i58 = load i64, ptr %i, align 8, !dbg !54
-  %idx59 = call i64 @List.__index(i64 %r.i64, i64 %i58), !dbg !54
+  %idx59 = call i64 @List.__index(i64 %r.nat, i64 %i58), !dbg !54
   %func_name60 = load ptr, ptr %func_name, align 8, !dbg !54
   %v.i6461 = ptrtoint ptr %func_name60 to i64, !dbg !54
   %streq62 = call i64 @str_eq(i64 %idx59, i64 %v.i6461), !dbg !54
@@ -521,7 +521,7 @@ merge66:                                          ; preds = %else65
 
 then75:                                           ; preds = %merge57
   %i78 = load i64, ptr %i, align 8, !dbg !56
-  %idx79 = call i64 @List.__index(i64 %r.i64, i64 %i78), !dbg !56
+  %idx79 = call i64 @List.__index(i64 %r.nat, i64 %i78), !dbg !56
   %func_name80 = load ptr, ptr %func_name, align 8, !dbg !56
   %v.i6481 = ptrtoint ptr %func_name80 to i64, !dbg !56
   %streq82 = call i64 @str_eq(i64 %idx79, i64 %v.i6481), !dbg !56
@@ -554,7 +554,7 @@ merge86:                                          ; preds = %else85
 
 then95:                                           ; preds = %merge77
   %i98 = load i64, ptr %i, align 8, !dbg !58
-  %idx99 = call i64 @List.__index(i64 %r.i64, i64 %i98), !dbg !58
+  %idx99 = call i64 @List.__index(i64 %r.nat, i64 %i98), !dbg !58
   %func_name100 = load ptr, ptr %func_name, align 8, !dbg !58
   %v.i64101 = ptrtoint ptr %func_name100 to i64, !dbg !58
   %streq102 = call i64 @str_eq(i64 %idx99, i64 %v.i64101), !dbg !58
@@ -587,7 +587,7 @@ merge106:                                         ; preds = %else105
 
 then115:                                          ; preds = %merge97
   %i118 = load i64, ptr %i, align 8, !dbg !60
-  %idx119 = call i64 @List.__index(i64 %r.i64, i64 %i118), !dbg !60
+  %idx119 = call i64 @List.__index(i64 %r.nat, i64 %i118), !dbg !60
   %func_name120 = load ptr, ptr %func_name, align 8, !dbg !60
   %v.i64121 = ptrtoint ptr %func_name120 to i64, !dbg !60
   %streq122 = call i64 @str_eq(i64 %idx119, i64 %v.i64121), !dbg !60
@@ -620,7 +620,7 @@ merge126:                                         ; preds = %else125
 
 then135:                                          ; preds = %merge117
   %i138 = load i64, ptr %i, align 8, !dbg !62
-  %idx139 = call i64 @List.__index(i64 %r.i64, i64 %i138), !dbg !62
+  %idx139 = call i64 @List.__index(i64 %r.nat, i64 %i138), !dbg !62
   %func_name140 = load ptr, ptr %func_name, align 8, !dbg !62
   %v.i64141 = ptrtoint ptr %func_name140 to i64, !dbg !62
   %streq142 = call i64 @str_eq(i64 %idx139, i64 %v.i64141), !dbg !62
@@ -653,7 +653,7 @@ merge146:                                         ; preds = %else145
 
 then155:                                          ; preds = %merge137
   %i158 = load i64, ptr %i, align 8, !dbg !64
-  %idx159 = call i64 @List.__index(i64 %r.i64, i64 %i158), !dbg !64
+  %idx159 = call i64 @List.__index(i64 %r.nat, i64 %i158), !dbg !64
   %func_name160 = load ptr, ptr %func_name, align 8, !dbg !64
   %v.i64161 = ptrtoint ptr %func_name160 to i64, !dbg !64
   %streq162 = call i64 @str_eq(i64 %idx159, i64 %v.i64161), !dbg !64
@@ -686,7 +686,7 @@ merge166:                                         ; preds = %else165
 
 then175:                                          ; preds = %merge157
   %i178 = load i64, ptr %i, align 8, !dbg !66
-  %idx179 = call i64 @List.__index(i64 %r.i64, i64 %i178), !dbg !66
+  %idx179 = call i64 @List.__index(i64 %r.nat, i64 %i178), !dbg !66
   %func_name180 = load ptr, ptr %func_name, align 8, !dbg !66
   %v.i64181 = ptrtoint ptr %func_name180 to i64, !dbg !66
   %streq182 = call i64 @str_eq(i64 %idx179, i64 %v.i64181), !dbg !66
@@ -719,7 +719,7 @@ merge186:                                         ; preds = %else185
 
 then195:                                          ; preds = %merge177
   %i198 = load i64, ptr %i, align 8, !dbg !68
-  %idx199 = call i64 @List.__index(i64 %r.i64, i64 %i198), !dbg !68
+  %idx199 = call i64 @List.__index(i64 %r.nat, i64 %i198), !dbg !68
   %func_name200 = load ptr, ptr %func_name, align 8, !dbg !68
   %v.i64201 = ptrtoint ptr %func_name200 to i64, !dbg !68
   %streq202 = call i64 @str_eq(i64 %idx199, i64 %v.i64201), !dbg !68
@@ -752,7 +752,7 @@ merge206:                                         ; preds = %else205
 
 then215:                                          ; preds = %merge197
   %i218 = load i64, ptr %i, align 8, !dbg !70
-  %idx219 = call i64 @List.__index(i64 %r.i64, i64 %i218), !dbg !70
+  %idx219 = call i64 @List.__index(i64 %r.nat, i64 %i218), !dbg !70
   %func_name220 = load ptr, ptr %func_name, align 8, !dbg !70
   %v.i64221 = ptrtoint ptr %func_name220 to i64, !dbg !70
   %streq222 = call i64 @str_eq(i64 %idx219, i64 %v.i64221), !dbg !70
@@ -785,7 +785,7 @@ merge226:                                         ; preds = %else225
 
 then235:                                          ; preds = %merge217
   %i238 = load i64, ptr %i, align 8, !dbg !72
-  %idx239 = call i64 @List.__index(i64 %r.i64, i64 %i238), !dbg !72
+  %idx239 = call i64 @List.__index(i64 %r.nat, i64 %i238), !dbg !72
   %func_name240 = load ptr, ptr %func_name, align 8, !dbg !72
   %v.i64241 = ptrtoint ptr %func_name240 to i64, !dbg !72
   %streq242 = call i64 @str_eq(i64 %idx239, i64 %v.i64241), !dbg !72
@@ -825,51 +825,51 @@ entry:
   %xm.ptr = inttoptr i64 %self1 to ptr, !dbg !75
   %fget = call i64 @Checker.__field_get_types(ptr %xm.ptr), !dbg !75
   %call = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr)), !dbg !75
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !75
-  %call2 = call i64 @Map.set(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64), i64 %r.i64), !dbg !75
+  %r.nat = ptrtoint ptr %call to i64, !dbg !75
+  %call2 = call i64 @Map.set(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64), i64 %r.nat), !dbg !75
   %self3 = load i64, ptr %self, align 8, !dbg !75
   %xm.ptr4 = inttoptr i64 %self3 to ptr, !dbg !75
   %fget5 = call i64 @Checker.__field_get_types(ptr %xm.ptr4), !dbg !75
   %call6 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr)), !dbg !75
-  %r.i647 = ptrtoint ptr %call6 to i64, !dbg !75
-  %call8 = call i64 @Map.set(i64 %fget5, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64), i64 %r.i647), !dbg !75
+  %r.nat7 = ptrtoint ptr %call6 to i64, !dbg !75
+  %call8 = call i64 @Map.set(i64 %fget5, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64), i64 %r.nat7), !dbg !75
   %self9 = load i64, ptr %self, align 8, !dbg !75
   %xm.ptr10 = inttoptr i64 %self9 to ptr, !dbg !75
   %fget11 = call i64 @Checker.__field_get_types(ptr %xm.ptr10), !dbg !75
   %call12 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr)), !dbg !75
-  %r.i6413 = ptrtoint ptr %call12 to i64, !dbg !75
-  %call14 = call i64 @Map.set(i64 %fget11, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64), i64 %r.i6413), !dbg !75
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !75
+  %call14 = call i64 @Map.set(i64 %fget11, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64), i64 %r.nat13), !dbg !75
   %call15 = call ptr @make_byte_slice(), !dbg !91
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !91
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !91
   %byte_slice = alloca i64, align 8, !dbg !91
-  store i64 %r.i6416, ptr %byte_slice, align 8, !dbg !91
+  store i64 %r.nat16, ptr %byte_slice, align 8, !dbg !91
     #dbg_declare(ptr %byte_slice, !79, !DIExpression(), !92)
   %call17 = call ptr @make_raw_ptr(), !dbg !93
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !93
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !93
   %raw_ptr = alloca i64, align 8, !dbg !93
-  store i64 %r.i6418, ptr %raw_ptr, align 8, !dbg !93
+  store i64 %r.nat18, ptr %raw_ptr, align 8, !dbg !93
     #dbg_declare(ptr %raw_ptr, !80, !DIExpression(), !94)
   %call19 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr)), !dbg !95
-  %r.i6420 = ptrtoint ptr %call19 to i64, !dbg !95
+  %r.nat20 = ptrtoint ptr %call19 to i64, !dbg !95
   %utf8_err = alloca i64, align 8, !dbg !95
-  store i64 %r.i6420, ptr %utf8_err, align 8, !dbg !95
+  store i64 %r.nat20, ptr %utf8_err, align 8, !dbg !95
     #dbg_declare(ptr %utf8_err, !81, !DIExpression(), !96)
   %call21 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr)), !dbg !97
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !97
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !97
   %ascii_err = alloca i64, align 8, !dbg !97
-  store i64 %r.i6422, ptr %ascii_err, align 8, !dbg !97
+  store i64 %r.nat22, ptr %ascii_err, align 8, !dbg !97
     #dbg_declare(ptr %ascii_err, !82, !DIExpression(), !98)
   %call23 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr)), !dbg !99
-  %r.i6424 = ptrtoint ptr %call23 to i64, !dbg !99
+  %r.nat24 = ptrtoint ptr %call23 to i64, !dbg !99
   %cstr_err = alloca i64, align 8, !dbg !99
-  store i64 %r.i6424, ptr %cstr_err, align 8, !dbg !99
+  store i64 %r.nat24, ptr %cstr_err, align 8, !dbg !99
     #dbg_declare(ptr %cstr_err, !83, !DIExpression(), !100)
   %from_utf8_params = alloca i64, align 8, !dbg !101
   %call25 = call i64 @List.new(), !dbg !101
   store i64 %call25, ptr %from_utf8_params, align 8, !dbg !101
     #dbg_declare(ptr %from_utf8_params, !84, !DIExpression(), !102)
   %from_utf8_params26 = load i64, ptr %from_utf8_params, align 8, !dbg !101
-  %call27 = call i64 @List.push(i64 %from_utf8_params26, i64 %r.i6416), !dbg !101
+  %call27 = call i64 @List.push(i64 %from_utf8_params26, i64 %r.nat16), !dbg !101
   %self28 = load i64, ptr %self, align 8, !dbg !101
   %xm.ptr29 = inttoptr i64 %self28 to ptr, !dbg !101
   %fget30 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr29), !dbg !101
@@ -881,11 +881,11 @@ entry:
   store i64 %from_utf8_params31, ptr %field32, align 8, !dbg !101
   %TYPE_STRING = load i64, ptr @TYPE_STRING, align 8, !dbg !101
   %a.ptr = inttoptr i64 %TYPE_STRING to ptr, !dbg !101
-  %a.ptr33 = inttoptr i64 %r.i6420 to ptr, !dbg !101
+  %a.ptr33 = inttoptr i64 %r.nat20 to ptr, !dbg !101
   %call34 = call ptr @make_result_type(ptr %a.ptr, ptr %a.ptr33), !dbg !101
-  %r.i6435 = ptrtoint ptr %call34 to i64, !dbg !101
+  %r.nat35 = ptrtoint ptr %call34 to i64, !dbg !101
   %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !101
-  store i64 %r.i6435, ptr %field36, align 8, !dbg !101
+  store i64 %r.nat35, ptr %field36, align 8, !dbg !101
   %call37 = call i64 @List.new(), !dbg !101
   %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !101
   store i64 %call37, ptr %field38, align 8, !dbg !101
@@ -924,7 +924,7 @@ entry:
   %enum.i6456 = ptrtoint ptr %enum.ptr55 to i64, !dbg !105
   %call57 = call i64 @List.push(i64 %lossy_params50, i64 %enum.i6456), !dbg !105
   %lossy_params58 = load i64, ptr %lossy_params, align 8, !dbg !105
-  %call59 = call i64 @List.push(i64 %lossy_params58, i64 %r.i6416), !dbg !105
+  %call59 = call i64 @List.push(i64 %lossy_params58, i64 %r.nat16), !dbg !105
   %self60 = load i64, ptr %self, align 8, !dbg !105
   %xm.ptr61 = inttoptr i64 %self60 to ptr, !dbg !105
   %fget62 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr61), !dbg !105
@@ -950,7 +950,7 @@ entry:
   store i64 %call75, ptr %unchecked_params, align 8, !dbg !107
     #dbg_declare(ptr %unchecked_params, !87, !DIExpression(), !108)
   %unchecked_params76 = load i64, ptr %unchecked_params, align 8, !dbg !107
-  %call77 = call i64 @List.push(i64 %unchecked_params76, i64 %r.i6416), !dbg !107
+  %call77 = call i64 @List.push(i64 %unchecked_params76, i64 %r.nat16), !dbg !107
   %self78 = load i64, ptr %self, align 8, !dbg !107
   %xm.ptr79 = inttoptr i64 %self78 to ptr, !dbg !107
   %fget80 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr79), !dbg !107
@@ -976,7 +976,7 @@ entry:
   store i64 %call93, ptr %ascii_params, align 8, !dbg !109
     #dbg_declare(ptr %ascii_params, !88, !DIExpression(), !110)
   %ascii_params94 = load i64, ptr %ascii_params, align 8, !dbg !109
-  %call95 = call i64 @List.push(i64 %ascii_params94, i64 %r.i6416), !dbg !109
+  %call95 = call i64 @List.push(i64 %ascii_params94, i64 %r.nat16), !dbg !109
   %self96 = load i64, ptr %self, align 8, !dbg !109
   %xm.ptr97 = inttoptr i64 %self96 to ptr, !dbg !109
   %fget98 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr97), !dbg !109
@@ -988,11 +988,11 @@ entry:
   store i64 %ascii_params101, ptr %field102, align 8, !dbg !109
   %TYPE_STRING103 = load i64, ptr @TYPE_STRING, align 8, !dbg !109
   %a.ptr104 = inttoptr i64 %TYPE_STRING103 to ptr, !dbg !109
-  %a.ptr105 = inttoptr i64 %r.i6422 to ptr, !dbg !109
+  %a.ptr105 = inttoptr i64 %r.nat22 to ptr, !dbg !109
   %call106 = call ptr @make_result_type(ptr %a.ptr104, ptr %a.ptr105), !dbg !109
-  %r.i64107 = ptrtoint ptr %call106 to i64, !dbg !109
+  %r.nat107 = ptrtoint ptr %call106 to i64, !dbg !109
   %field108 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct99, i32 0, i32 2, !dbg !109
-  store i64 %r.i64107, ptr %field108, align 8, !dbg !109
+  store i64 %r.nat107, ptr %field108, align 8, !dbg !109
   %call109 = call i64 @List.new(), !dbg !109
   %field110 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct99, i32 0, i32 3, !dbg !109
   store i64 %call109, ptr %field110, align 8, !dbg !109
@@ -1006,7 +1006,7 @@ entry:
   store i64 %call115, ptr %cstr_params, align 8, !dbg !111
     #dbg_declare(ptr %cstr_params, !89, !DIExpression(), !112)
   %cstr_params116 = load i64, ptr %cstr_params, align 8, !dbg !111
-  %call117 = call i64 @List.push(i64 %cstr_params116, i64 %r.i6418), !dbg !111
+  %call117 = call i64 @List.push(i64 %cstr_params116, i64 %r.nat18), !dbg !111
   %self118 = load i64, ptr %self, align 8, !dbg !111
   %xm.ptr119 = inttoptr i64 %self118 to ptr, !dbg !111
   %fget120 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr119), !dbg !111
@@ -1018,11 +1018,11 @@ entry:
   store i64 %cstr_params123, ptr %field124, align 8, !dbg !111
   %TYPE_STRING125 = load i64, ptr @TYPE_STRING, align 8, !dbg !111
   %a.ptr126 = inttoptr i64 %TYPE_STRING125 to ptr, !dbg !111
-  %a.ptr127 = inttoptr i64 %r.i6424 to ptr, !dbg !111
+  %a.ptr127 = inttoptr i64 %r.nat24 to ptr, !dbg !111
   %call128 = call ptr @make_result_type(ptr %a.ptr126, ptr %a.ptr127), !dbg !111
-  %r.i64129 = ptrtoint ptr %call128 to i64, !dbg !111
+  %r.nat129 = ptrtoint ptr %call128 to i64, !dbg !111
   %field130 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 2, !dbg !111
-  store i64 %r.i64129, ptr %field130, align 8, !dbg !111
+  store i64 %r.nat129, ptr %field130, align 8, !dbg !111
   %call131 = call i64 @List.new(), !dbg !111
   %field132 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 3, !dbg !111
   store i64 %call131, ptr %field132, align 8, !dbg !111
@@ -1036,7 +1036,7 @@ entry:
   store i64 %call137, ptr %cstr_len_params, align 8, !dbg !113
     #dbg_declare(ptr %cstr_len_params, !90, !DIExpression(), !114)
   %cstr_len_params138 = load i64, ptr %cstr_len_params, align 8, !dbg !113
-  %call139 = call i64 @List.push(i64 %cstr_len_params138, i64 %r.i6418), !dbg !113
+  %call139 = call i64 @List.push(i64 %cstr_len_params138, i64 %r.nat18), !dbg !113
   %cstr_len_params140 = load i64, ptr %cstr_len_params, align 8, !dbg !113
   %TYPE_U64 = load i64, ptr @TYPE_U64, align 8, !dbg !113
   %call141 = call i64 @List.push(i64 %cstr_len_params140, i64 %TYPE_U64), !dbg !113
@@ -1051,11 +1051,11 @@ entry:
   store i64 %cstr_len_params147, ptr %field148, align 8, !dbg !113
   %TYPE_STRING149 = load i64, ptr @TYPE_STRING, align 8, !dbg !113
   %a.ptr150 = inttoptr i64 %TYPE_STRING149 to ptr, !dbg !113
-  %a.ptr151 = inttoptr i64 %r.i6420 to ptr, !dbg !113
+  %a.ptr151 = inttoptr i64 %r.nat20 to ptr, !dbg !113
   %call152 = call ptr @make_result_type(ptr %a.ptr150, ptr %a.ptr151), !dbg !113
-  %r.i64153 = ptrtoint ptr %call152 to i64, !dbg !113
+  %r.nat153 = ptrtoint ptr %call152 to i64, !dbg !113
   %field154 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct145, i32 0, i32 2, !dbg !113
-  store i64 %r.i64153, ptr %field154, align 8, !dbg !113
+  store i64 %r.nat153, ptr %field154, align 8, !dbg !113
   %call155 = call i64 @List.new(), !dbg !113
   %field156 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct145, i32 0, i32 3, !dbg !113
   store i64 %call155, ptr %field156, align 8, !dbg !113
@@ -1103,11 +1103,11 @@ else:                                             ; preds = %entry
 
 merge:                                            ; preds = %else
   %call2 = call ptr @gated_min_profiles(), !dbg !125
-  %r.i64 = ptrtoint ptr %call2 to i64, !dbg !125
+  %r.nat = ptrtoint ptr %call2 to i64, !dbg !125
   %profiles = alloca i64, align 8, !dbg !125
-  store i64 %r.i64, ptr %profiles, align 8, !dbg !125
+  store i64 %r.nat, ptr %profiles, align 8, !dbg !125
     #dbg_declare(ptr %profiles, !118, !DIExpression(), !126)
-  %idx3 = call i64 @List.__index(i64 %r.i64, i64 %call), !dbg !127
+  %idx3 = call i64 @List.__index(i64 %r.nat, i64 %call), !dbg !127
   %required = alloca i64, align 8, !dbg !127
   store i64 %idx3, ptr %required, align 8, !dbg !127
     #dbg_declare(ptr %required, !119, !DIExpression(), !128)
@@ -1119,15 +1119,15 @@ merge:                                            ; preds = %else
 
 then6:                                            ; preds = %merge
   %call9 = call ptr @profile_name(i64 %idx3), !dbg !129
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !129
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !129
   %req_name = alloca i64, align 8, !dbg !129
-  store i64 %r.i6410, ptr %req_name, align 8, !dbg !129
+  store i64 %r.nat10, ptr %req_name, align 8, !dbg !129
     #dbg_declare(ptr %req_name, !120, !DIExpression(), !130)
   %current_profile11 = load i64, ptr %current_profile, align 8, !dbg !131
   %call12 = call ptr @profile_name(i64 %current_profile11), !dbg !131
-  %r.i6413 = ptrtoint ptr %call12 to i64, !dbg !131
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !131
   %cur_name = alloca i64, align 8, !dbg !131
-  store i64 %r.i6413, ptr %cur_name, align 8, !dbg !131
+  store i64 %r.nat13, ptr %cur_name, align 8, !dbg !131
     #dbg_declare(ptr %cur_name, !121, !DIExpression(), !132)
   %self14 = load i64, ptr %self, align 8, !dbg !131
   %pos15 = load i64, ptr %pos, align 8, !dbg !131
@@ -1136,15 +1136,15 @@ then6:                                            ; preds = %merge
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !131
   %concat17 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64)), !dbg !131
   %concat.i6418 = ptrtoint ptr %concat17 to i64, !dbg !131
-  %concat19 = call ptr @__vela_string_concat(i64 %concat.i6418, i64 %r.i6410), !dbg !131
+  %concat19 = call ptr @__vela_string_concat(i64 %concat.i6418, i64 %r.nat10), !dbg !131
   %concat.i6420 = ptrtoint ptr %concat19 to i64, !dbg !131
   %concat21 = call ptr @__vela_string_concat(i64 %concat.i6420, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64)), !dbg !131
   %concat.i6422 = ptrtoint ptr %concat21 to i64, !dbg !131
-  %concat23 = call ptr @__vela_string_concat(i64 %concat.i6422, i64 %r.i6413), !dbg !131
+  %concat23 = call ptr @__vela_string_concat(i64 %concat.i6422, i64 %r.nat13), !dbg !131
   %concat.i6424 = ptrtoint ptr %concat23 to i64, !dbg !131
   %concat25 = call ptr @__vela_string_concat(i64 %concat.i6424, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64)), !dbg !131
   %concat.i6426 = ptrtoint ptr %concat25 to i64, !dbg !131
-  %concat27 = call ptr @__vela_string_concat(i64 %concat.i6426, i64 %r.i6410), !dbg !131
+  %concat27 = call ptr @__vela_string_concat(i64 %concat.i6426, i64 %r.nat10), !dbg !131
   %concat.i6428 = ptrtoint ptr %concat27 to i64, !dbg !131
   %concat29 = call ptr @__vela_string_concat(i64 %concat.i6428, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [59 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64)), !dbg !131
   %concat.i6430 = ptrtoint ptr %concat29 to i64, !dbg !131
@@ -1323,15 +1323,15 @@ else:                                             ; preds = %entry
 merge:                                            ; preds = %else
   %TYPE_STRING = load i64, ptr @TYPE_STRING, align 8, !dbg !149
   %call8 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr)), !dbg !149
-  %r.i64 = ptrtoint ptr %call8 to i64, !dbg !149
+  %r.nat = ptrtoint ptr %call8 to i64, !dbg !149
   %a.ptr = inttoptr i64 %TYPE_STRING to ptr, !dbg !149
-  %a.ptr9 = inttoptr i64 %r.i64 to ptr, !dbg !149
+  %a.ptr9 = inttoptr i64 %r.nat to ptr, !dbg !149
   %call10 = call ptr @make_result_type(ptr %a.ptr, ptr %a.ptr9), !dbg !149
-  %r.i6411 = ptrtoint ptr %call10 to i64, !dbg !149
+  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !149
   %ret = alloca i64, align 8, !dbg !149
-  store i64 %r.i6411, ptr %ret, align 8, !dbg !149
+  store i64 %r.nat11, ptr %ret, align 8, !dbg !149
     #dbg_declare(ptr %ret, !145, !DIExpression(), !150)
-  ret i64 %r.i6411, !dbg !151
+  ret i64 %r.nat11, !dbg !151
 }
 
 define i64 @Checker.check_from_utf8_lossy(ptr %0, ptr %1) !dbg !152 {
@@ -1444,15 +1444,15 @@ else:                                             ; preds = %entry
 merge:                                            ; preds = %else
   %TYPE_STRING = load i64, ptr @TYPE_STRING, align 8, !dbg !162
   %call8 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.71, i32 0, i32 1) to i64) to ptr)), !dbg !162
-  %r.i64 = ptrtoint ptr %call8 to i64, !dbg !162
+  %r.nat = ptrtoint ptr %call8 to i64, !dbg !162
   %a.ptr = inttoptr i64 %TYPE_STRING to ptr, !dbg !162
-  %a.ptr9 = inttoptr i64 %r.i64 to ptr, !dbg !162
+  %a.ptr9 = inttoptr i64 %r.nat to ptr, !dbg !162
   %call10 = call ptr @make_result_type(ptr %a.ptr, ptr %a.ptr9), !dbg !162
-  %r.i6411 = ptrtoint ptr %call10 to i64, !dbg !162
+  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !162
   %ret = alloca i64, align 8, !dbg !162
-  store i64 %r.i6411, ptr %ret, align 8, !dbg !162
+  store i64 %r.nat11, ptr %ret, align 8, !dbg !162
     #dbg_declare(ptr %ret, !160, !DIExpression(), !163)
-  ret i64 %r.i6411, !dbg !164
+  ret i64 %r.nat11, !dbg !164
 }
 
 define i64 @Checker.check_from_cstr(ptr %0, ptr %1) !dbg !165 {
@@ -1488,15 +1488,15 @@ else:                                             ; preds = %entry
 merge:                                            ; preds = %else
   %TYPE_STRING = load i64, ptr @TYPE_STRING, align 8, !dbg !169
   %call8 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64) to ptr)), !dbg !169
-  %r.i64 = ptrtoint ptr %call8 to i64, !dbg !169
+  %r.nat = ptrtoint ptr %call8 to i64, !dbg !169
   %a.ptr = inttoptr i64 %TYPE_STRING to ptr, !dbg !169
-  %a.ptr9 = inttoptr i64 %r.i64 to ptr, !dbg !169
+  %a.ptr9 = inttoptr i64 %r.nat to ptr, !dbg !169
   %call10 = call ptr @make_result_type(ptr %a.ptr, ptr %a.ptr9), !dbg !169
-  %r.i6411 = ptrtoint ptr %call10 to i64, !dbg !169
+  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !169
   %ret = alloca i64, align 8, !dbg !169
-  store i64 %r.i6411, ptr %ret, align 8, !dbg !169
+  store i64 %r.nat11, ptr %ret, align 8, !dbg !169
     #dbg_declare(ptr %ret, !167, !DIExpression(), !170)
-  ret i64 %r.i6411, !dbg !171
+  ret i64 %r.nat11, !dbg !171
 }
 
 define i64 @Checker.check_from_cstr_len(ptr %0, ptr %1) !dbg !172 {
@@ -1532,15 +1532,15 @@ else:                                             ; preds = %entry
 merge:                                            ; preds = %else
   %TYPE_STRING = load i64, ptr @TYPE_STRING, align 8, !dbg !176
   %call8 = call ptr @make_error_struct(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.77, i32 0, i32 1) to i64) to ptr)), !dbg !176
-  %r.i64 = ptrtoint ptr %call8 to i64, !dbg !176
+  %r.nat = ptrtoint ptr %call8 to i64, !dbg !176
   %a.ptr = inttoptr i64 %TYPE_STRING to ptr, !dbg !176
-  %a.ptr9 = inttoptr i64 %r.i64 to ptr, !dbg !176
+  %a.ptr9 = inttoptr i64 %r.nat to ptr, !dbg !176
   %call10 = call ptr @make_result_type(ptr %a.ptr, ptr %a.ptr9), !dbg !176
-  %r.i6411 = ptrtoint ptr %call10 to i64, !dbg !176
+  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !176
   %ret = alloca i64, align 8, !dbg !176
-  store i64 %r.i6411, ptr %ret, align 8, !dbg !176
+  store i64 %r.nat11, ptr %ret, align 8, !dbg !176
     #dbg_declare(ptr %ret, !174, !DIExpression(), !177)
-  ret i64 %r.i6411, !dbg !178
+  ret i64 %r.nat11, !dbg !178
 }
 
 declare ptr @Type.Error()
@@ -1704,8 +1704,8 @@ match.arm2:                                       ; preds = %match.next
   %a.ptr = inttoptr i64 %self12 to ptr, !dbg !188
   %a.ptr15 = inttoptr i64 %elem to ptr, !dbg !188
   %call = call i1 @Checker.is_result_type(ptr %a.ptr, ptr %a.ptr15), !dbg !188
-  %p.i64 = zext i1 %call to i64, !dbg !188
-  %r.i116 = trunc i64 %p.i64 to i1, !dbg !188
+  %p.nat = zext i1 %call to i64, !dbg !188
+  %r.i116 = trunc i64 %p.nat to i1, !dbg !188
   ret i1 %r.i116, !dbg !188
 
 match.next8:                                      ; preds = %match.next

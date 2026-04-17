@@ -144,8 +144,8 @@ while.body:                                       ; preds = %while.cond
   %a.ptr24 = inttoptr i64 %self23 to ptr, !dbg !35
   %a.ptr25 = inttoptr i64 %idx to ptr, !dbg !35
   %call26 = call ptr @Checker.resolve_type(ptr %a.ptr24, ptr %a.ptr25), !dbg !35
-  %r.i64 = ptrtoint ptr %call26 to i64, !dbg !35
-  %call27 = call i64 @List.push(i64 %args22, i64 %r.i64), !dbg !35
+  %r.nat = ptrtoint ptr %call26 to i64, !dbg !35
+  %call27 = call i64 @List.push(i64 %args22, i64 %r.nat), !dbg !35
   %tai28 = load i64, ptr %tai, align 8, !dbg !37
   %add = add i64 %tai28, 1, !dbg !37
   store i64 %add, ptr %tai, align 8, !dbg !37
@@ -187,9 +187,9 @@ match.arm38:                                      ; preds = %match.next13
   %a.ptr51 = inttoptr i64 %self48 to ptr, !dbg !42
   %a.ptr52 = inttoptr i64 %fget50 to ptr, !dbg !42
   %call53 = call ptr @Checker.resolve_type(ptr %a.ptr51, ptr %a.ptr52), !dbg !42
-  %r.i6454 = ptrtoint ptr %call53 to i64, !dbg !42
+  %r.nat54 = ptrtoint ptr %call53 to i64, !dbg !42
   %elem = alloca i64, align 8, !dbg !42
-  store i64 %r.i6454, ptr %elem, align 8, !dbg !42
+  store i64 %r.nat54, ptr %elem, align 8, !dbg !42
     #dbg_declare(ptr %elem, !14, !DIExpression(), !43)
   %struct55 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !44
   %xm.ptr56 = inttoptr i64 %payload47 to ptr, !dbg !44
@@ -197,7 +197,7 @@ match.arm38:                                      ; preds = %match.next13
   %field58 = getelementptr inbounds nuw { i64, i64 }, ptr %struct55, i32 0, i32 0, !dbg !44
   store i64 %fget57, ptr %field58, align 8, !dbg !44
   %field59 = getelementptr inbounds nuw { i64, i64 }, ptr %struct55, i32 0, i32 1, !dbg !44
-  store i64 %r.i6454, ptr %field59, align 8, !dbg !44
+  store i64 %r.nat54, ptr %field59, align 8, !dbg !44
   %struct.i6460 = ptrtoint ptr %struct55 to i64, !dbg !44
   %enum.ptr61 = call ptr @Type.Ref(i64 %struct.i6460), !dbg !44
   %enum.i6462 = ptrtoint ptr %enum.ptr61 to i64, !dbg !44
@@ -222,13 +222,13 @@ match.arm64:                                      ; preds = %match.next44
   %a.ptr77 = inttoptr i64 %self74 to ptr, !dbg !45
   %a.ptr78 = inttoptr i64 %fget76 to ptr, !dbg !45
   %call79 = call ptr @Checker.resolve_type(ptr %a.ptr77, ptr %a.ptr78), !dbg !45
-  %r.i6480 = ptrtoint ptr %call79 to i64, !dbg !45
+  %r.nat80 = ptrtoint ptr %call79 to i64, !dbg !45
   %elem81 = alloca i64, align 8, !dbg !45
-  store i64 %r.i6480, ptr %elem81, align 8, !dbg !45
+  store i64 %r.nat80, ptr %elem81, align 8, !dbg !45
     #dbg_declare(ptr %elem81, !15, !DIExpression(), !46)
   %struct82 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !47
   %field83 = getelementptr inbounds nuw { i64 }, ptr %struct82, i32 0, i32 0, !dbg !47
-  store i64 %r.i6480, ptr %field83, align 8, !dbg !47
+  store i64 %r.nat80, ptr %field83, align 8, !dbg !47
   %struct.i6484 = ptrtoint ptr %struct82 to i64, !dbg !47
   %enum.ptr85 = call ptr @Type.Slice(i64 %struct.i6484), !dbg !47
   %enum.i6486 = ptrtoint ptr %enum.ptr85 to i64, !dbg !47
@@ -253,15 +253,15 @@ match.arm88:                                      ; preds = %match.next70
   %a.ptr101 = inttoptr i64 %self98 to ptr, !dbg !48
   %a.ptr102 = inttoptr i64 %fget100 to ptr, !dbg !48
   %call103 = call ptr @Checker.resolve_type(ptr %a.ptr101, ptr %a.ptr102), !dbg !48
-  %r.i64104 = ptrtoint ptr %call103 to i64, !dbg !48
+  %r.nat104 = ptrtoint ptr %call103 to i64, !dbg !48
   %elem105 = alloca i64, align 8, !dbg !48
-  store i64 %r.i64104, ptr %elem105, align 8, !dbg !48
+  store i64 %r.nat104, ptr %elem105, align 8, !dbg !48
     #dbg_declare(ptr %elem105, !16, !DIExpression(), !49)
   %struct106 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !50
   %field107 = getelementptr inbounds nuw { i64, i64 }, ptr %struct106, i32 0, i32 0, !dbg !50
   store i64 0, ptr %field107, align 8, !dbg !50
   %field108 = getelementptr inbounds nuw { i64, i64 }, ptr %struct106, i32 0, i32 1, !dbg !50
-  store i64 %r.i64104, ptr %field108, align 8, !dbg !50
+  store i64 %r.nat104, ptr %field108, align 8, !dbg !50
   %struct.i64109 = ptrtoint ptr %struct106 to i64, !dbg !50
   %enum.ptr110 = call ptr @Type.Array(i64 %struct.i64109), !dbg !50
   %enum.i64111 = ptrtoint ptr %enum.ptr110 to i64, !dbg !50
@@ -323,8 +323,8 @@ while.body127:                                    ; preds = %while.cond126
   %a.ptr137 = inttoptr i64 %self136 to ptr, !dbg !61
   %a.ptr138 = inttoptr i64 %idx134 to ptr, !dbg !61
   %call139 = call ptr @Checker.resolve_type(ptr %a.ptr137, ptr %a.ptr138), !dbg !61
-  %r.i64140 = ptrtoint ptr %call139 to i64, !dbg !61
-  %call141 = call i64 @List.push(i64 %params135, i64 %r.i64140), !dbg !61
+  %r.nat140 = ptrtoint ptr %call139 to i64, !dbg !61
+  %call141 = call i64 @List.push(i64 %params135, i64 %r.nat140), !dbg !61
   %fpi142 = load i64, ptr %fpi, align 8, !dbg !63
   %add143 = add i64 %fpi142, 1, !dbg !63
   store i64 %add143, ptr %fpi, align 8, !dbg !63
@@ -337,9 +337,9 @@ while.end128:                                     ; preds = %while.cond126
   %a.ptr147 = inttoptr i64 %self144 to ptr, !dbg !64
   %a.ptr148 = inttoptr i64 %fget146 to ptr, !dbg !64
   %call149 = call ptr @Checker.resolve_type(ptr %a.ptr147, ptr %a.ptr148), !dbg !64
-  %r.i64150 = ptrtoint ptr %call149 to i64, !dbg !64
+  %r.nat150 = ptrtoint ptr %call149 to i64, !dbg !64
   %ret = alloca i64, align 8, !dbg !64
-  store i64 %r.i64150, ptr %ret, align 8, !dbg !64
+  store i64 %r.nat150, ptr %ret, align 8, !dbg !64
     #dbg_declare(ptr %ret, !22, !DIExpression(), !65)
   %struct151 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !60
   %field152 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct151, i32 0, i32 0, !dbg !60
@@ -348,7 +348,7 @@ while.end128:                                     ; preds = %while.cond126
   %field154 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct151, i32 0, i32 1, !dbg !60
   store i64 %params153, ptr %field154, align 8, !dbg !60
   %field155 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct151, i32 0, i32 2, !dbg !60
-  store i64 %r.i64150, ptr %field155, align 8, !dbg !60
+  store i64 %r.nat150, ptr %field155, align 8, !dbg !60
   %call156 = call i64 @List.new(), !dbg !60
   %field157 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct151, i32 0, i32 3, !dbg !60
   store i64 %call156, ptr %field157, align 8, !dbg !60
@@ -619,8 +619,8 @@ then116:                                          ; preds = %then110
   %a.ptr124 = inttoptr i64 %fget122 to ptr, !dbg !92
   %a.ptr125 = inttoptr i64 %pos123 to ptr, !dbg !92
   %call126 = call ptr @Checker.resolve_builtin_or_named(ptr %a.ptr, ptr %a.ptr124, ptr %a.ptr125), !dbg !92
-  %r.i64 = ptrtoint ptr %call126 to i64, !dbg !92
-  ret i64 %r.i64, !dbg !92
+  %r.nat = ptrtoint ptr %call126 to i64, !dbg !92
+  ret i64 %r.nat, !dbg !92
 
 else117:                                          ; preds = %then110
   br label %merge118, !dbg !92

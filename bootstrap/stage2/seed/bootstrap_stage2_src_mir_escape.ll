@@ -952,8 +952,8 @@ for.cond37:                                       ; preds = %for.inc39, %then30
 for.body38:                                       ; preds = %for.cond37
   %target_lid43 = load i64, ptr %target_lid, align 8, !dbg !146
   %call44 = call i1 @has_bit(i64 %idx35, i64 %target_lid43), !dbg !146
-  %p.i64 = zext i1 %call44 to i64, !dbg !146
-  %cond45 = trunc i64 %p.i64 to i1, !dbg !146
+  %p.nat = zext i1 %call44 to i64, !dbg !146
+  %cond45 = trunc i64 %p.nat to i1, !dbg !146
   br i1 %cond45, label %then46, label %else47, !dbg !146
 
 for.inc39:                                        ; preds = %merge48
@@ -1135,8 +1135,8 @@ match.end:                                        ; preds = %match.next34
   %a.ptr65 = inttoptr i64 %escape_of62 to ptr, !dbg !157
   %a.ptr66 = inttoptr i64 %points_to63 to ptr, !dbg !157
   %call67 = call ptr @no_change(ptr %a.ptr65, ptr %a.ptr66, i64 %num_locals64), !dbg !157
-  %r.i6468 = ptrtoint ptr %call67 to i64, !dbg !157
-  ret i64 %r.i6468, !dbg !157
+  %r.nat68 = ptrtoint ptr %call67 to i64, !dbg !157
+  ret i64 %r.nat68, !dbg !157
 
 match.arm:                                        ; preds = %tag.done
   %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !154
@@ -1217,8 +1217,8 @@ match.arm47:                                      ; preds = %match.next34
   %a.ptr59 = inttoptr i64 %escape_of56 to ptr, !dbg !156
   %a.ptr60 = inttoptr i64 %points_to57 to ptr, !dbg !156
   %call61 = call ptr @no_change(ptr %a.ptr59, ptr %a.ptr60, i64 %num_locals58), !dbg !156
-  %r.i64 = ptrtoint ptr %call61 to i64, !dbg !156
-  ret i64 %r.i64, !dbg !156
+  %r.nat = ptrtoint ptr %call61 to i64, !dbg !156
+  ret i64 %r.nat, !dbg !156
 }
 
 define i64 @StmtResult.__field_get_esc_changed(i64 %0) {
@@ -1303,8 +1303,8 @@ match.end:                                        ; preds = %match.next141, %mat
   %a.ptr169 = inttoptr i64 %escape_of166 to ptr, !dbg !186
   %a.ptr170 = inttoptr i64 %points_to167 to ptr, !dbg !186
   %call171 = call ptr @no_change(ptr %a.ptr169, ptr %a.ptr170, i64 %num_locals168), !dbg !186
-  %r.i64172 = ptrtoint ptr %call171 to i64, !dbg !186
-  ret i64 %r.i64172, !dbg !186
+  %r.nat172 = ptrtoint ptr %call171 to i64, !dbg !186
+  ret i64 %r.nat172, !dbg !186
 
 match.arm:                                        ; preds = %tag.done
   %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !169
@@ -1332,8 +1332,8 @@ then:                                             ; preds = %match.arm
   %a.ptr = inttoptr i64 %escape_of4 to ptr, !dbg !188
   %a.ptr7 = inttoptr i64 %points_to5 to ptr, !dbg !188
   %call = call ptr @no_change(ptr %a.ptr, ptr %a.ptr7, i64 %num_locals6), !dbg !188
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !188
-  ret i64 %r.i64, !dbg !188
+  %r.nat = ptrtoint ptr %call to i64, !dbg !188
+  ret i64 %r.nat, !dbg !188
 
 else:                                             ; preds = %match.arm
   br label %merge, !dbg !188
@@ -1401,8 +1401,8 @@ then36:                                           ; preds = %match.arm22
   %a.ptr42 = inttoptr i64 %escape_of39 to ptr, !dbg !192
   %a.ptr43 = inttoptr i64 %points_to40 to ptr, !dbg !192
   %call44 = call ptr @no_change(ptr %a.ptr42, ptr %a.ptr43, i64 %num_locals41), !dbg !192
-  %r.i6445 = ptrtoint ptr %call44 to i64, !dbg !192
-  ret i64 %r.i6445, !dbg !192
+  %r.nat45 = ptrtoint ptr %call44 to i64, !dbg !192
+  ret i64 %r.nat45, !dbg !192
 
 else37:                                           ; preds = %match.arm22
   br label %merge38, !dbg !192
@@ -1413,8 +1413,8 @@ merge38:                                          ; preds = %else37
   %num_locals47 = load i64, ptr %num_locals, align 8, !dbg !193
   %a.ptr48 = inttoptr i64 %escape_of46 to ptr, !dbg !193
   %call49 = call ptr @copy_u64_list(ptr %a.ptr48, i64 %num_locals47), !dbg !193
-  %r.i6450 = ptrtoint ptr %call49 to i64, !dbg !193
-  store i64 %r.i6450, ptr %new_esc, align 8, !dbg !193
+  %r.nat50 = ptrtoint ptr %call49 to i64, !dbg !193
+  store i64 %r.nat50, ptr %new_esc, align 8, !dbg !193
     #dbg_declare(ptr %new_esc, !164, !DIExpression(), !194)
   %esc_changed = alloca i64, align 8, !dbg !195
   store i64 0, ptr %esc_changed, align 8, !dbg !195
@@ -1480,9 +1480,9 @@ merge71:                                          ; preds = %else70, %then69
   %num_locals77 = load i64, ptr %num_locals, align 8, !dbg !191
   %a.ptr78 = inttoptr i64 %points_to76 to ptr, !dbg !191
   %call79 = call ptr @copy_u64_list(ptr %a.ptr78, i64 %num_locals77), !dbg !191
-  %r.i6480 = ptrtoint ptr %call79 to i64, !dbg !191
+  %r.nat80 = ptrtoint ptr %call79 to i64, !dbg !191
   %field81 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !191
-  store i64 %r.i6480, ptr %field81, align 8, !dbg !191
+  store i64 %r.nat80, ptr %field81, align 8, !dbg !191
   %esc_changed82 = load i64, ptr %esc_changed, align 8, !dbg !191
   %field83 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !191
   store i64 %esc_changed82, ptr %field83, align 8, !dbg !191
@@ -1501,8 +1501,8 @@ match.arm85:                                      ; preds = %match.next28
   %a.ptr97 = inttoptr i64 %escape_of94 to ptr, !dbg !187
   %a.ptr98 = inttoptr i64 %points_to95 to ptr, !dbg !187
   %call99 = call ptr @no_change(ptr %a.ptr97, ptr %a.ptr98, i64 %num_locals96), !dbg !187
-  %r.i64100 = ptrtoint ptr %call99 to i64, !dbg !187
-  ret i64 %r.i64100, !dbg !187
+  %r.nat100 = ptrtoint ptr %call99 to i64, !dbg !187
+  ret i64 %r.nat100, !dbg !187
 
 match.arm101:                                     ; preds = %match.next
   %subj.ptr2108 = inttoptr i64 %fget to ptr, !dbg !187
@@ -1514,8 +1514,8 @@ match.arm101:                                     ; preds = %match.next
   %a.ptr114 = inttoptr i64 %escape_of111 to ptr, !dbg !207
   %a.ptr115 = inttoptr i64 %points_to112 to ptr, !dbg !207
   %call116 = call ptr @no_change(ptr %a.ptr114, ptr %a.ptr115, i64 %num_locals113), !dbg !207
-  %r.i64117 = ptrtoint ptr %call116 to i64, !dbg !207
-  ret i64 %r.i64117, !dbg !207
+  %r.nat117 = ptrtoint ptr %call116 to i64, !dbg !207
+  ret i64 %r.nat117, !dbg !207
 
 match.next107:                                    ; preds = %match.next
   %ctor.ptr119 = call ptr @MirTermKind.Branch(), !dbg !207
@@ -1535,8 +1535,8 @@ match.arm118:                                     ; preds = %match.next107
   %a.ptr131 = inttoptr i64 %escape_of128 to ptr, !dbg !208
   %a.ptr132 = inttoptr i64 %points_to129 to ptr, !dbg !208
   %call133 = call ptr @no_change(ptr %a.ptr131, ptr %a.ptr132, i64 %num_locals130), !dbg !208
-  %r.i64134 = ptrtoint ptr %call133 to i64, !dbg !208
-  ret i64 %r.i64134, !dbg !208
+  %r.nat134 = ptrtoint ptr %call133 to i64, !dbg !208
+  ret i64 %r.nat134, !dbg !208
 
 match.next124:                                    ; preds = %match.next107
   %ctor.ptr136 = call ptr @MirTermKind.Switch(), !dbg !208
@@ -1556,8 +1556,8 @@ match.arm135:                                     ; preds = %match.next124
   %a.ptr148 = inttoptr i64 %escape_of145 to ptr, !dbg !209
   %a.ptr149 = inttoptr i64 %points_to146 to ptr, !dbg !209
   %call150 = call ptr @no_change(ptr %a.ptr148, ptr %a.ptr149, i64 %num_locals147), !dbg !209
-  %r.i64151 = ptrtoint ptr %call150 to i64, !dbg !209
-  ret i64 %r.i64151, !dbg !209
+  %r.nat151 = ptrtoint ptr %call150 to i64, !dbg !209
+  ret i64 %r.nat151, !dbg !209
 
 match.next141:                                    ; preds = %match.next124
   %ctor.ptr153 = call ptr @MirTermKind.Unreachable(), !dbg !209
@@ -1574,8 +1574,8 @@ match.arm152:                                     ; preds = %match.next141
   %a.ptr161 = inttoptr i64 %escape_of158 to ptr, !dbg !185
   %a.ptr162 = inttoptr i64 %points_to159 to ptr, !dbg !185
   %call163 = call ptr @no_change(ptr %a.ptr161, ptr %a.ptr162, i64 %num_locals160), !dbg !185
-  %r.i64164 = ptrtoint ptr %call163 to i64, !dbg !185
-  ret i64 %r.i64164, !dbg !185
+  %r.nat164 = ptrtoint ptr %call163 to i64, !dbg !185
+  ret i64 %r.nat164, !dbg !185
 }
 
 define i64 @StmtResult.__field_set_new_escape(ptr %0, i64 %1) {
@@ -1619,16 +1619,16 @@ entry:
   %n2 = load i64, ptr %n, align 8, !dbg !154
   %a.ptr = inttoptr i64 %esc1 to ptr, !dbg !154
   %call = call ptr @copy_u64_list(ptr %a.ptr, i64 %n2), !dbg !154
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !154
+  %r.nat = ptrtoint ptr %call to i64, !dbg !154
   %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !154
-  store i64 %r.i64, ptr %field, align 8, !dbg !154
+  store i64 %r.nat, ptr %field, align 8, !dbg !154
   %pts3 = load i64, ptr %pts, align 8, !dbg !154
   %n4 = load i64, ptr %n, align 8, !dbg !154
   %a.ptr5 = inttoptr i64 %pts3 to ptr, !dbg !154
   %call6 = call ptr @copy_u64_list(ptr %a.ptr5, i64 %n4), !dbg !154
-  %r.i647 = ptrtoint ptr %call6 to i64, !dbg !154
+  %r.nat7 = ptrtoint ptr %call6 to i64, !dbg !154
   %field8 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !154
-  store i64 %r.i647, ptr %field8, align 8, !dbg !154
+  store i64 %r.nat7, ptr %field8, align 8, !dbg !154
   %field9 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !154
   store i64 0, ptr %field9, align 8, !dbg !154
   %field10 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !154
@@ -1715,8 +1715,8 @@ then:                                             ; preds = %entry
   %a.ptr = inttoptr i64 %escape_of3 to ptr, !dbg !235
   %a.ptr6 = inttoptr i64 %points_to4 to ptr, !dbg !235
   %call = call ptr @no_change(ptr %a.ptr, ptr %a.ptr6, i64 %num_locals5), !dbg !235
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !235
-  ret i64 %r.i64, !dbg !235
+  %r.nat = ptrtoint ptr %call to i64, !dbg !235
+  ret i64 %r.nat, !dbg !235
 
 else:                                             ; preds = %entry
   br label %merge, !dbg !235
@@ -1727,16 +1727,16 @@ merge:                                            ; preds = %else
   %num_locals8 = load i64, ptr %num_locals, align 8, !dbg !236
   %a.ptr9 = inttoptr i64 %escape_of7 to ptr, !dbg !236
   %call10 = call ptr @copy_u64_list(ptr %a.ptr9, i64 %num_locals8), !dbg !236
-  %r.i6411 = ptrtoint ptr %call10 to i64, !dbg !236
-  store i64 %r.i6411, ptr %new_esc, align 8, !dbg !236
+  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !236
+  store i64 %r.nat11, ptr %new_esc, align 8, !dbg !236
     #dbg_declare(ptr %new_esc, !220, !DIExpression(), !237)
   %new_pts = alloca i64, align 8, !dbg !238
   %points_to12 = load i64, ptr %points_to, align 8, !dbg !238
   %num_locals13 = load i64, ptr %num_locals, align 8, !dbg !238
   %a.ptr14 = inttoptr i64 %points_to12 to ptr, !dbg !238
   %call15 = call ptr @copy_u64_list(ptr %a.ptr14, i64 %num_locals13), !dbg !238
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !238
-  store i64 %r.i6416, ptr %new_pts, align 8, !dbg !238
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !238
+  store i64 %r.nat16, ptr %new_pts, align 8, !dbg !238
     #dbg_declare(ptr %new_pts, !221, !DIExpression(), !239)
   %esc_changed = alloca i64, align 8, !dbg !240
   store i64 0, ptr %esc_changed, align 8, !dbg !240
@@ -2120,8 +2120,8 @@ entry:
   %num_locals2 = load i64, ptr %num_locals, align 8, !dbg !289
   %a.ptr = inttoptr i64 %escape_of1 to ptr, !dbg !289
   %call3 = call ptr @copy_u64_list(ptr %a.ptr, i64 %num_locals2), !dbg !289
-  %r.i64 = ptrtoint ptr %call3 to i64, !dbg !289
-  store i64 %r.i64, ptr %new_esc, align 8, !dbg !289
+  %r.nat = ptrtoint ptr %call3 to i64, !dbg !289
+  store i64 %r.nat, ptr %new_esc, align 8, !dbg !289
     #dbg_declare(ptr %new_esc, !282, !DIExpression(), !290)
   %esc_changed = alloca i64, align 8, !dbg !291
   store i64 0, ptr %esc_changed, align 8, !dbg !291
@@ -2168,9 +2168,9 @@ for.end:                                          ; preds = %for.cond
   %num_locals50 = load i64, ptr %num_locals, align 8, !dbg !297
   %a.ptr51 = inttoptr i64 %points_to49 to ptr, !dbg !297
   %call52 = call ptr @copy_u64_list(ptr %a.ptr51, i64 %num_locals50), !dbg !297
-  %r.i6453 = ptrtoint ptr %call52 to i64, !dbg !297
+  %r.nat53 = ptrtoint ptr %call52 to i64, !dbg !297
   %field54 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !297
-  store i64 %r.i6453, ptr %field54, align 8, !dbg !297
+  store i64 %r.nat53, ptr %field54, align 8, !dbg !297
   %esc_changed55 = load i64, ptr %esc_changed, align 8, !dbg !297
   %field56 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !297
   store i64 %esc_changed55, ptr %field56, align 8, !dbg !297
@@ -2330,8 +2330,8 @@ then:                                             ; preds = %entry
   %a.ptr = inttoptr i64 %escape_of3 to ptr, !dbg !311
   %a.ptr6 = inttoptr i64 %points_to4 to ptr, !dbg !311
   %call = call ptr @no_change(ptr %a.ptr, ptr %a.ptr6, i64 %num_locals5), !dbg !311
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !311
-  ret i64 %r.i64, !dbg !311
+  %r.nat = ptrtoint ptr %call to i64, !dbg !311
+  ret i64 %r.nat, !dbg !311
 
 else:                                             ; preds = %entry
   br label %merge, !dbg !311
@@ -2342,16 +2342,16 @@ merge:                                            ; preds = %else
   %num_locals8 = load i64, ptr %num_locals, align 8, !dbg !312
   %a.ptr9 = inttoptr i64 %escape_of7 to ptr, !dbg !312
   %call10 = call ptr @copy_u64_list(ptr %a.ptr9, i64 %num_locals8), !dbg !312
-  %r.i6411 = ptrtoint ptr %call10 to i64, !dbg !312
-  store i64 %r.i6411, ptr %new_esc, align 8, !dbg !312
+  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !312
+  store i64 %r.nat11, ptr %new_esc, align 8, !dbg !312
     #dbg_declare(ptr %new_esc, !173, !DIExpression(), !313)
   %new_pts = alloca i64, align 8, !dbg !314
   %points_to12 = load i64, ptr %points_to, align 8, !dbg !314
   %num_locals13 = load i64, ptr %num_locals, align 8, !dbg !314
   %a.ptr14 = inttoptr i64 %points_to12 to ptr, !dbg !314
   %call15 = call ptr @copy_u64_list(ptr %a.ptr14, i64 %num_locals13), !dbg !314
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !314
-  store i64 %r.i6416, ptr %new_pts, align 8, !dbg !314
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !314
+  store i64 %r.nat16, ptr %new_pts, align 8, !dbg !314
     #dbg_declare(ptr %new_pts, !174, !DIExpression(), !315)
   %esc_changed = alloca i64, align 8, !dbg !316
   store i64 0, ptr %esc_changed, align 8, !dbg !316
@@ -2599,8 +2599,8 @@ match.end:                                        ; preds = %match.next
   %a.ptr72 = inttoptr i64 %escape_of69 to ptr, !dbg !355
   %a.ptr73 = inttoptr i64 %points_to70 to ptr, !dbg !355
   %call74 = call ptr @no_change(ptr %a.ptr72, ptr %a.ptr73, i64 %num_locals71), !dbg !355
-  %r.i6475 = ptrtoint ptr %call74 to i64, !dbg !355
-  ret i64 %r.i6475, !dbg !355
+  %r.nat75 = ptrtoint ptr %call74 to i64, !dbg !355
+  ret i64 %r.nat75, !dbg !355
 
 match.arm:                                        ; preds = %tag.done
   %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !186
@@ -2632,8 +2632,8 @@ then:                                             ; preds = %match.arm
   %a.ptr = inttoptr i64 %escape_of3 to ptr, !dbg !359
   %a.ptr6 = inttoptr i64 %points_to4 to ptr, !dbg !359
   %call = call ptr @no_change(ptr %a.ptr, ptr %a.ptr6, i64 %num_locals5), !dbg !359
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !359
-  ret i64 %r.i64, !dbg !359
+  %r.nat = ptrtoint ptr %call to i64, !dbg !359
+  ret i64 %r.nat, !dbg !359
 
 else:                                             ; preds = %match.arm
   br label %merge, !dbg !359
@@ -2644,16 +2644,16 @@ merge:                                            ; preds = %else
   %num_locals8 = load i64, ptr %num_locals, align 8, !dbg !360
   %a.ptr9 = inttoptr i64 %escape_of7 to ptr, !dbg !360
   %call10 = call ptr @copy_u64_list(ptr %a.ptr9, i64 %num_locals8), !dbg !360
-  %r.i6411 = ptrtoint ptr %call10 to i64, !dbg !360
-  store i64 %r.i6411, ptr %new_esc, align 8, !dbg !360
+  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !360
+  store i64 %r.nat11, ptr %new_esc, align 8, !dbg !360
     #dbg_declare(ptr %new_esc, !344, !DIExpression(), !361)
   %new_pts = alloca i64, align 8, !dbg !362
   %points_to12 = load i64, ptr %points_to, align 8, !dbg !362
   %num_locals13 = load i64, ptr %num_locals, align 8, !dbg !362
   %a.ptr14 = inttoptr i64 %points_to12 to ptr, !dbg !362
   %call15 = call ptr @copy_u64_list(ptr %a.ptr14, i64 %num_locals13), !dbg !362
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !362
-  store i64 %r.i6416, ptr %new_pts, align 8, !dbg !362
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !362
+  store i64 %r.nat16, ptr %new_pts, align 8, !dbg !362
     #dbg_declare(ptr %new_pts, !345, !DIExpression(), !363)
   %esc_changed = alloca i64, align 8, !dbg !364
   store i64 0, ptr %esc_changed, align 8, !dbg !364
@@ -2755,8 +2755,8 @@ match.arm53:                                      ; preds = %match.next
   %a.ptr65 = inttoptr i64 %escape_of62 to ptr, !dbg !354
   %a.ptr66 = inttoptr i64 %points_to63 to ptr, !dbg !354
   %call67 = call ptr @no_change(ptr %a.ptr65, ptr %a.ptr66, i64 %num_locals64), !dbg !354
-  %r.i6468 = ptrtoint ptr %call67 to i64, !dbg !354
-  ret i64 %r.i6468, !dbg !354
+  %r.nat68 = ptrtoint ptr %call67 to i64, !dbg !354
+  ret i64 %r.nat68, !dbg !354
 }
 
 declare i64 @MirRVal.Cast()
@@ -2788,8 +2788,8 @@ entry:
   %num_locals2 = load i64, ptr %num_locals, align 8, !dbg !384
   %a.ptr = inttoptr i64 %escape_of1 to ptr, !dbg !384
   %call = call ptr @copy_u64_list(ptr %a.ptr, i64 %num_locals2), !dbg !384
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !384
-  store i64 %r.i64, ptr %result, align 8, !dbg !384
+  %r.nat = ptrtoint ptr %call to i64, !dbg !384
+  store i64 %r.nat, ptr %result, align 8, !dbg !384
     #dbg_declare(ptr %result, !124, !DIExpression(), !385)
   %changed = alloca i64, align 8, !dbg !386
   store i64 0, ptr %changed, align 8, !dbg !386
@@ -2813,8 +2813,8 @@ for.cond:                                         ; preds = %for.inc, %entry
 for.body:                                         ; preds = %for.cond
   %i7 = load i64, ptr %i, align 8, !dbg !390
   %call8 = call i1 @has_bit(i64 %idx, i64 %i7), !dbg !390
-  %p.i64 = zext i1 %call8 to i64, !dbg !390
-  %cond = trunc i64 %p.i64 to i1, !dbg !390
+  %p.nat = zext i1 %call8 to i64, !dbg !390
+  %cond = trunc i64 %p.nat to i1, !dbg !390
   br i1 %cond, label %then, label %else, !dbg !390
 
 for.inc:                                          ; preds = %merge

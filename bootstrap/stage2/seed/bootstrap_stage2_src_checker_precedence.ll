@@ -733,8 +733,8 @@ entry:
   %a1 = load i64, ptr %a, align 8, !dbg !73
   %b2 = load i64, ptr %b, align 8, !dbg !73
   %call = call i1 @is_arithmetic_bitwise_mix(i64 %a1, i64 %b2), !dbg !73
-  %p.i64 = zext i1 %call to i64, !dbg !73
-  %cond = trunc i64 %p.i64 to i1, !dbg !73
+  %p.nat = zext i1 %call to i64, !dbg !73
+  %cond = trunc i64 %p.nat to i1, !dbg !73
   br i1 %cond, label %then, label %else, !dbg !73
 
 then:                                             ; preds = %entry
@@ -747,8 +747,8 @@ merge:                                            ; preds = %else
   %a3 = load i64, ptr %a, align 8, !dbg !75
   %b4 = load i64, ptr %b, align 8, !dbg !75
   %call5 = call i1 @is_bitwise_comparison_mix(i64 %a3, i64 %b4), !dbg !75
-  %p.i646 = zext i1 %call5 to i64, !dbg !75
-  %cond7 = trunc i64 %p.i646 to i1, !dbg !75
+  %p.nat6 = zext i1 %call5 to i64, !dbg !75
+  %cond7 = trunc i64 %p.nat6 to i1, !dbg !75
   br i1 %cond7, label %then8, label %else9, !dbg !75
 
 then8:                                            ; preds = %merge
@@ -761,8 +761,8 @@ merge10:                                          ; preds = %else9
   %a11 = load i64, ptr %a, align 8, !dbg !76
   %b12 = load i64, ptr %b, align 8, !dbg !76
   %call13 = call i1 @is_bitwise_logical_mix(i64 %a11, i64 %b12), !dbg !76
-  %p.i6414 = zext i1 %call13 to i64, !dbg !76
-  %cond15 = trunc i64 %p.i6414 to i1, !dbg !76
+  %p.nat14 = zext i1 %call13 to i64, !dbg !76
+  %cond15 = trunc i64 %p.nat14 to i1, !dbg !76
   br i1 %cond15, label %then16, label %else17, !dbg !76
 
 then16:                                           ; preds = %merge10
@@ -788,8 +788,8 @@ entry:
   %parent_cat1 = load i64, ptr %parent_cat, align 8, !dbg !78
   %child_cat2 = load i64, ptr %child_cat, align 8, !dbg !78
   %call = call i1 @is_arithmetic_bitwise_mix(i64 %parent_cat1, i64 %child_cat2), !dbg !78
-  %p.i64 = zext i1 %call to i64, !dbg !78
-  %cond = trunc i64 %p.i64 to i1, !dbg !78
+  %p.nat = zext i1 %call to i64, !dbg !78
+  %cond = trunc i64 %p.nat to i1, !dbg !78
   br i1 %cond, label %then, label %else, !dbg !78
 
 then:                                             ; preds = %entry
@@ -802,8 +802,8 @@ merge:                                            ; preds = %else
   %parent_cat3 = load i64, ptr %parent_cat, align 8, !dbg !80
   %child_cat4 = load i64, ptr %child_cat, align 8, !dbg !80
   %call5 = call i1 @is_bitwise_comparison_mix(i64 %parent_cat3, i64 %child_cat4), !dbg !80
-  %p.i646 = zext i1 %call5 to i64, !dbg !80
-  %cond7 = trunc i64 %p.i646 to i1, !dbg !80
+  %p.nat6 = zext i1 %call5 to i64, !dbg !80
+  %cond7 = trunc i64 %p.nat6 to i1, !dbg !80
   br i1 %cond7, label %then8, label %else9, !dbg !80
 
 then8:                                            ; preds = %merge
@@ -816,8 +816,8 @@ merge10:                                          ; preds = %else9
   %parent_cat11 = load i64, ptr %parent_cat, align 8, !dbg !81
   %child_cat12 = load i64, ptr %child_cat, align 8, !dbg !81
   %call13 = call i1 @is_bitwise_logical_mix(i64 %parent_cat11, i64 %child_cat12), !dbg !81
-  %p.i6414 = zext i1 %call13 to i64, !dbg !81
-  %cond15 = trunc i64 %p.i6414 to i1, !dbg !81
+  %p.nat14 = zext i1 %call13 to i64, !dbg !81
+  %cond15 = trunc i64 %p.nat14 to i1, !dbg !81
   br i1 %cond15, label %then16, label %else17, !dbg !81
 
 then16:                                           ; preds = %merge10
@@ -975,8 +975,8 @@ else7:                                            ; preds = %merge
 merge8:                                           ; preds = %else7
   %parent_cat9 = load i64, ptr %parent_cat, align 8, !dbg !98
   %call10 = call i1 @is_forbidden_mix(i64 %parent_cat9, i64 %call), !dbg !98
-  %p.i64 = zext i1 %call10 to i64, !dbg !98
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !98
+  %p.nat = zext i1 %call10 to i64, !dbg !98
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !98
   %not = zext i1 %not.cmp to i64, !dbg !98
   %cond11 = trunc i64 %not to i1, !dbg !98
   br i1 %cond11, label %then12, label %else13, !dbg !98
@@ -997,8 +997,8 @@ merge14:                                          ; preds = %else13
   %a.ptr21 = inttoptr i64 %parent_op17 to ptr, !dbg !94
   %a.ptr22 = inttoptr i64 %fget20 to ptr, !dbg !94
   %call23 = call ptr @mixed_precedence_message(ptr %a.ptr21, i64 %parent_cat18, ptr %a.ptr22, i64 %call), !dbg !94
-  %r.i64 = ptrtoint ptr %call23 to i64, !dbg !94
-  %call24 = call i64 @Checker.error(i64 %self15, i64 %pos16, i64 %r.i64), !dbg !94
+  %r.nat = ptrtoint ptr %call23 to i64, !dbg !94
+  %call24 = call i64 @Checker.error(i64 %self15, i64 %pos16, i64 %r.nat), !dbg !94
   store i64 %call24, ptr %match.res, align 8, !dbg !94
   br label %match.end, !dbg !94
 

@@ -198,10 +198,10 @@ for.body:                                         ; preds = %for.cond
   %call25 = call i64 @len(i64 %v.i6424), !dbg !12
   %add26 = add i64 %i22, %call25, !dbg !12
   %call27 = call ptr @slice(i64 %v.i6420, i64 %i21, i64 %add26), !dbg !12
-  %r.i64 = ptrtoint ptr %call27 to i64, !dbg !12
+  %r.nat = ptrtoint ptr %call27 to i64, !dbg !12
   %needle28 = load ptr, ptr %needle, align 8, !dbg !12
   %v.i6429 = ptrtoint ptr %needle28 to i64, !dbg !12
-  %streq = call i64 @str_eq(i64 %r.i64, i64 %v.i6429), !dbg !12
+  %streq = call i64 @str_eq(i64 %r.nat, i64 %v.i6429), !dbg !12
   %cond30 = trunc i64 %streq to i1, !dbg !12
   br i1 %cond30, label %then31, label %else32, !dbg !12
 
@@ -1065,8 +1065,8 @@ entry:
 define internal ptr @dwarf_encoding_name(i32 %0) !dbg !69 {
 entry:
   %enc = alloca i64, align 8, !dbg !65
-  %p.i64 = sext i32 %0 to i64, !dbg !65
-  store i64 %p.i64, ptr %enc, align 8, !dbg !65
+  %p.nat = sext i32 %0 to i64, !dbg !65
+  store i64 %p.nat, ptr %enc, align 8, !dbg !65
   %enc1 = load i64, ptr %enc, align 8, !dbg !65
   %eq = icmp eq i64 %enc1, 2, !dbg !65
   %eq.i64 = zext i1 %eq to i64, !dbg !65
@@ -1421,9 +1421,9 @@ then:                                             ; preds = %entry
   %encoding = load i64, ptr %field5, align 8, !dbg !124
   %a.i32 = trunc i64 %encoding to i32, !dbg !124
   %call = call ptr @dwarf_encoding_name(i32 %a.i32), !dbg !124
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !124
+  %r.nat = ptrtoint ptr %call to i64, !dbg !124
   %enc = alloca i64, align 8, !dbg !124
-  store i64 %r.i64, ptr %enc, align 8, !dbg !124
+  store i64 %r.nat, ptr %enc, align 8, !dbg !124
     #dbg_declare(ptr %enc, !121, !DIExpression(), !125)
   %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64), i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64)), !dbg !126
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !126
@@ -1443,7 +1443,7 @@ then:                                             ; preds = %entry
   %concat.i6417 = ptrtoint ptr %concat16 to i64, !dbg !126
   %concat18 = call ptr @__vela_string_concat(i64 %concat.i6417, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !126
   %concat.i6419 = ptrtoint ptr %concat18 to i64, !dbg !126
-  %concat20 = call ptr @__vela_string_concat(i64 %concat.i6419, i64 %r.i64), !dbg !126
+  %concat20 = call ptr @__vela_string_concat(i64 %concat.i6419, i64 %r.nat), !dbg !126
   %concat.i6421 = ptrtoint ptr %concat20 to i64, !dbg !126
   %concat22 = call ptr @__vela_string_concat(i64 %concat.i6421, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64)), !dbg !126
   %concat.i6423 = ptrtoint ptr %concat22 to i64, !dbg !126
@@ -1693,8 +1693,8 @@ entry:
   %v.i64 = ptrtoint ptr %ctx1 to i64, !dbg !139
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !139
   %call = call ptr @emit_compile_unit_di(ptr %a.ptr), !dbg !139
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !139
-  store i64 %r.i64, ptr %result, align 8, !dbg !139
+  %r.nat = ptrtoint ptr %call to i64, !dbg !139
+  store i64 %r.nat, ptr %result, align 8, !dbg !139
     #dbg_declare(ptr %result, !137, !DIExpression(), !140)
   %ctx2 = load ptr, ptr %ctx, align 8, !dbg !141
   %v.i643 = ptrtoint ptr %ctx2 to i64, !dbg !141
@@ -2309,8 +2309,8 @@ then:                                             ; preds = %for.body
   %v.i6410 = ptrtoint ptr %ctx9 to i64, !dbg !188
   %a.ptr = inttoptr i64 %v.i6410 to ptr, !dbg !188
   %call11 = call i1 @scope_exists(ptr %a.ptr, i64 %fget), !dbg !188
-  %p.i64 = zext i1 %call11 to i64, !dbg !188
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !188
+  %p.nat = zext i1 %call11 to i64, !dbg !188
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !188
   %not = zext i1 %not.cmp to i64, !dbg !188
   %cond12 = trunc i64 %not to i1, !dbg !188
   br i1 %cond12, label %then13, label %else14, !dbg !188
@@ -2359,8 +2359,8 @@ for.body27:                                       ; preds = %for.cond26
   %fget42 = call i64 @DebugVariable.__field_get_scope_id(ptr %f.ptr41), !dbg !191
   %a.ptr43 = inttoptr i64 %v.i6433 to ptr, !dbg !191
   %call44 = call i1 @scope_exists(ptr %a.ptr43, i64 %fget42), !dbg !191
-  %p.i6445 = zext i1 %call44 to i64, !dbg !191
-  %not.cmp46 = icmp eq i64 %p.i6445, 0, !dbg !191
+  %p.nat45 = zext i1 %call44 to i64, !dbg !191
+  %not.cmp46 = icmp eq i64 %p.nat45, 0, !dbg !191
   %not47 = zext i1 %not.cmp46 to i64, !dbg !191
   %cond48 = trunc i64 %not47 to i1, !dbg !191
   br i1 %cond48, label %then49, label %else50, !dbg !191
@@ -2417,8 +2417,8 @@ for.body68:                                       ; preds = %for.cond67
   %fget83 = call i64 @DebugVariable.__field_get_scope_id(ptr %f.ptr82), !dbg !193
   %a.ptr84 = inttoptr i64 %v.i6474 to ptr, !dbg !193
   %call85 = call i1 @scope_exists(ptr %a.ptr84, i64 %fget83), !dbg !193
-  %p.i6486 = zext i1 %call85 to i64, !dbg !193
-  %not.cmp87 = icmp eq i64 %p.i6486, 0, !dbg !193
+  %p.nat86 = zext i1 %call85 to i64, !dbg !193
+  %not.cmp87 = icmp eq i64 %p.nat86, 0, !dbg !193
   %not88 = zext i1 %not.cmp87 to i64, !dbg !193
   %cond89 = trunc i64 %not88 to i1, !dbg !193
   br i1 %cond89, label %then90, label %else91, !dbg !193

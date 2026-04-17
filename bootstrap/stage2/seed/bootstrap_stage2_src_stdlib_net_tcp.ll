@@ -52,8 +52,8 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !5
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !5
   %call = call ptr @__vela_string_concat(ptr %a.ptr, ptr %a.ptr4), !dbg !5
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !5
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !5
+  %r.nat = ptrtoint ptr %call to i64, !dbg !5
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !5
   ret ptr %ret.ptr, !dbg !5
 }
 
@@ -220,8 +220,8 @@ merge15:                                          ; preds = %else14
   %add16 = add i64 %call, %call9, !dbg !38
   call void @tcp_store_byte_at(i64 %add16, i64 0), !dbg !38
   %call17 = call ptr @tcp_ptr_to_string(i64 %call), !dbg !39
-  %r.i64 = ptrtoint ptr %call17 to i64, !dbg !39
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !39
+  %r.nat = ptrtoint ptr %call17 to i64, !dbg !39
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !39
   ret ptr %ret.ptr, !dbg !39
 }
 
@@ -366,12 +366,12 @@ else8:                                            ; preds = %merge
 merge9:                                           ; preds = %else8
   %call11 = call i64 @net_shutdown(i64 %call, i64 1), !dbg !69
   %call12 = call ptr @tcp_recv_str(i64 %call, i64 4096), !dbg !70
-  %r.i64 = ptrtoint ptr %call12 to i64, !dbg !70
+  %r.nat = ptrtoint ptr %call12 to i64, !dbg !70
   %response = alloca i64, align 8, !dbg !70
-  store i64 %r.i64, ptr %response, align 8, !dbg !70
+  store i64 %r.nat, ptr %response, align 8, !dbg !70
     #dbg_declare(ptr %response, !63, !DIExpression(), !71)
   %call13 = call i64 @tcp_close_now(i64 %call), !dbg !70
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !72
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !72
   ret ptr %ret.ptr, !dbg !72
 }
 

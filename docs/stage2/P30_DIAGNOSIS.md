@@ -373,3 +373,25 @@ review, or have one worker land first and rebase the second.
   heap-allocated constructor definition.
 - `bootstrap/stage2/seed/bootstrap_stage2_src_hir_desugar.ll:3119` —
   broken 0-arg declaration inside the frozen seed itself.
+
+## 10. Addendum — Category B revision (post-p30-hir)
+
+The p30-hir fix worker empirically tested the Category B prescription
+("inline no-payload variants of payload enums as `ret i64 <tag>`") and
+found it **regresses 4 other tests**: `t408`, `t419`, `t470`, `t471`.
+
+Root cause of the regression: under typed ABI, internal callers that
+receive a payload-enum value expect it to be a valid `ptr` they can
+deref for tag + payload. Inlining `Shape.None` as `ret i64 0` yields
+`null` when viewed as a pointer, so any downstream GEP on it segfaults.
+
+Consequence: Category B is **not** a codegen fix as prescribed in §5.6.
+It is either:
+- A test-side ABI declaration mismatch (tests extern-declare stage2
+  functions with `i64` return, but typed ABI returns `ptr`), or
+- A representation-level ABI change that needs a distinct integer
+  carrier for "tag-only observable" enum values at selected boundaries.
+
+Follow-up is tracked as `p30-catB`. The initial 5-test fix
+(Category A) landed under the `p30-hir` task despite the diagnosis
+having merged both categories.

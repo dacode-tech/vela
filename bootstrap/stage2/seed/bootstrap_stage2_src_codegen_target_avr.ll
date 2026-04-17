@@ -1005,8 +1005,8 @@ entry:
 
 then:                                             ; preds = %entry
   %call2 = call ptr @make_mega328p_caps(), !dbg !44
-  %r.i64 = ptrtoint ptr %call2 to i64, !dbg !44
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !44
+  %r.nat = ptrtoint ptr %call2 to i64, !dbg !44
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !44
   ret ptr %ret.ptr, !dbg !44
 
 else:                                             ; preds = %entry
@@ -1020,8 +1020,8 @@ merge:                                            ; preds = %else
 
 then6:                                            ; preds = %merge
   %call9 = call ptr @make_mega2560_caps(), !dbg !45
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !45
-  %ret.ptr11 = inttoptr i64 %r.i6410 to ptr, !dbg !45
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !45
+  %ret.ptr11 = inttoptr i64 %r.nat10 to ptr, !dbg !45
   ret ptr %ret.ptr11, !dbg !45
 
 else7:                                            ; preds = %merge
@@ -1035,8 +1035,8 @@ merge8:                                           ; preds = %else7
 
 then15:                                           ; preds = %merge8
   %call18 = call ptr @make_mega32u4_caps(), !dbg !46
-  %r.i6419 = ptrtoint ptr %call18 to i64, !dbg !46
-  %ret.ptr20 = inttoptr i64 %r.i6419 to ptr, !dbg !46
+  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !46
+  %ret.ptr20 = inttoptr i64 %r.nat19 to ptr, !dbg !46
   ret ptr %ret.ptr20, !dbg !46
 
 else16:                                           ; preds = %merge8
@@ -1050,8 +1050,8 @@ merge17:                                          ; preds = %else16
 
 then24:                                           ; preds = %merge17
   %call27 = call ptr @make_tiny85_caps(), !dbg !47
-  %r.i6428 = ptrtoint ptr %call27 to i64, !dbg !47
-  %ret.ptr29 = inttoptr i64 %r.i6428 to ptr, !dbg !47
+  %r.nat28 = ptrtoint ptr %call27 to i64, !dbg !47
+  %ret.ptr29 = inttoptr i64 %r.nat28 to ptr, !dbg !47
   ret ptr %ret.ptr29, !dbg !47
 
 else25:                                           ; preds = %merge17
@@ -1065,8 +1065,8 @@ merge26:                                          ; preds = %else25
 
 then33:                                           ; preds = %merge26
   %call36 = call ptr @make_tiny13a_caps(), !dbg !48
-  %r.i6437 = ptrtoint ptr %call36 to i64, !dbg !48
-  %ret.ptr38 = inttoptr i64 %r.i6437 to ptr, !dbg !48
+  %r.nat37 = ptrtoint ptr %call36 to i64, !dbg !48
+  %ret.ptr38 = inttoptr i64 %r.nat37 to ptr, !dbg !48
   ret ptr %ret.ptr38, !dbg !48
 
 else34:                                           ; preds = %merge26
@@ -1080,8 +1080,8 @@ merge35:                                          ; preds = %else34
 
 then42:                                           ; preds = %merge35
   %call45 = call ptr @make_mega4809_caps(), !dbg !49
-  %r.i6446 = ptrtoint ptr %call45 to i64, !dbg !49
-  %ret.ptr47 = inttoptr i64 %r.i6446 to ptr, !dbg !49
+  %r.nat46 = ptrtoint ptr %call45 to i64, !dbg !49
+  %ret.ptr47 = inttoptr i64 %r.nat46 to ptr, !dbg !49
   ret ptr %ret.ptr47, !dbg !49
 
 else43:                                           ; preds = %merge35
@@ -1089,8 +1089,8 @@ else43:                                           ; preds = %merge35
 
 merge44:                                          ; preds = %else43
   %call48 = call ptr @make_mega328p_caps(), !dbg !50
-  %r.i6449 = ptrtoint ptr %call48 to i64, !dbg !50
-  %ret.ptr50 = inttoptr i64 %r.i6449 to ptr, !dbg !50
+  %r.nat49 = ptrtoint ptr %call48 to i64, !dbg !50
+  %ret.ptr50 = inttoptr i64 %r.nat49 to ptr, !dbg !50
   ret ptr %ret.ptr50, !dbg !50
 }
 

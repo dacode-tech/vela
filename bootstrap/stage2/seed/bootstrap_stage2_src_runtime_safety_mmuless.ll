@@ -567,8 +567,8 @@ entry:
   store ptr %0, ptr %arch_name, align 8, !dbg !5
   %cfg = alloca ptr, align 8, !dbg !10
   %call = call ptr @new_safety_config(), !dbg !10
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !10
-  store i64 %r.i64, ptr %cfg, align 8, !dbg !10
+  %r.nat = ptrtoint ptr %call to i64, !dbg !10
+  store i64 %r.nat, ptr %cfg, align 8, !dbg !10
     #dbg_declare(ptr %cfg, !8, !DIExpression(), !11)
   %arch_name1 = load ptr, ptr %arch_name, align 8, !dbg !10
   %v.i64 = ptrtoint ptr %arch_name1 to i64, !dbg !10
@@ -1179,8 +1179,8 @@ merge:                                            ; preds = %else
   %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !74
   %size6 = load i64, ptr %field5, align 8, !dbg !74
   %call = call i1 @is_power_of_2(i64 %size6), !dbg !74
-  %p.i64 = zext i1 %call to i64, !dbg !74
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !74
+  %p.nat = zext i1 %call to i64, !dbg !74
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !74
   %not = zext i1 %not.cmp to i64, !dbg !74
   %cond7 = trunc i64 %not to i1, !dbg !74
   br i1 %cond7, label %then8, label %else9, !dbg !74
@@ -1276,8 +1276,8 @@ merge12:                                          ; preds = %else11
   %mode = load i64, ptr %field16, align 8, !dbg !82
   %a.ptr = inttoptr i64 %mode to ptr, !dbg !82
   %call = call i1 @pmp_mode_is_napot(ptr %a.ptr), !dbg !82
-  %p.i64 = zext i1 %call to i64, !dbg !82
-  %cond17 = trunc i64 %p.i64 to i1, !dbg !82
+  %p.nat = zext i1 %call to i64, !dbg !82
+  %cond17 = trunc i64 %p.nat to i1, !dbg !82
   br i1 %cond17, label %then18, label %else19, !dbg !82
 
 then18:                                           ; preds = %merge12
@@ -1303,8 +1303,8 @@ merge20:                                          ; preds = %else19, %merge54
   %mode59 = load i64, ptr %field58, align 8, !dbg !83
   %a.ptr60 = inttoptr i64 %mode59 to ptr, !dbg !83
   %call61 = call i1 @pmp_mode_is_na4(ptr %a.ptr60), !dbg !83
-  %p.i6462 = zext i1 %call61 to i64, !dbg !83
-  %cond63 = trunc i64 %p.i6462 to i1, !dbg !83
+  %p.nat62 = zext i1 %call61 to i64, !dbg !83
+  %cond63 = trunc i64 %p.nat62 to i1, !dbg !83
   br i1 %cond63, label %then64, label %else65, !dbg !83
 
 then28:                                           ; preds = %then18
@@ -1320,8 +1320,8 @@ merge30:                                          ; preds = %else29
   %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr33, i32 0, i32 2, !dbg !84
   %size35 = load i64, ptr %field34, align 8, !dbg !84
   %call36 = call i1 @is_power_of_2(i64 %size35), !dbg !84
-  %p.i6437 = zext i1 %call36 to i64, !dbg !84
-  %not.cmp = icmp eq i64 %p.i6437, 0, !dbg !84
+  %p.nat37 = zext i1 %call36 to i64, !dbg !84
+  %not.cmp = icmp eq i64 %p.nat37, 0, !dbg !84
   %not = zext i1 %not.cmp to i64, !dbg !84
   %cond38 = trunc i64 %not to i1, !dbg !84
   br i1 %cond38, label %then39, label %else40, !dbg !84
@@ -1419,8 +1419,8 @@ entry:
   %hardware = load i64, ptr %field, align 8, !dbg !94
   %a.ptr = inttoptr i64 %hardware to ptr, !dbg !94
   %call = call i1 @prot_hw_is_mpu(ptr %a.ptr), !dbg !94
-  %p.i64 = zext i1 %call to i64, !dbg !94
-  %cond = trunc i64 %p.i64 to i1, !dbg !94
+  %p.nat = zext i1 %call to i64, !dbg !94
+  %cond = trunc i64 %p.nat to i1, !dbg !94
   br i1 %cond, label %then, label %else, !dbg !94
 
 then:                                             ; preds = %entry
@@ -1439,8 +1439,8 @@ merge:                                            ; preds = %else, %then
   %hardware6 = load i64, ptr %field5, align 8, !dbg !96
   %a.ptr7 = inttoptr i64 %hardware6 to ptr, !dbg !96
   %call8 = call i1 @prot_hw_is_pmp(ptr %a.ptr7), !dbg !96
-  %p.i649 = zext i1 %call8 to i64, !dbg !96
-  %cond10 = trunc i64 %p.i649 to i1, !dbg !96
+  %p.nat9 = zext i1 %call8 to i64, !dbg !96
+  %cond10 = trunc i64 %p.nat9 to i1, !dbg !96
   br i1 %cond10, label %then11, label %else12, !dbg !96
 
 then11:                                           ; preds = %merge
@@ -1459,8 +1459,8 @@ merge13:                                          ; preds = %else12, %then11
   %hardware19 = load i64, ptr %field18, align 8, !dbg !97
   %a.ptr20 = inttoptr i64 %hardware19 to ptr, !dbg !97
   %call21 = call i1 @prot_hw_is_trustzone(ptr %a.ptr20), !dbg !97
-  %p.i6422 = zext i1 %call21 to i64, !dbg !97
-  %cond23 = trunc i64 %p.i6422 to i1, !dbg !97
+  %p.nat22 = zext i1 %call21 to i64, !dbg !97
+  %cond23 = trunc i64 %p.nat22 to i1, !dbg !97
   br i1 %cond23, label %then24, label %else25, !dbg !97
 
 then24:                                           ; preds = %merge13
@@ -1480,8 +1480,8 @@ merge26:                                          ; preds = %else25, %then24
   %hardware32 = load i64, ptr %field31, align 8, !dbg !99
   %a.ptr33 = inttoptr i64 %hardware32 to ptr, !dbg !99
   %call34 = call i1 @prot_hw_is_cheri(ptr %a.ptr33), !dbg !99
-  %p.i6435 = zext i1 %call34 to i64, !dbg !99
-  store i64 %p.i6435, ptr %tier4, align 8, !dbg !99
+  %p.nat35 = zext i1 %call34 to i64, !dbg !99
+  store i64 %p.nat35, ptr %tier4, align 8, !dbg !99
     #dbg_declare(ptr %tier4, !92, !DIExpression(), !100)
   %overhead = alloca i64, align 8, !dbg !101
   store i64 2, ptr %overhead, align 8, !dbg !101
@@ -1845,8 +1845,8 @@ merge10:                                          ; preds = %else9, %then8
   %hardware = load i64, ptr %field29, align 8, !dbg !141
   %a.ptr = inttoptr i64 %hardware to ptr, !dbg !141
   %call = call i1 @prot_hw_is_mpu(ptr %a.ptr), !dbg !141
-  %p.i64 = zext i1 %call to i64, !dbg !141
-  %cond30 = trunc i64 %p.i64 to i1, !dbg !141
+  %p.nat = zext i1 %call to i64, !dbg !141
+  %cond30 = trunc i64 %p.nat to i1, !dbg !141
   br i1 %cond30, label %then31, label %else32, !dbg !141
 
 then31:                                           ; preds = %merge10
@@ -1873,8 +1873,8 @@ merge33:                                          ; preds = %else32, %then31
   %hardware45 = load i64, ptr %field44, align 8, !dbg !142
   %a.ptr46 = inttoptr i64 %hardware45 to ptr, !dbg !142
   %call47 = call i1 @prot_hw_is_pmp(ptr %a.ptr46), !dbg !142
-  %p.i6448 = zext i1 %call47 to i64, !dbg !142
-  %cond49 = trunc i64 %p.i6448 to i1, !dbg !142
+  %p.nat48 = zext i1 %call47 to i64, !dbg !142
+  %cond49 = trunc i64 %p.nat48 to i1, !dbg !142
   br i1 %cond49, label %then50, label %else51, !dbg !142
 
 then50:                                           ; preds = %merge33

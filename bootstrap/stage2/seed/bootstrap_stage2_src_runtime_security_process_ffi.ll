@@ -2679,11 +2679,11 @@ entry:
   %signal3 = load i64, ptr %signal, align 8, !dbg !273
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !273
   %call = call ptr @apply_worker_failure(ptr %a.ptr, i64 %worker_id2, ptr inttoptr (i64 3 to ptr), i64 %signal3), !dbg !273
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !273
+  %r.nat = ptrtoint ptr %call to i64, !dbg !273
   %r = alloca i64, align 8, !dbg !273
-  store i64 %r.i64, ptr %r, align 8, !dbg !273
+  store i64 %r.nat, ptr %r, align 8, !dbg !273
     #dbg_declare(ptr %r, !272, !DIExpression(), !274)
-  %s.ptr = inttoptr i64 %r.i64 to ptr, !dbg !273
+  %s.ptr = inttoptr i64 %r.nat to ptr, !dbg !273
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !273
   %error_kind = load i64, ptr %field, align 8, !dbg !273
   %match.res = alloca i64, align 8, !dbg !273
@@ -2705,11 +2705,11 @@ match.end:                                        ; preds = %match.arm4
   %s.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !276
   %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 12, !dbg !276
   store i64 %add, ptr %field12, align 8, !dbg !276
-  %ret.ptr13 = inttoptr i64 %r.i64 to ptr, !dbg !277
+  %ret.ptr13 = inttoptr i64 %r.nat to ptr, !dbg !277
   ret ptr %ret.ptr13, !dbg !277
 
 match.arm:                                        ; preds = %entry
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !275
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !275
   ret ptr %ret.ptr, !dbg !275
 
 match.next:                                       ; preds = %entry
@@ -3055,8 +3055,8 @@ for.end:                                          ; preds = %for.cond
   %next_id17 = load i64, ptr %next_id, align 8, !dbg !342
   %size_bytes18 = load i64, ptr %size_bytes, align 8, !dbg !342
   %call19 = call ptr @ipc_buffer_new(i64 %next_id17, i64 %size_bytes18), !dbg !342
-  %r.i64 = ptrtoint ptr %call19 to i64, !dbg !342
-  %call20 = call i64 @List.push(i64 %buffers16, i64 %r.i64), !dbg !342
+  %r.nat = ptrtoint ptr %call19 to i64, !dbg !342
+  %call20 = call i64 @List.push(i64 %buffers16, i64 %r.nat), !dbg !342
   %next_id21 = load i64, ptr %next_id, align 8, !dbg !343
   ret i64 %next_id21, !dbg !343
 
@@ -3293,7 +3293,7 @@ merge26:                                          ; preds = %else25
   %v.i6444 = ptrtoint ptr %mgr43 to i64, !dbg !372
   %a.ptr45 = inttoptr i64 %v.i6444 to ptr, !dbg !372
   %call46 = call i1 @process_ffi_mark_busy(ptr %a.ptr45, i64 %call), !dbg !372
-  %p.i64 = zext i1 %call46 to i64, !dbg !372
+  %p.nat = zext i1 %call46 to i64, !dbg !372
   %mgr47 = load ptr, ptr %mgr, align 8, !dbg !373
   %v.i6448 = ptrtoint ptr %mgr47 to i64, !dbg !373
   %s.ptr49 = inttoptr i64 %v.i6448 to ptr, !dbg !373
@@ -3336,8 +3336,8 @@ entry:
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !376
   %a.ptr5 = inttoptr i64 %call to ptr, !dbg !376
   %call6 = call ptr @process_ffi_dispatch(ptr %a.ptr, ptr %a.ptr4, ptr %a.ptr5), !dbg !376
-  %r.i64 = ptrtoint ptr %call6 to i64, !dbg !376
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !376
+  %r.nat = ptrtoint ptr %call6 to i64, !dbg !376
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !376
   ret ptr %ret.ptr, !dbg !376
 }
 
@@ -3352,11 +3352,11 @@ entry:
   %worker_id2 = load i64, ptr %worker_id, align 8, !dbg !380
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !380
   %call = call ptr @apply_worker_failure(ptr %a.ptr, i64 %worker_id2, ptr inttoptr (i64 2 to ptr), i64 0), !dbg !380
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !380
+  %r.nat = ptrtoint ptr %call to i64, !dbg !380
   %r = alloca i64, align 8, !dbg !380
-  store i64 %r.i64, ptr %r, align 8, !dbg !380
+  store i64 %r.nat, ptr %r, align 8, !dbg !380
     #dbg_declare(ptr %r, !379, !DIExpression(), !381)
-  %s.ptr = inttoptr i64 %r.i64 to ptr, !dbg !380
+  %s.ptr = inttoptr i64 %r.nat to ptr, !dbg !380
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !380
   %error_kind = load i64, ptr %field, align 8, !dbg !380
   %match.res = alloca i64, align 8, !dbg !380
@@ -3378,7 +3378,7 @@ match.end:                                        ; preds = %match.arm3
   %s.ptr10 = inttoptr i64 %v.i649 to ptr, !dbg !383
   %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 13, !dbg !383
   store i64 %add, ptr %field11, align 8, !dbg !383
-  %s.ptr12 = inttoptr i64 %r.i64 to ptr, !dbg !383
+  %s.ptr12 = inttoptr i64 %r.nat to ptr, !dbg !383
   %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 1, !dbg !383
   %error_kind14 = load i64, ptr %field13, align 8, !dbg !383
   %match.res15 = alloca i64, align 8, !dbg !383
@@ -3388,7 +3388,7 @@ match.end:                                        ; preds = %match.arm3
   br i1 %match.cmp19, label %match.arm18, label %match.next20, !dbg !383
 
 match.arm:                                        ; preds = %entry
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !382
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !382
   ret ptr %ret.ptr, !dbg !382
 
 match.next:                                       ; preds = %entry
@@ -3416,7 +3416,7 @@ match.end17:                                      ; preds = %match.arm22
   ret ptr %ret.ptr30, !dbg !385
 
 match.arm18:                                      ; preds = %match.end
-  %ret.ptr21 = inttoptr i64 %r.i64 to ptr, !dbg !384
+  %ret.ptr21 = inttoptr i64 %r.nat to ptr, !dbg !384
   ret ptr %ret.ptr21, !dbg !384
 
 match.next20:                                     ; preds = %match.end
@@ -3952,9 +3952,9 @@ entry:
   %transport = load i64, ptr %field21, align 8, !dbg !457
   %a.ptr22 = inttoptr i64 %transport to ptr, !dbg !457
   %call23 = call ptr @transport_kind_name(ptr %a.ptr22), !dbg !457
-  %r.i64 = ptrtoint ptr %call23 to i64, !dbg !457
+  %r.nat = ptrtoint ptr %call23 to i64, !dbg !457
   %tn = alloca i64, align 8, !dbg !457
-  store i64 %r.i64, ptr %tn, align 8, !dbg !457
+  store i64 %r.nat, ptr %tn, align 8, !dbg !457
     #dbg_declare(ptr %tn, !446, !DIExpression(), !458)
   %mgr24 = load ptr, ptr %mgr, align 8, !dbg !459
   %field25 = call i64 @ProcessFfiManager.__field_get_pool_name(ptr %mgr24), !dbg !459
@@ -3994,7 +3994,7 @@ entry:
   %concat.i6455 = ptrtoint ptr %concat54 to i64, !dbg !459
   %concat56 = call ptr @__vela_string_concat(i64 %concat.i6455, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64)), !dbg !459
   %concat.i6457 = ptrtoint ptr %concat56 to i64, !dbg !459
-  %concat58 = call ptr @__vela_string_concat(i64 %concat.i6457, i64 %r.i64), !dbg !459
+  %concat58 = call ptr @__vela_string_concat(i64 %concat.i6457, i64 %r.nat), !dbg !459
   %concat.i6459 = ptrtoint ptr %concat58 to i64, !dbg !459
   %ret.ptr = inttoptr i64 %concat.i6459 to ptr, !dbg !459
   ret ptr %ret.ptr, !dbg !459
@@ -4007,22 +4007,22 @@ declare ptr @__vela_string_concat(ptr, ptr)
 define ptr @process_ffi_test_pool_lifecycle_report() !dbg !460 {
 entry:
   %call = call ptr @worker_config_default(), !dbg !472
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !472
+  %r.nat = ptrtoint ptr %call to i64, !dbg !472
   %cfg = alloca i64, align 8, !dbg !472
-  store i64 %r.i64, ptr %cfg, align 8, !dbg !472
+  store i64 %r.nat, ptr %cfg, align 8, !dbg !472
     #dbg_declare(ptr %cfg, !462, !DIExpression(), !473)
   %mgr = alloca ptr, align 8, !dbg !474
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !474
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !474
   %call1 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !474
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !474
-  store i64 %r.i642, ptr %mgr, align 8, !dbg !474
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !474
+  store i64 %r.nat2, ptr %mgr, align 8, !dbg !474
     #dbg_declare(ptr %mgr, !463, !DIExpression(), !475)
   %mgr3 = load ptr, ptr %mgr, align 8, !dbg !476
   %v.i64 = ptrtoint ptr %mgr3 to i64, !dbg !476
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !476
   %call5 = call i1 @process_ffi_init_pool(ptr %a.ptr4), !dbg !476
-  %p.i64 = zext i1 %call5 to i64, !dbg !476
-  %a.i1 = trunc i64 %p.i64 to i1, !dbg !476
+  %p.nat = zext i1 %call5 to i64, !dbg !476
+  %a.i1 = trunc i64 %p.nat to i1, !dbg !476
   %call6 = call i64 @bool_to_i64(i1 %a.i1), !dbg !476
   %init_ok = alloca i64, align 8, !dbg !476
   store i64 %call6, ptr %init_ok, align 8, !dbg !476
@@ -4038,8 +4038,8 @@ entry:
   %v.i6412 = ptrtoint ptr %mgr11 to i64, !dbg !480
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !480
   %call14 = call i1 @process_ffi_is_healthy(ptr %a.ptr13), !dbg !480
-  %p.i6415 = zext i1 %call14 to i64, !dbg !480
-  %a.i116 = trunc i64 %p.i6415 to i1, !dbg !480
+  %p.nat15 = zext i1 %call14 to i64, !dbg !480
+  %a.i116 = trunc i64 %p.nat15 to i1, !dbg !480
   %call17 = call i64 @bool_to_i64(i1 %a.i116), !dbg !480
   %healthy = alloca i64, align 8, !dbg !480
   store i64 %call17, ptr %healthy, align 8, !dbg !480
@@ -4048,8 +4048,8 @@ entry:
   %v.i6419 = ptrtoint ptr %mgr18 to i64, !dbg !482
   %a.ptr20 = inttoptr i64 %v.i6419 to ptr, !dbg !482
   %call21 = call i1 @process_ffi_init_pool(ptr %a.ptr20), !dbg !482
-  %p.i6422 = zext i1 %call21 to i64, !dbg !482
-  %eq = icmp eq i64 %p.i6422, 0, !dbg !482
+  %p.nat22 = zext i1 %call21 to i64, !dbg !482
+  %eq = icmp eq i64 %p.nat22, 0, !dbg !482
   %eq.i64 = zext i1 %eq to i64, !dbg !482
   %a.i123 = trunc i64 %eq.i64 to i1, !dbg !482
   %call24 = call i64 @bool_to_i64(i1 %a.i123), !dbg !482
@@ -4057,22 +4057,22 @@ entry:
   store i64 %call24, ptr %double_init, align 8, !dbg !482
     #dbg_declare(ptr %double_init, !467, !DIExpression(), !483)
   %call25 = call ptr @worker_config_strict(i64 0, i64 12, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64) to ptr)), !dbg !484
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !484
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !484
   %zero_cfg = alloca i64, align 8, !dbg !484
-  store i64 %r.i6426, ptr %zero_cfg, align 8, !dbg !484
+  store i64 %r.nat26, ptr %zero_cfg, align 8, !dbg !484
     #dbg_declare(ptr %zero_cfg, !468, !DIExpression(), !485)
   %zero_mgr = alloca ptr, align 8, !dbg !486
-  %a.ptr27 = inttoptr i64 %r.i6426 to ptr, !dbg !486
+  %a.ptr27 = inttoptr i64 %r.nat26 to ptr, !dbg !486
   %call28 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr), ptr %a.ptr27), !dbg !486
-  %r.i6429 = ptrtoint ptr %call28 to i64, !dbg !486
-  store i64 %r.i6429, ptr %zero_mgr, align 8, !dbg !486
+  %r.nat29 = ptrtoint ptr %call28 to i64, !dbg !486
+  store i64 %r.nat29, ptr %zero_mgr, align 8, !dbg !486
     #dbg_declare(ptr %zero_mgr, !469, !DIExpression(), !487)
   %zero_mgr30 = load ptr, ptr %zero_mgr, align 8, !dbg !488
   %v.i6431 = ptrtoint ptr %zero_mgr30 to i64, !dbg !488
   %a.ptr32 = inttoptr i64 %v.i6431 to ptr, !dbg !488
   %call33 = call i1 @process_ffi_init_pool(ptr %a.ptr32), !dbg !488
-  %p.i6434 = zext i1 %call33 to i64, !dbg !488
-  %a.i135 = trunc i64 %p.i6434 to i1, !dbg !488
+  %p.nat34 = zext i1 %call33 to i64, !dbg !488
+  %a.i135 = trunc i64 %p.nat34 to i1, !dbg !488
   %call36 = call i64 @bool_to_i64(i1 %a.i135), !dbg !488
   %zero_init = alloca i64, align 8, !dbg !488
   store i64 %call36, ptr %zero_init, align 8, !dbg !488
@@ -4125,8 +4125,8 @@ entry:
 define internal i64 @bool_to_i64(i1 %0) !dbg !493 {
 entry:
   %v = alloca i64, align 8, !dbg !494
-  %p.i64 = zext i1 %0 to i64, !dbg !494
-  store i64 %p.i64, ptr %v, align 8, !dbg !494
+  %p.nat = zext i1 %0 to i64, !dbg !494
+  store i64 %p.nat, ptr %v, align 8, !dbg !494
   %v1 = load i64, ptr %v, align 8, !dbg !494
   %cond = trunc i64 %v1 to i1, !dbg !494
   br i1 %cond, label %then, label %else, !dbg !494
@@ -4145,17 +4145,17 @@ define ptr @process_ffi_test_worker_transition_report() !dbg !503 {
 entry:
   %mgr = alloca ptr, align 8, !dbg !522
   %call = call ptr @worker_config_default(), !dbg !522
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !522
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !522
+  %r.nat = ptrtoint ptr %call to i64, !dbg !522
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !522
   %call1 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !522
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !522
-  store i64 %r.i642, ptr %mgr, align 8, !dbg !522
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !522
+  store i64 %r.nat2, ptr %mgr, align 8, !dbg !522
     #dbg_declare(ptr %mgr, !505, !DIExpression(), !523)
   %mgr3 = load ptr, ptr %mgr, align 8, !dbg !522
   %v.i64 = ptrtoint ptr %mgr3 to i64, !dbg !522
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !522
   %call5 = call i1 @process_ffi_init_pool(ptr %a.ptr4), !dbg !522
-  %p.i64 = zext i1 %call5 to i64, !dbg !522
+  %p.nat = zext i1 %call5 to i64, !dbg !522
   %mgr6 = load ptr, ptr %mgr, align 8, !dbg !524
   %v.i647 = ptrtoint ptr %mgr6 to i64, !dbg !524
   %a.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !524
@@ -4167,8 +4167,8 @@ entry:
   %v.i6411 = ptrtoint ptr %mgr10 to i64, !dbg !526
   %a.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !526
   %call13 = call i1 @process_ffi_mark_busy(ptr %a.ptr12, i64 0), !dbg !526
-  %p.i6414 = zext i1 %call13 to i64, !dbg !526
-  %a.i1 = trunc i64 %p.i6414 to i1, !dbg !526
+  %p.nat14 = zext i1 %call13 to i64, !dbg !526
+  %a.i1 = trunc i64 %p.nat14 to i1, !dbg !526
   %call15 = call i64 @bool_to_i64(i1 %a.i1), !dbg !526
   %busy_ok = alloca i64, align 8, !dbg !526
   store i64 %call15, ptr %busy_ok, align 8, !dbg !526
@@ -4179,9 +4179,9 @@ entry:
   %call19 = call i64 @process_ffi_worker_state(ptr %a.ptr18, i64 0), !dbg !528
   %a.ptr20 = inttoptr i64 %call19 to ptr, !dbg !528
   %call21 = call ptr @worker_state_name(ptr %a.ptr20), !dbg !528
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !528
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !528
   %busy_state = alloca i64, align 8, !dbg !528
-  store i64 %r.i6422, ptr %busy_state, align 8, !dbg !528
+  store i64 %r.nat22, ptr %busy_state, align 8, !dbg !528
     #dbg_declare(ptr %busy_state, !508, !DIExpression(), !529)
   %mgr23 = load ptr, ptr %mgr, align 8, !dbg !530
   %v.i6424 = ptrtoint ptr %mgr23 to i64, !dbg !530
@@ -4194,8 +4194,8 @@ entry:
   %v.i6428 = ptrtoint ptr %mgr27 to i64, !dbg !532
   %a.ptr29 = inttoptr i64 %v.i6428 to ptr, !dbg !532
   %call30 = call i1 @process_ffi_mark_idle(ptr %a.ptr29, i64 0), !dbg !532
-  %p.i6431 = zext i1 %call30 to i64, !dbg !532
-  %a.i132 = trunc i64 %p.i6431 to i1, !dbg !532
+  %p.nat31 = zext i1 %call30 to i64, !dbg !532
+  %a.i132 = trunc i64 %p.nat31 to i1, !dbg !532
   %call33 = call i64 @bool_to_i64(i1 %a.i132), !dbg !532
   %idle_ok = alloca i64, align 8, !dbg !532
   store i64 %call33, ptr %idle_ok, align 8, !dbg !532
@@ -4206,16 +4206,16 @@ entry:
   %call37 = call i64 @process_ffi_worker_state(ptr %a.ptr36, i64 0), !dbg !534
   %a.ptr38 = inttoptr i64 %call37 to ptr, !dbg !534
   %call39 = call ptr @worker_state_name(ptr %a.ptr38), !dbg !534
-  %r.i6440 = ptrtoint ptr %call39 to i64, !dbg !534
+  %r.nat40 = ptrtoint ptr %call39 to i64, !dbg !534
   %idle_state = alloca i64, align 8, !dbg !534
-  store i64 %r.i6440, ptr %idle_state, align 8, !dbg !534
+  store i64 %r.nat40, ptr %idle_state, align 8, !dbg !534
     #dbg_declare(ptr %idle_state, !511, !DIExpression(), !535)
   %mgr41 = load ptr, ptr %mgr, align 8, !dbg !536
   %v.i6442 = ptrtoint ptr %mgr41 to i64, !dbg !536
   %a.ptr43 = inttoptr i64 %v.i6442 to ptr, !dbg !536
   %call44 = call i1 @process_ffi_mark_busy(ptr %a.ptr43, i64 0), !dbg !536
-  %p.i6445 = zext i1 %call44 to i64, !dbg !536
-  %a.i146 = trunc i64 %p.i6445 to i1, !dbg !536
+  %p.nat45 = zext i1 %call44 to i64, !dbg !536
+  %a.i146 = trunc i64 %p.nat45 to i1, !dbg !536
   %call47 = call i64 @bool_to_i64(i1 %a.i146), !dbg !536
   %busy_again = alloca i64, align 8, !dbg !536
   store i64 %call47, ptr %busy_again, align 8, !dbg !536
@@ -4224,20 +4224,20 @@ entry:
   %v.i6449 = ptrtoint ptr %mgr48 to i64, !dbg !538
   %a.ptr50 = inttoptr i64 %v.i6449 to ptr, !dbg !538
   %call51 = call ptr @process_ffi_handle_crash(ptr %a.ptr50, i64 0, i64 11), !dbg !538
-  %r.i6452 = ptrtoint ptr %call51 to i64, !dbg !538
+  %r.nat52 = ptrtoint ptr %call51 to i64, !dbg !538
   %crash = alloca i64, align 8, !dbg !538
-  store i64 %r.i6452, ptr %crash, align 8, !dbg !538
+  store i64 %r.nat52, ptr %crash, align 8, !dbg !538
     #dbg_declare(ptr %crash, !513, !DIExpression(), !539)
-  %s.ptr = inttoptr i64 %r.i6452 to ptr, !dbg !540
+  %s.ptr = inttoptr i64 %r.nat52 to ptr, !dbg !540
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !540
   %error_kind = load i64, ptr %field, align 8, !dbg !540
   %a.ptr53 = inttoptr i64 %error_kind to ptr, !dbg !540
   %call54 = call ptr @process_ffi_error_name(ptr %a.ptr53), !dbg !540
-  %r.i6455 = ptrtoint ptr %call54 to i64, !dbg !540
+  %r.nat55 = ptrtoint ptr %call54 to i64, !dbg !540
   %crash_kind = alloca i64, align 8, !dbg !540
-  store i64 %r.i6455, ptr %crash_kind, align 8, !dbg !540
+  store i64 %r.nat55, ptr %crash_kind, align 8, !dbg !540
     #dbg_declare(ptr %crash_kind, !514, !DIExpression(), !541)
-  %s.ptr56 = inttoptr i64 %r.i6452 to ptr, !dbg !542
+  %s.ptr56 = inttoptr i64 %r.nat52 to ptr, !dbg !542
   %field57 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr56, i32 0, i32 2, !dbg !542
   %error_message = load i64, ptr %field57, align 8, !dbg !542
   %streq = call i64 @str_eq(i64 %error_message, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !542
@@ -4259,16 +4259,16 @@ entry:
   %call67 = call i64 @process_ffi_worker_state(ptr %a.ptr66, i64 0), !dbg !546
   %a.ptr68 = inttoptr i64 %call67 to ptr, !dbg !546
   %call69 = call ptr @worker_state_name(ptr %a.ptr68), !dbg !546
-  %r.i6470 = ptrtoint ptr %call69 to i64, !dbg !546
+  %r.nat70 = ptrtoint ptr %call69 to i64, !dbg !546
   %crash_state = alloca i64, align 8, !dbg !546
-  store i64 %r.i6470, ptr %crash_state, align 8, !dbg !546
+  store i64 %r.nat70, ptr %crash_state, align 8, !dbg !546
     #dbg_declare(ptr %crash_state, !517, !DIExpression(), !547)
   %mgr71 = load ptr, ptr %mgr, align 8, !dbg !548
   %v.i6472 = ptrtoint ptr %mgr71 to i64, !dbg !548
   %a.ptr73 = inttoptr i64 %v.i6472 to ptr, !dbg !548
   %call74 = call i1 @process_ffi_restart_worker(ptr %a.ptr73, i64 0), !dbg !548
-  %p.i6475 = zext i1 %call74 to i64, !dbg !548
-  %a.i176 = trunc i64 %p.i6475 to i1, !dbg !548
+  %p.nat75 = zext i1 %call74 to i64, !dbg !548
+  %a.i176 = trunc i64 %p.nat75 to i1, !dbg !548
   %call77 = call i64 @bool_to_i64(i1 %a.i176), !dbg !548
   %restart_ok = alloca i64, align 8, !dbg !548
   store i64 %call77, ptr %restart_ok, align 8, !dbg !548
@@ -4279,9 +4279,9 @@ entry:
   %call81 = call i64 @process_ffi_worker_state(ptr %a.ptr80, i64 0), !dbg !550
   %a.ptr82 = inttoptr i64 %call81 to ptr, !dbg !550
   %call83 = call ptr @worker_state_name(ptr %a.ptr82), !dbg !550
-  %r.i6484 = ptrtoint ptr %call83 to i64, !dbg !550
+  %r.nat84 = ptrtoint ptr %call83 to i64, !dbg !550
   %restart_state = alloca i64, align 8, !dbg !550
-  store i64 %r.i6484, ptr %restart_state, align 8, !dbg !550
+  store i64 %r.nat84, ptr %restart_state, align 8, !dbg !550
     #dbg_declare(ptr %restart_state, !519, !DIExpression(), !551)
   %mgr85 = load ptr, ptr %mgr, align 8, !dbg !552
   %v.i6486 = ptrtoint ptr %mgr85 to i64, !dbg !552
@@ -4309,7 +4309,7 @@ entry:
   %concat.i6498 = ptrtoint ptr %concat97 to i64, !dbg !556
   %concat99 = call ptr @__vela_string_concat(i64 %concat.i6498, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64100 = ptrtoint ptr %concat99 to i64, !dbg !556
-  %concat101 = call ptr @__vela_string_concat(i64 %concat.i64100, i64 %r.i6422), !dbg !556
+  %concat101 = call ptr @__vela_string_concat(i64 %concat.i64100, i64 %r.nat22), !dbg !556
   %concat.i64102 = ptrtoint ptr %concat101 to i64, !dbg !556
   %concat103 = call ptr @__vela_string_concat(i64 %concat.i64102, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64104 = ptrtoint ptr %concat103 to i64, !dbg !556
@@ -4325,7 +4325,7 @@ entry:
   %concat.i64114 = ptrtoint ptr %concat113 to i64, !dbg !556
   %concat115 = call ptr @__vela_string_concat(i64 %concat.i64114, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64116 = ptrtoint ptr %concat115 to i64, !dbg !556
-  %concat117 = call ptr @__vela_string_concat(i64 %concat.i64116, i64 %r.i6440), !dbg !556
+  %concat117 = call ptr @__vela_string_concat(i64 %concat.i64116, i64 %r.nat40), !dbg !556
   %concat.i64118 = ptrtoint ptr %concat117 to i64, !dbg !556
   %concat119 = call ptr @__vela_string_concat(i64 %concat.i64118, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64120 = ptrtoint ptr %concat119 to i64, !dbg !556
@@ -4335,7 +4335,7 @@ entry:
   %concat.i64124 = ptrtoint ptr %concat123 to i64, !dbg !556
   %concat125 = call ptr @__vela_string_concat(i64 %concat.i64124, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64126 = ptrtoint ptr %concat125 to i64, !dbg !556
-  %concat127 = call ptr @__vela_string_concat(i64 %concat.i64126, i64 %r.i6455), !dbg !556
+  %concat127 = call ptr @__vela_string_concat(i64 %concat.i64126, i64 %r.nat55), !dbg !556
   %concat.i64128 = ptrtoint ptr %concat127 to i64, !dbg !556
   %concat129 = call ptr @__vela_string_concat(i64 %concat.i64128, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64130 = ptrtoint ptr %concat129 to i64, !dbg !556
@@ -4351,7 +4351,7 @@ entry:
   %concat.i64140 = ptrtoint ptr %concat139 to i64, !dbg !556
   %concat141 = call ptr @__vela_string_concat(i64 %concat.i64140, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64142 = ptrtoint ptr %concat141 to i64, !dbg !556
-  %concat143 = call ptr @__vela_string_concat(i64 %concat.i64142, i64 %r.i6470), !dbg !556
+  %concat143 = call ptr @__vela_string_concat(i64 %concat.i64142, i64 %r.nat70), !dbg !556
   %concat.i64144 = ptrtoint ptr %concat143 to i64, !dbg !556
   %concat145 = call ptr @__vela_string_concat(i64 %concat.i64144, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64146 = ptrtoint ptr %concat145 to i64, !dbg !556
@@ -4361,7 +4361,7 @@ entry:
   %concat.i64150 = ptrtoint ptr %concat149 to i64, !dbg !556
   %concat151 = call ptr @__vela_string_concat(i64 %concat.i64150, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64152 = ptrtoint ptr %concat151 to i64, !dbg !556
-  %concat153 = call ptr @__vela_string_concat(i64 %concat.i64152, i64 %r.i6484), !dbg !556
+  %concat153 = call ptr @__vela_string_concat(i64 %concat.i64152, i64 %r.nat84), !dbg !556
   %concat.i64154 = ptrtoint ptr %concat153 to i64, !dbg !556
   %concat155 = call ptr @__vela_string_concat(i64 %concat.i64154, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64)), !dbg !556
   %concat.i64156 = ptrtoint ptr %concat155 to i64, !dbg !556
@@ -4385,22 +4385,22 @@ define ptr @process_ffi_test_find_idle_report() !dbg !557 {
 entry:
   %mgr = alloca ptr, align 8, !dbg !562
   %call = call ptr @worker_config_default(), !dbg !562
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !562
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !562
+  %r.nat = ptrtoint ptr %call to i64, !dbg !562
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !562
   %call1 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !562
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !562
-  store i64 %r.i642, ptr %mgr, align 8, !dbg !562
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !562
+  store i64 %r.nat2, ptr %mgr, align 8, !dbg !562
     #dbg_declare(ptr %mgr, !559, !DIExpression(), !563)
   %mgr3 = load ptr, ptr %mgr, align 8, !dbg !562
   %v.i64 = ptrtoint ptr %mgr3 to i64, !dbg !562
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !562
   %call5 = call i1 @process_ffi_init_pool(ptr %a.ptr4), !dbg !562
-  %p.i64 = zext i1 %call5 to i64, !dbg !562
+  %p.nat = zext i1 %call5 to i64, !dbg !562
   %mgr6 = load ptr, ptr %mgr, align 8, !dbg !562
   %v.i647 = ptrtoint ptr %mgr6 to i64, !dbg !562
   %a.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !562
   %call9 = call i1 @process_ffi_mark_busy(ptr %a.ptr8, i64 0), !dbg !562
-  %p.i6410 = zext i1 %call9 to i64, !dbg !562
+  %p.nat10 = zext i1 %call9 to i64, !dbg !562
   %mgr11 = load ptr, ptr %mgr, align 8, !dbg !564
   %v.i6412 = ptrtoint ptr %mgr11 to i64, !dbg !564
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !564
@@ -4412,7 +4412,7 @@ entry:
   %v.i6416 = ptrtoint ptr %mgr15 to i64, !dbg !564
   %a.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !564
   %call18 = call i1 @process_ffi_mark_busy(ptr %a.ptr17, i64 1), !dbg !564
-  %p.i6419 = zext i1 %call18 to i64, !dbg !564
+  %p.nat19 = zext i1 %call18 to i64, !dbg !564
   %mgr20 = load ptr, ptr %mgr, align 8, !dbg !566
   %v.i6421 = ptrtoint ptr %mgr20 to i64, !dbg !566
   %a.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !566
@@ -4438,30 +4438,30 @@ define ptr @process_ffi_test_dispatch_report() !dbg !569 {
 entry:
   %pre_mgr = alloca ptr, align 8, !dbg !588
   %call = call ptr @worker_config_default(), !dbg !588
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !588
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !588
+  %r.nat = ptrtoint ptr %call to i64, !dbg !588
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !588
   %call1 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !588
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !588
-  store i64 %r.i642, ptr %pre_mgr, align 8, !dbg !588
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !588
+  store i64 %r.nat2, ptr %pre_mgr, align 8, !dbg !588
     #dbg_declare(ptr %pre_mgr, !571, !DIExpression(), !589)
   %pre_mgr3 = load ptr, ptr %pre_mgr, align 8, !dbg !590
   %v.i64 = ptrtoint ptr %pre_mgr3 to i64, !dbg !590
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !590
   %call5 = call ptr @process_ffi_dispatch0(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr)), !dbg !590
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !590
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !590
   %pre = alloca i64, align 8, !dbg !590
-  store i64 %r.i646, ptr %pre, align 8, !dbg !590
+  store i64 %r.nat6, ptr %pre, align 8, !dbg !590
     #dbg_declare(ptr %pre, !572, !DIExpression(), !591)
-  %s.ptr = inttoptr i64 %r.i646 to ptr, !dbg !592
+  %s.ptr = inttoptr i64 %r.nat6 to ptr, !dbg !592
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !592
   %error_kind = load i64, ptr %field, align 8, !dbg !592
   %a.ptr7 = inttoptr i64 %error_kind to ptr, !dbg !592
   %call8 = call ptr @process_ffi_error_name(ptr %a.ptr7), !dbg !592
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !592
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !592
   %pre_kind = alloca i64, align 8, !dbg !592
-  store i64 %r.i649, ptr %pre_kind, align 8, !dbg !592
+  store i64 %r.nat9, ptr %pre_kind, align 8, !dbg !592
     #dbg_declare(ptr %pre_kind, !573, !DIExpression(), !593)
-  %s.ptr10 = inttoptr i64 %r.i646 to ptr, !dbg !594
+  %s.ptr10 = inttoptr i64 %r.nat6 to ptr, !dbg !594
   %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 2, !dbg !594
   %error_message = load i64, ptr %field11, align 8, !dbg !594
   %streq = call i64 @str_eq(i64 %error_message, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64)), !dbg !594
@@ -4472,26 +4472,26 @@ entry:
     #dbg_declare(ptr %pre_msg, !574, !DIExpression(), !595)
   %mgr = alloca ptr, align 8, !dbg !596
   %call13 = call ptr @worker_config_default(), !dbg !596
-  %r.i6414 = ptrtoint ptr %call13 to i64, !dbg !596
-  %a.ptr15 = inttoptr i64 %r.i6414 to ptr, !dbg !596
+  %r.nat14 = ptrtoint ptr %call13 to i64, !dbg !596
+  %a.ptr15 = inttoptr i64 %r.nat14 to ptr, !dbg !596
   %call16 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr), ptr %a.ptr15), !dbg !596
-  %r.i6417 = ptrtoint ptr %call16 to i64, !dbg !596
-  store i64 %r.i6417, ptr %mgr, align 8, !dbg !596
+  %r.nat17 = ptrtoint ptr %call16 to i64, !dbg !596
+  store i64 %r.nat17, ptr %mgr, align 8, !dbg !596
     #dbg_declare(ptr %mgr, !575, !DIExpression(), !597)
   %mgr18 = load ptr, ptr %mgr, align 8, !dbg !596
   %v.i6419 = ptrtoint ptr %mgr18 to i64, !dbg !596
   %a.ptr20 = inttoptr i64 %v.i6419 to ptr, !dbg !596
   %call21 = call i1 @process_ffi_init_pool(ptr %a.ptr20), !dbg !596
-  %p.i64 = zext i1 %call21 to i64, !dbg !596
+  %p.nat = zext i1 %call21 to i64, !dbg !596
   %mgr22 = load ptr, ptr %mgr, align 8, !dbg !598
   %v.i6423 = ptrtoint ptr %mgr22 to i64, !dbg !598
   %a.ptr24 = inttoptr i64 %v.i6423 to ptr, !dbg !598
   %call25 = call ptr @process_ffi_dispatch0(ptr %a.ptr24, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr)), !dbg !598
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !598
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !598
   %d1 = alloca i64, align 8, !dbg !598
-  store i64 %r.i6426, ptr %d1, align 8, !dbg !598
+  store i64 %r.nat26, ptr %d1, align 8, !dbg !598
     #dbg_declare(ptr %d1, !576, !DIExpression(), !599)
-  %s.ptr27 = inttoptr i64 %r.i6426 to ptr, !dbg !600
+  %s.ptr27 = inttoptr i64 %r.nat26 to ptr, !dbg !600
   %field28 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr27, i32 0, i32 0, !dbg !600
   %success = load i64, ptr %field28, align 8, !dbg !600
   %a.i129 = trunc i64 %success to i1, !dbg !600
@@ -4499,7 +4499,7 @@ entry:
   %d1_ok = alloca i64, align 8, !dbg !600
   store i64 %call30, ptr %d1_ok, align 8, !dbg !600
     #dbg_declare(ptr %d1_ok, !577, !DIExpression(), !601)
-  %s.ptr31 = inttoptr i64 %r.i6426 to ptr, !dbg !602
+  %s.ptr31 = inttoptr i64 %r.nat26 to ptr, !dbg !602
   %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 3, !dbg !602
   %worker_id = load i64, ptr %field32, align 8, !dbg !602
   %d1_worker = alloca i64, align 8, !dbg !602
@@ -4516,11 +4516,11 @@ entry:
   %v.i6438 = ptrtoint ptr %mgr37 to i64, !dbg !606
   %a.ptr39 = inttoptr i64 %v.i6438 to ptr, !dbg !606
   %call40 = call ptr @process_ffi_dispatch0(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr)), !dbg !606
-  %r.i6441 = ptrtoint ptr %call40 to i64, !dbg !606
+  %r.nat41 = ptrtoint ptr %call40 to i64, !dbg !606
   %d2 = alloca i64, align 8, !dbg !606
-  store i64 %r.i6441, ptr %d2, align 8, !dbg !606
+  store i64 %r.nat41, ptr %d2, align 8, !dbg !606
     #dbg_declare(ptr %d2, !580, !DIExpression(), !607)
-  %s.ptr42 = inttoptr i64 %r.i6441 to ptr, !dbg !608
+  %s.ptr42 = inttoptr i64 %r.nat41 to ptr, !dbg !608
   %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr42, i32 0, i32 0, !dbg !608
   %success44 = load i64, ptr %field43, align 8, !dbg !608
   %a.i145 = trunc i64 %success44 to i1, !dbg !608
@@ -4528,7 +4528,7 @@ entry:
   %d2_ok = alloca i64, align 8, !dbg !608
   store i64 %call46, ptr %d2_ok, align 8, !dbg !608
     #dbg_declare(ptr %d2_ok, !581, !DIExpression(), !609)
-  %s.ptr47 = inttoptr i64 %r.i6441 to ptr, !dbg !610
+  %s.ptr47 = inttoptr i64 %r.nat41 to ptr, !dbg !610
   %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr47, i32 0, i32 3, !dbg !610
   %worker_id49 = load i64, ptr %field48, align 8, !dbg !610
   %d2_worker = alloca i64, align 8, !dbg !610
@@ -4545,20 +4545,20 @@ entry:
   %v.i6455 = ptrtoint ptr %mgr54 to i64, !dbg !614
   %a.ptr56 = inttoptr i64 %v.i6455 to ptr, !dbg !614
   %call57 = call ptr @process_ffi_dispatch0(ptr %a.ptr56, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr)), !dbg !614
-  %r.i6458 = ptrtoint ptr %call57 to i64, !dbg !614
+  %r.nat58 = ptrtoint ptr %call57 to i64, !dbg !614
   %d3 = alloca i64, align 8, !dbg !614
-  store i64 %r.i6458, ptr %d3, align 8, !dbg !614
+  store i64 %r.nat58, ptr %d3, align 8, !dbg !614
     #dbg_declare(ptr %d3, !584, !DIExpression(), !615)
-  %s.ptr59 = inttoptr i64 %r.i6458 to ptr, !dbg !616
+  %s.ptr59 = inttoptr i64 %r.nat58 to ptr, !dbg !616
   %field60 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr59, i32 0, i32 1, !dbg !616
   %error_kind61 = load i64, ptr %field60, align 8, !dbg !616
   %a.ptr62 = inttoptr i64 %error_kind61 to ptr, !dbg !616
   %call63 = call ptr @process_ffi_error_name(ptr %a.ptr62), !dbg !616
-  %r.i6464 = ptrtoint ptr %call63 to i64, !dbg !616
+  %r.nat64 = ptrtoint ptr %call63 to i64, !dbg !616
   %d3_kind = alloca i64, align 8, !dbg !616
-  store i64 %r.i6464, ptr %d3_kind, align 8, !dbg !616
+  store i64 %r.nat64, ptr %d3_kind, align 8, !dbg !616
     #dbg_declare(ptr %d3_kind, !585, !DIExpression(), !617)
-  %s.ptr65 = inttoptr i64 %r.i6458 to ptr, !dbg !618
+  %s.ptr65 = inttoptr i64 %r.nat58 to ptr, !dbg !618
   %field66 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr65, i32 0, i32 2, !dbg !618
   %error_message67 = load i64, ptr %field66, align 8, !dbg !618
   %streq68 = call i64 @str_eq(i64 %error_message67, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64)), !dbg !618
@@ -4574,7 +4574,7 @@ entry:
   %calls = alloca i64, align 8, !dbg !620
   store i64 %call74, ptr %calls, align 8, !dbg !620
     #dbg_declare(ptr %calls, !587, !DIExpression(), !621)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64), i64 %r.i649), !dbg !622
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64), i64 %r.nat9), !dbg !622
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !622
   %concat75 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.68, i32 0, i32 1) to i64)), !dbg !622
   %concat.i6476 = ptrtoint ptr %concat75 to i64, !dbg !622
@@ -4620,7 +4620,7 @@ entry:
   %concat.i64114 = ptrtoint ptr %concat113 to i64, !dbg !622
   %concat115 = call ptr @__vela_string_concat(i64 %concat.i64114, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64)), !dbg !622
   %concat.i64116 = ptrtoint ptr %concat115 to i64, !dbg !622
-  %concat117 = call ptr @__vela_string_concat(i64 %concat.i64116, i64 %r.i6464), !dbg !622
+  %concat117 = call ptr @__vela_string_concat(i64 %concat.i64116, i64 %r.nat64), !dbg !622
   %concat.i64118 = ptrtoint ptr %concat117 to i64, !dbg !622
   %concat119 = call ptr @__vela_string_concat(i64 %concat.i64118, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.76, i32 0, i32 1) to i64)), !dbg !622
   %concat.i64120 = ptrtoint ptr %concat119 to i64, !dbg !622
@@ -4642,83 +4642,83 @@ define ptr @process_ffi_test_crash_limit_report() !dbg !623 {
 entry:
   %mgr = alloca ptr, align 8, !dbg !631
   %call = call ptr @worker_config_default(), !dbg !631
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !631
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !631
+  %r.nat = ptrtoint ptr %call to i64, !dbg !631
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !631
   %call1 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.78, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !631
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !631
-  store i64 %r.i642, ptr %mgr, align 8, !dbg !631
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !631
+  store i64 %r.nat2, ptr %mgr, align 8, !dbg !631
     #dbg_declare(ptr %mgr, !625, !DIExpression(), !632)
   %mgr3 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i64 = ptrtoint ptr %mgr3 to i64, !dbg !631
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !631
   %call5 = call i1 @process_ffi_init_pool(ptr %a.ptr4), !dbg !631
-  %p.i64 = zext i1 %call5 to i64, !dbg !631
+  %p.nat = zext i1 %call5 to i64, !dbg !631
   %mgr6 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i647 = ptrtoint ptr %mgr6 to i64, !dbg !631
   %a.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !631
   %call9 = call i1 @process_ffi_mark_busy(ptr %a.ptr8, i64 0), !dbg !631
-  %p.i6410 = zext i1 %call9 to i64, !dbg !631
+  %p.nat10 = zext i1 %call9 to i64, !dbg !631
   %mgr11 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6412 = ptrtoint ptr %mgr11 to i64, !dbg !631
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !631
   %call14 = call ptr @process_ffi_handle_crash(ptr %a.ptr13, i64 0, i64 9), !dbg !631
-  %r.i6415 = ptrtoint ptr %call14 to i64, !dbg !631
+  %r.nat15 = ptrtoint ptr %call14 to i64, !dbg !631
   %mgr16 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6417 = ptrtoint ptr %mgr16 to i64, !dbg !631
   %a.ptr18 = inttoptr i64 %v.i6417 to ptr, !dbg !631
   %call19 = call i1 @process_ffi_restart_worker(ptr %a.ptr18, i64 0), !dbg !631
-  %p.i6420 = zext i1 %call19 to i64, !dbg !631
+  %p.nat20 = zext i1 %call19 to i64, !dbg !631
   %mgr21 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6422 = ptrtoint ptr %mgr21 to i64, !dbg !631
   %a.ptr23 = inttoptr i64 %v.i6422 to ptr, !dbg !631
   %call24 = call i1 @process_ffi_mark_busy(ptr %a.ptr23, i64 0), !dbg !631
-  %p.i6425 = zext i1 %call24 to i64, !dbg !631
+  %p.nat25 = zext i1 %call24 to i64, !dbg !631
   %mgr26 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6427 = ptrtoint ptr %mgr26 to i64, !dbg !631
   %a.ptr28 = inttoptr i64 %v.i6427 to ptr, !dbg !631
   %call29 = call ptr @process_ffi_handle_crash(ptr %a.ptr28, i64 0, i64 9), !dbg !631
-  %r.i6430 = ptrtoint ptr %call29 to i64, !dbg !631
+  %r.nat30 = ptrtoint ptr %call29 to i64, !dbg !631
   %mgr31 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6432 = ptrtoint ptr %mgr31 to i64, !dbg !631
   %a.ptr33 = inttoptr i64 %v.i6432 to ptr, !dbg !631
   %call34 = call i1 @process_ffi_restart_worker(ptr %a.ptr33, i64 0), !dbg !631
-  %p.i6435 = zext i1 %call34 to i64, !dbg !631
+  %p.nat35 = zext i1 %call34 to i64, !dbg !631
   %mgr36 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6437 = ptrtoint ptr %mgr36 to i64, !dbg !631
   %a.ptr38 = inttoptr i64 %v.i6437 to ptr, !dbg !631
   %call39 = call i1 @process_ffi_mark_busy(ptr %a.ptr38, i64 0), !dbg !631
-  %p.i6440 = zext i1 %call39 to i64, !dbg !631
+  %p.nat40 = zext i1 %call39 to i64, !dbg !631
   %mgr41 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6442 = ptrtoint ptr %mgr41 to i64, !dbg !631
   %a.ptr43 = inttoptr i64 %v.i6442 to ptr, !dbg !631
   %call44 = call ptr @process_ffi_handle_crash(ptr %a.ptr43, i64 0, i64 9), !dbg !631
-  %r.i6445 = ptrtoint ptr %call44 to i64, !dbg !631
+  %r.nat45 = ptrtoint ptr %call44 to i64, !dbg !631
   %mgr46 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6447 = ptrtoint ptr %mgr46 to i64, !dbg !631
   %a.ptr48 = inttoptr i64 %v.i6447 to ptr, !dbg !631
   %call49 = call i1 @process_ffi_restart_worker(ptr %a.ptr48, i64 0), !dbg !631
-  %p.i6450 = zext i1 %call49 to i64, !dbg !631
+  %p.nat50 = zext i1 %call49 to i64, !dbg !631
   %mgr51 = load ptr, ptr %mgr, align 8, !dbg !631
   %v.i6452 = ptrtoint ptr %mgr51 to i64, !dbg !631
   %a.ptr53 = inttoptr i64 %v.i6452 to ptr, !dbg !631
   %call54 = call i1 @process_ffi_mark_busy(ptr %a.ptr53, i64 0), !dbg !631
-  %p.i6455 = zext i1 %call54 to i64, !dbg !631
+  %p.nat55 = zext i1 %call54 to i64, !dbg !631
   %mgr56 = load ptr, ptr %mgr, align 8, !dbg !633
   %v.i6457 = ptrtoint ptr %mgr56 to i64, !dbg !633
   %a.ptr58 = inttoptr i64 %v.i6457 to ptr, !dbg !633
   %call59 = call ptr @process_ffi_handle_crash(ptr %a.ptr58, i64 0, i64 9), !dbg !633
-  %r.i6460 = ptrtoint ptr %call59 to i64, !dbg !633
+  %r.nat60 = ptrtoint ptr %call59 to i64, !dbg !633
   %limit = alloca i64, align 8, !dbg !633
-  store i64 %r.i6460, ptr %limit, align 8, !dbg !633
+  store i64 %r.nat60, ptr %limit, align 8, !dbg !633
     #dbg_declare(ptr %limit, !626, !DIExpression(), !634)
-  %s.ptr = inttoptr i64 %r.i6460 to ptr, !dbg !635
+  %s.ptr = inttoptr i64 %r.nat60 to ptr, !dbg !635
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !635
   %error_kind = load i64, ptr %field, align 8, !dbg !635
   %a.ptr61 = inttoptr i64 %error_kind to ptr, !dbg !635
   %call62 = call ptr @process_ffi_error_name(ptr %a.ptr61), !dbg !635
-  %r.i6463 = ptrtoint ptr %call62 to i64, !dbg !635
+  %r.nat63 = ptrtoint ptr %call62 to i64, !dbg !635
   %kind = alloca i64, align 8, !dbg !635
-  store i64 %r.i6463, ptr %kind, align 8, !dbg !635
+  store i64 %r.nat63, ptr %kind, align 8, !dbg !635
     #dbg_declare(ptr %kind, !627, !DIExpression(), !636)
   %mgr64 = load ptr, ptr %mgr, align 8, !dbg !637
   %v.i6465 = ptrtoint ptr %mgr64 to i64, !dbg !637
@@ -4733,9 +4733,9 @@ entry:
   %call71 = call i64 @process_ffi_worker_state(ptr %a.ptr70, i64 0), !dbg !639
   %a.ptr72 = inttoptr i64 %call71 to ptr, !dbg !639
   %call73 = call ptr @worker_state_name(ptr %a.ptr72), !dbg !639
-  %r.i6474 = ptrtoint ptr %call73 to i64, !dbg !639
+  %r.nat74 = ptrtoint ptr %call73 to i64, !dbg !639
   %state = alloca i64, align 8, !dbg !639
-  store i64 %r.i6474, ptr %state, align 8, !dbg !639
+  store i64 %r.nat74, ptr %state, align 8, !dbg !639
     #dbg_declare(ptr %state, !629, !DIExpression(), !640)
   %mgr75 = load ptr, ptr %mgr, align 8, !dbg !641
   %v.i6476 = ptrtoint ptr %mgr75 to i64, !dbg !641
@@ -4744,7 +4744,7 @@ entry:
   %restarts = alloca i64, align 8, !dbg !641
   store i64 %call78, ptr %restarts, align 8, !dbg !641
     #dbg_declare(ptr %restarts, !630, !DIExpression(), !642)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.79, i32 0, i32 1) to i64), i64 %r.i6463), !dbg !643
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.79, i32 0, i32 1) to i64), i64 %r.nat63), !dbg !643
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !643
   %concat79 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.80, i32 0, i32 1) to i64)), !dbg !643
   %concat.i6480 = ptrtoint ptr %concat79 to i64, !dbg !643
@@ -4754,7 +4754,7 @@ entry:
   %concat.i6482 = ptrtoint ptr %concat81 to i64, !dbg !643
   %concat83 = call ptr @__vela_string_concat(i64 %concat.i6482, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.81, i32 0, i32 1) to i64)), !dbg !643
   %concat.i6484 = ptrtoint ptr %concat83 to i64, !dbg !643
-  %concat85 = call ptr @__vela_string_concat(i64 %concat.i6484, i64 %r.i6474), !dbg !643
+  %concat85 = call ptr @__vela_string_concat(i64 %concat.i6484, i64 %r.nat74), !dbg !643
   %concat.i6486 = ptrtoint ptr %concat85 to i64, !dbg !643
   %concat87 = call ptr @__vela_string_concat(i64 %concat.i6486, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64)), !dbg !643
   %concat.i6488 = ptrtoint ptr %concat87 to i64, !dbg !643
@@ -4770,38 +4770,38 @@ define ptr @process_ffi_test_timeout_report() !dbg !644 {
 entry:
   %mgr = alloca ptr, align 8, !dbg !656
   %call = call ptr @worker_config_default(), !dbg !656
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !656
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !656
+  %r.nat = ptrtoint ptr %call to i64, !dbg !656
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !656
   %call1 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.83, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !656
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !656
-  store i64 %r.i642, ptr %mgr, align 8, !dbg !656
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !656
+  store i64 %r.nat2, ptr %mgr, align 8, !dbg !656
     #dbg_declare(ptr %mgr, !646, !DIExpression(), !657)
   %mgr3 = load ptr, ptr %mgr, align 8, !dbg !656
   %v.i64 = ptrtoint ptr %mgr3 to i64, !dbg !656
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !656
   %call5 = call i1 @process_ffi_init_pool(ptr %a.ptr4), !dbg !656
-  %p.i64 = zext i1 %call5 to i64, !dbg !656
+  %p.nat = zext i1 %call5 to i64, !dbg !656
   %mgr6 = load ptr, ptr %mgr, align 8, !dbg !656
   %v.i647 = ptrtoint ptr %mgr6 to i64, !dbg !656
   %a.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !656
   %call9 = call i1 @process_ffi_mark_busy(ptr %a.ptr8, i64 0), !dbg !656
-  %p.i6410 = zext i1 %call9 to i64, !dbg !656
+  %p.nat10 = zext i1 %call9 to i64, !dbg !656
   %mgr11 = load ptr, ptr %mgr, align 8, !dbg !658
   %v.i6412 = ptrtoint ptr %mgr11 to i64, !dbg !658
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !658
   %call14 = call ptr @process_ffi_handle_timeout(ptr %a.ptr13, i64 0), !dbg !658
-  %r.i6415 = ptrtoint ptr %call14 to i64, !dbg !658
+  %r.nat15 = ptrtoint ptr %call14 to i64, !dbg !658
   %first = alloca i64, align 8, !dbg !658
-  store i64 %r.i6415, ptr %first, align 8, !dbg !658
+  store i64 %r.nat15, ptr %first, align 8, !dbg !658
     #dbg_declare(ptr %first, !647, !DIExpression(), !659)
-  %s.ptr = inttoptr i64 %r.i6415 to ptr, !dbg !660
+  %s.ptr = inttoptr i64 %r.nat15 to ptr, !dbg !660
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !660
   %error_kind = load i64, ptr %field, align 8, !dbg !660
   %a.ptr16 = inttoptr i64 %error_kind to ptr, !dbg !660
   %call17 = call ptr @process_ffi_error_name(ptr %a.ptr16), !dbg !660
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !660
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !660
   %kind1 = alloca i64, align 8, !dbg !660
-  store i64 %r.i6418, ptr %kind1, align 8, !dbg !660
+  store i64 %r.nat18, ptr %kind1, align 8, !dbg !660
     #dbg_declare(ptr %kind1, !648, !DIExpression(), !661)
   %mgr19 = load ptr, ptr %mgr, align 8, !dbg !662
   %v.i6420 = ptrtoint ptr %mgr19 to i64, !dbg !662
@@ -4809,9 +4809,9 @@ entry:
   %call22 = call i64 @process_ffi_worker_state(ptr %a.ptr21, i64 0), !dbg !662
   %a.ptr23 = inttoptr i64 %call22 to ptr, !dbg !662
   %call24 = call ptr @worker_state_name(ptr %a.ptr23), !dbg !662
-  %r.i6425 = ptrtoint ptr %call24 to i64, !dbg !662
+  %r.nat25 = ptrtoint ptr %call24 to i64, !dbg !662
   %state1 = alloca i64, align 8, !dbg !662
-  store i64 %r.i6425, ptr %state1, align 8, !dbg !662
+  store i64 %r.nat25, ptr %state1, align 8, !dbg !662
     #dbg_declare(ptr %state1, !649, !DIExpression(), !663)
   %mgr26 = load ptr, ptr %mgr, align 8, !dbg !664
   %v.i6427 = ptrtoint ptr %mgr26 to i64, !dbg !664
@@ -4824,8 +4824,8 @@ entry:
   %v.i6431 = ptrtoint ptr %mgr30 to i64, !dbg !666
   %a.ptr32 = inttoptr i64 %v.i6431 to ptr, !dbg !666
   %call33 = call i1 @process_ffi_restart_worker(ptr %a.ptr32, i64 0), !dbg !666
-  %p.i6434 = zext i1 %call33 to i64, !dbg !666
-  %a.i1 = trunc i64 %p.i6434 to i1, !dbg !666
+  %p.nat34 = zext i1 %call33 to i64, !dbg !666
+  %a.i1 = trunc i64 %p.nat34 to i1, !dbg !666
   %call35 = call i64 @bool_to_i64(i1 %a.i1), !dbg !666
   %restart = alloca i64, align 8, !dbg !666
   store i64 %call35, ptr %restart, align 8, !dbg !666
@@ -4834,53 +4834,53 @@ entry:
   %v.i6437 = ptrtoint ptr %mgr36 to i64, !dbg !666
   %a.ptr38 = inttoptr i64 %v.i6437 to ptr, !dbg !666
   %call39 = call i1 @process_ffi_mark_busy(ptr %a.ptr38, i64 0), !dbg !666
-  %p.i6440 = zext i1 %call39 to i64, !dbg !666
+  %p.nat40 = zext i1 %call39 to i64, !dbg !666
   %mgr41 = load ptr, ptr %mgr, align 8, !dbg !666
   %v.i6442 = ptrtoint ptr %mgr41 to i64, !dbg !666
   %a.ptr43 = inttoptr i64 %v.i6442 to ptr, !dbg !666
   %call44 = call ptr @process_ffi_handle_timeout(ptr %a.ptr43, i64 0), !dbg !666
-  %r.i6445 = ptrtoint ptr %call44 to i64, !dbg !666
+  %r.nat45 = ptrtoint ptr %call44 to i64, !dbg !666
   %mgr46 = load ptr, ptr %mgr, align 8, !dbg !666
   %v.i6447 = ptrtoint ptr %mgr46 to i64, !dbg !666
   %a.ptr48 = inttoptr i64 %v.i6447 to ptr, !dbg !666
   %call49 = call i1 @process_ffi_restart_worker(ptr %a.ptr48, i64 0), !dbg !666
-  %p.i6450 = zext i1 %call49 to i64, !dbg !666
+  %p.nat50 = zext i1 %call49 to i64, !dbg !666
   %mgr51 = load ptr, ptr %mgr, align 8, !dbg !666
   %v.i6452 = ptrtoint ptr %mgr51 to i64, !dbg !666
   %a.ptr53 = inttoptr i64 %v.i6452 to ptr, !dbg !666
   %call54 = call i1 @process_ffi_mark_busy(ptr %a.ptr53, i64 0), !dbg !666
-  %p.i6455 = zext i1 %call54 to i64, !dbg !666
+  %p.nat55 = zext i1 %call54 to i64, !dbg !666
   %mgr56 = load ptr, ptr %mgr, align 8, !dbg !666
   %v.i6457 = ptrtoint ptr %mgr56 to i64, !dbg !666
   %a.ptr58 = inttoptr i64 %v.i6457 to ptr, !dbg !666
   %call59 = call ptr @process_ffi_handle_timeout(ptr %a.ptr58, i64 0), !dbg !666
-  %r.i6460 = ptrtoint ptr %call59 to i64, !dbg !666
+  %r.nat60 = ptrtoint ptr %call59 to i64, !dbg !666
   %mgr61 = load ptr, ptr %mgr, align 8, !dbg !666
   %v.i6462 = ptrtoint ptr %mgr61 to i64, !dbg !666
   %a.ptr63 = inttoptr i64 %v.i6462 to ptr, !dbg !666
   %call64 = call i1 @process_ffi_restart_worker(ptr %a.ptr63, i64 0), !dbg !666
-  %p.i6465 = zext i1 %call64 to i64, !dbg !666
+  %p.nat65 = zext i1 %call64 to i64, !dbg !666
   %mgr66 = load ptr, ptr %mgr, align 8, !dbg !666
   %v.i6467 = ptrtoint ptr %mgr66 to i64, !dbg !666
   %a.ptr68 = inttoptr i64 %v.i6467 to ptr, !dbg !666
   %call69 = call i1 @process_ffi_mark_busy(ptr %a.ptr68, i64 0), !dbg !666
-  %p.i6470 = zext i1 %call69 to i64, !dbg !666
+  %p.nat70 = zext i1 %call69 to i64, !dbg !666
   %mgr71 = load ptr, ptr %mgr, align 8, !dbg !668
   %v.i6472 = ptrtoint ptr %mgr71 to i64, !dbg !668
   %a.ptr73 = inttoptr i64 %v.i6472 to ptr, !dbg !668
   %call74 = call ptr @process_ffi_handle_timeout(ptr %a.ptr73, i64 0), !dbg !668
-  %r.i6475 = ptrtoint ptr %call74 to i64, !dbg !668
+  %r.nat75 = ptrtoint ptr %call74 to i64, !dbg !668
   %limit = alloca i64, align 8, !dbg !668
-  store i64 %r.i6475, ptr %limit, align 8, !dbg !668
+  store i64 %r.nat75, ptr %limit, align 8, !dbg !668
     #dbg_declare(ptr %limit, !652, !DIExpression(), !669)
-  %s.ptr76 = inttoptr i64 %r.i6475 to ptr, !dbg !670
+  %s.ptr76 = inttoptr i64 %r.nat75 to ptr, !dbg !670
   %field77 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr76, i32 0, i32 1, !dbg !670
   %error_kind78 = load i64, ptr %field77, align 8, !dbg !670
   %a.ptr79 = inttoptr i64 %error_kind78 to ptr, !dbg !670
   %call80 = call ptr @process_ffi_error_name(ptr %a.ptr79), !dbg !670
-  %r.i6481 = ptrtoint ptr %call80 to i64, !dbg !670
+  %r.nat81 = ptrtoint ptr %call80 to i64, !dbg !670
   %limit_kind = alloca i64, align 8, !dbg !670
-  store i64 %r.i6481, ptr %limit_kind, align 8, !dbg !670
+  store i64 %r.nat81, ptr %limit_kind, align 8, !dbg !670
     #dbg_declare(ptr %limit_kind, !653, !DIExpression(), !671)
   %mgr82 = load ptr, ptr %mgr, align 8, !dbg !672
   %v.i6483 = ptrtoint ptr %mgr82 to i64, !dbg !672
@@ -4895,15 +4895,15 @@ entry:
   %call89 = call i64 @process_ffi_worker_state(ptr %a.ptr88, i64 0), !dbg !674
   %a.ptr90 = inttoptr i64 %call89 to ptr, !dbg !674
   %call91 = call ptr @worker_state_name(ptr %a.ptr90), !dbg !674
-  %r.i6492 = ptrtoint ptr %call91 to i64, !dbg !674
+  %r.nat92 = ptrtoint ptr %call91 to i64, !dbg !674
   %limit_state = alloca i64, align 8, !dbg !674
-  store i64 %r.i6492, ptr %limit_state, align 8, !dbg !674
+  store i64 %r.nat92, ptr %limit_state, align 8, !dbg !674
     #dbg_declare(ptr %limit_state, !655, !DIExpression(), !675)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.84, i32 0, i32 1) to i64), i64 %r.i6418), !dbg !676
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.84, i32 0, i32 1) to i64), i64 %r.nat18), !dbg !676
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !676
   %concat93 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.85, i32 0, i32 1) to i64)), !dbg !676
   %concat.i6494 = ptrtoint ptr %concat93 to i64, !dbg !676
-  %concat95 = call ptr @__vela_string_concat(i64 %concat.i6494, i64 %r.i6425), !dbg !676
+  %concat95 = call ptr @__vela_string_concat(i64 %concat.i6494, i64 %r.nat25), !dbg !676
   %concat.i6496 = ptrtoint ptr %concat95 to i64, !dbg !676
   %concat97 = call ptr @__vela_string_concat(i64 %concat.i6496, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64)), !dbg !676
   %concat.i6498 = ptrtoint ptr %concat97 to i64, !dbg !676
@@ -4919,7 +4919,7 @@ entry:
   %concat.i64106 = ptrtoint ptr %concat105 to i64, !dbg !676
   %concat107 = call ptr @__vela_string_concat(i64 %concat.i64106, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64)), !dbg !676
   %concat.i64108 = ptrtoint ptr %concat107 to i64, !dbg !676
-  %concat109 = call ptr @__vela_string_concat(i64 %concat.i64108, i64 %r.i6481), !dbg !676
+  %concat109 = call ptr @__vela_string_concat(i64 %concat.i64108, i64 %r.nat81), !dbg !676
   %concat.i64110 = ptrtoint ptr %concat109 to i64, !dbg !676
   %concat111 = call ptr @__vela_string_concat(i64 %concat.i64110, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.89, i32 0, i32 1) to i64)), !dbg !676
   %concat.i64112 = ptrtoint ptr %concat111 to i64, !dbg !676
@@ -4929,7 +4929,7 @@ entry:
   %concat.i64116 = ptrtoint ptr %concat115 to i64, !dbg !676
   %concat117 = call ptr @__vela_string_concat(i64 %concat.i64116, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.90, i32 0, i32 1) to i64)), !dbg !676
   %concat.i64118 = ptrtoint ptr %concat117 to i64, !dbg !676
-  %concat119 = call ptr @__vela_string_concat(i64 %concat.i64118, i64 %r.i6492), !dbg !676
+  %concat119 = call ptr @__vela_string_concat(i64 %concat.i64118, i64 %r.nat92), !dbg !676
   %concat.i64120 = ptrtoint ptr %concat119 to i64, !dbg !676
   %ret.ptr = inttoptr i64 %concat.i64120 to ptr, !dbg !676
   ret ptr %ret.ptr, !dbg !676
@@ -4939,23 +4939,23 @@ define ptr @process_ffi_test_health_report() !dbg !495 {
 entry:
   %mgr = alloca ptr, align 8, !dbg !677
   %call = call ptr @worker_config_default(), !dbg !677
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !677
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !677
+  %r.nat = ptrtoint ptr %call to i64, !dbg !677
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !677
   %call1 = call ptr @process_ffi_manager_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !677
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !677
-  store i64 %r.i642, ptr %mgr, align 8, !dbg !677
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !677
+  store i64 %r.nat2, ptr %mgr, align 8, !dbg !677
     #dbg_declare(ptr %mgr, !497, !DIExpression(), !678)
   %mgr3 = load ptr, ptr %mgr, align 8, !dbg !677
   %v.i64 = ptrtoint ptr %mgr3 to i64, !dbg !677
   %a.ptr4 = inttoptr i64 %v.i64 to ptr, !dbg !677
   %call5 = call i1 @process_ffi_init_pool(ptr %a.ptr4), !dbg !677
-  %p.i64 = zext i1 %call5 to i64, !dbg !677
+  %p.nat = zext i1 %call5 to i64, !dbg !677
   %mgr6 = load ptr, ptr %mgr, align 8, !dbg !679
   %v.i647 = ptrtoint ptr %mgr6 to i64, !dbg !679
   %a.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !679
   %call9 = call i1 @process_ffi_is_healthy(ptr %a.ptr8), !dbg !679
-  %p.i6410 = zext i1 %call9 to i64, !dbg !679
-  %a.i1 = trunc i64 %p.i6410 to i1, !dbg !679
+  %p.nat10 = zext i1 %call9 to i64, !dbg !679
+  %a.i1 = trunc i64 %p.nat10 to i1, !dbg !679
   %call11 = call i64 @bool_to_i64(i1 %a.i1), !dbg !679
   %initial = alloca i64, align 8, !dbg !679
   store i64 %call11, ptr %initial, align 8, !dbg !679
@@ -4964,18 +4964,18 @@ entry:
   %v.i6413 = ptrtoint ptr %mgr12 to i64, !dbg !679
   %a.ptr14 = inttoptr i64 %v.i6413 to ptr, !dbg !679
   %call15 = call i1 @process_ffi_mark_busy(ptr %a.ptr14, i64 0), !dbg !679
-  %p.i6416 = zext i1 %call15 to i64, !dbg !679
+  %p.nat16 = zext i1 %call15 to i64, !dbg !679
   %mgr17 = load ptr, ptr %mgr, align 8, !dbg !679
   %v.i6418 = ptrtoint ptr %mgr17 to i64, !dbg !679
   %a.ptr19 = inttoptr i64 %v.i6418 to ptr, !dbg !679
   %call20 = call i1 @process_ffi_mark_busy(ptr %a.ptr19, i64 1), !dbg !679
-  %p.i6421 = zext i1 %call20 to i64, !dbg !679
+  %p.nat21 = zext i1 %call20 to i64, !dbg !679
   %mgr22 = load ptr, ptr %mgr, align 8, !dbg !681
   %v.i6423 = ptrtoint ptr %mgr22 to i64, !dbg !681
   %a.ptr24 = inttoptr i64 %v.i6423 to ptr, !dbg !681
   %call25 = call i1 @process_ffi_is_healthy(ptr %a.ptr24), !dbg !681
-  %p.i6426 = zext i1 %call25 to i64, !dbg !681
-  %a.i127 = trunc i64 %p.i6426 to i1, !dbg !681
+  %p.nat26 = zext i1 %call25 to i64, !dbg !681
+  %a.i127 = trunc i64 %p.nat26 to i1, !dbg !681
   %call28 = call i64 @bool_to_i64(i1 %a.i127), !dbg !681
   %all_busy = alloca i64, align 8, !dbg !681
   store i64 %call28, ptr %all_busy, align 8, !dbg !681
@@ -4984,13 +4984,13 @@ entry:
   %v.i6430 = ptrtoint ptr %mgr29 to i64, !dbg !681
   %a.ptr31 = inttoptr i64 %v.i6430 to ptr, !dbg !681
   %call32 = call i1 @process_ffi_mark_idle(ptr %a.ptr31, i64 1), !dbg !681
-  %p.i6433 = zext i1 %call32 to i64, !dbg !681
+  %p.nat33 = zext i1 %call32 to i64, !dbg !681
   %mgr34 = load ptr, ptr %mgr, align 8, !dbg !683
   %v.i6435 = ptrtoint ptr %mgr34 to i64, !dbg !683
   %a.ptr36 = inttoptr i64 %v.i6435 to ptr, !dbg !683
   %call37 = call i1 @process_ffi_is_healthy(ptr %a.ptr36), !dbg !683
-  %p.i6438 = zext i1 %call37 to i64, !dbg !683
-  %a.i139 = trunc i64 %p.i6438 to i1, !dbg !683
+  %p.nat38 = zext i1 %call37 to i64, !dbg !683
+  %a.i139 = trunc i64 %p.nat38 to i1, !dbg !683
   %call40 = call i64 @bool_to_i64(i1 %a.i139), !dbg !683
   %one_idle = alloca i64, align 8, !dbg !683
   store i64 %call40, ptr %one_idle, align 8, !dbg !683

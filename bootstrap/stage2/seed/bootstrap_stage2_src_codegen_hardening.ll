@@ -872,15 +872,15 @@ entry:
   store i64 %call2, ptr %pid, align 8, !dbg !80
     #dbg_declare(ptr %pid, !77, !DIExpression(), !81)
   %call3 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i64 = zext i1 %call3 to i64, !dbg !80
-  %cond = trunc i64 %p.i64 to i1, !dbg !80
+  %p.nat = zext i1 %call3 to i64, !dbg !80
+  %cond = trunc i64 %p.nat to i1, !dbg !80
   br i1 %cond, label %then, label %else, !dbg !80
 
 then:                                             ; preds = %entry
   %flags4 = load i64, ptr %flags, align 8, !dbg !80
   %call5 = call ptr @new_hardening_flag(ptr null, ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i64 = ptrtoint ptr %call5 to i64, !dbg !80
-  %call6 = call i64 @List.push(i64 %flags4, i64 %r.i64), !dbg !80
+  %r.nat = ptrtoint ptr %call5 to i64, !dbg !80
+  %call6 = call i64 @List.push(i64 %flags4, i64 %r.nat), !dbg !80
   br label %merge, !dbg !80
 
 else:                                             ; preds = %entry
@@ -890,8 +890,8 @@ merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ %call6, %then ], [ 0, %else ], !dbg !80
   %flags7 = load i64, ptr %flags, align 8, !dbg !80
   %call8 = call ptr @new_hardening_flag(ptr inttoptr (i64 1 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [25 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !80
-  %call10 = call i64 @List.push(i64 %flags7, i64 %r.i649), !dbg !80
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !80
+  %call10 = call i64 @List.push(i64 %flags7, i64 %r.nat9), !dbg !80
   %eq = icmp eq i64 %call2, 0, !dbg !80
   %eq.i64 = zext i1 %eq to i64, !dbg !80
   %cond11 = trunc i64 %eq.i64 to i1, !dbg !80
@@ -900,8 +900,8 @@ merge:                                            ; preds = %else, %then
 then12:                                           ; preds = %merge
   %flags15 = load i64, ptr %flags, align 8, !dbg !80
   %call16 = call ptr @new_hardening_flag(ptr inttoptr (i64 2 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6417 = ptrtoint ptr %call16 to i64, !dbg !80
-  %call18 = call i64 @List.push(i64 %flags15, i64 %r.i6417), !dbg !80
+  %r.nat17 = ptrtoint ptr %call16 to i64, !dbg !80
+  %call18 = call i64 @List.push(i64 %flags15, i64 %r.nat17), !dbg !80
   br label %merge14, !dbg !80
 
 else13:                                           ; preds = %merge
@@ -917,8 +917,8 @@ merge14:                                          ; preds = %else13, %then12
 then23:                                           ; preds = %merge14
   %flags26 = load i64, ptr %flags, align 8, !dbg !80
   %call27 = call ptr @new_hardening_flag(ptr inttoptr (i64 2 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6428 = ptrtoint ptr %call27 to i64, !dbg !80
-  %call29 = call i64 @List.push(i64 %flags26, i64 %r.i6428), !dbg !80
+  %r.nat28 = ptrtoint ptr %call27 to i64, !dbg !80
+  %call29 = call i64 @List.push(i64 %flags26, i64 %r.nat28), !dbg !80
   br label %merge25, !dbg !80
 
 else24:                                           ; preds = %merge14
@@ -927,15 +927,15 @@ else24:                                           ; preds = %merge14
 merge25:                                          ; preds = %else24, %then23
   %ifval30 = phi i64 [ %call29, %then23 ], [ 0, %else24 ], !dbg !80
   %call31 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i6432 = zext i1 %call31 to i64, !dbg !80
-  %cond33 = trunc i64 %p.i6432 to i1, !dbg !80
+  %p.nat32 = zext i1 %call31 to i64, !dbg !80
+  %cond33 = trunc i64 %p.nat32 to i1, !dbg !80
   br i1 %cond33, label %then34, label %else35, !dbg !80
 
 then34:                                           ; preds = %merge25
   %flags37 = load i64, ptr %flags, align 8, !dbg !80
   %call38 = call ptr @new_hardening_flag(ptr inttoptr (i64 3 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6439 = ptrtoint ptr %call38 to i64, !dbg !80
-  %call40 = call i64 @List.push(i64 %flags37, i64 %r.i6439), !dbg !80
+  %r.nat39 = ptrtoint ptr %call38 to i64, !dbg !80
+  %call40 = call i64 @List.push(i64 %flags37, i64 %r.nat39), !dbg !80
   br label %merge36, !dbg !80
 
 else35:                                           ; preds = %merge25
@@ -944,8 +944,8 @@ else35:                                           ; preds = %merge25
 merge36:                                          ; preds = %else35, %then34
   %ifval41 = phi i64 [ %call40, %then34 ], [ 0, %else35 ], !dbg !80
   %call42 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i6443 = zext i1 %call42 to i64, !dbg !80
-  %not.cmp = icmp eq i64 %p.i6443, 0, !dbg !80
+  %p.nat43 = zext i1 %call42 to i64, !dbg !80
+  %not.cmp = icmp eq i64 %p.nat43, 0, !dbg !80
   %not = zext i1 %not.cmp to i64, !dbg !80
   %cond44 = trunc i64 %not to i1, !dbg !80
   br i1 %cond44, label %then45, label %else46, !dbg !80
@@ -953,8 +953,8 @@ merge36:                                          ; preds = %else35, %then34
 then45:                                           ; preds = %merge36
   %flags48 = load i64, ptr %flags, align 8, !dbg !80
   %call49 = call ptr @new_hardening_flag(ptr inttoptr (i64 3 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6450 = ptrtoint ptr %call49 to i64, !dbg !80
-  %call51 = call i64 @List.push(i64 %flags48, i64 %r.i6450), !dbg !80
+  %r.nat50 = ptrtoint ptr %call49 to i64, !dbg !80
+  %call51 = call i64 @List.push(i64 %flags48, i64 %r.nat50), !dbg !80
   br label %merge47, !dbg !80
 
 else46:                                           ; preds = %merge36
@@ -963,15 +963,15 @@ else46:                                           ; preds = %merge36
 merge47:                                          ; preds = %else46, %then45
   %ifval52 = phi i64 [ %call51, %then45 ], [ 0, %else46 ], !dbg !80
   %call53 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i6454 = zext i1 %call53 to i64, !dbg !80
-  %cond55 = trunc i64 %p.i6454 to i1, !dbg !80
+  %p.nat54 = zext i1 %call53 to i64, !dbg !80
+  %cond55 = trunc i64 %p.nat54 to i1, !dbg !80
   br i1 %cond55, label %then56, label %else57, !dbg !80
 
 then56:                                           ; preds = %merge47
   %flags59 = load i64, ptr %flags, align 8, !dbg !80
   %call60 = call ptr @new_hardening_flag(ptr inttoptr (i64 4 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6461 = ptrtoint ptr %call60 to i64, !dbg !80
-  %call62 = call i64 @List.push(i64 %flags59, i64 %r.i6461), !dbg !80
+  %r.nat61 = ptrtoint ptr %call60 to i64, !dbg !80
+  %call62 = call i64 @List.push(i64 %flags59, i64 %r.nat61), !dbg !80
   br label %merge58, !dbg !80
 
 else57:                                           ; preds = %merge47
@@ -980,15 +980,15 @@ else57:                                           ; preds = %merge47
 merge58:                                          ; preds = %else57, %then56
   %ifval63 = phi i64 [ %call62, %then56 ], [ 0, %else57 ], !dbg !80
   %call64 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i6465 = zext i1 %call64 to i64, !dbg !80
-  %cond66 = trunc i64 %p.i6465 to i1, !dbg !80
+  %p.nat65 = zext i1 %call64 to i64, !dbg !80
+  %cond66 = trunc i64 %p.nat65 to i1, !dbg !80
   br i1 %cond66, label %then67, label %else68, !dbg !80
 
 then67:                                           ; preds = %merge58
   %flags70 = load i64, ptr %flags, align 8, !dbg !80
   %call71 = call ptr @new_hardening_flag(ptr inttoptr (i64 5 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6472 = ptrtoint ptr %call71 to i64, !dbg !80
-  %call73 = call i64 @List.push(i64 %flags70, i64 %r.i6472), !dbg !80
+  %r.nat72 = ptrtoint ptr %call71 to i64, !dbg !80
+  %call73 = call i64 @List.push(i64 %flags70, i64 %r.nat72), !dbg !80
   br label %merge69, !dbg !80
 
 else68:                                           ; preds = %merge58
@@ -997,15 +997,15 @@ else68:                                           ; preds = %merge58
 merge69:                                          ; preds = %else68, %then67
   %ifval74 = phi i64 [ %call73, %then67 ], [ 0, %else68 ], !dbg !80
   %call75 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i6476 = zext i1 %call75 to i64, !dbg !80
-  %cond77 = trunc i64 %p.i6476 to i1, !dbg !80
+  %p.nat76 = zext i1 %call75 to i64, !dbg !80
+  %cond77 = trunc i64 %p.nat76 to i1, !dbg !80
   br i1 %cond77, label %then78, label %else79, !dbg !80
 
 then78:                                           ; preds = %merge69
   %flags81 = load i64, ptr %flags, align 8, !dbg !80
   %call82 = call ptr @new_hardening_flag(ptr inttoptr (i64 6 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [25 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6483 = ptrtoint ptr %call82 to i64, !dbg !80
-  %call84 = call i64 @List.push(i64 %flags81, i64 %r.i6483), !dbg !80
+  %r.nat83 = ptrtoint ptr %call82 to i64, !dbg !80
+  %call84 = call i64 @List.push(i64 %flags81, i64 %r.nat83), !dbg !80
   br label %merge80, !dbg !80
 
 else79:                                           ; preds = %merge69
@@ -1014,15 +1014,15 @@ else79:                                           ; preds = %merge69
 merge80:                                          ; preds = %else79, %then78
   %ifval85 = phi i64 [ %call84, %then78 ], [ 0, %else79 ], !dbg !80
   %call86 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i6487 = zext i1 %call86 to i64, !dbg !80
-  %cond88 = trunc i64 %p.i6487 to i1, !dbg !80
+  %p.nat87 = zext i1 %call86 to i64, !dbg !80
+  %cond88 = trunc i64 %p.nat87 to i1, !dbg !80
   br i1 %cond88, label %then89, label %else90, !dbg !80
 
 then89:                                           ; preds = %merge80
   %flags92 = load i64, ptr %flags, align 8, !dbg !80
   %call93 = call ptr @new_hardening_flag(ptr inttoptr (i64 7 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i6494 = ptrtoint ptr %call93 to i64, !dbg !80
-  %call95 = call i64 @List.push(i64 %flags92, i64 %r.i6494), !dbg !80
+  %r.nat94 = ptrtoint ptr %call93 to i64, !dbg !80
+  %call95 = call i64 @List.push(i64 %flags92, i64 %r.nat94), !dbg !80
   br label %merge91, !dbg !80
 
 else90:                                           ; preds = %merge80
@@ -1031,15 +1031,15 @@ else90:                                           ; preds = %merge80
 merge91:                                          ; preds = %else90, %then89
   %ifval96 = phi i64 [ %call95, %then89 ], [ 0, %else90 ], !dbg !80
   %call97 = call i1 @is_hosted(i64 %call2), !dbg !80
-  %p.i6498 = zext i1 %call97 to i64, !dbg !80
-  %cond99 = trunc i64 %p.i6498 to i1, !dbg !80
+  %p.nat98 = zext i1 %call97 to i64, !dbg !80
+  %cond99 = trunc i64 %p.nat98 to i1, !dbg !80
   br i1 %cond99, label %then100, label %else101, !dbg !80
 
 then100:                                          ; preds = %merge91
   %flags103 = load i64, ptr %flags, align 8, !dbg !80
   %call104 = call ptr @new_hardening_flag(ptr inttoptr (i64 8 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64) to ptr)), !dbg !80
-  %r.i64105 = ptrtoint ptr %call104 to i64, !dbg !80
-  %call106 = call i64 @List.push(i64 %flags103, i64 %r.i64105), !dbg !80
+  %r.nat105 = ptrtoint ptr %call104 to i64, !dbg !80
+  %call106 = call i64 @List.push(i64 %flags103, i64 %r.nat105), !dbg !80
   br label %merge102, !dbg !80
 
 else101:                                          ; preds = %merge91
@@ -1072,18 +1072,18 @@ entry:
     #dbg_declare(ptr %pid, !86, !DIExpression(), !90)
   %flags3 = load i64, ptr %flags, align 8, !dbg !89
   %call4 = call ptr @new_hardening_flag(ptr inttoptr (i64 1 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [25 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr)), !dbg !89
-  %r.i64 = ptrtoint ptr %call4 to i64, !dbg !89
-  %call5 = call i64 @List.push(i64 %flags3, i64 %r.i64), !dbg !89
+  %r.nat = ptrtoint ptr %call4 to i64, !dbg !89
+  %call5 = call i64 @List.push(i64 %flags3, i64 %r.nat), !dbg !89
   %call6 = call i1 @is_hosted(i64 %call2), !dbg !89
-  %p.i64 = zext i1 %call6 to i64, !dbg !89
-  %cond = trunc i64 %p.i64 to i1, !dbg !89
+  %p.nat = zext i1 %call6 to i64, !dbg !89
+  %cond = trunc i64 %p.nat to i1, !dbg !89
   br i1 %cond, label %then, label %else, !dbg !89
 
 then:                                             ; preds = %entry
   %flags7 = load i64, ptr %flags, align 8, !dbg !89
   %call8 = call ptr @new_hardening_flag(ptr inttoptr (i64 3 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64) to ptr)), !dbg !89
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !89
-  %call10 = call i64 @List.push(i64 %flags7, i64 %r.i649), !dbg !89
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !89
+  %call10 = call i64 @List.push(i64 %flags7, i64 %r.nat9), !dbg !89
   br label %merge, !dbg !89
 
 else:                                             ; preds = %entry
@@ -1092,8 +1092,8 @@ else:                                             ; preds = %entry
 merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ %call10, %then ], [ 0, %else ], !dbg !89
   %call11 = call i1 @is_hosted(i64 %call2), !dbg !89
-  %p.i6412 = zext i1 %call11 to i64, !dbg !89
-  %not.cmp = icmp eq i64 %p.i6412, 0, !dbg !89
+  %p.nat12 = zext i1 %call11 to i64, !dbg !89
+  %not.cmp = icmp eq i64 %p.nat12, 0, !dbg !89
   %not = zext i1 %not.cmp to i64, !dbg !89
   %cond13 = trunc i64 %not to i1, !dbg !89
   br i1 %cond13, label %then14, label %else15, !dbg !89
@@ -1101,8 +1101,8 @@ merge:                                            ; preds = %else, %then
 then14:                                           ; preds = %merge
   %flags17 = load i64, ptr %flags, align 8, !dbg !89
   %call18 = call ptr @new_hardening_flag(ptr inttoptr (i64 3 to ptr), ptr null, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64) to ptr)), !dbg !89
-  %r.i6419 = ptrtoint ptr %call18 to i64, !dbg !89
-  %call20 = call i64 @List.push(i64 %flags17, i64 %r.i6419), !dbg !89
+  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !89
+  %call20 = call i64 @List.push(i64 %flags17, i64 %r.nat19), !dbg !89
   br label %merge16, !dbg !89
 
 else15:                                           ; preds = %merge
@@ -1140,15 +1140,15 @@ then:                                             ; preds = %entry
   %platform3 = load i64, ptr %platform, align 8, !dbg !100
   %a.ptr4 = inttoptr i64 %platform3 to ptr, !dbg !100
   %call5 = call ptr @default_flags_minimal(ptr %a.ptr4), !dbg !100
-  %r.i64 = ptrtoint ptr %call5 to i64, !dbg !100
-  store i64 %r.i64, ptr %flags, align 8, !dbg !100
+  %r.nat = ptrtoint ptr %call5 to i64, !dbg !100
+  store i64 %r.nat, ptr %flags, align 8, !dbg !100
   br label %merge, !dbg !100
 
 else:                                             ; preds = %entry
   br label %merge, !dbg !100
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %r.i64, %then ], [ 0, %else ], !dbg !100
+  %ifval = phi i64 [ %r.nat, %then ], [ 0, %else ], !dbg !100
   %eq6 = icmp eq i64 %call, 2, !dbg !100
   %eq.i647 = zext i1 %eq6 to i64, !dbg !100
   %cond8 = trunc i64 %eq.i647 to i1, !dbg !100
@@ -1158,15 +1158,15 @@ then9:                                            ; preds = %merge
   %platform12 = load i64, ptr %platform, align 8, !dbg !101
   %a.ptr13 = inttoptr i64 %platform12 to ptr, !dbg !101
   %call14 = call ptr @default_flags_full(ptr %a.ptr13), !dbg !101
-  %r.i6415 = ptrtoint ptr %call14 to i64, !dbg !101
-  store i64 %r.i6415, ptr %flags, align 8, !dbg !101
+  %r.nat15 = ptrtoint ptr %call14 to i64, !dbg !101
+  store i64 %r.nat15, ptr %flags, align 8, !dbg !101
   br label %merge11, !dbg !101
 
 else10:                                           ; preds = %merge
   br label %merge11, !dbg !101
 
 merge11:                                          ; preds = %else10, %then9
-  %ifval16 = phi i64 [ %r.i6415, %then9 ], [ 0, %else10 ], !dbg !101
+  %ifval16 = phi i64 [ %r.nat15, %then9 ], [ 0, %else10 ], !dbg !101
   %eq17 = icmp eq i64 %call, 3, !dbg !101
   %eq.i6418 = zext i1 %eq17 to i64, !dbg !101
   %cond19 = trunc i64 %eq.i6418 to i1, !dbg !101
@@ -1176,15 +1176,15 @@ then20:                                           ; preds = %merge11
   %platform23 = load i64, ptr %platform, align 8, !dbg !102
   %a.ptr24 = inttoptr i64 %platform23 to ptr, !dbg !102
   %call25 = call ptr @default_flags_full(ptr %a.ptr24), !dbg !102
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !102
-  store i64 %r.i6426, ptr %flags, align 8, !dbg !102
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !102
+  store i64 %r.nat26, ptr %flags, align 8, !dbg !102
   br label %merge22, !dbg !102
 
 else21:                                           ; preds = %merge11
   br label %merge22, !dbg !102
 
 merge22:                                          ; preds = %else21, %then20
-  %ifval27 = phi i64 [ %r.i6426, %then20 ], [ 0, %else21 ], !dbg !102
+  %ifval27 = phi i64 [ %r.nat26, %then20 ], [ 0, %else21 ], !dbg !102
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !103
   %level28 = load i64, ptr %level, align 8, !dbg !103
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !103
@@ -1215,8 +1215,8 @@ entry:
   %platform1 = load i64, ptr %platform, align 8, !dbg !105
   %a.ptr = inttoptr i64 %platform1 to ptr, !dbg !105
   %call = call ptr @new_hardening_config(ptr inttoptr (i64 3 to ptr), ptr %a.ptr), !dbg !105
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !105
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !105
+  %r.nat = ptrtoint ptr %call to i64, !dbg !105
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !105
   ret ptr %ret.ptr, !dbg !105
 }
 
@@ -1227,8 +1227,8 @@ entry:
   %platform1 = load i64, ptr %platform, align 8, !dbg !107
   %a.ptr = inttoptr i64 %platform1 to ptr, !dbg !107
   %call = call ptr @new_hardening_config(ptr inttoptr (i64 3 to ptr), ptr %a.ptr), !dbg !107
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !107
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !107
+  %r.nat = ptrtoint ptr %call to i64, !dbg !107
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !107
   ret ptr %ret.ptr, !dbg !107
 }
 
@@ -1239,16 +1239,16 @@ entry:
   %platform1 = load i64, ptr %platform, align 8, !dbg !109
   %a.ptr = inttoptr i64 %platform1 to ptr, !dbg !109
   %call = call ptr @new_hardening_config(ptr inttoptr (i64 1 to ptr), ptr %a.ptr), !dbg !109
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !109
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !109
+  %r.nat = ptrtoint ptr %call to i64, !dbg !109
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !109
   ret ptr %ret.ptr, !dbg !109
 }
 
 define ptr @config_for_bare_metal() !dbg !110 {
 entry:
   %call = call ptr @new_hardening_config(ptr inttoptr (i64 1 to ptr), ptr inttoptr (i64 5 to ptr)), !dbg !111
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !111
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !111
+  %r.nat = ptrtoint ptr %call to i64, !dbg !111
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !111
   ret ptr %ret.ptr, !dbg !111
 }
 
@@ -1260,8 +1260,8 @@ entry:
   %platform1 = load i64, ptr %platform, align 8, !dbg !115
   %a.ptr = inttoptr i64 %platform1 to ptr, !dbg !115
   %call = call ptr @new_hardening_config(ptr inttoptr (i64 3 to ptr), ptr %a.ptr), !dbg !115
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !115
-  store i64 %r.i64, ptr %cfg, align 8, !dbg !115
+  %r.nat = ptrtoint ptr %call to i64, !dbg !115
+  store i64 %r.nat, ptr %cfg, align 8, !dbg !115
     #dbg_declare(ptr %cfg, !114, !DIExpression(), !116)
   %cfg2 = load ptr, ptr %cfg, align 8, !dbg !117
   %v.i64 = ptrtoint ptr %cfg2 to i64, !dbg !117
@@ -1371,9 +1371,9 @@ for.end:                                          ; preds = %for.cond
   %feature55 = load i64, ptr %feature, align 8, !dbg !140
   %a.ptr56 = inttoptr i64 %feature55 to ptr, !dbg !140
   %call57 = call ptr @hardening_feature_name(ptr %a.ptr56), !dbg !140
-  %r.i6458 = ptrtoint ptr %call57 to i64, !dbg !140
+  %r.nat58 = ptrtoint ptr %call57 to i64, !dbg !140
   %fname = alloca i64, align 8, !dbg !140
-  store i64 %r.i6458, ptr %fname, align 8, !dbg !140
+  store i64 %r.nat58, ptr %fname, align 8, !dbg !140
     #dbg_declare(ptr %fname, !128, !DIExpression(), !141)
   %was_forced59 = load i64, ptr %was_forced, align 8, !dbg !140
   %cond60 = trunc i64 %was_forced59 to i1, !dbg !140
@@ -1421,8 +1421,8 @@ else22:                                           ; preds = %then
   %a.ptr34 = inttoptr i64 %fget30 to ptr, !dbg !138
   %a.ptr35 = inttoptr i64 %fget32 to ptr, !dbg !138
   %call36 = call ptr @new_hardening_flag(ptr %a.ptr33, ptr inttoptr (i64 1 to ptr), ptr %a.ptr34, ptr %a.ptr35), !dbg !138
-  %r.i64 = ptrtoint ptr %call36 to i64, !dbg !138
-  %call37 = call i64 @List.push(i64 %new_flags26, i64 %r.i64), !dbg !138
+  %r.nat = ptrtoint ptr %call36 to i64, !dbg !138
+  %call37 = call i64 @List.push(i64 %new_flags26, i64 %r.nat), !dbg !138
   br label %merge23, !dbg !138
 
 merge23:                                          ; preds = %else22, %then21
@@ -1446,7 +1446,7 @@ then61:                                           ; preds = %for.end
   %feature64 = load i64, ptr %feature, align 8, !dbg !142
   %field65 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !142
   store i64 %feature64, ptr %field65, align 8, !dbg !142
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64), i64 %r.i6458), !dbg !142
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64), i64 %r.nat58), !dbg !142
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !142
   %field66 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !142
   store i64 %concat.i64, ptr %field66, align 8, !dbg !142
@@ -1475,7 +1475,7 @@ merge63:                                          ; preds = %else62
   %feature77 = load i64, ptr %feature, align 8, !dbg !144
   %field78 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct76, i32 0, i32 0, !dbg !144
   store i64 %feature77, ptr %field78, align 8, !dbg !144
-  %concat79 = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64), i64 %r.i6458), !dbg !144
+  %concat79 = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64), i64 %r.nat58), !dbg !144
   %concat.i6480 = ptrtoint ptr %concat79 to i64, !dbg !144
   %field81 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct76, i32 0, i32 1, !dbg !144
   store i64 %concat.i6480, ptr %field81, align 8, !dbg !144
@@ -1570,8 +1570,8 @@ then:                                             ; preds = %for.body
   %a.ptr22 = inttoptr i64 %fget18 to ptr, !dbg !155
   %a.ptr23 = inttoptr i64 %fget20 to ptr, !dbg !155
   %call24 = call ptr @new_hardening_flag(ptr %a.ptr21, ptr inttoptr (i64 2 to ptr), ptr %a.ptr22, ptr %a.ptr23), !dbg !155
-  %r.i64 = ptrtoint ptr %call24 to i64, !dbg !155
-  %call25 = call i64 @List.push(i64 %new_flags14, i64 %r.i64), !dbg !155
+  %r.nat = ptrtoint ptr %call24 to i64, !dbg !155
+  %call25 = call i64 @List.push(i64 %new_flags14, i64 %r.nat), !dbg !155
   br label %merge, !dbg !155
 
 else:                                             ; preds = %for.body
@@ -1660,8 +1660,8 @@ for.end:                                          ; preds = %for.cond
 then:                                             ; preds = %for.body
   %a.ptr13 = inttoptr i64 %idx to ptr, !dbg !165
   %call14 = call i1 @flag_is_active(ptr %a.ptr13), !dbg !165
-  %p.i64 = zext i1 %call14 to i64, !dbg !165
-  %cond15 = trunc i64 %p.i64 to i1, !dbg !165
+  %p.nat = zext i1 %call14 to i64, !dbg !165
+  %cond15 = trunc i64 %p.nat to i1, !dbg !165
   br i1 %cond15, label %then16, label %else17, !dbg !165
 
 else:                                             ; preds = %for.body
@@ -1716,8 +1716,8 @@ for.body:                                         ; preds = %for.cond
     #dbg_declare(ptr %f, !172, !DIExpression(), !177)
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !176
   %call9 = call i1 @flag_is_active(ptr %a.ptr), !dbg !176
-  %p.i64 = zext i1 %call9 to i64, !dbg !176
-  %cond = trunc i64 %p.i64 to i1, !dbg !176
+  %p.nat = zext i1 %call9 to i64, !dbg !176
+  %cond = trunc i64 %p.nat to i1, !dbg !176
   br i1 %cond, label %then, label %else, !dbg !176
 
 for.inc:                                          ; preds = %merge
@@ -1780,8 +1780,8 @@ for.body:                                         ; preds = %for.cond
     #dbg_declare(ptr %f, !183, !DIExpression(), !188)
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !187
   %call10 = call i1 @flag_is_active(ptr %a.ptr), !dbg !187
-  %p.i64 = zext i1 %call10 to i64, !dbg !187
-  %cond = trunc i64 %p.i64 to i1, !dbg !187
+  %p.nat = zext i1 %call10 to i64, !dbg !187
+  %cond = trunc i64 %p.nat to i1, !dbg !187
   br i1 %cond, label %then, label %else, !dbg !187
 
 for.inc:                                          ; preds = %merge
@@ -1864,8 +1864,8 @@ for.body:                                         ; preds = %for.cond
     #dbg_declare(ptr %f, !193, !DIExpression(), !198)
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !197
   %call10 = call i1 @flag_is_active(ptr %a.ptr), !dbg !197
-  %p.i64 = zext i1 %call10 to i64, !dbg !197
-  %cond = trunc i64 %p.i64 to i1, !dbg !197
+  %p.nat = zext i1 %call10 to i64, !dbg !197
+  %cond = trunc i64 %p.nat to i1, !dbg !197
   br i1 %cond, label %then, label %else, !dbg !197
 
 for.inc:                                          ; preds = %merge
@@ -1976,9 +1976,9 @@ entry:
   %level = load i64, ptr %field, align 8, !dbg !212
   %a.ptr = inttoptr i64 %level to ptr, !dbg !212
   %call = call ptr @hardening_level_name(ptr %a.ptr), !dbg !212
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !212
+  %r.nat = ptrtoint ptr %call to i64, !dbg !212
   %ln = alloca i64, align 8, !dbg !212
-  store i64 %r.i64, ptr %ln, align 8, !dbg !212
+  store i64 %r.nat, ptr %ln, align 8, !dbg !212
     #dbg_declare(ptr %ln, !208, !DIExpression(), !213)
   %config2 = load ptr, ptr %config, align 8, !dbg !214
   %v.i643 = ptrtoint ptr %config2 to i64, !dbg !214
@@ -1987,9 +1987,9 @@ entry:
   %platform = load i64, ptr %field5, align 8, !dbg !214
   %a.ptr6 = inttoptr i64 %platform to ptr, !dbg !214
   %call7 = call ptr @platform_hardening_name(ptr %a.ptr6), !dbg !214
-  %r.i648 = ptrtoint ptr %call7 to i64, !dbg !214
+  %r.nat8 = ptrtoint ptr %call7 to i64, !dbg !214
   %pn = alloca i64, align 8, !dbg !214
-  store i64 %r.i648, ptr %pn, align 8, !dbg !214
+  store i64 %r.nat8, ptr %pn, align 8, !dbg !214
     #dbg_declare(ptr %pn, !209, !DIExpression(), !215)
   %config9 = load ptr, ptr %config, align 8, !dbg !216
   %v.i6410 = ptrtoint ptr %config9 to i64, !dbg !216
@@ -2007,11 +2007,11 @@ entry:
   %total = alloca i64, align 8, !dbg !218
   store i64 %call17, ptr %total, align 8, !dbg !218
     #dbg_declare(ptr %total, !211, !DIExpression(), !219)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64), i64 %r.i64), !dbg !220
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64), i64 %r.nat), !dbg !220
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !220
   %concat18 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64)), !dbg !220
   %concat.i6419 = ptrtoint ptr %concat18 to i64, !dbg !220
-  %concat20 = call ptr @__vela_string_concat(i64 %concat.i6419, i64 %r.i648), !dbg !220
+  %concat20 = call ptr @__vela_string_concat(i64 %concat.i6419, i64 %r.nat8), !dbg !220
   %concat.i6421 = ptrtoint ptr %concat20 to i64, !dbg !220
   %concat22 = call ptr @__vela_string_concat(i64 %concat.i6421, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64)), !dbg !220
   %concat.i6423 = ptrtoint ptr %concat22 to i64, !dbg !220

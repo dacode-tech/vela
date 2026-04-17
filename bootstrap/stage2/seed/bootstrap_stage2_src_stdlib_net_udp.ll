@@ -46,8 +46,8 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !5
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !5
   %call = call ptr @__vela_string_concat(ptr %a.ptr, ptr %a.ptr4), !dbg !5
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !5
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !5
+  %r.nat = ptrtoint ptr %call to i64, !dbg !5
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !5
   ret ptr %ret.ptr, !dbg !5
 }
 
@@ -189,8 +189,8 @@ merge15:                                          ; preds = %else14
   %add16 = add i64 %call, %call9, !dbg !32
   call void @udp_store_byte_at(i64 %add16, i64 0), !dbg !32
   %call17 = call ptr @udp_ptr_to_string(i64 %call), !dbg !33
-  %r.i64 = ptrtoint ptr %call17 to i64, !dbg !33
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !33
+  %r.nat = ptrtoint ptr %call17 to i64, !dbg !33
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !33
   ret ptr %ret.ptr, !dbg !33
 }
 

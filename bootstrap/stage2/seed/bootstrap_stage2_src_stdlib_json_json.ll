@@ -291,8 +291,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !25
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !25
   %call = call i1 @json_value_kind_eq(ptr %a.ptr, ptr null), !dbg !25
-  %p.i64 = zext i1 %call to i64, !dbg !25
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !25
+  %p.nat = zext i1 %call to i64, !dbg !25
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !25
   ret i1 %r.i1, !dbg !25
 }
 
@@ -307,8 +307,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !27
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !27
   %call = call i1 @json_value_kind_eq(ptr %a.ptr, ptr inttoptr (i64 1 to ptr)), !dbg !27
-  %p.i64 = zext i1 %call to i64, !dbg !27
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !27
+  %p.nat = zext i1 %call to i64, !dbg !27
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !27
   ret i1 %r.i1, !dbg !27
 }
 
@@ -323,8 +323,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !29
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !29
   %call = call i1 @json_value_kind_eq(ptr %a.ptr, ptr inttoptr (i64 2 to ptr)), !dbg !29
-  %p.i64 = zext i1 %call to i64, !dbg !29
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !29
+  %p.nat = zext i1 %call to i64, !dbg !29
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !29
   ret i1 %r.i1, !dbg !29
 }
 
@@ -339,8 +339,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !31
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !31
   %call = call i1 @json_value_kind_eq(ptr %a.ptr, ptr inttoptr (i64 3 to ptr)), !dbg !31
-  %p.i64 = zext i1 %call to i64, !dbg !31
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !31
+  %p.nat = zext i1 %call to i64, !dbg !31
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !31
   ret i1 %r.i1, !dbg !31
 }
 
@@ -355,8 +355,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !33
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !33
   %call = call i1 @json_value_kind_eq(ptr %a.ptr, ptr inttoptr (i64 4 to ptr)), !dbg !33
-  %p.i64 = zext i1 %call to i64, !dbg !33
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !33
+  %p.nat = zext i1 %call to i64, !dbg !33
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !33
   ret i1 %r.i1, !dbg !33
 }
 
@@ -371,8 +371,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !35
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !35
   %call = call i1 @json_value_kind_eq(ptr %a.ptr, ptr inttoptr (i64 5 to ptr)), !dbg !35
-  %p.i64 = zext i1 %call to i64, !dbg !35
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !35
+  %p.nat = zext i1 %call to i64, !dbg !35
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !35
   ret i1 %r.i1, !dbg !35
 }
 
@@ -387,8 +387,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !37
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !37
   %call = call i1 @json_value_kind_eq(ptr %a.ptr, ptr inttoptr (i64 6 to ptr)), !dbg !37
-  %p.i64 = zext i1 %call to i64, !dbg !37
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !37
+  %p.nat = zext i1 %call to i64, !dbg !37
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !37
   ret i1 %r.i1, !dbg !37
 }
 
@@ -417,8 +417,8 @@ declare noalias ptr @malloc(i32)
 define ptr @jv_bool(i1 %0) !dbg !40 {
 entry:
   %val = alloca i64, align 8, !dbg !39
-  %p.i64 = zext i1 %0 to i64, !dbg !39
-  store i64 %p.i64, ptr %val, align 8, !dbg !39
+  %p.nat = zext i1 %0 to i64, !dbg !39
+  store i64 %p.nat, ptr %val, align 8, !dbg !39
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !41
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !41
   store i64 1, ptr %field, align 8, !dbg !41
@@ -464,8 +464,8 @@ entry:
 define ptr @jv_float(double %0) !dbg !44 {
 entry:
   %val = alloca i64, align 8, !dbg !43
-  %p.i64 = bitcast double %0 to i64, !dbg !43
-  store i64 %p.i64, ptr %val, align 8, !dbg !43
+  %p.nat = bitcast double %0 to i64, !dbg !43
+  store i64 %p.nat, ptr %val, align 8, !dbg !43
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !45
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !45
   store i64 3, ptr %field, align 8, !dbg !45
@@ -575,8 +575,8 @@ entry:
   %v.i64 = ptrtoint ptr %val1 to i64, !dbg !53
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !53
   %call = call i1 @jv_is_bool(ptr %a.ptr), !dbg !53
-  %p.i64 = zext i1 %call to i64, !dbg !53
-  %cond = trunc i64 %p.i64 to i1, !dbg !53
+  %p.nat = zext i1 %call to i64, !dbg !53
+  %cond = trunc i64 %p.nat to i1, !dbg !53
   br i1 %cond, label %then, label %else, !dbg !53
 
 then:                                             ; preds = %entry
@@ -603,8 +603,8 @@ entry:
   %v.i64 = ptrtoint ptr %val1 to i64, !dbg !56
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !56
   %call = call i1 @jv_is_int(ptr %a.ptr), !dbg !56
-  %p.i64 = zext i1 %call to i64, !dbg !56
-  %cond = trunc i64 %p.i64 to i1, !dbg !56
+  %p.nat = zext i1 %call to i64, !dbg !56
+  %cond = trunc i64 %p.nat to i1, !dbg !56
   br i1 %cond, label %then, label %else, !dbg !56
 
 then:                                             ; preds = %entry
@@ -630,8 +630,8 @@ entry:
   %v.i64 = ptrtoint ptr %val1 to i64, !dbg !59
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !59
   %call = call i1 @jv_is_float(ptr %a.ptr), !dbg !59
-  %p.i64 = zext i1 %call to i64, !dbg !59
-  %cond = trunc i64 %p.i64 to i1, !dbg !59
+  %p.nat = zext i1 %call to i64, !dbg !59
+  %cond = trunc i64 %p.nat to i1, !dbg !59
   br i1 %cond, label %then, label %else, !dbg !59
 
 then:                                             ; preds = %entry
@@ -658,8 +658,8 @@ entry:
   %v.i64 = ptrtoint ptr %val1 to i64, !dbg !62
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !62
   %call = call i1 @jv_is_string(ptr %a.ptr), !dbg !62
-  %p.i64 = zext i1 %call to i64, !dbg !62
-  %cond = trunc i64 %p.i64 to i1, !dbg !62
+  %p.nat = zext i1 %call to i64, !dbg !62
+  %cond = trunc i64 %p.nat to i1, !dbg !62
   br i1 %cond, label %then, label %else, !dbg !62
 
 then:                                             ; preds = %entry
@@ -689,8 +689,8 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !67
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !67
   %call = call ptr @json_value_kind_name(ptr %a.ptr), !dbg !67
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !67
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !67
+  %r.nat = ptrtoint ptr %call to i64, !dbg !67
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !67
   ret ptr %ret.ptr, !dbg !67
 }
 

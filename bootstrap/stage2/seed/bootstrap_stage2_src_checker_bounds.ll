@@ -50,8 +50,8 @@ entry:
   %a.ptr = inttoptr i64 %self1 to ptr
   %a.ptr3 = inttoptr i64 %v.i64 to ptr
   %call = call i1 @Checker.is_indexable(ptr %a.ptr, ptr %a.ptr3)
-  %p.i64 = zext i1 %call to i64
-  %not.cmp = icmp eq i64 %p.i64, 0
+  %p.nat = zext i1 %call to i64
+  %not.cmp = icmp eq i64 %p.nat, 0
   %not = zext i1 %not.cmp to i64
   %cond = trunc i64 %not to i1
   br i1 %cond, label %then, label %else
@@ -99,13 +99,13 @@ merge17:                                          ; preds = %else16
   %a.ptr37 = inttoptr i64 %self33 to ptr, !dbg !10
   %a.ptr38 = inttoptr i64 %fget36 to ptr, !dbg !10
   %call39 = call ptr @Checker.try_extract_int_literal(ptr %a.ptr37, ptr %a.ptr38), !dbg !10
-  %r.i64 = ptrtoint ptr %call39 to i64, !dbg !10
+  %r.nat = ptrtoint ptr %call39 to i64, !dbg !10
   %index_val = alloca i64, align 8, !dbg !10
-  store i64 %r.i64, ptr %index_val, align 8, !dbg !10
+  store i64 %r.nat, ptr %index_val, align 8, !dbg !10
     #dbg_declare(ptr %index_val, !6, !DIExpression(), !11)
   %match.res40 = alloca i64, align 8, !dbg !10
   store i64 0, ptr %match.res40, align 8, !dbg !10
-  %tag41 = and i64 %r.i64, 255, !dbg !10
+  %tag41 = and i64 %r.nat, 255, !dbg !10
   %tag.val = call i64 @Option.Some(), !dbg !10
   %match.cmp44 = icmp eq i64 %tag41, %tag.val, !dbg !10
   br i1 %match.cmp44, label %match.arm43, label %match.next45, !dbg !10
@@ -165,7 +165,7 @@ match.end42:                                      ; preds = %match.arm104, %matc
   ret void, !dbg !12
 
 match.arm43:                                      ; preds = %merge17
-  %payload = ashr i64 %r.i64, 8, !dbg !10
+  %payload = ashr i64 %r.nat, 8, !dbg !10
   %lt = icmp slt i64 %payload, 0, !dbg !10
   %lt.i64 = zext i1 %lt to i64, !dbg !10
   %cond46 = trunc i64 %lt.i64 to i1, !dbg !10
@@ -368,8 +368,8 @@ match.arm22:                                      ; preds = %match.next18
   %a.ptr = inttoptr i64 %self32 to ptr, !dbg !23
   %a.ptr35 = inttoptr i64 %fget34 to ptr, !dbg !23
   %call = call i1 @Checker.is_indexable(ptr %a.ptr, ptr %a.ptr35), !dbg !23
-  %p.i64 = zext i1 %call to i64, !dbg !23
-  %r.i136 = trunc i64 %p.i64 to i1, !dbg !23
+  %p.nat = zext i1 %call to i64, !dbg !23
+  %r.i136 = trunc i64 %p.nat to i1, !dbg !23
   ret i1 %r.i136, !dbg !23
 
 match.next28:                                     ; preds = %match.next18
@@ -595,8 +595,8 @@ entry:
   %a.ptr = inttoptr i64 %self1 to ptr, !dbg !12
   %a.ptr3 = inttoptr i64 %v.i64 to ptr, !dbg !12
   %call = call i1 @Checker.is_indexable(ptr %a.ptr, ptr %a.ptr3), !dbg !12
-  %p.i64 = zext i1 %call to i64, !dbg !12
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !12
+  %p.nat = zext i1 %call to i64, !dbg !12
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !12
   %not = zext i1 %not.cmp to i64, !dbg !12
   %cond = trunc i64 %not to i1, !dbg !12
   br i1 %cond, label %then, label %else, !dbg !12
@@ -845,8 +845,8 @@ match.arm113:                                     ; preds = %match.end51
   %a.ptr119 = inttoptr i64 %self118 to ptr, !dbg !43
   %a.ptr120 = inttoptr i64 %payload117 to ptr, !dbg !43
   %call121 = call ptr @Checker.try_extract_int_literal(ptr %a.ptr119, ptr %a.ptr120), !dbg !43
-  %r.i64 = ptrtoint ptr %call121 to i64, !dbg !43
-  store i64 %r.i64, ptr %low_val, align 8, !dbg !43
+  %r.nat = ptrtoint ptr %call121 to i64, !dbg !43
+  store i64 %r.nat, ptr %low_val, align 8, !dbg !43
   %low_val122 = load i64, ptr %low_val, align 8, !dbg !43
   %match.res123 = alloca i64, align 8, !dbg !43
   store i64 0, ptr %match.res123, align 8, !dbg !43
@@ -919,8 +919,8 @@ match.arm157:                                     ; preds = %match.end112
   %a.ptr163 = inttoptr i64 %self162 to ptr, !dbg !14
   %a.ptr164 = inttoptr i64 %payload161 to ptr, !dbg !14
   %call165 = call ptr @Checker.try_extract_int_literal(ptr %a.ptr163, ptr %a.ptr164), !dbg !14
-  %r.i64166 = ptrtoint ptr %call165 to i64, !dbg !14
-  store i64 %r.i64166, ptr %high_val, align 8, !dbg !14
+  %r.nat166 = ptrtoint ptr %call165 to i64, !dbg !14
+  store i64 %r.nat166, ptr %high_val, align 8, !dbg !14
   %high_val167 = load i64, ptr %high_val, align 8, !dbg !14
   %match.res168 = alloca i64, align 8, !dbg !14
   store i64 0, ptr %match.res168, align 8, !dbg !14
@@ -1273,8 +1273,8 @@ match.arm30:                                      ; preds = %match.next21
   %a.ptr = inttoptr i64 %self40 to ptr, !dbg !48
   %a.ptr43 = inttoptr i64 %fget42 to ptr, !dbg !48
   %call44 = call ptr @Checker.element_type(ptr %a.ptr, ptr %a.ptr43), !dbg !48
-  %r.i64 = ptrtoint ptr %call44 to i64, !dbg !48
-  %ret.ptr45 = inttoptr i64 %r.i64 to ptr, !dbg !48
+  %r.nat = ptrtoint ptr %call44 to i64, !dbg !48
+  %ret.ptr45 = inttoptr i64 %r.nat to ptr, !dbg !48
   ret ptr %ret.ptr45, !dbg !48
 
 match.next36:                                     ; preds = %match.next21

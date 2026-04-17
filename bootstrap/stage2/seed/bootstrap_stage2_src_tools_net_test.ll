@@ -274,8 +274,8 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !5
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !5
   %call = call ptr @__vela_string_concat(ptr %a.ptr, ptr %a.ptr4), !dbg !5
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !5
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !5
+  %r.nat = ptrtoint ptr %call to i64, !dbg !5
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !5
   ret ptr %ret.ptr, !dbg !5
 }
 
@@ -340,17 +340,17 @@ while.body:                                       ; preds = %while.cond
     #dbg_declare(ptr %d, !12, !DIExpression(), !24)
   %add = add i64 %rem, 1, !dbg !25
   %call = call ptr @slice(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), i64 %rem, i64 %add), !dbg !25
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !25
+  %r.nat = ptrtoint ptr %call to i64, !dbg !25
   %ch = alloca i64, align 8, !dbg !25
-  store i64 %r.i64, ptr %ch, align 8, !dbg !25
+  store i64 %r.nat, ptr %ch, align 8, !dbg !25
     #dbg_declare(ptr %ch, !13, !DIExpression(), !26)
   %buf12 = load ptr, ptr %buf, align 8, !dbg !27
   %v.i64 = ptrtoint ptr %buf12 to i64, !dbg !27
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !27
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !27
   %a.ptr13 = inttoptr i64 %v.i64 to ptr, !dbg !27
   %call14 = call ptr @ntest_scat(ptr %a.ptr, ptr %a.ptr13), !dbg !27
-  %r.i6415 = ptrtoint ptr %call14 to i64, !dbg !27
-  store i64 %r.i6415, ptr %buf, align 8, !dbg !27
+  %r.nat15 = ptrtoint ptr %call14 to i64, !dbg !27
+  store i64 %r.nat15, ptr %buf, align 8, !dbg !27
   %n16 = load i64, ptr %n, align 8, !dbg !28
   %div = sdiv i64 %n16, 10, !dbg !28
   store i64 %div, ptr %n, align 8, !dbg !28
@@ -368,15 +368,15 @@ then21:                                           ; preds = %while.end
   %v.i6425 = ptrtoint ptr %buf24 to i64, !dbg !29
   %a.ptr26 = inttoptr i64 %v.i6425 to ptr, !dbg !29
   %call27 = call ptr @ntest_scat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64) to ptr), ptr %a.ptr26), !dbg !29
-  %r.i6428 = ptrtoint ptr %call27 to i64, !dbg !29
-  store i64 %r.i6428, ptr %buf, align 8, !dbg !29
+  %r.nat28 = ptrtoint ptr %call27 to i64, !dbg !29
+  store i64 %r.nat28, ptr %buf, align 8, !dbg !29
   br label %merge23, !dbg !29
 
 else22:                                           ; preds = %while.end
   br label %merge23, !dbg !29
 
 merge23:                                          ; preds = %else22, %then21
-  %ifval29 = phi i64 [ %r.i6428, %then21 ], [ 0, %else22 ], !dbg !29
+  %ifval29 = phi i64 [ %r.nat28, %then21 ], [ 0, %else22 ], !dbg !29
   %buf30 = load ptr, ptr %buf, align 8, !dbg !30
   %v.i6431 = ptrtoint ptr %buf30 to i64, !dbg !30
   %ret.ptr = inttoptr i64 %v.i6431 to ptr, !dbg !30
@@ -466,15 +466,15 @@ then12:                                           ; preds = %merge
   %v.i6416 = ptrtoint ptr %got15 to i64, !dbg !38
   %a.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !38
   %call = call ptr @ntest_scat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64) to ptr), ptr %a.ptr17), !dbg !38
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !38
-  store i64 %r.i64, ptr %msg, align 8, !dbg !38
+  %r.nat = ptrtoint ptr %call to i64, !dbg !38
+  store i64 %r.nat, ptr %msg, align 8, !dbg !38
     #dbg_declare(ptr %msg, !37, !DIExpression(), !39)
   %msg18 = load ptr, ptr %msg, align 8, !dbg !40
   %v.i6419 = ptrtoint ptr %msg18 to i64, !dbg !40
   %a.ptr20 = inttoptr i64 %v.i6419 to ptr, !dbg !40
   %call21 = call ptr @ntest_scat(ptr %a.ptr20, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64) to ptr)), !dbg !40
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !40
-  store i64 %r.i6422, ptr %msg, align 8, !dbg !40
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !40
+  store i64 %r.nat22, ptr %msg, align 8, !dbg !40
   %msg23 = load ptr, ptr %msg, align 8, !dbg !41
   %v.i6424 = ptrtoint ptr %msg23 to i64, !dbg !41
   %want25 = load ptr, ptr %want, align 8, !dbg !41
@@ -482,14 +482,14 @@ then12:                                           ; preds = %merge
   %a.ptr27 = inttoptr i64 %v.i6424 to ptr, !dbg !41
   %a.ptr28 = inttoptr i64 %v.i6426 to ptr, !dbg !41
   %call29 = call ptr @ntest_scat(ptr %a.ptr27, ptr %a.ptr28), !dbg !41
-  %r.i6430 = ptrtoint ptr %call29 to i64, !dbg !41
-  store i64 %r.i6430, ptr %msg, align 8, !dbg !41
+  %r.nat30 = ptrtoint ptr %call29 to i64, !dbg !41
+  store i64 %r.nat30, ptr %msg, align 8, !dbg !41
   %msg31 = load ptr, ptr %msg, align 8, !dbg !42
   %v.i6432 = ptrtoint ptr %msg31 to i64, !dbg !42
   %a.ptr33 = inttoptr i64 %v.i6432 to ptr, !dbg !42
   %call34 = call ptr @ntest_scat(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64) to ptr)), !dbg !42
-  %r.i6435 = ptrtoint ptr %call34 to i64, !dbg !42
-  store i64 %r.i6435, ptr %msg, align 8, !dbg !42
+  %r.nat35 = ptrtoint ptr %call34 to i64, !dbg !42
+  store i64 %r.nat35, ptr %msg, align 8, !dbg !42
   %name36 = load ptr, ptr %name, align 8, !dbg !42
   %v.i6437 = ptrtoint ptr %name36 to i64, !dbg !42
   %msg38 = load ptr, ptr %msg, align 8, !dbg !42
@@ -547,28 +547,28 @@ then7:                                            ; preds = %merge
   %msg = alloca ptr, align 8, !dbg !46
   %got10 = load i64, ptr %got, align 8, !dbg !46
   %call = call ptr @ntest_i64_to_str(i64 %got10), !dbg !46
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !46
-  %a.ptr11 = inttoptr i64 %r.i64 to ptr, !dbg !46
+  %r.nat = ptrtoint ptr %call to i64, !dbg !46
+  %a.ptr11 = inttoptr i64 %r.nat to ptr, !dbg !46
   %call12 = call ptr @ntest_scat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64) to ptr), ptr %a.ptr11), !dbg !46
-  %r.i6413 = ptrtoint ptr %call12 to i64, !dbg !46
-  store i64 %r.i6413, ptr %msg, align 8, !dbg !46
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !46
+  store i64 %r.nat13, ptr %msg, align 8, !dbg !46
     #dbg_declare(ptr %msg, !45, !DIExpression(), !47)
   %msg14 = load ptr, ptr %msg, align 8, !dbg !48
   %v.i6415 = ptrtoint ptr %msg14 to i64, !dbg !48
   %a.ptr16 = inttoptr i64 %v.i6415 to ptr, !dbg !48
   %call17 = call ptr @ntest_scat(ptr %a.ptr16, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64) to ptr)), !dbg !48
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !48
-  store i64 %r.i6418, ptr %msg, align 8, !dbg !48
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !48
+  store i64 %r.nat18, ptr %msg, align 8, !dbg !48
   %msg19 = load ptr, ptr %msg, align 8, !dbg !49
   %v.i6420 = ptrtoint ptr %msg19 to i64, !dbg !49
   %want21 = load i64, ptr %want, align 8, !dbg !49
   %call22 = call ptr @ntest_i64_to_str(i64 %want21), !dbg !49
-  %r.i6423 = ptrtoint ptr %call22 to i64, !dbg !49
+  %r.nat23 = ptrtoint ptr %call22 to i64, !dbg !49
   %a.ptr24 = inttoptr i64 %v.i6420 to ptr, !dbg !49
-  %a.ptr25 = inttoptr i64 %r.i6423 to ptr, !dbg !49
+  %a.ptr25 = inttoptr i64 %r.nat23 to ptr, !dbg !49
   %call26 = call ptr @ntest_scat(ptr %a.ptr24, ptr %a.ptr25), !dbg !49
-  %r.i6427 = ptrtoint ptr %call26 to i64, !dbg !49
-  store i64 %r.i6427, ptr %msg, align 8, !dbg !49
+  %r.nat27 = ptrtoint ptr %call26 to i64, !dbg !49
+  store i64 %r.nat27, ptr %msg, align 8, !dbg !49
   %name28 = load ptr, ptr %name, align 8, !dbg !49
   %v.i6429 = ptrtoint ptr %name28 to i64, !dbg !49
   %msg30 = load ptr, ptr %msg, align 8, !dbg !49
@@ -591,8 +591,8 @@ entry:
   %name = alloca ptr, align 8, !dbg !49
   store ptr %0, ptr %name, align 8, !dbg !49
   %val = alloca i64, align 8, !dbg !49
-  %p.i64 = zext i1 %1 to i64, !dbg !49
-  store i64 %p.i64, ptr %val, align 8, !dbg !49
+  %p.nat = zext i1 %1 to i64, !dbg !49
+  store i64 %p.nat, ptr %val, align 8, !dbg !49
   %val1 = load i64, ptr %val, align 8, !dbg !49
   %cond = trunc i64 %val1 to i1, !dbg !49
   br i1 %cond, label %then, label %else, !dbg !49
@@ -635,8 +635,8 @@ entry:
   %name = alloca ptr, align 8, !dbg !49
   store ptr %0, ptr %name, align 8, !dbg !49
   %val = alloca i64, align 8, !dbg !49
-  %p.i64 = zext i1 %1 to i64, !dbg !49
-  store i64 %p.i64, ptr %val, align 8, !dbg !49
+  %p.nat = zext i1 %1 to i64, !dbg !49
+  store i64 %p.nat, ptr %val, align 8, !dbg !49
   %val1 = load i64, ptr %val, align 8, !dbg !49
   %eq = icmp eq i64 %val1, 0, !dbg !49
   %eq.i64 = zext i1 %eq to i64, !dbg !49
@@ -678,32 +678,32 @@ define internal void @ntest_addr_tests() !dbg !52 {
 entry:
   call void @println(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call = call i1 @net_validate_ipv4(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i64 = zext i1 %call to i64, !dbg !49
-  %a.i1 = trunc i64 %p.i64 to i1, !dbg !49
+  %p.nat = zext i1 %call to i64, !dbg !49
+  %a.i1 = trunc i64 %p.nat to i1, !dbg !49
   call void @ntest_assert_true(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr), i1 %a.i1), !dbg !49
   %call1 = call i1 @net_validate_ipv4(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i642 = zext i1 %call1 to i64, !dbg !49
-  %a.i13 = trunc i64 %p.i642 to i1, !dbg !49
+  %p.nat2 = zext i1 %call1 to i64, !dbg !49
+  %a.i13 = trunc i64 %p.nat2 to i1, !dbg !49
   call void @ntest_assert_true(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr), i1 %a.i13), !dbg !49
   %call4 = call i1 @net_validate_ipv4(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i645 = zext i1 %call4 to i64, !dbg !49
-  %a.i16 = trunc i64 %p.i645 to i1, !dbg !49
+  %p.nat5 = zext i1 %call4 to i64, !dbg !49
+  %a.i16 = trunc i64 %p.nat5 to i1, !dbg !49
   call void @ntest_assert_true(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [27 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr), i1 %a.i16), !dbg !49
   %call7 = call i1 @net_validate_ipv4(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i648 = zext i1 %call7 to i64, !dbg !49
-  %a.i19 = trunc i64 %p.i648 to i1, !dbg !49
+  %p.nat8 = zext i1 %call7 to i64, !dbg !49
+  %a.i19 = trunc i64 %p.nat8 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr), i1 %a.i19), !dbg !49
   %call10 = call i1 @net_validate_ipv4(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6411 = zext i1 %call10 to i64, !dbg !49
-  %a.i112 = trunc i64 %p.i6411 to i1, !dbg !49
+  %p.nat11 = zext i1 %call10 to i64, !dbg !49
+  %a.i112 = trunc i64 %p.nat11 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64) to ptr), i1 %a.i112), !dbg !49
   %call13 = call i1 @net_validate_ipv4(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6414 = zext i1 %call13 to i64, !dbg !49
-  %a.i115 = trunc i64 %p.i6414 to i1, !dbg !49
+  %p.nat14 = zext i1 %call13 to i64, !dbg !49
+  %a.i115 = trunc i64 %p.nat14 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64) to ptr), i1 %a.i115), !dbg !49
   %call16 = call i1 @net_validate_ipv4(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6417 = zext i1 %call16 to i64, !dbg !49
-  %a.i118 = trunc i64 %p.i6417 to i1, !dbg !49
+  %p.nat17 = zext i1 %call16 to i64, !dbg !49
+  %a.i118 = trunc i64 %p.nat17 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr), i1 %a.i118), !dbg !49
   %call19 = call i64 @net_ipv4_to_u32(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr)), !dbg !49
   call void @ntest_assert_eq_i64(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr), i64 %call19, i64 0), !dbg !49
@@ -712,32 +712,32 @@ entry:
   %call21 = call i64 @net_ipv4_to_u32(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr)), !dbg !49
   call void @ntest_assert_eq_i64(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr), i64 %call21, i64 2130706433), !dbg !49
   %call22 = call ptr @net_u32_to_ipv4(i64 0), !dbg !49
-  %r.i64 = ptrtoint ptr %call22 to i64, !dbg !49
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !49
+  %r.nat = ptrtoint ptr %call22 to i64, !dbg !49
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr), ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call23 = call ptr @net_u32_to_ipv4(i64 2130706433), !dbg !49
-  %r.i6424 = ptrtoint ptr %call23 to i64, !dbg !49
-  %a.ptr25 = inttoptr i64 %r.i6424 to ptr, !dbg !49
+  %r.nat24 = ptrtoint ptr %call23 to i64, !dbg !49
+  %a.ptr25 = inttoptr i64 %r.nat24 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr), ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call26 = call ptr @net_url_scheme(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6427 = ptrtoint ptr %call26 to i64, !dbg !49
-  %a.ptr28 = inttoptr i64 %r.i6427 to ptr, !dbg !49
+  %r.nat27 = ptrtoint ptr %call26 to i64, !dbg !49
+  %a.ptr28 = inttoptr i64 %r.nat27 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr), ptr %a.ptr28, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call29 = call ptr @net_url_scheme(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6430 = ptrtoint ptr %call29 to i64, !dbg !49
-  %a.ptr31 = inttoptr i64 %r.i6430 to ptr, !dbg !49
+  %r.nat30 = ptrtoint ptr %call29 to i64, !dbg !49
+  %a.ptr31 = inttoptr i64 %r.nat30 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr), ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call32 = call ptr @net_url_scheme(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6433 = ptrtoint ptr %call32 to i64, !dbg !49
-  %a.ptr34 = inttoptr i64 %r.i6433 to ptr, !dbg !49
+  %r.nat33 = ptrtoint ptr %call32 to i64, !dbg !49
+  %a.ptr34 = inttoptr i64 %r.nat33 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr), ptr %a.ptr34, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call35 = call ptr @net_url_host(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [24 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6436 = ptrtoint ptr %call35 to i64, !dbg !49
-  %a.ptr37 = inttoptr i64 %r.i6436 to ptr, !dbg !49
+  %r.nat36 = ptrtoint ptr %call35 to i64, !dbg !49
+  %a.ptr37 = inttoptr i64 %r.nat36 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64) to ptr), ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call38 = call ptr @net_url_host(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [26 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6439 = ptrtoint ptr %call38 to i64, !dbg !49
-  %a.ptr40 = inttoptr i64 %r.i6439 to ptr, !dbg !49
+  %r.nat39 = ptrtoint ptr %call38 to i64, !dbg !49
+  %a.ptr40 = inttoptr i64 %r.nat39 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64) to ptr), ptr %a.ptr40, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call41 = call i64 @net_url_port(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [26 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64) to ptr)), !dbg !49
   call void @ntest_assert_eq_i64(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64) to ptr), i64 %call41, i64 8080), !dbg !49
@@ -746,68 +746,68 @@ entry:
   %call43 = call i64 @net_url_port(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr)), !dbg !49
   call void @ntest_assert_eq_i64(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64) to ptr), i64 %call43, i64 443), !dbg !49
   %call44 = call ptr @net_url_path(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [26 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6445 = ptrtoint ptr %call44 to i64, !dbg !49
-  %a.ptr46 = inttoptr i64 %r.i6445 to ptr, !dbg !49
+  %r.nat45 = ptrtoint ptr %call44 to i64, !dbg !49
+  %a.ptr46 = inttoptr i64 %r.nat45 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr), ptr %a.ptr46, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call47 = call ptr @net_url_path(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6448 = ptrtoint ptr %call47 to i64, !dbg !49
-  %a.ptr49 = inttoptr i64 %r.i6448 to ptr, !dbg !49
+  %r.nat48 = ptrtoint ptr %call47 to i64, !dbg !49
+  %a.ptr49 = inttoptr i64 %r.nat48 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr), ptr %a.ptr49, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call50 = call i64 @net_default_port(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64) to ptr)), !dbg !49
   call void @ntest_assert_eq_i64(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr), i64 %call50, i64 80), !dbg !49
   %call51 = call i64 @net_default_port(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.69, i32 0, i32 1) to i64) to ptr)), !dbg !49
   call void @ntest_assert_eq_i64(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.68, i32 0, i32 1) to i64) to ptr), i64 %call51, i64 22), !dbg !49
   %call52 = call i1 @net_is_loopback(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.71, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6453 = zext i1 %call52 to i64, !dbg !49
-  %a.i154 = trunc i64 %p.i6453 to i1, !dbg !49
+  %p.nat53 = zext i1 %call52 to i64, !dbg !49
+  %a.i154 = trunc i64 %p.nat53 to i1, !dbg !49
   call void @ntest_assert_true(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.70, i32 0, i32 1) to i64) to ptr), i1 %a.i154), !dbg !49
   %call55 = call i1 @net_is_loopback(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.73, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6456 = zext i1 %call55 to i64, !dbg !49
-  %a.i157 = trunc i64 %p.i6456 to i1, !dbg !49
+  %p.nat56 = zext i1 %call55 to i64, !dbg !49
+  %a.i157 = trunc i64 %p.nat56 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [24 x i8] }>, ptr @.vstr.72, i32 0, i32 1) to i64) to ptr), i1 %a.i157), !dbg !49
   %call58 = call i1 @net_is_private(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6459 = zext i1 %call58 to i64, !dbg !49
-  %a.i160 = trunc i64 %p.i6459 to i1, !dbg !49
+  %p.nat59 = zext i1 %call58 to i64, !dbg !49
+  %a.i160 = trunc i64 %p.nat59 to i1, !dbg !49
   call void @ntest_assert_true(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64) to ptr), i1 %a.i160), !dbg !49
   %call61 = call i1 @net_is_private(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.77, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6462 = zext i1 %call61 to i64, !dbg !49
-  %a.i163 = trunc i64 %p.i6462 to i1, !dbg !49
+  %p.nat62 = zext i1 %call61 to i64, !dbg !49
+  %a.i163 = trunc i64 %p.nat62 to i1, !dbg !49
   call void @ntest_assert_true(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.76, i32 0, i32 1) to i64) to ptr), i1 %a.i163), !dbg !49
   %call64 = call i1 @net_is_private(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.79, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6465 = zext i1 %call64 to i64, !dbg !49
-  %a.i166 = trunc i64 %p.i6465 to i1, !dbg !49
+  %p.nat65 = zext i1 %call64 to i64, !dbg !49
+  %a.i166 = trunc i64 %p.nat65 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.78, i32 0, i32 1) to i64) to ptr), i1 %a.i166), !dbg !49
   %call67 = call i1 @net_is_valid_port(i64 80), !dbg !49
-  %p.i6468 = zext i1 %call67 to i64, !dbg !49
-  %a.i169 = trunc i64 %p.i6468 to i1, !dbg !49
+  %p.nat68 = zext i1 %call67 to i64, !dbg !49
+  %a.i169 = trunc i64 %p.nat68 to i1, !dbg !49
   call void @ntest_assert_true(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.80, i32 0, i32 1) to i64) to ptr), i1 %a.i169), !dbg !49
   %call70 = call i1 @net_is_valid_port(i64 0), !dbg !49
-  %p.i6471 = zext i1 %call70 to i64, !dbg !49
-  %a.i172 = trunc i64 %p.i6471 to i1, !dbg !49
+  %p.nat71 = zext i1 %call70 to i64, !dbg !49
+  %a.i172 = trunc i64 %p.nat71 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.81, i32 0, i32 1) to i64) to ptr), i1 %a.i172), !dbg !49
   %call73 = call i1 @net_is_valid_port(i64 70000), !dbg !49
-  %p.i6474 = zext i1 %call73 to i64, !dbg !49
-  %a.i175 = trunc i64 %p.i6474 to i1, !dbg !49
+  %p.nat74 = zext i1 %call73 to i64, !dbg !49
+  %a.i175 = trunc i64 %p.nat74 to i1, !dbg !49
   call void @ntest_assert_false(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64) to ptr), i1 %a.i175), !dbg !49
   %call76 = call ptr @net_url_encode(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.84, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6477 = ptrtoint ptr %call76 to i64, !dbg !49
-  %a.ptr78 = inttoptr i64 %r.i6477 to ptr, !dbg !49
+  %r.nat77 = ptrtoint ptr %call76 to i64, !dbg !49
+  %a.ptr78 = inttoptr i64 %r.nat77 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.83, i32 0, i32 1) to i64) to ptr), ptr %a.ptr78, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.85, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call79 = call ptr @net_url_encode(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6480 = ptrtoint ptr %call79 to i64, !dbg !49
-  %a.ptr81 = inttoptr i64 %r.i6480 to ptr, !dbg !49
+  %r.nat80 = ptrtoint ptr %call79 to i64, !dbg !49
+  %a.ptr81 = inttoptr i64 %r.nat80 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64) to ptr), ptr %a.ptr81, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call82 = call ptr @net_url_decode(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.90, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6483 = ptrtoint ptr %call82 to i64, !dbg !49
-  %a.ptr84 = inttoptr i64 %r.i6483 to ptr, !dbg !49
+  %r.nat83 = ptrtoint ptr %call82 to i64, !dbg !49
+  %a.ptr84 = inttoptr i64 %r.nat83 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.89, i32 0, i32 1) to i64) to ptr), ptr %a.ptr84, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call85 = call ptr @net_url_decode(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.93, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6486 = ptrtoint ptr %call85 to i64, !dbg !49
-  %a.ptr87 = inttoptr i64 %r.i6486 to ptr, !dbg !49
+  %r.nat86 = ptrtoint ptr %call85 to i64, !dbg !49
+  %a.ptr87 = inttoptr i64 %r.nat86 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.92, i32 0, i32 1) to i64) to ptr), ptr %a.ptr87, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.94, i32 0, i32 1) to i64) to ptr)), !dbg !49
   %call88 = call ptr @net_url_decode(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.96, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i6489 = ptrtoint ptr %call88 to i64, !dbg !49
-  %a.ptr90 = inttoptr i64 %r.i6489 to ptr, !dbg !49
+  %r.nat89 = ptrtoint ptr %call88 to i64, !dbg !49
+  %a.ptr90 = inttoptr i64 %r.nat89 to ptr, !dbg !49
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.95, i32 0, i32 1) to i64) to ptr), ptr %a.ptr90, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.97, i32 0, i32 1) to i64) to ptr)), !dbg !49
   ret void, !dbg !49
 }
@@ -820,13 +820,13 @@ entry:
   store i64 %1, ptr %port, align 8, !dbg !49
   %port1 = load i64, ptr %port, align 8, !dbg !56
   %call = call ptr @ntest_i64_to_str(i64 %port1), !dbg !56
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !56
+  %r.nat = ptrtoint ptr %call to i64, !dbg !56
   %port_str = alloca i64, align 8, !dbg !56
-  store i64 %r.i64, ptr %port_str, align 8, !dbg !56
+  store i64 %r.nat, ptr %port_str, align 8, !dbg !56
     #dbg_declare(ptr %port_str, !55, !DIExpression(), !57)
   %write_fd2 = load i64, ptr %write_fd, align 8, !dbg !56
-  %call3 = call i64 @len(i64 %r.i64), !dbg !56
-  %call4 = call i64 @net_write_fd(i64 %write_fd2, i64 %r.i64, i64 %call3), !dbg !56
+  %call3 = call i64 @len(i64 %r.nat), !dbg !56
+  %call4 = call i64 @net_write_fd(i64 %write_fd2, i64 %r.nat, i64 %call3), !dbg !56
   %write_fd5 = load i64, ptr %write_fd, align 8, !dbg !56
   %call6 = call i64 @net_close(i64 %write_fd5), !dbg !56
   ret void, !dbg !56
@@ -876,9 +876,9 @@ merge8:                                           ; preds = %else7
   %add = add i64 %call, %call2, !dbg !71
   call void @tcp_store_byte_at(i64 %add, i64 0), !dbg !71
   %call9 = call ptr @tcp_ptr_to_string(i64 %call), !dbg !72
-  %r.i64 = ptrtoint ptr %call9 to i64, !dbg !72
+  %r.nat = ptrtoint ptr %call9 to i64, !dbg !72
   %port_str = alloca i64, align 8, !dbg !72
-  store i64 %r.i64, ptr %port_str, align 8, !dbg !72
+  store i64 %r.nat, ptr %port_str, align 8, !dbg !72
     #dbg_declare(ptr %port_str, !62, !DIExpression(), !73)
   %result = alloca i64, align 8, !dbg !74
   store i64 0, ptr %result, align 8, !dbg !74
@@ -897,7 +897,7 @@ while.cond:                                       ; preds = %merge16, %merge8
 
 while.body:                                       ; preds = %while.cond
   %i12 = load i64, ptr %i, align 8, !dbg !79
-  %chr = call i64 @byte_at(i64 %r.i64, i64 %i12), !dbg !79
+  %chr = call i64 @byte_at(i64 %r.nat, i64 %i12), !dbg !79
   %c = alloca i64, align 8, !dbg !79
   store i64 %chr, ptr %c, align 8, !dbg !79
     #dbg_declare(ptr %c, !65, !DIExpression(), !80)
@@ -1051,11 +1051,11 @@ else29:                                           ; preds = %merge11
 merge30:                                          ; preds = %else29
   call void @net_sleep_ms(i64 50), !dbg !111
   %call32 = call ptr @tcp_echo_client(i64 %call25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.105, i32 0, i32 1) to i64) to ptr)), !dbg !112
-  %r.i64 = ptrtoint ptr %call32 to i64, !dbg !112
+  %r.nat = ptrtoint ptr %call32 to i64, !dbg !112
   %response = alloca i64, align 8, !dbg !112
-  store i64 %r.i64, ptr %response, align 8, !dbg !112
+  store i64 %r.nat, ptr %response, align 8, !dbg !112
     #dbg_declare(ptr %response, !93, !DIExpression(), !113)
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !112
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !112
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.106, i32 0, i32 1) to i64) to ptr), ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.107, i32 0, i32 1) to i64) to ptr)), !dbg !112
   %call33 = call i64 @net_waitpid(i64 %call1), !dbg !114
   %status = alloca i64, align 8, !dbg !114
@@ -1174,25 +1174,25 @@ else31:                                           ; preds = %merge11
 merge32:                                          ; preds = %else31
   call void @net_sleep_ms(i64 50), !dbg !145
   %call34 = call ptr @tcp_echo_client(i64 %call27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.116, i32 0, i32 1) to i64) to ptr)), !dbg !146
-  %r.i64 = ptrtoint ptr %call34 to i64, !dbg !146
+  %r.nat = ptrtoint ptr %call34 to i64, !dbg !146
   %r1 = alloca i64, align 8, !dbg !146
-  store i64 %r.i64, ptr %r1, align 8, !dbg !146
+  store i64 %r.nat, ptr %r1, align 8, !dbg !146
     #dbg_declare(ptr %r1, !125, !DIExpression(), !147)
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !146
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !146
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.117, i32 0, i32 1) to i64) to ptr), ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.118, i32 0, i32 1) to i64) to ptr)), !dbg !146
   %call35 = call ptr @tcp_echo_client(i64 %call27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.119, i32 0, i32 1) to i64) to ptr)), !dbg !148
-  %r.i6436 = ptrtoint ptr %call35 to i64, !dbg !148
+  %r.nat36 = ptrtoint ptr %call35 to i64, !dbg !148
   %r2 = alloca i64, align 8, !dbg !148
-  store i64 %r.i6436, ptr %r2, align 8, !dbg !148
+  store i64 %r.nat36, ptr %r2, align 8, !dbg !148
     #dbg_declare(ptr %r2, !126, !DIExpression(), !149)
-  %a.ptr37 = inttoptr i64 %r.i6436 to ptr, !dbg !148
+  %a.ptr37 = inttoptr i64 %r.nat36 to ptr, !dbg !148
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.120, i32 0, i32 1) to i64) to ptr), ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.121, i32 0, i32 1) to i64) to ptr)), !dbg !148
   %call38 = call ptr @tcp_echo_client(i64 %call27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.122, i32 0, i32 1) to i64) to ptr)), !dbg !150
-  %r.i6439 = ptrtoint ptr %call38 to i64, !dbg !150
+  %r.nat39 = ptrtoint ptr %call38 to i64, !dbg !150
   %r3 = alloca i64, align 8, !dbg !150
-  store i64 %r.i6439, ptr %r3, align 8, !dbg !150
+  store i64 %r.nat39, ptr %r3, align 8, !dbg !150
     #dbg_declare(ptr %r3, !127, !DIExpression(), !151)
-  %a.ptr40 = inttoptr i64 %r.i6439 to ptr, !dbg !150
+  %a.ptr40 = inttoptr i64 %r.nat39 to ptr, !dbg !150
   call void @ntest_assert_eq_str(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.123, i32 0, i32 1) to i64) to ptr), ptr %a.ptr40, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.124, i32 0, i32 1) to i64) to ptr)), !dbg !150
   %call41 = call i64 @net_waitpid(i64 %call1), !dbg !152
   %status = alloca i64, align 8, !dbg !152
@@ -1311,8 +1311,8 @@ while.body:                                       ; preds = %while.cond
   %v.i64 = ptrtoint ptr %big_msg30 to i64, !dbg !185
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !185
   %call31 = call ptr @ntest_scat(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.132, i32 0, i32 1) to i64) to ptr)), !dbg !185
-  %r.i64 = ptrtoint ptr %call31 to i64, !dbg !185
-  store i64 %r.i64, ptr %big_msg, align 8, !dbg !185
+  %r.nat = ptrtoint ptr %call31 to i64, !dbg !185
+  store i64 %r.nat, ptr %big_msg, align 8, !dbg !185
   %i32 = load i64, ptr %i, align 8, !dbg !186
   %add = add i64 %i32, 1, !dbg !186
   store i64 %add, ptr %i, align 8, !dbg !186
@@ -1323,11 +1323,11 @@ while.end:                                        ; preds = %while.cond
   %v.i6434 = ptrtoint ptr %big_msg33 to i64, !dbg !187
   %a.ptr35 = inttoptr i64 %v.i6434 to ptr, !dbg !187
   %call36 = call ptr @tcp_echo_client(i64 %call25, ptr %a.ptr35), !dbg !187
-  %r.i6437 = ptrtoint ptr %call36 to i64, !dbg !187
+  %r.nat37 = ptrtoint ptr %call36 to i64, !dbg !187
   %response = alloca i64, align 8, !dbg !187
-  store i64 %r.i6437, ptr %response, align 8, !dbg !187
+  store i64 %r.nat37, ptr %response, align 8, !dbg !187
     #dbg_declare(ptr %response, !164, !DIExpression(), !188)
-  %call38 = call i64 @len(i64 %r.i6437), !dbg !187
+  %call38 = call i64 @len(i64 %r.nat37), !dbg !187
   call void @ntest_assert_eq_i64(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.133, i32 0, i32 1) to i64) to ptr), i64 %call38, i64 1000), !dbg !187
   %call39 = call i64 @net_waitpid(i64 %call1), !dbg !189
   %status = alloca i64, align 8, !dbg !189
@@ -1429,18 +1429,18 @@ merge19:                                          ; preds = %else18, %then17
     #dbg_declare(ptr %srv_port, !198, !DIExpression(), !220)
   call void @ntest_write_port(i64 %rem, i64 %call20), !dbg !219
   %call21 = call ptr @udp_recv_str(i64 %call13, i64 4096), !dbg !216
-  %r.i64 = ptrtoint ptr %call21 to i64, !dbg !216
+  %r.nat = ptrtoint ptr %call21 to i64, !dbg !216
   %msg = alloca i64, align 8, !dbg !216
-  store i64 %r.i64, ptr %msg, align 8, !dbg !216
+  store i64 %r.nat, ptr %msg, align 8, !dbg !216
     #dbg_declare(ptr %msg, !199, !DIExpression(), !221)
-  %call22 = call i64 @len(i64 %r.i64), !dbg !216
+  %call22 = call i64 @len(i64 %r.nat), !dbg !216
   %gt = icmp sgt i64 %call22, 0, !dbg !216
   %gt.i64 = zext i1 %gt to i64, !dbg !216
   %cond23 = trunc i64 %gt.i64 to i1, !dbg !216
   br i1 %cond23, label %then24, label %else25, !dbg !216
 
 then24:                                           ; preds = %merge19
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !216
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !216
   call void @print(ptr %a.ptr), !dbg !216
   br label %merge26, !dbg !216
 
@@ -1609,14 +1609,14 @@ entry:
   call void @print(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.158, i32 0, i32 1) to i64) to ptr)), !dbg !236
   %ntest_pass_count = load i64, ptr @ntest_pass_count, align 8, !dbg !236
   %call = call ptr @ntest_i64_to_str(i64 %ntest_pass_count), !dbg !236
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !236
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !236
+  %r.nat = ptrtoint ptr %call to i64, !dbg !236
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !236
   call void @print(ptr %a.ptr), !dbg !236
   call void @print(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.159, i32 0, i32 1) to i64) to ptr)), !dbg !236
   %ntest_fail_count = load i64, ptr @ntest_fail_count, align 8, !dbg !236
   %call1 = call ptr @ntest_i64_to_str(i64 %ntest_fail_count), !dbg !236
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !236
-  %a.ptr3 = inttoptr i64 %r.i642 to ptr, !dbg !236
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !236
+  %a.ptr3 = inttoptr i64 %r.nat2 to ptr, !dbg !236
   call void @print(ptr %a.ptr3), !dbg !236
   call void @println(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.160, i32 0, i32 1) to i64) to ptr)), !dbg !236
   %ntest_fail_count4 = load i64, ptr @ntest_fail_count, align 8, !dbg !236

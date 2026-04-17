@@ -587,13 +587,13 @@ match.arm11:                                      ; preds = %match.next10
 define ptr @new_vector_entry(i32 %0, ptr %1, i1 %2) !dbg !41 {
 entry:
   %index = alloca i64, align 8, !dbg !36
-  %p.i64 = sext i32 %0 to i64, !dbg !36
-  store i64 %p.i64, ptr %index, align 8, !dbg !36
+  %p.nat = sext i32 %0 to i64, !dbg !36
+  store i64 %p.nat, ptr %index, align 8, !dbg !36
   %handler_name = alloca ptr, align 8, !dbg !36
   store ptr %1, ptr %handler_name, align 8, !dbg !36
   %is_default = alloca i64, align 8, !dbg !36
-  %p.i641 = zext i1 %2 to i64, !dbg !36
-  store i64 %p.i641, ptr %is_default, align 8, !dbg !36
+  %p.nat1 = zext i1 %2 to i64, !dbg !36
+  store i64 %p.nat1, ptr %is_default, align 8, !dbg !36
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !42
   %index2 = load i64, ptr %index, align 8, !dbg !42
   %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !42
@@ -619,8 +619,8 @@ entry:
   %chip_name = alloca ptr, align 8, !dbg !42
   store ptr %1, ptr %chip_name, align 8, !dbg !42
   %total_vectors = alloca i64, align 8, !dbg !42
-  %p.i64 = sext i32 %2 to i64, !dbg !42
-  store i64 %p.i64, ptr %total_vectors, align 8, !dbg !42
+  %p.nat = sext i32 %2 to i64, !dbg !42
+  store i64 %p.nat, ptr %total_vectors, align 8, !dbg !42
   %link_section = alloca ptr, align 8, !dbg !42
   store ptr %3, ptr %link_section, align 8, !dbg !42
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !44
@@ -657,8 +657,8 @@ entry:
   %name = alloca ptr, align 8, !dbg !44
   store ptr %0, ptr %name, align 8, !dbg !44
   %vector_index = alloca i64, align 8, !dbg !44
-  %p.i64 = sext i32 %1 to i64, !dbg !44
-  store i64 %p.i64, ptr %vector_index, align 8, !dbg !44
+  %p.nat = sext i32 %1 to i64, !dbg !44
+  store i64 %p.nat, ptr %vector_index, align 8, !dbg !44
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !46
   %name1 = load ptr, ptr %name, align 8, !dbg !46
   %v.i64 = ptrtoint ptr %name1 to i64, !dbg !46
@@ -718,8 +718,8 @@ entry:
   %def = alloca ptr, align 8, !dbg !49
   store ptr %0, ptr %def, align 8, !dbg !49
   %index = alloca i64, align 8, !dbg !49
-  %p.i64 = sext i32 %1 to i64, !dbg !49
-  store i64 %p.i64, ptr %index, align 8, !dbg !49
+  %p.nat = sext i32 %1 to i64, !dbg !49
+  store i64 %p.nat, ptr %index, align 8, !dbg !49
   %pos = alloca i64, align 8, !dbg !55
   store i64 0, ptr %pos, align 8, !dbg !55
     #dbg_declare(ptr %pos, !52, !DIExpression(), !56)
@@ -873,9 +873,9 @@ entry:
   %constraint1 = load i64, ptr %constraint, align 8, !dbg !79
   %a.ptr = inttoptr i64 %constraint1 to ptr, !dbg !79
   %call = call i32 @isr_constraint_id(ptr %a.ptr), !dbg !79
-  %p.i64 = sext i32 %call to i64, !dbg !79
+  %p.nat = sext i32 %call to i64, !dbg !79
   %target = alloca i64, align 8, !dbg !79
-  store i64 %p.i64, ptr %target, align 8, !dbg !79
+  store i64 %p.nat, ptr %target, align 8, !dbg !79
     #dbg_declare(ptr %target, !77, !DIExpression(), !80)
   %isr2 = load ptr, ptr %isr, align 8, !dbg !81
   %v.i64 = ptrtoint ptr %isr2 to i64, !dbg !81
@@ -905,8 +905,8 @@ for.body:                                         ; preds = %for.cond
     #dbg_declare(ptr %c, !78, !DIExpression(), !83)
   %a.ptr11 = inttoptr i64 %idx to ptr, !dbg !82
   %call12 = call i32 @isr_constraint_id(ptr %a.ptr11), !dbg !82
-  %p.i6413 = sext i32 %call12 to i64, !dbg !82
-  %eq = icmp eq i64 %p.i6413, %p.i64, !dbg !82
+  %p.nat13 = sext i32 %call12 to i64, !dbg !82
+  %eq = icmp eq i64 %p.nat13, %p.nat, !dbg !82
   %eq.i64 = zext i1 %eq to i64, !dbg !82
   %cond = trunc i64 %eq.i64 to i1, !dbg !82
   br i1 %cond, label %then, label %else, !dbg !82
@@ -958,9 +958,9 @@ merge:                                            ; preds = %else
   %kind = load i64, ptr %field5, align 8, !dbg !98
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !98
   %call = call i32 @vector_table_kind_id(ptr %a.ptr), !dbg !98
-  %p.i64 = sext i32 %call to i64, !dbg !98
+  %p.nat = sext i32 %call to i64, !dbg !98
   %kid = alloca i64, align 8, !dbg !98
-  store i64 %p.i64, ptr %kid, align 8, !dbg !98
+  store i64 %p.nat, ptr %kid, align 8, !dbg !98
     #dbg_declare(ptr %kid, !88, !DIExpression(), !99)
   %max_idx = alloca i64, align 8, !dbg !100
   %def6 = load ptr, ptr %def, align 8, !dbg !100
@@ -970,7 +970,7 @@ merge:                                            ; preds = %else
   %total_vectors10 = load i64, ptr %field9, align 8, !dbg !100
   store i64 %total_vectors10, ptr %max_idx, align 8, !dbg !100
     #dbg_declare(ptr %max_idx, !89, !DIExpression(), !101)
-  %eq = icmp eq i64 %p.i64, 0, !dbg !100
+  %eq = icmp eq i64 %p.nat, 0, !dbg !100
   %eq.i64 = zext i1 %eq to i64, !dbg !100
   %cond11 = trunc i64 %eq.i64 to i1, !dbg !100
   br i1 %cond11, label %then12, label %else13, !dbg !100
@@ -983,15 +983,15 @@ then12:                                           ; preds = %merge
   %total_vectors19 = load i64, ptr %field18, align 8, !dbg !102
   %a.i32 = trunc i64 %total_vectors19 to i32, !dbg !102
   %call20 = call i32 @cortex_m_total_entries(i32 %a.i32), !dbg !102
-  %p.i6421 = sext i32 %call20 to i64, !dbg !102
-  store i64 %p.i6421, ptr %max_idx, align 8, !dbg !102
+  %p.nat21 = sext i32 %call20 to i64, !dbg !102
+  store i64 %p.nat21, ptr %max_idx, align 8, !dbg !102
   br label %merge14, !dbg !102
 
 else13:                                           ; preds = %merge
   br label %merge14, !dbg !102
 
 merge14:                                          ; preds = %else13, %then12
-  %ifval = phi i64 [ %p.i6421, %then12 ], [ 0, %else13 ], !dbg !102
+  %ifval = phi i64 [ %p.nat21, %then12 ], [ 0, %else13 ], !dbg !102
   %def22 = load ptr, ptr %def, align 8, !dbg !103
   %v.i6423 = ptrtoint ptr %def22 to i64, !dbg !103
   %s.ptr24 = inttoptr i64 %v.i6423 to ptr, !dbg !103
@@ -1150,7 +1150,7 @@ for.inc85:                                        ; preds = %merge133
   br label %for.cond83, !dbg !118
 
 for.end86:                                        ; preds = %for.cond83
-  %eq136 = icmp eq i64 %p.i64, 0, !dbg !118
+  %eq136 = icmp eq i64 %p.nat, 0, !dbg !118
   %eq.i64137 = zext i1 %eq136 to i64, !dbg !118
   %cond138 = trunc i64 %eq.i64137 to i1, !dbg !118
   br i1 %cond138, label %then139, label %else140, !dbg !118
@@ -1231,7 +1231,7 @@ else140:                                          ; preds = %for.end86
 
 merge141:                                         ; preds = %else140, %merge196
   %ifval197 = phi i64 [ 0, %merge196 ], [ 0, %else140 ], !dbg !122
-  %eq198 = icmp eq i64 %p.i64, 2, !dbg !122
+  %eq198 = icmp eq i64 %p.nat, 2, !dbg !122
   %eq.i64199 = zext i1 %eq198 to i64, !dbg !122
   %cond200 = trunc i64 %eq.i64199 to i1, !dbg !122
   br i1 %cond200, label %then201, label %else202, !dbg !122
@@ -1342,7 +1342,7 @@ else202:                                          ; preds = %merge141
 
 merge203:                                         ; preds = %else202, %for.end219
   %ifval237 = phi i64 [ 0, %for.end219 ], [ 0, %else202 ], !dbg !131
-  %eq238 = icmp eq i64 %p.i64, 4, !dbg !131
+  %eq238 = icmp eq i64 %p.nat, 4, !dbg !131
   %eq.i64239 = zext i1 %eq238 to i64, !dbg !131
   %cond240 = trunc i64 %eq.i64239 to i1, !dbg !131
   br i1 %cond240, label %then241, label %else242, !dbg !131
@@ -1370,8 +1370,8 @@ for.body217:                                      ; preds = %for.cond216
   %a.ptr225 = inttoptr i64 %v.i64223 to ptr, !dbg !133
   %a.i32226 = trunc i64 %idx224 to i32, !dbg !133
   %call227 = call i32 @vector_table_find_entry(ptr %a.ptr225, i32 %a.i32226), !dbg !133
-  %p.i64228 = sext i32 %call227 to i64, !dbg !133
-  %eq229 = icmp eq i64 %p.i64228, -1, !dbg !133
+  %p.nat228 = sext i32 %call227 to i64, !dbg !133
+  %eq229 = icmp eq i64 %p.nat228, -1, !dbg !133
   %eq.i64230 = zext i1 %eq229 to i64, !dbg !133
   %cond231 = trunc i64 %eq.i64230 to i1, !dbg !133
   br i1 %cond231, label %then232, label %else233, !dbg !133
@@ -1442,8 +1442,8 @@ merge264:                                         ; preds = %else263
 define i32 @cortex_m_total_entries(i32 %0) !dbg !137 {
 entry:
   %device_irqs = alloca i64, align 8, !dbg !138
-  %p.i64 = sext i32 %0 to i64, !dbg !138
-  store i64 %p.i64, ptr %device_irqs, align 8, !dbg !138
+  %p.nat = sext i32 %0 to i64, !dbg !138
+  store i64 %p.nat, ptr %device_irqs, align 8, !dbg !138
   %device_irqs1 = load i64, ptr %device_irqs, align 8, !dbg !142
   %add = add i64 16, %device_irqs1, !dbg !142
   %r.i32 = trunc i64 %add to i32, !dbg !142
@@ -1510,8 +1510,8 @@ merge19:                                          ; preds = %else18
   %v.i6421 = ptrtoint ptr %isr20 to i64, !dbg !146
   %a.ptr = inttoptr i64 %v.i6421 to ptr, !dbg !146
   %call = call i1 @isr_has_constraint(ptr %a.ptr, ptr inttoptr (i64 3 to ptr)), !dbg !146
-  %p.i64 = zext i1 %call to i64, !dbg !146
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !146
+  %p.nat = zext i1 %call to i64, !dbg !146
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !146
   %not = zext i1 %not.cmp to i64, !dbg !146
   %cond22 = trunc i64 %not to i1, !dbg !146
   br i1 %cond22, label %then23, label %else24, !dbg !146
@@ -1560,11 +1560,11 @@ for.body:                                         ; preds = %for.cond
     #dbg_declare(ptr %c, !151, !DIExpression(), !157)
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !158
   %call9 = call ptr @isr_constraint_effect(ptr %a.ptr), !dbg !158
-  %r.i64 = ptrtoint ptr %call9 to i64, !dbg !158
+  %r.nat = ptrtoint ptr %call9 to i64, !dbg !158
   %prohibited = alloca i64, align 8, !dbg !158
-  store i64 %r.i64, ptr %prohibited, align 8, !dbg !158
+  store i64 %r.nat, ptr %prohibited, align 8, !dbg !158
     #dbg_declare(ptr %prohibited, !152, !DIExpression(), !159)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64)), !dbg !158
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64)), !dbg !158
   %strne.cmp = icmp eq i64 %streq, 0, !dbg !158
   %strne = zext i1 %strne.cmp to i64, !dbg !158
   %cond = trunc i64 %strne to i1, !dbg !158
@@ -1605,7 +1605,7 @@ for.body13:                                       ; preds = %for.cond12
   %eff = alloca i64, align 8, !dbg !163
   store i64 %idx20, ptr %eff, align 8, !dbg !163
     #dbg_declare(ptr %eff, !153, !DIExpression(), !164)
-  %streq21 = call i64 @str_eq(i64 %idx20, i64 %r.i64), !dbg !163
+  %streq21 = call i64 @str_eq(i64 %idx20, i64 %r.nat), !dbg !163
   %cond22 = trunc i64 %streq21 to i1, !dbg !163
   br i1 %cond22, label %then23, label %else24, !dbg !163
 
@@ -1621,11 +1621,11 @@ for.end15:                                        ; preds = %for.cond12
 then23:                                           ; preds = %for.body13
   %a.ptr26 = inttoptr i64 %idx to ptr, !dbg !165
   %call27 = call ptr @isr_constraint_name(ptr %a.ptr26), !dbg !165
-  %r.i6428 = ptrtoint ptr %call27 to i64, !dbg !165
+  %r.nat28 = ptrtoint ptr %call27 to i64, !dbg !165
   %cn = alloca i64, align 8, !dbg !165
-  store i64 %r.i6428, ptr %cn, align 8, !dbg !165
+  store i64 %r.nat28, ptr %cn, align 8, !dbg !165
     #dbg_declare(ptr %cn, !154, !DIExpression(), !166)
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64), i64 %r.i6428), !dbg !160
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64), i64 %r.nat28), !dbg !160
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !160
   %concat29 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64)), !dbg !160
   %concat.i6430 = ptrtoint ptr %concat29 to i64, !dbg !160
@@ -1652,8 +1652,8 @@ declare ptr @__vela_i64_to_string(i64)
 define i32 @next_power_of_two(i32 %0) !dbg !139 {
 entry:
   %n = alloca i64, align 8, !dbg !161
-  %p.i64 = sext i32 %0 to i64, !dbg !161
-  store i64 %p.i64, ptr %n, align 8, !dbg !161
+  %p.nat = sext i32 %0 to i64, !dbg !161
+  store i64 %p.nat, ptr %n, align 8, !dbg !161
   %p = alloca i64, align 8, !dbg !167
   store i64 1, ptr %p, align 8, !dbg !167
     #dbg_declare(ptr %p, !141, !DIExpression(), !168)
@@ -1813,8 +1813,8 @@ entry:
   %kind = alloca i64, align 8, !dbg !182
   store i64 %0, ptr %kind, align 8, !dbg !182
   %num_vectors = alloca i64, align 8, !dbg !182
-  %p.i64 = sext i32 %1 to i64, !dbg !182
-  store i64 %p.i64, ptr %num_vectors, align 8, !dbg !182
+  %p.nat = sext i32 %1 to i64, !dbg !182
+  store i64 %p.nat, ptr %num_vectors, align 8, !dbg !182
   %kind1 = load i64, ptr %kind, align 8, !dbg !182
   %match.res = alloca i64, align 8, !dbg !182
   store i64 0, ptr %match.res, align 8, !dbg !182
@@ -1830,12 +1830,12 @@ match.arm:                                        ; preds = %entry
   %num_vectors2 = load i64, ptr %num_vectors, align 8, !dbg !191
   %a.i32 = trunc i64 %num_vectors2 to i32, !dbg !191
   %call = call i32 @cortex_m_total_entries(i32 %a.i32), !dbg !191
-  %p.i643 = sext i32 %call to i64, !dbg !191
-  %mul = mul i64 %p.i643, 4, !dbg !191
+  %p.nat3 = sext i32 %call to i64, !dbg !191
+  %mul = mul i64 %p.nat3, 4, !dbg !191
   %a.i324 = trunc i64 %mul to i32, !dbg !191
   %call5 = call i32 @next_power_of_two(i32 %a.i324), !dbg !191
-  %p.i646 = sext i32 %call5 to i64, !dbg !191
-  %r.i32 = trunc i64 %p.i646 to i32, !dbg !191
+  %p.nat6 = sext i32 %call5 to i64, !dbg !191
+  %r.i32 = trunc i64 %p.nat6 to i32, !dbg !191
   ret i32 %r.i32, !dbg !191
 
 match.next:                                       ; preds = %entry
@@ -1884,16 +1884,16 @@ entry:
   %kind = alloca i64, align 8, !dbg !197
   store i64 %0, ptr %kind, align 8, !dbg !197
   %num_vectors = alloca i64, align 8, !dbg !197
-  %p.i64 = sext i32 %1 to i64, !dbg !197
-  store i64 %p.i64, ptr %num_vectors, align 8, !dbg !197
+  %p.nat = sext i32 %1 to i64, !dbg !197
+  store i64 %p.nat, ptr %num_vectors, align 8, !dbg !197
   %kind1 = load i64, ptr %kind, align 8, !dbg !201
   %a.ptr = inttoptr i64 %kind1 to ptr, !dbg !201
   %call = call i32 @vector_table_kind_id(ptr %a.ptr), !dbg !201
-  %p.i642 = sext i32 %call to i64, !dbg !201
+  %p.nat2 = sext i32 %call to i64, !dbg !201
   %kid = alloca i64, align 8, !dbg !201
-  store i64 %p.i642, ptr %kid, align 8, !dbg !201
+  store i64 %p.nat2, ptr %kid, align 8, !dbg !201
     #dbg_declare(ptr %kid, !200, !DIExpression(), !202)
-  %eq = icmp eq i64 %p.i642, 0, !dbg !201
+  %eq = icmp eq i64 %p.nat2, 0, !dbg !201
   %eq.i64 = zext i1 %eq to i64, !dbg !201
   %cond = trunc i64 %eq.i64 to i1, !dbg !201
   br i1 %cond, label %then, label %else, !dbg !201
@@ -1902,12 +1902,12 @@ then:                                             ; preds = %entry
   %num_vectors3 = load i64, ptr %num_vectors, align 8, !dbg !203
   %a.i32 = trunc i64 %num_vectors3 to i32, !dbg !203
   %call4 = call i32 @cortex_m_total_entries(i32 %a.i32), !dbg !203
-  %p.i645 = sext i32 %call4 to i64, !dbg !203
+  %p.nat5 = sext i32 %call4 to i64, !dbg !203
   %kind6 = load i64, ptr %kind, align 8, !dbg !203
   %a.ptr7 = inttoptr i64 %kind6 to ptr, !dbg !203
   %call8 = call i32 @vector_entry_size(ptr %a.ptr7), !dbg !203
-  %p.i649 = sext i32 %call8 to i64, !dbg !203
-  %mul = mul i64 %p.i645, %p.i649, !dbg !203
+  %p.nat9 = sext i32 %call8 to i64, !dbg !203
+  %mul = mul i64 %p.nat5, %p.nat9, !dbg !203
   %r.i32 = trunc i64 %mul to i32, !dbg !203
   ret i32 %r.i32, !dbg !203
 
@@ -1918,9 +1918,9 @@ merge:                                            ; preds = %else
   %kind10 = load i64, ptr %kind, align 8, !dbg !204
   %a.ptr11 = inttoptr i64 %kind10 to ptr, !dbg !204
   %call12 = call i32 @vector_entry_size(ptr %a.ptr11), !dbg !204
-  %p.i6413 = sext i32 %call12 to i64, !dbg !204
+  %p.nat13 = sext i32 %call12 to i64, !dbg !204
   %num_vectors14 = load i64, ptr %num_vectors, align 8, !dbg !204
-  %mul15 = mul i64 %p.i6413, %num_vectors14, !dbg !204
+  %mul15 = mul i64 %p.nat13, %num_vectors14, !dbg !204
   %r.i3216 = trunc i64 %mul15 to i32, !dbg !204
   ret i32 %r.i3216, !dbg !204
 }
@@ -1928,8 +1928,8 @@ merge:                                            ; preds = %else
 define ptr @aarch64_exception_class(i32 %0) !dbg !205 {
 entry:
   %index = alloca i64, align 8, !dbg !204
-  %p.i64 = sext i32 %0 to i64, !dbg !204
-  store i64 %p.i64, ptr %index, align 8, !dbg !204
+  %p.nat = sext i32 %0 to i64, !dbg !204
+  store i64 %p.nat, ptr %index, align 8, !dbg !204
   %index1 = load i64, ptr %index, align 8, !dbg !204
   %eq = icmp eq i64 %index1, 0, !dbg !204
   %eq.i64 = zext i1 %eq to i64, !dbg !204
@@ -1988,8 +1988,8 @@ merge22:                                          ; preds = %else21
 define ptr @aarch64_exception_type(i32 %0) !dbg !211 {
 entry:
   %sub_index = alloca i64, align 8, !dbg !210
-  %p.i64 = sext i32 %0 to i64, !dbg !210
-  store i64 %p.i64, ptr %sub_index, align 8, !dbg !210
+  %p.nat = sext i32 %0 to i64, !dbg !210
+  store i64 %p.nat, ptr %sub_index, align 8, !dbg !210
   %sub_index1 = load i64, ptr %sub_index, align 8, !dbg !210
   %eq = icmp eq i64 %sub_index1, 0, !dbg !210
   %eq.i64 = zext i1 %eq to i64, !dbg !210
@@ -2048,11 +2048,11 @@ merge22:                                          ; preds = %else21
 define i32 @aarch64_vector_index(i32 %0, i32 %1) !dbg !217 {
 entry:
   %class_index = alloca i64, align 8, !dbg !216
-  %p.i64 = sext i32 %0 to i64, !dbg !216
-  store i64 %p.i64, ptr %class_index, align 8, !dbg !216
+  %p.nat = sext i32 %0 to i64, !dbg !216
+  store i64 %p.nat, ptr %class_index, align 8, !dbg !216
   %type_index = alloca i64, align 8, !dbg !216
-  %p.i641 = sext i32 %1 to i64, !dbg !216
-  store i64 %p.i641, ptr %type_index, align 8, !dbg !216
+  %p.nat1 = sext i32 %1 to i64, !dbg !216
+  store i64 %p.nat1, ptr %type_index, align 8, !dbg !216
   %class_index2 = load i64, ptr %class_index, align 8, !dbg !218
   %mul = mul i64 %class_index2, 4, !dbg !218
   %type_index3 = load i64, ptr %type_index, align 8, !dbg !218

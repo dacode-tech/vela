@@ -840,8 +840,8 @@ match.arm42:                                      ; preds = %match.next30
   %a.ptr = inttoptr i64 %name50 to ptr, !dbg !28
   %a.ptr53 = inttoptr i64 %type_params to ptr, !dbg !28
   %call = call ptr @render_named_type(ptr %a.ptr, ptr %a.ptr53), !dbg !28
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !28
-  %ret.ptr54 = inttoptr i64 %r.i64 to ptr, !dbg !28
+  %r.nat = ptrtoint ptr %call to i64, !dbg !28
+  %ret.ptr54 = inttoptr i64 %r.nat to ptr, !dbg !28
   ret ptr %ret.ptr54, !dbg !28
 
 match.next44:                                     ; preds = %match.next30
@@ -861,8 +861,8 @@ match.arm55:                                      ; preds = %match.next44
   %a.ptr67 = inttoptr i64 %name63 to ptr, !dbg !29
   %a.ptr68 = inttoptr i64 %type_params66 to ptr, !dbg !29
   %call69 = call ptr @render_named_type(ptr %a.ptr67, ptr %a.ptr68), !dbg !29
-  %r.i6470 = ptrtoint ptr %call69 to i64, !dbg !29
-  %ret.ptr71 = inttoptr i64 %r.i6470 to ptr, !dbg !29
+  %r.nat70 = ptrtoint ptr %call69 to i64, !dbg !29
+  %ret.ptr71 = inttoptr i64 %r.nat70 to ptr, !dbg !29
   ret ptr %ret.ptr71, !dbg !29
 
 match.next57:                                     ; preds = %match.next44
@@ -875,8 +875,8 @@ match.arm72:                                      ; preds = %match.next57
   %payload77 = load i64, ptr %pay.ptr76, align 8, !dbg !29
   %a.ptr78 = inttoptr i64 %payload77 to ptr, !dbg !30
   %call79 = call ptr @render_func_type(ptr %a.ptr78), !dbg !30
-  %r.i6480 = ptrtoint ptr %call79 to i64, !dbg !30
-  %ret.ptr81 = inttoptr i64 %r.i6480 to ptr, !dbg !30
+  %r.nat80 = ptrtoint ptr %call79 to i64, !dbg !30
+  %ret.ptr81 = inttoptr i64 %r.nat80 to ptr, !dbg !30
   ret ptr %ret.ptr81, !dbg !30
 
 match.next74:                                     ; preds = %match.next57
@@ -889,8 +889,8 @@ match.arm82:                                      ; preds = %match.next74
   %payload87 = load i64, ptr %pay.ptr86, align 8, !dbg !30
   %a.ptr88 = inttoptr i64 %payload87 to ptr, !dbg !31
   %call89 = call ptr @render_generic_inst(ptr %a.ptr88), !dbg !31
-  %r.i6490 = ptrtoint ptr %call89 to i64, !dbg !31
-  %ret.ptr91 = inttoptr i64 %r.i6490 to ptr, !dbg !31
+  %r.nat90 = ptrtoint ptr %call89 to i64, !dbg !31
+  %ret.ptr91 = inttoptr i64 %r.nat90 to ptr, !dbg !31
   ret ptr %ret.ptr91, !dbg !31
 
 match.next84:                                     ; preds = %match.next74
@@ -946,8 +946,8 @@ match.arm115:                                     ; preds = %match.next94
   %a.ptr127 = inttoptr i64 %name123 to ptr, !dbg !34
   %a.ptr128 = inttoptr i64 %type_params126 to ptr, !dbg !34
   %call129 = call ptr @render_named_type(ptr %a.ptr127, ptr %a.ptr128), !dbg !34
-  %r.i64130 = ptrtoint ptr %call129 to i64, !dbg !34
-  %ret.ptr131 = inttoptr i64 %r.i64130 to ptr, !dbg !34
+  %r.nat130 = ptrtoint ptr %call129 to i64, !dbg !34
+  %ret.ptr131 = inttoptr i64 %r.nat130 to ptr, !dbg !34
   ret ptr %ret.ptr131, !dbg !34
 
 match.next117:                                    ; preds = %match.next94
@@ -1074,8 +1074,8 @@ merge24:                                          ; preds = %else23, %then22
   %ret = load i64, ptr %field36, align 8, !dbg !49
   %a.ptr = inttoptr i64 %ret to ptr, !dbg !49
   %call37 = call i1 @is_void_type(ptr %a.ptr), !dbg !49
-  %p.i64 = zext i1 %call37 to i64, !dbg !49
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !49
+  %p.nat = zext i1 %call37 to i64, !dbg !49
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !49
   %not = zext i1 %not.cmp to i64, !dbg !49
   %cond38 = trunc i64 %not to i1, !dbg !49
   br i1 %cond38, label %then39, label %else40, !dbg !49

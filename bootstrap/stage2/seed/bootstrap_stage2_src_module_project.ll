@@ -74,8 +74,8 @@ then:                                             ; preds = %while.body
   %v.i6410 = ptrtoint ptr %safe9 to i64, !dbg !27
   %a.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !27
   %call12 = call ptr @__vela_string_concat(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr)), !dbg !27
-  %r.i64 = ptrtoint ptr %call12 to i64, !dbg !27
-  store i64 %r.i64, ptr %safe, align 8, !dbg !27
+  %r.nat = ptrtoint ptr %call12 to i64, !dbg !27
+  store i64 %r.nat, ptr %safe, align 8, !dbg !27
   br label %merge, !dbg !27
 
 else:                                             ; preds = %while.body
@@ -85,12 +85,12 @@ else:                                             ; preds = %while.body
   %a.ptr16 = inttoptr i64 %v.i6414 to ptr, !dbg !28
   %a.ptr17 = inttoptr i64 %call15 to ptr, !dbg !28
   %call18 = call ptr @__vela_string_concat(ptr %a.ptr16, ptr %a.ptr17), !dbg !28
-  %r.i6419 = ptrtoint ptr %call18 to i64, !dbg !28
-  store i64 %r.i6419, ptr %safe, align 8, !dbg !28
+  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !28
+  store i64 %r.nat19, ptr %safe, align 8, !dbg !28
   br label %merge, !dbg !28
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %r.i64, %then ], [ %r.i6419, %else ], !dbg !28
+  %ifval = phi i64 [ %r.nat, %then ], [ %r.nat19, %else ], !dbg !28
   %i20 = load i64, ptr %i, align 8, !dbg !29
   %add = add i64 %i20, 1, !dbg !29
   store i64 %add, ptr %i, align 8, !dbg !29
@@ -136,8 +136,8 @@ merge28:                                          ; preds = %else27, %merge57
   %v.i6468 = ptrtoint ptr %emit_dir67 to i64, !dbg !37
   %a.ptr69 = inttoptr i64 %v.i6468 to ptr, !dbg !37
   %call70 = call ptr @__vela_string_concat(ptr %a.ptr69, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64) to ptr)), !dbg !37
-  %r.i6471 = ptrtoint ptr %call70 to i64, !dbg !37
-  store i64 %r.i6471, ptr %result, align 8, !dbg !37
+  %r.nat71 = ptrtoint ptr %call70 to i64, !dbg !37
+  store i64 %r.nat71, ptr %result, align 8, !dbg !37
     #dbg_declare(ptr %result, !15, !DIExpression(), !38)
   %result72 = load ptr, ptr %result, align 8, !dbg !39
   %v.i6473 = ptrtoint ptr %result72 to i64, !dbg !39
@@ -146,8 +146,8 @@ merge28:                                          ; preds = %else27, %merge57
   %a.ptr76 = inttoptr i64 %v.i6473 to ptr, !dbg !39
   %a.ptr77 = inttoptr i64 %v.i6475 to ptr, !dbg !39
   %call78 = call ptr @__vela_string_concat(ptr %a.ptr76, ptr %a.ptr77), !dbg !39
-  %r.i6479 = ptrtoint ptr %call78 to i64, !dbg !39
-  store i64 %r.i6479, ptr %result, align 8, !dbg !39
+  %r.nat79 = ptrtoint ptr %call78 to i64, !dbg !39
+  store i64 %r.nat79, ptr %result, align 8, !dbg !39
   %result80 = load ptr, ptr %result, align 8, !dbg !40
   %v.i6481 = ptrtoint ptr %result80 to i64, !dbg !40
   %ret.ptr = inttoptr i64 %v.i6481 to ptr, !dbg !40
@@ -182,15 +182,15 @@ then55:                                           ; preds = %and.merge49
   %call61 = call i64 @substr(i64 %v.i6459, i64 0, i64 %sub60), !dbg !36
   %a.ptr62 = inttoptr i64 %call61 to ptr, !dbg !36
   %call63 = call ptr @__vela_string_concat(ptr %a.ptr62, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr)), !dbg !36
-  %r.i6464 = ptrtoint ptr %call63 to i64, !dbg !36
-  store i64 %r.i6464, ptr %safe, align 8, !dbg !36
+  %r.nat64 = ptrtoint ptr %call63 to i64, !dbg !36
+  store i64 %r.nat64, ptr %safe, align 8, !dbg !36
   br label %merge57, !dbg !36
 
 else56:                                           ; preds = %and.merge49
   br label %merge57, !dbg !36
 
 merge57:                                          ; preds = %else56, %then55
-  %ifval65 = phi i64 [ %r.i6464, %then55 ], [ 0, %else56 ], !dbg !36
+  %ifval65 = phi i64 [ %r.nat64, %then55 ], [ 0, %else56 ], !dbg !36
   br label %merge28, !dbg !36
 }
 

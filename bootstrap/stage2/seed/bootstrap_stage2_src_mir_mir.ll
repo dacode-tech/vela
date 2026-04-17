@@ -1394,8 +1394,8 @@ entry:
 define ptr @const_bool(i1 %0) !dbg !36 {
 entry:
   %value = alloca i64, align 8, !dbg !35
-  %p.i64 = zext i1 %0 to i64, !dbg !35
-  store i64 %p.i64, ptr %value, align 8, !dbg !35
+  %p.nat = zext i1 %0 to i64, !dbg !35
+  store i64 %p.nat, ptr %value, align 8, !dbg !35
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !39
   %value1 = load i64, ptr %value, align 8, !dbg !39
   %enum.ptr = call ptr @MirConstKind.Bool(i64 %value1), !dbg !39
@@ -1578,15 +1578,15 @@ entry:
 define ptr @return_void_term() !dbg !76 {
 entry:
   %call = call ptr @const_unit(), !dbg !80
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !80
+  %r.nat = ptrtoint ptr %call to i64, !dbg !80
   %dummy = alloca i64, align 8, !dbg !80
-  store i64 %r.i64, ptr %dummy, align 8, !dbg !80
+  store i64 %r.nat, ptr %dummy, align 8, !dbg !80
     #dbg_declare(ptr %dummy, !78, !DIExpression(), !81)
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !82
   %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !82
   store i64 0, ptr %field, align 8, !dbg !82
   %field1 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !82
-  store i64 %r.i64, ptr %field1, align 8, !dbg !82
+  store i64 %r.nat, ptr %field1, align 8, !dbg !82
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !82
   %ret = alloca i64, align 8, !dbg !82
   store i64 %struct.i64, ptr %ret, align 8, !dbg !82
@@ -1924,8 +1924,8 @@ declare i64 @RefTypeInfo.__field_get_elem(i64)
 define ptr @dummy_place() !dbg !114 {
 entry:
   %call = call ptr @local_place(i64 0), !dbg !115
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !115
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !115
+  %r.nat = ptrtoint ptr %call to i64, !dbg !115
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !115
   ret ptr %ret.ptr, !dbg !115
 }
 
@@ -1941,9 +1941,9 @@ entry:
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !119
   store i64 0, ptr %field, align 8, !dbg !119
   %call = call ptr @dummy_place(), !dbg !119
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !119
+  %r.nat = ptrtoint ptr %call to i64, !dbg !119
   %field1 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !119
-  store i64 %r.i64, ptr %field1, align 8, !dbg !119
+  store i64 %r.nat, ptr %field1, align 8, !dbg !119
   %func_name2 = load ptr, ptr %func_name, align 8, !dbg !119
   %v.i64 = ptrtoint ptr %func_name2 to i64, !dbg !119
   %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !119

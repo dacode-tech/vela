@@ -2422,8 +2422,8 @@ entry:
 define ptr @hir_float_lit(double %0, ptr %1, i64 %2) !dbg !6 {
 entry:
   %value = alloca i64, align 8, !dbg !5
-  %p.i64 = bitcast double %0 to i64, !dbg !5
-  store i64 %p.i64, ptr %value, align 8, !dbg !5
+  %p.nat = bitcast double %0 to i64, !dbg !5
+  store i64 %p.nat, ptr %value, align 8, !dbg !5
   %typ = alloca ptr, align 8, !dbg !5
   store ptr %1, ptr %typ, align 8, !dbg !5
   %pos = alloca i64, align 8, !dbg !5
@@ -2449,8 +2449,8 @@ entry:
 define ptr @hir_bool_lit(i1 %0, i64 %1) !dbg !8 {
 entry:
   %value = alloca i64, align 8, !dbg !7
-  %p.i64 = zext i1 %0 to i64, !dbg !7
-  store i64 %p.i64, ptr %value, align 8, !dbg !7
+  %p.nat = zext i1 %0 to i64, !dbg !7
+  store i64 %p.nat, ptr %value, align 8, !dbg !7
   %pos = alloca i64, align 8, !dbg !7
   store i64 %1, ptr %pos, align 8, !dbg !7
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !12

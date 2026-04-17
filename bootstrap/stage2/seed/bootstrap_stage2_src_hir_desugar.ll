@@ -157,7 +157,7 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
   %match.cmp = icmp eq i64 %tag, %ctag, !dbg !15
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !15
 
-match.end:                                        ; preds = %match.next48
+match.end:                                        ; preds = %match.next45
   %match.val = load i64, ptr %match.res, align 8, !dbg !17
   ret i64 %match.val, !dbg !17
 
@@ -165,103 +165,98 @@ match.arm:                                        ; preds = %tag.done
   %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !15
   %pay.ptr = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr2, i32 0, i32 1, !dbg !15
   %payload = load i64, ptr %pay.ptr, align 8, !dbg !15
-  %tag2 = call i64 @HirDecl.Fn(), !dbg !18
-  %self3 = load ptr, ptr %self, align 8, !dbg !18
-  %v.i644 = ptrtoint ptr %self3 to i64, !dbg !18
-  %a.ptr = inttoptr i64 %v.i644 to ptr, !dbg !18
-  %a.ptr5 = inttoptr i64 %payload to ptr, !dbg !18
-  %call = call i64 @HirDesugar.desugar_fn(ptr %a.ptr, ptr %a.ptr5), !dbg !18
-  %shl = shl i64 %call, 8, !dbg !18
-  %enum = or i64 %shl, %tag2, !dbg !18
-  ret i64 %enum, !dbg !18
+  %self2 = load ptr, ptr %self, align 8, !dbg !18
+  %v.i643 = ptrtoint ptr %self2 to i64, !dbg !18
+  %a.ptr = inttoptr i64 %v.i643 to ptr, !dbg !18
+  %a.ptr4 = inttoptr i64 %payload to ptr, !dbg !18
+  %call = call i64 @HirDesugar.desugar_fn(ptr %a.ptr, ptr %a.ptr4), !dbg !18
+  %enum.ptr = call ptr @HirDecl.Fn(i64 %call), !dbg !18
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !18
+  ret i64 %enum.i64, !dbg !18
 
 match.next:                                       ; preds = %tag.done
-  %ctor.ptr7 = call ptr @HirDecl.Struct(), !dbg !18
-  %ctag.ptr8 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr7, i32 0, i32 0, !dbg !18
-  %ctag.i89 = load i8, ptr %ctag.ptr8, align 1, !dbg !18
-  %ctag10 = zext i8 %ctag.i89 to i64, !dbg !18
-  %match.cmp11 = icmp eq i64 %tag, %ctag10, !dbg !18
-  br i1 %match.cmp11, label %match.arm6, label %match.next12, !dbg !18
+  %ctor.ptr6 = call ptr @HirDecl.Struct(), !dbg !18
+  %ctag.ptr7 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr6, i32 0, i32 0, !dbg !18
+  %ctag.i88 = load i8, ptr %ctag.ptr7, align 1, !dbg !18
+  %ctag9 = zext i8 %ctag.i88 to i64, !dbg !18
+  %match.cmp10 = icmp eq i64 %tag, %ctag9, !dbg !18
+  br i1 %match.cmp10, label %match.arm5, label %match.next11, !dbg !18
 
-match.arm6:                                       ; preds = %match.next
-  %subj.ptr213 = inttoptr i64 %v.i64 to ptr, !dbg !18
-  %pay.ptr14 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr213, i32 0, i32 1, !dbg !18
-  %payload15 = load i64, ptr %pay.ptr14, align 8, !dbg !18
-  %tag16 = call i64 @HirDecl.Struct(), !dbg !19
-  %self17 = load ptr, ptr %self, align 8, !dbg !19
-  %v.i6418 = ptrtoint ptr %self17 to i64, !dbg !19
-  %a.ptr19 = inttoptr i64 %v.i6418 to ptr, !dbg !19
-  %a.ptr20 = inttoptr i64 %payload15 to ptr, !dbg !19
-  %call21 = call i64 @HirDesugar.desugar_struct_decl(ptr %a.ptr19, ptr %a.ptr20), !dbg !19
-  %shl22 = shl i64 %call21, 8, !dbg !19
-  %enum23 = or i64 %shl22, %tag16, !dbg !19
-  ret i64 %enum23, !dbg !19
+match.arm5:                                       ; preds = %match.next
+  %subj.ptr212 = inttoptr i64 %v.i64 to ptr, !dbg !18
+  %pay.ptr13 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr212, i32 0, i32 1, !dbg !18
+  %payload14 = load i64, ptr %pay.ptr13, align 8, !dbg !18
+  %self15 = load ptr, ptr %self, align 8, !dbg !19
+  %v.i6416 = ptrtoint ptr %self15 to i64, !dbg !19
+  %a.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !19
+  %a.ptr18 = inttoptr i64 %payload14 to ptr, !dbg !19
+  %call19 = call i64 @HirDesugar.desugar_struct_decl(ptr %a.ptr17, ptr %a.ptr18), !dbg !19
+  %enum.ptr20 = call ptr @HirDecl.Struct(i64 %call19), !dbg !19
+  %enum.i6421 = ptrtoint ptr %enum.ptr20 to i64, !dbg !19
+  ret i64 %enum.i6421, !dbg !19
 
-match.next12:                                     ; preds = %match.next
-  %ctor.ptr25 = call ptr @HirDecl.Impl(), !dbg !19
-  %ctag.ptr26 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr25, i32 0, i32 0, !dbg !19
-  %ctag.i827 = load i8, ptr %ctag.ptr26, align 1, !dbg !19
-  %ctag28 = zext i8 %ctag.i827 to i64, !dbg !19
-  %match.cmp29 = icmp eq i64 %tag, %ctag28, !dbg !19
-  br i1 %match.cmp29, label %match.arm24, label %match.next30, !dbg !19
+match.next11:                                     ; preds = %match.next
+  %ctor.ptr23 = call ptr @HirDecl.Impl(), !dbg !19
+  %ctag.ptr24 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr23, i32 0, i32 0, !dbg !19
+  %ctag.i825 = load i8, ptr %ctag.ptr24, align 1, !dbg !19
+  %ctag26 = zext i8 %ctag.i825 to i64, !dbg !19
+  %match.cmp27 = icmp eq i64 %tag, %ctag26, !dbg !19
+  br i1 %match.cmp27, label %match.arm22, label %match.next28, !dbg !19
 
-match.arm24:                                      ; preds = %match.next12
-  %subj.ptr231 = inttoptr i64 %v.i64 to ptr, !dbg !19
-  %pay.ptr32 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr231, i32 0, i32 1, !dbg !19
-  %payload33 = load i64, ptr %pay.ptr32, align 8, !dbg !19
-  %tag34 = call i64 @HirDecl.Impl(), !dbg !20
-  %self35 = load ptr, ptr %self, align 8, !dbg !20
-  %v.i6436 = ptrtoint ptr %self35 to i64, !dbg !20
-  %a.ptr37 = inttoptr i64 %v.i6436 to ptr, !dbg !20
-  %a.ptr38 = inttoptr i64 %payload33 to ptr, !dbg !20
-  %call39 = call i64 @HirDesugar.desugar_impl_decl(ptr %a.ptr37, ptr %a.ptr38), !dbg !20
-  %shl40 = shl i64 %call39, 8, !dbg !20
-  %enum41 = or i64 %shl40, %tag34, !dbg !20
-  ret i64 %enum41, !dbg !20
+match.arm22:                                      ; preds = %match.next11
+  %subj.ptr229 = inttoptr i64 %v.i64 to ptr, !dbg !19
+  %pay.ptr30 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr229, i32 0, i32 1, !dbg !19
+  %payload31 = load i64, ptr %pay.ptr30, align 8, !dbg !19
+  %self32 = load ptr, ptr %self, align 8, !dbg !20
+  %v.i6433 = ptrtoint ptr %self32 to i64, !dbg !20
+  %a.ptr34 = inttoptr i64 %v.i6433 to ptr, !dbg !20
+  %a.ptr35 = inttoptr i64 %payload31 to ptr, !dbg !20
+  %call36 = call i64 @HirDesugar.desugar_impl_decl(ptr %a.ptr34, ptr %a.ptr35), !dbg !20
+  %enum.ptr37 = call ptr @HirDecl.Impl(i64 %call36), !dbg !20
+  %enum.i6438 = ptrtoint ptr %enum.ptr37 to i64, !dbg !20
+  ret i64 %enum.i6438, !dbg !20
 
-match.next30:                                     ; preds = %match.next12
-  %ctor.ptr43 = call ptr @HirDecl.Trait(), !dbg !20
-  %ctag.ptr44 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr43, i32 0, i32 0, !dbg !20
-  %ctag.i845 = load i8, ptr %ctag.ptr44, align 1, !dbg !20
-  %ctag46 = zext i8 %ctag.i845 to i64, !dbg !20
-  %match.cmp47 = icmp eq i64 %tag, %ctag46, !dbg !20
-  br i1 %match.cmp47, label %match.arm42, label %match.next48, !dbg !20
+match.next28:                                     ; preds = %match.next11
+  %ctor.ptr40 = call ptr @HirDecl.Trait(), !dbg !20
+  %ctag.ptr41 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr40, i32 0, i32 0, !dbg !20
+  %ctag.i842 = load i8, ptr %ctag.ptr41, align 1, !dbg !20
+  %ctag43 = zext i8 %ctag.i842 to i64, !dbg !20
+  %match.cmp44 = icmp eq i64 %tag, %ctag43, !dbg !20
+  br i1 %match.cmp44, label %match.arm39, label %match.next45, !dbg !20
 
-match.arm42:                                      ; preds = %match.next30
-  %subj.ptr249 = inttoptr i64 %v.i64 to ptr, !dbg !20
-  %pay.ptr50 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr249, i32 0, i32 1, !dbg !20
-  %payload51 = load i64, ptr %pay.ptr50, align 8, !dbg !20
-  %tag52 = call i64 @HirDecl.Trait(), !dbg !21
-  %self53 = load ptr, ptr %self, align 8, !dbg !21
-  %v.i6454 = ptrtoint ptr %self53 to i64, !dbg !21
-  %a.ptr55 = inttoptr i64 %v.i6454 to ptr, !dbg !21
-  %a.ptr56 = inttoptr i64 %payload51 to ptr, !dbg !21
-  %call57 = call i64 @HirDesugar.desugar_trait_decl(ptr %a.ptr55, ptr %a.ptr56), !dbg !21
-  %shl58 = shl i64 %call57, 8, !dbg !21
-  %enum59 = or i64 %shl58, %tag52, !dbg !21
-  ret i64 %enum59, !dbg !21
+match.arm39:                                      ; preds = %match.next28
+  %subj.ptr246 = inttoptr i64 %v.i64 to ptr, !dbg !20
+  %pay.ptr47 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr246, i32 0, i32 1, !dbg !20
+  %payload48 = load i64, ptr %pay.ptr47, align 8, !dbg !20
+  %self49 = load ptr, ptr %self, align 8, !dbg !21
+  %v.i6450 = ptrtoint ptr %self49 to i64, !dbg !21
+  %a.ptr51 = inttoptr i64 %v.i6450 to ptr, !dbg !21
+  %a.ptr52 = inttoptr i64 %payload48 to ptr, !dbg !21
+  %call53 = call i64 @HirDesugar.desugar_trait_decl(ptr %a.ptr51, ptr %a.ptr52), !dbg !21
+  %enum.ptr54 = call ptr @HirDecl.Trait(i64 %call53), !dbg !21
+  %enum.i6455 = ptrtoint ptr %enum.ptr54 to i64, !dbg !21
+  ret i64 %enum.i6455, !dbg !21
 
-match.next48:                                     ; preds = %match.next30
-  %ctor.ptr61 = call ptr @HirDecl.Enum(), !dbg !21
-  %ctag.ptr62 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr61, i32 0, i32 0, !dbg !21
-  %ctag.i863 = load i8, ptr %ctag.ptr62, align 1, !dbg !21
-  %ctag64 = zext i8 %ctag.i863 to i64, !dbg !21
-  %match.cmp65 = icmp eq i64 %tag, %ctag64, !dbg !21
-  br i1 %match.cmp65, label %match.arm60, label %match.end, !dbg !21
+match.next45:                                     ; preds = %match.next28
+  %ctor.ptr57 = call ptr @HirDecl.Enum(), !dbg !21
+  %ctag.ptr58 = getelementptr inbounds nuw %HirDecl, ptr %ctor.ptr57, i32 0, i32 0, !dbg !21
+  %ctag.i859 = load i8, ptr %ctag.ptr58, align 1, !dbg !21
+  %ctag60 = zext i8 %ctag.i859 to i64, !dbg !21
+  %match.cmp61 = icmp eq i64 %tag, %ctag60, !dbg !21
+  br i1 %match.cmp61, label %match.arm56, label %match.end, !dbg !21
 
-match.arm60:                                      ; preds = %match.next48
-  %subj.ptr266 = inttoptr i64 %v.i64 to ptr, !dbg !21
-  %pay.ptr67 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr266, i32 0, i32 1, !dbg !21
-  %payload68 = load i64, ptr %pay.ptr67, align 8, !dbg !21
-  %tag69 = call i64 @HirDecl.Enum(), !dbg !17
-  %self70 = load ptr, ptr %self, align 8, !dbg !17
-  %v.i6471 = ptrtoint ptr %self70 to i64, !dbg !17
-  %a.ptr72 = inttoptr i64 %v.i6471 to ptr, !dbg !17
-  %a.ptr73 = inttoptr i64 %payload68 to ptr, !dbg !17
-  %call74 = call i64 @HirDesugar.desugar_enum_decl(ptr %a.ptr72, ptr %a.ptr73), !dbg !17
-  %shl75 = shl i64 %call74, 8, !dbg !17
-  %enum76 = or i64 %shl75, %tag69, !dbg !17
-  ret i64 %enum76, !dbg !17
+match.arm56:                                      ; preds = %match.next45
+  %subj.ptr262 = inttoptr i64 %v.i64 to ptr, !dbg !21
+  %pay.ptr63 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr262, i32 0, i32 1, !dbg !21
+  %payload64 = load i64, ptr %pay.ptr63, align 8, !dbg !21
+  %self65 = load ptr, ptr %self, align 8, !dbg !17
+  %v.i6466 = ptrtoint ptr %self65 to i64, !dbg !17
+  %a.ptr67 = inttoptr i64 %v.i6466 to ptr, !dbg !17
+  %a.ptr68 = inttoptr i64 %payload64 to ptr, !dbg !17
+  %call69 = call i64 @HirDesugar.desugar_enum_decl(ptr %a.ptr67, ptr %a.ptr68), !dbg !17
+  %enum.ptr70 = call ptr @HirDecl.Enum(i64 %call69), !dbg !17
+  %enum.i6471 = ptrtoint ptr %enum.ptr70 to i64, !dbg !17
+  ret i64 %enum.i6471, !dbg !17
 }
 
 declare i64 @HirDecl.Fn()
@@ -639,9 +634,9 @@ iter.end:                                         ; preds = %iter.cond
   %a.ptr11 = inttoptr i64 %v.i649 to ptr, !dbg !59
   %a.ptr12 = inttoptr i64 %stmts10 to ptr, !dbg !59
   %call13 = call ptr @HirDesugar.remove_unreachable(ptr %a.ptr11, ptr %a.ptr12), !dbg !59
-  %r.i64 = ptrtoint ptr %call13 to i64, !dbg !59
+  %r.nat = ptrtoint ptr %call13 to i64, !dbg !59
   %cleaned = alloca i64, align 8, !dbg !59
-  store i64 %r.i64, ptr %cleaned, align 8, !dbg !59
+  store i64 %r.nat, ptr %cleaned, align 8, !dbg !59
     #dbg_declare(ptr %cleaned, !54, !DIExpression(), !60)
   %result = alloca i64, align 8, !dbg !61
   %etag = call i64 @Option.None(), !dbg !61
@@ -667,7 +662,7 @@ match.end:                                        ; preds = %match.arm23, %match
   %field27 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !64
   store i64 %pos, ptr %field27, align 8, !dbg !64
   %field28 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !64
-  store i64 %r.i64, ptr %field28, align 8, !dbg !64
+  store i64 %r.nat, ptr %field28, align 8, !dbg !64
   %result29 = load i64, ptr %result, align 8, !dbg !64
   %field30 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !64
   store i64 %result29, ptr %field30, align 8, !dbg !64
@@ -746,7 +741,7 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
   %match.cmp = icmp eq i64 %tag, %ctag, !dbg !64
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !64
 
-match.end:                                        ; preds = %match.next174
+match.end:                                        ; preds = %match.next166
   %match.val = load i64, ptr %match.res, align 8, !dbg !66
   ret i64 %match.val, !dbg !66
 
@@ -754,270 +749,260 @@ match.arm:                                        ; preds = %tag.done
   %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !64
   %pay.ptr = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2, i32 0, i32 1, !dbg !64
   %payload = load i64, ptr %pay.ptr, align 8, !dbg !64
-  %tag2 = call i64 @HirStmt.Expr(), !dbg !67
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !67
-  %self3 = load ptr, ptr %self, align 8, !dbg !67
-  %v.i644 = ptrtoint ptr %self3 to i64, !dbg !67
+  %self2 = load ptr, ptr %self, align 8, !dbg !67
+  %v.i643 = ptrtoint ptr %self2 to i64, !dbg !67
   %s.ptr = inttoptr i64 %payload to ptr, !dbg !67
   %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !67
   %expr = load i64, ptr %field, align 8, !dbg !67
-  %a.ptr = inttoptr i64 %v.i644 to ptr, !dbg !67
-  %a.ptr5 = inttoptr i64 %expr to ptr, !dbg !67
-  %call = call i64 @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr5), !dbg !67
-  %field6 = getelementptr inbounds nuw { i64 }, ptr %struct, i32 0, i32 0, !dbg !67
-  store i64 %call, ptr %field6, align 8, !dbg !67
+  %a.ptr = inttoptr i64 %v.i643 to ptr, !dbg !67
+  %a.ptr4 = inttoptr i64 %expr to ptr, !dbg !67
+  %call = call i64 @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr4), !dbg !67
+  %field5 = getelementptr inbounds nuw { i64 }, ptr %struct, i32 0, i32 0, !dbg !67
+  store i64 %call, ptr %field5, align 8, !dbg !67
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !67
-  %shl = shl i64 %struct.i64, 8, !dbg !67
-  %enum = or i64 %shl, %tag2, !dbg !67
-  ret i64 %enum, !dbg !67
+  %enum.ptr = call ptr @HirStmt.Expr(i64 %struct.i64), !dbg !67
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !67
+  ret i64 %enum.i64, !dbg !67
 
 match.next:                                       ; preds = %tag.done
-  %ctor.ptr8 = call ptr @HirStmt.VarDecl(), !dbg !67
-  %ctag.ptr9 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr8, i32 0, i32 0, !dbg !67
-  %ctag.i810 = load i8, ptr %ctag.ptr9, align 1, !dbg !67
-  %ctag11 = zext i8 %ctag.i810 to i64, !dbg !67
-  %match.cmp12 = icmp eq i64 %tag, %ctag11, !dbg !67
-  br i1 %match.cmp12, label %match.arm7, label %match.next13, !dbg !67
+  %ctor.ptr7 = call ptr @HirStmt.VarDecl(), !dbg !67
+  %ctag.ptr8 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr7, i32 0, i32 0, !dbg !67
+  %ctag.i89 = load i8, ptr %ctag.ptr8, align 1, !dbg !67
+  %ctag10 = zext i8 %ctag.i89 to i64, !dbg !67
+  %match.cmp11 = icmp eq i64 %tag, %ctag10, !dbg !67
+  br i1 %match.cmp11, label %match.arm6, label %match.next12, !dbg !67
 
-match.arm7:                                       ; preds = %match.next
-  %subj.ptr214 = inttoptr i64 %v.i64 to ptr, !dbg !67
-  %pay.ptr15 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr214, i32 0, i32 1, !dbg !67
-  %payload16 = load i64, ptr %pay.ptr15, align 8, !dbg !67
-  %tag17 = call i64 @HirStmt.VarDecl(), !dbg !68
-  %self18 = load ptr, ptr %self, align 8, !dbg !68
-  %v.i6419 = ptrtoint ptr %self18 to i64, !dbg !68
-  %a.ptr20 = inttoptr i64 %v.i6419 to ptr, !dbg !68
-  %a.ptr21 = inttoptr i64 %payload16 to ptr, !dbg !68
-  %call22 = call i64 @HirDesugar.desugar_var_decl(ptr %a.ptr20, ptr %a.ptr21), !dbg !68
-  %shl23 = shl i64 %call22, 8, !dbg !68
-  %enum24 = or i64 %shl23, %tag17, !dbg !68
-  ret i64 %enum24, !dbg !68
+match.arm6:                                       ; preds = %match.next
+  %subj.ptr213 = inttoptr i64 %v.i64 to ptr, !dbg !67
+  %pay.ptr14 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr213, i32 0, i32 1, !dbg !67
+  %payload15 = load i64, ptr %pay.ptr14, align 8, !dbg !67
+  %self16 = load ptr, ptr %self, align 8, !dbg !68
+  %v.i6417 = ptrtoint ptr %self16 to i64, !dbg !68
+  %a.ptr18 = inttoptr i64 %v.i6417 to ptr, !dbg !68
+  %a.ptr19 = inttoptr i64 %payload15 to ptr, !dbg !68
+  %call20 = call i64 @HirDesugar.desugar_var_decl(ptr %a.ptr18, ptr %a.ptr19), !dbg !68
+  %enum.ptr21 = call ptr @HirStmt.VarDecl(i64 %call20), !dbg !68
+  %enum.i6422 = ptrtoint ptr %enum.ptr21 to i64, !dbg !68
+  ret i64 %enum.i6422, !dbg !68
 
-match.next13:                                     ; preds = %match.next
-  %ctor.ptr26 = call ptr @HirStmt.ConstDecl(), !dbg !68
-  %ctag.ptr27 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr26, i32 0, i32 0, !dbg !68
-  %ctag.i828 = load i8, ptr %ctag.ptr27, align 1, !dbg !68
-  %ctag29 = zext i8 %ctag.i828 to i64, !dbg !68
-  %match.cmp30 = icmp eq i64 %tag, %ctag29, !dbg !68
-  br i1 %match.cmp30, label %match.arm25, label %match.next31, !dbg !68
+match.next12:                                     ; preds = %match.next
+  %ctor.ptr24 = call ptr @HirStmt.ConstDecl(), !dbg !68
+  %ctag.ptr25 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr24, i32 0, i32 0, !dbg !68
+  %ctag.i826 = load i8, ptr %ctag.ptr25, align 1, !dbg !68
+  %ctag27 = zext i8 %ctag.i826 to i64, !dbg !68
+  %match.cmp28 = icmp eq i64 %tag, %ctag27, !dbg !68
+  br i1 %match.cmp28, label %match.arm23, label %match.next29, !dbg !68
 
-match.arm25:                                      ; preds = %match.next13
-  %subj.ptr232 = inttoptr i64 %v.i64 to ptr, !dbg !68
-  %pay.ptr33 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr232, i32 0, i32 1, !dbg !68
-  %payload34 = load i64, ptr %pay.ptr33, align 8, !dbg !68
-  %tag35 = call i64 @HirStmt.ConstDecl(), !dbg !69
-  %self36 = load ptr, ptr %self, align 8, !dbg !69
-  %v.i6437 = ptrtoint ptr %self36 to i64, !dbg !69
-  %a.ptr38 = inttoptr i64 %v.i6437 to ptr, !dbg !69
-  %a.ptr39 = inttoptr i64 %payload34 to ptr, !dbg !69
-  %call40 = call i64 @HirDesugar.desugar_const_decl(ptr %a.ptr38, ptr %a.ptr39), !dbg !69
-  %shl41 = shl i64 %call40, 8, !dbg !69
-  %enum42 = or i64 %shl41, %tag35, !dbg !69
-  ret i64 %enum42, !dbg !69
+match.arm23:                                      ; preds = %match.next12
+  %subj.ptr230 = inttoptr i64 %v.i64 to ptr, !dbg !68
+  %pay.ptr31 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr230, i32 0, i32 1, !dbg !68
+  %payload32 = load i64, ptr %pay.ptr31, align 8, !dbg !68
+  %self33 = load ptr, ptr %self, align 8, !dbg !69
+  %v.i6434 = ptrtoint ptr %self33 to i64, !dbg !69
+  %a.ptr35 = inttoptr i64 %v.i6434 to ptr, !dbg !69
+  %a.ptr36 = inttoptr i64 %payload32 to ptr, !dbg !69
+  %call37 = call i64 @HirDesugar.desugar_const_decl(ptr %a.ptr35, ptr %a.ptr36), !dbg !69
+  %enum.ptr38 = call ptr @HirStmt.ConstDecl(i64 %call37), !dbg !69
+  %enum.i6439 = ptrtoint ptr %enum.ptr38 to i64, !dbg !69
+  ret i64 %enum.i6439, !dbg !69
 
-match.next31:                                     ; preds = %match.next13
-  %ctor.ptr44 = call ptr @HirStmt.Assign(), !dbg !69
-  %ctag.ptr45 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr44, i32 0, i32 0, !dbg !69
-  %ctag.i846 = load i8, ptr %ctag.ptr45, align 1, !dbg !69
-  %ctag47 = zext i8 %ctag.i846 to i64, !dbg !69
-  %match.cmp48 = icmp eq i64 %tag, %ctag47, !dbg !69
-  br i1 %match.cmp48, label %match.arm43, label %match.next49, !dbg !69
+match.next29:                                     ; preds = %match.next12
+  %ctor.ptr41 = call ptr @HirStmt.Assign(), !dbg !69
+  %ctag.ptr42 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr41, i32 0, i32 0, !dbg !69
+  %ctag.i843 = load i8, ptr %ctag.ptr42, align 1, !dbg !69
+  %ctag44 = zext i8 %ctag.i843 to i64, !dbg !69
+  %match.cmp45 = icmp eq i64 %tag, %ctag44, !dbg !69
+  br i1 %match.cmp45, label %match.arm40, label %match.next46, !dbg !69
 
-match.arm43:                                      ; preds = %match.next31
-  %subj.ptr250 = inttoptr i64 %v.i64 to ptr, !dbg !69
-  %pay.ptr51 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr250, i32 0, i32 1, !dbg !69
-  %payload52 = load i64, ptr %pay.ptr51, align 8, !dbg !69
-  %tag53 = call i64 @HirStmt.Assign(), !dbg !70
-  %struct54 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !70
-  %self55 = load ptr, ptr %self, align 8, !dbg !70
-  %v.i6456 = ptrtoint ptr %self55 to i64, !dbg !70
-  %s.ptr57 = inttoptr i64 %payload52 to ptr, !dbg !70
-  %field58 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr57, i32 0, i32 0, !dbg !70
-  %target = load i64, ptr %field58, align 8, !dbg !70
-  %a.ptr59 = inttoptr i64 %v.i6456 to ptr, !dbg !70
-  %a.ptr60 = inttoptr i64 %target to ptr, !dbg !70
-  %call61 = call i64 @HirDesugar.desugar_expr(ptr %a.ptr59, ptr %a.ptr60), !dbg !70
-  %field62 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct54, i32 0, i32 0, !dbg !70
-  store i64 %call61, ptr %field62, align 8, !dbg !70
-  %s.ptr63 = inttoptr i64 %payload52 to ptr, !dbg !70
-  %field64 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr63, i32 0, i32 1, !dbg !70
-  %pos = load i64, ptr %field64, align 8, !dbg !70
-  %field65 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct54, i32 0, i32 1, !dbg !70
-  store i64 %pos, ptr %field65, align 8, !dbg !70
-  %self66 = load ptr, ptr %self, align 8, !dbg !70
-  %v.i6467 = ptrtoint ptr %self66 to i64, !dbg !70
-  %s.ptr68 = inttoptr i64 %payload52 to ptr, !dbg !70
-  %field69 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr68, i32 0, i32 2, !dbg !70
-  %value = load i64, ptr %field69, align 8, !dbg !70
-  %a.ptr70 = inttoptr i64 %v.i6467 to ptr, !dbg !70
-  %a.ptr71 = inttoptr i64 %value to ptr, !dbg !70
-  %call72 = call i64 @HirDesugar.desugar_expr(ptr %a.ptr70, ptr %a.ptr71), !dbg !70
-  %field73 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct54, i32 0, i32 2, !dbg !70
-  store i64 %call72, ptr %field73, align 8, !dbg !70
-  %struct.i6474 = ptrtoint ptr %struct54 to i64, !dbg !70
-  %shl75 = shl i64 %struct.i6474, 8, !dbg !70
-  %enum76 = or i64 %shl75, %tag53, !dbg !70
-  ret i64 %enum76, !dbg !70
+match.arm40:                                      ; preds = %match.next29
+  %subj.ptr247 = inttoptr i64 %v.i64 to ptr, !dbg !69
+  %pay.ptr48 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr247, i32 0, i32 1, !dbg !69
+  %payload49 = load i64, ptr %pay.ptr48, align 8, !dbg !69
+  %struct50 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !70
+  %self51 = load ptr, ptr %self, align 8, !dbg !70
+  %v.i6452 = ptrtoint ptr %self51 to i64, !dbg !70
+  %s.ptr53 = inttoptr i64 %payload49 to ptr, !dbg !70
+  %field54 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr53, i32 0, i32 0, !dbg !70
+  %target = load i64, ptr %field54, align 8, !dbg !70
+  %a.ptr55 = inttoptr i64 %v.i6452 to ptr, !dbg !70
+  %a.ptr56 = inttoptr i64 %target to ptr, !dbg !70
+  %call57 = call i64 @HirDesugar.desugar_expr(ptr %a.ptr55, ptr %a.ptr56), !dbg !70
+  %field58 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct50, i32 0, i32 0, !dbg !70
+  store i64 %call57, ptr %field58, align 8, !dbg !70
+  %s.ptr59 = inttoptr i64 %payload49 to ptr, !dbg !70
+  %field60 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr59, i32 0, i32 1, !dbg !70
+  %pos = load i64, ptr %field60, align 8, !dbg !70
+  %field61 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct50, i32 0, i32 1, !dbg !70
+  store i64 %pos, ptr %field61, align 8, !dbg !70
+  %self62 = load ptr, ptr %self, align 8, !dbg !70
+  %v.i6463 = ptrtoint ptr %self62 to i64, !dbg !70
+  %s.ptr64 = inttoptr i64 %payload49 to ptr, !dbg !70
+  %field65 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr64, i32 0, i32 2, !dbg !70
+  %value = load i64, ptr %field65, align 8, !dbg !70
+  %a.ptr66 = inttoptr i64 %v.i6463 to ptr, !dbg !70
+  %a.ptr67 = inttoptr i64 %value to ptr, !dbg !70
+  %call68 = call i64 @HirDesugar.desugar_expr(ptr %a.ptr66, ptr %a.ptr67), !dbg !70
+  %field69 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct50, i32 0, i32 2, !dbg !70
+  store i64 %call68, ptr %field69, align 8, !dbg !70
+  %struct.i6470 = ptrtoint ptr %struct50 to i64, !dbg !70
+  %enum.ptr71 = call ptr @HirStmt.Assign(i64 %struct.i6470), !dbg !70
+  %enum.i6472 = ptrtoint ptr %enum.ptr71 to i64, !dbg !70
+  ret i64 %enum.i6472, !dbg !70
 
-match.next49:                                     ; preds = %match.next31
-  %ctor.ptr78 = call ptr @HirStmt.Return(), !dbg !70
-  %ctag.ptr79 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr78, i32 0, i32 0, !dbg !70
-  %ctag.i880 = load i8, ptr %ctag.ptr79, align 1, !dbg !70
-  %ctag81 = zext i8 %ctag.i880 to i64, !dbg !70
-  %match.cmp82 = icmp eq i64 %tag, %ctag81, !dbg !70
-  br i1 %match.cmp82, label %match.arm77, label %match.next83, !dbg !70
+match.next46:                                     ; preds = %match.next29
+  %ctor.ptr74 = call ptr @HirStmt.Return(), !dbg !70
+  %ctag.ptr75 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr74, i32 0, i32 0, !dbg !70
+  %ctag.i876 = load i8, ptr %ctag.ptr75, align 1, !dbg !70
+  %ctag77 = zext i8 %ctag.i876 to i64, !dbg !70
+  %match.cmp78 = icmp eq i64 %tag, %ctag77, !dbg !70
+  br i1 %match.cmp78, label %match.arm73, label %match.next79, !dbg !70
 
-match.arm77:                                      ; preds = %match.next49
-  %subj.ptr284 = inttoptr i64 %v.i64 to ptr, !dbg !70
-  %pay.ptr85 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr284, i32 0, i32 1, !dbg !70
-  %payload86 = load i64, ptr %pay.ptr85, align 8, !dbg !70
-  %tag87 = call i64 @HirStmt.Return(), !dbg !71
-  %self88 = load ptr, ptr %self, align 8, !dbg !71
-  %v.i6489 = ptrtoint ptr %self88 to i64, !dbg !71
-  %a.ptr90 = inttoptr i64 %v.i6489 to ptr, !dbg !71
-  %a.ptr91 = inttoptr i64 %payload86 to ptr, !dbg !71
-  %call92 = call i64 @HirDesugar.desugar_return(ptr %a.ptr90, ptr %a.ptr91), !dbg !71
-  %shl93 = shl i64 %call92, 8, !dbg !71
-  %enum94 = or i64 %shl93, %tag87, !dbg !71
-  ret i64 %enum94, !dbg !71
+match.arm73:                                      ; preds = %match.next46
+  %subj.ptr280 = inttoptr i64 %v.i64 to ptr, !dbg !70
+  %pay.ptr81 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr280, i32 0, i32 1, !dbg !70
+  %payload82 = load i64, ptr %pay.ptr81, align 8, !dbg !70
+  %self83 = load ptr, ptr %self, align 8, !dbg !71
+  %v.i6484 = ptrtoint ptr %self83 to i64, !dbg !71
+  %a.ptr85 = inttoptr i64 %v.i6484 to ptr, !dbg !71
+  %a.ptr86 = inttoptr i64 %payload82 to ptr, !dbg !71
+  %call87 = call i64 @HirDesugar.desugar_return(ptr %a.ptr85, ptr %a.ptr86), !dbg !71
+  %enum.ptr88 = call ptr @HirStmt.Return(i64 %call87), !dbg !71
+  %enum.i6489 = ptrtoint ptr %enum.ptr88 to i64, !dbg !71
+  ret i64 %enum.i6489, !dbg !71
 
-match.next83:                                     ; preds = %match.next49
-  %ctor.ptr96 = call ptr @HirStmt.Loop(), !dbg !71
-  %ctag.ptr97 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr96, i32 0, i32 0, !dbg !71
-  %ctag.i898 = load i8, ptr %ctag.ptr97, align 1, !dbg !71
-  %ctag99 = zext i8 %ctag.i898 to i64, !dbg !71
-  %match.cmp100 = icmp eq i64 %tag, %ctag99, !dbg !71
-  br i1 %match.cmp100, label %match.arm95, label %match.next101, !dbg !71
+match.next79:                                     ; preds = %match.next46
+  %ctor.ptr91 = call ptr @HirStmt.Loop(), !dbg !71
+  %ctag.ptr92 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr91, i32 0, i32 0, !dbg !71
+  %ctag.i893 = load i8, ptr %ctag.ptr92, align 1, !dbg !71
+  %ctag94 = zext i8 %ctag.i893 to i64, !dbg !71
+  %match.cmp95 = icmp eq i64 %tag, %ctag94, !dbg !71
+  br i1 %match.cmp95, label %match.arm90, label %match.next96, !dbg !71
 
-match.arm95:                                      ; preds = %match.next83
-  %subj.ptr2102 = inttoptr i64 %v.i64 to ptr, !dbg !71
-  %pay.ptr103 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2102, i32 0, i32 1, !dbg !71
-  %payload104 = load i64, ptr %pay.ptr103, align 8, !dbg !71
-  %tag105 = call i64 @HirStmt.Loop(), !dbg !72
-  %self106 = load ptr, ptr %self, align 8, !dbg !72
-  %v.i64107 = ptrtoint ptr %self106 to i64, !dbg !72
-  %a.ptr108 = inttoptr i64 %v.i64107 to ptr, !dbg !72
-  %a.ptr109 = inttoptr i64 %payload104 to ptr, !dbg !72
-  %call110 = call i64 @HirDesugar.desugar_loop(ptr %a.ptr108, ptr %a.ptr109), !dbg !72
-  %shl111 = shl i64 %call110, 8, !dbg !72
-  %enum112 = or i64 %shl111, %tag105, !dbg !72
-  ret i64 %enum112, !dbg !72
+match.arm90:                                      ; preds = %match.next79
+  %subj.ptr297 = inttoptr i64 %v.i64 to ptr, !dbg !71
+  %pay.ptr98 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr297, i32 0, i32 1, !dbg !71
+  %payload99 = load i64, ptr %pay.ptr98, align 8, !dbg !71
+  %self100 = load ptr, ptr %self, align 8, !dbg !72
+  %v.i64101 = ptrtoint ptr %self100 to i64, !dbg !72
+  %a.ptr102 = inttoptr i64 %v.i64101 to ptr, !dbg !72
+  %a.ptr103 = inttoptr i64 %payload99 to ptr, !dbg !72
+  %call104 = call i64 @HirDesugar.desugar_loop(ptr %a.ptr102, ptr %a.ptr103), !dbg !72
+  %enum.ptr105 = call ptr @HirStmt.Loop(i64 %call104), !dbg !72
+  %enum.i64106 = ptrtoint ptr %enum.ptr105 to i64, !dbg !72
+  ret i64 %enum.i64106, !dbg !72
 
-match.next101:                                    ; preds = %match.next83
-  %ctor.ptr114 = call ptr @HirStmt.Defer(), !dbg !72
-  %ctag.ptr115 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr114, i32 0, i32 0, !dbg !72
-  %ctag.i8116 = load i8, ptr %ctag.ptr115, align 1, !dbg !72
-  %ctag117 = zext i8 %ctag.i8116 to i64, !dbg !72
-  %match.cmp118 = icmp eq i64 %tag, %ctag117, !dbg !72
-  br i1 %match.cmp118, label %match.arm113, label %match.next119, !dbg !72
+match.next96:                                     ; preds = %match.next79
+  %ctor.ptr108 = call ptr @HirStmt.Defer(), !dbg !72
+  %ctag.ptr109 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr108, i32 0, i32 0, !dbg !72
+  %ctag.i8110 = load i8, ptr %ctag.ptr109, align 1, !dbg !72
+  %ctag111 = zext i8 %ctag.i8110 to i64, !dbg !72
+  %match.cmp112 = icmp eq i64 %tag, %ctag111, !dbg !72
+  br i1 %match.cmp112, label %match.arm107, label %match.next113, !dbg !72
 
-match.arm113:                                     ; preds = %match.next101
-  %subj.ptr2120 = inttoptr i64 %v.i64 to ptr, !dbg !72
-  %pay.ptr121 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2120, i32 0, i32 1, !dbg !72
-  %payload122 = load i64, ptr %pay.ptr121, align 8, !dbg !72
-  %tag123 = call i64 @HirStmt.Defer(), !dbg !73
-  %struct124 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !73
-  %s.ptr125 = inttoptr i64 %payload122 to ptr, !dbg !73
-  %field126 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr125, i32 0, i32 0, !dbg !73
-  %pos127 = load i64, ptr %field126, align 8, !dbg !73
-  %field128 = getelementptr inbounds nuw { i64, i64 }, ptr %struct124, i32 0, i32 0, !dbg !73
-  store i64 %pos127, ptr %field128, align 8, !dbg !73
-  %self129 = load ptr, ptr %self, align 8, !dbg !73
-  %v.i64130 = ptrtoint ptr %self129 to i64, !dbg !73
-  %s.ptr131 = inttoptr i64 %payload122 to ptr, !dbg !73
-  %field132 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr131, i32 0, i32 1, !dbg !73
-  %body = load i64, ptr %field132, align 8, !dbg !73
-  %a.ptr133 = inttoptr i64 %v.i64130 to ptr, !dbg !73
-  %a.ptr134 = inttoptr i64 %body to ptr, !dbg !73
-  %call135 = call i64 @HirDesugar.desugar_block(ptr %a.ptr133, ptr %a.ptr134), !dbg !73
-  %field136 = getelementptr inbounds nuw { i64, i64 }, ptr %struct124, i32 0, i32 1, !dbg !73
-  store i64 %call135, ptr %field136, align 8, !dbg !73
-  %struct.i64137 = ptrtoint ptr %struct124 to i64, !dbg !73
-  %shl138 = shl i64 %struct.i64137, 8, !dbg !73
-  %enum139 = or i64 %shl138, %tag123, !dbg !73
-  ret i64 %enum139, !dbg !73
+match.arm107:                                     ; preds = %match.next96
+  %subj.ptr2114 = inttoptr i64 %v.i64 to ptr, !dbg !72
+  %pay.ptr115 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2114, i32 0, i32 1, !dbg !72
+  %payload116 = load i64, ptr %pay.ptr115, align 8, !dbg !72
+  %struct117 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !73
+  %s.ptr118 = inttoptr i64 %payload116 to ptr, !dbg !73
+  %field119 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr118, i32 0, i32 0, !dbg !73
+  %pos120 = load i64, ptr %field119, align 8, !dbg !73
+  %field121 = getelementptr inbounds nuw { i64, i64 }, ptr %struct117, i32 0, i32 0, !dbg !73
+  store i64 %pos120, ptr %field121, align 8, !dbg !73
+  %self122 = load ptr, ptr %self, align 8, !dbg !73
+  %v.i64123 = ptrtoint ptr %self122 to i64, !dbg !73
+  %s.ptr124 = inttoptr i64 %payload116 to ptr, !dbg !73
+  %field125 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr124, i32 0, i32 1, !dbg !73
+  %body = load i64, ptr %field125, align 8, !dbg !73
+  %a.ptr126 = inttoptr i64 %v.i64123 to ptr, !dbg !73
+  %a.ptr127 = inttoptr i64 %body to ptr, !dbg !73
+  %call128 = call i64 @HirDesugar.desugar_block(ptr %a.ptr126, ptr %a.ptr127), !dbg !73
+  %field129 = getelementptr inbounds nuw { i64, i64 }, ptr %struct117, i32 0, i32 1, !dbg !73
+  store i64 %call128, ptr %field129, align 8, !dbg !73
+  %struct.i64130 = ptrtoint ptr %struct117 to i64, !dbg !73
+  %enum.ptr131 = call ptr @HirStmt.Defer(i64 %struct.i64130), !dbg !73
+  %enum.i64132 = ptrtoint ptr %enum.ptr131 to i64, !dbg !73
+  ret i64 %enum.i64132, !dbg !73
 
-match.next119:                                    ; preds = %match.next101
-  %ctor.ptr141 = call ptr @HirStmt.Errdefer(), !dbg !73
-  %ctag.ptr142 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr141, i32 0, i32 0, !dbg !73
-  %ctag.i8143 = load i8, ptr %ctag.ptr142, align 1, !dbg !73
-  %ctag144 = zext i8 %ctag.i8143 to i64, !dbg !73
-  %match.cmp145 = icmp eq i64 %tag, %ctag144, !dbg !73
-  br i1 %match.cmp145, label %match.arm140, label %match.next146, !dbg !73
+match.next113:                                    ; preds = %match.next96
+  %ctor.ptr134 = call ptr @HirStmt.Errdefer(), !dbg !73
+  %ctag.ptr135 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr134, i32 0, i32 0, !dbg !73
+  %ctag.i8136 = load i8, ptr %ctag.ptr135, align 1, !dbg !73
+  %ctag137 = zext i8 %ctag.i8136 to i64, !dbg !73
+  %match.cmp138 = icmp eq i64 %tag, %ctag137, !dbg !73
+  br i1 %match.cmp138, label %match.arm133, label %match.next139, !dbg !73
 
-match.arm140:                                     ; preds = %match.next119
-  %subj.ptr2147 = inttoptr i64 %v.i64 to ptr, !dbg !73
-  %pay.ptr148 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2147, i32 0, i32 1, !dbg !73
-  %payload149 = load i64, ptr %pay.ptr148, align 8, !dbg !73
-  %tag150 = call i64 @HirStmt.Errdefer(), !dbg !74
-  %struct151 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !74
-  %s.ptr152 = inttoptr i64 %payload149 to ptr, !dbg !74
-  %field153 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr152, i32 0, i32 0, !dbg !74
-  %pos154 = load i64, ptr %field153, align 8, !dbg !74
-  %field155 = getelementptr inbounds nuw { i64, i64 }, ptr %struct151, i32 0, i32 0, !dbg !74
-  store i64 %pos154, ptr %field155, align 8, !dbg !74
-  %self156 = load ptr, ptr %self, align 8, !dbg !74
-  %v.i64157 = ptrtoint ptr %self156 to i64, !dbg !74
-  %s.ptr158 = inttoptr i64 %payload149 to ptr, !dbg !74
-  %field159 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr158, i32 0, i32 1, !dbg !74
-  %body160 = load i64, ptr %field159, align 8, !dbg !74
-  %a.ptr161 = inttoptr i64 %v.i64157 to ptr, !dbg !74
-  %a.ptr162 = inttoptr i64 %body160 to ptr, !dbg !74
-  %call163 = call i64 @HirDesugar.desugar_block(ptr %a.ptr161, ptr %a.ptr162), !dbg !74
-  %field164 = getelementptr inbounds nuw { i64, i64 }, ptr %struct151, i32 0, i32 1, !dbg !74
-  store i64 %call163, ptr %field164, align 8, !dbg !74
-  %struct.i64165 = ptrtoint ptr %struct151 to i64, !dbg !74
-  %shl166 = shl i64 %struct.i64165, 8, !dbg !74
-  %enum167 = or i64 %shl166, %tag150, !dbg !74
-  ret i64 %enum167, !dbg !74
+match.arm133:                                     ; preds = %match.next113
+  %subj.ptr2140 = inttoptr i64 %v.i64 to ptr, !dbg !73
+  %pay.ptr141 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2140, i32 0, i32 1, !dbg !73
+  %payload142 = load i64, ptr %pay.ptr141, align 8, !dbg !73
+  %struct143 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !74
+  %s.ptr144 = inttoptr i64 %payload142 to ptr, !dbg !74
+  %field145 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr144, i32 0, i32 0, !dbg !74
+  %pos146 = load i64, ptr %field145, align 8, !dbg !74
+  %field147 = getelementptr inbounds nuw { i64, i64 }, ptr %struct143, i32 0, i32 0, !dbg !74
+  store i64 %pos146, ptr %field147, align 8, !dbg !74
+  %self148 = load ptr, ptr %self, align 8, !dbg !74
+  %v.i64149 = ptrtoint ptr %self148 to i64, !dbg !74
+  %s.ptr150 = inttoptr i64 %payload142 to ptr, !dbg !74
+  %field151 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr150, i32 0, i32 1, !dbg !74
+  %body152 = load i64, ptr %field151, align 8, !dbg !74
+  %a.ptr153 = inttoptr i64 %v.i64149 to ptr, !dbg !74
+  %a.ptr154 = inttoptr i64 %body152 to ptr, !dbg !74
+  %call155 = call i64 @HirDesugar.desugar_block(ptr %a.ptr153, ptr %a.ptr154), !dbg !74
+  %field156 = getelementptr inbounds nuw { i64, i64 }, ptr %struct143, i32 0, i32 1, !dbg !74
+  store i64 %call155, ptr %field156, align 8, !dbg !74
+  %struct.i64157 = ptrtoint ptr %struct143 to i64, !dbg !74
+  %enum.ptr158 = call ptr @HirStmt.Errdefer(i64 %struct.i64157), !dbg !74
+  %enum.i64159 = ptrtoint ptr %enum.ptr158 to i64, !dbg !74
+  ret i64 %enum.i64159, !dbg !74
 
-match.next146:                                    ; preds = %match.next119
-  %ctor.ptr169 = call ptr @HirStmt.Break(), !dbg !74
-  %ctag.ptr170 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr169, i32 0, i32 0, !dbg !74
-  %ctag.i8171 = load i8, ptr %ctag.ptr170, align 1, !dbg !74
-  %ctag172 = zext i8 %ctag.i8171 to i64, !dbg !74
-  %match.cmp173 = icmp eq i64 %tag, %ctag172, !dbg !74
-  br i1 %match.cmp173, label %match.arm168, label %match.next174, !dbg !74
+match.next139:                                    ; preds = %match.next113
+  %ctor.ptr161 = call ptr @HirStmt.Break(), !dbg !74
+  %ctag.ptr162 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr161, i32 0, i32 0, !dbg !74
+  %ctag.i8163 = load i8, ptr %ctag.ptr162, align 1, !dbg !74
+  %ctag164 = zext i8 %ctag.i8163 to i64, !dbg !74
+  %match.cmp165 = icmp eq i64 %tag, %ctag164, !dbg !74
+  br i1 %match.cmp165, label %match.arm160, label %match.next166, !dbg !74
 
-match.arm168:                                     ; preds = %match.next146
-  %subj.ptr2175 = inttoptr i64 %v.i64 to ptr, !dbg !74
-  %pay.ptr176 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2175, i32 0, i32 1, !dbg !74
-  %payload177 = load i64, ptr %pay.ptr176, align 8, !dbg !74
-  %tag178 = call i64 @HirStmt.Break(), !dbg !75
-  %struct179 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !75
-  %s.ptr180 = inttoptr i64 %payload177 to ptr, !dbg !75
-  %field181 = getelementptr inbounds nuw { i64 }, ptr %s.ptr180, i32 0, i32 0, !dbg !75
-  %pos182 = load i64, ptr %field181, align 8, !dbg !75
-  %field183 = getelementptr inbounds nuw { i64 }, ptr %struct179, i32 0, i32 0, !dbg !75
-  store i64 %pos182, ptr %field183, align 8, !dbg !75
-  %struct.i64184 = ptrtoint ptr %struct179 to i64, !dbg !75
-  %shl185 = shl i64 %struct.i64184, 8, !dbg !75
-  %enum186 = or i64 %shl185, %tag178, !dbg !75
-  ret i64 %enum186, !dbg !75
+match.arm160:                                     ; preds = %match.next139
+  %subj.ptr2167 = inttoptr i64 %v.i64 to ptr, !dbg !74
+  %pay.ptr168 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2167, i32 0, i32 1, !dbg !74
+  %payload169 = load i64, ptr %pay.ptr168, align 8, !dbg !74
+  %struct170 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !75
+  %s.ptr171 = inttoptr i64 %payload169 to ptr, !dbg !75
+  %field172 = getelementptr inbounds nuw { i64 }, ptr %s.ptr171, i32 0, i32 0, !dbg !75
+  %pos173 = load i64, ptr %field172, align 8, !dbg !75
+  %field174 = getelementptr inbounds nuw { i64 }, ptr %struct170, i32 0, i32 0, !dbg !75
+  store i64 %pos173, ptr %field174, align 8, !dbg !75
+  %struct.i64175 = ptrtoint ptr %struct170 to i64, !dbg !75
+  %enum.ptr176 = call ptr @HirStmt.Break(i64 %struct.i64175), !dbg !75
+  %enum.i64177 = ptrtoint ptr %enum.ptr176 to i64, !dbg !75
+  ret i64 %enum.i64177, !dbg !75
 
-match.next174:                                    ; preds = %match.next146
-  %ctor.ptr188 = call ptr @HirStmt.Continue(), !dbg !75
-  %ctag.ptr189 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr188, i32 0, i32 0, !dbg !75
-  %ctag.i8190 = load i8, ptr %ctag.ptr189, align 1, !dbg !75
-  %ctag191 = zext i8 %ctag.i8190 to i64, !dbg !75
-  %match.cmp192 = icmp eq i64 %tag, %ctag191, !dbg !75
-  br i1 %match.cmp192, label %match.arm187, label %match.end, !dbg !75
+match.next166:                                    ; preds = %match.next139
+  %ctor.ptr179 = call ptr @HirStmt.Continue(), !dbg !75
+  %ctag.ptr180 = getelementptr inbounds nuw %HirStmt, ptr %ctor.ptr179, i32 0, i32 0, !dbg !75
+  %ctag.i8181 = load i8, ptr %ctag.ptr180, align 1, !dbg !75
+  %ctag182 = zext i8 %ctag.i8181 to i64, !dbg !75
+  %match.cmp183 = icmp eq i64 %tag, %ctag182, !dbg !75
+  br i1 %match.cmp183, label %match.arm178, label %match.end, !dbg !75
 
-match.arm187:                                     ; preds = %match.next174
-  %subj.ptr2193 = inttoptr i64 %v.i64 to ptr, !dbg !75
-  %pay.ptr194 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2193, i32 0, i32 1, !dbg !75
-  %payload195 = load i64, ptr %pay.ptr194, align 8, !dbg !75
-  %tag196 = call i64 @HirStmt.Continue(), !dbg !66
-  %struct197 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !66
-  %s.ptr198 = inttoptr i64 %payload195 to ptr, !dbg !66
-  %field199 = getelementptr inbounds nuw { i64 }, ptr %s.ptr198, i32 0, i32 0, !dbg !66
-  %pos200 = load i64, ptr %field199, align 8, !dbg !66
-  %field201 = getelementptr inbounds nuw { i64 }, ptr %struct197, i32 0, i32 0, !dbg !66
-  store i64 %pos200, ptr %field201, align 8, !dbg !66
-  %struct.i64202 = ptrtoint ptr %struct197 to i64, !dbg !66
-  %shl203 = shl i64 %struct.i64202, 8, !dbg !66
-  %enum204 = or i64 %shl203, %tag196, !dbg !66
-  ret i64 %enum204, !dbg !66
+match.arm178:                                     ; preds = %match.next166
+  %subj.ptr2184 = inttoptr i64 %v.i64 to ptr, !dbg !75
+  %pay.ptr185 = getelementptr inbounds nuw %HirStmt, ptr %subj.ptr2184, i32 0, i32 1, !dbg !75
+  %payload186 = load i64, ptr %pay.ptr185, align 8, !dbg !75
+  %struct187 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !66
+  %s.ptr188 = inttoptr i64 %payload186 to ptr, !dbg !66
+  %field189 = getelementptr inbounds nuw { i64 }, ptr %s.ptr188, i32 0, i32 0, !dbg !66
+  %pos190 = load i64, ptr %field189, align 8, !dbg !66
+  %field191 = getelementptr inbounds nuw { i64 }, ptr %struct187, i32 0, i32 0, !dbg !66
+  store i64 %pos190, ptr %field191, align 8, !dbg !66
+  %struct.i64192 = ptrtoint ptr %struct187 to i64, !dbg !66
+  %enum.ptr193 = call ptr @HirStmt.Continue(i64 %struct.i64192), !dbg !66
+  %enum.i64194 = ptrtoint ptr %enum.ptr193 to i64, !dbg !66
+  ret i64 %enum.i64194, !dbg !66
 }
 
 define ptr @HirDesugar.remove_unreachable(ptr %0, ptr %1) !dbg !76 {
@@ -1085,8 +1070,8 @@ else:                                             ; preds = %for.body
   %call13 = call i64 @List.push(i64 %result12, i64 %idx), !dbg !95
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !95
   %call14 = call i1 @is_return_stmt(ptr %a.ptr), !dbg !95
-  %p.i64 = zext i1 %call14 to i64, !dbg !95
-  %cond15 = trunc i64 %p.i64 to i1, !dbg !95
+  %p.nat = zext i1 %call14 to i64, !dbg !95
+  %cond15 = trunc i64 %p.nat to i1, !dbg !95
   br i1 %cond15, label %then16, label %else17, !dbg !95
 
 merge:                                            ; preds = %merge18, %then
@@ -1144,7 +1129,7 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
   %match.cmp = icmp eq i64 %tag, %ctag, !dbg !100
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !100
 
-match.end:                                        ; preds = %match.next246
+match.end:                                        ; preds = %match.next241
   %match.val = load i64, ptr %match.res, align 8, !dbg !104
   ret i64 %match.val, !dbg !104
 
@@ -1293,217 +1278,210 @@ match.arm100:                                     ; preds = %match.next91
   %subj.ptr2107 = inttoptr i64 %v.i64 to ptr, !dbg !113
   %pay.ptr108 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2107, i32 0, i32 1, !dbg !113
   %payload109 = load i64, ptr %pay.ptr108, align 8, !dbg !113
-  %tag110 = call i64 @HirExpr.Index(), !dbg !114
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !114
-  %self111 = load ptr, ptr %self, align 8, !dbg !114
-  %v.i64112 = ptrtoint ptr %self111 to i64, !dbg !114
+  %self110 = load ptr, ptr %self, align 8, !dbg !114
+  %v.i64111 = ptrtoint ptr %self110 to i64, !dbg !114
   %s.ptr = inttoptr i64 %payload109 to ptr, !dbg !114
   %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !114
   %object = load i64, ptr %field, align 8, !dbg !114
-  %a.ptr113 = inttoptr i64 %v.i64112 to ptr, !dbg !114
-  %a.ptr114 = inttoptr i64 %object to ptr, !dbg !114
-  %call115 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr113, ptr %a.ptr114), !dbg !114
-  %r.i64 = ptrtoint ptr %call115 to i64, !dbg !114
-  %field116 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !114
-  store i64 %r.i64, ptr %field116, align 8, !dbg !114
-  %self117 = load ptr, ptr %self, align 8, !dbg !114
-  %v.i64118 = ptrtoint ptr %self117 to i64, !dbg !114
-  %s.ptr119 = inttoptr i64 %payload109 to ptr, !dbg !114
-  %field120 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr119, i32 0, i32 1, !dbg !114
-  %index = load i64, ptr %field120, align 8, !dbg !114
-  %a.ptr121 = inttoptr i64 %v.i64118 to ptr, !dbg !114
-  %a.ptr122 = inttoptr i64 %index to ptr, !dbg !114
-  %call123 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr121, ptr %a.ptr122), !dbg !114
-  %r.i64124 = ptrtoint ptr %call123 to i64, !dbg !114
-  %field125 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !114
-  store i64 %r.i64124, ptr %field125, align 8, !dbg !114
-  %s.ptr126 = inttoptr i64 %payload109 to ptr, !dbg !114
-  %field127 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr126, i32 0, i32 2, !dbg !114
-  %pos = load i64, ptr %field127, align 8, !dbg !114
-  %field128 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !114
-  store i64 %pos, ptr %field128, align 8, !dbg !114
-  %s.ptr129 = inttoptr i64 %payload109 to ptr, !dbg !114
-  %field130 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr129, i32 0, i32 3, !dbg !114
-  %typ = load i64, ptr %field130, align 8, !dbg !114
-  %field131 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !114
-  store i64 %typ, ptr %field131, align 8, !dbg !114
+  %a.ptr112 = inttoptr i64 %v.i64111 to ptr, !dbg !114
+  %a.ptr113 = inttoptr i64 %object to ptr, !dbg !114
+  %call114 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr112, ptr %a.ptr113), !dbg !114
+  %r.nat = ptrtoint ptr %call114 to i64, !dbg !114
+  %field115 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !114
+  store i64 %r.nat, ptr %field115, align 8, !dbg !114
+  %self116 = load ptr, ptr %self, align 8, !dbg !114
+  %v.i64117 = ptrtoint ptr %self116 to i64, !dbg !114
+  %s.ptr118 = inttoptr i64 %payload109 to ptr, !dbg !114
+  %field119 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr118, i32 0, i32 1, !dbg !114
+  %index = load i64, ptr %field119, align 8, !dbg !114
+  %a.ptr120 = inttoptr i64 %v.i64117 to ptr, !dbg !114
+  %a.ptr121 = inttoptr i64 %index to ptr, !dbg !114
+  %call122 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr120, ptr %a.ptr121), !dbg !114
+  %r.nat123 = ptrtoint ptr %call122 to i64, !dbg !114
+  %field124 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !114
+  store i64 %r.nat123, ptr %field124, align 8, !dbg !114
+  %s.ptr125 = inttoptr i64 %payload109 to ptr, !dbg !114
+  %field126 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr125, i32 0, i32 2, !dbg !114
+  %pos = load i64, ptr %field126, align 8, !dbg !114
+  %field127 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !114
+  store i64 %pos, ptr %field127, align 8, !dbg !114
+  %s.ptr128 = inttoptr i64 %payload109 to ptr, !dbg !114
+  %field129 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr128, i32 0, i32 3, !dbg !114
+  %typ = load i64, ptr %field129, align 8, !dbg !114
+  %field130 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !114
+  store i64 %typ, ptr %field130, align 8, !dbg !114
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !114
-  %shl = shl i64 %struct.i64, 8, !dbg !114
-  %enum = or i64 %shl, %tag110, !dbg !114
-  ret i64 %enum, !dbg !114
+  %enum.ptr = call ptr @HirExpr.Index(i64 %struct.i64), !dbg !114
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !114
+  ret i64 %enum.i64, !dbg !114
 
 match.next106:                                    ; preds = %match.next91
-  %ctor.ptr133 = call ptr @HirExpr.FieldAccess(), !dbg !114
-  %ctag.ptr134 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr133, i32 0, i32 0, !dbg !114
-  %ctag.i8135 = load i8, ptr %ctag.ptr134, align 1, !dbg !114
-  %ctag136 = zext i8 %ctag.i8135 to i64, !dbg !114
-  %match.cmp137 = icmp eq i64 %tag, %ctag136, !dbg !114
-  br i1 %match.cmp137, label %match.arm132, label %match.next138, !dbg !114
+  %ctor.ptr132 = call ptr @HirExpr.FieldAccess(), !dbg !114
+  %ctag.ptr133 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr132, i32 0, i32 0, !dbg !114
+  %ctag.i8134 = load i8, ptr %ctag.ptr133, align 1, !dbg !114
+  %ctag135 = zext i8 %ctag.i8134 to i64, !dbg !114
+  %match.cmp136 = icmp eq i64 %tag, %ctag135, !dbg !114
+  br i1 %match.cmp136, label %match.arm131, label %match.next137, !dbg !114
 
-match.arm132:                                     ; preds = %match.next106
-  %subj.ptr2139 = inttoptr i64 %v.i64 to ptr, !dbg !114
-  %pay.ptr140 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2139, i32 0, i32 1, !dbg !114
-  %payload141 = load i64, ptr %pay.ptr140, align 8, !dbg !114
-  %tag142 = call i64 @HirExpr.FieldAccess(), !dbg !115
-  %struct143 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !115
-  %self144 = load ptr, ptr %self, align 8, !dbg !115
-  %v.i64145 = ptrtoint ptr %self144 to i64, !dbg !115
-  %s.ptr146 = inttoptr i64 %payload141 to ptr, !dbg !115
-  %field147 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr146, i32 0, i32 0, !dbg !115
-  %object148 = load i64, ptr %field147, align 8, !dbg !115
-  %a.ptr149 = inttoptr i64 %v.i64145 to ptr, !dbg !115
-  %a.ptr150 = inttoptr i64 %object148 to ptr, !dbg !115
-  %call151 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr149, ptr %a.ptr150), !dbg !115
-  %r.i64152 = ptrtoint ptr %call151 to i64, !dbg !115
-  %field153 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct143, i32 0, i32 0, !dbg !115
-  store i64 %r.i64152, ptr %field153, align 8, !dbg !115
-  %s.ptr154 = inttoptr i64 %payload141 to ptr, !dbg !115
-  %field155 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr154, i32 0, i32 1, !dbg !115
-  %field_name = load i64, ptr %field155, align 8, !dbg !115
-  %field156 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct143, i32 0, i32 1, !dbg !115
-  store i64 %field_name, ptr %field156, align 8, !dbg !115
-  %s.ptr157 = inttoptr i64 %payload141 to ptr, !dbg !115
-  %field158 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr157, i32 0, i32 2, !dbg !115
-  %field_index = load i64, ptr %field158, align 8, !dbg !115
-  %field159 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct143, i32 0, i32 2, !dbg !115
-  store i64 %field_index, ptr %field159, align 8, !dbg !115
-  %s.ptr160 = inttoptr i64 %payload141 to ptr, !dbg !115
-  %field161 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr160, i32 0, i32 3, !dbg !115
-  %pos162 = load i64, ptr %field161, align 8, !dbg !115
-  %field163 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct143, i32 0, i32 3, !dbg !115
-  store i64 %pos162, ptr %field163, align 8, !dbg !115
-  %s.ptr164 = inttoptr i64 %payload141 to ptr, !dbg !115
-  %field165 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr164, i32 0, i32 4, !dbg !115
-  %typ166 = load i64, ptr %field165, align 8, !dbg !115
-  %field167 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct143, i32 0, i32 4, !dbg !115
-  store i64 %typ166, ptr %field167, align 8, !dbg !115
-  %struct.i64168 = ptrtoint ptr %struct143 to i64, !dbg !115
-  %shl169 = shl i64 %struct.i64168, 8, !dbg !115
-  %enum170 = or i64 %shl169, %tag142, !dbg !115
-  ret i64 %enum170, !dbg !115
+match.arm131:                                     ; preds = %match.next106
+  %subj.ptr2138 = inttoptr i64 %v.i64 to ptr, !dbg !114
+  %pay.ptr139 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2138, i32 0, i32 1, !dbg !114
+  %payload140 = load i64, ptr %pay.ptr139, align 8, !dbg !114
+  %struct141 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !115
+  %self142 = load ptr, ptr %self, align 8, !dbg !115
+  %v.i64143 = ptrtoint ptr %self142 to i64, !dbg !115
+  %s.ptr144 = inttoptr i64 %payload140 to ptr, !dbg !115
+  %field145 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr144, i32 0, i32 0, !dbg !115
+  %object146 = load i64, ptr %field145, align 8, !dbg !115
+  %a.ptr147 = inttoptr i64 %v.i64143 to ptr, !dbg !115
+  %a.ptr148 = inttoptr i64 %object146 to ptr, !dbg !115
+  %call149 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr147, ptr %a.ptr148), !dbg !115
+  %r.nat150 = ptrtoint ptr %call149 to i64, !dbg !115
+  %field151 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct141, i32 0, i32 0, !dbg !115
+  store i64 %r.nat150, ptr %field151, align 8, !dbg !115
+  %s.ptr152 = inttoptr i64 %payload140 to ptr, !dbg !115
+  %field153 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr152, i32 0, i32 1, !dbg !115
+  %field_name = load i64, ptr %field153, align 8, !dbg !115
+  %field154 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct141, i32 0, i32 1, !dbg !115
+  store i64 %field_name, ptr %field154, align 8, !dbg !115
+  %s.ptr155 = inttoptr i64 %payload140 to ptr, !dbg !115
+  %field156 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr155, i32 0, i32 2, !dbg !115
+  %field_index = load i64, ptr %field156, align 8, !dbg !115
+  %field157 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct141, i32 0, i32 2, !dbg !115
+  store i64 %field_index, ptr %field157, align 8, !dbg !115
+  %s.ptr158 = inttoptr i64 %payload140 to ptr, !dbg !115
+  %field159 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr158, i32 0, i32 3, !dbg !115
+  %pos160 = load i64, ptr %field159, align 8, !dbg !115
+  %field161 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct141, i32 0, i32 3, !dbg !115
+  store i64 %pos160, ptr %field161, align 8, !dbg !115
+  %s.ptr162 = inttoptr i64 %payload140 to ptr, !dbg !115
+  %field163 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr162, i32 0, i32 4, !dbg !115
+  %typ164 = load i64, ptr %field163, align 8, !dbg !115
+  %field165 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct141, i32 0, i32 4, !dbg !115
+  store i64 %typ164, ptr %field165, align 8, !dbg !115
+  %struct.i64166 = ptrtoint ptr %struct141 to i64, !dbg !115
+  %enum.ptr167 = call ptr @HirExpr.FieldAccess(i64 %struct.i64166), !dbg !115
+  %enum.i64168 = ptrtoint ptr %enum.ptr167 to i64, !dbg !115
+  ret i64 %enum.i64168, !dbg !115
 
-match.next138:                                    ; preds = %match.next106
-  %ctor.ptr172 = call ptr @HirExpr.StructLit(), !dbg !115
-  %ctag.ptr173 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr172, i32 0, i32 0, !dbg !115
-  %ctag.i8174 = load i8, ptr %ctag.ptr173, align 1, !dbg !115
-  %ctag175 = zext i8 %ctag.i8174 to i64, !dbg !115
-  %match.cmp176 = icmp eq i64 %tag, %ctag175, !dbg !115
-  br i1 %match.cmp176, label %match.arm171, label %match.next177, !dbg !115
+match.next137:                                    ; preds = %match.next106
+  %ctor.ptr170 = call ptr @HirExpr.StructLit(), !dbg !115
+  %ctag.ptr171 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr170, i32 0, i32 0, !dbg !115
+  %ctag.i8172 = load i8, ptr %ctag.ptr171, align 1, !dbg !115
+  %ctag173 = zext i8 %ctag.i8172 to i64, !dbg !115
+  %match.cmp174 = icmp eq i64 %tag, %ctag173, !dbg !115
+  br i1 %match.cmp174, label %match.arm169, label %match.next175, !dbg !115
 
-match.arm171:                                     ; preds = %match.next138
-  %subj.ptr2178 = inttoptr i64 %v.i64 to ptr, !dbg !115
-  %pay.ptr179 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2178, i32 0, i32 1, !dbg !115
-  %payload180 = load i64, ptr %pay.ptr179, align 8, !dbg !115
-  %self181 = load ptr, ptr %self, align 8, !dbg !116
-  %v.i64182 = ptrtoint ptr %self181 to i64, !dbg !116
-  %a.ptr183 = inttoptr i64 %v.i64182 to ptr, !dbg !116
-  %a.ptr184 = inttoptr i64 %payload180 to ptr, !dbg !116
-  %call185 = call i64 @HirDesugar.desugar_struct_lit(ptr %a.ptr183, ptr %a.ptr184), !dbg !116
-  ret i64 %call185, !dbg !116
+match.arm169:                                     ; preds = %match.next137
+  %subj.ptr2176 = inttoptr i64 %v.i64 to ptr, !dbg !115
+  %pay.ptr177 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2176, i32 0, i32 1, !dbg !115
+  %payload178 = load i64, ptr %pay.ptr177, align 8, !dbg !115
+  %self179 = load ptr, ptr %self, align 8, !dbg !116
+  %v.i64180 = ptrtoint ptr %self179 to i64, !dbg !116
+  %a.ptr181 = inttoptr i64 %v.i64180 to ptr, !dbg !116
+  %a.ptr182 = inttoptr i64 %payload178 to ptr, !dbg !116
+  %call183 = call i64 @HirDesugar.desugar_struct_lit(ptr %a.ptr181, ptr %a.ptr182), !dbg !116
+  ret i64 %call183, !dbg !116
 
-match.next177:                                    ; preds = %match.next138
-  %ctor.ptr187 = call ptr @HirExpr.ArrayLit(), !dbg !116
-  %ctag.ptr188 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr187, i32 0, i32 0, !dbg !116
-  %ctag.i8189 = load i8, ptr %ctag.ptr188, align 1, !dbg !116
-  %ctag190 = zext i8 %ctag.i8189 to i64, !dbg !116
-  %match.cmp191 = icmp eq i64 %tag, %ctag190, !dbg !116
-  br i1 %match.cmp191, label %match.arm186, label %match.next192, !dbg !116
+match.next175:                                    ; preds = %match.next137
+  %ctor.ptr185 = call ptr @HirExpr.ArrayLit(), !dbg !116
+  %ctag.ptr186 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr185, i32 0, i32 0, !dbg !116
+  %ctag.i8187 = load i8, ptr %ctag.ptr186, align 1, !dbg !116
+  %ctag188 = zext i8 %ctag.i8187 to i64, !dbg !116
+  %match.cmp189 = icmp eq i64 %tag, %ctag188, !dbg !116
+  br i1 %match.cmp189, label %match.arm184, label %match.next190, !dbg !116
 
-match.arm186:                                     ; preds = %match.next177
-  %subj.ptr2193 = inttoptr i64 %v.i64 to ptr, !dbg !116
-  %pay.ptr194 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2193, i32 0, i32 1, !dbg !116
-  %payload195 = load i64, ptr %pay.ptr194, align 8, !dbg !116
-  %self196 = load ptr, ptr %self, align 8, !dbg !117
-  %v.i64197 = ptrtoint ptr %self196 to i64, !dbg !117
-  %a.ptr198 = inttoptr i64 %v.i64197 to ptr, !dbg !117
-  %a.ptr199 = inttoptr i64 %payload195 to ptr, !dbg !117
-  %call200 = call i64 @HirDesugar.desugar_array_lit(ptr %a.ptr198, ptr %a.ptr199), !dbg !117
-  ret i64 %call200, !dbg !117
+match.arm184:                                     ; preds = %match.next175
+  %subj.ptr2191 = inttoptr i64 %v.i64 to ptr, !dbg !116
+  %pay.ptr192 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2191, i32 0, i32 1, !dbg !116
+  %payload193 = load i64, ptr %pay.ptr192, align 8, !dbg !116
+  %self194 = load ptr, ptr %self, align 8, !dbg !117
+  %v.i64195 = ptrtoint ptr %self194 to i64, !dbg !117
+  %a.ptr196 = inttoptr i64 %v.i64195 to ptr, !dbg !117
+  %a.ptr197 = inttoptr i64 %payload193 to ptr, !dbg !117
+  %call198 = call i64 @HirDesugar.desugar_array_lit(ptr %a.ptr196, ptr %a.ptr197), !dbg !117
+  ret i64 %call198, !dbg !117
 
-match.next192:                                    ; preds = %match.next177
-  %ctor.ptr202 = call ptr @HirExpr.Ident(), !dbg !117
-  %ctag.ptr203 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr202, i32 0, i32 0, !dbg !117
-  %ctag.i8204 = load i8, ptr %ctag.ptr203, align 1, !dbg !117
-  %ctag205 = zext i8 %ctag.i8204 to i64, !dbg !117
-  %match.cmp206 = icmp eq i64 %tag, %ctag205, !dbg !117
-  br i1 %match.cmp206, label %match.arm201, label %match.next207, !dbg !117
+match.next190:                                    ; preds = %match.next175
+  %ctor.ptr200 = call ptr @HirExpr.Ident(), !dbg !117
+  %ctag.ptr201 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr200, i32 0, i32 0, !dbg !117
+  %ctag.i8202 = load i8, ptr %ctag.ptr201, align 1, !dbg !117
+  %ctag203 = zext i8 %ctag.i8202 to i64, !dbg !117
+  %match.cmp204 = icmp eq i64 %tag, %ctag203, !dbg !117
+  br i1 %match.cmp204, label %match.arm199, label %match.next205, !dbg !117
 
-match.arm201:                                     ; preds = %match.next192
-  %subj.ptr2208 = inttoptr i64 %v.i64 to ptr, !dbg !117
-  %pay.ptr209 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2208, i32 0, i32 1, !dbg !117
-  %payload210 = load i64, ptr %pay.ptr209, align 8, !dbg !117
-  %tag211 = call i64 @HirExpr.Ident(), !dbg !118
-  %shl212 = shl i64 %payload210, 8, !dbg !118
-  %enum213 = or i64 %shl212, %tag211, !dbg !118
-  ret i64 %enum213, !dbg !118
+match.arm199:                                     ; preds = %match.next190
+  %subj.ptr2206 = inttoptr i64 %v.i64 to ptr, !dbg !117
+  %pay.ptr207 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2206, i32 0, i32 1, !dbg !117
+  %payload208 = load i64, ptr %pay.ptr207, align 8, !dbg !117
+  %enum.ptr209 = call ptr @HirExpr.Ident(i64 %payload208), !dbg !118
+  %enum.i64210 = ptrtoint ptr %enum.ptr209 to i64, !dbg !118
+  ret i64 %enum.i64210, !dbg !118
 
-match.next207:                                    ; preds = %match.next192
-  %ctor.ptr215 = call ptr @HirExpr.IntLit(), !dbg !118
-  %ctag.ptr216 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr215, i32 0, i32 0, !dbg !118
-  %ctag.i8217 = load i8, ptr %ctag.ptr216, align 1, !dbg !118
-  %ctag218 = zext i8 %ctag.i8217 to i64, !dbg !118
-  %match.cmp219 = icmp eq i64 %tag, %ctag218, !dbg !118
-  br i1 %match.cmp219, label %match.arm214, label %match.next220, !dbg !118
+match.next205:                                    ; preds = %match.next190
+  %ctor.ptr212 = call ptr @HirExpr.IntLit(), !dbg !118
+  %ctag.ptr213 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr212, i32 0, i32 0, !dbg !118
+  %ctag.i8214 = load i8, ptr %ctag.ptr213, align 1, !dbg !118
+  %ctag215 = zext i8 %ctag.i8214 to i64, !dbg !118
+  %match.cmp216 = icmp eq i64 %tag, %ctag215, !dbg !118
+  br i1 %match.cmp216, label %match.arm211, label %match.next217, !dbg !118
 
-match.arm214:                                     ; preds = %match.next207
-  %subj.ptr2221 = inttoptr i64 %v.i64 to ptr, !dbg !118
-  %pay.ptr222 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2221, i32 0, i32 1, !dbg !118
-  %payload223 = load i64, ptr %pay.ptr222, align 8, !dbg !118
-  %tag224 = call i64 @HirExpr.IntLit(), !dbg !119
-  %shl225 = shl i64 %payload223, 8, !dbg !119
-  %enum226 = or i64 %shl225, %tag224, !dbg !119
-  ret i64 %enum226, !dbg !119
+match.arm211:                                     ; preds = %match.next205
+  %subj.ptr2218 = inttoptr i64 %v.i64 to ptr, !dbg !118
+  %pay.ptr219 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2218, i32 0, i32 1, !dbg !118
+  %payload220 = load i64, ptr %pay.ptr219, align 8, !dbg !118
+  %enum.ptr221 = call ptr @HirExpr.IntLit(i64 %payload220), !dbg !119
+  %enum.i64222 = ptrtoint ptr %enum.ptr221 to i64, !dbg !119
+  ret i64 %enum.i64222, !dbg !119
 
-match.next220:                                    ; preds = %match.next207
-  %ctor.ptr228 = call ptr @HirExpr.FloatLit(), !dbg !119
-  %ctag.ptr229 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr228, i32 0, i32 0, !dbg !119
-  %ctag.i8230 = load i8, ptr %ctag.ptr229, align 1, !dbg !119
-  %ctag231 = zext i8 %ctag.i8230 to i64, !dbg !119
-  %match.cmp232 = icmp eq i64 %tag, %ctag231, !dbg !119
-  br i1 %match.cmp232, label %match.arm227, label %match.next233, !dbg !119
+match.next217:                                    ; preds = %match.next205
+  %ctor.ptr224 = call ptr @HirExpr.FloatLit(), !dbg !119
+  %ctag.ptr225 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr224, i32 0, i32 0, !dbg !119
+  %ctag.i8226 = load i8, ptr %ctag.ptr225, align 1, !dbg !119
+  %ctag227 = zext i8 %ctag.i8226 to i64, !dbg !119
+  %match.cmp228 = icmp eq i64 %tag, %ctag227, !dbg !119
+  br i1 %match.cmp228, label %match.arm223, label %match.next229, !dbg !119
 
-match.arm227:                                     ; preds = %match.next220
-  %subj.ptr2234 = inttoptr i64 %v.i64 to ptr, !dbg !119
-  %pay.ptr235 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2234, i32 0, i32 1, !dbg !119
-  %payload236 = load i64, ptr %pay.ptr235, align 8, !dbg !119
-  %tag237 = call i64 @HirExpr.FloatLit(), !dbg !120
-  %shl238 = shl i64 %payload236, 8, !dbg !120
-  %enum239 = or i64 %shl238, %tag237, !dbg !120
-  ret i64 %enum239, !dbg !120
+match.arm223:                                     ; preds = %match.next217
+  %subj.ptr2230 = inttoptr i64 %v.i64 to ptr, !dbg !119
+  %pay.ptr231 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2230, i32 0, i32 1, !dbg !119
+  %payload232 = load i64, ptr %pay.ptr231, align 8, !dbg !119
+  %enum.ptr233 = call ptr @HirExpr.FloatLit(i64 %payload232), !dbg !120
+  %enum.i64234 = ptrtoint ptr %enum.ptr233 to i64, !dbg !120
+  ret i64 %enum.i64234, !dbg !120
 
-match.next233:                                    ; preds = %match.next220
-  %ctor.ptr241 = call ptr @HirExpr.StringLit(), !dbg !120
-  %ctag.ptr242 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr241, i32 0, i32 0, !dbg !120
-  %ctag.i8243 = load i8, ptr %ctag.ptr242, align 1, !dbg !120
-  %ctag244 = zext i8 %ctag.i8243 to i64, !dbg !120
-  %match.cmp245 = icmp eq i64 %tag, %ctag244, !dbg !120
-  br i1 %match.cmp245, label %match.arm240, label %match.next246, !dbg !120
+match.next229:                                    ; preds = %match.next217
+  %ctor.ptr236 = call ptr @HirExpr.StringLit(), !dbg !120
+  %ctag.ptr237 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr236, i32 0, i32 0, !dbg !120
+  %ctag.i8238 = load i8, ptr %ctag.ptr237, align 1, !dbg !120
+  %ctag239 = zext i8 %ctag.i8238 to i64, !dbg !120
+  %match.cmp240 = icmp eq i64 %tag, %ctag239, !dbg !120
+  br i1 %match.cmp240, label %match.arm235, label %match.next241, !dbg !120
 
-match.arm240:                                     ; preds = %match.next233
-  %subj.ptr2247 = inttoptr i64 %v.i64 to ptr, !dbg !120
-  %pay.ptr248 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2247, i32 0, i32 1, !dbg !120
-  %payload249 = load i64, ptr %pay.ptr248, align 8, !dbg !120
-  %tag250 = call i64 @HirExpr.StringLit(), !dbg !121
-  %shl251 = shl i64 %payload249, 8, !dbg !121
-  %enum252 = or i64 %shl251, %tag250, !dbg !121
-  ret i64 %enum252, !dbg !121
+match.arm235:                                     ; preds = %match.next229
+  %subj.ptr2242 = inttoptr i64 %v.i64 to ptr, !dbg !120
+  %pay.ptr243 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2242, i32 0, i32 1, !dbg !120
+  %payload244 = load i64, ptr %pay.ptr243, align 8, !dbg !120
+  %enum.ptr245 = call ptr @HirExpr.StringLit(i64 %payload244), !dbg !121
+  %enum.i64246 = ptrtoint ptr %enum.ptr245 to i64, !dbg !121
+  ret i64 %enum.i64246, !dbg !121
 
-match.next246:                                    ; preds = %match.next233
-  %ctor.ptr254 = call ptr @HirExpr.BoolLit(), !dbg !121
-  %ctag.ptr255 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr254, i32 0, i32 0, !dbg !121
-  %ctag.i8256 = load i8, ptr %ctag.ptr255, align 1, !dbg !121
-  %ctag257 = zext i8 %ctag.i8256 to i64, !dbg !121
-  %match.cmp258 = icmp eq i64 %tag, %ctag257, !dbg !121
-  br i1 %match.cmp258, label %match.arm253, label %match.end, !dbg !121
+match.next241:                                    ; preds = %match.next229
+  %ctor.ptr248 = call ptr @HirExpr.BoolLit(), !dbg !121
+  %ctag.ptr249 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr248, i32 0, i32 0, !dbg !121
+  %ctag.i8250 = load i8, ptr %ctag.ptr249, align 1, !dbg !121
+  %ctag251 = zext i8 %ctag.i8250 to i64, !dbg !121
+  %match.cmp252 = icmp eq i64 %tag, %ctag251, !dbg !121
+  br i1 %match.cmp252, label %match.arm247, label %match.end, !dbg !121
 
-match.arm253:                                     ; preds = %match.next246
-  %subj.ptr2259 = inttoptr i64 %v.i64 to ptr, !dbg !121
-  %pay.ptr260 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2259, i32 0, i32 1, !dbg !121
-  %payload261 = load i64, ptr %pay.ptr260, align 8, !dbg !121
-  %tag262 = call i64 @HirExpr.BoolLit(), !dbg !104
-  %shl263 = shl i64 %payload261, 8, !dbg !104
-  %enum264 = or i64 %shl263, %tag262, !dbg !104
-  ret i64 %enum264, !dbg !104
+match.arm247:                                     ; preds = %match.next241
+  %subj.ptr2253 = inttoptr i64 %v.i64 to ptr, !dbg !121
+  %pay.ptr254 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2253, i32 0, i32 1, !dbg !121
+  %payload255 = load i64, ptr %pay.ptr254, align 8, !dbg !121
+  %enum.ptr256 = call ptr @HirExpr.BoolLit(i64 %payload255), !dbg !104
+  %enum.i64257 = ptrtoint ptr %enum.ptr256 to i64, !dbg !104
+  ret i64 %enum.i64257, !dbg !104
 }
 
 declare i64 @HirStmt.Expr()
@@ -1797,9 +1775,9 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !148
   %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !148
   %call = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !148
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !148
+  %r.nat = ptrtoint ptr %call to i64, !dbg !148
   %left = alloca i64, align 8, !dbg !148
-  store i64 %r.i64, ptr %left, align 8, !dbg !148
+  store i64 %r.nat, ptr %left, align 8, !dbg !148
     #dbg_declare(ptr %left, !143, !DIExpression(), !149)
   %self4 = load ptr, ptr %self, align 8, !dbg !150
   %v.i645 = ptrtoint ptr %self4 to i64, !dbg !150
@@ -1809,9 +1787,9 @@ entry:
   %a.ptr9 = inttoptr i64 %v.i645 to ptr, !dbg !150
   %a.ptr10 = inttoptr i64 %fget8 to ptr, !dbg !150
   %call11 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr9, ptr %a.ptr10), !dbg !150
-  %r.i6412 = ptrtoint ptr %call11 to i64, !dbg !150
+  %r.nat12 = ptrtoint ptr %call11 to i64, !dbg !150
   %right = alloca i64, align 8, !dbg !150
-  store i64 %r.i6412, ptr %right, align 8, !dbg !150
+  store i64 %r.nat12, ptr %right, align 8, !dbg !150
     #dbg_declare(ptr %right, !144, !DIExpression(), !151)
   %b13 = load i64, ptr %b, align 8, !dbg !152
   %xm.ptr14 = inttoptr i64 %b13 to ptr, !dbg !152
@@ -1819,18 +1797,18 @@ entry:
   %b16 = load i64, ptr %b, align 8, !dbg !152
   %xm.ptr17 = inttoptr i64 %b16 to ptr, !dbg !152
   %fget18 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr17), !dbg !152
-  %a.ptr19 = inttoptr i64 %r.i64 to ptr, !dbg !152
+  %a.ptr19 = inttoptr i64 %r.nat to ptr, !dbg !152
   %a.ptr20 = inttoptr i64 %fget15 to ptr, !dbg !152
-  %a.ptr21 = inttoptr i64 %r.i6412 to ptr, !dbg !152
+  %a.ptr21 = inttoptr i64 %r.nat12 to ptr, !dbg !152
   %a.ptr22 = inttoptr i64 %fget18 to ptr, !dbg !152
   %call23 = call ptr @try_fold_int_binary(ptr %a.ptr19, ptr %a.ptr20, ptr %a.ptr21, ptr %a.ptr22), !dbg !152
-  %r.i6424 = ptrtoint ptr %call23 to i64, !dbg !152
+  %r.nat24 = ptrtoint ptr %call23 to i64, !dbg !152
   %int_result = alloca i64, align 8, !dbg !152
-  store i64 %r.i6424, ptr %int_result, align 8, !dbg !152
+  store i64 %r.nat24, ptr %int_result, align 8, !dbg !152
     #dbg_declare(ptr %int_result, !145, !DIExpression(), !153)
   %match.res = alloca i64, align 8, !dbg !152
   store i64 0, ptr %match.res, align 8, !dbg !152
-  %tag = and i64 %r.i6424, 255, !dbg !152
+  %tag = and i64 %r.nat24, 255, !dbg !152
   %tag.val = call i64 @Option.Some(), !dbg !152
   %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !152
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !152
@@ -1843,24 +1821,24 @@ match.end:                                        ; preds = %match.arm31, %match
   %b37 = load i64, ptr %b, align 8, !dbg !155
   %xm.ptr38 = inttoptr i64 %b37 to ptr, !dbg !155
   %fget39 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr38), !dbg !155
-  %a.ptr40 = inttoptr i64 %r.i64 to ptr, !dbg !155
+  %a.ptr40 = inttoptr i64 %r.nat to ptr, !dbg !155
   %a.ptr41 = inttoptr i64 %fget36 to ptr, !dbg !155
-  %a.ptr42 = inttoptr i64 %r.i6412 to ptr, !dbg !155
+  %a.ptr42 = inttoptr i64 %r.nat12 to ptr, !dbg !155
   %a.ptr43 = inttoptr i64 %fget39 to ptr, !dbg !155
   %call44 = call ptr @try_fold_bool_binary(ptr %a.ptr40, ptr %a.ptr41, ptr %a.ptr42, ptr %a.ptr43), !dbg !155
-  %r.i6445 = ptrtoint ptr %call44 to i64, !dbg !155
+  %r.nat45 = ptrtoint ptr %call44 to i64, !dbg !155
   %bool_result = alloca i64, align 8, !dbg !155
-  store i64 %r.i6445, ptr %bool_result, align 8, !dbg !155
+  store i64 %r.nat45, ptr %bool_result, align 8, !dbg !155
     #dbg_declare(ptr %bool_result, !146, !DIExpression(), !156)
   %match.res46 = alloca i64, align 8, !dbg !155
   store i64 0, ptr %match.res46, align 8, !dbg !155
-  %tag47 = and i64 %r.i6445, 255, !dbg !155
+  %tag47 = and i64 %r.nat45, 255, !dbg !155
   %tag.val50 = call i64 @Option.Some(), !dbg !155
   %match.cmp51 = icmp eq i64 %tag47, %tag.val50, !dbg !155
   br i1 %match.cmp51, label %match.arm49, label %match.next52, !dbg !155
 
 match.arm:                                        ; preds = %entry
-  %payload = ashr i64 %r.i6424, 8, !dbg !152
+  %payload = ashr i64 %r.nat24, 8, !dbg !152
   %self25 = load ptr, ptr %self, align 8, !dbg !157
   %v.i6426 = ptrtoint ptr %self25 to i64, !dbg !157
   %s.ptr = inttoptr i64 %v.i6426 to ptr, !dbg !157
@@ -1890,24 +1868,24 @@ match.end48:                                      ; preds = %match.arm64, %match
   %b71 = load i64, ptr %b, align 8, !dbg !159
   %xm.ptr72 = inttoptr i64 %b71 to ptr, !dbg !159
   %fget73 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr72), !dbg !159
-  %a.ptr74 = inttoptr i64 %r.i64 to ptr, !dbg !159
+  %a.ptr74 = inttoptr i64 %r.nat to ptr, !dbg !159
   %a.ptr75 = inttoptr i64 %fget70 to ptr, !dbg !159
-  %a.ptr76 = inttoptr i64 %r.i6412 to ptr, !dbg !159
+  %a.ptr76 = inttoptr i64 %r.nat12 to ptr, !dbg !159
   %a.ptr77 = inttoptr i64 %fget73 to ptr, !dbg !159
   %call78 = call ptr @try_fold_string_binary(ptr %a.ptr74, ptr %a.ptr75, ptr %a.ptr76, ptr %a.ptr77), !dbg !159
-  %r.i6479 = ptrtoint ptr %call78 to i64, !dbg !159
+  %r.nat79 = ptrtoint ptr %call78 to i64, !dbg !159
   %str_result = alloca i64, align 8, !dbg !159
-  store i64 %r.i6479, ptr %str_result, align 8, !dbg !159
+  store i64 %r.nat79, ptr %str_result, align 8, !dbg !159
     #dbg_declare(ptr %str_result, !147, !DIExpression(), !160)
   %match.res80 = alloca i64, align 8, !dbg !159
   store i64 0, ptr %match.res80, align 8, !dbg !159
-  %tag81 = and i64 %r.i6479, 255, !dbg !159
+  %tag81 = and i64 %r.nat79, 255, !dbg !159
   %tag.val84 = call i64 @Option.Some(), !dbg !159
   %match.cmp85 = icmp eq i64 %tag81, %tag.val84, !dbg !159
   br i1 %match.cmp85, label %match.arm83, label %match.next86, !dbg !159
 
 match.arm49:                                      ; preds = %match.end
-  %payload53 = ashr i64 %r.i6445, 8, !dbg !155
+  %payload53 = ashr i64 %r.nat45, 8, !dbg !155
   %self54 = load ptr, ptr %self, align 8, !dbg !161
   %v.i6455 = ptrtoint ptr %self54 to i64, !dbg !161
   %s.ptr56 = inttoptr i64 %v.i6455 to ptr, !dbg !161
@@ -1931,37 +1909,36 @@ match.arm64:                                      ; preds = %match.next52
 
 match.end82:                                      ; preds = %match.arm98, %match.next86
   %match.val101 = load i64, ptr %match.res80, align 8, !dbg !162
-  %tag102 = call i64 @HirExpr.Binary(), !dbg !163
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !163
-  %field103 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !163
-  store i64 %r.i64, ptr %field103, align 8, !dbg !163
-  %b104 = load i64, ptr %b, align 8, !dbg !163
-  %s.ptr105 = inttoptr i64 %b104 to ptr, !dbg !163
-  %field106 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr105, i32 0, i32 1, !dbg !163
-  %op = load i64, ptr %field106, align 8, !dbg !163
-  %field107 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !163
-  store i64 %op, ptr %field107, align 8, !dbg !163
-  %b108 = load i64, ptr %b, align 8, !dbg !163
-  %s.ptr109 = inttoptr i64 %b108 to ptr, !dbg !163
-  %field110 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr109, i32 0, i32 2, !dbg !163
-  %pos = load i64, ptr %field110, align 8, !dbg !163
-  %field111 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !163
-  store i64 %pos, ptr %field111, align 8, !dbg !163
-  %field112 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !163
-  store i64 %r.i6412, ptr %field112, align 8, !dbg !163
-  %b113 = load i64, ptr %b, align 8, !dbg !163
-  %s.ptr114 = inttoptr i64 %b113 to ptr, !dbg !163
-  %field115 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr114, i32 0, i32 4, !dbg !163
-  %typ = load i64, ptr %field115, align 8, !dbg !163
-  %field116 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !163
-  store i64 %typ, ptr %field116, align 8, !dbg !163
+  %field102 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !163
+  store i64 %r.nat, ptr %field102, align 8, !dbg !163
+  %b103 = load i64, ptr %b, align 8, !dbg !163
+  %s.ptr104 = inttoptr i64 %b103 to ptr, !dbg !163
+  %field105 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr104, i32 0, i32 1, !dbg !163
+  %op = load i64, ptr %field105, align 8, !dbg !163
+  %field106 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !163
+  store i64 %op, ptr %field106, align 8, !dbg !163
+  %b107 = load i64, ptr %b, align 8, !dbg !163
+  %s.ptr108 = inttoptr i64 %b107 to ptr, !dbg !163
+  %field109 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr108, i32 0, i32 2, !dbg !163
+  %pos = load i64, ptr %field109, align 8, !dbg !163
+  %field110 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !163
+  store i64 %pos, ptr %field110, align 8, !dbg !163
+  %field111 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !163
+  store i64 %r.nat12, ptr %field111, align 8, !dbg !163
+  %b112 = load i64, ptr %b, align 8, !dbg !163
+  %s.ptr113 = inttoptr i64 %b112 to ptr, !dbg !163
+  %field114 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr113, i32 0, i32 4, !dbg !163
+  %typ = load i64, ptr %field114, align 8, !dbg !163
+  %field115 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !163
+  store i64 %typ, ptr %field115, align 8, !dbg !163
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !163
-  %shl = shl i64 %struct.i64, 8, !dbg !163
-  %enum = or i64 %shl, %tag102, !dbg !163
-  ret i64 %enum, !dbg !163
+  %enum.ptr = call ptr @HirExpr.Binary(i64 %struct.i64), !dbg !163
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !163
+  ret i64 %enum.i64, !dbg !163
 
 match.arm83:                                      ; preds = %match.end48
-  %payload87 = ashr i64 %r.i6479, 8, !dbg !159
+  %payload87 = ashr i64 %r.nat79, 8, !dbg !159
   %self88 = load ptr, ptr %self, align 8, !dbg !164
   %v.i6489 = ptrtoint ptr %self88 to i64, !dbg !164
   %s.ptr90 = inttoptr i64 %v.i6489 to ptr, !dbg !164
@@ -2000,9 +1977,9 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !169
   %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !169
   %call = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !169
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !169
+  %r.nat = ptrtoint ptr %call to i64, !dbg !169
   %operand = alloca i64, align 8, !dbg !169
-  store i64 %r.i64, ptr %operand, align 8, !dbg !169
+  store i64 %r.nat, ptr %operand, align 8, !dbg !169
     #dbg_declare(ptr %operand, !167, !DIExpression(), !170)
   %u4 = load i64, ptr %u, align 8, !dbg !171
   %xm.ptr5 = inttoptr i64 %u4 to ptr, !dbg !171
@@ -2011,51 +1988,50 @@ entry:
   %xm.ptr8 = inttoptr i64 %u7 to ptr, !dbg !171
   %fget9 = call i64 @UnaryHirExpr.__field_get_pos(ptr %xm.ptr8), !dbg !171
   %a.ptr10 = inttoptr i64 %fget6 to ptr, !dbg !171
-  %a.ptr11 = inttoptr i64 %r.i64 to ptr, !dbg !171
+  %a.ptr11 = inttoptr i64 %r.nat to ptr, !dbg !171
   %a.ptr12 = inttoptr i64 %fget9 to ptr, !dbg !171
   %call13 = call ptr @try_fold_unary(ptr %a.ptr10, ptr %a.ptr11, ptr %a.ptr12), !dbg !171
-  %r.i6414 = ptrtoint ptr %call13 to i64, !dbg !171
+  %r.nat14 = ptrtoint ptr %call13 to i64, !dbg !171
   %result = alloca i64, align 8, !dbg !171
-  store i64 %r.i6414, ptr %result, align 8, !dbg !171
+  store i64 %r.nat14, ptr %result, align 8, !dbg !171
     #dbg_declare(ptr %result, !168, !DIExpression(), !172)
   %match.res = alloca i64, align 8, !dbg !171
   store i64 0, ptr %match.res, align 8, !dbg !171
-  %tag = and i64 %r.i6414, 255, !dbg !171
+  %tag = and i64 %r.nat14, 255, !dbg !171
   %tag.val = call i64 @Option.Some(), !dbg !171
   %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !171
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !171
 
 match.end:                                        ; preds = %match.arm21, %match.next
   %match.val = load i64, ptr %match.res, align 8, !dbg !173
-  %tag24 = call i64 @HirExpr.Unary(), !dbg !174
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !174
-  %u25 = load i64, ptr %u, align 8, !dbg !174
-  %s.ptr26 = inttoptr i64 %u25 to ptr, !dbg !174
-  %field27 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr26, i32 0, i32 0, !dbg !174
-  %op = load i64, ptr %field27, align 8, !dbg !174
-  %field28 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !174
-  store i64 %op, ptr %field28, align 8, !dbg !174
-  %u29 = load i64, ptr %u, align 8, !dbg !174
-  %s.ptr30 = inttoptr i64 %u29 to ptr, !dbg !174
-  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 1, !dbg !174
-  %pos = load i64, ptr %field31, align 8, !dbg !174
-  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !174
-  store i64 %pos, ptr %field32, align 8, !dbg !174
-  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !174
-  store i64 %r.i64, ptr %field33, align 8, !dbg !174
-  %u34 = load i64, ptr %u, align 8, !dbg !174
-  %s.ptr35 = inttoptr i64 %u34 to ptr, !dbg !174
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 3, !dbg !174
-  %typ = load i64, ptr %field36, align 8, !dbg !174
-  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !174
-  store i64 %typ, ptr %field37, align 8, !dbg !174
+  %u24 = load i64, ptr %u, align 8, !dbg !174
+  %s.ptr25 = inttoptr i64 %u24 to ptr, !dbg !174
+  %field26 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr25, i32 0, i32 0, !dbg !174
+  %op = load i64, ptr %field26, align 8, !dbg !174
+  %field27 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !174
+  store i64 %op, ptr %field27, align 8, !dbg !174
+  %u28 = load i64, ptr %u, align 8, !dbg !174
+  %s.ptr29 = inttoptr i64 %u28 to ptr, !dbg !174
+  %field30 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr29, i32 0, i32 1, !dbg !174
+  %pos = load i64, ptr %field30, align 8, !dbg !174
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !174
+  store i64 %pos, ptr %field31, align 8, !dbg !174
+  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !174
+  store i64 %r.nat, ptr %field32, align 8, !dbg !174
+  %u33 = load i64, ptr %u, align 8, !dbg !174
+  %s.ptr34 = inttoptr i64 %u33 to ptr, !dbg !174
+  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr34, i32 0, i32 3, !dbg !174
+  %typ = load i64, ptr %field35, align 8, !dbg !174
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !174
+  store i64 %typ, ptr %field36, align 8, !dbg !174
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !174
-  %shl = shl i64 %struct.i64, 8, !dbg !174
-  %enum = or i64 %shl, %tag24, !dbg !174
-  ret i64 %enum, !dbg !174
+  %enum.ptr = call ptr @HirExpr.Unary(i64 %struct.i64), !dbg !174
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !174
+  ret i64 %enum.i64, !dbg !174
 
 match.arm:                                        ; preds = %entry
-  %payload = ashr i64 %r.i6414, 8, !dbg !171
+  %payload = ashr i64 %r.nat14, 8, !dbg !171
   %self15 = load ptr, ptr %self, align 8, !dbg !175
   %v.i6416 = ptrtoint ptr %self15 to i64, !dbg !175
   %s.ptr = inttoptr i64 %v.i6416 to ptr, !dbg !175
@@ -2094,9 +2070,9 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !176
   %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !176
   %call = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !176
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !176
+  %r.nat = ptrtoint ptr %call to i64, !dbg !176
   %cond = alloca i64, align 8, !dbg !176
-  store i64 %r.i64, ptr %cond, align 8, !dbg !176
+  store i64 %r.nat, ptr %cond, align 8, !dbg !176
     #dbg_declare(ptr %cond, !84, !DIExpression(), !177)
   %self4 = load ptr, ptr %self, align 8, !dbg !178
   %v.i645 = ptrtoint ptr %self4 to i64, !dbg !178
@@ -2127,7 +2103,7 @@ match.end:                                        ; preds = %match.arm22, %match
   %match.val = load i64, ptr %match.res, align 8, !dbg !182
   %match.res25 = alloca i64, align 8, !dbg !182
   store i64 0, ptr %match.res25, align 8, !dbg !182
-  %is.null = icmp eq i64 %r.i64, 0, !dbg !182
+  %is.null = icmp eq i64 %r.nat, 0, !dbg !182
   br i1 %is.null, label %tag.null, label %tag.gep, !dbg !182
 
 match.arm:                                        ; preds = %entry
@@ -2138,8 +2114,8 @@ match.arm:                                        ; preds = %entry
   %a.ptr18 = inttoptr i64 %v.i6417 to ptr, !dbg !182
   %a.ptr19 = inttoptr i64 %payload to ptr, !dbg !182
   %call20 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr18, ptr %a.ptr19), !dbg !182
-  %r.i6421 = ptrtoint ptr %call20 to i64, !dbg !182
-  %shl = shl i64 %r.i6421, 8, !dbg !182
+  %r.nat21 = ptrtoint ptr %call20 to i64, !dbg !182
+  %shl = shl i64 %r.nat21, 8, !dbg !182
   %enum = or i64 %shl, %tag15, !dbg !182
   store i64 %enum, ptr %else_br, align 8, !dbg !182
   store i64 %enum, ptr %match.res, align 8, !dbg !182
@@ -2154,14 +2130,14 @@ match.arm22:                                      ; preds = %match.next
   br label %match.end, !dbg !182
 
 tag.gep:                                          ; preds = %match.end
-  %subj.ptr = inttoptr i64 %r.i64 to ptr, !dbg !182
+  %subj.ptr = inttoptr i64 %r.nat to ptr, !dbg !182
   %tag.ptr = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr, i32 0, i32 0, !dbg !182
   %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !182
   %tag.ext = zext i8 %tag.i8 to i64, !dbg !182
   br label %tag.done, !dbg !182
 
 tag.null:                                         ; preds = %match.end
-  %tag.mask = and i64 %r.i64, 255, !dbg !182
+  %tag.mask = and i64 %r.nat, 255, !dbg !182
   br label %tag.done, !dbg !182
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
@@ -2173,36 +2149,35 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
   %match.cmp29 = icmp eq i64 %tag26, %ctag, !dbg !182
   br i1 %match.cmp29, label %match.arm28, label %match.next30, !dbg !182
 
-match.end27:                                      ; preds = %match.arm74, %match.end57
-  %match.val75 = load i64, ptr %match.res25, align 8, !dbg !183
-  %tag76 = call i64 @HirExpr.If(), !dbg !81
+match.end27:                                      ; preds = %match.arm70, %match.end54
+  %match.val71 = load i64, ptr %match.res25, align 8, !dbg !183
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !81
-  %e77 = load i64, ptr %e, align 8, !dbg !81
-  %s.ptr78 = inttoptr i64 %e77 to ptr, !dbg !81
-  %field79 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr78, i32 0, i32 0, !dbg !81
-  %pos = load i64, ptr %field79, align 8, !dbg !81
-  %field80 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !81
-  store i64 %pos, ptr %field80, align 8, !dbg !81
-  %field81 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !81
-  store i64 %r.i64, ptr %field81, align 8, !dbg !81
-  %field82 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !81
-  store i64 %call11, ptr %field82, align 8, !dbg !81
-  %else_br83 = load i64, ptr %else_br, align 8, !dbg !81
-  %field84 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !81
-  store i64 %else_br83, ptr %field84, align 8, !dbg !81
-  %e85 = load i64, ptr %e, align 8, !dbg !81
-  %s.ptr86 = inttoptr i64 %e85 to ptr, !dbg !81
-  %field87 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr86, i32 0, i32 4, !dbg !81
-  %typ = load i64, ptr %field87, align 8, !dbg !81
-  %field88 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !81
-  store i64 %typ, ptr %field88, align 8, !dbg !81
+  %e72 = load i64, ptr %e, align 8, !dbg !81
+  %s.ptr73 = inttoptr i64 %e72 to ptr, !dbg !81
+  %field74 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr73, i32 0, i32 0, !dbg !81
+  %pos = load i64, ptr %field74, align 8, !dbg !81
+  %field75 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !81
+  store i64 %pos, ptr %field75, align 8, !dbg !81
+  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !81
+  store i64 %r.nat, ptr %field76, align 8, !dbg !81
+  %field77 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !81
+  store i64 %call11, ptr %field77, align 8, !dbg !81
+  %else_br78 = load i64, ptr %else_br, align 8, !dbg !81
+  %field79 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !81
+  store i64 %else_br78, ptr %field79, align 8, !dbg !81
+  %e80 = load i64, ptr %e, align 8, !dbg !81
+  %s.ptr81 = inttoptr i64 %e80 to ptr, !dbg !81
+  %field82 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr81, i32 0, i32 4, !dbg !81
+  %typ = load i64, ptr %field82, align 8, !dbg !81
+  %field83 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !81
+  store i64 %typ, ptr %field83, align 8, !dbg !81
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !81
-  %shl89 = shl i64 %struct.i64, 8, !dbg !81
-  %enum90 = or i64 %shl89, %tag76, !dbg !81
-  ret i64 %enum90, !dbg !81
+  %enum.ptr84 = call ptr @HirExpr.If(i64 %struct.i64), !dbg !81
+  %enum.i6485 = ptrtoint ptr %enum.ptr84 to i64, !dbg !81
+  ret i64 %enum.i6485, !dbg !81
 
 match.arm28:                                      ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !182
+  %subj.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !182
   %pay.ptr = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2, i32 0, i32 1, !dbg !182
   %payload31 = load i64, ptr %pay.ptr, align 8, !dbg !182
   %xm.ptr32 = inttoptr i64 %payload31 to ptr, !dbg !182
@@ -2211,7 +2186,7 @@ match.arm28:                                      ; preds = %tag.done
   br i1 %cond34, label %then, label %else, !dbg !182
 
 match.next30:                                     ; preds = %tag.done
-  br label %match.arm74, !dbg !183
+  br label %match.arm70, !dbg !183
 
 then:                                             ; preds = %match.arm28
   %self35 = load ptr, ptr %self, align 8, !dbg !184
@@ -2225,59 +2200,57 @@ then:                                             ; preds = %match.arm28
   %s.ptr39 = inttoptr i64 %v.i6438 to ptr, !dbg !184
   %field40 = getelementptr inbounds nuw { i64 }, ptr %s.ptr39, i32 0, i32 0, !dbg !184
   store i64 %add, ptr %field40, align 8, !dbg !184
-  %tag41 = call i64 @HirExpr.Block(), !dbg !185
-  %shl42 = shl i64 %call11, 8, !dbg !185
-  %enum43 = or i64 %shl42, %tag41, !dbg !185
-  ret i64 %enum43, !dbg !185
+  %enum.ptr = call ptr @HirExpr.Block(i64 %call11), !dbg !185
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !185
+  ret i64 %enum.i64, !dbg !185
 
 else:                                             ; preds = %match.arm28
   br label %merge, !dbg !185
 
 merge:                                            ; preds = %else
-  %self44 = load ptr, ptr %self, align 8, !dbg !186
-  %v.i6445 = ptrtoint ptr %self44 to i64, !dbg !186
-  %s.ptr46 = inttoptr i64 %v.i6445 to ptr, !dbg !186
-  %field47 = getelementptr inbounds nuw { i64 }, ptr %s.ptr46, i32 0, i32 0, !dbg !186
-  %changes_made48 = load i64, ptr %field47, align 8, !dbg !186
-  %add49 = add i64 %changes_made48, 1, !dbg !186
-  %self50 = load ptr, ptr %self, align 8, !dbg !186
-  %v.i6451 = ptrtoint ptr %self50 to i64, !dbg !186
-  %s.ptr52 = inttoptr i64 %v.i6451 to ptr, !dbg !186
-  %field53 = getelementptr inbounds nuw { i64 }, ptr %s.ptr52, i32 0, i32 0, !dbg !186
-  store i64 %add49, ptr %field53, align 8, !dbg !186
-  %else_br54 = load i64, ptr %else_br, align 8, !dbg !186
-  %match.res55 = alloca i64, align 8, !dbg !186
-  store i64 0, ptr %match.res55, align 8, !dbg !186
-  %tag56 = and i64 %else_br54, 255, !dbg !186
-  %tag.val59 = call i64 @Option.Some(), !dbg !186
-  %match.cmp60 = icmp eq i64 %tag56, %tag.val59, !dbg !186
-  br i1 %match.cmp60, label %match.arm58, label %match.next61, !dbg !186
+  %self41 = load ptr, ptr %self, align 8, !dbg !186
+  %v.i6442 = ptrtoint ptr %self41 to i64, !dbg !186
+  %s.ptr43 = inttoptr i64 %v.i6442 to ptr, !dbg !186
+  %field44 = getelementptr inbounds nuw { i64 }, ptr %s.ptr43, i32 0, i32 0, !dbg !186
+  %changes_made45 = load i64, ptr %field44, align 8, !dbg !186
+  %add46 = add i64 %changes_made45, 1, !dbg !186
+  %self47 = load ptr, ptr %self, align 8, !dbg !186
+  %v.i6448 = ptrtoint ptr %self47 to i64, !dbg !186
+  %s.ptr49 = inttoptr i64 %v.i6448 to ptr, !dbg !186
+  %field50 = getelementptr inbounds nuw { i64 }, ptr %s.ptr49, i32 0, i32 0, !dbg !186
+  store i64 %add46, ptr %field50, align 8, !dbg !186
+  %else_br51 = load i64, ptr %else_br, align 8, !dbg !186
+  %match.res52 = alloca i64, align 8, !dbg !186
+  store i64 0, ptr %match.res52, align 8, !dbg !186
+  %tag53 = and i64 %else_br51, 255, !dbg !186
+  %tag.val56 = call i64 @Option.Some(), !dbg !186
+  %match.cmp57 = icmp eq i64 %tag53, %tag.val56, !dbg !186
+  br i1 %match.cmp57, label %match.arm55, label %match.next58, !dbg !186
 
-match.end57:                                      ; preds = %match.next61
-  %match.val73 = load i64, ptr %match.res55, align 8, !dbg !183
-  store i64 %match.val73, ptr %match.res25, align 8, !dbg !183
+match.end54:                                      ; preds = %match.next58
+  %match.val69 = load i64, ptr %match.res52, align 8, !dbg !183
+  store i64 %match.val69, ptr %match.res25, align 8, !dbg !183
   br label %match.end27, !dbg !183
 
-match.arm58:                                      ; preds = %merge
-  %payload62 = ashr i64 %else_br54, 8, !dbg !186
-  ret i64 %payload62, !dbg !187
+match.arm55:                                      ; preds = %merge
+  %payload59 = ashr i64 %else_br51, 8, !dbg !186
+  ret i64 %payload59, !dbg !187
 
-match.next61:                                     ; preds = %merge
-  %tag.val64 = call i64 @Option.None(), !dbg !187
-  %match.cmp65 = icmp eq i64 %tag56, %tag.val64, !dbg !187
-  br i1 %match.cmp65, label %match.arm63, label %match.end57, !dbg !187
+match.next58:                                     ; preds = %merge
+  %tag.val61 = call i64 @Option.None(), !dbg !187
+  %match.cmp62 = icmp eq i64 %tag53, %tag.val61, !dbg !187
+  br i1 %match.cmp62, label %match.arm60, label %match.end54, !dbg !187
 
-match.arm63:                                      ; preds = %match.next61
-  %tag66 = call i64 @HirExpr.Block(), !dbg !183
-  %e67 = load i64, ptr %e, align 8, !dbg !183
-  %xm.ptr68 = inttoptr i64 %e67 to ptr, !dbg !183
-  %fget69 = call i64 @IfHirExpr.__field_get_pos(ptr %xm.ptr68), !dbg !183
-  %call70 = call i64 @hir_block_empty(i64 %fget69), !dbg !183
-  %shl71 = shl i64 %call70, 8, !dbg !183
-  %enum72 = or i64 %shl71, %tag66, !dbg !183
-  ret i64 %enum72, !dbg !183
+match.arm60:                                      ; preds = %match.next58
+  %e63 = load i64, ptr %e, align 8, !dbg !183
+  %xm.ptr64 = inttoptr i64 %e63 to ptr, !dbg !183
+  %fget65 = call i64 @IfHirExpr.__field_get_pos(ptr %xm.ptr64), !dbg !183
+  %call66 = call i64 @hir_block_empty(i64 %fget65), !dbg !183
+  %enum.ptr67 = call ptr @HirExpr.Block(i64 %call66), !dbg !183
+  %enum.i6468 = ptrtoint ptr %enum.ptr67 to i64, !dbg !183
+  ret i64 %enum.i6468, !dbg !183
 
-match.arm74:                                      ; preds = %match.next30
+match.arm70:                                      ; preds = %match.next30
   br label %match.end27, !dbg !183
 }
 
@@ -2318,8 +2291,8 @@ iter.body:                                        ; preds = %iter.cond
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !201
   %a.ptr5 = inttoptr i64 %a4 to ptr, !dbg !201
   %call6 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr5), !dbg !201
-  %r.i64 = ptrtoint ptr %call6 to i64, !dbg !201
-  %call7 = call i64 @List.push(i64 %args2, i64 %r.i64), !dbg !201
+  %r.nat = ptrtoint ptr %call6 to i64, !dbg !201
+  %call7 = call i64 @List.push(i64 %args2, i64 %r.nat), !dbg !201
   br label %iter.inc, !dbg !201
 
 iter.inc:                                         ; preds = %iter.body
@@ -2373,28 +2346,28 @@ match.arm:                                        ; preds = %tag.done
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !203
   %a.ptr14 = inttoptr i64 %object to ptr, !dbg !203
   %call15 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr13, ptr %a.ptr14), !dbg !203
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !203
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !203
   %obj = alloca i64, align 8, !dbg !203
-  store i64 %r.i6416, ptr %obj, align 8, !dbg !203
+  store i64 %r.nat16, ptr %obj, align 8, !dbg !203
     #dbg_declare(ptr %obj, !191, !DIExpression(), !204)
-  %call17 = call i64 @hir_expr_type(i64 %r.i6416), !dbg !205
+  %call17 = call i64 @hir_expr_type(i64 %r.nat16), !dbg !205
   %obj_type = alloca i64, align 8, !dbg !205
   store i64 %call17, ptr %obj_type, align 8, !dbg !205
     #dbg_declare(ptr %obj_type, !192, !DIExpression(), !206)
   %a.ptr18 = inttoptr i64 %call17 to ptr, !dbg !207
   %call19 = call ptr @extract_type_name(ptr %a.ptr18), !dbg !207
-  %r.i6420 = ptrtoint ptr %call19 to i64, !dbg !207
+  %r.nat20 = ptrtoint ptr %call19 to i64, !dbg !207
   %type_name = alloca i64, align 8, !dbg !207
-  store i64 %r.i6420, ptr %type_name, align 8, !dbg !207
+  store i64 %r.nat20, ptr %type_name, align 8, !dbg !207
     #dbg_declare(ptr %type_name, !193, !DIExpression(), !208)
-  %streq = call i64 @str_eq(i64 %r.i6420, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !207
+  %streq = call i64 @str_eq(i64 %r.nat20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !207
   %strne.cmp = icmp eq i64 %streq, 0, !dbg !207
   %strne = zext i1 %strne.cmp to i64, !dbg !207
   %cond = trunc i64 %strne to i1, !dbg !207
   br i1 %cond, label %then, label %else, !dbg !207
 
 match.next:                                       ; preds = %tag.done
-  br label %match.arm117, !dbg !209
+  br label %match.arm113, !dbg !209
 
 then:                                             ; preds = %match.arm
   %self21 = load ptr, ptr %self, align 8, !dbg !210
@@ -2408,7 +2381,7 @@ then:                                             ; preds = %match.arm
   %s.ptr27 = inttoptr i64 %v.i6426 to ptr, !dbg !210
   %field28 = getelementptr inbounds nuw { i64 }, ptr %s.ptr27, i32 0, i32 0, !dbg !210
   store i64 %add, ptr %field28, align 8, !dbg !210
-  %concat = call ptr @__vela_string_concat(i64 %r.i6420, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !211
+  %concat = call ptr @__vela_string_concat(i64 %r.nat20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !211
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !211
   %field29 = call i64 @FieldAccessHirExpr.__field_get_field_name(i64 %payload), !dbg !211
   %istr = call ptr @__vela_i64_to_string(i64 %field29), !dbg !211
@@ -2418,181 +2391,176 @@ then:                                             ; preds = %match.arm
   %qualified = alloca i64, align 8, !dbg !211
   store i64 %concat.i6431, ptr %qualified, align 8, !dbg !211
     #dbg_declare(ptr %qualified, !194, !DIExpression(), !212)
-  %tag32 = call i64 @HirExpr.Ident(), !dbg !213
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !213
-  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !213
-  store i64 %concat.i6431, ptr %field33, align 8, !dbg !213
-  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !213
-  store i64 0, ptr %field34, align 8, !dbg !213
-  %s.ptr35 = inttoptr i64 %payload to ptr, !dbg !213
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 3, !dbg !213
-  %pos = load i64, ptr %field36, align 8, !dbg !213
-  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !213
-  store i64 %pos, ptr %field37, align 8, !dbg !213
-  %c38 = load i64, ptr %c, align 8, !dbg !213
-  %xm.ptr39 = inttoptr i64 %c38 to ptr, !dbg !213
-  %fget40 = call i64 @CallHirExpr.__field_get_typ(ptr %xm.ptr39), !dbg !213
-  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !213
-  store i64 %fget40, ptr %field41, align 8, !dbg !213
+  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !213
+  store i64 %concat.i6431, ptr %field32, align 8, !dbg !213
+  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !213
+  store i64 0, ptr %field33, align 8, !dbg !213
+  %s.ptr34 = inttoptr i64 %payload to ptr, !dbg !213
+  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr34, i32 0, i32 3, !dbg !213
+  %pos = load i64, ptr %field35, align 8, !dbg !213
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !213
+  store i64 %pos, ptr %field36, align 8, !dbg !213
+  %c37 = load i64, ptr %c, align 8, !dbg !213
+  %xm.ptr38 = inttoptr i64 %c37 to ptr, !dbg !213
+  %fget39 = call i64 @CallHirExpr.__field_get_typ(ptr %xm.ptr38), !dbg !213
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !213
+  store i64 %fget39, ptr %field40, align 8, !dbg !213
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !213
-  %shl = shl i64 %struct.i64, 8, !dbg !213
-  %enum = or i64 %shl, %tag32, !dbg !213
+  %enum.ptr = call ptr @HirExpr.Ident(i64 %struct.i64), !dbg !213
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !213
   %func_ident = alloca i64, align 8, !dbg !213
-  store i64 %enum, ptr %func_ident, align 8, !dbg !213
+  store i64 %enum.i64, ptr %func_ident, align 8, !dbg !213
     #dbg_declare(ptr %func_ident, !195, !DIExpression(), !214)
   %new_args = alloca i64, align 8, !dbg !215
-  %call42 = call i64 @List.new(), !dbg !215
-  store i64 %call42, ptr %new_args, align 8, !dbg !215
+  %call41 = call i64 @List.new(), !dbg !215
+  store i64 %call41, ptr %new_args, align 8, !dbg !215
     #dbg_declare(ptr %new_args, !196, !DIExpression(), !216)
-  %new_args43 = load i64, ptr %new_args, align 8, !dbg !215
-  %call44 = call i64 @List.push(i64 %new_args43, i64 %r.i6416), !dbg !215
-  %args45 = load i64, ptr %args, align 8, !dbg !217
-  %len46 = call i64 @List.len(i64 %args45), !dbg !217
-  %__iter_i47 = alloca i64, align 8, !dbg !217
-  %a48 = alloca i64, align 8, !dbg !217
-  store i64 0, ptr %__iter_i47, align 8, !dbg !217
-  br label %iter.cond49, !dbg !217
+  %new_args42 = load i64, ptr %new_args, align 8, !dbg !215
+  %call43 = call i64 @List.push(i64 %new_args42, i64 %r.nat16), !dbg !215
+  %args44 = load i64, ptr %args, align 8, !dbg !217
+  %len45 = call i64 @List.len(i64 %args44), !dbg !217
+  %__iter_i46 = alloca i64, align 8, !dbg !217
+  %a47 = alloca i64, align 8, !dbg !217
+  store i64 0, ptr %__iter_i46, align 8, !dbg !217
+  br label %iter.cond48, !dbg !217
 
 else:                                             ; preds = %match.arm
   br label %merge, !dbg !218
 
 merge:                                            ; preds = %else
-  %tag79 = call i64 @HirExpr.FieldAccess(), !dbg !219
-  %struct80 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !219
-  %field81 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct80, i32 0, i32 0, !dbg !219
-  store i64 %r.i6416, ptr %field81, align 8, !dbg !219
+  %struct77 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !219
+  %field78 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct77, i32 0, i32 0, !dbg !219
+  store i64 %r.nat16, ptr %field78, align 8, !dbg !219
+  %s.ptr79 = inttoptr i64 %payload to ptr, !dbg !219
+  %field80 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr79, i32 0, i32 1, !dbg !219
+  %field_name = load i64, ptr %field80, align 8, !dbg !219
+  %field81 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct77, i32 0, i32 1, !dbg !219
+  store i64 %field_name, ptr %field81, align 8, !dbg !219
   %s.ptr82 = inttoptr i64 %payload to ptr, !dbg !219
-  %field83 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr82, i32 0, i32 1, !dbg !219
-  %field_name = load i64, ptr %field83, align 8, !dbg !219
-  %field84 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct80, i32 0, i32 1, !dbg !219
-  store i64 %field_name, ptr %field84, align 8, !dbg !219
+  %field83 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr82, i32 0, i32 2, !dbg !219
+  %field_index = load i64, ptr %field83, align 8, !dbg !219
+  %field84 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct77, i32 0, i32 2, !dbg !219
+  store i64 %field_index, ptr %field84, align 8, !dbg !219
   %s.ptr85 = inttoptr i64 %payload to ptr, !dbg !219
-  %field86 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr85, i32 0, i32 2, !dbg !219
-  %field_index = load i64, ptr %field86, align 8, !dbg !219
-  %field87 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct80, i32 0, i32 2, !dbg !219
-  store i64 %field_index, ptr %field87, align 8, !dbg !219
-  %s.ptr88 = inttoptr i64 %payload to ptr, !dbg !219
-  %field89 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr88, i32 0, i32 3, !dbg !219
-  %pos90 = load i64, ptr %field89, align 8, !dbg !219
-  %field91 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct80, i32 0, i32 3, !dbg !219
-  store i64 %pos90, ptr %field91, align 8, !dbg !219
-  %s.ptr92 = inttoptr i64 %payload to ptr, !dbg !219
-  %field93 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr92, i32 0, i32 4, !dbg !219
-  %typ94 = load i64, ptr %field93, align 8, !dbg !219
-  %field95 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct80, i32 0, i32 4, !dbg !219
-  store i64 %typ94, ptr %field95, align 8, !dbg !219
-  %struct.i6496 = ptrtoint ptr %struct80 to i64, !dbg !219
-  %shl97 = shl i64 %struct.i6496, 8, !dbg !219
-  %enum98 = or i64 %shl97, %tag79, !dbg !219
+  %field86 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr85, i32 0, i32 3, !dbg !219
+  %pos87 = load i64, ptr %field86, align 8, !dbg !219
+  %field88 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct77, i32 0, i32 3, !dbg !219
+  store i64 %pos87, ptr %field88, align 8, !dbg !219
+  %s.ptr89 = inttoptr i64 %payload to ptr, !dbg !219
+  %field90 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr89, i32 0, i32 4, !dbg !219
+  %typ91 = load i64, ptr %field90, align 8, !dbg !219
+  %field92 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct77, i32 0, i32 4, !dbg !219
+  store i64 %typ91, ptr %field92, align 8, !dbg !219
+  %struct.i6493 = ptrtoint ptr %struct77 to i64, !dbg !219
+  %enum.ptr94 = call ptr @HirExpr.FieldAccess(i64 %struct.i6493), !dbg !219
+  %enum.i6495 = ptrtoint ptr %enum.ptr94 to i64, !dbg !219
   %new_fa = alloca i64, align 8, !dbg !219
-  store i64 %enum98, ptr %new_fa, align 8, !dbg !219
+  store i64 %enum.i6495, ptr %new_fa, align 8, !dbg !219
     #dbg_declare(ptr %new_fa, !197, !DIExpression(), !220)
-  %tag99 = call i64 @HirExpr.Call(), !dbg !209
-  %struct100 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !209
-  %field101 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct100, i32 0, i32 0, !dbg !209
-  store i64 %enum98, ptr %field101, align 8, !dbg !209
-  %c102 = load i64, ptr %c, align 8, !dbg !209
-  %s.ptr103 = inttoptr i64 %c102 to ptr, !dbg !209
-  %field104 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr103, i32 0, i32 1, !dbg !209
-  %pos105 = load i64, ptr %field104, align 8, !dbg !209
-  %field106 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct100, i32 0, i32 1, !dbg !209
-  store i64 %pos105, ptr %field106, align 8, !dbg !209
-  %args107 = load i64, ptr %args, align 8, !dbg !209
-  %field108 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct100, i32 0, i32 2, !dbg !209
-  store i64 %args107, ptr %field108, align 8, !dbg !209
-  %c109 = load i64, ptr %c, align 8, !dbg !209
-  %s.ptr110 = inttoptr i64 %c109 to ptr, !dbg !209
-  %field111 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr110, i32 0, i32 3, !dbg !209
-  %typ112 = load i64, ptr %field111, align 8, !dbg !209
-  %field113 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct100, i32 0, i32 3, !dbg !209
-  store i64 %typ112, ptr %field113, align 8, !dbg !209
-  %struct.i64114 = ptrtoint ptr %struct100 to i64, !dbg !209
-  %shl115 = shl i64 %struct.i64114, 8, !dbg !209
-  %enum116 = or i64 %shl115, %tag99, !dbg !209
-  ret i64 %enum116, !dbg !209
+  %struct96 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !209
+  %field97 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct96, i32 0, i32 0, !dbg !209
+  store i64 %enum.i6495, ptr %field97, align 8, !dbg !209
+  %c98 = load i64, ptr %c, align 8, !dbg !209
+  %s.ptr99 = inttoptr i64 %c98 to ptr, !dbg !209
+  %field100 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr99, i32 0, i32 1, !dbg !209
+  %pos101 = load i64, ptr %field100, align 8, !dbg !209
+  %field102 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct96, i32 0, i32 1, !dbg !209
+  store i64 %pos101, ptr %field102, align 8, !dbg !209
+  %args103 = load i64, ptr %args, align 8, !dbg !209
+  %field104 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct96, i32 0, i32 2, !dbg !209
+  store i64 %args103, ptr %field104, align 8, !dbg !209
+  %c105 = load i64, ptr %c, align 8, !dbg !209
+  %s.ptr106 = inttoptr i64 %c105 to ptr, !dbg !209
+  %field107 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr106, i32 0, i32 3, !dbg !209
+  %typ108 = load i64, ptr %field107, align 8, !dbg !209
+  %field109 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct96, i32 0, i32 3, !dbg !209
+  store i64 %typ108, ptr %field109, align 8, !dbg !209
+  %struct.i64110 = ptrtoint ptr %struct96 to i64, !dbg !209
+  %enum.ptr111 = call ptr @HirExpr.Call(i64 %struct.i64110), !dbg !209
+  %enum.i64112 = ptrtoint ptr %enum.ptr111 to i64, !dbg !209
+  ret i64 %enum.i64112, !dbg !209
 
-iter.cond49:                                      ; preds = %iter.inc51, %then
-  %i53 = load i64, ptr %__iter_i47, align 8, !dbg !217
-  %cmp54 = icmp slt i64 %i53, %len46, !dbg !217
-  br i1 %cmp54, label %iter.body50, label %iter.end52, !dbg !217
+iter.cond48:                                      ; preds = %iter.inc50, %then
+  %i52 = load i64, ptr %__iter_i46, align 8, !dbg !217
+  %cmp53 = icmp slt i64 %i52, %len45, !dbg !217
+  br i1 %cmp53, label %iter.body49, label %iter.end51, !dbg !217
 
-iter.body50:                                      ; preds = %iter.cond49
-  %i.cur55 = load i64, ptr %__iter_i47, align 8, !dbg !217
-  %elem56 = call i64 @List.__index(i64 %args45, i64 %i.cur55), !dbg !217
-  store i64 %elem56, ptr %a48, align 8, !dbg !217
-  %new_args57 = load i64, ptr %new_args, align 8, !dbg !217
-  %a58 = load i64, ptr %a48, align 8, !dbg !217
-  %call59 = call i64 @List.push(i64 %new_args57, i64 %a58), !dbg !217
-  br label %iter.inc51, !dbg !217
+iter.body49:                                      ; preds = %iter.cond48
+  %i.cur54 = load i64, ptr %__iter_i46, align 8, !dbg !217
+  %elem55 = call i64 @List.__index(i64 %args44, i64 %i.cur54), !dbg !217
+  store i64 %elem55, ptr %a47, align 8, !dbg !217
+  %new_args56 = load i64, ptr %new_args, align 8, !dbg !217
+  %a57 = load i64, ptr %a47, align 8, !dbg !217
+  %call58 = call i64 @List.push(i64 %new_args56, i64 %a57), !dbg !217
+  br label %iter.inc50, !dbg !217
 
-iter.inc51:                                       ; preds = %iter.body50
-  %i.inc60 = load i64, ptr %__iter_i47, align 8, !dbg !217
-  %i.next61 = add i64 %i.inc60, 1, !dbg !217
-  store i64 %i.next61, ptr %__iter_i47, align 8, !dbg !217
-  br label %iter.cond49, !dbg !217
+iter.inc50:                                       ; preds = %iter.body49
+  %i.inc59 = load i64, ptr %__iter_i46, align 8, !dbg !217
+  %i.next60 = add i64 %i.inc59, 1, !dbg !217
+  store i64 %i.next60, ptr %__iter_i46, align 8, !dbg !217
+  br label %iter.cond48, !dbg !217
 
-iter.end52:                                       ; preds = %iter.cond49
-  %tag62 = call i64 @HirExpr.Call(), !dbg !218
-  %struct63 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !218
-  %field64 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct63, i32 0, i32 0, !dbg !218
-  store i64 %enum, ptr %field64, align 8, !dbg !218
-  %c65 = load i64, ptr %c, align 8, !dbg !218
-  %s.ptr66 = inttoptr i64 %c65 to ptr, !dbg !218
-  %field67 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr66, i32 0, i32 1, !dbg !218
-  %pos68 = load i64, ptr %field67, align 8, !dbg !218
-  %field69 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct63, i32 0, i32 1, !dbg !218
-  store i64 %pos68, ptr %field69, align 8, !dbg !218
-  %new_args70 = load i64, ptr %new_args, align 8, !dbg !218
-  %field71 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct63, i32 0, i32 2, !dbg !218
-  store i64 %new_args70, ptr %field71, align 8, !dbg !218
-  %c72 = load i64, ptr %c, align 8, !dbg !218
-  %s.ptr73 = inttoptr i64 %c72 to ptr, !dbg !218
-  %field74 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr73, i32 0, i32 3, !dbg !218
-  %typ = load i64, ptr %field74, align 8, !dbg !218
-  %field75 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct63, i32 0, i32 3, !dbg !218
-  store i64 %typ, ptr %field75, align 8, !dbg !218
-  %struct.i6476 = ptrtoint ptr %struct63 to i64, !dbg !218
-  %shl77 = shl i64 %struct.i6476, 8, !dbg !218
-  %enum78 = or i64 %shl77, %tag62, !dbg !218
-  ret i64 %enum78, !dbg !218
+iter.end51:                                       ; preds = %iter.cond48
+  %struct61 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !218
+  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 0, !dbg !218
+  store i64 %enum.i64, ptr %field62, align 8, !dbg !218
+  %c63 = load i64, ptr %c, align 8, !dbg !218
+  %s.ptr64 = inttoptr i64 %c63 to ptr, !dbg !218
+  %field65 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr64, i32 0, i32 1, !dbg !218
+  %pos66 = load i64, ptr %field65, align 8, !dbg !218
+  %field67 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 1, !dbg !218
+  store i64 %pos66, ptr %field67, align 8, !dbg !218
+  %new_args68 = load i64, ptr %new_args, align 8, !dbg !218
+  %field69 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 2, !dbg !218
+  store i64 %new_args68, ptr %field69, align 8, !dbg !218
+  %c70 = load i64, ptr %c, align 8, !dbg !218
+  %s.ptr71 = inttoptr i64 %c70 to ptr, !dbg !218
+  %field72 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr71, i32 0, i32 3, !dbg !218
+  %typ = load i64, ptr %field72, align 8, !dbg !218
+  %field73 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 3, !dbg !218
+  store i64 %typ, ptr %field73, align 8, !dbg !218
+  %struct.i6474 = ptrtoint ptr %struct61 to i64, !dbg !218
+  %enum.ptr75 = call ptr @HirExpr.Call(i64 %struct.i6474), !dbg !218
+  %enum.i6476 = ptrtoint ptr %enum.ptr75 to i64, !dbg !218
+  ret i64 %enum.i6476, !dbg !218
 
-match.arm117:                                     ; preds = %match.next
-  %self118 = load ptr, ptr %self, align 8, !dbg !221
-  %v.i64119 = ptrtoint ptr %self118 to i64, !dbg !221
-  %c120 = load i64, ptr %c, align 8, !dbg !221
-  %s.ptr121 = inttoptr i64 %c120 to ptr, !dbg !221
-  %field122 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr121, i32 0, i32 0, !dbg !221
-  %func = load i64, ptr %field122, align 8, !dbg !221
-  %a.ptr123 = inttoptr i64 %v.i64119 to ptr, !dbg !221
-  %a.ptr124 = inttoptr i64 %func to ptr, !dbg !221
-  %call125 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr123, ptr %a.ptr124), !dbg !221
-  %r.i64126 = ptrtoint ptr %call125 to i64, !dbg !221
-  %func127 = alloca i64, align 8, !dbg !221
-  store i64 %r.i64126, ptr %func127, align 8, !dbg !221
-    #dbg_declare(ptr %func127, !198, !DIExpression(), !222)
-  %tag128 = call i64 @HirExpr.Call(), !dbg !202
-  %struct129 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !202
-  %field130 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct129, i32 0, i32 0, !dbg !202
-  store i64 %r.i64126, ptr %field130, align 8, !dbg !202
-  %c131 = load i64, ptr %c, align 8, !dbg !202
-  %s.ptr132 = inttoptr i64 %c131 to ptr, !dbg !202
-  %field133 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr132, i32 0, i32 1, !dbg !202
-  %pos134 = load i64, ptr %field133, align 8, !dbg !202
-  %field135 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct129, i32 0, i32 1, !dbg !202
-  store i64 %pos134, ptr %field135, align 8, !dbg !202
-  %args136 = load i64, ptr %args, align 8, !dbg !202
-  %field137 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct129, i32 0, i32 2, !dbg !202
-  store i64 %args136, ptr %field137, align 8, !dbg !202
-  %c138 = load i64, ptr %c, align 8, !dbg !202
-  %s.ptr139 = inttoptr i64 %c138 to ptr, !dbg !202
-  %field140 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr139, i32 0, i32 3, !dbg !202
-  %typ141 = load i64, ptr %field140, align 8, !dbg !202
-  %field142 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct129, i32 0, i32 3, !dbg !202
-  store i64 %typ141, ptr %field142, align 8, !dbg !202
-  %struct.i64143 = ptrtoint ptr %struct129 to i64, !dbg !202
-  %shl144 = shl i64 %struct.i64143, 8, !dbg !202
-  %enum145 = or i64 %shl144, %tag128, !dbg !202
-  ret i64 %enum145, !dbg !202
+match.arm113:                                     ; preds = %match.next
+  %self114 = load ptr, ptr %self, align 8, !dbg !221
+  %v.i64115 = ptrtoint ptr %self114 to i64, !dbg !221
+  %c116 = load i64, ptr %c, align 8, !dbg !221
+  %s.ptr117 = inttoptr i64 %c116 to ptr, !dbg !221
+  %field118 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr117, i32 0, i32 0, !dbg !221
+  %func = load i64, ptr %field118, align 8, !dbg !221
+  %a.ptr119 = inttoptr i64 %v.i64115 to ptr, !dbg !221
+  %a.ptr120 = inttoptr i64 %func to ptr, !dbg !221
+  %call121 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr119, ptr %a.ptr120), !dbg !221
+  %r.nat122 = ptrtoint ptr %call121 to i64, !dbg !221
+  %func123 = alloca i64, align 8, !dbg !221
+  store i64 %r.nat122, ptr %func123, align 8, !dbg !221
+    #dbg_declare(ptr %func123, !198, !DIExpression(), !222)
+  %struct124 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !202
+  %field125 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct124, i32 0, i32 0, !dbg !202
+  store i64 %r.nat122, ptr %field125, align 8, !dbg !202
+  %c126 = load i64, ptr %c, align 8, !dbg !202
+  %s.ptr127 = inttoptr i64 %c126 to ptr, !dbg !202
+  %field128 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr127, i32 0, i32 1, !dbg !202
+  %pos129 = load i64, ptr %field128, align 8, !dbg !202
+  %field130 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct124, i32 0, i32 1, !dbg !202
+  store i64 %pos129, ptr %field130, align 8, !dbg !202
+  %args131 = load i64, ptr %args, align 8, !dbg !202
+  %field132 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct124, i32 0, i32 2, !dbg !202
+  store i64 %args131, ptr %field132, align 8, !dbg !202
+  %c133 = load i64, ptr %c, align 8, !dbg !202
+  %s.ptr134 = inttoptr i64 %c133 to ptr, !dbg !202
+  %field135 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr134, i32 0, i32 3, !dbg !202
+  %typ136 = load i64, ptr %field135, align 8, !dbg !202
+  %field137 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct124, i32 0, i32 3, !dbg !202
+  store i64 %typ136, ptr %field137, align 8, !dbg !202
+  %struct.i64138 = ptrtoint ptr %struct124 to i64, !dbg !202
+  %enum.ptr139 = call ptr @HirExpr.Call(i64 %struct.i64138), !dbg !202
+  %enum.i64140 = ptrtoint ptr %enum.ptr139 to i64, !dbg !202
+  ret i64 %enum.i64140, !dbg !202
 }
 
 declare i64 @HirExpr.Block()
@@ -2684,11 +2652,10 @@ else24:                                           ; preds = %merge
 
 merge25:                                          ; preds = %else24, %match.end32
   %ifval67 = phi i64 [ %match.val66, %match.end32 ], [ 0, %else24 ], !dbg !228
-  %tag68 = call i64 @HirExpr.Block(), !dbg !229
-  %blk69 = load i64, ptr %blk, align 8, !dbg !229
-  %shl = shl i64 %blk69, 8, !dbg !229
-  %enum = or i64 %shl, %tag68, !dbg !229
-  ret i64 %enum, !dbg !229
+  %blk68 = load i64, ptr %blk, align 8, !dbg !229
+  %enum.ptr = call ptr @HirExpr.Block(i64 %blk68), !dbg !229
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !229
+  ret i64 %enum.i64, !dbg !229
 
 match.end32:                                      ; preds = %match.end47, %match.next36, %match.arm33
   %match.val66 = load i64, ptr %match.res30, align 8, !dbg !228
@@ -2785,9 +2752,9 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !241
   %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !241
   %call = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !241
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !241
+  %r.nat = ptrtoint ptr %call to i64, !dbg !241
   %subject = alloca i64, align 8, !dbg !241
-  store i64 %r.i64, ptr %subject, align 8, !dbg !241
+  store i64 %r.nat, ptr %subject, align 8, !dbg !241
     #dbg_declare(ptr %subject, !235, !DIExpression(), !242)
   %arms = alloca i64, align 8, !dbg !243
   %call4 = call i64 @List.new(), !dbg !243
@@ -2821,9 +2788,9 @@ iter.body:                                        ; preds = %iter.cond
   %a.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !248
   %a.ptr13 = inttoptr i64 %call9 to ptr, !dbg !248
   %call14 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr12, ptr %a.ptr13), !dbg !248
-  %r.i6415 = ptrtoint ptr %call14 to i64, !dbg !248
+  %r.nat15 = ptrtoint ptr %call14 to i64, !dbg !248
   %body = alloca i64, align 8, !dbg !248
-  store i64 %r.i6415, ptr %body, align 8, !dbg !248
+  store i64 %r.nat15, ptr %body, align 8, !dbg !248
     #dbg_declare(ptr %body, !238, !DIExpression(), !249)
   %arm16 = load i64, ptr %arm, align 8, !dbg !250
   %call17 = call i64 @HirMatchArm.__field_get_pattern(i64 %arm16), !dbg !250
@@ -2842,7 +2809,7 @@ iter.body:                                        ; preds = %iter.cond
   %field21 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !252
   store i64 %call19, ptr %field21, align 8, !dbg !252
   %field22 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !252
-  store i64 %r.i6415, ptr %field22, align 8, !dbg !252
+  store i64 %r.nat15, ptr %field22, align 8, !dbg !252
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !252
   %call23 = call i64 @List.push(i64 %arms20, i64 %struct.i64), !dbg !252
   br label %iter.inc, !dbg !252
@@ -2854,7 +2821,6 @@ iter.inc:                                         ; preds = %iter.body
   br label %iter.cond, !dbg !252
 
 iter.end:                                         ; preds = %iter.cond
-  %tag = call i64 @HirExpr.Match(), !dbg !254
   %struct24 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !254
   %m25 = load i64, ptr %m, align 8, !dbg !254
   %s.ptr = inttoptr i64 %m25 to ptr, !dbg !254
@@ -2863,7 +2829,7 @@ iter.end:                                         ; preds = %iter.cond
   %field27 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct24, i32 0, i32 0, !dbg !254
   store i64 %pos, ptr %field27, align 8, !dbg !254
   %field28 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct24, i32 0, i32 1, !dbg !254
-  store i64 %r.i64, ptr %field28, align 8, !dbg !254
+  store i64 %r.nat, ptr %field28, align 8, !dbg !254
   %arms29 = load i64, ptr %arms, align 8, !dbg !254
   %field30 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct24, i32 0, i32 2, !dbg !254
   store i64 %arms29, ptr %field30, align 8, !dbg !254
@@ -2874,9 +2840,9 @@ iter.end:                                         ; preds = %iter.cond
   %field34 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct24, i32 0, i32 3, !dbg !254
   store i64 %typ, ptr %field34, align 8, !dbg !254
   %struct.i6435 = ptrtoint ptr %struct24 to i64, !dbg !254
-  %shl = shl i64 %struct.i6435, 8, !dbg !254
-  %enum = or i64 %shl, %tag, !dbg !254
-  ret i64 %enum, !dbg !254
+  %enum.ptr = call ptr @HirExpr.Match(i64 %struct.i6435), !dbg !254
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !254
+  ret i64 %enum.i64, !dbg !254
 }
 
 declare i64 @HirExpr.Closure()
@@ -2895,11 +2861,10 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !258
   %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !258
   %call = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !258
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !258
+  %r.nat = ptrtoint ptr %call to i64, !dbg !258
   %body = alloca i64, align 8, !dbg !258
-  store i64 %r.i64, ptr %body, align 8, !dbg !258
+  store i64 %r.nat, ptr %body, align 8, !dbg !258
     #dbg_declare(ptr %body, !257, !DIExpression(), !259)
-  %tag = call i64 @HirExpr.Closure(), !dbg !260
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !260
   %c4 = load i64, ptr %c, align 8, !dbg !260
   %s.ptr = inttoptr i64 %c4 to ptr, !dbg !260
@@ -2920,7 +2885,7 @@ entry:
   %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !260
   store i64 %ret_type, ptr %field13, align 8, !dbg !260
   %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !260
-  store i64 %r.i64, ptr %field14, align 8, !dbg !260
+  store i64 %r.nat, ptr %field14, align 8, !dbg !260
   %c15 = load i64, ptr %c, align 8, !dbg !260
   %s.ptr16 = inttoptr i64 %c15 to ptr, !dbg !260
   %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 4, !dbg !260
@@ -2934,9 +2899,9 @@ entry:
   %field22 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !260
   store i64 %typ, ptr %field22, align 8, !dbg !260
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !260
-  %shl = shl i64 %struct.i64, 8, !dbg !260
-  %enum = or i64 %shl, %tag, !dbg !260
-  ret i64 %enum, !dbg !260
+  %enum.ptr = call ptr @HirExpr.Closure(i64 %struct.i64), !dbg !260
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !260
+  ret i64 %enum.i64, !dbg !260
 }
 
 declare i64 @HirExpr.Index()
@@ -2983,9 +2948,9 @@ iter.body:                                        ; preds = %iter.cond
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !273
   %a.ptr5 = inttoptr i64 %call3 to ptr, !dbg !273
   %call6 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr5), !dbg !273
-  %r.i64 = ptrtoint ptr %call6 to i64, !dbg !273
+  %r.nat = ptrtoint ptr %call6 to i64, !dbg !273
   %val = alloca i64, align 8, !dbg !273
-  store i64 %r.i64, ptr %val, align 8, !dbg !273
+  store i64 %r.nat, ptr %val, align 8, !dbg !273
     #dbg_declare(ptr %val, !265, !DIExpression(), !274)
   %fi7 = load i64, ptr %fi, align 8, !dbg !275
   %call8 = call i64 @HirFieldInit.__field_get_name(i64 %fi7), !dbg !275
@@ -3004,7 +2969,7 @@ iter.body:                                        ; preds = %iter.cond
   %field12 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !277
   store i64 %call10, ptr %field12, align 8, !dbg !277
   %field13 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !277
-  store i64 %r.i64, ptr %field13, align 8, !dbg !277
+  store i64 %r.nat, ptr %field13, align 8, !dbg !277
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !277
   %call14 = call i64 @List.push(i64 %fields11, i64 %struct.i64), !dbg !277
   br label %iter.inc, !dbg !277
@@ -3016,7 +2981,6 @@ iter.inc:                                         ; preds = %iter.body
   br label %iter.cond, !dbg !277
 
 iter.end:                                         ; preds = %iter.cond
-  %tag = call i64 @HirExpr.StructLit(), !dbg !279
   %struct15 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !279
   %s16 = load i64, ptr %s, align 8, !dbg !279
   %s.ptr = inttoptr i64 %s16 to ptr, !dbg !279
@@ -3040,9 +3004,9 @@ iter.end:                                         ; preds = %iter.cond
   %field28 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct15, i32 0, i32 3, !dbg !279
   store i64 %typ, ptr %field28, align 8, !dbg !279
   %struct.i6429 = ptrtoint ptr %struct15 to i64, !dbg !279
-  %shl = shl i64 %struct.i6429, 8, !dbg !279
-  %enum = or i64 %shl, %tag, !dbg !279
-  ret i64 %enum, !dbg !279
+  %enum.ptr = call ptr @HirExpr.StructLit(i64 %struct.i6429), !dbg !279
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !279
+  ret i64 %enum.i64, !dbg !279
 }
 
 declare i64 @HirExpr.ArrayLit()
@@ -3082,8 +3046,8 @@ iter.body:                                        ; preds = %iter.cond
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !285
   %a.ptr5 = inttoptr i64 %el4 to ptr, !dbg !285
   %call6 = call ptr @HirDesugar.desugar_expr(ptr %a.ptr, ptr %a.ptr5), !dbg !285
-  %r.i64 = ptrtoint ptr %call6 to i64, !dbg !285
-  %call7 = call i64 @List.push(i64 %elems2, i64 %r.i64), !dbg !285
+  %r.nat = ptrtoint ptr %call6 to i64, !dbg !285
+  %call7 = call i64 @List.push(i64 %elems2, i64 %r.nat), !dbg !285
   br label %iter.inc, !dbg !285
 
 iter.inc:                                         ; preds = %iter.body
@@ -3093,7 +3057,6 @@ iter.inc:                                         ; preds = %iter.body
   br label %iter.cond, !dbg !285
 
 iter.end:                                         ; preds = %iter.cond
-  %tag = call i64 @HirExpr.ArrayLit(), !dbg !286
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !286
   %a8 = load i64, ptr %a, align 8, !dbg !286
   %s.ptr = inttoptr i64 %a8 to ptr, !dbg !286
@@ -3111,9 +3074,9 @@ iter.end:                                         ; preds = %iter.cond
   %field15 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !286
   store i64 %typ, ptr %field15, align 8, !dbg !286
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !286
-  %shl = shl i64 %struct.i64, 8, !dbg !286
-  %enum = or i64 %shl, %tag, !dbg !286
-  ret i64 %enum, !dbg !286
+  %enum.ptr = call ptr @HirExpr.ArrayLit(i64 %struct.i64), !dbg !286
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !286
+  ret i64 %enum.i64, !dbg !286
 }
 
 declare i64 @HirExpr.Ident()
@@ -3224,8 +3187,8 @@ match.arm16:                                      ; preds = %tag.done8
   %a.ptr = inttoptr i64 %op26 to ptr, !dbg !290
   %a.ptr30 = inttoptr i64 %pos29 to ptr, !dbg !290
   %call = call ptr @fold_int_op(i64 %fget, ptr %a.ptr, i64 %fget28, ptr %a.ptr30), !dbg !290
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !290
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !290
+  %r.nat = ptrtoint ptr %call to i64, !dbg !290
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !290
   ret ptr %ret.ptr, !dbg !290
 
 match.next22:                                     ; preds = %tag.done8
@@ -3342,8 +3305,8 @@ match.arm16:                                      ; preds = %tag.done8
   %a.i130 = trunc i64 %fget28 to i1, !dbg !296
   %a.ptr31 = inttoptr i64 %pos29 to ptr, !dbg !296
   %call = call ptr @fold_bool_op(i1 %a.i1, ptr %a.ptr, i1 %a.i130, ptr %a.ptr31), !dbg !296
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !296
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !296
+  %r.nat = ptrtoint ptr %call to i64, !dbg !296
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !296
   ret ptr %ret.ptr, !dbg !296
 
 match.next22:                                     ; preds = %tag.done8
@@ -3456,8 +3419,8 @@ match.arm16:                                      ; preds = %tag.done8
   %a.ptr31 = inttoptr i64 %fget28 to ptr, !dbg !302
   %a.ptr32 = inttoptr i64 %pos29 to ptr, !dbg !302
   %call = call ptr @fold_string_op(ptr %a.ptr, ptr %a.ptr30, ptr %a.ptr31, ptr %a.ptr32), !dbg !302
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !302
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !302
+  %r.nat = ptrtoint ptr %call to i64, !dbg !302
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !302
   ret ptr %ret.ptr, !dbg !302
 
 match.next22:                                     ; preds = %tag.done8
@@ -3755,8 +3718,8 @@ match.arm2:                                       ; preds = %match.next
   %payload11 = load i64, ptr %pay.ptr10, align 8, !dbg !318
   %a.ptr = inttoptr i64 %payload11 to ptr, !dbg !319
   %call = call ptr @extract_struct_name(ptr %a.ptr), !dbg !319
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !319
-  %ret.ptr12 = inttoptr i64 %r.i64 to ptr, !dbg !319
+  %r.nat = ptrtoint ptr %call to i64, !dbg !319
+  %ret.ptr12 = inttoptr i64 %r.nat to ptr, !dbg !319
   ret ptr %ret.ptr12, !dbg !319
 
 match.next8:                                      ; preds = %match.next
@@ -3773,8 +3736,8 @@ match.arm13:                                      ; preds = %match.next8
   %payload22 = load i64, ptr %pay.ptr21, align 8, !dbg !319
   %a.ptr23 = inttoptr i64 %payload22 to ptr, !dbg !320
   %call24 = call ptr @extract_enum_name(ptr %a.ptr23), !dbg !320
-  %r.i6425 = ptrtoint ptr %call24 to i64, !dbg !320
-  %ret.ptr26 = inttoptr i64 %r.i6425 to ptr, !dbg !320
+  %r.nat25 = ptrtoint ptr %call24 to i64, !dbg !320
+  %ret.ptr26 = inttoptr i64 %r.nat25 to ptr, !dbg !320
   ret ptr %ret.ptr26, !dbg !320
 
 match.next19:                                     ; preds = %match.next8
@@ -3791,8 +3754,8 @@ match.arm27:                                      ; preds = %match.next19
   %payload36 = load i64, ptr %pay.ptr35, align 8, !dbg !320
   %a.ptr37 = inttoptr i64 %payload36 to ptr, !dbg !321
   %call38 = call ptr @extract_ref_inner_name(ptr %a.ptr37), !dbg !321
-  %r.i6439 = ptrtoint ptr %call38 to i64, !dbg !321
-  %ret.ptr40 = inttoptr i64 %r.i6439 to ptr, !dbg !321
+  %r.nat39 = ptrtoint ptr %call38 to i64, !dbg !321
+  %ret.ptr40 = inttoptr i64 %r.nat39 to ptr, !dbg !321
   ret ptr %ret.ptr40, !dbg !321
 
 match.next33:                                     ; preds = %match.next19
@@ -3809,8 +3772,8 @@ match.arm41:                                      ; preds = %match.next33
   %payload50 = load i64, ptr %pay.ptr49, align 8, !dbg !321
   %a.ptr51 = inttoptr i64 %payload50 to ptr, !dbg !322
   %call52 = call ptr @extract_generic_inst_name(ptr %a.ptr51), !dbg !322
-  %r.i6453 = ptrtoint ptr %call52 to i64, !dbg !322
-  %ret.ptr54 = inttoptr i64 %r.i6453 to ptr, !dbg !322
+  %r.nat53 = ptrtoint ptr %call52 to i64, !dbg !322
+  %ret.ptr54 = inttoptr i64 %r.nat53 to ptr, !dbg !322
   ret ptr %ret.ptr54, !dbg !322
 
 match.next47:                                     ; preds = %match.next33
@@ -4016,13 +3979,13 @@ declare i64 @TokenKind.Percent()
 define internal ptr @fold_bool_op(i1 %0, i64 %1, i1 %2, i64 %3) !dbg !299 {
 entry:
   %l = alloca i64, align 8, !dbg !294
-  %p.i64 = zext i1 %0 to i64, !dbg !294
-  store i64 %p.i64, ptr %l, align 8, !dbg !294
+  %p.nat = zext i1 %0 to i64, !dbg !294
+  store i64 %p.nat, ptr %l, align 8, !dbg !294
   %op = alloca i64, align 8, !dbg !294
   store i64 %1, ptr %op, align 8, !dbg !294
   %r = alloca i64, align 8, !dbg !294
-  %p.i641 = zext i1 %2 to i64, !dbg !294
-  store i64 %p.i641, ptr %r, align 8, !dbg !294
+  %p.nat1 = zext i1 %2 to i64, !dbg !294
+  store i64 %p.nat1, ptr %r, align 8, !dbg !294
   %pos = alloca i64, align 8, !dbg !294
   store i64 %3, ptr %pos, align 8, !dbg !294
   %op2 = load i64, ptr %op, align 8, !dbg !294
@@ -4189,8 +4152,8 @@ entry:
   %fget = call i64 @RefTypeInfo.__field_get_elem(ptr %xm.ptr), !dbg !334
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !334
   %call = call ptr @extract_type_name(ptr %a.ptr), !dbg !334
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !334
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !334
+  %r.nat = ptrtoint ptr %call to i64, !dbg !334
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !334
   ret ptr %ret.ptr, !dbg !334
 }
 

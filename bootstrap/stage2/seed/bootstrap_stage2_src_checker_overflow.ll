@@ -55,8 +55,8 @@ entry:
     #dbg_declare(ptr %op, !6, !DIExpression(), !9)
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !8
   %call = call i1 @is_arithmetic_op(ptr %a.ptr), !dbg !8
-  %p.i64 = zext i1 %call to i64, !dbg !8
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !8
+  %p.nat = zext i1 %call to i64, !dbg !8
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !8
   %not = zext i1 %not.cmp to i64, !dbg !8
   %cond = trunc i64 %not to i1, !dbg !8
   br i1 %cond, label %then, label %else, !dbg !8
@@ -64,8 +64,8 @@ entry:
 then:                                             ; preds = %entry
   %a.ptr2 = inttoptr i64 %fget to ptr, !dbg !8
   %call3 = call i1 @is_shift_op(ptr %a.ptr2), !dbg !8
-  %p.i644 = zext i1 %call3 to i64, !dbg !8
-  %cond5 = trunc i64 %p.i644 to i1, !dbg !8
+  %p.nat4 = zext i1 %call3 to i64, !dbg !8
+  %cond5 = trunc i64 %p.nat4 to i1, !dbg !8
   br i1 %cond5, label %then6, label %else7, !dbg !8
 
 else:                                             ; preds = %entry
@@ -139,8 +139,8 @@ else39:                                           ; preds = %merge26
 merge40:                                          ; preds = %else39
   %a.ptr48 = inttoptr i64 %fget to ptr, !dbg !12
   %call49 = call i1 @is_wrapping_op(ptr %a.ptr48), !dbg !12
-  %p.i6450 = zext i1 %call49 to i64, !dbg !12
-  %cond51 = trunc i64 %p.i6450 to i1, !dbg !12
+  %p.nat50 = zext i1 %call49 to i64, !dbg !12
+  %cond51 = trunc i64 %p.nat50 to i1, !dbg !12
   br i1 %cond51, label %then52, label %else53, !dbg !12
 
 then52:                                           ; preds = %merge40
@@ -158,8 +158,8 @@ else53:                                           ; preds = %merge40
 merge54:                                          ; preds = %else53
   %a.ptr87 = inttoptr i64 %fget to ptr, !dbg !13
   %call88 = call i1 @is_saturating_op(ptr %a.ptr87), !dbg !13
-  %p.i6489 = zext i1 %call88 to i64, !dbg !13
-  %cond90 = trunc i64 %p.i6489 to i1, !dbg !13
+  %p.nat89 = zext i1 %call88 to i64, !dbg !13
+  %cond90 = trunc i64 %p.nat89 to i1, !dbg !13
   br i1 %cond90, label %then91, label %else92, !dbg !13
 
 then61:                                           ; preds = %then52
@@ -215,8 +215,8 @@ else92:                                           ; preds = %merge54
 merge93:                                          ; preds = %else92
   %a.ptr126 = inttoptr i64 %fget to ptr, !dbg !16
   %call127 = call i1 @is_division_op(ptr %a.ptr126), !dbg !16
-  %p.i64128 = zext i1 %call127 to i64, !dbg !16
-  %cond129 = trunc i64 %p.i64128 to i1, !dbg !16
+  %p.nat128 = zext i1 %call127 to i64, !dbg !16
+  %cond129 = trunc i64 %p.nat128 to i1, !dbg !16
   br i1 %cond129, label %then130, label %else131, !dbg !16
 
 then100:                                          ; preds = %then91
@@ -870,8 +870,8 @@ match.arm8:                                       ; preds = %match.next
   %fget19 = call i64 @FloatLitExpr.__field_get_value(ptr %xm.ptr18), !dbg !19
   %a.ptr = inttoptr i64 %fget19 to ptr, !dbg !19
   %call20 = call i1 @is_float_zero(ptr %a.ptr), !dbg !19
-  %p.i64 = zext i1 %call20 to i64, !dbg !19
-  %cond21 = trunc i64 %p.i64 to i1, !dbg !19
+  %p.nat = zext i1 %call20 to i64, !dbg !19
+  %cond21 = trunc i64 %p.nat to i1, !dbg !19
   br i1 %cond21, label %then22, label %else23, !dbg !19
 
 match.next14:                                     ; preds = %match.next

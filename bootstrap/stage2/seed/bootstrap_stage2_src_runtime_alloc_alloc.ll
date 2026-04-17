@@ -472,17 +472,17 @@ define ptr @new_alloc_profile() !dbg !10 {
 entry:
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !11
   %call = call ptr @new_alloc_config(), !dbg !11
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !11
+  %r.nat = ptrtoint ptr %call to i64, !dbg !11
   %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !11
-  store i64 %r.i64, ptr %field, align 8, !dbg !11
+  store i64 %r.nat, ptr %field, align 8, !dbg !11
   %call1 = call ptr @new_arena_config(), !dbg !11
-  %r.i642 = ptrtoint ptr %call1 to i64, !dbg !11
+  %r.nat2 = ptrtoint ptr %call1 to i64, !dbg !11
   %field3 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !11
-  store i64 %r.i642, ptr %field3, align 8, !dbg !11
+  store i64 %r.nat2, ptr %field3, align 8, !dbg !11
   %call4 = call ptr @new_platform_config(), !dbg !11
-  %r.i645 = ptrtoint ptr %call4 to i64, !dbg !11
+  %r.nat5 = ptrtoint ptr %call4 to i64, !dbg !11
   %field6 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !11
-  store i64 %r.i645, ptr %field6, align 8, !dbg !11
+  store i64 %r.nat5, ptr %field6, align 8, !dbg !11
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !11
   %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !11
   ret ptr %ret.ptr, !dbg !11
@@ -1067,8 +1067,8 @@ merge25:                                          ; preds = %else24
   %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr40, i32 0, i32 1, !dbg !72
   %chunk_size_min42 = load i64, ptr %field41, align 8, !dbg !72
   %call = call i1 @is_power_of_two_i64(i64 %chunk_size_min42), !dbg !72
-  %p.i64 = zext i1 %call to i64, !dbg !72
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !72
+  %p.nat = zext i1 %call to i64, !dbg !72
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !72
   %not = zext i1 %not.cmp to i64, !dbg !72
   %cond43 = trunc i64 %not to i1, !dbg !72
   br i1 %cond43, label %then44, label %else45, !dbg !72
@@ -1086,8 +1086,8 @@ merge46:                                          ; preds = %else45
   %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 2, !dbg !73
   %chunk_size_max51 = load i64, ptr %field50, align 8, !dbg !73
   %call52 = call i1 @is_power_of_two_i64(i64 %chunk_size_max51), !dbg !73
-  %p.i6453 = zext i1 %call52 to i64, !dbg !73
-  %not.cmp54 = icmp eq i64 %p.i6453, 0, !dbg !73
+  %p.nat53 = zext i1 %call52 to i64, !dbg !73
+  %not.cmp54 = icmp eq i64 %p.nat53, 0, !dbg !73
   %not55 = zext i1 %not.cmp54 to i64, !dbg !73
   %cond56 = trunc i64 %not55 to i1, !dbg !73
   br i1 %cond56, label %then57, label %else58, !dbg !73
@@ -1150,8 +1150,8 @@ then85:                                           ; preds = %merge69
   %backend = load i64, ptr %field91, align 8, !dbg !75
   %a.ptr = inttoptr i64 %backend to ptr, !dbg !75
   %call92 = call i1 @alloc_supports_guard_pages(ptr %a.ptr), !dbg !75
-  %p.i6493 = zext i1 %call92 to i64, !dbg !75
-  %not.cmp94 = icmp eq i64 %p.i6493, 0, !dbg !75
+  %p.nat93 = zext i1 %call92 to i64, !dbg !75
+  %not.cmp94 = icmp eq i64 %p.nat93, 0, !dbg !75
   %not95 = zext i1 %not.cmp94 to i64, !dbg !75
   %cond96 = trunc i64 %not95 to i1, !dbg !75
   br i1 %cond96, label %then97, label %else98, !dbg !75
@@ -1191,8 +1191,8 @@ then111:                                          ; preds = %merge87
   %backend118 = load i64, ptr %field117, align 8, !dbg !76
   %a.ptr119 = inttoptr i64 %backend118 to ptr, !dbg !76
   %call120 = call i1 @alloc_supports_thread_cache(ptr %a.ptr119), !dbg !76
-  %p.i64121 = zext i1 %call120 to i64, !dbg !76
-  %not.cmp122 = icmp eq i64 %p.i64121, 0, !dbg !76
+  %p.nat121 = zext i1 %call120 to i64, !dbg !76
+  %not.cmp122 = icmp eq i64 %p.nat121, 0, !dbg !76
   %not123 = zext i1 %not.cmp122 to i64, !dbg !76
   %cond124 = trunc i64 %not123 to i1, !dbg !76
   br i1 %cond124, label %then125, label %else126, !dbg !76
@@ -1359,8 +1359,8 @@ merge18:                                          ; preds = %else17
   %field22 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr21, i32 0, i32 3, !dbg !88
   %page_size23 = load i64, ptr %field22, align 8, !dbg !88
   %call = call i1 @is_power_of_two_i64(i64 %page_size23), !dbg !88
-  %p.i64 = zext i1 %call to i64, !dbg !88
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !88
+  %p.nat = zext i1 %call to i64, !dbg !88
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !88
   %not = zext i1 %not.cmp to i64, !dbg !88
   %cond24 = trunc i64 %not to i1, !dbg !88
   br i1 %cond24, label %then25, label %else26, !dbg !88
@@ -1455,18 +1455,18 @@ entry:
   %alloc_config = load i64, ptr %field, align 8, !dbg !100
   %a.ptr = inttoptr i64 %alloc_config to ptr, !dbg !100
   %call = call ptr @validate_alloc_config(ptr %a.ptr), !dbg !100
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !100
+  %r.nat = ptrtoint ptr %call to i64, !dbg !100
   %ac_err = alloca i64, align 8, !dbg !100
-  store i64 %r.i64, ptr %ac_err, align 8, !dbg !100
+  store i64 %r.nat, ptr %ac_err, align 8, !dbg !100
     #dbg_declare(ptr %ac_err, !96, !DIExpression(), !101)
-  %call2 = call i64 @len(i64 %r.i64), !dbg !100
+  %call2 = call i64 @len(i64 %r.nat), !dbg !100
   %gt = icmp sgt i64 %call2, 0, !dbg !100
   %gt.i64 = zext i1 %gt to i64, !dbg !100
   %cond = trunc i64 %gt.i64 to i1, !dbg !100
   br i1 %cond, label %then, label %else, !dbg !100
 
 then:                                             ; preds = %entry
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !102
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !102
   ret ptr %ret.ptr, !dbg !102
 
 else:                                             ; preds = %entry
@@ -1480,18 +1480,18 @@ merge:                                            ; preds = %else
   %arena_config = load i64, ptr %field6, align 8, !dbg !103
   %a.ptr7 = inttoptr i64 %arena_config to ptr, !dbg !103
   %call8 = call ptr @validate_arena_config(ptr %a.ptr7), !dbg !103
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !103
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !103
   %ar_err = alloca i64, align 8, !dbg !103
-  store i64 %r.i649, ptr %ar_err, align 8, !dbg !103
+  store i64 %r.nat9, ptr %ar_err, align 8, !dbg !103
     #dbg_declare(ptr %ar_err, !98, !DIExpression(), !104)
-  %call10 = call i64 @len(i64 %r.i649), !dbg !103
+  %call10 = call i64 @len(i64 %r.nat9), !dbg !103
   %gt11 = icmp sgt i64 %call10, 0, !dbg !103
   %gt.i6412 = zext i1 %gt11 to i64, !dbg !103
   %cond13 = trunc i64 %gt.i6412 to i1, !dbg !103
   br i1 %cond13, label %then14, label %else15, !dbg !103
 
 then14:                                           ; preds = %merge
-  %ret.ptr17 = inttoptr i64 %r.i649 to ptr, !dbg !105
+  %ret.ptr17 = inttoptr i64 %r.nat9 to ptr, !dbg !105
   ret ptr %ret.ptr17, !dbg !105
 
 else15:                                           ; preds = %merge
@@ -1505,18 +1505,18 @@ merge16:                                          ; preds = %else15
   %platform = load i64, ptr %field21, align 8, !dbg !106
   %a.ptr22 = inttoptr i64 %platform to ptr, !dbg !106
   %call23 = call ptr @validate_platform_config(ptr %a.ptr22), !dbg !106
-  %r.i6424 = ptrtoint ptr %call23 to i64, !dbg !106
+  %r.nat24 = ptrtoint ptr %call23 to i64, !dbg !106
   %pc_err = alloca i64, align 8, !dbg !106
-  store i64 %r.i6424, ptr %pc_err, align 8, !dbg !106
+  store i64 %r.nat24, ptr %pc_err, align 8, !dbg !106
     #dbg_declare(ptr %pc_err, !99, !DIExpression(), !107)
-  %call25 = call i64 @len(i64 %r.i6424), !dbg !106
+  %call25 = call i64 @len(i64 %r.nat24), !dbg !106
   %gt26 = icmp sgt i64 %call25, 0, !dbg !106
   %gt.i6427 = zext i1 %gt26 to i64, !dbg !106
   %cond28 = trunc i64 %gt.i6427 to i1, !dbg !106
   br i1 %cond28, label %then29, label %else30, !dbg !106
 
 then29:                                           ; preds = %merge16
-  %ret.ptr32 = inttoptr i64 %r.i6424 to ptr, !dbg !108
+  %ret.ptr32 = inttoptr i64 %r.nat24 to ptr, !dbg !108
   ret ptr %ret.ptr32, !dbg !108
 
 else30:                                           ; preds = %merge16
@@ -1629,8 +1629,8 @@ entry:
   store ptr %0, ptr %target_name, align 8, !dbg !112
   %profile = alloca ptr, align 8, !dbg !116
   %call = call ptr @new_alloc_profile(), !dbg !116
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !116
-  store i64 %r.i64, ptr %profile, align 8, !dbg !116
+  %r.nat = ptrtoint ptr %call to i64, !dbg !116
+  store i64 %r.nat, ptr %profile, align 8, !dbg !116
     #dbg_declare(ptr %profile, !115, !DIExpression(), !117)
   %target_name1 = load ptr, ptr %target_name, align 8, !dbg !116
   %v.i64 = ptrtoint ptr %target_name1 to i64, !dbg !116

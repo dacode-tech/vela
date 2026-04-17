@@ -632,8 +632,8 @@ entry:
   %self = alloca ptr, align 8, !dbg !55
   store ptr %0, ptr %self, align 8, !dbg !55
   %is_pub = alloca i64, align 8, !dbg !55
-  %p.i64 = zext i1 %1 to i64, !dbg !55
-  store i64 %p.i64, ptr %is_pub, align 8, !dbg !55
+  %p.nat = zext i1 %1 to i64, !dbg !55
+  store i64 %p.nat, ptr %is_pub, align 8, !dbg !55
   %self1 = load i64, ptr %self, align 8, !dbg !68
   %etag = call i64 @TokenKind.KwTrait(), !dbg !68
   %call = call i64 @Parser.expect_pos(i64 %self1, i64 %etag), !dbg !68
@@ -1551,8 +1551,8 @@ entry:
   %self = alloca ptr, align 8, !dbg !137
   store ptr %0, ptr %self, align 8, !dbg !137
   %is_pub = alloca i64, align 8, !dbg !137
-  %p.i64 = zext i1 %1 to i64, !dbg !137
-  store i64 %p.i64, ptr %is_pub, align 8, !dbg !137
+  %p.nat = zext i1 %1 to i64, !dbg !137
+  store i64 %p.nat, ptr %is_pub, align 8, !dbg !137
   %self1 = load i64, ptr %self, align 8, !dbg !144
   %etag = call i64 @TokenKind.KwType(), !dbg !144
   %call = call i64 @Parser.expect_pos(i64 %self1, i64 %etag), !dbg !144
@@ -1627,8 +1627,8 @@ entry:
   %self = alloca ptr, align 8, !dbg !153
   store ptr %0, ptr %self, align 8, !dbg !153
   %is_pub = alloca i64, align 8, !dbg !153
-  %p.i64 = zext i1 %1 to i64, !dbg !153
-  store i64 %p.i64, ptr %is_pub, align 8, !dbg !153
+  %p.nat = zext i1 %1 to i64, !dbg !153
+  store i64 %p.nat, ptr %is_pub, align 8, !dbg !153
   %self1 = load i64, ptr %self, align 8, !dbg !162
   %etag = call i64 @TokenKind.KwConst(), !dbg !162
   %call = call i64 @Parser.expect_pos(i64 %self1, i64 %etag), !dbg !162
@@ -2213,8 +2213,8 @@ entry:
   %self = alloca ptr, align 8, !dbg !173
   store ptr %0, ptr %self, align 8, !dbg !173
   %is_pub = alloca i64, align 8, !dbg !173
-  %p.i64 = zext i1 %1 to i64, !dbg !173
-  store i64 %p.i64, ptr %is_pub, align 8, !dbg !173
+  %p.nat = zext i1 %1 to i64, !dbg !173
+  store i64 %p.nat, ptr %is_pub, align 8, !dbg !173
   %self1 = load i64, ptr %self, align 8, !dbg !227
   %etag = call i64 @TokenKind.KwVar(), !dbg !227
   %call = call i64 @Parser.expect_pos(i64 %self1, i64 %etag), !dbg !227

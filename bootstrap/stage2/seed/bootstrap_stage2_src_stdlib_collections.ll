@@ -485,8 +485,8 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !35
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !35
   %call = call i1 @coll_set_has(ptr %a.ptr, ptr %a.ptr4), !dbg !35
-  %p.i64 = zext i1 %call to i64, !dbg !35
-  %cond = trunc i64 %p.i64 to i1, !dbg !35
+  %p.nat = zext i1 %call to i64, !dbg !35
+  %cond = trunc i64 %p.nat to i1, !dbg !35
   br i1 %cond, label %then, label %else, !dbg !35
 
 then:                                             ; preds = %entry

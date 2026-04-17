@@ -1299,16 +1299,16 @@ entry:
   %syscall_num2 = load i64, ptr %syscall_num, align 8, !dbg !78
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !78
   %call = call ptr @syscall_rule_new(ptr %a.ptr, i64 %syscall_num2, ptr null), !dbg !78
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !78
+  %r.nat = ptrtoint ptr %call to i64, !dbg !78
   %rule = alloca i64, align 8, !dbg !78
-  store i64 %r.i64, ptr %rule, align 8, !dbg !78
+  store i64 %r.nat, ptr %rule, align 8, !dbg !78
     #dbg_declare(ptr %rule, !76, !DIExpression(), !79)
   %profile3 = load ptr, ptr %profile, align 8, !dbg !78
   %v.i644 = ptrtoint ptr %profile3 to i64, !dbg !78
   %s.ptr = inttoptr i64 %v.i644 to ptr, !dbg !78
   %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !78
   %rules = load i64, ptr %field, align 8, !dbg !78
-  %call5 = call i64 @List.push(i64 %rules, i64 %r.i64), !dbg !78
+  %call5 = call i64 @List.push(i64 %rules, i64 %r.nat), !dbg !78
   ret void, !dbg !78
 }
 
@@ -1327,16 +1327,16 @@ entry:
   %syscall_num2 = load i64, ptr %syscall_num, align 8, !dbg !83
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !83
   %call = call ptr @syscall_rule_new(ptr %a.ptr, i64 %syscall_num2, ptr inttoptr (i64 1 to ptr)), !dbg !83
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !83
+  %r.nat = ptrtoint ptr %call to i64, !dbg !83
   %rule = alloca i64, align 8, !dbg !83
-  store i64 %r.i64, ptr %rule, align 8, !dbg !83
+  store i64 %r.nat, ptr %rule, align 8, !dbg !83
     #dbg_declare(ptr %rule, !82, !DIExpression(), !84)
   %profile3 = load ptr, ptr %profile, align 8, !dbg !83
   %v.i644 = ptrtoint ptr %profile3 to i64, !dbg !83
   %s.ptr = inttoptr i64 %v.i644 to ptr, !dbg !83
   %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !83
   %rules = load i64, ptr %field, align 8, !dbg !83
-  %call5 = call i64 @List.push(i64 %rules, i64 %r.i64), !dbg !83
+  %call5 = call i64 @List.push(i64 %rules, i64 %r.nat), !dbg !83
   ret void, !dbg !83
 }
 
@@ -1691,8 +1691,8 @@ for.end:                                          ; preds = %for.cond
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !114
   %a.ptr = inttoptr i64 %concat.i64 to ptr, !dbg !114
   %call26 = call ptr @make_violation(ptr inttoptr (i64 1 to ptr), ptr %a.ptr, i64 0, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i64 = ptrtoint ptr %call26 to i64, !dbg !114
-  %call27 = call i64 @List.push(i64 %violations, i64 %r.i64), !dbg !114
+  %r.nat = ptrtoint ptr %call26 to i64, !dbg !114
+  %call27 = call i64 @List.push(i64 %violations, i64 %r.nat), !dbg !114
   ret void, !dbg !114
 
 then:                                             ; preds = %for.body
@@ -1851,8 +1851,8 @@ then:                                             ; preds = %entry
   %a.ptr = inttoptr i64 %concat.i648 to ptr, !dbg !124
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !124
   %call = call ptr @make_violation(ptr inttoptr (i64 1 to ptr), ptr %a.ptr, i64 %line9, i64 %col10, ptr %a.ptr13), !dbg !124
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !124
-  %call14 = call i64 @List.push(i64 %violations, i64 %r.i64), !dbg !124
+  %r.nat = ptrtoint ptr %call to i64, !dbg !124
+  %call14 = call i64 @List.push(i64 %violations, i64 %r.nat), !dbg !124
   ret void, !dbg !131
 
 else:                                             ; preds = %entry
@@ -1883,8 +1883,8 @@ then20:                                           ; preds = %merge
   %v.i6431 = ptrtoint ptr %syscall_name30 to i64, !dbg !132
   %a.ptr32 = inttoptr i64 %v.i6431 to ptr, !dbg !132
   %call33 = call ptr @make_violation(ptr inttoptr (i64 2 to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [65 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr), i64 %line28, i64 %col29, ptr %a.ptr32), !dbg !132
-  %r.i6434 = ptrtoint ptr %call33 to i64, !dbg !132
-  %call35 = call i64 @List.push(i64 %violations27, i64 %r.i6434), !dbg !132
+  %r.nat34 = ptrtoint ptr %call33 to i64, !dbg !132
+  %call35 = call i64 @List.push(i64 %violations27, i64 %r.nat34), !dbg !132
   ret void, !dbg !134
 
 else21:                                           ; preds = %merge
@@ -1921,9 +1921,9 @@ match.arm:                                        ; preds = %merge22
   %fget = call i64 @SandboxProfile.__field_get_default_action(ptr %f.ptr), !dbg !139
   %a.ptr44 = inttoptr i64 %fget to ptr, !dbg !139
   %call45 = call ptr @syscall_action_name(ptr %a.ptr44), !dbg !139
-  %r.i6446 = ptrtoint ptr %call45 to i64, !dbg !139
+  %r.nat46 = ptrtoint ptr %call45 to i64, !dbg !139
   %action_name = alloca i64, align 8, !dbg !139
-  store i64 %r.i6446, ptr %action_name, align 8, !dbg !139
+  store i64 %r.nat46, ptr %action_name, align 8, !dbg !139
     #dbg_declare(ptr %action_name, !130, !DIExpression(), !140)
   %checker47 = load ptr, ptr %checker, align 8, !dbg !139
   %v.i6448 = ptrtoint ptr %checker47 to i64, !dbg !139
@@ -1946,7 +1946,7 @@ match.arm:                                        ; preds = %merge22
   %concat.i6463 = ptrtoint ptr %concat62 to i64, !dbg !139
   %concat64 = call ptr @__vela_string_concat(i64 %concat.i6463, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64)), !dbg !139
   %concat.i6465 = ptrtoint ptr %concat64 to i64, !dbg !139
-  %concat66 = call ptr @__vela_string_concat(i64 %concat.i6465, i64 %r.i6446), !dbg !139
+  %concat66 = call ptr @__vela_string_concat(i64 %concat.i6465, i64 %r.nat46), !dbg !139
   %concat.i6467 = ptrtoint ptr %concat66 to i64, !dbg !139
   %concat68 = call ptr @__vela_string_concat(i64 %concat.i6467, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64)), !dbg !139
   %concat.i6469 = ptrtoint ptr %concat68 to i64, !dbg !139
@@ -1957,8 +1957,8 @@ match.arm:                                        ; preds = %merge22
   %a.ptr74 = inttoptr i64 %concat.i6469 to ptr, !dbg !139
   %a.ptr75 = inttoptr i64 %v.i6473 to ptr, !dbg !139
   %call76 = call ptr @make_violation(ptr null, ptr %a.ptr74, i64 %line70, i64 %col71, ptr %a.ptr75), !dbg !139
-  %r.i6477 = ptrtoint ptr %call76 to i64, !dbg !139
-  %call78 = call i64 @List.push(i64 %violations51, i64 %r.i6477), !dbg !139
+  %r.nat77 = ptrtoint ptr %call76 to i64, !dbg !139
+  %call78 = call i64 @List.push(i64 %violations51, i64 %r.nat77), !dbg !139
   store i64 %call78, ptr %match.res, align 8, !dbg !139
   br label %match.end, !dbg !139
 
@@ -2094,8 +2094,8 @@ then33:                                           ; preds = %then
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !150
   %a.ptr = inttoptr i64 %concat.i64 to ptr, !dbg !150
   %call49 = call ptr @make_violation(ptr inttoptr (i64 2 to ptr), ptr %a.ptr, i64 0, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64) to ptr)), !dbg !150
-  %r.i64 = ptrtoint ptr %call49 to i64, !dbg !150
-  %call50 = call i64 @List.push(i64 %violations, i64 %r.i64), !dbg !150
+  %r.nat = ptrtoint ptr %call49 to i64, !dbg !150
+  %call50 = call i64 @List.push(i64 %violations, i64 %r.nat), !dbg !150
   br label %merge35, !dbg !150
 
 else34:                                           ; preds = %then
@@ -2262,9 +2262,9 @@ then134:                                          ; preds = %then122
   %fget142 = call i64 @SyscallRule.__field_get_action(ptr %f.ptr141), !dbg !158
   %a.ptr143 = inttoptr i64 %fget142 to ptr, !dbg !158
   %call144 = call ptr @syscall_action_name(ptr %a.ptr143), !dbg !158
-  %r.i64145 = ptrtoint ptr %call144 to i64, !dbg !158
+  %r.nat145 = ptrtoint ptr %call144 to i64, !dbg !158
   %a_act = alloca i64, align 8, !dbg !158
-  store i64 %r.i64145, ptr %a_act, align 8, !dbg !158
+  store i64 %r.nat145, ptr %a_act, align 8, !dbg !158
     #dbg_declare(ptr %a_act, !145, !DIExpression(), !159)
   %f.ptr146 = inttoptr i64 %idx72 to ptr, !dbg !160
   %fget147 = call i64 @SandboxProfile.__field_get_rules(ptr %f.ptr146), !dbg !160
@@ -2274,11 +2274,11 @@ then134:                                          ; preds = %then122
   %fget151 = call i64 @SyscallRule.__field_get_action(ptr %f.ptr150), !dbg !160
   %a.ptr152 = inttoptr i64 %fget151 to ptr, !dbg !160
   %call153 = call ptr @syscall_action_name(ptr %a.ptr152), !dbg !160
-  %r.i64154 = ptrtoint ptr %call153 to i64, !dbg !160
+  %r.nat154 = ptrtoint ptr %call153 to i64, !dbg !160
   %b_act = alloca i64, align 8, !dbg !160
-  store i64 %r.i64154, ptr %b_act, align 8, !dbg !160
+  store i64 %r.nat154, ptr %b_act, align 8, !dbg !160
     #dbg_declare(ptr %b_act, !146, !DIExpression(), !161)
-  %streq155 = call i64 @str_eq(i64 %r.i64145, i64 %r.i64154), !dbg !160
+  %streq155 = call i64 @str_eq(i64 %r.nat145, i64 %r.nat154), !dbg !160
   %strne.cmp = icmp eq i64 %streq155, 0, !dbg !160
   %strne = zext i1 %strne.cmp to i64, !dbg !160
   %cond156 = trunc i64 %strne to i1, !dbg !160
@@ -2316,17 +2316,17 @@ then157:                                          ; preds = %then134
   %concat.i64178 = ptrtoint ptr %concat177 to i64, !dbg !156
   %concat179 = call ptr @__vela_string_concat(i64 %concat.i64178, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64)), !dbg !156
   %concat.i64180 = ptrtoint ptr %concat179 to i64, !dbg !156
-  %concat181 = call ptr @__vela_string_concat(i64 %concat.i64180, i64 %r.i64145), !dbg !156
+  %concat181 = call ptr @__vela_string_concat(i64 %concat.i64180, i64 %r.nat145), !dbg !156
   %concat.i64182 = ptrtoint ptr %concat181 to i64, !dbg !156
   %concat183 = call ptr @__vela_string_concat(i64 %concat.i64182, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64)), !dbg !156
   %concat.i64184 = ptrtoint ptr %concat183 to i64, !dbg !156
-  %concat185 = call ptr @__vela_string_concat(i64 %concat.i64184, i64 %r.i64154), !dbg !156
+  %concat185 = call ptr @__vela_string_concat(i64 %concat.i64184, i64 %r.nat154), !dbg !156
   %concat.i64186 = ptrtoint ptr %concat185 to i64, !dbg !156
   %a.ptr187 = inttoptr i64 %concat.i64186 to ptr, !dbg !156
   %a.ptr188 = inttoptr i64 %fget165 to ptr, !dbg !156
   %call189 = call ptr @make_violation(ptr inttoptr (i64 2 to ptr), ptr %a.ptr187, i64 0, i64 0, ptr %a.ptr188), !dbg !156
-  %r.i64190 = ptrtoint ptr %call189 to i64, !dbg !156
-  %call191 = call i64 @List.push(i64 %violations170, i64 %r.i64190), !dbg !156
+  %r.nat190 = ptrtoint ptr %call189 to i64, !dbg !156
+  %call191 = call i64 @List.push(i64 %violations170, i64 %r.nat190), !dbg !156
   br label %merge159, !dbg !156
 
 else158:                                          ; preds = %then134
@@ -2361,8 +2361,8 @@ match.arm210:                                     ; preds = %match.next209
   %field216 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr215, i32 0, i32 3, !dbg !156
   %violations217 = load i64, ptr %field216, align 8, !dbg !156
   %call218 = call ptr @make_violation(ptr inttoptr (i64 3 to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [51 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr), i64 0, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr)), !dbg !156
-  %r.i64219 = ptrtoint ptr %call218 to i64, !dbg !156
-  %call220 = call i64 @List.push(i64 %violations217, i64 %r.i64219), !dbg !156
+  %r.nat219 = ptrtoint ptr %call218 to i64, !dbg !156
+  %call220 = call i64 @List.push(i64 %violations217, i64 %r.nat219), !dbg !156
   store i64 %call220, ptr %match.res, align 8, !dbg !156
   br label %match.end, !dbg !156
 
@@ -2377,8 +2377,8 @@ match.arm221:                                     ; preds = %match.next212
   %field226 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr225, i32 0, i32 3, !dbg !156
   %violations227 = load i64, ptr %field226, align 8, !dbg !156
   %call228 = call ptr @make_violation(ptr inttoptr (i64 3 to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [66 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr), i64 0, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr)), !dbg !156
-  %r.i64229 = ptrtoint ptr %call228 to i64, !dbg !156
-  %call230 = call i64 @List.push(i64 %violations227, i64 %r.i64229), !dbg !156
+  %r.nat229 = ptrtoint ptr %call228 to i64, !dbg !156
+  %call230 = call i64 @List.push(i64 %violations227, i64 %r.nat229), !dbg !156
   store i64 %call230, ptr %match.res, align 8, !dbg !156
   br label %match.end, !dbg !156
 }
@@ -2501,9 +2501,9 @@ match.end:                                        ; preds = %match.arm20, %match
   store i64 %platform, ptr %field34, align 8, !dbg !168
   %a.ptr = inttoptr i64 %idx17 to ptr, !dbg !168
   %call35 = call i1 @sandbox_profile_has_arg_filtering(ptr %a.ptr), !dbg !168
-  %p.i64 = zext i1 %call35 to i64, !dbg !168
+  %p.nat = zext i1 %call35 to i64, !dbg !168
   %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !168
-  store i64 %p.i64, ptr %field36, align 8, !dbg !168
+  store i64 %p.nat, ptr %field36, align 8, !dbg !168
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !168
   %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !168
   ret ptr %ret.ptr, !dbg !168
@@ -2687,9 +2687,9 @@ entry:
   %platform = load i64, ptr %field10, align 8, !dbg !203
   %a.ptr = inttoptr i64 %platform to ptr, !dbg !203
   %call11 = call ptr @platform_syscalls_name(ptr %a.ptr), !dbg !203
-  %r.i64 = ptrtoint ptr %call11 to i64, !dbg !203
+  %r.nat = ptrtoint ptr %call11 to i64, !dbg !203
   %plat = alloca i64, align 8, !dbg !203
-  store i64 %r.i64, ptr %plat, align 8, !dbg !203
+  store i64 %r.nat, ptr %plat, align 8, !dbg !203
     #dbg_declare(ptr %plat, !197, !DIExpression(), !204)
   %active_str = alloca ptr, align 8, !dbg !205
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64), ptr %active_str, align 8, !dbg !205
@@ -2716,7 +2716,7 @@ else:                                             ; preds = %entry
 
 merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ %active_profile, %then ], [ 0, %else ], !dbg !207
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [25 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64), i64 %r.i64), !dbg !208
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [25 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64), i64 %r.nat), !dbg !208
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !208
   %concat20 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64)), !dbg !208
   %concat.i6421 = ptrtoint ptr %concat20 to i64, !dbg !208
@@ -2747,8 +2747,8 @@ entry:
   store i64 %0, ptr %platform, align 8, !dbg !208
   %profile = alloca ptr, align 8, !dbg !212
   %call = call ptr @sandbox_profile_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.70, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 1 to ptr)), !dbg !212
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !212
-  store i64 %r.i64, ptr %profile, align 8, !dbg !212
+  %r.nat = ptrtoint ptr %call to i64, !dbg !212
+  store i64 %r.nat, ptr %profile, align 8, !dbg !212
     #dbg_declare(ptr %profile, !211, !DIExpression(), !213)
   %profile1 = load ptr, ptr %profile, align 8, !dbg !214
   %v.i64 = ptrtoint ptr %profile1 to i64, !dbg !214
@@ -2795,8 +2795,8 @@ entry:
   store i64 %0, ptr %platform, align 8, !dbg !215
   %profile = alloca ptr, align 8, !dbg !219
   %call = call ptr @sandbox_profile_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.79, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 1 to ptr)), !dbg !219
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !219
-  store i64 %r.i64, ptr %profile, align 8, !dbg !219
+  %r.nat = ptrtoint ptr %call to i64, !dbg !219
+  store i64 %r.nat, ptr %profile, align 8, !dbg !219
     #dbg_declare(ptr %profile, !218, !DIExpression(), !220)
   %profile1 = load ptr, ptr %profile, align 8, !dbg !221
   %v.i64 = ptrtoint ptr %profile1 to i64, !dbg !221
@@ -2899,8 +2899,8 @@ entry:
   store i64 %0, ptr %platform, align 8, !dbg !222
   %profile = alloca ptr, align 8, !dbg !226
   %call = call ptr @sandbox_profile_new(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.104, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 1 to ptr)), !dbg !226
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !226
-  store i64 %r.i64, ptr %profile, align 8, !dbg !226
+  %r.nat = ptrtoint ptr %call to i64, !dbg !226
+  store i64 %r.nat, ptr %profile, align 8, !dbg !226
     #dbg_declare(ptr %profile, !225, !DIExpression(), !227)
   %profile1 = load ptr, ptr %profile, align 8, !dbg !228
   %v.i64 = ptrtoint ptr %profile1 to i64, !dbg !228

@@ -37,8 +37,8 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !5
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !5
   %call = call ptr @__vela_string_concat(ptr %a.ptr, ptr %a.ptr4), !dbg !5
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !5
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !5
+  %r.nat = ptrtoint ptr %call to i64, !dbg !5
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !5
   ret ptr %ret.ptr, !dbg !5
 }
 
@@ -589,8 +589,8 @@ while.body:                                       ; preds = %while.cond
   %v.i64 = ptrtoint ptr %result4 to i64, !dbg !58
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !58
   %call = call ptr @scat_s(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr)), !dbg !58
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !58
-  store i64 %r.i64, ptr %result, align 8, !dbg !58
+  %r.nat = ptrtoint ptr %call to i64, !dbg !58
+  store i64 %r.nat, ptr %result, align 8, !dbg !58
   %i5 = load i64, ptr %i, align 8, !dbg !59
   %add = add i64 %i5, 1, !dbg !59
   store i64 %add, ptr %i, align 8, !dbg !59
@@ -734,8 +734,8 @@ merge19:                                          ; preds = %else18
   %line22 = load ptr, ptr %line, align 8, !dbg !86
   %v.i6423 = ptrtoint ptr %line22 to i64, !dbg !86
   %call24 = call ptr @slice(i64 %v.i6423, i64 0, i64 %call4), !dbg !86
-  %r.i64 = ptrtoint ptr %call24 to i64, !dbg !86
-  %ret.ptr25 = inttoptr i64 %r.i64 to ptr, !dbg !86
+  %r.nat = ptrtoint ptr %call24 to i64, !dbg !86
+  %ret.ptr25 = inttoptr i64 %r.nat to ptr, !dbg !86
   ret ptr %ret.ptr25, !dbg !86
 }
 
@@ -1039,11 +1039,11 @@ merge:                                            ; preds = %else
   %v.i648 = ptrtoint ptr %line7 to i64, !dbg !131
   %call9 = call i64 @len(i64 %v.i648), !dbg !131
   %call10 = call ptr @slice(i64 %v.i646, i64 %call, i64 %call9), !dbg !131
-  %r.i64 = ptrtoint ptr %call10 to i64, !dbg !131
+  %r.nat = ptrtoint ptr %call10 to i64, !dbg !131
   %rest = alloca i64, align 8, !dbg !131
-  store i64 %r.i64, ptr %rest, align 8, !dbg !131
+  store i64 %r.nat, ptr %rest, align 8, !dbg !131
     #dbg_declare(ptr %rest, !127, !DIExpression(), !132)
-  %call11 = call i64 @starts_with(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !133
+  %call11 = call i64 @starts_with(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !133
   %r.i1 = trunc i64 %call11 to i1, !dbg !133
   ret i1 %r.i1, !dbg !133
 }
@@ -1082,11 +1082,11 @@ merge:                                            ; preds = %else
   %v.i648 = ptrtoint ptr %line7 to i64, !dbg !141
   %call9 = call i64 @len(i64 %v.i648), !dbg !141
   %call10 = call ptr @slice(i64 %v.i646, i64 %call, i64 %call9), !dbg !141
-  %r.i64 = ptrtoint ptr %call10 to i64, !dbg !141
+  %r.nat = ptrtoint ptr %call10 to i64, !dbg !141
   %rest = alloca i64, align 8, !dbg !141
-  store i64 %r.i64, ptr %rest, align 8, !dbg !141
+  store i64 %r.nat, ptr %rest, align 8, !dbg !141
     #dbg_declare(ptr %rest, !137, !DIExpression(), !142)
-  %call11 = call i64 @starts_with(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !141
+  %call11 = call i64 @starts_with(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !141
   %cond12 = trunc i64 %call11 to i1, !dbg !141
   br i1 %cond12, label %then13, label %else14, !dbg !141
 
@@ -1097,7 +1097,7 @@ else14:                                           ; preds = %merge
   br label %merge15, !dbg !143
 
 merge15:                                          ; preds = %else14
-  %call16 = call i64 @starts_with(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !143
+  %call16 = call i64 @starts_with(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !143
   %cond17 = trunc i64 %call16 to i1, !dbg !143
   br i1 %cond17, label %then18, label %else19, !dbg !143
 
@@ -1108,7 +1108,7 @@ else19:                                           ; preds = %merge15
   br label %merge20, !dbg !144
 
 merge20:                                          ; preds = %else19
-  %call21 = call i64 @starts_with(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !144
+  %call21 = call i64 @starts_with(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !144
   %cond22 = trunc i64 %call21 to i1, !dbg !144
   br i1 %cond22, label %then23, label %else24, !dbg !144
 

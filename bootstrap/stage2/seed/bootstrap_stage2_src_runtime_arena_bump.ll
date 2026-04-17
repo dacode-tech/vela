@@ -129,8 +129,8 @@ declare noalias ptr @malloc(i32)
 define ptr @default_bump_state() !dbg !12 {
 entry:
   %call = call ptr @new_bump_state(i64 65536), !dbg !13
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !13
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !13
+  %r.nat = ptrtoint ptr %call to i64, !dbg !13
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !13
   ret ptr %ret.ptr, !dbg !13
 }
 
@@ -245,8 +245,8 @@ else5:                                            ; preds = %merge
 merge6:                                           ; preds = %else5
   %align7 = load i64, ptr %align, align 8, !dbg !30
   %call = call i1 @is_power_of_two(i64 %align7), !dbg !30
-  %p.i64 = zext i1 %call to i64, !dbg !30
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !30
+  %p.nat = zext i1 %call to i64, !dbg !30
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !30
   %not = zext i1 %not.cmp to i64, !dbg !30
   %cond8 = trunc i64 %not to i1, !dbg !30
   br i1 %cond8, label %then9, label %else10, !dbg !30
@@ -701,8 +701,8 @@ merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ %call, %then ], [ 0, %else ], !dbg !77
   %align5 = load i64, ptr %align, align 8, !dbg !77
   %call6 = call i1 @is_power_of_two(i64 %align5), !dbg !77
-  %p.i64 = zext i1 %call6 to i64, !dbg !77
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !77
+  %p.nat = zext i1 %call6 to i64, !dbg !77
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !77
   %not = zext i1 %not.cmp to i64, !dbg !77
   %cond7 = trunc i64 %not to i1, !dbg !77
   br i1 %cond7, label %then8, label %else9, !dbg !77

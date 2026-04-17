@@ -144,11 +144,11 @@ while.cond:                                       ; preds = %merge10, %entry
 
 while.body:                                       ; preds = %while.cond
   %call = call ptr @io_read_stdin_line(), !dbg !19
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !19
+  %r.nat = ptrtoint ptr %call to i64, !dbg !19
   %line = alloca i64, align 8, !dbg !19
-  store i64 %r.i64, ptr %line, align 8, !dbg !19
+  store i64 %r.nat, ptr %line, align 8, !dbg !19
     #dbg_declare(ptr %line, !9, !DIExpression(), !20)
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !19
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !19
   %call2 = call i64 @str_eq(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64) to ptr)), !dbg !19
   %eq3 = icmp eq i64 %call2, 1, !dbg !19
   %eq.i644 = zext i1 %eq3 to i64, !dbg !19
@@ -166,7 +166,7 @@ else:                                             ; preds = %while.body
   br label %merge, !dbg !22
 
 merge:                                            ; preds = %else
-  %call6 = call i64 @len(i64 %r.i64), !dbg !23
+  %call6 = call i64 @len(i64 %r.nat), !dbg !23
   %len = alloca i64, align 8, !dbg !23
   store i64 %call6, ptr %len, align 8, !dbg !23
     #dbg_declare(ptr %len, !10, !DIExpression(), !24)
@@ -190,7 +190,7 @@ merge10:                                          ; preds = %merge14, %then8
   br label %while.cond, !dbg !26
 
 then12:                                           ; preds = %else9
-  %chr = call i64 @byte_at(i64 %r.i64, i64 0), !dbg !25
+  %chr = call i64 @byte_at(i64 %r.nat, i64 0), !dbg !25
   %eq15 = icmp eq i64 %chr, 67, !dbg !25
   %eq.i6416 = zext i1 %eq15 to i64, !dbg !25
   %cond17 = trunc i64 %eq.i6416 to i1, !dbg !25
@@ -204,7 +204,7 @@ merge14:                                          ; preds = %else13, %merge20
   br label %merge10, !dbg !26
 
 then18:                                           ; preds = %then12
-  %chr21 = call i64 @byte_at(i64 %r.i64, i64 8), !dbg !25
+  %chr21 = call i64 @byte_at(i64 %r.nat, i64 8), !dbg !25
   %eq22 = icmp eq i64 %chr21, 76, !dbg !25
   %eq.i6423 = zext i1 %eq22 to i64, !dbg !25
   %cond24 = trunc i64 %eq.i6423 to i1, !dbg !25
@@ -218,7 +218,7 @@ merge20:                                          ; preds = %else19, %merge27
   br label %merge14, !dbg !26
 
 then25:                                           ; preds = %then18
-  %chr28 = call i64 @byte_at(i64 %r.i64, i64 14), !dbg !25
+  %chr28 = call i64 @byte_at(i64 %r.nat, i64 14), !dbg !25
   %eq29 = icmp eq i64 %chr28, 58, !dbg !25
   %eq.i6430 = zext i1 %eq29 to i64, !dbg !25
   %cond31 = trunc i64 %eq.i6430 to i1, !dbg !25
@@ -256,7 +256,7 @@ while.cond35:                                     ; preds = %merge47, %then32
 
 while.body36:                                     ; preds = %while.cond35
   %i40 = load i64, ptr %i, align 8, !dbg !32
-  %chr41 = call i64 @byte_at(i64 %r.i64, i64 %i40), !dbg !32
+  %chr41 = call i64 @byte_at(i64 %r.nat, i64 %i40), !dbg !32
   %ch = alloca i64, align 8, !dbg !32
   store i64 %chr41, ptr %ch, align 8, !dbg !32
     #dbg_declare(ptr %ch, !13, !DIExpression(), !33)
@@ -339,11 +339,11 @@ merge:                                            ; preds = %else
   %length2 = load i64, ptr %length, align 8, !dbg !42
   %add = add i64 %length2, 1, !dbg !42
   %call = call ptr @__vela_page_alloc(i64 %add), !dbg !42
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !42
+  %r.nat = ptrtoint ptr %call to i64, !dbg !42
   %buf = alloca i64, align 8, !dbg !42
-  store i64 %r.i64, ptr %buf, align 8, !dbg !42
+  store i64 %r.nat, ptr %buf, align 8, !dbg !42
     #dbg_declare(ptr %buf, !39, !DIExpression(), !43)
-  %eq = icmp eq i64 %r.i64, 0, !dbg !42
+  %eq = icmp eq i64 %r.nat, 0, !dbg !42
   %eq.i64 = zext i1 %eq to i64, !dbg !42
   %cond3 = trunc i64 %eq.i64 to i1, !dbg !42
   br i1 %cond3, label %then4, label %else5, !dbg !42
@@ -356,7 +356,7 @@ else5:                                            ; preds = %merge
 
 merge6:                                           ; preds = %else5
   %length7 = load i64, ptr %length, align 8, !dbg !45
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !45
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !45
   %call8 = call i64 @io_read_exact(i32 0, ptr %a.ptr, i64 %length7), !dbg !45
   %n = alloca i64, align 8, !dbg !45
   store i64 %call8, ptr %n, align 8, !dbg !45
@@ -375,12 +375,12 @@ else12:                                           ; preds = %merge6
 
 merge13:                                          ; preds = %else12
   %length14 = load i64, ptr %length, align 8, !dbg !48
-  %add15 = add i64 %r.i64, %length14, !dbg !48
+  %add15 = add i64 %r.nat, %length14, !dbg !48
   %mul = mul i64 0, %add15, !dbg !48
-  %a.ptr16 = inttoptr i64 %r.i64 to ptr, !dbg !49
+  %a.ptr16 = inttoptr i64 %r.nat to ptr, !dbg !49
   %call17 = call ptr @__vela_raw_cstr(ptr %a.ptr16), !dbg !49
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !49
-  %ret.ptr = inttoptr i64 %r.i6418 to ptr, !dbg !49
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !49
+  %ret.ptr = inttoptr i64 %r.nat18 to ptr, !dbg !49
   ret ptr %ret.ptr, !dbg !49
 }
 
@@ -389,38 +389,38 @@ entry:
   %response = alloca ptr, align 8, !dbg !49
   store ptr %0, ptr %response, align 8, !dbg !49
   %call = call ptr @fmt_crlf2_str(), !dbg !56
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !56
+  %r.nat = ptrtoint ptr %call to i64, !dbg !56
   %crlf2 = alloca i64, align 8, !dbg !56
-  store i64 %r.i64, ptr %crlf2, align 8, !dbg !56
+  store i64 %r.nat, ptr %crlf2, align 8, !dbg !56
     #dbg_declare(ptr %crlf2, !52, !DIExpression(), !57)
   %response1 = load ptr, ptr %response, align 8, !dbg !58
   %v.i64 = ptrtoint ptr %response1 to i64, !dbg !58
   %call2 = call i64 @len(i64 %v.i64), !dbg !58
   %call3 = call ptr @json_format_number(i64 %call2), !dbg !58
-  %r.i644 = ptrtoint ptr %call3 to i64, !dbg !58
+  %r.nat4 = ptrtoint ptr %call3 to i64, !dbg !58
   %len_str = alloca i64, align 8, !dbg !58
-  store i64 %r.i644, ptr %len_str, align 8, !dbg !58
+  store i64 %r.nat4, ptr %len_str, align 8, !dbg !58
     #dbg_declare(ptr %len_str, !53, !DIExpression(), !59)
-  %a.ptr = inttoptr i64 %r.i644 to ptr, !dbg !60
+  %a.ptr = inttoptr i64 %r.nat4 to ptr, !dbg !60
   %call5 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64) to ptr), ptr %a.ptr), !dbg !60
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !60
-  %a.ptr7 = inttoptr i64 %r.i646 to ptr, !dbg !60
-  %a.ptr8 = inttoptr i64 %r.i64 to ptr, !dbg !60
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !60
+  %a.ptr7 = inttoptr i64 %r.nat6 to ptr, !dbg !60
+  %a.ptr8 = inttoptr i64 %r.nat to ptr, !dbg !60
   %call9 = call ptr @json_cat(ptr %a.ptr7, ptr %a.ptr8), !dbg !60
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !60
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !60
   %header = alloca i64, align 8, !dbg !60
-  store i64 %r.i6410, ptr %header, align 8, !dbg !60
+  store i64 %r.nat10, ptr %header, align 8, !dbg !60
     #dbg_declare(ptr %header, !54, !DIExpression(), !61)
   %response11 = load ptr, ptr %response, align 8, !dbg !62
   %v.i6412 = ptrtoint ptr %response11 to i64, !dbg !62
-  %a.ptr13 = inttoptr i64 %r.i6410 to ptr, !dbg !62
+  %a.ptr13 = inttoptr i64 %r.nat10 to ptr, !dbg !62
   %a.ptr14 = inttoptr i64 %v.i6412 to ptr, !dbg !62
   %call15 = call ptr @json_cat(ptr %a.ptr13, ptr %a.ptr14), !dbg !62
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !62
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !62
   %full = alloca i64, align 8, !dbg !62
-  store i64 %r.i6416, ptr %full, align 8, !dbg !62
+  store i64 %r.nat16, ptr %full, align 8, !dbg !62
     #dbg_declare(ptr %full, !55, !DIExpression(), !63)
-  %a.ptr17 = inttoptr i64 %r.i6416 to ptr, !dbg !62
+  %a.ptr17 = inttoptr i64 %r.nat16 to ptr, !dbg !62
   %call18 = call i64 @io_write_stdout(ptr %a.ptr17), !dbg !62
   ret void, !dbg !62
 }
@@ -433,11 +433,11 @@ entry:
   %v.i64 = ptrtoint ptr %body1 to i64, !dbg !67
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !67
   %call = call ptr @json_object_get(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64) to ptr)), !dbg !67
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !67
+  %r.nat = ptrtoint ptr %call to i64, !dbg !67
   %id_raw = alloca i64, align 8, !dbg !67
-  store i64 %r.i64, ptr %id_raw, align 8, !dbg !67
+  store i64 %r.nat, ptr %id_raw, align 8, !dbg !67
     #dbg_declare(ptr %id_raw, !66, !DIExpression(), !68)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !67
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !67
   %call3 = call i64 @str_eq(ptr %a.ptr2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64) to ptr)), !dbg !67
   %eq = icmp eq i64 %call3, 1, !dbg !67
   %eq.i64 = zext i1 %eq to i64, !dbg !67
@@ -451,7 +451,7 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !69
 
 merge:                                            ; preds = %else
-  %a.ptr4 = inttoptr i64 %r.i64 to ptr, !dbg !70
+  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !70
   %call5 = call i64 @json_parse_number(ptr %a.ptr4), !dbg !70
   ret i64 %call5, !dbg !70
 }
@@ -464,11 +464,11 @@ entry:
   %v.i64 = ptrtoint ptr %params1 to i64, !dbg !75
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !75
   %call = call ptr @json_object_get(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64) to ptr)), !dbg !75
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !75
+  %r.nat = ptrtoint ptr %call to i64, !dbg !75
   %td = alloca i64, align 8, !dbg !75
-  store i64 %r.i64, ptr %td, align 8, !dbg !75
+  store i64 %r.nat, ptr %td, align 8, !dbg !75
     #dbg_declare(ptr %td, !73, !DIExpression(), !76)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !75
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !75
   %call3 = call i64 @str_eq(ptr %a.ptr2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64) to ptr)), !dbg !75
   %eq = icmp eq i64 %call3, 1, !dbg !75
   %eq.i64 = zext i1 %eq to i64, !dbg !75
@@ -482,16 +482,16 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !77
 
 merge:                                            ; preds = %else
-  %a.ptr4 = inttoptr i64 %r.i64 to ptr, !dbg !78
+  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !78
   %call5 = call ptr @json_object_get(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64) to ptr)), !dbg !78
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !78
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !78
   %uri_raw = alloca i64, align 8, !dbg !78
-  store i64 %r.i646, ptr %uri_raw, align 8, !dbg !78
+  store i64 %r.nat6, ptr %uri_raw, align 8, !dbg !78
     #dbg_declare(ptr %uri_raw, !74, !DIExpression(), !79)
-  %a.ptr7 = inttoptr i64 %r.i646 to ptr, !dbg !80
+  %a.ptr7 = inttoptr i64 %r.nat6 to ptr, !dbg !80
   %call8 = call ptr @json_parse_string(ptr %a.ptr7), !dbg !80
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !80
-  %ret.ptr = inttoptr i64 %r.i649 to ptr, !dbg !80
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !80
+  %ret.ptr = inttoptr i64 %r.nat9 to ptr, !dbg !80
   ret ptr %ret.ptr, !dbg !80
 }
 
@@ -503,11 +503,11 @@ entry:
   %v.i64 = ptrtoint ptr %params1 to i64, !dbg !85
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !85
   %call = call ptr @json_object_get(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64) to ptr)), !dbg !85
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !85
+  %r.nat = ptrtoint ptr %call to i64, !dbg !85
   %pos = alloca i64, align 8, !dbg !85
-  store i64 %r.i64, ptr %pos, align 8, !dbg !85
+  store i64 %r.nat, ptr %pos, align 8, !dbg !85
     #dbg_declare(ptr %pos, !83, !DIExpression(), !86)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !85
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !85
   %call3 = call i64 @str_eq(ptr %a.ptr2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64) to ptr)), !dbg !85
   %eq = icmp eq i64 %call3, 1, !dbg !85
   %eq.i64 = zext i1 %eq to i64, !dbg !85
@@ -521,13 +521,13 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !87
 
 merge:                                            ; preds = %else
-  %a.ptr4 = inttoptr i64 %r.i64 to ptr, !dbg !88
+  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !88
   %call5 = call ptr @json_object_get(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64) to ptr)), !dbg !88
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !88
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !88
   %line_raw = alloca i64, align 8, !dbg !88
-  store i64 %r.i646, ptr %line_raw, align 8, !dbg !88
+  store i64 %r.nat6, ptr %line_raw, align 8, !dbg !88
     #dbg_declare(ptr %line_raw, !84, !DIExpression(), !89)
-  %a.ptr7 = inttoptr i64 %r.i646 to ptr, !dbg !90
+  %a.ptr7 = inttoptr i64 %r.nat6 to ptr, !dbg !90
   %call8 = call i64 @json_parse_number(ptr %a.ptr7), !dbg !90
   ret i64 %call8, !dbg !90
 }
@@ -540,11 +540,11 @@ entry:
   %v.i64 = ptrtoint ptr %params1 to i64, !dbg !95
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !95
   %call = call ptr @json_object_get(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr)), !dbg !95
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !95
+  %r.nat = ptrtoint ptr %call to i64, !dbg !95
   %pos = alloca i64, align 8, !dbg !95
-  store i64 %r.i64, ptr %pos, align 8, !dbg !95
+  store i64 %r.nat, ptr %pos, align 8, !dbg !95
     #dbg_declare(ptr %pos, !93, !DIExpression(), !96)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !95
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !95
   %call3 = call i64 @str_eq(ptr %a.ptr2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr)), !dbg !95
   %eq = icmp eq i64 %call3, 1, !dbg !95
   %eq.i64 = zext i1 %eq to i64, !dbg !95
@@ -558,13 +558,13 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !97
 
 merge:                                            ; preds = %else
-  %a.ptr4 = inttoptr i64 %r.i64 to ptr, !dbg !98
+  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !98
   %call5 = call ptr @json_object_get(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr)), !dbg !98
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !98
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !98
   %ch_raw = alloca i64, align 8, !dbg !98
-  store i64 %r.i646, ptr %ch_raw, align 8, !dbg !98
+  store i64 %r.nat6, ptr %ch_raw, align 8, !dbg !98
     #dbg_declare(ptr %ch_raw, !94, !DIExpression(), !99)
-  %a.ptr7 = inttoptr i64 %r.i646 to ptr, !dbg !100
+  %a.ptr7 = inttoptr i64 %r.nat6 to ptr, !dbg !100
   %call8 = call i64 @json_parse_number(ptr %a.ptr7), !dbg !100
   ret i64 %call8, !dbg !100
 }
@@ -577,11 +577,11 @@ entry:
   %v.i64 = ptrtoint ptr %params1 to i64, !dbg !105
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !105
   %call = call ptr @json_object_get(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr)), !dbg !105
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !105
+  %r.nat = ptrtoint ptr %call to i64, !dbg !105
   %td = alloca i64, align 8, !dbg !105
-  store i64 %r.i64, ptr %td, align 8, !dbg !105
+  store i64 %r.nat, ptr %td, align 8, !dbg !105
     #dbg_declare(ptr %td, !103, !DIExpression(), !106)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !105
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !105
   %call3 = call i64 @str_eq(ptr %a.ptr2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !105
   %eq = icmp eq i64 %call3, 1, !dbg !105
   %eq.i64 = zext i1 %eq to i64, !dbg !105
@@ -595,16 +595,16 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !107
 
 merge:                                            ; preds = %else
-  %a.ptr4 = inttoptr i64 %r.i64 to ptr, !dbg !108
+  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !108
   %call5 = call ptr @json_object_get(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64) to ptr)), !dbg !108
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !108
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !108
   %text_raw = alloca i64, align 8, !dbg !108
-  store i64 %r.i646, ptr %text_raw, align 8, !dbg !108
+  store i64 %r.nat6, ptr %text_raw, align 8, !dbg !108
     #dbg_declare(ptr %text_raw, !104, !DIExpression(), !109)
-  %a.ptr7 = inttoptr i64 %r.i646 to ptr, !dbg !110
+  %a.ptr7 = inttoptr i64 %r.nat6 to ptr, !dbg !110
   %call8 = call ptr @json_parse_string(ptr %a.ptr7), !dbg !110
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !110
-  %ret.ptr = inttoptr i64 %r.i649 to ptr, !dbg !110
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !110
+  %ret.ptr = inttoptr i64 %r.nat9 to ptr, !dbg !110
   ret ptr %ret.ptr, !dbg !110
 }
 
@@ -616,11 +616,11 @@ entry:
   %v.i64 = ptrtoint ptr %params1 to i64, !dbg !115
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !115
   %call = call ptr @json_object_get(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr)), !dbg !115
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !115
+  %r.nat = ptrtoint ptr %call to i64, !dbg !115
   %td = alloca i64, align 8, !dbg !115
-  store i64 %r.i64, ptr %td, align 8, !dbg !115
+  store i64 %r.nat, ptr %td, align 8, !dbg !115
     #dbg_declare(ptr %td, !113, !DIExpression(), !116)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !115
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !115
   %call3 = call i64 @str_eq(ptr %a.ptr2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr)), !dbg !115
   %eq = icmp eq i64 %call3, 1, !dbg !115
   %eq.i64 = zext i1 %eq to i64, !dbg !115
@@ -634,13 +634,13 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !117
 
 merge:                                            ; preds = %else
-  %a.ptr4 = inttoptr i64 %r.i64 to ptr, !dbg !118
+  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !118
   %call5 = call ptr @json_object_get(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64) to ptr)), !dbg !118
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !118
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !118
   %ver_raw = alloca i64, align 8, !dbg !118
-  store i64 %r.i646, ptr %ver_raw, align 8, !dbg !118
+  store i64 %r.nat6, ptr %ver_raw, align 8, !dbg !118
     #dbg_declare(ptr %ver_raw, !114, !DIExpression(), !119)
-  %a.ptr7 = inttoptr i64 %r.i646 to ptr, !dbg !118
+  %a.ptr7 = inttoptr i64 %r.nat6 to ptr, !dbg !118
   %call8 = call i64 @str_eq(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr)), !dbg !118
   %eq9 = icmp eq i64 %call8, 1, !dbg !118
   %eq.i6410 = zext i1 %eq9 to i64, !dbg !118
@@ -654,7 +654,7 @@ else13:                                           ; preds = %merge
   br label %merge14, !dbg !120
 
 merge14:                                          ; preds = %else13
-  %a.ptr15 = inttoptr i64 %r.i646 to ptr, !dbg !121
+  %a.ptr15 = inttoptr i64 %r.nat6 to ptr, !dbg !121
   %call16 = call i64 @json_parse_number(ptr %a.ptr15), !dbg !121
   ret i64 %call16, !dbg !121
 }
@@ -682,15 +682,15 @@ then:                                             ; preds = %entry
   %state2 = load i64, ptr %state, align 8, !dbg !155
   %a.ptr3 = inttoptr i64 %state2 to ptr, !dbg !155
   %call4 = call ptr @handle_initialize(ptr %a.ptr3), !dbg !155
-  %r.i64 = ptrtoint ptr %call4 to i64, !dbg !155
+  %r.nat = ptrtoint ptr %call4 to i64, !dbg !155
   %result = alloca i64, align 8, !dbg !155
-  store i64 %r.i64, ptr %result, align 8, !dbg !155
+  store i64 %r.nat, ptr %result, align 8, !dbg !155
     #dbg_declare(ptr %result, !124, !DIExpression(), !156)
   %id5 = load i64, ptr %id, align 8, !dbg !157
-  %a.ptr6 = inttoptr i64 %r.i64 to ptr, !dbg !157
+  %a.ptr6 = inttoptr i64 %r.nat to ptr, !dbg !157
   %call7 = call ptr @format_json_response(i64 %id5, ptr %a.ptr6), !dbg !157
-  %r.i648 = ptrtoint ptr %call7 to i64, !dbg !157
-  %ret.ptr = inttoptr i64 %r.i648 to ptr, !dbg !157
+  %r.nat8 = ptrtoint ptr %call7 to i64, !dbg !157
+  %ret.ptr = inttoptr i64 %r.nat8 to ptr, !dbg !157
   ret ptr %ret.ptr, !dbg !157
 
 else:                                             ; preds = %entry
@@ -710,15 +710,15 @@ then16:                                           ; preds = %merge
   %state19 = load i64, ptr %state, align 8, !dbg !158
   %a.ptr20 = inttoptr i64 %state19 to ptr, !dbg !158
   %call21 = call ptr @handle_shutdown(ptr %a.ptr20), !dbg !158
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !158
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !158
   %result23 = alloca i64, align 8, !dbg !158
-  store i64 %r.i6422, ptr %result23, align 8, !dbg !158
+  store i64 %r.nat22, ptr %result23, align 8, !dbg !158
     #dbg_declare(ptr %result23, !125, !DIExpression(), !159)
   %id24 = load i64, ptr %id, align 8, !dbg !160
-  %a.ptr25 = inttoptr i64 %r.i6422 to ptr, !dbg !160
+  %a.ptr25 = inttoptr i64 %r.nat22 to ptr, !dbg !160
   %call26 = call ptr @format_json_response(i64 %id24, ptr %a.ptr25), !dbg !160
-  %r.i6427 = ptrtoint ptr %call26 to i64, !dbg !160
-  %ret.ptr28 = inttoptr i64 %r.i6427 to ptr, !dbg !160
+  %r.nat27 = ptrtoint ptr %call26 to i64, !dbg !160
+  %ret.ptr28 = inttoptr i64 %r.nat27 to ptr, !dbg !160
   ret ptr %ret.ptr28, !dbg !160
 
 else17:                                           ; preds = %merge
@@ -739,35 +739,35 @@ then36:                                           ; preds = %merge18
   %v.i6440 = ptrtoint ptr %body39 to i64, !dbg !161
   %a.ptr41 = inttoptr i64 %v.i6440 to ptr, !dbg !161
   %call42 = call ptr @json_object_get(ptr %a.ptr41, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr)), !dbg !161
-  %r.i6443 = ptrtoint ptr %call42 to i64, !dbg !161
+  %r.nat43 = ptrtoint ptr %call42 to i64, !dbg !161
   %params = alloca i64, align 8, !dbg !161
-  store i64 %r.i6443, ptr %params, align 8, !dbg !161
+  store i64 %r.nat43, ptr %params, align 8, !dbg !161
     #dbg_declare(ptr %params, !126, !DIExpression(), !162)
-  %a.ptr44 = inttoptr i64 %r.i6443 to ptr, !dbg !163
+  %a.ptr44 = inttoptr i64 %r.nat43 to ptr, !dbg !163
   %call45 = call ptr @lsp_extract_uri(ptr %a.ptr44), !dbg !163
-  %r.i6446 = ptrtoint ptr %call45 to i64, !dbg !163
+  %r.nat46 = ptrtoint ptr %call45 to i64, !dbg !163
   %uri = alloca i64, align 8, !dbg !163
-  store i64 %r.i6446, ptr %uri, align 8, !dbg !163
+  store i64 %r.nat46, ptr %uri, align 8, !dbg !163
     #dbg_declare(ptr %uri, !127, !DIExpression(), !164)
-  %a.ptr47 = inttoptr i64 %r.i6443 to ptr, !dbg !165
+  %a.ptr47 = inttoptr i64 %r.nat43 to ptr, !dbg !165
   %call48 = call i64 @lsp_extract_position(ptr %a.ptr47), !dbg !165
   %line = alloca i64, align 8, !dbg !165
   store i64 %call48, ptr %line, align 8, !dbg !165
     #dbg_declare(ptr %line, !128, !DIExpression(), !166)
-  %a.ptr49 = inttoptr i64 %r.i6443 to ptr, !dbg !167
+  %a.ptr49 = inttoptr i64 %r.nat43 to ptr, !dbg !167
   %call50 = call i64 @lsp_extract_character(ptr %a.ptr49), !dbg !167
   %col = alloca i64, align 8, !dbg !167
   store i64 %call50, ptr %col, align 8, !dbg !167
     #dbg_declare(ptr %col, !129, !DIExpression(), !168)
   %state51 = load i64, ptr %state, align 8, !dbg !169
   %a.ptr52 = inttoptr i64 %state51 to ptr, !dbg !169
-  %a.ptr53 = inttoptr i64 %r.i6446 to ptr, !dbg !169
+  %a.ptr53 = inttoptr i64 %r.nat46 to ptr, !dbg !169
   %call54 = call ptr @handle_hover(ptr %a.ptr52, ptr %a.ptr53, i64 %call48, i64 %call50), !dbg !169
-  %r.i6455 = ptrtoint ptr %call54 to i64, !dbg !169
+  %r.nat55 = ptrtoint ptr %call54 to i64, !dbg !169
   %result56 = alloca i64, align 8, !dbg !169
-  store i64 %r.i6455, ptr %result56, align 8, !dbg !169
+  store i64 %r.nat55, ptr %result56, align 8, !dbg !169
     #dbg_declare(ptr %result56, !130, !DIExpression(), !170)
-  %a.ptr57 = inttoptr i64 %r.i6455 to ptr, !dbg !169
+  %a.ptr57 = inttoptr i64 %r.nat55 to ptr, !dbg !169
   %call58 = call i64 @str_eq(ptr %a.ptr57, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr)), !dbg !169
   %eq59 = icmp eq i64 %call58, 1, !dbg !169
   %eq.i6460 = zext i1 %eq59 to i64, !dbg !169
@@ -790,8 +790,8 @@ merge38:                                          ; preds = %else37
 then62:                                           ; preds = %then36
   %id65 = load i64, ptr %id, align 8, !dbg !172
   %call66 = call ptr @format_json_response(i64 %id65, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr)), !dbg !172
-  %r.i6467 = ptrtoint ptr %call66 to i64, !dbg !172
-  %ret.ptr68 = inttoptr i64 %r.i6467 to ptr, !dbg !172
+  %r.nat67 = ptrtoint ptr %call66 to i64, !dbg !172
+  %ret.ptr68 = inttoptr i64 %r.nat67 to ptr, !dbg !172
   ret ptr %ret.ptr68, !dbg !172
 
 else63:                                           ; preds = %then36
@@ -799,10 +799,10 @@ else63:                                           ; preds = %then36
 
 merge64:                                          ; preds = %else63
   %id69 = load i64, ptr %id, align 8, !dbg !171
-  %a.ptr70 = inttoptr i64 %r.i6455 to ptr, !dbg !171
+  %a.ptr70 = inttoptr i64 %r.nat55 to ptr, !dbg !171
   %call71 = call ptr @format_json_response(i64 %id69, ptr %a.ptr70), !dbg !171
-  %r.i6472 = ptrtoint ptr %call71 to i64, !dbg !171
-  %ret.ptr73 = inttoptr i64 %r.i6472 to ptr, !dbg !171
+  %r.nat72 = ptrtoint ptr %call71 to i64, !dbg !171
+  %ret.ptr73 = inttoptr i64 %r.nat72 to ptr, !dbg !171
   ret ptr %ret.ptr73, !dbg !171
 
 then81:                                           ; preds = %merge38
@@ -810,35 +810,35 @@ then81:                                           ; preds = %merge38
   %v.i6485 = ptrtoint ptr %body84 to i64, !dbg !173
   %a.ptr86 = inttoptr i64 %v.i6485 to ptr, !dbg !173
   %call87 = call ptr @json_object_get(ptr %a.ptr86, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr)), !dbg !173
-  %r.i6488 = ptrtoint ptr %call87 to i64, !dbg !173
+  %r.nat88 = ptrtoint ptr %call87 to i64, !dbg !173
   %params89 = alloca i64, align 8, !dbg !173
-  store i64 %r.i6488, ptr %params89, align 8, !dbg !173
+  store i64 %r.nat88, ptr %params89, align 8, !dbg !173
     #dbg_declare(ptr %params89, !131, !DIExpression(), !174)
-  %a.ptr90 = inttoptr i64 %r.i6488 to ptr, !dbg !175
+  %a.ptr90 = inttoptr i64 %r.nat88 to ptr, !dbg !175
   %call91 = call ptr @lsp_extract_uri(ptr %a.ptr90), !dbg !175
-  %r.i6492 = ptrtoint ptr %call91 to i64, !dbg !175
+  %r.nat92 = ptrtoint ptr %call91 to i64, !dbg !175
   %uri93 = alloca i64, align 8, !dbg !175
-  store i64 %r.i6492, ptr %uri93, align 8, !dbg !175
+  store i64 %r.nat92, ptr %uri93, align 8, !dbg !175
     #dbg_declare(ptr %uri93, !132, !DIExpression(), !176)
-  %a.ptr94 = inttoptr i64 %r.i6488 to ptr, !dbg !177
+  %a.ptr94 = inttoptr i64 %r.nat88 to ptr, !dbg !177
   %call95 = call i64 @lsp_extract_position(ptr %a.ptr94), !dbg !177
   %line96 = alloca i64, align 8, !dbg !177
   store i64 %call95, ptr %line96, align 8, !dbg !177
     #dbg_declare(ptr %line96, !133, !DIExpression(), !178)
-  %a.ptr97 = inttoptr i64 %r.i6488 to ptr, !dbg !179
+  %a.ptr97 = inttoptr i64 %r.nat88 to ptr, !dbg !179
   %call98 = call i64 @lsp_extract_character(ptr %a.ptr97), !dbg !179
   %col99 = alloca i64, align 8, !dbg !179
   store i64 %call98, ptr %col99, align 8, !dbg !179
     #dbg_declare(ptr %col99, !134, !DIExpression(), !180)
   %state100 = load i64, ptr %state, align 8, !dbg !181
   %a.ptr101 = inttoptr i64 %state100 to ptr, !dbg !181
-  %a.ptr102 = inttoptr i64 %r.i6492 to ptr, !dbg !181
+  %a.ptr102 = inttoptr i64 %r.nat92 to ptr, !dbg !181
   %call103 = call ptr @handle_goto_definition(ptr %a.ptr101, ptr %a.ptr102, i64 %call95, i64 %call98), !dbg !181
-  %r.i64104 = ptrtoint ptr %call103 to i64, !dbg !181
+  %r.nat104 = ptrtoint ptr %call103 to i64, !dbg !181
   %result105 = alloca i64, align 8, !dbg !181
-  store i64 %r.i64104, ptr %result105, align 8, !dbg !181
+  store i64 %r.nat104, ptr %result105, align 8, !dbg !181
     #dbg_declare(ptr %result105, !135, !DIExpression(), !182)
-  %a.ptr106 = inttoptr i64 %r.i64104 to ptr, !dbg !181
+  %a.ptr106 = inttoptr i64 %r.nat104 to ptr, !dbg !181
   %call107 = call i64 @str_eq(ptr %a.ptr106, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr)), !dbg !181
   %eq108 = icmp eq i64 %call107, 1, !dbg !181
   %eq.i64109 = zext i1 %eq108 to i64, !dbg !181
@@ -861,8 +861,8 @@ merge83:                                          ; preds = %else82
 then111:                                          ; preds = %then81
   %id114 = load i64, ptr %id, align 8, !dbg !184
   %call115 = call ptr @format_json_response(i64 %id114, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr)), !dbg !184
-  %r.i64116 = ptrtoint ptr %call115 to i64, !dbg !184
-  %ret.ptr117 = inttoptr i64 %r.i64116 to ptr, !dbg !184
+  %r.nat116 = ptrtoint ptr %call115 to i64, !dbg !184
+  %ret.ptr117 = inttoptr i64 %r.nat116 to ptr, !dbg !184
   ret ptr %ret.ptr117, !dbg !184
 
 else112:                                          ; preds = %then81
@@ -870,10 +870,10 @@ else112:                                          ; preds = %then81
 
 merge113:                                         ; preds = %else112
   %id118 = load i64, ptr %id, align 8, !dbg !183
-  %a.ptr119 = inttoptr i64 %r.i64104 to ptr, !dbg !183
+  %a.ptr119 = inttoptr i64 %r.nat104 to ptr, !dbg !183
   %call120 = call ptr @format_json_response(i64 %id118, ptr %a.ptr119), !dbg !183
-  %r.i64121 = ptrtoint ptr %call120 to i64, !dbg !183
-  %ret.ptr122 = inttoptr i64 %r.i64121 to ptr, !dbg !183
+  %r.nat121 = ptrtoint ptr %call120 to i64, !dbg !183
+  %ret.ptr122 = inttoptr i64 %r.nat121 to ptr, !dbg !183
   ret ptr %ret.ptr122, !dbg !183
 
 then130:                                          ; preds = %merge83
@@ -881,31 +881,31 @@ then130:                                          ; preds = %merge83
   %v.i64134 = ptrtoint ptr %body133 to i64, !dbg !185
   %a.ptr135 = inttoptr i64 %v.i64134 to ptr, !dbg !185
   %call136 = call ptr @json_object_get(ptr %a.ptr135, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr)), !dbg !185
-  %r.i64137 = ptrtoint ptr %call136 to i64, !dbg !185
+  %r.nat137 = ptrtoint ptr %call136 to i64, !dbg !185
   %params138 = alloca i64, align 8, !dbg !185
-  store i64 %r.i64137, ptr %params138, align 8, !dbg !185
+  store i64 %r.nat137, ptr %params138, align 8, !dbg !185
     #dbg_declare(ptr %params138, !136, !DIExpression(), !186)
-  %a.ptr139 = inttoptr i64 %r.i64137 to ptr, !dbg !187
+  %a.ptr139 = inttoptr i64 %r.nat137 to ptr, !dbg !187
   %call140 = call ptr @lsp_extract_uri(ptr %a.ptr139), !dbg !187
-  %r.i64141 = ptrtoint ptr %call140 to i64, !dbg !187
+  %r.nat141 = ptrtoint ptr %call140 to i64, !dbg !187
   %uri142 = alloca i64, align 8, !dbg !187
-  store i64 %r.i64141, ptr %uri142, align 8, !dbg !187
+  store i64 %r.nat141, ptr %uri142, align 8, !dbg !187
     #dbg_declare(ptr %uri142, !137, !DIExpression(), !188)
-  %a.ptr143 = inttoptr i64 %r.i64137 to ptr, !dbg !189
+  %a.ptr143 = inttoptr i64 %r.nat137 to ptr, !dbg !189
   %call144 = call ptr @lsp_extract_text(ptr %a.ptr143), !dbg !189
-  %r.i64145 = ptrtoint ptr %call144 to i64, !dbg !189
+  %r.nat145 = ptrtoint ptr %call144 to i64, !dbg !189
   %text = alloca i64, align 8, !dbg !189
-  store i64 %r.i64145, ptr %text, align 8, !dbg !189
+  store i64 %r.nat145, ptr %text, align 8, !dbg !189
     #dbg_declare(ptr %text, !138, !DIExpression(), !190)
-  %a.ptr146 = inttoptr i64 %r.i64137 to ptr, !dbg !191
+  %a.ptr146 = inttoptr i64 %r.nat137 to ptr, !dbg !191
   %call147 = call i64 @lsp_extract_version(ptr %a.ptr146), !dbg !191
   %ver = alloca i64, align 8, !dbg !191
   store i64 %call147, ptr %ver, align 8, !dbg !191
     #dbg_declare(ptr %ver, !139, !DIExpression(), !192)
   %state148 = load i64, ptr %state, align 8, !dbg !191
   %a.ptr149 = inttoptr i64 %state148 to ptr, !dbg !191
-  %a.ptr150 = inttoptr i64 %r.i64141 to ptr, !dbg !191
-  %a.ptr151 = inttoptr i64 %r.i64145 to ptr, !dbg !191
+  %a.ptr150 = inttoptr i64 %r.nat141 to ptr, !dbg !191
+  %a.ptr151 = inttoptr i64 %r.nat145 to ptr, !dbg !191
   call void @handle_did_open(ptr %a.ptr149, ptr %a.ptr150, ptr %a.ptr151, i64 %call147), !dbg !191
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr), !dbg !193
 
@@ -927,49 +927,49 @@ then159:                                          ; preds = %merge132
   %v.i64163 = ptrtoint ptr %body162 to i64, !dbg !194
   %a.ptr164 = inttoptr i64 %v.i64163 to ptr, !dbg !194
   %call165 = call ptr @json_object_get(ptr %a.ptr164, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr)), !dbg !194
-  %r.i64166 = ptrtoint ptr %call165 to i64, !dbg !194
+  %r.nat166 = ptrtoint ptr %call165 to i64, !dbg !194
   %params167 = alloca i64, align 8, !dbg !194
-  store i64 %r.i64166, ptr %params167, align 8, !dbg !194
+  store i64 %r.nat166, ptr %params167, align 8, !dbg !194
     #dbg_declare(ptr %params167, !140, !DIExpression(), !195)
-  %a.ptr168 = inttoptr i64 %r.i64166 to ptr, !dbg !196
+  %a.ptr168 = inttoptr i64 %r.nat166 to ptr, !dbg !196
   %call169 = call ptr @lsp_extract_uri(ptr %a.ptr168), !dbg !196
-  %r.i64170 = ptrtoint ptr %call169 to i64, !dbg !196
+  %r.nat170 = ptrtoint ptr %call169 to i64, !dbg !196
   %uri171 = alloca i64, align 8, !dbg !196
-  store i64 %r.i64170, ptr %uri171, align 8, !dbg !196
+  store i64 %r.nat170, ptr %uri171, align 8, !dbg !196
     #dbg_declare(ptr %uri171, !141, !DIExpression(), !197)
-  %a.ptr172 = inttoptr i64 %r.i64166 to ptr, !dbg !198
+  %a.ptr172 = inttoptr i64 %r.nat166 to ptr, !dbg !198
   %call173 = call i64 @lsp_extract_version(ptr %a.ptr172), !dbg !198
   %ver174 = alloca i64, align 8, !dbg !198
   store i64 %call173, ptr %ver174, align 8, !dbg !198
     #dbg_declare(ptr %ver174, !142, !DIExpression(), !199)
-  %a.ptr175 = inttoptr i64 %r.i64166 to ptr, !dbg !200
+  %a.ptr175 = inttoptr i64 %r.nat166 to ptr, !dbg !200
   %call176 = call ptr @json_object_get(ptr %a.ptr175, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr)), !dbg !200
-  %r.i64177 = ptrtoint ptr %call176 to i64, !dbg !200
+  %r.nat177 = ptrtoint ptr %call176 to i64, !dbg !200
   %changes = alloca i64, align 8, !dbg !200
-  store i64 %r.i64177, ptr %changes, align 8, !dbg !200
+  store i64 %r.nat177, ptr %changes, align 8, !dbg !200
     #dbg_declare(ptr %changes, !143, !DIExpression(), !201)
-  %a.ptr178 = inttoptr i64 %r.i64177 to ptr, !dbg !202
+  %a.ptr178 = inttoptr i64 %r.nat177 to ptr, !dbg !202
   %call179 = call ptr @json_array_get(ptr %a.ptr178, i64 0), !dbg !202
-  %r.i64180 = ptrtoint ptr %call179 to i64, !dbg !202
+  %r.nat180 = ptrtoint ptr %call179 to i64, !dbg !202
   %first_change = alloca i64, align 8, !dbg !202
-  store i64 %r.i64180, ptr %first_change, align 8, !dbg !202
+  store i64 %r.nat180, ptr %first_change, align 8, !dbg !202
     #dbg_declare(ptr %first_change, !144, !DIExpression(), !203)
-  %a.ptr181 = inttoptr i64 %r.i64180 to ptr, !dbg !204
+  %a.ptr181 = inttoptr i64 %r.nat180 to ptr, !dbg !204
   %call182 = call ptr @json_object_get(ptr %a.ptr181, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr)), !dbg !204
-  %r.i64183 = ptrtoint ptr %call182 to i64, !dbg !204
+  %r.nat183 = ptrtoint ptr %call182 to i64, !dbg !204
   %text_raw = alloca i64, align 8, !dbg !204
-  store i64 %r.i64183, ptr %text_raw, align 8, !dbg !204
+  store i64 %r.nat183, ptr %text_raw, align 8, !dbg !204
     #dbg_declare(ptr %text_raw, !145, !DIExpression(), !205)
-  %a.ptr184 = inttoptr i64 %r.i64183 to ptr, !dbg !206
+  %a.ptr184 = inttoptr i64 %r.nat183 to ptr, !dbg !206
   %call185 = call ptr @json_parse_string(ptr %a.ptr184), !dbg !206
-  %r.i64186 = ptrtoint ptr %call185 to i64, !dbg !206
+  %r.nat186 = ptrtoint ptr %call185 to i64, !dbg !206
   %text187 = alloca i64, align 8, !dbg !206
-  store i64 %r.i64186, ptr %text187, align 8, !dbg !206
+  store i64 %r.nat186, ptr %text187, align 8, !dbg !206
     #dbg_declare(ptr %text187, !146, !DIExpression(), !207)
   %state188 = load i64, ptr %state, align 8, !dbg !206
   %a.ptr189 = inttoptr i64 %state188 to ptr, !dbg !206
-  %a.ptr190 = inttoptr i64 %r.i64170 to ptr, !dbg !206
-  %a.ptr191 = inttoptr i64 %r.i64186 to ptr, !dbg !206
+  %a.ptr190 = inttoptr i64 %r.nat170 to ptr, !dbg !206
+  %a.ptr191 = inttoptr i64 %r.nat186 to ptr, !dbg !206
   call void @handle_did_change(ptr %a.ptr189, ptr %a.ptr190, ptr %a.ptr191, i64 %call173), !dbg !206
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr), !dbg !208
 
@@ -991,19 +991,19 @@ then199:                                          ; preds = %merge161
   %v.i64203 = ptrtoint ptr %body202 to i64, !dbg !209
   %a.ptr204 = inttoptr i64 %v.i64203 to ptr, !dbg !209
   %call205 = call ptr @json_object_get(ptr %a.ptr204, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr)), !dbg !209
-  %r.i64206 = ptrtoint ptr %call205 to i64, !dbg !209
+  %r.nat206 = ptrtoint ptr %call205 to i64, !dbg !209
   %params207 = alloca i64, align 8, !dbg !209
-  store i64 %r.i64206, ptr %params207, align 8, !dbg !209
+  store i64 %r.nat206, ptr %params207, align 8, !dbg !209
     #dbg_declare(ptr %params207, !147, !DIExpression(), !210)
-  %a.ptr208 = inttoptr i64 %r.i64206 to ptr, !dbg !211
+  %a.ptr208 = inttoptr i64 %r.nat206 to ptr, !dbg !211
   %call209 = call ptr @lsp_extract_uri(ptr %a.ptr208), !dbg !211
-  %r.i64210 = ptrtoint ptr %call209 to i64, !dbg !211
+  %r.nat210 = ptrtoint ptr %call209 to i64, !dbg !211
   %uri211 = alloca i64, align 8, !dbg !211
-  store i64 %r.i64210, ptr %uri211, align 8, !dbg !211
+  store i64 %r.nat210, ptr %uri211, align 8, !dbg !211
     #dbg_declare(ptr %uri211, !148, !DIExpression(), !212)
   %state212 = load i64, ptr %state, align 8, !dbg !211
   %a.ptr213 = inttoptr i64 %state212 to ptr, !dbg !211
-  %a.ptr214 = inttoptr i64 %r.i64210 to ptr, !dbg !211
+  %a.ptr214 = inttoptr i64 %r.nat210 to ptr, !dbg !211
   call void @handle_did_close(ptr %a.ptr213, ptr %a.ptr214), !dbg !211
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr), !dbg !213
 
@@ -1051,32 +1051,32 @@ merge234:                                         ; preds = %else233
 
 then237:                                          ; preds = %merge234
   %call240 = call ptr @json_format_number(i64 -32601), !dbg !216
-  %r.i64241 = ptrtoint ptr %call240 to i64, !dbg !216
-  %call242 = call i64 @json_format_kv(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64), i64 %r.i64241), !dbg !216
+  %r.nat241 = ptrtoint ptr %call240 to i64, !dbg !216
+  %call242 = call i64 @json_format_kv(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64), i64 %r.nat241), !dbg !216
   %a.ptr243 = inttoptr i64 %call242 to ptr, !dbg !216
   %call244 = call ptr @json_cat(ptr %a.ptr243, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64) to ptr)), !dbg !216
-  %r.i64245 = ptrtoint ptr %call244 to i64, !dbg !216
+  %r.nat245 = ptrtoint ptr %call244 to i64, !dbg !216
   %call246 = call i64 @json_format_string(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64)), !dbg !216
   %call247 = call i64 @json_format_kv(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64), i64 %call246), !dbg !216
-  %a.ptr248 = inttoptr i64 %r.i64245 to ptr, !dbg !216
+  %a.ptr248 = inttoptr i64 %r.nat245 to ptr, !dbg !216
   %a.ptr249 = inttoptr i64 %call247 to ptr, !dbg !216
   %call250 = call ptr @json_cat(ptr %a.ptr248, ptr %a.ptr249), !dbg !216
-  %r.i64251 = ptrtoint ptr %call250 to i64, !dbg !216
-  %a.ptr252 = inttoptr i64 %r.i64251 to ptr, !dbg !216
+  %r.nat251 = ptrtoint ptr %call250 to i64, !dbg !216
+  %a.ptr252 = inttoptr i64 %r.nat251 to ptr, !dbg !216
   %call253 = call ptr @json_cat(ptr %a.ptr252, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64) to ptr)), !dbg !216
-  %r.i64254 = ptrtoint ptr %call253 to i64, !dbg !216
+  %r.nat254 = ptrtoint ptr %call253 to i64, !dbg !216
   %method255 = load ptr, ptr %method, align 8, !dbg !216
   %v.i64256 = ptrtoint ptr %method255 to i64, !dbg !216
   %call257 = call i64 @json_format_string(i64 %v.i64256), !dbg !216
   %call258 = call i64 @json_format_kv(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64), i64 %call257), !dbg !216
-  %a.ptr259 = inttoptr i64 %r.i64254 to ptr, !dbg !216
+  %a.ptr259 = inttoptr i64 %r.nat254 to ptr, !dbg !216
   %a.ptr260 = inttoptr i64 %call258 to ptr, !dbg !216
   %call261 = call ptr @json_cat(ptr %a.ptr259, ptr %a.ptr260), !dbg !216
-  %r.i64262 = ptrtoint ptr %call261 to i64, !dbg !216
+  %r.nat262 = ptrtoint ptr %call261 to i64, !dbg !216
   %err_obj = alloca i64, align 8, !dbg !216
-  store i64 %r.i64262, ptr %err_obj, align 8, !dbg !216
+  store i64 %r.nat262, ptr %err_obj, align 8, !dbg !216
     #dbg_declare(ptr %err_obj, !149, !DIExpression(), !217)
-  %call263 = call i64 @json_format_object(i64 %r.i64262), !dbg !218
+  %call263 = call i64 @json_format_object(i64 %r.nat262), !dbg !218
   %err_body = alloca i64, align 8, !dbg !218
   store i64 %call263, ptr %err_body, align 8, !dbg !218
     #dbg_declare(ptr %err_body, !150, !DIExpression(), !219)
@@ -1091,29 +1091,29 @@ then237:                                          ; preds = %merge234
     #dbg_declare(ptr %rpc_kv, !152, !DIExpression(), !223)
   %id267 = load i64, ptr %id, align 8, !dbg !224
   %call268 = call ptr @json_format_number(i64 %id267), !dbg !224
-  %r.i64269 = ptrtoint ptr %call268 to i64, !dbg !224
-  %call270 = call i64 @json_format_kv(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64), i64 %r.i64269), !dbg !224
+  %r.nat269 = ptrtoint ptr %call268 to i64, !dbg !224
+  %call270 = call i64 @json_format_kv(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64), i64 %r.nat269), !dbg !224
   %id_kv = alloca i64, align 8, !dbg !224
   store i64 %call270, ptr %id_kv, align 8, !dbg !224
     #dbg_declare(ptr %id_kv, !153, !DIExpression(), !225)
   %a.ptr271 = inttoptr i64 %call266 to ptr, !dbg !226
   %call272 = call ptr @json_cat(ptr %a.ptr271, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr)), !dbg !226
-  %r.i64273 = ptrtoint ptr %call272 to i64, !dbg !226
-  %a.ptr274 = inttoptr i64 %r.i64273 to ptr, !dbg !226
+  %r.nat273 = ptrtoint ptr %call272 to i64, !dbg !226
+  %a.ptr274 = inttoptr i64 %r.nat273 to ptr, !dbg !226
   %a.ptr275 = inttoptr i64 %call270 to ptr, !dbg !226
   %call276 = call ptr @json_cat(ptr %a.ptr274, ptr %a.ptr275), !dbg !226
-  %r.i64277 = ptrtoint ptr %call276 to i64, !dbg !226
-  %a.ptr278 = inttoptr i64 %r.i64277 to ptr, !dbg !226
+  %r.nat277 = ptrtoint ptr %call276 to i64, !dbg !226
+  %a.ptr278 = inttoptr i64 %r.nat277 to ptr, !dbg !226
   %call279 = call ptr @json_cat(ptr %a.ptr278, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr)), !dbg !226
-  %r.i64280 = ptrtoint ptr %call279 to i64, !dbg !226
-  %a.ptr281 = inttoptr i64 %r.i64280 to ptr, !dbg !226
+  %r.nat280 = ptrtoint ptr %call279 to i64, !dbg !226
+  %a.ptr281 = inttoptr i64 %r.nat280 to ptr, !dbg !226
   %a.ptr282 = inttoptr i64 %call264 to ptr, !dbg !226
   %call283 = call ptr @json_cat(ptr %a.ptr281, ptr %a.ptr282), !dbg !226
-  %r.i64284 = ptrtoint ptr %call283 to i64, !dbg !226
+  %r.nat284 = ptrtoint ptr %call283 to i64, !dbg !226
   %pairs = alloca i64, align 8, !dbg !226
-  store i64 %r.i64284, ptr %pairs, align 8, !dbg !226
+  store i64 %r.nat284, ptr %pairs, align 8, !dbg !226
     #dbg_declare(ptr %pairs, !154, !DIExpression(), !227)
-  %call285 = call i64 @json_format_object(i64 %r.i64284), !dbg !228
+  %call285 = call i64 @json_format_object(i64 %r.nat284), !dbg !228
   %ret.ptr286 = inttoptr i64 %call285 to ptr, !dbg !228
   ret ptr %ret.ptr286, !dbg !228
 
@@ -1162,11 +1162,11 @@ else:                                             ; preds = %while.body
 
 merge:                                            ; preds = %else
   %call2 = call ptr @lsp_read_body(i64 %call1), !dbg !246
-  %r.i64 = ptrtoint ptr %call2 to i64, !dbg !246
+  %r.nat = ptrtoint ptr %call2 to i64, !dbg !246
   %body = alloca i64, align 8, !dbg !246
-  store i64 %r.i64, ptr %body, align 8, !dbg !246
+  store i64 %r.nat, ptr %body, align 8, !dbg !246
     #dbg_declare(ptr %body, !234, !DIExpression(), !247)
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !246
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !246
   %call3 = call i64 @str_eq(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr)), !dbg !246
   %eq = icmp eq i64 %call3, 1, !dbg !246
   %eq.i64 = zext i1 %eq to i64, !dbg !246
@@ -1180,31 +1180,31 @@ else6:                                            ; preds = %merge
   br label %merge7, !dbg !248
 
 merge7:                                           ; preds = %else6
-  %a.ptr8 = inttoptr i64 %r.i64 to ptr, !dbg !249
+  %a.ptr8 = inttoptr i64 %r.nat to ptr, !dbg !249
   %call9 = call ptr @json_object_get(ptr %a.ptr8, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr)), !dbg !249
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !249
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !249
   %method_raw = alloca i64, align 8, !dbg !249
-  store i64 %r.i6410, ptr %method_raw, align 8, !dbg !249
+  store i64 %r.nat10, ptr %method_raw, align 8, !dbg !249
     #dbg_declare(ptr %method_raw, !235, !DIExpression(), !250)
-  %a.ptr11 = inttoptr i64 %r.i6410 to ptr, !dbg !251
+  %a.ptr11 = inttoptr i64 %r.nat10 to ptr, !dbg !251
   %call12 = call ptr @json_parse_string(ptr %a.ptr11), !dbg !251
-  %r.i6413 = ptrtoint ptr %call12 to i64, !dbg !251
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !251
   %method_str = alloca i64, align 8, !dbg !251
-  store i64 %r.i6413, ptr %method_str, align 8, !dbg !251
+  store i64 %r.nat13, ptr %method_str, align 8, !dbg !251
     #dbg_declare(ptr %method_str, !236, !DIExpression(), !252)
-  %a.ptr14 = inttoptr i64 %r.i64 to ptr, !dbg !253
+  %a.ptr14 = inttoptr i64 %r.nat to ptr, !dbg !253
   %call15 = call i64 @lsp_extract_id(ptr %a.ptr14), !dbg !253
   %id = alloca i64, align 8, !dbg !253
   store i64 %call15, ptr %id, align 8, !dbg !253
     #dbg_declare(ptr %id, !237, !DIExpression(), !254)
   %state16 = load i64, ptr %state, align 8, !dbg !255
   %a.ptr17 = inttoptr i64 %state16 to ptr, !dbg !255
-  %a.ptr18 = inttoptr i64 %r.i6413 to ptr, !dbg !255
-  %a.ptr19 = inttoptr i64 %r.i64 to ptr, !dbg !255
+  %a.ptr18 = inttoptr i64 %r.nat13 to ptr, !dbg !255
+  %a.ptr19 = inttoptr i64 %r.nat to ptr, !dbg !255
   %call20 = call ptr @lsp_dispatch(ptr %a.ptr17, ptr %a.ptr18, i64 %call15, ptr %a.ptr19), !dbg !255
-  %r.i6421 = ptrtoint ptr %call20 to i64, !dbg !255
+  %r.nat21 = ptrtoint ptr %call20 to i64, !dbg !255
   %response = alloca i64, align 8, !dbg !255
-  store i64 %r.i6421, ptr %response, align 8, !dbg !255
+  store i64 %r.nat21, ptr %response, align 8, !dbg !255
     #dbg_declare(ptr %response, !238, !DIExpression(), !256)
   %ge = icmp sge i64 %call15, 0, !dbg !255
   %ge.i64 = zext i1 %ge to i64, !dbg !255
@@ -1212,7 +1212,7 @@ merge7:                                           ; preds = %else6
   br i1 %cond22, label %then23, label %else24, !dbg !255
 
 then23:                                           ; preds = %merge7
-  %a.ptr26 = inttoptr i64 %r.i6421 to ptr, !dbg !255
+  %a.ptr26 = inttoptr i64 %r.nat21 to ptr, !dbg !255
   %call27 = call i64 @str_eq(ptr %a.ptr26, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr)), !dbg !255
   %eq28 = icmp eq i64 %call27, 0, !dbg !255
   %eq.i6429 = zext i1 %eq28 to i64, !dbg !255
@@ -1224,7 +1224,7 @@ else24:                                           ; preds = %merge7
 
 merge25:                                          ; preds = %else24, %merge33
   %ifval35 = phi i64 [ %ifval, %merge33 ], [ 0, %else24 ], !dbg !255
-  %a.ptr36 = inttoptr i64 %r.i6413 to ptr, !dbg !255
+  %a.ptr36 = inttoptr i64 %r.nat13 to ptr, !dbg !255
   %call37 = call i64 @str_eq(ptr %a.ptr36, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr)), !dbg !255
   %eq38 = icmp eq i64 %call37, 1, !dbg !255
   %eq.i6439 = zext i1 %eq38 to i64, !dbg !255
@@ -1232,7 +1232,7 @@ merge25:                                          ; preds = %else24, %merge33
   br i1 %cond40, label %then41, label %else42, !dbg !255
 
 then31:                                           ; preds = %then23
-  %a.ptr34 = inttoptr i64 %r.i6421 to ptr, !dbg !255
+  %a.ptr34 = inttoptr i64 %r.nat21 to ptr, !dbg !255
   call void @lsp_write_response(ptr %a.ptr34), !dbg !255
   br label %merge33, !dbg !255
 

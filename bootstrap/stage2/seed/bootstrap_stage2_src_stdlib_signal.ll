@@ -2239,8 +2239,8 @@ merge7:                                           ; preds = %else6
   %mask10 = load i64, ptr %mask, align 8, !dbg !191
   %sig11 = load i64, ptr %sig, align 8, !dbg !191
   %call = call i1 @sig_mask_has(i64 %mask10, i64 %sig11), !dbg !191
-  %p.i64 = zext i1 %call to i64, !dbg !191
-  %cond12 = trunc i64 %p.i64 to i1, !dbg !191
+  %p.nat = zext i1 %call to i64, !dbg !191
+  %cond12 = trunc i64 %p.nat to i1, !dbg !191
   br i1 %cond12, label %then13, label %else14, !dbg !191
 
 then13:                                           ; preds = %merge7

@@ -374,7 +374,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.Impl(i64 %0) {
+define ptr @Decl.Bitfield(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
@@ -384,7 +384,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.Trait(i64 %0) {
+define ptr @Decl.Register(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
@@ -394,7 +394,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.Use(i64 %0) {
+define ptr @Decl.Periph(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
@@ -404,7 +404,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.Test(i64 %0) {
+define ptr @Decl.Impl(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
@@ -414,7 +414,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.TypeAlias(i64 %0) {
+define ptr @Decl.Trait(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
@@ -424,7 +424,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.Const(i64 %0) {
+define ptr @Decl.Use(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
@@ -434,7 +434,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.Var(i64 %0) {
+define ptr @Decl.Test(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
@@ -444,11 +444,41 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Decl.Feature(i64 %0) {
+define ptr @Decl.TypeAlias(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
   store i8 10, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @Decl.Const(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
+  store i8 11, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @Decl.Var(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
+  store i8 12, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @Decl.Feature(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Decl, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 0
+  store i8 13, ptr %tag.ptr, align 1
   %pay.ptr = getelementptr inbounds nuw %enum.Decl, ptr %enum.mem, i32 0, i32 1
   store i64 %0, ptr %pay.ptr, align 8
   ret ptr %enum.mem
@@ -1234,6 +1264,342 @@ entry:
 define i64 @VariantDecl.__field_set_types(ptr %0, i64 %1) {
 entry:
   %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldDecl.__field_get_is_pub(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %is_pub = load i64, ptr %f.ptr, align 8
+  ret i64 %is_pub
+}
+
+define i64 @BitfieldDecl.__field_set_is_pub(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldDecl.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @BitfieldDecl.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldDecl.__field_get_name(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %name = load i64, ptr %f.ptr, align 8
+  ret i64 %name
+}
+
+define i64 @BitfieldDecl.__field_set_name(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldDecl.__field_get_backing_type(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %backing_type = load i64, ptr %f.ptr, align 8
+  ret i64 %backing_type
+}
+
+define i64 @BitfieldDecl.__field_set_backing_type(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldDecl.__field_get_fields(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %fields = load i64, ptr %f.ptr, align 8
+  ret i64 %fields
+}
+
+define i64 @BitfieldDecl.__field_set_fields(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldFieldDecl.__field_get_name(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %name = load i64, ptr %f.ptr, align 8
+  ret i64 %name
+}
+
+define i64 @BitfieldFieldDecl.__field_set_name(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldFieldDecl.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @BitfieldFieldDecl.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldFieldDecl.__field_get_hi(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %hi = load i64, ptr %f.ptr, align 8
+  ret i64 %hi
+}
+
+define i64 @BitfieldFieldDecl.__field_set_hi(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitfieldFieldDecl.__field_get_lo(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %lo = load i64, ptr %f.ptr, align 8
+  ret i64 %lo
+}
+
+define i64 @BitfieldFieldDecl.__field_set_lo(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @RegisterDecl.__field_get_is_pub(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %is_pub = load i64, ptr %f.ptr, align 8
+  ret i64 %is_pub
+}
+
+define i64 @RegisterDecl.__field_set_is_pub(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @RegisterDecl.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @RegisterDecl.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @RegisterDecl.__field_get_name(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %name = load i64, ptr %f.ptr, align 8
+  ret i64 %name
+}
+
+define i64 @RegisterDecl.__field_set_name(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @RegisterDecl.__field_get_bitfield_type(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %bitfield_type = load i64, ptr %f.ptr, align 8
+  ret i64 %bitfield_type
+}
+
+define i64 @RegisterDecl.__field_set_bitfield_type(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @RegisterDecl.__field_get_address(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %address = load i64, ptr %f.ptr, align 8
+  ret i64 %address
+}
+
+define i64 @RegisterDecl.__field_set_address(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphDecl.__field_get_is_pub(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %is_pub = load i64, ptr %f.ptr, align 8
+  ret i64 %is_pub
+}
+
+define i64 @PeriphDecl.__field_set_is_pub(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphDecl.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @PeriphDecl.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphDecl.__field_get_name(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %name = load i64, ptr %f.ptr, align 8
+  ret i64 %name
+}
+
+define i64 @PeriphDecl.__field_set_name(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphDecl.__field_get_base_address(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %base_address = load i64, ptr %f.ptr, align 8
+  ret i64 %base_address
+}
+
+define i64 @PeriphDecl.__field_set_base_address(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphDecl.__field_get_stride(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %stride = load i64, ptr %f.ptr, align 8
+  ret i64 %stride
+}
+
+define i64 @PeriphDecl.__field_set_stride(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphDecl.__field_get_entries(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5
+  %entries = load i64, ptr %f.ptr, align 8
+  ret i64 %entries
+}
+
+define i64 @PeriphDecl.__field_set_entries(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphRegEntry.__field_get_name(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %name = load i64, ptr %f.ptr, align 8
+  ret i64 %name
+}
+
+define i64 @PeriphRegEntry.__field_set_name(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphRegEntry.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @PeriphRegEntry.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphRegEntry.__field_get_bitfield_type(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %bitfield_type = load i64, ptr %f.ptr, align 8
+  ret i64 %bitfield_type
+}
+
+define i64 @PeriphRegEntry.__field_set_bitfield_type(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @PeriphRegEntry.__field_get_offset(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %offset = load i64, ptr %f.ptr, align 8
+  ret i64 %offset
+}
+
+define i64 @PeriphRegEntry.__field_set_offset(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
@@ -2246,7 +2612,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.Propagate(i64 %0) {
+define ptr @Expr.BitSlice(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2256,7 +2622,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.Fallback(i64 %0) {
+define ptr @Expr.Propagate(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2266,7 +2632,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.StructLiteral(i64 %0) {
+define ptr @Expr.Fallback(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2276,7 +2642,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.ArrayLiteral(i64 %0) {
+define ptr @Expr.StructLiteral(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2286,7 +2652,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.If(i64 %0) {
+define ptr @Expr.ArrayLiteral(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2296,7 +2662,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.Match(i64 %0) {
+define ptr @Expr.If(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2306,7 +2672,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.Block(i64 %0) {
+define ptr @Expr.Match(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2316,7 +2682,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.Range(i64 %0) {
+define ptr @Expr.Block(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2326,7 +2692,7 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.Closure(i64 %0) {
+define ptr @Expr.Range(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
@@ -2336,11 +2702,21 @@ entry:
   ret ptr %enum.mem
 }
 
-define ptr @Expr.Spread(i64 %0) {
+define ptr @Expr.Closure(i64 %0) {
 entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
   store i8 20, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @Expr.Spread(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
+  store i8 21, ptr %tag.ptr, align 1
   %pay.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 1
   store i64 %0, ptr %pay.ptr, align 8
   ret ptr %enum.mem
@@ -2860,6 +3236,62 @@ entry:
 define i64 @SliceExpr.__field_set_rb_pos(ptr %0, i64 %1) {
 entry:
   %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitSliceExpr.__field_get_x(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %x = load i64, ptr %f.ptr, align 8
+  ret i64 %x
+}
+
+define i64 @BitSliceExpr.__field_set_x(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitSliceExpr.__field_get_dot_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %dot_pos = load i64, ptr %f.ptr, align 8
+  ret i64 %dot_pos
+}
+
+define i64 @BitSliceExpr.__field_set_dot_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitSliceExpr.__field_get_hi(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %hi = load i64, ptr %f.ptr, align 8
+  ret i64 %hi
+}
+
+define i64 @BitSliceExpr.__field_set_hi(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @BitSliceExpr.__field_get_lo(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %lo = load i64, ptr %f.ptr, align 8
+  ret i64 %lo
+}
+
+define i64 @BitSliceExpr.__field_set_lo(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }

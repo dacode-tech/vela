@@ -132,15 +132,15 @@ entry:
   store i64 %2, ptr %level, align 8, !dbg !9
   %level1 = load i64, ptr %level, align 8, !dbg !14
   %call = call ptr @opt_level_to_passes(i64 %level1), !dbg !14
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !14
+  %r.nat = ptrtoint ptr %call to i64, !dbg !14
   %passes = alloca i64, align 8, !dbg !14
-  store i64 %r.i64, ptr %passes, align 8, !dbg !14
+  store i64 %r.nat, ptr %passes, align 8, !dbg !14
     #dbg_declare(ptr %passes, !12, !DIExpression(), !15)
   %self2 = load ptr, ptr %self, align 8, !dbg !16
   %v.i64 = ptrtoint ptr %self2 to i64, !dbg !16
   %module3 = load i64, ptr %module, align 8, !dbg !16
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !16
-  %a.ptr4 = inttoptr i64 %r.i64 to ptr, !dbg !16
+  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !16
   %call5 = call i64 @OptPipeline.run_custom(ptr %a.ptr, i64 %module3, ptr %a.ptr4), !dbg !16
   ret i64 %call5, !dbg !16
 }
@@ -348,13 +348,13 @@ entry:
   store i64 %2, ptr %level, align 8, !dbg !26
   %tm1 = load i64, ptr %tm, align 8, !dbg !43
   %call = call ptr @OptPipeline.new(i64 %tm1), !dbg !43
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !43
+  %r.nat = ptrtoint ptr %call to i64, !dbg !43
   %pipeline = alloca i64, align 8, !dbg !43
-  store i64 %r.i64, ptr %pipeline, align 8, !dbg !43
+  store i64 %r.nat, ptr %pipeline, align 8, !dbg !43
     #dbg_declare(ptr %pipeline, !42, !DIExpression(), !44)
   %module2 = load i64, ptr %module, align 8, !dbg !45
   %level3 = load i64, ptr %level, align 8, !dbg !45
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !45
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !45
   %call4 = call i64 @OptPipeline.run(ptr %a.ptr, i64 %module2, i64 %level3), !dbg !45
   ret i64 %call4, !dbg !45
 }

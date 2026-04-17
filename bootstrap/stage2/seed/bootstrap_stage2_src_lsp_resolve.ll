@@ -134,17 +134,17 @@ entry:
   %v.i64 = ptrtoint ptr %path1 to i64, !dbg !12
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !12
   %call = call ptr @__vela_raw_cstr(ptr %a.ptr), !dbg !12
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !12
+  %r.nat = ptrtoint ptr %call to i64, !dbg !12
   %cstr = alloca i64, align 8, !dbg !12
-  store i64 %r.i64, ptr %cstr, align 8, !dbg !12
+  store i64 %r.nat, ptr %cstr, align 8, !dbg !12
     #dbg_declare(ptr %cstr, !6, !DIExpression(), !13)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !14
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !14
   %call3 = call i32 @__libc_open(ptr %a.ptr2, i32 0, i32 0), !dbg !14
-  %p.i64 = sext i32 %call3 to i64, !dbg !14
+  %p.nat = sext i32 %call3 to i64, !dbg !14
   %fd = alloca i64, align 8, !dbg !14
-  store i64 %p.i64, ptr %fd, align 8, !dbg !14
+  store i64 %p.nat, ptr %fd, align 8, !dbg !14
     #dbg_declare(ptr %fd, !8, !DIExpression(), !15)
-  %lt = icmp slt i64 %p.i64, 0, !dbg !14
+  %lt = icmp slt i64 %p.nat, 0, !dbg !14
   %lt.i64 = zext i1 %lt to i64, !dbg !14
   %cond = trunc i64 %lt.i64 to i1, !dbg !14
   br i1 %cond, label %then, label %else, !dbg !14
@@ -156,12 +156,12 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !16
 
 merge:                                            ; preds = %else
-  %a.i32 = trunc i64 %p.i64 to i32, !dbg !17
+  %a.i32 = trunc i64 %p.nat to i32, !dbg !17
   %call4 = call i64 @__libc_lseek(i32 %a.i32, i64 0, i32 2), !dbg !17
   %size = alloca i64, align 8, !dbg !17
   store i64 %call4, ptr %size, align 8, !dbg !17
     #dbg_declare(ptr %size, !9, !DIExpression(), !18)
-  %a.i325 = trunc i64 %p.i64 to i32, !dbg !17
+  %a.i325 = trunc i64 %p.nat to i32, !dbg !17
   %call6 = call i64 @__libc_lseek(i32 %a.i325, i64 0, i32 0), !dbg !17
   %le = icmp sle i64 %call4, 0, !dbg !17
   %le.i64 = zext i1 %le to i64, !dbg !17
@@ -169,9 +169,9 @@ merge:                                            ; preds = %else
   br i1 %cond7, label %then8, label %else9, !dbg !17
 
 then8:                                            ; preds = %merge
-  %a.i3211 = trunc i64 %p.i64 to i32, !dbg !17
+  %a.i3211 = trunc i64 %p.nat to i32, !dbg !17
   %call12 = call i32 @__libc_close(i32 %a.i3211), !dbg !17
-  %p.i6413 = sext i32 %call12 to i64, !dbg !17
+  %p.nat13 = sext i32 %call12 to i64, !dbg !17
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr), !dbg !19
 
 else9:                                            ; preds = %merge
@@ -180,34 +180,34 @@ else9:                                            ; preds = %merge
 merge10:                                          ; preds = %else9
   %add = add i64 %call4, 1, !dbg !20
   %call14 = call ptr @__vela_page_alloc(i64 %add), !dbg !20
-  %r.i6415 = ptrtoint ptr %call14 to i64, !dbg !20
+  %r.nat15 = ptrtoint ptr %call14 to i64, !dbg !20
   %buf = alloca i64, align 8, !dbg !20
-  store i64 %r.i6415, ptr %buf, align 8, !dbg !20
+  store i64 %r.nat15, ptr %buf, align 8, !dbg !20
     #dbg_declare(ptr %buf, !10, !DIExpression(), !21)
-  %eq = icmp eq i64 %r.i6415, 0, !dbg !20
+  %eq = icmp eq i64 %r.nat15, 0, !dbg !20
   %eq.i64 = zext i1 %eq to i64, !dbg !20
   %cond16 = trunc i64 %eq.i64 to i1, !dbg !20
   br i1 %cond16, label %then17, label %else18, !dbg !20
 
 then17:                                           ; preds = %merge10
-  %a.i3220 = trunc i64 %p.i64 to i32, !dbg !20
+  %a.i3220 = trunc i64 %p.nat to i32, !dbg !20
   %call21 = call i32 @__libc_close(i32 %a.i3220), !dbg !20
-  %p.i6422 = sext i32 %call21 to i64, !dbg !20
+  %p.nat22 = sext i32 %call21 to i64, !dbg !20
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr), !dbg !22
 
 else18:                                           ; preds = %merge10
   br label %merge19, !dbg !22
 
 merge19:                                          ; preds = %else18
-  %a.i3223 = trunc i64 %p.i64 to i32, !dbg !23
-  %a.ptr24 = inttoptr i64 %r.i6415 to ptr, !dbg !23
+  %a.i3223 = trunc i64 %p.nat to i32, !dbg !23
+  %a.ptr24 = inttoptr i64 %r.nat15 to ptr, !dbg !23
   %call25 = call i64 @__libc_read(i32 %a.i3223, ptr %a.ptr24, i64 %call4), !dbg !23
   %bytes_read = alloca i64, align 8, !dbg !23
   store i64 %call25, ptr %bytes_read, align 8, !dbg !23
     #dbg_declare(ptr %bytes_read, !11, !DIExpression(), !24)
-  %a.i3226 = trunc i64 %p.i64 to i32, !dbg !23
+  %a.i3226 = trunc i64 %p.nat to i32, !dbg !23
   %call27 = call i32 @__libc_close(i32 %a.i3226), !dbg !23
-  %p.i6428 = sext i32 %call27 to i64, !dbg !23
+  %p.nat28 = sext i32 %call27 to i64, !dbg !23
   %le29 = icmp sle i64 %call25, 0, !dbg !25
   %le.i6430 = zext i1 %le29 to i64, !dbg !25
   %cond31 = trunc i64 %le.i6430 to i1, !dbg !25
@@ -220,9 +220,9 @@ else33:                                           ; preds = %merge19
   br label %merge34, !dbg !26
 
 merge34:                                          ; preds = %else33
-  %add35 = add i64 %r.i6415, %call25, !dbg !26
+  %add35 = add i64 %r.nat15, %call25, !dbg !26
   %mul = mul i64 0, %add35, !dbg !26
-  %strlit = call i64 @__vela_string_from_ptr_len(i64 %r.i6415, i64 %call25), !dbg !27
+  %strlit = call i64 @__vela_string_from_ptr_len(i64 %r.nat15, i64 %call25), !dbg !27
   %ret.ptr = inttoptr i64 %strlit to ptr, !dbg !27
   ret ptr %ret.ptr, !dbg !27
 }
@@ -237,17 +237,17 @@ entry:
   %v.i64 = ptrtoint ptr %path1 to i64, !dbg !32
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !32
   %call = call ptr @__vela_raw_cstr(ptr %a.ptr), !dbg !32
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !32
+  %r.nat = ptrtoint ptr %call to i64, !dbg !32
   %cstr = alloca i64, align 8, !dbg !32
-  store i64 %r.i64, ptr %cstr, align 8, !dbg !32
+  store i64 %r.nat, ptr %cstr, align 8, !dbg !32
     #dbg_declare(ptr %cstr, !30, !DIExpression(), !33)
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !34
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !34
   %call3 = call i32 @__libc_open(ptr %a.ptr2, i32 0, i32 0), !dbg !34
-  %p.i64 = sext i32 %call3 to i64, !dbg !34
+  %p.nat = sext i32 %call3 to i64, !dbg !34
   %fd = alloca i64, align 8, !dbg !34
-  store i64 %p.i64, ptr %fd, align 8, !dbg !34
+  store i64 %p.nat, ptr %fd, align 8, !dbg !34
     #dbg_declare(ptr %fd, !31, !DIExpression(), !35)
-  %lt = icmp slt i64 %p.i64, 0, !dbg !34
+  %lt = icmp slt i64 %p.nat, 0, !dbg !34
   %lt.i64 = zext i1 %lt to i64, !dbg !34
   %cond = trunc i64 %lt.i64 to i1, !dbg !34
   br i1 %cond, label %then, label %else, !dbg !34
@@ -259,9 +259,9 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !36
 
 merge:                                            ; preds = %else
-  %a.i32 = trunc i64 %p.i64 to i32, !dbg !36
+  %a.i32 = trunc i64 %p.nat to i32, !dbg !36
   %call4 = call i32 @__libc_close(i32 %a.i32), !dbg !36
-  %p.i645 = sext i32 %call4 to i64, !dbg !36
+  %p.nat5 = sext i32 %call4 to i64, !dbg !36
   ret i64 1, !dbg !37
 }
 
@@ -409,11 +409,11 @@ merge:                                            ; preds = %else
   %v.i643 = ptrtoint ptr %uri2 to i64, !dbg !77
   %a.ptr = inttoptr i64 %v.i643 to ptr, !dbg !77
   %call4 = call ptr @slice(ptr %a.ptr, i64 7, i64 %call), !dbg !77
-  %r.i64 = ptrtoint ptr %call4 to i64, !dbg !77
+  %r.nat = ptrtoint ptr %call4 to i64, !dbg !77
   %path = alloca i64, align 8, !dbg !77
-  store i64 %r.i64, ptr %path, align 8, !dbg !77
+  store i64 %r.nat, ptr %path, align 8, !dbg !77
     #dbg_declare(ptr %path, !67, !DIExpression(), !78)
-  %call5 = call i64 @len(i64 %r.i64), !dbg !79
+  %call5 = call i64 @len(i64 %r.nat), !dbg !79
   %path_len = alloca i64, align 8, !dbg !79
   store i64 %call5, ptr %path_len, align 8, !dbg !79
     #dbg_declare(ptr %path_len, !68, !DIExpression(), !80)
@@ -429,7 +429,7 @@ else10:                                           ; preds = %merge
   br label %merge11, !dbg !81
 
 merge11:                                          ; preds = %else10
-  %a.ptr12 = inttoptr i64 %r.i64 to ptr, !dbg !82
+  %a.ptr12 = inttoptr i64 %r.nat to ptr, !dbg !82
   %call13 = call i64 @find_last(ptr %a.ptr12, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64) to ptr)), !dbg !82
   %src_pos = alloca i64, align 8, !dbg !82
   store i64 %call13, ptr %src_pos, align 8, !dbg !82
@@ -441,17 +441,17 @@ merge11:                                          ; preds = %else10
 
 then15:                                           ; preds = %merge11
   %add = add i64 %call13, 5, !dbg !84
-  %a.ptr18 = inttoptr i64 %r.i64 to ptr, !dbg !84
+  %a.ptr18 = inttoptr i64 %r.nat to ptr, !dbg !84
   %call19 = call ptr @slice(ptr %a.ptr18, i64 0, i64 %add), !dbg !84
-  %r.i6420 = ptrtoint ptr %call19 to i64, !dbg !84
-  %ret.ptr = inttoptr i64 %r.i6420 to ptr, !dbg !84
+  %r.nat20 = ptrtoint ptr %call19 to i64, !dbg !84
+  %ret.ptr = inttoptr i64 %r.nat20 to ptr, !dbg !84
   ret ptr %ret.ptr, !dbg !84
 
 else16:                                           ; preds = %merge11
   br label %merge17, !dbg !84
 
 merge17:                                          ; preds = %else16
-  %a.ptr21 = inttoptr i64 %r.i64 to ptr, !dbg !85
+  %a.ptr21 = inttoptr i64 %r.nat to ptr, !dbg !85
   %call22 = call i64 @find_last(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64) to ptr)), !dbg !85
   %tests_pos = alloca i64, align 8, !dbg !85
   store i64 %call22, ptr %tests_pos, align 8, !dbg !85
@@ -462,13 +462,13 @@ merge17:                                          ; preds = %else16
   br i1 %cond25, label %then26, label %else27, !dbg !85
 
 then26:                                           ; preds = %merge17
-  %a.ptr29 = inttoptr i64 %r.i64 to ptr, !dbg !87
+  %a.ptr29 = inttoptr i64 %r.nat to ptr, !dbg !87
   %call30 = call ptr @slice(ptr %a.ptr29, i64 0, i64 %call22), !dbg !87
-  %r.i6431 = ptrtoint ptr %call30 to i64, !dbg !87
+  %r.nat31 = ptrtoint ptr %call30 to i64, !dbg !87
   %prefix = alloca i64, align 8, !dbg !87
-  store i64 %r.i6431, ptr %prefix, align 8, !dbg !87
+  store i64 %r.nat31, ptr %prefix, align 8, !dbg !87
     #dbg_declare(ptr %prefix, !71, !DIExpression(), !88)
-  %concat = call ptr @__vela_string_concat(i64 %r.i6431, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !89
+  %concat = call ptr @__vela_string_concat(i64 %r.nat31, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !89
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !89
   %ret.ptr32 = inttoptr i64 %concat.i64 to ptr, !dbg !89
   ret ptr %ret.ptr32, !dbg !89
@@ -477,7 +477,7 @@ else27:                                           ; preds = %merge17
   br label %merge28, !dbg !89
 
 merge28:                                          ; preds = %else27
-  %a.ptr33 = inttoptr i64 %r.i64 to ptr, !dbg !90
+  %a.ptr33 = inttoptr i64 %r.nat to ptr, !dbg !90
   %call34 = call i64 @find_last(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64) to ptr)), !dbg !90
   %bridge_pos = alloca i64, align 8, !dbg !90
   store i64 %call34, ptr %bridge_pos, align 8, !dbg !90
@@ -488,13 +488,13 @@ merge28:                                          ; preds = %else27
   br i1 %cond37, label %then38, label %else39, !dbg !90
 
 then38:                                           ; preds = %merge28
-  %a.ptr41 = inttoptr i64 %r.i64 to ptr, !dbg !92
+  %a.ptr41 = inttoptr i64 %r.nat to ptr, !dbg !92
   %call42 = call ptr @slice(ptr %a.ptr41, i64 0, i64 %call34), !dbg !92
-  %r.i6443 = ptrtoint ptr %call42 to i64, !dbg !92
+  %r.nat43 = ptrtoint ptr %call42 to i64, !dbg !92
   %prefix44 = alloca i64, align 8, !dbg !92
-  store i64 %r.i6443, ptr %prefix44, align 8, !dbg !92
+  store i64 %r.nat43, ptr %prefix44, align 8, !dbg !92
     #dbg_declare(ptr %prefix44, !73, !DIExpression(), !93)
-  %concat45 = call ptr @__vela_string_concat(i64 %r.i6443, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !94
+  %concat45 = call ptr @__vela_string_concat(i64 %r.nat43, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !94
   %concat.i6446 = ptrtoint ptr %concat45 to i64, !dbg !94
   %ret.ptr47 = inttoptr i64 %concat.i6446 to ptr, !dbg !94
   ret ptr %ret.ptr47, !dbg !94
@@ -781,8 +781,8 @@ merge34:                                          ; preds = %else33
   %i37 = load i64, ptr %i, align 8, !dbg !139
   %a.ptr38 = inttoptr i64 %v.i6436 to ptr, !dbg !139
   %call39 = call ptr @slice(ptr %a.ptr38, i64 %i5, i64 %i37), !dbg !139
-  %r.i64 = ptrtoint ptr %call39 to i64, !dbg !139
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !139
+  %r.nat = ptrtoint ptr %call39 to i64, !dbg !139
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !139
   ret ptr %ret.ptr, !dbg !139
 }
 
@@ -977,13 +977,13 @@ while.end66:                                      ; preds = %then103, %then95, %
   %i112 = load i64, ptr %i, align 8, !dbg !173
   %a.ptr113 = inttoptr i64 %v.i64111 to ptr, !dbg !173
   %call114 = call ptr @slice(ptr %a.ptr113, i64 %i63, i64 %i112), !dbg !173
-  %r.i64 = ptrtoint ptr %call114 to i64, !dbg !173
+  %r.nat = ptrtoint ptr %call114 to i64, !dbg !173
   %id = alloca i64, align 8, !dbg !173
-  store i64 %r.i64, ptr %id, align 8, !dbg !173
+  store i64 %r.nat, ptr %id, align 8, !dbg !173
     #dbg_declare(ptr %id, !147, !DIExpression(), !174)
   %symbol115 = load ptr, ptr %symbol, align 8, !dbg !173
   %v.i64116 = ptrtoint ptr %symbol115 to i64, !dbg !173
-  %a.ptr117 = inttoptr i64 %r.i64 to ptr, !dbg !173
+  %a.ptr117 = inttoptr i64 %r.nat to ptr, !dbg !173
   %a.ptr118 = inttoptr i64 %v.i64116 to ptr, !dbg !173
   %call119 = call i64 @str_eq(ptr %a.ptr117, ptr %a.ptr118), !dbg !173
   %eq120 = icmp eq i64 %call119, 1, !dbg !173
@@ -1195,8 +1195,8 @@ then:                                             ; preds = %entry
   %total8 = load i64, ptr %total, align 8, !dbg !207
   %a.ptr9 = inttoptr i64 %v.i646 to ptr, !dbg !207
   %call10 = call ptr @slice(ptr %a.ptr9, i64 %start7, i64 %total8), !dbg !207
-  %r.i64 = ptrtoint ptr %call10 to i64, !dbg !207
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !207
+  %r.nat = ptrtoint ptr %call10 to i64, !dbg !207
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !207
   ret ptr %ret.ptr, !dbg !207
 
 else:                                             ; preds = %entry
@@ -1209,8 +1209,8 @@ merge:                                            ; preds = %else
   %add = add i64 %call, 1, !dbg !208
   %a.ptr14 = inttoptr i64 %v.i6412 to ptr, !dbg !208
   %call15 = call ptr @slice(ptr %a.ptr14, i64 %start13, i64 %add), !dbg !208
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !208
-  %ret.ptr17 = inttoptr i64 %r.i6416 to ptr, !dbg !208
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !208
+  %ret.ptr17 = inttoptr i64 %r.nat16 to ptr, !dbg !208
   ret ptr %ret.ptr17, !dbg !208
 }
 
@@ -1333,11 +1333,11 @@ then37:                                           ; preds = %merge23
   %pos43 = load i64, ptr %pos, align 8, !dbg !234
   %a.ptr44 = inttoptr i64 %v.i6441 to ptr, !dbg !234
   %call45 = call ptr @slice(ptr %a.ptr44, i64 %line_start42, i64 %pos43), !dbg !234
-  %r.i64 = ptrtoint ptr %call45 to i64, !dbg !234
+  %r.nat = ptrtoint ptr %call45 to i64, !dbg !234
   %line = alloca i64, align 8, !dbg !234
-  store i64 %r.i64, ptr %line, align 8, !dbg !234
+  store i64 %r.nat, ptr %line, align 8, !dbg !234
     #dbg_declare(ptr %line, !216, !DIExpression(), !235)
-  %a.ptr46 = inttoptr i64 %r.i64 to ptr, !dbg !234
+  %a.ptr46 = inttoptr i64 %r.nat to ptr, !dbg !234
   %call47 = call i64 @is_use_line(ptr %a.ptr46), !dbg !234
   %eq48 = icmp eq i64 %call47, 1, !dbg !234
   %eq.i6449 = zext i1 %eq48 to i64, !dbg !234
@@ -1357,7 +1357,7 @@ merge39:                                          ; preds = %else38, %merge53
   br label %while.cond, !dbg !238
 
 then51:                                           ; preds = %then37
-  %a.ptr54 = inttoptr i64 %r.i64 to ptr, !dbg !234
+  %a.ptr54 = inttoptr i64 %r.nat to ptr, !dbg !234
   %call55 = call i64 @has_close_brace(ptr %a.ptr54), !dbg !234
   %eq56 = icmp eq i64 %call55, 1, !dbg !234
   %eq.i6457 = zext i1 %eq56 to i64, !dbg !234
@@ -1374,7 +1374,7 @@ merge53:                                          ; preds = %else52, %merge61
 then59:                                           ; preds = %then51
   %symbol62 = load ptr, ptr %symbol, align 8, !dbg !234
   %v.i6463 = ptrtoint ptr %symbol62 to i64, !dbg !234
-  %a.ptr64 = inttoptr i64 %r.i64 to ptr, !dbg !234
+  %a.ptr64 = inttoptr i64 %r.nat to ptr, !dbg !234
   %a.ptr65 = inttoptr i64 %v.i6463 to ptr, !dbg !234
   %call66 = call i64 @use_has_symbol(ptr %a.ptr64, ptr %a.ptr65), !dbg !234
   %eq67 = icmp eq i64 %call66, 1, !dbg !234
@@ -1388,13 +1388,13 @@ else60:                                           ; preds = %then51
   %line_start78 = load i64, ptr %line_start, align 8, !dbg !239
   %a.ptr79 = inttoptr i64 %v.i6477 to ptr, !dbg !239
   %call80 = call ptr @collect_use_block(ptr %a.ptr79, i64 %line_start78, i64 %call), !dbg !239
-  %r.i6481 = ptrtoint ptr %call80 to i64, !dbg !239
+  %r.nat81 = ptrtoint ptr %call80 to i64, !dbg !239
   %block = alloca i64, align 8, !dbg !239
-  store i64 %r.i6481, ptr %block, align 8, !dbg !239
+  store i64 %r.nat81, ptr %block, align 8, !dbg !239
     #dbg_declare(ptr %block, !217, !DIExpression(), !240)
   %symbol82 = load ptr, ptr %symbol, align 8, !dbg !239
   %v.i6483 = ptrtoint ptr %symbol82 to i64, !dbg !239
-  %a.ptr84 = inttoptr i64 %r.i6481 to ptr, !dbg !239
+  %a.ptr84 = inttoptr i64 %r.nat81 to ptr, !dbg !239
   %a.ptr85 = inttoptr i64 %v.i6483 to ptr, !dbg !239
   %call86 = call i64 @use_has_symbol(ptr %a.ptr84, ptr %a.ptr85), !dbg !239
   %eq87 = icmp eq i64 %call86, 1, !dbg !239
@@ -1407,10 +1407,10 @@ merge61:                                          ; preds = %merge108, %merge72
   br label %merge53, !dbg !236
 
 then70:                                           ; preds = %then59
-  %a.ptr73 = inttoptr i64 %r.i64 to ptr, !dbg !241
+  %a.ptr73 = inttoptr i64 %r.nat to ptr, !dbg !241
   %call74 = call ptr @extract_use_module(ptr %a.ptr73), !dbg !241
-  %r.i6475 = ptrtoint ptr %call74 to i64, !dbg !241
-  %ret.ptr = inttoptr i64 %r.i6475 to ptr, !dbg !241
+  %r.nat75 = ptrtoint ptr %call74 to i64, !dbg !241
+  %ret.ptr = inttoptr i64 %r.nat75 to ptr, !dbg !241
   ret ptr %ret.ptr, !dbg !241
 
 else71:                                           ; preds = %then59
@@ -1420,10 +1420,10 @@ merge72:                                          ; preds = %else71
   br label %merge61, !dbg !241
 
 then90:                                           ; preds = %else60
-  %a.ptr93 = inttoptr i64 %r.i64 to ptr, !dbg !242
+  %a.ptr93 = inttoptr i64 %r.nat to ptr, !dbg !242
   %call94 = call ptr @extract_use_module(ptr %a.ptr93), !dbg !242
-  %r.i6495 = ptrtoint ptr %call94 to i64, !dbg !242
-  %ret.ptr96 = inttoptr i64 %r.i6495 to ptr, !dbg !242
+  %r.nat95 = ptrtoint ptr %call94 to i64, !dbg !242
+  %ret.ptr96 = inttoptr i64 %r.nat95 to ptr, !dbg !242
   ret ptr %ret.ptr96, !dbg !242
 
 else91:                                           ; preds = %else60
@@ -1557,9 +1557,9 @@ merge22:                                          ; preds = %else21
   %dot_pos34 = load i64, ptr %dot_pos, align 8, !dbg !265
   %a.ptr35 = inttoptr i64 %v.i6433 to ptr, !dbg !265
   %call36 = call ptr @slice(ptr %a.ptr35, i64 0, i64 %dot_pos34), !dbg !265
-  %r.i64 = ptrtoint ptr %call36 to i64, !dbg !265
+  %r.nat = ptrtoint ptr %call36 to i64, !dbg !265
   %dir = alloca i64, align 8, !dbg !265
-  store i64 %r.i64, ptr %dir, align 8, !dbg !265
+  store i64 %r.nat, ptr %dir, align 8, !dbg !265
     #dbg_declare(ptr %dir, !251, !DIExpression(), !266)
   %module_path37 = load ptr, ptr %module_path, align 8, !dbg !267
   %v.i6438 = ptrtoint ptr %module_path37 to i64, !dbg !267
@@ -1567,16 +1567,16 @@ merge22:                                          ; preds = %else21
   %add40 = add i64 %dot_pos39, 1, !dbg !267
   %a.ptr41 = inttoptr i64 %v.i6438 to ptr, !dbg !267
   %call42 = call ptr @slice(ptr %a.ptr41, i64 %add40, i64 %call), !dbg !267
-  %r.i6443 = ptrtoint ptr %call42 to i64, !dbg !267
+  %r.nat43 = ptrtoint ptr %call42 to i64, !dbg !267
   %file = alloca i64, align 8, !dbg !267
-  store i64 %r.i6443, ptr %file, align 8, !dbg !267
+  store i64 %r.nat43, ptr %file, align 8, !dbg !267
     #dbg_declare(ptr %file, !252, !DIExpression(), !268)
   %src_root44 = load ptr, ptr %src_root, align 8, !dbg !269
-  %concat45 = call ptr @__vela_string_concat(ptr %src_root44, i64 %r.i64), !dbg !269
+  %concat45 = call ptr @__vela_string_concat(ptr %src_root44, i64 %r.nat), !dbg !269
   %concat.i6446 = ptrtoint ptr %concat45 to i64, !dbg !269
   %concat47 = call ptr @__vela_string_concat(i64 %concat.i6446, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !269
   %concat.i6448 = ptrtoint ptr %concat47 to i64, !dbg !269
-  %concat49 = call ptr @__vela_string_concat(i64 %concat.i6448, i64 %r.i6443), !dbg !269
+  %concat49 = call ptr @__vela_string_concat(i64 %concat.i6448, i64 %r.nat43), !dbg !269
   %concat.i6450 = ptrtoint ptr %concat49 to i64, !dbg !269
   %concat51 = call ptr @__vela_string_concat(i64 %concat.i6450, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !269
   %concat.i6452 = ptrtoint ptr %concat51 to i64, !dbg !269
@@ -2134,8 +2134,8 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !325
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !325
   %call = call ptr @resolve_module_path(ptr %a.ptr, ptr %a.ptr4), !dbg !325
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !325
-  store i64 %r.i64, ptr %file_path, align 8, !dbg !325
+  %r.nat = ptrtoint ptr %call to i64, !dbg !325
+  store i64 %r.nat, ptr %file_path, align 8, !dbg !325
     #dbg_declare(ptr %file_path, !323, !DIExpression(), !326)
   %file_path5 = load ptr, ptr %file_path, align 8, !dbg !325
   %v.i646 = ptrtoint ptr %file_path5 to i64, !dbg !325
@@ -2173,11 +2173,11 @@ then18:                                           ; preds = %merge
   %a.ptr25 = inttoptr i64 %v.i6422 to ptr, !dbg !328
   %a.ptr26 = inttoptr i64 %v.i6424 to ptr, !dbg !328
   %call27 = call ptr @try_find_in_dirs(ptr %a.ptr25, ptr %a.ptr26), !dbg !328
-  %r.i6428 = ptrtoint ptr %call27 to i64, !dbg !328
+  %r.nat28 = ptrtoint ptr %call27 to i64, !dbg !328
   %found = alloca i64, align 8, !dbg !328
-  store i64 %r.i6428, ptr %found, align 8, !dbg !328
+  store i64 %r.nat28, ptr %found, align 8, !dbg !328
     #dbg_declare(ptr %found, !324, !DIExpression(), !329)
-  %call29 = call i64 @len(i64 %r.i6428), !dbg !328
+  %call29 = call i64 @len(i64 %r.nat28), !dbg !328
   %gt = icmp sgt i64 %call29, 0, !dbg !328
   %gt.i64 = zext i1 %gt to i64, !dbg !328
   %cond30 = trunc i64 %gt.i64 to i1, !dbg !328
@@ -2191,7 +2191,7 @@ merge20:                                          ; preds = %else19, %merge33
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64) to ptr), !dbg !331
 
 then31:                                           ; preds = %then18
-  %ret.ptr34 = inttoptr i64 %r.i6428 to ptr, !dbg !330
+  %ret.ptr34 = inttoptr i64 %r.nat28 to ptr, !dbg !330
   ret ptr %ret.ptr34, !dbg !330
 
 else32:                                           ; preds = %then18
@@ -2215,120 +2215,120 @@ entry:
   %v.i64 = ptrtoint ptr %uri1 to i64, !dbg !342
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !342
   %call = call ptr @json_format_string(ptr %a.ptr), !dbg !342
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !342
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !342
+  %r.nat = ptrtoint ptr %call to i64, !dbg !342
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !342
   %call3 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64) to ptr), ptr %a.ptr2), !dbg !342
-  %r.i644 = ptrtoint ptr %call3 to i64, !dbg !342
+  %r.nat4 = ptrtoint ptr %call3 to i64, !dbg !342
   %u = alloca i64, align 8, !dbg !342
-  store i64 %r.i644, ptr %u, align 8, !dbg !342
+  store i64 %r.nat4, ptr %u, align 8, !dbg !342
     #dbg_declare(ptr %u, !334, !DIExpression(), !343)
   %line5 = load i64, ptr %line, align 8, !dbg !344
   %call6 = call ptr @json_format_number(i64 %line5), !dbg !344
-  %r.i647 = ptrtoint ptr %call6 to i64, !dbg !344
-  %a.ptr8 = inttoptr i64 %r.i647 to ptr, !dbg !344
+  %r.nat7 = ptrtoint ptr %call6 to i64, !dbg !344
+  %a.ptr8 = inttoptr i64 %r.nat7 to ptr, !dbg !344
   %call9 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr), ptr %a.ptr8), !dbg !344
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !344
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !344
   %sl = alloca i64, align 8, !dbg !344
-  store i64 %r.i6410, ptr %sl, align 8, !dbg !344
+  store i64 %r.nat10, ptr %sl, align 8, !dbg !344
     #dbg_declare(ptr %sl, !335, !DIExpression(), !345)
   %col11 = load i64, ptr %col, align 8, !dbg !346
   %call12 = call ptr @json_format_number(i64 %col11), !dbg !346
-  %r.i6413 = ptrtoint ptr %call12 to i64, !dbg !346
-  %a.ptr14 = inttoptr i64 %r.i6413 to ptr, !dbg !346
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !346
+  %a.ptr14 = inttoptr i64 %r.nat13 to ptr, !dbg !346
   %call15 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64) to ptr), ptr %a.ptr14), !dbg !346
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !346
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !346
   %sc = alloca i64, align 8, !dbg !346
-  store i64 %r.i6416, ptr %sc, align 8, !dbg !346
+  store i64 %r.nat16, ptr %sc, align 8, !dbg !346
     #dbg_declare(ptr %sc, !336, !DIExpression(), !347)
   %line17 = load i64, ptr %line, align 8, !dbg !348
   %call18 = call ptr @json_format_number(i64 %line17), !dbg !348
-  %r.i6419 = ptrtoint ptr %call18 to i64, !dbg !348
-  %a.ptr20 = inttoptr i64 %r.i6419 to ptr, !dbg !348
+  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !348
+  %a.ptr20 = inttoptr i64 %r.nat19 to ptr, !dbg !348
   %call21 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr), ptr %a.ptr20), !dbg !348
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !348
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !348
   %el = alloca i64, align 8, !dbg !348
-  store i64 %r.i6422, ptr %el, align 8, !dbg !348
+  store i64 %r.nat22, ptr %el, align 8, !dbg !348
     #dbg_declare(ptr %el, !337, !DIExpression(), !349)
   %end_col23 = load i64, ptr %end_col, align 8, !dbg !350
   %call24 = call ptr @json_format_number(i64 %end_col23), !dbg !350
-  %r.i6425 = ptrtoint ptr %call24 to i64, !dbg !350
-  %a.ptr26 = inttoptr i64 %r.i6425 to ptr, !dbg !350
+  %r.nat25 = ptrtoint ptr %call24 to i64, !dbg !350
+  %a.ptr26 = inttoptr i64 %r.nat25 to ptr, !dbg !350
   %call27 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr), ptr %a.ptr26), !dbg !350
-  %r.i6428 = ptrtoint ptr %call27 to i64, !dbg !350
+  %r.nat28 = ptrtoint ptr %call27 to i64, !dbg !350
   %ec = alloca i64, align 8, !dbg !350
-  store i64 %r.i6428, ptr %ec, align 8, !dbg !350
+  store i64 %r.nat28, ptr %ec, align 8, !dbg !350
     #dbg_declare(ptr %ec, !338, !DIExpression(), !351)
-  %a.ptr29 = inttoptr i64 %r.i6416 to ptr, !dbg !352
+  %a.ptr29 = inttoptr i64 %r.nat16 to ptr, !dbg !352
   %call30 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr), ptr %a.ptr29), !dbg !352
-  %r.i6431 = ptrtoint ptr %call30 to i64, !dbg !352
-  %a.ptr32 = inttoptr i64 %r.i6410 to ptr, !dbg !352
-  %a.ptr33 = inttoptr i64 %r.i6431 to ptr, !dbg !352
+  %r.nat31 = ptrtoint ptr %call30 to i64, !dbg !352
+  %a.ptr32 = inttoptr i64 %r.nat10 to ptr, !dbg !352
+  %a.ptr33 = inttoptr i64 %r.nat31 to ptr, !dbg !352
   %call34 = call ptr @json_cat(ptr %a.ptr32, ptr %a.ptr33), !dbg !352
-  %r.i6435 = ptrtoint ptr %call34 to i64, !dbg !352
-  %a.ptr36 = inttoptr i64 %r.i6435 to ptr, !dbg !352
+  %r.nat35 = ptrtoint ptr %call34 to i64, !dbg !352
+  %a.ptr36 = inttoptr i64 %r.nat35 to ptr, !dbg !352
   %call37 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr), ptr %a.ptr36), !dbg !352
-  %r.i6438 = ptrtoint ptr %call37 to i64, !dbg !352
-  %a.ptr39 = inttoptr i64 %r.i6438 to ptr, !dbg !352
+  %r.nat38 = ptrtoint ptr %call37 to i64, !dbg !352
+  %a.ptr39 = inttoptr i64 %r.nat38 to ptr, !dbg !352
   %call40 = call ptr @json_cat(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr)), !dbg !352
-  %r.i6441 = ptrtoint ptr %call40 to i64, !dbg !352
+  %r.nat41 = ptrtoint ptr %call40 to i64, !dbg !352
   %s_obj = alloca i64, align 8, !dbg !352
-  store i64 %r.i6441, ptr %s_obj, align 8, !dbg !352
+  store i64 %r.nat41, ptr %s_obj, align 8, !dbg !352
     #dbg_declare(ptr %s_obj, !339, !DIExpression(), !353)
-  %a.ptr42 = inttoptr i64 %r.i6428 to ptr, !dbg !354
+  %a.ptr42 = inttoptr i64 %r.nat28 to ptr, !dbg !354
   %call43 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr), ptr %a.ptr42), !dbg !354
-  %r.i6444 = ptrtoint ptr %call43 to i64, !dbg !354
-  %a.ptr45 = inttoptr i64 %r.i6422 to ptr, !dbg !354
-  %a.ptr46 = inttoptr i64 %r.i6444 to ptr, !dbg !354
+  %r.nat44 = ptrtoint ptr %call43 to i64, !dbg !354
+  %a.ptr45 = inttoptr i64 %r.nat22 to ptr, !dbg !354
+  %a.ptr46 = inttoptr i64 %r.nat44 to ptr, !dbg !354
   %call47 = call ptr @json_cat(ptr %a.ptr45, ptr %a.ptr46), !dbg !354
-  %r.i6448 = ptrtoint ptr %call47 to i64, !dbg !354
-  %a.ptr49 = inttoptr i64 %r.i6448 to ptr, !dbg !354
+  %r.nat48 = ptrtoint ptr %call47 to i64, !dbg !354
+  %a.ptr49 = inttoptr i64 %r.nat48 to ptr, !dbg !354
   %call50 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr), ptr %a.ptr49), !dbg !354
-  %r.i6451 = ptrtoint ptr %call50 to i64, !dbg !354
-  %a.ptr52 = inttoptr i64 %r.i6451 to ptr, !dbg !354
+  %r.nat51 = ptrtoint ptr %call50 to i64, !dbg !354
+  %a.ptr52 = inttoptr i64 %r.nat51 to ptr, !dbg !354
   %call53 = call ptr @json_cat(ptr %a.ptr52, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr)), !dbg !354
-  %r.i6454 = ptrtoint ptr %call53 to i64, !dbg !354
+  %r.nat54 = ptrtoint ptr %call53 to i64, !dbg !354
   %e_obj = alloca i64, align 8, !dbg !354
-  store i64 %r.i6454, ptr %e_obj, align 8, !dbg !354
+  store i64 %r.nat54, ptr %e_obj, align 8, !dbg !354
     #dbg_declare(ptr %e_obj, !340, !DIExpression(), !355)
-  %a.ptr55 = inttoptr i64 %r.i6441 to ptr, !dbg !356
+  %a.ptr55 = inttoptr i64 %r.nat41 to ptr, !dbg !356
   %call56 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.68, i32 0, i32 1) to i64) to ptr), ptr %a.ptr55), !dbg !356
-  %r.i6457 = ptrtoint ptr %call56 to i64, !dbg !356
-  %a.ptr58 = inttoptr i64 %r.i6454 to ptr, !dbg !356
+  %r.nat57 = ptrtoint ptr %call56 to i64, !dbg !356
+  %a.ptr58 = inttoptr i64 %r.nat54 to ptr, !dbg !356
   %call59 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.70, i32 0, i32 1) to i64) to ptr), ptr %a.ptr58), !dbg !356
-  %r.i6460 = ptrtoint ptr %call59 to i64, !dbg !356
-  %a.ptr61 = inttoptr i64 %r.i6460 to ptr, !dbg !356
+  %r.nat60 = ptrtoint ptr %call59 to i64, !dbg !356
+  %a.ptr61 = inttoptr i64 %r.nat60 to ptr, !dbg !356
   %call62 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.69, i32 0, i32 1) to i64) to ptr), ptr %a.ptr61), !dbg !356
-  %r.i6463 = ptrtoint ptr %call62 to i64, !dbg !356
-  %a.ptr64 = inttoptr i64 %r.i6457 to ptr, !dbg !356
-  %a.ptr65 = inttoptr i64 %r.i6463 to ptr, !dbg !356
+  %r.nat63 = ptrtoint ptr %call62 to i64, !dbg !356
+  %a.ptr64 = inttoptr i64 %r.nat57 to ptr, !dbg !356
+  %a.ptr65 = inttoptr i64 %r.nat63 to ptr, !dbg !356
   %call66 = call ptr @json_cat(ptr %a.ptr64, ptr %a.ptr65), !dbg !356
-  %r.i6467 = ptrtoint ptr %call66 to i64, !dbg !356
-  %a.ptr68 = inttoptr i64 %r.i6467 to ptr, !dbg !356
+  %r.nat67 = ptrtoint ptr %call66 to i64, !dbg !356
+  %a.ptr68 = inttoptr i64 %r.nat67 to ptr, !dbg !356
   %call69 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64) to ptr), ptr %a.ptr68), !dbg !356
-  %r.i6470 = ptrtoint ptr %call69 to i64, !dbg !356
-  %a.ptr71 = inttoptr i64 %r.i6470 to ptr, !dbg !356
+  %r.nat70 = ptrtoint ptr %call69 to i64, !dbg !356
+  %a.ptr71 = inttoptr i64 %r.nat70 to ptr, !dbg !356
   %call72 = call ptr @json_cat(ptr %a.ptr71, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.71, i32 0, i32 1) to i64) to ptr)), !dbg !356
-  %r.i6473 = ptrtoint ptr %call72 to i64, !dbg !356
+  %r.nat73 = ptrtoint ptr %call72 to i64, !dbg !356
   %rng = alloca i64, align 8, !dbg !356
-  store i64 %r.i6473, ptr %rng, align 8, !dbg !356
+  store i64 %r.nat73, ptr %rng, align 8, !dbg !356
     #dbg_declare(ptr %rng, !341, !DIExpression(), !357)
-  %a.ptr74 = inttoptr i64 %r.i6473 to ptr, !dbg !358
+  %a.ptr74 = inttoptr i64 %r.nat73 to ptr, !dbg !358
   %call75 = call ptr @json_format_kv(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64) to ptr), ptr %a.ptr74), !dbg !358
-  %r.i6476 = ptrtoint ptr %call75 to i64, !dbg !358
-  %a.ptr77 = inttoptr i64 %r.i6476 to ptr, !dbg !358
+  %r.nat76 = ptrtoint ptr %call75 to i64, !dbg !358
+  %a.ptr77 = inttoptr i64 %r.nat76 to ptr, !dbg !358
   %call78 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.73, i32 0, i32 1) to i64) to ptr), ptr %a.ptr77), !dbg !358
-  %r.i6479 = ptrtoint ptr %call78 to i64, !dbg !358
-  %a.ptr80 = inttoptr i64 %r.i644 to ptr, !dbg !358
-  %a.ptr81 = inttoptr i64 %r.i6479 to ptr, !dbg !358
+  %r.nat79 = ptrtoint ptr %call78 to i64, !dbg !358
+  %a.ptr80 = inttoptr i64 %r.nat4 to ptr, !dbg !358
+  %a.ptr81 = inttoptr i64 %r.nat79 to ptr, !dbg !358
   %call82 = call ptr @json_cat(ptr %a.ptr80, ptr %a.ptr81), !dbg !358
-  %r.i6483 = ptrtoint ptr %call82 to i64, !dbg !358
-  %a.ptr84 = inttoptr i64 %r.i6483 to ptr, !dbg !358
+  %r.nat83 = ptrtoint ptr %call82 to i64, !dbg !358
+  %a.ptr84 = inttoptr i64 %r.nat83 to ptr, !dbg !358
   %call85 = call ptr @json_cat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.72, i32 0, i32 1) to i64) to ptr), ptr %a.ptr84), !dbg !358
-  %r.i6486 = ptrtoint ptr %call85 to i64, !dbg !358
-  %a.ptr87 = inttoptr i64 %r.i6486 to ptr, !dbg !358
+  %r.nat86 = ptrtoint ptr %call85 to i64, !dbg !358
+  %a.ptr87 = inttoptr i64 %r.nat86 to ptr, !dbg !358
   %call88 = call ptr @json_cat(ptr %a.ptr87, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64) to ptr)), !dbg !358
-  %r.i6489 = ptrtoint ptr %call88 to i64, !dbg !358
-  %ret.ptr = inttoptr i64 %r.i6489 to ptr, !dbg !358
+  %r.nat89 = ptrtoint ptr %call88 to i64, !dbg !358
+  %ret.ptr = inttoptr i64 %r.nat89 to ptr, !dbg !358
   ret ptr %ret.ptr, !dbg !358
 }
 
@@ -2344,11 +2344,11 @@ entry:
   %v.i64 = ptrtoint ptr %uri1 to i64, !dbg !366
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !366
   %call = call ptr @extract_src_root(ptr %a.ptr), !dbg !366
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !366
+  %r.nat = ptrtoint ptr %call to i64, !dbg !366
   %src_root = alloca i64, align 8, !dbg !366
-  store i64 %r.i64, ptr %src_root, align 8, !dbg !366
+  store i64 %r.nat, ptr %src_root, align 8, !dbg !366
     #dbg_declare(ptr %src_root, !361, !DIExpression(), !367)
-  %call2 = call i64 @len(i64 %r.i64), !dbg !366
+  %call2 = call i64 @len(i64 %r.nat), !dbg !366
   %eq = icmp eq i64 %call2, 0, !dbg !366
   %eq.i64 = zext i1 %eq to i64, !dbg !366
   %cond = trunc i64 %eq.i64 to i1, !dbg !366
@@ -2368,11 +2368,11 @@ merge:                                            ; preds = %else
   %a.ptr7 = inttoptr i64 %v.i644 to ptr, !dbg !369
   %a.ptr8 = inttoptr i64 %v.i646 to ptr, !dbg !369
   %call9 = call ptr @find_import_module(ptr %a.ptr7, ptr %a.ptr8), !dbg !369
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !369
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !369
   %module_path = alloca i64, align 8, !dbg !369
-  store i64 %r.i6410, ptr %module_path, align 8, !dbg !369
+  store i64 %r.nat10, ptr %module_path, align 8, !dbg !369
     #dbg_declare(ptr %module_path, !362, !DIExpression(), !370)
-  %call11 = call i64 @len(i64 %r.i6410), !dbg !369
+  %call11 = call i64 @len(i64 %r.nat10), !dbg !369
   %eq12 = icmp eq i64 %call11, 0, !dbg !369
   %eq.i6413 = zext i1 %eq12 to i64, !dbg !369
   %cond14 = trunc i64 %eq.i6413 to i1, !dbg !369
@@ -2385,14 +2385,14 @@ else16:                                           ; preds = %merge
   br label %merge17, !dbg !371
 
 merge17:                                          ; preds = %else16
-  %a.ptr18 = inttoptr i64 %r.i64 to ptr, !dbg !372
-  %a.ptr19 = inttoptr i64 %r.i6410 to ptr, !dbg !372
+  %a.ptr18 = inttoptr i64 %r.nat to ptr, !dbg !372
+  %a.ptr19 = inttoptr i64 %r.nat10 to ptr, !dbg !372
   %call20 = call ptr @resolve_and_check(ptr %a.ptr18, ptr %a.ptr19), !dbg !372
-  %r.i6421 = ptrtoint ptr %call20 to i64, !dbg !372
+  %r.nat21 = ptrtoint ptr %call20 to i64, !dbg !372
   %file_path = alloca i64, align 8, !dbg !372
-  store i64 %r.i6421, ptr %file_path, align 8, !dbg !372
+  store i64 %r.nat21, ptr %file_path, align 8, !dbg !372
     #dbg_declare(ptr %file_path, !363, !DIExpression(), !373)
-  %call22 = call i64 @len(i64 %r.i6421), !dbg !372
+  %call22 = call i64 @len(i64 %r.nat21), !dbg !372
   %eq23 = icmp eq i64 %call22, 0, !dbg !372
   %eq.i6424 = zext i1 %eq23 to i64, !dbg !372
   %cond25 = trunc i64 %eq.i6424 to i1, !dbg !372
@@ -2405,13 +2405,13 @@ else27:                                           ; preds = %merge17
   br label %merge28, !dbg !374
 
 merge28:                                          ; preds = %else27
-  %a.ptr29 = inttoptr i64 %r.i6421 to ptr, !dbg !375
+  %a.ptr29 = inttoptr i64 %r.nat21 to ptr, !dbg !375
   %call30 = call ptr @lsp_read_file(ptr %a.ptr29), !dbg !375
-  %r.i6431 = ptrtoint ptr %call30 to i64, !dbg !375
+  %r.nat31 = ptrtoint ptr %call30 to i64, !dbg !375
   %file_content = alloca i64, align 8, !dbg !375
-  store i64 %r.i6431, ptr %file_content, align 8, !dbg !375
+  store i64 %r.nat31, ptr %file_content, align 8, !dbg !375
     #dbg_declare(ptr %file_content, !364, !DIExpression(), !376)
-  %call32 = call i64 @len(i64 %r.i6431), !dbg !375
+  %call32 = call i64 @len(i64 %r.nat31), !dbg !375
   %eq33 = icmp eq i64 %call32, 0, !dbg !375
   %eq.i6434 = zext i1 %eq33 to i64, !dbg !375
   %cond35 = trunc i64 %eq.i6434 to i1, !dbg !375
@@ -2424,19 +2424,19 @@ else37:                                           ; preds = %merge28
   br label %merge38, !dbg !377
 
 merge38:                                          ; preds = %else37
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.80, i32 0, i32 1) to i64), i64 %r.i6421), !dbg !378
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.80, i32 0, i32 1) to i64), i64 %r.nat21), !dbg !378
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !378
   %file_uri = alloca i64, align 8, !dbg !378
   store i64 %concat.i64, ptr %file_uri, align 8, !dbg !378
     #dbg_declare(ptr %file_uri, !365, !DIExpression(), !379)
   %word39 = load ptr, ptr %word, align 8, !dbg !380
   %v.i6440 = ptrtoint ptr %word39 to i64, !dbg !380
-  %a.ptr41 = inttoptr i64 %r.i6431 to ptr, !dbg !380
+  %a.ptr41 = inttoptr i64 %r.nat31 to ptr, !dbg !380
   %a.ptr42 = inttoptr i64 %concat.i64 to ptr, !dbg !380
   %a.ptr43 = inttoptr i64 %v.i6440 to ptr, !dbg !380
   %call44 = call ptr @scan_and_find(ptr %a.ptr41, ptr %a.ptr42, ptr %a.ptr43), !dbg !380
-  %r.i6445 = ptrtoint ptr %call44 to i64, !dbg !380
-  %ret.ptr = inttoptr i64 %r.i6445 to ptr, !dbg !380
+  %r.nat45 = ptrtoint ptr %call44 to i64, !dbg !380
+  %ret.ptr = inttoptr i64 %r.nat45 to ptr, !dbg !380
   ret ptr %ret.ptr, !dbg !380
 }
 
@@ -2476,11 +2476,11 @@ then:                                             ; preds = %while.body
   %pos6 = load i64, ptr %pos, align 8, !dbg !392
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !392
   %call = call ptr @slice(ptr %a.ptr, i64 0, i64 %pos6), !dbg !392
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !392
+  %r.nat = ptrtoint ptr %call to i64, !dbg !392
   %line_text = alloca i64, align 8, !dbg !392
-  store i64 %r.i64, ptr %line_text, align 8, !dbg !392
+  store i64 %r.nat, ptr %line_text, align 8, !dbg !392
     #dbg_declare(ptr %line_text, !384, !DIExpression(), !393)
-  %a.ptr7 = inttoptr i64 %r.i64 to ptr, !dbg !392
+  %a.ptr7 = inttoptr i64 %r.nat to ptr, !dbg !392
   %call8 = call i64 @is_use_line(ptr %a.ptr7), !dbg !392
   %eq9 = icmp eq i64 %call8, 1, !dbg !392
   %eq.i6410 = zext i1 %eq9 to i64, !dbg !392
@@ -2502,7 +2502,7 @@ merge:                                            ; preds = %else
   br i1 %cond33, label %then34, label %else35, !dbg !394
 
 then12:                                           ; preds = %then
-  %a.ptr15 = inttoptr i64 %r.i64 to ptr, !dbg !392
+  %a.ptr15 = inttoptr i64 %r.nat to ptr, !dbg !392
   %call16 = call i64 @has_close_brace(ptr %a.ptr15), !dbg !392
   %eq17 = icmp eq i64 %call16, 0, !dbg !392
   %eq.i6418 = zext i1 %eq17 to i64, !dbg !392
@@ -2517,10 +2517,10 @@ merge14:                                          ; preds = %else13, %merge22
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.81, i32 0, i32 1) to i64) to ptr), !dbg !394
 
 then20:                                           ; preds = %then12
-  %a.ptr23 = inttoptr i64 %r.i64 to ptr, !dbg !395
+  %a.ptr23 = inttoptr i64 %r.nat to ptr, !dbg !395
   %call24 = call ptr @extract_use_module(ptr %a.ptr23), !dbg !395
-  %r.i6425 = ptrtoint ptr %call24 to i64, !dbg !395
-  %ret.ptr = inttoptr i64 %r.i6425 to ptr, !dbg !395
+  %r.nat25 = ptrtoint ptr %call24 to i64, !dbg !395
+  %ret.ptr = inttoptr i64 %r.nat25 to ptr, !dbg !395
   ret ptr %ret.ptr, !dbg !395
 
 else21:                                           ; preds = %then12
@@ -2540,11 +2540,11 @@ then34:                                           ; preds = %merge
   %pos40 = load i64, ptr %pos, align 8, !dbg !398
   %a.ptr41 = inttoptr i64 %v.i6439 to ptr, !dbg !398
   %call42 = call ptr @slice(ptr %a.ptr41, i64 %add, i64 %pos40), !dbg !398
-  %r.i6443 = ptrtoint ptr %call42 to i64, !dbg !398
+  %r.nat43 = ptrtoint ptr %call42 to i64, !dbg !398
   %prev_line = alloca i64, align 8, !dbg !398
-  store i64 %r.i6443, ptr %prev_line, align 8, !dbg !398
+  store i64 %r.nat43, ptr %prev_line, align 8, !dbg !398
     #dbg_declare(ptr %prev_line, !386, !DIExpression(), !399)
-  %a.ptr44 = inttoptr i64 %r.i6443 to ptr, !dbg !398
+  %a.ptr44 = inttoptr i64 %r.nat43 to ptr, !dbg !398
   %call45 = call i64 @is_use_line(ptr %a.ptr44), !dbg !398
   %eq46 = icmp eq i64 %call45, 1, !dbg !398
   %eq.i6447 = zext i1 %eq46 to i64, !dbg !398
@@ -2562,7 +2562,7 @@ merge36:                                          ; preds = %else35, %while.end6
   br label %while.cond, !dbg !401
 
 then49:                                           ; preds = %then34
-  %a.ptr52 = inttoptr i64 %r.i6443 to ptr, !dbg !398
+  %a.ptr52 = inttoptr i64 %r.nat43 to ptr, !dbg !398
   %call53 = call i64 @has_close_brace(ptr %a.ptr52), !dbg !398
   %eq54 = icmp eq i64 %call53, 0, !dbg !398
   %eq.i6455 = zext i1 %eq54 to i64, !dbg !398
@@ -2579,10 +2579,10 @@ merge51:                                          ; preds = %else50
   br label %while.cond64, !dbg !405
 
 then57:                                           ; preds = %then49
-  %a.ptr60 = inttoptr i64 %r.i6443 to ptr, !dbg !406
+  %a.ptr60 = inttoptr i64 %r.nat43 to ptr, !dbg !406
   %call61 = call ptr @extract_use_module(ptr %a.ptr60), !dbg !406
-  %r.i6462 = ptrtoint ptr %call61 to i64, !dbg !406
-  %ret.ptr63 = inttoptr i64 %r.i6462 to ptr, !dbg !406
+  %r.nat62 = ptrtoint ptr %call61 to i64, !dbg !406
+  %ret.ptr63 = inttoptr i64 %r.nat62 to ptr, !dbg !406
   ret ptr %ret.ptr63, !dbg !406
 
 else58:                                           ; preds = %then49
@@ -2662,8 +2662,8 @@ then:                                             ; preds = %while.body
   %pos6 = load i64, ptr %pos, align 8, !dbg !414
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !414
   %call = call ptr @slice(ptr %a.ptr, i64 0, i64 %pos6), !dbg !414
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !414
-  %a.ptr7 = inttoptr i64 %r.i64 to ptr, !dbg !414
+  %r.nat = ptrtoint ptr %call to i64, !dbg !414
+  %a.ptr7 = inttoptr i64 %r.nat to ptr, !dbg !414
   %call8 = call i64 @is_use_line(ptr %a.ptr7), !dbg !414
   %eq9 = icmp eq i64 %call8, 1, !dbg !414
   %eq.i6410 = zext i1 %eq9 to i64, !dbg !414
@@ -2701,11 +2701,11 @@ then23:                                           ; preds = %merge
   %pos29 = load i64, ptr %pos, align 8, !dbg !418
   %a.ptr30 = inttoptr i64 %v.i6427 to ptr, !dbg !418
   %call31 = call ptr @slice(ptr %a.ptr30, i64 %add, i64 %pos29), !dbg !418
-  %r.i6432 = ptrtoint ptr %call31 to i64, !dbg !418
+  %r.nat32 = ptrtoint ptr %call31 to i64, !dbg !418
   %line = alloca i64, align 8, !dbg !418
-  store i64 %r.i6432, ptr %line, align 8, !dbg !418
+  store i64 %r.nat32, ptr %line, align 8, !dbg !418
     #dbg_declare(ptr %line, !411, !DIExpression(), !419)
-  %a.ptr33 = inttoptr i64 %r.i6432 to ptr, !dbg !418
+  %a.ptr33 = inttoptr i64 %r.nat32 to ptr, !dbg !418
   %call34 = call i64 @is_use_line(ptr %a.ptr33), !dbg !418
   %eq35 = icmp eq i64 %call34, 1, !dbg !418
   %eq.i6436 = zext i1 %eq35 to i64, !dbg !418
@@ -2748,11 +2748,11 @@ entry:
   %v.i64 = ptrtoint ptr %uri1 to i64, !dbg !439
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !439
   %call = call ptr @extract_src_root(ptr %a.ptr), !dbg !439
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !439
+  %r.nat = ptrtoint ptr %call to i64, !dbg !439
   %src_root = alloca i64, align 8, !dbg !439
-  store i64 %r.i64, ptr %src_root, align 8, !dbg !439
+  store i64 %r.nat, ptr %src_root, align 8, !dbg !439
     #dbg_declare(ptr %src_root, !424, !DIExpression(), !440)
-  %call2 = call i64 @len(i64 %r.i64), !dbg !439
+  %call2 = call i64 @len(i64 %r.nat), !dbg !439
   %eq = icmp eq i64 %call2, 0, !dbg !439
   %eq.i64 = zext i1 %eq to i64, !dbg !439
   %cond = trunc i64 %eq.i64 to i1, !dbg !439
@@ -2883,9 +2883,9 @@ while.end42:                                      ; preds = %then55, %while.cond
   %line_end65 = load i64, ptr %line_end, align 8, !dbg !459
   %a.ptr66 = inttoptr i64 %v.i6463 to ptr, !dbg !459
   %call67 = call ptr @slice(ptr %a.ptr66, i64 %line_start64, i64 %line_end65), !dbg !459
-  %r.i6468 = ptrtoint ptr %call67 to i64, !dbg !459
+  %r.nat68 = ptrtoint ptr %call67 to i64, !dbg !459
   %cur_text = alloca i64, align 8, !dbg !459
-  store i64 %r.i6468, ptr %cur_text, align 8, !dbg !459
+  store i64 %r.nat68, ptr %cur_text, align 8, !dbg !459
     #dbg_declare(ptr %cur_text, !430, !DIExpression(), !460)
   %module_path = alloca ptr, align 8, !dbg !461
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64), ptr %module_path, align 8, !dbg !461
@@ -2893,7 +2893,7 @@ while.end42:                                      ; preds = %then55, %while.cond
   %use_block = alloca ptr, align 8, !dbg !463
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64), ptr %use_block, align 8, !dbg !463
     #dbg_declare(ptr %use_block, !432, !DIExpression(), !464)
-  %a.ptr69 = inttoptr i64 %r.i6468 to ptr, !dbg !463
+  %a.ptr69 = inttoptr i64 %r.nat68 to ptr, !dbg !463
   %call70 = call i64 @is_use_line(ptr %a.ptr69), !dbg !463
   %eq71 = icmp eq i64 %call70, 1, !dbg !463
   %eq.i6472 = zext i1 %eq71 to i64, !dbg !463
@@ -2917,11 +2917,11 @@ post.break58:                                     ; No predecessors!
   br label %merge57, !dbg !465
 
 then74:                                           ; preds = %while.end42
-  %a.ptr77 = inttoptr i64 %r.i6468 to ptr, !dbg !467
+  %a.ptr77 = inttoptr i64 %r.nat68 to ptr, !dbg !467
   %call78 = call ptr @extract_use_module(ptr %a.ptr77), !dbg !467
-  %r.i6479 = ptrtoint ptr %call78 to i64, !dbg !467
-  store i64 %r.i6479, ptr %module_path, align 8, !dbg !467
-  %a.ptr80 = inttoptr i64 %r.i6468 to ptr, !dbg !467
+  %r.nat79 = ptrtoint ptr %call78 to i64, !dbg !467
+  store i64 %r.nat79, ptr %module_path, align 8, !dbg !467
+  %a.ptr80 = inttoptr i64 %r.nat68 to ptr, !dbg !467
   %call81 = call i64 @has_close_brace(ptr %a.ptr80), !dbg !467
   %eq82 = icmp eq i64 %call81, 1, !dbg !467
   %eq.i6483 = zext i1 %eq82 to i64, !dbg !467
@@ -2934,11 +2934,11 @@ else75:                                           ; preds = %while.end42
   %line_start97 = load i64, ptr %line_start, align 8, !dbg !468
   %a.ptr98 = inttoptr i64 %v.i6496 to ptr, !dbg !468
   %call99 = call ptr @find_enclosing_use(ptr %a.ptr98, i64 %line_start97), !dbg !468
-  %r.i64100 = ptrtoint ptr %call99 to i64, !dbg !468
+  %r.nat100 = ptrtoint ptr %call99 to i64, !dbg !468
   %result = alloca i64, align 8, !dbg !468
-  store i64 %r.i64100, ptr %result, align 8, !dbg !468
+  store i64 %r.nat100, ptr %result, align 8, !dbg !468
     #dbg_declare(ptr %result, !433, !DIExpression(), !469)
-  store i64 %r.i64100, ptr %module_path, align 8, !dbg !470
+  store i64 %r.nat100, ptr %module_path, align 8, !dbg !470
   %module_path101 = load ptr, ptr %module_path, align 8, !dbg !470
   %v.i64102 = ptrtoint ptr %module_path101 to i64, !dbg !470
   %call103 = call i64 @len(i64 %v.i64102), !dbg !470
@@ -2958,7 +2958,7 @@ merge76:                                          ; preds = %merge107, %merge87
   br i1 %cond130, label %then131, label %else132, !dbg !471
 
 then85:                                           ; preds = %then74
-  store i64 %r.i6468, ptr %use_block, align 8, !dbg !472
+  store i64 %r.nat68, ptr %use_block, align 8, !dbg !472
   br label %merge87, !dbg !472
 
 else86:                                           ; preds = %then74
@@ -2967,12 +2967,12 @@ else86:                                           ; preds = %then74
   %line_start90 = load i64, ptr %line_start, align 8, !dbg !473
   %a.ptr91 = inttoptr i64 %v.i6489 to ptr, !dbg !473
   %call92 = call ptr @collect_use_block(ptr %a.ptr91, i64 %line_start90, i64 %call5), !dbg !473
-  %r.i6493 = ptrtoint ptr %call92 to i64, !dbg !473
-  store i64 %r.i6493, ptr %use_block, align 8, !dbg !473
+  %r.nat93 = ptrtoint ptr %call92 to i64, !dbg !473
+  store i64 %r.nat93, ptr %use_block, align 8, !dbg !473
   br label %merge87, !dbg !473
 
 merge87:                                          ; preds = %else86, %then85
-  %ifval94 = phi i64 [ %r.i6468, %then85 ], [ %r.i6493, %else86 ], !dbg !473
+  %ifval94 = phi i64 [ %r.nat68, %then85 ], [ %r.nat93, %else86 ], !dbg !473
   br label %merge76, !dbg !473
 
 then105:                                          ; preds = %else75
@@ -3001,15 +3001,15 @@ then114:                                          ; preds = %then105
   %v.i64118 = ptrtoint ptr %content117 to i64, !dbg !471
   %a.ptr119 = inttoptr i64 %v.i64118 to ptr, !dbg !471
   %call120 = call ptr @collect_use_block(ptr %a.ptr119, i64 %call112, i64 %call5), !dbg !471
-  %r.i64121 = ptrtoint ptr %call120 to i64, !dbg !471
-  store i64 %r.i64121, ptr %use_block, align 8, !dbg !471
+  %r.nat121 = ptrtoint ptr %call120 to i64, !dbg !471
+  store i64 %r.nat121, ptr %use_block, align 8, !dbg !471
   br label %merge116, !dbg !471
 
 else115:                                          ; preds = %then105
   br label %merge116, !dbg !471
 
 merge116:                                         ; preds = %else115, %then114
-  %ifval122 = phi i64 [ %r.i64121, %then114 ], [ 0, %else115 ], !dbg !471
+  %ifval122 = phi i64 [ %r.nat121, %then114 ], [ 0, %else115 ], !dbg !471
   br label %merge107, !dbg !471
 
 then131:                                          ; preds = %merge76
@@ -3021,14 +3021,14 @@ else132:                                          ; preds = %merge76
 merge133:                                         ; preds = %else132
   %module_path134 = load ptr, ptr %module_path, align 8, !dbg !477
   %v.i64135 = ptrtoint ptr %module_path134 to i64, !dbg !477
-  %a.ptr136 = inttoptr i64 %r.i64 to ptr, !dbg !477
+  %a.ptr136 = inttoptr i64 %r.nat to ptr, !dbg !477
   %a.ptr137 = inttoptr i64 %v.i64135 to ptr, !dbg !477
   %call138 = call ptr @resolve_and_check(ptr %a.ptr136, ptr %a.ptr137), !dbg !477
-  %r.i64139 = ptrtoint ptr %call138 to i64, !dbg !477
+  %r.nat139 = ptrtoint ptr %call138 to i64, !dbg !477
   %file_path = alloca i64, align 8, !dbg !477
-  store i64 %r.i64139, ptr %file_path, align 8, !dbg !477
+  store i64 %r.nat139, ptr %file_path, align 8, !dbg !477
     #dbg_declare(ptr %file_path, !435, !DIExpression(), !478)
-  %call140 = call i64 @len(i64 %r.i64139), !dbg !477
+  %call140 = call i64 @len(i64 %r.nat139), !dbg !477
   %eq141 = icmp eq i64 %call140, 0, !dbg !477
   %eq.i64142 = zext i1 %eq141 to i64, !dbg !477
   %cond143 = trunc i64 %eq.i64142 to i1, !dbg !477
@@ -3041,7 +3041,7 @@ else145:                                          ; preds = %merge133
   br label %merge146, !dbg !479
 
 merge146:                                         ; preds = %else145
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64), i64 %r.i64139), !dbg !480
+  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64), i64 %r.nat139), !dbg !480
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !480
   %file_uri = alloca i64, align 8, !dbg !480
   store i64 %concat.i64, ptr %file_uri, align 8, !dbg !480
@@ -3074,18 +3074,18 @@ merge155:                                         ; preds = %else154, %merge168
   %ifval196 = phi i64 [ %ifval195, %merge168 ], [ 0, %else154 ], !dbg !482
   %a.ptr197 = inttoptr i64 %concat.i64 to ptr, !dbg !483
   %call198 = call ptr @format_loc(ptr %a.ptr197, i64 0, i64 0, i64 0), !dbg !483
-  %r.i64199 = ptrtoint ptr %call198 to i64, !dbg !483
-  %ret.ptr200 = inttoptr i64 %r.i64199 to ptr, !dbg !483
+  %r.nat199 = ptrtoint ptr %call198 to i64, !dbg !483
+  %ret.ptr200 = inttoptr i64 %r.nat199 to ptr, !dbg !483
   ret ptr %ret.ptr200, !dbg !483
 
 then166:                                          ; preds = %then153
-  %a.ptr169 = inttoptr i64 %r.i64139 to ptr, !dbg !484
+  %a.ptr169 = inttoptr i64 %r.nat139 to ptr, !dbg !484
   %call170 = call ptr @lsp_read_file(ptr %a.ptr169), !dbg !484
-  %r.i64171 = ptrtoint ptr %call170 to i64, !dbg !484
+  %r.nat171 = ptrtoint ptr %call170 to i64, !dbg !484
   %file_content = alloca i64, align 8, !dbg !484
-  store i64 %r.i64171, ptr %file_content, align 8, !dbg !484
+  store i64 %r.nat171, ptr %file_content, align 8, !dbg !484
     #dbg_declare(ptr %file_content, !437, !DIExpression(), !485)
-  %call172 = call i64 @len(i64 %r.i64171), !dbg !484
+  %call172 = call i64 @len(i64 %r.nat171), !dbg !484
   %gt173 = icmp sgt i64 %call172, 0, !dbg !484
   %gt.i64174 = zext i1 %gt173 to i64, !dbg !484
   %cond175 = trunc i64 %gt.i64174 to i1, !dbg !484
@@ -3101,15 +3101,15 @@ merge168:                                         ; preds = %else167, %merge178
 then176:                                          ; preds = %then166
   %word179 = load ptr, ptr %word, align 8, !dbg !486
   %v.i64180 = ptrtoint ptr %word179 to i64, !dbg !486
-  %a.ptr181 = inttoptr i64 %r.i64171 to ptr, !dbg !486
+  %a.ptr181 = inttoptr i64 %r.nat171 to ptr, !dbg !486
   %a.ptr182 = inttoptr i64 %concat.i64 to ptr, !dbg !486
   %a.ptr183 = inttoptr i64 %v.i64180 to ptr, !dbg !486
   %call184 = call ptr @scan_and_find(ptr %a.ptr181, ptr %a.ptr182, ptr %a.ptr183), !dbg !486
-  %r.i64185 = ptrtoint ptr %call184 to i64, !dbg !486
+  %r.nat185 = ptrtoint ptr %call184 to i64, !dbg !486
   %result186 = alloca i64, align 8, !dbg !486
-  store i64 %r.i64185, ptr %result186, align 8, !dbg !486
+  store i64 %r.nat185, ptr %result186, align 8, !dbg !486
     #dbg_declare(ptr %result186, !438, !DIExpression(), !487)
-  %call187 = call i64 @len(i64 %r.i64185), !dbg !486
+  %call187 = call i64 @len(i64 %r.nat185), !dbg !486
   %gt188 = icmp sgt i64 %call187, 0, !dbg !486
   %gt.i64189 = zext i1 %gt188 to i64, !dbg !486
   %cond190 = trunc i64 %gt.i64189 to i1, !dbg !486
@@ -3123,7 +3123,7 @@ merge178:                                         ; preds = %else177, %merge193
   br label %merge168, !dbg !482
 
 then191:                                          ; preds = %then176
-  %ret.ptr = inttoptr i64 %r.i64185 to ptr, !dbg !482
+  %ret.ptr = inttoptr i64 %r.nat185 to ptr, !dbg !482
   ret ptr %ret.ptr, !dbg !482
 
 else192:                                          ; preds = %then176

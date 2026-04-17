@@ -37,8 +37,8 @@ entry:
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !5
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !5
   %call = call ptr @__vela_string_concat(ptr %a.ptr, ptr %a.ptr4), !dbg !5
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !5
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !5
+  %r.nat = ptrtoint ptr %call to i64, !dbg !5
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !5
   ret ptr %ret.ptr, !dbg !5
 }
 
@@ -103,17 +103,17 @@ while.body:                                       ; preds = %while.cond
     #dbg_declare(ptr %d, !12, !DIExpression(), !24)
   %add = add i64 %rem, 1, !dbg !25
   %call = call ptr @slice(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), i64 %rem, i64 %add), !dbg !25
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !25
+  %r.nat = ptrtoint ptr %call to i64, !dbg !25
   %ch = alloca i64, align 8, !dbg !25
-  store i64 %r.i64, ptr %ch, align 8, !dbg !25
+  store i64 %r.nat, ptr %ch, align 8, !dbg !25
     #dbg_declare(ptr %ch, !13, !DIExpression(), !26)
   %buf12 = load ptr, ptr %buf, align 8, !dbg !27
   %v.i64 = ptrtoint ptr %buf12 to i64, !dbg !27
-  %a.ptr = inttoptr i64 %r.i64 to ptr, !dbg !27
+  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !27
   %a.ptr13 = inttoptr i64 %v.i64 to ptr, !dbg !27
   %call14 = call ptr @json_error_scat(ptr %a.ptr, ptr %a.ptr13), !dbg !27
-  %r.i6415 = ptrtoint ptr %call14 to i64, !dbg !27
-  store i64 %r.i6415, ptr %buf, align 8, !dbg !27
+  %r.nat15 = ptrtoint ptr %call14 to i64, !dbg !27
+  store i64 %r.nat15, ptr %buf, align 8, !dbg !27
   %n16 = load i64, ptr %n, align 8, !dbg !28
   %div = sdiv i64 %n16, 10, !dbg !28
   store i64 %div, ptr %n, align 8, !dbg !28
@@ -131,8 +131,8 @@ then21:                                           ; preds = %while.end
   %v.i6425 = ptrtoint ptr %buf24 to i64, !dbg !29
   %a.ptr26 = inttoptr i64 %v.i6425 to ptr, !dbg !29
   %call27 = call ptr @json_error_scat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64) to ptr), ptr %a.ptr26), !dbg !29
-  %r.i6428 = ptrtoint ptr %call27 to i64, !dbg !29
-  %ret.ptr = inttoptr i64 %r.i6428 to ptr, !dbg !29
+  %r.nat28 = ptrtoint ptr %call27 to i64, !dbg !29
+  %ret.ptr = inttoptr i64 %r.nat28 to ptr, !dbg !29
   ret ptr %ret.ptr, !dbg !29
 
 else22:                                           ; preds = %while.end
@@ -366,18 +366,18 @@ entry:
   %kind = load i64, ptr %field, align 8, !dbg !47
   %a.ptr = inttoptr i64 %kind to ptr, !dbg !47
   %call = call ptr @json_error_kind_name(ptr %a.ptr), !dbg !47
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !47
-  %a.ptr2 = inttoptr i64 %r.i64 to ptr, !dbg !47
+  %r.nat = ptrtoint ptr %call to i64, !dbg !47
+  %a.ptr2 = inttoptr i64 %r.nat to ptr, !dbg !47
   %call3 = call ptr @json_error_scat(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr), ptr %a.ptr2), !dbg !47
-  %r.i644 = ptrtoint ptr %call3 to i64, !dbg !47
-  store i64 %r.i644, ptr %result, align 8, !dbg !47
+  %r.nat4 = ptrtoint ptr %call3 to i64, !dbg !47
+  store i64 %r.nat4, ptr %result, align 8, !dbg !47
     #dbg_declare(ptr %result, !46, !DIExpression(), !48)
   %result5 = load ptr, ptr %result, align 8, !dbg !49
   %v.i646 = ptrtoint ptr %result5 to i64, !dbg !49
   %a.ptr7 = inttoptr i64 %v.i646 to ptr, !dbg !49
   %call8 = call ptr @json_error_scat(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %r.i649 = ptrtoint ptr %call8 to i64, !dbg !49
-  store i64 %r.i649, ptr %result, align 8, !dbg !49
+  %r.nat9 = ptrtoint ptr %call8 to i64, !dbg !49
+  store i64 %r.nat9, ptr %result, align 8, !dbg !49
   %result10 = load ptr, ptr %result, align 8, !dbg !50
   %v.i6411 = ptrtoint ptr %result10 to i64, !dbg !50
   %err12 = load ptr, ptr %err, align 8, !dbg !50
@@ -388,14 +388,14 @@ entry:
   %a.ptr16 = inttoptr i64 %v.i6411 to ptr, !dbg !50
   %a.ptr17 = inttoptr i64 %message to ptr, !dbg !50
   %call18 = call ptr @json_error_scat(ptr %a.ptr16, ptr %a.ptr17), !dbg !50
-  %r.i6419 = ptrtoint ptr %call18 to i64, !dbg !50
-  store i64 %r.i6419, ptr %result, align 8, !dbg !50
+  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !50
+  store i64 %r.nat19, ptr %result, align 8, !dbg !50
   %result20 = load ptr, ptr %result, align 8, !dbg !51
   %v.i6421 = ptrtoint ptr %result20 to i64, !dbg !51
   %a.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !51
   %call23 = call ptr @json_error_scat(ptr %a.ptr22, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr)), !dbg !51
-  %r.i6424 = ptrtoint ptr %call23 to i64, !dbg !51
-  store i64 %r.i6424, ptr %result, align 8, !dbg !51
+  %r.nat24 = ptrtoint ptr %call23 to i64, !dbg !51
+  store i64 %r.nat24, ptr %result, align 8, !dbg !51
   %result25 = load ptr, ptr %result, align 8, !dbg !52
   %v.i6426 = ptrtoint ptr %result25 to i64, !dbg !52
   %err27 = load ptr, ptr %err, align 8, !dbg !52
@@ -404,18 +404,18 @@ entry:
   %field30 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr29, i32 0, i32 2, !dbg !52
   %line = load i64, ptr %field30, align 8, !dbg !52
   %call31 = call ptr @json_error_i64_to_str(i64 %line), !dbg !52
-  %r.i6432 = ptrtoint ptr %call31 to i64, !dbg !52
+  %r.nat32 = ptrtoint ptr %call31 to i64, !dbg !52
   %a.ptr33 = inttoptr i64 %v.i6426 to ptr, !dbg !52
-  %a.ptr34 = inttoptr i64 %r.i6432 to ptr, !dbg !52
+  %a.ptr34 = inttoptr i64 %r.nat32 to ptr, !dbg !52
   %call35 = call ptr @json_error_scat(ptr %a.ptr33, ptr %a.ptr34), !dbg !52
-  %r.i6436 = ptrtoint ptr %call35 to i64, !dbg !52
-  store i64 %r.i6436, ptr %result, align 8, !dbg !52
+  %r.nat36 = ptrtoint ptr %call35 to i64, !dbg !52
+  store i64 %r.nat36, ptr %result, align 8, !dbg !52
   %result37 = load ptr, ptr %result, align 8, !dbg !53
   %v.i6438 = ptrtoint ptr %result37 to i64, !dbg !53
   %a.ptr39 = inttoptr i64 %v.i6438 to ptr, !dbg !53
   %call40 = call ptr @json_error_scat(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr)), !dbg !53
-  %r.i6441 = ptrtoint ptr %call40 to i64, !dbg !53
-  store i64 %r.i6441, ptr %result, align 8, !dbg !53
+  %r.nat41 = ptrtoint ptr %call40 to i64, !dbg !53
+  store i64 %r.nat41, ptr %result, align 8, !dbg !53
   %result42 = load ptr, ptr %result, align 8, !dbg !54
   %v.i6443 = ptrtoint ptr %result42 to i64, !dbg !54
   %err44 = load ptr, ptr %err, align 8, !dbg !54
@@ -424,12 +424,12 @@ entry:
   %field47 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr46, i32 0, i32 3, !dbg !54
   %column = load i64, ptr %field47, align 8, !dbg !54
   %call48 = call ptr @json_error_i64_to_str(i64 %column), !dbg !54
-  %r.i6449 = ptrtoint ptr %call48 to i64, !dbg !54
+  %r.nat49 = ptrtoint ptr %call48 to i64, !dbg !54
   %a.ptr50 = inttoptr i64 %v.i6443 to ptr, !dbg !54
-  %a.ptr51 = inttoptr i64 %r.i6449 to ptr, !dbg !54
+  %a.ptr51 = inttoptr i64 %r.nat49 to ptr, !dbg !54
   %call52 = call ptr @json_error_scat(ptr %a.ptr50, ptr %a.ptr51), !dbg !54
-  %r.i6453 = ptrtoint ptr %call52 to i64, !dbg !54
-  store i64 %r.i6453, ptr %result, align 8, !dbg !54
+  %r.nat53 = ptrtoint ptr %call52 to i64, !dbg !54
+  store i64 %r.nat53, ptr %result, align 8, !dbg !54
   %result54 = load ptr, ptr %result, align 8, !dbg !55
   %v.i6455 = ptrtoint ptr %result54 to i64, !dbg !55
   %ret.ptr = inttoptr i64 %v.i6455 to ptr, !dbg !55

@@ -257,13 +257,13 @@ else:                                             ; preds = %entry
 
 merge:                                            ; preds = %else
   %ctx3 = load i64, ptr %ctx, align 8, !dbg !14
-  %xm.ptr4 = inttoptr i64 %ctx3 to ptr, !dbg !14
-  %fget5 = call i64 @CodegenCtx.__field_get_ty_i64(ptr %xm.ptr4), !dbg !14
+  %a.ptr4 = inttoptr i64 %ctx3 to ptr, !dbg !14
+  %call5 = call i64 @codegen_target_ty_size(ptr %a.ptr4), !dbg !14
   %ctx6 = load i64, ptr %ctx, align 8, !dbg !14
-  %xm.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !14
-  %fget8 = call i64 @CodegenCtx.__field_get_ty_i64(ptr %xm.ptr7), !dbg !14
+  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !14
+  %call8 = call i64 @codegen_target_ty_size(ptr %a.ptr7), !dbg !14
   %param_count9 = load i64, ptr %param_count, align 8, !dbg !14
-  %call10 = call i64 @vela_make_fn_type_i64(i64 %fget5, i64 %fget8, i64 %param_count9, i64 0), !dbg !14
+  %call10 = call i64 @vela_make_fn_type_i64(i64 %call5, i64 %call8, i64 %param_count9, i64 0), !dbg !14
   %fn_ty = alloca i64, align 8, !dbg !14
   store i64 %call10, ptr %fn_ty, align 8, !dbg !14
     #dbg_declare(ptr %fn_ty, !10, !DIExpression(), !15)
@@ -283,7 +283,7 @@ declare i64 @CodegenCtx.__field_get_module(i64)
 
 declare i64 @vela_make_fn_type_i64(i64, i64, i64, i64)
 
-declare i64 @CodegenCtx.__field_get_ty_i64(i64)
+declare i64 @codegen_target_ty_size(ptr)
 
 declare i64 @LLVMAddFunction(i64, ptr, i64)
 
@@ -297,8 +297,8 @@ entry:
   %v.i64 = ptrtoint ptr %module_name1 to i64, !dbg !14
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !14
   %call = call i1 @__stdlib_str_eq(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  %p.i64 = zext i1 %call to i64, !dbg !14
-  %cond = trunc i64 %p.i64 to i1, !dbg !14
+  %p.nat = zext i1 %call to i64, !dbg !14
+  %cond = trunc i64 %p.nat to i1, !dbg !14
   br i1 %cond, label %then, label %else, !dbg !14
 
 then:                                             ; preds = %entry
@@ -315,8 +315,8 @@ merge:                                            ; preds = %else
   %v.i645 = ptrtoint ptr %module_name4 to i64, !dbg !17
   %a.ptr6 = inttoptr i64 %v.i645 to ptr, !dbg !17
   %call7 = call i1 @__stdlib_str_eq(ptr %a.ptr6, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr)), !dbg !17
-  %p.i648 = zext i1 %call7 to i64, !dbg !17
-  %cond9 = trunc i64 %p.i648 to i1, !dbg !17
+  %p.nat8 = zext i1 %call7 to i64, !dbg !17
+  %cond9 = trunc i64 %p.nat8 to i1, !dbg !17
   br i1 %cond9, label %then10, label %else11, !dbg !17
 
 then10:                                           ; preds = %merge
@@ -333,8 +333,8 @@ merge12:                                          ; preds = %else11
   %v.i6416 = ptrtoint ptr %module_name15 to i64, !dbg !18
   %a.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !18
   %call18 = call i1 @__stdlib_str_eq(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr)), !dbg !18
-  %p.i6419 = zext i1 %call18 to i64, !dbg !18
-  %cond20 = trunc i64 %p.i6419 to i1, !dbg !18
+  %p.nat19 = zext i1 %call18 to i64, !dbg !18
+  %cond20 = trunc i64 %p.nat19 to i1, !dbg !18
   br i1 %cond20, label %then21, label %else22, !dbg !18
 
 then21:                                           ; preds = %merge12
@@ -351,8 +351,8 @@ merge23:                                          ; preds = %else22
   %v.i6427 = ptrtoint ptr %module_name26 to i64, !dbg !19
   %a.ptr28 = inttoptr i64 %v.i6427 to ptr, !dbg !19
   %call29 = call i1 @__stdlib_str_eq(ptr %a.ptr28, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64) to ptr)), !dbg !19
-  %p.i6430 = zext i1 %call29 to i64, !dbg !19
-  %cond31 = trunc i64 %p.i6430 to i1, !dbg !19
+  %p.nat30 = zext i1 %call29 to i64, !dbg !19
+  %cond31 = trunc i64 %p.nat30 to i1, !dbg !19
   br i1 %cond31, label %then32, label %else33, !dbg !19
 
 then32:                                           ; preds = %merge23
@@ -369,8 +369,8 @@ merge34:                                          ; preds = %else33
   %v.i6438 = ptrtoint ptr %module_name37 to i64, !dbg !20
   %a.ptr39 = inttoptr i64 %v.i6438 to ptr, !dbg !20
   %call40 = call i1 @__stdlib_str_eq(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64) to ptr)), !dbg !20
-  %p.i6441 = zext i1 %call40 to i64, !dbg !20
-  %cond42 = trunc i64 %p.i6441 to i1, !dbg !20
+  %p.nat41 = zext i1 %call40 to i64, !dbg !20
+  %cond42 = trunc i64 %p.nat41 to i1, !dbg !20
   br i1 %cond42, label %then43, label %else44, !dbg !20
 
 then43:                                           ; preds = %merge34
@@ -387,8 +387,8 @@ merge45:                                          ; preds = %else44
   %v.i6449 = ptrtoint ptr %module_name48 to i64, !dbg !21
   %a.ptr50 = inttoptr i64 %v.i6449 to ptr, !dbg !21
   %call51 = call i1 @__stdlib_str_eq(ptr %a.ptr50, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64) to ptr)), !dbg !21
-  %p.i6452 = zext i1 %call51 to i64, !dbg !21
-  %cond53 = trunc i64 %p.i6452 to i1, !dbg !21
+  %p.nat52 = zext i1 %call51 to i64, !dbg !21
+  %cond53 = trunc i64 %p.nat52 to i1, !dbg !21
   br i1 %cond53, label %then54, label %else55, !dbg !21
 
 then54:                                           ; preds = %merge45
@@ -405,8 +405,8 @@ merge56:                                          ; preds = %else55
   %v.i6460 = ptrtoint ptr %module_name59 to i64, !dbg !22
   %a.ptr61 = inttoptr i64 %v.i6460 to ptr, !dbg !22
   %call62 = call i1 @__stdlib_str_eq(ptr %a.ptr61, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64) to ptr)), !dbg !22
-  %p.i6463 = zext i1 %call62 to i64, !dbg !22
-  %cond64 = trunc i64 %p.i6463 to i1, !dbg !22
+  %p.nat63 = zext i1 %call62 to i64, !dbg !22
+  %cond64 = trunc i64 %p.nat63 to i1, !dbg !22
   br i1 %cond64, label %then65, label %else66, !dbg !22
 
 then65:                                           ; preds = %merge56
@@ -423,8 +423,8 @@ merge67:                                          ; preds = %else66
   %v.i6471 = ptrtoint ptr %module_name70 to i64, !dbg !23
   %a.ptr72 = inttoptr i64 %v.i6471 to ptr, !dbg !23
   %call73 = call i1 @__stdlib_str_eq(ptr %a.ptr72, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64) to ptr)), !dbg !23
-  %p.i6474 = zext i1 %call73 to i64, !dbg !23
-  %cond75 = trunc i64 %p.i6474 to i1, !dbg !23
+  %p.nat74 = zext i1 %call73 to i64, !dbg !23
+  %cond75 = trunc i64 %p.nat74 to i1, !dbg !23
   br i1 %cond75, label %then76, label %else77, !dbg !23
 
 then76:                                           ; preds = %merge67
@@ -441,8 +441,8 @@ merge78:                                          ; preds = %else77
   %v.i6482 = ptrtoint ptr %module_name81 to i64, !dbg !24
   %a.ptr83 = inttoptr i64 %v.i6482 to ptr, !dbg !24
   %call84 = call i1 @__stdlib_str_eq(ptr %a.ptr83, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64) to ptr)), !dbg !24
-  %p.i6485 = zext i1 %call84 to i64, !dbg !24
-  %cond86 = trunc i64 %p.i6485 to i1, !dbg !24
+  %p.nat85 = zext i1 %call84 to i64, !dbg !24
+  %cond86 = trunc i64 %p.nat85 to i1, !dbg !24
   br i1 %cond86, label %then87, label %else88, !dbg !24
 
 then87:                                           ; preds = %merge78
@@ -459,8 +459,8 @@ merge89:                                          ; preds = %else88
   %v.i6493 = ptrtoint ptr %module_name92 to i64, !dbg !25
   %a.ptr94 = inttoptr i64 %v.i6493 to ptr, !dbg !25
   %call95 = call i1 @__stdlib_str_eq(ptr %a.ptr94, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64) to ptr)), !dbg !25
-  %p.i6496 = zext i1 %call95 to i64, !dbg !25
-  %cond97 = trunc i64 %p.i6496 to i1, !dbg !25
+  %p.nat96 = zext i1 %call95 to i64, !dbg !25
+  %cond97 = trunc i64 %p.nat96 to i1, !dbg !25
   br i1 %cond97, label %then98, label %else99, !dbg !25
 
 then98:                                           ; preds = %merge89
@@ -477,8 +477,8 @@ merge100:                                         ; preds = %else99
   %v.i64104 = ptrtoint ptr %module_name103 to i64, !dbg !26
   %a.ptr105 = inttoptr i64 %v.i64104 to ptr, !dbg !26
   %call106 = call i1 @__stdlib_str_eq(ptr %a.ptr105, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64) to ptr)), !dbg !26
-  %p.i64107 = zext i1 %call106 to i64, !dbg !26
-  %cond108 = trunc i64 %p.i64107 to i1, !dbg !26
+  %p.nat107 = zext i1 %call106 to i64, !dbg !26
+  %cond108 = trunc i64 %p.nat107 to i1, !dbg !26
   br i1 %cond108, label %then109, label %else110, !dbg !26
 
 then109:                                          ; preds = %merge100
@@ -1116,8 +1116,8 @@ entry:
   %v.i64 = ptrtoint ptr %name1 to i64, !dbg !28
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !28
   %call = call i1 @__stdlib_str_eq(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64) to ptr)), !dbg !28
-  %p.i64 = zext i1 %call to i64, !dbg !28
-  %cond = trunc i64 %p.i64 to i1, !dbg !28
+  %p.nat = zext i1 %call to i64, !dbg !28
+  %cond = trunc i64 %p.nat to i1, !dbg !28
   br i1 %cond, label %then, label %else, !dbg !28
 
 then:                                             ; preds = %entry
@@ -1131,8 +1131,8 @@ merge:                                            ; preds = %else
   %v.i643 = ptrtoint ptr %name2 to i64, !dbg !42
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !42
   %call5 = call i1 @__stdlib_str_eq(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64) to ptr)), !dbg !42
-  %p.i646 = zext i1 %call5 to i64, !dbg !42
-  %cond7 = trunc i64 %p.i646 to i1, !dbg !42
+  %p.nat6 = zext i1 %call5 to i64, !dbg !42
+  %cond7 = trunc i64 %p.nat6 to i1, !dbg !42
   br i1 %cond7, label %then8, label %else9, !dbg !42
 
 then8:                                            ; preds = %merge
@@ -1146,8 +1146,8 @@ merge10:                                          ; preds = %else9
   %v.i6412 = ptrtoint ptr %name11 to i64, !dbg !43
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !43
   %call14 = call i1 @__stdlib_str_eq(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64) to ptr)), !dbg !43
-  %p.i6415 = zext i1 %call14 to i64, !dbg !43
-  %cond16 = trunc i64 %p.i6415 to i1, !dbg !43
+  %p.nat15 = zext i1 %call14 to i64, !dbg !43
+  %cond16 = trunc i64 %p.nat15 to i1, !dbg !43
   br i1 %cond16, label %then17, label %else18, !dbg !43
 
 then17:                                           ; preds = %merge10
@@ -1161,8 +1161,8 @@ merge19:                                          ; preds = %else18
   %v.i6421 = ptrtoint ptr %name20 to i64, !dbg !44
   %a.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !44
   %call23 = call i1 @__stdlib_str_eq(ptr %a.ptr22, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr)), !dbg !44
-  %p.i6424 = zext i1 %call23 to i64, !dbg !44
-  %cond25 = trunc i64 %p.i6424 to i1, !dbg !44
+  %p.nat24 = zext i1 %call23 to i64, !dbg !44
+  %cond25 = trunc i64 %p.nat24 to i1, !dbg !44
   br i1 %cond25, label %then26, label %else27, !dbg !44
 
 then26:                                           ; preds = %merge19
@@ -1176,8 +1176,8 @@ merge28:                                          ; preds = %else27
   %v.i6430 = ptrtoint ptr %name29 to i64, !dbg !45
   %a.ptr31 = inttoptr i64 %v.i6430 to ptr, !dbg !45
   %call32 = call i1 @__stdlib_str_eq(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr)), !dbg !45
-  %p.i6433 = zext i1 %call32 to i64, !dbg !45
-  %cond34 = trunc i64 %p.i6433 to i1, !dbg !45
+  %p.nat33 = zext i1 %call32 to i64, !dbg !45
+  %cond34 = trunc i64 %p.nat33 to i1, !dbg !45
   br i1 %cond34, label %then35, label %else36, !dbg !45
 
 then35:                                           ; preds = %merge28
@@ -1191,8 +1191,8 @@ merge37:                                          ; preds = %else36
   %v.i6439 = ptrtoint ptr %name38 to i64, !dbg !46
   %a.ptr40 = inttoptr i64 %v.i6439 to ptr, !dbg !46
   %call41 = call i1 @__stdlib_str_eq(ptr %a.ptr40, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr)), !dbg !46
-  %p.i6442 = zext i1 %call41 to i64, !dbg !46
-  %cond43 = trunc i64 %p.i6442 to i1, !dbg !46
+  %p.nat42 = zext i1 %call41 to i64, !dbg !46
+  %cond43 = trunc i64 %p.nat42 to i1, !dbg !46
   br i1 %cond43, label %then44, label %else45, !dbg !46
 
 then44:                                           ; preds = %merge37
@@ -1206,8 +1206,8 @@ merge46:                                          ; preds = %else45
   %v.i6448 = ptrtoint ptr %name47 to i64, !dbg !47
   %a.ptr49 = inttoptr i64 %v.i6448 to ptr, !dbg !47
   %call50 = call i1 @__stdlib_str_eq(ptr %a.ptr49, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr)), !dbg !47
-  %p.i6451 = zext i1 %call50 to i64, !dbg !47
-  %cond52 = trunc i64 %p.i6451 to i1, !dbg !47
+  %p.nat51 = zext i1 %call50 to i64, !dbg !47
+  %cond52 = trunc i64 %p.nat51 to i1, !dbg !47
   br i1 %cond52, label %then53, label %else54, !dbg !47
 
 then53:                                           ; preds = %merge46
@@ -1221,8 +1221,8 @@ merge55:                                          ; preds = %else54
   %v.i6457 = ptrtoint ptr %name56 to i64, !dbg !48
   %a.ptr58 = inttoptr i64 %v.i6457 to ptr, !dbg !48
   %call59 = call i1 @__stdlib_str_eq(ptr %a.ptr58, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !48
-  %p.i6460 = zext i1 %call59 to i64, !dbg !48
-  %cond61 = trunc i64 %p.i6460 to i1, !dbg !48
+  %p.nat60 = zext i1 %call59 to i64, !dbg !48
+  %cond61 = trunc i64 %p.nat60 to i1, !dbg !48
   br i1 %cond61, label %then62, label %else63, !dbg !48
 
 then62:                                           ; preds = %merge55
@@ -1236,8 +1236,8 @@ merge64:                                          ; preds = %else63
   %v.i6466 = ptrtoint ptr %name65 to i64, !dbg !49
   %a.ptr67 = inttoptr i64 %v.i6466 to ptr, !dbg !49
   %call68 = call i1 @__stdlib_str_eq(ptr %a.ptr67, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.i6469 = zext i1 %call68 to i64, !dbg !49
-  %cond70 = trunc i64 %p.i6469 to i1, !dbg !49
+  %p.nat69 = zext i1 %call68 to i64, !dbg !49
+  %cond70 = trunc i64 %p.nat69 to i1, !dbg !49
   br i1 %cond70, label %then71, label %else72, !dbg !49
 
 then71:                                           ; preds = %merge64
@@ -1251,8 +1251,8 @@ merge73:                                          ; preds = %else72
   %v.i6475 = ptrtoint ptr %name74 to i64, !dbg !50
   %a.ptr76 = inttoptr i64 %v.i6475 to ptr, !dbg !50
   %call77 = call i1 @__stdlib_str_eq(ptr %a.ptr76, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64) to ptr)), !dbg !50
-  %p.i6478 = zext i1 %call77 to i64, !dbg !50
-  %cond79 = trunc i64 %p.i6478 to i1, !dbg !50
+  %p.nat78 = zext i1 %call77 to i64, !dbg !50
+  %cond79 = trunc i64 %p.nat78 to i1, !dbg !50
   br i1 %cond79, label %then80, label %else81, !dbg !50
 
 then80:                                           ; preds = %merge73
@@ -1266,8 +1266,8 @@ merge82:                                          ; preds = %else81
   %v.i6484 = ptrtoint ptr %name83 to i64, !dbg !51
   %a.ptr85 = inttoptr i64 %v.i6484 to ptr, !dbg !51
   %call86 = call i1 @__stdlib_str_eq(ptr %a.ptr85, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr)), !dbg !51
-  %p.i6487 = zext i1 %call86 to i64, !dbg !51
-  %cond88 = trunc i64 %p.i6487 to i1, !dbg !51
+  %p.nat87 = zext i1 %call86 to i64, !dbg !51
+  %cond88 = trunc i64 %p.nat87 to i1, !dbg !51
   br i1 %cond88, label %then89, label %else90, !dbg !51
 
 then89:                                           ; preds = %merge82
@@ -1299,20 +1299,20 @@ merge91:                                          ; preds = %else90
 !14 = !DILocation(line: 19, column: 5, scope: !6)
 !15 = !DILocation(line: 19, scope: !6)
 !16 = distinct !DISubprogram(name: "stdlib_declare_module", linkageName: "stdlib_declare_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!17 = !DILocation(line: 28, column: 9, scope: !16)
-!18 = !DILocation(line: 32, column: 9, scope: !16)
-!19 = !DILocation(line: 36, column: 9, scope: !16)
-!20 = !DILocation(line: 40, column: 9, scope: !16)
-!21 = !DILocation(line: 44, column: 9, scope: !16)
-!22 = !DILocation(line: 48, column: 9, scope: !16)
-!23 = !DILocation(line: 52, column: 9, scope: !16)
-!24 = !DILocation(line: 56, column: 9, scope: !16)
-!25 = !DILocation(line: 60, column: 9, scope: !16)
-!26 = !DILocation(line: 64, column: 9, scope: !16)
-!27 = !DILocation(line: 68, column: 9, scope: !16)
-!28 = !DILocation(line: 70, column: 5, scope: !16)
+!17 = !DILocation(line: 31, column: 9, scope: !16)
+!18 = !DILocation(line: 35, column: 9, scope: !16)
+!19 = !DILocation(line: 39, column: 9, scope: !16)
+!20 = !DILocation(line: 43, column: 9, scope: !16)
+!21 = !DILocation(line: 47, column: 9, scope: !16)
+!22 = !DILocation(line: 51, column: 9, scope: !16)
+!23 = !DILocation(line: 55, column: 9, scope: !16)
+!24 = !DILocation(line: 59, column: 9, scope: !16)
+!25 = !DILocation(line: 63, column: 9, scope: !16)
+!26 = !DILocation(line: 67, column: 9, scope: !16)
+!27 = !DILocation(line: 71, column: 9, scope: !16)
+!28 = !DILocation(line: 73, column: 5, scope: !16)
 !29 = distinct !DISubprogram(name: "stdlib_declare_math", linkageName: "stdlib_declare_math", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!30 = !DILocation(line: 86, column: 5, scope: !31)
+!30 = !DILocation(line: 89, column: 5, scope: !31)
 !31 = distinct !DISubprogram(name: "stdlib_is_known_module", linkageName: "stdlib_is_known_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !32 = distinct !DISubprogram(name: "stdlib_declare_collections", linkageName: "stdlib_declare_collections", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !33 = distinct !DISubprogram(name: "stdlib_declare_io", linkageName: "stdlib_declare_io", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
@@ -1324,14 +1324,14 @@ merge91:                                          ; preds = %else90
 !39 = distinct !DISubprogram(name: "stdlib_declare_json_error", linkageName: "stdlib_declare_json_error", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !40 = distinct !DISubprogram(name: "stdlib_declare_json_object", linkageName: "stdlib_declare_json_object", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !41 = distinct !DISubprogram(name: "stdlib_declare_json_naive", linkageName: "stdlib_declare_json_naive", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!42 = !DILocation(line: 75, column: 40, scope: !31)
-!43 = !DILocation(line: 76, column: 47, scope: !31)
-!44 = !DILocation(line: 77, column: 38, scope: !31)
-!45 = !DILocation(line: 78, column: 38, scope: !31)
-!46 = !DILocation(line: 79, column: 40, scope: !31)
-!47 = !DILocation(line: 80, column: 43, scope: !31)
-!48 = !DILocation(line: 81, column: 40, scope: !31)
-!49 = !DILocation(line: 82, column: 40, scope: !31)
-!50 = !DILocation(line: 83, column: 46, scope: !31)
-!51 = !DILocation(line: 84, column: 47, scope: !31)
-!52 = !DILocation(line: 85, column: 46, scope: !31)
+!42 = !DILocation(line: 78, column: 40, scope: !31)
+!43 = !DILocation(line: 79, column: 47, scope: !31)
+!44 = !DILocation(line: 80, column: 38, scope: !31)
+!45 = !DILocation(line: 81, column: 38, scope: !31)
+!46 = !DILocation(line: 82, column: 40, scope: !31)
+!47 = !DILocation(line: 83, column: 43, scope: !31)
+!48 = !DILocation(line: 84, column: 40, scope: !31)
+!49 = !DILocation(line: 85, column: 40, scope: !31)
+!50 = !DILocation(line: 86, column: 46, scope: !31)
+!51 = !DILocation(line: 87, column: 47, scope: !31)
+!52 = !DILocation(line: 88, column: 46, scope: !31)

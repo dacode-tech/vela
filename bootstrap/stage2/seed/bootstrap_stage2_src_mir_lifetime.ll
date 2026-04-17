@@ -176,8 +176,8 @@ for.body12:                                       ; preds = %for.cond11
     #dbg_declare(ptr %lname, !13, !DIExpression(), !34)
   %a.ptr = inttoptr i64 %call21 to ptr, !dbg !33
   %call22 = call i1 @is_arena_type(ptr %a.ptr), !dbg !33
-  %p.i64 = zext i1 %call22 to i64, !dbg !33
-  %cond = trunc i64 %p.i64 to i1, !dbg !33
+  %p.nat = zext i1 %call22 to i64, !dbg !33
+  %cond = trunc i64 %p.nat to i1, !dbg !33
   br i1 %cond, label %then, label %else, !dbg !33
 
 for.inc13:                                        ; preds = %merge
@@ -527,9 +527,9 @@ then12:                                           ; preds = %and.merge
   %body15 = load i64, ptr %body, align 8, !dbg !65
   %a.ptr16 = inttoptr i64 %body15 to ptr, !dbg !65
   %call17 = call ptr @local_name(ptr %a.ptr16, i64 %fget3), !dbg !65
-  %r.i64 = ptrtoint ptr %call17 to i64, !dbg !65
+  %r.nat = ptrtoint ptr %call17 to i64, !dbg !65
   %name = alloca i64, align 8, !dbg !65
-  store i64 %r.i64, ptr %name, align 8, !dbg !65
+  store i64 %r.nat, ptr %name, align 8, !dbg !65
     #dbg_declare(ptr %name, !64, !DIExpression(), !73)
   %errors18 = load i64, ptr %errors, align 8, !dbg !65
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !65
@@ -539,7 +539,7 @@ then12:                                           ; preds = %and.merge
   %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !65
   store i64 %fget21, ptr %field, align 8, !dbg !65
   %field22 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !65
-  store i64 %r.i64, ptr %field22, align 8, !dbg !65
+  store i64 %r.nat, ptr %field22, align 8, !dbg !65
   %field23 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !65
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [44 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), ptr %field23, align 8, !dbg !65
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !65

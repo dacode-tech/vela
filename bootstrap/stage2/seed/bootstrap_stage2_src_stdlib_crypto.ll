@@ -464,12 +464,12 @@ for.body:                                         ; preds = %for.cond
   store i64 %rem, ptr %nibble, align 8, !dbg !60
     #dbg_declare(ptr %nibble, !48, !DIExpression(), !61)
   %call = call ptr @_crypto_hex_nibble(i64 %rem), !dbg !62
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !62
+  %r.nat = ptrtoint ptr %call to i64, !dbg !62
   %ch = alloca i64, align 8, !dbg !62
-  store i64 %r.i64, ptr %ch, align 8, !dbg !62
+  store i64 %r.nat, ptr %ch, align 8, !dbg !62
     #dbg_declare(ptr %ch, !49, !DIExpression(), !63)
   %result7 = load ptr, ptr %result, align 8, !dbg !64
-  %concat = call ptr @__vela_string_concat(ptr %result7, i64 %r.i64), !dbg !64
+  %concat = call ptr @__vela_string_concat(ptr %result7, i64 %r.nat), !dbg !64
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !64
   store i64 %concat.i64, ptr %result, align 8, !dbg !64
   %v8 = load i64, ptr %v, align 8, !dbg !65
@@ -543,30 +543,30 @@ entry:
   store i64 %call13, ptr %h3, align 8, !dbg !84
     #dbg_declare(ptr %h3, !73, !DIExpression(), !85)
   %call14 = call ptr @_crypto_i64_to_hex(i64 %call), !dbg !86
-  %r.i64 = ptrtoint ptr %call14 to i64, !dbg !86
+  %r.nat = ptrtoint ptr %call14 to i64, !dbg !86
   %s0 = alloca i64, align 8, !dbg !86
-  store i64 %r.i64, ptr %s0, align 8, !dbg !86
+  store i64 %r.nat, ptr %s0, align 8, !dbg !86
     #dbg_declare(ptr %s0, !74, !DIExpression(), !87)
   %call15 = call ptr @_crypto_i64_to_hex(i64 %call5), !dbg !88
-  %r.i6416 = ptrtoint ptr %call15 to i64, !dbg !88
+  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !88
   %s1 = alloca i64, align 8, !dbg !88
-  store i64 %r.i6416, ptr %s1, align 8, !dbg !88
+  store i64 %r.nat16, ptr %s1, align 8, !dbg !88
     #dbg_declare(ptr %s1, !75, !DIExpression(), !89)
   %call17 = call ptr @_crypto_i64_to_hex(i64 %call9), !dbg !90
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !90
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !90
   %s2 = alloca i64, align 8, !dbg !90
-  store i64 %r.i6418, ptr %s2, align 8, !dbg !90
+  store i64 %r.nat18, ptr %s2, align 8, !dbg !90
     #dbg_declare(ptr %s2, !76, !DIExpression(), !91)
   %call19 = call ptr @_crypto_i64_to_hex(i64 %call13), !dbg !92
-  %r.i6420 = ptrtoint ptr %call19 to i64, !dbg !92
+  %r.nat20 = ptrtoint ptr %call19 to i64, !dbg !92
   %s3 = alloca i64, align 8, !dbg !92
-  store i64 %r.i6420, ptr %s3, align 8, !dbg !92
+  store i64 %r.nat20, ptr %s3, align 8, !dbg !92
     #dbg_declare(ptr %s3, !77, !DIExpression(), !93)
-  %concat = call ptr @__vela_string_concat(i64 %r.i64, i64 %r.i6416), !dbg !94
+  %concat = call ptr @__vela_string_concat(i64 %r.nat, i64 %r.nat16), !dbg !94
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !94
-  %concat21 = call ptr @__vela_string_concat(i64 %concat.i64, i64 %r.i6418), !dbg !94
+  %concat21 = call ptr @__vela_string_concat(i64 %concat.i64, i64 %r.nat18), !dbg !94
   %concat.i6422 = ptrtoint ptr %concat21 to i64, !dbg !94
-  %concat23 = call ptr @__vela_string_concat(i64 %concat.i6422, i64 %r.i6420), !dbg !94
+  %concat23 = call ptr @__vela_string_concat(i64 %concat.i6422, i64 %r.nat20), !dbg !94
   %concat.i6424 = ptrtoint ptr %concat23 to i64, !dbg !94
   %ret.ptr = inttoptr i64 %concat.i6424 to ptr, !dbg !94
   ret ptr %ret.ptr, !dbg !94
@@ -589,22 +589,22 @@ entry:
     #dbg_declare(ptr %inner_in, !97, !DIExpression(), !101)
   %a.ptr = inttoptr i64 %concat.i644 to ptr, !dbg !102
   %call = call ptr @crypto_hash256(ptr %a.ptr), !dbg !102
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !102
+  %r.nat = ptrtoint ptr %call to i64, !dbg !102
   %inner_hash = alloca i64, align 8, !dbg !102
-  store i64 %r.i64, ptr %inner_hash, align 8, !dbg !102
+  store i64 %r.nat, ptr %inner_hash, align 8, !dbg !102
     #dbg_declare(ptr %inner_hash, !98, !DIExpression(), !103)
   %key5 = load ptr, ptr %key, align 8, !dbg !104
   %concat6 = call ptr @__vela_string_concat(ptr %key5, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !104
   %concat.i647 = ptrtoint ptr %concat6 to i64, !dbg !104
-  %concat8 = call ptr @__vela_string_concat(i64 %concat.i647, i64 %r.i64), !dbg !104
+  %concat8 = call ptr @__vela_string_concat(i64 %concat.i647, i64 %r.nat), !dbg !104
   %concat.i649 = ptrtoint ptr %concat8 to i64, !dbg !104
   %outer_in = alloca i64, align 8, !dbg !104
   store i64 %concat.i649, ptr %outer_in, align 8, !dbg !104
     #dbg_declare(ptr %outer_in, !99, !DIExpression(), !105)
   %a.ptr10 = inttoptr i64 %concat.i649 to ptr, !dbg !106
   %call11 = call ptr @crypto_hash256(ptr %a.ptr10), !dbg !106
-  %r.i6412 = ptrtoint ptr %call11 to i64, !dbg !106
-  %ret.ptr = inttoptr i64 %r.i6412 to ptr, !dbg !106
+  %r.nat12 = ptrtoint ptr %call11 to i64, !dbg !106
+  %ret.ptr = inttoptr i64 %r.nat12 to ptr, !dbg !106
   ret ptr %ret.ptr, !dbg !106
 }
 
@@ -848,8 +848,8 @@ entry:
   store i64 %0, ptr %value, align 8, !dbg !160
   %value1 = load i64, ptr %value, align 8, !dbg !162
   %call = call ptr @_crypto_i64_to_hex(i64 %value1), !dbg !162
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !162
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !162
+  %r.nat = ptrtoint ptr %call to i64, !dbg !162
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !162
   ret ptr %ret.ptr, !dbg !162
 }
 
@@ -1014,12 +1014,12 @@ then27:                                           ; preds = %then21
     #dbg_declare(ptr %xor_val, !183, !DIExpression(), !198)
   %rem = srem i64 %xor, 16, !dbg !199
   %call30 = call ptr @_crypto_hex_nibble(i64 %rem), !dbg !199
-  %r.i64 = ptrtoint ptr %call30 to i64, !dbg !199
+  %r.nat = ptrtoint ptr %call30 to i64, !dbg !199
   %ch = alloca i64, align 8, !dbg !199
-  store i64 %r.i64, ptr %ch, align 8, !dbg !199
+  store i64 %r.nat, ptr %ch, align 8, !dbg !199
     #dbg_declare(ptr %ch, !184, !DIExpression(), !200)
   %result31 = load ptr, ptr %result, align 8, !dbg !195
-  %concat = call ptr @__vela_string_concat(ptr %result31, i64 %r.i64), !dbg !195
+  %concat = call ptr @__vela_string_concat(ptr %result31, i64 %r.nat), !dbg !195
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !195
   store i64 %concat.i64, ptr %result, align 8, !dbg !195
   br label %merge29, !dbg !195
@@ -1202,12 +1202,12 @@ for.body:                                         ; preds = %for.cond
   store i64 %rem, ptr %nibble, align 8, !dbg !240
     #dbg_declare(ptr %nibble, !232, !DIExpression(), !241)
   %call7 = call ptr @_crypto_hex_nibble(i64 %rem), !dbg !242
-  %r.i64 = ptrtoint ptr %call7 to i64, !dbg !242
+  %r.nat = ptrtoint ptr %call7 to i64, !dbg !242
   %ch = alloca i64, align 8, !dbg !242
-  store i64 %r.i64, ptr %ch, align 8, !dbg !242
+  store i64 %r.nat, ptr %ch, align 8, !dbg !242
     #dbg_declare(ptr %ch, !233, !DIExpression(), !243)
   %result8 = load ptr, ptr %result, align 8, !dbg !244
-  %concat = call ptr @__vela_string_concat(ptr %result8, i64 %r.i64), !dbg !244
+  %concat = call ptr @__vela_string_concat(ptr %result8, i64 %r.nat), !dbg !244
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !244
   store i64 %concat.i64, ptr %result, align 8, !dbg !244
   br label %for.inc, !dbg !244
@@ -1243,8 +1243,8 @@ entry:
   %current = alloca ptr, align 8, !dbg !254
   %a.ptr = inttoptr i64 %concat.i64 to ptr, !dbg !254
   %call = call ptr @crypto_hash256(ptr %a.ptr), !dbg !254
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !254
-  store i64 %r.i64, ptr %current, align 8, !dbg !254
+  %r.nat = ptrtoint ptr %call to i64, !dbg !254
+  store i64 %r.nat, ptr %current, align 8, !dbg !254
     #dbg_declare(ptr %current, !249, !DIExpression(), !255)
   %remaining = alloca i64, align 8, !dbg !256
   %iterations3 = load i64, ptr %iterations, align 8, !dbg !256
@@ -1286,8 +1286,8 @@ for.body:                                         ; preds = %for.cond
     #dbg_declare(ptr %next_in, !251, !DIExpression(), !261)
   %a.ptr11 = inttoptr i64 %concat.i6410 to ptr, !dbg !262
   %call12 = call ptr @crypto_hash256(ptr %a.ptr11), !dbg !262
-  %r.i6413 = ptrtoint ptr %call12 to i64, !dbg !262
-  store i64 %r.i6413, ptr %current, align 8, !dbg !262
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !262
+  store i64 %r.nat13, ptr %current, align 8, !dbg !262
   br label %for.inc, !dbg !262
 
 for.inc:                                          ; preds = %for.body

@@ -2098,20 +2098,20 @@ entry:
   %v.i64 = ptrtoint ptr %name1 to i64, !dbg !176
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !176
   %call = call ptr @_embed_region_perms(ptr %a.ptr), !dbg !176
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !176
-  store i64 %r.i64, ptr %perms, align 8, !dbg !176
+  %r.nat = ptrtoint ptr %call to i64, !dbg !176
+  store i64 %r.nat, ptr %perms, align 8, !dbg !176
     #dbg_declare(ptr %perms, !173, !DIExpression(), !177)
   %hex_base = alloca ptr, align 8, !dbg !178
   %base2 = load i64, ptr %base, align 8, !dbg !178
   %call3 = call ptr @_embed_format_hex(i64 %base2), !dbg !178
-  %r.i644 = ptrtoint ptr %call3 to i64, !dbg !178
-  store i64 %r.i644, ptr %hex_base, align 8, !dbg !178
+  %r.nat4 = ptrtoint ptr %call3 to i64, !dbg !178
+  store i64 %r.nat4, ptr %hex_base, align 8, !dbg !178
     #dbg_declare(ptr %hex_base, !174, !DIExpression(), !179)
   %fmt_size = alloca ptr, align 8, !dbg !180
   %size5 = load i64, ptr %size, align 8, !dbg !180
   %call6 = call ptr @_embed_format_size(i64 %size5), !dbg !180
-  %r.i647 = ptrtoint ptr %call6 to i64, !dbg !180
-  store i64 %r.i647, ptr %fmt_size, align 8, !dbg !180
+  %r.nat7 = ptrtoint ptr %call6 to i64, !dbg !180
+  store i64 %r.nat7, ptr %fmt_size, align 8, !dbg !180
     #dbg_declare(ptr %fmt_size, !175, !DIExpression(), !181)
   %name8 = load ptr, ptr %name, align 8, !dbg !182
   %concat = call ptr @__vela_string_concat(ptr %name8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.146, i32 0, i32 1) to i64)), !dbg !182

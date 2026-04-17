@@ -636,9 +636,9 @@ entry:
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !26
   store i64 1, ptr %field, align 8, !dbg !26
   %call = call ptr @new_wasm_memory_config(), !dbg !26
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !26
+  %r.nat = ptrtoint ptr %call to i64, !dbg !26
   %field1 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !26
-  store i64 %r.i64, ptr %field1, align 8, !dbg !26
+  store i64 %r.nat, ptr %field1, align 8, !dbg !26
   %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !26
   store i64 131072, ptr %field2, align 8, !dbg !26
   %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !26
@@ -809,8 +809,8 @@ else50:                                           ; preds = %merge24
 
 merge51:                                          ; preds = %else50
   %call = call ptr @new_wasm_runtime_config(), !dbg !31
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !31
-  %ret.ptr72 = inttoptr i64 %r.i64 to ptr, !dbg !31
+  %r.nat = ptrtoint ptr %call to i64, !dbg !31
+  %ret.ptr72 = inttoptr i64 %r.nat to ptr, !dbg !31
   ret ptr %ret.ptr72, !dbg !31
 }
 
@@ -905,11 +905,11 @@ merge22:                                          ; preds = %else21, %merge43
   %target = load i64, ptr %field48, align 8, !dbg !38
   %a.ptr = inttoptr i64 %target to ptr, !dbg !38
   %call = call ptr @wasm_target_name(ptr %a.ptr), !dbg !38
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !38
+  %r.nat = ptrtoint ptr %call to i64, !dbg !38
   %tname = alloca i64, align 8, !dbg !38
-  store i64 %r.i64, ptr %tname, align 8, !dbg !38
+  store i64 %r.nat, ptr %tname, align 8, !dbg !38
     #dbg_declare(ptr %tname, !34, !DIExpression(), !39)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64)), !dbg !38
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64)), !dbg !38
   %cond49 = trunc i64 %streq to i1, !dbg !38
   br i1 %cond49, label %then50, label %else51, !dbg !38
 
@@ -1077,11 +1077,11 @@ entry:
   %target1 = load i64, ptr %target, align 8, !dbg !53
   %a.ptr = inttoptr i64 %target1 to ptr, !dbg !53
   %call = call ptr @wasm_target_name(ptr %a.ptr), !dbg !53
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !53
+  %r.nat = ptrtoint ptr %call to i64, !dbg !53
   %name = alloca i64, align 8, !dbg !53
-  store i64 %r.i64, ptr %name, align 8, !dbg !53
+  store i64 %r.nat, ptr %name, align 8, !dbg !53
     #dbg_declare(ptr %name, !52, !DIExpression(), !54)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !53
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !53
   %cond = trunc i64 %streq to i1, !dbg !53
   br i1 %cond, label %then, label %else, !dbg !53
 
@@ -1102,11 +1102,11 @@ entry:
   %target1 = load i64, ptr %target, align 8, !dbg !60
   %a.ptr = inttoptr i64 %target1 to ptr, !dbg !60
   %call = call ptr @wasm_target_name(ptr %a.ptr), !dbg !60
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !60
+  %r.nat = ptrtoint ptr %call to i64, !dbg !60
   %name = alloca i64, align 8, !dbg !60
-  store i64 %r.i64, ptr %name, align 8, !dbg !60
+  store i64 %r.nat, ptr %name, align 8, !dbg !60
     #dbg_declare(ptr %name, !59, !DIExpression(), !61)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64)), !dbg !60
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64)), !dbg !60
   %cond = trunc i64 %streq to i1, !dbg !60
   br i1 %cond, label %then, label %else, !dbg !60
 
@@ -1117,7 +1117,7 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !62
 
 merge:                                            ; preds = %else
-  %streq2 = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !62
+  %streq2 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !62
   %cond3 = trunc i64 %streq2 to i1, !dbg !62
   br i1 %cond3, label %then4, label %else5, !dbg !62
 
@@ -1138,11 +1138,11 @@ entry:
   %target1 = load i64, ptr %target, align 8, !dbg !68
   %a.ptr = inttoptr i64 %target1 to ptr, !dbg !68
   %call = call ptr @wasm_target_name(ptr %a.ptr), !dbg !68
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !68
+  %r.nat = ptrtoint ptr %call to i64, !dbg !68
   %name = alloca i64, align 8, !dbg !68
-  store i64 %r.i64, ptr %name, align 8, !dbg !68
+  store i64 %r.nat, ptr %name, align 8, !dbg !68
     #dbg_declare(ptr %name, !67, !DIExpression(), !69)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !68
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !68
   %cond = trunc i64 %streq to i1, !dbg !68
   br i1 %cond, label %then, label %else, !dbg !68
 
@@ -1153,7 +1153,7 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !70
 
 merge:                                            ; preds = %else
-  %streq2 = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64)), !dbg !70
+  %streq2 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64)), !dbg !70
   %cond3 = trunc i64 %streq2 to i1, !dbg !70
   br i1 %cond3, label %then4, label %else5, !dbg !70
 
@@ -1164,7 +1164,7 @@ else5:                                            ; preds = %merge
   br label %merge6, !dbg !71
 
 merge6:                                           ; preds = %else5
-  %streq7 = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64)), !dbg !71
+  %streq7 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64)), !dbg !71
   %cond8 = trunc i64 %streq7 to i1, !dbg !71
   br i1 %cond8, label %then9, label %else10, !dbg !71
 

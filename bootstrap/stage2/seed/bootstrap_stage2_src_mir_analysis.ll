@@ -463,8 +463,8 @@ then100:                                          ; preds = %for.end75
   %live_in103 = load i64, ptr %live_in, align 8, !dbg !85
   %a.ptr104 = inttoptr i64 %live_in103 to ptr, !dbg !85
   %call105 = call ptr @set_u64(ptr %a.ptr104, i64 %idx67, i64 %or96, i64 %fget), !dbg !85
-  %r.i64 = ptrtoint ptr %call105 to i64, !dbg !85
-  store i64 %r.i64, ptr %live_in, align 8, !dbg !85
+  %r.nat = ptrtoint ptr %call105 to i64, !dbg !85
+  store i64 %r.nat, ptr %live_in, align 8, !dbg !85
   store i64 1, ptr %changed, align 8, !dbg !86
   br label %merge102, !dbg !86
 
@@ -486,8 +486,8 @@ then113:                                          ; preds = %merge102
   %new_out117 = load i64, ptr %new_out, align 8, !dbg !87
   %a.ptr118 = inttoptr i64 %live_out116 to ptr, !dbg !87
   %call119 = call ptr @set_u64(ptr %a.ptr118, i64 %idx67, i64 %new_out117, i64 %fget), !dbg !87
-  %r.i64120 = ptrtoint ptr %call119 to i64, !dbg !87
-  store i64 %r.i64120, ptr %live_out, align 8, !dbg !87
+  %r.nat120 = ptrtoint ptr %call119 to i64, !dbg !87
+  store i64 %r.nat120, ptr %live_out, align 8, !dbg !87
   store i64 1, ptr %changed, align 8, !dbg !77
   br label %merge115, !dbg !77
 
@@ -1825,8 +1825,8 @@ for.cond40:                                       ; preds = %for.inc42, %for.bod
 for.body41:                                       ; preds = %for.cond40
   %lid46 = load i64, ptr %lid, align 8, !dbg !232
   %call47 = call i1 @has_bit(i64 %call39, i64 %lid46), !dbg !232
-  %p.i64 = zext i1 %call47 to i64, !dbg !232
-  %cond = trunc i64 %p.i64 to i1, !dbg !232
+  %p.nat = zext i1 %call47 to i64, !dbg !232
+  %cond = trunc i64 %p.nat to i1, !dbg !232
   br i1 %cond, label %then, label %else, !dbg !232
 
 for.inc42:                                        ; preds = %merge
@@ -1867,22 +1867,22 @@ then52:                                           ; preds = %then
   %bid57 = load i64, ptr %bid, align 8, !dbg !241
   %a.ptr58 = inttoptr i64 %def_block55 to ptr, !dbg !241
   %call59 = call ptr @set_u64(ptr %a.ptr58, i64 %lid56, i64 %bid57, i64 %call), !dbg !241
-  %r.i64 = ptrtoint ptr %call59 to i64, !dbg !241
-  store i64 %r.i64, ptr %def_block, align 8, !dbg !241
+  %r.nat = ptrtoint ptr %call59 to i64, !dbg !241
+  store i64 %r.nat, ptr %def_block, align 8, !dbg !241
   %def_stmt60 = load i64, ptr %def_stmt, align 8, !dbg !237
   %lid61 = load i64, ptr %lid, align 8, !dbg !237
   %si62 = load i64, ptr %si, align 8, !dbg !237
   %a.ptr63 = inttoptr i64 %def_stmt60 to ptr, !dbg !237
   %call64 = call ptr @set_u64(ptr %a.ptr63, i64 %lid61, i64 %si62, i64 %call), !dbg !237
-  %r.i6465 = ptrtoint ptr %call64 to i64, !dbg !237
-  store i64 %r.i6465, ptr %def_stmt, align 8, !dbg !237
+  %r.nat65 = ptrtoint ptr %call64 to i64, !dbg !237
+  store i64 %r.nat65, ptr %def_stmt, align 8, !dbg !237
   br label %merge54, !dbg !237
 
 else53:                                           ; preds = %then
   br label %merge54, !dbg !237
 
 merge54:                                          ; preds = %else53, %then52
-  %ifval = phi i64 [ %r.i6465, %then52 ], [ 0, %else53 ], !dbg !237
+  %ifval = phi i64 [ %r.nat65, %then52 ], [ 0, %else53 ], !dbg !237
   br label %merge, !dbg !237
 
 for.cond72:                                       ; preds = %for.inc74, %for.end43
@@ -1893,8 +1893,8 @@ for.cond72:                                       ; preds = %for.inc74, %for.end
 for.body73:                                       ; preds = %for.cond72
   %lid78 = load i64, ptr %lid71, align 8, !dbg !240
   %call79 = call i1 @has_bit(i64 %call70, i64 %lid78), !dbg !240
-  %p.i6480 = zext i1 %call79 to i64, !dbg !240
-  %cond81 = trunc i64 %p.i6480 to i1, !dbg !240
+  %p.nat80 = zext i1 %call79 to i64, !dbg !240
+  %cond81 = trunc i64 %p.nat80 to i1, !dbg !240
   br i1 %cond81, label %then82, label %else83, !dbg !240
 
 for.inc74:                                        ; preds = %merge84
@@ -1915,15 +1915,15 @@ then82:                                           ; preds = %for.body73
   %add = add i64 %idx89, 1, !dbg !233
   %a.ptr90 = inttoptr i64 %use_count85 to ptr, !dbg !233
   %call91 = call ptr @set_u64(ptr %a.ptr90, i64 %lid86, i64 %add, i64 %call), !dbg !233
-  %r.i6492 = ptrtoint ptr %call91 to i64, !dbg !233
-  store i64 %r.i6492, ptr %use_count, align 8, !dbg !233
+  %r.nat92 = ptrtoint ptr %call91 to i64, !dbg !233
+  store i64 %r.nat92, ptr %use_count, align 8, !dbg !233
   br label %merge84, !dbg !233
 
 else83:                                           ; preds = %for.body73
   br label %merge84, !dbg !233
 
 merge84:                                          ; preds = %else83, %then82
-  %ifval93 = phi i64 [ %r.i6492, %then82 ], [ 0, %else83 ], !dbg !233
+  %ifval93 = phi i64 [ %r.nat92, %then82 ], [ 0, %else83 ], !dbg !233
   br label %for.inc74, !dbg !233
 
 for.cond101:                                      ; preds = %for.inc103, %for.end34
@@ -1934,8 +1934,8 @@ for.cond101:                                      ; preds = %for.inc103, %for.en
 for.body102:                                      ; preds = %for.cond101
   %lid107 = load i64, ptr %lid100, align 8, !dbg !236
   %call108 = call i1 @has_bit(i64 %call99, i64 %lid107), !dbg !236
-  %p.i64109 = zext i1 %call108 to i64, !dbg !236
-  %cond110 = trunc i64 %p.i64109 to i1, !dbg !236
+  %p.nat109 = zext i1 %call108 to i64, !dbg !236
+  %cond110 = trunc i64 %p.nat109 to i1, !dbg !236
   br i1 %cond110, label %then111, label %else112, !dbg !236
 
 for.inc103:                                       ; preds = %merge113
@@ -1956,15 +1956,15 @@ then111:                                          ; preds = %for.body102
   %add119 = add i64 %idx118, 1, !dbg !226
   %a.ptr120 = inttoptr i64 %use_count114 to ptr, !dbg !226
   %call121 = call ptr @set_u64(ptr %a.ptr120, i64 %lid115, i64 %add119, i64 %call), !dbg !226
-  %r.i64122 = ptrtoint ptr %call121 to i64, !dbg !226
-  store i64 %r.i64122, ptr %use_count, align 8, !dbg !226
+  %r.nat122 = ptrtoint ptr %call121 to i64, !dbg !226
+  store i64 %r.nat122, ptr %use_count, align 8, !dbg !226
   br label %merge113, !dbg !226
 
 else112:                                          ; preds = %for.body102
   br label %merge113, !dbg !226
 
 merge113:                                         ; preds = %else112, %then111
-  %ifval123 = phi i64 [ %r.i64122, %then111 ], [ 0, %else112 ], !dbg !226
+  %ifval123 = phi i64 [ %r.nat122, %then111 ], [ 0, %else112 ], !dbg !226
   br label %for.inc103, !dbg !226
 }
 
@@ -2433,8 +2433,8 @@ merge:                                            ; preds = %else
   %idx = call i64 @List.__index(i64 %live_out, i64 %block_id7), !dbg !274
   %local_id8 = load i64, ptr %local_id, align 8, !dbg !274
   %call = call i1 @has_bit(i64 %idx, i64 %local_id8), !dbg !274
-  %p.i64 = zext i1 %call to i64, !dbg !274
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !274
+  %p.nat = zext i1 %call to i64, !dbg !274
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !274
   ret i1 %r.i1, !dbg !274
 }
 
@@ -2473,8 +2473,8 @@ merge:                                            ; preds = %else
   %idx = call i64 @List.__index(i64 %live_in, i64 %block_id7), !dbg !277
   %local_id8 = load i64, ptr %local_id, align 8, !dbg !277
   %call = call i1 @has_bit(i64 %idx, i64 %local_id8), !dbg !277
-  %p.i64 = zext i1 %call to i64, !dbg !277
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !277
+  %p.nat = zext i1 %call to i64, !dbg !277
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !277
   ret i1 %r.i1, !dbg !277
 }
 
@@ -2513,8 +2513,8 @@ merge:                                            ; preds = %else
   %idx = call i64 @List.__index(i64 %gen, i64 %block_id7), !dbg !280
   %local_id8 = load i64, ptr %local_id, align 8, !dbg !280
   %call = call i1 @has_bit(i64 %idx, i64 %local_id8), !dbg !280
-  %p.i64 = zext i1 %call to i64, !dbg !280
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !280
+  %p.nat = zext i1 %call to i64, !dbg !280
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !280
   ret i1 %r.i1, !dbg !280
 }
 
@@ -2553,8 +2553,8 @@ merge:                                            ; preds = %else
   %idx = call i64 @List.__index(i64 %kill, i64 %block_id7), !dbg !283
   %local_id8 = load i64, ptr %local_id, align 8, !dbg !283
   %call = call i1 @has_bit(i64 %idx, i64 %local_id8), !dbg !283
-  %p.i64 = zext i1 %call to i64, !dbg !283
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !283
+  %p.nat = zext i1 %call to i64, !dbg !283
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !283
   ret i1 %r.i1, !dbg !283
 }
 
@@ -2722,8 +2722,8 @@ entry:
   %idx = alloca i64, align 8, !dbg !119
   store i64 %1, ptr %idx, align 8, !dbg !119
   %val = alloca i64, align 8, !dbg !119
-  %p.i64 = zext i1 %2 to i64, !dbg !119
-  store i64 %p.i64, ptr %val, align 8, !dbg !119
+  %p.nat = zext i1 %2 to i64, !dbg !119
+  store i64 %p.nat, ptr %val, align 8, !dbg !119
   %len = alloca i64, align 8, !dbg !119
   store i64 %3, ptr %len, align 8, !dbg !119
   %result = alloca i64, align 8, !dbg !296

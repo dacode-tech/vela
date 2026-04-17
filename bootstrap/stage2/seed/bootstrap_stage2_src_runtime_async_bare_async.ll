@@ -1059,11 +1059,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !42
   %a.ptr = inttoptr i64 %state to ptr, !dbg !42
   %call = call ptr @bare_task_state_name(ptr %a.ptr), !dbg !42
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !42
+  %r.nat = ptrtoint ptr %call to i64, !dbg !42
   %name = alloca i64, align 8, !dbg !42
-  store i64 %r.i64, ptr %name, align 8, !dbg !42
+  store i64 %r.nat, ptr %name, align 8, !dbg !42
     #dbg_declare(ptr %name, !40, !DIExpression(), !43)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64)), !dbg !42
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64)), !dbg !42
   %cond = trunc i64 %streq to i1, !dbg !42
   br i1 %cond, label %then, label %else, !dbg !42
 
@@ -1079,7 +1079,7 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !45
 
 merge:                                            ; preds = %else
-  %streq6 = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64)), !dbg !45
+  %streq6 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64)), !dbg !45
   %cond7 = trunc i64 %streq6 to i1, !dbg !45
   br i1 %cond7, label %then8, label %else9, !dbg !45
 
@@ -1111,11 +1111,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !52
   %a.ptr = inttoptr i64 %state to ptr, !dbg !52
   %call = call ptr @bare_task_state_name(ptr %a.ptr), !dbg !52
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !52
+  %r.nat = ptrtoint ptr %call to i64, !dbg !52
   %name = alloca i64, align 8, !dbg !52
-  store i64 %r.i64, ptr %name, align 8, !dbg !52
+  store i64 %r.nat, ptr %name, align 8, !dbg !52
     #dbg_declare(ptr %name, !51, !DIExpression(), !53)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64)), !dbg !52
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64)), !dbg !52
   %cond = trunc i64 %streq to i1, !dbg !52
   br i1 %cond, label %then, label %else, !dbg !52
 
@@ -1150,11 +1150,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !61
   %a.ptr = inttoptr i64 %state to ptr, !dbg !61
   %call = call ptr @bare_task_state_name(ptr %a.ptr), !dbg !61
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !61
+  %r.nat = ptrtoint ptr %call to i64, !dbg !61
   %name = alloca i64, align 8, !dbg !61
-  store i64 %r.i64, ptr %name, align 8, !dbg !61
+  store i64 %r.nat, ptr %name, align 8, !dbg !61
     #dbg_declare(ptr %name, !60, !DIExpression(), !62)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64)), !dbg !61
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64)), !dbg !61
   %cond = trunc i64 %streq to i1, !dbg !61
   br i1 %cond, label %then, label %else, !dbg !61
 
@@ -1184,11 +1184,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !69
   %a.ptr = inttoptr i64 %state to ptr, !dbg !69
   %call = call ptr @bare_task_state_name(ptr %a.ptr), !dbg !69
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !69
+  %r.nat = ptrtoint ptr %call to i64, !dbg !69
   %name = alloca i64, align 8, !dbg !69
-  store i64 %r.i64, ptr %name, align 8, !dbg !69
+  store i64 %r.nat, ptr %name, align 8, !dbg !69
     #dbg_declare(ptr %name, !68, !DIExpression(), !70)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64)), !dbg !69
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64)), !dbg !69
   %cond = trunc i64 %streq to i1, !dbg !69
   br i1 %cond, label %then, label %else, !dbg !69
 
@@ -1218,11 +1218,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !77
   %a.ptr = inttoptr i64 %state to ptr, !dbg !77
   %call = call ptr @bare_task_state_name(ptr %a.ptr), !dbg !77
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !77
+  %r.nat = ptrtoint ptr %call to i64, !dbg !77
   %name = alloca i64, align 8, !dbg !77
-  store i64 %r.i64, ptr %name, align 8, !dbg !77
+  store i64 %r.nat, ptr %name, align 8, !dbg !77
     #dbg_declare(ptr %name, !76, !DIExpression(), !78)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64)), !dbg !77
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64)), !dbg !77
   %cond = trunc i64 %streq to i1, !dbg !77
   br i1 %cond, label %then, label %else, !dbg !77
 
@@ -1252,11 +1252,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !85
   %a.ptr = inttoptr i64 %state to ptr, !dbg !85
   %call = call ptr @bare_task_state_name(ptr %a.ptr), !dbg !85
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !85
+  %r.nat = ptrtoint ptr %call to i64, !dbg !85
   %name = alloca i64, align 8, !dbg !85
-  store i64 %r.i64, ptr %name, align 8, !dbg !85
+  store i64 %r.nat, ptr %name, align 8, !dbg !85
     #dbg_declare(ptr %name, !84, !DIExpression(), !86)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64)), !dbg !85
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64)), !dbg !85
   %cond = trunc i64 %streq to i1, !dbg !85
   br i1 %cond, label %then, label %else, !dbg !85
 
@@ -1267,7 +1267,7 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !87
 
 merge:                                            ; preds = %else
-  %streq2 = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !87
+  %streq2 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !87
   %cond3 = trunc i64 %streq2 to i1, !dbg !87
   br i1 %cond3, label %then4, label %else5, !dbg !87
 
@@ -1414,8 +1414,8 @@ then8:                                            ; preds = %merge
   %v.i6412 = ptrtoint ptr %task11 to i64, !dbg !106
   %a.ptr = inttoptr i64 %v.i6412 to ptr, !dbg !106
   %call = call i1 @bare_task_is_terminal(ptr %a.ptr), !dbg !106
-  %p.i64 = zext i1 %call to i64, !dbg !106
-  %not.cmp13 = icmp eq i64 %p.i64, 0, !dbg !106
+  %p.nat = zext i1 %call to i64, !dbg !106
+  %not.cmp13 = icmp eq i64 %p.nat, 0, !dbg !106
   %not14 = zext i1 %not.cmp13 to i64, !dbg !106
   %cond15 = trunc i64 %not14 to i1, !dbg !106
   br i1 %cond15, label %then16, label %else17, !dbg !106
@@ -1523,11 +1523,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !117
   %a.ptr = inttoptr i64 %state to ptr, !dbg !117
   %call = call ptr @bare_scheduler_state_name(ptr %a.ptr), !dbg !117
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !117
+  %r.nat = ptrtoint ptr %call to i64, !dbg !117
   %name = alloca i64, align 8, !dbg !117
-  store i64 %r.i64, ptr %name, align 8, !dbg !117
+  store i64 %r.nat, ptr %name, align 8, !dbg !117
     #dbg_declare(ptr %name, !116, !DIExpression(), !118)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64)), !dbg !117
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64)), !dbg !117
   %cond = trunc i64 %streq to i1, !dbg !117
   br i1 %cond, label %then, label %else, !dbg !117
 
@@ -1690,8 +1690,8 @@ while.body:                                       ; preds = %while.cond
     #dbg_declare(ptr %task, !152, !DIExpression(), !164)
   %a.ptr = inttoptr i64 %idx to ptr, !dbg !163
   %call11 = call i1 @bare_task_is_terminal(ptr %a.ptr), !dbg !163
-  %p.i64 = zext i1 %call11 to i64, !dbg !163
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !163
+  %p.nat = zext i1 %call11 to i64, !dbg !163
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !163
   %not = zext i1 %not.cmp to i64, !dbg !163
   %cond12 = trunc i64 %not to i1, !dbg !163
   br i1 %cond12, label %then, label %else, !dbg !163
@@ -1718,11 +1718,11 @@ then:                                             ; preds = %while.body
   %fget = call i64 @BareTimer.__field_get_state(ptr %f.ptr), !dbg !167
   %a.ptr15 = inttoptr i64 %fget to ptr, !dbg !167
   %call16 = call ptr @bare_task_state_name(ptr %a.ptr15), !dbg !167
-  %r.i64 = ptrtoint ptr %call16 to i64, !dbg !167
+  %r.nat = ptrtoint ptr %call16 to i64, !dbg !167
   %sname = alloca i64, align 8, !dbg !167
-  store i64 %r.i64, ptr %sname, align 8, !dbg !167
+  store i64 %r.nat, ptr %sname, align 8, !dbg !167
     #dbg_declare(ptr %sname, !153, !DIExpression(), !168)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !167
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !167
   %cond17 = trunc i64 %streq to i1, !dbg !167
   br i1 %cond17, label %then18, label %else19, !dbg !167
 
@@ -1802,11 +1802,11 @@ while.body:                                       ; preds = %while.cond
   %fget = call i64 @BareTimer.__field_get_state(ptr %f.ptr), !dbg !193
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !193
   %call9 = call ptr @bare_task_state_name(ptr %a.ptr), !dbg !193
-  %r.i64 = ptrtoint ptr %call9 to i64, !dbg !193
+  %r.nat = ptrtoint ptr %call9 to i64, !dbg !193
   %sname = alloca i64, align 8, !dbg !193
-  store i64 %r.i64, ptr %sname, align 8, !dbg !193
+  store i64 %r.nat, ptr %sname, align 8, !dbg !193
     #dbg_declare(ptr %sname, !178, !DIExpression(), !194)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !193
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !193
   %cond10 = trunc i64 %streq to i1, !dbg !193
   br i1 %cond10, label %then, label %else, !dbg !193
 
@@ -1870,11 +1870,11 @@ entry:
   %v.i64 = ptrtoint ptr %sched1 to i64, !dbg !205
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !205
   %call = call ptr @bare_scheduler_pick_next(ptr %a.ptr), !dbg !205
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !205
+  %r.nat = ptrtoint ptr %call to i64, !dbg !205
   %result = alloca i64, align 8, !dbg !205
-  store i64 %r.i64, ptr %result, align 8, !dbg !205
+  store i64 %r.nat, ptr %result, align 8, !dbg !205
     #dbg_declare(ptr %result, !204, !DIExpression(), !206)
-  %s.ptr = inttoptr i64 %r.i64 to ptr, !dbg !207
+  %s.ptr = inttoptr i64 %r.nat to ptr, !dbg !207
   %field = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !207
   %task_id = load i64, ptr %field, align 8, !dbg !207
   ret i64 %task_id, !dbg !207
@@ -1888,11 +1888,11 @@ entry:
   %v.i64 = ptrtoint ptr %sched1 to i64, !dbg !211
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !211
   %call = call ptr @bare_scheduler_pick_next(ptr %a.ptr), !dbg !211
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !211
+  %r.nat = ptrtoint ptr %call to i64, !dbg !211
   %result = alloca i64, align 8, !dbg !211
-  store i64 %r.i64, ptr %result, align 8, !dbg !211
+  store i64 %r.nat, ptr %result, align 8, !dbg !211
     #dbg_declare(ptr %result, !210, !DIExpression(), !212)
-  %s.ptr = inttoptr i64 %r.i64 to ptr, !dbg !213
+  %s.ptr = inttoptr i64 %r.nat to ptr, !dbg !213
   %field = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !213
   %found = load i64, ptr %field, align 8, !dbg !213
   %r.i1 = trunc i64 %found to i1, !dbg !213
@@ -1973,8 +1973,8 @@ while.body:                                       ; preds = %while.cond
   %task28 = load i64, ptr %task, align 8, !dbg !237
   %a.ptr = inttoptr i64 %task28 to ptr, !dbg !237
   %call29 = call i1 @bare_task_is_terminal(ptr %a.ptr), !dbg !237
-  %p.i64 = zext i1 %call29 to i64, !dbg !237
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !237
+  %p.nat = zext i1 %call29 to i64, !dbg !237
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !237
   %not = zext i1 %not.cmp to i64, !dbg !237
   %cond30 = trunc i64 %not to i1, !dbg !237
   br i1 %cond30, label %then, label %else, !dbg !237
@@ -2021,14 +2021,14 @@ then33:                                           ; preds = %then
   %now_ns37 = load i64, ptr %now_ns, align 8, !dbg !237
   %a.ptr38 = inttoptr i64 %task36 to ptr, !dbg !237
   %call39 = call i1 @bare_task_check_deadline(ptr %a.ptr38, i64 %now_ns37), !dbg !237
-  %p.i6440 = zext i1 %call39 to i64, !dbg !237
+  %p.nat40 = zext i1 %call39 to i64, !dbg !237
   br label %merge35, !dbg !237
 
 else34:                                           ; preds = %then
   br label %merge35, !dbg !237
 
 merge35:                                          ; preds = %else34, %then33
-  %ifval = phi i64 [ %p.i6440, %then33 ], [ 0, %else34 ], !dbg !237
+  %ifval = phi i64 [ %p.nat40, %then33 ], [ 0, %else34 ], !dbg !237
   %task41 = load i64, ptr %task, align 8, !dbg !237
   %f.ptr42 = inttoptr i64 %task41 to ptr, !dbg !237
   %fget43 = call i64 @BareTask.__field_get_wake_pending(ptr %f.ptr42), !dbg !237
@@ -2041,11 +2041,11 @@ then45:                                           ; preds = %merge35
   %fget50 = call i64 @BareTimer.__field_get_state(ptr %f.ptr49), !dbg !243
   %a.ptr51 = inttoptr i64 %fget50 to ptr, !dbg !243
   %call52 = call ptr @bare_task_state_name(ptr %a.ptr51), !dbg !243
-  %r.i64 = ptrtoint ptr %call52 to i64, !dbg !243
+  %r.nat = ptrtoint ptr %call52 to i64, !dbg !243
   %sname = alloca i64, align 8, !dbg !243
-  store i64 %r.i64, ptr %sname, align 8, !dbg !243
+  store i64 %r.nat, ptr %sname, align 8, !dbg !243
     #dbg_declare(ptr %sname, !222, !DIExpression(), !244)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64)), !dbg !243
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64)), !dbg !243
   %cond53 = trunc i64 %streq to i1, !dbg !243
   br i1 %cond53, label %then54, label %else55, !dbg !243
 
@@ -2059,11 +2059,11 @@ merge47:                                          ; preds = %else46, %merge56
   %fget72 = call i64 @BareTimer.__field_get_state(ptr %f.ptr71), !dbg !246
   %a.ptr73 = inttoptr i64 %fget72 to ptr, !dbg !246
   %call74 = call ptr @bare_task_state_name(ptr %a.ptr73), !dbg !246
-  %r.i6475 = ptrtoint ptr %call74 to i64, !dbg !246
+  %r.nat75 = ptrtoint ptr %call74 to i64, !dbg !246
   %tname = alloca i64, align 8, !dbg !246
-  store i64 %r.i6475, ptr %tname, align 8, !dbg !246
+  store i64 %r.nat75, ptr %tname, align 8, !dbg !246
     #dbg_declare(ptr %tname, !223, !DIExpression(), !247)
-  %streq76 = call i64 @str_eq(i64 %r.i6475, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64)), !dbg !246
+  %streq76 = call i64 @str_eq(i64 %r.nat75, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64)), !dbg !246
   %cond77 = trunc i64 %streq76 to i1, !dbg !246
   br i1 %cond77, label %then78, label %else79, !dbg !246
 
@@ -2071,8 +2071,8 @@ then54:                                           ; preds = %then45
   %task57 = load i64, ptr %task, align 8, !dbg !243
   %a.ptr58 = inttoptr i64 %task57 to ptr, !dbg !243
   %call59 = call i1 @bare_task_is_terminal(ptr %a.ptr58), !dbg !243
-  %p.i6460 = zext i1 %call59 to i64, !dbg !243
-  %not.cmp61 = icmp eq i64 %p.i6460, 0, !dbg !243
+  %p.nat60 = zext i1 %call59 to i64, !dbg !243
+  %not.cmp61 = icmp eq i64 %p.nat60, 0, !dbg !243
   %not62 = zext i1 %not.cmp61 to i64, !dbg !243
   %cond63 = trunc i64 %not62 to i1, !dbg !243
   br i1 %cond63, label %then64, label %else65, !dbg !243
@@ -2108,7 +2108,7 @@ else79:                                           ; preds = %merge47
 
 merge80:                                          ; preds = %else79, %then78
   %ifval86 = phi i64 [ 1, %then78 ], [ 0, %else79 ], !dbg !248
-  %streq87 = call i64 @str_eq(i64 %r.i6475, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64)), !dbg !248
+  %streq87 = call i64 @str_eq(i64 %r.nat75, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64)), !dbg !248
   %cond88 = trunc i64 %streq87 to i1, !dbg !248
   br i1 %cond88, label %then89, label %else90, !dbg !248
 
@@ -2125,7 +2125,7 @@ else90:                                           ; preds = %merge80
 
 merge91:                                          ; preds = %else90, %then89
   %ifval97 = phi i64 [ %add96, %then89 ], [ 0, %else90 ], !dbg !250
-  %streq98 = call i64 @str_eq(i64 %r.i6475, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64)), !dbg !250
+  %streq98 = call i64 @str_eq(i64 %r.nat75, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64)), !dbg !250
   %cond99 = trunc i64 %streq98 to i1, !dbg !250
   br i1 %cond99, label %then100, label %else101, !dbg !250
 
@@ -2212,8 +2212,8 @@ entry:
   %sched = alloca ptr, align 8, !dbg !259
   store ptr %0, ptr %sched, align 8, !dbg !259
   %enable_watchdog = alloca i64, align 8, !dbg !259
-  %p.i64 = zext i1 %1 to i64, !dbg !259
-  store i64 %p.i64, ptr %enable_watchdog, align 8, !dbg !259
+  %p.nat = zext i1 %1 to i64, !dbg !259
+  store i64 %p.nat, ptr %enable_watchdog, align 8, !dbg !259
   %timeout_polls = alloca i64, align 8, !dbg !259
   store i64 %2, ptr %timeout_polls, align 8, !dbg !259
   %enable_watchdog1 = load i64, ptr %enable_watchdog, align 8, !dbg !261
@@ -2296,11 +2296,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !270
   %a.ptr = inttoptr i64 %state to ptr, !dbg !270
   %call = call ptr @bare_scheduler_state_name(ptr %a.ptr), !dbg !270
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !270
+  %r.nat = ptrtoint ptr %call to i64, !dbg !270
   %name = alloca i64, align 8, !dbg !270
-  store i64 %r.i64, ptr %name, align 8, !dbg !270
+  store i64 %r.nat, ptr %name, align 8, !dbg !270
     #dbg_declare(ptr %name, !269, !DIExpression(), !271)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64)), !dbg !270
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64)), !dbg !270
   %cond = trunc i64 %streq to i1, !dbg !270
   br i1 %cond, label %then, label %else, !dbg !270
 
@@ -2369,11 +2369,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !280
   %a.ptr = inttoptr i64 %state to ptr, !dbg !280
   %call = call ptr @bare_timer_state_name(ptr %a.ptr), !dbg !280
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !280
+  %r.nat = ptrtoint ptr %call to i64, !dbg !280
   %name = alloca i64, align 8, !dbg !280
-  store i64 %r.i64, ptr %name, align 8, !dbg !280
+  store i64 %r.nat, ptr %name, align 8, !dbg !280
     #dbg_declare(ptr %name, !279, !DIExpression(), !281)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64)), !dbg !280
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64)), !dbg !280
   %cond = trunc i64 %streq to i1, !dbg !280
   br i1 %cond, label %then, label %else, !dbg !280
 
@@ -2405,11 +2405,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !288
   %a.ptr = inttoptr i64 %state to ptr, !dbg !288
   %call = call ptr @bare_timer_state_name(ptr %a.ptr), !dbg !288
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !288
+  %r.nat = ptrtoint ptr %call to i64, !dbg !288
   %name = alloca i64, align 8, !dbg !288
-  store i64 %r.i64, ptr %name, align 8, !dbg !288
+  store i64 %r.nat, ptr %name, align 8, !dbg !288
     #dbg_declare(ptr %name, !287, !DIExpression(), !289)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64)), !dbg !288
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64)), !dbg !288
   %strne.cmp = icmp eq i64 %streq, 0, !dbg !288
   %strne = zext i1 %strne.cmp to i64, !dbg !288
   %cond = trunc i64 %strne to i1, !dbg !288
@@ -2491,11 +2491,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !298
   %a.ptr = inttoptr i64 %state to ptr, !dbg !298
   %call = call ptr @bare_timer_state_name(ptr %a.ptr), !dbg !298
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !298
+  %r.nat = ptrtoint ptr %call to i64, !dbg !298
   %name = alloca i64, align 8, !dbg !298
-  store i64 %r.i64, ptr %name, align 8, !dbg !298
+  store i64 %r.nat, ptr %name, align 8, !dbg !298
     #dbg_declare(ptr %name, !297, !DIExpression(), !299)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64)), !dbg !298
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64)), !dbg !298
   %cond = trunc i64 %streq to i1, !dbg !298
   br i1 %cond, label %then, label %else, !dbg !298
 
@@ -2558,11 +2558,11 @@ entry:
   %state = load i64, ptr %field, align 8, !dbg !310
   %a.ptr = inttoptr i64 %state to ptr, !dbg !310
   %call = call ptr @bare_timer_state_name(ptr %a.ptr), !dbg !310
-  %r.i64 = ptrtoint ptr %call to i64, !dbg !310
+  %r.nat = ptrtoint ptr %call to i64, !dbg !310
   %name = alloca i64, align 8, !dbg !310
-  store i64 %r.i64, ptr %name, align 8, !dbg !310
+  store i64 %r.nat, ptr %name, align 8, !dbg !310
     #dbg_declare(ptr %name, !309, !DIExpression(), !311)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !310
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !310
   %cond = trunc i64 %streq to i1, !dbg !310
   br i1 %cond, label %then, label %else, !dbg !310
 
@@ -2726,11 +2726,11 @@ while.body:                                       ; preds = %while.cond
   %now_ns16 = load i64, ptr %now_ns, align 8, !dbg !346
   %a.ptr = inttoptr i64 %timer15 to ptr, !dbg !346
   %call17 = call i1 @bare_timer_check(ptr %a.ptr, i64 %now_ns16), !dbg !346
-  %p.i64 = zext i1 %call17 to i64, !dbg !346
+  %p.nat = zext i1 %call17 to i64, !dbg !346
   %checked = alloca i64, align 8, !dbg !346
-  store i64 %p.i64, ptr %checked, align 8, !dbg !346
+  store i64 %p.nat, ptr %checked, align 8, !dbg !346
     #dbg_declare(ptr %checked, !326, !DIExpression(), !347)
-  %cond18 = trunc i64 %p.i64 to i1, !dbg !346
+  %cond18 = trunc i64 %p.nat to i1, !dbg !346
   br i1 %cond18, label %then, label %else, !dbg !346
 
 while.end:                                        ; preds = %while.cond
@@ -2777,11 +2777,11 @@ merge:                                            ; preds = %else, %then
   %fget = call i64 @BareTimer.__field_get_state(ptr %f.ptr), !dbg !354
   %a.ptr21 = inttoptr i64 %fget to ptr, !dbg !354
   %call22 = call ptr @bare_timer_state_name(ptr %a.ptr21), !dbg !354
-  %r.i64 = ptrtoint ptr %call22 to i64, !dbg !354
+  %r.nat = ptrtoint ptr %call22 to i64, !dbg !354
   %tname = alloca i64, align 8, !dbg !354
-  store i64 %r.i64, ptr %tname, align 8, !dbg !354
+  store i64 %r.nat, ptr %tname, align 8, !dbg !354
     #dbg_declare(ptr %tname, !327, !DIExpression(), !355)
-  %streq = call i64 @str_eq(i64 %r.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64)), !dbg !354
+  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64)), !dbg !354
   %cond23 = trunc i64 %streq to i1, !dbg !354
   br i1 %cond23, label %then24, label %else25, !dbg !354
 

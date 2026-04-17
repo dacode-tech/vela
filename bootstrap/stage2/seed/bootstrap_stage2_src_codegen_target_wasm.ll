@@ -765,8 +765,8 @@ then:                                             ; preds = %entry
   %platform2 = load i64, ptr %platform, align 8, !dbg !33
   %a.ptr3 = inttoptr i64 %platform2 to ptr, !dbg !33
   %call4 = call ptr @wasm_triple(ptr %a.ptr3), !dbg !33
-  %r.i64 = ptrtoint ptr %call4 to i64, !dbg !33
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !33
+  %r.nat = ptrtoint ptr %call4 to i64, !dbg !33
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !33
   ret ptr %ret.ptr, !dbg !33
 
 else:                                             ; preds = %entry
@@ -1199,8 +1199,8 @@ then:                                             ; preds = %entry
   %platform2 = load i64, ptr %platform, align 8, !dbg !84
   %a.ptr3 = inttoptr i64 %platform2 to ptr, !dbg !84
   %call4 = call ptr @wasm_data_layout(ptr %a.ptr3), !dbg !84
-  %r.i64 = ptrtoint ptr %call4 to i64, !dbg !84
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !84
+  %r.nat = ptrtoint ptr %call4 to i64, !dbg !84
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !84
   ret ptr %ret.ptr, !dbg !84
 
 else:                                             ; preds = %entry
@@ -1518,8 +1518,8 @@ entry:
 then:                                             ; preds = %entry
   %imports3 = load i64, ptr %imports, align 8, !dbg !114
   %call4 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i64 = ptrtoint ptr %call4 to i64, !dbg !114
-  %call5 = call i64 @List.push(i64 %imports3, i64 %r.i64), !dbg !114
+  %r.nat = ptrtoint ptr %call4 to i64, !dbg !114
+  %call5 = call i64 @List.push(i64 %imports3, i64 %r.nat), !dbg !114
   br label %merge, !dbg !114
 
 else:                                             ; preds = %entry
@@ -1535,20 +1535,20 @@ merge:                                            ; preds = %else, %then
 then9:                                            ; preds = %merge
   %imports12 = load i64, ptr %imports, align 8, !dbg !114
   %call13 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [44 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6414 = ptrtoint ptr %call13 to i64, !dbg !114
-  %call15 = call i64 @List.push(i64 %imports12, i64 %r.i6414), !dbg !114
+  %r.nat14 = ptrtoint ptr %call13 to i64, !dbg !114
+  %call15 = call i64 @List.push(i64 %imports12, i64 %r.nat14), !dbg !114
   %imports16 = load i64, ptr %imports, align 8, !dbg !114
   %call17 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [44 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !114
-  %call19 = call i64 @List.push(i64 %imports16, i64 %r.i6418), !dbg !114
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !114
+  %call19 = call i64 @List.push(i64 %imports16, i64 %r.nat18), !dbg !114
   %imports20 = load i64, ptr %imports, align 8, !dbg !114
   %call21 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !114
-  %call23 = call i64 @List.push(i64 %imports20, i64 %r.i6422), !dbg !114
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !114
+  %call23 = call i64 @List.push(i64 %imports20, i64 %r.nat22), !dbg !114
   %imports24 = load i64, ptr %imports, align 8, !dbg !114
   %call25 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [32 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !114
-  %call27 = call i64 @List.push(i64 %imports24, i64 %r.i6426), !dbg !114
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !114
+  %call27 = call i64 @List.push(i64 %imports24, i64 %r.nat26), !dbg !114
   br label %merge11, !dbg !114
 
 else10:                                           ; preds = %merge
@@ -1564,16 +1564,16 @@ merge11:                                          ; preds = %else10, %then9
 then32:                                           ; preds = %merge11
   %imports35 = load i64, ptr %imports, align 8, !dbg !114
   %call36 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [36 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6437 = ptrtoint ptr %call36 to i64, !dbg !114
-  %call38 = call i64 @List.push(i64 %imports35, i64 %r.i6437), !dbg !114
+  %r.nat37 = ptrtoint ptr %call36 to i64, !dbg !114
+  %call38 = call i64 @List.push(i64 %imports35, i64 %r.nat37), !dbg !114
   %imports39 = load i64, ptr %imports, align 8, !dbg !114
   %call40 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [36 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6441 = ptrtoint ptr %call40 to i64, !dbg !114
-  %call42 = call i64 @List.push(i64 %imports39, i64 %r.i6441), !dbg !114
+  %r.nat41 = ptrtoint ptr %call40 to i64, !dbg !114
+  %call42 = call i64 @List.push(i64 %imports39, i64 %r.nat41), !dbg !114
   %imports43 = load i64, ptr %imports, align 8, !dbg !114
   %call44 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6445 = ptrtoint ptr %call44 to i64, !dbg !114
-  %call46 = call i64 @List.push(i64 %imports43, i64 %r.i6445), !dbg !114
+  %r.nat45 = ptrtoint ptr %call44 to i64, !dbg !114
+  %call46 = call i64 @List.push(i64 %imports43, i64 %r.nat45), !dbg !114
   br label %merge34, !dbg !114
 
 else33:                                           ; preds = %merge11
@@ -1589,20 +1589,20 @@ merge34:                                          ; preds = %else33, %then32
 then51:                                           ; preds = %merge34
   %imports54 = load i64, ptr %imports, align 8, !dbg !114
   %call55 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6456 = ptrtoint ptr %call55 to i64, !dbg !114
-  %call57 = call i64 @List.push(i64 %imports54, i64 %r.i6456), !dbg !114
+  %r.nat56 = ptrtoint ptr %call55 to i64, !dbg !114
+  %call57 = call i64 @List.push(i64 %imports54, i64 %r.nat56), !dbg !114
   %imports58 = load i64, ptr %imports, align 8, !dbg !114
   %call59 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [27 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6460 = ptrtoint ptr %call59 to i64, !dbg !114
-  %call61 = call i64 @List.push(i64 %imports58, i64 %r.i6460), !dbg !114
+  %r.nat60 = ptrtoint ptr %call59 to i64, !dbg !114
+  %call61 = call i64 @List.push(i64 %imports58, i64 %r.nat60), !dbg !114
   %imports62 = load i64, ptr %imports, align 8, !dbg !114
   %call63 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6464 = ptrtoint ptr %call63 to i64, !dbg !114
-  %call65 = call i64 @List.push(i64 %imports62, i64 %r.i6464), !dbg !114
+  %r.nat64 = ptrtoint ptr %call63 to i64, !dbg !114
+  %call65 = call i64 @List.push(i64 %imports62, i64 %r.nat64), !dbg !114
   %imports66 = load i64, ptr %imports, align 8, !dbg !114
   %call67 = call ptr @make_import(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr)), !dbg !114
-  %r.i6468 = ptrtoint ptr %call67 to i64, !dbg !114
-  %call69 = call i64 @List.push(i64 %imports66, i64 %r.i6468), !dbg !114
+  %r.nat68 = ptrtoint ptr %call67 to i64, !dbg !114
+  %call69 = call i64 @List.push(i64 %imports66, i64 %r.nat68), !dbg !114
   br label %merge53, !dbg !114
 
 else52:                                           ; preds = %merge34

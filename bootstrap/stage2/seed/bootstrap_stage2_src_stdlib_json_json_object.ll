@@ -385,8 +385,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !65, !DIExpression(), !72)
   %a.ptr9 = inttoptr i64 %idx8 to ptr, !dbg !73
   %call10 = call ptr @jv_kind_name(ptr %a.ptr9), !dbg !73
-  %r.i64 = ptrtoint ptr %call10 to i64, !dbg !73
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !73
+  %r.nat = ptrtoint ptr %call10 to i64, !dbg !73
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !73
   ret ptr %ret.ptr, !dbg !73
 }
 
@@ -432,8 +432,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !78, !DIExpression(), !85)
   %a.ptr9 = inttoptr i64 %idx8 to ptr, !dbg !84
   %call10 = call i1 @jv_is_string(ptr %a.ptr9), !dbg !84
-  %p.i64 = zext i1 %call10 to i64, !dbg !84
-  %eq = icmp eq i64 %p.i64, 0, !dbg !84
+  %p.nat = zext i1 %call10 to i64, !dbg !84
+  %eq = icmp eq i64 %p.nat, 0, !dbg !84
   %eq.i64 = zext i1 %eq to i64, !dbg !84
   %cond11 = trunc i64 %eq.i64 to i1, !dbg !84
   br i1 %cond11, label %then12, label %else13, !dbg !84
@@ -447,8 +447,8 @@ else13:                                           ; preds = %merge
 merge14:                                          ; preds = %else13
   %a.ptr15 = inttoptr i64 %idx8 to ptr, !dbg !87
   %call16 = call ptr @jv_as_string(ptr %a.ptr15), !dbg !87
-  %r.i64 = ptrtoint ptr %call16 to i64, !dbg !87
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !87
+  %r.nat = ptrtoint ptr %call16 to i64, !dbg !87
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !87
   ret ptr %ret.ptr, !dbg !87
 }
 
@@ -494,8 +494,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !92, !DIExpression(), !99)
   %a.ptr9 = inttoptr i64 %idx8 to ptr, !dbg !98
   %call10 = call i1 @jv_is_int(ptr %a.ptr9), !dbg !98
-  %p.i64 = zext i1 %call10 to i64, !dbg !98
-  %eq = icmp eq i64 %p.i64, 0, !dbg !98
+  %p.nat = zext i1 %call10 to i64, !dbg !98
+  %eq = icmp eq i64 %p.nat, 0, !dbg !98
   %eq.i64 = zext i1 %eq to i64, !dbg !98
   %cond11 = trunc i64 %eq.i64 to i1, !dbg !98
   br i1 %cond11, label %then12, label %else13, !dbg !98
@@ -554,8 +554,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !106, !DIExpression(), !113)
   %a.ptr9 = inttoptr i64 %idx8 to ptr, !dbg !112
   %call10 = call i1 @jv_is_bool(ptr %a.ptr9), !dbg !112
-  %p.i64 = zext i1 %call10 to i64, !dbg !112
-  %eq = icmp eq i64 %p.i64, 0, !dbg !112
+  %p.nat = zext i1 %call10 to i64, !dbg !112
+  %eq = icmp eq i64 %p.nat, 0, !dbg !112
   %eq.i64 = zext i1 %eq to i64, !dbg !112
   %cond11 = trunc i64 %eq.i64 to i1, !dbg !112
   br i1 %cond11, label %then12, label %else13, !dbg !112
@@ -569,8 +569,8 @@ else13:                                           ; preds = %merge
 merge14:                                          ; preds = %else13
   %a.ptr15 = inttoptr i64 %idx8 to ptr, !dbg !115
   %call16 = call i1 @jv_as_bool(ptr %a.ptr15), !dbg !115
-  %p.i6417 = zext i1 %call16 to i64, !dbg !115
-  %r.i1 = trunc i64 %p.i6417 to i1, !dbg !115
+  %p.nat17 = zext i1 %call16 to i64, !dbg !115
+  %r.i1 = trunc i64 %p.nat17 to i1, !dbg !115
   ret i1 %r.i1, !dbg !115
 }
 
@@ -725,8 +725,8 @@ entry:
   %index2 = load i64, ptr %index, align 8, !dbg !148
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !148
   %call = call i1 @json_array_in_bounds(ptr %a.ptr, i64 %index2), !dbg !148
-  %p.i64 = zext i1 %call to i64, !dbg !148
-  %eq = icmp eq i64 %p.i64, 0, !dbg !148
+  %p.nat = zext i1 %call to i64, !dbg !148
+  %eq = icmp eq i64 %p.nat, 0, !dbg !148
   %eq.i64 = zext i1 %eq to i64, !dbg !148
   %cond = trunc i64 %eq.i64 to i1, !dbg !148
   br i1 %cond, label %then, label %else, !dbg !148
@@ -753,8 +753,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !152, !DIExpression(), !157)
   %a.ptr7 = inttoptr i64 %idx to ptr, !dbg !158
   %call8 = call ptr @jv_kind_name(ptr %a.ptr7), !dbg !158
-  %r.i64 = ptrtoint ptr %call8 to i64, !dbg !158
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !158
+  %r.nat = ptrtoint ptr %call8 to i64, !dbg !158
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !158
   ret ptr %ret.ptr, !dbg !158
 }
 
@@ -769,8 +769,8 @@ entry:
   %index2 = load i64, ptr %index, align 8, !dbg !158
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !158
   %call = call i1 @json_array_in_bounds(ptr %a.ptr, i64 %index2), !dbg !158
-  %p.i64 = zext i1 %call to i64, !dbg !158
-  %eq = icmp eq i64 %p.i64, 0, !dbg !158
+  %p.nat = zext i1 %call to i64, !dbg !158
+  %eq = icmp eq i64 %p.nat, 0, !dbg !158
   %eq.i64 = zext i1 %eq to i64, !dbg !158
   %cond = trunc i64 %eq.i64 to i1, !dbg !158
   br i1 %cond, label %then, label %else, !dbg !158
@@ -797,8 +797,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !162, !DIExpression(), !167)
   %a.ptr7 = inttoptr i64 %idx to ptr, !dbg !166
   %call8 = call i1 @jv_is_string(ptr %a.ptr7), !dbg !166
-  %p.i649 = zext i1 %call8 to i64, !dbg !166
-  %eq10 = icmp eq i64 %p.i649, 0, !dbg !166
+  %p.nat9 = zext i1 %call8 to i64, !dbg !166
+  %eq10 = icmp eq i64 %p.nat9, 0, !dbg !166
   %eq.i6411 = zext i1 %eq10 to i64, !dbg !166
   %cond12 = trunc i64 %eq.i6411 to i1, !dbg !166
   br i1 %cond12, label %then13, label %else14, !dbg !166
@@ -812,8 +812,8 @@ else14:                                           ; preds = %merge
 merge15:                                          ; preds = %else14
   %a.ptr16 = inttoptr i64 %idx to ptr, !dbg !169
   %call17 = call ptr @jv_as_string(ptr %a.ptr16), !dbg !169
-  %r.i64 = ptrtoint ptr %call17 to i64, !dbg !169
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !169
+  %r.nat = ptrtoint ptr %call17 to i64, !dbg !169
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !169
   ret ptr %ret.ptr, !dbg !169
 }
 
@@ -828,8 +828,8 @@ entry:
   %index2 = load i64, ptr %index, align 8, !dbg !169
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !169
   %call = call i1 @json_array_in_bounds(ptr %a.ptr, i64 %index2), !dbg !169
-  %p.i64 = zext i1 %call to i64, !dbg !169
-  %eq = icmp eq i64 %p.i64, 0, !dbg !169
+  %p.nat = zext i1 %call to i64, !dbg !169
+  %eq = icmp eq i64 %p.nat, 0, !dbg !169
   %eq.i64 = zext i1 %eq to i64, !dbg !169
   %cond = trunc i64 %eq.i64 to i1, !dbg !169
   br i1 %cond, label %then, label %else, !dbg !169
@@ -856,8 +856,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !173, !DIExpression(), !178)
   %a.ptr7 = inttoptr i64 %idx to ptr, !dbg !177
   %call8 = call i1 @jv_is_int(ptr %a.ptr7), !dbg !177
-  %p.i649 = zext i1 %call8 to i64, !dbg !177
-  %eq10 = icmp eq i64 %p.i649, 0, !dbg !177
+  %p.nat9 = zext i1 %call8 to i64, !dbg !177
+  %eq10 = icmp eq i64 %p.nat9, 0, !dbg !177
   %eq.i6411 = zext i1 %eq10 to i64, !dbg !177
   %cond12 = trunc i64 %eq.i6411 to i1, !dbg !177
   br i1 %cond12, label %then13, label %else14, !dbg !177
@@ -916,8 +916,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !185, !DIExpression(), !192)
   %a.ptr9 = inttoptr i64 %idx8 to ptr, !dbg !191
   %call10 = call i1 @jv_is_float(ptr %a.ptr9), !dbg !191
-  %p.i64 = zext i1 %call10 to i64, !dbg !191
-  %eq = icmp eq i64 %p.i64, 0, !dbg !191
+  %p.nat = zext i1 %call10 to i64, !dbg !191
+  %eq = icmp eq i64 %p.nat, 0, !dbg !191
   %eq.i64 = zext i1 %eq to i64, !dbg !191
   %cond11 = trunc i64 %eq.i64 to i1, !dbg !191
   br i1 %cond11, label %then12, label %else13, !dbg !191
@@ -931,8 +931,8 @@ else13:                                           ; preds = %merge
 merge14:                                          ; preds = %else13
   %a.ptr15 = inttoptr i64 %idx8 to ptr, !dbg !194
   %call16 = call double @jv_as_float(ptr %a.ptr15), !dbg !194
-  %p.i6417 = bitcast double %call16 to i64, !dbg !194
-  %r.f64 = bitcast i64 %p.i6417 to double, !dbg !194
+  %p.nat17 = bitcast double %call16 to i64, !dbg !194
+  %r.f64 = bitcast i64 %p.nat17 to double, !dbg !194
   ret double %r.f64, !dbg !194
 }
 
@@ -947,8 +947,8 @@ entry:
   %index2 = load i64, ptr %index, align 8, !dbg !194
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !194
   %call = call i1 @json_array_in_bounds(ptr %a.ptr, i64 %index2), !dbg !194
-  %p.i64 = zext i1 %call to i64, !dbg !194
-  %eq = icmp eq i64 %p.i64, 0, !dbg !194
+  %p.nat = zext i1 %call to i64, !dbg !194
+  %eq = icmp eq i64 %p.nat, 0, !dbg !194
   %eq.i64 = zext i1 %eq to i64, !dbg !194
   %cond = trunc i64 %eq.i64 to i1, !dbg !194
   br i1 %cond, label %then, label %else, !dbg !194
@@ -975,8 +975,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !198, !DIExpression(), !203)
   %a.ptr7 = inttoptr i64 %idx to ptr, !dbg !202
   %call8 = call i1 @jv_is_bool(ptr %a.ptr7), !dbg !202
-  %p.i649 = zext i1 %call8 to i64, !dbg !202
-  %eq10 = icmp eq i64 %p.i649, 0, !dbg !202
+  %p.nat9 = zext i1 %call8 to i64, !dbg !202
+  %eq10 = icmp eq i64 %p.nat9, 0, !dbg !202
   %eq.i6411 = zext i1 %eq10 to i64, !dbg !202
   %cond12 = trunc i64 %eq.i6411 to i1, !dbg !202
   br i1 %cond12, label %then13, label %else14, !dbg !202
@@ -990,8 +990,8 @@ else14:                                           ; preds = %merge
 merge15:                                          ; preds = %else14
   %a.ptr16 = inttoptr i64 %idx to ptr, !dbg !205
   %call17 = call i1 @jv_as_bool(ptr %a.ptr16), !dbg !205
-  %p.i6418 = zext i1 %call17 to i64, !dbg !205
-  %r.i1 = trunc i64 %p.i6418 to i1, !dbg !205
+  %p.nat18 = zext i1 %call17 to i64, !dbg !205
+  %r.i1 = trunc i64 %p.nat18 to i1, !dbg !205
   ret i1 %r.i1, !dbg !205
 }
 
@@ -1006,8 +1006,8 @@ entry:
   %index2 = load i64, ptr %index, align 8, !dbg !205
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !205
   %call = call i1 @json_array_in_bounds(ptr %a.ptr, i64 %index2), !dbg !205
-  %p.i64 = zext i1 %call to i64, !dbg !205
-  %eq = icmp eq i64 %p.i64, 0, !dbg !205
+  %p.nat = zext i1 %call to i64, !dbg !205
+  %eq = icmp eq i64 %p.nat, 0, !dbg !205
   %eq.i64 = zext i1 %eq to i64, !dbg !205
   %cond = trunc i64 %eq.i64 to i1, !dbg !205
   br i1 %cond, label %then, label %else, !dbg !205
@@ -1034,8 +1034,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !209, !DIExpression(), !214)
   %a.ptr7 = inttoptr i64 %idx to ptr, !dbg !213
   %call8 = call i1 @jv_is_float(ptr %a.ptr7), !dbg !213
-  %p.i649 = zext i1 %call8 to i64, !dbg !213
-  %eq10 = icmp eq i64 %p.i649, 0, !dbg !213
+  %p.nat9 = zext i1 %call8 to i64, !dbg !213
+  %eq10 = icmp eq i64 %p.nat9, 0, !dbg !213
   %eq.i6411 = zext i1 %eq10 to i64, !dbg !213
   %cond12 = trunc i64 %eq.i6411 to i1, !dbg !213
   br i1 %cond12, label %then13, label %else14, !dbg !213
@@ -1049,8 +1049,8 @@ else14:                                           ; preds = %merge
 merge15:                                          ; preds = %else14
   %a.ptr16 = inttoptr i64 %idx to ptr, !dbg !216
   %call17 = call double @jv_as_float(ptr %a.ptr16), !dbg !216
-  %p.i6418 = bitcast double %call17 to i64, !dbg !216
-  %r.f64 = bitcast i64 %p.i6418 to double, !dbg !216
+  %p.nat18 = bitcast double %call17 to i64, !dbg !216
+  %r.f64 = bitcast i64 %p.nat18 to double, !dbg !216
   ret double %r.f64, !dbg !216
 }
 
@@ -1096,8 +1096,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !221, !DIExpression(), !228)
   %a.ptr9 = inttoptr i64 %idx8 to ptr, !dbg !227
   %call10 = call i1 @jv_is_array(ptr %a.ptr9), !dbg !227
-  %p.i64 = zext i1 %call10 to i64, !dbg !227
-  %eq = icmp eq i64 %p.i64, 0, !dbg !227
+  %p.nat = zext i1 %call10 to i64, !dbg !227
+  %eq = icmp eq i64 %p.nat, 0, !dbg !227
   %eq.i64 = zext i1 %eq to i64, !dbg !227
   %cond11 = trunc i64 %eq.i64 to i1, !dbg !227
   br i1 %cond11, label %then12, label %else13, !dbg !227
@@ -1105,8 +1105,8 @@ merge:                                            ; preds = %else
 then12:                                           ; preds = %merge
   %a.ptr15 = inttoptr i64 %idx8 to ptr, !dbg !227
   %call16 = call i1 @jv_is_object(ptr %a.ptr15), !dbg !227
-  %p.i6417 = zext i1 %call16 to i64, !dbg !227
-  %eq18 = icmp eq i64 %p.i6417, 0, !dbg !227
+  %p.nat17 = zext i1 %call16 to i64, !dbg !227
+  %eq18 = icmp eq i64 %p.nat17, 0, !dbg !227
   %eq.i6419 = zext i1 %eq18 to i64, !dbg !227
   %cond20 = trunc i64 %eq.i6419 to i1, !dbg !227
   br i1 %cond20, label %then21, label %else22, !dbg !227
@@ -1141,8 +1141,8 @@ entry:
   %index2 = load i64, ptr %index, align 8, !dbg !230
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !230
   %call = call i1 @json_array_in_bounds(ptr %a.ptr, i64 %index2), !dbg !230
-  %p.i64 = zext i1 %call to i64, !dbg !230
-  %eq = icmp eq i64 %p.i64, 0, !dbg !230
+  %p.nat = zext i1 %call to i64, !dbg !230
+  %eq = icmp eq i64 %p.nat, 0, !dbg !230
   %eq.i64 = zext i1 %eq to i64, !dbg !230
   %cond = trunc i64 %eq.i64 to i1, !dbg !230
   br i1 %cond, label %then, label %else, !dbg !230
@@ -1169,8 +1169,8 @@ merge:                                            ; preds = %else
     #dbg_declare(ptr %val, !234, !DIExpression(), !239)
   %a.ptr7 = inttoptr i64 %idx to ptr, !dbg !238
   %call8 = call i1 @jv_is_array(ptr %a.ptr7), !dbg !238
-  %p.i649 = zext i1 %call8 to i64, !dbg !238
-  %eq10 = icmp eq i64 %p.i649, 0, !dbg !238
+  %p.nat9 = zext i1 %call8 to i64, !dbg !238
+  %eq10 = icmp eq i64 %p.nat9, 0, !dbg !238
   %eq.i6411 = zext i1 %eq10 to i64, !dbg !238
   %cond12 = trunc i64 %eq.i6411 to i1, !dbg !238
   br i1 %cond12, label %then13, label %else14, !dbg !238
@@ -1178,8 +1178,8 @@ merge:                                            ; preds = %else
 then13:                                           ; preds = %merge
   %a.ptr16 = inttoptr i64 %idx to ptr, !dbg !238
   %call17 = call i1 @jv_is_object(ptr %a.ptr16), !dbg !238
-  %p.i6418 = zext i1 %call17 to i64, !dbg !238
-  %eq19 = icmp eq i64 %p.i6418, 0, !dbg !238
+  %p.nat18 = zext i1 %call17 to i64, !dbg !238
+  %eq19 = icmp eq i64 %p.nat18, 0, !dbg !238
   %eq.i6420 = zext i1 %eq19 to i64, !dbg !238
   %cond21 = trunc i64 %eq.i6420 to i1, !dbg !238
   br i1 %cond21, label %then22, label %else23, !dbg !238

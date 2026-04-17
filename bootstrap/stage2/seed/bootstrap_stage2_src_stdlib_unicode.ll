@@ -184,8 +184,8 @@ for.body:                                         ; preds = %for.cond
   %i5 = load i64, ptr %i, align 8, !dbg !8
   %chr = call i64 @byte_at(i64 %v.i644, i64 %i5), !dbg !8
   %call6 = call i1 @uni_is_ascii_byte(i64 %chr), !dbg !8
-  %p.i64 = zext i1 %call6 to i64, !dbg !8
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !8
+  %p.nat = zext i1 %call6 to i64, !dbg !8
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !8
   %not = zext i1 %not.cmp to i64, !dbg !8
   %cond = trunc i64 %not to i1, !dbg !8
   br i1 %cond, label %then, label %else, !dbg !8
@@ -308,8 +308,8 @@ entry:
   store i64 %0, ptr %b, align 8, !dbg !17
   %b1 = load i64, ptr %b, align 8, !dbg !17
   %call = call i1 @uni_is_alpha(i64 %b1), !dbg !17
-  %p.i64 = zext i1 %call to i64, !dbg !17
-  %cond = trunc i64 %p.i64 to i1, !dbg !17
+  %p.nat = zext i1 %call to i64, !dbg !17
+  %cond = trunc i64 %p.nat to i1, !dbg !17
   br i1 %cond, label %then, label %else, !dbg !17
 
 then:                                             ; preds = %entry
@@ -321,8 +321,8 @@ else:                                             ; preds = %entry
 merge:                                            ; preds = %else
   %b2 = load i64, ptr %b, align 8, !dbg !19
   %call3 = call i1 @uni_is_digit(i64 %b2), !dbg !19
-  %p.i644 = zext i1 %call3 to i64, !dbg !19
-  %cond5 = trunc i64 %p.i644 to i1, !dbg !19
+  %p.nat4 = zext i1 %call3 to i64, !dbg !19
+  %cond5 = trunc i64 %p.nat4 to i1, !dbg !19
   br i1 %cond5, label %then6, label %else7, !dbg !19
 
 then6:                                            ; preds = %merge
@@ -806,8 +806,8 @@ while.body:                                       ; preds = %while.cond
   %start6 = load i64, ptr %start, align 8, !dbg !89
   %chr = call i64 @byte_at(i64 %v.i645, i64 %start6), !dbg !89
   %call7 = call i1 @uni_is_space(i64 %chr), !dbg !89
-  %p.i64 = zext i1 %call7 to i64, !dbg !89
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !89
+  %p.nat = zext i1 %call7 to i64, !dbg !89
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !89
   %not = zext i1 %not.cmp to i64, !dbg !89
   %cond8 = trunc i64 %not to i1, !dbg !89
   br i1 %cond8, label %then9, label %else10, !dbg !89
@@ -820,8 +820,8 @@ then9:                                            ; preds = %while.body
   %v.i6413 = ptrtoint ptr %s12 to i64, !dbg !91
   %start14 = load i64, ptr %start, align 8, !dbg !91
   %call15 = call ptr @slice(i64 %v.i6413, i64 %start14, i64 %call), !dbg !91
-  %r.i64 = ptrtoint ptr %call15 to i64, !dbg !91
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !91
+  %r.nat = ptrtoint ptr %call15 to i64, !dbg !91
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !91
   ret ptr %ret.ptr, !dbg !91
 
 else10:                                           ; preds = %while.body
@@ -877,8 +877,8 @@ while.body:                                       ; preds = %while.cond
   %sub = sub i64 %end_pos6, 1, !dbg !102
   %chr = call i64 @byte_at(i64 %v.i645, i64 %sub), !dbg !102
   %call7 = call i1 @uni_is_space(i64 %chr), !dbg !102
-  %p.i64 = zext i1 %call7 to i64, !dbg !102
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !102
+  %p.nat = zext i1 %call7 to i64, !dbg !102
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !102
   %not = zext i1 %not.cmp to i64, !dbg !102
   %cond8 = trunc i64 %not to i1, !dbg !102
   br i1 %cond8, label %then9, label %else10, !dbg !102
@@ -891,8 +891,8 @@ then9:                                            ; preds = %while.body
   %v.i6413 = ptrtoint ptr %s12 to i64, !dbg !104
   %end_pos14 = load i64, ptr %end_pos, align 8, !dbg !104
   %call15 = call ptr @slice(i64 %v.i6413, i64 0, i64 %end_pos14), !dbg !104
-  %r.i64 = ptrtoint ptr %call15 to i64, !dbg !104
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !104
+  %r.nat = ptrtoint ptr %call15 to i64, !dbg !104
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !104
   ret ptr %ret.ptr, !dbg !104
 
 else10:                                           ; preds = %while.body
@@ -958,12 +958,12 @@ and.rhs:                                          ; preds = %while.cond
   %start5 = load i64, ptr %start, align 8, !dbg !116
   %chr = call i64 @byte_at(i64 %v.i644, i64 %start5), !dbg !116
   %call6 = call i1 @uni_is_space(i64 %chr), !dbg !116
-  %p.i64 = zext i1 %call6 to i64, !dbg !116
-  %and.r = trunc i64 %p.i64 to i1, !dbg !116
+  %p.nat = zext i1 %call6 to i64, !dbg !116
+  %and.r = trunc i64 %p.nat to i1, !dbg !116
   br label %and.merge, !dbg !116
 
 and.merge:                                        ; preds = %and.rhs, %while.cond
-  %and = phi i64 [ 0, %while.cond ], [ %p.i64, %and.rhs ], !dbg !116
+  %and = phi i64 [ 0, %while.cond ], [ %p.nat, %and.rhs ], !dbg !116
   %cond7 = trunc i64 %and to i1, !dbg !116
   br i1 %cond7, label %while.body, label %while.end, !dbg !116
 
@@ -999,8 +999,8 @@ while.end18:                                      ; preds = %and.merge23
   %start37 = load i64, ptr %start, align 8, !dbg !123
   %end_pos38 = load i64, ptr %end_pos, align 8, !dbg !123
   %call39 = call ptr @slice(i64 %v.i6436, i64 %start37, i64 %end_pos38), !dbg !123
-  %r.i64 = ptrtoint ptr %call39 to i64, !dbg !123
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !123
+  %r.nat = ptrtoint ptr %call39 to i64, !dbg !123
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !123
   ret ptr %ret.ptr, !dbg !123
 
 and.rhs22:                                        ; preds = %while.cond16
@@ -1010,12 +1010,12 @@ and.rhs22:                                        ; preds = %while.cond16
   %sub = sub i64 %end_pos26, 1, !dbg !121
   %chr27 = call i64 @byte_at(i64 %v.i6425, i64 %sub), !dbg !121
   %call28 = call i1 @uni_is_space(i64 %chr27), !dbg !121
-  %p.i6429 = zext i1 %call28 to i64, !dbg !121
-  %and.r30 = trunc i64 %p.i6429 to i1, !dbg !121
+  %p.nat29 = zext i1 %call28 to i64, !dbg !121
+  %and.r30 = trunc i64 %p.nat29 to i1, !dbg !121
   br label %and.merge23, !dbg !121
 
 and.merge23:                                      ; preds = %and.rhs22, %while.cond16
-  %and31 = phi i64 [ 0, %while.cond16 ], [ %p.i6429, %and.rhs22 ], !dbg !121
+  %and31 = phi i64 [ 0, %while.cond16 ], [ %p.nat29, %and.rhs22 ], !dbg !121
   %cond32 = trunc i64 %and31 to i1, !dbg !121
   br i1 %cond32, label %while.body17, label %while.end18, !dbg !121
 }
@@ -1256,10 +1256,10 @@ while.body:                                       ; preds = %while.cond
   %i14 = load i64, ptr %i, align 8, !dbg !163
   %add15 = add i64 %i14, %call4, !dbg !163
   %call16 = call ptr @slice(i64 %v.i6412, i64 %i13, i64 %add15), !dbg !163
-  %r.i64 = ptrtoint ptr %call16 to i64, !dbg !163
+  %r.nat = ptrtoint ptr %call16 to i64, !dbg !163
   %needle17 = load ptr, ptr %needle, align 8, !dbg !163
   %v.i6418 = ptrtoint ptr %needle17 to i64, !dbg !163
-  %streq = call i64 @str_eq(i64 %r.i64, i64 %v.i6418), !dbg !163
+  %streq = call i64 @str_eq(i64 %r.nat, i64 %v.i6418), !dbg !163
   %cond19 = trunc i64 %streq to i1, !dbg !163
   br i1 %cond19, label %then20, label %else21, !dbg !163
 

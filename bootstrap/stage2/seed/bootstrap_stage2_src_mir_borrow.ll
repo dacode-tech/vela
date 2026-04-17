@@ -593,9 +593,9 @@ then23:                                           ; preds = %then19
   %body26 = load i64, ptr %body, align 8, !dbg !64
   %a.ptr = inttoptr i64 %body26 to ptr, !dbg !64
   %call27 = call ptr @local_name(ptr %a.ptr, i64 %fget3), !dbg !64
-  %r.i64 = ptrtoint ptr %call27 to i64, !dbg !64
+  %r.nat = ptrtoint ptr %call27 to i64, !dbg !64
   %name = alloca i64, align 8, !dbg !64
-  store i64 %r.i64, ptr %name, align 8, !dbg !64
+  store i64 %r.nat, ptr %name, align 8, !dbg !64
     #dbg_declare(ptr %name, !53, !DIExpression(), !65)
   %eq = icmp eq i64 %idx15, -1, !dbg !64
   %eq.i64 = zext i1 %eq to i64, !dbg !64
@@ -621,7 +621,7 @@ then29:                                           ; preds = %then23
   %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !64
   store i64 %pos33, ptr %field, align 8, !dbg !64
   %field34 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !64
-  store i64 %r.i64, ptr %field34, align 8, !dbg !64
+  store i64 %r.nat, ptr %field34, align 8, !dbg !64
   %field35 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !64
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [55 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), ptr %field35, align 8, !dbg !64
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !64
@@ -635,7 +635,7 @@ else30:                                           ; preds = %then23
   %field40 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct38, i32 0, i32 0, !dbg !64
   store i64 %pos39, ptr %field40, align 8, !dbg !64
   %field41 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct38, i32 0, i32 1, !dbg !64
-  store i64 %r.i64, ptr %field41, align 8, !dbg !64
+  store i64 %r.nat, ptr %field41, align 8, !dbg !64
   %field42 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct38, i32 0, i32 2, !dbg !64
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [51 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), ptr %field42, align 8, !dbg !64
   %struct.i6443 = ptrtoint ptr %struct38 to i64, !dbg !64
@@ -650,9 +650,9 @@ then53:                                           ; preds = %else20
   %body56 = load i64, ptr %body, align 8, !dbg !55
   %a.ptr57 = inttoptr i64 %body56 to ptr, !dbg !55
   %call58 = call ptr @local_name(ptr %a.ptr57, i64 %fget3), !dbg !55
-  %r.i6459 = ptrtoint ptr %call58 to i64, !dbg !55
+  %r.nat59 = ptrtoint ptr %call58 to i64, !dbg !55
   %name60 = alloca i64, align 8, !dbg !55
-  store i64 %r.i6459, ptr %name60, align 8, !dbg !55
+  store i64 %r.nat59, ptr %name60, align 8, !dbg !55
     #dbg_declare(ptr %name60, !54, !DIExpression(), !66)
   %errors61 = load i64, ptr %errors, align 8, !dbg !55
   %struct62 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !55
@@ -660,7 +660,7 @@ then53:                                           ; preds = %else20
   %field64 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct62, i32 0, i32 0, !dbg !55
   store i64 %pos63, ptr %field64, align 8, !dbg !55
   %field65 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct62, i32 0, i32 1, !dbg !55
-  store i64 %r.i6459, ptr %field65, align 8, !dbg !55
+  store i64 %r.nat59, ptr %field65, align 8, !dbg !55
   %field66 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct62, i32 0, i32 2, !dbg !55
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [54 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64), ptr %field66, align 8, !dbg !55
   %struct.i6467 = ptrtoint ptr %struct62 to i64, !dbg !55

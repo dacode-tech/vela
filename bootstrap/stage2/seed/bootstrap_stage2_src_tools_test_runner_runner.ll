@@ -657,10 +657,10 @@ merge:                                            ; preds = %else
   %v.i6414 = ptrtoint ptr %s13 to i64, !dbg !34
   %call15 = call i64 @len(i64 %v.i6414), !dbg !34
   %call16 = call ptr @slice(i64 %v.i6412, i64 %sub, i64 %call15), !dbg !34
-  %r.i64 = ptrtoint ptr %call16 to i64, !dbg !34
+  %r.nat = ptrtoint ptr %call16 to i64, !dbg !34
   %suffix17 = load ptr, ptr %suffix, align 8, !dbg !34
   %v.i6418 = ptrtoint ptr %suffix17 to i64, !dbg !34
-  %streq = call i64 @str_eq(i64 %r.i64, i64 %v.i6418), !dbg !34
+  %streq = call i64 @str_eq(i64 %r.nat, i64 %v.i6418), !dbg !34
   %r.i1 = trunc i64 %streq to i1, !dbg !34
   ret i1 %r.i1, !dbg !34
 }
@@ -743,10 +743,10 @@ while.body:                                       ; preds = %while.cond
   %call28 = call i64 @len(i64 %v.i6427), !dbg !45
   %add29 = add i64 %i25, %call28, !dbg !45
   %call30 = call ptr @slice(i64 %v.i6423, i64 %i24, i64 %add29), !dbg !45
-  %r.i64 = ptrtoint ptr %call30 to i64, !dbg !45
+  %r.nat = ptrtoint ptr %call30 to i64, !dbg !45
   %needle31 = load ptr, ptr %needle, align 8, !dbg !45
   %v.i6432 = ptrtoint ptr %needle31 to i64, !dbg !45
-  %streq = call i64 @str_eq(i64 %r.i64, i64 %v.i6432), !dbg !45
+  %streq = call i64 @str_eq(i64 %r.nat, i64 %v.i6432), !dbg !45
   %cond33 = trunc i64 %streq to i1, !dbg !45
   br i1 %cond33, label %then34, label %else35, !dbg !45
 
@@ -774,8 +774,8 @@ entry:
   %v.i64 = ptrtoint ptr %path1 to i64, !dbg !50
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !50
   %call = call i1 @ends_with(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr)), !dbg !50
-  %p.i64 = zext i1 %call to i64, !dbg !50
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !50
+  %p.nat = zext i1 %call to i64, !dbg !50
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !50
   ret i1 %r.i1, !dbg !50
 }
 
@@ -787,8 +787,8 @@ entry:
   %v.i64 = ptrtoint ptr %path1 to i64, !dbg !52
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !52
   %call = call i1 @ends_with(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !52
-  %p.i64 = zext i1 %call to i64, !dbg !52
-  %r.i1 = trunc i64 %p.i64 to i1, !dbg !52
+  %p.nat = zext i1 %call to i64, !dbg !52
+  %r.i1 = trunc i64 %p.nat to i1, !dbg !52
   ret i1 %r.i1, !dbg !52
 }
 
@@ -800,8 +800,8 @@ entry:
   %v.i64 = ptrtoint ptr %path1 to i64, !dbg !52
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !52
   %call = call i1 @ends_with(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr)), !dbg !52
-  %p.i64 = zext i1 %call to i64, !dbg !52
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !52
+  %p.nat = zext i1 %call to i64, !dbg !52
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !52
   %not = zext i1 %not.cmp to i64, !dbg !52
   %cond = trunc i64 %not to i1, !dbg !52
   br i1 %cond, label %then, label %else, !dbg !52
@@ -817,8 +817,8 @@ merge:                                            ; preds = %else
   %v.i643 = ptrtoint ptr %path2 to i64, !dbg !54
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !54
   %call5 = call i1 @is_test_file(ptr %a.ptr4), !dbg !54
-  %p.i646 = zext i1 %call5 to i64, !dbg !54
-  %cond7 = trunc i64 %p.i646 to i1, !dbg !54
+  %p.nat6 = zext i1 %call5 to i64, !dbg !54
+  %cond7 = trunc i64 %p.nat6 to i1, !dbg !54
   br i1 %cond7, label %then8, label %else9, !dbg !54
 
 then8:                                            ; preds = %merge
@@ -832,8 +832,8 @@ merge10:                                          ; preds = %else9
   %v.i6412 = ptrtoint ptr %path11 to i64, !dbg !55
   %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !55
   %call14 = call i1 @is_fixture_file(ptr %a.ptr13), !dbg !55
-  %p.i6415 = zext i1 %call14 to i64, !dbg !55
-  %cond16 = trunc i64 %p.i6415 to i1, !dbg !55
+  %p.nat15 = zext i1 %call14 to i64, !dbg !55
+  %cond16 = trunc i64 %p.nat15 to i1, !dbg !55
   br i1 %cond16, label %then17, label %else18, !dbg !55
 
 then17:                                           ; preds = %merge10
@@ -854,8 +854,8 @@ entry:
   %v.i64 = ptrtoint ptr %path1 to i64, !dbg !57
   %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !57
   %call = call i1 @is_fixture_file(ptr %a.ptr), !dbg !57
-  %p.i64 = zext i1 %call to i64, !dbg !57
-  %cond = trunc i64 %p.i64 to i1, !dbg !57
+  %p.nat = zext i1 %call to i64, !dbg !57
+  %cond = trunc i64 %p.nat to i1, !dbg !57
   br i1 %cond, label %then, label %else, !dbg !57
 
 then:                                             ; preds = %entry
@@ -869,8 +869,8 @@ merge:                                            ; preds = %else
   %v.i643 = ptrtoint ptr %path2 to i64, !dbg !59
   %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !59
   %call5 = call i1 @is_test_file(ptr %a.ptr4), !dbg !59
-  %p.i646 = zext i1 %call5 to i64, !dbg !59
-  %cond7 = trunc i64 %p.i646 to i1, !dbg !59
+  %p.nat6 = zext i1 %call5 to i64, !dbg !59
+  %cond7 = trunc i64 %p.nat6 to i1, !dbg !59
   br i1 %cond7, label %then8, label %else9, !dbg !59
 
 then8:                                            ; preds = %merge
@@ -914,8 +914,8 @@ then:                                             ; preds = %entry
   %a.ptr = inttoptr i64 %name to ptr, !dbg !61
   %a.ptr11 = inttoptr i64 %name_pattern10 to ptr, !dbg !61
   %call12 = call i1 @contains_substr(ptr %a.ptr, ptr %a.ptr11), !dbg !61
-  %p.i64 = zext i1 %call12 to i64, !dbg !61
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !61
+  %p.nat = zext i1 %call12 to i64, !dbg !61
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !61
   %not = zext i1 %not.cmp to i64, !dbg !61
   %cond13 = trunc i64 %not to i1, !dbg !61
   br i1 %cond13, label %then14, label %else15, !dbg !61
@@ -959,8 +959,8 @@ then25:                                           ; preds = %merge
   %a.ptr37 = inttoptr i64 %file_path to ptr, !dbg !65
   %a.ptr38 = inttoptr i64 %file_pattern36 to ptr, !dbg !65
   %call39 = call i1 @contains_substr(ptr %a.ptr37, ptr %a.ptr38), !dbg !65
-  %p.i6440 = zext i1 %call39 to i64, !dbg !65
-  %not.cmp41 = icmp eq i64 %p.i6440, 0, !dbg !65
+  %p.nat40 = zext i1 %call39 to i64, !dbg !65
+  %not.cmp41 = icmp eq i64 %p.nat40, 0, !dbg !65
   %not42 = zext i1 %not.cmp41 to i64, !dbg !65
   %cond43 = trunc i64 %not42 to i1, !dbg !65
   br i1 %cond43, label %then44, label %else45, !dbg !65
@@ -1096,8 +1096,8 @@ merge:                                            ; preds = %else, %merge9
   %a.ptr = inttoptr i64 %v.i6411 to ptr, !dbg !78
   %a.ptr14 = inttoptr i64 %v.i6413 to ptr, !dbg !78
   %call = call i1 @matches_filter(ptr %a.ptr, ptr %a.ptr14), !dbg !78
-  %p.i64 = zext i1 %call to i64, !dbg !78
-  %not.cmp = icmp eq i64 %p.i64, 0, !dbg !78
+  %p.nat = zext i1 %call to i64, !dbg !78
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !78
   %not = zext i1 %not.cmp to i64, !dbg !78
   %cond15 = trunc i64 %not to i1, !dbg !78
   br i1 %cond15, label %then16, label %else17, !dbg !78

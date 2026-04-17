@@ -202,8 +202,8 @@ for.body19:                                       ; preds = %for.cond18
   %a.ptr30 = inttoptr i64 %call12 to ptr, !dbg !70
   %a.ptr31 = inttoptr i64 %liveness28 to ptr, !dbg !70
   %call32 = call i1 @is_dead_stmt(ptr %a.ptr, i64 %bid26, i64 %si27, ptr %a.ptr29, ptr %a.ptr30, ptr %a.ptr31, i64 %call16), !dbg !70
-  %p.i64 = zext i1 %call32 to i64, !dbg !70
-  %cond33 = trunc i64 %p.i64 to i1, !dbg !70
+  %p.nat = zext i1 %call32 to i64, !dbg !70
+  %cond33 = trunc i64 %p.nat to i1, !dbg !70
   br i1 %cond33, label %then34, label %else35, !dbg !70
 
 for.inc20:                                        ; preds = %merge36
@@ -437,8 +437,8 @@ merge14:                                          ; preds = %else13
   %a.ptr19 = inttoptr i64 %blk_stmts15 to ptr, !dbg !87
   %a.ptr20 = inttoptr i64 %term17 to ptr, !dbg !87
   %call21 = call i1 @is_used_after(ptr %a.ptr19, i64 %si16, i64 %call3, ptr %a.ptr20, i64 %num_locals18), !dbg !87
-  %p.i64 = zext i1 %call21 to i64, !dbg !87
-  %cond22 = trunc i64 %p.i64 to i1, !dbg !87
+  %p.nat = zext i1 %call21 to i64, !dbg !87
+  %cond22 = trunc i64 %p.nat to i1, !dbg !87
   br i1 %cond22, label %then23, label %else24, !dbg !87
 
 then23:                                           ; preds = %merge14
@@ -707,8 +707,8 @@ entry:
   %a.ptr5 = inttoptr i64 %cfg4 to ptr, !dbg !117
   %a.ptr6 = inttoptr i64 %call to ptr, !dbg !117
   %call7 = call ptr @eliminate_dead_code(ptr %a.ptr, ptr %a.ptr5, ptr %a.ptr6), !dbg !117
-  %r.i64 = ptrtoint ptr %call7 to i64, !dbg !117
-  %ret.ptr = inttoptr i64 %r.i64 to ptr, !dbg !117
+  %r.nat = ptrtoint ptr %call7 to i64, !dbg !117
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !117
   ret ptr %ret.ptr, !dbg !117
 }
 

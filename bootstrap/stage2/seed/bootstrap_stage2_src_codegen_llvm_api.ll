@@ -170,6 +170,14 @@ declare void @LLVMInitializeRISCVTargetMC()
 
 declare void @LLVMInitializeRISCVAsmPrinter()
 
+declare void @LLVMInitializeARMTargetInfo()
+
+declare void @LLVMInitializeARMTarget()
+
+declare void @LLVMInitializeARMTargetMC()
+
+declare void @LLVMInitializeARMAsmPrinter()
+
 declare void @LLVMDisposeTargetData(i64)
 
 declare i64 @LLVMGetDefaultTargetTriple()
@@ -747,17 +755,27 @@ entry:
   ret void, !dbg !61
 }
 
-define void @init_all_targets() !dbg !68 {
+define void @init_target_arm() !dbg !68 {
+entry:
+  call void @LLVMInitializeARMTargetInfo(), !dbg !61
+  call void @LLVMInitializeARMTarget(), !dbg !61
+  call void @LLVMInitializeARMTargetMC(), !dbg !61
+  call void @LLVMInitializeARMAsmPrinter(), !dbg !61
+  ret void, !dbg !61
+}
+
+define void @init_all_targets() !dbg !69 {
 entry:
   call void @init_target_aarch64(), !dbg !61
   call void @init_target_x86(), !dbg !61
   call void @init_target_wasm(), !dbg !61
   call void @init_target_avr(), !dbg !61
   call void @init_target_riscv(), !dbg !61
+  call void @init_target_arm(), !dbg !61
   ret void, !dbg !61
 }
 
-define i64 @create_target_machine(i64 %0, ptr %1, ptr %2, ptr %3, i64 %4, i64 %5, i64 %6) !dbg !69 {
+define i64 @create_target_machine(i64 %0, ptr %1, ptr %2, ptr %3, i64 %4, i64 %5, i64 %6) !dbg !70 {
 entry:
   %target = alloca i64, align 8, !dbg !61
   store i64 %0, ptr %target, align 8, !dbg !61
@@ -773,302 +791,302 @@ entry:
   store i64 %5, ptr %reloc, align 8, !dbg !61
   %model = alloca i64, align 8, !dbg !61
   store i64 %6, ptr %model, align 8, !dbg !61
-  %target1 = load i64, ptr %target, align 8, !dbg !70
-  %triple2 = load ptr, ptr %triple, align 8, !dbg !70
-  %v.i64 = ptrtoint ptr %triple2 to i64, !dbg !70
-  %cpu3 = load ptr, ptr %cpu, align 8, !dbg !70
-  %v.i644 = ptrtoint ptr %cpu3 to i64, !dbg !70
-  %features5 = load ptr, ptr %features, align 8, !dbg !70
-  %v.i646 = ptrtoint ptr %features5 to i64, !dbg !70
-  %opt7 = load i64, ptr %opt, align 8, !dbg !70
-  %reloc8 = load i64, ptr %reloc, align 8, !dbg !70
-  %model9 = load i64, ptr %model, align 8, !dbg !70
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !70
-  %a.ptr10 = inttoptr i64 %v.i644 to ptr, !dbg !70
-  %a.ptr11 = inttoptr i64 %v.i646 to ptr, !dbg !70
-  %call = call i64 @LLVMCreateTargetMachine(i64 %target1, ptr %a.ptr, ptr %a.ptr10, ptr %a.ptr11, i64 %opt7, i64 %reloc8, i64 %model9), !dbg !70
-  ret i64 %call, !dbg !70
+  %target1 = load i64, ptr %target, align 8, !dbg !71
+  %triple2 = load ptr, ptr %triple, align 8, !dbg !71
+  %v.i64 = ptrtoint ptr %triple2 to i64, !dbg !71
+  %cpu3 = load ptr, ptr %cpu, align 8, !dbg !71
+  %v.i644 = ptrtoint ptr %cpu3 to i64, !dbg !71
+  %features5 = load ptr, ptr %features, align 8, !dbg !71
+  %v.i646 = ptrtoint ptr %features5 to i64, !dbg !71
+  %opt7 = load i64, ptr %opt, align 8, !dbg !71
+  %reloc8 = load i64, ptr %reloc, align 8, !dbg !71
+  %model9 = load i64, ptr %model, align 8, !dbg !71
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !71
+  %a.ptr10 = inttoptr i64 %v.i644 to ptr, !dbg !71
+  %a.ptr11 = inttoptr i64 %v.i646 to ptr, !dbg !71
+  %call = call i64 @LLVMCreateTargetMachine(i64 %target1, ptr %a.ptr, ptr %a.ptr10, ptr %a.ptr11, i64 %opt7, i64 %reloc8, i64 %model9), !dbg !71
+  ret i64 %call, !dbg !71
 }
 
-define void @dispose_target_machine(i64 %0) !dbg !71 {
+define void @dispose_target_machine(i64 %0) !dbg !72 {
 entry:
-  %tm = alloca i64, align 8, !dbg !70
-  store i64 %0, ptr %tm, align 8, !dbg !70
-  %tm1 = load i64, ptr %tm, align 8, !dbg !70
-  call void @LLVMDisposeTargetMachine(i64 %tm1), !dbg !70
-  ret void, !dbg !70
+  %tm = alloca i64, align 8, !dbg !71
+  store i64 %0, ptr %tm, align 8, !dbg !71
+  %tm1 = load i64, ptr %tm, align 8, !dbg !71
+  call void @LLVMDisposeTargetMachine(i64 %tm1), !dbg !71
+  ret void, !dbg !71
 }
 
-define i64 @emit_to_file(i64 %0, i64 %1, ptr %2, i64 %3) !dbg !72 {
+define i64 @emit_to_file(i64 %0, i64 %1, ptr %2, i64 %3) !dbg !73 {
 entry:
-  %tm = alloca i64, align 8, !dbg !70
-  store i64 %0, ptr %tm, align 8, !dbg !70
-  %mod_handle = alloca i64, align 8, !dbg !70
-  store i64 %1, ptr %mod_handle, align 8, !dbg !70
-  %path = alloca ptr, align 8, !dbg !70
-  store ptr %2, ptr %path, align 8, !dbg !70
-  %file_type = alloca i64, align 8, !dbg !70
-  store i64 %3, ptr %file_type, align 8, !dbg !70
-  %tm1 = load i64, ptr %tm, align 8, !dbg !73
-  %mod_handle2 = load i64, ptr %mod_handle, align 8, !dbg !73
-  %path3 = load ptr, ptr %path, align 8, !dbg !73
-  %v.i64 = ptrtoint ptr %path3 to i64, !dbg !73
-  %file_type4 = load i64, ptr %file_type, align 8, !dbg !73
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !73
-  %call = call i64 @LLVMTargetMachineEmitToFile(i64 %tm1, i64 %mod_handle2, ptr %a.ptr, i64 %file_type4, i64 0), !dbg !73
-  ret i64 %call, !dbg !73
+  %tm = alloca i64, align 8, !dbg !71
+  store i64 %0, ptr %tm, align 8, !dbg !71
+  %mod_handle = alloca i64, align 8, !dbg !71
+  store i64 %1, ptr %mod_handle, align 8, !dbg !71
+  %path = alloca ptr, align 8, !dbg !71
+  store ptr %2, ptr %path, align 8, !dbg !71
+  %file_type = alloca i64, align 8, !dbg !71
+  store i64 %3, ptr %file_type, align 8, !dbg !71
+  %tm1 = load i64, ptr %tm, align 8, !dbg !74
+  %mod_handle2 = load i64, ptr %mod_handle, align 8, !dbg !74
+  %path3 = load ptr, ptr %path, align 8, !dbg !74
+  %v.i64 = ptrtoint ptr %path3 to i64, !dbg !74
+  %file_type4 = load i64, ptr %file_type, align 8, !dbg !74
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !74
+  %call = call i64 @LLVMTargetMachineEmitToFile(i64 %tm1, i64 %mod_handle2, ptr %a.ptr, i64 %file_type4, i64 0), !dbg !74
+  ret i64 %call, !dbg !74
 }
 
-define void @apply_data_layout(i64 %0, i64 %1) !dbg !74 {
+define void @apply_data_layout(i64 %0, i64 %1) !dbg !75 {
 entry:
-  %tm = alloca i64, align 8, !dbg !73
-  store i64 %0, ptr %tm, align 8, !dbg !73
-  %mod_handle = alloca i64, align 8, !dbg !73
-  store i64 %1, ptr %mod_handle, align 8, !dbg !73
-  %tm1 = load i64, ptr %tm, align 8, !dbg !77
-  %call = call i64 @LLVMCreateTargetDataLayout(i64 %tm1), !dbg !77
-  %dl = alloca i64, align 8, !dbg !77
-  store i64 %call, ptr %dl, align 8, !dbg !77
-    #dbg_declare(ptr %dl, !76, !DIExpression(), !78)
-  %mod_handle2 = load i64, ptr %mod_handle, align 8, !dbg !77
-  call void @LLVMSetModuleDataLayout(i64 %mod_handle2, i64 %call), !dbg !77
-  call void @LLVMDisposeTargetData(i64 %call), !dbg !77
-  ret void, !dbg !77
+  %tm = alloca i64, align 8, !dbg !74
+  store i64 %0, ptr %tm, align 8, !dbg !74
+  %mod_handle = alloca i64, align 8, !dbg !74
+  store i64 %1, ptr %mod_handle, align 8, !dbg !74
+  %tm1 = load i64, ptr %tm, align 8, !dbg !78
+  %call = call i64 @LLVMCreateTargetDataLayout(i64 %tm1), !dbg !78
+  %dl = alloca i64, align 8, !dbg !78
+  store i64 %call, ptr %dl, align 8, !dbg !78
+    #dbg_declare(ptr %dl, !77, !DIExpression(), !79)
+  %mod_handle2 = load i64, ptr %mod_handle, align 8, !dbg !78
+  call void @LLVMSetModuleDataLayout(i64 %mod_handle2, i64 %call), !dbg !78
+  call void @LLVMDisposeTargetData(i64 %call), !dbg !78
+  ret void, !dbg !78
 }
 
-define i64 @get_data_layout_string(i64 %0) !dbg !79 {
+define i64 @get_data_layout_string(i64 %0) !dbg !80 {
 entry:
-  %tm = alloca i64, align 8, !dbg !77
-  store i64 %0, ptr %tm, align 8, !dbg !77
-  %tm1 = load i64, ptr %tm, align 8, !dbg !83
-  %call = call i64 @LLVMCreateTargetDataLayout(i64 %tm1), !dbg !83
-  %dl = alloca i64, align 8, !dbg !83
-  store i64 %call, ptr %dl, align 8, !dbg !83
-    #dbg_declare(ptr %dl, !81, !DIExpression(), !84)
-  %call2 = call i64 @LLVMCopyStringRepOfTargetData(i64 %call), !dbg !85
-  %s = alloca i64, align 8, !dbg !85
-  store i64 %call2, ptr %s, align 8, !dbg !85
-    #dbg_declare(ptr %s, !82, !DIExpression(), !86)
-  call void @LLVMDisposeTargetData(i64 %call), !dbg !85
-  ret i64 %call2, !dbg !87
+  %tm = alloca i64, align 8, !dbg !78
+  store i64 %0, ptr %tm, align 8, !dbg !78
+  %tm1 = load i64, ptr %tm, align 8, !dbg !84
+  %call = call i64 @LLVMCreateTargetDataLayout(i64 %tm1), !dbg !84
+  %dl = alloca i64, align 8, !dbg !84
+  store i64 %call, ptr %dl, align 8, !dbg !84
+    #dbg_declare(ptr %dl, !82, !DIExpression(), !85)
+  %call2 = call i64 @LLVMCopyStringRepOfTargetData(i64 %call), !dbg !86
+  %s = alloca i64, align 8, !dbg !86
+  store i64 %call2, ptr %s, align 8, !dbg !86
+    #dbg_declare(ptr %s, !83, !DIExpression(), !87)
+  call void @LLVMDisposeTargetData(i64 %call), !dbg !86
+  ret i64 %call2, !dbg !88
 }
 
-define i64 @get_default_triple() !dbg !88 {
+define i64 @get_default_triple() !dbg !89 {
 entry:
-  %call = call i64 @LLVMGetDefaultTargetTriple(), !dbg !89
-  ret i64 %call, !dbg !89
+  %call = call i64 @LLVMGetDefaultTargetTriple(), !dbg !90
+  ret i64 %call, !dbg !90
 }
 
-define i64 @const_int(i64 %0, i64 %1, i64 %2) !dbg !90 {
+define i64 @const_int(i64 %0, i64 %1, i64 %2) !dbg !91 {
 entry:
-  %ty = alloca i64, align 8, !dbg !89
-  store i64 %0, ptr %ty, align 8, !dbg !89
-  %val = alloca i64, align 8, !dbg !89
-  store i64 %1, ptr %val, align 8, !dbg !89
-  %sign_extend = alloca i64, align 8, !dbg !89
-  store i64 %2, ptr %sign_extend, align 8, !dbg !89
-  %ty1 = load i64, ptr %ty, align 8, !dbg !91
-  %val2 = load i64, ptr %val, align 8, !dbg !91
-  %sign_extend3 = load i64, ptr %sign_extend, align 8, !dbg !91
-  %call = call i64 @LLVMConstInt(i64 %ty1, i64 %val2, i64 %sign_extend3), !dbg !91
-  ret i64 %call, !dbg !91
+  %ty = alloca i64, align 8, !dbg !90
+  store i64 %0, ptr %ty, align 8, !dbg !90
+  %val = alloca i64, align 8, !dbg !90
+  store i64 %1, ptr %val, align 8, !dbg !90
+  %sign_extend = alloca i64, align 8, !dbg !90
+  store i64 %2, ptr %sign_extend, align 8, !dbg !90
+  %ty1 = load i64, ptr %ty, align 8, !dbg !92
+  %val2 = load i64, ptr %val, align 8, !dbg !92
+  %sign_extend3 = load i64, ptr %sign_extend, align 8, !dbg !92
+  %call = call i64 @LLVMConstInt(i64 %ty1, i64 %val2, i64 %sign_extend3), !dbg !92
+  ret i64 %call, !dbg !92
 }
 
-define i64 @const_real(i64 %0, i64 %1) !dbg !92 {
+define i64 @const_real(i64 %0, i64 %1) !dbg !93 {
 entry:
-  %ty = alloca i64, align 8, !dbg !91
-  store i64 %0, ptr %ty, align 8, !dbg !91
-  %val_bits = alloca i64, align 8, !dbg !91
-  store i64 %1, ptr %val_bits, align 8, !dbg !91
-  %ty1 = load i64, ptr %ty, align 8, !dbg !93
-  %val_bits2 = load i64, ptr %val_bits, align 8, !dbg !93
-  %call = call i64 @LLVMConstReal(i64 %ty1, i64 %val_bits2), !dbg !93
-  ret i64 %call, !dbg !93
+  %ty = alloca i64, align 8, !dbg !92
+  store i64 %0, ptr %ty, align 8, !dbg !92
+  %val_bits = alloca i64, align 8, !dbg !92
+  store i64 %1, ptr %val_bits, align 8, !dbg !92
+  %ty1 = load i64, ptr %ty, align 8, !dbg !94
+  %val_bits2 = load i64, ptr %val_bits, align 8, !dbg !94
+  %call = call i64 @LLVMConstReal(i64 %ty1, i64 %val_bits2), !dbg !94
+  ret i64 %call, !dbg !94
 }
 
-define i64 @const_null(i64 %0) !dbg !94 {
+define i64 @const_null(i64 %0) !dbg !95 {
 entry:
-  %ty = alloca i64, align 8, !dbg !93
-  store i64 %0, ptr %ty, align 8, !dbg !93
-  %ty1 = load i64, ptr %ty, align 8, !dbg !95
-  %call = call i64 @LLVMConstNull(i64 %ty1), !dbg !95
-  ret i64 %call, !dbg !95
+  %ty = alloca i64, align 8, !dbg !94
+  store i64 %0, ptr %ty, align 8, !dbg !94
+  %ty1 = load i64, ptr %ty, align 8, !dbg !96
+  %call = call i64 @LLVMConstNull(i64 %ty1), !dbg !96
+  ret i64 %call, !dbg !96
 }
 
-define i64 @const_ptr_null(i64 %0) !dbg !96 {
+define i64 @const_ptr_null(i64 %0) !dbg !97 {
 entry:
-  %ty = alloca i64, align 8, !dbg !95
-  store i64 %0, ptr %ty, align 8, !dbg !95
-  %ty1 = load i64, ptr %ty, align 8, !dbg !97
-  %call = call i64 @LLVMConstPointerNull(i64 %ty1), !dbg !97
-  ret i64 %call, !dbg !97
+  %ty = alloca i64, align 8, !dbg !96
+  store i64 %0, ptr %ty, align 8, !dbg !96
+  %ty1 = load i64, ptr %ty, align 8, !dbg !98
+  %call = call i64 @LLVMConstPointerNull(i64 %ty1), !dbg !98
+  ret i64 %call, !dbg !98
 }
 
-define i64 @get_undef(i64 %0) !dbg !98 {
+define i64 @get_undef(i64 %0) !dbg !99 {
 entry:
-  %ty = alloca i64, align 8, !dbg !97
-  store i64 %0, ptr %ty, align 8, !dbg !97
-  %ty1 = load i64, ptr %ty, align 8, !dbg !99
-  %call = call i64 @LLVMGetUndef(i64 %ty1), !dbg !99
-  ret i64 %call, !dbg !99
+  %ty = alloca i64, align 8, !dbg !98
+  store i64 %0, ptr %ty, align 8, !dbg !98
+  %ty1 = load i64, ptr %ty, align 8, !dbg !100
+  %call = call i64 @LLVMGetUndef(i64 %ty1), !dbg !100
+  ret i64 %call, !dbg !100
 }
 
-define i64 @size_of(i64 %0) !dbg !100 {
+define i64 @size_of(i64 %0) !dbg !101 {
 entry:
-  %ty = alloca i64, align 8, !dbg !99
-  store i64 %0, ptr %ty, align 8, !dbg !99
-  %ty1 = load i64, ptr %ty, align 8, !dbg !101
-  %call = call i64 @LLVMSizeOf(i64 %ty1), !dbg !101
-  ret i64 %call, !dbg !101
+  %ty = alloca i64, align 8, !dbg !100
+  store i64 %0, ptr %ty, align 8, !dbg !100
+  %ty1 = load i64, ptr %ty, align 8, !dbg !102
+  %call = call i64 @LLVMSizeOf(i64 %ty1), !dbg !102
+  ret i64 %call, !dbg !102
 }
 
-define i64 @get_param(i64 %0, i64 %1) !dbg !102 {
+define i64 @get_param(i64 %0, i64 %1) !dbg !103 {
 entry:
-  %func = alloca i64, align 8, !dbg !101
-  store i64 %0, ptr %func, align 8, !dbg !101
-  %index = alloca i64, align 8, !dbg !101
-  store i64 %1, ptr %index, align 8, !dbg !101
-  %func1 = load i64, ptr %func, align 8, !dbg !103
-  %index2 = load i64, ptr %index, align 8, !dbg !103
-  %call = call i64 @LLVMGetParam(i64 %func1, i64 %index2), !dbg !103
-  ret i64 %call, !dbg !103
+  %func = alloca i64, align 8, !dbg !102
+  store i64 %0, ptr %func, align 8, !dbg !102
+  %index = alloca i64, align 8, !dbg !102
+  store i64 %1, ptr %index, align 8, !dbg !102
+  %func1 = load i64, ptr %func, align 8, !dbg !104
+  %index2 = load i64, ptr %index, align 8, !dbg !104
+  %call = call i64 @LLVMGetParam(i64 %func1, i64 %index2), !dbg !104
+  ret i64 %call, !dbg !104
 }
 
-define i64 @count_params(i64 %0) !dbg !104 {
+define i64 @count_params(i64 %0) !dbg !105 {
 entry:
-  %func = alloca i64, align 8, !dbg !103
-  store i64 %0, ptr %func, align 8, !dbg !103
-  %func1 = load i64, ptr %func, align 8, !dbg !105
-  %call = call i64 @LLVMCountParams(i64 %func1), !dbg !105
-  ret i64 %call, !dbg !105
+  %func = alloca i64, align 8, !dbg !104
+  store i64 %0, ptr %func, align 8, !dbg !104
+  %func1 = load i64, ptr %func, align 8, !dbg !106
+  %call = call i64 @LLVMCountParams(i64 %func1), !dbg !106
+  ret i64 %call, !dbg !106
 }
 
-define i64 @get_entry_block(i64 %0) !dbg !106 {
+define i64 @get_entry_block(i64 %0) !dbg !107 {
 entry:
-  %func = alloca i64, align 8, !dbg !105
-  store i64 %0, ptr %func, align 8, !dbg !105
-  %func1 = load i64, ptr %func, align 8, !dbg !107
-  %call = call i64 @LLVMGetEntryBasicBlock(i64 %func1), !dbg !107
-  ret i64 %call, !dbg !107
+  %func = alloca i64, align 8, !dbg !106
+  store i64 %0, ptr %func, align 8, !dbg !106
+  %func1 = load i64, ptr %func, align 8, !dbg !108
+  %call = call i64 @LLVMGetEntryBasicBlock(i64 %func1), !dbg !108
+  ret i64 %call, !dbg !108
 }
 
-define void @set_linkage(i64 %0, i64 %1) !dbg !108 {
+define void @set_linkage(i64 %0, i64 %1) !dbg !109 {
 entry:
-  %val = alloca i64, align 8, !dbg !107
-  store i64 %0, ptr %val, align 8, !dbg !107
-  %linkage = alloca i64, align 8, !dbg !107
-  store i64 %1, ptr %linkage, align 8, !dbg !107
-  %val1 = load i64, ptr %val, align 8, !dbg !107
-  %linkage2 = load i64, ptr %linkage, align 8, !dbg !107
-  call void @LLVMSetLinkage(i64 %val1, i64 %linkage2), !dbg !107
-  ret void, !dbg !107
+  %val = alloca i64, align 8, !dbg !108
+  store i64 %0, ptr %val, align 8, !dbg !108
+  %linkage = alloca i64, align 8, !dbg !108
+  store i64 %1, ptr %linkage, align 8, !dbg !108
+  %val1 = load i64, ptr %val, align 8, !dbg !108
+  %linkage2 = load i64, ptr %linkage, align 8, !dbg !108
+  call void @LLVMSetLinkage(i64 %val1, i64 %linkage2), !dbg !108
+  ret void, !dbg !108
 }
 
-define void @set_global_init(i64 %0, i64 %1) !dbg !109 {
+define void @set_global_init(i64 %0, i64 %1) !dbg !110 {
 entry:
-  %global = alloca i64, align 8, !dbg !107
-  store i64 %0, ptr %global, align 8, !dbg !107
-  %init_val = alloca i64, align 8, !dbg !107
-  store i64 %1, ptr %init_val, align 8, !dbg !107
-  %global1 = load i64, ptr %global, align 8, !dbg !107
-  %init_val2 = load i64, ptr %init_val, align 8, !dbg !107
-  call void @LLVMSetInitializer(i64 %global1, i64 %init_val2), !dbg !107
-  ret void, !dbg !107
+  %global = alloca i64, align 8, !dbg !108
+  store i64 %0, ptr %global, align 8, !dbg !108
+  %init_val = alloca i64, align 8, !dbg !108
+  store i64 %1, ptr %init_val, align 8, !dbg !108
+  %global1 = load i64, ptr %global, align 8, !dbg !108
+  %init_val2 = load i64, ptr %init_val, align 8, !dbg !108
+  call void @LLVMSetInitializer(i64 %global1, i64 %init_val2), !dbg !108
+  ret void, !dbg !108
 }
 
-define void @set_global_const(i64 %0, i64 %1) !dbg !110 {
+define void @set_global_const(i64 %0, i64 %1) !dbg !111 {
 entry:
-  %global = alloca i64, align 8, !dbg !107
-  store i64 %0, ptr %global, align 8, !dbg !107
-  %is_const = alloca i64, align 8, !dbg !107
-  store i64 %1, ptr %is_const, align 8, !dbg !107
-  %global1 = load i64, ptr %global, align 8, !dbg !107
-  %is_const2 = load i64, ptr %is_const, align 8, !dbg !107
-  call void @LLVMSetGlobalConstant(i64 %global1, i64 %is_const2), !dbg !107
-  ret void, !dbg !107
+  %global = alloca i64, align 8, !dbg !108
+  store i64 %0, ptr %global, align 8, !dbg !108
+  %is_const = alloca i64, align 8, !dbg !108
+  store i64 %1, ptr %is_const, align 8, !dbg !108
+  %global1 = load i64, ptr %global, align 8, !dbg !108
+  %is_const2 = load i64, ptr %is_const, align 8, !dbg !108
+  call void @LLVMSetGlobalConstant(i64 %global1, i64 %is_const2), !dbg !108
+  ret void, !dbg !108
 }
 
-define void @set_unnamed_addr(i64 %0, i64 %1) !dbg !111 {
+define void @set_unnamed_addr(i64 %0, i64 %1) !dbg !112 {
 entry:
-  %global = alloca i64, align 8, !dbg !107
-  store i64 %0, ptr %global, align 8, !dbg !107
-  %kind = alloca i64, align 8, !dbg !107
-  store i64 %1, ptr %kind, align 8, !dbg !107
-  %global1 = load i64, ptr %global, align 8, !dbg !107
-  %kind2 = load i64, ptr %kind, align 8, !dbg !107
-  call void @LLVMSetUnnamedAddress(i64 %global1, i64 %kind2), !dbg !107
-  ret void, !dbg !107
+  %global = alloca i64, align 8, !dbg !108
+  store i64 %0, ptr %global, align 8, !dbg !108
+  %kind = alloca i64, align 8, !dbg !108
+  store i64 %1, ptr %kind, align 8, !dbg !108
+  %global1 = load i64, ptr %global, align 8, !dbg !108
+  %kind2 = load i64, ptr %kind, align 8, !dbg !108
+  call void @LLVMSetUnnamedAddress(i64 %global1, i64 %kind2), !dbg !108
+  ret void, !dbg !108
 }
 
-define i64 @type_of(i64 %0) !dbg !112 {
+define i64 @type_of(i64 %0) !dbg !113 {
 entry:
-  %val = alloca i64, align 8, !dbg !107
-  store i64 %0, ptr %val, align 8, !dbg !107
-  %val1 = load i64, ptr %val, align 8, !dbg !113
-  %call = call i64 @LLVMTypeOf(i64 %val1), !dbg !113
-  ret i64 %call, !dbg !113
+  %val = alloca i64, align 8, !dbg !108
+  store i64 %0, ptr %val, align 8, !dbg !108
+  %val1 = load i64, ptr %val, align 8, !dbg !114
+  %call = call i64 @LLVMTypeOf(i64 %val1), !dbg !114
+  ret i64 %call, !dbg !114
 }
 
-define void @set_value_name(i64 %0, ptr %1, i64 %2) !dbg !114 {
+define void @set_value_name(i64 %0, ptr %1, i64 %2) !dbg !115 {
 entry:
-  %val = alloca i64, align 8, !dbg !113
-  store i64 %0, ptr %val, align 8, !dbg !113
-  %name = alloca ptr, align 8, !dbg !113
-  store ptr %1, ptr %name, align 8, !dbg !113
-  %len = alloca i64, align 8, !dbg !113
-  store i64 %2, ptr %len, align 8, !dbg !113
-  %val1 = load i64, ptr %val, align 8, !dbg !113
-  %name2 = load ptr, ptr %name, align 8, !dbg !113
-  %v.i64 = ptrtoint ptr %name2 to i64, !dbg !113
-  %len3 = load i64, ptr %len, align 8, !dbg !113
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !113
-  call void @LLVMSetValueName2(i64 %val1, ptr %a.ptr, i64 %len3), !dbg !113
-  ret void, !dbg !113
+  %val = alloca i64, align 8, !dbg !114
+  store i64 %0, ptr %val, align 8, !dbg !114
+  %name = alloca ptr, align 8, !dbg !114
+  store ptr %1, ptr %name, align 8, !dbg !114
+  %len = alloca i64, align 8, !dbg !114
+  store i64 %2, ptr %len, align 8, !dbg !114
+  %val1 = load i64, ptr %val, align 8, !dbg !114
+  %name2 = load ptr, ptr %name, align 8, !dbg !114
+  %v.i64 = ptrtoint ptr %name2 to i64, !dbg !114
+  %len3 = load i64, ptr %len, align 8, !dbg !114
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !114
+  call void @LLVMSetValueName2(i64 %val1, ptr %a.ptr, i64 %len3), !dbg !114
+  ret void, !dbg !114
 }
 
-define i64 @is_constant(i64 %0) !dbg !115 {
+define i64 @is_constant(i64 %0) !dbg !116 {
 entry:
-  %val = alloca i64, align 8, !dbg !113
-  store i64 %0, ptr %val, align 8, !dbg !113
-  %val1 = load i64, ptr %val, align 8, !dbg !116
-  %call = call i64 @LLVMIsConstant(i64 %val1), !dbg !116
-  ret i64 %call, !dbg !116
+  %val = alloca i64, align 8, !dbg !114
+  store i64 %0, ptr %val, align 8, !dbg !114
+  %val1 = load i64, ptr %val, align 8, !dbg !117
+  %call = call i64 @LLVMIsConstant(i64 %val1), !dbg !117
+  ret i64 %call, !dbg !117
 }
 
-define i64 @is_null_val(i64 %0) !dbg !117 {
+define i64 @is_null_val(i64 %0) !dbg !118 {
 entry:
-  %val = alloca i64, align 8, !dbg !116
-  store i64 %0, ptr %val, align 8, !dbg !116
-  %val1 = load i64, ptr %val, align 8, !dbg !118
-  %call = call i64 @LLVMIsNull(i64 %val1), !dbg !118
-  ret i64 %call, !dbg !118
+  %val = alloca i64, align 8, !dbg !117
+  store i64 %0, ptr %val, align 8, !dbg !117
+  %val1 = load i64, ptr %val, align 8, !dbg !119
+  %call = call i64 @LLVMIsNull(i64 %val1), !dbg !119
+  ret i64 %call, !dbg !119
 }
 
-define i64 @verify_function(i64 %0) !dbg !119 {
+define i64 @verify_function(i64 %0) !dbg !120 {
 entry:
-  %func = alloca i64, align 8, !dbg !118
-  store i64 %0, ptr %func, align 8, !dbg !118
-  %func1 = load i64, ptr %func, align 8, !dbg !120
-  %call = call i64 @LLVMVerifyFunction(i64 %func1, i64 2), !dbg !120
-  ret i64 %call, !dbg !120
+  %func = alloca i64, align 8, !dbg !119
+  store i64 %0, ptr %func, align 8, !dbg !119
+  %func1 = load i64, ptr %func, align 8, !dbg !121
+  %call = call i64 @LLVMVerifyFunction(i64 %func1, i64 2), !dbg !121
+  ret i64 %call, !dbg !121
 }
 
-define void @dispose_message(i64 %0) !dbg !121 {
+define void @dispose_message(i64 %0) !dbg !122 {
 entry:
-  %msg = alloca i64, align 8, !dbg !120
-  store i64 %0, ptr %msg, align 8, !dbg !120
-  %msg1 = load i64, ptr %msg, align 8, !dbg !120
-  call void @LLVMDisposeMessage(i64 %msg1), !dbg !120
-  ret void, !dbg !120
+  %msg = alloca i64, align 8, !dbg !121
+  store i64 %0, ptr %msg, align 8, !dbg !121
+  %msg1 = load i64, ptr %msg, align 8, !dbg !121
+  call void @LLVMDisposeMessage(i64 %msg1), !dbg !121
+  ret void, !dbg !121
 }
 
-define void @dispose_builder(i64 %0) !dbg !122 {
+define void @dispose_builder(i64 %0) !dbg !123 {
 entry:
-  %b = alloca i64, align 8, !dbg !120
-  store i64 %0, ptr %b, align 8, !dbg !120
-  %b1 = load i64, ptr %b, align 8, !dbg !120
-  call void @LLVMDisposeBuilder(i64 %b1), !dbg !120
-  ret void, !dbg !120
+  %b = alloca i64, align 8, !dbg !121
+  store i64 %0, ptr %b, align 8, !dbg !121
+  %b1 = load i64, ptr %b, align 8, !dbg !121
+  call void @LLVMDisposeBuilder(i64 %b1), !dbg !121
+  ret void, !dbg !121
 }
 
 declare i64 @vela_di_create_builder(i64)
@@ -1105,242 +1123,242 @@ declare i64 @vela_di_empty_expression(i64)
 
 declare i64 @vela_di_insert_declare(i64, i64, i64, i64, i64)
 
-define i64 @di_create_builder(i64 %0) !dbg !123 {
+define i64 @di_create_builder(i64 %0) !dbg !124 {
 entry:
-  %module = alloca i64, align 8, !dbg !120
-  store i64 %0, ptr %module, align 8, !dbg !120
-  %module1 = load i64, ptr %module, align 8, !dbg !124
-  %call = call i64 @vela_di_create_builder(i64 %module1), !dbg !124
-  ret i64 %call, !dbg !124
+  %module = alloca i64, align 8, !dbg !121
+  store i64 %0, ptr %module, align 8, !dbg !121
+  %module1 = load i64, ptr %module, align 8, !dbg !125
+  %call = call i64 @vela_di_create_builder(i64 %module1), !dbg !125
+  ret i64 %call, !dbg !125
 }
 
-define void @di_finalize(i64 %0) !dbg !125 {
+define void @di_finalize(i64 %0) !dbg !126 {
 entry:
-  %builder = alloca i64, align 8, !dbg !124
-  store i64 %0, ptr %builder, align 8, !dbg !124
-  %builder1 = load i64, ptr %builder, align 8, !dbg !124
-  %call = call i64 @vela_di_finalize(i64 %builder1), !dbg !124
-  ret void, !dbg !124
+  %builder = alloca i64, align 8, !dbg !125
+  store i64 %0, ptr %builder, align 8, !dbg !125
+  %builder1 = load i64, ptr %builder, align 8, !dbg !125
+  %call = call i64 @vela_di_finalize(i64 %builder1), !dbg !125
+  ret void, !dbg !125
 }
 
-define void @di_dispose(i64 %0) !dbg !126 {
+define void @di_dispose(i64 %0) !dbg !127 {
 entry:
-  %builder = alloca i64, align 8, !dbg !124
-  store i64 %0, ptr %builder, align 8, !dbg !124
-  %builder1 = load i64, ptr %builder, align 8, !dbg !124
-  %call = call i64 @vela_di_dispose(i64 %builder1), !dbg !124
-  ret void, !dbg !124
+  %builder = alloca i64, align 8, !dbg !125
+  store i64 %0, ptr %builder, align 8, !dbg !125
+  %builder1 = load i64, ptr %builder, align 8, !dbg !125
+  %call = call i64 @vela_di_dispose(i64 %builder1), !dbg !125
+  ret void, !dbg !125
 }
 
-define i64 @di_create_file(i64 %0, ptr %1, ptr %2) !dbg !127 {
+define i64 @di_create_file(i64 %0, ptr %1, ptr %2) !dbg !128 {
 entry:
-  %builder = alloca i64, align 8, !dbg !124
-  store i64 %0, ptr %builder, align 8, !dbg !124
-  %name = alloca ptr, align 8, !dbg !124
-  store ptr %1, ptr %name, align 8, !dbg !124
-  %dir = alloca ptr, align 8, !dbg !124
-  store ptr %2, ptr %dir, align 8, !dbg !124
-  %builder1 = load i64, ptr %builder, align 8, !dbg !128
-  %name2 = load ptr, ptr %name, align 8, !dbg !128
-  %v.i64 = ptrtoint ptr %name2 to i64, !dbg !128
-  %dir3 = load ptr, ptr %dir, align 8, !dbg !128
-  %v.i644 = ptrtoint ptr %dir3 to i64, !dbg !128
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !128
-  %a.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !128
-  %call = call i64 @vela_di_create_file(i64 %builder1, ptr %a.ptr, ptr %a.ptr5), !dbg !128
-  ret i64 %call, !dbg !128
+  %builder = alloca i64, align 8, !dbg !125
+  store i64 %0, ptr %builder, align 8, !dbg !125
+  %name = alloca ptr, align 8, !dbg !125
+  store ptr %1, ptr %name, align 8, !dbg !125
+  %dir = alloca ptr, align 8, !dbg !125
+  store ptr %2, ptr %dir, align 8, !dbg !125
+  %builder1 = load i64, ptr %builder, align 8, !dbg !129
+  %name2 = load ptr, ptr %name, align 8, !dbg !129
+  %v.i64 = ptrtoint ptr %name2 to i64, !dbg !129
+  %dir3 = load ptr, ptr %dir, align 8, !dbg !129
+  %v.i644 = ptrtoint ptr %dir3 to i64, !dbg !129
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !129
+  %a.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !129
+  %call = call i64 @vela_di_create_file(i64 %builder1, ptr %a.ptr, ptr %a.ptr5), !dbg !129
+  ret i64 %call, !dbg !129
 }
 
-define i64 @di_create_compile_unit(i64 %0, i64 %1) !dbg !129 {
+define i64 @di_create_compile_unit(i64 %0, i64 %1) !dbg !130 {
 entry:
-  %builder = alloca i64, align 8, !dbg !128
-  store i64 %0, ptr %builder, align 8, !dbg !128
-  %file = alloca i64, align 8, !dbg !128
-  store i64 %1, ptr %file, align 8, !dbg !128
-  %builder1 = load i64, ptr %builder, align 8, !dbg !130
-  %file2 = load i64, ptr %file, align 8, !dbg !130
-  %call = call i64 @vela_di_create_compile_unit(i64 %builder1, i64 %file2), !dbg !130
-  ret i64 %call, !dbg !130
+  %builder = alloca i64, align 8, !dbg !129
+  store i64 %0, ptr %builder, align 8, !dbg !129
+  %file = alloca i64, align 8, !dbg !129
+  store i64 %1, ptr %file, align 8, !dbg !129
+  %builder1 = load i64, ptr %builder, align 8, !dbg !131
+  %file2 = load i64, ptr %file, align 8, !dbg !131
+  %call = call i64 @vela_di_create_compile_unit(i64 %builder1, i64 %file2), !dbg !131
+  ret i64 %call, !dbg !131
 }
 
-define i64 @di_create_function(i64 %0, i64 %1, ptr %2, i64 %3, i64 %4) !dbg !131 {
+define i64 @di_create_function(i64 %0, i64 %1, ptr %2, i64 %3, i64 %4) !dbg !132 {
 entry:
-  %builder = alloca i64, align 8, !dbg !130
-  store i64 %0, ptr %builder, align 8, !dbg !130
-  %scope = alloca i64, align 8, !dbg !130
-  store i64 %1, ptr %scope, align 8, !dbg !130
-  %name = alloca ptr, align 8, !dbg !130
-  store ptr %2, ptr %name, align 8, !dbg !130
-  %file = alloca i64, align 8, !dbg !130
-  store i64 %3, ptr %file, align 8, !dbg !130
-  %line = alloca i64, align 8, !dbg !130
-  store i64 %4, ptr %line, align 8, !dbg !130
-  %builder1 = load i64, ptr %builder, align 8, !dbg !132
-  %scope2 = load i64, ptr %scope, align 8, !dbg !132
-  %name3 = load ptr, ptr %name, align 8, !dbg !132
-  %v.i64 = ptrtoint ptr %name3 to i64, !dbg !132
-  %file4 = load i64, ptr %file, align 8, !dbg !132
-  %line5 = load i64, ptr %line, align 8, !dbg !132
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !132
-  %call = call i64 @vela_di_create_function(i64 %builder1, i64 %scope2, ptr %a.ptr, i64 %file4, i64 %line5), !dbg !132
-  ret i64 %call, !dbg !132
+  %builder = alloca i64, align 8, !dbg !131
+  store i64 %0, ptr %builder, align 8, !dbg !131
+  %scope = alloca i64, align 8, !dbg !131
+  store i64 %1, ptr %scope, align 8, !dbg !131
+  %name = alloca ptr, align 8, !dbg !131
+  store ptr %2, ptr %name, align 8, !dbg !131
+  %file = alloca i64, align 8, !dbg !131
+  store i64 %3, ptr %file, align 8, !dbg !131
+  %line = alloca i64, align 8, !dbg !131
+  store i64 %4, ptr %line, align 8, !dbg !131
+  %builder1 = load i64, ptr %builder, align 8, !dbg !133
+  %scope2 = load i64, ptr %scope, align 8, !dbg !133
+  %name3 = load ptr, ptr %name, align 8, !dbg !133
+  %v.i64 = ptrtoint ptr %name3 to i64, !dbg !133
+  %file4 = load i64, ptr %file, align 8, !dbg !133
+  %line5 = load i64, ptr %line, align 8, !dbg !133
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !133
+  %call = call i64 @vela_di_create_function(i64 %builder1, i64 %scope2, ptr %a.ptr, i64 %file4, i64 %line5), !dbg !133
+  ret i64 %call, !dbg !133
 }
 
-define void @di_set_subprogram(i64 %0, i64 %1) !dbg !133 {
+define void @di_set_subprogram(i64 %0, i64 %1) !dbg !134 {
 entry:
-  %func = alloca i64, align 8, !dbg !132
-  store i64 %0, ptr %func, align 8, !dbg !132
-  %sp = alloca i64, align 8, !dbg !132
-  store i64 %1, ptr %sp, align 8, !dbg !132
-  %func1 = load i64, ptr %func, align 8, !dbg !132
-  %sp2 = load i64, ptr %sp, align 8, !dbg !132
-  %call = call i64 @vela_di_set_subprogram(i64 %func1, i64 %sp2), !dbg !132
-  ret void, !dbg !132
+  %func = alloca i64, align 8, !dbg !133
+  store i64 %0, ptr %func, align 8, !dbg !133
+  %sp = alloca i64, align 8, !dbg !133
+  store i64 %1, ptr %sp, align 8, !dbg !133
+  %func1 = load i64, ptr %func, align 8, !dbg !133
+  %sp2 = load i64, ptr %sp, align 8, !dbg !133
+  %call = call i64 @vela_di_set_subprogram(i64 %func1, i64 %sp2), !dbg !133
+  ret void, !dbg !133
 }
 
-define i64 @di_create_basic_type(i64 %0, ptr %1, i64 %2, i64 %3) !dbg !134 {
+define i64 @di_create_basic_type(i64 %0, ptr %1, i64 %2, i64 %3) !dbg !135 {
 entry:
-  %builder = alloca i64, align 8, !dbg !132
-  store i64 %0, ptr %builder, align 8, !dbg !132
-  %name = alloca ptr, align 8, !dbg !132
-  store ptr %1, ptr %name, align 8, !dbg !132
-  %size = alloca i64, align 8, !dbg !132
-  store i64 %2, ptr %size, align 8, !dbg !132
-  %enc = alloca i64, align 8, !dbg !132
-  store i64 %3, ptr %enc, align 8, !dbg !132
-  %builder1 = load i64, ptr %builder, align 8, !dbg !135
-  %name2 = load ptr, ptr %name, align 8, !dbg !135
-  %v.i64 = ptrtoint ptr %name2 to i64, !dbg !135
-  %size3 = load i64, ptr %size, align 8, !dbg !135
-  %enc4 = load i64, ptr %enc, align 8, !dbg !135
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !135
-  %call = call i64 @vela_di_create_basic_type(i64 %builder1, ptr %a.ptr, i64 %size3, i64 %enc4), !dbg !135
-  ret i64 %call, !dbg !135
+  %builder = alloca i64, align 8, !dbg !133
+  store i64 %0, ptr %builder, align 8, !dbg !133
+  %name = alloca ptr, align 8, !dbg !133
+  store ptr %1, ptr %name, align 8, !dbg !133
+  %size = alloca i64, align 8, !dbg !133
+  store i64 %2, ptr %size, align 8, !dbg !133
+  %enc = alloca i64, align 8, !dbg !133
+  store i64 %3, ptr %enc, align 8, !dbg !133
+  %builder1 = load i64, ptr %builder, align 8, !dbg !136
+  %name2 = load ptr, ptr %name, align 8, !dbg !136
+  %v.i64 = ptrtoint ptr %name2 to i64, !dbg !136
+  %size3 = load i64, ptr %size, align 8, !dbg !136
+  %enc4 = load i64, ptr %enc, align 8, !dbg !136
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !136
+  %call = call i64 @vela_di_create_basic_type(i64 %builder1, ptr %a.ptr, i64 %size3, i64 %enc4), !dbg !136
+  ret i64 %call, !dbg !136
 }
 
-define i64 @di_create_pointer_type(i64 %0, i64 %1, i64 %2) !dbg !136 {
+define i64 @di_create_pointer_type(i64 %0, i64 %1, i64 %2) !dbg !137 {
 entry:
-  %builder = alloca i64, align 8, !dbg !135
-  store i64 %0, ptr %builder, align 8, !dbg !135
-  %pointee = alloca i64, align 8, !dbg !135
-  store i64 %1, ptr %pointee, align 8, !dbg !135
-  %size = alloca i64, align 8, !dbg !135
-  store i64 %2, ptr %size, align 8, !dbg !135
-  %builder1 = load i64, ptr %builder, align 8, !dbg !137
-  %pointee2 = load i64, ptr %pointee, align 8, !dbg !137
-  %size3 = load i64, ptr %size, align 8, !dbg !137
-  %call = call i64 @vela_di_create_pointer_type(i64 %builder1, i64 %pointee2, i64 %size3), !dbg !137
-  ret i64 %call, !dbg !137
+  %builder = alloca i64, align 8, !dbg !136
+  store i64 %0, ptr %builder, align 8, !dbg !136
+  %pointee = alloca i64, align 8, !dbg !136
+  store i64 %1, ptr %pointee, align 8, !dbg !136
+  %size = alloca i64, align 8, !dbg !136
+  store i64 %2, ptr %size, align 8, !dbg !136
+  %builder1 = load i64, ptr %builder, align 8, !dbg !138
+  %pointee2 = load i64, ptr %pointee, align 8, !dbg !138
+  %size3 = load i64, ptr %size, align 8, !dbg !138
+  %call = call i64 @vela_di_create_pointer_type(i64 %builder1, i64 %pointee2, i64 %size3), !dbg !138
+  ret i64 %call, !dbg !138
 }
 
-define i64 @di_create_debug_location(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !138 {
+define i64 @di_create_debug_location(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !139 {
 entry:
-  %ctx = alloca i64, align 8, !dbg !137
-  store i64 %0, ptr %ctx, align 8, !dbg !137
-  %line = alloca i64, align 8, !dbg !137
-  store i64 %1, ptr %line, align 8, !dbg !137
-  %col = alloca i64, align 8, !dbg !137
-  store i64 %2, ptr %col, align 8, !dbg !137
-  %scope = alloca i64, align 8, !dbg !137
-  store i64 %3, ptr %scope, align 8, !dbg !137
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !139
-  %line2 = load i64, ptr %line, align 8, !dbg !139
-  %col3 = load i64, ptr %col, align 8, !dbg !139
-  %scope4 = load i64, ptr %scope, align 8, !dbg !139
-  %call = call i64 @vela_di_create_debug_location(i64 %ctx1, i64 %line2, i64 %col3, i64 %scope4), !dbg !139
-  ret i64 %call, !dbg !139
+  %ctx = alloca i64, align 8, !dbg !138
+  store i64 %0, ptr %ctx, align 8, !dbg !138
+  %line = alloca i64, align 8, !dbg !138
+  store i64 %1, ptr %line, align 8, !dbg !138
+  %col = alloca i64, align 8, !dbg !138
+  store i64 %2, ptr %col, align 8, !dbg !138
+  %scope = alloca i64, align 8, !dbg !138
+  store i64 %3, ptr %scope, align 8, !dbg !138
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !140
+  %line2 = load i64, ptr %line, align 8, !dbg !140
+  %col3 = load i64, ptr %col, align 8, !dbg !140
+  %scope4 = load i64, ptr %scope, align 8, !dbg !140
+  %call = call i64 @vela_di_create_debug_location(i64 %ctx1, i64 %line2, i64 %col3, i64 %scope4), !dbg !140
+  ret i64 %call, !dbg !140
 }
 
-define void @di_set_location(i64 %0, i64 %1) !dbg !140 {
+define void @di_set_location(i64 %0, i64 %1) !dbg !141 {
 entry:
-  %irbuilder = alloca i64, align 8, !dbg !139
-  store i64 %0, ptr %irbuilder, align 8, !dbg !139
-  %loc = alloca i64, align 8, !dbg !139
-  store i64 %1, ptr %loc, align 8, !dbg !139
-  %irbuilder1 = load i64, ptr %irbuilder, align 8, !dbg !139
-  %loc2 = load i64, ptr %loc, align 8, !dbg !139
-  %call = call i64 @vela_di_set_location(i64 %irbuilder1, i64 %loc2), !dbg !139
-  ret void, !dbg !139
+  %irbuilder = alloca i64, align 8, !dbg !140
+  store i64 %0, ptr %irbuilder, align 8, !dbg !140
+  %loc = alloca i64, align 8, !dbg !140
+  store i64 %1, ptr %loc, align 8, !dbg !140
+  %irbuilder1 = load i64, ptr %irbuilder, align 8, !dbg !140
+  %loc2 = load i64, ptr %loc, align 8, !dbg !140
+  %call = call i64 @vela_di_set_location(i64 %irbuilder1, i64 %loc2), !dbg !140
+  ret void, !dbg !140
 }
 
-define void @di_clear_location(i64 %0) !dbg !141 {
+define void @di_clear_location(i64 %0) !dbg !142 {
 entry:
-  %irbuilder = alloca i64, align 8, !dbg !139
-  store i64 %0, ptr %irbuilder, align 8, !dbg !139
-  %irbuilder1 = load i64, ptr %irbuilder, align 8, !dbg !139
-  %call = call i64 @vela_di_clear_location(i64 %irbuilder1), !dbg !139
-  ret void, !dbg !139
+  %irbuilder = alloca i64, align 8, !dbg !140
+  store i64 %0, ptr %irbuilder, align 8, !dbg !140
+  %irbuilder1 = load i64, ptr %irbuilder, align 8, !dbg !140
+  %call = call i64 @vela_di_clear_location(i64 %irbuilder1), !dbg !140
+  ret void, !dbg !140
 }
 
-define void @di_set_file(i64 %0) !dbg !142 {
+define void @di_set_file(i64 %0) !dbg !143 {
 entry:
-  %file = alloca i64, align 8, !dbg !139
-  store i64 %0, ptr %file, align 8, !dbg !139
-  %file1 = load i64, ptr %file, align 8, !dbg !139
-  %call = call i64 @vela_di_set_file(i64 %file1), !dbg !139
-  ret void, !dbg !139
+  %file = alloca i64, align 8, !dbg !140
+  store i64 %0, ptr %file, align 8, !dbg !140
+  %file1 = load i64, ptr %file, align 8, !dbg !140
+  %call = call i64 @vela_di_set_file(i64 %file1), !dbg !140
+  ret void, !dbg !140
 }
 
-define void @di_set_module(i64 %0) !dbg !143 {
+define void @di_set_module(i64 %0) !dbg !144 {
 entry:
-  %module = alloca i64, align 8, !dbg !139
-  store i64 %0, ptr %module, align 8, !dbg !139
-  %module1 = load i64, ptr %module, align 8, !dbg !139
-  %call = call i64 @vela_di_set_module(i64 %module1), !dbg !139
-  ret void, !dbg !139
+  %module = alloca i64, align 8, !dbg !140
+  store i64 %0, ptr %module, align 8, !dbg !140
+  %module1 = load i64, ptr %module, align 8, !dbg !140
+  %call = call i64 @vela_di_set_module(i64 %module1), !dbg !140
+  ret void, !dbg !140
 }
 
-define i64 @di_create_auto_variable(i64 %0, i64 %1, ptr %2, i64 %3, i64 %4) !dbg !144 {
+define i64 @di_create_auto_variable(i64 %0, i64 %1, ptr %2, i64 %3, i64 %4) !dbg !145 {
 entry:
-  %builder = alloca i64, align 8, !dbg !139
-  store i64 %0, ptr %builder, align 8, !dbg !139
-  %scope = alloca i64, align 8, !dbg !139
-  store i64 %1, ptr %scope, align 8, !dbg !139
-  %name = alloca ptr, align 8, !dbg !139
-  store ptr %2, ptr %name, align 8, !dbg !139
-  %type_ref = alloca i64, align 8, !dbg !139
-  store i64 %3, ptr %type_ref, align 8, !dbg !139
-  %line = alloca i64, align 8, !dbg !139
-  store i64 %4, ptr %line, align 8, !dbg !139
-  %builder1 = load i64, ptr %builder, align 8, !dbg !145
-  %scope2 = load i64, ptr %scope, align 8, !dbg !145
-  %name3 = load ptr, ptr %name, align 8, !dbg !145
-  %v.i64 = ptrtoint ptr %name3 to i64, !dbg !145
-  %type_ref4 = load i64, ptr %type_ref, align 8, !dbg !145
-  %line5 = load i64, ptr %line, align 8, !dbg !145
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !145
-  %call = call i64 @vela_di_create_auto_variable(i64 %builder1, i64 %scope2, ptr %a.ptr, i64 %type_ref4, i64 %line5), !dbg !145
-  ret i64 %call, !dbg !145
+  %builder = alloca i64, align 8, !dbg !140
+  store i64 %0, ptr %builder, align 8, !dbg !140
+  %scope = alloca i64, align 8, !dbg !140
+  store i64 %1, ptr %scope, align 8, !dbg !140
+  %name = alloca ptr, align 8, !dbg !140
+  store ptr %2, ptr %name, align 8, !dbg !140
+  %type_ref = alloca i64, align 8, !dbg !140
+  store i64 %3, ptr %type_ref, align 8, !dbg !140
+  %line = alloca i64, align 8, !dbg !140
+  store i64 %4, ptr %line, align 8, !dbg !140
+  %builder1 = load i64, ptr %builder, align 8, !dbg !146
+  %scope2 = load i64, ptr %scope, align 8, !dbg !146
+  %name3 = load ptr, ptr %name, align 8, !dbg !146
+  %v.i64 = ptrtoint ptr %name3 to i64, !dbg !146
+  %type_ref4 = load i64, ptr %type_ref, align 8, !dbg !146
+  %line5 = load i64, ptr %line, align 8, !dbg !146
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !146
+  %call = call i64 @vela_di_create_auto_variable(i64 %builder1, i64 %scope2, ptr %a.ptr, i64 %type_ref4, i64 %line5), !dbg !146
+  ret i64 %call, !dbg !146
 }
 
-define i64 @di_empty_expression(i64 %0) !dbg !146 {
+define i64 @di_empty_expression(i64 %0) !dbg !147 {
 entry:
-  %builder = alloca i64, align 8, !dbg !145
-  store i64 %0, ptr %builder, align 8, !dbg !145
-  %builder1 = load i64, ptr %builder, align 8, !dbg !147
-  %call = call i64 @vela_di_empty_expression(i64 %builder1), !dbg !147
-  ret i64 %call, !dbg !147
+  %builder = alloca i64, align 8, !dbg !146
+  store i64 %0, ptr %builder, align 8, !dbg !146
+  %builder1 = load i64, ptr %builder, align 8, !dbg !148
+  %call = call i64 @vela_di_empty_expression(i64 %builder1), !dbg !148
+  ret i64 %call, !dbg !148
 }
 
-define i64 @di_insert_declare(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4) !dbg !148 {
+define i64 @di_insert_declare(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4) !dbg !149 {
 entry:
-  %builder = alloca i64, align 8, !dbg !147
-  store i64 %0, ptr %builder, align 8, !dbg !147
-  %alloca = alloca i64, align 8, !dbg !147
-  store i64 %1, ptr %alloca, align 8, !dbg !147
-  %var_info = alloca i64, align 8, !dbg !147
-  store i64 %2, ptr %var_info, align 8, !dbg !147
-  %loc = alloca i64, align 8, !dbg !147
-  store i64 %3, ptr %loc, align 8, !dbg !147
-  %bb = alloca i64, align 8, !dbg !147
-  store i64 %4, ptr %bb, align 8, !dbg !147
-  %builder1 = load i64, ptr %builder, align 8, !dbg !149
-  %alloca2 = load i64, ptr %alloca, align 8, !dbg !149
-  %var_info3 = load i64, ptr %var_info, align 8, !dbg !149
-  %loc4 = load i64, ptr %loc, align 8, !dbg !149
-  %bb5 = load i64, ptr %bb, align 8, !dbg !149
-  %call = call i64 @vela_di_insert_declare(i64 %builder1, i64 %alloca2, i64 %var_info3, i64 %loc4, i64 %bb5), !dbg !149
-  ret i64 %call, !dbg !149
+  %builder = alloca i64, align 8, !dbg !148
+  store i64 %0, ptr %builder, align 8, !dbg !148
+  %alloca = alloca i64, align 8, !dbg !148
+  store i64 %1, ptr %alloca, align 8, !dbg !148
+  %var_info = alloca i64, align 8, !dbg !148
+  store i64 %2, ptr %var_info, align 8, !dbg !148
+  %loc = alloca i64, align 8, !dbg !148
+  store i64 %3, ptr %loc, align 8, !dbg !148
+  %bb = alloca i64, align 8, !dbg !148
+  store i64 %4, ptr %bb, align 8, !dbg !148
+  %builder1 = load i64, ptr %builder, align 8, !dbg !150
+  %alloca2 = load i64, ptr %alloca, align 8, !dbg !150
+  %var_info3 = load i64, ptr %var_info, align 8, !dbg !150
+  %loc4 = load i64, ptr %loc, align 8, !dbg !150
+  %bb5 = load i64, ptr %bb, align 8, !dbg !150
+  %call = call i64 @vela_di_insert_declare(i64 %builder1, i64 %alloca2, i64 %var_info3, i64 %loc4, i64 %bb5), !dbg !150
+  ret i64 %call, !dbg !150
 }
 
 !llvm.dbg.cu = !{!0}
@@ -1350,148 +1368,149 @@ entry:
 !2 = distinct !DISubprogram(name: "IrContext.new", linkageName: "IrContext.new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
-!5 = !DILocation(line: 159, column: 9, scope: !2)
+!5 = !DILocation(line: 163, column: 9, scope: !2)
 !6 = distinct !DISubprogram(name: "IrContext.dispose", linkageName: "IrContext.dispose", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !7 = distinct !DISubprogram(name: "IrContext.void_type", linkageName: "IrContext.void_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!8 = !DILocation(line: 169, column: 9, scope: !7)
+!8 = !DILocation(line: 173, column: 9, scope: !7)
 !9 = distinct !DISubprogram(name: "IrContext.i1_type", linkageName: "IrContext.i1_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!10 = !DILocation(line: 173, column: 9, scope: !9)
+!10 = !DILocation(line: 177, column: 9, scope: !9)
 !11 = distinct !DISubprogram(name: "IrContext.i8_type", linkageName: "IrContext.i8_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!12 = !DILocation(line: 177, column: 9, scope: !11)
+!12 = !DILocation(line: 181, column: 9, scope: !11)
 !13 = distinct !DISubprogram(name: "IrContext.i16_type", linkageName: "IrContext.i16_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!14 = !DILocation(line: 181, column: 9, scope: !13)
+!14 = !DILocation(line: 185, column: 9, scope: !13)
 !15 = distinct !DISubprogram(name: "IrContext.i32_type", linkageName: "IrContext.i32_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!16 = !DILocation(line: 185, column: 9, scope: !15)
+!16 = !DILocation(line: 189, column: 9, scope: !15)
 !17 = distinct !DISubprogram(name: "IrContext.i64_type", linkageName: "IrContext.i64_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!18 = !DILocation(line: 189, column: 9, scope: !17)
+!18 = !DILocation(line: 193, column: 9, scope: !17)
 !19 = distinct !DISubprogram(name: "IrContext.int_type", linkageName: "IrContext.int_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!20 = !DILocation(line: 193, column: 9, scope: !19)
+!20 = !DILocation(line: 197, column: 9, scope: !19)
 !21 = distinct !DISubprogram(name: "IrContext.float_type", linkageName: "IrContext.float_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!22 = !DILocation(line: 197, column: 9, scope: !21)
+!22 = !DILocation(line: 201, column: 9, scope: !21)
 !23 = distinct !DISubprogram(name: "IrContext.double_type", linkageName: "IrContext.double_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!24 = !DILocation(line: 201, column: 9, scope: !23)
+!24 = !DILocation(line: 205, column: 9, scope: !23)
 !25 = distinct !DISubprogram(name: "IrContext.ptr_type", linkageName: "IrContext.ptr_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!26 = !DILocation(line: 205, column: 9, scope: !25)
+!26 = !DILocation(line: 209, column: 9, scope: !25)
 !27 = distinct !DISubprogram(name: "IrContext.fn_type", linkageName: "IrContext.fn_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!28 = !DILocation(line: 213, column: 9, scope: !27)
+!28 = !DILocation(line: 217, column: 9, scope: !27)
 !29 = distinct !DISubprogram(name: "IrContext.fn_type_0", linkageName: "IrContext.fn_type_0", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!30 = !DILocation(line: 217, column: 9, scope: !29)
+!30 = !DILocation(line: 221, column: 9, scope: !29)
 !31 = distinct !DISubprogram(name: "IrContext.struct_type", linkageName: "IrContext.struct_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!32 = !DILocation(line: 221, column: 9, scope: !31)
+!32 = !DILocation(line: 225, column: 9, scope: !31)
 !33 = distinct !DISubprogram(name: "IrContext.array_type", linkageName: "IrContext.array_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!34 = !DILocation(line: 225, column: 9, scope: !33)
+!34 = !DILocation(line: 229, column: 9, scope: !33)
 !35 = distinct !DISubprogram(name: "IrContext.create_module", linkageName: "IrContext.create_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !36)
 !36 = !{!37}
-!37 = !DILocalVariable(name: "h", scope: !35, file: !1, line: 231, type: !38)
+!37 = !DILocalVariable(name: "h", scope: !35, file: !1, line: 235, type: !38)
 !38 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!39 = !DILocation(line: 231, column: 9, scope: !35)
-!40 = !DILocation(line: 231, scope: !35)
-!41 = !DILocation(line: 232, column: 9, scope: !35)
+!39 = !DILocation(line: 235, column: 9, scope: !35)
+!40 = !DILocation(line: 235, scope: !35)
+!41 = !DILocation(line: 236, column: 9, scope: !35)
 !42 = distinct !DISubprogram(name: "IrContext.create_builder_handle", linkageName: "IrContext.create_builder_handle", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!43 = !DILocation(line: 236, column: 9, scope: !42)
+!43 = !DILocation(line: 240, column: 9, scope: !42)
 !44 = distinct !DISubprogram(name: "IrContext.append_block", linkageName: "IrContext.append_block", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!45 = !DILocation(line: 240, column: 9, scope: !44)
+!45 = !DILocation(line: 244, column: 9, scope: !44)
 !46 = distinct !DISubprogram(name: "IrContext.const_string", linkageName: "IrContext.const_string", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!47 = !DILocation(line: 246, column: 9, scope: !46)
+!47 = !DILocation(line: 250, column: 9, scope: !46)
 !48 = distinct !DISubprogram(name: "IrModule.set_target", linkageName: "IrModule.set_target", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !49 = distinct !DISubprogram(name: "IrModule.set_data_layout", linkageName: "IrModule.set_data_layout", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !50 = distinct !DISubprogram(name: "IrModule.add_function", linkageName: "IrModule.add_function", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!51 = !DILocation(line: 267, column: 9, scope: !50)
+!51 = !DILocation(line: 271, column: 9, scope: !50)
 !52 = distinct !DISubprogram(name: "IrModule.get_function", linkageName: "IrModule.get_function", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!53 = !DILocation(line: 271, column: 9, scope: !52)
+!53 = !DILocation(line: 275, column: 9, scope: !52)
 !54 = distinct !DISubprogram(name: "IrModule.add_global", linkageName: "IrModule.add_global", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!55 = !DILocation(line: 275, column: 9, scope: !54)
+!55 = !DILocation(line: 279, column: 9, scope: !54)
 !56 = distinct !DISubprogram(name: "IrModule.verify", linkageName: "IrModule.verify", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!57 = !DILocation(line: 280, column: 9, scope: !56)
+!57 = !DILocation(line: 284, column: 9, scope: !56)
 !58 = distinct !DISubprogram(name: "IrModule.print_ir", linkageName: "IrModule.print_ir", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!59 = !DILocation(line: 284, column: 9, scope: !58)
+!59 = !DILocation(line: 288, column: 9, scope: !58)
 !60 = distinct !DISubprogram(name: "IrModule.print_to_file", linkageName: "IrModule.print_to_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!61 = !DILocation(line: 288, column: 9, scope: !60)
+!61 = !DILocation(line: 292, column: 9, scope: !60)
 !62 = distinct !DISubprogram(name: "IrModule.dispose", linkageName: "IrModule.dispose", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !63 = distinct !DISubprogram(name: "init_target_aarch64", linkageName: "init_target_aarch64", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !64 = distinct !DISubprogram(name: "init_target_x86", linkageName: "init_target_x86", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !65 = distinct !DISubprogram(name: "init_target_wasm", linkageName: "init_target_wasm", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !66 = distinct !DISubprogram(name: "init_target_avr", linkageName: "init_target_avr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !67 = distinct !DISubprogram(name: "init_target_riscv", linkageName: "init_target_riscv", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!68 = distinct !DISubprogram(name: "init_all_targets", linkageName: "init_all_targets", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!69 = distinct !DISubprogram(name: "create_target_machine", linkageName: "create_target_machine", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!70 = !DILocation(line: 350, column: 5, scope: !69)
-!71 = distinct !DISubprogram(name: "dispose_target_machine", linkageName: "dispose_target_machine", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!72 = distinct !DISubprogram(name: "emit_to_file", linkageName: "emit_to_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!73 = !DILocation(line: 359, column: 5, scope: !72)
-!74 = distinct !DISubprogram(name: "apply_data_layout", linkageName: "apply_data_layout", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !75)
-!75 = !{!76}
-!76 = !DILocalVariable(name: "dl", scope: !74, file: !1, line: 363, type: !38)
-!77 = !DILocation(line: 363, column: 5, scope: !74)
-!78 = !DILocation(line: 363, scope: !74)
-!79 = distinct !DISubprogram(name: "get_data_layout_string", linkageName: "get_data_layout_string", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !80)
-!80 = !{!81, !82}
-!81 = !DILocalVariable(name: "dl", scope: !79, file: !1, line: 369, type: !38)
-!82 = !DILocalVariable(name: "s", scope: !79, file: !1, line: 370, type: !38)
-!83 = !DILocation(line: 369, column: 5, scope: !79)
-!84 = !DILocation(line: 369, scope: !79)
-!85 = !DILocation(line: 370, column: 5, scope: !79)
-!86 = !DILocation(line: 370, scope: !79)
-!87 = !DILocation(line: 372, column: 5, scope: !79)
-!88 = distinct !DISubprogram(name: "get_default_triple", linkageName: "get_default_triple", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!89 = !DILocation(line: 376, column: 5, scope: !88)
-!90 = distinct !DISubprogram(name: "const_int", linkageName: "const_int", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!91 = !DILocation(line: 384, column: 5, scope: !90)
-!92 = distinct !DISubprogram(name: "const_real", linkageName: "const_real", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!93 = !DILocation(line: 390, column: 5, scope: !92)
-!94 = distinct !DISubprogram(name: "const_null", linkageName: "const_null", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!95 = !DILocation(line: 394, column: 5, scope: !94)
-!96 = distinct !DISubprogram(name: "const_ptr_null", linkageName: "const_ptr_null", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!97 = !DILocation(line: 398, column: 5, scope: !96)
-!98 = distinct !DISubprogram(name: "get_undef", linkageName: "get_undef", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!99 = !DILocation(line: 402, column: 5, scope: !98)
-!100 = distinct !DISubprogram(name: "size_of", linkageName: "size_of", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!101 = !DILocation(line: 406, column: 5, scope: !100)
-!102 = distinct !DISubprogram(name: "get_param", linkageName: "get_param", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!103 = !DILocation(line: 410, column: 5, scope: !102)
-!104 = distinct !DISubprogram(name: "count_params", linkageName: "count_params", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!105 = !DILocation(line: 414, column: 5, scope: !104)
-!106 = distinct !DISubprogram(name: "get_entry_block", linkageName: "get_entry_block", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!107 = !DILocation(line: 418, column: 5, scope: !106)
-!108 = distinct !DISubprogram(name: "set_linkage", linkageName: "set_linkage", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!109 = distinct !DISubprogram(name: "set_global_init", linkageName: "set_global_init", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!110 = distinct !DISubprogram(name: "set_global_const", linkageName: "set_global_const", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!111 = distinct !DISubprogram(name: "set_unnamed_addr", linkageName: "set_unnamed_addr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!112 = distinct !DISubprogram(name: "type_of", linkageName: "type_of", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!113 = !DILocation(line: 438, column: 5, scope: !112)
-!114 = distinct !DISubprogram(name: "set_value_name", linkageName: "set_value_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!115 = distinct !DISubprogram(name: "is_constant", linkageName: "is_constant", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!116 = !DILocation(line: 446, column: 5, scope: !115)
-!117 = distinct !DISubprogram(name: "is_null_val", linkageName: "is_null_val", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!118 = !DILocation(line: 450, column: 5, scope: !117)
-!119 = distinct !DISubprogram(name: "verify_function", linkageName: "verify_function", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!120 = !DILocation(line: 454, column: 5, scope: !119)
-!121 = distinct !DISubprogram(name: "dispose_message", linkageName: "dispose_message", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!122 = distinct !DISubprogram(name: "dispose_builder", linkageName: "dispose_builder", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!123 = distinct !DISubprogram(name: "di_create_builder", linkageName: "di_create_builder", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!124 = !DILocation(line: 492, column: 5, scope: !123)
-!125 = distinct !DISubprogram(name: "di_finalize", linkageName: "di_finalize", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!126 = distinct !DISubprogram(name: "di_dispose", linkageName: "di_dispose", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!127 = distinct !DISubprogram(name: "di_create_file", linkageName: "di_create_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!128 = !DILocation(line: 504, column: 5, scope: !127)
-!129 = distinct !DISubprogram(name: "di_create_compile_unit", linkageName: "di_create_compile_unit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!130 = !DILocation(line: 508, column: 5, scope: !129)
-!131 = distinct !DISubprogram(name: "di_create_function", linkageName: "di_create_function", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!132 = !DILocation(line: 512, column: 5, scope: !131)
-!133 = distinct !DISubprogram(name: "di_set_subprogram", linkageName: "di_set_subprogram", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!134 = distinct !DISubprogram(name: "di_create_basic_type", linkageName: "di_create_basic_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!135 = !DILocation(line: 520, column: 5, scope: !134)
-!136 = distinct !DISubprogram(name: "di_create_pointer_type", linkageName: "di_create_pointer_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!137 = !DILocation(line: 524, column: 5, scope: !136)
-!138 = distinct !DISubprogram(name: "di_create_debug_location", linkageName: "di_create_debug_location", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!139 = !DILocation(line: 528, column: 5, scope: !138)
-!140 = distinct !DISubprogram(name: "di_set_location", linkageName: "di_set_location", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!141 = distinct !DISubprogram(name: "di_clear_location", linkageName: "di_clear_location", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!142 = distinct !DISubprogram(name: "di_set_file", linkageName: "di_set_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!143 = distinct !DISubprogram(name: "di_set_module", linkageName: "di_set_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!144 = distinct !DISubprogram(name: "di_create_auto_variable", linkageName: "di_create_auto_variable", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!145 = !DILocation(line: 548, column: 5, scope: !144)
-!146 = distinct !DISubprogram(name: "di_empty_expression", linkageName: "di_empty_expression", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!147 = !DILocation(line: 552, column: 5, scope: !146)
-!148 = distinct !DISubprogram(name: "di_insert_declare", linkageName: "di_insert_declare", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!149 = !DILocation(line: 556, column: 5, scope: !148)
+!68 = distinct !DISubprogram(name: "init_target_arm", linkageName: "init_target_arm", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!69 = distinct !DISubprogram(name: "init_all_targets", linkageName: "init_all_targets", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!70 = distinct !DISubprogram(name: "create_target_machine", linkageName: "create_target_machine", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!71 = !DILocation(line: 362, column: 5, scope: !70)
+!72 = distinct !DISubprogram(name: "dispose_target_machine", linkageName: "dispose_target_machine", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!73 = distinct !DISubprogram(name: "emit_to_file", linkageName: "emit_to_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!74 = !DILocation(line: 371, column: 5, scope: !73)
+!75 = distinct !DISubprogram(name: "apply_data_layout", linkageName: "apply_data_layout", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !76)
+!76 = !{!77}
+!77 = !DILocalVariable(name: "dl", scope: !75, file: !1, line: 375, type: !38)
+!78 = !DILocation(line: 375, column: 5, scope: !75)
+!79 = !DILocation(line: 375, scope: !75)
+!80 = distinct !DISubprogram(name: "get_data_layout_string", linkageName: "get_data_layout_string", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !81)
+!81 = !{!82, !83}
+!82 = !DILocalVariable(name: "dl", scope: !80, file: !1, line: 381, type: !38)
+!83 = !DILocalVariable(name: "s", scope: !80, file: !1, line: 382, type: !38)
+!84 = !DILocation(line: 381, column: 5, scope: !80)
+!85 = !DILocation(line: 381, scope: !80)
+!86 = !DILocation(line: 382, column: 5, scope: !80)
+!87 = !DILocation(line: 382, scope: !80)
+!88 = !DILocation(line: 384, column: 5, scope: !80)
+!89 = distinct !DISubprogram(name: "get_default_triple", linkageName: "get_default_triple", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!90 = !DILocation(line: 388, column: 5, scope: !89)
+!91 = distinct !DISubprogram(name: "const_int", linkageName: "const_int", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!92 = !DILocation(line: 396, column: 5, scope: !91)
+!93 = distinct !DISubprogram(name: "const_real", linkageName: "const_real", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!94 = !DILocation(line: 402, column: 5, scope: !93)
+!95 = distinct !DISubprogram(name: "const_null", linkageName: "const_null", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!96 = !DILocation(line: 406, column: 5, scope: !95)
+!97 = distinct !DISubprogram(name: "const_ptr_null", linkageName: "const_ptr_null", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!98 = !DILocation(line: 410, column: 5, scope: !97)
+!99 = distinct !DISubprogram(name: "get_undef", linkageName: "get_undef", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!100 = !DILocation(line: 414, column: 5, scope: !99)
+!101 = distinct !DISubprogram(name: "size_of", linkageName: "size_of", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!102 = !DILocation(line: 418, column: 5, scope: !101)
+!103 = distinct !DISubprogram(name: "get_param", linkageName: "get_param", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!104 = !DILocation(line: 422, column: 5, scope: !103)
+!105 = distinct !DISubprogram(name: "count_params", linkageName: "count_params", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!106 = !DILocation(line: 426, column: 5, scope: !105)
+!107 = distinct !DISubprogram(name: "get_entry_block", linkageName: "get_entry_block", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!108 = !DILocation(line: 430, column: 5, scope: !107)
+!109 = distinct !DISubprogram(name: "set_linkage", linkageName: "set_linkage", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!110 = distinct !DISubprogram(name: "set_global_init", linkageName: "set_global_init", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!111 = distinct !DISubprogram(name: "set_global_const", linkageName: "set_global_const", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!112 = distinct !DISubprogram(name: "set_unnamed_addr", linkageName: "set_unnamed_addr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!113 = distinct !DISubprogram(name: "type_of", linkageName: "type_of", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!114 = !DILocation(line: 450, column: 5, scope: !113)
+!115 = distinct !DISubprogram(name: "set_value_name", linkageName: "set_value_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!116 = distinct !DISubprogram(name: "is_constant", linkageName: "is_constant", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!117 = !DILocation(line: 458, column: 5, scope: !116)
+!118 = distinct !DISubprogram(name: "is_null_val", linkageName: "is_null_val", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!119 = !DILocation(line: 462, column: 5, scope: !118)
+!120 = distinct !DISubprogram(name: "verify_function", linkageName: "verify_function", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!121 = !DILocation(line: 466, column: 5, scope: !120)
+!122 = distinct !DISubprogram(name: "dispose_message", linkageName: "dispose_message", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!123 = distinct !DISubprogram(name: "dispose_builder", linkageName: "dispose_builder", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!124 = distinct !DISubprogram(name: "di_create_builder", linkageName: "di_create_builder", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!125 = !DILocation(line: 504, column: 5, scope: !124)
+!126 = distinct !DISubprogram(name: "di_finalize", linkageName: "di_finalize", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!127 = distinct !DISubprogram(name: "di_dispose", linkageName: "di_dispose", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!128 = distinct !DISubprogram(name: "di_create_file", linkageName: "di_create_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!129 = !DILocation(line: 516, column: 5, scope: !128)
+!130 = distinct !DISubprogram(name: "di_create_compile_unit", linkageName: "di_create_compile_unit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!131 = !DILocation(line: 520, column: 5, scope: !130)
+!132 = distinct !DISubprogram(name: "di_create_function", linkageName: "di_create_function", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!133 = !DILocation(line: 524, column: 5, scope: !132)
+!134 = distinct !DISubprogram(name: "di_set_subprogram", linkageName: "di_set_subprogram", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!135 = distinct !DISubprogram(name: "di_create_basic_type", linkageName: "di_create_basic_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!136 = !DILocation(line: 532, column: 5, scope: !135)
+!137 = distinct !DISubprogram(name: "di_create_pointer_type", linkageName: "di_create_pointer_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!138 = !DILocation(line: 536, column: 5, scope: !137)
+!139 = distinct !DISubprogram(name: "di_create_debug_location", linkageName: "di_create_debug_location", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!140 = !DILocation(line: 540, column: 5, scope: !139)
+!141 = distinct !DISubprogram(name: "di_set_location", linkageName: "di_set_location", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!142 = distinct !DISubprogram(name: "di_clear_location", linkageName: "di_clear_location", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!143 = distinct !DISubprogram(name: "di_set_file", linkageName: "di_set_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!144 = distinct !DISubprogram(name: "di_set_module", linkageName: "di_set_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!145 = distinct !DISubprogram(name: "di_create_auto_variable", linkageName: "di_create_auto_variable", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!146 = !DILocation(line: 560, column: 5, scope: !145)
+!147 = distinct !DISubprogram(name: "di_empty_expression", linkageName: "di_empty_expression", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!148 = !DILocation(line: 564, column: 5, scope: !147)
+!149 = distinct !DISubprogram(name: "di_insert_declare", linkageName: "di_insert_declare", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!150 = !DILocation(line: 568, column: 5, scope: !149)

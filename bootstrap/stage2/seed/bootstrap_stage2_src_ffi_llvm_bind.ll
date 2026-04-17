@@ -562,8 +562,8 @@ merge36:                                          ; preds = %else35
 define i32 @llvm_linkage(i1 %0) !dbg !20 {
 entry:
   %is_pub = alloca i64, align 8, !dbg !19
-  %p.i64 = zext i1 %0 to i64, !dbg !19
-  store i64 %p.i64, ptr %is_pub, align 8, !dbg !19
+  %p.nat = zext i1 %0 to i64, !dbg !19
+  store i64 %p.nat, ptr %is_pub, align 8, !dbg !19
   %is_pub1 = load i64, ptr %is_pub, align 8, !dbg !19
   %cond = trunc i64 %is_pub1 to i1, !dbg !19
   br i1 %cond, label %then, label %else, !dbg !19

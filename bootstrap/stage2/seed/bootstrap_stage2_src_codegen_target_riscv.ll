@@ -858,8 +858,8 @@ entry:
   store i64 %call4, ptr %pid, align 8, !dbg !31
     #dbg_declare(ptr %pid, !28, !DIExpression(), !32)
   %call5 = call i1 @is_rv64(i64 %call), !dbg !31
-  %p.i64 = zext i1 %call5 to i64, !dbg !31
-  %cond = trunc i64 %p.i64 to i1, !dbg !31
+  %p.nat = zext i1 %call5 to i64, !dbg !31
+  %cond = trunc i64 %p.nat to i1, !dbg !31
   br i1 %cond, label %then, label %else, !dbg !31
 
 then:                                             ; preds = %entry
@@ -1188,8 +1188,8 @@ entry:
   store i64 32, ptr %xlen, align 8, !dbg !77
     #dbg_declare(ptr %xlen, !73, !DIExpression(), !78)
   %call2 = call i1 @is_rv64(i64 %call), !dbg !77
-  %p.i64 = zext i1 %call2 to i64, !dbg !77
-  %cond = trunc i64 %p.i64 to i1, !dbg !77
+  %p.nat = zext i1 %call2 to i64, !dbg !77
+  %cond = trunc i64 %p.nat to i1, !dbg !77
   br i1 %cond, label %then, label %else, !dbg !77
 
 then:                                             ; preds = %entry
@@ -1504,8 +1504,8 @@ entry:
   store i64 32, ptr %xlen, align 8, !dbg !105
     #dbg_declare(ptr %xlen, !99, !DIExpression(), !106)
   %call2 = call i1 @is_rv64(i64 %call), !dbg !105
-  %p.i64 = zext i1 %call2 to i64, !dbg !105
-  %cond = trunc i64 %p.i64 to i1, !dbg !105
+  %p.nat = zext i1 %call2 to i64, !dbg !105
+  %cond = trunc i64 %p.nat to i1, !dbg !105
   br i1 %cond, label %then, label %else, !dbg !105
 
 then:                                             ; preds = %entry
@@ -1527,8 +1527,8 @@ merge:                                            ; preds = %else, %then
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64), ptr %abi_name, align 8, !dbg !112
     #dbg_declare(ptr %abi_name, !102, !DIExpression(), !113)
   %call3 = call i1 @is_rv64(i64 %call), !dbg !112
-  %p.i644 = zext i1 %call3 to i64, !dbg !112
-  %cond5 = trunc i64 %p.i644 to i1, !dbg !112
+  %p.nat4 = zext i1 %call3 to i64, !dbg !112
+  %cond5 = trunc i64 %p.nat4 to i1, !dbg !112
   br i1 %cond5, label %then6, label %else7, !dbg !112
 
 then6:                                            ; preds = %merge
@@ -1608,8 +1608,8 @@ entry:
   store i64 %call, ptr %vid, align 8, !dbg !125
     #dbg_declare(ptr %vid, !124, !DIExpression(), !126)
   %call2 = call i1 @is_rv64(i64 %call), !dbg !125
-  %p.i64 = zext i1 %call2 to i64, !dbg !125
-  %cond = trunc i64 %p.i64 to i1, !dbg !125
+  %p.nat = zext i1 %call2 to i64, !dbg !125
+  %cond = trunc i64 %p.nat to i1, !dbg !125
   br i1 %cond, label %then, label %else, !dbg !125
 
 then:                                             ; preds = %entry
@@ -1667,14 +1667,14 @@ entry:
   %abi_name = alloca ptr, align 8, !dbg !128
   store ptr %1, ptr %abi_name, align 8, !dbg !128
   %number = alloca i64, align 8, !dbg !128
-  %p.i64 = zext i32 %2 to i64, !dbg !128
-  store i64 %p.i64, ptr %number, align 8, !dbg !128
+  %p.nat = zext i32 %2 to i64, !dbg !128
+  store i64 %p.nat, ptr %number, align 8, !dbg !128
   %callee_saved = alloca i64, align 8, !dbg !128
-  %p.i641 = zext i1 %3 to i64, !dbg !128
-  store i64 %p.i641, ptr %callee_saved, align 8, !dbg !128
+  %p.nat1 = zext i1 %3 to i64, !dbg !128
+  store i64 %p.nat1, ptr %callee_saved, align 8, !dbg !128
   %allocatable = alloca i64, align 8, !dbg !128
-  %p.i642 = zext i1 %4 to i64, !dbg !128
-  store i64 %p.i642, ptr %allocatable, align 8, !dbg !128
+  %p.nat2 = zext i1 %4 to i64, !dbg !128
+  store i64 %p.nat2, ptr %allocatable, align 8, !dbg !128
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !130
   %name3 = load ptr, ptr %name, align 8, !dbg !130
   %v.i64 = ptrtoint ptr %name3 to i64, !dbg !130
@@ -1708,132 +1708,132 @@ entry:
     #dbg_declare(ptr %regs, !133, !DIExpression(), !135)
   %regs1 = load i64, ptr %regs, align 8, !dbg !134
   %call2 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr), i32 0, i1 false, i1 false), !dbg !134
-  %r.i64 = ptrtoint ptr %call2 to i64, !dbg !134
-  %call3 = call i64 @List.push(i64 %regs1, i64 %r.i64), !dbg !134
+  %r.nat = ptrtoint ptr %call2 to i64, !dbg !134
+  %call3 = call i64 @List.push(i64 %regs1, i64 %r.nat), !dbg !134
   %regs4 = load i64, ptr %regs, align 8, !dbg !134
   %call5 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr), i32 1, i1 false, i1 false), !dbg !134
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !134
-  %call7 = call i64 @List.push(i64 %regs4, i64 %r.i646), !dbg !134
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !134
+  %call7 = call i64 @List.push(i64 %regs4, i64 %r.nat6), !dbg !134
   %regs8 = load i64, ptr %regs, align 8, !dbg !134
   %call9 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr), i32 2, i1 false, i1 false), !dbg !134
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !134
-  %call11 = call i64 @List.push(i64 %regs8, i64 %r.i6410), !dbg !134
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !134
+  %call11 = call i64 @List.push(i64 %regs8, i64 %r.nat10), !dbg !134
   %regs12 = load i64, ptr %regs, align 8, !dbg !134
   %call13 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr), i32 3, i1 false, i1 false), !dbg !134
-  %r.i6414 = ptrtoint ptr %call13 to i64, !dbg !134
-  %call15 = call i64 @List.push(i64 %regs12, i64 %r.i6414), !dbg !134
+  %r.nat14 = ptrtoint ptr %call13 to i64, !dbg !134
+  %call15 = call i64 @List.push(i64 %regs12, i64 %r.nat14), !dbg !134
   %regs16 = load i64, ptr %regs, align 8, !dbg !134
   %call17 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr), i32 4, i1 false, i1 false), !dbg !134
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !134
-  %call19 = call i64 @List.push(i64 %regs16, i64 %r.i6418), !dbg !134
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !134
+  %call19 = call i64 @List.push(i64 %regs16, i64 %r.nat18), !dbg !134
   %regs20 = load i64, ptr %regs, align 8, !dbg !134
   %call21 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr), i32 5, i1 false, i1 true), !dbg !134
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !134
-  %call23 = call i64 @List.push(i64 %regs20, i64 %r.i6422), !dbg !134
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !134
+  %call23 = call i64 @List.push(i64 %regs20, i64 %r.nat22), !dbg !134
   %regs24 = load i64, ptr %regs, align 8, !dbg !134
   %call25 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64) to ptr), i32 6, i1 false, i1 true), !dbg !134
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !134
-  %call27 = call i64 @List.push(i64 %regs24, i64 %r.i6426), !dbg !134
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !134
+  %call27 = call i64 @List.push(i64 %regs24, i64 %r.nat26), !dbg !134
   %regs28 = load i64, ptr %regs, align 8, !dbg !134
   %call29 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64) to ptr), i32 7, i1 false, i1 true), !dbg !134
-  %r.i6430 = ptrtoint ptr %call29 to i64, !dbg !134
-  %call31 = call i64 @List.push(i64 %regs28, i64 %r.i6430), !dbg !134
+  %r.nat30 = ptrtoint ptr %call29 to i64, !dbg !134
+  %call31 = call i64 @List.push(i64 %regs28, i64 %r.nat30), !dbg !134
   %regs32 = load i64, ptr %regs, align 8, !dbg !134
   %call33 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64) to ptr), i32 8, i1 true, i1 true), !dbg !134
-  %r.i6434 = ptrtoint ptr %call33 to i64, !dbg !134
-  %call35 = call i64 @List.push(i64 %regs32, i64 %r.i6434), !dbg !134
+  %r.nat34 = ptrtoint ptr %call33 to i64, !dbg !134
+  %call35 = call i64 @List.push(i64 %regs32, i64 %r.nat34), !dbg !134
   %regs36 = load i64, ptr %regs, align 8, !dbg !134
   %call37 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64) to ptr), i32 9, i1 true, i1 true), !dbg !134
-  %r.i6438 = ptrtoint ptr %call37 to i64, !dbg !134
-  %call39 = call i64 @List.push(i64 %regs36, i64 %r.i6438), !dbg !134
+  %r.nat38 = ptrtoint ptr %call37 to i64, !dbg !134
+  %call39 = call i64 @List.push(i64 %regs36, i64 %r.nat38), !dbg !134
   %regs40 = load i64, ptr %regs, align 8, !dbg !134
   %call41 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64) to ptr), i32 10, i1 false, i1 true), !dbg !134
-  %r.i6442 = ptrtoint ptr %call41 to i64, !dbg !134
-  %call43 = call i64 @List.push(i64 %regs40, i64 %r.i6442), !dbg !134
+  %r.nat42 = ptrtoint ptr %call41 to i64, !dbg !134
+  %call43 = call i64 @List.push(i64 %regs40, i64 %r.nat42), !dbg !134
   %regs44 = load i64, ptr %regs, align 8, !dbg !134
   %call45 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64) to ptr), i32 11, i1 false, i1 true), !dbg !134
-  %r.i6446 = ptrtoint ptr %call45 to i64, !dbg !134
-  %call47 = call i64 @List.push(i64 %regs44, i64 %r.i6446), !dbg !134
+  %r.nat46 = ptrtoint ptr %call45 to i64, !dbg !134
+  %call47 = call i64 @List.push(i64 %regs44, i64 %r.nat46), !dbg !134
   %regs48 = load i64, ptr %regs, align 8, !dbg !134
   %call49 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr), i32 12, i1 false, i1 true), !dbg !134
-  %r.i6450 = ptrtoint ptr %call49 to i64, !dbg !134
-  %call51 = call i64 @List.push(i64 %regs48, i64 %r.i6450), !dbg !134
+  %r.nat50 = ptrtoint ptr %call49 to i64, !dbg !134
+  %call51 = call i64 @List.push(i64 %regs48, i64 %r.nat50), !dbg !134
   %regs52 = load i64, ptr %regs, align 8, !dbg !134
   %call53 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr), i32 13, i1 false, i1 true), !dbg !134
-  %r.i6454 = ptrtoint ptr %call53 to i64, !dbg !134
-  %call55 = call i64 @List.push(i64 %regs52, i64 %r.i6454), !dbg !134
+  %r.nat54 = ptrtoint ptr %call53 to i64, !dbg !134
+  %call55 = call i64 @List.push(i64 %regs52, i64 %r.nat54), !dbg !134
   %regs56 = load i64, ptr %regs, align 8, !dbg !134
   %call57 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr), i32 14, i1 false, i1 true), !dbg !134
-  %r.i6458 = ptrtoint ptr %call57 to i64, !dbg !134
-  %call59 = call i64 @List.push(i64 %regs56, i64 %r.i6458), !dbg !134
+  %r.nat58 = ptrtoint ptr %call57 to i64, !dbg !134
+  %call59 = call i64 @List.push(i64 %regs56, i64 %r.nat58), !dbg !134
   %regs60 = load i64, ptr %regs, align 8, !dbg !134
   %call61 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr), i32 15, i1 false, i1 true), !dbg !134
-  %r.i6462 = ptrtoint ptr %call61 to i64, !dbg !134
-  %call63 = call i64 @List.push(i64 %regs60, i64 %r.i6462), !dbg !134
+  %r.nat62 = ptrtoint ptr %call61 to i64, !dbg !134
+  %call63 = call i64 @List.push(i64 %regs60, i64 %r.nat62), !dbg !134
   %regs64 = load i64, ptr %regs, align 8, !dbg !134
   %call65 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.68, i32 0, i32 1) to i64) to ptr), i32 16, i1 false, i1 true), !dbg !134
-  %r.i6466 = ptrtoint ptr %call65 to i64, !dbg !134
-  %call67 = call i64 @List.push(i64 %regs64, i64 %r.i6466), !dbg !134
+  %r.nat66 = ptrtoint ptr %call65 to i64, !dbg !134
+  %call67 = call i64 @List.push(i64 %regs64, i64 %r.nat66), !dbg !134
   %regs68 = load i64, ptr %regs, align 8, !dbg !134
   %call69 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.69, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.70, i32 0, i32 1) to i64) to ptr), i32 17, i1 false, i1 true), !dbg !134
-  %r.i6470 = ptrtoint ptr %call69 to i64, !dbg !134
-  %call71 = call i64 @List.push(i64 %regs68, i64 %r.i6470), !dbg !134
+  %r.nat70 = ptrtoint ptr %call69 to i64, !dbg !134
+  %call71 = call i64 @List.push(i64 %regs68, i64 %r.nat70), !dbg !134
   %regs72 = load i64, ptr %regs, align 8, !dbg !134
   %call73 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.71, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.72, i32 0, i32 1) to i64) to ptr), i32 18, i1 true, i1 true), !dbg !134
-  %r.i6474 = ptrtoint ptr %call73 to i64, !dbg !134
-  %call75 = call i64 @List.push(i64 %regs72, i64 %r.i6474), !dbg !134
+  %r.nat74 = ptrtoint ptr %call73 to i64, !dbg !134
+  %call75 = call i64 @List.push(i64 %regs72, i64 %r.nat74), !dbg !134
   %regs76 = load i64, ptr %regs, align 8, !dbg !134
   %call77 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.73, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64) to ptr), i32 19, i1 true, i1 true), !dbg !134
-  %r.i6478 = ptrtoint ptr %call77 to i64, !dbg !134
-  %call79 = call i64 @List.push(i64 %regs76, i64 %r.i6478), !dbg !134
+  %r.nat78 = ptrtoint ptr %call77 to i64, !dbg !134
+  %call79 = call i64 @List.push(i64 %regs76, i64 %r.nat78), !dbg !134
   %regs80 = load i64, ptr %regs, align 8, !dbg !134
   %call81 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.76, i32 0, i32 1) to i64) to ptr), i32 20, i1 true, i1 true), !dbg !134
-  %r.i6482 = ptrtoint ptr %call81 to i64, !dbg !134
-  %call83 = call i64 @List.push(i64 %regs80, i64 %r.i6482), !dbg !134
+  %r.nat82 = ptrtoint ptr %call81 to i64, !dbg !134
+  %call83 = call i64 @List.push(i64 %regs80, i64 %r.nat82), !dbg !134
   %regs84 = load i64, ptr %regs, align 8, !dbg !134
   %call85 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.77, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.78, i32 0, i32 1) to i64) to ptr), i32 21, i1 true, i1 true), !dbg !134
-  %r.i6486 = ptrtoint ptr %call85 to i64, !dbg !134
-  %call87 = call i64 @List.push(i64 %regs84, i64 %r.i6486), !dbg !134
+  %r.nat86 = ptrtoint ptr %call85 to i64, !dbg !134
+  %call87 = call i64 @List.push(i64 %regs84, i64 %r.nat86), !dbg !134
   %regs88 = load i64, ptr %regs, align 8, !dbg !134
   %call89 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.79, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.80, i32 0, i32 1) to i64) to ptr), i32 22, i1 true, i1 true), !dbg !134
-  %r.i6490 = ptrtoint ptr %call89 to i64, !dbg !134
-  %call91 = call i64 @List.push(i64 %regs88, i64 %r.i6490), !dbg !134
+  %r.nat90 = ptrtoint ptr %call89 to i64, !dbg !134
+  %call91 = call i64 @List.push(i64 %regs88, i64 %r.nat90), !dbg !134
   %regs92 = load i64, ptr %regs, align 8, !dbg !134
   %call93 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.81, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64) to ptr), i32 23, i1 true, i1 true), !dbg !134
-  %r.i6494 = ptrtoint ptr %call93 to i64, !dbg !134
-  %call95 = call i64 @List.push(i64 %regs92, i64 %r.i6494), !dbg !134
+  %r.nat94 = ptrtoint ptr %call93 to i64, !dbg !134
+  %call95 = call i64 @List.push(i64 %regs92, i64 %r.nat94), !dbg !134
   %regs96 = load i64, ptr %regs, align 8, !dbg !134
   %call97 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.83, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.84, i32 0, i32 1) to i64) to ptr), i32 24, i1 true, i1 true), !dbg !134
-  %r.i6498 = ptrtoint ptr %call97 to i64, !dbg !134
-  %call99 = call i64 @List.push(i64 %regs96, i64 %r.i6498), !dbg !134
+  %r.nat98 = ptrtoint ptr %call97 to i64, !dbg !134
+  %call99 = call i64 @List.push(i64 %regs96, i64 %r.nat98), !dbg !134
   %regs100 = load i64, ptr %regs, align 8, !dbg !134
   %call101 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.85, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64) to ptr), i32 25, i1 true, i1 true), !dbg !134
-  %r.i64102 = ptrtoint ptr %call101 to i64, !dbg !134
-  %call103 = call i64 @List.push(i64 %regs100, i64 %r.i64102), !dbg !134
+  %r.nat102 = ptrtoint ptr %call101 to i64, !dbg !134
+  %call103 = call i64 @List.push(i64 %regs100, i64 %r.nat102), !dbg !134
   %regs104 = load i64, ptr %regs, align 8, !dbg !134
   %call105 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64) to ptr), i32 26, i1 true, i1 true), !dbg !134
-  %r.i64106 = ptrtoint ptr %call105 to i64, !dbg !134
-  %call107 = call i64 @List.push(i64 %regs104, i64 %r.i64106), !dbg !134
+  %r.nat106 = ptrtoint ptr %call105 to i64, !dbg !134
+  %call107 = call i64 @List.push(i64 %regs104, i64 %r.nat106), !dbg !134
   %regs108 = load i64, ptr %regs, align 8, !dbg !134
   %call109 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.89, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.90, i32 0, i32 1) to i64) to ptr), i32 27, i1 true, i1 true), !dbg !134
-  %r.i64110 = ptrtoint ptr %call109 to i64, !dbg !134
-  %call111 = call i64 @List.push(i64 %regs108, i64 %r.i64110), !dbg !134
+  %r.nat110 = ptrtoint ptr %call109 to i64, !dbg !134
+  %call111 = call i64 @List.push(i64 %regs108, i64 %r.nat110), !dbg !134
   %regs112 = load i64, ptr %regs, align 8, !dbg !134
   %call113 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.92, i32 0, i32 1) to i64) to ptr), i32 28, i1 false, i1 true), !dbg !134
-  %r.i64114 = ptrtoint ptr %call113 to i64, !dbg !134
-  %call115 = call i64 @List.push(i64 %regs112, i64 %r.i64114), !dbg !134
+  %r.nat114 = ptrtoint ptr %call113 to i64, !dbg !134
+  %call115 = call i64 @List.push(i64 %regs112, i64 %r.nat114), !dbg !134
   %regs116 = load i64, ptr %regs, align 8, !dbg !134
   %call117 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.93, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.94, i32 0, i32 1) to i64) to ptr), i32 29, i1 false, i1 true), !dbg !134
-  %r.i64118 = ptrtoint ptr %call117 to i64, !dbg !134
-  %call119 = call i64 @List.push(i64 %regs116, i64 %r.i64118), !dbg !134
+  %r.nat118 = ptrtoint ptr %call117 to i64, !dbg !134
+  %call119 = call i64 @List.push(i64 %regs116, i64 %r.nat118), !dbg !134
   %regs120 = load i64, ptr %regs, align 8, !dbg !134
   %call121 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.95, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.96, i32 0, i32 1) to i64) to ptr), i32 30, i1 false, i1 true), !dbg !134
-  %r.i64122 = ptrtoint ptr %call121 to i64, !dbg !134
-  %call123 = call i64 @List.push(i64 %regs120, i64 %r.i64122), !dbg !134
+  %r.nat122 = ptrtoint ptr %call121 to i64, !dbg !134
+  %call123 = call i64 @List.push(i64 %regs120, i64 %r.nat122), !dbg !134
   %regs124 = load i64, ptr %regs, align 8, !dbg !134
   %call125 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.97, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.98, i32 0, i32 1) to i64) to ptr), i32 31, i1 false, i1 true), !dbg !134
-  %r.i64126 = ptrtoint ptr %call125 to i64, !dbg !134
-  %call127 = call i64 @List.push(i64 %regs124, i64 %r.i64126), !dbg !134
+  %r.nat126 = ptrtoint ptr %call125 to i64, !dbg !134
+  %call127 = call i64 @List.push(i64 %regs124, i64 %r.nat126), !dbg !134
   %regs128 = load i64, ptr %regs, align 8, !dbg !136
   %ret.ptr = inttoptr i64 %regs128 to ptr, !dbg !136
   ret ptr %ret.ptr, !dbg !136
@@ -1851,52 +1851,52 @@ entry:
     #dbg_declare(ptr %regs, !139, !DIExpression(), !141)
   %regs1 = load i64, ptr %regs, align 8, !dbg !140
   %call2 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.99, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.100, i32 0, i32 1) to i64) to ptr), i32 8, i1 true, i1 true), !dbg !140
-  %r.i64 = ptrtoint ptr %call2 to i64, !dbg !140
-  %call3 = call i64 @List.push(i64 %regs1, i64 %r.i64), !dbg !140
+  %r.nat = ptrtoint ptr %call2 to i64, !dbg !140
+  %call3 = call i64 @List.push(i64 %regs1, i64 %r.nat), !dbg !140
   %regs4 = load i64, ptr %regs, align 8, !dbg !140
   %call5 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.101, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.102, i32 0, i32 1) to i64) to ptr), i32 9, i1 true, i1 true), !dbg !140
-  %r.i646 = ptrtoint ptr %call5 to i64, !dbg !140
-  %call7 = call i64 @List.push(i64 %regs4, i64 %r.i646), !dbg !140
+  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !140
+  %call7 = call i64 @List.push(i64 %regs4, i64 %r.nat6), !dbg !140
   %regs8 = load i64, ptr %regs, align 8, !dbg !140
   %call9 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.103, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.104, i32 0, i32 1) to i64) to ptr), i32 18, i1 true, i1 true), !dbg !140
-  %r.i6410 = ptrtoint ptr %call9 to i64, !dbg !140
-  %call11 = call i64 @List.push(i64 %regs8, i64 %r.i6410), !dbg !140
+  %r.nat10 = ptrtoint ptr %call9 to i64, !dbg !140
+  %call11 = call i64 @List.push(i64 %regs8, i64 %r.nat10), !dbg !140
   %regs12 = load i64, ptr %regs, align 8, !dbg !140
   %call13 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.105, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.106, i32 0, i32 1) to i64) to ptr), i32 19, i1 true, i1 true), !dbg !140
-  %r.i6414 = ptrtoint ptr %call13 to i64, !dbg !140
-  %call15 = call i64 @List.push(i64 %regs12, i64 %r.i6414), !dbg !140
+  %r.nat14 = ptrtoint ptr %call13 to i64, !dbg !140
+  %call15 = call i64 @List.push(i64 %regs12, i64 %r.nat14), !dbg !140
   %regs16 = load i64, ptr %regs, align 8, !dbg !140
   %call17 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.107, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.108, i32 0, i32 1) to i64) to ptr), i32 20, i1 true, i1 true), !dbg !140
-  %r.i6418 = ptrtoint ptr %call17 to i64, !dbg !140
-  %call19 = call i64 @List.push(i64 %regs16, i64 %r.i6418), !dbg !140
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !140
+  %call19 = call i64 @List.push(i64 %regs16, i64 %r.nat18), !dbg !140
   %regs20 = load i64, ptr %regs, align 8, !dbg !140
   %call21 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.109, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.110, i32 0, i32 1) to i64) to ptr), i32 21, i1 true, i1 true), !dbg !140
-  %r.i6422 = ptrtoint ptr %call21 to i64, !dbg !140
-  %call23 = call i64 @List.push(i64 %regs20, i64 %r.i6422), !dbg !140
+  %r.nat22 = ptrtoint ptr %call21 to i64, !dbg !140
+  %call23 = call i64 @List.push(i64 %regs20, i64 %r.nat22), !dbg !140
   %regs24 = load i64, ptr %regs, align 8, !dbg !140
   %call25 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.111, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.112, i32 0, i32 1) to i64) to ptr), i32 22, i1 true, i1 true), !dbg !140
-  %r.i6426 = ptrtoint ptr %call25 to i64, !dbg !140
-  %call27 = call i64 @List.push(i64 %regs24, i64 %r.i6426), !dbg !140
+  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !140
+  %call27 = call i64 @List.push(i64 %regs24, i64 %r.nat26), !dbg !140
   %regs28 = load i64, ptr %regs, align 8, !dbg !140
   %call29 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.113, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.114, i32 0, i32 1) to i64) to ptr), i32 23, i1 true, i1 true), !dbg !140
-  %r.i6430 = ptrtoint ptr %call29 to i64, !dbg !140
-  %call31 = call i64 @List.push(i64 %regs28, i64 %r.i6430), !dbg !140
+  %r.nat30 = ptrtoint ptr %call29 to i64, !dbg !140
+  %call31 = call i64 @List.push(i64 %regs28, i64 %r.nat30), !dbg !140
   %regs32 = load i64, ptr %regs, align 8, !dbg !140
   %call33 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.115, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.116, i32 0, i32 1) to i64) to ptr), i32 24, i1 true, i1 true), !dbg !140
-  %r.i6434 = ptrtoint ptr %call33 to i64, !dbg !140
-  %call35 = call i64 @List.push(i64 %regs32, i64 %r.i6434), !dbg !140
+  %r.nat34 = ptrtoint ptr %call33 to i64, !dbg !140
+  %call35 = call i64 @List.push(i64 %regs32, i64 %r.nat34), !dbg !140
   %regs36 = load i64, ptr %regs, align 8, !dbg !140
   %call37 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.117, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.118, i32 0, i32 1) to i64) to ptr), i32 25, i1 true, i1 true), !dbg !140
-  %r.i6438 = ptrtoint ptr %call37 to i64, !dbg !140
-  %call39 = call i64 @List.push(i64 %regs36, i64 %r.i6438), !dbg !140
+  %r.nat38 = ptrtoint ptr %call37 to i64, !dbg !140
+  %call39 = call i64 @List.push(i64 %regs36, i64 %r.nat38), !dbg !140
   %regs40 = load i64, ptr %regs, align 8, !dbg !140
   %call41 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.119, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.120, i32 0, i32 1) to i64) to ptr), i32 26, i1 true, i1 true), !dbg !140
-  %r.i6442 = ptrtoint ptr %call41 to i64, !dbg !140
-  %call43 = call i64 @List.push(i64 %regs40, i64 %r.i6442), !dbg !140
+  %r.nat42 = ptrtoint ptr %call41 to i64, !dbg !140
+  %call43 = call i64 @List.push(i64 %regs40, i64 %r.nat42), !dbg !140
   %regs44 = load i64, ptr %regs, align 8, !dbg !140
   %call45 = call ptr @make_rv_reg(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.121, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.122, i32 0, i32 1) to i64) to ptr), i32 27, i1 true, i1 true), !dbg !140
-  %r.i6446 = ptrtoint ptr %call45 to i64, !dbg !140
-  %call47 = call i64 @List.push(i64 %regs44, i64 %r.i6446), !dbg !140
+  %r.nat46 = ptrtoint ptr %call45 to i64, !dbg !140
+  %call47 = call i64 @List.push(i64 %regs44, i64 %r.nat46), !dbg !140
   %regs48 = load i64, ptr %regs, align 8, !dbg !142
   %ret.ptr = inttoptr i64 %regs48 to ptr, !dbg !142
   ret ptr %ret.ptr, !dbg !142
@@ -1932,9 +1932,9 @@ entry:
   %a.ptr5 = inttoptr i64 %variant3 to ptr, !dbg !154
   %a.ptr6 = inttoptr i64 %platform4 to ptr, !dbg !154
   %call7 = call ptr @riscv_triple(ptr %a.ptr5, ptr %a.ptr6), !dbg !154
-  %r.i64 = ptrtoint ptr %call7 to i64, !dbg !154
+  %r.nat = ptrtoint ptr %call7 to i64, !dbg !154
   %triple = alloca i64, align 8, !dbg !154
-  store i64 %r.i64, ptr %triple, align 8, !dbg !154
+  store i64 %r.nat, ptr %triple, align 8, !dbg !154
     #dbg_declare(ptr %triple, !149, !DIExpression(), !155)
   %eq = icmp eq i64 %call2, 0, !dbg !154
   %eq.i64 = zext i1 %eq to i64, !dbg !154
@@ -1945,7 +1945,7 @@ then:                                             ; preds = %entry
   %flags8 = load i64, ptr %flags, align 8, !dbg !154
   %call9 = call i64 @List.push(i64 %flags8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.124, i32 0, i32 1) to i64)), !dbg !154
   %flags10 = load i64, ptr %flags, align 8, !dbg !154
-  %call11 = call i64 @List.push(i64 %flags10, i64 %r.i64), !dbg !154
+  %call11 = call i64 @List.push(i64 %flags10, i64 %r.nat), !dbg !154
   %flags12 = load i64, ptr %flags, align 8, !dbg !154
   %call13 = call i64 @List.push(i64 %flags12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.125, i32 0, i32 1) to i64)), !dbg !154
   %flags14 = load i64, ptr %flags, align 8, !dbg !154
@@ -1968,7 +1968,7 @@ then21:                                           ; preds = %merge
   %flags24 = load i64, ptr %flags, align 8, !dbg !154
   %call25 = call i64 @List.push(i64 %flags24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.128, i32 0, i32 1) to i64)), !dbg !154
   %flags26 = load i64, ptr %flags, align 8, !dbg !154
-  %call27 = call i64 @List.push(i64 %flags26, i64 %r.i64), !dbg !154
+  %call27 = call i64 @List.push(i64 %flags26, i64 %r.nat), !dbg !154
   %flags28 = load i64, ptr %flags, align 8, !dbg !154
   %call29 = call i64 @List.push(i64 %flags28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.129, i32 0, i32 1) to i64)), !dbg !154
   %flags30 = load i64, ptr %flags, align 8, !dbg !154
@@ -1989,7 +1989,7 @@ then36:                                           ; preds = %merge23
   %flags39 = load i64, ptr %flags, align 8, !dbg !154
   %call40 = call i64 @List.push(i64 %flags39, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.131, i32 0, i32 1) to i64)), !dbg !154
   %flags41 = load i64, ptr %flags, align 8, !dbg !154
-  %call42 = call i64 @List.push(i64 %flags41, i64 %r.i64), !dbg !154
+  %call42 = call i64 @List.push(i64 %flags41, i64 %r.nat), !dbg !154
   %flags43 = load i64, ptr %flags, align 8, !dbg !154
   %call44 = call i64 @List.push(i64 %flags43, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.132, i32 0, i32 1) to i64)), !dbg !154
   %flags45 = load i64, ptr %flags, align 8, !dbg !154
@@ -2010,7 +2010,7 @@ then51:                                           ; preds = %merge38
   %flags54 = load i64, ptr %flags, align 8, !dbg !154
   %call55 = call i64 @List.push(i64 %flags54, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.134, i32 0, i32 1) to i64)), !dbg !154
   %flags56 = load i64, ptr %flags, align 8, !dbg !154
-  %call57 = call i64 @List.push(i64 %flags56, i64 %r.i64), !dbg !154
+  %call57 = call i64 @List.push(i64 %flags56, i64 %r.nat), !dbg !154
   %flags58 = load i64, ptr %flags, align 8, !dbg !154
   %call59 = call i64 @List.push(i64 %flags58, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.135, i32 0, i32 1) to i64)), !dbg !154
   %flags60 = load i64, ptr %flags, align 8, !dbg !154
@@ -2031,7 +2031,7 @@ then66:                                           ; preds = %merge53
   %flags69 = load i64, ptr %flags, align 8, !dbg !154
   %call70 = call i64 @List.push(i64 %flags69, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.137, i32 0, i32 1) to i64)), !dbg !154
   %flags71 = load i64, ptr %flags, align 8, !dbg !154
-  %call72 = call i64 @List.push(i64 %flags71, i64 %r.i64), !dbg !154
+  %call72 = call i64 @List.push(i64 %flags71, i64 %r.nat), !dbg !154
   %flags73 = load i64, ptr %flags, align 8, !dbg !154
   %call74 = call i64 @List.push(i64 %flags73, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.138, i32 0, i32 1) to i64)), !dbg !154
   %flags75 = load i64, ptr %flags, align 8, !dbg !154
