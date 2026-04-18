@@ -284,6 +284,10 @@ filegroup(
         ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],
         "//conditions:default": ["runtime/security_shims_stub.ll"],
+    }) + select({
+        ":linux_aarch64": ["runtime/process_ffi_shims_linux_aarch64.ll"],
+        ":linux_x86_64":  ["runtime/process_ffi_shims_linux_x86_64.ll"],
+        "//conditions:default": ["runtime/process_ffi_shims_stub.ll"],
     }),
 )
 
@@ -412,6 +416,31 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# DEC-039 sw-4 (pf-1): process / IPC FFI shims for spawning isolated workers.
+# Linux: libc fork/execve/waitpid/etc + raw syscall() for memfd_create and
+# eventfd2 (per-arch syscall numbers). macOS: stubs returning -1; pf-2 Vela
+# layer reports ProcessFfiError.IpcFailure.
+filegroup(
+    name = "process_ffi_shims_ll_src",
+    srcs = select({
+        ":linux_aarch64": ["runtime/process_ffi_shims_linux_aarch64.ll"],
+        ":linux_x86_64":  ["runtime/process_ffi_shims_linux_x86_64.ll"],
+        "//conditions:default": ["runtime/process_ffi_shims_stub.ll"],
+    }),
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+llc_object(
+    name = "s2rt_process_ffi_shims",
+    src = select({
+        ":linux_aarch64": "runtime/process_ffi_shims_linux_aarch64.ll",
+        ":linux_x86_64":  "runtime/process_ffi_shims_linux_x86_64.ll",
+        "//conditions:default": "runtime/process_ffi_shims_stub.ll",
+    }),
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 filegroup(
     name = "stage2_runtime_objs",
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_MODULES] + [
@@ -425,6 +454,7 @@ filegroup(
         ":s2rt_fmt_helpers",
         ":s2rt_ffi_shims",
         ":s2rt_security_shims",
+        ":s2rt_process_ffi_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -448,6 +478,7 @@ filegroup(
         ":s2rt_test_assert",
         ":s2rt_ffi_shims",
         ":s2rt_security_shims",
+        ":s2rt_process_ffi_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

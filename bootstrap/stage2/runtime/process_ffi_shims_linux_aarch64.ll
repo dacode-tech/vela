@@ -1,0 +1,150 @@
+; runtime/process_ffi_shims_linux_aarch64.ll — process / IPC FFI shims (Linux aarch64).
+;
+; DEC-039 sw-4 (pf-1). Same ABI as the x86_64 sibling; only the kernel-only
+; syscall numbers differ.
+;
+; Architecture: aarch64. Syscall numbers used directly:
+;   __NR_memfd_create = 279
+;   __NR_eventfd2     = 19
+; Everything else goes through libc.
+;
+; See process_ffi_shims_linux_x86_64.ll for a detailed ABI description.
+
+; ---------- libc / kernel decls ----------
+declare i32 @fork()
+declare i32 @execve(ptr, ptr, ptr)
+declare i32 @waitpid(i32, ptr, i32)
+declare i32 @kill(i32, i32)
+declare i32 @prctl(i32, i64, i64, i64, i64)
+declare i32 @setrlimit(i32, ptr)
+declare i32 @ftruncate(i32, i64)
+declare ptr @mmap(ptr, i64, i32, i32, i32, i64)
+declare i32 @munmap(ptr, i64)
+declare i32 @close(i32)
+declare i32 @dup2(i32, i32)
+declare i64 @write(i32, ptr, i64)
+declare i64 @read(i32, ptr, i64)
+declare i64 @syscall(i64, ...)
+
+define i32 @__vela_proc_fork() {
+entry:
+  %r = call i32 @fork()
+  ret i32 %r
+}
+
+define i32 @__vela_proc_execve(ptr %path, ptr %argv, ptr %envp) {
+entry:
+  %r = call i32 @execve(ptr %path, ptr %argv, ptr %envp)
+  ret i32 %r
+}
+
+define i64 @__vela_proc_waitpid(i32 %pid, i32 %options) {
+entry:
+  %status_slot = alloca i32, align 4
+  store i32 0, ptr %status_slot, align 4
+  %r = call i32 @waitpid(i32 %pid, ptr %status_slot, i32 %options)
+  %r_i64 = sext i32 %r to i64
+  %r_lo = and i64 %r_i64, 4294967295
+  %status = load i32, ptr %status_slot, align 4
+  %status_z = zext i32 %status to i64
+  %status_hi = shl i64 %status_z, 32
+  %packed = or i64 %status_hi, %r_lo
+  ret i64 %packed
+}
+
+define i32 @__vela_proc_kill(i32 %pid, i32 %sig) {
+entry:
+  %r = call i32 @kill(i32 %pid, i32 %sig)
+  ret i32 %r
+}
+
+define i32 @__vela_proc_no_new_privs() {
+entry:
+  %r = call i32 @prctl(i32 38, i64 1, i64 0, i64 0, i64 0)
+  ret i32 %r
+}
+
+define i32 @__vela_proc_setrlimit(i32 %resource, i64 %soft, i64 %hard) {
+entry:
+  %rlim = alloca i8, i64 16, align 8
+  store i64 %soft, ptr %rlim, align 8
+  %hard_slot = getelementptr inbounds i8, ptr %rlim, i64 8
+  store i64 %hard, ptr %hard_slot, align 8
+  %r = call i32 @setrlimit(i32 %resource, ptr %rlim)
+  ret i32 %r
+}
+
+define i32 @__vela_memfd_create(ptr %name, i32 %flags) {
+entry:
+  %flags_i64 = sext i32 %flags to i64
+  %r = call i64 (i64, ...) @syscall(i64 279, ptr %name, i64 %flags_i64)
+  %r_i32 = trunc i64 %r to i32
+  ret i32 %r_i32
+}
+
+define i32 @__vela_ftruncate(i32 %fd, i64 %size) {
+entry:
+  %r = call i32 @ftruncate(i32 %fd, i64 %size)
+  ret i32 %r
+}
+
+define ptr @__vela_mmap_shared_rw(i32 %fd, i64 %size) {
+entry:
+  %p = call ptr @mmap(ptr null, i64 %size, i32 3, i32 1, i32 %fd, i64 0)
+  %p_i = ptrtoint ptr %p to i64
+  %failed = icmp eq i64 %p_i, -1
+  br i1 %failed, label %fail, label %ok
+fail:
+  ret ptr null
+ok:
+  ret ptr %p
+}
+
+define i32 @__vela_munmap(ptr %addr, i64 %size) {
+entry:
+  %r = call i32 @munmap(ptr %addr, i64 %size)
+  ret i32 %r
+}
+
+define i32 @__vela_eventfd_create(i32 %initval, i32 %flags) {
+entry:
+  %iv = sext i32 %initval to i64
+  %fl = sext i32 %flags to i64
+  %r = call i64 (i64, ...) @syscall(i64 19, i64 %iv, i64 %fl)
+  %r_i32 = trunc i64 %r to i32
+  ret i32 %r_i32
+}
+
+define i64 @__vela_eventfd_signal(i32 %fd, i64 %val) {
+entry:
+  %slot = alloca i64, align 8
+  store i64 %val, ptr %slot, align 8
+  %r = call i64 @write(i32 %fd, ptr %slot, i64 8)
+  ret i64 %r
+}
+
+define i64 @__vela_eventfd_wait(i32 %fd) {
+entry:
+  %slot = alloca i64, align 8
+  store i64 0, ptr %slot, align 8
+  %r = call i64 @read(i32 %fd, ptr %slot, i64 8)
+  %ok = icmp eq i64 %r, 8
+  br i1 %ok, label %got, label %fail
+got:
+  %v = load i64, ptr %slot, align 8
+  ret i64 %v
+fail:
+  ret i64 -1
+}
+
+define i32 @__vela_close(i32 %fd) {
+entry:
+  %r = call i32 @close(i32 %fd)
+  ret i32 %r
+}
+
+define i32 @__vela_dup2(i32 %oldfd, i32 %newfd) {
+entry:
+  %r = call i32 @dup2(i32 %oldfd, i32 %newfd)
+  ret i32 %r
+}

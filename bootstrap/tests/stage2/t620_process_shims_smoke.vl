@@ -1,0 +1,130 @@
+// DEC-039 sw-4 (pf-1): process FFI shim linkage smoke test.
+//
+// Verifies that the per-platform process_ffi_shims object links into a
+// stage2-compiled binary on every supported platform and that ALL 15
+// __vela_* shim symbols are resolvable without spawning anything.
+//
+// Strategy: invoke every shim with arguments chosen to be a no-op on both
+// the Linux real-syscall path AND the macOS stub path. fork() and execve()
+// are the only genuinely dangerous symbols (they would replace/duplicate
+// the test process), so we gate those two behind `getpid() < 0` — a branch
+// that is never taken at runtime (PIDs are always positive) but that the
+// stage2 codegen does NOT eliminate, so the linker still sees the call
+// sites and resolves the symbols. All other shims are called directly with
+// invalid-fd / null / WNOHANG arguments that produce a deterministic
+// failure (or harmless leak of an fd inside Linux that the kernel reaps at
+// process exit).
+//
+// NOTE: stage2 FFI codegen zero-extends i32 returns to i64, so the
+// recovered value for -1 is 0xFFFFFFFF = 4294967295. This test does not
+// assert specific return values from the platform-divergent shims — it
+// just proves linkage. We do assert __vela_close(-1) returns a non-zero
+// failure code as a sanity check that we are actually exercising the
+// shim object.
+//
+// Vela does not (yet) have compile-time platform gating like Rust's
+// `#[cfg(target_os = "linux")]`, so the runtime branch on getpid() is the
+// portable workaround.
+//
+// EXPECT: === t620_process_shims_smoke ===
+// EXPECT: ok
+
+fn println(s: string) void
+
+foreign "C" link("c") {
+    fn getpid() i32
+
+    fn __vela_proc_fork() i32
+    fn __vela_proc_execve(path: *const u8, argv: *const u8, envp: *const u8) i32
+    fn __vela_proc_waitpid(pid: i32, options: i32) i64
+    fn __vela_proc_kill(pid: i32, sig: i32) i32
+    fn __vela_proc_no_new_privs() i32
+    fn __vela_proc_setrlimit(resource: i32, soft: i64, hard: i64) i32
+    fn __vela_memfd_create(name: *const u8, flags: i32) i32
+    fn __vela_ftruncate(fd: i32, size: i64) i32
+    fn __vela_mmap_shared_rw(fd: i32, size: i64) *mut u8
+    fn __vela_munmap(addr: *mut u8, size: i64) i32
+    fn __vela_eventfd_create(initval: i32, flags: i32) i32
+    fn __vela_eventfd_signal(fd: i32, val: i64) i64
+    fn __vela_eventfd_wait(fd: i32) i64
+    fn __vela_close(fd: i32) i32
+    fn __vela_dup2(oldfd: i32, newfd: i32) i32
+}
+
+fn main() void {
+    println("=== t620_process_shims_smoke ===")
+
+    // Sanity check: __vela_close(-1) must return non-zero (EBADF on libc,
+    // -1 on the macOS stub passthrough). If this returns 0 we are not
+    // actually linked against the shim object.
+    const close_rc = unsafe("ffi smoke") { __vela_close(-1) }
+    if close_rc == 0 {
+        println("FAIL: __vela_close(-1) returned success")
+        return
+    }
+
+    // __vela_proc_no_new_privs: Linux real prctl returns 0 or 0xFFFFFFFF;
+    // macOS stub always returns 0. Accept either.
+    const nnp = unsafe("ffi smoke") { __vela_proc_no_new_privs() }
+    if nnp != 0 {
+        if nnp != 4294967295 {
+            println("FAIL: __vela_proc_no_new_privs returned unexpected value")
+            return
+        }
+    }
+
+    // The remaining shims: invoke each with arguments that fail safely on
+    // both platforms. Return values are intentionally ignored — this is
+    // pure linkage coverage.
+    unsafe("ffi linkage coverage") {
+        // dup2(-1, -1) → -1 EBADF
+        __vela_dup2(-1, -1)
+        // kill(-1, 0) with sig=0 is the existence-check path; pid=-1
+        // means broadcast to every process the caller may signal, but
+        // sig=0 sends nothing. Returns -1 EPERM/ESRCH on any sane system.
+        __vela_proc_kill(-1, 0)
+        // waitpid(-1, WNOHANG) → returns 0 if no child, -1 ECHILD if no
+        // children at all. Non-blocking either way.
+        __vela_proc_waitpid(-1, 1)
+        // setrlimit on RLIMIT_CPU (= 0) with very large soft/hard does
+        // not actually constrain anything. Returns 0 on success.
+        __vela_proc_setrlimit(0, 9223372036854775000, 9223372036854775000)
+        // memfd_create: Linux returns a fd (kernel reaps on exit); stub
+        // returns -1.
+        __vela_memfd_create("vela_t620", 0)
+        // ftruncate(-1, 0) → -1 EBADF on libc passthrough.
+        __vela_ftruncate(-1, 0)
+        // mmap_shared_rw(invalid_fd, 4096) → NULL on stub, MAP_FAILED on
+        // Linux (also returned via the shim as NULL on error path).
+        __vela_mmap_shared_rw(-1, 4096)
+        // munmap on a clearly-invalid pointer with size 0 → -1 EINVAL.
+        // We construct a non-null but unmappable pointer via the mmap
+        // call above; stage2 cannot express a null literal portably so
+        // we reuse that result. Even on Linux MAP_FAILED is returned as
+        // (void*)-1 from raw mmap, but our shim wraps the failure as
+        // NULL — so in either case unmapping it is rejected by the
+        // kernel without affecting any real mapping.
+        const bogus = __vela_mmap_shared_rw(-1, 4096)
+        __vela_munmap(bogus, 0)
+        // eventfd_create(0, 0) → fd on Linux (leaked, reaped at exit),
+        // -1 on stub.
+        __vela_eventfd_create(0, 0)
+        // eventfd_signal/wait on -1 → -1 EBADF.
+        __vela_eventfd_signal(-1, 1)
+        __vela_eventfd_wait(-1)
+    }
+
+    // fork/execve: NEVER actually invoke these — fork would duplicate the
+    // test process and execve would replace it. Gate behind a runtime
+    // branch the optimizer cannot fold (getpid() always returns > 0).
+    const pid = unsafe("ffi smoke") { getpid() }
+    if pid < 0 {
+        unsafe("never executed — fork/execve linkage anchor") {
+            __vela_proc_fork()
+            __vela_proc_execve("x", "x", "x")
+        }
+    }
+
+    println("ok")
+}
+
