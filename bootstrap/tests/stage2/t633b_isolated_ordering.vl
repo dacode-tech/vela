@@ -1,0 +1,27 @@
+// DEC-039 pf-4c (fix Issue 1): regression — @isolated foreign block
+// declared AFTER fn main() must still produce:
+//   * a __vela_isolated_register_module call inside __vela_user_main
+//   * a __vela_isolated_dispatch_call at the call site of iso_abs
+//
+// Before the pre_register_isolated_foreign_blocks pre-pass, the
+// registry was empty when codegen_fn_decl(main) ran, so the
+// register_module call was omitted and the runtime would see a
+// BAD_MODULE_ID.
+
+fn main() i32 {
+    return unsafe("iso codegen ordering smoke") {
+        const a = iso_abs(0 - 7)
+        a
+    }
+}
+
+@isolated(
+    transport: "shmem",
+    worker_pool: 2,
+    restart_on_crash: true,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn iso_abs(i: i32) i32
+}

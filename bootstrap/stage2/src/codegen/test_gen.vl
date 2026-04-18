@@ -45,6 +45,11 @@ fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 fn codegen_block(ctx: &mut CodegenCtx, block: &Block) u64
 fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void
 
+// DEC-039 pf-4c (fix Issue 2): emit __vela_isolated_register_module
+// calls at the top of the synthesized __vela_user_main so test
+// programs containing @isolated blocks register their modules.
+fn emit_isolated_module_registration(ctx: &mut CodegenCtx) void
+
 // ICMP predicates
 const ICMP_EQ: u64 = 32
 const ICMP_NE: u64 = 33
@@ -129,6 +134,11 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
 
     const entry = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
     LLVMPositionBuilderAtEnd(ctx.builder, entry)
+
+    // DEC-039 pf-4c (fix Issue 2): register @isolated modules at runtime
+    // before any test body executes (mirrors the call site in decl.vl
+    // for user-written __vela_user_main).
+    emit_isolated_module_registration(ctx)
 
     // Declare puts for output
     const puts_fn = get_or_declare_test_fn(ctx, "puts", 1)

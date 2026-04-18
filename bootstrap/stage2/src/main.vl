@@ -44,6 +44,11 @@ fn emit_to_file(tm: u64, mod_handle: u64, path: string, file_type: u64) u64
 fn starts_with(s: string, prefix: string) bool
 fn byte_at(s: string, idx: u64) u64
 
+// DEC-039 pf-4c (fix Issue 3): clear isolated-FFI module-globals
+// between input files in compile_multi so module_id assignment
+// restarts at 0 per .vl and stale fns don't leak across files.
+fn reset_isolated_registry() void
+
 // Formatter (from tools/fmt/fmt_cli.vl — dispatched as subcommand)
 fn run_fmt(argc: i32) void
 
@@ -311,6 +316,10 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
             i = i + 1
             continue
         }
+        // DEC-039 pf-4c (fix Issue 3): reset isolated-FFI registry
+        // per-file so module_id assignment is deterministic and
+        // previous files' fns don't pollute lookups.
+        reset_isolated_registry()
         var fctx = CodegenCtx.new(fpath, triple)
         if test_mode {
             fctx.test_mode = true

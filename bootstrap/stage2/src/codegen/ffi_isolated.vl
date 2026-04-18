@@ -1,0 +1,677 @@
+// codegen/ffi_isolated.vl -- DEC-039 pf-4c: codegen for @isolated FFI calls.
+//
+// Pipeline:
+//   1. register_isolated_foreign_block(fb)
+//        Inspects fb.annotations for the parser-emitted "isolated:..." string.
+//        Decodes config (pool / restart / timeout_ms / max_mem). Assigns the
+//        block a sequential module_id and registers each fn in fb.funcs with
+//        a per-fn fn_id (0..N-1). Stores everything in CodegenCtx side
+//        tables (added in codegen.vl: isolated_fn_names, isolated_fn_vt,
+//        isolated_module_config). Idempotent on repeated calls for the same
+//        block (defensive: detects dup via first-fn-name lookup).
+//
+//   2. is_isolated_foreign_fn / lookup_isolated_module_id /
+//      lookup_isolated_fn_id -- O(N) scan over isolated_fn_names. Same
+//      pattern as the foreign-fn registry next door.
+//
+//   3. codegen_isolated_call(ctx, fname, e)
+//        Lowers a call to an isolated foreign fn. Validates each arg /
+//        return type (only scalar integers + raw pointers in pf-4c;
+//        slices, structs, strings, lists are rejected with ctx.error).
+//        Emits IR:
+//
+//          %args = alloca [2*N x i64]                  ; or [1 x i64] if N==0
+//          %args_addr = ptrtoint ptr %args to i64
+//          call void @__vela_iso_pack_arg(%args_addr, i, 0, %arg_i)  x N
+//          %out = alloca i64
+//          %out_addr = ptrtoint ptr %out to i64
+//          %rc = call i64 @__vela_isolated_dispatch_call(
+//                    i64 mid, i64 fid, i64 N, i64 %args_addr, i64 %out_addr)
+//          %result = load i64, ptr %out                ; only if non-void
+//
+//   4. emit_isolated_module_registration(ctx)
+//        Iterates registered modules; for each emits
+//          call void @__vela_isolated_register_module(mid, pool, restart,
+//                                                      timeout, max_mem)
+//        Called from codegen/decl.vl at the top of __vela_user_main's
+//        entry block, before any user code.
+//
+// Encoding mirror: this file decodes the same "isolated:transport=...;
+// pool=...;restart=...;timeout_ms=...;max_mem=..." string format the
+// checker uses. The decoder is duplicated (file-local helpers prefixed
+// __cgi_) rather than imported because checker/ffi_isolated.vl returns
+// IsolatedConfigDecoded and velac2 cross-file struct returns drop to
+// opaque i64 (P-LIVE-048).
+
+use ast {
+    TypeExpr, Param,
+    ForeignBlockDecl, ForeignFnDecl,
+    CallExpr, Expr,
+    Decl,
+}
+
+// LLVM C API.
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+
+// Helpers from codegen.vl / sibling files.
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn digit_str(n: u64) string
+fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
+fn __vela_string_concat(a: string, b: string) string
+
+// ============================================================
+// File-local helpers (string + decoder, prefixed __cgi_).
+// ============================================================
+
+fn __cgi_str_eq(a: string, b: string) bool {
+    const an = strlen(a)
+    if an != strlen(b) { return false }
+    var i: u64 = 0
+    for i < an {
+        if byte_at(a, i) != byte_at(b, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn __cgi_starts_with(s: string, prefix: string) bool {
+    const sn = strlen(s)
+    const pn = strlen(prefix)
+    if pn > sn { return false }
+    var i: u64 = 0
+    for i < pn {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn __cgi_match_lit(s: string, start: u64, lit: string) bool {
+    const sn = strlen(s)
+    const ln = strlen(lit)
+    if start + ln > sn { return false }
+    var i: u64 = 0
+    for i < ln {
+        if byte_at(s, start + i) != byte_at(lit, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn __cgi_find_semi(s: string, start: u64) u64 {
+    const sn = strlen(s)
+    var i: u64 = start
+    for i < sn {
+        if byte_at(s, i) == 59 { return i }
+        i = i + 1
+    }
+    return sn
+}
+
+struct CgiU64 {
+    ok: bool
+    val: u64
+}
+
+fn __cgi_parse_u64(s: string, start: u64, end: u64) CgiU64 {
+    if end <= start { return CgiU64{ ok: false, val: 0 } }
+    var val: u64 = 0
+    var i: u64 = start
+    for i < end {
+        const c = byte_at(s, i)
+        if c < 48 or c > 57 { return CgiU64{ ok: false, val: 0 } }
+        val = val * 10 + (c - 48)
+        i = i + 1
+    }
+    return CgiU64{ ok: true, val: val }
+}
+
+// Decoded config. Mirror of checker's IsolatedConfigDecoded. ok=false on
+// any malformed segment (parser+checker normally guarantee this is well-
+// formed, but we re-validate to keep codegen self-contained).
+struct CgiCfg {
+    ok: bool
+    pool: u64
+    restart: u64
+    timeout_ms: u64
+    max_mem: u64
+}
+
+fn __cgi_default_cfg() CgiCfg {
+    return CgiCfg{ ok: false, pool: 0, restart: 0, timeout_ms: 0, max_mem: 0 }
+}
+
+fn __cgi_decode(encoded: string) CgiCfg {
+    if __cgi_starts_with(encoded, "isolated:") == false {
+        return __cgi_default_cfg()
+    }
+    var pos: u64 = 9
+
+    if __cgi_match_lit(encoded, pos, "transport=") == false {
+        return __cgi_default_cfg()
+    }
+    pos = pos + 10
+    var seg_end = __cgi_find_semi(encoded, pos)
+    // Only "shmem" supported today; future transports get added here.
+    if __cgi_match_lit(encoded, pos, "shmem") == false {
+        return __cgi_default_cfg()
+    }
+    if seg_end != pos + 5 { return __cgi_default_cfg() }
+    pos = seg_end + 1
+
+    if __cgi_match_lit(encoded, pos, "pool=") == false {
+        return __cgi_default_cfg()
+    }
+    pos = pos + 5
+    seg_end = __cgi_find_semi(encoded, pos)
+    const pool = __cgi_parse_u64(encoded, pos, seg_end)
+    if pool.ok == false or pool.val == 0 { return __cgi_default_cfg() }
+    pos = seg_end + 1
+
+    if __cgi_match_lit(encoded, pos, "restart=") == false {
+        return __cgi_default_cfg()
+    }
+    pos = pos + 8
+    seg_end = __cgi_find_semi(encoded, pos)
+    if seg_end != pos + 1 { return __cgi_default_cfg() }
+    const rb = byte_at(encoded, pos)
+    var restart: u64 = 0
+    if rb == 49 { restart = 1 } else if rb == 48 { restart = 0 } else { return __cgi_default_cfg() }
+    pos = seg_end + 1
+
+    if __cgi_match_lit(encoded, pos, "timeout_ms=") == false {
+        return __cgi_default_cfg()
+    }
+    pos = pos + 11
+    seg_end = __cgi_find_semi(encoded, pos)
+    const timeout = __cgi_parse_u64(encoded, pos, seg_end)
+    if timeout.ok == false or timeout.val == 0 { return __cgi_default_cfg() }
+    pos = seg_end + 1
+
+    if __cgi_match_lit(encoded, pos, "max_mem=") == false {
+        return __cgi_default_cfg()
+    }
+    pos = pos + 8
+    seg_end = __cgi_find_semi(encoded, pos)
+    if seg_end != strlen(encoded) { return __cgi_default_cfg() }
+    const max_mem = __cgi_parse_u64(encoded, pos, seg_end)
+    if max_mem.ok == false or max_mem.val == 0 { return __cgi_default_cfg() }
+
+    return CgiCfg{
+        ok: true,
+        pool: pool.val,
+        restart: restart,
+        timeout_ms: timeout.val,
+        max_mem: max_mem.val,
+    }
+}
+
+// Pull the "isolated:..." annotation off a foreign block, if present.
+// Returns "" when the block is not @isolated.
+fn __cgi_find_iso_annot(fb: &ForeignBlockDecl) string {
+    const annots = ForeignBlockDecl.__field_get_annotations(fb)
+    const n = List.len(annots)
+    var i: u64 = 0
+    for i < n {
+        const a = annots[i]
+        if __cgi_starts_with(a, "isolated:") { return a }
+        i = i + 1
+    }
+    return ""
+}
+
+// ============================================================
+// CodegenCtx side-table API.
+// ============================================================
+
+// ============================================================
+// Module-level isolated registry. CodegenCtx is at the P-LIVE-047
+// 58-field cap; storing the registry inside the ctx pushes velac2_frozen
+// over the limit and crashes IR generation. Storage lives at module
+// scope (mirrors mmio.vl's g_* globals + ensure_init pattern). One
+// CodegenCtx per velac2 invocation, so a single global registry is
+// safe.
+// ============================================================
+
+var __CGI_ISO_INITED: i64 = 0
+var __iso_fn_names = List<string>.new()
+var __iso_fn_vt = List<u64>.new()        // interleaved [mid, fid, ...]
+var __iso_module_config = List<u64>.new() // 5 u64 per module: pool, restart, timeout, max_mem, num_funcs
+
+fn __cgi_ensure_init() void {
+    if __CGI_ISO_INITED != 0 { return }
+    __CGI_ISO_INITED = 1
+    __iso_fn_names = List<string>.new()
+    __iso_fn_vt = List<u64>.new()
+    __iso_module_config = List<u64>.new()
+}
+
+// CodegenCtx-scoped wrappers (kept on impl CodegenCtx for call-site
+// ergonomics in expr_calls.vl: `ctx.is_isolated_foreign_fn(...)` reads
+// nicely alongside `ctx.is_foreign_fn(...)`).
+impl CodegenCtx {
+    // Register all fns in an @isolated foreign block. No-op for
+    // non-isolated blocks. Idempotent (if first fn already registered,
+    // skip the whole block).
+    pub fn register_isolated_foreign_block(self: &mut CodegenCtx,
+            fb: &ForeignBlockDecl) void {
+        __cgi_ensure_init()
+        const encoded = __cgi_find_iso_annot(fb)
+        if __cgi_str_eq(encoded, "") { return }
+        const cfg = __cgi_decode(encoded)
+        if cfg.ok == false {
+            self.error(__vela_string_concat(
+                "@isolated FFI: codegen could not decode config: ", encoded))
+            return
+        }
+        const funcs = ForeignBlockDecl.__field_get_funcs(fb)
+        const fcount = List.len(funcs)
+        if fcount == 0 { return }
+
+        // Idempotency: if the first fn is already registered, the block
+        // has been processed before (Pass 1 + Pass 2 double-call path).
+        const first_fn = funcs[0]
+        const first_name = ForeignFnDecl.__field_get_name(&first_fn)
+        if self.is_isolated_foreign_fn(first_name) {
+            return
+        }
+
+        // Assign the next sequential module_id and stash config.
+        const mid = __iso_module_config.len() / 5
+        __iso_module_config.push(cfg.pool)
+        __iso_module_config.push(cfg.restart)
+        __iso_module_config.push(cfg.timeout_ms)
+        __iso_module_config.push(cfg.max_mem)
+        __iso_module_config.push(fcount)
+
+        var fi: u64 = 0
+        for fi < fcount {
+            const fd = funcs[fi]
+            const fname = ForeignFnDecl.__field_get_name(&fd)
+            __iso_fn_names.push(fname)
+            __iso_fn_vt.push(mid)
+            __iso_fn_vt.push(fi)
+            fi = fi + 1
+        }
+    }
+
+    pub fn is_isolated_foreign_fn(self: &CodegenCtx, fname: string) bool {
+        __cgi_ensure_init()
+        var i = __iso_fn_names.len()
+        for i > 0 {
+            i = i - 1
+            if __cgi_str_eq(__iso_fn_names[i], fname) { return true }
+        }
+        return false
+    }
+
+    pub fn lookup_isolated_module_id(self: &CodegenCtx, fname: string) u64 {
+        __cgi_ensure_init()
+        var i = __iso_fn_names.len()
+        for i > 0 {
+            i = i - 1
+            if __cgi_str_eq(__iso_fn_names[i], fname) {
+                return __iso_fn_vt[i * 2]
+            }
+        }
+        return 0
+    }
+
+    pub fn lookup_isolated_fn_id(self: &CodegenCtx, fname: string) u64 {
+        __cgi_ensure_init()
+        var i = __iso_fn_names.len()
+        for i > 0 {
+            i = i - 1
+            if __cgi_str_eq(__iso_fn_names[i], fname) {
+                return __iso_fn_vt[i * 2 + 1]
+            }
+        }
+        return 0
+    }
+
+    pub fn isolated_module_count(self: &CodegenCtx) u64 {
+        __cgi_ensure_init()
+        return __iso_module_config.len() / 5
+    }
+}
+
+// DEC-039 pf-4c (fix Issue 3): clear cross-file registry pollution.
+// compile_multi creates a fresh CodegenCtx per input .vl, but the
+// module-globals here persist process-wide. Reset between files so
+// module_id assignment restarts at 0 and lookups don't see stale fns
+// from a previously-compiled file.
+pub fn reset_isolated_registry() void {
+    __iso_fn_names = List<string>.new()
+    __iso_fn_vt = List<u64>.new()
+    __iso_module_config = List<u64>.new()
+    __CGI_ISO_INITED = 1
+}
+
+// DEC-039 pf-4c (fix Issue 1): pre-pass to register every @isolated
+// foreign block in source order BEFORE Pass 2 lowers any fn body.
+// Without this, a `fn main()` declared above an `@isolated foreign`
+// block would emit __vela_user_main with zero register_module calls,
+// because codegen_foreign_block (and thus register_isolated_foreign_block)
+// hadn't run yet. register_isolated_foreign_block is idempotent
+// (guards on the first fn name), so codegen_foreign_block re-running
+// later is safe.
+pub fn pre_register_isolated_foreign_blocks(ctx: &mut CodegenCtx,
+        decls: &List<Decl>) void {
+    const n = decls.len()
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.ForeignBlock(fb) => {
+                ctx.register_isolated_foreign_block(&fb)
+            }
+            _ => {}
+        }
+    }
+}
+
+// ============================================================
+// Type validation for arg/return positions.
+// ============================================================
+
+// Allow only scalar integers and raw pointers. Returns true if accepted.
+// pf-5 will extend this set with slice / Bytes marshaling.
+fn __cgi_type_supported(te: &TypeExpr) bool {
+    match te {
+        TypeExpr.RawPtr(_) => { return true }
+        TypeExpr.Named(n) => {
+            const nm = n.name
+            if __cgi_str_eq(nm, "u8") { return true }
+            if __cgi_str_eq(nm, "u16") { return true }
+            if __cgi_str_eq(nm, "u32") { return true }
+            if __cgi_str_eq(nm, "u64") { return true }
+            if __cgi_str_eq(nm, "usize") { return true }
+            if __cgi_str_eq(nm, "i8") { return true }
+            if __cgi_str_eq(nm, "i16") { return true }
+            if __cgi_str_eq(nm, "i32") { return true }
+            if __cgi_str_eq(nm, "i64") { return true }
+            if __cgi_str_eq(nm, "isize") { return true }
+            if __cgi_str_eq(nm, "bool") { return true }
+            return false
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+fn __cgi_type_name_for_diag(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Named(n) => { return n.name }
+        TypeExpr.RawPtr(_) => { return "*T" }
+        TypeExpr.Ref(_) => { return "&T" }
+        TypeExpr.Slice(_) => { return "&[T]" }
+        TypeExpr.Array(_) => { return "[N]T" }
+        TypeExpr.Generic(g) => { return g.name }
+        _ => { return "?" }
+    }
+    return "?"
+}
+
+// ============================================================
+// IR helpers.
+// ============================================================
+
+// Get-or-declare the dispatch entry point. Signature:
+//   i64 __vela_isolated_dispatch_call(i64, i64, i64, i64, i64)
+fn __cgi_get_dispatch_fn(ctx: &mut CodegenCtx) u64 {
+    const name = "__vela_isolated_dispatch_call"
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    const ty = vela_make_fn_type_typed(ctx.ty_i64, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+fn __cgi_get_dispatch_fn_ty(ctx: &CodegenCtx) u64 {
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    return vela_make_fn_type_typed(ctx.ty_i64, params, 0)
+}
+
+// Get-or-declare the per-arg pack helper:
+//   void __vela_iso_pack_arg(i64 args_addr, i64 i, i64 tag, i64 val)
+fn __cgi_get_pack_fn(ctx: &mut CodegenCtx) u64 {
+    const name = "__vela_iso_pack_arg"
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    const ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+fn __cgi_get_pack_fn_ty(ctx: &CodegenCtx) u64 {
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    return vela_make_fn_type_typed(ctx.ty_void, params, 0)
+}
+
+// Get-or-declare the per-module registration entry point:
+//   void __vela_isolated_register_module(i64 mid, i64 pool, i64 restart,
+//                                         i64 timeout_ms, i64 max_mem)
+fn __cgi_get_register_fn(ctx: &mut CodegenCtx) u64 {
+    const name = "__vela_isolated_register_module"
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    const ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+fn __cgi_get_register_fn_ty(ctx: &CodegenCtx) u64 {
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    return vela_make_fn_type_typed(ctx.ty_void, params, 0)
+}
+
+// ============================================================
+// Public: lower an isolated foreign call to dispatch IR.
+// ============================================================
+
+pub fn codegen_isolated_call(ctx: &mut CodegenCtx, fname: string,
+        e: &CallExpr) u64 {
+    // Validate types via the registered ForeignFnDecl if discoverable.
+    // Walk the AST is unnecessary: by codegen time the foreign-fn LLVM
+    // type is in the registry. But the LLVM type alone doesn't tell us
+    // "is this a slice / struct / string", because all of those lower
+    // to ptr in ffi.vl. So we instead validate based on the call args'
+    // CallExpr -- and ALSO sanity-check using the LLVM ret type.
+    //
+    // pf-4c source-of-truth for type validation: scan the registry
+    // entries we built in register_isolated_foreign_block; if not
+    // discoverable, fall through and trust the checker (which will have
+    // rejected struct-returning isolated fns during pf-4b).
+    // The CallExpr.args are typed only as Expr (no annotated types
+    // here), so we lean on existing FFI codegen to coerce to i64.
+
+    const mid = ctx.lookup_isolated_module_id(fname)
+    const fid = ctx.lookup_isolated_fn_id(fname)
+
+    const args = e.args
+    const arg_count = List.len(args)
+
+    // Codegen each arg expression (all coerce to i64 at this stage --
+    // mirrors codegen_ffi_call's all-i64 ABI). Pointer args arrive as
+    // i64 (already converted by the caller-side typed_param_to_i64).
+    var arg_vals = List<u64>.new()
+    var ai: u64 = 0
+    for ai < arg_count {
+        var v = codegen_expr(ctx, &args[ai])
+        if v == 0 { v = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        arg_vals.push(v)
+        ai = ai + 1
+    }
+
+    // Alloca space for N (tag, value) pairs. Use [max(2*N, 1) x i64] so
+    // we never alloca a zero-sized array (LLVM rejects [0 x i64] on
+    // some backends and __vela_volatile_store wants a real address).
+    var slots: u64 = arg_count * 2
+    if slots == 0 { slots = 1 }
+    const arr_ty = LLVMArrayType2(ctx.ty_i64, slots)
+    const args_alloca = LLVMBuildAlloca(ctx.builder, arr_ty, "iso.args")
+    const args_addr = LLVMBuildPtrToInt(ctx.builder, args_alloca, ctx.ty_i64, "iso.args.addr")
+
+    // Pack each arg via __vela_iso_pack_arg(args_addr, i, tag=0, val).
+    const pack_fn = __cgi_get_pack_fn(ctx)
+    const pack_ty = __cgi_get_pack_fn_ty(ctx)
+    var pi: u64 = 0
+    for pi < arg_count {
+        const idx_const = LLVMConstInt(ctx.ty_i64, pi, 0)
+        const tag_const = LLVMConstInt(ctx.ty_i64, 0, 0)  // tag=0 (U64)
+        var pack_args = List<u64>.new()
+        pack_args.push(args_addr)
+        pack_args.push(idx_const)
+        pack_args.push(tag_const)
+        pack_args.push(arg_vals[pi])
+        vela_build_call(ctx.builder, pack_ty, pack_fn, pack_args, "")
+        pi = pi + 1
+    }
+
+    // Alloca a single i64 for the out value.
+    const out_alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_i64, "iso.out")
+    LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), out_alloca)
+    const out_addr = LLVMBuildPtrToInt(ctx.builder, out_alloca, ctx.ty_i64, "iso.out.addr")
+
+    // Build the dispatch call.
+    const disp_fn = __cgi_get_dispatch_fn(ctx)
+    const disp_ty = __cgi_get_dispatch_fn_ty(ctx)
+    var disp_args = List<u64>.new()
+    disp_args.push(LLVMConstInt(ctx.ty_i64, mid, 0))
+    disp_args.push(LLVMConstInt(ctx.ty_i64, fid, 0))
+    disp_args.push(LLVMConstInt(ctx.ty_i64, arg_count, 0))
+    disp_args.push(args_addr)
+    disp_args.push(out_addr)
+    vela_build_call(ctx.builder, disp_ty, disp_fn, disp_args, "iso.rc")
+    // TODO(pf-4c followup / pf-4d): branch on rc < 0 to a panic path
+    // (__vela_panic_isolated_call_failed). For now we drop rc -- the
+    // out slot is zero-initialised so void-returning callers get 0 and
+    // int-returning callers see 0 on error.
+
+    // Load the result back. Always emit the load; if the foreign fn is
+    // void, the caller discards. This matches codegen_ffi_call's all-i64
+    // return convention.
+    const result = LLVMBuildLoad2(ctx.builder, ctx.ty_i64, out_alloca, "iso.result")
+    return result
+}
+
+// ============================================================
+// Public: emit module-registration calls at __vela_user_main entry.
+// ============================================================
+
+pub fn emit_isolated_module_registration(ctx: &mut CodegenCtx) void {
+    const n = ctx.isolated_module_count()
+    if n == 0 { return }
+    const reg_fn = __cgi_get_register_fn(ctx)
+    const reg_ty = __cgi_get_register_fn_ty(ctx)
+    var mid: u64 = 0
+    for mid < n {
+        const base = mid * 5
+        const pool       = __iso_module_config[base]
+        const restart    = __iso_module_config[base + 1]
+        const timeout_ms = __iso_module_config[base + 2]
+        const max_mem    = __iso_module_config[base + 3]
+        var rargs = List<u64>.new()
+        rargs.push(LLVMConstInt(ctx.ty_i64, mid, 0))
+        rargs.push(LLVMConstInt(ctx.ty_i64, pool, 0))
+        rargs.push(LLVMConstInt(ctx.ty_i64, restart, 0))
+        rargs.push(LLVMConstInt(ctx.ty_i64, timeout_ms, 0))
+        rargs.push(LLVMConstInt(ctx.ty_i64, max_mem, 0))
+        vela_build_call(ctx.builder, reg_ty, reg_fn, rargs, "")
+        mid = mid + 1
+    }
+}
+
+// ============================================================
+// Public: validate that an isolated foreign block uses only supported
+// types. Called from codegen_foreign_block AFTER register so we have
+// an mid in the diagnostic. Emits ctx.error for each unsupported
+// arg/return and returns false; true when fully supported.
+// ============================================================
+
+pub fn validate_isolated_foreign_block(ctx: &mut CodegenCtx,
+        fb: &ForeignBlockDecl) bool {
+    // Skip validation when the block isn't @isolated.
+    if __cgi_str_eq(__cgi_find_iso_annot(fb), "") { return true }
+    var ok = true
+    const funcs = ForeignBlockDecl.__field_get_funcs(fb)
+    const fcount = List.len(funcs)
+    var fi: u64 = 0
+    for fi < fcount {
+        const fd = funcs[fi]
+        const fname = ForeignFnDecl.__field_get_name(&fd)
+        const params = ForeignFnDecl.__field_get_params(&fd)
+        const pc = List.len(params)
+        var pi: u64 = 0
+        for pi < pc {
+            const p = params[pi]
+            const pte = Param.__field_get_type_expr(&p)
+            if __cgi_type_supported(&pte) == false {
+                const tname = __cgi_type_name_for_diag(&pte)
+                ctx.error(vela_str_concat3(
+                    vela_str_concat3("@isolated FFI: type '", tname,
+                        "' not yet supported in arg/return position "),
+                    fname,
+                    " (only scalar integers and raw pointers); use pf-5 Bytes marshaling once available"))
+                ok = false
+            }
+            pi = pi + 1
+        }
+        const ret = ForeignFnDecl.__field_get_ret_type(&fd)
+        match ret {
+            Option.Some(rt) => {
+                if __cgi_type_supported(&rt) == false {
+                    const tname = __cgi_type_name_for_diag(&rt)
+                    ctx.error(vela_str_concat3(
+                        vela_str_concat3("@isolated FFI: type '", tname,
+                            "' not yet supported in return position of "),
+                        fname,
+                        " (only scalar integers and raw pointers); use pf-5 Bytes marshaling once available"))
+                    ok = false
+                }
+            }
+            Option.None => {}
+        }
+        fi = fi + 1
+    }
+    return ok
+}

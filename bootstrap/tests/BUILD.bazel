@@ -392,6 +392,41 @@ vela_test(
     ],
 )
 
+# DEC-039 pf-4c: codegen lowers @isolated foreign calls through the
+# marshal dispatch helper (__vela_isolated_dispatch_call) instead of a
+# direct C call. IR-shape test — verifies the rewrite happens; runtime
+# round-trip is gated on pf-4d worker binary.
+vela_ir_test(
+    name = "t633_isolated_codegen",
+    size = "small",
+    src = "stage2/t633_isolated_codegen.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        "declare i64 @__vela_isolated_dispatch_call",
+        "declare void @__vela_iso_pack_arg",
+        "declare void @__vela_isolated_register_module",
+        "call void @__vela_isolated_register_module",
+        "call i64 @__vela_isolated_dispatch_call",
+        "declare i32 @abs(i32)",
+        "call i32 @abs(",
+    ],
+)
+
+# DEC-039 pf-4c (fix Issue 1): regression for source-order — @isolated
+# foreign block declared AFTER fn main() must still register the module
+# and lower the call through the dispatcher.
+vela_ir_test(
+    name = "t633b_isolated_ordering",
+    size = "small",
+    src = "stage2/t633b_isolated_ordering.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        "declare void @__vela_isolated_register_module",
+        "call void @__vela_isolated_register_module",
+        "call i64 @__vela_isolated_dispatch_call",
+    ],
+)
+
 # DEC-037 Phase D: FFI codegen runtime tests.
 vela_test(
     name = "t537_ffi_declare_ir",
@@ -429,7 +464,7 @@ vela_ir_test(
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering"],
 )
 
 # ============================================================

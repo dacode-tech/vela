@@ -33,6 +33,9 @@ fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
 fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty: u64, arg_vals: &List<u64>, total: u64) u64
 
+// DEC-039 pf-4c: defined in codegen/ffi_isolated.vl.
+fn validate_isolated_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) bool
+
 // Map an FFI TypeExpr (param or return) to its LLVM type.
 // Raw pointers and reference types always become `ptr`. Named primitive
 // types use the existing resolve_vela_to_llvm_type logic. Unknown/composite
@@ -119,6 +122,11 @@ pub fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void {
         codegen_foreign_fn(ctx, &fd)
         i = i + 1
     }
+    // DEC-039 pf-4c: register @isolated metadata so call sites can route
+    // through __vela_isolated_dispatch_call. No-op for non-isolated blocks.
+    // Idempotent: safe to call again from a pre-pass if one is added later.
+    ctx.register_isolated_foreign_block(fb)
+    validate_isolated_foreign_block(ctx, fb)
 }
 
 // ============================================================

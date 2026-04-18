@@ -1,0 +1,226 @@
+// runtime/security/isolated_dispatch.vl -- DEC-039 pf-4c: runtime dispatch
+// helper for @isolated foreign calls.
+//
+// Codegen lowers every call to an `@isolated foreign "C" { fn ... }`
+// function into:
+//
+//   call i64 @__vela_isolated_dispatch_call(
+//       i64 module_id, i64 fn_id, i64 n_args,
+//       i64 args_packed_addr, i64 out_value_addr) -> i64 rc
+//
+// where args_packed_addr points to N x {tag:i64, value:i64} pairs (16
+// bytes each) and out_value_addr points to a single i64 slot for the
+// return value (0 if the foreign fn is void). rc is 0 on success or a
+// negative MarshalResult.error_code on failure.
+//
+// Per-module configuration (worker pool size, restart policy, timeout,
+// memory cap) is registered at program startup by the codegen-emitted
+// __vela_isolated_register_module(...) sequence — codegen injects those
+// calls at the top of __vela_user_main before any user code runs.
+//
+// pf-4c scope: the marshal-call orchestration plumbing is wired in the
+// signatures + arg unpack, but the actual worker spawn / round-trip is
+// gated on pf-4d (worker binary). For now dispatch returns
+// -ERR_NO_WORKER when no worker manager is available yet — this matches
+// the contract of process_ffi_marshal_call. Codegen + IR shape are the
+// pf-4c deliverable; runtime end-to-end execution lands with pf-4d.
+//
+// Same package as marshal.vl / marshal_call.vl / process_ffi.vl —
+// no imports needed.
+
+// Local error code -- mirror marshal_call.vl's ERR_NO_WORKER. Cross-file
+// `pub const` reads resolve to 0 in velac2 (P-LIVE), so we MUST redeclare.
+const ISO_ERR_NO_WORKER: i64        = 7
+const ISO_ERR_BAD_MODULE_ID: i64    = 12  // module_id never registered
+const ISO_ERR_REGISTER_RACE: i64    = 13  // out-of-order registration
+
+// Volatile load/store intrinsics (codegen-handled in expr_calls.vl).
+fn __vela_volatile_store(addr: u64, val: u64) void
+fn __vela_volatile_load(addr: u64) u64
+
+// -------------------------------------------------------------------------
+// Per-module configuration tables. Parallel u64 lists indexed by module_id.
+// Populated by __vela_isolated_register_module. ProcessFfiManager is NOT
+// stored here -- pf-4d will lazily construct it on first dispatch call.
+//
+// NOTE: module-level `var x = List<T>.new()` initializers may not run
+// before main under some velac2 configurations (see mmio.vl for the same
+// pattern + lazy init workaround). __iso_ensure_init() guards every public
+// entry to handle the null-list case.
+// -------------------------------------------------------------------------
+var __ISO_INITED: i64 = 0
+var __ISO_CFG_POOL = List<u64>.new()
+var __ISO_CFG_RESTART = List<u64>.new()
+var __ISO_CFG_TIMEOUT_MS = List<u64>.new()
+var __ISO_CFG_MAX_MEM = List<u64>.new()
+var __ISO_NEXT_WID = List<u64>.new()
+
+fn __iso_ensure_init() void {
+    if __ISO_INITED != 0 { return }
+    __ISO_INITED = 1
+    __ISO_CFG_POOL = List<u64>.new()
+    __ISO_CFG_RESTART = List<u64>.new()
+    __ISO_CFG_TIMEOUT_MS = List<u64>.new()
+    __ISO_CFG_MAX_MEM = List<u64>.new()
+    __ISO_NEXT_WID = List<u64>.new()
+}
+
+// -------------------------------------------------------------------------
+// Public entry: register a module's @isolated config at startup.
+// Idempotent: re-calling for an already-registered mid is a no-op.
+// Codegen always emits these in mid=0,1,2,... order at the top of main.
+// -------------------------------------------------------------------------
+pub fn __vela_isolated_register_module(mid: u64, pool: u64, restart: u64,
+        timeout_ms: u64, max_mem: u64) void {
+    __iso_ensure_init()
+    // Pad parallel lists with zeroed entries up to `mid` so out-of-order
+    // calls (defensive -- codegen emits in order) don't mis-index.
+    var clen = __ISO_CFG_POOL.len()
+    for clen < mid {
+        __ISO_CFG_POOL.push(0)
+        __ISO_CFG_RESTART.push(0)
+        __ISO_CFG_TIMEOUT_MS.push(0)
+        __ISO_CFG_MAX_MEM.push(0)
+        __ISO_NEXT_WID.push(0)
+        clen = clen + 1
+    }
+    if mid < __ISO_CFG_POOL.len() {
+        // Idempotent: if already registered (pool != 0), skip.
+        if __ISO_CFG_POOL[mid] != 0 {
+            return
+        }
+        // mid is in the padded range -- can't overwrite via List.set
+        // (subset 1 lacks index assignment for arbitrary list types).
+        // In practice this branch never fires because codegen always
+        // registers strictly in order. If it does, surface as a no-op.
+        return
+    }
+    __ISO_CFG_POOL.push(pool)
+    __ISO_CFG_RESTART.push(restart)
+    __ISO_CFG_TIMEOUT_MS.push(timeout_ms)
+    __ISO_CFG_MAX_MEM.push(max_mem)
+    __ISO_NEXT_WID.push(0)
+}
+
+// Read accessor (testing/debug). Returns 0 if mid is unregistered.
+pub fn __vela_isolated_pool_size(mid: u64) u64 {
+    __iso_ensure_init()
+    if mid >= __ISO_CFG_POOL.len() { return 0 }
+    return __ISO_CFG_POOL[mid]
+}
+
+pub fn __vela_isolated_module_count() u64 {
+    __iso_ensure_init()
+    return __ISO_CFG_POOL.len()
+}
+
+// -------------------------------------------------------------------------
+// Read N (tag, value) arg pairs from args_packed_addr. pf-4c stub: walks
+// the buffer to validate addressing (so codegen mis-alignment surfaces as
+// a unit-test crash) but does NOT build MarshalArg objects -- pf-4d will
+// add the marshal-layer hand-off once the worker binary exists. Keeping
+// the stub MarshalArg-free lets isolated_dispatch.vl ship as a standalone
+// runtime object with no marshal.vl dependency.
+//
+// Returns the XOR-checksum of all loaded values (used to keep the loop
+// from being eliminated as dead code).
+// -------------------------------------------------------------------------
+fn __iso_unpack_args_stub(args_packed_addr: u64, n_args: u64) u64 {
+    if args_packed_addr == 0 { return 0 }
+    var checksum: u64 = 0
+    var i: u64 = 0
+    for i < n_args {
+        const off = i * 16
+        const tag = __vela_volatile_load(args_packed_addr + off)
+        const val = __vela_volatile_load(args_packed_addr + off + 8)
+        checksum = checksum ^ tag
+        checksum = checksum ^ val
+        i = i + 1
+    }
+    return checksum
+}
+
+// -------------------------------------------------------------------------
+// Codegen helper: pack one (tag, value) pair into the args buffer at
+// slot index `i`. Called from emitted IR -- one call per arg. Splits the
+// two volatile_stores across helpers (single store per fn body keeps
+// velac2 happy per the multi-store constraint).
+// -------------------------------------------------------------------------
+pub fn __vela_iso_pack_arg(args_addr: u64, i: u64, tag: u64, val: u64) void {
+    const off = i * 16
+    __iso_store_one(args_addr + off, tag)
+    __iso_store_one(args_addr + off + 8, val)
+}
+
+fn __iso_store_one(addr: u64, val: u64) void {
+    __vela_volatile_store(addr, val)
+}
+
+// Read a u64 result from out_value_addr (codegen invokes load directly
+// in IR so this helper is mostly here for symmetry with pack_arg + so
+// that future ABI changes only touch one place).
+pub fn __vela_iso_load_out(out_addr: u64) u64 {
+    if out_addr == 0 { return 0 }
+    return __vela_volatile_load(out_addr)
+}
+
+// -------------------------------------------------------------------------
+// Public dispatch entry. Lowered to from every @isolated foreign call site.
+//
+// pf-4c contract: validates module_id is registered, unpacks args, and
+// returns -ISO_ERR_NO_WORKER (since pf-4c does not yet construct
+// ProcessFfiManager -- that lands in pf-4d). All return paths write 0
+// to out_value_addr when out_value_addr != 0 to avoid uninitialised
+// reads from the caller's load.
+// -------------------------------------------------------------------------
+pub fn __vela_isolated_dispatch_call(module_id: u64, fn_id: u64, n_args: u64,
+        args_packed_addr: u64, out_value_addr: u64) i64 {
+    __iso_ensure_init()
+    // Default the out slot. Caller's `load i64, ptr %out` must see a
+    // defined value even on error (uninitialised stack read otherwise).
+    if out_value_addr != 0 {
+        __vela_volatile_store(out_value_addr, 0)
+    }
+
+    if module_id >= __ISO_CFG_POOL.len() {
+        return 0 - ISO_ERR_BAD_MODULE_ID
+    }
+    if __ISO_CFG_POOL[module_id] == 0 {
+        return 0 - ISO_ERR_BAD_MODULE_ID
+    }
+
+    // Unpack args -- exercises the wire format end-to-end so codegen
+    // bugs (mis-aligned slot offsets, wrong tag values) surface as
+    // unit-test failures even before pf-4d worker spawn lands.
+    const args_xor = __iso_unpack_args_stub(args_packed_addr, n_args)
+    // Round-robin worker selection (recorded for pf-4d hand-off).
+    const wid = __ISO_NEXT_WID[module_id]
+    const next_wid = __iso_advance_wid(wid, __ISO_CFG_POOL[module_id])
+    // Cannot mutate __ISO_NEXT_WID[module_id] without List.set in
+    // subset 1; pf-4d will switch the storage to a heap-backed manager
+    // where the round-robin counter lives inside the manager struct.
+    // Reference the locals so they don't get optimised to dead loads.
+    const fp = fn_id + next_wid + args_xor
+
+    // pf-4d will replace the early-return below with:
+    //   var mgr = __iso_get_or_init_mgr(module_id)
+    //   const r = process_ffi_marshal_call(&mut mgr, wid, fn_id, &args)
+    //   if r.error_code != 0 { return r.error_code }
+    //   if out_value_addr != 0 {
+    //       __vela_volatile_store(out_value_addr, r.value)
+    //   }
+    //   return 0
+    if fp == 0 {
+        return 0 - ISO_ERR_NO_WORKER
+    }
+    return 0 - ISO_ERR_NO_WORKER
+}
+
+// Round-robin counter advance, factored out so pf-4d's manager wiring
+// has a single canonical formula to mirror.
+fn __iso_advance_wid(cur: u64, pool: u64) u64 {
+    if pool == 0 { return 0 }
+    const n = cur + 1
+    if n >= pool { return 0 }
+    return n
+}

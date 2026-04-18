@@ -978,6 +978,10 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     }
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
+    // Pass 1e: pre-register @isolated foreign blocks in source order so
+    // emit_isolated_module_registration sees the full registry even if
+    // fn main() appears above the @isolated block (DEC-039 pf-4c fix).
+    pre_register_isolated_foreign_blocks(&mut ctx, &decls)
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
@@ -1008,6 +1012,9 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     }
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
+    // Pass 1e: pre-register @isolated foreign blocks in source order
+    // (DEC-039 pf-4c fix Issue 1).
+    pre_register_isolated_foreign_blocks(ctx, decls)
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]

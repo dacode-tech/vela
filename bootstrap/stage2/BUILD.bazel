@@ -127,10 +127,17 @@ _SRC_ONLY_EXCLUDES = [
     # codegen.vl doesn't expose. velac2_seed is legacy (bootstrap_chain
     # only); the production velac2 path has the real implementation.
     "src/codegen/ffi.vl",
+    # DEC-039 pf-4c: ffi_isolated.vl uses CodegenCtx fields/methods that
+    # bridge/codegen.vl doesn't expose (mirrors ffi.vl exclude above).
+    "src/codegen/ffi_isolated.vl",
     # DEC-039 pf-3: marshal layer uses __vela_volatile_load/store
     # intrinsics that exist only in velac2's codegen, not velac1's.
     "src/runtime/security/marshal.vl",
     "src/runtime/security/marshal_call.vl",
+    # DEC-039 pf-4c: isolated_dispatch.vl uses __vela_volatile_load/store
+    # (same constraint as marshal.vl) and depends on MarshalArg from
+    # marshal.vl which is itself excluded.
+    "src/runtime/security/isolated_dispatch.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier
@@ -231,7 +238,14 @@ vela_library(
     name = "compiler_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
+        # DEC-039 pf-4c: isolated_dispatch.vl provides the dispatch
+        # entry points that codegen emits at every @isolated call site.
+        # Those same entry points are provided as no-op .ll shims
+        # (runtime/isolated_dispatch_shims.ll) that ship in the user
+        # runtime. Linking the .vl impl into velac2 alongside the shim
+        # would duplicate __vela_isolated_register_module et al. The
+        # .vl file is kept in-tree as the pf-4d starting point.
+        exclude = ["src/main.vl", "src/runtime/security/isolated_dispatch.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2_frozen",
 )
@@ -372,6 +386,7 @@ llc_object(
     "fmt_helpers.ll",
     "ffi_shims.ll",
     "marshal_shims.ll",
+    "isolated_dispatch_shims.ll",
 ]]
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
@@ -462,6 +477,7 @@ filegroup(
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
         ":s2rt_marshal_shims",
+        ":s2rt_isolated_dispatch_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -487,6 +503,7 @@ filegroup(
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
         ":s2rt_marshal_shims",
+        ":s2rt_isolated_dispatch_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

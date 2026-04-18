@@ -105,6 +105,10 @@ fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void
 // From ffi.vl — emit LLVM declares for foreign blocks (DEC-037 Phase D)
 fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void
 
+// From ffi_isolated.vl — emit __vela_isolated_register_module(...) calls
+// at the top of __vela_user_main (DEC-039 pf-4c).
+fn emit_isolated_module_registration(ctx: &mut CodegenCtx) void
+
 // codegen_decl — main dispatch for all declaration types.
 pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
     match decl {
@@ -298,6 +302,13 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // Create entry block
     const entry = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
     LLVMPositionBuilderAtEnd(ctx.builder, entry)
+
+    // DEC-039 pf-4c: at the top of __vela_user_main, emit
+    // __vela_isolated_register_module(...) calls so the runtime
+    // registry is populated before any user code runs.
+    if fn_name == "__vela_user_main" {
+        emit_isolated_module_registration(ctx)
+    }
 
     // Push scope for function body
     ctx.push_scope()

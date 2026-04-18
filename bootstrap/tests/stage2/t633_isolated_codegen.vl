@@ -1,0 +1,43 @@
+// DEC-039 pf-4c: codegen for @isolated foreign calls — IR-shape test.
+//
+// Verifies that velac2 compiles a program containing both an @isolated
+// and a non-isolated foreign block AND lowers calls to the isolated fn
+// through __vela_isolated_dispatch_call (instead of a direct C call).
+//
+// Patterns checked by BUILD.bazel via vela_ir_test:
+//   * The dispatch helper is declared.
+//   * The pack-arg helper is declared.
+//   * The per-module registration helper is declared and invoked at
+//     __vela_user_main entry.
+//   * A call to __vela_isolated_dispatch_call is emitted for the
+//     isolated fn (iso_abs).
+//   * The non-isolated fn (libc abs) still goes through a direct call.
+//
+// pf-4c does not actually round-trip the call to a worker (pf-4d task);
+// the test only verifies codegen IR shape. There is no fn main() body
+// that calls the isolated fn at runtime — putting the call inside an
+// unsafe block in main is enough to trigger codegen of the dispatch
+// site without depending on worker availability.
+
+@isolated(
+    transport: "shmem",
+    worker_pool: 2,
+    restart_on_crash: true,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn iso_abs(i: i32) i32
+}
+
+foreign "C" link("c") {
+    fn abs(i: i32) i32
+}
+
+fn main() i32 {
+    return unsafe("iso codegen smoke") {
+        const a = iso_abs(0 - 7)
+        const b = abs(0 - 3)
+        a + b
+    }
+}
