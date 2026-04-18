@@ -204,6 +204,7 @@ _STAGE2_TESTS = [
     "t522_inline_asm",
     "t523_wasm_codegen",
     "t530_foreign_lex",
+    "t622_spawner_unsupported",
 ]
 
 # Platform-gated smoke tests (different EXPECT per OS — see file headers).

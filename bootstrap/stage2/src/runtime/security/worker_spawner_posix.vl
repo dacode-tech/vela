@@ -1,0 +1,280 @@
+// runtime/security/worker_spawner_posix.vl -- POSIX backend for the
+// WorkerSpawner trait (DEC-039 sw-4 pf-2-refactor).
+//
+// Owns the actual fork/execve/eventfd/shared-memory plumbing. Called only
+// from worker_spawner.vl's dispatch functions when WorkerSpawner.kind ==
+// SpawnerKind.Posix (u64 code 0). The manager never calls these directly.
+//
+// FFI shims live in runtime/process_ffi_shims_{linux_aarch64,linux_x86_64,
+// stub}.ll. On macOS the stub fails closed at fork() and friends; we detect
+// that (return value -1, zero-extended to u64 = 4294967295) and report
+// failure without crashing the host process.
+//
+// pf-1 ABI quirk: i32 return values are zero-extended to u64 by the FFI
+// codegen path, so a -1 return arrives as 0xFFFFFFFF = 4294967295. We
+// compare against that constant rather than against -1.
+//
+// Type discipline: stage2's velac2_frozen does not yet support the `as`
+// keyword, so we keep every parallel-list slot as u64 throughout. FFI shims
+// are declared with u64 args and the codegen handles truncation to i32 at
+// the call site (mirrors install.vl).
+
+// ---------------------------------------------------------------------------
+// FFI shim declarations (15 symbols from pf-1).
+// ---------------------------------------------------------------------------
+fn __vela_proc_fork() i64
+fn __vela_proc_execve(path: string, argv: u64, envp: u64) i64
+fn __vela_proc_waitpid(pid: u64, options: u64) i64
+fn __vela_proc_kill(pid: u64, sig: u64) i64
+fn __vela_proc_no_new_privs() i64
+fn __vela_proc_setrlimit(resource: u64, soft: i64, hard: i64) i64
+fn __vela_memfd_create(name: u64, flags: u64) i64
+fn __vela_ftruncate(fd: u64, size: i64) i64
+fn __vela_mmap_shared_rw(fd: u64, size: i64) u64
+fn __vela_munmap(addr: u64, size: i64) i64
+fn __vela_eventfd_create(initval: u64, flags: u64) i64
+fn __vela_eventfd_signal(fd: u64, val: i64) i64
+fn __vela_eventfd_wait(fd: u64) i64
+fn __vela_close(fd: u64) i64
+fn __vela_dup2(oldfd: u64, newfd: u64) i64
+
+// ---------------------------------------------------------------------------
+// Constants. RLIMIT_CPU = 0, RLIMIT_AS = 9, SIGTERM = 15.
+// NEG_ONE_I32_AS_U64 = the pf-1 zext'd -1 sentinel from i32-returning shims.
+// ---------------------------------------------------------------------------
+const NEG_ONE_I32_AS_U64: u64 = 4294967295
+
+// ---------------------------------------------------------------------------
+// posix_spawner_spawn -- real spawn on Linux; macOS stub fails gracefully.
+//
+// On success: writes pid/shmem_fd/shmem_addr/p2w/w2p into h.slot0..slot4
+// and returns 0. On failure: zeros h, releases any partial resources, and
+// returns the negated SpawnError discriminant.
+//
+// A binary_path of "" means "diagnostic mode only" and short-circuits to
+// ExecFailed without touching syscalls (matches pre-refactor behaviour).
+// ---------------------------------------------------------------------------
+pub fn posix_spawner_spawn(cfg: &SpawnerCfg, h: &mut WorkerHandle) i64 {
+    h.slot0 = 0
+    h.slot1 = 0
+    h.slot2 = 0
+    h.slot3 = 0
+    h.slot4 = 0
+    if cfg.binary_path == "" {
+        return -spawn_error_code(SpawnError.ExecFailed)
+    }
+    const size_bytes = cfg.shmem_size_bytes
+
+    // 1. memfd_create. macOS stub returns -1 → 4294967295 after zext.
+    const fd_raw = __vela_memfd_create(0, 0)
+    if fd_raw < 0 { return -spawn_error_code(SpawnError.ShmemFailed) }
+    const shmem_fd: u64 = fd_raw
+    if shmem_fd == NEG_ONE_I32_AS_U64 { return -spawn_error_code(SpawnError.ShmemFailed) }
+
+    // 2. Size shmem.
+    const ft = __vela_ftruncate(shmem_fd, size_bytes)
+    if ft < 0 {
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.ShmemFailed)
+    }
+
+    // 3. Map shmem into parent address space. macOS stub returns NULL (0).
+    const addr = __vela_mmap_shared_rw(shmem_fd, size_bytes)
+    if addr == 0 {
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.ShmemFailed)
+    }
+
+    // 4. Eventfds.
+    const p2w_raw = __vela_eventfd_create(0, 0)
+    if p2w_raw < 0 {
+        __vela_munmap(addr, size_bytes)
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.EventfdFailed)
+    }
+    const parent_to_worker: u64 = p2w_raw
+    if parent_to_worker == NEG_ONE_I32_AS_U64 {
+        __vela_munmap(addr, size_bytes)
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.EventfdFailed)
+    }
+    const w2p_raw = __vela_eventfd_create(0, 0)
+    if w2p_raw < 0 {
+        __vela_close(parent_to_worker)
+        __vela_munmap(addr, size_bytes)
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.EventfdFailed)
+    }
+    const worker_to_parent: u64 = w2p_raw
+    if worker_to_parent == NEG_ONE_I32_AS_U64 {
+        __vela_close(parent_to_worker)
+        __vela_munmap(addr, size_bytes)
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.EventfdFailed)
+    }
+
+    // 5. Fork.
+    const pid_raw = __vela_proc_fork()
+    if pid_raw < 0 {
+        __vela_close(worker_to_parent)
+        __vela_close(parent_to_worker)
+        __vela_munmap(addr, size_bytes)
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.ForkFailed)
+    }
+    // pf-1 ABI: i32 -1 from the shim arrives as 4294967295 (positive i64),
+    // so the `< 0` check above MISSES Linux fork failures. macOS stub also
+    // returns -1 → 4294967295 here. Without this branch we would treat
+    // failure as "parent" and record a phantom worker with pid=4294967295.
+    const pid_check: u64 = pid_raw
+    if pid_check == NEG_ONE_I32_AS_U64 {
+        __vela_close(worker_to_parent)
+        __vela_close(parent_to_worker)
+        __vela_munmap(addr, size_bytes)
+        __vela_close(shmem_fd)
+        return -spawn_error_code(SpawnError.ForkFailed)
+    }
+
+    if pid_raw == 0 {
+        // Child path: spawn_child_setup never returns successfully — on
+        // exec failure it spinloops until parent SIGTERMs. We still need
+        // a return value so the child reports "spawn failed" if it ever
+        // resumes; in practice the child is replaced by execve.
+        posix_spawn_child_setup(cfg, shmem_fd, parent_to_worker, worker_to_parent)
+        return -spawn_error_code(SpawnError.ExecFailed)
+    }
+
+    // Parent path: record handle.
+    h.slot0 = pid_raw
+    h.slot1 = shmem_fd
+    h.slot2 = addr
+    h.slot3 = parent_to_worker
+    h.slot4 = worker_to_parent
+    return 0
+}
+
+// posix_spawn_child_setup -- runs only in the child process. Applies
+// rlimits, optionally drops privileges, dup2's fds to deterministic slots,
+// then execve's the worker binary. If execve returns the binary failed to
+// load; the child busy-waits so the parent can SIGTERM+waitpid it.
+//
+// We MUST NOT call kill(0, ...) here — that would target the parent's pgrp.
+//
+// TODO(pf-3): proper _exit shim + argv/envp builder.
+fn posix_spawn_child_setup(cfg: &SpawnerCfg, shmem_fd: u64,
+                           parent_to_worker: u64, worker_to_parent: u64) void {
+    const max_mem = cfg.max_memory_bytes
+    const max_cpu = cfg.max_cpu_secs
+    // RLIMIT_AS = 9, RLIMIT_CPU = 0.
+    __vela_proc_setrlimit(9, max_mem, max_mem)
+    __vela_proc_setrlimit(0, max_cpu, max_cpu)
+    if cfg.drop_privileges {
+        // TODO(pf-3): real setuid/setgid drop — currently only no_new_privs.
+        __vela_proc_no_new_privs()
+    }
+    // dup2 the shmem and event fds to deterministic slots so the worker
+    // binary can pick them up by integer rather than via env vars.
+    //   fd 3 = shmem
+    //   fd 4 = parent→worker eventfd
+    //   fd 5 = worker→parent eventfd
+    __vela_dup2(shmem_fd, 3)
+    __vela_dup2(parent_to_worker, 4)
+    __vela_dup2(worker_to_parent, 5)
+    // Intentionally do NOT close the originals here -- a dup2 collision
+    // (e.g. shmem_fd == 4) would otherwise close the freshly-installed
+    // eventfd. The originals leak as extra fds in the child but execve
+    // replaces the address space; on exec failure the child enters the
+    // spinloop below and is reaped via SIGTERM, kernel reclaims the fds.
+    // TODO(pf-1-followup): __vela_fcntl(F_DUPFD,>=10) to remap originals.
+    __vela_proc_execve(cfg.binary_path, 0, 0)
+    // On exec failure: spin in child. Parent reaps via SIGTERM+waitpid.
+    // CANNOT call kill(0, 9) here -- pid 0 = process group of caller, and
+    // the child inherited the parent compiler's pgrp.
+    // TODO(pf-1-followup): __vela_proc_exit(i32) shim.
+    for true {
+        // busy-wait; parent will reap us
+    }
+}
+
+// ---------------------------------------------------------------------------
+// posix_release_handle_resources -- private helper. Closes IPC resources
+// (shmem mapping, shmem fd, both eventfds) and zeros their handle slots.
+// Does NOT touch slot0 (pid) or issue any kill/wait — kept distinct from
+// posix_spawner_kill so the alive-vs-already-dead paths share code without
+// duplicating the SIGTERM logic.
+// ---------------------------------------------------------------------------
+fn posix_release_handle_resources(h: &mut WorkerHandle, shmem_size: u64) void {
+    const shmem_addr = h.slot2
+    const shmem_fd = h.slot1
+    const p2w = h.slot3
+    const w2p = h.slot4
+
+    if shmem_addr > 0 { __vela_munmap(shmem_addr, shmem_size) }
+    h.slot2 = 0
+    if shmem_fd > 0 { __vela_close(shmem_fd) }
+    h.slot1 = 0
+    if p2w > 0 { __vela_close(p2w) }
+    h.slot3 = 0
+    if w2p > 0 { __vela_close(w2p) }
+    h.slot4 = 0
+}
+
+// ---------------------------------------------------------------------------
+// posix_spawner_kill -- alive-process tear-down: SIGTERM + waitpid, then
+// release IPC resources. Always zeros slot0 so callers see a clean slot
+// even on partial failure.
+// ---------------------------------------------------------------------------
+pub fn posix_spawner_kill(h: &mut WorkerHandle, shmem_size: u64) bool {
+    const pid = h.slot0
+    if pid > 0 {
+        __vela_proc_kill(pid, 15)
+        __vela_proc_waitpid(pid, 0)
+    }
+    posix_release_handle_resources(h, shmem_size)
+    h.slot0 = 0
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// posix_spawner_release_resources -- already-dead-process tear-down. The
+// kernel has already (or will shortly) reap the child; we just need to
+// release the parent-side IPC mappings + fds. Used by the manager's
+// cleanup-after-crash/timeout path.
+// ---------------------------------------------------------------------------
+pub fn posix_spawner_release_resources(h: &mut WorkerHandle, shmem_size: u64) bool {
+    posix_release_handle_resources(h, shmem_size)
+    h.slot0 = 0
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// Eventfd ping/pong helpers. Operate on a WorkerHandle directly so the
+// manager doesn't need to know that slot3/slot4 are eventfds.
+// ---------------------------------------------------------------------------
+pub fn posix_spawner_signal_worker(h: &WorkerHandle, val: u64) bool {
+    const fd = h.slot3
+    if fd == 0 { return false }
+    const r = __vela_eventfd_signal(fd, val)
+    if r < 0 { return false }
+    return true
+}
+
+pub fn posix_spawner_wait_for_worker(h: &WorkerHandle) i64 {
+    const fd = h.slot4
+    if fd == 0 { return -1 }
+    return __vela_eventfd_wait(fd)
+}
+
+pub fn posix_spawner_signal_parent(h: &WorkerHandle, val: u64) bool {
+    const fd = h.slot4
+    if fd == 0 { return false }
+    const r = __vela_eventfd_signal(fd, val)
+    if r < 0 { return false }
+    return true
+}
+
+pub fn posix_spawner_wait_for_parent(h: &WorkerHandle) i64 {
+    const fd = h.slot3
+    if fd == 0 { return -1 }
+    return __vela_eventfd_wait(fd)
+}

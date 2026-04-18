@@ -1,86 +1,20 @@
-// runtime/security/process_ffi_spawn.vl -- Real spawn / IPC wiring (DEC-039 sw-4 pf-2).
+// runtime/security/process_ffi_spawn.vl -- Thin shim over WorkerSpawner trait.
 //
-// Companion to process_ffi.vl. This file owns the actual fork/execve/eventfd/
-// shared-memory plumbing that turns the in-memory diagnostic state machine
-// into a real worker pool.
-//
-// FFI shims live in runtime/process_ffi_shims_{linux_aarch64,linux_x86_64,stub}.ll.
-// On macOS the stub fails closed at fork() and friends; pf-2 detects that
-// (return value -1, zero-extended to u64 = 4294967295) and reports
-// ProcessFfiError.IpcFailure without crashing the host process.
+// Public API matches pre-refactor (callers don't need updating). All real
+// fork/execve/IPC work delegated to worker_spawner_posix.vl via the
+// WorkerSpawner trait dispatch in worker_spawner.vl. The manager itself
+// now stores opaque WorkerHandle values instead of POSIX-specific fields.
 //
 // All cross-file callers go through `pub fn`; same package, no imports.
-//
-// pf-1 ABI quirk: i32 return values are zero-extended to u64 by the FFI codegen
-// path, so a -1 return arrives as 0xFFFFFFFF = 4294967295. We compare against
-// that constant rather than against -1.
-//
-// Type discipline: stage2's velac2_frozen does not yet support the `as`
-// keyword, so we keep every parallel-list slot as u64 throughout. FFI shims
-// are declared with u64 args and the codegen (and the underlying register-
-// passing ABI on aarch64 / x86_64) handles the truncation to i32 at the call
-// site. This mirrors the approach already in install.vl.
 
 // ---------------------------------------------------------------------------
-// FFI shim declarations (15 symbols from pf-1).
-//
-// Args/returns are widened to u64/i64 to avoid `as` casts. The trade-off is
-// that "-1 from i32" arrives as 4294967295 — we explicitly check that
-// sentinel everywhere a Linux shim might fail.
-// ---------------------------------------------------------------------------
-fn __vela_proc_fork() i64
-fn __vela_proc_execve(path: string, argv: u64, envp: u64) i64
-fn __vela_proc_waitpid(pid: u64, options: u64) i64
-fn __vela_proc_kill(pid: u64, sig: u64) i64
-fn __vela_proc_no_new_privs() i64
-fn __vela_proc_setrlimit(resource: u64, soft: i64, hard: i64) i64
-fn __vela_memfd_create(name: u64, flags: u64) i64
-fn __vela_ftruncate(fd: u64, size: i64) i64
-fn __vela_mmap_shared_rw(fd: u64, size: i64) u64
-fn __vela_munmap(addr: u64, size: i64) i64
-fn __vela_eventfd_create(initval: u64, flags: u64) i64
-fn __vela_eventfd_signal(fd: u64, val: i64) i64
-fn __vela_eventfd_wait(fd: u64) i64
-fn __vela_close(fd: u64) i64
-fn __vela_dup2(oldfd: u64, newfd: u64) i64
-
-// ---------------------------------------------------------------------------
-// Constants.
-// ---------------------------------------------------------------------------
-//   RLIMIT_CPU = 0, RLIMIT_AS = 9 (Linux), SIGTERM = 15, SIGKILL = 9.
-//   I32_NEG_ONE = 4294967295 = pf-1 zext'd -1 from any i32-returning shim.
-//   I64_NEG_ONE = 18446744073709551615 = a u64 -1 (we use signed i64 < 0
-//   instead of comparing against this constant for i64 returns).
-
-// ---------------------------------------------------------------------------
-// Shmem accessors (used by pf-3 marshal layer).
-// ---------------------------------------------------------------------------
-pub fn process_ffi_shmem_addr(mgr: &ProcessFfiManager, worker_id: u64) u64 {
-    for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_ids[i] == worker_id {
-            return mgr.worker_shmem_addrs[i]
-        }
-    }
-    return 0
-}
-
-pub fn process_ffi_shmem_size(mgr: &ProcessFfiManager, worker_id: u64) u64 {
-    for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_ids[i] == worker_id {
-            return mgr.config.shmem_size_bytes
-        }
-    }
-    return 0
-}
-
-// ---------------------------------------------------------------------------
-// Eventfd ping/pong helpers.
+// Helpers: rebuild patterns. The List<T> mutation discipline used by
+// process_ffi.vl (rebuild-the-whole-list rather than index-assign) is
+// kept here for handle/state list updates.
 // ---------------------------------------------------------------------------
 fn worker_index(mgr: &ProcessFfiManager, worker_id: u64) u64 {
     for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_ids[i] == worker_id {
-            return i
-        }
+        if mgr.worker_ids[i] == worker_id { return i }
     }
     return mgr.config.pool_size
 }
@@ -90,76 +24,16 @@ fn index_invalid(mgr: &ProcessFfiManager, idx: u64) bool {
     return false
 }
 
-pub fn process_ffi_signal_worker(mgr: &ProcessFfiManager, worker_id: u64, val: u64) bool {
-    const idx = worker_index(mgr, worker_id)
-    if index_invalid(mgr, idx) { return false }
-    const fd = mgr.worker_parent_event_fds[idx]
-    if fd == 0 { return false }
-    const r = __vela_eventfd_signal(fd, val)
-    if r < 0 { return false }
-    return true
-}
-
-pub fn process_ffi_wait_for_worker(mgr: &ProcessFfiManager, worker_id: u64) i64 {
-    const idx = worker_index(mgr, worker_id)
-    if index_invalid(mgr, idx) { return -1 }
-    const fd = mgr.worker_worker_event_fds[idx]
-    if fd == 0 { return -1 }
-    return __vela_eventfd_wait(fd)
-}
-
-pub fn process_ffi_signal_parent(mgr: &ProcessFfiManager, worker_id: u64, val: u64) bool {
-    const idx = worker_index(mgr, worker_id)
-    if index_invalid(mgr, idx) { return false }
-    const fd = mgr.worker_worker_event_fds[idx]
-    if fd == 0 { return false }
-    const r = __vela_eventfd_signal(fd, val)
-    if r < 0 { return false }
-    return true
-}
-
-pub fn process_ffi_wait_for_parent(mgr: &ProcessFfiManager, worker_id: u64) i64 {
-    const idx = worker_index(mgr, worker_id)
-    if index_invalid(mgr, idx) { return -1 }
-    const fd = mgr.worker_parent_event_fds[idx]
-    if fd == 0 { return -1 }
-    return __vela_eventfd_wait(fd)
-}
-
-// ---------------------------------------------------------------------------
-// Helpers: rebuild parallel lists with one slot updated. Mirrors the
-// rebuild-the-whole-list pattern in process_ffi.vl (mark_busy etc.) — keeps
-// List<u64> mutation semantics consistent across the file pair.
-// ---------------------------------------------------------------------------
-fn rebuild_with_spawn_state(mgr: &mut ProcessFfiManager, worker_id: u64,
-                            new_pid: u64, new_shmem_fd: u64, new_shmem_addr: u64,
-                            new_parent_fd: u64, new_worker_fd: u64) void {
-    var pids = List<u64>.new()
-    var shmem_fds = List<u64>.new()
-    var shmem_addrs = List<u64>.new()
-    var parent_fds = List<u64>.new()
-    var worker_fds = List<u64>.new()
+fn write_handle_at(mgr: &mut ProcessFfiManager, worker_id: u64, h: WorkerHandle) void {
+    var handles = List<WorkerHandle>.new()
     for i in 0..mgr.worker_ids.len() {
-        const id = mgr.worker_ids[i]
-        if id == worker_id {
-            pids.push(new_pid)
-            shmem_fds.push(new_shmem_fd)
-            shmem_addrs.push(new_shmem_addr)
-            parent_fds.push(new_parent_fd)
-            worker_fds.push(new_worker_fd)
+        if mgr.worker_ids[i] == worker_id {
+            handles.push(h)
         } else {
-            pids.push(mgr.worker_pids[i])
-            shmem_fds.push(mgr.worker_shmem_fds[i])
-            shmem_addrs.push(mgr.worker_shmem_addrs[i])
-            parent_fds.push(mgr.worker_parent_event_fds[i])
-            worker_fds.push(mgr.worker_worker_event_fds[i])
+            handles.push(mgr.worker_handles[i])
         }
     }
-    mgr.worker_pids = pids
-    mgr.worker_shmem_fds = shmem_fds
-    mgr.worker_shmem_addrs = shmem_addrs
-    mgr.worker_parent_event_fds = parent_fds
-    mgr.worker_worker_event_fds = worker_fds
+    mgr.worker_handles = handles
 }
 
 fn mark_terminated(mgr: &mut ProcessFfiManager, worker_id: u64) void {
@@ -176,15 +50,77 @@ fn mark_terminated(mgr: &mut ProcessFfiManager, worker_id: u64) void {
 }
 
 // ---------------------------------------------------------------------------
-// process_ffi_spawn_worker — Linux-only real spawn; macOS gracefully fails.
-//
-// Returns true on a fully-set-up child + parent state; false if any step
-// failed. On failure all partial resources (fd, mmap, eventfds) are reclaimed
-// and the worker is marked Terminated. A worker_binary_path of "" means
-// "diagnostic mode only" and short-circuits to false without touching syscalls.
+// Marshal-layer accessors (used by pf-3). Backend-agnostic: read
+// shmem_addr through the WorkerHandle abstraction.
 // ---------------------------------------------------------------------------
-const NEG_ONE_I32_AS_U64: u64 = 4294967295
+pub fn process_ffi_shmem_addr(mgr: &ProcessFfiManager, worker_id: u64) u64 {
+    for i in 0..mgr.worker_ids.len() {
+        if mgr.worker_ids[i] == worker_id {
+            const h = mgr.worker_handles[i]
+            return worker_handle_shmem_addr(&h)
+        }
+    }
+    return 0
+}
 
+pub fn process_ffi_shmem_size(mgr: &ProcessFfiManager, worker_id: u64) u64 {
+    for i in 0..mgr.worker_ids.len() {
+        if mgr.worker_ids[i] == worker_id {
+            return mgr.config.shmem_size_bytes
+        }
+    }
+    return 0
+}
+
+// Test/back-compat accessor: returns the POSIX pid stored in slot0. Other
+// backends interpret slot0 differently — callers needing portable behaviour
+// should not use this.
+pub fn process_ffi_worker_pid(mgr: &ProcessFfiManager, worker_id: u64) u64 {
+    for i in 0..mgr.worker_ids.len() {
+        if mgr.worker_ids[i] == worker_id {
+            const h = mgr.worker_handles[i]
+            return worker_handle_pid(&h)
+        }
+    }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Eventfd ping/pong helpers — delegate to spawner trait.
+// ---------------------------------------------------------------------------
+pub fn process_ffi_signal_worker(mgr: &ProcessFfiManager, worker_id: u64, val: u64) bool {
+    const idx = worker_index(mgr, worker_id)
+    if index_invalid(mgr, idx) { return false }
+    const h = mgr.worker_handles[idx]
+    return worker_spawner_signal_worker(&mgr.spawner, &h, val)
+}
+
+pub fn process_ffi_wait_for_worker(mgr: &ProcessFfiManager, worker_id: u64) i64 {
+    const idx = worker_index(mgr, worker_id)
+    if index_invalid(mgr, idx) { return -1 }
+    const h = mgr.worker_handles[idx]
+    return worker_spawner_wait_for_worker(&mgr.spawner, &h)
+}
+
+pub fn process_ffi_signal_parent(mgr: &ProcessFfiManager, worker_id: u64, val: u64) bool {
+    const idx = worker_index(mgr, worker_id)
+    if index_invalid(mgr, idx) { return false }
+    const h = mgr.worker_handles[idx]
+    return worker_spawner_signal_parent(&mgr.spawner, &h, val)
+}
+
+pub fn process_ffi_wait_for_parent(mgr: &ProcessFfiManager, worker_id: u64) i64 {
+    const idx = worker_index(mgr, worker_id)
+    if index_invalid(mgr, idx) { return -1 }
+    const h = mgr.worker_handles[idx]
+    return worker_spawner_wait_for_parent(&mgr.spawner, &h)
+}
+
+// ---------------------------------------------------------------------------
+// process_ffi_spawn_worker -- delegates to the spawner trait. Builds a
+// SpawnerCfg from mgr.config, runs the backend, records the WorkerHandle.
+// On failure marks the slot Terminated.
+// ---------------------------------------------------------------------------
 pub fn process_ffi_spawn_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     if mgr.config.worker_binary_path == "" {
         return false
@@ -192,212 +128,36 @@ pub fn process_ffi_spawn_worker(mgr: &mut ProcessFfiManager, worker_id: u64) boo
     const idx = worker_index(mgr, worker_id)
     if index_invalid(mgr, idx) { return false }
 
-    const size_bytes = mgr.config.shmem_size_bytes
-
-    // 1. memfd_create. macOS stub returns -1 → 4294967295 after zext.
-    const fd_raw = __vela_memfd_create(0, 0)
-    if fd_raw < 0 {
+    const cfg = spawner_cfg_from_worker_config(&mgr.config)
+    var handle = worker_handle_zero()
+    const rc = worker_spawner_spawn(&mgr.spawner, &cfg, &mut handle)
+    if rc != 0 {
+        // Spawn failed: backend already cleaned up its partial resources.
         mark_terminated(mgr, worker_id)
         return false
     }
-    const shmem_fd: u64 = fd_raw
-    if shmem_fd == NEG_ONE_I32_AS_U64 {
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-
-    // 2. Size shmem.
-    const ft = __vela_ftruncate(shmem_fd, size_bytes)
-    if ft < 0 {
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-
-    // 3. Map shmem into parent address space. macOS stub returns NULL (0).
-    const addr = __vela_mmap_shared_rw(shmem_fd, size_bytes)
-    if addr == 0 {
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-
-    // 4. Eventfds.
-    const p2w_raw = __vela_eventfd_create(0, 0)
-    if p2w_raw < 0 {
-        __vela_munmap(addr, size_bytes)
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-    const parent_to_worker: u64 = p2w_raw
-    if parent_to_worker == NEG_ONE_I32_AS_U64 {
-        __vela_munmap(addr, size_bytes)
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-    const w2p_raw = __vela_eventfd_create(0, 0)
-    if w2p_raw < 0 {
-        __vela_close(parent_to_worker)
-        __vela_munmap(addr, size_bytes)
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-    const worker_to_parent: u64 = w2p_raw
-    if worker_to_parent == NEG_ONE_I32_AS_U64 {
-        __vela_close(parent_to_worker)
-        __vela_munmap(addr, size_bytes)
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-
-    // 5. Fork.
-    const pid_raw = __vela_proc_fork()
-    if pid_raw < 0 {
-        __vela_close(worker_to_parent)
-        __vela_close(parent_to_worker)
-        __vela_munmap(addr, size_bytes)
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-    // pf-1 ABI: i32 -1 from the shim arrives as 4294967295 (positive i64),
-    // so the `< 0` check above MISSES Linux fork failures. macOS stub also
-    // returns -1 → 4294967295 here. Without this branch we would treat
-    // failure as "parent" and record a phantom worker with pid=4294967295.
-    const pid_check: u64 = pid_raw
-    if pid_check == NEG_ONE_I32_AS_U64 {
-        __vela_close(worker_to_parent)
-        __vela_close(parent_to_worker)
-        __vela_munmap(addr, size_bytes)
-        __vela_close(shmem_fd)
-        mark_terminated(mgr, worker_id)
-        return false
-    }
-
-    if pid_raw == 0 {
-        spawn_child_setup(mgr, shmem_fd, parent_to_worker, worker_to_parent)
-        return false
-    }
-
-    // Parent path.
-    const pid: u64 = pid_raw
-    rebuild_with_spawn_state(mgr, worker_id,
-        pid, shmem_fd, addr, parent_to_worker, worker_to_parent)
+    write_handle_at(mgr, worker_id, handle)
     return true
 }
 
-// spawn_child_setup runs only in the child process. Applies rlimits, drops
-// privileges, dup2's fds to deterministic slots, and execve's the worker
-// binary. If execve returns the binary failed to load; the child then
-// busy-waits so the parent can SIGTERM+waitpid it during teardown. We
-// MUST NOT call kill(0, ...) here — that would target the parent's pgrp.
-//
-// TODO(pf-3): a proper _exit shim would let the child terminate cleanly
-// without affecting the parent's process group.
-//
-// TODO(pf-3): __vela_proc_setrlimit return value is currently ignored.
-// If setrlimit fails the worker has weaker isolation than configured;
-// surfacing that requires plumbing an error code back through the eventfd
-// before exec, which is deferred to pf-3.
-fn spawn_child_setup(mgr: &ProcessFfiManager, shmem_fd: u64,
-                     parent_to_worker: u64, worker_to_parent: u64) void {
-    const max_mem = mgr.config.max_memory_bytes
-    const max_cpu = mgr.config.max_cpu_secs
-    // RLIMIT_AS = 9, RLIMIT_CPU = 0.
-    __vela_proc_setrlimit(9, max_mem, max_mem)
-    __vela_proc_setrlimit(0, max_cpu, max_cpu)
-    if mgr.config.drop_privileges {
-        // TODO(pf-3): real setuid/setgid drop — currently only sets no_new_privs
-        __vela_proc_no_new_privs()
-    }
-    // dup2 the shmem and event fds to deterministic slots so the worker
-    // binary can pick them up by integer rather than via env vars (which
-    // would require argv/envp builders we don't yet have).
-    //   fd 3 = shmem
-    //   fd 4 = parent→worker eventfd
-    //   fd 5 = worker→parent eventfd
-    __vela_dup2(shmem_fd, 3)
-    __vela_dup2(parent_to_worker, 4)
-    __vela_dup2(worker_to_parent, 5)
-    // Intentionally do NOT close the original fds here.
-    //
-    // Naive close-of-originals introduces a dup2 collision bug: if e.g.
-    // shmem_fd happens to be 4, then dup2(parent_to_worker, 4) overwrites
-    // the description previously installed by dup2(shmem_fd, 3)'s source
-    // slot, and the subsequent `__vela_close(shmem_fd /*=4*/)` would close
-    // the freshly-installed parent_to_worker eventfd — the worker would
-    // die on first eventfd I/O. The originals leak as extra fds in the
-    // child but execve replaces the address space (and FD_CLOEXEC fds are
-    // dropped), and on exec failure the child enters the spinloop below
-    // and is reaped via SIGTERM in destroy_pool / kill_worker, so the
-    // kernel reclaims the leaked fds at process exit.
-    //
-    // TODO(pf-1-followup): add __vela_fcntl(F_DUPFD, ≥10) shim so we can
-    // remap originals to high fds first, then dup2 into 3/4/5, then close
-    // the high originals safely.
-    // exec; pass NULL argv / NULL envp. Only safe for binaries that tolerate
-    // execve(path, NULL, NULL) such as static stub workers — pf-3 will add a
-    // proper argv/envp builder.
-    // The path string is implicitly converted to a data pointer by the
-    // typed-ABI thunk on the call boundary.
-    __vela_proc_execve(mgr.config.worker_binary_path, 0, 0)
-    // On exec failure: spin in child. Parent will SIGTERM+waitpid us during
-    // destroy_pool / kill_worker. We CANNOT call kill(0, 9) here — pid 0
-    // means "process group of caller", and the child inherited the parent
-    // compiler's pgrp, so kill(0, SIGKILL) would SIGKILL the parent compiler
-    // (and any sibling shell-group processes).
-    // TODO(pf-1-followup): add __vela_proc_exit(i32) shim and call it
-    // instead of busy-waiting.
-    for true {
-        // busy-wait; parent will reap us
-    }
-}
-
 // ---------------------------------------------------------------------------
-// process_ffi_kill_worker — best-effort tear-down of a single worker.
+// process_ffi_kill_worker -- best-effort tear-down via spawner trait.
 // ---------------------------------------------------------------------------
 pub fn process_ffi_kill_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     const idx = worker_index(mgr, worker_id)
     if index_invalid(mgr, idx) { return false }
 
-    const pid = mgr.worker_pids[idx]
-    const shmem_addr = mgr.worker_shmem_addrs[idx]
-    const shmem_fd = mgr.worker_shmem_fds[idx]
-    const p2w = mgr.worker_parent_event_fds[idx]
-    const w2p = mgr.worker_worker_event_fds[idx]
-
-    if pid > 0 {
-        __vela_proc_kill(pid, 15)
-        __vela_proc_waitpid(pid, 0)
-    }
-    if shmem_addr > 0 {
-        __vela_munmap(shmem_addr, mgr.config.shmem_size_bytes)
-    }
-    if shmem_fd > 0 {
-        __vela_close(shmem_fd)
-    }
-    if p2w > 0 {
-        __vela_close(p2w)
-    }
-    if w2p > 0 {
-        __vela_close(w2p)
-    }
-
-    rebuild_with_spawn_state(mgr, worker_id, 0, 0, 0, 0, 0)
+    var h = mgr.worker_handles[idx]
+    const size = mgr.config.shmem_size_bytes
+    worker_spawner_kill(&mgr.spawner, &mut h, size)
+    write_handle_at(mgr, worker_id, h)
     mark_terminated(mgr, worker_id)
     return true
 }
 
 // ---------------------------------------------------------------------------
-// process_ffi_destroy_pool — kill every worker, mark uninitialized.
-//
-// Also clears every parallel list so a subsequent init_pool starts from a
-// clean state. Without this, re-init would append duplicate slots and
-// worker_index's pool_size sentinel could collide with a valid index.
+// process_ffi_destroy_pool -- kill every worker, mark uninitialized.
+// Clears every parallel list so a subsequent init_pool starts clean.
 // ---------------------------------------------------------------------------
 pub fn process_ffi_destroy_pool(mgr: &mut ProcessFfiManager) bool {
     var i: u64 = 0
@@ -408,50 +168,29 @@ pub fn process_ffi_destroy_pool(mgr: &mut ProcessFfiManager) bool {
         i = i + 1
     }
     mgr.worker_ids = List<u64>.new()
-    mgr.worker_pids = List<u64>.new()
     mgr.worker_states = List<u64>.new()
     mgr.worker_restart_counts = List<u64>.new()
     mgr.worker_call_counts = List<u64>.new()
     mgr.worker_last_exit_codes = List<u64>.new()
     mgr.worker_last_signals = List<u64>.new()
-    mgr.worker_shmem_fds = List<u64>.new()
-    mgr.worker_shmem_addrs = List<u64>.new()
-    mgr.worker_parent_event_fds = List<u64>.new()
-    mgr.worker_worker_event_fds = List<u64>.new()
+    mgr.worker_handles = List<WorkerHandle>.new()
     mgr.is_initialized = false
     return true
 }
 
 // ---------------------------------------------------------------------------
-// process_ffi_cleanup_worker_resources — release shmem mapping + eventfds
-// for a worker whose process is already dead (crash / exec-failure spin /
-// timeout). Mirrors the resource-teardown half of process_ffi_kill_worker
-// but skips the SIGTERM/waitpid since the kernel has already reaped (or
-// will reap) the worker. Used by apply_worker_failure to plug the leak
-// where crashed workers used to keep their fds + mapping forever.
+// process_ffi_cleanup_worker_resources -- release IPC resources for a
+// worker whose process is already dead (crash/timeout). Delegates to the
+// spawner's release_resources path (no SIGTERM/waitpid) — distinct from
+// kill_worker, which assumes the process is still alive.
 // ---------------------------------------------------------------------------
 pub fn process_ffi_cleanup_worker_resources(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     const idx = worker_index(mgr, worker_id)
     if index_invalid(mgr, idx) { return false }
 
-    const shmem_addr = mgr.worker_shmem_addrs[idx]
-    const shmem_fd = mgr.worker_shmem_fds[idx]
-    const p2w = mgr.worker_parent_event_fds[idx]
-    const w2p = mgr.worker_worker_event_fds[idx]
-
-    if shmem_addr > 0 {
-        __vela_munmap(shmem_addr, mgr.config.shmem_size_bytes)
-    }
-    if shmem_fd > 0 {
-        __vela_close(shmem_fd)
-    }
-    if p2w > 0 {
-        __vela_close(p2w)
-    }
-    if w2p > 0 {
-        __vela_close(w2p)
-    }
-
-    rebuild_with_spawn_state(mgr, worker_id, 0, 0, 0, 0, 0)
+    var h = mgr.worker_handles[idx]
+    const size = mgr.config.shmem_size_bytes
+    worker_spawner_release_resources(&mgr.spawner, &mut h, size)
+    write_handle_at(mgr, worker_id, h)
     return true
 }

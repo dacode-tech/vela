@@ -1,0 +1,102 @@
+// DEC-039 sw-4 (pf-2-refactor): WorkerSpawner Unsupported backend test.
+//
+// Verifies that injecting an Unsupported spawner causes init_pool to
+// reject worker creation cleanly even when worker_binary_path is set,
+// and that destroy_pool tears down without crashing.
+//
+// This is the contract that future RTOS / bare-metal targets rely on:
+// when no real spawn backend is wired up, the manager fails closed
+// rather than silently doing nothing or invoking a half-initialised
+// POSIX path.
+//
+// EXPECT: === t622_spawner_unsupported ===
+// EXPECT: kind before: posix
+// EXPECT: set before init: yes
+// EXPECT: kind after: unsupported
+// EXPECT: init with unsupported: no
+// EXPECT: destroy ok: yes
+// EXPECT: set after destroy: yes
+// EXPECT: --- live-pool swap rejection ---
+// EXPECT: kind before: posix
+// EXPECT: init empty-binary pool: yes
+// EXPECT: set on initialized: no
+// EXPECT: kind unchanged: posix
+// EXPECT: destroy ok: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn worker_config_strict(pool_size: i64, timeout_secs: i64, binary_path: string, profile_name: string) i64
+fn process_ffi_manager_new(pool_name: string, config: i64) i64
+fn process_ffi_init_pool(mgr: i64) i64
+fn process_ffi_destroy_pool(mgr: i64) i64
+fn process_ffi_set_spawner(mgr: i64, spawner: i64) i64
+fn process_ffi_spawner_kind(mgr: i64) i64
+fn worker_spawner_unsupported() i64
+fn worker_spawner_default() i64
+
+fn yn(v: i64) string {
+    if v == 0 { return "no" }
+    return "yes"
+}
+
+fn kind_name(k: i64) string {
+    if k == 0 { return "posix" }
+    if k == 1 { return "unsupported" }
+    return "other"
+}
+
+fn main() void {
+    println("=== t622_spawner_unsupported ===")
+
+    const cfg = worker_config_strict(1, 5, "/bin/true", "t622")
+    const mgr = process_ffi_manager_new("t622", cfg)
+
+    const k0 = process_ffi_spawner_kind(mgr)
+    println("kind before: {kind_name(k0)}")
+
+    const sp = worker_spawner_unsupported()
+    const set_pre = process_ffi_set_spawner(mgr, sp)
+    println("set before init: {yn(set_pre)}")
+    const k1 = process_ffi_spawner_kind(mgr)
+    println("kind after: {kind_name(k1)}")
+
+    // With Unsupported spawner + non-empty binary_path, init_pool should
+    // try to spawn (binary_path != ""), the spawner returns Unsupported,
+    // and init_pool calls destroy_pool internally → returns false.
+    const init_ok = process_ffi_init_pool(mgr)
+    println("init with unsupported: {yn(init_ok)}")
+
+    // Destroy after a failed init must still succeed (idempotent).
+    const destroy_ok = process_ffi_destroy_pool(mgr)
+    println("destroy ok: {yn(destroy_ok)}")
+
+    // After destroy_pool, swap should be accepted again.
+    const sp2 = worker_spawner_default()
+    const set_post = process_ffi_set_spawner(mgr, sp2)
+    println("set after destroy: {yn(set_post)}")
+
+    // --- Second pool: verify swap is REJECTED while pool is initialized.
+    // Use empty binary_path so init_pool succeeds without spawning real
+    // children (handles stay zeroed, but is_initialized=true blocks swap).
+    println("--- live-pool swap rejection ---")
+    const cfg2 = worker_config_strict(1, 5, "", "t622b")
+    const mgr2 = process_ffi_manager_new("t622b", cfg2)
+
+    const k2 = process_ffi_spawner_kind(mgr2)
+    println("kind before: {kind_name(k2)}")
+
+    const init2 = process_ffi_init_pool(mgr2)
+    println("init empty-binary pool: {yn(init2)}")
+
+    const sp3 = worker_spawner_unsupported()
+    const set_live = process_ffi_set_spawner(mgr2, sp3)
+    println("set on initialized: {yn(set_live)}")
+    const k3 = process_ffi_spawner_kind(mgr2)
+    println("kind unchanged: {kind_name(k3)}")
+
+    const destroy2 = process_ffi_destroy_pool(mgr2)
+    println("destroy ok: {yn(destroy2)}")
+
+    println("PASS")
+}

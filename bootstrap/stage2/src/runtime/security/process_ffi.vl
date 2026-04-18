@@ -59,18 +59,20 @@ pub struct MarshalDescriptor {
     total_buffer_size: u64
     needs_pointer_fixup: bool
 }
+// ProcessFfiManager owns per-worker state. POSIX-specific fields (pid,
+// shmem fd/addr, eventfd pair) are consolidated into `worker_handles`,
+// where each entry is opaque WorkerHandle managed by the WorkerSpawner
+// trait (see worker_spawner.vl). This lets RTOS / bare-metal / Wasm
+// backends slot in without touching the manager.
 pub struct ProcessFfiManager {
     worker_ids: List<u64>
-    worker_pids: List<u64>
     worker_states: List<u64>
     worker_restart_counts: List<u64>
     worker_call_counts: List<u64>
     worker_last_exit_codes: List<u64>
     worker_last_signals: List<u64>
-    worker_shmem_fds: List<u64>
-    worker_shmem_addrs: List<u64>
-    worker_parent_event_fds: List<u64>
-    worker_worker_event_fds: List<u64>
+    worker_handles: List<WorkerHandle>
+    spawner: WorkerSpawner
     config: WorkerConfig
     buffers: List<IpcBuffer>
     descriptors: List<MarshalDescriptor>
@@ -167,15 +169,44 @@ pub fn marshal_descriptor_new(func_name: string, param_count: u64) MarshalDescri
 pub fn marshal_descriptor_func_name(desc: &MarshalDescriptor) string { return desc.func_name }
 pub fn process_ffi_manager_new(pool_name: string, config: WorkerConfig) ProcessFfiManager {
     return ProcessFfiManager{
-        worker_ids: List<u64>.new(), worker_pids: List<u64>.new(),
+        worker_ids: List<u64>.new(),
         worker_states: List<u64>.new(), worker_restart_counts: List<u64>.new(),
         worker_call_counts: List<u64>.new(), worker_last_exit_codes: List<u64>.new(),
-        worker_last_signals: List<u64>.new(), worker_shmem_fds: List<u64>.new(),
-        worker_shmem_addrs: List<u64>.new(), worker_parent_event_fds: List<u64>.new(),
-        worker_worker_event_fds: List<u64>.new(), config: config,
+        worker_last_signals: List<u64>.new(),
+        worker_handles: List<WorkerHandle>.new(),
+        spawner: worker_spawner_default(),
+        config: config,
         buffers: List<IpcBuffer>.new(), descriptors: List<MarshalDescriptor>.new(),
         total_calls: 0, total_crashes: 0, total_timeouts: 0,
         is_initialized: false, pool_name: pool_name }
+}
+// Override the default POSIX spawner. Used by tests to inject the
+// Unsupported backend, and by future bare-metal init paths to plug in a
+// platform-specific spawner before init_pool.
+//
+// Refuses the swap once the pool is initialised or any handle slot is
+// non-zero — swapping a live POSIX backend out for Unsupported would zero
+// handles in subsequent destroy_pool/kill_worker calls without actually
+// killing the children, leaking processes + IPC resources. Returns true
+// when the swap is accepted, false when refused (caller must destroy_pool
+// first to clear handles).
+pub fn process_ffi_set_spawner(mgr: &mut ProcessFfiManager, spawner: WorkerSpawner) bool {
+    if mgr.is_initialized {
+        return false
+    }
+    var i: u64 = 0
+    for i < mgr.worker_handles.len() {
+        const h = mgr.worker_handles[i]
+        if not worker_handle_is_zero(&h) {
+            return false
+        }
+        i = i + 1
+    }
+    mgr.spawner = spawner
+    return true
+}
+pub fn process_ffi_spawner_kind(mgr: &ProcessFfiManager) u64 {
+    return worker_spawner_kind(&mgr.spawner)
 }
 pub fn process_ffi_init_pool(mgr: &mut ProcessFfiManager) bool {
     if mgr.is_initialized { return false }
@@ -183,16 +214,12 @@ pub fn process_ffi_init_pool(mgr: &mut ProcessFfiManager) bool {
     var id: u64 = 0
     for id < mgr.config.pool_size {
         mgr.worker_ids.push(id)
-        mgr.worker_pids.push(0)
         mgr.worker_states.push(worker_state_code(WorkerState.Idle))
         mgr.worker_restart_counts.push(0)
         mgr.worker_call_counts.push(0)
         mgr.worker_last_exit_codes.push(0)
         mgr.worker_last_signals.push(0)
-        mgr.worker_shmem_fds.push(0)
-        mgr.worker_shmem_addrs.push(0)
-        mgr.worker_parent_event_fds.push(0)
-        mgr.worker_worker_event_fds.push(0)
+        mgr.worker_handles.push(worker_handle_zero())
         id = id + 1
     }
     mgr.is_initialized = true
@@ -217,7 +244,6 @@ pub fn process_ffi_find_idle_worker(mgr: &ProcessFfiManager) u64 {
 }
 pub fn process_ffi_mark_busy(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     var ids = List<u64>.new()
-    var pids = List<u64>.new()
     var states = List<u64>.new()
     var restarts = List<u64>.new()
     var calls = List<u64>.new()
@@ -229,7 +255,6 @@ pub fn process_ffi_mark_busy(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     for i in 0..mgr.worker_ids.len() {
         const id = mgr.worker_ids[i]
         ids.push(id)
-        pids.push(mgr.worker_pids[i])
         restarts.push(mgr.worker_restart_counts[i])
         exits.push(mgr.worker_last_exit_codes[i])
         signals.push(mgr.worker_last_signals[i])
@@ -243,7 +268,6 @@ pub fn process_ffi_mark_busy(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
         }
     }
     mgr.worker_ids = ids
-    mgr.worker_pids = pids
     mgr.worker_states = states
     mgr.worker_restart_counts = restarts
     mgr.worker_call_counts = calls
@@ -253,7 +277,6 @@ pub fn process_ffi_mark_busy(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
 }
 pub fn process_ffi_mark_idle(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     var ids = List<u64>.new()
-    var pids = List<u64>.new()
     var states = List<u64>.new()
     var restarts = List<u64>.new()
     var calls = List<u64>.new()
@@ -265,7 +288,6 @@ pub fn process_ffi_mark_idle(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     for i in 0..mgr.worker_ids.len() {
         const id = mgr.worker_ids[i]
         ids.push(id)
-        pids.push(mgr.worker_pids[i])
         restarts.push(mgr.worker_restart_counts[i])
         calls.push(mgr.worker_call_counts[i])
         exits.push(mgr.worker_last_exit_codes[i])
@@ -278,7 +300,6 @@ pub fn process_ffi_mark_idle(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
         }
     }
     mgr.worker_ids = ids
-    mgr.worker_pids = pids
     mgr.worker_states = states
     mgr.worker_restart_counts = restarts
     mgr.worker_call_counts = calls
@@ -288,7 +309,6 @@ pub fn process_ffi_mark_idle(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
 }
 fn apply_worker_failure(mgr: &mut ProcessFfiManager, worker_id: u64, ok_state: WorkerState, signal: u64) CallResult {
     var ids = List<u64>.new()
-    var pids = List<u64>.new()
     var states = List<u64>.new()
     var restarts = List<u64>.new()
     var calls = List<u64>.new()
@@ -312,32 +332,27 @@ fn apply_worker_failure(mgr: &mut ProcessFfiManager, worker_id: u64, ok_state: W
                 const next_rc = rc + 1
                 if mgr.config.restart_on_crash {
                     if next_rc > mgr.config.max_restarts {
-                        pids.push(0)
                         states.push(terminated_code)
                         restarts.push(next_rc)
                         signals.push(signal)
                         exceeded = true
                     } else {
-                        pids.push(0)
                         states.push(ok_code)
                         restarts.push(next_rc)
                         signals.push(signal)
                     }
                 } else {
-                    pids.push(0)
                     states.push(crashed_code)
                     restarts.push(rc)
                     signals.push(signal)
                 }
             } else {
-                pids.push(mgr.worker_pids[i])
                 states.push(state)
                 restarts.push(rc)
                 signals.push(mgr.worker_last_signals[i])
                 rejected = true
             }
         } else {
-            pids.push(mgr.worker_pids[i])
             states.push(state)
             restarts.push(rc)
             signals.push(mgr.worker_last_signals[i])
@@ -349,7 +364,6 @@ fn apply_worker_failure(mgr: &mut ProcessFfiManager, worker_id: u64, ok_state: W
             error_message: "worker not busy", worker_id: worker_id, duration_ms: 0 }
     }
     mgr.worker_ids = ids
-    mgr.worker_pids = pids
     mgr.worker_states = states
     mgr.worker_restart_counts = restarts
     mgr.worker_call_counts = calls
@@ -378,7 +392,6 @@ pub fn process_ffi_handle_crash(mgr: &mut ProcessFfiManager, worker_id: u64, sig
 pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     if not mgr.config.restart_on_crash { return false }
     var ids = List<u64>.new()
-    var pids = List<u64>.new()
     var states = List<u64>.new()
     var restarts = List<u64>.new()
     var calls = List<u64>.new()
@@ -392,7 +405,6 @@ pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) b
         const id = mgr.worker_ids[i]
         const state = mgr.worker_states[i]
         ids.push(id)
-        pids.push(mgr.worker_pids[i])
         restarts.push(mgr.worker_restart_counts[i])
         calls.push(mgr.worker_call_counts[i])
         exits.push(mgr.worker_last_exit_codes[i])
@@ -405,7 +417,6 @@ pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) b
         }
     }
     mgr.worker_ids = ids
-    mgr.worker_pids = pids
     mgr.worker_states = states
     mgr.worker_restart_counts = restarts
     mgr.worker_call_counts = calls
@@ -413,11 +424,8 @@ pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) b
     mgr.worker_last_signals = signals
     if restarted and mgr.config.worker_binary_path != "" {
         // Re-spawn the actual worker process. Cleanup of the dead worker
-        // already happened in apply_worker_failure path. Spawn allocates
-        // fresh resources; failure leaves worker in Terminated state.
-        // Surface spawn outcome to the caller so a failed restart is
-        // observable (was previously swallowed → callers saw success
-        // even when the worker slot was dead).
+        // already happened in the handle_crash path. Spawn allocates fresh
+        // resources; failure leaves worker in Terminated state.
         return process_ffi_spawn_worker(mgr, worker_id)
     }
     return restarted
