@@ -1,0 +1,36 @@
+// runtime/security/process_ffi_accessors.vl -- simple field accessors split
+// from process_ffi.vl to keep it under the DEC-126 800 LOC cap.
+// Same package as process_ffi.vl; no imports required.
+pub fn worker_config_pool_size(cfg: &WorkerConfig) u64 { return cfg.pool_size }
+pub fn worker_config_timeout_secs(cfg: &WorkerConfig) u64 { return cfg.timeout_secs }
+pub fn worker_config_max_memory_bytes(cfg: &WorkerConfig) u64 { return cfg.max_memory_bytes }
+pub fn worker_config_max_cpu_secs(cfg: &WorkerConfig) u64 { return cfg.max_cpu_secs }
+pub fn worker_config_restart_on_crash(cfg: &WorkerConfig) bool { return cfg.restart_on_crash }
+pub fn worker_config_max_restarts(cfg: &WorkerConfig) u64 { return cfg.max_restarts }
+pub fn worker_config_apply_seccomp(cfg: &WorkerConfig) bool { return cfg.apply_seccomp }
+pub fn worker_config_drop_privileges(cfg: &WorkerConfig) bool { return cfg.drop_privileges }
+pub fn worker_config_shmem_size_bytes(cfg: &WorkerConfig) u64 { return cfg.shmem_size_bytes }
+pub fn worker_process_worker_id(w: &WorkerProcess) u64 { return w.worker_id }
+pub fn worker_process_pid(w: &WorkerProcess) u64 { return w.pid }
+pub fn worker_process_restart_count(w: &WorkerProcess) u64 { return w.restart_count }
+pub fn worker_process_call_count(w: &WorkerProcess) u64 { return w.call_count }
+pub fn worker_process_last_exit_code(w: &WorkerProcess) u64 { return w.last_exit_code }
+pub fn worker_process_last_signal(w: &WorkerProcess) u64 { return w.last_signal }
+pub fn ipc_buffer_buffer_id(buf: &IpcBuffer) u64 { return buf.buffer_id }
+pub fn ipc_buffer_size_bytes(buf: &IpcBuffer) u64 { return buf.size_bytes }
+pub fn ipc_buffer_is_allocated(buf: &IpcBuffer) bool { return buf.is_allocated }
+pub fn ipc_buffer_read_offset(buf: &IpcBuffer) u64 { return buf.read_offset }
+pub fn ipc_buffer_write_offset(buf: &IpcBuffer) u64 { return buf.write_offset }
+pub fn marshal_descriptor_param_count(desc: &MarshalDescriptor) u64 { return desc.param_count }
+pub fn marshal_descriptor_result_size(desc: &MarshalDescriptor) u64 { return desc.result_size }
+pub fn marshal_descriptor_total_buffer_size(desc: &MarshalDescriptor) u64 { return desc.total_buffer_size }
+pub fn marshal_descriptor_needs_pointer_fixup(desc: &MarshalDescriptor) bool { return desc.needs_pointer_fixup }
+pub fn process_ffi_descriptor_count(mgr: &ProcessFfiManager) u64 { return mgr.descriptors.len() }
+pub fn process_ffi_buffer_count(mgr: &ProcessFfiManager) u64 { return mgr.buffers.len() }
+pub fn process_ffi_worker_count(mgr: &ProcessFfiManager) u64 { return mgr.worker_ids.len() }
+pub fn process_ffi_crash_count(mgr: &ProcessFfiManager) u64 { return mgr.total_crashes }
+pub fn process_ffi_timeout_count(mgr: &ProcessFfiManager) u64 { return mgr.total_timeouts }
+pub fn process_ffi_total_calls(mgr: &ProcessFfiManager) u64 { return mgr.total_calls }
+pub fn call_result_success(r: &CallResult) bool { return r.success }
+pub fn call_result_worker_id(r: &CallResult) u64 { return r.worker_id }
+pub fn call_result_duration_ms(r: &CallResult) u64 { return r.duration_ms }

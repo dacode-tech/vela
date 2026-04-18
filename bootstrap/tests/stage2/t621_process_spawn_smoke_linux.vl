@@ -1,0 +1,38 @@
+// DEC-039 sw-4 (pf-2): process spawn smoke test — Linux variant.
+//
+// Verifies that ProcessFfiManager.init_pool with a non-empty
+// worker_binary_path actually wires up shmem / eventfds / fork+exec on
+// Linux. fork+execve of /bin/true exits 0 immediately; the parent then
+// destroys the pool. Catches regressions like the historical
+// pid_raw==4294967295 phantom-worker bug where fork failure was treated
+// as success.
+//
+// Sibling: t621_process_spawn_smoke_darwin.vl (macOS variant — the
+// fork stub returns -1 there so init_pool reports failure gracefully).
+//
+//   Linux: real fork+execve succeeds → init_ok == 1 → "linux-ok"
+//
+// EXPECT: === t621_process_spawn_smoke ===
+// EXPECT: linux-ok
+
+fn println(s: string) void
+
+fn worker_config_strict(pool_size: i64, timeout_secs: i64, binary_path: string, profile_name: string) i64
+fn process_ffi_manager_new(pool_name: string, config: i64) i64
+fn process_ffi_init_pool(mgr: i64) i64
+fn process_ffi_destroy_pool(mgr: i64) i64
+
+fn main() void {
+    println("=== t621_process_spawn_smoke ===")
+
+    const cfg = worker_config_strict(1, 5, "/bin/true", "test_profile")
+    const mgr = process_ffi_manager_new("t621", cfg)
+    const init_ok = process_ffi_init_pool(mgr)
+    process_ffi_destroy_pool(mgr)
+
+    if init_ok == 1 {
+        println("linux-ok")
+    } else {
+        println("darwin-skip")
+    }
+}

@@ -86,7 +86,7 @@ fn worker_state_name(s: i64) string
 fn process_ffi_error_name(e: i64) string
 
 fn worker_config_default() i64
-fn worker_config_strict(pool_size: i64, timeout_secs: i64, profile_name: string) i64
+fn worker_config_strict(pool_size: i64, timeout_secs: i64, binary_path: string, profile_name: string) i64
 fn worker_config_pool_size(cfg: i64) i64
 fn worker_config_transport(cfg: i64) i64
 fn worker_config_timeout_secs(cfg: i64) i64
@@ -201,7 +201,7 @@ fn main() void {
     const def_drop = yn(worker_config_drop_privileges(cfg_default))
     println("default drop_privileges: {def_drop}")
 
-    const cfg_strict = worker_config_strict(4, 12, "strict-profile")
+    const cfg_strict = worker_config_strict(4, 12, "", "strict-profile")
     const strict_pool = worker_config_pool_size(cfg_strict)
     println("strict pool_size: {strict_pool}")
     const strict_transport_name = transport_kind_name(worker_config_transport(cfg_strict))

@@ -206,6 +206,33 @@ _STAGE2_TESTS = [
     "t530_foreign_lex",
 ]
 
+# Platform-gated smoke tests (different EXPECT per OS — see file headers).
+# vela_test uses exact-string matching, so we split into per-OS .vl files
+# and rely on Bazel's `target_compatible_with` to auto-skip the wrong one.
+vela_test(
+    name = "t621_process_spawn_smoke_darwin",
+    size = "small",
+    src = "stage2/t621_process_spawn_smoke_darwin.vl",
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+vela_test(
+    name = "t621_process_spawn_smoke_linux",
+    size = "small",
+    src = "stage2/t621_process_spawn_smoke_linux.vl",
+    compiler = "//bootstrap/stage1:velac1",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 [vela_test(
     name = t,
     size = "small",
@@ -364,7 +391,7 @@ vela_ir_test(
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t620_process_shims_smoke"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux"],
 )
 
 # ============================================================

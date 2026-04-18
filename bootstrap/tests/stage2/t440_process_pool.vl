@@ -22,7 +22,7 @@
 
 fn println(s: string) void
 
-fn worker_config_strict(pool_size: i64, timeout_secs: i64, profile_name: string) i64
+fn worker_config_strict(pool_size: i64, timeout_secs: i64, binary_path: string, profile_name: string) i64
 fn worker_config_default() i64
 fn process_ffi_manager_new(pool_name: string, config: i64) i64
 fn process_ffi_init_pool(mgr: i64) i64
@@ -40,7 +40,7 @@ fn main() void {
 
     // --- Pool initialization ---
     println("--- pool init ---")
-    const cfg = worker_config_strict(3, 10, "test-pool")
+    const cfg = worker_config_strict(3, 10, "", "test-pool")
     const mgr = process_ffi_manager_new("test", cfg)
     const init_ok = process_ffi_init_pool(mgr)
     println("init ok: {yn(init_ok)}")
@@ -59,14 +59,14 @@ fn main() void {
 
     // --- Zero pool size rejected ---
     println("--- zero pool rejected ---")
-    const cfg_zero = worker_config_strict(0, 10, "empty")
+    const cfg_zero = worker_config_strict(0, 10, "", "empty")
     const mgr_zero = process_ffi_manager_new("zero", cfg_zero)
     const init_zero = process_ffi_init_pool(mgr_zero)
     println("zero pool init: {yn(init_zero)}")
 
     // --- Config construction ---
     println("--- config construction ---")
-    const cfg_strict = worker_config_strict(4, 30, "prod")
+    const cfg_strict = worker_config_strict(4, 30, "", "prod")
     if cfg_strict > 0 {
         println("strict config ok: yes")
     } else {

@@ -1,0 +1,49 @@
+// DEC-039 sw-4 (pf-2): process spawn smoke test.
+//
+// Verifies that ProcessFfiManager.init_pool with a non-empty
+// worker_binary_path actually wires up shmem / eventfds / fork+exec on
+// Linux, AND that on macOS (where the stub fails fork) the manager
+// gracefully reports failure without crashing.
+//
+// Strategy: build a strict 1-worker pool pointing at /bin/true. On Linux
+// this fork+execve's /bin/true which exits 0 immediately; the parent then
+// destroys the pool. On macOS the fork stub returns -1 (zext to
+// 4294967295) before exec is reached, so init_pool returns false.
+//
+// Platform discrimination — split into per-OS variants because vela_test
+// uses exact-string EXPECT matching (no regex/either-of). This file is
+// gated by `target_compatible_with = ["@platforms//os:macos"]` in the
+// BUILD; see t621_process_spawn_smoke_linux.vl for the Linux variant.
+//
+//   macOS: fork stub returns -1 → init_ok == 0 → "darwin-skip"
+//
+// EXPECT: === t621_process_spawn_smoke ===
+// EXPECT: darwin-skip
+
+fn println(s: string) void
+
+fn worker_config_strict(pool_size: i64, timeout_secs: i64, binary_path: string, profile_name: string) i64
+fn process_ffi_manager_new(pool_name: string, config: i64) i64
+fn process_ffi_init_pool(mgr: i64) i64
+fn process_ffi_destroy_pool(mgr: i64) i64
+
+fn main() void {
+    println("=== t621_process_spawn_smoke ===")
+
+    const cfg = worker_config_strict(1, 5, "/bin/true", "test_profile")
+    const mgr = process_ffi_manager_new("t621", cfg)
+    const init_ok = process_ffi_init_pool(mgr)
+    process_ffi_destroy_pool(mgr)
+
+    if init_ok == 1 {
+        // Linux: real fork+execve succeeded. If we ever silently regress
+        // and treat fork failure as success, init_ok would still be 1 but
+        // the worker_pid would be 4294967295. A future enhancement should
+        // verify the pid via process_ffi_worker_pid() once that helper is
+        // exposed through the typed-ABI bridge.
+        println("linux-ok")
+    } else {
+        // macOS: fork stub returned -1 → graceful failure.
+        println("darwin-skip")
+    }
+}

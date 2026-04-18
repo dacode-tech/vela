@@ -1,13 +1,9 @@
 // runtime/security/process_ffi.vl -- Process-isolated FFI (DEC-039).
 // Worker pool with crash recovery, IPC marshaling, resource limits.
-fn println(s: string) void
-fn eprintln(s: string) void
-
 pub enum TransportKind {
     SharedMemory
     Pipe
 }
-
 pub enum WorkerState {
     Idle
     Busy
@@ -15,7 +11,6 @@ pub enum WorkerState {
     Restarting
     Terminated
 }
-
 pub enum ProcessFfiError {
     None
     WorkerCrash
@@ -26,7 +21,6 @@ pub enum ProcessFfiError {
     RestartLimitReached
     InvalidConfig
 }
-
 pub struct WorkerConfig {
     pool_size: u64
     transport: TransportKind
@@ -38,8 +32,9 @@ pub struct WorkerConfig {
     apply_seccomp: bool
     profile_name: string
     drop_privileges: bool
+    worker_binary_path: string
+    shmem_size_bytes: u64
 }
-
 pub struct WorkerProcess {
     worker_id: u64
     pid: u64
@@ -49,7 +44,6 @@ pub struct WorkerProcess {
     last_exit_code: u64
     last_signal: u64
 }
-
 pub struct IpcBuffer {
     buffer_id: u64
     size_bytes: u64
@@ -57,7 +51,6 @@ pub struct IpcBuffer {
     write_offset: u64
     read_offset: u64
 }
-
 pub struct MarshalDescriptor {
     func_name: string
     param_count: u64
@@ -66,9 +59,7 @@ pub struct MarshalDescriptor {
     total_buffer_size: u64
     needs_pointer_fixup: bool
 }
-
 pub struct ProcessFfiManager {
-    workers: List<WorkerProcess>
     worker_ids: List<u64>
     worker_pids: List<u64>
     worker_states: List<u64>
@@ -76,6 +67,10 @@ pub struct ProcessFfiManager {
     worker_call_counts: List<u64>
     worker_last_exit_codes: List<u64>
     worker_last_signals: List<u64>
+    worker_shmem_fds: List<u64>
+    worker_shmem_addrs: List<u64>
+    worker_parent_event_fds: List<u64>
+    worker_worker_event_fds: List<u64>
     config: WorkerConfig
     buffers: List<IpcBuffer>
     descriptors: List<MarshalDescriptor>
@@ -85,7 +80,6 @@ pub struct ProcessFfiManager {
     is_initialized: bool
     pool_name: string
 }
-
 pub struct CallResult {
     success: bool
     error_kind: ProcessFfiError
@@ -130,18 +124,10 @@ fn worker_state_code(s: WorkerState) u64 {
     }
 }
 fn worker_state_from_code(code: u64) WorkerState {
-    if code == 0 {
-        return WorkerState.Idle
-    }
-    if code == 1 {
-        return WorkerState.Busy
-    }
-    if code == 2 {
-        return WorkerState.Crashed
-    }
-    if code == 3 {
-        return WorkerState.Restarting
-    }
+    if code == 0 { return WorkerState.Idle }
+    if code == 1 { return WorkerState.Busy }
+    if code == 2 { return WorkerState.Crashed }
+    if code == 3 { return WorkerState.Restarting }
     return WorkerState.Terminated
 }
 pub fn worker_config_default() WorkerConfig {
@@ -149,87 +135,28 @@ pub fn worker_config_default() WorkerConfig {
         pool_size: 2, transport: TransportKind.Pipe, timeout_secs: 30,
         max_memory_bytes: 268435456, max_cpu_secs: 60,
         restart_on_crash: true, max_restarts: 3,
-        apply_seccomp: false, profile_name: "default", drop_privileges: false }
+        apply_seccomp: false, profile_name: "default", drop_privileges: false,
+        worker_binary_path: "", shmem_size_bytes: 65536 }
 }
-pub fn worker_config_strict(pool_size: u64, timeout_secs: u64, profile_name: string) WorkerConfig {
+pub fn worker_config_strict(pool_size: u64, timeout_secs: u64, binary_path: string, profile_name: string) WorkerConfig {
     return WorkerConfig{
         pool_size: pool_size, transport: TransportKind.SharedMemory, timeout_secs: timeout_secs,
         max_memory_bytes: 268435456, max_cpu_secs: 60,
         restart_on_crash: true, max_restarts: 5,
-        apply_seccomp: true, profile_name: profile_name, drop_privileges: true }
+        apply_seccomp: true, profile_name: profile_name, drop_privileges: true,
+        worker_binary_path: binary_path, shmem_size_bytes: 65536 }
 }
-pub fn worker_config_pool_size(cfg: &WorkerConfig) u64 {
-    return cfg.pool_size
-}
-pub fn worker_config_transport(cfg: &WorkerConfig) TransportKind {
-    return cfg.transport
-}
-pub fn worker_config_timeout_secs(cfg: &WorkerConfig) u64 {
-    return cfg.timeout_secs
-}
-pub fn worker_config_max_memory_bytes(cfg: &WorkerConfig) u64 {
-    return cfg.max_memory_bytes
-}
-pub fn worker_config_max_cpu_secs(cfg: &WorkerConfig) u64 {
-    return cfg.max_cpu_secs
-}
-pub fn worker_config_restart_on_crash(cfg: &WorkerConfig) bool {
-    return cfg.restart_on_crash
-}
-pub fn worker_config_max_restarts(cfg: &WorkerConfig) u64 {
-    return cfg.max_restarts
-}
-pub fn worker_config_apply_seccomp(cfg: &WorkerConfig) bool {
-    return cfg.apply_seccomp
-}
-pub fn worker_config_profile_name(cfg: &WorkerConfig) string {
-    return cfg.profile_name
-}
-pub fn worker_config_drop_privileges(cfg: &WorkerConfig) bool {
-    return cfg.drop_privileges
-}
+pub fn worker_config_transport(cfg: &WorkerConfig) TransportKind { return cfg.transport }
+pub fn worker_config_profile_name(cfg: &WorkerConfig) string { return cfg.profile_name }
+pub fn worker_config_worker_binary_path(cfg: &WorkerConfig) string { return cfg.worker_binary_path }
 pub fn worker_process_new(worker_id: u64) WorkerProcess {
-    return WorkerProcess{
-        worker_id: worker_id, pid: 0, state: WorkerState.Idle,
-        restart_count: 0, call_count: 0, last_exit_code: 0, last_signal: 0 }
+    return WorkerProcess{ worker_id: worker_id, pid: 0, state: WorkerState.Idle, restart_count: 0, call_count: 0, last_exit_code: 0, last_signal: 0 }
 }
-pub fn worker_process_worker_id(w: &WorkerProcess) u64 {
-    return w.worker_id
-}
-pub fn worker_process_pid(w: &WorkerProcess) u64 {
-    return w.pid
-}
-pub fn worker_process_state(w: &WorkerProcess) WorkerState {
-    return w.state
-}
-pub fn worker_process_restart_count(w: &WorkerProcess) u64 {
-    return w.restart_count
-}
-pub fn worker_process_call_count(w: &WorkerProcess) u64 {
-    return w.call_count
-}
-pub fn worker_process_last_exit_code(w: &WorkerProcess) u64 {
-    return w.last_exit_code
-}
-pub fn worker_process_last_signal(w: &WorkerProcess) u64 {
-    return w.last_signal
-}
+pub fn worker_process_state(w: &WorkerProcess) WorkerState { return w.state }
 pub fn ipc_buffer_new(buffer_id: u64, size_bytes: u64) IpcBuffer {
     return IpcBuffer{
         buffer_id: buffer_id, size_bytes: size_bytes,
         is_allocated: true, write_offset: 0, read_offset: 0 }
-}
-pub fn ipc_buffer_buffer_id(buf: &IpcBuffer) u64 {
-    return buf.buffer_id
-}
-pub fn ipc_buffer_size_bytes(buf: &IpcBuffer) u64 {
-    return buf.size_bytes
-}
-pub fn ipc_buffer_is_allocated(buf: &IpcBuffer) bool {
-    return buf.is_allocated
-}
-pub fn ipc_buffer_read_offset(buf: &IpcBuffer) u64 {
-    return buf.read_offset
 }
 pub fn marshal_descriptor_new(func_name: string, param_count: u64) MarshalDescriptor {
     return MarshalDescriptor{
@@ -237,44 +164,22 @@ pub fn marshal_descriptor_new(func_name: string, param_count: u64) MarshalDescri
         param_sizes: List<u64>.new(), result_size: 0,
         total_buffer_size: 0, needs_pointer_fixup: false }
 }
-pub fn marshal_descriptor_func_name(desc: &MarshalDescriptor) string {
-    return desc.func_name
-}
-pub fn marshal_descriptor_param_count(desc: &MarshalDescriptor) u64 {
-    return desc.param_count
-}
-pub fn marshal_descriptor_result_size(desc: &MarshalDescriptor) u64 {
-    return desc.result_size
-}
-pub fn marshal_descriptor_total_buffer_size(desc: &MarshalDescriptor) u64 {
-    return desc.total_buffer_size
-}
-pub fn marshal_descriptor_needs_pointer_fixup(desc: &MarshalDescriptor) bool {
-    return desc.needs_pointer_fixup
-}
+pub fn marshal_descriptor_func_name(desc: &MarshalDescriptor) string { return desc.func_name }
 pub fn process_ffi_manager_new(pool_name: string, config: WorkerConfig) ProcessFfiManager {
     return ProcessFfiManager{
-        workers: List<WorkerProcess>.new(),
-        worker_ids: List<u64>.new(),
-        worker_pids: List<u64>.new(),
-        worker_states: List<u64>.new(),
-        worker_restart_counts: List<u64>.new(),
-        worker_call_counts: List<u64>.new(),
-        worker_last_exit_codes: List<u64>.new(),
-        worker_last_signals: List<u64>.new(),
-        config: config,
-        buffers: List<IpcBuffer>.new(),
-        descriptors: List<MarshalDescriptor>.new(),
+        worker_ids: List<u64>.new(), worker_pids: List<u64>.new(),
+        worker_states: List<u64>.new(), worker_restart_counts: List<u64>.new(),
+        worker_call_counts: List<u64>.new(), worker_last_exit_codes: List<u64>.new(),
+        worker_last_signals: List<u64>.new(), worker_shmem_fds: List<u64>.new(),
+        worker_shmem_addrs: List<u64>.new(), worker_parent_event_fds: List<u64>.new(),
+        worker_worker_event_fds: List<u64>.new(), config: config,
+        buffers: List<IpcBuffer>.new(), descriptors: List<MarshalDescriptor>.new(),
         total_calls: 0, total_crashes: 0, total_timeouts: 0,
         is_initialized: false, pool_name: pool_name }
 }
 pub fn process_ffi_init_pool(mgr: &mut ProcessFfiManager) bool {
-    if mgr.is_initialized {
-        return false
-    }
-    if mgr.config.pool_size == 0 {
-        return false
-    }
+    if mgr.is_initialized { return false }
+    if mgr.config.pool_size == 0 { return false }
     var id: u64 = 0
     for id < mgr.config.pool_size {
         mgr.worker_ids.push(id)
@@ -284,16 +189,29 @@ pub fn process_ffi_init_pool(mgr: &mut ProcessFfiManager) bool {
         mgr.worker_call_counts.push(0)
         mgr.worker_last_exit_codes.push(0)
         mgr.worker_last_signals.push(0)
+        mgr.worker_shmem_fds.push(0)
+        mgr.worker_shmem_addrs.push(0)
+        mgr.worker_parent_event_fds.push(0)
+        mgr.worker_worker_event_fds.push(0)
         id = id + 1
     }
     mgr.is_initialized = true
+    if mgr.config.worker_binary_path != "" {
+        var spawn_id: u64 = 0
+        for spawn_id < mgr.config.pool_size {
+            const ok = process_ffi_spawn_worker(mgr, spawn_id)
+            if not ok {
+                process_ffi_destroy_pool(mgr)
+                return false
+            }
+            spawn_id = spawn_id + 1
+        }
+    }
     return true
 }
 pub fn process_ffi_find_idle_worker(mgr: &ProcessFfiManager) u64 {
     for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_states[i] == worker_state_code(WorkerState.Idle) {
-            return mgr.worker_ids[i]
-        }
+        if mgr.worker_states[i] == worker_state_code(WorkerState.Idle) { return mgr.worker_ids[i] }
     }
     return mgr.config.pool_size
 }
@@ -452,13 +370,13 @@ pub fn process_ffi_handle_crash(mgr: &mut ProcessFfiManager, worker_id: u64, sig
         ProcessFfiError.InvalidConfig => { return r }
         _ => {}
     }
+    // Worker is dead — release its shmem mapping + eventfds (P-LIVE leak fix).
+    process_ffi_cleanup_worker_resources(mgr, worker_id)
     mgr.total_crashes = mgr.total_crashes + 1
     return r
 }
 pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
-    if not mgr.config.restart_on_crash {
-        return false
-    }
+    if not mgr.config.restart_on_crash { return false }
     var ids = List<u64>.new()
     var pids = List<u64>.new()
     var states = List<u64>.new()
@@ -493,13 +411,19 @@ pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) b
     mgr.worker_call_counts = calls
     mgr.worker_last_exit_codes = exits
     mgr.worker_last_signals = signals
+    if restarted and mgr.config.worker_binary_path != "" {
+        // Re-spawn the actual worker process. Cleanup of the dead worker
+        // already happened in apply_worker_failure path. Spawn allocates
+        // fresh resources; failure leaves worker in Terminated state.
+        // Surface spawn outcome to the caller so a failed restart is
+        // observable (was previously swallowed → callers saw success
+        // even when the worker slot was dead).
+        return process_ffi_spawn_worker(mgr, worker_id)
+    }
     return restarted
 }
 pub fn process_ffi_register_descriptor(mgr: &mut ProcessFfiManager, desc: MarshalDescriptor) void {
     mgr.descriptors.push(desc)
-}
-pub fn process_ffi_descriptor_count(mgr: &ProcessFfiManager) u64 {
-    return mgr.descriptors.len()
 }
 pub fn process_ffi_allocate_buffer(mgr: &mut ProcessFfiManager, size_bytes: u64) u64 {
     var next_id: u64 = 0
@@ -526,16 +450,8 @@ pub fn process_ffi_release_buffer(mgr: &mut ProcessFfiManager, buffer_id: u64) b
     mgr.buffers = updated
     return found
 }
-pub fn process_ffi_buffer_count(mgr: &ProcessFfiManager) u64 {
-    return mgr.buffers.len()
-}
-pub fn ipc_buffer_write_offset(buf: &IpcBuffer) u64 {
-    return buf.write_offset
-}
-pub fn ipc_buffer_reset(buf: &mut IpcBuffer) void {
-    buf.write_offset = 0
-    buf.read_offset = 0
-}
+pub fn ipc_buffer_reset(buf: &mut IpcBuffer) void { buf.write_offset = 0
+    buf.read_offset = 0 }
 pub fn process_ffi_dispatch(mgr: &mut ProcessFfiManager, func_name: string, param_sizes: List<u64>) CallResult {
     if not mgr.is_initialized {
         return CallResult{
@@ -554,15 +470,15 @@ pub fn process_ffi_dispatch(mgr: &mut ProcessFfiManager, func_name: string, para
         success: true, error_kind: ProcessFfiError.None,
         error_message: "", worker_id: wid, duration_ms: 0 }
 }
-pub fn process_ffi_dispatch0(mgr: &mut ProcessFfiManager, func_name: string) CallResult {
-    return process_ffi_dispatch(mgr, func_name, List<u64>.new())
-}
+pub fn process_ffi_dispatch0(mgr: &mut ProcessFfiManager, func_name: string) CallResult { return process_ffi_dispatch(mgr, func_name, List<u64>.new()) }
 pub fn process_ffi_handle_timeout(mgr: &mut ProcessFfiManager, worker_id: u64) CallResult {
     const r = apply_worker_failure(mgr, worker_id, WorkerState.Crashed, 0)
     match r.error_kind {
         ProcessFfiError.InvalidConfig => { return r }
         _ => {}
     }
+    // Treat timeout as crash for resource purposes (pf-3 will SIGKILL too).
+    process_ffi_cleanup_worker_resources(mgr, worker_id)
     mgr.total_timeouts = mgr.total_timeouts + 1
     match r.error_kind {
         ProcessFfiError.RestartLimitReached => { return r }
@@ -571,9 +487,6 @@ pub fn process_ffi_handle_timeout(mgr: &mut ProcessFfiManager, worker_id: u64) C
     return CallResult{
         success: false, error_kind: ProcessFfiError.Timeout,
         error_message: "call exceeded timeout", worker_id: worker_id, duration_ms: 0 }
-}
-pub fn process_ffi_worker_count(mgr: &ProcessFfiManager) u64 {
-    return mgr.worker_ids.len()
 }
 pub fn process_ffi_active_count(mgr: &ProcessFfiManager) u64 {
     var n: u64 = 0
@@ -585,71 +498,39 @@ pub fn process_ffi_active_count(mgr: &ProcessFfiManager) u64 {
     }
     return n
 }
-pub fn process_ffi_crash_count(mgr: &ProcessFfiManager) u64 {
-    return mgr.total_crashes
-}
-pub fn process_ffi_timeout_count(mgr: &ProcessFfiManager) u64 {
-    return mgr.total_timeouts
-}
-pub fn process_ffi_total_calls(mgr: &ProcessFfiManager) u64 {
-    return mgr.total_calls
-}
 pub fn process_ffi_worker_state(mgr: &ProcessFfiManager, worker_id: u64) WorkerState {
     for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_ids[i] == worker_id {
-            return worker_state_from_code(mgr.worker_states[i])
-        }
+        if mgr.worker_ids[i] == worker_id { return worker_state_from_code(mgr.worker_states[i]) }
     }
     return WorkerState.Terminated
 }
 pub fn process_ffi_worker_restart_count(mgr: &ProcessFfiManager, worker_id: u64) u64 {
     for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_ids[i] == worker_id {
-            return mgr.worker_restart_counts[i]
-        }
+        if mgr.worker_ids[i] == worker_id { return mgr.worker_restart_counts[i] }
     }
     return 0
 }
 pub fn process_ffi_worker_call_count(mgr: &ProcessFfiManager, worker_id: u64) u64 {
     for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_ids[i] == worker_id {
-            return mgr.worker_call_counts[i]
-        }
+        if mgr.worker_ids[i] == worker_id { return mgr.worker_call_counts[i] }
     }
     return 0
 }
 pub fn process_ffi_worker_last_signal(mgr: &ProcessFfiManager, worker_id: u64) u64 {
     for i in 0..mgr.worker_ids.len() {
-        if mgr.worker_ids[i] == worker_id {
-            return mgr.worker_last_signals[i]
-        }
+        if mgr.worker_ids[i] == worker_id { return mgr.worker_last_signals[i] }
     }
     return 0
 }
 pub fn process_ffi_is_healthy(mgr: &ProcessFfiManager) bool {
     const idle_code = worker_state_code(WorkerState.Idle)
     for i in 0..mgr.worker_states.len() {
-        if mgr.worker_states[i] == idle_code {
-            return true
-        }
+        if mgr.worker_states[i] == idle_code { return true }
     }
     return false
 }
-pub fn call_result_success(r: &CallResult) bool {
-    return r.success
-}
-pub fn call_result_error_kind(r: &CallResult) ProcessFfiError {
-    return r.error_kind
-}
-pub fn call_result_error_message(r: &CallResult) string {
-    return r.error_message
-}
-pub fn call_result_worker_id(r: &CallResult) u64 {
-    return r.worker_id
-}
-pub fn call_result_duration_ms(r: &CallResult) u64 {
-    return r.duration_ms
-}
+pub fn call_result_error_kind(r: &CallResult) ProcessFfiError { return r.error_kind }
+pub fn call_result_error_message(r: &CallResult) string { return r.error_message }
 pub fn process_ffi_summary(mgr: &ProcessFfiManager) string {
     const wc = process_ffi_worker_count(mgr)
     const ac = process_ffi_active_count(mgr)
@@ -659,6 +540,13 @@ pub fn process_ffi_summary(mgr: &ProcessFfiManager) string {
     const tn = transport_kind_name(mgr.config.transport)
     return "pool={mgr.pool_name} workers={wc} active={ac} calls={tc} crashes={cc} timeouts={to} transport={tn}"
 }
+pub fn bool_to_i64(v: bool) u64 { if v { return 1 }
+    return 0 }
+// Test-report helpers used by t513_process_ffi.
+// IMPORTANT: keep these in this file alongside `worker_state_name` /
+// `process_ffi_error_name`. Per P-LIVE-048, enum-returning `pub fn`s
+// called across .vl files in the same package return garbage when their
+// result is used in string interpolation. Splitting breaks t513.
 pub fn process_ffi_test_pool_lifecycle_report() string {
     const cfg = worker_config_default()
     var mgr = process_ffi_manager_new("life", cfg)
@@ -666,18 +554,15 @@ pub fn process_ffi_test_pool_lifecycle_report() string {
     const workers = process_ffi_worker_count(&mgr)
     const healthy = bool_to_i64(process_ffi_is_healthy(&mgr))
     const double_init = bool_to_i64(process_ffi_init_pool(&mut mgr) == false)
-
-    const zero_cfg = worker_config_strict(0, 12, "zero")
+    const zero_cfg = worker_config_strict(0, 12, "", "zero")
     var zero_mgr = process_ffi_manager_new("zero", zero_cfg)
     const zero_init = bool_to_i64(process_ffi_init_pool(&mut zero_mgr))
     const zero_workers = process_ffi_worker_count(&zero_mgr)
-
     return "init={init_ok} workers={workers} healthy={healthy} double_init={double_init} zero_init={zero_init} zero_workers={zero_workers}"
 }
 pub fn process_ffi_test_worker_transition_report() string {
     var mgr = process_ffi_manager_new("worker", worker_config_default())
     process_ffi_init_pool(&mut mgr)
-
     const first_idle = process_ffi_find_idle_worker(&mgr)
     const busy_ok = bool_to_i64(process_ffi_mark_busy(&mut mgr, 0))
     const busy_state = worker_state_name(process_ffi_worker_state(&mgr, 0))
@@ -694,7 +579,6 @@ pub fn process_ffi_test_worker_transition_report() string {
     const restart_state = worker_state_name(process_ffi_worker_state(&mgr, 0))
     const restart_count = process_ffi_worker_restart_count(&mgr, 0)
     const last_signal = process_ffi_worker_last_signal(&mgr, 0)
-
     return "first_idle={first_idle} busy={busy_ok} busy_state={busy_state} call_count={busy_calls} idle={idle_ok} idle_state={idle_state} busy_again={busy_again} crash_kind={crash_kind} crash_msg={crash_msg} crash_count={crash_count} crash_state={crash_state} restart={restart_ok} restart_state={restart_state} restart_count={restart_count} last_signal={last_signal}"
 }
 pub fn process_ffi_test_find_idle_report() string {
@@ -711,7 +595,6 @@ pub fn process_ffi_test_dispatch_report() string {
     const pre = process_ffi_dispatch0(&mut pre_mgr, "ffi_ping")
     const pre_kind = process_ffi_error_name(pre.error_kind)
     const pre_msg = bool_to_i64(pre.error_message == "pool not initialized")
-
     var mgr = process_ffi_manager_new("dispatch", worker_config_default())
     process_ffi_init_pool(&mut mgr)
     const d1 = process_ffi_dispatch0(&mut mgr, "ffi_ping")
@@ -726,13 +609,11 @@ pub fn process_ffi_test_dispatch_report() string {
     const d3_kind = process_ffi_error_name(d3.error_kind)
     const d3_msg = bool_to_i64(d3.error_message == "no idle workers")
     const calls = process_ffi_total_calls(&mgr)
-
     return "pre={pre_kind} pre_msg={pre_msg} d1={d1_ok} d1w={d1_worker} a1={a1} d2={d2_ok} d2w={d2_worker} a2={a2} d3={d3_kind} d3_msg={d3_msg} calls={calls}"
 }
 pub fn process_ffi_test_crash_limit_report() string {
     var mgr = process_ffi_manager_new("crash", worker_config_default())
     process_ffi_init_pool(&mut mgr)
-
     process_ffi_mark_busy(&mut mgr, 0)
     process_ffi_handle_crash(&mut mgr, 0, 9)
     process_ffi_restart_worker(&mut mgr, 0)
@@ -744,7 +625,6 @@ pub fn process_ffi_test_crash_limit_report() string {
     process_ffi_restart_worker(&mut mgr, 0)
     process_ffi_mark_busy(&mut mgr, 0)
     const limit = process_ffi_handle_crash(&mut mgr, 0, 9)
-
     const kind = process_ffi_error_name(limit.error_kind)
     const count = process_ffi_crash_count(&mgr)
     const state = worker_state_name(process_ffi_worker_state(&mgr, 0))
@@ -754,14 +634,12 @@ pub fn process_ffi_test_crash_limit_report() string {
 pub fn process_ffi_test_timeout_report() string {
     var mgr = process_ffi_manager_new("timeout", worker_config_default())
     process_ffi_init_pool(&mut mgr)
-
     process_ffi_mark_busy(&mut mgr, 0)
     const first = process_ffi_handle_timeout(&mut mgr, 0)
     const kind1 = process_ffi_error_name(first.error_kind)
     const state1 = worker_state_name(process_ffi_worker_state(&mgr, 0))
     const count1 = process_ffi_timeout_count(&mgr)
     const restart = bool_to_i64(process_ffi_restart_worker(&mut mgr, 0))
-
     process_ffi_mark_busy(&mut mgr, 0)
     process_ffi_handle_timeout(&mut mgr, 0)
     process_ffi_restart_worker(&mut mgr, 0)
@@ -770,7 +648,6 @@ pub fn process_ffi_test_timeout_report() string {
     process_ffi_restart_worker(&mut mgr, 0)
     process_ffi_mark_busy(&mut mgr, 0)
     const limit = process_ffi_handle_timeout(&mut mgr, 0)
-
     const limit_kind = process_ffi_error_name(limit.error_kind)
     const limit_count = process_ffi_timeout_count(&mgr)
     const limit_state = worker_state_name(process_ffi_worker_state(&mgr, 0))
@@ -787,12 +664,6 @@ pub fn process_ffi_test_health_report() string {
     const one_idle = bool_to_i64(process_ffi_is_healthy(&mgr))
     return "initial={initial} all_busy={all_busy} one_idle={one_idle}"
 }
-fn bool_to_i64(v: bool) u64 {
-    if v {
-        return 1
-    }
-    return 0
-}
 test "config constructors default and strict" {
     const def = worker_config_default()
     assert_eq(def.pool_size, 2)
@@ -801,7 +672,7 @@ test "config constructors default and strict" {
     assert_eq(def.apply_seccomp, false)
     assert_eq(def.drop_privileges, false)
     assert_eq(transport_kind_name(def.transport), "pipe")
-    const strict = worker_config_strict(4, 10, "sandbox_ffi")
+    const strict = worker_config_strict(4, 10, "", "sandbox_ffi")
     assert_eq(strict.pool_size, 4)
     assert_eq(strict.timeout_secs, 10)
     assert_eq(strict.apply_seccomp, true)

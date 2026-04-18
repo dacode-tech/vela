@@ -666,3 +666,12 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Impact**: Any struct approaching 58 fields cannot have new fields added directly. Must pack or split.
 - **Affected structs**: CodegenCtx (57 fields before Wave 1, now 58 with target_flags).
 - **Source**: AVR Wave 1 investigation (2025-07-14).
+
+## P-LIVE-048: Cross-file enum-returning `pub fn` returns garbage (interpolated string) — OPEN
+
+- **Severity**: MEDIUM — blocks decomposition of state-mutator helpers across files.
+- **Symptom**: A `pub fn` that returns an enum (e.g. `pub fn worker_state_name(s: WorkerState) string`) when *called from another `.vl` file in the same package* returns a garbage string when the result is used in string interpolation in a test-report helper. Defining the function in the same file as the caller works correctly. Only manifests for enum-typed parameters/returns; integer/string fns work cross-file.
+- **Repro**: process_ffi.vl defines `worker_state_name` and `process_ffi_test_*_report` helpers in the same file. Moving either side to a sibling `process_ffi_state.vl` (same package, no imports) breaks the t513 report assertions.
+- **Workaround**: Keep enum-name helpers and their interpolating callers in the same `.vl` file. Document the constraint with a comment so future refactors don't try to split them.
+- **Discovered**: 2026-04-12 during pf-2 review (process_ffi.vl LOC pressure refactor attempt).
+- **TODO**: Reproduce minimally (single enum + two files), file as a velac2 codegen bug, then re-enable the LOC split.
