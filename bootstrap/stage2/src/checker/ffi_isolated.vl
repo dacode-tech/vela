@@ -1,0 +1,270 @@
+// checker/ffi_isolated.vl — DEC-039 pf-4b: decoder + lookup for the
+// `@isolated(...)` config string attached to ForeignBlockDecl by pf-4a.
+//
+// The encoded format produced by parser/decl_isolated.vl is:
+//
+//   isolated:transport=shmem;pool=N;restart=B;timeout_ms=N;max_mem=N
+//
+// where B is "1" or "0" and N is a decimal integer. All five keys are
+// always present in the order shown — this file relies on that order
+// (parser is the single source of truth) but validates each value to
+// catch corruption from a future code path that constructs the string
+// outside the parser.
+//
+// Public surface used by pf-4b:
+//   - Checker.checker_isolated_encoded_for_fn(fname) -> string
+//   - decode_isolated_encoded(encoded) -> IsolatedConfigDecoded
+//   - __ffi_str_starts_with(s, prefix) -> bool   (used by checker/ffi.vl)
+//   - __ffi_validate_isolated_encoded(encoded) -> bool   (used by checker/ffi.vl)
+//
+// Codegen (pf-4c) MUST NOT reach into here for struct returns — the
+// velac2 cross-file struct-return-as-i64 quirk means it must reimplement
+// decode locally. We keep `decode_isolated_encoded` here for the checker's
+// own validation use.
+
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
+use checker { Checker }
+use types { str_eq }
+
+// ============================================================
+// Decoded view of an encoded isolated string.
+// ============================================================
+
+pub struct IsolatedConfigDecoded {
+    ok: bool
+    transport: string
+    worker_pool: u64
+    restart_on_crash: bool
+    timeout_ms: u64
+    max_memory_bytes: u64
+}
+
+fn __ffi_iso_default_decoded() IsolatedConfigDecoded {
+    return IsolatedConfigDecoded{
+        ok: false,
+        transport: "",
+        worker_pool: 0,
+        restart_on_crash: false,
+        timeout_ms: 0,
+        max_memory_bytes: 0,
+    }
+}
+
+// ============================================================
+// File-local string helpers (prefix __ffi_iso_ / __ffi_).
+// ============================================================
+
+pub fn __ffi_str_starts_with(s: string, prefix: string) bool {
+    const sn = strlen(s)
+    const pn = strlen(prefix)
+    if pn > sn { return false }
+    var i: u64 = 0
+    for i < pn {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Decimal-only u64 parser. Consumes bytes [start, end). Sets ok=false on
+// empty range, non-digit byte, or overflow.
+struct IsoU64 {
+    ok: bool
+    val: u64
+}
+
+fn __ffi_iso_parse_u64_range(s: string, start: u64, end: u64) IsoU64 {
+    var val: u64 = 0
+    var i: u64 = start
+    var seen: bool = false
+    if end <= start {
+        return IsoU64{ ok: false, val: 0 }
+    }
+    for i < end {
+        const c = byte_at(s, i)
+        if c < 48 or c > 57 {
+            return IsoU64{ ok: false, val: 0 }
+        }
+        const digit: u64 = c - 48
+        const mul = val * 10
+        if mul / 10 != val {
+            return IsoU64{ ok: false, val: 0 }
+        }
+        const next = mul + digit
+        if next < mul {
+            return IsoU64{ ok: false, val: 0 }
+        }
+        val = next
+        seen = true
+        i = i + 1
+    }
+    if seen == false {
+        return IsoU64{ ok: false, val: 0 }
+    }
+    return IsoU64{ ok: true, val: val }
+}
+
+// Substring-equality check: does `s` at offset `start` contain `lit` exactly?
+fn __ffi_iso_match_lit(s: string, start: u64, lit: string) bool {
+    const sn = strlen(s)
+    const ln = strlen(lit)
+    if start + ln > sn { return false }
+    var i: u64 = 0
+    for i < ln {
+        if byte_at(s, start + i) != byte_at(lit, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Find the next ';' at or after `start`, bounded by strlen(s). Returns the
+// length of the string when no separator remains (i.e. final segment).
+fn __ffi_iso_find_semi(s: string, start: u64) u64 {
+    const sn = strlen(s)
+    var i: u64 = start
+    for i < sn {
+        if byte_at(s, i) == 59 { return i }
+        i = i + 1
+    }
+    return sn
+}
+
+// Extract substring [start, end) as a fresh string. Implemented as a
+// per-byte concat to avoid depending on a substring builtin that may
+// not be uniformly available across velac0/velac1/velac2.
+fn __ffi_iso_substr(s: string, start: u64, end: u64) string {
+    var out = ""
+    var i: u64 = start
+    for i < end {
+        out = __vela_string_concat(out, __ffi_iso_byte_to_str(byte_at(s, i)))
+        i = i + 1
+    }
+    return out
+}
+
+fn __ffi_iso_byte_to_str(b: u64) string {
+    // Tiny lookup for the bytes that actually appear in encoded transport
+    // values today ("shmem"). Future transports must extend this.
+    if b == 115 { return "s" }
+    if b == 104 { return "h" }
+    if b == 109 { return "m" }
+    if b == 101 { return "e" }
+    if b == 112 { return "p" }
+    if b == 105 { return "i" }
+    if b == 110 { return "n" }
+    // Fallthrough: decimal digits and other ASCII used for diagnostics.
+    if b == 48 { return "0" }
+    if b == 49 { return "1" }
+    if b == 50 { return "2" }
+    if b == 51 { return "3" }
+    if b == 52 { return "4" }
+    if b == 53 { return "5" }
+    if b == 54 { return "6" }
+    if b == 55 { return "7" }
+    if b == 56 { return "8" }
+    if b == 57 { return "9" }
+    return "?"
+}
+
+// ============================================================
+// Decoder.
+// ============================================================
+
+// Decode an encoded "isolated:transport=...;pool=...;restart=...;
+// timeout_ms=...;max_mem=..." string into an IsolatedConfigDecoded.
+// Returns ok=false on any structural mismatch, non-decimal numerics,
+// out-of-range values, or unsupported transport.
+pub fn decode_isolated_encoded(encoded: string) IsolatedConfigDecoded {
+    var out = __ffi_iso_default_decoded()
+    if __ffi_str_starts_with(encoded, "isolated:") == false {
+        return out
+    }
+
+    var pos: u64 = 9  // strlen("isolated:")
+
+    // Segment 1: transport=<value>
+    if __ffi_iso_match_lit(encoded, pos, "transport=") == false { return out }
+    pos = pos + 10
+    var seg_end = __ffi_iso_find_semi(encoded, pos)
+    const transport = __ffi_iso_substr(encoded, pos, seg_end)
+    if str_eq(transport, "shmem") == false { return out }
+    pos = seg_end + 1
+
+    // Segment 2: pool=<u64>
+    if __ffi_iso_match_lit(encoded, pos, "pool=") == false { return out }
+    pos = pos + 5
+    seg_end = __ffi_iso_find_semi(encoded, pos)
+    const pool = __ffi_iso_parse_u64_range(encoded, pos, seg_end)
+    if pool.ok == false { return out }
+    if pool.val == 0 { return out }
+    pos = seg_end + 1
+
+    // Segment 3: restart=<0|1>
+    if __ffi_iso_match_lit(encoded, pos, "restart=") == false { return out }
+    pos = pos + 8
+    seg_end = __ffi_iso_find_semi(encoded, pos)
+    if seg_end != pos + 1 { return out }
+    const rb = byte_at(encoded, pos)
+    var restart: bool = false
+    if rb == 49 {
+        restart = true
+    } else if rb == 48 {
+        restart = false
+    } else {
+        return out
+    }
+    pos = seg_end + 1
+
+    // Segment 4: timeout_ms=<u64>
+    if __ffi_iso_match_lit(encoded, pos, "timeout_ms=") == false { return out }
+    pos = pos + 11
+    seg_end = __ffi_iso_find_semi(encoded, pos)
+    const timeout = __ffi_iso_parse_u64_range(encoded, pos, seg_end)
+    if timeout.ok == false { return out }
+    if timeout.val == 0 { return out }
+    pos = seg_end + 1
+
+    // Segment 5: max_mem=<u64>   (final, must run to end of string)
+    if __ffi_iso_match_lit(encoded, pos, "max_mem=") == false { return out }
+    pos = pos + 8
+    seg_end = __ffi_iso_find_semi(encoded, pos)
+    if seg_end != strlen(encoded) { return out }
+    const max_mem = __ffi_iso_parse_u64_range(encoded, pos, seg_end)
+    if max_mem.ok == false { return out }
+    if max_mem.val == 0 { return out }
+
+    return IsolatedConfigDecoded{
+        ok: true,
+        transport: transport,
+        worker_pool: pool.val,
+        restart_on_crash: restart,
+        timeout_ms: timeout.val,
+        max_memory_bytes: max_mem.val,
+    }
+}
+
+// Defensive validation used by checker/ffi.vl before attaching the encoded
+// string to a ForeignModule. Returns true iff decode_isolated_encoded
+// produces a fully-populated IsolatedConfigDecoded.
+pub fn __ffi_validate_isolated_encoded(encoded: string) bool {
+    const d = decode_isolated_encoded(encoded)
+    return d.ok
+}
+
+impl Checker {
+
+    // O(1) lookup: if `fname` was registered inside an `@isolated(...)`
+    // foreign block, returns the encoded config string; otherwise returns
+    // "". Codegen (pf-4c) uses this at every call site to decide whether
+    // to dispatch to the worker proxy or the direct FFI path.
+    pub fn checker_isolated_encoded_for_fn(self: &Checker, fname: string) string {
+        const r = self.isolated_foreign_fns.get(fname)
+        match r {
+            Option.Some(s) => { return s }
+            Option.None => { return "" }
+        }
+    }
+}

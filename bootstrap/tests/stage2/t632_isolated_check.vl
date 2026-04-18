@@ -1,0 +1,44 @@
+// Test: pf-4b (DEC-039) — checker accepts @isolated annotations and a mix
+// of isolated + non-isolated foreign blocks compiles cleanly.
+//
+// pf-4b stores the encoded isolated config string on ForeignModule and
+// builds a per-fn lookup map (Checker.isolated_foreign_fns). Real usage
+// of that map happens in pf-4c codegen; here we only smoke-test that the
+// checker doesn't choke on the new field, the parser-attached annotation
+// flows through, and existing non-isolated foreign blocks still compile.
+//
+// EXPECT: === t632_isolated_check ===
+// EXPECT: iso ok
+// EXPECT: bare ok
+// EXPECT: empty ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+@isolated(
+    transport: "shmem",
+    worker_pool: 2,
+    restart_on_crash: true,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn iso_check_full_marker() i32
+}
+
+@isolated()
+foreign "C" link("c") {
+    fn iso_check_empty_marker() i32
+}
+
+foreign "C" link("c") {
+    fn iso_check_bare_marker() i32
+}
+
+fn main() void {
+    println("=== t632_isolated_check ===")
+    println("iso ok")
+    println("bare ok")
+    println("empty ok")
+    println("PASS")
+}

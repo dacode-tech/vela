@@ -95,6 +95,12 @@ pub struct ForeignModule {
     funcs: List<FfiFuncDecl>
     checks: FfiCheckLevel
     arena_policy: ArenaPolicy
+    // DEC-039 pf-4b: encoded `@isolated(...)` config string of the form
+    // "isolated:transport=shmem;pool=N;restart=B;timeout_ms=N;max_mem=N".
+    // Empty string means the block is NOT process-isolated. Stored as a
+    // string (not Option<IsolatedConfig>) to dodge the velac2 cross-file
+    // struct-return-as-i64 quirk; codegen decodes locally.
+    isolated_encoded: string
 }
 
 pub fn new_foreign_module(abi: string, link_lib: string) ForeignModule {
@@ -106,7 +112,32 @@ pub fn new_foreign_module(abi: string, link_lib: string) ForeignModule {
         funcs: List<FfiFuncDecl>.new(),
         checks: FfiCheckLevel.Full,
         arena_policy: ArenaPolicy.Isolated,
+        isolated_encoded: "",
     }
+}
+
+// DEC-039 pf-4b: parsed view of an isolated config. Defaults match the
+// parser's defaults in parser/decl_isolated.vl.
+pub struct IsolatedConfig {
+    transport: string
+    worker_pool: u64
+    restart_on_crash: bool
+    timeout_ms: u64
+    max_memory_bytes: u64
+}
+
+pub fn new_isolated_config_default() IsolatedConfig {
+    return IsolatedConfig{
+        transport: "shmem",
+        worker_pool: 1,
+        restart_on_crash: true,
+        timeout_ms: 30000,
+        max_memory_bytes: 268435456,
+    }
+}
+
+pub fn foreign_module_set_isolated(m: &mut ForeignModule, encoded: string) void {
+    m.isolated_encoded = encoded
 }
 
 pub fn foreign_module_add_func(m: &mut ForeignModule, func: FfiFuncDecl) void {

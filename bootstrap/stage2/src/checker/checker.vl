@@ -112,6 +112,9 @@ pub struct Checker {
     // DEC-037: FFI state
     foreign_modules: List<ForeignModule>
     foreign_fns: Map<string, bool>
+    // DEC-039 pf-4b: per-foreign-fn lookup of the encoded @isolated config
+    // string ("" / absent => not isolated). Populated by register_foreign_block.
+    isolated_foreign_fns: Map<string, string>
     in_unsafe_depth: i64
 
     pub fn new() Checker {
@@ -140,6 +143,7 @@ pub struct Checker {
             bitfields: Map<string, BitfieldInfo>.new(),
             foreign_modules: List<ForeignModule>.new(),
             foreign_fns: Map<string, bool>.new(),
+            isolated_foreign_fns: Map<string, string>.new(),
             in_unsafe_depth: 0,
         }
         c.define_builtins()

@@ -18,6 +18,7 @@ use ffi.core {
     new_foreign_module, new_ffi_func,
     ffi_func_add_param, foreign_module_add_func,
     calling_conv_from_abi,
+    foreign_module_set_isolated,
 }
 
 impl Checker {
@@ -42,11 +43,44 @@ impl Checker {
         var module = new_foreign_module(abi, link_lib)
         const cc = calling_conv_from_abi(abi)
 
+        // DEC-039 pf-4b: scan ForeignBlockDecl annotations for an isolated
+        // entry. Parser guarantees at most one well-formed isolated entry,
+        // but we validate defensively (a future plugin or generated source
+        // could inject a malformed string). On a bad string we emit a clear
+        // diagnostic and treat the block as non-isolated.
+        const annots = ForeignBlockDecl.__field_get_annotations(fb)
+        var iso_encoded = ""
+        const acount = List.len(annots)
+        var ai: i64 = 0
+        for ai < acount {
+            const a = annots[ai]
+            if __ffi_str_starts_with(a, "isolated:") {
+                if __ffi_validate_isolated_encoded(a) {
+                    iso_encoded = a
+                } else {
+                    self.error(pos, __vela_string_concat(
+                        "FFI: malformed @isolated config string: ", a))
+                }
+                break
+            }
+            ai = ai + 1
+        }
+        if str_eq(iso_encoded, "") == false {
+            foreign_module_set_isolated(&mut module, iso_encoded)
+        }
+
         const fcount = List.len(funcs)
         var fi: i64 = 0
         for fi < fcount {
             const fn_decl = funcs[fi]
-            self.register_foreign_fn(&module, cc, &fn_decl)
+            const ok = self.register_foreign_fn(&module, cc, &fn_decl)
+            // Only mark as isolated when the fn was actually accepted —
+            // otherwise a duplicate-rejected name would poison pf-4c lookup
+            // (caller_isolated_encoded_for_fn would point at a non-foreign fn).
+            if ok and str_eq(iso_encoded, "") == false {
+                const fname = ForeignFnDecl.__field_get_name(&fn_decl)
+                self.isolated_foreign_fns.set(fname, iso_encoded)
+            }
             fi = fi + 1
         }
 
@@ -54,7 +88,7 @@ impl Checker {
     }
 
     fn register_foreign_fn(self: &mut Checker, module: &mut ForeignModule,
-            cc: CallingConv, fn_decl: &ForeignFnDecl) void {
+            cc: CallingConv, fn_decl: &ForeignFnDecl) bool {
         const fname = ForeignFnDecl.__field_get_name(fn_decl)
         const fpos = ForeignFnDecl.__field_get_pos(fn_decl)
         const fparams = ForeignFnDecl.__field_get_params(fn_decl)
@@ -67,7 +101,7 @@ impl Checker {
                 self.error(fpos, __vela_string_concat(
                     __vela_string_concat("FFI: duplicate foreign function \"", fname),
                     "\""))
-                return
+                return false
             }
             Option.None => {}
         }
@@ -77,7 +111,7 @@ impl Checker {
                 self.error(fpos, __vela_string_concat(
                     __vela_string_concat("FFI: duplicate foreign function \"", fname),
                     "\" (conflicts with existing function)"))
-                return
+                return false
             }
             Option.None => {}
         }
@@ -135,6 +169,7 @@ impl Checker {
         self.func_ret_kinds.set(fname, "other")
 
         foreign_module_add_func(module, ffi_fn2)
+        return true
     }
 
     // A raw pointer `*const T` lowers to is_const=true; `*mut T` => is_const=false.
