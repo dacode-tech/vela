@@ -1,5 +1,5 @@
-// runtime/security/isolated_dispatch.vl -- DEC-039 pf-4c: runtime dispatch
-// helper for @isolated foreign calls.
+// runtime/security/isolated_dispatch.vl -- DEC-039 pf-4d-A: runtime
+// dispatch entry for @isolated foreign calls.
 //
 // Codegen lowers every call to an `@isolated foreign "C" { fn ... }`
 // function into:
@@ -18,12 +18,13 @@
 // __vela_isolated_register_module(...) sequence — codegen injects those
 // calls at the top of __vela_user_main before any user code runs.
 //
-// pf-4c scope: the marshal-call orchestration plumbing is wired in the
-// signatures + arg unpack, but the actual worker spawn / round-trip is
-// gated on pf-4d (worker binary). For now dispatch returns
-// -ERR_NO_WORKER when no worker manager is available yet — this matches
-// the contract of process_ffi_marshal_call. Codegen + IR shape are the
-// pf-4c deliverable; runtime end-to-end execution lands with pf-4d.
+// pf-4d-A HIGH-1 split: ALL multi-field struct construction
+// (WorkerConfig / ProcessFfiManager / MarshalArg / MarshalResult)
+// lives same-file with the struct owners — see the
+// process_ffi_module_dispatch_scalar block at the bottom of
+// marshal_call.vl. This file only handles scalar config tables +
+// codegen-facing helpers, so every cross-file boundary it traverses
+// is scalar-in / scalar-out (sidesteps velac2 P-LIVE-048).
 //
 // Same package as marshal.vl / marshal_call.vl / process_ffi.vl —
 // no imports needed.
@@ -41,7 +42,8 @@ fn __vela_volatile_load(addr: u64) u64
 // -------------------------------------------------------------------------
 // Per-module configuration tables. Parallel u64 lists indexed by module_id.
 // Populated by __vela_isolated_register_module. ProcessFfiManager is NOT
-// stored here -- pf-4d will lazily construct it on first dispatch call.
+// stored here -- it lives in marshal_call.vl::__PFM_POOL (same file as
+// the struct definitions it constructs from).
 //
 // NOTE: module-level `var x = List<T>.new()` initializers may not run
 // before main under some velac2 configurations (see mmio.vl for the same
@@ -115,32 +117,6 @@ pub fn __vela_isolated_module_count() u64 {
 }
 
 // -------------------------------------------------------------------------
-// Read N (tag, value) arg pairs from args_packed_addr. pf-4c stub: walks
-// the buffer to validate addressing (so codegen mis-alignment surfaces as
-// a unit-test crash) but does NOT build MarshalArg objects -- pf-4d will
-// add the marshal-layer hand-off once the worker binary exists. Keeping
-// the stub MarshalArg-free lets isolated_dispatch.vl ship as a standalone
-// runtime object with no marshal.vl dependency.
-//
-// Returns the XOR-checksum of all loaded values (used to keep the loop
-// from being eliminated as dead code).
-// -------------------------------------------------------------------------
-fn __iso_unpack_args_stub(args_packed_addr: u64, n_args: u64) u64 {
-    if args_packed_addr == 0 { return 0 }
-    var checksum: u64 = 0
-    var i: u64 = 0
-    for i < n_args {
-        const off = i * 16
-        const tag = __vela_volatile_load(args_packed_addr + off)
-        const val = __vela_volatile_load(args_packed_addr + off + 8)
-        checksum = checksum ^ tag
-        checksum = checksum ^ val
-        i = i + 1
-    }
-    return checksum
-}
-
-// -------------------------------------------------------------------------
 // Codegen helper: pack one (tag, value) pair into the args buffer at
 // slot index `i`. Called from emitted IR -- one call per arg. Splits the
 // two volatile_stores across helpers (single store per fn body keeps
@@ -167,11 +143,12 @@ pub fn __vela_iso_load_out(out_addr: u64) u64 {
 // -------------------------------------------------------------------------
 // Public dispatch entry. Lowered to from every @isolated foreign call site.
 //
-// pf-4c contract: validates module_id is registered, unpacks args, and
-// returns -ISO_ERR_NO_WORKER (since pf-4c does not yet construct
-// ProcessFfiManager -- that lands in pf-4d). All return paths write 0
-// to out_value_addr when out_value_addr != 0 to avoid uninitialised
-// reads from the caller's load.
+// pf-4d-A HIGH-1: thin scalar delegator. All struct construction +
+// MarshalArg/MarshalResult traffic happens inside
+// process_ffi_module_dispatch_scalar (marshal_call.vl). This file
+// hands it the per-module config from the __ISO_CFG_* tables — passing
+// restart_on_crash + max_mem (HIGH-2: previously ignored) — and
+// returns whatever scalar i64 status it produces.
 // -------------------------------------------------------------------------
 pub fn __vela_isolated_dispatch_call(module_id: u64, fn_id: u64, n_args: u64,
         args_packed_addr: u64, out_value_addr: u64) i64 {
@@ -179,7 +156,7 @@ pub fn __vela_isolated_dispatch_call(module_id: u64, fn_id: u64, n_args: u64,
     // Default the out slot. Caller's `load i64, ptr %out` must see a
     // defined value even on error (uninitialised stack read otherwise).
     if out_value_addr != 0 {
-        __vela_volatile_store(out_value_addr, 0)
+        __iso_store_one(out_value_addr, 0)
     }
 
     if module_id >= __ISO_CFG_POOL.len() {
@@ -189,38 +166,59 @@ pub fn __vela_isolated_dispatch_call(module_id: u64, fn_id: u64, n_args: u64,
         return 0 - ISO_ERR_BAD_MODULE_ID
     }
 
-    // Unpack args -- exercises the wire format end-to-end so codegen
-    // bugs (mis-aligned slot offsets, wrong tag values) surface as
-    // unit-test failures even before pf-4d worker spawn lands.
-    const args_xor = __iso_unpack_args_stub(args_packed_addr, n_args)
-    // Round-robin worker selection (recorded for pf-4d hand-off).
-    const wid = __ISO_NEXT_WID[module_id]
-    const next_wid = __iso_advance_wid(wid, __ISO_CFG_POOL[module_id])
-    // Cannot mutate __ISO_NEXT_WID[module_id] without List.set in
-    // subset 1; pf-4d will switch the storage to a heap-backed manager
-    // where the round-robin counter lives inside the manager struct.
-    // Reference the locals so they don't get optimised to dead loads.
-    const fp = fn_id + next_wid + args_xor
-
-    // pf-4d will replace the early-return below with:
-    //   var mgr = __iso_get_or_init_mgr(module_id)
-    //   const r = process_ffi_marshal_call(&mut mgr, wid, fn_id, &args)
-    //   if r.error_code != 0 { return r.error_code }
-    //   if out_value_addr != 0 {
-    //       __vela_volatile_store(out_value_addr, r.value)
-    //   }
-    //   return 0
-    if fp == 0 {
-        return 0 - ISO_ERR_NO_WORKER
-    }
-    return 0 - ISO_ERR_NO_WORKER
+    return process_ffi_module_dispatch_scalar(
+        module_id,
+        __ISO_CFG_POOL[module_id],
+        65536,
+        __ISO_CFG_TIMEOUT_MS[module_id] / 1000,
+        __ISO_CFG_RESTART[module_id],
+        __ISO_CFG_MAX_MEM[module_id],
+        "default",
+        fn_id, n_args, args_packed_addr, out_value_addr)
 }
 
-// Round-robin counter advance, factored out so pf-4d's manager wiring
-// has a single canonical formula to mirror.
-fn __iso_advance_wid(cur: u64, pool: u64) u64 {
-    if pool == 0 { return 0 }
-    const n = cur + 1
-    if n >= pool { return 0 }
-    return n
+// -------------------------------------------------------------------------
+// pf-4d-A: --worker-mode argv hook. Called from runtime/test_entry.ll
+// (and runtime/entry.ll once pf-4d-B brings compiler self-re-exec
+// online) BEFORE __vela_user_main runs. Returns 1 if the binary was
+// invoked as a worker (with *out_rc set to the exit rc); the caller is
+// responsible for skipping user_main and returning that rc. Returns 0
+// on the normal launch path so the binary proceeds to user_main.
+//
+// Worker stub: signal fd 5 (worker→parent eventfd) so the parent's
+// wait_for_worker unblocks, then ask the trampoline to exit cleanly.
+// pf-4d-B replaces the stub with the real worker_main loop keyed by
+// `mid` (decode marshalled args, dispatch the fn_id-th @isolated fn,
+// encode the reply, signal, repeat).
+//
+// CF-2 (carry-forward, opus review): returning to main lets libc
+// atexit handlers run on inherited fds. pf-4d-B should switch to
+// _exit(0) after the eventfd write so atexit can't double-close
+// shmem/eventfd handles inherited from the parent.
+// -------------------------------------------------------------------------
+pub fn __vela_isolated_worker_dispatch(argc: i32, argv: u64, out_rc: u64) i32 {
+    if argc < 3 { return 0 }
+    if __vela_isolated_argv_is_worker_mode(argv) == 0 { return 0 }
+    const mid = __vela_isolated_argv_get_mid(argv)
+    __iso_worker_stub_signal_and_exit(mid, out_rc)
+    return 1
 }
+
+fn __iso_worker_stub_signal_and_exit(mid: u64, out_rc: u64) void {
+    // fd 5 = worker→parent eventfd (per worker_spawner_posix.vl child
+    // dup2 setup). The parent's marshal_decode_result will see a
+    // wait-but-no-shmem-payload and surface ERR_MAGIC_MISMATCH (clean
+    // negative error code) rather than hanging forever.
+    __vela_eventfd_signal_fd(5, 1)
+    __iso_store_one(out_rc, 0)
+    // Reference mid so velac2 doesn't drop it; pf-4d-B keys real
+    // dispatch off this value.
+    if mid == 0 { return }
+}
+
+// FFI shims (process_ffi_shims_*.ll). On macOS/stub these are no-ops
+// (worker isolation is Linux-only today; the stub returns 0 from
+// is_worker_mode so test_entry always falls through to user_main).
+fn __vela_isolated_argv_is_worker_mode(argv: u64) i32
+fn __vela_isolated_argv_get_mid(argv: u64) u64
+fn __vela_eventfd_signal_fd(fd: i32, val: u64) void

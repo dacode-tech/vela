@@ -67,3 +67,12 @@ ret:
   ; -7 = ISO_ERR_NO_WORKER (mirrors marshal_call.vl ERR_NO_WORKER).
   ret i64 -7
 }
+
+; ---------- pf-4d-A worker hook stub ----------
+; Always returns 0 ("not a worker invocation") so test_entry falls
+; through to user_main. Real impl lives in
+; src/runtime/security/isolated_dispatch.vl and ships in stage2_lib.
+define i32 @__vela_isolated_worker_dispatch(i32 %argc, i64 %argv, i64 %out_rc) {
+entry:
+  ret i32 0
+}

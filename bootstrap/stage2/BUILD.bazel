@@ -238,14 +238,15 @@ vela_library(
     name = "compiler_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        # DEC-039 pf-4c: isolated_dispatch.vl provides the dispatch
-        # entry points that codegen emits at every @isolated call site.
-        # Those same entry points are provided as no-op .ll shims
-        # (runtime/isolated_dispatch_shims.ll) that ship in the user
-        # runtime. Linking the .vl impl into velac2 alongside the shim
-        # would duplicate __vela_isolated_register_module et al. The
-        # .vl file is kept in-tree as the pf-4d starting point.
-        exclude = ["src/main.vl", "src/runtime/security/isolated_dispatch.vl"] + _JSON_TIER_EXCLUDE,
+        # DEC-039 pf-4d-A: isolated_dispatch.vl is now compiled by velac2
+        # into stage2_lib + the velac2 binary itself. The .ll shim
+        # (runtime/isolated_dispatch_shims.ll) is no longer linked into
+        # the velac2-targeted runtime objs filegroup (stage2_runtime_objs)
+        # to avoid duplicate symbol errors. The shim is RETAINED in
+        # stage2_test_runtime_objs for tests that don't link stage2_lib
+        # (t630/t632 declare @isolated foreign blocks but don't call them
+        # at runtime; the no-op shim suffices).
+        exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2_frozen",
 )
@@ -477,7 +478,12 @@ filegroup(
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
         ":s2rt_marshal_shims",
-        ":s2rt_isolated_dispatch_shims",
+        # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
+        # stage2_lib now provides the real velac2-compiled
+        # __vela_isolated_dispatch_call / register_module symbols;
+        # linking the shim alongside would duplicate them. Tests using
+        # this filegroup ALWAYS pair it with stage2_lib (see the test
+        # BUILD entries — no-shim path).
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -503,6 +509,12 @@ filegroup(
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
         ":s2rt_marshal_shims",
+        # DEC-039 pf-4d-A: shim KEPT here because tests using this
+        # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
+        # smoke tests that declare @isolated foreign blocks but never
+        # invoke them). The no-op shim resolves the symbols without
+        # pulling in the full velac2-compiled dispatcher. Tests that
+        # need the real dispatcher use stage2_lib + stage2_runtime_objs.
         ":s2rt_isolated_dispatch_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],

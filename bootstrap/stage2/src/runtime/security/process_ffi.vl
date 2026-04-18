@@ -34,6 +34,10 @@ pub struct WorkerConfig {
     drop_privileges: bool
     worker_binary_path: string
     shmem_size_bytes: u64
+    // pf-4d-A: per-@isolated-module discriminator. Re-exec spawner
+    // appends "--worker-mode <module_id>" so the worker stub knows
+    // which module's foreign block to dispatch from. Zero is "unset".
+    module_id: u64
 }
 pub struct WorkerProcess {
     worker_id: u64
@@ -81,6 +85,10 @@ pub struct ProcessFfiManager {
     total_timeouts: u64
     is_initialized: bool
     pool_name: string
+    // pf-4d-A: per-@isolated-module discriminator. Mirrors
+    // WorkerConfig.module_id so spawn-path callers can read it from
+    // the manager directly. Zero until pool_get_or_init populates it.
+    module_id: u64
 }
 pub struct CallResult {
     success: bool
@@ -138,7 +146,8 @@ pub fn worker_config_default() WorkerConfig {
         max_memory_bytes: 268435456, max_cpu_secs: 60,
         restart_on_crash: true, max_restarts: 3,
         apply_seccomp: false, profile_name: "default", drop_privileges: false,
-        worker_binary_path: "", shmem_size_bytes: 65536 }
+        worker_binary_path: "", shmem_size_bytes: 65536,
+        module_id: 0 }
 }
 pub fn worker_config_strict(pool_size: u64, timeout_secs: u64, binary_path: string, profile_name: string) WorkerConfig {
     return WorkerConfig{
@@ -146,7 +155,8 @@ pub fn worker_config_strict(pool_size: u64, timeout_secs: u64, binary_path: stri
         max_memory_bytes: 268435456, max_cpu_secs: 60,
         restart_on_crash: true, max_restarts: 5,
         apply_seccomp: true, profile_name: profile_name, drop_privileges: true,
-        worker_binary_path: binary_path, shmem_size_bytes: 65536 }
+        worker_binary_path: binary_path, shmem_size_bytes: 65536,
+        module_id: 0 }
 }
 pub fn worker_config_transport(cfg: &WorkerConfig) TransportKind { return cfg.transport }
 pub fn worker_config_profile_name(cfg: &WorkerConfig) string { return cfg.profile_name }
@@ -178,7 +188,8 @@ pub fn process_ffi_manager_new(pool_name: string, config: WorkerConfig) ProcessF
         config: config,
         buffers: List<IpcBuffer>.new(), descriptors: List<MarshalDescriptor>.new(),
         total_calls: 0, total_crashes: 0, total_timeouts: 0,
-        is_initialized: false, pool_name: pool_name }
+        is_initialized: false, pool_name: pool_name,
+        module_id: 0 }
 }
 // Override the default POSIX spawner. Used by tests to inject the
 // Unsupported backend, and by future bare-metal init paths to plug in a

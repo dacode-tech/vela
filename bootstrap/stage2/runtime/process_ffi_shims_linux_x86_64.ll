@@ -219,3 +219,74 @@ entry:
   %r = call i32 @dup2(i32 %oldfd, i32 %newfd)
   ret i32 %r
 }
+declare i32 @strcmp(ptr, ptr)
+declare i64 @strtoull(ptr, ptr, i32)
+declare i32 @snprintf(ptr, i64, ptr, ...)
+
+@.__pf_wm_lit  = private unnamed_addr constant [14 x i8] c"--worker-mode\00"
+@.__pf_fmt_lu  = private unnamed_addr constant [4 x i8]  c"%lu\00"
+
+; Returns 1 if argv[1] equals "--worker-mode" (cstring), else 0.
+; argv_addr is a u64 holding the address of the argv array (ptr to ptr).
+define i32 @__vela_isolated_argv_is_worker_mode(i64 %argv_addr) {
+entry:
+  %argv = inttoptr i64 %argv_addr to ptr
+  %s1_ptr = getelementptr ptr, ptr %argv, i64 1
+  %a1 = load ptr, ptr %s1_ptr
+  %is_null = icmp eq ptr %a1, null
+  br i1 %is_null, label %nope, label %do_cmp
+do_cmp:
+  %r = call i32 @strcmp(ptr %a1, ptr @.__pf_wm_lit)
+  %eq = icmp eq i32 %r, 0
+  %r32 = zext i1 %eq to i32
+  ret i32 %r32
+nope:
+  ret i32 0
+}
+
+; Parses argv[2] as a base-10 u64 (atoi-like). Returns 0 on parse failure.
+define i64 @__vela_isolated_argv_get_mid(i64 %argv_addr) {
+entry:
+  %argv = inttoptr i64 %argv_addr to ptr
+  %s2_ptr = getelementptr ptr, ptr %argv, i64 2
+  %a2 = load ptr, ptr %s2_ptr
+  %is_null = icmp eq ptr %a2, null
+  br i1 %is_null, label %zero, label %do_parse
+do_parse:
+  %v = call i64 @strtoull(ptr %a2, ptr null, i32 10)
+  ret i64 %v
+zero:
+  ret i64 0
+}
+
+; Writes 8-byte LE val to fd. Used to signal an eventfd from the worker
+; stub when no Vela WorkerHandle is available (worker has only the dup2'd
+; integer fds 3/4/5).
+define void @__vela_eventfd_signal_fd(i32 %fd, i64 %val) {
+entry:
+  %slot = alloca i64, align 8
+  store i64 %val, ptr %slot, align 8
+  %r = call i64 @write(i32 %fd, ptr %slot, i64 8)
+  ret void
+}
+
+; Builds a 4-slot argv array [path, "--worker-mode", "<mid>", NULL] on the
+; heap. Returns the address of the argv array. mid_buf is also heap-
+; allocated; both leak on exec failure (child path; OS reclaims on _exit).
+define i64 @__vela_pf_build_worker_argv(ptr %path, i64 %mid) {
+entry:
+  %argv = call ptr @malloc(i64 32)
+  %mid_buf = call ptr @malloc(i64 24)
+  call i32 (ptr, i64, ptr, ...) @snprintf(ptr %mid_buf, i64 24, ptr @.__pf_fmt_lu, i64 %mid)
+  store ptr %path, ptr %argv, align 8
+  %s1 = getelementptr ptr, ptr %argv, i64 1
+  store ptr @.__pf_wm_lit, ptr %s1, align 8
+  %s2 = getelementptr ptr, ptr %argv, i64 2
+  store ptr %mid_buf, ptr %s2, align 8
+  %s3 = getelementptr ptr, ptr %argv, i64 3
+  store ptr null, ptr %s3, align 8
+  %addr = ptrtoint ptr %argv to i64
+  ret i64 %addr
+}
+
+declare ptr @malloc(i64)

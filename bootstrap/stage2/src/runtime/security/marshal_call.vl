@@ -591,3 +591,186 @@ pub fn marshal_test_case_batch_count_mismatch(shmem: u64, size: u64) i64 {
 pub fn batch_decode_for_test(shmem: u64, size: u64, expected: u64) List<MarshalResult> {
     return batch_decode(shmem, size, expected)
 }
+
+// ---------------------------------------------------------------------------
+// pf-4d-A HIGH-1 fix: per-@isolated-module ProcessFfiManager pool +
+// scalar-only dispatch entry. Lives here (not isolated_dispatch.vl) so
+// every multi-field struct return (WorkerConfig, ProcessFfiManager,
+// MarshalResult, MarshalArg) is same-file with its owner — sidestepping
+// velac2 P-LIVE-048 (cross-file struct returns degrade to opaque i64
+// and corrupt fields). isolated_dispatch.vl now only crosses the file
+// boundary with scalar params + scalar return.
+// ---------------------------------------------------------------------------
+
+// Local error codes (mirror isolated_dispatch.vl). Cross-file `pub
+// const` reads resolve to 0 in velac2 (P-LIVE), so redeclare locally.
+const PFM_ERR_NO_WORKER: i64        = 7
+const PFM_ERR_BAD_MODULE_ID: i64    = 12
+
+// Pool storage: parallel List<ProcessFfiManager> + List<u64> mids.
+// CF-3 (carry-forward, opus review): not synchronized — concurrent
+// pool init from two threads can double-allocate slots. Single-thread
+// today. Revisit when threading lands.
+var __PFM_POOL = List<ProcessFfiManager>.new()
+var __PFM_MIDS = List<u64>.new()
+
+// Lazy-init guard: module-level `var x = List<T>.new()` initializers
+// don't reliably run before first use in all velac2 configurations.
+// Mirror isolated_dispatch.vl::__iso_ensure_init() — every function
+// touching __PFM_POOL / __PFM_MIDS must call __pfm_ensure_init() first.
+var __PFM_INITIALIZED: u64 = 0
+
+fn __pfm_ensure_init() void {
+    if __PFM_INITIALIZED != 0 { return }
+    __PFM_POOL = List<ProcessFfiManager>.new()
+    __PFM_MIDS = List<u64>.new()
+    __PFM_INITIALIZED = 1
+}
+
+fn __pfm_find_slot(mid: u64) u64 {
+    __pfm_ensure_init()
+    var i: u64 = 0
+    const n = __PFM_MIDS.len()
+    for i < n {
+        if __PFM_MIDS[i] == mid { return i }
+        i = i + 1
+    }
+    return n
+}
+
+fn __pfm_marshal_err(code: i64) MarshalResult {
+    return MarshalResult{
+        error_code: code, tag: 3, value: 0, data: List<u8>.new() }
+}
+
+fn __pfm_u64_max() u64 {
+    return 18446744073709551615
+}
+
+// Construct a MarshalArg from a (tag, value) pair packed by codegen.
+// Same-file as MarshalArg (marshal.vl is in same package, but the
+// construction itself is local here so the dispatch loop never
+// receives a MarshalArg across a file boundary).
+fn __pfm_marshal_arg(tag: u64, value: u64) MarshalArg {
+    return MarshalArg{ tag: tag, value: value, data: List<u8>.new() }
+}
+
+// HIGH-2: full strict config defined here (same-file as __pfm_get_or_init)
+// so the WorkerConfig return value never crosses a file boundary. The
+// 4-arg worker_config_strict in process_ffi.vl hardcodes
+// restart_on_crash=true / max_mem=256MiB; this variant honours the
+// per-module values threaded through from __ISO_CFG_RESTART/MAX_MEM.
+fn __pfm_worker_config(pool_size: u64, shmem_bytes: u64,
+        timeout_secs: u64, restart_on_crash: u64, max_mem_bytes: u64,
+        profile_name: string) WorkerConfig {
+    var restart = false
+    if restart_on_crash != 0 { restart = true }
+    return WorkerConfig{
+        pool_size: pool_size, transport: TransportKind.SharedMemory,
+        timeout_secs: timeout_secs,
+        max_memory_bytes: max_mem_bytes, max_cpu_secs: 60,
+        restart_on_crash: restart, max_restarts: 5,
+        apply_seccomp: true, profile_name: profile_name, drop_privileges: true,
+        worker_binary_path: "__SELF__", shmem_size_bytes: shmem_bytes,
+        module_id: 0 }
+}
+
+// Returns the slot index for module_id, lazily creating it on first
+// use. HIGH-2: now consumes restart_on_crash + max_mem_bytes from the
+// caller (threaded through from __ISO_CFG_RESTART/__ISO_CFG_MAX_MEM)
+// instead of silently dropping them on the floor as the previous
+// pool_get_or_init did. Returns __pfm_u64_max() on failure.
+fn __pfm_get_or_init(module_id: u64, pool_size: u64, shmem_bytes: u64,
+        timeout_secs: u64, restart_on_crash: u64, max_mem_bytes: u64,
+        profile_name: string) u64 {
+    __pfm_ensure_init()
+    const found = __pfm_find_slot(module_id)
+    if found < __PFM_POOL.len() { return found }
+
+    var cfg = __pfm_worker_config(pool_size, shmem_bytes, timeout_secs,
+        restart_on_crash, max_mem_bytes, profile_name)
+    cfg.module_id = module_id
+
+    var mgr = process_ffi_manager_new("isolated_module", cfg)
+    mgr.module_id = module_id
+    // pf-4d-A foundation: do NOT init_pool yet (would fork workers).
+    // pf-4d-B replaces this with `process_ffi_init_pool(&mut mgr)` so
+    // the spawn → exec("/proc/self/exe", ["--worker-mode", mid]) path
+    // actually fires.
+
+    __PFM_POOL.push(mgr)
+    __PFM_MIDS.push(module_id)
+    return __PFM_POOL.len() - 1
+}
+
+// Scalar-only public dispatch entry called from
+// isolated_dispatch.vl::__vela_isolated_dispatch_call. All struct-
+// returning logic (__pfm_worker_config, process_ffi_manager_new,
+// process_ffi_marshal_call, MarshalArg construction) is same-file.
+// The crossing back to isolated_dispatch.vl is i64 only.
+//
+// Encoding: args_packed_addr -> N x {tag:u64, value:u64} (16 bytes
+// each). Returns 0 on success and writes the result value to
+// out_value_addr, or returns r.error_code (negative) on failure.
+pub fn process_ffi_module_dispatch_scalar(
+        module_id: u64, pool_size: u64, shmem_bytes: u64,
+        timeout_secs: u64, restart_on_crash: u64, max_mem_bytes: u64,
+        profile_name: string, fn_id: u64, args_count: u64,
+        args_packed_addr: u64, out_value_addr: u64) i64 {
+    __pfm_ensure_init()
+
+    // Unpack and validate args FIRST — surfaces malformed args buffer
+    // (codegen pack mis-alignment, bad addr) even when the worker pool
+    // isn't initialized yet. Preserves pf-4c's early-detection
+    // diagnostic that would otherwise be hidden by NO_WORKER returns.
+    var args = List<MarshalArg>.new()
+    var i: u64 = 0
+    for i < args_count {
+        const off = i * 16
+        const tag = __vela_volatile_load(args_packed_addr + off)
+        const val = __vela_volatile_load(args_packed_addr + off + 8)
+        args.push(__pfm_marshal_arg(tag, val))
+        i = i + 1
+    }
+
+    const slot = __pfm_get_or_init(module_id, pool_size, shmem_bytes,
+        timeout_secs, restart_on_crash, max_mem_bytes, profile_name)
+    if slot == __pfm_u64_max() {
+        return 0 - PFM_ERR_NO_WORKER
+    }
+
+    // CF-1 (carry-forward, opus review): subset 1 List indexing copies
+    // by value, so `var mgr = __PFM_POOL[slot]` mutates a LOCAL copy.
+    // Once pf-4d-B flips on init_pool + busy-counter updates, the
+    // round-trip-counter / busy-mask updates will be lost. Fix lands
+    // in pf-4d-B alongside indexed-mut support.
+    var mgr = __PFM_POOL[slot]
+    if mgr.is_initialized == false {
+        return 0 - PFM_ERR_NO_WORKER
+    }
+    const wid = process_ffi_find_idle_worker(&mgr)
+    if wid >= mgr.config.pool_size {
+        return 0 - PFM_ERR_NO_WORKER
+    }
+
+    const r = process_ffi_marshal_call(&mut mgr, wid, fn_id, &args)
+    if r.error_code != 0 { return r.error_code }
+    if out_value_addr != 0 {
+        __vela_volatile_store(out_value_addr, r.value)
+    }
+    return 0
+}
+
+// Test/debug accessors so isolated_dispatch_test can verify pool state
+// without crossing the struct boundary.
+pub fn __pfm_pool_len() u64 {
+    __pfm_ensure_init()
+    return __PFM_POOL.len()
+}
+
+pub fn __pfm_pool_has_mid(mid: u64) u64 {
+    __pfm_ensure_init()
+    const idx = __pfm_find_slot(mid)
+    if idx < __PFM_POOL.len() { return 1 }
+    return 0
+}

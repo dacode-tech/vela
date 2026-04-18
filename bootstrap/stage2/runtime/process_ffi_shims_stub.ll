@@ -120,3 +120,32 @@ entry:
   %r = call i32 @dup2(i32 %oldfd, i32 %newfd)
   ret i32 %r
 }
+
+; ---------- DEC-039 pf-4d: worker re-exec / dispatch helpers (stub) ----------
+; macOS: stage2 worker isolation isn't supported. The hook always reports
+; "not handled" so test_entry falls through to user_main as before.
+
+declare i64 @write(i32, ptr, i64)
+
+define i32 @__vela_isolated_argv_is_worker_mode(i64 %argv_addr) {
+entry:
+  ret i32 0
+}
+
+define i64 @__vela_isolated_argv_get_mid(i64 %argv_addr) {
+entry:
+  ret i64 0
+}
+
+define void @__vela_eventfd_signal_fd(i32 %fd, i64 %val) {
+entry:
+  %slot = alloca i64, align 8
+  store i64 %val, ptr %slot, align 8
+  %r = call i64 @write(i32 %fd, ptr %slot, i64 8)
+  ret void
+}
+
+define i64 @__vela_pf_build_worker_argv(ptr %path, i64 %mid) {
+entry:
+  ret i64 0
+}

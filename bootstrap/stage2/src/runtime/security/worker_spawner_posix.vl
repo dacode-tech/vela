@@ -160,7 +160,13 @@ pub fn posix_spawner_spawn(cfg: &SpawnerCfg, h: &mut WorkerHandle) i64 {
 //
 // We MUST NOT call kill(0, ...) here — that would target the parent's pgrp.
 //
-// TODO(pf-3): proper _exit shim + argv/envp builder.
+// pf-4d-A: when cfg.binary_path == "__SELF__" we re-exec the parent
+// binary itself (Linux /proc/self/exe) with argv =
+// [path, "--worker-mode", "<mid>", NULL]. The re-exec'd child's
+// test_entry trampoline calls __vela_isolated_worker_dispatch BEFORE
+// user_main, sees argv[1] == "--worker-mode", signals the parent's
+// w2p eventfd, and exits (foundation; pf-4d-B replaces the stub with
+// real worker_main).
 fn posix_spawn_child_setup(cfg: &SpawnerCfg, shmem_fd: u64,
                            parent_to_worker: u64, worker_to_parent: u64) void {
     const max_mem = cfg.max_memory_bytes
@@ -186,7 +192,17 @@ fn posix_spawn_child_setup(cfg: &SpawnerCfg, shmem_fd: u64,
     // replaces the address space; on exec failure the child enters the
     // spinloop below and is reaped via SIGTERM, kernel reclaims the fds.
     // TODO(pf-1-followup): __vela_fcntl(F_DUPFD,>=10) to remap originals.
-    __vela_proc_execve(cfg.binary_path, 0, 0)
+
+    // pf-4d-A: choose the exec target. "__SELF__" → /proc/self/exe with
+    // a worker-mode argv. Anything else → existing pf-1 behaviour
+    // (execve(path, NULL, NULL)) so non-isolated callers stay
+    // compatible.
+    if cfg.binary_path == "__SELF__" {
+        const argv = __vela_pf_build_worker_argv("/proc/self/exe", cfg.module_id)
+        __vela_proc_execve("/proc/self/exe", argv, 0)
+    } else {
+        __vela_proc_execve(cfg.binary_path, 0, 0)
+    }
     // On exec failure: spin in child. Parent reaps via SIGTERM+waitpid.
     // CANNOT call kill(0, 9) here -- pid 0 = process group of caller, and
     // the child inherited the parent compiler's pgrp.
@@ -195,6 +211,12 @@ fn posix_spawn_child_setup(cfg: &SpawnerCfg, shmem_fd: u64,
         // busy-wait; parent will reap us
     }
 }
+
+// pf-4d-A FFI shim -- defined in process_ffi_shims_*.ll. Builds a heap-
+// allocated argv array [path, "--worker-mode", "<mid>", NULL] and
+// returns its address. mid_buf is also heap-allocated; both leak on
+// exec failure (child path; OS reclaims on _exit).
+fn __vela_pf_build_worker_argv(path: string, mid: u64) u64
 
 // ---------------------------------------------------------------------------
 // posix_release_handle_resources -- private helper. Closes IPC resources
