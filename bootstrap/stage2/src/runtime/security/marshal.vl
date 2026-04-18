@@ -1,0 +1,499 @@
+// runtime/security/marshal.vl -- Parent-side IPC marshal layer (DEC-039 pf-3).
+//
+// Encodes call params into a worker's shmem region using a tagged wire
+// format and decodes the worker's tagged result. Pure data-plane: no
+// signaling here (see marshal_call.vl for the high-level call/wait/decode
+// orchestrator that builds on top of this module + WorkerSpawner).
+//
+// Wire format (all u64-aligned, little-endian on shared memory):
+//
+//   offset  0 : magic         = 0x56454C4146494343  ("VELAFICC", LE)
+//   offset  8 : fn_id         (caller-assigned function discriminant)
+//   offset 16 : n_params
+//   offset 24 : status_slot   (worker writes 0=ok, 1=err; parent clears)
+//   offset 32 : params...     (each: tag, value_or_len, [data padded])
+//
+//   offset RESULTS_REGION_OFFSET (2048):
+//     u64 reply_magic   = magic+1 (worker stamps before signaling parent)
+//     u64 result_count
+//     [tag, value_or_len, data...] per result
+//
+// Tag values (fits in u64; stored as u64 in struct per P-LIVE-048):
+//   0 = U64    — value field carries a u64
+//   1 = I64    — value field carries an i64 reinterpreted as u64
+//   2 = Bytes  — value field is byte length; data follows inline,
+//                packed 8 bytes per u64 word, little-endian, last
+//                word zero-padded to u64 boundary
+//   3 = Void   — neither value nor data present (still occupies one
+//                u64 slot for the tag, no value slot)
+//
+// Errors are returned as negated discriminants (negative i64) so
+// callers can distinguish from a 0/positive new-offset return without
+// crossing P-LIVE-048 enum-return boundaries.
+
+pub const MARSHAL_MAGIC: u64       = 0x56454C4146494343
+pub const MARSHAL_REPLY_MAGIC: u64 = 0x56454C4146494344
+pub const RESULTS_REGION_OFFSET: u64 = 2048
+
+const HEADER_SIZE: u64 = 32
+
+const TAG_U64: u64   = 0
+const TAG_I64: u64   = 1
+const TAG_BYTES: u64 = 2
+const TAG_VOID: u64  = 3
+
+// Negated discriminants returned on failure. `pub` so marshal_call.vl
+// (and any future cross-file caller) can name them instead of using
+// magic literals that could silently drift.
+//
+// Note: ERR_NO_WORKER=7, ERR_SIGNAL_FAIL=8, ERR_WAIT_FAIL=9 live in
+// marshal_call.vl (orchestrator concerns, not data-plane).
+pub const ERR_SHMEM_TOO_SMALL: i64       = 1
+pub const ERR_INVALID_MAGIC: i64         = 2
+pub const ERR_BAD_RESULT_TAG: i64        = 3
+pub const ERR_WORKER_ERR: i64            = 4
+pub const ERR_MAGIC_MISMATCH: i64        = 5
+pub const ERR_NULL_SHMEM: i64            = 6
+pub const ERR_BATCH_COUNT_MISMATCH: i64  = 10
+pub const ERR_LENGTH_OVERFLOW: i64       = 11
+
+pub enum MarshalTag {
+    U64
+    I64
+    Bytes
+    Void
+}
+
+pub fn marshal_tag_code(t: MarshalTag) u64 {
+    match t {
+        MarshalTag.U64   => { return 0 }
+        MarshalTag.I64   => { return 1 }
+        MarshalTag.Bytes => { return 2 }
+        MarshalTag.Void  => { return 3 }
+    }
+}
+
+pub fn marshal_tag_name(t: MarshalTag) string {
+    match t {
+        MarshalTag.U64   => { return "u64" }
+        MarshalTag.I64   => { return "i64" }
+        MarshalTag.Bytes => { return "bytes" }
+        MarshalTag.Void  => { return "void" }
+    }
+}
+
+// MarshalArg / MarshalResult store `tag` as u64 (not the enum) so the
+// values can cross file boundaries safely (P-LIVE-048).
+pub struct MarshalArg {
+    tag: u64
+    value: u64
+    data: List<u8>
+}
+
+pub struct MarshalResult {
+    error_code: i64
+    tag: u64
+    value: u64
+    data: List<u8>
+}
+
+pub fn marshal_arg_u64(v: u64) MarshalArg {
+    return MarshalArg{ tag: TAG_U64, value: v, data: List<u8>.new() }
+}
+
+// Bit-preserving i64 → u64 reinterpret. Implemented in marshal_shims.ll
+// because subset 0 lacks a static_cast and the natural arithmetic form
+// (v + 2^63 + 2^63) overflows the signed-i64 bound the compiler enforces
+// on the intermediate. The shim is a no-op `ret %0` — LLVM treats the
+// two integer types as the same bit pattern.
+fn __vela_i64_to_u64_bits(v: i64) u64
+
+pub fn marshal_arg_i64(v: i64) MarshalArg {
+    return MarshalArg{ tag: TAG_I64, value: __vela_i64_to_u64_bits(v), data: List<u8>.new() }
+}
+
+pub fn marshal_arg_bytes(b: List<u8>) MarshalArg {
+    return MarshalArg{ tag: TAG_BYTES, value: b.len(), data: b }
+}
+
+pub fn marshal_arg_void() MarshalArg {
+    return MarshalArg{ tag: TAG_VOID, value: 0, data: List<u8>.new() }
+}
+
+// MarshalArg accessors (for cross-file callers / pf-4 codegen).
+pub fn marshal_arg_tag(a: &MarshalArg) u64        { return a.tag }
+pub fn marshal_arg_value(a: &MarshalArg) u64      { return a.value }
+pub fn marshal_arg_data_len(a: &MarshalArg) u64   { return a.data.len() }
+
+// MarshalResult accessors.
+pub fn marshal_result_ok(r: &MarshalResult) bool       { return r.error_code == 0 }
+pub fn marshal_result_error_code(r: &MarshalResult) i64 { return r.error_code }
+pub fn marshal_result_tag(r: &MarshalResult) u64       { return r.tag }
+pub fn marshal_result_value(r: &MarshalResult) u64     { return r.value }
+pub fn marshal_result_data_len(r: &MarshalResult) u64  { return r.data.len() }
+pub fn marshal_result_data_byte(r: &MarshalResult, i: u64) u64 {
+    if i >= r.data.len() { return 0 }
+    return r.data[i]
+}
+
+fn marshal_result_err(code: i64) MarshalResult {
+    return MarshalResult{ error_code: code, tag: TAG_VOID, value: 0, data: List<u8>.new() }
+}
+
+// ---------------------------------------------------------------------------
+// Encode
+// ---------------------------------------------------------------------------
+
+// Number of u64 words needed to hold `byte_len` bytes (ceil_div by 8).
+pub fn padded_words(byte_len: u64) u64 {
+    return (byte_len + 7) / 8
+}
+
+// Padded byte size for a packed Bytes payload.
+pub fn padded_bytes(byte_len: u64) u64 {
+    return padded_words(byte_len) * 8
+}
+
+// Overflow-safe padded byte count for an UNTRUSTED `byte_len` (e.g. from
+// a worker reply). Returns the padded byte count on success, or a
+// negated ERR_* on overflow / oversize. A malicious worker can stamp
+// e.g. 0xFFFFFFFFFFFFFFFF in the length slot; the naive
+// `(byte_len + 7) / 8` then wraps to a tiny value, the bound check
+// passes, and the decoder happily reads garbage.
+//
+// IMPLEMENTATION NOTE: velac2 emits `icmp sgt` (signed) for `>` even on
+// u64 operands, so a direct `byte_len > remaining` comparison would let
+// any byte_len with the top bit set (i.e. the dangerous range) through
+// because such a value compares as a negative i64. We therefore reject
+// any byte_len whose high bit is set FIRST via a bitwise AND; after
+// that all values are in [0, 2^63) and signed compare is correct.
+pub fn safe_padded_bytes(byte_len: u64, remaining: u64) i64 {
+    const high_bit = byte_len & 0x8000000000000000
+    if high_bit != 0 { return 0 - ERR_LENGTH_OVERFLOW }
+    if byte_len > remaining { return 0 - ERR_LENGTH_OVERFLOW }
+    const padded = padded_bytes(byte_len)
+    if padded > remaining { return 0 - ERR_LENGTH_OVERFLOW }
+    return padded
+}
+
+// Pack 8 bytes from `data` starting at byte index `start` into a single u64
+// (little-endian). Bytes past the end of `data` are zero-padded.
+fn pack_word(data: &List<u8>, start: u64) u64 {
+    var word: u64 = 0
+    var i: u64 = 0
+    const len = data.len()
+    for i < 8 {
+        const idx = start + i
+        if idx < len {
+            const b = data[idx] & 0xFF
+            word = word | (b << (i * 8))
+        }
+        i = i + 1
+    }
+    return word
+}
+
+// Encode a single MarshalArg starting at `offset`. Returns the new offset
+// (next free byte) on success, or a negative ERR_* on failure.
+// `pub` so marshal_call.vl can reuse it from the batch encoder.
+pub fn encode_one_arg(shmem: u64, max: u64, offset: u64, arg: &MarshalArg) i64 {
+    var off = offset
+    // Tag slot.
+    if off + 8 > max { return 0 - ERR_SHMEM_TOO_SMALL }
+    __vela_volatile_store(shmem + off, arg.tag)
+    off = off + 8
+
+    if arg.tag == TAG_VOID {
+        return off
+    }
+
+    // Value-or-length slot.
+    if off + 8 > max { return 0 - ERR_SHMEM_TOO_SMALL }
+    __vela_volatile_store(shmem + off, arg.value)
+    off = off + 8
+
+    if arg.tag == TAG_BYTES {
+        const blen = arg.data.len()
+        const pad  = padded_bytes(blen)
+        if off + pad > max { return 0 - ERR_SHMEM_TOO_SMALL }
+        var w: u64 = 0
+        const wcount = padded_words(blen)
+        for w < wcount {
+            const word = pack_word(&arg.data, w * 8)
+            __vela_volatile_store(shmem + off + w * 8, word)
+            w = w + 1
+        }
+        off = off + pad
+    }
+    return off
+}
+
+// Encode the call header + every arg into shmem. Args region is bounded
+// by RESULTS_REGION_OFFSET so the worker's reply has a guaranteed slot.
+// Returns 0 on success or a negated ERR_* discriminant on failure.
+pub fn marshal_encode(shmem_addr: u64, shmem_size: u64, fn_id: u64, args: &List<MarshalArg>) i64 {
+    if shmem_addr == 0 { return 0 - ERR_NULL_SHMEM }
+    if shmem_size < HEADER_SIZE { return 0 - ERR_SHMEM_TOO_SMALL }
+
+    // Bound the args region so the reply slot is always reachable.
+    var arg_max = shmem_size
+    if RESULTS_REGION_OFFSET < shmem_size {
+        arg_max = RESULTS_REGION_OFFSET
+    }
+    if arg_max < HEADER_SIZE { return 0 - ERR_SHMEM_TOO_SMALL }
+
+    __vela_volatile_store(shmem_addr +  0, MARSHAL_MAGIC)
+    __vela_volatile_store(shmem_addr +  8, fn_id)
+    __vela_volatile_store(shmem_addr + 16, args.len())
+    __vela_volatile_store(shmem_addr + 24, 0)  // status_slot cleared
+
+    // Also clear the reply-magic slot so a stale prior reply can't fool
+    // the decoder into reading garbage.
+    if RESULTS_REGION_OFFSET + 8 <= shmem_size {
+        __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, 0)
+    }
+
+    var off: u64 = HEADER_SIZE
+    var i: u64 = 0
+    const n = args.len()
+    for i < n {
+        const arg = args[i]
+        const next = encode_one_arg(shmem_addr, arg_max, off, &arg)
+        if next < 0 { return next }
+        off = next
+        i = i + 1
+    }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Decode
+// ---------------------------------------------------------------------------
+
+// Read `byte_len` bytes from shmem starting at `offset` into a fresh List<u8>.
+// Reads are word-at-a-time via __vela_volatile_load + per-byte unpack.
+pub fn read_bytes(shmem: u64, offset: u64, byte_len: u64) List<u8> {
+    var out = List<u8>.new()
+    var w: u64 = 0
+    const wcount = padded_words(byte_len)
+    for w < wcount {
+        const word = __vela_volatile_load(shmem + offset + w * 8)
+        var i: u64 = 0
+        for i < 8 {
+            const idx = w * 8 + i
+            if idx < byte_len {
+                const sh = i * 8
+                const b = (word >> sh) & 0xFF
+                out.push(b)
+            }
+            i = i + 1
+        }
+        w = w + 1
+    }
+    return out
+}
+
+// ---------------------------------------------------------------------------
+// Shared single-result decoder. Used by both the single-call decoder
+// (marshal_decode_result) and the batch decoder in marshal_call.vl.
+// Centralizing this dispatch is the only safe way to keep the wire
+// format consistent — earlier batch_decode drift caused TAG_VOID and
+// unknown-tag bugs (review issue D).
+//
+// On success: result.error_code == 0 and `new_offset` is written via the
+//   one-element List<u64> `out_off` (cross-file struct returns with
+//   multiple primitive fields are fine, but returning the offset via a
+//   side-channel List avoids needing a tuple type in subset 0).
+// On failure: result.error_code is the negated ERR_*; out_off unchanged.
+// ---------------------------------------------------------------------------
+pub struct DecodeOneOutcome {
+    error_code: i64
+    tag: u64
+    value: u64
+    data: List<u8>
+    new_offset: u64
+}
+
+pub fn decode_one_outcome_err(code: i64) DecodeOneOutcome {
+    return DecodeOneOutcome{
+        error_code: code, tag: TAG_VOID, value: 0,
+        data: List<u8>.new(), new_offset: 0 }
+}
+
+// Decode one [tag, value?, data?] record at `off`. `max` is an upper bound
+// (typically shmem_size). Used by both single-call and batch decoders so
+// the wire format dispatch only lives in one place.
+pub fn decode_one_record(shmem: u64, max: u64, off: u64) DecodeOneOutcome {
+    if off + 8 > max { return decode_one_outcome_err(0 - ERR_SHMEM_TOO_SMALL) }
+    const tag = __vela_volatile_load(shmem + off)
+    var cursor = off + 8
+
+    if tag == TAG_VOID {
+        return DecodeOneOutcome{
+            error_code: 0, tag: TAG_VOID, value: 0,
+            data: List<u8>.new(), new_offset: cursor }
+    }
+    if tag != TAG_U64 and tag != TAG_I64 and tag != TAG_BYTES {
+        return decode_one_outcome_err(0 - ERR_BAD_RESULT_TAG)
+    }
+
+    if cursor + 8 > max { return decode_one_outcome_err(0 - ERR_SHMEM_TOO_SMALL) }
+    const value = __vela_volatile_load(shmem + cursor)
+    cursor = cursor + 8
+
+    var data = List<u8>.new()
+    if tag == TAG_BYTES {
+        const remaining = max - cursor
+        const pad = safe_padded_bytes(value, remaining)
+        if pad < 0 { return decode_one_outcome_err(pad) }
+        data = read_bytes(shmem, cursor, value)
+        cursor = cursor + pad
+    }
+    return DecodeOneOutcome{
+        error_code: 0, tag: tag, value: value, data: data, new_offset: cursor }
+}
+
+// Decode the worker's reply from the results region. Validates the reply
+// magic (worker stamps MARSHAL_REPLY_MAGIC before signaling parent) and
+// the status slot. Returns a MarshalResult with .error_code == 0 on
+// success, or .error_code == -ERR_* on failure.
+//
+// Only the FIRST result is returned (single return value is the common
+// case for pf-4 codegen). Multi-result decoding can be layered on later.
+pub fn marshal_decode_result(shmem_addr: u64, shmem_size: u64) MarshalResult {
+    if shmem_addr == 0 { return marshal_result_err(-ERR_NULL_SHMEM) }
+    if shmem_size < RESULTS_REGION_OFFSET + 24 {
+        return marshal_result_err(-ERR_SHMEM_TOO_SMALL)
+    }
+
+    // Worker stores 0 (ok) or 1 (err) in header status_slot.
+    const status = __vela_volatile_load(shmem_addr + 24)
+    if status != 0 { return marshal_result_err(-ERR_WORKER_ERR) }
+
+    const reply_magic = __vela_volatile_load(shmem_addr + RESULTS_REGION_OFFSET)
+    if reply_magic != MARSHAL_REPLY_MAGIC {
+        return marshal_result_err(-ERR_MAGIC_MISMATCH)
+    }
+
+    const result_count = __vela_volatile_load(shmem_addr + RESULTS_REGION_OFFSET + 8)
+    if result_count == 0 {
+        return MarshalResult{ error_code: 0, tag: TAG_VOID, value: 0, data: List<u8>.new() }
+    }
+
+    var off = RESULTS_REGION_OFFSET + 16
+    if off + 8 > shmem_size { return marshal_result_err(0 - ERR_SHMEM_TOO_SMALL) }
+    const tag = __vela_volatile_load(shmem_addr + off)
+    off = off + 8
+
+    if tag == TAG_VOID {
+        return MarshalResult{ error_code: 0, tag: TAG_VOID, value: 0, data: List<u8>.new() }
+    }
+    if tag != TAG_U64 and tag != TAG_I64 and tag != TAG_BYTES {
+        return marshal_result_err(0 - ERR_BAD_RESULT_TAG)
+    }
+
+    if off + 8 > shmem_size { return marshal_result_err(0 - ERR_SHMEM_TOO_SMALL) }
+    const value = __vela_volatile_load(shmem_addr + off)
+    off = off + 8
+
+    var data = List<u8>.new()
+    if tag == TAG_BYTES {
+        // Use safe_padded_bytes to reject malicious lengths (review issue B).
+        const remaining = shmem_size - off
+        const pad_i = safe_padded_bytes(value, remaining)
+        if pad_i < 0 { return marshal_result_err(pad_i) }
+        data = read_bytes(shmem_addr, off, value)
+    }
+    return MarshalResult{ error_code: 0, tag: tag, value: value, data: data }
+}
+
+// ---------------------------------------------------------------------------
+// Test helpers (compiled into stage2_lib for tests; cheap and self-contained).
+// Real code never calls these — tests use them to fake a worker reply
+// without having to spawn a real process.
+// ---------------------------------------------------------------------------
+
+// Stamp a U64 reply at the results region so a subsequent
+// marshal_decode_result will see a well-formed worker response.
+pub fn marshal_test_write_u64_reply(shmem_addr: u64, value: u64) void {
+    if shmem_addr == 0 { return }
+    __vela_volatile_store(shmem_addr + 24, 0)  // status: ok
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, MARSHAL_REPLY_MAGIC)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 8, 1)  // result_count
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 16, TAG_U64)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 24, value)
+}
+
+// Stamp a Bytes reply with `data` packed at the results region.
+pub fn marshal_test_write_bytes_reply(shmem_addr: u64, data: List<u8>) void {
+    if shmem_addr == 0 { return }
+    __vela_volatile_store(shmem_addr + 24, 0)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, MARSHAL_REPLY_MAGIC)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 8, 1)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 16, TAG_BYTES)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 24, data.len())
+    var w: u64 = 0
+    const wcount = padded_words(data.len())
+    for w < wcount {
+        const word = pack_word(&data, w * 8)
+        __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 32 + w * 8, word)
+        w = w + 1
+    }
+}
+
+// Corrupt the reply magic to simulate a torn / unwritten reply.
+pub fn marshal_test_corrupt_reply_magic(shmem_addr: u64) void {
+    if shmem_addr == 0 { return }
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, 0xDEADBEEF)
+}
+
+// Read header magic back — used by tests to confirm encode wrote it.
+pub fn marshal_test_read_magic(shmem_addr: u64) u64 {
+    if shmem_addr == 0 { return 0 }
+    return __vela_volatile_load(shmem_addr)
+}
+
+pub fn marshal_test_read_u64(shmem_addr: u64, offset: u64) u64 {
+    if shmem_addr == 0 { return 0 }
+    return __vela_volatile_load(shmem_addr + offset)
+}
+
+// Stamp an I64 reply with the given raw u64 wire value (caller is
+// responsible for the two's-complement encoding).
+pub fn marshal_test_write_i64_reply(shmem_addr: u64, raw: u64) void {
+    if shmem_addr == 0 { return }
+    __vela_volatile_store(shmem_addr + 24, 0)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, MARSHAL_REPLY_MAGIC)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 8, 1)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 16, TAG_I64)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 24, raw)
+}
+
+// Stamp a Bytes-tagged reply with an arbitrary length but no payload —
+// used by the malicious-worker overflow test (review issue B).
+pub fn marshal_test_write_bytes_reply_raw_len(shmem_addr: u64, raw_len: u64) void {
+    if shmem_addr == 0 { return }
+    __vela_volatile_store(shmem_addr + 24, 0)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, MARSHAL_REPLY_MAGIC)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 8, 1)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 16, TAG_BYTES)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 24, raw_len)
+}
+
+// Stamp a batch reply header (reply_magic + count). Test cases then
+// hand-fill individual records via marshal_test_write_at.
+pub fn marshal_test_write_batch_header(shmem_addr: u64, count: u64, status: u64) void {
+    if shmem_addr == 0 { return }
+    __vela_volatile_store(shmem_addr + 24, status)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, MARSHAL_REPLY_MAGIC)
+    __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 8, count)
+}
+
+// Generic single-word write used by batch test cases. Wraps
+// __vela_volatile_store so test cases don't accumulate enough inline
+// stores to trigger the velac2 IR-gen quirk (multiple inline volatile
+// stores in one fn body crashed the compiler — work-around, not a fix).
+pub fn marshal_test_write_at(shmem_addr: u64, offset: u64, value: u64) void {
+    if shmem_addr == 0 { return }
+    __vela_volatile_store(shmem_addr + offset, value)
+}

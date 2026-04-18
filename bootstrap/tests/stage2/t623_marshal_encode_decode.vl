@@ -1,0 +1,125 @@
+// DEC-039 sw-4 (pf-3): marshal-layer wire-format roundtrip test.
+//
+// Verifies the parent-side encode/decode logic in marshal.vl /
+// marshal_call.vl WITHOUT spawning a real worker. Uses libc malloc
+// to obtain a fake shmem region, then calls into stage2 test-case
+// helpers that build args, encode, fake a worker reply, and decode.
+//
+// Each helper returns 0 on success or a non-zero numeric tag identifying
+// which assertion failed (see marshal_call.vl marshal_test_case_* for
+// the tag-to-assertion map).
+//
+// EXPECT: === t623_marshal_encode_decode ===
+// EXPECT: case_a u64_roundtrip: 0 (ok)
+// EXPECT: case_b bytes_encode: 0 (ok)
+// EXPECT: case_c overflow_rejected: 0 (ok)
+// EXPECT: case_d decode_u64: 0 (ok)
+// EXPECT: case_e bad_magic: 0 (ok)
+// EXPECT: case_f decode_bytes: 0 (ok)
+// EXPECT: case_g i64_bits: 0 (ok)
+// EXPECT: case_h byte_len_overflow: 0 (ok)
+// EXPECT: case_i batch_status_err: 0 (ok)
+// EXPECT: case_j batch_mixed: 0 (ok)
+// EXPECT: case_k batch_unknown_tag: 0 (ok)
+// EXPECT: case_l batch_count_mismatch: 0 (ok)
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_marshal_test_alloc(size: i64) i64
+fn __vela_marshal_test_free(addr: i64) i64
+
+// stage2 marshal test entry points (declared with i64 ABI for cross-stage call).
+fn marshal_test_case_u64_roundtrip(shmem: i64, size: i64) i64
+fn marshal_test_case_bytes_encode(shmem: i64, size: i64) i64
+fn marshal_test_case_overflow(shmem: i64, size: i64) i64
+fn marshal_test_case_decode_u64(shmem: i64, size: i64) i64
+fn marshal_test_case_bad_magic(shmem: i64, size: i64) i64
+fn marshal_test_case_decode_bytes(shmem: i64, size: i64) i64
+fn marshal_test_case_i64_bits(shmem: i64, size: i64) i64
+fn marshal_test_case_byte_len_overflow(shmem: i64, size: i64) i64
+fn marshal_test_case_batch_status_err(shmem: i64, size: i64) i64
+fn marshal_test_case_batch_mixed(shmem: i64, size: i64) i64
+fn marshal_test_case_batch_unknown_tag(shmem: i64, size: i64) i64
+fn marshal_test_case_batch_count_mismatch(shmem: i64, size: i64) i64
+
+// Test cases return a small status code; render via a local lookup table to
+// avoid pulling in __vela_i64_to_string (which collides with the velac1
+// builtin declaration when re-declared from user code).
+fn digit(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    return "9"
+}
+
+// Render an i64 as a decimal string. Negatives prefixed with '-'. Sufficient
+// for the small status codes (-100..700) the marshal test cases return.
+fn status(rc: i64) string {
+    if rc == 0 { return "0 (ok)" }
+    var n = rc
+    var sign: string = ""
+    if n < 0 {
+        sign = "-"
+        n = 0 - n
+    }
+    var digits: string = ""
+    for n > 0 {
+        const d = n - ((n / 10) * 10)
+        digits = digit(d) + digits
+        n = n / 10
+    }
+    return sign + digits
+}
+
+fn main() void {
+    println("=== t623_marshal_encode_decode ===")
+
+    // Allocate a 4 KiB region: args fit in [0, 2048), reply fits in [2048, 4096).
+    const size: i64 = 4096
+    const shmem = __vela_marshal_test_alloc(size)
+
+    const a = marshal_test_case_u64_roundtrip(shmem, size)
+    println("case_a u64_roundtrip: {status(a)}")
+
+    const b = marshal_test_case_bytes_encode(shmem, size)
+    println("case_b bytes_encode: {status(b)}")
+
+    const c = marshal_test_case_overflow(shmem, size)
+    println("case_c overflow_rejected: {status(c)}")
+
+    const d = marshal_test_case_decode_u64(shmem, size)
+    println("case_d decode_u64: {status(d)}")
+
+    const e = marshal_test_case_bad_magic(shmem, size)
+    println("case_e bad_magic: {status(e)}")
+
+    const f = marshal_test_case_decode_bytes(shmem, size)
+    println("case_f decode_bytes: {status(f)}")
+
+    const g = marshal_test_case_i64_bits(shmem, size)
+    println("case_g i64_bits: {status(g)}")
+
+    const h = marshal_test_case_byte_len_overflow(shmem, size)
+    println("case_h byte_len_overflow: {status(h)}")
+
+    const i_rc = marshal_test_case_batch_status_err(shmem, size)
+    println("case_i batch_status_err: {status(i_rc)}")
+
+    const j = marshal_test_case_batch_mixed(shmem, size)
+    println("case_j batch_mixed: {status(j)}")
+
+    const k = marshal_test_case_batch_unknown_tag(shmem, size)
+    println("case_k batch_unknown_tag: {status(k)}")
+
+    const l = marshal_test_case_batch_count_mismatch(shmem, size)
+    println("case_l batch_count_mismatch: {status(l)}")
+
+    __vela_marshal_test_free(shmem)
+    println("PASS")
+}

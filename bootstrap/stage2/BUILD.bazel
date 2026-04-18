@@ -127,6 +127,10 @@ _SRC_ONLY_EXCLUDES = [
     # codegen.vl doesn't expose. velac2_seed is legacy (bootstrap_chain
     # only); the production velac2 path has the real implementation.
     "src/codegen/ffi.vl",
+    # DEC-039 pf-3: marshal layer uses __vela_volatile_load/store
+    # intrinsics that exist only in velac2's codegen, not velac1's.
+    "src/runtime/security/marshal.vl",
+    "src/runtime/security/marshal_call.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier
@@ -280,6 +284,7 @@ filegroup(
         "runtime/tui_helpers.ll",
         "runtime/asm_shims.ll",
         "runtime/ffi_shims.ll",
+        "runtime/marshal_shims.ll",
     ] + select({
         ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],
@@ -366,6 +371,7 @@ llc_object(
     "inline_test_stubs.ll",
     "fmt_helpers.ll",
     "ffi_shims.ll",
+    "marshal_shims.ll",
 ]]
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
@@ -455,6 +461,7 @@ filegroup(
         ":s2rt_ffi_shims",
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
+        ":s2rt_marshal_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
@@ -479,6 +486,7 @@ filegroup(
         ":s2rt_ffi_shims",
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
+        ":s2rt_marshal_shims",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )
