@@ -396,6 +396,7 @@ pub enum Expr {
     Closure(ClosureExpr)
     Spread(SpreadExpr)
     Unsafe(UnsafeExpr)
+    Await(AwaitExpr)
 }
 
 pub struct IdentExpr {
@@ -563,4 +564,10 @@ pub struct UnsafeExpr {
     pos: Pos
     reason: string
     body: Block
+}
+
+// DEC-020/021: postfix `await` operator. Awaits a Future/Task value.
+pub struct AwaitExpr {
+    inner: Expr
+    pos: Pos
 }

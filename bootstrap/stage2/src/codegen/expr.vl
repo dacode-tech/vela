@@ -11,7 +11,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit, BitSliceExpr, UnsafeExpr,
+    SliceExpr, FieldInit, BitSliceExpr, UnsafeExpr, AwaitExpr,
 }
 use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
@@ -151,6 +151,12 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         }
         Expr.Slice(e) => { return codegen_slice(ctx, &e) }
         Expr.BitSlice(e) => { return codegen_bitslice(ctx, &e) }
+        Expr.Await(e) => {
+            // DEC-020/021: await currently lowers to its inner expression.
+            // Real suspension/resumption lands when the executor wires in.
+            const inner = AwaitExpr.__field_get_inner(e)
+            return codegen_expr(ctx, &inner)
+        }
     }
     return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
 }

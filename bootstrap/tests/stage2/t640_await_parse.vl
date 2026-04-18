@@ -1,0 +1,26 @@
+// Test: DEC-020/021 — postfix `await` operator parses + lowers as a no-op.
+//
+// At this stage the await keyword is recognized by the lexer, parsed as a
+// postfix operator, and threaded through the checker / HIR / codegen as a
+// pass-through. The async executor (sec-wire) is not yet wired in, so the
+// emitted IR for `inner_call() await` is identical to `inner_call()`.
+//
+// IR-shape test (vela_ir_test): we verify that the emitted IR contains
+// a `call ... @inner_call(` site even though the source uses `await`.
+// That proves await did not insert any extra call/intrinsic and did
+// not break codegen of the awaited expression.
+
+fn println(s: string) void
+
+async fn inner_call() i32 {
+    return 7
+}
+
+async fn outer() i32 {
+    const x = inner_call() await
+    return x
+}
+
+fn main() i32 {
+    return 0
+}

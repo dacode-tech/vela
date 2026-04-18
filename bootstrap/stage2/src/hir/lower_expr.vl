@@ -11,7 +11,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, FieldInit,
     ArrayLitExpr, IfExpr, MatchExpr, MatchArm, ClosureExpr,
     RangeExpr, SpreadExpr, SliceExpr, ClosureParam, ExprStmt,
-    UnsafeExpr,
+    UnsafeExpr, AwaitExpr,
 }
 use hir {
     HirExpr, IdentHirExpr, IntLitHirExpr, FloatLitHirExpr,
@@ -74,6 +74,13 @@ impl Lowerer {
                 self.lower_expr(&x.hi)
                 self.lower_expr(&x.lo)
                 return hir_int_lit(0, TYPE_I64, x.dot_pos)
+            }
+            Expr.Await(x) => {
+                // DEC-020/021: pass-through until executor lands.
+                // Use accessor (velac1 quirk: chained field access on
+                // match-extracted structs is unreliable).
+                const inner = AwaitExpr.__field_get_inner(x)
+                return self.lower_expr(&inner)
             }
         }
     }
@@ -504,6 +511,7 @@ fn pattern_pos(e: &Expr) Pos {
         Expr.Slice(x) => { return x.lb_pos }
         Expr.BitSlice(x) => { return x.dot_pos }
         Expr.Spread(x) => { return x.pos }
+        Expr.Await(x) => { return x.pos }
     }
 }
 

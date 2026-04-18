@@ -462,9 +462,24 @@ vela_ir_test(
     ],
 )
 
+# DEC-020/021: postfix `await` operator parses + lowers as no-op pass-through.
+# IR-shape test: verifies `inner_call() await` emits exactly one
+# `call i32 @inner_call()` (await is a no-op until the executor lands).
+vela_ir_test(
+    name = "t640_await_parse",
+    size = "small",
+    src = "stage2/t640_await_parse.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        "define internal i32 @inner_call()",
+        "define internal i32 @outer()",
+        "call i32 @inner_call()",
+    ],
+)
+
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t640_await_parse"],
 )
 
 # ============================================================

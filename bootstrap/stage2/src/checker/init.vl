@@ -456,6 +456,10 @@ impl Checker {
                 self.check_init_expr(tracker, &bs.hi)
                 self.check_init_expr(tracker, &bs.lo)
             }
+            Expr.Await(aw) => {
+                const inner = AwaitExpr.__field_get_inner(aw)
+                self.check_init_expr(tracker, &inner)
+            }
         }
     }
 }

@@ -616,6 +616,12 @@ impl Checker {
             Expr.Spread(sp) => {
                 return self.check_expr(&sp.x)
             }
+            Expr.Await(aw) => {
+                // DEC-020/021: await is currently a pass-through stub.
+                // Effect/context validation lives in async_check.vl (sec-wire).
+                const inner = AwaitExpr.__field_get_inner(aw)
+                return self.check_expr(&inner)
+            }
             Expr.BitSlice(bs) => {
                 // TODO(stage2): validate bs.x is integer type (velac1 type_name on
                 // check_expr return is unreliable — DEC-033 string-based narrowing)

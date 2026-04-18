@@ -1,0 +1,399 @@
+// checker/async_calls.vl -- Await-site validation pass.
+//
+// The main per-call effect propagation rules of DEC-011 (e.g. async
+// callee from sync caller, blocking callee from async caller) are
+// already enforced as hard errors in checker/expr.vl via
+// Checker.emit_effect_error. This pass intentionally does NOT
+// duplicate those diagnostics. Instead it focuses on the new
+// `await` keyword (DEC-020/021), which the existing per-call effect
+// check does not see, and emits warnings for two narrow cases:
+//
+//   - AwaitOutsideAsync: `expr await` appears in a non-async fn.
+//   - AwaitOnNonAsyncCallee: `f() await` where `f` is a direct ident
+//     call to a function with no `async` effect annotation.
+//
+// Pass A (effect-set construction) and Pass B (body walker)
+// infrastructure is kept so future await/spawn/task-group rules can
+// be layered in without re-architecting the traversal. Severities
+// are kept at warning until annotations are pervasive.
+//
+// Method calls and dynamic dispatch are intentionally skipped --
+// only Expr.Ident callees on Expr.Call are inspected.
+//
+//   - No closures with `!`, no index assignment, no `as` casts
+//   - String comparison via str_eq()
+//   - ASCII-only comments
+//   - First fn parameter on same line as fn name
+
+use token { Pos }
+use ast {
+    File, Decl, FnDecl, ImplDecl, StructDecl,
+    Block, Stmt, Expr, CallExpr, MatchArm, AwaitExpr,
+}
+use types { str_eq, FuncTypeInfo }
+use checker { Checker }
+use async_check {
+    EffectSet, AsyncContext,
+}
+
+// ============================================================
+// Effect-set construction from FnDecl annotation
+// ============================================================
+
+// make_empty_effect_set returns an all-false EffectSet. Inlined here
+// (rather than reusing the constructor in async_check.vl) because
+// cross-file struct returns degrade to opaque i64 in velac2
+// (P-LIVE-048).
+fn make_empty_effect_set() EffectSet {
+    return EffectSet {
+        has_io: false,
+        has_async: false,
+        has_blocking: false,
+        has_no_panic: false,
+        has_alloc: false,
+    }
+}
+
+// build_effect_set converts an Option<string> effect annotation from
+// an FnDecl into an EffectSet. Recognizes the four cost effects from
+// DEC-011: "io", "async", "alloc", "blocking". Unknown strings yield
+// a pure (empty) set. The "no_panic" guarantee is not currently
+// represented in FnDecl.effect (it is a separate annotation per
+// DEC-011) and so is not handled here.
+pub fn build_effect_set(eff_opt: &Option<string>) EffectSet {
+    var set = make_empty_effect_set()
+    match eff_opt {
+        Option.Some(s) => {
+            if str_eq(s, "io") { set.has_io = true }
+            if str_eq(s, "async") { set.has_async = true }
+            if str_eq(s, "alloc") { set.has_alloc = true }
+            if str_eq(s, "blocking") { set.has_blocking = true }
+        }
+        Option.None => {}
+    }
+    return set
+}
+
+// async_ctx_is_async returns true if the current AsyncContext counts
+// as "inside async" for the purposes of effect propagation
+// (AsyncFunction or TaskGroupBody per DEC-021).
+fn async_ctx_is_async(ctx: AsyncContext) bool {
+    var is_async: bool = false
+    match ctx {
+        AsyncContext.AsyncFunction => { is_async = true }
+        AsyncContext.TaskGroupBody => { is_async = true }
+        AsyncContext.SyncFunction => {}
+        AsyncContext.TopLevel => {}
+    }
+    return is_async
+}
+
+// ============================================================
+// Checker pass: await-site validation
+// ============================================================
+
+impl Checker {
+    // check_async_calls is the per-file entry point. Builds an effect
+    // map for free FnDecls in this file, then walks each fn body
+    // checking await sites against the caller's AsyncContext. Method
+    // resolution (struct/impl) is intentionally not handled here yet
+    // -- methods need their own resolution path. The lookup in
+    // async_diag_for_await falls back to the checker's global function
+    // table (self.funcs), which already includes imported async fns.
+    pub fn check_async_calls(self: &mut Checker, file: &File) void {
+        var emap = Map<string, EffectSet>.new()
+        const decls = file.decls
+        const dcount = List.len(decls)
+
+        // Pass A: build name -> EffectSet map for free fns only.
+        // TODO(async-check-wire): consult global function table for
+        // method-qualified names (Struct.method) when the API stabilizes.
+        var di: i64 = 0
+        for di < dcount {
+            const d = decls[di]
+            match d {
+                Decl.Fn(fd) => {
+                    emap.set(fd.name, build_effect_set(&fd.effect))
+                }
+                _ => {}
+            }
+            di = di + 1
+        }
+
+        // Pass B: walk each fn body in caller context.
+        var di2: i64 = 0
+        for di2 < dcount {
+            const d2 = decls[di2]
+            match d2 {
+                Decl.Fn(fd) => {
+                    self.walk_fn_for_async(&fd, emap)
+                }
+                Decl.Struct(sd) => {
+                    const ms = sd.methods
+                    const mc = List.len(ms)
+                    var mi: i64 = 0
+                    for mi < mc {
+                        const m = ms[mi]
+                        self.walk_fn_for_async(&m, emap)
+                        mi = mi + 1
+                    }
+                }
+                Decl.Impl(id) => {
+                    const ms = id.methods
+                    const mc = List.len(ms)
+                    var mi: i64 = 0
+                    for mi < mc {
+                        const m = ms[mi]
+                        self.walk_fn_for_async(&m, emap)
+                        mi = mi + 1
+                    }
+                }
+                _ => {}
+            }
+            di2 = di2 + 1
+        }
+    }
+
+    fn walk_fn_for_async(self: &mut Checker, fd: &FnDecl, emap: Map<string, EffectSet>) void {
+        const caller = build_effect_set(&fd.effect)
+        var ctx = AsyncContext.SyncFunction
+        if caller.has_async { ctx = AsyncContext.AsyncFunction }
+        self.walk_async_block(&fd.body_block, emap, ctx)
+    }
+
+    fn walk_async_block(self: &mut Checker, b: &Block, emap: Map<string, EffectSet>, ctx: AsyncContext) void {
+        const stmts = b.stmts
+        const n = List.len(stmts)
+        var i: i64 = 0
+        for i < n {
+            const s = stmts[i]
+            self.walk_async_stmt(&s, emap, ctx)
+            i = i + 1
+        }
+    }
+
+    fn walk_async_stmt(self: &mut Checker, s: &Stmt, emap: Map<string, EffectSet>, ctx: AsyncContext) void {
+        match s {
+            Stmt.Expr(es) => { self.walk_async_expr(&es.expr, emap, ctx) }
+            Stmt.Return(rs) => {
+                match rs.value {
+                    Option.Some(v) => { self.walk_async_expr(&v, emap, ctx) }
+                    Option.None => {}
+                }
+            }
+            Stmt.Assign(asg) => {
+                self.walk_async_expr(&asg.target, emap, ctx)
+                self.walk_async_expr(&asg.value, emap, ctx)
+            }
+            Stmt.VarDecl(vd) => {
+                match vd.value {
+                    Option.Some(v) => { self.walk_async_expr(&v, emap, ctx) }
+                    Option.None => {}
+                }
+            }
+            Stmt.ConstDecl(cd) => { self.walk_async_expr(&cd.value, emap, ctx) }
+            Stmt.For(fs) => {
+                match fs.iter {
+                    Option.Some(it) => { self.walk_async_expr(&it.expr, emap, ctx) }
+                    Option.None => {}
+                }
+                match fs.range {
+                    Option.Some(rg) => {
+                        self.walk_async_expr(&rg.start, emap, ctx)
+                        self.walk_async_expr(&rg.end, emap, ctx)
+                    }
+                    Option.None => {}
+                }
+                match fs.cond {
+                    Option.Some(c) => { self.walk_async_expr(&c, emap, ctx) }
+                    Option.None => {}
+                }
+                self.walk_async_block(&fs.body, emap, ctx)
+            }
+            Stmt.Defer(ds) => { self.walk_async_expr(&ds.call, emap, ctx) }
+            Stmt.Errdefer(ed) => { self.walk_async_expr(&ed.call, emap, ctx) }
+            Stmt.Break(_) => {}
+            Stmt.Continue(_) => {}
+        }
+    }
+
+    fn walk_async_expr(self: &mut Checker, e: &Expr, emap: Map<string, EffectSet>, ctx: AsyncContext) void {
+        match e {
+            Expr.Call(c) => {
+                // Walk argument sub-expressions for nested calls.
+                const args = c.args
+                const an = List.len(args)
+                var ai: i64 = 0
+                for ai < an {
+                    const a = args[ai]
+                    self.walk_async_expr(&a, emap, ctx)
+                    ai = ai + 1
+                }
+                // Recurse into the callee for chained calls like
+                // factory().init() so the inner factory() is visited.
+                match c.func {
+                    Expr.Ident(_) => {}
+                    _ => { self.walk_async_expr(&c.func, emap, ctx) }
+                }
+            }
+            Expr.Binary(bx) => {
+                self.walk_async_expr(&bx.left, emap, ctx)
+                self.walk_async_expr(&bx.right, emap, ctx)
+            }
+            Expr.Unary(ux) => { self.walk_async_expr(&ux.x, emap, ctx) }
+            Expr.If(ix) => {
+                self.walk_async_expr(&ix.cond, emap, ctx)
+                self.walk_async_block(&ix.then_block, emap, ctx)
+                match ix.else_branch {
+                    Option.Some(eb) => { self.walk_async_expr(&eb, emap, ctx) }
+                    Option.None => {}
+                }
+            }
+            Expr.Block(b) => { self.walk_async_block(&b, emap, ctx) }
+            Expr.Match(mx) => {
+                self.walk_async_expr(&mx.subject, emap, ctx)
+                const arms = mx.arms
+                const an = List.len(arms)
+                var ai: i64 = 0
+                for ai < an {
+                    const arm = arms[ai]
+                    const arm_body = MatchArm.__field_get_body(arm)
+                    self.walk_async_expr(&arm_body, emap, ctx)
+                    ai = ai + 1
+                }
+            }
+            Expr.Field(fx) => { self.walk_async_expr(&fx.x, emap, ctx) }
+            Expr.Index(ix) => {
+                self.walk_async_expr(&ix.x, emap, ctx)
+                self.walk_async_expr(&ix.index, emap, ctx)
+            }
+            Expr.Slice(sl) => {
+                self.walk_async_expr(&sl.x, emap, ctx)
+                match sl.low {
+                    Option.Some(lo) => { self.walk_async_expr(&lo, emap, ctx) }
+                    Option.None => {}
+                }
+                match sl.high {
+                    Option.Some(hi) => { self.walk_async_expr(&hi, emap, ctx) }
+                    Option.None => {}
+                }
+            }
+            Expr.BitSlice(bs) => {
+                self.walk_async_expr(&bs.x, emap, ctx)
+                self.walk_async_expr(&bs.hi, emap, ctx)
+                self.walk_async_expr(&bs.lo, emap, ctx)
+            }
+            Expr.Range(rg) => {
+                self.walk_async_expr(&rg.start, emap, ctx)
+                self.walk_async_expr(&rg.end, emap, ctx)
+            }
+            Expr.Propagate(px) => { self.walk_async_expr(&px.x, emap, ctx) }
+            Expr.Fallback(fx) => {
+                self.walk_async_expr(&fx.x, emap, ctx)
+                self.walk_async_expr(&fx.default, emap, ctx)
+            }
+            Expr.StructLiteral(sl) => {
+                const fields = sl.fields
+                const fn_count = List.len(fields)
+                var fi: i64 = 0
+                for fi < fn_count {
+                    const f = fields[fi]
+                    const fval = FieldInit.__field_get_value(f)
+                    self.walk_async_expr(&fval, emap, ctx)
+                    fi = fi + 1
+                }
+                match sl.spread {
+                    Option.Some(sp) => { self.walk_async_expr(&sp, emap, ctx) }
+                    Option.None => {}
+                }
+            }
+            Expr.ArrayLiteral(al) => {
+                const elems = al.elems
+                const en = List.len(elems)
+                var ei: i64 = 0
+                for ei < en {
+                    const elem = elems[ei]
+                    self.walk_async_expr(&elem, emap, ctx)
+                    ei = ei + 1
+                }
+            }
+            Expr.Closure(cl) => { self.walk_async_expr(&cl.body, emap, ctx) }
+            Expr.Spread(sp) => { self.walk_async_expr(&sp.x, emap, ctx) }
+            Expr.Unsafe(ux) => { self.walk_async_block(&ux.body, emap, ctx) }
+            Expr.Await(aw) => {
+                const inner = AwaitExpr.__field_get_inner(aw)
+                self.async_diag_for_await(&aw, emap, ctx)
+                self.walk_async_expr(&inner, emap, ctx)
+            }
+            _ => {}
+        }
+    }
+
+    // async_diag_for_await emits warnings for the two narrow cases the
+    // main effect-propagation pass in checker/expr.vl does not cover:
+    //
+    //   - AwaitOutsideAsync: any `await` in a non-async caller. Fires
+    //     for ALL await forms (call, ident, parenthesized expr, ...),
+    //     using the await-keyword position from AwaitExpr.pos.
+    //   - AwaitOnNonAsyncCallee: `f() await` where `f` is a direct
+    //     ident call resolving to a function with no `async` effect.
+    //     Only inspected when the inner expr is Expr.Call with an
+    //     Expr.Ident callee. Method/dynamic-dispatch awaits are
+    //     intentionally skipped.
+    //
+    // Callee resolution prefers the checker's global function table
+    // (self.funcs) so imported async fns are recognised, falling back
+    // to the per-file free-fn emap for forward references within the
+    // current file.
+    //
+    // Severity is warning (not error) per the staged DEC-011 rollout.
+    fn async_diag_for_await(self: &mut Checker, aw: &AwaitExpr, emap: Map<string, EffectSet>, ctx: AsyncContext) void {
+        const in_async = async_ctx_is_async(ctx)
+        const inner = AwaitExpr.__field_get_inner(aw)
+        const aw_pos = AwaitExpr.__field_get_pos(aw)
+        if not in_async {
+            self.warning(aw_pos, "'await' used outside async function (DEC-020)")
+        }
+        match inner {
+            Expr.Call(c) => {
+                match c.func {
+                    Expr.Ident(id) => {
+                        var resolved: bool = false
+                        var callee_async: bool = false
+                        const gfound = self.funcs.get(id.name)
+                        match gfound {
+                            Option.Some(fi) => {
+                                resolved = true
+                                const effs = FuncTypeInfo.__field_get_effects(fi)
+                                const en = List.len(effs)
+                                var ei: i64 = 0
+                                for ei < en {
+                                    if str_eq(effs[ei], "async") { callee_async = true }
+                                    ei = ei + 1
+                                }
+                            }
+                            Option.None => {}
+                        }
+                        if not resolved {
+                            const lfound = emap.get(id.name)
+                            match lfound {
+                                Option.Some(callee) => {
+                                    resolved = true
+                                    if callee.has_async { callee_async = true }
+                                }
+                                Option.None => {}
+                            }
+                        }
+                        if resolved {
+                            if not callee_async {
+                                self.warning(c.lp_pos, "'await' applied to non-async callee '{id.name}' (DEC-020)")
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}

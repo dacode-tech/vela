@@ -314,6 +314,10 @@ pub struct Checker {
             }
             di2 = di2 + 1
         }
+
+        // Pass 3: async/effect propagation (DEC-011, DEC-020/021).
+        // Defined in checker/async_calls.vl. Emits warnings only.
+        self.check_async_calls(file)
     }
 
     // ============================================================

@@ -101,6 +101,9 @@ pub enum TokenKind {
     KwBlocking
     KwAlloc
 
+    // Keywords — concurrency (DEC-020/021)
+    KwAwait
+
     // Delimiters
     LParen
     RParen
@@ -227,6 +230,7 @@ pub fn keyword_lookup(name: string) TokenKind {
         if c0 == 't' and c1 == 'r' and c2 == 'a' and c3 == 'i' and c4 == 't' { return TokenKind.KwTrait }
         if c0 == 'w' and c1 == 'h' and c2 == 'e' and c3 == 'r' and c4 == 'e' { return TokenKind.KwWhere }
         if c0 == 'd' and c1 == 'e' and c2 == 'f' and c3 == 'e' and c4 == 'r' { return TokenKind.KwDefer }
+        if c0 == 'a' and c1 == 'w' and c2 == 'a' and c3 == 'i' and c4 == 't' { return TokenKind.KwAwait }
     }
     if len == 6 {
         const c0 = byte_at(name, 0)
@@ -335,6 +339,7 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.KwAsync => { return "async" }
         TokenKind.KwBlocking => { return "blocking" }
         TokenKind.KwAlloc => { return "alloc" }
+        TokenKind.KwAwait => { return "await" }
         TokenKind.LParen => { return "(" }
         TokenKind.RParen => { return ")" }
         TokenKind.LBrace => { return "{" }
@@ -404,6 +409,7 @@ pub fn ends_stmt(kind: TokenKind) bool {
         TokenKind.Gt => { return true }
         TokenKind.Shr => { return true }
         TokenKind.Question2 => { return true }
+        TokenKind.KwAwait => { return true }
         _ => { return false }
     }
     return false

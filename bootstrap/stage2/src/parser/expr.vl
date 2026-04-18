@@ -8,7 +8,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, RangeExpr,
     ClosureExpr, ClosureParam, SpreadExpr, FieldInit,
-    BitSliceExpr, UnsafeExpr,
+    BitSliceExpr, UnsafeExpr, AwaitExpr,
 }
 use parser { Parser }
 
@@ -222,6 +222,10 @@ impl Parser {
                     // parse_unary() binds ?? fallback tightly (postfix level)
                     expr = Expr.Fallback(FallbackExpr{ x: expr, op_pos: q_pos, is_or: false, default: self.parse_unary() })
                 }
+            } else if self.check(TokenKind.KwAwait) {
+                // DEC-020/021: postfix `await` operator. Chains left-to-right.
+                const aw_pos = self.advance_pos()
+                expr = Expr.Await(AwaitExpr{ inner: expr, pos: aw_pos })
             } else {
                 break
             }
