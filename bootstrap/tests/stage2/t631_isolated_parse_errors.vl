@@ -1,0 +1,65 @@
+// Test: pf-4a (DEC-039) — @isolated parser error diagnostics.
+//
+// Negative test for parse_isolated_annotation_args (decl_isolated.vl).
+// Run under velac2 --check (vela_check_test, expect_pass = False). We
+// match the substring "@isolated" because vela_check_test pins one
+// pattern per file. The presence of any of these errors proves the
+// parser rejected the malformed annotation rather than silently
+// accepting it.
+//
+// Cases (each rejected with a distinct diagnostic — see decl_isolated.vl):
+//   1. missing '('                  — "expected '(' after @isolated"
+//   2. transport is int             — "@isolated transport must be a string literal"
+//   3. transport == "pipe"          — "@isolated transport 'pipe' not yet supported (TODO ..."
+//   4. duplicate key                — "duplicate @isolated argument: worker_pool"
+//   5. unknown key                  — "unknown @isolated argument: bogus"
+//   6. duplicate annotation         — "duplicate @isolated annotation on foreign block"
+
+fn println(s: string) void
+
+@isolated
+foreign "C" link("c") {
+    fn iso_no_parens() i32
+}
+
+@isolated(transport: 7)
+foreign "C" link("c") {
+    fn iso_bad_type() i32
+}
+
+@isolated(transport: "pipe")
+foreign "C" link("c") {
+    fn iso_pipe_unsupported() i32
+}
+
+@isolated(worker_pool: 1, worker_pool: 2)
+foreign "C" link("c") {
+    fn iso_dup_key() i32
+}
+
+@isolated(bogus: 1)
+foreign "C" link("c") {
+    fn iso_unknown_key() i32
+}
+
+@isolated()
+@isolated()
+foreign "C" link("c") {
+    fn iso_dup_block_ann() i32
+}
+
+// 7. decimal overflow → "@isolated worker_pool integer literal overflow or malformed"
+@isolated(worker_pool: 99999999999999999999)
+foreign "C" link("c") {
+    fn iso_overflow() i32
+}
+
+// 8. binary literal with no digit body → same overflow-or-malformed diagnostic
+@isolated(worker_pool: 0b)
+foreign "C" link("c") {
+    fn iso_bin_empty() i32
+}
+
+fn main() void {
+    println("unreachable")
+}

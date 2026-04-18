@@ -47,7 +47,9 @@ impl Parser {
                                         if str_eq(name, "stackless") == false {
                                             if str_eq(name, "registers") == false {
                                                 if str_eq(name, "sandbox") == false {
-                                                    self.error(at_pos, "unknown annotation")
+                                                    if str_eq(name, "isolated") == false {
+                                                        self.error(at_pos, "unknown annotation")
+                                                    }
                                                 }
                                             }
                                         }
@@ -82,6 +84,12 @@ impl Parser {
         // skip pushing a malformed annotation.
         if str_eq(name, "sandbox") == 1 {
             return self.parse_sandbox_annotation_args(at_pos)
+        }
+        // @isolated(...) — pf-4a (DEC-039) process-isolated FFI. Argument
+        // parsing lives in decl_isolated.vl; returns "isolated:..." encoded
+        // config or "" on error.
+        if str_eq(name, "isolated") == 1 {
+            return self.parse_isolated_annotation_args(at_pos)
         }
         // Skip optional parenthesized args (future: parse structured args)
         if self.check(TokenKind.LParen) {

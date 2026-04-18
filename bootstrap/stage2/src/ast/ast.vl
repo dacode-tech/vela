@@ -259,6 +259,11 @@ pub struct ForeignBlockDecl {
     abi: string
     link_lib: string
     funcs: List<ForeignFnDecl>
+    // pf-4a (DEC-039): encoded annotations attached to this foreign block.
+    // Each entry is a stable string of the form "isolated:transport=...;..."
+    // produced by parse_isolated_annotation_args. Other annotations on a
+    // foreign block are diagnosed by parse_foreign_block before reaching here.
+    annotations: List<string>
 }
 
 pub struct ForeignFnDecl {

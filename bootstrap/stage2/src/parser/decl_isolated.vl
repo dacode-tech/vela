@@ -1,0 +1,387 @@
+// parser/decl_isolated.vl — pf-4a (DEC-039): @isolated annotation parser.
+//
+// Parses the kwarg list of `@isolated(transport: "shmem", worker_pool: 2,
+// restart_on_crash: true, timeout_ms: 30000, max_memory_bytes: 268435456)`
+// and serialises it into a single deterministic string of the form:
+//
+//   isolated:transport=shmem;pool=N;restart=B;timeout_ms=N;max_mem=N
+//
+// where B is "1" or "0". All five keys are always emitted (defaults filled
+// in) so downstream phases (pf-4b checker, pf-4c codegen) parse without
+// conditionals. See DEC-039 (docs/DEC/07.md) for the design.
+//
+// Public surface (called from decl_annotations.vl::parse_simple_annotation):
+//   - parse_isolated_annotation_args : returns the encoded string, or "" on
+//     any parse error (caller must skip pushing empty annotations).
+
+use token { TokenKind, Pos }
+use parser { Parser }
+
+fn str_eq(a: string, b: string) i64
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+
+// Defaults per DEC-039 §"Isolated FFI defaults". Numeric defaults are file-
+// local consts; the string default is inlined at the use site to avoid any
+// cross-translation-unit const lowering quirks (see velac2 self-host quirk #1
+// in pf-4a brief).
+const ISO_DEFAULT_POOL: u64 = 1
+const ISO_DEFAULT_TIMEOUT_MS: u64 = 30000
+const ISO_DEFAULT_MAX_MEM: u64 = 268435456
+
+// Cap kwarg loop iterations to prevent runaway parsing on bad input.
+const ISO_MAX_KWARGS: u64 = 32
+
+// Result of __iso_parse_u64. ok=false on overflow or malformed input.
+struct IsoParsedU64 {
+    ok: bool
+    val: u64
+}
+
+fn __iso_bool_to_str(b: bool) string {
+    if b { return "1" }
+    return "0"
+}
+
+// Serialise an unsigned int as a base-10 string. Stage1/2 stdlib does not
+// expose a guaranteed u64-to-string helper that we can depend on across
+// frozen/self-host boundaries, so we roll our own — small enough to inline.
+fn __iso_int_to_str(n: u64) string {
+    if n == 0 { return "0" }
+    // Build digits high-to-low using nested concat (small N: max 20 digits).
+    var out = ""
+    var rem = n
+    for rem > 0 {
+        const d = rem % 10
+        const ch = digit_char(d)
+        out = __vela_string_concat(ch, out)
+        rem = rem / 10
+    }
+    return out
+}
+
+fn digit_char(d: u64) string {
+    if d == 0 { return "0" }
+    if d == 1 { return "1" }
+    if d == 2 { return "2" }
+    if d == 3 { return "3" }
+    if d == 4 { return "4" }
+    if d == 5 { return "5" }
+    if d == 6 { return "6" }
+    if d == 7 { return "7" }
+    if d == 8 { return "8" }
+    return "9"
+}
+
+// Parse an unsigned integer literal as it arrives from the lexer (which keeps
+// the 0x/0X/0b/0B prefix on IntLit lexemes and may include '_' separators).
+// Sets result.ok=false on overflow or any unexpected byte (incl. an empty
+// digit body after a prefix). Caller MUST inspect ok before using val.
+//
+// Overflow detection avoids depending on a u64 MAX constant (velac1 host
+// compiler treats some 20-digit literals oddly): after each multiply we check
+// `multiplied / base == val`, and after each add we check `next >= multiplied`.
+fn __iso_parse_u64(lit: string) IsoParsedU64 {
+    var val: u64 = 0
+    var idx: u64 = 0
+    var ok: bool = true
+    var digits_seen: bool = false
+    const n = strlen(lit)
+
+    var base: u64 = 10
+    if n >= 2 and byte_at(lit, 0) == 48 {
+        const p = byte_at(lit, 1)
+        if p == 120 or p == 88 {
+            base = 16
+            idx = 2
+        } else if p == 98 or p == 66 {
+            base = 2
+            idx = 2
+        }
+    }
+
+    for idx < n {
+        const c = byte_at(lit, idx)
+        if c == 95 {
+            // '_' separator — always allowed, never counts as a digit.
+            idx = idx + 1
+        } else {
+            var digit: u64 = 0
+            var is_digit: bool = false
+            if base == 16 {
+                if c >= 48 and c <= 57 {
+                    digit = c - 48
+                    is_digit = true
+                } else if c >= 97 and c <= 102 {
+                    digit = c - 87
+                    is_digit = true
+                } else if c >= 65 and c <= 70 {
+                    digit = c - 55
+                    is_digit = true
+                }
+            } else if base == 2 {
+                if c == 48 or c == 49 {
+                    digit = c - 48
+                    is_digit = true
+                }
+            } else {
+                if c >= 48 and c <= 57 {
+                    digit = c - 48
+                    is_digit = true
+                }
+            }
+            if is_digit == false {
+                ok = false
+                break
+            }
+            const multiplied = val * base
+            if multiplied / base != val {
+                ok = false
+                break
+            }
+            const next = multiplied + digit
+            if next < multiplied {
+                ok = false
+                break
+            }
+            val = next
+            digits_seen = true
+            idx = idx + 1
+        }
+    }
+
+    if digits_seen == false {
+        ok = false
+    }
+
+    return IsoParsedU64 { ok: ok, val: val }
+}
+
+impl Parser {
+
+    // Parse the `(...)` kwarg list of @isolated. The annotation `@` and name
+    // have already been consumed by parse_simple_annotation.
+    //
+    // Returns the encoded "isolated:..." string on success, or "" on any
+    // parse error (caller suppresses pushing the bad annotation; diagnostics
+    // are emitted directly via self.error).
+    fn parse_isolated_annotation_args(self: &mut Parser, at_pos: Pos) string {
+        if self.check(TokenKind.LParen) == false {
+            self.error(at_pos, "expected '(' after @isolated")
+            return ""
+        }
+        self.advance()  // (
+        self.skip_newlines()
+
+        var transport = "shmem"
+        var pool: u64 = ISO_DEFAULT_POOL
+        var restart: bool = true
+        var timeout_ms: u64 = ISO_DEFAULT_TIMEOUT_MS
+        var max_mem: u64 = ISO_DEFAULT_MAX_MEM
+
+        var seen_transport = false
+        var seen_pool = false
+        var seen_restart = false
+        var seen_timeout = false
+        var seen_max_mem = false
+
+        var had_error = false
+        var first = true
+        var iters: u64 = 0
+
+        for self.check(TokenKind.RParen) == false and self.at_end() == false {
+            if iters >= ISO_MAX_KWARGS {
+                self.error(at_pos, "@isolated argument list too long")
+                had_error = true
+                break
+            }
+            iters = iters + 1
+            self.skip_newlines()
+            if self.check(TokenKind.RParen) { break }
+
+            if first == false {
+                if self.check(TokenKind.Comma) == false {
+                    self.error(self.cur_pos(), "expected ',' between @isolated arguments")
+                    had_error = true
+                    break
+                }
+                self.advance()  // ,
+                self.skip_newlines()
+                if self.check(TokenKind.RParen) { break }
+            }
+            first = false
+
+            if self.check(TokenKind.Ident) == false {
+                self.error(self.cur_pos(), "expected @isolated argument name")
+                had_error = true
+                break
+            }
+            const key_pos = self.cur_pos()
+            const key = self.advance_lexeme()
+
+            // Accept either `:` (DEC-039 spec) or `=` (kwarg style consistent
+            // with @feature). The choice is invisible after parsing.
+            if self.check(TokenKind.Colon) {
+                self.advance()
+            } else if self.check(TokenKind.Assign) {
+                self.advance()
+            } else {
+                self.error(self.cur_pos(), "expected ':' or '=' after @isolated argument name")
+                had_error = true
+                break
+            }
+
+            if str_eq(key, "transport") == 1 {
+                if seen_transport {
+                    self.error(key_pos, "duplicate @isolated argument: transport")
+                    had_error = true
+                    break
+                }
+                seen_transport = true
+                if self.check(TokenKind.StringLit) == false {
+                    self.error(self.cur_pos(), "@isolated transport must be a string literal")
+                    had_error = true
+                    break
+                }
+                transport = self.parse_string_content()
+                if str_eq(transport, "shmem") == 0 {
+                    if str_eq(transport, "pipe") == 1 {
+                        self.error(key_pos, "@isolated transport 'pipe' not yet supported (TODO pf-4c+)")
+                    } else {
+                        self.error(key_pos, "@isolated transport must be 'shmem'")
+                    }
+                    had_error = true
+                    break
+                }
+            } else if str_eq(key, "worker_pool") == 1 {
+                if seen_pool {
+                    self.error(key_pos, "duplicate @isolated argument: worker_pool")
+                    had_error = true
+                    break
+                }
+                seen_pool = true
+                if self.check(TokenKind.IntLit) == false {
+                    self.error(self.cur_pos(), "@isolated worker_pool must be a positive integer literal")
+                    had_error = true
+                    break
+                }
+                const lit = self.advance_lexeme()
+                const pool_res = __iso_parse_u64(lit)
+                if pool_res.ok == false {
+                    self.error(key_pos, "@isolated worker_pool integer literal overflow or malformed")
+                    had_error = true
+                    break
+                }
+                pool = pool_res.val
+                if pool == 0 {
+                    self.error(key_pos, "@isolated worker_pool must be > 0")
+                    had_error = true
+                    break
+                }
+            } else if str_eq(key, "restart_on_crash") == 1 {
+                if seen_restart {
+                    self.error(key_pos, "duplicate @isolated argument: restart_on_crash")
+                    had_error = true
+                    break
+                }
+                seen_restart = true
+                if self.check(TokenKind.KwTrue) {
+                    restart = true
+                    self.advance()
+                } else if self.check(TokenKind.KwFalse) {
+                    restart = false
+                    self.advance()
+                } else {
+                    self.error(self.cur_pos(), "@isolated restart_on_crash must be true or false")
+                    had_error = true
+                    break
+                }
+            } else if str_eq(key, "timeout_ms") == 1 {
+                if seen_timeout {
+                    self.error(key_pos, "duplicate @isolated argument: timeout_ms")
+                    had_error = true
+                    break
+                }
+                seen_timeout = true
+                if self.check(TokenKind.IntLit) == false {
+                    self.error(self.cur_pos(), "@isolated timeout_ms must be a positive integer literal")
+                    had_error = true
+                    break
+                }
+                const lit = self.advance_lexeme()
+                const timeout_res = __iso_parse_u64(lit)
+                if timeout_res.ok == false {
+                    self.error(key_pos, "@isolated timeout_ms integer literal overflow or malformed")
+                    had_error = true
+                    break
+                }
+                timeout_ms = timeout_res.val
+                if timeout_ms == 0 {
+                    self.error(key_pos, "@isolated timeout_ms must be > 0")
+                    had_error = true
+                    break
+                }
+            } else if str_eq(key, "max_memory_bytes") == 1 {
+                if seen_max_mem {
+                    self.error(key_pos, "duplicate @isolated argument: max_memory_bytes")
+                    had_error = true
+                    break
+                }
+                seen_max_mem = true
+                if self.check(TokenKind.IntLit) == false {
+                    self.error(self.cur_pos(), "@isolated max_memory_bytes must be a positive integer literal")
+                    had_error = true
+                    break
+                }
+                const lit = self.advance_lexeme()
+                const max_mem_res = __iso_parse_u64(lit)
+                if max_mem_res.ok == false {
+                    self.error(key_pos, "@isolated max_memory_bytes integer literal overflow or malformed")
+                    had_error = true
+                    break
+                }
+                max_mem = max_mem_res.val
+                if max_mem == 0 {
+                    self.error(key_pos, "@isolated max_memory_bytes must be > 0")
+                    had_error = true
+                    break
+                }
+            } else {
+                self.error(key_pos, __vela_string_concat("unknown @isolated argument: ", key))
+                had_error = true
+                break
+            }
+        }
+
+        if had_error {
+            // Best-effort recovery: skip to closing paren so the remainder of
+            // the source file still tokenises sanely.
+            var skip: u64 = 0
+            for self.check(TokenKind.RParen) == false and self.at_end() == false and skip < 256 {
+                self.advance()
+                skip = skip + 1
+            }
+            if self.check(TokenKind.RParen) { self.advance() }
+            return ""
+        }
+
+        if self.check(TokenKind.RParen) == false {
+            self.error(at_pos, "expected ')' to close @isolated arguments")
+            return ""
+        }
+        self.advance()  // )
+
+        // Stable serialisation order: transport, pool, restart, timeout_ms, max_mem.
+        var s = __vela_string_concat("isolated:transport=", transport)
+        s = __vela_string_concat(s, ";pool=")
+        s = __vela_string_concat(s, __iso_int_to_str(pool))
+        s = __vela_string_concat(s, ";restart=")
+        s = __vela_string_concat(s, __iso_bool_to_str(restart))
+        s = __vela_string_concat(s, ";timeout_ms=")
+        s = __vela_string_concat(s, __iso_int_to_str(timeout_ms))
+        s = __vela_string_concat(s, ";max_mem=")
+        s = __vela_string_concat(s, __iso_int_to_str(max_mem))
+        return s
+    }
+}

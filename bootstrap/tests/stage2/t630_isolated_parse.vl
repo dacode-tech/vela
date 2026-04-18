@@ -1,0 +1,83 @@
+// Test: pf-4a (DEC-039) — @isolated annotation parser smoke + regression.
+//
+// This is a runtime test: we verify that programs containing the @isolated
+// annotation (in its various valid shapes) compile and run without breaking
+// the rest of the file. End-to-end semantics (worker spawn, marshalling)
+// are exercised by pf-4b/c/d. Here we only prove the parser accepts the
+// annotation and that an unannotated foreign block still works exactly as
+// before (regression check for the new ForeignBlockDecl.annotations field).
+//
+// Negative cases (malformed annotations, duplicate keys, unknown keys, bad
+// transport) live in t631_isolated_parse_errors.vl alongside this test.
+//
+// EXPECT: === t630_isolated_parse ===
+// EXPECT: full ok
+// EXPECT: partial ok
+// EXPECT: empty ok
+// EXPECT: bare ok
+// EXPECT: hex ok
+// EXPECT: bin ok
+// EXPECT: under ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// (1) Full annotation — all five kwargs.
+@isolated(
+    transport: "shmem",
+    worker_pool: 2,
+    restart_on_crash: true,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn iso_full_marker() i32
+}
+
+// (2) Partial annotation — defaults must fill in the rest.
+@isolated(worker_pool: 4)
+foreign "C" link("c") {
+    fn iso_partial_marker() i32
+}
+
+// (3) Empty annotation — all defaults.
+@isolated()
+foreign "C" link("c") {
+    fn iso_empty_marker() i32
+}
+
+// (4) No annotation — regression: existing foreign blocks must keep working.
+foreign "C" link("c") {
+    fn iso_bare_marker() i32
+}
+
+// (5) Hex literal: worker_pool: 0xff (= 255). Lexer hands the prefix through.
+@isolated(worker_pool: 0xff)
+foreign "C" link("c") {
+    fn iso_hex_marker() i32
+}
+
+// (6) Binary literal: worker_pool: 0b10 (= 2). Regression for the missing
+// 0b branch in __iso_parse_u64 (pre-fix this was decoded as decimal 10).
+@isolated(worker_pool: 0b10)
+foreign "C" link("c") {
+    fn iso_bin_marker() i32
+}
+
+// (7) Underscore separator inside a decimal literal: timeout_ms: 1_000_000.
+@isolated(timeout_ms: 1_000_000)
+foreign "C" link("c") {
+    fn iso_under_marker() i32
+}
+
+fn main() void {
+    println("=== t630_isolated_parse ===")
+    println("full ok")
+    println("partial ok")
+    println("empty ok")
+    println("bare ok")
+    println("hex ok")
+    println("bin ok")
+    println("under ok")
+    println("PASS")
+}

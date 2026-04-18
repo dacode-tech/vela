@@ -10,6 +10,23 @@ use ast {
 use parser { Parser }
 
 fn str_eq(a: string, b: string) i64
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
+// pf-4a (DEC-039): foreign-block annotation triage. Local copy mirrors
+// __sandbox_str_starts_with in decl_sandbox.vl so we don't take a cross-file
+// dep on a private helper.
+fn __fb_str_starts_with(s: string, prefix: string) bool {
+    const slen = strlen(s)
+    const plen = strlen(prefix)
+    if slen < plen { return false }
+    var i: u64 = 0
+    for i < plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
 
 impl Parser {
     // Advance past a string literal and return its content.
@@ -129,7 +146,9 @@ impl Parser {
             if has_annotations { self.warn_unsupported_annotations("var") }
             return Decl.Var(self.parse_module_var(is_pub))
         } else if self.check(TokenKind.KwForeign) {
-            if has_annotations { self.warn_unsupported_annotations("foreign") }
+            // pf-4a (DEC-039): @isolated annotations are supported on foreign
+            // blocks. parse_foreign_block consumes pending annotations and
+            // diagnoses any non-@isolated entries itself.
             return Decl.ForeignBlock(self.parse_foreign_block(start))
         }
 
@@ -575,7 +594,31 @@ impl Parser {
 
     // DEC-037: foreign blocks for FFI declarations.
     // foreign "C" link("libname") { fn name(...) RetType ... }
+    // pf-4a (DEC-039): @isolated annotations on the block are consumed here.
     fn parse_foreign_block(self: &mut Parser, start: Pos) ForeignBlockDecl {
+        // Consume any pending annotations BEFORE the keyword so they bind to
+        // this block. We then validate that only "isolated:..." entries
+        // remain — anything else is reported and dropped.
+        const raw_anns = self.consume_annotations()
+        var annotations = List<string>.new()
+        var seen_isolated = false
+        const ann_count = raw_anns.len()
+        var ai: u64 = 0
+        for ai < ann_count {
+            const ann = raw_anns[ai]
+            if __fb_str_starts_with(ann, "isolated:") {
+                if seen_isolated {
+                    self.error(start, "duplicate @isolated annotation on foreign block")
+                } else {
+                    annotations.push(ann)
+                    seen_isolated = true
+                }
+            } else {
+                self.error(start, "annotation not supported on foreign block (only @isolated)")
+            }
+            ai = ai + 1
+        }
+
         self.expect(TokenKind.KwForeign)
 
         var abi = "C"
@@ -633,6 +676,7 @@ impl Parser {
             abi: abi,
             link_lib: link_lib,
             funcs: funcs,
+            annotations: annotations,
         }
     }
 
