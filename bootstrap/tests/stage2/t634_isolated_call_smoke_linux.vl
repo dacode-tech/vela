@@ -1,0 +1,49 @@
+// DEC-039 pf-4d-B2: end-to-end @isolated foreign-block runtime smoke
+// test (Linux variant).
+//
+// Spawns an @isolated worker via the marshal-call dispatch path
+// (codegen → process_ffi_module_dispatch_scalar → worker pool →
+// marshal_encode → eventfd signal → worker reply → marshal_decode),
+// invokes libc abs(), and prints "linux-ok" iff the round-trip
+// returns the expected value. Validates the full pf-4d wire that
+// pf-4d-B1 activated and pf-4d-B2 hardened with crash detection.
+//
+// macOS sibling: none — process-isolated FFI requires Linux per
+// DEC-039 (seccomp-bpf is Linux-only). On macOS the test target is
+// auto-skipped via target_compatible_with = linux.
+//
+// NOTE: at the time this test was added, velac2_frozen has a
+// pre-existing baseline crash on Linux ARM64 (segfault compiling
+// codegen.vl, fault PC == LR in heap region — not introduced by
+// pf-4d-B2). The test target may therefore fail to build until that
+// baseline regression is fixed. The test source is landed now so
+// the runtime path is exercised the moment velac2 stabilises.
+//
+// EXPECT: === t634_isolated_call_smoke ===
+// EXPECT: linux-ok
+
+fn println(s: string) void
+
+@isolated(
+    transport: "shmem",
+    worker_pool: 1,
+    restart_on_crash: true,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn abs(i: i32) i32
+}
+
+fn main() i32 {
+    println("=== t634_isolated_call_smoke ===")
+    const r = unsafe("isolated runtime smoke") {
+        abs(0 - 5)
+    }
+    if r == 5 {
+        println("linux-ok")
+    } else {
+        println("linux-fail")
+    }
+    return 0
+}

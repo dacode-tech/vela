@@ -400,6 +400,15 @@ pub fn process_ffi_handle_crash(mgr: &mut ProcessFfiManager, worker_id: u64, sig
     mgr.total_crashes = mgr.total_crashes + 1
     return r
 }
+// pf-4d-B2: side-effect-only wrapper around process_ffi_handle_crash so
+// callers in marshal_call_pool.vl don't have to receive the CallResult
+// struct across a file boundary (P-LIVE-048: cross-file struct returns
+// degrade to opaque i64). Side effect on `mgr` is the only thing the
+// dispatcher needs.
+pub fn process_ffi_handle_crash_void(mgr: &mut ProcessFfiManager, worker_id: u64, signal: u64) void {
+    process_ffi_handle_crash(mgr, worker_id, signal)
+}
+
 pub fn process_ffi_restart_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
     if not mgr.config.restart_on_crash { return false }
     var ids = List<u64>.new()

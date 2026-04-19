@@ -180,8 +180,6 @@ fn __pfm_find_idle_worker_in_slot(idx: u64) u64 {
 }
 
 fn __pfm_mark_busy_in_slot(idx: u64, wid: u64) bool {
-    // TODO(pf-4d-B2): wire into __pfm_marshal_call_in_slot dispatch
-    // so a worker is actually marked busy for the duration of the call.
     if idx == 0 { return process_ffi_mark_busy(&mut __PFM_SLOT_0, wid) }
     if idx == 1 { return process_ffi_mark_busy(&mut __PFM_SLOT_1, wid) }
     if idx == 2 { return process_ffi_mark_busy(&mut __PFM_SLOT_2, wid) }
@@ -190,6 +188,18 @@ fn __pfm_mark_busy_in_slot(idx: u64, wid: u64) bool {
     if idx == 5 { return process_ffi_mark_busy(&mut __PFM_SLOT_5, wid) }
     if idx == 6 { return process_ffi_mark_busy(&mut __PFM_SLOT_6, wid) }
     if idx == 7 { return process_ffi_mark_busy(&mut __PFM_SLOT_7, wid) }
+    return false
+}
+
+fn __pfm_mark_idle_in_slot(idx: u64, wid: u64) bool {
+    if idx == 0 { return process_ffi_mark_idle(&mut __PFM_SLOT_0, wid) }
+    if idx == 1 { return process_ffi_mark_idle(&mut __PFM_SLOT_1, wid) }
+    if idx == 2 { return process_ffi_mark_idle(&mut __PFM_SLOT_2, wid) }
+    if idx == 3 { return process_ffi_mark_idle(&mut __PFM_SLOT_3, wid) }
+    if idx == 4 { return process_ffi_mark_idle(&mut __PFM_SLOT_4, wid) }
+    if idx == 5 { return process_ffi_mark_idle(&mut __PFM_SLOT_5, wid) }
+    if idx == 6 { return process_ffi_mark_idle(&mut __PFM_SLOT_6, wid) }
+    if idx == 7 { return process_ffi_mark_idle(&mut __PFM_SLOT_7, wid) }
     return false
 }
 
@@ -248,6 +258,24 @@ pub fn __pfm_marshal_call_inline(
 
     const wait_rc = worker_spawner_wait_for_worker(&mgr.spawner, &handle)
     if wait_rc < 0 {
+        // pf-4d-B2: SIGCHLD-equivalent crash detection. wait_rc < 0 means
+        // the worker's reply eventfd returned EOF / error, almost always
+        // because the worker process died mid-call. Reap the dead pid
+        // (WNOHANG=1; macOS stub returns -1 → low32 == 0xFFFFFFFF), mark
+        // the slot as crashed (so the next dispatch finds an idle worker),
+        // and re-spawn if policy allows. We do NOT retry the current call
+        // here — caller observes ERR_WAIT_FAIL; retry-on-crash is a future
+        // enhancement.
+        const dead_pid = worker_handle_pid(&handle)
+        const packed: u64 = __vela_proc_waitpid(dead_pid, 1)
+        const lo32 = packed & 4294967295
+        const reaped_neg1: u64 = 4294967295
+        if lo32 == dead_pid or lo32 == reaped_neg1 {
+            process_ffi_handle_crash_void(mgr, worker_id, 0)
+            if mgr.config.restart_on_crash {
+                process_ffi_restart_worker(mgr, worker_id)
+            }
+        }
         return __pfm_marshal_err(0 - 9)  // ERR_WAIT_FAIL
     }
 
@@ -446,7 +474,20 @@ pub fn process_ffi_module_dispatch_scalar(
         return 0 - PFM_ERR_NO_WORKER
     }
 
+    // pf-4d-B2 review fix: transition worker to Busy so apply_worker_failure
+    // (called from the crash path) accepts the state transition. Restore to
+    // Idle on success so subsequent dispatches can claim this worker.
+    __pfm_mark_busy_in_slot(slot, wid)
+
     const r = __pfm_marshal_call_in_slot(slot, wid, fn_id, &args)
+    // pf-4d-B2 review fix r2: always restore worker to Idle after the call,
+    // not only on success. Non-crash error returns from
+    // __pfm_marshal_call_inline (encode/signal/decode/worker-status failure)
+    // would otherwise leave the worker stuck in Busy and eventually exhaust
+    // the pool. The crash path already transitions Busy→Restarting→Idle
+    // via process_ffi_restart_worker; mark_idle is a no-op when the
+    // worker is no longer Busy, so this is safe in all cases.
+    __pfm_mark_idle_in_slot(slot, wid)
     if r.error_code != 0 { return r.error_code }
     if out_value_addr != 0 {
         __vela_volatile_store(out_value_addr, r.value)
