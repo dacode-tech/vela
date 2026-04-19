@@ -1,0 +1,68 @@
+// DEC-038 sw-5e: Linux end-to-end SIGSYS roundtrip for trap-mode FFI.
+//
+// Builds a sandbox profile that allows everything except getpid (which is
+// trapped via SECCOMP_RET_TRAP), installs it via @sandbox, then calls
+// getpid() through a trap-mode @capabilities foreign block. The seccomp
+// filter raises SIGSYS, the runtime handler latches the syscall number,
+// the codegen wrapper notices via __vela_sigsys_check_violation, and
+// returns Err(SandboxViolation{ syscall_nr }).
+//
+// We restrict the rule to a single syscall (not default-Trap) so println()
+// continues to work after the install -- otherwise the very first write
+// inside main would also SIGSYS and the test could not report a result.
+//
+// Linux/aarch64-only: hardcodes __NR_getpid = 172. CI matrix runs Linux
+// ARM64 (vela-builder:arm64). On macOS the test target is auto-skipped via
+// target_compatible_with = linux.
+//
+// EXPECT: === t619g_capabilities_trap_runtime ===
+// EXPECT: trapped_syscall=172
+// EXPECT: PASS
+
+fn println(s: string) void
+
+const NR_GETPID_AARCH64: u64 = 172
+// SyscallAction.Allow ordinal = 0; .Trap ordinal = 3.
+const ACTION_ALLOW: i64 = 0
+
+struct SandboxViolation {
+    syscall_nr: i64
+    kind: i32
+}
+
+// Thin handles into runtime/security/seccomp.vl. velac1 i64-ABI: structs
+// pass as opaque i64 pointers, so all SandboxProfile values are i64 here.
+fn sandbox_profile_new(name: string, default_action: i64) i64
+fn sandbox_profile_trap_syscall(profile: i64, syscall_name: string, syscall_num: u64) void
+
+@capabilities(profile: "trap_getpid", on_violation: "trap")
+foreign "C" link("c") {
+    fn getpid() Result<i64, SandboxViolation>
+}
+
+fn build_trap_getpid_profile() i64 {
+    const p = sandbox_profile_new("trap_getpid", ACTION_ALLOW)
+    sandbox_profile_trap_syscall(p, "getpid", NR_GETPID_AARCH64)
+    return p
+}
+
+@sandbox("build_trap_getpid_profile")
+fn run_under_sandbox() i64 {
+    const r = getpid()
+    match r {
+        Result.Ok(v) => { return 0 - v }
+        Result.Err(sv) => { return sv.syscall_nr }
+    }
+}
+
+fn main() i32 {
+    println("=== t619g_capabilities_trap_runtime ===")
+    const nr = run_under_sandbox()
+    if nr == 172 {
+        println("trapped_syscall=172")
+        println("PASS")
+    } else {
+        println("FAIL: unexpected nr")
+    }
+    return 0
+}

@@ -1,0 +1,50 @@
+// DEC-038 sw-5e: cross-platform runtime smoke for the trap-mode wrapper.
+//
+// Calls a trap-mode @capabilities foreign fn (libc getpid) without
+// installing any seccomp filter. Because no SIGSYS can fire,
+// __vela_sigsys_check_violation() returns -1, the wrapper takes the
+// caps.ok branch, and we get Ok(getpid()).
+//
+// On macOS this is doubly safe: the security_shims_stub.ll variant
+// also returns -1, so the Ok arm is exercised on every host.
+//
+// Verifies end-to-end:
+//   - the codegen wrapper actually links and runs (not just IR shape),
+//   - the Ok path correctly threads the underlying syscall return value
+//     through the (val<<8)|0 encoding,
+//   - field access on the matched-Ok variant works.
+//
+// EXPECT: === t619f_capabilities_call_smoke ===
+// EXPECT: ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+struct SandboxViolation {
+    syscall_nr: i64
+    kind: i32
+}
+
+@capabilities(profile: "pure_compute", on_violation: "trap")
+foreign "C" link("c") {
+    fn getpid() Result<i32, SandboxViolation>
+}
+
+fn main() i32 {
+    println("=== t619f_capabilities_call_smoke ===")
+    const r = getpid()
+    match r {
+        Result.Ok(pid) => {
+            if pid > 0 {
+                println("ok")
+            } else {
+                println("FAIL: non-positive pid")
+            }
+        }
+        Result.Err(_) => {
+            println("FAIL: unexpected Err with no filter")
+        }
+    }
+    println("PASS")
+    return 0
+}

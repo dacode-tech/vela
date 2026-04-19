@@ -200,6 +200,10 @@ pub fn sandbox_profile_deny(profile: &mut SandboxProfile, syscall_name: string, 
 pub fn sandbox_profile_add_rule(profile: &mut SandboxProfile, rule: SyscallRule) void {
     profile.rules.push(rule)
 }
+pub fn sandbox_profile_trap_syscall(profile: &mut SandboxProfile, syscall_name: string, syscall_num: u64) void {
+    const rule = syscall_rule_new(syscall_name, syscall_num, SyscallAction.Trap)
+    profile.rules.push(rule)
+}
 pub fn sandbox_profile_set_strict(profile: &mut SandboxProfile) void {
     profile.is_strict = true
     profile.default_action = SyscallAction.Deny
