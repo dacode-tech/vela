@@ -38,12 +38,45 @@ pub struct SyscallRule {
     arg_index: u64
     arg_value: u64
     arg_op: u64
+    errno_value: u64
 }
+// NOTE: rules are stored as parallel List<u64>/List<string> instead of
+// List<SyscallRule>. See P-LIVE-050: stage2 codegen pushes a stack-allocated
+// struct's address into a List<StructT>, but the underlying stage1 List only
+// stores 8-byte slots and the struct's stack lifetime ends when the
+// constructing helper returns -- yielding garbage on later reads. The
+// parallel-list pattern (mirrors process_ffi.vl worker_*) keeps every field
+// as a stable u64/string slot.
 pub struct SandboxProfile {
     name: string
-    rules: List<SyscallRule>
+    rules_syscall_num: List<u64>
+    rules_syscall_name: List<string>
+    rules_action: List<u64>
+    rules_has_arg_filter: List<u64>
+    rules_arg_index: List<u64>
+    rules_arg_value: List<u64>
+    rules_arg_op: List<u64>
+    rules_errno_value: List<u64>
     default_action: SyscallAction
     is_strict: bool
+}
+
+pub fn action_to_code(a: SyscallAction) u64 {
+    match a {
+        SyscallAction.Allow => { return 0 }
+        SyscallAction.Deny  => { return 1 }
+        SyscallAction.Log   => { return 2 }
+        SyscallAction.Trap  => { return 3 }
+        SyscallAction.Errno => { return 4 }
+    }
+}
+
+pub fn code_to_action(c: u64) SyscallAction {
+    if c == 1 { return SyscallAction.Deny }
+    if c == 2 { return SyscallAction.Log }
+    if c == 3 { return SyscallAction.Trap }
+    if c == 4 { return SyscallAction.Errno }
+    return SyscallAction.Allow
 }
 pub struct SeccompViolation {
     kind: SeccompViolationKind
@@ -150,6 +183,7 @@ pub fn syscall_rule_new(syscall_name: string, syscall_num: u64, action: SyscallA
         arg_index: 0,
         arg_value: 0,
         arg_op: ARG_OP_EQ,
+        errno_value: 0,
     }
 }
 pub fn syscall_rule_with_arg(syscall_name: string, syscall_num: u64, action: SyscallAction, arg_index: u64, arg_value: u64, arg_op: u64) SyscallRule {
@@ -161,6 +195,7 @@ pub fn syscall_rule_with_arg(syscall_name: string, syscall_num: u64, action: Sys
         arg_index: arg_index,
         arg_value: arg_value,
         arg_op: arg_op,
+        errno_value: 0,
     }
 }
 pub fn syscall_rule_syscall_name(rule: &SyscallRule) string {
@@ -181,41 +216,99 @@ pub fn syscall_rule_arg_index(rule: &SyscallRule) u64 {
 pub fn syscall_rule_arg_value(rule: &SyscallRule) u64 {
     return rule.arg_value
 }
+pub fn syscall_rule_errno_value(rule: &SyscallRule) u64 {
+    return rule.errno_value
+}
 pub fn sandbox_profile_new(name: string, default_action: SyscallAction) SandboxProfile {
     return SandboxProfile{
         name: name,
-        rules: List<SyscallRule>.new(),
+        rules_syscall_num: List<u64>.new(),
+        rules_syscall_name: List<string>.new(),
+        rules_action: List<u64>.new(),
+        rules_has_arg_filter: List<u64>.new(),
+        rules_arg_index: List<u64>.new(),
+        rules_arg_value: List<u64>.new(),
+        rules_arg_op: List<u64>.new(),
+        rules_errno_value: List<u64>.new(),
         default_action: default_action,
         is_strict: false,
     }
 }
 pub fn sandbox_profile_allow(profile: &mut SandboxProfile, syscall_name: string, syscall_num: u64) void {
-    const rule = syscall_rule_new(syscall_name, syscall_num, SyscallAction.Allow)
-    profile.rules.push(rule)
+    profile.rules_syscall_num.push(syscall_num)
+    profile.rules_syscall_name.push(syscall_name)
+    profile.rules_action.push(action_to_code(SyscallAction.Allow))
+    profile.rules_has_arg_filter.push(0)
+    profile.rules_arg_index.push(0)
+    profile.rules_arg_value.push(0)
+    profile.rules_arg_op.push(ARG_OP_EQ)
+    profile.rules_errno_value.push(0)
 }
 pub fn sandbox_profile_deny(profile: &mut SandboxProfile, syscall_name: string, syscall_num: u64) void {
-    const rule = syscall_rule_new(syscall_name, syscall_num, SyscallAction.Deny)
-    profile.rules.push(rule)
+    profile.rules_syscall_num.push(syscall_num)
+    profile.rules_syscall_name.push(syscall_name)
+    profile.rules_action.push(action_to_code(SyscallAction.Deny))
+    profile.rules_has_arg_filter.push(0)
+    profile.rules_arg_index.push(0)
+    profile.rules_arg_value.push(0)
+    profile.rules_arg_op.push(ARG_OP_EQ)
+    profile.rules_errno_value.push(0)
 }
 pub fn sandbox_profile_add_rule(profile: &mut SandboxProfile, rule: SyscallRule) void {
-    profile.rules.push(rule)
+    // Read all fields into u64/string locals BEFORE any further function-call
+    // boundary, so the compiler never has to keep the struct value alive
+    // across a push() call. See P-LIVE-050.
+    const sn = rule.syscall_num
+    const nm = rule.syscall_name
+    const ac = action_to_code(rule.action)
+    var af: u64 = 0
+    if rule.has_arg_filter { af = 1 }
+    const ai = rule.arg_index
+    const av = rule.arg_value
+    const ao = rule.arg_op
+    const ev = rule.errno_value
+    profile.rules_syscall_num.push(sn)
+    profile.rules_syscall_name.push(nm)
+    profile.rules_action.push(ac)
+    profile.rules_has_arg_filter.push(af)
+    profile.rules_arg_index.push(ai)
+    profile.rules_arg_value.push(av)
+    profile.rules_arg_op.push(ao)
+    profile.rules_errno_value.push(ev)
 }
 pub fn sandbox_profile_trap_syscall(profile: &mut SandboxProfile, syscall_name: string, syscall_num: u64) void {
-    const rule = syscall_rule_new(syscall_name, syscall_num, SyscallAction.Trap)
-    profile.rules.push(rule)
+    profile.rules_syscall_num.push(syscall_num)
+    profile.rules_syscall_name.push(syscall_name)
+    profile.rules_action.push(action_to_code(SyscallAction.Trap))
+    profile.rules_has_arg_filter.push(0)
+    profile.rules_arg_index.push(0)
+    profile.rules_arg_value.push(0)
+    profile.rules_arg_op.push(ARG_OP_EQ)
+    profile.rules_errno_value.push(0)
+}
+pub fn sandbox_profile_errno_syscall(profile: &mut SandboxProfile, syscall_name: string, syscall_num: u64, errno: u64) void {
+    profile.rules_syscall_num.push(syscall_num)
+    profile.rules_syscall_name.push(syscall_name)
+    profile.rules_action.push(action_to_code(SyscallAction.Errno))
+    profile.rules_has_arg_filter.push(0)
+    profile.rules_arg_index.push(0)
+    profile.rules_arg_value.push(0)
+    profile.rules_arg_op.push(ARG_OP_EQ)
+    profile.rules_errno_value.push(errno & 0xFFFF)
 }
 pub fn sandbox_profile_set_strict(profile: &mut SandboxProfile) void {
     profile.is_strict = true
     profile.default_action = SyscallAction.Deny
 }
 pub fn sandbox_profile_is_allowed(profile: &SandboxProfile, syscall_num: u64) AllowResult {
-    for i in 0..profile.rules.len() {
-        const rule = profile.rules[i]
-        if rule.syscall_num == syscall_num {
-            if rule.has_arg_filter {
+    const n = profile.rules_syscall_num.len()
+    for i in 0..n {
+        if profile.rules_syscall_num[i] == syscall_num {
+            if profile.rules_has_arg_filter[i] != 0 {
                 return AllowResult.Conditional
             }
-            match rule.action {
+            const act = code_to_action(profile.rules_action[i])
+            match act {
                 SyscallAction.Allow => { return AllowResult.Allowed }
                 SyscallAction.Deny => { return AllowResult.Denied }
                 _ => { return AllowResult.Denied }
@@ -228,11 +321,36 @@ pub fn sandbox_profile_is_allowed(profile: &SandboxProfile, syscall_num: u64) Al
     }
 }
 pub fn sandbox_profile_rule_count(profile: &SandboxProfile) u64 {
-    return profile.rules.len()
+    return profile.rules_syscall_num.len()
+}
+pub fn sandbox_profile_rule_syscall_num(p: &SandboxProfile, i: u64) u64 {
+    return p.rules_syscall_num[i]
+}
+pub fn sandbox_profile_rule_syscall_name(p: &SandboxProfile, i: u64) string {
+    return p.rules_syscall_name[i]
+}
+pub fn sandbox_profile_rule_action(p: &SandboxProfile, i: u64) SyscallAction {
+    return code_to_action(p.rules_action[i])
+}
+pub fn sandbox_profile_rule_has_arg_filter(p: &SandboxProfile, i: u64) bool {
+    return p.rules_has_arg_filter[i] != 0
+}
+pub fn sandbox_profile_rule_arg_index(p: &SandboxProfile, i: u64) u64 {
+    return p.rules_arg_index[i]
+}
+pub fn sandbox_profile_rule_arg_value(p: &SandboxProfile, i: u64) u64 {
+    return p.rules_arg_value[i]
+}
+pub fn sandbox_profile_rule_arg_op(p: &SandboxProfile, i: u64) u64 {
+    return p.rules_arg_op[i]
+}
+pub fn sandbox_profile_rule_errno_value(p: &SandboxProfile, i: u64) u64 {
+    return p.rules_errno_value[i]
 }
 pub fn sandbox_profile_has_arg_filtering(profile: &SandboxProfile) bool {
-    for i in 0..profile.rules.len() {
-        if profile.rules[i].has_arg_filter {
+    const n = profile.rules_has_arg_filter.len()
+    for i in 0..n {
+        if profile.rules_has_arg_filter[i] != 0 {
             return true
         }
     }
@@ -330,16 +448,17 @@ pub fn seccomp_checker_validate(checker: &mut SeccompChecker) void {
     }
     for pi in 0..checker.profiles.len() {
         const prof = checker.profiles[pi]
-        for ri in 0..prof.rules.len() {
-            for rj in 0..prof.rules.len() {
+        const rn = sandbox_profile_rule_count(&prof)
+        for ri in 0..rn {
+            for rj in 0..rn {
                 if rj > ri {
-                    if prof.rules[ri].syscall_num == prof.rules[rj].syscall_num {
-                        if not prof.rules[ri].has_arg_filter {
-                            if not prof.rules[rj].has_arg_filter {
-                                const a_act = syscall_action_name(prof.rules[ri].action)
-                                const b_act = syscall_action_name(prof.rules[rj].action)
+                    if sandbox_profile_rule_syscall_num(&prof, ri) == sandbox_profile_rule_syscall_num(&prof, rj) {
+                        if not sandbox_profile_rule_has_arg_filter(&prof, ri) {
+                            if not sandbox_profile_rule_has_arg_filter(&prof, rj) {
+                                const a_act = syscall_action_name(sandbox_profile_rule_action(&prof, ri))
+                                const b_act = syscall_action_name(sandbox_profile_rule_action(&prof, rj))
                                 if a_act != b_act {
-                                    const sname = prof.rules[ri].syscall_name
+                                    const sname = sandbox_profile_rule_syscall_name(&prof, ri)
                                     checker.violations.push(make_violation(
                                         SeccompViolationKind.ProfileConflict,
                                         "conflicting rules for syscall {sname} in profile {prof.name}: {a_act} vs {b_act}",
@@ -380,7 +499,7 @@ pub fn seccomp_checker_get_filter(checker: &SeccompChecker, profile_name: string
             }
             return FilterDescriptor{
                 profile_name: profile.name,
-                rule_count: profile.rules.len(),
+                rule_count: sandbox_profile_rule_count(&profile),
                 has_default_deny: has_deny,
                 platform: checker.platform,
                 needs_arg_filtering: sandbox_profile_has_arg_filtering(&profile),

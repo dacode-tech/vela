@@ -139,19 +139,26 @@ pub fn bpf_encode_profile(profile: &SandboxProfile, platform: PlatformSyscalls) 
         insns.push(bpf_instruction_new(BPF_JMP_JEQ_K, 1, 0, arch))
         insns.push(bpf_instruction_new(BPF_RET_K, 0, 0, SECCOMP_RET_KILL_PROCESS))
     }
-    const rule_count = profile.rules.len()
+    const rule_count = sandbox_profile_rule_count(profile)
     if rule_count > 0 {
         insns.push(bpf_instruction_new(BPF_LD_W_ABS, 0, 0, SECCOMP_DATA_NR_OFFSET))
         for i in 0..rule_count {
-            const rule = profile.rules[i]
-            insns.push(bpf_instruction_new(BPF_JMP_JEQ_K, 0, 1, rule.syscall_num))
+            const sn = sandbox_profile_rule_syscall_num(profile, i)
+            const has_af = sandbox_profile_rule_has_arg_filter(profile, i)
+            const action = sandbox_profile_rule_action(profile, i)
+            const errno = sandbox_profile_rule_errno_value(profile, i)
+            insns.push(bpf_instruction_new(BPF_JMP_JEQ_K, 0, 1, sn))
             // TODO(sw-2): emit argument-comparison sub-program for has_arg_filter
             // rules instead of degrading to a Log return.
             var ret_k: u64 = 0
-            if rule.has_arg_filter {
+            if has_af {
                 ret_k = SECCOMP_RET_LOG
             } else {
-                ret_k = syscall_action_to_seccomp_ret(rule.action)
+                const base = syscall_action_to_seccomp_ret(action)
+                match action {
+                    SyscallAction.Errno => { ret_k = base | (errno & 0xFFFF) }
+                    _ => { ret_k = base }
+                }
             }
             insns.push(bpf_instruction_new(BPF_RET_K, 0, 0, ret_k))
         }
