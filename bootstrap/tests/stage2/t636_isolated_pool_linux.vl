@@ -1,0 +1,57 @@
+// DEC-039 pf-5b: end-to-end @isolated multi-worker spawn path (Linux).
+//
+// Validates that a worker_pool: 4 configuration spawns successfully and that
+// 16 sequential @isolated calls all return correct results without breaking.
+// Uses 16 explicit abs() calls (abs(0)..abs(0-15)) — sum = 0+1+...+15 = 120.
+//
+// NOTE: With the current serial dispatcher (find_idle_worker returns the first
+// Idle slot, marshal_call_pool marks the slot Idle synchronously before the
+// next iteration) all 16 calls land on worker 0; workers 1-3 are spawned but
+// not used. A future round-robin policy or true concurrent dispatch would
+// distribute calls; in the meantime this test guards against pool-spawn or
+// cross-worker-config regressions.
+//
+// macOS: auto-skipped via target_compatible_with = linux.
+//
+// EXPECT: === t636_isolated_pool ===
+// EXPECT: linux-ok
+
+fn println(s: string) void
+
+@isolated(
+    transport: "shmem",
+    worker_pool: 4,
+    restart_on_crash: true,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn abs(i: i32) i32
+}
+
+fn main() i32 {
+    println("=== t636_isolated_pool ===")
+    const r0  = unsafe("pool call 0")  { abs(0) }
+    const r1  = unsafe("pool call 1")  { abs(0 - 1) }
+    const r2  = unsafe("pool call 2")  { abs(0 - 2) }
+    const r3  = unsafe("pool call 3")  { abs(0 - 3) }
+    const r4  = unsafe("pool call 4")  { abs(0 - 4) }
+    const r5  = unsafe("pool call 5")  { abs(0 - 5) }
+    const r6  = unsafe("pool call 6")  { abs(0 - 6) }
+    const r7  = unsafe("pool call 7")  { abs(0 - 7) }
+    const r8  = unsafe("pool call 8")  { abs(0 - 8) }
+    const r9  = unsafe("pool call 9")  { abs(0 - 9) }
+    const r10 = unsafe("pool call 10") { abs(0 - 10) }
+    const r11 = unsafe("pool call 11") { abs(0 - 11) }
+    const r12 = unsafe("pool call 12") { abs(0 - 12) }
+    const r13 = unsafe("pool call 13") { abs(0 - 13) }
+    const r14 = unsafe("pool call 14") { abs(0 - 14) }
+    const r15 = unsafe("pool call 15") { abs(0 - 15) }
+    const sum = r0 + r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8 + r9 + r10 + r11 + r12 + r13 + r14 + r15
+    if sum == 120 {
+        println("linux-ok")
+    } else {
+        println("linux-fail")
+    }
+    return 0
+}

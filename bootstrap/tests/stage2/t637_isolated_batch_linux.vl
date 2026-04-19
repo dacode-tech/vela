@@ -1,0 +1,46 @@
+// DEC-039 pf-5c: end-to-end @isolated sustained call volume (Linux).
+//
+// Validates that 100 sequential @isolated calls all complete correctly on a
+// single worker (worker_pool: 1, restart_on_crash: false). Each iteration
+// calls abs(0 - n) for n=1..100, so a perfect run sums to 1+2+...+100 = 5050.
+// An i32 counter `arg` is incremented each iteration to sidestep u64 -> i32
+// narrowing on the for-loop induction variable.
+//
+// This test stresses the marshal/dispatch path at volume: any single failed
+// or wrong-valued call diverges the sum from 5050 and prints "linux-fail".
+//
+// macOS: auto-skipped via target_compatible_with = linux.
+//
+// EXPECT: === t637_isolated_batch ===
+// EXPECT: linux-ok
+
+fn println(s: string) void
+
+@isolated(
+    transport: "shmem",
+    worker_pool: 1,
+    restart_on_crash: false,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn abs(i: i32) i32
+}
+
+fn main() i32 {
+    println("=== t637_isolated_batch ===")
+    var sum: i32 = 0
+    var arg: i32 = 0
+    for i in 0..100 {
+        arg = arg + 1
+        const r = unsafe("batch abs call") { abs(0 - arg) }
+        sum = sum + r
+    }
+    if sum == 5050 {
+        println("linux-ok")
+    } else {
+        println("linux-fail")
+    }
+    return 0
+}
+

@@ -250,6 +250,48 @@ vela_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# DEC-039 pf-5a: e2e @isolated crash-detection + restart path (Linux-only).
+# Calls abs(-7) for baseline, triggers abort() to kill the worker, then calls
+# abs(-9) to verify the restarted worker serves the next call correctly.
+vela_test(
+    name = "t635_isolated_crash_restart_linux",
+    size = "small",
+    src = "stage2/t635_isolated_crash_restart_linux.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# DEC-039 pf-5b: e2e @isolated worker-pool path (Linux-only).
+# Issues 16 explicit abs() calls against a worker_pool: 4 and verifies the
+# cumulative sum equals 0+1+...+15 = 120.
+vela_test(
+    name = "t636_isolated_pool_linux",
+    size = "small",
+    src = "stage2/t636_isolated_pool_linux.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# DEC-039 pf-5c: e2e @isolated sustained call volume (Linux-only).
+# Loops 100 sequential abs(0-1) calls on worker_pool: 1 and verifies
+# the cumulative sum equals 100, stressing the marshal/dispatch path at volume.
+vela_test(
+    name = "t637_isolated_batch_linux",
+    size = "small",
+    src = "stage2/t637_isolated_batch_linux.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 [vela_test(
     name = t,
     size = "small",
@@ -610,7 +652,7 @@ vela_ir_test(
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t640_await_parse"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
 )
 
 # ============================================================

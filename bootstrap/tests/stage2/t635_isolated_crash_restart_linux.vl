@@ -1,0 +1,51 @@
+// DEC-039 pf-5a: end-to-end @isolated crash-detection + restart path (Linux).
+//
+// Validates that when a worker dies mid-call (via libc abort() raising SIGABRT),
+// the dispatch loop reaps the dead pid, marks the slot crashed, and (because
+// restart_on_crash: true) re-spawns a fresh worker. A subsequent call on the
+// restarted worker must succeed.
+//
+// Flow:
+//   1. abs(-7)  → 7 (baseline: fresh worker is alive)
+//   2. abort()  → kills the worker; the call returns ERR_WAIT_FAIL (discarded)
+//   3. abs(-9)  → 9 (post-restart: restarted worker handles the call)
+//
+// Prints "linux-ok" iff r1 == 7 and r3 == 9.
+//
+// macOS: auto-skipped via target_compatible_with = linux.
+//
+// EXPECT: === t635_isolated_crash_restart ===
+// EXPECT: linux-ok
+
+fn println(s: string) void
+
+@isolated(
+    transport: "shmem",
+    worker_pool: 1,
+    restart_on_crash: true,
+    timeout_ms: 30000,
+    max_memory_bytes: 268435456
+)
+foreign "C" link("c") {
+    fn abs(i: i32) i32
+    fn abort() void
+}
+
+fn main() i32 {
+    println("=== t635_isolated_crash_restart ===")
+    const r1 = unsafe("baseline abs before crash") {
+        abs(0 - 7)
+    }
+    unsafe("crash worker via abort") {
+        abort()
+    }
+    const r3 = unsafe("abs on restarted worker") {
+        abs(0 - 9)
+    }
+    if r1 == 7 and r3 == 9 {
+        println("linux-ok")
+    } else {
+        println("linux-fail")
+    }
+    return 0
+}
