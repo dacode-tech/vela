@@ -48,7 +48,9 @@ impl Parser {
                                             if str_eq(name, "registers") == false {
                                                 if str_eq(name, "sandbox") == false {
                                                     if str_eq(name, "isolated") == false {
-                                                        self.error(at_pos, "unknown annotation")
+                                                        if str_eq(name, "capabilities") == false {
+                                                            self.error(at_pos, "unknown annotation")
+                                                        }
                                                     }
                                                 }
                                             }
@@ -90,6 +92,9 @@ impl Parser {
         // config or "" on error.
         if str_eq(name, "isolated") == 1 {
             return self.parse_isolated_annotation_args(at_pos)
+        }
+        if str_eq(name, "capabilities") == 1 {
+            return self.parse_capabilities_annotation_args(at_pos)
         }
         // Skip optional parenthesized args (future: parse structured args)
         if self.check(TokenKind.LParen) {

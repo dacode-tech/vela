@@ -1,0 +1,149 @@
+// parser/decl_capabilities.vl — sw-5b-parser (DEC-038): capabilities annotation parser.
+//
+// Parses the kwarg list of `@capabilities(profile: "pure_compute",
+// on_violation: "trap")` and serialises it into a deterministic string:
+//
+//   capabilities:profile=pure_compute;onv=trap
+//
+// The `profile` key is required. `on_violation` defaults to "kill" when
+// omitted so downstream phases see a stable shape without conditional parsing.
+
+use token { TokenKind, Pos }
+use parser { Parser }
+
+fn str_eq(a: string, b: string) i64
+fn strlen(s: string) u64
+fn __vela_string_concat(a: string, b: string) string
+
+const CAP_MAX_KWARGS: u64 = 16
+
+impl Parser {
+
+    fn parse_capabilities_annotation_args(self: &mut Parser, at_pos: Pos) string {
+        if self.check(TokenKind.LParen) == false {
+            self.error(at_pos, "expected '(' after capabilities")
+            return ""
+        }
+        self.advance()
+        self.skip_newlines()
+
+        var profile = ""
+        var on_violation = "kill"
+
+        var seen_profile = false
+        var seen_on_violation = false
+
+        var had_error = false
+        var first = true
+        var iters: u64 = 0
+
+        for self.check(TokenKind.RParen) == false and self.at_end() == false {
+            if iters >= CAP_MAX_KWARGS {
+                self.error(at_pos, "capabilities argument list too long")
+                had_error = true
+                break
+            }
+            iters = iters + 1
+            self.skip_newlines()
+            if self.check(TokenKind.RParen) { break }
+
+            if first == false {
+                if self.check(TokenKind.Comma) == false {
+                    self.error(self.cur_pos(), "expected ',' between capabilities arguments")
+                    had_error = true
+                    break
+                }
+                self.advance()
+                self.skip_newlines()
+                if self.check(TokenKind.RParen) { break }
+            }
+            first = false
+
+            if self.check(TokenKind.Ident) == false {
+                self.error(self.cur_pos(), "expected capabilities argument name")
+                had_error = true
+                break
+            }
+            const key_pos = self.cur_pos()
+            const key = self.advance_lexeme()
+
+            if self.check(TokenKind.Colon) {
+                self.advance()
+            } else if self.check(TokenKind.Assign) {
+                self.advance()
+            } else {
+                self.error(self.cur_pos(), "expected ':' or '=' after capabilities argument name")
+                had_error = true
+                break
+            }
+
+            if str_eq(key, "profile") == 1 {
+                if seen_profile {
+                    self.error(key_pos, "duplicate capabilities argument: profile")
+                    had_error = true
+                    break
+                }
+                seen_profile = true
+                if self.check(TokenKind.StringLit) == false {
+                    self.error(self.cur_pos(), "capabilities profile must be a string literal")
+                    had_error = true
+                    break
+                }
+                profile = self.parse_string_content()
+                if strlen(profile) == 0 {
+                    self.error(key_pos, "capabilities profile must not be empty")
+                    had_error = true
+                    break
+                }
+            } else if str_eq(key, "on_violation") == 1 {
+                if seen_on_violation {
+                    self.error(key_pos, "duplicate capabilities argument: on_violation")
+                    had_error = true
+                    break
+                }
+                seen_on_violation = true
+                if self.check(TokenKind.StringLit) == false {
+                    self.error(self.cur_pos(), "capabilities on_violation must be a string literal")
+                    had_error = true
+                    break
+                }
+                on_violation = self.parse_string_content()
+                if str_eq(on_violation, "trap") == 0 and str_eq(on_violation, "kill") == 0 {
+                    self.error(key_pos, "capabilities on_violation must be 'trap' or 'kill'")
+                    had_error = true
+                    break
+                }
+            } else {
+                self.error(key_pos, __vela_string_concat("unknown capabilities argument: ", key))
+                had_error = true
+                break
+            }
+        }
+
+        if had_error {
+            var skip: u64 = 0
+            for self.check(TokenKind.RParen) == false and self.at_end() == false and skip < 256 {
+                self.advance()
+                skip = skip + 1
+            }
+            if self.check(TokenKind.RParen) { self.advance() }
+            return ""
+        }
+
+        if self.check(TokenKind.RParen) == false {
+            self.error(at_pos, "expected ')' to close capabilities arguments")
+            return ""
+        }
+        self.advance()
+
+        if seen_profile == false {
+            self.error(at_pos, "capabilities annotation requires profile")
+            return ""
+        }
+
+        var s = __vela_string_concat("capabilities:profile=", profile)
+        s = __vela_string_concat(s, ";onv=")
+        s = __vela_string_concat(s, on_violation)
+        return s
+    }
+}

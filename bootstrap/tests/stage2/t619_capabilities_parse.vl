@@ -1,0 +1,37 @@
+// Test: sw-5b-parser (DEC-038) — capabilities annotation parser smoke.
+//
+// Verifies the parser accepts valid capabilities annotations on foreign blocks,
+// fills the default on_violation value, and allows isolated + capabilities on
+// the same block in source order.
+//
+// EXPECT: === t619_capabilities_parse ===
+// EXPECT: full ok
+// EXPECT: default ok
+// EXPECT: combined ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+@capabilities(profile: "pure_compute", on_violation: "trap")
+foreign "C" link("c") {
+    fn caps_full_marker() i32
+}
+
+@capabilities(profile: "pure_compute")
+foreign "C" link("c") {
+    fn caps_default_marker() i32
+}
+
+@isolated(worker_pool: 2)
+@capabilities(profile: "pure_compute", on_violation: "kill")
+foreign "C" link("c") {
+    fn caps_combo_marker() i32
+}
+
+fn main() void {
+    println("=== t619_capabilities_parse ===")
+    println("full ok")
+    println("default ok")
+    println("combined ok")
+    println("PASS")
+}

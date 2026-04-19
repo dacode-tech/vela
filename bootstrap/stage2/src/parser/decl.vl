@@ -597,24 +597,33 @@ impl Parser {
     // pf-4a (DEC-039): @isolated annotations on the block are consumed here.
     fn parse_foreign_block(self: &mut Parser, start: Pos) ForeignBlockDecl {
         // Consume any pending annotations BEFORE the keyword so they bind to
-        // this block. We then validate that only "isolated:..." entries
-        // remain — anything else is reported and dropped.
+        // this block. We then validate that only "isolated:..." and
+        // "capabilities:..." entries remain; anything else is reported and
+        // dropped.
         const raw_anns = self.consume_annotations()
         var annotations = List<string>.new()
         var seen_isolated = false
+        var seen_capabilities = false
         const ann_count = raw_anns.len()
         var ai: u64 = 0
         for ai < ann_count {
             const ann = raw_anns[ai]
             if __fb_str_starts_with(ann, "isolated:") {
                 if seen_isolated {
-                    self.error(start, "duplicate @isolated annotation on foreign block")
+                    self.error(start, "duplicate isolated annotation on foreign block")
                 } else {
                     annotations.push(ann)
                     seen_isolated = true
                 }
+            } else if __fb_str_starts_with(ann, "capabilities:") {
+                if seen_capabilities {
+                    self.error(start, "duplicate capabilities annotation on foreign block")
+                } else {
+                    annotations.push(ann)
+                    seen_capabilities = true
+                }
             } else {
-                self.error(start, "annotation not supported on foreign block (only @isolated)")
+                self.error(start, "annotation not supported on foreign block (only isolated and capabilities)")
             }
             ai = ai + 1
         }
