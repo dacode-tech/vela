@@ -115,6 +115,9 @@ fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 fn codegen_ffi_call(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64
 // DEC-039 pf-4c: defined in codegen/ffi_isolated.vl.
 fn codegen_isolated_call(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64
+// DEC-038 sw-5d: defined in codegen/ffi_capabilities.vl.
+fn codegen_capabilities_trap_call(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64
+fn is_capabilities_trap_foreign_fn(fname: string) bool
 
 // ============================================================
 // Call expressions
@@ -139,8 +142,13 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             if __expr_str_eq(fn_name, "__vela_enable_stack") {
                 return codegen_enable_stack(ctx, e)
             }
+            // DEC-038 sw-5d: capabilities trap-mode foreign call. Must
+            // check BEFORE isolated and generic foreign-fn dispatch.
+            if is_capabilities_trap_foreign_fn(fn_name) {
+                return codegen_capabilities_trap_call(ctx, fn_name, e)
+            }
             // DEC-039 pf-4c: @isolated foreign call. Must check BEFORE the
-            // generic foreign-fn dispatch — the fn is registered in BOTH
+            // generic foreign-fn dispatch -- the fn is registered in BOTH
             // tables and direct-call would otherwise win and skip the
             // marshal layer.
             if ctx.is_isolated_foreign_fn(fn_name) {

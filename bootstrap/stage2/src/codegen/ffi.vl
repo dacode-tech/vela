@@ -36,6 +36,10 @@ fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty: u64
 // DEC-039 pf-4c: defined in codegen/ffi_isolated.vl.
 fn validate_isolated_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) bool
 
+// DEC-038 sw-5d: defined in codegen/ffi_capabilities.vl.
+fn is_capabilities_trap_foreign_fn(fname: string) bool
+fn caps_lower_inner_t_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64
+
 // Map an FFI TypeExpr (param or return) to its LLVM type.
 // Raw pointers and reference types always become `ptr`. Named primitive
 // types use the existing resolve_vela_to_llvm_type logic. Unknown/composite
@@ -77,10 +81,26 @@ fn codegen_foreign_fn(ctx: &mut CodegenCtx, fn_decl: &ForeignFnDecl) void {
     const fret = ForeignFnDecl.__field_get_ret_type(fn_decl)
 
     // Lower return type (Option.None => void).
+    // DEC-038 sw-5d: for trap-mode fns the user declares Result<T, SV> but
+    // the underlying C function returns T. Unwrap via caps_lower_inner_t_to_llvm.
     var ret_ty = ctx.ty_void
-    match fret {
-        Option.Some(rt) => { ret_ty = ffi_lower_type(ctx, &rt) }
-        Option.None => {}
+    if is_capabilities_trap_foreign_fn(fname) {
+        match fret {
+            Option.Some(rt) => {
+                const inner_ty = caps_lower_inner_t_to_llvm(ctx, &rt)
+                if inner_ty != 0 {
+                    ret_ty = inner_ty
+                } else {
+                    ret_ty = ctx.ty_i64
+                }
+            }
+            Option.None => {}
+        }
+    } else {
+        match fret {
+            Option.Some(rt) => { ret_ty = ffi_lower_type(ctx, &rt) }
+            Option.None => {}
+        }
     }
 
     // Lower param types.
@@ -127,6 +147,8 @@ pub fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void {
     // Idempotent: safe to call again from a pre-pass if one is added later.
     ctx.register_isolated_foreign_block(fb)
     validate_isolated_foreign_block(ctx, fb)
+    // DEC-038 sw-5d: register capabilities(trap) metadata. Idempotent.
+    ctx.register_capabilities_foreign_block(fb)
 }
 
 // ============================================================

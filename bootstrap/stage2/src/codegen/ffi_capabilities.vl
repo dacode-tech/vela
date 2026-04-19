@@ -1,0 +1,477 @@
+// codegen/ffi_capabilities.vl -- DEC-038 sw-5d: capabilities trap-mode FFI codegen.
+//
+// Pipeline: pre_register_capabilities_foreign_blocks (Pass 1f) ->
+//   register_capabilities_foreign_block (per-block) ->
+//   is_capabilities_trap_foreign_fn (call-site check) ->
+//   codegen_capabilities_trap_call (IR wrapper).
+//
+// For on_violation:"trap" foreign fns, wraps the raw C call:
+//   raw = c_foo(args...)
+//   syscall_nr = __vela_sigsys_check_violation()
+//   if syscall_nr == -1: Ok(raw)  else: Err(SandboxViolation{syscall_nr, kind:0})
+//
+// Config decoder duplicated (prefixed __cgi_caps_) from checker because velac2
+// cross-file struct returns drop to opaque i64 (P-LIVE-048).
+
+use ast {
+    TypeExpr, Param,
+    ForeignBlockDecl, ForeignFnDecl,
+    CallExpr, Expr,
+    Decl,
+    GenericTypeExpr, NamedTypeExpr,
+}
+
+// LLVM C API.
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, name: string) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildPhi(b: u64, ty: u64, name: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, name: string) u64
+fn LLVMBuildOr(b: u64, l: u64, r: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_phi_add_incoming2(phi: u64, v1: u64, bb1: u64, v2: u64, bb2: u64) void
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn __libc_exit(code: i32) void
+fn eprintln(s: string) void
+
+// Helpers from codegen.vl / sibling files.
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
+fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty: u64, arg_vals: &List<u64>, total: u64) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+fn abi_is_typed() u64
+
+// ============================================================
+// File-local helpers (string + decoder, prefixed __cgi_caps_).
+// ============================================================
+
+fn __cgi_caps_str_eq(a: string, b: string) bool {
+    const an = strlen(a)
+    if an != strlen(b) { return false }
+    var i: u64 = 0
+    for i < an {
+        if byte_at(a, i) != byte_at(b, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn __cgi_caps_starts_with(s: string, prefix: string) bool {
+    const sn = strlen(s)
+    const pn = strlen(prefix)
+    if pn > sn { return false }
+    var i: u64 = 0
+    for i < pn {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn __cgi_caps_match_lit(s: string, start: u64, lit: string) bool {
+    const sn = strlen(s)
+    const ln = strlen(lit)
+    if start + ln > sn { return false }
+    var i: u64 = 0
+    for i < ln {
+        if byte_at(s, start + i) != byte_at(lit, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn __cgi_caps_find_semi(s: string, start: u64) u64 {
+    const sn = strlen(s)
+    var i: u64 = start
+    for i < sn {
+        if byte_at(s, i) == 59 { return i }
+        i = i + 1
+    }
+    return sn
+}
+
+// Pull the "capabilities:..." annotation off a foreign block, if present.
+// Returns "" when the block has no capabilities annotation.
+fn __cgi_caps_find_annot(fb: &ForeignBlockDecl) string {
+    const annots = ForeignBlockDecl.__field_get_annotations(fb)
+    const n = List.len(annots)
+    var i: u64 = 0
+    for i < n {
+        const a = annots[i]
+        if __cgi_caps_starts_with(a, "capabilities:") { return a }
+        i = i + 1
+    }
+    return ""
+}
+
+// Returns true if the encoded capabilities string has onv=trap.
+// Anchored: requires onv= to appear at start-of-string or right after ';'
+// to avoid false positives if a profile name contains "onv=trap".
+fn __cgi_caps_is_trap(encoded: string) bool {
+    if __cgi_caps_str_eq(encoded, "") { return false }
+    // Format: capabilities:profile=NAME;onv=trap|kill
+    const sn = strlen(encoded)
+    var pos: u64 = 0
+    for pos < sn {
+        const at_boundary = pos == 0 or byte_at(encoded, pos - 1) == 59
+        if at_boundary {
+            if __cgi_caps_match_lit(encoded, pos, "onv=trap") {
+                return true
+            }
+        }
+        pos = pos + 1
+    }
+    return false
+}
+
+// ============================================================
+// Type validation for trap-mode return types.
+// ============================================================
+
+// Check if a TypeExpr is Result<T, SandboxViolation>.
+fn __cgi_caps_is_result_sv(te: &TypeExpr) bool {
+    match te {
+        TypeExpr.Generic(g) => {
+            const gname = GenericTypeExpr.__field_get_name(g)
+            if __cgi_caps_str_eq(gname, "Result") == false { return false }
+            const targs = GenericTypeExpr.__field_get_type_args(g)
+            if List.len(targs) != 2 { return false }
+            const second = targs[1]
+            match second {
+                TypeExpr.Named(n) => {
+                    return __cgi_caps_str_eq(NamedTypeExpr.__field_get_name(n), "SandboxViolation")
+                }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+}
+
+// Check if T (the inner type of Result<T, SV>) is a scalar we support.
+fn __cgi_caps_scalar_ok(te: &TypeExpr) bool {
+    match te {
+        TypeExpr.RawPtr(_) => { return true }
+        TypeExpr.Named(n) => {
+            const nm = NamedTypeExpr.__field_get_name(n)
+            if __cgi_caps_str_eq(nm, "i8") { return true }
+            if __cgi_caps_str_eq(nm, "i16") { return true }
+            if __cgi_caps_str_eq(nm, "i32") { return true }
+            if __cgi_caps_str_eq(nm, "i64") { return true }
+            if __cgi_caps_str_eq(nm, "u8") { return true }
+            if __cgi_caps_str_eq(nm, "u16") { return true }
+            if __cgi_caps_str_eq(nm, "u32") { return true }
+            if __cgi_caps_str_eq(nm, "u64") { return true }
+            if __cgi_caps_str_eq(nm, "bool") { return true }
+            // f32 deferred: call_with_actual_fn_type does not pack f32 into i64;
+            // shifting an f32 value would crash LLVM. Re-add when packing exists.
+            if __cgi_caps_str_eq(nm, "f64") { return true }
+            if __cgi_caps_str_eq(nm, "usize") { return true }
+            if __cgi_caps_str_eq(nm, "isize") { return true }
+            return false
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+// Lower the inner T from Result<T, SandboxViolation> to an LLVM type.
+// Returns the LLVM type for the underlying C function's return type.
+// Returns 0 if the TypeExpr is not a supported Result<scalar, SV>.
+pub fn caps_lower_inner_t_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
+    match te {
+        TypeExpr.Generic(g) => {
+            const gname = GenericTypeExpr.__field_get_name(g)
+            if __cgi_caps_str_eq(gname, "Result") == false { return 0 }
+            const targs = GenericTypeExpr.__field_get_type_args(g)
+            if List.len(targs) < 1 { return 0 }
+            const inner = targs[0]
+            match inner {
+                TypeExpr.RawPtr(_) => { return ctx.ty_ptr }
+                TypeExpr.Named(n) => {
+                    return ctx.resolve_vela_to_llvm_type(NamedTypeExpr.__field_get_name(n))
+                }
+                _ => { return 0 }
+            }
+        }
+        _ => { return 0 }
+    }
+    return 0
+}
+
+// Check if the inner T of Result<T, SV> is void (void return).
+fn __cgi_caps_inner_is_void(te: &TypeExpr) bool {
+    match te {
+        TypeExpr.Generic(g) => {
+            const targs = GenericTypeExpr.__field_get_type_args(g)
+            if List.len(targs) < 1 { return false }
+            const inner = targs[0]
+            match inner {
+                TypeExpr.Named(n) => {
+                    return __cgi_caps_str_eq(NamedTypeExpr.__field_get_name(n), "void")
+                }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+// ============================================================
+// File-local registry (no CodegenCtx field expansion).
+// ============================================================
+
+var __CAPS_INITED: i64 = 0
+var __caps_trap_fn_names = List<string>.new()
+
+fn __cgi_caps_ensure_init() void {
+    if __CAPS_INITED != 0 { return }
+    __CAPS_INITED = 1
+    __caps_trap_fn_names = List<string>.new()
+}
+
+// ============================================================
+// Registration.
+// ============================================================
+
+impl CodegenCtx {
+    // Register all fns in a capabilities(trap) foreign block. No-op for
+    // non-capabilities or kill-mode blocks. Idempotent.
+    pub fn register_capabilities_foreign_block(self: &mut CodegenCtx,
+            fb: &ForeignBlockDecl) void {
+        __cgi_caps_ensure_init()
+        const encoded = __cgi_caps_find_annot(fb)
+        if __cgi_caps_str_eq(encoded, "") { return }
+        if __cgi_caps_is_trap(encoded) == false { return }
+
+        const funcs = ForeignBlockDecl.__field_get_funcs(fb)
+        const fcount = List.len(funcs)
+        if fcount == 0 { return }
+
+        var fi: u64 = 0
+        for fi < fcount {
+            const fd = funcs[fi]
+            const fname = ForeignFnDecl.__field_get_name(&fd)
+            // Per-fn idempotency: skip names already registered.
+            if is_capabilities_trap_foreign_fn(fname) {
+                fi = fi + 1
+                continue
+            }
+            const fret = ForeignFnDecl.__field_get_ret_type(&fd)
+
+            // Validate: ret_type must be Result<scalar, SandboxViolation>.
+            match fret {
+                Option.Some(rt) => {
+                    if __cgi_caps_is_result_sv(&rt) == false {
+                        self.error(__vela_string_concat(
+                            "trap-mode foreign fn must return Result<T, SandboxViolation>: ",
+                            fname))
+                    } else {
+                        // Validate T is a supported scalar.
+                        // Match to extract inner GenericTypeExpr from TypeExpr.
+                        match rt {
+                            TypeExpr.Generic(g) => {
+                                const targs = GenericTypeExpr.__field_get_type_args(g)
+                                const inner = targs[0]
+                                if __cgi_caps_scalar_ok(&inner) == false {
+                                    self.error(vela_str_concat3(
+                                        "trap-mode foreign fn ",
+                                        fname,
+                                        " inner type must be a scalar (i8..i64, u8..u64, bool, f64, raw ptr)"))
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Option.None => {
+                    self.error(__vela_string_concat(
+                        "trap-mode foreign fn must return Result<T, SandboxViolation>: ",
+                        fname))
+                }
+            }
+
+            __caps_trap_fn_names.push(fname)
+            fi = fi + 1
+        }
+    }
+}
+
+// Public: lookup whether a function name is registered as trap-mode.
+pub fn is_capabilities_trap_foreign_fn(fname: string) bool {
+    __cgi_caps_ensure_init()
+    var i = __caps_trap_fn_names.len()
+    for i > 0 {
+        i = i - 1
+        if __cgi_caps_str_eq(__caps_trap_fn_names[i], fname) { return true }
+    }
+    return false
+}
+
+// DEC-038 sw-5d: clear registry between files (mirrors reset_isolated_registry).
+pub fn reset_capabilities_registry() void {
+    __caps_trap_fn_names = List<string>.new()
+    __CAPS_INITED = 1
+}
+
+// Pre-pass: register every capabilities(trap) foreign block before Pass 2.
+pub fn pre_register_capabilities_foreign_blocks(ctx: &mut CodegenCtx,
+        decls: &List<Decl>) void {
+    const n = decls.len()
+    var has_trap_block: bool = false
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.ForeignBlock(fb) => {
+                const enc = __cgi_caps_find_annot(&fb)
+                if __cgi_caps_is_trap(enc) {
+                    has_trap_block = true
+                }
+                ctx.register_capabilities_foreign_block(&fb)
+            }
+            _ => {}
+        }
+    }
+    // Fail fast if --typed-abi is on AND any trap-mode block exists.
+    // The typed-ABI lowering path is not yet implemented for trap calls;
+    // emitting partial IR with a successful exit would silently drop the
+    // sandbox check at every call site.
+    if has_trap_block and abi_is_typed() != 0 {
+        eprintln("vela: capabilities trap-mode FFI not yet supported with --typed-abi")
+        __libc_exit(1)
+    }
+}
+
+// ============================================================
+// IR helpers.
+// ============================================================
+
+// Get-or-declare __vela_sigsys_check_violation() -> i64
+fn __cgi_caps_get_check_fn(ctx: &mut CodegenCtx) u64 {
+    const name = "__vela_sigsys_check_violation"
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    const ty = vela_make_fn_type_typed(ctx.ty_i64, 0, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+fn __cgi_caps_get_check_fn_ty(ctx: &CodegenCtx) u64 {
+    return vela_make_fn_type_typed(ctx.ty_i64, 0, 0)
+}
+
+// Get or create the SandboxViolation LLVM struct type.
+// Use canonical non-typed-ABI struct layout: { i64, i64 } so the encoded
+// pointer is compatible with user code accessors (which use the same
+// representation via expr_compound.vl). Stored fields: syscall_nr (i64),
+// kind (zext'd from i32 to i64).
+fn __cgi_caps_get_sv_type(ctx: &mut CodegenCtx) u64 {
+    return vela_make_struct_type_i64(ctx.llvm_ctx, 2)
+}
+
+// ============================================================
+// Public: lower a capabilities-trap foreign call to wrapper IR.
+// ============================================================
+
+pub fn codegen_capabilities_trap_call(ctx: &mut CodegenCtx, fname: string,
+        e: &CallExpr) u64 {
+
+    // Typed ABI not supported for sw-5d.
+    if abi_is_typed() != 0 {
+        ctx.error("capabilities trap-mode FFI not yet supported with --typed-abi")
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+
+    // 1. Look up the underlying foreign fn (declared with inner T as ret type
+    //    because codegen_foreign_fn detects trap-mode and uses the inner type).
+    const fn_val = ctx.lookup_foreign_fn_val(fname)
+    const fn_ty = ctx.lookup_foreign_fn_ty(fname)
+    if fn_val == 0 or fn_ty == 0 {
+        ctx.error(__vela_string_concat("capabilities trap: missing foreign fn: ", fname))
+        return LLVMConstInt(ctx.ty_i64, 0, 0)
+    }
+
+    // 2. Codegen args (same as codegen_ffi_call).
+    const args = e.args
+    const arg_count = List.len(args)
+    var arg_vals = List<u64>.new()
+    var ai: u64 = 0
+    for ai < arg_count {
+        var v = codegen_expr(ctx, &args[ai])
+        if v == 0 { v = LLVMConstInt(ctx.ty_i64, 0, 0) }
+        arg_vals.push(v)
+        ai = ai + 1
+    }
+
+    // Call the underlying C function with proper typed coercion.
+    const raw_ret = call_with_actual_fn_type(ctx, fn_val, fn_ty, &arg_vals, arg_count)
+
+    // 3. Declare-once and call __vela_sigsys_check_violation().
+    const check_fn = __cgi_caps_get_check_fn(ctx)
+    const check_ty = __cgi_caps_get_check_fn_ty(ctx)
+    var no_args = List<u64>.new()
+    const syscall_nr = vela_build_call(ctx.builder, check_ty, check_fn, no_args, "caps.nr")
+
+    // 4. Compare: syscall_nr == -1 (no violation)
+    const neg1 = LLVMConstInt(ctx.ty_i64, 0 - 1, 0)
+    const is_ok = LLVMBuildICmp(ctx.builder, 32, syscall_nr, neg1, "caps.is_ok")
+
+    // 5. Branch: ok_bb / err_bb / done_bb with phi.
+    const current_fn = ctx.current_fn
+    const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, current_fn, "caps.ok")
+    const err_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, current_fn, "caps.err")
+    const done_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, current_fn, "caps.done")
+    LLVMBuildCondBr(ctx.builder, is_ok, ok_bb, err_bb)
+
+    // --- caps.ok: encode Ok(raw_ret) = (raw_ret_i64 << 8) | 0 ---
+    LLVMPositionBuilderAtEnd(ctx.builder, ok_bb)
+    // raw_ret is already i64 (call_with_actual_fn_type returns i64).
+    const eight = LLVMConstInt(ctx.ty_i64, 8, 0)
+    const ok_shifted = LLVMBuildShl(ctx.builder, raw_ret, eight, "caps.ok.sh")
+    // tag=0 for Ok, no OR needed
+    LLVMBuildBr(ctx.builder, done_bb)
+
+    // --- caps.err: encode Err(SandboxViolation{syscall_nr, kind:0}) ---
+    // CRITICAL: Heap-allocate so the pointer survives function return.
+    // Stack alloca would dangle once the producing function returns or its
+    // frame is reused. Layout matches canonical struct repr ({i64, i64}) used
+    // by expr_compound.vl, so user accessors on the encoded pointer work.
+    LLVMPositionBuilderAtEnd(ctx.builder, err_bb)
+    const sv_ty = __cgi_caps_get_sv_type(ctx)
+    const sv_ptr = LLVMBuildMalloc(ctx.builder, sv_ty, "caps.sv")
+    // Store syscall_nr at field 0 (i64).
+    const gep0 = vela_build_struct_gep(ctx.builder, sv_ty, sv_ptr, 0, "caps.sv.nr")
+    LLVMBuildStore(ctx.builder, syscall_nr, gep0)
+    // Store kind=0 at field 1 (i64 in canonical layout).
+    const gep1 = vela_build_struct_gep(ctx.builder, sv_ty, sv_ptr, 1, "caps.sv.kind")
+    LLVMBuildStore(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0), gep1)
+    // PtrToInt the heap pointer, encode as Err: (ptr_int << 8) | 1
+    const ptr_int = LLVMBuildPtrToInt(ctx.builder, sv_ptr, ctx.ty_i64, "caps.sv.int")
+    const err_shifted = LLVMBuildShl(ctx.builder, ptr_int, eight, "caps.err.sh")
+    const one = LLVMConstInt(ctx.ty_i64, 1, 0)
+    const err_val = LLVMBuildOr(ctx.builder, err_shifted, one, "caps.err.enc")
+    LLVMBuildBr(ctx.builder, done_bb)
+
+    // --- caps.done: phi merge ---
+    LLVMPositionBuilderAtEnd(ctx.builder, done_bb)
+    const phi = LLVMBuildPhi(ctx.builder, ctx.ty_i64, "caps.result")
+    vela_phi_add_incoming2(phi, ok_shifted, ok_bb, err_val, err_bb)
+    return phi
+}

@@ -1,0 +1,32 @@
+// DEC-038 sw-5d: codegen for capabilities(trap) foreign calls -- IR-shape test.
+//
+// Verifies that velac2 wraps a trap-mode foreign fn call with the
+// __vela_sigsys_check_violation check and emits Ok/Err branches.
+//
+// Patterns checked by BUILD.bazel via vela_ir_test:
+//   * The check-violation shim is declared.
+//   * A call to __vela_sigsys_check_violation is emitted.
+//   * The caps.ok / caps.err / caps.done blocks are emitted.
+//   * The non-capabilities fn (abs) still goes through a direct call.
+
+struct SandboxViolation {
+    syscall_nr: i64
+    kind: i32
+}
+
+@capabilities(profile: "pure_compute", on_violation: "trap")
+foreign "C" link("c") {
+    fn getpid() Result<i32, SandboxViolation>
+}
+
+foreign "C" link("c") {
+    fn abs(i: i32) i32
+}
+
+fn main() i32 {
+    const r = getpid()
+    match r {
+        Result.Ok(v) => { return abs(v) }
+        Result.Err(_) => { return 1 }
+    }
+}

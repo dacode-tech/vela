@@ -49,6 +49,9 @@ fn byte_at(s: string, idx: u64) u64
 // restarts at 0 per .vl and stale fns don't leak across files.
 fn reset_isolated_registry() void
 
+// DEC-038 sw-5d: clear capabilities trap registry between files.
+fn reset_capabilities_registry() void
+
 // Formatter (from tools/fmt/fmt_cli.vl — dispatched as subcommand)
 fn run_fmt(argc: i32) void
 
@@ -320,6 +323,8 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         // per-file so module_id assignment is deterministic and
         // previous files' fns don't pollute lookups.
         reset_isolated_registry()
+        // DEC-038 sw-5d: reset capabilities trap registry per-file.
+        reset_capabilities_registry()
         var fctx = CodegenCtx.new(fpath, triple)
         if test_mode {
             fctx.test_mode = true

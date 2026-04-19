@@ -20,6 +20,10 @@ fn codegen_test_harness(ctx: &mut CodegenCtx) void
 // Forward declaration from ffi_isolated_worker.vl (DEC-039 pf-4d-B)
 fn emit_isolated_worker_mains(ctx: &mut CodegenCtx) void
 
+// DEC-038 sw-5d: forward declarations from ffi_capabilities.vl
+fn pre_register_capabilities_foreign_blocks(ctx: &mut CodegenCtx, decls: &List<Decl>) void
+fn reset_capabilities_registry() void
+
 // -- Forward declarations from target_init.vl --
 fn target_setup(triple: string, opt_level: u64) u64
 fn target_apply_to_module(module: u64, triple: string, tm: u64) void
@@ -985,6 +989,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     // emit_isolated_module_registration sees the full registry even if
     // fn main() appears above the @isolated block (DEC-039 pf-4c fix).
     pre_register_isolated_foreign_blocks(&mut ctx, &decls)
+    // Pass 1f: pre-register capabilities(trap) foreign blocks (DEC-038 sw-5d).
+    pre_register_capabilities_foreign_blocks(&mut ctx, &decls)
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
@@ -1020,6 +1026,8 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     // Pass 1e: pre-register @isolated foreign blocks in source order
     // (DEC-039 pf-4c fix Issue 1).
     pre_register_isolated_foreign_blocks(ctx, decls)
+    // Pass 1f: pre-register capabilities(trap) foreign blocks (DEC-038 sw-5d).
+    pre_register_capabilities_foreign_blocks(ctx, decls)
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]

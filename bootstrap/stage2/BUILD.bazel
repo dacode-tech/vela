@@ -133,6 +133,9 @@ _SRC_ONLY_EXCLUDES = [
     # DEC-039 pf-4d-B: worker_main codegen depends on ffi_isolated.vl
     # accessors and CodegenCtx methods not available in velac1/bridge.
     "src/codegen/ffi_isolated_worker.vl",
+    # DEC-038 sw-5d: capabilities trap codegen uses CodegenCtx methods
+    # and AST accessors not available in velac1/bridge.
+    "src/codegen/ffi_capabilities.vl",
     # DEC-039 pf-3: marshal layer uses __vela_volatile_load/store
     # intrinsics that exist only in velac2's codegen, not velac1's.
     "src/runtime/security/marshal.vl",
