@@ -17,6 +17,9 @@ fn str_eq(a: string, b: string) bool
 // Forward declaration from test_gen.vl
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
 
+// Forward declaration from ffi_isolated_worker.vl (DEC-039 pf-4d-B)
+fn emit_isolated_worker_mains(ctx: &mut CodegenCtx) void
+
 // -- Forward declarations from target_init.vl --
 fn target_setup(triple: string, opt_level: u64) u64
 fn target_apply_to_module(module: u64, triple: string, tm: u64) void
@@ -987,6 +990,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
         const decl = decls[i]
         codegen_decl(&mut ctx, &decl)
     }
+    // pf-4d-B: emit worker_main + dispatcher for @isolated modules.
+    emit_isolated_worker_mains(&mut ctx)
     return ctx
 }
 
@@ -1020,6 +1025,8 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
         const decl = decls[i]
         codegen_decl(ctx, &decl)
     }
+    // pf-4d-B: emit worker_main + dispatcher for @isolated modules.
+    emit_isolated_worker_mains(ctx)
     // Pass 3 (test mode only): generate test harness main
     if ctx.test_mode {
         codegen_test_harness(ctx)

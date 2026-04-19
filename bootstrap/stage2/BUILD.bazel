@@ -130,10 +130,17 @@ _SRC_ONLY_EXCLUDES = [
     # DEC-039 pf-4c: ffi_isolated.vl uses CodegenCtx fields/methods that
     # bridge/codegen.vl doesn't expose (mirrors ffi.vl exclude above).
     "src/codegen/ffi_isolated.vl",
+    # DEC-039 pf-4d-B: worker_main codegen depends on ffi_isolated.vl
+    # accessors and CodegenCtx methods not available in velac1/bridge.
+    "src/codegen/ffi_isolated_worker.vl",
     # DEC-039 pf-3: marshal layer uses __vela_volatile_load/store
     # intrinsics that exist only in velac2's codegen, not velac1's.
     "src/runtime/security/marshal.vl",
     "src/runtime/security/marshal_call.vl",
+    # DEC-039 pf-4d-B1: pool storage split out of marshal_call.vl to
+    # respect the 700-LOC cap; uses the same volatile_load/store
+    # intrinsics so it's also velac2-only.
+    "src/runtime/security/marshal_call_pool.vl",
     # DEC-039 pf-4c: isolated_dispatch.vl uses __vela_volatile_load/store
     # (same constraint as marshal.vl) and depends on MarshalArg from
     # marshal.vl which is itself excluded.
@@ -308,7 +315,10 @@ filegroup(
         ":linux_aarch64": ["runtime/process_ffi_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/process_ffi_shims_linux_x86_64.ll"],
         "//conditions:default": ["runtime/process_ffi_shims_stub.ll"],
-    }),
+    }) + [
+        # pf-4d-B: weak fallback for worker_main dispatcher + __vela_proc_exit.
+        "runtime/isolated_worker_main_shim.ll",
+    ],
 )
 
 # Combined runtime
@@ -388,6 +398,7 @@ llc_object(
     "ffi_shims.ll",
     "marshal_shims.ll",
     "isolated_dispatch_shims.ll",
+    "isolated_worker_main_shim.ll",
 ]]
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
@@ -478,6 +489,7 @@ filegroup(
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
         ":s2rt_marshal_shims",
+        ":s2rt_isolated_worker_main_shim",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -516,6 +528,7 @@ filegroup(
         # pulling in the full velac2-compiled dispatcher. Tests that
         # need the real dispatcher use stage2_lib + stage2_runtime_objs.
         ":s2rt_isolated_dispatch_shims",
+        ":s2rt_isolated_worker_main_shim",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

@@ -178,42 +178,28 @@ pub fn __vela_isolated_dispatch_call(module_id: u64, fn_id: u64, n_args: u64,
 }
 
 // -------------------------------------------------------------------------
-// pf-4d-A: --worker-mode argv hook. Called from runtime/test_entry.ll
-// (and runtime/entry.ll once pf-4d-B brings compiler self-re-exec
-// online) BEFORE __vela_user_main runs. Returns 1 if the binary was
-// invoked as a worker (with *out_rc set to the exit rc); the caller is
-// responsible for skipping user_main and returning that rc. Returns 0
-// on the normal launch path so the binary proceeds to user_main.
+// pf-4d-B: --worker-mode dispatch. Called from runtime/test_entry.ll
+// (and runtime/entry.ll) BEFORE __vela_user_main runs. Returns 1 if
+// the binary was invoked as a worker (with *out_rc set to the exit rc);
+// the caller is responsible for skipping user_main.
 //
-// Worker stub: signal fd 5 (worker→parent eventfd) so the parent's
-// wait_for_worker unblocks, then ask the trampoline to exit cleanly.
-// pf-4d-B replaces the stub with the real worker_main loop keyed by
-// `mid` (decode marshalled args, dispatch the fn_id-th @isolated fn,
-// encode the reply, signal, repeat).
+// Dispatches to __vela_isolated_worker_main_for_mid(mid) which is either
+// the codegen-emitted strong def (when @isolated blocks exist) or the
+// weak shim fallback (returns 1 = "unknown mid").
 //
-// CF-2 (carry-forward, opus review): returning to main lets libc
-// atexit handlers run on inherited fds. pf-4d-B should switch to
-// _exit(0) after the eventfd write so atexit can't double-close
-// shmem/eventfd handles inherited from the parent.
+// CF-2 FIX (pf-4d-B): calls _exit(0) instead of returning to main so
+// libc atexit handlers don't double-close shmem/eventfd handles.
 // -------------------------------------------------------------------------
 pub fn __vela_isolated_worker_dispatch(argc: i32, argv: u64, out_rc: u64) i32 {
     if argc < 3 { return 0 }
     if __vela_isolated_argv_is_worker_mode(argv) == 0 { return 0 }
     const mid = __vela_isolated_argv_get_mid(argv)
-    __iso_worker_stub_signal_and_exit(mid, out_rc)
-    return 1
-}
-
-fn __iso_worker_stub_signal_and_exit(mid: u64, out_rc: u64) void {
-    // fd 5 = worker→parent eventfd (per worker_spawner_posix.vl child
-    // dup2 setup). The parent's marshal_decode_result will see a
-    // wait-but-no-shmem-payload and surface ERR_MAGIC_MISMATCH (clean
-    // negative error code) rather than hanging forever.
+    const rc = __vela_isolated_worker_main_for_mid(mid)
+    // Defensive: signal parent in case worker_main exited without doing so.
     __vela_eventfd_signal_fd(5, 1)
     __iso_store_one(out_rc, 0)
-    // Reference mid so velac2 doesn't drop it; pf-4d-B keys real
-    // dispatch off this value.
-    if mid == 0 { return }
+    __vela_proc_exit(0)
+    return 1   // unreachable; satisfies type checker
 }
 
 // FFI shims (process_ffi_shims_*.ll). On macOS/stub these are no-ops
@@ -222,3 +208,11 @@ fn __iso_worker_stub_signal_and_exit(mid: u64, out_rc: u64) void {
 fn __vela_isolated_argv_is_worker_mode(argv: u64) i32
 fn __vela_isolated_argv_get_mid(argv: u64) u64
 fn __vela_eventfd_signal_fd(fd: i32, val: u64) void
+
+// pf-4d-B: worker-side dispatcher. Strong def emitted by codegen when
+// @isolated blocks exist; weak shim fallback (ret 1) for binaries
+// without @isolated blocks (including velac2 itself).
+fn __vela_isolated_worker_main_for_mid(mid: u64) i64
+
+// pf-4d-B: process exit without running atexit (CF-2 fix).
+fn __vela_proc_exit(rc: i32) void

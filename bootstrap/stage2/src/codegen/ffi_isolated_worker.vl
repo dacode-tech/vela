@@ -1,0 +1,388 @@
+// codegen/ffi_isolated_worker.vl -- DEC-039 pf-4d-B: emit per-@isolated
+// module worker_main functions + the mid→worker_main dispatcher.
+//
+// For each @isolated module mid, emits:
+//   void @__vela_isolated_worker_main_<mid>() — event loop: wait for
+//     request on fd 4, read fn_id from shmem, switch-dispatch to the
+//     C extern fn, write reply, signal fd 5, loop.
+//
+// Then emits the dispatcher:
+//   i64 @__vela_isolated_worker_main_for_mid(i64 %mid) — switch on mid,
+//     calls the per-module worker_main. Strong linkage overrides the
+//     weak shim fallback in isolated_worker_main_shim.ll.
+//
+// All args treated as i64 (B1 simplification: no trunc/zext per arg).
+
+use ast { TypeExpr, Param, ForeignBlockDecl, ForeignFnDecl, CallExpr, Expr, Decl }
+
+// LLVM C API.
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSwitch(b: u64, val: u64, else_bb: u64, num_cases: u64) u64
+fn LLVMAddCase(sw: u64, on_val: u64, dest: u64) void
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMBuildRetVoid(b: u64) u64
+fn LLVMSetLinkage(val: u64, linkage: u64) void
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+
+// Helpers from codegen.vl / sibling files.
+fn digit_str(n: u64) string
+fn __vela_string_concat(a: string, b: string) string
+
+// Scalar accessors from ffi_isolated.vl (no struct returns cross file).
+fn isolated_fn_count_total() u64
+fn isolated_fn_name_at(global_fn_idx: u64) string
+fn isolated_fn_module_id_at(global_fn_idx: u64) u64
+fn isolated_fn_id_at(global_fn_idx: u64) u64
+fn isolated_fn_argc_at(global_fn_idx: u64) u64
+fn isolated_fn_has_ret_at(global_fn_idx: u64) u64
+fn isolated_module_fn_count(mid: u64) u64
+
+// ICMP predicates.
+const ICMP_SLT: u64 = 40
+
+// Get-or-declare a void() function.
+fn __cwm_get_void_fn(ctx: &mut CodegenCtx, name: string) u64 {
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    const ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+// Get-or-declare an i64() function.
+fn __cwm_get_i64_fn(ctx: &mut CodegenCtx, name: string) u64 {
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    const ty = vela_make_fn_type_typed(ctx.ty_i64, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+// Get-or-declare i64(i64) function.
+fn __cwm_get_i64_i64_fn(ctx: &mut CodegenCtx, name: string) u64 {
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    const ty = vela_make_fn_type_typed(ctx.ty_i64, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+// Get-or-declare i64(i64, i64) function.
+fn __cwm_get_i64_i64_i64_fn(ctx: &mut CodegenCtx, name: string) u64 {
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    const ty = vela_make_fn_type_typed(ctx.ty_i64, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+// Get-or-declare void(i64, i64, i64) function.
+fn __cwm_get_void_3i64_fn(ctx: &mut CodegenCtx, name: string) u64 {
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    params.push(ctx.ty_i64)
+    const ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+// Get-or-declare void(i32) function (__vela_proc_exit).
+fn __cwm_get_exit_fn(ctx: &mut CodegenCtx) u64 {
+    const name = "__vela_proc_exit"
+    var fn_val = LLVMGetNamedFunction(ctx.module, name)
+    if fn_val != 0 { return fn_val }
+    var params = List<u64>.new()
+    params.push(ctx.ty_i32)
+    const ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    return LLVMAddFunction(ctx.module, name, ty)
+}
+
+// Emit one per-module worker_main function.
+fn __cwm_emit_worker_main(ctx: &mut CodegenCtx, mid: u64) void {
+    // Gather fn indices for this module.
+    const total_fns = isolated_fn_count_total()
+    var mod_fn_indices = List<u64>.new()
+    var fi: u64 = 0
+    for fi < total_fns {
+        if isolated_fn_module_id_at(fi) == mid {
+            mod_fn_indices.push(fi)
+        }
+        fi = fi + 1
+    }
+    const fn_count = mod_fn_indices.len()
+    if fn_count == 0 { return }
+
+    // Define void @__vela_isolated_worker_main_<mid>().
+    const fn_name = __vela_string_concat("__vela_isolated_worker_main_", digit_str(mid))
+    var params = List<u64>.new()
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    const fn_val = LLVMAddFunction(ctx.module, fn_name, fn_ty)
+    LLVMSetLinkage(fn_val, 0)  // ExternalLinkage
+
+    // Blocks.
+    const entry_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+    const loop_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "loop_head")
+    const dispatch_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "dispatch")
+    const unknown_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "unknown_fn")
+    const exit_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "exit_block")
+
+    // Per-fn blocks.
+    var fn_bbs = List<u64>.new()
+    var bi: u64 = 0
+    for bi < fn_count {
+        const bb_name = __vela_string_concat("fn", digit_str(bi))
+        fn_bbs.push(LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, bb_name))
+        bi = bi + 1
+    }
+
+    // Declare shim helpers.
+    const recv_fn = __cwm_get_i64_fn(ctx, "__vela_iso_worker_recv_setup")
+    const wait_fn = __cwm_get_i64_fn(ctx, "__vela_iso_worker_wait_request")
+    const read_fid_fn = __cwm_get_i64_i64_fn(ctx, "__vela_iso_worker_read_fn_id")
+    const read_arg_fn = __cwm_get_i64_i64_i64_fn(ctx, "__vela_iso_worker_read_arg")
+    const write_reply_fn = __cwm_get_void_3i64_fn(ctx, "__vela_iso_worker_write_reply")
+    const signal_fn = __cwm_get_void_fn(ctx, "__vela_iso_worker_signal_reply")
+    const exit_fn = __cwm_get_exit_fn(ctx)
+
+    // Get fn types for calls.
+    var no_params = List<u64>.new()
+    const void_void_ty = vela_make_fn_type_typed(ctx.ty_void, no_params, 0)
+    const i64_void_ty = vela_make_fn_type_typed(ctx.ty_i64, no_params, 0)
+    var one_i64_p = List<u64>.new()
+    one_i64_p.push(ctx.ty_i64)
+    const i64_i64_ty = vela_make_fn_type_typed(ctx.ty_i64, one_i64_p, 0)
+    var two_i64_p = List<u64>.new()
+    two_i64_p.push(ctx.ty_i64)
+    two_i64_p.push(ctx.ty_i64)
+    const i64_2i64_ty = vela_make_fn_type_typed(ctx.ty_i64, two_i64_p, 0)
+    var three_i64_p = List<u64>.new()
+    three_i64_p.push(ctx.ty_i64)
+    three_i64_p.push(ctx.ty_i64)
+    three_i64_p.push(ctx.ty_i64)
+    const void_3i64_ty = vela_make_fn_type_typed(ctx.ty_void, three_i64_p, 0)
+    var exit_params = List<u64>.new()
+    exit_params.push(ctx.ty_i32)
+    const void_i32_ty = vela_make_fn_type_typed(ctx.ty_void, exit_params, 0)
+
+    // entry: call recv_setup, br loop_head.
+    LLVMPositionBuilderAtEnd(ctx.builder, entry_bb)
+    var recv_args = List<u64>.new()
+    const shmem = vela_build_call(ctx.builder, i64_void_ty, recv_fn, recv_args, "shmem")
+    LLVMBuildBr(ctx.builder, loop_bb)
+
+    // loop_head: wait_request, branch on < 0 to exit.
+    LLVMPositionBuilderAtEnd(ctx.builder, loop_bb)
+    var wait_args = List<u64>.new()
+    const wait_rc = vela_build_call(ctx.builder, i64_void_ty, wait_fn, wait_args, "wait_rc")
+    const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
+    const is_eof = LLVMBuildICmp(ctx.builder, ICMP_SLT, wait_rc, zero, "is_eof")
+    LLVMBuildCondBr(ctx.builder, is_eof, exit_bb, dispatch_bb)
+
+    // dispatch: read fn_id, switch.
+    LLVMPositionBuilderAtEnd(ctx.builder, dispatch_bb)
+    var fid_args = List<u64>.new()
+    fid_args.push(shmem)
+    const fn_id = vela_build_call(ctx.builder, i64_i64_ty, read_fid_fn, fid_args, "fn_id")
+    const sw = LLVMBuildSwitch(ctx.builder, fn_id, unknown_bb, fn_count)
+    var ci: u64 = 0
+    for ci < fn_count {
+        const global_idx = mod_fn_indices[ci]
+        const fid_val = isolated_fn_id_at(global_idx)
+        const case_val = LLVMConstInt(ctx.ty_i64, fid_val, 0)
+        LLVMAddCase(sw, case_val, fn_bbs[ci])
+        ci = ci + 1
+    }
+
+    // Per-fn blocks: read args, call C extern, write reply, signal, loop.
+    var di: u64 = 0
+    for di < fn_count {
+        LLVMPositionBuilderAtEnd(ctx.builder, fn_bbs[di])
+        const global_idx = mod_fn_indices[di]
+        const c_name = isolated_fn_name_at(global_idx)
+        const argc = isolated_fn_argc_at(global_idx)
+        const has_ret = isolated_fn_has_ret_at(global_idx)
+
+        // Read args — all as i64 (B1 simplification).
+        var arg_vals = List<u64>.new()
+        var ai: u64 = 0
+        for ai < argc {
+            var ra_args = List<u64>.new()
+            ra_args.push(shmem)
+            ra_args.push(LLVMConstInt(ctx.ty_i64, ai, 0))
+            const av = vela_build_call(ctx.builder, i64_2i64_ty, read_arg_fn, ra_args, "arg")
+            arg_vals.push(av)
+            ai = ai + 1
+        }
+
+        // Get or declare the C extern fn. The declare from codegen_foreign_block
+        // should already exist. If not, declare with all-i64 signature.
+        var c_fn = LLVMGetNamedFunction(ctx.module, c_name)
+        if c_fn == 0 {
+            // Declare as i64(i64, ..., i64) — B1 simplification.
+            var c_params = List<u64>.new()
+            var cp: u64 = 0
+            for cp < argc {
+                c_params.push(ctx.ty_i64)
+                cp = cp + 1
+            }
+            var c_ret_ty = ctx.ty_i64
+            if has_ret == 0 { c_ret_ty = ctx.ty_void }
+            const c_fn_ty = vela_make_fn_type_typed(c_ret_ty, c_params, 0)
+            c_fn = LLVMAddFunction(ctx.module, c_name, c_fn_ty)
+        }
+
+        // Build all-i64 fn type for the call.
+        // TODO(pf-4d-B2): per-arg trunc/zext + return-value extension.
+        // Currently @isolated foreign fns that declare non-i64-shaped
+        // params/returns (i32, bool, sub-byte, struct-by-value, float) are
+        // miscompiled — only i64-in-register ABIs round-trip safely.
+        var call_params = List<u64>.new()
+        var cpi: u64 = 0
+        for cpi < argc {
+            call_params.push(ctx.ty_i64)
+            cpi = cpi + 1
+        }
+        var call_ret = ctx.ty_i64
+        if has_ret == 0 { call_ret = ctx.ty_void }
+        const call_ty = vela_make_fn_type_typed(call_ret, call_params, 0)
+
+        // Call the C function.
+        var ret_val = LLVMConstInt(ctx.ty_i64, 0, 0)
+        if has_ret != 0 {
+            ret_val = vela_build_call(ctx.builder, call_ty, c_fn, arg_vals, "ret")
+        } else {
+            vela_build_call(ctx.builder, call_ty, c_fn, arg_vals, "")
+        }
+
+        // Write reply.
+        // TODO(pf-4d-B2): reply tag is hardcoded TAG_U64 by the shim.
+        // Void-return fns round-trip as (TAG_U64, 0) instead of TAG_VOID.
+        // Fine for current dispatch_scalar caller (only reads value when
+        // out_value_addr != 0), but breaks general MarshalResult clients.
+        var wr_args = List<u64>.new()
+        wr_args.push(shmem)
+        wr_args.push(ret_val)
+        wr_args.push(LLVMConstInt(ctx.ty_i64, 0, 0))
+        vela_build_call(ctx.builder, void_3i64_ty, write_reply_fn, wr_args, "")
+
+        // Signal reply.
+        var sig_args = List<u64>.new()
+        vela_build_call(ctx.builder, void_void_ty, signal_fn, sig_args, "")
+
+        LLVMBuildBr(ctx.builder, loop_bb)
+        di = di + 1
+    }
+
+    // unknown_fn: write error reply, signal, loop.
+    LLVMPositionBuilderAtEnd(ctx.builder, unknown_bb)
+    var unk_wr_args = List<u64>.new()
+    unk_wr_args.push(shmem)
+    unk_wr_args.push(LLVMConstInt(ctx.ty_i64, 0, 0))
+    unk_wr_args.push(LLVMConstInt(ctx.ty_i64, 1, 0))
+    vela_build_call(ctx.builder, void_3i64_ty, write_reply_fn, unk_wr_args, "")
+    var unk_sig_args = List<u64>.new()
+    vela_build_call(ctx.builder, void_void_ty, signal_fn, unk_sig_args, "")
+    LLVMBuildBr(ctx.builder, loop_bb)
+
+    // exit: call __vela_proc_exit(0), unreachable (ret void as fallback).
+    LLVMPositionBuilderAtEnd(ctx.builder, exit_bb)
+    var exit_args = List<u64>.new()
+    exit_args.push(LLVMConstInt(ctx.ty_i32, 0, 0))
+    vela_build_call(ctx.builder, void_i32_ty, exit_fn, exit_args, "")
+    LLVMBuildRetVoid(ctx.builder)
+}
+
+// Emit the mid→worker_main dispatcher (strong linkage overrides weak shim).
+fn __cwm_emit_dispatcher(ctx: &mut CodegenCtx, n_modules: u64) void {
+    const fn_name = "__vela_isolated_worker_main_for_mid"
+    var params = List<u64>.new()
+    params.push(ctx.ty_i64)
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_i64, params, 0)
+
+    // Check for existing (weak) decl and replace.
+    var fn_val = LLVMGetNamedFunction(ctx.module, fn_name)
+    if fn_val == 0 {
+        fn_val = LLVMAddFunction(ctx.module, fn_name, fn_ty)
+    }
+    LLVMSetLinkage(fn_val, 0)  // ExternalLinkage (strong)
+
+    const entry_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+    const default_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "default")
+
+    // Per-module blocks.
+    var mod_bbs = List<u64>.new()
+    var mi: u64 = 0
+    for mi < n_modules {
+        const bb_name = __vela_string_concat("m", digit_str(mi))
+        mod_bbs.push(LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, bb_name))
+        mi = mi + 1
+    }
+
+    // entry: switch on %mid.
+    LLVMPositionBuilderAtEnd(ctx.builder, entry_bb)
+    // Get the first parameter (%mid). Use LLVMGetParam.
+    const mid_param = __cwm_get_param(fn_val, 0)
+    const sw = LLVMBuildSwitch(ctx.builder, mid_param, default_bb, n_modules)
+    var si: u64 = 0
+    for si < n_modules {
+        const case_val = LLVMConstInt(ctx.ty_i64, si, 0)
+        LLVMAddCase(sw, case_val, mod_bbs[si])
+        si = si + 1
+    }
+
+    // Per-module blocks: call worker_main_<mid>, ret 0.
+    var ri: u64 = 0
+    for ri < n_modules {
+        LLVMPositionBuilderAtEnd(ctx.builder, mod_bbs[ri])
+        const wm_name = __vela_string_concat("__vela_isolated_worker_main_", digit_str(ri))
+        const wm_fn = __cwm_get_void_fn(ctx, wm_name)
+        var no_args = List<u64>.new()
+        const void_ty = vela_make_fn_type_typed(ctx.ty_void, no_args, 0)
+        vela_build_call(ctx.builder, void_ty, wm_fn, no_args, "")
+        LLVMBuildRet(ctx.builder, LLVMConstInt(ctx.ty_i64, 0, 0))
+        ri = ri + 1
+    }
+
+    // default: ret 1 (unknown mid).
+    LLVMPositionBuilderAtEnd(ctx.builder, default_bb)
+    LLVMBuildRet(ctx.builder, LLVMConstInt(ctx.ty_i64, 1, 0))
+}
+
+// LLVMGetParam — get the nth parameter of a function.
+fn LLVMGetParam(fn_val: u64, idx: u64) u64
+fn __cwm_get_param(fn_val: u64, idx: u64) u64 {
+    return LLVMGetParam(fn_val, idx)
+}
+
+// ============================================================
+// Public entry: emit worker_main functions + dispatcher.
+// Called from codegen.vl after Pass 2.
+// ============================================================
+
+pub fn emit_isolated_worker_mains(ctx: &mut CodegenCtx) void {
+    const n = ctx.isolated_module_count()
+    if n == 0 { return }
+
+    // Emit per-module worker_main functions.
+    var mid: u64 = 0
+    for mid < n {
+        __cwm_emit_worker_main(ctx, mid)
+        mid = mid + 1
+    }
+
+    // Emit the dispatcher.
+    __cwm_emit_dispatcher(ctx, n)
+}

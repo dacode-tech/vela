@@ -221,3 +221,97 @@ entry:
 }
 
 declare ptr @malloc(i64)
+
+; ---------- pf-4d-B: worker-side IPC helpers ----------
+; These helpers mirror the marshal.vl wire format. Offsets are tightly
+; coupled to marshal.vl constants:
+;   HEADER_SIZE = 32 (magic:8, fn_id:8, n_params:8, status:8)
+;   RESULTS_REGION_OFFSET = 2048
+;   MARSHAL_REPLY_MAGIC = 0x56454C4146494344
+;   TAG_U64 = 0
+; If marshal.vl wire format changes, these MUST change together.
+
+; i64 @__vela_iso_worker_recv_setup() — mmap fd 3 (shmem), 64KB.
+; Returns shmem base addr as i64, or -1 on failure.
+define i64 @__vela_iso_worker_recv_setup() {
+entry:
+  ; mmap(NULL, 65536, PROT_READ|PROT_WRITE=3, MAP_SHARED=1, fd=3, offset=0)
+  %p = call ptr @mmap(ptr null, i64 65536, i32 3, i32 1, i32 3, i64 0)
+  %p_i = ptrtoint ptr %p to i64
+  %failed = icmp eq i64 %p_i, -1
+  br i1 %failed, label %fail, label %ok
+fail:
+  ret i64 -1
+ok:
+  ret i64 %p_i
+}
+
+; i64 @__vela_iso_worker_wait_request() — read 8 bytes from fd 4 (eventfd).
+; Returns 0 on success, -1 on failure/EOF.
+define i64 @__vela_iso_worker_wait_request() {
+entry:
+  %slot = alloca i64, align 8
+  store i64 0, ptr %slot, align 8
+  %r = call i64 @read(i32 4, ptr %slot, i64 8)
+  %ok = icmp eq i64 %r, 8
+  br i1 %ok, label %got, label %fail
+got:
+  ret i64 0
+fail:
+  ret i64 -1
+}
+
+; i64 @__vela_iso_worker_read_fn_id(i64 %shmem) — load fn_id at offset 8.
+define i64 @__vela_iso_worker_read_fn_id(i64 %shmem) {
+entry:
+  %base = inttoptr i64 %shmem to ptr
+  %fn_ptr = getelementptr i8, ptr %base, i64 8
+  %fn_id = load i64, ptr %fn_ptr, align 8
+  ret i64 %fn_id
+}
+
+; i64 @__vela_iso_worker_read_arg(i64 %shmem, i64 %i) — read arg value.
+; Layout: args start at offset 32 (HEADER_SIZE), each arg is [tag:8, value:8].
+; Returns value at offset 32 + i*16 + 8.
+define i64 @__vela_iso_worker_read_arg(i64 %shmem, i64 %i) {
+entry:
+  %base = inttoptr i64 %shmem to ptr
+  %off0 = mul i64 %i, 16
+  %off1 = add i64 %off0, 40
+  %arg_ptr = getelementptr i8, ptr %base, i64 %off1
+  %val = load i64, ptr %arg_ptr, align 8
+  ret i64 %val
+}
+
+; void @__vela_iso_worker_write_reply(i64 %shmem, i64 %value, i64 %error_code)
+; Writes reply into shmem per marshal_decode_result layout.
+define void @__vela_iso_worker_write_reply(i64 %shmem, i64 %value, i64 %error_code) {
+entry:
+  %base = inttoptr i64 %shmem to ptr
+  ; status at offset 24
+  %status_ptr = getelementptr i8, ptr %base, i64 24
+  store i64 %error_code, ptr %status_ptr, align 8
+  ; reply magic at RESULTS_REGION_OFFSET (2048)
+  %magic_ptr = getelementptr i8, ptr %base, i64 2048
+  ; MARSHAL_REPLY_MAGIC = 0x56454C4146494344 ("VELAFICD" LE) = 6216458703890629444
+  store i64 6216458703890629444, ptr %magic_ptr, align 8
+  ; result_count at 2056
+  %cnt_ptr = getelementptr i8, ptr %base, i64 2056
+  store i64 1, ptr %cnt_ptr, align 8
+  ; tag at 2064 (TAG_U64 = 0)
+  %tag_ptr = getelementptr i8, ptr %base, i64 2064
+  store i64 0, ptr %tag_ptr, align 8
+  ; value at 2072
+  %val_ptr = getelementptr i8, ptr %base, i64 2072
+  store i64 %value, ptr %val_ptr, align 8
+  ret void
+}
+
+; void @__vela_iso_worker_signal_reply() — write 8 bytes (1) to fd 5.
+define void @__vela_iso_worker_signal_reply() {
+entry:
+  %slot = alloca i64, align 8
+  store i64 1, ptr %slot, align 8
+  %r = call i64 @write(i32 5, ptr %slot, i64 8)
+  ret void
+}

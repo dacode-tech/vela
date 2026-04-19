@@ -1,0 +1,475 @@
+// runtime/security/marshal_call_pool.vl -- Per-@isolated-module worker
+// pool storage + scalar-only dispatch entry (DEC-039 pf-4d).
+//
+// Split from marshal_call.vl to keep both files under the 700-LOC
+// DEC-126 cap. Same package as marshal.vl / marshal_call.vl /
+// process_ffi.vl, so all multi-field struct constructions
+// (WorkerConfig, ProcessFfiManager, MarshalResult, MarshalArg) are
+// reachable without imports. The dispatch entry
+// `process_ffi_module_dispatch_scalar` deliberately crosses back to
+// isolated_dispatch.vl with scalar params + scalar return only,
+// sidestepping velac2 P-LIVE-048 (cross-file struct returns degrade
+// to opaque i64).
+//
+// Pool design — 8 fixed inline static slots (CF-1 fix):
+// Previous approach used List<ProcessFfiManager> which copies by
+// value on index access (subset 1 has no indexed-mut). The fixed-
+// slot design avoids copy-on-read by switching on idx and operating
+// directly on the module-level var via &mut.
+//
+// CF-3 (carry-forward, opus review): not synchronized — concurrent
+// pool init from two threads can double-allocate slots. Single-
+// thread today. Revisit when threading lands.
+//
+// Static slot cap N=8. >8 isolated modules → dispatch_scalar returns
+// PFM_ERR_NO_WORKER overflow.
+
+// Local error codes (mirror isolated_dispatch.vl / marshal_call.vl).
+// Cross-file `pub const` reads resolve to 0 in velac2 (P-LIVE), so
+// redeclare locally.
+const PFM_ERR_NO_WORKER: i64        = 7
+const PFM_ERR_BAD_MODULE_ID: i64    = 12
+
+const __PFM_MAX_SLOTS: u64 = 8
+
+var __PFM_SLOT_0: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+var __PFM_SLOT_1: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+var __PFM_SLOT_2: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+var __PFM_SLOT_3: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+var __PFM_SLOT_4: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+var __PFM_SLOT_5: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+var __PFM_SLOT_6: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+var __PFM_SLOT_7: ProcessFfiManager = process_ffi_manager_new("", worker_config_default())
+
+// Parallel u64 lists: __PFM_SLOT_USED[i] = 1 if slot i is allocated,
+// __PFM_MIDS[i] = module_id for slot i. Both length 8 after init.
+var __PFM_SLOT_USED = List<u64>.new()
+var __PFM_MIDS = List<u64>.new()
+
+// Lazy-init guard: module-level `var x = List<T>.new()` initializers
+// don't reliably run before first use in all velac2 configurations.
+// Mirror isolated_dispatch.vl::__iso_ensure_init() — every function
+// touching __PFM_SLOT_* / __PFM_MIDS must call __pfm_ensure_init() first.
+var __PFM_INITIALIZED: u64 = 0
+
+fn __pfm_ensure_init() void {
+    if __PFM_INITIALIZED != 0 { return }
+    __PFM_SLOT_0 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_1 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_2 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_3 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_4 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_5 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_6 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_7 = process_ffi_manager_new("", worker_config_default())
+    __PFM_SLOT_USED = List<u64>.new()
+    __PFM_MIDS = List<u64>.new()
+    var i: u64 = 0
+    for i < 8 {
+        __PFM_SLOT_USED.push(0)
+        __PFM_MIDS.push(0)
+        i = i + 1
+    }
+    __PFM_INITIALIZED = 1
+}
+
+// Rebuild a u64 list with one element replaced (subset 1 lacks index
+// assignment for arbitrary List types).
+fn __pfm_list_set_u64(lst: List<u64>, idx: u64, val: u64) List<u64> {
+    var out = List<u64>.new()
+    var i: u64 = 0
+    const n = lst.len()
+    for i < n {
+        if i == idx { out.push(val) } else { out.push(lst[i]) }
+        i = i + 1
+    }
+    return out
+}
+
+fn __pfm_find_slot(mid: u64) u64 {
+    __pfm_ensure_init()
+    var i: u64 = 0
+    for i < __PFM_MAX_SLOTS {
+        if __PFM_SLOT_USED[i] != 0 {
+            if __PFM_MIDS[i] == mid { return i }
+        }
+        i = i + 1
+    }
+    return __PFM_MAX_SLOTS
+}
+
+// Per-slot init: assign cfg into the slot, then call process_ffi_init_pool.
+fn __pfm_init_slot(idx: u64, cfg: WorkerConfig) bool {
+    if idx == 0 {
+        __PFM_SLOT_0 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_0.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_0)
+    }
+    if idx == 1 {
+        __PFM_SLOT_1 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_1.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_1)
+    }
+    if idx == 2 {
+        __PFM_SLOT_2 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_2.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_2)
+    }
+    if idx == 3 {
+        __PFM_SLOT_3 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_3.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_3)
+    }
+    if idx == 4 {
+        __PFM_SLOT_4 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_4.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_4)
+    }
+    if idx == 5 {
+        __PFM_SLOT_5 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_5.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_5)
+    }
+    if idx == 6 {
+        __PFM_SLOT_6 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_6.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_6)
+    }
+    if idx == 7 {
+        __PFM_SLOT_7 = process_ffi_manager_new("isolated_module", cfg)
+        __PFM_SLOT_7.module_id = cfg.module_id
+        return process_ffi_init_pool(&mut __PFM_SLOT_7)
+    }
+    return false
+}
+
+fn __pfm_is_initialized_in_slot(idx: u64) bool {
+    if idx == 0 { return __PFM_SLOT_0.is_initialized }
+    if idx == 1 { return __PFM_SLOT_1.is_initialized }
+    if idx == 2 { return __PFM_SLOT_2.is_initialized }
+    if idx == 3 { return __PFM_SLOT_3.is_initialized }
+    if idx == 4 { return __PFM_SLOT_4.is_initialized }
+    if idx == 5 { return __PFM_SLOT_5.is_initialized }
+    if idx == 6 { return __PFM_SLOT_6.is_initialized }
+    if idx == 7 { return __PFM_SLOT_7.is_initialized }
+    return false
+}
+
+fn __pfm_pool_size_in_slot(idx: u64) u64 {
+    if idx == 0 { return __PFM_SLOT_0.config.pool_size }
+    if idx == 1 { return __PFM_SLOT_1.config.pool_size }
+    if idx == 2 { return __PFM_SLOT_2.config.pool_size }
+    if idx == 3 { return __PFM_SLOT_3.config.pool_size }
+    if idx == 4 { return __PFM_SLOT_4.config.pool_size }
+    if idx == 5 { return __PFM_SLOT_5.config.pool_size }
+    if idx == 6 { return __PFM_SLOT_6.config.pool_size }
+    if idx == 7 { return __PFM_SLOT_7.config.pool_size }
+    return 0
+}
+
+fn __pfm_find_idle_worker_in_slot(idx: u64) u64 {
+    if idx == 0 { return process_ffi_find_idle_worker(&__PFM_SLOT_0) }
+    if idx == 1 { return process_ffi_find_idle_worker(&__PFM_SLOT_1) }
+    if idx == 2 { return process_ffi_find_idle_worker(&__PFM_SLOT_2) }
+    if idx == 3 { return process_ffi_find_idle_worker(&__PFM_SLOT_3) }
+    if idx == 4 { return process_ffi_find_idle_worker(&__PFM_SLOT_4) }
+    if idx == 5 { return process_ffi_find_idle_worker(&__PFM_SLOT_5) }
+    if idx == 6 { return process_ffi_find_idle_worker(&__PFM_SLOT_6) }
+    if idx == 7 { return process_ffi_find_idle_worker(&__PFM_SLOT_7) }
+    return 0
+}
+
+fn __pfm_mark_busy_in_slot(idx: u64, wid: u64) bool {
+    // TODO(pf-4d-B2): wire into __pfm_marshal_call_in_slot dispatch
+    // so a worker is actually marked busy for the duration of the call.
+    if idx == 0 { return process_ffi_mark_busy(&mut __PFM_SLOT_0, wid) }
+    if idx == 1 { return process_ffi_mark_busy(&mut __PFM_SLOT_1, wid) }
+    if idx == 2 { return process_ffi_mark_busy(&mut __PFM_SLOT_2, wid) }
+    if idx == 3 { return process_ffi_mark_busy(&mut __PFM_SLOT_3, wid) }
+    if idx == 4 { return process_ffi_mark_busy(&mut __PFM_SLOT_4, wid) }
+    if idx == 5 { return process_ffi_mark_busy(&mut __PFM_SLOT_5, wid) }
+    if idx == 6 { return process_ffi_mark_busy(&mut __PFM_SLOT_6, wid) }
+    if idx == 7 { return process_ffi_mark_busy(&mut __PFM_SLOT_7, wid) }
+    return false
+}
+
+fn __pfm_marshal_call_in_slot(idx: u64, wid: u64, fn_id: u64,
+        args: &List<MarshalArg>) MarshalResult {
+    if idx == 0 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_0, wid, fn_id, args) }
+    if idx == 1 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_1, wid, fn_id, args) }
+    if idx == 2 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_2, wid, fn_id, args) }
+    if idx == 3 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_3, wid, fn_id, args) }
+    if idx == 4 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_4, wid, fn_id, args) }
+    if idx == 5 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_5, wid, fn_id, args) }
+    if idx == 6 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_6, wid, fn_id, args) }
+    if idx == 7 { return __pfm_marshal_call_inline(&mut __PFM_SLOT_7, wid, fn_id, args) }
+    return __pfm_marshal_err(0 - PFM_ERR_NO_WORKER)
+}
+
+// pf-4d-B1 review fix: moved here from marshal_call.vl so the
+// MarshalResult return value never crosses a file boundary on its
+// way back to process_ffi_module_dispatch_scalar (P-LIVE-048).
+fn __pfm_handle_index(mgr: &ProcessFfiManager, worker_id: u64) u64 {
+    var i: u64 = 0
+    const n = mgr.worker_ids.len()
+    for i < n {
+        if mgr.worker_ids[i] == worker_id { return i }
+        i = i + 1
+    }
+    return n
+}
+
+pub fn __pfm_marshal_call_inline(
+        mgr: &mut ProcessFfiManager,
+        worker_id: u64,
+        fn_id: u64,
+        args: &List<MarshalArg>) MarshalResult {
+
+    const idx = __pfm_handle_index(mgr, worker_id)
+    if idx >= mgr.worker_ids.len() {
+        return __pfm_marshal_err(0 - PFM_ERR_NO_WORKER)
+    }
+    const handle = mgr.worker_handles[idx]
+    const shmem_addr = worker_handle_shmem_addr(&handle)
+    if shmem_addr == 0 {
+        return __pfm_marshal_err(0 - 6)  // ERR_NULL_SHMEM
+    }
+    const shmem_size = mgr.config.shmem_size_bytes
+
+    const enc_rc = marshal_encode(shmem_addr, shmem_size, fn_id, args)
+    if enc_rc != 0 {
+        return __pfm_marshal_err(enc_rc)
+    }
+
+    const signaled = worker_spawner_signal_worker(&mgr.spawner, &handle, 1)
+    if signaled == false {
+        return __pfm_marshal_err(0 - 8)  // ERR_SIGNAL_FAIL
+    }
+
+    const wait_rc = worker_spawner_wait_for_worker(&mgr.spawner, &handle)
+    if wait_rc < 0 {
+        return __pfm_marshal_err(0 - 9)  // ERR_WAIT_FAIL
+    }
+
+    return __pfm_decode_result_inline(shmem_addr, shmem_size)
+}
+
+// pf-4d-B1 round-2 review fix: inlined copy of marshal_decode_result so
+// the MarshalResult return value never crosses a file boundary
+// (P-LIVE-048). Constants are hardcoded because cross-file `pub const`
+// reads resolve to 0 in velac2; the source-of-truth definitions live in
+// marshal.vl (MARSHAL_REPLY_MAGIC, RESULTS_REGION_OFFSET, TAG_*, ERR_*).
+// TODO(pf-4d-B2): factor a shared `pub const` block into this file or a
+// new file once velac2 supports cross-file pub-const reads, so divergence
+// between this copy and marshal.vl is caught at compile time.
+fn __pfm_decode_result_inline(shmem_addr: u64, shmem_size: u64) MarshalResult {
+    const REPLY_MAGIC: u64 = 6216458703890629444  // 0x56454C4146494344
+    const RESULTS_OFF: u64 = 2048
+    const T_U64: u64   = 0
+    const T_I64: u64   = 1
+    const T_BYTES: u64 = 2
+    const T_VOID: u64  = 3
+    const E_SHMEM_TOO_SMALL: i64 = 1
+    const E_BAD_RESULT_TAG: i64  = 3
+    const E_WORKER_ERR: i64      = 4
+    const E_MAGIC_MISMATCH: i64  = 5
+    const E_NULL_SHMEM: i64      = 6
+
+    if shmem_addr == 0 { return __pfm_marshal_err(0 - E_NULL_SHMEM) }
+    if shmem_size < RESULTS_OFF + 24 {
+        return __pfm_marshal_err(0 - E_SHMEM_TOO_SMALL)
+    }
+
+    const status = __vela_volatile_load(shmem_addr + 24)
+    if status != 0 { return __pfm_marshal_err(0 - E_WORKER_ERR) }
+
+    const reply_magic = __vela_volatile_load(shmem_addr + RESULTS_OFF)
+    if reply_magic != REPLY_MAGIC {
+        return __pfm_marshal_err(0 - E_MAGIC_MISMATCH)
+    }
+
+    const result_count = __vela_volatile_load(shmem_addr + RESULTS_OFF + 8)
+    if result_count == 0 {
+        return MarshalResult{ error_code: 0, tag: T_VOID, value: 0,
+            data: List<u8>.new() }
+    }
+
+    var off = RESULTS_OFF + 16
+    if off + 8 > shmem_size { return __pfm_marshal_err(0 - E_SHMEM_TOO_SMALL) }
+    const tag = __vela_volatile_load(shmem_addr + off)
+    off = off + 8
+
+    if tag == T_VOID {
+        return MarshalResult{ error_code: 0, tag: T_VOID, value: 0,
+            data: List<u8>.new() }
+    }
+    if tag != T_U64 and tag != T_I64 and tag != T_BYTES {
+        return __pfm_marshal_err(0 - E_BAD_RESULT_TAG)
+    }
+
+    if off + 8 > shmem_size { return __pfm_marshal_err(0 - E_SHMEM_TOO_SMALL) }
+    const value = __vela_volatile_load(shmem_addr + off)
+    off = off + 8
+
+    var data = List<u8>.new()
+    if tag == T_BYTES {
+        const remaining = shmem_size - off
+        const pad_i = safe_padded_bytes(value, remaining)
+        if pad_i < 0 { return __pfm_marshal_err(pad_i) }
+        data = read_bytes(shmem_addr, off, value)
+    }
+    return MarshalResult{ error_code: 0, tag: tag, value: value, data: data }
+}
+
+fn __pfm_marshal_err(code: i64) MarshalResult {
+    return MarshalResult{
+        error_code: code, tag: 3, value: 0, data: List<u8>.new() }
+}
+
+fn __pfm_u64_max() u64 {
+    return 18446744073709551615
+}
+
+// Construct a MarshalArg from a (tag, value) pair packed by codegen.
+// Same-package as MarshalArg (marshal.vl); kept local here so the
+// dispatch loop never receives a MarshalArg across a file boundary.
+fn __pfm_marshal_arg(tag: u64, value: u64) MarshalArg {
+    return MarshalArg{ tag: tag, value: value, data: List<u8>.new() }
+}
+
+// HIGH-2: full strict config defined here (same-file as __pfm_get_or_init)
+// so the WorkerConfig return value never crosses a file boundary. The
+// 4-arg worker_config_strict in process_ffi.vl hardcodes
+// restart_on_crash=true / max_mem=256MiB; this variant honours the
+// per-module values threaded through from __ISO_CFG_RESTART/MAX_MEM.
+fn __pfm_worker_config(pool_size: u64, shmem_bytes: u64,
+        timeout_secs: u64, restart_on_crash: u64, max_mem_bytes: u64,
+        profile_name: string) WorkerConfig {
+    var restart = false
+    if restart_on_crash != 0 { restart = true }
+    return WorkerConfig{
+        pool_size: pool_size, transport: TransportKind.SharedMemory,
+        timeout_secs: timeout_secs,
+        max_memory_bytes: max_mem_bytes, max_cpu_secs: 60,
+        restart_on_crash: restart, max_restarts: 5,
+        apply_seccomp: true, profile_name: profile_name, drop_privileges: true,
+        worker_binary_path: "__SELF__", shmem_size_bytes: shmem_bytes,
+        module_id: 0 }
+}
+
+// Returns the slot index for module_id, lazily creating + init'ing the
+// pool on first use. pf-4d-B: calls process_ffi_init_pool so the
+// spawn → exec("/proc/self/exe", ["--worker-mode", mid]) path fires.
+// Returns __pfm_u64_max() on failure (>8 modules or pool init failure).
+fn __pfm_get_or_init(module_id: u64, pool_size: u64, shmem_bytes: u64,
+        timeout_secs: u64, restart_on_crash: u64, max_mem_bytes: u64,
+        profile_name: string) u64 {
+    __pfm_ensure_init()
+    const found = __pfm_find_slot(module_id)
+    if found < __PFM_MAX_SLOTS { return found }
+
+    // Find first unused slot.
+    var free_idx: u64 = __PFM_MAX_SLOTS
+    var si: u64 = 0
+    for si < __PFM_MAX_SLOTS {
+        if __PFM_SLOT_USED[si] == 0 {
+            free_idx = si
+            si = __PFM_MAX_SLOTS  // break
+        } else {
+            si = si + 1
+        }
+    }
+    if free_idx >= __PFM_MAX_SLOTS { return __pfm_u64_max() }
+
+    // Mark slot used + record mid (rebuild-list pattern).
+    __PFM_SLOT_USED = __pfm_list_set_u64(__PFM_SLOT_USED, free_idx, 1)
+    __PFM_MIDS = __pfm_list_set_u64(__PFM_MIDS, free_idx, module_id)
+
+    var cfg = __pfm_worker_config(pool_size, shmem_bytes, timeout_secs,
+        restart_on_crash, max_mem_bytes, profile_name)
+    cfg.module_id = module_id
+
+    const ok = __pfm_init_slot(free_idx, cfg)
+    if ok == false {
+        // Roll back: mark slot unused.
+        __PFM_SLOT_USED = __pfm_list_set_u64(__PFM_SLOT_USED, free_idx, 0)
+        __PFM_MIDS = __pfm_list_set_u64(__PFM_MIDS, free_idx, 0)
+        return __pfm_u64_max()
+    }
+    return free_idx
+}
+
+// Scalar-only public dispatch entry called from
+// isolated_dispatch.vl::__vela_isolated_dispatch_call. All struct-
+// returning logic (__pfm_worker_config, process_ffi_manager_new,
+// process_ffi_marshal_call, MarshalArg construction) is same-file.
+// The crossing back to isolated_dispatch.vl is i64 only.
+//
+// CF-1 FIX (pf-4d-B): uses per-slot helpers instead of
+// `var mgr = __PFM_POOL[slot]` — no more copy-on-read mutation bug.
+//
+// Encoding: args_packed_addr -> N x {tag:u64, value:u64} (16 bytes
+// each). Returns 0 on success and writes the result value to
+// out_value_addr, or returns r.error_code (negative) on failure.
+pub fn process_ffi_module_dispatch_scalar(
+        module_id: u64, pool_size: u64, shmem_bytes: u64,
+        timeout_secs: u64, restart_on_crash: u64, max_mem_bytes: u64,
+        profile_name: string, fn_id: u64, args_count: u64,
+        args_packed_addr: u64, out_value_addr: u64) i64 {
+    __pfm_ensure_init()
+
+    // Unpack and validate args FIRST — surfaces malformed args buffer
+    // (codegen pack mis-alignment, bad addr) even when the worker pool
+    // isn't initialized yet. Preserves pf-4c's early-detection
+    // diagnostic that would otherwise be hidden by NO_WORKER returns.
+    var args = List<MarshalArg>.new()
+    var i: u64 = 0
+    for i < args_count {
+        const off = i * 16
+        const tag = __vela_volatile_load(args_packed_addr + off)
+        const val = __vela_volatile_load(args_packed_addr + off + 8)
+        args.push(__pfm_marshal_arg(tag, val))
+        i = i + 1
+    }
+
+    const slot = __pfm_get_or_init(module_id, pool_size, shmem_bytes,
+        timeout_secs, restart_on_crash, max_mem_bytes, profile_name)
+    if slot == __pfm_u64_max() {
+        return 0 - PFM_ERR_NO_WORKER
+    }
+
+    if __pfm_is_initialized_in_slot(slot) == false {
+        return 0 - PFM_ERR_NO_WORKER
+    }
+    const wid = __pfm_find_idle_worker_in_slot(slot)
+    if wid >= __pfm_pool_size_in_slot(slot) {
+        return 0 - PFM_ERR_NO_WORKER
+    }
+
+    const r = __pfm_marshal_call_in_slot(slot, wid, fn_id, &args)
+    if r.error_code != 0 { return r.error_code }
+    if out_value_addr != 0 {
+        __vela_volatile_store(out_value_addr, r.value)
+    }
+    return 0
+}
+
+// Test/debug accessors so isolated_dispatch_test can verify pool state
+// without crossing the struct boundary.
+pub fn __pfm_pool_len() u64 {
+    __pfm_ensure_init()
+    var count: u64 = 0
+    var i: u64 = 0
+    for i < __PFM_MAX_SLOTS {
+        if __PFM_SLOT_USED[i] != 0 { count = count + 1 }
+        i = i + 1
+    }
+    return count
+}
+
+pub fn __pfm_pool_has_mid(mid: u64) u64 {
+    __pfm_ensure_init()
+    const idx = __pfm_find_slot(mid)
+    if idx < __PFM_MAX_SLOTS { return 1 }
+    return 0
+}

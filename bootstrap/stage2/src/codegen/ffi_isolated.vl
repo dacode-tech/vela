@@ -1,47 +1,12 @@
-// codegen/ffi_isolated.vl -- DEC-039 pf-4c: codegen for @isolated FFI calls.
+// codegen/ffi_isolated.vl -- DEC-039 pf-4c/4d: @isolated FFI codegen.
 //
-// Pipeline:
-//   1. register_isolated_foreign_block(fb)
-//        Inspects fb.annotations for the parser-emitted "isolated:..." string.
-//        Decodes config (pool / restart / timeout_ms / max_mem). Assigns the
-//        block a sequential module_id and registers each fn in fb.funcs with
-//        a per-fn fn_id (0..N-1). Stores everything in CodegenCtx side
-//        tables (added in codegen.vl: isolated_fn_names, isolated_fn_vt,
-//        isolated_module_config). Idempotent on repeated calls for the same
-//        block (defensive: detects dup via first-fn-name lookup).
+// Pipeline: register_isolated_foreign_block → is_isolated_foreign_fn /
+// lookup_isolated_module_id / lookup_isolated_fn_id → codegen_isolated_call
+// → emit_isolated_module_registration. pf-4d-B adds scalar accessors for
+// ffi_isolated_worker.vl (worker_main codegen).
 //
-//   2. is_isolated_foreign_fn / lookup_isolated_module_id /
-//      lookup_isolated_fn_id -- O(N) scan over isolated_fn_names. Same
-//      pattern as the foreign-fn registry next door.
-//
-//   3. codegen_isolated_call(ctx, fname, e)
-//        Lowers a call to an isolated foreign fn. Validates each arg /
-//        return type (only scalar integers + raw pointers in pf-4c;
-//        slices, structs, strings, lists are rejected with ctx.error).
-//        Emits IR:
-//
-//          %args = alloca [2*N x i64]                  ; or [1 x i64] if N==0
-//          %args_addr = ptrtoint ptr %args to i64
-//          call void @__vela_iso_pack_arg(%args_addr, i, 0, %arg_i)  x N
-//          %out = alloca i64
-//          %out_addr = ptrtoint ptr %out to i64
-//          %rc = call i64 @__vela_isolated_dispatch_call(
-//                    i64 mid, i64 fid, i64 N, i64 %args_addr, i64 %out_addr)
-//          %result = load i64, ptr %out                ; only if non-void
-//
-//   4. emit_isolated_module_registration(ctx)
-//        Iterates registered modules; for each emits
-//          call void @__vela_isolated_register_module(mid, pool, restart,
-//                                                      timeout, max_mem)
-//        Called from codegen/decl.vl at the top of __vela_user_main's
-//        entry block, before any user code.
-//
-// Encoding mirror: this file decodes the same "isolated:transport=...;
-// pool=...;restart=...;timeout_ms=...;max_mem=..." string format the
-// checker uses. The decoder is duplicated (file-local helpers prefixed
-// __cgi_) rather than imported because checker/ffi_isolated.vl returns
-// IsolatedConfigDecoded and velac2 cross-file struct returns drop to
-// opaque i64 (P-LIVE-048).
+// Config decoder duplicated (prefixed __cgi_) from checker because velac2
+// cross-file struct returns drop to opaque i64 (P-LIVE-048).
 
 use ast {
     TypeExpr, Param,
@@ -138,9 +103,7 @@ fn __cgi_parse_u64(s: string, start: u64, end: u64) CgiU64 {
     return CgiU64{ ok: true, val: val }
 }
 
-// Decoded config. Mirror of checker's IsolatedConfigDecoded. ok=false on
-// any malformed segment (parser+checker normally guarantee this is well-
-// formed, but we re-validate to keep codegen self-contained).
+// Config decoder. Returns ok=false on malformed segment.
 struct CgiCfg {
     ok: bool
     pool: u64
@@ -236,19 +199,18 @@ fn __cgi_find_iso_annot(fb: &ForeignBlockDecl) string {
 // CodegenCtx side-table API.
 // ============================================================
 
-// ============================================================
-// Module-level isolated registry. CodegenCtx is at the P-LIVE-047
-// 58-field cap; storing the registry inside the ctx pushes velac2_frozen
-// over the limit and crashes IR generation. Storage lives at module
-// scope (mirrors mmio.vl's g_* globals + ensure_init pattern). One
-// CodegenCtx per velac2 invocation, so a single global registry is
-// safe.
-// ============================================================
+// Module-level isolated registry. Storage at module scope (CodegenCtx is
+// at the P-LIVE-047 58-field cap). One CodegenCtx per velac2 invocation.
 
 var __CGI_ISO_INITED: i64 = 0
 var __iso_fn_names = List<string>.new()
 var __iso_fn_vt = List<u64>.new()        // interleaved [mid, fid, ...]
 var __iso_module_config = List<u64>.new() // 5 u64 per module: pool, restart, timeout, max_mem, num_funcs
+
+// pf-4d-B: per-fn metadata for worker_main codegen.
+// Parallel to __iso_fn_names — one entry per registered fn.
+var __iso_fn_argc = List<u64>.new()     // param count per fn
+var __iso_fn_has_ret = List<u64>.new()  // 0 = void, 1 = has return value
 
 fn __cgi_ensure_init() void {
     if __CGI_ISO_INITED != 0 { return }
@@ -256,11 +218,11 @@ fn __cgi_ensure_init() void {
     __iso_fn_names = List<string>.new()
     __iso_fn_vt = List<u64>.new()
     __iso_module_config = List<u64>.new()
+    __iso_fn_argc = List<u64>.new()
+    __iso_fn_has_ret = List<u64>.new()
 }
 
-// CodegenCtx-scoped wrappers (kept on impl CodegenCtx for call-site
-// ergonomics in expr_calls.vl: `ctx.is_isolated_foreign_fn(...)` reads
-// nicely alongside `ctx.is_foreign_fn(...)`).
+// CodegenCtx wrappers (impl CodegenCtx for call-site ergonomics).
 impl CodegenCtx {
     // Register all fns in an @isolated foreign block. No-op for
     // non-isolated blocks. Idempotent (if first fn already registered,
@@ -303,6 +265,16 @@ impl CodegenCtx {
             __iso_fn_names.push(fname)
             __iso_fn_vt.push(mid)
             __iso_fn_vt.push(fi)
+            // pf-4d-B: stash per-fn metadata for worker_main codegen.
+            const params = ForeignFnDecl.__field_get_params(&fd)
+            __iso_fn_argc.push(List.len(params))
+            const ret = ForeignFnDecl.__field_get_ret_type(&fd)
+            var has_ret: u64 = 0
+            match ret {
+                Option.Some(_) => { has_ret = 1 }
+                Option.None => {}
+            }
+            __iso_fn_has_ret.push(has_ret)
             fi = fi + 1
         }
     }
@@ -356,6 +328,8 @@ pub fn reset_isolated_registry() void {
     __iso_fn_names = List<string>.new()
     __iso_fn_vt = List<u64>.new()
     __iso_module_config = List<u64>.new()
+    __iso_fn_argc = List<u64>.new()
+    __iso_fn_has_ret = List<u64>.new()
     __CGI_ISO_INITED = 1
 }
 
@@ -674,4 +648,52 @@ pub fn validate_isolated_foreign_block(ctx: &mut CodegenCtx,
         fi = fi + 1
     }
     return ok
+}
+
+// ============================================================
+// pf-4d-B: scalar accessors for worker_main codegen.
+// ffi_isolated_worker.vl uses these to avoid cross-file struct returns
+// (P-LIVE-048). All return scalar u64/string values only.
+// ============================================================
+
+pub fn isolated_fn_count_total() u64 {
+    __cgi_ensure_init()
+    return __iso_fn_names.len()
+}
+
+pub fn isolated_fn_name_at(global_fn_idx: u64) string {
+    __cgi_ensure_init()
+    if global_fn_idx >= __iso_fn_names.len() { return "" }
+    return __iso_fn_names[global_fn_idx]
+}
+
+pub fn isolated_fn_module_id_at(global_fn_idx: u64) u64 {
+    __cgi_ensure_init()
+    if global_fn_idx >= __iso_fn_names.len() { return 0 }
+    return __iso_fn_vt[global_fn_idx * 2]
+}
+
+pub fn isolated_fn_id_at(global_fn_idx: u64) u64 {
+    __cgi_ensure_init()
+    if global_fn_idx >= __iso_fn_names.len() { return 0 }
+    return __iso_fn_vt[global_fn_idx * 2 + 1]
+}
+
+pub fn isolated_fn_argc_at(global_fn_idx: u64) u64 {
+    __cgi_ensure_init()
+    if global_fn_idx >= __iso_fn_argc.len() { return 0 }
+    return __iso_fn_argc[global_fn_idx]
+}
+
+pub fn isolated_fn_has_ret_at(global_fn_idx: u64) u64 {
+    __cgi_ensure_init()
+    if global_fn_idx >= __iso_fn_has_ret.len() { return 0 }
+    return __iso_fn_has_ret[global_fn_idx]
+}
+
+pub fn isolated_module_fn_count(mid: u64) u64 {
+    __cgi_ensure_init()
+    const base = mid * 5
+    if base + 4 >= __iso_module_config.len() { return 0 }
+    return __iso_module_config[base + 4]
 }

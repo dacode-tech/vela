@@ -149,3 +149,37 @@ define i64 @__vela_pf_build_worker_argv(ptr %path, i64 %mid) {
 entry:
   ret i64 0
 }
+
+; ---------- pf-4d-B: worker-side IPC helpers (stub) ----------
+; macOS: worker isolation not supported. All stubs return error / no-op.
+; Offsets tightly coupled to marshal.vl — see linux shims for docs.
+
+define i64 @__vela_iso_worker_recv_setup() {
+entry:
+  ret i64 -1
+}
+
+define i64 @__vela_iso_worker_wait_request() {
+entry:
+  ret i64 -1
+}
+
+define i64 @__vela_iso_worker_read_fn_id(i64 %shmem) {
+entry:
+  ret i64 0
+}
+
+define i64 @__vela_iso_worker_read_arg(i64 %shmem, i64 %i) {
+entry:
+  ret i64 0
+}
+
+define void @__vela_iso_worker_write_reply(i64 %shmem, i64 %value, i64 %error_code) {
+entry:
+  ret void
+}
+
+define void @__vela_iso_worker_signal_reply() {
+entry:
+  ret void
+}
