@@ -9,6 +9,7 @@ use token { Pos }
 use ast {
     TypeExpr, RawPtrTypeExpr,
     ForeignBlockDecl, ForeignFnDecl, Param,
+    GenericTypeExpr, NamedTypeExpr,
 }
 use types { Type, FuncTypeInfo, str_eq }
 use type_helpers { mk_void }
@@ -69,17 +70,67 @@ impl Checker {
             foreign_module_set_isolated(&mut module, iso_encoded)
         }
 
+        // DEC-038 sw-5c: scan annotations for a capabilities entry.
+        // Note: we keep only scalars across the file boundary to avoid
+        // P-LIVE-048 (cross-file struct returns drop to opaque i64).
+        var caps_encoded = ""
+        var caps_is_trap = false
+        var ci: i64 = 0
+        for ci < acount {
+            const ca = annots[ci]
+            if __ffi_str_starts_with(ca, "capabilities:") {
+                if __ffi_validate_capabilities_encoded(ca) {
+                    caps_encoded = ca
+                    caps_is_trap = __ffi_caps_is_trap_mode(ca)
+                } else {
+                    self.error(pos, __vela_string_concat(
+                        "FFI: malformed capabilities config string: ", ca))
+                }
+                break
+            }
+            ci = ci + 1
+        }
+
         const fcount = List.len(funcs)
         var fi: i64 = 0
         for fi < fcount {
             const fn_decl = funcs[fi]
             const ok = self.register_foreign_fn(&module, cc, &fn_decl)
-            // Only mark as isolated when the fn was actually accepted —
+            // Only mark as isolated when the fn was actually accepted --
             // otherwise a duplicate-rejected name would poison pf-4c lookup
             // (caller_isolated_encoded_for_fn would point at a non-foreign fn).
             if ok and str_eq(iso_encoded, "") == false {
                 const fname = ForeignFnDecl.__field_get_name(&fn_decl)
                 self.isolated_foreign_fns.set(fname, iso_encoded)
+            }
+            // DEC-038 sw-5c: attach capabilities encoding to accepted fns.
+            if ok and str_eq(caps_encoded, "") == false {
+                const fname2 = ForeignFnDecl.__field_get_name(&fn_decl)
+                // on_violation: "trap" requires Result<T, SandboxViolation>.
+                // TODO(sw-5d): name-only match -- a same-named local struct
+                // also satisfies this. Codegen must verify resolved identity
+                // against runtime/security/violation.SandboxViolation.
+                if caps_is_trap {
+                    const fret2 = ForeignFnDecl.__field_get_ret_type(&fn_decl)
+                    var ret_ok = false
+                    match fret2 {
+                        Option.Some(rt) => {
+                            ret_ok = type_is_result_with_sandbox_violation(&rt)
+                        }
+                        Option.None => {}
+                    }
+                    if ret_ok {
+                        self.capabilities_foreign_fns.set(fname2, caps_encoded)
+                    } else {
+                        self.error(ForeignFnDecl.__field_get_pos(&fn_decl),
+                            __vela_string_concat(
+                                __vela_string_concat(
+                                    "FFI: foreign fn \"", fname2),
+                                "\" inside capabilities(on_violation: trap) must return Result<T, SandboxViolation>"))
+                    }
+                } else {
+                    self.capabilities_foreign_fns.set(fname2, caps_encoded)
+                }
             }
             fi = fi + 1
         }

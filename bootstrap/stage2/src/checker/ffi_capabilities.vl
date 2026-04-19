@@ -1,0 +1,229 @@
+// checker/ffi_capabilities.vl — DEC-038 sw-5c: decoder + lookup for the
+// `@capabilities(...)` config string attached to ForeignBlockDecl by sw-5b.
+//
+// The encoded format produced by parser/decl_capabilities.vl is:
+//
+//   capabilities:profile=NAME;onv=trap|kill
+//
+// where NAME is a non-empty string and onv is exactly "trap" or "kill".
+// Both keys are always present in the order shown -- this file relies on
+// that order (parser is the single source of truth) but validates each
+// value defensively.
+//
+// Public surface used by sw-5c:
+//   - Checker.checker_capabilities_encoded_for_fn(fname) -> string
+//   - decode_capabilities_encoded(encoded) -> CapabilitiesConfigDecoded
+//   - __ffi_validate_capabilities_encoded(encoded) -> bool
+//   - type_is_result_with_sandbox_violation(t) -> bool
+
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+
+// Re-declare: defined in ffi_isolated.vl, resolved at link time.
+fn __ffi_str_starts_with(s: string, prefix: string) bool
+
+use checker { Checker }
+use types { str_eq }
+use ast { TypeExpr, GenericTypeExpr, NamedTypeExpr }
+
+// ============================================================
+// Decoded view of an encoded capabilities string.
+// ============================================================
+
+pub struct CapabilitiesConfigDecoded {
+    ok: bool
+    profile: string
+    on_violation: string
+}
+
+fn __ffi_caps_default_decoded() CapabilitiesConfigDecoded {
+    return CapabilitiesConfigDecoded{
+        ok: false,
+        profile: "",
+        on_violation: "kill",
+    }
+}
+
+// ============================================================
+// File-local string helpers (prefix __ffi_caps_).
+// ============================================================
+
+// Substring-equality check: does `s` at offset `start` contain `lit` exactly?
+fn __ffi_caps_match_lit(s: string, start: u64, lit: string) bool {
+    const sn = strlen(s)
+    const ln = strlen(lit)
+    if start + ln > sn { return false }
+    var i: u64 = 0
+    for i < ln {
+        if byte_at(s, start + i) != byte_at(lit, i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Find the next ';' at or after `start`. Returns strlen(s) when none found.
+fn __ffi_caps_find_semi(s: string, start: u64) u64 {
+    const sn = strlen(s)
+    var i: u64 = start
+    for i < sn {
+        if byte_at(s, i) == 59 { return i }
+        i = i + 1
+    }
+    return sn
+}
+
+// Extract substring [start, end) as a fresh string.
+fn __ffi_caps_substr(s: string, start: u64, end: u64) string {
+    var out = ""
+    var i: u64 = start
+    for i < end {
+        out = __vela_string_concat(out, __ffi_caps_byte_to_str(byte_at(s, i)))
+        i = i + 1
+    }
+    return out
+}
+
+fn __ffi_caps_byte_to_str(b: u64) string {
+    // Cover ASCII lowercase letters, digits, and underscore -- sufficient
+    // for profile names and "trap"/"kill" values.
+    if b == 95 { return "_" }
+    if b == 97 { return "a" }
+    if b == 98 { return "b" }
+    if b == 99 { return "c" }
+    if b == 100 { return "d" }
+    if b == 101 { return "e" }
+    if b == 102 { return "f" }
+    if b == 103 { return "g" }
+    if b == 104 { return "h" }
+    if b == 105 { return "i" }
+    if b == 106 { return "j" }
+    if b == 107 { return "k" }
+    if b == 108 { return "l" }
+    if b == 109 { return "m" }
+    if b == 110 { return "n" }
+    if b == 111 { return "o" }
+    if b == 112 { return "p" }
+    if b == 113 { return "q" }
+    if b == 114 { return "r" }
+    if b == 115 { return "s" }
+    if b == 116 { return "t" }
+    if b == 117 { return "u" }
+    if b == 118 { return "v" }
+    if b == 119 { return "w" }
+    if b == 120 { return "x" }
+    if b == 121 { return "y" }
+    if b == 122 { return "z" }
+    if b == 48 { return "0" }
+    if b == 49 { return "1" }
+    if b == 50 { return "2" }
+    if b == 51 { return "3" }
+    if b == 52 { return "4" }
+    if b == 53 { return "5" }
+    if b == 54 { return "6" }
+    if b == 55 { return "7" }
+    if b == 56 { return "8" }
+    if b == 57 { return "9" }
+    return "?"
+}
+
+// ============================================================
+// Decoder.
+// ============================================================
+
+// Decode an encoded "capabilities:profile=NAME;onv=trap|kill" string.
+// Returns ok=false on any structural mismatch or invalid values.
+pub fn decode_capabilities_encoded(encoded: string) CapabilitiesConfigDecoded {
+    var out = __ffi_caps_default_decoded()
+    if __ffi_str_starts_with(encoded, "capabilities:") == false {
+        return out
+    }
+
+    var pos: u64 = 13  // strlen("capabilities:")
+
+    // Segment 1: profile=<value>
+    if __ffi_caps_match_lit(encoded, pos, "profile=") == false { return out }
+    pos = pos + 8
+    var seg_end = __ffi_caps_find_semi(encoded, pos)
+    const profile = __ffi_caps_substr(encoded, pos, seg_end)
+    if strlen(profile) == 0 { return out }
+    pos = seg_end + 1
+
+    // Segment 2: onv=<trap|kill>  (final, must run to end of string)
+    if __ffi_caps_match_lit(encoded, pos, "onv=") == false { return out }
+    pos = pos + 4
+    seg_end = __ffi_caps_find_semi(encoded, pos)
+    if seg_end != strlen(encoded) { return out }
+    const onv = __ffi_caps_substr(encoded, pos, seg_end)
+    if str_eq(onv, "trap") == false and str_eq(onv, "kill") == false {
+        return out
+    }
+
+    return CapabilitiesConfigDecoded{
+        ok: true,
+        profile: profile,
+        on_violation: onv,
+    }
+}
+
+// Defensive validation used by checker/ffi.vl before attaching the encoded
+// string to a ForeignModule.
+pub fn __ffi_validate_capabilities_encoded(encoded: string) bool {
+    const d = decode_capabilities_encoded(encoded)
+    return d.ok
+}
+
+// Scalar accessor used by checker/ffi.vl. Defined here so the
+// CapabilitiesConfigDecoded struct never crosses a file boundary
+// (P-LIVE-048: cross-file struct returns drop to opaque i64 in velac2).
+pub fn __ffi_caps_is_trap_mode(encoded: string) bool {
+    const d = decode_capabilities_encoded(encoded)
+    if d.ok == false { return false }
+    return str_eq(d.on_violation, "trap")
+}
+
+// ============================================================
+// Return-type validator for on_violation: "trap".
+// ============================================================
+
+// Returns true if `t` is `Result<T, SandboxViolation>` -- i.e. a Generic
+// TypeExpr named "Result" with exactly 2 type_args where the second is
+// Named("SandboxViolation").
+pub fn type_is_result_with_sandbox_violation(t: &TypeExpr) bool {
+    match t {
+        TypeExpr.Generic(g) => {
+            const gname = GenericTypeExpr.__field_get_name(g)
+            if str_eq(gname, "Result") == false { return false }
+            const targs = GenericTypeExpr.__field_get_type_args(g)
+            const tcount = List.len(targs)
+            if tcount != 2 { return false }
+            const second = targs[1]
+            match second {
+                TypeExpr.Named(n) => {
+                    const nname = NamedTypeExpr.__field_get_name(n)
+                    return str_eq(nname, "SandboxViolation")
+                }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+}
+
+// ============================================================
+// Checker method: O(1) lookup for capabilities encoding.
+// ============================================================
+
+impl Checker {
+
+    // Returns the encoded capabilities string for a foreign fn registered
+    // inside a capabilities block, or "" otherwise. Codegen (sw-5d) uses
+    // this to decide whether to wrap the return value into Result.
+    pub fn checker_capabilities_encoded_for_fn(self: &Checker, fname: string) string {
+        const r = self.capabilities_foreign_fns.get(fname)
+        match r {
+            Option.Some(s) => { return s }
+            Option.None => { return "" }
+        }
+    }
+}
