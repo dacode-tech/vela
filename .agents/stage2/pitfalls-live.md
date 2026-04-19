@@ -675,3 +675,28 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Workaround**: Keep enum-name helpers and their interpolating callers in the same `.vl` file. Document the constraint with a comment so future refactors don't try to split them.
 - **Discovered**: 2026-04-12 during pf-2 review (process_ffi.vl LOC pressure refactor attempt).
 - **TODO**: Reproduce minimally (single enum + two files), file as a velac2 codegen bug, then re-enable the LOC split.
+
+## P-LIVE-049: velac2_frozen segfaults compiling codegen.vl on Linux ARM64 — OPEN
+
+- **Severity**: HIGH — blocks the entire Linux ARM64 build chain. `bazel build //bootstrap/stage2:velac2` fails because `compiler_ll` pipes `src/codegen/codegen.vl` through `velac2_frozen`, which segfaults during the codegen phase before emitting any IR.
+- **Symptom**: `velac2_frozen src/codegen/codegen.vl` exits 139 in phase `[3/4] generating IR...`. PC == LR == x29 == `0xaaaae9eb6418` (heap, NX) — corrupted return address, classic stack-frame trampling pattern. macOS native does NOT crash on the same file.
+- **Trigger**: A struct with **52+ fields** of *specific* names (e.g. CodegenCtx field set), in conjunction with the rest of `codegen.vl`'s top-level declarations (extern fn decls + helpers). Bisection result:
+  - `head -232 codegen.vl + dummy method + }` → no crash (51 struct fields)
+  - `head -234 codegen.vl + dummy method + }` → crash (52 struct fields, `target_flags` added)
+  - Replacing all field names with `f1..f56` → no crash (same types, same order)
+  - Synthetic 60-field struct with same type counts → no crash
+  - So the trigger requires both **field count ≥ 52** and **specific name-hash collisions** in some velac2 hash table during codegen. Not pure field-count; not pure naming.
+- **Diagnosis path**:
+  - Reproduces in `vela-builder:arm64` Docker, 100% deterministic.
+  - Phase isolated to `[3/4]` (codegen, after parse + HIR + MIR).
+  - GDB: corrupt LR/x29/PC all equal a heap address — function epilogue loaded a poisoned return address from a stack slot. SP region intact. Backtrace fails at frame 0.
+  - Not typed-ABI specific (`--no-typed-abi` still crashes).
+- **Workaround attempts**:
+  - **Pack fields under 52** in CodegenCtx (already done for `target_flags`; would need 15+ more fields packed). Macos works at 67 fields, so this regresses readability for a Linux-only quirk.
+  - **Skip Linux ARM64** — verify on macOS only, file as known issue. (Current state.)
+  - **Regenerate `bootstrap/stage2/seed/`** from a *Linux-built* velac1 with a hypothetical fix, then refreeze. Untested whether velac1 (Go) on Linux ARM64 has the same bug — it does NOT crash on a synthetic 60-field struct, so the bug appears specific to velac2_frozen (i.e., the seed .ll was generated on macOS where the corruption doesn't manifest, and the bug is dormant in those bytes until executed on Linux ARM64).
+- **Discovered**: 2026-06-22 while attempting to unblock Linux execution of pf-4d-B2 t634 / t621.
+- **TODO**:
+  1. Test whether Linux **x86_64** velac2_frozen has the same bug (would localize to ARM64 alignment vs. cross-platform).
+  2. Identify the velac2 hash table / list growth path that overflows at field 52 with these names — likely a `List<u64>` realloc at threshold writing past a sibling allocation in the heap layout.
+  3. If localizable, add a `__vela_list_init_cap(N)` style hint and over-reserve struct field tables.
