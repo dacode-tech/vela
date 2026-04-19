@@ -1,0 +1,45 @@
+// runtime/security/violation.vl -- typed SandboxViolation runtime API.
+//
+// DEC-038 sw-5a. The seccomp BPF filter installed by sandbox traps denied
+// syscalls into SIGSYS; the platform shim (__vela_sigsys_handler) records the
+// offending syscall number into a thread-local slot. This file exposes a typed
+// Vela API over the existing __vela_sigsys_check_violation() shim, so callers
+// can branch on the violation without dealing with raw i64 values.
+
+pub struct SandboxViolation {
+    syscall_nr: i64
+    kind: i32
+}
+
+pub fn sandbox_violation_none() SandboxViolation {
+    return SandboxViolation{
+        syscall_nr: -1,
+        kind: 0,
+    }
+}
+
+pub fn sandbox_violation_is_some(v: &SandboxViolation) bool {
+    return v.syscall_nr != -1
+}
+
+// take_sandbox_violation -- Reads and clears the per-thread last-violation
+// slot. Returns SandboxViolation{syscall_nr: -1, kind: 0} when there is none.
+// Calling this twice in a row returns none on the second call because the
+// underlying shim is read-and-clear. A non-clearing peek needs a new shim and
+// is deferred to a future task.
+pub fn take_sandbox_violation() SandboxViolation {
+    const syscall_nr = __vela_sigsys_check_violation()
+    if syscall_nr == -1 {
+        return sandbox_violation_none()
+    }
+    return SandboxViolation{
+        syscall_nr: syscall_nr,
+        kind: 0,
+    }
+}
+
+test "take_sandbox_violation returns none on a fresh thread" {
+    const v = take_sandbox_violation()
+    assert_eq(sandbox_violation_is_some(&v), false)
+    assert_eq(v.syscall_nr, -1)
+}

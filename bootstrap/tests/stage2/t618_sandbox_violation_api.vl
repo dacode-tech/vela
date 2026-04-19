@@ -1,0 +1,18 @@
+// DEC-038 sw-5a: typed SandboxViolation runtime API smoke test.
+//
+// EXPECT: === t618_sandbox_violation_api ===
+// EXPECT: none
+
+use violation { sandbox_violation_is_some, take_sandbox_violation }
+
+fn println(s: string) void
+
+fn main() void {
+    println("=== t618_sandbox_violation_api ===")
+    const v = take_sandbox_violation()
+    if sandbox_violation_is_some(&v) {
+        println("nr={v.syscall_nr}")
+        return
+    }
+    println("none")
+}
