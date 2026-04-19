@@ -676,27 +676,41 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Discovered**: 2026-04-12 during pf-2 review (process_ffi.vl LOC pressure refactor attempt).
 - **TODO**: Reproduce minimally (single enum + two files), file as a velac2 codegen bug, then re-enable the LOC split.
 
-## P-LIVE-049: velac2_frozen segfaults compiling codegen.vl on Linux ARM64 — OPEN
+## P-LIVE-049: velac2_frozen segfaults compiling codegen.vl on Linux ARM64 — FIXED 2026-04-19
 
-- **Severity**: HIGH — blocks the entire Linux ARM64 build chain. `bazel build //bootstrap/stage2:velac2` fails because `compiler_ll` pipes `src/codegen/codegen.vl` through `velac2_frozen`, which segfaults during the codegen phase before emitting any IR.
-- **Symptom**: `velac2_frozen src/codegen/codegen.vl` exits 139 in phase `[3/4] generating IR...`. PC == LR == x29 == `0xaaaae9eb6418` (heap, NX) — corrupted return address, classic stack-frame trampling pattern. macOS native does NOT crash on the same file.
-- **Trigger**: A struct with **52+ fields** of *specific* names (e.g. CodegenCtx field set), in conjunction with the rest of `codegen.vl`'s top-level declarations (extern fn decls + helpers). Bisection result:
-  - `head -232 codegen.vl + dummy method + }` → no crash (51 struct fields)
-  - `head -234 codegen.vl + dummy method + }` → crash (52 struct fields, `target_flags` added)
-  - Replacing all field names with `f1..f56` → no crash (same types, same order)
-  - Synthetic 60-field struct with same type counts → no crash
-  - So the trigger requires both **field count ≥ 52** and **specific name-hash collisions** in some velac2 hash table during codegen. Not pure field-count; not pure naming.
-- **Diagnosis path**:
-  - Reproduces in `vela-builder:arm64` Docker, 100% deterministic.
-  - Phase isolated to `[3/4]` (codegen, after parse + HIR + MIR).
-  - GDB: corrupt LR/x29/PC all equal a heap address — function epilogue loaded a poisoned return address from a stack slot. SP region intact. Backtrace fails at frame 0.
-  - Not typed-ABI specific (`--no-typed-abi` still crashes).
-- **Workaround attempts**:
-  - **Pack fields under 52** in CodegenCtx (already done for `target_flags`; would need 15+ more fields packed). Macos works at 67 fields, so this regresses readability for a Linux-only quirk.
-  - **Skip Linux ARM64** — verify on macOS only, file as known issue. (Current state.)
-  - **Regenerate `bootstrap/stage2/seed/`** from a *Linux-built* velac1 with a hypothetical fix, then refreeze. Untested whether velac1 (Go) on Linux ARM64 has the same bug — it does NOT crash on a synthetic 60-field struct, so the bug appears specific to velac2_frozen (i.e., the seed .ll was generated on macOS where the corruption doesn't manifest, and the bug is dormant in those bytes until executed on Linux ARM64).
-- **Discovered**: 2026-06-22 while attempting to unblock Linux execution of pf-4d-B2 t634 / t621.
-- **TODO**:
-  1. Test whether Linux **x86_64** velac2_frozen has the same bug (would localize to ARM64 alignment vs. cross-platform).
-  2. Identify the velac2 hash table / list growth path that overflows at field 52 with these names — likely a `List<u64>` realloc at threshold writing past a sibling allocation in the heap layout.
-  3. If localizable, add a `__vela_list_init_cap(N)` style hint and over-reserve struct field tables.
+- **Root cause** (confirmed via gdb on Linux ARM64): Two runtime shims in
+  `bootstrap/stage2/runtime/llvm_shims.ll` —
+  `vela_make_struct_type_i64` and `vela_make_fn_type_i64` —
+  used a hardcoded 64-slot stack `alloca` for the LLVM type-array argument with
+  **no bounds check**. When called with `count > 64`, the loop wrote past the
+  alloca and corrupted the caller's stack frame (saved x29/x30 etc.). On Linux
+  ARM64 this manifested as a NULL `self` after the call (the spilled
+  `&StructDecl` slot at `[x29-8]` got clobbered, and the next `bl
+  StructDecl.__field_get_name` faulted on `ldr x0, [x0, #16]` with x0=0).
+  macOS happened not to crash because of different stack layout (heap-vs-stack
+  collision didn't land on a critical slot).
+- **Fix**: bumped both shims to a 256-slot alloca *with* an in-bounds guard in
+  the loop, and capped `count` passed to LLVM at 256. See
+  `bootstrap/stage2/runtime/llvm_shims.ll:17-43, 110-141`.
+  This is a defensive cap; if a struct/fn-type ever needs >256 elements the
+  shim should switch to heap allocation, but no current Vela source comes close.
+- **Verification**:
+  - Linux ARM64 Docker: `bazel build //bootstrap/stage2:velac2 --disk_cache=`
+    succeeds end-to-end (was failing in `compiler_ll`).
+  - Linux ARM64 stage2 tests: 71/72 pass (the one failure, `t621_process_spawn_smoke_linux`,
+    is an unrelated pre-existing platform-detection issue).
+  - macOS native: 80/82 stage2 tests pass (unchanged).
+- **Why the prior diagnosis ("specific name-hash collision at field 52")
+  looked plausible but was wrong**: the bisect data was misleading because
+  changing field names changed (a) the *number of struct decls* compiled
+  (different stdlib code paths), (b) the *number of i64 arguments* produced by
+  the struct-type call site, and (c) the resulting stack layout. The
+  *true* trigger was simply: any call to `vela_make_struct_type_i64` or
+  `vela_make_fn_type_i64` with `count > 64`.
+- **Original observations** (kept for archive):
+  - Symptom: PC == LR == x29 == heap address; corrupted frame in
+    `codegen_struct_decl`'s typed-ABI branch.
+  - Bisect: `head -234 codegen.vl` (52nd field = `target_flags`) crashed,
+    `head -232` did not. Renaming all fields to `f1..fN` masked the bug.
+  - Reverse field order also masked it (different stack pressure).
+  - Discovered earlier in development; root-caused & fixed: 2026-04-19.

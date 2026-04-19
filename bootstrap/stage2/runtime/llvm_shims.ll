@@ -21,14 +21,16 @@ entry:
   %n = trunc i64 %count to i32
   %va = trunc i64 %vararg to i32
 
-  ; Allocate stack array for params (max 64)
-  %arr = alloca ptr, i32 64
+  ; Allocate stack array for params (cap at 256 — see P-LIVE-049)
+  %arr = alloca ptr, i32 256
   br label %loop
 
 loop:
   %i = phi i32 [ 0, %entry ], [ %next, %body ]
   %cmp = icmp slt i32 %i, %n
-  br i1 %cmp, label %body, label %done
+  %inbounds = icmp slt i32 %i, 256
+  %ok = and i1 %cmp, %inbounds
+  br i1 %ok, label %body, label %done
 
 body:
   %slot = getelementptr ptr, ptr %arr, i32 %i
@@ -37,7 +39,9 @@ body:
   br label %loop
 
 done:
-  %result = call ptr @LLVMFunctionType(ptr %ret.ptr, ptr %arr, i32 %n, i32 %va)
+  %ncap.cmp = icmp slt i32 %n, 256
+  %ncap = select i1 %ncap.cmp, i32 %n, i32 256
+  %result = call ptr @LLVMFunctionType(ptr %ret.ptr, ptr %arr, i32 %ncap, i32 %va)
   %r = ptrtoint ptr %result to i64
   ret i64 %r
 }
@@ -115,13 +119,18 @@ entry:
   %c = inttoptr i64 %ctx to ptr
   %ty = call ptr @LLVMInt64TypeInContext(ptr %c)
   %n = trunc i64 %count to i32
-  %arr = alloca ptr, i32 64
+  ; Defensive: cap stack array at 256 slots. Prior 64-slot limit could be
+  ; exceeded by structs with many fields, silently corrupting the caller's
+  ; stack frame on Linux ARM64. See P-LIVE-049.
+  %arr = alloca ptr, i32 256
   br label %loop
 
 loop:
   %i = phi i32 [ 0, %entry ], [ %next, %body ]
   %cmp = icmp slt i32 %i, %n
-  br i1 %cmp, label %body, label %done
+  %inbounds = icmp slt i32 %i, 256
+  %ok = and i1 %cmp, %inbounds
+  br i1 %ok, label %body, label %done
 
 body:
   %slot = getelementptr ptr, ptr %arr, i32 %i
@@ -130,7 +139,10 @@ body:
   br label %loop
 
 done:
-  %result = call ptr @LLVMStructTypeInContext(ptr %c, ptr %arr, i32 %n, i32 0)
+  ; Cap the count passed to LLVM at 256 to match what we actually wrote.
+  %ncap.cmp = icmp slt i32 %n, 256
+  %ncap = select i1 %ncap.cmp, i32 %n, i32 256
+  %result = call ptr @LLVMStructTypeInContext(ptr %c, ptr %arr, i32 %ncap, i32 0)
   %r = ptrtoint ptr %result to i64
   ret i64 %r
 }
@@ -419,9 +431,18 @@ define ptr @vela_fn_type_get_param_type(ptr %fn_ty, i64 %idx) {
 bad:
   ret ptr null
 ok:
-  ; Allocate stack array for param types (max 64 params)
-  %arr = alloca ptr, i64 64
+  ; Allocate stack array for param types (cap at 256 — see P-LIVE-049).
+  ; LLVMGetParamTypes always writes %count entries unconditionally, so the
+  ; alloca must be at least that large. Bail out for oversized fn types
+  ; rather than risk a stack-smash.
+  %too_many = icmp ugt i32 %count, 256
+  br i1 %too_many, label %bad, label %do_get
+do_get:
+  %arr = alloca ptr, i64 256
   call void @LLVMGetParamTypes(ptr %fn_ty, ptr %arr)
+  %idx_ok = icmp ult i64 %idx, 256
+  br i1 %idx_ok, label %read, label %bad
+read:
   %ptr = getelementptr ptr, ptr %arr, i64 %idx
   %ty = load ptr, ptr %ptr
   ret ptr %ty
