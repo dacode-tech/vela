@@ -83,7 +83,7 @@ and mark those as 'done' in SQL.
      WHERE td.todo_id = t.id AND dep.status != 'done'
    );
 3. Spawn up to 2 parallel workers (use task tool, agent_type: general-purpose)
-4. When worker completes → spawn DUAL reviewers (opus-4.6 + gpt-5.4 in parallel)
+4. When worker completes → spawn DUAL reviewers (opus-4.7 + gpt-5.4 in parallel)
 5. If BOTH APPROVED → commit code with dual sign-off, mark task done
 6. If one has comments → address feedback, re-review with that model only
 7. If one BLOCKS (fundamental rejection) while other approves → escalate to human
@@ -99,7 +99,7 @@ and mark those as 'done' in SQL.
 ```python
 task(
     agent_type="general-purpose",
-    model="<per EXECUTION_PLAN.md>",    # gpt-5.4 or claude-opus-4.6
+    model="<per EXECUTION_PLAN.md>",    # gpt-5.4 or claude-opus-4.7
     description="Implement <task-id>",
     prompt=f"""
 {read('.agents/stage2/implement.md')}
@@ -140,7 +140,7 @@ Spawn **both reviewers in parallel** for every task:
 # Primary reviewer
 task(
     agent_type="general-purpose",
-    model="claude-opus-4.6",            # primary: deep semantic review
+    model="claude-opus-4.7",            # primary: deep semantic review
     description="Review <task-id> (opus)",
     prompt=f"""
 {read('.agents/stage2/reviewer.md')}
@@ -193,7 +193,7 @@ Phase: {phase}, Iteration: {iteration} of {max}
 ```
 stage2/mN: task-id — description
 
-Reviewed-by: claude-opus-4.6 (Anthropic) ✓
+Reviewed-by: claude-opus-4.7 (Anthropic) ✓
 Reviewed-by: gpt-5.4 (OpenAI) ✓
 Review-date: YYYY-MM-DD
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
@@ -221,15 +221,15 @@ Failed tasks → `.agents/stage2/failures/<task-id>.md` → require human interv
 |-----------|-------|
 | Lexer, tokens, simple AST | gpt-5.4 |
 | Parser (basic) | gpt-5.4 |
-| Type checker, generics | claude-opus-4.6 |
-| HIR/MIR lowering | claude-opus-4.6 |
+| Type checker, generics | claude-opus-4.7 |
+| HIR/MIR lowering | claude-opus-4.7 |
 | Codegen (basic IR) | gpt-5.4 |
-| Codegen (intrinsics, complex) | claude-opus-4.6 |
+| Codegen (intrinsics, complex) | claude-opus-4.7 |
 | Stdlib (straightforward) | gpt-5.4 |
-| Runtime (allocators, panic) | claude-opus-4.6 |
-| Security (trust, sandbox) | claude-opus-4.6 |
+| Runtime (allocators, panic) | claude-opus-4.7 |
+| Security (trust, sandbox) | claude-opus-4.7 |
 | Tools (fmt, lint) | gpt-5.4 |
-| ALL reviews (primary) | claude-opus-4.6 |
+| ALL reviews (primary) | claude-opus-4.7 |
 | ALL reviews (secondary) | gpt-5.4 |
 
 ---

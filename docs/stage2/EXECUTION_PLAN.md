@@ -27,7 +27,7 @@ and escalation procedures.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│              ORCHESTRATOR (claude-opus-4.6)               │
+│              ORCHESTRATOR (claude-opus-4.7)               │
 │  • Reads plan → decomposes into tasks                    │
 │  • Spawns up to 2 parallel workers                       │
 │  • Tracks progress via SQL todos                         │
@@ -42,7 +42,7 @@ and escalation procedures.
     └────┬────┘            └────┬────┘
          │                       │
     ┌────▼────┐            ┌────▼────┐
-    │ REVIEWER│            │ REVIEWER│    always opus-4.6
+    │ REVIEWER│            │ REVIEWER│    always opus-4.7
     │ (opus)  │            │ (opus)  │
     └─────────┘            └─────────┘
 ```
@@ -51,18 +51,18 @@ and escalation procedures.
 
 | Task Type | Default Model | Override To |
 |-----------|--------------|-------------|
-| Orchestrator | claude-opus-4.6 | — |
+| Orchestrator | claude-opus-4.7 | — |
 | Lexer, token, simple AST | gpt-5.4 | — |
 | Parser (expressions, patterns) | gpt-5.4 | opus if complex |
-| Type checker, generics | claude-opus-4.6 | — |
-| HIR/MIR lowering | claude-opus-4.6 | — |
+| Type checker, generics | claude-opus-4.7 | — |
+| HIR/MIR lowering | claude-opus-4.7 | — |
 | Codegen (IR emission) | gpt-5.4 | opus for intrinsics |
 | Stdlib modules (straightforward) | gpt-5.4 | — |
-| Runtime (allocators, panic) | claude-opus-4.6 | — |
-| Security (trust tiers, sandbox) | claude-opus-4.6 | — |
+| Runtime (allocators, panic) | claude-opus-4.7 | — |
+| Security (trust tiers, sandbox) | claude-opus-4.7 | — |
 | Tools (fmt, lint, bind) | gpt-5.4 | — |
 | Tests (separate files) | gpt-5.4 | opus for fuzzing |
-| All reviews | claude-opus-4.6 | — |
+| All reviews | claude-opus-4.7 | — |
 
 ### 1.4 Parallelism
 

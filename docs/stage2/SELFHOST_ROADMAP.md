@@ -284,7 +284,7 @@ only (enum names / basic output), 🔴 Tests = no meaningful coverage,
 - [ ] `s225-tag` — Tag stage2-s225
 - ⬜ `s225-integration` — Trust checker NOT wired into main type checker
 - ⬜ `s225-codegen-integration` — Hardening flags NOT emitted in LLVM IR
-- **Model**: claude-opus-4.6 (security-critical)
+- **Model**: claude-opus-4.7 (security-critical)
 
 ### S2.26: Runtime + Embedded (multi-platform) — Source ✅, Tests 🟡
 - [x] `s226-runtime-os` — OS runtime profiles — runtime/platform/profile.vl (525 LOC)
@@ -304,7 +304,7 @@ only (enum names / basic output), 🔴 Tests = no meaningful coverage,
 - [ ] `s226-test-deep` — Missing: arch-specific validation, register constraints, vector tables
 - [ ] `s226-verify` — Pending deeper tests
 - [ ] `s226-tag` — Tag stage2-s226
-- **Model**: claude-opus-4.6 (low-level, hardware-critical)
+- **Model**: claude-opus-4.7 (low-level, hardware-critical)
 
 ### S2.27: Performance + Final Verification
 - [x] `s227-self-compile` — velac2 compiles itself (153/153 .ll identical)

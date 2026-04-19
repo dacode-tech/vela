@@ -83,9 +83,9 @@ limits:
 models:
   worker_primary: "gpt-5.4"
   worker_secondary: "claude-sonnet-4.6"
-  review_primary: "claude-opus-4.6"    # Deep semantic analysis
+  review_primary: "claude-opus-4.7"    # Deep semantic analysis
   review_secondary: "gpt-5.4"         # Pattern/consistency checks
-  orchestrator: "claude-opus-4.6"
+  orchestrator: "claude-opus-4.7"
 
 # ─── Review Configuration ──────────────────────────────────────────────
 review:
