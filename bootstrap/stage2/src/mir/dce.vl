@@ -138,8 +138,10 @@ fn is_used_after(stmts: &List<MirStmt>, si: u64, local: u64,
 fn stmt_dest_local(stmt: &MirStmt) u64 {
     match stmt.kind {
         MirInstr.Assign(a) => {
-            if a.dest.projections.len() == 0 {
-                return a.dest.local_id
+            // P-LIVE-050: Option-style binders; explicit getters for chained cross-module fields.
+            const a_dest = AssignMirInstr.__field_get_dest(a)
+            if List.len(PlaceMirOp.__field_get_projections(a_dest)) == 0 {
+                return PlaceMirOp.__field_get_local_id(a_dest)
             }
             return 64
         }
@@ -150,8 +152,9 @@ fn stmt_dest_local(stmt: &MirStmt) u64 {
             return 64
         }
         MirInstr.Phi(p) => {
-            if p.dest.projections.len() == 0 {
-                return p.dest.local_id
+            const p_dest = PhiMirInstr.__field_get_dest(p)
+            if List.len(PlaceMirOp.__field_get_projections(p_dest)) == 0 {
+                return PlaceMirOp.__field_get_local_id(p_dest)
             }
             return 64
         }

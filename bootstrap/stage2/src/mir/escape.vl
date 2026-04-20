@@ -273,7 +273,8 @@ fn process_stmt(stmt: &MirStmt, body: &MirBody,
 fn process_assign(assign: &AssignMirInstr, body: &MirBody,
                   escape_of: &List<u64>, points_to: &List<u64>,
                   num_locals: u64) StmtResult {
-    const dest_lid = assign.dest.local_id
+    // P-LIVE-050: chained access on cross-module structs; explicit getters.
+    const dest_lid = PlaceMirOp.__field_get_local_id(AssignMirInstr.__field_get_dest(assign))
     if dest_lid >= num_locals {
         return no_change(escape_of, points_to, num_locals)
     }
@@ -286,7 +287,7 @@ fn process_assign(assign: &AssignMirInstr, body: &MirBody,
     match assign.value {
         MirRVal.Ref(ref) => {
             // dest = &source  →  dest points to source
-            const src_lid = ref.place.local_id
+            const src_lid = PlaceMirOp.__field_get_local_id(RefMirRVal.__field_get_place(ref))
             if src_lid < num_locals {
                 const old_pts = new_pts[dest_lid]
                 const new_val = add_bit(old_pts, src_lid)
@@ -406,7 +407,7 @@ fn process_call(call: &CallMirInstr, body: &MirBody,
 fn process_phi(phi: &PhiMirInstr, body: &MirBody,
                escape_of: &List<u64>, points_to: &List<u64>,
                num_locals: u64) StmtResult {
-    const dest_lid = phi.dest.local_id
+    const dest_lid = PlaceMirOp.__field_get_local_id(PhiMirInstr.__field_get_dest(phi))
     if dest_lid >= num_locals {
         return no_change(escape_of, points_to, num_locals)
     }
@@ -419,7 +420,8 @@ fn process_phi(phi: &PhiMirInstr, body: &MirBody,
     // Phi merges all sources — union escape levels and points-to sets
     for si in 0..phi.sources.len() {
         const src = &phi.sources[si]
-        match src.operand {
+        // P-LIVE-050: src is a ref to indexed cross-module struct; explicit getter.
+        match PhiSourceMirInstr.__field_get_operand(src) {
             MirOp.Place(place) => {
                 const src_lid = place.local_id
                 if src_lid < num_locals {

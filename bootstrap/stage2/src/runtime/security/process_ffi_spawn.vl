@@ -16,7 +16,7 @@ fn worker_index(mgr: &ProcessFfiManager, worker_id: u64) u64 {
     for i in 0..mgr.worker_ids.len() {
         if mgr.worker_ids[i] == worker_id { return i }
     }
-    return mgr.config.pool_size
+    return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(mgr))
 }
 
 fn index_invalid(mgr: &ProcessFfiManager, idx: u64) bool {
@@ -66,7 +66,7 @@ pub fn process_ffi_shmem_addr(mgr: &ProcessFfiManager, worker_id: u64) u64 {
 pub fn process_ffi_shmem_size(mgr: &ProcessFfiManager, worker_id: u64) u64 {
     for i in 0..mgr.worker_ids.len() {
         if mgr.worker_ids[i] == worker_id {
-            return mgr.config.shmem_size_bytes
+            return WorkerConfig.__field_get_shmem_size_bytes(ProcessFfiManager.__field_get_config(mgr))
         }
     }
     return 0
@@ -122,7 +122,7 @@ pub fn process_ffi_wait_for_parent(mgr: &ProcessFfiManager, worker_id: u64) i64 
 // On failure marks the slot Terminated.
 // ---------------------------------------------------------------------------
 pub fn process_ffi_spawn_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool {
-    if mgr.config.worker_binary_path == "" {
+    if WorkerConfig.__field_get_worker_binary_path(ProcessFfiManager.__field_get_config(mgr)) == "" {
         return false
     }
     const idx = worker_index(mgr, worker_id)
@@ -148,7 +148,7 @@ pub fn process_ffi_kill_worker(mgr: &mut ProcessFfiManager, worker_id: u64) bool
     if index_invalid(mgr, idx) { return false }
 
     var h = mgr.worker_handles[idx]
-    const size = mgr.config.shmem_size_bytes
+    const size = WorkerConfig.__field_get_shmem_size_bytes(ProcessFfiManager.__field_get_config(mgr))
     worker_spawner_kill(&mgr.spawner, &mut h, size)
     write_handle_at(mgr, worker_id, h)
     mark_terminated(mgr, worker_id)
@@ -189,7 +189,7 @@ pub fn process_ffi_cleanup_worker_resources(mgr: &mut ProcessFfiManager, worker_
     if index_invalid(mgr, idx) { return false }
 
     var h = mgr.worker_handles[idx]
-    const size = mgr.config.shmem_size_bytes
+    const size = WorkerConfig.__field_get_shmem_size_bytes(ProcessFfiManager.__field_get_config(mgr))
     worker_spawner_release_resources(&mgr.spawner, &mut h, size)
     write_handle_at(mgr, worker_id, h)
     return true

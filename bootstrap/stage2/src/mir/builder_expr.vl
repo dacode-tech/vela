@@ -247,7 +247,7 @@ impl MirBuilder {
             typ: e.typ,
         })
         projs.push(fp)
-        const place = PlaceMirOp{ local_id: base.local_id, projections: projs }
+        const place = PlaceMirOp{ local_id: PlaceMirOp.__field_get_local_id(&base), projections: projs }
         return place_operand(place)
     }
 
@@ -265,7 +265,7 @@ impl MirBuilder {
             elem_type: e.typ,
         })
         projs.push(ip)
-        const place = PlaceMirOp{ local_id: base.local_id, projections: projs }
+        const place = PlaceMirOp{ local_id: PlaceMirOp.__field_get_local_id(&base), projections: projs }
         return place_operand(place)
     }
 
@@ -276,8 +276,9 @@ impl MirBuilder {
     fn build_struct_lit(self: &mut MirBuilder, e: &StructLitHirExpr) MirOp {
         var fields = List<MirOp>.new()
         for i in 0..e.fields.len() {
+            // P-LIVE-050: indexed cross-module struct; explicit getter.
             const field = e.fields[i]
-            const val = self.build_expr(&field.value)
+            const val = self.build_expr(&HirFieldInit.__field_get_value(&field))
             fields.push(val)
         }
         const tmp = self.new_temp(e.typ)
@@ -333,7 +334,9 @@ impl MirBuilder {
         self.switch_to_block(then_bb)
         self.build_block_stmts(&e.then_block)
         // If the then-block produces a result expression
-        match e.then_block.result {
+        // P-LIVE-050: chained access; explicit getters.
+        const then_blk = IfHirExpr.__field_get_then_block(e)
+        match BlockHirExpr.__field_get_result(&then_blk) {
             Option.Some(then_result) => {
                 if has_result {
                     const then_val = self.build_expr(&then_result)
@@ -411,22 +414,26 @@ impl MirBuilder {
         // Lower as a chain: for each arm, test pattern, branch to body or next arm
         const num_arms = e.arms.len()
         for i in 0..num_arms {
+            // P-LIVE-050: indexed cross-module struct; explicit getters.
             const arm = e.arms[i]
+            const arm_pat = HirMatchArm.__field_get_pattern(&arm)
+            const arm_pos = HirMatchArm.__field_get_pos(&arm)
+            const arm_body = HirMatchArm.__field_get_body(&arm)
             const body_bb = self.create_block("match_arm")
             var next_bb = merge_bb
             if i + 1 < num_arms {
                 next_bb = self.create_block("match_next")
             }
             // Build pattern test
-            const matches = self.build_pattern_test(subject_op, &arm.pattern, arm.pos)
+            const matches = self.build_pattern_test(subject_op, &arm_pat, arm_pos)
             self.emit_branch(matches, body_bb, next_bb)
 
             // Build arm body
             self.switch_to_block(body_bb)
-            self.bind_pattern(subject_op, &arm.pattern, hir_expr_type(&e.subject))
-            const arm_val = self.build_expr(&arm.body)
+            self.bind_pattern(subject_op, &arm_pat, hir_expr_type(&e.subject))
+            const arm_val = self.build_expr(&arm_body)
             if has_result {
-                self.emit_assign(local_place(result_local), use_operand(arm_val), arm.pos)
+                self.emit_assign(local_place(result_local), use_operand(arm_val), arm_pos)
             }
             if not self.current_block_terminated() {
                 self.emit_goto(merge_bb)

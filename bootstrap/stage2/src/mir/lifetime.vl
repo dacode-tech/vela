@@ -113,7 +113,7 @@ fn check_lifetime_stmt(stmt: &MirStmt, body: &MirBody,
         MirInstr.Assign(a) => {
             // If RHS reads from an arena-scoped local and LHS has
             // a longer lifetime (lower scope), that's an error
-            const dest_lid = a.dest.local_id
+            const dest_lid = PlaceMirOp.__field_get_local_id(AssignMirInstr.__field_get_dest(a))
             if dest_lid >= num_locals {
                 return
             }

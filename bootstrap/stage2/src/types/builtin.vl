@@ -271,13 +271,16 @@ fn field_list_equal(a: &List<FieldInfo>, b: &List<FieldInfo>) bool {
     for i in 0..a.len() {
         const fa = a[i]
         const fb = b[i]
-        if fa.name != fb.name {
+        // P-LIVE-050: indexed binder on cross-module List<FieldInfo>; use getters.
+        if FieldInfo.__field_get_name(fa) != FieldInfo.__field_get_name(fb) {
             return false
         }
-        if fa.has_default != fb.has_default {
+        if FieldInfo.__field_get_has_default(fa) != FieldInfo.__field_get_has_default(fb) {
             return false
         }
-        if not types_equal(&fa.typ, &fb.typ) {
+        const fa_typ = FieldInfo.__field_get_typ(fa)
+        const fb_typ = FieldInfo.__field_get_typ(fb)
+        if not types_equal(&fa_typ, &fb_typ) {
             return false
         }
     }
@@ -291,10 +294,12 @@ fn variant_list_equal(a: &List<VariantInfo>, b: &List<VariantInfo>) bool {
     for i in 0..a.len() {
         const va = a[i]
         const vb = b[i]
-        if va.name != vb.name {
+        if VariantInfo.__field_get_name(va) != VariantInfo.__field_get_name(vb) {
             return false
         }
-        if not type_list_equal(&va.types, &vb.types) {
+        const va_types = VariantInfo.__field_get_types(va)
+        const vb_types = VariantInfo.__field_get_types(vb)
+        if not type_list_equal(&va_types, &vb_types) {
             return false
         }
     }

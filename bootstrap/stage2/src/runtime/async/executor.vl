@@ -642,7 +642,7 @@ pub fn executor_cancel_task(exec: &mut BasicExecutor, task_id: u64) bool {
         return false
     }
     var task = exec.tasks[idx]
-    if task_state_is_terminal(task.state) {
+    if task_state_is_terminal(Task.__field_get_state(&task)) {
         return false
     }
     task_cancel(&mut task)

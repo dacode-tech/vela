@@ -141,15 +141,18 @@ fn block_gen_kill(blk: &MirBlock, num_locals: u64) GenKill {
     var gen: u64 = 0
     var kill: u64 = 0
     // Process statements in forward order
-    for si in 0..blk.stmts.len() {
-        const stmt = blk.stmts[si]
+    // P-LIVE-050: cross-module ref param fields; explicit getters.
+    const blk_stmts = MirBlock.__field_get_stmts(blk)
+    for si in 0..List.len(blk_stmts) {
+        const stmt = blk_stmts[si]
         const gk = stmt_gen_kill(&stmt, num_locals)
         // Add reads not yet killed to gen
         gen = gen | (gk.gen ^ (gk.gen & kill))
         kill = kill | gk.kill
     }
     // Process terminator
-    const tgk = term_gen_kill(&blk.terminator, num_locals)
+    const blk_term = MirBlock.__field_get_terminator(blk)
+    const tgk = term_gen_kill(&blk_term, num_locals)
     gen = gen | (tgk.gen ^ (tgk.gen & kill))
     kill = kill | tgk.kill
     return GenKill{ gen: gen, kill: kill }
@@ -183,7 +186,9 @@ fn stmt_gen_kill(stmt: &MirStmt, num_locals: u64) GenKill {
         MirInstr.Phi(p) => {
             var gen: u64 = 0
             for i in 0..p.sources.len() {
-                gen = gen | op_reads(&p.sources[i].operand, num_locals)
+                // P-LIVE-050: indexed cross-module struct; explicit getter.
+                const src = p.sources[i]
+                gen = gen | op_reads(&PhiSourceMirInstr.__field_get_operand(&src), num_locals)
             }
             const kill = place_write(&p.dest, num_locals)
             return GenKill{ gen: gen, kill: kill }
@@ -312,8 +317,10 @@ pub fn compute_use_def(body: &MirBody) UseDefInfo {
     }
     for bid in 0..body.blocks.len() {
         const blk = body.blocks[bid]
-        for si in 0..blk.stmts.len() {
-            const stmt = blk.stmts[si]
+        // P-LIVE-050: blk is local from List indexing; explicit getters.
+        const blk_stmts = MirBlock.__field_get_stmts(&blk)
+        for si in 0..List.len(blk_stmts) {
+            const stmt = blk_stmts[si]
             // Record defs
             const kill = stmt_defs(&stmt)
             for lid in 0..num_locals {
@@ -334,7 +341,8 @@ pub fn compute_use_def(body: &MirBody) UseDefInfo {
             }
         }
         // Terminator uses
-        const tgen = term_uses(&blk.terminator, num_locals)
+        const blk_term = MirBlock.__field_get_terminator(&blk)
+        const tgen = term_uses(&blk_term, num_locals)
         for lid in 0..num_locals {
             if has_bit(tgen, lid) {
                 use_count = set_u64(use_count, lid, use_count[lid] + 1,
@@ -391,7 +399,8 @@ pub fn stmt_uses(stmt: &MirStmt, n: u64) u64 {
         MirInstr.Phi(p) => {
             var result: u64 = 0
             for i in 0..p.sources.len() {
-                result = result | op_reads(&p.sources[i].operand, n)
+                const src = p.sources[i]
+                result = result | op_reads(&PhiSourceMirInstr.__field_get_operand(&src), n)
             }
             return result
         }

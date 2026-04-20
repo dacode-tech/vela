@@ -318,7 +318,8 @@ impl Checker {
     pub fn get_func_ret_type(self: &Checker, name: string) Type {
         const found = self.funcs.get(name)
         match found {
-            Option.Some(fi) => { return fi.ret }
+            // P-LIVE-050: Option.Some binder; explicit getter.
+            Option.Some(fi) => { return FuncTypeInfo.__field_get_ret(fi) }
             Option.None => { return Type.Error }
         }
     }

@@ -19,6 +19,7 @@ use mir {
     FieldMirProj, IndexMirProj,
     MirRVal, MirOp, MirTerminator, MirTermKind,
     GotoMirTermKind, BranchMirTermKind, ReturnMirTermKind,
+    SwitchMirTermKind, SwitchTargetMirTermKind,
     new_body, new_block, new_local, local_place,
     const_int, const_bool, const_string, const_unit, const_float,
     place_operand, use_operand, mk_assign,
@@ -77,14 +78,20 @@ impl MirBuilder {
     /// Finalize MIR: assemble blocks from parallel lists.
     pub fn run(self: &mut MirBuilder, f: &FnHirDecl) void {
         for i in 0..f.params.len() {
+            // P-LIVE-050: indexed cross-module HirParam; explicit getters.
             const p = f.params[i]
-            const lid = self.new_named_local(p.name, p.typ, MirLocalKind.Parameter)
-            self.params.push(new_local(lid, p.name, p.typ, MirLocalKind.Parameter))
-            self.bind(p.id, lid)
+            const p_name = HirParam.__field_get_name(&p)
+            const p_typ = HirParam.__field_get_typ(&p)
+            const p_id = HirParam.__field_get_id(&p)
+            const lid = self.new_named_local(p_name, p_typ, MirLocalKind.Parameter)
+            self.params.push(new_local(lid, p_name, p_typ, MirLocalKind.Parameter))
+            self.bind(p_id, lid)
         }
         self.build_block_stmts(&f.body)
         if not self.current_block_terminated() {
-            match f.body.result {
+            // P-LIVE-050: chained access on cross-module FnHirDecl/BlockHirExpr; explicit getters.
+            const f_body = FnHirDecl.__field_get_body(f)
+            match BlockHirExpr.__field_get_result(&f_body) {
                 Option.Some(result_expr) => {
                     const val = self.build_expr(&result_expr)
                     const pos = hir_expr_pos(&result_expr)
@@ -381,8 +388,12 @@ impl MirBuilder {
     }
 
     fn build_var_decl(self: &mut MirBuilder, v: &VarDeclHirStmt) void {
-        const lid = self.new_named_local(v.name, v.typ, MirLocalKind.Variable)
-        self.bind(v.id, lid)
+        // P-LIVE-050: cross-module ref param fields; explicit getters.
+        const v_name = VarDeclHirStmt.__field_get_name(v)
+        const v_typ = VarDeclHirStmt.__field_get_typ(v)
+        const v_id = VarDeclHirStmt.__field_get_id(v)
+        const lid = self.new_named_local(v_name, v_typ, MirLocalKind.Variable)
+        self.bind(v_id, lid)
         match v.init {
             Option.Some(init_expr) => {
                 const val = self.build_expr(&init_expr)
@@ -393,8 +404,11 @@ impl MirBuilder {
     }
 
     fn build_const_decl(self: &mut MirBuilder, c: &ConstDeclHirStmt) void {
-        const lid = self.new_named_local(c.name, c.typ, MirLocalKind.Variable)
-        self.bind(c.id, lid)
+        const c_name = ConstDeclHirStmt.__field_get_name(c)
+        const c_typ = ConstDeclHirStmt.__field_get_typ(c)
+        const c_id = ConstDeclHirStmt.__field_get_id(c)
+        const lid = self.new_named_local(c_name, c_typ, MirLocalKind.Variable)
+        self.bind(c_id, lid)
         const val = self.build_expr(&c.init)
         self.emit_assign(local_place(lid), use_operand(val), c.pos)
     }
@@ -494,7 +508,8 @@ impl MirBuilder {
     pub fn build_place(self: &mut MirBuilder, e: &HirExpr) PlaceMirOp {
         match e {
             HirExpr.Ident(x) => {
-                const lid = self.resolve_binding(x.id)
+                // P-LIVE-050: variant binder; explicit getter.
+                const lid = self.resolve_binding(IdentHirExpr.__field_get_id(x))
                 return local_place(lid)
             }
             HirExpr.FieldAccess(x) => {
@@ -620,7 +635,8 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
         succ_offsets.push(offset)
         const term = mb.block_terminators[bid]
         var count: i64 = 0
-        match term.kind {
+        // P-LIVE-050: term is local from List indexing; explicit getter.
+        match MirTerminator.__field_get_kind(&term) {
             MirTermKind.Goto(g) => {
                 succ_ids.push(g.target)
                 count = 1
@@ -635,7 +651,8 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
                 succ_ids.push(s.otherwise)
                 count = 1
                 for si in 0..s.targets.len() {
-                    succ_ids.push(s.targets[si].block)
+                    const tgt = s.targets[si]
+                    succ_ids.push(SwitchTargetMirTermKind.__field_get_block(&tgt))
                     count = count + 1
                 }
             }

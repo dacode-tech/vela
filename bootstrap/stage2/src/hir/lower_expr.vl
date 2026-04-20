@@ -65,8 +65,10 @@ impl Lowerer {
                 return hir_int_lit(0, TYPE_I64, x.lb_pos)
             }
             Expr.Spread(x) => {
-                self.error(x.pos, "spread expressions not supported in HIR")
-                return hir_int_lit(0, TYPE_I64, x.pos)
+                // P-LIVE-050: Variant binder; explicit getter for cross-module field.
+                const x_pos = SpreadExpr.__field_get_pos(x)
+                self.error(x_pos, "spread expressions not supported in HIR")
+                return hir_int_lit(0, TYPE_I64, x_pos)
             }
             Expr.BitSlice(x) => {
                 // TODO(stage2): lower bit-slice as extract_bits builtin
@@ -488,30 +490,31 @@ impl Lowerer {
 // Extracts a position from an Expr for error reporting in patterns.
 fn pattern_pos(e: &Expr) Pos {
     match e {
-        Expr.Ident(x) => { return x.pos }
-        Expr.IntLit(x) => { return x.pos }
-        Expr.FloatLit(x) => { return x.pos }
-        Expr.StringLit(x) => { return x.pos }
-        Expr.BoolLit(x) => { return x.pos }
+        // P-LIVE-050: variant binders; explicit getters for cross-module .pos field.
+        Expr.Ident(x) => { return IdentExpr.__field_get_pos(x) }
+        Expr.IntLit(x) => { return IntLitExpr.__field_get_pos(x) }
+        Expr.FloatLit(x) => { return FloatLitExpr.__field_get_pos(x) }
+        Expr.StringLit(x) => { return StringLitExpr.__field_get_pos(x) }
+        Expr.BoolLit(x) => { return BoolLitExpr.__field_get_pos(x) }
         Expr.Binary(x) => { return x.op_pos }
         Expr.Unary(x) => { return x.op_pos }
         Expr.Call(x) => { return x.lp_pos }
         Expr.Field(x) => { return x.dot_pos }
         Expr.Index(x) => { return x.lb_pos }
-        Expr.Propagate(x) => { return x.pos }
+        Expr.Propagate(x) => { return PropagateExpr.__field_get_pos(x) }
         Expr.Fallback(x) => { return x.op_pos }
         Expr.StructLiteral(x) => { return x.type_pos }
         Expr.ArrayLiteral(x) => { return x.lb_pos }
-        Expr.If(x) => { return x.pos }
-        Expr.Match(x) => { return x.pos }
+        Expr.If(x) => { return IfExpr.__field_get_pos(x) }
+        Expr.Match(x) => { return MatchExpr.__field_get_pos(x) }
         Expr.Block(x) => { return block_lb_pos(&x) }
-        Expr.Unsafe(x) => { return x.pos }
-        Expr.Range(x) => { return x.pos }
-        Expr.Closure(x) => { return x.pos }
+        Expr.Unsafe(x) => { return UnsafeExpr.__field_get_pos(x) }
+        Expr.Range(x) => { return RangeExpr.__field_get_pos(x) }
+        Expr.Closure(x) => { return ClosureExpr.__field_get_pos(x) }
         Expr.Slice(x) => { return x.lb_pos }
         Expr.BitSlice(x) => { return x.dot_pos }
-        Expr.Spread(x) => { return x.pos }
-        Expr.Await(x) => { return x.pos }
+        Expr.Spread(x) => { return SpreadExpr.__field_get_pos(x) }
+        Expr.Await(x) => { return AwaitExpr.__field_get_pos(x) }
     }
 }
 

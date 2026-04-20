@@ -150,7 +150,9 @@ fn extract_succs(term: &MirTerminator, out: &List<u64>) u64 {
             out.push(s.otherwise)
             count = count + 1
             for i in 0..s.targets.len() {
-                out.push(s.targets[i].block)
+                // P-LIVE-050: indexed cross-module struct; explicit getter.
+                const tgt = s.targets[i]
+                out.push(SwitchTargetMirTermKind.__field_get_block(&tgt))
                 count = count + 1
             }
             return count

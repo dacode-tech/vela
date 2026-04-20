@@ -29,6 +29,7 @@ use token { Pos }
 use ast {
     File, Decl, FnDecl, ImplDecl, StructDecl,
     Block, Stmt, Expr, CallExpr, MatchArm, AwaitExpr,
+    ForIter, ForRange, UnsafeExpr,
 }
 use types { str_eq, FuncTypeInfo }
 use checker { Checker }
@@ -157,7 +158,9 @@ impl Checker {
     fn walk_fn_for_async(self: &mut Checker, fd: &FnDecl, emap: Map<string, EffectSet>) void {
         const caller = build_effect_set(&fd.effect)
         var ctx = AsyncContext.SyncFunction
-        if caller.has_async { ctx = AsyncContext.AsyncFunction }
+        // P-LIVE-050: use explicit getter; `caller` is a local var from a
+        // cross-module fn return, so its sym_type is not tracked.
+        if EffectSet.__field_get_has_async(caller) { ctx = AsyncContext.AsyncFunction }
         self.walk_async_block(&fd.body_block, emap, ctx)
     }
 
@@ -194,13 +197,19 @@ impl Checker {
             Stmt.ConstDecl(cd) => { self.walk_async_expr(&cd.value, emap, ctx) }
             Stmt.For(fs) => {
                 match fs.iter {
-                    Option.Some(it) => { self.walk_async_expr(&it.expr, emap, ctx) }
+                    Option.Some(it) => {
+                        // P-LIVE-050: Option.Some binder; use explicit getter.
+                        const it_expr = ForIter.__field_get_expr(it)
+                        self.walk_async_expr(&it_expr, emap, ctx)
+                    }
                     Option.None => {}
                 }
                 match fs.range {
                     Option.Some(rg) => {
-                        self.walk_async_expr(&rg.start, emap, ctx)
-                        self.walk_async_expr(&rg.end, emap, ctx)
+                        const rg_start = ForRange.__field_get_start(rg)
+                        const rg_end = ForRange.__field_get_end(rg)
+                        self.walk_async_expr(&rg_start, emap, ctx)
+                        self.walk_async_expr(&rg_end, emap, ctx)
                     }
                     Option.None => {}
                 }
@@ -319,7 +328,12 @@ impl Checker {
             }
             Expr.Closure(cl) => { self.walk_async_expr(&cl.body, emap, ctx) }
             Expr.Spread(sp) => { self.walk_async_expr(&sp.x, emap, ctx) }
-            Expr.Unsafe(ux) => { self.walk_async_block(&ux.body, emap, ctx) }
+            Expr.Unsafe(ux) => {
+                // P-LIVE-050: Expr.Unsafe payload is not in the enum_registry
+                // preload; use explicit getter.
+                const ux_body = UnsafeExpr.__field_get_body(ux)
+                self.walk_async_block(&ux_body, emap, ctx)
+            }
             Expr.Await(aw) => {
                 const inner = AwaitExpr.__field_get_inner(aw)
                 self.async_diag_for_await(&aw, emap, ctx)
@@ -379,7 +393,10 @@ impl Checker {
                             match lfound {
                                 Option.Some(callee) => {
                                     resolved = true
-                                    if callee.has_async { callee_async = true }
+                                    // emap is Map<string, EffectSet> (see check_async_calls
+                                    // pass-A) so `callee` is already an EffectSet — read
+                                    // has_async directly via the explicit cross-module getter.
+                                    if EffectSet.__field_get_has_async(callee) { callee_async = true }
                                 }
                                 Option.None => {}
                             }

@@ -254,7 +254,7 @@ pub fn process_ffi_marshal_batch(
         out.push(marshal_result_err_local(0 - ERR_NULL_SHMEM))
         return out
     }
-    const shmem_size = mgr.config.shmem_size_bytes
+    const shmem_size = WorkerConfig.__field_get_shmem_size_bytes(ProcessFfiManager.__field_get_config(mgr))
 
     const enc_rc = batch_encode(shmem_addr, shmem_size, calls)
     if enc_rc != 0 {

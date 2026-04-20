@@ -16,6 +16,7 @@ fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
 fn __libc_strlen(s: &u8) u64
 fn __libc_exit(code: i32) void
 fn __vela_page_alloc(size: u64) &u8
+fn __vela_store_byte(buf: &u8, offset: i64, val: i64) void
 fn __vela_string_concat(a: string, b: string) string
 fn fmt_newline_str() string
 
@@ -46,7 +47,7 @@ fn lint_read_file(path_cstr: u64) string {
         __libc_close(fd)
         // Return a sentinel for "empty but valid" — single null byte
         const buf = __vela_page_alloc(1)
-        *(buf) = 0
+        __vela_store_byte(buf, 0, 0)
         return string{ ptr: buf, len: 0 }
     }
     const buf = __vela_page_alloc(size + 1)
@@ -57,7 +58,7 @@ fn lint_read_file(path_cstr: u64) string {
     const bytes_read = __libc_read(fd, buf, size)
     __libc_close(fd)
     if bytes_read < 0 { return "" }
-    *(buf + bytes_read) = 0
+    __vela_store_byte(buf, bytes_read, 0)
     return string{ ptr: buf, len: bytes_read }
 }
 

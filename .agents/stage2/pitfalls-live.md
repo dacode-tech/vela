@@ -715,9 +715,50 @@ If non-null → GEP to read tag byte. Merge via phi node.
   - Reverse field order also masked it (different stack pressure).
   - Discovered earlier in development; root-caused & fixed: 2026-04-19.
 
-## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — PHASE 3 PARTIAL — --enum-types consumer plumbed; production wiring still deferred
+## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — FIXED (Phase 5)
 
-- **Status**: silent miscompilation now produces a hard compile-time error
+- **Status (Phase 5)**: single-file `velac2 file.vl` now exits
+  with `__libc_exit(1)` when codegen emits ≥ 1 P-LIVE-050 error, matching
+  the existing `--emit-dir` fatality. A new `--p050-nonfatal` CLI flag
+  exists for the narrow case of two-pass builds where pass-1 is the very
+  compile that generates the manifests that fix the latent sites — but
+  `selfcompile_ll` no longer uses it: ALL latent cross-module field-access
+  sites in `bootstrap/stage2/src/**` were surgically fixed by switching
+  to explicit `<Type>.__field_get_<field>(binder)` getters (~80 rewrites
+  across 27 files, including `checker/{async_calls,arena,ffi,init,expr}.vl`,
+  `codegen/{decl,expr}.vl`, `hir/lower_expr.vl`, `parser/parser.vl`,
+  `mir/{analysis,borrow,builder,builder_expr,cfg,dce,escape,lifetime}.vl`,
+  `runtime/async/executor.vl`, `runtime/security/{marshal_call,marshal_call_pool,process_ffi_spawn}.vl`,
+  `tools/lint/lint_cli.vl`, `types/builtin.vl`, `main.vl`).
+  The three-manifest infrastructure (`vela_struct_types_manifest`,
+  `vela_func_types_manifest`, `vela_enum_types_manifest` in
+  `bazel/rules_vela/defs.bzl`) plus the `vela_library_xstruct` two-pass
+  macro all ship for future use, but production targets now build clean
+  via plain `vela_library` thanks to the surgical fixes.
+  **Verified gates**: `v3_ll`, `selfcompile_ll`, `velac2_v3` (fixedpoint
+  binary), `stage2_all` (94/94 + 7 skipped), `bootstrap_chain` all PASS.
+  Side-effect bug fixes: (a) `t533_foreign_check` now PASSES; (b) two
+  silent 8-byte clobbers in `lint_cli.vl` and `main.vl` (`*(buf) = 0`
+  miscompiled as 8-byte store) fixed by switching to `__vela_store_byte`;
+  (c) cross-file `callee.has_async` async-misuse detection (which had
+  been silently dead due to FnDecl having no such field) now correctly
+  derives via `EffectSet.has_async`.
+- **Follow-ups (non-blocking)**:
+  1. `codegen_unary` lacks Star/deref handler — `*ptr = val` should
+     either work or be a hard error (today it silently miscompiles).
+  2. `__field_get_<list_field>(binder).len()` resolves to wrong symbol
+     (e.g., `_MirBlock.len`); workaround: use free-fn form `List.len(x)`.
+     Real fix is in dispatch resolution.
+  3. AWK extractors in `manifest_helpers.bzl` emit LLVM-level types
+     (`i64`/`ptr`/`void`); the velac2 manifest loaders skip those rows.
+     `vela_library_xstruct` is therefore test-only until the awks (or a
+     codegen-side sidecar) emit Vela-source-level types. Once fixed,
+     production self-compile can also use the two-pass path defensively
+     to catch newly-introduced latent sites.
+  4. Audit for other typo'd `obj.field` reads against types lacking
+     that field (the `FnDecl.has_async` discovery suggests more may be
+     latent, masked by the same silent fallback now eliminated).
+- **Previous status (Phase 3 PARTIAL)**: silent miscompilation now produces a hard compile-time error
   in `--emit-dir` builds (where every stage2 production compile runs).
   **Single-file `velac2 file.vl`** invocations remain non-fatal **on
   purpose** — Phase 0 of the architectural fix deliberately defers

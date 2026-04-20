@@ -144,26 +144,27 @@ fn __pfm_init_slot(idx: u64, cfg: WorkerConfig) bool {
 }
 
 fn __pfm_is_initialized_in_slot(idx: u64) bool {
-    if idx == 0 { return __PFM_SLOT_0.is_initialized }
-    if idx == 1 { return __PFM_SLOT_1.is_initialized }
-    if idx == 2 { return __PFM_SLOT_2.is_initialized }
-    if idx == 3 { return __PFM_SLOT_3.is_initialized }
-    if idx == 4 { return __PFM_SLOT_4.is_initialized }
-    if idx == 5 { return __PFM_SLOT_5.is_initialized }
-    if idx == 6 { return __PFM_SLOT_6.is_initialized }
-    if idx == 7 { return __PFM_SLOT_7.is_initialized }
+    if idx == 0 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_0) }
+    if idx == 1 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_1) }
+    if idx == 2 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_2) }
+    if idx == 3 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_3) }
+    if idx == 4 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_4) }
+    if idx == 5 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_5) }
+    if idx == 6 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_6) }
+    if idx == 7 { return ProcessFfiManager.__field_get_is_initialized(&__PFM_SLOT_7) }
     return false
 }
 
 fn __pfm_pool_size_in_slot(idx: u64) u64 {
-    if idx == 0 { return __PFM_SLOT_0.config.pool_size }
-    if idx == 1 { return __PFM_SLOT_1.config.pool_size }
-    if idx == 2 { return __PFM_SLOT_2.config.pool_size }
-    if idx == 3 { return __PFM_SLOT_3.config.pool_size }
-    if idx == 4 { return __PFM_SLOT_4.config.pool_size }
-    if idx == 5 { return __PFM_SLOT_5.config.pool_size }
-    if idx == 6 { return __PFM_SLOT_6.config.pool_size }
-    if idx == 7 { return __PFM_SLOT_7.config.pool_size }
+    // P-LIVE-050: nested field access — explicit getters on each hop.
+    if idx == 0 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_0)) }
+    if idx == 1 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_1)) }
+    if idx == 2 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_2)) }
+    if idx == 3 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_3)) }
+    if idx == 4 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_4)) }
+    if idx == 5 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_5)) }
+    if idx == 6 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_6)) }
+    if idx == 7 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_7)) }
     return 0
 }
 
@@ -244,7 +245,7 @@ pub fn __pfm_marshal_call_inline(
     if shmem_addr == 0 {
         return __pfm_marshal_err(0 - 6)  // ERR_NULL_SHMEM
     }
-    const shmem_size = mgr.config.shmem_size_bytes
+    const shmem_size = WorkerConfig.__field_get_shmem_size_bytes(ProcessFfiManager.__field_get_config(mgr))
 
     const enc_rc = marshal_encode(shmem_addr, shmem_size, fn_id, args)
     if enc_rc != 0 {
@@ -272,7 +273,7 @@ pub fn __pfm_marshal_call_inline(
         const reaped_neg1: u64 = 4294967295
         if lo32 == dead_pid or lo32 == reaped_neg1 {
             process_ffi_handle_crash_void(mgr, worker_id, 0)
-            if mgr.config.restart_on_crash {
+            if WorkerConfig.__field_get_restart_on_crash(ProcessFfiManager.__field_get_config(mgr)) {
                 process_ffi_restart_worker(mgr, worker_id)
             }
         }

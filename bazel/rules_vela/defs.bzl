@@ -16,7 +16,7 @@
 
 load("//bazel/toolchains/llvm:defs.bzl", "LlvmToolchainInfo", "get_llvm_toolchain")
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LINK_MEMLIMIT", "LINK_TIMEOUT", "LLC_TIMEOUT")
-load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_STRUCT_TYPES_EXTRACTOR")
+load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_ENUM_TYPES_EXTRACTOR", "AWK_FUNC_TYPES_EXTRACTOR", "AWK_STRUCT_TYPES_EXTRACTOR")
 
 # ============================================================
 # Provider: outputs from a Vela compilation
@@ -34,7 +34,7 @@ VelaInfo = provider(
 # Compile command generator (shared by vela_compile + vela_library)
 # ============================================================
 
-def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None, struct_types_path = None, extra_flags = ""):
+def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None, struct_types_path = None, enum_types_path = None, extra_flags = ""):
     """Generate shell command with retry loop and optional fallback."""
     ft_flag = ""
     fb_ft_flag = ""
@@ -48,6 +48,11 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
     if struct_types_path:
         ft_flag = ft_flag + " --struct-types " + struct_types_path
         fb_ft_flag = fb_ft_flag + " --struct-types " + struct_types_path
+    # P-LIVE-050 Phase 3 / 5: cross-module enum-payload-type manifest.
+    # Mirrors struct_types; only velac2 post-Phase-3 accepts the flag.
+    if enum_types_path:
+        ft_flag = ft_flag + " --enum-types " + enum_types_path
+        fb_ft_flag = fb_ft_flag + " --enum-types " + enum_types_path
     if extra_flags:
         ft_flag = ft_flag + " " + extra_flags
         fb_ft_flag = fb_ft_flag + " " + extra_flags
@@ -104,6 +109,7 @@ def _vela_compile_impl(ctx):
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
     func_types = ctx.file.func_types if ctx.attr.func_types else None
     struct_types = ctx.file.struct_types if ctx.attr.struct_types else None
+    enum_types = ctx.file.enum_types if ctx.attr.enum_types else None
 
     basename = src.basename.replace(".vl", "")
     ll_out = ctx.actions.declare_file(basename + ".ll")
@@ -112,6 +118,7 @@ def _vela_compile_impl(ctx):
     fb_path = None
     ft_path = None
     st_path = None
+    et_path = None
     if fallback:
         inputs.append(fallback)
         fb_path = fallback.path
@@ -121,10 +128,13 @@ def _vela_compile_impl(ctx):
     if struct_types:
         inputs.append(struct_types)
         st_path = struct_types.path
+    if enum_types:
+        inputs.append(enum_types)
+        et_path = enum_types.path
 
     cmd = _compile_command(
         compiler.path, src.path, ll_out.path,
-        ctx.attr.max_retries, fb_path, ft_path, st_path,
+        ctx.attr.max_retries, fb_path, ft_path, st_path, et_path,
         extra_flags = " ".join(ctx.attr.compiler_flags),
     )
 
@@ -177,6 +187,10 @@ vela_compile = rule(
             allow_single_file = [".tsv"],
             doc = "Struct field-types manifest (.tsv) for velac2 cross-module field-access (P-LIVE-050 Phase 1). Only honored by velac2 post-Phase-1; do not set for velac1/velac2_frozen.",
         ),
+        "enum_types": attr.label(
+            allow_single_file = [".tsv"],
+            doc = "Enum payload-types manifest (.tsv) for velac2 cross-module enum-match (P-LIVE-050 Phase 3). Only honored by velac2 post-Phase-3.",
+        ),
         "compiler_flags": attr.string_list(
             default = [],
             doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
@@ -191,6 +205,7 @@ def _vela_library_impl(ctx):
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
     func_types = ctx.file.func_types if ctx.attr.func_types else None
     struct_types = ctx.file.struct_types if ctx.attr.struct_types else None
+    enum_types = ctx.file.enum_types if ctx.attr.enum_types else None
     ll_files = []
     target_prefix = ctx.attr.name
 
@@ -209,6 +224,7 @@ def _vela_library_impl(ctx):
         fb_path = None
         ft_path = None
         st_path = None
+        et_path = None
         if fallback:
             inputs.append(fallback)
             fb_path = fallback.path
@@ -218,10 +234,13 @@ def _vela_library_impl(ctx):
         if struct_types:
             inputs.append(struct_types)
             st_path = struct_types.path
+        if enum_types:
+            inputs.append(enum_types)
+            et_path = enum_types.path
 
         cmd = _compile_command(
             compiler.path, src.path, ll_out.path,
-            ctx.attr.max_retries, fb_path, ft_path, st_path,
+            ctx.attr.max_retries, fb_path, ft_path, st_path, et_path,
             extra_flags = " ".join(ctx.attr.compiler_flags),
         )
 
@@ -283,6 +302,10 @@ vela_library = rule(
         "struct_types": attr.label(
             allow_single_file = [".tsv"],
             doc = "Struct field-types manifest (.tsv) for velac2 cross-module field-access (P-LIVE-050 Phase 1).",
+        ),
+        "enum_types": attr.label(
+            allow_single_file = [".tsv"],
+            doc = "Enum payload-types manifest (.tsv) for velac2 cross-module enum-match (P-LIVE-050 Phase 3).",
         ),
         "deps": attr.label_list(
             providers = [VelaInfo],
@@ -713,57 +736,131 @@ vela_struct_types_manifest = rule(
 )
 
 # ============================================================
-# vela_library_xstruct: P-LIVE-050 Phase 1 production wiring.
+# vela_enum_types_manifest: P-LIVE-050 Phase 3 / Phase 5 production wiring.
+# Extract enum-variant constructor signatures from .ll files into a TSV
+# manifest so that velac2 can resolve cross-module enum payload types in
+# a second compilation pass. Mirrors vela_struct_types_manifest /
+# vela_func_types_manifest.
 #
-# Two-pass macro around `vela_library` + `vela_struct_types_manifest`
-# for stage2 self-builds (compiler_ll, selfcompile_ll, v3_ll). Single-
-# pass is insufficient because each .vl is compiled in its own velac2
-# CodegenCtx — cross-file `obj.field` falls through to the silent
-# return-receiver path or the new P-LIVE-050 hard-error path.
+# TSV format (TAB-separated, one record per line, '#' = comment):
+#   EnumType<TAB>Variant<TAB>PayloadType
 #
-# Pass 1: compile every src WITHOUT --struct-types into <name>_pass1
-#         (private). The compiler MUST tolerate missing struct types
-#         here; current velac2 single-file mode is non-fatal on
-#         P-LIVE-050 (single-file fatality is Phase 5 work) so pass 1
-#         succeeds even when the latent sites would error in --emit-dir.
-# Manifest: scan the pass-1 .ll files for `__field_get_<F>` getters
-#           and emit a TSV (Type, Field, Type, Index).
-# Pass 2: re-compile all srcs WITH `--struct-types <tsv>`. Each per-file
-#         CodegenCtx is pre-populated with foreign struct field tables,
-#         so cross-module `obj.field` lowers to the typed-GEP branch.
+# Shared awk extractor lives in manifest_helpers.bzl
+# (AWK_ENUM_TYPES_EXTRACTOR) so the in-line two-pass logic in
+# multi_test.bzl matches the rule output byte-for-byte.
+# ============================================================
+
+def _vela_enum_types_manifest_impl(ctx):
+    ll_files = []
+    for src in ctx.attr.srcs:
+        ll_files.extend(src[DefaultInfo].files.to_list())
+
+    output = ctx.actions.declare_file(ctx.attr.name + ".tsv")
+
+    awk_file = ctx.actions.declare_file(ctx.attr.name + "_extract.awk")
+    ctx.actions.write(
+        output = awk_file,
+        content = AWK_ENUM_TYPES_EXTRACTOR,
+    )
+
+    ctx.actions.run_shell(
+        command = "awk -f {awk} {inputs} > {output}".format(
+            awk = awk_file.path,
+            inputs = " ".join([f.path for f in ll_files]),
+            output = output.path,
+        ),
+        inputs = ll_files + [awk_file],
+        outputs = [output],
+        mnemonic = "VelaEnumTypes",
+        progress_message = "Extracting enum payload-types manifest (P-LIVE-050 Phase 3)",
+    )
+
+    return [DefaultInfo(files = depset([output]))]
+
+vela_enum_types_manifest = rule(
+    implementation = _vela_enum_types_manifest_impl,
+    attrs = {
+        "srcs": attr.label_list(
+            mandatory = True,
+            doc = ".ll file targets to extract enum-variant constructors from",
+        ),
+    },
+)
+
+# ============================================================
+# vela_library_xstruct: P-LIVE-050 Phase 5 production wiring.
 #
-# The pass-2 outputs are exposed under `name`; downstream targets
-# (vela_inject_declarations, vela_ll_binary, ...) consume them
-# transparently via the standard VelaInfo provider.
+# Two-pass macro around `vela_library` + the three manifest rules
+# (struct / func / enum) for stage2 self-builds (compiler_ll,
+# selfcompile_ll, v3_ll). Single-pass is insufficient because each .vl
+# is compiled in its own velac2 CodegenCtx — cross-file `obj.field`,
+# `fn_call().field`, and match-arm enum-payload accesses fall through
+# to the P-LIVE-050 hard-error path.
 #
-# Restriction: `compiler` must understand `--struct-types`. Today that
-# means velac2 / velac2_frozen / velac2_self post-Phase-1 seed refresh.
-# Earlier compilers (velac0, velac1, velac2_seed) will reject the flag —
-# the macro does NOT downgrade for them; use plain `vela_library` there.
+# Pass 1: compile every src into `<name>_pass1` (private). Callers that
+#         use a FATAL velac2 must set `pass1_nonfatal = True` so pass-1
+#         goes through the `--p050-nonfatal` gate — otherwise the exact
+#         sites the manifest is supposed to fix would abort the build.
+# Manifests: three parallel extractors over pass-1 .ll files produce
+#         `<name>_struct_types.tsv`, `<name>_func_types.tsv`,
+#         `<name>_enum_types.tsv`.
+# Pass 2: re-compile all srcs with `--struct-types`, `--func-types`,
+#         `--enum-types`. Each per-file CodegenCtx is pre-populated
+#         with foreign struct fields, fn-return types and enum-payload
+#         types so cross-module references lower to the typed paths.
+#
+# Downstream targets (vela_inject_declarations, vela_ll_binary, ...)
+# consume pass-2 outputs transparently via the standard VelaInfo.
+#
+# Restriction: `compiler` must understand `--struct-types`,
+# `--func-types`, `--enum-types` and (when pass1_nonfatal=True) also
+# `--p050-nonfatal`. velac1 / early velac2_frozen snapshots reject
+# unknown flags — use plain `vela_library` there.
 # ============================================================
 
 def vela_library_xstruct(name, srcs, compiler, deps = [], visibility = None,
-                         tags = None, **kwargs):
-    """Two-pass vela_library that pre-resolves cross-module struct fields.
+                         tags = None, pass1_nonfatal = True,
+                         compiler_flags = [], **kwargs):
+    """Two-pass vela_library that pre-resolves cross-module struct
+    fields, fn return-types and enum payload-types (P-LIVE-050 Phase 5).
 
-    See module docstring above for semantics. Forwards all extra
-    attributes (max_retries, fallback_compiler, compiler_flags, ...)
-    to both passes."""
+    Forwards all extra attributes (max_retries, fallback_compiler, ...)
+    to both passes. `compiler_flags` is forwarded to pass-2 verbatim;
+    pass-1 additionally receives `--p050-nonfatal` when
+    `pass1_nonfatal = True` (the default)."""
     pass1 = name + "_pass1"
-    manifest = name + "_struct_types"
+    struct_tsv = name + "_struct_types"
+    func_tsv = name + "_func_types"
+    enum_tsv = name + "_enum_types"
     private_vis = ["//visibility:private"]
     pass_tags = (tags or []) + ["manual"]
+    pass1_flags = list(compiler_flags)
+    if pass1_nonfatal:
+        pass1_flags = pass1_flags + ["--p050-nonfatal"]
     vela_library(
         name = pass1,
         srcs = srcs,
         compiler = compiler,
         deps = deps,
+        compiler_flags = pass1_flags,
         visibility = private_vis,
         tags = pass_tags,
         **kwargs
     )
     vela_struct_types_manifest(
-        name = manifest,
+        name = struct_tsv,
+        srcs = [":" + pass1],
+        visibility = private_vis,
+        tags = pass_tags,
+    )
+    vela_func_types_manifest(
+        name = func_tsv,
+        srcs = [":" + pass1],
+        visibility = private_vis,
+        tags = pass_tags,
+    )
+    vela_enum_types_manifest(
+        name = enum_tsv,
         srcs = [":" + pass1],
         visibility = private_vis,
         tags = pass_tags,
@@ -773,7 +870,10 @@ def vela_library_xstruct(name, srcs, compiler, deps = [], visibility = None,
         srcs = srcs,
         compiler = compiler,
         deps = deps,
-        struct_types = ":" + manifest,
+        struct_types = ":" + struct_tsv,
+        func_types = ":" + func_tsv,
+        enum_types = ":" + enum_tsv,
+        compiler_flags = compiler_flags,
         visibility = visibility,
         tags = tags,
         **kwargs

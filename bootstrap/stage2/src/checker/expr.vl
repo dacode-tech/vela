@@ -5,6 +5,7 @@ fn __vela_string_concat(a: string, b: string) string
 use token { TokenKind, Pos }
 use ast {
     Stmt, Expr, Block, CallExpr,
+    ForIter, ForRange,
 }
 use types {
     Type, RefTypeInfo, FuncTypeInfo,
@@ -172,16 +173,22 @@ impl Checker {
 
                 match fs.iter {
                     Option.Some(iter) => {
-                        self.check_expr(&iter.expr)
-                        self.locals.set(iter.name, mk_void())
+                        // P-LIVE-050: Option.Some binder; use explicit getters.
+                        const iter_expr = ForIter.__field_get_expr(iter)
+                        const iter_name = ForIter.__field_get_name(iter)
+                        self.check_expr(&iter_expr)
+                        self.locals.set(iter_name, mk_void())
                     }
                     Option.None => {}
                 }
                 match fs.range {
                     Option.Some(r) => {
-                        self.check_expr(&r.start)
-                        self.check_expr(&r.end)
-                        self.locals.set(r.name, mk_i64())
+                        const r_start = ForRange.__field_get_start(r)
+                        const r_end = ForRange.__field_get_end(r)
+                        const r_name = ForRange.__field_get_name(r)
+                        self.check_expr(&r_start)
+                        self.check_expr(&r_end)
+                        self.locals.set(r_name, mk_i64())
                     }
                     Option.None => {}
                 }
@@ -252,7 +259,8 @@ impl Checker {
                 const fi = self.funcs.get(id.name)
                 match fi {
                     Option.Some(info) => {
-                        return info.ret
+                        // P-LIVE-050: Option.Some binder; use explicit getter.
+                        return FuncTypeInfo.__field_get_ret(info)
                     }
                     Option.None => {
                         self.error(id.pos, "undefined variable")
@@ -449,7 +457,7 @@ impl Checker {
                                     }
                                     Option.None => {}
                                 }
-                                return fi.ret
+                                return FuncTypeInfo.__field_get_ret(fi)
                             }
                             Option.None => {
                                 return mk_void()

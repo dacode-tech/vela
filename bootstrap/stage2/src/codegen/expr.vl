@@ -628,13 +628,15 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
 // ============================================================
 
 fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
-    const operand = codegen_expr(ctx, &e.x)
+    // P-LIVE-050: e is &UnaryExpr; explicit getters for cross-module fields.
+    const e_x = UnaryExpr.__field_get_x(e)
+    const operand = codegen_expr(ctx, &e_x)
     const b = ctx.builder
 
-    match e.op {
+    match UnaryExpr.__field_get_op(e) {
         TokenKind.Tilde => { return LLVMBuildNot(b, operand, "bitnot") }
         TokenKind.Minus => {
-            if expr_is_float(ctx, &e.x) {
+            if expr_is_float(ctx, &e_x) {
                 const fv = LLVMBuildBitCast(b, operand, ctx.ty_f64, "fv")
                 const neg = LLVMBuildFNeg(b, fv, "fneg")
                 return LLVMBuildBitCast(b, neg, codegen_target_ty_size(ctx), "fneg.i64")

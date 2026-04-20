@@ -647,8 +647,11 @@ pub fn pre_register_trait(ctx: &mut CodegenCtx, d: &TraitDecl) void {
     const n = List.len(methods)
     for i in 0..n {
         const m = methods[i]
-        const param_count = List.len(m.params)
-        ctx.register_trait_method(d.name, m.name, param_count)
+        // P-LIVE-050: indexed binder on cross-module List<FnDecl>; use getters.
+        const m_params = FnDecl.__field_get_params(m)
+        const m_name = FnDecl.__field_get_name(m)
+        const param_count = List.len(m_params)
+        ctx.register_trait_method(d.name, m_name, param_count)
     }
 }
 

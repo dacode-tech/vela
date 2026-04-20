@@ -195,13 +195,15 @@ impl Checker {
         }
         // Rebuild with the resolved ret_type (avoid direct field mutation on
         // a local struct — not universally supported by velac2_seed).
+        // P-LIVE-050: `ffi_fn` comes from cross-module `new_ffi_func`
+        // whose return type isn't tracked; use explicit getters.
         var ffi_fn2 = FfiFuncDecl{
-            name: ffi_fn.name,
-            link_name: ffi_fn.link_name,
-            params: ffi_fn.params,
+            name: FfiFuncDecl.__field_get_name(ffi_fn),
+            link_name: FfiFuncDecl.__field_get_link_name(ffi_fn),
+            params: FfiFuncDecl.__field_get_params(ffi_fn),
             ret_type: ret,
-            is_variadic: ffi_fn.is_variadic,
-            calling_conv: ffi_fn.calling_conv,
+            is_variadic: FfiFuncDecl.__field_get_is_variadic(ffi_fn),
+            calling_conv: FfiFuncDecl.__field_get_calling_conv(ffi_fn),
         }
 
         // Register as a regular callable so check_call resolves it.

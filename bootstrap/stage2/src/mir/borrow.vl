@@ -96,8 +96,9 @@ fn check_stmt(stmt: &MirStmt, bid: u64, num_locals: u64,
         }
         MirInstr.Call(c) => {}
         MirInstr.Drop(d) => {
-            // Drop releases borrows on the dropped place
-            const lid = d.place.local_id
+            // P-LIVE-050: Drop binder; explicit getters for chained PlaceMirOp.
+            const d_place = DropMirInstr.__field_get_place(d)
+            const lid = PlaceMirOp.__field_get_local_id(d_place)
             if lid < num_locals {
                 const idx = bid * num_locals + lid
                 if idx < state.len() {
@@ -117,7 +118,9 @@ fn check_assign_borrow(a: &AssignMirInstr, pos: Pos, bid: u64,
                         total: &u64) void {
     match a.value {
         MirRVal.Ref(r) => {
-            const borrowed_lid = r.place.local_id
+            // P-LIVE-050: Ref binder; explicit getters for chained PlaceMirOp.
+            const r_place = RefMirRVal.__field_get_place(r)
+            const borrowed_lid = PlaceMirOp.__field_get_local_id(r_place)
             if borrowed_lid >= num_locals {
                 return
             }

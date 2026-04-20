@@ -629,6 +629,11 @@ vela_library(
         exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2",
+    # P-LIVE-050 Phase 5: single-file fatality is now on by default in
+    # velac2. All known cross-module field-access sites have been
+    # converted to explicit `<Type>.__field_get_<field>(binder)` form,
+    # so selfcompile_ll builds cleanly without the --p050-nonfatal
+    # escape hatch.
     tags = ["manual"],
     visibility = ["//bootstrap/tests:__pkg__"],
 )

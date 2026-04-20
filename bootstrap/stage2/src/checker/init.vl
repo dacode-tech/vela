@@ -9,6 +9,7 @@
 use token { Pos }
 use ast {
     Stmt, Expr, Block,
+    ForIter, ForRange,
 }
 use checker { Checker, Scope }
 
@@ -256,13 +257,19 @@ impl Checker {
             }
             Stmt.For(fs) => {
                 match fs.iter {
-                    Option.Some(iter) => { self.check_init_expr(tracker, &iter.expr) }
+                    Option.Some(iter) => {
+                        // P-LIVE-050: Option.Some binder; use explicit getter.
+                        const iter_expr = ForIter.__field_get_expr(iter)
+                        self.check_init_expr(tracker, &iter_expr)
+                    }
                     Option.None => {}
                 }
                 match fs.range {
                     Option.Some(r) => {
-                        self.check_init_expr(tracker, &r.start)
-                        self.check_init_expr(tracker, &r.end)
+                        const r_start = ForRange.__field_get_start(r)
+                        const r_end = ForRange.__field_get_end(r)
+                        self.check_init_expr(tracker, &r_start)
+                        self.check_init_expr(tracker, &r_end)
                     }
                     Option.None => {}
                 }

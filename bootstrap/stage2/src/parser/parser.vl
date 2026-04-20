@@ -72,7 +72,7 @@ pub struct Parser {
         var p = self.pos + 1
         for p < self.tokens.len() {
             const t = self.tokens[p]
-            if t.kind != TokenKind.Newline {
+            if Token.__field_get_kind(t) != TokenKind.Newline {
                 return t
             }
             p += 1
