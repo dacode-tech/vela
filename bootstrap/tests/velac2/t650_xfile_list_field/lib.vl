@@ -1,0 +1,26 @@
+// t650_xfile_list_field/lib.vl — declares struct R and List<R> producer.
+// Companion to main.vl. Together they reproduce P-LIVE-050: cross-module
+// `list[i].field` silently returning the receiver pointer because:
+//   1. R is declared here; main.vl never sees its struct decl, so its
+//      per-CodegenCtx struct registry has no entry for R.
+//   2. detect_expr_type pre-fix had no Expr.Index arm, so `const r = list[i]`
+//      in main.vl recorded r as untyped.
+//   3. With type unknown AND R unregistered in main.vl's module, codegen_field
+//      fell off the end of its fallback scan and returned the receiver.
+// Post-fix: detect_expr_type recognizes Index over List<T> and propagates T.
+
+pub struct R {
+    v: u64
+}
+
+pub fn r_new(v: u64) R {
+    return R{ v: v }
+}
+
+pub fn make_r_list() List<R> {
+    var out = List<R>.new()
+    out.push(r_new(101))
+    out.push(r_new(202))
+    out.push(r_new(303))
+    return out
+}

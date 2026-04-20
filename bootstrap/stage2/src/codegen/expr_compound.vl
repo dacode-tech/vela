@@ -378,6 +378,17 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             }
         }
     }
+    // P-LIVE-050: silent fallback removed. If we reach here we could not
+    // determine the receiver's struct type AND no `__field_get_<field>` for
+    // any registered struct in the current LLVM module had a matching field
+    // name. Pre-fix this returned `obj` (the receiver pointer) silently,
+    // miscompiling cross-module `list[i].field` and similar patterns into
+    // pointer-bit garbage downstream. Surface a hard error instead, but keep
+    // the trailing `return obj` so we still emit valid IR for downstream
+    // phases — the recorded ctx.error already breaks the build.
+    ctx.error(vela_str_concat3(
+        "field access '.", field_name,
+        "' on unknown type — possible cross-module struct not in current scope (P-LIVE-050)"))
     return obj
 }
 

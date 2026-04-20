@@ -27,6 +27,7 @@ load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test", "vela_fixedpoint_build_test")
 load("//bazel/rules_vela:defs.bzl", "llc_object")
 load("//bazel/rules_vela:test.bzl", "vela_test")
+load("//bazel/rules_vela:multi_test.bzl", "vela_multi_test")
 load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
 
 # ============================================================
@@ -573,6 +574,27 @@ vela_test(
     ],
 )
 
+# P-LIVE-050 Phase 0 regression: cross-file `list[i].field` must not
+# silently return the receiver pointer. lib.vl declares struct R + a
+# producer; main.vl indexes the returned list and reads `.v`. Pre-fix:
+# silent miscompilation, exit 0 with malformed IR. Post-fix: velac2
+# --emit-dir aborts with `(P-LIVE-050)` on stderr and exits non-zero.
+# Phase 5 of the architectural fix will turn this from compile-fail
+# into runtime-success once the cross-module struct/fn-type manifests
+# land (see plan.md and pitfalls-live.md P-LIVE-050 entry).
+vela_multi_test(
+    name = "t650_xfile_list_field",
+    size = "small",
+    srcs = [
+        "velac2/t650_xfile_list_field/lib.vl",
+        "velac2/t650_xfile_list_field/main.vl",
+    ],
+    expect_src = "velac2/t650_xfile_list_field/main.vl",
+    expect_compile_fail = True,
+    expect_compile_stderr = "P-LIVE-050",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
 # DEC-039 pf-4b: checker accepts @isolated annotations and stores the
 # encoded config on ForeignModule + per-fn lookup map.
 vela_test(
@@ -672,7 +694,7 @@ vela_ir_test(
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
 )
 
 # ============================================================

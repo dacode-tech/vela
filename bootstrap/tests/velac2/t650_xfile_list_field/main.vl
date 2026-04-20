@@ -1,0 +1,18 @@
+// t650_xfile_list_field/main.vl — consumer side of P-LIVE-050 reproducer.
+//
+// `make_r_list()` is declared in lib.vl. R is NOT visible here, so this
+// file's per-CodegenCtx struct registry has no entry for R. Pre-fix,
+// `r.v` silently evaluated to the receiver pointer (heap garbage).
+// Post-fix, codegen_field detects the unknown receiver type and emits
+// a hard error containing "P-LIVE-050"; main.vl no longer compiles.
+//
+// This binary is never expected to link or run. The bazel target is
+// declared with `expect_compile_fail = True` and asserts the
+// "P-LIVE-050" substring in compile stderr.
+
+fn main() i64 {
+    const list = make_r_list()
+    const r0 = list[0]
+    const v: i64 = r0.v
+    return v
+}

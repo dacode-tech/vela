@@ -22,6 +22,7 @@ fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMGetInsertBlock(builder: u64) u64
 fn byte_at(s: string, idx: u64) u64
+fn strlen(s: string) u64
 fn stackless_pre_stack_get() i64
 fn stackless_pre_stack_set(val: i64) void
 
@@ -603,6 +604,22 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                     if is_string_method(field_name) { return "string" }
                 }
                 _ => {}
+            }
+        }
+        Expr.Index(ie) => {
+            // P-LIVE-050: list[i] inherits the element type of List<T>.
+            // Without this case, `const r = list[i]` records r as untyped,
+            // and a subsequent `r.field` falls through to a silent fallback
+            // in codegen_field that returns the receiver pointer instead of
+            // the field value when the struct is declared in another module.
+            const x = IndexExpr.__field_get_x(ie)
+            const xt = detect_expr_type(ctx, &x)
+            const n = strlen(xt)
+            if n >= 7 {
+                // Match "List<" prefix and ">" suffix.
+                if byte_at(xt, 0) == 76 and byte_at(xt, 1) == 105 and byte_at(xt, 2) == 115 and byte_at(xt, 3) == 116 and byte_at(xt, 4) == 60 and byte_at(xt, n - 1) == 62 {
+                    return xt.slice(5, n - 1)
+                }
             }
         }
         Expr.Binary(be) => {

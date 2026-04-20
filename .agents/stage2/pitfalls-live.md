@@ -715,15 +715,113 @@ If non-null → GEP to read tag byte. Merge via phi node.
   - Reverse field order also masked it (different stack pressure).
   - Discovered earlier in development; root-caused & fixed: 2026-04-19.
 
-## P-LIVE-050: List<StructType>.push stores dangling stack pointer (struct-by-pointer-with-stack-lifetime) — OPEN
+## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — DETECTION ONLY (Phase 0 of architectural fix)
 
-- **Severity**: HIGH — silently corrupts struct fields read after the constructing function returns; manifests on Linux ARM64 and was hidden on macOS.
-- **Symptom**: `helper_fn_a()` constructs `S` via `S_new(...)` and pushes into `mgr.list_of_S`. Later, `helper_fn_b(&mgr)` reads `mgr.list_of_S[i].field` and gets garbage. Actual repro: `bpf_encode_profile` read `rule.syscall_num` as `0xd77092f0` (heap garbage near the just-allocated filter ptr `0xaaaad7709580`) instead of `172` (=`__NR_getpid` on aarch64). The kernel happily loaded the malformed BPF filter (`sec_rc=0`); no syscall ever matched `k=0xd77092f0`, so `getpid` was never trapped — the test latched no SIGSYS and returned the real pid instead of `Result.Err(SandboxViolation)`.
-- **Root cause**: stage1 `List` (`bootstrap/stage1/stdlib0/collections/list.ll`) stores `i64` slots only (8 bytes per element). When a struct is pushed, velac2 codegen `ptrtoint`s the struct's stack address into i64. The struct itself lives in the *constructing function's* stack frame and that frame is reused after the function returns. `List[i]` returns the stale i64; the subsequent field GEP reads dangling stack memory. Sret-style returns and value-typed `List<StructT>.push(struct_value)` are both affected.
-- **Workaround (proven)**: Decompose the struct into parallel `List<u64>`/`List<string>` fields. See `bootstrap/stage2/src/runtime/process/process_ffi.vl` (`worker_ids`, `worker_states`, `worker_restart_counts`, ...) and the post-fix `SandboxProfile` in `bootstrap/stage2/src/runtime/security/seccomp.vl` (`rules_syscall_num`, `rules_syscall_name`, `rules_action`, ...). At every push site, read fields into u64/string locals **before** any function-call boundary so the compiler only ever sees stable scalar slot values, never struct values flowing across function returns into a generic List.
-- **Discovered**: 2026-XX-XX during sec-wire Linux verification (instrumented seccomp shim dumped `insn[1].k=0xd77092f0` instead of `172`).
-- **TODO**: Long-term fix in velac2 — make `List<StructT>` either heap-allocate + memcpy on push (and inttoptr+memcpy on read), or generate a true sized-element collection per concrete instantiation. Until then, *never* store struct values in a `List<StructT>` that outlives the constructing call site.
-- **Known still-vulnerable sites (latent — not yet observed to fail, but structurally identical)**:
-  - `BpfFilter.insns: List<BpfInstruction>` in `bootstrap/stage2/src/runtime/security/bpf_filter.vl` — `bpf_encode_profile` pushes `BpfInstruction` returns into the list, then the kernel-install path reads `filter.insns[i].code/k`. Currently works (Linux Trap/Errno tests pass) only because stack layout happens not to clobber the struct slot between push and read on tested platforms. Will break under different stack pressure.
-  - `SeccompChecker.profiles: List<SandboxProfile>` and `SeccompChecker.violations: List<SeccompViolation>` in `bootstrap/stage2/src/runtime/security/seccomp.vl` (lines ~88, ~92, ~377, ~388). Tests t441/t512 currently pass — latent. Refactor to parallel-list pattern when next touched.
-  - General rule: any time you see `List<UserStruct>` in a long-lived container, audit it. Search: `rg 'List<[A-Z][a-zA-Z]*>' --type=vela` and verify each result is push-then-read in the same function frame.
+- **Status**: silent miscompilation now produces a hard compile-time error
+  in `--emit-dir` builds (where every stage2 production compile runs).
+  **Single-file `velac2 file.vl`** invocations remain non-fatal **on
+  purpose** — Phase 0 of the architectural fix deliberately defers
+  single-file fatality until Phase 5 so `bootstrap_chain` (which uses
+  single-file mode for stage2_seed) stays green while phases 1–4 land.
+  See `/Users/mouse/.copilot/session-state/cd4105eb-dafc-40d2-b941-6f5a5536af30/plan.md`
+  for the full 5-phase plan. Until the cross-module pub-fn return-type
+  registry (Phases 1–4) lands, cross-file `list[i].field` and
+  `xfile_call().field` patterns must continue to use the parallel-list
+  workaround (e.g., commit d6224e7 in `runtime/security/seccomp.vl` and
+  `runtime/security/bpf_filter.vl`).
+- **Severity (pre-fix)**: HIGH — silent miscompilation; no error, no
+  runtime check. Affected any `expr.field` where the compiler could not
+  determine `expr`'s struct type AND the current module had no
+  `__field_get_<field>` getter for any registered struct with that field
+  name.
+- **Severity (Phase 0 post-detection)**:
+  - `--emit-dir` mode: LOUD at compile time. Any reachable occurrence of
+    the same pattern aborts the build with `codegen: field access
+    '.<field>' on unknown type — possible cross-module struct not in
+    current scope (P-LIVE-050)`. The per-file loop tallies
+    `fctx.errors > 0` into `error_count`, then exits non-zero at line
+    ~363 of `main.vl`.
+  - Single-file mode: STILL SILENT at runtime, but `ctx.error` now
+    prints the diagnostic to stderr. Build still exits 0 and writes
+    `.ll`. Re-enabling the `__libc_exit(1)` here is Phase 5 work and is
+    explicitly commented at `bootstrap/stage2/src/main.vl:854-857`.
+- **Symptom (pre-fix)**: `obj.field` evaluated to `obj` (the receiver
+  pointer as i64), not the field value. Downstream uses saw heap-pointer
+  bits instead of the intended scalar — e.g.,
+  `bpf_instruction_new(..., rule.syscall_num)` passed the rule's heap
+  address as `k`, producing a malformed BPF filter.
+- **Root cause**: `bootstrap/stage2/src/codegen/expr_compound.vl`
+  `codegen_field` line 381: `return obj` was reached when (a) the
+  receiver had no recorded type via `ctx.lookup_sym_type`
+  (`detect_expr_type` in `stmt.vl:561` had no `Expr.Index` case, so
+  `const x = list[i]` was untyped), and (b) the current module's
+  per-`CodegenCtx` registry didn't hold the receiver's struct, so the
+  fallback scan (lines 360–380) found no matching `__field_get_*` to
+  call. Per-file `CodegenCtx`s under `velac2 --emit-dir`
+  (`bazel/rules_vela/defs.bzl:668`) make this trivially reachable across
+  files.
+- **Trigger**: any cross-file `list[i].field` or
+  `expr_returning_struct().field` where the receiver type is not
+  introduced into the current file via a struct decl or struct literal.
+- **Workaround (proven, ships in d6224e7)**: split `List<UserStruct>`
+  into parallel `List<u64>`/`List<string>` fields so no struct field
+  access is needed at the read site. Read fields into u64/string locals
+  **before** any function-call boundary so the compiler only ever sees
+  stable scalar slot values, never struct values flowing across function
+  returns into a generic List.
+- **What Phase 0 actually does** (Changes A + B + main.vl + test):
+  - Change A — `detect_expr_type` in
+    `bootstrap/stage2/src/codegen/stmt.vl` now recognises `Expr.Index`
+    and propagates `T` from a `List<T>` receiver. This makes
+    `const x = list[i]; x.field` route through the typed-GEP branch
+    when `T` is declared in the same file (the common case).
+  - Change B — the silent `return obj` fallback in `codegen_field`
+    (`bootstrap/stage2/src/codegen/expr_compound.vl`) now emits
+    `ctx.error("field access '.' + field + "' on unknown type ...
+    (P-LIVE-050)")`. The trailing `return obj` is kept so downstream
+    phases still see valid IR; the recorded `ctx.error` already breaks
+    `--emit-dir` builds via the change in main.vl.
+  - main.vl wiring — the `--emit-dir` loop tallies
+    `fctx.errors > 0` into `error_count` (existing exit-with-non-zero
+    logic at line ~363 then triggers). The single-file codegen path is
+    **deliberately** left non-fatal in Phase 0 (see comment at
+    `main.vl:854-857`); a future Phase 5 commit will re-enable
+    `__libc_exit(1)` there once Phases 1–4 eliminate the latent sites.
+  - Regression test — `bootstrap/tests:t650_xfile_list_field`
+    (`vela_multi_test` with `expect_compile_fail = True`,
+    `expect_compile_stderr = "P-LIVE-050"`) compiles a true cross-file
+    `list[i].field` pattern (`lib.vl` declares `R`, `main.vl` indexes
+    `make_r_list()`) and asserts that velac2 rejects it with the
+    P-LIVE-050 diagnostic.
+- **Architectural follow-up (Phases 1–5)**: see plan.md. Phase 1 adds a
+  `--struct-types` cross-module manifest, Phase 2 mirrors the velac1
+  `--func-types` consumer, Phase 3 propagates match-arm payload types,
+  Phase 4 wires list-index recovery through the new manifests, Phase 5
+  restores single-file fatality and removes the parallel-list workaround
+  in `seccomp.vl` / `bpf_filter.vl` / `process_ffi.vl`.
+- **Discovered**: ~2026-04 during sec-wire Linux verification
+  (instrumented seccomp shim dumped `insn[1].k = 0xd77092f0` instead of
+  `172`). Initial diagnosis attributed it to "List storing dangling
+  stack pointer" — that diagnosis was incorrect; `codegen_struct_lit`
+  (`expr_compound.vl:535`) already mallocs every struct literal
+  unconditionally and there is no current sret path. Re-investigated
+  and corrected during Phase 0 work (forensics report:
+  `/Users/mouse/.copilot/session-state/cd4105eb-dafc-40d2-b941-6f5a5536af30/files/p-live-050-rootcause.md`).
+  Phase 0 detection commit: TBD on commit; see `git log --grep=p050`.
+- **Known still-vulnerable sites (latent — same bug pattern)**:
+  - `BpfFilter.insns: List<BpfInstruction>` in
+    `bootstrap/stage2/src/runtime/security/bpf_filter.vl` —
+    `bpf_encode_profile` pushes `BpfInstruction` returns into the
+    list, then the kernel-install path reads `filter.insns[i].code/k`.
+    Currently passes only because `BpfInstruction` is registered in
+    the same module; cross-module reads would now hard-error.
+  - `SeccompChecker.profiles: List<SandboxProfile>` and
+    `SeccompChecker.violations: List<SeccompViolation>` in
+    `bootstrap/stage2/src/runtime/security/seccomp.vl` (lines ~88,
+    ~92, ~377, ~388). Refactor to parallel-list pattern when next
+    touched if cross-file reads are introduced.
+  - General rule: any time you see `List<UserStruct>` used across
+    file boundaries, audit it. Search:
+    `rg 'List<[A-Z][a-zA-Z]*>' --type=vela`. Until the cross-module
+    return-type registry lands, prefer the parallel-list workaround
+    for cross-file consumers.
