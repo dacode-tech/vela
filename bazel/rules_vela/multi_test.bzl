@@ -8,6 +8,7 @@
 # EXPECT comments are read from `expect_src` (defaults to first src).
 
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
+load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_STRUCT_TYPES_EXTRACTOR")
 
 def _vela_multi_test_impl(ctx):
     srcs = ctx.files.srcs
@@ -95,6 +96,77 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
 
     # ----- Normal positive-compile mode (compile + llc + link + run) -----
     # Step 1: velac2 --emit-dir emit_dir srcs...
+    #
+    # P-LIVE-050 Phase 1: when `cross_struct_types = True`, do a two-pass
+    # build:
+    #   pass 1: emit pass1_*.ll (no --struct-types)
+    #   manifest: awk over pass1 .ll's → struct-types.tsv
+    #   pass 2: re-emit final *.ll WITH --struct-types <tsv>
+    # Pass-1 outputs go in a separate `_pass1_emit/` dir to avoid
+    # Bazel duplicate-action collisions.
+    cross_st = ctx.attr.cross_struct_types
+    extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
+    src_args = " ".join([s.path for s in srcs])
+
+    pass1_ll_files = []
+    if cross_st:
+        for src in srcs:
+            safe = src.path.replace("/", "_")
+            if safe.endswith(".vl"):
+                safe = safe[:-3] + ".ll"
+            pass1_ll_files.append(ctx.actions.declare_file(basename + "_pass1_emit/" + safe))
+        pass1_dir = pass1_ll_files[0].path.rsplit("/", 1)[0]
+        pass1_stderr = ctx.actions.declare_file(basename + "_pass1_stderr.log")
+        # Pass-1 may legitimately fail on the very files the manifest is
+        # supposed to fix (P-LIVE-050 hard error). We capture stderr but
+        # MUST NOT abort the build — the awk step swallows missing/empty
+        # files, and pass 2 (with the manifest) is the real correctness
+        # gate. Emitting a nonzero-byte stub when pass1 fails keeps Bazel
+        # happy about declared outputs.
+        pass1_cmd = (
+            "set +e; " +
+            "$_VELA_TMOUT {compiler} --emit-dir {dir} {flags} {srcs} 2> {stderr}; ".format(
+                compiler = compiler.path, dir = pass1_dir,
+                flags = extra_flags, srcs = src_args, stderr = pass1_stderr.path,
+            ) +
+            "set -e; " +
+            # Ensure all declared outputs exist (touch missing ones with a
+            # comment so awk has something to read and Bazel sees the file).
+            "for f in " + " ".join([f.path for f in pass1_ll_files]) + "; do " +
+            "  [ -f \"$f\" ] || echo '; pass1 failed — empty stub' > \"$f\"; " +
+            "done"
+        )
+        ctx.actions.run_shell(
+            command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + pass1_cmd,
+            inputs = srcs + [compiler],
+            outputs = pass1_ll_files + [pass1_stderr],
+            mnemonic = "VelaMultiCompilePass1",
+            progress_message = "Pass-1 multi-compile (P-LIVE-050) %d sources" % len(srcs),
+        )
+
+        # Manifest extraction (inline awk; keep in step with
+        # vela_struct_types_manifest in defs.bzl).
+        st_tsv = ctx.actions.declare_file(basename + "_struct_types.tsv")
+        awk_file = ctx.actions.declare_file(basename + "_extract.awk")
+        # Shared awk script — see manifest_helpers.bzl. Single source of
+        # truth prevents drift between vela_struct_types_manifest (defs.bzl)
+        # and the in-line two-pass logic here.
+        ctx.actions.write(
+            output = awk_file,
+            content = AWK_STRUCT_TYPES_EXTRACTOR,
+        )
+        ctx.actions.run_shell(
+            command = "awk -f {awk} {inputs} > {out}".format(
+                awk = awk_file.path,
+                inputs = " ".join([f.path for f in pass1_ll_files]),
+                out = st_tsv.path,
+            ),
+            inputs = pass1_ll_files + [awk_file],
+            outputs = [st_tsv],
+            mnemonic = "VelaMultiStructTypes",
+            progress_message = "Extracting P-LIVE-050 struct-types manifest",
+        )
+
     ll_files = []
     for src in srcs:
         safe = src.path.replace("/", "_")
@@ -103,19 +175,26 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
         ll_files.append(ctx.actions.declare_file(basename + "_emit/" + safe))
     emit_dir = ll_files[0].path.rsplit("/", 1)[0]
 
-    extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
-    src_args = " ".join([s.path for s in srcs])
     stderr_log = ctx.actions.declare_file(basename + "_compile_stderr.log")
-    compile_cmd = "{compiler} --emit-dir {dir} {flags} {srcs} 2> {stderr}".format(
-        compiler = compiler.path,
-        dir = emit_dir,
-        flags = extra_flags,
-        srcs = src_args,
-        stderr = stderr_log.path,
-    )
+    if cross_st:
+        st_arg = " --struct-types " + st_tsv.path
+        compile_cmd = "{compiler} --emit-dir {dir}{st} {flags} {srcs} 2> {stderr}".format(
+            compiler = compiler.path, dir = emit_dir, st = st_arg,
+            flags = extra_flags, srcs = src_args, stderr = stderr_log.path,
+        )
+        compile_inputs = srcs + [compiler, st_tsv]
+    else:
+        compile_cmd = "{compiler} --emit-dir {dir} {flags} {srcs} 2> {stderr}".format(
+            compiler = compiler.path,
+            dir = emit_dir,
+            flags = extra_flags,
+            srcs = src_args,
+            stderr = stderr_log.path,
+        )
+        compile_inputs = srcs + [compiler]
     ctx.actions.run_shell(
         command = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE + "$_VELA_TMOUT " + compile_cmd,
-        inputs = srcs + [compiler],
+        inputs = compile_inputs,
         outputs = ll_files + [stderr_log],
         mnemonic = "VelaMultiCompile",
         progress_message = "Multi-compile %d Vela sources" % len(srcs),
@@ -260,6 +339,10 @@ vela_multi_test = rule(
         "expect_compile_fail": attr.bool(
             default = False,
             doc = "If True, the test asserts that compilation FAILS with non-zero exit and that expect_compile_stderr appears in stderr. llc/link/run stages are skipped.",
+        ),
+        "cross_struct_types": attr.bool(
+            default = False,
+            doc = "P-LIVE-050 Phase 1: when True, do a two-pass build: pass 1 emits .ll's, then awk extracts a struct-types manifest, then pass 2 re-emits .ll's with --struct-types <tsv>. Requires the compiler to support --struct-types (velac2 post-Phase-1).",
         ),
         "compiler": attr.label(
             mandatory = True,

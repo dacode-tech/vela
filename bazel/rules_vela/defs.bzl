@@ -16,6 +16,7 @@
 
 load("//bazel/toolchains/llvm:defs.bzl", "LlvmToolchainInfo", "get_llvm_toolchain")
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LINK_MEMLIMIT", "LINK_TIMEOUT", "LLC_TIMEOUT")
+load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_STRUCT_TYPES_EXTRACTOR")
 
 # ============================================================
 # Provider: outputs from a Vela compilation
@@ -33,13 +34,20 @@ VelaInfo = provider(
 # Compile command generator (shared by vela_compile + vela_library)
 # ============================================================
 
-def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None, extra_flags = ""):
+def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None, struct_types_path = None, extra_flags = ""):
     """Generate shell command with retry loop and optional fallback."""
     ft_flag = ""
     fb_ft_flag = ""
     if func_types_path:
         ft_flag = " --func-types " + func_types_path
         fb_ft_flag = ft_flag
+    # P-LIVE-050 Phase 1: cross-module struct field-type manifest. Only
+    # passed when the consuming compiler supports the flag (velac2 post-Phase-1);
+    # velac1 / velac2_frozen would treat the flag as an input file and fail.
+    # Callers gate by setting struct_types only on velac2-driven targets.
+    if struct_types_path:
+        ft_flag = ft_flag + " --struct-types " + struct_types_path
+        fb_ft_flag = fb_ft_flag + " --struct-types " + struct_types_path
     if extra_flags:
         ft_flag = ft_flag + " " + extra_flags
         fb_ft_flag = fb_ft_flag + " " + extra_flags
@@ -95,6 +103,7 @@ def _vela_compile_impl(ctx):
     compiler = ctx.file.compiler
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
     func_types = ctx.file.func_types if ctx.attr.func_types else None
+    struct_types = ctx.file.struct_types if ctx.attr.struct_types else None
 
     basename = src.basename.replace(".vl", "")
     ll_out = ctx.actions.declare_file(basename + ".ll")
@@ -102,16 +111,20 @@ def _vela_compile_impl(ctx):
     inputs = [src, compiler]
     fb_path = None
     ft_path = None
+    st_path = None
     if fallback:
         inputs.append(fallback)
         fb_path = fallback.path
     if func_types:
         inputs.append(func_types)
         ft_path = func_types.path
+    if struct_types:
+        inputs.append(struct_types)
+        st_path = struct_types.path
 
     cmd = _compile_command(
         compiler.path, src.path, ll_out.path,
-        ctx.attr.max_retries, fb_path, ft_path,
+        ctx.attr.max_retries, fb_path, ft_path, st_path,
         extra_flags = " ".join(ctx.attr.compiler_flags),
     )
 
@@ -160,6 +173,10 @@ vela_compile = rule(
             allow_single_file = [".tsv"],
             doc = "Function types manifest (.tsv) for velac0 cross-module resolution",
         ),
+        "struct_types": attr.label(
+            allow_single_file = [".tsv"],
+            doc = "Struct field-types manifest (.tsv) for velac2 cross-module field-access (P-LIVE-050 Phase 1). Only honored by velac2 post-Phase-1; do not set for velac1/velac2_frozen.",
+        ),
         "compiler_flags": attr.string_list(
             default = [],
             doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
@@ -173,6 +190,7 @@ def _vela_library_impl(ctx):
     compiler = ctx.file.compiler
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
     func_types = ctx.file.func_types if ctx.attr.func_types else None
+    struct_types = ctx.file.struct_types if ctx.attr.struct_types else None
     ll_files = []
     target_prefix = ctx.attr.name
 
@@ -190,16 +208,20 @@ def _vela_library_impl(ctx):
         inputs = [src, compiler]
         fb_path = None
         ft_path = None
+        st_path = None
         if fallback:
             inputs.append(fallback)
             fb_path = fallback.path
         if func_types:
             inputs.append(func_types)
             ft_path = func_types.path
+        if struct_types:
+            inputs.append(struct_types)
+            st_path = struct_types.path
 
         cmd = _compile_command(
             compiler.path, src.path, ll_out.path,
-            ctx.attr.max_retries, fb_path, ft_path,
+            ctx.attr.max_retries, fb_path, ft_path, st_path,
             extra_flags = " ".join(ctx.attr.compiler_flags),
         )
 
@@ -257,6 +279,10 @@ vela_library = rule(
         "func_types": attr.label(
             allow_single_file = [".tsv"],
             doc = "Function types manifest (.tsv) for velac0 cross-module resolution",
+        ),
+        "struct_types": attr.label(
+            allow_single_file = [".tsv"],
+            doc = "Struct field-types manifest (.tsv) for velac2 cross-module field-access (P-LIVE-050 Phase 1).",
         ),
         "deps": attr.label_list(
             providers = [VelaInfo],
@@ -621,6 +647,139 @@ vela_func_types_manifest = rule(
 )
 
 # ============================================================
+# vela_struct_types_manifest: P-LIVE-050 Phase 1.
+# Extract `__field_get_<F>` getter signatures from .ll files into a
+# TSV manifest so that velac2 can resolve cross-module struct fields
+# in a second compilation pass.
+#
+# TSV format (TAB-separated, one record per line, '#' = comment):
+#   Type<TAB>Field<TAB>FieldType<TAB>Index
+#
+# Where:
+#   Type      = struct type name preceding ".__field_get_"
+#   Field     = field name following "__field_get_"
+#   FieldType = LLVM return type of the getter (i64 for typed-ABI scalars
+#               and pointer-as-int values; "ptr" if a true ptr is returned).
+#               Stage2 codegen only requires (Type, Field, Index, Count) for
+#               the typed-GEP path; FieldType is recorded for diagnostics
+#               and future use.
+#   Index     = ordinal of this field among the same Type's getters,
+#               assigned in the order they are seen in source order across
+#               all input .ll files. velac2 codegen_struct_decl emits
+#               getters in struct field declaration order
+#               (decl_types.vl), and this awk preserves that order.
+# ============================================================
+
+def _vela_struct_types_manifest_impl(ctx):
+    ll_files = []
+    for src in ctx.attr.srcs:
+        ll_files.extend(src[DefaultInfo].files.to_list())
+
+    output = ctx.actions.declare_file(ctx.attr.name + ".tsv")
+
+    awk_file = ctx.actions.declare_file(ctx.attr.name + "_extract.awk")
+    # Match: define <ret_type> @<Type>.__field_get_<Field>(...)
+    # The getter is always emitted as the canonical entry-point for
+    # cross-module struct field reads. Awk source is shared with the
+    # in-line two-pass logic in multi_test.bzl / vela_library to avoid
+    # drift (manifest_helpers.bzl).
+    ctx.actions.write(
+        output = awk_file,
+        content = AWK_STRUCT_TYPES_EXTRACTOR,
+    )
+
+    ctx.actions.run_shell(
+        command = "awk -f {awk} {inputs} > {output}".format(
+            awk = awk_file.path,
+            inputs = " ".join([f.path for f in ll_files]),
+            output = output.path,
+        ),
+        inputs = ll_files + [awk_file],
+        outputs = [output],
+        mnemonic = "VelaStructTypes",
+        progress_message = "Extracting struct field-types manifest (P-LIVE-050 Phase 1)",
+    )
+
+    return [DefaultInfo(files = depset([output]))]
+
+vela_struct_types_manifest = rule(
+    implementation = _vela_struct_types_manifest_impl,
+    attrs = {
+        "srcs": attr.label_list(
+            mandatory = True,
+            doc = ".ll file targets to extract __field_get_* getters from",
+        ),
+    },
+)
+
+# ============================================================
+# vela_library_xstruct: P-LIVE-050 Phase 1 production wiring.
+#
+# Two-pass macro around `vela_library` + `vela_struct_types_manifest`
+# for stage2 self-builds (compiler_ll, selfcompile_ll, v3_ll). Single-
+# pass is insufficient because each .vl is compiled in its own velac2
+# CodegenCtx — cross-file `obj.field` falls through to the silent
+# return-receiver path or the new P-LIVE-050 hard-error path.
+#
+# Pass 1: compile every src WITHOUT --struct-types into <name>_pass1
+#         (private). The compiler MUST tolerate missing struct types
+#         here; current velac2 single-file mode is non-fatal on
+#         P-LIVE-050 (single-file fatality is Phase 5 work) so pass 1
+#         succeeds even when the latent sites would error in --emit-dir.
+# Manifest: scan the pass-1 .ll files for `__field_get_<F>` getters
+#           and emit a TSV (Type, Field, Type, Index).
+# Pass 2: re-compile all srcs WITH `--struct-types <tsv>`. Each per-file
+#         CodegenCtx is pre-populated with foreign struct field tables,
+#         so cross-module `obj.field` lowers to the typed-GEP branch.
+#
+# The pass-2 outputs are exposed under `name`; downstream targets
+# (vela_inject_declarations, vela_ll_binary, ...) consume them
+# transparently via the standard VelaInfo provider.
+#
+# Restriction: `compiler` must understand `--struct-types`. Today that
+# means velac2 / velac2_frozen / velac2_self post-Phase-1 seed refresh.
+# Earlier compilers (velac0, velac1, velac2_seed) will reject the flag —
+# the macro does NOT downgrade for them; use plain `vela_library` there.
+# ============================================================
+
+def vela_library_xstruct(name, srcs, compiler, deps = [], visibility = None,
+                         tags = None, **kwargs):
+    """Two-pass vela_library that pre-resolves cross-module struct fields.
+
+    See module docstring above for semantics. Forwards all extra
+    attributes (max_retries, fallback_compiler, compiler_flags, ...)
+    to both passes."""
+    pass1 = name + "_pass1"
+    manifest = name + "_struct_types"
+    private_vis = ["//visibility:private"]
+    pass_tags = (tags or []) + ["manual"]
+    vela_library(
+        name = pass1,
+        srcs = srcs,
+        compiler = compiler,
+        deps = deps,
+        visibility = private_vis,
+        tags = pass_tags,
+        **kwargs
+    )
+    vela_struct_types_manifest(
+        name = manifest,
+        srcs = [":" + pass1],
+        visibility = private_vis,
+        tags = pass_tags,
+    )
+    vela_library(
+        name = name,
+        srcs = srcs,
+        compiler = compiler,
+        deps = deps,
+        struct_types = ":" + manifest,
+        visibility = visibility,
+        tags = tags,
+        **kwargs
+    )
+
+# ============================================================
 # vela_project: multi-file compilation via velac2 --emit-dir
 # ============================================================
 
@@ -664,15 +823,22 @@ def _vela_project_impl(ctx):
     if extra:
         extra_flag = " " + extra
 
+    # P-LIVE-050 Phase 1: --struct-types <tsv> for cross-module field-access
+    st_flag = ""
+    inputs = srcs + [compiler]
+    if ctx.attr.struct_types:
+        st_file = ctx.file.struct_types
+        st_flag = " --struct-types " + st_file.path
+        inputs = inputs + [st_file]
+
     cmd = COMPILE_MEMLIMIT + COMPILE_STACKLIMIT + COMPILE_TIMEOUT_RESOLVE
-    cmd += "$_VELA_TMOUT {compiler} --emit-dir {emit_dir}{extra} {srcs}".format(
+    cmd += "$_VELA_TMOUT {compiler} --emit-dir {emit_dir}{st}{extra} {srcs}".format(
         compiler = compiler.path,
         emit_dir = emit_dir,
+        st = st_flag,
         extra = extra_flag,
         srcs = " ".join(src_paths),
     )
-
-    inputs = srcs + [compiler]
 
     ctx.actions.run_shell(
         command = cmd,
@@ -716,6 +882,10 @@ vela_project = rule(
         "deps": attr.label_list(
             providers = [VelaInfo],
             doc = "Dependent vela_library targets",
+        ),
+        "struct_types": attr.label(
+            allow_single_file = [".tsv"],
+            doc = "Struct field-types manifest (.tsv) for cross-module field-access (P-LIVE-050 Phase 1).",
         ),
         "compiler_flags": attr.string_list(
             default = [],

@@ -328,350 +328,378 @@ entry:
 
 define i64 @Checker.__field_get_errors(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !17
   %errors = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %errors, !dbg !17
 }
 
 define i64 @Checker.__field_set_errors(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_warnings(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !17
   %warnings = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %warnings, !dbg !17
 }
 
 define i64 @Checker.__field_set_warnings(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_scope(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !17
   %scope = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %scope, !dbg !17
 }
 
 define i64 @Checker.__field_set_scope(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_types(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !17
   %types = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %types, !dbg !17
 }
 
 define i64 @Checker.__field_set_types(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_funcs(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !17
   %funcs = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %funcs, !dbg !17
 }
 
 define i64 @Checker.__field_set_funcs(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_traits(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !17
   %traits = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %traits, !dbg !17
 }
 
 define i64 @Checker.__field_set_traits(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_impls(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6, !dbg !17
   %impls = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %impls, !dbg !17
 }
 
 define i64 @Checker.__field_set_impls(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_func_bounds(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 7, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 7, !dbg !17
   %func_bounds = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %func_bounds, !dbg !17
 }
 
 define i64 @Checker.__field_set_func_bounds(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 7, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 7, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_ret_type(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 8, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 8, !dbg !17
   %ret_type = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %ret_type, !dbg !17
 }
 
 define i64 @Checker.__field_set_ret_type(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 8, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 8, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_in_loop(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 9, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 9, !dbg !17
   %in_loop = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %in_loop, !dbg !17
 }
 
 define i64 @Checker.__field_set_in_loop(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 9, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 9, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_type_aliases(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 10, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 10, !dbg !17
   %type_aliases = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %type_aliases, !dbg !17
 }
 
 define i64 @Checker.__field_set_type_aliases(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 10, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 10, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_locals(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 11, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 11, !dbg !17
   %locals = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %locals, !dbg !17
 }
 
 define i64 @Checker.__field_set_locals(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 11, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 11, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_mutables(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 12, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 12, !dbg !17
   %mutables = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %mutables, !dbg !17
 }
 
 define i64 @Checker.__field_set_mutables(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 12, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 12, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_self_type_name(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 13, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 13, !dbg !17
   %self_type_name = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %self_type_name, !dbg !17
 }
 
 define i64 @Checker.__field_set_self_type_name(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 13, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 13, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_features(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 14, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 14, !dbg !17
   %features = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %features, !dbg !17
 }
 
 define i64 @Checker.__field_set_features(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 14, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 14, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_current_fn_effects(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 15, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 15, !dbg !17
   %current_fn_effects = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %current_fn_effects, !dbg !17
 }
 
 define i64 @Checker.__field_set_current_fn_effects(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 15, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 15, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_func_ret_kinds(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 16, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 16, !dbg !17
   %func_ret_kinds = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %func_ret_kinds, !dbg !17
 }
 
 define i64 @Checker.__field_set_func_ret_kinds(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 16, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 16, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_deprecated_fns(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 17, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 17, !dbg !17
   %deprecated_fns = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %deprecated_fns, !dbg !17
 }
 
 define i64 @Checker.__field_set_deprecated_fns(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 17, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 17, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_current_fn_is_stackless(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 18, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 18, !dbg !17
   %current_fn_is_stackless = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %current_fn_is_stackless, !dbg !17
 }
 
 define i64 @Checker.__field_set_current_fn_is_stackless(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 18, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 18, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_stackless_stack_enabled(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 19, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 19, !dbg !17
   %stackless_stack_enabled = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %stackless_stack_enabled, !dbg !17
 }
 
 define i64 @Checker.__field_set_stackless_stack_enabled(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 19, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 19, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_stackless_fns(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 20, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 20, !dbg !17
   %stackless_fns = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %stackless_fns, !dbg !17
 }
 
 define i64 @Checker.__field_set_stackless_fns(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 20, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 20, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_bitfields(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 21, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 21, !dbg !17
   %bitfields = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %bitfields, !dbg !17
 }
 
 define i64 @Checker.__field_set_bitfields(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 21, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 21, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_foreign_modules(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 22, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 22, !dbg !17
   %foreign_modules = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %foreign_modules, !dbg !17
 }
 
 define i64 @Checker.__field_set_foreign_modules(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 22, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 22, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_foreign_fns(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 23, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 23, !dbg !17
   %foreign_fns = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %foreign_fns, !dbg !17
 }
 
 define i64 @Checker.__field_set_foreign_fns(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 23, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 23, !dbg !17
+  store i64 %1, ptr %f.ptr, align 8, !dbg !17
+  ret i64 0, !dbg !17
+}
+
+define i64 @Checker.__field_get_isolated_foreign_fns(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 24, !dbg !17
+  %isolated_foreign_fns = load i64, ptr %f.ptr, align 8, !dbg !17
+  ret i64 %isolated_foreign_fns, !dbg !17
+}
+
+define i64 @Checker.__field_set_isolated_foreign_fns(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 24, !dbg !17
+  store i64 %1, ptr %f.ptr, align 8, !dbg !17
+  ret i64 0, !dbg !17
+}
+
+define i64 @Checker.__field_get_capabilities_foreign_fns(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 25, !dbg !17
+  %capabilities_foreign_fns = load i64, ptr %f.ptr, align 8, !dbg !17
+  ret i64 %capabilities_foreign_fns, !dbg !17
+}
+
+define i64 @Checker.__field_set_capabilities_foreign_fns(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 25, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
 
 define i64 @Checker.__field_get_in_unsafe_depth(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 24, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 26, !dbg !17
   %in_unsafe_depth = load i64, ptr %f.ptr, align 8, !dbg !17
   ret i64 %in_unsafe_depth, !dbg !17
 }
 
 define i64 @Checker.__field_set_in_unsafe_depth(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 24, !dbg !17
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 26, !dbg !17
   store i64 %1, ptr %f.ptr, align 8, !dbg !17
   ret i64 0, !dbg !17
 }
@@ -679,90 +707,96 @@ entry:
 define ptr @Checker.new() !dbg !20 {
 entry:
   %c = alloca ptr, align 8, !dbg !23
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !23
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !23
   %call = call i64 @List.new(), !dbg !23
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !23
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !23
   store i64 %call, ptr %field, align 8, !dbg !23
   %call1 = call i64 @List.new(), !dbg !23
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !23
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !23
   store i64 %call1, ptr %field2, align 8, !dbg !23
   %etag = call i64 @Option.None(), !dbg !23
   %a.ptr = inttoptr i64 %etag to ptr, !dbg !23
   %call3 = call ptr @Scope.new(ptr %a.ptr), !dbg !23
   %r.nat = ptrtoint ptr %call3 to i64, !dbg !23
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !23
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !23
   store i64 %r.nat, ptr %field4, align 8, !dbg !23
   %call5 = call i64 @Map.new(), !dbg !23
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !23
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !23
   store i64 %call5, ptr %field6, align 8, !dbg !23
   %call7 = call i64 @Map.new(), !dbg !23
-  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !23
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !23
   store i64 %call7, ptr %field8, align 8, !dbg !23
   %call9 = call i64 @Map.new(), !dbg !23
-  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !23
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !23
   store i64 %call9, ptr %field10, align 8, !dbg !23
   %call11 = call i64 @List.new(), !dbg !23
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 6, !dbg !23
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 6, !dbg !23
   store i64 %call11, ptr %field12, align 8, !dbg !23
   %call13 = call i64 @List.new(), !dbg !23
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 7, !dbg !23
+  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 7, !dbg !23
   store i64 %call13, ptr %field14, align 8, !dbg !23
   %call15 = call i64 @mk_void(), !dbg !23
-  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 8, !dbg !23
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 8, !dbg !23
   store i64 %call15, ptr %field16, align 8, !dbg !23
-  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 9, !dbg !23
+  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 9, !dbg !23
   store i64 0, ptr %field17, align 8, !dbg !23
   %call18 = call i64 @Map.new(), !dbg !23
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 10, !dbg !23
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 10, !dbg !23
   store i64 %call18, ptr %field19, align 8, !dbg !23
   %call20 = call i64 @Map.new(), !dbg !23
-  %field21 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 11, !dbg !23
+  %field21 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 11, !dbg !23
   store i64 %call20, ptr %field21, align 8, !dbg !23
   %call22 = call i64 @Map.new(), !dbg !23
-  %field23 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 12, !dbg !23
+  %field23 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 12, !dbg !23
   store i64 %call22, ptr %field23, align 8, !dbg !23
-  %field24 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 13, !dbg !23
+  %field24 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 13, !dbg !23
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), ptr %field24, align 8, !dbg !23
   %call25 = call i64 @Map.new(), !dbg !23
-  %field26 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 14, !dbg !23
+  %field26 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 14, !dbg !23
   store i64 %call25, ptr %field26, align 8, !dbg !23
   %call27 = call i64 @List.new(), !dbg !23
-  %field28 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 15, !dbg !23
+  %field28 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 15, !dbg !23
   store i64 %call27, ptr %field28, align 8, !dbg !23
   %call29 = call i64 @Map.new(), !dbg !23
-  %field30 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 16, !dbg !23
+  %field30 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 16, !dbg !23
   store i64 %call29, ptr %field30, align 8, !dbg !23
   %call31 = call i64 @Map.new(), !dbg !23
-  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 17, !dbg !23
+  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 17, !dbg !23
   store i64 %call31, ptr %field32, align 8, !dbg !23
-  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 18, !dbg !23
+  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 18, !dbg !23
   store i64 0, ptr %field33, align 8, !dbg !23
-  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 19, !dbg !23
+  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 19, !dbg !23
   store i64 0, ptr %field34, align 8, !dbg !23
   %call35 = call i64 @Map.new(), !dbg !23
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 20, !dbg !23
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 20, !dbg !23
   store i64 %call35, ptr %field36, align 8, !dbg !23
   %call37 = call i64 @Map.new(), !dbg !23
-  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 21, !dbg !23
+  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 21, !dbg !23
   store i64 %call37, ptr %field38, align 8, !dbg !23
   %call39 = call i64 @List.new(), !dbg !23
-  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 22, !dbg !23
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 22, !dbg !23
   store i64 %call39, ptr %field40, align 8, !dbg !23
   %call41 = call i64 @Map.new(), !dbg !23
-  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 23, !dbg !23
+  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 23, !dbg !23
   store i64 %call41, ptr %field42, align 8, !dbg !23
-  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 24, !dbg !23
-  store i64 0, ptr %field43, align 8, !dbg !23
+  %call43 = call i64 @Map.new(), !dbg !23
+  %field44 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 24, !dbg !23
+  store i64 %call43, ptr %field44, align 8, !dbg !23
+  %call45 = call i64 @Map.new(), !dbg !23
+  %field46 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 25, !dbg !23
+  store i64 %call45, ptr %field46, align 8, !dbg !23
+  %field47 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 26, !dbg !23
+  store i64 0, ptr %field47, align 8, !dbg !23
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !23
   store i64 %struct.i64, ptr %c, align 8, !dbg !23
     #dbg_declare(ptr %c, !22, !DIExpression(), !24)
-  %c44 = load ptr, ptr %c, align 8, !dbg !23
-  %v.i64 = ptrtoint ptr %c44 to i64, !dbg !23
-  %a.ptr45 = inttoptr i64 %v.i64 to ptr, !dbg !23
-  call void @Checker.define_builtins(ptr %a.ptr45), !dbg !23
-  %c46 = load ptr, ptr %c, align 8, !dbg !25
-  %v.i6447 = ptrtoint ptr %c46 to i64, !dbg !25
-  %ret.ptr = inttoptr i64 %v.i6447 to ptr, !dbg !25
+  %c48 = load ptr, ptr %c, align 8, !dbg !23
+  %v.i64 = ptrtoint ptr %c48 to i64, !dbg !23
+  %a.ptr49 = inttoptr i64 %v.i64 to ptr, !dbg !23
+  call void @Checker.define_builtins(ptr %a.ptr49), !dbg !23
+  %c50 = load ptr, ptr %c, align 8, !dbg !25
+  %v.i6451 = ptrtoint ptr %c50 to i64, !dbg !25
+  %ret.ptr = inttoptr i64 %v.i6451 to ptr, !dbg !25
   ret ptr %ret.ptr, !dbg !25
 }
 
@@ -777,98 +811,98 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !25
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !25
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !25
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !25
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !25
   %types = load i64, ptr %field, align 8, !dbg !25
   %call = call i64 @mk_i8(), !dbg !25
   %call2 = call i64 @Map.set(i64 %types, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), i64 %call), !dbg !25
   %self3 = load ptr, ptr %self, align 8, !dbg !25
   %v.i644 = ptrtoint ptr %self3 to i64, !dbg !25
   %s.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !25
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 3, !dbg !25
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 3, !dbg !25
   %types7 = load i64, ptr %field6, align 8, !dbg !25
   %call8 = call i64 @mk_i16(), !dbg !25
   %call9 = call i64 @Map.set(i64 %types7, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64), i64 %call8), !dbg !25
   %self10 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6411 = ptrtoint ptr %self10 to i64, !dbg !25
   %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !25
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 3, !dbg !25
+  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 3, !dbg !25
   %types14 = load i64, ptr %field13, align 8, !dbg !25
   %call15 = call i64 @mk_i32(), !dbg !25
   %call16 = call i64 @Map.set(i64 %types14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64), i64 %call15), !dbg !25
   %self17 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6418 = ptrtoint ptr %self17 to i64, !dbg !25
   %s.ptr19 = inttoptr i64 %v.i6418 to ptr, !dbg !25
-  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 3, !dbg !25
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 3, !dbg !25
   %types21 = load i64, ptr %field20, align 8, !dbg !25
   %call22 = call i64 @mk_i64(), !dbg !25
   %call23 = call i64 @Map.set(i64 %types21, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64), i64 %call22), !dbg !25
   %self24 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6425 = ptrtoint ptr %self24 to i64, !dbg !25
   %s.ptr26 = inttoptr i64 %v.i6425 to ptr, !dbg !25
-  %field27 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr26, i32 0, i32 3, !dbg !25
+  %field27 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr26, i32 0, i32 3, !dbg !25
   %types28 = load i64, ptr %field27, align 8, !dbg !25
   %call29 = call i64 @mk_u8(), !dbg !25
   %call30 = call i64 @Map.set(i64 %types28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64), i64 %call29), !dbg !25
   %self31 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6432 = ptrtoint ptr %self31 to i64, !dbg !25
   %s.ptr33 = inttoptr i64 %v.i6432 to ptr, !dbg !25
-  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr33, i32 0, i32 3, !dbg !25
+  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr33, i32 0, i32 3, !dbg !25
   %types35 = load i64, ptr %field34, align 8, !dbg !25
   %call36 = call i64 @mk_u16(), !dbg !25
   %call37 = call i64 @Map.set(i64 %types35, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64), i64 %call36), !dbg !25
   %self38 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6439 = ptrtoint ptr %self38 to i64, !dbg !25
   %s.ptr40 = inttoptr i64 %v.i6439 to ptr, !dbg !25
-  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr40, i32 0, i32 3, !dbg !25
+  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr40, i32 0, i32 3, !dbg !25
   %types42 = load i64, ptr %field41, align 8, !dbg !25
   %call43 = call i64 @mk_u32(), !dbg !25
   %call44 = call i64 @Map.set(i64 %types42, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64), i64 %call43), !dbg !25
   %self45 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6446 = ptrtoint ptr %self45 to i64, !dbg !25
   %s.ptr47 = inttoptr i64 %v.i6446 to ptr, !dbg !25
-  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr47, i32 0, i32 3, !dbg !25
+  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr47, i32 0, i32 3, !dbg !25
   %types49 = load i64, ptr %field48, align 8, !dbg !25
   %call50 = call i64 @mk_u64(), !dbg !25
   %call51 = call i64 @Map.set(i64 %types49, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64), i64 %call50), !dbg !25
   %self52 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6453 = ptrtoint ptr %self52 to i64, !dbg !25
   %s.ptr54 = inttoptr i64 %v.i6453 to ptr, !dbg !25
-  %field55 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr54, i32 0, i32 3, !dbg !25
+  %field55 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr54, i32 0, i32 3, !dbg !25
   %types56 = load i64, ptr %field55, align 8, !dbg !25
   %call57 = call i64 @mk_f32(), !dbg !25
   %call58 = call i64 @Map.set(i64 %types56, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), i64 %call57), !dbg !25
   %self59 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6460 = ptrtoint ptr %self59 to i64, !dbg !25
   %s.ptr61 = inttoptr i64 %v.i6460 to ptr, !dbg !25
-  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 3, !dbg !25
+  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 3, !dbg !25
   %types63 = load i64, ptr %field62, align 8, !dbg !25
   %call64 = call i64 @mk_f64(), !dbg !25
   %call65 = call i64 @Map.set(i64 %types63, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), i64 %call64), !dbg !25
   %self66 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6467 = ptrtoint ptr %self66 to i64, !dbg !25
   %s.ptr68 = inttoptr i64 %v.i6467 to ptr, !dbg !25
-  %field69 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr68, i32 0, i32 3, !dbg !25
+  %field69 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr68, i32 0, i32 3, !dbg !25
   %types70 = load i64, ptr %field69, align 8, !dbg !25
   %call71 = call i64 @mk_bool(), !dbg !25
   %call72 = call i64 @Map.set(i64 %types70, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64), i64 %call71), !dbg !25
   %self73 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6474 = ptrtoint ptr %self73 to i64, !dbg !25
   %s.ptr75 = inttoptr i64 %v.i6474 to ptr, !dbg !25
-  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr75, i32 0, i32 3, !dbg !25
+  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr75, i32 0, i32 3, !dbg !25
   %types77 = load i64, ptr %field76, align 8, !dbg !25
   %call78 = call i64 @mk_string(), !dbg !25
   %call79 = call i64 @Map.set(i64 %types77, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64), i64 %call78), !dbg !25
   %self80 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6481 = ptrtoint ptr %self80 to i64, !dbg !25
   %s.ptr82 = inttoptr i64 %v.i6481 to ptr, !dbg !25
-  %field83 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr82, i32 0, i32 3, !dbg !25
+  %field83 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr82, i32 0, i32 3, !dbg !25
   %types84 = load i64, ptr %field83, align 8, !dbg !25
   %call85 = call i64 @mk_byte(), !dbg !25
   %call86 = call i64 @Map.set(i64 %types84, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64), i64 %call85), !dbg !25
   %self87 = load ptr, ptr %self, align 8, !dbg !25
   %v.i6488 = ptrtoint ptr %self87 to i64, !dbg !25
   %s.ptr89 = inttoptr i64 %v.i6488 to ptr, !dbg !25
-  %field90 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr89, i32 0, i32 3, !dbg !25
+  %field90 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr89, i32 0, i32 3, !dbg !25
   %types91 = load i64, ptr %field90, align 8, !dbg !25
   %call92 = call i64 @mk_void(), !dbg !25
   %call93 = call i64 @Map.set(i64 %types91, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), i64 %call92), !dbg !25
@@ -964,7 +998,7 @@ entry:
   %self7 = load ptr, ptr %self, align 8, !dbg !36
   %v.i648 = ptrtoint ptr %self7 to i64, !dbg !36
   %s.ptr = inttoptr i64 %v.i648 to ptr, !dbg !36
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !36
+  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !36
   %traits = load i64, ptr %field9, align 8, !dbg !36
   %name10 = load ptr, ptr %name, align 8, !dbg !36
   %v.i6411 = ptrtoint ptr %name10 to i64, !dbg !36
@@ -972,7 +1006,7 @@ entry:
   %self13 = load ptr, ptr %self, align 8, !dbg !36
   %v.i6414 = ptrtoint ptr %self13 to i64, !dbg !36
   %s.ptr15 = inttoptr i64 %v.i6414 to ptr, !dbg !36
-  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 3, !dbg !36
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 3, !dbg !36
   %types = load i64, ptr %field16, align 8, !dbg !36
   %name17 = load ptr, ptr %name, align 8, !dbg !36
   %v.i6418 = ptrtoint ptr %name17 to i64, !dbg !36
@@ -993,7 +1027,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !39
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !39
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !39
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !39
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !39
   %errors = load i64, ptr %field, align 8, !dbg !39
   %ret.ptr = inttoptr i64 %errors to ptr, !dbg !39
   ret ptr %ret.ptr, !dbg !39
@@ -1010,7 +1044,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !39
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !39
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !39
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !39
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !39
   %errors = load i64, ptr %field, align 8, !dbg !39
   %msg2 = load ptr, ptr %msg, align 8, !dbg !39
   %v.i643 = ptrtoint ptr %msg2 to i64, !dbg !39
@@ -1031,7 +1065,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !39
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !39
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !39
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !39
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !39
   %warnings = load i64, ptr %field, align 8, !dbg !39
   %msg2 = load ptr, ptr %msg, align 8, !dbg !39
   %v.i643 = ptrtoint ptr %msg2 to i64, !dbg !39
@@ -1046,7 +1080,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !43
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !43
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !43
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !43
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !43
   %warnings = load i64, ptr %field, align 8, !dbg !43
   %ret.ptr = inttoptr i64 %warnings to ptr, !dbg !43
   ret ptr %ret.ptr, !dbg !43
@@ -1061,7 +1095,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !47
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !47
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !47
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 16, !dbg !47
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 16, !dbg !47
   %func_ret_kinds = load i64, ptr %field, align 8, !dbg !47
   %fname2 = load ptr, ptr %fname, align 8, !dbg !47
   %v.i643 = ptrtoint ptr %fname2 to i64, !dbg !47
@@ -1173,7 +1207,7 @@ then:                                             ; preds = %match.arm
   %self3 = load ptr, ptr %self, align 8, !dbg !58
   %v.i644 = ptrtoint ptr %self3 to i64, !dbg !58
   %s.ptr = inttoptr i64 %v.i644 to ptr, !dbg !58
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 16, !dbg !58
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 16, !dbg !58
   %func_ret_kinds = load i64, ptr %field, align 8, !dbg !58
   %fname5 = load ptr, ptr %fname, align 8, !dbg !58
   %v.i646 = ptrtoint ptr %fname5 to i64, !dbg !58
@@ -1192,7 +1226,7 @@ then10:                                           ; preds = %merge
   %self13 = load ptr, ptr %self, align 8, !dbg !61
   %v.i6414 = ptrtoint ptr %self13 to i64, !dbg !61
   %s.ptr15 = inttoptr i64 %v.i6414 to ptr, !dbg !61
-  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 16, !dbg !61
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 16, !dbg !61
   %func_ret_kinds17 = load i64, ptr %field16, align 8, !dbg !61
   %fname18 = load ptr, ptr %fname, align 8, !dbg !61
   %v.i6419 = ptrtoint ptr %fname18 to i64, !dbg !61
@@ -1225,7 +1259,7 @@ then34:                                           ; preds = %match.arm21
   %self37 = load ptr, ptr %self, align 8, !dbg !62
   %v.i6438 = ptrtoint ptr %self37 to i64, !dbg !62
   %s.ptr39 = inttoptr i64 %v.i6438 to ptr, !dbg !62
-  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr39, i32 0, i32 16, !dbg !62
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr39, i32 0, i32 16, !dbg !62
   %func_ret_kinds41 = load i64, ptr %field40, align 8, !dbg !62
   %fname42 = load ptr, ptr %fname, align 8, !dbg !62
   %v.i6443 = ptrtoint ptr %fname42 to i64, !dbg !62
@@ -1262,7 +1296,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !71
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !71
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !71
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 6, !dbg !71
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 6, !dbg !71
   %impls = load i64, ptr %field, align 8, !dbg !71
   %call = call i64 @List.len(i64 %impls), !dbg !71
   %count = alloca i64, align 8, !dbg !71
@@ -1284,7 +1318,7 @@ while.body:                                       ; preds = %while.cond
   %self3 = load ptr, ptr %self, align 8, !dbg !76
   %v.i644 = ptrtoint ptr %self3 to i64, !dbg !76
   %s.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !76
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 6, !dbg !76
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 6, !dbg !76
   %impls7 = load i64, ptr %field6, align 8, !dbg !76
   %i8 = load i64, ptr %i, align 8, !dbg !76
   %idx = call i64 @List.__index(i64 %impls7, i64 %i8), !dbg !76
@@ -1692,6 +1726,10 @@ while.body158:                                    ; preds = %while.cond157
   br i1 %is.null168, label %tag.null170, label %tag.gep169, !dbg !114
 
 while.end159:                                     ; preds = %while.cond157
+  %self222 = load ptr, ptr %self, align 8, !dbg !116
+  %v.i64223 = ptrtoint ptr %self222 to i64, !dbg !116
+  %file224 = load i64, ptr %file, align 8, !dbg !116
+  %call225 = call i64 @Checker.check_async_calls(i64 %v.i64223, i64 %file224), !dbg !116
   ret void, !dbg !116
 
 tag.gep169:                                       ; preds = %while.body158
@@ -1914,7 +1952,7 @@ while.end21:                                      ; preds = %while.cond19
   %self73 = load ptr, ptr %self, align 8, !dbg !176
   %v.i6474 = ptrtoint ptr %self73 to i64, !dbg !176
   %s.ptr75 = inttoptr i64 %v.i6474 to ptr, !dbg !176
-  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr75, i32 0, i32 3, !dbg !176
+  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr75, i32 0, i32 3, !dbg !176
   %types = load i64, ptr %field76, align 8, !dbg !176
   %d77 = load i64, ptr %d, align 8, !dbg !176
   %xm.ptr78 = inttoptr i64 %d77 to ptr, !dbg !176
@@ -1957,7 +1995,7 @@ then:                                             ; preds = %while.body34
   %self46 = load ptr, ptr %self, align 8, !dbg !183
   %v.i6447 = ptrtoint ptr %self46 to i64, !dbg !183
   %s.ptr = inttoptr i64 %v.i6447 to ptr, !dbg !183
-  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !183
+  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !183
   %traits = load i64, ptr %field48, align 8, !dbg !183
   %call49 = call i64 @Map.get(i64 %traits, i64 %call44), !dbg !183
   %found = alloca i64, align 8, !dbg !183
@@ -2175,7 +2213,7 @@ while.end36:                                      ; preds = %while.cond34
   %self56 = load ptr, ptr %self, align 8, !dbg !245
   %v.i6457 = ptrtoint ptr %self56 to i64, !dbg !245
   %s.ptr = inttoptr i64 %v.i6457 to ptr, !dbg !245
-  %field58 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !245
+  %field58 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !245
   %types = load i64, ptr %field58, align 8, !dbg !245
   %d59 = load i64, ptr %d, align 8, !dbg !245
   %xm.ptr60 = inttoptr i64 %d59 to ptr, !dbg !245
@@ -2195,7 +2233,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !276
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !276
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !276
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 23, !dbg !276
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 23, !dbg !276
   %foreign_fns = load i64, ptr %field, align 8, !dbg !276
   %d2 = load i64, ptr %d, align 8, !dbg !276
   %xm.ptr = inttoptr i64 %d2 to ptr, !dbg !276
@@ -2287,7 +2325,7 @@ while.body:                                       ; preds = %while.cond
   %self31 = load ptr, ptr %self, align 8, !dbg !292
   %v.i6432 = ptrtoint ptr %self31 to i64, !dbg !292
   %s.ptr33 = inttoptr i64 %v.i6432 to ptr, !dbg !292
-  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr33, i32 0, i32 3, !dbg !292
+  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr33, i32 0, i32 3, !dbg !292
   %types = load i64, ptr %field34, align 8, !dbg !292
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !292
   %field35 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !292
@@ -2367,7 +2405,7 @@ then:                                             ; preds = %while.body42
   %self54 = load ptr, ptr %self, align 8, !dbg !312
   %v.i6455 = ptrtoint ptr %self54 to i64, !dbg !312
   %s.ptr56 = inttoptr i64 %v.i6455 to ptr, !dbg !312
-  %field57 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr56, i32 0, i32 7, !dbg !312
+  %field57 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr56, i32 0, i32 7, !dbg !312
   %func_bounds = load i64, ptr %field57, align 8, !dbg !312
   %struct58 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !312
   %d59 = load i64, ptr %d, align 8, !dbg !312
@@ -2479,7 +2517,7 @@ match.arm116:                                     ; preds = %match.next103
   %self119 = load ptr, ptr %self, align 8, !dbg !323
   %v.i64120 = ptrtoint ptr %self119 to i64, !dbg !323
   %s.ptr121 = inttoptr i64 %v.i64120 to ptr, !dbg !323
-  %field122 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr121, i32 0, i32 16, !dbg !323
+  %field122 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr121, i32 0, i32 16, !dbg !323
   %func_ret_kinds = load i64, ptr %field122, align 8, !dbg !323
   %d123 = load i64, ptr %d, align 8, !dbg !323
   %xm.ptr124 = inttoptr i64 %d123 to ptr, !dbg !323
@@ -2562,7 +2600,7 @@ while.end151:                                     ; preds = %while.cond149
   %self217 = load ptr, ptr %self, align 8, !dbg !335
   %v.i64218 = ptrtoint ptr %self217 to i64, !dbg !335
   %s.ptr219 = inttoptr i64 %v.i64218 to ptr, !dbg !335
-  %field220 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr219, i32 0, i32 4, !dbg !335
+  %field220 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr219, i32 0, i32 4, !dbg !335
   %funcs = load i64, ptr %field220, align 8, !dbg !335
   %d221 = load i64, ptr %d, align 8, !dbg !335
   %xm.ptr222 = inttoptr i64 %d221 to ptr, !dbg !335
@@ -2571,7 +2609,7 @@ while.end151:                                     ; preds = %while.cond149
   %self225 = load ptr, ptr %self, align 8, !dbg !335
   %v.i64226 = ptrtoint ptr %self225 to i64, !dbg !335
   %s.ptr227 = inttoptr i64 %v.i64226 to ptr, !dbg !335
-  %field228 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr227, i32 0, i32 2, !dbg !335
+  %field228 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr227, i32 0, i32 2, !dbg !335
   %scope = load i64, ptr %field228, align 8, !dbg !335
   %d229 = load i64, ptr %d, align 8, !dbg !335
   %xm.ptr230 = inttoptr i64 %d229 to ptr, !dbg !335
@@ -2602,7 +2640,7 @@ then160:                                          ; preds = %while.body150
   %self163 = load ptr, ptr %self, align 8, !dbg !333
   %v.i64164 = ptrtoint ptr %self163 to i64, !dbg !333
   %s.ptr165 = inttoptr i64 %v.i64164 to ptr, !dbg !333
-  %field166 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr165, i32 0, i32 16, !dbg !333
+  %field166 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr165, i32 0, i32 16, !dbg !333
   %func_ret_kinds167 = load i64, ptr %field166, align 8, !dbg !333
   %d168 = load i64, ptr %d, align 8, !dbg !333
   %xm.ptr169 = inttoptr i64 %d168 to ptr, !dbg !333
@@ -2623,7 +2661,7 @@ then175:                                          ; preds = %merge162
   %self178 = load ptr, ptr %self, align 8, !dbg !333
   %v.i64179 = ptrtoint ptr %self178 to i64, !dbg !333
   %s.ptr180 = inttoptr i64 %v.i64179 to ptr, !dbg !333
-  %field181 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr180, i32 0, i32 17, !dbg !333
+  %field181 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr180, i32 0, i32 17, !dbg !333
   %deprecated_fns = load i64, ptr %field181, align 8, !dbg !333
   %d182 = load i64, ptr %d, align 8, !dbg !333
   %xm.ptr183 = inttoptr i64 %d182 to ptr, !dbg !333
@@ -2644,7 +2682,7 @@ then189:                                          ; preds = %merge177
   %self192 = load ptr, ptr %self, align 8, !dbg !333
   %v.i64193 = ptrtoint ptr %self192 to i64, !dbg !333
   %s.ptr194 = inttoptr i64 %v.i64193 to ptr, !dbg !333
-  %field195 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr194, i32 0, i32 20, !dbg !333
+  %field195 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr194, i32 0, i32 20, !dbg !333
   %stackless_fns = load i64, ptr %field195, align 8, !dbg !333
   %d196 = load i64, ptr %d, align 8, !dbg !333
   %xm.ptr197 = inttoptr i64 %d196 to ptr, !dbg !333
@@ -2673,7 +2711,7 @@ while.body246:                                    ; preds = %while.cond245
   %self252 = load ptr, ptr %self, align 8, !dbg !339
   %v.i64253 = ptrtoint ptr %self252 to i64, !dbg !339
   %s.ptr254 = inttoptr i64 %v.i64253 to ptr, !dbg !339
-  %field255 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr254, i32 0, i32 3, !dbg !339
+  %field255 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr254, i32 0, i32 3, !dbg !339
   %types256 = load i64, ptr %field255, align 8, !dbg !339
   %tparams257 = load i64, ptr %tparams, align 8, !dbg !339
   %ci258 = load i64, ptr %ci, align 8, !dbg !339
@@ -2850,13 +2888,13 @@ while.end41:                                      ; preds = %while.cond39
   %self60 = load ptr, ptr %self, align 8, !dbg !399
   %v.i64 = ptrtoint ptr %self60 to i64, !dbg !399
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !399
-  %field61 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !399
+  %field61 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !399
   %traits = load i64, ptr %field61, align 8, !dbg !399
   %call62 = call i64 @Map.set(i64 %traits, i64 %call, i64 %struct.i6459), !dbg !399
   %self63 = load ptr, ptr %self, align 8, !dbg !399
   %v.i6464 = ptrtoint ptr %self63 to i64, !dbg !399
   %s.ptr65 = inttoptr i64 %v.i6464 to ptr, !dbg !399
-  %field66 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr65, i32 0, i32 3, !dbg !399
+  %field66 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr65, i32 0, i32 3, !dbg !399
   %types = load i64, ptr %field66, align 8, !dbg !399
   %enum.ptr = call ptr @Type.Trait(i64 %struct.i6459), !dbg !399
   %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !399
@@ -2884,7 +2922,7 @@ entry:
   %self3 = load ptr, ptr %self, align 8, !dbg !404
   %v.i644 = ptrtoint ptr %self3 to i64, !dbg !404
   %s.ptr = inttoptr i64 %v.i644 to ptr, !dbg !404
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 10, !dbg !404
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 10, !dbg !404
   %type_aliases = load i64, ptr %field, align 8, !dbg !404
   %d5 = load i64, ptr %d, align 8, !dbg !404
   %xm.ptr6 = inttoptr i64 %d5 to ptr, !dbg !404
@@ -2893,7 +2931,7 @@ entry:
   %self9 = load ptr, ptr %self, align 8, !dbg !404
   %v.i6410 = ptrtoint ptr %self9 to i64, !dbg !404
   %s.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !404
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 3, !dbg !404
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 3, !dbg !404
   %types = load i64, ptr %field12, align 8, !dbg !404
   %d13 = load i64, ptr %d, align 8, !dbg !404
   %xm.ptr14 = inttoptr i64 %d13 to ptr, !dbg !404
@@ -2918,7 +2956,7 @@ entry:
   %self2 = load ptr, ptr %self, align 8, !dbg !414
   %v.i64 = ptrtoint ptr %self2 to i64, !dbg !414
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !414
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 14, !dbg !414
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 14, !dbg !414
   %features = load i64, ptr %field, align 8, !dbg !414
   %call3 = call i64 @Map.get(i64 %features, i64 %call), !dbg !414
   %has = alloca i64, align 8, !dbg !414
@@ -2941,7 +2979,7 @@ match.end:                                        ; preds = %match.arm11, %match
   %self16 = load ptr, ptr %self, align 8, !dbg !417
   %v.i6417 = ptrtoint ptr %self16 to i64, !dbg !417
   %s.ptr18 = inttoptr i64 %v.i6417 to ptr, !dbg !417
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 14, !dbg !417
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 14, !dbg !417
   %features20 = load i64, ptr %field19, align 8, !dbg !417
   %call21 = call i64 @Map.set(i64 %features20, i64 %call, i64 %call15), !dbg !417
   ret void, !dbg !417
@@ -2998,6 +3036,8 @@ declare i64 @Checker.check_impl_decl(i64, i64)
 declare i64 @Decl.Test()
 
 declare i64 @Checker.check_test_decl(i64, i64)
+
+declare i64 @Checker.check_async_calls(i64, i64)
 
 declare i64 @StructDecl.__field_get_fields(i64)
 
@@ -3082,7 +3122,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !425
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !425
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !425
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 15, !dbg !425
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 15, !dbg !425
   %current_fn_effects = load i64, ptr %field, align 8, !dbg !425
   %call = call i64 @List.len(i64 %current_fn_effects), !dbg !425
   %count = alloca i64, align 8, !dbg !425
@@ -3104,7 +3144,7 @@ while.body:                                       ; preds = %while.cond
   %self3 = load ptr, ptr %self, align 8, !dbg !430
   %v.i644 = ptrtoint ptr %self3 to i64, !dbg !430
   %s.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !430
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 15, !dbg !430
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 15, !dbg !430
   %current_fn_effects7 = load i64, ptr %field6, align 8, !dbg !430
   %i8 = load i64, ptr %i, align 8, !dbg !430
   %idx = call i64 @List.__index(i64 %current_fn_effects7, i64 %i8), !dbg !430
@@ -3142,7 +3182,7 @@ entry:
   %self1 = load ptr, ptr %self, align 8, !dbg !438
   %v.i64 = ptrtoint ptr %self1 to i64, !dbg !438
   %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !438
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 17, !dbg !438
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 17, !dbg !438
   %deprecated_fns = load i64, ptr %field, align 8, !dbg !438
   %name2 = load ptr, ptr %name, align 8, !dbg !438
   %v.i643 = ptrtoint ptr %name2 to i64, !dbg !438
@@ -3199,423 +3239,423 @@ match.arm4:                                       ; preds = %match.next
 !19 = !DILocation(line: 59, column: 25, scope: !12)
 !20 = distinct !DISubprogram(name: "Checker.new", linkageName: "Checker.new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !21)
 !21 = !{!22}
-!22 = !DILocalVariable(name: "c", scope: !20, file: !1, line: 118, type: !7)
-!23 = !DILocation(line: 118, column: 9, scope: !20)
-!24 = !DILocation(line: 118, scope: !20)
-!25 = !DILocation(line: 146, column: 9, scope: !20)
+!22 = !DILocalVariable(name: "c", scope: !20, file: !1, line: 124, type: !7)
+!23 = !DILocation(line: 124, column: 9, scope: !20)
+!24 = !DILocation(line: 124, scope: !20)
+!25 = !DILocation(line: 154, column: 9, scope: !20)
 !26 = distinct !DISubprogram(name: "Checker.define_builtins", linkageName: "Checker.define_builtins", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !27 = distinct !DISubprogram(name: "Checker.register_core_trait", linkageName: "Checker.register_core_trait", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !28)
 !28 = !{!29, !30, !31}
-!29 = !DILocalVariable(name: "methods", scope: !27, file: !1, line: 178, type: !7)
-!30 = !DILocalVariable(name: "tparams", scope: !27, file: !1, line: 179, type: !7)
-!31 = !DILocalVariable(name: "ti", scope: !27, file: !1, line: 180, type: !7)
-!32 = !DILocation(line: 178, column: 9, scope: !27)
-!33 = !DILocation(line: 178, scope: !27)
-!34 = !DILocation(line: 179, column: 9, scope: !27)
-!35 = !DILocation(line: 179, scope: !27)
-!36 = !DILocation(line: 180, column: 9, scope: !27)
-!37 = !DILocation(line: 180, scope: !27)
+!29 = !DILocalVariable(name: "methods", scope: !27, file: !1, line: 186, type: !7)
+!30 = !DILocalVariable(name: "tparams", scope: !27, file: !1, line: 187, type: !7)
+!31 = !DILocalVariable(name: "ti", scope: !27, file: !1, line: 188, type: !7)
+!32 = !DILocation(line: 186, column: 9, scope: !27)
+!33 = !DILocation(line: 186, scope: !27)
+!34 = !DILocation(line: 187, column: 9, scope: !27)
+!35 = !DILocation(line: 187, scope: !27)
+!36 = !DILocation(line: 188, column: 9, scope: !27)
+!37 = !DILocation(line: 188, scope: !27)
 !38 = distinct !DISubprogram(name: "Checker.get_errors", linkageName: "Checker.get_errors", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!39 = !DILocation(line: 186, column: 9, scope: !38)
+!39 = !DILocation(line: 194, column: 9, scope: !38)
 !40 = distinct !DISubprogram(name: "Checker.error", linkageName: "Checker.error", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !41 = distinct !DISubprogram(name: "Checker.warning", linkageName: "Checker.warning", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !42 = distinct !DISubprogram(name: "Checker.get_warnings", linkageName: "Checker.get_warnings", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!43 = !DILocation(line: 198, column: 9, scope: !42)
+!43 = !DILocation(line: 206, column: 9, scope: !42)
 !44 = distinct !DISubprogram(name: "Checker.get_ret_kind", linkageName: "Checker.get_ret_kind", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !45)
 !45 = !{!46}
-!46 = !DILocalVariable(name: "found", scope: !44, file: !1, line: 203, type: !7)
-!47 = !DILocation(line: 203, column: 9, scope: !44)
-!48 = !DILocation(line: 203, scope: !44)
-!49 = !DILocation(line: 206, column: 30, scope: !44)
-!50 = !DILocation(line: 205, column: 33, scope: !44)
+!46 = !DILocalVariable(name: "found", scope: !44, file: !1, line: 211, type: !7)
+!47 = !DILocation(line: 211, column: 9, scope: !44)
+!48 = !DILocation(line: 211, scope: !44)
+!49 = !DILocation(line: 214, column: 30, scope: !44)
+!50 = !DILocation(line: 213, column: 33, scope: !44)
 !51 = distinct !DISubprogram(name: "Checker.is_secret_type_name", linkageName: "Checker.is_secret_type_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!52 = !DILocation(line: 212, column: 9, scope: !51)
+!52 = !DILocation(line: 220, column: 9, scope: !51)
 !53 = distinct !DISubprogram(name: "Checker.classify_ret_kind", linkageName: "Checker.classify_ret_kind", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !54)
 !54 = !{!55, !56}
-!55 = !DILocalVariable(name: "gname", scope: !53, file: !1, line: 219, type: !7)
-!56 = !DILocalVariable(name: "nname", scope: !53, file: !1, line: 230, type: !7)
-!57 = !DILocation(line: 233, column: 21, scope: !53)
-!58 = !DILocation(line: 219, column: 17, scope: !53)
-!59 = !DILocation(line: 219, scope: !53)
-!60 = !DILocation(line: 226, column: 21, scope: !53)
-!61 = !DILocation(line: 222, column: 21, scope: !53)
-!62 = !DILocation(line: 230, column: 17, scope: !53)
-!63 = !DILocation(line: 230, scope: !53)
+!55 = !DILocalVariable(name: "gname", scope: !53, file: !1, line: 227, type: !7)
+!56 = !DILocalVariable(name: "nname", scope: !53, file: !1, line: 238, type: !7)
+!57 = !DILocation(line: 241, column: 21, scope: !53)
+!58 = !DILocation(line: 227, column: 17, scope: !53)
+!59 = !DILocation(line: 227, scope: !53)
+!60 = !DILocation(line: 234, column: 21, scope: !53)
+!61 = !DILocation(line: 230, column: 21, scope: !53)
+!62 = !DILocation(line: 238, column: 17, scope: !53)
+!63 = !DILocation(line: 238, scope: !53)
 !64 = distinct !DISubprogram(name: "Checker.implements_trait", linkageName: "Checker.implements_trait", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !65)
 !65 = !{!66, !67, !68, !69, !70}
-!66 = !DILocalVariable(name: "count", scope: !64, file: !1, line: 242, type: !7)
-!67 = !DILocalVariable(name: "i", scope: !64, file: !1, line: 243, type: !7)
-!68 = !DILocalVariable(name: "rec", scope: !64, file: !1, line: 245, type: !7)
-!69 = !DILocalVariable(name: "rec_type", scope: !64, file: !1, line: 246, type: !7)
-!70 = !DILocalVariable(name: "rec_trait", scope: !64, file: !1, line: 248, type: !7)
-!71 = !DILocation(line: 242, column: 9, scope: !64)
-!72 = !DILocation(line: 242, scope: !64)
-!73 = !DILocation(line: 243, column: 9, scope: !64)
-!74 = !DILocation(line: 243, scope: !64)
-!75 = !DILocation(line: 244, column: 9, scope: !64)
-!76 = !DILocation(line: 245, column: 13, scope: !64)
-!77 = !DILocation(line: 245, scope: !64)
-!78 = !DILocation(line: 246, column: 13, scope: !64)
-!79 = !DILocation(line: 246, scope: !64)
-!80 = !DILocation(line: 260, column: 9, scope: !64)
-!81 = !DILocation(line: 248, column: 17, scope: !64)
-!82 = !DILocation(line: 248, scope: !64)
-!83 = !DILocation(line: 252, column: 29, scope: !64)
-!84 = !DILocation(line: 258, column: 15, scope: !64)
+!66 = !DILocalVariable(name: "count", scope: !64, file: !1, line: 250, type: !7)
+!67 = !DILocalVariable(name: "i", scope: !64, file: !1, line: 251, type: !7)
+!68 = !DILocalVariable(name: "rec", scope: !64, file: !1, line: 253, type: !7)
+!69 = !DILocalVariable(name: "rec_type", scope: !64, file: !1, line: 254, type: !7)
+!70 = !DILocalVariable(name: "rec_trait", scope: !64, file: !1, line: 256, type: !7)
+!71 = !DILocation(line: 250, column: 9, scope: !64)
+!72 = !DILocation(line: 250, scope: !64)
+!73 = !DILocation(line: 251, column: 9, scope: !64)
+!74 = !DILocation(line: 251, scope: !64)
+!75 = !DILocation(line: 252, column: 9, scope: !64)
+!76 = !DILocation(line: 253, column: 13, scope: !64)
+!77 = !DILocation(line: 253, scope: !64)
+!78 = !DILocation(line: 254, column: 13, scope: !64)
+!79 = !DILocation(line: 254, scope: !64)
+!80 = !DILocation(line: 268, column: 9, scope: !64)
+!81 = !DILocation(line: 256, column: 17, scope: !64)
+!82 = !DILocation(line: 256, scope: !64)
+!83 = !DILocation(line: 260, column: 29, scope: !64)
+!84 = !DILocation(line: 266, column: 15, scope: !64)
 !85 = distinct !DISubprogram(name: "Checker.check", linkageName: "Checker.check", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !86)
 !86 = !{!87, !88, !89, !90, !91, !92, !93, !94}
-!87 = !DILocalVariable(name: "decls", scope: !85, file: !1, line: 269, type: !7)
-!88 = !DILocalVariable(name: "decl_count", scope: !85, file: !1, line: 270, type: !7)
-!89 = !DILocalVariable(name: "di", scope: !85, file: !1, line: 271, type: !7)
-!90 = !DILocalVariable(name: "decl", scope: !85, file: !1, line: 273, type: !7)
-!91 = !DILocalVariable(name: "di1b", scope: !85, file: !1, line: 290, type: !7)
-!92 = !DILocalVariable(name: "decl", scope: !85, file: !1, line: 292, type: !7)
-!93 = !DILocalVariable(name: "di2", scope: !85, file: !1, line: 302, type: !7)
-!94 = !DILocalVariable(name: "decl", scope: !85, file: !1, line: 304, type: !7)
-!95 = !DILocation(line: 269, column: 9, scope: !85)
-!96 = !DILocation(line: 269, scope: !85)
-!97 = !DILocation(line: 270, column: 9, scope: !85)
-!98 = !DILocation(line: 270, scope: !85)
-!99 = !DILocation(line: 271, column: 9, scope: !85)
-!100 = !DILocation(line: 271, scope: !85)
-!101 = !DILocation(line: 272, column: 9, scope: !85)
-!102 = !DILocation(line: 273, column: 13, scope: !85)
-!103 = !DILocation(line: 273, scope: !85)
-!104 = !DILocation(line: 290, column: 9, scope: !85)
-!105 = !DILocation(line: 290, scope: !85)
-!106 = !DILocation(line: 291, column: 9, scope: !85)
-!107 = !DILocation(line: 285, column: 16, scope: !85)
-!108 = !DILocation(line: 292, column: 13, scope: !85)
-!109 = !DILocation(line: 292, scope: !85)
-!110 = !DILocation(line: 302, column: 9, scope: !85)
-!111 = !DILocation(line: 302, scope: !85)
-!112 = !DILocation(line: 303, column: 9, scope: !85)
-!113 = !DILocation(line: 298, column: 18, scope: !85)
-!114 = !DILocation(line: 304, column: 13, scope: !85)
-!115 = !DILocation(line: 304, scope: !85)
-!116 = !DILocation(line: 311, column: 17, scope: !85)
+!87 = !DILocalVariable(name: "decls", scope: !85, file: !1, line: 277, type: !7)
+!88 = !DILocalVariable(name: "decl_count", scope: !85, file: !1, line: 278, type: !7)
+!89 = !DILocalVariable(name: "di", scope: !85, file: !1, line: 279, type: !7)
+!90 = !DILocalVariable(name: "decl", scope: !85, file: !1, line: 281, type: !7)
+!91 = !DILocalVariable(name: "di1b", scope: !85, file: !1, line: 298, type: !7)
+!92 = !DILocalVariable(name: "decl", scope: !85, file: !1, line: 300, type: !7)
+!93 = !DILocalVariable(name: "di2", scope: !85, file: !1, line: 310, type: !7)
+!94 = !DILocalVariable(name: "decl", scope: !85, file: !1, line: 312, type: !7)
+!95 = !DILocation(line: 277, column: 9, scope: !85)
+!96 = !DILocation(line: 277, scope: !85)
+!97 = !DILocation(line: 278, column: 9, scope: !85)
+!98 = !DILocation(line: 278, scope: !85)
+!99 = !DILocation(line: 279, column: 9, scope: !85)
+!100 = !DILocation(line: 279, scope: !85)
+!101 = !DILocation(line: 280, column: 9, scope: !85)
+!102 = !DILocation(line: 281, column: 13, scope: !85)
+!103 = !DILocation(line: 281, scope: !85)
+!104 = !DILocation(line: 298, column: 9, scope: !85)
+!105 = !DILocation(line: 298, scope: !85)
+!106 = !DILocation(line: 299, column: 9, scope: !85)
+!107 = !DILocation(line: 293, column: 16, scope: !85)
+!108 = !DILocation(line: 300, column: 13, scope: !85)
+!109 = !DILocation(line: 300, scope: !85)
+!110 = !DILocation(line: 310, column: 9, scope: !85)
+!111 = !DILocation(line: 310, scope: !85)
+!112 = !DILocation(line: 311, column: 9, scope: !85)
+!113 = !DILocation(line: 306, column: 18, scope: !85)
+!114 = !DILocation(line: 312, column: 13, scope: !85)
+!115 = !DILocation(line: 312, scope: !85)
+!116 = !DILocation(line: 319, column: 17, scope: !85)
 !117 = distinct !DISubprogram(name: "Checker.register_struct", linkageName: "Checker.register_struct", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !118)
 !118 = !{!119, !120, !121, !122, !123, !124, !125, !126, !127, !128, !129, !130, !131, !132, !133, !134, !135, !136, !137, !138, !139}
-!119 = !DILocalVariable(name: "fields", scope: !117, file: !1, line: 320, type: !7)
-!120 = !DILocalVariable(name: "flist", scope: !117, file: !1, line: 321, type: !7)
-!121 = !DILocalVariable(name: "fcount", scope: !117, file: !1, line: 322, type: !7)
-!122 = !DILocalVariable(name: "fi", scope: !117, file: !1, line: 323, type: !7)
-!123 = !DILocalVariable(name: "f", scope: !117, file: !1, line: 325, type: !7)
-!124 = !DILocalVariable(name: "fname", scope: !117, file: !1, line: 326, type: !7)
-!125 = !DILocalVariable(name: "fte", scope: !117, file: !1, line: 327, type: !7)
-!126 = !DILocalVariable(name: "ft", scope: !117, file: !1, line: 328, type: !7)
-!127 = !DILocalVariable(name: "tparams", scope: !117, file: !1, line: 332, type: !7)
-!128 = !DILocalVariable(name: "tplist", scope: !117, file: !1, line: 333, type: !7)
-!129 = !DILocalVariable(name: "tpcount", scope: !117, file: !1, line: 334, type: !7)
-!130 = !DILocalVariable(name: "ti", scope: !117, file: !1, line: 335, type: !7)
-!131 = !DILocalVariable(name: "tp", scope: !117, file: !1, line: 337, type: !7)
-!132 = !DILocalVariable(name: "tp_bounds", scope: !117, file: !1, line: 340, type: !7)
-!133 = !DILocalVariable(name: "bcount", scope: !117, file: !1, line: 341, type: !7)
-!134 = !DILocalVariable(name: "bi", scope: !117, file: !1, line: 342, type: !7)
-!135 = !DILocalVariable(name: "bound", scope: !117, file: !1, line: 344, type: !7)
-!136 = !DILocalVariable(name: "bname", scope: !117, file: !1, line: 345, type: !7)
-!137 = !DILocalVariable(name: "found", scope: !117, file: !1, line: 347, type: !7)
-!138 = !DILocalVariable(name: "spos", scope: !117, file: !1, line: 351, type: !7)
-!139 = !DILocalVariable(name: "st", scope: !117, file: !1, line: 360, type: !7)
-!140 = !DILocation(line: 320, column: 9, scope: !117)
-!141 = !DILocation(line: 320, scope: !117)
-!142 = !DILocation(line: 321, column: 9, scope: !117)
-!143 = !DILocation(line: 321, scope: !117)
-!144 = !DILocation(line: 322, column: 9, scope: !117)
-!145 = !DILocation(line: 322, scope: !117)
-!146 = !DILocation(line: 323, column: 9, scope: !117)
-!147 = !DILocation(line: 323, scope: !117)
-!148 = !DILocation(line: 324, column: 9, scope: !117)
-!149 = !DILocation(line: 325, column: 13, scope: !117)
-!150 = !DILocation(line: 325, scope: !117)
-!151 = !DILocation(line: 326, column: 13, scope: !117)
-!152 = !DILocation(line: 326, scope: !117)
-!153 = !DILocation(line: 327, column: 13, scope: !117)
-!154 = !DILocation(line: 327, scope: !117)
-!155 = !DILocation(line: 328, column: 13, scope: !117)
-!156 = !DILocation(line: 328, scope: !117)
-!157 = !DILocation(line: 330, column: 16, scope: !117)
-!158 = !DILocation(line: 332, column: 9, scope: !117)
-!159 = !DILocation(line: 332, scope: !117)
-!160 = !DILocation(line: 333, column: 9, scope: !117)
-!161 = !DILocation(line: 333, scope: !117)
-!162 = !DILocation(line: 334, column: 9, scope: !117)
-!163 = !DILocation(line: 334, scope: !117)
-!164 = !DILocation(line: 335, column: 9, scope: !117)
-!165 = !DILocation(line: 335, scope: !117)
-!166 = !DILocation(line: 336, column: 9, scope: !117)
-!167 = !DILocation(line: 337, column: 13, scope: !117)
-!168 = !DILocation(line: 337, scope: !117)
-!169 = !DILocation(line: 340, column: 13, scope: !117)
-!170 = !DILocation(line: 340, scope: !117)
-!171 = !DILocation(line: 341, column: 13, scope: !117)
-!172 = !DILocation(line: 341, scope: !117)
-!173 = !DILocation(line: 342, column: 13, scope: !117)
-!174 = !DILocation(line: 342, scope: !117)
-!175 = !DILocation(line: 343, column: 13, scope: !117)
-!176 = !DILocation(line: 360, column: 9, scope: !117)
-!177 = !DILocation(line: 360, scope: !117)
-!178 = !DILocation(line: 344, column: 17, scope: !117)
-!179 = !DILocation(line: 344, scope: !117)
-!180 = !DILocation(line: 345, column: 17, scope: !117)
-!181 = !DILocation(line: 345, scope: !117)
-!182 = !DILocation(line: 358, column: 16, scope: !117)
-!183 = !DILocation(line: 347, column: 21, scope: !117)
-!184 = !DILocation(line: 347, scope: !117)
-!185 = !DILocation(line: 351, column: 29, scope: !117)
-!186 = !DILocation(line: 356, column: 20, scope: !117)
-!187 = !DILocation(line: 351, scope: !117)
+!119 = !DILocalVariable(name: "fields", scope: !117, file: !1, line: 332, type: !7)
+!120 = !DILocalVariable(name: "flist", scope: !117, file: !1, line: 333, type: !7)
+!121 = !DILocalVariable(name: "fcount", scope: !117, file: !1, line: 334, type: !7)
+!122 = !DILocalVariable(name: "fi", scope: !117, file: !1, line: 335, type: !7)
+!123 = !DILocalVariable(name: "f", scope: !117, file: !1, line: 337, type: !7)
+!124 = !DILocalVariable(name: "fname", scope: !117, file: !1, line: 338, type: !7)
+!125 = !DILocalVariable(name: "fte", scope: !117, file: !1, line: 339, type: !7)
+!126 = !DILocalVariable(name: "ft", scope: !117, file: !1, line: 340, type: !7)
+!127 = !DILocalVariable(name: "tparams", scope: !117, file: !1, line: 344, type: !7)
+!128 = !DILocalVariable(name: "tplist", scope: !117, file: !1, line: 345, type: !7)
+!129 = !DILocalVariable(name: "tpcount", scope: !117, file: !1, line: 346, type: !7)
+!130 = !DILocalVariable(name: "ti", scope: !117, file: !1, line: 347, type: !7)
+!131 = !DILocalVariable(name: "tp", scope: !117, file: !1, line: 349, type: !7)
+!132 = !DILocalVariable(name: "tp_bounds", scope: !117, file: !1, line: 352, type: !7)
+!133 = !DILocalVariable(name: "bcount", scope: !117, file: !1, line: 353, type: !7)
+!134 = !DILocalVariable(name: "bi", scope: !117, file: !1, line: 354, type: !7)
+!135 = !DILocalVariable(name: "bound", scope: !117, file: !1, line: 356, type: !7)
+!136 = !DILocalVariable(name: "bname", scope: !117, file: !1, line: 357, type: !7)
+!137 = !DILocalVariable(name: "found", scope: !117, file: !1, line: 359, type: !7)
+!138 = !DILocalVariable(name: "spos", scope: !117, file: !1, line: 363, type: !7)
+!139 = !DILocalVariable(name: "st", scope: !117, file: !1, line: 372, type: !7)
+!140 = !DILocation(line: 332, column: 9, scope: !117)
+!141 = !DILocation(line: 332, scope: !117)
+!142 = !DILocation(line: 333, column: 9, scope: !117)
+!143 = !DILocation(line: 333, scope: !117)
+!144 = !DILocation(line: 334, column: 9, scope: !117)
+!145 = !DILocation(line: 334, scope: !117)
+!146 = !DILocation(line: 335, column: 9, scope: !117)
+!147 = !DILocation(line: 335, scope: !117)
+!148 = !DILocation(line: 336, column: 9, scope: !117)
+!149 = !DILocation(line: 337, column: 13, scope: !117)
+!150 = !DILocation(line: 337, scope: !117)
+!151 = !DILocation(line: 338, column: 13, scope: !117)
+!152 = !DILocation(line: 338, scope: !117)
+!153 = !DILocation(line: 339, column: 13, scope: !117)
+!154 = !DILocation(line: 339, scope: !117)
+!155 = !DILocation(line: 340, column: 13, scope: !117)
+!156 = !DILocation(line: 340, scope: !117)
+!157 = !DILocation(line: 342, column: 16, scope: !117)
+!158 = !DILocation(line: 344, column: 9, scope: !117)
+!159 = !DILocation(line: 344, scope: !117)
+!160 = !DILocation(line: 345, column: 9, scope: !117)
+!161 = !DILocation(line: 345, scope: !117)
+!162 = !DILocation(line: 346, column: 9, scope: !117)
+!163 = !DILocation(line: 346, scope: !117)
+!164 = !DILocation(line: 347, column: 9, scope: !117)
+!165 = !DILocation(line: 347, scope: !117)
+!166 = !DILocation(line: 348, column: 9, scope: !117)
+!167 = !DILocation(line: 349, column: 13, scope: !117)
+!168 = !DILocation(line: 349, scope: !117)
+!169 = !DILocation(line: 352, column: 13, scope: !117)
+!170 = !DILocation(line: 352, scope: !117)
+!171 = !DILocation(line: 353, column: 13, scope: !117)
+!172 = !DILocation(line: 353, scope: !117)
+!173 = !DILocation(line: 354, column: 13, scope: !117)
+!174 = !DILocation(line: 354, scope: !117)
+!175 = !DILocation(line: 355, column: 13, scope: !117)
+!176 = !DILocation(line: 372, column: 9, scope: !117)
+!177 = !DILocation(line: 372, scope: !117)
+!178 = !DILocation(line: 356, column: 17, scope: !117)
+!179 = !DILocation(line: 356, scope: !117)
+!180 = !DILocation(line: 357, column: 17, scope: !117)
+!181 = !DILocation(line: 357, scope: !117)
+!182 = !DILocation(line: 370, column: 16, scope: !117)
+!183 = !DILocation(line: 359, column: 21, scope: !117)
+!184 = !DILocation(line: 359, scope: !117)
+!185 = !DILocation(line: 363, column: 29, scope: !117)
+!186 = !DILocation(line: 368, column: 20, scope: !117)
+!187 = !DILocation(line: 363, scope: !117)
 !188 = distinct !DISubprogram(name: "Checker.register_enum", linkageName: "Checker.register_enum", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !189)
 !189 = !{!190, !191, !192, !193, !194, !195, !196, !197, !198, !199, !200, !201, !202, !203, !204, !205, !206}
-!190 = !DILocalVariable(name: "variants", scope: !188, file: !1, line: 365, type: !7)
-!191 = !DILocalVariable(name: "vlist", scope: !188, file: !1, line: 366, type: !7)
-!192 = !DILocalVariable(name: "vcount", scope: !188, file: !1, line: 367, type: !7)
-!193 = !DILocalVariable(name: "vi", scope: !188, file: !1, line: 368, type: !7)
-!194 = !DILocalVariable(name: "v", scope: !188, file: !1, line: 370, type: !7)
-!195 = !DILocalVariable(name: "vtypes", scope: !188, file: !1, line: 371, type: !7)
-!196 = !DILocalVariable(name: "vtlist", scope: !188, file: !1, line: 372, type: !7)
-!197 = !DILocalVariable(name: "vtcount", scope: !188, file: !1, line: 373, type: !7)
-!198 = !DILocalVariable(name: "vti", scope: !188, file: !1, line: 374, type: !7)
-!199 = !DILocalVariable(name: "t", scope: !188, file: !1, line: 376, type: !7)
-!200 = !DILocalVariable(name: "vname", scope: !188, file: !1, line: 380, type: !7)
-!201 = !DILocalVariable(name: "tparams", scope: !188, file: !1, line: 384, type: !7)
-!202 = !DILocalVariable(name: "tplist", scope: !188, file: !1, line: 385, type: !7)
-!203 = !DILocalVariable(name: "tpcount", scope: !188, file: !1, line: 386, type: !7)
-!204 = !DILocalVariable(name: "ti", scope: !188, file: !1, line: 387, type: !7)
-!205 = !DILocalVariable(name: "tp", scope: !188, file: !1, line: 389, type: !7)
-!206 = !DILocalVariable(name: "et", scope: !188, file: !1, line: 393, type: !7)
-!207 = !DILocation(line: 365, column: 9, scope: !188)
-!208 = !DILocation(line: 365, scope: !188)
-!209 = !DILocation(line: 366, column: 9, scope: !188)
-!210 = !DILocation(line: 366, scope: !188)
-!211 = !DILocation(line: 367, column: 9, scope: !188)
-!212 = !DILocation(line: 367, scope: !188)
-!213 = !DILocation(line: 368, column: 9, scope: !188)
-!214 = !DILocation(line: 368, scope: !188)
-!215 = !DILocation(line: 369, column: 9, scope: !188)
-!216 = !DILocation(line: 370, column: 13, scope: !188)
-!217 = !DILocation(line: 370, scope: !188)
-!218 = !DILocation(line: 371, column: 13, scope: !188)
-!219 = !DILocation(line: 371, scope: !188)
-!220 = !DILocation(line: 372, column: 13, scope: !188)
-!221 = !DILocation(line: 372, scope: !188)
-!222 = !DILocation(line: 373, column: 13, scope: !188)
-!223 = !DILocation(line: 373, scope: !188)
-!224 = !DILocation(line: 374, column: 13, scope: !188)
-!225 = !DILocation(line: 374, scope: !188)
-!226 = !DILocation(line: 375, column: 13, scope: !188)
-!227 = !DILocation(line: 384, column: 9, scope: !188)
-!228 = !DILocation(line: 384, scope: !188)
-!229 = !DILocation(line: 385, column: 9, scope: !188)
-!230 = !DILocation(line: 385, scope: !188)
-!231 = !DILocation(line: 386, column: 9, scope: !188)
-!232 = !DILocation(line: 386, scope: !188)
-!233 = !DILocation(line: 387, column: 9, scope: !188)
-!234 = !DILocation(line: 387, scope: !188)
-!235 = !DILocation(line: 388, column: 9, scope: !188)
-!236 = !DILocation(line: 376, column: 17, scope: !188)
-!237 = !DILocation(line: 376, scope: !188)
-!238 = !DILocation(line: 378, column: 21, scope: !188)
-!239 = !DILocation(line: 380, column: 13, scope: !188)
-!240 = !DILocation(line: 380, scope: !188)
-!241 = !DILocation(line: 382, column: 16, scope: !188)
-!242 = !DILocation(line: 389, column: 13, scope: !188)
-!243 = !DILocation(line: 389, scope: !188)
-!244 = !DILocation(line: 391, column: 16, scope: !188)
-!245 = !DILocation(line: 393, column: 9, scope: !188)
-!246 = !DILocation(line: 393, scope: !188)
+!190 = !DILocalVariable(name: "variants", scope: !188, file: !1, line: 377, type: !7)
+!191 = !DILocalVariable(name: "vlist", scope: !188, file: !1, line: 378, type: !7)
+!192 = !DILocalVariable(name: "vcount", scope: !188, file: !1, line: 379, type: !7)
+!193 = !DILocalVariable(name: "vi", scope: !188, file: !1, line: 380, type: !7)
+!194 = !DILocalVariable(name: "v", scope: !188, file: !1, line: 382, type: !7)
+!195 = !DILocalVariable(name: "vtypes", scope: !188, file: !1, line: 383, type: !7)
+!196 = !DILocalVariable(name: "vtlist", scope: !188, file: !1, line: 384, type: !7)
+!197 = !DILocalVariable(name: "vtcount", scope: !188, file: !1, line: 385, type: !7)
+!198 = !DILocalVariable(name: "vti", scope: !188, file: !1, line: 386, type: !7)
+!199 = !DILocalVariable(name: "t", scope: !188, file: !1, line: 388, type: !7)
+!200 = !DILocalVariable(name: "vname", scope: !188, file: !1, line: 392, type: !7)
+!201 = !DILocalVariable(name: "tparams", scope: !188, file: !1, line: 396, type: !7)
+!202 = !DILocalVariable(name: "tplist", scope: !188, file: !1, line: 397, type: !7)
+!203 = !DILocalVariable(name: "tpcount", scope: !188, file: !1, line: 398, type: !7)
+!204 = !DILocalVariable(name: "ti", scope: !188, file: !1, line: 399, type: !7)
+!205 = !DILocalVariable(name: "tp", scope: !188, file: !1, line: 401, type: !7)
+!206 = !DILocalVariable(name: "et", scope: !188, file: !1, line: 405, type: !7)
+!207 = !DILocation(line: 377, column: 9, scope: !188)
+!208 = !DILocation(line: 377, scope: !188)
+!209 = !DILocation(line: 378, column: 9, scope: !188)
+!210 = !DILocation(line: 378, scope: !188)
+!211 = !DILocation(line: 379, column: 9, scope: !188)
+!212 = !DILocation(line: 379, scope: !188)
+!213 = !DILocation(line: 380, column: 9, scope: !188)
+!214 = !DILocation(line: 380, scope: !188)
+!215 = !DILocation(line: 381, column: 9, scope: !188)
+!216 = !DILocation(line: 382, column: 13, scope: !188)
+!217 = !DILocation(line: 382, scope: !188)
+!218 = !DILocation(line: 383, column: 13, scope: !188)
+!219 = !DILocation(line: 383, scope: !188)
+!220 = !DILocation(line: 384, column: 13, scope: !188)
+!221 = !DILocation(line: 384, scope: !188)
+!222 = !DILocation(line: 385, column: 13, scope: !188)
+!223 = !DILocation(line: 385, scope: !188)
+!224 = !DILocation(line: 386, column: 13, scope: !188)
+!225 = !DILocation(line: 386, scope: !188)
+!226 = !DILocation(line: 387, column: 13, scope: !188)
+!227 = !DILocation(line: 396, column: 9, scope: !188)
+!228 = !DILocation(line: 396, scope: !188)
+!229 = !DILocation(line: 397, column: 9, scope: !188)
+!230 = !DILocation(line: 397, scope: !188)
+!231 = !DILocation(line: 398, column: 9, scope: !188)
+!232 = !DILocation(line: 398, scope: !188)
+!233 = !DILocation(line: 399, column: 9, scope: !188)
+!234 = !DILocation(line: 399, scope: !188)
+!235 = !DILocation(line: 400, column: 9, scope: !188)
+!236 = !DILocation(line: 388, column: 17, scope: !188)
+!237 = !DILocation(line: 388, scope: !188)
+!238 = !DILocation(line: 390, column: 21, scope: !188)
+!239 = !DILocation(line: 392, column: 13, scope: !188)
+!240 = !DILocation(line: 392, scope: !188)
+!241 = !DILocation(line: 394, column: 16, scope: !188)
+!242 = !DILocation(line: 401, column: 13, scope: !188)
+!243 = !DILocation(line: 401, scope: !188)
+!244 = !DILocation(line: 403, column: 16, scope: !188)
+!245 = !DILocation(line: 405, column: 9, scope: !188)
+!246 = !DILocation(line: 405, scope: !188)
 !247 = distinct !DISubprogram(name: "Checker.register_func", linkageName: "Checker.register_func", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !248)
 !248 = !{!249, !250, !251, !252, !253, !254, !255, !256, !257, !258, !259, !260, !261, !262, !263, !264, !265, !266, !267, !268, !269, !270, !271, !272, !273, !274, !275}
-!249 = !DILocalVariable(name: "dup_foreign", scope: !247, file: !1, line: 402, type: !7)
-!250 = !DILocalVariable(name: "msg", scope: !247, file: !1, line: 405, type: !7)
-!251 = !DILocalVariable(name: "tparams", scope: !247, file: !1, line: 415, type: !7)
-!252 = !DILocalVariable(name: "tplist", scope: !247, file: !1, line: 416, type: !7)
-!253 = !DILocalVariable(name: "tpcount", scope: !247, file: !1, line: 417, type: !7)
-!254 = !DILocalVariable(name: "ti", scope: !247, file: !1, line: 418, type: !7)
-!255 = !DILocalVariable(name: "tp", scope: !247, file: !1, line: 420, type: !7)
-!256 = !DILocalVariable(name: "tp_name", scope: !247, file: !1, line: 421, type: !7)
-!257 = !DILocalVariable(name: "tp_bounds", scope: !247, file: !1, line: 425, type: !7)
-!258 = !DILocalVariable(name: "bcount", scope: !247, file: !1, line: 426, type: !7)
-!259 = !DILocalVariable(name: "bi", scope: !247, file: !1, line: 427, type: !7)
-!260 = !DILocalVariable(name: "bound", scope: !247, file: !1, line: 429, type: !7)
-!261 = !DILocalVariable(name: "bname", scope: !247, file: !1, line: 430, type: !7)
-!262 = !DILocalVariable(name: "params", scope: !247, file: !1, line: 440, type: !7)
-!263 = !DILocalVariable(name: "plist", scope: !247, file: !1, line: 441, type: !7)
-!264 = !DILocalVariable(name: "pcount", scope: !247, file: !1, line: 442, type: !7)
-!265 = !DILocalVariable(name: "pi", scope: !247, file: !1, line: 443, type: !7)
-!266 = !DILocalVariable(name: "p", scope: !247, file: !1, line: 445, type: !7)
-!267 = !DILocalVariable(name: "pte", scope: !247, file: !1, line: 446, type: !7)
-!268 = !DILocalVariable(name: "ret", scope: !247, file: !1, line: 450, type: !7)
-!269 = !DILocalVariable(name: "effects", scope: !247, file: !1, line: 463, type: !7)
-!270 = !DILocalVariable(name: "ann_list", scope: !247, file: !1, line: 470, type: !7)
-!271 = !DILocalVariable(name: "ann_count", scope: !247, file: !1, line: 471, type: !7)
-!272 = !DILocalVariable(name: "ai", scope: !247, file: !1, line: 472, type: !7)
-!273 = !DILocalVariable(name: "ann", scope: !247, file: !1, line: 474, type: !7)
-!274 = !DILocalVariable(name: "fi", scope: !247, file: !1, line: 487, type: !7)
-!275 = !DILocalVariable(name: "ci", scope: !247, file: !1, line: 498, type: !7)
-!276 = !DILocation(line: 402, column: 9, scope: !247)
-!277 = !DILocation(line: 402, scope: !247)
-!278 = !DILocation(line: 409, column: 17, scope: !247)
-!279 = !DILocation(line: 415, column: 9, scope: !247)
-!280 = !DILocation(line: 415, scope: !247)
-!281 = !DILocation(line: 416, column: 9, scope: !247)
-!282 = !DILocation(line: 416, scope: !247)
-!283 = !DILocation(line: 417, column: 9, scope: !247)
-!284 = !DILocation(line: 417, scope: !247)
-!285 = !DILocation(line: 418, column: 9, scope: !247)
-!286 = !DILocation(line: 418, scope: !247)
-!287 = !DILocation(line: 419, column: 9, scope: !247)
-!288 = !DILocation(line: 405, column: 17, scope: !247)
-!289 = !DILocation(line: 405, scope: !247)
-!290 = !DILocation(line: 420, column: 13, scope: !247)
-!291 = !DILocation(line: 420, scope: !247)
-!292 = !DILocation(line: 421, column: 13, scope: !247)
-!293 = !DILocation(line: 421, scope: !247)
-!294 = !DILocation(line: 425, column: 13, scope: !247)
-!295 = !DILocation(line: 425, scope: !247)
-!296 = !DILocation(line: 426, column: 13, scope: !247)
-!297 = !DILocation(line: 426, scope: !247)
-!298 = !DILocation(line: 427, column: 13, scope: !247)
-!299 = !DILocation(line: 427, scope: !247)
-!300 = !DILocation(line: 428, column: 13, scope: !247)
-!301 = !DILocation(line: 440, column: 9, scope: !247)
-!302 = !DILocation(line: 440, scope: !247)
-!303 = !DILocation(line: 441, column: 9, scope: !247)
-!304 = !DILocation(line: 441, scope: !247)
-!305 = !DILocation(line: 442, column: 9, scope: !247)
-!306 = !DILocation(line: 442, scope: !247)
-!307 = !DILocation(line: 443, column: 9, scope: !247)
-!308 = !DILocation(line: 443, scope: !247)
-!309 = !DILocation(line: 444, column: 9, scope: !247)
-!310 = !DILocation(line: 429, column: 17, scope: !247)
-!311 = !DILocation(line: 429, scope: !247)
-!312 = !DILocation(line: 430, column: 17, scope: !247)
-!313 = !DILocation(line: 430, scope: !247)
-!314 = !DILocation(line: 436, column: 16, scope: !247)
-!315 = !DILocation(line: 434, column: 20, scope: !247)
-!316 = !DILocation(line: 445, column: 13, scope: !247)
-!317 = !DILocation(line: 445, scope: !247)
-!318 = !DILocation(line: 446, column: 13, scope: !247)
-!319 = !DILocation(line: 446, scope: !247)
-!320 = !DILocation(line: 448, column: 16, scope: !247)
-!321 = !DILocation(line: 450, column: 9, scope: !247)
-!322 = !DILocation(line: 450, scope: !247)
-!323 = !DILocation(line: 453, column: 21, scope: !247)
-!324 = !DILocation(line: 463, column: 9, scope: !247)
-!325 = !DILocation(line: 463, scope: !247)
-!326 = !DILocation(line: 470, column: 9, scope: !247)
-!327 = !DILocation(line: 470, scope: !247)
-!328 = !DILocation(line: 471, column: 9, scope: !247)
-!329 = !DILocation(line: 471, scope: !247)
-!330 = !DILocation(line: 472, column: 9, scope: !247)
-!331 = !DILocation(line: 472, scope: !247)
-!332 = !DILocation(line: 473, column: 9, scope: !247)
-!333 = !DILocation(line: 474, column: 13, scope: !247)
-!334 = !DILocation(line: 474, scope: !247)
-!335 = !DILocation(line: 487, column: 9, scope: !247)
-!336 = !DILocation(line: 487, scope: !247)
-!337 = !DILocation(line: 498, column: 9, scope: !247)
-!338 = !DILocation(line: 498, scope: !247)
-!339 = !DILocation(line: 499, column: 9, scope: !247)
-!340 = !DILocation(line: 484, column: 16, scope: !247)
-!341 = !DILocation(line: 501, column: 16, scope: !247)
+!249 = !DILocalVariable(name: "dup_foreign", scope: !247, file: !1, line: 414, type: !7)
+!250 = !DILocalVariable(name: "msg", scope: !247, file: !1, line: 417, type: !7)
+!251 = !DILocalVariable(name: "tparams", scope: !247, file: !1, line: 427, type: !7)
+!252 = !DILocalVariable(name: "tplist", scope: !247, file: !1, line: 428, type: !7)
+!253 = !DILocalVariable(name: "tpcount", scope: !247, file: !1, line: 429, type: !7)
+!254 = !DILocalVariable(name: "ti", scope: !247, file: !1, line: 430, type: !7)
+!255 = !DILocalVariable(name: "tp", scope: !247, file: !1, line: 432, type: !7)
+!256 = !DILocalVariable(name: "tp_name", scope: !247, file: !1, line: 433, type: !7)
+!257 = !DILocalVariable(name: "tp_bounds", scope: !247, file: !1, line: 437, type: !7)
+!258 = !DILocalVariable(name: "bcount", scope: !247, file: !1, line: 438, type: !7)
+!259 = !DILocalVariable(name: "bi", scope: !247, file: !1, line: 439, type: !7)
+!260 = !DILocalVariable(name: "bound", scope: !247, file: !1, line: 441, type: !7)
+!261 = !DILocalVariable(name: "bname", scope: !247, file: !1, line: 442, type: !7)
+!262 = !DILocalVariable(name: "params", scope: !247, file: !1, line: 452, type: !7)
+!263 = !DILocalVariable(name: "plist", scope: !247, file: !1, line: 453, type: !7)
+!264 = !DILocalVariable(name: "pcount", scope: !247, file: !1, line: 454, type: !7)
+!265 = !DILocalVariable(name: "pi", scope: !247, file: !1, line: 455, type: !7)
+!266 = !DILocalVariable(name: "p", scope: !247, file: !1, line: 457, type: !7)
+!267 = !DILocalVariable(name: "pte", scope: !247, file: !1, line: 458, type: !7)
+!268 = !DILocalVariable(name: "ret", scope: !247, file: !1, line: 462, type: !7)
+!269 = !DILocalVariable(name: "effects", scope: !247, file: !1, line: 475, type: !7)
+!270 = !DILocalVariable(name: "ann_list", scope: !247, file: !1, line: 482, type: !7)
+!271 = !DILocalVariable(name: "ann_count", scope: !247, file: !1, line: 483, type: !7)
+!272 = !DILocalVariable(name: "ai", scope: !247, file: !1, line: 484, type: !7)
+!273 = !DILocalVariable(name: "ann", scope: !247, file: !1, line: 486, type: !7)
+!274 = !DILocalVariable(name: "fi", scope: !247, file: !1, line: 499, type: !7)
+!275 = !DILocalVariable(name: "ci", scope: !247, file: !1, line: 510, type: !7)
+!276 = !DILocation(line: 414, column: 9, scope: !247)
+!277 = !DILocation(line: 414, scope: !247)
+!278 = !DILocation(line: 421, column: 17, scope: !247)
+!279 = !DILocation(line: 427, column: 9, scope: !247)
+!280 = !DILocation(line: 427, scope: !247)
+!281 = !DILocation(line: 428, column: 9, scope: !247)
+!282 = !DILocation(line: 428, scope: !247)
+!283 = !DILocation(line: 429, column: 9, scope: !247)
+!284 = !DILocation(line: 429, scope: !247)
+!285 = !DILocation(line: 430, column: 9, scope: !247)
+!286 = !DILocation(line: 430, scope: !247)
+!287 = !DILocation(line: 431, column: 9, scope: !247)
+!288 = !DILocation(line: 417, column: 17, scope: !247)
+!289 = !DILocation(line: 417, scope: !247)
+!290 = !DILocation(line: 432, column: 13, scope: !247)
+!291 = !DILocation(line: 432, scope: !247)
+!292 = !DILocation(line: 433, column: 13, scope: !247)
+!293 = !DILocation(line: 433, scope: !247)
+!294 = !DILocation(line: 437, column: 13, scope: !247)
+!295 = !DILocation(line: 437, scope: !247)
+!296 = !DILocation(line: 438, column: 13, scope: !247)
+!297 = !DILocation(line: 438, scope: !247)
+!298 = !DILocation(line: 439, column: 13, scope: !247)
+!299 = !DILocation(line: 439, scope: !247)
+!300 = !DILocation(line: 440, column: 13, scope: !247)
+!301 = !DILocation(line: 452, column: 9, scope: !247)
+!302 = !DILocation(line: 452, scope: !247)
+!303 = !DILocation(line: 453, column: 9, scope: !247)
+!304 = !DILocation(line: 453, scope: !247)
+!305 = !DILocation(line: 454, column: 9, scope: !247)
+!306 = !DILocation(line: 454, scope: !247)
+!307 = !DILocation(line: 455, column: 9, scope: !247)
+!308 = !DILocation(line: 455, scope: !247)
+!309 = !DILocation(line: 456, column: 9, scope: !247)
+!310 = !DILocation(line: 441, column: 17, scope: !247)
+!311 = !DILocation(line: 441, scope: !247)
+!312 = !DILocation(line: 442, column: 17, scope: !247)
+!313 = !DILocation(line: 442, scope: !247)
+!314 = !DILocation(line: 448, column: 16, scope: !247)
+!315 = !DILocation(line: 446, column: 20, scope: !247)
+!316 = !DILocation(line: 457, column: 13, scope: !247)
+!317 = !DILocation(line: 457, scope: !247)
+!318 = !DILocation(line: 458, column: 13, scope: !247)
+!319 = !DILocation(line: 458, scope: !247)
+!320 = !DILocation(line: 460, column: 16, scope: !247)
+!321 = !DILocation(line: 462, column: 9, scope: !247)
+!322 = !DILocation(line: 462, scope: !247)
+!323 = !DILocation(line: 465, column: 21, scope: !247)
+!324 = !DILocation(line: 475, column: 9, scope: !247)
+!325 = !DILocation(line: 475, scope: !247)
+!326 = !DILocation(line: 482, column: 9, scope: !247)
+!327 = !DILocation(line: 482, scope: !247)
+!328 = !DILocation(line: 483, column: 9, scope: !247)
+!329 = !DILocation(line: 483, scope: !247)
+!330 = !DILocation(line: 484, column: 9, scope: !247)
+!331 = !DILocation(line: 484, scope: !247)
+!332 = !DILocation(line: 485, column: 9, scope: !247)
+!333 = !DILocation(line: 486, column: 13, scope: !247)
+!334 = !DILocation(line: 486, scope: !247)
+!335 = !DILocation(line: 499, column: 9, scope: !247)
+!336 = !DILocation(line: 499, scope: !247)
+!337 = !DILocation(line: 510, column: 9, scope: !247)
+!338 = !DILocation(line: 510, scope: !247)
+!339 = !DILocation(line: 511, column: 9, scope: !247)
+!340 = !DILocation(line: 496, column: 16, scope: !247)
+!341 = !DILocation(line: 513, column: 16, scope: !247)
 !342 = distinct !DISubprogram(name: "Checker.register_trait", linkageName: "Checker.register_trait", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !343)
 !343 = !{!344, !345, !346, !347, !348, !349, !350, !351, !352, !353, !354, !355, !356, !357, !358, !359, !360}
-!344 = !DILocalVariable(name: "trait_name", scope: !342, file: !1, line: 506, type: !7)
-!345 = !DILocalVariable(name: "methods", scope: !342, file: !1, line: 511, type: !7)
-!346 = !DILocalVariable(name: "mlist", scope: !342, file: !1, line: 512, type: !7)
-!347 = !DILocalVariable(name: "mcount", scope: !342, file: !1, line: 513, type: !7)
-!348 = !DILocalVariable(name: "mi", scope: !342, file: !1, line: 518, type: !7)
-!349 = !DILocalVariable(name: "m", scope: !342, file: !1, line: 520, type: !7)
-!350 = !DILocalVariable(name: "mplist", scope: !342, file: !1, line: 522, type: !7)
-!351 = !DILocalVariable(name: "mpcount", scope: !342, file: !1, line: 523, type: !7)
-!352 = !DILocalVariable(name: "mparams", scope: !342, file: !1, line: 524, type: !7)
-!353 = !DILocalVariable(name: "mpi", scope: !342, file: !1, line: 525, type: !7)
-!354 = !DILocalVariable(name: "raw_name", scope: !342, file: !1, line: 532, type: !7)
-!355 = !DILocalVariable(name: "tparams", scope: !342, file: !1, line: 543, type: !7)
-!356 = !DILocalVariable(name: "tplist", scope: !342, file: !1, line: 544, type: !7)
-!357 = !DILocalVariable(name: "tpcount", scope: !342, file: !1, line: 545, type: !7)
-!358 = !DILocalVariable(name: "ti", scope: !342, file: !1, line: 546, type: !7)
-!359 = !DILocalVariable(name: "tp", scope: !342, file: !1, line: 548, type: !7)
-!360 = !DILocalVariable(name: "ti_info", scope: !342, file: !1, line: 553, type: !7)
-!361 = !DILocation(line: 506, column: 9, scope: !342)
-!362 = !DILocation(line: 506, scope: !342)
-!363 = !DILocation(line: 511, column: 9, scope: !342)
-!364 = !DILocation(line: 511, scope: !342)
-!365 = !DILocation(line: 512, column: 9, scope: !342)
-!366 = !DILocation(line: 512, scope: !342)
-!367 = !DILocation(line: 513, column: 9, scope: !342)
-!368 = !DILocation(line: 513, scope: !342)
-!369 = !DILocation(line: 518, column: 9, scope: !342)
-!370 = !DILocation(line: 518, scope: !342)
-!371 = !DILocation(line: 519, column: 9, scope: !342)
-!372 = !DILocation(line: 520, column: 13, scope: !342)
-!373 = !DILocation(line: 520, scope: !342)
-!374 = !DILocation(line: 522, column: 13, scope: !342)
-!375 = !DILocation(line: 522, scope: !342)
-!376 = !DILocation(line: 523, column: 13, scope: !342)
-!377 = !DILocation(line: 523, scope: !342)
-!378 = !DILocation(line: 524, column: 13, scope: !342)
-!379 = !DILocation(line: 524, scope: !342)
-!380 = !DILocation(line: 525, column: 13, scope: !342)
-!381 = !DILocation(line: 525, scope: !342)
-!382 = !DILocation(line: 526, column: 13, scope: !342)
-!383 = !DILocation(line: 543, column: 9, scope: !342)
-!384 = !DILocation(line: 543, scope: !342)
-!385 = !DILocation(line: 544, column: 9, scope: !342)
-!386 = !DILocation(line: 544, scope: !342)
-!387 = !DILocation(line: 545, column: 9, scope: !342)
-!388 = !DILocation(line: 545, scope: !342)
-!389 = !DILocation(line: 546, column: 9, scope: !342)
-!390 = !DILocation(line: 546, scope: !342)
-!391 = !DILocation(line: 547, column: 9, scope: !342)
-!392 = !DILocation(line: 528, column: 21, scope: !342)
-!393 = !DILocation(line: 532, column: 13, scope: !342)
-!394 = !DILocation(line: 532, scope: !342)
-!395 = !DILocation(line: 540, column: 16, scope: !342)
-!396 = !DILocation(line: 548, column: 13, scope: !342)
-!397 = !DILocation(line: 548, scope: !342)
-!398 = !DILocation(line: 550, column: 16, scope: !342)
-!399 = !DILocation(line: 553, column: 9, scope: !342)
-!400 = !DILocation(line: 553, scope: !342)
+!344 = !DILocalVariable(name: "trait_name", scope: !342, file: !1, line: 518, type: !7)
+!345 = !DILocalVariable(name: "methods", scope: !342, file: !1, line: 523, type: !7)
+!346 = !DILocalVariable(name: "mlist", scope: !342, file: !1, line: 524, type: !7)
+!347 = !DILocalVariable(name: "mcount", scope: !342, file: !1, line: 525, type: !7)
+!348 = !DILocalVariable(name: "mi", scope: !342, file: !1, line: 530, type: !7)
+!349 = !DILocalVariable(name: "m", scope: !342, file: !1, line: 532, type: !7)
+!350 = !DILocalVariable(name: "mplist", scope: !342, file: !1, line: 534, type: !7)
+!351 = !DILocalVariable(name: "mpcount", scope: !342, file: !1, line: 535, type: !7)
+!352 = !DILocalVariable(name: "mparams", scope: !342, file: !1, line: 536, type: !7)
+!353 = !DILocalVariable(name: "mpi", scope: !342, file: !1, line: 537, type: !7)
+!354 = !DILocalVariable(name: "raw_name", scope: !342, file: !1, line: 544, type: !7)
+!355 = !DILocalVariable(name: "tparams", scope: !342, file: !1, line: 555, type: !7)
+!356 = !DILocalVariable(name: "tplist", scope: !342, file: !1, line: 556, type: !7)
+!357 = !DILocalVariable(name: "tpcount", scope: !342, file: !1, line: 557, type: !7)
+!358 = !DILocalVariable(name: "ti", scope: !342, file: !1, line: 558, type: !7)
+!359 = !DILocalVariable(name: "tp", scope: !342, file: !1, line: 560, type: !7)
+!360 = !DILocalVariable(name: "ti_info", scope: !342, file: !1, line: 565, type: !7)
+!361 = !DILocation(line: 518, column: 9, scope: !342)
+!362 = !DILocation(line: 518, scope: !342)
+!363 = !DILocation(line: 523, column: 9, scope: !342)
+!364 = !DILocation(line: 523, scope: !342)
+!365 = !DILocation(line: 524, column: 9, scope: !342)
+!366 = !DILocation(line: 524, scope: !342)
+!367 = !DILocation(line: 525, column: 9, scope: !342)
+!368 = !DILocation(line: 525, scope: !342)
+!369 = !DILocation(line: 530, column: 9, scope: !342)
+!370 = !DILocation(line: 530, scope: !342)
+!371 = !DILocation(line: 531, column: 9, scope: !342)
+!372 = !DILocation(line: 532, column: 13, scope: !342)
+!373 = !DILocation(line: 532, scope: !342)
+!374 = !DILocation(line: 534, column: 13, scope: !342)
+!375 = !DILocation(line: 534, scope: !342)
+!376 = !DILocation(line: 535, column: 13, scope: !342)
+!377 = !DILocation(line: 535, scope: !342)
+!378 = !DILocation(line: 536, column: 13, scope: !342)
+!379 = !DILocation(line: 536, scope: !342)
+!380 = !DILocation(line: 537, column: 13, scope: !342)
+!381 = !DILocation(line: 537, scope: !342)
+!382 = !DILocation(line: 538, column: 13, scope: !342)
+!383 = !DILocation(line: 555, column: 9, scope: !342)
+!384 = !DILocation(line: 555, scope: !342)
+!385 = !DILocation(line: 556, column: 9, scope: !342)
+!386 = !DILocation(line: 556, scope: !342)
+!387 = !DILocation(line: 557, column: 9, scope: !342)
+!388 = !DILocation(line: 557, scope: !342)
+!389 = !DILocation(line: 558, column: 9, scope: !342)
+!390 = !DILocation(line: 558, scope: !342)
+!391 = !DILocation(line: 559, column: 9, scope: !342)
+!392 = !DILocation(line: 540, column: 21, scope: !342)
+!393 = !DILocation(line: 544, column: 13, scope: !342)
+!394 = !DILocation(line: 544, scope: !342)
+!395 = !DILocation(line: 552, column: 16, scope: !342)
+!396 = !DILocation(line: 560, column: 13, scope: !342)
+!397 = !DILocation(line: 560, scope: !342)
+!398 = !DILocation(line: 562, column: 16, scope: !342)
+!399 = !DILocation(line: 565, column: 9, scope: !342)
+!400 = !DILocation(line: 565, scope: !342)
 !401 = distinct !DISubprogram(name: "Checker.register_type_alias", linkageName: "Checker.register_type_alias", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !402)
 !402 = !{!403}
-!403 = !DILocalVariable(name: "resolved", scope: !401, file: !1, line: 559, type: !7)
-!404 = !DILocation(line: 559, column: 9, scope: !401)
-!405 = !DILocation(line: 559, scope: !401)
+!403 = !DILocalVariable(name: "resolved", scope: !401, file: !1, line: 571, type: !7)
+!404 = !DILocation(line: 571, column: 9, scope: !401)
+!405 = !DILocation(line: 571, scope: !401)
 !406 = distinct !DISubprogram(name: "Checker.register_feature", linkageName: "Checker.register_feature", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !407)
 !407 = !{!408, !409, !410, !411}
-!408 = !DILocalVariable(name: "name", scope: !406, file: !1, line: 565, type: !7)
-!409 = !DILocalVariable(name: "has", scope: !406, file: !1, line: 566, type: !7)
-!410 = !DILocalVariable(name: "msg", scope: !406, file: !1, line: 569, type: !7)
-!411 = !DILocalVariable(name: "default_val", scope: !406, file: !1, line: 574, type: !7)
-!412 = !DILocation(line: 565, column: 9, scope: !406)
-!413 = !DILocation(line: 565, scope: !406)
-!414 = !DILocation(line: 566, column: 9, scope: !406)
-!415 = !DILocation(line: 566, scope: !406)
-!416 = !DILocation(line: 569, column: 17, scope: !406)
-!417 = !DILocation(line: 574, column: 9, scope: !406)
-!418 = !DILocation(line: 574, scope: !406)
-!419 = !DILocation(line: 569, scope: !406)
+!408 = !DILocalVariable(name: "name", scope: !406, file: !1, line: 577, type: !7)
+!409 = !DILocalVariable(name: "has", scope: !406, file: !1, line: 578, type: !7)
+!410 = !DILocalVariable(name: "msg", scope: !406, file: !1, line: 581, type: !7)
+!411 = !DILocalVariable(name: "default_val", scope: !406, file: !1, line: 586, type: !7)
+!412 = !DILocation(line: 577, column: 9, scope: !406)
+!413 = !DILocation(line: 577, scope: !406)
+!414 = !DILocation(line: 578, column: 9, scope: !406)
+!415 = !DILocation(line: 578, scope: !406)
+!416 = !DILocation(line: 581, column: 17, scope: !406)
+!417 = !DILocation(line: 586, column: 9, scope: !406)
+!418 = !DILocation(line: 586, scope: !406)
+!419 = !DILocation(line: 581, scope: !406)
 !420 = distinct !DISubprogram(name: "Checker.current_fn_has_effect", linkageName: "Checker.current_fn_has_effect", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !421)
 !421 = !{!422, !423, !424}
-!422 = !DILocalVariable(name: "count", scope: !420, file: !1, line: 580, type: !7)
-!423 = !DILocalVariable(name: "i", scope: !420, file: !1, line: 581, type: !7)
-!424 = !DILocalVariable(name: "e", scope: !420, file: !1, line: 583, type: !7)
-!425 = !DILocation(line: 580, column: 9, scope: !420)
-!426 = !DILocation(line: 580, scope: !420)
-!427 = !DILocation(line: 581, column: 9, scope: !420)
-!428 = !DILocation(line: 581, scope: !420)
-!429 = !DILocation(line: 582, column: 9, scope: !420)
-!430 = !DILocation(line: 583, column: 13, scope: !420)
-!431 = !DILocation(line: 583, scope: !420)
-!432 = !DILocation(line: 589, column: 9, scope: !420)
-!433 = !DILocation(line: 585, column: 17, scope: !420)
-!434 = !DILocation(line: 587, column: 15, scope: !420)
+!422 = !DILocalVariable(name: "count", scope: !420, file: !1, line: 592, type: !7)
+!423 = !DILocalVariable(name: "i", scope: !420, file: !1, line: 593, type: !7)
+!424 = !DILocalVariable(name: "e", scope: !420, file: !1, line: 595, type: !7)
+!425 = !DILocation(line: 592, column: 9, scope: !420)
+!426 = !DILocation(line: 592, scope: !420)
+!427 = !DILocation(line: 593, column: 9, scope: !420)
+!428 = !DILocation(line: 593, scope: !420)
+!429 = !DILocation(line: 594, column: 9, scope: !420)
+!430 = !DILocation(line: 595, column: 13, scope: !420)
+!431 = !DILocation(line: 595, scope: !420)
+!432 = !DILocation(line: 601, column: 9, scope: !420)
+!433 = !DILocation(line: 597, column: 17, scope: !420)
+!434 = !DILocation(line: 599, column: 15, scope: !420)
 !435 = distinct !DISubprogram(name: "Checker.is_deprecated", linkageName: "Checker.is_deprecated", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !436)
 !436 = !{!437}
-!437 = !DILocalVariable(name: "found", scope: !435, file: !1, line: 594, type: !7)
-!438 = !DILocation(line: 594, column: 9, scope: !435)
-!439 = !DILocation(line: 594, scope: !435)
-!440 = !DILocation(line: 597, column: 30, scope: !435)
-!441 = !DILocation(line: 596, column: 33, scope: !435)
+!437 = !DILocalVariable(name: "found", scope: !435, file: !1, line: 606, type: !7)
+!438 = !DILocation(line: 606, column: 9, scope: !435)
+!439 = !DILocation(line: 606, scope: !435)
+!440 = !DILocation(line: 609, column: 30, scope: !435)
+!441 = !DILocation(line: 608, column: 33, scope: !435)

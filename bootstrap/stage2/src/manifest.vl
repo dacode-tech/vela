@@ -1,0 +1,178 @@
+// manifest.vl — P-LIVE-050 Phase 1 cross-module struct field-types manifest
+//
+// Reads a TSV manifest produced by Bazel rule `vela_struct_types_manifest`
+// (see bazel/rules_vela/defs.bzl) and pre-populates a CodegenCtx so that
+// `obj.field` expressions on foreign struct types resolve via the typed-GEP
+// path in expr_compound.vl instead of silently returning the receiver
+// (the original P-LIVE-050 silent miscompilation).
+//
+// TSV format (TAB-separated, '#' = comment line, blank = skipped):
+//   Type<TAB>Field<TAB>FieldType<TAB>Index
+//
+// Local struct decls registered later by codegen_decls take precedence:
+// register_struct_field appends, and lookup_struct_field_index walks
+// back-to-front, so the most recently registered (type, field) wins.
+
+use codegen { CodegenCtx }
+
+fn __libc_open(path: u64, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: u64, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __vela_page_alloc(size: u64) u64
+
+fn eprint(s: string) void
+fn eprintln(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+// Slurp the manifest file into a Vela string. Caller passes the raw
+// C-string pointer to the file path (as obtained from
+// __vela_get_arg_cstr — argv buffers are guaranteed null-terminated).
+// Returns "" on any I/O failure; callers treat empty as a no-op so a
+// missing manifest does not abort the compile.
+pub fn read_struct_types_file(path_cstr: u64, path: string) string {
+    const fd = __libc_open(path_cstr, 0, 0)
+    if fd < 0 {
+        eprint("vela: warning: could not open --struct-types ")
+        eprintln(path)
+        return ""
+    }
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+    if size <= 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const buf = __vela_page_alloc(size + 1)
+    if buf == 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const n = __libc_read(fd, buf, size)
+    __libc_close(fd)
+    if n < 0 {
+        return ""
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}
+
+// Parse the manifest content and register each (Type, Field, Index) into
+// the supplied CodegenCtx. Also registers per-type counts derived as
+// max(Index)+1.
+pub fn load_struct_types_manifest(ctx: &mut CodegenCtx, content: string) void {
+    const clen = content.len()
+    if clen == 0 { return }
+
+    var max_index_types = List<string>.new()
+    var max_index_values = List<u64>.new()
+
+    var line_start: u64 = 0
+    var pos: u64 = 0
+    var loaded: u64 = 0
+    for pos <= clen {
+        var is_nl = false
+        if pos < clen {
+            if content.byte_at(pos) == 10 {
+                is_nl = true
+            }
+        }
+        const at_end = pos == clen
+        if is_nl or at_end {
+            if pos > line_start {
+                const line = content.slice(line_start, pos)
+                if parse_one_line(ctx, line, &mut max_index_types, &mut max_index_values) {
+                    loaded = loaded + 1
+                }
+            }
+            line_start = pos + 1
+        }
+        pos = pos + 1
+    }
+
+    var ti: u64 = 0
+    for ti < max_index_types.len() {
+        ctx.register_struct_count(max_index_types[ti], max_index_values[ti] + 1)
+        ti = ti + 1
+    }
+
+    if loaded > 0 {
+        eprint("vela: loaded ")
+        eprint(__vela_i64_to_string(loaded))
+        eprint(" struct-field entries for ")
+        eprint(__vela_i64_to_string(max_index_types.len()))
+        eprintln(" types (P-LIVE-050)")
+    }
+}
+
+fn parse_one_line(ctx: &mut CodegenCtx, line: string, types: &mut List<string>, counts: &mut List<u64>) bool {
+    const llen = line.len()
+    if llen == 0 { return false }
+    if line.byte_at(0) == 35 { return false }
+
+    var fields = List<string>.new()
+    var fstart: u64 = 0
+    var i: u64 = 0
+    for i <= llen {
+        const at_end = i == llen
+        var is_tab = false
+        if not at_end {
+            if line.byte_at(i) == 9 {
+                is_tab = true
+            }
+        }
+        if is_tab or at_end {
+            if i > fstart {
+                fields.push(line.slice(fstart, i))
+            } else {
+                fields.push("")
+            }
+            fstart = i + 1
+        }
+        i = i + 1
+    }
+    if fields.len() < 4 { return false }
+    const ty = fields[0]
+    const fld = fields[1]
+    const ftype = fields[2]
+    const idx_str = fields[3]
+    if ty.len() == 0 { return false }
+    if fld.len() == 0 { return false }
+    const idx = parse_u64_str(idx_str)
+
+    ctx.register_struct_field(ty, fld, idx, ftype)
+
+    var ti: u64 = 0
+    var found = false
+    for ti < types.len() {
+        if types[ti] == ty {
+            if counts[ti] < idx {
+                counts[ti] = idx
+            }
+            found = true
+            ti = types.len()
+        } else {
+            ti = ti + 1
+        }
+    }
+    if not found {
+        types.push(ty)
+        counts.push(idx)
+    }
+    return true
+}
+
+fn parse_u64_str(s: string) u64 {
+    var n: u64 = 0
+    var i: u64 = 0
+    const slen = s.len()
+    for i < slen {
+        const b = s.byte_at(i)
+        if b < 48 or b > 57 {
+            return n
+        }
+        n = n * 10 + (b - 48)
+        i = i + 1
+    }
+    return n
+}

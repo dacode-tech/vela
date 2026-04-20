@@ -1,0 +1,21 @@
+// t651_xfile_struct_types/main.vl — Phase 1 positive test for P-LIVE-050.
+// See lib.vl for full context. Without --struct-types this exact program
+// is rejected by velac2 (covered by t650). With --struct-types, the
+// cross-module struct R is registered before codegen and `r2.v` lowers
+// to a typed GEP load that reads the correct field value (42).
+//
+// Note 1: `r2` carries an explicit `: R` annotation so that
+// extract_type_annotation records r2's type as R locally — Phase 1 only
+// covers cross-module struct field-types; cross-module function return
+// types (List<R> for `make_r_list`) are Phase 2.
+//
+// Note 2: the `v` value (42) fits in a u8 so the process exit code is
+// preserved verbatim — large values (e.g. 303) would be truncated to
+// 303 % 256 = 47 by the kernel and obscure the assertion.
+
+fn main() i64 {
+    const list = make_r_list()
+    const r2: R = list[2]
+    return r2.v
+}
+// EXPECT: exit:42

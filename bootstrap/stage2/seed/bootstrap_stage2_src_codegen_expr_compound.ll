@@ -38,41 +38,43 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.30 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"f.ptr\00" }>
 @.vstr.31 = internal constant <{ i64, [5 x i8] }> <{ i64 4, [5 x i8] c"fget\00" }>
 @.vstr.32 = internal constant <{ i64, [5 x i8] }> <{ i64 4, [5 x i8] c"fget\00" }>
-@.vstr.33 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"incl.end\00" }>
-@.vstr.34 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"slice\00" }>
-@.vstr.35 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"slc\00" }>
-@.vstr.36 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"slc.i64\00" }>
+@.vstr.33 = internal constant <{ i64, [16 x i8] }> <{ i64 15, [16 x i8] c"field access '.\00" }>
+@.vstr.34 = internal constant <{ i64, [85 x i8] }> <{ i64 84, [85 x i8] c"' on unknown type \E2\80\94 possible cross-module struct not in current scope (P-LIVE-050)\00" }>
+@.vstr.35 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"incl.end\00" }>
+@.vstr.36 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"slice\00" }>
 @.vstr.37 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"slc\00" }>
-@.vstr.38 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"byte_at\00" }>
-@.vstr.39 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"chr\00" }>
-@.vstr.40 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"chr\00" }>
-@.vstr.41 = internal constant <{ i64, [13 x i8] }> <{ i64 12, [13 x i8] c"List.__index\00" }>
-@.vstr.42 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"idx\00" }>
-@.vstr.43 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"slice\00" }>
-@.vstr.44 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"slc\00" }>
-@.vstr.45 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"slc.i64\00" }>
+@.vstr.38 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"slc.i64\00" }>
+@.vstr.39 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"slc\00" }>
+@.vstr.40 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"byte_at\00" }>
+@.vstr.41 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"chr\00" }>
+@.vstr.42 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"chr\00" }>
+@.vstr.43 = internal constant <{ i64, [13 x i8] }> <{ i64 12, [13 x i8] c"List.__index\00" }>
+@.vstr.44 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"idx\00" }>
+@.vstr.45 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"slice\00" }>
 @.vstr.46 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"slc\00" }>
-@.vstr.47 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"string\00" }>
-@.vstr.48 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"ptr\00" }>
-@.vstr.49 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"len\00" }>
-@.vstr.50 = internal constant <{ i64, [27 x i8] }> <{ i64 26, [27 x i8] c"__vela_string_from_ptr_len\00" }>
-@.vstr.51 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"strlit\00" }>
-@.vstr.52 = internal constant <{ i64, [41 x i8] }> <{ i64 40, [41 x i8] c"unknown struct in literal or zero fields\00" }>
-@.vstr.53 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"struct\00" }>
-@.vstr.54 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"field\00" }>
-@.vstr.55 = internal constant <{ i64, [11 x i8] }> <{ i64 10, [11 x i8] c"struct.i64\00" }>
-@.vstr.56 = internal constant <{ i64, [19 x i8] }> <{ i64 18, [19 x i8] c"List.with_capacity\00" }>
-@.vstr.57 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"array\00" }>
-@.vstr.58 = internal constant <{ i64, [10 x i8] }> <{ i64 9, [10 x i8] c"List.push\00" }>
-@.vstr.59 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"arr.push\00" }>
-@.vstr.60 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"bs.diff\00" }>
-@.vstr.61 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"bs.width\00" }>
-@.vstr.62 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"bs.full\00" }>
-@.vstr.63 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"bs.shl\00" }>
-@.vstr.64 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"bs.nmask\00" }>
-@.vstr.65 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"bs.mask\00" }>
-@.vstr.66 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"bs.shr\00" }>
-@.vstr.67 = internal constant <{ i64, [11 x i8] }> <{ i64 10, [11 x i8] c"bs.extract\00" }>
+@.vstr.47 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"slc.i64\00" }>
+@.vstr.48 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"slc\00" }>
+@.vstr.49 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"string\00" }>
+@.vstr.50 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"ptr\00" }>
+@.vstr.51 = internal constant <{ i64, [4 x i8] }> <{ i64 3, [4 x i8] c"len\00" }>
+@.vstr.52 = internal constant <{ i64, [27 x i8] }> <{ i64 26, [27 x i8] c"__vela_string_from_ptr_len\00" }>
+@.vstr.53 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"strlit\00" }>
+@.vstr.54 = internal constant <{ i64, [41 x i8] }> <{ i64 40, [41 x i8] c"unknown struct in literal or zero fields\00" }>
+@.vstr.55 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"struct\00" }>
+@.vstr.56 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"field\00" }>
+@.vstr.57 = internal constant <{ i64, [11 x i8] }> <{ i64 10, [11 x i8] c"struct.i64\00" }>
+@.vstr.58 = internal constant <{ i64, [19 x i8] }> <{ i64 18, [19 x i8] c"List.with_capacity\00" }>
+@.vstr.59 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"array\00" }>
+@.vstr.60 = internal constant <{ i64, [10 x i8] }> <{ i64 9, [10 x i8] c"List.push\00" }>
+@.vstr.61 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"arr.push\00" }>
+@.vstr.62 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"bs.diff\00" }>
+@.vstr.63 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"bs.width\00" }>
+@.vstr.64 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"bs.full\00" }>
+@.vstr.65 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"bs.shl\00" }>
+@.vstr.66 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"bs.nmask\00" }>
+@.vstr.67 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"bs.mask\00" }>
+@.vstr.68 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"bs.shr\00" }>
+@.vstr.69 = internal constant <{ i64, [11 x i8] }> <{ i64 10, [11 x i8] c"bs.extract\00" }>
 
 declare void @println(ptr)
 
@@ -1576,43 +1578,48 @@ while.body:                                       ; preds = %while.cond
   br i1 %cond404, label %then405, label %else406, !dbg !256
 
 while.end:                                        ; preds = %while.cond
-  ret i64 %call291, !dbg !257
+  %ctx474 = load i64, ptr %ctx, align 8, !dbg !257
+  %a.ptr475 = inttoptr i64 %fget286 to ptr, !dbg !257
+  %call476 = call ptr @vela_str_concat3(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr), ptr %a.ptr475, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [85 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr)), !dbg !257
+  %r.nat477 = ptrtoint ptr %call476 to i64, !dbg !257
+  %call478 = call i64 @CodegenCtx.error(i64 %ctx474, i64 %r.nat477), !dbg !257
+  ret i64 %call291, !dbg !258
 
 then405:                                          ; preds = %while.body
-  %ctx408 = load i64, ptr %ctx, align 8, !dbg !258
-  %xm.ptr409 = inttoptr i64 %ctx408 to ptr, !dbg !258
-  %fget410 = call i64 @CodegenCtx.__field_get_struct_type_names(ptr %xm.ptr409), !dbg !258
-  %si411 = load i64, ptr %si, align 8, !dbg !258
-  %idx412 = call i64 @List.__index(i64 %fget410, i64 %si411), !dbg !258
-  %st = alloca i64, align 8, !dbg !258
-  store i64 %idx412, ptr %st, align 8, !dbg !258
-    #dbg_declare(ptr %st, !160, !DIExpression(), !259)
-  %a.ptr413 = inttoptr i64 %idx412 to ptr, !dbg !260
-  %a.ptr414 = inttoptr i64 %fget286 to ptr, !dbg !260
-  %call415 = call ptr @vela_str_concat3(ptr %a.ptr413, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr), ptr %a.ptr414), !dbg !260
-  %r.nat416 = ptrtoint ptr %call415 to i64, !dbg !260
-  %getter = alloca i64, align 8, !dbg !260
-  store i64 %r.nat416, ptr %getter, align 8, !dbg !260
-    #dbg_declare(ptr %getter, !161, !DIExpression(), !261)
-  %ctx417 = load i64, ptr %ctx, align 8, !dbg !262
-  %xm.ptr418 = inttoptr i64 %ctx417 to ptr, !dbg !262
-  %fget419 = call i64 @CodegenCtx.__field_get_module(ptr %xm.ptr418), !dbg !262
-  %a.ptr420 = inttoptr i64 %r.nat416 to ptr, !dbg !262
-  %call421 = call i64 @LLVMGetNamedFunction(i64 %fget419, ptr %a.ptr420), !dbg !262
-  %gfn = alloca i64, align 8, !dbg !262
-  store i64 %call421, ptr %gfn, align 8, !dbg !262
-    #dbg_declare(ptr %gfn, !162, !DIExpression(), !263)
-  %ne422 = icmp ne i64 %call421, 0, !dbg !262
-  %ne.i64423 = zext i1 %ne422 to i64, !dbg !262
-  %cond424 = trunc i64 %ne.i64423 to i1, !dbg !262
-  br i1 %cond424, label %then425, label %else426, !dbg !262
+  %ctx408 = load i64, ptr %ctx, align 8, !dbg !259
+  %xm.ptr409 = inttoptr i64 %ctx408 to ptr, !dbg !259
+  %fget410 = call i64 @CodegenCtx.__field_get_struct_type_names(ptr %xm.ptr409), !dbg !259
+  %si411 = load i64, ptr %si, align 8, !dbg !259
+  %idx412 = call i64 @List.__index(i64 %fget410, i64 %si411), !dbg !259
+  %st = alloca i64, align 8, !dbg !259
+  store i64 %idx412, ptr %st, align 8, !dbg !259
+    #dbg_declare(ptr %st, !160, !DIExpression(), !260)
+  %a.ptr413 = inttoptr i64 %idx412 to ptr, !dbg !261
+  %a.ptr414 = inttoptr i64 %fget286 to ptr, !dbg !261
+  %call415 = call ptr @vela_str_concat3(ptr %a.ptr413, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr), ptr %a.ptr414), !dbg !261
+  %r.nat416 = ptrtoint ptr %call415 to i64, !dbg !261
+  %getter = alloca i64, align 8, !dbg !261
+  store i64 %r.nat416, ptr %getter, align 8, !dbg !261
+    #dbg_declare(ptr %getter, !161, !DIExpression(), !262)
+  %ctx417 = load i64, ptr %ctx, align 8, !dbg !263
+  %xm.ptr418 = inttoptr i64 %ctx417 to ptr, !dbg !263
+  %fget419 = call i64 @CodegenCtx.__field_get_module(ptr %xm.ptr418), !dbg !263
+  %a.ptr420 = inttoptr i64 %r.nat416 to ptr, !dbg !263
+  %call421 = call i64 @LLVMGetNamedFunction(i64 %fget419, ptr %a.ptr420), !dbg !263
+  %gfn = alloca i64, align 8, !dbg !263
+  store i64 %call421, ptr %gfn, align 8, !dbg !263
+    #dbg_declare(ptr %gfn, !162, !DIExpression(), !264)
+  %ne422 = icmp ne i64 %call421, 0, !dbg !263
+  %ne.i64423 = zext i1 %ne422 to i64, !dbg !263
+  %cond424 = trunc i64 %ne.i64423 to i1, !dbg !263
+  br i1 %cond424, label %then425, label %else426, !dbg !263
 
 else406:                                          ; preds = %while.body
-  br label %merge407, !dbg !264
+  br label %merge407, !dbg !257
 
 merge407:                                         ; preds = %else406, %merge427
-  %ifval473 = phi i64 [ 0, %merge427 ], [ 0, %else406 ], !dbg !264
-  br label %while.cond, !dbg !264
+  %ifval473 = phi i64 [ 0, %merge427 ], [ 0, %else406 ], !dbg !257
+  br label %while.cond, !dbg !257
 
 then425:                                          ; preds = %then405
   %gargs = alloca i64, align 8, !dbg !265
@@ -1626,10 +1633,10 @@ then425:                                          ; preds = %then405
   br i1 %cond432, label %then433, label %else434, !dbg !265
 
 else426:                                          ; preds = %then405
-  br label %merge427, !dbg !264
+  br label %merge427, !dbg !257
 
 merge427:                                         ; preds = %else426
-  br label %merge407, !dbg !264
+  br label %merge407, !dbg !257
 
 then433:                                          ; preds = %then425
   %ctx436 = load i64, ptr %ctx, align 8, !dbg !267
@@ -1677,12 +1684,12 @@ merge435:                                         ; preds = %else434
   %gfn_ty467 = alloca i64, align 8, !dbg !272
   store i64 %call466, ptr %gfn_ty467, align 8, !dbg !272
     #dbg_declare(ptr %gfn_ty467, !166, !DIExpression(), !273)
-  %ctx468 = load i64, ptr %ctx, align 8, !dbg !264
-  %xm.ptr469 = inttoptr i64 %ctx468 to ptr, !dbg !264
-  %fget470 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr469), !dbg !264
-  %gargs471 = load i64, ptr %gargs, align 8, !dbg !264
-  %call472 = call i64 @vela_build_call(i64 %fget470, i64 %call466, i64 %call421, i64 %gargs471, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr)), !dbg !264
-  ret i64 %call472, !dbg !264
+  %ctx468 = load i64, ptr %ctx, align 8, !dbg !257
+  %xm.ptr469 = inttoptr i64 %ctx468 to ptr, !dbg !257
+  %fget470 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr469), !dbg !257
+  %gargs471 = load i64, ptr %gargs, align 8, !dbg !257
+  %call472 = call i64 @vela_build_call(i64 %fget470, i64 %call466, i64 %call421, i64 %gargs471, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr)), !dbg !257
+  ret i64 %call472, !dbg !257
 }
 
 declare i64 @FieldExpr.__field_get_x(i64)
@@ -1725,39 +1732,41 @@ declare i64 @List.__index(i64, i64)
 
 declare i64 @CodegenCtx.__field_get_struct_type_names(i64)
 
+declare i64 @CodegenCtx.error(i64, i64)
+
 define i64 @codegen_index(ptr %0, ptr %1) !dbg !274 {
 entry:
-  %ctx = alloca ptr, align 8, !dbg !257
-  store ptr %0, ptr %ctx, align 8, !dbg !257
-  %e = alloca ptr, align 8, !dbg !257
-  store ptr %1, ptr %e, align 8, !dbg !257
-  %e1 = load i64, ptr %e, align 8, !dbg !257
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !257
-  %fget = call i64 @IndexExpr.__field_get_index(ptr %xm.ptr), !dbg !257
-  %match.res = alloca i64, align 8, !dbg !257
-  store i64 0, ptr %match.res, align 8, !dbg !257
-  %is.null = icmp eq i64 %fget, 0, !dbg !257
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !257
+  %ctx = alloca ptr, align 8, !dbg !258
+  store ptr %0, ptr %ctx, align 8, !dbg !258
+  %e = alloca ptr, align 8, !dbg !258
+  store ptr %1, ptr %e, align 8, !dbg !258
+  %e1 = load i64, ptr %e, align 8, !dbg !258
+  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !258
+  %fget = call i64 @IndexExpr.__field_get_index(ptr %xm.ptr), !dbg !258
+  %match.res = alloca i64, align 8, !dbg !258
+  store i64 0, ptr %match.res, align 8, !dbg !258
+  %is.null = icmp eq i64 %fget, 0, !dbg !258
+  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !258
 
 tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %fget to ptr, !dbg !257
-  %tag.ptr = getelementptr inbounds nuw %Expr, ptr %subj.ptr, i32 0, i32 0, !dbg !257
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !257
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !257
-  br label %tag.done, !dbg !257
+  %subj.ptr = inttoptr i64 %fget to ptr, !dbg !258
+  %tag.ptr = getelementptr inbounds nuw %Expr, ptr %subj.ptr, i32 0, i32 0, !dbg !258
+  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !258
+  %tag.ext = zext i8 %tag.i8 to i64, !dbg !258
+  br label %tag.done, !dbg !258
 
 tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %fget, 255, !dbg !257
-  br label %tag.done, !dbg !257
+  %tag.mask = and i64 %fget, 255, !dbg !258
+  br label %tag.done, !dbg !258
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !257
-  %ctor.ptr = call ptr @Expr.Range(), !dbg !257
-  %ctag.ptr = getelementptr inbounds nuw %Expr, ptr %ctor.ptr, i32 0, i32 0, !dbg !257
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !257
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !257
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !257
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !257
+  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !258
+  %ctor.ptr = call ptr @Expr.Range(), !dbg !258
+  %ctag.ptr = getelementptr inbounds nuw %Expr, ptr %ctor.ptr, i32 0, i32 0, !dbg !258
+  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !258
+  %ctag = zext i8 %ctag.i8 to i64, !dbg !258
+  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !258
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !258
 
 match.end:                                        ; preds = %match.arm85
   %match.val = load i64, ptr %match.res, align 8, !dbg !296
@@ -1786,9 +1795,9 @@ match.end:                                        ; preds = %match.arm85
   br i1 %cond101, label %then102, label %else103, !dbg !299
 
 match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !257
-  %pay.ptr = getelementptr inbounds nuw %Expr, ptr %subj.ptr2, i32 0, i32 1, !dbg !257
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !257
+  %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !258
+  %pay.ptr = getelementptr inbounds nuw %Expr, ptr %subj.ptr2, i32 0, i32 1, !dbg !258
+  %payload = load i64, ptr %pay.ptr, align 8, !dbg !258
   %ctx2 = load i64, ptr %ctx, align 8, !dbg !301
   %e3 = load i64, ptr %e, align 8, !dbg !301
   %xm.ptr4 = inttoptr i64 %e3 to ptr, !dbg !301
@@ -1831,7 +1840,7 @@ then:                                             ; preds = %match.arm
   %xm.ptr20 = inttoptr i64 %ctx19 to ptr, !dbg !309
   %fget21 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr20), !dbg !309
   %end_val22 = load i64, ptr %end_val, align 8, !dbg !309
-  %call23 = call i64 @LLVMBuildAdd(i64 %fget21, i64 %end_val22, i64 %call18, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr)), !dbg !309
+  %call23 = call i64 @LLVMBuildAdd(i64 %fget21, i64 %end_val22, i64 %call18, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr)), !dbg !309
   store i64 %call23, ptr %end_val, align 8, !dbg !309
   br label %merge, !dbg !309
 
@@ -1852,7 +1861,7 @@ merge:                                            ; preds = %else, %then
   %end_val30 = load i64, ptr %end_val, align 8, !dbg !310
   %call31 = call i64 @List.push(i64 %sl_args29, i64 %end_val30), !dbg !310
   %ctx32 = load i64, ptr %ctx, align 8, !dbg !312
-  %call33 = call i64 @get_or_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64), i64 3), !dbg !312
+  %call33 = call i64 @get_or_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64), i64 3), !dbg !312
   %sl_fn = alloca i64, align 8, !dbg !312
   store i64 %call33, ptr %sl_fn, align 8, !dbg !312
     #dbg_declare(ptr %sl_fn, !281, !DIExpression(), !313)
@@ -1894,7 +1903,7 @@ then36:                                           ; preds = %merge
   %xm.ptr61 = inttoptr i64 %ctx60 to ptr, !dbg !318
   %fget62 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr61), !dbg !318
   %sl_args63 = load i64, ptr %sl_args, align 8, !dbg !318
-  %call64 = call i64 @vela_build_call(i64 %fget62, i64 %call59, i64 %call33, i64 %sl_args63, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr)), !dbg !318
+  %call64 = call i64 @vela_build_call(i64 %fget62, i64 %call59, i64 %call33, i64 %sl_args63, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr)), !dbg !318
   %sl_raw = alloca i64, align 8, !dbg !318
   store i64 %call64, ptr %sl_raw, align 8, !dbg !318
     #dbg_declare(ptr %sl_raw, !284, !DIExpression(), !319)
@@ -1904,7 +1913,7 @@ then36:                                           ; preds = %merge
   %ctx68 = load i64, ptr %ctx, align 8, !dbg !320
   %a.ptr69 = inttoptr i64 %ctx68 to ptr, !dbg !320
   %call70 = call i64 @codegen_target_ty_size(ptr %a.ptr69), !dbg !320
-  %call71 = call i64 @LLVMBuildPtrToInt(i64 %fget67, i64 %call64, i64 %call70, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr)), !dbg !320
+  %call71 = call i64 @LLVMBuildPtrToInt(i64 %fget67, i64 %call64, i64 %call70, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr)), !dbg !320
   ret i64 %call71, !dbg !320
 
 else37:                                           ; preds = %merge
@@ -1925,7 +1934,7 @@ merge38:                                          ; preds = %else37
   %xm.ptr81 = inttoptr i64 %ctx80 to ptr, !dbg !296
   %fget82 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr81), !dbg !296
   %sl_args83 = load i64, ptr %sl_args, align 8, !dbg !296
-  %call84 = call i64 @vela_build_call(i64 %fget82, i64 %call78, i64 %call33, i64 %sl_args83, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr)), !dbg !296
+  %call84 = call i64 @vela_build_call(i64 %fget82, i64 %call78, i64 %call33, i64 %sl_args83, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr)), !dbg !296
   ret i64 %call84, !dbg !296
 
 match.arm85:                                      ; preds = %match.next
@@ -1941,7 +1950,7 @@ then102:                                          ; preds = %match.end
   %ba_args108 = load i64, ptr %ba_args, align 8, !dbg !323
   %call109 = call i64 @List.push(i64 %ba_args108, i64 %call95), !dbg !323
   %ctx110 = load i64, ptr %ctx, align 8, !dbg !325
-  %call111 = call i64 @get_or_declare_fn(i64 %ctx110, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64), i64 2), !dbg !325
+  %call111 = call i64 @get_or_declare_fn(i64 %ctx110, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64), i64 2), !dbg !325
   %ba_fn = alloca i64, align 8, !dbg !325
   store i64 %call111, ptr %ba_fn, align 8, !dbg !325
     #dbg_declare(ptr %ba_fn, !289, !DIExpression(), !326)
@@ -1964,7 +1973,7 @@ merge104:                                         ; preds = %else103
   %index_args156 = load i64, ptr %index_args, align 8, !dbg !328
   %call157 = call i64 @List.push(i64 %index_args156, i64 %call95), !dbg !328
   %ctx158 = load i64, ptr %ctx, align 8, !dbg !330
-  %call159 = call i64 @get_or_declare_fn(i64 %ctx158, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64), i64 2), !dbg !330
+  %call159 = call i64 @get_or_declare_fn(i64 %ctx158, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64), i64 2), !dbg !330
   %fn_ref = alloca i64, align 8, !dbg !330
   store i64 %call159, ptr %fn_ref, align 8, !dbg !330
     #dbg_declare(ptr %fn_ref, !294, !DIExpression(), !331)
@@ -1982,7 +1991,7 @@ merge104:                                         ; preds = %else103
   %xm.ptr168 = inttoptr i64 %ctx167 to ptr, !dbg !334
   %fget169 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr168), !dbg !334
   %index_args170 = load i64, ptr %index_args, align 8, !dbg !334
-  %call171 = call i64 @vela_build_call(i64 %fget169, i64 %call166, i64 %call159, i64 %index_args170, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr)), !dbg !334
+  %call171 = call i64 @vela_build_call(i64 %fget169, i64 %call166, i64 %call159, i64 %index_args170, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr)), !dbg !334
   ret i64 %call171, !dbg !334
 
 then116:                                          ; preds = %then102
@@ -2012,7 +2021,7 @@ then116:                                          ; preds = %then102
   %xm.ptr136 = inttoptr i64 %ctx135 to ptr, !dbg !339
   %fget137 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr136), !dbg !339
   %ba_args138 = load i64, ptr %ba_args, align 8, !dbg !339
-  %call139 = call i64 @vela_build_call(i64 %fget137, i64 %call134, i64 %call111, i64 %ba_args138, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr)), !dbg !339
+  %call139 = call i64 @vela_build_call(i64 %fget137, i64 %call134, i64 %call111, i64 %ba_args138, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr)), !dbg !339
   ret i64 %call139, !dbg !339
 
 else117:                                          ; preds = %then102
@@ -2033,7 +2042,7 @@ merge118:                                         ; preds = %else117
   %xm.ptr149 = inttoptr i64 %ctx148 to ptr, !dbg !327
   %fget150 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr149), !dbg !327
   %ba_args151 = load i64, ptr %ba_args, align 8, !dbg !327
-  %call152 = call i64 @vela_build_call(i64 %fget150, i64 %call146, i64 %call111, i64 %ba_args151, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr)), !dbg !327
+  %call152 = call i64 @vela_build_call(i64 %fget150, i64 %call146, i64 %call111, i64 %ba_args151, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr)), !dbg !327
   ret i64 %call152, !dbg !327
 }
 
@@ -2132,7 +2141,7 @@ match.end23:                                      ; preds = %match.arm31, %match
   %high42 = load i64, ptr %high, align 8, !dbg !361
   %call43 = call i64 @List.push(i64 %sl_args41, i64 %high42), !dbg !361
   %ctx44 = load i64, ptr %ctx, align 8, !dbg !363
-  %call45 = call i64 @get_or_declare_fn(i64 %ctx44, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64), i64 3), !dbg !363
+  %call45 = call i64 @get_or_declare_fn(i64 %ctx44, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64), i64 3), !dbg !363
   %sl_fn = alloca i64, align 8, !dbg !363
   store i64 %call45, ptr %sl_fn, align 8, !dbg !363
     #dbg_declare(ptr %sl_fn, !348, !DIExpression(), !364)
@@ -2190,7 +2199,7 @@ then:                                             ; preds = %match.end23
   %xm.ptr69 = inttoptr i64 %ctx68 to ptr, !dbg !369
   %fget70 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr69), !dbg !369
   %sl_args71 = load i64, ptr %sl_args, align 8, !dbg !369
-  %call72 = call i64 @vela_build_call(i64 %fget70, i64 %call67, i64 %call45, i64 %sl_args71, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr)), !dbg !369
+  %call72 = call i64 @vela_build_call(i64 %fget70, i64 %call67, i64 %call45, i64 %sl_args71, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr)), !dbg !369
   %sl_raw = alloca i64, align 8, !dbg !369
   store i64 %call72, ptr %sl_raw, align 8, !dbg !369
     #dbg_declare(ptr %sl_raw, !351, !DIExpression(), !370)
@@ -2200,7 +2209,7 @@ then:                                             ; preds = %match.end23
   %ctx76 = load i64, ptr %ctx, align 8, !dbg !371
   %a.ptr77 = inttoptr i64 %ctx76 to ptr, !dbg !371
   %call78 = call i64 @codegen_target_ty_size(ptr %a.ptr77), !dbg !371
-  %call79 = call i64 @LLVMBuildPtrToInt(i64 %fget75, i64 %call72, i64 %call78, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr)), !dbg !371
+  %call79 = call i64 @LLVMBuildPtrToInt(i64 %fget75, i64 %call72, i64 %call78, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64) to ptr)), !dbg !371
   ret i64 %call79, !dbg !371
 
 else:                                             ; preds = %match.end23
@@ -2221,7 +2230,7 @@ merge:                                            ; preds = %else
   %xm.ptr89 = inttoptr i64 %ctx88 to ptr, !dbg !374
   %fget90 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr89), !dbg !374
   %sl_args91 = load i64, ptr %sl_args, align 8, !dbg !374
-  %call92 = call i64 @vela_build_call(i64 %fget90, i64 %call86, i64 %call45, i64 %sl_args91, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr)), !dbg !374
+  %call92 = call i64 @vela_build_call(i64 %fget90, i64 %call86, i64 %call45, i64 %sl_args91, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64) to ptr)), !dbg !374
   ret i64 %call92, !dbg !374
 }
 
@@ -2243,7 +2252,7 @@ entry:
   %sname = alloca i64, align 8, !dbg !405
   store i64 %fget, ptr %sname, align 8, !dbg !405
     #dbg_declare(ptr %sname, !377, !DIExpression(), !406)
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64)), !dbg !405
+  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64)), !dbg !405
   %cond = trunc i64 %streq to i1, !dbg !405
   br i1 %cond, label %then, label %else, !dbg !405
 
@@ -2313,7 +2322,7 @@ for.body:                                         ; preds = %for.cond
   %fval = alloca i64, align 8, !dbg !427
   store i64 %call9, ptr %fval, align 8, !dbg !427
     #dbg_declare(ptr %fval, !385, !DIExpression(), !428)
-  %streq10 = call i64 @str_eq(i64 %call6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64)), !dbg !427
+  %streq10 = call i64 @str_eq(i64 %call6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64)), !dbg !427
   %cond11 = trunc i64 %streq10 to i1, !dbg !427
   br i1 %cond11, label %then12, label %else13, !dbg !427
 
@@ -2325,7 +2334,7 @@ for.inc:                                          ; preds = %merge19
 
 for.end:                                          ; preds = %for.cond
   %ctx21 = load i64, ptr %ctx, align 8, !dbg !430
-  %call22 = call i64 @get_or_declare_fn(i64 %ctx21, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [27 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64), i64 2), !dbg !430
+  %call22 = call i64 @get_or_declare_fn(i64 %ctx21, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [27 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64), i64 2), !dbg !430
   %sfn = alloca i64, align 8, !dbg !430
   store i64 %call22, ptr %sfn, align 8, !dbg !430
     #dbg_declare(ptr %sfn, !386, !DIExpression(), !431)
@@ -2353,7 +2362,7 @@ for.end:                                          ; preds = %for.cond
   %xm.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !416
   %fget38 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr37), !dbg !416
   %sargs39 = load i64, ptr %sargs, align 8, !dbg !416
-  %call40 = call i64 @vela_build_call(i64 %fget38, i64 %call28, i64 %call22, i64 %sargs39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64) to ptr)), !dbg !416
+  %call40 = call i64 @vela_build_call(i64 %fget38, i64 %call28, i64 %call22, i64 %sargs39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64) to ptr)), !dbg !416
   ret i64 %call40, !dbg !416
 
 then12:                                           ; preds = %for.body
@@ -2365,7 +2374,7 @@ else13:                                           ; preds = %for.body
 
 merge14:                                          ; preds = %else13, %then12
   %ifval = phi i64 [ %call9, %then12 ], [ 0, %else13 ], !dbg !436
-  %streq15 = call i64 @str_eq(i64 %call6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64)), !dbg !436
+  %streq15 = call i64 @str_eq(i64 %call6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64)), !dbg !436
   %cond16 = trunc i64 %streq15 to i1, !dbg !436
   br i1 %cond16, label %then17, label %else18, !dbg !436
 
@@ -2412,7 +2421,7 @@ merge51:                                          ; preds = %else50, %for.end73
   %ctx92 = load i64, ptr %ctx, align 8, !dbg !444
   %xm.ptr93 = inttoptr i64 %ctx92 to ptr, !dbg !444
   %fget94 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr93), !dbg !444
-  %call95 = call i64 @LLVMBuildMalloc(i64 %fget94, i64 %call91, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64) to ptr)), !dbg !444
+  %call95 = call i64 @LLVMBuildMalloc(i64 %fget94, i64 %call91, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64) to ptr)), !dbg !444
   %alloca = alloca i64, align 8, !dbg !444
   store i64 %call95, ptr %alloca, align 8, !dbg !444
     #dbg_declare(ptr %alloca, !396, !DIExpression(), !445)
@@ -2432,7 +2441,7 @@ merge51:                                          ; preds = %else50, %for.end73
 
 then61:                                           ; preds = %then49
   %ctx64 = load i64, ptr %ctx, align 8, !dbg !439
-  %call65 = call i64 @CodegenCtx.error(i64 %ctx64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [41 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64)), !dbg !439
+  %call65 = call i64 @CodegenCtx.error(i64 %ctx64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [41 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64)), !dbg !439
   %ctx66 = load i64, ptr %ctx, align 8, !dbg !451
   %a.ptr67 = inttoptr i64 %ctx66 to ptr, !dbg !451
   %call68 = call i64 @codegen_target_ty_size(ptr %a.ptr67), !dbg !451
@@ -2526,14 +2535,14 @@ for.end105:                                       ; preds = %for.cond102
   %ctx153 = load i64, ptr %ctx, align 8, !dbg !468
   %a.ptr154 = inttoptr i64 %ctx153 to ptr, !dbg !468
   %call155 = call i64 @codegen_target_ty_size(ptr %a.ptr154), !dbg !468
-  %call156 = call i64 @LLVMBuildPtrToInt(i64 %fget152, i64 %call95, i64 %call155, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64) to ptr)), !dbg !468
+  %call156 = call i64 @LLVMBuildPtrToInt(i64 %fget152, i64 %call95, i64 %call155, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr)), !dbg !468
   ret i64 %call156, !dbg !468
 
 then121:                                          ; preds = %for.body103
   %ctx124 = load i64, ptr %ctx, align 8, !dbg !467
   %xm.ptr125 = inttoptr i64 %ctx124 to ptr, !dbg !467
   %fget126 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr125), !dbg !467
-  %call127 = call i64 @vela_build_struct_gep(i64 %fget126, i64 %call91, i64 %call95, i64 %call118, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64) to ptr)), !dbg !467
+  %call127 = call i64 @vela_build_struct_gep(i64 %fget126, i64 %call91, i64 %call95, i64 %call118, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64) to ptr)), !dbg !467
   %gep = alloca i64, align 8, !dbg !467
   store i64 %call127, ptr %gep, align 8, !dbg !467
     #dbg_declare(ptr %gep, !404, !DIExpression(), !469)
@@ -2579,8 +2588,6 @@ declare i64 @StructLitExpr.__field_get_fields(i64)
 declare i64 @FieldInit.__field_get_name(i64)
 
 declare i64 @FieldInit.__field_get_value(i64)
-
-declare i64 @CodegenCtx.error(i64, i64)
 
 declare i64 @CodegenCtx.register_struct_field(i64, i64, i64, i64)
 
@@ -2629,7 +2636,7 @@ merge:                                            ; preds = %else
   %call10 = call i64 @LLVMConstInt(i64 %call9, i64 %call, i64 0), !dbg !488
   %call11 = call i64 @List.push(i64 %cap_args6, i64 %call10), !dbg !488
   %ctx12 = load i64, ptr %ctx, align 8, !dbg !490
-  %call13 = call i64 @get_or_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64), i64 1), !dbg !490
+  %call13 = call i64 @get_or_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64), i64 1), !dbg !490
   %cap_fn = alloca i64, align 8, !dbg !490
   store i64 %call13, ptr %cap_fn, align 8, !dbg !490
     #dbg_declare(ptr %cap_fn, !475, !DIExpression(), !491)
@@ -2647,12 +2654,12 @@ merge:                                            ; preds = %else
   %xm.ptr22 = inttoptr i64 %ctx21 to ptr, !dbg !494
   %fget23 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr22), !dbg !494
   %cap_args24 = load i64, ptr %cap_args, align 8, !dbg !494
-  %call25 = call i64 @vela_build_call(i64 %fget23, i64 %call20, i64 %call13, i64 %cap_args24, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr)), !dbg !494
+  %call25 = call i64 @vela_build_call(i64 %fget23, i64 %call20, i64 %call13, i64 %cap_args24, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr)), !dbg !494
   %list_val = alloca i64, align 8, !dbg !494
   store i64 %call25, ptr %list_val, align 8, !dbg !494
     #dbg_declare(ptr %list_val, !477, !DIExpression(), !495)
   %ctx26 = load i64, ptr %ctx, align 8, !dbg !496
-  %call27 = call i64 @get_or_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64), i64 2), !dbg !496
+  %call27 = call i64 @get_or_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64), i64 2), !dbg !496
   %push_fn = alloca i64, align 8, !dbg !496
   store i64 %call27, ptr %push_fn, align 8, !dbg !496
     #dbg_declare(ptr %push_fn, !478, !DIExpression(), !497)
@@ -2723,7 +2730,7 @@ merge44:                                          ; preds = %else43, %then42
   %xm.ptr54 = inttoptr i64 %ctx53 to ptr, !dbg !505
   %fget55 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr54), !dbg !505
   %push_args56 = load i64, ptr %push_args, align 8, !dbg !505
-  %call57 = call i64 @vela_build_call(i64 %fget55, i64 %call34, i64 %call27, i64 %push_args56, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr)), !dbg !505
+  %call57 = call i64 @vela_build_call(i64 %fget55, i64 %call34, i64 %call27, i64 %push_args56, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr)), !dbg !505
   %_push = alloca i64, align 8, !dbg !505
   store i64 %call57, ptr %_push, align 8, !dbg !505
     #dbg_declare(ptr %_push, !482, !DIExpression(), !507)
@@ -2772,14 +2779,14 @@ entry:
   %ctx16 = load i64, ptr %ctx, align 8, !dbg !531
   %xm.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !531
   %fget18 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr17), !dbg !531
-  %call19 = call i64 @LLVMBuildSub(i64 %fget18, i64 %call7, i64 %call12, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr)), !dbg !531
+  %call19 = call i64 @LLVMBuildSub(i64 %fget18, i64 %call7, i64 %call12, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr)), !dbg !531
   %diff = alloca i64, align 8, !dbg !531
   store i64 %call19, ptr %diff, align 8, !dbg !531
     #dbg_declare(ptr %diff, !514, !DIExpression(), !532)
   %ctx20 = load i64, ptr %ctx, align 8, !dbg !533
   %xm.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !533
   %fget22 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr21), !dbg !533
-  %call23 = call i64 @LLVMBuildAdd(i64 %fget22, i64 %call19, i64 %call15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr)), !dbg !533
+  %call23 = call i64 @LLVMBuildAdd(i64 %fget22, i64 %call19, i64 %call15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr)), !dbg !533
   %width = alloca i64, align 8, !dbg !533
   store i64 %call23, ptr %width, align 8, !dbg !533
     #dbg_declare(ptr %width, !515, !DIExpression(), !534)
@@ -2803,42 +2810,42 @@ entry:
   %ctx35 = load i64, ptr %ctx, align 8, !dbg !539
   %xm.ptr36 = inttoptr i64 %ctx35 to ptr, !dbg !539
   %fget37 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr36), !dbg !539
-  %call38 = call i64 @LLVMBuildICmp(i64 %fget37, i64 35, i64 %call23, i64 %call30, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr)), !dbg !539
+  %call38 = call i64 @LLVMBuildICmp(i64 %fget37, i64 35, i64 %call23, i64 %call30, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr)), !dbg !539
   %is_full = alloca i64, align 8, !dbg !539
   store i64 %call38, ptr %is_full, align 8, !dbg !539
     #dbg_declare(ptr %is_full, !518, !DIExpression(), !540)
   %ctx39 = load i64, ptr %ctx, align 8, !dbg !541
   %xm.ptr40 = inttoptr i64 %ctx39 to ptr, !dbg !541
   %fget41 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr40), !dbg !541
-  %call42 = call i64 @LLVMBuildShl(i64 %fget41, i64 %call15, i64 %call23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr)), !dbg !541
+  %call42 = call i64 @LLVMBuildShl(i64 %fget41, i64 %call15, i64 %call23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr)), !dbg !541
   %shl = alloca i64, align 8, !dbg !541
   store i64 %call42, ptr %shl, align 8, !dbg !541
     #dbg_declare(ptr %shl, !519, !DIExpression(), !542)
   %ctx43 = load i64, ptr %ctx, align 8, !dbg !543
   %xm.ptr44 = inttoptr i64 %ctx43 to ptr, !dbg !543
   %fget45 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr44), !dbg !543
-  %call46 = call i64 @LLVMBuildSub(i64 %fget45, i64 %call42, i64 %call15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr)), !dbg !543
+  %call46 = call i64 @LLVMBuildSub(i64 %fget45, i64 %call42, i64 %call15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr)), !dbg !543
   %narrow_mask = alloca i64, align 8, !dbg !543
   store i64 %call46, ptr %narrow_mask, align 8, !dbg !543
     #dbg_declare(ptr %narrow_mask, !520, !DIExpression(), !544)
   %ctx47 = load i64, ptr %ctx, align 8, !dbg !545
   %xm.ptr48 = inttoptr i64 %ctx47 to ptr, !dbg !545
   %fget49 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr48), !dbg !545
-  %call50 = call i64 @LLVMBuildSelect(i64 %fget49, i64 %call38, i64 %call34, i64 %call46, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr)), !dbg !545
+  %call50 = call i64 @LLVMBuildSelect(i64 %fget49, i64 %call38, i64 %call34, i64 %call46, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64) to ptr)), !dbg !545
   %mask = alloca i64, align 8, !dbg !545
   store i64 %call50, ptr %mask, align 8, !dbg !545
     #dbg_declare(ptr %mask, !521, !DIExpression(), !546)
   %ctx51 = load i64, ptr %ctx, align 8, !dbg !547
   %xm.ptr52 = inttoptr i64 %ctx51 to ptr, !dbg !547
   %fget53 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr52), !dbg !547
-  %call54 = call i64 @LLVMBuildLShr(i64 %fget53, i64 %call, i64 %call12, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr)), !dbg !547
+  %call54 = call i64 @LLVMBuildLShr(i64 %fget53, i64 %call, i64 %call12, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.68, i32 0, i32 1) to i64) to ptr)), !dbg !547
   %shifted = alloca i64, align 8, !dbg !547
   store i64 %call54, ptr %shifted, align 8, !dbg !547
     #dbg_declare(ptr %shifted, !522, !DIExpression(), !548)
   %ctx55 = load i64, ptr %ctx, align 8, !dbg !549
   %xm.ptr56 = inttoptr i64 %ctx55 to ptr, !dbg !549
   %fget57 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr56), !dbg !549
-  %call58 = call i64 @LLVMBuildAnd(i64 %fget57, i64 %call54, i64 %call50, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64) to ptr)), !dbg !549
+  %call58 = call i64 @LLVMBuildAnd(i64 %fget57, i64 %call54, i64 %call50, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.69, i32 0, i32 1) to i64) to ptr)), !dbg !549
   ret i64 %call58, !dbg !549
 }
 
@@ -3107,14 +3114,14 @@ declare i64 @BitSliceExpr.__field_get_lo(i64)
 !254 = !DILocation(line: 345, column: 21, scope: !121)
 !255 = !DILocation(line: 345, scope: !121)
 !256 = !DILocation(line: 362, column: 12, scope: !121)
-!257 = !DILocation(line: 381, column: 5, scope: !121)
-!258 = !DILocation(line: 364, column: 13, scope: !121)
-!259 = !DILocation(line: 364, scope: !121)
-!260 = !DILocation(line: 365, column: 13, scope: !121)
-!261 = !DILocation(line: 365, scope: !121)
-!262 = !DILocation(line: 366, column: 13, scope: !121)
-!263 = !DILocation(line: 366, scope: !121)
-!264 = !DILocation(line: 377, column: 17, scope: !121)
+!257 = !DILocation(line: 377, column: 17, scope: !121)
+!258 = !DILocation(line: 392, column: 5, scope: !121)
+!259 = !DILocation(line: 364, column: 13, scope: !121)
+!260 = !DILocation(line: 364, scope: !121)
+!261 = !DILocation(line: 365, column: 13, scope: !121)
+!262 = !DILocation(line: 365, scope: !121)
+!263 = !DILocation(line: 366, column: 13, scope: !121)
+!264 = !DILocation(line: 366, scope: !121)
 !265 = !DILocation(line: 368, column: 17, scope: !121)
 !266 = !DILocation(line: 368, scope: !121)
 !267 = !DILocation(line: 370, column: 21, scope: !121)
@@ -3126,277 +3133,277 @@ declare i64 @BitSliceExpr.__field_get_lo(i64)
 !273 = !DILocation(line: 376, scope: !121)
 !274 = distinct !DISubprogram(name: "codegen_index", linkageName: "codegen_index", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !275)
 !275 = !{!276, !277, !278, !279, !280, !281, !282, !283, !284, !285, !286, !287, !288, !289, !290, !291, !292, !293, !294, !295}
-!276 = !DILocalVariable(name: "subject", scope: !274, file: !1, line: 389, type: !7)
-!277 = !DILocalVariable(name: "start_val", scope: !274, file: !1, line: 390, type: !7)
-!278 = !DILocalVariable(name: "end_val", scope: !274, file: !1, line: 391, type: !7)
-!279 = !DILocalVariable(name: "one", scope: !274, file: !1, line: 393, type: !7)
-!280 = !DILocalVariable(name: "sl_args", scope: !274, file: !1, line: 396, type: !7)
-!281 = !DILocalVariable(name: "sl_fn", scope: !274, file: !1, line: 400, type: !7)
-!282 = !DILocalVariable(name: "sl_ptypes", scope: !274, file: !1, line: 402, type: !7)
-!283 = !DILocalVariable(name: "sl_ty", scope: !274, file: !1, line: 406, type: !7)
-!284 = !DILocalVariable(name: "sl_raw", scope: !274, file: !1, line: 407, type: !7)
-!285 = !DILocalVariable(name: "sl_ty", scope: !274, file: !1, line: 410, type: !7)
-!286 = !DILocalVariable(name: "arr", scope: !274, file: !1, line: 415, type: !7)
-!287 = !DILocalVariable(name: "idx", scope: !274, file: !1, line: 416, type: !7)
-!288 = !DILocalVariable(name: "ba_args", scope: !274, file: !1, line: 419, type: !7)
-!289 = !DILocalVariable(name: "ba_fn", scope: !274, file: !1, line: 422, type: !7)
-!290 = !DILocalVariable(name: "ba_ptypes", scope: !274, file: !1, line: 424, type: !7)
-!291 = !DILocalVariable(name: "ba_ty", scope: !274, file: !1, line: 427, type: !7)
-!292 = !DILocalVariable(name: "ba_ty", scope: !274, file: !1, line: 430, type: !7)
-!293 = !DILocalVariable(name: "index_args", scope: !274, file: !1, line: 433, type: !7)
-!294 = !DILocalVariable(name: "fn_ref", scope: !274, file: !1, line: 436, type: !7)
-!295 = !DILocalVariable(name: "fn_ty", scope: !274, file: !1, line: 437, type: !7)
-!296 = !DILocation(line: 411, column: 13, scope: !274)
-!297 = !DILocation(line: 415, column: 5, scope: !274)
-!298 = !DILocation(line: 415, scope: !274)
-!299 = !DILocation(line: 416, column: 5, scope: !274)
-!300 = !DILocation(line: 416, scope: !274)
-!301 = !DILocation(line: 389, column: 13, scope: !274)
-!302 = !DILocation(line: 389, scope: !274)
-!303 = !DILocation(line: 390, column: 13, scope: !274)
-!304 = !DILocation(line: 390, scope: !274)
-!305 = !DILocation(line: 391, column: 13, scope: !274)
-!306 = !DILocation(line: 391, scope: !274)
-!307 = !DILocation(line: 393, column: 17, scope: !274)
-!308 = !DILocation(line: 393, scope: !274)
-!309 = !DILocation(line: 394, column: 25, scope: !274)
-!310 = !DILocation(line: 396, column: 13, scope: !274)
-!311 = !DILocation(line: 396, scope: !274)
-!312 = !DILocation(line: 400, column: 13, scope: !274)
-!313 = !DILocation(line: 400, scope: !274)
-!314 = !DILocation(line: 402, column: 17, scope: !274)
-!315 = !DILocation(line: 402, scope: !274)
-!316 = !DILocation(line: 406, column: 17, scope: !274)
-!317 = !DILocation(line: 406, scope: !274)
-!318 = !DILocation(line: 407, column: 17, scope: !274)
-!319 = !DILocation(line: 407, scope: !274)
-!320 = !DILocation(line: 408, column: 17, scope: !274)
-!321 = !DILocation(line: 410, column: 13, scope: !274)
-!322 = !DILocation(line: 410, scope: !274)
-!323 = !DILocation(line: 419, column: 9, scope: !274)
-!324 = !DILocation(line: 419, scope: !274)
-!325 = !DILocation(line: 422, column: 9, scope: !274)
-!326 = !DILocation(line: 422, scope: !274)
-!327 = !DILocation(line: 431, column: 9, scope: !274)
-!328 = !DILocation(line: 433, column: 5, scope: !274)
-!329 = !DILocation(line: 433, scope: !274)
-!330 = !DILocation(line: 436, column: 5, scope: !274)
-!331 = !DILocation(line: 436, scope: !274)
-!332 = !DILocation(line: 437, column: 5, scope: !274)
-!333 = !DILocation(line: 437, scope: !274)
-!334 = !DILocation(line: 438, column: 5, scope: !274)
-!335 = !DILocation(line: 424, column: 13, scope: !274)
-!336 = !DILocation(line: 424, scope: !274)
-!337 = !DILocation(line: 427, column: 13, scope: !274)
-!338 = !DILocation(line: 427, scope: !274)
-!339 = !DILocation(line: 428, column: 13, scope: !274)
-!340 = !DILocation(line: 430, column: 9, scope: !274)
-!341 = !DILocation(line: 430, scope: !274)
+!276 = !DILocalVariable(name: "subject", scope: !274, file: !1, line: 400, type: !7)
+!277 = !DILocalVariable(name: "start_val", scope: !274, file: !1, line: 401, type: !7)
+!278 = !DILocalVariable(name: "end_val", scope: !274, file: !1, line: 402, type: !7)
+!279 = !DILocalVariable(name: "one", scope: !274, file: !1, line: 404, type: !7)
+!280 = !DILocalVariable(name: "sl_args", scope: !274, file: !1, line: 407, type: !7)
+!281 = !DILocalVariable(name: "sl_fn", scope: !274, file: !1, line: 411, type: !7)
+!282 = !DILocalVariable(name: "sl_ptypes", scope: !274, file: !1, line: 413, type: !7)
+!283 = !DILocalVariable(name: "sl_ty", scope: !274, file: !1, line: 417, type: !7)
+!284 = !DILocalVariable(name: "sl_raw", scope: !274, file: !1, line: 418, type: !7)
+!285 = !DILocalVariable(name: "sl_ty", scope: !274, file: !1, line: 421, type: !7)
+!286 = !DILocalVariable(name: "arr", scope: !274, file: !1, line: 426, type: !7)
+!287 = !DILocalVariable(name: "idx", scope: !274, file: !1, line: 427, type: !7)
+!288 = !DILocalVariable(name: "ba_args", scope: !274, file: !1, line: 430, type: !7)
+!289 = !DILocalVariable(name: "ba_fn", scope: !274, file: !1, line: 433, type: !7)
+!290 = !DILocalVariable(name: "ba_ptypes", scope: !274, file: !1, line: 435, type: !7)
+!291 = !DILocalVariable(name: "ba_ty", scope: !274, file: !1, line: 438, type: !7)
+!292 = !DILocalVariable(name: "ba_ty", scope: !274, file: !1, line: 441, type: !7)
+!293 = !DILocalVariable(name: "index_args", scope: !274, file: !1, line: 444, type: !7)
+!294 = !DILocalVariable(name: "fn_ref", scope: !274, file: !1, line: 447, type: !7)
+!295 = !DILocalVariable(name: "fn_ty", scope: !274, file: !1, line: 448, type: !7)
+!296 = !DILocation(line: 422, column: 13, scope: !274)
+!297 = !DILocation(line: 426, column: 5, scope: !274)
+!298 = !DILocation(line: 426, scope: !274)
+!299 = !DILocation(line: 427, column: 5, scope: !274)
+!300 = !DILocation(line: 427, scope: !274)
+!301 = !DILocation(line: 400, column: 13, scope: !274)
+!302 = !DILocation(line: 400, scope: !274)
+!303 = !DILocation(line: 401, column: 13, scope: !274)
+!304 = !DILocation(line: 401, scope: !274)
+!305 = !DILocation(line: 402, column: 13, scope: !274)
+!306 = !DILocation(line: 402, scope: !274)
+!307 = !DILocation(line: 404, column: 17, scope: !274)
+!308 = !DILocation(line: 404, scope: !274)
+!309 = !DILocation(line: 405, column: 25, scope: !274)
+!310 = !DILocation(line: 407, column: 13, scope: !274)
+!311 = !DILocation(line: 407, scope: !274)
+!312 = !DILocation(line: 411, column: 13, scope: !274)
+!313 = !DILocation(line: 411, scope: !274)
+!314 = !DILocation(line: 413, column: 17, scope: !274)
+!315 = !DILocation(line: 413, scope: !274)
+!316 = !DILocation(line: 417, column: 17, scope: !274)
+!317 = !DILocation(line: 417, scope: !274)
+!318 = !DILocation(line: 418, column: 17, scope: !274)
+!319 = !DILocation(line: 418, scope: !274)
+!320 = !DILocation(line: 419, column: 17, scope: !274)
+!321 = !DILocation(line: 421, column: 13, scope: !274)
+!322 = !DILocation(line: 421, scope: !274)
+!323 = !DILocation(line: 430, column: 9, scope: !274)
+!324 = !DILocation(line: 430, scope: !274)
+!325 = !DILocation(line: 433, column: 9, scope: !274)
+!326 = !DILocation(line: 433, scope: !274)
+!327 = !DILocation(line: 442, column: 9, scope: !274)
+!328 = !DILocation(line: 444, column: 5, scope: !274)
+!329 = !DILocation(line: 444, scope: !274)
+!330 = !DILocation(line: 447, column: 5, scope: !274)
+!331 = !DILocation(line: 447, scope: !274)
+!332 = !DILocation(line: 448, column: 5, scope: !274)
+!333 = !DILocation(line: 448, scope: !274)
+!334 = !DILocation(line: 449, column: 5, scope: !274)
+!335 = !DILocation(line: 435, column: 13, scope: !274)
+!336 = !DILocation(line: 435, scope: !274)
+!337 = !DILocation(line: 438, column: 13, scope: !274)
+!338 = !DILocation(line: 438, scope: !274)
+!339 = !DILocation(line: 439, column: 13, scope: !274)
+!340 = !DILocation(line: 441, column: 9, scope: !274)
+!341 = !DILocation(line: 441, scope: !274)
 !342 = distinct !DISubprogram(name: "codegen_slice", linkageName: "codegen_slice", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !343)
 !343 = !{!344, !345, !346, !347, !348, !349, !350, !351, !352}
-!344 = !DILocalVariable(name: "subject", scope: !342, file: !1, line: 445, type: !7)
-!345 = !DILocalVariable(name: "low", scope: !342, file: !1, line: 448, type: !7)
-!346 = !DILocalVariable(name: "high", scope: !342, file: !1, line: 456, type: !7)
-!347 = !DILocalVariable(name: "sl_args", scope: !342, file: !1, line: 462, type: !7)
-!348 = !DILocalVariable(name: "sl_fn", scope: !342, file: !1, line: 466, type: !7)
-!349 = !DILocalVariable(name: "sl_ptypes", scope: !342, file: !1, line: 468, type: !7)
-!350 = !DILocalVariable(name: "sl_ty", scope: !342, file: !1, line: 472, type: !7)
-!351 = !DILocalVariable(name: "sl_raw", scope: !342, file: !1, line: 473, type: !7)
-!352 = !DILocalVariable(name: "sl_ty", scope: !342, file: !1, line: 476, type: !7)
-!353 = !DILocation(line: 445, column: 5, scope: !342)
-!354 = !DILocation(line: 445, scope: !342)
-!355 = !DILocation(line: 448, column: 5, scope: !342)
-!356 = !DILocation(line: 448, scope: !342)
-!357 = !DILocation(line: 450, column: 34, scope: !342)
-!358 = !DILocation(line: 456, column: 5, scope: !342)
-!359 = !DILocation(line: 456, scope: !342)
-!360 = !DILocation(line: 458, column: 35, scope: !342)
-!361 = !DILocation(line: 462, column: 5, scope: !342)
-!362 = !DILocation(line: 462, scope: !342)
-!363 = !DILocation(line: 466, column: 5, scope: !342)
-!364 = !DILocation(line: 466, scope: !342)
-!365 = !DILocation(line: 468, column: 9, scope: !342)
-!366 = !DILocation(line: 468, scope: !342)
-!367 = !DILocation(line: 472, column: 9, scope: !342)
-!368 = !DILocation(line: 472, scope: !342)
-!369 = !DILocation(line: 473, column: 9, scope: !342)
-!370 = !DILocation(line: 473, scope: !342)
-!371 = !DILocation(line: 474, column: 9, scope: !342)
-!372 = !DILocation(line: 476, column: 5, scope: !342)
-!373 = !DILocation(line: 476, scope: !342)
-!374 = !DILocation(line: 477, column: 5, scope: !342)
+!344 = !DILocalVariable(name: "subject", scope: !342, file: !1, line: 456, type: !7)
+!345 = !DILocalVariable(name: "low", scope: !342, file: !1, line: 459, type: !7)
+!346 = !DILocalVariable(name: "high", scope: !342, file: !1, line: 467, type: !7)
+!347 = !DILocalVariable(name: "sl_args", scope: !342, file: !1, line: 473, type: !7)
+!348 = !DILocalVariable(name: "sl_fn", scope: !342, file: !1, line: 477, type: !7)
+!349 = !DILocalVariable(name: "sl_ptypes", scope: !342, file: !1, line: 479, type: !7)
+!350 = !DILocalVariable(name: "sl_ty", scope: !342, file: !1, line: 483, type: !7)
+!351 = !DILocalVariable(name: "sl_raw", scope: !342, file: !1, line: 484, type: !7)
+!352 = !DILocalVariable(name: "sl_ty", scope: !342, file: !1, line: 487, type: !7)
+!353 = !DILocation(line: 456, column: 5, scope: !342)
+!354 = !DILocation(line: 456, scope: !342)
+!355 = !DILocation(line: 459, column: 5, scope: !342)
+!356 = !DILocation(line: 459, scope: !342)
+!357 = !DILocation(line: 461, column: 34, scope: !342)
+!358 = !DILocation(line: 467, column: 5, scope: !342)
+!359 = !DILocation(line: 467, scope: !342)
+!360 = !DILocation(line: 469, column: 35, scope: !342)
+!361 = !DILocation(line: 473, column: 5, scope: !342)
+!362 = !DILocation(line: 473, scope: !342)
+!363 = !DILocation(line: 477, column: 5, scope: !342)
+!364 = !DILocation(line: 477, scope: !342)
+!365 = !DILocation(line: 479, column: 9, scope: !342)
+!366 = !DILocation(line: 479, scope: !342)
+!367 = !DILocation(line: 483, column: 9, scope: !342)
+!368 = !DILocation(line: 483, scope: !342)
+!369 = !DILocation(line: 484, column: 9, scope: !342)
+!370 = !DILocation(line: 484, scope: !342)
+!371 = !DILocation(line: 485, column: 9, scope: !342)
+!372 = !DILocation(line: 487, column: 5, scope: !342)
+!373 = !DILocation(line: 487, scope: !342)
+!374 = !DILocation(line: 488, column: 5, scope: !342)
 !375 = distinct !DISubprogram(name: "codegen_struct_lit", linkageName: "codegen_struct_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !376)
 !376 = !{!377, !378, !379, !380, !381, !382, !383, !384, !385, !386, !387, !388, !389, !390, !391, !392, !393, !394, !395, !396, !397, !398, !399, !400, !401, !402, !403, !404}
-!377 = !DILocalVariable(name: "sname", scope: !375, file: !1, line: 483, type: !7)
-!378 = !DILocalVariable(name: "inits", scope: !375, file: !1, line: 485, type: !7)
-!379 = !DILocalVariable(name: "init_count", scope: !375, file: !1, line: 486, type: !7)
-!380 = !DILocalVariable(name: "ptr_val", scope: !375, file: !1, line: 487, type: !7)
-!381 = !DILocalVariable(name: "len_val", scope: !375, file: !1, line: 488, type: !7)
-!382 = !DILocalVariable(name: "init_s", scope: !375, file: !1, line: 490, type: !7)
-!383 = !DILocalVariable(name: "fname", scope: !375, file: !1, line: 491, type: !7)
-!384 = !DILocalVariable(name: "fval_expr", scope: !375, file: !1, line: 492, type: !7)
-!385 = !DILocalVariable(name: "fval", scope: !375, file: !1, line: 493, type: !7)
-!386 = !DILocalVariable(name: "sfn", scope: !375, file: !1, line: 501, type: !7)
-!387 = !DILocalVariable(name: "sft", scope: !375, file: !1, line: 502, type: !7)
-!388 = !DILocalVariable(name: "sargs", scope: !375, file: !1, line: 503, type: !7)
-!389 = !DILocalVariable(name: "sname", scope: !375, file: !1, line: 510, type: !7)
-!390 = !DILocalVariable(name: "field_count", scope: !375, file: !1, line: 511, type: !7)
-!391 = !DILocalVariable(name: "inits", scope: !375, file: !1, line: 514, type: !7)
-!392 = !DILocalVariable(name: "init_count", scope: !375, file: !1, line: 515, type: !7)
-!393 = !DILocalVariable(name: "init_r", scope: !375, file: !1, line: 522, type: !7)
-!394 = !DILocalVariable(name: "rname", scope: !375, file: !1, line: 523, type: !7)
-!395 = !DILocalVariable(name: "struct_ty", scope: !375, file: !1, line: 531, type: !7)
-!396 = !DILocalVariable(name: "alloca", scope: !375, file: !1, line: 535, type: !7)
-!397 = !DILocalVariable(name: "inits", scope: !375, file: !1, line: 538, type: !7)
-!398 = !DILocalVariable(name: "init_count", scope: !375, file: !1, line: 539, type: !7)
-!399 = !DILocalVariable(name: "init_i", scope: !375, file: !1, line: 541, type: !7)
-!400 = !DILocalVariable(name: "fname", scope: !375, file: !1, line: 542, type: !7)
-!401 = !DILocalVariable(name: "fval_expr", scope: !375, file: !1, line: 543, type: !7)
-!402 = !DILocalVariable(name: "fval", scope: !375, file: !1, line: 544, type: !7)
-!403 = !DILocalVariable(name: "idx", scope: !375, file: !1, line: 547, type: !7)
-!404 = !DILocalVariable(name: "gep", scope: !375, file: !1, line: 549, type: !7)
-!405 = !DILocation(line: 483, column: 5, scope: !375)
-!406 = !DILocation(line: 483, scope: !375)
-!407 = !DILocation(line: 485, column: 9, scope: !375)
-!408 = !DILocation(line: 485, scope: !375)
-!409 = !DILocation(line: 486, column: 9, scope: !375)
-!410 = !DILocation(line: 486, scope: !375)
-!411 = !DILocation(line: 487, column: 9, scope: !375)
-!412 = !DILocation(line: 487, scope: !375)
-!413 = !DILocation(line: 488, column: 9, scope: !375)
-!414 = !DILocation(line: 488, scope: !375)
-!415 = !DILocation(line: 489, column: 9, scope: !375)
-!416 = !DILocation(line: 506, column: 9, scope: !375)
-!417 = !DILocation(line: 510, column: 5, scope: !375)
-!418 = !DILocation(line: 510, scope: !375)
-!419 = !DILocation(line: 511, column: 5, scope: !375)
-!420 = !DILocation(line: 511, scope: !375)
-!421 = !DILocation(line: 490, column: 13, scope: !375)
-!422 = !DILocation(line: 490, scope: !375)
-!423 = !DILocation(line: 491, column: 13, scope: !375)
-!424 = !DILocation(line: 491, scope: !375)
-!425 = !DILocation(line: 492, column: 13, scope: !375)
-!426 = !DILocation(line: 492, scope: !375)
-!427 = !DILocation(line: 493, column: 13, scope: !375)
-!428 = !DILocation(line: 493, scope: !375)
-!429 = !DILocation(line: 498, column: 25, scope: !375)
-!430 = !DILocation(line: 501, column: 9, scope: !375)
-!431 = !DILocation(line: 501, scope: !375)
-!432 = !DILocation(line: 502, column: 9, scope: !375)
-!433 = !DILocation(line: 502, scope: !375)
-!434 = !DILocation(line: 503, column: 9, scope: !375)
-!435 = !DILocation(line: 503, scope: !375)
-!436 = !DILocation(line: 495, column: 25, scope: !375)
-!437 = !DILocation(line: 514, column: 9, scope: !375)
-!438 = !DILocation(line: 514, scope: !375)
-!439 = !DILocation(line: 515, column: 9, scope: !375)
-!440 = !DILocation(line: 515, scope: !375)
-!441 = !DILocation(line: 527, column: 21, scope: !375)
-!442 = !DILocation(line: 531, column: 5, scope: !375)
-!443 = !DILocation(line: 531, scope: !375)
-!444 = !DILocation(line: 535, column: 5, scope: !375)
-!445 = !DILocation(line: 535, scope: !375)
-!446 = !DILocation(line: 538, column: 5, scope: !375)
-!447 = !DILocation(line: 538, scope: !375)
-!448 = !DILocation(line: 539, column: 5, scope: !375)
-!449 = !DILocation(line: 539, scope: !375)
-!450 = !DILocation(line: 540, column: 5, scope: !375)
-!451 = !DILocation(line: 518, column: 13, scope: !375)
-!452 = !DILocation(line: 521, column: 9, scope: !375)
-!453 = !DILocation(line: 522, column: 13, scope: !375)
-!454 = !DILocation(line: 522, scope: !375)
-!455 = !DILocation(line: 523, column: 13, scope: !375)
-!456 = !DILocation(line: 523, scope: !375)
-!457 = !DILocation(line: 541, column: 9, scope: !375)
-!458 = !DILocation(line: 541, scope: !375)
-!459 = !DILocation(line: 542, column: 9, scope: !375)
-!460 = !DILocation(line: 542, scope: !375)
-!461 = !DILocation(line: 543, column: 9, scope: !375)
-!462 = !DILocation(line: 543, scope: !375)
-!463 = !DILocation(line: 544, column: 9, scope: !375)
-!464 = !DILocation(line: 544, scope: !375)
-!465 = !DILocation(line: 547, column: 9, scope: !375)
-!466 = !DILocation(line: 547, scope: !375)
-!467 = !DILocation(line: 549, column: 13, scope: !375)
-!468 = !DILocation(line: 560, column: 5, scope: !375)
-!469 = !DILocation(line: 549, scope: !375)
+!377 = !DILocalVariable(name: "sname", scope: !375, file: !1, line: 494, type: !7)
+!378 = !DILocalVariable(name: "inits", scope: !375, file: !1, line: 496, type: !7)
+!379 = !DILocalVariable(name: "init_count", scope: !375, file: !1, line: 497, type: !7)
+!380 = !DILocalVariable(name: "ptr_val", scope: !375, file: !1, line: 498, type: !7)
+!381 = !DILocalVariable(name: "len_val", scope: !375, file: !1, line: 499, type: !7)
+!382 = !DILocalVariable(name: "init_s", scope: !375, file: !1, line: 501, type: !7)
+!383 = !DILocalVariable(name: "fname", scope: !375, file: !1, line: 502, type: !7)
+!384 = !DILocalVariable(name: "fval_expr", scope: !375, file: !1, line: 503, type: !7)
+!385 = !DILocalVariable(name: "fval", scope: !375, file: !1, line: 504, type: !7)
+!386 = !DILocalVariable(name: "sfn", scope: !375, file: !1, line: 512, type: !7)
+!387 = !DILocalVariable(name: "sft", scope: !375, file: !1, line: 513, type: !7)
+!388 = !DILocalVariable(name: "sargs", scope: !375, file: !1, line: 514, type: !7)
+!389 = !DILocalVariable(name: "sname", scope: !375, file: !1, line: 521, type: !7)
+!390 = !DILocalVariable(name: "field_count", scope: !375, file: !1, line: 522, type: !7)
+!391 = !DILocalVariable(name: "inits", scope: !375, file: !1, line: 525, type: !7)
+!392 = !DILocalVariable(name: "init_count", scope: !375, file: !1, line: 526, type: !7)
+!393 = !DILocalVariable(name: "init_r", scope: !375, file: !1, line: 533, type: !7)
+!394 = !DILocalVariable(name: "rname", scope: !375, file: !1, line: 534, type: !7)
+!395 = !DILocalVariable(name: "struct_ty", scope: !375, file: !1, line: 542, type: !7)
+!396 = !DILocalVariable(name: "alloca", scope: !375, file: !1, line: 546, type: !7)
+!397 = !DILocalVariable(name: "inits", scope: !375, file: !1, line: 549, type: !7)
+!398 = !DILocalVariable(name: "init_count", scope: !375, file: !1, line: 550, type: !7)
+!399 = !DILocalVariable(name: "init_i", scope: !375, file: !1, line: 552, type: !7)
+!400 = !DILocalVariable(name: "fname", scope: !375, file: !1, line: 553, type: !7)
+!401 = !DILocalVariable(name: "fval_expr", scope: !375, file: !1, line: 554, type: !7)
+!402 = !DILocalVariable(name: "fval", scope: !375, file: !1, line: 555, type: !7)
+!403 = !DILocalVariable(name: "idx", scope: !375, file: !1, line: 558, type: !7)
+!404 = !DILocalVariable(name: "gep", scope: !375, file: !1, line: 560, type: !7)
+!405 = !DILocation(line: 494, column: 5, scope: !375)
+!406 = !DILocation(line: 494, scope: !375)
+!407 = !DILocation(line: 496, column: 9, scope: !375)
+!408 = !DILocation(line: 496, scope: !375)
+!409 = !DILocation(line: 497, column: 9, scope: !375)
+!410 = !DILocation(line: 497, scope: !375)
+!411 = !DILocation(line: 498, column: 9, scope: !375)
+!412 = !DILocation(line: 498, scope: !375)
+!413 = !DILocation(line: 499, column: 9, scope: !375)
+!414 = !DILocation(line: 499, scope: !375)
+!415 = !DILocation(line: 500, column: 9, scope: !375)
+!416 = !DILocation(line: 517, column: 9, scope: !375)
+!417 = !DILocation(line: 521, column: 5, scope: !375)
+!418 = !DILocation(line: 521, scope: !375)
+!419 = !DILocation(line: 522, column: 5, scope: !375)
+!420 = !DILocation(line: 522, scope: !375)
+!421 = !DILocation(line: 501, column: 13, scope: !375)
+!422 = !DILocation(line: 501, scope: !375)
+!423 = !DILocation(line: 502, column: 13, scope: !375)
+!424 = !DILocation(line: 502, scope: !375)
+!425 = !DILocation(line: 503, column: 13, scope: !375)
+!426 = !DILocation(line: 503, scope: !375)
+!427 = !DILocation(line: 504, column: 13, scope: !375)
+!428 = !DILocation(line: 504, scope: !375)
+!429 = !DILocation(line: 509, column: 25, scope: !375)
+!430 = !DILocation(line: 512, column: 9, scope: !375)
+!431 = !DILocation(line: 512, scope: !375)
+!432 = !DILocation(line: 513, column: 9, scope: !375)
+!433 = !DILocation(line: 513, scope: !375)
+!434 = !DILocation(line: 514, column: 9, scope: !375)
+!435 = !DILocation(line: 514, scope: !375)
+!436 = !DILocation(line: 506, column: 25, scope: !375)
+!437 = !DILocation(line: 525, column: 9, scope: !375)
+!438 = !DILocation(line: 525, scope: !375)
+!439 = !DILocation(line: 526, column: 9, scope: !375)
+!440 = !DILocation(line: 526, scope: !375)
+!441 = !DILocation(line: 538, column: 21, scope: !375)
+!442 = !DILocation(line: 542, column: 5, scope: !375)
+!443 = !DILocation(line: 542, scope: !375)
+!444 = !DILocation(line: 546, column: 5, scope: !375)
+!445 = !DILocation(line: 546, scope: !375)
+!446 = !DILocation(line: 549, column: 5, scope: !375)
+!447 = !DILocation(line: 549, scope: !375)
+!448 = !DILocation(line: 550, column: 5, scope: !375)
+!449 = !DILocation(line: 550, scope: !375)
+!450 = !DILocation(line: 551, column: 5, scope: !375)
+!451 = !DILocation(line: 529, column: 13, scope: !375)
+!452 = !DILocation(line: 532, column: 9, scope: !375)
+!453 = !DILocation(line: 533, column: 13, scope: !375)
+!454 = !DILocation(line: 533, scope: !375)
+!455 = !DILocation(line: 534, column: 13, scope: !375)
+!456 = !DILocation(line: 534, scope: !375)
+!457 = !DILocation(line: 552, column: 9, scope: !375)
+!458 = !DILocation(line: 552, scope: !375)
+!459 = !DILocation(line: 553, column: 9, scope: !375)
+!460 = !DILocation(line: 553, scope: !375)
+!461 = !DILocation(line: 554, column: 9, scope: !375)
+!462 = !DILocation(line: 554, scope: !375)
+!463 = !DILocation(line: 555, column: 9, scope: !375)
+!464 = !DILocation(line: 555, scope: !375)
+!465 = !DILocation(line: 558, column: 9, scope: !375)
+!466 = !DILocation(line: 558, scope: !375)
+!467 = !DILocation(line: 560, column: 13, scope: !375)
+!468 = !DILocation(line: 571, column: 5, scope: !375)
+!469 = !DILocation(line: 560, scope: !375)
 !470 = distinct !DISubprogram(name: "codegen_array_lit", linkageName: "codegen_array_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !471)
 !471 = !{!472, !473, !474, !475, !476, !477, !478, !479, !480, !481, !482}
-!472 = !DILocalVariable(name: "elems", scope: !470, file: !1, line: 564, type: !7)
-!473 = !DILocalVariable(name: "count", scope: !470, file: !1, line: 565, type: !7)
-!474 = !DILocalVariable(name: "cap_args", scope: !470, file: !1, line: 570, type: !7)
-!475 = !DILocalVariable(name: "cap_fn", scope: !470, file: !1, line: 572, type: !7)
-!476 = !DILocalVariable(name: "cap_ty", scope: !470, file: !1, line: 573, type: !7)
-!477 = !DILocalVariable(name: "list_val", scope: !470, file: !1, line: 574, type: !7)
-!478 = !DILocalVariable(name: "push_fn", scope: !470, file: !1, line: 576, type: !7)
-!479 = !DILocalVariable(name: "push_ty", scope: !470, file: !1, line: 577, type: !7)
-!480 = !DILocalVariable(name: "elem_val", scope: !470, file: !1, line: 579, type: !7)
-!481 = !DILocalVariable(name: "push_args", scope: !470, file: !1, line: 580, type: !7)
-!482 = !DILocalVariable(name: "_push", scope: !470, file: !1, line: 589, type: !7)
-!483 = !DILocation(line: 564, column: 5, scope: !470)
-!484 = !DILocation(line: 564, scope: !470)
-!485 = !DILocation(line: 565, column: 5, scope: !470)
-!486 = !DILocation(line: 565, scope: !470)
-!487 = !DILocation(line: 567, column: 9, scope: !470)
-!488 = !DILocation(line: 570, column: 5, scope: !470)
-!489 = !DILocation(line: 570, scope: !470)
-!490 = !DILocation(line: 572, column: 5, scope: !470)
-!491 = !DILocation(line: 572, scope: !470)
-!492 = !DILocation(line: 573, column: 5, scope: !470)
-!493 = !DILocation(line: 573, scope: !470)
-!494 = !DILocation(line: 574, column: 5, scope: !470)
-!495 = !DILocation(line: 574, scope: !470)
-!496 = !DILocation(line: 576, column: 5, scope: !470)
-!497 = !DILocation(line: 576, scope: !470)
-!498 = !DILocation(line: 577, column: 5, scope: !470)
-!499 = !DILocation(line: 577, scope: !470)
-!500 = !DILocation(line: 578, column: 5, scope: !470)
-!501 = !DILocation(line: 579, column: 9, scope: !470)
-!502 = !DILocation(line: 579, scope: !470)
-!503 = !DILocation(line: 580, column: 9, scope: !470)
-!504 = !DILocation(line: 580, scope: !470)
-!505 = !DILocation(line: 589, column: 9, scope: !470)
-!506 = !DILocation(line: 591, column: 5, scope: !470)
-!507 = !DILocation(line: 589, scope: !470)
+!472 = !DILocalVariable(name: "elems", scope: !470, file: !1, line: 575, type: !7)
+!473 = !DILocalVariable(name: "count", scope: !470, file: !1, line: 576, type: !7)
+!474 = !DILocalVariable(name: "cap_args", scope: !470, file: !1, line: 581, type: !7)
+!475 = !DILocalVariable(name: "cap_fn", scope: !470, file: !1, line: 583, type: !7)
+!476 = !DILocalVariable(name: "cap_ty", scope: !470, file: !1, line: 584, type: !7)
+!477 = !DILocalVariable(name: "list_val", scope: !470, file: !1, line: 585, type: !7)
+!478 = !DILocalVariable(name: "push_fn", scope: !470, file: !1, line: 587, type: !7)
+!479 = !DILocalVariable(name: "push_ty", scope: !470, file: !1, line: 588, type: !7)
+!480 = !DILocalVariable(name: "elem_val", scope: !470, file: !1, line: 590, type: !7)
+!481 = !DILocalVariable(name: "push_args", scope: !470, file: !1, line: 591, type: !7)
+!482 = !DILocalVariable(name: "_push", scope: !470, file: !1, line: 600, type: !7)
+!483 = !DILocation(line: 575, column: 5, scope: !470)
+!484 = !DILocation(line: 575, scope: !470)
+!485 = !DILocation(line: 576, column: 5, scope: !470)
+!486 = !DILocation(line: 576, scope: !470)
+!487 = !DILocation(line: 578, column: 9, scope: !470)
+!488 = !DILocation(line: 581, column: 5, scope: !470)
+!489 = !DILocation(line: 581, scope: !470)
+!490 = !DILocation(line: 583, column: 5, scope: !470)
+!491 = !DILocation(line: 583, scope: !470)
+!492 = !DILocation(line: 584, column: 5, scope: !470)
+!493 = !DILocation(line: 584, scope: !470)
+!494 = !DILocation(line: 585, column: 5, scope: !470)
+!495 = !DILocation(line: 585, scope: !470)
+!496 = !DILocation(line: 587, column: 5, scope: !470)
+!497 = !DILocation(line: 587, scope: !470)
+!498 = !DILocation(line: 588, column: 5, scope: !470)
+!499 = !DILocation(line: 588, scope: !470)
+!500 = !DILocation(line: 589, column: 5, scope: !470)
+!501 = !DILocation(line: 590, column: 9, scope: !470)
+!502 = !DILocation(line: 590, scope: !470)
+!503 = !DILocation(line: 591, column: 9, scope: !470)
+!504 = !DILocation(line: 591, scope: !470)
+!505 = !DILocation(line: 600, column: 9, scope: !470)
+!506 = !DILocation(line: 602, column: 5, scope: !470)
+!507 = !DILocation(line: 600, scope: !470)
 !508 = distinct !DISubprogram(name: "codegen_bitslice", linkageName: "codegen_bitslice", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !509)
 !509 = !{!510, !511, !512, !513, !514, !515, !516, !517, !518, !519, !520, !521, !522}
-!510 = !DILocalVariable(name: "val", scope: !508, file: !1, line: 599, type: !7)
-!511 = !DILocalVariable(name: "hi_val", scope: !508, file: !1, line: 600, type: !7)
-!512 = !DILocalVariable(name: "lo_val", scope: !508, file: !1, line: 601, type: !7)
-!513 = !DILocalVariable(name: "one", scope: !508, file: !1, line: 602, type: !7)
-!514 = !DILocalVariable(name: "diff", scope: !508, file: !1, line: 603, type: !7)
-!515 = !DILocalVariable(name: "width", scope: !508, file: !1, line: 604, type: !7)
-!516 = !DILocalVariable(name: "c64", scope: !508, file: !1, line: 606, type: !7)
-!517 = !DILocalVariable(name: "all_ones", scope: !508, file: !1, line: 607, type: !7)
-!518 = !DILocalVariable(name: "is_full", scope: !508, file: !1, line: 608, type: !7)
-!519 = !DILocalVariable(name: "shl", scope: !508, file: !1, line: 609, type: !7)
-!520 = !DILocalVariable(name: "narrow_mask", scope: !508, file: !1, line: 610, type: !7)
-!521 = !DILocalVariable(name: "mask", scope: !508, file: !1, line: 611, type: !7)
-!522 = !DILocalVariable(name: "shifted", scope: !508, file: !1, line: 612, type: !7)
-!523 = !DILocation(line: 599, column: 5, scope: !508)
-!524 = !DILocation(line: 599, scope: !508)
-!525 = !DILocation(line: 600, column: 5, scope: !508)
-!526 = !DILocation(line: 600, scope: !508)
-!527 = !DILocation(line: 601, column: 5, scope: !508)
-!528 = !DILocation(line: 601, scope: !508)
-!529 = !DILocation(line: 602, column: 5, scope: !508)
-!530 = !DILocation(line: 602, scope: !508)
-!531 = !DILocation(line: 603, column: 5, scope: !508)
-!532 = !DILocation(line: 603, scope: !508)
-!533 = !DILocation(line: 604, column: 5, scope: !508)
-!534 = !DILocation(line: 604, scope: !508)
-!535 = !DILocation(line: 606, column: 5, scope: !508)
-!536 = !DILocation(line: 606, scope: !508)
-!537 = !DILocation(line: 607, column: 5, scope: !508)
-!538 = !DILocation(line: 607, scope: !508)
-!539 = !DILocation(line: 608, column: 5, scope: !508)
-!540 = !DILocation(line: 608, scope: !508)
-!541 = !DILocation(line: 609, column: 5, scope: !508)
-!542 = !DILocation(line: 609, scope: !508)
-!543 = !DILocation(line: 610, column: 5, scope: !508)
-!544 = !DILocation(line: 610, scope: !508)
-!545 = !DILocation(line: 611, column: 5, scope: !508)
-!546 = !DILocation(line: 611, scope: !508)
-!547 = !DILocation(line: 612, column: 5, scope: !508)
-!548 = !DILocation(line: 612, scope: !508)
-!549 = !DILocation(line: 613, column: 5, scope: !508)
+!510 = !DILocalVariable(name: "val", scope: !508, file: !1, line: 610, type: !7)
+!511 = !DILocalVariable(name: "hi_val", scope: !508, file: !1, line: 611, type: !7)
+!512 = !DILocalVariable(name: "lo_val", scope: !508, file: !1, line: 612, type: !7)
+!513 = !DILocalVariable(name: "one", scope: !508, file: !1, line: 613, type: !7)
+!514 = !DILocalVariable(name: "diff", scope: !508, file: !1, line: 614, type: !7)
+!515 = !DILocalVariable(name: "width", scope: !508, file: !1, line: 615, type: !7)
+!516 = !DILocalVariable(name: "c64", scope: !508, file: !1, line: 617, type: !7)
+!517 = !DILocalVariable(name: "all_ones", scope: !508, file: !1, line: 618, type: !7)
+!518 = !DILocalVariable(name: "is_full", scope: !508, file: !1, line: 619, type: !7)
+!519 = !DILocalVariable(name: "shl", scope: !508, file: !1, line: 620, type: !7)
+!520 = !DILocalVariable(name: "narrow_mask", scope: !508, file: !1, line: 621, type: !7)
+!521 = !DILocalVariable(name: "mask", scope: !508, file: !1, line: 622, type: !7)
+!522 = !DILocalVariable(name: "shifted", scope: !508, file: !1, line: 623, type: !7)
+!523 = !DILocation(line: 610, column: 5, scope: !508)
+!524 = !DILocation(line: 610, scope: !508)
+!525 = !DILocation(line: 611, column: 5, scope: !508)
+!526 = !DILocation(line: 611, scope: !508)
+!527 = !DILocation(line: 612, column: 5, scope: !508)
+!528 = !DILocation(line: 612, scope: !508)
+!529 = !DILocation(line: 613, column: 5, scope: !508)
+!530 = !DILocation(line: 613, scope: !508)
+!531 = !DILocation(line: 614, column: 5, scope: !508)
+!532 = !DILocation(line: 614, scope: !508)
+!533 = !DILocation(line: 615, column: 5, scope: !508)
+!534 = !DILocation(line: 615, scope: !508)
+!535 = !DILocation(line: 617, column: 5, scope: !508)
+!536 = !DILocation(line: 617, scope: !508)
+!537 = !DILocation(line: 618, column: 5, scope: !508)
+!538 = !DILocation(line: 618, scope: !508)
+!539 = !DILocation(line: 619, column: 5, scope: !508)
+!540 = !DILocation(line: 619, scope: !508)
+!541 = !DILocation(line: 620, column: 5, scope: !508)
+!542 = !DILocation(line: 620, scope: !508)
+!543 = !DILocation(line: 621, column: 5, scope: !508)
+!544 = !DILocation(line: 621, scope: !508)
+!545 = !DILocation(line: 622, column: 5, scope: !508)
+!546 = !DILocation(line: 622, scope: !508)
+!547 = !DILocation(line: 623, column: 5, scope: !508)
+!548 = !DILocation(line: 623, scope: !508)
+!549 = !DILocation(line: 624, column: 5, scope: !508)

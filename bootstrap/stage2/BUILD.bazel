@@ -39,7 +39,7 @@
 #   bazel build //bootstrap/stage2:velac2_self      # self-hosting verification
 #   bazel build //bootstrap/stage2:velac2_seed      # legacy bridge compiler (test-only)
 
-load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary")
+load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_library_xstruct", "vela_ll_binary")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================
@@ -258,6 +258,13 @@ vela_library(
         # at runtime; the no-op shim suffices).
         exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
+    # P-LIVE-050 Phase 1: --struct-types support exists in velac2_frozen
+    # (seed refresh in this commit), but the two-pass `vela_library_xstruct`
+    # wiring is intentionally deferred — see deviations note in the
+    # p050 phase 1 iter-2 report and the pitfalls-live.md entry. The
+    # latent ~101 sites in src/** remain (silent in single-file mode);
+    # Phase 2 will land the production wiring once a Vela-typed (not
+    # LLVM-typed) cross-module field manifest is available.
     compiler = ":velac2_frozen",
 )
 

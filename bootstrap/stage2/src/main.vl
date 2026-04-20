@@ -19,6 +19,7 @@ use passes {
 }
 use driver { default_target_triple, print_usage, read_file, print_hir_decl_names }
 use project { make_output_path }
+use manifest { read_struct_types_file, load_struct_types_manifest }
 
 // External runtime/libc declarations
 fn __vela_get_argc() i32
@@ -98,6 +99,8 @@ struct CliOptions {
     enable_hir: bool
     enable_mir: bool
     no_mir: bool
+    struct_types_path: string
+    struct_types_cstr: u64
 }
 
 fn make_arg_string(i: i32) string {
@@ -123,6 +126,8 @@ fn parse_cli(argc: i32) CliOptions {
         enable_hir: true,
         enable_mir: true,
         no_mir: false,
+        struct_types_path: "",
+        struct_types_cstr: 0,
     }
 
     var i: i32 = 1
@@ -239,6 +244,17 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--struct-types" {
+            i = i + 1
+            if i >= argc {
+                eprintln("vela: error: --struct-types requires an argument")
+                __libc_exit(1)
+            }
+            opts.struct_types_path = make_arg_string(i)
+            opts.struct_types_cstr = __vela_get_arg_cstr(i)
+            i = i + 1
+            continue
+        }
         if starts_with(arg, "-") {
             // --enable/--disable/--config are consumed by the parser directly from argv.
             if arg == "--enable" or arg == "--disable" or arg == "--config" {
@@ -280,12 +296,17 @@ fn is_valued_flag(arg: string) bool {
     if arg == "--enable" { return true }
     if arg == "--disable" { return true }
     if arg == "--config" { return true }
+    if arg == "--struct-types" { return true }
     return false
 }
 
-fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string) void {
+fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string, struct_types_path: string, struct_types_cstr: u64) void {
     if typed_abi {
         abi_set_typed(1)
+    }
+    var manifest_content = ""
+    if struct_types_path.len() > 0 {
+        manifest_content = read_struct_types_file(struct_types_cstr, struct_types_path)
     }
     var file_count: i64 = 0
     var error_count: i64 = 0
@@ -331,6 +352,16 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
             fctx.test_filter = test_filter
         }
         register_all_enum_types(&mut fctx)
+        // P-LIVE-050 Phase 1: pre-populate struct field registry from
+        // the cross-module manifest BEFORE codegen_decls. Local struct
+        // decls registered later take precedence (load uses the
+        // _if_absent variant; codegen_decls registers via the plain
+        // register_struct_field which appends — but the lookups walk
+        // back-to-front, so later same-(type,field) entries shadow the
+        // earlier manifest ones).
+        if manifest_content.len() > 0 {
+            load_struct_types_manifest(&mut fctx, manifest_content)
+        }
         codegen_decls(&mut fctx, &fdecls)
         if fctx.errors > 0 {
             error_count = error_count + 1
@@ -454,7 +485,7 @@ fn main() void {
 
     // Multi-file compilation mode: --emit-dir <dir> with multiple .vl arguments
     if opts.emit_dir != "" {
-        compile_multi(argc, opts.emit_dir, triple, opts.typed_abi, opts.test_mode, opts.test_filter)
+        compile_multi(argc, opts.emit_dir, triple, opts.typed_abi, opts.test_mode, opts.test_filter, opts.struct_types_path, opts.struct_types_cstr)
         return
     }
 
@@ -850,6 +881,12 @@ fn main() void {
         abi_set_typed(1)
     }
     register_all_enum_types(&mut ctx)
+    if opts.struct_types_path.len() > 0 {
+        const _st_content = read_struct_types_file(opts.struct_types_cstr, opts.struct_types_path)
+        if _st_content.len() > 0 {
+            load_struct_types_manifest(&mut ctx, _st_content)
+        }
+    }
     codegen_decls(&mut ctx, &decls)
     // Phase 0 of P-LIVE-050 fix: single-file codegen errors are
     // intentionally non-fatal here while latent cross-module field-access

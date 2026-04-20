@@ -715,7 +715,7 @@ If non-null → GEP to read tag byte. Merge via phi node.
   - Reverse field order also masked it (different stack pressure).
   - Discovered earlier in development; root-caused & fixed: 2026-04-19.
 
-## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — DETECTION ONLY (Phase 0 of architectural fix)
+## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — PHASE 1 PARTIAL — manifest pipeline + seed refresh landed; production wiring deferred
 
 - **Status**: silent miscompilation now produces a hard compile-time error
   in `--emit-dir` builds (where every stage2 production compile runs).
@@ -793,12 +793,74 @@ If non-null → GEP to read tag byte. Merge via phi node.
     `list[i].field` pattern (`lib.vl` declares `R`, `main.vl` indexes
     `make_r_list()`) and asserts that velac2 rejects it with the
     P-LIVE-050 diagnostic.
-- **Architectural follow-up (Phases 1–5)**: see plan.md. Phase 1 adds a
-  `--struct-types` cross-module manifest, Phase 2 mirrors the velac1
-  `--func-types` consumer, Phase 3 propagates match-arm payload types,
-  Phase 4 wires list-index recovery through the new manifests, Phase 5
-  restores single-file fatality and removes the parallel-list workaround
-  in `seccomp.vl` / `bpf_filter.vl` / `process_ffi.vl`.
+- **Architectural follow-up (Phases 1–5)**: see plan.md.
+  - **Phase 1 (PARTIAL — iter-2 status, 2026-04-20)**: cross-module struct
+    field-types manifest pipeline.
+    - New Bazel rule `vela_struct_types_manifest` in
+      `bazel/rules_vela/defs.bzl` extracts `__field_get_<F>` getters
+      from input `.ll` files into a TSV (`Type<TAB>Field<TAB>FieldType<TAB>Index`).
+    - velac2 accepts `--struct-types <tsv>` and pre-populates each
+      per-file CodegenCtx via `load_struct_types_manifest`
+      (`bootstrap/stage2/src/manifest.vl`) BEFORE `codegen_decls`
+      runs, in BOTH the single-file and `--emit-dir` paths.
+      Local struct decls registered later shadow manifest entries
+      because `lookup_struct_field_*` walks back-to-front.
+    - `vela_multi_test` gained a `cross_struct_types = True` two-pass
+      mode (pass 1 emits .ll's into `_pass1_emit/`, awk extracts the
+      manifest, pass 2 re-emits with `--struct-types`).
+    - The awk extractor is shared between defs.bzl, multi_test.bzl, and
+      tests via `bazel/rules_vela/manifest_helpers.bzl`
+      (`AWK_STRUCT_TYPES_EXTRACTOR`) to prevent drift.
+    - Positive regression: `t651_xfile_struct_types` (sister of t650).
+      Same cross-file struct/list/index/field-read pattern, but with
+      the manifest the build SUCCEEDS and the program returns 42.
+      Note: t651 must use an explicit `: R` annotation on the indexed
+      const because Phase 2 (cross-module fn return-types) hasn't
+      landed yet; without the annotation, the receiver type isn't
+      tracked locally and the field lookup still falls through.
+    - IR-level negative-control: `t651b_xfile_struct_types_ir_diff`
+      (custom rule `vela_xstruct_ir_diff_test`) compiles the same
+      main.vl twice with the same velac2 — once without and once with
+      `--struct-types <lib's manifest>` — and asserts pass A uses
+      `call i64 @R.__field_get_v(...)` while pass B uses
+      `getelementptr inbounds ... { i64 }, ptr ...` + `load i64, ptr ...`.
+      This proves the manifest is *necessary*, not merely *consumed*.
+    - **Seed refresh (DONE in iter-2)**: `bootstrap/stage2/seed/`
+      regenerated from the new velac2 (now 206 .ll files vs the
+      original 184). The refreshed velac2_frozen accepts
+      `--struct-types`, unblocking Phase 2 work.
+    - **Production two-pass wiring (DEFERRED)**: a `vela_library_xstruct`
+      macro is provided in `defs.bzl` for two-pass builds, but the
+      stage2 self-build targets (`compiler_ll`, `selfcompile_ll`,
+      `v3_ll`) are intentionally NOT switched to it yet. Reason: the
+      manifest's `FieldType` column records the LLVM-level return type
+      of the `__field_get_*` getter (always `"i64"` for the typed-ABI
+      scalar/pointer-as-int values), not the source-level Vela type. If
+      that string is propagated through `register_struct_field` and
+      later consulted via `lookup_struct_field_type`, downstream
+      codegen treats e.g. `body.locals` as having Vela type `"i64"` and
+      emits `call i64 @i64.len(i64 %locals)` for `body.locals.len()` —
+      a link error. A whole-stage2 two-pass build self-hosts via
+      `selfcompile_ll`, so any such miscompile in the new pass-2 IR
+      surfaces as a segfault inside the next velac2_frozen. Workarounds
+      attempted in iter-2 (registering field type as `""` to suppress
+      type propagation) introduced a separate self-hosting bug whose
+      root cause was not isolated within the iter-2 timebox. The
+      production wiring is therefore left for Phase 2 once a properly
+      Vela-typed cross-module field manifest exists. The latent ~101
+      cross-module field-access sites in `bootstrap/stage2/src/**`
+      remain — but they are SILENT in single-file mode (which is what
+      compiler_ll uses) and the parallel-list workaround in
+      `seccomp.vl` / `bpf_filter.vl` / `process_ffi.vl` continues to
+      hold those particular hot paths.
+    - velac1 / velac0 do NOT understand `--struct-types`: callers gate
+      by only setting `struct_types` on velac2-driven targets.
+  - **Phase 2** mirrors the velac1 `--func-types` consumer for velac2,
+  - **Phase 3** propagates match-arm payload types,
+  - **Phase 4** wires list-index recovery through the new manifests,
+  - **Phase 5** restores single-file fatality and removes the
+    parallel-list workaround in `seccomp.vl` / `bpf_filter.vl` /
+    `process_ffi.vl`.
 - **Discovered**: ~2026-04 during sec-wire Linux verification
   (instrumented seccomp shim dumped `insn[1].k = 0xd77092f0` instead of
   `172`). Initial diagnosis attributed it to "List storing dangling
@@ -807,7 +869,7 @@ If non-null → GEP to read tag byte. Merge via phi node.
   unconditionally and there is no current sret path. Re-investigated
   and corrected during Phase 0 work (forensics report:
   `/Users/mouse/.copilot/session-state/cd4105eb-dafc-40d2-b941-6f5a5536af30/files/p-live-050-rootcause.md`).
-  Phase 0 detection commit: TBD on commit; see `git log --grep=p050`.
+  Phase 0 detection commit: ce79871; see `git log --grep=p050`.
 - **Known still-vulnerable sites (latent — same bug pattern)**:
   - `BpfFilter.insns: List<BpfInstruction>` in
     `bootstrap/stage2/src/runtime/security/bpf_filter.vl` —
@@ -825,3 +887,97 @@ If non-null → GEP to read tag byte. Merge via phi node.
     `rg 'List<[A-Z][a-zA-Z]*>' --type=vela`. Until the cross-module
     return-type registry lands, prefer the parallel-list workaround
     for cross-file consumers.
+
+## P-LIVE-051: Process exit code is 8-bit on Unix — exit-code assertions truncate >255
+
+- **Status**: documentation pitfall; no compiler change required.
+- **Severity**: LOW — only bites tests that assert exit codes.
+- **Symptom**: a Vela test that returns `303` from `main` exits with code
+  `47` (303 % 256). Bazel `vela_test` / `vela_multi_test` matches the
+  observed exit code against `// EXPECT: exit:N`, so any expectation
+  larger than 255 silently wraps and the assertion appears to fail or
+  pass for the wrong reason.
+- **Trigger**: Vela `fn main() i64 { return N }` where `N >= 256`.
+  Discovered while drafting `t651_xfile_struct_types` — the original
+  draft returned 303 to make the value visually distinctive; the test
+  binary actually exited with 47.
+- **Fix**: pick a small distinct value (`< 256`) for exit-code-based
+  assertions. The convention in the bootstrap test suite is `42`, `7`,
+  `13`, etc. Use stdout for any assertion that needs more bits.
+- **References**: POSIX `_exit(int status)` masks `status & 0xFF` into
+  the 8-bit `wstatus` slot; `WEXITSTATUS(s) = (s >> 8) & 0xff`. Linux
+  and Darwin both implement this. (See `wait(2)`.)
+
+## P-LIVE-052: velac2_frozen rejects unknown CLI flags — adding a new flag requires a seed refresh BEFORE downstream consumers can use it
+
+- **Status**: process pitfall; affects every new compiler flag.
+- **Severity**: MEDIUM — easy to miss; the failure mode is a confusing
+  Bazel error far from the flag's source change.
+- **Symptom**: a fresh velac2 (built from current `src/`) accepts the
+  new flag, but anything compiled by `velac2_frozen` (the seed-built
+  compiler used as the bootstrap step for `compiler_ll`,
+  `selfcompile_ll`, etc.) fails with `unknown flag: --new-flag` or just
+  exits non-zero from the CLI prelude.
+- **Cause**: `velac2_frozen` is linked from the `.ll` files in
+  `bootstrap/stage2/seed/`. Those files are a frozen snapshot of a
+  prior `selfcompile_ll`. The seed knows only the flags that existed
+  when it was last regenerated; any new flag added in `src/main.vl`
+  goes into `velac2` but NOT into `velac2_frozen` until a seed refresh
+  is committed.
+- **Discovered**: P-LIVE-050 Phase 1 iter-2 — the `--struct-types`
+  flag added to `src/main.vl` worked under `bazel test //...` (which
+  runs against `velac2`) but the moment `vela_library_xstruct` tried
+  to use `velac2_frozen` as the pass-2 compiler, every pass-2 action
+  errored.
+- **Workflow** (per `docs/stage2/STAGE21_PLAN.md` §3):
+  1. Implement the flag in `bootstrap/stage2/src/main.vl` (and
+     supporting modules — e.g., a manifest loader).
+  2. `bazel build //bootstrap/stage2:velac2 //bootstrap/stage2:selfcompile_ll`
+     — this produces `bazel-bin/bootstrap/stage2/selfcompile_ll/*.ll`.
+  3. `rm -f bootstrap/stage2/seed/*.ll && cp bazel-bin/bootstrap/stage2/selfcompile_ll/*.ll bootstrap/stage2/seed/`.
+  4. `bazel build //bootstrap/stage2:velac2_frozen` — should rebuild
+     against the new seed.
+  5. `bazel test //bootstrap/...` — verifies self-consistency.
+  6. **Commit the seed refresh as its own commit** before wiring any
+     downstream consumer of the new flag. This keeps the bisect
+     bisectable: a `velac2_frozen` regression always points at the
+     seed bump, not at a mixed flag/wiring change.
+- **Special hazard — typed self-host**: if the new flag changes
+  codegen behavior (not just a no-op CLI parse), the seed will embed
+  that new behavior. A bug in the new codegen path makes the *next*
+  velac2_frozen miscompile the next round of `selfcompile_ll`,
+  yielding a segfaulting compiler that cannot be debugged from inside
+  itself. Always verify (1) the unfrozen velac2 binary works first,
+  (2) `selfcompile_ll`'s output runs as a usable compiler before you
+  copy it over the seed.
+
+## P-LIVE-053: u64()/i64() are not built-in casts in stage2 — emit as undefined `_u64` / `_i64` calls
+
+- **Status**: OPEN — language gap; affects code that needs explicit
+  numeric conversion between `i64` and `u64`.
+- **Severity**: MEDIUM — link-time failure with an unhelpful message.
+- **Symptom**: `const x = u64(some_i64_expr)` compiles to
+  `call i64 @_u64(i64 ...)` and the link step fails with
+  `Undefined symbols: "_u64"`. Same for `i64(...)`.
+- **Cause**: stage2's checker/codegen treats `u64(x)` as a regular
+  function call, not as a primitive cast. `_u64` / `_i64` are not
+  defined in the stage2 runtime; the checker should either lower the
+  call to a no-op (i64/u64 share the same LLVM type and the difference
+  is purely a checker-level signedness annotation) or to a bitcast.
+- **Discovered**: P-LIVE-050 Phase 1 iter-1 while drafting candidate
+  test variants for cross-module struct field types.
+- **Workaround**: rely on the fact that `i64` and `u64` share the same
+  LLVM representation (`i64` in the typed ABI, opaque-as-i64 in the
+  legacy ABI) — assign across the boundary without an explicit cast,
+  or mask via bitwise patterns when truncation is needed:
+  ```
+  const u32_mask: i64 = 0xFFFF_FFFF
+  const truncated = (x as i64) & u32_mask
+  ```
+  In test fixtures, prefer types that don't require the cast in the
+  first place (use `i64` everywhere unless you specifically need
+  unsigned semantics).
+- **Proper fix**: add `u64`/`i64`/`u32`/`i32`/etc. as recognised
+  built-in cast forms in the checker and lower to `bitcast`
+  (same-width) or `zext`/`trunc` (different width) in codegen. Out of
+  scope for the P-LIVE-050 phases.

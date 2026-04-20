@@ -1,0 +1,23 @@
+// t651_xfile_struct_types/lib.vl — Phase 1 positive test for P-LIVE-050.
+// This is the SUCCESS counterpart to t650_xfile_list_field. lib.vl
+// declares struct R + producer; main.vl reads `list[i].v`. With
+// `--struct-types <manifest>` (Phase 1), velac2 pre-populates main.vl's
+// per-CodegenCtx struct registry with R from the manifest, so the
+// typed-GEP path in expr_compound.vl resolves the field correctly
+// instead of triggering the P-LIVE-050 hard error (Phase 0 detection).
+
+pub struct R {
+    v: u64
+}
+
+pub fn r_new(v: u64) R {
+    return R{ v: v }
+}
+
+pub fn make_r_list() List<R> {
+    var out = List<R>.new()
+    out.push(r_new(11))
+    out.push(r_new(22))
+    out.push(r_new(42))
+    return out
+}

@@ -1920,56 +1920,70 @@ entry:
 
 define i64 @ForeignBlockDecl.__field_get_pos(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
   %pos = load i64, ptr %f.ptr, align 8
   ret i64 %pos
 }
 
 define i64 @ForeignBlockDecl.__field_set_pos(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @ForeignBlockDecl.__field_get_abi(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
   %abi = load i64, ptr %f.ptr, align 8
   ret i64 %abi
 }
 
 define i64 @ForeignBlockDecl.__field_set_abi(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @ForeignBlockDecl.__field_get_link_lib(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
   %link_lib = load i64, ptr %f.ptr, align 8
   ret i64 %link_lib
 }
 
 define i64 @ForeignBlockDecl.__field_set_link_lib(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @ForeignBlockDecl.__field_get_funcs(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
   %funcs = load i64, ptr %f.ptr, align 8
   ret i64 %funcs
 }
 
 define i64 @ForeignBlockDecl.__field_set_funcs(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @ForeignBlockDecl.__field_get_annotations(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %annotations = load i64, ptr %f.ptr, align 8
+  ret i64 %annotations
+}
+
+define i64 @ForeignBlockDecl.__field_set_annotations(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
@@ -2901,6 +2915,16 @@ entry:
   %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
   %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
   store i8 22, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @Expr.Await(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.Expr, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 0
+  store i8 23, ptr %tag.ptr, align 1
   %pay.ptr = getelementptr inbounds nuw %enum.Expr, ptr %enum.mem, i32 0, i32 1
   store i64 %0, ptr %pay.ptr, align 8
   ret ptr %enum.mem
@@ -4134,6 +4158,34 @@ entry:
 define i64 @UnsafeExpr.__field_set_body(ptr %0, i64 %1) {
 entry:
   %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @AwaitExpr.__field_get_inner(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 0
+  %inner = load i64, ptr %f.ptr, align 8
+  ret i64 %inner
+}
+
+define i64 @AwaitExpr.__field_set_inner(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @AwaitExpr.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 1
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @AwaitExpr.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 1
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
