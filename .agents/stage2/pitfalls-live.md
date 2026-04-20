@@ -715,7 +715,7 @@ If non-null → GEP to read tag byte. Merge via phi node.
   - Reverse field order also masked it (different stack pressure).
   - Discovered earlier in development; root-caused & fixed: 2026-04-19.
 
-## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — PHASE 2 PARTIAL — --func-types consumer plumbed; production wiring still deferred
+## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — PHASE 3 PARTIAL — --enum-types consumer plumbed; production wiring still deferred
 
 - **Status**: silent miscompilation now produces a hard compile-time error
   in `--emit-dir` builds (where every stage2 production compile runs).
@@ -918,7 +918,54 @@ If non-null → GEP to read tag byte. Merge via phi node.
       pub fns to an existing file (`manifest.vl`) that velac2_frozen
       already knows how to compile. Confirmed by `bazel build
       //bootstrap/stage2:velac2_frozen` post-change.
-  - **Phase 3** propagates match-arm payload types,
+  - **Phase 3 PARTIAL (committed)** — `--enum-types` manifest consumer
+    landed end-to-end:
+    - velac2 gained `--enum-types <path>` (CLI in `main.vl`); manifest
+      loaded BEFORE `codegen_decls` in BOTH single-file and `compile_multi`
+      paths. Manifest is a 3-column TSV
+      (`enum_type<TAB>variant_name<TAB>payload_type`) consumed by
+      `manifest.vl::load_enum_types_manifest`. Each row that survives the
+      shared safety filter (`is_llvm_scalar_type` — same as Phase 2) calls
+      `register_enum_payload(enum_type, variant, payload_type)` unless the
+      pair is already registered locally (defer-to-local via
+      `lookup_enum_payload_type`).
+    - **Same PARTIAL framing as Phase 2**: the awk extractor
+      (`AWK_ENUM_TYPES_EXTRACTOR` in `manifest_helpers.bzl`) pulls types
+      from the LLVM constructor signature
+      (e.g. `define ptr @Box.Item(i64 %0)`), so every emitted row is an
+      LLVM scalar/ptr — and the safety filter skips all of them. Loader
+      stderr proves the path runs:
+      `loaded 0 enum-payload entries (skipped N scalar/ptr LLVM types)
+      (P-LIVE-050 Phase 3)`. Phase 5 will add a Vela-source-level type
+      column so the registry can finally be populated meaningfully.
+    - `vela_multi_test` gained a `cross_enum_types = True` attr that
+      composes with `cross_struct_types` and `cross_func_types`; a single
+      shared pass-1 emit now feeds **all three** awk extractors in
+      parallel, and pass-2 receives `--struct-types --func-types
+      --enum-types` together. The combined-flag invocation is exercised
+      by `t653_xfile_enum_payload`.
+    - Positive regression test: `t653_xfile_enum_payload`. Cross-file
+      `pub enum Box { Item(MyStruct) Empty }` returned by `pub fn
+      new_box() Box`, then `pub fn unbox(b: Box) i64` runs the match
+      arm in lib.vl. Expected exit: 42. The match was deliberately moved
+      into `lib.vl::unbox` because main.vl declares `Box.Item` as a
+      zero-arg `declare` while lib.vl emits `define ptr @Box.Item(i64)`
+      — calling-convention mismatch. This is consistent with the Phase
+      1/2 PARTIAL framing (the test exercises the *manifest pipeline*
+      end-to-end, not the cross-module match payload bug Phase 5 must
+      fix).
+    - **Production wiring DEFERRED (per Phase 1/2 reviewer guidance)**:
+      `compiler_ll`/`selfcompile_ll`/`v3_ll` are NOT switched to
+      two-pass. Phase 5 is the cleanup phase.
+    - velac2_frozen still doesn't understand `--enum-types`; only
+      velac2-driven targets set the new attr. **No seed refresh
+      needed** — Phase 3 only added new pub fns to existing
+      `manifest.vl`; `velac2_frozen` builds clean post-change.
+    - Latent footgun: `enum_registry.vl` preloads ~120 compiler-AST
+      enums via `register_enum_payload`. The loader's defer-to-local
+      check would silently skip user-defined collisions if Phase 5's
+      awk gets more permissive. Revisit when Phase 5 lands the
+      Vela-source type column.
   - **Phase 4** wires list-index recovery through the new manifests,
   - **Phase 5** restores single-file fatality, lands the Vela-source
     manifest column, and removes the parallel-list workaround in

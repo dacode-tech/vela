@@ -69,6 +69,11 @@ pub fn read_func_types_file(path_cstr: u64, path: string) string {
     return slurp_manifest(path_cstr, path, "--func-types")
 }
 
+// P-LIVE-050 Phase 3: read the cross-module enum-payload-types manifest.
+pub fn read_enum_types_file(path_cstr: u64, path: string) string {
+    return slurp_manifest(path_cstr, path, "--enum-types")
+}
+
 // Parse the manifest content and register each (Type, Field, Index) into
 // the supplied CodegenCtx. Also registers per-type counts derived as
 // max(Index)+1.
@@ -302,6 +307,120 @@ fn is_llvm_scalar_type(t: string) bool {
     if t == "f32" { return true }
     if t == "f64" { return true }
     return false
+}
+
+// ============================================================
+// P-LIVE-050 Phase 3: --enum-types manifest consumer.
+//
+// TSV format (produced by AWK_ENUM_TYPES_EXTRACTOR, manifest_helpers.bzl):
+//   enum_type<TAB>variant_name<TAB>payload_llvm_type
+//
+// Important caveat (Phase 3 PARTIAL — see pitfalls-live.md):
+// velac2 stores Vela source-level type names ("MyStruct", "Pair") in
+// enum_payload_types, NOT LLVM-level names ("ptr", "i64"). The current
+// awk extractor emits LLVM-level types extracted from the constructor
+// signatures (`define ptr @Box.Item(i64 %0)` → payload_type "i64").
+// Registering "ptr" or "i64" as a payload type would actively poison
+// downstream codegen — match-arm payload bindings would resolve to the
+// wrong Vela type and field accesses on them would mis-GEP.
+// Therefore the loader SKIPS entries whose payload_type matches a
+// known LLVM scalar/ptr/void name. In practice the current awk
+// produces almost no actionable rows; Phase 5 will add a Vela-source
+// type column to the awk and the loader will then start populating
+// the registry meaningfully. The flag plumbing landed here is the
+// consumer-side prerequisite for that work.
+//
+// The loader also defers to existing local registry entries: an entry
+// is only registered when `lookup_enum_payload_type(type, variant) == ""`.
+// Local enum decls registered by codegen_enum_decl always win.
+pub fn load_enum_types_manifest(ctx: &mut CodegenCtx, content: string) void {
+    const clen = content.len()
+    if clen == 0 { return }
+
+    var line_start: u64 = 0
+    var pos: u64 = 0
+    var loaded: u64 = 0
+    var skipped_scalar: u64 = 0
+    for pos <= clen {
+        var is_nl = false
+        if pos < clen {
+            if content.byte_at(pos) == 10 {
+                is_nl = true
+            }
+        }
+        const at_end = pos == clen
+        if is_nl or at_end {
+            if pos > line_start {
+                const line = content.slice(line_start, pos)
+                const r = parse_enum_types_line(ctx, line)
+                if r == 1 { loaded = loaded + 1 }
+                if r == 2 { skipped_scalar = skipped_scalar + 1 }
+            }
+            line_start = pos + 1
+        }
+        pos = pos + 1
+    }
+
+    if loaded > 0 or skipped_scalar > 0 {
+        eprint("vela: loaded ")
+        eprint(__vela_i64_to_string(loaded))
+        eprint(" enum-payload entries (skipped ")
+        eprint(__vela_i64_to_string(skipped_scalar))
+        eprintln(" scalar/ptr LLVM types) (P-LIVE-050 Phase 3)")
+    }
+}
+
+// Returns: 0 = ignored (blank/comment/malformed), 1 = registered,
+// 2 = skipped because payload_type is a known LLVM scalar/ptr/void name.
+fn parse_enum_types_line(ctx: &mut CodegenCtx, line_in: string) i64 {
+    var llen = line_in.len()
+    if llen == 0 { return 0 }
+    if line_in.byte_at(0) == 35 { return 0 }
+    var line = line_in
+    if llen > 0 {
+        if line_in.byte_at(llen - 1) == 13 {
+            line = line_in.slice(0, llen - 1)
+            llen = llen - 1
+            if llen == 0 { return 0 }
+        }
+    }
+
+    // Split on TAB. Need fields[0]=enum_type, fields[1]=variant,
+    // fields[2]=payload_type.
+    var enum_type = ""
+    var variant_name = ""
+    var payload_type = ""
+    var col: u64 = 0
+    var fstart: u64 = 0
+    var i: u64 = 0
+    for i <= llen {
+        const at_end = i == llen
+        var is_tab = false
+        if not at_end {
+            if line.byte_at(i) == 9 {
+                is_tab = true
+            }
+        }
+        if is_tab or at_end {
+            var field = ""
+            if i > fstart {
+                field = line.slice(fstart, i)
+            }
+            if col == 0 { enum_type = field }
+            if col == 1 { variant_name = field }
+            if col == 2 { payload_type = field }
+            col = col + 1
+            fstart = i + 1
+        }
+        i = i + 1
+    }
+    if enum_type.len() == 0 { return 0 }
+    if variant_name.len() == 0 { return 0 }
+    if payload_type.len() == 0 { return 0 }
+    if is_llvm_scalar_type(payload_type) { return 2 }
+    if ctx.lookup_enum_payload_type(enum_type, variant_name).len() > 0 { return 0 }
+    ctx.register_enum_payload(enum_type, variant_name, payload_type)
+    return 1
 }
 
 fn parse_u64_str(s: string) u64 {

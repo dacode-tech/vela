@@ -678,6 +678,43 @@ vela_multi_test(
     runtime = ["//bootstrap/stage2:stage2_test_runtime_objs"],
 )
 
+# P-LIVE-050 Phase 3 positive test: --enum-types manifest consumer in
+# velac2. cross_enum_types=True triggers the same two-pass build
+# pipeline as Phases 1/2, but with an enum-payload-types TSV
+# (extracted from pass-1 .ll's via AWK_ENUM_TYPES_EXTRACTOR in
+# manifest_helpers.bzl) passed through --enum-types.
+# cross_struct_types and cross_func_types are also enabled so the
+# combined three-flag two-pass path is exercised.
+#
+# Phase 3 PARTIAL: the loader currently SKIPS LLVM-scalar/ptr payload
+# types ("i64", "ptr") to avoid poisoning the Vela-source-level
+# enum_payload_types registry. The pass-2 compile is therefore
+# semantically equivalent to a single-pass build for this fixture; the
+# test's job is to verify the FLAG PLUMBING (CLI parse, file slurp,
+# parse_enum_types_line, skip-or-register decision) doesn't break
+# compilation. Phase 5 will add a Vela-source manifest column and the
+# loader will then start registering meaningful entries.
+vela_multi_test(
+    name = "t653_xfile_enum_payload",
+    size = "small",
+    srcs = [
+        "velac2/t653_xfile_enum_payload/lib.vl",
+        "velac2/t653_xfile_enum_payload/main.vl",
+    ],
+    expect_src = "velac2/t653_xfile_enum_payload/main.vl",
+    cross_struct_types = True,
+    cross_func_types = True,
+    cross_enum_types = True,
+    # Assert the enum-types loader path actually executed in pass 2 —
+    # the safety filter discards all current TSV rows (LLVM scalar/ptr
+    # payload types), but emitting this stderr proves the parse path
+    # ran. Without this assertion the test would still pass even if
+    # --enum-types became a silent no-op.
+    expect_compile_stderr = "enum-payload entries (skipped",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = ["//bootstrap/stage2:stage2_test_runtime_objs"],
+)
+
 # DEC-039 pf-4b: checker accepts @isolated annotations and stores the
 # encoded config on ForeignModule + per-fn lookup map.
 vela_test(
@@ -777,7 +814,7 @@ vela_ir_test(
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t653_xfile_enum_payload", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
 )
 
 # ============================================================

@@ -1,0 +1,20 @@
+// t653_xfile_enum_payload/main.vl — P-LIVE-050 Phase 3 positive test.
+//
+// See lib.vl for context. main calls cross-module new_box() (returning
+// a payload-bearing enum) and unbox() (which runs the match in the
+// declaring module — sidesteps the Phase 3 PARTIAL cross-module match
+// payload ABI gap).
+//
+// The point of this test is to verify the --enum-types pipeline plumbs
+// through (CLI parse → file slurp → parse_enum_types_line → safety
+// filter → register-or-skip) without breaking compilation. The
+// expect_compile_stderr assertion in BUILD.bazel proves the loader
+// path actually ran in pass 2.
+//
+// Expected exit: 42 (small u8-safe value per P-LIVE-051).
+
+fn main() i64 {
+    const b = new_box()
+    return unbox(b)
+}
+// EXPECT: exit:42

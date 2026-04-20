@@ -8,7 +8,7 @@
 # EXPECT comments are read from `expect_src` (defaults to first src).
 
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
-load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_FUNC_TYPES_EXTRACTOR", "AWK_STRUCT_TYPES_EXTRACTOR")
+load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_ENUM_TYPES_EXTRACTOR", "AWK_FUNC_TYPES_EXTRACTOR", "AWK_STRUCT_TYPES_EXTRACTOR")
 
 def _vela_multi_test_impl(ctx):
     srcs = ctx.files.srcs
@@ -106,7 +106,8 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
     # awk extractors, and pass-2 receives both flags.
     cross_st = ctx.attr.cross_struct_types
     cross_ft = ctx.attr.cross_func_types
-    cross_any = cross_st or cross_ft
+    cross_et = ctx.attr.cross_enum_types
+    cross_any = cross_st or cross_ft or cross_et
     extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
     src_args = " ".join([s.path for s in srcs])
 
@@ -191,6 +192,26 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
             progress_message = "Extracting P-LIVE-050 Phase 2 func-types manifest",
         )
 
+    et_tsv = None
+    if cross_et:
+        et_tsv = ctx.actions.declare_file(basename + "_enum_types.tsv")
+        awk_et_file = ctx.actions.declare_file(basename + "_extract_enum.awk")
+        ctx.actions.write(
+            output = awk_et_file,
+            content = AWK_ENUM_TYPES_EXTRACTOR,
+        )
+        ctx.actions.run_shell(
+            command = "awk -f {awk} {inputs} > {out}".format(
+                awk = awk_et_file.path,
+                inputs = " ".join([f.path for f in pass1_ll_files]),
+                out = et_tsv.path,
+            ),
+            inputs = pass1_ll_files + [awk_et_file],
+            outputs = [et_tsv],
+            mnemonic = "VelaMultiEnumTypes",
+            progress_message = "Extracting P-LIVE-050 Phase 3 enum-types manifest",
+        )
+
     ll_files = []
     for src in srcs:
         safe = src.path.replace("/", "_")
@@ -208,6 +229,9 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
     if cross_ft:
         manifest_flags = manifest_flags + " --func-types " + ft_tsv.path
         extra_inputs.append(ft_tsv)
+    if cross_et:
+        manifest_flags = manifest_flags + " --enum-types " + et_tsv.path
+        extra_inputs.append(et_tsv)
     if cross_any:
         compile_cmd = "{compiler} --emit-dir {dir}{mf} {flags} {srcs} 2> {stderr}".format(
             compiler = compiler.path, dir = emit_dir, mf = manifest_flags,
@@ -378,6 +402,10 @@ vela_multi_test = rule(
         "cross_func_types": attr.bool(
             default = False,
             doc = "P-LIVE-050 Phase 2: when True, do a two-pass build with a func-types TSV (--func-types <tsv>). May be combined with cross_struct_types — both manifests are extracted from a single shared pass-1.",
+        ),
+        "cross_enum_types": attr.bool(
+            default = False,
+            doc = "P-LIVE-050 Phase 3: when True, do a two-pass build with an enum-payload-types TSV (--enum-types <tsv>). May be combined with cross_struct_types and cross_func_types — all manifests are extracted from a single shared pass-1.",
         ),
         "compiler": attr.label(
             mandatory = True,

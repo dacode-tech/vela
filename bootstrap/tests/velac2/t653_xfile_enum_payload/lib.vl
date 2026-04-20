@@ -1,0 +1,37 @@
+// t653_xfile_enum_payload/lib.vl — P-LIVE-050 Phase 3 positive test.
+//
+// Declares a public payload-bearing enum and a producer function. main.vl
+// matches the value cross-module to exercise the --enum-types pipeline.
+//
+// Phase 3 PARTIAL caveat (see manifest.vl + pitfalls-live.md): the awk
+// extractor emits LLVM-level payload types ("i64", "ptr"), and the
+// loader's safety filter SKIPS those rows to avoid poisoning the
+// Vela-source-level enum_payload_types registry. So the test does NOT
+// rely on the manifest making the cross-module payload field-typed —
+// it only verifies that supplying --enum-types does not break
+// compilation, and that the loader's parse-and-skip path actually ran
+// (asserted via expect_compile_stderr in BUILD.bazel).
+
+pub struct MyStruct {
+    value: i64
+}
+
+pub enum Box {
+    Item(MyStruct)
+    Empty
+}
+
+pub fn new_box() Box {
+    return Box.Item(MyStruct{value: 42})
+}
+
+// Match runs in the same module the enum was declared in, so the
+// payload-bearing cross-module ABI mismatch (the Phase 3 PARTIAL
+// caveat) doesn't bite here. main.vl just calls this and returns.
+pub fn unbox(b: Box) i64 {
+    match b {
+        Box.Item(s) => { return s.value }
+        Box.Empty => { return 0 }
+    }
+    return 0
+}
