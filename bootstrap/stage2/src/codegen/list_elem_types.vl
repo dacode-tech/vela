@@ -1,0 +1,128 @@
+// P-LIVE-050 Phase 4: list-element-type registries (free functions).
+//
+// These setters/getters mirror the (sym | struct_field | fn_ret) type
+// registries in codegen.vl. Each writes into a parallel List<string> whose
+// layout is kept lockstep with the corresponding non-elem list by pushing
+// "" inside register_struct_field / define_sym / register_fn_ret_type.
+// Setters rebuild via list_set_at_str (utils.vl) because the runtime List
+// has no in-place set helper.
+//
+// These live outside the CodegenCtx struct block so that codegen.vl can
+// stay below DEC-126's 800 LOC file cap while still growing.
+// Call sites use free-function form: set_sym_list_elem_type(ctx, name, t).
+
+// Extract `T` from a `List<T>` annotation. Returns "" for any other shape
+// (including `List<List<T>>`-style nested generics for now). Mirrors
+// extract_type_annotation but unwraps the first type-arg of a
+// Generic("List", [...]) form.
+pub fn extract_list_elem_type_annotation(te_opt: &Option<TypeExpr>) string {
+    match te_opt {
+        Option.Some(te) => {
+            return extract_list_elem_type_from_te(&te)
+        }
+        Option.None => { return "" }
+    }
+    return ""
+}
+
+pub fn extract_list_elem_type_from_te(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Generic(g) => {
+            if g.name == "List" {
+                if g.type_args.len() == 1 {
+                    const ta = g.type_args[0]
+                    match ta {
+                        TypeExpr.Named(n) => { return n.name }
+                        TypeExpr.Generic(gg) => { return gg.name }
+                        _ => { return "" }
+                    }
+                }
+            }
+            return ""
+        }
+        TypeExpr.Ref(r) => {
+            const inner = RefTypeExpr.__field_get_elem(r)
+            return extract_list_elem_type_from_te(&inner)
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// ============================================================
+// Symbol list-elem-type registry
+// ============================================================
+
+pub fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            ctx.sym_list_elem_types = list_set_at_str(ctx.sym_list_elem_types, i, elem_type)
+            return
+        }
+    }
+}
+
+pub fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            return ctx.sym_list_elem_types[i]
+        }
+    }
+    return ""
+}
+
+// ============================================================
+// Struct-field list-elem-type registry
+// ============================================================
+
+pub fn set_struct_field_list_elem_type(ctx: &mut CodegenCtx, type_name: string, field_name: string, elem_type: string) void {
+    var i = ctx.struct_field_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.struct_type_names[i] == type_name and ctx.struct_field_names[i] == field_name {
+            ctx.struct_field_list_elem_types = list_set_at_str(ctx.struct_field_list_elem_types, i, elem_type)
+            return
+        }
+    }
+}
+
+pub fn lookup_struct_field_list_elem_type(ctx: &CodegenCtx, type_name: string, field_name: string) string {
+    var i = ctx.struct_field_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.struct_type_names[i] == type_name and ctx.struct_field_names[i] == field_name {
+            return ctx.struct_field_list_elem_types[i]
+        }
+    }
+    return ""
+}
+
+// ============================================================
+// Fn-return list-elem-type registry
+// ============================================================
+
+pub fn set_fn_ret_list_elem_type(ctx: &mut CodegenCtx, fn_name: string, elem_type: string) void {
+    var i = ctx.fn_ret_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.fn_ret_names[i] == fn_name {
+            ctx.fn_ret_list_elem_types = list_set_at_str(ctx.fn_ret_list_elem_types, i, elem_type)
+            return
+        }
+    }
+}
+
+pub fn lookup_fn_ret_list_elem_type(ctx: &CodegenCtx, fn_name: string) string {
+    var i = ctx.fn_ret_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.fn_ret_names[i] == fn_name {
+            return ctx.fn_ret_list_elem_types[i]
+        }
+    }
+    return ""
+}

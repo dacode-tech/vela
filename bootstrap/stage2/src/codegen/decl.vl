@@ -55,6 +55,13 @@ fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 
+// P-LIVE-050 Phase 4: list-elem-type extractors live in codegen/list_elem_types.vl.
+fn extract_list_elem_type_annotation(te_opt: &Option<TypeExpr>) string
+fn extract_list_elem_type_from_te(te: &TypeExpr) string
+// P-LIVE-050 Phase 4 registries (free functions in list_elem_types.vl).
+fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void
+fn set_fn_ret_list_elem_type(ctx: &mut CodegenCtx, fn_name: string, elem_type: string) void
+
 // Typed ABI shims (s217-fn-sigs)
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
@@ -229,6 +236,11 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     const fn_ret = ret_ty_name(d)
     if fn_ret != "" {
         ctx.register_fn_ret_type(fn_name, fn_ret)
+        // P-LIVE-050 Phase 4: also record List<T> element type for return.
+        const ret_elem_t = extract_list_elem_type_annotation(&d.ret_type)
+        if ret_elem_t != "" {
+            set_fn_ret_list_elem_type(ctx, fn_name, ret_elem_t)
+        }
     }
 
     // Build and register typed function type for the registry.
@@ -337,6 +349,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         const pte = Param.__field_get_type_expr(params[i])
         const param_type_name = resolve_param_type_name(&pte)
         const param_abi_name = resolve_param_type_for_abi(&pte)
+        const param_elem_t = extract_list_elem_type_from_te(&pte)
         if stackless_pre_stack_get() != 0 {
             // DEC-045: SSA-direct mode — no alloca, use param value directly
             if use_typed {
@@ -361,6 +374,13 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             const alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), param_name)
             LLVMBuildStore(ctx.builder, param_val, alloca)
             ctx.define_sym_typed(param_name, alloca, true, param_type_name)
+        }
+        // P-LIVE-050 Phase 4: record param elem type if declared as List<T>
+        // or &List<T>. resolve_param_type_for_abi already collapses &T to
+        // "&ref" for ABI selection, but the elem extractor walks Ref→inner
+        // so &List<T> still yields the correct T here.
+        if param_elem_t != "" {
+            set_sym_list_elem_type(ctx, param_name, param_elem_t)
         }
     }
 
@@ -568,6 +588,11 @@ fn register_fn_param_types(ctx: &mut CodegenCtx, fn_name: string, d: &FnDecl) vo
     const fn_ret = ret_ty_name(d)
     if fn_ret != "" {
         ctx.register_fn_ret_type(fn_name, fn_ret)
+        // P-LIVE-050 Phase 4: pre-register List<T> return-elem for cross-fn lookups.
+        const ret_elem_t = extract_list_elem_type_annotation(&d.ret_type)
+        if ret_elem_t != "" {
+            set_fn_ret_list_elem_type(ctx, fn_name, ret_elem_t)
+        }
     }
     const params = d.params
     const pc = List.len(params)

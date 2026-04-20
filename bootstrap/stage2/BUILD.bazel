@@ -148,6 +148,12 @@ _SRC_ONLY_EXCLUDES = [
     # (same constraint as marshal.vl) and depends on MarshalArg from
     # marshal.vl which is itself excluded.
     "src/runtime/security/isolated_dispatch.vl",
+    # P-LIVE-050 Phase 4: list_elem_types.vl references new CodegenCtx fields
+    # (sym/struct_field/fn_ret_list_elem_types) added in Phase 4. The bridge
+    # codegen.vl used by the velac1-built velac2_seed does not expose those
+    # fields, so exclude this file from the legacy bootstrap_chain build.
+    # The production velac2 (compiler_ll, built by velac2_frozen) sees it.
+    "src/codegen/list_elem_types.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier

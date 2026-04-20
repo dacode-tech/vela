@@ -966,7 +966,40 @@ If non-null → GEP to read tag byte. Merge via phi node.
       check would silently skip user-defined collisions if Phase 5's
       awk gets more permissive. Revisit when Phase 5 lands the
       Vela-source type column.
-  - **Phase 4** wires list-index recovery through the new manifests,
+  - **Phase 4 PARTIAL (committed)** — List-index receiver-type recovery
+    via three parallel-list registries `sym_list_elem_types` /
+    `struct_field_list_elem_types` / `fn_ret_list_elem_types` (kept
+    lock-step with the existing sym/struct/fn-ret name lists by
+    pushing "" at every registration site). `extract_list_elem_type_*`
+    derives `T` from a `List<T>` annotation; `infer_field_expr_type`
+    grows an `Expr.Index` arm that recovers `T` by dispatching through
+    the three registries based on the indexed sub-expression
+    (`Ident` → sym, `Field` → struct-field, `Call` → fn-ret).
+    - Registry code and extractors live in
+      `bootstrap/stage2/src/codegen/list_elem_types.vl` (free
+      functions, not CodegenCtx methods) to keep `codegen.vl` and
+      `stmt.vl` under DEC-126's 800 LOC cap. Call sites use
+      `set_sym_list_elem_type(ctx, name, t)` (free-function form);
+      each caller has a top-of-file forward declaration.
+    - The bridge codegen.vl used by the velac1-built `velac2_seed`
+      (bootstrap_chain only) does **not** expose the Phase 4 fields;
+      therefore `src/codegen/list_elem_types.vl` is in
+      `_SRC_ONLY_EXCLUDES` (mirrors ffi.vl / marshal.vl excludes).
+      Production velac2 (`compiler_ll` built by `velac2_frozen`) sees
+      the file normally.
+    - **Locally-registered paths only**: Phase 4 covers cases where
+      the indexed value's `List<T>` origin was seen by codegen in the
+      current file (var/const annotation, param annotation, struct
+      field declared in this file, or a fn declared in this file).
+      Cross-module list-index recovery requires the `<T>` column in
+      the `--struct-types` / `--func-types` manifests — deferred to
+      Phase 5.
+    - Regression test: `bootstrap/tests/velac2/t654_list_index_field_local.vl`
+      exercises the sym-local path. Must link via the
+      `stage2_test_runtime_objs` aggregate (not `s2rt_test_entry +
+      s2rt_collections_list` alone) because the List<struct> store
+      path calls through the isolated-worker dispatch shim; mirror the
+      t424_list_struct_field wiring.
   - **Phase 5** restores single-file fatality, lands the Vela-source
     manifest column, and removes the parallel-list workaround in
     `seccomp.vl` / `bpf_filter.vl` / `process_ffi.vl`.

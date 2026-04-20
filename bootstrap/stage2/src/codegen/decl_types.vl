@@ -46,6 +46,10 @@ fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 
+// P-LIVE-050 Phase 4: list-elem helpers live in codegen/list_elem_types.vl.
+fn extract_list_elem_type_from_te(te: &TypeExpr) string
+fn set_struct_field_list_elem_type(ctx: &mut CodegenCtx, type_name: string, field_name: string, elem_type: string) void
+
 // Typed ABI shims (s217-fn-sigs)
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
@@ -88,6 +92,11 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
         const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
         const ftype_name = resolve_param_type_name(&fte)
         ctx.register_struct_field(d.name, fname, fi, ftype_name)
+        // P-LIVE-050 Phase 4: record List<T> elem type for cross-fn lookups.
+        const fld_elem_t = extract_list_elem_type_from_te(&fte)
+        if fld_elem_t != "" {
+            set_struct_field_list_elem_type(ctx, d.name, fname, fld_elem_t)
+        }
     }
 
     // Generate field accessor functions for cross-module linking.

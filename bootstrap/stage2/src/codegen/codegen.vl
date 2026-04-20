@@ -152,6 +152,11 @@ pub struct CodegenCtx {
     sym_is_alloca: List<bool>
     sym_depth: List<u64>
     sym_types: List<string>
+    // P-LIVE-050 Phase 4: parallel to sym_types. For sym `name` declared
+    // with an annotation `List<T>`, holds the inner element type "T".
+    // Empty string "" otherwise. Lockstep with sym_types — pushed in
+    // every define_sym / define_sym_typed.
+    sym_list_elem_types: List<string>
     scope_depth: u64
 
     // Current function being compiled
@@ -169,6 +174,9 @@ pub struct CodegenCtx {
     struct_field_names: List<string>
     struct_field_indices: List<u64>
     struct_field_types: List<string>
+    // P-LIVE-050 Phase 4: parallel to struct_field_types. Holds the
+    // inner element type when the field's declared type is `List<T>`.
+    struct_field_list_elem_types: List<string>
     struct_count_names: List<string>
     struct_count_values: List<u64>
 
@@ -193,6 +201,9 @@ pub struct CodegenCtx {
     // Function return type registry (parallel lists)
     fn_ret_names: List<string>
     fn_ret_types: List<string>
+    // P-LIVE-050 Phase 4: parallel to fn_ret_types. Holds the inner
+    // element type when the function's declared return type is `List<T>`.
+    fn_ret_list_elem_types: List<string>
 
     // Function LLVM type registry (typed ABI — s217-fn-sigs)
     // Stores the properly-typed LLVMTypeRef for each function definition.
@@ -300,6 +311,7 @@ pub struct CodegenCtx {
             sym_is_alloca: List<bool>.new(),
             sym_depth: List<u64>.new(),
             sym_types: List<string>.new(),
+            sym_list_elem_types: List<string>.new(),
             scope_depth: 0,
             current_fn: 0,
             enum_type_names: List<string>.new(),
@@ -310,6 +322,7 @@ pub struct CodegenCtx {
             struct_field_names: List<string>.new(),
             struct_field_indices: List<u64>.new(),
             struct_field_types: List<string>.new(),
+            struct_field_list_elem_types: List<string>.new(),
             struct_count_names: List<string>.new(),
             struct_count_values: List<u64>.new(),
             struct_llvm_names: List<string>.new(),
@@ -322,6 +335,7 @@ pub struct CodegenCtx {
             loop_cont_bbs: List<u64>.new(),
             fn_ret_names: List<string>.new(),
             fn_ret_types: List<string>.new(),
+            fn_ret_list_elem_types: List<string>.new(),
             fn_type_names: List<string>.new(),
             fn_type_values: List<u64>.new(),
             trait_type_names: List<string>.new(),
@@ -480,6 +494,7 @@ pub struct CodegenCtx {
                 self.sym_is_alloca = list_remove_at_bool(self.sym_is_alloca, i)
                 self.sym_depth = list_remove_at_u64(self.sym_depth, i)
                 self.sym_types = list_remove_at_str(self.sym_types, i)
+                self.sym_list_elem_types = list_remove_at_str(self.sym_list_elem_types, i)
             }
         }
         self.scope_depth = self.scope_depth - 1
@@ -521,6 +536,7 @@ pub struct CodegenCtx {
         self.sym_is_alloca.push(is_alloca)
         self.sym_depth.push(self.scope_depth)
         self.sym_types.push("")
+        self.sym_list_elem_types.push("")
     }
 
     // Define a symbol with known type name (for struct field access).
@@ -530,6 +546,7 @@ pub struct CodegenCtx {
         self.sym_is_alloca.push(is_alloca)
         self.sym_depth.push(self.scope_depth)
         self.sym_types.push(type_name)
+        self.sym_list_elem_types.push("")
     }
 
     // Look up a symbol. Returns 0 if not found.
@@ -573,6 +590,7 @@ pub struct CodegenCtx {
     pub fn register_fn_ret_type(self: &mut CodegenCtx, name: string, ret_type: string) void {
         self.fn_ret_names.push(name)
         self.fn_ret_types.push(ret_type)
+        self.fn_ret_list_elem_types.push("")
     }
 
     // Look up a function's return type. Returns "" if unknown.
@@ -741,6 +759,7 @@ pub struct CodegenCtx {
         self.struct_field_names.push(field_name)
         self.struct_field_indices.push(index)
         self.struct_field_types.push(field_type)
+        self.struct_field_list_elem_types.push("")
     }
 
     pub fn register_struct_count(self: &mut CodegenCtx, type_name: string, count: u64) void {
@@ -770,6 +789,11 @@ pub struct CodegenCtx {
         }
         return ""
     }
+
+    // P-LIVE-050 Phase 4 list-element-type registries live in
+    // codegen/list_elem_types.vl (free functions) to keep this file under
+    // DEC-126's 800 LOC cap. Call sites use free-function form.
+
     // Map Vela type name to LLVM type for typed ABI (string/struct/enum → ptr).
     pub fn resolve_vela_to_llvm_type(self: &CodegenCtx, name: string) u64 {
         if name == "void" { return self.ty_void }
@@ -1045,6 +1069,7 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
 fn list_remove_at_str(list: List<string>, idx: u64) List<string>
 fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
 fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool>
+fn list_set_at_str(list: List<string>, idx: u64, val: string) List<string>
 
 // ============================================================
 // Tests

@@ -35,3 +35,21 @@ pub fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool> {
     }
     return result
 }
+
+// Set element at index in a List<string>, returning a new list with the
+// new value substituted at idx. Out-of-range idx returns the list unchanged.
+// Used by the P-LIVE-050 Phase 4 list-elem-type registries which keep a
+// parallel list in lockstep with sym_types / struct_field_types /
+// fn_ret_types and need to write the elem-type slot after the parallel
+// "" sentinel was pushed by the original register/define call.
+pub fn list_set_at_str(list: List<string>, idx: u64, val: string) List<string> {
+    var result = List<string>.new()
+    for i in 0..list.len() {
+        if i == idx {
+            result.push(val)
+        } else {
+            result.push(list[i])
+        }
+    }
+    return result
+}

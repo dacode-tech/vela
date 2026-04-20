@@ -1,0 +1,44 @@
+// P-LIVE-050 Phase 4 regression: list-index field access via locally-
+// registered List<T> element type recovery.
+//
+// Pre-Phase-4: `items[0].code` reached the `infer_field_expr_type` Index
+// gap — `items` resolved to type "List" but the inner element type was
+// lost, so the field lookup fell through to the silent-pointer-return
+// path (now a hard error in --emit-dir mode, see P-LIVE-050).
+//
+// Post-Phase-4: locally-declared `List<T>` annotations populate the new
+// sym_list_elem_types / fn_ret_list_elem_types parallel registries; the
+// new infer_index_elem_type helper consults them so `items[0].code`
+// resolves to `Item.code` and emits the proper typed field-getter call.
+//
+// Cross-module recovery (List<T> from another file) is OUT OF SCOPE
+// for Phase 4 — that needs a manifest column carrying <T> of List<T>
+// and is deferred to Phase 5.
+//
+// EXPECT: exit:42
+
+struct Item {
+    code: i64
+    extra: i64
+}
+
+fn make_items() List<Item> {
+    var items: List<Item> = List<Item>.new()
+    items.push(Item { code: 42, extra: 7 })
+    items.push(Item { code: 99, extra: 8 })
+    return items
+}
+
+fn first_code(items: &List<Item>) i64 {
+    return items[0].code
+}
+
+fn main() i64 {
+    const items: List<Item> = make_items()
+    const c = items[0].code
+    const d = items[1].code
+    if d == 99 {
+        return c
+    }
+    return 0
+}

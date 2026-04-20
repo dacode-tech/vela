@@ -11,7 +11,7 @@ use ast {
     VarDeclStmt, ConstDeclStmt, ForStmt, ForRange, ForIter,
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
     StructLitExpr, FieldExpr, IdentExpr, CallExpr,
-    TypeExpr, NamedTypeExpr, GenericTypeExpr,
+    TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr,
     BitSliceExpr,
 }
 use token { TokenKind }
@@ -87,6 +87,10 @@ fn pos_col(p: u64) i64
 // Target query helpers (from codegen.vl — Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
+
+// P-LIVE-050 Phase 4: list-elem helpers live in codegen/list_elem_types.vl.
+fn extract_list_elem_type_annotation(te_opt: &Option<TypeExpr>) string
+fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void
 
 // ============================================================
 // codegen_stmt — main dispatch
@@ -166,6 +170,10 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         } else {
             ctx.define_sym(s.name, val, false)
         }
+        const stk_elem_t = extract_list_elem_type_annotation(&s.type_expr)
+        if stk_elem_t != "" {
+            set_sym_list_elem_type(ctx, s.name, stk_elem_t)
+        }
         return val
     }
 
@@ -223,6 +231,12 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         ctx.define_sym(s.name, alloca, true)
     }
 
+    // P-LIVE-050 Phase 4: also record element type when annotation is List<T>.
+    const var_elem_t = extract_list_elem_type_annotation(&s.type_expr)
+    if var_elem_t != "" {
+        set_sym_list_elem_type(ctx, s.name, var_elem_t)
+    }
+
     // Emit DWARF debug variable info (DILocalVariable + InsertDeclare)
     ctx.emit_var_debug(s.name, alloca, pos_line(s.pos))
 
@@ -243,6 +257,12 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
         ctx.define_sym_typed(s.name, val, false, type_name)
     } else {
         ctx.define_sym(s.name, val, false)
+    }
+
+    // P-LIVE-050 Phase 4: also record element type when annotation is List<T>.
+    const cst_elem_t = extract_list_elem_type_annotation(&s.type_expr)
+    if cst_elem_t != "" {
+        set_sym_list_elem_type(ctx, s.name, cst_elem_t)
     }
 
     // Emit DWARF debug info: create a debug-only alloca for the const value
@@ -708,6 +728,9 @@ pub fn extract_type_annotation(te_opt: &Option<TypeExpr>) string {
     }
     return ""
 }
+
+// P-LIVE-050 Phase 4: List-elem type extractors (extract_list_elem_type_*)
+// live in codegen/list_elem_types.vl.
 
 // Get existing function or forward-declare it with given arg count.
 pub fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
