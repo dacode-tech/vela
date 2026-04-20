@@ -1,0 +1,22 @@
+// t652_xfile_func_ret_type/main.vl — P-LIVE-050 Phase 2 positive test.
+//
+// See lib.vl for full context. This main exercises BOTH manifests
+// simultaneously (cross_struct_types=True + cross_func_types=True in
+// BUILD.bazel) — proving that the combined two-pass build, awk
+// extraction, and dual-flag pass-2 invocation all work end-to-end.
+//
+// The actual cross-module struct field access (`r2.v`) goes through
+// the Phase 1 --struct-types code path. The cross-module call to
+// `r_color()` exercises the Phase 2 --func-types parse path (the row
+// is loaded but skipped because the ret_type is the LLVM-level "ptr",
+// not a Vela-source name; see manifest.vl is_llvm_scalar_type).
+//
+// Expected exit: 42 (small u8-safe value per P-LIVE-051).
+
+fn main() i64 {
+    const list = make_r_list()
+    const r2: R = list[2]
+    const _color = r_color()
+    return r2.v
+}
+// EXPECT: exit:42

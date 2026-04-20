@@ -47,3 +47,49 @@ AWK_STRUCT_TYPES_EXTRACTOR = """BEGIN { print "# P-LIVE-050 Phase 1 struct-types
     print ty "\\t" fld "\\t" ret_type "\\t" idx
 }
 """
+
+# P-LIVE-050 Phase 2 — shared awk script for the cross-module
+# function-types manifest. Mirrors `vela_func_types_manifest` in
+# defs.bzl so that vela_multi_test's two-pass pipeline produces an
+# identical TSV. TSV format:
+#   fn_name<TAB>ret_llvm_type<TAB>p0_llvm_type<TAB>p1_llvm_type...
+# Only rows where some type is non-i64 are emitted (the all-i64 case
+# requires no special handling on the consumer side).
+AWK_FUNC_TYPES_EXTRACTOR = """/^define / && !/^define internal / {
+    line = $0
+    sub(/^define[ \\t]+/, "", line)
+    sub(/^linkonce_odr[ \\t]+/, "", line)
+    sub(/^weak_odr[ \\t]+/, "", line)
+    sub(/^external[ \\t]+/, "", line)
+    sub(/^available_externally[ \\t]+/, "", line)
+    sub(/^common[ \\t]+/, "", line)
+    if (match(line, /@/)) {
+        ret_type = substr(line, 1, RSTART-1)
+        gsub(/[ \\t]+$/, "", ret_type)
+        gsub(/^[ \\t]+/, "", ret_type)
+        rest = substr(line, RSTART+1)
+    } else { next }
+    if (match(rest, /\\(/)) {
+        fn_name = substr(rest, 1, RSTART-1)
+        rest = substr(rest, RSTART+1)
+    } else { next }
+    if (fn_name ~ /__field_get_/ || fn_name ~ /__field_set_/) next
+    if (fn_name == "str_eq" || fn_name == "str_eq_impl") next
+    if (match(rest, /\\)/)) {
+        params = substr(rest, 1, RSTART-1)
+    } else { params = "" }
+    all_i64 = (ret_type == "i64") ? 1 : 0
+    tsv = fn_name "\\t" ret_type
+    n = split(params, parr, ",")
+    for (i=1; i<=n; i++) {
+        p = parr[i]
+        gsub(/^[ \\t]+/, "", p)
+        gsub(/[ \\t]+$/, "", p)
+        if (p == "" || p == "...") continue
+        split(p, words, /[ \\t]+/)
+        tsv = tsv "\\t" words[1]
+        if (words[1] != "i64") all_i64 = 0
+    }
+    if (!all_i64) print tsv
+}
+"""

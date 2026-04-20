@@ -19,7 +19,7 @@ use passes {
 }
 use driver { default_target_triple, print_usage, read_file, print_hir_decl_names }
 use project { make_output_path }
-use manifest { read_struct_types_file, load_struct_types_manifest }
+use manifest { read_struct_types_file, load_struct_types_manifest, read_func_types_file, load_func_types_manifest }
 
 // External runtime/libc declarations
 fn __vela_get_argc() i32
@@ -101,6 +101,8 @@ struct CliOptions {
     no_mir: bool
     struct_types_path: string
     struct_types_cstr: u64
+    func_types_path: string
+    func_types_cstr: u64
 }
 
 fn make_arg_string(i: i32) string {
@@ -128,6 +130,8 @@ fn parse_cli(argc: i32) CliOptions {
         no_mir: false,
         struct_types_path: "",
         struct_types_cstr: 0,
+        func_types_path: "",
+        func_types_cstr: 0,
     }
 
     var i: i32 = 1
@@ -255,6 +259,21 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        if arg == "--func-types" {
+            i = i + 1
+            if i >= argc {
+                eprintln("vela: error: --func-types requires an argument")
+                __libc_exit(1)
+            }
+            if opts.func_types_path.len() > 0 {
+                eprintln("vela: error: --func-types specified more than once")
+                __libc_exit(1)
+            }
+            opts.func_types_path = make_arg_string(i)
+            opts.func_types_cstr = __vela_get_arg_cstr(i)
+            i = i + 1
+            continue
+        }
         if starts_with(arg, "-") {
             // --enable/--disable/--config are consumed by the parser directly from argv.
             if arg == "--enable" or arg == "--disable" or arg == "--config" {
@@ -297,16 +316,21 @@ fn is_valued_flag(arg: string) bool {
     if arg == "--disable" { return true }
     if arg == "--config" { return true }
     if arg == "--struct-types" { return true }
+    if arg == "--func-types" { return true }
     return false
 }
 
-fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string, struct_types_path: string, struct_types_cstr: u64) void {
+fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string, struct_types_path: string, struct_types_cstr: u64, func_types_path: string, func_types_cstr: u64) void {
     if typed_abi {
         abi_set_typed(1)
     }
     var manifest_content = ""
     if struct_types_path.len() > 0 {
         manifest_content = read_struct_types_file(struct_types_cstr, struct_types_path)
+    }
+    var func_manifest_content = ""
+    if func_types_path.len() > 0 {
+        func_manifest_content = read_func_types_file(func_types_cstr, func_types_path)
     }
     var file_count: i64 = 0
     var error_count: i64 = 0
@@ -361,6 +385,9 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         // earlier manifest ones).
         if manifest_content.len() > 0 {
             load_struct_types_manifest(&mut fctx, manifest_content)
+        }
+        if func_manifest_content.len() > 0 {
+            load_func_types_manifest(&mut fctx, func_manifest_content)
         }
         codegen_decls(&mut fctx, &fdecls)
         if fctx.errors > 0 {
@@ -485,7 +512,7 @@ fn main() void {
 
     // Multi-file compilation mode: --emit-dir <dir> with multiple .vl arguments
     if opts.emit_dir != "" {
-        compile_multi(argc, opts.emit_dir, triple, opts.typed_abi, opts.test_mode, opts.test_filter, opts.struct_types_path, opts.struct_types_cstr)
+        compile_multi(argc, opts.emit_dir, triple, opts.typed_abi, opts.test_mode, opts.test_filter, opts.struct_types_path, opts.struct_types_cstr, opts.func_types_path, opts.func_types_cstr)
         return
     }
 
@@ -885,6 +912,12 @@ fn main() void {
         const _st_content = read_struct_types_file(opts.struct_types_cstr, opts.struct_types_path)
         if _st_content.len() > 0 {
             load_struct_types_manifest(&mut ctx, _st_content)
+        }
+    }
+    if opts.func_types_path.len() > 0 {
+        const _ft_content = read_func_types_file(opts.func_types_cstr, opts.func_types_path)
+        if _ft_content.len() > 0 {
+            load_func_types_manifest(&mut ctx, _ft_content)
         }
     }
     codegen_decls(&mut ctx, &decls)

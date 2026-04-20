@@ -8,7 +8,7 @@
 # EXPECT comments are read from `expect_src` (defaults to first src).
 
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
-load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_STRUCT_TYPES_EXTRACTOR")
+load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_FUNC_TYPES_EXTRACTOR", "AWK_STRUCT_TYPES_EXTRACTOR")
 
 def _vela_multi_test_impl(ctx):
     srcs = ctx.files.srcs
@@ -97,19 +97,21 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
     # ----- Normal positive-compile mode (compile + llc + link + run) -----
     # Step 1: velac2 --emit-dir emit_dir srcs...
     #
-    # P-LIVE-050 Phase 1: when `cross_struct_types = True`, do a two-pass
-    # build:
-    #   pass 1: emit pass1_*.ll (no --struct-types)
-    #   manifest: awk over pass1 .ll's → struct-types.tsv
-    #   pass 2: re-emit final *.ll WITH --struct-types <tsv>
-    # Pass-1 outputs go in a separate `_pass1_emit/` dir to avoid
-    # Bazel duplicate-action collisions.
+    # P-LIVE-050 Phase 1/2: when `cross_struct_types = True` and/or
+    # `cross_func_types = True`, do a two-pass build:
+    #   pass 1: emit pass1_*.ll (no manifests)
+    #   manifest: awk over pass1 .ll's → struct-types.tsv and/or func-types.tsv
+    #   pass 2: re-emit final *.ll WITH --struct-types/--func-types <tsv>
+    # Both flags may be set simultaneously: a single pass-1 feeds both
+    # awk extractors, and pass-2 receives both flags.
     cross_st = ctx.attr.cross_struct_types
+    cross_ft = ctx.attr.cross_func_types
+    cross_any = cross_st or cross_ft
     extra_flags = " ".join(ctx.attr.compiler_flags) if ctx.attr.compiler_flags else ""
     src_args = " ".join([s.path for s in srcs])
 
     pass1_ll_files = []
-    if cross_st:
+    if cross_any:
         for src in srcs:
             safe = src.path.replace("/", "_")
             if safe.endswith(".vl"):
@@ -144,6 +146,8 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
             progress_message = "Pass-1 multi-compile (P-LIVE-050) %d sources" % len(srcs),
         )
 
+    st_tsv = None
+    if cross_st:
         # Manifest extraction (inline awk; keep in step with
         # vela_struct_types_manifest in defs.bzl).
         st_tsv = ctx.actions.declare_file(basename + "_struct_types.tsv")
@@ -167,6 +171,26 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
             progress_message = "Extracting P-LIVE-050 struct-types manifest",
         )
 
+    ft_tsv = None
+    if cross_ft:
+        ft_tsv = ctx.actions.declare_file(basename + "_func_types.tsv")
+        awk_ft_file = ctx.actions.declare_file(basename + "_extract_func.awk")
+        ctx.actions.write(
+            output = awk_ft_file,
+            content = AWK_FUNC_TYPES_EXTRACTOR,
+        )
+        ctx.actions.run_shell(
+            command = "awk -f {awk} {inputs} > {out}".format(
+                awk = awk_ft_file.path,
+                inputs = " ".join([f.path for f in pass1_ll_files]),
+                out = ft_tsv.path,
+            ),
+            inputs = pass1_ll_files + [awk_ft_file],
+            outputs = [ft_tsv],
+            mnemonic = "VelaMultiFuncTypes",
+            progress_message = "Extracting P-LIVE-050 Phase 2 func-types manifest",
+        )
+
     ll_files = []
     for src in srcs:
         safe = src.path.replace("/", "_")
@@ -176,13 +200,20 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
     emit_dir = ll_files[0].path.rsplit("/", 1)[0]
 
     stderr_log = ctx.actions.declare_file(basename + "_compile_stderr.log")
+    extra_inputs = []
+    manifest_flags = ""
     if cross_st:
-        st_arg = " --struct-types " + st_tsv.path
-        compile_cmd = "{compiler} --emit-dir {dir}{st} {flags} {srcs} 2> {stderr}".format(
-            compiler = compiler.path, dir = emit_dir, st = st_arg,
+        manifest_flags = manifest_flags + " --struct-types " + st_tsv.path
+        extra_inputs.append(st_tsv)
+    if cross_ft:
+        manifest_flags = manifest_flags + " --func-types " + ft_tsv.path
+        extra_inputs.append(ft_tsv)
+    if cross_any:
+        compile_cmd = "{compiler} --emit-dir {dir}{mf} {flags} {srcs} 2> {stderr}".format(
+            compiler = compiler.path, dir = emit_dir, mf = manifest_flags,
             flags = extra_flags, srcs = src_args, stderr = stderr_log.path,
         )
-        compile_inputs = srcs + [compiler, st_tsv]
+        compile_inputs = srcs + [compiler] + extra_inputs
     else:
         compile_cmd = "{compiler} --emit-dir {dir} {flags} {srcs} 2> {stderr}".format(
             compiler = compiler.path,
@@ -343,6 +374,10 @@ vela_multi_test = rule(
         "cross_struct_types": attr.bool(
             default = False,
             doc = "P-LIVE-050 Phase 1: when True, do a two-pass build: pass 1 emits .ll's, then awk extracts a struct-types manifest, then pass 2 re-emits .ll's with --struct-types <tsv>. Requires the compiler to support --struct-types (velac2 post-Phase-1).",
+        ),
+        "cross_func_types": attr.bool(
+            default = False,
+            doc = "P-LIVE-050 Phase 2: when True, do a two-pass build with a func-types TSV (--func-types <tsv>). May be combined with cross_struct_types — both manifests are extracted from a single shared pass-1.",
         ),
         "compiler": attr.label(
             mandatory = True,

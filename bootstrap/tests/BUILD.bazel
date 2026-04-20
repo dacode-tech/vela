@@ -642,6 +642,42 @@ vela_xstruct_ir_diff_test(
     field_name = "v",
 )
 
+# P-LIVE-050 Phase 2 positive test: --func-types manifest consumer in
+# velac2. cross_func_types=True triggers the same two-pass build as
+# Phase 1's cross_struct_types, but with a func-types TSV (extracted
+# from pass-1 .ll's via the func-types awk in manifest_helpers.bzl)
+# passed through --func-types. cross_struct_types=True is set in
+# parallel because the test fixture also exercises a cross-module
+# struct field read (`r2.v`) — proving the combined-flag path.
+#
+# Phase 2 PARTIAL: the loader currently skips LLVM-scalar/ptr ret_types
+# to avoid poisoning the Vela-source-level fn_ret_types registry. The
+# pass-2 compile is therefore semantically equivalent to a single-pass
+# build for this fixture; the test's job is to verify the FLAG
+# PLUMBING (CLI parse, file slurp, parse_func_types_line, skip-or-
+# register decision) doesn't break compilation. Phase 5 will land the
+# Vela-source manifest column and the loader will then start
+# registering meaningful entries.
+vela_multi_test(
+    name = "t652_xfile_func_ret_type",
+    size = "small",
+    srcs = [
+        "velac2/t652_xfile_func_ret_type/lib.vl",
+        "velac2/t652_xfile_func_ret_type/main.vl",
+    ],
+    expect_src = "velac2/t652_xfile_func_ret_type/main.vl",
+    cross_struct_types = True,
+    cross_func_types = True,
+    # Assert the func-types loader path actually executed in pass 2 — the
+    # safety filter discards all current TSV rows (LLVM scalar/ptr types),
+    # but emitting this stderr proves the parse path ran. Without this
+    # assertion the test would still pass even if --func-types became a
+    # silent no-op (gpt-5.4 review feedback, 2026-04-20).
+    expect_compile_stderr = "func-type entries (skipped",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = ["//bootstrap/stage2:stage2_test_runtime_objs"],
+)
+
 # DEC-039 pf-4b: checker accepts @isolated annotations and stores the
 # encoded config on ForeignModule + per-fn lookup map.
 vela_test(
@@ -741,7 +777,7 @@ vela_ir_test(
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
 )
 
 # ============================================================

@@ -715,7 +715,7 @@ If non-null → GEP to read tag byte. Merge via phi node.
   - Reverse field order also masked it (different stack pressure).
   - Discovered earlier in development; root-caused & fixed: 2026-04-19.
 
-## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — PHASE 1 PARTIAL — manifest pipeline + seed refresh landed; production wiring deferred
+## P-LIVE-050: Cross-module field access silently returns receiver pointer (codegen miscompilation) — PHASE 2 PARTIAL — --func-types consumer plumbed; production wiring still deferred
 
 - **Status**: silent miscompilation now produces a hard compile-time error
   in `--emit-dir` builds (where every stage2 production compile runs).
@@ -855,12 +855,74 @@ If non-null → GEP to read tag byte. Merge via phi node.
       hold those particular hot paths.
     - velac1 / velac0 do NOT understand `--struct-types`: callers gate
       by only setting `struct_types` on velac2-driven targets.
-  - **Phase 2** mirrors the velac1 `--func-types` consumer for velac2,
+  - **Phase 2 (PARTIAL — 2026-04-20)**: `--func-types` manifest consumer
+    in velac2 (mirrors velac1's pattern; see velac1
+    `bootstrap/stage1/src/codegen/codegen.vl:760-849`).
+    - velac2 main.vl now parses `--func-types <tsv>` (rejects duplicate
+      flag, plumbs cstr+path through `compile_multi`, loads in BOTH
+      single-file and `--emit-dir` paths BEFORE `codegen_decls` so
+      local FnDecl registrations shadow manifest entries).
+    - `bootstrap/stage2/src/manifest.vl` extended (now 320 LOC; under
+      the 800 LOC hard cap and chosen over a sibling file to avoid a
+      second seed refresh — Phase 1's reseed already shipped both pub
+      fns from the same module). New public functions:
+      `read_func_types_file(path_cstr, path) -> string`,
+      `load_func_types_manifest(ctx, content) -> void`.
+    - The TSV parser tolerates blank lines, `#` comments, and trailing
+      `\r` (CRLF). It only consumes columns 0 (fn_name) and 1
+      (ret_type); param-type columns are left for Phase 5 since velac2
+      already derives param types from local FnDecl signatures.
+    - **Critical safety filter**: the loader SKIPS any row where
+      `ret_type` is a known LLVM scalar/ptr/void name
+      (`{i1,i8,i16,i32,i64,i128,ptr,void,f32,f64}`). Reason: velac2
+      stores Vela source-level type names ("Pair", "List", "string")
+      in `fn_ret_types`, NOT LLVM names. Registering "ptr" or "i64"
+      would actively poison downstream — `resolve_fn_ret_llvm_type`,
+      `is_ptr_type`, `infer_field_expr_type` all assume Vela names. The
+      `is_llvm_scalar_type` filter in `manifest.vl` is the same
+      "skip-when-poisons-risk" approach Phase 1 used for FieldType.
+      The loader also defers to local registry entries (skip when
+      `lookup_fn_ret_type(name) != ""`) — local FnDecls always win.
+    - Practical consequence: for the current awk-extracted TSV (which
+      emits LLVM-level types), almost every row is skipped. Stderr
+      reports `loaded N func-type entries (skipped M scalar/ptr LLVM
+      types)`. Phase 5 will add a Vela-source-level column to the awk
+      and the loader will then start populating the registry
+      meaningfully — Phase 2's deliverable is the consumer-side
+      flag/parser/skip-decision plumbing that Phase 5 needs.
+    - `vela_multi_test` gained a `cross_func_types = True` attr that
+      mirrors `cross_struct_types`. Both flags may be set
+      simultaneously; a single shared pass-1 feeds both awk
+      extractors, and pass-2 receives both `--struct-types` and
+      `--func-types`. The combined-flag invocation is exercised by
+      `t652_xfile_func_ret_type`.
+    - Shared awk constant `AWK_FUNC_TYPES_EXTRACTOR` lives in
+      `bazel/rules_vela/manifest_helpers.bzl` — single source of truth
+      with `vela_func_types_manifest` (defs.bzl).
+    - Positive regression test: `t652_xfile_func_ret_type`. Same
+      cross-file pattern as t651 plus a cross-module call to
+      `r_color() -> string` so the func-types TSV has at least one
+      non-trivial row. Expected exit: 42. Compile stderr confirms
+      `loaded 0 func-type entries (skipped 3 scalar/ptr LLVM types)
+      (P-LIVE-050 Phase 2)` — proving the parse path executes.
+    - **Production wiring DEFERRED (per Phase 1 reviewer guidance)**:
+      `compiler_ll`/`selfcompile_ll`/`v3_ll` are NOT switched to
+      two-pass. Phase 5 is the cleanup phase that will restore
+      single-file fatality and address production wiring once the
+      manifest format gains a Vela-source-level type column.
+    - velac1 / velac2_frozen / velac0 still don't understand
+      `--func-types` (well, velac1 does — but with different
+      semantics). Callers gate by only setting `func_types` on
+      velac2-driven targets.
+    - **No seed refresh needed** (deliberate): Phase 2 only added new
+      pub fns to an existing file (`manifest.vl`) that velac2_frozen
+      already knows how to compile. Confirmed by `bazel build
+      //bootstrap/stage2:velac2_frozen` post-change.
   - **Phase 3** propagates match-arm payload types,
   - **Phase 4** wires list-index recovery through the new manifests,
-  - **Phase 5** restores single-file fatality and removes the
-    parallel-list workaround in `seccomp.vl` / `bpf_filter.vl` /
-    `process_ffi.vl`.
+  - **Phase 5** restores single-file fatality, lands the Vela-source
+    manifest column, and removes the parallel-list workaround in
+    `seccomp.vl` / `bpf_filter.vl` / `process_ffi.vl`.
 - **Discovered**: ~2026-04 during sec-wire Linux verification
   (instrumented seccomp shim dumped `insn[1].k = 0xd77092f0` instead of
   `172`). Initial diagnosis attributed it to "List storing dangling

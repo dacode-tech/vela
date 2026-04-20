@@ -1,0 +1,40 @@
+// t652_xfile_func_ret_type/lib.vl — P-LIVE-050 Phase 2 positive test.
+//
+// Combined with main.vl this exercises the --func-types + --struct-types
+// pipeline end-to-end: lib.vl declares struct R + a producer that
+// returns it. main.vl indexes into a List<R> and reads a field, then
+// also calls a non-i64-return function `r_color()` cross-module to
+// exercise the func-types loader path (the awk extractor only emits
+// rows for non-all-i64 signatures, so we need at least one `string`
+// or other non-i64 return on a public function).
+//
+// Phase 2 PARTIAL caveat: the loader currently SKIPS LLVM-scalar/ptr
+// ret_types ("ptr", "i64", "void", ...) to avoid poisoning the
+// Vela-source-level fn_ret_types registry. Phase 5 will add a
+// Vela-source column to the awk and the loader will then start
+// registering meaningful entries. For now this test verifies that the
+// pipeline plumbs through without breaking compilation.
+
+pub struct R {
+    v: u64
+}
+
+pub fn r_new(v: u64) R {
+    return R{ v: v }
+}
+
+pub fn make_r_list() List<R> {
+    var out = List<R>.new()
+    out.push(r_new(11))
+    out.push(r_new(22))
+    out.push(r_new(42))
+    return out
+}
+
+// Returns a `string` so the func-types awk emits a non-trivial row
+// (`r_color\tptr\t...`). The Phase 2 loader will SKIP this row (ret_type
+// is "ptr", an LLVM scalar/ptr name) but the pipeline still exercises
+// the parse/skip path.
+pub fn r_color() string {
+    return "red"
+}
