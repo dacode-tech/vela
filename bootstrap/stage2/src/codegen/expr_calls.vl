@@ -319,10 +319,13 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         const first_ch = byte_at(fe_field, 0)
                         if first_ch >= 65 and first_ch <= 90 {
                             // Typed ABI: payload enum → call ctor with typed signature.
-                            // Accept both locally-declared enums (lookup_enum_llvm_type)
-                            // and cross-module payload enums (enum_type_has_payload —
-                            // populated via enum_registry.vl).
-                            if abi_is_typed() != 0 and (ctx.lookup_enum_llvm_type(id_name) != 0 or ctx.enum_type_has_payload(id_name)) {
+                            // pre_register_payload_enum_types (codegen.vl) is the single
+                            // source of truth for which enum types have payload variants
+                            // — it iterates enum_payload_types and registers an LLVM type
+                            // via lookup_enum_llvm_type. Therefore lookup_enum_llvm_type
+                            // != 0 ⇔ enum_type_has_payload, and the latter disjunct is
+                            // redundant under typed ABI (p30-guard-audit).
+                            if abi_is_typed() != 0 and ctx.lookup_enum_llvm_type(id_name) != 0 {
                                 const ctor_fn = get_or_declare_fn(ctx, qualified, q_args)
                                 const payload = codegen_expr(ctx, &e.args[0])
                                 var ctor_args = List<u64>.new()

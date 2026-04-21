@@ -39,6 +39,8 @@ fn LLVMDisposeMessage(msg: u64) void
 // Typed ABI support (B.5c seed refresh)
 fn abi_is_typed() u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_make_fn_type_typed(ret_ty: u64, param_types: u64, is_vararg: u64) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
 
 // ============================================================
 // CodegenCtx — holds all codegen state
@@ -540,6 +542,13 @@ pub struct CodegenCtx {
     }
 
     // Pre-register LLVM struct types for ALL payload enums from the enum_registry.
+    // Two-pass, matches src/codegen/codegen.vl:
+    //   Pass 1: register enum struct type for any enum with ≥1 payload variant.
+    //   Pass 2: register per-variant typed ctor fn signature — `ptr (i64)` for
+    //           payload-bearing variants, `ptr ()` for nullary variants of the
+    //           same enum. Prevents forward-reference ABI mismatch between the
+    //           auto_declare_fn default (i64 fallback) and the ctor body emitted
+    //           by codegen_enum_decl (always ptr-returning under typed ABI).
     pub fn pre_register_payload_enum_types(self: &mut CodegenCtx) void {
         if abi_is_typed() == 0 { return }
         var i: u64 = 0
@@ -547,6 +556,12 @@ pub struct CodegenCtx {
         var etypes = List<u64>.new()
         etypes.push(self.ty_i8)
         etypes.push(self.ty_i64)
+        var ctor_param_types = List<u64>.new()
+        ctor_param_types.push(self.ty_i64)
+        const payload_ctor_fn_ty = vela_make_fn_type_typed(self.ty_ptr, ctor_param_types, 0)
+        var empty_param_types = List<u64>.new()
+        const nullary_ctor_fn_ty = vela_make_fn_type_typed(self.ty_ptr, empty_param_types, 0)
+
         for i < n {
             const tn = self.enum_type_names[i]
             const pt = self.enum_payload_types[i]
@@ -554,6 +569,22 @@ pub struct CodegenCtx {
                 if self.lookup_enum_llvm_type(tn) == 0 {
                     const et = vela_make_named_struct_typed(self.llvm_ctx, tn, etypes, 0)
                     self.register_enum_llvm_type(tn, et)
+                }
+            }
+            i = i + 1
+        }
+
+        i = 0
+        for i < n {
+            const tn = self.enum_type_names[i]
+            if self.lookup_enum_llvm_type(tn) != 0 {
+                const qualified = vela_str_concat3(tn, ".", self.enum_variant_names[i])
+                if self.lookup_fn_type(qualified) == 0 {
+                    if str_eq(self.enum_payload_types[i], "") == false {
+                        self.register_fn_type(qualified, payload_ctor_fn_ty)
+                    } else {
+                        self.register_fn_type(qualified, nullary_ctor_fn_ty)
+                    }
                 }
             }
             i = i + 1

@@ -57,6 +57,8 @@ fn LLVMDisposeMessage(msg: u64) void
 
 // Typed ABI shims (link-time from llvm_shims.ll)
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
 
 // Debug info shims (link-time from debug_shims.ll via llvm_api.vl)
 fn vela_di_create_builder(module: u64) u64
@@ -943,14 +945,51 @@ pub struct CodegenCtx {
         if abi_is_typed() == 0 { return }
         var i: u64 = 0
         const n = self.enum_payload_types.len()
+        // Payload struct layout: {i8 tag, <target-word> payload}.
+        // Matches codegen_enum_decl in decl_types.vl which uses the same
+        // target-word width for both the struct field and ctor parameter.
+        const word_ty = codegen_target_ty_size(self)
         var etypes = List<u64>.new()
         etypes.push(self.ty_i8)
-        etypes.push(self.ty_i64)
+        etypes.push(word_ty)
+        // p30-precreg: ctor signatures for ALL variants of a payload enum are `ptr`-returning.
+        // Payload-bearing variants take one word-sized arg (`ptr (word)`); no-payload
+        // variants of the same enum take zero args (`ptr ()`, see decl_types.vl:337-352).
+        // Pre-registering both ensures auto_declare_fn emits a forward decl matching
+        // the call-site / body type, so stricter LLVM verifiers and narrower targets
+        // (AVR i16, i32) accept the IR.
+        var ctor_param_types = List<u64>.new()
+        ctor_param_types.push(word_ty)
+        const payload_ctor_fn_ty = vela_make_fn_type_typed(self.ty_ptr, ctor_param_types, 0)
+        var empty_param_types = List<u64>.new()
+        const nullary_ctor_fn_ty = vela_make_fn_type_typed(self.ty_ptr, empty_param_types, 0)
+
+        // Pass 1: register enum-level struct types for any enum with at least one payload variant.
         for i < n {
             const tn = self.enum_type_names[i]
-            if str_eq(self.enum_payload_types[i], "") == false and self.lookup_enum_llvm_type(tn) == 0 {
-                const et = vela_make_named_struct_typed(self.llvm_ctx, tn, etypes, 0)
-                self.register_enum_llvm_type(tn, et)
+            if str_eq(self.enum_payload_types[i], "") == false {
+                if self.lookup_enum_llvm_type(tn) == 0 {
+                    const et = vela_make_named_struct_typed(self.llvm_ctx, tn, etypes, 0)
+                    self.register_enum_llvm_type(tn, et)
+                }
+            }
+            i = i + 1
+        }
+
+        // Pass 2: register per-variant typed ctor signatures for all variants whose
+        // parent enum has a struct type registered (i.e. is a payload enum).
+        i = 0
+        for i < n {
+            const tn = self.enum_type_names[i]
+            if self.lookup_enum_llvm_type(tn) != 0 {
+                const qualified = vela_str_concat3(tn, ".", self.enum_variant_names[i])
+                if self.lookup_fn_type(qualified) == 0 {
+                    if str_eq(self.enum_payload_types[i], "") == false {
+                        self.register_fn_type(qualified, payload_ctor_fn_ty)
+                    } else {
+                        self.register_fn_type(qualified, nullary_ctor_fn_ty)
+                    }
+                }
             }
             i = i + 1
         }

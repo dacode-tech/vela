@@ -1,0 +1,56 @@
+// p30-regression: Enum.Variant(x) => Enum.Variant(x) re-wrap pattern.
+//
+// This pattern is what failed under velac2_frozen pre-p30-hir
+// (commit 17ac01e). The match-arm payload binder `x` is unwrapped from
+// the enum value, and the same Variant is re-constructed with `x` as
+// payload. Pre-fix the typed-ABI ctor emission was inconsistent with
+// the forward declaration (declare i64 @Tag.Some() vs call ptr @Tag.Some(i64)),
+// causing IR-level type mismatches under strict LLVM verifiers.
+//
+// Post-fix: pre_register_payload_enum_types ensures the enum's LLVM
+// struct type is registered before any ctor call site emits, and the
+// guard-audit removed redundant disjunct now relies solely on
+// lookup_enum_llvm_type (single source of truth).
+//
+// Additionally, `make_none` / `make_some_fwd` are placed BEFORE the
+// enum declaration in source order to exercise the forward-reference
+// path: codegen emits their bodies first, so the ctor call sites hit
+// auto_declare_fn → lookup_fn_type before codegen_enum_decl runs.
+// This guards both payload (`ptr (word)`) and nullary (`ptr ()`)
+// precreg entries against regression.
+//
+// EXPECT: exit:42
+
+fn make_none() Tag {
+    return Tag.None
+}
+
+fn make_some_fwd(x: i64) Tag {
+    return Tag.Some(x)
+}
+
+enum Tag {
+    Some(i64)
+    None
+}
+
+fn rewrap(t: Tag) Tag {
+    match t {
+        Tag.Some(x) => Tag.Some(x)
+        Tag.None => Tag.None
+    }
+}
+
+fn unwrap_or_zero(t: Tag) i64 {
+    match t {
+        Tag.Some(x) => x
+        Tag.None => 0
+    }
+}
+
+fn main() i64 {
+    const a = make_some_fwd(42)
+    const b = rewrap(a)
+    const _n = make_none()
+    return unwrap_or_zero(b)
+}

@@ -384,6 +384,16 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, recv_expr: &E
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
 }
 pub fn auto_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
+    // p30-precreg (bridge mirror): prefer registered typed fn signature when
+    // available. pre_register_payload_enum_types populates `ptr (i64)` /
+    // `ptr ()` sigs for payload-enum ctors so forward references in this
+    // bootstrap (velac2_seed) path get the correct ABI.
+    if abi_is_typed() != 0 {
+        const typed = ctx.lookup_fn_type(name)
+        if typed != 0 {
+            return LLVMAddFunction(ctx.module, name, typed)
+        }
+    }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, arg_count, 0)
     return LLVMAddFunction(ctx.module, name, fn_ty)
 }
