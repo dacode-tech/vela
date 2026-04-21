@@ -75,4 +75,45 @@ for ANY cross-module struct field read. When in doubt, use the accessor.
 Direct `s.field` access is only safe WITHIN the same module as the struct
 declaration.
 
-Discovered during async-codegen iter-3 inside `async_rewrite.vl`.
+## H-S2-004: velac2 string interpolation only accepts simple identifiers
+
+**Symptom:** String-interpolated expression like `"value: {f(x)}"` compiles
+but emits literal `f(x)}` at runtime instead of invoking `f`. velac1 handles
+nested-call interpolation fine — this is a velac2 regression.
+
+**Repro:** `println("x: {f(1)}")` in a velac2-compiled program emits
+`x: f(1)}` literally.
+
+**Workaround:** Assign the call result to a local `const` first, then
+interpolate the binding:
+```vl
+const v = f(x)
+println("value: {v}")
+```
+
+Discovered during async-tests iter-1/iter-2 when writing runtime-API
+tests with FFI helper calls inside interpolations.
+
+## H-S2-005: List<T>[i].field reads unreliable after collection rebuild
+
+**Symptom:** After pushing elements into a `List<ChildTask>` or
+`List<SelectCase>` and then iterating `for c in list { read c.state }`,
+reads of the per-element fields return stale or zero values even though
+direct getter calls (`*_summary_at(list, i)`) observe the correct state.
+
+**Root cause:** Likely an H-S2-003-family aliasing issue — `List<T>[i]`
+loads a value copy whose internal pointers still reference a previous
+allocation. Direct indexed-access APIs that read fields via explicit
+`__field_get_*` accessors are safe; loop-local struct copies are not.
+
+**Workaround:** Expose dedicated getter functions in the runtime
+(`list_element_field_<name>_at(list, i)`) rather than returning the
+element by value and reading its fields. See `select_set_case_summary_at`
+/ `task_group_child_summary_at` for the pattern.
+
+Affects: `task_group_is_all_done` and `task_group_check_completion`
+(both no-op under this hazard); `select_set_try_poll` after
+`select_set_case_mark_ready` (mutations invisible).
+
+Observed: t509_taskgroup.vl (stage1), t510_select.vl (stage1), t668/t670
+(velac2) all exhibit the same behavior.
