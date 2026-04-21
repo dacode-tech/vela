@@ -260,3 +260,66 @@ entry:
 - Cross-module async fn (depends on --struct-types manifest, P-LIVE-050 phase 1)
 - Cancellation propagation (cancel_requested wired but not consumed by lowering)
 - Async drop / cleanup on suspension
+
+---
+
+## 9. Implementation Layer: AST-level synthesis (pivot 2026-04-21)
+
+**Architectural finding** (async-codegen-impl worker, verified 2026-04-21):
+stage2 codegen consumes AST (`List<Decl>`) directly — HIR is produced only
+for analysis (`--dump-hir`, MIR) and is never plumbed into `codegen_decls`.
+See `bootstrap/stage2/src/main.vl:395-432`.
+
+The HIR scaffolding landed in commit `0b1e2ce` (async-hir) is therefore
+correct-but-orphaned for emission purposes. Making codegen consume HIR
+would require ~18-21 worker iterations (Phase A+B+C + codegen migration)
+per `docs/stage2/HIR_COVERAGE_AUDIT.md`.
+
+**Pivot**: async lowering synthesis is implemented **a second time at the
+AST layer**, running as a pre-codegen pass on `List<Decl>` in
+`compile_file`. This lets the existing AST codegen consume the synthesised
+triple unchanged. The HIR scaffold stays for future consumption by MIR
+passes, optimisers, and eventual HIR-driven codegen.
+
+### AST-layer pass location
+- File: `bootstrap/stage2/src/ast/async_synth.vl` (new, ≤500 LOC)
+- Call site: `compile_file` after parse, before `codegen_decls` (around
+  `main.vl:432`) — takes `&mut List<Decl>`, rewrites in place.
+- Consumes: AST `FnDecl` with `effect == Some("async")`.
+- Produces: three new AST `Decl`s per async fn (frame struct, ctor fn,
+  poll fn), plus caller-side rewrites of `CallExpr` to known-async names.
+
+### AST synthesis schema (mirrors §2 but in AST terms)
+- `FooFrame` → `StructDecl { name, fields: [sm, arg_*, loc_*, awaitN_pollable, ret] }`
+- `new_foo_frame` → `FnDecl { name, params=original args, body=StructLit(...) }`
+- `poll_foo` → `FnDecl { name, params=[frame: &mut FooFrame, waker: &Waker], body=<segmented+rewritten> }`
+
+Body segmentation (AST-level): same algorithm as §3 but operating on
+`Block`/`Stmt`/`Expr` instead of their HIR counterparts. Each `Expr.Await`
+becomes an inline suspend/resume dispatch using the runtime API
+(`state_machine_begin_await`, `state_machine_suspend`,
+`state_machine_complete_await`, `poll_result_pending`, `poll_result_ready`).
+Entry switch is a series of `if rp == N { ... }` chained blocks at the
+top of the poll fn body — since AST has no `switch` stmt and codegen's
+`stmt_control.vl` already handles `if`/`else if` chains efficiently.
+
+### Why not modify the original FnDecl in place?
+Two-stage replacement is necessary:
+- The original `async fn foo` AST node is REMOVED from the decls list.
+- Three new AST decls are inserted in its place.
+- Any `CallExpr` anywhere in the program with callee `"foo"` becomes
+  `CallExpr{ "new_foo_frame", ... }`.
+
+### HIR scaffold from async-hir remains
+`lower_async.vl` continues to produce the HIR triple for `--dump-hir`,
+MIR analysis, and future codegen migration. Both paths coexist; they
+don't interact at runtime.
+
+### Test strategy
+- t659 / t659b (HIR-dump) still pass — HIR synthesis unchanged.
+- t660-t664 exercise real AST-synthesis runtime behaviour per §5.
+
+### Deferred work
+- Switching codegen to HIR (`async-codegen-arch-2/-3`) per
+  `docs/stage2/HIR_COVERAGE_AUDIT.md` is a ~18-21 iteration quarterly
+  initiative, blocked on unrelated M5+M6 priorities.

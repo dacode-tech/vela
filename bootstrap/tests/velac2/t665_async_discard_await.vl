@@ -1,0 +1,38 @@
+// Test: MF-2 -- bare `expr await` as a discard statement (no binding).
+// The segmenter must recognise this as an await boundary and generate
+// the pollable/resume-point dance even though there is no value to bind.
+//
+// EXPECT: === t665_async_discard_await ===
+// EXPECT: result=99
+// EXPECT: ok
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn new_state_machine() i64
+fn state_machine_finish(sm: i64, result: i64) i64
+fn poll_result_ready(value: i64) i64
+fn poll_result_pending() i64
+fn poll_result_is_pending(r: i64) i64
+fn poll_result_value(r: i64) i64
+fn null_waker() i64
+fn new_task(id: i64, poll_fn: i64, task_data: i64) i64
+fn mock_poll(task: i64, waker: i64) i64
+
+async fn outer() i64 {
+    const t = new_task(1, 1, 7)
+    t await
+    return 99
+}
+
+fn main() void {
+    println("=== t665_async_discard_await ===")
+    var frame = new_outer_frame()
+    const waker = null_waker()
+    const pr = poll_outer(&mut frame, waker)
+    if poll_result_is_pending(pr) == 0 {
+        const v = poll_result_value(pr)
+        const s = __vela_i64_to_string(v)
+        println("result={s}")
+    }
+    println("ok")
+}

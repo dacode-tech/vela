@@ -1,0 +1,616 @@
+// AST-level async rewriting walkers.
+//
+// Split out of async_synth.vl (M6 iter-3) and further trimmed in M6 iter-4:
+// all mk_* constructors and name-schema helpers now live in
+// async_ast_helpers.vl. This file retains only the walkers and the
+// await/propagate/fallback detection helpers they depend on.
+//
+// Contents:
+//   - extract_await_inner (MF-2): unwrap Await / Propagate(Await) / Fallback(Await)
+//   - Await/await-stmt detectors + lifted-local computation
+//   - rewrite_expr / rewrite_stmt / rewrite_block (aggressive walker for async fn bodies)
+//   - rewrite_sync_expr / rewrite_sync_stmt / rewrite_sync_block (safe-passthrough
+//     walker for non-async fn bodies -- MF-1)
+//   - copy_expr (deep-copy via the identity walk)
+//
+// See docs/stage2/ASYNC_LOWERING_DESIGN.md sections 2a, 3, 9.
+use token { Pos, TokenKind }
+use types { str_eq }
+use ast {
+    Decl, FnDecl, Param,
+    Stmt, ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    ForStmt, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+    ForIter, ForRange,
+    Block, Expr, IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr,
+    CallExpr, FieldExpr, IndexExpr,
+    SliceExpr, BitSliceExpr, PropagateExpr, FallbackExpr,
+    StructLitExpr, FieldInit, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, RangeExpr,
+    ClosureExpr, ClosureParam, SpreadExpr, UnsafeExpr,
+    TypeExpr, NamedTypeExpr, RefTypeExpr,
+    FieldDecl,
+    AwaitExpr,
+    mk_ident, mk_frame_field,
+    ast_arg_field_name, ast_ctor_fn_name,
+    names_contains, is_async_fn,
+}
+
+// --- await / propagate / fallback detection ---------------------------------
+
+// extract_await_payload: if the expression is (directly or via a Propagate /
+// Fallback wrapper) an Await, return Some(inner_expr). The wrapper shape is
+// reported to callers through is_propagate_*/is_fallback_* helpers below.
+//
+// MF-2: today only the bare form drives the segmenter. Propagate(Await) and
+// Fallback(Await) are DETECTED here so callers can emit a loud synthesis-time
+// poison rather than silently skipping the await.
+pub fn extract_await_inner(e: &Expr) Option<Expr> {
+    match e {
+        Expr.Await(ae) => {
+            return Option<Expr>.Some(AwaitExpr.__field_get_inner(ae))
+        }
+        Expr.Propagate(p) => {
+            const px = PropagateExpr.__field_get_x(p)
+            match px {
+                Expr.Await(ae) => {
+                    return Option<Expr>.Some(AwaitExpr.__field_get_inner(&ae))
+                }
+                _ => { return Option<Expr>.None }
+            }
+        }
+        Expr.Fallback(f) => {
+            const fx = FallbackExpr.__field_get_x(f)
+            match fx {
+                Expr.Await(ae) => {
+                    return Option<Expr>.Some(AwaitExpr.__field_get_inner(&ae))
+                }
+                _ => { return Option<Expr>.None }
+            }
+        }
+        _ => { return Option<Expr>.None }
+    }
+}
+
+pub fn expr_is_await_wrapper(e: &Expr) bool {
+    match extract_await_inner(e) {
+        Option.Some(_) => { return true }
+        Option.None => { return false }
+    }
+}
+
+pub fn expr_is_propagate_await(e: &Expr) bool {
+    match e {
+        Expr.Propagate(p) => {
+            const px = PropagateExpr.__field_get_x(p)
+            match px {
+                Expr.Await(_) => { return true }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+}
+
+pub fn expr_is_fallback_await(e: &Expr) bool {
+    match e {
+        Expr.Fallback(f) => {
+            const fx = FallbackExpr.__field_get_x(f)
+            match fx {
+                Expr.Await(_) => { return true }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+}
+
+// Stmt-level await detectors. Covers:
+//   const v = <expr> await ...
+//   var   v = <expr> await ...
+//   <expr> await   (discard, as Stmt.Expr)
+pub fn is_await_binding_stmt(s: &Stmt) bool {
+    match s {
+        Stmt.ConstDecl(cd) => {
+            const v = ConstDeclStmt.__field_get_value(cd)
+            return expr_is_await_wrapper(&v)
+        }
+        Stmt.VarDecl(vd) => {
+            const vv = VarDeclStmt.__field_get_value(vd)
+            match vv {
+                Option.Some(e) => { return expr_is_await_wrapper(&e) }
+                Option.None => { return false }
+            }
+        }
+        _ => { return false }
+    }
+}
+
+pub fn is_await_discard_stmt(s: &Stmt) bool {
+    match s {
+        Stmt.Expr(es) => {
+            const e = ExprStmt.__field_get_expr(es)
+            return expr_is_await_wrapper(&e)
+        }
+        _ => { return false }
+    }
+}
+
+pub fn is_await_stmt(s: &Stmt) bool {
+    if is_await_binding_stmt(s) { return true }
+    return is_await_discard_stmt(s)
+}
+
+pub fn count_awaits_top_level(body: &Block) i64 {
+    var n: i64 = 0
+    for s in body.stmts {
+        if is_await_stmt(&s) { n = n + 1 }
+    }
+    return n
+}
+
+// compute_lifted_locals: MVP conservative rule. An await-binding statement's
+// local is lifted to a frame field iff it is NOT the final await in the body.
+// Only `const`/`var` bindings produce a name; discard-awaits contribute
+// nothing to this list.
+pub fn compute_lifted_locals(body: &Block) List<string> {
+    var await_names = List<string>.new()
+    for s in body.stmts {
+        match s {
+            Stmt.ConstDecl(cd) => {
+                const cv = ConstDeclStmt.__field_get_value(cd)
+                if expr_is_await_wrapper(&cv) {
+                    await_names.push(ConstDeclStmt.__field_get_name(cd))
+                }
+            }
+            Stmt.VarDecl(vd) => {
+                const vv = VarDeclStmt.__field_get_value(vd)
+                match vv {
+                    Option.Some(e) => {
+                        if expr_is_await_wrapper(&e) {
+                            await_names.push(VarDeclStmt.__field_get_name(vd))
+                        }
+                    }
+                    Option.None => {}
+                }
+            }
+            Stmt.Expr(es) => {
+                const ee = ExprStmt.__field_get_expr(es)
+                if expr_is_await_wrapper(&ee) {
+                    // Discard; no name to lift -- placeholder pushed so the
+                    // "final await need not be lifted" count alignment stays
+                    // consistent with count_awaits_top_level.
+                    await_names.push("")
+                }
+            }
+            _ => {}
+        }
+    }
+    var lifted = List<string>.new()
+    const total = await_names.len()
+    if total == 0 { return lifted }
+    var k: i64 = 0
+    for k < (total - 1) {
+        const nm = await_names[k]
+        if str_eq(nm, "") == false { lifted.push(nm) }
+        k = k + 1
+    }
+    return lifted
+}
+
+pub fn collect_param_names(fd: &FnDecl) List<string> {
+    var out = List<string>.new()
+    for p in fd.params {
+        out.push(Param.__field_get_name(p))
+    }
+    return out
+}
+
+pub fn collect_async_names(decls: &List<Decl>) List<string> {
+    var out = List<string>.new()
+    for d in decls {
+        match d {
+            Decl.Fn(fd) => {
+                if is_async_fn(&fd) { out.push(fd.name) }
+            }
+            _ => {}
+        }
+    }
+    return out
+}
+
+// --- walker (full structural coverage) --------------------------------------
+//
+// rewrite_expr performs three simultaneous rewrites on an expression tree:
+//   (a) bare `asyncfn(args)` Call sites   -> `new_asyncfn_frame(args)`
+//   (b) references to async-fn parameters -> `frame.arg_<name>`
+//   (c) references to lifted local vars   -> `frame.<name>`
+// Pass empty params/lifted lists for a "sync body" walk where only (a)
+// applies (via rewrite_sync_expr below). Every Expr variant is covered so
+// unknown async-fn calls nested in any syntactic position are still lifted.
+
+pub fn rewrite_expr(e: &Expr, params: &List<string>, lifted: &List<string>,
+                    async_names: &List<string>) Expr {
+    match e {
+        Expr.Ident(id) => {
+            if names_contains(params, id.name) {
+                return mk_frame_field(ast_arg_field_name(id.name), id.pos)
+            }
+            if names_contains(lifted, id.name) {
+                return mk_frame_field(id.name, id.pos)
+            }
+            return Expr.Ident(IdentExpr{ name: id.name, pos: id.pos })
+        }
+        Expr.IntLit(v) => {
+            return Expr.IntLit(IntLitExpr{ value: v.value, pos: v.pos })
+        }
+        Expr.FloatLit(v) => {
+            return Expr.FloatLit(FloatLitExpr{ value: v.value, pos: v.pos })
+        }
+        Expr.StringLit(v) => {
+            return Expr.StringLit(StringLitExpr{
+                value: v.value, pos: v.pos,
+                raw: v.raw, multiline: v.multiline,
+            })
+        }
+        Expr.BoolLit(v) => {
+            return Expr.BoolLit(BoolLitExpr{ value: v.value, pos: v.pos })
+        }
+        Expr.Binary(b) => {
+            const nl = rewrite_expr(&b.left, params, lifted, async_names)
+            const nr = rewrite_expr(&b.right, params, lifted, async_names)
+            return Expr.Binary(BinaryExpr{
+                left: nl, op: b.op, op_pos: b.op_pos, right: nr,
+            })
+        }
+        Expr.Unary(u) => {
+            const nx = rewrite_expr(&u.x, params, lifted, async_names)
+            return Expr.Unary(UnaryExpr{
+                op: u.op, op_pos: u.op_pos, x: nx, is_mut: u.is_mut,
+            })
+        }
+        Expr.Call(c) => {
+            var new_func = rewrite_expr(&c.func, params, lifted, async_names)
+            match c.func {
+                Expr.Ident(id) => {
+                    if names_contains(async_names, id.name) {
+                        new_func = mk_ident(ast_ctor_fn_name(id.name), id.pos)
+                    }
+                }
+                _ => {}
+            }
+            var new_args = List<Expr>.new()
+            for a in c.args {
+                new_args.push(rewrite_expr(&a, params, lifted, async_names))
+            }
+            return Expr.Call(CallExpr{
+                func: new_func, lp_pos: c.lp_pos,
+                args: new_args, rp_pos: c.rp_pos,
+                type_args: c.type_args,
+            })
+        }
+        Expr.Field(f) => {
+            const nx = rewrite_expr(&f.x, params, lifted, async_names)
+            return Expr.Field(FieldExpr{
+                x: nx, field: f.field, dot_pos: f.dot_pos,
+            })
+        }
+        Expr.Index(ix) => {
+            const nx = rewrite_expr(&ix.x, params, lifted, async_names)
+            const ni = rewrite_expr(&ix.index, params, lifted, async_names)
+            return Expr.Index(IndexExpr{
+                x: nx, lb_pos: ix.lb_pos, index: ni, rb_pos: ix.rb_pos,
+            })
+        }
+        Expr.Slice(sl) => {
+            const nx = rewrite_expr(&sl.x, params, lifted, async_names)
+            var nlo = Option<Expr>.None
+            match sl.low {
+                Option.Some(lo) => {
+                    nlo = Option<Expr>.Some(rewrite_expr(&lo, params, lifted, async_names))
+                }
+                Option.None => {}
+            }
+            var nhi = Option<Expr>.None
+            match sl.high {
+                Option.Some(hi) => {
+                    nhi = Option<Expr>.Some(rewrite_expr(&hi, params, lifted, async_names))
+                }
+                Option.None => {}
+            }
+            return Expr.Slice(SliceExpr{
+                x: nx, lb_pos: sl.lb_pos, low: nlo, high: nhi, rb_pos: sl.rb_pos,
+            })
+        }
+        Expr.BitSlice(bs) => {
+            const nx = rewrite_expr(&bs.x, params, lifted, async_names)
+            const nhi = rewrite_expr(&bs.hi, params, lifted, async_names)
+            const nlo = rewrite_expr(&bs.lo, params, lifted, async_names)
+            return Expr.BitSlice(BitSliceExpr{
+                x: nx, dot_pos: bs.dot_pos, hi: nhi, lo: nlo,
+            })
+        }
+        Expr.Propagate(p) => {
+            const nx = rewrite_expr(&p.x, params, lifted, async_names)
+            return Expr.Propagate(PropagateExpr{ x: nx, pos: p.pos })
+        }
+        Expr.Fallback(f) => {
+            const nx = rewrite_expr(&f.x, params, lifted, async_names)
+            const nd = rewrite_expr(&f.default, params, lifted, async_names)
+            return Expr.Fallback(FallbackExpr{
+                x: nx, op_pos: f.op_pos, is_or: f.is_or, default: nd,
+            })
+        }
+        Expr.StructLiteral(sl) => {
+            const sl_fields = StructLitExpr.__field_get_fields(sl)
+            var new_fields = List<FieldInit>.new()
+            for fi in sl_fields {
+                const fi_val = FieldInit.__field_get_value(&fi)
+                const nv = rewrite_expr(&fi_val, params, lifted, async_names)
+                new_fields.push(FieldInit{
+                    name: FieldInit.__field_get_name(&fi),
+                    pos: FieldInit.__field_get_pos(&fi),
+                    value: nv,
+                })
+            }
+            var new_spread = Option<Expr>.None
+            match sl.spread {
+                Option.Some(sp) => {
+                    new_spread = Option<Expr>.Some(
+                        rewrite_expr(&sp, params, lifted, async_names))
+                }
+                Option.None => {}
+            }
+            return Expr.StructLiteral(StructLitExpr{
+                type_name: sl.type_name, type_pos: sl.type_pos,
+                lb_pos: sl.lb_pos, fields: new_fields,
+                spread: new_spread, rb_pos: sl.rb_pos,
+            })
+        }
+        Expr.ArrayLiteral(al) => {
+            var new_elems = List<Expr>.new()
+            for el in al.elems {
+                new_elems.push(rewrite_expr(&el, params, lifted, async_names))
+            }
+            return Expr.ArrayLiteral(ArrayLitExpr{
+                lb_pos: al.lb_pos, elems: new_elems, rb_pos: al.rb_pos,
+            })
+        }
+        Expr.If(ife) => {
+            const nc = rewrite_expr(&ife.cond, params, lifted, async_names)
+            const nb = rewrite_block(&ife.then_block, params, lifted, async_names)
+            var new_else = Option<Expr>.None
+            match ife.else_branch {
+                Option.Some(eb) => {
+                    new_else = Option<Expr>.Some(
+                        rewrite_expr(&eb, params, lifted, async_names))
+                }
+                Option.None => {}
+            }
+            return Expr.If(IfExpr{
+                pos: ife.pos, cond: nc, then_block: nb,
+                else_branch: new_else,
+            })
+        }
+        Expr.Match(m) => {
+            const nsub = rewrite_expr(&m.subject, params, lifted, async_names)
+            var new_arms = List<MatchArm>.new()
+            for arm in m.arms {
+                // Patterns may contain Ident bindings. Rewriting these as
+                // frame fields would break pattern semantics -- so we pass
+                // empty params/lifted for the pattern side, keeping only
+                // the async-fn-call renaming (which is harmless in patterns).
+                const empty = List<string>.new()
+                const arm_pat = MatchArm.__field_get_pattern(&arm)
+                const arm_body = MatchArm.__field_get_body(&arm)
+                const arm_arrow = MatchArm.__field_get_arrow_pos(&arm)
+                const npat = rewrite_expr(&arm_pat, &empty, &empty, async_names)
+                const nbody = rewrite_expr(&arm_body, params, lifted, async_names)
+                new_arms.push(MatchArm{
+                    pattern: npat, arrow_pos: arm_arrow, body: nbody,
+                })
+            }
+            return Expr.Match(MatchExpr{
+                pos: m.pos, subject: nsub, arms: new_arms,
+            })
+        }
+        Expr.Block(b) => {
+            const nb = rewrite_block(&b, params, lifted, async_names)
+            return Expr.Block(nb)
+        }
+        Expr.Range(r) => {
+            const ns = rewrite_expr(&r.start, params, lifted, async_names)
+            const ne = rewrite_expr(&r.end, params, lifted, async_names)
+            const rinc = RangeExpr.__field_get_inclusive(r)
+            return Expr.Range(RangeExpr{
+                start: ns, pos: r.pos, inclusive: rinc, end: ne,
+            })
+        }
+        Expr.Closure(cl) => {
+            // Closure params shadow outer bindings; passing empty params /
+            // lifted into the body would be safest, but our MVP async fns
+            // do not create closures that capture lifted frame fields by
+            // name. For now: recurse with the SAME params/lifted so a raw
+            // reference to `self` or an outer param is still rewritten.
+            // If a closure param happens to collide with a frame field
+            // name, the walker will misrewrite -- TODO: shadow-aware walk.
+            const nbody = rewrite_expr(&cl.body, params, lifted, async_names)
+            return Expr.Closure(ClosureExpr{
+                pos: cl.pos, params: cl.params,
+                ret_type: cl.ret_type, body: nbody,
+            })
+        }
+        Expr.Spread(sp) => {
+            const nx = rewrite_expr(&sp.x, params, lifted, async_names)
+            return Expr.Spread(SpreadExpr{ pos: sp.pos, x: nx })
+        }
+        Expr.Unsafe(u) => {
+            const nb = rewrite_block(&u.body, params, lifted, async_names)
+            const ureason = UnsafeExpr.__field_get_reason(u)
+            return Expr.Unsafe(UnsafeExpr{
+                pos: u.pos, reason: ureason, body: nb,
+            })
+        }
+        Expr.Await(ae) => {
+            const inner_ref = AwaitExpr.__field_get_inner(ae)
+            const ni = rewrite_expr(&inner_ref, params, lifted, async_names)
+            return Expr.Await(AwaitExpr{
+                inner: ni, pos: AwaitExpr.__field_get_pos(ae),
+            })
+        }
+    }
+}
+
+pub fn rewrite_stmt(s: &Stmt, params: &List<string>, lifted: &List<string>,
+                    async_names: &List<string>) Stmt {
+    match s {
+        Stmt.Expr(es) => {
+            const orig_expr = ExprStmt.__field_get_expr(es)
+            const ne = rewrite_expr(&orig_expr, params, lifted, async_names)
+            return Stmt.Expr(ExprStmt{ expr: ne })
+        }
+        Stmt.Return(rs) => {
+            const rv_opt = ReturnStmt.__field_get_value(rs)
+            const rpos = ReturnStmt.__field_get_pos(rs)
+            match rv_opt {
+                Option.Some(rv) => {
+                    const nv = rewrite_expr(&rv, params, lifted, async_names)
+                    return Stmt.Return(ReturnStmt{
+                        pos: rpos, value: Option<Expr>.Some(nv),
+                    })
+                }
+                Option.None => {
+                    return Stmt.Return(ReturnStmt{
+                        pos: rpos, value: Option<Expr>.None,
+                    })
+                }
+            }
+        }
+        Stmt.Assign(a) => {
+            const tgt = AssignStmt.__field_get_target(a)
+            const val = AssignStmt.__field_get_value(a)
+            const nt = rewrite_expr(&tgt, params, lifted, async_names)
+            const nv = rewrite_expr(&val, params, lifted, async_names)
+            return Stmt.Assign(AssignStmt{
+                target: nt,
+                op: AssignStmt.__field_get_op(a),
+                op_pos: AssignStmt.__field_get_op_pos(a),
+                value: nv,
+            })
+        }
+        Stmt.VarDecl(vd) => {
+            const vd_val = VarDeclStmt.__field_get_value(vd)
+            const vd_pos = VarDeclStmt.__field_get_pos(vd)
+            const vd_name = VarDeclStmt.__field_get_name(vd)
+            const vd_te = VarDeclStmt.__field_get_type_expr(vd)
+            match vd_val {
+                Option.Some(v) => {
+                    const nv = rewrite_expr(&v, params, lifted, async_names)
+                    return Stmt.VarDecl(VarDeclStmt{
+                        pos: vd_pos, name: vd_name, type_expr: vd_te,
+                        value: Option<Expr>.Some(nv),
+                    })
+                }
+                Option.None => {
+                    return Stmt.VarDecl(VarDeclStmt{
+                        pos: vd_pos, name: vd_name, type_expr: vd_te,
+                        value: Option<Expr>.None,
+                    })
+                }
+            }
+        }
+        Stmt.ConstDecl(cd) => {
+            const cd_val = ConstDeclStmt.__field_get_value(cd)
+            const nv = rewrite_expr(&cd_val, params, lifted, async_names)
+            return Stmt.ConstDecl(ConstDeclStmt{
+                pos: ConstDeclStmt.__field_get_pos(cd),
+                name: ConstDeclStmt.__field_get_name(cd),
+                type_expr: ConstDeclStmt.__field_get_type_expr(cd),
+                value: nv,
+            })
+        }
+        Stmt.For(fs) => {
+            var new_cond = Option<Expr>.None
+            match fs.cond {
+                Option.Some(c) => {
+                    new_cond = Option<Expr>.Some(
+                        rewrite_expr(&c, params, lifted, async_names))
+                }
+                Option.None => {}
+            }
+            var new_iter = Option<ForIter>.None
+            match fs.iter {
+                Option.Some(fi) => {
+                    const ie = rewrite_expr(&fi.expr, params, lifted, async_names)
+                    new_iter = Option<ForIter>.Some(ForIter{
+                        name: fi.name, pos: fi.pos, expr: ie,
+                    })
+                }
+                Option.None => {}
+            }
+            var new_range = Option<ForRange>.None
+            match fs.range {
+                Option.Some(fr) => {
+                    const rs = rewrite_expr(&fr.start, params, lifted, async_names)
+                    const re = rewrite_expr(&fr.end, params, lifted, async_names)
+                    const fr_inc = ForRange.__field_get_inclusive(&fr)
+                    new_range = Option<ForRange>.Some(ForRange{
+                        name: fr.name, pos: fr.pos,
+                        start: rs, end: re, inclusive: fr_inc,
+                    })
+                }
+                Option.None => {}
+            }
+            const nb = rewrite_block(&fs.body, params, lifted, async_names)
+            return Stmt.For(ForStmt{
+                pos: fs.pos, iter: new_iter, range: new_range,
+                cond: new_cond, body: nb,
+            })
+        }
+        Stmt.Break(b) => { return Stmt.Break(BreakStmt{ pos: b.pos }) }
+        Stmt.Continue(c) => { return Stmt.Continue(ContinueStmt{ pos: c.pos }) }
+        Stmt.Defer(d) => {
+            const nc = rewrite_expr(&d.call, params, lifted, async_names)
+            return Stmt.Defer(DeferStmt{ pos: d.pos, call: nc })
+        }
+        Stmt.Errdefer(e) => {
+            const nc = rewrite_expr(&e.call, params, lifted, async_names)
+            return Stmt.Errdefer(ErrdeferStmt{ pos: e.pos, call: nc })
+        }
+    }
+}
+
+pub fn rewrite_block(b: &Block, params: &List<string>, lifted: &List<string>,
+                     async_names: &List<string>) Block {
+    var out = List<Stmt>.new()
+    for s in b.stmts {
+        out.push(rewrite_stmt(&s, params, lifted, async_names))
+    }
+    return Block{ stmts: out, lb_pos: b.lb_pos, rb_pos: b.rb_pos }
+}
+
+// rewrite_sync_*: safe-passthrough walker for NON-async fn bodies (MF-1).
+// The only rewrite applied is swapping `asyncfn(args)` -> `new_asyncfn_frame(args)`.
+// Params / lifted are always empty, so no Ident references get turned into
+// frame fields. Every Expr/Stmt variant is fully covered -- this walker never
+// drops or poisons a node.
+pub fn rewrite_sync_expr(e: &Expr, async_names: &List<string>) Expr {
+    const empty = List<string>.new()
+    return rewrite_expr(e, &empty, &empty, async_names)
+}
+
+pub fn rewrite_sync_stmt(s: &Stmt, async_names: &List<string>) Stmt {
+    const empty = List<string>.new()
+    return rewrite_stmt(s, &empty, &empty, async_names)
+}
+
+pub fn rewrite_sync_block(b: &Block, async_names: &List<string>) Block {
+    const empty = List<string>.new()
+    return rewrite_block(b, &empty, &empty, async_names)
+}
+
+pub fn copy_expr(e: &Expr) Expr {
+    const empty = List<string>.new()
+    return rewrite_expr(e, &empty, &empty, &empty)
+}
+

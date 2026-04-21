@@ -1,0 +1,34 @@
+// Test: async codegen-emit (AST synthesis) -- real `async fn` syntax.
+//
+// EXPECT: === t660_async_simple_await ===
+// EXPECT: outer result: 43
+// EXPECT: ok
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn new_state_machine() i64
+fn state_machine_finish(sm: i64, result: i64) i64
+fn poll_result_ready(value: i64) i64
+fn poll_result_pending() i64
+fn poll_result_is_pending(r: i64) i64
+fn poll_result_value(r: i64) i64
+fn null_waker() i64
+fn new_task(id: i64, poll_fn: i64, task_data: i64) i64
+fn mock_poll(task: i64, waker: i64) i64
+
+async fn outer() i64 {
+    const t = new_task(1, 1, 42)
+    const v = t await
+    return v + 1
+}
+
+fn main() void {
+    println("=== t660_async_simple_await ===")
+    var frame = new_outer_frame()
+    const waker = null_waker()
+    const pr = poll_outer(&mut frame, waker)
+    const val = poll_result_value(pr)
+    const s = __vela_i64_to_string(val)
+    println("outer result: {s}")
+    println("ok")
+}

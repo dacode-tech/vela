@@ -1,0 +1,46 @@
+// Test: async codegen-emit -- MOCK_POLL_COUNTDOWN pattern via `async fn`.
+//
+// EXPECT: === t661_async_countdown ===
+// EXPECT: poll 1: pending
+// EXPECT: poll 2: pending
+// EXPECT: poll 3: ready=7
+// EXPECT: ok
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn new_state_machine() i64
+fn state_machine_finish(sm: i64, result: i64) i64
+fn poll_result_ready(value: i64) i64
+fn poll_result_pending() i64
+fn poll_result_is_pending(r: i64) i64
+fn poll_result_value(r: i64) i64
+fn null_waker() i64
+fn new_task(id: i64, poll_fn: i64, task_data: i64) i64
+fn mock_poll(task: i64, waker: i64) i64
+
+async fn outer() i64 {
+    const t = new_task(1, 3, 2)
+    const v = t await
+    return v + 7
+}
+
+fn main() void {
+    println("=== t661_async_countdown ===")
+    var frame = new_outer_frame()
+    const waker = null_waker()
+    const pr1 = poll_outer(&mut frame, waker)
+    if poll_result_is_pending(pr1) == 1 {
+        println("poll 1: pending")
+    }
+    const pr2 = poll_outer(&mut frame, waker)
+    if poll_result_is_pending(pr2) == 1 {
+        println("poll 2: pending")
+    }
+    const pr3 = poll_outer(&mut frame, waker)
+    if poll_result_is_pending(pr3) == 0 {
+        const v = poll_result_value(pr3)
+        const s = __vela_i64_to_string(v)
+        println("poll 3: ready={s}")
+    }
+    println("ok")
+}

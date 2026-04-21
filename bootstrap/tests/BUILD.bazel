@@ -777,6 +777,106 @@ vela_hir_dump_test(
     compiler = "//bootstrap/stage2:velac2",
 )
 
+# async-codegen-emit (M6): hand-crafted frame/poll-fn shape — matches what
+# AST-layer async synthesis should produce for a simple inner-Ready-first
+# async fn chain (outer awaits inner which immediately returns Ready).
+# Validates the runtime linking + frame-struct pattern end-to-end before
+# the synthesis pass is wired in.
+vela_test(
+    name = "t660_async_simple_await",
+    size = "small",
+    src = "velac2/t660_async_simple_await.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async-codegen-emit (M6): MOCK_POLL_COUNTDOWN drives the inner task to
+# Pending, Pending, Ready — outer's poll fn must be re-entrant across
+# multiple top-level poll calls via resume_point gating.
+vela_test(
+    name = "t661_async_countdown",
+    size = "small",
+    src = "velac2/t661_async_countdown.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async-codegen-emit (M6): two sequential awaits in the same async fn.
+# Exercises two distinct awaitN_pollable slots and a captured local (v1)
+# that crosses the second await.
+vela_test(
+    name = "t662_async_two_awaits",
+    size = "small",
+    src = "velac2/t662_async_two_awaits.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async-codegen-emit (M6 iter-3): MF-1 sync fn calling async fn --
+# the non-async caller's `add1(41)` must be rewritten to
+# `new_add1_frame(41)` or linking fails.
+vela_test(
+    name = "t663_sync_caller_async",
+    size = "small",
+    src = "velac2/t663_sync_caller_async.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async-codegen-emit (M6 iter-3): MF-2 `var v = expr await` (mutable binding).
+vela_test(
+    name = "t664_async_var_await",
+    size = "small",
+    src = "velac2/t664_async_var_await.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async-codegen-emit (M6 iter-3): MF-2 standalone `expr await` (discard).
+vela_test(
+    name = "t665_async_discard_await",
+    size = "small",
+    src = "velac2/t665_async_discard_await.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async-codegen-emit (M6 iter-4): MF-2 poison for await+?? / await+or forms.
+# `expr await ?? default` and `expr await ??` require Result-type support
+# that doesn't exist yet. async_synth emits a call to an undefined extern
+# (__async_fallback_unsupported__ / __async_propagate_unsupported__) so
+# linking fails loudly rather than silently miscompiling.
+vela_ir_test(
+    name = "t666_async_await_propagate_poison",
+    size = "small",
+    src = "velac2/t666_async_await_propagate_poison.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        "declare i64 @__async_fallback_unsupported__()",
+        "call i64 @__async_fallback_unsupported__()",
+        "declare i64 @__async_propagate_unsupported__()",
+        "call i64 @__async_propagate_unsupported__()",
+    ],
+)
+
 # DEC-039 pf-4b: checker accepts @isolated annotations and stores the
 # encoded config on ForeignModule + per-fn lookup map.
 vela_test(
@@ -862,21 +962,26 @@ vela_ir_test(
 # DEC-020/021: postfix `await` operator parses + lowers as no-op pass-through.
 # IR-shape test: verifies `inner_call() await` emits exactly one
 # `call i32 @inner_call()` (await is a no-op until the executor lands).
+# t640 -- async fn synthesis (post M5 codegen-emit):
+# verifies that an `async fn` now emits the frame/ctor/poll triple rather
+# than being a direct codegen pass-through.
 vela_ir_test(
     name = "t640_await_parse",
     size = "small",
     src = "stage2/t640_await_parse.vl",
     compiler = "//bootstrap/stage2:velac2",
     expect_patterns = [
-        "define internal i32 @inner_call()",
-        "define internal i32 @outer()",
-        "call i32 @inner_call()",
+        "@new_inner_call_frame",
+        "@poll_inner_call",
+        "@new_outer_frame",
+        "@poll_outer",
+        "call i64 @mock_poll",
     ],
 )
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t653_xfile_enum_payload", ":t654_list_index_field_local", ":t655_payload_enum_rewrap", ":t659_async_hir_shape", ":t659b_async_hir_await", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t653_xfile_enum_payload", ":t654_list_index_field_local", ":t655_payload_enum_rewrap", ":t659_async_hir_shape", ":t659b_async_hir_await", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse", ":t660_async_simple_await", ":t661_async_countdown", ":t662_async_two_awaits", ":t663_sync_caller_async", ":t664_async_var_await", ":t665_async_discard_await", ":t666_async_await_propagate_poison"],
 )
 
 # ============================================================

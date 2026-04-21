@@ -1,0 +1,30 @@
+// Test: MF-2 -- `expr await ?? default` and `expr await ??` inside an async
+// fn must emit a call to the undefined extern __async_fallback_unsupported__
+// / __async_propagate_unsupported__ respectively, so link fails loudly rather
+// than silently miscompiling.
+//
+// This is a compile-time IR-shape test (vela_ir_test); the .ll is inspected
+// for the poison declare + call. The program itself would fail to link.
+
+fn new_task(id: i64, poll_fn: i64, task_data: i64) i64
+fn mock_poll(task: i64, waker: i64) i64
+fn new_state_machine() i64
+fn state_machine_finish(sm: i64, result: i64) i64
+fn poll_result_ready(value: i64) i64
+fn poll_result_pending() i64
+fn poll_result_is_pending(r: i64) i64
+fn poll_result_value(r: i64) i64
+
+async fn outer_fallback() i64 {
+    const t = new_task(1, 1, 7)
+    const v = t await ?? 99
+    return v
+}
+
+async fn outer_propagate() i64 {
+    const t = new_task(2, 1, 7)
+    const v = t await ??
+    return v
+}
+
+fn main() void {}

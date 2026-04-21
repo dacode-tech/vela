@@ -1,0 +1,135 @@
+// Small AST constructors and name-schema helpers for the async lowering.
+//
+// Extracted from async_rewrite.vl (M6 iter-4) to keep rewrite.vl under the
+// 700 LOC soft cap. Every function here is a pure builder / name function
+// with no walker behaviour; the rewrite walkers themselves live in
+// async_rewrite.vl and the synthesis driver in async_synth.vl.
+//
+// See docs/stage2/ASYNC_LOWERING_DESIGN.md sections 2a (name schema) and 3.
+use token { Pos, TokenKind }
+use types { str_eq }
+use ast {
+    FnDecl,
+    Stmt, ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    Block, Expr, IdentExpr, IntLitExpr,
+    BinaryExpr,
+    CallExpr, FieldExpr,
+    FieldInit,
+    IfExpr,
+    TypeExpr, NamedTypeExpr, RefTypeExpr,
+    FieldDecl,
+}
+
+// --- small AST constructors -------------------------------------------------
+
+pub fn mk_ident(name: string, pos: Pos) Expr {
+    return Expr.Ident(IdentExpr{ name: name, pos: pos })
+}
+
+pub fn mk_int_lit(n: i64, pos: Pos) Expr {
+    const s = "{n}"
+    return Expr.IntLit(IntLitExpr{ value: s, pos: pos })
+}
+
+pub fn mk_call(callee_name: string, args: List<Expr>, pos: Pos) Expr {
+    const callee = mk_ident(callee_name, pos)
+    return Expr.Call(CallExpr{
+        func: callee,
+        lp_pos: pos,
+        args: args,
+        rp_pos: pos,
+        type_args: List<TypeExpr>.new(),
+    })
+}
+
+pub fn mk_field(recv: Expr, name: string, pos: Pos) Expr {
+    return Expr.Field(FieldExpr{ x: recv, field: name, dot_pos: pos })
+}
+
+pub fn mk_frame_field(field_name: string, pos: Pos) Expr {
+    return mk_field(mk_ident("frame", pos), field_name, pos)
+}
+
+pub fn mk_eq(lhs: Expr, rhs: Expr, pos: Pos) Expr {
+    return Expr.Binary(BinaryExpr{
+        left: lhs, op: TokenKind.Eq, op_pos: pos, right: rhs,
+    })
+}
+
+pub fn ast_mk_assign(target: Expr, value: Expr, pos: Pos) Stmt {
+    return Stmt.Assign(AssignStmt{
+        target: target, op: TokenKind.Assign, op_pos: pos, value: value,
+    })
+}
+
+pub fn mk_const_decl(name: string, value: Expr, pos: Pos) Stmt {
+    return Stmt.ConstDecl(ConstDeclStmt{
+        pos: pos, name: name,
+        type_expr: Option<TypeExpr>.None,
+        value: value,
+    })
+}
+
+pub fn mk_return(value: Expr, pos: Pos) Stmt {
+    return Stmt.Return(ReturnStmt{
+        pos: pos, value: Option<Expr>.Some(value),
+    })
+}
+
+pub fn mk_named_type(name: string, pos: Pos) TypeExpr {
+    return TypeExpr.Named(NamedTypeExpr{ name: name, pos: pos })
+}
+
+pub fn mk_ref_mut_type(inner_name: string, pos: Pos) TypeExpr {
+    return TypeExpr.Ref(RefTypeExpr{
+        pos: pos, mutable: true, elem: mk_named_type(inner_name, pos),
+    })
+}
+
+pub fn mk_if_block(cond: Expr, stmts: List<Stmt>, pos: Pos) Stmt {
+    const blk = Block{ stmts: stmts, lb_pos: pos, rb_pos: pos }
+    const ife = IfExpr{
+        pos: pos, cond: cond, then_block: blk,
+        else_branch: Option<Expr>.None,
+    }
+    return Stmt.Expr(ExprStmt{ expr: Expr.If(ife) })
+}
+
+pub fn mk_expr_stmt(e: Expr) Stmt {
+    return Stmt.Expr(ExprStmt{ expr: e })
+}
+
+pub fn mk_field_init(name: string, value: Expr, pos: Pos) FieldInit {
+    return FieldInit{ name: name, pos: pos, value: value }
+}
+
+pub fn mk_field_decl(name: string, pos: Pos) FieldDecl {
+    return FieldDecl{
+        name: name, pos: pos,
+        type_expr: mk_named_type("i64", pos),
+        default_value: Option<Expr>.None,
+    }
+}
+
+// --- names / schema ---------------------------------------------------------
+
+pub fn ast_frame_struct_name(fn_name: string) string { return "{fn_name}Frame" }
+pub fn ast_ctor_fn_name(fn_name: string) string { return "new_{fn_name}_frame" }
+pub fn ast_poll_fn_name(fn_name: string) string { return "poll_{fn_name}" }
+pub fn ast_pollable_field_name(idx: i64) string { return "await{idx}_pollable" }
+pub fn ast_arg_field_name(pname: string) string { return "arg_{pname}" }
+pub fn segment_pr_name(idx: i64) string { return "__async_pr_{idx}" }
+
+pub fn names_contains(names: &List<string>, n: string) bool {
+    for x in names {
+        if str_eq(x, n) { return true }
+    }
+    return false
+}
+
+pub fn is_async_fn(fd: &FnDecl) bool {
+    match fd.effect {
+        Option.Some(s) => { return str_eq(s, "async") }
+        Option.None => { return false }
+    }
+}

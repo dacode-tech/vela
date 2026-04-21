@@ -1,0 +1,475 @@
+// AST-level async synthesis.
+//
+// Replaces every `async fn foo(...)` in the decl list with a three-way
+// decomposition (frame struct + ctor + poll fn), and rewrites every bare
+// `foo(args)` call elsewhere in the program to `new_foo_frame(args)` so
+// callers hold the frame (i.e. the pollable handle).
+//
+// Walker helpers and small AST constructors live in async_rewrite.vl
+// (extracted in M6 iter-3 to stay under the 800 LOC hard cap).
+//
+// See docs/stage2/ASYNC_LOWERING_DESIGN.md section 2a (frame schema) and
+// section 9 (AST pivot rationale).
+use token { Pos, TokenKind }
+use types { str_eq }
+use ast {
+    Decl, FnDecl, StructDecl, FieldDecl, Param, TypeParam, WhereClause,
+    Stmt, ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    Block, Expr, IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr,
+    CallExpr, FieldExpr, IndexExpr,
+    StructLitExpr, FieldInit, IfExpr,
+    TypeExpr, NamedTypeExpr, RefTypeExpr,
+    AwaitExpr, PropagateExpr, FallbackExpr,
+    mk_ident, mk_int_lit, mk_call, mk_field, mk_frame_field, mk_eq,
+    ast_mk_assign, mk_const_decl, mk_return, mk_named_type, mk_ref_mut_type,
+    mk_if_block, mk_expr_stmt, mk_field_init, mk_field_decl,
+    ast_frame_struct_name, ast_ctor_fn_name, ast_poll_fn_name, ast_pollable_field_name,
+    ast_arg_field_name, segment_pr_name,
+    is_async_fn, is_await_stmt, is_await_binding_stmt, is_await_discard_stmt,
+    extract_await_inner, expr_is_await_wrapper,
+    expr_is_propagate_await, expr_is_fallback_await,
+    count_awaits_top_level, compute_lifted_locals, collect_param_names,
+    collect_async_names, names_contains,
+    rewrite_expr, rewrite_stmt, rewrite_block,
+    rewrite_sync_expr, rewrite_sync_stmt, rewrite_sync_block,
+    copy_expr,
+}
+
+// --- frame struct + ctor ----------------------------------------------------
+
+fn build_frame_struct(fn_name: string, fd: &FnDecl, await_count: i64,
+                      lifted: &List<string>, is_pub: bool, pos: Pos) Decl {
+    var fields = List<FieldDecl>.new()
+    fields.push(mk_field_decl("sm", pos))
+    fields.push(mk_field_decl("resume_point", pos))
+
+    // Captured args (per design section 2a: args come after sm).
+    for p in fd.params {
+        const pname = Param.__field_get_name(p)
+        const ppos = Param.__field_get_pos(p)
+        fields.push(mk_field_decl(ast_arg_field_name(pname), ppos))
+    }
+
+    var i: i64 = 0
+    for i < await_count {
+        fields.push(mk_field_decl(ast_pollable_field_name(i), pos))
+        i = i + 1
+    }
+    for lname in lifted {
+        fields.push(mk_field_decl(lname, pos))
+    }
+    fields.push(mk_field_decl("ret", pos))
+
+    return Decl.Struct(StructDecl{
+        is_pub: is_pub,
+        pos: pos,
+        name: ast_frame_struct_name(fn_name),
+        type_params: List<TypeParam>.new(),
+        fields: fields,
+        methods: List<FnDecl>.new(),
+        embeds: List<TypeExpr>.new(),
+    })
+}
+
+fn build_ctor_fn(fn_name: string, fd: &FnDecl, await_count: i64,
+                 lifted: &List<string>, pos: Pos) Decl {
+    const frame_name = ast_frame_struct_name(fn_name)
+
+    // Params mirror the async fn's params verbatim; copy by value.
+    var params = List<Param>.new()
+    for p in fd.params {
+        params.push(Param{
+            name: Param.__field_get_name(p),
+            pos: Param.__field_get_pos(p),
+            type_expr: Param.__field_get_type_expr(p),
+            default_value: Param.__field_get_default_value(p),
+        })
+    }
+
+    var field_inits = List<FieldInit>.new()
+    field_inits.push(mk_field_init("sm",
+        mk_call("new_state_machine", List<Expr>.new(), pos), pos))
+    field_inits.push(mk_field_init("resume_point", mk_int_lit(0, pos), pos))
+
+    // arg_<pname> initialised from the ctor param of the same source name.
+    for p in fd.params {
+        const pname = Param.__field_get_name(p)
+        const ppos = Param.__field_get_pos(p)
+        field_inits.push(mk_field_init(
+            ast_arg_field_name(pname), mk_ident(pname, ppos), ppos))
+    }
+
+    var i: i64 = 0
+    for i < await_count {
+        field_inits.push(mk_field_init(ast_pollable_field_name(i),
+                                       mk_int_lit(0, pos), pos))
+        i = i + 1
+    }
+    for lname in lifted {
+        field_inits.push(mk_field_init(lname, mk_int_lit(0, pos), pos))
+    }
+    field_inits.push(mk_field_init("ret", mk_int_lit(0, pos), pos))
+
+    const struct_lit = Expr.StructLiteral(StructLitExpr{
+        type_name: frame_name,
+        type_pos: pos,
+        lb_pos: pos,
+        fields: field_inits,
+        spread: Option<Expr>.None,
+        rb_pos: pos,
+    })
+
+    var stmts = List<Stmt>.new()
+    stmts.push(mk_return(struct_lit, pos))
+    const body_block = Block{ stmts: stmts, lb_pos: pos, rb_pos: pos }
+
+    return Decl.Fn(FnDecl{
+        is_pub: fd.is_pub,
+        pos: pos,
+        name: ast_ctor_fn_name(fn_name),
+        type_params: List<TypeParam>.new(),
+        params: params,
+        ret_type: Option<TypeExpr>.Some(mk_named_type(frame_name, pos)),
+        where_clauses: List<WhereClause>.new(),
+        has_body: true,
+        body_block: body_block,
+        body: Option<Block>.Some(body_block),
+        effect: Option<string>.None,
+        annotations: List<string>.new(),
+    })
+}
+
+// --- poll body segmentation -------------------------------------------------
+
+fn emit_await_boundary(seg_stmts: &mut List<Stmt>, k: i64,
+                       inner: Expr, pos: Pos) void {
+    seg_stmts.push(ast_mk_assign(
+        mk_frame_field(ast_pollable_field_name(k), pos), inner, pos))
+    seg_stmts.push(ast_mk_assign(
+        mk_frame_field("resume_point", pos), mk_int_lit(k + 1, pos), pos))
+}
+
+// emit_await_resume: emit the "resume after boundary" block.
+// binder_name == "" means the await was a discard-expr stmt (no binding).
+// is_var == true emits `var v = ...` so downstream `v = ...` assignments
+// type-check as mutable stack locals.
+fn emit_await_resume(seg_stmts: &mut List<Stmt>, k: i64,
+                     binder_name: string, is_var: bool,
+                     lifted: &List<string>, pos: Pos) void {
+    const pr_name = segment_pr_name(k)
+    var mp_args = List<Expr>.new()
+    mp_args.push(mk_frame_field(ast_pollable_field_name(k), pos))
+    mp_args.push(mk_ident("waker", pos))
+    seg_stmts.push(mk_const_decl(pr_name, mk_call("mock_poll", mp_args, pos), pos))
+
+    var pip_args = List<Expr>.new()
+    pip_args.push(mk_ident(pr_name, pos))
+    const pip_call = mk_call("poll_result_is_pending", pip_args, pos)
+    const pending_check = mk_eq(pip_call, mk_int_lit(1, pos), pos)
+
+    var ret_stmts = List<Stmt>.new()
+    ret_stmts.push(mk_return(
+        mk_call("poll_result_pending", List<Expr>.new(), pos), pos))
+    seg_stmts.push(mk_if_block(pending_check, ret_stmts, pos))
+
+    var prv_args = List<Expr>.new()
+    prv_args.push(mk_ident(pr_name, pos))
+    const prv_call = mk_call("poll_result_value", prv_args, pos)
+
+    if str_eq(binder_name, "") {
+        // Discard-await: evaluate poll_result_value for side effects, bind
+        // to an anonymous local so the codegen path is uniform.
+        seg_stmts.push(mk_const_decl("__async_discard_{k}", prv_call, pos))
+        return
+    }
+    if names_contains(lifted, binder_name) {
+        seg_stmts.push(ast_mk_assign(mk_frame_field(binder_name, pos), prv_call, pos))
+        return
+    }
+    if is_var {
+        // MF-2: preserve `var` mutability so `v = v + 1` in the trailing
+        // segment type-checks as a stack-local assignment.
+        seg_stmts.push(Stmt.VarDecl(VarDeclStmt{
+            pos: pos, name: binder_name,
+            type_expr: Option<TypeExpr>.None,
+            value: Option<Expr>.Some(prv_call),
+        }))
+        return
+    }
+    seg_stmts.push(mk_const_decl(binder_name, prv_call, pos))
+}
+
+fn emit_return_finish(seg_stmts: &mut List<Stmt>, expr: Expr,
+                      final_rp: i64, pos: Pos) void {
+    seg_stmts.push(mk_const_decl("result", expr, pos))
+
+    var smf_args = List<Expr>.new()
+    smf_args.push(mk_frame_field("sm", pos))
+    smf_args.push(mk_ident("result", pos))
+    seg_stmts.push(mk_expr_stmt(mk_call("state_machine_finish", smf_args, pos)))
+
+    seg_stmts.push(ast_mk_assign(
+        mk_frame_field("ret", pos), mk_ident("result", pos), pos))
+    seg_stmts.push(ast_mk_assign(
+        mk_frame_field("resume_point", pos),
+        mk_int_lit(final_rp, pos), pos))
+
+    var pr_args = List<Expr>.new()
+    pr_args.push(mk_ident("result", pos))
+    seg_stmts.push(mk_return(mk_call("poll_result_ready", pr_args, pos), pos))
+}
+
+// extract_await_stmt_info: for any await-bearing stmt, return
+//   (binder_name, inner_expr, is_propagate, is_fallback, pos).
+// binder_name is "" when the stmt is a discard-expr form.
+// This unifies ConstDecl/VarDecl/ExprStmt handling inside the segmenter.
+struct AwaitStmtInfo {
+    binder_name: string
+    is_var: bool
+    inner: Expr
+    is_propagate: bool
+    is_fallback: bool
+    pos: Pos
+}
+
+fn classify_await_stmt(s: &Stmt) Option<AwaitStmtInfo> {
+    match s {
+        Stmt.ConstDecl(cd) => {
+            const val = ConstDeclStmt.__field_get_value(cd)
+            match extract_await_inner(&val) {
+                Option.Some(inner) => {
+                    return Option<AwaitStmtInfo>.Some(AwaitStmtInfo{
+                        binder_name: ConstDeclStmt.__field_get_name(cd),
+                        is_var: false,
+                        inner: inner,
+                        is_propagate: expr_is_propagate_await(&val),
+                        is_fallback: expr_is_fallback_await(&val),
+                        pos: ConstDeclStmt.__field_get_pos(cd),
+                    })
+                }
+                Option.None => { return Option<AwaitStmtInfo>.None }
+            }
+        }
+        Stmt.VarDecl(vd) => {
+            const vopt = VarDeclStmt.__field_get_value(vd)
+            match vopt {
+                Option.Some(v) => {
+                    match extract_await_inner(&v) {
+                        Option.Some(inner) => {
+                            return Option<AwaitStmtInfo>.Some(AwaitStmtInfo{
+                                binder_name: VarDeclStmt.__field_get_name(vd),
+                                is_var: true,
+                                inner: inner,
+                                is_propagate: expr_is_propagate_await(&v),
+                                is_fallback: expr_is_fallback_await(&v),
+                                pos: VarDeclStmt.__field_get_pos(vd),
+                            })
+                        }
+                        Option.None => { return Option<AwaitStmtInfo>.None }
+                    }
+                }
+                Option.None => { return Option<AwaitStmtInfo>.None }
+            }
+        }
+        Stmt.Expr(es) => {
+            const ee = ExprStmt.__field_get_expr(es)
+            match extract_await_inner(&ee) {
+                Option.Some(inner) => {
+                    return Option<AwaitStmtInfo>.Some(AwaitStmtInfo{
+                        binder_name: "",
+                        is_var: false,
+                        inner: inner,
+                        is_propagate: expr_is_propagate_await(&ee),
+                        is_fallback: expr_is_fallback_await(&ee),
+                        pos: Pos.unknown(),
+                    })
+                }
+                Option.None => { return Option<AwaitStmtInfo>.None }
+            }
+        }
+        _ => { return Option<AwaitStmtInfo>.None }
+    }
+}
+
+// build_poll_body walks the (pre-rewritten) body once and produces the
+// segmented poll-fn body. Every stmt's exprs have already been threaded
+// through rewrite_expr, so async-fn calls, param refs, and lifted-local
+// refs are all in their frame-aware forms.
+fn build_poll_body(body: &Block, await_count: i64, lifted: &List<string>,
+                   pos: Pos) List<Stmt> {
+    var out_stmts = List<Stmt>.new()
+    var cur_seg = List<Stmt>.new()
+    var cur_k: i64 = 0
+
+    for s_raw in body.stmts {
+        match classify_await_stmt(&s_raw) {
+            Option.Some(info) => {
+                // MF-2: propagate / fallback over await require Result-type
+                // support that does not yet exist. Emit a call to an
+                // undefined extern so linking fails loudly rather than silently
+                // miscompiling (a bare Ident expr-stmt lowers to 0 and is
+                // dropped; a Call retains a `declare` and a `call` in IR).
+                if info.is_propagate {
+                    cur_seg.push(mk_expr_stmt(
+                        mk_call("__async_propagate_unsupported__",
+                                List<Expr>.new(), info.pos)))
+                }
+                if info.is_fallback {
+                    cur_seg.push(mk_expr_stmt(
+                        mk_call("__async_fallback_unsupported__",
+                                List<Expr>.new(), info.pos)))
+                }
+                const inner = copy_expr(&info.inner)
+                emit_await_boundary(&mut cur_seg, cur_k, inner, info.pos)
+                const cond_k = mk_eq(
+                    mk_frame_field("resume_point", pos),
+                    mk_int_lit(cur_k, pos), pos)
+                out_stmts.push(mk_if_block(cond_k, cur_seg, pos))
+                cur_seg = List<Stmt>.new()
+                cur_k = cur_k + 1
+                emit_await_resume(&mut cur_seg, cur_k - 1,
+                                  info.binder_name, info.is_var, lifted, info.pos)
+                continue
+            }
+            Option.None => {}
+        }
+
+        match s_raw {
+            Stmt.Return(rs) => {
+                match rs.value {
+                    Option.Some(rv) => {
+                        const rv2 = copy_expr(&rv)
+                        emit_return_finish(&mut cur_seg, rv2,
+                                           await_count + 1, rs.pos)
+                    }
+                    Option.None => {
+                        emit_return_finish(&mut cur_seg,
+                                           mk_int_lit(0, rs.pos),
+                                           await_count + 1, rs.pos)
+                    }
+                }
+            }
+            _ => {
+                cur_seg.push(s_raw)
+            }
+        }
+    }
+
+    if cur_seg.len() > 0 {
+        const cond_last = mk_eq(
+            mk_frame_field("resume_point", pos),
+            mk_int_lit(cur_k, pos), pos)
+        out_stmts.push(mk_if_block(cond_last, cur_seg, pos))
+    }
+
+    out_stmts.push(mk_return(
+        mk_call("poll_result_pending", List<Expr>.new(), pos), pos))
+    return out_stmts
+}
+
+fn build_poll_fn(fn_name: string, fd: &FnDecl, rewritten_body: &Block,
+                 await_count: i64, lifted: &List<string>, pos: Pos) Decl {
+    const frame_name = ast_frame_struct_name(fn_name)
+
+    var params = List<Param>.new()
+    params.push(Param{
+        name: "frame", pos: pos,
+        type_expr: mk_ref_mut_type(frame_name, pos),
+        default_value: Option<Expr>.None,
+    })
+    params.push(Param{
+        name: "waker", pos: pos,
+        type_expr: mk_named_type("i64", pos),
+        default_value: Option<Expr>.None,
+    })
+
+    const out_stmts = build_poll_body(rewritten_body, await_count, lifted, pos)
+    const body_block = Block{ stmts: out_stmts, lb_pos: pos, rb_pos: pos }
+
+    return Decl.Fn(FnDecl{
+        is_pub: fd.is_pub,
+        pos: pos,
+        name: ast_poll_fn_name(fn_name),
+        type_params: List<TypeParam>.new(),
+        params: params,
+        ret_type: Option<TypeExpr>.Some(mk_named_type("i64", pos)),
+        where_clauses: List<WhereClause>.new(),
+        has_body: true,
+        body_block: body_block,
+        body: Option<Block>.Some(body_block),
+        effect: Option<string>.None,
+        annotations: List<string>.new(),
+    })
+}
+
+// --- driver -----------------------------------------------------------------
+
+pub fn run_async_synth(decls: &mut List<Decl>) void {
+    // Snapshot the current decl list so we can iterate by value while
+    // clearing the caller's list for reconstruction.
+    var snapshot = List<Decl>.new()
+    for d in decls {
+        snapshot.push(d)
+    }
+    decls.clear()
+
+    const async_names = collect_async_names(&snapshot)
+
+    for d in snapshot {
+        match d {
+            Decl.Fn(fd) => {
+                if is_async_fn(&fd) {
+                    const fn_name = fd.name
+                    const pos = fd.pos
+                    const params = collect_param_names(&fd)
+                    const lifted = compute_lifted_locals(&fd.body_block)
+                    const await_count = count_awaits_top_level(&fd.body_block)
+                    const rewritten = rewrite_block(
+                        &fd.body_block, &params, &lifted, &async_names)
+
+                    decls.push(build_frame_struct(
+                        fn_name, &fd, await_count, &lifted, fd.is_pub, pos))
+                    decls.push(build_ctor_fn(
+                        fn_name, &fd, await_count, &lifted, pos))
+                    decls.push(build_poll_fn(
+                        fn_name, &fd, &rewritten, await_count, &lifted, pos))
+                    continue
+                }
+                // MF-1: non-async fn bodies still need async-fn call sites
+                // rewritten to ctor calls (otherwise the original async fn
+                // symbol is undefined after synthesis). rewrite_sync_block
+                // is a safe-passthrough walker -- no poison fallback, no
+                // frame-field rewrites; it only swaps `asyncfn(args)` for
+                // `new_asyncfn_frame(args)`.
+                if async_names.len() == 0 {
+                    decls.push(d)
+                    continue
+                }
+                const sync_body = rewrite_sync_block(&fd.body_block, &async_names)
+                var new_body_opt = Option<Block>.None
+                match fd.body {
+                    Option.Some(_) => { new_body_opt = Option<Block>.Some(sync_body) }
+                    Option.None => {}
+                }
+                const new_fd = FnDecl{
+                    is_pub: fd.is_pub,
+                    pos: fd.pos,
+                    name: fd.name,
+                    type_params: fd.type_params,
+                    params: fd.params,
+                    ret_type: fd.ret_type,
+                    where_clauses: fd.where_clauses,
+                    has_body: fd.has_body,
+                    body_block: sync_body,
+                    body: new_body_opt,
+                    effect: fd.effect,
+                    annotations: fd.annotations,
+                }
+                decls.push(Decl.Fn(new_fd))
+            }
+            _ => { decls.push(d) }
+        }
+    }
+    return
+}
