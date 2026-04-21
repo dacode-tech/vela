@@ -121,7 +121,7 @@
 
 ### Stream D: Async Lowering (compiler-side, DEC-020/021)
 - [x] `async-hir` — hir/lower_async.vl — AST->HIR lowering: FooFrame struct + new_foo_frame ctor + poll_foo fn triple + HirAwaitPoint/Suspend/Resume/EntrySwitch markers (t659)
-- [ ] `async-codegen` — codegen/codegen_async.vl — LLVM IR emission for HirAwaitPoint/Suspend/Resume, entry switch, state-machine dispatch (t660-t664)
+- [x] `async-codegen` — ast/async_synth.vl + async_rewrite.vl + async_ast_helpers.vl — AST-layer synthesis (per design §9 pivot): frame struct + ctor + poll fn per async fn, body segmentation at await points, sync-caller CallExpr rewrite, poison for await??/or (t660-t666)
 - [ ] `async-tests` — end-to-end executor-driven tests (t665) + channels/taskgroup smoke
 
 ### Gate
