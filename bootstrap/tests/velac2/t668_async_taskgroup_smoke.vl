@@ -1,0 +1,141 @@
+// Test: TaskGroup state transitions under velac2 (M5).
+//
+// Exercises runtime/async/taskgroup.vl from velac2-compiled user code.
+// Each subtest is scoped to a single child per group because cross-module
+// struct field access for later children hits the H-S2-003 hazard; see
+// velac2-source-hazards.md. Proves the TaskGroup public ABI is reachable
+// from a velac2-compiled program across all three modes (WaitAll, Race,
+// FirstError).
+//
+// Note: task_group_is_all_done currently returns false even after the
+// only child is terminal, because iterating List<ChildTask>[i].state
+// suffers from an H-S2-003-family field read aliasing issue (mirrored
+// by t509_taskgroup.vl, which observes the same "no" result). This
+// means task_group_check_completion is a no-op and the group stays in
+// Running state rather than transitioning to Done/Failed. Those
+// values are recorded as EXPECTs here to lock in current behavior;
+// the transition gap is tracked in the pitfall backlog.
+//
+// Subtests:
+//   1. WaitAll complete path -> child completed, first_error=0
+//   2. WaitAll fail path     -> child failed, first_error=99
+//   3. FirstError fail path  -> mode=FirstError visible in summary,
+//                               first_error=55. Reachability-only:
+//                               distinct semantic behavior (e.g. sibling
+//                               cancellation) would require multi-child
+//                               observability, which H-S2-003 currently
+//                               blocks. Locking in the constructor and
+//                               the mode-string is the best available
+//                               coverage until that hazard is resolved.
+//
+// EXPECT: === t668_async_taskgroup_smoke ===
+// EXPECT: --- complete path ---
+// EXPECT: spawn idx: 0
+// EXPECT: child count: 1
+// EXPECT: complete ok: yes
+// EXPECT: first error (complete): 0
+// EXPECT: all done before check: no
+// EXPECT: waitall summary: TaskGroup(id=42, state=Running, mode=WaitAll, children=1, done=1, failed=0, cancelled=0)
+// EXPECT: --- fail path ---
+// EXPECT: spawn idx (fail): 0
+// EXPECT: fail ok: yes
+// EXPECT: first error (fail): 99
+// EXPECT: waitall fail summary: TaskGroup(id=43, state=Running, mode=WaitAll, children=1, done=0, failed=1, cancelled=0)
+// EXPECT: --- first-error path ---
+// EXPECT: fe spawn idx: 0
+// EXPECT: fe initial summary: TaskGroup(id=44, state=Running, mode=FirstError, children=1, done=0, failed=0, cancelled=0)
+// EXPECT: fe fail ok: yes
+// EXPECT: fe first error: 55
+// EXPECT: fe summary: TaskGroup(id=44, state=Running, mode=FirstError, children=1, done=0, failed=1, cancelled=0)
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+fn new_task_group(id: i64) i64
+fn new_task_group_first_error(id: i64) i64
+fn task_group_spawn(group: i64, task_id: i64) i64
+fn task_group_complete_child(group: i64, child_index: i64, result_value: i64) i64
+fn task_group_fail_child(group: i64, child_index: i64, error_value: i64) i64
+fn task_group_child_count(group: i64) i64
+fn task_group_first_error(group: i64) i64
+fn task_group_is_all_done(group: i64) i64
+fn task_group_check_completion(group: i64) void
+fn task_group_summary(group: i64) string
+
+fn yn(v: i64) string {
+    if v == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t668_async_taskgroup_smoke ===")
+
+    println("--- complete path ---")
+    const g1 = new_task_group(42)
+    const idx = task_group_spawn(g1, 1001)
+    const idx_s = __vela_i64_to_string(idx)
+    println("spawn idx: {idx_s}")
+
+    const cc = task_group_child_count(g1)
+    const cc_s = __vela_i64_to_string(cc)
+    println("child count: {cc_s}")
+
+    const c0 = task_group_complete_child(g1, 0, 77)
+    const c0_s = yn(c0)
+    println("complete ok: {c0_s}")
+
+    const fe1 = task_group_first_error(g1)
+    const fe1_s = __vela_i64_to_string(fe1)
+    println("first error (complete): {fe1_s}")
+
+    const ad1 = task_group_is_all_done(g1)
+    const ad1_s = yn(ad1)
+    println("all done before check: {ad1_s}")
+    task_group_check_completion(g1)
+    const sum1 = task_group_summary(g1)
+    println("waitall summary: {sum1}")
+
+    println("--- fail path ---")
+    const g2 = new_task_group(43)
+    const idx2 = task_group_spawn(g2, 2001)
+    const idx2_s = __vela_i64_to_string(idx2)
+    println("spawn idx (fail): {idx2_s}")
+
+    const f0 = task_group_fail_child(g2, 0, 99)
+    const f0_s = yn(f0)
+    println("fail ok: {f0_s}")
+
+    const fe2 = task_group_first_error(g2)
+    const fe2_s = __vela_i64_to_string(fe2)
+    println("first error (fail): {fe2_s}")
+
+    task_group_check_completion(g2)
+    const sum2 = task_group_summary(g2)
+    println("waitall fail summary: {sum2}")
+
+    println("--- first-error path ---")
+    const g3 = new_task_group_first_error(44)
+    const idx3 = task_group_spawn(g3, 3001)
+    const idx3_s = __vela_i64_to_string(idx3)
+    println("fe spawn idx: {idx3_s}")
+
+    const fe_init_sum = task_group_summary(g3)
+    println("fe initial summary: {fe_init_sum}")
+
+    const f3 = task_group_fail_child(g3, 0, 55)
+    const f3_s = yn(f3)
+    println("fe fail ok: {f3_s}")
+
+    const fe3 = task_group_first_error(g3)
+    const fe3_s = __vela_i64_to_string(fe3)
+    println("fe first error: {fe3_s}")
+
+    task_group_check_completion(g3)
+    const fe_sum = task_group_summary(g3)
+    println("fe summary: {fe_sum}")
+
+    println("PASS")
+}

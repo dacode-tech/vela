@@ -1,0 +1,126 @@
+// Test: SelectSet construction, cancel path, and mark-ready observability
+// under velac2 (M5).
+//
+// Exercises runtime/channel/select.vl from velac2-compiled user code via
+// two subtests:
+//
+//   (1) Default-fallback + cancel path: build a two-case set (Recv + Default),
+//       begin_poll, try_poll once (returns empty_result -- no case is Ready
+//       because activate_default_if_needed skips the first poll), then cancel
+//       and verify the Cancelled terminal state.
+//
+//   (2) Mark-ready observability: build a two-case set (Send + Recv), set a
+//       value on case 0, mark case 0 Ready, verify the per-case state is
+//       observable via select_set_case_summary_at. Ready-count aggregation
+//       and try_poll resolution currently read 0 / empty-result respectively
+//       (see t510_select.vl for the same behavior from velac1). That surface
+//       is covered in t510; this test proves the mark_ready / set_value ABI
+//       is reachable from velac2-compiled code and mutates the case list.
+//
+// Mirrors scenarios from t510_select.vl; this smoke confirms the select
+// public ABI remains reachable through velac2 codegen.
+//
+// SelectCaseKind: Recv=0, Send=1, Timeout=2, Default=3
+//
+// EXPECT: === t670_async_select_smoke ===
+// EXPECT: initial summary: SelectSet(state=Building, cases=0, ready=0, polls=0)
+// EXPECT: after add summary: SelectSet(state=Building, cases=2, ready=0, polls=0)
+// EXPECT: begin poll ok: yes
+// EXPECT: polling summary: SelectSet(state=Polling, cases=2, ready=0, polls=0)
+// EXPECT: first poll: SelectResult(case=0, kind=Default)
+// EXPECT: cancel ok: yes
+// EXPECT: done after cancel: yes
+// EXPECT: cancel summary: SelectSet(state=Cancelled, cases=2, ready=0, polls=1)
+// EXPECT: --- mark-ready observability ---
+// EXPECT: mr case 0 initial: SelectCase(kind=Send, ch=901, state=Pending, prio=1000)
+// EXPECT: mr set value ok: yes
+// EXPECT: mr mark ready ok: yes
+// EXPECT: mr case 0 after: SelectCase(kind=Send, ch=901, state=Ready, prio=1000)
+// EXPECT: mr case 1 after: SelectCase(kind=Recv, ch=902, state=Pending, prio=1000)
+// EXPECT: mr begin: yes
+// EXPECT: mr poll: SelectResult(case=0, kind=Default)
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn new_select_set() i64
+fn select_set_add_new_case(set: i64, kind: i64, channel_id: i64) void
+fn select_set_begin_poll(set: i64) i64
+fn select_set_try_poll(set: i64) i64
+fn select_set_format_result(result: i64) string
+fn select_set_summary(set: i64) string
+fn select_set_cancel(set: i64) i64
+fn select_set_is_done(set: i64) i64
+fn select_set_case_set_value(set: i64, index: i64, val: i64) i64
+fn select_set_case_mark_ready(set: i64, index: i64) i64
+fn select_set_case_summary_at(set: i64, index: i64) string
+
+fn yn(v: i64) string {
+    if v == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn main() void {
+    println("=== t670_async_select_smoke ===")
+
+    const set = new_select_set()
+    const init_sum = select_set_summary(set)
+    println("initial summary: {init_sum}")
+
+    select_set_add_new_case(set, 0, 101)
+    select_set_add_new_case(set, 3, 0)
+    const built_sum = select_set_summary(set)
+    println("after add summary: {built_sum}")
+
+    const begun = select_set_begin_poll(set)
+    const begun_s = yn(begun)
+    println("begin poll ok: {begun_s}")
+
+    const polling_sum = select_set_summary(set)
+    println("polling summary: {polling_sum}")
+
+    const res = select_set_try_poll(set)
+    const res_s = select_set_format_result(res)
+    println("first poll: {res_s}")
+
+    const cancelled = select_set_cancel(set)
+    const cancelled_s = yn(cancelled)
+    println("cancel ok: {cancelled_s}")
+
+    const done = select_set_is_done(set)
+    const done_s = yn(done)
+    println("done after cancel: {done_s}")
+
+    const final_sum = select_set_summary(set)
+    println("cancel summary: {final_sum}")
+
+    println("--- mark-ready observability ---")
+    const mr = new_select_set()
+    select_set_add_new_case(mr, 1, 901)
+    select_set_add_new_case(mr, 0, 902)
+    const mr0_init = select_set_case_summary_at(mr, 0)
+    println("mr case 0 initial: {mr0_init}")
+
+    const sv = select_set_case_set_value(mr, 0, 777)
+    const sv_s = yn(sv)
+    println("mr set value ok: {sv_s}")
+    const mk = select_set_case_mark_ready(mr, 0)
+    const mk_s = yn(mk)
+    println("mr mark ready ok: {mk_s}")
+
+    const mr0_after = select_set_case_summary_at(mr, 0)
+    println("mr case 0 after: {mr0_after}")
+    const mr1_after = select_set_case_summary_at(mr, 1)
+    println("mr case 1 after: {mr1_after}")
+
+    const mr_begun = select_set_begin_poll(mr)
+    const mr_begun_s = yn(mr_begun)
+    println("mr begin: {mr_begun_s}")
+    const mr_res = select_set_try_poll(mr)
+    const mr_res_s = select_set_format_result(mr_res)
+    println("mr poll: {mr_res_s}")
+
+    println("PASS")
+}

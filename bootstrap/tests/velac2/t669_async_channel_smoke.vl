@@ -1,0 +1,186 @@
+// Test: Unbounded channel round-trip + close/drain under velac2 (M5).
+//
+// Exercises runtime/channel/channel.vl from velac2-compiled user code:
+// (1) open channel round-trip via try_send / try_recv / len;
+// (2) close path: send N, close, verify is_closed, verify send-after-close
+//     is Closed, drain items via try_recv, verify is_drained, verify
+//     recv-after-drain is Closed.
+//
+// Companion to t502_channel.vl which covers the full surface from
+// velac1; this smoke confirms the API remains reachable via velac2.
+//
+// ChannelKind: Bounded=0, Unbounded=1, Rendezvous=2
+// SendResult:  Ok=0, Full=1, Closed=2
+// RecvResult:  Ok=0, Empty=1, Closed=2
+//
+// EXPECT: === t669_async_channel_smoke ===
+// EXPECT: initial len: 0
+// EXPECT: initial empty: yes
+// EXPECT: send 10: Ok
+// EXPECT: send 20: Ok
+// EXPECT: send 30: Ok
+// EXPECT: filled len: 3
+// EXPECT: filled empty: no
+// EXPECT: recv1 ok: yes
+// EXPECT: recv1 val: 10
+// EXPECT: recv2 ok: yes
+// EXPECT: recv2 val: 20
+// EXPECT: recv3 ok: yes
+// EXPECT: recv3 val: 30
+// EXPECT: drained recv: Empty
+// EXPECT: final send count: 3
+// EXPECT: final recv count: 3
+// EXPECT: --- close / drain path ---
+// EXPECT: pre-close closed: no
+// EXPECT: pre-close drained: no
+// EXPECT: c send 100: Ok
+// EXPECT: c send 200: Ok
+// EXPECT: after close closed: yes
+// EXPECT: after close drained: no
+// EXPECT: send after close: Closed
+// EXPECT: c recv1 ok: yes
+// EXPECT: c recv1 val: 100
+// EXPECT: c recv2 ok: yes
+// EXPECT: c recv2 val: 200
+// EXPECT: after drain drained: yes
+// EXPECT: recv after drain: Closed
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+fn new_unbounded_channel(id: i64) i64
+fn channel_try_send(ch: i64, value: i64) i64
+fn channel_try_recv(ch: i64) i64
+fn channel_len(ch: i64) i64
+fn channel_is_empty(ch: i64) i64
+fn channel_is_closed(ch: i64) i64
+fn channel_is_drained(ch: i64) i64
+fn channel_close(ch: i64) void
+fn channel_send_count(ch: i64) i64
+fn channel_recv_count(ch: i64) i64
+fn send_result_name(result: i64) string
+fn recv_result_name(result: i64) string
+fn recv_result_is_ok(result: i64) i64
+fn recv_result_value(result: i64) i64
+
+fn yn(v: i64) string {
+    if v == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+fn recv_desc(result: i64) string {
+    if recv_result_is_ok(result) != 0 {
+        return "Ok"
+    }
+    return recv_result_name(result)
+}
+
+fn main() void {
+    println("=== t669_async_channel_smoke ===")
+
+    const ch = new_unbounded_channel(1)
+
+    const init_len = channel_len(ch)
+    const init_len_s = __vela_i64_to_string(init_len)
+    println("initial len: {init_len_s}")
+
+    const init_empty = channel_is_empty(ch)
+    const init_empty_s = yn(init_empty)
+    println("initial empty: {init_empty_s}")
+
+    const s1 = channel_try_send(ch, 10)
+    const s1_s = send_result_name(s1)
+    println("send 10: {s1_s}")
+    const s2 = channel_try_send(ch, 20)
+    const s2_s = send_result_name(s2)
+    println("send 20: {s2_s}")
+    const s3 = channel_try_send(ch, 30)
+    const s3_s = send_result_name(s3)
+    println("send 30: {s3_s}")
+
+    const filled_len = channel_len(ch)
+    const filled_len_s = __vela_i64_to_string(filled_len)
+    println("filled len: {filled_len_s}")
+
+    const filled_empty = channel_is_empty(ch)
+    const filled_empty_s = yn(filled_empty)
+    println("filled empty: {filled_empty_s}")
+
+    const r1 = channel_try_recv(ch)
+    const r1_ok_s = yn(recv_result_is_ok(r1))
+    println("recv1 ok: {r1_ok_s}")
+    const r1_v_s = __vela_i64_to_string(recv_result_value(r1))
+    println("recv1 val: {r1_v_s}")
+
+    const r2 = channel_try_recv(ch)
+    const r2_ok_s = yn(recv_result_is_ok(r2))
+    println("recv2 ok: {r2_ok_s}")
+    const r2_v_s = __vela_i64_to_string(recv_result_value(r2))
+    println("recv2 val: {r2_v_s}")
+
+    const r3 = channel_try_recv(ch)
+    const r3_ok_s = yn(recv_result_is_ok(r3))
+    println("recv3 ok: {r3_ok_s}")
+    const r3_v_s = __vela_i64_to_string(recv_result_value(r3))
+    println("recv3 val: {r3_v_s}")
+
+    const r4 = channel_try_recv(ch)
+    const r4_s = recv_desc(r4)
+    println("drained recv: {r4_s}")
+
+    const sc = channel_send_count(ch)
+    const sc_s = __vela_i64_to_string(sc)
+    println("final send count: {sc_s}")
+    const rc = channel_recv_count(ch)
+    const rc_s = __vela_i64_to_string(rc)
+    println("final recv count: {rc_s}")
+
+    println("--- close / drain path ---")
+    const ch2 = new_unbounded_channel(2)
+
+    const pc_closed_s = yn(channel_is_closed(ch2))
+    println("pre-close closed: {pc_closed_s}")
+    const pc_drained_s = yn(channel_is_drained(ch2))
+    println("pre-close drained: {pc_drained_s}")
+
+    const cs1 = channel_try_send(ch2, 100)
+    const cs1_s = send_result_name(cs1)
+    println("c send 100: {cs1_s}")
+    const cs2 = channel_try_send(ch2, 200)
+    const cs2_s = send_result_name(cs2)
+    println("c send 200: {cs2_s}")
+
+    channel_close(ch2)
+    const ac_closed_s = yn(channel_is_closed(ch2))
+    println("after close closed: {ac_closed_s}")
+    const ac_drained_s = yn(channel_is_drained(ch2))
+    println("after close drained: {ac_drained_s}")
+
+    const cs3 = channel_try_send(ch2, 300)
+    const cs3_s = send_result_name(cs3)
+    println("send after close: {cs3_s}")
+
+    const cr1 = channel_try_recv(ch2)
+    const cr1_ok_s = yn(recv_result_is_ok(cr1))
+    println("c recv1 ok: {cr1_ok_s}")
+    const cr1_v_s = __vela_i64_to_string(recv_result_value(cr1))
+    println("c recv1 val: {cr1_v_s}")
+
+    const cr2 = channel_try_recv(ch2)
+    const cr2_ok_s = yn(recv_result_is_ok(cr2))
+    println("c recv2 ok: {cr2_ok_s}")
+    const cr2_v_s = __vela_i64_to_string(recv_result_value(cr2))
+    println("c recv2 val: {cr2_v_s}")
+
+    const ad_drained_s = yn(channel_is_drained(ch2))
+    println("after drain drained: {ad_drained_s}")
+
+    const cr3 = channel_try_recv(ch2)
+    const cr3_s = recv_desc(cr3)
+    println("recv after drain: {cr3_s}")
+
+    println("PASS")
+}

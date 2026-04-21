@@ -877,6 +877,69 @@ vela_ir_test(
     ],
 )
 
+# async M5 integration: synthesized async fn + BasicExecutor in one velac2-
+# compiled program. Direct-drives poll_outer and separately exercises
+# executor_run_until_complete with mock tasks. See file header for the
+# fn-pointer-intrinsic gap (real executor-spawned async fn deferred to
+# stage2.1).
+vela_test(
+    name = "t667_async_executor_smoke",
+    size = "small",
+    src = "velac2/t667_async_executor_smoke.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async M5 integration: TaskGroup public ABI reachable from velac2-compiled
+# user code. Covers WaitAll complete + fail paths and FirstError constructor
+# reachability + mode-string pinning; records (does not assert transitions of)
+# is_all_done / check_completion, both of which remain no-ops under the
+# H-S2-003 List<ChildTask>[i].state aliasing gap (also observed in t509).
+# Single-child-per-group per H-S2-003. Distinct semantic behavior between
+# modes requires multi-child observability and is deferred to the pitfall
+# backlog.
+vela_test(
+    name = "t668_async_taskgroup_smoke",
+    size = "small",
+    src = "velac2/t668_async_taskgroup_smoke.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async M5 integration: unbounded channel round-trip + close/drain path
+# from velac2-compiled user code. try_send, try_recv, len, close,
+# is_closed, is_drained, post-close send/recv semantics.
+vela_test(
+    name = "t669_async_channel_smoke",
+    size = "small",
+    src = "velac2/t669_async_channel_smoke.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
+# async M5 integration: SelectSet construction, default-fallback poll,
+# cancel transition to terminal state, plus mark_ready / set_value
+# observability via case_summary_at.
+vela_test(
+    name = "t670_async_select_smoke",
+    size = "small",
+    src = "velac2/t670_async_select_smoke.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_runtime_objs",
+    ],
+)
+
 # DEC-039 pf-4b: checker accepts @isolated annotations and stores the
 # encoded config on ForeignModule + per-fn lookup map.
 vela_test(
@@ -981,7 +1044,7 @@ vela_ir_test(
 
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t653_xfile_enum_payload", ":t654_list_index_field_local", ":t655_payload_enum_rewrap", ":t659_async_hir_shape", ":t659b_async_hir_await", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse", ":t660_async_simple_await", ":t661_async_countdown", ":t662_async_two_awaits", ":t663_sync_caller_async", ":t664_async_var_await", ":t665_async_discard_await", ":t666_async_await_propagate_poison"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t653_xfile_enum_payload", ":t654_list_index_field_local", ":t655_payload_enum_rewrap", ":t659_async_hir_shape", ":t659b_async_hir_await", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse", ":t660_async_simple_await", ":t661_async_countdown", ":t662_async_two_awaits", ":t663_sync_caller_async", ":t664_async_var_await", ":t665_async_discard_await", ":t666_async_await_propagate_poison", ":t667_async_executor_smoke", ":t668_async_taskgroup_smoke", ":t669_async_channel_smoke", ":t670_async_select_smoke"],
 )
 
 # ============================================================

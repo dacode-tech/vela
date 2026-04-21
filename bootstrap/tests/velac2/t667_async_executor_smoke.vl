@@ -1,0 +1,105 @@
+// Test: async fn synthesis + BasicExecutor integration smoke (M5).
+//
+// Combines two exercises into one velac2-compiled program:
+//
+//   (a) Drives a synthesized `async fn outer()` by calling the emitted
+//       `poll_outer(&mut frame, waker)` directly -- real await chain,
+//       Ready-on-first-poll path (mirrors t660).
+//
+//   (b) Uses runtime/async/executor.vl to spawn two MOCK_POLL_READY
+//       tasks and drive them via executor_run_until_complete. Verifies
+//       task IDs, completed_count, per-task results, and idle flag.
+//
+// Why both in one file: proves the runtime Task/Waker/PollResult/
+// Executor shapes remain ABI-compatible from velac2-compiled user code,
+// and that the same program can mix direct async fn polling with
+// executor-driven mock polling.
+//
+// Known gap: the current runtime executor calls mock_poll(task, waker)
+// internally rather than dispatching task.poll_fn via an indirect call
+// (see executor.vl line 443 TODO(stage2.1)). No fn-pointer intrinsic
+// exists to obtain &poll_outer as a raw u64 either. Real spawn of a
+// synthesized async fn through executor is deferred until stage2.1
+// adds call_indirect. Until then, direct-drive (path a) is the only
+// way to actually run synthesized async fns.
+//
+// EXPECT: === t667_async_executor_smoke ===
+// EXPECT: --- direct async poll ---
+// EXPECT: direct poll result: 43
+// EXPECT: --- executor spawn + run ---
+// EXPECT: exec spawn 1: 1
+// EXPECT: exec spawn 2: 2
+// EXPECT: exec completed: 2
+// EXPECT: exec result 1: 100
+// EXPECT: exec result 2: 200
+// EXPECT: exec idle: yes
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+// runtime/async/task.vl
+fn new_task(id: i64, poll_fn: i64, task_data: i64) i64
+fn mock_poll(task: i64, waker: i64) i64
+fn null_waker() i64
+fn poll_result_value(r: i64) i64
+
+// runtime/async/executor.vl
+fn new_basic_executor_named(max_tasks: i64, name: string) i64
+fn executor_spawn(exec: i64, poll_fn: i64, task_data: i64) i64
+fn executor_run_until_complete(exec: i64) void
+fn executor_get_task_result(exec: i64, task_id: i64) i64
+fn executor_completed_count(exec: i64) i64
+fn executor_is_idle(exec: i64) i64
+
+fn yn(v: i64) string {
+    if v == 0 {
+        return "no"
+    }
+    return "yes"
+}
+
+// Real async fn -- velac2 synthesizes outer_frame + poll_outer.
+// Inner task uses MOCK_POLL_READY=1 with task_data=42, so the
+// single await returns Ready(42) on first poll; outer returns 43.
+async fn outer() i64 {
+    const t = new_task(1, 1, 42)
+    const v = t await
+    return v + 1
+}
+
+fn main() void {
+    println("=== t667_async_executor_smoke ===")
+
+    println("--- direct async poll ---")
+    var frame = new_outer_frame()
+    const waker = null_waker()
+    const pr = poll_outer(&mut frame, waker)
+    const v = poll_result_value(pr)
+    const v_s = __vela_i64_to_string(v)
+    println("direct poll result: {v_s}")
+
+    println("--- executor spawn + run ---")
+    const exec = new_basic_executor_named(10, "smoke")
+    const id1 = executor_spawn(exec, 1, 100)
+    const id2 = executor_spawn(exec, 1, 200)
+    const id1_s = __vela_i64_to_string(id1)
+    const id2_s = __vela_i64_to_string(id2)
+    println("exec spawn 1: {id1_s}")
+    println("exec spawn 2: {id2_s}")
+    executor_run_until_complete(exec)
+    const completed = executor_completed_count(exec)
+    const completed_s = __vela_i64_to_string(completed)
+    println("exec completed: {completed_s}")
+    const r1 = executor_get_task_result(exec, id1)
+    const r1_s = __vela_i64_to_string(r1)
+    println("exec result 1: {r1_s}")
+    const r2 = executor_get_task_result(exec, id2)
+    const r2_s = __vela_i64_to_string(r2)
+    println("exec result 2: {r2_s}")
+    const idle = executor_is_idle(exec)
+    const idle_s = yn(idle)
+    println("exec idle: {idle_s}")
+
+    println("PASS")
+}
