@@ -681,10 +681,14 @@ pub struct CodegenCtx {
         if name == "u64" { return self.ty_i64 }
         if name == "f32" { return self.ty_f32 }
         if name == "f64" { return self.ty_f64 }
-        if name == "string" { return self.ty_i64 }
+        // 3b-5/3b-6 migration: legacy untyped-ABI path. Strings + opaque
+        // pointers are word-sized native ints under the legacy ABI; use
+        // target-width so AVR (i16), 32-bit (i32), and host (i64) all
+        // emit a consistent native-pointer-width value.
+        if name == "string" { return self.get_ty_size() }
         if name == "byte" { return self.ty_i8 }
-        // Default: treat as opaque pointer (i64 in stage2)
-        return self.ty_i64
+        // Default: treat as opaque pointer (target-width native int).
+        return self.get_ty_size()
     }
 
     // Resolve a TypeExpr AST node to LLVM type.
@@ -698,10 +702,13 @@ pub struct CodegenCtx {
             TypeExpr.Slice(_) => { return self.ty_ptr }
             TypeExpr.Array(_) => { return self.ty_ptr }
             TypeExpr.Func(_) => { return self.ty_ptr }
-            TypeExpr.Generic(_) => { return self.ty_i64 }
-            TypeExpr.Infer => { return self.ty_i64 }
+            // 3b-5/3b-6 migration: unresolved generics / inferred / fallthrough
+            // are word-sized native ints under the legacy ABI. Target-aware
+            // so narrower targets don't get an oversized i64.
+            TypeExpr.Generic(_) => { return self.get_ty_size() }
+            TypeExpr.Infer => { return self.get_ty_size() }
         }
-        return self.ty_i64
+        return self.get_ty_size()
     }
 
     // Report a codegen error.
@@ -814,11 +821,14 @@ pub struct CodegenCtx {
         }
         if self.lookup_struct_field_count(name) > 0 { return self.ty_ptr }
         if self.lookup_enum_llvm_type(name) != 0 { return self.ty_ptr }
-        return self.ty_i64
+        // 3b-5/3b-6 migration: unknown user types under typed ABI fall back
+        // to a word-sized native int. Target-aware for AVR/32-bit targets.
+        return self.get_ty_size()
     }
     pub fn resolve_fn_ret_llvm_type(self: &CodegenCtx, fn_name: string) u64 {
         const ret_type = self.lookup_fn_ret_type(fn_name)
-        if ret_type == "" { return self.ty_i64 }
+        // 3b-5/3b-6 migration: missing ret type → target-width fallback.
+        if ret_type == "" { return self.get_ty_size() }
         return self.resolve_vela_to_llvm_type(ret_type)
     }
 
