@@ -116,8 +116,13 @@
 
 ### Stream C: Checker & Special
 - [x] `m5-checker-async` — checker/async.vl — async/await type checking + tests `[opus]`
-- [x] `m5-bare-async` — runtime/async/bare_async.vl — bare-metal async runtime (DEC-024) + tests `[opus]`
+- [x] `m5-bare-async` — runtime/async/bare_async.vl — bare-metal async runtime (DEC-024) `[opus]`
 - [x] `m5-unwind` — runtime/panic/unwind.vl — stack unwinding: unwind/abort/halt strategies (DEC-130) + tests `[opus]`
+
+### Stream D: Async Lowering (compiler-side, DEC-020/021)
+- [x] `async-hir` — hir/lower_async.vl — AST->HIR lowering: FooFrame struct + new_foo_frame ctor + poll_foo fn triple + HirAwaitPoint/Suspend/Resume/EntrySwitch markers (t659)
+- [ ] `async-codegen` — codegen/codegen_async.vl — LLVM IR emission for HirAwaitPoint/Suspend/Resume, entry switch, state-machine dispatch (t660-t664)
+- [ ] `async-tests` — end-to-end executor-driven tests (t665) + channels/taskgroup smoke
 
 ### Gate
 - [x] `m5-gate` — Async tests pass; structured concurrency verified; thread safety validated

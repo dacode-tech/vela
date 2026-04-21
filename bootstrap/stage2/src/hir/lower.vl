@@ -9,6 +9,8 @@ use builtin { TYPE_I64, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_VOID }
 use ast {
     File, Decl, Stmt, Expr, Block, TypeExpr,
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl,
+    BitfieldDecl, RegisterDecl, PeriphDecl,
+    ModuleConst, ModuleVar, FeatureDecl, TypeAliasDecl,
     Param, FieldDecl, VariantDecl,
     ExprStmt, ReturnStmt, AssignStmt,
     VarDeclStmt, ConstDeclStmt, ForStmt, ForIter, ForRange,
@@ -37,6 +39,7 @@ use hir {
     hir_int_lit, hir_float_lit, hir_bool_lit, hir_string_lit,
     hir_ident, hir_block_empty, hir_expr_type,
 }
+use lower_async { AsyncLowerCtx, lower_async_fn }
 
 pub struct Lowerer {
     next_id: u64
@@ -71,7 +74,7 @@ pub struct Lowerer {
         return self.result_decls[i]
     }
 
-    fn next_binding_id(self: &mut Lowerer) u64 {
+    pub fn next_binding_id(self: &mut Lowerer) u64 {
         const id = self.next_id
         self.next_id = self.next_id + 1
         return id
@@ -119,10 +122,59 @@ pub struct Lowerer {
 
     pub fn lower_file(self: &mut Lowerer, file: &File) HirFile {
         var decls = List<HirDecl>.new()
+
+        // Pre-scan: collect user-facing top-level decl names so lower_async_fn
+        // can check its three synthesised names for collisions.
+        var existing_names = List<string>.new()
+        for d0 in file.decls {
+            match d0 {
+                Decl.Fn(x) => { existing_names.push(FnDecl.__field_get_name(&x)) }
+                Decl.Struct(x) => { existing_names.push(StructDecl.__field_get_name(&x)) }
+                Decl.Enum(x) => { existing_names.push(EnumDecl.__field_get_name(&x)) }
+                Decl.Trait(x) => { existing_names.push(TraitDecl.__field_get_name(&x)) }
+                Decl.Bitfield(x) => { existing_names.push(BitfieldDecl.__field_get_name(&x)) }
+                Decl.Register(x) => { existing_names.push(RegisterDecl.__field_get_name(&x)) }
+                Decl.Periph(x) => { existing_names.push(PeriphDecl.__field_get_name(&x)) }
+                Decl.Const(x) => { existing_names.push(ModuleConst.__field_get_name(&x)) }
+                Decl.Var(x) => { existing_names.push(ModuleVar.__field_get_name(&x)) }
+                Decl.Feature(x) => { existing_names.push(FeatureDecl.__field_get_name(&x)) }
+                Decl.TypeAlias(x) => { existing_names.push(TypeAliasDecl.__field_get_name(&x)) }
+                Decl.Impl(_) => {}
+                Decl.Use(_) => {}
+                Decl.Test(_) => {}
+                Decl.ForeignBlock(_) => {}
+            }
+        }
+
         for d in file.decls {
             match d {
                 Decl.Fn(fd) => {
-                    decls.push(HirDecl.Fn(self.lower_fn_decl(&fd)))
+                    // DEC-020/021: async fns lower to [FrameStruct, ctor, poll_fn]
+                    // instead of a single FnHirDecl. See hir/lower_async.vl and
+                    // docs/stage2/ASYNC_LOWERING_DESIGN.md.
+                    const fd_effect = FnDecl.__field_get_effect(&fd)
+                    var is_async = false
+                    match fd_effect {
+                        Option.Some(eff) => {
+                            if str_eq(eff, "async") {
+                                is_async = true
+                            }
+                        }
+                        Option.None => {}
+                    }
+                    if is_async {
+                        var actx = AsyncLowerCtx.new(self.next_id)
+                        const async_decls = lower_async_fn(&mut actx, &fd, &existing_names)
+                        self.next_id = actx.get_next_id()
+                        for e in actx.errors {
+                            self.errors.push(e)
+                        }
+                        for ad in async_decls {
+                            decls.push(ad)
+                        }
+                    } else {
+                        decls.push(HirDecl.Fn(self.lower_fn_decl(&fd)))
+                    }
                 }
                 Decl.Struct(sd) => {
                     decls.push(HirDecl.Struct(self.lower_struct_decl(&sd)))
@@ -174,6 +226,7 @@ pub struct Lowerer {
         return FnHirDecl{
             name: d.name, id: id, pos: d.pos, params: params,
             ret_type: TYPE_VOID, body: body, is_pub: d.is_pub,
+            is_async: false, frame_struct_name: "",
         }
     }
 

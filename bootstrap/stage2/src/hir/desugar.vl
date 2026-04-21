@@ -81,7 +81,8 @@ pub struct HirDesugar {
         const body = self.desugar_block(&f.body)
         return FnHirDecl{
             name: f.name, id: f.id, pos: f.pos, params: f.params,
-            ret_type: f.ret_type, body: body, is_pub: f.is_pub
+            ret_type: f.ret_type, body: body, is_pub: f.is_pub,
+            is_async: f.is_async, frame_struct_name: f.frame_struct_name
         }
     }
 
@@ -195,6 +196,20 @@ pub struct HirDesugar {
             }
             HirStmt.Continue(x) => {
                 return HirStmt.Continue(ContinueHirStmt{ pos: x.pos })
+            }
+            // Async markers pass through desugar unchanged: synthesised only
+            // inside poll fn bodies and consumed by async-codegen.
+            HirStmt.AwaitPoint(x) => {
+                return HirStmt.AwaitPoint(x)
+            }
+            HirStmt.Suspend(x) => {
+                return HirStmt.Suspend(x)
+            }
+            HirStmt.Resume(x) => {
+                return HirStmt.Resume(x)
+            }
+            HirStmt.EntrySwitch(x) => {
+                return HirStmt.EntrySwitch(x)
             }
         }
     }

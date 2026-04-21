@@ -1,0 +1,20 @@
+// t659_async_hir_shape.vl -- async-hir task (M5).
+//
+// Verifies that HIR lowering of a minimal `async fn` (no awaits)
+// synthesises exactly three decls per docs/stage2/ASYNC_LOWERING_DESIGN.md:
+//
+//   1. struct fFrame
+//   2. fn new_f_frame
+//   3. fn poll_f
+//
+// The source `async fn f` itself must NOT appear in the HIR dump: it is
+// consumed by hir/lower_async.vl and replaced by the triple above.
+//
+// HIR-DUMP: struct fFrame
+// HIR-DUMP: fn new_f_frame
+// HIR-DUMP: fn poll_f
+
+async fn f(x: i64) i64 {
+    return x + 1
+}
+

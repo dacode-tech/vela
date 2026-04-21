@@ -1,0 +1,24 @@
+// t659b_async_hir_await.vl -- async-hir task (M5).
+//
+// Exercises the await-counting + HirAwaitPoint / HirSuspend / HirResume
+// synthesis path in hir/lower_async.vl. Contains one `async fn` with a
+// single await expression; verifies that HIR lowering still produces the
+// expected triple (gFrame / new_g_frame / poll_g). The await count is
+// observable via the number of poll-fn resume blocks but the HIR dumper
+// only prints top-level names -- those names alone are what we assert
+// here. The fact that compilation succeeds with await_count=1 is what
+// exercises count_awaits_in_block() / count_awaits_in_expr() and the
+// k=1 loop iteration in build_poll_fn's case generation.
+//
+// HIR-DUMP: struct gFrame
+// HIR-DUMP: fn new_g_frame
+// HIR-DUMP: fn poll_g
+
+async fn inner(y: i64) i64 {
+    return y
+}
+
+async fn g(x: i64) i64 {
+    const r = inner(x) await
+    return r
+}

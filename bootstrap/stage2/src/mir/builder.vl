@@ -380,6 +380,12 @@ impl MirBuilder {
             }
             HirStmt.Defer(x) => {}
             HirStmt.Errdefer(x) => {}
+            // Async markers must not reach MIR; synthesised only inside poll
+            // fn bodies and consumed by async-codegen.
+            HirStmt.AwaitPoint(x) => {}
+            HirStmt.Suspend(x) => {}
+            HirStmt.Resume(x) => {}
+            HirStmt.EntrySwitch(x) => {}
         }
     }
 

@@ -81,6 +81,13 @@ impl Lowerer {
                 // DEC-020/021: pass-through until executor lands.
                 // Use accessor (velac1 quirk: chained field access on
                 // match-extracted structs is unreliable).
+                // TODO(async-codegen): replace this pass-through with
+                // HirAwaitPoint / HirSuspend / HirResume emission per
+                // hir/lower_async.vl and docs/stage2/ASYNC_LOWERING_DESIGN.md.
+                // Currently the call is lowered as if `await` were absent; the
+                // surrounding fn still gets the frame+ctor+poll HIR triple
+                // via lower_async.vl, but the body does not yet reify suspend
+                // points. async-codegen will flip this to real lowering.
                 const inner = AwaitExpr.__field_get_inner(x)
                 return self.lower_expr(&inner)
             }

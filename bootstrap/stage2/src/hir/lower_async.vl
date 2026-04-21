@@ -1,0 +1,643 @@
+// hir/lower_async.vl -- Async fn lowering (DEC-020/021).
+//
+// Translates a single `async fn foo(args...) R` FnDecl into a triple of HIR
+// decls per docs/stage2/ASYNC_LOWERING_DESIGN.md section 2:
+//
+//   1. FooFrame struct       -- captured state + per-await pollable slots + ret
+//   2. new_foo_frame ctor    -- builds a zero-initialised FooFrame from args
+//   3. poll_foo fn           -- polls the frame; body contains a HirEntrySwitch
+//                               dispatching on frame.sm.resume_point, with one
+//                               HIR block per inter-await region; each await
+//                               site is marked by HirAwaitPoint+HirSuspend+
+//                               HirResume. async-codegen consumes these markers.
+//
+// SCOPE (async-hir task, M5):
+//   - Capture analysis is conservative: ALL params are always captured;
+//     locals are NOT lifted into the frame in this pass (async-codegen will
+//     handle liveness-across-await analysis). Over-capturing params is
+//     acceptable per the design doc.
+//   - The poll fn body contains structurally valid HIR markers but codegen
+//     still emits the pass-through IR for `await` expressions (see
+//     hir/lower_expr.vl -- the TODO there flags the follow-up).
+//   - No call-site rewriting of `foo(args)` -> `new_foo_frame(args)` yet.
+//     That is scheduled for the async-codegen task.
+//
+// SUBSET 1 NOTES:
+//   - First fn parameter on same line as `fn name(` (P-LIVE-002).
+//   - ASCII-only comments (P-LIVE-008).
+//   - No closures, no index assignment.
+//   - String comparison via str_eq().
+
+use token { Pos }
+use types { Type, PrimType, str_eq }
+use builtin { TYPE_I64, TYPE_VOID }
+use ast {
+    FnDecl, Param, Stmt, Expr, Block,
+    ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    ForStmt, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
+    IdentExpr, CallExpr, BinaryExpr, UnaryExpr, FieldExpr, IndexExpr,
+    SliceExpr, BitSliceExpr, PropagateExpr, FallbackExpr,
+    StructLitExpr, ArrayLitExpr, FieldInit,
+    IfExpr, MatchExpr, MatchArm,
+    RangeExpr, ClosureExpr, SpreadExpr, UnsafeExpr, AwaitExpr,
+    ForIter, ForRange,
+}
+use hir {
+    HirDecl, FnHirDecl, StructHirDecl, HirFieldDecl, HirParam,
+    BlockHirExpr, HirStmt, ExprHirStmt, ReturnHirStmt,
+    HirExpr, IdentHirExpr, IntLitHirExpr, CallHirExpr,
+    StructLitHirExpr, HirFieldInit, FieldAccessHirExpr,
+    HirAwaitPoint, HirSuspend, HirResume, HirEntrySwitch,
+    hir_int_lit, hir_ident, hir_block_empty,
+}
+
+// ============================================================
+// AsyncLowerCtx -- state passed through the lowering pass
+// ============================================================
+
+// AsyncLowerCtx holds the id counter (seeded from the parent Lowerer's
+// next_binding_id) and an error sink. Keeping the state in a dedicated
+// struct avoids a circular import between hir/lower.vl and this file.
+pub struct AsyncLowerCtx {
+    next_id: u64
+    errors: List<string>
+
+    pub fn new(start_id: u64) AsyncLowerCtx {
+        return AsyncLowerCtx{
+            next_id: start_id,
+            errors: List<string>.new(),
+        }
+    }
+
+    pub fn gen_id(self: &mut AsyncLowerCtx) u64 {
+        const id = self.next_id
+        self.next_id = self.next_id + 1
+        return id
+    }
+
+    pub fn get_next_id(self: &AsyncLowerCtx) u64 {
+        return self.next_id
+    }
+}
+
+// ============================================================
+// Await-count visitor -- drives per-await frame slots and resume points
+// ============================================================
+
+// count_awaits_in_block recursively tallies Expr.Await occurrences.
+// Over-counting is acceptable but under-counting would leave resume points
+// without a corresponding frame slot.
+pub fn count_awaits_in_block(b: &Block) u64 {
+    var total: u64 = 0
+    const stmts = Block.__field_get_stmts(b)
+    for s in stmts {
+        total = total + count_awaits_in_stmt(&s)
+    }
+    return total
+}
+
+fn count_awaits_in_stmt(s: &Stmt) u64 {
+    match s {
+        Stmt.Expr(es) => {
+            const e = ExprStmt.__field_get_expr(es)
+            return count_awaits_in_expr(&e)
+        }
+        Stmt.Return(rs) => {
+            const v_opt = ReturnStmt.__field_get_value(rs)
+            match v_opt {
+                Option.Some(v) => { return count_awaits_in_expr(&v) }
+                Option.None => { return 0 }
+            }
+        }
+        Stmt.Assign(as_) => {
+            const tgt = AssignStmt.__field_get_target(as_)
+            const val = AssignStmt.__field_get_value(as_)
+            return count_awaits_in_expr(&tgt) + count_awaits_in_expr(&val)
+        }
+        Stmt.VarDecl(vd) => {
+            const v_opt = VarDeclStmt.__field_get_value(vd)
+            match v_opt {
+                Option.Some(v) => { return count_awaits_in_expr(&v) }
+                Option.None => { return 0 }
+            }
+        }
+        Stmt.ConstDecl(cd) => {
+            const val = ConstDeclStmt.__field_get_value(cd)
+            return count_awaits_in_expr(&val)
+        }
+        Stmt.For(fs) => {
+            var t: u64 = 0
+            const it_opt = ForStmt.__field_get_iter(fs)
+            match it_opt {
+                Option.Some(it) => {
+                    const ie = ForIter.__field_get_expr(it)
+                    t = t + count_awaits_in_expr(&ie)
+                }
+                Option.None => {}
+            }
+            const r_opt = ForStmt.__field_get_range(fs)
+            match r_opt {
+                Option.Some(r) => {
+                    const rs_ = ForRange.__field_get_start(r)
+                    const re = ForRange.__field_get_end(r)
+                    t = t + count_awaits_in_expr(&rs_)
+                    t = t + count_awaits_in_expr(&re)
+                }
+                Option.None => {}
+            }
+            const c_opt = ForStmt.__field_get_cond(fs)
+            match c_opt {
+                Option.Some(c) => { t = t + count_awaits_in_expr(&c) }
+                Option.None => {}
+            }
+            const fb = ForStmt.__field_get_body(fs)
+            t = t + count_awaits_in_block(&fb)
+            return t
+        }
+        Stmt.Break(_) => { return 0 }
+        Stmt.Continue(_) => { return 0 }
+        Stmt.Defer(ds) => {
+            const call = DeferStmt.__field_get_call(ds)
+            return count_awaits_in_expr(&call)
+        }
+        Stmt.Errdefer(eds) => {
+            const call = ErrdeferStmt.__field_get_call(eds)
+            return count_awaits_in_expr(&call)
+        }
+    }
+}
+
+fn count_awaits_in_expr(e: &Expr) u64 {
+    match e {
+        Expr.Await(_) => { return 1 }
+        Expr.Binary(b) => {
+            const l = BinaryExpr.__field_get_left(b)
+            const r = BinaryExpr.__field_get_right(b)
+            return count_awaits_in_expr(&l) + count_awaits_in_expr(&r)
+        }
+        Expr.Unary(u) => {
+            const x = UnaryExpr.__field_get_x(u)
+            return count_awaits_in_expr(&x)
+        }
+        Expr.Call(c) => {
+            const callee = CallExpr.__field_get_func(c)
+            var t: u64 = count_awaits_in_expr(&callee)
+            const args = CallExpr.__field_get_args(c)
+            for a in args {
+                t = t + count_awaits_in_expr(&a)
+            }
+            return t
+        }
+        Expr.Field(f) => {
+            const x = FieldExpr.__field_get_x(f)
+            return count_awaits_in_expr(&x)
+        }
+        Expr.Index(ix) => {
+            const x = IndexExpr.__field_get_x(ix)
+            const idx = IndexExpr.__field_get_index(ix)
+            return count_awaits_in_expr(&x) + count_awaits_in_expr(&idx)
+        }
+        Expr.Slice(sl) => {
+            const x = SliceExpr.__field_get_x(sl)
+            var t: u64 = count_awaits_in_expr(&x)
+            const lo_opt = SliceExpr.__field_get_low(sl)
+            match lo_opt {
+                Option.Some(v) => { t = t + count_awaits_in_expr(&v) }
+                Option.None => {}
+            }
+            const hi_opt = SliceExpr.__field_get_high(sl)
+            match hi_opt {
+                Option.Some(v) => { t = t + count_awaits_in_expr(&v) }
+                Option.None => {}
+            }
+            return t
+        }
+        Expr.BitSlice(bs) => {
+            const x = BitSliceExpr.__field_get_x(bs)
+            const hi = BitSliceExpr.__field_get_hi(bs)
+            const lo = BitSliceExpr.__field_get_lo(bs)
+            var t: u64 = count_awaits_in_expr(&x)
+            t = t + count_awaits_in_expr(&hi)
+            t = t + count_awaits_in_expr(&lo)
+            return t
+        }
+        Expr.Propagate(p) => {
+            const x = PropagateExpr.__field_get_x(p)
+            return count_awaits_in_expr(&x)
+        }
+        Expr.Fallback(fb) => {
+            const x = FallbackExpr.__field_get_x(fb)
+            const d = FallbackExpr.__field_get_default(fb)
+            return count_awaits_in_expr(&x) + count_awaits_in_expr(&d)
+        }
+        Expr.StructLiteral(sl) => {
+            var t: u64 = 0
+            const flds = StructLitExpr.__field_get_fields(sl)
+            for fi in flds {
+                const fv = FieldInit.__field_get_value(fi)
+                t = t + count_awaits_in_expr(&fv)
+            }
+            const sp_opt = StructLitExpr.__field_get_spread(sl)
+            match sp_opt {
+                Option.Some(v) => { t = t + count_awaits_in_expr(&v) }
+                Option.None => {}
+            }
+            return t
+        }
+        Expr.ArrayLiteral(al) => {
+            var t: u64 = 0
+            const els = ArrayLitExpr.__field_get_elems(al)
+            for el in els {
+                t = t + count_awaits_in_expr(&el)
+            }
+            return t
+        }
+        Expr.If(ife) => {
+            const cond = IfExpr.__field_get_cond(ife)
+            const tb = IfExpr.__field_get_then_block(ife)
+            var t: u64 = count_awaits_in_expr(&cond)
+            t = t + count_awaits_in_block(&tb)
+            const eb_opt = IfExpr.__field_get_else_branch(ife)
+            match eb_opt {
+                Option.Some(e2) => { t = t + count_awaits_in_expr(&e2) }
+                Option.None => {}
+            }
+            return t
+        }
+        Expr.Match(me) => {
+            const subj = MatchExpr.__field_get_subject(me)
+            var t: u64 = count_awaits_in_expr(&subj)
+            const arms = MatchExpr.__field_get_arms(me)
+            for a in arms {
+                const ab = MatchArm.__field_get_body(a)
+                t = t + count_awaits_in_expr(&ab)
+            }
+            return t
+        }
+        Expr.Block(b) => { return count_awaits_in_block(&b) }
+        Expr.Range(r) => {
+            const rs_ = RangeExpr.__field_get_start(r)
+            const re = RangeExpr.__field_get_end(r)
+            return count_awaits_in_expr(&rs_) + count_awaits_in_expr(&re)
+        }
+        Expr.Unsafe(us) => {
+            const ub = UnsafeExpr.__field_get_body(us)
+            return count_awaits_in_block(&ub)
+        }
+        Expr.Spread(sp) => {
+            const x = SpreadExpr.__field_get_x(sp)
+            return count_awaits_in_expr(&x)
+        }
+        Expr.Closure(_) => { return 0 }
+        Expr.Ident(_) => { return 0 }
+        Expr.IntLit(_) => { return 0 }
+        Expr.FloatLit(_) => { return 0 }
+        Expr.StringLit(_) => { return 0 }
+        Expr.BoolLit(_) => { return 0 }
+    }
+}
+
+// ============================================================
+// Frame struct synthesis
+// ============================================================
+
+// frame_struct_name returns the synthetic struct name "FooFrame" for an
+// async fn named "foo". The simple concatenation mirrors the convention
+// in ASYNC_LOWERING_DESIGN.md section 2a.
+pub fn frame_struct_name(fn_name: string) string {
+    return "{fn_name}Frame"
+}
+
+pub fn ctor_fn_name(fn_name: string) string {
+    return "new_{fn_name}_frame"
+}
+
+pub fn poll_fn_name(fn_name: string) string {
+    return "poll_{fn_name}"
+}
+
+fn pollable_field_name(idx: u64) string {
+    return "await{idx}_pollable"
+}
+
+// arg_field_name prefixes captured args with "arg_" per design doc section 2a.
+// This namespaces them away from reserved frame fields ("sm", "ret",
+// "awaitN_pollable", future "loc_*") and avoids collisions with future
+// capture-analysis output.
+fn arg_field_name(param_name: string) string {
+    return "arg_{param_name}"
+}
+
+// build_frame_struct synthesises the FooFrame struct decl.
+// Field order (per ASYNC_LOWERING_DESIGN.md):
+//   sm: StateMachine
+//   <captured args in declaration order>
+//   <captured locals>   -- deferred to async-codegen; empty in this pass
+//   awaitN_pollable     -- one slot per await site
+//   ret                 -- final return value
+//
+// Field types are erased to u64 at the frame layer (legacy ABI). The
+// `sm` field uses the symbolic Type.Prim("StateMachine"); async-codegen
+// will map it to the runtime StateMachine struct layout.
+fn build_frame_struct(fn_name: string, fd: &FnDecl, await_count: u64, pos: Pos) HirDecl {
+    const sm_ty = Type.Prim(PrimType{ name: "StateMachine" })
+    var fields = List<HirFieldDecl>.new()
+
+    fields.push(HirFieldDecl{ name: "sm", pos: pos, typ: sm_ty })
+
+    const params = FnDecl.__field_get_params(fd)
+    for p in params {
+        const pname = Param.__field_get_name(p)
+        const ppos = Param.__field_get_pos(p)
+        fields.push(HirFieldDecl{
+            name: arg_field_name(pname), pos: ppos, typ: TYPE_I64,
+        })
+    }
+
+    var i: u64 = 0
+    for i < await_count {
+        fields.push(HirFieldDecl{
+            name: pollable_field_name(i), pos: pos, typ: TYPE_I64,
+        })
+        i = i + 1
+    }
+
+    fields.push(HirFieldDecl{ name: "ret", pos: pos, typ: TYPE_I64 })
+
+    return HirDecl.Struct(StructHirDecl{
+        name: frame_struct_name(fn_name),
+        pos: pos,
+        fields: fields,
+        methods: List<FnHirDecl>.new(),
+        is_pub: FnDecl.__field_get_is_pub(fd),
+    })
+}
+
+// ============================================================
+// Constructor fn synthesis
+// ============================================================
+
+// build_ctor_fn synthesises `new_foo_frame(args...) FooFrame` as an HIR
+// FnHirDecl. Its body is a single return stmt with a StructLitHirExpr
+// initialising every field: sm via new_state_machine(), each arg from the
+// matching param, each pollable slot and ret to 0.
+fn build_ctor_fn(ctx: &mut AsyncLowerCtx, fn_name: string, fd: &FnDecl,
+                 await_count: u64) FnHirDecl {
+    const frame_name = frame_struct_name(fn_name)
+    const frame_ty = Type.Prim(PrimType{ name: frame_name })
+    const pos = FnDecl.__field_get_pos(fd)
+    const fd_params = FnDecl.__field_get_params(fd)
+    const fd_is_pub = FnDecl.__field_get_is_pub(fd)
+
+    // Params mirror the source fn's params; each gets a fresh binding id.
+    var params = List<HirParam>.new()
+    for p in fd_params {
+        const pid = ctx.gen_id()
+        const pname = Param.__field_get_name(p)
+        const ppos = Param.__field_get_pos(p)
+        params.push(HirParam{ name: pname, id: pid, pos: ppos, typ: TYPE_I64 })
+    }
+
+    // Build StructLit field inits.
+    var field_inits = List<HirFieldInit>.new()
+
+    // sm: new_state_machine()
+    const sm_callee = hir_ident("new_state_machine", ctx.gen_id(),
+                                Type.Prim(PrimType{ name: "StateMachine" }), pos)
+    const sm_call = HirExpr.Call(CallHirExpr{
+        func: sm_callee, pos: pos, args: List<HirExpr>.new(),
+        typ: Type.Prim(PrimType{ name: "StateMachine" }),
+    })
+    field_inits.push(HirFieldInit{ name: "sm", pos: pos, value: sm_call })
+
+    // Each captured arg -> reference its param by name. The frame field name
+    // is "arg_<pname>" (namespaced per design doc section 2a) while the value
+    // expression still reads from the source param name.
+    var pi: u64 = 0
+    for p in fd_params {
+        const pname = Param.__field_get_name(p)
+        const param_entry = params[pi]
+        const pid = HirParam.__field_get_id(param_entry)
+        const ppos = HirParam.__field_get_pos(param_entry)
+        const arg_ref = hir_ident(pname, pid, TYPE_I64, ppos)
+        field_inits.push(HirFieldInit{
+            name: arg_field_name(pname), pos: ppos, value: arg_ref,
+        })
+        pi = pi + 1
+    }
+
+    // Pollable slots -> 0.
+    var ai: u64 = 0
+    for ai < await_count {
+        field_inits.push(HirFieldInit{
+            name: pollable_field_name(ai), pos: pos,
+            value: hir_int_lit(0, TYPE_I64, pos),
+        })
+        ai = ai + 1
+    }
+
+    // ret -> 0.
+    field_inits.push(HirFieldInit{
+        name: "ret", pos: pos, value: hir_int_lit(0, TYPE_I64, pos),
+    })
+
+    const struct_lit = HirExpr.StructLit(StructLitHirExpr{
+        name: frame_name, pos: pos, fields: field_inits, typ: frame_ty,
+    })
+
+    var body_stmts = List<HirStmt>.new()
+    body_stmts.push(HirStmt.Return(ReturnHirStmt{
+        pos: pos, value: Option<HirExpr>.Some(struct_lit),
+    }))
+    const body = BlockHirExpr{
+        pos: pos, stmts: body_stmts,
+        result: Option<HirExpr>.None, typ: frame_ty,
+    }
+
+    return FnHirDecl{
+        name: ctor_fn_name(fn_name),
+        id: ctx.gen_id(),
+        pos: pos,
+        params: params,
+        ret_type: frame_ty,
+        body: body,
+        is_pub: fd_is_pub,
+        is_async: false,
+        frame_struct_name: frame_name,
+    }
+}
+
+// ============================================================
+// Poll fn synthesis
+// ============================================================
+
+// build_poll_fn synthesises `poll_foo(frame: &mut FooFrame, waker: &Waker)
+// PollResult` with:
+//   * params: frame, waker (both erased to u64 under legacy ABI; async-codegen
+//     will refine to typed ptr).
+//   * body: [HirEntrySwitch, HirStmt.Return(ready 0)].
+//     - entry switch cases: [0, 1, ..., await_count]
+//       - block[0]: the initial-entry region (stub block; body lowering is
+//         async-codegen's responsibility).
+//       - block[k] for k>=1: [HirAwaitPoint(k), HirSuspend(k), HirResume(k)]
+//         marker triple for the (k-1)th await site. The actual inner
+//         poll-fn name is left as "" since cross-module resolution and the
+//         inner-call body-walk both happen in async-codegen.
+//   * The trailing Return is never reached at runtime under correct codegen
+//     but keeps HIR structurally well-formed for consumers that expect a
+//     tail return.
+//
+// TODO(async-codegen): populate block[0] with the original async fn body
+// (after per-await segmentation), and fill each HirAwaitPoint's
+// inner_poll_fn / inner_pollable_field with the statically resolved
+// poll target.
+fn build_poll_fn(ctx: &mut AsyncLowerCtx, fn_name: string, fd: &FnDecl,
+                 await_count: u64) FnHirDecl {
+    const frame_name = frame_struct_name(fn_name)
+    const poll_result_ty = Type.Prim(PrimType{ name: "PollResult" })
+    const pos = FnDecl.__field_get_pos(fd)
+    const fd_is_pub = FnDecl.__field_get_is_pub(fd)
+
+    // Params: frame: &mut FooFrame, waker: &Waker.
+    var params = List<HirParam>.new()
+    const frame_pid = ctx.gen_id()
+    params.push(HirParam{
+        name: "frame", id: frame_pid, pos: pos, typ: TYPE_I64,
+    })
+    const waker_pid = ctx.gen_id()
+    params.push(HirParam{
+        name: "waker", id: waker_pid, pos: pos, typ: TYPE_I64,
+    })
+
+    // Build entry-switch cases/blocks.
+    var cases = List<u64>.new()
+    var blocks = List<BlockHirExpr>.new()
+
+    // Case 0: initial entry region -- stub block. Real body goes here in the
+    // async-codegen task.
+    cases.push(0)
+    blocks.push(hir_block_empty(pos))
+
+    // Case k (1..await_count): resume region for the (k-1)th await.
+    var k: u64 = 1
+    for k <= await_count {
+        var stmts = List<HirStmt>.new()
+        stmts.push(HirStmt.AwaitPoint(HirAwaitPoint{
+            pos: pos,
+            site_index: k,
+            inner_pollable_field: pollable_field_name(k - 1),
+            inner_poll_fn: "",
+            resume_block_id: k,
+        }))
+        stmts.push(HirStmt.Suspend(HirSuspend{
+            pos: pos, resume_point: k,
+        }))
+        stmts.push(HirStmt.Resume(HirResume{
+            pos: pos, resume_point: k,
+        }))
+        cases.push(k)
+        blocks.push(BlockHirExpr{
+            pos: pos, stmts: stmts,
+            result: Option<HirExpr>.None, typ: TYPE_VOID,
+        })
+        k = k + 1
+    }
+
+    var body_stmts = List<HirStmt>.new()
+    body_stmts.push(HirStmt.EntrySwitch(HirEntrySwitch{
+        pos: pos, cases: cases, blocks: blocks,
+    }))
+
+    // Trailing return: PollResult::Pending (per design doc section 2c; the
+    // tail return is only reached under buggy codegen but must type-check).
+    const pending_callee = hir_ident("poll_result_pending", ctx.gen_id(),
+                                     poll_result_ty, pos)
+    const pending_call = HirExpr.Call(CallHirExpr{
+        func: pending_callee, pos: pos, args: List<HirExpr>.new(),
+        typ: poll_result_ty,
+    })
+    body_stmts.push(HirStmt.Return(ReturnHirStmt{
+        pos: pos, value: Option<HirExpr>.Some(pending_call),
+    }))
+
+    const body = BlockHirExpr{
+        pos: pos, stmts: body_stmts,
+        result: Option<HirExpr>.None, typ: poll_result_ty,
+    }
+
+    return FnHirDecl{
+        name: poll_fn_name(fn_name),
+        id: ctx.gen_id(),
+        pos: pos,
+        params: params,
+        ret_type: poll_result_ty,
+        body: body,
+        is_pub: fd_is_pub,
+        is_async: true,
+        frame_struct_name: frame_name,
+    }
+}
+
+// ============================================================
+// Entry point -- used by hir/lower.vl
+// ============================================================
+
+// lower_async_fn -- see doc on the pub fn below for the full contract.
+// name_exists_in checks whether `needle` is present in the string list.
+// Used for collision detection between synthesised async decls and the
+// user's other top-level decls.
+fn name_exists_in(names: &List<string>, needle: string) bool {
+    const n = List.len(names)
+    var i: u64 = 0
+    for i < n {
+        if str_eq(names[i], needle) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// lower_async_fn returns the three synthesised HirDecls that replace a
+// single `async fn foo(...) R` source decl in HIR. See the file header
+// for the overall scheme.
+//
+// `existing_names` is the list of user-facing top-level decl names in the
+// same file (fn / struct / enum / trait / impl); used to detect symbol
+// collisions with the synthesised FrameStruct/ctor/poll-fn names. On
+// collision an error is recorded on `ctx.errors` and the decls are still
+// returned so the caller can decide (usually ignore and continue).
+//
+// TODO(async-codegen): cross-file async fn calls. Today the frame struct,
+// ctor, and poll fn are emitted in the same module as the source fn; the
+// caller rewrite (foo(args) -> new_foo_frame(args)) also stays same-file.
+// Cross-module support is deferred to P-LIVE-050 Phase 1's struct-types
+// manifest once the Vela-source-level type column lands.
+pub fn lower_async_fn(ctx: &mut AsyncLowerCtx, fd: &FnDecl,
+                      existing_names: &List<string>) List<HirDecl> {
+    const fn_name = FnDecl.__field_get_name(fd)
+    const body_block = FnDecl.__field_get_body_block(fd)
+    const pos = FnDecl.__field_get_pos(fd)
+    const await_count = count_awaits_in_block(&body_block)
+
+    // Collision check: the three synthesised names must not clash with any
+    // existing top-level decl in the same file. See design doc section 2.
+    const frame_nm = frame_struct_name(fn_name)
+    const ctor_nm = ctor_fn_name(fn_name)
+    const poll_nm = poll_fn_name(fn_name)
+    if name_exists_in(existing_names, frame_nm) {
+        ctx.errors.push("async fn '{fn_name}' name-mangling conflict: synthesised symbol '{frame_nm}' collides with existing declaration")
+    }
+    if name_exists_in(existing_names, ctor_nm) {
+        ctx.errors.push("async fn '{fn_name}' name-mangling conflict: synthesised symbol '{ctor_nm}' collides with existing declaration")
+    }
+    if name_exists_in(existing_names, poll_nm) {
+        ctx.errors.push("async fn '{fn_name}' name-mangling conflict: synthesised symbol '{poll_nm}' collides with existing declaration")
+    }
+
+    var out = List<HirDecl>.new()
+    out.push(build_frame_struct(fn_name, fd, await_count, pos))
+    out.push(HirDecl.Fn(build_ctor_fn(ctx, fn_name, fd, await_count)))
+    out.push(HirDecl.Fn(build_poll_fn(ctx, fn_name, fd, await_count)))
+    return out
+}

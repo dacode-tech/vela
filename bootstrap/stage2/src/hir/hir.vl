@@ -36,6 +36,15 @@ pub struct FnHirDecl {
     ret_type: Type
     body: BlockHirExpr
     is_pub: bool
+    // DEC-020/021 async lowering: `is_async` means "synthesised from an
+    // async source fn". Set by hir/lower_async.vl on the synthesised poll-fn
+    // of an async source fn (name == "poll_<orig>"). Note the poll-fn body
+    // is itself SYNCHRONOUS -- the flag flags provenance, not execution
+    // mode. `is_async=false` on every non-async-path FnHirDecl (ctors,
+    // regular fns, method decls). `frame_struct_name` records the
+    // associated FooFrame struct name so async-codegen can dispatch on it.
+    is_async: bool
+    frame_struct_name: string
 }
 
 pub struct HirParam {
@@ -112,6 +121,14 @@ pub enum HirStmt {
     Continue(ContinueHirStmt)
     Defer(DeferHirStmt)
     Errdefer(ErrdeferHirStmt)
+    // DEC-020/021 async lowering markers. Emitted only by hir/lower_async.vl
+    // for synthesised poll-fns. Existing HIR consumers (desugar, mir/builder)
+    // treat these as opaque statements with no side effects; async-codegen
+    // will consume them.
+    AwaitPoint(HirAwaitPoint)
+    Suspend(HirSuspend)
+    Resume(HirResume)
+    EntrySwitch(HirEntrySwitch)
 }
 
 pub struct ExprHirStmt {
@@ -170,6 +187,50 @@ pub struct DeferHirStmt {
 pub struct ErrdeferHirStmt {
     pos: Pos
     body: BlockHirExpr
+}
+
+// ============================================================
+// Async lowering (DEC-020/021) -- HIR markers emitted by lower_async.vl
+// ============================================================
+
+// HirAwaitPoint marks the nth await site inside a synthesised poll_foo body.
+// site_index is 1-based (matches state_machine_add_await numbering).
+// inner_pollable_field names the FooFrame field holding the inner Future
+// pointer (e.g. "await0_pollable"). inner_poll_fn is the statically known
+// poll function for the awaited expression (e.g. "poll_bar") -- async-codegen
+// will emit a direct call to it. resume_block_id identifies the target of
+// the entry switch that resumes execution after this await.
+pub struct HirAwaitPoint {
+    pos: Pos
+    site_index: u64
+    inner_pollable_field: string
+    inner_poll_fn: string
+    resume_block_id: u64
+}
+
+// HirSuspend marks the point at which the poll fn stores its resume_point
+// and returns PollResult.Pending. async-codegen lowers this to an LLVM
+// basic block that sets frame.sm.resume_point = N and returns pending.
+pub struct HirSuspend {
+    pos: Pos
+    resume_point: u64
+}
+
+// HirResume marks the re-entry label inside the poll fn's dispatch table.
+// Paired with HirAwaitPoint(resume_block_id == resume_point).
+pub struct HirResume {
+    pos: Pos
+    resume_point: u64
+}
+
+// HirEntrySwitch is the dispatch table at the top of a synthesised poll fn.
+// cases[i] is the resume_point value; blocks[i] is the HIR block the switch
+// falls through to for that case. Length of cases and blocks must match.
+// async-codegen lowers this to an LLVM `switch` on frame.sm.resume_point.
+pub struct HirEntrySwitch {
+    pos: Pos
+    cases: List<u64>
+    blocks: List<BlockHirExpr>
 }
 
 // ============================================================
