@@ -143,3 +143,118 @@ Track as a separate hazard if/when a real silent-drop bug is observed
 through this path; today's documented occurrence
 (`cluster.stats.total_jobs += 1` in `tools/build/rbe.vl:189`) is benign
 in practice (RBE stats are advisory).
+
+**Cross-ref: see H-S2-006 below for the full nested-field-assign hazard
+write-up and remediation plan.**
+
+## H-S2-006: Nested field assignment (`a.b.c = expr`) silently drops the store
+
+**Symptom:** Code that writes to a nested struct field like
+`config.target.arch = arch` or `cluster.stats.total_jobs += 1` compiles
+without error, runs to completion, but the underlying field is never
+updated. Subsequent reads return the previous value.
+
+The bug is **silent** — no warning, no diagnostic, no IR for the store
+appears in the emitted `.ll`. Only side-channels (logged counters,
+serialized output, observed downstream behavior) reveal the drop.
+
+**Root cause:** `bootstrap/stage2/src/codegen/stmt.vl` `codegen_assign`,
+field-arm: when the assignment target's receiver is anything other than
+a simple `Ident` (i.e. another `Field`, an `Index`, a `Method` call,
+etc.), the catch-all branch evaluates the receiver expression for side
+effects and returns — emitting **no GEP and no store**:
+
+```
+_ => {
+    // Nested field assign (a.b.field = val) — codegen target, GEP + store
+    // KNOWN LIMITATION (H-S2-005 deferred subset): this path
+    // does not actually emit a store today; ...
+    const _target = codegen_expr(ctx, &s.target)
+}
+```
+
+The Ident-receiver path was tightened to a hard error by H-S2-005 Layer 3
+(commit `0d9ea53`). The nested path was intentionally left as a
+silent-skip with a prominent KNOWN LIMITATION comment because promoting
+it to an error would require reworking 59 call sites in stage2/src.
+
+**Affected sites (audit 2026-04-22):** 59 sites across 7 files.
+
+| File | Sites | Examples |
+|---|---|---|
+| `runtime/alloc/alloc.vl` | many | `profile.alloc_config.chunk_size_min = 65536` |
+| `runtime/ipc/ipc_types.vl` | few | nested IPC config initialization |
+| `runtime/platform/profile.vl` | many | platform-specific profile setup |
+| `runtime/platform/wasm.vl` | few | WASM page-size config |
+| `tools/bind/c_bind.vl` | several | `gen.output.foreign_block = ...` |
+| `tools/build/kconfig.vl` | few | `config.target.arch = arch` |
+| `tools/build/rbe.vl` | 1 | `cluster.stats.total_jobs += 1` |
+
+Audit query (recompute on demand):
+```bash
+grep -rE "^\s+[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]* *=" \
+  bootstrap/stage2/src/ | grep -v "://"
+```
+
+**Severity assessment:**
+
+- **Today: latent.** Stage2 self-host and bootstrap_chain pass with all
+  59 sites silently no-opping. None of the affected fields are observed
+  through critical control flow:
+  - Platform profile / alloc_config setup is build-time configuration
+    consumed by code paths not yet exercised in tests.
+  - `rbe.stats.total_jobs` is advisory telemetry.
+  - kconfig nested writes are followed by direct reads in the same
+    function, but only inside `--mir`-only build tooling.
+- **Tomorrow: bug-class.** Any new code that uses `a.b.c = expr` for
+  semantically meaningful state will silently drop. New contributors
+  have no warning that the pattern is broken.
+
+**Workaround for new code (hard rule):**
+
+Rewrite as a typed-local round-trip:
+
+```vela
+// BAD — silent no-op
+config.target.arch = arch
+
+// GOOD — explicit local with annotation, then write-back
+var t: TargetConfig = config.target
+t.arch = arch
+config = Config { target: t, ..config }
+```
+
+For struct-update syntax (`..config`) availability, see DEC-014. If the
+parent struct doesn't support struct-literal-with-spread, reconstruct
+explicitly.
+
+**Remediation plan (deferred):**
+
+Two acceptable end states:
+
+1. **Codegen path:** implement proper nested-store lowering in
+   `codegen_assign`. Build a chain of GEPs from the outer-most receiver
+   inward, then emit the final store. Requires:
+   - Recursive codegen returning an *address* (alloca-pointer or
+     GEP result) for any chain of `Field`/`Index` whose root is an
+     addressable lvalue (`Ident` to a `var`, deref of `&mut`).
+   - Type recovery at each step (consult struct field registry).
+   - Refuse to lower if the chain root is a non-lvalue expression
+     (e.g. function-call result) — surfaces as a checker error.
+2. **Source path:** mechanically refactor all 59 sites to typed locals
+   (workaround above). After zero remaining sites, promote the
+   silent-skip to a hard error in `codegen_assign` to lock in the
+   invariant.
+
+Either path is a multi-day effort. Path 1 is the better long-term fix
+because it aligns velac2 semantics with what users naturally write.
+Path 2 is faster to land but burdens future contributors.
+
+**Tracking:**
+
+- Layer 1/2/3 of H-S2-005 (commits `716995a`, `f1d507c`, `0d9ea53`) caught
+  the simple `var x = list[i]; x.field = expr` subset.
+- This hazard (H-S2-006) covers the orthogonal `a.b.c = expr` subset.
+- A new test should be added once codegen path lowering lands:
+  asserts that `cfg.inner.field = 7` followed by `read(cfg.inner.field) == 7`.
+
