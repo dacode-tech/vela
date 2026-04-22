@@ -3549,3 +3549,68 @@ test_suite(
         ":t740_arm32_hello",
     ],
 )
+
+# ============================================================================
+# H-S2-006 follow-up: stage2 runtime source inline tests.
+# These `test "..."` blocks were authored alongside the runtime modules
+# but were never wired into Bazel — they only ran "in spirit". The
+# H-S2-006 audit (.agents/knowledge/patterns/velac2-source-hazards.md)
+# revealed this dead-test masking effect, so we wire them now.
+#
+# Each target compiles a single `src/runtime/*.vl` file with --test and
+# links it against the stage2 test runtime. Excluded sibling files with
+# latent failures unrelated to H-S2-006 are tracked in TD-INLINE-01
+# (docs/stage2/TECH_DEBT.md).
+# ============================================================================
+
+[
+    vela_inline_test(
+        name = "t800_inline_runtime_" + name,
+        size = "small",
+        src = "//bootstrap/stage2:src/runtime/" + path,
+        compiler = "//bootstrap/stage2:velac2",
+        runtime = [
+            "//bootstrap/stage2:stage2_test_runtime_objs",
+        ],
+    )
+    for name, path in [
+        ("alloc", "alloc/alloc.vl"),
+        ("multicore", "alloc/multicore.vl"),
+        ("ipc_transport", "ipc/ipc_transport.vl"),
+        ("ipc_types", "ipc/ipc_types.vl"),
+        ("bare_metal", "platform/bare_metal.vl"),
+        ("profile", "platform/profile.vl"),
+        ("wasm", "platform/wasm.vl"),
+        ("mmuless", "safety/mmuless.vl"),
+        ("seccomp", "security/seccomp.vl"),
+        ("violation", "security/violation.vl"),
+    ]
+]
+
+# c_bind.vl is in src/tools/bind/, not src/runtime/. Wire it separately
+# because it was in the H-S2-006 audit set (3 nested-store sites in
+# bind_generator_generate output assembly).
+vela_inline_test(
+    name = "t800_inline_tools_c_bind",
+    size = "small",
+    src = "//bootstrap/stage2:src/tools/bind/c_bind.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = ["//bootstrap/stage2:stage2_test_runtime_objs"],
+)
+
+test_suite(
+    name = "stage2_runtime_inline_tests",
+    tests = [
+        ":t800_inline_runtime_alloc",
+        ":t800_inline_runtime_multicore",
+        ":t800_inline_runtime_ipc_transport",
+        ":t800_inline_runtime_ipc_types",
+        ":t800_inline_runtime_bare_metal",
+        ":t800_inline_runtime_profile",
+        ":t800_inline_runtime_wasm",
+        ":t800_inline_runtime_mmuless",
+        ":t800_inline_runtime_seccomp",
+        ":t800_inline_runtime_violation",
+        ":t800_inline_tools_c_bind",
+    ],
+)

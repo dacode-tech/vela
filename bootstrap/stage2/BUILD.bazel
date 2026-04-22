@@ -792,3 +792,23 @@ filegroup(
     srcs = ["runtime/platform/x86_64_crt0.ll"],
     visibility = ["//bootstrap/tests:__pkg__"],
 )
+
+# H-S2-006 follow-up: expose runtime source files for inline test wiring.
+# These files contain `test "..."` blocks that were never run before
+# (no Bazel target referenced them); see knowledge/patterns/velac2-source-hazards.md.
+exports_files(
+    [
+        "src/runtime/alloc/alloc.vl",
+        "src/runtime/alloc/multicore.vl",
+        "src/runtime/ipc/ipc_transport.vl",
+        "src/runtime/ipc/ipc_types.vl",
+        "src/runtime/platform/bare_metal.vl",
+        "src/runtime/platform/profile.vl",
+        "src/runtime/platform/wasm.vl",
+        "src/runtime/safety/mmuless.vl",
+        "src/runtime/security/seccomp.vl",
+        "src/runtime/security/violation.vl",
+        "src/tools/bind/c_bind.vl",
+    ],
+    visibility = ["//bootstrap/tests:__pkg__"],
+)

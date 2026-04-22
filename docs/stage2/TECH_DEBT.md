@@ -343,6 +343,25 @@ See commit c23612e for the seed refresh that fixed this.
 
 ## Known Limitations (Non-Pitfall)
 
+### Testing Gap: Latent inline-test failures (TD-INLINE-01)
+
+Discovered 2026-04-22 during H-S2-006 follow-up audit. When wiring
+`stage2/src/runtime/*.vl` and `stage2/src/tools/*.vl` inline `test`
+blocks into Bazel via `vela_inline_test`, four files surface latent
+failures unrelated to H-S2-006:
+
+| File | Failure | Notes |
+|---|---|---|
+| `runtime/security/bpf_filter.vl` | Segfault on test 1 (`bpf_encode_profile`) | Likely pointer/list issue in encoder |
+| `runtime/security/process_ffi.vl` | Segfault on test 2 (`pool init and worker states`) | Worker state struct |
+| `tools/build/kconfig.vl` | Segfault on test 3 (`add and query features`) | Feature list manipulation |
+| `tools/build/rbe.vl` | Assertion fail on `rbe_format_cluster_text contents` (line 477) | Worker `address` field not appearing in formatted output |
+
+These tests were never run before (no Bazel target referenced them),
+so the bugs went undetected. Wiring is **excluded** from
+`//bootstrap/tests:stage2_runtime_inline_tests` until each is
+investigated. Fix-then-wire each as a separate task.
+
 ### Testing Gap: Checker Tests Are Self-Contained
 
 `vela_check_test` rules run `velac2 --check` on a single file — they cannot import
