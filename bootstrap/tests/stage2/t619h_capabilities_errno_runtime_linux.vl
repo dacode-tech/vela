@@ -75,28 +75,17 @@ fn run_under_sandbox() i32 {
 fn main() i32 {
     println("=== t619h_capabilities_errno_runtime ===")
     const v = run_under_sandbox()
-    // The kernel returns -EPERM (= -1 as i32). Due to a pre-existing i32→i64
-    // zero-extension issue in call_with_actual_fn_type (see ABI note above),
-    // the i32 -1 may surface as the host-word 0xFFFFFFFF (= 4294967295).
-    // Both encodings prove the syscall was denied with errno (no SIGSYS).
+    // The kernel returns -EPERM (= -1 as i32). The capabilities trap
+    // codegen sign-extends the i32 return so v == -1 holds on i64.
     if v == -1 {
         println("errno_returned_minus_one")
         println("alive")
         println("PASS")
     } else {
-        if v == 4294967295 {
-            // TODO(abi-fix): once the i32→i64 zero-extension bug in
-            // call_with_actual_fn_type is fixed, drop this branch and
-            // require `v == -1` only.
-            println("errno_returned_minus_one")
-            println("alive")
-            println("PASS")
+        if v == 999 {
+            println("FAIL: unexpected SIGSYS in errno mode")
         } else {
-            if v == 999 {
-                println("FAIL: unexpected SIGSYS in errno mode")
-            } else {
-                println("FAIL: unexpected return value v={v}")
-            }
+            println("FAIL: unexpected return value v={v}")
         }
     }
     return 0

@@ -36,6 +36,8 @@ fn LLVMBuildPhi(b: u64, ty: u64, name: string) u64
 fn LLVMBuildShl(b: u64, l: u64, r: u64, name: string) u64
 fn LLVMBuildOr(b: u64, l: u64, r: u64, name: string) u64
 fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
@@ -50,6 +52,7 @@ fn eprintln(s: string) void
 
 // Helpers from codegen.vl / sibling files.
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
 fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty: u64, arg_vals: &List<u64>, total: u64) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
@@ -216,6 +219,28 @@ pub fn caps_lower_inner_t_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
     return 0
 }
 
+// Extract the Vela name of the inner T in `Result<T, SandboxViolation>`.
+// Returns "" if T is not a Named scalar (e.g. raw ptr — handled separately).
+// Used to drive correct sign/zero extension of narrow C return values
+// (i32 -1 must surface as i64 0xFFFF...FF, not 0x0000...FFFFFFFF).
+pub fn caps_inner_t_name(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Generic(g) => {
+            const gname = GenericTypeExpr.__field_get_name(g)
+            if __cgi_caps_str_eq(gname, "Result") == false { return "" }
+            const targs = GenericTypeExpr.__field_get_type_args(g)
+            if List.len(targs) < 1 { return "" }
+            const inner = targs[0]
+            match inner {
+                TypeExpr.Named(n) => { return NamedTypeExpr.__field_get_name(n) }
+                _ => { return "" }
+            }
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
 // Check if the inner T of Result<T, SV> is void (void return).
 fn __cgi_caps_inner_is_void(te: &TypeExpr) bool {
     match te {
@@ -241,11 +266,13 @@ fn __cgi_caps_inner_is_void(te: &TypeExpr) bool {
 
 var __CAPS_INITED: i64 = 0
 var __caps_trap_fn_names = List<string>.new()
+var __caps_trap_inner_names = List<string>.new()
 
 fn __cgi_caps_ensure_init() void {
     if __CAPS_INITED != 0 { return }
     __CAPS_INITED = 1
     __caps_trap_fn_names = List<string>.new()
+    __caps_trap_inner_names = List<string>.new()
 }
 
 // ============================================================
@@ -310,6 +337,17 @@ impl CodegenCtx {
             }
 
             __caps_trap_fn_names.push(fname)
+            // Track inner T name for correct sign/zero extension at the
+            // call site (call_with_actual_fn_type defaults to ZExt and
+            // would corrupt e.g. an i32 -1 syscall return into i64
+            // 0xFFFFFFFF). "" means we couldn't extract a Named scalar
+            // (e.g. raw ptr) — the trap-call codegen treats "" as no-op.
+            var inner_name = ""
+            match fret {
+                Option.Some(rt2) => { inner_name = caps_inner_t_name(&rt2) }
+                Option.None => {}
+            }
+            __caps_trap_inner_names.push(inner_name)
             fi = fi + 1
         }
     }
@@ -326,9 +364,24 @@ pub fn is_capabilities_trap_foreign_fn(fname: string) bool {
     return false
 }
 
+// Public: look up the inner T name registered for a trap-mode foreign fn.
+// Returns "" if fname is not registered or the inner type is non-Named.
+pub fn caps_trap_inner_name(fname: string) string {
+    __cgi_caps_ensure_init()
+    var i = __caps_trap_fn_names.len()
+    for i > 0 {
+        i = i - 1
+        if __cgi_caps_str_eq(__caps_trap_fn_names[i], fname) {
+            return __caps_trap_inner_names[i]
+        }
+    }
+    return ""
+}
+
 // DEC-038 sw-5d: clear registry between files (mirrors reset_isolated_registry).
 pub fn reset_capabilities_registry() void {
     __caps_trap_fn_names = List<string>.new()
+    __caps_trap_inner_names = List<string>.new()
     __CAPS_INITED = 1
 }
 
@@ -421,7 +474,34 @@ pub fn codegen_capabilities_trap_call(ctx: &mut CodegenCtx, fname: string,
     }
 
     // Call the underlying C function with proper typed coercion.
-    const raw_ret = call_with_actual_fn_type(ctx, fn_val, fn_ty, &arg_vals, arg_count)
+    const raw_ret_zext = call_with_actual_fn_type(ctx, fn_val, fn_ty, &arg_vals, arg_count)
+
+    // call_with_actual_fn_type unconditionally ZExt-widens narrow returns
+    // to i64 (preserving the bit pattern). For a signed inner T the high
+    // bits must be sign-extended instead — otherwise an i32 -1 surfaces
+    // as i64 0x00000000FFFFFFFF (= 4294967295) and `if v == -1` fails on
+    // syscall-error returns. Recover by trunc-then-SExt for signed widths.
+    const inner_name = caps_trap_inner_name(fname)
+    var raw_ret = raw_ret_zext
+    if __cgi_caps_str_eq(inner_name, "i32") {
+        const trunc32 = LLVMBuildTrunc(ctx.builder, raw_ret_zext, ctx.ty_i32, "caps.r.trunc32")
+        raw_ret = LLVMBuildSExt(ctx.builder, trunc32, ctx.ty_i64, "caps.r.sext32")
+    } else if __cgi_caps_str_eq(inner_name, "i16") {
+        const trunc16 = LLVMBuildTrunc(ctx.builder, raw_ret_zext, ctx.ty_i16, "caps.r.trunc16")
+        raw_ret = LLVMBuildSExt(ctx.builder, trunc16, ctx.ty_i64, "caps.r.sext16")
+    } else if __cgi_caps_str_eq(inner_name, "i8") {
+        const trunc8 = LLVMBuildTrunc(ctx.builder, raw_ret_zext, ctx.ty_i8, "caps.r.trunc8")
+        raw_ret = LLVMBuildSExt(ctx.builder, trunc8, ctx.ty_i64, "caps.r.sext8")
+    } else if __cgi_caps_str_eq(inner_name, "isize") {
+        // Only needs fixup when the C ret was actually narrower than i64
+        // (i.e. 32-bit target). On 64-bit, raw_ret_zext is already the
+        // full signed i64 returned from C — no extension occurred, and
+        // a trunc/sext round-trip would corrupt values outside [-2^31, 2^31).
+        if codegen_target_ptr_bits(ctx) == 32 {
+            const trunc_i = LLVMBuildTrunc(ctx.builder, raw_ret_zext, ctx.ty_i32, "caps.r.trunci")
+            raw_ret = LLVMBuildSExt(ctx.builder, trunc_i, ctx.ty_i64, "caps.r.sexti")
+        }
+    }
 
     // 3. Declare-once and call __vela_sigsys_check_violation().
     const check_fn = __cgi_caps_get_check_fn(ctx)
