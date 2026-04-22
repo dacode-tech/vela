@@ -74,6 +74,46 @@ fn pos_col(p: u64) i64
 // Target query helpers (from codegen.vl — Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
+// P-LIVE-040: list-elem-type lookups (from list_elem_types.vl) — used to
+// recover element type T of `for x in list` so the loop variable can be
+// registered with `define_sym_typed`. Without this, `x.field` falls back
+// to a fragile struct-field-name string scan that picks whichever struct
+// last registered a same-named field.
+fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string
+fn lookup_struct_field_list_elem_type(ctx: &CodegenCtx, type_name: string, field_name: string) string
+fn lookup_fn_ret_list_elem_type(ctx: &CodegenCtx, fn_name: string) string
+fn detect_callee_name(ctx: &CodegenCtx, ce: &CallExpr) string
+fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string
+fn __expr_str_eq(a: string, b: string) bool
+
+// Recover element type T from a collection expression evaluating to List<T>.
+// Mirrors infer_index_elem_type's expression coverage: Ident, Field, Call.
+// Returns "" when the type cannot be recovered (caller falls back to untyped
+// define_sym).
+fn infer_iter_elem_type(ctx: &CodegenCtx, expr: &Expr) string {
+    match expr {
+        Expr.Ident(id) => {
+            return lookup_sym_list_elem_type(ctx, IdentExpr.__field_get_name(id))
+        }
+        Expr.Field(fe) => {
+            const fx = FieldExpr.__field_get_x(fe)
+            const ff = FieldExpr.__field_get_field(fe)
+            const recv_type = infer_field_expr_type(ctx, &fx)
+            if not __expr_str_eq(recv_type, "") {
+                return lookup_struct_field_list_elem_type(ctx, recv_type, ff)
+            }
+        }
+        Expr.Call(ce) => {
+            const cn = detect_callee_name(ctx, &ce)
+            if not __expr_str_eq(cn, "") {
+                return lookup_fn_ret_list_elem_type(ctx, cn)
+            }
+        }
+        _ => {}
+    }
+    return ""
+}
+
 // ============================================================
 // For loops
 // ============================================================
@@ -241,7 +281,17 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
 
     // Bind loop variable (alloca hoisted before loop)
     LLVMBuildStore(b, elem_val, item_alloca)
-    ctx.define_sym(iter.name, item_alloca, true)
+    // P-LIVE-040: register element type so `iter.name.field` resolves via
+    // the typed fast-path in codegen_field instead of the fragile field-name
+    // string scan. Falls back to untyped define_sym when the element type
+    // cannot be recovered (e.g. cross-module Call returning List<T> without
+    // a registered ret-type elem-type).
+    const elem_ty_name = infer_iter_elem_type(ctx, &iter.expr)
+    if not __expr_str_eq(elem_ty_name, "") {
+        ctx.define_sym_typed(iter.name, item_alloca, true, elem_ty_name)
+    } else {
+        ctx.define_sym(iter.name, item_alloca, true)
+    }
 
     const _body_val = codegen_block(ctx, body)
     ctx.pop_scope()

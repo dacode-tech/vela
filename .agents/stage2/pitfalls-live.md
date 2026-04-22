@@ -461,6 +461,20 @@ Entry format:
 - **Workaround**: Use `FnDecl.__field_get_name(m)` accessor function instead of `m.name`.
 - **Pattern**: Any `StructType.field` on a value extracted from `List<StructType>` → use `StructType.__field_get_field(value)` instead.
 - **Source**: S2.24 Phase A.2 — `pre_register_fn_types` in decl.vl needed impl method names
+- **Status (2026-04-22): partial fix landed.** `codegen_for_iter` now infers
+  the collection's element type via the new `infer_iter_elem_type` helper
+  (mirrors `infer_index_elem_type` for Ident/Field/Call) and registers the
+  loop variable with `define_sym_typed`. `for m in ms { m.field }` now uses
+  the typed fast-path GEP instead of the fragile field-name string scan in
+  codegen_field. Regression: t671_for_iter_typed_field. Existing
+  `__field_get_name` workarounds still work and were not removed
+  (replacing them is risky for no functional gain — they take the same
+  fast path either way once the loop var is typed).
+- **Remaining**: requires the collection symbol to have a known element
+  type (declared with `: List<T>` annotation, or returned by a fn whose
+  ret-type registry has the elem-type). Cross-module fns returning
+  `List<T>` may still hit the fallback if the elem-type column was never
+  populated for them.
 
 ## P-LIVE-041: t379_mir_multi flaky Bus error in CFG analysis — RESOLVED
 

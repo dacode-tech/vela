@@ -1,0 +1,50 @@
+// t671_for_iter_typed_field.vl — P-LIVE-040 regression.
+//
+// Pre-fix: `for m in list { m.field }` registered `m` as untyped via
+// `define_sym`, so `m.field` codegen fell into the fragile struct-field-name
+// string-scan fallback in codegen_field. The fallback picked whichever
+// struct most-recently registered a same-named field, which silently
+// returned wrong values when multiple structs in the same module shared
+// field names.
+//
+// Post-fix: codegen_for_iter inspects the collection expression with
+// infer_iter_elem_type and, when the element type T is recoverable,
+// registers the loop variable with `define_sym_typed(name, alloca, T)`.
+// Subsequent `m.field` resolves via the typed fast-path GEP.
+//
+// This test pins the typed path by sharing field names across two
+// structs (Mx and My both have `name: string`) and asserting Mx wins
+// when iterating List<Mx> — under the fallback, the most-recently
+// registered struct (My) would shadow the lookup.
+
+struct Mx {
+    name: string
+    arity: i64
+}
+
+// My intentionally puts `color` (i64) BEFORE `name` (string) so a fallback
+// scan that resolved `m.name` via `My.__field_get_name(mx_ptr)` would read
+// 8 bytes past the start of an Mx instance — i.e. `Mx.arity` interpreted as
+// a string pointer — and the test below would crash or return a mismatched
+// comparison. With the typed fast path, `m: Mx` resolves via Mx's own
+// accessor and the assertion holds.
+struct My {
+    color: i64
+    name: string
+}
+
+fn main() i64 {
+    var ms: List<Mx> = List<Mx>.new()
+    ms.push(Mx{ name: "alpha", arity: 3 })
+    ms.push(Mx{ name: "beta",  arity: 7 })
+    var ys: List<My> = List<My>.new()
+    ys.push(My{ color: 99, name: "wrong" })
+
+    var hits: i64 = 0
+    for m in ms {
+        if m.name == "alpha" { hits = hits + 10 }
+        if m.name == "beta"  { hits = hits + 20 }
+    }
+    return hits
+}
+// EXPECT: exit:30
