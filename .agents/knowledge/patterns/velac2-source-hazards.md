@@ -185,6 +185,27 @@ silently no-op'ing pre-fix; they now emit real stores. Spot-checked
 `tools/build/rbe.vl::cluster.stats.total_jobs += 1` — IR shows
 `load → add → store` chain on the inner stats struct.
 
+**Post-fix semantic audit (2026-04-22):** All 59 sites verified as
+author-intentional writes. Four risk classes:
+
+- **Class A (52 sites)** — builder/setup functions returning a freshly
+  configured struct (e.g. `profile_for_target`). Pre-fix returned
+  default-initialised structs regardless of the apparent overrides;
+  post-fix returns properly configured structs. `emit_alloc_globals`
+  now produces target-specific LLVM globals for the first time.
+- **Class B (5 sites)** — `pub fn` setters (`kconfig::set_target`,
+  `profile::runtime_profile_config_set_threads`, etc.) that were
+  complete no-ops pre-fix.
+- **Class C (1 site)** — telemetry counter (`rbe::total_jobs += 1`).
+- **Class D (3 sites)** — code-generator output assembly in
+  `c_bind::bind_generator_generate`. Pre-fix emitted empty bindings.
+
+No surprising semantic changes. The reason 110/110 tests passed pre-fix
+is the **dead test code masking effect**: inline `test "..."` blocks in
+`bootstrap/stage2/src/runtime/*` are not wired to any Bazel target. They
+were written assuming the writes worked but never actually executed.
+Wiring those into the suite is queued as `hs006-defensive`.
+
 | File | Sites | Examples |
 |---|---|---|
 | `runtime/alloc/alloc.vl` | many | `profile.alloc_config.chunk_size_min = 65536` |
