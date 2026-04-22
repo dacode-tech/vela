@@ -1,0 +1,55 @@
+// H-S2-005 Layer 2 regression: write-side `var x = list[i]; x.field = expr`.
+//
+// Pre-Layer-2: When a binding `var x = list[i]` lacked an explicit type
+// annotation and the receiver was `List<StructT>`, codegen failed to
+// register the binding's struct type. The subsequent `x.field = expr`
+// then fell into the silent-skip branch in `codegen_assign` (stmt.vl
+// ~466) and emitted ZERO IR — the mutation was silently dropped.
+//
+// Post-Layer-2: `detect_expr_type:Expr.Index` calls `infer_index_elem_type`
+// which consults the per-struct-field elem-type registry populated by
+// `codegen_struct_decl`. So `var x = box.items[i]` correctly registers
+// x as `Item`, and `x.state = 99` emits the proper field setter call.
+//
+// Companion to t654 (read-side `items[0].code`). This test exercises the
+// write-side path that motivated H-S2-005 and the Layer 1 annotations
+// in runtime/async/{taskgroup, executor, await_state, bare_async}.vl.
+//
+// EXPECT: exit:99
+
+struct Item {
+    id: u64
+    state: u64
+}
+
+struct Box {
+    items: List<Item>
+}
+
+fn mutate(box: &mut Box) void {
+    var i: i64 = 0
+    const len = box.items.len()
+    var rebuilt = List<Item>.new()
+    for i < len {
+        // Critical: NO explicit annotation. Pre-Layer-2 this drops the
+        // it.state = 99 assignment silently.
+        var it = box.items[i]
+        it.state = 99
+        rebuilt.push(it)
+        i = i + 1
+    }
+    box.items = rebuilt
+}
+
+fn main() i64 {
+    var box = Box{ items: List<Item>.new() }
+    box.items.push(Item{ id: 1, state: 0 })
+    box.items.push(Item{ id: 2, state: 0 })
+    mutate(&box)
+    const a = box.items[0]
+    const b = box.items[1]
+    if a.state == 99 and b.state == 99 {
+        return 99
+    }
+    return 1
+}

@@ -92,6 +92,10 @@ fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 fn extract_list_elem_type_annotation(te_opt: &Option<TypeExpr>) string
 fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void
 
+// H-S2-005 Layer 2: list[i] element-type recovery for var x = list[i].
+// Defined in codegen/expr.vl.
+fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
+
 // ============================================================
 // codegen_stmt — main dispatch
 // ============================================================
@@ -632,6 +636,19 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
             // and a subsequent `r.field` falls through to a silent fallback
             // in codegen_field that returns the receiver pointer instead of
             // the field value when the struct is declared in another module.
+            //
+            // H-S2-005 Layer 2: prefer the dedicated elem-type registries
+            // (per-sym, per-struct-field, per-fn-ret) populated by Phase 4.
+            // resolve_param_type_name strips the <T> from List<T> for the
+            // generic-name registry, so the legacy string-suffix path below
+            // never triggers for cross-fn cases — without this fallback,
+            // `var x = list[i]; x.field = expr` silently drops the
+            // assignment because x has no registered struct type.
+            const elem = infer_index_elem_type(ctx, &ie)
+            if elem != "" { return elem }
+            // Legacy path: handles the rare case where xt itself is the
+            // textual "List<T>" (e.g. when receiver type was set via the
+            // sym_types table from an explicit `var l: List<T>` annotation).
             const x = IndexExpr.__field_get_x(ie)
             const xt = detect_expr_type(ctx, &x)
             const n = strlen(xt)
