@@ -1,0 +1,17 @@
+// t705_avr_link_smoke.vl -- AVR smoke test for velac2 --link integration.
+//
+// Exercises the migrated vela_qemu_test link path:
+//   velac2 --target avr -> LLC -> velac2 --link -> QEMU
+//
+// EXPECT: link smoke
+// EXPECT: ready
+
+fn main() void {
+    println("link smoke")
+
+    const a: i64 = 20
+    const b: i64 = 22
+    if a + b == 42 {
+        println("ready")
+    }
+}

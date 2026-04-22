@@ -22,21 +22,15 @@ def _vela_qemu_test_impl(ctx):
 
     # --- Resolve target-specific parameters ---
     llc_extra_args = ""
-    alt_linker_cmd = ""
     if target == "avr":
         triple = "avr-atmel-none"
         mcpu = "atmega2560"
-        linker_cmd = "avr-ld"
-        linker_args = "-m avr6"
         qemu_cmd = "qemu-system-avr"
         qemu_args = "-machine mega2560 -nographic -bios"
         qemu_timeout = "5"
     elif target == "riscv64":
         triple = "riscv64-unknown-elf"
         mcpu = "generic-rv64"
-        linker_cmd = "riscv64-elf-ld"
-        alt_linker_cmd = "riscv64-unknown-elf-ld"
-        linker_args = ""
         llc_extra_args = " -code-model=medium"
         qemu_cmd = "qemu-system-riscv64"
         qemu_args = "-machine virt -nic none -nographic -bios"
@@ -44,27 +38,18 @@ def _vela_qemu_test_impl(ctx):
     elif target == "aarch64":
         triple = "aarch64-none-elf"
         mcpu = "generic"
-        linker_cmd = "aarch64-elf-ld"
-        alt_linker_cmd = "aarch64-none-elf-ld"
-        linker_args = ""
         qemu_cmd = "qemu-system-aarch64"
         qemu_args = "-machine virt -cpu cortex-a72 -nic none -nographic -kernel"
         qemu_timeout = "5"
     elif target == "arm32":
         triple = "armv7-none-eabi"
         mcpu = "cortex-a15"
-        linker_cmd = "arm-none-eabi-ld"
-        alt_linker_cmd = "arm-elf-ld"
-        linker_args = ""
         qemu_cmd = "qemu-system-arm"
         qemu_args = "-machine virt -cpu cortex-a15 -nic none -nographic -kernel"
         qemu_timeout = "5"
     elif target == "x86_64":
         triple = "x86_64-unknown-linux-gnu"
         mcpu = "generic"
-        linker_cmd = "ld.lld"
-        alt_linker_cmd = ""
-        linker_args = "--nostdlib --static"
         qemu_cmd = "qemu-x86_64"
         qemu_args = ""
         qemu_timeout = "5"
@@ -131,41 +116,42 @@ def _vela_qemu_test_impl(ctx):
 
     # --- Step 4: link → .elf ---
     elf_out = ctx.actions.declare_file(basename + ".elf")
+    link_skip = ctx.actions.declare_file(basename + ".link_skip.txt")
     link_objs = [obj.path for obj in runtime_objs] + [obj_out.path]
     linker_script_flag = ""
     if ctx.file.linker_script:
-        linker_script_flag = " -T " + ctx.file.linker_script.path
-    link_inputs = runtime_objs + [obj_out]
+        linker_script_flag = " --linker-script '" + ctx.file.linker_script.path + "'"
+    link_inputs = runtime_objs + [obj_out, compiler]
     if ctx.file.linker_script:
         link_inputs.append(ctx.file.linker_script)
-
-    # Cross-compilation linkers are system-installed tools not under Bazel control.
-    # Detect at action time since PATH inside sandbox is restricted.
-    # Try primary linker name first, then alternate (e.g., riscv64-elf-ld vs riscv64-unknown-elf-ld).
-    if alt_linker_cmd:
-        detect_linker = (
-            'export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; ' +
-            'LINKER="$(command -v {cmd} 2>/dev/null || command -v {alt} 2>/dev/null)"; ' +
-            'if [ -z "$LINKER" ]; then echo "ERROR: neither {cmd} nor {alt} found" >&2; exit 1; fi; '
-        ).format(cmd = linker_cmd, alt = alt_linker_cmd)
-    else:
-        detect_linker = (
-            'export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; ' +
-            'LINKER="$(command -v {cmd})"; ' +
-            'if [ -z "$LINKER" ]; then echo "ERROR: {cmd} not found" >&2; exit 1; fi; '
-        ).format(cmd = linker_cmd)
-
-    link_full_cmd = detect_linker + LINK_TIMEOUT + '"$LINKER" {args}{script} -o {out} {objs}'.format(
-        args = linker_args,
-        script = linker_script_flag,
+    link_full_cmd = """\
+rm -f '{skip}'
+if {timeout}'{compiler}' --link '{out}' --target {triple}{script} {objs} 2>'{skip}'; then
+    : > '{skip}'
+else
+    rc=$?
+    if [ "$rc" = "99" ]; then
+        echo "vela --link: linker not found" > '{skip}'
+        : > '{out}'
+    else
+        cat '{skip}' >&2
+        exit "$rc"
+    fi
+fi
+""".format(
+        timeout = LINK_TIMEOUT,
+        compiler = compiler.path,
         out = elf_out.path,
-        objs = " ".join(link_objs),
+        triple = triple,
+        script = linker_script_flag,
+        objs = " ".join(["'" + obj + "'" for obj in link_objs]),
+        skip = link_skip.path,
     )
 
     ctx.actions.run_shell(
         command = link_full_cmd,
         inputs = link_inputs,
-        outputs = [elf_out],
+        outputs = [elf_out, link_skip],
         use_default_shell_env = True,
         execution_requirements = {"no-sandbox": "1"},
         mnemonic = "VelaQemuLink",
@@ -185,8 +171,22 @@ export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 SRC="{src}"
 ELF="{elf}"
+LINK_SKIP="{link_skip}"
 QEMU="{qemu_cmd}"
 TIMEOUT="{qemu_timeout}"
+
+# Skip cleanly when the target linker is not installed (link.vl exits 99 for
+# that sentinel case, then the action rewrites LINK_SKIP to a stable reason).
+if [ -s "$LINK_SKIP" ]; then
+    REASON=$(cat "$LINK_SKIP")
+    echo "SKIP: {name} ($REASON)"
+    exit 0
+fi
+
+# NOTE: Bazel will cache the empty .elf "skip" output until inputs change.
+# Installing the linker after a skip requires `bazel clean` or modifying the
+# test source/runtime to invalidate the cache. A proper fix would resolve
+# linkers via repository_rule at workspace init time. Tracked separately.
 
 # Check if QEMU is available
 if ! command -v "$QEMU" &>/dev/null; then
@@ -232,6 +232,7 @@ fi
 """.format(
             src = src.short_path,
             elf = elf_out.short_path,
+            link_skip = link_skip.short_path,
             name = ctx.attr.name,
             qemu_cmd = qemu_cmd,
             qemu_args = qemu_args,
@@ -240,7 +241,7 @@ fi
         is_executable = True,
     )
 
-    runfiles = ctx.runfiles(files = [src, elf_out])
+    runfiles = ctx.runfiles(files = [src, elf_out, link_skip])
 
     return [DefaultInfo(
         executable = runner,

@@ -77,6 +77,7 @@ fn run_lsp() void
 
 // ABI mode flags (from runtime/abi_flags.ll — global, no struct field needed)
 fn abi_set_typed(val: u64) void
+fn link_invoke(target_triple: string, output_elf: string, input_objs: &List<string>, linker_script: string) i32
 
 // ============================================================
 // CLI argument parsing
@@ -86,6 +87,9 @@ struct CliOptions {
     input_path: string
     input_cstr: u64
     output_path: string
+    link_output: string
+    linker_script: string
+    link_inputs: List<string>
     target_triple: string
     emit_mode: string
     emit_dir: string
@@ -118,6 +122,9 @@ fn parse_cli(argc: i32) CliOptions {
         input_path: "",
         input_cstr: 0,
         output_path: "",
+        link_output: "",
+        linker_script: "",
+        link_inputs: List<string>.new(),
         target_triple: "",
         emit_mode: "llvm-ir",
         emit_dir: "",
@@ -170,6 +177,26 @@ fn parse_cli(argc: i32) CliOptions {
                 __libc_exit(1)
             }
             opts.target_triple = make_arg_string(i)
+            i = i + 1
+            continue
+        }
+        if arg == "--link" {
+            i = i + 1
+            if i >= argc {
+                eprintln("vela: error: --link requires an argument")
+                __libc_exit(1)
+            }
+            opts.link_output = make_arg_string(i)
+            i = i + 1
+            continue
+        }
+        if arg == "--linker-script" {
+            i = i + 1
+            if i >= argc {
+                eprintln("vela: error: --linker-script requires an argument")
+                __libc_exit(1)
+            }
+            opts.linker_script = make_arg_string(i)
             i = i + 1
             continue
         }
@@ -320,6 +347,7 @@ fn parse_cli(argc: i32) CliOptions {
             __libc_exit(1)
         }
         // Positional argument: input file
+        opts.link_inputs.push(arg)
         if opts.input_path == "" {
             opts.input_path = arg
             opts.input_cstr = __vela_get_arg_cstr(i)
@@ -340,6 +368,8 @@ fn parse_cli(argc: i32) CliOptions {
 // Returns true if arg at position i is a flag that consumes the next arg.
 fn is_valued_flag(arg: string) bool {
     if arg == "-o" { return true }
+    if arg == "--link" { return true }
+    if arg == "--linker-script" { return true }
     if arg == "--target" { return true }
     if arg == "--emit" { return true }
     if arg == "--test-filter" { return true }
@@ -521,6 +551,20 @@ fn main() void {
         return
     }
 
+    // Resolve target triple
+    var triple = opts.target_triple
+    if triple == "" {
+        triple = default_target_triple()
+    }
+
+    if opts.link_output != "" {
+        const rc = link_invoke(triple, opts.link_output, &opts.link_inputs, opts.linker_script)
+        if rc != 0 {
+            __libc_exit(rc)
+        }
+        return
+    }
+
     if opts.input_path == "" {
         eprintln("vela: error: no input file specified")
         print_usage()
@@ -533,12 +577,6 @@ fn main() void {
             eprintln("vela: error: --test-filter requires --test")
             __libc_exit(1)
         }
-    }
-
-    // Resolve target triple
-    var triple = opts.target_triple
-    if triple == "" {
-        triple = default_target_triple()
     }
 
     // Validate emit mode

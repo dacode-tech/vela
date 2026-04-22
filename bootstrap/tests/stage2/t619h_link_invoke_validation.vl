@@ -1,0 +1,80 @@
+// DEC-043 sw-5f: link_invoke validation guardrails.
+//
+// Exercises the cheap in-process validation paths so --link regressions are
+// caught without needing a cross-linker or QEMU.
+//
+// EXPECT: === t619h_link_invoke_validation ===
+// EXPECT: vela --link: unsupported target triple mips-unknown-elf
+// EXPECT: validation: unsupported_triple_ok
+// EXPECT: vela --link: no input object files provided
+// EXPECT: validation: empty_inputs_ok
+// EXPECT: vela --link: output path contains unsupported single quote: bad'out.elf
+// EXPECT: validation: output_quote_ok
+// EXPECT: vela --link: linker script path contains unsupported single quote: bad'link.ld
+// EXPECT: validation: script_quote_ok
+// EXPECT: vela --link: input object path contains unsupported single quote: bad'input.o
+// EXPECT: validation: input_quote_ok
+// EXPECT: vela --link: missing output path
+// EXPECT: validation: empty_output_ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+fn link_invoke(target: string, output: string, inputs: &List<string>, linker_script: string) i32
+
+fn expect_rc_one(tag: string, rc: i32) i32 {
+    if rc != 1 {
+        println("FAIL: {tag} rc={rc}")
+        return 1
+    }
+    println("validation: {tag}")
+    return 0
+}
+
+fn main() i32 {
+    println("=== t619h_link_invoke_validation ===")
+
+    var unsupported_inputs = List<string>.new()
+    unsupported_inputs.push("input.o")
+    const unsupported_rc = link_invoke("mips-unknown-elf", "out.elf", &unsupported_inputs, "")
+    if expect_rc_one("unsupported_triple_ok", unsupported_rc) != 0 {
+        return 1
+    }
+
+    var empty_inputs = List<string>.new()
+    const empty_inputs_rc = link_invoke("x86_64-unknown-linux-gnu", "out.elf", &empty_inputs, "")
+    if expect_rc_one("empty_inputs_ok", empty_inputs_rc) != 0 {
+        return 1
+    }
+
+    var quoted_output_inputs = List<string>.new()
+    quoted_output_inputs.push("input.o")
+    const quoted_output_rc = link_invoke("x86_64-unknown-linux-gnu", "bad'out.elf", &quoted_output_inputs, "")
+    if expect_rc_one("output_quote_ok", quoted_output_rc) != 0 {
+        return 1
+    }
+
+    var quoted_script_inputs = List<string>.new()
+    quoted_script_inputs.push("input.o")
+    const quoted_script_rc = link_invoke("x86_64-unknown-linux-gnu", "out.elf", &quoted_script_inputs, "bad'link.ld")
+    if expect_rc_one("script_quote_ok", quoted_script_rc) != 0 {
+        return 1
+    }
+
+    var quoted_input_inputs = List<string>.new()
+    quoted_input_inputs.push("bad'input.o")
+    const quoted_input_rc = link_invoke("x86_64-unknown-linux-gnu", "out.elf", &quoted_input_inputs, "")
+    if expect_rc_one("input_quote_ok", quoted_input_rc) != 0 {
+        return 1
+    }
+
+    var empty_output_inputs = List<string>.new()
+    empty_output_inputs.push("input.o")
+    const empty_output_rc = link_invoke("x86_64-unknown-linux-gnu", "", &empty_output_inputs, "")
+    if expect_rc_one("empty_output_ok", empty_output_rc) != 0 {
+        return 1
+    }
+
+    println("PASS")
+    return 0
+}

@@ -46,6 +46,8 @@ pub fn print_usage() void {
     eprintln("")
     eprintln("Compiler options:")
     eprintln("  -o <file>        Write output to <file>")
+    eprintln("  --link <file>    Link positional .o inputs into <file> (requires --target)")
+    eprintln("  --linker-script <file> Pass linker script through to --link")
     eprintln("  --target <triple> Set target triple (default: host)")
     eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir")
     eprintln("  --emit-dir <dir> Multi-file: write per-file .ll to directory")

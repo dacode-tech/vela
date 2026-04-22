@@ -1,0 +1,154 @@
+// codegen/link.vl -- Cross-linker dispatch for velac2 --link mode.
+//
+// Resolves a target-specific linker from PATH and invokes it via system(3).
+
+use types { str_eq, starts_with }
+
+fn __libc_system(cmd: string) i32
+fn eprintln(s: string) void
+
+struct LinkerSpec {
+    primary: string
+    alternate: string
+    base_args: string
+}
+
+fn link_make_spec(primary: string, alternate: string, base_args: string) LinkerSpec {
+    return LinkerSpec{
+        primary: primary,
+        alternate: alternate,
+        base_args: base_args,
+    }
+}
+
+fn link_spec_for_target(target_triple: string) LinkerSpec {
+    if starts_with(target_triple, "avr-") {
+        return link_make_spec("avr-ld", "", "-m avr6")
+    }
+    if starts_with(target_triple, "riscv64-") {
+        return link_make_spec("riscv64-elf-ld", "riscv64-unknown-elf-ld", "")
+    }
+    if starts_with(target_triple, "aarch64-none-") {
+        return link_make_spec("aarch64-elf-ld", "aarch64-none-elf-ld", "")
+    }
+    if starts_with(target_triple, "armv7-") {
+        return link_make_spec("arm-none-eabi-ld", "arm-elf-ld", "")
+    }
+    if starts_with(target_triple, "arm-") {
+        return link_make_spec("arm-none-eabi-ld", "arm-elf-ld", "")
+    }
+    if str_eq(target_triple, "x86_64-unknown-linux-gnu") {
+        return link_make_spec("ld.lld", "", "--nostdlib --static")
+    }
+    return link_make_spec("", "", "")
+}
+
+fn link_path_has_single_quote(path: string) bool {
+    for i in 0..path.len() {
+        if path[i] == 39 {
+            return true
+        }
+    }
+    return false
+}
+
+fn link_validate_path(path: string, kind: string) bool {
+    if path.len() == 0 {
+        const msg = "vela --link: missing {kind} path"
+        eprintln(msg)
+        return false
+    }
+    if link_path_has_single_quote(path) {
+        const msg = "vela --link: {kind} path contains unsupported single quote: {path}"
+        eprintln(msg)
+        return false
+    }
+    return true
+}
+
+fn link_quote_path(path: string) string {
+    return "'{path}'"
+}
+
+fn link_build_detect_cmd(spec: LinkerSpec, target_triple: string) string {
+    const primary = spec.primary
+    if str_eq(spec.alternate, "") {
+        // Exit code 99 = linker-not-found sentinel; qemu.bzl reads this to
+        // translate to a clean test SKIP. Do not change without updating
+        // bazel/rules_vela/qemu.bzl.
+        return "LINKER=$(command -v {primary} 2>/dev/null); if [ -z \"$LINKER\" ]; then echo \"vela --link: linker not found for {target_triple}: {primary}\" >&2; exit 99; fi; "
+    }
+    const alternate = spec.alternate
+    // Exit code 99 = linker-not-found sentinel; qemu.bzl reads this to
+    // translate to a clean test SKIP. Do not change without updating
+    // bazel/rules_vela/qemu.bzl.
+    return "LINKER=$(command -v {primary} 2>/dev/null || command -v {alternate} 2>/dev/null); if [ -z \"$LINKER\" ]; then echo \"vela --link: linker not found for {target_triple}: {primary} or {alternate}\" >&2; exit 99; fi; "
+}
+
+fn link_build_command(spec: LinkerSpec, target_triple: string, output_elf: string, input_objs: &List<string>, linker_script: string) string {
+    var cmd = "export PATH=$PATH:/opt/homebrew/bin:/usr/local/bin; "
+    const detect = link_build_detect_cmd(spec, target_triple)
+    cmd = "{cmd}{detect}"
+    cmd = "{cmd}exec \"$LINKER\""
+    if spec.base_args.len() > 0 {
+        const base_args = spec.base_args
+        cmd = "{cmd} {base_args}"
+    }
+    if linker_script.len() > 0 {
+        const quoted_script = link_quote_path(linker_script)
+        cmd = "{cmd} -T {quoted_script}"
+    }
+    const quoted_output = link_quote_path(output_elf)
+    cmd = "{cmd} -o {quoted_output}"
+    for i in 0..input_objs.len() {
+        const quoted_input = link_quote_path(input_objs[i])
+        cmd = "{cmd} {quoted_input}"
+    }
+    return cmd
+}
+
+fn link_decode_system_status(status: i32) i32 {
+    if status < 0 {
+        return 1
+    }
+    const exit_code = status / 256
+    if exit_code > 0 {
+        return exit_code
+    }
+    const signal_code = status % 128
+    if signal_code > 0 {
+        return 128 + signal_code
+    }
+    return 0
+}
+
+pub fn link_invoke(target_triple: string, output_elf: string, input_objs: &List<string>, linker_script: string) i32 {
+    if not link_validate_path(output_elf, "output") {
+        return 1
+    }
+    if linker_script.len() > 0 {
+        if not link_validate_path(linker_script, "linker script") {
+            return 1
+        }
+    }
+    if input_objs.len() == 0 {
+        eprintln("vela --link: no input object files provided")
+        return 1
+    }
+    for i in 0..input_objs.len() {
+        if not link_validate_path(input_objs[i], "input object") {
+            return 1
+        }
+    }
+
+    const spec = link_spec_for_target(target_triple)
+    if str_eq(spec.primary, "") {
+        const msg = "vela --link: unsupported target triple {target_triple}"
+        eprintln(msg)
+        return 1
+    }
+
+    const cmd = link_build_command(spec, target_triple, output_elf, input_objs, linker_script)
+    const raw_status = __libc_system(cmd)
+    return link_decode_system_status(raw_status)
+}
