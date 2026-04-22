@@ -1,0 +1,56 @@
+// t617_nested_field_assign.vl — H-S2-006: nested field assignment store
+// EXPECT: pass
+//
+// Validates that `a.b.field = expr` actually emits a store. Prior to the
+// H-S2-006 codegen fix, codegen_assign's FieldExpr arm with a non-Ident
+// receiver evaluated the target for side-effects but emitted ZERO IR for
+// the store, silently dropping the mutation. This test exercises:
+//   - Nested field assign on a Field-rooted chain (cluster.stats.x = ...)
+//   - Compound assignment on a nested field (.x += 1)
+//   - Multi-level chain (a.b.c.field = ...) — three levels deep
+//   - Read-back must reflect the write
+
+pub struct Stats {
+    total: i64
+    failed: i64
+}
+
+pub struct Cluster {
+    stats: Stats
+    id: i64
+}
+
+pub struct Region {
+    primary: Cluster
+    backup_id: i64
+}
+
+fn main() i64 {
+    // Direct nested assignment: cluster.stats.total = X
+    var c = Cluster { stats: Stats { total: 0, failed: 0 }, id: 7 }
+    c.stats.total = 100
+    if c.stats.total != 100 { return 1 }
+
+    // Compound nested assignment: cluster.stats.total += N
+    c.stats.total += 23
+    if c.stats.total != 123 { return 2 }
+
+    // Sibling nested write must not clobber other fields
+    c.stats.failed = 5
+    if c.stats.total != 123 { return 3 }
+    if c.stats.failed != 5 { return 4 }
+    if c.id != 7 { return 5 }
+
+    // Three-level chain: region.primary.stats.total = X
+    var r = Region {
+        primary: Cluster { stats: Stats { total: 0, failed: 0 }, id: 1 },
+        backup_id: 99,
+    }
+    r.primary.stats.total = 777
+    if r.primary.stats.total != 777 { return 6 }
+    if r.primary.id != 1 { return 7 }
+    if r.backup_id != 99 { return 8 }
+
+    println("pass")
+    return 0
+}

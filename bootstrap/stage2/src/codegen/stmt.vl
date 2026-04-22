@@ -308,6 +308,80 @@ fn is_compound_assign(op: u64) u64 {
     return 1
 }
 
+// H-S2-005 + H-S2-006: shared lowering for `<recv>.<field> = rhs` where
+// recv_val is the i64-encoded receiver value (struct pointer-as-i64),
+// struct_type is the resolved Vela type name of the receiver, and
+// field is the field being assigned. Handles both:
+//   - in-module structs: IntToPtr → struct_gep → store, with compound RMW.
+//   - cross-module structs (fcount==0): call @Type.__field_set_<field>.
+// Returns 1 on success, 0 if the field name is not registered for the
+// in-module struct (caller surfaces diagnostic).
+fn codegen_field_store_at(ctx: &mut CodegenCtx, recv_val: u64, struct_type: string, field: string, op: u64, rhs: u64) u64 {
+    const fcount = ctx.lookup_struct_field_count(struct_type)
+    if fcount > 0 {
+        const fidx = ctx.lookup_struct_field_index(struct_type, field)
+        if fidx == (0 - 1) {
+            return 0
+        }
+        const use_typed = abi_is_typed() != 0
+        var ptr_val: u64 = 0
+        var struct_ty: u64 = 0
+        if use_typed {
+            ptr_val = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "s.ptr")
+            struct_ty = ctx.lookup_struct_llvm_type(struct_type)
+            if struct_ty == 0 {
+                struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+            }
+        } else {
+            struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+            ptr_val = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "s.ptr")
+        }
+        const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
+        var store_val = rhs
+        if is_compound_assign(op) != 0 {
+            const cur = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, "fcur")
+            store_val = apply_compound_op(ctx, op, cur, rhs)
+        }
+        if store_val != 0 {
+            LLVMBuildStore(ctx.builder, store_val, gep)
+        }
+        return 1
+    }
+    // Cross-module struct: call @Type.__field_set_<field>(obj, val)
+    // (compound assignment is intentionally unsupported on this path; the
+    //  setter contract is set-only and a get/RMW/set sequence would
+    //  silently race the caller's view of the struct.)
+    if is_compound_assign(op) != 0 {
+        ctx.error(vela_str_concat3("compound assignment on cross-module struct field '", field, "' is not supported (rebind into a typed local first)"))
+        return 1
+    }
+    const setter = vela_str_concat3(struct_type, ".__field_set_", field)
+    var rhs_safe = rhs
+    if rhs_safe == 0 {
+        rhs_safe = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+    }
+    var set_args = List<u64>.new()
+    const fn_ref = stmt_get_or_declare_fn(ctx, setter, 2)
+    if abi_is_typed() != 0 {
+        // Typed: setter takes (ptr, i64) — IntToPtr the receiver to match
+        // signature (mirrors resolve_cross_module_getter, P-LIVE-044 Gap 1).
+        const recv_ptr = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "xm.ptr")
+        set_args.push(recv_ptr)
+        set_args.push(rhs_safe)
+        var st = List<u64>.new()
+        st.push(ctx.ty_ptr)
+        st.push(codegen_target_ty_size(ctx))
+        const fn_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), st, 0)
+        vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
+    } else {
+        set_args.push(recv_val)
+        set_args.push(rhs_safe)
+        const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+        vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
+    }
+    return 1
+}
+
 fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
     // Evaluate the RHS expression
     const rhs = codegen_expr(ctx, &s.value)
@@ -405,88 +479,42 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 _ => {}
             }
 
-            // Field assignment: x.field = val → GEP + store (original path)
+            // Field assignment: x.field = val → delegate to shared helper
+            // (H-S2-005 + H-S2-006: same lowering for Ident-rooted and
+            // nested-receiver chains; type recovery differs per path).
             match FieldExpr.__field_get_x(fe) {
                 Expr.Ident(id) => {
                     const id_name = IdentExpr.__field_get_name(id)
                     const sym_type = ctx.lookup_sym_type(id_name)
-                    const fcount = ctx.lookup_struct_field_count(sym_type)
-                    if fcount > 0 {
-                        const fidx = ctx.lookup_struct_field_index(sym_type, fe_field)
-                        if fidx != (0 - 1) {
-                            const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
-                            const use_typed = abi_is_typed() != 0
-                            var ptr_val: u64 = 0
-                            var struct_ty: u64 = 0
-                            if use_typed {
-                                // Typed ABI: convert i64 to ptr
-                                ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
-                                struct_ty = ctx.lookup_struct_llvm_type(sym_type)
-                                if struct_ty == 0 {
-                                    struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
-                                }
-                            } else {
-                                struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
-                                ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
-                            }
-                            const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
-                            var store_val = rhs
-                            if is_compound_assign(s.op) != 0 {
-                                const cur = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, "fcur")
-                                store_val = apply_compound_op(ctx, s.op, cur, rhs)
-                            }
-                            if store_val != 0 {
-                                LLVMBuildStore(ctx.builder, store_val, gep)
-                            }
-                        }
-                    } else if sym_type != "" {
-                        // Cross-module struct: call @Type.__field_set_field(obj, val)
-                        const setter = vela_str_concat3(sym_type, ".__field_set_", fe_field)
-                        const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
-                        var rhs_safe = rhs
-                        if rhs_safe == 0 {
-                            rhs_safe = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
-                        }
-                        var set_args = List<u64>.new()
-                        set_args.push(obj_val)
-                        set_args.push(rhs_safe)
-                        const fn_ref = stmt_get_or_declare_fn(ctx, setter, 2)
-                        if abi_is_typed() != 0 {
-                            // Typed: setter takes (ptr, i64)
-                            var st = List<u64>.new()
-                            st.push(ctx.ty_ptr)
-                            st.push(codegen_target_ty_size(ctx))
-                            const fn_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), st, 0)
-                            vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
-                        } else {
-                            const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
-                            vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
-                        }
-                    }
-                    // H-S2-005 Layer 3: hard error instead of silent skip.
-                    // If we reach here, sym_type was "" — the receiver's
-                    // struct type was never registered. Without this guard,
-                    // x.field = expr emits ZERO IR and the mutation is
-                    // silently dropped. Layer 1 fixed 12 known sites with
-                    // explicit annotations; Layer 2 added codegen recovery
-                    // for var x = list[i]. If you hit this error, annotate
-                    // the binding with its struct type.
+                    // H-S2-005 Layer 3: hard error on unresolvable type.
+                    // Without this guard, x.field = expr emits ZERO IR
+                    // and the mutation is silently dropped.
                     if sym_type == "" {
                         ctx.error(vela_str_concat3("cannot resolve struct type for assignment target '", id_name, "' (annotate the binding or fix codegen type recovery)"))
+                        return 0
+                    }
+                    const obj_val = codegen_expr(ctx, &FieldExpr.__field_get_x(fe))
+                    const ok = codegen_field_store_at(ctx, obj_val, sym_type, fe_field, s.op, rhs)
+                    if ok == 0 {
+                        ctx.error(vela_str_concat3("unknown field '", fe_field, "' on assignment target"))
                     }
                 }
                 _ => {
-                    // Nested field assign (a.b.field = val) — codegen target, GEP + store
-                    // KNOWN LIMITATION (H-S2-005 deferred subset): this path
-                    // does not actually emit a store today; the assignment
-                    // is silently skipped after evaluating the target. 59
-                    // sites in stage2/src use this pattern. Promoting to
-                    // a hard error is gated on either (a) implementing
-                    // proper nested-store codegen, or (b) refactoring all
-                    // sites to introduce a typed local. Tracking via the
-                    // Layer 3 follow-up; do not remove this comment until
-                    // both the codegen and the source remediation land.
-                    const _target = codegen_expr(ctx, &s.target)
+                    // H-S2-006: nested field assignment `<chain>.field = val`.
+                    // Recover the parent struct type via infer_field_expr_type
+                    // (handles arbitrary chains: Field/Index/Call receivers).
+                    // Then delegate to the shared store helper.
+                    const inner_x = FieldExpr.__field_get_x(fe)
+                    const inner_type = infer_field_expr_type(ctx, &inner_x)
+                    if inner_type == "" {
+                        ctx.error(vela_str_concat3("nested field assignment '<expr>.", fe_field, " = ...': cannot resolve struct type of receiver chain (annotate intermediate locals)"))
+                        return 0
+                    }
+                    const obj_val = codegen_expr(ctx, &inner_x)
+                    const ok = codegen_field_store_at(ctx, obj_val, inner_type, fe_field, s.op, rhs)
+                    if ok == 0 {
+                        ctx.error(vela_str_concat3("nested field assignment: unknown field '", fe_field, "' on inferred receiver type"))
+                    }
                 }
             }
         }

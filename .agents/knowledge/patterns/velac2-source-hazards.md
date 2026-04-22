@@ -149,36 +149,41 @@ write-up and remediation plan.**
 
 ## H-S2-006: Nested field assignment (`a.b.c = expr`) silently drops the store
 
-**Symptom:** Code that writes to a nested struct field like
-`config.target.arch = arch` or `cluster.stats.total_jobs += 1` compiles
-without error, runs to completion, but the underlying field is never
-updated. Subsequent reads return the previous value.
+**Status:** ✅ FIXED via codegen path (commit pending). Regression test
+`bootstrap/tests/velac2/t617_nested_field_assign.vl` locks in the invariant.
 
-The bug is **silent** — no warning, no diagnostic, no IR for the store
-appears in the emitted `.ll`. Only side-channels (logged counters,
-serialized output, observed downstream behavior) reveal the drop.
+**Symptom (historical):** Code that writes to a nested struct field like
+`config.target.arch = arch` or `cluster.stats.total_jobs += 1` compiled
+without error, ran to completion, but the underlying field was never
+updated. Subsequent reads returned the previous value.
+
+The bug was **silent** — no warning, no diagnostic, no IR for the store
+appeared in the emitted `.ll`. Only side-channels (logged counters,
+serialized output, observed downstream behavior) revealed the drop.
 
 **Root cause:** `bootstrap/stage2/src/codegen/stmt.vl` `codegen_assign`,
-field-arm: when the assignment target's receiver is anything other than
+field-arm: when the assignment target's receiver was anything other than
 a simple `Ident` (i.e. another `Field`, an `Index`, a `Method` call,
-etc.), the catch-all branch evaluates the receiver expression for side
-effects and returns — emitting **no GEP and no store**:
-
-```
-_ => {
-    // Nested field assign (a.b.field = val) — codegen target, GEP + store
-    // KNOWN LIMITATION (H-S2-005 deferred subset): this path
-    // does not actually emit a store today; ...
-    const _target = codegen_expr(ctx, &s.target)
-}
-```
+etc.), the catch-all branch evaluated the receiver expression for side
+effects and returned — emitting **no GEP and no store**.
 
 The Ident-receiver path was tightened to a hard error by H-S2-005 Layer 3
-(commit `0d9ea53`). The nested path was intentionally left as a
-silent-skip with a prominent KNOWN LIMITATION comment because promoting
-it to an error would require reworking 59 call sites in stage2/src.
+(commit `0d9ea53`). The nested path was previously left as a silent-skip
+because promoting it to an error would have required reworking 59 call
+sites in stage2/src.
 
-**Affected sites (audit 2026-04-22):** 59 sites across 7 files.
+**Fix (codegen path):** the catch-all branch now mirrors the Ident-receiver
+path using `infer_field_expr_type(ctx, &inner_x)` to recover the parent
+struct type from arbitrary chains (Field/Index/Call receivers). For
+in-module structs it builds an `IntToPtr → struct_gep → store` sequence
+(with compound-op load+RMW); for cross-module structs it calls the
+generated `@Type.__field_set_<f>(obj, val)` setter. If type recovery
+fails, the assignment is now a hard `ctx.error` instead of a silent skip.
+
+**Affected sites (audit 2026-04-22):** 59 sites across 7 files. All were
+silently no-op'ing pre-fix; they now emit real stores. Spot-checked
+`tools/build/rbe.vl::cluster.stats.total_jobs += 1` — IR shows
+`load → add → store` chain on the inner stats struct.
 
 | File | Sites | Examples |
 |---|---|---|
@@ -196,26 +201,12 @@ grep -rE "^\s+[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]* *=" \
   bootstrap/stage2/src/ | grep -v "://"
 ```
 
-**Severity assessment:**
-
-- **Today: latent.** Stage2 self-host and bootstrap_chain pass with all
-  59 sites silently no-opping. None of the affected fields are observed
-  through critical control flow:
-  - Platform profile / alloc_config setup is build-time configuration
-    consumed by code paths not yet exercised in tests.
-  - `rbe.stats.total_jobs` is advisory telemetry.
-  - kconfig nested writes are followed by direct reads in the same
-    function, but only inside `--mir`-only build tooling.
-- **Tomorrow: bug-class.** Any new code that uses `a.b.c = expr` for
-  semantically meaningful state will silently drop. New contributors
-  have no warning that the pattern is broken.
-
-**Workaround for new code (hard rule):**
+**Pre-fix workaround (no longer required, kept for historical reference):**
 
 Rewrite as a typed-local round-trip:
 
 ```vela
-// BAD — silent no-op
+// BAD — silent no-op (FIXED post H-S2-006)
 config.target.arch = arch
 
 // GOOD — explicit local with annotation, then write-back
@@ -224,37 +215,40 @@ t.arch = arch
 config = Config { target: t, ..config }
 ```
 
-For struct-update syntax (`..config`) availability, see DEC-014. If the
-parent struct doesn't support struct-literal-with-spread, reconstruct
-explicitly.
-
-**Remediation plan (deferred):**
-
-Two acceptable end states:
-
-1. **Codegen path:** implement proper nested-store lowering in
-   `codegen_assign`. Build a chain of GEPs from the outer-most receiver
-   inward, then emit the final store. Requires:
-   - Recursive codegen returning an *address* (alloca-pointer or
-     GEP result) for any chain of `Field`/`Index` whose root is an
-     addressable lvalue (`Ident` to a `var`, deref of `&mut`).
-   - Type recovery at each step (consult struct field registry).
-   - Refuse to lower if the chain root is a non-lvalue expression
-     (e.g. function-call result) — surfaces as a checker error.
-2. **Source path:** mechanically refactor all 59 sites to typed locals
-   (workaround above). After zero remaining sites, promote the
-   silent-skip to a hard error in `codegen_assign` to lock in the
-   invariant.
-
-Either path is a multi-day effort. Path 1 is the better long-term fix
-because it aligns velac2 semantics with what users naturally write.
-Path 2 is faster to land but burdens future contributors.
-
 **Tracking:**
 
 - Layer 1/2/3 of H-S2-005 (commits `716995a`, `f1d507c`, `0d9ea53`) caught
   the simple `var x = list[i]; x.field = expr` subset.
-- This hazard (H-S2-006) covers the orthogonal `a.b.c = expr` subset.
-- A new test should be added once codegen path lowering lands:
-  asserts that `cfg.inner.field = 7` followed by `read(cfg.inner.field) == 7`.
+- H-S2-006 (this entry) covers the orthogonal `<chain>.field = expr` subset.
+- The fix introduces a shared helper `codegen_field_store_at` that both
+  the Ident-receiver path (H-S2-005) and the nested-chain path (H-S2-006)
+  delegate to, eliminating ~70 lines of duplicated code.
+- **Supported chain roots** for the nested path (resolved via
+  `infer_field_expr_type` in `bootstrap/stage2/src/codegen/expr.vl`):
+  - `Ident` → `lookup_sym_type` (covers `local.field.field = ...` — the
+    common case in the 59 audited sites).
+  - `Field` → recursive descent (covers arbitrary depth, e.g.
+    `region.primary.stats.total = X`; verified by t617 3-level case).
+  - `Index` → `infer_index_elem_type` (covers `list[i].field = X` for
+    locals declared `: List<T>`; the helper path was added by
+    P-LIVE-050 Phase 4).
+  - `Call` → `lookup_fn_ret_type` (works for non-nested chains; for
+    `make_foo().field = X` codegen lowers, but mutating an rvalue
+    return is a logical no-op — the GEP+store hits a temporary).
+- **Hard-error cases** (no longer silent):
+  - Receiver chain whose root type cannot be inferred → `ctx.error`
+    with diagnostic pointing at the chain.
+  - Field name not registered for the inferred parent type → `ctx.error`.
+  - All deref-rooted chains (`(*p).field.x = X`) — there is no `Deref`
+    arm in `infer_field_expr_type` today, so they fall through to "".
+- **Test coverage:** `bootstrap/tests/velac2/t617_nested_field_assign.vl`
+  exercises 2-level and 3-level chains with `=` and `+=` on local
+  structs. The cross-module setter branch of `codegen_field_store_at`
+  is exercised indirectly by every Ident-rooted cross-module test
+  (e.g. t415) since both code paths now share the helper. A direct
+  test for `local.crossmod_struct.field = ...` would require a new
+  multi-file fixture and is deferred (no production consumer exists
+  in the 59-site audit; all sites use in-module structs).
+
+
 
