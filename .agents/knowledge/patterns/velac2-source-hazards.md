@@ -117,3 +117,29 @@ Affects: `task_group_is_all_done` and `task_group_check_completion`
 
 Observed: t509_taskgroup.vl (stage1), t510_select.vl (stage1), t668/t670
 (velac2) all exhibit the same behavior.
+
+**Status (2026-06-23): three-layer fix landed.**
+
+- **Layer 1** — commit `716995a`: 12 confirmed call sites annotated with
+  explicit struct types so codegen can emit a real GEP+store instead of
+  silently dropping the assignment. t509 EXPECT lines updated to match
+  the now-correct behaviour.
+- **Layer 2** — commit `f1d507c`: codegen `infer_index_elem_type` recovers
+  `T` from `var x = list[i]` when `list` is typed `List<T>`, so future
+  Layer-1 misses are caught automatically. Regression test: t656.
+- **Layer 3** — commit `0d9ea53`: `codegen_assign` Field-arm Ident-receiver
+  path now hard-errors when `sym_type == ""` instead of silently emitting
+  zero IR. Prerequisite: `codegen_module_var` was switched to
+  `define_sym_typed` so top-level annotated globals (e.g.
+  `var __PFM_SLOT_0: ProcessFfiManager = ...`) register their declared
+  type. Regression caught by bootstrap_chain.
+
+**Remaining (deferred):** the nested receiver path `a.b.field = val` in
+`codegen_assign` is intentionally left as a silent skip with a prominent
+KNOWN LIMITATION comment. ~59 sites in stage2/src use this pattern and
+remediation requires either implementing nested-store codegen
+(GEP-of-GEP) or refactoring the call sites to introduce typed locals.
+Track as a separate hazard if/when a real silent-drop bug is observed
+through this path; today's documented occurrence
+(`cluster.stats.total_jobs += 1` in `tools/build/rbe.vl:189`) is benign
+in practice (RBE stats are advisory).
