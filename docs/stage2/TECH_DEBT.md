@@ -204,6 +204,23 @@ They go away when velac2 self-hosts.
 | P-LIVE-004 | Missing comma confusing error | LOW | Parser limitation, not blocking |
 | P-LIVE-045 | guess_receiver_type ambiguity | LOW | Use explicit `List.len(x)` / bare `len(s)` |
 
+### ⚠️ Codegen — `call_with_actual_fn_type` ZExt default (partially fixed)
+
+`bootstrap/stage2/src/codegen/expr_calls.vl` `call_with_actual_fn_type`
+unconditionally `LLVMBuildZExt`s narrow C return values to i64. This is
+incorrect for signed C returns (e.g. an i32 -1 surfaces as i64
+0x00000000FFFFFFFF instead of 0xFFFFFFFFFFFFFFFF).
+
+- **Fixed (2026-04-22, commit `c1eaa88`)**: `@capabilities(trap)` FFI
+  path applies a Trunc+SExt fixup based on the registered inner T name.
+- **Still latent**: 4 other `call_with_actual_fn_type` callers in
+  `expr_calls.vl` (typed-ABI fallback paths) still ZExt unconditionally.
+  No test triggers the bug today because typed registration normally
+  succeeds before falling through. Future fix: thread an optional
+  `fn_name` parameter and consult `lookup_fn_ret_type` for signedness;
+  or add a name-aware variant.
+
+
 ### ✅ Recently Resolved (moved from Open)
 
 | # | Issue | Resolution |
