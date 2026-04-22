@@ -463,10 +463,29 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                             vela_build_call(ctx.builder, fn_ty, fn_ref, set_args, "fset")
                         }
                     }
-                    // If type unknown, silently skip (cross-module struct)
+                    // H-S2-005 Layer 3: hard error instead of silent skip.
+                    // If we reach here, sym_type was "" — the receiver's
+                    // struct type was never registered. Without this guard,
+                    // x.field = expr emits ZERO IR and the mutation is
+                    // silently dropped. Layer 1 fixed 12 known sites with
+                    // explicit annotations; Layer 2 added codegen recovery
+                    // for var x = list[i]. If you hit this error, annotate
+                    // the binding with its struct type.
+                    if sym_type == "" {
+                        ctx.error(vela_str_concat3("cannot resolve struct type for assignment target '", id_name, "' (annotate the binding or fix codegen type recovery)"))
+                    }
                 }
                 _ => {
                     // Nested field assign (a.b.field = val) — codegen target, GEP + store
+                    // KNOWN LIMITATION (H-S2-005 deferred subset): this path
+                    // does not actually emit a store today; the assignment
+                    // is silently skipped after evaluating the target. 59
+                    // sites in stage2/src use this pattern. Promoting to
+                    // a hard error is gated on either (a) implementing
+                    // proper nested-store codegen, or (b) refactoring all
+                    // sites to introduce a typed local. Tracking via the
+                    // Layer 3 follow-up; do not remove this comment until
+                    // both the codegen and the source remediation land.
                     const _target = codegen_expr(ctx, &s.target)
                 }
             }

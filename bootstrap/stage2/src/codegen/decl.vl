@@ -714,7 +714,14 @@ fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
     LLVMSetLinkage(global, 0)
     const init = LLVMConstInt(codegen_target_ty_size(ctx), d.int_value, 0)
     LLVMSetInitializer(global, init)
-    ctx.define_sym(d.name, global, true)
+    // H-S2-005 Layer 3: register the declared type so subsequent
+    // `__GLOBAL.field = expr` resolves to a struct setter instead of
+    // falling into the silent-skip path in codegen_assign:Field.
+    if d.type_name != "" {
+        ctx.define_sym_typed(d.name, global, true, d.type_name)
+    } else {
+        ctx.define_sym(d.name, global, true)
+    }
 }
 
 // DEC-045: Apply annotations (@naked, @link_section, etc.) as LLVM function attributes.
