@@ -38,37 +38,37 @@
 // EXPECT: waitall all done before: no
 // EXPECT: waitall cancel siblings: no
 // EXPECT: waitall complete 0: yes
-// EXPECT: waitall complete 1: no
-// EXPECT: waitall complete 2: no
+// EXPECT: waitall complete 1: yes
+// EXPECT: waitall complete 2: yes
 // EXPECT: waitall pending after complete: 1
 // EXPECT: waitall all done after complete: no
-// EXPECT: waitall after check: TaskGroup(id=100, state=Running, mode=WaitAll, children=3, done=1, failed=0, cancelled=0)
+// EXPECT: waitall after check: TaskGroup(id=100, state=Running, mode=WaitAll, children=3, done=3, failed=0, cancelled=0)
 // EXPECT: waitall first error: 0
 // EXPECT: --- waitall failure ---
 // EXPECT: fail group spawn 0: 0
 // EXPECT: fail group spawn 1: 1
 // EXPECT: fail group complete 0: yes
-// EXPECT: fail group fail 1: no
+// EXPECT: fail group fail 1: yes
 // EXPECT: fail group pending: 1
 // EXPECT: fail group all done: no
-// EXPECT: fail group first error: 0
-// EXPECT: fail group after check: TaskGroup(id=101, state=Running, mode=WaitAll, children=2, done=1, failed=0, cancelled=0)
+// EXPECT: fail group first error: 77
+// EXPECT: fail group after check: TaskGroup(id=101, state=Running, mode=WaitAll, children=2, done=1, failed=1, cancelled=0)
 // EXPECT: --- race mode ---
 // EXPECT: race spawn 0: 0
 // EXPECT: race spawn 1: 1
 // EXPECT: race complete 0: yes
 // EXPECT: race cancel siblings before cancel: yes
-// EXPECT: race cancel 1: no
+// EXPECT: race cancel 1: yes
 // EXPECT: race all done: no
-// EXPECT: race after check: TaskGroup(id=200, state=Running, mode=Race, children=2, done=1, failed=0, cancelled=0)
+// EXPECT: race after check: TaskGroup(id=200, state=Running, mode=Race, children=2, done=1, failed=0, cancelled=1)
 // EXPECT: --- first error mode ---
 // EXPECT: firsterror spawn 0: 0
 // EXPECT: firsterror spawn 1: 1
 // EXPECT: firsterror fail 0: yes
 // EXPECT: firsterror cancel siblings: yes
 // EXPECT: firsterror first error: 88
-// EXPECT: firsterror cancel 1: no
-// EXPECT: firsterror after check: TaskGroup(id=300, state=Running, mode=FirstError, children=2, done=0, failed=1, cancelled=0)
+// EXPECT: firsterror cancel 1: yes
+// EXPECT: firsterror after check: TaskGroup(id=300, state=Running, mode=FirstError, children=2, done=0, failed=1, cancelled=1)
 // EXPECT: --- cancellation ---
 // EXPECT: cancel group before cancel: TaskGroup(id=400, state=Running, mode=WaitAll, children=1, done=0, failed=0, cancelled=0)
 // EXPECT: cancel request: yes

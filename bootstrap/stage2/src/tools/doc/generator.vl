@@ -174,7 +174,7 @@ pub fn add_symbol(index: &mut DocIndex, module_name: string, symbol: DocSymbol) 
     var new_modules = List<DocModule>.new()
     var i: i64 = 0
     for i < index.modules.len() {
-        var m = index.modules[i]
+        var m: DocModule = index.modules[i]
         if m.name == module_name {
             m.symbols.push(symbol)
             found = true

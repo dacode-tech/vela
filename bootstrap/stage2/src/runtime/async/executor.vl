@@ -422,7 +422,7 @@ pub fn executor_poll_once(exec: &mut BasicExecutor) u64 {
 
     // Copy task out of list for mutation
     // (velac1 cannot mutate list elements in place)
-    var task = exec.tasks[idx]
+    var task: Task = exec.tasks[idx]
 
     // Skip tasks already in a terminal state
     if task_state_is_terminal(task_state(&task)) {
@@ -641,7 +641,7 @@ pub fn executor_cancel_task(exec: &mut BasicExecutor, task_id: u64) bool {
     if idx < 0 {
         return false
     }
-    var task = exec.tasks[idx]
+    var task: Task = exec.tasks[idx]
     if task_state_is_terminal(Task.__field_get_state(&task)) {
         return false
     }
@@ -659,7 +659,7 @@ pub fn executor_cancel_all(exec: &mut BasicExecutor) void {
     var i: i64 = 0
     const len = exec.tasks.len()
     for i < len {
-        var task = exec.tasks[i]
+        var task: Task = exec.tasks[i]
         if task_is_pending(&task) {
             task_cancel(&mut task)
             exec.cancelled_count = exec.cancelled_count + 1

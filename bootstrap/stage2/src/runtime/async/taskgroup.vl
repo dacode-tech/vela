@@ -290,7 +290,7 @@ pub fn task_group_complete_child(group: &mut TaskGroup, child_index: u64, result
     var updated = false
     for i < len {
         if i == target_idx {
-            var child = group.children[i]
+            var child: ChildTask = group.children[i]
             if child_state_is_terminal(child.state) {
                 return false
             }
@@ -327,7 +327,7 @@ pub fn task_group_fail_child(group: &mut TaskGroup, child_index: u64, error_valu
     var updated = false
     for i < len {
         if i == target_idx {
-            var child = group.children[i]
+            var child: ChildTask = group.children[i]
             if child_state_is_terminal(child.state) {
                 return false
             }
@@ -368,7 +368,7 @@ pub fn task_group_cancel_child(group: &mut TaskGroup, child_index: u64) bool {
     var updated = false
     for i < len {
         if i == target_idx {
-            var child = group.children[i]
+            var child: ChildTask = group.children[i]
             if child_state_is_terminal(child.state) {
                 return false
             }

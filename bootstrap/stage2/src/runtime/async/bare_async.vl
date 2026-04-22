@@ -361,7 +361,7 @@ pub fn bare_scheduler_tick(sched: &mut BareScheduler, now_ns: u64) void {
     const len = sched.tasks.len()
     var i: i64 = 0
     for i < len {
-        var task = sched.tasks[i]
+        var task: BareTask = sched.tasks[i]
         if not bare_task_is_terminal(&task) {
             if task.has_deadline {
                 bare_task_check_deadline(&mut task, now_ns)
@@ -513,7 +513,7 @@ pub fn bare_timer_wheel_tick(wheel: &mut BareTimerWheel, now_ns: u64) u64 {
     const len = wheel.timers.len()
     var i: i64 = 0
     for i < len {
-        var timer = wheel.timers[i]
+        var timer: BareTimer = wheel.timers[i]
         const checked = bare_timer_check(&mut timer, now_ns)
         if checked {
             expired_count = expired_count + 1

@@ -361,7 +361,7 @@ pub fn state_machine_begin_await(sm: &mut StateMachine, await_index: u64, inner_
     const total = sm.await_sites.len()
     for i < total {
         if i == site_idx {
-            var site = sm.await_sites[i]
+            var site: AwaitSite = sm.await_sites[i]
             const ok = await_site_begin_poll(&mut site, inner_task_id)
             if not ok {
                 return false
@@ -395,7 +395,7 @@ pub fn state_machine_suspend(sm: &mut StateMachine) bool {
     const total = sm.await_sites.len()
     for i < total {
         if i == site_idx {
-            var site = sm.await_sites[i]
+            var site: AwaitSite = sm.await_sites[i]
             await_site_suspend(&mut site)
             new_sites.push(site)
         } else {
@@ -426,7 +426,7 @@ pub fn state_machine_complete_await(sm: &mut StateMachine, value: u64) bool {
     const total = sm.await_sites.len()
     for i < total {
         if i == site_idx {
-            var site = sm.await_sites[i]
+            var site: AwaitSite = sm.await_sites[i]
             await_site_complete(&mut site, value)
             new_sites.push(site)
         } else {
