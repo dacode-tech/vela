@@ -20,7 +20,7 @@ Key infrastructure:
 - Native CRT0 in `bootstrap/stage2/runtime/platform/avr_crt0.ll`
 - QEMU tests: t700–t703 via `vela_qemu_test` rule
 
-**Remaining work**: TD-AVR-06 (cross-linker integration — low priority, build system handles it).
+**Remaining work**: TD-AVR-06 ✅ DONE.
 
 ---
 
@@ -77,11 +77,13 @@ AVR tests: t700-t703 via `qemu.bzl` with `//bootstrap/stage2:avr_crt0`.
 ### TD-AVR-06: Cross-Linker Integration
 
 **Priority**: LOW — build system handles this externally today
-**Current**: `avr_test.bzl` and `qemu.bzl` rules invoke `avr-ld` / `ld.lld` directly.
-**Required**: `velac2 --target avr-atmel-none -o program.elf source.vl` should find and invoke
-the correct linker, or at minimum emit a linker invocation command.
-
-**Scope**: New `codegen/link.vl` or `tools/link.vl` module
+**Status**: ✅ DONE
+**Implementation**: `velac2 --link <out.elf> --target <triple> [--linker-script <s>] obj1.o obj2.o ...`
+resolves and execs the right cross-linker per target via `bootstrap/stage2/src/codegen/link.vl`.
+Per-target table covers avr, riscv64, aarch64, arm32, x86_64. Exit code 99 is the
+linker-not-found sentinel; `bazel/rules_vela/qemu.bzl` reads it to translate to
+clean test SKIPs. Tests: `t705_avr_link_smoke` (end-to-end) +
+`t619h_link_invoke_validation` (six negative cases for in-process validation).
 
 ---
 
@@ -122,5 +124,5 @@ Test files live under `bootstrap/tests/cross/t700-t704`.
 | TD-AVR-03 | M9 stdlib | String layout is stdlib concern |
 | TD-AVR-04 | M7 bare-metal support | Overlaps with `@stackless` / `@entry` work |
 | TD-AVR-05 | M7 cross-compilation | Runtime selection is a cross-compilation feature |
-| TD-AVR-06 | M8 toolchain | Linker integration is a toolchain feature |
+| TD-AVR-06 | M8 toolchain | ✅ DONE — `velac2 --link` resolves and invokes per-target cross-linker; qemu.bzl migrated. Tests: t705_avr_link_smoke + t619h_link_invoke_validation. |
 | TD-AVR-07 | M1 type checker (done) | Extends existing type width infrastructure |
