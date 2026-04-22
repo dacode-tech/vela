@@ -273,3 +273,68 @@ config = Config { target: t, ..config }
 
 
 
+## H-S2-007: `List<StructT>.push` stores struct elements by value (heap-pointer-fragile)
+
+**Symptom (today, latent):** `list.push(s)` where `s : SomeStruct` stores the
+i64 value of `s` into the list. Today every `s` is a heap pointer because
+struct literals already heap-allocate (`expr_compound.vl:535`, `LLVMBuildMalloc`)
+and struct returns/params propagate that pointer as i64. So pushes work and
+reads-back work. **No active corruption is observed in the 178-test suite.**
+
+**Latent landmine:** Any future codegen change that hands a *non-heap*
+i64 to `push` silently corrupts the list. Triggers we know of:
+- An escape-analysis "optimization" that lowers a struct literal to `alloca`.
+- A new sret/by-value calling-convention path that returns the struct in a
+  register pair instead of returning the heap pointer.
+- A scratch-buffer optimization that aliases two `s` values onto the same
+  alloca slot.
+- Manual codegen of new struct-construction nodes that forget the malloc.
+
+**Blast radius (audit 2026-04-21):** 171 `List<StructT>` field declarations
+across ~50 modules — the entire AST/HIR/MIR/types/checker/codegen pipeline
+plus runtime (async, channel, security, ipc, thread, panic). Highest-risk
+named sites:
+
+| Container.field | File | Notes |
+|---|---|---|
+| `BpfFilter.insns` (`List<BpfInstruction>`) | runtime/security/bpf_filter.vl:61 | build-then-install across fns |
+| `SeccompChecker.profiles` (`List<SandboxProfile>`) | runtime/security/seccomp.vl:89 | + `violations: List<SeccompViolation>` |
+| `ProcessFfiManager.{worker_handles,buffers,descriptors}` | runtime/security/process_ffi.vl | spawn/dispatch cross-fn |
+| `Parser.tokens`, `File.decls`, `HirFile.decls`, `MirBody.{params,locals,blocks}` | parser/ast/hir/mir | every compile depends on these |
+
+**Why "heap copy" is the long-term fix:** `List<StructT>.push(s)` should
+either (a) refuse non-heap operands at codegen, or (b) emit a defensive
+`memcpy` into a fresh malloc and store the *new* pointer. Option (b) is
+the long-term plan because it removes the structural assumption that all
+struct values are heap-borne.
+
+**Workaround until fix lands:**
+- Always construct list elements via struct literals (which malloc).
+- Never push a value whose source is `alloca` or sret-by-register.
+- Prefer per-field accessor APIs over `for elem in list { elem.field }`
+  (cf. H-S2-005 — same root cause family).
+
+**Why it isn't fixed today:** The push call site (`codegen_method_call`)
+has the receiver Vela type (`List<BpfInstruction>`), but extracting `T`
+and emitting a `memcpy(malloc(sizeof(T)), s, sizeof(T))` requires:
+1. Parsing `T` out of the receiver type string (helper missing).
+2. A `sizeof(T)` resolver — `StructLayout.size_bytes` exists but is not
+   wired to the push path.
+3. A guard that the operand is non-null + actually a struct (not e.g.
+   already an i64 primitive that happens to be in a `List<i64>`).
+
+Full audit + codegen capability summary lives in the session-state file
+`files/list-struct-fix-scope-report.md` (171-row table, push/read site
+counts, cross-fn analysis, codegen-capability matrix).
+
+**Status (2026-04-22): documented; remediation deferred.**
+
+- Fix is a velac2 codegen change in `expr_calls.vl::codegen_method_call`
+  (the `push` arm) and a small helper in `types/layout.vl` (sizeof by
+  receiver-type string).
+- Triggered when escape-analysis or new ABI work changes struct lowering.
+- Until then, treat any new `List<StructT>` as latent and route element
+  construction through struct literals only.
+
+**Cross-ref:** H-S2-005 (same family for the read side, FIXED);
+P-LIVE-050 (cross-module field access, FIXED Phase 5).
