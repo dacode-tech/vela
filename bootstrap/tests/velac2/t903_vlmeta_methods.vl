@@ -1,0 +1,20 @@
+// t903_vlmeta_methods.vl — exercises method composite naming
+// (Type.method) for both struct-body methods and impl-block methods.
+
+pub struct Buf {
+    capacity: i64
+}
+
+impl Buf {
+    pub fn capacity_a(self: &Buf) i64 {
+        return self.capacity
+    }
+}
+
+pub struct Counter {
+    n: i64
+
+    pub fn current(self: &Counter) i64 {
+        return self.n
+    }
+}

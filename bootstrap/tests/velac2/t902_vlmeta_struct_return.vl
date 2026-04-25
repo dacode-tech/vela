@@ -1,0 +1,15 @@
+// t902_vlmeta_struct_return.vl — verifies a fn returning a user-defined
+// struct shows up in metadata with the struct's source-level name.
+
+pub struct Point {
+    x: i64
+    y: i64
+}
+
+pub fn origin() Point {
+    return Point{ x: 0, y: 0 }
+}
+
+pub fn shifted(base: &Point, dx: i64) Point {
+    return Point{ x: base.x + dx, y: base.y }
+}

@@ -43,6 +43,37 @@ pub fn make_output_path(emit_dir: string, input_path: string) string {
     return result
 }
 
+// Compute output .vlmeta path from input .vl path and meta directory.
+// Same basename mangling as `make_output_path` (/ -> _) so the .vlmeta
+// sits beside its sibling .ll when both directories coincide.
+// Example: make_meta_path("meta", "src/parser/parser.vl") => "meta/src_parser_parser.vlmeta"
+pub fn make_meta_path(meta_dir: string, input_path: string) string {
+    const path_len = strlen(input_path)
+    var safe = ""
+    var i: u64 = 0
+    for i < path_len {
+        const c = byte_at(input_path, i)
+        if c == 47 {
+            safe = __vela_string_concat(safe, "_")
+        } else {
+            safe = __vela_string_concat(safe, char_to_string(c))
+        }
+        i = i + 1
+    }
+    const safe_len = strlen(safe)
+    if safe_len >= 3 {
+        const e1 = byte_at(safe, safe_len - 3)
+        const e2 = byte_at(safe, safe_len - 2)
+        const e3 = byte_at(safe, safe_len - 1)
+        if e1 == 46 and e2 == 118 and e3 == 108 {
+            safe = __vela_string_concat(substr(safe, 0, safe_len - 3), ".vlmeta")
+        }
+    }
+    var result = __vela_string_concat(meta_dir, "/")
+    result = __vela_string_concat(result, safe)
+    return result
+}
+
 // Parse a file list (one path per line). Skips empty lines and # comments.
 pub fn parse_file_list(content: string) List<string> {
     var paths = List<string>.new()

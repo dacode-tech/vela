@@ -1,0 +1,4 @@
+# vlmeta v1
+struct	Point	x:i64	y:i64
+fn	origin	Point
+fn	shifted	Point	&Point	i64

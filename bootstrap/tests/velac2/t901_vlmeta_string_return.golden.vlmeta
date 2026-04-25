@@ -1,0 +1,3 @@
+# vlmeta v1
+fn	greet	string
+fn	name_for	string	i64

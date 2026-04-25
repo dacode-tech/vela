@@ -1,0 +1,18 @@
+// t905_vlmeta_void_and_mut.vl — exercises void return + &mut params.
+
+pub struct Slot {
+    value: i64
+}
+
+pub fn clear(s: &mut Slot) void {
+    s.value = 0
+}
+
+pub fn nothing() void {
+    return
+}
+
+pub fn bump(s: &mut Slot, by: i64) i64 {
+    s.value = s.value + by
+    return s.value
+}

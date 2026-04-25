@@ -1,0 +1,4 @@
+# vlmeta v1
+fn	first	i64	&List<i64>
+fn	count	i64	&List<i64>
+fn	at	i64	&List<i64>	i64

@@ -1,0 +1,25 @@
+// t900_vlmeta_basic.vl — exercises fn / struct / enum metadata emission.
+// Verified against bootstrap/tests/velac2/t900_vlmeta_basic.golden.vlmeta.
+
+pub struct Pair {
+    first: i64
+    second: i64
+}
+
+pub enum Color {
+    Red
+    Green
+    Blue
+}
+
+pub fn add(a: i64, b: i64) i64 {
+    return a + b
+}
+
+pub fn pair_new(a: i64, b: i64) Pair {
+    return Pair{ first: a, second: b }
+}
+
+pub fn pair_first(p: &Pair) i64 {
+    return p.first
+}

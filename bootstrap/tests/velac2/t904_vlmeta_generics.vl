@@ -1,0 +1,17 @@
+// t904_vlmeta_generics.vl — exercises generic types in fn signatures.
+//
+// Note: nested generics like &List<List<i64>> trigger a known parser
+// quirk where ">>" is treated as right-shift; deferred to a separate
+// parser fix.
+
+pub fn first(xs: &List<i64>) i64 {
+    return xs[0]
+}
+
+pub fn count(xs: &List<i64>) i64 {
+    return List.len(xs)
+}
+
+pub fn at(xs: &List<i64>, i: i64) i64 {
+    return xs[i]
+}

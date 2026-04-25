@@ -1,0 +1,6 @@
+# vlmeta v1
+struct	Pair	first:i64	second:i64
+enum	Color	Red=0	Green=1	Blue=2
+fn	add	i64	i64	i64
+fn	pair_new	Pair	i64	i64
+fn	pair_first	i64	&Pair

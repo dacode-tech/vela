@@ -51,6 +51,7 @@ pub fn print_usage() void {
     eprintln("  --target <triple> Set target triple (default: host)")
     eprintln("  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir")
     eprintln("  --emit-dir <dir> Multi-file: write per-file .ll to directory")
+    eprintln("  --emit-meta-dir <dir> Also write per-file .vlmeta interface metadata")
     eprintln("  --test           Compile and emit test harness")
     eprintln("  --test-filter <s> Only run tests whose name contains <s>")
     eprintln("  --dump-hir       Dump HIR declarations (with --emit hir or standalone)")

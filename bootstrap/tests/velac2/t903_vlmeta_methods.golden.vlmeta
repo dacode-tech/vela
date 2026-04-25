@@ -1,0 +1,5 @@
+# vlmeta v1
+struct	Buf	capacity:i64
+fn	Buf.capacity_a	i64	&Buf
+struct	Counter	n:i64
+fn	Counter.current	i64	&Counter

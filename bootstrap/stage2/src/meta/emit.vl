@@ -1,0 +1,289 @@
+// meta/emit.vl — .vlmeta sidecar emitter (P-LIVE-050 Phase 5a producer).
+//
+// Walks the parsed AST of a single .vl file and writes a TAB-separated
+// text record file describing every fn/struct/enum declaration. The
+// metadata is the producer side of the cross-module interface registry
+// that Phase 5b will consume via `--dep-meta` to fix the silent
+// `call i64` vs `call ptr` mismatch on cross-file calls (e.g. the
+// `worker_state_name` bug in P-LIVE-048).
+//
+// Format (UTF-8, LF, '#' = comment in column 0):
+//   fn<TAB>name<TAB>ret_type<TAB>p0_type<TAB>p1_type<TAB>...
+//   struct<TAB>name<TAB>field0_name:Type<TAB>field1_name:Type<TAB>...
+//   enum<TAB>name<TAB>variant0=tag<TAB>variant1=tag<TAB>...
+//
+// Type names are Vela source-level. Where the type cannot be resolved
+// (e.g. abstract generic param), the literal token "<unresolved>" is
+// emitted so the consumer can recover. Functions are emitted using the
+// same name-mangling rules as `pre_register_fn_types` in codegen/decl.vl
+// (Type.method composite for methods; "main" rewritten to
+// "__vela_user_main" except for bare-metal targets). All functions are
+// emitted regardless of `pub` — the consumer filters.
+
+use ast {
+    Decl, FnDecl, StructDecl, EnumDecl, ImplDecl,
+    Param, FieldDecl, VariantDecl, TypeExpr,
+    NamedTypeExpr, GenericTypeExpr, RefTypeExpr,
+}
+
+// libc / runtime FFI ------------------------------------------------------
+
+fn __libc_write(fd: i32, buf: u64, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_strlen(s: string) u64
+fn mod_create_file(path: string) i32
+
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn fmt_tab_str() string
+fn fmt_newline_str() string
+fn strlen(s: string) u64
+
+fn eprint(s: string) void
+fn eprintln(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+// ------------------------------------------------------------------------
+// Type-expression stringifier
+// ------------------------------------------------------------------------
+
+// Render a TypeExpr as a Vela source-level type string.
+// - Named("string")          -> "string"
+// - Generic("List", [T])     -> "List<...>"
+// - Ref(mut, T)              -> "&T" or "&mut T"
+// Anything else (Slice, Array, Func, Infer, RawPtr, missing name)
+// degrades to "<unresolved>" so the consumer can recover.
+//
+// NOTE: do NOT replace this with codegen/decl.vl's `ret_ty_name` /
+// `resolve_param_type_for_abi`. Those return LLVM-flavored sentinels
+// (e.g. bare "List", "&ref") suited to the typed-ABI codegen path.
+// `.vlmeta` consumers (Phase 5b) need true source-level names for
+// cross-module type resolution.
+pub fn type_expr_str(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Named(n) => {
+            const nm: string = NamedTypeExpr.__field_get_name(n)
+            const nlen = strlen(nm)
+            if nlen == 0 { return "<unresolved>" }
+            return nm
+        }
+        TypeExpr.Ref(r) => {
+            const inner = RefTypeExpr.__field_get_elem(r)
+            const is_mut = RefTypeExpr.__field_get_mutable(r)
+            const inner_s = type_expr_str(&inner)
+            if is_mut {
+                return vela_str_concat3("&mut ", inner_s, "")
+            }
+            return vela_str_concat3("&", inner_s, "")
+        }
+        TypeExpr.Generic(g) => {
+            const gname: string = GenericTypeExpr.__field_get_name(g)
+            const glen = strlen(gname)
+            if glen == 0 { return "<unresolved>" }
+            const args = GenericTypeExpr.__field_get_type_args(g)
+            const ac = List.len(args)
+            if ac == 0 {
+                return gname
+            }
+            // Build "<a0, a1, ...>"
+            var inner = ""
+            for i in 0..ac {
+                const ai = args[i]
+                const s = type_expr_str(&ai)
+                if i == 0 {
+                    inner = s
+                } else {
+                    inner = vela_str_concat3(inner, ", ", s)
+                }
+            }
+            return vela_str_concat3(gname, "<", vela_str_concat3(inner, ">", ""))
+        }
+        _ => { return "<unresolved>" }
+    }
+    return "<unresolved>"
+}
+
+// Return type, defaulting to "void" when the function has no
+// `-> T` annotation (Vela funcs without an explicit return type are void).
+fn fn_ret_str(d: &FnDecl) string {
+    match d.ret_type {
+        Option.Some(te) => { return type_expr_str(&te) }
+        Option.None => { return "void" }
+    }
+    return "void"
+}
+
+// ------------------------------------------------------------------------
+// Tag helpers (variant index → string). Mirrors codegen/decl.vl::digit_str
+// but supports arbitrary u64 via repeated division.
+// ------------------------------------------------------------------------
+
+fn u64_to_decimal(n: u64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ------------------------------------------------------------------------
+// Per-record builders. Each appends a single newline-terminated line
+// to `out` (a List<string> of pieces; the writer concatenates with
+// __libc_write to avoid quadratic string concat for large files).
+// ------------------------------------------------------------------------
+
+fn push_str(out: &mut List<string>, s: string) void {
+    out.push(s)
+}
+
+fn emit_fn_record(out: &mut List<string>, fn_name: string, d: &FnDecl) void {
+    const tab = fmt_tab_str()
+    const nl = fmt_newline_str()
+    push_str(out, "fn")
+    push_str(out, tab)
+    push_str(out, fn_name)
+    push_str(out, tab)
+    push_str(out, fn_ret_str(d))
+    const params = d.params
+    const pc = List.len(params)
+    for i in 0..pc {
+        push_str(out, tab)
+        const pte = Param.__field_get_type_expr(params[i])
+        push_str(out, type_expr_str(&pte))
+    }
+    push_str(out, nl)
+}
+
+fn emit_struct_record(out: &mut List<string>, sd: &StructDecl) void {
+    const tab = fmt_tab_str()
+    const nl = fmt_newline_str()
+    push_str(out, "struct")
+    push_str(out, tab)
+    push_str(out, sd.name)
+    const fields = sd.fields
+    const fc = List.len(fields)
+    for i in 0..fc {
+        push_str(out, tab)
+        const fname = FieldDecl.__field_get_name(fields[i])
+        const fte = FieldDecl.__field_get_type_expr(fields[i])
+        push_str(out, fname)
+        push_str(out, ":")
+        push_str(out, type_expr_str(&fte))
+    }
+    push_str(out, nl)
+}
+
+fn emit_enum_record(out: &mut List<string>, ed: &EnumDecl) void {
+    const tab = fmt_tab_str()
+    const nl = fmt_newline_str()
+    push_str(out, "enum")
+    push_str(out, tab)
+    push_str(out, ed.name)
+    const variants = ed.variants
+    const vc = List.len(variants)
+    for i in 0..vc {
+        push_str(out, tab)
+        const vname = VariantDecl.__field_get_name(variants[i])
+        push_str(out, vname)
+        push_str(out, "=")
+        push_str(out, u64_to_decimal(i))
+    }
+    push_str(out, nl)
+}
+
+// ------------------------------------------------------------------------
+// AST walker — produces an ordered List<string> of pieces.
+// `is_bare_metal` controls the `main` -> `__vela_user_main` rewrite to
+// match codegen/decl.vl::pre_register_fn_types.
+// ------------------------------------------------------------------------
+
+fn build_pieces(decls: &List<Decl>, is_bare_metal: bool) List<string> {
+    var out = List<string>.new()
+    const tab = fmt_tab_str()
+    const nl = fmt_newline_str()
+
+    // Header so the consumer can identify the producer/version cheaply.
+    push_str(&mut out, "# vlmeta v1")
+    push_str(&mut out, nl)
+
+    const n = List.len(decls)
+    for di in 0..n {
+        const decl = decls[di]
+        match decl {
+            Decl.Fn(d) => {
+                var fn_name = d.name
+                if fn_name == "main" and not is_bare_metal {
+                    fn_name = "__vela_user_main"
+                }
+                emit_fn_record(&mut out, fn_name, &d)
+            }
+            Decl.Struct(sd) => {
+                emit_struct_record(&mut out, &sd)
+                const smethods = sd.methods
+                const smc = List.len(smethods)
+                for smi in 0..smc {
+                    const sm = smethods[smi]
+                    const sm_name = FnDecl.__field_get_name(sm)
+                    const composite = vela_str_concat3(sd.name, ".", sm_name)
+                    emit_fn_record(&mut out, composite, &sm)
+                }
+            }
+            Decl.Enum(ed) => {
+                emit_enum_record(&mut out, &ed)
+            }
+            Decl.Impl(imp) => {
+                const methods = imp.methods
+                const mc = List.len(methods)
+                for mi in 0..mc {
+                    const m = methods[mi]
+                    const m_name = FnDecl.__field_get_name(m)
+                    const composite = vela_str_concat3(imp.type_name, ".", m_name)
+                    emit_fn_record(&mut out, composite, &m)
+                }
+            }
+            _ => {}
+        }
+    }
+    return out
+}
+
+// ------------------------------------------------------------------------
+// File writer. Returns true on success, false on any I/O error
+// (the caller logs and continues — metadata emission is best-effort and
+// must not break the .ll write that already succeeded).
+// ------------------------------------------------------------------------
+
+fn write_pieces(out_path: string, pieces: &List<string>) bool {
+    const fd = mod_create_file(out_path)
+    if fd < 0 { return false }
+    const n = List.len(pieces)
+    for i in 0..n {
+        const piece = pieces[i]
+        const plen = __libc_strlen(piece)
+        if plen == 0 {
+            continue
+        }
+        var total: i64 = 0
+        for total < plen {
+            const written = __libc_write(fd, piece + total, plen - total)
+            if written <= 0 {
+                __libc_close(fd)
+                return false
+            }
+            total = total + written
+        }
+    }
+    __libc_close(fd)
+    return true
+}
+
+// ------------------------------------------------------------------------
+// Public entry: emit a .vlmeta sidecar for a single parsed file.
+// `is_bare_metal` should match the codegen target so the `main` rewrite
+// stays in sync with `pre_register_fn_types`.
+// ------------------------------------------------------------------------
+
+pub fn emit_vlmeta(decls: &List<Decl>, out_path: string, is_bare_metal: bool) bool {
+    const pieces = build_pieces(decls, is_bare_metal)
+    const ok = write_pieces(out_path, &pieces)
+    if not ok {
+        eprint("vela: warning: could not write .vlmeta: ")
+        eprintln(out_path)
+    }
+    return ok
+}

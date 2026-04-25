@@ -1,0 +1,5 @@
+# vlmeta v1
+struct	Slot	value:i64
+fn	clear	void	&mut Slot
+fn	nothing	void
+fn	bump	i64	&mut Slot	i64

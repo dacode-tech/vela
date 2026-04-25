@@ -1,0 +1,14 @@
+// t901_vlmeta_string_return.vl — verifies a fn returning `string` shows
+// up in metadata as `string`, not `ptr` or `i64`. Regression for the
+// P-LIVE-048 cross-file cause that motivated Phase 5.
+
+pub fn greet() string {
+    return "hello"
+}
+
+pub fn name_for(tag: i64) string {
+    if tag == 0 {
+        return "zero"
+    }
+    return "other"
+}
