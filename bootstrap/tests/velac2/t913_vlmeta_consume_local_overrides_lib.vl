@@ -1,0 +1,9 @@
+// t913_vlmeta_consume_local_overrides — verify that a same-named
+// local pub fn wins over a --dep-meta entry. lib registers
+// `dup_func() i64`; main re-declares `dup_func() string`. The IR
+// should reflect the LOCAL string return (call ptr), not the foreign
+// i64.
+
+pub fn dup_func() i64 {
+    return 7
+}

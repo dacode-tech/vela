@@ -1,0 +1,12 @@
+// t912_vlmeta_consume_method — method on a foreign struct, called
+// across files via Type.method composite key.
+
+pub struct Holder {
+    value: i64
+}
+
+impl Holder {
+    pub fn name(self: &Holder) string {
+        return "holder"
+    }
+}

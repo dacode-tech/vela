@@ -1,0 +1,8 @@
+// t910_vlmeta_consume_string_ret — main half. No local `fn label()`
+// declaration; without --dep-meta the call lowers to `call i64`,
+// with --dep-meta lib.vlmeta the call lowers to `call ptr`.
+
+fn main() i32 {
+    const s = label()
+    return 0
+}

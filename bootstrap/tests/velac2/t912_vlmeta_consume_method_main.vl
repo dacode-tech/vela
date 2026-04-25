@@ -1,0 +1,9 @@
+// t912_vlmeta_consume_method — main half. Calls Holder.name across
+// files. With --dep-meta, the typed `string` return is loaded so the
+// call lowers to `call ptr` instead of `call i64`.
+
+fn main() i32 {
+    const h = Holder{ value: 1 }
+    const s = Holder.name(&h)
+    return 0
+}

@@ -1,0 +1,10 @@
+// t911_vlmeta_consume_struct_ret — fn returning a user struct.
+
+pub struct Pair {
+    first: i64
+    second: i64
+}
+
+pub fn make_pair(a: i64, b: i64) Pair {
+    return Pair{ first: a, second: b }
+}

@@ -1,0 +1,8 @@
+// t910_vlmeta_consume_string_ret — Phase 5b consumer: verify that
+// loading a foreign `pub fn label() string` via --dep-meta makes the
+// caller emit `call ptr` instead of `call i64`.
+// (lib half — see t910_vlmeta_consume_string_ret_main.vl.)
+
+pub fn label() string {
+    return "x"
+}

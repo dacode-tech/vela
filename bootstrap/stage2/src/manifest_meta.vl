@@ -1,0 +1,451 @@
+// manifest_meta.vl — P-LIVE-050 Phase 5b consumer.
+//
+// Parses a .vlmeta sidecar (produced by Phase 5a `meta/emit.vl`) and
+// pre-populates a CodegenCtx so cross-module callers see typed
+// signatures for foreign `pub fn` / `pub struct` / `pub enum` decls.
+//
+// Format (UTF-8, LF, '#' = comment in column 0):
+//   fn<TAB>name<TAB>ret_type<TAB>p0_type<TAB>p1_type<TAB>...
+//   struct<TAB>name<TAB>field0_name:Type<TAB>field1_name:Type<TAB>...
+//   enum<TAB>name<TAB>variant0=tag<TAB>variant1=tag<TAB>...
+//
+// Type names are Vela source-level (e.g. "string", "&Pair", "List<i64>").
+// We normalize them to the same forms that local decls register
+// (`&Foo` -> `&ref`, `List<...>` -> `List`) so call sites need no
+// special handling.
+//
+// Loader behavior:
+//   - fn:     register ret type at key=`name`, params at composite keys
+//             `name$p0`, `name$p1`, ... Also build + register the typed
+//             LLVM function type so the typed-ABI call path activates
+//             (mirrors `pre_register_fn_types` in codegen/decl.vl).
+//             Skip if a same-name fn is already known.
+//   - struct: skip if any field of the type is already registered.
+//             Otherwise register field count + each (field, idx, type).
+//   - enum:   skip if any variant of the type is already registered.
+//             Otherwise register the tag mapping with empty payload type.
+//   - <unresolved> field types are skipped with empty registration so
+//     they don't poison downstream codegen.
+//
+// Best-effort I/O: open() failures emit a warning and return "" — the
+// caller treats empty content as a no-op so a missing/unreadable sidecar
+// never aborts the compile.
+//
+// Workaround: every string-length check uses extern strlen() rather
+// than `s.len()` because velac1 has a dispatch quirk that returns
+// non-zero garbage for empty strings in this context (Phase 5a worker
+// pitfall — H-S2-005-adjacent).
+
+use codegen { CodegenCtx }
+
+fn __libc_open(path: u64, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: u64, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __vela_page_alloc(size: u64) u64
+
+fn eprint(s: string) void
+fn eprintln(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn strlen(s: string) u64
+fn vela_make_fn_type_typed(ret: u64, params: u64, vararg: u64) u64
+fn abi_is_typed() i64
+
+// Reuse the same slurp pattern as manifest.vl. Returns "" on any I/O
+// error; warns to stderr so the user sees missing dep-meta files.
+pub fn read_dep_meta_file(path_cstr: u64, path: string) string {
+    const fd = __libc_open(path_cstr, 0, 0)
+    if fd < 0 {
+        eprint("vela: warning: could not open --dep-meta ")
+        eprintln(path)
+        return ""
+    }
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+    if size <= 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const buf = __vela_page_alloc(size + 1)
+    if buf == 0 {
+        __libc_close(fd)
+        return ""
+    }
+    const n = __libc_read(fd, buf, size)
+    __libc_close(fd)
+    if n < 0 {
+        return ""
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}
+
+// ------------------------------------------------------------------------
+// Public entry: parse a .vlmeta payload and register every record.
+// Idempotent w.r.t. local decls — registration uses the same back-to-front
+// lookup convention as the rest of the codegen registry, so any later
+// local decl shadows whatever this loader installs first.
+// ------------------------------------------------------------------------
+pub fn load_vlmeta(ctx: &mut CodegenCtx, content: string) void {
+    const clen = strlen(content)
+    if clen == 0 { return }
+
+    var loaded_fn: u64 = 0
+    var loaded_struct: u64 = 0
+    var loaded_enum: u64 = 0
+    var skipped: u64 = 0
+
+    var line_start: u64 = 0
+    var pos: u64 = 0
+    for pos <= clen {
+        var is_nl = false
+        if pos < clen {
+            if content.byte_at(pos) == 10 {
+                is_nl = true
+            }
+        }
+        const at_end = pos == clen
+        if is_nl or at_end {
+            if pos > line_start {
+                const line = content.slice(line_start, pos)
+                const r = parse_vlmeta_line(ctx, line)
+                if r == 1 { loaded_fn = loaded_fn + 1 }
+                if r == 2 { loaded_struct = loaded_struct + 1 }
+                if r == 3 { loaded_enum = loaded_enum + 1 }
+                if r == 4 { skipped = skipped + 1 }
+            }
+            line_start = pos + 1
+        }
+        pos = pos + 1
+    }
+
+    if loaded_fn > 0 or loaded_struct > 0 or loaded_enum > 0 or skipped > 0 {
+        eprint("vela: loaded vlmeta: fn=")
+        eprint(__vela_i64_to_string(loaded_fn))
+        eprint(" struct=")
+        eprint(__vela_i64_to_string(loaded_struct))
+        eprint(" enum=")
+        eprint(__vela_i64_to_string(loaded_enum))
+        eprint(" skipped=")
+        eprint(__vela_i64_to_string(skipped))
+        eprintln(" (P-LIVE-050 Phase 5b)")
+    }
+}
+
+// Returns: 0 = ignored (blank/comment/malformed),
+//          1 = fn registered, 2 = struct registered, 3 = enum registered,
+//          4 = record kind known but skipped (local decl already present
+//              or all fields unresolved).
+fn parse_vlmeta_line(ctx: &mut CodegenCtx, line_in: string) i64 {
+    var llen = strlen(line_in)
+    if llen == 0 { return 0 }
+    if line_in.byte_at(0) == 35 { return 0 }
+    // Strip trailing CR (CRLF tolerance).
+    var line = line_in
+    if llen > 0 {
+        if line_in.byte_at(llen - 1) == 13 {
+            line = line_in.slice(0, llen - 1)
+            llen = llen - 1
+            if llen == 0 { return 0 }
+        }
+    }
+
+    var fields = split_tabs(line, llen)
+    const fc = fields.len()
+    if fc < 2 { return 0 }
+    const kind = fields[0]
+    const name = fields[1]
+    if strlen(name) == 0 { return 0 }
+
+    if kind == "fn" {
+        if fc < 3 { return 0 }
+        return load_fn_record(ctx, name, &fields)
+    }
+    if kind == "struct" {
+        return load_struct_record(ctx, name, &fields)
+    }
+    if kind == "enum" {
+        return load_enum_record(ctx, name, &fields)
+    }
+    return 0
+}
+
+// Split a line on TAB. Empty fields preserved.
+fn split_tabs(line: string, llen: u64) List<string> {
+    var fields = List<string>.new()
+    var fstart: u64 = 0
+    var i: u64 = 0
+    for i <= llen {
+        const at_end = i == llen
+        var is_tab = false
+        if not at_end {
+            if line.byte_at(i) == 9 {
+                is_tab = true
+            }
+        }
+        if is_tab or at_end {
+            if i > fstart {
+                fields.push(line.slice(fstart, i))
+            } else {
+                fields.push("")
+            }
+            fstart = i + 1
+        }
+        i = i + 1
+    }
+    return fields
+}
+
+// Normalize a Vela source-level type name to the registry-internal form
+// that codegen/decl.vl::ret_ty_name and resolve_param_type_for_abi
+// produce. This keeps .vlmeta-registered entries compatible with the
+// rest of the typed-ABI machinery (is_ptr_type, resolve_vela_to_llvm_type).
+//   "&Foo"        → "&ref"
+//   "&mut Foo"    → "&ref"
+//   "List<i64>"   → "List"
+//   "Result<X,Y>" → "Result"
+//   "string"      → "string"
+fn normalize_type_name(name: string) string {
+    const nlen = strlen(name)
+    if nlen == 0 { return "" }
+    // Reference types collapse to "&ref" (the same sentinel
+    // resolve_param_type_for_abi emits for TypeExpr.Ref).
+    if name.byte_at(0) == 38 { return "&ref" }
+    // Strip generic angle bracket suffix, e.g. "List<i64>" -> "List".
+    var i: u64 = 0
+    for i < nlen {
+        if name.byte_at(i) == 60 {
+            return name.slice(0, i)
+        }
+        i = i + 1
+    }
+    return name
+}
+
+// fields[0]="fn", fields[1]=name, fields[2]=ret, fields[3..]=params.
+fn load_fn_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i64 {
+    // Skip if a same-name fn is already registered. Defensive — local
+    // decls naturally win via back-to-front lookup, but skipping early
+    // avoids duplicate fn-type churn.
+    const existing = ctx.lookup_fn_ret_type(name)
+    if strlen(existing) > 0 { return 4 }
+
+    const ret_raw = fields[2]
+    if strlen(ret_raw) == 0 { return 0 }
+
+    var ret_norm = ""
+    if ret_raw != "<unresolved>" {
+        ret_norm = normalize_type_name(ret_raw)
+    }
+    if strlen(ret_norm) > 0 {
+        ctx.register_fn_ret_type(name, ret_norm)
+    }
+
+    // Resolve LLVM types for each param + the ret, register typed fn
+    // type so the typed-ABI call path fires.
+    const fc = fields.len()
+    const param_count = fc - 3
+    var typed_params = List<u64>.new()
+    var pi: u64 = 0
+    for pi < param_count {
+        const ptype_raw = fields[pi + 3]
+        var ptype = ""
+        if ptype_raw != "<unresolved>" {
+            ptype = normalize_type_name(ptype_raw)
+        }
+        if strlen(ptype) > 0 {
+            const key = vela_str_concat3(name, "$p", __vela_i64_to_string(pi))
+            ctx.register_fn_ret_type(key, ptype)
+        }
+        // For LLVM type resolution, use "&ref" / generic-base as
+        // resolve_vela_to_llvm_type understands these forms.
+        typed_params.push(ctx.resolve_vela_to_llvm_type(ptype))
+        pi = pi + 1
+    }
+
+    if abi_is_typed() != 0 {
+        var typed_ret = ctx.ty_void
+        if strlen(ret_norm) > 0 {
+            typed_ret = ctx.resolve_vela_to_llvm_type(ret_norm)
+        }
+        var typed_fn_ty: u64 = 0
+        if param_count > 0 {
+            typed_fn_ty = vela_make_fn_type_typed(typed_ret, typed_params, 0)
+        } else {
+            typed_fn_ty = vela_make_fn_type_typed(typed_ret, 0, 0)
+        }
+        if ctx.lookup_fn_type(name) == 0 {
+            ctx.register_fn_type(name, typed_fn_ty)
+        }
+    }
+
+    return 1
+}
+
+// fields[0]="struct", fields[1]=name, fields[2..]="field:Type".
+fn load_struct_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i64 {
+    const fc = fields.len()
+    if fc < 3 { return 4 }
+    // Skip if any field of this struct is already registered locally.
+    const first = parse_field_pair(fields[2])
+    if strlen(first.name) > 0 {
+        if ctx.lookup_struct_field_index(name, first.name) != (0 - 1) {
+            return 4
+        }
+    }
+    const field_count = fc - 2
+    ctx.register_struct_count(name, field_count)
+    var i: u64 = 0
+    for i < field_count {
+        const pair = parse_field_pair(fields[i + 2])
+        if strlen(pair.name) > 0 {
+            var ftype = pair.type_str
+            if ftype == "<unresolved>" { ftype = "" }
+            // Normalize to match the form local decls register
+            // (resolve_param_type_name returns inner name for refs;
+            // we keep field types simple and treat "&X" as "X" for
+            // GEP-equivalence — local decls do similar via
+            // resolve_param_type_name).
+            if strlen(ftype) > 0 {
+                if ftype.byte_at(0) == 38 {
+                    // &T or &mut T → strip leading "&" and optional "mut "
+                    ftype = strip_ref_prefix(ftype)
+                }
+                ftype = normalize_generic(ftype)
+            }
+            ctx.register_struct_field(name, pair.name, i, ftype)
+        }
+        i = i + 1
+    }
+    return 2
+}
+
+fn strip_ref_prefix(s: string) string {
+    const slen = strlen(s)
+    if slen == 0 { return s }
+    if s.byte_at(0) != 38 { return s }
+    // Skip '&'
+    var start: u64 = 1
+    // Skip optional "mut " prefix
+    if start + 4 <= slen {
+        if s.byte_at(start) == 109 and s.byte_at(start + 1) == 117 and s.byte_at(start + 2) == 116 and s.byte_at(start + 3) == 32 {
+            start = start + 4
+        }
+    }
+    return s.slice(start, slen)
+}
+
+fn normalize_generic(s: string) string {
+    const slen = strlen(s)
+    var i: u64 = 0
+    for i < slen {
+        if s.byte_at(i) == 60 {
+            return s.slice(0, i)
+        }
+        i = i + 1
+    }
+    return s
+}
+
+// fields[0]="enum", fields[1]=name, fields[2..]="variant=tag".
+fn load_enum_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i64 {
+    const fc = fields.len()
+    if fc < 3 { return 4 }
+    // Skip if any variant of this enum is already registered locally.
+    const first = parse_variant_pair(fields[2])
+    if strlen(first.name) > 0 {
+        if ctx.lookup_enum_tag(name, first.name) != (0 - 1) {
+            return 4
+        }
+    }
+    var i: u64 = 0
+    for i + 2 < fc {
+        const pair = parse_variant_pair(fields[i + 2])
+        if strlen(pair.name) > 0 {
+            ctx.register_enum_tag(name, pair.name, pair.tag, "")
+        }
+        i = i + 1
+    }
+    return 3
+}
+
+// ------------------------------------------------------------------------
+// Helpers for splitting "field:Type" and "variant=tag" tokens.
+// ------------------------------------------------------------------------
+
+struct FieldPair {
+    name: string
+    type_str: string
+}
+
+fn parse_field_pair(s: string) FieldPair {
+    const slen = strlen(s)
+    var colon: u64 = 0
+    var found = false
+    var i: u64 = 0
+    for i < slen {
+        if s.byte_at(i) == 58 {
+            colon = i
+            found = true
+            i = slen
+        } else {
+            i = i + 1
+        }
+    }
+    if not found {
+        return FieldPair{ name: s, type_str: "" }
+    }
+    const fname = s.slice(0, colon)
+    var ftype = ""
+    if colon + 1 < slen {
+        ftype = s.slice(colon + 1, slen)
+    }
+    return FieldPair{ name: fname, type_str: ftype }
+}
+
+struct VariantPair {
+    name: string
+    tag: u64
+}
+
+fn parse_variant_pair(s: string) VariantPair {
+    const slen = strlen(s)
+    var eq: u64 = 0
+    var found = false
+    var i: u64 = 0
+    for i < slen {
+        if s.byte_at(i) == 61 {
+            eq = i
+            found = true
+            i = slen
+        } else {
+            i = i + 1
+        }
+    }
+    if not found {
+        return VariantPair{ name: s, tag: 0 }
+    }
+    const vname = s.slice(0, eq)
+    var tag: u64 = 0
+    if eq + 1 < slen {
+        tag = parse_u64_str(s.slice(eq + 1, slen))
+    }
+    return VariantPair{ name: vname, tag: tag }
+}
+
+fn parse_u64_str(s: string) u64 {
+    var n: u64 = 0
+    var i: u64 = 0
+    const slen = strlen(s)
+    for i < slen {
+        const b = s.byte_at(i)
+        if b < 48 or b > 57 {
+            return n
+        }
+        n = n * 10 + (b - 48)
+        i = i + 1
+    }
+    return n
+}

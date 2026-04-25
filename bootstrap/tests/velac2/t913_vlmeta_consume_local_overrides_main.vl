@@ -1,0 +1,13 @@
+// t913_vlmeta_consume_local_overrides — main half. dup_func is locally
+// declared returning string; the .vlmeta says i64. Local must win
+// because pre_register_fn_types registers AFTER the .vlmeta loader and
+// the back-to-front lookup picks the most recent registration.
+
+pub fn dup_func() string {
+    return "local"
+}
+
+fn main() i32 {
+    const v = dup_func()
+    return 0
+}

@@ -1,0 +1,9 @@
+// t911_vlmeta_consume_struct_ret — main half. Without --dep-meta,
+// `make_pair(1,2)` lowers to `call i64`. With --dep-meta lib.vlmeta,
+// the loader registers Pair as a user struct, so make_pair lowers to
+// `call ptr`.
+
+fn main() i32 {
+    const p = make_pair(1, 2)
+    return 0
+}
