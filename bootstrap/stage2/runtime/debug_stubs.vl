@@ -1,0 +1,48 @@
+// runtime/debug_stubs.vl — Header for debug_stubs.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn LLVMCreateDIBuilder(m: u64) u64
+fn LLVMDisposeDIBuilder(b: u64) void
+fn LLVMDIBuilderFinalize(b: u64) void
+fn LLVMDIBuilderCreateFile(b: u64, n: u64, nl: i64, d: u64, dl: i64) u64
+fn LLVMDIBuilderCreateCompileUnit(b: u64, lang: i32, f: u64, prod: u64, pl: i64, opt: i32, flags: u64, fl: i64, rv: i32, split: u64, sl: i64, kind: i32, dwo: i32, si: i32, dp: i32, sr: u64, srl: i64, sdk: u64, sdkl: i64) u64
+fn LLVMDIBuilderCreateFunction(b: u64, sc: u64, n: u64, nl: i64, ln: u64, lnl: i64, f: u64, line: i32, ty: u64, local: i32, def: i32, scopeline: i32, flags: i32, opt: i32) u64
+fn LLVMDIBuilderCreateSubroutineType(b: u64, f: u64, pt: u64, n: i32, flags: i32) u64
+fn LLVMDIBuilderCreateBasicType(b: u64, n: u64, nl: i64, sz: i64, enc: i32, flags: i32) u64
+fn LLVMDIBuilderCreatePointerType(b: u64, pt: u64, sz: i64, al: i32, addrspace: i32, n: u64, nl: i64) u64
+fn LLVMDIBuilderCreateAutoVariable(b: u64, sc: u64, n: u64, nl: i64, f: u64, line: i32, ty: u64, pres: i32, flags: i32, align: i32) u64
+fn LLVMDIBuilderCreateExpression(b: u64, ops: u64, n: i64) u64
+fn LLVMDIBuilderInsertDeclareRecordAtEnd(b: u64, a: u64, v: u64, e: u64, l: u64, bl: u64) u64
+fn LLVMIsNewDbgInfoFormat(m: u64) bool
+fn LLVMDIBuilderCreateDebugLocation(c: u64, line: i32, col: i32, sc: u64, ia: u64) u64
+fn LLVMSetCurrentDebugLocation2(b: u64, l: u64) void
+fn LLVMSetSubprogram(f: u64, sp: u64) void
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, cnt: u64, n: string) u64
+fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
+fn LLVMInt64TypeInContext(ctx: u64) u64
+fn LLVMStructTypeInContext(ctx: u64, elems: u64, count: u64, packed: u64) u64
+fn LLVMBuildStructGEP2(b: u64, ty: u64, ptr: u64, idx: u64, n: string) u64
+fn LLVMStructCreateNamed(ctx: u64, name: u64) u64
+fn LLVMStructSetBody(ty: u64, elems: u64, count: i32, packed: i32) void
+fn LLVMGetParamTypes(fn_val: u64, dest: u64) void
+fn LLVMCountParamTypes(fn_val: u64) i32
+fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMConstStructInContext(c: u64, v: u64, n: i32, p: i32) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
+fn LLVMSetLinkage(val: u64, linkage: u64) void
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMBuildPtrToInt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMGetTargetFromTriple(triple: string, target: u64, err: u64) u64
+fn LLVMDisposeMessage(msg: u64) void

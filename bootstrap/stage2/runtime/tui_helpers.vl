@@ -1,0 +1,25 @@
+// runtime/tui_helpers.vl — Header for tui_helpers.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn _tui_atexit() void
+fn tui_enter_raw_mode() void
+fn tui_exit_raw_mode() void
+fn tui_read_key() i64
+fn tui_esc_str() string
+fn tui_clear_screen() void
+fn tui_hide_cursor() void
+fn tui_show_cursor() void
+fn tui_move_cursor(row: i64, col: i64) void
+fn conf_buf_set(buf: i64, idx: i64, val: i64) void
+fn conf_buf_get(buf: i64, idx: i64) i64
+fn conf_buf_set_str(buf: i64, idx: i64, s: string) void
+fn conf_fopen_write(path: string) i64
+fn conf_fwrite(data: string, len: i64, fp: i64) i64
+fn conf_fclose(fp: i64) void

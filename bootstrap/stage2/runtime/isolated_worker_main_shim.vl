@@ -1,0 +1,12 @@
+// runtime/isolated_worker_main_shim.vl — Header for isolated_worker_main_shim.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn __vela_isolated_worker_main_for_mid(mid: u64) i64
+fn __vela_proc_exit(rc: i32) void

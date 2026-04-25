@@ -1,0 +1,27 @@
+// runtime/debug_shims.vl — Header for debug_shims.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn vela_di_create_builder(module: u64) u64
+fn vela_di_finalize(builder: u64) u64
+fn vela_di_dispose(builder: u64) u64
+fn vela_di_create_file(builder: u64, name: string, dir: string) u64
+fn vela_di_create_compile_unit(builder: u64, file: u64) u64
+fn vela_di_create_function(builder: u64, scope: u64, name: string, file: u64, line: u64) u64
+fn vela_di_set_subprogram(func: u64, sp: u64) u64
+fn vela_di_create_basic_type(builder: u64, name: string, size_bits: u64, encoding: u64) u64
+fn vela_di_create_pointer_type(builder: u64, pointee: u64, size_bits: u64) u64
+fn vela_di_create_debug_location(ctx: u64, line: u64, col: u64, scope: u64) u64
+fn vela_di_set_location(irbuilder: u64, loc: u64) u64
+fn vela_di_clear_location(irbuilder: u64) u64
+fn vela_di_set_file(file: u64) u64
+fn vela_di_set_module(module: u64) u64
+fn vela_di_create_auto_variable(builder: u64, scope: u64, name: string, type_ref: u64, line: u64) u64
+fn vela_di_empty_expression(builder: u64) u64
+fn vela_di_insert_declare(builder: u64, alloca: u64, var_info: u64, loc: u64, bb: u64) u64

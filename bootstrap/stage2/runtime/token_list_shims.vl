@@ -1,0 +1,12 @@
+// runtime/token_list_shims.vl — Header for token_list_shims.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn __list_token_kind_at(tokens: List<Token>, i: u64) TokenKind
+fn __token_list_len(tokens: List<Token>) u64

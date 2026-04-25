@@ -207,13 +207,24 @@ fn build_pieces(decls: &List<Decl>, is_bare_metal: bool) List<string> {
         match decl {
             Decl.Fn(d) => {
                 var fn_name = d.name
-                if fn_name == "main" and not is_bare_metal {
+                // Body-less `fn main` is a forward declaration to a runtime
+                // shim (P-LIVE-050 Phase 5c headers), not the user entry
+                // point — skip the rewrite so the .vlmeta name matches the
+                // actual `@main` define in the .ll companion.
+                if fn_name == "main" and not is_bare_metal and d.has_body {
                     fn_name = "__vela_user_main"
                 }
                 emit_fn_record(&mut out, fn_name, &d)
             }
             Decl.Struct(sd) => {
-                emit_struct_record(&mut out, &sd)
+                // Skip zero-field "marker" struct decls (P-LIVE-050 Phase 5c
+                // headers use them only to attach `impl` blocks for composite
+                // method names). Emitting `struct Foo` with no fields would
+                // register a 0-field layout on consumers that lack the real
+                // local definition, silently shadowing struct field lookups.
+                if List.len(sd.fields) > 0 {
+                    emit_struct_record(&mut out, &sd)
+                }
                 const smethods = sd.methods
                 const smc = List.len(smethods)
                 for smi in 0..smc {

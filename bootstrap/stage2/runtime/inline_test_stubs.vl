@@ -1,0 +1,26 @@
+// runtime/inline_test_stubs.vl — Header for inline_test_stubs.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+
+// Stub type declarations — present only so the impl blocks below
+// can attach methods that emit composite names (Type.method) into
+// the .vlmeta record. These are not real type definitions; the real
+// types live in the stage2 source tree.
+struct List {}
+struct Token {}
+
+impl List {
+    fn __index(list: i64, idx: i64) i64
+    fn len(list: i64) i64
+}
+
+impl Token {
+    fn __field_get_kind(tok: i64) i64
+}

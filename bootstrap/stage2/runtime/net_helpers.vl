@@ -1,0 +1,32 @@
+// runtime/net_helpers.vl — Header for net_helpers.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn net_tcp_listen(ip: i64, port: i64, backlog: i64) i64
+fn net_tcp_accept(server_fd: i64) i64
+fn net_tcp_connect(ip: i64, port: i64) i64
+fn net_send(fd: i64, buf: i64, len: i64) i64
+fn net_recv(fd: i64, buf: i64, max_len: i64) i64
+fn net_close(fd: i64) i64
+fn net_shutdown(fd: i64, how: i64) i64
+fn net_get_port(fd: i64) i64
+fn net_udp_bind(ip: i64, port: i64) i64
+fn net_udp_sendto(fd: i64, buf: i64, len: i64, ip: i64, port: i64) i64
+fn net_udp_recvfrom(fd: i64, buf: i64, max_len: i64) i64
+fn net_fork() i64
+fn net_waitpid(pid: i64) i64
+fn net_pipe_create() i64
+fn net_write_fd(fd: i64, buf: i64, len: i64) i64
+fn net_read_fd(fd: i64, buf: i64, max_len: i64) i64
+fn net_sleep_ms(ms: i64) void
+fn net_exit(code: i64) void
+fn tcp_store_byte_at(addr: i64, val: i64) void
+fn tcp_ptr_to_string(ptr: i64) string
+fn udp_store_byte_at(addr: i64, val: i64) void
+fn udp_ptr_to_string(ptr: i64) string

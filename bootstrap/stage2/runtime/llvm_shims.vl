@@ -1,0 +1,23 @@
+// runtime/llvm_shims.vl — Header for llvm_shims.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_phi_add_incoming2(phi: u64, v1: u64, bb1: u64, v2: u64, bb2: u64) void
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_make_fn_type_0(ret: i64) i64
+fn vela_make_fn_type_typed(ret: u64, params: u64, vararg: u64) u64
+fn vela_make_struct_type_typed(ctx: i64, types_list: i64, packed: i64) i64
+fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+fn vela_make_lps_global(ctx: u64, module: u64, builder: u64, s: string, len: u64) u64
+fn vela_make_lps_global_sized(ctx: u64, module: u64, builder: u64, s: string, len: u64, ty_int: u64) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64

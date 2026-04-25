@@ -1,0 +1,15 @@
+// runtime/abi_flags.vl — Header for abi_flags.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in abi_flags.ll so that
+// velac2 emits a matching .vlmeta sidecar. Consumers that compile with
+// `--dep-meta abi_flags.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// This is a HEADER FILE — no bodies. Implementations live in abi_flags.ll
+// and link in via the runtime layer. Do not introduce non-extern code
+// here; this file's only purpose is `.vlmeta` emission.
+
+fn abi_set_typed(val: u64) void
+fn abi_is_typed() u64
+fn abi_set_fn_ret(name: string) void
+fn abi_get_fn_ret() string

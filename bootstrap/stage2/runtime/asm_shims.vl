@@ -1,0 +1,25 @@
+// runtime/asm_shims.vl — Header for asm_shims.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn _vela_str_len(s: u64) i64
+fn vela_build_inline_asm_void(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64) u64
+fn vela_build_inline_asm_i64(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64, n_outputs: u64, args_list: u64) u64
+fn vela_asm_wrap_brace(prefix: string, name: string) string
+fn vela_asm_comma_join(a: string, b: string) string
+fn vela_fn_add_naked(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_stackless(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_entry_attrs(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_isr_attrs(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_set_section(fn_val: u64, section_name: string) void
+fn __vela_substr_after(s: string, offset: u64) string
+fn vela_asm_join(a: string, b: string) string
+fn stackless_pre_stack_get() i64
+fn stackless_pre_stack_set(val: i64) void
+fn vela_is_addressable(val: u64) i64

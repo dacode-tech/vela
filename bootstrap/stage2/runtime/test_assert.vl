@@ -1,0 +1,31 @@
+// runtime/test_assert.vl — Header for test_assert.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn __vela_test_reset() i64
+fn __vela_test_set_name(name: u64) i64
+fn __vela_test_did_fail() i64
+fn __vela_test_get_pass_count() i64
+fn __vela_test_get_fail_count() i64
+fn __vela_test_record_pass() i64
+fn __vela_test_record_fail() i64
+fn __vela_test_set_loc(loc: u64) i64
+fn print_loc() i64
+fn __vela_test_assert_eq(a: i64, b: i64) i64
+fn __vela_test_assert_ne(a: i64, b: i64) i64
+fn __vela_test_assert_eq_str(a: u64, b: u64) i64
+fn __vela_test_assert_ne_str(a: u64, b: u64) i64
+fn __vela_test_assert(cond: i64) i64
+fn __vela_test_expect(cond: i64) i64
+fn __vela_test_assert_contains(haystack: u64, needle: u64) i64
+fn __vela_test_assert_gt(a: i64, b: i64) i64
+fn __vela_test_assert_lt(a: i64, b: i64) i64
+fn __vela_test_assert_ge(a: i64, b: i64) i64
+fn __vela_test_assert_le(a: i64, b: i64) i64
+fn __vela_test_fail(msg: u64) i64

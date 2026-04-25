@@ -1,0 +1,35 @@
+// runtime/process_ffi_shims_linux_aarch64.vl — Header for process_ffi_shims_linux_aarch64.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn __vela_proc_fork() i64
+fn __vela_proc_execve(path: string, argv: u64, envp: u64) i64
+fn __vela_proc_waitpid(pid: u64, options: u64) i64
+fn __vela_proc_kill(pid: u64, sig: u64) i64
+fn __vela_proc_no_new_privs() i64
+fn __vela_proc_setrlimit(resource: u64, soft: i64, hard: i64) i64
+fn __vela_memfd_create(name: u64, flags: u64) i64
+fn __vela_ftruncate(fd: u64, size: i64) i64
+fn __vela_mmap_shared_rw(fd: u64, size: i64) u64
+fn __vela_munmap(addr: u64, size: i64) i64
+fn __vela_eventfd_create(initval: u64, flags: u64) i64
+fn __vela_eventfd_signal(fd: u64, val: i64) i64
+fn __vela_eventfd_wait(fd: u64) i64
+fn __vela_close(fd: u64) i64
+fn __vela_dup2(oldfd: u64, newfd: u64) i64
+fn __vela_isolated_argv_is_worker_mode(argv: u64) i32
+fn __vela_isolated_argv_get_mid(argv: u64) u64
+fn __vela_eventfd_signal_fd(fd: i32, val: u64) void
+fn __vela_pf_build_worker_argv(path: string, mid: u64) u64
+fn __vela_iso_worker_recv_setup() i64
+fn __vela_iso_worker_wait_request() i64
+fn __vela_iso_worker_read_fn_id(shmem: i64) i64
+fn __vela_iso_worker_read_arg(shmem: i64, i: i64) i64
+fn __vela_iso_worker_write_reply(shmem: i64, value: i64, error_code: i64) void
+fn __vela_iso_worker_signal_reply() void

@@ -1,0 +1,25 @@
+// runtime/fmt_helpers.vl — Header for fmt_helpers.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn fmt_newline_str() string
+fn fmt_dquote_str() string
+fn fmt_lbrace_str() string
+fn fmt_rbrace_str() string
+fn fmt_crlf_str() string
+fn fmt_crlf2_str() string
+fn fmt_tab_str() string
+fn fmt_cr_str() string
+fn fmt_backslash_str() string
+fn fmt_fslash_str() string
+fn fmt_backspace_str() string
+fn fmt_formfeed_str() string
+fn mod_create_file(path: string) i32
+fn mod_create_file_excl(path: u64) i32
+fn __vela_store_byte(buf: &u8, offset: i64, val: i64) void

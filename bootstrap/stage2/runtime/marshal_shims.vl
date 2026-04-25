@@ -1,0 +1,13 @@
+// runtime/marshal_shims.vl — Header for marshal_shims.ll (P-LIVE-050 Phase 5c).
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar. Consumers that compile
+// with `--dep-meta <name>.vlmeta` see the typed signatures and emit
+// correctly-typed cross-module calls.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link in
+// via the runtime layer.
+
+fn __vela_i64_to_u64_bits(v: i64) u64
+fn __vela_marshal_test_alloc(size: i64) i64
+fn __vela_marshal_test_free(addr: i64) i64
