@@ -277,7 +277,12 @@ def _vela_library_impl(ctx):
             cmd = _compile_command(
                 compiler.path, src.path, p1_ll.path,
                 ctx.attr.max_retries, fb_path,
-                extra_flags = " ".join(ctx.attr.compiler_flags),
+                # Pass 1 has no dep-meta yet, so cross-file struct/enum
+                # field accesses cannot be resolved — but those are exactly
+                # the sites that pass-2 (with full dep-meta) WILL fix.
+                # --p050-nonfatal demotes them to warnings here so pass 1
+                # can still emit a usable .vlmeta sidecar.
+                extra_flags = (" ".join(ctx.attr.compiler_flags) + " --p050-nonfatal").strip(),
                 emit_meta_dir = meta_dir_path,
             )
             # Wrap so .vlmeta file is also declared as an output (Bazel needs
@@ -1075,6 +1080,58 @@ def _vela_project_impl(ctx):
             vlmeta_files = depset(),
         ),
     ]
+
+# ============================================================
+# vela_runtime_header_meta: compile a single .vl header → .vlmeta only
+# ------------------------------------------------------------
+# P-LIVE-050 Phase 5d.4: produces just the .vlmeta sidecar for a
+# hand-authored runtime header (declarations matching a companion
+# *.ll shim). The .ll output is real but discarded — only metadata
+# matters. Used to feed `runtime_meta` on `vela_library(emit_meta=True)`.
+# ============================================================
+
+def _vela_runtime_header_meta_impl(ctx):
+    src = ctx.file.src
+    compiler = ctx.file.compiler
+
+    basename = src.basename.replace(".vl", "")
+    discard_ll = ctx.actions.declare_file(ctx.attr.name + "/" + basename + ".discard.ll")
+    meta_basename = _mangle_meta_basename(src.path)
+    meta_out = ctx.actions.declare_file(ctx.attr.name + "/_meta/" + meta_basename)
+    meta_dir_path = meta_out.dirname
+
+    cmd = _compile_command(
+        compiler.path, src.path, discard_ll.path,
+        max_retries = 1, fallback_path = None,
+        extra_flags = "--p050-nonfatal",
+        emit_meta_dir = meta_dir_path,
+    )
+    ctx.actions.run_shell(
+        command = "mkdir -p {d} && {cmd}".format(d = meta_dir_path, cmd = cmd),
+        inputs = [src, compiler],
+        outputs = [discard_ll, meta_out],
+        mnemonic = "VelaHeaderMeta",
+        progress_message = "Header-meta %s" % src.short_path,
+    )
+    return [DefaultInfo(files = depset([meta_out]))]
+
+vela_runtime_header_meta = rule(
+    implementation = _vela_runtime_header_meta_impl,
+    attrs = {
+        "src": attr.label(
+            mandatory = True,
+            allow_single_file = [".vl"],
+            doc = "The .vl runtime header (declarations only).",
+        ),
+        "compiler": attr.label(
+            mandatory = True,
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+            doc = "Vela compiler that supports --emit-meta-dir (velac2 post-Phase-5a).",
+        ),
+    },
+)
 
 vela_project = rule(
     implementation = _vela_project_impl,

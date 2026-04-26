@@ -1211,3 +1211,67 @@ If non-null → GEP to read tag byte. Merge via phi node.
   4. Alternative: rewrite `select_set_try_poll` to access fields directly
      without the intermediate `winning_case` copy.
 - **Status**: OPEN, P-LIVE-050 Phase 5d follow-up.
+
+---
+
+## P-LIVE-055 — async_rewrite.vl Option<T>/Range bindings unknown under pass-2 .vlmeta
+
+- **Discovered**: 2026-06-22, P-LIVE-050 Phase 5d.4 attempted compiler_ll flip
+- **Class**: Codegen — match-arm payload type lookup gap
+- **Symptom**: When `compiler_ll` is built with `emit_meta=True` (two-pass
+  `.vlmeta` pipeline), pass-2 of `bootstrap/stage2/src/ast/async_rewrite.vl`
+  emits 2 fatal errors:
+
+  ```
+  codegen: field access '.start' on unknown type — possible cross-module
+           struct not in current scope (P-LIVE-050)
+  codegen: field access '.end' on unknown type — possible cross-module
+           struct not in current scope (P-LIVE-050)
+  ```
+
+  The sites are:
+
+  ```
+  Expr.Range(r) => {                       // L421 — r is RangeExpr
+      const ns = rewrite_expr(&r.start, ...)
+      const ne = rewrite_expr(&r.end, ...)
+  }
+
+  match fs.range {
+      Option.Some(fr) => {                 // L553 — fr is ForRange
+          const rs = rewrite_expr(&fr.start, ...)
+          const re = rewrite_expr(&fr.end, ...)
+      }
+  }
+  ```
+
+- **Why it didn't trigger before 5d.4**: pre-Phase-5 these field accesses
+  silently fell through with i64 default; pre-5d compiler_ll didn't load
+  any `.vlmeta` so the path that surfaces the error wasn't exercised.
+- **Why the .vlmeta flip exposes it**: pass-2 loads sibling metas which
+  populate the cross-module struct/enum registries; the field-access
+  codegen now reaches its strict P-LIVE-050 fatal path when the binding's
+  type can't be resolved to a registered struct.
+- **Hypothesis (preferred)**: the auto-generated
+  `enum_registry.vl::register_all_enum_types` covers concrete enums
+  (`Expr.Range → RangeExpr`) but not generic instantiations
+  (`Option<ForRange>.Some → ForRange`). The `Expr.Range(r)` case may
+  be a separate sub-issue (the type IS registered) — needs a focused
+  one-file repro before fixing.
+- **Workaround currently in tree**: `compiler_ll` keeps `emit_meta=False`
+  with explanatory comments. The 5d.4 wiring (rule, format extension,
+  runtime_header_metas filegroup) is fully landed and exercised by
+  smoke targets — flip is just the final attribute change.
+- **Next steps**:
+  1. Build a minimal one-file repro that mimics the two patterns and
+     compile with `--dep-meta` pointing at sibling-emitted metas
+     (no full self-host).
+  2. Diagnose whether the lookup actually fails (instrument
+     `lookup_enum_payload_type` with stderr trace) or whether the
+     payload pre-registration is being shadowed by a later
+     meta-loaded entry with empty payload.
+  3. Fix in either `enum_registry` (extend with generic instantiations
+     observed in src/) or in `expr_match.vl` (fall back to
+     `register_enum_payload` when the meta lookup returns "" but a
+     concrete generic type-arg is known).
+- **Status**: OPEN, P-LIVE-050 Phase 5d.4 compiler_ll flip blocker.

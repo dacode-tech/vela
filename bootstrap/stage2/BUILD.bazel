@@ -39,7 +39,7 @@
 #   bazel build //bootstrap/stage2:velac2_self      # self-hosting verification
 #   bazel build //bootstrap/stage2:velac2_seed      # legacy bridge compiler (test-only)
 
-load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_library_xstruct", "vela_ll_binary")
+load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_library_xstruct", "vela_ll_binary", "vela_runtime_header_meta")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================
@@ -264,13 +264,27 @@ vela_library(
         # at runtime; the no-op shim suffices).
         exclude = ["src/main.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
-    # P-LIVE-050 Phase 1: --struct-types support exists in velac2_frozen
-    # (seed refresh in this commit), but the two-pass `vela_library_xstruct`
-    # wiring is intentionally deferred — see deviations note in the
-    # p050 phase 1 iter-2 report and the pitfalls-live.md entry. The
-    # latent ~101 sites in src/** remain (silent in single-file mode);
-    # Phase 2 will land the production wiring once a Vela-typed (not
-    # LLVM-typed) cross-module field manifest is available.
+    # P-LIVE-050 Phase 5d.4: emit_meta=True turns on the two-pass
+    # cross-module .vlmeta pipeline. Pass 1 emits each src's .vlmeta;
+    # pass 2 recompiles every src with --dep-meta for sibling + runtime
+    # + transitive metas so cross-file calls/structs/enums resolve to
+    # true Vela types (not the i64-default fallback that caused
+    # P-LIVE-048's heap-pointer-as-int silent miscompile).
+    #
+    # NOT YET ENABLED on compiler_ll: pass-2 currently surfaces 2
+    # legacy match-arm field-access errors in src/ast/async_rewrite.vl
+    # (`r.start`/`r.end` on `Expr.Range(r)` and `Option.Some(fr)` of
+    # `Option<ForRange>`). Both sites worked under pre-5d single-file
+    # mode because the codegen silently fell back to i64; under the
+    # stricter Phase-5 fatality they error. Filed as P-LIVE-055
+    # (follow-up; small surgical fixes to async_rewrite.vl + possibly
+    # generic-Option payload registration in enum_registry).
+    # The infrastructure (vela_runtime_header_meta rule, runtime_meta
+    # filegroup, two-pass logic, .vlmeta enum-payload extension) is
+    # all landed and exercised by t655_xfile_emit_meta and the
+    # `runtime_header_metas` build target.
+    # emit_meta = True,
+    # runtime_meta = [":runtime_header_metas"],
     compiler = ":velac2_frozen",
 )
 
@@ -344,6 +358,72 @@ filegroup(
     srcs = [
         ":stage1_runtime_ll",
         ":stage2_runtime_ll",
+    ],
+)
+
+# ============================================================
+# Runtime header .vlmeta metas (P-LIVE-050 Phase 5d.4)
+# ------------------------------------------------------------
+# For each runtime *.ll shim, a hand-authored *.vl header declares
+# its public surface in Vela source types. We compile each header
+# with velac2_frozen --emit-meta-dir to produce a .vlmeta sidecar
+# and bundle them as runtime_meta on compiler_ll so production
+# compiles know the true Vela types of runtime shims (not the
+# fallback i64). The .ll generated from the header is discarded;
+# the implementation comes from the companion *.ll in stage2_runtime_ll.
+# ============================================================
+
+_RUNTIME_HEADERS = [
+    "abi_flags",
+    "asm_shims",
+    "debug_shims",
+    "ffi_shims",
+    "fmt_helpers",
+    "isolated_worker_main_shim",
+    "link_shims",
+    "llvm_shims",
+    "marshal_shims",
+    "net_helpers",
+    "target_helper",
+    "token_list_shims",
+    "tui_helpers",
+]
+
+[
+    vela_runtime_header_meta(
+        name = "runtime_meta_" + h,
+        src = "runtime/" + h + ".vl",
+        compiler = ":velac2_frozen",
+    )
+    for h in _RUNTIME_HEADERS
+]
+
+# Platform-conditional security/process FFI headers
+vela_runtime_header_meta(
+    name = "runtime_meta_security_shims",
+    src = select({
+        ":linux_aarch64": "runtime/security_shims_linux_aarch64.vl",
+        ":linux_x86_64":  "runtime/security_shims_linux_x86_64.vl",
+        "//conditions:default": "runtime/security_shims_stub.vl",
+    }),
+    compiler = ":velac2_frozen",
+)
+
+vela_runtime_header_meta(
+    name = "runtime_meta_process_ffi_shims",
+    src = select({
+        ":linux_aarch64": "runtime/process_ffi_shims_linux_aarch64.vl",
+        ":linux_x86_64":  "runtime/process_ffi_shims_linux_x86_64.vl",
+        "//conditions:default": "runtime/process_ffi_shims_stub.vl",
+    }),
+    compiler = ":velac2_frozen",
+)
+
+filegroup(
+    name = "runtime_header_metas",
+    srcs = [":runtime_meta_" + h for h in _RUNTIME_HEADERS] + [
+        ":runtime_meta_security_shims",
+        ":runtime_meta_process_ffi_shims",
     ],
 )
 

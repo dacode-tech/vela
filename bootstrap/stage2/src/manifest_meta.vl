@@ -364,7 +364,9 @@ fn load_enum_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i
     for i + 2 < fc {
         const pair = parse_variant_pair(fields[i + 2])
         if strlen(pair.name) > 0 {
-            ctx.register_enum_tag(name, pair.name, pair.tag, "")
+            // Phase 5d.4: register payload type when present so cross-module
+            // match-arm bindings see the variant's struct/type.
+            ctx.register_enum_tag(name, pair.name, pair.tag, pair.payload)
         }
         i = i + 1
     }
@@ -408,6 +410,7 @@ fn parse_field_pair(s: string) FieldPair {
 struct VariantPair {
     name: string
     tag: u64
+    payload: string
 }
 
 fn parse_variant_pair(s: string) VariantPair {
@@ -425,14 +428,36 @@ fn parse_variant_pair(s: string) VariantPair {
         }
     }
     if not found {
-        return VariantPair{ name: s, tag: 0 }
+        return VariantPair{ name: s, tag: 0, payload: "" }
     }
     const vname = s.slice(0, eq)
     var tag: u64 = 0
+    var payload = ""
     if eq + 1 < slen {
-        tag = parse_u64_str(s.slice(eq + 1, slen))
+        // Look for `@` separating tag from payload type
+        // (P-LIVE-050 Phase 5d.4 extension).
+        var at_pos: u64 = eq + 1
+        var at_found = false
+        var j: u64 = eq + 1
+        for j < slen {
+            if s.byte_at(j) == 64 {
+                at_pos = j
+                at_found = true
+                j = slen
+            } else {
+                j = j + 1
+            }
+        }
+        if at_found {
+            tag = parse_u64_str(s.slice(eq + 1, at_pos))
+            if at_pos + 1 < slen {
+                payload = s.slice(at_pos + 1, slen)
+            }
+        } else {
+            tag = parse_u64_str(s.slice(eq + 1, slen))
+        }
     }
-    return VariantPair{ name: vname, tag: tag }
+    return VariantPair{ name: vname, tag: tag, payload: payload }
 }
 
 fn parse_u64_str(s: string) u64 {

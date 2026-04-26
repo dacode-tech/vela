@@ -182,6 +182,21 @@ fn emit_enum_record(out: &mut List<string>, ed: &EnumDecl) void {
         push_str(out, vname)
         push_str(out, "=")
         push_str(out, u64_to_decimal(i))
+        // P-LIVE-050 Phase 5d.4: also emit the first payload type so
+        // cross-module match-arm bindings (`match e { Foo(x) => x.field }`)
+        // can resolve x's struct type. Single-payload variants are the
+        // overwhelming case; multi-tuple variants emit only their first
+        // type — a known limitation matching the registry's single-slot
+        // shape (codegen.vl::register_enum_tag). Empty-payload variants
+        // emit no `@` suffix.
+        const types = VariantDecl.__field_get_types(variants[i])
+        if List.len(types) > 0 {
+            const tname = type_expr_str(&types[0])
+            if strlen(tname) > 0 {
+                push_str(out, "@")
+                push_str(out, tname)
+            }
+        }
     }
     push_str(out, nl)
 }
