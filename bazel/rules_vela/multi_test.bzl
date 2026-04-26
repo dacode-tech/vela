@@ -149,13 +149,14 @@ echo "PASS: $NAME (compile correctly rejected with $EXPECT_STDERR; rc=$RC)"
 
     st_tsv = None
     if cross_st:
-        # Manifest extraction (inline awk; keep in step with
-        # vela_struct_types_manifest in defs.bzl).
+        # Manifest extraction (inline awk; canonical script lives in
+        # manifest_helpers.bzl).
         st_tsv = ctx.actions.declare_file(basename + "_struct_types.tsv")
         awk_file = ctx.actions.declare_file(basename + "_extract.awk")
-        # Shared awk script — see manifest_helpers.bzl. Single source of
-        # truth prevents drift between vela_struct_types_manifest (defs.bzl)
-        # and the in-line two-pass logic here.
+        # Shared awk script — see manifest_helpers.bzl. Phase 5d.5
+        # retired the standalone vela_struct_types_manifest rule;
+        # this in-line two-pass logic is now the sole consumer of
+        # AWK_STRUCT_TYPES_EXTRACTOR.
         ctx.actions.write(
             output = awk_file,
             content = AWK_STRUCT_TYPES_EXTRACTOR,

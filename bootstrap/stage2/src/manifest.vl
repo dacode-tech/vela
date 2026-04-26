@@ -1,7 +1,12 @@
 // manifest.vl — P-LIVE-050 Phase 1 cross-module struct field-types manifest
 //
-// Reads a TSV manifest produced by Bazel rule `vela_struct_types_manifest`
-// (see bazel/rules_vela/defs.bzl) and pre-populates a CodegenCtx so that
+// Reads a TSV manifest passed via `--struct-types`. The producer is the
+// in-line two-pass logic of `vela_multi_test` (bazel/rules_vela/multi_test.bzl);
+// the standalone `vela_struct_types_manifest` rule was retired in
+// P-LIVE-050 Phase 5d.5 in favour of the richer `.vlmeta` pipeline (see
+// docs/stage2/CROSS_MODULE_META.md and src/manifest_meta.vl).
+//
+// Pre-populates a CodegenCtx so that
 // `obj.field` expressions on foreign struct types resolve via the typed-GEP
 // path in expr_compound.vl instead of silently returning the receiver
 // (the original P-LIVE-050 silent miscompilation).

@@ -230,7 +230,7 @@ entry:
 |------|-----------|
 | Frame field count > velac2 struct cap (~67) | Cap async fn complexity at 8 awaits + 32 captured locals initially; document as TD; revisit when struct cap lifted |
 | `__vela_volatile_store` re-entry per await | Use helper-fn pattern (P-LIVE-046) — one helper per suspend site |
-| Cross-file async fn ABI (frame layout) | Phase 1 lands single-file only; cross-file via `--struct-types` manifest (already designed in P-LIVE-050 plan) |
+| Cross-file async fn ABI (frame layout) | Phase 1 lands single-file only; cross-file via `.vlmeta` two-pass pipeline (P-LIVE-050 Phase 5; legacy `--struct-types`/`--enum-types` flags retired in 5d.5) |
 | Indirect call for executor wake | Out of scope for this chain; executor uses runtime trampoline |
 | Subset 1: no closures | All capture is named-frame field, no env closures needed |
 | 800 LOC cap | Split lowering into `lower_async.vl` (capture+CFG) and `lower_async_emit.vl` (HIR node emission); split codegen into `codegen_async.vl` and `codegen_async_emit.vl` |
@@ -257,7 +257,7 @@ entry:
 - Channels (m5-channel)
 - TaskGroup spawn (m5-taskgroup)
 - Select (m5-select)
-- Cross-module async fn (depends on --struct-types manifest, P-LIVE-050 phase 1)
+- Cross-module async fn (depends on `.vlmeta` cross-module pipeline, P-LIVE-050 Phase 5)
 - Cancellation propagation (cancel_requested wired but not consumed by lowering)
 - Async drop / cleanup on suspension
 

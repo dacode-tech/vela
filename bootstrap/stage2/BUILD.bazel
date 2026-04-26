@@ -39,7 +39,7 @@
 #   bazel build //bootstrap/stage2:velac2_self      # self-hosting verification
 #   bazel build //bootstrap/stage2:velac2_seed      # legacy bridge compiler (test-only)
 
-load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_library_xstruct", "vela_ll_binary", "vela_runtime_header_meta")
+load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary", "vela_runtime_header_meta")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 
 # ============================================================

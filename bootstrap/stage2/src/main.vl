@@ -364,9 +364,11 @@ fn parse_cli(argc: i32) CliOptions {
         }
         // P-LIVE-050 Phase 5: suppresses the single-file
         // exit-on-codegen-errors gate (the --emit-dir path is unaffected).
-        // Used by two-pass vela_library_xstruct pass-1 builds where the
-        // exact sites the manifest is about to fix would otherwise abort.
-        // Pass-2 omits the flag — full fatality.
+        // Used by pass-1 of the two-pass vela_library build (defs.bzl)
+        // and by vela_runtime_header_meta — these are the single-file
+        // compilations that PRODUCE the .vlmeta sibling files pass-2
+        // will consume, so cross-module field/enum errors must be
+        // demoted to warnings here. Pass-2 omits the flag — full fatality.
         if arg == "--p050-nonfatal" {
             opts.p050_nonfatal = true
             i = i + 1
@@ -1106,10 +1108,11 @@ fn main() void {
     }
     codegen_decls(&mut ctx, &decls)
     // P-LIVE-050 Phase 5: single-file codegen errors are fatal. The
-    // --p050-nonfatal flag (set by vela_library_xstruct pass-1 builds)
-    // suppresses this gate because pass-1 is the very compile that
-    // produces the manifest that fixes the latent sites. Pass-2 always
-    // omits the flag so the full fatality is in force.
+    // --p050-nonfatal flag (set by pass-1 of the two-pass vela_library
+    // build and by vela_runtime_header_meta) suppresses this gate
+    // because pass-1 is the very compile that produces the .vlmeta
+    // pass-2 will consume. Pass-2 always omits the flag so full
+    // fatality is in force.
     if ctx.errors > 0 and not opts.p050_nonfatal {
         eprint("vela: error: codegen failed (")
         eprint(__vela_i64_to_string(ctx.errors))

@@ -1,11 +1,13 @@
 # P-LIVE-050 Phase 1 — shared awk script for the cross-module struct
 # field-types manifest.
 #
-# Both `vela_struct_types_manifest` (defs.bzl) and the in-line two-pass
-# logic in `vela_multi_test` / `vela_library` (multi_test.bzl, defs.bzl)
-# need to extract `__field_get_<F>` getter signatures from .ll files
-# into a TSV. Keeping the awk in one place avoids drift if the canonical
-# format ever changes.
+# Used by the in-line two-pass logic in `vela_multi_test` (multi_test.bzl)
+# to extract `__field_get_<F>` getter signatures from .ll files into a
+# TSV. Phase 5d.5 retired the standalone `vela_struct_types_manifest`
+# rule (and its sibling `vela_enum_types_manifest`); the awks live on
+# here only to support test-side two-pass builds and the legacy
+# velac1->velac2_seed bootstrap (`vela_func_types_manifest` /
+# `AWK_FUNC_TYPES_EXTRACTOR`).
 #
 # TSV format (TAB-separated, '#' = comment line, blank = skipped):
 #   Type<TAB>Field<TAB>FieldType<TAB>Index
