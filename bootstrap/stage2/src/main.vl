@@ -522,7 +522,7 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         var dmi2: u64 = 0
         for dmi2 < dep_meta_count {
             const dmc = dep_meta_contents[dmi2]
-            if dmc.len() > 0 {
+            if strlen(dmc) > 0 {
                 load_vlmeta(&mut fctx, dmc)
             }
             dmi2 = dmi2 + 1
@@ -1101,7 +1101,7 @@ fn main() void {
         const dm_path = opts.dep_meta_paths[dmi_sf]
         const dm_cstr = opts.dep_meta_cstrs[dmi_sf]
         const dm_content = read_dep_meta_file(dm_cstr, dm_path)
-        if dm_content.len() > 0 {
+        if strlen(dm_content) > 0 {
             load_vlmeta(&mut ctx, dm_content)
         }
         dmi_sf = dmi_sf + 1

@@ -226,9 +226,13 @@ fn normalize_type_name(name: string) string {
 
 // fields[0]="fn", fields[1]=name, fields[2]=ret, fields[3..]=params.
 fn load_fn_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i64 {
-    // Skip if a same-name fn is already registered. Defensive — local
-    // decls naturally win via back-to-front lookup, but skipping early
-    // avoids duplicate fn-type churn.
+    // Defensive skip if a same-name fn is already registered. In the
+    // current pipeline `load_vlmeta` always runs before
+    // `pre_register_fn_types` for a given file, so this branch is
+    // dead in practice. Kept as future-proofing for re-entry / repeated
+    // --dep-meta loads where the same fn could appear in multiple
+    // sidecars (last-wins semantics still work via back-to-front
+    // lookup, but skipping early avoids duplicate fn-type churn).
     const existing = ctx.lookup_fn_ret_type(name)
     if strlen(existing) > 0 { return 4 }
 
@@ -236,24 +240,36 @@ fn load_fn_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i64
     if strlen(ret_raw) == 0 { return 0 }
 
     var ret_norm = ""
+    var ret_unresolved: u64 = 0
     if ret_raw != "<unresolved>" {
         ret_norm = normalize_type_name(ret_raw)
+    } else {
+        ret_unresolved = 1
     }
     if strlen(ret_norm) > 0 {
         ctx.register_fn_ret_type(name, ret_norm)
     }
 
     // Resolve LLVM types for each param + the ret, register typed fn
-    // type so the typed-ABI call path fires.
+    // type so the typed-ABI call path fires. If ANY param OR the
+    // return type is <unresolved>, skip the typed_fn_ty registration
+    // entirely — pushing a default-int slot (params) or treating
+    // ret_norm=="" as void (return) would poison the LLVM fn signature
+    // and cause typed-ABI dispatch to marshal arguments / drop a
+    // value-returning fn's result at cross-module call sites
+    // (vlmeta-unresolved-param-slot).
     const fc = fields.len()
     const param_count = fc - 3
     var typed_params = List<u64>.new()
+    var any_unresolved: u64 = 0
     var pi: u64 = 0
     for pi < param_count {
         const ptype_raw = fields[pi + 3]
         var ptype = ""
         if ptype_raw != "<unresolved>" {
             ptype = normalize_type_name(ptype_raw)
+        } else {
+            any_unresolved = 1
         }
         if strlen(ptype) > 0 {
             const key = vela_str_concat3(name, "$p", __vela_i64_to_string(pi))
@@ -266,18 +282,22 @@ fn load_fn_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i64
     }
 
     if abi_is_typed() != 0 {
-        var typed_ret = ctx.ty_void
-        if strlen(ret_norm) > 0 {
-            typed_ret = ctx.resolve_vela_to_llvm_type(ret_norm)
-        }
-        var typed_fn_ty: u64 = 0
-        if param_count > 0 {
-            typed_fn_ty = vela_make_fn_type_typed(typed_ret, typed_params, 0)
-        } else {
-            typed_fn_ty = vela_make_fn_type_typed(typed_ret, 0, 0)
-        }
-        if ctx.lookup_fn_type(name) == 0 {
-            ctx.register_fn_type(name, typed_fn_ty)
+        if any_unresolved == 0 {
+            if ret_unresolved == 0 {
+                var typed_ret = ctx.ty_void
+                if strlen(ret_norm) > 0 {
+                    typed_ret = ctx.resolve_vela_to_llvm_type(ret_norm)
+                }
+                var typed_fn_ty: u64 = 0
+                if param_count > 0 {
+                    typed_fn_ty = vela_make_fn_type_typed(typed_ret, typed_params, 0)
+                } else {
+                    typed_fn_ty = vela_make_fn_type_typed(typed_ret, 0, 0)
+                }
+                if ctx.lookup_fn_type(name) == 0 {
+                    ctx.register_fn_type(name, typed_fn_ty)
+                }
+            }
         }
     }
 

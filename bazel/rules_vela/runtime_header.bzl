@@ -113,7 +113,7 @@ $1 == "fn" {{
 # Multi-line defines (param list wrapped across lines) are joined first
 # by tracking parenthesis depth across newlines.
 awk '
-function process(line,    n, name, rest, depth, i, c, plist, arity) {{
+function process(line,    n, name, rest, depth, i, c, plist, arity, sub_depth) {{
     sub(/^[^@]*@/, "", line)
     n = index(line, "(")
     if (n == 0) return
@@ -134,9 +134,17 @@ function process(line,    n, name, rest, depth, i, c, plist, arity) {{
     if (length(plist) == 0) {{
         arity = 0
     }} else {{
+        # Count top-level commas only; commas inside nested parens
+        # ((), [], {{}}, <>) belong to compound type operands like
+        # byval({{i64,i64}}) or <4 x i32> and must not be counted as
+        # parameter separators (vlmeta-verifier-byval-arity).
         arity = 1
+        sub_depth = 0
         for (i = 1; i <= length(plist); i++) {{
-            if (substr(plist, i, 1) == ",") arity++
+            c = substr(plist, i, 1)
+            if (c == "(" || c == "[" || c == "{{" || c == "<") sub_depth++
+            else if (c == ")" || c == "]" || c == "}}" || c == ">") sub_depth--
+            else if (c == "," && sub_depth == 0) arity++
         }}
     }}
     print name "\\t" arity
