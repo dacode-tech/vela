@@ -271,14 +271,16 @@ vela_library(
     # true Vela types (not the i64-default fallback that caused
     # P-LIVE-048's heap-pointer-as-int silent miscompile).
     #
-    # NOT YET ENABLED on compiler_ll: pass-2 currently surfaces 2
-    # legacy match-arm field-access errors in src/ast/async_rewrite.vl
-    # (`r.start`/`r.end` on `Expr.Range(r)` and `Option.Some(fr)` of
-    # `Option<ForRange>`). Both sites worked under pre-5d single-file
-    # mode because the codegen silently fell back to i64; under the
-    # stricter Phase-5 fatality they error. Filed as P-LIVE-055
-    # (follow-up; small surgical fixes to async_rewrite.vl + possibly
-    # generic-Option payload registration in enum_registry).
+    # NOT YET ENABLED on compiler_ll: P-LIVE-055 (the original
+    # match-arm field-access fatality in src/ast/async_rewrite.vl) was
+    # fixed 2026-04-26 by migrating to the canonical
+    # Type.__field_get_field(&binder) getter pattern. With that fix
+    # `compiler_ll` itself builds cleanly under emit_meta=True, but the
+    # resulting velac2 mis-emits `.len()` symbols when self-compiling
+    # `src/hir/desugar.vl::simplify_block` (corrupted `_.len` and
+    # `_h��.len` strings → link failure). Filed as P-LIVE-056
+    # (P-LIVE-040 family — string corruption in method-dispatch name
+    # mangling under .vlmeta-loaded generic List<T> field types).
     # The infrastructure (vela_runtime_header_meta rule, runtime_meta
     # filegroup, two-pass logic, .vlmeta enum-payload extension) is
     # all landed and exercised by t655_xfile_emit_meta and the

@@ -1,7 +1,7 @@
 # Cross-Module Interface Metadata (`.vlmeta`)
 
 > **Status (Phase 5d.5)**: Producer + consumer + Bazel wiring landed.
-> `compiler_ll` flip pending P-LIVE-055 fix.
+> `compiler_ll` flip pending P-LIVE-056 fix (P-LIVE-055 fixed 2026-04-26).
 > Legacy awk extractors (`vela_struct_types_manifest`,
 > `vela_enum_types_manifest`, `vela_library_xstruct`) deleted in 5d.5;
 > `vela_func_types_manifest` retained for the velac1→velac2_seed
@@ -128,9 +128,9 @@ discarded). The `runtime_header_metas` filegroup in
 | Vestigial xstruct/struct/enum manifest rules | ✅ deleted 5d.5 |
 | `--p050-nonfatal` reject-guard on user rules | ✅ Phase 5e.3 |
 | P-LIVE-048 reproducer test (`t914`) | ✅ Phase 5e.1 |
-| `compiler_ll` flipped to two-pass | ⏳ blocked on P-LIVE-055 |
+| `compiler_ll` flipped to two-pass | ⏳ blocked on P-LIVE-056 |
 | `manifest_helpers.bzl` deletion | ⏳ Phase 5e (after compiler_ll flip) |
-| P-LIVE-048 fully FIXED in production | ⏳ blocked on P-LIVE-055 |
+| P-LIVE-048 fully FIXED in production | ⏳ blocked on P-LIVE-056 |
 | Re-enable single-file P-LIVE-050 fatality | ⏳ Phase 5e |
 
 ## Why `vela_func_types_manifest` is Retained
@@ -143,26 +143,21 @@ bootstrap path (used by the `bootstrap_chain` regression test).
 This entire path can retire when velac1 itself is decommissioned
 (post-stage3).
 
-## Why `compiler_ll` Hasn't Flipped Yet (P-LIVE-055)
+## Why `compiler_ll` Hasn't Flipped Yet (P-LIVE-056)
 
-Two legacy match-arm sites in
-`bootstrap/stage2/src/ast/async_rewrite.vl` access fields on
-generic-enum bindings:
+P-LIVE-055 (the original async_rewrite.vl match-arm field-access
+fatality) was fixed 2026-04-26 (commit 9076f30) by migrating three
+sites to the canonical `Type.__field_get_field(&binder)` getter form.
 
-- `Expr.Range(r) => r.start` / `r.end` — concrete enum, payload IS
-  registered in `enum_registry.vl` (`Expr.Range → RangeExpr`), but
-  pass-2 still errors. Mechanism unclear; needs single-file repro.
-- `Option.Some(fr) => fr.start` where `fs.range: Option<ForRange>` —
-  generic enum; `enum_registry.vl` doesn't include
-  `Option<ForRange>.Some → ForRange`. Likely needs either
-  generic-instantiation registration in the registry or a codegen
-  path that infers payload from the match-subject's type args.
+With that fix, `compiler_ll` builds cleanly under `emit_meta=True`
+— but the resulting velac2 binary mis-emits `.len()` symbol names
+when self-compiling `bootstrap/stage2/src/hir/desugar.vl::simplify_block`,
+producing corrupted strings like `_.len` and `_h��.len` that fail
+to link. This is a separate P-LIVE-040-class string-corruption bug
+filed as **P-LIVE-056**; see `.agents/stage2/pitfalls-live.md` for
+the next-steps diagnosis plan.
 
-Both sites historically worked because pre-Phase-5 codegen silently
-fell back to `i64` for unknown field types. Phase 5's stricter
-fatality surfaces the latent bug.
-
-The flip itself, once 055 is fixed, is a **2-line uncomment** of
+The flip itself, once 056 is fixed, is a **2-line uncomment** of
 `emit_meta = True` and `runtime_meta = [":runtime_header_metas"]`
 in `bootstrap/stage2/BUILD.bazel::compiler_ll`.
 
@@ -176,4 +171,4 @@ in `bootstrap/stage2/BUILD.bazel::compiler_ll`.
 | `bazel/rules_vela/defs.bzl` | `vela_library` two-pass impl + `vela_runtime_header_meta` rule |
 | `bootstrap/stage2/BUILD.bazel` | `runtime_header_metas` filegroup + `compiler_ll` (flip pending) |
 | `bootstrap/stage2/runtime/*.vl` | Hand-authored runtime headers (13 + 2 platform-conditional) |
-| `.agents/stage2/pitfalls-live.md` | P-LIVE-050, P-LIVE-054, P-LIVE-055 entries |
+| `.agents/stage2/pitfalls-live.md` | P-LIVE-050, P-LIVE-054, P-LIVE-055 (FIXED), P-LIVE-056 entries |
