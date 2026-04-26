@@ -1,0 +1,11 @@
+// t918_vlmeta_multi_dep_meta — main half. Calls `pick` once. With
+// lib_a (string ret) loaded BEFORE lib_b (i64 ret), the loader's
+// first-wins skip-on-duplicate behavior keeps lib_a's signature.
+// Codegen must emit `call ptr @pick(...)` rather than
+// `call i64 @pick(...)`.
+
+fn main() i32 {
+    const s = pick()
+    const msg = "got: {s}"
+    return 0
+}

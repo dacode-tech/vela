@@ -30,7 +30,7 @@ load("//bazel/rules_vela:test.bzl", "vela_test")
 load("//bazel/rules_vela:multi_test.bzl", "vela_multi_test")
 load("//bazel/rules_vela:xstruct_ir_diff_test.bzl", "vela_xstruct_ir_diff_test")
 load("//bazel/rules_vela:meta_golden_test.bzl", "vela_meta_golden_test")
-load("//bazel/rules_vela:dep_meta_test.bzl", "vela_dep_meta_test")
+load("//bazel/rules_vela:dep_meta_test.bzl", "vela_dep_meta_missing_test", "vela_dep_meta_multi_test", "vela_dep_meta_test")
 load("//bazel/rules_vela:runtime_header.bzl", "vela_runtime_header_verify_test")
 load("//bazel/rules_vela:toolchain_test.bzl", "vela_toolchain_test")
 
@@ -1205,6 +1205,16 @@ _VLMETA_CONSUMER_TESTS = [
     # to the typed `ptr` form. See .agents/stage2/pitfalls-live.md
     # P-LIVE-048 and docs/stage2/CROSS_MODULE_META.md.
     ("t914_p_live_048_repro", "ptr @worker_state_name", "i64 @worker_state_name"),
+    # Phase 5e (vlmeta-coverage-gaps) scenario (c): cross-file param
+    # type. WITH dep-meta `take_str` is declared `(ptr)`; WITHOUT it
+    # the unknown-arg fallback emits `(i64)`.
+    ("t915_vlmeta_consume_param_type", "declare i64 @take_str(ptr)", "declare i64 @take_str(i64)"),
+    # Phase 5e (vlmeta-coverage-gaps) scenario (d): cross-file enum
+    # with payload. The enum return type itself lowers to i64, so we
+    # assert via a string-returning helper `yes_label` that consumes
+    # the enum: WITH dep-meta the call is `ptr @yes_label`,
+    # WITHOUT it the call defaults to `i64 @yes_label(`.
+    ("t916_vlmeta_consume_enum_payload", "ptr @yes_label", "i64 @yes_label("),
 ]
 
 [vela_dep_meta_test(
@@ -1216,6 +1226,32 @@ _VLMETA_CONSUMER_TESTS = [
     expect_ir = ex,
     forbid_ir = fb,
 ) for (t, ex, fb) in _VLMETA_CONSUMER_TESTS]
+
+# Phase 5e (vlmeta-coverage-gaps) scenarios (a)+(b): multi-file
+# --dep-meta in one invocation, with first-loaded-wins resolution
+# (load_fn_record skips when an entry already exists).
+vela_dep_meta_multi_test(
+    name = "t918_vlmeta_multi_dep_meta",
+    timeout = "short",
+    compiler = "//bootstrap/stage2:velac2",
+    lib_srcs = [
+        "velac2/t918_vlmeta_multi_dep_meta_lib_a.vl",
+        "velac2/t918_vlmeta_multi_dep_meta_lib_b.vl",
+    ],
+    main_src = "velac2/t918_vlmeta_multi_dep_meta_main.vl",
+    expect_ir = "ptr @pick",
+    forbid_ir = "i64 @pick(",
+)
+
+# Phase 5e (vlmeta-coverage-gaps) scenario (e): non-existent
+# --dep-meta path is non-fatal (loader emits warning, returns "",
+# compile proceeds).
+vela_dep_meta_missing_test(
+    name = "t917_vlmeta_missing_dep_meta",
+    timeout = "short",
+    compiler = "//bootstrap/stage2:velac2",
+    main_src = "velac2/t917_vlmeta_missing_dep_meta_main.vl",
+)
 
 # P-LIVE-050 Phase 5c: hand-authored .vl headers for runtime .ll shims.
 # Each entry pairs `<basename>.vl` (forward decls) with `<basename>.ll`

@@ -1,0 +1,12 @@
+// t917_vlmeta_missing_dep_meta — Phase 5e coverage:
+// missing/unreadable --dep-meta path must be a non-fatal
+// warn-and-continue. The flag's loader code path in main.vl /
+// manifest_meta.vl emits a hint and proceeds; the compile must
+// succeed and produce main.ll.
+//
+// No lib half — the test rule passes a bogus path that is guaranteed
+// not to exist.
+
+fn main() i32 {
+    return 0
+}

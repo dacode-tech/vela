@@ -1,0 +1,14 @@
+// t918_vlmeta_multi_dep_meta — Phase 5e coverage:
+// (a) repeatable --dep-meta in one invocation, AND
+// (b) same fn declared in two .vlmeta files — first-loaded-wins
+// resolution (manifest_meta.vl::load_fn_record skips when an entry
+// is already registered, so the first sidecar's signature sticks).
+//
+// lib_a half. Declares `pick(): string`. Loaded FIRST in the test
+// rule, so caller IR must show `call ptr @pick`. lib_b's later
+// `pick(): i64` declaration is silently skipped (P-LIVE-050 Phase
+// 5b semantics).
+
+pub fn pick() string {
+    return "A"
+}

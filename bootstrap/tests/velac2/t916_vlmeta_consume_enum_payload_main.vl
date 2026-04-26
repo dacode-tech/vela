@@ -1,0 +1,17 @@
+// t916_vlmeta_consume_enum_payload — main half. Calls the lib's
+// payload-bearing constructor + the string-returning consumer.
+// With --dep-meta, the loader registers `Result2` (Yes=0@YesPayload,
+// No=1) plus `yes_label : Result2 -> string`, so the call lowers to
+// `call ptr @yes_label(...)`. Without --dep-meta, the call would
+// default to `call i64 @yes_label(...)` and the heap-pointer would
+// be stored as int (lost string).
+//
+// The `msg` string-interp keeps `s` in a use-as-string context,
+// matching the t914 pattern.
+
+fn main() i32 {
+    const r = make_yes(42)
+    const s = yes_label(r)
+    const msg = "got: {s}"
+    return 0
+}

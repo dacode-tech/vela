@@ -1,0 +1,12 @@
+// t915_vlmeta_consume_param_type — Phase 5e coverage:
+// cross-file param-type lookup via name$pN composite key.
+// (lib half — see t915_vlmeta_consume_param_type_main.vl.)
+//
+// `take_str(s: string)` exports a Vela source-level `string` param;
+// the loader registers `take_str$p0 -> string`. With --dep-meta, the
+// caller's typed-ABI emit must lower the arg as `ptr`, not the
+// no-meta i64 default.
+
+pub fn take_str(s: string) i64 {
+    return strlen(s)
+}

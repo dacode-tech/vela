@@ -1,0 +1,33 @@
+// t916_vlmeta_consume_enum_payload — Phase 5e coverage:
+// cross-file enum-with-payload usage. Distinct from t914 (which
+// uses a payload-less enum + name() interpolation): this lib
+// declares an enum with a payload variant (Yes(YesPayload)) plus a
+// payload-less variant (No), together with two `pub fn`s — one
+// constructor and one consumer that pattern-matches the payload
+// and returns a string.
+//
+// With --dep-meta, main can pattern-match-free against the enum and
+// still get a typed-ABI `call ptr @yes_label(...)` because the
+// loader registers the enum (Yes=0@YesPayload, No=1) and the
+// consumer's `string` return type. Without --dep-meta the call
+// would default to `call i64 @yes_label(...)`.
+
+pub struct YesPayload {
+    n: i64
+}
+
+pub enum Result2 {
+    Yes(YesPayload)
+    No
+}
+
+pub fn make_yes(n: i64) Result2 {
+    return Result2.Yes(YesPayload{n: n})
+}
+
+pub fn yes_label(r: Result2) string {
+    match r {
+        Result2.Yes(p) => { return "yes" }
+        Result2.No => { return "no" }
+    }
+}

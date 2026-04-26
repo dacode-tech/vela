@@ -1,0 +1,10 @@
+// t918_vlmeta_multi_dep_meta — lib_b half. Declares `pick(): i64`.
+// Loaded SECOND in the test rule. Because the loader uses
+// first-loaded-wins (load_fn_record skips on existing entry), this
+// declaration is intentionally shadowed by lib_a's earlier
+// `pick(): string`. Presence verifies the loader's
+// "skipped=N (P-LIVE-050 Phase 5b)" reporting branch.
+
+pub fn pick() i64 {
+    return 1
+}
