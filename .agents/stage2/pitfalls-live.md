@@ -681,18 +681,25 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Affected structs**: CodegenCtx (57 fields before Wave 1, now 58 with target_flags).
 - **Source**: AVR Wave 1 investigation (2025-07-14).
 
-## P-LIVE-048: Cross-file enum-returning `pub fn` returns garbage (interpolated string) — ARCHITECTURE FIXED IN PHASE 5; PRODUCTION FIX GATED ON P-LIVE-056
+## P-LIVE-048: Cross-file enum-returning `pub fn` returns garbage (interpolated string) — ARCHITECTURE FIXED IN PHASE 5; PRODUCTION FIX LANDED 2026-04-26 (commit 099bf80)
 
 - **Severity**: MEDIUM — blocks decomposition of state-mutator helpers across files.
 - **Symptom**: A `pub fn` that takes/returns an enum (e.g. `pub fn worker_state_name(s: WorkerState) string`) when *called from another `.vl` file in the same package* returns a garbage value (raw heap-pointer integer) when the result is used in string interpolation. Defining the function in the same file as the caller works correctly.
-- **Status (Phase 5e, 2026-04-26)**: The `.vlmeta` two-pass pipeline (Phase 5d) eliminates the bug architecturally. Proven by `bootstrap/tests:t914_p_live_048_repro` — a vela_dep_meta_test mirroring the exact `worker_state_name` pattern: with `--dep-meta` loaded, the cross-file IR emits `call ptr @worker_state_name(...)` (typed); without it, the call would default to `call i64 @worker_state_name(...)` and produce the heap-pointer-as-int miscompile. Production `compiler_ll` does NOT yet consume `.vlmeta` (P-LIVE-055 fixed 2026-04-26 in commit 9076f30, but P-LIVE-056 selfcompile blocker remains). Until that flip lands, the same-file workaround documented below remains in force for production source.
+- **Status (Phase 5e, 2026-04-26)**: FIXED in production. After P-LIVE-055
+  (commit 9076f30) and P-LIVE-056 (commit 099bf80) cleared, `compiler_ll`
+  flipped to `emit_meta=True` + `runtime_meta=[":runtime_header_metas"]`
+  in `bootstrap/stage2/BUILD.bazel`. The `.vlmeta` two-pass pipeline
+  (Phase 5d) is now active for the production compiler, eliminating the
+  bug architecturally. Reference test: `bootstrap/tests:t914_p_live_048_repro`.
 - **Repro confirmed (2026-04-22)**: extracted `process_ffi_test_worker_transition_report` (verbatim body) into a sibling `process_ffi_reports.vl`, made the original delegate via `return process_ffi_test_worker_transition_report_split()`. t513 went from PASS to FAIL with output `busy_state=4295027840` (= 0x100004040, a heap-ptr) instead of `busy_state=busy`, plus `crash_kind=0` instead of `crash_kind=worker_crash`.
 - **Root cause** (2026-04-22): cross-module fn return-type registry only knows LLVM-level types extracted from `.ll` files via `vela_func_types_manifest` (defs.bzl). Per the comment in `manifest.vl:188-200` (`load_func_types_manifest`), the loader **deliberately skips** any LLVM-typed entries (`ptr`, `i64`, `void`) because registering "ptr" as a Vela ret type would actively poison `resolve_fn_ret_llvm_type` (it expects Vela source-level names like "string", "Pair"). With nothing registered, `worker_state_name`'s ret type defaults to `i64` at the cross-file call site — codegen emits `call i64 @worker_state_name(...)`, stores the heap pointer as i64, and string-interpolation `{busy_state}` dispatches to the int formatter. The injected `declare i64 @worker_state_name(i64)` (per the explicit decision in `bazel/rules_vela/inject.bzl:184-198` to keep local declares to "match call sites in this file") bypasses LLVM's type checker — the linker resolves by name only.
 - **Why same-file works**: `pre_register_fn_types` (`bootstrap/stage2/src/codegen/decl.vl:544`) registers the Vela source-level ret type ("string") for every fn declared in the current file's AST. Cross-file callers don't get this.
-- **Workaround**: Keep enum-name helpers and their interpolating callers in the same `.vl` file. Document the constraint with a comment so future refactors don't try to split them. The latent sites are listed alongside H-S2-007 in `.agents/knowledge/patterns/velac2-source-hazards.md`.
-- **Discovered**: 2026-04-12 during pf-2 review (process_ffi.vl LOC pressure refactor attempt). Root-caused 2026-04-22.
-- **Fix (Phase 5 architecture, landed 2026-04-26)**: velac2 emits Vela-source-level fn signatures (ret + param types) into per-file `.vlmeta` sidecars via `--emit-meta-dir`; the `vela_library` two-pass pipeline forwards them via `--dep-meta` so cross-module callers see the proper return type. The legacy LLVM-skipping awk path (`vela_func_types_manifest`) is retained only for the velac1→velac2_seed bootstrap. Reference test: `bootstrap/tests:t914_p_live_048_repro`. See `docs/stage2/CROSS_MODULE_META.md`.
-- **Production fix gated on**: P-LIVE-056 — flipping `compiler_ll` to `emit_meta=True` now succeeds at the codegen layer (P-LIVE-055 fixed in commit 9076f30) but surfaces a deeper symbol-corruption bug in the selfcompile chain (`hir/desugar.vl::simplify_block` → corrupted `_.len`/`_h��.len` symbols). Until P-LIVE-056 is resolved, the flip is one block of uncomments away in `bootstrap/stage2/BUILD.bazel::compiler_ll`.
+- **Fix (Phase 5 architecture, landed 2026-04-26)**: velac2 emits Vela-source-level fn signatures (ret + param types) into per-file `.vlmeta` sidecars via `--emit-meta-dir`; the `vela_library` two-pass pipeline forwards them via `--dep-meta` so cross-module callers see the proper return type. Production `compiler_ll` consumes this pipeline as of commit 099bf80. The legacy LLVM-skipping awk path (`vela_func_types_manifest`) is retained only for the velac1→velac2_seed bootstrap. Reference test: `bootstrap/tests:t914_p_live_048_repro`. See `docs/stage2/CROSS_MODULE_META.md`.
+- **Latent same-file workaround sites**: documented in
+  `.agents/knowledge/patterns/velac2-source-hazards.md` alongside
+  H-S2-007. Now safe to refactor (decompose) — but no urgent reason to
+  do so until a specific LOC pressure motivates it.
+- **Discovered**: 2026-04-12 during pf-2 review (process_ffi.vl LOC pressure refactor attempt). Root-caused 2026-04-22. Production fix landed 2026-04-26.
 
 ## P-LIVE-049: velac2_frozen segfaults compiling codegen.vl on Linux ARM64 — FIXED 2026-04-19
 
@@ -1266,9 +1273,53 @@ If non-null → GEP to read tag byte. Merge via phi node.
   remains unimplemented (`enum_registry.vl` only knows concrete enums).
   Documented for future generic-payload registry work.
 
-## P-LIVE-056 — compiler_ll emit_meta flip surfaces .len symbol corruption in selfcompile (hir/desugar.vl)
+## P-LIVE-056 — compiler_ll emit_meta flip surfaces .len symbol corruption in selfcompile (hir/desugar.vl) — FIXED 2026-04-26 (commit 099bf80)
 
 - **Discovered**: 2026-04-26, after P-LIVE-055 fix unblocked compiler_ll codegen
+- **Class**: ABI / arity mismatch (P-LIVE-040 family — call site passing
+  fewer args than callee expects → uninitialized register state read as
+  a string pointer)
+- **Root cause**: `bootstrap/stage2/src/codegen/expr_compound.vl:535`
+  was calling `ctx.register_struct_field(sname, rname, ri)` with 3
+  trailing args, but `register_struct_field` (codegen.vl:766) takes
+  4 (`type_name, field_name, index, field_type`). velac2 codegen does
+  not enforce arity match, so the missing `field_type` argument slot
+  (x4 on AArch64) received whatever pointer-shaped garbage was already
+  there. That garbage was pushed into `struct_field_types` and later
+  returned by `lookup_struct_field_type("BlockHirExpr", "stmts")` as
+  a corrupted string, which became `chain_type` in
+  `infer_field_expr_type` and was concatenated with `".len"` to
+  produce the bogus `@".len"` / `@"h\\15\\A6.len"` symbols at
+  `simplify_block`'s `blk.stmts.len()` call sites.
+- **Why emit_meta=True triggered it**: the bug exists in BOTH builds.
+  Without emit_meta, `--dep-meta` was OFF, so x4 at the buggy call site
+  happened to hold zero/empty handles (different surrounding code in
+  velac2_frozen). Flipping emit_meta=True changed the surrounding code
+  enough that x4 began holding pointers to live-but-wrong strings,
+  surfacing the latent bug.
+- **Why this only manifested for `BlockHirExpr.stmts`**: it's the one
+  cross-module struct that has BOTH a struct literal in
+  desugar.vl:149 (triggering the `expr_compound.vl:520-538`
+  auto-registration path with the buggy 3-arg call) AND a chained
+  `.len()` method call on its field. Other structs hit different
+  registration paths (e.g. `manifest_meta.vl:318` already passes 4 args).
+- **Fix**: pass `""` as the 4th `field_type` arg. Semantically correct
+  — at literal-registration time we don't know the field type, and
+  `lookup_struct_field_type` already uses `""` as its not-found
+  fallback, restoring the deterministic
+  "fall through to `guess_receiver_type`" behavior.
+- **Status**: FIXED — commit 099bf80. compiler_ll now ships with
+  `emit_meta=True` + `runtime_meta=[":runtime_header_metas"]`. The
+  full .vlmeta two-pass pipeline is live in production. P-LIVE-048
+  is now architecturally fixed in production (no longer dependent on
+  any same-file workaround). 146 PASS / 7 skipped on
+  fixedpoint_build + bootstrap_chain + vlmeta_all + stage2_all.
+- **Architectural follow-up (separate task)**: velac2 silently accepts
+  arg-count mismatches at call sites — recurring source of bugs
+  (P-LIVE-040 family). Add a checker pass to enforce arity match.
+
+### Original investigation notes (pre-fix)
+
 - **Class**: ABI / string handling (likely P-LIVE-040 family — corrupted
   function-name strings emitted as call targets)
 - **Symptom**: After P-LIVE-055 fix lands and `compiler_ll` flips to

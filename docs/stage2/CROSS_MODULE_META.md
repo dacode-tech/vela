@@ -1,7 +1,9 @@
 # Cross-Module Interface Metadata (`.vlmeta`)
 
-> **Status (Phase 5d.5)**: Producer + consumer + Bazel wiring landed.
-> `compiler_ll` flip pending P-LIVE-056 fix (P-LIVE-055 fixed 2026-04-26).
+> **Status (Phase 5e, 2026-04-26)**: Production `compiler_ll` flipped to
+> two-pass with `emit_meta=True` + `runtime_meta=[":runtime_header_metas"]`
+> (commit 099bf80). P-LIVE-048 architecturally fixed in production.
+> P-LIVE-055 (commit 9076f30) and P-LIVE-056 (commit 099bf80) cleared.
 > Legacy awk extractors (`vela_struct_types_manifest`,
 > `vela_enum_types_manifest`, `vela_library_xstruct`) deleted in 5d.5;
 > `vela_func_types_manifest` retained for the velac1→velac2_seed
@@ -128,9 +130,9 @@ discarded). The `runtime_header_metas` filegroup in
 | Vestigial xstruct/struct/enum manifest rules | ✅ deleted 5d.5 |
 | `--p050-nonfatal` reject-guard on user rules | ✅ Phase 5e.3 |
 | P-LIVE-048 reproducer test (`t914`) | ✅ Phase 5e.1 |
-| `compiler_ll` flipped to two-pass | ⏳ blocked on P-LIVE-056 |
-| `manifest_helpers.bzl` deletion | ⏳ Phase 5e (after compiler_ll flip) |
-| P-LIVE-048 fully FIXED in production | ⏳ blocked on P-LIVE-056 |
+| `compiler_ll` flipped to two-pass | ✅ Phase 5e.4 (commit 099bf80) |
+| `manifest_helpers.bzl` deletion | ⏳ Phase 5e follow-up |
+| P-LIVE-048 fully FIXED in production | ✅ commit 099bf80 |
 | Re-enable single-file P-LIVE-050 fatality | ⏳ Phase 5e |
 
 ## Why `vela_func_types_manifest` is Retained
@@ -143,23 +145,26 @@ bootstrap path (used by the `bootstrap_chain` regression test).
 This entire path can retire when velac1 itself is decommissioned
 (post-stage3).
 
-## Why `compiler_ll` Hasn't Flipped Yet (P-LIVE-056)
+## `compiler_ll` Flip — Landed 2026-04-26
 
-P-LIVE-055 (the original async_rewrite.vl match-arm field-access
-fatality) was fixed 2026-04-26 (commit 9076f30) by migrating three
-sites to the canonical `Type.__field_get_field(&binder)` getter form.
+The flip path required three blockers to clear:
 
-With that fix, `compiler_ll` builds cleanly under `emit_meta=True`
-— but the resulting velac2 binary mis-emits `.len()` symbol names
-when self-compiling `bootstrap/stage2/src/hir/desugar.vl::simplify_block`,
-producing corrupted strings like `_.len` and `_h��.len` that fail
-to link. This is a separate P-LIVE-040-class string-corruption bug
-filed as **P-LIVE-056**; see `.agents/stage2/pitfalls-live.md` for
-the next-steps diagnosis plan.
+1. **P-LIVE-055** (commit 9076f30): three match-arm field-access sites
+   in `bootstrap/stage2/src/ast/async_rewrite.vl` migrated to the
+   canonical `Type.__field_get_field(&binder)` getter form.
+2. **P-LIVE-056** (commit 099bf80): the auto-registration call site at
+   `bootstrap/stage2/src/codegen/expr_compound.vl:535` was passing 3
+   args to `register_struct_field` instead of 4 — the missing
+   `field_type` slot read uninitialized register state, which surfaced
+   as corrupted method-name symbols (`_.len`, `_h��.len`) when velac2
+   self-compiled `hir/desugar.vl::simplify_block` under `emit_meta=True`.
 
-The flip itself, once 056 is fixed, is a **2-line uncomment** of
-`emit_meta = True` and `runtime_meta = [":runtime_header_metas"]`
-in `bootstrap/stage2/BUILD.bazel::compiler_ll`.
+With those fixed, `compiler_ll` carries
+`emit_meta = True` + `runtime_meta = [":runtime_header_metas"]`. The
+production compiler now consumes its own `.vlmeta` outputs across all
+modules, so cross-file enum-returning `pub fn` callers see the proper
+return type at codegen time — no more heap-pointer-as-int silent
+miscompiles (P-LIVE-048).
 
 ## Files
 
@@ -169,6 +174,6 @@ in `bootstrap/stage2/BUILD.bazel::compiler_ll`.
 | `bootstrap/stage2/src/manifest_meta.vl` | Consumer / loader |
 | `bootstrap/stage2/src/codegen/enum_registry.vl` | Auto-generated concrete-enum payload registrations |
 | `bazel/rules_vela/defs.bzl` | `vela_library` two-pass impl + `vela_runtime_header_meta` rule |
-| `bootstrap/stage2/BUILD.bazel` | `runtime_header_metas` filegroup + `compiler_ll` (flip pending) |
+| `bootstrap/stage2/BUILD.bazel` | `runtime_header_metas` filegroup + `compiler_ll` (flipped) |
 | `bootstrap/stage2/runtime/*.vl` | Hand-authored runtime headers (13 + 2 platform-conditional) |
-| `.agents/stage2/pitfalls-live.md` | P-LIVE-050, P-LIVE-054, P-LIVE-055 (FIXED), P-LIVE-056 entries |
+| `.agents/stage2/pitfalls-live.md` | P-LIVE-050, P-LIVE-054, P-LIVE-055 (FIXED), P-LIVE-056 (FIXED) entries |
