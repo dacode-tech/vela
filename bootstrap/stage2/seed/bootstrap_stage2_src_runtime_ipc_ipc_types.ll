@@ -1864,47 +1864,50 @@ while.body:                                       ; preds = %while.cond
   %m = alloca i64, align 8, !dbg !145
   store i64 %idx, ptr %m, align 8, !dbg !145
     #dbg_declare(ptr %m, !135, !DIExpression(), !146)
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !145
-  %fget = call i64 @IpcPlatformMapping.__field_get_platform(ptr %f.ptr), !dbg !145
-  %platform10 = load ptr, ptr %platform, align 8, !dbg !145
-  %v.i64 = ptrtoint ptr %platform10 to i64, !dbg !145
-  %streq = call i64 @str_eq(i64 %fget, i64 %v.i64), !dbg !145
-  %cond11 = trunc i64 %streq to i1, !dbg !145
-  br i1 %cond11, label %then, label %else, !dbg !145
+  %s.ptr10 = inttoptr i64 %idx to ptr, !dbg !145
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 1, !dbg !145
+  %platform12 = load i64, ptr %field11, align 8, !dbg !145
+  %platform13 = load ptr, ptr %platform, align 8, !dbg !145
+  %v.i64 = ptrtoint ptr %platform13 to i64, !dbg !145
+  %streq = call i64 @str_eq(i64 %platform12, i64 %v.i64), !dbg !145
+  %cond14 = trunc i64 %streq to i1, !dbg !145
+  br i1 %cond14, label %then, label %else, !dbg !145
 
 while.end:                                        ; preds = %while.cond
   ret i1 false, !dbg !147
 
 then:                                             ; preds = %while.body
-  %f.ptr12 = inttoptr i64 %idx to ptr, !dbg !145
-  %fget13 = call i64 @IpcPlatformMapping.__field_get_channel_kind(ptr %f.ptr12), !dbg !145
-  %a.ptr14 = inttoptr i64 %fget13 to ptr, !dbg !145
-  %call15 = call ptr @ipc_channel_kind_name(ptr %a.ptr14), !dbg !145
-  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !145
-  %streq17 = call i64 @str_eq(i64 %r.nat16, i64 %r.nat3), !dbg !145
-  %cond18 = trunc i64 %streq17 to i1, !dbg !145
-  br i1 %cond18, label %then19, label %else20, !dbg !145
+  %s.ptr15 = inttoptr i64 %idx to ptr, !dbg !145
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 0, !dbg !145
+  %channel_kind = load i64, ptr %field16, align 8, !dbg !145
+  %a.ptr17 = inttoptr i64 %channel_kind to ptr, !dbg !145
+  %call18 = call ptr @ipc_channel_kind_name(ptr %a.ptr17), !dbg !145
+  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !145
+  %streq20 = call i64 @str_eq(i64 %r.nat19, i64 %r.nat3), !dbg !145
+  %cond21 = trunc i64 %streq20 to i1, !dbg !145
+  br i1 %cond21, label %then22, label %else23, !dbg !145
 
 else:                                             ; preds = %while.body
   br label %merge, !dbg !148
 
-merge:                                            ; preds = %else, %merge21
-  %ifval = phi i64 [ 0, %merge21 ], [ 0, %else ], !dbg !148
-  %i24 = load i64, ptr %i, align 8, !dbg !149
-  %add = add i64 %i24, 1, !dbg !149
+merge:                                            ; preds = %else, %merge24
+  %ifval = phi i64 [ 0, %merge24 ], [ 0, %else ], !dbg !148
+  %i27 = load i64, ptr %i, align 8, !dbg !149
+  %add = add i64 %i27, 1, !dbg !149
   store i64 %add, ptr %i, align 8, !dbg !149
   br label %while.cond, !dbg !149
 
-then19:                                           ; preds = %then
-  %f.ptr22 = inttoptr i64 %idx to ptr, !dbg !148
-  %fget23 = call i64 @IpcPlatformMapping.__field_get_supported(ptr %f.ptr22), !dbg !148
-  %r.i1 = trunc i64 %fget23 to i1, !dbg !148
+then22:                                           ; preds = %then
+  %s.ptr25 = inttoptr i64 %idx to ptr, !dbg !148
+  %field26 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr25, i32 0, i32 2, !dbg !148
+  %supported = load i64, ptr %field26, align 8, !dbg !148
+  %r.i1 = trunc i64 %supported to i1, !dbg !148
   ret i1 %r.i1, !dbg !148
 
-else20:                                           ; preds = %then
-  br label %merge21, !dbg !148
+else23:                                           ; preds = %then
+  br label %merge24, !dbg !148
 
-merge21:                                          ; preds = %else20
+merge24:                                          ; preds = %else23
   br label %merge, !dbg !148
 }
 

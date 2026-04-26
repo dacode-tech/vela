@@ -1654,15 +1654,15 @@ declare i64 @List.__index(i64, i64)
 
 declare i64 @MatchArm.__field_get_pattern(i64)
 
-declare i64 @Expr.Call()
+declare ptr @Expr.Call(i64)
 
 declare i64 @CallExpr.__field_get_func(i64)
 
-declare i64 @Expr.Field()
+declare ptr @Expr.Field(i64)
 
 declare i64 @FieldExpr.__field_get_x(i64)
 
-declare i64 @Expr.Ident()
+declare ptr @Expr.Ident(i64)
 
 declare i64 @IdentExpr.__field_get_name(i64)
 

@@ -571,7 +571,7 @@ declare i64 @Option.Some()
 
 declare ptr @__vela_i64_to_string(i64)
 
-declare i64 @Type.Array()
+declare ptr @Type.Array(i64)
 
 declare i64 @ArrayTypeInfo.__field_get_size(i64)
 
@@ -1148,15 +1148,15 @@ declare i64 @SliceExpr.__field_get_low(i64)
 
 declare i64 @SliceExpr.__field_get_high(i64)
 
-declare i64 @Type.Slice()
+declare ptr @Type.Slice(i64)
 
-declare i64 @Type.Prim()
+declare ptr @Type.Prim(i64)
 
 declare i64 @PrimType.__field_get_name(i64)
 
 declare i64 @str_eq(ptr, ptr)
 
-declare i64 @Type.Ref()
+declare ptr @Type.Ref(i64)
 
 declare i64 @RefTypeInfo.__field_get_elem(i64)
 
@@ -1294,7 +1294,7 @@ declare i64 @mk_byte()
 
 declare i64 @mk_void()
 
-declare i64 @Expr.IntLit()
+declare ptr @Expr.IntLit(i64)
 
 define i64 @Checker.parse_int_value(ptr %0, ptr %1) !dbg !49 {
 entry:
@@ -1490,7 +1490,7 @@ merge69:                                          ; preds = %else68, %then67
 
 declare i64 @IntLitExpr.__field_get_value(i64)
 
-declare i64 @Expr.Unary()
+declare ptr @Expr.Unary(i64)
 
 declare i64 @UnaryExpr.__field_get_op(i64)
 

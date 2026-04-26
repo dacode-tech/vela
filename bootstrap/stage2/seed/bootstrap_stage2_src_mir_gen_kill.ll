@@ -246,7 +246,7 @@ for.end74:                                        ; preds = %for.cond71
 
 declare i64 @MirStmt.__field_get_kind(i64)
 
-declare i64 @MirInstr.Assign()
+declare ptr @MirInstr.Assign(i64)
 
 define internal i64 @flat_rval_reads(i64 %0, i64 %1) !dbg !31 {
 entry:
@@ -536,7 +536,7 @@ match.arm21:                                      ; preds = %match.next17
 
 declare i64 @AssignMirInstr.__field_get_dest(i64)
 
-declare i64 @MirInstr.Call()
+declare ptr @MirInstr.Call(i64)
 
 declare i64 @List.len(i64)
 
@@ -613,7 +613,7 @@ declare i64 @CallMirInstr.__field_get_has_dest(i64)
 
 declare i64 @CallMirInstr.__field_get_dest(i64)
 
-declare i64 @MirInstr.Drop()
+declare ptr @MirInstr.Drop(i64)
 
 define internal i64 @flat_place_reads(i64 %0, i64 %1) !dbg !50 {
 entry:
@@ -635,7 +635,7 @@ entry:
 
 declare i64 @DropMirInstr.__field_get_place(i64)
 
-declare i64 @MirInstr.Phi()
+declare ptr @MirInstr.Phi(i64)
 
 declare i64 @PhiMirInstr.__field_get_sources(i64)
 
@@ -926,61 +926,61 @@ match.arm47:                                      ; preds = %match.next43
 
 declare i64 @MirTerminator.__field_get_kind(i64)
 
-declare i64 @MirTermKind.Branch()
+declare ptr @MirTermKind.Branch(i64)
 
 declare i64 @BranchMirTermKind.__field_get_cond(i64)
 
-declare i64 @MirTermKind.Return()
+declare ptr @MirTermKind.Return(i64)
 
 declare i64 @ReturnMirTermKind.__field_get_has_value(i64)
 
 declare i64 @ReturnMirTermKind.__field_get_value(i64)
 
-declare i64 @MirTermKind.Switch()
+declare ptr @MirTermKind.Switch(i64)
 
 declare i64 @SwitchMirTermKind.__field_get_discriminant(i64)
 
-declare i64 @MirTermKind.Goto()
+declare ptr @MirTermKind.Goto(i64)
 
 declare i64 @MirTermKind.Unreachable()
 
-declare i64 @MirOp.Place()
+declare ptr @MirOp.Place(i64)
 
 declare i64 @PlaceMirOp.__field_get_local_id(i64)
 
-declare i64 @MirOp.Constant()
+declare ptr @MirOp.Constant(i64)
 
-declare i64 @MirRVal.Use()
+declare ptr @MirRVal.Use(i64)
 
-declare i64 @MirRVal.BinaryOp()
+declare ptr @MirRVal.BinaryOp(i64)
 
 declare i64 @BinaryOpMirRVal.__field_get_left(i64)
 
 declare i64 @BinaryOpMirRVal.__field_get_right(i64)
 
-declare i64 @MirRVal.UnaryOp()
+declare ptr @MirRVal.UnaryOp(i64)
 
 declare i64 @UnaryOpMirRVal.__field_get_operand(i64)
 
-declare i64 @MirRVal.Ref()
+declare ptr @MirRVal.Ref(i64)
 
 declare i64 @RefMirRVal.__field_get_place(i64)
 
-declare i64 @MirRVal.Aggregate()
+declare ptr @MirRVal.Aggregate(i64)
 
 declare i64 @AggregateMirRVal.__field_get_operands(i64)
 
-declare i64 @MirRVal.Cast()
+declare ptr @MirRVal.Cast(i64)
 
 declare i64 @CastMirRVal.__field_get_operand(i64)
 
 declare i64 @PlaceMirOp.__field_get_projections(i64)
 
-declare i64 @MirProj.Index()
+declare ptr @MirProj.Index(i64)
 
 declare i64 @IndexMirProj.__field_get_index_local(i64)
 
-declare i64 @MirProj.Field()
+declare ptr @MirProj.Field(i64)
 
 declare i64 @MirProj.Deref()
 

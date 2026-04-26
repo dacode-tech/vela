@@ -681,7 +681,7 @@ match.arm2:                                       ; preds = %match.next
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr), !dbg !45
 }
 
-declare i64 @TypeExpr.Named()
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @NamedTypeExpr.__field_get_name(i64)
 

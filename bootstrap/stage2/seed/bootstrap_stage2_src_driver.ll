@@ -21,31 +21,34 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.13 = internal constant <{ i64, [1 x i8] }> zeroinitializer
 @.vstr.14 = internal constant <{ i64, [18 x i8] }> <{ i64 17, [18 x i8] c"Compiler options:\00" }>
 @.vstr.15 = internal constant <{ i64, [42 x i8] }> <{ i64 41, [42 x i8] c"  -o <file>        Write output to <file>\00" }>
-@.vstr.16 = internal constant <{ i64, [54 x i8] }> <{ i64 53, [54 x i8] c"  --target <triple> Set target triple (default: host)\00" }>
-@.vstr.17 = internal constant <{ i64, [70 x i8] }> <{ i64 69, [70 x i8] c"  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir\00" }>
-@.vstr.18 = internal constant <{ i64, [63 x i8] }> <{ i64 62, [63 x i8] c"  --emit-dir <dir> Multi-file: write per-file .ll to directory\00" }>
-@.vstr.19 = internal constant <{ i64, [49 x i8] }> <{ i64 48, [49 x i8] c"  --test           Compile and emit test harness\00" }>
-@.vstr.20 = internal constant <{ i64, [59 x i8] }> <{ i64 58, [59 x i8] c"  --test-filter <s> Only run tests whose name contains <s>\00" }>
-@.vstr.21 = internal constant <{ i64, [73 x i8] }> <{ i64 72, [73 x i8] c"  --dump-hir       Dump HIR declarations (with --emit hir or standalone)\00" }>
-@.vstr.22 = internal constant <{ i64, [79 x i8] }> <{ i64 78, [79 x i8] c"  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)\00" }>
-@.vstr.23 = internal constant <{ i64, [60 x i8] }> <{ i64 59, [60 x i8] c"  --no-typed-abi   Disable typed ABI (use i64 ABI fallback)\00" }>
-@.vstr.24 = internal constant <{ i64, [48 x i8] }> <{ i64 47, [48 x i8] c"  --check          Type-check only (no codegen)\00" }>
-@.vstr.25 = internal constant <{ i64, [55 x i8] }> <{ i64 54, [55 x i8] c"  --hir            Enable HIR validation (default: on)\00" }>
-@.vstr.26 = internal constant <{ i64, [61 x i8] }> <{ i64 60, [61 x i8] c"  --no-hir         Disable HIR validation (implies --no-mir)\00" }>
-@.vstr.27 = internal constant <{ i64, [68 x i8] }> <{ i64 67, [68 x i8] c"  --mir            Enable MIR analysis (default: on, implies --hir)\00" }>
-@.vstr.28 = internal constant <{ i64, [40 x i8] }> <{ i64 39, [40 x i8] c"  --no-mir         Disable MIR analysis\00" }>
-@.vstr.29 = internal constant <{ i64, [42 x i8] }> <{ i64 41, [42 x i8] c"  --version        Print version and exit\00" }>
-@.vstr.30 = internal constant <{ i64, [44 x i8] }> <{ i64 43, [44 x i8] c"  -h, --help       Print this help and exit\00" }>
-@.vstr.31 = internal constant <{ i64, [33 x i8] }> <{ i64 32, [33 x i8] c"vela: error: could not open file\00" }>
-@.vstr.32 = internal constant <{ i64, [38 x i8] }> <{ i64 37, [38 x i8] c"vela: error: empty or unreadable file\00" }>
-@.vstr.33 = internal constant <{ i64, [27 x i8] }> <{ i64 26, [27 x i8] c"vela: error: out of memory\00" }>
-@.vstr.34 = internal constant <{ i64, [33 x i8] }> <{ i64 32, [33 x i8] c"vela: error: failed to read file\00" }>
-@.vstr.35 = internal constant <{ i64, [18 x i8] }> <{ i64 17, [18 x i8] c"HIR declarations:\00" }>
-@.vstr.36 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"  fn \00" }>
-@.vstr.37 = internal constant <{ i64, [10 x i8] }> <{ i64 9, [10 x i8] c"  struct \00" }>
-@.vstr.38 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"  enum \00" }>
-@.vstr.39 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"  impl \00" }>
-@.vstr.40 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"  trait \00" }>
+@.vstr.16 = internal constant <{ i64, [77 x i8] }> <{ i64 76, [77 x i8] c"  --link <file>    Link positional .o inputs into <file> (requires --target)\00" }>
+@.vstr.17 = internal constant <{ i64, [62 x i8] }> <{ i64 61, [62 x i8] c"  --linker-script <file> Pass linker script through to --link\00" }>
+@.vstr.18 = internal constant <{ i64, [54 x i8] }> <{ i64 53, [54 x i8] c"  --target <triple> Set target triple (default: host)\00" }>
+@.vstr.19 = internal constant <{ i64, [70 x i8] }> <{ i64 69, [70 x i8] c"  --emit <mode>    Output mode: llvm-ir (default), obj, asm, hir, mir\00" }>
+@.vstr.20 = internal constant <{ i64, [63 x i8] }> <{ i64 62, [63 x i8] c"  --emit-dir <dir> Multi-file: write per-file .ll to directory\00" }>
+@.vstr.21 = internal constant <{ i64, [71 x i8] }> <{ i64 70, [71 x i8] c"  --emit-meta-dir <dir> Also write per-file .vlmeta interface metadata\00" }>
+@.vstr.22 = internal constant <{ i64, [49 x i8] }> <{ i64 48, [49 x i8] c"  --test           Compile and emit test harness\00" }>
+@.vstr.23 = internal constant <{ i64, [59 x i8] }> <{ i64 58, [59 x i8] c"  --test-filter <s> Only run tests whose name contains <s>\00" }>
+@.vstr.24 = internal constant <{ i64, [73 x i8] }> <{ i64 72, [73 x i8] c"  --dump-hir       Dump HIR declarations (with --emit hir or standalone)\00" }>
+@.vstr.25 = internal constant <{ i64, [79 x i8] }> <{ i64 78, [79 x i8] c"  --dump-mir       Dump MIR per-function stats (with --emit mir or standalone)\00" }>
+@.vstr.26 = internal constant <{ i64, [60 x i8] }> <{ i64 59, [60 x i8] c"  --no-typed-abi   Disable typed ABI (use i64 ABI fallback)\00" }>
+@.vstr.27 = internal constant <{ i64, [48 x i8] }> <{ i64 47, [48 x i8] c"  --check          Type-check only (no codegen)\00" }>
+@.vstr.28 = internal constant <{ i64, [55 x i8] }> <{ i64 54, [55 x i8] c"  --hir            Enable HIR validation (default: on)\00" }>
+@.vstr.29 = internal constant <{ i64, [61 x i8] }> <{ i64 60, [61 x i8] c"  --no-hir         Disable HIR validation (implies --no-mir)\00" }>
+@.vstr.30 = internal constant <{ i64, [68 x i8] }> <{ i64 67, [68 x i8] c"  --mir            Enable MIR analysis (default: on, implies --hir)\00" }>
+@.vstr.31 = internal constant <{ i64, [40 x i8] }> <{ i64 39, [40 x i8] c"  --no-mir         Disable MIR analysis\00" }>
+@.vstr.32 = internal constant <{ i64, [42 x i8] }> <{ i64 41, [42 x i8] c"  --version        Print version and exit\00" }>
+@.vstr.33 = internal constant <{ i64, [44 x i8] }> <{ i64 43, [44 x i8] c"  -h, --help       Print this help and exit\00" }>
+@.vstr.34 = internal constant <{ i64, [33 x i8] }> <{ i64 32, [33 x i8] c"vela: error: could not open file\00" }>
+@.vstr.35 = internal constant <{ i64, [38 x i8] }> <{ i64 37, [38 x i8] c"vela: error: empty or unreadable file\00" }>
+@.vstr.36 = internal constant <{ i64, [27 x i8] }> <{ i64 26, [27 x i8] c"vela: error: out of memory\00" }>
+@.vstr.37 = internal constant <{ i64, [33 x i8] }> <{ i64 32, [33 x i8] c"vela: error: failed to read file\00" }>
+@.vstr.38 = internal constant <{ i64, [18 x i8] }> <{ i64 17, [18 x i8] c"HIR declarations:\00" }>
+@.vstr.39 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"  fn \00" }>
+@.vstr.40 = internal constant <{ i64, [10 x i8] }> <{ i64 9, [10 x i8] c"  struct \00" }>
+@.vstr.41 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"  enum \00" }>
+@.vstr.42 = internal constant <{ i64, [8 x i8] }> <{ i64 7, [8 x i8] c"  impl \00" }>
+@.vstr.43 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"  trait \00" }>
 
 declare i32 @__libc_open(ptr, i32, i32)
 
@@ -114,21 +117,24 @@ entry:
   call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64) to ptr)), !dbg !14
   call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr)), !dbg !14
   call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [42 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [54 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [70 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [63 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [49 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [59 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [73 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [79 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [60 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [48 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [55 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [61 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [68 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [40 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [42 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [44 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [77 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [62 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [54 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [70 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [63 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [71 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [49 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [59 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [73 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [79 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [60 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [48 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [55 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [61 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [68 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [40 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [42 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr)), !dbg !14
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [44 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr)), !dbg !14
   ret void, !dbg !14
 }
 
@@ -151,7 +157,7 @@ entry:
   br i1 %cond, label %then, label %else, !dbg !22
 
 then:                                             ; preds = %entry
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [33 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64) to ptr)), !dbg !22
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [33 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr)), !dbg !22
   call void @__libc_exit(i32 1), !dbg !22
   br label %merge, !dbg !22
 
@@ -173,7 +179,7 @@ merge:                                            ; preds = %else, %then
   br i1 %cond5, label %then6, label %else7, !dbg !24
 
 then6:                                            ; preds = %merge
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [38 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr)), !dbg !24
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [38 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr)), !dbg !24
   %a.i329 = trunc i64 %p.nat to i32, !dbg !24
   %call10 = call i32 @__libc_close(i32 %a.i329), !dbg !24
   %p.nat11 = sext i32 %call10 to i64, !dbg !24
@@ -197,7 +203,7 @@ merge8:                                           ; preds = %else7, %then6
   br i1 %cond14, label %then15, label %else16, !dbg !26
 
 then15:                                           ; preds = %merge8
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [27 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr)), !dbg !26
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [27 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr)), !dbg !26
   %a.i3218 = trunc i64 %p.nat to i32, !dbg !26
   %call19 = call i32 @__libc_close(i32 %a.i3218), !dbg !26
   %p.nat20 = sext i32 %call19 to i64, !dbg !26
@@ -224,7 +230,7 @@ merge17:                                          ; preds = %else16, %then15
   br i1 %cond30, label %then31, label %else32, !dbg !30
 
 then31:                                           ; preds = %merge17
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [33 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr)), !dbg !30
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [33 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr)), !dbg !30
   call void @__libc_exit(i32 1), !dbg !30
   br label %merge33, !dbg !30
 
@@ -246,7 +252,7 @@ define void @print_hir_decl_names(ptr %0) !dbg !32 {
 entry:
   %lowerer = alloca ptr, align 8, !dbg !31
   store ptr %0, ptr %lowerer, align 8, !dbg !31
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr)), !dbg !31
+  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr)), !dbg !31
   %lowerer1 = load i64, ptr %lowerer, align 8, !dbg !37
   %call = call i64 @Lowerer.get_decl_count(i64 %lowerer1), !dbg !37
   %n = alloca i64, align 8, !dbg !37
@@ -310,7 +316,7 @@ match.arm:                                        ; preds = %tag.done
   %subj.ptr2 = inttoptr i64 %call5 to ptr, !dbg !42
   %pay.ptr = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr2, i32 0, i32 1, !dbg !42
   %payload = load i64, ptr %pay.ptr, align 8, !dbg !42
-  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr)), !dbg !42
+  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr)), !dbg !42
   %xm.ptr = inttoptr i64 %payload to ptr, !dbg !42
   %fget = call i64 @FnHirDecl.__field_get_name(ptr %xm.ptr), !dbg !42
   %a.ptr = inttoptr i64 %fget to ptr, !dbg !42
@@ -330,7 +336,7 @@ match.arm6:                                       ; preds = %match.next
   %subj.ptr213 = inttoptr i64 %call5 to ptr, !dbg !42
   %pay.ptr14 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr213, i32 0, i32 1, !dbg !42
   %payload15 = load i64, ptr %pay.ptr14, align 8, !dbg !42
-  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr)), !dbg !42
+  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr)), !dbg !42
   %xm.ptr16 = inttoptr i64 %payload15 to ptr, !dbg !42
   %fget17 = call i64 @StructHirDecl.__field_get_name(ptr %xm.ptr16), !dbg !42
   %a.ptr18 = inttoptr i64 %fget17 to ptr, !dbg !42
@@ -350,7 +356,7 @@ match.arm19:                                      ; preds = %match.next12
   %subj.ptr226 = inttoptr i64 %call5 to ptr, !dbg !42
   %pay.ptr27 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr226, i32 0, i32 1, !dbg !42
   %payload28 = load i64, ptr %pay.ptr27, align 8, !dbg !42
-  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr)), !dbg !42
+  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr)), !dbg !42
   %xm.ptr29 = inttoptr i64 %payload28 to ptr, !dbg !42
   %fget30 = call i64 @EnumHirDecl.__field_get_name(ptr %xm.ptr29), !dbg !42
   %a.ptr31 = inttoptr i64 %fget30 to ptr, !dbg !42
@@ -370,7 +376,7 @@ match.arm32:                                      ; preds = %match.next25
   %subj.ptr239 = inttoptr i64 %call5 to ptr, !dbg !42
   %pay.ptr40 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr239, i32 0, i32 1, !dbg !42
   %payload41 = load i64, ptr %pay.ptr40, align 8, !dbg !42
-  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr)), !dbg !42
+  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr)), !dbg !42
   %xm.ptr42 = inttoptr i64 %payload41 to ptr, !dbg !42
   %fget43 = call i64 @ImplHirDecl.__field_get_type_name(ptr %xm.ptr42), !dbg !42
   %a.ptr44 = inttoptr i64 %fget43 to ptr, !dbg !42
@@ -390,7 +396,7 @@ match.arm45:                                      ; preds = %match.next38
   %subj.ptr251 = inttoptr i64 %call5 to ptr, !dbg !42
   %pay.ptr52 = getelementptr inbounds nuw %HirDecl, ptr %subj.ptr251, i32 0, i32 1, !dbg !42
   %payload53 = load i64, ptr %pay.ptr52, align 8, !dbg !42
-  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr)), !dbg !42
+  call void @eprint(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64) to ptr)), !dbg !42
   %xm.ptr54 = inttoptr i64 %payload53 to ptr, !dbg !42
   %fget55 = call i64 @TraitHirDecl.__field_get_name(ptr %xm.ptr54), !dbg !42
   %a.ptr56 = inttoptr i64 %fget55 to ptr, !dbg !42
@@ -403,23 +409,23 @@ declare i64 @Lowerer.get_decl_count(i64)
 
 declare i64 @Lowerer.get_decl(i64, i64)
 
-declare i64 @HirDecl.Fn()
+declare ptr @HirDecl.Fn(i64)
 
 declare i64 @FnHirDecl.__field_get_name(i64)
 
-declare i64 @HirDecl.Struct()
+declare ptr @HirDecl.Struct(i64)
 
 declare i64 @StructHirDecl.__field_get_name(i64)
 
-declare i64 @HirDecl.Enum()
+declare ptr @HirDecl.Enum(i64)
 
 declare i64 @EnumHirDecl.__field_get_name(i64)
 
-declare i64 @HirDecl.Impl()
+declare ptr @HirDecl.Impl(i64)
 
 declare i64 @ImplHirDecl.__field_get_type_name(i64)
 
-declare i64 @HirDecl.Trait()
+declare ptr @HirDecl.Trait(i64)
 
 declare i64 @TraitHirDecl.__field_get_name(i64)
 
@@ -443,30 +449,30 @@ declare i64 @TraitHirDecl.__field_get_name(i64)
 !15 = distinct !DISubprogram(name: "print_usage", linkageName: "print_usage", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !16 = distinct !DISubprogram(name: "read_file", linkageName: "read_file", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !17)
 !17 = !{!18, !19, !20, !21}
-!18 = !DILocalVariable(name: "fd", scope: !16, file: !1, line: 71, type: !7)
-!19 = !DILocalVariable(name: "size", scope: !16, file: !1, line: 77, type: !7)
-!20 = !DILocalVariable(name: "buf", scope: !16, file: !1, line: 86, type: !7)
-!21 = !DILocalVariable(name: "bytes_read", scope: !16, file: !1, line: 93, type: !7)
-!22 = !DILocation(line: 71, column: 5, scope: !16)
-!23 = !DILocation(line: 71, scope: !16)
-!24 = !DILocation(line: 77, column: 5, scope: !16)
-!25 = !DILocation(line: 77, scope: !16)
-!26 = !DILocation(line: 86, column: 5, scope: !16)
-!27 = !DILocation(line: 86, scope: !16)
-!28 = !DILocation(line: 93, column: 5, scope: !16)
-!29 = !DILocation(line: 93, scope: !16)
-!30 = !DILocation(line: 101, column: 25, scope: !16)
-!31 = !DILocation(line: 102, column: 5, scope: !16)
+!18 = !DILocalVariable(name: "fd", scope: !16, file: !1, line: 74, type: !7)
+!19 = !DILocalVariable(name: "size", scope: !16, file: !1, line: 80, type: !7)
+!20 = !DILocalVariable(name: "buf", scope: !16, file: !1, line: 89, type: !7)
+!21 = !DILocalVariable(name: "bytes_read", scope: !16, file: !1, line: 96, type: !7)
+!22 = !DILocation(line: 74, column: 5, scope: !16)
+!23 = !DILocation(line: 74, scope: !16)
+!24 = !DILocation(line: 80, column: 5, scope: !16)
+!25 = !DILocation(line: 80, scope: !16)
+!26 = !DILocation(line: 89, column: 5, scope: !16)
+!27 = !DILocation(line: 89, scope: !16)
+!28 = !DILocation(line: 96, column: 5, scope: !16)
+!29 = !DILocation(line: 96, scope: !16)
+!30 = !DILocation(line: 104, column: 25, scope: !16)
+!31 = !DILocation(line: 105, column: 5, scope: !16)
 !32 = distinct !DISubprogram(name: "print_hir_decl_names", linkageName: "print_hir_decl_names", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !33)
 !33 = !{!34, !35, !36}
-!34 = !DILocalVariable(name: "n", scope: !32, file: !1, line: 111, type: !7)
-!35 = !DILocalVariable(name: "i", scope: !32, file: !1, line: 112, type: !7)
-!36 = !DILocalVariable(name: "d", scope: !32, file: !1, line: 114, type: !7)
-!37 = !DILocation(line: 111, column: 5, scope: !32)
-!38 = !DILocation(line: 111, scope: !32)
-!39 = !DILocation(line: 112, column: 5, scope: !32)
-!40 = !DILocation(line: 112, scope: !32)
-!41 = !DILocation(line: 113, column: 5, scope: !32)
-!42 = !DILocation(line: 114, column: 9, scope: !32)
-!43 = !DILocation(line: 114, scope: !32)
-!44 = !DILocation(line: 137, column: 11, scope: !32)
+!34 = !DILocalVariable(name: "n", scope: !32, file: !1, line: 114, type: !7)
+!35 = !DILocalVariable(name: "i", scope: !32, file: !1, line: 115, type: !7)
+!36 = !DILocalVariable(name: "d", scope: !32, file: !1, line: 117, type: !7)
+!37 = !DILocation(line: 114, column: 5, scope: !32)
+!38 = !DILocation(line: 114, scope: !32)
+!39 = !DILocation(line: 115, column: 5, scope: !32)
+!40 = !DILocation(line: 115, scope: !32)
+!41 = !DILocation(line: 116, column: 5, scope: !32)
+!42 = !DILocation(line: 117, column: 9, scope: !32)
+!43 = !DILocation(line: 117, scope: !32)
+!44 = !DILocation(line: 140, column: 11, scope: !32)

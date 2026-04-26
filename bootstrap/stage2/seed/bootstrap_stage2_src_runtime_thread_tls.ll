@@ -529,27 +529,28 @@ while.body:                                       ; preds = %while.cond
   %slots7 = load i64, ptr %field6, align 8, !dbg !43
   %i8 = load i64, ptr %i, align 8, !dbg !43
   %idx = call i64 @List.__index(i64 %slots7, i64 %i8), !dbg !43
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !43
-  %fget = call i64 @TlsSlot.__field_get_id(ptr %f.ptr), !dbg !43
-  %slot_id9 = load i64, ptr %slot_id, align 8, !dbg !43
-  %eq = icmp eq i64 %fget, %slot_id9, !dbg !43
+  %s.ptr9 = inttoptr i64 %idx to ptr, !dbg !43
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 0, !dbg !43
+  %id = load i64, ptr %field10, align 8, !dbg !43
+  %slot_id11 = load i64, ptr %slot_id, align 8, !dbg !43
+  %eq = icmp eq i64 %id, %slot_id11, !dbg !43
   %eq.i64 = zext i1 %eq to i64, !dbg !43
-  %cond10 = trunc i64 %eq.i64 to i1, !dbg !43
-  br i1 %cond10, label %then, label %else, !dbg !43
+  %cond12 = trunc i64 %eq.i64 to i1, !dbg !43
+  br i1 %cond12, label %then, label %else, !dbg !43
 
 while.end:                                        ; preds = %while.cond
   ret i64 -1, !dbg !44
 
 then:                                             ; preds = %while.body
-  %i11 = load i64, ptr %i, align 8, !dbg !45
-  ret i64 %i11, !dbg !45
+  %i13 = load i64, ptr %i, align 8, !dbg !45
+  ret i64 %i13, !dbg !45
 
 else:                                             ; preds = %while.body
   br label %merge, !dbg !45
 
 merge:                                            ; preds = %else
-  %i12 = load i64, ptr %i, align 8, !dbg !46
-  %add = add i64 %i12, 1, !dbg !46
+  %i14 = load i64, ptr %i, align 8, !dbg !46
+  %add = add i64 %i14, 1, !dbg !46
   store i64 %add, ptr %i, align 8, !dbg !46
   br label %while.cond, !dbg !46
 }
@@ -762,31 +763,32 @@ merge8:                                           ; preds = %else7
   %target = alloca i64, align 8, !dbg !91
   store i64 %idx13, ptr %target, align 8, !dbg !91
     #dbg_declare(ptr %target, !81, !DIExpression(), !92)
-  %f.ptr = inttoptr i64 %idx13 to ptr, !dbg !91
-  %fget = call i64 @TlsSlot.__field_get_state(ptr %f.ptr), !dbg !91
+  %s.ptr14 = inttoptr i64 %idx13 to ptr, !dbg !91
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 1, !dbg !91
+  %state = load i64, ptr %field15, align 8, !dbg !91
   %match.res = alloca i64, align 8, !dbg !91
   store i64 0, ptr %match.res, align 8, !dbg !91
-  %tag = and i64 %fget, 255, !dbg !91
+  %tag = and i64 %state, 255, !dbg !91
   %match.cmp = icmp eq i64 %tag, 2, !dbg !91
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !91
 
-match.end:                                        ; preds = %match.arm14
+match.end:                                        ; preds = %match.arm16
   %match.val = load i64, ptr %match.res, align 8, !dbg !93
   %new_slots = alloca i64, align 8, !dbg !94
-  %call15 = call i64 @List.new(), !dbg !94
-  store i64 %call15, ptr %new_slots, align 8, !dbg !94
+  %call17 = call i64 @List.new(), !dbg !94
+  store i64 %call17, ptr %new_slots, align 8, !dbg !94
     #dbg_declare(ptr %new_slots, !82, !DIExpression(), !95)
   %i = alloca i64, align 8, !dbg !96
   store i64 0, ptr %i, align 8, !dbg !96
     #dbg_declare(ptr %i, !83, !DIExpression(), !97)
-  %reg16 = load ptr, ptr %reg, align 8, !dbg !98
-  %v.i6417 = ptrtoint ptr %reg16 to i64, !dbg !98
-  %s.ptr18 = inttoptr i64 %v.i6417 to ptr, !dbg !98
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 0, !dbg !98
-  %slots20 = load i64, ptr %field19, align 8, !dbg !98
-  %call21 = call i64 @List.len(i64 %slots20), !dbg !98
+  %reg18 = load ptr, ptr %reg, align 8, !dbg !98
+  %v.i6419 = ptrtoint ptr %reg18 to i64, !dbg !98
+  %s.ptr20 = inttoptr i64 %v.i6419 to ptr, !dbg !98
+  %field21 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr20, i32 0, i32 0, !dbg !98
+  %slots22 = load i64, ptr %field21, align 8, !dbg !98
+  %call23 = call i64 @List.len(i64 %slots22), !dbg !98
   %len = alloca i64, align 8, !dbg !98
-  store i64 %call21, ptr %len, align 8, !dbg !98
+  store i64 %call23, ptr %len, align 8, !dbg !98
     #dbg_declare(ptr %len, !84, !DIExpression(), !99)
   br label %while.cond, !dbg !100
 
@@ -794,89 +796,92 @@ match.arm:                                        ; preds = %merge8
   ret i1 false, !dbg !93
 
 match.next:                                       ; preds = %merge8
-  br label %match.arm14, !dbg !93
+  br label %match.arm16, !dbg !93
 
-match.arm14:                                      ; preds = %match.next
+match.arm16:                                      ; preds = %match.next
   br label %match.end, !dbg !93
 
-while.cond:                                       ; preds = %merge30, %match.end
-  %i22 = load i64, ptr %i, align 8, !dbg !100
-  %lt23 = icmp slt i64 %i22, %call21, !dbg !100
-  %lt.i6424 = zext i1 %lt23 to i64, !dbg !100
-  %cond25 = trunc i64 %lt.i6424 to i1, !dbg !100
-  br i1 %cond25, label %while.body, label %while.end, !dbg !100
+while.cond:                                       ; preds = %merge32, %match.end
+  %i24 = load i64, ptr %i, align 8, !dbg !100
+  %lt25 = icmp slt i64 %i24, %call23, !dbg !100
+  %lt.i6426 = zext i1 %lt25 to i64, !dbg !100
+  %cond27 = trunc i64 %lt.i6426 to i1, !dbg !100
+  br i1 %cond27, label %while.body, label %while.end, !dbg !100
 
 while.body:                                       ; preds = %while.cond
-  %i26 = load i64, ptr %i, align 8, !dbg !100
-  %eq = icmp eq i64 %i26, %call, !dbg !100
+  %i28 = load i64, ptr %i, align 8, !dbg !100
+  %eq = icmp eq i64 %i28, %call, !dbg !100
   %eq.i64 = zext i1 %eq to i64, !dbg !100
-  %cond27 = trunc i64 %eq.i64 to i1, !dbg !100
-  br i1 %cond27, label %then28, label %else29, !dbg !100
+  %cond29 = trunc i64 %eq.i64 to i1, !dbg !100
+  br i1 %cond29, label %then30, label %else31, !dbg !100
 
 while.end:                                        ; preds = %while.cond
-  %new_slots64 = load i64, ptr %new_slots, align 8, !dbg !101
-  %reg65 = load ptr, ptr %reg, align 8, !dbg !101
-  %v.i6466 = ptrtoint ptr %reg65 to i64, !dbg !101
-  %s.ptr67 = inttoptr i64 %v.i6466 to ptr, !dbg !101
-  %field68 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr67, i32 0, i32 0, !dbg !101
-  store i64 %new_slots64, ptr %field68, align 8, !dbg !101
+  %new_slots66 = load i64, ptr %new_slots, align 8, !dbg !101
+  %reg67 = load ptr, ptr %reg, align 8, !dbg !101
+  %v.i6468 = ptrtoint ptr %reg67 to i64, !dbg !101
+  %s.ptr69 = inttoptr i64 %v.i6468 to ptr, !dbg !101
+  %field70 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr69, i32 0, i32 0, !dbg !101
+  store i64 %new_slots66, ptr %field70, align 8, !dbg !101
   ret i1 true, !dbg !102
 
-then28:                                           ; preds = %while.body
-  %reg31 = load ptr, ptr %reg, align 8, !dbg !103
-  %v.i6432 = ptrtoint ptr %reg31 to i64, !dbg !103
-  %s.ptr33 = inttoptr i64 %v.i6432 to ptr, !dbg !103
-  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr33, i32 0, i32 0, !dbg !103
-  %slots35 = load i64, ptr %field34, align 8, !dbg !103
-  %i36 = load i64, ptr %i, align 8, !dbg !103
-  %idx37 = call i64 @List.__index(i64 %slots35, i64 %i36), !dbg !103
+then30:                                           ; preds = %while.body
+  %reg33 = load ptr, ptr %reg, align 8, !dbg !103
+  %v.i6434 = ptrtoint ptr %reg33 to i64, !dbg !103
+  %s.ptr35 = inttoptr i64 %v.i6434 to ptr, !dbg !103
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 0, !dbg !103
+  %slots37 = load i64, ptr %field36, align 8, !dbg !103
+  %i38 = load i64, ptr %i, align 8, !dbg !103
+  %idx39 = call i64 @List.__index(i64 %slots37, i64 %i38), !dbg !103
   %src = alloca i64, align 8, !dbg !103
-  store i64 %idx37, ptr %src, align 8, !dbg !103
+  store i64 %idx39, ptr %src, align 8, !dbg !103
     #dbg_declare(ptr %src, !85, !DIExpression(), !104)
   %updated = alloca ptr, align 8, !dbg !105
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !105
-  %f.ptr38 = inttoptr i64 %idx37 to ptr, !dbg !105
-  %fget39 = call i64 @TlsSlot.__field_get_id(ptr %f.ptr38), !dbg !105
-  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !105
-  store i64 %fget39, ptr %field40, align 8, !dbg !105
-  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !105
-  store i64 1, ptr %field41, align 8, !dbg !105
-  %value42 = load i64, ptr %value, align 8, !dbg !105
-  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !105
-  store i64 %value42, ptr %field43, align 8, !dbg !105
-  %f.ptr44 = inttoptr i64 %idx37 to ptr, !dbg !105
-  %fget45 = call i64 @TlsArena.__field_get_thread_id(ptr %f.ptr44), !dbg !105
-  %field46 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !105
-  store i64 %fget45, ptr %field46, align 8, !dbg !105
-  %f.ptr47 = inttoptr i64 %idx37 to ptr, !dbg !105
-  %fget48 = call i64 @TlsSlot.__field_get_name(ptr %f.ptr47), !dbg !105
-  %field49 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !105
-  store i64 %fget48, ptr %field49, align 8, !dbg !105
+  %s.ptr40 = inttoptr i64 %idx39 to ptr, !dbg !105
+  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr40, i32 0, i32 0, !dbg !105
+  %id = load i64, ptr %field41, align 8, !dbg !105
+  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !105
+  store i64 %id, ptr %field42, align 8, !dbg !105
+  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !105
+  store i64 1, ptr %field43, align 8, !dbg !105
+  %value44 = load i64, ptr %value, align 8, !dbg !105
+  %field45 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !105
+  store i64 %value44, ptr %field45, align 8, !dbg !105
+  %s.ptr46 = inttoptr i64 %idx39 to ptr, !dbg !105
+  %field47 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr46, i32 0, i32 3, !dbg !105
+  %thread_id = load i64, ptr %field47, align 8, !dbg !105
+  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !105
+  store i64 %thread_id, ptr %field48, align 8, !dbg !105
+  %s.ptr49 = inttoptr i64 %idx39 to ptr, !dbg !105
+  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 4, !dbg !105
+  %name = load i64, ptr %field50, align 8, !dbg !105
+  %field51 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !105
+  store i64 %name, ptr %field51, align 8, !dbg !105
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !105
   store i64 %struct.i64, ptr %updated, align 8, !dbg !105
     #dbg_declare(ptr %updated, !86, !DIExpression(), !106)
-  %new_slots50 = load i64, ptr %new_slots, align 8, !dbg !105
-  %updated51 = load ptr, ptr %updated, align 8, !dbg !105
-  %v.i6452 = ptrtoint ptr %updated51 to i64, !dbg !105
-  %call53 = call i64 @List.push(i64 %new_slots50, i64 %v.i6452), !dbg !105
-  br label %merge30, !dbg !105
+  %new_slots52 = load i64, ptr %new_slots, align 8, !dbg !105
+  %updated53 = load ptr, ptr %updated, align 8, !dbg !105
+  %v.i6454 = ptrtoint ptr %updated53 to i64, !dbg !105
+  %call55 = call i64 @List.push(i64 %new_slots52, i64 %v.i6454), !dbg !105
+  br label %merge32, !dbg !105
 
-else29:                                           ; preds = %while.body
-  %new_slots54 = load i64, ptr %new_slots, align 8, !dbg !105
-  %reg55 = load ptr, ptr %reg, align 8, !dbg !105
-  %v.i6456 = ptrtoint ptr %reg55 to i64, !dbg !105
-  %s.ptr57 = inttoptr i64 %v.i6456 to ptr, !dbg !105
-  %field58 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr57, i32 0, i32 0, !dbg !105
-  %slots59 = load i64, ptr %field58, align 8, !dbg !105
-  %i60 = load i64, ptr %i, align 8, !dbg !105
-  %idx61 = call i64 @List.__index(i64 %slots59, i64 %i60), !dbg !105
-  %call62 = call i64 @List.push(i64 %new_slots54, i64 %idx61), !dbg !105
-  br label %merge30, !dbg !105
+else31:                                           ; preds = %while.body
+  %new_slots56 = load i64, ptr %new_slots, align 8, !dbg !105
+  %reg57 = load ptr, ptr %reg, align 8, !dbg !105
+  %v.i6458 = ptrtoint ptr %reg57 to i64, !dbg !105
+  %s.ptr59 = inttoptr i64 %v.i6458 to ptr, !dbg !105
+  %field60 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr59, i32 0, i32 0, !dbg !105
+  %slots61 = load i64, ptr %field60, align 8, !dbg !105
+  %i62 = load i64, ptr %i, align 8, !dbg !105
+  %idx63 = call i64 @List.__index(i64 %slots61, i64 %i62), !dbg !105
+  %call64 = call i64 @List.push(i64 %new_slots56, i64 %idx63), !dbg !105
+  br label %merge32, !dbg !105
 
-merge30:                                          ; preds = %else29, %then28
-  %ifval = phi i64 [ %call53, %then28 ], [ %call62, %else29 ], !dbg !105
-  %i63 = load i64, ptr %i, align 8, !dbg !107
-  %add = add i64 %i63, 1, !dbg !107
+merge32:                                          ; preds = %else31, %then30
+  %ifval = phi i64 [ %call55, %then30 ], [ %call64, %else31 ], !dbg !105
+  %i65 = load i64, ptr %i, align 8, !dbg !107
+  %add = add i64 %i65, 1, !dbg !107
   store i64 %add, ptr %i, align 8, !dbg !107
   br label %while.cond, !dbg !107
 }
@@ -957,12 +962,12 @@ while.body:                                       ; preds = %while.cond
   br i1 %cond20, label %then21, label %else22, !dbg !126
 
 while.end:                                        ; preds = %while.cond
-  %new_slots54 = load i64, ptr %new_slots, align 8, !dbg !127
-  %reg55 = load ptr, ptr %reg, align 8, !dbg !127
-  %v.i6456 = ptrtoint ptr %reg55 to i64, !dbg !127
-  %s.ptr57 = inttoptr i64 %v.i6456 to ptr, !dbg !127
-  %field58 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr57, i32 0, i32 0, !dbg !127
-  store i64 %new_slots54, ptr %field58, align 8, !dbg !127
+  %new_slots56 = load i64, ptr %new_slots, align 8, !dbg !127
+  %reg57 = load ptr, ptr %reg, align 8, !dbg !127
+  %v.i6458 = ptrtoint ptr %reg57 to i64, !dbg !127
+  %s.ptr59 = inttoptr i64 %v.i6458 to ptr, !dbg !127
+  %field60 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr59, i32 0, i32 0, !dbg !127
+  store i64 %new_slots56, ptr %field60, align 8, !dbg !127
   ret i1 true, !dbg !128
 
 then21:                                           ; preds = %while.body
@@ -978,47 +983,50 @@ then21:                                           ; preds = %while.body
     #dbg_declare(ptr %src, !114, !DIExpression(), !130)
   %destroyed = alloca ptr, align 8, !dbg !131
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !131
-  %f.ptr = inttoptr i64 %idx30 to ptr, !dbg !131
-  %fget = call i64 @TlsSlot.__field_get_id(ptr %f.ptr), !dbg !131
-  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !131
-  store i64 %fget, ptr %field31, align 8, !dbg !131
-  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !131
-  store i64 2, ptr %field32, align 8, !dbg !131
-  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !131
-  store i64 0, ptr %field33, align 8, !dbg !131
-  %f.ptr34 = inttoptr i64 %idx30 to ptr, !dbg !131
-  %fget35 = call i64 @TlsArena.__field_get_thread_id(ptr %f.ptr34), !dbg !131
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !131
-  store i64 %fget35, ptr %field36, align 8, !dbg !131
-  %f.ptr37 = inttoptr i64 %idx30 to ptr, !dbg !131
-  %fget38 = call i64 @TlsSlot.__field_get_name(ptr %f.ptr37), !dbg !131
-  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !131
-  store i64 %fget38, ptr %field39, align 8, !dbg !131
+  %s.ptr31 = inttoptr i64 %idx30 to ptr, !dbg !131
+  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 0, !dbg !131
+  %id = load i64, ptr %field32, align 8, !dbg !131
+  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !131
+  store i64 %id, ptr %field33, align 8, !dbg !131
+  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !131
+  store i64 2, ptr %field34, align 8, !dbg !131
+  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !131
+  store i64 0, ptr %field35, align 8, !dbg !131
+  %s.ptr36 = inttoptr i64 %idx30 to ptr, !dbg !131
+  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr36, i32 0, i32 3, !dbg !131
+  %thread_id = load i64, ptr %field37, align 8, !dbg !131
+  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !131
+  store i64 %thread_id, ptr %field38, align 8, !dbg !131
+  %s.ptr39 = inttoptr i64 %idx30 to ptr, !dbg !131
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr39, i32 0, i32 4, !dbg !131
+  %name = load i64, ptr %field40, align 8, !dbg !131
+  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !131
+  store i64 %name, ptr %field41, align 8, !dbg !131
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !131
   store i64 %struct.i64, ptr %destroyed, align 8, !dbg !131
     #dbg_declare(ptr %destroyed, !115, !DIExpression(), !132)
-  %new_slots40 = load i64, ptr %new_slots, align 8, !dbg !131
-  %destroyed41 = load ptr, ptr %destroyed, align 8, !dbg !131
-  %v.i6442 = ptrtoint ptr %destroyed41 to i64, !dbg !131
-  %call43 = call i64 @List.push(i64 %new_slots40, i64 %v.i6442), !dbg !131
+  %new_slots42 = load i64, ptr %new_slots, align 8, !dbg !131
+  %destroyed43 = load ptr, ptr %destroyed, align 8, !dbg !131
+  %v.i6444 = ptrtoint ptr %destroyed43 to i64, !dbg !131
+  %call45 = call i64 @List.push(i64 %new_slots42, i64 %v.i6444), !dbg !131
   br label %merge23, !dbg !131
 
 else22:                                           ; preds = %while.body
-  %new_slots44 = load i64, ptr %new_slots, align 8, !dbg !131
-  %reg45 = load ptr, ptr %reg, align 8, !dbg !131
-  %v.i6446 = ptrtoint ptr %reg45 to i64, !dbg !131
-  %s.ptr47 = inttoptr i64 %v.i6446 to ptr, !dbg !131
-  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr47, i32 0, i32 0, !dbg !131
-  %slots49 = load i64, ptr %field48, align 8, !dbg !131
-  %i50 = load i64, ptr %i, align 8, !dbg !131
-  %idx51 = call i64 @List.__index(i64 %slots49, i64 %i50), !dbg !131
-  %call52 = call i64 @List.push(i64 %new_slots44, i64 %idx51), !dbg !131
+  %new_slots46 = load i64, ptr %new_slots, align 8, !dbg !131
+  %reg47 = load ptr, ptr %reg, align 8, !dbg !131
+  %v.i6448 = ptrtoint ptr %reg47 to i64, !dbg !131
+  %s.ptr49 = inttoptr i64 %v.i6448 to ptr, !dbg !131
+  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 0, !dbg !131
+  %slots51 = load i64, ptr %field50, align 8, !dbg !131
+  %i52 = load i64, ptr %i, align 8, !dbg !131
+  %idx53 = call i64 @List.__index(i64 %slots51, i64 %i52), !dbg !131
+  %call54 = call i64 @List.push(i64 %new_slots46, i64 %idx53), !dbg !131
   br label %merge23, !dbg !131
 
 merge23:                                          ; preds = %else22, %then21
-  %ifval = phi i64 [ %call43, %then21 ], [ %call52, %else22 ], !dbg !131
-  %i53 = load i64, ptr %i, align 8, !dbg !133
-  %add = add i64 %i53, 1, !dbg !133
+  %ifval = phi i64 [ %call45, %then21 ], [ %call54, %else22 ], !dbg !131
+  %i55 = load i64, ptr %i, align 8, !dbg !133
+  %add = add i64 %i55, 1, !dbg !133
   store i64 %add, ptr %i, align 8, !dbg !133
   br label %while.cond, !dbg !133
 }
@@ -1066,46 +1074,49 @@ while.body:                                       ; preds = %while.cond
     #dbg_declare(ptr %src, !139, !DIExpression(), !149)
   %destroyed = alloca ptr, align 8, !dbg !150
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !150
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !150
-  %fget = call i64 @TlsSlot.__field_get_id(ptr %f.ptr), !dbg !150
-  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !150
-  store i64 %fget, ptr %field10, align 8, !dbg !150
-  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !150
-  store i64 2, ptr %field11, align 8, !dbg !150
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !150
-  store i64 0, ptr %field12, align 8, !dbg !150
-  %f.ptr13 = inttoptr i64 %idx to ptr, !dbg !150
-  %fget14 = call i64 @TlsArena.__field_get_thread_id(ptr %f.ptr13), !dbg !150
-  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !150
-  store i64 %fget14, ptr %field15, align 8, !dbg !150
-  %f.ptr16 = inttoptr i64 %idx to ptr, !dbg !150
-  %fget17 = call i64 @TlsSlot.__field_get_name(ptr %f.ptr16), !dbg !150
-  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !150
-  store i64 %fget17, ptr %field18, align 8, !dbg !150
+  %s.ptr10 = inttoptr i64 %idx to ptr, !dbg !150
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !150
+  %id = load i64, ptr %field11, align 8, !dbg !150
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !150
+  store i64 %id, ptr %field12, align 8, !dbg !150
+  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !150
+  store i64 2, ptr %field13, align 8, !dbg !150
+  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !150
+  store i64 0, ptr %field14, align 8, !dbg !150
+  %s.ptr15 = inttoptr i64 %idx to ptr, !dbg !150
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 3, !dbg !150
+  %thread_id = load i64, ptr %field16, align 8, !dbg !150
+  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !150
+  store i64 %thread_id, ptr %field17, align 8, !dbg !150
+  %s.ptr18 = inttoptr i64 %idx to ptr, !dbg !150
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 4, !dbg !150
+  %name = load i64, ptr %field19, align 8, !dbg !150
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !150
+  store i64 %name, ptr %field20, align 8, !dbg !150
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !150
   store i64 %struct.i64, ptr %destroyed, align 8, !dbg !150
     #dbg_declare(ptr %destroyed, !140, !DIExpression(), !151)
-  %new_slots19 = load i64, ptr %new_slots, align 8, !dbg !150
-  %destroyed20 = load ptr, ptr %destroyed, align 8, !dbg !150
-  %v.i6421 = ptrtoint ptr %destroyed20 to i64, !dbg !150
-  %call22 = call i64 @List.push(i64 %new_slots19, i64 %v.i6421), !dbg !150
-  %ri23 = load i64, ptr %ri, align 8, !dbg !152
-  %sub24 = sub i64 %ri23, 1, !dbg !152
-  store i64 %sub24, ptr %ri, align 8, !dbg !152
+  %new_slots21 = load i64, ptr %new_slots, align 8, !dbg !150
+  %destroyed22 = load ptr, ptr %destroyed, align 8, !dbg !150
+  %v.i6423 = ptrtoint ptr %destroyed22 to i64, !dbg !150
+  %call24 = call i64 @List.push(i64 %new_slots21, i64 %v.i6423), !dbg !150
+  %ri25 = load i64, ptr %ri, align 8, !dbg !152
+  %sub26 = sub i64 %ri25, 1, !dbg !152
+  store i64 %sub26, ptr %ri, align 8, !dbg !152
   br label %while.cond, !dbg !152
 
 while.end:                                        ; preds = %while.cond
-  %new_slots25 = load i64, ptr %new_slots, align 8, !dbg !153
-  %reg26 = load ptr, ptr %reg, align 8, !dbg !153
-  %v.i6427 = ptrtoint ptr %reg26 to i64, !dbg !153
-  %s.ptr28 = inttoptr i64 %v.i6427 to ptr, !dbg !153
-  %field29 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr28, i32 0, i32 0, !dbg !153
-  store i64 %new_slots25, ptr %field29, align 8, !dbg !153
-  %reg30 = load ptr, ptr %reg, align 8, !dbg !154
-  %v.i6431 = ptrtoint ptr %reg30 to i64, !dbg !154
-  %s.ptr32 = inttoptr i64 %v.i6431 to ptr, !dbg !154
-  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr32, i32 0, i32 3, !dbg !154
-  store i64 0, ptr %field33, align 8, !dbg !154
+  %new_slots27 = load i64, ptr %new_slots, align 8, !dbg !153
+  %reg28 = load ptr, ptr %reg, align 8, !dbg !153
+  %v.i6429 = ptrtoint ptr %reg28 to i64, !dbg !153
+  %s.ptr30 = inttoptr i64 %v.i6429 to ptr, !dbg !153
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 0, !dbg !153
+  store i64 %new_slots27, ptr %field31, align 8, !dbg !153
+  %reg32 = load ptr, ptr %reg, align 8, !dbg !154
+  %v.i6433 = ptrtoint ptr %reg32 to i64, !dbg !154
+  %s.ptr34 = inttoptr i64 %v.i6433 to ptr, !dbg !154
+  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr34, i32 0, i32 3, !dbg !154
+  store i64 0, ptr %field35, align 8, !dbg !154
   ret void, !dbg !154
 }
 

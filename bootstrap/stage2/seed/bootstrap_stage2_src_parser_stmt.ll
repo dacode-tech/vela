@@ -2452,7 +2452,7 @@ declare i64 @Parser.parse_expr(i64)
 
 declare i64 @Parser.expect_newline(i64)
 
-declare i64 @Stmt.Return(i64)
+declare ptr @Stmt.Return(i64)
 
 declare noalias ptr @malloc(i32)
 
@@ -2472,9 +2472,9 @@ declare i64 @Parser.parse_type(i64)
 
 declare i64 @TokenKind.Assign()
 
-declare i64 @Stmt.VarDecl(i64)
+declare ptr @Stmt.VarDecl(i64)
 
-declare i64 @Stmt.ConstDecl(i64)
+declare ptr @Stmt.ConstDecl(i64)
 
 declare i64 @Parser.peek_kind(i64)
 
@@ -2531,9 +2531,9 @@ merge:                                            ; preds = %else
   ret i64 %struct.i64, !dbg !146
 }
 
-declare i64 @Expr.Range()
+declare ptr @Expr.Range(i64)
 
-declare i64 @Stmt.For(i64)
+declare ptr @Stmt.For(i64)
 
 declare i64 @RangeExpr.__field_get_start(i64)
 
@@ -2541,13 +2541,13 @@ declare i64 @RangeExpr.__field_get_end(i64)
 
 declare i64 @RangeExpr.__field_get_inclusive(i64)
 
-declare i64 @Stmt.Break(i64)
+declare ptr @Stmt.Break(i64)
 
-declare i64 @Stmt.Continue(i64)
+declare ptr @Stmt.Continue(i64)
 
-declare i64 @Stmt.Defer(i64)
+declare ptr @Stmt.Defer(i64)
 
-declare i64 @Stmt.Errdefer(i64)
+declare ptr @Stmt.Errdefer(i64)
 
 define i64 @Parser.finish_assign(ptr %0, i64 %1, i64 %2) !dbg !137 {
 entry:
@@ -2609,15 +2609,15 @@ declare i64 @TokenKind.ShrEq()
 
 declare i64 @Parser.advance_pos(i64)
 
-declare i64 @Stmt.Assign(i64)
+declare ptr @Stmt.Assign(i64)
 
-declare i64 @Expr.If()
+declare ptr @Expr.If(i64)
 
-declare i64 @Expr.Match()
+declare ptr @Expr.Match(i64)
 
-declare i64 @Expr.Block()
+declare ptr @Expr.Block(i64)
 
-declare i64 @Stmt.Expr(i64)
+declare ptr @Stmt.Expr(i64)
 
 declare i64 @Parser.skip_newlines(i64)
 
@@ -2631,7 +2631,7 @@ declare i64 @Token.__field_get_lexeme(i64)
 
 declare i64 @Parser.cur(i64)
 
-declare i64 @Expr.IntLit(i64)
+declare ptr @Expr.IntLit(i64)
 
 declare i64 @Parser.at_end(i64)
 
@@ -2769,7 +2769,7 @@ declare i64 @TokenKind.Minus()
 
 declare i64 @List.push(i64, i64)
 
-declare i64 @Expr.Ident(i64)
+declare ptr @Expr.Ident(i64)
 
 declare i64 @TokenKind.IntLit()
 
@@ -2991,13 +2991,13 @@ declare i64 @TokenKind.RParen()
 
 declare i64 @TokenKind.Comma()
 
-declare i64 @Expr.StringLit(i64)
+declare ptr @Expr.StringLit(i64)
 
 declare i64 @List.len(i64)
 
 declare i64 @List.__index(i64, i64)
 
-declare i64 @Expr.Call(i64)
+declare ptr @Expr.Call(i64)
 
 !llvm.dbg.cu = !{!0}
 

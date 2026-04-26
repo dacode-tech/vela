@@ -899,13 +899,13 @@ match.arm31:                                      ; preds = %match.next14
 
 declare i64 @BinaryExpr.__field_get_right(i64)
 
-declare i64 @Expr.IntLit()
+declare ptr @Expr.IntLit(i64)
 
 declare i64 @IntLitExpr.__field_get_value(i64)
 
 declare i64 @str_eq(ptr, ptr)
 
-declare i64 @Expr.FloatLit()
+declare ptr @Expr.FloatLit(i64)
 
 define internal i1 @is_float_zero(ptr %0) !dbg !22 {
 entry:
@@ -1456,7 +1456,7 @@ declare i64 @TokenKind.Shl()
 
 declare i64 @TokenKind.Shr()
 
-declare i64 @Type.Prim()
+declare ptr @Type.Prim(i64)
 
 declare i64 @PrimType.__field_get_name(i64)
 

@@ -471,126 +471,130 @@ declare i64 @is_pure_assign(i64)
 
 define internal i64 @stmt_dest_local(ptr %0) !dbg !90 {
 entry:
-  %stmt = alloca ptr, align 8, !dbg !91
-  store ptr %0, ptr %stmt, align 8, !dbg !91
-  %stmt1 = load i64, ptr %stmt, align 8, !dbg !91
-  %xm.ptr = inttoptr i64 %stmt1 to ptr, !dbg !91
-  %fget = call i64 @MirStmt.__field_get_kind(ptr %xm.ptr), !dbg !91
-  %match.res = alloca i64, align 8, !dbg !91
-  store i64 0, ptr %match.res, align 8, !dbg !91
-  %is.null = icmp eq i64 %fget, 0, !dbg !91
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !91
+  %stmt = alloca ptr, align 8, !dbg !94
+  store ptr %0, ptr %stmt, align 8, !dbg !94
+  %stmt1 = load i64, ptr %stmt, align 8, !dbg !94
+  %xm.ptr = inttoptr i64 %stmt1 to ptr, !dbg !94
+  %fget = call i64 @MirStmt.__field_get_kind(ptr %xm.ptr), !dbg !94
+  %match.res = alloca i64, align 8, !dbg !94
+  store i64 0, ptr %match.res, align 8, !dbg !94
+  %is.null = icmp eq i64 %fget, 0, !dbg !94
+  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !94
 
 tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %fget to ptr, !dbg !91
-  %tag.ptr = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr, i32 0, i32 0, !dbg !91
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !91
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !91
-  br label %tag.done, !dbg !91
+  %subj.ptr = inttoptr i64 %fget to ptr, !dbg !94
+  %tag.ptr = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr, i32 0, i32 0, !dbg !94
+  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !94
+  %tag.ext = zext i8 %tag.i8 to i64, !dbg !94
+  br label %tag.done, !dbg !94
 
 tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %fget, 255, !dbg !91
-  br label %tag.done, !dbg !91
+  %tag.mask = and i64 %fget, 255, !dbg !94
+  br label %tag.done, !dbg !94
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !91
-  %ctor.ptr = call ptr @MirInstr.Assign(), !dbg !91
-  %ctag.ptr = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr, i32 0, i32 0, !dbg !91
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !91
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !91
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !91
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !91
+  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !94
+  %ctor.ptr = call ptr @MirInstr.Assign(), !dbg !94
+  %ctag.ptr = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr, i32 0, i32 0, !dbg !94
+  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !94
+  %ctag = zext i8 %ctag.i8 to i64, !dbg !94
+  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !94
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !94
 
-match.end:                                        ; preds = %match.next22
-  %match.val = load i64, ptr %match.res, align 8, !dbg !97
-  ret i64 %match.val, !dbg !97
+match.end:                                        ; preds = %match.next21
+  %match.val = load i64, ptr %match.res, align 8, !dbg !100
+  ret i64 %match.val, !dbg !100
 
 match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !91
-  %pay.ptr = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr2, i32 0, i32 1, !dbg !91
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !91
-  %xm.ptr2 = inttoptr i64 %payload to ptr, !dbg !91
-  %fget3 = call i64 @AssignMirInstr.__field_get_dest(ptr %xm.ptr2), !dbg !91
-  %call = call i64 @List.len(i64 %fget3), !dbg !91
-  %eq = icmp eq i64 %call, 0, !dbg !91
-  %eq.i64 = zext i1 %eq to i64, !dbg !91
-  %cond = trunc i64 %eq.i64 to i1, !dbg !91
-  br i1 %cond, label %then, label %else, !dbg !91
+  %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !94
+  %pay.ptr = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr2, i32 0, i32 1, !dbg !94
+  %payload = load i64, ptr %pay.ptr, align 8, !dbg !94
+  %call = call i64 @AssignMirInstr.__field_get_dest(i64 %payload), !dbg !101
+  %a_dest = alloca i64, align 8, !dbg !101
+  store i64 %call, ptr %a_dest, align 8, !dbg !101
+    #dbg_declare(ptr %a_dest, !92, !DIExpression(), !102)
+  %call2 = call i64 @PlaceMirOp.__field_get_projections(i64 %call), !dbg !101
+  %call3 = call i64 @List.len(i64 %call2), !dbg !101
+  %eq = icmp eq i64 %call3, 0, !dbg !101
+  %eq.i64 = zext i1 %eq to i64, !dbg !101
+  %cond = trunc i64 %eq.i64 to i1, !dbg !101
+  br i1 %cond, label %then, label %else, !dbg !101
 
 match.next:                                       ; preds = %tag.done
-  %ctor.ptr7 = call ptr @MirInstr.Call(), !dbg !98
-  %ctag.ptr8 = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr7, i32 0, i32 0, !dbg !98
-  %ctag.i89 = load i8, ptr %ctag.ptr8, align 1, !dbg !98
-  %ctag10 = zext i8 %ctag.i89 to i64, !dbg !98
-  %match.cmp11 = icmp eq i64 %tag, %ctag10, !dbg !98
-  br i1 %match.cmp11, label %match.arm6, label %match.next12, !dbg !98
+  %ctor.ptr6 = call ptr @MirInstr.Call(), !dbg !103
+  %ctag.ptr7 = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr6, i32 0, i32 0, !dbg !103
+  %ctag.i88 = load i8, ptr %ctag.ptr7, align 1, !dbg !103
+  %ctag9 = zext i8 %ctag.i88 to i64, !dbg !103
+  %match.cmp10 = icmp eq i64 %tag, %ctag9, !dbg !103
+  br i1 %match.cmp10, label %match.arm5, label %match.next11, !dbg !103
 
 then:                                             ; preds = %match.arm
-  %xm.ptr4 = inttoptr i64 %payload to ptr, !dbg !99
-  %fget5 = call i64 @AssignMirInstr.__field_get_dest(ptr %xm.ptr4), !dbg !99
-  ret i64 %fget5, !dbg !99
+  %call4 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !104
+  ret i64 %call4, !dbg !104
 
 else:                                             ; preds = %match.arm
-  br label %merge, !dbg !99
+  br label %merge, !dbg !104
 
 merge:                                            ; preds = %else
-  ret i64 64, !dbg !98
+  ret i64 64, !dbg !103
 
-match.arm6:                                       ; preds = %match.next
-  %subj.ptr213 = inttoptr i64 %fget to ptr, !dbg !98
-  %pay.ptr14 = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr213, i32 0, i32 1, !dbg !98
-  %payload15 = load i64, ptr %pay.ptr14, align 8, !dbg !98
+match.arm5:                                       ; preds = %match.next
+  %subj.ptr212 = inttoptr i64 %fget to ptr, !dbg !103
+  %pay.ptr13 = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr212, i32 0, i32 1, !dbg !103
+  %payload14 = load i64, ptr %pay.ptr13, align 8, !dbg !103
+  ret i64 64, !dbg !105
+
+match.next11:                                     ; preds = %match.next
+  %ctor.ptr16 = call ptr @MirInstr.Drop(), !dbg !105
+  %ctag.ptr17 = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr16, i32 0, i32 0, !dbg !105
+  %ctag.i818 = load i8, ptr %ctag.ptr17, align 1, !dbg !105
+  %ctag19 = zext i8 %ctag.i818 to i64, !dbg !105
+  %match.cmp20 = icmp eq i64 %tag, %ctag19, !dbg !105
+  br i1 %match.cmp20, label %match.arm15, label %match.next21, !dbg !105
+
+match.arm15:                                      ; preds = %match.next11
+  %subj.ptr222 = inttoptr i64 %fget to ptr, !dbg !105
+  %pay.ptr23 = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr222, i32 0, i32 1, !dbg !105
+  %payload24 = load i64, ptr %pay.ptr23, align 8, !dbg !105
+  ret i64 64, !dbg !106
+
+match.next21:                                     ; preds = %match.next11
+  %ctor.ptr26 = call ptr @MirInstr.Phi(), !dbg !106
+  %ctag.ptr27 = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr26, i32 0, i32 0, !dbg !106
+  %ctag.i828 = load i8, ptr %ctag.ptr27, align 1, !dbg !106
+  %ctag29 = zext i8 %ctag.i828 to i64, !dbg !106
+  %match.cmp30 = icmp eq i64 %tag, %ctag29, !dbg !106
+  br i1 %match.cmp30, label %match.arm25, label %match.end, !dbg !106
+
+match.arm25:                                      ; preds = %match.next21
+  %subj.ptr231 = inttoptr i64 %fget to ptr, !dbg !106
+  %pay.ptr32 = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr231, i32 0, i32 1, !dbg !106
+  %payload33 = load i64, ptr %pay.ptr32, align 8, !dbg !106
+  %call34 = call i64 @PhiMirInstr.__field_get_dest(i64 %payload33), !dbg !107
+  %p_dest = alloca i64, align 8, !dbg !107
+  store i64 %call34, ptr %p_dest, align 8, !dbg !107
+    #dbg_declare(ptr %p_dest, !93, !DIExpression(), !108)
+  %call35 = call i64 @PlaceMirOp.__field_get_projections(i64 %call34), !dbg !107
+  %call36 = call i64 @List.len(i64 %call35), !dbg !107
+  %eq37 = icmp eq i64 %call36, 0, !dbg !107
+  %eq.i6438 = zext i1 %eq37 to i64, !dbg !107
+  %cond39 = trunc i64 %eq.i6438 to i1, !dbg !107
+  br i1 %cond39, label %then40, label %else41, !dbg !107
+
+then40:                                           ; preds = %match.arm25
+  %call43 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call34), !dbg !109
+  ret i64 %call43, !dbg !109
+
+else41:                                           ; preds = %match.arm25
+  br label %merge42, !dbg !109
+
+merge42:                                          ; preds = %else41
   ret i64 64, !dbg !100
-
-match.next12:                                     ; preds = %match.next
-  %ctor.ptr17 = call ptr @MirInstr.Drop(), !dbg !100
-  %ctag.ptr18 = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr17, i32 0, i32 0, !dbg !100
-  %ctag.i819 = load i8, ptr %ctag.ptr18, align 1, !dbg !100
-  %ctag20 = zext i8 %ctag.i819 to i64, !dbg !100
-  %match.cmp21 = icmp eq i64 %tag, %ctag20, !dbg !100
-  br i1 %match.cmp21, label %match.arm16, label %match.next22, !dbg !100
-
-match.arm16:                                      ; preds = %match.next12
-  %subj.ptr223 = inttoptr i64 %fget to ptr, !dbg !100
-  %pay.ptr24 = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr223, i32 0, i32 1, !dbg !100
-  %payload25 = load i64, ptr %pay.ptr24, align 8, !dbg !100
-  ret i64 64, !dbg !101
-
-match.next22:                                     ; preds = %match.next12
-  %ctor.ptr27 = call ptr @MirInstr.Phi(), !dbg !101
-  %ctag.ptr28 = getelementptr inbounds nuw %MirInstr, ptr %ctor.ptr27, i32 0, i32 0, !dbg !101
-  %ctag.i829 = load i8, ptr %ctag.ptr28, align 1, !dbg !101
-  %ctag30 = zext i8 %ctag.i829 to i64, !dbg !101
-  %match.cmp31 = icmp eq i64 %tag, %ctag30, !dbg !101
-  br i1 %match.cmp31, label %match.arm26, label %match.end, !dbg !101
-
-match.arm26:                                      ; preds = %match.next22
-  %subj.ptr232 = inttoptr i64 %fget to ptr, !dbg !101
-  %pay.ptr33 = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr232, i32 0, i32 1, !dbg !101
-  %payload34 = load i64, ptr %pay.ptr33, align 8, !dbg !101
-  %xm.ptr35 = inttoptr i64 %payload34 to ptr, !dbg !101
-  %fget36 = call i64 @PhiMirInstr.__field_get_dest(ptr %xm.ptr35), !dbg !101
-  %call37 = call i64 @List.len(i64 %fget36), !dbg !101
-  %eq38 = icmp eq i64 %call37, 0, !dbg !101
-  %eq.i6439 = zext i1 %eq38 to i64, !dbg !101
-  %cond40 = trunc i64 %eq.i6439 to i1, !dbg !101
-  br i1 %cond40, label %then41, label %else42, !dbg !101
-
-then41:                                           ; preds = %match.arm26
-  %xm.ptr44 = inttoptr i64 %payload34 to ptr, !dbg !102
-  %fget45 = call i64 @PhiMirInstr.__field_get_dest(ptr %xm.ptr44), !dbg !102
-  ret i64 %fget45, !dbg !102
-
-else42:                                           ; preds = %match.arm26
-  br label %merge43, !dbg !102
-
-merge43:                                          ; preds = %else42
-  ret i64 64, !dbg !97
 }
 
 declare i64 @is_live_at_exit(i64, i64, i64)
 
-define internal i1 @is_used_after(ptr %0, i64 %1, i64 %2, ptr %3, i64 %4) !dbg !92 {
+define internal i1 @is_used_after(ptr %0, i64 %1, i64 %2, ptr %3, i64 %4) !dbg !95 {
 entry:
   %stmts = alloca ptr, align 8, !dbg !89
   store ptr %0, ptr %stmts, align 8, !dbg !89
@@ -602,71 +606,71 @@ entry:
   store ptr %3, ptr %term, align 8, !dbg !89
   %num_locals = alloca i64, align 8, !dbg !89
   store i64 %4, ptr %num_locals, align 8, !dbg !89
-  %si1 = load i64, ptr %si, align 8, !dbg !103
-  %add = add i64 %si1, 1, !dbg !103
-  %stmts2 = load i64, ptr %stmts, align 8, !dbg !103
-  %call = call i64 @List.len(i64 %stmts2), !dbg !103
-  %j = alloca i64, align 8, !dbg !103
-  store i64 %add, ptr %j, align 8, !dbg !103
-  br label %for.cond, !dbg !103
+  %si1 = load i64, ptr %si, align 8, !dbg !110
+  %add = add i64 %si1, 1, !dbg !110
+  %stmts2 = load i64, ptr %stmts, align 8, !dbg !110
+  %call = call i64 @List.len(i64 %stmts2), !dbg !110
+  %j = alloca i64, align 8, !dbg !110
+  store i64 %add, ptr %j, align 8, !dbg !110
+  br label %for.cond, !dbg !110
 
 for.cond:                                         ; preds = %for.inc, %entry
-  %i = load i64, ptr %j, align 8, !dbg !103
-  %cmp = icmp slt i64 %i, %call, !dbg !103
-  br i1 %cmp, label %for.body, label %for.end, !dbg !103
+  %i = load i64, ptr %j, align 8, !dbg !110
+  %cmp = icmp slt i64 %i, %call, !dbg !110
+  br i1 %cmp, label %for.body, label %for.end, !dbg !110
 
 for.body:                                         ; preds = %for.cond
-  %stmts3 = load i64, ptr %stmts, align 8, !dbg !104
-  %j4 = load i64, ptr %j, align 8, !dbg !104
-  %call5 = call i64 @List.__index(i64 %stmts3, i64 %j4), !dbg !104
-  %later = alloca i64, align 8, !dbg !104
-  store i64 %call5, ptr %later, align 8, !dbg !104
-    #dbg_declare(ptr %later, !94, !DIExpression(), !105)
-  %num_locals6 = load i64, ptr %num_locals, align 8, !dbg !106
-  %call7 = call i64 @stmt_uses(i64 %call5, i64 %num_locals6), !dbg !106
-  %reads = alloca i64, align 8, !dbg !106
-  store i64 %call7, ptr %reads, align 8, !dbg !106
-    #dbg_declare(ptr %reads, !95, !DIExpression(), !107)
-  %local8 = load i64, ptr %local, align 8, !dbg !106
-  %call9 = call i64 @has_bit(i64 %call7, i64 %local8), !dbg !106
-  %cond = trunc i64 %call9 to i1, !dbg !106
-  br i1 %cond, label %then, label %else, !dbg !106
+  %stmts3 = load i64, ptr %stmts, align 8, !dbg !111
+  %j4 = load i64, ptr %j, align 8, !dbg !111
+  %call5 = call i64 @List.__index(i64 %stmts3, i64 %j4), !dbg !111
+  %later = alloca i64, align 8, !dbg !111
+  store i64 %call5, ptr %later, align 8, !dbg !111
+    #dbg_declare(ptr %later, !97, !DIExpression(), !112)
+  %num_locals6 = load i64, ptr %num_locals, align 8, !dbg !113
+  %call7 = call i64 @stmt_uses(i64 %call5, i64 %num_locals6), !dbg !113
+  %reads = alloca i64, align 8, !dbg !113
+  store i64 %call7, ptr %reads, align 8, !dbg !113
+    #dbg_declare(ptr %reads, !98, !DIExpression(), !114)
+  %local8 = load i64, ptr %local, align 8, !dbg !113
+  %call9 = call i64 @has_bit(i64 %call7, i64 %local8), !dbg !113
+  %cond = trunc i64 %call9 to i1, !dbg !113
+  br i1 %cond, label %then, label %else, !dbg !113
 
 for.inc:                                          ; preds = %merge
-  %i.cur = load i64, ptr %j, align 8, !dbg !108
-  %i.next = add i64 %i.cur, 1, !dbg !108
-  store i64 %i.next, ptr %j, align 8, !dbg !108
-  br label %for.cond, !dbg !108
+  %i.cur = load i64, ptr %j, align 8, !dbg !115
+  %i.next = add i64 %i.cur, 1, !dbg !115
+  store i64 %i.next, ptr %j, align 8, !dbg !115
+  br label %for.cond, !dbg !115
 
 for.end:                                          ; preds = %for.cond
-  %term10 = load i64, ptr %term, align 8, !dbg !109
-  %num_locals11 = load i64, ptr %num_locals, align 8, !dbg !109
-  %call12 = call i64 @term_uses(i64 %term10, i64 %num_locals11), !dbg !109
-  %term_reads = alloca i64, align 8, !dbg !109
-  store i64 %call12, ptr %term_reads, align 8, !dbg !109
-    #dbg_declare(ptr %term_reads, !96, !DIExpression(), !110)
-  %local13 = load i64, ptr %local, align 8, !dbg !109
-  %call14 = call i64 @has_bit(i64 %call12, i64 %local13), !dbg !109
-  %cond15 = trunc i64 %call14 to i1, !dbg !109
-  br i1 %cond15, label %then16, label %else17, !dbg !109
+  %term10 = load i64, ptr %term, align 8, !dbg !116
+  %num_locals11 = load i64, ptr %num_locals, align 8, !dbg !116
+  %call12 = call i64 @term_uses(i64 %term10, i64 %num_locals11), !dbg !116
+  %term_reads = alloca i64, align 8, !dbg !116
+  store i64 %call12, ptr %term_reads, align 8, !dbg !116
+    #dbg_declare(ptr %term_reads, !99, !DIExpression(), !117)
+  %local13 = load i64, ptr %local, align 8, !dbg !116
+  %call14 = call i64 @has_bit(i64 %call12, i64 %local13), !dbg !116
+  %cond15 = trunc i64 %call14 to i1, !dbg !116
+  br i1 %cond15, label %then16, label %else17, !dbg !116
 
 then:                                             ; preds = %for.body
-  ret i1 true, !dbg !108
+  ret i1 true, !dbg !115
 
 else:                                             ; preds = %for.body
-  br label %merge, !dbg !108
+  br label %merge, !dbg !115
 
 merge:                                            ; preds = %else
-  br label %for.inc, !dbg !108
+  br label %for.inc, !dbg !115
 
 then16:                                           ; preds = %for.end
-  ret i1 true, !dbg !111
+  ret i1 true, !dbg !118
 
 else17:                                           ; preds = %for.end
-  br label %merge18, !dbg !111
+  br label %merge18, !dbg !118
 
 merge18:                                          ; preds = %else17
-  ret i1 false, !dbg !91
+  ret i1 false, !dbg !94
 }
 
 declare i64 @stmt_uses(i64, i64)
@@ -677,95 +681,99 @@ declare i64 @term_uses(i64, i64)
 
 declare i64 @MirStmt.__field_get_kind(i64)
 
-declare i64 @MirInstr.Assign()
+declare ptr @MirInstr.Assign(i64)
 
 declare i64 @AssignMirInstr.__field_get_dest(i64)
 
-declare i64 @MirInstr.Call()
+declare i64 @PlaceMirOp.__field_get_projections(i64)
 
-declare i64 @MirInstr.Drop()
+declare i64 @PlaceMirOp.__field_get_local_id(i64)
 
-declare i64 @MirInstr.Phi()
+declare ptr @MirInstr.Call(i64)
+
+declare ptr @MirInstr.Drop(i64)
+
+declare ptr @MirInstr.Phi(i64)
 
 declare i64 @PhiMirInstr.__field_get_dest(i64)
 
-define ptr @run_dce(ptr %0, ptr %1) !dbg !112 {
+define ptr @run_dce(ptr %0, ptr %1) !dbg !119 {
 entry:
-  %body = alloca ptr, align 8, !dbg !97
-  store ptr %0, ptr %body, align 8, !dbg !97
-  %cfg = alloca ptr, align 8, !dbg !97
-  store ptr %1, ptr %cfg, align 8, !dbg !97
-  %body1 = load i64, ptr %body, align 8, !dbg !115
-  %cfg2 = load i64, ptr %cfg, align 8, !dbg !115
-  %call = call i64 @compute_liveness(i64 %body1, i64 %cfg2), !dbg !115
-  %liveness = alloca i64, align 8, !dbg !115
-  store i64 %call, ptr %liveness, align 8, !dbg !115
-    #dbg_declare(ptr %liveness, !114, !DIExpression(), !116)
-  %body3 = load i64, ptr %body, align 8, !dbg !117
-  %cfg4 = load i64, ptr %cfg, align 8, !dbg !117
-  %a.ptr = inttoptr i64 %body3 to ptr, !dbg !117
-  %a.ptr5 = inttoptr i64 %cfg4 to ptr, !dbg !117
-  %a.ptr6 = inttoptr i64 %call to ptr, !dbg !117
-  %call7 = call ptr @eliminate_dead_code(ptr %a.ptr, ptr %a.ptr5, ptr %a.ptr6), !dbg !117
-  %r.nat = ptrtoint ptr %call7 to i64, !dbg !117
-  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !117
-  ret ptr %ret.ptr, !dbg !117
+  %body = alloca ptr, align 8, !dbg !100
+  store ptr %0, ptr %body, align 8, !dbg !100
+  %cfg = alloca ptr, align 8, !dbg !100
+  store ptr %1, ptr %cfg, align 8, !dbg !100
+  %body1 = load i64, ptr %body, align 8, !dbg !122
+  %cfg2 = load i64, ptr %cfg, align 8, !dbg !122
+  %call = call i64 @compute_liveness(i64 %body1, i64 %cfg2), !dbg !122
+  %liveness = alloca i64, align 8, !dbg !122
+  store i64 %call, ptr %liveness, align 8, !dbg !122
+    #dbg_declare(ptr %liveness, !121, !DIExpression(), !123)
+  %body3 = load i64, ptr %body, align 8, !dbg !124
+  %cfg4 = load i64, ptr %cfg, align 8, !dbg !124
+  %a.ptr = inttoptr i64 %body3 to ptr, !dbg !124
+  %a.ptr5 = inttoptr i64 %cfg4 to ptr, !dbg !124
+  %a.ptr6 = inttoptr i64 %call to ptr, !dbg !124
+  %call7 = call ptr @eliminate_dead_code(ptr %a.ptr, ptr %a.ptr5, ptr %a.ptr6), !dbg !124
+  %r.nat = ptrtoint ptr %call7 to i64, !dbg !124
+  %ret.ptr = inttoptr i64 %r.nat to ptr, !dbg !124
+  ret ptr %ret.ptr, !dbg !124
 }
 
 declare i64 @compute_liveness(i64, i64)
 
-define i1 @had_changes(ptr %0) !dbg !118 {
+define i1 @had_changes(ptr %0) !dbg !125 {
 entry:
-  %result = alloca ptr, align 8, !dbg !117
-  store ptr %0, ptr %result, align 8, !dbg !117
-  %result1 = load ptr, ptr %result, align 8, !dbg !119
-  %v.i64 = ptrtoint ptr %result1 to i64, !dbg !119
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !119
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !119
-  %blocks_removed = load i64, ptr %field, align 8, !dbg !119
-  %gt = icmp sgt i64 %blocks_removed, 0, !dbg !119
-  %gt.i64 = zext i1 %gt to i64, !dbg !119
-  %or.l = trunc i64 %gt.i64 to i1, !dbg !119
-  br i1 %or.l, label %or.merge, label %or.rhs, !dbg !119
+  %result = alloca ptr, align 8, !dbg !124
+  store ptr %0, ptr %result, align 8, !dbg !124
+  %result1 = load ptr, ptr %result, align 8, !dbg !126
+  %v.i64 = ptrtoint ptr %result1 to i64, !dbg !126
+  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !126
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !126
+  %blocks_removed = load i64, ptr %field, align 8, !dbg !126
+  %gt = icmp sgt i64 %blocks_removed, 0, !dbg !126
+  %gt.i64 = zext i1 %gt to i64, !dbg !126
+  %or.l = trunc i64 %gt.i64 to i1, !dbg !126
+  br i1 %or.l, label %or.merge, label %or.rhs, !dbg !126
 
 or.rhs:                                           ; preds = %entry
-  %result2 = load ptr, ptr %result, align 8, !dbg !119
-  %v.i643 = ptrtoint ptr %result2 to i64, !dbg !119
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !119
-  %field5 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !119
-  %stmts_removed = load i64, ptr %field5, align 8, !dbg !119
-  %gt6 = icmp sgt i64 %stmts_removed, 0, !dbg !119
-  %gt.i647 = zext i1 %gt6 to i64, !dbg !119
-  br label %or.merge, !dbg !119
+  %result2 = load ptr, ptr %result, align 8, !dbg !126
+  %v.i643 = ptrtoint ptr %result2 to i64, !dbg !126
+  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !126
+  %field5 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !126
+  %stmts_removed = load i64, ptr %field5, align 8, !dbg !126
+  %gt6 = icmp sgt i64 %stmts_removed, 0, !dbg !126
+  %gt.i647 = zext i1 %gt6 to i64, !dbg !126
+  br label %or.merge, !dbg !126
 
 or.merge:                                         ; preds = %or.rhs, %entry
-  %or = phi i64 [ 1, %entry ], [ %gt.i647, %or.rhs ], !dbg !119
-  %r.i1 = trunc i64 %or to i1, !dbg !119
-  ret i1 %r.i1, !dbg !119
+  %or = phi i64 [ 1, %entry ], [ %gt.i647, %or.rhs ], !dbg !126
+  %r.i1 = trunc i64 %or to i1, !dbg !126
+  ret i1 %r.i1, !dbg !126
 }
 
-define i64 @dce_blocks_removed(ptr %0) !dbg !120 {
+define i64 @dce_blocks_removed(ptr %0) !dbg !127 {
 entry:
-  %result = alloca ptr, align 8, !dbg !119
-  store ptr %0, ptr %result, align 8, !dbg !119
-  %result1 = load ptr, ptr %result, align 8, !dbg !121
-  %v.i64 = ptrtoint ptr %result1 to i64, !dbg !121
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !121
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !121
-  %blocks_removed = load i64, ptr %field, align 8, !dbg !121
-  ret i64 %blocks_removed, !dbg !121
+  %result = alloca ptr, align 8, !dbg !126
+  store ptr %0, ptr %result, align 8, !dbg !126
+  %result1 = load ptr, ptr %result, align 8, !dbg !128
+  %v.i64 = ptrtoint ptr %result1 to i64, !dbg !128
+  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !128
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !128
+  %blocks_removed = load i64, ptr %field, align 8, !dbg !128
+  ret i64 %blocks_removed, !dbg !128
 }
 
-define i64 @dce_stmts_removed(ptr %0) !dbg !122 {
+define i64 @dce_stmts_removed(ptr %0) !dbg !129 {
 entry:
-  %result = alloca ptr, align 8, !dbg !121
-  store ptr %0, ptr %result, align 8, !dbg !121
-  %result1 = load ptr, ptr %result, align 8, !dbg !123
-  %v.i64 = ptrtoint ptr %result1 to i64, !dbg !123
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !123
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !123
-  %stmts_removed = load i64, ptr %field, align 8, !dbg !123
-  ret i64 %stmts_removed, !dbg !123
+  %result = alloca ptr, align 8, !dbg !128
+  store ptr %0, ptr %result, align 8, !dbg !128
+  %result1 = load ptr, ptr %result, align 8, !dbg !130
+  %v.i64 = ptrtoint ptr %result1 to i64, !dbg !130
+  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !130
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !130
+  %stmts_removed = load i64, ptr %field, align 8, !dbg !130
+  ret i64 %stmts_removed, !dbg !130
 }
 
 !llvm.dbg.cu = !{!0}
@@ -860,37 +868,44 @@ entry:
 !87 = !DILocation(line: 112, column: 9, scope: !80)
 !88 = !DILocation(line: 116, column: 9, scope: !80)
 !89 = !DILocation(line: 118, column: 5, scope: !80)
-!90 = distinct !DISubprogram(name: "stmt_dest_local", linkageName: "stmt_dest_local", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!91 = !DILocation(line: 135, column: 5, scope: !92)
-!92 = distinct !DISubprogram(name: "is_used_after", linkageName: "is_used_after", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !93)
-!93 = !{!94, !95, !96}
-!94 = !DILocalVariable(name: "later", scope: !92, file: !1, line: 125, type: !7)
-!95 = !DILocalVariable(name: "reads", scope: !92, file: !1, line: 126, type: !7)
-!96 = !DILocalVariable(name: "term_reads", scope: !92, file: !1, line: 131, type: !7)
-!97 = !DILocation(line: 156, column: 13, scope: !90)
-!98 = !DILocation(line: 144, column: 13, scope: !90)
-!99 = !DILocation(line: 142, column: 17, scope: !90)
-!100 = !DILocation(line: 147, column: 13, scope: !90)
-!101 = !DILocation(line: 150, column: 13, scope: !90)
-!102 = !DILocation(line: 154, column: 17, scope: !90)
-!103 = !DILocation(line: 124, column: 5, scope: !92)
-!104 = !DILocation(line: 125, column: 9, scope: !92)
-!105 = !DILocation(line: 125, scope: !92)
-!106 = !DILocation(line: 126, column: 9, scope: !92)
-!107 = !DILocation(line: 126, scope: !92)
-!108 = !DILocation(line: 128, column: 13, scope: !92)
-!109 = !DILocation(line: 131, column: 5, scope: !92)
-!110 = !DILocation(line: 131, scope: !92)
-!111 = !DILocation(line: 133, column: 9, scope: !92)
-!112 = distinct !DISubprogram(name: "run_dce", linkageName: "run_dce", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !113)
-!113 = !{!114}
-!114 = !DILocalVariable(name: "liveness", scope: !112, file: !1, line: 166, type: !7)
-!115 = !DILocation(line: 166, column: 5, scope: !112)
-!116 = !DILocation(line: 166, scope: !112)
-!117 = !DILocation(line: 167, column: 5, scope: !112)
-!118 = distinct !DISubprogram(name: "had_changes", linkageName: "had_changes", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!119 = !DILocation(line: 175, column: 5, scope: !118)
-!120 = distinct !DISubprogram(name: "dce_blocks_removed", linkageName: "dce_blocks_removed", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!121 = !DILocation(line: 179, column: 5, scope: !120)
-!122 = distinct !DISubprogram(name: "dce_stmts_removed", linkageName: "dce_stmts_removed", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!123 = !DILocation(line: 183, column: 5, scope: !122)
+!90 = distinct !DISubprogram(name: "stmt_dest_local", linkageName: "stmt_dest_local", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !91)
+!91 = !{!92, !93}
+!92 = !DILocalVariable(name: "a_dest", scope: !90, file: !1, line: 142, type: !7)
+!93 = !DILocalVariable(name: "p_dest", scope: !90, file: !1, line: 155, type: !7)
+!94 = !DILocation(line: 135, column: 5, scope: !95)
+!95 = distinct !DISubprogram(name: "is_used_after", linkageName: "is_used_after", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !96)
+!96 = !{!97, !98, !99}
+!97 = !DILocalVariable(name: "later", scope: !95, file: !1, line: 125, type: !7)
+!98 = !DILocalVariable(name: "reads", scope: !95, file: !1, line: 126, type: !7)
+!99 = !DILocalVariable(name: "term_reads", scope: !95, file: !1, line: 131, type: !7)
+!100 = !DILocation(line: 159, column: 13, scope: !90)
+!101 = !DILocation(line: 142, column: 13, scope: !90)
+!102 = !DILocation(line: 142, scope: !90)
+!103 = !DILocation(line: 146, column: 13, scope: !90)
+!104 = !DILocation(line: 144, column: 17, scope: !90)
+!105 = !DILocation(line: 149, column: 13, scope: !90)
+!106 = !DILocation(line: 152, column: 13, scope: !90)
+!107 = !DILocation(line: 155, column: 13, scope: !90)
+!108 = !DILocation(line: 155, scope: !90)
+!109 = !DILocation(line: 157, column: 17, scope: !90)
+!110 = !DILocation(line: 124, column: 5, scope: !95)
+!111 = !DILocation(line: 125, column: 9, scope: !95)
+!112 = !DILocation(line: 125, scope: !95)
+!113 = !DILocation(line: 126, column: 9, scope: !95)
+!114 = !DILocation(line: 126, scope: !95)
+!115 = !DILocation(line: 128, column: 13, scope: !95)
+!116 = !DILocation(line: 131, column: 5, scope: !95)
+!117 = !DILocation(line: 131, scope: !95)
+!118 = !DILocation(line: 133, column: 9, scope: !95)
+!119 = distinct !DISubprogram(name: "run_dce", linkageName: "run_dce", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !120)
+!120 = !{!121}
+!121 = !DILocalVariable(name: "liveness", scope: !119, file: !1, line: 169, type: !7)
+!122 = !DILocation(line: 169, column: 5, scope: !119)
+!123 = !DILocation(line: 169, scope: !119)
+!124 = !DILocation(line: 170, column: 5, scope: !119)
+!125 = distinct !DISubprogram(name: "had_changes", linkageName: "had_changes", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!126 = !DILocation(line: 178, column: 5, scope: !125)
+!127 = distinct !DISubprogram(name: "dce_blocks_removed", linkageName: "dce_blocks_removed", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!128 = !DILocation(line: 182, column: 5, scope: !127)
+!129 = distinct !DISubprogram(name: "dce_stmts_removed", linkageName: "dce_stmts_removed", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!130 = !DILocation(line: 186, column: 5, scope: !129)

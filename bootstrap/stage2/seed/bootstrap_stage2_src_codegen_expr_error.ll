@@ -2139,7 +2139,7 @@ match.arm745:                                     ; preds = %match.next
 
 declare i64 @CallExpr.__field_get_func(i64)
 
-declare i64 @Expr.Ident()
+declare ptr @Expr.Ident(i64)
 
 declare i64 @IdentExpr.__field_get_name(i64)
 

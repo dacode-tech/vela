@@ -956,13 +956,13 @@ declare i64 @Parser.expect(i64, i64)
 
 declare i64 @TokenKind.RBracket()
 
-declare i64 @TypeExpr.Slice(i64)
+declare ptr @TypeExpr.Slice(i64)
 
-declare i64 @TypeExpr.Ref(i64)
+declare ptr @TypeExpr.Ref(i64)
 
 declare i64 @Parser.parse_expr(i64)
 
-declare i64 @TypeExpr.Array(i64)
+declare ptr @TypeExpr.Array(i64)
 
 declare i64 @Parser.expect_pos(i64, i64)
 
@@ -982,7 +982,7 @@ declare i64 @Parser.__field_get_pos(i64)
 
 declare i64 @List.push(i64, i64)
 
-declare i64 @TypeExpr.Named(i64)
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @TokenKind.Newline()
 
@@ -992,7 +992,7 @@ declare i64 @TokenKind.Gt()
 
 declare i64 @TokenKind.RBrace()
 
-declare i64 @TypeExpr.Func(i64)
+declare ptr @TypeExpr.Func(i64)
 
 declare i64 @TokenKind.Ident()
 
@@ -1012,7 +1012,7 @@ declare i64 @Parser.advance_lexeme(i64)
 
 declare i64 @TokenKind.Lt()
 
-declare i64 @TypeExpr.Generic(i64)
+declare ptr @TypeExpr.Generic(i64)
 
 !llvm.dbg.cu = !{!0}
 

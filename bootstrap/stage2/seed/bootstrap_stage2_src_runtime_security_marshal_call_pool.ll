@@ -260,173 +260,199 @@ then:                                             ; preds = %entry
   %cfg3 = load i64, ptr %cfg, align 8, !dbg !49
   %xm.ptr = inttoptr i64 %cfg3 to ptr, !dbg !49
   %fget = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr), !dbg !49
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !50
-  %call4 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_0), !dbg !50
-  %r.i1 = trunc i64 %call4 to i1, !dbg !50
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !49
+  %xm.ptr4 = inttoptr i64 %__PFM_SLOT_0 to ptr, !dbg !49
+  %fset = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr4, i64 %fget), !dbg !49
+  %__PFM_SLOT_05 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !50
+  %call6 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_05), !dbg !50
+  %r.i1 = trunc i64 %call6 to i1, !dbg !50
   ret i1 %r.i1, !dbg !50
 
 else:                                             ; preds = %entry
   br label %merge, !dbg !50
 
 merge:                                            ; preds = %else
-  %idx5 = load i64, ptr %idx, align 8, !dbg !50
-  %eq6 = icmp eq i64 %idx5, 1, !dbg !50
-  %eq.i647 = zext i1 %eq6 to i64, !dbg !50
-  %cond8 = trunc i64 %eq.i647 to i1, !dbg !50
-  br i1 %cond8, label %then9, label %else10, !dbg !50
+  %idx7 = load i64, ptr %idx, align 8, !dbg !50
+  %eq8 = icmp eq i64 %idx7, 1, !dbg !50
+  %eq.i649 = zext i1 %eq8 to i64, !dbg !50
+  %cond10 = trunc i64 %eq.i649 to i1, !dbg !50
+  br i1 %cond10, label %then11, label %else12, !dbg !50
 
-then9:                                            ; preds = %merge
-  %cfg12 = load i64, ptr %cfg, align 8, !dbg !51
-  %call13 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), i64 %cfg12), !dbg !51
-  store i64 %call13, ptr @__PFM_SLOT_1, align 8, !dbg !51
-  %cfg14 = load i64, ptr %cfg, align 8, !dbg !52
-  %xm.ptr15 = inttoptr i64 %cfg14 to ptr, !dbg !52
-  %fget16 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr15), !dbg !52
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !53
-  %call17 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_1), !dbg !53
-  %r.i118 = trunc i64 %call17 to i1, !dbg !53
-  ret i1 %r.i118, !dbg !53
+then11:                                           ; preds = %merge
+  %cfg14 = load i64, ptr %cfg, align 8, !dbg !51
+  %call15 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), i64 %cfg14), !dbg !51
+  store i64 %call15, ptr @__PFM_SLOT_1, align 8, !dbg !51
+  %cfg16 = load i64, ptr %cfg, align 8, !dbg !52
+  %xm.ptr17 = inttoptr i64 %cfg16 to ptr, !dbg !52
+  %fget18 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr17), !dbg !52
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !52
+  %xm.ptr19 = inttoptr i64 %__PFM_SLOT_1 to ptr, !dbg !52
+  %fset20 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr19, i64 %fget18), !dbg !52
+  %__PFM_SLOT_121 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !53
+  %call22 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_121), !dbg !53
+  %r.i123 = trunc i64 %call22 to i1, !dbg !53
+  ret i1 %r.i123, !dbg !53
 
-else10:                                           ; preds = %merge
-  br label %merge11, !dbg !53
+else12:                                           ; preds = %merge
+  br label %merge13, !dbg !53
 
-merge11:                                          ; preds = %else10
-  %idx19 = load i64, ptr %idx, align 8, !dbg !53
-  %eq20 = icmp eq i64 %idx19, 2, !dbg !53
-  %eq.i6421 = zext i1 %eq20 to i64, !dbg !53
-  %cond22 = trunc i64 %eq.i6421 to i1, !dbg !53
-  br i1 %cond22, label %then23, label %else24, !dbg !53
+merge13:                                          ; preds = %else12
+  %idx24 = load i64, ptr %idx, align 8, !dbg !53
+  %eq25 = icmp eq i64 %idx24, 2, !dbg !53
+  %eq.i6426 = zext i1 %eq25 to i64, !dbg !53
+  %cond27 = trunc i64 %eq.i6426 to i1, !dbg !53
+  br i1 %cond27, label %then28, label %else29, !dbg !53
 
-then23:                                           ; preds = %merge11
-  %cfg26 = load i64, ptr %cfg, align 8, !dbg !54
-  %call27 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), i64 %cfg26), !dbg !54
-  store i64 %call27, ptr @__PFM_SLOT_2, align 8, !dbg !54
-  %cfg28 = load i64, ptr %cfg, align 8, !dbg !55
-  %xm.ptr29 = inttoptr i64 %cfg28 to ptr, !dbg !55
-  %fget30 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr29), !dbg !55
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !56
-  %call31 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_2), !dbg !56
-  %r.i132 = trunc i64 %call31 to i1, !dbg !56
-  ret i1 %r.i132, !dbg !56
+then28:                                           ; preds = %merge13
+  %cfg31 = load i64, ptr %cfg, align 8, !dbg !54
+  %call32 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), i64 %cfg31), !dbg !54
+  store i64 %call32, ptr @__PFM_SLOT_2, align 8, !dbg !54
+  %cfg33 = load i64, ptr %cfg, align 8, !dbg !55
+  %xm.ptr34 = inttoptr i64 %cfg33 to ptr, !dbg !55
+  %fget35 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr34), !dbg !55
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !55
+  %xm.ptr36 = inttoptr i64 %__PFM_SLOT_2 to ptr, !dbg !55
+  %fset37 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr36, i64 %fget35), !dbg !55
+  %__PFM_SLOT_238 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !56
+  %call39 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_238), !dbg !56
+  %r.i140 = trunc i64 %call39 to i1, !dbg !56
+  ret i1 %r.i140, !dbg !56
 
-else24:                                           ; preds = %merge11
-  br label %merge25, !dbg !56
+else29:                                           ; preds = %merge13
+  br label %merge30, !dbg !56
 
-merge25:                                          ; preds = %else24
-  %idx33 = load i64, ptr %idx, align 8, !dbg !56
-  %eq34 = icmp eq i64 %idx33, 3, !dbg !56
-  %eq.i6435 = zext i1 %eq34 to i64, !dbg !56
-  %cond36 = trunc i64 %eq.i6435 to i1, !dbg !56
-  br i1 %cond36, label %then37, label %else38, !dbg !56
+merge30:                                          ; preds = %else29
+  %idx41 = load i64, ptr %idx, align 8, !dbg !56
+  %eq42 = icmp eq i64 %idx41, 3, !dbg !56
+  %eq.i6443 = zext i1 %eq42 to i64, !dbg !56
+  %cond44 = trunc i64 %eq.i6443 to i1, !dbg !56
+  br i1 %cond44, label %then45, label %else46, !dbg !56
 
-then37:                                           ; preds = %merge25
-  %cfg40 = load i64, ptr %cfg, align 8, !dbg !57
-  %call41 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64), i64 %cfg40), !dbg !57
-  store i64 %call41, ptr @__PFM_SLOT_3, align 8, !dbg !57
-  %cfg42 = load i64, ptr %cfg, align 8, !dbg !58
-  %xm.ptr43 = inttoptr i64 %cfg42 to ptr, !dbg !58
-  %fget44 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr43), !dbg !58
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !59
-  %call45 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_3), !dbg !59
-  %r.i146 = trunc i64 %call45 to i1, !dbg !59
-  ret i1 %r.i146, !dbg !59
+then45:                                           ; preds = %merge30
+  %cfg48 = load i64, ptr %cfg, align 8, !dbg !57
+  %call49 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64), i64 %cfg48), !dbg !57
+  store i64 %call49, ptr @__PFM_SLOT_3, align 8, !dbg !57
+  %cfg50 = load i64, ptr %cfg, align 8, !dbg !58
+  %xm.ptr51 = inttoptr i64 %cfg50 to ptr, !dbg !58
+  %fget52 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr51), !dbg !58
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !58
+  %xm.ptr53 = inttoptr i64 %__PFM_SLOT_3 to ptr, !dbg !58
+  %fset54 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr53, i64 %fget52), !dbg !58
+  %__PFM_SLOT_355 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !59
+  %call56 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_355), !dbg !59
+  %r.i157 = trunc i64 %call56 to i1, !dbg !59
+  ret i1 %r.i157, !dbg !59
 
-else38:                                           ; preds = %merge25
-  br label %merge39, !dbg !59
+else46:                                           ; preds = %merge30
+  br label %merge47, !dbg !59
 
-merge39:                                          ; preds = %else38
-  %idx47 = load i64, ptr %idx, align 8, !dbg !59
-  %eq48 = icmp eq i64 %idx47, 4, !dbg !59
-  %eq.i6449 = zext i1 %eq48 to i64, !dbg !59
-  %cond50 = trunc i64 %eq.i6449 to i1, !dbg !59
-  br i1 %cond50, label %then51, label %else52, !dbg !59
+merge47:                                          ; preds = %else46
+  %idx58 = load i64, ptr %idx, align 8, !dbg !59
+  %eq59 = icmp eq i64 %idx58, 4, !dbg !59
+  %eq.i6460 = zext i1 %eq59 to i64, !dbg !59
+  %cond61 = trunc i64 %eq.i6460 to i1, !dbg !59
+  br i1 %cond61, label %then62, label %else63, !dbg !59
 
-then51:                                           ; preds = %merge39
-  %cfg54 = load i64, ptr %cfg, align 8, !dbg !60
-  %call55 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64), i64 %cfg54), !dbg !60
-  store i64 %call55, ptr @__PFM_SLOT_4, align 8, !dbg !60
-  %cfg56 = load i64, ptr %cfg, align 8, !dbg !61
-  %xm.ptr57 = inttoptr i64 %cfg56 to ptr, !dbg !61
-  %fget58 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr57), !dbg !61
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !62
-  %call59 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_4), !dbg !62
-  %r.i160 = trunc i64 %call59 to i1, !dbg !62
-  ret i1 %r.i160, !dbg !62
+then62:                                           ; preds = %merge47
+  %cfg65 = load i64, ptr %cfg, align 8, !dbg !60
+  %call66 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64), i64 %cfg65), !dbg !60
+  store i64 %call66, ptr @__PFM_SLOT_4, align 8, !dbg !60
+  %cfg67 = load i64, ptr %cfg, align 8, !dbg !61
+  %xm.ptr68 = inttoptr i64 %cfg67 to ptr, !dbg !61
+  %fget69 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr68), !dbg !61
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !61
+  %xm.ptr70 = inttoptr i64 %__PFM_SLOT_4 to ptr, !dbg !61
+  %fset71 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr70, i64 %fget69), !dbg !61
+  %__PFM_SLOT_472 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !62
+  %call73 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_472), !dbg !62
+  %r.i174 = trunc i64 %call73 to i1, !dbg !62
+  ret i1 %r.i174, !dbg !62
 
-else52:                                           ; preds = %merge39
-  br label %merge53, !dbg !62
+else63:                                           ; preds = %merge47
+  br label %merge64, !dbg !62
 
-merge53:                                          ; preds = %else52
-  %idx61 = load i64, ptr %idx, align 8, !dbg !62
-  %eq62 = icmp eq i64 %idx61, 5, !dbg !62
-  %eq.i6463 = zext i1 %eq62 to i64, !dbg !62
-  %cond64 = trunc i64 %eq.i6463 to i1, !dbg !62
-  br i1 %cond64, label %then65, label %else66, !dbg !62
+merge64:                                          ; preds = %else63
+  %idx75 = load i64, ptr %idx, align 8, !dbg !62
+  %eq76 = icmp eq i64 %idx75, 5, !dbg !62
+  %eq.i6477 = zext i1 %eq76 to i64, !dbg !62
+  %cond78 = trunc i64 %eq.i6477 to i1, !dbg !62
+  br i1 %cond78, label %then79, label %else80, !dbg !62
 
-then65:                                           ; preds = %merge53
-  %cfg68 = load i64, ptr %cfg, align 8, !dbg !63
-  %call69 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64), i64 %cfg68), !dbg !63
-  store i64 %call69, ptr @__PFM_SLOT_5, align 8, !dbg !63
-  %cfg70 = load i64, ptr %cfg, align 8, !dbg !64
-  %xm.ptr71 = inttoptr i64 %cfg70 to ptr, !dbg !64
-  %fget72 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr71), !dbg !64
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !65
-  %call73 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_5), !dbg !65
-  %r.i174 = trunc i64 %call73 to i1, !dbg !65
-  ret i1 %r.i174, !dbg !65
+then79:                                           ; preds = %merge64
+  %cfg82 = load i64, ptr %cfg, align 8, !dbg !63
+  %call83 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64), i64 %cfg82), !dbg !63
+  store i64 %call83, ptr @__PFM_SLOT_5, align 8, !dbg !63
+  %cfg84 = load i64, ptr %cfg, align 8, !dbg !64
+  %xm.ptr85 = inttoptr i64 %cfg84 to ptr, !dbg !64
+  %fget86 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr85), !dbg !64
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !64
+  %xm.ptr87 = inttoptr i64 %__PFM_SLOT_5 to ptr, !dbg !64
+  %fset88 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr87, i64 %fget86), !dbg !64
+  %__PFM_SLOT_589 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !65
+  %call90 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_589), !dbg !65
+  %r.i191 = trunc i64 %call90 to i1, !dbg !65
+  ret i1 %r.i191, !dbg !65
 
-else66:                                           ; preds = %merge53
-  br label %merge67, !dbg !65
-
-merge67:                                          ; preds = %else66
-  %idx75 = load i64, ptr %idx, align 8, !dbg !65
-  %eq76 = icmp eq i64 %idx75, 6, !dbg !65
-  %eq.i6477 = zext i1 %eq76 to i64, !dbg !65
-  %cond78 = trunc i64 %eq.i6477 to i1, !dbg !65
-  br i1 %cond78, label %then79, label %else80, !dbg !65
-
-then79:                                           ; preds = %merge67
-  %cfg82 = load i64, ptr %cfg, align 8, !dbg !66
-  %call83 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), i64 %cfg82), !dbg !66
-  store i64 %call83, ptr @__PFM_SLOT_6, align 8, !dbg !66
-  %cfg84 = load i64, ptr %cfg, align 8, !dbg !67
-  %xm.ptr85 = inttoptr i64 %cfg84 to ptr, !dbg !67
-  %fget86 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr85), !dbg !67
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !68
-  %call87 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_6), !dbg !68
-  %r.i188 = trunc i64 %call87 to i1, !dbg !68
-  ret i1 %r.i188, !dbg !68
-
-else80:                                           ; preds = %merge67
-  br label %merge81, !dbg !68
+else80:                                           ; preds = %merge64
+  br label %merge81, !dbg !65
 
 merge81:                                          ; preds = %else80
-  %idx89 = load i64, ptr %idx, align 8, !dbg !68
-  %eq90 = icmp eq i64 %idx89, 7, !dbg !68
-  %eq.i6491 = zext i1 %eq90 to i64, !dbg !68
-  %cond92 = trunc i64 %eq.i6491 to i1, !dbg !68
-  br i1 %cond92, label %then93, label %else94, !dbg !68
+  %idx92 = load i64, ptr %idx, align 8, !dbg !65
+  %eq93 = icmp eq i64 %idx92, 6, !dbg !65
+  %eq.i6494 = zext i1 %eq93 to i64, !dbg !65
+  %cond95 = trunc i64 %eq.i6494 to i1, !dbg !65
+  br i1 %cond95, label %then96, label %else97, !dbg !65
 
-then93:                                           ; preds = %merge81
-  %cfg96 = load i64, ptr %cfg, align 8, !dbg !69
-  %call97 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), i64 %cfg96), !dbg !69
-  store i64 %call97, ptr @__PFM_SLOT_7, align 8, !dbg !69
-  %cfg98 = load i64, ptr %cfg, align 8, !dbg !70
-  %xm.ptr99 = inttoptr i64 %cfg98 to ptr, !dbg !70
-  %fget100 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr99), !dbg !70
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !71
-  %call101 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_7), !dbg !71
-  %r.i1102 = trunc i64 %call101 to i1, !dbg !71
-  ret i1 %r.i1102, !dbg !71
+then96:                                           ; preds = %merge81
+  %cfg99 = load i64, ptr %cfg, align 8, !dbg !66
+  %call100 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), i64 %cfg99), !dbg !66
+  store i64 %call100, ptr @__PFM_SLOT_6, align 8, !dbg !66
+  %cfg101 = load i64, ptr %cfg, align 8, !dbg !67
+  %xm.ptr102 = inttoptr i64 %cfg101 to ptr, !dbg !67
+  %fget103 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr102), !dbg !67
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !67
+  %xm.ptr104 = inttoptr i64 %__PFM_SLOT_6 to ptr, !dbg !67
+  %fset105 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr104, i64 %fget103), !dbg !67
+  %__PFM_SLOT_6106 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !68
+  %call107 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_6106), !dbg !68
+  %r.i1108 = trunc i64 %call107 to i1, !dbg !68
+  ret i1 %r.i1108, !dbg !68
 
-else94:                                           ; preds = %merge81
-  br label %merge95, !dbg !71
+else97:                                           ; preds = %merge81
+  br label %merge98, !dbg !68
 
-merge95:                                          ; preds = %else94
+merge98:                                          ; preds = %else97
+  %idx109 = load i64, ptr %idx, align 8, !dbg !68
+  %eq110 = icmp eq i64 %idx109, 7, !dbg !68
+  %eq.i64111 = zext i1 %eq110 to i64, !dbg !68
+  %cond112 = trunc i64 %eq.i64111 to i1, !dbg !68
+  br i1 %cond112, label %then113, label %else114, !dbg !68
+
+then113:                                          ; preds = %merge98
+  %cfg116 = load i64, ptr %cfg, align 8, !dbg !69
+  %call117 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), i64 %cfg116), !dbg !69
+  store i64 %call117, ptr @__PFM_SLOT_7, align 8, !dbg !69
+  %cfg118 = load i64, ptr %cfg, align 8, !dbg !70
+  %xm.ptr119 = inttoptr i64 %cfg118 to ptr, !dbg !70
+  %fget120 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr119), !dbg !70
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !70
+  %xm.ptr121 = inttoptr i64 %__PFM_SLOT_7 to ptr, !dbg !70
+  %fset122 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr121, i64 %fget120), !dbg !70
+  %__PFM_SLOT_7123 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !71
+  %call124 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_7123), !dbg !71
+  %r.i1125 = trunc i64 %call124 to i1, !dbg !71
+  ret i1 %r.i1125, !dbg !71
+
+else114:                                          ; preds = %merge98
+  br label %merge115, !dbg !71
+
+merge115:                                         ; preds = %else114
   ret i1 false, !dbg !72
 }
 
 declare i64 @WorkerConfig.__field_get_module_id(i64)
+
+declare i64 @ProcessFfiManager.__field_set_module_id(i64, i64)
 
 declare i64 @process_ffi_init_pool(i64)
 
@@ -442,7 +468,8 @@ entry:
 
 then:                                             ; preds = %entry
   %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !74
-  %r.i1 = trunc i64 %__PFM_SLOT_0 to i1, !dbg !74
+  %call = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_0), !dbg !74
+  %r.i1 = trunc i64 %call to i1, !dbg !74
   ret i1 %r.i1, !dbg !74
 
 else:                                             ; preds = %entry
@@ -457,105 +484,114 @@ merge:                                            ; preds = %else
 
 then6:                                            ; preds = %merge
   %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !75
-  %r.i19 = trunc i64 %__PFM_SLOT_1 to i1, !dbg !75
-  ret i1 %r.i19, !dbg !75
+  %call9 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_1), !dbg !75
+  %r.i110 = trunc i64 %call9 to i1, !dbg !75
+  ret i1 %r.i110, !dbg !75
 
 else7:                                            ; preds = %merge
   br label %merge8, !dbg !75
 
 merge8:                                           ; preds = %else7
-  %idx10 = load i64, ptr %idx, align 8, !dbg !75
-  %eq11 = icmp eq i64 %idx10, 2, !dbg !75
-  %eq.i6412 = zext i1 %eq11 to i64, !dbg !75
-  %cond13 = trunc i64 %eq.i6412 to i1, !dbg !75
-  br i1 %cond13, label %then14, label %else15, !dbg !75
+  %idx11 = load i64, ptr %idx, align 8, !dbg !75
+  %eq12 = icmp eq i64 %idx11, 2, !dbg !75
+  %eq.i6413 = zext i1 %eq12 to i64, !dbg !75
+  %cond14 = trunc i64 %eq.i6413 to i1, !dbg !75
+  br i1 %cond14, label %then15, label %else16, !dbg !75
 
-then14:                                           ; preds = %merge8
+then15:                                           ; preds = %merge8
   %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !76
-  %r.i117 = trunc i64 %__PFM_SLOT_2 to i1, !dbg !76
-  ret i1 %r.i117, !dbg !76
+  %call18 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_2), !dbg !76
+  %r.i119 = trunc i64 %call18 to i1, !dbg !76
+  ret i1 %r.i119, !dbg !76
 
-else15:                                           ; preds = %merge8
-  br label %merge16, !dbg !76
+else16:                                           ; preds = %merge8
+  br label %merge17, !dbg !76
 
-merge16:                                          ; preds = %else15
-  %idx18 = load i64, ptr %idx, align 8, !dbg !76
-  %eq19 = icmp eq i64 %idx18, 3, !dbg !76
-  %eq.i6420 = zext i1 %eq19 to i64, !dbg !76
-  %cond21 = trunc i64 %eq.i6420 to i1, !dbg !76
-  br i1 %cond21, label %then22, label %else23, !dbg !76
+merge17:                                          ; preds = %else16
+  %idx20 = load i64, ptr %idx, align 8, !dbg !76
+  %eq21 = icmp eq i64 %idx20, 3, !dbg !76
+  %eq.i6422 = zext i1 %eq21 to i64, !dbg !76
+  %cond23 = trunc i64 %eq.i6422 to i1, !dbg !76
+  br i1 %cond23, label %then24, label %else25, !dbg !76
 
-then22:                                           ; preds = %merge16
+then24:                                           ; preds = %merge17
   %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !77
-  %r.i125 = trunc i64 %__PFM_SLOT_3 to i1, !dbg !77
-  ret i1 %r.i125, !dbg !77
+  %call27 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_3), !dbg !77
+  %r.i128 = trunc i64 %call27 to i1, !dbg !77
+  ret i1 %r.i128, !dbg !77
 
-else23:                                           ; preds = %merge16
-  br label %merge24, !dbg !77
+else25:                                           ; preds = %merge17
+  br label %merge26, !dbg !77
 
-merge24:                                          ; preds = %else23
-  %idx26 = load i64, ptr %idx, align 8, !dbg !77
-  %eq27 = icmp eq i64 %idx26, 4, !dbg !77
-  %eq.i6428 = zext i1 %eq27 to i64, !dbg !77
-  %cond29 = trunc i64 %eq.i6428 to i1, !dbg !77
-  br i1 %cond29, label %then30, label %else31, !dbg !77
+merge26:                                          ; preds = %else25
+  %idx29 = load i64, ptr %idx, align 8, !dbg !77
+  %eq30 = icmp eq i64 %idx29, 4, !dbg !77
+  %eq.i6431 = zext i1 %eq30 to i64, !dbg !77
+  %cond32 = trunc i64 %eq.i6431 to i1, !dbg !77
+  br i1 %cond32, label %then33, label %else34, !dbg !77
 
-then30:                                           ; preds = %merge24
+then33:                                           ; preds = %merge26
   %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !78
-  %r.i133 = trunc i64 %__PFM_SLOT_4 to i1, !dbg !78
-  ret i1 %r.i133, !dbg !78
+  %call36 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_4), !dbg !78
+  %r.i137 = trunc i64 %call36 to i1, !dbg !78
+  ret i1 %r.i137, !dbg !78
 
-else31:                                           ; preds = %merge24
-  br label %merge32, !dbg !78
+else34:                                           ; preds = %merge26
+  br label %merge35, !dbg !78
 
-merge32:                                          ; preds = %else31
-  %idx34 = load i64, ptr %idx, align 8, !dbg !78
-  %eq35 = icmp eq i64 %idx34, 5, !dbg !78
-  %eq.i6436 = zext i1 %eq35 to i64, !dbg !78
-  %cond37 = trunc i64 %eq.i6436 to i1, !dbg !78
-  br i1 %cond37, label %then38, label %else39, !dbg !78
+merge35:                                          ; preds = %else34
+  %idx38 = load i64, ptr %idx, align 8, !dbg !78
+  %eq39 = icmp eq i64 %idx38, 5, !dbg !78
+  %eq.i6440 = zext i1 %eq39 to i64, !dbg !78
+  %cond41 = trunc i64 %eq.i6440 to i1, !dbg !78
+  br i1 %cond41, label %then42, label %else43, !dbg !78
 
-then38:                                           ; preds = %merge32
+then42:                                           ; preds = %merge35
   %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !79
-  %r.i141 = trunc i64 %__PFM_SLOT_5 to i1, !dbg !79
-  ret i1 %r.i141, !dbg !79
+  %call45 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_5), !dbg !79
+  %r.i146 = trunc i64 %call45 to i1, !dbg !79
+  ret i1 %r.i146, !dbg !79
 
-else39:                                           ; preds = %merge32
-  br label %merge40, !dbg !79
+else43:                                           ; preds = %merge35
+  br label %merge44, !dbg !79
 
-merge40:                                          ; preds = %else39
-  %idx42 = load i64, ptr %idx, align 8, !dbg !79
-  %eq43 = icmp eq i64 %idx42, 6, !dbg !79
-  %eq.i6444 = zext i1 %eq43 to i64, !dbg !79
-  %cond45 = trunc i64 %eq.i6444 to i1, !dbg !79
-  br i1 %cond45, label %then46, label %else47, !dbg !79
+merge44:                                          ; preds = %else43
+  %idx47 = load i64, ptr %idx, align 8, !dbg !79
+  %eq48 = icmp eq i64 %idx47, 6, !dbg !79
+  %eq.i6449 = zext i1 %eq48 to i64, !dbg !79
+  %cond50 = trunc i64 %eq.i6449 to i1, !dbg !79
+  br i1 %cond50, label %then51, label %else52, !dbg !79
 
-then46:                                           ; preds = %merge40
+then51:                                           ; preds = %merge44
   %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !80
-  %r.i149 = trunc i64 %__PFM_SLOT_6 to i1, !dbg !80
-  ret i1 %r.i149, !dbg !80
+  %call54 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_6), !dbg !80
+  %r.i155 = trunc i64 %call54 to i1, !dbg !80
+  ret i1 %r.i155, !dbg !80
 
-else47:                                           ; preds = %merge40
-  br label %merge48, !dbg !80
+else52:                                           ; preds = %merge44
+  br label %merge53, !dbg !80
 
-merge48:                                          ; preds = %else47
-  %idx50 = load i64, ptr %idx, align 8, !dbg !80
-  %eq51 = icmp eq i64 %idx50, 7, !dbg !80
-  %eq.i6452 = zext i1 %eq51 to i64, !dbg !80
-  %cond53 = trunc i64 %eq.i6452 to i1, !dbg !80
-  br i1 %cond53, label %then54, label %else55, !dbg !80
+merge53:                                          ; preds = %else52
+  %idx56 = load i64, ptr %idx, align 8, !dbg !80
+  %eq57 = icmp eq i64 %idx56, 7, !dbg !80
+  %eq.i6458 = zext i1 %eq57 to i64, !dbg !80
+  %cond59 = trunc i64 %eq.i6458 to i1, !dbg !80
+  br i1 %cond59, label %then60, label %else61, !dbg !80
 
-then54:                                           ; preds = %merge48
+then60:                                           ; preds = %merge53
   %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !81
-  %r.i157 = trunc i64 %__PFM_SLOT_7 to i1, !dbg !81
-  ret i1 %r.i157, !dbg !81
+  %call63 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_7), !dbg !81
+  %r.i164 = trunc i64 %call63 to i1, !dbg !81
+  ret i1 %r.i164, !dbg !81
 
-else55:                                           ; preds = %merge48
-  br label %merge56, !dbg !81
+else61:                                           ; preds = %merge53
+  br label %merge62, !dbg !81
 
-merge56:                                          ; preds = %else55
+merge62:                                          ; preds = %else61
   ret i1 false, !dbg !82
 }
+
+declare i64 @ProcessFfiManager.__field_get_is_initialized(i64)
 
 define internal i64 @__pfm_pool_size_in_slot(i64 %0) !dbg !83 {
 entry:
@@ -569,112 +605,132 @@ entry:
 
 then:                                             ; preds = %entry
   %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !84
-  ret i64 %__PFM_SLOT_0, !dbg !84
+  %call = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_0), !dbg !84
+  %call2 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call), !dbg !84
+  ret i64 %call2, !dbg !84
 
 else:                                             ; preds = %entry
   br label %merge, !dbg !84
 
 merge:                                            ; preds = %else
-  %idx2 = load i64, ptr %idx, align 8, !dbg !84
-  %eq3 = icmp eq i64 %idx2, 1, !dbg !84
-  %eq.i644 = zext i1 %eq3 to i64, !dbg !84
-  %cond5 = trunc i64 %eq.i644 to i1, !dbg !84
-  br i1 %cond5, label %then6, label %else7, !dbg !84
+  %idx3 = load i64, ptr %idx, align 8, !dbg !84
+  %eq4 = icmp eq i64 %idx3, 1, !dbg !84
+  %eq.i645 = zext i1 %eq4 to i64, !dbg !84
+  %cond6 = trunc i64 %eq.i645 to i1, !dbg !84
+  br i1 %cond6, label %then7, label %else8, !dbg !84
 
-then6:                                            ; preds = %merge
+then7:                                            ; preds = %merge
   %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !85
-  ret i64 %__PFM_SLOT_1, !dbg !85
+  %call10 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_1), !dbg !85
+  %call11 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call10), !dbg !85
+  ret i64 %call11, !dbg !85
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !85
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !85
 
-merge8:                                           ; preds = %else7
-  %idx9 = load i64, ptr %idx, align 8, !dbg !85
-  %eq10 = icmp eq i64 %idx9, 2, !dbg !85
-  %eq.i6411 = zext i1 %eq10 to i64, !dbg !85
-  %cond12 = trunc i64 %eq.i6411 to i1, !dbg !85
-  br i1 %cond12, label %then13, label %else14, !dbg !85
+merge9:                                           ; preds = %else8
+  %idx12 = load i64, ptr %idx, align 8, !dbg !85
+  %eq13 = icmp eq i64 %idx12, 2, !dbg !85
+  %eq.i6414 = zext i1 %eq13 to i64, !dbg !85
+  %cond15 = trunc i64 %eq.i6414 to i1, !dbg !85
+  br i1 %cond15, label %then16, label %else17, !dbg !85
 
-then13:                                           ; preds = %merge8
+then16:                                           ; preds = %merge9
   %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !86
-  ret i64 %__PFM_SLOT_2, !dbg !86
+  %call19 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_2), !dbg !86
+  %call20 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call19), !dbg !86
+  ret i64 %call20, !dbg !86
 
-else14:                                           ; preds = %merge8
-  br label %merge15, !dbg !86
+else17:                                           ; preds = %merge9
+  br label %merge18, !dbg !86
 
-merge15:                                          ; preds = %else14
-  %idx16 = load i64, ptr %idx, align 8, !dbg !86
-  %eq17 = icmp eq i64 %idx16, 3, !dbg !86
-  %eq.i6418 = zext i1 %eq17 to i64, !dbg !86
-  %cond19 = trunc i64 %eq.i6418 to i1, !dbg !86
-  br i1 %cond19, label %then20, label %else21, !dbg !86
+merge18:                                          ; preds = %else17
+  %idx21 = load i64, ptr %idx, align 8, !dbg !86
+  %eq22 = icmp eq i64 %idx21, 3, !dbg !86
+  %eq.i6423 = zext i1 %eq22 to i64, !dbg !86
+  %cond24 = trunc i64 %eq.i6423 to i1, !dbg !86
+  br i1 %cond24, label %then25, label %else26, !dbg !86
 
-then20:                                           ; preds = %merge15
+then25:                                           ; preds = %merge18
   %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !87
-  ret i64 %__PFM_SLOT_3, !dbg !87
+  %call28 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_3), !dbg !87
+  %call29 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call28), !dbg !87
+  ret i64 %call29, !dbg !87
 
-else21:                                           ; preds = %merge15
-  br label %merge22, !dbg !87
+else26:                                           ; preds = %merge18
+  br label %merge27, !dbg !87
 
-merge22:                                          ; preds = %else21
-  %idx23 = load i64, ptr %idx, align 8, !dbg !87
-  %eq24 = icmp eq i64 %idx23, 4, !dbg !87
-  %eq.i6425 = zext i1 %eq24 to i64, !dbg !87
-  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !87
-  br i1 %cond26, label %then27, label %else28, !dbg !87
+merge27:                                          ; preds = %else26
+  %idx30 = load i64, ptr %idx, align 8, !dbg !87
+  %eq31 = icmp eq i64 %idx30, 4, !dbg !87
+  %eq.i6432 = zext i1 %eq31 to i64, !dbg !87
+  %cond33 = trunc i64 %eq.i6432 to i1, !dbg !87
+  br i1 %cond33, label %then34, label %else35, !dbg !87
 
-then27:                                           ; preds = %merge22
+then34:                                           ; preds = %merge27
   %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !88
-  ret i64 %__PFM_SLOT_4, !dbg !88
+  %call37 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_4), !dbg !88
+  %call38 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call37), !dbg !88
+  ret i64 %call38, !dbg !88
 
-else28:                                           ; preds = %merge22
-  br label %merge29, !dbg !88
-
-merge29:                                          ; preds = %else28
-  %idx30 = load i64, ptr %idx, align 8, !dbg !88
-  %eq31 = icmp eq i64 %idx30, 5, !dbg !88
-  %eq.i6432 = zext i1 %eq31 to i64, !dbg !88
-  %cond33 = trunc i64 %eq.i6432 to i1, !dbg !88
-  br i1 %cond33, label %then34, label %else35, !dbg !88
-
-then34:                                           ; preds = %merge29
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !89
-  ret i64 %__PFM_SLOT_5, !dbg !89
-
-else35:                                           ; preds = %merge29
-  br label %merge36, !dbg !89
+else35:                                           ; preds = %merge27
+  br label %merge36, !dbg !88
 
 merge36:                                          ; preds = %else35
-  %idx37 = load i64, ptr %idx, align 8, !dbg !89
-  %eq38 = icmp eq i64 %idx37, 6, !dbg !89
-  %eq.i6439 = zext i1 %eq38 to i64, !dbg !89
-  %cond40 = trunc i64 %eq.i6439 to i1, !dbg !89
-  br i1 %cond40, label %then41, label %else42, !dbg !89
+  %idx39 = load i64, ptr %idx, align 8, !dbg !88
+  %eq40 = icmp eq i64 %idx39, 5, !dbg !88
+  %eq.i6441 = zext i1 %eq40 to i64, !dbg !88
+  %cond42 = trunc i64 %eq.i6441 to i1, !dbg !88
+  br i1 %cond42, label %then43, label %else44, !dbg !88
 
-then41:                                           ; preds = %merge36
+then43:                                           ; preds = %merge36
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !89
+  %call46 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_5), !dbg !89
+  %call47 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call46), !dbg !89
+  ret i64 %call47, !dbg !89
+
+else44:                                           ; preds = %merge36
+  br label %merge45, !dbg !89
+
+merge45:                                          ; preds = %else44
+  %idx48 = load i64, ptr %idx, align 8, !dbg !89
+  %eq49 = icmp eq i64 %idx48, 6, !dbg !89
+  %eq.i6450 = zext i1 %eq49 to i64, !dbg !89
+  %cond51 = trunc i64 %eq.i6450 to i1, !dbg !89
+  br i1 %cond51, label %then52, label %else53, !dbg !89
+
+then52:                                           ; preds = %merge45
   %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !90
-  ret i64 %__PFM_SLOT_6, !dbg !90
+  %call55 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_6), !dbg !90
+  %call56 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call55), !dbg !90
+  ret i64 %call56, !dbg !90
 
-else42:                                           ; preds = %merge36
-  br label %merge43, !dbg !90
+else53:                                           ; preds = %merge45
+  br label %merge54, !dbg !90
 
-merge43:                                          ; preds = %else42
-  %idx44 = load i64, ptr %idx, align 8, !dbg !90
-  %eq45 = icmp eq i64 %idx44, 7, !dbg !90
-  %eq.i6446 = zext i1 %eq45 to i64, !dbg !90
-  %cond47 = trunc i64 %eq.i6446 to i1, !dbg !90
-  br i1 %cond47, label %then48, label %else49, !dbg !90
+merge54:                                          ; preds = %else53
+  %idx57 = load i64, ptr %idx, align 8, !dbg !90
+  %eq58 = icmp eq i64 %idx57, 7, !dbg !90
+  %eq.i6459 = zext i1 %eq58 to i64, !dbg !90
+  %cond60 = trunc i64 %eq.i6459 to i1, !dbg !90
+  br i1 %cond60, label %then61, label %else62, !dbg !90
 
-then48:                                           ; preds = %merge43
+then61:                                           ; preds = %merge54
   %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !91
-  ret i64 %__PFM_SLOT_7, !dbg !91
+  %call64 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_7), !dbg !91
+  %call65 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call64), !dbg !91
+  ret i64 %call65, !dbg !91
 
-else49:                                           ; preds = %merge43
-  br label %merge50, !dbg !91
+else62:                                           ; preds = %merge54
+  br label %merge63, !dbg !91
 
-merge50:                                          ; preds = %else49
+merge63:                                          ; preds = %else62
   ret i64 0, !dbg !92
 }
+
+declare i64 @WorkerConfig.__field_get_pool_size(i64)
+
+declare i64 @ProcessFfiManager.__field_get_config(i64)
 
 define internal i64 @__pfm_find_idle_worker_in_slot(i64 %0) !dbg !93 {
 entry:
@@ -1332,14 +1388,14 @@ else13:                                           ; preds = %merge
 
 merge14:                                          ; preds = %else13
   %mgr16 = load i64, ptr %mgr, align 8, !dbg !159
-  %xm.ptr17 = inttoptr i64 %mgr16 to ptr, !dbg !159
-  %fget18 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr17), !dbg !159
+  %call17 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr16), !dbg !159
+  %call18 = call i64 @WorkerConfig.__field_get_shmem_size_bytes(i64 %call17), !dbg !159
   %shmem_size = alloca i64, align 8, !dbg !159
-  store i64 %fget18, ptr %shmem_size, align 8, !dbg !159
+  store i64 %call18, ptr %shmem_size, align 8, !dbg !159
     #dbg_declare(ptr %shmem_size, !138, !DIExpression(), !160)
   %fn_id19 = load i64, ptr %fn_id, align 8, !dbg !161
   %args20 = load i64, ptr %args, align 8, !dbg !161
-  %call21 = call i64 @marshal_encode(i64 %call10, i64 %fget18, i64 %fn_id19, i64 %args20), !dbg !161
+  %call21 = call i64 @marshal_encode(i64 %call10, i64 %call18, i64 %fn_id19, i64 %args20), !dbg !161
   %enc_rc = alloca i64, align 8, !dbg !161
   store i64 %call21, ptr %enc_rc, align 8, !dbg !161
     #dbg_declare(ptr %enc_rc, !139, !DIExpression(), !162)
@@ -1413,7 +1469,7 @@ else44:                                           ; preds = %merge36
   br label %merge45, !dbg !177
 
 merge45:                                          ; preds = %else44
-  %call71 = call i64 @__pfm_decode_result_inline(i64 %call10, i64 %fget18), !dbg !178
+  %call71 = call i64 @__pfm_decode_result_inline(i64 %call10, i64 %call18), !dbg !178
   ret i64 %call71, !dbg !178
 
 or.rhs:                                           ; preds = %then43
@@ -1431,9 +1487,9 @@ then53:                                           ; preds = %or.merge
   %worker_id57 = load i64, ptr %worker_id, align 8, !dbg !175
   %call58 = call i64 @process_ffi_handle_crash_void(i64 %mgr56, i64 %worker_id57, i64 0), !dbg !175
   %mgr59 = load i64, ptr %mgr, align 8, !dbg !175
-  %xm.ptr60 = inttoptr i64 %mgr59 to ptr, !dbg !175
-  %fget61 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr60), !dbg !175
-  %cond62 = trunc i64 %fget61 to i1, !dbg !175
+  %call60 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr59), !dbg !175
+  %call61 = call i64 @WorkerConfig.__field_get_restart_on_crash(i64 %call60), !dbg !175
+  %cond62 = trunc i64 %call61 to i1, !dbg !175
   br i1 %cond62, label %then63, label %else64, !dbg !175
 
 else54:                                           ; preds = %or.merge
@@ -1537,7 +1593,7 @@ declare i64 @ProcessFfiManager.__field_get_worker_handles(i64)
 
 declare i64 @worker_handle_shmem_addr(i64)
 
-declare i64 @ProcessFfiManager.__field_get_config(i64)
+declare i64 @WorkerConfig.__field_get_shmem_size_bytes(i64)
 
 declare i64 @marshal_encode(i64, i64, i64, i64)
 
@@ -1552,6 +1608,8 @@ declare i64 @worker_handle_pid(i64)
 declare i64 @__vela_proc_waitpid(i64, i64)
 
 declare i64 @process_ffi_handle_crash_void(i64, i64, i64)
+
+declare i64 @WorkerConfig.__field_get_restart_on_crash(i64)
 
 declare i64 @process_ffi_restart_worker(i64, i64)
 
@@ -2466,276 +2524,276 @@ merge:                                            ; preds = %else
 !81 = !DILocation(line: 154, column: 19, scope: !73)
 !82 = !DILocation(line: 155, column: 5, scope: !73)
 !83 = distinct !DISubprogram(name: "__pfm_pool_size_in_slot", linkageName: "__pfm_pool_size_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!84 = !DILocation(line: 159, column: 19, scope: !83)
-!85 = !DILocation(line: 160, column: 19, scope: !83)
-!86 = !DILocation(line: 161, column: 19, scope: !83)
-!87 = !DILocation(line: 162, column: 19, scope: !83)
-!88 = !DILocation(line: 163, column: 19, scope: !83)
-!89 = !DILocation(line: 164, column: 19, scope: !83)
-!90 = !DILocation(line: 165, column: 19, scope: !83)
-!91 = !DILocation(line: 166, column: 19, scope: !83)
-!92 = !DILocation(line: 167, column: 5, scope: !83)
+!84 = !DILocation(line: 160, column: 19, scope: !83)
+!85 = !DILocation(line: 161, column: 19, scope: !83)
+!86 = !DILocation(line: 162, column: 19, scope: !83)
+!87 = !DILocation(line: 163, column: 19, scope: !83)
+!88 = !DILocation(line: 164, column: 19, scope: !83)
+!89 = !DILocation(line: 165, column: 19, scope: !83)
+!90 = !DILocation(line: 166, column: 19, scope: !83)
+!91 = !DILocation(line: 167, column: 19, scope: !83)
+!92 = !DILocation(line: 168, column: 5, scope: !83)
 !93 = distinct !DISubprogram(name: "__pfm_find_idle_worker_in_slot", linkageName: "__pfm_find_idle_worker_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!94 = !DILocation(line: 171, column: 19, scope: !93)
-!95 = !DILocation(line: 172, column: 19, scope: !93)
-!96 = !DILocation(line: 173, column: 19, scope: !93)
-!97 = !DILocation(line: 174, column: 19, scope: !93)
-!98 = !DILocation(line: 175, column: 19, scope: !93)
-!99 = !DILocation(line: 176, column: 19, scope: !93)
-!100 = !DILocation(line: 177, column: 19, scope: !93)
-!101 = !DILocation(line: 178, column: 19, scope: !93)
-!102 = !DILocation(line: 179, column: 5, scope: !93)
+!94 = !DILocation(line: 172, column: 19, scope: !93)
+!95 = !DILocation(line: 173, column: 19, scope: !93)
+!96 = !DILocation(line: 174, column: 19, scope: !93)
+!97 = !DILocation(line: 175, column: 19, scope: !93)
+!98 = !DILocation(line: 176, column: 19, scope: !93)
+!99 = !DILocation(line: 177, column: 19, scope: !93)
+!100 = !DILocation(line: 178, column: 19, scope: !93)
+!101 = !DILocation(line: 179, column: 19, scope: !93)
+!102 = !DILocation(line: 180, column: 5, scope: !93)
 !103 = distinct !DISubprogram(name: "__pfm_mark_busy_in_slot", linkageName: "__pfm_mark_busy_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!104 = !DILocation(line: 183, column: 19, scope: !103)
-!105 = !DILocation(line: 184, column: 19, scope: !103)
-!106 = !DILocation(line: 185, column: 19, scope: !103)
-!107 = !DILocation(line: 186, column: 19, scope: !103)
-!108 = !DILocation(line: 187, column: 19, scope: !103)
-!109 = !DILocation(line: 188, column: 19, scope: !103)
-!110 = !DILocation(line: 189, column: 19, scope: !103)
-!111 = !DILocation(line: 190, column: 19, scope: !103)
-!112 = !DILocation(line: 191, column: 5, scope: !103)
+!104 = !DILocation(line: 184, column: 19, scope: !103)
+!105 = !DILocation(line: 185, column: 19, scope: !103)
+!106 = !DILocation(line: 186, column: 19, scope: !103)
+!107 = !DILocation(line: 187, column: 19, scope: !103)
+!108 = !DILocation(line: 188, column: 19, scope: !103)
+!109 = !DILocation(line: 189, column: 19, scope: !103)
+!110 = !DILocation(line: 190, column: 19, scope: !103)
+!111 = !DILocation(line: 191, column: 19, scope: !103)
+!112 = !DILocation(line: 192, column: 5, scope: !103)
 !113 = distinct !DISubprogram(name: "__pfm_mark_idle_in_slot", linkageName: "__pfm_mark_idle_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!114 = !DILocation(line: 195, column: 19, scope: !113)
-!115 = !DILocation(line: 196, column: 19, scope: !113)
-!116 = !DILocation(line: 197, column: 19, scope: !113)
-!117 = !DILocation(line: 198, column: 19, scope: !113)
-!118 = !DILocation(line: 199, column: 19, scope: !113)
-!119 = !DILocation(line: 200, column: 19, scope: !113)
-!120 = !DILocation(line: 201, column: 19, scope: !113)
-!121 = !DILocation(line: 202, column: 19, scope: !113)
-!122 = !DILocation(line: 203, column: 5, scope: !113)
+!114 = !DILocation(line: 196, column: 19, scope: !113)
+!115 = !DILocation(line: 197, column: 19, scope: !113)
+!116 = !DILocation(line: 198, column: 19, scope: !113)
+!117 = !DILocation(line: 199, column: 19, scope: !113)
+!118 = !DILocation(line: 200, column: 19, scope: !113)
+!119 = !DILocation(line: 201, column: 19, scope: !113)
+!120 = !DILocation(line: 202, column: 19, scope: !113)
+!121 = !DILocation(line: 203, column: 19, scope: !113)
+!122 = !DILocation(line: 204, column: 5, scope: !113)
 !123 = distinct !DISubprogram(name: "__pfm_marshal_call_in_slot", linkageName: "__pfm_marshal_call_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!124 = !DILocation(line: 208, column: 19, scope: !123)
-!125 = !DILocation(line: 209, column: 19, scope: !123)
-!126 = !DILocation(line: 210, column: 19, scope: !123)
-!127 = !DILocation(line: 211, column: 19, scope: !123)
-!128 = !DILocation(line: 212, column: 19, scope: !123)
-!129 = !DILocation(line: 213, column: 19, scope: !123)
-!130 = !DILocation(line: 214, column: 19, scope: !123)
-!131 = !DILocation(line: 215, column: 19, scope: !123)
-!132 = !DILocation(line: 216, column: 5, scope: !123)
+!124 = !DILocation(line: 209, column: 19, scope: !123)
+!125 = !DILocation(line: 210, column: 19, scope: !123)
+!126 = !DILocation(line: 211, column: 19, scope: !123)
+!127 = !DILocation(line: 212, column: 19, scope: !123)
+!128 = !DILocation(line: 213, column: 19, scope: !123)
+!129 = !DILocation(line: 214, column: 19, scope: !123)
+!130 = !DILocation(line: 215, column: 19, scope: !123)
+!131 = !DILocation(line: 216, column: 19, scope: !123)
+!132 = !DILocation(line: 217, column: 5, scope: !123)
 !133 = distinct !DISubprogram(name: "__pfm_marshal_call_inline", linkageName: "__pfm_marshal_call_inline", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !134)
 !134 = !{!135, !136, !137, !138, !139, !140, !141, !142, !143, !144, !145}
-!135 = !DILocalVariable(name: "idx", scope: !133, file: !1, line: 238, type: !7)
-!136 = !DILocalVariable(name: "handle", scope: !133, file: !1, line: 242, type: !7)
-!137 = !DILocalVariable(name: "shmem_addr", scope: !133, file: !1, line: 243, type: !7)
-!138 = !DILocalVariable(name: "shmem_size", scope: !133, file: !1, line: 247, type: !7)
-!139 = !DILocalVariable(name: "enc_rc", scope: !133, file: !1, line: 249, type: !7)
-!140 = !DILocalVariable(name: "signaled", scope: !133, file: !1, line: 254, type: !7)
-!141 = !DILocalVariable(name: "wait_rc", scope: !133, file: !1, line: 259, type: !7)
-!142 = !DILocalVariable(name: "dead_pid", scope: !133, file: !1, line: 269, type: !7)
-!143 = !DILocalVariable(name: "packed", scope: !133, file: !1, line: 270, type: !7)
-!144 = !DILocalVariable(name: "lo32", scope: !133, file: !1, line: 271, type: !7)
-!145 = !DILocalVariable(name: "reaped_neg1", scope: !133, file: !1, line: 272, type: !7)
-!146 = !DILocation(line: 229, column: 5, scope: !147)
+!135 = !DILocalVariable(name: "idx", scope: !133, file: !1, line: 239, type: !7)
+!136 = !DILocalVariable(name: "handle", scope: !133, file: !1, line: 243, type: !7)
+!137 = !DILocalVariable(name: "shmem_addr", scope: !133, file: !1, line: 244, type: !7)
+!138 = !DILocalVariable(name: "shmem_size", scope: !133, file: !1, line: 248, type: !7)
+!139 = !DILocalVariable(name: "enc_rc", scope: !133, file: !1, line: 250, type: !7)
+!140 = !DILocalVariable(name: "signaled", scope: !133, file: !1, line: 255, type: !7)
+!141 = !DILocalVariable(name: "wait_rc", scope: !133, file: !1, line: 260, type: !7)
+!142 = !DILocalVariable(name: "dead_pid", scope: !133, file: !1, line: 270, type: !7)
+!143 = !DILocalVariable(name: "packed", scope: !133, file: !1, line: 271, type: !7)
+!144 = !DILocalVariable(name: "lo32", scope: !133, file: !1, line: 272, type: !7)
+!145 = !DILocalVariable(name: "reaped_neg1", scope: !133, file: !1, line: 273, type: !7)
+!146 = !DILocation(line: 230, column: 5, scope: !147)
 !147 = distinct !DISubprogram(name: "__pfm_handle_index", linkageName: "__pfm_handle_index", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !148)
 !148 = !{!149, !150}
-!149 = !DILocalVariable(name: "i", scope: !147, file: !1, line: 223, type: !7)
-!150 = !DILocalVariable(name: "n", scope: !147, file: !1, line: 224, type: !7)
-!151 = !DILocation(line: 238, column: 5, scope: !133)
-!152 = !DILocation(line: 238, scope: !133)
-!153 = !DILocation(line: 240, column: 9, scope: !133)
-!154 = !DILocation(line: 242, column: 5, scope: !133)
-!155 = !DILocation(line: 242, scope: !133)
-!156 = !DILocation(line: 243, column: 5, scope: !133)
-!157 = !DILocation(line: 243, scope: !133)
-!158 = !DILocation(line: 245, column: 9, scope: !133)
-!159 = !DILocation(line: 247, column: 5, scope: !133)
-!160 = !DILocation(line: 247, scope: !133)
-!161 = !DILocation(line: 249, column: 5, scope: !133)
-!162 = !DILocation(line: 249, scope: !133)
-!163 = !DILocation(line: 251, column: 9, scope: !133)
-!164 = !DILocation(line: 254, column: 5, scope: !133)
-!165 = !DILocation(line: 254, scope: !133)
-!166 = !DILocation(line: 256, column: 9, scope: !133)
-!167 = !DILocation(line: 259, column: 5, scope: !133)
-!168 = !DILocation(line: 259, scope: !133)
-!169 = !DILocation(line: 269, column: 9, scope: !133)
-!170 = !DILocation(line: 269, scope: !133)
-!171 = !DILocation(line: 270, column: 9, scope: !133)
-!172 = !DILocation(line: 270, scope: !133)
-!173 = !DILocation(line: 271, column: 9, scope: !133)
-!174 = !DILocation(line: 271, scope: !133)
-!175 = !DILocation(line: 272, column: 9, scope: !133)
-!176 = !DILocation(line: 272, scope: !133)
-!177 = !DILocation(line: 279, column: 9, scope: !133)
-!178 = !DILocation(line: 282, column: 5, scope: !133)
+!149 = !DILocalVariable(name: "i", scope: !147, file: !1, line: 224, type: !7)
+!150 = !DILocalVariable(name: "n", scope: !147, file: !1, line: 225, type: !7)
+!151 = !DILocation(line: 239, column: 5, scope: !133)
+!152 = !DILocation(line: 239, scope: !133)
+!153 = !DILocation(line: 241, column: 9, scope: !133)
+!154 = !DILocation(line: 243, column: 5, scope: !133)
+!155 = !DILocation(line: 243, scope: !133)
+!156 = !DILocation(line: 244, column: 5, scope: !133)
+!157 = !DILocation(line: 244, scope: !133)
+!158 = !DILocation(line: 246, column: 9, scope: !133)
+!159 = !DILocation(line: 248, column: 5, scope: !133)
+!160 = !DILocation(line: 248, scope: !133)
+!161 = !DILocation(line: 250, column: 5, scope: !133)
+!162 = !DILocation(line: 250, scope: !133)
+!163 = !DILocation(line: 252, column: 9, scope: !133)
+!164 = !DILocation(line: 255, column: 5, scope: !133)
+!165 = !DILocation(line: 255, scope: !133)
+!166 = !DILocation(line: 257, column: 9, scope: !133)
+!167 = !DILocation(line: 260, column: 5, scope: !133)
+!168 = !DILocation(line: 260, scope: !133)
+!169 = !DILocation(line: 270, column: 9, scope: !133)
+!170 = !DILocation(line: 270, scope: !133)
+!171 = !DILocation(line: 271, column: 9, scope: !133)
+!172 = !DILocation(line: 271, scope: !133)
+!173 = !DILocation(line: 272, column: 9, scope: !133)
+!174 = !DILocation(line: 272, scope: !133)
+!175 = !DILocation(line: 273, column: 9, scope: !133)
+!176 = !DILocation(line: 273, scope: !133)
+!177 = !DILocation(line: 280, column: 9, scope: !133)
+!178 = !DILocation(line: 283, column: 5, scope: !133)
 !179 = distinct !DISubprogram(name: "__pfm_marshal_err", linkageName: "__pfm_marshal_err", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!180 = !DILocation(line: 349, column: 5, scope: !181)
+!180 = !DILocation(line: 350, column: 5, scope: !181)
 !181 = distinct !DISubprogram(name: "__pfm_decode_result_inline", linkageName: "__pfm_decode_result_inline", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !182)
 !182 = !{!183, !184, !185, !186, !187, !188, !189, !190, !191, !192, !193, !194, !195, !196, !197, !198, !199, !200, !201, !202}
-!183 = !DILocalVariable(name: "REPLY_MAGIC", scope: !181, file: !1, line: 294, type: !7)
-!184 = !DILocalVariable(name: "RESULTS_OFF", scope: !181, file: !1, line: 295, type: !7)
-!185 = !DILocalVariable(name: "T_U64", scope: !181, file: !1, line: 296, type: !7)
-!186 = !DILocalVariable(name: "T_I64", scope: !181, file: !1, line: 297, type: !7)
-!187 = !DILocalVariable(name: "T_BYTES", scope: !181, file: !1, line: 298, type: !7)
-!188 = !DILocalVariable(name: "T_VOID", scope: !181, file: !1, line: 299, type: !7)
-!189 = !DILocalVariable(name: "E_SHMEM_TOO_SMALL", scope: !181, file: !1, line: 300, type: !7)
-!190 = !DILocalVariable(name: "E_BAD_RESULT_TAG", scope: !181, file: !1, line: 301, type: !7)
-!191 = !DILocalVariable(name: "E_WORKER_ERR", scope: !181, file: !1, line: 302, type: !7)
-!192 = !DILocalVariable(name: "E_MAGIC_MISMATCH", scope: !181, file: !1, line: 303, type: !7)
-!193 = !DILocalVariable(name: "E_NULL_SHMEM", scope: !181, file: !1, line: 304, type: !7)
-!194 = !DILocalVariable(name: "status", scope: !181, file: !1, line: 311, type: !7)
-!195 = !DILocalVariable(name: "reply_magic", scope: !181, file: !1, line: 314, type: !7)
-!196 = !DILocalVariable(name: "result_count", scope: !181, file: !1, line: 319, type: !7)
-!197 = !DILocalVariable(name: "off", scope: !181, file: !1, line: 325, type: !7)
-!198 = !DILocalVariable(name: "tag", scope: !181, file: !1, line: 327, type: !7)
-!199 = !DILocalVariable(name: "value", scope: !181, file: !1, line: 339, type: !7)
-!200 = !DILocalVariable(name: "data", scope: !181, file: !1, line: 342, type: !7)
-!201 = !DILocalVariable(name: "remaining", scope: !181, file: !1, line: 344, type: !7)
-!202 = !DILocalVariable(name: "pad_i", scope: !181, file: !1, line: 345, type: !7)
-!203 = !DILocation(line: 353, column: 5, scope: !179)
-!204 = !DILocation(line: 223, column: 5, scope: !147)
-!205 = !DILocation(line: 223, scope: !147)
-!206 = !DILocation(line: 224, column: 5, scope: !147)
-!207 = !DILocation(line: 224, scope: !147)
-!208 = !DILocation(line: 225, column: 5, scope: !147)
-!209 = !DILocation(line: 226, column: 45, scope: !147)
-!210 = !DILocation(line: 227, column: 11, scope: !147)
-!211 = !DILocation(line: 294, column: 5, scope: !181)
-!212 = !DILocation(line: 294, scope: !181)
-!213 = !DILocation(line: 295, column: 5, scope: !181)
-!214 = !DILocation(line: 295, scope: !181)
-!215 = !DILocation(line: 296, column: 5, scope: !181)
-!216 = !DILocation(line: 296, scope: !181)
-!217 = !DILocation(line: 297, column: 5, scope: !181)
-!218 = !DILocation(line: 297, scope: !181)
-!219 = !DILocation(line: 298, column: 5, scope: !181)
-!220 = !DILocation(line: 298, scope: !181)
-!221 = !DILocation(line: 299, column: 5, scope: !181)
-!222 = !DILocation(line: 299, scope: !181)
-!223 = !DILocation(line: 300, column: 5, scope: !181)
-!224 = !DILocation(line: 300, scope: !181)
-!225 = !DILocation(line: 301, column: 5, scope: !181)
-!226 = !DILocation(line: 301, scope: !181)
-!227 = !DILocation(line: 302, column: 5, scope: !181)
-!228 = !DILocation(line: 302, scope: !181)
-!229 = !DILocation(line: 303, column: 5, scope: !181)
-!230 = !DILocation(line: 303, scope: !181)
-!231 = !DILocation(line: 304, column: 5, scope: !181)
-!232 = !DILocation(line: 304, scope: !181)
-!233 = !DILocation(line: 306, column: 26, scope: !181)
-!234 = !DILocation(line: 308, column: 9, scope: !181)
-!235 = !DILocation(line: 311, column: 5, scope: !181)
-!236 = !DILocation(line: 311, scope: !181)
-!237 = !DILocation(line: 312, column: 22, scope: !181)
-!238 = !DILocation(line: 314, column: 5, scope: !181)
-!239 = !DILocation(line: 314, scope: !181)
-!240 = !DILocation(line: 316, column: 9, scope: !181)
-!241 = !DILocation(line: 319, column: 5, scope: !181)
-!242 = !DILocation(line: 319, scope: !181)
-!243 = !DILocation(line: 321, column: 9, scope: !181)
-!244 = !DILocation(line: 325, column: 5, scope: !181)
-!245 = !DILocation(line: 325, scope: !181)
-!246 = !DILocation(line: 326, column: 31, scope: !181)
-!247 = !DILocation(line: 327, column: 5, scope: !181)
-!248 = !DILocation(line: 327, scope: !181)
-!249 = !DILocation(line: 328, column: 9, scope: !181)
-!250 = !DILocation(line: 331, column: 9, scope: !181)
-!251 = !DILocation(line: 335, column: 9, scope: !181)
-!252 = !DILocation(line: 338, column: 31, scope: !181)
-!253 = !DILocation(line: 339, column: 5, scope: !181)
-!254 = !DILocation(line: 339, scope: !181)
-!255 = !DILocation(line: 340, column: 9, scope: !181)
-!256 = !DILocation(line: 342, column: 5, scope: !181)
-!257 = !DILocation(line: 342, scope: !181)
-!258 = !DILocation(line: 344, column: 9, scope: !181)
-!259 = !DILocation(line: 344, scope: !181)
-!260 = !DILocation(line: 345, column: 9, scope: !181)
-!261 = !DILocation(line: 345, scope: !181)
-!262 = !DILocation(line: 347, column: 14, scope: !181)
-!263 = !DILocation(line: 346, column: 24, scope: !181)
+!183 = !DILocalVariable(name: "REPLY_MAGIC", scope: !181, file: !1, line: 295, type: !7)
+!184 = !DILocalVariable(name: "RESULTS_OFF", scope: !181, file: !1, line: 296, type: !7)
+!185 = !DILocalVariable(name: "T_U64", scope: !181, file: !1, line: 297, type: !7)
+!186 = !DILocalVariable(name: "T_I64", scope: !181, file: !1, line: 298, type: !7)
+!187 = !DILocalVariable(name: "T_BYTES", scope: !181, file: !1, line: 299, type: !7)
+!188 = !DILocalVariable(name: "T_VOID", scope: !181, file: !1, line: 300, type: !7)
+!189 = !DILocalVariable(name: "E_SHMEM_TOO_SMALL", scope: !181, file: !1, line: 301, type: !7)
+!190 = !DILocalVariable(name: "E_BAD_RESULT_TAG", scope: !181, file: !1, line: 302, type: !7)
+!191 = !DILocalVariable(name: "E_WORKER_ERR", scope: !181, file: !1, line: 303, type: !7)
+!192 = !DILocalVariable(name: "E_MAGIC_MISMATCH", scope: !181, file: !1, line: 304, type: !7)
+!193 = !DILocalVariable(name: "E_NULL_SHMEM", scope: !181, file: !1, line: 305, type: !7)
+!194 = !DILocalVariable(name: "status", scope: !181, file: !1, line: 312, type: !7)
+!195 = !DILocalVariable(name: "reply_magic", scope: !181, file: !1, line: 315, type: !7)
+!196 = !DILocalVariable(name: "result_count", scope: !181, file: !1, line: 320, type: !7)
+!197 = !DILocalVariable(name: "off", scope: !181, file: !1, line: 326, type: !7)
+!198 = !DILocalVariable(name: "tag", scope: !181, file: !1, line: 328, type: !7)
+!199 = !DILocalVariable(name: "value", scope: !181, file: !1, line: 340, type: !7)
+!200 = !DILocalVariable(name: "data", scope: !181, file: !1, line: 343, type: !7)
+!201 = !DILocalVariable(name: "remaining", scope: !181, file: !1, line: 345, type: !7)
+!202 = !DILocalVariable(name: "pad_i", scope: !181, file: !1, line: 346, type: !7)
+!203 = !DILocation(line: 354, column: 5, scope: !179)
+!204 = !DILocation(line: 224, column: 5, scope: !147)
+!205 = !DILocation(line: 224, scope: !147)
+!206 = !DILocation(line: 225, column: 5, scope: !147)
+!207 = !DILocation(line: 225, scope: !147)
+!208 = !DILocation(line: 226, column: 5, scope: !147)
+!209 = !DILocation(line: 227, column: 45, scope: !147)
+!210 = !DILocation(line: 228, column: 11, scope: !147)
+!211 = !DILocation(line: 295, column: 5, scope: !181)
+!212 = !DILocation(line: 295, scope: !181)
+!213 = !DILocation(line: 296, column: 5, scope: !181)
+!214 = !DILocation(line: 296, scope: !181)
+!215 = !DILocation(line: 297, column: 5, scope: !181)
+!216 = !DILocation(line: 297, scope: !181)
+!217 = !DILocation(line: 298, column: 5, scope: !181)
+!218 = !DILocation(line: 298, scope: !181)
+!219 = !DILocation(line: 299, column: 5, scope: !181)
+!220 = !DILocation(line: 299, scope: !181)
+!221 = !DILocation(line: 300, column: 5, scope: !181)
+!222 = !DILocation(line: 300, scope: !181)
+!223 = !DILocation(line: 301, column: 5, scope: !181)
+!224 = !DILocation(line: 301, scope: !181)
+!225 = !DILocation(line: 302, column: 5, scope: !181)
+!226 = !DILocation(line: 302, scope: !181)
+!227 = !DILocation(line: 303, column: 5, scope: !181)
+!228 = !DILocation(line: 303, scope: !181)
+!229 = !DILocation(line: 304, column: 5, scope: !181)
+!230 = !DILocation(line: 304, scope: !181)
+!231 = !DILocation(line: 305, column: 5, scope: !181)
+!232 = !DILocation(line: 305, scope: !181)
+!233 = !DILocation(line: 307, column: 26, scope: !181)
+!234 = !DILocation(line: 309, column: 9, scope: !181)
+!235 = !DILocation(line: 312, column: 5, scope: !181)
+!236 = !DILocation(line: 312, scope: !181)
+!237 = !DILocation(line: 313, column: 22, scope: !181)
+!238 = !DILocation(line: 315, column: 5, scope: !181)
+!239 = !DILocation(line: 315, scope: !181)
+!240 = !DILocation(line: 317, column: 9, scope: !181)
+!241 = !DILocation(line: 320, column: 5, scope: !181)
+!242 = !DILocation(line: 320, scope: !181)
+!243 = !DILocation(line: 322, column: 9, scope: !181)
+!244 = !DILocation(line: 326, column: 5, scope: !181)
+!245 = !DILocation(line: 326, scope: !181)
+!246 = !DILocation(line: 327, column: 31, scope: !181)
+!247 = !DILocation(line: 328, column: 5, scope: !181)
+!248 = !DILocation(line: 328, scope: !181)
+!249 = !DILocation(line: 329, column: 9, scope: !181)
+!250 = !DILocation(line: 332, column: 9, scope: !181)
+!251 = !DILocation(line: 336, column: 9, scope: !181)
+!252 = !DILocation(line: 339, column: 31, scope: !181)
+!253 = !DILocation(line: 340, column: 5, scope: !181)
+!254 = !DILocation(line: 340, scope: !181)
+!255 = !DILocation(line: 341, column: 9, scope: !181)
+!256 = !DILocation(line: 343, column: 5, scope: !181)
+!257 = !DILocation(line: 343, scope: !181)
+!258 = !DILocation(line: 345, column: 9, scope: !181)
+!259 = !DILocation(line: 345, scope: !181)
+!260 = !DILocation(line: 346, column: 9, scope: !181)
+!261 = !DILocation(line: 346, scope: !181)
+!262 = !DILocation(line: 348, column: 14, scope: !181)
+!263 = !DILocation(line: 347, column: 24, scope: !181)
 !264 = distinct !DISubprogram(name: "__pfm_u64_max", linkageName: "__pfm_u64_max", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!265 = !DILocation(line: 358, column: 5, scope: !264)
+!265 = !DILocation(line: 359, column: 5, scope: !264)
 !266 = distinct !DISubprogram(name: "__pfm_marshal_arg", linkageName: "__pfm_marshal_arg", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!267 = !DILocation(line: 365, column: 5, scope: !266)
+!267 = !DILocation(line: 366, column: 5, scope: !266)
 !268 = distinct !DISubprogram(name: "__pfm_worker_config", linkageName: "__pfm_worker_config", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !269)
 !269 = !{!270}
-!270 = !DILocalVariable(name: "restart", scope: !268, file: !1, line: 376, type: !7)
-!271 = !DILocation(line: 376, column: 5, scope: !268)
-!272 = !DILocation(line: 376, scope: !268)
-!273 = !DILocation(line: 377, column: 40, scope: !268)
-!274 = !DILocation(line: 378, column: 5, scope: !268)
+!270 = !DILocalVariable(name: "restart", scope: !268, file: !1, line: 377, type: !7)
+!271 = !DILocation(line: 377, column: 5, scope: !268)
+!272 = !DILocation(line: 377, scope: !268)
+!273 = !DILocation(line: 378, column: 40, scope: !268)
+!274 = !DILocation(line: 379, column: 5, scope: !268)
 !275 = distinct !DISubprogram(name: "__pfm_get_or_init", linkageName: "__pfm_get_or_init", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !276)
 !276 = !{!277, !278, !279, !280, !281}
-!277 = !DILocalVariable(name: "found", scope: !275, file: !1, line: 396, type: !7)
-!278 = !DILocalVariable(name: "free_idx", scope: !275, file: !1, line: 400, type: !7)
-!279 = !DILocalVariable(name: "si", scope: !275, file: !1, line: 401, type: !7)
-!280 = !DILocalVariable(name: "cfg", scope: !275, file: !1, line: 416, type: !7)
-!281 = !DILocalVariable(name: "ok", scope: !275, file: !1, line: 420, type: !7)
-!282 = !DILocation(line: 396, column: 5, scope: !275)
-!283 = !DILocation(line: 396, scope: !275)
-!284 = !DILocation(line: 397, column: 34, scope: !275)
-!285 = !DILocation(line: 400, column: 5, scope: !275)
-!286 = !DILocation(line: 400, scope: !275)
-!287 = !DILocation(line: 401, column: 5, scope: !275)
-!288 = !DILocation(line: 401, scope: !275)
-!289 = !DILocation(line: 402, column: 5, scope: !275)
-!290 = !DILocation(line: 407, column: 16, scope: !275)
-!291 = !DILocation(line: 404, column: 22, scope: !275)
-!292 = !DILocation(line: 405, column: 16, scope: !275)
-!293 = !DILocation(line: 410, column: 38, scope: !275)
-!294 = !DILocation(line: 413, column: 21, scope: !275)
-!295 = !DILocation(line: 414, column: 16, scope: !275)
-!296 = !DILocation(line: 416, column: 5, scope: !275)
-!297 = !DILocation(line: 416, scope: !275)
-!298 = !DILocation(line: 418, column: 19, scope: !275)
-!299 = !DILocation(line: 420, column: 5, scope: !275)
-!300 = !DILocation(line: 420, scope: !275)
-!301 = !DILocation(line: 423, column: 25, scope: !275)
-!302 = !DILocation(line: 424, column: 20, scope: !275)
-!303 = !DILocation(line: 425, column: 9, scope: !275)
-!304 = !DILocation(line: 427, column: 5, scope: !275)
+!277 = !DILocalVariable(name: "found", scope: !275, file: !1, line: 397, type: !7)
+!278 = !DILocalVariable(name: "free_idx", scope: !275, file: !1, line: 401, type: !7)
+!279 = !DILocalVariable(name: "si", scope: !275, file: !1, line: 402, type: !7)
+!280 = !DILocalVariable(name: "cfg", scope: !275, file: !1, line: 417, type: !7)
+!281 = !DILocalVariable(name: "ok", scope: !275, file: !1, line: 421, type: !7)
+!282 = !DILocation(line: 397, column: 5, scope: !275)
+!283 = !DILocation(line: 397, scope: !275)
+!284 = !DILocation(line: 398, column: 34, scope: !275)
+!285 = !DILocation(line: 401, column: 5, scope: !275)
+!286 = !DILocation(line: 401, scope: !275)
+!287 = !DILocation(line: 402, column: 5, scope: !275)
+!288 = !DILocation(line: 402, scope: !275)
+!289 = !DILocation(line: 403, column: 5, scope: !275)
+!290 = !DILocation(line: 408, column: 16, scope: !275)
+!291 = !DILocation(line: 405, column: 22, scope: !275)
+!292 = !DILocation(line: 406, column: 16, scope: !275)
+!293 = !DILocation(line: 411, column: 38, scope: !275)
+!294 = !DILocation(line: 414, column: 21, scope: !275)
+!295 = !DILocation(line: 415, column: 16, scope: !275)
+!296 = !DILocation(line: 417, column: 5, scope: !275)
+!297 = !DILocation(line: 417, scope: !275)
+!298 = !DILocation(line: 419, column: 19, scope: !275)
+!299 = !DILocation(line: 421, column: 5, scope: !275)
+!300 = !DILocation(line: 421, scope: !275)
+!301 = !DILocation(line: 424, column: 25, scope: !275)
+!302 = !DILocation(line: 425, column: 20, scope: !275)
+!303 = !DILocation(line: 426, column: 9, scope: !275)
+!304 = !DILocation(line: 428, column: 5, scope: !275)
 !305 = distinct !DISubprogram(name: "process_ffi_module_dispatch_scalar", linkageName: "process_ffi_module_dispatch_scalar", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !306)
 !306 = !{!307, !308, !309, !310, !311, !312, !313, !314}
-!307 = !DILocalVariable(name: "args", scope: !305, file: !1, line: 453, type: !7)
-!308 = !DILocalVariable(name: "i", scope: !305, file: !1, line: 454, type: !7)
-!309 = !DILocalVariable(name: "off", scope: !305, file: !1, line: 456, type: !7)
-!310 = !DILocalVariable(name: "tag", scope: !305, file: !1, line: 457, type: !7)
-!311 = !DILocalVariable(name: "val", scope: !305, file: !1, line: 458, type: !7)
-!312 = !DILocalVariable(name: "slot", scope: !305, file: !1, line: 463, type: !7)
-!313 = !DILocalVariable(name: "wid", scope: !305, file: !1, line: 472, type: !7)
-!314 = !DILocalVariable(name: "r", scope: !305, file: !1, line: 482, type: !7)
-!315 = !DILocation(line: 453, column: 5, scope: !305)
-!316 = !DILocation(line: 453, scope: !305)
-!317 = !DILocation(line: 454, column: 5, scope: !305)
-!318 = !DILocation(line: 454, scope: !305)
-!319 = !DILocation(line: 455, column: 5, scope: !305)
-!320 = !DILocation(line: 456, column: 9, scope: !305)
-!321 = !DILocation(line: 456, scope: !305)
-!322 = !DILocation(line: 457, column: 9, scope: !305)
-!323 = !DILocation(line: 457, scope: !305)
-!324 = !DILocation(line: 458, column: 9, scope: !305)
-!325 = !DILocation(line: 458, scope: !305)
-!326 = !DILocation(line: 460, column: 11, scope: !305)
-!327 = !DILocation(line: 463, column: 5, scope: !305)
-!328 = !DILocation(line: 463, scope: !305)
-!329 = !DILocation(line: 466, column: 9, scope: !305)
-!330 = !DILocation(line: 470, column: 9, scope: !305)
-!331 = !DILocation(line: 472, column: 5, scope: !305)
-!332 = !DILocation(line: 472, scope: !305)
-!333 = !DILocation(line: 474, column: 9, scope: !305)
-!334 = !DILocation(line: 482, column: 5, scope: !305)
-!335 = !DILocation(line: 482, scope: !305)
-!336 = !DILocation(line: 491, column: 28, scope: !305)
-!337 = !DILocation(line: 495, column: 5, scope: !305)
+!307 = !DILocalVariable(name: "args", scope: !305, file: !1, line: 454, type: !7)
+!308 = !DILocalVariable(name: "i", scope: !305, file: !1, line: 455, type: !7)
+!309 = !DILocalVariable(name: "off", scope: !305, file: !1, line: 457, type: !7)
+!310 = !DILocalVariable(name: "tag", scope: !305, file: !1, line: 458, type: !7)
+!311 = !DILocalVariable(name: "val", scope: !305, file: !1, line: 459, type: !7)
+!312 = !DILocalVariable(name: "slot", scope: !305, file: !1, line: 464, type: !7)
+!313 = !DILocalVariable(name: "wid", scope: !305, file: !1, line: 473, type: !7)
+!314 = !DILocalVariable(name: "r", scope: !305, file: !1, line: 483, type: !7)
+!315 = !DILocation(line: 454, column: 5, scope: !305)
+!316 = !DILocation(line: 454, scope: !305)
+!317 = !DILocation(line: 455, column: 5, scope: !305)
+!318 = !DILocation(line: 455, scope: !305)
+!319 = !DILocation(line: 456, column: 5, scope: !305)
+!320 = !DILocation(line: 457, column: 9, scope: !305)
+!321 = !DILocation(line: 457, scope: !305)
+!322 = !DILocation(line: 458, column: 9, scope: !305)
+!323 = !DILocation(line: 458, scope: !305)
+!324 = !DILocation(line: 459, column: 9, scope: !305)
+!325 = !DILocation(line: 459, scope: !305)
+!326 = !DILocation(line: 461, column: 11, scope: !305)
+!327 = !DILocation(line: 464, column: 5, scope: !305)
+!328 = !DILocation(line: 464, scope: !305)
+!329 = !DILocation(line: 467, column: 9, scope: !305)
+!330 = !DILocation(line: 471, column: 9, scope: !305)
+!331 = !DILocation(line: 473, column: 5, scope: !305)
+!332 = !DILocation(line: 473, scope: !305)
+!333 = !DILocation(line: 475, column: 9, scope: !305)
+!334 = !DILocation(line: 483, column: 5, scope: !305)
+!335 = !DILocation(line: 483, scope: !305)
+!336 = !DILocation(line: 492, column: 28, scope: !305)
+!337 = !DILocation(line: 496, column: 5, scope: !305)
 !338 = distinct !DISubprogram(name: "__pfm_pool_len", linkageName: "__pfm_pool_len", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !339)
 !339 = !{!340, !341}
-!340 = !DILocalVariable(name: "count", scope: !338, file: !1, line: 502, type: !7)
-!341 = !DILocalVariable(name: "i", scope: !338, file: !1, line: 503, type: !7)
-!342 = !DILocation(line: 502, column: 5, scope: !338)
-!343 = !DILocation(line: 502, scope: !338)
-!344 = !DILocation(line: 503, column: 5, scope: !338)
-!345 = !DILocation(line: 503, scope: !338)
-!346 = !DILocation(line: 504, column: 5, scope: !338)
-!347 = !DILocation(line: 508, column: 5, scope: !338)
-!348 = !DILocation(line: 505, column: 44, scope: !338)
-!349 = !DILocation(line: 506, column: 11, scope: !338)
+!340 = !DILocalVariable(name: "count", scope: !338, file: !1, line: 503, type: !7)
+!341 = !DILocalVariable(name: "i", scope: !338, file: !1, line: 504, type: !7)
+!342 = !DILocation(line: 503, column: 5, scope: !338)
+!343 = !DILocation(line: 503, scope: !338)
+!344 = !DILocation(line: 504, column: 5, scope: !338)
+!345 = !DILocation(line: 504, scope: !338)
+!346 = !DILocation(line: 505, column: 5, scope: !338)
+!347 = !DILocation(line: 509, column: 5, scope: !338)
+!348 = !DILocation(line: 506, column: 44, scope: !338)
+!349 = !DILocation(line: 507, column: 11, scope: !338)
 !350 = distinct !DISubprogram(name: "__pfm_pool_has_mid", linkageName: "__pfm_pool_has_mid", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !351)
 !351 = !{!352}
-!352 = !DILocalVariable(name: "idx", scope: !350, file: !1, line: 513, type: !7)
-!353 = !DILocation(line: 513, column: 5, scope: !350)
-!354 = !DILocation(line: 513, scope: !350)
-!355 = !DILocation(line: 514, column: 32, scope: !350)
-!356 = !DILocation(line: 515, column: 5, scope: !350)
+!352 = !DILocalVariable(name: "idx", scope: !350, file: !1, line: 514, type: !7)
+!353 = !DILocation(line: 514, column: 5, scope: !350)
+!354 = !DILocation(line: 514, scope: !350)
+!355 = !DILocation(line: 515, column: 32, scope: !350)
+!356 = !DILocation(line: 516, column: 5, scope: !350)

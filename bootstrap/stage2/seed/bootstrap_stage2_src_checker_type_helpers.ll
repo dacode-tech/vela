@@ -49,7 +49,7 @@ entry:
   ret ptr %ret.ptr, !dbg !9
 }
 
-declare i64 @Type.Prim(i64)
+declare ptr @Type.Prim(i64)
 
 declare noalias ptr @malloc(i32)
 

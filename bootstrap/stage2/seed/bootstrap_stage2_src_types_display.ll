@@ -455,7 +455,7 @@ match.arm221:                                     ; preds = %match.next203
 
 declare i64 @type_name(i64)
 
-declare i64 @Type.Prim()
+declare ptr @Type.Prim(i64)
 
 declare ptr @__vela_i64_to_string(i64)
 
@@ -463,17 +463,17 @@ declare ptr @__vela_string_concat(ptr, ptr)
 
 declare i64 @Type.Void()
 
-declare i64 @Type.Ref()
+declare ptr @Type.Ref(i64)
 
 declare i64 @RefTypeInfo.__field_get_mutable(i64)
 
-declare i64 @Type.Slice()
+declare ptr @Type.Slice(i64)
 
-declare i64 @Type.Array()
+declare ptr @Type.Array(i64)
 
 declare i64 @ArrayTypeInfo.__field_get_size(i64)
 
-declare i64 @Type.Struct()
+declare ptr @Type.Struct(i64)
 
 define internal ptr @count_phrase(i64 %0, ptr %1, ptr %2) !dbg !46 {
 entry:
@@ -516,19 +516,19 @@ declare i64 @List.len(i64)
 
 declare i64 @StructTypeInfo.__field_get_fields(i64)
 
-declare i64 @Type.Enum()
+declare ptr @Type.Enum(i64)
 
 declare i64 @EnumTypeInfo.__field_get_variants(i64)
 
-declare i64 @Type.Func()
+declare ptr @Type.Func(i64)
 
 declare i64 @FuncTypeInfo.__field_get_effects(i64)
 
-declare i64 @Type.GenericInst()
+declare ptr @Type.GenericInst(i64)
 
 declare i64 @GenericInstInfo.__field_get_args(i64)
 
-declare i64 @Type.TypeParam()
+declare ptr @Type.TypeParam(i64)
 
 declare i64 @TypeParamInfo.__field_get_bounds(i64)
 
@@ -593,7 +593,7 @@ merge:                                            ; preds = %else, %then
   br label %for.inc, !dbg !59
 }
 
-declare i64 @Type.Trait()
+declare ptr @Type.Trait(i64)
 
 declare i64 @TraitTypeInfo.__field_get_methods(i64)
 

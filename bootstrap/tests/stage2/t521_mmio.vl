@@ -78,7 +78,7 @@
 // EXPECT: modify missing rejected: yes
 // EXPECT: modify readonly rejected: yes
 // EXPECT: modify writeonly rejected: yes
-// EXPECT: modify duplicate rejected: no
+// EXPECT: modify duplicate rejected: yes
 // EXPECT: PASS
 
 pub enum TestRegisterAccessMode {

@@ -1,0 +1,17 @@
+// P-LIVE-050 Phase 5d positive test: cross-module string-return.
+// Note: NO extern declaration for build_msg here. The .vlmeta sidecar
+// emitted by lib.vl pass-1 is loaded via --dep-meta in pass-2, which
+// registers build_msg's signature (returns `string`) so the call lowers
+// with the correct ABI. Without --dep-meta this program would either
+// fail parse or silently miscompile (caller defaults to i64 ABI; the
+// returned string pointer becomes a small int).
+
+fn strlen(s: string) i64
+
+fn main() i32 {
+    const s = build_msg(7)
+    if strlen(s) != 5 { return 99 }
+    return 0
+}
+
+

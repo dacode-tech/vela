@@ -1656,38 +1656,41 @@ merge:                                            ; preds = %else
   store i64 %idx5, ptr %task, align 8, !dbg !275
     #dbg_declare(ptr %task, !271, !DIExpression(), !276)
   %task6 = load i64, ptr %task, align 8, !dbg !275
-  %call7 = call i64 @task_state_is_terminal(i64 %task6), !dbg !275
-  %cond8 = trunc i64 %call7 to i1, !dbg !275
-  br i1 %cond8, label %then9, label %else10, !dbg !275
+  %call7 = call i64 @Task.__field_get_state(i64 %task6), !dbg !275
+  %call8 = call i64 @task_state_is_terminal(i64 %call7), !dbg !275
+  %cond9 = trunc i64 %call8 to i1, !dbg !275
+  br i1 %cond9, label %then10, label %else11, !dbg !275
 
-then9:                                            ; preds = %merge
+then10:                                           ; preds = %merge
   ret i1 false, !dbg !277
 
-else10:                                           ; preds = %merge
-  br label %merge11, !dbg !277
+else11:                                           ; preds = %merge
+  br label %merge12, !dbg !277
 
-merge11:                                          ; preds = %else10
-  %task12 = load i64, ptr %task, align 8, !dbg !277
-  %call13 = call i64 @task_cancel(i64 %task12), !dbg !277
-  %exec14 = load ptr, ptr %exec, align 8, !dbg !277
-  %v.i6415 = ptrtoint ptr %exec14 to i64, !dbg !277
-  %task16 = load i64, ptr %task, align 8, !dbg !277
-  %a.ptr17 = inttoptr i64 %v.i6415 to ptr, !dbg !277
-  %a.ptr18 = inttoptr i64 %task16 to ptr, !dbg !277
-  call void @executor_replace_task(ptr %a.ptr17, i64 %call, ptr %a.ptr18), !dbg !277
-  %exec19 = load ptr, ptr %exec, align 8, !dbg !278
-  %v.i6420 = ptrtoint ptr %exec19 to i64, !dbg !278
-  %s.ptr21 = inttoptr i64 %v.i6420 to ptr, !dbg !278
-  %field22 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr21, i32 0, i32 7, !dbg !278
-  %cancelled_count = load i64, ptr %field22, align 8, !dbg !278
+merge12:                                          ; preds = %else11
+  %task13 = load i64, ptr %task, align 8, !dbg !277
+  %call14 = call i64 @task_cancel(i64 %task13), !dbg !277
+  %exec15 = load ptr, ptr %exec, align 8, !dbg !277
+  %v.i6416 = ptrtoint ptr %exec15 to i64, !dbg !277
+  %task17 = load i64, ptr %task, align 8, !dbg !277
+  %a.ptr18 = inttoptr i64 %v.i6416 to ptr, !dbg !277
+  %a.ptr19 = inttoptr i64 %task17 to ptr, !dbg !277
+  call void @executor_replace_task(ptr %a.ptr18, i64 %call, ptr %a.ptr19), !dbg !277
+  %exec20 = load ptr, ptr %exec, align 8, !dbg !278
+  %v.i6421 = ptrtoint ptr %exec20 to i64, !dbg !278
+  %s.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !278
+  %field23 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr22, i32 0, i32 7, !dbg !278
+  %cancelled_count = load i64, ptr %field23, align 8, !dbg !278
   %add = add i64 %cancelled_count, 1, !dbg !278
-  %exec23 = load ptr, ptr %exec, align 8, !dbg !278
-  %v.i6424 = ptrtoint ptr %exec23 to i64, !dbg !278
-  %s.ptr25 = inttoptr i64 %v.i6424 to ptr, !dbg !278
-  %field26 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr25, i32 0, i32 7, !dbg !278
-  store i64 %add, ptr %field26, align 8, !dbg !278
+  %exec24 = load ptr, ptr %exec, align 8, !dbg !278
+  %v.i6425 = ptrtoint ptr %exec24 to i64, !dbg !278
+  %s.ptr26 = inttoptr i64 %v.i6425 to ptr, !dbg !278
+  %field27 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr26, i32 0, i32 7, !dbg !278
+  store i64 %add, ptr %field27, align 8, !dbg !278
   ret i1 true, !dbg !279
 }
+
+declare i64 @Task.__field_get_state(i64)
 
 declare i64 @task_cancel(i64)
 

@@ -173,7 +173,7 @@ declare i64 @TokenKind.KwOr()
 
 declare i64 @Parser.advance_pos(i64)
 
-declare i64 @Expr.Binary(i64)
+declare ptr @Expr.Binary(i64)
 
 declare noalias ptr @malloc(i32)
 
@@ -731,7 +731,7 @@ declare i64 @TokenKind.DotDot()
 
 declare i64 @TokenKind.DotDotEq()
 
-declare i64 @Expr.Range(i64)
+declare ptr @Expr.Range(i64)
 
 define i64 @Parser.parse_mul_div(ptr %0) !dbg !145 {
 entry:
@@ -1054,7 +1054,7 @@ declare i64 @TokenKind.StarPercent()
 
 declare i64 @TokenKind.StarPipe()
 
-declare i64 @Expr.Unary(i64)
+declare ptr @Expr.Unary(i64)
 
 declare i64 @TokenKind.KwNot()
 
@@ -2089,13 +2089,13 @@ declare i64 @TokenKind.Colon()
 
 declare i64 @TokenKind.RBracket()
 
-declare i64 @Expr.BitSlice(i64)
+declare ptr @Expr.BitSlice(i64)
 
 declare i64 @Parser.expect_lexeme(i64, i64)
 
 declare i64 @TokenKind.Ident()
 
-declare i64 @Expr.Field(i64)
+declare ptr @Expr.Field(i64)
 
 declare i64 @TokenKind.LParen()
 
@@ -2113,9 +2113,9 @@ declare i64 @List.push(i64, i64)
 
 declare i64 @Parser.expect_pos(i64, i64)
 
-declare i64 @Expr.Call(i64)
+declare ptr @Expr.Call(i64)
 
-declare i64 @Expr.Index(i64)
+declare ptr @Expr.Index(i64)
 
 declare i64 @TokenKind.Question2()
 
@@ -2125,15 +2125,15 @@ declare i64 @TokenKind.RBrace()
 
 declare i64 @TokenKind.EOF()
 
-declare i64 @Expr.Propagate(i64)
+declare ptr @Expr.Propagate(i64)
 
 declare i64 @TokenKind.LBrace()
 
 declare i64 @Parser.parse_block(i64)
 
-declare i64 @Expr.Fallback(i64)
+declare ptr @Expr.Fallback(i64)
 
-declare i64 @Expr.Block(i64)
+declare ptr @Expr.Block(i64)
 
 declare i64 @TokenKind.KwAwait()
 
@@ -2141,17 +2141,17 @@ declare i64 @Expr.Await(i64)
 
 declare i64 @TokenKind.IntLit()
 
-declare i64 @Expr.IntLit(i64)
+declare ptr @Expr.IntLit(i64)
 
 declare i64 @Parser.advance_lexeme(i64)
 
 declare i64 @TokenKind.FloatLit()
 
-declare i64 @Expr.FloatLit(i64)
+declare ptr @Expr.FloatLit(i64)
 
 declare i64 @TokenKind.StringLit()
 
-declare i64 @Expr.StringLit(i64)
+declare ptr @Expr.StringLit(i64)
 
 declare i64 @TokenKind.RawStringLit()
 
@@ -2161,13 +2161,13 @@ declare i64 @TokenKind.MultiLineRawStringLit()
 
 declare i64 @TokenKind.KwTrue()
 
-declare i64 @Expr.BoolLit(i64)
+declare ptr @Expr.BoolLit(i64)
 
 declare i64 @TokenKind.KwFalse()
 
 declare i64 @TokenKind.KwUndefined()
 
-declare i64 @Expr.Ident(i64)
+declare ptr @Expr.Ident(i64)
 
 declare i64 @TokenKind.KwSelf()
 
@@ -3969,7 +3969,7 @@ merge49:                                          ; preds = %else48, %then47
 
 declare i64 @TokenKind.DotDotDot()
 
-declare i64 @Expr.Spread(i64)
+declare ptr @Expr.Spread(i64)
 
 declare ptr @__vela_string_concat(ptr, ptr)
 
@@ -4168,13 +4168,13 @@ declare i64 @Option.None()
 
 declare i64 @Option.Some()
 
-declare i64 @Expr.StructLiteral(i64)
+declare ptr @Expr.StructLiteral(i64)
 
-declare i64 @Expr.ArrayLiteral(i64)
+declare ptr @Expr.ArrayLiteral(i64)
 
 declare i64 @TokenKind.KwElse()
 
-declare i64 @Expr.If(i64)
+declare ptr @Expr.If(i64)
 
 declare i64 @Parser.parse_pattern(i64)
 
@@ -4190,11 +4190,11 @@ declare i64 @Parser.parse_return_stmt(i64)
 
 declare i64 @Parser.expect_newline(i64)
 
-declare i64 @Expr.Match(i64)
+declare ptr @Expr.Match(i64)
 
 declare i64 @Parser.parse_type(i64)
 
-declare i64 @Expr.Closure(i64)
+declare ptr @Expr.Closure(i64)
 
 declare i64 @Expr.Unsafe(i64)
 

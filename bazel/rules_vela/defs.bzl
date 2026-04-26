@@ -27,6 +27,7 @@ VelaInfo = provider(
     fields = {
         "ll_files": "depset of .ll files produced by compilation",
         "source_files": "depset of original .vl source files",
+        "vlmeta_files": "depset of .vlmeta interface metadata files (P-LIVE-050 Phase 5d). Empty unless the producing rule was built with emit_meta=True.",
     },
 )
 
@@ -34,7 +35,7 @@ VelaInfo = provider(
 # Compile command generator (shared by vela_compile + vela_library)
 # ============================================================
 
-def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None, struct_types_path = None, enum_types_path = None, extra_flags = ""):
+def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_path = None, func_types_path = None, struct_types_path = None, enum_types_path = None, extra_flags = "", emit_meta_dir = None, dep_meta_paths = None):
     """Generate shell command with retry loop and optional fallback."""
     ft_flag = ""
     fb_ft_flag = ""
@@ -53,6 +54,16 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
     if enum_types_path:
         ft_flag = ft_flag + " --enum-types " + enum_types_path
         fb_ft_flag = fb_ft_flag + " --enum-types " + enum_types_path
+    # P-LIVE-050 Phase 5d: per-file .vlmeta sidecar emission (pass 1)
+    # and consumption (pass 2). Only velac2 post-Phase-5a/5b accepts these
+    # flags; gated by emit_meta=True on the calling rule.
+    if emit_meta_dir:
+        ft_flag = ft_flag + " --emit-meta-dir " + emit_meta_dir
+        fb_ft_flag = fb_ft_flag + " --emit-meta-dir " + emit_meta_dir
+    if dep_meta_paths:
+        for p in dep_meta_paths:
+            ft_flag = ft_flag + " --dep-meta " + p
+            fb_ft_flag = fb_ft_flag + " --dep-meta " + p
     if extra_flags:
         ft_flag = ft_flag + " " + extra_flags
         fb_ft_flag = fb_ft_flag + " " + extra_flags
@@ -151,6 +162,7 @@ def _vela_compile_impl(ctx):
         VelaInfo(
             ll_files = depset([ll_out]),
             source_files = depset([src]),
+            vlmeta_files = depset(),
         ),
     ]
 
@@ -200,18 +212,101 @@ vela_compile = rule(
 # vela_library: multiple .vl → .ll files
 # ============================================================
 
+def _mangle_meta_basename(src_path):
+    """Mirror make_meta_path() in bootstrap/stage2/src/module/project.vl:
+    slashes -> underscores, .vl -> .vlmeta."""
+    safe = src_path.replace("/", "_")
+    if safe.endswith(".vl"):
+        safe = safe[:-3] + ".vlmeta"
+    return safe
+
 def _vela_library_impl(ctx):
     compiler = ctx.file.compiler
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
     func_types = ctx.file.func_types if ctx.attr.func_types else None
     struct_types = ctx.file.struct_types if ctx.attr.struct_types else None
     enum_types = ctx.file.enum_types if ctx.attr.enum_types else None
-    ll_files = []
+    emit_meta = ctx.attr.emit_meta
     target_prefix = ctx.attr.name
+
+    # P-LIVE-050 Phase 5d: when emit_meta=True, do a two-pass build.
+    # Pass 1: each src compiled with --emit-meta-dir to produce .vlmeta sidecars
+    #         (the .ll output is real but discarded — only metadata matters).
+    # Pass 2: each src recompiled with --dep-meta for ALL sibling .vlmeta files
+    #         + runtime_meta inputs + transitive dep VelaInfo.vlmeta_files.
+    # The final .ll is the pass-2 output. This eliminates cross-file silent
+    # miscompiles (P-LIVE-048) by giving each compile full Vela-source-level
+    # type info for all callees.
+
+    # Collect runtime header .vlmeta inputs (pre-built)
+    runtime_meta_files = []
+    for rm in ctx.attr.runtime_meta:
+        runtime_meta_files.extend(rm.files.to_list())
+
+    # Collect transitive .vlmeta from deps
+    transitive_meta = []
+    for dep in ctx.attr.deps:
+        if VelaInfo in dep:
+            transitive_meta.append(dep[VelaInfo].vlmeta_files)
+
+    # ---- Pass 1: produce .vlmeta sidecars (only when emit_meta=True) ----
+    pass1_meta_files = []
+    if emit_meta:
+        meta_dir_root = target_prefix + "/_vlmeta_pass1"
+        for src in ctx.files.srcs:
+            basename = src.basename.replace(".vl", "")
+            prefix = src.short_path.replace(src.basename, "").replace("/", "_").rstrip("_")
+            if prefix:
+                p1_ll_name = target_prefix + "/_pass1/" + prefix + "_" + basename + ".ll"
+            else:
+                p1_ll_name = target_prefix + "/_pass1/" + basename + ".ll"
+            p1_ll = ctx.actions.declare_file(p1_ll_name)
+
+            meta_basename = _mangle_meta_basename(src.path)
+            p1_meta = ctx.actions.declare_file(meta_dir_root + "/" + meta_basename)
+            # The compiler computes the meta path itself from --emit-meta-dir
+            # and src.path (via make_meta_path); declare_file must match.
+            meta_dir_path = p1_meta.dirname
+
+            inputs = [src, compiler]
+            fb_path = None
+            if fallback:
+                inputs.append(fallback)
+                fb_path = fallback.path
+
+            cmd = _compile_command(
+                compiler.path, src.path, p1_ll.path,
+                ctx.attr.max_retries, fb_path,
+                extra_flags = " ".join(ctx.attr.compiler_flags),
+                emit_meta_dir = meta_dir_path,
+            )
+            # Wrap so .vlmeta file is also declared as an output (Bazel needs
+            # every produced file declared). The compiler writes it as a
+            # side-effect of --emit-meta-dir.
+            ctx.actions.run_shell(
+                command = "mkdir -p {d} && {cmd}".format(d = meta_dir_path, cmd = cmd),
+                inputs = inputs,
+                outputs = [p1_ll, p1_meta],
+                mnemonic = "VelaCompilePass1Meta",
+                progress_message = "Pass-1 (meta) %s" % src.short_path,
+            )
+            pass1_meta_files.append(p1_meta)
+
+    # ---- Pass 2 (or single-pass when emit_meta=False) ----
+    ll_files = []
+    # Build the dep-meta list once (constant per target): pass-1 own metas +
+    # runtime metas + transitive dep metas. Order: own first so local symbols
+    # win over deps (matches manifest_meta loader's back-to-front lookup).
+    dep_meta_list = []
+    if emit_meta:
+        dep_meta_list = list(pass1_meta_files) + list(runtime_meta_files)
+        # Add transitive dep metas. depset iteration is fine here since we
+        # only need paths (no ordering semantics required by the loader).
+        for d in transitive_meta:
+            dep_meta_list = dep_meta_list + d.to_list()
 
     for src in ctx.files.srcs:
         basename = src.basename.replace(".vl", "")
-        # Prefix with package-relative dir to avoid collisions
         prefix = src.short_path.replace(src.basename, "").replace("/", "_").rstrip("_")
         if prefix:
             out_name = target_prefix + "/" + prefix + "_" + basename + ".ll"
@@ -238,18 +333,24 @@ def _vela_library_impl(ctx):
             inputs.append(enum_types)
             et_path = enum_types.path
 
+        dm_paths = None
+        if emit_meta and dep_meta_list:
+            dm_paths = [m.path for m in dep_meta_list]
+            inputs = inputs + dep_meta_list
+
         cmd = _compile_command(
             compiler.path, src.path, ll_out.path,
             ctx.attr.max_retries, fb_path, ft_path, st_path, et_path,
             extra_flags = " ".join(ctx.attr.compiler_flags),
+            dep_meta_paths = dm_paths,
         )
 
         ctx.actions.run_shell(
             command = cmd,
             inputs = inputs,
             outputs = [ll_out],
-            mnemonic = "VelaCompile",
-            progress_message = "Compiling %s" % src.short_path,
+            mnemonic = "VelaCompilePass2" if emit_meta else "VelaCompile",
+            progress_message = ("Pass-2 " if emit_meta else "Compiling ") + src.short_path,
         )
 
         ll_files.append(ll_out)
@@ -261,12 +362,14 @@ def _vela_library_impl(ctx):
             transitive.append(dep[VelaInfo].ll_files)
 
     all_ll = depset(ll_files, transitive = transitive)
+    all_meta = depset(pass1_meta_files, transitive = transitive_meta)
 
     return [
         DefaultInfo(files = all_ll),
         VelaInfo(
             ll_files = all_ll,
             source_files = depset(ctx.files.srcs),
+            vlmeta_files = all_meta,
         ),
     ]
 
@@ -306,6 +409,14 @@ vela_library = rule(
         "enum_types": attr.label(
             allow_single_file = [".tsv"],
             doc = "Enum payload-types manifest (.tsv) for velac2 cross-module enum-match (P-LIVE-050 Phase 3).",
+        ),
+        "emit_meta": attr.bool(
+            default = False,
+            doc = "P-LIVE-050 Phase 5d: when True, do a two-pass build (pass 1 emits .vlmeta sidecars; pass 2 recompiles with --dep-meta for all sibling/runtime/dep metas). Requires a compiler that supports --emit-meta-dir and --dep-meta (velac2 post-Phase-5a/5b).",
+        ),
+        "runtime_meta": attr.label_list(
+            allow_files = [".vlmeta"],
+            doc = "Pre-built runtime header .vlmeta files (e.g., from vela_runtime_header_meta) to forward via --dep-meta in pass 2. Only consulted when emit_meta=True.",
         ),
         "deps": attr.label_list(
             providers = [VelaInfo],
@@ -961,6 +1072,7 @@ def _vela_project_impl(ctx):
         VelaInfo(
             ll_files = all_ll,
             source_files = depset(ctx.files.srcs),
+            vlmeta_files = depset(),
         ),
     ]
 

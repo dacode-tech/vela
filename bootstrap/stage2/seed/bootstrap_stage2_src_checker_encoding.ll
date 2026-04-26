@@ -129,7 +129,7 @@ declare i64 @List.new()
 
 declare i64 @List.push(i64, i64)
 
-declare i64 @Type.GenericInst(i64)
+declare ptr @Type.GenericInst(i64)
 
 declare noalias ptr @malloc(i32)
 
@@ -155,7 +155,7 @@ entry:
   ret ptr %ret.ptr, !dbg !12
 }
 
-declare i64 @Type.Struct(i64)
+declare ptr @Type.Struct(i64)
 
 define internal ptr @make_byte_slice() !dbg !13 {
 entry:
@@ -178,9 +178,9 @@ entry:
   ret ptr %ret.ptr, !dbg !14
 }
 
-declare i64 @Type.Ref(i64)
+declare ptr @Type.Ref(i64)
 
-declare i64 @Type.Slice(i64)
+declare ptr @Type.Slice(i64)
 
 define internal ptr @make_raw_ptr() !dbg !15 {
 entry:
@@ -1856,7 +1856,7 @@ match.arm52:                                      ; preds = %match.next
   ret i1 false, !dbg !190
 }
 
-declare i64 @Type.Prim()
+declare ptr @Type.Prim(i64)
 
 declare i64 @PrimType.__field_get_name(i64)
 

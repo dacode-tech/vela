@@ -644,74 +644,79 @@ match.end67:                                      ; preds = %match.arm75, %match
   %ffi_fn2 = alloca i64, align 8, !dbg !145
   %struct79 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !145
   %ffi_fn80 = load i64, ptr %ffi_fn, align 8, !dbg !145
-  %field81 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 0, !dbg !145
-  store i64 %ffi_fn80, ptr %field81, align 8, !dbg !145
-  %ffi_fn82 = load i64, ptr %ffi_fn, align 8, !dbg !145
-  %field83 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 1, !dbg !145
-  store i64 %ffi_fn82, ptr %field83, align 8, !dbg !145
-  %ffi_fn84 = load i64, ptr %ffi_fn, align 8, !dbg !145
-  %field85 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 2, !dbg !145
-  store i64 %ffi_fn84, ptr %field85, align 8, !dbg !145
-  %ret86 = load i64, ptr %ret, align 8, !dbg !145
-  %field87 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 3, !dbg !145
-  store i64 %ret86, ptr %field87, align 8, !dbg !145
-  %ffi_fn88 = load i64, ptr %ffi_fn, align 8, !dbg !145
-  %field89 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 4, !dbg !145
-  store i64 %ffi_fn88, ptr %field89, align 8, !dbg !145
-  %ffi_fn90 = load i64, ptr %ffi_fn, align 8, !dbg !145
-  %field91 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 5, !dbg !145
-  store i64 %ffi_fn90, ptr %field91, align 8, !dbg !145
-  %struct.i6492 = ptrtoint ptr %struct79 to i64, !dbg !145
-  store i64 %struct.i6492, ptr %ffi_fn2, align 8, !dbg !145
+  %call81 = call i64 @FfiFuncDecl.__field_get_name(i64 %ffi_fn80), !dbg !145
+  %field82 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 0, !dbg !145
+  store i64 %call81, ptr %field82, align 8, !dbg !145
+  %ffi_fn83 = load i64, ptr %ffi_fn, align 8, !dbg !145
+  %call84 = call i64 @FfiFuncDecl.__field_get_link_name(i64 %ffi_fn83), !dbg !145
+  %field85 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 1, !dbg !145
+  store i64 %call84, ptr %field85, align 8, !dbg !145
+  %ffi_fn86 = load i64, ptr %ffi_fn, align 8, !dbg !145
+  %call87 = call i64 @FfiFuncDecl.__field_get_params(i64 %ffi_fn86), !dbg !145
+  %field88 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 2, !dbg !145
+  store i64 %call87, ptr %field88, align 8, !dbg !145
+  %ret89 = load i64, ptr %ret, align 8, !dbg !145
+  %field90 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 3, !dbg !145
+  store i64 %ret89, ptr %field90, align 8, !dbg !145
+  %ffi_fn91 = load i64, ptr %ffi_fn, align 8, !dbg !145
+  %call92 = call i64 @FfiFuncDecl.__field_get_is_variadic(i64 %ffi_fn91), !dbg !145
+  %field93 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 4, !dbg !145
+  store i64 %call92, ptr %field93, align 8, !dbg !145
+  %ffi_fn94 = load i64, ptr %ffi_fn, align 8, !dbg !145
+  %call95 = call i64 @FfiFuncDecl.__field_get_calling_conv(i64 %ffi_fn94), !dbg !145
+  %field96 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct79, i32 0, i32 5, !dbg !145
+  store i64 %call95, ptr %field96, align 8, !dbg !145
+  %struct.i6497 = ptrtoint ptr %struct79 to i64, !dbg !145
+  store i64 %struct.i6497, ptr %ffi_fn2, align 8, !dbg !145
     #dbg_declare(ptr %ffi_fn2, !106, !DIExpression(), !146)
-  %struct93 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !147
-  %field94 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct93, i32 0, i32 0, !dbg !147
-  store i64 %call, ptr %field94, align 8, !dbg !147
-  %param_types95 = load i64, ptr %param_types, align 8, !dbg !147
-  %field96 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct93, i32 0, i32 1, !dbg !147
-  store i64 %param_types95, ptr %field96, align 8, !dbg !147
-  %ret97 = load i64, ptr %ret, align 8, !dbg !147
-  %field98 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct93, i32 0, i32 2, !dbg !147
-  store i64 %ret97, ptr %field98, align 8, !dbg !147
-  %call99 = call i64 @List.new(), !dbg !147
-  %field100 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct93, i32 0, i32 3, !dbg !147
-  store i64 %call99, ptr %field100, align 8, !dbg !147
-  %call101 = call i64 @List.new(), !dbg !147
-  %field102 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct93, i32 0, i32 4, !dbg !147
-  store i64 %call101, ptr %field102, align 8, !dbg !147
-  %struct.i64103 = ptrtoint ptr %struct93 to i64, !dbg !147
+  %struct98 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !147
+  %field99 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct98, i32 0, i32 0, !dbg !147
+  store i64 %call, ptr %field99, align 8, !dbg !147
+  %param_types100 = load i64, ptr %param_types, align 8, !dbg !147
+  %field101 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct98, i32 0, i32 1, !dbg !147
+  store i64 %param_types100, ptr %field101, align 8, !dbg !147
+  %ret102 = load i64, ptr %ret, align 8, !dbg !147
+  %field103 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct98, i32 0, i32 2, !dbg !147
+  store i64 %ret102, ptr %field103, align 8, !dbg !147
+  %call104 = call i64 @List.new(), !dbg !147
+  %field105 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct98, i32 0, i32 3, !dbg !147
+  store i64 %call104, ptr %field105, align 8, !dbg !147
+  %call106 = call i64 @List.new(), !dbg !147
+  %field107 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct98, i32 0, i32 4, !dbg !147
+  store i64 %call106, ptr %field107, align 8, !dbg !147
+  %struct.i64108 = ptrtoint ptr %struct98 to i64, !dbg !147
   %func_info = alloca i64, align 8, !dbg !147
-  store i64 %struct.i64103, ptr %func_info, align 8, !dbg !147
+  store i64 %struct.i64108, ptr %func_info, align 8, !dbg !147
     #dbg_declare(ptr %func_info, !107, !DIExpression(), !148)
-  %self104 = load i64, ptr %self, align 8, !dbg !147
-  %xm.ptr105 = inttoptr i64 %self104 to ptr, !dbg !147
-  %fget106 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr105), !dbg !147
-  %call107 = call i64 @Map.set(i64 %fget106, i64 %call, i64 %struct.i64103), !dbg !147
-  %self108 = load i64, ptr %self, align 8, !dbg !147
-  %xm.ptr109 = inttoptr i64 %self108 to ptr, !dbg !147
-  %fget110 = call i64 @Checker.__field_get_scope(ptr %xm.ptr109), !dbg !147
-  %struct111 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !147
-  %field112 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct111, i32 0, i32 0, !dbg !147
-  store i64 %call, ptr %field112, align 8, !dbg !147
-  %enum.ptr = call ptr @Type.Func(i64 %struct.i64103), !dbg !147
+  %self109 = load i64, ptr %self, align 8, !dbg !147
+  %xm.ptr110 = inttoptr i64 %self109 to ptr, !dbg !147
+  %fget111 = call i64 @Checker.__field_get_funcs(ptr %xm.ptr110), !dbg !147
+  %call112 = call i64 @Map.set(i64 %fget111, i64 %call, i64 %struct.i64108), !dbg !147
+  %self113 = load i64, ptr %self, align 8, !dbg !147
+  %xm.ptr114 = inttoptr i64 %self113 to ptr, !dbg !147
+  %fget115 = call i64 @Checker.__field_get_scope(ptr %xm.ptr114), !dbg !147
+  %struct116 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !147
+  %field117 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct116, i32 0, i32 0, !dbg !147
+  store i64 %call, ptr %field117, align 8, !dbg !147
+  %enum.ptr = call ptr @Type.Func(i64 %struct.i64108), !dbg !147
   %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !147
-  %field113 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct111, i32 0, i32 1, !dbg !147
-  store i64 %enum.i64, ptr %field113, align 8, !dbg !147
-  %field114 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct111, i32 0, i32 2, !dbg !147
-  store i64 0, ptr %field114, align 8, !dbg !147
-  %struct.i64115 = ptrtoint ptr %struct111 to i64, !dbg !147
-  %call116 = call i64 @Scope.define(i64 %fget110, i64 %call, i64 %struct.i64115), !dbg !147
-  %self117 = load i64, ptr %self, align 8, !dbg !147
-  %xm.ptr118 = inttoptr i64 %self117 to ptr, !dbg !147
-  %fget119 = call i64 @Checker.__field_get_foreign_fns(ptr %xm.ptr118), !dbg !147
-  %call120 = call i64 @Map.set(i64 %fget119, i64 %call, i64 1), !dbg !147
-  %self121 = load i64, ptr %self, align 8, !dbg !147
-  %xm.ptr122 = inttoptr i64 %self121 to ptr, !dbg !147
-  %fget123 = call i64 @Checker.__field_get_func_ret_kinds(ptr %xm.ptr122), !dbg !147
-  %call124 = call i64 @Map.set(i64 %fget123, i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !147
-  %module125 = load i64, ptr %module, align 8, !dbg !147
-  %ffi_fn2126 = load i64, ptr %ffi_fn2, align 8, !dbg !147
-  %call127 = call i64 @foreign_module_add_func(i64 %module125, i64 %ffi_fn2126), !dbg !147
+  %field118 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct116, i32 0, i32 1, !dbg !147
+  store i64 %enum.i64, ptr %field118, align 8, !dbg !147
+  %field119 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct116, i32 0, i32 2, !dbg !147
+  store i64 0, ptr %field119, align 8, !dbg !147
+  %struct.i64120 = ptrtoint ptr %struct116 to i64, !dbg !147
+  %call121 = call i64 @Scope.define(i64 %fget115, i64 %call, i64 %struct.i64120), !dbg !147
+  %self122 = load i64, ptr %self, align 8, !dbg !147
+  %xm.ptr123 = inttoptr i64 %self122 to ptr, !dbg !147
+  %fget124 = call i64 @Checker.__field_get_foreign_fns(ptr %xm.ptr123), !dbg !147
+  %call125 = call i64 @Map.set(i64 %fget124, i64 %call, i64 1), !dbg !147
+  %self126 = load i64, ptr %self, align 8, !dbg !147
+  %xm.ptr127 = inttoptr i64 %self126 to ptr, !dbg !147
+  %fget128 = call i64 @Checker.__field_get_func_ret_kinds(ptr %xm.ptr127), !dbg !147
+  %call129 = call i64 @Map.set(i64 %fget128, i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !147
+  %module130 = load i64, ptr %module, align 8, !dbg !147
+  %ffi_fn2131 = load i64, ptr %ffi_fn2, align 8, !dbg !147
+  %call132 = call i64 @foreign_module_add_func(i64 %module130, i64 %ffi_fn2131), !dbg !147
   ret i1 true, !dbg !149
 
 match.arm68:                                      ; preds = %while.end
@@ -842,11 +847,21 @@ declare noalias ptr @malloc(i32)
 
 declare i64 @mk_void()
 
+declare i64 @FfiFuncDecl.__field_get_name(i64)
+
+declare i64 @FfiFuncDecl.__field_get_link_name(i64)
+
+declare i64 @FfiFuncDecl.__field_get_params(i64)
+
+declare i64 @FfiFuncDecl.__field_get_is_variadic(i64)
+
+declare i64 @FfiFuncDecl.__field_get_calling_conv(i64)
+
 declare i64 @Scope.define(i64, i64, i64)
 
 declare i64 @Checker.__field_get_scope(i64)
 
-declare i64 @Type.Func(i64)
+declare ptr @Type.Func(i64)
 
 declare i64 @Checker.__field_get_func_ret_kinds(i64)
 
@@ -964,8 +979,8 @@ declare i64 @RawPtrTypeExpr.__field_get_mutable(i64)
 !103 = !DILocalVariable(name: "ptype", scope: !88, file: !1, line: 179, type: !7)
 !104 = !DILocalVariable(name: "pconst", scope: !88, file: !1, line: 180, type: !7)
 !105 = !DILocalVariable(name: "ret", scope: !88, file: !1, line: 189, type: !7)
-!106 = !DILocalVariable(name: "ffi_fn2", scope: !88, file: !1, line: 198, type: !7)
-!107 = !DILocalVariable(name: "func_info", scope: !88, file: !1, line: 208, type: !7)
+!106 = !DILocalVariable(name: "ffi_fn2", scope: !88, file: !1, line: 200, type: !7)
+!107 = !DILocalVariable(name: "func_info", scope: !88, file: !1, line: 210, type: !7)
 !108 = !DILocation(line: 143, column: 9, scope: !88)
 !109 = !DILocation(line: 143, scope: !88)
 !110 = !DILocation(line: 144, column: 9, scope: !88)
@@ -1003,16 +1018,16 @@ declare i64 @RawPtrTypeExpr.__field_get_mutable(i64)
 !142 = !DILocation(line: 189, column: 9, scope: !88)
 !143 = !DILocation(line: 189, scope: !88)
 !144 = !DILocation(line: 192, column: 21, scope: !88)
-!145 = !DILocation(line: 198, column: 9, scope: !88)
-!146 = !DILocation(line: 198, scope: !88)
-!147 = !DILocation(line: 208, column: 9, scope: !88)
-!148 = !DILocation(line: 208, scope: !88)
-!149 = !DILocation(line: 223, column: 9, scope: !88)
+!145 = !DILocation(line: 200, column: 9, scope: !88)
+!146 = !DILocation(line: 200, scope: !88)
+!147 = !DILocation(line: 210, column: 9, scope: !88)
+!148 = !DILocation(line: 210, scope: !88)
+!149 = !DILocation(line: 225, column: 9, scope: !88)
 !150 = distinct !DISubprogram(name: "Checker.raw_ptr_is_const", linkageName: "Checker.raw_ptr_is_const", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !151)
 !151 = !{!152}
-!152 = !DILocalVariable(name: "is_mut", scope: !150, file: !1, line: 231, type: !7)
-!153 = !DILocation(line: 235, column: 20, scope: !150)
-!154 = !DILocation(line: 231, column: 17, scope: !150)
-!155 = !DILocation(line: 231, scope: !150)
-!156 = !DILocation(line: 233, column: 17, scope: !150)
-!157 = !DILocation(line: 232, column: 29, scope: !150)
+!152 = !DILocalVariable(name: "is_mut", scope: !150, file: !1, line: 233, type: !7)
+!153 = !DILocation(line: 237, column: 20, scope: !150)
+!154 = !DILocation(line: 233, column: 17, scope: !150)
+!155 = !DILocation(line: 233, scope: !150)
+!156 = !DILocation(line: 235, column: 17, scope: !150)
+!157 = !DILocation(line: 234, column: 29, scope: !150)

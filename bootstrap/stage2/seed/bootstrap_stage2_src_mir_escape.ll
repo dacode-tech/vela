@@ -1682,7 +1682,7 @@ for.end:                                          ; preds = %for.cond
 
 declare i64 @MirStmt.__field_get_kind(i64)
 
-declare i64 @MirInstr.Assign()
+declare ptr @MirInstr.Assign(i64)
 
 define internal i64 @process_assign(ptr %0, ptr %1, ptr %2, ptr %3, i64 %4) !dbg !217 {
 entry:
@@ -1697,25 +1697,25 @@ entry:
   %num_locals = alloca i64, align 8, !dbg !157
   store i64 %4, ptr %num_locals, align 8, !dbg !157
   %assign1 = load i64, ptr %assign, align 8, !dbg !233
-  %xm.ptr = inttoptr i64 %assign1 to ptr, !dbg !233
-  %fget = call i64 @AssignMirInstr.__field_get_dest(ptr %xm.ptr), !dbg !233
+  %call = call i64 @AssignMirInstr.__field_get_dest(i64 %assign1), !dbg !233
+  %call2 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !233
   %dest_lid = alloca i64, align 8, !dbg !233
-  store i64 %fget, ptr %dest_lid, align 8, !dbg !233
+  store i64 %call2, ptr %dest_lid, align 8, !dbg !233
     #dbg_declare(ptr %dest_lid, !219, !DIExpression(), !234)
-  %num_locals2 = load i64, ptr %num_locals, align 8, !dbg !233
-  %ge = icmp sge i64 %fget, %num_locals2, !dbg !233
+  %num_locals3 = load i64, ptr %num_locals, align 8, !dbg !233
+  %ge = icmp sge i64 %call2, %num_locals3, !dbg !233
   %ge.i64 = zext i1 %ge to i64, !dbg !233
   %cond = trunc i64 %ge.i64 to i1, !dbg !233
   br i1 %cond, label %then, label %else, !dbg !233
 
 then:                                             ; preds = %entry
-  %escape_of3 = load i64, ptr %escape_of, align 8, !dbg !235
-  %points_to4 = load i64, ptr %points_to, align 8, !dbg !235
-  %num_locals5 = load i64, ptr %num_locals, align 8, !dbg !235
-  %a.ptr = inttoptr i64 %escape_of3 to ptr, !dbg !235
-  %a.ptr6 = inttoptr i64 %points_to4 to ptr, !dbg !235
-  %call = call ptr @no_change(ptr %a.ptr, ptr %a.ptr6, i64 %num_locals5), !dbg !235
-  %r.nat = ptrtoint ptr %call to i64, !dbg !235
+  %escape_of4 = load i64, ptr %escape_of, align 8, !dbg !235
+  %points_to5 = load i64, ptr %points_to, align 8, !dbg !235
+  %num_locals6 = load i64, ptr %num_locals, align 8, !dbg !235
+  %a.ptr = inttoptr i64 %escape_of4 to ptr, !dbg !235
+  %a.ptr7 = inttoptr i64 %points_to5 to ptr, !dbg !235
+  %call8 = call ptr @no_change(ptr %a.ptr, ptr %a.ptr7, i64 %num_locals6), !dbg !235
+  %r.nat = ptrtoint ptr %call8 to i64, !dbg !235
   ret i64 %r.nat, !dbg !235
 
 else:                                             ; preds = %entry
@@ -1723,20 +1723,20 @@ else:                                             ; preds = %entry
 
 merge:                                            ; preds = %else
   %new_esc = alloca i64, align 8, !dbg !236
-  %escape_of7 = load i64, ptr %escape_of, align 8, !dbg !236
-  %num_locals8 = load i64, ptr %num_locals, align 8, !dbg !236
-  %a.ptr9 = inttoptr i64 %escape_of7 to ptr, !dbg !236
-  %call10 = call ptr @copy_u64_list(ptr %a.ptr9, i64 %num_locals8), !dbg !236
-  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !236
-  store i64 %r.nat11, ptr %new_esc, align 8, !dbg !236
+  %escape_of9 = load i64, ptr %escape_of, align 8, !dbg !236
+  %num_locals10 = load i64, ptr %num_locals, align 8, !dbg !236
+  %a.ptr11 = inttoptr i64 %escape_of9 to ptr, !dbg !236
+  %call12 = call ptr @copy_u64_list(ptr %a.ptr11, i64 %num_locals10), !dbg !236
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !236
+  store i64 %r.nat13, ptr %new_esc, align 8, !dbg !236
     #dbg_declare(ptr %new_esc, !220, !DIExpression(), !237)
   %new_pts = alloca i64, align 8, !dbg !238
-  %points_to12 = load i64, ptr %points_to, align 8, !dbg !238
-  %num_locals13 = load i64, ptr %num_locals, align 8, !dbg !238
-  %a.ptr14 = inttoptr i64 %points_to12 to ptr, !dbg !238
-  %call15 = call ptr @copy_u64_list(ptr %a.ptr14, i64 %num_locals13), !dbg !238
-  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !238
-  store i64 %r.nat16, ptr %new_pts, align 8, !dbg !238
+  %points_to14 = load i64, ptr %points_to, align 8, !dbg !238
+  %num_locals15 = load i64, ptr %num_locals, align 8, !dbg !238
+  %a.ptr16 = inttoptr i64 %points_to14 to ptr, !dbg !238
+  %call17 = call ptr @copy_u64_list(ptr %a.ptr16, i64 %num_locals15), !dbg !238
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !238
+  store i64 %r.nat18, ptr %new_pts, align 8, !dbg !238
     #dbg_declare(ptr %new_pts, !221, !DIExpression(), !239)
   %esc_changed = alloca i64, align 8, !dbg !240
   store i64 0, ptr %esc_changed, align 8, !dbg !240
@@ -1744,23 +1744,23 @@ merge:                                            ; preds = %else
   %pts_changed = alloca i64, align 8, !dbg !242
   store i64 0, ptr %pts_changed, align 8, !dbg !242
     #dbg_declare(ptr %pts_changed, !223, !DIExpression(), !243)
-  %assign17 = load i64, ptr %assign, align 8, !dbg !242
-  %xm.ptr18 = inttoptr i64 %assign17 to ptr, !dbg !242
-  %fget19 = call i64 @AssignMirInstr.__field_get_value(ptr %xm.ptr18), !dbg !242
+  %assign19 = load i64, ptr %assign, align 8, !dbg !242
+  %xm.ptr = inttoptr i64 %assign19 to ptr, !dbg !242
+  %fget = call i64 @AssignMirInstr.__field_get_value(ptr %xm.ptr), !dbg !242
   %match.res = alloca i64, align 8, !dbg !242
   store i64 0, ptr %match.res, align 8, !dbg !242
-  %is.null = icmp eq i64 %fget19, 0, !dbg !242
+  %is.null = icmp eq i64 %fget, 0, !dbg !242
   br i1 %is.null, label %tag.null, label %tag.gep, !dbg !242
 
 tag.gep:                                          ; preds = %merge
-  %subj.ptr = inttoptr i64 %fget19 to ptr, !dbg !242
+  %subj.ptr = inttoptr i64 %fget to ptr, !dbg !242
   %tag.ptr = getelementptr inbounds nuw %MirRVal, ptr %subj.ptr, i32 0, i32 0, !dbg !242
   %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !242
   %tag.ext = zext i8 %tag.i8 to i64, !dbg !242
   br label %tag.done, !dbg !242
 
 tag.null:                                         ; preds = %merge
-  %tag.mask = and i64 %fget19, 255, !dbg !242
+  %tag.mask = and i64 %fget, 255, !dbg !242
   br label %tag.done, !dbg !242
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
@@ -1775,7 +1775,7 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
 match.end:                                        ; preds = %match.arm160, %match.next156, %match.arm150, %for.end, %match.arm65, %match.arm37, %merge26
   %match.val = load i64, ptr %match.res, align 8, !dbg !244
   %new_esc169 = load i64, ptr %new_esc, align 8, !dbg !245
-  %idx170 = call i64 @List.__index(i64 %new_esc169, i64 %fget), !dbg !245
+  %idx170 = call i64 @List.__index(i64 %new_esc169, i64 %call2), !dbg !245
   %dest_esc = alloca i64, align 8, !dbg !245
   store i64 %idx170, ptr %dest_esc, align 8, !dbg !245
     #dbg_declare(ptr %dest_esc, !231, !DIExpression(), !246)
@@ -1785,16 +1785,16 @@ match.end:                                        ; preds = %match.arm160, %matc
   br i1 %cond171, label %then172, label %else173, !dbg !245
 
 match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %fget19 to ptr, !dbg !242
+  %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !242
   %pay.ptr = getelementptr inbounds nuw %MirRVal, ptr %subj.ptr2, i32 0, i32 1, !dbg !242
   %payload = load i64, ptr %pay.ptr, align 8, !dbg !242
-  %xm.ptr20 = inttoptr i64 %payload to ptr, !dbg !247
-  %fget21 = call i64 @RefMirRVal.__field_get_place(ptr %xm.ptr20), !dbg !247
+  %call20 = call i64 @RefMirRVal.__field_get_place(i64 %payload), !dbg !247
+  %call21 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call20), !dbg !247
   %src_lid = alloca i64, align 8, !dbg !247
-  store i64 %fget21, ptr %src_lid, align 8, !dbg !247
+  store i64 %call21, ptr %src_lid, align 8, !dbg !247
     #dbg_declare(ptr %src_lid, !224, !DIExpression(), !248)
   %num_locals22 = load i64, ptr %num_locals, align 8, !dbg !247
-  %lt = icmp slt i64 %fget21, %num_locals22, !dbg !247
+  %lt = icmp slt i64 %call21, %num_locals22, !dbg !247
   %lt.i64 = zext i1 %lt to i64, !dbg !247
   %cond23 = trunc i64 %lt.i64 to i1, !dbg !247
   br i1 %cond23, label %then24, label %else25, !dbg !247
@@ -1809,11 +1809,11 @@ match.next:                                       ; preds = %tag.done
 
 then24:                                           ; preds = %match.arm
   %new_pts27 = load i64, ptr %new_pts, align 8, !dbg !250
-  %idx = call i64 @List.__index(i64 %new_pts27, i64 %fget), !dbg !250
+  %idx = call i64 @List.__index(i64 %new_pts27, i64 %call2), !dbg !250
   %old_pts = alloca i64, align 8, !dbg !250
   store i64 %idx, ptr %old_pts, align 8, !dbg !250
     #dbg_declare(ptr %old_pts, !225, !DIExpression(), !251)
-  %call28 = call i64 @add_bit(i64 %idx, i64 %fget21), !dbg !252
+  %call28 = call i64 @add_bit(i64 %idx, i64 %call21), !dbg !252
   %new_val = alloca i64, align 8, !dbg !252
   store i64 %call28, ptr %new_val, align 8, !dbg !252
     #dbg_declare(ptr %new_val, !226, !DIExpression(), !253)
@@ -1833,7 +1833,7 @@ merge26:                                          ; preds = %else25, %merge32
 then30:                                           ; preds = %then24
   %new_pts33 = load i64, ptr %new_pts, align 8, !dbg !254
   %num_locals34 = load i64, ptr %num_locals, align 8, !dbg !254
-  %call35 = call i64 @set_u64(i64 %new_pts33, i64 %fget, i64 %call28, i64 %num_locals34), !dbg !254
+  %call35 = call i64 @set_u64(i64 %new_pts33, i64 %call2, i64 %call28, i64 %num_locals34), !dbg !254
   store i64 %call35, ptr %new_pts, align 8, !dbg !254
   store i64 1, ptr %pts_changed, align 8, !dbg !249
   br label %merge32, !dbg !249
@@ -1846,7 +1846,7 @@ merge32:                                          ; preds = %else31, %then30
   br label %merge26, !dbg !249
 
 match.arm37:                                      ; preds = %match.next
-  %subj.ptr244 = inttoptr i64 %fget19 to ptr, !dbg !249
+  %subj.ptr244 = inttoptr i64 %fget to ptr, !dbg !249
   %pay.ptr45 = getelementptr inbounds nuw %MirRVal, ptr %subj.ptr244, i32 0, i32 1, !dbg !249
   %payload46 = load i64, ptr %pay.ptr45, align 8, !dbg !249
   %body47 = load i64, ptr %body, align 8, !dbg !255
@@ -1857,7 +1857,7 @@ match.arm37:                                      ; preds = %match.next
   %a.ptr52 = inttoptr i64 %body47 to ptr, !dbg !255
   %a.ptr53 = inttoptr i64 %new_esc48 to ptr, !dbg !255
   %a.ptr54 = inttoptr i64 %new_pts49 to ptr, !dbg !255
-  %call55 = call i64 @propagate_from_op(ptr %a.ptr51, i64 %fget, ptr %a.ptr52, ptr %a.ptr53, ptr %a.ptr54, i64 %num_locals50), !dbg !255
+  %call55 = call i64 @propagate_from_op(ptr %a.ptr51, i64 %call2, ptr %a.ptr52, ptr %a.ptr53, ptr %a.ptr54, i64 %num_locals50), !dbg !255
   %r = alloca i64, align 8, !dbg !255
   store i64 %call55, ptr %r, align 8, !dbg !255
     #dbg_declare(ptr %r, !227, !DIExpression(), !256)
@@ -1891,7 +1891,7 @@ match.next43:                                     ; preds = %match.next
   br i1 %match.cmp70, label %match.arm65, label %match.next71, !dbg !260
 
 match.arm65:                                      ; preds = %match.next43
-  %subj.ptr272 = inttoptr i64 %fget19 to ptr, !dbg !260
+  %subj.ptr272 = inttoptr i64 %fget to ptr, !dbg !260
   %pay.ptr73 = getelementptr inbounds nuw %MirRVal, ptr %subj.ptr272, i32 0, i32 1, !dbg !260
   %payload74 = load i64, ptr %pay.ptr73, align 8, !dbg !260
   %xm.ptr75 = inttoptr i64 %payload74 to ptr, !dbg !261
@@ -1904,7 +1904,7 @@ match.arm65:                                      ; preds = %match.next43
   %a.ptr82 = inttoptr i64 %body77 to ptr, !dbg !261
   %a.ptr83 = inttoptr i64 %new_esc78 to ptr, !dbg !261
   %a.ptr84 = inttoptr i64 %new_pts79 to ptr, !dbg !261
-  %call85 = call i64 @propagate_from_op(ptr %a.ptr81, i64 %fget, ptr %a.ptr82, ptr %a.ptr83, ptr %a.ptr84, i64 %num_locals80), !dbg !261
+  %call85 = call i64 @propagate_from_op(ptr %a.ptr81, i64 %call2, ptr %a.ptr82, ptr %a.ptr83, ptr %a.ptr84, i64 %num_locals80), !dbg !261
   %r86 = alloca i64, align 8, !dbg !261
   store i64 %call85, ptr %r86, align 8, !dbg !261
     #dbg_declare(ptr %r86, !228, !DIExpression(), !262)
@@ -1938,7 +1938,7 @@ match.next71:                                     ; preds = %match.next43
   br i1 %match.cmp106, label %match.arm101, label %match.next107, !dbg !266
 
 match.arm101:                                     ; preds = %match.next71
-  %subj.ptr2108 = inttoptr i64 %fget19 to ptr, !dbg !266
+  %subj.ptr2108 = inttoptr i64 %fget to ptr, !dbg !266
   %pay.ptr109 = getelementptr inbounds nuw %MirRVal, ptr %subj.ptr2108, i32 0, i32 1, !dbg !266
   %payload110 = load i64, ptr %pay.ptr109, align 8, !dbg !266
   %xm.ptr111 = inttoptr i64 %payload110 to ptr, !dbg !267
@@ -1977,7 +1977,7 @@ for.body:                                         ; preds = %for.cond
   %a.ptr123 = inttoptr i64 %body118 to ptr, !dbg !270
   %a.ptr124 = inttoptr i64 %new_esc119 to ptr, !dbg !270
   %a.ptr125 = inttoptr i64 %new_pts120 to ptr, !dbg !270
-  %call126 = call i64 @propagate_from_op(ptr %a.ptr122, i64 %fget, ptr %a.ptr123, ptr %a.ptr124, ptr %a.ptr125, i64 %num_locals121), !dbg !270
+  %call126 = call i64 @propagate_from_op(ptr %a.ptr122, i64 %call2, ptr %a.ptr123, ptr %a.ptr124, ptr %a.ptr125, i64 %num_locals121), !dbg !270
   %r127 = alloca i64, align 8, !dbg !270
   store i64 %call126, ptr %r127, align 8, !dbg !270
     #dbg_declare(ptr %r127, !230, !DIExpression(), !271)
@@ -2031,7 +2031,7 @@ merge148:                                         ; preds = %else147, %then146
   br label %for.inc, !dbg !244
 
 match.arm150:                                     ; preds = %match.next107
-  %subj.ptr2157 = inttoptr i64 %fget19 to ptr, !dbg !244
+  %subj.ptr2157 = inttoptr i64 %fget to ptr, !dbg !244
   %pay.ptr158 = getelementptr inbounds nuw %MirRVal, ptr %subj.ptr2157, i32 0, i32 1, !dbg !244
   %payload159 = load i64, ptr %pay.ptr158, align 8, !dbg !244
   br label %match.end, !dbg !244
@@ -2045,7 +2045,7 @@ match.next156:                                    ; preds = %match.next107
   br i1 %match.cmp165, label %match.arm160, label %match.end, !dbg !244
 
 match.arm160:                                     ; preds = %match.next156
-  %subj.ptr2166 = inttoptr i64 %fget19 to ptr, !dbg !244
+  %subj.ptr2166 = inttoptr i64 %fget to ptr, !dbg !244
   %pay.ptr167 = getelementptr inbounds nuw %MirRVal, ptr %subj.ptr2166, i32 0, i32 1, !dbg !244
   %payload168 = load i64, ptr %pay.ptr167, align 8, !dbg !244
   br label %match.end, !dbg !244
@@ -2056,7 +2056,7 @@ then172:                                          ; preds = %match.end
   %num_locals177 = load i64, ptr %num_locals, align 8, !dbg !275
   %a.ptr178 = inttoptr i64 %new_esc175 to ptr, !dbg !275
   %a.ptr179 = inttoptr i64 %new_pts176 to ptr, !dbg !275
-  %call180 = call i64 @propagate_escape_to_pointees(i64 %fget, i64 %idx170, ptr %a.ptr178, ptr %a.ptr179, i64 %num_locals177), !dbg !275
+  %call180 = call i64 @propagate_escape_to_pointees(i64 %call2, i64 %idx170, ptr %a.ptr178, ptr %a.ptr179, i64 %num_locals177), !dbg !275
   %r181 = alloca i64, align 8, !dbg !275
   store i64 %call180, ptr %r181, align 8, !dbg !275
     #dbg_declare(ptr %r181, !232, !DIExpression(), !276)
@@ -2101,7 +2101,7 @@ merge187:                                         ; preds = %else186, %then185
   br label %merge174, !dbg !277
 }
 
-declare i64 @MirInstr.Call()
+declare ptr @MirInstr.Call(i64)
 
 define internal i64 @process_call(ptr %0, ptr %1, ptr %2, ptr %3, i64 %4) !dbg !280 {
 entry:
@@ -2297,7 +2297,7 @@ match.arm39:                                      ; preds = %match.next
   br label %match.end, !dbg !296
 }
 
-declare i64 @MirInstr.Phi()
+declare ptr @MirInstr.Phi(i64)
 
 define internal i64 @process_phi(ptr %0, ptr %1, ptr %2, ptr %3, i64 %4) !dbg !170 {
 entry:
@@ -2312,25 +2312,25 @@ entry:
   %num_locals = alloca i64, align 8, !dbg !297
   store i64 %4, ptr %num_locals, align 8, !dbg !297
   %phi1 = load i64, ptr %phi, align 8, !dbg !309
-  %xm.ptr = inttoptr i64 %phi1 to ptr, !dbg !309
-  %fget = call i64 @PhiMirInstr.__field_get_dest(ptr %xm.ptr), !dbg !309
+  %call = call i64 @PhiMirInstr.__field_get_dest(i64 %phi1), !dbg !309
+  %call2 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !309
   %dest_lid = alloca i64, align 8, !dbg !309
-  store i64 %fget, ptr %dest_lid, align 8, !dbg !309
+  store i64 %call2, ptr %dest_lid, align 8, !dbg !309
     #dbg_declare(ptr %dest_lid, !172, !DIExpression(), !310)
-  %num_locals2 = load i64, ptr %num_locals, align 8, !dbg !309
-  %ge = icmp sge i64 %fget, %num_locals2, !dbg !309
+  %num_locals3 = load i64, ptr %num_locals, align 8, !dbg !309
+  %ge = icmp sge i64 %call2, %num_locals3, !dbg !309
   %ge.i64 = zext i1 %ge to i64, !dbg !309
   %cond = trunc i64 %ge.i64 to i1, !dbg !309
   br i1 %cond, label %then, label %else, !dbg !309
 
 then:                                             ; preds = %entry
-  %escape_of3 = load i64, ptr %escape_of, align 8, !dbg !311
-  %points_to4 = load i64, ptr %points_to, align 8, !dbg !311
-  %num_locals5 = load i64, ptr %num_locals, align 8, !dbg !311
-  %a.ptr = inttoptr i64 %escape_of3 to ptr, !dbg !311
-  %a.ptr6 = inttoptr i64 %points_to4 to ptr, !dbg !311
-  %call = call ptr @no_change(ptr %a.ptr, ptr %a.ptr6, i64 %num_locals5), !dbg !311
-  %r.nat = ptrtoint ptr %call to i64, !dbg !311
+  %escape_of4 = load i64, ptr %escape_of, align 8, !dbg !311
+  %points_to5 = load i64, ptr %points_to, align 8, !dbg !311
+  %num_locals6 = load i64, ptr %num_locals, align 8, !dbg !311
+  %a.ptr = inttoptr i64 %escape_of4 to ptr, !dbg !311
+  %a.ptr7 = inttoptr i64 %points_to5 to ptr, !dbg !311
+  %call8 = call ptr @no_change(ptr %a.ptr, ptr %a.ptr7, i64 %num_locals6), !dbg !311
+  %r.nat = ptrtoint ptr %call8 to i64, !dbg !311
   ret i64 %r.nat, !dbg !311
 
 else:                                             ; preds = %entry
@@ -2338,20 +2338,20 @@ else:                                             ; preds = %entry
 
 merge:                                            ; preds = %else
   %new_esc = alloca i64, align 8, !dbg !312
-  %escape_of7 = load i64, ptr %escape_of, align 8, !dbg !312
-  %num_locals8 = load i64, ptr %num_locals, align 8, !dbg !312
-  %a.ptr9 = inttoptr i64 %escape_of7 to ptr, !dbg !312
-  %call10 = call ptr @copy_u64_list(ptr %a.ptr9, i64 %num_locals8), !dbg !312
-  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !312
-  store i64 %r.nat11, ptr %new_esc, align 8, !dbg !312
+  %escape_of9 = load i64, ptr %escape_of, align 8, !dbg !312
+  %num_locals10 = load i64, ptr %num_locals, align 8, !dbg !312
+  %a.ptr11 = inttoptr i64 %escape_of9 to ptr, !dbg !312
+  %call12 = call ptr @copy_u64_list(ptr %a.ptr11, i64 %num_locals10), !dbg !312
+  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !312
+  store i64 %r.nat13, ptr %new_esc, align 8, !dbg !312
     #dbg_declare(ptr %new_esc, !173, !DIExpression(), !313)
   %new_pts = alloca i64, align 8, !dbg !314
-  %points_to12 = load i64, ptr %points_to, align 8, !dbg !314
-  %num_locals13 = load i64, ptr %num_locals, align 8, !dbg !314
-  %a.ptr14 = inttoptr i64 %points_to12 to ptr, !dbg !314
-  %call15 = call ptr @copy_u64_list(ptr %a.ptr14, i64 %num_locals13), !dbg !314
-  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !314
-  store i64 %r.nat16, ptr %new_pts, align 8, !dbg !314
+  %points_to14 = load i64, ptr %points_to, align 8, !dbg !314
+  %num_locals15 = load i64, ptr %num_locals, align 8, !dbg !314
+  %a.ptr16 = inttoptr i64 %points_to14 to ptr, !dbg !314
+  %call17 = call ptr @copy_u64_list(ptr %a.ptr16, i64 %num_locals15), !dbg !314
+  %r.nat18 = ptrtoint ptr %call17 to i64, !dbg !314
+  store i64 %r.nat18, ptr %new_pts, align 8, !dbg !314
     #dbg_declare(ptr %new_pts, !174, !DIExpression(), !315)
   %esc_changed = alloca i64, align 8, !dbg !316
   store i64 0, ptr %esc_changed, align 8, !dbg !316
@@ -2359,10 +2359,10 @@ merge:                                            ; preds = %else
   %pts_changed = alloca i64, align 8, !dbg !318
   store i64 0, ptr %pts_changed, align 8, !dbg !318
     #dbg_declare(ptr %pts_changed, !176, !DIExpression(), !319)
-  %phi17 = load i64, ptr %phi, align 8, !dbg !320
-  %xm.ptr18 = inttoptr i64 %phi17 to ptr, !dbg !320
-  %fget19 = call i64 @PhiMirInstr.__field_get_sources(ptr %xm.ptr18), !dbg !320
-  %call20 = call i64 @List.len(i64 %fget19), !dbg !320
+  %phi19 = load i64, ptr %phi, align 8, !dbg !320
+  %xm.ptr = inttoptr i64 %phi19 to ptr, !dbg !320
+  %fget = call i64 @PhiMirInstr.__field_get_sources(ptr %xm.ptr), !dbg !320
+  %call20 = call i64 @List.len(i64 %fget), !dbg !320
   %si = alloca i64, align 8, !dbg !320
   store i64 0, ptr %si, align 8, !dbg !320
   br label %for.cond, !dbg !320
@@ -2381,9 +2381,10 @@ for.body:                                         ; preds = %for.cond
   %src = alloca i64, align 8, !dbg !321
   store i64 %idx, ptr %src, align 8, !dbg !321
     #dbg_declare(ptr %src, !177, !DIExpression(), !322)
+  %call25 = call i64 @PhiSourceMirInstr.__field_get_operand(i64 %idx), !dbg !321
   %match.res = alloca i64, align 8, !dbg !321
   store i64 0, ptr %match.res, align 8, !dbg !321
-  %is.null = icmp eq i64 %idx, 0, !dbg !321
+  %is.null = icmp eq i64 %call25, 0, !dbg !321
   br i1 %is.null, label %tag.null, label %tag.gep, !dbg !321
 
 for.inc:                                          ; preds = %match.end
@@ -2394,30 +2395,30 @@ for.inc:                                          ; preds = %match.end
 
 for.end:                                          ; preds = %for.cond
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !169
-  %new_esc68 = load i64, ptr %new_esc, align 8, !dbg !169
+  %new_esc69 = load i64, ptr %new_esc, align 8, !dbg !169
   %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !169
-  store i64 %new_esc68, ptr %field, align 8, !dbg !169
-  %new_pts69 = load i64, ptr %new_pts, align 8, !dbg !169
-  %field70 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !169
-  store i64 %new_pts69, ptr %field70, align 8, !dbg !169
-  %esc_changed71 = load i64, ptr %esc_changed, align 8, !dbg !169
-  %field72 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !169
-  store i64 %esc_changed71, ptr %field72, align 8, !dbg !169
-  %pts_changed73 = load i64, ptr %pts_changed, align 8, !dbg !169
-  %field74 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !169
-  store i64 %pts_changed73, ptr %field74, align 8, !dbg !169
+  store i64 %new_esc69, ptr %field, align 8, !dbg !169
+  %new_pts70 = load i64, ptr %new_pts, align 8, !dbg !169
+  %field71 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !169
+  store i64 %new_pts70, ptr %field71, align 8, !dbg !169
+  %esc_changed72 = load i64, ptr %esc_changed, align 8, !dbg !169
+  %field73 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !169
+  store i64 %esc_changed72, ptr %field73, align 8, !dbg !169
+  %pts_changed74 = load i64, ptr %pts_changed, align 8, !dbg !169
+  %field75 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !169
+  store i64 %pts_changed74, ptr %field75, align 8, !dbg !169
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !169
   ret i64 %struct.i64, !dbg !169
 
 tag.gep:                                          ; preds = %for.body
-  %subj.ptr = inttoptr i64 %idx to ptr, !dbg !321
+  %subj.ptr = inttoptr i64 %call25 to ptr, !dbg !321
   %tag.ptr = getelementptr inbounds nuw %MirOp, ptr %subj.ptr, i32 0, i32 0, !dbg !321
   %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !321
   %tag.ext = zext i8 %tag.i8 to i64, !dbg !321
   br label %tag.done, !dbg !321
 
 tag.null:                                         ; preds = %for.body
-  %tag.mask = and i64 %idx, 255, !dbg !321
+  %tag.mask = and i64 %call25, 255, !dbg !321
   br label %tag.done, !dbg !321
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
@@ -2429,126 +2430,128 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
   %match.cmp = icmp eq i64 %tag, %ctag, !dbg !321
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !321
 
-match.end:                                        ; preds = %match.arm59, %match.next, %merge31
+match.end:                                        ; preds = %match.arm60, %match.next, %merge32
   %match.val = load i64, ptr %match.res, align 8, !dbg !323
   br label %for.inc, !dbg !323
 
 match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %idx to ptr, !dbg !321
+  %subj.ptr2 = inttoptr i64 %call25 to ptr, !dbg !321
   %pay.ptr = getelementptr inbounds nuw %MirOp, ptr %subj.ptr2, i32 0, i32 1, !dbg !321
   %payload = load i64, ptr %pay.ptr, align 8, !dbg !321
-  %xm.ptr25 = inttoptr i64 %payload to ptr, !dbg !324
-  %fget26 = call i64 @PlaceMirOp.__field_get_local_id(ptr %xm.ptr25), !dbg !324
+  %xm.ptr26 = inttoptr i64 %payload to ptr, !dbg !324
+  %fget27 = call i64 @PlaceMirOp.__field_get_local_id(ptr %xm.ptr26), !dbg !324
   %src_lid = alloca i64, align 8, !dbg !324
-  store i64 %fget26, ptr %src_lid, align 8, !dbg !324
+  store i64 %fget27, ptr %src_lid, align 8, !dbg !324
     #dbg_declare(ptr %src_lid, !178, !DIExpression(), !325)
-  %num_locals27 = load i64, ptr %num_locals, align 8, !dbg !324
-  %lt = icmp slt i64 %fget26, %num_locals27, !dbg !324
+  %num_locals28 = load i64, ptr %num_locals, align 8, !dbg !324
+  %lt = icmp slt i64 %fget27, %num_locals28, !dbg !324
   %lt.i64 = zext i1 %lt to i64, !dbg !324
-  %cond28 = trunc i64 %lt.i64 to i1, !dbg !324
-  br i1 %cond28, label %then29, label %else30, !dbg !324
+  %cond29 = trunc i64 %lt.i64 to i1, !dbg !324
+  br i1 %cond29, label %then30, label %else31, !dbg !324
 
 match.next:                                       ; preds = %tag.done
-  %ctor.ptr60 = call ptr @MirOp.Constant(), !dbg !323
-  %ctag.ptr61 = getelementptr inbounds nuw %MirOp, ptr %ctor.ptr60, i32 0, i32 0, !dbg !323
-  %ctag.i862 = load i8, ptr %ctag.ptr61, align 1, !dbg !323
-  %ctag63 = zext i8 %ctag.i862 to i64, !dbg !323
-  %match.cmp64 = icmp eq i64 %tag, %ctag63, !dbg !323
-  br i1 %match.cmp64, label %match.arm59, label %match.end, !dbg !323
+  %ctor.ptr61 = call ptr @MirOp.Constant(), !dbg !323
+  %ctag.ptr62 = getelementptr inbounds nuw %MirOp, ptr %ctor.ptr61, i32 0, i32 0, !dbg !323
+  %ctag.i863 = load i8, ptr %ctag.ptr62, align 1, !dbg !323
+  %ctag64 = zext i8 %ctag.i863 to i64, !dbg !323
+  %match.cmp65 = icmp eq i64 %tag, %ctag64, !dbg !323
+  br i1 %match.cmp65, label %match.arm60, label %match.end, !dbg !323
 
-then29:                                           ; preds = %match.arm
-  %new_pts32 = load i64, ptr %new_pts, align 8, !dbg !326
-  %idx33 = call i64 @List.__index(i64 %new_pts32, i64 %fget), !dbg !326
+then30:                                           ; preds = %match.arm
+  %new_pts33 = load i64, ptr %new_pts, align 8, !dbg !326
+  %idx34 = call i64 @List.__index(i64 %new_pts33, i64 %call2), !dbg !326
   %old_pts = alloca i64, align 8, !dbg !326
-  store i64 %idx33, ptr %old_pts, align 8, !dbg !326
+  store i64 %idx34, ptr %old_pts, align 8, !dbg !326
     #dbg_declare(ptr %old_pts, !179, !DIExpression(), !327)
-  %new_pts34 = load i64, ptr %new_pts, align 8, !dbg !328
-  %idx35 = call i64 @List.__index(i64 %new_pts34, i64 %fget26), !dbg !328
+  %new_pts35 = load i64, ptr %new_pts, align 8, !dbg !328
+  %idx36 = call i64 @List.__index(i64 %new_pts35, i64 %fget27), !dbg !328
   %src_pts = alloca i64, align 8, !dbg !328
-  store i64 %idx35, ptr %src_pts, align 8, !dbg !328
+  store i64 %idx36, ptr %src_pts, align 8, !dbg !328
     #dbg_declare(ptr %src_pts, !180, !DIExpression(), !329)
-  %or = or i64 %idx33, %idx35, !dbg !330
+  %or = or i64 %idx34, %idx36, !dbg !330
   %merged = alloca i64, align 8, !dbg !330
   store i64 %or, ptr %merged, align 8, !dbg !330
     #dbg_declare(ptr %merged, !181, !DIExpression(), !331)
-  %ne = icmp ne i64 %or, %idx33, !dbg !330
+  %ne = icmp ne i64 %or, %idx34, !dbg !330
   %ne.i64 = zext i1 %ne to i64, !dbg !330
-  %cond36 = trunc i64 %ne.i64 to i1, !dbg !330
-  br i1 %cond36, label %then37, label %else38, !dbg !330
+  %cond37 = trunc i64 %ne.i64 to i1, !dbg !330
+  br i1 %cond37, label %then38, label %else39, !dbg !330
 
-else30:                                           ; preds = %match.arm
-  br label %merge31, !dbg !323
+else31:                                           ; preds = %match.arm
+  br label %merge32, !dbg !323
 
-merge31:                                          ; preds = %else30, %merge53
-  %ifval58 = phi i64 [ %ifval57, %merge53 ], [ 0, %else30 ], !dbg !323
-  store i64 %ifval58, ptr %match.res, align 8, !dbg !323
+merge32:                                          ; preds = %else31, %merge54
+  %ifval59 = phi i64 [ %ifval58, %merge54 ], [ 0, %else31 ], !dbg !323
+  store i64 %ifval59, ptr %match.res, align 8, !dbg !323
   br label %match.end, !dbg !323
 
-then37:                                           ; preds = %then29
-  %new_pts40 = load i64, ptr %new_pts, align 8, !dbg !332
-  %num_locals41 = load i64, ptr %num_locals, align 8, !dbg !332
-  %call42 = call i64 @set_u64(i64 %new_pts40, i64 %fget, i64 %or, i64 %num_locals41), !dbg !332
-  store i64 %call42, ptr %new_pts, align 8, !dbg !332
+then38:                                           ; preds = %then30
+  %new_pts41 = load i64, ptr %new_pts, align 8, !dbg !332
+  %num_locals42 = load i64, ptr %num_locals, align 8, !dbg !332
+  %call43 = call i64 @set_u64(i64 %new_pts41, i64 %call2, i64 %or, i64 %num_locals42), !dbg !332
+  store i64 %call43, ptr %new_pts, align 8, !dbg !332
   store i64 1, ptr %pts_changed, align 8, !dbg !333
-  br label %merge39, !dbg !333
+  br label %merge40, !dbg !333
 
-else38:                                           ; preds = %then29
-  br label %merge39, !dbg !333
+else39:                                           ; preds = %then30
+  br label %merge40, !dbg !333
 
-merge39:                                          ; preds = %else38, %then37
-  %ifval = phi i64 [ 1, %then37 ], [ 0, %else38 ], !dbg !333
-  %new_esc43 = load i64, ptr %new_esc, align 8, !dbg !334
-  %idx44 = call i64 @List.__index(i64 %new_esc43, i64 %fget), !dbg !334
+merge40:                                          ; preds = %else39, %then38
+  %ifval = phi i64 [ 1, %then38 ], [ 0, %else39 ], !dbg !333
+  %new_esc44 = load i64, ptr %new_esc, align 8, !dbg !334
+  %idx45 = call i64 @List.__index(i64 %new_esc44, i64 %call2), !dbg !334
   %old_esc = alloca i64, align 8, !dbg !334
-  store i64 %idx44, ptr %old_esc, align 8, !dbg !334
+  store i64 %idx45, ptr %old_esc, align 8, !dbg !334
     #dbg_declare(ptr %old_esc, !182, !DIExpression(), !335)
-  %new_esc45 = load i64, ptr %new_esc, align 8, !dbg !336
-  %idx46 = call i64 @List.__index(i64 %new_esc45, i64 %fget26), !dbg !336
+  %new_esc46 = load i64, ptr %new_esc, align 8, !dbg !336
+  %idx47 = call i64 @List.__index(i64 %new_esc46, i64 %fget27), !dbg !336
   %src_esc = alloca i64, align 8, !dbg !336
-  store i64 %idx46, ptr %src_esc, align 8, !dbg !336
+  store i64 %idx47, ptr %src_esc, align 8, !dbg !336
     #dbg_declare(ptr %src_esc, !183, !DIExpression(), !337)
-  %call47 = call i64 @escape_join(i64 %idx44, i64 %idx46), !dbg !338
+  %call48 = call i64 @escape_join(i64 %idx45, i64 %idx47), !dbg !338
   %joined = alloca i64, align 8, !dbg !338
-  store i64 %call47, ptr %joined, align 8, !dbg !338
+  store i64 %call48, ptr %joined, align 8, !dbg !338
     #dbg_declare(ptr %joined, !184, !DIExpression(), !339)
-  %ne48 = icmp ne i64 %call47, %idx44, !dbg !338
-  %ne.i6449 = zext i1 %ne48 to i64, !dbg !338
-  %cond50 = trunc i64 %ne.i6449 to i1, !dbg !338
-  br i1 %cond50, label %then51, label %else52, !dbg !338
+  %ne49 = icmp ne i64 %call48, %idx45, !dbg !338
+  %ne.i6450 = zext i1 %ne49 to i64, !dbg !338
+  %cond51 = trunc i64 %ne.i6450 to i1, !dbg !338
+  br i1 %cond51, label %then52, label %else53, !dbg !338
 
-then51:                                           ; preds = %merge39
-  %new_esc54 = load i64, ptr %new_esc, align 8, !dbg !340
-  %num_locals55 = load i64, ptr %num_locals, align 8, !dbg !340
-  %call56 = call i64 @set_u64(i64 %new_esc54, i64 %fget, i64 %call47, i64 %num_locals55), !dbg !340
-  store i64 %call56, ptr %new_esc, align 8, !dbg !340
+then52:                                           ; preds = %merge40
+  %new_esc55 = load i64, ptr %new_esc, align 8, !dbg !340
+  %num_locals56 = load i64, ptr %num_locals, align 8, !dbg !340
+  %call57 = call i64 @set_u64(i64 %new_esc55, i64 %call2, i64 %call48, i64 %num_locals56), !dbg !340
+  store i64 %call57, ptr %new_esc, align 8, !dbg !340
   store i64 1, ptr %esc_changed, align 8, !dbg !323
-  br label %merge53, !dbg !323
+  br label %merge54, !dbg !323
 
-else52:                                           ; preds = %merge39
-  br label %merge53, !dbg !323
+else53:                                           ; preds = %merge40
+  br label %merge54, !dbg !323
 
-merge53:                                          ; preds = %else52, %then51
-  %ifval57 = phi i64 [ 1, %then51 ], [ 0, %else52 ], !dbg !323
-  br label %merge31, !dbg !323
+merge54:                                          ; preds = %else53, %then52
+  %ifval58 = phi i64 [ 1, %then52 ], [ 0, %else53 ], !dbg !323
+  br label %merge32, !dbg !323
 
-match.arm59:                                      ; preds = %match.next
-  %subj.ptr265 = inttoptr i64 %idx to ptr, !dbg !323
-  %pay.ptr66 = getelementptr inbounds nuw %MirOp, ptr %subj.ptr265, i32 0, i32 1, !dbg !323
-  %payload67 = load i64, ptr %pay.ptr66, align 8, !dbg !323
+match.arm60:                                      ; preds = %match.next
+  %subj.ptr266 = inttoptr i64 %call25 to ptr, !dbg !323
+  %pay.ptr67 = getelementptr inbounds nuw %MirOp, ptr %subj.ptr266, i32 0, i32 1, !dbg !323
+  %payload68 = load i64, ptr %pay.ptr67, align 8, !dbg !323
   br label %match.end, !dbg !323
 }
 
-declare i64 @MirInstr.Drop()
+declare ptr @MirInstr.Drop(i64)
+
+declare i64 @PlaceMirOp.__field_get_local_id(i64)
 
 declare i64 @AssignMirInstr.__field_get_dest(i64)
 
 declare i64 @AssignMirInstr.__field_get_value(i64)
 
-declare i64 @MirRVal.Ref()
+declare ptr @MirRVal.Ref(i64)
 
 declare i64 @RefMirRVal.__field_get_place(i64)
 
-declare i64 @MirRVal.Use()
+declare ptr @MirRVal.Use(i64)
 
 define internal i64 @propagate_from_op(ptr %0, i64 %1, ptr %2, ptr %3, ptr %4, i64 %5) !dbg !341 {
 entry:
@@ -2759,17 +2762,17 @@ match.arm53:                                      ; preds = %match.next
   ret i64 %r.nat68, !dbg !354
 }
 
-declare i64 @MirRVal.Cast()
+declare ptr @MirRVal.Cast(i64)
 
 declare i64 @CastMirRVal.__field_get_operand(i64)
 
-declare i64 @MirRVal.Aggregate()
+declare ptr @MirRVal.Aggregate(i64)
 
 declare i64 @AggregateMirRVal.__field_get_operands(i64)
 
-declare i64 @MirRVal.BinaryOp()
+declare ptr @MirRVal.BinaryOp(i64)
 
-declare i64 @MirRVal.UnaryOp()
+declare ptr @MirRVal.UnaryOp(i64)
 
 define internal i64 @propagate_escape_to_pointees(i64 %0, i64 %1, ptr %2, ptr %3, i64 %4) !dbg !122 {
 entry:
@@ -2893,29 +2896,29 @@ entry:
 
 declare i64 @CallMirInstr.__field_get_args(i64)
 
-declare i64 @MirOp.Place()
+declare ptr @MirOp.Place(i64)
 
-declare i64 @PlaceMirOp.__field_get_local_id(i64)
-
-declare i64 @MirOp.Constant()
+declare ptr @MirOp.Constant(i64)
 
 declare i64 @PhiMirInstr.__field_get_dest(i64)
 
 declare i64 @PhiMirInstr.__field_get_sources(i64)
 
+declare i64 @PhiSourceMirInstr.__field_get_operand(i64)
+
 declare i64 @MirTerminator.__field_get_kind(i64)
 
-declare i64 @MirTermKind.Return()
+declare ptr @MirTermKind.Return(i64)
 
 declare i64 @ReturnMirTermKind.__field_get_has_value(i64)
 
 declare i64 @ReturnMirTermKind.__field_get_value(i64)
 
-declare i64 @MirTermKind.Goto()
+declare ptr @MirTermKind.Goto(i64)
 
-declare i64 @MirTermKind.Branch()
+declare ptr @MirTermKind.Branch(i64)
 
-declare i64 @MirTermKind.Switch()
+declare ptr @MirTermKind.Switch(i64)
 
 declare i64 @MirTermKind.Unreachable()
 
@@ -3050,48 +3053,48 @@ declare i64 @LifetimeResult.__field_get_scope_of(i64)
 !108 = !DILocation(line: 216, column: 27, scope: !39)
 !109 = distinct !DISubprogram(name: "build_result", linkageName: "build_result", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !110)
 !110 = !{!111, !112, !113, !114, !115, !116, !117, !118, !119, !120}
-!111 = !DILocalVariable(name: "errs", scope: !109, file: !1, line: 613, type: !29)
-!112 = !DILocalVariable(name: "promotable", scope: !109, file: !1, line: 614, type: !29)
-!113 = !DILocalVariable(name: "local", scope: !109, file: !1, line: 617, type: !29)
-!114 = !DILocalVariable(name: "local_name", scope: !109, file: !1, line: 618, type: !29)
-!115 = !DILocalVariable(name: "esc", scope: !109, file: !1, line: 619, type: !29)
-!116 = !DILocalVariable(name: "scope", scope: !109, file: !1, line: 620, type: !29)
-!117 = !DILocalVariable(name: "pts", scope: !109, file: !1, line: 638, type: !29)
-!118 = !DILocalVariable(name: "target_scope", scope: !109, file: !1, line: 641, type: !29)
-!119 = !DILocalVariable(name: "target_local", scope: !109, file: !1, line: 646, type: !29)
-!120 = !DILocalVariable(name: "target_name", scope: !109, file: !1, line: 647, type: !29)
-!121 = !DILocation(line: 601, column: 5, scope: !122)
+!111 = !DILocalVariable(name: "errs", scope: !109, file: !1, line: 615, type: !29)
+!112 = !DILocalVariable(name: "promotable", scope: !109, file: !1, line: 616, type: !29)
+!113 = !DILocalVariable(name: "local", scope: !109, file: !1, line: 619, type: !29)
+!114 = !DILocalVariable(name: "local_name", scope: !109, file: !1, line: 620, type: !29)
+!115 = !DILocalVariable(name: "esc", scope: !109, file: !1, line: 621, type: !29)
+!116 = !DILocalVariable(name: "scope", scope: !109, file: !1, line: 622, type: !29)
+!117 = !DILocalVariable(name: "pts", scope: !109, file: !1, line: 640, type: !29)
+!118 = !DILocalVariable(name: "target_scope", scope: !109, file: !1, line: 643, type: !29)
+!119 = !DILocalVariable(name: "target_local", scope: !109, file: !1, line: 648, type: !29)
+!120 = !DILocalVariable(name: "target_name", scope: !109, file: !1, line: 649, type: !29)
+!121 = !DILocation(line: 603, column: 5, scope: !122)
 !122 = distinct !DISubprogram(name: "propagate_escape_to_pointees", linkageName: "propagate_escape_to_pointees", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !123)
 !123 = !{!124, !125, !126, !127, !128}
-!124 = !DILocalVariable(name: "result", scope: !122, file: !1, line: 586, type: !29)
-!125 = !DILocalVariable(name: "changed", scope: !122, file: !1, line: 587, type: !29)
-!126 = !DILocalVariable(name: "pts", scope: !122, file: !1, line: 588, type: !29)
-!127 = !DILocalVariable(name: "old", scope: !122, file: !1, line: 592, type: !29)
-!128 = !DILocalVariable(name: "joined", scope: !122, file: !1, line: 593, type: !29)
-!129 = !DILocation(line: 613, column: 5, scope: !109)
-!130 = !DILocation(line: 613, scope: !109)
-!131 = !DILocation(line: 614, column: 5, scope: !109)
-!132 = !DILocation(line: 614, scope: !109)
-!133 = !DILocation(line: 616, column: 5, scope: !109)
-!134 = !DILocation(line: 617, column: 9, scope: !109)
-!135 = !DILocation(line: 617, scope: !109)
-!136 = !DILocation(line: 618, column: 9, scope: !109)
-!137 = !DILocation(line: 618, scope: !109)
-!138 = !DILocation(line: 619, column: 9, scope: !109)
-!139 = !DILocation(line: 619, scope: !109)
-!140 = !DILocation(line: 620, column: 9, scope: !109)
-!141 = !DILocation(line: 620, scope: !109)
-!142 = !DILocation(line: 663, column: 28, scope: !109)
-!143 = !DILocation(line: 668, column: 5, scope: !109)
-!144 = !DILocation(line: 638, column: 13, scope: !109)
-!145 = !DILocation(line: 638, scope: !109)
-!146 = !DILocation(line: 639, column: 13, scope: !109)
-!147 = !DILocation(line: 647, column: 33, scope: !109)
-!148 = !DILocation(line: 641, column: 21, scope: !109)
-!149 = !DILocation(line: 641, scope: !109)
-!150 = !DILocation(line: 646, column: 33, scope: !109)
-!151 = !DILocation(line: 646, scope: !109)
-!152 = !DILocation(line: 647, scope: !109)
+!124 = !DILocalVariable(name: "result", scope: !122, file: !1, line: 588, type: !29)
+!125 = !DILocalVariable(name: "changed", scope: !122, file: !1, line: 589, type: !29)
+!126 = !DILocalVariable(name: "pts", scope: !122, file: !1, line: 590, type: !29)
+!127 = !DILocalVariable(name: "old", scope: !122, file: !1, line: 594, type: !29)
+!128 = !DILocalVariable(name: "joined", scope: !122, file: !1, line: 595, type: !29)
+!129 = !DILocation(line: 615, column: 5, scope: !109)
+!130 = !DILocation(line: 615, scope: !109)
+!131 = !DILocation(line: 616, column: 5, scope: !109)
+!132 = !DILocation(line: 616, scope: !109)
+!133 = !DILocation(line: 618, column: 5, scope: !109)
+!134 = !DILocation(line: 619, column: 9, scope: !109)
+!135 = !DILocation(line: 619, scope: !109)
+!136 = !DILocation(line: 620, column: 9, scope: !109)
+!137 = !DILocation(line: 620, scope: !109)
+!138 = !DILocation(line: 621, column: 9, scope: !109)
+!139 = !DILocation(line: 621, scope: !109)
+!140 = !DILocation(line: 622, column: 9, scope: !109)
+!141 = !DILocation(line: 622, scope: !109)
+!142 = !DILocation(line: 665, column: 28, scope: !109)
+!143 = !DILocation(line: 670, column: 5, scope: !109)
+!144 = !DILocation(line: 640, column: 13, scope: !109)
+!145 = !DILocation(line: 640, scope: !109)
+!146 = !DILocation(line: 641, column: 13, scope: !109)
+!147 = !DILocation(line: 649, column: 33, scope: !109)
+!148 = !DILocation(line: 643, column: 21, scope: !109)
+!149 = !DILocation(line: 643, scope: !109)
+!150 = !DILocation(line: 648, column: 33, scope: !109)
+!151 = !DILocation(line: 648, scope: !109)
+!152 = !DILocation(line: 649, scope: !109)
 !153 = distinct !DISubprogram(name: "process_stmt", linkageName: "process_stmt", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !154 = !DILocation(line: 239, column: 5, scope: !155)
 !155 = distinct !DISubprogram(name: "no_change", linkageName: "no_change", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
@@ -3102,237 +3105,237 @@ declare i64 @LifetimeResult.__field_get_scope_of(i64)
 !160 = !DILocation(line: 260, column: 13, scope: !153)
 !161 = distinct !DISubprogram(name: "process_term", linkageName: "process_term", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !162)
 !162 = !{!163, !164, !165, !166, !167, !168}
-!163 = !DILocalVariable(name: "lid", scope: !161, file: !1, line: 474, type: !29)
-!164 = !DILocalVariable(name: "new_esc", scope: !161, file: !1, line: 478, type: !29)
-!165 = !DILocalVariable(name: "esc_changed", scope: !161, file: !1, line: 479, type: !29)
-!166 = !DILocalVariable(name: "old", scope: !161, file: !1, line: 482, type: !29)
-!167 = !DILocalVariable(name: "joined", scope: !161, file: !1, line: 483, type: !29)
-!168 = !DILocalVariable(name: "r", scope: !161, file: !1, line: 490, type: !29)
-!169 = !DILocation(line: 452, column: 5, scope: !170)
+!163 = !DILocalVariable(name: "lid", scope: !161, file: !1, line: 476, type: !29)
+!164 = !DILocalVariable(name: "new_esc", scope: !161, file: !1, line: 480, type: !29)
+!165 = !DILocalVariable(name: "esc_changed", scope: !161, file: !1, line: 481, type: !29)
+!166 = !DILocalVariable(name: "old", scope: !161, file: !1, line: 484, type: !29)
+!167 = !DILocalVariable(name: "joined", scope: !161, file: !1, line: 485, type: !29)
+!168 = !DILocalVariable(name: "r", scope: !161, file: !1, line: 492, type: !29)
+!169 = !DILocation(line: 454, column: 5, scope: !170)
 !170 = distinct !DISubprogram(name: "process_phi", linkageName: "process_phi", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !171)
 !171 = !{!172, !173, !174, !175, !176, !177, !178, !179, !180, !181, !182, !183, !184}
-!172 = !DILocalVariable(name: "dest_lid", scope: !170, file: !1, line: 409, type: !29)
-!173 = !DILocalVariable(name: "new_esc", scope: !170, file: !1, line: 414, type: !29)
-!174 = !DILocalVariable(name: "new_pts", scope: !170, file: !1, line: 415, type: !29)
-!175 = !DILocalVariable(name: "esc_changed", scope: !170, file: !1, line: 416, type: !29)
-!176 = !DILocalVariable(name: "pts_changed", scope: !170, file: !1, line: 417, type: !29)
-!177 = !DILocalVariable(name: "src", scope: !170, file: !1, line: 421, type: !29)
-!178 = !DILocalVariable(name: "src_lid", scope: !170, file: !1, line: 424, type: !29)
-!179 = !DILocalVariable(name: "old_pts", scope: !170, file: !1, line: 427, type: !29)
-!180 = !DILocalVariable(name: "src_pts", scope: !170, file: !1, line: 428, type: !29)
-!181 = !DILocalVariable(name: "merged", scope: !170, file: !1, line: 429, type: !29)
-!182 = !DILocalVariable(name: "old_esc", scope: !170, file: !1, line: 436, type: !29)
-!183 = !DILocalVariable(name: "src_esc", scope: !170, file: !1, line: 437, type: !29)
-!184 = !DILocalVariable(name: "joined", scope: !170, file: !1, line: 438, type: !29)
-!185 = !DILocation(line: 519, column: 13, scope: !161)
-!186 = !DILocation(line: 522, column: 5, scope: !161)
-!187 = !DILocation(line: 505, column: 21, scope: !161)
-!188 = !DILocation(line: 470, column: 17, scope: !161)
-!189 = !DILocation(line: 474, column: 21, scope: !161)
-!190 = !DILocation(line: 474, scope: !161)
-!191 = !DILocation(line: 497, column: 21, scope: !161)
-!192 = !DILocation(line: 476, column: 25, scope: !161)
-!193 = !DILocation(line: 478, column: 21, scope: !161)
-!194 = !DILocation(line: 478, scope: !161)
-!195 = !DILocation(line: 479, column: 21, scope: !161)
-!196 = !DILocation(line: 479, scope: !161)
-!197 = !DILocation(line: 482, column: 21, scope: !161)
-!198 = !DILocation(line: 482, scope: !161)
-!199 = !DILocation(line: 483, column: 21, scope: !161)
-!200 = !DILocation(line: 483, scope: !161)
-!201 = !DILocation(line: 485, column: 33, scope: !161)
-!202 = !DILocation(line: 486, column: 37, scope: !161)
-!203 = !DILocation(line: 490, column: 21, scope: !161)
-!204 = !DILocation(line: 490, scope: !161)
-!205 = !DILocation(line: 493, column: 33, scope: !161)
-!206 = !DILocation(line: 494, column: 37, scope: !161)
-!207 = !DILocation(line: 510, column: 13, scope: !161)
-!208 = !DILocation(line: 513, column: 13, scope: !161)
-!209 = !DILocation(line: 516, column: 13, scope: !161)
+!172 = !DILocalVariable(name: "dest_lid", scope: !170, file: !1, line: 410, type: !29)
+!173 = !DILocalVariable(name: "new_esc", scope: !170, file: !1, line: 415, type: !29)
+!174 = !DILocalVariable(name: "new_pts", scope: !170, file: !1, line: 416, type: !29)
+!175 = !DILocalVariable(name: "esc_changed", scope: !170, file: !1, line: 417, type: !29)
+!176 = !DILocalVariable(name: "pts_changed", scope: !170, file: !1, line: 418, type: !29)
+!177 = !DILocalVariable(name: "src", scope: !170, file: !1, line: 422, type: !29)
+!178 = !DILocalVariable(name: "src_lid", scope: !170, file: !1, line: 426, type: !29)
+!179 = !DILocalVariable(name: "old_pts", scope: !170, file: !1, line: 429, type: !29)
+!180 = !DILocalVariable(name: "src_pts", scope: !170, file: !1, line: 430, type: !29)
+!181 = !DILocalVariable(name: "merged", scope: !170, file: !1, line: 431, type: !29)
+!182 = !DILocalVariable(name: "old_esc", scope: !170, file: !1, line: 438, type: !29)
+!183 = !DILocalVariable(name: "src_esc", scope: !170, file: !1, line: 439, type: !29)
+!184 = !DILocalVariable(name: "joined", scope: !170, file: !1, line: 440, type: !29)
+!185 = !DILocation(line: 521, column: 13, scope: !161)
+!186 = !DILocation(line: 524, column: 5, scope: !161)
+!187 = !DILocation(line: 507, column: 21, scope: !161)
+!188 = !DILocation(line: 472, column: 17, scope: !161)
+!189 = !DILocation(line: 476, column: 21, scope: !161)
+!190 = !DILocation(line: 476, scope: !161)
+!191 = !DILocation(line: 499, column: 21, scope: !161)
+!192 = !DILocation(line: 478, column: 25, scope: !161)
+!193 = !DILocation(line: 480, column: 21, scope: !161)
+!194 = !DILocation(line: 480, scope: !161)
+!195 = !DILocation(line: 481, column: 21, scope: !161)
+!196 = !DILocation(line: 481, scope: !161)
+!197 = !DILocation(line: 484, column: 21, scope: !161)
+!198 = !DILocation(line: 484, scope: !161)
+!199 = !DILocation(line: 485, column: 21, scope: !161)
+!200 = !DILocation(line: 485, scope: !161)
+!201 = !DILocation(line: 487, column: 33, scope: !161)
+!202 = !DILocation(line: 488, column: 37, scope: !161)
+!203 = !DILocation(line: 492, column: 21, scope: !161)
+!204 = !DILocation(line: 492, scope: !161)
+!205 = !DILocation(line: 495, column: 33, scope: !161)
+!206 = !DILocation(line: 496, column: 37, scope: !161)
+!207 = !DILocation(line: 512, column: 13, scope: !161)
+!208 = !DILocation(line: 515, column: 13, scope: !161)
+!209 = !DILocation(line: 518, column: 13, scope: !161)
 !210 = distinct !DISubprogram(name: "copy_u64_list", linkageName: "copy_u64_list", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !211)
 !211 = !{!212}
-!212 = !DILocalVariable(name: "result", scope: !210, file: !1, line: 682, type: !29)
-!213 = !DILocation(line: 682, column: 5, scope: !210)
-!214 = !DILocation(line: 682, scope: !210)
-!215 = !DILocation(line: 683, column: 5, scope: !210)
-!216 = !DILocation(line: 686, column: 5, scope: !210)
+!212 = !DILocalVariable(name: "result", scope: !210, file: !1, line: 684, type: !29)
+!213 = !DILocation(line: 684, column: 5, scope: !210)
+!214 = !DILocation(line: 684, scope: !210)
+!215 = !DILocation(line: 685, column: 5, scope: !210)
+!216 = !DILocation(line: 688, column: 5, scope: !210)
 !217 = distinct !DISubprogram(name: "process_assign", linkageName: "process_assign", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !218)
 !218 = !{!219, !220, !221, !222, !223, !224, !225, !226, !227, !228, !229, !230, !231, !232}
-!219 = !DILocalVariable(name: "dest_lid", scope: !217, file: !1, line: 276, type: !29)
-!220 = !DILocalVariable(name: "new_esc", scope: !217, file: !1, line: 281, type: !29)
-!221 = !DILocalVariable(name: "new_pts", scope: !217, file: !1, line: 282, type: !29)
-!222 = !DILocalVariable(name: "esc_changed", scope: !217, file: !1, line: 283, type: !29)
-!223 = !DILocalVariable(name: "pts_changed", scope: !217, file: !1, line: 284, type: !29)
-!224 = !DILocalVariable(name: "src_lid", scope: !217, file: !1, line: 289, type: !29)
-!225 = !DILocalVariable(name: "old_pts", scope: !217, file: !1, line: 291, type: !29)
-!226 = !DILocalVariable(name: "new_val", scope: !217, file: !1, line: 292, type: !29)
-!227 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 301, type: !29)
-!228 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 309, type: !29)
-!229 = !DILocalVariable(name: "op", scope: !217, file: !1, line: 319, type: !29)
-!230 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 320, type: !29)
-!231 = !DILocalVariable(name: "dest_esc", scope: !217, file: !1, line: 338, type: !29)
-!232 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 340, type: !29)
-!233 = !DILocation(line: 276, column: 5, scope: !217)
-!234 = !DILocation(line: 276, scope: !217)
-!235 = !DILocation(line: 278, column: 9, scope: !217)
-!236 = !DILocation(line: 281, column: 5, scope: !217)
-!237 = !DILocation(line: 281, scope: !217)
-!238 = !DILocation(line: 282, column: 5, scope: !217)
-!239 = !DILocation(line: 282, scope: !217)
-!240 = !DILocation(line: 283, column: 5, scope: !217)
-!241 = !DILocation(line: 283, scope: !217)
-!242 = !DILocation(line: 284, column: 5, scope: !217)
-!243 = !DILocation(line: 284, scope: !217)
-!244 = !DILocation(line: 325, column: 48, scope: !217)
-!245 = !DILocation(line: 338, column: 5, scope: !217)
-!246 = !DILocation(line: 338, scope: !217)
-!247 = !DILocation(line: 289, column: 13, scope: !217)
-!248 = !DILocation(line: 289, scope: !217)
-!249 = !DILocation(line: 295, column: 33, scope: !217)
-!250 = !DILocation(line: 291, column: 17, scope: !217)
-!251 = !DILocation(line: 291, scope: !217)
-!252 = !DILocation(line: 292, column: 17, scope: !217)
-!253 = !DILocation(line: 292, scope: !217)
-!254 = !DILocation(line: 294, column: 29, scope: !217)
-!255 = !DILocation(line: 301, column: 13, scope: !217)
-!256 = !DILocation(line: 301, scope: !217)
-!257 = !DILocation(line: 303, column: 21, scope: !217)
-!258 = !DILocation(line: 304, column: 21, scope: !217)
-!259 = !DILocation(line: 305, column: 25, scope: !217)
-!260 = !DILocation(line: 306, column: 25, scope: !217)
-!261 = !DILocation(line: 309, column: 13, scope: !217)
-!262 = !DILocation(line: 309, scope: !217)
-!263 = !DILocation(line: 311, column: 21, scope: !217)
-!264 = !DILocation(line: 312, column: 21, scope: !217)
-!265 = !DILocation(line: 313, column: 25, scope: !217)
-!266 = !DILocation(line: 314, column: 25, scope: !217)
-!267 = !DILocation(line: 318, column: 13, scope: !217)
-!268 = !DILocation(line: 319, column: 17, scope: !217)
-!269 = !DILocation(line: 319, scope: !217)
-!270 = !DILocation(line: 320, column: 17, scope: !217)
-!271 = !DILocation(line: 320, scope: !217)
-!272 = !DILocation(line: 322, column: 25, scope: !217)
-!273 = !DILocation(line: 323, column: 25, scope: !217)
-!274 = !DILocation(line: 324, column: 48, scope: !217)
-!275 = !DILocation(line: 340, column: 9, scope: !217)
-!276 = !DILocation(line: 340, scope: !217)
-!277 = !DILocation(line: 344, column: 25, scope: !217)
-!278 = !DILocation(line: 348, column: 5, scope: !217)
-!279 = !DILocation(line: 343, column: 21, scope: !217)
+!219 = !DILocalVariable(name: "dest_lid", scope: !217, file: !1, line: 277, type: !29)
+!220 = !DILocalVariable(name: "new_esc", scope: !217, file: !1, line: 282, type: !29)
+!221 = !DILocalVariable(name: "new_pts", scope: !217, file: !1, line: 283, type: !29)
+!222 = !DILocalVariable(name: "esc_changed", scope: !217, file: !1, line: 284, type: !29)
+!223 = !DILocalVariable(name: "pts_changed", scope: !217, file: !1, line: 285, type: !29)
+!224 = !DILocalVariable(name: "src_lid", scope: !217, file: !1, line: 290, type: !29)
+!225 = !DILocalVariable(name: "old_pts", scope: !217, file: !1, line: 292, type: !29)
+!226 = !DILocalVariable(name: "new_val", scope: !217, file: !1, line: 293, type: !29)
+!227 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 302, type: !29)
+!228 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 310, type: !29)
+!229 = !DILocalVariable(name: "op", scope: !217, file: !1, line: 320, type: !29)
+!230 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 321, type: !29)
+!231 = !DILocalVariable(name: "dest_esc", scope: !217, file: !1, line: 339, type: !29)
+!232 = !DILocalVariable(name: "r", scope: !217, file: !1, line: 341, type: !29)
+!233 = !DILocation(line: 277, column: 5, scope: !217)
+!234 = !DILocation(line: 277, scope: !217)
+!235 = !DILocation(line: 279, column: 9, scope: !217)
+!236 = !DILocation(line: 282, column: 5, scope: !217)
+!237 = !DILocation(line: 282, scope: !217)
+!238 = !DILocation(line: 283, column: 5, scope: !217)
+!239 = !DILocation(line: 283, scope: !217)
+!240 = !DILocation(line: 284, column: 5, scope: !217)
+!241 = !DILocation(line: 284, scope: !217)
+!242 = !DILocation(line: 285, column: 5, scope: !217)
+!243 = !DILocation(line: 285, scope: !217)
+!244 = !DILocation(line: 326, column: 48, scope: !217)
+!245 = !DILocation(line: 339, column: 5, scope: !217)
+!246 = !DILocation(line: 339, scope: !217)
+!247 = !DILocation(line: 290, column: 13, scope: !217)
+!248 = !DILocation(line: 290, scope: !217)
+!249 = !DILocation(line: 296, column: 33, scope: !217)
+!250 = !DILocation(line: 292, column: 17, scope: !217)
+!251 = !DILocation(line: 292, scope: !217)
+!252 = !DILocation(line: 293, column: 17, scope: !217)
+!253 = !DILocation(line: 293, scope: !217)
+!254 = !DILocation(line: 295, column: 29, scope: !217)
+!255 = !DILocation(line: 302, column: 13, scope: !217)
+!256 = !DILocation(line: 302, scope: !217)
+!257 = !DILocation(line: 304, column: 21, scope: !217)
+!258 = !DILocation(line: 305, column: 21, scope: !217)
+!259 = !DILocation(line: 306, column: 25, scope: !217)
+!260 = !DILocation(line: 307, column: 25, scope: !217)
+!261 = !DILocation(line: 310, column: 13, scope: !217)
+!262 = !DILocation(line: 310, scope: !217)
+!263 = !DILocation(line: 312, column: 21, scope: !217)
+!264 = !DILocation(line: 313, column: 21, scope: !217)
+!265 = !DILocation(line: 314, column: 25, scope: !217)
+!266 = !DILocation(line: 315, column: 25, scope: !217)
+!267 = !DILocation(line: 319, column: 13, scope: !217)
+!268 = !DILocation(line: 320, column: 17, scope: !217)
+!269 = !DILocation(line: 320, scope: !217)
+!270 = !DILocation(line: 321, column: 17, scope: !217)
+!271 = !DILocation(line: 321, scope: !217)
+!272 = !DILocation(line: 323, column: 25, scope: !217)
+!273 = !DILocation(line: 324, column: 25, scope: !217)
+!274 = !DILocation(line: 325, column: 48, scope: !217)
+!275 = !DILocation(line: 341, column: 9, scope: !217)
+!276 = !DILocation(line: 341, scope: !217)
+!277 = !DILocation(line: 345, column: 25, scope: !217)
+!278 = !DILocation(line: 349, column: 5, scope: !217)
+!279 = !DILocation(line: 344, column: 21, scope: !217)
 !280 = distinct !DISubprogram(name: "process_call", linkageName: "process_call", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !281)
 !281 = !{!282, !283, !284, !285, !286, !287, !288}
-!282 = !DILocalVariable(name: "new_esc", scope: !280, file: !1, line: 363, type: !29)
-!283 = !DILocalVariable(name: "esc_changed", scope: !280, file: !1, line: 364, type: !29)
-!284 = !DILocalVariable(name: "arg", scope: !280, file: !1, line: 368, type: !29)
-!285 = !DILocalVariable(name: "lid", scope: !280, file: !1, line: 371, type: !29)
-!286 = !DILocalVariable(name: "old", scope: !280, file: !1, line: 373, type: !29)
-!287 = !DILocalVariable(name: "joined", scope: !280, file: !1, line: 374, type: !29)
-!288 = !DILocalVariable(name: "r", scope: !280, file: !1, line: 380, type: !29)
-!289 = !DILocation(line: 363, column: 5, scope: !280)
-!290 = !DILocation(line: 363, scope: !280)
-!291 = !DILocation(line: 364, column: 5, scope: !280)
-!292 = !DILocation(line: 364, scope: !280)
-!293 = !DILocation(line: 367, column: 5, scope: !280)
-!294 = !DILocation(line: 368, column: 9, scope: !280)
-!295 = !DILocation(line: 368, scope: !280)
-!296 = !DILocation(line: 384, column: 37, scope: !280)
-!297 = !DILocation(line: 394, column: 5, scope: !280)
-!298 = !DILocation(line: 371, column: 17, scope: !280)
-!299 = !DILocation(line: 371, scope: !280)
-!300 = !DILocation(line: 373, column: 21, scope: !280)
-!301 = !DILocation(line: 373, scope: !280)
-!302 = !DILocation(line: 374, column: 21, scope: !280)
-!303 = !DILocation(line: 374, scope: !280)
-!304 = !DILocation(line: 376, column: 33, scope: !280)
-!305 = !DILocation(line: 377, column: 37, scope: !280)
-!306 = !DILocation(line: 380, column: 21, scope: !280)
-!307 = !DILocation(line: 380, scope: !280)
-!308 = !DILocation(line: 383, column: 33, scope: !280)
-!309 = !DILocation(line: 409, column: 5, scope: !170)
-!310 = !DILocation(line: 409, scope: !170)
-!311 = !DILocation(line: 411, column: 9, scope: !170)
-!312 = !DILocation(line: 414, column: 5, scope: !170)
-!313 = !DILocation(line: 414, scope: !170)
-!314 = !DILocation(line: 415, column: 5, scope: !170)
-!315 = !DILocation(line: 415, scope: !170)
-!316 = !DILocation(line: 416, column: 5, scope: !170)
-!317 = !DILocation(line: 416, scope: !170)
-!318 = !DILocation(line: 417, column: 5, scope: !170)
-!319 = !DILocation(line: 417, scope: !170)
-!320 = !DILocation(line: 420, column: 5, scope: !170)
-!321 = !DILocation(line: 421, column: 9, scope: !170)
-!322 = !DILocation(line: 421, scope: !170)
-!323 = !DILocation(line: 442, column: 37, scope: !170)
-!324 = !DILocation(line: 424, column: 17, scope: !170)
-!325 = !DILocation(line: 424, scope: !170)
-!326 = !DILocation(line: 427, column: 21, scope: !170)
-!327 = !DILocation(line: 427, scope: !170)
-!328 = !DILocation(line: 428, column: 21, scope: !170)
-!329 = !DILocation(line: 428, scope: !170)
-!330 = !DILocation(line: 429, column: 21, scope: !170)
-!331 = !DILocation(line: 429, scope: !170)
-!332 = !DILocation(line: 431, column: 33, scope: !170)
-!333 = !DILocation(line: 433, column: 37, scope: !170)
-!334 = !DILocation(line: 436, column: 21, scope: !170)
-!335 = !DILocation(line: 436, scope: !170)
-!336 = !DILocation(line: 437, column: 21, scope: !170)
-!337 = !DILocation(line: 437, scope: !170)
-!338 = !DILocation(line: 438, column: 21, scope: !170)
-!339 = !DILocation(line: 438, scope: !170)
-!340 = !DILocation(line: 440, column: 33, scope: !170)
+!282 = !DILocalVariable(name: "new_esc", scope: !280, file: !1, line: 364, type: !29)
+!283 = !DILocalVariable(name: "esc_changed", scope: !280, file: !1, line: 365, type: !29)
+!284 = !DILocalVariable(name: "arg", scope: !280, file: !1, line: 369, type: !29)
+!285 = !DILocalVariable(name: "lid", scope: !280, file: !1, line: 372, type: !29)
+!286 = !DILocalVariable(name: "old", scope: !280, file: !1, line: 374, type: !29)
+!287 = !DILocalVariable(name: "joined", scope: !280, file: !1, line: 375, type: !29)
+!288 = !DILocalVariable(name: "r", scope: !280, file: !1, line: 381, type: !29)
+!289 = !DILocation(line: 364, column: 5, scope: !280)
+!290 = !DILocation(line: 364, scope: !280)
+!291 = !DILocation(line: 365, column: 5, scope: !280)
+!292 = !DILocation(line: 365, scope: !280)
+!293 = !DILocation(line: 368, column: 5, scope: !280)
+!294 = !DILocation(line: 369, column: 9, scope: !280)
+!295 = !DILocation(line: 369, scope: !280)
+!296 = !DILocation(line: 385, column: 37, scope: !280)
+!297 = !DILocation(line: 395, column: 5, scope: !280)
+!298 = !DILocation(line: 372, column: 17, scope: !280)
+!299 = !DILocation(line: 372, scope: !280)
+!300 = !DILocation(line: 374, column: 21, scope: !280)
+!301 = !DILocation(line: 374, scope: !280)
+!302 = !DILocation(line: 375, column: 21, scope: !280)
+!303 = !DILocation(line: 375, scope: !280)
+!304 = !DILocation(line: 377, column: 33, scope: !280)
+!305 = !DILocation(line: 378, column: 37, scope: !280)
+!306 = !DILocation(line: 381, column: 21, scope: !280)
+!307 = !DILocation(line: 381, scope: !280)
+!308 = !DILocation(line: 384, column: 33, scope: !280)
+!309 = !DILocation(line: 410, column: 5, scope: !170)
+!310 = !DILocation(line: 410, scope: !170)
+!311 = !DILocation(line: 412, column: 9, scope: !170)
+!312 = !DILocation(line: 415, column: 5, scope: !170)
+!313 = !DILocation(line: 415, scope: !170)
+!314 = !DILocation(line: 416, column: 5, scope: !170)
+!315 = !DILocation(line: 416, scope: !170)
+!316 = !DILocation(line: 417, column: 5, scope: !170)
+!317 = !DILocation(line: 417, scope: !170)
+!318 = !DILocation(line: 418, column: 5, scope: !170)
+!319 = !DILocation(line: 418, scope: !170)
+!320 = !DILocation(line: 421, column: 5, scope: !170)
+!321 = !DILocation(line: 422, column: 9, scope: !170)
+!322 = !DILocation(line: 422, scope: !170)
+!323 = !DILocation(line: 444, column: 37, scope: !170)
+!324 = !DILocation(line: 426, column: 17, scope: !170)
+!325 = !DILocation(line: 426, scope: !170)
+!326 = !DILocation(line: 429, column: 21, scope: !170)
+!327 = !DILocation(line: 429, scope: !170)
+!328 = !DILocation(line: 430, column: 21, scope: !170)
+!329 = !DILocation(line: 430, scope: !170)
+!330 = !DILocation(line: 431, column: 21, scope: !170)
+!331 = !DILocation(line: 431, scope: !170)
+!332 = !DILocation(line: 433, column: 33, scope: !170)
+!333 = !DILocation(line: 435, column: 37, scope: !170)
+!334 = !DILocation(line: 438, column: 21, scope: !170)
+!335 = !DILocation(line: 438, scope: !170)
+!336 = !DILocation(line: 439, column: 21, scope: !170)
+!337 = !DILocation(line: 439, scope: !170)
+!338 = !DILocation(line: 440, column: 21, scope: !170)
+!339 = !DILocation(line: 440, scope: !170)
+!340 = !DILocation(line: 442, column: 33, scope: !170)
 !341 = distinct !DISubprogram(name: "propagate_from_op", linkageName: "propagate_from_op", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !342)
 !342 = !{!343, !344, !345, !346, !347, !348, !349, !350, !351, !352, !353}
-!343 = !DILocalVariable(name: "src_lid", scope: !341, file: !1, line: 535, type: !29)
-!344 = !DILocalVariable(name: "new_esc", scope: !341, file: !1, line: 539, type: !29)
-!345 = !DILocalVariable(name: "new_pts", scope: !341, file: !1, line: 540, type: !29)
-!346 = !DILocalVariable(name: "esc_changed", scope: !341, file: !1, line: 541, type: !29)
-!347 = !DILocalVariable(name: "pts_changed", scope: !341, file: !1, line: 542, type: !29)
-!348 = !DILocalVariable(name: "old_pts", scope: !341, file: !1, line: 545, type: !29)
-!349 = !DILocalVariable(name: "src_pts", scope: !341, file: !1, line: 546, type: !29)
-!350 = !DILocalVariable(name: "merged", scope: !341, file: !1, line: 547, type: !29)
-!351 = !DILocalVariable(name: "old_esc", scope: !341, file: !1, line: 554, type: !29)
-!352 = !DILocalVariable(name: "src_esc", scope: !341, file: !1, line: 555, type: !29)
-!353 = !DILocalVariable(name: "joined", scope: !341, file: !1, line: 556, type: !29)
-!354 = !DILocation(line: 570, column: 13, scope: !341)
-!355 = !DILocation(line: 573, column: 5, scope: !341)
-!356 = !DILocation(line: 535, column: 13, scope: !341)
-!357 = !DILocation(line: 535, scope: !341)
-!358 = !DILocation(line: 562, column: 13, scope: !341)
-!359 = !DILocation(line: 537, column: 17, scope: !341)
-!360 = !DILocation(line: 539, column: 13, scope: !341)
-!361 = !DILocation(line: 539, scope: !341)
-!362 = !DILocation(line: 540, column: 13, scope: !341)
-!363 = !DILocation(line: 540, scope: !341)
-!364 = !DILocation(line: 541, column: 13, scope: !341)
-!365 = !DILocation(line: 541, scope: !341)
-!366 = !DILocation(line: 542, column: 13, scope: !341)
-!367 = !DILocation(line: 542, scope: !341)
-!368 = !DILocation(line: 545, column: 13, scope: !341)
-!369 = !DILocation(line: 545, scope: !341)
-!370 = !DILocation(line: 546, column: 13, scope: !341)
-!371 = !DILocation(line: 546, scope: !341)
-!372 = !DILocation(line: 547, column: 13, scope: !341)
-!373 = !DILocation(line: 547, scope: !341)
-!374 = !DILocation(line: 549, column: 25, scope: !341)
-!375 = !DILocation(line: 550, column: 29, scope: !341)
-!376 = !DILocation(line: 554, column: 13, scope: !341)
-!377 = !DILocation(line: 554, scope: !341)
-!378 = !DILocation(line: 555, column: 13, scope: !341)
-!379 = !DILocation(line: 555, scope: !341)
-!380 = !DILocation(line: 556, column: 13, scope: !341)
-!381 = !DILocation(line: 556, scope: !341)
-!382 = !DILocation(line: 558, column: 25, scope: !341)
-!383 = !DILocation(line: 559, column: 29, scope: !341)
-!384 = !DILocation(line: 586, column: 5, scope: !122)
-!385 = !DILocation(line: 586, scope: !122)
-!386 = !DILocation(line: 587, column: 5, scope: !122)
-!387 = !DILocation(line: 587, scope: !122)
-!388 = !DILocation(line: 588, column: 5, scope: !122)
-!389 = !DILocation(line: 588, scope: !122)
-!390 = !DILocation(line: 590, column: 5, scope: !122)
-!391 = !DILocation(line: 596, column: 25, scope: !122)
-!392 = !DILocation(line: 592, column: 13, scope: !122)
-!393 = !DILocation(line: 592, scope: !122)
-!394 = !DILocation(line: 593, column: 13, scope: !122)
-!395 = !DILocation(line: 593, scope: !122)
-!396 = !DILocation(line: 595, column: 24, scope: !122)
+!343 = !DILocalVariable(name: "src_lid", scope: !341, file: !1, line: 537, type: !29)
+!344 = !DILocalVariable(name: "new_esc", scope: !341, file: !1, line: 541, type: !29)
+!345 = !DILocalVariable(name: "new_pts", scope: !341, file: !1, line: 542, type: !29)
+!346 = !DILocalVariable(name: "esc_changed", scope: !341, file: !1, line: 543, type: !29)
+!347 = !DILocalVariable(name: "pts_changed", scope: !341, file: !1, line: 544, type: !29)
+!348 = !DILocalVariable(name: "old_pts", scope: !341, file: !1, line: 547, type: !29)
+!349 = !DILocalVariable(name: "src_pts", scope: !341, file: !1, line: 548, type: !29)
+!350 = !DILocalVariable(name: "merged", scope: !341, file: !1, line: 549, type: !29)
+!351 = !DILocalVariable(name: "old_esc", scope: !341, file: !1, line: 556, type: !29)
+!352 = !DILocalVariable(name: "src_esc", scope: !341, file: !1, line: 557, type: !29)
+!353 = !DILocalVariable(name: "joined", scope: !341, file: !1, line: 558, type: !29)
+!354 = !DILocation(line: 572, column: 13, scope: !341)
+!355 = !DILocation(line: 575, column: 5, scope: !341)
+!356 = !DILocation(line: 537, column: 13, scope: !341)
+!357 = !DILocation(line: 537, scope: !341)
+!358 = !DILocation(line: 564, column: 13, scope: !341)
+!359 = !DILocation(line: 539, column: 17, scope: !341)
+!360 = !DILocation(line: 541, column: 13, scope: !341)
+!361 = !DILocation(line: 541, scope: !341)
+!362 = !DILocation(line: 542, column: 13, scope: !341)
+!363 = !DILocation(line: 542, scope: !341)
+!364 = !DILocation(line: 543, column: 13, scope: !341)
+!365 = !DILocation(line: 543, scope: !341)
+!366 = !DILocation(line: 544, column: 13, scope: !341)
+!367 = !DILocation(line: 544, scope: !341)
+!368 = !DILocation(line: 547, column: 13, scope: !341)
+!369 = !DILocation(line: 547, scope: !341)
+!370 = !DILocation(line: 548, column: 13, scope: !341)
+!371 = !DILocation(line: 548, scope: !341)
+!372 = !DILocation(line: 549, column: 13, scope: !341)
+!373 = !DILocation(line: 549, scope: !341)
+!374 = !DILocation(line: 551, column: 25, scope: !341)
+!375 = !DILocation(line: 552, column: 29, scope: !341)
+!376 = !DILocation(line: 556, column: 13, scope: !341)
+!377 = !DILocation(line: 556, scope: !341)
+!378 = !DILocation(line: 557, column: 13, scope: !341)
+!379 = !DILocation(line: 557, scope: !341)
+!380 = !DILocation(line: 558, column: 13, scope: !341)
+!381 = !DILocation(line: 558, scope: !341)
+!382 = !DILocation(line: 560, column: 25, scope: !341)
+!383 = !DILocation(line: 561, column: 29, scope: !341)
+!384 = !DILocation(line: 588, column: 5, scope: !122)
+!385 = !DILocation(line: 588, scope: !122)
+!386 = !DILocation(line: 589, column: 5, scope: !122)
+!387 = !DILocation(line: 589, scope: !122)
+!388 = !DILocation(line: 590, column: 5, scope: !122)
+!389 = !DILocation(line: 590, scope: !122)
+!390 = !DILocation(line: 592, column: 5, scope: !122)
+!391 = !DILocation(line: 598, column: 25, scope: !122)
+!392 = !DILocation(line: 594, column: 13, scope: !122)
+!393 = !DILocation(line: 594, scope: !122)
+!394 = !DILocation(line: 595, column: 13, scope: !122)
+!395 = !DILocation(line: 595, scope: !122)
+!396 = !DILocation(line: 597, column: 24, scope: !122)

@@ -1012,7 +1012,7 @@ declare i64 @BinaryExpr.__field_get_left(i64)
 
 declare i64 @BinaryExpr.__field_get_right(i64)
 
-declare i64 @Expr.Binary()
+declare ptr @Expr.Binary(i64)
 
 declare i64 @Checker.error(i64, i64, i64)
 

@@ -631,11 +631,11 @@ declare i64 @Block.__field_get_stmts(i64)
 
 declare noalias ptr @malloc(i32)
 
-declare i64 @Expr.Ident(i64)
+declare ptr @Expr.Ident(i64)
 
-declare i64 @Expr.Call(i64)
+declare ptr @Expr.Call(i64)
 
-declare i64 @Stmt.Expr(i64)
+declare ptr @Stmt.Expr(i64)
 
 !llvm.dbg.cu = !{!0}
 

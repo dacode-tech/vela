@@ -42,37 +42,40 @@ entry:
     #dbg_declare(ptr %saved_effects, !9, !DIExpression(), !41)
   %call = call i64 @Map.new(), !dbg !42
   %self8 = load i64, ptr %self, align 8, !dbg !42
-  %fset = call i64 @Checker.__field_set_locals(i64 %self8, i64 %call), !dbg !42
-  %call9 = call i64 @Map.new(), !dbg !43
-  %self10 = load i64, ptr %self, align 8, !dbg !43
-  %fset11 = call i64 @Checker.__field_set_mutables(i64 %self10, i64 %call9), !dbg !43
+  %xm.ptr9 = inttoptr i64 %self8 to ptr, !dbg !42
+  %fset = call i64 @Checker.__field_set_locals(ptr %xm.ptr9, i64 %call), !dbg !42
+  %call10 = call i64 @Map.new(), !dbg !43
+  %self11 = load i64, ptr %self, align 8, !dbg !43
+  %xm.ptr12 = inttoptr i64 %self11 to ptr, !dbg !43
+  %fset13 = call i64 @Checker.__field_set_mutables(ptr %xm.ptr12, i64 %call10), !dbg !43
   %fn_effects = alloca i64, align 8, !dbg !44
-  %call12 = call i64 @List.new(), !dbg !44
-  store i64 %call12, ptr %fn_effects, align 8, !dbg !44
+  %call14 = call i64 @List.new(), !dbg !44
+  store i64 %call14, ptr %fn_effects, align 8, !dbg !44
     #dbg_declare(ptr %fn_effects, !10, !DIExpression(), !45)
-  %d13 = load i64, ptr %d, align 8, !dbg !44
-  %xm.ptr14 = inttoptr i64 %d13 to ptr, !dbg !44
-  %fget15 = call i64 @FnDecl.__field_get_effect(ptr %xm.ptr14), !dbg !44
+  %d15 = load i64, ptr %d, align 8, !dbg !44
+  %xm.ptr16 = inttoptr i64 %d15 to ptr, !dbg !44
+  %fget17 = call i64 @FnDecl.__field_get_effect(ptr %xm.ptr16), !dbg !44
   %match.res = alloca i64, align 8, !dbg !44
   store i64 0, ptr %match.res, align 8, !dbg !44
-  %tag = and i64 %fget15, 255, !dbg !44
+  %tag = and i64 %fget17, 255, !dbg !44
   %tag.val = call i64 @Option.Some(), !dbg !44
   %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !44
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !44
 
-match.end:                                        ; preds = %match.arm18, %match.next, %match.arm
+match.end:                                        ; preds = %match.arm20, %match.next, %match.arm
   %match.val = load i64, ptr %match.res, align 8, !dbg !44
-  %fn_effects21 = load i64, ptr %fn_effects, align 8, !dbg !46
-  %self22 = load i64, ptr %self, align 8, !dbg !46
-  %fset23 = call i64 @Checker.__field_set_current_fn_effects(i64 %self22, i64 %fn_effects21), !dbg !46
-  %d24 = load i64, ptr %d, align 8, !dbg !47
-  %call25 = call i64 @FnDecl.__field_get_type_params(i64 %d24), !dbg !47
+  %fn_effects23 = load i64, ptr %fn_effects, align 8, !dbg !46
+  %self24 = load i64, ptr %self, align 8, !dbg !46
+  %xm.ptr25 = inttoptr i64 %self24 to ptr, !dbg !46
+  %fset26 = call i64 @Checker.__field_set_current_fn_effects(ptr %xm.ptr25, i64 %fn_effects23), !dbg !46
+  %d27 = load i64, ptr %d, align 8, !dbg !47
+  %call28 = call i64 @FnDecl.__field_get_type_params(i64 %d27), !dbg !47
   %tplist = alloca i64, align 8, !dbg !47
-  store i64 %call25, ptr %tplist, align 8, !dbg !47
+  store i64 %call28, ptr %tplist, align 8, !dbg !47
     #dbg_declare(ptr %tplist, !11, !DIExpression(), !48)
-  %call26 = call i64 @List.len(i64 %call25), !dbg !49
+  %call29 = call i64 @List.len(i64 %call28), !dbg !49
   %tpcount = alloca i64, align 8, !dbg !49
-  store i64 %call26, ptr %tpcount, align 8, !dbg !49
+  store i64 %call29, ptr %tpcount, align 8, !dbg !49
     #dbg_declare(ptr %tpcount, !12, !DIExpression(), !50)
   %tpi = alloca i64, align 8, !dbg !51
   store i64 0, ptr %tpi, align 8, !dbg !51
@@ -80,279 +83,289 @@ match.end:                                        ; preds = %match.arm18, %match
   br label %while.cond, !dbg !53
 
 match.arm:                                        ; preds = %entry
-  %payload = ashr i64 %fget15, 8, !dbg !44
-  %fn_effects16 = load i64, ptr %fn_effects, align 8, !dbg !44
-  %call17 = call i64 @List.push(i64 %fn_effects16, i64 %payload), !dbg !44
-  store i64 %call17, ptr %match.res, align 8, !dbg !44
+  %payload = ashr i64 %fget17, 8, !dbg !44
+  %fn_effects18 = load i64, ptr %fn_effects, align 8, !dbg !44
+  %call19 = call i64 @List.push(i64 %fn_effects18, i64 %payload), !dbg !44
+  store i64 %call19, ptr %match.res, align 8, !dbg !44
   br label %match.end, !dbg !44
 
 match.next:                                       ; preds = %entry
-  %tag.val19 = call i64 @Option.None(), !dbg !44
-  %match.cmp20 = icmp eq i64 %tag, %tag.val19, !dbg !44
-  br i1 %match.cmp20, label %match.arm18, label %match.end, !dbg !44
+  %tag.val21 = call i64 @Option.None(), !dbg !44
+  %match.cmp22 = icmp eq i64 %tag, %tag.val21, !dbg !44
+  br i1 %match.cmp22, label %match.arm20, label %match.end, !dbg !44
 
-match.arm18:                                      ; preds = %match.next
+match.arm20:                                      ; preds = %match.next
   br label %match.end, !dbg !44
 
 while.cond:                                       ; preds = %while.body, %match.end
-  %tpi27 = load i64, ptr %tpi, align 8, !dbg !53
-  %lt = icmp slt i64 %tpi27, %call26, !dbg !53
+  %tpi30 = load i64, ptr %tpi, align 8, !dbg !53
+  %lt = icmp slt i64 %tpi30, %call29, !dbg !53
   %lt.i64 = zext i1 %lt to i64, !dbg !53
   %cond = trunc i64 %lt.i64 to i1, !dbg !53
   br i1 %cond, label %while.body, label %while.end, !dbg !53
 
 while.body:                                       ; preds = %while.cond
-  %tpi28 = load i64, ptr %tpi, align 8, !dbg !54
-  %idx = call i64 @List.__index(i64 %call25, i64 %tpi28), !dbg !54
+  %tpi31 = load i64, ptr %tpi, align 8, !dbg !54
+  %idx = call i64 @List.__index(i64 %call28, i64 %tpi31), !dbg !54
   %tp = alloca i64, align 8, !dbg !54
   store i64 %idx, ptr %tp, align 8, !dbg !54
     #dbg_declare(ptr %tp, !14, !DIExpression(), !55)
-  %call29 = call i64 @TypeParam.__field_get_name(i64 %idx), !dbg !56
+  %call32 = call i64 @TypeParam.__field_get_name(i64 %idx), !dbg !56
   %tpname = alloca i64, align 8, !dbg !56
-  store i64 %call29, ptr %tpname, align 8, !dbg !56
+  store i64 %call32, ptr %tpname, align 8, !dbg !56
     #dbg_declare(ptr %tpname, !15, !DIExpression(), !57)
-  %self30 = load i64, ptr %self, align 8, !dbg !56
-  %xm.ptr31 = inttoptr i64 %self30 to ptr, !dbg !56
-  %fget32 = call i64 @Checker.__field_get_types(ptr %xm.ptr31), !dbg !56
+  %self33 = load i64, ptr %self, align 8, !dbg !56
+  %xm.ptr34 = inttoptr i64 %self33 to ptr, !dbg !56
+  %fget35 = call i64 @Checker.__field_get_types(ptr %xm.ptr34), !dbg !56
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !56
   %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !56
-  store i64 %call29, ptr %field, align 8, !dbg !56
-  %call33 = call i64 @List.new(), !dbg !56
-  %field34 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !56
-  store i64 %call33, ptr %field34, align 8, !dbg !56
+  store i64 %call32, ptr %field, align 8, !dbg !56
+  %call36 = call i64 @List.new(), !dbg !56
+  %field37 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !56
+  store i64 %call36, ptr %field37, align 8, !dbg !56
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !56
   %enum.ptr = call ptr @Type.TypeParam(i64 %struct.i64), !dbg !56
   %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !56
-  %call35 = call i64 @Map.set(i64 %fget32, i64 %call29, i64 %enum.i64), !dbg !56
-  %tpi36 = load i64, ptr %tpi, align 8, !dbg !58
-  %add = add i64 %tpi36, 1, !dbg !58
+  %call38 = call i64 @Map.set(i64 %fget35, i64 %call32, i64 %enum.i64), !dbg !56
+  %tpi39 = load i64, ptr %tpi, align 8, !dbg !58
+  %add = add i64 %tpi39, 1, !dbg !58
   store i64 %add, ptr %tpi, align 8, !dbg !58
   br label %while.cond, !dbg !58
 
 while.end:                                        ; preds = %while.cond
-  %d37 = load i64, ptr %d, align 8, !dbg !59
-  %xm.ptr38 = inttoptr i64 %d37 to ptr, !dbg !59
-  %fget39 = call i64 @FnDecl.__field_get_params(ptr %xm.ptr38), !dbg !59
+  %d40 = load i64, ptr %d, align 8, !dbg !59
+  %xm.ptr41 = inttoptr i64 %d40 to ptr, !dbg !59
+  %fget42 = call i64 @FnDecl.__field_get_params(ptr %xm.ptr41), !dbg !59
   %plist = alloca i64, align 8, !dbg !59
-  store i64 %fget39, ptr %plist, align 8, !dbg !59
+  store i64 %fget42, ptr %plist, align 8, !dbg !59
     #dbg_declare(ptr %plist, !16, !DIExpression(), !60)
-  %call40 = call i64 @List.len(i64 %fget39), !dbg !61
+  %call43 = call i64 @List.len(i64 %fget42), !dbg !61
   %pcount = alloca i64, align 8, !dbg !61
-  store i64 %call40, ptr %pcount, align 8, !dbg !61
+  store i64 %call43, ptr %pcount, align 8, !dbg !61
     #dbg_declare(ptr %pcount, !17, !DIExpression(), !62)
   %pi = alloca i64, align 8, !dbg !63
   store i64 0, ptr %pi, align 8, !dbg !63
     #dbg_declare(ptr %pi, !18, !DIExpression(), !64)
-  br label %while.cond41, !dbg !65
+  br label %while.cond44, !dbg !65
 
-while.cond41:                                     ; preds = %while.body42, %while.end
-  %pi44 = load i64, ptr %pi, align 8, !dbg !65
-  %lt45 = icmp slt i64 %pi44, %call40, !dbg !65
-  %lt.i6446 = zext i1 %lt45 to i64, !dbg !65
-  %cond47 = trunc i64 %lt.i6446 to i1, !dbg !65
-  br i1 %cond47, label %while.body42, label %while.end43, !dbg !65
+while.cond44:                                     ; preds = %while.body45, %while.end
+  %pi47 = load i64, ptr %pi, align 8, !dbg !65
+  %lt48 = icmp slt i64 %pi47, %call43, !dbg !65
+  %lt.i6449 = zext i1 %lt48 to i64, !dbg !65
+  %cond50 = trunc i64 %lt.i6449 to i1, !dbg !65
+  br i1 %cond50, label %while.body45, label %while.end46, !dbg !65
 
-while.body42:                                     ; preds = %while.cond41
-  %pi48 = load i64, ptr %pi, align 8, !dbg !66
-  %idx49 = call i64 @List.__index(i64 %fget39, i64 %pi48), !dbg !66
+while.body45:                                     ; preds = %while.cond44
+  %pi51 = load i64, ptr %pi, align 8, !dbg !66
+  %idx52 = call i64 @List.__index(i64 %fget42, i64 %pi51), !dbg !66
   %p = alloca i64, align 8, !dbg !66
-  store i64 %idx49, ptr %p, align 8, !dbg !66
+  store i64 %idx52, ptr %p, align 8, !dbg !66
     #dbg_declare(ptr %p, !19, !DIExpression(), !67)
-  %call50 = call i64 @Param.__field_get_name(i64 %idx49), !dbg !68
+  %call53 = call i64 @Param.__field_get_name(i64 %idx52), !dbg !68
   %pname = alloca i64, align 8, !dbg !68
-  store i64 %call50, ptr %pname, align 8, !dbg !68
+  store i64 %call53, ptr %pname, align 8, !dbg !68
     #dbg_declare(ptr %pname, !20, !DIExpression(), !69)
-  %call51 = call i64 @Param.__field_get_type_expr(i64 %idx49), !dbg !70
+  %call54 = call i64 @Param.__field_get_type_expr(i64 %idx52), !dbg !70
   %pte = alloca i64, align 8, !dbg !70
-  store i64 %call51, ptr %pte, align 8, !dbg !70
+  store i64 %call54, ptr %pte, align 8, !dbg !70
     #dbg_declare(ptr %pte, !21, !DIExpression(), !71)
-  %self52 = load i64, ptr %self, align 8, !dbg !72
-  %call53 = call i64 @Checker.resolve_type(i64 %self52, i64 %call51), !dbg !72
+  %self55 = load i64, ptr %self, align 8, !dbg !72
+  %call56 = call i64 @Checker.resolve_type(i64 %self55, i64 %call54), !dbg !72
   %pt = alloca i64, align 8, !dbg !72
-  store i64 %call53, ptr %pt, align 8, !dbg !72
+  store i64 %call56, ptr %pt, align 8, !dbg !72
     #dbg_declare(ptr %pt, !22, !DIExpression(), !73)
-  %self54 = load i64, ptr %self, align 8, !dbg !72
-  %xm.ptr55 = inttoptr i64 %self54 to ptr, !dbg !72
-  %fget56 = call i64 @Checker.__field_get_locals(ptr %xm.ptr55), !dbg !72
-  %call57 = call i64 @Map.set(i64 %fget56, i64 %call50, i64 %call53), !dbg !72
-  %pi58 = load i64, ptr %pi, align 8, !dbg !74
-  %add59 = add i64 %pi58, 1, !dbg !74
-  store i64 %add59, ptr %pi, align 8, !dbg !74
-  br label %while.cond41, !dbg !74
+  %self57 = load i64, ptr %self, align 8, !dbg !72
+  %xm.ptr58 = inttoptr i64 %self57 to ptr, !dbg !72
+  %fget59 = call i64 @Checker.__field_get_locals(ptr %xm.ptr58), !dbg !72
+  %call60 = call i64 @Map.set(i64 %fget59, i64 %call53, i64 %call56), !dbg !72
+  %pi61 = load i64, ptr %pi, align 8, !dbg !74
+  %add62 = add i64 %pi61, 1, !dbg !74
+  store i64 %add62, ptr %pi, align 8, !dbg !74
+  br label %while.cond44, !dbg !74
 
-while.end43:                                      ; preds = %while.cond41
+while.end46:                                      ; preds = %while.cond44
   %ret = alloca i64, align 8, !dbg !75
-  %call60 = call i64 @mk_void(), !dbg !75
-  store i64 %call60, ptr %ret, align 8, !dbg !75
+  %call63 = call i64 @mk_void(), !dbg !75
+  store i64 %call63, ptr %ret, align 8, !dbg !75
     #dbg_declare(ptr %ret, !23, !DIExpression(), !76)
-  %d61 = load i64, ptr %d, align 8, !dbg !75
-  %xm.ptr62 = inttoptr i64 %d61 to ptr, !dbg !75
-  %fget63 = call i64 @FnDecl.__field_get_ret_type(ptr %xm.ptr62), !dbg !75
-  %match.res64 = alloca i64, align 8, !dbg !75
-  store i64 0, ptr %match.res64, align 8, !dbg !75
-  %tag65 = and i64 %fget63, 255, !dbg !75
-  %tag.val68 = call i64 @Option.Some(), !dbg !75
-  %match.cmp69 = icmp eq i64 %tag65, %tag.val68, !dbg !75
-  br i1 %match.cmp69, label %match.arm67, label %match.next70, !dbg !75
+  %d64 = load i64, ptr %d, align 8, !dbg !75
+  %xm.ptr65 = inttoptr i64 %d64 to ptr, !dbg !75
+  %fget66 = call i64 @FnDecl.__field_get_ret_type(ptr %xm.ptr65), !dbg !75
+  %match.res67 = alloca i64, align 8, !dbg !75
+  store i64 0, ptr %match.res67, align 8, !dbg !75
+  %tag68 = and i64 %fget66, 255, !dbg !75
+  %tag.val71 = call i64 @Option.Some(), !dbg !75
+  %match.cmp72 = icmp eq i64 %tag68, %tag.val71, !dbg !75
+  br i1 %match.cmp72, label %match.arm70, label %match.next73, !dbg !75
 
-match.end66:                                      ; preds = %match.arm74, %match.next70, %match.arm67
-  %match.val77 = load i64, ptr %match.res64, align 8, !dbg !77
-  %d78 = load i64, ptr %d, align 8, !dbg !78
-  %call79 = call i64 @FnDecl.__field_get_pos(i64 %d78), !dbg !78
+match.end69:                                      ; preds = %match.arm77, %match.next73, %match.arm70
+  %match.val80 = load i64, ptr %match.res67, align 8, !dbg !77
+  %d81 = load i64, ptr %d, align 8, !dbg !78
+  %call82 = call i64 @FnDecl.__field_get_pos(i64 %d81), !dbg !78
   %fn_pos = alloca i64, align 8, !dbg !78
-  store i64 %call79, ptr %fn_pos, align 8, !dbg !78
+  store i64 %call82, ptr %fn_pos, align 8, !dbg !78
     #dbg_declare(ptr %fn_pos, !24, !DIExpression(), !79)
-  %self80 = load i64, ptr %self, align 8, !dbg !78
-  %call81 = call i64 @Checker.check_type_param_bounds(i64 %self80, i64 %call25, i64 %call79), !dbg !78
-  %d82 = load i64, ptr %d, align 8, !dbg !80
-  %call83 = call i64 @FnDecl.__field_get_where_clauses(i64 %d82), !dbg !80
+  %self83 = load i64, ptr %self, align 8, !dbg !78
+  %call84 = call i64 @Checker.check_type_param_bounds(i64 %self83, i64 %call28, i64 %call82), !dbg !78
+  %d85 = load i64, ptr %d, align 8, !dbg !80
+  %call86 = call i64 @FnDecl.__field_get_where_clauses(i64 %d85), !dbg !80
   %wclist = alloca i64, align 8, !dbg !80
-  store i64 %call83, ptr %wclist, align 8, !dbg !80
+  store i64 %call86, ptr %wclist, align 8, !dbg !80
     #dbg_declare(ptr %wclist, !25, !DIExpression(), !81)
-  %self84 = load i64, ptr %self, align 8, !dbg !80
-  %call85 = call i64 @Checker.check_where_clauses(i64 %self84, i64 %call83, i64 %call79), !dbg !80
-  %self86 = load i64, ptr %self, align 8, !dbg !82
-  %xm.ptr87 = inttoptr i64 %self86 to ptr, !dbg !82
-  %fget88 = call i64 @Checker.__field_get_ret_type(ptr %xm.ptr87), !dbg !82
+  %self87 = load i64, ptr %self, align 8, !dbg !80
+  %call88 = call i64 @Checker.check_where_clauses(i64 %self87, i64 %call86, i64 %call82), !dbg !80
+  %self89 = load i64, ptr %self, align 8, !dbg !82
+  %xm.ptr90 = inttoptr i64 %self89 to ptr, !dbg !82
+  %fget91 = call i64 @Checker.__field_get_ret_type(ptr %xm.ptr90), !dbg !82
   %saved_ret = alloca i64, align 8, !dbg !82
-  store i64 %fget88, ptr %saved_ret, align 8, !dbg !82
+  store i64 %fget91, ptr %saved_ret, align 8, !dbg !82
     #dbg_declare(ptr %saved_ret, !26, !DIExpression(), !83)
-  %ret89 = load i64, ptr %ret, align 8, !dbg !84
-  %self90 = load i64, ptr %self, align 8, !dbg !84
-  %fset91 = call i64 @Checker.__field_set_ret_type(i64 %self90, i64 %ret89), !dbg !84
-  %self92 = load i64, ptr %self, align 8, !dbg !85
-  %xm.ptr93 = inttoptr i64 %self92 to ptr, !dbg !85
-  %fget94 = call i64 @Checker.__field_get_current_fn_is_stackless(ptr %xm.ptr93), !dbg !85
+  %ret92 = load i64, ptr %ret, align 8, !dbg !84
+  %self93 = load i64, ptr %self, align 8, !dbg !84
+  %xm.ptr94 = inttoptr i64 %self93 to ptr, !dbg !84
+  %fset95 = call i64 @Checker.__field_set_ret_type(ptr %xm.ptr94, i64 %ret92), !dbg !84
+  %self96 = load i64, ptr %self, align 8, !dbg !85
+  %xm.ptr97 = inttoptr i64 %self96 to ptr, !dbg !85
+  %fget98 = call i64 @Checker.__field_get_current_fn_is_stackless(ptr %xm.ptr97), !dbg !85
   %saved_stackless = alloca i64, align 8, !dbg !85
-  store i64 %fget94, ptr %saved_stackless, align 8, !dbg !85
+  store i64 %fget98, ptr %saved_stackless, align 8, !dbg !85
     #dbg_declare(ptr %saved_stackless, !27, !DIExpression(), !86)
-  %self95 = load i64, ptr %self, align 8, !dbg !87
-  %xm.ptr96 = inttoptr i64 %self95 to ptr, !dbg !87
-  %fget97 = call i64 @Checker.__field_get_stackless_stack_enabled(ptr %xm.ptr96), !dbg !87
+  %self99 = load i64, ptr %self, align 8, !dbg !87
+  %xm.ptr100 = inttoptr i64 %self99 to ptr, !dbg !87
+  %fget101 = call i64 @Checker.__field_get_stackless_stack_enabled(ptr %xm.ptr100), !dbg !87
   %saved_stack_enabled = alloca i64, align 8, !dbg !87
-  store i64 %fget97, ptr %saved_stack_enabled, align 8, !dbg !87
+  store i64 %fget101, ptr %saved_stack_enabled, align 8, !dbg !87
     #dbg_declare(ptr %saved_stack_enabled, !28, !DIExpression(), !88)
-  %self98 = load i64, ptr %self, align 8, !dbg !89
-  %fset99 = call i64 @Checker.__field_set_current_fn_is_stackless(i64 %self98, i64 0), !dbg !89
-  %self100 = load i64, ptr %self, align 8, !dbg !90
-  %fset101 = call i64 @Checker.__field_set_stackless_stack_enabled(i64 %self100, i64 0), !dbg !90
-  %d102 = load i64, ptr %d, align 8, !dbg !91
-  %call103 = call i64 @FnDecl.__field_get_annotations(i64 %d102), !dbg !91
+  %self102 = load i64, ptr %self, align 8, !dbg !89
+  %xm.ptr103 = inttoptr i64 %self102 to ptr, !dbg !89
+  %fset104 = call i64 @Checker.__field_set_current_fn_is_stackless(ptr %xm.ptr103, i64 0), !dbg !89
+  %self105 = load i64, ptr %self, align 8, !dbg !90
+  %xm.ptr106 = inttoptr i64 %self105 to ptr, !dbg !90
+  %fset107 = call i64 @Checker.__field_set_stackless_stack_enabled(ptr %xm.ptr106, i64 0), !dbg !90
+  %d108 = load i64, ptr %d, align 8, !dbg !91
+  %call109 = call i64 @FnDecl.__field_get_annotations(i64 %d108), !dbg !91
   %ann_list2 = alloca i64, align 8, !dbg !91
-  store i64 %call103, ptr %ann_list2, align 8, !dbg !91
+  store i64 %call109, ptr %ann_list2, align 8, !dbg !91
     #dbg_declare(ptr %ann_list2, !29, !DIExpression(), !92)
-  %call104 = call i64 @List.len(i64 %call103), !dbg !93
+  %call110 = call i64 @List.len(i64 %call109), !dbg !93
   %ann_count2 = alloca i64, align 8, !dbg !93
-  store i64 %call104, ptr %ann_count2, align 8, !dbg !93
+  store i64 %call110, ptr %ann_count2, align 8, !dbg !93
     #dbg_declare(ptr %ann_count2, !30, !DIExpression(), !94)
   %aj = alloca i64, align 8, !dbg !95
   store i64 0, ptr %aj, align 8, !dbg !95
     #dbg_declare(ptr %aj, !31, !DIExpression(), !96)
-  br label %while.cond105, !dbg !97
+  br label %while.cond111, !dbg !97
 
-match.arm67:                                      ; preds = %while.end43
-  %payload71 = ashr i64 %fget63, 8, !dbg !75
-  %self72 = load i64, ptr %self, align 8, !dbg !77
-  %call73 = call i64 @Checker.resolve_type(i64 %self72, i64 %payload71), !dbg !77
-  store i64 %call73, ptr %ret, align 8, !dbg !77
-  store i64 %call73, ptr %match.res64, align 8, !dbg !77
-  br label %match.end66, !dbg !77
+match.arm70:                                      ; preds = %while.end46
+  %payload74 = ashr i64 %fget66, 8, !dbg !75
+  %self75 = load i64, ptr %self, align 8, !dbg !77
+  %call76 = call i64 @Checker.resolve_type(i64 %self75, i64 %payload74), !dbg !77
+  store i64 %call76, ptr %ret, align 8, !dbg !77
+  store i64 %call76, ptr %match.res67, align 8, !dbg !77
+  br label %match.end69, !dbg !77
 
-match.next70:                                     ; preds = %while.end43
-  %tag.val75 = call i64 @Option.None(), !dbg !77
-  %match.cmp76 = icmp eq i64 %tag65, %tag.val75, !dbg !77
-  br i1 %match.cmp76, label %match.arm74, label %match.end66, !dbg !77
+match.next73:                                     ; preds = %while.end46
+  %tag.val78 = call i64 @Option.None(), !dbg !77
+  %match.cmp79 = icmp eq i64 %tag68, %tag.val78, !dbg !77
+  br i1 %match.cmp79, label %match.arm77, label %match.end69, !dbg !77
 
-match.arm74:                                      ; preds = %match.next70
-  br label %match.end66, !dbg !77
+match.arm77:                                      ; preds = %match.next73
+  br label %match.end69, !dbg !77
 
-while.cond105:                                    ; preds = %merge, %match.end66
-  %aj108 = load i64, ptr %aj, align 8, !dbg !97
-  %lt109 = icmp slt i64 %aj108, %call104, !dbg !97
-  %lt.i64110 = zext i1 %lt109 to i64, !dbg !97
-  %cond111 = trunc i64 %lt.i64110 to i1, !dbg !97
-  br i1 %cond111, label %while.body106, label %while.end107, !dbg !97
+while.cond111:                                    ; preds = %merge, %match.end69
+  %aj114 = load i64, ptr %aj, align 8, !dbg !97
+  %lt115 = icmp slt i64 %aj114, %call110, !dbg !97
+  %lt.i64116 = zext i1 %lt115 to i64, !dbg !97
+  %cond117 = trunc i64 %lt.i64116 to i1, !dbg !97
+  br i1 %cond117, label %while.body112, label %while.end113, !dbg !97
 
-while.body106:                                    ; preds = %while.cond105
-  %aj112 = load i64, ptr %aj, align 8, !dbg !98
-  %idx113 = call i64 @List.__index(i64 %call103, i64 %aj112), !dbg !98
+while.body112:                                    ; preds = %while.cond111
+  %aj118 = load i64, ptr %aj, align 8, !dbg !98
+  %idx119 = call i64 @List.__index(i64 %call109, i64 %aj118), !dbg !98
   %a2 = alloca i64, align 8, !dbg !98
-  store i64 %idx113, ptr %a2, align 8, !dbg !98
+  store i64 %idx119, ptr %a2, align 8, !dbg !98
     #dbg_declare(ptr %a2, !32, !DIExpression(), !99)
-  %call114 = call i64 @str_eq(i64 %idx113, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !98
-  %cond115 = trunc i64 %call114 to i1, !dbg !98
-  br i1 %cond115, label %then, label %else, !dbg !98
+  %call120 = call i64 @str_eq(i64 %idx119, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !98
+  %cond121 = trunc i64 %call120 to i1, !dbg !98
+  br i1 %cond121, label %then, label %else, !dbg !98
 
-while.end107:                                     ; preds = %while.cond105
-  %self120 = load i64, ptr %self, align 8, !dbg !100
-  %d121 = load i64, ptr %d, align 8, !dbg !100
-  %xm.ptr122 = inttoptr i64 %d121 to ptr, !dbg !100
-  %fget123 = call i64 @FnDecl.__field_get_body_block(ptr %xm.ptr122), !dbg !100
-  %call124 = call i64 @Checker.check_block(i64 %self120, i64 %fget123), !dbg !100
-  %self125 = load i64, ptr %self, align 8, !dbg !100
-  %d126 = load i64, ptr %d, align 8, !dbg !100
-  %xm.ptr127 = inttoptr i64 %d126 to ptr, !dbg !100
-  %fget128 = call i64 @FnDecl.__field_get_body_block(ptr %xm.ptr127), !dbg !100
-  %call129 = call i64 @Checker.check_init(i64 %self125, i64 %fget128), !dbg !100
-  %self130 = load i64, ptr %self, align 8, !dbg !101
-  %fset131 = call i64 @Checker.__field_set_ret_type(i64 %self130, i64 %fget88), !dbg !101
-  %self132 = load i64, ptr %self, align 8, !dbg !102
-  %fset133 = call i64 @Checker.__field_set_current_fn_is_stackless(i64 %self132, i64 %fget94), !dbg !102
-  %self134 = load i64, ptr %self, align 8, !dbg !103
-  %fset135 = call i64 @Checker.__field_set_stackless_stack_enabled(i64 %self134, i64 %fget97), !dbg !103
+while.end113:                                     ; preds = %while.cond111
+  %self127 = load i64, ptr %self, align 8, !dbg !100
+  %d128 = load i64, ptr %d, align 8, !dbg !100
+  %xm.ptr129 = inttoptr i64 %d128 to ptr, !dbg !100
+  %fget130 = call i64 @FnDecl.__field_get_body_block(ptr %xm.ptr129), !dbg !100
+  %call131 = call i64 @Checker.check_block(i64 %self127, i64 %fget130), !dbg !100
+  %self132 = load i64, ptr %self, align 8, !dbg !100
+  %d133 = load i64, ptr %d, align 8, !dbg !100
+  %xm.ptr134 = inttoptr i64 %d133 to ptr, !dbg !100
+  %fget135 = call i64 @FnDecl.__field_get_body_block(ptr %xm.ptr134), !dbg !100
+  %call136 = call i64 @Checker.check_init(i64 %self132, i64 %fget135), !dbg !100
+  %self137 = load i64, ptr %self, align 8, !dbg !101
+  %xm.ptr138 = inttoptr i64 %self137 to ptr, !dbg !101
+  %fset139 = call i64 @Checker.__field_set_ret_type(ptr %xm.ptr138, i64 %fget91), !dbg !101
+  %self140 = load i64, ptr %self, align 8, !dbg !102
+  %xm.ptr141 = inttoptr i64 %self140 to ptr, !dbg !102
+  %fset142 = call i64 @Checker.__field_set_current_fn_is_stackless(ptr %xm.ptr141, i64 %fget98), !dbg !102
+  %self143 = load i64, ptr %self, align 8, !dbg !103
+  %xm.ptr144 = inttoptr i64 %self143 to ptr, !dbg !103
+  %fset145 = call i64 @Checker.__field_set_stackless_stack_enabled(ptr %xm.ptr144, i64 %fget101), !dbg !103
   %tpj = alloca i64, align 8, !dbg !104
   store i64 0, ptr %tpj, align 8, !dbg !104
     #dbg_declare(ptr %tpj, !33, !DIExpression(), !105)
-  br label %while.cond136, !dbg !106
+  br label %while.cond146, !dbg !106
 
-then:                                             ; preds = %while.body106
-  %self116 = load i64, ptr %self, align 8, !dbg !107
-  %fset117 = call i64 @Checker.__field_set_current_fn_is_stackless(i64 %self116, i64 1), !dbg !107
+then:                                             ; preds = %while.body112
+  %self122 = load i64, ptr %self, align 8, !dbg !107
+  %xm.ptr123 = inttoptr i64 %self122 to ptr, !dbg !107
+  %fset124 = call i64 @Checker.__field_set_current_fn_is_stackless(ptr %xm.ptr123, i64 1), !dbg !107
   br label %merge, !dbg !107
 
-else:                                             ; preds = %while.body106
+else:                                             ; preds = %while.body112
   br label %merge, !dbg !107
 
 merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ 1, %then ], [ 0, %else ], !dbg !107
-  %aj118 = load i64, ptr %aj, align 8, !dbg !100
-  %add119 = add i64 %aj118, 1, !dbg !100
-  store i64 %add119, ptr %aj, align 8, !dbg !100
-  br label %while.cond105, !dbg !100
+  %aj125 = load i64, ptr %aj, align 8, !dbg !100
+  %add126 = add i64 %aj125, 1, !dbg !100
+  store i64 %add126, ptr %aj, align 8, !dbg !100
+  br label %while.cond111, !dbg !100
 
-while.cond136:                                    ; preds = %while.body137, %while.end107
-  %tpj139 = load i64, ptr %tpj, align 8, !dbg !106
-  %lt140 = icmp slt i64 %tpj139, %call26, !dbg !106
-  %lt.i64141 = zext i1 %lt140 to i64, !dbg !106
-  %cond142 = trunc i64 %lt.i64141 to i1, !dbg !106
-  br i1 %cond142, label %while.body137, label %while.end138, !dbg !106
+while.cond146:                                    ; preds = %while.body147, %while.end113
+  %tpj149 = load i64, ptr %tpj, align 8, !dbg !106
+  %lt150 = icmp slt i64 %tpj149, %call29, !dbg !106
+  %lt.i64151 = zext i1 %lt150 to i64, !dbg !106
+  %cond152 = trunc i64 %lt.i64151 to i1, !dbg !106
+  br i1 %cond152, label %while.body147, label %while.end148, !dbg !106
 
-while.body137:                                    ; preds = %while.cond136
-  %tpj143 = load i64, ptr %tpj, align 8, !dbg !108
-  %idx144 = call i64 @List.__index(i64 %call25, i64 %tpj143), !dbg !108
+while.body147:                                    ; preds = %while.cond146
+  %tpj153 = load i64, ptr %tpj, align 8, !dbg !108
+  %idx154 = call i64 @List.__index(i64 %call28, i64 %tpj153), !dbg !108
   %tp2 = alloca i64, align 8, !dbg !108
-  store i64 %idx144, ptr %tp2, align 8, !dbg !108
+  store i64 %idx154, ptr %tp2, align 8, !dbg !108
     #dbg_declare(ptr %tp2, !34, !DIExpression(), !109)
-  %call145 = call i64 @TypeParam.__field_get_name(i64 %idx144), !dbg !110
+  %call155 = call i64 @TypeParam.__field_get_name(i64 %idx154), !dbg !110
   %tpn = alloca i64, align 8, !dbg !110
-  store i64 %call145, ptr %tpn, align 8, !dbg !110
+  store i64 %call155, ptr %tpn, align 8, !dbg !110
     #dbg_declare(ptr %tpn, !35, !DIExpression(), !111)
-  %self146 = load i64, ptr %self, align 8, !dbg !110
-  %xm.ptr147 = inttoptr i64 %self146 to ptr, !dbg !110
-  %fget148 = call i64 @Checker.__field_get_types(ptr %xm.ptr147), !dbg !110
-  %call149 = call i64 @Map.remove(i64 %fget148, i64 %call145), !dbg !110
-  %tpj150 = load i64, ptr %tpj, align 8, !dbg !112
-  %add151 = add i64 %tpj150, 1, !dbg !112
-  store i64 %add151, ptr %tpj, align 8, !dbg !112
-  br label %while.cond136, !dbg !112
+  %self156 = load i64, ptr %self, align 8, !dbg !110
+  %xm.ptr157 = inttoptr i64 %self156 to ptr, !dbg !110
+  %fget158 = call i64 @Checker.__field_get_types(ptr %xm.ptr157), !dbg !110
+  %call159 = call i64 @Map.remove(i64 %fget158, i64 %call155), !dbg !110
+  %tpj160 = load i64, ptr %tpj, align 8, !dbg !112
+  %add161 = add i64 %tpj160, 1, !dbg !112
+  store i64 %add161, ptr %tpj, align 8, !dbg !112
+  br label %while.cond146, !dbg !112
 
-while.end138:                                     ; preds = %while.cond136
-  %self152 = load i64, ptr %self, align 8, !dbg !113
-  %fset153 = call i64 @Checker.__field_set_locals(i64 %self152, i64 %fget), !dbg !113
-  %self154 = load i64, ptr %self, align 8, !dbg !114
-  %fset155 = call i64 @Checker.__field_set_mutables(i64 %self154, i64 %fget4), !dbg !114
-  %self156 = load i64, ptr %self, align 8, !dbg !115
-  %fset157 = call i64 @Checker.__field_set_current_fn_effects(i64 %self156, i64 %fget7), !dbg !115
+while.end148:                                     ; preds = %while.cond146
+  %self162 = load i64, ptr %self, align 8, !dbg !113
+  %xm.ptr163 = inttoptr i64 %self162 to ptr, !dbg !113
+  %fset164 = call i64 @Checker.__field_set_locals(ptr %xm.ptr163, i64 %fget), !dbg !113
+  %self165 = load i64, ptr %self, align 8, !dbg !114
+  %xm.ptr166 = inttoptr i64 %self165 to ptr, !dbg !114
+  %fset167 = call i64 @Checker.__field_set_mutables(ptr %xm.ptr166, i64 %fget4), !dbg !114
+  %self168 = load i64, ptr %self, align 8, !dbg !115
+  %xm.ptr169 = inttoptr i64 %self168 to ptr, !dbg !115
+  %fset170 = call i64 @Checker.__field_set_current_fn_effects(ptr %xm.ptr169, i64 %fget7), !dbg !115
   ret void, !dbg !115
 }
 
@@ -392,7 +405,7 @@ declare i64 @Map.set(i64, i64, i64)
 
 declare i64 @Checker.__field_get_types(i64)
 
-declare i64 @Type.TypeParam(i64)
+declare ptr @Type.TypeParam(i64)
 
 declare noalias ptr @malloc(i32)
 
@@ -575,11 +588,12 @@ match.end29:                                      ; preds = %match.arm69, %match
   %xm.ptr95 = inttoptr i64 %d94 to ptr, !dbg !151
   %fget96 = call i64 @ImplDecl.__field_get_type_name(ptr %xm.ptr95), !dbg !151
   %self97 = load i64, ptr %self, align 8, !dbg !151
-  %fset = call i64 @Checker.__field_set_self_type_name(i64 %self97, i64 %fget96), !dbg !151
+  %xm.ptr98 = inttoptr i64 %self97 to ptr, !dbg !151
+  %fset = call i64 @Checker.__field_set_self_type_name(ptr %xm.ptr98, i64 %fget96), !dbg !151
   %mi2 = alloca i64, align 8, !dbg !152
   store i64 0, ptr %mi2, align 8, !dbg !152
     #dbg_declare(ptr %mi2, !128, !DIExpression(), !153)
-  br label %while.cond98, !dbg !154
+  br label %while.cond99, !dbg !154
 
 match.arm30:                                      ; preds = %while.end
   %payload34 = ashr i64 %fget26, 8, !dbg !145
@@ -644,31 +658,32 @@ match.arm60:                                      ; preds = %match.next45
 match.arm69:                                      ; preds = %match.next33
   br label %match.end29, !dbg !146
 
-while.cond98:                                     ; preds = %while.body99, %match.end29
-  %mi2101 = load i64, ptr %mi2, align 8, !dbg !154
-  %lt102 = icmp slt i64 %mi2101, %call17, !dbg !154
-  %lt.i64103 = zext i1 %lt102 to i64, !dbg !154
-  %cond104 = trunc i64 %lt.i64103 to i1, !dbg !154
-  br i1 %cond104, label %while.body99, label %while.end100, !dbg !154
+while.cond99:                                     ; preds = %while.body100, %match.end29
+  %mi2102 = load i64, ptr %mi2, align 8, !dbg !154
+  %lt103 = icmp slt i64 %mi2102, %call17, !dbg !154
+  %lt.i64104 = zext i1 %lt103 to i64, !dbg !154
+  %cond105 = trunc i64 %lt.i64104 to i1, !dbg !154
+  br i1 %cond105, label %while.body100, label %while.end101, !dbg !154
 
-while.body99:                                     ; preds = %while.cond98
-  %mi2105 = load i64, ptr %mi2, align 8, !dbg !156
-  %idx106 = call i64 @List.__index(i64 %fget16, i64 %mi2105), !dbg !156
-  %method107 = alloca i64, align 8, !dbg !156
-  store i64 %idx106, ptr %method107, align 8, !dbg !156
-    #dbg_declare(ptr %method107, !129, !DIExpression(), !157)
-  %self108 = load i64, ptr %self, align 8, !dbg !156
-  %a.ptr109 = inttoptr i64 %self108 to ptr, !dbg !156
-  %a.ptr110 = inttoptr i64 %idx106 to ptr, !dbg !156
-  call void @Checker.check_fn_decl(ptr %a.ptr109, ptr %a.ptr110), !dbg !156
-  %mi2111 = load i64, ptr %mi2, align 8, !dbg !158
-  %add112 = add i64 %mi2111, 1, !dbg !158
-  store i64 %add112, ptr %mi2, align 8, !dbg !158
-  br label %while.cond98, !dbg !158
+while.body100:                                    ; preds = %while.cond99
+  %mi2106 = load i64, ptr %mi2, align 8, !dbg !156
+  %idx107 = call i64 @List.__index(i64 %fget16, i64 %mi2106), !dbg !156
+  %method108 = alloca i64, align 8, !dbg !156
+  store i64 %idx107, ptr %method108, align 8, !dbg !156
+    #dbg_declare(ptr %method108, !129, !DIExpression(), !157)
+  %self109 = load i64, ptr %self, align 8, !dbg !156
+  %a.ptr110 = inttoptr i64 %self109 to ptr, !dbg !156
+  %a.ptr111 = inttoptr i64 %idx107 to ptr, !dbg !156
+  call void @Checker.check_fn_decl(ptr %a.ptr110, ptr %a.ptr111), !dbg !156
+  %mi2112 = load i64, ptr %mi2, align 8, !dbg !158
+  %add113 = add i64 %mi2112, 1, !dbg !158
+  store i64 %add113, ptr %mi2, align 8, !dbg !158
+  br label %while.cond99, !dbg !158
 
-while.end100:                                     ; preds = %while.cond98
-  %self113 = load i64, ptr %self, align 8, !dbg !159
-  %fset114 = call i64 @Checker.__field_set_self_type_name(i64 %self113, i64 %fget93), !dbg !159
+while.end101:                                     ; preds = %while.cond99
+  %self114 = load i64, ptr %self, align 8, !dbg !159
+  %xm.ptr115 = inttoptr i64 %self114 to ptr, !dbg !159
+  %fset116 = call i64 @Checker.__field_set_self_type_name(ptr %xm.ptr115, i64 %fget93), !dbg !159
   ret void, !dbg !159
 }
 
@@ -1004,29 +1019,35 @@ entry:
     #dbg_declare(ptr %saved_mutables, !215, !DIExpression(), !222)
   %call = call i64 @mk_void(), !dbg !223
   %self8 = load i64, ptr %self, align 8, !dbg !223
-  %fset = call i64 @Checker.__field_set_ret_type(i64 %self8, i64 %call), !dbg !223
-  %call9 = call i64 @Map.new(), !dbg !224
-  %self10 = load i64, ptr %self, align 8, !dbg !224
-  %fset11 = call i64 @Checker.__field_set_locals(i64 %self10, i64 %call9), !dbg !224
-  %call12 = call i64 @Map.new(), !dbg !225
-  %self13 = load i64, ptr %self, align 8, !dbg !225
-  %fset14 = call i64 @Checker.__field_set_mutables(i64 %self13, i64 %call12), !dbg !225
+  %xm.ptr9 = inttoptr i64 %self8 to ptr, !dbg !223
+  %fset = call i64 @Checker.__field_set_ret_type(ptr %xm.ptr9, i64 %call), !dbg !223
+  %call10 = call i64 @Map.new(), !dbg !224
+  %self11 = load i64, ptr %self, align 8, !dbg !224
+  %xm.ptr12 = inttoptr i64 %self11 to ptr, !dbg !224
+  %fset13 = call i64 @Checker.__field_set_locals(ptr %xm.ptr12, i64 %call10), !dbg !224
+  %call14 = call i64 @Map.new(), !dbg !225
   %self15 = load i64, ptr %self, align 8, !dbg !225
-  %d16 = load i64, ptr %d, align 8, !dbg !225
-  %xm.ptr17 = inttoptr i64 %d16 to ptr, !dbg !225
-  %fget18 = call i64 @TestDecl.__field_get_body(ptr %xm.ptr17), !dbg !225
-  %call19 = call i64 @Checker.check_block(i64 %self15, i64 %fget18), !dbg !225
-  %self20 = load i64, ptr %self, align 8, !dbg !225
-  %d21 = load i64, ptr %d, align 8, !dbg !225
-  %xm.ptr22 = inttoptr i64 %d21 to ptr, !dbg !225
-  %fget23 = call i64 @TestDecl.__field_get_body(ptr %xm.ptr22), !dbg !225
-  %call24 = call i64 @Checker.check_init(i64 %self20, i64 %fget23), !dbg !225
-  %self25 = load i64, ptr %self, align 8, !dbg !226
-  %fset26 = call i64 @Checker.__field_set_locals(i64 %self25, i64 %fget4), !dbg !226
-  %self27 = load i64, ptr %self, align 8, !dbg !227
-  %fset28 = call i64 @Checker.__field_set_mutables(i64 %self27, i64 %fget7), !dbg !227
-  %self29 = load i64, ptr %self, align 8, !dbg !210
-  %fset30 = call i64 @Checker.__field_set_ret_type(i64 %self29, i64 %fget), !dbg !210
+  %xm.ptr16 = inttoptr i64 %self15 to ptr, !dbg !225
+  %fset17 = call i64 @Checker.__field_set_mutables(ptr %xm.ptr16, i64 %call14), !dbg !225
+  %self18 = load i64, ptr %self, align 8, !dbg !225
+  %d19 = load i64, ptr %d, align 8, !dbg !225
+  %xm.ptr20 = inttoptr i64 %d19 to ptr, !dbg !225
+  %fget21 = call i64 @TestDecl.__field_get_body(ptr %xm.ptr20), !dbg !225
+  %call22 = call i64 @Checker.check_block(i64 %self18, i64 %fget21), !dbg !225
+  %self23 = load i64, ptr %self, align 8, !dbg !225
+  %d24 = load i64, ptr %d, align 8, !dbg !225
+  %xm.ptr25 = inttoptr i64 %d24 to ptr, !dbg !225
+  %fget26 = call i64 @TestDecl.__field_get_body(ptr %xm.ptr25), !dbg !225
+  %call27 = call i64 @Checker.check_init(i64 %self23, i64 %fget26), !dbg !225
+  %self28 = load i64, ptr %self, align 8, !dbg !226
+  %xm.ptr29 = inttoptr i64 %self28 to ptr, !dbg !226
+  %fset30 = call i64 @Checker.__field_set_locals(ptr %xm.ptr29, i64 %fget4), !dbg !226
+  %self31 = load i64, ptr %self, align 8, !dbg !227
+  %xm.ptr32 = inttoptr i64 %self31 to ptr, !dbg !227
+  %fset33 = call i64 @Checker.__field_set_mutables(ptr %xm.ptr32, i64 %fget7), !dbg !227
+  %self34 = load i64, ptr %self, align 8, !dbg !210
+  %xm.ptr35 = inttoptr i64 %self34 to ptr, !dbg !210
+  %fset36 = call i64 @Checker.__field_set_ret_type(ptr %xm.ptr35, i64 %fget), !dbg !210
   ret void, !dbg !210
 }
 

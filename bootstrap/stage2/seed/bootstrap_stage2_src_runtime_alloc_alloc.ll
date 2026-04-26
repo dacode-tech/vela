@@ -1646,7 +1646,7 @@ then:                                             ; preds = %entry
   %alloc_config = load i64, ptr %field, align 8, !dbg !118
   %s.ptr4 = inttoptr i64 %alloc_config to ptr, !dbg !118
   %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !118
-  %chunk_size_min = load i64, ptr %field5, align 8, !dbg !118
+  store i64 65536, ptr %field5, align 8, !dbg !118
   %profile6 = load ptr, ptr %profile, align 8, !dbg !119
   %v.i647 = ptrtoint ptr %profile6 to i64, !dbg !119
   %s.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !119
@@ -1654,7 +1654,7 @@ then:                                             ; preds = %entry
   %alloc_config10 = load i64, ptr %field9, align 8, !dbg !119
   %s.ptr11 = inttoptr i64 %alloc_config10 to ptr, !dbg !119
   %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 2, !dbg !119
-  %chunk_size_max = load i64, ptr %field12, align 8, !dbg !119
+  store i64 65536, ptr %field12, align 8, !dbg !119
   %profile13 = load ptr, ptr %profile, align 8, !dbg !120
   %v.i6414 = ptrtoint ptr %profile13 to i64, !dbg !120
   %s.ptr15 = inttoptr i64 %v.i6414 to ptr, !dbg !120
@@ -1662,7 +1662,7 @@ then:                                             ; preds = %entry
   %alloc_config17 = load i64, ptr %field16, align 8, !dbg !120
   %s.ptr18 = inttoptr i64 %alloc_config17 to ptr, !dbg !120
   %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 3, !dbg !120
-  %thread_cache = load i64, ptr %field19, align 8, !dbg !120
+  store i64 0, ptr %field19, align 8, !dbg !120
   %profile20 = load ptr, ptr %profile, align 8, !dbg !121
   %v.i6421 = ptrtoint ptr %profile20 to i64, !dbg !121
   %s.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !121
@@ -1670,7 +1670,7 @@ then:                                             ; preds = %entry
   %alloc_config24 = load i64, ptr %field23, align 8, !dbg !121
   %s.ptr25 = inttoptr i64 %alloc_config24 to ptr, !dbg !121
   %field26 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr25, i32 0, i32 6, !dbg !121
-  %guard_pages = load i64, ptr %field26, align 8, !dbg !121
+  store i64 0, ptr %field26, align 8, !dbg !121
   %profile27 = load ptr, ptr %profile, align 8, !dbg !122
   %v.i6428 = ptrtoint ptr %profile27 to i64, !dbg !122
   %s.ptr29 = inttoptr i64 %v.i6428 to ptr, !dbg !122
@@ -1678,7 +1678,7 @@ then:                                             ; preds = %entry
   %platform = load i64, ptr %field30, align 8, !dbg !122
   %s.ptr31 = inttoptr i64 %platform to ptr, !dbg !122
   %field32 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 0, !dbg !122
-  %layer_zero_source = load i64, ptr %field32, align 8, !dbg !122
+  store i64 2, ptr %field32, align 8, !dbg !122
   %profile33 = load ptr, ptr %profile, align 8, !dbg !123
   %v.i6434 = ptrtoint ptr %profile33 to i64, !dbg !123
   %s.ptr35 = inttoptr i64 %v.i6434 to ptr, !dbg !123
@@ -1686,7 +1686,7 @@ then:                                             ; preds = %entry
   %platform37 = load i64, ptr %field36, align 8, !dbg !123
   %s.ptr38 = inttoptr i64 %platform37 to ptr, !dbg !123
   %field39 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr38, i32 0, i32 3, !dbg !123
-  %page_size = load i64, ptr %field39, align 8, !dbg !123
+  store i64 65536, ptr %field39, align 8, !dbg !123
   %profile40 = load ptr, ptr %profile, align 8, !dbg !124
   %v.i6441 = ptrtoint ptr %profile40 to i64, !dbg !124
   %s.ptr42 = inttoptr i64 %v.i6441 to ptr, !dbg !124
@@ -1694,7 +1694,7 @@ then:                                             ; preds = %entry
   %arena_config = load i64, ptr %field43, align 8, !dbg !124
   %s.ptr44 = inttoptr i64 %arena_config to ptr, !dbg !124
   %field45 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr44, i32 0, i32 2, !dbg !124
-  %growth = load i64, ptr %field45, align 8, !dbg !124
+  store i64 2, ptr %field45, align 8, !dbg !124
   %profile46 = load ptr, ptr %profile, align 8, !dbg !125
   %v.i6447 = ptrtoint ptr %profile46 to i64, !dbg !125
   %ret.ptr = inttoptr i64 %v.i6447 to ptr, !dbg !125
@@ -1718,332 +1718,332 @@ then52:                                           ; preds = %merge
   %alloc_config59 = load i64, ptr %field58, align 8, !dbg !126
   %s.ptr60 = inttoptr i64 %alloc_config59 to ptr, !dbg !126
   %field61 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr60, i32 0, i32 1, !dbg !126
-  %chunk_size_min62 = load i64, ptr %field61, align 8, !dbg !126
-  %profile63 = load ptr, ptr %profile, align 8, !dbg !127
-  %v.i6464 = ptrtoint ptr %profile63 to i64, !dbg !127
-  %s.ptr65 = inttoptr i64 %v.i6464 to ptr, !dbg !127
-  %field66 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr65, i32 0, i32 0, !dbg !127
-  %alloc_config67 = load i64, ptr %field66, align 8, !dbg !127
-  %s.ptr68 = inttoptr i64 %alloc_config67 to ptr, !dbg !127
-  %field69 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr68, i32 0, i32 2, !dbg !127
-  %chunk_size_max70 = load i64, ptr %field69, align 8, !dbg !127
-  %profile71 = load ptr, ptr %profile, align 8, !dbg !128
-  %v.i6472 = ptrtoint ptr %profile71 to i64, !dbg !128
-  %s.ptr73 = inttoptr i64 %v.i6472 to ptr, !dbg !128
-  %field74 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr73, i32 0, i32 0, !dbg !128
-  %alloc_config75 = load i64, ptr %field74, align 8, !dbg !128
-  %s.ptr76 = inttoptr i64 %alloc_config75 to ptr, !dbg !128
-  %field77 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr76, i32 0, i32 3, !dbg !128
-  %thread_cache78 = load i64, ptr %field77, align 8, !dbg !128
-  %profile79 = load ptr, ptr %profile, align 8, !dbg !129
-  %v.i6480 = ptrtoint ptr %profile79 to i64, !dbg !129
-  %s.ptr81 = inttoptr i64 %v.i6480 to ptr, !dbg !129
-  %field82 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr81, i32 0, i32 0, !dbg !129
-  %alloc_config83 = load i64, ptr %field82, align 8, !dbg !129
-  %s.ptr84 = inttoptr i64 %alloc_config83 to ptr, !dbg !129
-  %field85 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr84, i32 0, i32 6, !dbg !129
-  %guard_pages86 = load i64, ptr %field85, align 8, !dbg !129
-  %profile87 = load ptr, ptr %profile, align 8, !dbg !130
-  %v.i6488 = ptrtoint ptr %profile87 to i64, !dbg !130
-  %s.ptr89 = inttoptr i64 %v.i6488 to ptr, !dbg !130
-  %field90 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr89, i32 0, i32 2, !dbg !130
-  %platform91 = load i64, ptr %field90, align 8, !dbg !130
-  %s.ptr92 = inttoptr i64 %platform91 to ptr, !dbg !130
-  %field93 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr92, i32 0, i32 0, !dbg !130
-  %layer_zero_source94 = load i64, ptr %field93, align 8, !dbg !130
-  %profile95 = load ptr, ptr %profile, align 8, !dbg !131
-  %v.i6496 = ptrtoint ptr %profile95 to i64, !dbg !131
-  %s.ptr97 = inttoptr i64 %v.i6496 to ptr, !dbg !131
-  %field98 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr97, i32 0, i32 2, !dbg !131
-  %platform99 = load i64, ptr %field98, align 8, !dbg !131
-  %s.ptr100 = inttoptr i64 %platform99 to ptr, !dbg !131
-  %field101 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr100, i32 0, i32 3, !dbg !131
-  %page_size102 = load i64, ptr %field101, align 8, !dbg !131
-  %profile103 = load ptr, ptr %profile, align 8, !dbg !132
-  %v.i64104 = ptrtoint ptr %profile103 to i64, !dbg !132
-  %s.ptr105 = inttoptr i64 %v.i64104 to ptr, !dbg !132
-  %field106 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr105, i32 0, i32 1, !dbg !132
-  %arena_config107 = load i64, ptr %field106, align 8, !dbg !132
-  %s.ptr108 = inttoptr i64 %arena_config107 to ptr, !dbg !132
-  %field109 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr108, i32 0, i32 2, !dbg !132
-  %growth110 = load i64, ptr %field109, align 8, !dbg !132
-  %profile111 = load ptr, ptr %profile, align 8, !dbg !133
-  %v.i64112 = ptrtoint ptr %profile111 to i64, !dbg !133
-  %ret.ptr113 = inttoptr i64 %v.i64112 to ptr, !dbg !133
-  ret ptr %ret.ptr113, !dbg !133
+  store i64 65536, ptr %field61, align 8, !dbg !126
+  %profile62 = load ptr, ptr %profile, align 8, !dbg !127
+  %v.i6463 = ptrtoint ptr %profile62 to i64, !dbg !127
+  %s.ptr64 = inttoptr i64 %v.i6463 to ptr, !dbg !127
+  %field65 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr64, i32 0, i32 0, !dbg !127
+  %alloc_config66 = load i64, ptr %field65, align 8, !dbg !127
+  %s.ptr67 = inttoptr i64 %alloc_config66 to ptr, !dbg !127
+  %field68 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr67, i32 0, i32 2, !dbg !127
+  store i64 65536, ptr %field68, align 8, !dbg !127
+  %profile69 = load ptr, ptr %profile, align 8, !dbg !128
+  %v.i6470 = ptrtoint ptr %profile69 to i64, !dbg !128
+  %s.ptr71 = inttoptr i64 %v.i6470 to ptr, !dbg !128
+  %field72 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr71, i32 0, i32 0, !dbg !128
+  %alloc_config73 = load i64, ptr %field72, align 8, !dbg !128
+  %s.ptr74 = inttoptr i64 %alloc_config73 to ptr, !dbg !128
+  %field75 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr74, i32 0, i32 3, !dbg !128
+  store i64 0, ptr %field75, align 8, !dbg !128
+  %profile76 = load ptr, ptr %profile, align 8, !dbg !129
+  %v.i6477 = ptrtoint ptr %profile76 to i64, !dbg !129
+  %s.ptr78 = inttoptr i64 %v.i6477 to ptr, !dbg !129
+  %field79 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr78, i32 0, i32 0, !dbg !129
+  %alloc_config80 = load i64, ptr %field79, align 8, !dbg !129
+  %s.ptr81 = inttoptr i64 %alloc_config80 to ptr, !dbg !129
+  %field82 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr81, i32 0, i32 6, !dbg !129
+  store i64 0, ptr %field82, align 8, !dbg !129
+  %profile83 = load ptr, ptr %profile, align 8, !dbg !130
+  %v.i6484 = ptrtoint ptr %profile83 to i64, !dbg !130
+  %s.ptr85 = inttoptr i64 %v.i6484 to ptr, !dbg !130
+  %field86 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr85, i32 0, i32 2, !dbg !130
+  %platform87 = load i64, ptr %field86, align 8, !dbg !130
+  %s.ptr88 = inttoptr i64 %platform87 to ptr, !dbg !130
+  %field89 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr88, i32 0, i32 0, !dbg !130
+  store i64 2, ptr %field89, align 8, !dbg !130
+  %profile90 = load ptr, ptr %profile, align 8, !dbg !131
+  %v.i6491 = ptrtoint ptr %profile90 to i64, !dbg !131
+  %s.ptr92 = inttoptr i64 %v.i6491 to ptr, !dbg !131
+  %field93 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr92, i32 0, i32 2, !dbg !131
+  %platform94 = load i64, ptr %field93, align 8, !dbg !131
+  %s.ptr95 = inttoptr i64 %platform94 to ptr, !dbg !131
+  %field96 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr95, i32 0, i32 3, !dbg !131
+  store i64 65536, ptr %field96, align 8, !dbg !131
+  %profile97 = load ptr, ptr %profile, align 8, !dbg !132
+  %v.i6498 = ptrtoint ptr %profile97 to i64, !dbg !132
+  %s.ptr99 = inttoptr i64 %v.i6498 to ptr, !dbg !132
+  %field100 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr99, i32 0, i32 1, !dbg !132
+  %arena_config101 = load i64, ptr %field100, align 8, !dbg !132
+  %s.ptr102 = inttoptr i64 %arena_config101 to ptr, !dbg !132
+  %field103 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr102, i32 0, i32 2, !dbg !132
+  store i64 0, ptr %field103, align 8, !dbg !132
+  %profile104 = load ptr, ptr %profile, align 8, !dbg !133
+  %v.i64105 = ptrtoint ptr %profile104 to i64, !dbg !133
+  %ret.ptr106 = inttoptr i64 %v.i64105 to ptr, !dbg !133
+  ret ptr %ret.ptr106, !dbg !133
 
 else53:                                           ; preds = %merge
   br label %merge54, !dbg !133
 
 merge54:                                          ; preds = %else53
-  %target_name114 = load ptr, ptr %target_name, align 8, !dbg !133
-  %v.i64115 = ptrtoint ptr %target_name114 to i64, !dbg !133
-  %streq116 = call i64 @str_eq(i64 %v.i64115, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64)), !dbg !133
-  %cond117 = trunc i64 %streq116 to i1, !dbg !133
-  br i1 %cond117, label %then118, label %else119, !dbg !133
+  %target_name107 = load ptr, ptr %target_name, align 8, !dbg !133
+  %v.i64108 = ptrtoint ptr %target_name107 to i64, !dbg !133
+  %streq109 = call i64 @str_eq(i64 %v.i64108, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64)), !dbg !133
+  %cond110 = trunc i64 %streq109 to i1, !dbg !133
+  br i1 %cond110, label %then111, label %else112, !dbg !133
 
-then118:                                          ; preds = %merge54
-  %profile121 = load ptr, ptr %profile, align 8, !dbg !134
-  %v.i64122 = ptrtoint ptr %profile121 to i64, !dbg !134
-  %s.ptr123 = inttoptr i64 %v.i64122 to ptr, !dbg !134
-  %field124 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr123, i32 0, i32 0, !dbg !134
-  %alloc_config125 = load i64, ptr %field124, align 8, !dbg !134
-  %s.ptr126 = inttoptr i64 %alloc_config125 to ptr, !dbg !134
-  %field127 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr126, i32 0, i32 1, !dbg !134
-  %chunk_size_min128 = load i64, ptr %field127, align 8, !dbg !134
-  %profile129 = load ptr, ptr %profile, align 8, !dbg !135
-  %v.i64130 = ptrtoint ptr %profile129 to i64, !dbg !135
-  %s.ptr131 = inttoptr i64 %v.i64130 to ptr, !dbg !135
-  %field132 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr131, i32 0, i32 0, !dbg !135
-  %alloc_config133 = load i64, ptr %field132, align 8, !dbg !135
-  %s.ptr134 = inttoptr i64 %alloc_config133 to ptr, !dbg !135
-  %field135 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr134, i32 0, i32 2, !dbg !135
-  %chunk_size_max136 = load i64, ptr %field135, align 8, !dbg !135
-  %profile137 = load ptr, ptr %profile, align 8, !dbg !136
-  %v.i64138 = ptrtoint ptr %profile137 to i64, !dbg !136
-  %s.ptr139 = inttoptr i64 %v.i64138 to ptr, !dbg !136
-  %field140 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr139, i32 0, i32 0, !dbg !136
-  %alloc_config141 = load i64, ptr %field140, align 8, !dbg !136
-  %s.ptr142 = inttoptr i64 %alloc_config141 to ptr, !dbg !136
-  %field143 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr142, i32 0, i32 3, !dbg !136
-  %thread_cache144 = load i64, ptr %field143, align 8, !dbg !136
-  %profile145 = load ptr, ptr %profile, align 8, !dbg !137
-  %v.i64146 = ptrtoint ptr %profile145 to i64, !dbg !137
-  %s.ptr147 = inttoptr i64 %v.i64146 to ptr, !dbg !137
-  %field148 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr147, i32 0, i32 0, !dbg !137
-  %alloc_config149 = load i64, ptr %field148, align 8, !dbg !137
-  %s.ptr150 = inttoptr i64 %alloc_config149 to ptr, !dbg !137
-  %field151 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr150, i32 0, i32 6, !dbg !137
-  %guard_pages152 = load i64, ptr %field151, align 8, !dbg !137
-  %profile153 = load ptr, ptr %profile, align 8, !dbg !138
-  %v.i64154 = ptrtoint ptr %profile153 to i64, !dbg !138
-  %s.ptr155 = inttoptr i64 %v.i64154 to ptr, !dbg !138
-  %field156 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr155, i32 0, i32 2, !dbg !138
-  %platform157 = load i64, ptr %field156, align 8, !dbg !138
-  %s.ptr158 = inttoptr i64 %platform157 to ptr, !dbg !138
-  %field159 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr158, i32 0, i32 0, !dbg !138
-  %layer_zero_source160 = load i64, ptr %field159, align 8, !dbg !138
-  %profile161 = load ptr, ptr %profile, align 8, !dbg !139
-  %v.i64162 = ptrtoint ptr %profile161 to i64, !dbg !139
-  %s.ptr163 = inttoptr i64 %v.i64162 to ptr, !dbg !139
-  %field164 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr163, i32 0, i32 2, !dbg !139
-  %platform165 = load i64, ptr %field164, align 8, !dbg !139
-  %s.ptr166 = inttoptr i64 %platform165 to ptr, !dbg !139
-  %field167 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr166, i32 0, i32 2, !dbg !139
-  %pool_size = load i64, ptr %field167, align 8, !dbg !139
-  %profile168 = load ptr, ptr %profile, align 8, !dbg !140
-  %v.i64169 = ptrtoint ptr %profile168 to i64, !dbg !140
-  %s.ptr170 = inttoptr i64 %v.i64169 to ptr, !dbg !140
-  %field171 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr170, i32 0, i32 2, !dbg !140
-  %platform172 = load i64, ptr %field171, align 8, !dbg !140
-  %s.ptr173 = inttoptr i64 %platform172 to ptr, !dbg !140
-  %field174 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr173, i32 0, i32 1, !dbg !140
-  %pool_base = load i64, ptr %field174, align 8, !dbg !140
-  %profile175 = load ptr, ptr %profile, align 8, !dbg !141
-  %v.i64176 = ptrtoint ptr %profile175 to i64, !dbg !141
-  %s.ptr177 = inttoptr i64 %v.i64176 to ptr, !dbg !141
-  %field178 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr177, i32 0, i32 1, !dbg !141
-  %arena_config179 = load i64, ptr %field178, align 8, !dbg !141
-  %s.ptr180 = inttoptr i64 %arena_config179 to ptr, !dbg !141
-  %field181 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr180, i32 0, i32 2, !dbg !141
-  %growth182 = load i64, ptr %field181, align 8, !dbg !141
-  %profile183 = load ptr, ptr %profile, align 8, !dbg !142
-  %v.i64184 = ptrtoint ptr %profile183 to i64, !dbg !142
-  %s.ptr185 = inttoptr i64 %v.i64184 to ptr, !dbg !142
-  %field186 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr185, i32 0, i32 1, !dbg !142
-  %arena_config187 = load i64, ptr %field186, align 8, !dbg !142
-  %s.ptr188 = inttoptr i64 %arena_config187 to ptr, !dbg !142
-  %field189 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr188, i32 0, i32 1, !dbg !142
-  %max_chunks = load i64, ptr %field189, align 8, !dbg !142
-  %profile190 = load ptr, ptr %profile, align 8, !dbg !143
-  %v.i64191 = ptrtoint ptr %profile190 to i64, !dbg !143
-  %ret.ptr192 = inttoptr i64 %v.i64191 to ptr, !dbg !143
-  ret ptr %ret.ptr192, !dbg !143
+then111:                                          ; preds = %merge54
+  %profile114 = load ptr, ptr %profile, align 8, !dbg !134
+  %v.i64115 = ptrtoint ptr %profile114 to i64, !dbg !134
+  %s.ptr116 = inttoptr i64 %v.i64115 to ptr, !dbg !134
+  %field117 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr116, i32 0, i32 0, !dbg !134
+  %alloc_config118 = load i64, ptr %field117, align 8, !dbg !134
+  %s.ptr119 = inttoptr i64 %alloc_config118 to ptr, !dbg !134
+  %field120 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr119, i32 0, i32 1, !dbg !134
+  store i64 4096, ptr %field120, align 8, !dbg !134
+  %profile121 = load ptr, ptr %profile, align 8, !dbg !135
+  %v.i64122 = ptrtoint ptr %profile121 to i64, !dbg !135
+  %s.ptr123 = inttoptr i64 %v.i64122 to ptr, !dbg !135
+  %field124 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr123, i32 0, i32 0, !dbg !135
+  %alloc_config125 = load i64, ptr %field124, align 8, !dbg !135
+  %s.ptr126 = inttoptr i64 %alloc_config125 to ptr, !dbg !135
+  %field127 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr126, i32 0, i32 2, !dbg !135
+  store i64 65536, ptr %field127, align 8, !dbg !135
+  %profile128 = load ptr, ptr %profile, align 8, !dbg !136
+  %v.i64129 = ptrtoint ptr %profile128 to i64, !dbg !136
+  %s.ptr130 = inttoptr i64 %v.i64129 to ptr, !dbg !136
+  %field131 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr130, i32 0, i32 0, !dbg !136
+  %alloc_config132 = load i64, ptr %field131, align 8, !dbg !136
+  %s.ptr133 = inttoptr i64 %alloc_config132 to ptr, !dbg !136
+  %field134 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr133, i32 0, i32 3, !dbg !136
+  store i64 0, ptr %field134, align 8, !dbg !136
+  %profile135 = load ptr, ptr %profile, align 8, !dbg !137
+  %v.i64136 = ptrtoint ptr %profile135 to i64, !dbg !137
+  %s.ptr137 = inttoptr i64 %v.i64136 to ptr, !dbg !137
+  %field138 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr137, i32 0, i32 0, !dbg !137
+  %alloc_config139 = load i64, ptr %field138, align 8, !dbg !137
+  %s.ptr140 = inttoptr i64 %alloc_config139 to ptr, !dbg !137
+  %field141 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr140, i32 0, i32 6, !dbg !137
+  store i64 0, ptr %field141, align 8, !dbg !137
+  %profile142 = load ptr, ptr %profile, align 8, !dbg !138
+  %v.i64143 = ptrtoint ptr %profile142 to i64, !dbg !138
+  %s.ptr144 = inttoptr i64 %v.i64143 to ptr, !dbg !138
+  %field145 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr144, i32 0, i32 2, !dbg !138
+  %platform146 = load i64, ptr %field145, align 8, !dbg !138
+  %s.ptr147 = inttoptr i64 %platform146 to ptr, !dbg !138
+  %field148 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr147, i32 0, i32 0, !dbg !138
+  store i64 1, ptr %field148, align 8, !dbg !138
+  %profile149 = load ptr, ptr %profile, align 8, !dbg !139
+  %v.i64150 = ptrtoint ptr %profile149 to i64, !dbg !139
+  %s.ptr151 = inttoptr i64 %v.i64150 to ptr, !dbg !139
+  %field152 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr151, i32 0, i32 2, !dbg !139
+  %platform153 = load i64, ptr %field152, align 8, !dbg !139
+  %s.ptr154 = inttoptr i64 %platform153 to ptr, !dbg !139
+  %field155 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr154, i32 0, i32 2, !dbg !139
+  store i64 1048576, ptr %field155, align 8, !dbg !139
+  %profile156 = load ptr, ptr %profile, align 8, !dbg !140
+  %v.i64157 = ptrtoint ptr %profile156 to i64, !dbg !140
+  %s.ptr158 = inttoptr i64 %v.i64157 to ptr, !dbg !140
+  %field159 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr158, i32 0, i32 2, !dbg !140
+  %platform160 = load i64, ptr %field159, align 8, !dbg !140
+  %s.ptr161 = inttoptr i64 %platform160 to ptr, !dbg !140
+  %field162 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr161, i32 0, i32 1, !dbg !140
+  store i64 536870912, ptr %field162, align 8, !dbg !140
+  %profile163 = load ptr, ptr %profile, align 8, !dbg !141
+  %v.i64164 = ptrtoint ptr %profile163 to i64, !dbg !141
+  %s.ptr165 = inttoptr i64 %v.i64164 to ptr, !dbg !141
+  %field166 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr165, i32 0, i32 1, !dbg !141
+  %arena_config167 = load i64, ptr %field166, align 8, !dbg !141
+  %s.ptr168 = inttoptr i64 %arena_config167 to ptr, !dbg !141
+  %field169 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr168, i32 0, i32 2, !dbg !141
+  store i64 0, ptr %field169, align 8, !dbg !141
+  %profile170 = load ptr, ptr %profile, align 8, !dbg !142
+  %v.i64171 = ptrtoint ptr %profile170 to i64, !dbg !142
+  %s.ptr172 = inttoptr i64 %v.i64171 to ptr, !dbg !142
+  %field173 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr172, i32 0, i32 1, !dbg !142
+  %arena_config174 = load i64, ptr %field173, align 8, !dbg !142
+  %s.ptr175 = inttoptr i64 %arena_config174 to ptr, !dbg !142
+  %field176 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr175, i32 0, i32 1, !dbg !142
+  store i64 16, ptr %field176, align 8, !dbg !142
+  %profile177 = load ptr, ptr %profile, align 8, !dbg !143
+  %v.i64178 = ptrtoint ptr %profile177 to i64, !dbg !143
+  %ret.ptr179 = inttoptr i64 %v.i64178 to ptr, !dbg !143
+  ret ptr %ret.ptr179, !dbg !143
 
-else119:                                          ; preds = %merge54
-  br label %merge120, !dbg !143
+else112:                                          ; preds = %merge54
+  br label %merge113, !dbg !143
 
-merge120:                                         ; preds = %else119
-  %target_name193 = load ptr, ptr %target_name, align 8, !dbg !143
-  %v.i64194 = ptrtoint ptr %target_name193 to i64, !dbg !143
-  %streq195 = call i64 @str_eq(i64 %v.i64194, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64)), !dbg !143
-  %cond196 = trunc i64 %streq195 to i1, !dbg !143
-  br i1 %cond196, label %then197, label %else198, !dbg !143
+merge113:                                         ; preds = %else112
+  %target_name180 = load ptr, ptr %target_name, align 8, !dbg !143
+  %v.i64181 = ptrtoint ptr %target_name180 to i64, !dbg !143
+  %streq182 = call i64 @str_eq(i64 %v.i64181, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64)), !dbg !143
+  %cond183 = trunc i64 %streq182 to i1, !dbg !143
+  br i1 %cond183, label %then184, label %else185, !dbg !143
 
-then197:                                          ; preds = %merge120
-  %profile200 = load ptr, ptr %profile, align 8, !dbg !144
-  %v.i64201 = ptrtoint ptr %profile200 to i64, !dbg !144
-  %s.ptr202 = inttoptr i64 %v.i64201 to ptr, !dbg !144
-  %field203 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr202, i32 0, i32 0, !dbg !144
-  %alloc_config204 = load i64, ptr %field203, align 8, !dbg !144
-  %s.ptr205 = inttoptr i64 %alloc_config204 to ptr, !dbg !144
-  %field206 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr205, i32 0, i32 1, !dbg !144
-  %chunk_size_min207 = load i64, ptr %field206, align 8, !dbg !144
-  %profile208 = load ptr, ptr %profile, align 8, !dbg !145
-  %v.i64209 = ptrtoint ptr %profile208 to i64, !dbg !145
-  %s.ptr210 = inttoptr i64 %v.i64209 to ptr, !dbg !145
-  %field211 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr210, i32 0, i32 0, !dbg !145
-  %alloc_config212 = load i64, ptr %field211, align 8, !dbg !145
-  %s.ptr213 = inttoptr i64 %alloc_config212 to ptr, !dbg !145
-  %field214 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr213, i32 0, i32 2, !dbg !145
-  %chunk_size_max215 = load i64, ptr %field214, align 8, !dbg !145
-  %profile216 = load ptr, ptr %profile, align 8, !dbg !146
-  %v.i64217 = ptrtoint ptr %profile216 to i64, !dbg !146
-  %s.ptr218 = inttoptr i64 %v.i64217 to ptr, !dbg !146
-  %field219 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr218, i32 0, i32 0, !dbg !146
-  %alloc_config220 = load i64, ptr %field219, align 8, !dbg !146
-  %s.ptr221 = inttoptr i64 %alloc_config220 to ptr, !dbg !146
-  %field222 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr221, i32 0, i32 3, !dbg !146
-  %thread_cache223 = load i64, ptr %field222, align 8, !dbg !146
-  %profile224 = load ptr, ptr %profile, align 8, !dbg !147
-  %v.i64225 = ptrtoint ptr %profile224 to i64, !dbg !147
-  %s.ptr226 = inttoptr i64 %v.i64225 to ptr, !dbg !147
-  %field227 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr226, i32 0, i32 0, !dbg !147
-  %alloc_config228 = load i64, ptr %field227, align 8, !dbg !147
-  %s.ptr229 = inttoptr i64 %alloc_config228 to ptr, !dbg !147
-  %field230 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr229, i32 0, i32 6, !dbg !147
-  %guard_pages231 = load i64, ptr %field230, align 8, !dbg !147
-  %profile232 = load ptr, ptr %profile, align 8, !dbg !148
-  %v.i64233 = ptrtoint ptr %profile232 to i64, !dbg !148
-  %s.ptr234 = inttoptr i64 %v.i64233 to ptr, !dbg !148
-  %field235 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr234, i32 0, i32 2, !dbg !148
-  %platform236 = load i64, ptr %field235, align 8, !dbg !148
-  %s.ptr237 = inttoptr i64 %platform236 to ptr, !dbg !148
-  %field238 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr237, i32 0, i32 0, !dbg !148
-  %layer_zero_source239 = load i64, ptr %field238, align 8, !dbg !148
-  %profile240 = load ptr, ptr %profile, align 8, !dbg !149
-  %v.i64241 = ptrtoint ptr %profile240 to i64, !dbg !149
-  %s.ptr242 = inttoptr i64 %v.i64241 to ptr, !dbg !149
-  %field243 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr242, i32 0, i32 2, !dbg !149
-  %platform244 = load i64, ptr %field243, align 8, !dbg !149
-  %s.ptr245 = inttoptr i64 %platform244 to ptr, !dbg !149
-  %field246 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr245, i32 0, i32 2, !dbg !149
-  %pool_size247 = load i64, ptr %field246, align 8, !dbg !149
-  %profile248 = load ptr, ptr %profile, align 8, !dbg !150
-  %v.i64249 = ptrtoint ptr %profile248 to i64, !dbg !150
-  %s.ptr250 = inttoptr i64 %v.i64249 to ptr, !dbg !150
-  %field251 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr250, i32 0, i32 2, !dbg !150
-  %platform252 = load i64, ptr %field251, align 8, !dbg !150
-  %s.ptr253 = inttoptr i64 %platform252 to ptr, !dbg !150
-  %field254 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr253, i32 0, i32 1, !dbg !150
-  %pool_base255 = load i64, ptr %field254, align 8, !dbg !150
-  %profile256 = load ptr, ptr %profile, align 8, !dbg !151
-  %v.i64257 = ptrtoint ptr %profile256 to i64, !dbg !151
-  %s.ptr258 = inttoptr i64 %v.i64257 to ptr, !dbg !151
-  %field259 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr258, i32 0, i32 2, !dbg !151
-  %platform260 = load i64, ptr %field259, align 8, !dbg !151
-  %s.ptr261 = inttoptr i64 %platform260 to ptr, !dbg !151
-  %field262 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr261, i32 0, i32 3, !dbg !151
-  %page_size263 = load i64, ptr %field262, align 8, !dbg !151
-  %profile264 = load ptr, ptr %profile, align 8, !dbg !152
-  %v.i64265 = ptrtoint ptr %profile264 to i64, !dbg !152
-  %s.ptr266 = inttoptr i64 %v.i64265 to ptr, !dbg !152
-  %field267 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr266, i32 0, i32 1, !dbg !152
-  %arena_config268 = load i64, ptr %field267, align 8, !dbg !152
-  %s.ptr269 = inttoptr i64 %arena_config268 to ptr, !dbg !152
-  %field270 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr269, i32 0, i32 2, !dbg !152
-  %growth271 = load i64, ptr %field270, align 8, !dbg !152
-  %profile272 = load ptr, ptr %profile, align 8, !dbg !153
-  %v.i64273 = ptrtoint ptr %profile272 to i64, !dbg !153
-  %s.ptr274 = inttoptr i64 %v.i64273 to ptr, !dbg !153
-  %field275 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr274, i32 0, i32 1, !dbg !153
-  %arena_config276 = load i64, ptr %field275, align 8, !dbg !153
-  %s.ptr277 = inttoptr i64 %arena_config276 to ptr, !dbg !153
-  %field278 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr277, i32 0, i32 0, !dbg !153
-  %initial_chunk = load i64, ptr %field278, align 8, !dbg !153
-  %profile279 = load ptr, ptr %profile, align 8, !dbg !154
-  %v.i64280 = ptrtoint ptr %profile279 to i64, !dbg !154
-  %s.ptr281 = inttoptr i64 %v.i64280 to ptr, !dbg !154
-  %field282 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr281, i32 0, i32 1, !dbg !154
-  %arena_config283 = load i64, ptr %field282, align 8, !dbg !154
-  %s.ptr284 = inttoptr i64 %arena_config283 to ptr, !dbg !154
-  %field285 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr284, i32 0, i32 1, !dbg !154
-  %max_chunks286 = load i64, ptr %field285, align 8, !dbg !154
-  %profile287 = load ptr, ptr %profile, align 8, !dbg !155
-  %v.i64288 = ptrtoint ptr %profile287 to i64, !dbg !155
-  %ret.ptr289 = inttoptr i64 %v.i64288 to ptr, !dbg !155
-  ret ptr %ret.ptr289, !dbg !155
+then184:                                          ; preds = %merge113
+  %profile187 = load ptr, ptr %profile, align 8, !dbg !144
+  %v.i64188 = ptrtoint ptr %profile187 to i64, !dbg !144
+  %s.ptr189 = inttoptr i64 %v.i64188 to ptr, !dbg !144
+  %field190 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr189, i32 0, i32 0, !dbg !144
+  %alloc_config191 = load i64, ptr %field190, align 8, !dbg !144
+  %s.ptr192 = inttoptr i64 %alloc_config191 to ptr, !dbg !144
+  %field193 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr192, i32 0, i32 1, !dbg !144
+  store i64 256, ptr %field193, align 8, !dbg !144
+  %profile194 = load ptr, ptr %profile, align 8, !dbg !145
+  %v.i64195 = ptrtoint ptr %profile194 to i64, !dbg !145
+  %s.ptr196 = inttoptr i64 %v.i64195 to ptr, !dbg !145
+  %field197 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr196, i32 0, i32 0, !dbg !145
+  %alloc_config198 = load i64, ptr %field197, align 8, !dbg !145
+  %s.ptr199 = inttoptr i64 %alloc_config198 to ptr, !dbg !145
+  %field200 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr199, i32 0, i32 2, !dbg !145
+  store i64 4096, ptr %field200, align 8, !dbg !145
+  %profile201 = load ptr, ptr %profile, align 8, !dbg !146
+  %v.i64202 = ptrtoint ptr %profile201 to i64, !dbg !146
+  %s.ptr203 = inttoptr i64 %v.i64202 to ptr, !dbg !146
+  %field204 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr203, i32 0, i32 0, !dbg !146
+  %alloc_config205 = load i64, ptr %field204, align 8, !dbg !146
+  %s.ptr206 = inttoptr i64 %alloc_config205 to ptr, !dbg !146
+  %field207 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr206, i32 0, i32 3, !dbg !146
+  store i64 0, ptr %field207, align 8, !dbg !146
+  %profile208 = load ptr, ptr %profile, align 8, !dbg !147
+  %v.i64209 = ptrtoint ptr %profile208 to i64, !dbg !147
+  %s.ptr210 = inttoptr i64 %v.i64209 to ptr, !dbg !147
+  %field211 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr210, i32 0, i32 0, !dbg !147
+  %alloc_config212 = load i64, ptr %field211, align 8, !dbg !147
+  %s.ptr213 = inttoptr i64 %alloc_config212 to ptr, !dbg !147
+  %field214 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr213, i32 0, i32 6, !dbg !147
+  store i64 0, ptr %field214, align 8, !dbg !147
+  %profile215 = load ptr, ptr %profile, align 8, !dbg !148
+  %v.i64216 = ptrtoint ptr %profile215 to i64, !dbg !148
+  %s.ptr217 = inttoptr i64 %v.i64216 to ptr, !dbg !148
+  %field218 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr217, i32 0, i32 2, !dbg !148
+  %platform219 = load i64, ptr %field218, align 8, !dbg !148
+  %s.ptr220 = inttoptr i64 %platform219 to ptr, !dbg !148
+  %field221 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr220, i32 0, i32 0, !dbg !148
+  store i64 1, ptr %field221, align 8, !dbg !148
+  %profile222 = load ptr, ptr %profile, align 8, !dbg !149
+  %v.i64223 = ptrtoint ptr %profile222 to i64, !dbg !149
+  %s.ptr224 = inttoptr i64 %v.i64223 to ptr, !dbg !149
+  %field225 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr224, i32 0, i32 2, !dbg !149
+  %platform226 = load i64, ptr %field225, align 8, !dbg !149
+  %s.ptr227 = inttoptr i64 %platform226 to ptr, !dbg !149
+  %field228 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr227, i32 0, i32 2, !dbg !149
+  store i64 8192, ptr %field228, align 8, !dbg !149
+  %profile229 = load ptr, ptr %profile, align 8, !dbg !150
+  %v.i64230 = ptrtoint ptr %profile229 to i64, !dbg !150
+  %s.ptr231 = inttoptr i64 %v.i64230 to ptr, !dbg !150
+  %field232 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr231, i32 0, i32 2, !dbg !150
+  %platform233 = load i64, ptr %field232, align 8, !dbg !150
+  %s.ptr234 = inttoptr i64 %platform233 to ptr, !dbg !150
+  %field235 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr234, i32 0, i32 1, !dbg !150
+  store i64 2048, ptr %field235, align 8, !dbg !150
+  %profile236 = load ptr, ptr %profile, align 8, !dbg !151
+  %v.i64237 = ptrtoint ptr %profile236 to i64, !dbg !151
+  %s.ptr238 = inttoptr i64 %v.i64237 to ptr, !dbg !151
+  %field239 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr238, i32 0, i32 2, !dbg !151
+  %platform240 = load i64, ptr %field239, align 8, !dbg !151
+  %s.ptr241 = inttoptr i64 %platform240 to ptr, !dbg !151
+  %field242 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr241, i32 0, i32 3, !dbg !151
+  store i64 256, ptr %field242, align 8, !dbg !151
+  %profile243 = load ptr, ptr %profile, align 8, !dbg !152
+  %v.i64244 = ptrtoint ptr %profile243 to i64, !dbg !152
+  %s.ptr245 = inttoptr i64 %v.i64244 to ptr, !dbg !152
+  %field246 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr245, i32 0, i32 1, !dbg !152
+  %arena_config247 = load i64, ptr %field246, align 8, !dbg !152
+  %s.ptr248 = inttoptr i64 %arena_config247 to ptr, !dbg !152
+  %field249 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr248, i32 0, i32 2, !dbg !152
+  store i64 0, ptr %field249, align 8, !dbg !152
+  %profile250 = load ptr, ptr %profile, align 8, !dbg !153
+  %v.i64251 = ptrtoint ptr %profile250 to i64, !dbg !153
+  %s.ptr252 = inttoptr i64 %v.i64251 to ptr, !dbg !153
+  %field253 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr252, i32 0, i32 1, !dbg !153
+  %arena_config254 = load i64, ptr %field253, align 8, !dbg !153
+  %s.ptr255 = inttoptr i64 %arena_config254 to ptr, !dbg !153
+  %field256 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr255, i32 0, i32 0, !dbg !153
+  store i64 512, ptr %field256, align 8, !dbg !153
+  %profile257 = load ptr, ptr %profile, align 8, !dbg !154
+  %v.i64258 = ptrtoint ptr %profile257 to i64, !dbg !154
+  %s.ptr259 = inttoptr i64 %v.i64258 to ptr, !dbg !154
+  %field260 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr259, i32 0, i32 1, !dbg !154
+  %arena_config261 = load i64, ptr %field260, align 8, !dbg !154
+  %s.ptr262 = inttoptr i64 %arena_config261 to ptr, !dbg !154
+  %field263 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr262, i32 0, i32 1, !dbg !154
+  store i64 4, ptr %field263, align 8, !dbg !154
+  %profile264 = load ptr, ptr %profile, align 8, !dbg !155
+  %v.i64265 = ptrtoint ptr %profile264 to i64, !dbg !155
+  %ret.ptr266 = inttoptr i64 %v.i64265 to ptr, !dbg !155
+  ret ptr %ret.ptr266, !dbg !155
 
-else198:                                          ; preds = %merge120
-  br label %merge199, !dbg !155
+else185:                                          ; preds = %merge113
+  br label %merge186, !dbg !155
 
-merge199:                                         ; preds = %else198
-  %target_name290 = load ptr, ptr %target_name, align 8, !dbg !155
-  %v.i64291 = ptrtoint ptr %target_name290 to i64, !dbg !155
-  %streq292 = call i64 @str_eq(i64 %v.i64291, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64)), !dbg !155
-  %cond293 = trunc i64 %streq292 to i1, !dbg !155
-  br i1 %cond293, label %then294, label %else295, !dbg !155
+merge186:                                         ; preds = %else185
+  %target_name267 = load ptr, ptr %target_name, align 8, !dbg !155
+  %v.i64268 = ptrtoint ptr %target_name267 to i64, !dbg !155
+  %streq269 = call i64 @str_eq(i64 %v.i64268, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64)), !dbg !155
+  %cond270 = trunc i64 %streq269 to i1, !dbg !155
+  br i1 %cond270, label %then271, label %else272, !dbg !155
 
-then294:                                          ; preds = %merge199
-  %profile297 = load ptr, ptr %profile, align 8, !dbg !156
-  %v.i64298 = ptrtoint ptr %profile297 to i64, !dbg !156
-  %s.ptr299 = inttoptr i64 %v.i64298 to ptr, !dbg !156
-  %field300 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr299, i32 0, i32 0, !dbg !156
-  %alloc_config301 = load i64, ptr %field300, align 8, !dbg !156
-  %s.ptr302 = inttoptr i64 %alloc_config301 to ptr, !dbg !156
-  %field303 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr302, i32 0, i32 1, !dbg !156
-  %chunk_size_min304 = load i64, ptr %field303, align 8, !dbg !156
-  %profile305 = load ptr, ptr %profile, align 8, !dbg !157
-  %v.i64306 = ptrtoint ptr %profile305 to i64, !dbg !157
-  %s.ptr307 = inttoptr i64 %v.i64306 to ptr, !dbg !157
-  %field308 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr307, i32 0, i32 0, !dbg !157
-  %alloc_config309 = load i64, ptr %field308, align 8, !dbg !157
-  %s.ptr310 = inttoptr i64 %alloc_config309 to ptr, !dbg !157
-  %field311 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr310, i32 0, i32 2, !dbg !157
-  %chunk_size_max312 = load i64, ptr %field311, align 8, !dbg !157
-  %profile313 = load ptr, ptr %profile, align 8, !dbg !158
-  %v.i64314 = ptrtoint ptr %profile313 to i64, !dbg !158
-  %ret.ptr315 = inttoptr i64 %v.i64314 to ptr, !dbg !158
-  ret ptr %ret.ptr315, !dbg !158
+then271:                                          ; preds = %merge186
+  %profile274 = load ptr, ptr %profile, align 8, !dbg !156
+  %v.i64275 = ptrtoint ptr %profile274 to i64, !dbg !156
+  %s.ptr276 = inttoptr i64 %v.i64275 to ptr, !dbg !156
+  %field277 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr276, i32 0, i32 0, !dbg !156
+  %alloc_config278 = load i64, ptr %field277, align 8, !dbg !156
+  %s.ptr279 = inttoptr i64 %alloc_config278 to ptr, !dbg !156
+  %field280 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr279, i32 0, i32 1, !dbg !156
+  store i64 65536, ptr %field280, align 8, !dbg !156
+  %profile281 = load ptr, ptr %profile, align 8, !dbg !157
+  %v.i64282 = ptrtoint ptr %profile281 to i64, !dbg !157
+  %s.ptr283 = inttoptr i64 %v.i64282 to ptr, !dbg !157
+  %field284 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr283, i32 0, i32 0, !dbg !157
+  %alloc_config285 = load i64, ptr %field284, align 8, !dbg !157
+  %s.ptr286 = inttoptr i64 %alloc_config285 to ptr, !dbg !157
+  %field287 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr286, i32 0, i32 2, !dbg !157
+  store i64 2097152, ptr %field287, align 8, !dbg !157
+  %profile288 = load ptr, ptr %profile, align 8, !dbg !158
+  %v.i64289 = ptrtoint ptr %profile288 to i64, !dbg !158
+  %ret.ptr290 = inttoptr i64 %v.i64289 to ptr, !dbg !158
+  ret ptr %ret.ptr290, !dbg !158
 
-else295:                                          ; preds = %merge199
-  br label %merge296, !dbg !158
+else272:                                          ; preds = %merge186
+  br label %merge273, !dbg !158
 
-merge296:                                         ; preds = %else295
-  %target_name316 = load ptr, ptr %target_name, align 8, !dbg !158
-  %v.i64317 = ptrtoint ptr %target_name316 to i64, !dbg !158
-  %streq318 = call i64 @str_eq(i64 %v.i64317, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64)), !dbg !158
-  %cond319 = trunc i64 %streq318 to i1, !dbg !158
-  br i1 %cond319, label %then320, label %else321, !dbg !158
+merge273:                                         ; preds = %else272
+  %target_name291 = load ptr, ptr %target_name, align 8, !dbg !158
+  %v.i64292 = ptrtoint ptr %target_name291 to i64, !dbg !158
+  %streq293 = call i64 @str_eq(i64 %v.i64292, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64)), !dbg !158
+  %cond294 = trunc i64 %streq293 to i1, !dbg !158
+  br i1 %cond294, label %then295, label %else296, !dbg !158
 
-then320:                                          ; preds = %merge296
-  %profile323 = load ptr, ptr %profile, align 8, !dbg !159
-  %v.i64324 = ptrtoint ptr %profile323 to i64, !dbg !159
-  %s.ptr325 = inttoptr i64 %v.i64324 to ptr, !dbg !159
-  %field326 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr325, i32 0, i32 0, !dbg !159
-  %alloc_config327 = load i64, ptr %field326, align 8, !dbg !159
-  %s.ptr328 = inttoptr i64 %alloc_config327 to ptr, !dbg !159
-  %field329 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr328, i32 0, i32 1, !dbg !159
-  %chunk_size_min330 = load i64, ptr %field329, align 8, !dbg !159
-  %profile331 = load ptr, ptr %profile, align 8, !dbg !160
-  %v.i64332 = ptrtoint ptr %profile331 to i64, !dbg !160
-  %s.ptr333 = inttoptr i64 %v.i64332 to ptr, !dbg !160
-  %field334 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr333, i32 0, i32 0, !dbg !160
-  %alloc_config335 = load i64, ptr %field334, align 8, !dbg !160
-  %s.ptr336 = inttoptr i64 %alloc_config335 to ptr, !dbg !160
-  %field337 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr336, i32 0, i32 2, !dbg !160
-  %chunk_size_max338 = load i64, ptr %field337, align 8, !dbg !160
-  %profile339 = load ptr, ptr %profile, align 8, !dbg !161
-  %v.i64340 = ptrtoint ptr %profile339 to i64, !dbg !161
-  %s.ptr341 = inttoptr i64 %v.i64340 to ptr, !dbg !161
-  %field342 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr341, i32 0, i32 2, !dbg !161
-  %platform343 = load i64, ptr %field342, align 8, !dbg !161
-  %s.ptr344 = inttoptr i64 %platform343 to ptr, !dbg !161
-  %field345 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr344, i32 0, i32 3, !dbg !161
-  %page_size346 = load i64, ptr %field345, align 8, !dbg !161
-  %profile347 = load ptr, ptr %profile, align 8, !dbg !162
-  %v.i64348 = ptrtoint ptr %profile347 to i64, !dbg !162
-  %ret.ptr349 = inttoptr i64 %v.i64348 to ptr, !dbg !162
-  ret ptr %ret.ptr349, !dbg !162
+then295:                                          ; preds = %merge273
+  %profile298 = load ptr, ptr %profile, align 8, !dbg !159
+  %v.i64299 = ptrtoint ptr %profile298 to i64, !dbg !159
+  %s.ptr300 = inttoptr i64 %v.i64299 to ptr, !dbg !159
+  %field301 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr300, i32 0, i32 0, !dbg !159
+  %alloc_config302 = load i64, ptr %field301, align 8, !dbg !159
+  %s.ptr303 = inttoptr i64 %alloc_config302 to ptr, !dbg !159
+  %field304 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr303, i32 0, i32 1, !dbg !159
+  store i64 65536, ptr %field304, align 8, !dbg !159
+  %profile305 = load ptr, ptr %profile, align 8, !dbg !160
+  %v.i64306 = ptrtoint ptr %profile305 to i64, !dbg !160
+  %s.ptr307 = inttoptr i64 %v.i64306 to ptr, !dbg !160
+  %field308 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr307, i32 0, i32 0, !dbg !160
+  %alloc_config309 = load i64, ptr %field308, align 8, !dbg !160
+  %s.ptr310 = inttoptr i64 %alloc_config309 to ptr, !dbg !160
+  %field311 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr310, i32 0, i32 2, !dbg !160
+  store i64 2097152, ptr %field311, align 8, !dbg !160
+  %profile312 = load ptr, ptr %profile, align 8, !dbg !161
+  %v.i64313 = ptrtoint ptr %profile312 to i64, !dbg !161
+  %s.ptr314 = inttoptr i64 %v.i64313 to ptr, !dbg !161
+  %field315 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr314, i32 0, i32 2, !dbg !161
+  %platform316 = load i64, ptr %field315, align 8, !dbg !161
+  %s.ptr317 = inttoptr i64 %platform316 to ptr, !dbg !161
+  %field318 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr317, i32 0, i32 3, !dbg !161
+  store i64 16384, ptr %field318, align 8, !dbg !161
+  %profile319 = load ptr, ptr %profile, align 8, !dbg !162
+  %v.i64320 = ptrtoint ptr %profile319 to i64, !dbg !162
+  %ret.ptr321 = inttoptr i64 %v.i64320 to ptr, !dbg !162
+  ret ptr %ret.ptr321, !dbg !162
 
-else321:                                          ; preds = %merge296
-  br label %merge322, !dbg !162
+else296:                                          ; preds = %merge273
+  br label %merge297, !dbg !162
 
-merge322:                                         ; preds = %else321
-  %profile350 = load ptr, ptr %profile, align 8, !dbg !163
-  %v.i64351 = ptrtoint ptr %profile350 to i64, !dbg !163
-  %ret.ptr352 = inttoptr i64 %v.i64351 to ptr, !dbg !163
-  ret ptr %ret.ptr352, !dbg !163
+merge297:                                         ; preds = %else296
+  %profile322 = load ptr, ptr %profile, align 8, !dbg !163
+  %v.i64323 = ptrtoint ptr %profile322 to i64, !dbg !163
+  %ret.ptr324 = inttoptr i64 %v.i64323 to ptr, !dbg !163
+  ret ptr %ret.ptr324, !dbg !163
 }
 
 define ptr @emit_alloc_globals(ptr %0) !dbg !164 {

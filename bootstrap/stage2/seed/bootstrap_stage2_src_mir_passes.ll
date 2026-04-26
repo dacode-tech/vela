@@ -1791,15 +1791,15 @@ entry:
 
 declare i64 @MirTerminator.__field_get_kind(i64)
 
-declare i64 @MirTermKind.Return()
+declare ptr @MirTermKind.Return(i64)
 
 declare i64 @ReturnMirTermKind.__field_get_has_value(i64)
 
-declare i64 @MirTermKind.Goto()
+declare ptr @MirTermKind.Goto(i64)
 
-declare i64 @MirTermKind.Branch()
+declare ptr @MirTermKind.Branch(i64)
 
-declare i64 @MirTermKind.Switch()
+declare ptr @MirTermKind.Switch(i64)
 
 declare i64 @MirTermKind.Unreachable()
 

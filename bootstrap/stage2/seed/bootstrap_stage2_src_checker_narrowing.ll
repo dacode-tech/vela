@@ -243,7 +243,7 @@ match.arm58:                                      ; preds = %match.next
   ret i64 0, !dbg !5
 }
 
-declare i64 @Type.Prim()
+declare ptr @Type.Prim(i64)
 
 declare i64 @PrimType.__field_get_name(i64)
 

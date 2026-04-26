@@ -44,9 +44,9 @@ for.inc:                                          ; preds = %merge
 
 for.end:                                          ; preds = %for.cond
   %mgr9 = load i64, ptr %mgr, align 8, !dbg !7
-  %xm.ptr10 = inttoptr i64 %mgr9 to ptr, !dbg !7
-  %fget11 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr10), !dbg !7
-  ret i64 %fget11, !dbg !7
+  %call10 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr9), !dbg !7
+  %call11 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call10), !dbg !7
+  ret i64 %call11, !dbg !7
 
 then:                                             ; preds = %for.body
   %i8 = load i64, ptr %i, align 8, !dbg !6
@@ -64,6 +64,8 @@ declare i64 @List.len(i64)
 declare i64 @ProcessFfiManager.__field_get_worker_ids(i64)
 
 declare i64 @List.__index(i64, i64)
+
+declare i64 @WorkerConfig.__field_get_pool_size(i64)
 
 declare i64 @ProcessFfiManager.__field_get_config(i64)
 
@@ -139,7 +141,8 @@ for.inc:                                          ; preds = %merge
 for.end:                                          ; preds = %for.cond
   %handles19 = load i64, ptr %handles, align 8, !dbg !18
   %mgr20 = load i64, ptr %mgr, align 8, !dbg !18
-  %fset = call i64 @ProcessFfiManager.__field_set_worker_handles(i64 %mgr20, i64 %handles19), !dbg !18
+  %xm.ptr21 = inttoptr i64 %mgr20 to ptr, !dbg !18
+  %fset = call i64 @ProcessFfiManager.__field_set_worker_handles(ptr %xm.ptr21, i64 %handles19), !dbg !18
   ret void, !dbg !18
 
 then:                                             ; preds = %for.body
@@ -218,7 +221,8 @@ for.inc:                                          ; preds = %merge
 for.end:                                          ; preds = %for.cond
   %states18 = load i64, ptr %states, align 8, !dbg !28
   %mgr19 = load i64, ptr %mgr, align 8, !dbg !28
-  %fset = call i64 @ProcessFfiManager.__field_set_worker_states(i64 %mgr19, i64 %states18), !dbg !28
+  %xm.ptr20 = inttoptr i64 %mgr19 to ptr, !dbg !28
+  %fset = call i64 @ProcessFfiManager.__field_set_worker_states(ptr %xm.ptr20, i64 %states18), !dbg !28
   ret void, !dbg !28
 
 then:                                             ; preds = %for.body
@@ -348,9 +352,9 @@ for.end:                                          ; preds = %for.cond
 
 then:                                             ; preds = %for.body
   %mgr8 = load i64, ptr %mgr, align 8, !dbg !39
-  %xm.ptr9 = inttoptr i64 %mgr8 to ptr, !dbg !39
-  %fget10 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr9), !dbg !39
-  ret i64 %fget10, !dbg !39
+  %call9 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr8), !dbg !39
+  %call10 = call i64 @WorkerConfig.__field_get_shmem_size_bytes(i64 %call9), !dbg !39
+  ret i64 %call10, !dbg !39
 
 else:                                             ; preds = %for.body
   br label %merge, !dbg !39
@@ -358,6 +362,8 @@ else:                                             ; preds = %for.body
 merge:                                            ; preds = %else
   br label %for.inc, !dbg !39
 }
+
+declare i64 @WorkerConfig.__field_get_shmem_size_bytes(i64)
 
 define i64 @process_ffi_worker_pid(ptr %0, i64 %1) !dbg !41 {
 entry:
@@ -609,9 +615,9 @@ entry:
   %worker_id = alloca i64, align 8, !dbg !88
   store i64 %1, ptr %worker_id, align 8, !dbg !88
   %mgr1 = load i64, ptr %mgr, align 8, !dbg !88
-  %xm.ptr = inttoptr i64 %mgr1 to ptr, !dbg !88
-  %fget = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr), !dbg !88
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !88
+  %call = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr1), !dbg !88
+  %call2 = call i64 @WorkerConfig.__field_get_worker_binary_path(i64 %call), !dbg !88
+  %streq = call i64 @str_eq(i64 %call2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !88
   %cond = trunc i64 %streq to i1, !dbg !88
   br i1 %cond, label %then, label %else, !dbg !88
 
@@ -622,31 +628,31 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !95
 
 merge:                                            ; preds = %else
-  %mgr2 = load i64, ptr %mgr, align 8, !dbg !96
-  %worker_id3 = load i64, ptr %worker_id, align 8, !dbg !96
-  %a.ptr = inttoptr i64 %mgr2 to ptr, !dbg !96
-  %call = call i64 @worker_index(ptr %a.ptr, i64 %worker_id3), !dbg !96
+  %mgr3 = load i64, ptr %mgr, align 8, !dbg !96
+  %worker_id4 = load i64, ptr %worker_id, align 8, !dbg !96
+  %a.ptr = inttoptr i64 %mgr3 to ptr, !dbg !96
+  %call5 = call i64 @worker_index(ptr %a.ptr, i64 %worker_id4), !dbg !96
   %idx = alloca i64, align 8, !dbg !96
-  store i64 %call, ptr %idx, align 8, !dbg !96
+  store i64 %call5, ptr %idx, align 8, !dbg !96
     #dbg_declare(ptr %idx, !91, !DIExpression(), !97)
-  %mgr4 = load i64, ptr %mgr, align 8, !dbg !96
-  %a.ptr5 = inttoptr i64 %mgr4 to ptr, !dbg !96
-  %call6 = call i1 @index_invalid(ptr %a.ptr5, i64 %call), !dbg !96
-  %p.nat = zext i1 %call6 to i64, !dbg !96
-  %cond7 = trunc i64 %p.nat to i1, !dbg !96
-  br i1 %cond7, label %then8, label %else9, !dbg !96
+  %mgr6 = load i64, ptr %mgr, align 8, !dbg !96
+  %a.ptr7 = inttoptr i64 %mgr6 to ptr, !dbg !96
+  %call8 = call i1 @index_invalid(ptr %a.ptr7, i64 %call5), !dbg !96
+  %p.nat = zext i1 %call8 to i64, !dbg !96
+  %cond9 = trunc i64 %p.nat to i1, !dbg !96
+  br i1 %cond9, label %then10, label %else11, !dbg !96
 
-then8:                                            ; preds = %merge
+then10:                                           ; preds = %merge
   ret i1 false, !dbg !98
 
-else9:                                            ; preds = %merge
-  br label %merge10, !dbg !98
+else11:                                           ; preds = %merge
+  br label %merge12, !dbg !98
 
-merge10:                                          ; preds = %else9
-  %mgr11 = load i64, ptr %mgr, align 8, !dbg !99
-  %xm.ptr12 = inttoptr i64 %mgr11 to ptr, !dbg !99
-  %fget13 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr12), !dbg !99
-  %call14 = call i64 @spawner_cfg_from_worker_config(i64 %fget13), !dbg !99
+merge12:                                          ; preds = %else11
+  %mgr13 = load i64, ptr %mgr, align 8, !dbg !99
+  %xm.ptr = inttoptr i64 %mgr13 to ptr, !dbg !99
+  %fget = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr), !dbg !99
+  %call14 = call i64 @spawner_cfg_from_worker_config(i64 %fget), !dbg !99
   %cfg = alloca i64, align 8, !dbg !99
   store i64 %call14, ptr %cfg, align 8, !dbg !99
     #dbg_declare(ptr %cfg, !92, !DIExpression(), !100)
@@ -667,14 +673,14 @@ merge10:                                          ; preds = %else9
   %cond21 = trunc i64 %ne.i64 to i1, !dbg !103
   br i1 %cond21, label %then22, label %else23, !dbg !103
 
-then22:                                           ; preds = %merge10
+then22:                                           ; preds = %merge12
   %mgr25 = load i64, ptr %mgr, align 8, !dbg !103
   %worker_id26 = load i64, ptr %worker_id, align 8, !dbg !103
   %a.ptr27 = inttoptr i64 %mgr25 to ptr, !dbg !103
   call void @mark_terminated(ptr %a.ptr27, i64 %worker_id26), !dbg !103
   ret i1 false, !dbg !105
 
-else23:                                           ; preds = %merge10
+else23:                                           ; preds = %merge12
   br label %merge24, !dbg !105
 
 merge24:                                          ; preds = %else23
@@ -686,6 +692,8 @@ merge24:                                          ; preds = %else23
   call void @write_handle_at(ptr %a.ptr31, i64 %worker_id29, ptr %a.ptr32), !dbg !105
   ret i1 true, !dbg !106
 }
+
+declare i64 @WorkerConfig.__field_get_worker_binary_path(i64)
 
 declare i64 @str_eq(ptr, ptr)
 
@@ -730,16 +738,16 @@ merge:                                            ; preds = %else
   store i64 %idx7, ptr %h, align 8, !dbg !115
     #dbg_declare(ptr %h, !110, !DIExpression(), !116)
   %mgr8 = load i64, ptr %mgr, align 8, !dbg !117
-  %xm.ptr9 = inttoptr i64 %mgr8 to ptr, !dbg !117
-  %fget10 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr9), !dbg !117
+  %call9 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr8), !dbg !117
+  %call10 = call i64 @WorkerConfig.__field_get_shmem_size_bytes(i64 %call9), !dbg !117
   %size = alloca i64, align 8, !dbg !117
-  store i64 %fget10, ptr %size, align 8, !dbg !117
+  store i64 %call10, ptr %size, align 8, !dbg !117
     #dbg_declare(ptr %size, !111, !DIExpression(), !118)
   %mgr11 = load i64, ptr %mgr, align 8, !dbg !117
   %xm.ptr12 = inttoptr i64 %mgr11 to ptr, !dbg !117
   %fget13 = call i64 @ProcessFfiManager.__field_get_spawner(ptr %xm.ptr12), !dbg !117
   %h14 = load i64, ptr %h, align 8, !dbg !117
-  %call15 = call i64 @worker_spawner_kill(i64 %fget13, i64 %h14, i64 %fget10), !dbg !117
+  %call15 = call i64 @worker_spawner_kill(i64 %fget13, i64 %h14, i64 %call10), !dbg !117
   %mgr16 = load i64, ptr %mgr, align 8, !dbg !117
   %worker_id17 = load i64, ptr %worker_id, align 8, !dbg !117
   %h18 = load i64, ptr %h, align 8, !dbg !117
@@ -799,27 +807,35 @@ while.body:                                       ; preds = %while.cond
 while.end:                                        ; preds = %while.cond
   %call10 = call i64 @List.new(), !dbg !133
   %mgr11 = load i64, ptr %mgr, align 8, !dbg !133
-  %fset = call i64 @ProcessFfiManager.__field_set_worker_ids(i64 %mgr11, i64 %call10), !dbg !133
-  %call12 = call i64 @List.new(), !dbg !134
-  %mgr13 = load i64, ptr %mgr, align 8, !dbg !134
-  %fset14 = call i64 @ProcessFfiManager.__field_set_worker_states(i64 %mgr13, i64 %call12), !dbg !134
-  %call15 = call i64 @List.new(), !dbg !135
-  %mgr16 = load i64, ptr %mgr, align 8, !dbg !135
-  %fset17 = call i64 @ProcessFfiManager.__field_set_worker_restart_counts(i64 %mgr16, i64 %call15), !dbg !135
-  %call18 = call i64 @List.new(), !dbg !136
-  %mgr19 = load i64, ptr %mgr, align 8, !dbg !136
-  %fset20 = call i64 @ProcessFfiManager.__field_set_worker_call_counts(i64 %mgr19, i64 %call18), !dbg !136
-  %call21 = call i64 @List.new(), !dbg !137
-  %mgr22 = load i64, ptr %mgr, align 8, !dbg !137
-  %fset23 = call i64 @ProcessFfiManager.__field_set_worker_last_exit_codes(i64 %mgr22, i64 %call21), !dbg !137
-  %call24 = call i64 @List.new(), !dbg !138
-  %mgr25 = load i64, ptr %mgr, align 8, !dbg !138
-  %fset26 = call i64 @ProcessFfiManager.__field_set_worker_last_signals(i64 %mgr25, i64 %call24), !dbg !138
-  %call27 = call i64 @List.new(), !dbg !139
-  %mgr28 = load i64, ptr %mgr, align 8, !dbg !139
-  %fset29 = call i64 @ProcessFfiManager.__field_set_worker_handles(i64 %mgr28, i64 %call27), !dbg !139
-  %mgr30 = load i64, ptr %mgr, align 8, !dbg !140
-  %fset31 = call i64 @ProcessFfiManager.__field_set_is_initialized(i64 %mgr30, i64 0), !dbg !140
+  %xm.ptr12 = inttoptr i64 %mgr11 to ptr, !dbg !133
+  %fset = call i64 @ProcessFfiManager.__field_set_worker_ids(ptr %xm.ptr12, i64 %call10), !dbg !133
+  %call13 = call i64 @List.new(), !dbg !134
+  %mgr14 = load i64, ptr %mgr, align 8, !dbg !134
+  %xm.ptr15 = inttoptr i64 %mgr14 to ptr, !dbg !134
+  %fset16 = call i64 @ProcessFfiManager.__field_set_worker_states(ptr %xm.ptr15, i64 %call13), !dbg !134
+  %call17 = call i64 @List.new(), !dbg !135
+  %mgr18 = load i64, ptr %mgr, align 8, !dbg !135
+  %xm.ptr19 = inttoptr i64 %mgr18 to ptr, !dbg !135
+  %fset20 = call i64 @ProcessFfiManager.__field_set_worker_restart_counts(ptr %xm.ptr19, i64 %call17), !dbg !135
+  %call21 = call i64 @List.new(), !dbg !136
+  %mgr22 = load i64, ptr %mgr, align 8, !dbg !136
+  %xm.ptr23 = inttoptr i64 %mgr22 to ptr, !dbg !136
+  %fset24 = call i64 @ProcessFfiManager.__field_set_worker_call_counts(ptr %xm.ptr23, i64 %call21), !dbg !136
+  %call25 = call i64 @List.new(), !dbg !137
+  %mgr26 = load i64, ptr %mgr, align 8, !dbg !137
+  %xm.ptr27 = inttoptr i64 %mgr26 to ptr, !dbg !137
+  %fset28 = call i64 @ProcessFfiManager.__field_set_worker_last_exit_codes(ptr %xm.ptr27, i64 %call25), !dbg !137
+  %call29 = call i64 @List.new(), !dbg !138
+  %mgr30 = load i64, ptr %mgr, align 8, !dbg !138
+  %xm.ptr31 = inttoptr i64 %mgr30 to ptr, !dbg !138
+  %fset32 = call i64 @ProcessFfiManager.__field_set_worker_last_signals(ptr %xm.ptr31, i64 %call29), !dbg !138
+  %call33 = call i64 @List.new(), !dbg !139
+  %mgr34 = load i64, ptr %mgr, align 8, !dbg !139
+  %xm.ptr35 = inttoptr i64 %mgr34 to ptr, !dbg !139
+  %fset36 = call i64 @ProcessFfiManager.__field_set_worker_handles(ptr %xm.ptr35, i64 %call33), !dbg !139
+  %mgr37 = load i64, ptr %mgr, align 8, !dbg !140
+  %xm.ptr38 = inttoptr i64 %mgr37 to ptr, !dbg !140
+  %fset39 = call i64 @ProcessFfiManager.__field_set_is_initialized(ptr %xm.ptr38, i64 0), !dbg !140
   ret i1 true, !dbg !141
 }
 
@@ -870,16 +886,16 @@ merge:                                            ; preds = %else
   store i64 %idx7, ptr %h, align 8, !dbg !150
     #dbg_declare(ptr %h, !145, !DIExpression(), !151)
   %mgr8 = load i64, ptr %mgr, align 8, !dbg !152
-  %xm.ptr9 = inttoptr i64 %mgr8 to ptr, !dbg !152
-  %fget10 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr9), !dbg !152
+  %call9 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr8), !dbg !152
+  %call10 = call i64 @WorkerConfig.__field_get_shmem_size_bytes(i64 %call9), !dbg !152
   %size = alloca i64, align 8, !dbg !152
-  store i64 %fget10, ptr %size, align 8, !dbg !152
+  store i64 %call10, ptr %size, align 8, !dbg !152
     #dbg_declare(ptr %size, !146, !DIExpression(), !153)
   %mgr11 = load i64, ptr %mgr, align 8, !dbg !152
   %xm.ptr12 = inttoptr i64 %mgr11 to ptr, !dbg !152
   %fget13 = call i64 @ProcessFfiManager.__field_get_spawner(ptr %xm.ptr12), !dbg !152
   %h14 = load i64, ptr %h, align 8, !dbg !152
-  %call15 = call i64 @worker_spawner_release_resources(i64 %fget13, i64 %h14, i64 %fget10), !dbg !152
+  %call15 = call i64 @worker_spawner_release_resources(i64 %fget13, i64 %h14, i64 %call10), !dbg !152
   %mgr16 = load i64, ptr %mgr, align 8, !dbg !152
   %worker_id17 = load i64, ptr %worker_id, align 8, !dbg !152
   %h18 = load i64, ptr %h, align 8, !dbg !152

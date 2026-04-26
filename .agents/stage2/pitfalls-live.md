@@ -1181,3 +1181,33 @@ If non-null → GEP to read tag byte. Merge via phi node.
   built-in cast forms in the checker and lower to `bitcast`
   (same-width) or `zext`/`trunc` (different width) in codegen. Out of
   scope for the P-LIVE-050 phases.
+
+## P-LIVE-054: select_set_try_poll crashes when a SelectCase is in Ready state — segfault in __safe_len
+
+- **Symptom**: `bazel test //bootstrap/tests:t510_select` and
+  `:t670_async_select_smoke` segfault (exit 139) at `__safe_len + 4`,
+  with x0 = 0x301 (small int used as pointer). Crash happens when the
+  test calls `select_set_try_poll(set)` after `select_set_case_mark_ready`
+  has marked at least one case as `Ready`.
+- **Behavior**: `select_set_try_poll` (`bootstrap/stage2/src/runtime/channel/select.vl:458`)
+  iterates `set.cases`, finds the Ready case, calls `select_set_resolve`
+  which mutates the set, then attempts `make_result(best_index, winning_case)`.
+  Crash appears between resolve and make_result.
+- **When introduced**: surfaced after P-LIVE-050 Phase 5d seed refresh
+  (2026-04-26). Old seed masked the crash; new seed (built from current
+  src/) exposes it. Likely interaction with H-S2-007 (List<StructT>.push
+  heap-pointer-fragility) — `winning_case` is a struct copy from
+  `set.cases[best_index]` whose heap-allocated fields may share storage
+  with the list; when `select_set_resolve` mutates, the copy aliases.
+- **Workaround**: `t510_select` and `t670_async_select_smoke` are tagged
+  `manual` in `bootstrap/tests/BUILD.bazel` to keep them out of the
+  default test suite while the regression is investigated.
+- **Fix path**: 
+  1. Reproduce with minimal test case (single-Ready case poll loop).
+  2. Inspect generated IR for `set.cases[best_index]` — verify struct
+     copy semantics (memcpy vs aliased pointer).
+  3. If heap-fragile struct copy, fix codegen for `List<StructT>.__index`
+     to deep-copy out string/list fields (parallel to H-S2-007 push fix).
+  4. Alternative: rewrite `select_set_try_poll` to access fields directly
+     without the intermediate `winning_case` copy.
+- **Status**: OPEN, P-LIVE-050 Phase 5d follow-up.

@@ -171,11 +171,11 @@ declare i64 @TypeExpr.RawPtr()
 
 declare i64 @CodegenCtx.__field_get_ty_ptr(i64)
 
-declare i64 @TypeExpr.Ref()
+declare ptr @TypeExpr.Ref(i64)
 
-declare i64 @TypeExpr.Slice()
+declare ptr @TypeExpr.Slice(i64)
 
-declare i64 @TypeExpr.Named()
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @NamedTypeExpr.__field_get_name(i64)
 

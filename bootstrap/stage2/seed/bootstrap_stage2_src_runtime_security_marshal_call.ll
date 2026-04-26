@@ -271,7 +271,7 @@ merge33:                                          ; preds = %else32, %then31
     #dbg_declare(ptr %ncalls, !28, !DIExpression(), !44)
   br label %while.cond, !dbg !45
 
-while.cond:                                       ; preds = %while.end73, %merge33
+while.cond:                                       ; preds = %while.end74, %merge33
   %c40 = load i64, ptr %c, align 8, !dbg !45
   %lt41 = icmp slt i64 %c40, %call39, !dbg !45
   %lt.i6442 = zext i1 %lt41 to i64, !dbg !45
@@ -306,17 +306,19 @@ merge53:                                          ; preds = %else52
   %shmem_addr54 = load i64, ptr %shmem_addr, align 8, !dbg !49
   %off55 = load i64, ptr %off, align 8, !dbg !49
   %add56 = add i64 %shmem_addr54, %off55, !dbg !49
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !49
-  %fget = call i64 @BatchCall.__field_get_fn_id(ptr %f.ptr), !dbg !49
+  %s.ptr = inttoptr i64 %idx to ptr, !dbg !49
+  %field = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !49
+  %fn_id = load i64, ptr %field, align 8, !dbg !49
   %vstore.ptr57 = inttoptr i64 %add56 to ptr, !dbg !49
-  store volatile i64 %fget, ptr %vstore.ptr57, align 8, !dbg !49
+  store volatile i64 %fn_id, ptr %vstore.ptr57, align 8, !dbg !49
   %shmem_addr58 = load i64, ptr %shmem_addr, align 8, !dbg !49
   %off59 = load i64, ptr %off, align 8, !dbg !49
   %add60 = add i64 %shmem_addr58, %off59, !dbg !49
   %add61 = add i64 %add60, 8, !dbg !49
-  %f.ptr62 = inttoptr i64 %idx to ptr, !dbg !49
-  %fget63 = call i64 @BatchCall.__field_get_args(ptr %f.ptr62), !dbg !49
-  %call64 = call i64 @List.len(i64 %fget63), !dbg !49
+  %s.ptr62 = inttoptr i64 %idx to ptr, !dbg !49
+  %field63 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr62, i32 0, i32 1, !dbg !49
+  %args = load i64, ptr %field63, align 8, !dbg !49
+  %call64 = call i64 @List.len(i64 %args), !dbg !49
   %vstore.ptr65 = inttoptr i64 %add61 to ptr, !dbg !49
   store volatile i64 %call64, ptr %vstore.ptr65, align 8, !dbg !49
   %off66 = load i64, ptr %off, align 8, !dbg !50
@@ -325,59 +327,61 @@ merge53:                                          ; preds = %else52
   %i = alloca i64, align 8, !dbg !51
   store i64 0, ptr %i, align 8, !dbg !51
     #dbg_declare(ptr %i, !30, !DIExpression(), !52)
-  %f.ptr68 = inttoptr i64 %idx to ptr, !dbg !53
-  %fget69 = call i64 @BatchCall.__field_get_args(ptr %f.ptr68), !dbg !53
-  %call70 = call i64 @List.len(i64 %fget69), !dbg !53
+  %s.ptr68 = inttoptr i64 %idx to ptr, !dbg !53
+  %field69 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr68, i32 0, i32 1, !dbg !53
+  %args70 = load i64, ptr %field69, align 8, !dbg !53
+  %call71 = call i64 @List.len(i64 %args70), !dbg !53
   %nargs = alloca i64, align 8, !dbg !53
-  store i64 %call70, ptr %nargs, align 8, !dbg !53
+  store i64 %call71, ptr %nargs, align 8, !dbg !53
     #dbg_declare(ptr %nargs, !31, !DIExpression(), !54)
-  br label %while.cond71, !dbg !55
+  br label %while.cond72, !dbg !55
 
-while.cond71:                                     ; preds = %merge91, %merge53
-  %i74 = load i64, ptr %i, align 8, !dbg !55
-  %lt75 = icmp slt i64 %i74, %call70, !dbg !55
-  %lt.i6476 = zext i1 %lt75 to i64, !dbg !55
-  %cond77 = trunc i64 %lt.i6476 to i1, !dbg !55
-  br i1 %cond77, label %while.body72, label %while.end73, !dbg !55
+while.cond72:                                     ; preds = %merge93, %merge53
+  %i75 = load i64, ptr %i, align 8, !dbg !55
+  %lt76 = icmp slt i64 %i75, %call71, !dbg !55
+  %lt.i6477 = zext i1 %lt76 to i64, !dbg !55
+  %cond78 = trunc i64 %lt.i6477 to i1, !dbg !55
+  br i1 %cond78, label %while.body73, label %while.end74, !dbg !55
 
-while.body72:                                     ; preds = %while.cond71
-  %f.ptr78 = inttoptr i64 %idx to ptr, !dbg !56
-  %fget79 = call i64 @BatchCall.__field_get_args(ptr %f.ptr78), !dbg !56
-  %i80 = load i64, ptr %i, align 8, !dbg !56
-  %idx81 = call i64 @List.__index(i64 %fget79, i64 %i80), !dbg !56
+while.body73:                                     ; preds = %while.cond72
+  %s.ptr79 = inttoptr i64 %idx to ptr, !dbg !56
+  %field80 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr79, i32 0, i32 1, !dbg !56
+  %args81 = load i64, ptr %field80, align 8, !dbg !56
+  %i82 = load i64, ptr %i, align 8, !dbg !56
+  %idx83 = call i64 @List.__index(i64 %args81, i64 %i82), !dbg !56
   %a = alloca i64, align 8, !dbg !56
-  store i64 %idx81, ptr %a, align 8, !dbg !56
+  store i64 %idx83, ptr %a, align 8, !dbg !56
     #dbg_declare(ptr %a, !32, !DIExpression(), !57)
-  %shmem_addr82 = load i64, ptr %shmem_addr, align 8, !dbg !58
-  %arg_max83 = load i64, ptr %arg_max, align 8, !dbg !58
-  %off84 = load i64, ptr %off, align 8, !dbg !58
-  %call85 = call i64 @encode_one_arg(i64 %shmem_addr82, i64 %arg_max83, i64 %off84, i64 %idx81), !dbg !58
+  %shmem_addr84 = load i64, ptr %shmem_addr, align 8, !dbg !58
+  %arg_max85 = load i64, ptr %arg_max, align 8, !dbg !58
+  %off86 = load i64, ptr %off, align 8, !dbg !58
+  %call87 = call i64 @encode_one_arg(i64 %shmem_addr84, i64 %arg_max85, i64 %off86, i64 %idx83), !dbg !58
   %next = alloca i64, align 8, !dbg !58
-  store i64 %call85, ptr %next, align 8, !dbg !58
+  store i64 %call87, ptr %next, align 8, !dbg !58
     #dbg_declare(ptr %next, !33, !DIExpression(), !59)
-  %lt86 = icmp slt i64 %call85, 0, !dbg !58
-  %lt.i6487 = zext i1 %lt86 to i64, !dbg !58
-  %cond88 = trunc i64 %lt.i6487 to i1, !dbg !58
-  br i1 %cond88, label %then89, label %else90, !dbg !58
+  %lt88 = icmp slt i64 %call87, 0, !dbg !58
+  %lt.i6489 = zext i1 %lt88 to i64, !dbg !58
+  %cond90 = trunc i64 %lt.i6489 to i1, !dbg !58
+  br i1 %cond90, label %then91, label %else92, !dbg !58
 
-while.end73:                                      ; preds = %while.cond71
-  %c94 = load i64, ptr %c, align 8, !dbg !60
-  %add95 = add i64 %c94, 1, !dbg !60
-  store i64 %add95, ptr %c, align 8, !dbg !60
+while.end74:                                      ; preds = %while.cond72
+  %c96 = load i64, ptr %c, align 8, !dbg !60
+  %add97 = add i64 %c96, 1, !dbg !60
+  store i64 %add97, ptr %c, align 8, !dbg !60
   br label %while.cond, !dbg !60
 
-then89:                                           ; preds = %while.body72
-  ret i64 %call85, !dbg !61
+then91:                                           ; preds = %while.body73
+  ret i64 %call87, !dbg !61
 
-else90:                                           ; preds = %while.body72
-  br label %merge91, !dbg !61
+else92:                                           ; preds = %while.body73
+  br label %merge93, !dbg !61
 
-merge91:                                          ; preds = %else90
-  store i64 %call85, ptr %off, align 8, !dbg !62
-  %i92 = load i64, ptr %i, align 8, !dbg !63
-  %add93 = add i64 %i92, 1, !dbg !63
-  store i64 %add93, ptr %i, align 8, !dbg !63
-  br label %while.cond71, !dbg !63
+merge93:                                          ; preds = %else92
+  store i64 %call87, ptr %off, align 8, !dbg !62
+  %i94 = load i64, ptr %i, align 8, !dbg !63
+  %add95 = add i64 %i94, 1, !dbg !63
+  store i64 %add95, ptr %i, align 8, !dbg !63
+  br label %while.cond72, !dbg !63
 }
 
 declare i64 @encode_one_arg(i64, i64, i64, i64)
@@ -808,14 +812,14 @@ else17:                                           ; preds = %merge
 
 merge18:                                          ; preds = %else17
   %mgr24 = load i64, ptr %mgr, align 8, !dbg !139
-  %xm.ptr25 = inttoptr i64 %mgr24 to ptr, !dbg !139
-  %fget26 = call i64 @ProcessFfiManager.__field_get_config(ptr %xm.ptr25), !dbg !139
+  %call25 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr24), !dbg !139
+  %call26 = call i64 @WorkerConfig.__field_get_shmem_size_bytes(i64 %call25), !dbg !139
   %shmem_size = alloca i64, align 8, !dbg !139
-  store i64 %fget26, ptr %shmem_size, align 8, !dbg !139
+  store i64 %call26, ptr %shmem_size, align 8, !dbg !139
     #dbg_declare(ptr %shmem_size, !125, !DIExpression(), !140)
   %calls27 = load i64, ptr %calls, align 8, !dbg !141
   %a.ptr28 = inttoptr i64 %calls27 to ptr, !dbg !141
-  %call29 = call i64 @batch_encode(i64 %call14, i64 %fget26, ptr %a.ptr28), !dbg !141
+  %call29 = call i64 @batch_encode(i64 %call14, i64 %call26, ptr %a.ptr28), !dbg !141
   %enc_rc = alloca i64, align 8, !dbg !141
   store i64 %call29, ptr %enc_rc, align 8, !dbg !141
     #dbg_declare(ptr %enc_rc, !126, !DIExpression(), !142)
@@ -886,7 +890,7 @@ else58:                                           ; preds = %merge46
 merge59:                                          ; preds = %else58
   %calls65 = load i64, ptr %calls, align 8, !dbg !150
   %call66 = call i64 @List.len(i64 %calls65), !dbg !150
-  %call67 = call ptr @batch_decode(i64 %call14, i64 %fget26, i64 %call66), !dbg !150
+  %call67 = call ptr @batch_decode(i64 %call14, i64 %call26, i64 %call66), !dbg !150
   %r.nat = ptrtoint ptr %call67 to i64, !dbg !150
   %ret.ptr68 = inttoptr i64 %r.nat to ptr, !dbg !150
   ret ptr %ret.ptr68, !dbg !150
@@ -895,6 +899,8 @@ merge59:                                          ; preds = %else58
 declare i64 @ProcessFfiManager.__field_get_worker_handles(i64)
 
 declare i64 @worker_handle_shmem_addr(i64)
+
+declare i64 @WorkerConfig.__field_get_shmem_size_bytes(i64)
 
 declare i64 @ProcessFfiManager.__field_get_config(i64)
 

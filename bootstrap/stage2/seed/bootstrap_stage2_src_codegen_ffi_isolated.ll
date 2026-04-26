@@ -1854,7 +1854,7 @@ match.arm82:                                      ; preds = %match.next8
 
 declare i64 @TypeExpr.RawPtr()
 
-declare i64 @TypeExpr.Named()
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @NamedTypeExpr.__field_get_name(i64)
 
@@ -1982,13 +1982,13 @@ match.arm55:                                      ; preds = %match.next48
   ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr), !dbg !274
 }
 
-declare i64 @TypeExpr.Ref()
+declare ptr @TypeExpr.Ref(i64)
 
-declare i64 @TypeExpr.Slice()
+declare ptr @TypeExpr.Slice(i64)
 
-declare i64 @TypeExpr.Array()
+declare ptr @TypeExpr.Array(i64)
 
-declare i64 @TypeExpr.Generic()
+declare ptr @TypeExpr.Generic(i64)
 
 declare i64 @GenericTypeExpr.__field_get_name(i64)
 

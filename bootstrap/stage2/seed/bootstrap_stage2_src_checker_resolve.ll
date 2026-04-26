@@ -406,7 +406,7 @@ match.arm188:                                     ; preds = %match.next143
   ret ptr %ret.ptr195, !dbg !26
 }
 
-declare i64 @TypeExpr.Named()
+declare ptr @TypeExpr.Named(i64)
 
 define i64 @Checker.resolve_builtin_or_named(ptr %0, ptr %1, i64 %2) !dbg !76 {
 entry:
@@ -731,7 +731,7 @@ declare i64 @NamedTypeExpr.__field_get_name(i64)
 
 declare i64 @NamedTypeExpr.__field_get_pos(i64)
 
-declare i64 @TypeExpr.Generic()
+declare ptr @TypeExpr.Generic(i64)
 
 declare i64 @List.new()
 
@@ -944,15 +944,15 @@ match.arm84:                                      ; preds = %match.next82
   br label %match.end78, !dbg !80
 }
 
-declare i64 @Type.GenericInst(i64)
+declare ptr @Type.GenericInst(i64)
 
 declare noalias ptr @malloc(i32)
 
-declare i64 @TypeExpr.Ref()
+declare ptr @TypeExpr.Ref(i64)
 
 declare i64 @RefTypeExpr.__field_get_elem(i64)
 
-declare i64 @Type.Ref(i64)
+declare ptr @Type.Ref(i64)
 
 declare i64 @RefTypeExpr.__field_get_mutable(i64)
 
@@ -962,25 +962,25 @@ declare i64 @RawPtrTypeExpr.__field_get_elem(i64)
 
 declare i64 @RawPtrTypeExpr.__field_get_mutable(i64)
 
-declare i64 @TypeExpr.Slice()
+declare ptr @TypeExpr.Slice(i64)
 
 declare i64 @SliceTypeExpr.__field_get_elem(i64)
 
-declare i64 @Type.Slice(i64)
+declare ptr @Type.Slice(i64)
 
-declare i64 @TypeExpr.Array()
+declare ptr @TypeExpr.Array(i64)
 
 declare i64 @ArrayTypeExpr.__field_get_elem(i64)
 
-declare i64 @Type.Array(i64)
+declare ptr @Type.Array(i64)
 
-declare i64 @TypeExpr.Func()
+declare ptr @TypeExpr.Func(i64)
 
 declare i64 @FuncTypeExpr.__field_get_params(i64)
 
 declare i64 @FuncTypeExpr.__field_get_ret(i64)
 
-declare i64 @Type.Func(i64)
+declare ptr @Type.Func(i64)
 
 declare i64 @TypeExpr.Infer()
 

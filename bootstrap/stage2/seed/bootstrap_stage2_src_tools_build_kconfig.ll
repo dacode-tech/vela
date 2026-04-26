@@ -2314,7 +2314,7 @@ then77:                                           ; preds = %then70
   %target = load i64, ptr %field85, align 8, !dbg !286
   %s.ptr86 = inttoptr i64 %target to ptr, !dbg !286
   %field87 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr86, i32 0, i32 0, !dbg !286
-  %arch = load i64, ptr %field87, align 8, !dbg !286
+  store i64 %fget81, ptr %field87, align 8, !dbg !286
   br label %merge79, !dbg !286
 
 else78:                                           ; preds = %then70
@@ -2338,7 +2338,7 @@ then93:                                           ; preds = %merge79
   %target102 = load i64, ptr %field101, align 8, !dbg !287
   %s.ptr103 = inttoptr i64 %target102 to ptr, !dbg !287
   %field104 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr103, i32 0, i32 1, !dbg !287
-  %os = load i64, ptr %field104, align 8, !dbg !287
+  store i64 %fget97, ptr %field104, align 8, !dbg !287
   br label %merge95, !dbg !287
 
 else94:                                           ; preds = %merge79
@@ -2362,7 +2362,7 @@ then110:                                          ; preds = %merge95
   %target119 = load i64, ptr %field118, align 8, !dbg !288
   %s.ptr120 = inttoptr i64 %target119 to ptr, !dbg !288
   %field121 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr120, i32 0, i32 2, !dbg !288
-  %cpu = load i64, ptr %field121, align 8, !dbg !288
+  store i64 %fget114, ptr %field121, align 8, !dbg !288
   br label %merge112, !dbg !288
 
 else111:                                          ; preds = %merge95
@@ -2386,7 +2386,7 @@ then127:                                          ; preds = %merge112
   %target136 = load i64, ptr %field135, align 8, !dbg !289
   %s.ptr137 = inttoptr i64 %target136 to ptr, !dbg !289
   %field138 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr137, i32 0, i32 3, !dbg !289
-  %abi = load i64, ptr %field138, align 8, !dbg !289
+  store i64 %fget131, ptr %field138, align 8, !dbg !289
   br label %merge129, !dbg !289
 
 else128:                                          ; preds = %merge112
@@ -2410,7 +2410,7 @@ then144:                                          ; preds = %merge129
   %target153 = load i64, ptr %field152, align 8, !dbg !285
   %s.ptr154 = inttoptr i64 %target153 to ptr, !dbg !285
   %field155 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr154, i32 0, i32 4, !dbg !285
-  %vendor = load i64, ptr %field155, align 8, !dbg !285
+  store i64 %fget148, ptr %field155, align 8, !dbg !285
   br label %merge146, !dbg !285
 
 else145:                                          ; preds = %merge129
@@ -2497,17 +2497,17 @@ entry:
   %target = load i64, ptr %field, align 8, !dbg !294
   %s.ptr4 = inttoptr i64 %target to ptr, !dbg !294
   %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 0, !dbg !294
-  %arch6 = load i64, ptr %field5, align 8, !dbg !294
-  %os7 = load ptr, ptr %os, align 8, !dbg !295
-  %v.i648 = ptrtoint ptr %os7 to i64, !dbg !295
-  %config9 = load ptr, ptr %config, align 8, !dbg !295
-  %v.i6410 = ptrtoint ptr %config9 to i64, !dbg !295
-  %s.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !295
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 1, !dbg !295
-  %target13 = load i64, ptr %field12, align 8, !dbg !295
-  %s.ptr14 = inttoptr i64 %target13 to ptr, !dbg !295
-  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 1, !dbg !295
-  %os16 = load i64, ptr %field15, align 8, !dbg !295
+  store i64 %v.i64, ptr %field5, align 8, !dbg !294
+  %os6 = load ptr, ptr %os, align 8, !dbg !295
+  %v.i647 = ptrtoint ptr %os6 to i64, !dbg !295
+  %config8 = load ptr, ptr %config, align 8, !dbg !295
+  %v.i649 = ptrtoint ptr %config8 to i64, !dbg !295
+  %s.ptr10 = inttoptr i64 %v.i649 to ptr, !dbg !295
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 1, !dbg !295
+  %target12 = load i64, ptr %field11, align 8, !dbg !295
+  %s.ptr13 = inttoptr i64 %target12 to ptr, !dbg !295
+  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr13, i32 0, i32 1, !dbg !295
+  store i64 %v.i647, ptr %field14, align 8, !dbg !295
   ret void, !dbg !295
 }
 

@@ -228,13 +228,7 @@ fn main() void {
     const bt_format_changed = yn(str_eq(bt_format, zero_format) == 0)
     println("bt format changed from empty: {bt_format_changed}")
     const bt_compact = backtrace_format_compact(bt)
-    // TODO(compiler-bug): formatter at runtime/panic/unwind.vl:242 renders
-    // `{f.address}` as literal `f.address}` (missing `{` after `\n  [`).
-    // Reproduces under both velac2_seed and velac2_frozen; likely a lexer
-    // bug in interpolated-string parsing of `\n` immediately followed by
-    // `{...}`. When fixed, update bt_compact_expected to use the real
-    // addresses (8192, 4660).
-    const bt_compact_expected = "backtrace (compact):" + NL + "  [f.address}]" + NL + "  [f.address}]"
+    const bt_compact_expected = "backtrace (compact):" + NL + "  [8192]" + NL + "  [4660]"
     const bt_compact_exact = yn(str_eq(bt_compact, bt_compact_expected))
     println("bt compact exact: {bt_compact_exact}")
     const bt_compact_changed = yn(str_eq(bt_compact, zero_compact) == 0)

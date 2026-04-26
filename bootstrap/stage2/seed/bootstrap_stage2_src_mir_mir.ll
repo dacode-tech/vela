@@ -1733,14 +1733,15 @@ for.body:                                         ; preds = %for.cond
   %locals3 = load i64, ptr %locals, align 8, !dbg !103
   %i4 = load i64, ptr %i, align 8, !dbg !103
   %idx = call i64 @List.__index(i64 %locals3, i64 %i4), !dbg !103
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !103
-  %fget = call i64 @MirLocal.__field_get_id(ptr %f.ptr), !dbg !103
+  %s.ptr = inttoptr i64 %idx to ptr, !dbg !103
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !103
+  %id = load i64, ptr %field, align 8, !dbg !103
   %place5 = load ptr, ptr %place, align 8, !dbg !103
   %v.i64 = ptrtoint ptr %place5 to i64, !dbg !103
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !103
-  %field = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !103
-  %local_id = load i64, ptr %field, align 8, !dbg !103
-  %eq = icmp eq i64 %fget, %local_id, !dbg !103
+  %s.ptr6 = inttoptr i64 %v.i64 to ptr, !dbg !103
+  %field7 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr6, i32 0, i32 0, !dbg !103
+  %local_id = load i64, ptr %field7, align 8, !dbg !103
+  %eq = icmp eq i64 %id, %local_id, !dbg !103
   %eq.i64 = zext i1 %eq to i64, !dbg !103
   %cond = trunc i64 %eq.i64 to i1, !dbg !103
   br i1 %cond, label %then, label %else, !dbg !103
@@ -1752,23 +1753,24 @@ for.inc:                                          ; preds = %merge
   br label %for.cond, !dbg !104
 
 for.end:                                          ; preds = %for.cond
-  %place11 = load ptr, ptr %place, align 8, !dbg !105
-  %v.i6412 = ptrtoint ptr %place11 to i64, !dbg !105
-  %s.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !105
-  %field14 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr13, i32 0, i32 1, !dbg !105
-  %projections = load i64, ptr %field14, align 8, !dbg !105
-  %call15 = call i64 @List.len(i64 %projections), !dbg !105
-  %i16 = alloca i64, align 8, !dbg !105
-  store i64 0, ptr %i16, align 8, !dbg !105
-  br label %for.cond17, !dbg !105
+  %place13 = load ptr, ptr %place, align 8, !dbg !105
+  %v.i6414 = ptrtoint ptr %place13 to i64, !dbg !105
+  %s.ptr15 = inttoptr i64 %v.i6414 to ptr, !dbg !105
+  %field16 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr15, i32 0, i32 1, !dbg !105
+  %projections = load i64, ptr %field16, align 8, !dbg !105
+  %call17 = call i64 @List.len(i64 %projections), !dbg !105
+  %i18 = alloca i64, align 8, !dbg !105
+  store i64 0, ptr %i18, align 8, !dbg !105
+  br label %for.cond19, !dbg !105
 
 then:                                             ; preds = %for.body
-  %locals6 = load i64, ptr %locals, align 8, !dbg !106
-  %i7 = load i64, ptr %i, align 8, !dbg !106
-  %idx8 = call i64 @List.__index(i64 %locals6, i64 %i7), !dbg !106
-  %f.ptr9 = inttoptr i64 %idx8 to ptr, !dbg !106
-  %fget10 = call i64 @PhiMirInstr.__field_get_typ(ptr %f.ptr9), !dbg !106
-  store i64 %fget10, ptr %base_type, align 8, !dbg !106
+  %locals8 = load i64, ptr %locals, align 8, !dbg !106
+  %i9 = load i64, ptr %i, align 8, !dbg !106
+  %idx10 = call i64 @List.__index(i64 %locals8, i64 %i9), !dbg !106
+  %s.ptr11 = inttoptr i64 %idx10 to ptr, !dbg !106
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 2, !dbg !106
+  %typ = load i64, ptr %field12, align 8, !dbg !106
+  store i64 %typ, ptr %base_type, align 8, !dbg !106
   br label %merge, !dbg !104
 
 else:                                             ; preds = %for.body
@@ -1778,47 +1780,47 @@ merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ 0, %then ], [ 0, %else ], !dbg !104
   br label %for.inc, !dbg !104
 
-for.cond17:                                       ; preds = %for.inc19, %for.end
-  %i21 = load i64, ptr %i16, align 8, !dbg !105
-  %cmp22 = icmp slt i64 %i21, %call15, !dbg !105
-  br i1 %cmp22, label %for.body18, label %for.end20, !dbg !105
+for.cond19:                                       ; preds = %for.inc21, %for.end
+  %i23 = load i64, ptr %i18, align 8, !dbg !105
+  %cmp24 = icmp slt i64 %i23, %call17, !dbg !105
+  br i1 %cmp24, label %for.body20, label %for.end22, !dbg !105
 
-for.body18:                                       ; preds = %for.cond17
-  %place23 = load ptr, ptr %place, align 8, !dbg !107
-  %v.i6424 = ptrtoint ptr %place23 to i64, !dbg !107
-  %s.ptr25 = inttoptr i64 %v.i6424 to ptr, !dbg !107
-  %field26 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr25, i32 0, i32 1, !dbg !107
-  %projections27 = load i64, ptr %field26, align 8, !dbg !107
-  %i28 = load i64, ptr %i16, align 8, !dbg !107
-  %idx29 = call i64 @List.__index(i64 %projections27, i64 %i28), !dbg !107
+for.body20:                                       ; preds = %for.cond19
+  %place25 = load ptr, ptr %place, align 8, !dbg !107
+  %v.i6426 = ptrtoint ptr %place25 to i64, !dbg !107
+  %s.ptr27 = inttoptr i64 %v.i6426 to ptr, !dbg !107
+  %field28 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr27, i32 0, i32 1, !dbg !107
+  %projections29 = load i64, ptr %field28, align 8, !dbg !107
+  %i30 = load i64, ptr %i18, align 8, !dbg !107
+  %idx31 = call i64 @List.__index(i64 %projections29, i64 %i30), !dbg !107
   %proj = alloca i64, align 8, !dbg !107
-  store i64 %idx29, ptr %proj, align 8, !dbg !107
+  store i64 %idx31, ptr %proj, align 8, !dbg !107
     #dbg_declare(ptr %proj, !100, !DIExpression(), !108)
   %match.res = alloca i64, align 8, !dbg !107
   store i64 0, ptr %match.res, align 8, !dbg !107
-  %is.null = icmp eq i64 %idx29, 0, !dbg !107
+  %is.null = icmp eq i64 %idx31, 0, !dbg !107
   br i1 %is.null, label %tag.null, label %tag.gep, !dbg !107
 
-for.inc19:                                        ; preds = %match.end
-  %i.cur66 = load i64, ptr %i16, align 8, !dbg !109
-  %i.next67 = add i64 %i.cur66, 1, !dbg !109
-  store i64 %i.next67, ptr %i16, align 8, !dbg !109
-  br label %for.cond17, !dbg !109
+for.inc21:                                        ; preds = %match.end
+  %i.cur68 = load i64, ptr %i18, align 8, !dbg !109
+  %i.next69 = add i64 %i.cur68, 1, !dbg !109
+  store i64 %i.next69, ptr %i18, align 8, !dbg !109
+  br label %for.cond19, !dbg !109
 
-for.end20:                                        ; preds = %for.cond17
-  %base_type68 = load i64, ptr %base_type, align 8, !dbg !110
-  %ret.ptr = inttoptr i64 %base_type68 to ptr, !dbg !110
+for.end22:                                        ; preds = %for.cond19
+  %base_type70 = load i64, ptr %base_type, align 8, !dbg !110
+  %ret.ptr = inttoptr i64 %base_type70 to ptr, !dbg !110
   ret ptr %ret.ptr, !dbg !110
 
-tag.gep:                                          ; preds = %for.body18
-  %subj.ptr = inttoptr i64 %idx29 to ptr, !dbg !107
+tag.gep:                                          ; preds = %for.body20
+  %subj.ptr = inttoptr i64 %idx31 to ptr, !dbg !107
   %tag.ptr = getelementptr inbounds nuw %enum.MirProj, ptr %subj.ptr, i32 0, i32 0, !dbg !107
   %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !107
   %tag.ext = zext i8 %tag.i8 to i64, !dbg !107
   br label %tag.done, !dbg !107
 
-tag.null:                                         ; preds = %for.body18
-  %tag.mask = and i64 %idx29, 255, !dbg !107
+tag.null:                                         ; preds = %for.body20
+  %tag.mask = and i64 %idx31, 255, !dbg !107
   br label %tag.done, !dbg !107
 
 tag.done:                                         ; preds = %tag.null, %tag.gep
@@ -1826,88 +1828,88 @@ tag.done:                                         ; preds = %tag.null, %tag.gep
   %match.cmp = icmp eq i64 %tag, 1, !dbg !107
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !107
 
-match.end:                                        ; preds = %match.arm58, %match.next34, %match.end47, %match.arm
-  %match.val65 = load i64, ptr %match.res, align 8, !dbg !109
-  br label %for.inc19, !dbg !109
+match.end:                                        ; preds = %match.arm60, %match.next37, %match.end50, %match.arm
+  %match.val67 = load i64, ptr %match.res, align 8, !dbg !109
+  br label %for.inc21, !dbg !109
 
 match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %idx29 to ptr, !dbg !107
+  %subj.ptr2 = inttoptr i64 %idx31 to ptr, !dbg !107
   %pay.ptr = getelementptr inbounds nuw %enum.MirProj, ptr %subj.ptr2, i32 0, i32 1, !dbg !107
   %payload = load i64, ptr %pay.ptr, align 8, !dbg !107
-  %s.ptr30 = inttoptr i64 %payload to ptr, !dbg !111
-  %field31 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 2, !dbg !111
-  %typ = load i64, ptr %field31, align 8, !dbg !111
-  store i64 %typ, ptr %base_type, align 8, !dbg !111
-  store i64 %typ, ptr %match.res, align 8, !dbg !111
+  %s.ptr32 = inttoptr i64 %payload to ptr, !dbg !111
+  %field33 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr32, i32 0, i32 2, !dbg !111
+  %typ34 = load i64, ptr %field33, align 8, !dbg !111
+  store i64 %typ34, ptr %base_type, align 8, !dbg !111
+  store i64 %typ34, ptr %match.res, align 8, !dbg !111
   br label %match.end, !dbg !111
 
 match.next:                                       ; preds = %tag.done
-  %match.cmp33 = icmp eq i64 %tag, 0, !dbg !111
-  br i1 %match.cmp33, label %match.arm32, label %match.next34, !dbg !111
+  %match.cmp36 = icmp eq i64 %tag, 0, !dbg !111
+  br i1 %match.cmp36, label %match.arm35, label %match.next37, !dbg !111
 
-match.arm32:                                      ; preds = %match.next
-  %base_type35 = load i64, ptr %base_type, align 8, !dbg !111
-  %match.res36 = alloca i64, align 8, !dbg !111
-  store i64 0, ptr %match.res36, align 8, !dbg !111
-  %is.null37 = icmp eq i64 %base_type35, 0, !dbg !111
-  br i1 %is.null37, label %tag.null39, label %tag.gep38, !dbg !111
+match.arm35:                                      ; preds = %match.next
+  %base_type38 = load i64, ptr %base_type, align 8, !dbg !111
+  %match.res39 = alloca i64, align 8, !dbg !111
+  store i64 0, ptr %match.res39, align 8, !dbg !111
+  %is.null40 = icmp eq i64 %base_type38, 0, !dbg !111
+  br i1 %is.null40, label %tag.null42, label %tag.gep41, !dbg !111
 
-match.next34:                                     ; preds = %match.next
-  %match.cmp59 = icmp eq i64 %tag, 2, !dbg !112
-  br i1 %match.cmp59, label %match.arm58, label %match.end, !dbg !112
+match.next37:                                     ; preds = %match.next
+  %match.cmp61 = icmp eq i64 %tag, 2, !dbg !112
+  br i1 %match.cmp61, label %match.arm60, label %match.end, !dbg !112
 
-tag.gep38:                                        ; preds = %match.arm32
-  %subj.ptr41 = inttoptr i64 %base_type35 to ptr, !dbg !111
-  %tag.ptr42 = getelementptr inbounds nuw %Type, ptr %subj.ptr41, i32 0, i32 0, !dbg !111
-  %tag.i843 = load i8, ptr %tag.ptr42, align 1, !dbg !111
-  %tag.ext44 = zext i8 %tag.i843 to i64, !dbg !111
-  br label %tag.done40, !dbg !111
+tag.gep41:                                        ; preds = %match.arm35
+  %subj.ptr44 = inttoptr i64 %base_type38 to ptr, !dbg !111
+  %tag.ptr45 = getelementptr inbounds nuw %Type, ptr %subj.ptr44, i32 0, i32 0, !dbg !111
+  %tag.i846 = load i8, ptr %tag.ptr45, align 1, !dbg !111
+  %tag.ext47 = zext i8 %tag.i846 to i64, !dbg !111
+  br label %tag.done43, !dbg !111
 
-tag.null39:                                       ; preds = %match.arm32
-  %tag.mask45 = and i64 %base_type35, 255, !dbg !111
-  br label %tag.done40, !dbg !111
+tag.null42:                                       ; preds = %match.arm35
+  %tag.mask48 = and i64 %base_type38, 255, !dbg !111
+  br label %tag.done43, !dbg !111
 
-tag.done40:                                       ; preds = %tag.null39, %tag.gep38
-  %tag46 = phi i64 [ %tag.ext44, %tag.gep38 ], [ %tag.mask45, %tag.null39 ], !dbg !111
+tag.done43:                                       ; preds = %tag.null42, %tag.gep41
+  %tag49 = phi i64 [ %tag.ext47, %tag.gep41 ], [ %tag.mask48, %tag.null42 ], !dbg !111
   %ctor.ptr = call ptr @Type.Ref(), !dbg !111
   %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !111
   %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !111
   %ctag = zext i8 %ctag.i8 to i64, !dbg !111
-  %match.cmp49 = icmp eq i64 %tag46, %ctag, !dbg !111
-  br i1 %match.cmp49, label %match.arm48, label %match.next50, !dbg !111
+  %match.cmp52 = icmp eq i64 %tag49, %ctag, !dbg !111
+  br i1 %match.cmp52, label %match.arm51, label %match.next53, !dbg !111
 
-match.end47:                                      ; preds = %match.arm55, %match.arm48
-  %match.val = load i64, ptr %match.res36, align 8, !dbg !112
+match.end50:                                      ; preds = %match.arm57, %match.arm51
+  %match.val = load i64, ptr %match.res39, align 8, !dbg !112
   store i64 %match.val, ptr %match.res, align 8, !dbg !112
   br label %match.end, !dbg !112
 
-match.arm48:                                      ; preds = %tag.done40
-  %subj.ptr251 = inttoptr i64 %base_type35 to ptr, !dbg !111
-  %pay.ptr52 = getelementptr inbounds nuw %Type, ptr %subj.ptr251, i32 0, i32 1, !dbg !111
-  %payload53 = load i64, ptr %pay.ptr52, align 8, !dbg !111
-  %xm.ptr = inttoptr i64 %payload53 to ptr, !dbg !113
-  %fget54 = call i64 @RefTypeInfo.__field_get_elem(ptr %xm.ptr), !dbg !113
-  store i64 %fget54, ptr %base_type, align 8, !dbg !113
-  store i64 %fget54, ptr %match.res36, align 8, !dbg !113
-  br label %match.end47, !dbg !113
+match.arm51:                                      ; preds = %tag.done43
+  %subj.ptr254 = inttoptr i64 %base_type38 to ptr, !dbg !111
+  %pay.ptr55 = getelementptr inbounds nuw %Type, ptr %subj.ptr254, i32 0, i32 1, !dbg !111
+  %payload56 = load i64, ptr %pay.ptr55, align 8, !dbg !111
+  %xm.ptr = inttoptr i64 %payload56 to ptr, !dbg !113
+  %fget = call i64 @RefTypeInfo.__field_get_elem(ptr %xm.ptr), !dbg !113
+  store i64 %fget, ptr %base_type, align 8, !dbg !113
+  store i64 %fget, ptr %match.res39, align 8, !dbg !113
+  br label %match.end50, !dbg !113
 
-match.next50:                                     ; preds = %tag.done40
-  br label %match.arm55, !dbg !113
+match.next53:                                     ; preds = %tag.done43
+  br label %match.arm57, !dbg !113
 
-match.arm55:                                      ; preds = %match.next50
-  %etag56 = call ptr @Type.Error(), !dbg !112
-  %enum.i6457 = ptrtoint ptr %etag56 to i64, !dbg !112
-  store i64 %enum.i6457, ptr %base_type, align 8, !dbg !112
-  store i64 %enum.i6457, ptr %match.res36, align 8, !dbg !112
-  br label %match.end47, !dbg !112
+match.arm57:                                      ; preds = %match.next53
+  %etag58 = call ptr @Type.Error(), !dbg !112
+  %enum.i6459 = ptrtoint ptr %etag58 to i64, !dbg !112
+  store i64 %enum.i6459, ptr %base_type, align 8, !dbg !112
+  store i64 %enum.i6459, ptr %match.res39, align 8, !dbg !112
+  br label %match.end50, !dbg !112
 
-match.arm58:                                      ; preds = %match.next34
-  %subj.ptr260 = inttoptr i64 %idx29 to ptr, !dbg !112
-  %pay.ptr61 = getelementptr inbounds nuw %enum.MirProj, ptr %subj.ptr260, i32 0, i32 1, !dbg !112
-  %payload62 = load i64, ptr %pay.ptr61, align 8, !dbg !112
-  %s.ptr63 = inttoptr i64 %payload62 to ptr, !dbg !109
-  %field64 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr63, i32 0, i32 1, !dbg !109
-  %elem_type = load i64, ptr %field64, align 8, !dbg !109
+match.arm60:                                      ; preds = %match.next37
+  %subj.ptr262 = inttoptr i64 %idx31 to ptr, !dbg !112
+  %pay.ptr63 = getelementptr inbounds nuw %enum.MirProj, ptr %subj.ptr262, i32 0, i32 1, !dbg !112
+  %payload64 = load i64, ptr %pay.ptr63, align 8, !dbg !112
+  %s.ptr65 = inttoptr i64 %payload64 to ptr, !dbg !109
+  %field66 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr65, i32 0, i32 1, !dbg !109
+  %elem_type = load i64, ptr %field66, align 8, !dbg !109
   store i64 %elem_type, ptr %base_type, align 8, !dbg !109
   store i64 %elem_type, ptr %match.res, align 8, !dbg !109
   br label %match.end, !dbg !109
@@ -1917,7 +1919,7 @@ declare i64 @List.len(i64)
 
 declare i64 @List.__index(i64, i64)
 
-declare i64 @Type.Ref()
+declare ptr @Type.Ref(i64)
 
 declare i64 @RefTypeInfo.__field_get_elem(i64)
 

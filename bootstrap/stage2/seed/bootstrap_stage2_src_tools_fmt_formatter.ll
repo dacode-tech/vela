@@ -1523,7 +1523,7 @@ merge:                                            ; preds = %else
   %nl = alloca i64, align 8, !dbg !163
   store i64 %r.nat, ptr %nl, align 8, !dbg !163
     #dbg_declare(ptr %nl, !159, !DIExpression(), !164)
-  %result = alloca i64, align 8, !dbg !165
+  %result = alloca ptr, align 8, !dbg !165
   %lines3 = load i64, ptr %lines, align 8, !dbg !165
   %idx = call i64 @List.__index(i64 %lines3, i64 0), !dbg !165
   store i64 %idx, ptr %result, align 8, !dbg !165
@@ -1543,8 +1543,9 @@ while.cond:                                       ; preds = %while.body, %merge
   br i1 %cond7, label %while.body, label %while.end, !dbg !169
 
 while.body:                                       ; preds = %while.cond
-  %result8 = load i64, ptr %result, align 8, !dbg !170
-  %a.ptr = inttoptr i64 %result8 to ptr, !dbg !170
+  %result8 = load ptr, ptr %result, align 8, !dbg !170
+  %v.i64 = ptrtoint ptr %result8 to i64, !dbg !170
+  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !170
   %a.ptr9 = inttoptr i64 %r.nat to ptr, !dbg !170
   %call10 = call ptr @scat(ptr %a.ptr, ptr %a.ptr9), !dbg !170
   %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !170
@@ -1562,8 +1563,9 @@ while.body:                                       ; preds = %while.cond
   br label %while.cond, !dbg !171
 
 while.end:                                        ; preds = %while.cond
-  %result20 = load i64, ptr %result, align 8, !dbg !172
-  %ret.ptr = inttoptr i64 %result20 to ptr, !dbg !172
+  %result20 = load ptr, ptr %result, align 8, !dbg !172
+  %v.i6421 = ptrtoint ptr %result20 to i64, !dbg !172
+  %ret.ptr = inttoptr i64 %v.i6421 to ptr, !dbg !172
   ret ptr %ret.ptr, !dbg !172
 }
 

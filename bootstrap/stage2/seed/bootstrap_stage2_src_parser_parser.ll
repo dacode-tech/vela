@@ -358,16 +358,17 @@ while.body:                                       ; preds = %while.cond
   %t = alloca i64, align 8, !dbg !28
   store i64 %idx, ptr %t, align 8, !dbg !28
     #dbg_declare(ptr %t, !24, !DIExpression(), !29)
+  %call13 = call i64 @Token.__field_get_kind(i64 %idx), !dbg !28
   %etag = call i64 @TokenKind.Newline(), !dbg !28
-  %ne = icmp ne i64 %idx, %etag, !dbg !28
+  %ne = icmp ne i64 %call13, %etag, !dbg !28
   %ne.i64 = zext i1 %ne to i64, !dbg !28
-  %cond13 = trunc i64 %ne.i64 to i1, !dbg !28
-  br i1 %cond13, label %then, label %else, !dbg !28
+  %cond14 = trunc i64 %ne.i64 to i1, !dbg !28
+  br i1 %cond14, label %then, label %else, !dbg !28
 
 while.end:                                        ; preds = %while.cond
-  %call14 = call i64 @Pos.unknown(), !dbg !30
-  %call15 = call i64 @Token.eof(i64 %call14), !dbg !30
-  ret i64 %call15, !dbg !30
+  %call15 = call i64 @Pos.unknown(), !dbg !30
+  %call16 = call i64 @Token.eof(i64 %call15), !dbg !30
+  ret i64 %call16, !dbg !30
 
 then:                                             ; preds = %while.body
   ret i64 %idx, !dbg !31
@@ -2453,7 +2454,7 @@ declare i64 @TokenKind.RParen()
 
 declare i64 @TokenKind.KwSelf()
 
-declare i64 @TypeExpr.Named(i64)
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @Option.None()
 

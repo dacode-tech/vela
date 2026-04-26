@@ -705,79 +705,80 @@ merge:                                            ; preds = %else, %then
   store i64 %call26, ptr %save_bb, align 8, !dbg !118
     #dbg_declare(ptr %save_bb, !95, !DIExpression(), !119)
   %ctx27 = load i64, ptr %ctx, align 8, !dbg !120
-  %fset = call i64 @CodegenCtx.__field_set_current_fn(i64 %ctx27, i64 %call19), !dbg !120
+  %xm.ptr28 = inttoptr i64 %ctx27 to ptr, !dbg !120
+  %fset = call i64 @CodegenCtx.__field_set_current_fn(ptr %xm.ptr28, i64 %call19), !dbg !120
   %save_ret_name = alloca ptr, align 8, !dbg !121
   store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64), ptr %save_ret_name, align 8, !dbg !121
     #dbg_declare(ptr %save_ret_name, !96, !DIExpression(), !122)
-  %call28 = call i64 @abi_is_typed(), !dbg !121
-  %ne = icmp ne i64 %call28, 0, !dbg !121
+  %call29 = call i64 @abi_is_typed(), !dbg !121
+  %ne = icmp ne i64 %call29, 0, !dbg !121
   %ne.i64 = zext i1 %ne to i64, !dbg !121
-  %cond29 = trunc i64 %ne.i64 to i1, !dbg !121
-  br i1 %cond29, label %then30, label %else31, !dbg !121
+  %cond30 = trunc i64 %ne.i64 to i1, !dbg !121
+  br i1 %cond30, label %then31, label %else32, !dbg !121
 
-then30:                                           ; preds = %merge
-  %call33 = call ptr @abi_get_fn_ret(), !dbg !123
-  %r.nat34 = ptrtoint ptr %call33 to i64, !dbg !123
-  store i64 %r.nat34, ptr %save_ret_name, align 8, !dbg !123
+then31:                                           ; preds = %merge
+  %call34 = call ptr @abi_get_fn_ret(), !dbg !123
+  %r.nat35 = ptrtoint ptr %call34 to i64, !dbg !123
+  store i64 %r.nat35, ptr %save_ret_name, align 8, !dbg !123
   call void @abi_set_fn_ret(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !123
-  br label %merge32, !dbg !123
+  br label %merge33, !dbg !123
 
-else31:                                           ; preds = %merge
-  br label %merge32, !dbg !123
+else32:                                           ; preds = %merge
+  br label %merge33, !dbg !123
 
-merge32:                                          ; preds = %else31, %then30
-  %ifval35 = phi i64 [ 0, %then30 ], [ 0, %else31 ], !dbg !123
-  %ctx36 = load i64, ptr %ctx, align 8, !dbg !124
-  %xm.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !124
-  %fget38 = call i64 @CodegenCtx.__field_get_llvm_ctx(ptr %xm.ptr37), !dbg !124
-  %call39 = call i64 @LLVMAppendBasicBlockInContext(i64 %fget38, i64 %call19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr)), !dbg !124
-  %entry40 = alloca i64, align 8, !dbg !124
-  store i64 %call39, ptr %entry40, align 8, !dbg !124
-    #dbg_declare(ptr %entry40, !97, !DIExpression(), !125)
-  %ctx41 = load i64, ptr %ctx, align 8, !dbg !124
-  %xm.ptr42 = inttoptr i64 %ctx41 to ptr, !dbg !124
-  %fget43 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr42), !dbg !124
-  call void @LLVMPositionBuilderAtEnd(i64 %fget43, i64 %call39), !dbg !124
-  %ctx44 = load i64, ptr %ctx, align 8, !dbg !124
-  %call45 = call i64 @CodegenCtx.push_scope(i64 %ctx44), !dbg !124
+merge33:                                          ; preds = %else32, %then31
+  %ifval36 = phi i64 [ 0, %then31 ], [ 0, %else32 ], !dbg !123
+  %ctx37 = load i64, ptr %ctx, align 8, !dbg !124
+  %xm.ptr38 = inttoptr i64 %ctx37 to ptr, !dbg !124
+  %fget39 = call i64 @CodegenCtx.__field_get_llvm_ctx(ptr %xm.ptr38), !dbg !124
+  %call40 = call i64 @LLVMAppendBasicBlockInContext(i64 %fget39, i64 %call19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr)), !dbg !124
+  %entry41 = alloca i64, align 8, !dbg !124
+  store i64 %call40, ptr %entry41, align 8, !dbg !124
+    #dbg_declare(ptr %entry41, !97, !DIExpression(), !125)
+  %ctx42 = load i64, ptr %ctx, align 8, !dbg !124
+  %xm.ptr43 = inttoptr i64 %ctx42 to ptr, !dbg !124
+  %fget44 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr43), !dbg !124
+  call void @LLVMPositionBuilderAtEnd(i64 %fget44, i64 %call40), !dbg !124
+  %ctx45 = load i64, ptr %ctx, align 8, !dbg !124
+  %call46 = call i64 @CodegenCtx.push_scope(i64 %ctx45), !dbg !124
   %i = alloca i64, align 8, !dbg !126
   store i64 0, ptr %i, align 8, !dbg !126
   br label %for.cond, !dbg !126
 
-for.cond:                                         ; preds = %for.inc, %merge32
-  %i46 = load i64, ptr %i, align 8, !dbg !126
-  %cmp = icmp slt i64 %i46, %call3, !dbg !126
+for.cond:                                         ; preds = %for.inc, %merge33
+  %i47 = load i64, ptr %i, align 8, !dbg !126
+  %cmp = icmp slt i64 %i47, %call3, !dbg !126
   br i1 %cmp, label %for.body, label %for.end, !dbg !126
 
 for.body:                                         ; preds = %for.cond
-  %i47 = load i64, ptr %i, align 8, !dbg !127
-  %call48 = call i64 @LLVMGetParam(i64 %call19, i64 %i47), !dbg !127
+  %i48 = load i64, ptr %i, align 8, !dbg !127
+  %call49 = call i64 @LLVMGetParam(i64 %call19, i64 %i48), !dbg !127
   %param_val = alloca i64, align 8, !dbg !127
-  store i64 %call48, ptr %param_val, align 8, !dbg !127
+  store i64 %call49, ptr %param_val, align 8, !dbg !127
     #dbg_declare(ptr %param_val, !98, !DIExpression(), !128)
-  %i49 = load i64, ptr %i, align 8, !dbg !129
-  %idx = call i64 @List.__index(i64 %fget, i64 %i49), !dbg !129
-  %call50 = call i64 @ClosureParam.__field_get_name(i64 %idx), !dbg !129
+  %i50 = load i64, ptr %i, align 8, !dbg !129
+  %idx = call i64 @List.__index(i64 %fget, i64 %i50), !dbg !129
+  %call51 = call i64 @ClosureParam.__field_get_name(i64 %idx), !dbg !129
   %param_name = alloca i64, align 8, !dbg !129
-  store i64 %call50, ptr %param_name, align 8, !dbg !129
+  store i64 %call51, ptr %param_name, align 8, !dbg !129
     #dbg_declare(ptr %param_name, !99, !DIExpression(), !130)
-  %ctx51 = load i64, ptr %ctx, align 8, !dbg !131
-  %xm.ptr52 = inttoptr i64 %ctx51 to ptr, !dbg !131
-  %fget53 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr52), !dbg !131
-  %ctx54 = load i64, ptr %ctx, align 8, !dbg !131
-  %a.ptr55 = inttoptr i64 %ctx54 to ptr, !dbg !131
-  %call56 = call i64 @codegen_target_ty_size(ptr %a.ptr55), !dbg !131
-  %a.ptr57 = inttoptr i64 %call50 to ptr, !dbg !131
-  %call58 = call i64 @LLVMBuildAlloca(i64 %fget53, i64 %call56, ptr %a.ptr57), !dbg !131
+  %ctx52 = load i64, ptr %ctx, align 8, !dbg !131
+  %xm.ptr53 = inttoptr i64 %ctx52 to ptr, !dbg !131
+  %fget54 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr53), !dbg !131
+  %ctx55 = load i64, ptr %ctx, align 8, !dbg !131
+  %a.ptr56 = inttoptr i64 %ctx55 to ptr, !dbg !131
+  %call57 = call i64 @codegen_target_ty_size(ptr %a.ptr56), !dbg !131
+  %a.ptr58 = inttoptr i64 %call51 to ptr, !dbg !131
+  %call59 = call i64 @LLVMBuildAlloca(i64 %fget54, i64 %call57, ptr %a.ptr58), !dbg !131
   %alloca = alloca i64, align 8, !dbg !131
-  store i64 %call58, ptr %alloca, align 8, !dbg !131
+  store i64 %call59, ptr %alloca, align 8, !dbg !131
     #dbg_declare(ptr %alloca, !100, !DIExpression(), !132)
-  %ctx59 = load i64, ptr %ctx, align 8, !dbg !131
-  %xm.ptr60 = inttoptr i64 %ctx59 to ptr, !dbg !131
-  %fget61 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr60), !dbg !131
-  %call62 = call i64 @LLVMBuildStore(i64 %fget61, i64 %call48, i64 %call58), !dbg !131
-  %ctx63 = load i64, ptr %ctx, align 8, !dbg !131
-  %call64 = call i64 @CodegenCtx.define_sym_typed(i64 %ctx63, i64 %call50, i64 %call58, i64 1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !131
+  %ctx60 = load i64, ptr %ctx, align 8, !dbg !131
+  %xm.ptr61 = inttoptr i64 %ctx60 to ptr, !dbg !131
+  %fget62 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr61), !dbg !131
+  %call63 = call i64 @LLVMBuildStore(i64 %fget62, i64 %call49, i64 %call59), !dbg !131
+  %ctx64 = load i64, ptr %ctx, align 8, !dbg !131
+  %call65 = call i64 @CodegenCtx.define_sym_typed(i64 %ctx64, i64 %call51, i64 %call59, i64 1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !131
   br label %for.inc, !dbg !131
 
 for.inc:                                          ; preds = %for.body
@@ -787,115 +788,116 @@ for.inc:                                          ; preds = %for.body
   br label %for.cond, !dbg !131
 
 for.end:                                          ; preds = %for.cond
-  %ctx65 = load i64, ptr %ctx, align 8, !dbg !133
-  %e66 = load i64, ptr %e, align 8, !dbg !133
-  %xm.ptr67 = inttoptr i64 %e66 to ptr, !dbg !133
-  %fget68 = call i64 @ClosureExpr.__field_get_body(ptr %xm.ptr67), !dbg !133
-  %call69 = call i64 @codegen_expr(i64 %ctx65, i64 %fget68), !dbg !133
+  %ctx66 = load i64, ptr %ctx, align 8, !dbg !133
+  %e67 = load i64, ptr %e, align 8, !dbg !133
+  %xm.ptr68 = inttoptr i64 %e67 to ptr, !dbg !133
+  %fget69 = call i64 @ClosureExpr.__field_get_body(ptr %xm.ptr68), !dbg !133
+  %call70 = call i64 @codegen_expr(i64 %ctx66, i64 %fget69), !dbg !133
   %body_val = alloca i64, align 8, !dbg !133
-  store i64 %call69, ptr %body_val, align 8, !dbg !133
+  store i64 %call70, ptr %body_val, align 8, !dbg !133
     #dbg_declare(ptr %body_val, !101, !DIExpression(), !134)
-  %ctx70 = load i64, ptr %ctx, align 8, !dbg !135
-  %xm.ptr71 = inttoptr i64 %ctx70 to ptr, !dbg !135
-  %fget72 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr71), !dbg !135
-  %call73 = call i64 @LLVMGetInsertBlock(i64 %fget72), !dbg !135
+  %ctx71 = load i64, ptr %ctx, align 8, !dbg !135
+  %xm.ptr72 = inttoptr i64 %ctx71 to ptr, !dbg !135
+  %fget73 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr72), !dbg !135
+  %call74 = call i64 @LLVMGetInsertBlock(i64 %fget73), !dbg !135
   %cur_bb = alloca i64, align 8, !dbg !135
-  store i64 %call73, ptr %cur_bb, align 8, !dbg !135
+  store i64 %call74, ptr %cur_bb, align 8, !dbg !135
     #dbg_declare(ptr %cur_bb, !102, !DIExpression(), !136)
-  %ne74 = icmp ne i64 %call73, 0, !dbg !135
-  %ne.i6475 = zext i1 %ne74 to i64, !dbg !135
-  %cond76 = trunc i64 %ne.i6475 to i1, !dbg !135
-  br i1 %cond76, label %then77, label %else78, !dbg !135
+  %ne75 = icmp ne i64 %call74, 0, !dbg !135
+  %ne.i6476 = zext i1 %ne75 to i64, !dbg !135
+  %cond77 = trunc i64 %ne.i6476 to i1, !dbg !135
+  br i1 %cond77, label %then78, label %else79, !dbg !135
 
-then77:                                           ; preds = %for.end
-  %call80 = call i64 @LLVMGetBasicBlockTerminator(i64 %call73), !dbg !137
+then78:                                           ; preds = %for.end
+  %call81 = call i64 @LLVMGetBasicBlockTerminator(i64 %call74), !dbg !137
   %term = alloca i64, align 8, !dbg !137
-  store i64 %call80, ptr %term, align 8, !dbg !137
+  store i64 %call81, ptr %term, align 8, !dbg !137
     #dbg_declare(ptr %term, !103, !DIExpression(), !138)
-  %eq = icmp eq i64 %call80, 0, !dbg !137
+  %eq = icmp eq i64 %call81, 0, !dbg !137
   %eq.i64 = zext i1 %eq to i64, !dbg !137
-  %cond81 = trunc i64 %eq.i64 to i1, !dbg !137
-  br i1 %cond81, label %then82, label %else83, !dbg !137
+  %cond82 = trunc i64 %eq.i64 to i1, !dbg !137
+  br i1 %cond82, label %then83, label %else84, !dbg !137
 
-else78:                                           ; preds = %for.end
-  br label %merge79, !dbg !137
+else79:                                           ; preds = %for.end
+  br label %merge80, !dbg !137
 
-merge79:                                          ; preds = %else78, %merge84
-  %ifval105 = phi i64 [ %ifval104, %merge84 ], [ 0, %else78 ], !dbg !137
-  %ctx106 = load i64, ptr %ctx, align 8, !dbg !137
-  %call107 = call i64 @CodegenCtx.pop_scope(i64 %ctx106), !dbg !137
-  %ctx108 = load i64, ptr %ctx, align 8, !dbg !139
-  %fset109 = call i64 @CodegenCtx.__field_set_current_fn(i64 %ctx108, i64 %fget22), !dbg !139
-  %ne110 = icmp ne i64 %call26, 0, !dbg !139
-  %ne.i64111 = zext i1 %ne110 to i64, !dbg !139
-  %cond112 = trunc i64 %ne.i64111 to i1, !dbg !139
-  br i1 %cond112, label %then113, label %else114, !dbg !139
+merge80:                                          ; preds = %else79, %merge85
+  %ifval106 = phi i64 [ %ifval105, %merge85 ], [ 0, %else79 ], !dbg !137
+  %ctx107 = load i64, ptr %ctx, align 8, !dbg !137
+  %call108 = call i64 @CodegenCtx.pop_scope(i64 %ctx107), !dbg !137
+  %ctx109 = load i64, ptr %ctx, align 8, !dbg !139
+  %xm.ptr110 = inttoptr i64 %ctx109 to ptr, !dbg !139
+  %fset111 = call i64 @CodegenCtx.__field_set_current_fn(ptr %xm.ptr110, i64 %fget22), !dbg !139
+  %ne112 = icmp ne i64 %call26, 0, !dbg !139
+  %ne.i64113 = zext i1 %ne112 to i64, !dbg !139
+  %cond114 = trunc i64 %ne.i64113 to i1, !dbg !139
+  br i1 %cond114, label %then115, label %else116, !dbg !139
 
-then82:                                           ; preds = %then77
-  %ne85 = icmp ne i64 %call69, 0, !dbg !137
-  %ne.i6486 = zext i1 %ne85 to i64, !dbg !137
-  %cond87 = trunc i64 %ne.i6486 to i1, !dbg !137
-  br i1 %cond87, label %then88, label %else89, !dbg !137
+then83:                                           ; preds = %then78
+  %ne86 = icmp ne i64 %call70, 0, !dbg !137
+  %ne.i6487 = zext i1 %ne86 to i64, !dbg !137
+  %cond88 = trunc i64 %ne.i6487 to i1, !dbg !137
+  br i1 %cond88, label %then89, label %else90, !dbg !137
 
-else83:                                           ; preds = %then77
-  br label %merge84, !dbg !137
+else84:                                           ; preds = %then78
+  br label %merge85, !dbg !137
 
-merge84:                                          ; preds = %else83, %merge90
-  %ifval104 = phi i64 [ %ifval103, %merge90 ], [ 0, %else83 ], !dbg !137
-  br label %merge79, !dbg !137
+merge85:                                          ; preds = %else84, %merge91
+  %ifval105 = phi i64 [ %ifval104, %merge91 ], [ 0, %else84 ], !dbg !137
+  br label %merge80, !dbg !137
 
-then88:                                           ; preds = %then82
-  %ctx91 = load i64, ptr %ctx, align 8, !dbg !137
-  %xm.ptr92 = inttoptr i64 %ctx91 to ptr, !dbg !137
-  %fget93 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr92), !dbg !137
-  %call94 = call i64 @LLVMBuildRet(i64 %fget93, i64 %call69), !dbg !137
-  br label %merge90, !dbg !137
+then89:                                           ; preds = %then83
+  %ctx92 = load i64, ptr %ctx, align 8, !dbg !137
+  %xm.ptr93 = inttoptr i64 %ctx92 to ptr, !dbg !137
+  %fget94 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr93), !dbg !137
+  %call95 = call i64 @LLVMBuildRet(i64 %fget94, i64 %call70), !dbg !137
+  br label %merge91, !dbg !137
 
-else89:                                           ; preds = %then82
-  %ctx95 = load i64, ptr %ctx, align 8, !dbg !137
-  %xm.ptr96 = inttoptr i64 %ctx95 to ptr, !dbg !137
-  %fget97 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr96), !dbg !137
-  %ctx98 = load i64, ptr %ctx, align 8, !dbg !137
-  %a.ptr99 = inttoptr i64 %ctx98 to ptr, !dbg !137
-  %call100 = call i64 @codegen_target_ty_size(ptr %a.ptr99), !dbg !137
-  %call101 = call i64 @LLVMConstInt(i64 %call100, i64 0, i64 0), !dbg !137
-  %call102 = call i64 @LLVMBuildRet(i64 %fget97, i64 %call101), !dbg !137
-  br label %merge90, !dbg !137
+else90:                                           ; preds = %then83
+  %ctx96 = load i64, ptr %ctx, align 8, !dbg !137
+  %xm.ptr97 = inttoptr i64 %ctx96 to ptr, !dbg !137
+  %fget98 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr97), !dbg !137
+  %ctx99 = load i64, ptr %ctx, align 8, !dbg !137
+  %a.ptr100 = inttoptr i64 %ctx99 to ptr, !dbg !137
+  %call101 = call i64 @codegen_target_ty_size(ptr %a.ptr100), !dbg !137
+  %call102 = call i64 @LLVMConstInt(i64 %call101, i64 0, i64 0), !dbg !137
+  %call103 = call i64 @LLVMBuildRet(i64 %fget98, i64 %call102), !dbg !137
+  br label %merge91, !dbg !137
 
-merge90:                                          ; preds = %else89, %then88
-  %ifval103 = phi i64 [ %call94, %then88 ], [ %call102, %else89 ], !dbg !137
-  br label %merge84, !dbg !137
+merge91:                                          ; preds = %else90, %then89
+  %ifval104 = phi i64 [ %call95, %then89 ], [ %call103, %else90 ], !dbg !137
+  br label %merge85, !dbg !137
 
-then113:                                          ; preds = %merge79
-  %ctx116 = load i64, ptr %ctx, align 8, !dbg !139
-  %xm.ptr117 = inttoptr i64 %ctx116 to ptr, !dbg !139
-  %fget118 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr117), !dbg !139
-  call void @LLVMPositionBuilderAtEnd(i64 %fget118, i64 %call26), !dbg !139
-  br label %merge115, !dbg !139
+then115:                                          ; preds = %merge80
+  %ctx118 = load i64, ptr %ctx, align 8, !dbg !139
+  %xm.ptr119 = inttoptr i64 %ctx118 to ptr, !dbg !139
+  %fget120 = call i64 @CodegenCtx.__field_get_builder(ptr %xm.ptr119), !dbg !139
+  call void @LLVMPositionBuilderAtEnd(i64 %fget120, i64 %call26), !dbg !139
+  br label %merge117, !dbg !139
 
-else114:                                          ; preds = %merge79
-  br label %merge115, !dbg !139
+else116:                                          ; preds = %merge80
+  br label %merge117, !dbg !139
 
-merge115:                                         ; preds = %else114, %then113
-  %ifval119 = phi i64 [ 0, %then113 ], [ 0, %else114 ], !dbg !139
-  %call120 = call i64 @abi_is_typed(), !dbg !139
-  %ne121 = icmp ne i64 %call120, 0, !dbg !139
-  %ne.i64122 = zext i1 %ne121 to i64, !dbg !139
-  %cond123 = trunc i64 %ne.i64122 to i1, !dbg !139
-  br i1 %cond123, label %then124, label %else125, !dbg !139
+merge117:                                         ; preds = %else116, %then115
+  %ifval121 = phi i64 [ 0, %then115 ], [ 0, %else116 ], !dbg !139
+  %call122 = call i64 @abi_is_typed(), !dbg !139
+  %ne123 = icmp ne i64 %call122, 0, !dbg !139
+  %ne.i64124 = zext i1 %ne123 to i64, !dbg !139
+  %cond125 = trunc i64 %ne.i64124 to i1, !dbg !139
+  br i1 %cond125, label %then126, label %else127, !dbg !139
 
-then124:                                          ; preds = %merge115
-  %save_ret_name127 = load ptr, ptr %save_ret_name, align 8, !dbg !139
-  %v.i64 = ptrtoint ptr %save_ret_name127 to i64, !dbg !139
-  %a.ptr128 = inttoptr i64 %v.i64 to ptr, !dbg !139
-  call void @abi_set_fn_ret(ptr %a.ptr128), !dbg !139
-  br label %merge126, !dbg !139
+then126:                                          ; preds = %merge117
+  %save_ret_name129 = load ptr, ptr %save_ret_name, align 8, !dbg !139
+  %v.i64 = ptrtoint ptr %save_ret_name129 to i64, !dbg !139
+  %a.ptr130 = inttoptr i64 %v.i64 to ptr, !dbg !139
+  call void @abi_set_fn_ret(ptr %a.ptr130), !dbg !139
+  br label %merge128, !dbg !139
 
-else125:                                          ; preds = %merge115
-  br label %merge126, !dbg !139
+else127:                                          ; preds = %merge117
+  br label %merge128, !dbg !139
 
-merge126:                                         ; preds = %else125, %then124
-  %ifval129 = phi i64 [ 0, %then124 ], [ 0, %else125 ], !dbg !139
+merge128:                                         ; preds = %else127, %then126
+  %ifval131 = phi i64 [ 0, %then126 ], [ 0, %else127 ], !dbg !139
   ret i64 %call19, !dbg !140
 }
 

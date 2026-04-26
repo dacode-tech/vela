@@ -566,19 +566,20 @@ else59:                                           ; preds = %merge50
 merge60:                                          ; preds = %merge76
   %call339 = call i64 @List.new(), !dbg !60
   %self340 = load i64, ptr %self, align 8, !dbg !60
-  %fset = call i64 @Parser.__field_set_pending_annotations(i64 %self340, i64 %call339), !dbg !60
-  %self341 = load i64, ptr %self, align 8, !dbg !60
+  %xm.ptr341 = inttoptr i64 %self340 to ptr, !dbg !60
+  %fset = call i64 @Parser.__field_set_pending_annotations(ptr %xm.ptr341, i64 %call339), !dbg !60
   %self342 = load i64, ptr %self, align 8, !dbg !60
-  %call343 = call i64 @Parser.cur_pos(i64 %self342), !dbg !60
+  %self343 = load i64, ptr %self, align 8, !dbg !60
+  %call344 = call i64 @Parser.cur_pos(i64 %self343), !dbg !60
   %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [27 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !60
   %concat.i64 = ptrtoint ptr %concat to i64, !dbg !60
-  %call344 = call i64 @Parser.error(i64 %self341, i64 %call343, i64 %concat.i64), !dbg !60
-  %self345 = load i64, ptr %self, align 8, !dbg !60
-  %call346 = call i64 @Parser.at_end(i64 %self345), !dbg !60
-  %not.cmp347 = icmp eq i64 %call346, 0, !dbg !60
-  %not348 = zext i1 %not.cmp347 to i64, !dbg !60
-  %cond349 = trunc i64 %not348 to i1, !dbg !60
-  br i1 %cond349, label %then350, label %else351, !dbg !60
+  %call345 = call i64 @Parser.error(i64 %self342, i64 %call344, i64 %concat.i64), !dbg !60
+  %self346 = load i64, ptr %self, align 8, !dbg !60
+  %call347 = call i64 @Parser.at_end(i64 %self346), !dbg !60
+  %not.cmp348 = icmp eq i64 %call347, 0, !dbg !60
+  %not349 = zext i1 %not.cmp348 to i64, !dbg !60
+  %cond350 = trunc i64 %not349 to i1, !dbg !60
+  br i1 %cond350, label %then351, label %else352, !dbg !60
 
 then74:                                           ; preds = %else59
   %has_annotations77 = load i64, ptr %has_annotations, align 8, !dbg !59
@@ -1007,24 +1008,24 @@ else330:                                          ; preds = %else309
 merge331:                                         ; preds = %else330
   br label %merge310, !dbg !62
 
-then350:                                          ; preds = %merge60
-  %self353 = load i64, ptr %self, align 8, !dbg !60
-  %call354 = call i64 @Parser.advance(i64 %self353), !dbg !60
-  br label %merge352, !dbg !60
+then351:                                          ; preds = %merge60
+  %self354 = load i64, ptr %self, align 8, !dbg !60
+  %call355 = call i64 @Parser.advance(i64 %self354), !dbg !60
+  br label %merge353, !dbg !60
 
-else351:                                          ; preds = %merge60
-  br label %merge352, !dbg !60
+else352:                                          ; preds = %merge60
+  br label %merge353, !dbg !60
 
-merge352:                                         ; preds = %else351, %then350
-  %ifval355 = phi i64 [ %call354, %then350 ], [ 0, %else351 ], !dbg !60
-  %self356 = load i64, ptr %self, align 8, !dbg !74
-  %a.ptr357 = inttoptr i64 %self356 to ptr, !dbg !74
-  %a.ptr358 = inttoptr i64 %call to ptr, !dbg !74
-  %call359 = call i64 @Parser.empty_use_decl(ptr %a.ptr357, ptr %a.ptr358), !dbg !74
-  %enum.ptr360 = call ptr @Decl.Use(i64 %call359), !dbg !74
-  %enum.i64361 = ptrtoint ptr %enum.ptr360 to i64, !dbg !74
-  %ret.ptr362 = inttoptr i64 %enum.i64361 to ptr, !dbg !74
-  ret ptr %ret.ptr362, !dbg !74
+merge353:                                         ; preds = %else352, %then351
+  %ifval356 = phi i64 [ %call355, %then351 ], [ 0, %else352 ], !dbg !60
+  %self357 = load i64, ptr %self, align 8, !dbg !74
+  %a.ptr358 = inttoptr i64 %self357 to ptr, !dbg !74
+  %a.ptr359 = inttoptr i64 %call to ptr, !dbg !74
+  %call360 = call i64 @Parser.empty_use_decl(ptr %a.ptr358, ptr %a.ptr359), !dbg !74
+  %enum.ptr361 = call ptr @Decl.Use(i64 %call360), !dbg !74
+  %enum.i64362 = ptrtoint ptr %enum.ptr361 to i64, !dbg !74
+  %ret.ptr363 = inttoptr i64 %enum.i64362 to ptr, !dbg !74
+  ret ptr %ret.ptr363, !dbg !74
 }
 
 declare i64 @TokenKind.At()
@@ -1053,7 +1054,7 @@ declare i64 @TokenKind.KwFn()
 
 declare i64 @Option.Some()
 
-declare i64 @Decl.Fn(i64)
+declare ptr @Decl.Fn(i64)
 
 define i64 @Parser.parse_fn_decl(ptr %0, i1 %1, ptr %2) !dbg !75 {
 entry:
@@ -1664,7 +1665,8 @@ then:                                             ; preds = %entry
   %call5 = call i64 @Parser.error(i64 %self2, i64 %call4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [50 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64)), !dbg !125
   %call6 = call i64 @List.new(), !dbg !129
   %self7 = load i64, ptr %self, align 8, !dbg !129
-  %fset = call i64 @Parser.__field_set_pending_annotations(i64 %self7, i64 %call6), !dbg !129
+  %xm.ptr8 = inttoptr i64 %self7 to ptr, !dbg !129
+  %fset = call i64 @Parser.__field_set_pending_annotations(ptr %xm.ptr8, i64 %call6), !dbg !129
   br label %merge, !dbg !129
 
 else:                                             ; preds = %entry
@@ -1675,7 +1677,7 @@ merge:                                            ; preds = %else, %then
   ret void, !dbg !129
 }
 
-declare i64 @Decl.Struct(i64)
+declare ptr @Decl.Struct(i64)
 
 define i64 @Parser.parse_struct_decl(ptr %0, i1 %1) !dbg !130 {
 entry:
@@ -2296,7 +2298,7 @@ merge325:                                         ; preds = %else324, %then323
 
 declare i64 @TokenKind.KwEnum()
 
-declare i64 @Decl.Enum(i64)
+declare ptr @Decl.Enum(i64)
 
 define i64 @Parser.parse_enum_decl(ptr %0, i1 %1) !dbg !189 {
 entry:
@@ -3284,43 +3286,43 @@ declare i64 @Parser.parse_periph_decl(i64, i64)
 
 declare i64 @TokenKind.KwImpl()
 
-declare i64 @Decl.Impl(i64)
+declare ptr @Decl.Impl(i64)
 
 declare i64 @Parser.parse_impl_decl(i64)
 
 declare i64 @TokenKind.KwTrait()
 
-declare i64 @Decl.Trait(i64)
+declare ptr @Decl.Trait(i64)
 
 declare i64 @Parser.parse_trait_decl(i64, i64)
 
 declare i64 @TokenKind.KwUse()
 
-declare i64 @Decl.Use(i64)
+declare ptr @Decl.Use(i64)
 
 declare i64 @Parser.parse_use_decl(i64)
 
 declare i64 @TokenKind.KwTest()
 
-declare i64 @Decl.Test(i64)
+declare ptr @Decl.Test(i64)
 
 declare i64 @Parser.parse_test_decl(i64)
 
 declare i64 @TokenKind.KwType()
 
-declare i64 @Decl.TypeAlias(i64)
+declare ptr @Decl.TypeAlias(i64)
 
 declare i64 @Parser.parse_type_alias(i64, i64)
 
 declare i64 @TokenKind.KwConst()
 
-declare i64 @Decl.Const(i64)
+declare ptr @Decl.Const(i64)
 
 declare i64 @Parser.parse_module_const(i64, i64)
 
 declare i64 @TokenKind.KwVar()
 
-declare i64 @Decl.Var(i64)
+declare ptr @Decl.Var(i64)
 
 declare i64 @Parser.parse_module_var(i64, i64)
 
@@ -3737,7 +3739,8 @@ entry:
     #dbg_declare(ptr %anns, !128, !DIExpression(), !338)
   %call = call i64 @List.new(), !dbg !339
   %self2 = load i64, ptr %self, align 8, !dbg !339
-  %fset = call i64 @Parser.__field_set_pending_annotations(i64 %self2, i64 %call), !dbg !339
+  %xm.ptr3 = inttoptr i64 %self2 to ptr, !dbg !339
+  %fset = call i64 @Parser.__field_set_pending_annotations(ptr %xm.ptr3, i64 %call), !dbg !339
   %ret.ptr = inttoptr i64 %fget to ptr, !dbg !125
   ret ptr %ret.ptr, !dbg !125
 }
@@ -3748,7 +3751,7 @@ declare i64 @TokenKind.RBrace()
 
 declare i64 @Parser.__field_get_pos(i64)
 
-declare i64 @TypeExpr.Named(i64)
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @TokenKind.Colon()
 

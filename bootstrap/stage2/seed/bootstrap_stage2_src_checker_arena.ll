@@ -95,7 +95,7 @@ entry:
   ret ptr %ret.ptr, !dbg !5
 }
 
-declare i64 @Type.Struct(i64)
+declare ptr @Type.Struct(i64)
 
 declare noalias ptr @malloc(i32)
 
@@ -311,9 +311,9 @@ declare i64 @Checker.__field_get_funcs(i64)
 
 declare i64 @List.push(i64, i64)
 
-declare i64 @Type.Ref(i64)
+declare ptr @Type.Ref(i64)
 
-declare i64 @Type.TypeParam(i64)
+declare ptr @Type.TypeParam(i64)
 
 define ptr @Checker.check_arena_method_call(ptr %0, ptr %1, ptr %2, ptr %3) !dbg !30 {
 entry:
@@ -1442,7 +1442,7 @@ declare i64 @Checker.resolve_type(i64, i64)
 
 declare i64 @List.__index(i64, i64)
 
-declare i64 @Type.Slice(i64)
+declare ptr @Type.Slice(i64)
 
 define ptr @Checker.resolve_type_arg_from_expr(ptr %0, ptr %1) !dbg !103 {
 entry:
@@ -1684,7 +1684,7 @@ match.arm29:                                      ; preds = %match.next
 
 declare i64 @Type.Void()
 
-declare i64 @Type.Func()
+declare ptr @Type.Func(i64)
 
 define void @Checker.track_arena_scope(ptr %0, ptr %1, i64 %2) !dbg !118 {
 entry:
@@ -1854,27 +1854,30 @@ entry:
 
 match.end:                                        ; preds = %match.next
   %match.val = load i64, ptr %match.res, align 8, !dbg !78
-  %ret.ptr7 = inttoptr i64 %match.val to ptr, !dbg !78
-  ret ptr %ret.ptr7, !dbg !78
+  %ret.ptr8 = inttoptr i64 %match.val to ptr, !dbg !78
+  ret ptr %ret.ptr8, !dbg !78
 
 match.arm:                                        ; preds = %entry
   %payload = ashr i64 %call, 8, !dbg !137
-  %ret.ptr = inttoptr i64 %payload to ptr, !dbg !139
+  %call3 = call i64 @FuncTypeInfo.__field_get_ret(i64 %payload), !dbg !139
+  %ret.ptr = inttoptr i64 %call3 to ptr, !dbg !139
   ret ptr %ret.ptr, !dbg !139
 
 match.next:                                       ; preds = %entry
-  %tag.val4 = call i64 @Option.None(), !dbg !139
-  %match.cmp5 = icmp eq i64 %tag, %tag.val4, !dbg !139
-  br i1 %match.cmp5, label %match.arm3, label %match.end, !dbg !139
+  %tag.val5 = call i64 @Option.None(), !dbg !139
+  %match.cmp6 = icmp eq i64 %tag, %tag.val5, !dbg !139
+  br i1 %match.cmp6, label %match.arm4, label %match.end, !dbg !139
 
-match.arm3:                                       ; preds = %match.next
+match.arm4:                                       ; preds = %match.next
   %etag = call ptr @Type.Error(), !dbg !78
   %enum.i64 = ptrtoint ptr %etag to i64, !dbg !78
-  %ret.ptr6 = inttoptr i64 %enum.i64 to ptr, !dbg !78
-  ret ptr %ret.ptr6, !dbg !78
+  %ret.ptr7 = inttoptr i64 %enum.i64 to ptr, !dbg !78
+  ret ptr %ret.ptr7, !dbg !78
 }
 
-declare i64 @Expr.Ident()
+declare i64 @FuncTypeInfo.__field_get_ret(i64)
+
+declare ptr @Expr.Ident(i64)
 
 declare i64 @Checker.__field_get_type_aliases(i64)
 
@@ -1960,24 +1963,24 @@ declare i64 @IdentExpr.__field_get_name(i64)
 !75 = !DILocation(line: 210, column: 17, scope: !61)
 !76 = !DILocation(line: 208, column: 21, scope: !61)
 !77 = distinct !DISubprogram(name: "Checker.require_mutable_receiver", linkageName: "Checker.require_mutable_receiver", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!78 = !DILocation(line: 322, column: 30, scope: !79)
+!78 = !DILocation(line: 323, column: 30, scope: !79)
 !79 = distinct !DISubprogram(name: "Checker.get_func_ret_type", linkageName: "Checker.get_func_ret_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !80)
 !80 = !{!81}
 !81 = !DILocalVariable(name: "found", scope: !79, file: !1, line: 319, type: !9)
 !82 = distinct !DISubprogram(name: "Checker.resolve_arena_type_arg", linkageName: "Checker.resolve_arena_type_arg", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !83)
 !83 = !{!84, !85}
-!84 = !DILocalVariable(name: "resolved", scope: !82, file: !1, line: 357, type: !9)
-!85 = !DILocalVariable(name: "from_expr", scope: !82, file: !1, line: 366, type: !9)
-!86 = !DILocation(line: 358, column: 13, scope: !82)
-!87 = !DILocation(line: 351, column: 17, scope: !82)
-!88 = !DILocation(line: 355, column: 17, scope: !82)
-!89 = !DILocation(line: 357, column: 13, scope: !82)
-!90 = !DILocation(line: 357, scope: !82)
-!91 = !DILocation(line: 364, column: 13, scope: !82)
-!92 = !DILocation(line: 366, column: 9, scope: !82)
-!93 = !DILocation(line: 366, scope: !82)
-!94 = !DILocation(line: 373, column: 17, scope: !82)
-!95 = !DILocation(line: 369, column: 17, scope: !82)
+!84 = !DILocalVariable(name: "resolved", scope: !82, file: !1, line: 358, type: !9)
+!85 = !DILocalVariable(name: "from_expr", scope: !82, file: !1, line: 367, type: !9)
+!86 = !DILocation(line: 359, column: 13, scope: !82)
+!87 = !DILocation(line: 352, column: 17, scope: !82)
+!88 = !DILocation(line: 356, column: 17, scope: !82)
+!89 = !DILocation(line: 358, column: 13, scope: !82)
+!90 = !DILocation(line: 358, scope: !82)
+!91 = !DILocation(line: 365, column: 13, scope: !82)
+!92 = !DILocation(line: 367, column: 9, scope: !82)
+!93 = !DILocation(line: 367, scope: !82)
+!94 = !DILocation(line: 374, column: 17, scope: !82)
+!95 = !DILocation(line: 370, column: 17, scope: !82)
 !96 = distinct !DISubprogram(name: "Checker.is_allocatable", linkageName: "Checker.is_allocatable", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !97 = !DILocation(line: 261, column: 20, scope: !98)
 !98 = distinct !DISubprogram(name: "Checker.is_mutable_arena_ref", linkageName: "Checker.is_mutable_arena_ref", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
@@ -1987,16 +1990,16 @@ declare i64 @IdentExpr.__field_get_name(i64)
 !102 = !DILocation(line: 270, column: 31, scope: !96)
 !103 = distinct !DISubprogram(name: "Checker.resolve_type_arg_from_expr", linkageName: "Checker.resolve_type_arg_from_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !104)
 !104 = !{!105, !106}
-!105 = !DILocalVariable(name: "alias", scope: !103, file: !1, line: 383, type: !9)
-!106 = !DILocalVariable(name: "found", scope: !103, file: !1, line: 388, type: !9)
-!107 = !DILocation(line: 395, column: 17, scope: !103)
-!108 = !DILocation(line: 383, column: 17, scope: !103)
-!109 = !DILocation(line: 383, scope: !103)
-!110 = !DILocation(line: 391, column: 38, scope: !103)
-!111 = !DILocation(line: 385, column: 41, scope: !103)
-!112 = !DILocation(line: 388, column: 17, scope: !103)
-!113 = !DILocation(line: 388, scope: !103)
-!114 = !DILocation(line: 390, column: 41, scope: !103)
+!105 = !DILocalVariable(name: "alias", scope: !103, file: !1, line: 384, type: !9)
+!106 = !DILocalVariable(name: "found", scope: !103, file: !1, line: 389, type: !9)
+!107 = !DILocation(line: 396, column: 17, scope: !103)
+!108 = !DILocation(line: 384, column: 17, scope: !103)
+!109 = !DILocation(line: 384, scope: !103)
+!110 = !DILocation(line: 392, column: 38, scope: !103)
+!111 = !DILocation(line: 386, column: 41, scope: !103)
+!112 = !DILocation(line: 389, column: 17, scope: !103)
+!113 = !DILocation(line: 389, scope: !103)
+!114 = !DILocation(line: 391, column: 41, scope: !103)
 !115 = !DILocation(line: 258, column: 28, scope: !98)
 !116 = !DILocation(line: 252, column: 21, scope: !98)
 !117 = !DILocation(line: 256, column: 25, scope: !98)
@@ -2021,4 +2024,4 @@ declare i64 @IdentExpr.__field_get_name(i64)
 !136 = !DILocation(line: 313, column: 33, scope: !130)
 !137 = !DILocation(line: 319, column: 9, scope: !79)
 !138 = !DILocation(line: 319, scope: !79)
-!139 = !DILocation(line: 321, column: 34, scope: !79)
+!139 = !DILocation(line: 322, column: 34, scope: !79)

@@ -2983,10 +2983,11 @@ for.body:                                         ; preds = %for.cond
   %b = alloca i64, align 8, !dbg !307
   store i64 %idx, ptr %b, align 8, !dbg !307
     #dbg_declare(ptr %b, !303, !DIExpression(), !308)
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !307
-  %fget = call i64 @IpcBuffer.__field_get_buffer_id(ptr %f.ptr), !dbg !307
-  %next_id9 = load i64, ptr %next_id, align 8, !dbg !307
-  %ge = icmp sge i64 %fget, %next_id9, !dbg !307
+  %s.ptr9 = inttoptr i64 %idx to ptr, !dbg !307
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 0, !dbg !307
+  %buffer_id = load i64, ptr %field10, align 8, !dbg !307
+  %next_id11 = load i64, ptr %next_id, align 8, !dbg !307
+  %ge = icmp sge i64 %buffer_id, %next_id11, !dbg !307
   %ge.i64 = zext i1 %ge to i64, !dbg !307
   %cond = trunc i64 %ge.i64 to i1, !dbg !307
   br i1 %cond, label %then, label %else, !dbg !307
@@ -2998,23 +2999,24 @@ for.inc:                                          ; preds = %merge
   br label %for.cond, !dbg !309
 
 for.end:                                          ; preds = %for.cond
-  %mgr12 = load ptr, ptr %mgr, align 8, !dbg !309
-  %v.i6413 = ptrtoint ptr %mgr12 to i64, !dbg !309
-  %s.ptr14 = inttoptr i64 %v.i6413 to ptr, !dbg !309
-  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 9, !dbg !309
-  %buffers16 = load i64, ptr %field15, align 8, !dbg !309
-  %next_id17 = load i64, ptr %next_id, align 8, !dbg !309
-  %size_bytes18 = load i64, ptr %size_bytes, align 8, !dbg !309
-  %call19 = call ptr @ipc_buffer_new(i64 %next_id17, i64 %size_bytes18), !dbg !309
-  %r.nat = ptrtoint ptr %call19 to i64, !dbg !309
-  %call20 = call i64 @List.push(i64 %buffers16, i64 %r.nat), !dbg !309
-  %next_id21 = load i64, ptr %next_id, align 8, !dbg !310
-  ret i64 %next_id21, !dbg !310
+  %mgr15 = load ptr, ptr %mgr, align 8, !dbg !309
+  %v.i6416 = ptrtoint ptr %mgr15 to i64, !dbg !309
+  %s.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !309
+  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 9, !dbg !309
+  %buffers19 = load i64, ptr %field18, align 8, !dbg !309
+  %next_id20 = load i64, ptr %next_id, align 8, !dbg !309
+  %size_bytes21 = load i64, ptr %size_bytes, align 8, !dbg !309
+  %call22 = call ptr @ipc_buffer_new(i64 %next_id20, i64 %size_bytes21), !dbg !309
+  %r.nat = ptrtoint ptr %call22 to i64, !dbg !309
+  %call23 = call i64 @List.push(i64 %buffers19, i64 %r.nat), !dbg !309
+  %next_id24 = load i64, ptr %next_id, align 8, !dbg !310
+  ret i64 %next_id24, !dbg !310
 
 then:                                             ; preds = %for.body
-  %f.ptr10 = inttoptr i64 %idx to ptr, !dbg !309
-  %fget11 = call i64 @IpcBuffer.__field_get_buffer_id(ptr %f.ptr10), !dbg !309
-  %add = add i64 %fget11, 1, !dbg !309
+  %s.ptr12 = inttoptr i64 %idx to ptr, !dbg !309
+  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 0, !dbg !309
+  %buffer_id14 = load i64, ptr %field13, align 8, !dbg !309
+  %add = add i64 %buffer_id14, 1, !dbg !309
   store i64 %add, ptr %next_id, align 8, !dbg !309
   br label %merge, !dbg !309
 
@@ -3065,10 +3067,11 @@ for.body:                                         ; preds = %for.cond
   %b = alloca i64, align 8, !dbg !321
   store i64 %idx, ptr %b, align 8, !dbg !321
     #dbg_declare(ptr %b, !315, !DIExpression(), !322)
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !321
-  %fget = call i64 @IpcBuffer.__field_get_buffer_id(ptr %f.ptr), !dbg !321
-  %buffer_id10 = load i64, ptr %buffer_id, align 8, !dbg !321
-  %eq = icmp eq i64 %fget, %buffer_id10, !dbg !321
+  %s.ptr10 = inttoptr i64 %idx to ptr, !dbg !321
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !321
+  %buffer_id12 = load i64, ptr %field11, align 8, !dbg !321
+  %buffer_id13 = load i64, ptr %buffer_id, align 8, !dbg !321
+  %eq = icmp eq i64 %buffer_id12, %buffer_id13, !dbg !321
   %eq.i64 = zext i1 %eq to i64, !dbg !321
   %cond = trunc i64 %eq.i64 to i1, !dbg !321
   br i1 %cond, label %then, label %else, !dbg !321
@@ -3080,14 +3083,14 @@ for.inc:                                          ; preds = %merge
   br label %for.cond, !dbg !323
 
 for.end:                                          ; preds = %for.cond
-  %updated13 = load i64, ptr %updated, align 8, !dbg !324
-  %mgr14 = load ptr, ptr %mgr, align 8, !dbg !324
-  %v.i6415 = ptrtoint ptr %mgr14 to i64, !dbg !324
-  %s.ptr16 = inttoptr i64 %v.i6415 to ptr, !dbg !324
-  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 9, !dbg !324
-  store i64 %updated13, ptr %field17, align 8, !dbg !324
-  %found18 = load i64, ptr %found, align 8, !dbg !325
-  %r.i1 = trunc i64 %found18 to i1, !dbg !325
+  %updated16 = load i64, ptr %updated, align 8, !dbg !324
+  %mgr17 = load ptr, ptr %mgr, align 8, !dbg !324
+  %v.i6418 = ptrtoint ptr %mgr17 to i64, !dbg !324
+  %s.ptr19 = inttoptr i64 %v.i6418 to ptr, !dbg !324
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 9, !dbg !324
+  store i64 %updated16, ptr %field20, align 8, !dbg !324
+  %found21 = load i64, ptr %found, align 8, !dbg !325
+  %r.i1 = trunc i64 %found21 to i1, !dbg !325
   ret i1 %r.i1, !dbg !325
 
 then:                                             ; preds = %for.body
@@ -3095,12 +3098,12 @@ then:                                             ; preds = %for.body
   br label %merge, !dbg !323
 
 else:                                             ; preds = %for.body
-  %updated11 = load i64, ptr %updated, align 8, !dbg !323
-  %call12 = call i64 @List.push(i64 %updated11, i64 %idx), !dbg !323
+  %updated14 = load i64, ptr %updated, align 8, !dbg !323
+  %call15 = call i64 @List.push(i64 %updated14, i64 %idx), !dbg !323
   br label %merge, !dbg !323
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ 1, %then ], [ %call12, %else ], !dbg !323
+  %ifval = phi i64 [ 1, %then ], [ %call15, %else ], !dbg !323
   br label %for.inc, !dbg !323
 }
 

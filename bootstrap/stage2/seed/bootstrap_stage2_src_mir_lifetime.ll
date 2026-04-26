@@ -466,13 +466,13 @@ match.arm:                                        ; preds = %tag.done
   %subj.ptr2 = inttoptr i64 %fget to ptr, !dbg !42
   %pay.ptr = getelementptr inbounds nuw %MirInstr, ptr %subj.ptr2, i32 0, i32 1, !dbg !42
   %payload = load i64, ptr %pay.ptr, align 8, !dbg !42
-  %xm.ptr2 = inttoptr i64 %payload to ptr, !dbg !66
-  %fget3 = call i64 @AssignMirInstr.__field_get_dest(ptr %xm.ptr2), !dbg !66
+  %call = call i64 @AssignMirInstr.__field_get_dest(i64 %payload), !dbg !66
+  %call2 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !66
   %dest_lid = alloca i64, align 8, !dbg !66
-  store i64 %fget3, ptr %dest_lid, align 8, !dbg !66
+  store i64 %call2, ptr %dest_lid, align 8, !dbg !66
     #dbg_declare(ptr %dest_lid, !61, !DIExpression(), !67)
-  %num_locals4 = load i64, ptr %num_locals, align 8, !dbg !66
-  %ge = icmp sge i64 %fget3, %num_locals4, !dbg !66
+  %num_locals3 = load i64, ptr %num_locals, align 8, !dbg !66
+  %ge = icmp sge i64 %call2, %num_locals3, !dbg !66
   %ge.i64 = zext i1 %ge to i64, !dbg !66
   %cond = trunc i64 %ge.i64 to i1, !dbg !66
   br i1 %cond, label %then, label %else, !dbg !66
@@ -492,28 +492,28 @@ else:                                             ; preds = %match.arm
   br label %merge, !dbg !68
 
 merge:                                            ; preds = %else
-  %scope_of5 = load i64, ptr %scope_of, align 8, !dbg !69
-  %idx = call i64 @List.__index(i64 %scope_of5, i64 %fget3), !dbg !69
+  %scope_of4 = load i64, ptr %scope_of, align 8, !dbg !69
+  %idx = call i64 @List.__index(i64 %scope_of4, i64 %call2), !dbg !69
   %dest_scope = alloca i64, align 8, !dbg !69
   store i64 %idx, ptr %dest_scope, align 8, !dbg !69
     #dbg_declare(ptr %dest_scope, !62, !DIExpression(), !70)
-  %xm.ptr6 = inttoptr i64 %payload to ptr, !dbg !71
-  %fget7 = call i64 @AssignMirInstr.__field_get_value(ptr %xm.ptr6), !dbg !71
-  %scope_of8 = load i64, ptr %scope_of, align 8, !dbg !71
-  %num_locals9 = load i64, ptr %num_locals, align 8, !dbg !71
-  %a.ptr = inttoptr i64 %fget7 to ptr, !dbg !71
-  %a.ptr10 = inttoptr i64 %scope_of8 to ptr, !dbg !71
-  %call = call i64 @rval_scope(ptr %a.ptr, ptr %a.ptr10, i64 %num_locals9), !dbg !71
+  %xm.ptr5 = inttoptr i64 %payload to ptr, !dbg !71
+  %fget6 = call i64 @AssignMirInstr.__field_get_value(ptr %xm.ptr5), !dbg !71
+  %scope_of7 = load i64, ptr %scope_of, align 8, !dbg !71
+  %num_locals8 = load i64, ptr %num_locals, align 8, !dbg !71
+  %a.ptr = inttoptr i64 %fget6 to ptr, !dbg !71
+  %a.ptr9 = inttoptr i64 %scope_of7 to ptr, !dbg !71
+  %call10 = call i64 @rval_scope(ptr %a.ptr, ptr %a.ptr9, i64 %num_locals8), !dbg !71
   %src_scope = alloca i64, align 8, !dbg !71
-  store i64 %call, ptr %src_scope, align 8, !dbg !71
+  store i64 %call10, ptr %src_scope, align 8, !dbg !71
     #dbg_declare(ptr %src_scope, !63, !DIExpression(), !72)
-  %gt = icmp sgt i64 %call, %idx, !dbg !71
+  %gt = icmp sgt i64 %call10, %idx, !dbg !71
   %gt.i64 = zext i1 %gt to i64, !dbg !71
   %and.l = trunc i64 %gt.i64 to i1, !dbg !71
   br i1 %and.l, label %and.rhs, label %and.merge, !dbg !71
 
 and.rhs:                                          ; preds = %merge
-  %ne = icmp ne i64 %call, 0, !dbg !71
+  %ne = icmp ne i64 %call10, 0, !dbg !71
   %ne.i64 = zext i1 %ne to i64, !dbg !71
   %and.r = trunc i64 %ne.i64 to i1, !dbg !71
   br label %and.merge, !dbg !71
@@ -526,7 +526,7 @@ and.merge:                                        ; preds = %and.rhs, %merge
 then12:                                           ; preds = %and.merge
   %body15 = load i64, ptr %body, align 8, !dbg !65
   %a.ptr16 = inttoptr i64 %body15 to ptr, !dbg !65
-  %call17 = call ptr @local_name(ptr %a.ptr16, i64 %fget3), !dbg !65
+  %call17 = call ptr @local_name(ptr %a.ptr16, i64 %call2), !dbg !65
   %r.nat = ptrtoint ptr %call17 to i64, !dbg !65
   %name = alloca i64, align 8, !dbg !65
   store i64 %r.nat, ptr %name, align 8, !dbg !65
@@ -752,7 +752,9 @@ match.arm53:                                      ; preds = %match.next49
 
 declare i64 @MirStmt.__field_get_kind(i64)
 
-declare i64 @MirInstr.Assign()
+declare ptr @MirInstr.Assign(i64)
+
+declare i64 @PlaceMirOp.__field_get_local_id(i64)
 
 declare i64 @AssignMirInstr.__field_get_dest(i64)
 
@@ -1022,15 +1024,15 @@ merge:                                            ; preds = %else
 
 declare i64 @MirStmt.__field_get_pos(i64)
 
-declare i64 @MirInstr.Call()
+declare ptr @MirInstr.Call(i64)
 
-declare i64 @MirInstr.Drop()
+declare ptr @MirInstr.Drop(i64)
 
-declare i64 @MirInstr.Phi()
+declare ptr @MirInstr.Phi(i64)
 
 declare i64 @MirTerminator.__field_get_kind(i64)
 
-declare i64 @MirTermKind.Return()
+declare ptr @MirTermKind.Return(i64)
 
 declare i64 @ReturnMirTermKind.__field_get_has_value(i64)
 
@@ -1101,27 +1103,27 @@ match.arm5:                                       ; preds = %match.next
 
 declare i64 @ReturnMirTermKind.__field_get_value(i64)
 
-declare i64 @MirTermKind.Goto()
+declare ptr @MirTermKind.Goto(i64)
 
-declare i64 @MirTermKind.Branch()
+declare ptr @MirTermKind.Branch(i64)
 
-declare i64 @MirTermKind.Switch()
+declare ptr @MirTermKind.Switch(i64)
 
 declare i64 @MirTermKind.Unreachable()
 
-declare i64 @MirRVal.Use()
+declare ptr @MirRVal.Use(i64)
 
-declare i64 @MirRVal.BinaryOp()
+declare ptr @MirRVal.BinaryOp(i64)
 
 declare i64 @BinaryOpMirRVal.__field_get_left(i64)
 
 declare i64 @BinaryOpMirRVal.__field_get_right(i64)
 
-declare i64 @MirRVal.UnaryOp()
+declare ptr @MirRVal.UnaryOp(i64)
 
 declare i64 @UnaryOpMirRVal.__field_get_operand(i64)
 
-declare i64 @MirRVal.Ref()
+declare ptr @MirRVal.Ref(i64)
 
 define internal i64 @place_scope(ptr %0, ptr %1, i64 %2) !dbg !54 {
 entry:
@@ -1157,19 +1159,17 @@ merge:                                            ; preds = %else
 
 declare i64 @RefMirRVal.__field_get_place(i64)
 
-declare i64 @MirRVal.Aggregate()
+declare ptr @MirRVal.Aggregate(i64)
 
 declare i64 @AggregateMirRVal.__field_get_operands(i64)
 
-declare i64 @MirRVal.Cast()
+declare ptr @MirRVal.Cast(i64)
 
 declare i64 @CastMirRVal.__field_get_operand(i64)
 
-declare i64 @MirOp.Place()
+declare ptr @MirOp.Place(i64)
 
-declare i64 @MirOp.Constant()
-
-declare i64 @PlaceMirOp.__field_get_local_id(i64)
+declare ptr @MirOp.Constant(i64)
 
 declare i64 @str_eq(ptr, ptr)
 

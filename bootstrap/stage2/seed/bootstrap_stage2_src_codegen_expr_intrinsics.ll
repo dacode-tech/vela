@@ -1498,7 +1498,7 @@ merge179:                                         ; preds = %else178
 
 declare i64 @CodegenCtx.__field_get_target_triple(i64)
 
-declare i64 @Expr.IntLit()
+declare ptr @Expr.IntLit(i64)
 
 declare i64 @IntLitExpr.__field_get_value(i64)
 
@@ -1512,7 +1512,7 @@ declare i64 @List.push(i64, i64)
 
 declare i64 @CodegenCtx.lookup_sym(i64, i64)
 
-declare i64 @Expr.StringLit()
+declare ptr @Expr.StringLit(i64)
 
 declare i64 @StringLitExpr.__field_get_value(i64)
 

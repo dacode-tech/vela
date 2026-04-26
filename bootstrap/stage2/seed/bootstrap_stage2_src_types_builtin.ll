@@ -982,7 +982,7 @@ match.arm584:                                     ; preds = %match.next548
 
 declare i64 @Type.Error()
 
-declare i64 @Type.Prim()
+declare ptr @Type.Prim(i64)
 
 declare i64 @PrimType.__field_get_name(i64)
 
@@ -990,31 +990,31 @@ declare i64 @str_eq(ptr, ptr)
 
 declare i64 @Type.Void()
 
-declare i64 @Type.Ref()
+declare ptr @Type.Ref(i64)
 
 declare i64 @RefTypeInfo.__field_get_mutable(i64)
 
 declare i64 @RefTypeInfo.__field_get_elem(i64)
 
-declare i64 @Type.Slice()
+declare ptr @Type.Slice(i64)
 
 declare i64 @SliceTypeInfo.__field_get_elem(i64)
 
-declare i64 @Type.Array()
+declare ptr @Type.Array(i64)
 
 declare i64 @ArrayTypeInfo.__field_get_size(i64)
 
 declare i64 @ArrayTypeInfo.__field_get_elem(i64)
 
-declare i64 @Type.Struct()
+declare ptr @Type.Struct(i64)
 
 declare i64 @StructTypeInfo.__field_get_name(i64)
 
-declare i64 @Type.Enum()
+declare ptr @Type.Enum(i64)
 
 declare i64 @EnumTypeInfo.__field_get_name(i64)
 
-declare i64 @Type.Func()
+declare ptr @Type.Func(i64)
 
 declare i64 @FuncTypeInfo.__field_get_name(i64)
 
@@ -1158,19 +1158,19 @@ declare i64 @FuncTypeInfo.__field_get_type_params(i64)
 
 declare i64 @FuncTypeInfo.__field_get_effects(i64)
 
-declare i64 @Type.GenericInst()
+declare ptr @Type.GenericInst(i64)
 
 declare i64 @GenericInstInfo.__field_get_name(i64)
 
 declare i64 @GenericInstInfo.__field_get_args(i64)
 
-declare i64 @Type.TypeParam()
+declare ptr @Type.TypeParam(i64)
 
 declare i64 @TypeParamInfo.__field_get_name(i64)
 
 declare i64 @TypeParamInfo.__field_get_bounds(i64)
 
-declare i64 @Type.Trait()
+declare ptr @Type.Trait(i64)
 
 declare i64 @TraitTypeInfo.__field_get_name(i64)
 
@@ -1761,252 +1761,282 @@ entry:
   br i1 %cond, label %then, label %else, !dbg !44
 
 then:                                             ; preds = %entry
-  ret i1 false, !dbg !97
+  ret i1 false, !dbg !99
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !97
+  br label %merge, !dbg !99
 
 merge:                                            ; preds = %else
-  %a4 = load i64, ptr %a, align 8, !dbg !98
-  %call5 = call i64 @List.len(i64 %a4), !dbg !98
-  %i = alloca i64, align 8, !dbg !98
-  store i64 0, ptr %i, align 8, !dbg !98
-  br label %for.cond, !dbg !98
+  %a4 = load i64, ptr %a, align 8, !dbg !100
+  %call5 = call i64 @List.len(i64 %a4), !dbg !100
+  %i = alloca i64, align 8, !dbg !100
+  store i64 0, ptr %i, align 8, !dbg !100
+  br label %for.cond, !dbg !100
 
 for.cond:                                         ; preds = %for.inc, %merge
-  %i6 = load i64, ptr %i, align 8, !dbg !98
-  %cmp = icmp slt i64 %i6, %call5, !dbg !98
-  br i1 %cmp, label %for.body, label %for.end, !dbg !98
+  %i6 = load i64, ptr %i, align 8, !dbg !100
+  %cmp = icmp slt i64 %i6, %call5, !dbg !100
+  br i1 %cmp, label %for.body, label %for.end, !dbg !100
 
 for.body:                                         ; preds = %for.cond
-  %a7 = load i64, ptr %a, align 8, !dbg !99
-  %i8 = load i64, ptr %i, align 8, !dbg !99
-  %idx = call i64 @List.__index(i64 %a7, i64 %i8), !dbg !99
-  %fa = alloca i64, align 8, !dbg !99
-  store i64 %idx, ptr %fa, align 8, !dbg !99
-    #dbg_declare(ptr %fa, !95, !DIExpression(), !100)
-  %b9 = load i64, ptr %b, align 8, !dbg !101
-  %i10 = load i64, ptr %i, align 8, !dbg !101
-  %idx11 = call i64 @List.__index(i64 %b9, i64 %i10), !dbg !101
-  %fb = alloca i64, align 8, !dbg !101
-  store i64 %idx11, ptr %fb, align 8, !dbg !101
-    #dbg_declare(ptr %fb, !96, !DIExpression(), !102)
-  %streq = call i64 @str_eq(i64 %idx, i64 %idx11), !dbg !101
-  %strne.cmp = icmp eq i64 %streq, 0, !dbg !101
-  %strne = zext i1 %strne.cmp to i64, !dbg !101
-  %cond12 = trunc i64 %strne to i1, !dbg !101
-  br i1 %cond12, label %then13, label %else14, !dbg !101
+  %a7 = load i64, ptr %a, align 8, !dbg !101
+  %i8 = load i64, ptr %i, align 8, !dbg !101
+  %idx = call i64 @List.__index(i64 %a7, i64 %i8), !dbg !101
+  %fa = alloca i64, align 8, !dbg !101
+  store i64 %idx, ptr %fa, align 8, !dbg !101
+    #dbg_declare(ptr %fa, !95, !DIExpression(), !102)
+  %b9 = load i64, ptr %b, align 8, !dbg !103
+  %i10 = load i64, ptr %i, align 8, !dbg !103
+  %idx11 = call i64 @List.__index(i64 %b9, i64 %i10), !dbg !103
+  %fb = alloca i64, align 8, !dbg !103
+  store i64 %idx11, ptr %fb, align 8, !dbg !103
+    #dbg_declare(ptr %fb, !96, !DIExpression(), !104)
+  %call12 = call i64 @FieldInfo.__field_get_name(i64 %idx), !dbg !103
+  %call13 = call i64 @FieldInfo.__field_get_name(i64 %idx11), !dbg !103
+  %ne14 = icmp ne i64 %call12, %call13, !dbg !103
+  %ne.i6415 = zext i1 %ne14 to i64, !dbg !103
+  %cond16 = trunc i64 %ne.i6415 to i1, !dbg !103
+  br i1 %cond16, label %then17, label %else18, !dbg !103
 
-for.inc:                                          ; preds = %merge27
-  %i.cur = load i64, ptr %i, align 8, !dbg !103
-  %i.next = add i64 %i.cur, 1, !dbg !103
-  store i64 %i.next, ptr %i, align 8, !dbg !103
-  br label %for.cond, !dbg !103
+for.inc:                                          ; preds = %merge35
+  %i.cur = load i64, ptr %i, align 8, !dbg !105
+  %i.next = add i64 %i.cur, 1, !dbg !105
+  store i64 %i.next, ptr %i, align 8, !dbg !105
+  br label %for.cond, !dbg !105
 
 for.end:                                          ; preds = %for.cond
-  ret i1 true, !dbg !104
+  ret i1 true, !dbg !106
 
-then13:                                           ; preds = %for.body
-  ret i1 false, !dbg !105
+then17:                                           ; preds = %for.body
+  ret i1 false, !dbg !107
 
-else14:                                           ; preds = %for.body
-  br label %merge15, !dbg !105
+else18:                                           ; preds = %for.body
+  br label %merge19, !dbg !107
 
-merge15:                                          ; preds = %else14
-  %ne16 = icmp ne i64 %idx, %idx11, !dbg !105
-  %ne.i6417 = zext i1 %ne16 to i64, !dbg !105
-  %cond18 = trunc i64 %ne.i6417 to i1, !dbg !105
-  br i1 %cond18, label %then19, label %else20, !dbg !105
+merge19:                                          ; preds = %else18
+  %call20 = call i64 @FieldInfo.__field_get_has_default(i64 %idx), !dbg !107
+  %call21 = call i64 @FieldInfo.__field_get_has_default(i64 %idx11), !dbg !107
+  %ne22 = icmp ne i64 %call20, %call21, !dbg !107
+  %ne.i6423 = zext i1 %ne22 to i64, !dbg !107
+  %cond24 = trunc i64 %ne.i6423 to i1, !dbg !107
+  br i1 %cond24, label %then25, label %else26, !dbg !107
 
-then19:                                           ; preds = %merge15
-  ret i1 false, !dbg !106
+then25:                                           ; preds = %merge19
+  ret i1 false, !dbg !108
 
-else20:                                           ; preds = %merge15
-  br label %merge21, !dbg !106
-
-merge21:                                          ; preds = %else20
-  %a.ptr = inttoptr i64 %idx to ptr, !dbg !106
-  %a.ptr22 = inttoptr i64 %idx11 to ptr, !dbg !106
-  %call23 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr22), !dbg !106
-  %p.nat = zext i1 %call23 to i64, !dbg !106
-  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !106
-  %not = zext i1 %not.cmp to i64, !dbg !106
-  %cond24 = trunc i64 %not to i1, !dbg !106
-  br i1 %cond24, label %then25, label %else26, !dbg !106
-
-then25:                                           ; preds = %merge21
-  ret i1 false, !dbg !103
-
-else26:                                           ; preds = %merge21
-  br label %merge27, !dbg !103
+else26:                                           ; preds = %merge19
+  br label %merge27, !dbg !108
 
 merge27:                                          ; preds = %else26
-  br label %for.inc, !dbg !103
+  %call28 = call i64 @FieldInfo.__field_get_typ(i64 %idx), !dbg !109
+  %fa_typ = alloca i64, align 8, !dbg !109
+  store i64 %call28, ptr %fa_typ, align 8, !dbg !109
+    #dbg_declare(ptr %fa_typ, !97, !DIExpression(), !110)
+  %call29 = call i64 @FieldInfo.__field_get_typ(i64 %idx11), !dbg !111
+  %fb_typ = alloca i64, align 8, !dbg !111
+  store i64 %call29, ptr %fb_typ, align 8, !dbg !111
+    #dbg_declare(ptr %fb_typ, !98, !DIExpression(), !112)
+  %a.ptr = inttoptr i64 %call28 to ptr, !dbg !111
+  %a.ptr30 = inttoptr i64 %call29 to ptr, !dbg !111
+  %call31 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr30), !dbg !111
+  %p.nat = zext i1 %call31 to i64, !dbg !111
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !111
+  %not = zext i1 %not.cmp to i64, !dbg !111
+  %cond32 = trunc i64 %not to i1, !dbg !111
+  br i1 %cond32, label %then33, label %else34, !dbg !111
+
+then33:                                           ; preds = %merge27
+  ret i1 false, !dbg !105
+
+else34:                                           ; preds = %merge27
+  br label %merge35, !dbg !105
+
+merge35:                                          ; preds = %else34
+  br label %for.inc, !dbg !105
 }
 
-define internal i1 @variant_list_equal(ptr %0, ptr %1) !dbg !107 {
+declare i64 @FieldInfo.__field_get_name(i64)
+
+declare i64 @FieldInfo.__field_get_has_default(i64)
+
+declare i64 @FieldInfo.__field_get_typ(i64)
+
+define internal i1 @variant_list_equal(ptr %0, ptr %1) !dbg !113 {
 entry:
-  %a = alloca ptr, align 8, !dbg !104
-  store ptr %0, ptr %a, align 8, !dbg !104
-  %b = alloca ptr, align 8, !dbg !104
-  store ptr %1, ptr %b, align 8, !dbg !104
-  %a1 = load i64, ptr %a, align 8, !dbg !104
-  %call = call i64 @List.len(i64 %a1), !dbg !104
-  %b2 = load i64, ptr %b, align 8, !dbg !104
-  %call3 = call i64 @List.len(i64 %b2), !dbg !104
-  %ne = icmp ne i64 %call, %call3, !dbg !104
-  %ne.i64 = zext i1 %ne to i64, !dbg !104
-  %cond = trunc i64 %ne.i64 to i1, !dbg !104
-  br i1 %cond, label %then, label %else, !dbg !104
+  %a = alloca ptr, align 8, !dbg !106
+  store ptr %0, ptr %a, align 8, !dbg !106
+  %b = alloca ptr, align 8, !dbg !106
+  store ptr %1, ptr %b, align 8, !dbg !106
+  %a1 = load i64, ptr %a, align 8, !dbg !106
+  %call = call i64 @List.len(i64 %a1), !dbg !106
+  %b2 = load i64, ptr %b, align 8, !dbg !106
+  %call3 = call i64 @List.len(i64 %b2), !dbg !106
+  %ne = icmp ne i64 %call, %call3, !dbg !106
+  %ne.i64 = zext i1 %ne to i64, !dbg !106
+  %cond = trunc i64 %ne.i64 to i1, !dbg !106
+  br i1 %cond, label %then, label %else, !dbg !106
 
 then:                                             ; preds = %entry
-  ret i1 false, !dbg !111
-
-else:                                             ; preds = %entry
-  br label %merge, !dbg !111
-
-merge:                                            ; preds = %else
-  %a4 = load i64, ptr %a, align 8, !dbg !112
-  %call5 = call i64 @List.len(i64 %a4), !dbg !112
-  %i = alloca i64, align 8, !dbg !112
-  store i64 0, ptr %i, align 8, !dbg !112
-  br label %for.cond, !dbg !112
-
-for.cond:                                         ; preds = %for.inc, %merge
-  %i6 = load i64, ptr %i, align 8, !dbg !112
-  %cmp = icmp slt i64 %i6, %call5, !dbg !112
-  br i1 %cmp, label %for.body, label %for.end, !dbg !112
-
-for.body:                                         ; preds = %for.cond
-  %a7 = load i64, ptr %a, align 8, !dbg !113
-  %i8 = load i64, ptr %i, align 8, !dbg !113
-  %idx = call i64 @List.__index(i64 %a7, i64 %i8), !dbg !113
-  %va = alloca i64, align 8, !dbg !113
-  store i64 %idx, ptr %va, align 8, !dbg !113
-    #dbg_declare(ptr %va, !109, !DIExpression(), !114)
-  %b9 = load i64, ptr %b, align 8, !dbg !115
-  %i10 = load i64, ptr %i, align 8, !dbg !115
-  %idx11 = call i64 @List.__index(i64 %b9, i64 %i10), !dbg !115
-  %vb = alloca i64, align 8, !dbg !115
-  store i64 %idx11, ptr %vb, align 8, !dbg !115
-    #dbg_declare(ptr %vb, !110, !DIExpression(), !116)
-  %streq = call i64 @str_eq(i64 %idx, i64 %idx11), !dbg !115
-  %strne.cmp = icmp eq i64 %streq, 0, !dbg !115
-  %strne = zext i1 %strne.cmp to i64, !dbg !115
-  %cond12 = trunc i64 %strne to i1, !dbg !115
-  br i1 %cond12, label %then13, label %else14, !dbg !115
-
-for.inc:                                          ; preds = %merge21
-  %i.cur = load i64, ptr %i, align 8, !dbg !117
-  %i.next = add i64 %i.cur, 1, !dbg !117
-  store i64 %i.next, ptr %i, align 8, !dbg !117
-  br label %for.cond, !dbg !117
-
-for.end:                                          ; preds = %for.cond
-  ret i1 true, !dbg !118
-
-then13:                                           ; preds = %for.body
   ret i1 false, !dbg !119
 
-else14:                                           ; preds = %for.body
-  br label %merge15, !dbg !119
+else:                                             ; preds = %entry
+  br label %merge, !dbg !119
 
-merge15:                                          ; preds = %else14
-  %a.ptr = inttoptr i64 %idx to ptr, !dbg !119
-  %a.ptr16 = inttoptr i64 %idx11 to ptr, !dbg !119
-  %call17 = call i1 @type_list_equal(ptr %a.ptr, ptr %a.ptr16), !dbg !119
-  %p.nat = zext i1 %call17 to i64, !dbg !119
-  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !119
-  %not = zext i1 %not.cmp to i64, !dbg !119
-  %cond18 = trunc i64 %not to i1, !dbg !119
-  br i1 %cond18, label %then19, label %else20, !dbg !119
+merge:                                            ; preds = %else
+  %a4 = load i64, ptr %a, align 8, !dbg !120
+  %call5 = call i64 @List.len(i64 %a4), !dbg !120
+  %i = alloca i64, align 8, !dbg !120
+  store i64 0, ptr %i, align 8, !dbg !120
+  br label %for.cond, !dbg !120
 
-then19:                                           ; preds = %merge15
-  ret i1 false, !dbg !117
+for.cond:                                         ; preds = %for.inc, %merge
+  %i6 = load i64, ptr %i, align 8, !dbg !120
+  %cmp = icmp slt i64 %i6, %call5, !dbg !120
+  br i1 %cmp, label %for.body, label %for.end, !dbg !120
 
-else20:                                           ; preds = %merge15
-  br label %merge21, !dbg !117
+for.body:                                         ; preds = %for.cond
+  %a7 = load i64, ptr %a, align 8, !dbg !121
+  %i8 = load i64, ptr %i, align 8, !dbg !121
+  %idx = call i64 @List.__index(i64 %a7, i64 %i8), !dbg !121
+  %va = alloca i64, align 8, !dbg !121
+  store i64 %idx, ptr %va, align 8, !dbg !121
+    #dbg_declare(ptr %va, !115, !DIExpression(), !122)
+  %b9 = load i64, ptr %b, align 8, !dbg !123
+  %i10 = load i64, ptr %i, align 8, !dbg !123
+  %idx11 = call i64 @List.__index(i64 %b9, i64 %i10), !dbg !123
+  %vb = alloca i64, align 8, !dbg !123
+  store i64 %idx11, ptr %vb, align 8, !dbg !123
+    #dbg_declare(ptr %vb, !116, !DIExpression(), !124)
+  %call12 = call i64 @VariantInfo.__field_get_name(i64 %idx), !dbg !123
+  %call13 = call i64 @VariantInfo.__field_get_name(i64 %idx11), !dbg !123
+  %ne14 = icmp ne i64 %call12, %call13, !dbg !123
+  %ne.i6415 = zext i1 %ne14 to i64, !dbg !123
+  %cond16 = trunc i64 %ne.i6415 to i1, !dbg !123
+  br i1 %cond16, label %then17, label %else18, !dbg !123
 
-merge21:                                          ; preds = %else20
-  br label %for.inc, !dbg !117
+for.inc:                                          ; preds = %merge27
+  %i.cur = load i64, ptr %i, align 8, !dbg !125
+  %i.next = add i64 %i.cur, 1, !dbg !125
+  store i64 %i.next, ptr %i, align 8, !dbg !125
+  br label %for.cond, !dbg !125
+
+for.end:                                          ; preds = %for.cond
+  ret i1 true, !dbg !126
+
+then17:                                           ; preds = %for.body
+  ret i1 false, !dbg !127
+
+else18:                                           ; preds = %for.body
+  br label %merge19, !dbg !127
+
+merge19:                                          ; preds = %else18
+  %call20 = call i64 @VariantInfo.__field_get_types(i64 %idx), !dbg !128
+  %va_types = alloca i64, align 8, !dbg !128
+  store i64 %call20, ptr %va_types, align 8, !dbg !128
+    #dbg_declare(ptr %va_types, !117, !DIExpression(), !129)
+  %call21 = call i64 @VariantInfo.__field_get_types(i64 %idx11), !dbg !130
+  %vb_types = alloca i64, align 8, !dbg !130
+  store i64 %call21, ptr %vb_types, align 8, !dbg !130
+    #dbg_declare(ptr %vb_types, !118, !DIExpression(), !131)
+  %a.ptr = inttoptr i64 %call20 to ptr, !dbg !130
+  %a.ptr22 = inttoptr i64 %call21 to ptr, !dbg !130
+  %call23 = call i1 @type_list_equal(ptr %a.ptr, ptr %a.ptr22), !dbg !130
+  %p.nat = zext i1 %call23 to i64, !dbg !130
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !130
+  %not = zext i1 %not.cmp to i64, !dbg !130
+  %cond24 = trunc i64 %not to i1, !dbg !130
+  br i1 %cond24, label %then25, label %else26, !dbg !130
+
+then25:                                           ; preds = %merge19
+  ret i1 false, !dbg !125
+
+else26:                                           ; preds = %merge19
+  br label %merge27, !dbg !125
+
+merge27:                                          ; preds = %else26
+  br label %for.inc, !dbg !125
 }
+
+declare i64 @VariantInfo.__field_get_name(i64)
+
+declare i64 @VariantInfo.__field_get_types(i64)
 
 define internal i1 @func_type_list_equal(ptr %0, ptr %1) !dbg !62 {
 entry:
-  %a = alloca ptr, align 8, !dbg !118
-  store ptr %0, ptr %a, align 8, !dbg !118
-  %b = alloca ptr, align 8, !dbg !118
-  store ptr %1, ptr %b, align 8, !dbg !118
-  %a1 = load i64, ptr %a, align 8, !dbg !118
-  %call = call i64 @List.len(i64 %a1), !dbg !118
-  %b2 = load i64, ptr %b, align 8, !dbg !118
-  %call3 = call i64 @List.len(i64 %b2), !dbg !118
-  %ne = icmp ne i64 %call, %call3, !dbg !118
-  %ne.i64 = zext i1 %ne to i64, !dbg !118
-  %cond = trunc i64 %ne.i64 to i1, !dbg !118
-  br i1 %cond, label %then, label %else, !dbg !118
+  %a = alloca ptr, align 8, !dbg !126
+  store ptr %0, ptr %a, align 8, !dbg !126
+  %b = alloca ptr, align 8, !dbg !126
+  store ptr %1, ptr %b, align 8, !dbg !126
+  %a1 = load i64, ptr %a, align 8, !dbg !126
+  %call = call i64 @List.len(i64 %a1), !dbg !126
+  %b2 = load i64, ptr %b, align 8, !dbg !126
+  %call3 = call i64 @List.len(i64 %b2), !dbg !126
+  %ne = icmp ne i64 %call, %call3, !dbg !126
+  %ne.i64 = zext i1 %ne to i64, !dbg !126
+  %cond = trunc i64 %ne.i64 to i1, !dbg !126
+  br i1 %cond, label %then, label %else, !dbg !126
 
 then:                                             ; preds = %entry
-  ret i1 false, !dbg !120
+  ret i1 false, !dbg !132
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !120
+  br label %merge, !dbg !132
 
 merge:                                            ; preds = %else
-  %a4 = load i64, ptr %a, align 8, !dbg !121
-  %call5 = call i64 @List.len(i64 %a4), !dbg !121
-  %i = alloca i64, align 8, !dbg !121
-  store i64 0, ptr %i, align 8, !dbg !121
-  br label %for.cond, !dbg !121
+  %a4 = load i64, ptr %a, align 8, !dbg !133
+  %call5 = call i64 @List.len(i64 %a4), !dbg !133
+  %i = alloca i64, align 8, !dbg !133
+  store i64 0, ptr %i, align 8, !dbg !133
+  br label %for.cond, !dbg !133
 
 for.cond:                                         ; preds = %for.inc, %merge
-  %i6 = load i64, ptr %i, align 8, !dbg !121
-  %cmp = icmp slt i64 %i6, %call5, !dbg !121
-  br i1 %cmp, label %for.body, label %for.end, !dbg !121
+  %i6 = load i64, ptr %i, align 8, !dbg !133
+  %cmp = icmp slt i64 %i6, %call5, !dbg !133
+  br i1 %cmp, label %for.body, label %for.end, !dbg !133
 
 for.body:                                         ; preds = %for.cond
-  %a7 = load i64, ptr %a, align 8, !dbg !122
-  %i8 = load i64, ptr %i, align 8, !dbg !122
-  %idx = call i64 @List.__index(i64 %a7, i64 %i8), !dbg !122
-  %enum.ptr = call ptr @Type.Func(i64 %idx), !dbg !122
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !122
-  %fa = alloca i64, align 8, !dbg !122
-  store i64 %enum.i64, ptr %fa, align 8, !dbg !122
-    #dbg_declare(ptr %fa, !64, !DIExpression(), !123)
-  %b9 = load i64, ptr %b, align 8, !dbg !124
-  %i10 = load i64, ptr %i, align 8, !dbg !124
-  %idx11 = call i64 @List.__index(i64 %b9, i64 %i10), !dbg !124
-  %enum.ptr12 = call ptr @Type.Func(i64 %idx11), !dbg !124
-  %enum.i6413 = ptrtoint ptr %enum.ptr12 to i64, !dbg !124
-  %fb = alloca i64, align 8, !dbg !124
-  store i64 %enum.i6413, ptr %fb, align 8, !dbg !124
-    #dbg_declare(ptr %fb, !66, !DIExpression(), !125)
-  %a.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !124
-  %a.ptr14 = inttoptr i64 %enum.i6413 to ptr, !dbg !124
-  %call15 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr14), !dbg !124
-  %p.nat = zext i1 %call15 to i64, !dbg !124
-  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !124
-  %not = zext i1 %not.cmp to i64, !dbg !124
-  %cond16 = trunc i64 %not to i1, !dbg !124
-  br i1 %cond16, label %then17, label %else18, !dbg !124
+  %a7 = load i64, ptr %a, align 8, !dbg !134
+  %i8 = load i64, ptr %i, align 8, !dbg !134
+  %idx = call i64 @List.__index(i64 %a7, i64 %i8), !dbg !134
+  %enum.ptr = call ptr @Type.Func(i64 %idx), !dbg !134
+  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !134
+  %fa = alloca i64, align 8, !dbg !134
+  store i64 %enum.i64, ptr %fa, align 8, !dbg !134
+    #dbg_declare(ptr %fa, !64, !DIExpression(), !135)
+  %b9 = load i64, ptr %b, align 8, !dbg !136
+  %i10 = load i64, ptr %i, align 8, !dbg !136
+  %idx11 = call i64 @List.__index(i64 %b9, i64 %i10), !dbg !136
+  %enum.ptr12 = call ptr @Type.Func(i64 %idx11), !dbg !136
+  %enum.i6413 = ptrtoint ptr %enum.ptr12 to i64, !dbg !136
+  %fb = alloca i64, align 8, !dbg !136
+  store i64 %enum.i6413, ptr %fb, align 8, !dbg !136
+    #dbg_declare(ptr %fb, !66, !DIExpression(), !137)
+  %a.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !136
+  %a.ptr14 = inttoptr i64 %enum.i6413 to ptr, !dbg !136
+  %call15 = call i1 @types_equal(ptr %a.ptr, ptr %a.ptr14), !dbg !136
+  %p.nat = zext i1 %call15 to i64, !dbg !136
+  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !136
+  %not = zext i1 %not.cmp to i64, !dbg !136
+  %cond16 = trunc i64 %not to i1, !dbg !136
+  br i1 %cond16, label %then17, label %else18, !dbg !136
 
 for.inc:                                          ; preds = %merge19
-  %i.cur = load i64, ptr %i, align 8, !dbg !126
-  %i.next = add i64 %i.cur, 1, !dbg !126
-  store i64 %i.next, ptr %i, align 8, !dbg !126
-  br label %for.cond, !dbg !126
+  %i.cur = load i64, ptr %i, align 8, !dbg !138
+  %i.next = add i64 %i.cur, 1, !dbg !138
+  store i64 %i.next, ptr %i, align 8, !dbg !138
+  br label %for.cond, !dbg !138
 
 for.end:                                          ; preds = %for.cond
   ret i1 true, !dbg !61
 
 then17:                                           ; preds = %for.body
-  ret i1 false, !dbg !126
+  ret i1 false, !dbg !138
 
 else18:                                           ; preds = %for.body
-  br label %merge19, !dbg !126
+  br label %merge19, !dbg !138
 
 merge19:                                          ; preds = %else18
-  br label %for.inc, !dbg !126
+  br label %for.inc, !dbg !138
 }
 
 !llvm.dbg.cu = !{!0}
@@ -2072,25 +2102,25 @@ merge19:                                          ; preds = %else18
 !58 = !DILocation(line: 196, column: 13, scope: !56)
 !59 = !DILocation(line: 194, column: 17, scope: !56)
 !60 = distinct !DISubprogram(name: "is_integer_name", linkageName: "is_integer_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!61 = !DILocation(line: 315, column: 5, scope: !62)
+!61 = !DILocation(line: 320, column: 5, scope: !62)
 !62 = distinct !DISubprogram(name: "func_type_list_equal", linkageName: "func_type_list_equal", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !63)
 !63 = !{!64, !66}
-!64 = !DILocalVariable(name: "fa", scope: !62, file: !1, line: 309, type: !65)
+!64 = !DILocalVariable(name: "fa", scope: !62, file: !1, line: 314, type: !65)
 !65 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!66 = !DILocalVariable(name: "fb", scope: !62, file: !1, line: 310, type: !65)
-!67 = !DILocation(line: 319, column: 23, scope: !60)
-!68 = !DILocation(line: 320, column: 24, scope: !60)
-!69 = !DILocation(line: 321, column: 24, scope: !60)
-!70 = !DILocation(line: 322, column: 24, scope: !60)
-!71 = !DILocation(line: 323, column: 23, scope: !60)
-!72 = !DILocation(line: 324, column: 24, scope: !60)
-!73 = !DILocation(line: 325, column: 24, scope: !60)
-!74 = !DILocation(line: 326, column: 24, scope: !60)
-!75 = !DILocation(line: 327, column: 5, scope: !60)
+!66 = !DILocalVariable(name: "fb", scope: !62, file: !1, line: 315, type: !65)
+!67 = !DILocation(line: 324, column: 23, scope: !60)
+!68 = !DILocation(line: 325, column: 24, scope: !60)
+!69 = !DILocation(line: 326, column: 24, scope: !60)
+!70 = !DILocation(line: 327, column: 24, scope: !60)
+!71 = !DILocation(line: 328, column: 23, scope: !60)
+!72 = !DILocation(line: 329, column: 24, scope: !60)
+!73 = !DILocation(line: 330, column: 24, scope: !60)
+!74 = !DILocation(line: 331, column: 24, scope: !60)
+!75 = !DILocation(line: 332, column: 5, scope: !60)
 !76 = distinct !DISubprogram(name: "is_float_name", linkageName: "is_float_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!77 = !DILocation(line: 331, column: 24, scope: !76)
-!78 = !DILocation(line: 332, column: 24, scope: !76)
-!79 = !DILocation(line: 333, column: 5, scope: !76)
+!77 = !DILocation(line: 336, column: 24, scope: !76)
+!78 = !DILocation(line: 337, column: 24, scope: !76)
+!79 = !DILocation(line: 338, column: 5, scope: !76)
 !80 = distinct !DISubprogram(name: "is_integer", linkageName: "is_integer", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !81 = !DILocation(line: 210, column: 13, scope: !80)
 !82 = !DILocation(line: 207, column: 13, scope: !80)
@@ -2105,36 +2135,48 @@ merge19:                                          ; preds = %else18
 !91 = !DILocation(line: 233, column: 34, scope: !46)
 !92 = !DILocation(line: 234, column: 34, scope: !46)
 !93 = distinct !DISubprogram(name: "field_list_equal", linkageName: "field_list_equal", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !94)
-!94 = !{!95, !96}
+!94 = !{!95, !96, !97, !98}
 !95 = !DILocalVariable(name: "fa", scope: !93, file: !1, line: 272, type: !65)
 !96 = !DILocalVariable(name: "fb", scope: !93, file: !1, line: 273, type: !65)
-!97 = !DILocation(line: 269, column: 9, scope: !93)
-!98 = !DILocation(line: 271, column: 5, scope: !93)
-!99 = !DILocation(line: 272, column: 9, scope: !93)
-!100 = !DILocation(line: 272, scope: !93)
-!101 = !DILocation(line: 273, column: 9, scope: !93)
-!102 = !DILocation(line: 273, scope: !93)
-!103 = !DILocation(line: 281, column: 13, scope: !93)
-!104 = !DILocation(line: 284, column: 5, scope: !93)
-!105 = !DILocation(line: 275, column: 13, scope: !93)
-!106 = !DILocation(line: 278, column: 13, scope: !93)
-!107 = distinct !DISubprogram(name: "variant_list_equal", linkageName: "variant_list_equal", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !108)
-!108 = !{!109, !110}
-!109 = !DILocalVariable(name: "va", scope: !107, file: !1, line: 292, type: !65)
-!110 = !DILocalVariable(name: "vb", scope: !107, file: !1, line: 293, type: !65)
-!111 = !DILocation(line: 289, column: 9, scope: !107)
-!112 = !DILocation(line: 291, column: 5, scope: !107)
-!113 = !DILocation(line: 292, column: 9, scope: !107)
-!114 = !DILocation(line: 292, scope: !107)
-!115 = !DILocation(line: 293, column: 9, scope: !107)
-!116 = !DILocation(line: 293, scope: !107)
-!117 = !DILocation(line: 298, column: 13, scope: !107)
-!118 = !DILocation(line: 301, column: 5, scope: !107)
-!119 = !DILocation(line: 295, column: 13, scope: !107)
-!120 = !DILocation(line: 306, column: 9, scope: !62)
-!121 = !DILocation(line: 308, column: 5, scope: !62)
-!122 = !DILocation(line: 309, column: 9, scope: !62)
-!123 = !DILocation(line: 309, scope: !62)
-!124 = !DILocation(line: 310, column: 9, scope: !62)
-!125 = !DILocation(line: 310, scope: !62)
-!126 = !DILocation(line: 312, column: 13, scope: !62)
+!97 = !DILocalVariable(name: "fa_typ", scope: !93, file: !1, line: 281, type: !65)
+!98 = !DILocalVariable(name: "fb_typ", scope: !93, file: !1, line: 282, type: !65)
+!99 = !DILocation(line: 269, column: 9, scope: !93)
+!100 = !DILocation(line: 271, column: 5, scope: !93)
+!101 = !DILocation(line: 272, column: 9, scope: !93)
+!102 = !DILocation(line: 272, scope: !93)
+!103 = !DILocation(line: 273, column: 9, scope: !93)
+!104 = !DILocation(line: 273, scope: !93)
+!105 = !DILocation(line: 284, column: 13, scope: !93)
+!106 = !DILocation(line: 287, column: 5, scope: !93)
+!107 = !DILocation(line: 276, column: 13, scope: !93)
+!108 = !DILocation(line: 279, column: 13, scope: !93)
+!109 = !DILocation(line: 281, column: 9, scope: !93)
+!110 = !DILocation(line: 281, scope: !93)
+!111 = !DILocation(line: 282, column: 9, scope: !93)
+!112 = !DILocation(line: 282, scope: !93)
+!113 = distinct !DISubprogram(name: "variant_list_equal", linkageName: "variant_list_equal", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !114)
+!114 = !{!115, !116, !117, !118}
+!115 = !DILocalVariable(name: "va", scope: !113, file: !1, line: 295, type: !65)
+!116 = !DILocalVariable(name: "vb", scope: !113, file: !1, line: 296, type: !65)
+!117 = !DILocalVariable(name: "va_types", scope: !113, file: !1, line: 300, type: !65)
+!118 = !DILocalVariable(name: "vb_types", scope: !113, file: !1, line: 301, type: !65)
+!119 = !DILocation(line: 292, column: 9, scope: !113)
+!120 = !DILocation(line: 294, column: 5, scope: !113)
+!121 = !DILocation(line: 295, column: 9, scope: !113)
+!122 = !DILocation(line: 295, scope: !113)
+!123 = !DILocation(line: 296, column: 9, scope: !113)
+!124 = !DILocation(line: 296, scope: !113)
+!125 = !DILocation(line: 303, column: 13, scope: !113)
+!126 = !DILocation(line: 306, column: 5, scope: !113)
+!127 = !DILocation(line: 298, column: 13, scope: !113)
+!128 = !DILocation(line: 300, column: 9, scope: !113)
+!129 = !DILocation(line: 300, scope: !113)
+!130 = !DILocation(line: 301, column: 9, scope: !113)
+!131 = !DILocation(line: 301, scope: !113)
+!132 = !DILocation(line: 311, column: 9, scope: !62)
+!133 = !DILocation(line: 313, column: 5, scope: !62)
+!134 = !DILocation(line: 314, column: 9, scope: !62)
+!135 = !DILocation(line: 314, scope: !62)
+!136 = !DILocation(line: 315, column: 9, scope: !62)
+!137 = !DILocation(line: 315, scope: !62)
+!138 = !DILocation(line: 317, column: 13, scope: !62)

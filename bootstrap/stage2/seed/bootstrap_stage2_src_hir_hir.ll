@@ -93,98 +93,126 @@ entry:
 
 define i64 @FnHirDecl.__field_get_name(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
   %name = load i64, ptr %f.ptr, align 8
   ret i64 %name
 }
 
 define i64 @FnHirDecl.__field_set_name(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @FnHirDecl.__field_get_id(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
   %id = load i64, ptr %f.ptr, align 8
   ret i64 %id
 }
 
 define i64 @FnHirDecl.__field_set_id(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @FnHirDecl.__field_get_pos(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
   %pos = load i64, ptr %f.ptr, align 8
   ret i64 %pos
 }
 
 define i64 @FnHirDecl.__field_set_pos(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @FnHirDecl.__field_get_params(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
   %params = load i64, ptr %f.ptr, align 8
   ret i64 %params
 }
 
 define i64 @FnHirDecl.__field_set_params(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @FnHirDecl.__field_get_ret_type(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
   %ret_type = load i64, ptr %f.ptr, align 8
   ret i64 %ret_type
 }
 
 define i64 @FnHirDecl.__field_set_ret_type(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @FnHirDecl.__field_get_body(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5
   %body = load i64, ptr %f.ptr, align 8
   ret i64 %body
 }
 
 define i64 @FnHirDecl.__field_set_body(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
 define i64 @FnHirDecl.__field_get_is_pub(ptr %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6
   %is_pub = load i64, ptr %f.ptr, align 8
   ret i64 %is_pub
 }
 
 define i64 @FnHirDecl.__field_set_is_pub(ptr %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @FnHirDecl.__field_get_is_async(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 7
+  %is_async = load i64, ptr %f.ptr, align 8
+  ret i64 %is_async
+}
+
+define i64 @FnHirDecl.__field_set_is_async(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 7
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @FnHirDecl.__field_get_frame_struct_name(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 8
+  %frame_struct_name = load i64, ptr %f.ptr, align 8
+  ret i64 %frame_struct_name
+}
+
+define i64 @FnHirDecl.__field_set_frame_struct_name(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 8
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
@@ -723,6 +751,46 @@ entry:
   ret ptr %enum.mem
 }
 
+define ptr @HirStmt.AwaitPoint(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.HirStmt, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 0
+  store i8 10, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @HirStmt.Suspend(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.HirStmt, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 0
+  store i8 11, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @HirStmt.Resume(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.HirStmt, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 0
+  store i8 12, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
+define ptr @HirStmt.EntrySwitch(i64 %0) {
+entry:
+  %enum.mem = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr (%enum.HirStmt, ptr null, i32 1) to i32))
+  %tag.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 0
+  store i8 13, ptr %tag.ptr, align 1
+  %pay.ptr = getelementptr inbounds nuw %enum.HirStmt, ptr %enum.mem, i32 0, i32 1
+  store i64 %0, ptr %pay.ptr, align 8
+  ret ptr %enum.mem
+}
+
 define i64 @ExprHirStmt.__field_get_expr(ptr %0) {
 entry:
   %f.ptr = getelementptr inbounds nuw { i64 }, ptr %0, i32 0, i32 0
@@ -1069,6 +1137,174 @@ entry:
 define i64 @ErrdeferHirStmt.__field_set_body(ptr %0, i64 %1) {
 entry:
   %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirAwaitPoint.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @HirAwaitPoint.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirAwaitPoint.__field_get_site_index(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %site_index = load i64, ptr %f.ptr, align 8
+  ret i64 %site_index
+}
+
+define i64 @HirAwaitPoint.__field_set_site_index(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirAwaitPoint.__field_get_inner_pollable_field(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %inner_pollable_field = load i64, ptr %f.ptr, align 8
+  ret i64 %inner_pollable_field
+}
+
+define i64 @HirAwaitPoint.__field_set_inner_pollable_field(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirAwaitPoint.__field_get_inner_poll_fn(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %inner_poll_fn = load i64, ptr %f.ptr, align 8
+  ret i64 %inner_poll_fn
+}
+
+define i64 @HirAwaitPoint.__field_set_inner_poll_fn(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirAwaitPoint.__field_get_resume_block_id(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %resume_block_id = load i64, ptr %f.ptr, align 8
+  ret i64 %resume_block_id
+}
+
+define i64 @HirAwaitPoint.__field_set_resume_block_id(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirSuspend.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 0
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @HirSuspend.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirSuspend.__field_get_resume_point(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 1
+  %resume_point = load i64, ptr %f.ptr, align 8
+  ret i64 %resume_point
+}
+
+define i64 @HirSuspend.__field_set_resume_point(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirResume.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 0
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @HirResume.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirResume.__field_get_resume_point(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 1
+  %resume_point = load i64, ptr %f.ptr, align 8
+  ret i64 %resume_point
+}
+
+define i64 @HirResume.__field_set_resume_point(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirEntrySwitch.__field_get_pos(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %pos = load i64, ptr %f.ptr, align 8
+  ret i64 %pos
+}
+
+define i64 @HirEntrySwitch.__field_set_pos(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 0
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirEntrySwitch.__field_get_cases(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %cases = load i64, ptr %f.ptr, align 8
+  ret i64 %cases
+}
+
+define i64 @HirEntrySwitch.__field_set_cases(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 1
+  store i64 %1, ptr %f.ptr, align 8
+  ret i64 0
+}
+
+define i64 @HirEntrySwitch.__field_get_blocks(ptr %0) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %blocks = load i64, ptr %f.ptr, align 8
+  ret i64 %blocks
+}
+
+define i64 @HirEntrySwitch.__field_set_blocks(ptr %0, i64 %1) {
+entry:
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 2
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
@@ -2478,7 +2714,7 @@ entry:
   ret ptr %ret.ptr, !dbg !14
 }
 
-declare i64 @Type.Prim(i64)
+declare ptr @Type.Prim(i64)
 
 define ptr @hir_string_lit(ptr %0, i64 %1) !dbg !15 {
 entry:
@@ -3149,62 +3385,62 @@ match.arm20:                                      ; preds = %match.next13
 !2 = distinct !DISubprogram(name: "hir_int_lit", linkageName: "hir_int_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
-!5 = !DILocation(line: 364, column: 5, scope: !2)
+!5 = !DILocation(line: 425, column: 5, scope: !2)
 !6 = distinct !DISubprogram(name: "hir_float_lit", linkageName: "hir_float_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!7 = !DILocation(line: 368, column: 5, scope: !6)
+!7 = !DILocation(line: 429, column: 5, scope: !6)
 !8 = distinct !DISubprogram(name: "hir_bool_lit", linkageName: "hir_bool_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !9)
 !9 = !{!10}
-!10 = !DILocalVariable(name: "typ", scope: !8, file: !1, line: 372, type: !11)
+!10 = !DILocalVariable(name: "typ", scope: !8, file: !1, line: 433, type: !11)
 !11 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!12 = !DILocation(line: 372, column: 5, scope: !8)
-!13 = !DILocation(line: 372, scope: !8)
-!14 = !DILocation(line: 373, column: 5, scope: !8)
+!12 = !DILocation(line: 433, column: 5, scope: !8)
+!13 = !DILocation(line: 433, scope: !8)
+!14 = !DILocation(line: 434, column: 5, scope: !8)
 !15 = distinct !DISubprogram(name: "hir_string_lit", linkageName: "hir_string_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !16)
 !16 = !{!17}
-!17 = !DILocalVariable(name: "typ", scope: !15, file: !1, line: 377, type: !11)
-!18 = !DILocation(line: 377, column: 5, scope: !15)
-!19 = !DILocation(line: 377, scope: !15)
-!20 = !DILocation(line: 378, column: 5, scope: !15)
+!17 = !DILocalVariable(name: "typ", scope: !15, file: !1, line: 438, type: !11)
+!18 = !DILocation(line: 438, column: 5, scope: !15)
+!19 = !DILocation(line: 438, scope: !15)
+!20 = !DILocation(line: 439, column: 5, scope: !15)
 !21 = distinct !DISubprogram(name: "hir_ident", linkageName: "hir_ident", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!22 = !DILocation(line: 382, column: 5, scope: !21)
+!22 = !DILocation(line: 443, column: 5, scope: !21)
 !23 = distinct !DISubprogram(name: "hir_block_empty", linkageName: "hir_block_empty", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!24 = !DILocation(line: 386, column: 5, scope: !23)
+!24 = !DILocation(line: 447, column: 5, scope: !23)
 !25 = distinct !DISubprogram(name: "hir_expr_type", linkageName: "hir_expr_type", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!26 = !DILocation(line: 411, column: 33, scope: !25)
-!27 = !DILocation(line: 396, column: 31, scope: !25)
-!28 = !DILocation(line: 397, column: 32, scope: !25)
-!29 = !DILocation(line: 398, column: 34, scope: !25)
-!30 = !DILocation(line: 399, column: 35, scope: !25)
-!31 = !DILocation(line: 400, column: 33, scope: !25)
-!32 = !DILocation(line: 401, column: 32, scope: !25)
-!33 = !DILocation(line: 402, column: 31, scope: !25)
-!34 = !DILocation(line: 403, column: 30, scope: !25)
-!35 = !DILocation(line: 404, column: 37, scope: !25)
-!36 = !DILocation(line: 405, column: 31, scope: !25)
-!37 = !DILocation(line: 406, column: 35, scope: !25)
-!38 = !DILocation(line: 407, column: 34, scope: !25)
-!39 = !DILocation(line: 408, column: 28, scope: !25)
-!40 = !DILocation(line: 409, column: 31, scope: !25)
-!41 = !DILocation(line: 410, column: 31, scope: !25)
+!26 = !DILocation(line: 472, column: 33, scope: !25)
+!27 = !DILocation(line: 457, column: 31, scope: !25)
+!28 = !DILocation(line: 458, column: 32, scope: !25)
+!29 = !DILocation(line: 459, column: 34, scope: !25)
+!30 = !DILocation(line: 460, column: 35, scope: !25)
+!31 = !DILocation(line: 461, column: 33, scope: !25)
+!32 = !DILocation(line: 462, column: 32, scope: !25)
+!33 = !DILocation(line: 463, column: 31, scope: !25)
+!34 = !DILocation(line: 464, column: 30, scope: !25)
+!35 = !DILocation(line: 465, column: 37, scope: !25)
+!36 = !DILocation(line: 466, column: 31, scope: !25)
+!37 = !DILocation(line: 467, column: 35, scope: !25)
+!38 = !DILocation(line: 468, column: 34, scope: !25)
+!39 = !DILocation(line: 469, column: 28, scope: !25)
+!40 = !DILocation(line: 470, column: 31, scope: !25)
+!41 = !DILocation(line: 471, column: 31, scope: !25)
 !42 = distinct !DISubprogram(name: "hir_expr_pos", linkageName: "hir_expr_pos", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!43 = !DILocation(line: 433, column: 33, scope: !42)
-!44 = !DILocation(line: 418, column: 31, scope: !42)
-!45 = !DILocation(line: 419, column: 32, scope: !42)
-!46 = !DILocation(line: 420, column: 34, scope: !42)
-!47 = !DILocation(line: 421, column: 35, scope: !42)
-!48 = !DILocation(line: 422, column: 33, scope: !42)
-!49 = !DILocation(line: 423, column: 32, scope: !42)
-!50 = !DILocation(line: 424, column: 31, scope: !42)
-!51 = !DILocation(line: 425, column: 30, scope: !42)
-!52 = !DILocation(line: 426, column: 37, scope: !42)
-!53 = !DILocation(line: 427, column: 31, scope: !42)
-!54 = !DILocation(line: 428, column: 35, scope: !42)
-!55 = !DILocation(line: 429, column: 34, scope: !42)
-!56 = !DILocation(line: 430, column: 28, scope: !42)
-!57 = !DILocation(line: 431, column: 31, scope: !42)
-!58 = !DILocation(line: 432, column: 31, scope: !42)
+!43 = !DILocation(line: 494, column: 33, scope: !42)
+!44 = !DILocation(line: 479, column: 31, scope: !42)
+!45 = !DILocation(line: 480, column: 32, scope: !42)
+!46 = !DILocation(line: 481, column: 34, scope: !42)
+!47 = !DILocation(line: 482, column: 35, scope: !42)
+!48 = !DILocation(line: 483, column: 33, scope: !42)
+!49 = !DILocation(line: 484, column: 32, scope: !42)
+!50 = !DILocation(line: 485, column: 31, scope: !42)
+!51 = !DILocation(line: 486, column: 30, scope: !42)
+!52 = !DILocation(line: 487, column: 37, scope: !42)
+!53 = !DILocation(line: 488, column: 31, scope: !42)
+!54 = !DILocation(line: 489, column: 35, scope: !42)
+!55 = !DILocation(line: 490, column: 34, scope: !42)
+!56 = !DILocation(line: 491, column: 28, scope: !42)
+!57 = !DILocation(line: 492, column: 31, scope: !42)
+!58 = !DILocation(line: 493, column: 31, scope: !42)
 !59 = distinct !DISubprogram(name: "hir_pattern_pos", linkageName: "hir_pattern_pos", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!60 = !DILocation(line: 443, column: 37, scope: !59)
-!61 = !DILocation(line: 440, column: 34, scope: !59)
-!62 = !DILocation(line: 441, column: 36, scope: !59)
-!63 = !DILocation(line: 442, column: 36, scope: !59)
+!60 = !DILocation(line: 504, column: 37, scope: !59)
+!61 = !DILocation(line: 501, column: 34, scope: !59)
+!62 = !DILocation(line: 502, column: 36, scope: !59)
+!63 = !DILocation(line: 503, column: 36, scope: !59)

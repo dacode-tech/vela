@@ -1,0 +1,9 @@
+// P-LIVE-050 Phase 5d: cross-module callee that returns a `string`.
+// Without .vlmeta wiring, callers in other files default to i64 ABI
+// and silently miscompile (the heap pointer becomes a small int).
+
+pub fn build_msg(n: i64) string {
+    if n == 0 { return "zero" }
+    return "hello"
+}
+

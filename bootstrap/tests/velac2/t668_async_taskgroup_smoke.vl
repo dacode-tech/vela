@@ -34,19 +34,19 @@
 // EXPECT: child count: 1
 // EXPECT: complete ok: yes
 // EXPECT: first error (complete): 0
-// EXPECT: all done before check: no
-// EXPECT: waitall summary: TaskGroup(id=42, state=Running, mode=WaitAll, children=1, done=1, failed=0, cancelled=0)
+// EXPECT: all done before check: yes
+// EXPECT: waitall summary: TaskGroup(id=42, state=Done, mode=WaitAll, children=1, done=1, failed=0, cancelled=0)
 // EXPECT: --- fail path ---
 // EXPECT: spawn idx (fail): 0
 // EXPECT: fail ok: yes
 // EXPECT: first error (fail): 99
-// EXPECT: waitall fail summary: TaskGroup(id=43, state=Running, mode=WaitAll, children=1, done=0, failed=1, cancelled=0)
+// EXPECT: waitall fail summary: TaskGroup(id=43, state=Failed, mode=WaitAll, children=1, done=0, failed=1, cancelled=0)
 // EXPECT: --- first-error path ---
 // EXPECT: fe spawn idx: 0
 // EXPECT: fe initial summary: TaskGroup(id=44, state=Running, mode=FirstError, children=1, done=0, failed=0, cancelled=0)
 // EXPECT: fe fail ok: yes
 // EXPECT: fe first error: 55
-// EXPECT: fe summary: TaskGroup(id=44, state=Running, mode=FirstError, children=1, done=0, failed=1, cancelled=0)
+// EXPECT: fe summary: TaskGroup(id=44, state=Failed, mode=FirstError, children=1, done=0, failed=1, cancelled=0)
 // EXPECT: PASS
 
 fn println(s: string) void

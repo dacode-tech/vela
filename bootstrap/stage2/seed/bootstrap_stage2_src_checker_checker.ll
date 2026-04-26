@@ -1018,7 +1018,7 @@ entry:
 
 declare i64 @Checker.register_secret_type(i64)
 
-declare i64 @Type.Trait(i64)
+declare ptr @Type.Trait(i64)
 
 define ptr @Checker.get_errors(ptr %0) !dbg !38 {
 entry:
@@ -1277,11 +1277,11 @@ match.arm45:                                      ; preds = %match.next27
   br label %match.end, !dbg !57
 }
 
-declare i64 @TypeExpr.Generic()
+declare ptr @TypeExpr.Generic(i64)
 
 declare i64 @GenericTypeExpr.__field_get_name(i64)
 
-declare i64 @TypeExpr.Named()
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @NamedTypeExpr.__field_get_name(i64)
 
@@ -1814,7 +1814,7 @@ match.arm218:                                     ; preds = %match.next211
 
 declare i64 @File.__field_get_decls(i64)
 
-declare i64 @Decl.Struct()
+declare ptr @Decl.Struct(i64)
 
 define void @Checker.register_struct(ptr %0, ptr %1) !dbg !117 {
 entry:
@@ -2053,7 +2053,7 @@ match.arm50:                                      ; preds = %match.next
   br label %match.end, !dbg !185
 }
 
-declare i64 @Decl.Enum()
+declare ptr @Decl.Enum(i64)
 
 define void @Checker.register_enum(ptr %0, ptr %1) !dbg !188 {
 entry:
@@ -2222,7 +2222,7 @@ while.end36:                                      ; preds = %while.cond34
   ret void, !dbg !245
 }
 
-declare i64 @Decl.Fn()
+declare ptr @Decl.Fn(i64)
 
 define void @Checker.register_func(ptr %0, ptr %1) !dbg !247 {
 entry:
@@ -2726,7 +2726,7 @@ while.end247:                                     ; preds = %while.cond245
   ret void, !dbg !341
 }
 
-declare i64 @Decl.Trait()
+declare ptr @Decl.Trait(i64)
 
 define void @Checker.register_trait(ptr %0, ptr %1) !dbg !342 {
 entry:
@@ -2902,7 +2902,7 @@ while.end41:                                      ; preds = %while.cond39
   ret void, !dbg !399
 }
 
-declare i64 @Decl.TypeAlias()
+declare ptr @Decl.TypeAlias(i64)
 
 define void @Checker.register_type_alias(ptr %0, ptr %1) !dbg !401 {
 entry:
@@ -3029,11 +3029,11 @@ declare i64 @Checker.validate_periph(i64, i64)
 
 declare i64 @Checker.check_fn_decl(i64, i64)
 
-declare i64 @Decl.Impl()
+declare ptr @Decl.Impl(i64)
 
 declare i64 @Checker.check_impl_decl(i64, i64)
 
-declare i64 @Decl.Test()
+declare ptr @Decl.Test(i64)
 
 declare i64 @Checker.check_test_decl(i64, i64)
 
@@ -3059,7 +3059,7 @@ declare i64 @StructDecl.__field_get_pos(i64)
 
 declare ptr @__vela_i64_to_string(i64)
 
-declare i64 @Type.Struct(i64)
+declare ptr @Type.Struct(i64)
 
 declare i64 @StructDecl.__field_get_name(i64)
 
@@ -3071,7 +3071,7 @@ declare i64 @VariantDecl.__field_get_name(i64)
 
 declare i64 @EnumDecl.__field_get_type_params(i64)
 
-declare i64 @Type.Enum(i64)
+declare ptr @Type.Enum(i64)
 
 declare i64 @EnumDecl.__field_get_name(i64)
 
@@ -3081,7 +3081,7 @@ declare i64 @FnDecl.__field_get_pos(i64)
 
 declare i64 @FnDecl.__field_get_type_params(i64)
 
-declare i64 @Type.TypeParam(i64)
+declare ptr @Type.TypeParam(i64)
 
 declare i64 @FnDecl.__field_get_params(i64)
 
@@ -3093,7 +3093,7 @@ declare i64 @FnDecl.__field_get_effect(i64)
 
 declare i64 @FnDecl.__field_get_annotations(i64)
 
-declare i64 @Type.Func(i64)
+declare ptr @Type.Func(i64)
 
 declare i64 @Map.remove(i64, i64)
 

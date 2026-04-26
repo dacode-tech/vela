@@ -1109,21 +1109,22 @@ for.body:                                         ; preds = %for.cond
   %field9 = alloca i64, align 8, !dbg !70
   store i64 %idx, ptr %field9, align 8, !dbg !70
     #dbg_declare(ptr %field9, !55, !DIExpression(), !71)
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !72
-  %fget = call i64 @CFieldInfo.__field_get_typ(ptr %f.ptr), !dbg !72
-  %target10 = load ptr, ptr %target, align 8, !dbg !72
-  %v.i6411 = ptrtoint ptr %target10 to i64, !dbg !72
-  %a.ptr = inttoptr i64 %fget to ptr, !dbg !72
-  %a.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !72
-  %call13 = call i64 @c_type_align(ptr %a.ptr, ptr %a.ptr12), !dbg !72
+  %s.ptr10 = inttoptr i64 %idx to ptr, !dbg !72
+  %field11 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 1, !dbg !72
+  %typ = load i64, ptr %field11, align 8, !dbg !72
+  %target12 = load ptr, ptr %target, align 8, !dbg !72
+  %v.i6413 = ptrtoint ptr %target12 to i64, !dbg !72
+  %a.ptr = inttoptr i64 %typ to ptr, !dbg !72
+  %a.ptr14 = inttoptr i64 %v.i6413 to ptr, !dbg !72
+  %call15 = call i64 @c_type_align(ptr %a.ptr, ptr %a.ptr14), !dbg !72
   %fa = alloca i64, align 8, !dbg !72
-  store i64 %call13, ptr %fa, align 8, !dbg !72
+  store i64 %call15, ptr %fa, align 8, !dbg !72
     #dbg_declare(ptr %fa, !56, !DIExpression(), !73)
-  %offset14 = load i64, ptr %offset, align 8, !dbg !74
-  %rem = srem i64 %offset14, %call13, !dbg !74
-  %rem15 = alloca i64, align 8, !dbg !74
-  store i64 %rem, ptr %rem15, align 8, !dbg !74
-    #dbg_declare(ptr %rem15, !57, !DIExpression(), !75)
+  %offset16 = load i64, ptr %offset, align 8, !dbg !74
+  %rem = srem i64 %offset16, %call15, !dbg !74
+  %rem17 = alloca i64, align 8, !dbg !74
+  store i64 %rem, ptr %rem17, align 8, !dbg !74
+    #dbg_declare(ptr %rem17, !57, !DIExpression(), !75)
   %gt = icmp sgt i64 %rem, 0, !dbg !74
   %gt.i64 = zext i1 %gt to i64, !dbg !74
   %cond = trunc i64 %gt.i64 to i1, !dbg !74
@@ -1136,30 +1137,30 @@ for.inc:                                          ; preds = %merge
   br label %for.cond, !dbg !76
 
 for.end:                                          ; preds = %for.cond
-  %info26 = load ptr, ptr %info, align 8, !dbg !77
-  %v.i6427 = ptrtoint ptr %info26 to i64, !dbg !77
-  %target28 = load ptr, ptr %target, align 8, !dbg !77
-  %v.i6429 = ptrtoint ptr %target28 to i64, !dbg !77
-  %a.ptr30 = inttoptr i64 %v.i6427 to ptr, !dbg !77
-  %a.ptr31 = inttoptr i64 %v.i6429 to ptr, !dbg !77
-  %call32 = call i64 @c_struct_align(ptr %a.ptr30, ptr %a.ptr31), !dbg !77
+  %info29 = load ptr, ptr %info, align 8, !dbg !77
+  %v.i6430 = ptrtoint ptr %info29 to i64, !dbg !77
+  %target31 = load ptr, ptr %target, align 8, !dbg !77
+  %v.i6432 = ptrtoint ptr %target31 to i64, !dbg !77
+  %a.ptr33 = inttoptr i64 %v.i6430 to ptr, !dbg !77
+  %a.ptr34 = inttoptr i64 %v.i6432 to ptr, !dbg !77
+  %call35 = call i64 @c_struct_align(ptr %a.ptr33, ptr %a.ptr34), !dbg !77
   %sa = alloca i64, align 8, !dbg !77
-  store i64 %call32, ptr %sa, align 8, !dbg !77
+  store i64 %call35, ptr %sa, align 8, !dbg !77
     #dbg_declare(ptr %sa, !59, !DIExpression(), !78)
-  %offset33 = load i64, ptr %offset, align 8, !dbg !79
-  %rem34 = srem i64 %offset33, %call32, !dbg !79
+  %offset36 = load i64, ptr %offset, align 8, !dbg !79
+  %rem37 = srem i64 %offset36, %call35, !dbg !79
   %rem2 = alloca i64, align 8, !dbg !79
-  store i64 %rem34, ptr %rem2, align 8, !dbg !79
+  store i64 %rem37, ptr %rem2, align 8, !dbg !79
     #dbg_declare(ptr %rem2, !60, !DIExpression(), !80)
-  %gt35 = icmp sgt i64 %rem34, 0, !dbg !79
-  %gt.i6436 = zext i1 %gt35 to i64, !dbg !79
-  %cond37 = trunc i64 %gt.i6436 to i1, !dbg !79
-  br i1 %cond37, label %then38, label %else39, !dbg !79
+  %gt38 = icmp sgt i64 %rem37, 0, !dbg !79
+  %gt.i6439 = zext i1 %gt38 to i64, !dbg !79
+  %cond40 = trunc i64 %gt.i6439 to i1, !dbg !79
+  br i1 %cond40, label %then41, label %else42, !dbg !79
 
 then:                                             ; preds = %for.body
-  %offset16 = load i64, ptr %offset, align 8, !dbg !81
-  %sub = sub i64 %call13, %rem, !dbg !81
-  %add = add i64 %offset16, %sub, !dbg !81
+  %offset18 = load i64, ptr %offset, align 8, !dbg !81
+  %sub = sub i64 %call15, %rem, !dbg !81
+  %add = add i64 %offset18, %sub, !dbg !81
   store i64 %add, ptr %offset, align 8, !dbg !81
   br label %merge, !dbg !81
 
@@ -1168,35 +1169,36 @@ else:                                             ; preds = %for.body
 
 merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ %add, %then ], [ 0, %else ], !dbg !81
-  %f.ptr17 = inttoptr i64 %idx to ptr, !dbg !82
-  %fget18 = call i64 @CFieldInfo.__field_get_typ(ptr %f.ptr17), !dbg !82
-  %target19 = load ptr, ptr %target, align 8, !dbg !82
-  %v.i6420 = ptrtoint ptr %target19 to i64, !dbg !82
-  %a.ptr21 = inttoptr i64 %fget18 to ptr, !dbg !82
-  %a.ptr22 = inttoptr i64 %v.i6420 to ptr, !dbg !82
-  %call23 = call i64 @c_type_size(ptr %a.ptr21, ptr %a.ptr22), !dbg !82
+  %s.ptr19 = inttoptr i64 %idx to ptr, !dbg !82
+  %field20 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 1, !dbg !82
+  %typ21 = load i64, ptr %field20, align 8, !dbg !82
+  %target22 = load ptr, ptr %target, align 8, !dbg !82
+  %v.i6423 = ptrtoint ptr %target22 to i64, !dbg !82
+  %a.ptr24 = inttoptr i64 %typ21 to ptr, !dbg !82
+  %a.ptr25 = inttoptr i64 %v.i6423 to ptr, !dbg !82
+  %call26 = call i64 @c_type_size(ptr %a.ptr24, ptr %a.ptr25), !dbg !82
   %fs = alloca i64, align 8, !dbg !82
-  store i64 %call23, ptr %fs, align 8, !dbg !82
+  store i64 %call26, ptr %fs, align 8, !dbg !82
     #dbg_declare(ptr %fs, !58, !DIExpression(), !83)
-  %offset24 = load i64, ptr %offset, align 8, !dbg !76
-  %add25 = add i64 %offset24, %call23, !dbg !76
-  store i64 %add25, ptr %offset, align 8, !dbg !76
+  %offset27 = load i64, ptr %offset, align 8, !dbg !76
+  %add28 = add i64 %offset27, %call26, !dbg !76
+  store i64 %add28, ptr %offset, align 8, !dbg !76
   br label %for.inc, !dbg !76
 
-then38:                                           ; preds = %for.end
-  %offset41 = load i64, ptr %offset, align 8, !dbg !84
-  %sub42 = sub i64 %call32, %rem34, !dbg !84
-  %add43 = add i64 %offset41, %sub42, !dbg !84
-  store i64 %add43, ptr %offset, align 8, !dbg !84
-  br label %merge40, !dbg !84
+then41:                                           ; preds = %for.end
+  %offset44 = load i64, ptr %offset, align 8, !dbg !84
+  %sub45 = sub i64 %call35, %rem37, !dbg !84
+  %add46 = add i64 %offset44, %sub45, !dbg !84
+  store i64 %add46, ptr %offset, align 8, !dbg !84
+  br label %merge43, !dbg !84
 
-else39:                                           ; preds = %for.end
-  br label %merge40, !dbg !84
+else42:                                           ; preds = %for.end
+  br label %merge43, !dbg !84
 
-merge40:                                          ; preds = %else39, %then38
-  %ifval44 = phi i64 [ %add43, %then38 ], [ 0, %else39 ], !dbg !84
-  %offset45 = load i64, ptr %offset, align 8, !dbg !85
-  ret i64 %offset45, !dbg !85
+merge43:                                          ; preds = %else42, %then41
+  %ifval47 = phi i64 [ %add46, %then41 ], [ 0, %else42 ], !dbg !84
+  %offset48 = load i64, ptr %offset, align 8, !dbg !85
+  ret i64 %offset48, !dbg !85
 }
 
 define i64 @c_type_align(ptr %0, ptr %1) !dbg !86 {
@@ -1556,18 +1558,19 @@ for.body:                                         ; preds = %for.cond
   %field9 = alloca i64, align 8, !dbg !122
   store i64 %idx, ptr %field9, align 8, !dbg !122
     #dbg_declare(ptr %field9, !65, !DIExpression(), !123)
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !124
-  %fget = call i64 @CFieldInfo.__field_get_typ(ptr %f.ptr), !dbg !124
-  %target10 = load ptr, ptr %target, align 8, !dbg !124
-  %v.i6411 = ptrtoint ptr %target10 to i64, !dbg !124
-  %a.ptr = inttoptr i64 %fget to ptr, !dbg !124
-  %a.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !124
-  %call13 = call i64 @c_type_align(ptr %a.ptr, ptr %a.ptr12), !dbg !124
+  %s.ptr10 = inttoptr i64 %idx to ptr, !dbg !124
+  %field11 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 1, !dbg !124
+  %typ = load i64, ptr %field11, align 8, !dbg !124
+  %target12 = load ptr, ptr %target, align 8, !dbg !124
+  %v.i6413 = ptrtoint ptr %target12 to i64, !dbg !124
+  %a.ptr = inttoptr i64 %typ to ptr, !dbg !124
+  %a.ptr14 = inttoptr i64 %v.i6413 to ptr, !dbg !124
+  %call15 = call i64 @c_type_align(ptr %a.ptr, ptr %a.ptr14), !dbg !124
   %fa = alloca i64, align 8, !dbg !124
-  store i64 %call13, ptr %fa, align 8, !dbg !124
+  store i64 %call15, ptr %fa, align 8, !dbg !124
     #dbg_declare(ptr %fa, !66, !DIExpression(), !125)
-  %max_align14 = load i64, ptr %max_align, align 8, !dbg !124
-  %gt = icmp sgt i64 %call13, %max_align14, !dbg !124
+  %max_align16 = load i64, ptr %max_align, align 8, !dbg !124
+  %gt = icmp sgt i64 %call15, %max_align16, !dbg !124
   %gt.i64 = zext i1 %gt to i64, !dbg !124
   %cond = trunc i64 %gt.i64 to i1, !dbg !124
   br i1 %cond, label %then, label %else, !dbg !124
@@ -1579,44 +1582,44 @@ for.inc:                                          ; preds = %merge
   br label %for.cond, !dbg !126
 
 for.end:                                          ; preds = %for.cond
-  %max_align15 = load i64, ptr %max_align, align 8, !dbg !126
-  %target16 = load ptr, ptr %target, align 8, !dbg !126
-  %v.i6417 = ptrtoint ptr %target16 to i64, !dbg !126
-  %s.ptr18 = inttoptr i64 %v.i6417 to ptr, !dbg !126
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 4, !dbg !126
-  %alignment_max = load i64, ptr %field19, align 8, !dbg !126
-  %gt20 = icmp sgt i64 %max_align15, %alignment_max, !dbg !126
-  %gt.i6421 = zext i1 %gt20 to i64, !dbg !126
-  %cond22 = trunc i64 %gt.i6421 to i1, !dbg !126
-  br i1 %cond22, label %then23, label %else24, !dbg !126
+  %max_align17 = load i64, ptr %max_align, align 8, !dbg !126
+  %target18 = load ptr, ptr %target, align 8, !dbg !126
+  %v.i6419 = ptrtoint ptr %target18 to i64, !dbg !126
+  %s.ptr20 = inttoptr i64 %v.i6419 to ptr, !dbg !126
+  %field21 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr20, i32 0, i32 4, !dbg !126
+  %alignment_max = load i64, ptr %field21, align 8, !dbg !126
+  %gt22 = icmp sgt i64 %max_align17, %alignment_max, !dbg !126
+  %gt.i6423 = zext i1 %gt22 to i64, !dbg !126
+  %cond24 = trunc i64 %gt.i6423 to i1, !dbg !126
+  br i1 %cond24, label %then25, label %else26, !dbg !126
 
 then:                                             ; preds = %for.body
-  store i64 %call13, ptr %max_align, align 8, !dbg !126
+  store i64 %call15, ptr %max_align, align 8, !dbg !126
   br label %merge, !dbg !126
 
 else:                                             ; preds = %for.body
   br label %merge, !dbg !126
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %call13, %then ], [ 0, %else ], !dbg !126
+  %ifval = phi i64 [ %call15, %then ], [ 0, %else ], !dbg !126
   br label %for.inc, !dbg !126
 
-then23:                                           ; preds = %for.end
-  %target26 = load ptr, ptr %target, align 8, !dbg !127
-  %v.i6427 = ptrtoint ptr %target26 to i64, !dbg !127
-  %s.ptr28 = inttoptr i64 %v.i6427 to ptr, !dbg !127
-  %field29 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr28, i32 0, i32 4, !dbg !127
-  %alignment_max30 = load i64, ptr %field29, align 8, !dbg !127
-  store i64 %alignment_max30, ptr %max_align, align 8, !dbg !127
-  br label %merge25, !dbg !127
+then25:                                           ; preds = %for.end
+  %target28 = load ptr, ptr %target, align 8, !dbg !127
+  %v.i6429 = ptrtoint ptr %target28 to i64, !dbg !127
+  %s.ptr30 = inttoptr i64 %v.i6429 to ptr, !dbg !127
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 4, !dbg !127
+  %alignment_max32 = load i64, ptr %field31, align 8, !dbg !127
+  store i64 %alignment_max32, ptr %max_align, align 8, !dbg !127
+  br label %merge27, !dbg !127
 
-else24:                                           ; preds = %for.end
-  br label %merge25, !dbg !127
+else26:                                           ; preds = %for.end
+  br label %merge27, !dbg !127
 
-merge25:                                          ; preds = %else24, %then23
-  %ifval31 = phi i64 [ %alignment_max30, %then23 ], [ 0, %else24 ], !dbg !127
-  %max_align32 = load i64, ptr %max_align, align 8, !dbg !61
-  ret i64 %max_align32, !dbg !61
+merge27:                                          ; preds = %else26, %then25
+  %ifval33 = phi i64 [ %alignment_max32, %then25 ], [ 0, %else26 ], !dbg !127
+  %max_align34 = load i64, ptr %max_align, align 8, !dbg !61
+  ret i64 %max_align34, !dbg !61
 }
 
 declare i64 @List.len(i64)
@@ -2084,16 +2087,16 @@ for.inc:                                          ; preds = %merge
   br label %for.cond, !dbg !187
 
 for.end:                                          ; preds = %for.cond
-  %concat19 = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64), i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64)), !dbg !188
-  %concat.i6420 = ptrtoint ptr %concat19 to i64, !dbg !188
-  %parts21 = load ptr, ptr %parts, align 8, !dbg !188
-  %concat22 = call ptr @__vela_string_concat(i64 %concat.i6420, ptr %parts21), !dbg !188
-  %concat.i6423 = ptrtoint ptr %concat22 to i64, !dbg !188
-  %concat24 = call ptr @__vela_string_concat(i64 %concat.i6423, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64)), !dbg !188
+  %concat21 = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64), i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64)), !dbg !188
+  %concat.i6422 = ptrtoint ptr %concat21 to i64, !dbg !188
+  %parts23 = load ptr, ptr %parts, align 8, !dbg !188
+  %concat24 = call ptr @__vela_string_concat(i64 %concat.i6422, ptr %parts23), !dbg !188
   %concat.i6425 = ptrtoint ptr %concat24 to i64, !dbg !188
-  %concat26 = call ptr @__vela_string_concat(i64 %concat.i6425, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !188
+  %concat26 = call ptr @__vela_string_concat(i64 %concat.i6425, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64)), !dbg !188
   %concat.i6427 = ptrtoint ptr %concat26 to i64, !dbg !188
-  %ret.ptr = inttoptr i64 %concat.i6427 to ptr, !dbg !188
+  %concat28 = call ptr @__vela_string_concat(i64 %concat.i6427, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !188
+  %concat.i6429 = ptrtoint ptr %concat28 to i64, !dbg !188
+  %ret.ptr = inttoptr i64 %concat.i6429 to ptr, !dbg !188
   ret ptr %ret.ptr, !dbg !188
 
 then:                                             ; preds = %for.body
@@ -2108,21 +2111,22 @@ else:                                             ; preds = %for.body
 
 merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ %concat.i64, %then ], [ 0, %else ], !dbg !189
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !190
-  %fget = call i64 @CFieldInfo.__field_get_typ(ptr %f.ptr), !dbg !190
-  %target12 = load ptr, ptr %target, align 8, !dbg !190
-  %v.i6413 = ptrtoint ptr %target12 to i64, !dbg !190
-  %a.ptr = inttoptr i64 %fget to ptr, !dbg !190
-  %a.ptr14 = inttoptr i64 %v.i6413 to ptr, !dbg !190
-  %call15 = call ptr @c_type_to_llvm(ptr %a.ptr, ptr %a.ptr14), !dbg !190
-  %r.nat = ptrtoint ptr %call15 to i64, !dbg !190
+  %s.ptr12 = inttoptr i64 %idx to ptr, !dbg !190
+  %field13 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 1, !dbg !190
+  %typ = load i64, ptr %field13, align 8, !dbg !190
+  %target14 = load ptr, ptr %target, align 8, !dbg !190
+  %v.i6415 = ptrtoint ptr %target14 to i64, !dbg !190
+  %a.ptr = inttoptr i64 %typ to ptr, !dbg !190
+  %a.ptr16 = inttoptr i64 %v.i6415 to ptr, !dbg !190
+  %call17 = call ptr @c_type_to_llvm(ptr %a.ptr, ptr %a.ptr16), !dbg !190
+  %r.nat = ptrtoint ptr %call17 to i64, !dbg !190
   %ft = alloca i64, align 8, !dbg !190
   store i64 %r.nat, ptr %ft, align 8, !dbg !190
     #dbg_declare(ptr %ft, !177, !DIExpression(), !191)
-  %parts16 = load ptr, ptr %parts, align 8, !dbg !187
-  %concat17 = call ptr @__vela_string_concat(ptr %parts16, i64 %r.nat), !dbg !187
-  %concat.i6418 = ptrtoint ptr %concat17 to i64, !dbg !187
-  store i64 %concat.i6418, ptr %parts, align 8, !dbg !187
+  %parts18 = load ptr, ptr %parts, align 8, !dbg !187
+  %concat19 = call ptr @__vela_string_concat(ptr %parts18, i64 %r.nat), !dbg !187
+  %concat.i6420 = ptrtoint ptr %concat19 to i64, !dbg !187
+  store i64 %concat.i6420, ptr %parts, align 8, !dbg !187
   br label %for.inc, !dbg !187
 }
 

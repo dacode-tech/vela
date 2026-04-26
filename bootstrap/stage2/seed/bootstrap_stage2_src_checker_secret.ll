@@ -97,7 +97,7 @@ declare i64 @List.new()
 
 declare i64 @List.push(i64, i64)
 
-declare i64 @Type.GenericInst(i64)
+declare ptr @Type.GenericInst(i64)
 
 declare noalias ptr @malloc(i32)
 
@@ -177,7 +177,7 @@ match.arm14:                                      ; preds = %match.next8
 
 declare i64 @str_eq(ptr, ptr)
 
-declare i64 @Type.Ref()
+declare ptr @Type.Ref(i64)
 
 declare i64 @RefTypeInfo.__field_get_elem(i64)
 
@@ -506,13 +506,13 @@ entry:
   ret void, !dbg !47
 }
 
-declare i64 @Type.Struct(i64)
+declare ptr @Type.Struct(i64)
 
 declare i64 @Map.set(i64, i64, i64)
 
 declare i64 @Checker.__field_get_types(i64)
 
-declare i64 @Type.TypeParam(i64)
+declare ptr @Type.TypeParam(i64)
 
 declare i64 @Checker.__field_get_funcs(i64)
 
@@ -1190,7 +1190,7 @@ declare i64 @CallExpr.__field_get_args(i64)
 
 declare i64 @Checker.check_expr(i64, i64)
 
-declare i64 @Type.Func()
+declare ptr @Type.Func(i64)
 
 declare i64 @types_equal(i64, i64)
 

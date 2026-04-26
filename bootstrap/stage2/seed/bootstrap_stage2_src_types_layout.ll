@@ -1364,11 +1364,12 @@ for.body:                                         ; preds = %for.cond
   %fields7 = load i64, ptr %field6, align 8, !dbg !101
   %i8 = load i64, ptr %i, align 8, !dbg !101
   %idx = call i64 @List.__index(i64 %fields7, i64 %i8), !dbg !101
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !101
-  %fget = call i64 @FieldLayout.__field_get_name(ptr %f.ptr), !dbg !101
-  %name9 = load ptr, ptr %name, align 8, !dbg !101
-  %v.i6410 = ptrtoint ptr %name9 to i64, !dbg !101
-  %streq = call i64 @str_eq(i64 %fget, i64 %v.i6410), !dbg !101
+  %s.ptr9 = inttoptr i64 %idx to ptr, !dbg !101
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 0, !dbg !101
+  %name11 = load i64, ptr %field10, align 8, !dbg !101
+  %name12 = load ptr, ptr %name, align 8, !dbg !101
+  %v.i6413 = ptrtoint ptr %name12 to i64, !dbg !101
+  %streq = call i64 @str_eq(i64 %name11, i64 %v.i6413), !dbg !101
   %cond = trunc i64 %streq to i1, !dbg !101
   br i1 %cond, label %then, label %else, !dbg !101
 
@@ -1382,16 +1383,17 @@ for.end:                                          ; preds = %for.cond
   ret i64 -1, !dbg !103
 
 then:                                             ; preds = %for.body
-  %layout11 = load ptr, ptr %layout, align 8, !dbg !102
-  %v.i6412 = ptrtoint ptr %layout11 to i64, !dbg !102
-  %s.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !102
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr13, i32 0, i32 0, !dbg !102
-  %fields15 = load i64, ptr %field14, align 8, !dbg !102
-  %i16 = load i64, ptr %i, align 8, !dbg !102
-  %idx17 = call i64 @List.__index(i64 %fields15, i64 %i16), !dbg !102
-  %f.ptr18 = inttoptr i64 %idx17 to ptr, !dbg !102
-  %fget19 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr18), !dbg !102
-  ret i64 %fget19, !dbg !102
+  %layout14 = load ptr, ptr %layout, align 8, !dbg !102
+  %v.i6415 = ptrtoint ptr %layout14 to i64, !dbg !102
+  %s.ptr16 = inttoptr i64 %v.i6415 to ptr, !dbg !102
+  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 0, !dbg !102
+  %fields18 = load i64, ptr %field17, align 8, !dbg !102
+  %i19 = load i64, ptr %i, align 8, !dbg !102
+  %idx20 = call i64 @List.__index(i64 %fields18, i64 %i19), !dbg !102
+  %s.ptr21 = inttoptr i64 %idx20 to ptr, !dbg !102
+  %field22 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr21, i32 0, i32 3, !dbg !102
+  %byte_offset = load i64, ptr %field22, align 8, !dbg !102
+  ret i64 %byte_offset, !dbg !102
 
 else:                                             ; preds = %for.body
   br label %merge, !dbg !102
@@ -1429,9 +1431,10 @@ for.body:                                         ; preds = %for.cond
   %fields7 = load i64, ptr %field6, align 8, !dbg !108
   %i8 = load i64, ptr %i, align 8, !dbg !108
   %idx = call i64 @List.__index(i64 %fields7, i64 %i8), !dbg !108
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !108
-  %fget = call i64 @FieldLayout.__field_get_padding_before(ptr %f.ptr), !dbg !108
-  %gt = icmp sgt i64 %fget, 0, !dbg !108
+  %s.ptr9 = inttoptr i64 %idx to ptr, !dbg !108
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 6, !dbg !108
+  %padding_before = load i64, ptr %field10, align 8, !dbg !108
+  %gt = icmp sgt i64 %padding_before, 0, !dbg !108
   %gt.i64 = zext i1 %gt to i64, !dbg !108
   %cond = trunc i64 %gt.i64 to i1, !dbg !108
   br i1 %cond, label %then, label %else, !dbg !108
@@ -1443,16 +1446,16 @@ for.inc:                                          ; preds = %merge
   br label %for.cond, !dbg !109
 
 for.end:                                          ; preds = %for.cond
-  %layout9 = load ptr, ptr %layout, align 8, !dbg !109
-  %v.i6410 = ptrtoint ptr %layout9 to i64, !dbg !109
-  %s.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !109
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 0, !dbg !109
-  %fields13 = load i64, ptr %field12, align 8, !dbg !109
-  %call14 = call i64 @List.len(i64 %fields13), !dbg !109
-  %gt15 = icmp sgt i64 %call14, 0, !dbg !109
-  %gt.i6416 = zext i1 %gt15 to i64, !dbg !109
-  %cond17 = trunc i64 %gt.i6416 to i1, !dbg !109
-  br i1 %cond17, label %then18, label %else19, !dbg !109
+  %layout11 = load ptr, ptr %layout, align 8, !dbg !109
+  %v.i6412 = ptrtoint ptr %layout11 to i64, !dbg !109
+  %s.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !109
+  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr13, i32 0, i32 0, !dbg !109
+  %fields15 = load i64, ptr %field14, align 8, !dbg !109
+  %call16 = call i64 @List.len(i64 %fields15), !dbg !109
+  %gt17 = icmp sgt i64 %call16, 0, !dbg !109
+  %gt.i6418 = zext i1 %gt17 to i64, !dbg !109
+  %cond19 = trunc i64 %gt.i6418 to i1, !dbg !109
+  br i1 %cond19, label %then20, label %else21, !dbg !109
 
 then:                                             ; preds = %for.body
   ret i1 true, !dbg !109
@@ -1463,56 +1466,58 @@ else:                                             ; preds = %for.body
 merge:                                            ; preds = %else
   br label %for.inc, !dbg !109
 
-then18:                                           ; preds = %for.end
-  %layout21 = load ptr, ptr %layout, align 8, !dbg !110
-  %v.i6422 = ptrtoint ptr %layout21 to i64, !dbg !110
-  %s.ptr23 = inttoptr i64 %v.i6422 to ptr, !dbg !110
-  %field24 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr23, i32 0, i32 0, !dbg !110
-  %fields25 = load i64, ptr %field24, align 8, !dbg !110
-  %call26 = call i64 @List.len(i64 %fields25), !dbg !110
-  %sub = sub i64 %call26, 1, !dbg !110
+then20:                                           ; preds = %for.end
+  %layout23 = load ptr, ptr %layout, align 8, !dbg !110
+  %v.i6424 = ptrtoint ptr %layout23 to i64, !dbg !110
+  %s.ptr25 = inttoptr i64 %v.i6424 to ptr, !dbg !110
+  %field26 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr25, i32 0, i32 0, !dbg !110
+  %fields27 = load i64, ptr %field26, align 8, !dbg !110
+  %call28 = call i64 @List.len(i64 %fields27), !dbg !110
+  %sub = sub i64 %call28, 1, !dbg !110
   %li = alloca i64, align 8, !dbg !110
   store i64 %sub, ptr %li, align 8, !dbg !110
     #dbg_declare(ptr %li, !106, !DIExpression(), !111)
-  %layout27 = load ptr, ptr %layout, align 8, !dbg !112
-  %v.i6428 = ptrtoint ptr %layout27 to i64, !dbg !112
-  %s.ptr29 = inttoptr i64 %v.i6428 to ptr, !dbg !112
-  %field30 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr29, i32 0, i32 0, !dbg !112
-  %fields31 = load i64, ptr %field30, align 8, !dbg !112
-  %idx32 = call i64 @List.__index(i64 %fields31, i64 %sub), !dbg !112
+  %layout29 = load ptr, ptr %layout, align 8, !dbg !112
+  %v.i6430 = ptrtoint ptr %layout29 to i64, !dbg !112
+  %s.ptr31 = inttoptr i64 %v.i6430 to ptr, !dbg !112
+  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 0, !dbg !112
+  %fields33 = load i64, ptr %field32, align 8, !dbg !112
+  %idx34 = call i64 @List.__index(i64 %fields33, i64 %sub), !dbg !112
   %last = alloca i64, align 8, !dbg !112
-  store i64 %idx32, ptr %last, align 8, !dbg !112
+  store i64 %idx34, ptr %last, align 8, !dbg !112
     #dbg_declare(ptr %last, !107, !DIExpression(), !113)
-  %f.ptr33 = inttoptr i64 %idx32 to ptr, !dbg !112
-  %fget34 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr33), !dbg !112
-  %f.ptr35 = inttoptr i64 %idx32 to ptr, !dbg !112
-  %fget36 = call i64 @SwapEntry.__field_get_byte_size(ptr %f.ptr35), !dbg !112
-  %add = add i64 %fget34, %fget36, !dbg !112
-  %layout37 = load ptr, ptr %layout, align 8, !dbg !112
-  %v.i6438 = ptrtoint ptr %layout37 to i64, !dbg !112
-  %s.ptr39 = inttoptr i64 %v.i6438 to ptr, !dbg !112
-  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr39, i32 0, i32 1, !dbg !112
-  %total_size = load i64, ptr %field40, align 8, !dbg !112
+  %s.ptr35 = inttoptr i64 %idx34 to ptr, !dbg !112
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 3, !dbg !112
+  %byte_offset = load i64, ptr %field36, align 8, !dbg !112
+  %s.ptr37 = inttoptr i64 %idx34 to ptr, !dbg !112
+  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr37, i32 0, i32 4, !dbg !112
+  %byte_size = load i64, ptr %field38, align 8, !dbg !112
+  %add = add i64 %byte_offset, %byte_size, !dbg !112
+  %layout39 = load ptr, ptr %layout, align 8, !dbg !112
+  %v.i6440 = ptrtoint ptr %layout39 to i64, !dbg !112
+  %s.ptr41 = inttoptr i64 %v.i6440 to ptr, !dbg !112
+  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr41, i32 0, i32 1, !dbg !112
+  %total_size = load i64, ptr %field42, align 8, !dbg !112
   %lt = icmp slt i64 %add, %total_size, !dbg !112
   %lt.i64 = zext i1 %lt to i64, !dbg !112
-  %cond41 = trunc i64 %lt.i64 to i1, !dbg !112
-  br i1 %cond41, label %then42, label %else43, !dbg !112
+  %cond43 = trunc i64 %lt.i64 to i1, !dbg !112
+  br i1 %cond43, label %then44, label %else45, !dbg !112
 
-else19:                                           ; preds = %for.end
-  br label %merge20, !dbg !114
+else21:                                           ; preds = %for.end
+  br label %merge22, !dbg !114
 
-merge20:                                          ; preds = %else19, %merge44
-  %ifval = phi i64 [ 0, %merge44 ], [ 0, %else19 ], !dbg !114
+merge22:                                          ; preds = %else21, %merge46
+  %ifval = phi i64 [ 0, %merge46 ], [ 0, %else21 ], !dbg !114
   ret i1 false, !dbg !115
 
-then42:                                           ; preds = %then18
+then44:                                           ; preds = %then20
   ret i1 true, !dbg !114
 
-else43:                                           ; preds = %then18
-  br label %merge44, !dbg !114
+else45:                                           ; preds = %then20
+  br label %merge46, !dbg !114
 
-merge44:                                          ; preds = %else43
-  br label %merge20, !dbg !114
+merge46:                                          ; preds = %else45
+  br label %merge22, !dbg !114
 }
 
 define i1 @validate_size_assertion(ptr %0) !dbg !116 {
@@ -1602,87 +1607,93 @@ for.body:                                         ; preds = %for.cond
   %fe = alloca i64, align 8, !dbg !132
   store i64 %endian, ptr %fe, align 8, !dbg !132
     #dbg_declare(ptr %fe, !124, !DIExpression(), !133)
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !132
-  %fget = call i64 @FieldLayout.__field_get_has_endian_override(ptr %f.ptr), !dbg !132
-  %cond = trunc i64 %fget to i1, !dbg !132
+  %s.ptr15 = inttoptr i64 %idx to ptr, !dbg !132
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 7, !dbg !132
+  %has_endian_override = load i64, ptr %field16, align 8, !dbg !132
+  %cond = trunc i64 %has_endian_override to i1, !dbg !132
   br i1 %cond, label %then, label %else, !dbg !132
 
-for.inc:                                          ; preds = %merge25
+for.inc:                                          ; preds = %merge27
   %i.cur = load i64, ptr %i, align 8, !dbg !134
   %i.next = add i64 %i.cur, 1, !dbg !134
   store i64 %i.next, ptr %i, align 8, !dbg !134
   br label %for.cond, !dbg !134
 
 for.end:                                          ; preds = %for.cond
-  %info48 = load ptr, ptr %info, align 8, !dbg !135
-  %v.i6449 = ptrtoint ptr %info48 to i64, !dbg !135
-  %ret.ptr = inttoptr i64 %v.i6449 to ptr, !dbg !135
+  %info51 = load ptr, ptr %info, align 8, !dbg !135
+  %v.i6452 = ptrtoint ptr %info51 to i64, !dbg !135
+  %ret.ptr = inttoptr i64 %v.i6452 to ptr, !dbg !135
   ret ptr %ret.ptr, !dbg !135
 
 then:                                             ; preds = %for.body
-  %f.ptr15 = inttoptr i64 %idx to ptr, !dbg !134
-  %fget16 = call i64 @FieldLayout.__field_get_endian_override(ptr %f.ptr15), !dbg !134
-  store i64 %fget16, ptr %fe, align 8, !dbg !134
+  %s.ptr17 = inttoptr i64 %idx to ptr, !dbg !134
+  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 8, !dbg !134
+  %endian_override = load i64, ptr %field18, align 8, !dbg !134
+  store i64 %endian_override, ptr %fe, align 8, !dbg !134
   br label %merge, !dbg !134
 
 else:                                             ; preds = %for.body
   br label %merge, !dbg !134
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %fget16, %then ], [ 0, %else ], !dbg !134
-  %host_endian17 = load i64, ptr %host_endian, align 8, !dbg !134
-  %fe18 = load i64, ptr %fe, align 8, !dbg !134
-  %a.ptr19 = inttoptr i64 %host_endian17 to ptr, !dbg !134
-  %a.ptr20 = inttoptr i64 %fe18 to ptr, !dbg !134
-  %call21 = call i1 @needs_swap(ptr %a.ptr19, ptr %a.ptr20), !dbg !134
-  %p.nat = zext i1 %call21 to i64, !dbg !134
-  %cond22 = trunc i64 %p.nat to i1, !dbg !134
-  br i1 %cond22, label %then23, label %else24, !dbg !134
+  %ifval = phi i64 [ %endian_override, %then ], [ 0, %else ], !dbg !134
+  %host_endian19 = load i64, ptr %host_endian, align 8, !dbg !134
+  %fe20 = load i64, ptr %fe, align 8, !dbg !134
+  %a.ptr21 = inttoptr i64 %host_endian19 to ptr, !dbg !134
+  %a.ptr22 = inttoptr i64 %fe20 to ptr, !dbg !134
+  %call23 = call i1 @needs_swap(ptr %a.ptr21, ptr %a.ptr22), !dbg !134
+  %p.nat = zext i1 %call23 to i64, !dbg !134
+  %cond24 = trunc i64 %p.nat to i1, !dbg !134
+  br i1 %cond24, label %then25, label %else26, !dbg !134
 
-then23:                                           ; preds = %merge
-  %f.ptr26 = inttoptr i64 %idx to ptr, !dbg !134
-  %fget27 = call i64 @SwapEntry.__field_get_byte_size(ptr %f.ptr26), !dbg !134
-  %gt = icmp sgt i64 %fget27, 1, !dbg !134
+then25:                                           ; preds = %merge
+  %s.ptr28 = inttoptr i64 %idx to ptr, !dbg !134
+  %field29 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr28, i32 0, i32 4, !dbg !134
+  %byte_size = load i64, ptr %field29, align 8, !dbg !134
+  %gt = icmp sgt i64 %byte_size, 1, !dbg !134
   %gt.i64 = zext i1 %gt to i64, !dbg !134
-  %cond28 = trunc i64 %gt.i64 to i1, !dbg !134
-  br i1 %cond28, label %then29, label %else30, !dbg !134
+  %cond30 = trunc i64 %gt.i64 to i1, !dbg !134
+  br i1 %cond30, label %then31, label %else32, !dbg !134
 
-else24:                                           ; preds = %merge
-  br label %merge25, !dbg !134
+else26:                                           ; preds = %merge
+  br label %merge27, !dbg !134
 
-merge25:                                          ; preds = %else24, %merge31
-  %ifval47 = phi i64 [ %ifval46, %merge31 ], [ 0, %else24 ], !dbg !134
+merge27:                                          ; preds = %else26, %merge33
+  %ifval50 = phi i64 [ %ifval49, %merge33 ], [ 0, %else26 ], !dbg !134
   br label %for.inc, !dbg !134
 
-then29:                                           ; preds = %then23
-  %info32 = load ptr, ptr %info, align 8, !dbg !134
-  %v.i6433 = ptrtoint ptr %info32 to i64, !dbg !134
-  %s.ptr34 = inttoptr i64 %v.i6433 to ptr, !dbg !134
-  %field35 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr34, i32 0, i32 0, !dbg !134
-  %entries = load i64, ptr %field35, align 8, !dbg !134
+then31:                                           ; preds = %then25
+  %info34 = load ptr, ptr %info, align 8, !dbg !134
+  %v.i6435 = ptrtoint ptr %info34 to i64, !dbg !134
+  %s.ptr36 = inttoptr i64 %v.i6435 to ptr, !dbg !134
+  %field37 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr36, i32 0, i32 0, !dbg !134
+  %entries = load i64, ptr %field37, align 8, !dbg !134
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !134
-  %f.ptr36 = inttoptr i64 %idx to ptr, !dbg !134
-  %fget37 = call i64 @FieldLayout.__field_get_name(ptr %f.ptr36), !dbg !134
-  %field38 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !134
-  store i64 %fget37, ptr %field38, align 8, !dbg !134
-  %f.ptr39 = inttoptr i64 %idx to ptr, !dbg !134
-  %fget40 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr39), !dbg !134
-  %field41 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !134
-  store i64 %fget40, ptr %field41, align 8, !dbg !134
-  %f.ptr42 = inttoptr i64 %idx to ptr, !dbg !134
-  %fget43 = call i64 @SwapEntry.__field_get_byte_size(ptr %f.ptr42), !dbg !134
-  %field44 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !134
-  store i64 %fget43, ptr %field44, align 8, !dbg !134
+  %s.ptr38 = inttoptr i64 %idx to ptr, !dbg !134
+  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr38, i32 0, i32 0, !dbg !134
+  %name = load i64, ptr %field39, align 8, !dbg !134
+  %field40 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !134
+  store i64 %name, ptr %field40, align 8, !dbg !134
+  %s.ptr41 = inttoptr i64 %idx to ptr, !dbg !134
+  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr41, i32 0, i32 3, !dbg !134
+  %byte_offset = load i64, ptr %field42, align 8, !dbg !134
+  %field43 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !134
+  store i64 %byte_offset, ptr %field43, align 8, !dbg !134
+  %s.ptr44 = inttoptr i64 %idx to ptr, !dbg !134
+  %field45 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr44, i32 0, i32 4, !dbg !134
+  %byte_size46 = load i64, ptr %field45, align 8, !dbg !134
+  %field47 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !134
+  store i64 %byte_size46, ptr %field47, align 8, !dbg !134
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !134
-  %call45 = call i64 @List.push(i64 %entries, i64 %struct.i64), !dbg !134
-  br label %merge31, !dbg !134
+  %call48 = call i64 @List.push(i64 %entries, i64 %struct.i64), !dbg !134
+  br label %merge33, !dbg !134
 
-else30:                                           ; preds = %then23
-  br label %merge31, !dbg !134
+else32:                                           ; preds = %then25
+  br label %merge33, !dbg !134
 
-merge31:                                          ; preds = %else30, %then29
-  %ifval46 = phi i64 [ %call45, %then29 ], [ 0, %else30 ], !dbg !134
-  br label %merge25, !dbg !134
+merge33:                                          ; preds = %else32, %then31
+  %ifval49 = phi i64 [ %call48, %then31 ], [ 0, %else32 ], !dbg !134
+  br label %merge27, !dbg !134
 }
 
 define ptr @validate_layout_annotations(ptr %0) !dbg !136 {
@@ -2270,47 +2281,53 @@ entry:
   %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr47, i32 0, i32 0, !dbg !173
   %fields = load i64, ptr %field48, align 8, !dbg !173
   %idx = call i64 @List.__index(i64 %fields, i64 0), !dbg !173
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !173
-  %fget = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr), !dbg !173
-  call void @assert_eq_i64(i64 %fget, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr)), !dbg !173
-  %s.ptr49 = inttoptr i64 %r.nat to ptr, !dbg !173
-  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 0, !dbg !173
-  %fields51 = load i64, ptr %field50, align 8, !dbg !173
-  %idx52 = call i64 @List.__index(i64 %fields51, i64 1), !dbg !173
-  %f.ptr53 = inttoptr i64 %idx52 to ptr, !dbg !173
-  %fget54 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr53), !dbg !173
-  call void @assert_eq_i64(i64 %fget54, i64 1, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64) to ptr)), !dbg !173
-  %s.ptr55 = inttoptr i64 %r.nat to ptr, !dbg !173
-  %field56 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr55, i32 0, i32 0, !dbg !173
-  %fields57 = load i64, ptr %field56, align 8, !dbg !173
-  %idx58 = call i64 @List.__index(i64 %fields57, i64 2), !dbg !173
-  %f.ptr59 = inttoptr i64 %idx58 to ptr, !dbg !173
-  %fget60 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr59), !dbg !173
-  call void @assert_eq_i64(i64 %fget60, i64 5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr)), !dbg !173
-  %s.ptr61 = inttoptr i64 %r.nat to ptr, !dbg !173
-  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 0, !dbg !173
-  %fields63 = load i64, ptr %field62, align 8, !dbg !173
-  %idx64 = call i64 @List.__index(i64 %fields63, i64 0), !dbg !173
-  %f.ptr65 = inttoptr i64 %idx64 to ptr, !dbg !173
-  %fget66 = call i64 @FieldLayout.__field_get_padding_before(ptr %f.ptr65), !dbg !173
-  call void @assert_eq_i64(i64 %fget66, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr)), !dbg !173
-  %s.ptr67 = inttoptr i64 %r.nat to ptr, !dbg !173
-  %field68 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr67, i32 0, i32 0, !dbg !173
-  %fields69 = load i64, ptr %field68, align 8, !dbg !173
-  %idx70 = call i64 @List.__index(i64 %fields69, i64 1), !dbg !173
-  %f.ptr71 = inttoptr i64 %idx70 to ptr, !dbg !173
-  %fget72 = call i64 @FieldLayout.__field_get_padding_before(ptr %f.ptr71), !dbg !173
-  call void @assert_eq_i64(i64 %fget72, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr)), !dbg !173
-  %s.ptr73 = inttoptr i64 %r.nat to ptr, !dbg !173
-  %field74 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr73, i32 0, i32 0, !dbg !173
-  %fields75 = load i64, ptr %field74, align 8, !dbg !173
-  %idx76 = call i64 @List.__index(i64 %fields75, i64 2), !dbg !173
-  %f.ptr77 = inttoptr i64 %idx76 to ptr, !dbg !173
-  %fget78 = call i64 @FieldLayout.__field_get_padding_before(ptr %f.ptr77), !dbg !173
-  call void @assert_eq_i64(i64 %fget78, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr)), !dbg !173
-  %a.ptr79 = inttoptr i64 %r.nat to ptr, !dbg !173
-  %call80 = call i1 @has_padding(ptr %a.ptr79), !dbg !173
-  %p.nat = zext i1 %call80 to i64, !dbg !173
+  %s.ptr49 = inttoptr i64 %idx to ptr, !dbg !173
+  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 3, !dbg !173
+  %byte_offset = load i64, ptr %field50, align 8, !dbg !173
+  call void @assert_eq_i64(i64 %byte_offset, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr)), !dbg !173
+  %s.ptr51 = inttoptr i64 %r.nat to ptr, !dbg !173
+  %field52 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr51, i32 0, i32 0, !dbg !173
+  %fields53 = load i64, ptr %field52, align 8, !dbg !173
+  %idx54 = call i64 @List.__index(i64 %fields53, i64 1), !dbg !173
+  %s.ptr55 = inttoptr i64 %idx54 to ptr, !dbg !173
+  %field56 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr55, i32 0, i32 3, !dbg !173
+  %byte_offset57 = load i64, ptr %field56, align 8, !dbg !173
+  call void @assert_eq_i64(i64 %byte_offset57, i64 1, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64) to ptr)), !dbg !173
+  %s.ptr58 = inttoptr i64 %r.nat to ptr, !dbg !173
+  %field59 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr58, i32 0, i32 0, !dbg !173
+  %fields60 = load i64, ptr %field59, align 8, !dbg !173
+  %idx61 = call i64 @List.__index(i64 %fields60, i64 2), !dbg !173
+  %s.ptr62 = inttoptr i64 %idx61 to ptr, !dbg !173
+  %field63 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr62, i32 0, i32 3, !dbg !173
+  %byte_offset64 = load i64, ptr %field63, align 8, !dbg !173
+  call void @assert_eq_i64(i64 %byte_offset64, i64 5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr)), !dbg !173
+  %s.ptr65 = inttoptr i64 %r.nat to ptr, !dbg !173
+  %field66 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr65, i32 0, i32 0, !dbg !173
+  %fields67 = load i64, ptr %field66, align 8, !dbg !173
+  %idx68 = call i64 @List.__index(i64 %fields67, i64 0), !dbg !173
+  %s.ptr69 = inttoptr i64 %idx68 to ptr, !dbg !173
+  %field70 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr69, i32 0, i32 6, !dbg !173
+  %padding_before = load i64, ptr %field70, align 8, !dbg !173
+  call void @assert_eq_i64(i64 %padding_before, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr)), !dbg !173
+  %s.ptr71 = inttoptr i64 %r.nat to ptr, !dbg !173
+  %field72 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr71, i32 0, i32 0, !dbg !173
+  %fields73 = load i64, ptr %field72, align 8, !dbg !173
+  %idx74 = call i64 @List.__index(i64 %fields73, i64 1), !dbg !173
+  %s.ptr75 = inttoptr i64 %idx74 to ptr, !dbg !173
+  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr75, i32 0, i32 6, !dbg !173
+  %padding_before77 = load i64, ptr %field76, align 8, !dbg !173
+  call void @assert_eq_i64(i64 %padding_before77, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr)), !dbg !173
+  %s.ptr78 = inttoptr i64 %r.nat to ptr, !dbg !173
+  %field79 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr78, i32 0, i32 0, !dbg !173
+  %fields80 = load i64, ptr %field79, align 8, !dbg !173
+  %idx81 = call i64 @List.__index(i64 %fields80, i64 2), !dbg !173
+  %s.ptr82 = inttoptr i64 %idx81 to ptr, !dbg !173
+  %field83 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr82, i32 0, i32 6, !dbg !173
+  %padding_before84 = load i64, ptr %field83, align 8, !dbg !173
+  call void @assert_eq_i64(i64 %padding_before84, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr)), !dbg !173
+  %a.ptr85 = inttoptr i64 %r.nat to ptr, !dbg !173
+  %call86 = call i1 @has_padding(ptr %a.ptr85), !dbg !173
+  %p.nat = zext i1 %call86 to i64, !dbg !173
   %not.cmp = icmp eq i64 %p.nat, 0, !dbg !173
   %not = zext i1 %not.cmp to i64, !dbg !173
   %a.i1 = trunc i64 %not to i1, !dbg !173
@@ -2400,40 +2417,45 @@ entry:
   %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr47, i32 0, i32 0, !dbg !193
   %fields = load i64, ptr %field48, align 8, !dbg !193
   %idx = call i64 @List.__index(i64 %fields, i64 0), !dbg !193
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !193
-  %fget = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr), !dbg !193
-  call void @assert_eq_i64(i64 %fget, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.72, i32 0, i32 1) to i64) to ptr)), !dbg !193
-  %s.ptr49 = inttoptr i64 %r.nat to ptr, !dbg !193
-  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 0, !dbg !193
-  %fields51 = load i64, ptr %field50, align 8, !dbg !193
-  %idx52 = call i64 @List.__index(i64 %fields51, i64 0), !dbg !193
-  %f.ptr53 = inttoptr i64 %idx52 to ptr, !dbg !193
-  %fget54 = call i64 @FieldLayout.__field_get_padding_before(ptr %f.ptr53), !dbg !193
-  call void @assert_eq_i64(i64 %fget54, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.73, i32 0, i32 1) to i64) to ptr)), !dbg !193
-  %s.ptr55 = inttoptr i64 %r.nat to ptr, !dbg !193
-  %field56 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr55, i32 0, i32 0, !dbg !193
-  %fields57 = load i64, ptr %field56, align 8, !dbg !193
-  %idx58 = call i64 @List.__index(i64 %fields57, i64 1), !dbg !193
-  %f.ptr59 = inttoptr i64 %idx58 to ptr, !dbg !193
-  %fget60 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr59), !dbg !193
-  call void @assert_eq_i64(i64 %fget60, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64) to ptr)), !dbg !193
-  %s.ptr61 = inttoptr i64 %r.nat to ptr, !dbg !193
-  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 0, !dbg !193
-  %fields63 = load i64, ptr %field62, align 8, !dbg !193
-  %idx64 = call i64 @List.__index(i64 %fields63, i64 1), !dbg !193
-  %f.ptr65 = inttoptr i64 %idx64 to ptr, !dbg !193
-  %fget66 = call i64 @FieldLayout.__field_get_padding_before(ptr %f.ptr65), !dbg !193
-  call void @assert_eq_i64(i64 %fget66, i64 3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64) to ptr)), !dbg !193
-  %s.ptr67 = inttoptr i64 %r.nat to ptr, !dbg !193
-  %field68 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr67, i32 0, i32 0, !dbg !193
-  %fields69 = load i64, ptr %field68, align 8, !dbg !193
-  %idx70 = call i64 @List.__index(i64 %fields69, i64 2), !dbg !193
-  %f.ptr71 = inttoptr i64 %idx70 to ptr, !dbg !193
-  %fget72 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr71), !dbg !193
-  call void @assert_eq_i64(i64 %fget72, i64 8, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.76, i32 0, i32 1) to i64) to ptr)), !dbg !193
-  %a.ptr73 = inttoptr i64 %r.nat to ptr, !dbg !193
-  %call74 = call i1 @has_padding(ptr %a.ptr73), !dbg !193
-  %p.nat = zext i1 %call74 to i64, !dbg !193
+  %s.ptr49 = inttoptr i64 %idx to ptr, !dbg !193
+  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 3, !dbg !193
+  %byte_offset = load i64, ptr %field50, align 8, !dbg !193
+  call void @assert_eq_i64(i64 %byte_offset, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.72, i32 0, i32 1) to i64) to ptr)), !dbg !193
+  %s.ptr51 = inttoptr i64 %r.nat to ptr, !dbg !193
+  %field52 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr51, i32 0, i32 0, !dbg !193
+  %fields53 = load i64, ptr %field52, align 8, !dbg !193
+  %idx54 = call i64 @List.__index(i64 %fields53, i64 0), !dbg !193
+  %s.ptr55 = inttoptr i64 %idx54 to ptr, !dbg !193
+  %field56 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr55, i32 0, i32 6, !dbg !193
+  %padding_before = load i64, ptr %field56, align 8, !dbg !193
+  call void @assert_eq_i64(i64 %padding_before, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.73, i32 0, i32 1) to i64) to ptr)), !dbg !193
+  %s.ptr57 = inttoptr i64 %r.nat to ptr, !dbg !193
+  %field58 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr57, i32 0, i32 0, !dbg !193
+  %fields59 = load i64, ptr %field58, align 8, !dbg !193
+  %idx60 = call i64 @List.__index(i64 %fields59, i64 1), !dbg !193
+  %s.ptr61 = inttoptr i64 %idx60 to ptr, !dbg !193
+  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 3, !dbg !193
+  %byte_offset63 = load i64, ptr %field62, align 8, !dbg !193
+  call void @assert_eq_i64(i64 %byte_offset63, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64) to ptr)), !dbg !193
+  %s.ptr64 = inttoptr i64 %r.nat to ptr, !dbg !193
+  %field65 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr64, i32 0, i32 0, !dbg !193
+  %fields66 = load i64, ptr %field65, align 8, !dbg !193
+  %idx67 = call i64 @List.__index(i64 %fields66, i64 1), !dbg !193
+  %s.ptr68 = inttoptr i64 %idx67 to ptr, !dbg !193
+  %field69 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr68, i32 0, i32 6, !dbg !193
+  %padding_before70 = load i64, ptr %field69, align 8, !dbg !193
+  call void @assert_eq_i64(i64 %padding_before70, i64 3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64) to ptr)), !dbg !193
+  %s.ptr71 = inttoptr i64 %r.nat to ptr, !dbg !193
+  %field72 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr71, i32 0, i32 0, !dbg !193
+  %fields73 = load i64, ptr %field72, align 8, !dbg !193
+  %idx74 = call i64 @List.__index(i64 %fields73, i64 2), !dbg !193
+  %s.ptr75 = inttoptr i64 %idx74 to ptr, !dbg !193
+  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr75, i32 0, i32 3, !dbg !193
+  %byte_offset77 = load i64, ptr %field76, align 8, !dbg !193
+  call void @assert_eq_i64(i64 %byte_offset77, i64 8, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.76, i32 0, i32 1) to i64) to ptr)), !dbg !193
+  %a.ptr78 = inttoptr i64 %r.nat to ptr, !dbg !193
+  %call79 = call i1 @has_padding(ptr %a.ptr78), !dbg !193
+  %p.nat = zext i1 %call79 to i64, !dbg !193
   %a.i1 = trunc i64 %p.nat to i1, !dbg !193
   call void @assert_true(i1 %a.i1, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.77, i32 0, i32 1) to i64) to ptr)), !dbg !193
   ret void, !dbg !193
@@ -2502,121 +2524,126 @@ entry:
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !219
   %fields = load i64, ptr %field, align 8, !dbg !219
   %idx = call i64 @List.__index(i64 %fields, i64 0), !dbg !219
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !219
-  %fget = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr), !dbg !219
-  call void @assert_eq_i64(i64 %fget, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64) to ptr)), !dbg !219
-  %s.ptr35 = inttoptr i64 %r.nat to ptr, !dbg !219
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 0, !dbg !219
-  %fields37 = load i64, ptr %field36, align 8, !dbg !219
-  %idx38 = call i64 @List.__index(i64 %fields37, i64 1), !dbg !219
-  %f.ptr39 = inttoptr i64 %idx38 to ptr, !dbg !219
-  %fget40 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr39), !dbg !219
-  call void @assert_eq_i64(i64 %fget40, i64 2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.83, i32 0, i32 1) to i64) to ptr)), !dbg !219
-  %s.ptr41 = inttoptr i64 %r.nat to ptr, !dbg !219
-  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr41, i32 0, i32 2, !dbg !219
-  %alignment = load i64, ptr %field42, align 8, !dbg !219
+  %s.ptr35 = inttoptr i64 %idx to ptr, !dbg !219
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 3, !dbg !219
+  %byte_offset = load i64, ptr %field36, align 8, !dbg !219
+  call void @assert_eq_i64(i64 %byte_offset, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64) to ptr)), !dbg !219
+  %s.ptr37 = inttoptr i64 %r.nat to ptr, !dbg !219
+  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr37, i32 0, i32 0, !dbg !219
+  %fields39 = load i64, ptr %field38, align 8, !dbg !219
+  %idx40 = call i64 @List.__index(i64 %fields39, i64 1), !dbg !219
+  %s.ptr41 = inttoptr i64 %idx40 to ptr, !dbg !219
+  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr41, i32 0, i32 3, !dbg !219
+  %byte_offset43 = load i64, ptr %field42, align 8, !dbg !219
+  call void @assert_eq_i64(i64 %byte_offset43, i64 2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.83, i32 0, i32 1) to i64) to ptr)), !dbg !219
+  %s.ptr44 = inttoptr i64 %r.nat to ptr, !dbg !219
+  %field45 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr44, i32 0, i32 2, !dbg !219
+  %alignment = load i64, ptr %field45, align 8, !dbg !219
   call void @assert_eq_i64(i64 %alignment, i64 8, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.84, i32 0, i32 1) to i64) to ptr)), !dbg !219
-  %s.ptr43 = inttoptr i64 %r.nat to ptr, !dbg !219
-  %field44 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr43, i32 0, i32 1, !dbg !219
-  %total_size = load i64, ptr %field44, align 8, !dbg !219
+  %s.ptr46 = inttoptr i64 %r.nat to ptr, !dbg !219
+  %field47 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr46, i32 0, i32 1, !dbg !219
+  %total_size = load i64, ptr %field47, align 8, !dbg !219
   call void @assert_eq_i64(i64 %total_size, i64 8, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.85, i32 0, i32 1) to i64) to ptr)), !dbg !219
   %ns2 = alloca i64, align 8, !dbg !221
-  %call45 = call i64 @List.new(), !dbg !221
-  store i64 %call45, ptr %ns2, align 8, !dbg !221
+  %call48 = call i64 @List.new(), !dbg !221
+  store i64 %call48, ptr %ns2, align 8, !dbg !221
     #dbg_declare(ptr %ns2, !203, !DIExpression(), !222)
   %ts2 = alloca i64, align 8, !dbg !223
-  %call46 = call i64 @List.new(), !dbg !223
-  store i64 %call46, ptr %ts2, align 8, !dbg !223
+  %call49 = call i64 @List.new(), !dbg !223
+  store i64 %call49, ptr %ts2, align 8, !dbg !223
     #dbg_declare(ptr %ts2, !204, !DIExpression(), !224)
   %ss2 = alloca i64, align 8, !dbg !225
-  %call47 = call i64 @List.new(), !dbg !225
-  store i64 %call47, ptr %ss2, align 8, !dbg !225
+  %call50 = call i64 @List.new(), !dbg !225
+  store i64 %call50, ptr %ss2, align 8, !dbg !225
     #dbg_declare(ptr %ss2, !205, !DIExpression(), !226)
   %als2 = alloca i64, align 8, !dbg !227
-  %call48 = call i64 @List.new(), !dbg !227
-  store i64 %call48, ptr %als2, align 8, !dbg !227
+  %call51 = call i64 @List.new(), !dbg !227
+  store i64 %call51, ptr %als2, align 8, !dbg !227
     #dbg_declare(ptr %als2, !206, !DIExpression(), !228)
   %bw2 = alloca i64, align 8, !dbg !229
-  %call49 = call i64 @List.new(), !dbg !229
-  store i64 %call49, ptr %bw2, align 8, !dbg !229
+  %call52 = call i64 @List.new(), !dbg !229
+  store i64 %call52, ptr %bw2, align 8, !dbg !229
     #dbg_declare(ptr %bw2, !207, !DIExpression(), !230)
-  %ns250 = load i64, ptr %ns2, align 8, !dbg !229
-  %ts251 = load i64, ptr %ts2, align 8, !dbg !229
-  %ss252 = load i64, ptr %ss2, align 8, !dbg !229
-  %als253 = load i64, ptr %als2, align 8, !dbg !229
-  %bw254 = load i64, ptr %bw2, align 8, !dbg !229
-  %a.ptr55 = inttoptr i64 %ns250 to ptr, !dbg !229
-  %a.ptr56 = inttoptr i64 %ts251 to ptr, !dbg !229
-  %a.ptr57 = inttoptr i64 %ss252 to ptr, !dbg !229
-  %a.ptr58 = inttoptr i64 %als253 to ptr, !dbg !229
-  %a.ptr59 = inttoptr i64 %bw254 to ptr, !dbg !229
-  call void @add_field(ptr %a.ptr55, ptr %a.ptr56, ptr %a.ptr57, ptr %a.ptr58, ptr %a.ptr59, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64) to ptr), i64 1, i64 1, i64 8), !dbg !229
-  %ns260 = load i64, ptr %ns2, align 8, !dbg !229
-  %ts261 = load i64, ptr %ts2, align 8, !dbg !229
-  %ss262 = load i64, ptr %ss2, align 8, !dbg !229
-  %als263 = load i64, ptr %als2, align 8, !dbg !229
-  %bw264 = load i64, ptr %bw2, align 8, !dbg !229
-  %a.ptr65 = inttoptr i64 %ns260 to ptr, !dbg !229
-  %a.ptr66 = inttoptr i64 %ts261 to ptr, !dbg !229
-  %a.ptr67 = inttoptr i64 %ss262 to ptr, !dbg !229
-  %a.ptr68 = inttoptr i64 %als263 to ptr, !dbg !229
-  %a.ptr69 = inttoptr i64 %bw264 to ptr, !dbg !229
-  call void @add_field(ptr %a.ptr65, ptr %a.ptr66, ptr %a.ptr67, ptr %a.ptr68, ptr %a.ptr69, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.89, i32 0, i32 1) to i64) to ptr), i64 2, i64 2, i64 16), !dbg !229
-  %ns270 = load i64, ptr %ns2, align 8, !dbg !229
-  %ts271 = load i64, ptr %ts2, align 8, !dbg !229
-  %ss272 = load i64, ptr %ss2, align 8, !dbg !229
-  %als273 = load i64, ptr %als2, align 8, !dbg !229
-  %bw274 = load i64, ptr %bw2, align 8, !dbg !229
-  %a.ptr75 = inttoptr i64 %ns270 to ptr, !dbg !229
-  %a.ptr76 = inttoptr i64 %ts271 to ptr, !dbg !229
-  %a.ptr77 = inttoptr i64 %ss272 to ptr, !dbg !229
-  %a.ptr78 = inttoptr i64 %als273 to ptr, !dbg !229
-  %a.ptr79 = inttoptr i64 %bw274 to ptr, !dbg !229
-  call void @add_field(ptr %a.ptr75, ptr %a.ptr76, ptr %a.ptr77, ptr %a.ptr78, ptr %a.ptr79, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.90, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64) to ptr), i64 1, i64 1, i64 8), !dbg !229
-  %ns280 = load i64, ptr %ns2, align 8, !dbg !231
-  %ts281 = load i64, ptr %ts2, align 8, !dbg !231
-  %ss282 = load i64, ptr %ss2, align 8, !dbg !231
-  %als283 = load i64, ptr %als2, align 8, !dbg !231
-  %bw284 = load i64, ptr %bw2, align 8, !dbg !231
-  %a.ptr85 = inttoptr i64 %ns280 to ptr, !dbg !231
-  %a.ptr86 = inttoptr i64 %ts281 to ptr, !dbg !231
-  %a.ptr87 = inttoptr i64 %ss282 to ptr, !dbg !231
-  %a.ptr88 = inttoptr i64 %als283 to ptr, !dbg !231
-  %a.ptr89 = inttoptr i64 %bw284 to ptr, !dbg !231
-  %call90 = call ptr @compute_layout(ptr %a.ptr85, ptr %a.ptr86, ptr %a.ptr87, ptr %a.ptr88, ptr %a.ptr89, ptr inttoptr (i64 1 to ptr), ptr inttoptr (i64 2 to ptr), i64 4, i1 false), !dbg !231
-  %r.nat91 = ptrtoint ptr %call90 to i64, !dbg !231
+  %ns253 = load i64, ptr %ns2, align 8, !dbg !229
+  %ts254 = load i64, ptr %ts2, align 8, !dbg !229
+  %ss255 = load i64, ptr %ss2, align 8, !dbg !229
+  %als256 = load i64, ptr %als2, align 8, !dbg !229
+  %bw257 = load i64, ptr %bw2, align 8, !dbg !229
+  %a.ptr58 = inttoptr i64 %ns253 to ptr, !dbg !229
+  %a.ptr59 = inttoptr i64 %ts254 to ptr, !dbg !229
+  %a.ptr60 = inttoptr i64 %ss255 to ptr, !dbg !229
+  %a.ptr61 = inttoptr i64 %als256 to ptr, !dbg !229
+  %a.ptr62 = inttoptr i64 %bw257 to ptr, !dbg !229
+  call void @add_field(ptr %a.ptr58, ptr %a.ptr59, ptr %a.ptr60, ptr %a.ptr61, ptr %a.ptr62, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64) to ptr), i64 1, i64 1, i64 8), !dbg !229
+  %ns263 = load i64, ptr %ns2, align 8, !dbg !229
+  %ts264 = load i64, ptr %ts2, align 8, !dbg !229
+  %ss265 = load i64, ptr %ss2, align 8, !dbg !229
+  %als266 = load i64, ptr %als2, align 8, !dbg !229
+  %bw267 = load i64, ptr %bw2, align 8, !dbg !229
+  %a.ptr68 = inttoptr i64 %ns263 to ptr, !dbg !229
+  %a.ptr69 = inttoptr i64 %ts264 to ptr, !dbg !229
+  %a.ptr70 = inttoptr i64 %ss265 to ptr, !dbg !229
+  %a.ptr71 = inttoptr i64 %als266 to ptr, !dbg !229
+  %a.ptr72 = inttoptr i64 %bw267 to ptr, !dbg !229
+  call void @add_field(ptr %a.ptr68, ptr %a.ptr69, ptr %a.ptr70, ptr %a.ptr71, ptr %a.ptr72, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.89, i32 0, i32 1) to i64) to ptr), i64 2, i64 2, i64 16), !dbg !229
+  %ns273 = load i64, ptr %ns2, align 8, !dbg !229
+  %ts274 = load i64, ptr %ts2, align 8, !dbg !229
+  %ss275 = load i64, ptr %ss2, align 8, !dbg !229
+  %als276 = load i64, ptr %als2, align 8, !dbg !229
+  %bw277 = load i64, ptr %bw2, align 8, !dbg !229
+  %a.ptr78 = inttoptr i64 %ns273 to ptr, !dbg !229
+  %a.ptr79 = inttoptr i64 %ts274 to ptr, !dbg !229
+  %a.ptr80 = inttoptr i64 %ss275 to ptr, !dbg !229
+  %a.ptr81 = inttoptr i64 %als276 to ptr, !dbg !229
+  %a.ptr82 = inttoptr i64 %bw277 to ptr, !dbg !229
+  call void @add_field(ptr %a.ptr78, ptr %a.ptr79, ptr %a.ptr80, ptr %a.ptr81, ptr %a.ptr82, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.90, i32 0, i32 1) to i64) to ptr), ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64) to ptr), i64 1, i64 1, i64 8), !dbg !229
+  %ns283 = load i64, ptr %ns2, align 8, !dbg !231
+  %ts284 = load i64, ptr %ts2, align 8, !dbg !231
+  %ss285 = load i64, ptr %ss2, align 8, !dbg !231
+  %als286 = load i64, ptr %als2, align 8, !dbg !231
+  %bw287 = load i64, ptr %bw2, align 8, !dbg !231
+  %a.ptr88 = inttoptr i64 %ns283 to ptr, !dbg !231
+  %a.ptr89 = inttoptr i64 %ts284 to ptr, !dbg !231
+  %a.ptr90 = inttoptr i64 %ss285 to ptr, !dbg !231
+  %a.ptr91 = inttoptr i64 %als286 to ptr, !dbg !231
+  %a.ptr92 = inttoptr i64 %bw287 to ptr, !dbg !231
+  %call93 = call ptr @compute_layout(ptr %a.ptr88, ptr %a.ptr89, ptr %a.ptr90, ptr %a.ptr91, ptr %a.ptr92, ptr inttoptr (i64 1 to ptr), ptr inttoptr (i64 2 to ptr), i64 4, i1 false), !dbg !231
+  %r.nat94 = ptrtoint ptr %call93 to i64, !dbg !231
   %lay2 = alloca i64, align 8, !dbg !231
-  store i64 %r.nat91, ptr %lay2, align 8, !dbg !231
+  store i64 %r.nat94, ptr %lay2, align 8, !dbg !231
     #dbg_declare(ptr %lay2, !208, !DIExpression(), !232)
-  %s.ptr92 = inttoptr i64 %r.nat91 to ptr, !dbg !231
-  %field93 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr92, i32 0, i32 0, !dbg !231
-  %fields94 = load i64, ptr %field93, align 8, !dbg !231
-  %idx95 = call i64 @List.__index(i64 %fields94, i64 0), !dbg !231
-  %f.ptr96 = inttoptr i64 %idx95 to ptr, !dbg !231
-  %fget97 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr96), !dbg !231
-  call void @assert_eq_i64(i64 %fget97, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.92, i32 0, i32 1) to i64) to ptr)), !dbg !231
-  %s.ptr98 = inttoptr i64 %r.nat91 to ptr, !dbg !231
-  %field99 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr98, i32 0, i32 0, !dbg !231
-  %fields100 = load i64, ptr %field99, align 8, !dbg !231
-  %idx101 = call i64 @List.__index(i64 %fields100, i64 1), !dbg !231
-  %f.ptr102 = inttoptr i64 %idx101 to ptr, !dbg !231
-  %fget103 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr102), !dbg !231
-  call void @assert_eq_i64(i64 %fget103, i64 1, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.93, i32 0, i32 1) to i64) to ptr)), !dbg !231
-  %s.ptr104 = inttoptr i64 %r.nat91 to ptr, !dbg !231
-  %field105 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr104, i32 0, i32 0, !dbg !231
-  %fields106 = load i64, ptr %field105, align 8, !dbg !231
-  %idx107 = call i64 @List.__index(i64 %fields106, i64 2), !dbg !231
-  %f.ptr108 = inttoptr i64 %idx107 to ptr, !dbg !231
-  %fget109 = call i64 @SwapEntry.__field_get_byte_offset(ptr %f.ptr108), !dbg !231
-  call void @assert_eq_i64(i64 %fget109, i64 3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.94, i32 0, i32 1) to i64) to ptr)), !dbg !231
-  %s.ptr110 = inttoptr i64 %r.nat91 to ptr, !dbg !231
-  %field111 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr110, i32 0, i32 1, !dbg !231
-  %total_size112 = load i64, ptr %field111, align 8, !dbg !231
-  call void @assert_eq_i64(i64 %total_size112, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.95, i32 0, i32 1) to i64) to ptr)), !dbg !231
-  %s.ptr113 = inttoptr i64 %r.nat91 to ptr, !dbg !231
-  %field114 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr113, i32 0, i32 2, !dbg !231
-  %alignment115 = load i64, ptr %field114, align 8, !dbg !231
-  call void @assert_eq_i64(i64 %alignment115, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.96, i32 0, i32 1) to i64) to ptr)), !dbg !231
+  %s.ptr95 = inttoptr i64 %r.nat94 to ptr, !dbg !231
+  %field96 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr95, i32 0, i32 0, !dbg !231
+  %fields97 = load i64, ptr %field96, align 8, !dbg !231
+  %idx98 = call i64 @List.__index(i64 %fields97, i64 0), !dbg !231
+  %s.ptr99 = inttoptr i64 %idx98 to ptr, !dbg !231
+  %field100 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr99, i32 0, i32 3, !dbg !231
+  %byte_offset101 = load i64, ptr %field100, align 8, !dbg !231
+  call void @assert_eq_i64(i64 %byte_offset101, i64 0, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.92, i32 0, i32 1) to i64) to ptr)), !dbg !231
+  %s.ptr102 = inttoptr i64 %r.nat94 to ptr, !dbg !231
+  %field103 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr102, i32 0, i32 0, !dbg !231
+  %fields104 = load i64, ptr %field103, align 8, !dbg !231
+  %idx105 = call i64 @List.__index(i64 %fields104, i64 1), !dbg !231
+  %s.ptr106 = inttoptr i64 %idx105 to ptr, !dbg !231
+  %field107 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr106, i32 0, i32 3, !dbg !231
+  %byte_offset108 = load i64, ptr %field107, align 8, !dbg !231
+  call void @assert_eq_i64(i64 %byte_offset108, i64 1, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.93, i32 0, i32 1) to i64) to ptr)), !dbg !231
+  %s.ptr109 = inttoptr i64 %r.nat94 to ptr, !dbg !231
+  %field110 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr109, i32 0, i32 0, !dbg !231
+  %fields111 = load i64, ptr %field110, align 8, !dbg !231
+  %idx112 = call i64 @List.__index(i64 %fields111, i64 2), !dbg !231
+  %s.ptr113 = inttoptr i64 %idx112 to ptr, !dbg !231
+  %field114 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr113, i32 0, i32 3, !dbg !231
+  %byte_offset115 = load i64, ptr %field114, align 8, !dbg !231
+  call void @assert_eq_i64(i64 %byte_offset115, i64 3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.94, i32 0, i32 1) to i64) to ptr)), !dbg !231
+  %s.ptr116 = inttoptr i64 %r.nat94 to ptr, !dbg !231
+  %field117 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr116, i32 0, i32 1, !dbg !231
+  %total_size118 = load i64, ptr %field117, align 8, !dbg !231
+  call void @assert_eq_i64(i64 %total_size118, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.95, i32 0, i32 1) to i64) to ptr)), !dbg !231
+  %s.ptr119 = inttoptr i64 %r.nat94 to ptr, !dbg !231
+  %field120 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr119, i32 0, i32 2, !dbg !231
+  %alignment121 = load i64, ptr %field120, align 8, !dbg !231
+  call void @assert_eq_i64(i64 %alignment121, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.96, i32 0, i32 1) to i64) to ptr)), !dbg !231
   ret void, !dbg !231
 }
 
@@ -3016,18 +3043,20 @@ entry:
   %field40 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr39, i32 0, i32 0, !dbg !306
   %entries41 = load i64, ptr %field40, align 8, !dbg !306
   %idx = call i64 @List.__index(i64 %entries41, i64 0), !dbg !306
-  %f.ptr = inttoptr i64 %idx to ptr, !dbg !306
-  %fget = call i64 @SwapEntry.__field_get_field_name(ptr %f.ptr), !dbg !306
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.127, i32 0, i32 1) to i64)), !dbg !306
+  %s.ptr42 = inttoptr i64 %idx to ptr, !dbg !306
+  %field43 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr42, i32 0, i32 0, !dbg !306
+  %field_name = load i64, ptr %field43, align 8, !dbg !306
+  %streq = call i64 @str_eq(i64 %field_name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.127, i32 0, i32 1) to i64)), !dbg !306
   %a.i1 = trunc i64 %streq to i1, !dbg !306
   call void @assert_true(i1 %a.i1, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.128, i32 0, i32 1) to i64) to ptr)), !dbg !306
-  %s.ptr42 = inttoptr i64 %r.nat37 to ptr, !dbg !306
-  %field43 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr42, i32 0, i32 0, !dbg !306
-  %entries44 = load i64, ptr %field43, align 8, !dbg !306
-  %idx45 = call i64 @List.__index(i64 %entries44, i64 0), !dbg !306
-  %f.ptr46 = inttoptr i64 %idx45 to ptr, !dbg !306
-  %fget47 = call i64 @SwapEntry.__field_get_byte_size(ptr %f.ptr46), !dbg !306
-  call void @assert_eq_i64(i64 %fget47, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.129, i32 0, i32 1) to i64) to ptr)), !dbg !306
+  %s.ptr44 = inttoptr i64 %r.nat37 to ptr, !dbg !306
+  %field45 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr44, i32 0, i32 0, !dbg !306
+  %entries46 = load i64, ptr %field45, align 8, !dbg !306
+  %idx47 = call i64 @List.__index(i64 %entries46, i64 0), !dbg !306
+  %s.ptr48 = inttoptr i64 %idx47 to ptr, !dbg !306
+  %field49 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr48, i32 0, i32 2, !dbg !306
+  %byte_size = load i64, ptr %field49, align 8, !dbg !306
+  call void @assert_eq_i64(i64 %byte_size, i64 4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.129, i32 0, i32 1) to i64) to ptr)), !dbg !306
   ret void, !dbg !306
 }
 

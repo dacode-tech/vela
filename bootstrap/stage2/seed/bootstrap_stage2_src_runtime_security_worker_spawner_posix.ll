@@ -46,18 +46,23 @@ entry:
   %h = alloca ptr, align 8
   store ptr %1, ptr %h, align 8
   %h1 = load i64, ptr %h, align 8, !dbg !18
-  %fset = call i64 @WorkerHandle.__field_set_slot0(i64 %h1, i64 0), !dbg !18
+  %xm.ptr = inttoptr i64 %h1 to ptr, !dbg !18
+  %fset = call i64 @WorkerHandle.__field_set_slot0(ptr %xm.ptr, i64 0), !dbg !18
   %h2 = load i64, ptr %h, align 8, !dbg !19
-  %fset3 = call i64 @WorkerHandle.__field_set_slot1(i64 %h2, i64 0), !dbg !19
-  %h4 = load i64, ptr %h, align 8, !dbg !20
-  %fset5 = call i64 @WorkerHandle.__field_set_slot2(i64 %h4, i64 0), !dbg !20
-  %h6 = load i64, ptr %h, align 8, !dbg !21
-  %fset7 = call i64 @WorkerHandle.__field_set_slot3(i64 %h6, i64 0), !dbg !21
-  %h8 = load i64, ptr %h, align 8, !dbg !22
-  %fset9 = call i64 @WorkerHandle.__field_set_slot4(i64 %h8, i64 0), !dbg !22
-  %cfg10 = load i64, ptr %cfg, align 8, !dbg !22
-  %xm.ptr = inttoptr i64 %cfg10 to ptr, !dbg !22
-  %fget = call i64 @SpawnerCfg.__field_get_binary_path(ptr %xm.ptr), !dbg !22
+  %xm.ptr3 = inttoptr i64 %h2 to ptr, !dbg !19
+  %fset4 = call i64 @WorkerHandle.__field_set_slot1(ptr %xm.ptr3, i64 0), !dbg !19
+  %h5 = load i64, ptr %h, align 8, !dbg !20
+  %xm.ptr6 = inttoptr i64 %h5 to ptr, !dbg !20
+  %fset7 = call i64 @WorkerHandle.__field_set_slot2(ptr %xm.ptr6, i64 0), !dbg !20
+  %h8 = load i64, ptr %h, align 8, !dbg !21
+  %xm.ptr9 = inttoptr i64 %h8 to ptr, !dbg !21
+  %fset10 = call i64 @WorkerHandle.__field_set_slot3(ptr %xm.ptr9, i64 0), !dbg !21
+  %h11 = load i64, ptr %h, align 8, !dbg !22
+  %xm.ptr12 = inttoptr i64 %h11 to ptr, !dbg !22
+  %fset13 = call i64 @WorkerHandle.__field_set_slot4(ptr %xm.ptr12, i64 0), !dbg !22
+  %cfg14 = load i64, ptr %cfg, align 8, !dbg !22
+  %xm.ptr15 = inttoptr i64 %cfg14 to ptr, !dbg !22
+  %fget = call i64 @SpawnerCfg.__field_get_binary_path(ptr %xm.ptr15), !dbg !22
   %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !22
   %cond = trunc i64 %streq to i1, !dbg !22
   br i1 %cond, label %then, label %else, !dbg !22
@@ -72,246 +77,251 @@ else:                                             ; preds = %entry
   br label %merge, !dbg !23
 
 merge:                                            ; preds = %else
-  %cfg11 = load i64, ptr %cfg, align 8, !dbg !24
-  %xm.ptr12 = inttoptr i64 %cfg11 to ptr, !dbg !24
-  %fget13 = call i64 @SpawnerCfg.__field_get_shmem_size_bytes(ptr %xm.ptr12), !dbg !24
+  %cfg16 = load i64, ptr %cfg, align 8, !dbg !24
+  %xm.ptr17 = inttoptr i64 %cfg16 to ptr, !dbg !24
+  %fget18 = call i64 @SpawnerCfg.__field_get_shmem_size_bytes(ptr %xm.ptr17), !dbg !24
   %size_bytes = alloca i64, align 8, !dbg !24
-  store i64 %fget13, ptr %size_bytes, align 8, !dbg !24
+  store i64 %fget18, ptr %size_bytes, align 8, !dbg !24
     #dbg_declare(ptr %size_bytes, !6, !DIExpression(), !25)
-  %call14 = call i64 @__vela_memfd_create(i64 0, i64 0), !dbg !26
+  %call19 = call i64 @__vela_memfd_create(i64 0, i64 0), !dbg !26
   %fd_raw = alloca i64, align 8, !dbg !26
-  store i64 %call14, ptr %fd_raw, align 8, !dbg !26
+  store i64 %call19, ptr %fd_raw, align 8, !dbg !26
     #dbg_declare(ptr %fd_raw, !8, !DIExpression(), !27)
-  %lt = icmp slt i64 %call14, 0, !dbg !26
+  %lt = icmp slt i64 %call19, 0, !dbg !26
   %lt.i64 = zext i1 %lt to i64, !dbg !26
-  %cond15 = trunc i64 %lt.i64 to i1, !dbg !26
-  br i1 %cond15, label %then16, label %else17, !dbg !26
+  %cond20 = trunc i64 %lt.i64 to i1, !dbg !26
+  br i1 %cond20, label %then21, label %else22, !dbg !26
 
-then16:                                           ; preds = %merge
-  %etag19 = call i64 @SpawnError.ShmemFailed(), !dbg !28
-  %call20 = call i64 @spawn_error_code(i64 %etag19), !dbg !28
-  %neg21 = sub i64 0, %call20, !dbg !28
-  ret i64 %neg21, !dbg !28
+then21:                                           ; preds = %merge
+  %etag24 = call i64 @SpawnError.ShmemFailed(), !dbg !28
+  %call25 = call i64 @spawn_error_code(i64 %etag24), !dbg !28
+  %neg26 = sub i64 0, %call25, !dbg !28
+  ret i64 %neg26, !dbg !28
 
-else17:                                           ; preds = %merge
-  br label %merge18, !dbg !28
+else22:                                           ; preds = %merge
+  br label %merge23, !dbg !28
 
-merge18:                                          ; preds = %else17
+merge23:                                          ; preds = %else22
   %shmem_fd = alloca i64, align 8, !dbg !29
-  store i64 %call14, ptr %shmem_fd, align 8, !dbg !29
+  store i64 %call19, ptr %shmem_fd, align 8, !dbg !29
     #dbg_declare(ptr %shmem_fd, !9, !DIExpression(), !30)
-  %eq = icmp eq i64 %call14, 4294967295, !dbg !29
+  %eq = icmp eq i64 %call19, 4294967295, !dbg !29
   %eq.i64 = zext i1 %eq to i64, !dbg !29
-  %cond22 = trunc i64 %eq.i64 to i1, !dbg !29
-  br i1 %cond22, label %then23, label %else24, !dbg !29
+  %cond27 = trunc i64 %eq.i64 to i1, !dbg !29
+  br i1 %cond27, label %then28, label %else29, !dbg !29
 
-then23:                                           ; preds = %merge18
-  %etag26 = call i64 @SpawnError.ShmemFailed(), !dbg !31
-  %call27 = call i64 @spawn_error_code(i64 %etag26), !dbg !31
-  %neg28 = sub i64 0, %call27, !dbg !31
-  ret i64 %neg28, !dbg !31
+then28:                                           ; preds = %merge23
+  %etag31 = call i64 @SpawnError.ShmemFailed(), !dbg !31
+  %call32 = call i64 @spawn_error_code(i64 %etag31), !dbg !31
+  %neg33 = sub i64 0, %call32, !dbg !31
+  ret i64 %neg33, !dbg !31
 
-else24:                                           ; preds = %merge18
-  br label %merge25, !dbg !31
+else29:                                           ; preds = %merge23
+  br label %merge30, !dbg !31
 
-merge25:                                          ; preds = %else24
-  %call29 = call i64 @__vela_ftruncate(i64 %call14, i64 %fget13), !dbg !32
+merge30:                                          ; preds = %else29
+  %call34 = call i64 @__vela_ftruncate(i64 %call19, i64 %fget18), !dbg !32
   %ft = alloca i64, align 8, !dbg !32
-  store i64 %call29, ptr %ft, align 8, !dbg !32
+  store i64 %call34, ptr %ft, align 8, !dbg !32
     #dbg_declare(ptr %ft, !10, !DIExpression(), !33)
-  %lt30 = icmp slt i64 %call29, 0, !dbg !32
-  %lt.i6431 = zext i1 %lt30 to i64, !dbg !32
-  %cond32 = trunc i64 %lt.i6431 to i1, !dbg !32
-  br i1 %cond32, label %then33, label %else34, !dbg !32
+  %lt35 = icmp slt i64 %call34, 0, !dbg !32
+  %lt.i6436 = zext i1 %lt35 to i64, !dbg !32
+  %cond37 = trunc i64 %lt.i6436 to i1, !dbg !32
+  br i1 %cond37, label %then38, label %else39, !dbg !32
 
-then33:                                           ; preds = %merge25
-  %call36 = call i64 @__vela_close(i64 %call14), !dbg !32
-  %etag37 = call i64 @SpawnError.ShmemFailed(), !dbg !34
-  %call38 = call i64 @spawn_error_code(i64 %etag37), !dbg !34
-  %neg39 = sub i64 0, %call38, !dbg !34
-  ret i64 %neg39, !dbg !34
+then38:                                           ; preds = %merge30
+  %call41 = call i64 @__vela_close(i64 %call19), !dbg !32
+  %etag42 = call i64 @SpawnError.ShmemFailed(), !dbg !34
+  %call43 = call i64 @spawn_error_code(i64 %etag42), !dbg !34
+  %neg44 = sub i64 0, %call43, !dbg !34
+  ret i64 %neg44, !dbg !34
 
-else34:                                           ; preds = %merge25
-  br label %merge35, !dbg !34
+else39:                                           ; preds = %merge30
+  br label %merge40, !dbg !34
 
-merge35:                                          ; preds = %else34
-  %call40 = call i64 @__vela_mmap_shared_rw(i64 %call14, i64 %fget13), !dbg !35
+merge40:                                          ; preds = %else39
+  %call45 = call i64 @__vela_mmap_shared_rw(i64 %call19, i64 %fget18), !dbg !35
   %addr = alloca i64, align 8, !dbg !35
-  store i64 %call40, ptr %addr, align 8, !dbg !35
+  store i64 %call45, ptr %addr, align 8, !dbg !35
     #dbg_declare(ptr %addr, !11, !DIExpression(), !36)
-  %eq41 = icmp eq i64 %call40, 0, !dbg !35
-  %eq.i6442 = zext i1 %eq41 to i64, !dbg !35
-  %cond43 = trunc i64 %eq.i6442 to i1, !dbg !35
-  br i1 %cond43, label %then44, label %else45, !dbg !35
+  %eq46 = icmp eq i64 %call45, 0, !dbg !35
+  %eq.i6447 = zext i1 %eq46 to i64, !dbg !35
+  %cond48 = trunc i64 %eq.i6447 to i1, !dbg !35
+  br i1 %cond48, label %then49, label %else50, !dbg !35
 
-then44:                                           ; preds = %merge35
-  %call47 = call i64 @__vela_close(i64 %call14), !dbg !35
-  %etag48 = call i64 @SpawnError.ShmemFailed(), !dbg !37
-  %call49 = call i64 @spawn_error_code(i64 %etag48), !dbg !37
-  %neg50 = sub i64 0, %call49, !dbg !37
-  ret i64 %neg50, !dbg !37
+then49:                                           ; preds = %merge40
+  %call52 = call i64 @__vela_close(i64 %call19), !dbg !35
+  %etag53 = call i64 @SpawnError.ShmemFailed(), !dbg !37
+  %call54 = call i64 @spawn_error_code(i64 %etag53), !dbg !37
+  %neg55 = sub i64 0, %call54, !dbg !37
+  ret i64 %neg55, !dbg !37
 
-else45:                                           ; preds = %merge35
-  br label %merge46, !dbg !37
+else50:                                           ; preds = %merge40
+  br label %merge51, !dbg !37
 
-merge46:                                          ; preds = %else45
-  %call51 = call i64 @__vela_eventfd_create(i64 0, i64 0), !dbg !38
+merge51:                                          ; preds = %else50
+  %call56 = call i64 @__vela_eventfd_create(i64 0, i64 0), !dbg !38
   %p2w_raw = alloca i64, align 8, !dbg !38
-  store i64 %call51, ptr %p2w_raw, align 8, !dbg !38
+  store i64 %call56, ptr %p2w_raw, align 8, !dbg !38
     #dbg_declare(ptr %p2w_raw, !12, !DIExpression(), !39)
-  %lt52 = icmp slt i64 %call51, 0, !dbg !38
-  %lt.i6453 = zext i1 %lt52 to i64, !dbg !38
-  %cond54 = trunc i64 %lt.i6453 to i1, !dbg !38
-  br i1 %cond54, label %then55, label %else56, !dbg !38
+  %lt57 = icmp slt i64 %call56, 0, !dbg !38
+  %lt.i6458 = zext i1 %lt57 to i64, !dbg !38
+  %cond59 = trunc i64 %lt.i6458 to i1, !dbg !38
+  br i1 %cond59, label %then60, label %else61, !dbg !38
 
-then55:                                           ; preds = %merge46
-  %call58 = call i64 @__vela_munmap(i64 %call40, i64 %fget13), !dbg !38
-  %call59 = call i64 @__vela_close(i64 %call14), !dbg !38
-  %etag60 = call i64 @SpawnError.EventfdFailed(), !dbg !40
-  %call61 = call i64 @spawn_error_code(i64 %etag60), !dbg !40
-  %neg62 = sub i64 0, %call61, !dbg !40
-  ret i64 %neg62, !dbg !40
+then60:                                           ; preds = %merge51
+  %call63 = call i64 @__vela_munmap(i64 %call45, i64 %fget18), !dbg !38
+  %call64 = call i64 @__vela_close(i64 %call19), !dbg !38
+  %etag65 = call i64 @SpawnError.EventfdFailed(), !dbg !40
+  %call66 = call i64 @spawn_error_code(i64 %etag65), !dbg !40
+  %neg67 = sub i64 0, %call66, !dbg !40
+  ret i64 %neg67, !dbg !40
 
-else56:                                           ; preds = %merge46
-  br label %merge57, !dbg !40
+else61:                                           ; preds = %merge51
+  br label %merge62, !dbg !40
 
-merge57:                                          ; preds = %else56
+merge62:                                          ; preds = %else61
   %parent_to_worker = alloca i64, align 8, !dbg !41
-  store i64 %call51, ptr %parent_to_worker, align 8, !dbg !41
+  store i64 %call56, ptr %parent_to_worker, align 8, !dbg !41
     #dbg_declare(ptr %parent_to_worker, !13, !DIExpression(), !42)
-  %eq63 = icmp eq i64 %call51, 4294967295, !dbg !41
-  %eq.i6464 = zext i1 %eq63 to i64, !dbg !41
-  %cond65 = trunc i64 %eq.i6464 to i1, !dbg !41
-  br i1 %cond65, label %then66, label %else67, !dbg !41
+  %eq68 = icmp eq i64 %call56, 4294967295, !dbg !41
+  %eq.i6469 = zext i1 %eq68 to i64, !dbg !41
+  %cond70 = trunc i64 %eq.i6469 to i1, !dbg !41
+  br i1 %cond70, label %then71, label %else72, !dbg !41
 
-then66:                                           ; preds = %merge57
-  %call69 = call i64 @__vela_munmap(i64 %call40, i64 %fget13), !dbg !41
-  %call70 = call i64 @__vela_close(i64 %call14), !dbg !41
-  %etag71 = call i64 @SpawnError.EventfdFailed(), !dbg !43
-  %call72 = call i64 @spawn_error_code(i64 %etag71), !dbg !43
-  %neg73 = sub i64 0, %call72, !dbg !43
-  ret i64 %neg73, !dbg !43
+then71:                                           ; preds = %merge62
+  %call74 = call i64 @__vela_munmap(i64 %call45, i64 %fget18), !dbg !41
+  %call75 = call i64 @__vela_close(i64 %call19), !dbg !41
+  %etag76 = call i64 @SpawnError.EventfdFailed(), !dbg !43
+  %call77 = call i64 @spawn_error_code(i64 %etag76), !dbg !43
+  %neg78 = sub i64 0, %call77, !dbg !43
+  ret i64 %neg78, !dbg !43
 
-else67:                                           ; preds = %merge57
-  br label %merge68, !dbg !43
+else72:                                           ; preds = %merge62
+  br label %merge73, !dbg !43
 
-merge68:                                          ; preds = %else67
-  %call74 = call i64 @__vela_eventfd_create(i64 0, i64 0), !dbg !44
+merge73:                                          ; preds = %else72
+  %call79 = call i64 @__vela_eventfd_create(i64 0, i64 0), !dbg !44
   %w2p_raw = alloca i64, align 8, !dbg !44
-  store i64 %call74, ptr %w2p_raw, align 8, !dbg !44
+  store i64 %call79, ptr %w2p_raw, align 8, !dbg !44
     #dbg_declare(ptr %w2p_raw, !14, !DIExpression(), !45)
-  %lt75 = icmp slt i64 %call74, 0, !dbg !44
-  %lt.i6476 = zext i1 %lt75 to i64, !dbg !44
-  %cond77 = trunc i64 %lt.i6476 to i1, !dbg !44
-  br i1 %cond77, label %then78, label %else79, !dbg !44
+  %lt80 = icmp slt i64 %call79, 0, !dbg !44
+  %lt.i6481 = zext i1 %lt80 to i64, !dbg !44
+  %cond82 = trunc i64 %lt.i6481 to i1, !dbg !44
+  br i1 %cond82, label %then83, label %else84, !dbg !44
 
-then78:                                           ; preds = %merge68
-  %call81 = call i64 @__vela_close(i64 %call51), !dbg !44
-  %call82 = call i64 @__vela_munmap(i64 %call40, i64 %fget13), !dbg !44
-  %call83 = call i64 @__vela_close(i64 %call14), !dbg !44
-  %etag84 = call i64 @SpawnError.EventfdFailed(), !dbg !46
-  %call85 = call i64 @spawn_error_code(i64 %etag84), !dbg !46
-  %neg86 = sub i64 0, %call85, !dbg !46
-  ret i64 %neg86, !dbg !46
+then83:                                           ; preds = %merge73
+  %call86 = call i64 @__vela_close(i64 %call56), !dbg !44
+  %call87 = call i64 @__vela_munmap(i64 %call45, i64 %fget18), !dbg !44
+  %call88 = call i64 @__vela_close(i64 %call19), !dbg !44
+  %etag89 = call i64 @SpawnError.EventfdFailed(), !dbg !46
+  %call90 = call i64 @spawn_error_code(i64 %etag89), !dbg !46
+  %neg91 = sub i64 0, %call90, !dbg !46
+  ret i64 %neg91, !dbg !46
 
-else79:                                           ; preds = %merge68
-  br label %merge80, !dbg !46
+else84:                                           ; preds = %merge73
+  br label %merge85, !dbg !46
 
-merge80:                                          ; preds = %else79
+merge85:                                          ; preds = %else84
   %worker_to_parent = alloca i64, align 8, !dbg !47
-  store i64 %call74, ptr %worker_to_parent, align 8, !dbg !47
+  store i64 %call79, ptr %worker_to_parent, align 8, !dbg !47
     #dbg_declare(ptr %worker_to_parent, !15, !DIExpression(), !48)
-  %eq87 = icmp eq i64 %call74, 4294967295, !dbg !47
-  %eq.i6488 = zext i1 %eq87 to i64, !dbg !47
-  %cond89 = trunc i64 %eq.i6488 to i1, !dbg !47
-  br i1 %cond89, label %then90, label %else91, !dbg !47
+  %eq92 = icmp eq i64 %call79, 4294967295, !dbg !47
+  %eq.i6493 = zext i1 %eq92 to i64, !dbg !47
+  %cond94 = trunc i64 %eq.i6493 to i1, !dbg !47
+  br i1 %cond94, label %then95, label %else96, !dbg !47
 
-then90:                                           ; preds = %merge80
-  %call93 = call i64 @__vela_close(i64 %call51), !dbg !47
-  %call94 = call i64 @__vela_munmap(i64 %call40, i64 %fget13), !dbg !47
-  %call95 = call i64 @__vela_close(i64 %call14), !dbg !47
-  %etag96 = call i64 @SpawnError.EventfdFailed(), !dbg !49
-  %call97 = call i64 @spawn_error_code(i64 %etag96), !dbg !49
-  %neg98 = sub i64 0, %call97, !dbg !49
-  ret i64 %neg98, !dbg !49
+then95:                                           ; preds = %merge85
+  %call98 = call i64 @__vela_close(i64 %call56), !dbg !47
+  %call99 = call i64 @__vela_munmap(i64 %call45, i64 %fget18), !dbg !47
+  %call100 = call i64 @__vela_close(i64 %call19), !dbg !47
+  %etag101 = call i64 @SpawnError.EventfdFailed(), !dbg !49
+  %call102 = call i64 @spawn_error_code(i64 %etag101), !dbg !49
+  %neg103 = sub i64 0, %call102, !dbg !49
+  ret i64 %neg103, !dbg !49
 
-else91:                                           ; preds = %merge80
-  br label %merge92, !dbg !49
+else96:                                           ; preds = %merge85
+  br label %merge97, !dbg !49
 
-merge92:                                          ; preds = %else91
-  %call99 = call i64 @__vela_proc_fork(), !dbg !50
+merge97:                                          ; preds = %else96
+  %call104 = call i64 @__vela_proc_fork(), !dbg !50
   %pid_raw = alloca i64, align 8, !dbg !50
-  store i64 %call99, ptr %pid_raw, align 8, !dbg !50
+  store i64 %call104, ptr %pid_raw, align 8, !dbg !50
     #dbg_declare(ptr %pid_raw, !16, !DIExpression(), !51)
-  %lt100 = icmp slt i64 %call99, 0, !dbg !50
-  %lt.i64101 = zext i1 %lt100 to i64, !dbg !50
-  %cond102 = trunc i64 %lt.i64101 to i1, !dbg !50
-  br i1 %cond102, label %then103, label %else104, !dbg !50
+  %lt105 = icmp slt i64 %call104, 0, !dbg !50
+  %lt.i64106 = zext i1 %lt105 to i64, !dbg !50
+  %cond107 = trunc i64 %lt.i64106 to i1, !dbg !50
+  br i1 %cond107, label %then108, label %else109, !dbg !50
 
-then103:                                          ; preds = %merge92
-  %call106 = call i64 @__vela_close(i64 %call74), !dbg !50
-  %call107 = call i64 @__vela_close(i64 %call51), !dbg !50
-  %call108 = call i64 @__vela_munmap(i64 %call40, i64 %fget13), !dbg !50
-  %call109 = call i64 @__vela_close(i64 %call14), !dbg !50
-  %etag110 = call i64 @SpawnError.ForkFailed(), !dbg !52
-  %call111 = call i64 @spawn_error_code(i64 %etag110), !dbg !52
-  %neg112 = sub i64 0, %call111, !dbg !52
-  ret i64 %neg112, !dbg !52
+then108:                                          ; preds = %merge97
+  %call111 = call i64 @__vela_close(i64 %call79), !dbg !50
+  %call112 = call i64 @__vela_close(i64 %call56), !dbg !50
+  %call113 = call i64 @__vela_munmap(i64 %call45, i64 %fget18), !dbg !50
+  %call114 = call i64 @__vela_close(i64 %call19), !dbg !50
+  %etag115 = call i64 @SpawnError.ForkFailed(), !dbg !52
+  %call116 = call i64 @spawn_error_code(i64 %etag115), !dbg !52
+  %neg117 = sub i64 0, %call116, !dbg !52
+  ret i64 %neg117, !dbg !52
 
-else104:                                          ; preds = %merge92
-  br label %merge105, !dbg !52
+else109:                                          ; preds = %merge97
+  br label %merge110, !dbg !52
 
-merge105:                                         ; preds = %else104
+merge110:                                         ; preds = %else109
   %pid_check = alloca i64, align 8, !dbg !53
-  store i64 %call99, ptr %pid_check, align 8, !dbg !53
+  store i64 %call104, ptr %pid_check, align 8, !dbg !53
     #dbg_declare(ptr %pid_check, !17, !DIExpression(), !54)
-  %eq113 = icmp eq i64 %call99, 4294967295, !dbg !53
-  %eq.i64114 = zext i1 %eq113 to i64, !dbg !53
-  %cond115 = trunc i64 %eq.i64114 to i1, !dbg !53
-  br i1 %cond115, label %then116, label %else117, !dbg !53
+  %eq118 = icmp eq i64 %call104, 4294967295, !dbg !53
+  %eq.i64119 = zext i1 %eq118 to i64, !dbg !53
+  %cond120 = trunc i64 %eq.i64119 to i1, !dbg !53
+  br i1 %cond120, label %then121, label %else122, !dbg !53
 
-then116:                                          ; preds = %merge105
-  %call119 = call i64 @__vela_close(i64 %call74), !dbg !53
-  %call120 = call i64 @__vela_close(i64 %call51), !dbg !53
-  %call121 = call i64 @__vela_munmap(i64 %call40, i64 %fget13), !dbg !53
-  %call122 = call i64 @__vela_close(i64 %call14), !dbg !53
-  %etag123 = call i64 @SpawnError.ForkFailed(), !dbg !55
-  %call124 = call i64 @spawn_error_code(i64 %etag123), !dbg !55
-  %neg125 = sub i64 0, %call124, !dbg !55
-  ret i64 %neg125, !dbg !55
+then121:                                          ; preds = %merge110
+  %call124 = call i64 @__vela_close(i64 %call79), !dbg !53
+  %call125 = call i64 @__vela_close(i64 %call56), !dbg !53
+  %call126 = call i64 @__vela_munmap(i64 %call45, i64 %fget18), !dbg !53
+  %call127 = call i64 @__vela_close(i64 %call19), !dbg !53
+  %etag128 = call i64 @SpawnError.ForkFailed(), !dbg !55
+  %call129 = call i64 @spawn_error_code(i64 %etag128), !dbg !55
+  %neg130 = sub i64 0, %call129, !dbg !55
+  ret i64 %neg130, !dbg !55
 
-else117:                                          ; preds = %merge105
-  br label %merge118, !dbg !55
+else122:                                          ; preds = %merge110
+  br label %merge123, !dbg !55
 
-merge118:                                         ; preds = %else117
-  %eq126 = icmp eq i64 %call99, 0, !dbg !55
-  %eq.i64127 = zext i1 %eq126 to i64, !dbg !55
-  %cond128 = trunc i64 %eq.i64127 to i1, !dbg !55
-  br i1 %cond128, label %then129, label %else130, !dbg !55
+merge123:                                         ; preds = %else122
+  %eq131 = icmp eq i64 %call104, 0, !dbg !55
+  %eq.i64132 = zext i1 %eq131 to i64, !dbg !55
+  %cond133 = trunc i64 %eq.i64132 to i1, !dbg !55
+  br i1 %cond133, label %then134, label %else135, !dbg !55
 
-then129:                                          ; preds = %merge118
-  %cfg132 = load i64, ptr %cfg, align 8, !dbg !55
-  %a.ptr = inttoptr i64 %cfg132 to ptr, !dbg !55
-  call void @posix_spawn_child_setup(ptr %a.ptr, i64 %call14, i64 %call51, i64 %call74), !dbg !55
-  %etag133 = call i64 @SpawnError.ExecFailed(), !dbg !56
-  %call134 = call i64 @spawn_error_code(i64 %etag133), !dbg !56
-  %neg135 = sub i64 0, %call134, !dbg !56
-  ret i64 %neg135, !dbg !56
+then134:                                          ; preds = %merge123
+  %cfg137 = load i64, ptr %cfg, align 8, !dbg !55
+  %a.ptr = inttoptr i64 %cfg137 to ptr, !dbg !55
+  call void @posix_spawn_child_setup(ptr %a.ptr, i64 %call19, i64 %call56, i64 %call79), !dbg !55
+  %etag138 = call i64 @SpawnError.ExecFailed(), !dbg !56
+  %call139 = call i64 @spawn_error_code(i64 %etag138), !dbg !56
+  %neg140 = sub i64 0, %call139, !dbg !56
+  ret i64 %neg140, !dbg !56
 
-else130:                                          ; preds = %merge118
-  br label %merge131, !dbg !56
+else135:                                          ; preds = %merge123
+  br label %merge136, !dbg !56
 
-merge131:                                         ; preds = %else130
-  %h136 = load i64, ptr %h, align 8, !dbg !57
-  %fset137 = call i64 @WorkerHandle.__field_set_slot0(i64 %h136, i64 %call99), !dbg !57
-  %h138 = load i64, ptr %h, align 8, !dbg !58
-  %fset139 = call i64 @WorkerHandle.__field_set_slot1(i64 %h138, i64 %call14), !dbg !58
-  %h140 = load i64, ptr %h, align 8, !dbg !59
-  %fset141 = call i64 @WorkerHandle.__field_set_slot2(i64 %h140, i64 %call40), !dbg !59
-  %h142 = load i64, ptr %h, align 8, !dbg !60
-  %fset143 = call i64 @WorkerHandle.__field_set_slot3(i64 %h142, i64 %call51), !dbg !60
-  %h144 = load i64, ptr %h, align 8, !dbg !61
-  %fset145 = call i64 @WorkerHandle.__field_set_slot4(i64 %h144, i64 %call74), !dbg !61
+merge136:                                         ; preds = %else135
+  %h141 = load i64, ptr %h, align 8, !dbg !57
+  %xm.ptr142 = inttoptr i64 %h141 to ptr, !dbg !57
+  %fset143 = call i64 @WorkerHandle.__field_set_slot0(ptr %xm.ptr142, i64 %call104), !dbg !57
+  %h144 = load i64, ptr %h, align 8, !dbg !58
+  %xm.ptr145 = inttoptr i64 %h144 to ptr, !dbg !58
+  %fset146 = call i64 @WorkerHandle.__field_set_slot1(ptr %xm.ptr145, i64 %call19), !dbg !58
+  %h147 = load i64, ptr %h, align 8, !dbg !59
+  %xm.ptr148 = inttoptr i64 %h147 to ptr, !dbg !59
+  %fset149 = call i64 @WorkerHandle.__field_set_slot2(ptr %xm.ptr148, i64 %call45), !dbg !59
+  %h150 = load i64, ptr %h, align 8, !dbg !60
+  %xm.ptr151 = inttoptr i64 %h150 to ptr, !dbg !60
+  %fset152 = call i64 @WorkerHandle.__field_set_slot3(ptr %xm.ptr151, i64 %call56), !dbg !60
+  %h153 = load i64, ptr %h, align 8, !dbg !61
+  %xm.ptr154 = inttoptr i64 %h153 to ptr, !dbg !61
+  %fset155 = call i64 @WorkerHandle.__field_set_slot4(ptr %xm.ptr154, i64 %call79), !dbg !61
   ret i64 0, !dbg !62
 }
 
@@ -482,55 +492,59 @@ else:                                             ; preds = %entry
 merge:                                            ; preds = %else, %then
   %ifval = phi i64 [ %call, %then ], [ 0, %else ], !dbg !87
   %h12 = load i64, ptr %h, align 8, !dbg !89
-  %fset = call i64 @WorkerHandle.__field_set_slot2(i64 %h12, i64 0), !dbg !89
-  %gt13 = icmp sgt i64 %fget4, 0, !dbg !89
-  %gt.i6414 = zext i1 %gt13 to i64, !dbg !89
-  %cond15 = trunc i64 %gt.i6414 to i1, !dbg !89
-  br i1 %cond15, label %then16, label %else17, !dbg !89
+  %xm.ptr13 = inttoptr i64 %h12 to ptr, !dbg !89
+  %fset = call i64 @WorkerHandle.__field_set_slot2(ptr %xm.ptr13, i64 0), !dbg !89
+  %gt14 = icmp sgt i64 %fget4, 0, !dbg !89
+  %gt.i6415 = zext i1 %gt14 to i64, !dbg !89
+  %cond16 = trunc i64 %gt.i6415 to i1, !dbg !89
+  br i1 %cond16, label %then17, label %else18, !dbg !89
 
-then16:                                           ; preds = %merge
-  %call19 = call i64 @__vela_close(i64 %fget4), !dbg !89
-  br label %merge18, !dbg !89
+then17:                                           ; preds = %merge
+  %call20 = call i64 @__vela_close(i64 %fget4), !dbg !89
+  br label %merge19, !dbg !89
 
-else17:                                           ; preds = %merge
-  br label %merge18, !dbg !89
+else18:                                           ; preds = %merge
+  br label %merge19, !dbg !89
 
-merge18:                                          ; preds = %else17, %then16
-  %ifval20 = phi i64 [ %call19, %then16 ], [ 0, %else17 ], !dbg !89
-  %h21 = load i64, ptr %h, align 8, !dbg !90
-  %fset22 = call i64 @WorkerHandle.__field_set_slot1(i64 %h21, i64 0), !dbg !90
-  %gt23 = icmp sgt i64 %fget7, 0, !dbg !90
-  %gt.i6424 = zext i1 %gt23 to i64, !dbg !90
-  %cond25 = trunc i64 %gt.i6424 to i1, !dbg !90
-  br i1 %cond25, label %then26, label %else27, !dbg !90
+merge19:                                          ; preds = %else18, %then17
+  %ifval21 = phi i64 [ %call20, %then17 ], [ 0, %else18 ], !dbg !89
+  %h22 = load i64, ptr %h, align 8, !dbg !90
+  %xm.ptr23 = inttoptr i64 %h22 to ptr, !dbg !90
+  %fset24 = call i64 @WorkerHandle.__field_set_slot1(ptr %xm.ptr23, i64 0), !dbg !90
+  %gt25 = icmp sgt i64 %fget7, 0, !dbg !90
+  %gt.i6426 = zext i1 %gt25 to i64, !dbg !90
+  %cond27 = trunc i64 %gt.i6426 to i1, !dbg !90
+  br i1 %cond27, label %then28, label %else29, !dbg !90
 
-then26:                                           ; preds = %merge18
-  %call29 = call i64 @__vela_close(i64 %fget7), !dbg !90
-  br label %merge28, !dbg !90
+then28:                                           ; preds = %merge19
+  %call31 = call i64 @__vela_close(i64 %fget7), !dbg !90
+  br label %merge30, !dbg !90
 
-else27:                                           ; preds = %merge18
-  br label %merge28, !dbg !90
+else29:                                           ; preds = %merge19
+  br label %merge30, !dbg !90
 
-merge28:                                          ; preds = %else27, %then26
-  %ifval30 = phi i64 [ %call29, %then26 ], [ 0, %else27 ], !dbg !90
-  %h31 = load i64, ptr %h, align 8, !dbg !91
-  %fset32 = call i64 @WorkerHandle.__field_set_slot3(i64 %h31, i64 0), !dbg !91
-  %gt33 = icmp sgt i64 %fget10, 0, !dbg !91
-  %gt.i6434 = zext i1 %gt33 to i64, !dbg !91
-  %cond35 = trunc i64 %gt.i6434 to i1, !dbg !91
-  br i1 %cond35, label %then36, label %else37, !dbg !91
+merge30:                                          ; preds = %else29, %then28
+  %ifval32 = phi i64 [ %call31, %then28 ], [ 0, %else29 ], !dbg !90
+  %h33 = load i64, ptr %h, align 8, !dbg !91
+  %xm.ptr34 = inttoptr i64 %h33 to ptr, !dbg !91
+  %fset35 = call i64 @WorkerHandle.__field_set_slot3(ptr %xm.ptr34, i64 0), !dbg !91
+  %gt36 = icmp sgt i64 %fget10, 0, !dbg !91
+  %gt.i6437 = zext i1 %gt36 to i64, !dbg !91
+  %cond38 = trunc i64 %gt.i6437 to i1, !dbg !91
+  br i1 %cond38, label %then39, label %else40, !dbg !91
 
-then36:                                           ; preds = %merge28
-  %call39 = call i64 @__vela_close(i64 %fget10), !dbg !91
-  br label %merge38, !dbg !91
+then39:                                           ; preds = %merge30
+  %call42 = call i64 @__vela_close(i64 %fget10), !dbg !91
+  br label %merge41, !dbg !91
 
-else37:                                           ; preds = %merge28
-  br label %merge38, !dbg !91
+else40:                                           ; preds = %merge30
+  br label %merge41, !dbg !91
 
-merge38:                                          ; preds = %else37, %then36
-  %ifval40 = phi i64 [ %call39, %then36 ], [ 0, %else37 ], !dbg !91
-  %h41 = load i64, ptr %h, align 8, !dbg !92
-  %fset42 = call i64 @WorkerHandle.__field_set_slot4(i64 %h41, i64 0), !dbg !92
+merge41:                                          ; preds = %else40, %then39
+  %ifval43 = phi i64 [ %call42, %then39 ], [ 0, %else40 ], !dbg !91
+  %h44 = load i64, ptr %h, align 8, !dbg !92
+  %xm.ptr45 = inttoptr i64 %h44 to ptr, !dbg !92
+  %fset46 = call i64 @WorkerHandle.__field_set_slot4(ptr %xm.ptr45, i64 0), !dbg !92
   ret void, !dbg !92
 }
 
@@ -574,7 +588,8 @@ merge:                                            ; preds = %else, %then
   %a.ptr = inttoptr i64 %h3 to ptr, !dbg !96
   call void @posix_release_handle_resources(ptr %a.ptr, i64 %shmem_size4), !dbg !96
   %h5 = load i64, ptr %h, align 8, !dbg !98
-  %fset = call i64 @WorkerHandle.__field_set_slot0(i64 %h5, i64 0), !dbg !98
+  %xm.ptr6 = inttoptr i64 %h5 to ptr, !dbg !98
+  %fset = call i64 @WorkerHandle.__field_set_slot0(ptr %xm.ptr6, i64 0), !dbg !98
   ret i1 true, !dbg !99
 }
 
@@ -591,7 +606,8 @@ entry:
   %a.ptr = inttoptr i64 %h1 to ptr, !dbg !99
   call void @posix_release_handle_resources(ptr %a.ptr, i64 %shmem_size2), !dbg !99
   %h3 = load i64, ptr %h, align 8, !dbg !101
-  %fset = call i64 @WorkerHandle.__field_set_slot0(i64 %h3, i64 0), !dbg !101
+  %xm.ptr = inttoptr i64 %h3 to ptr, !dbg !101
+  %fset = call i64 @WorkerHandle.__field_set_slot0(ptr %xm.ptr, i64 0), !dbg !101
   ret i1 true, !dbg !102
 }
 

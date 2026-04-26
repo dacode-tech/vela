@@ -1542,7 +1542,7 @@ entry:
   %capabilities = load i64, ptr %field, align 8, !dbg !139
   %s.ptr3 = inttoptr i64 %capabilities to ptr, !dbg !139
   %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 1, !dbg !139
-  %has_threads = load i64, ptr %field4, align 8, !dbg !139
+  store i64 %enabled1, ptr %field4, align 8, !dbg !139
   ret void, !dbg !139
 }
 
@@ -1561,7 +1561,7 @@ entry:
   %capabilities = load i64, ptr %field, align 8, !dbg !141
   %s.ptr3 = inttoptr i64 %capabilities to ptr, !dbg !141
   %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 6, !dbg !141
-  %has_floating_point = load i64, ptr %field4, align 8, !dbg !141
+  store i64 %enabled1, ptr %field4, align 8, !dbg !141
   ret void, !dbg !141
 }
 
@@ -2062,7 +2062,7 @@ merge196:                                         ; preds = %else195
   %capabilities = load i64, ptr %field206, align 8, !dbg !198
   %s.ptr207 = inttoptr i64 %capabilities to ptr, !dbg !198
   %field208 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr207, i32 0, i32 9, !dbg !198
-  %max_memory = load i64, ptr %field208, align 8, !dbg !198
+  store i64 -1, ptr %field208, align 8, !dbg !198
   %cfg209 = load ptr, ptr %cfg, align 8, !dbg !199
   %v.i64210 = ptrtoint ptr %cfg209 to i64, !dbg !199
   %ret.ptr211 = inttoptr i64 %v.i64210 to ptr, !dbg !199

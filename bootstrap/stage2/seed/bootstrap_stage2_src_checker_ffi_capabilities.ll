@@ -1184,7 +1184,7 @@ match.arm34:                                      ; preds = %match.next
   ret i1 false, !dbg !134
 }
 
-declare i64 @TypeExpr.Generic()
+declare ptr @TypeExpr.Generic(i64)
 
 declare i64 @GenericTypeExpr.__field_get_name(i64)
 
@@ -1194,7 +1194,7 @@ declare i64 @List.len(i64)
 
 declare i64 @List.__index(i64, i64)
 
-declare i64 @TypeExpr.Named()
+declare ptr @TypeExpr.Named(i64)
 
 declare i64 @NamedTypeExpr.__field_get_name(i64)
 

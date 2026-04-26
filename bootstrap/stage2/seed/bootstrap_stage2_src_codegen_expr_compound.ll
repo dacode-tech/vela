@@ -1694,7 +1694,7 @@ merge435:                                         ; preds = %else434
 
 declare i64 @FieldExpr.__field_get_x(i64)
 
-declare i64 @Expr.Ident()
+declare ptr @Expr.Ident(i64)
 
 declare i64 @IdentExpr.__field_get_name(i64)
 
@@ -1718,7 +1718,7 @@ declare i64 @CodegenCtx.lookup_struct_llvm_type(i64, i64)
 
 declare i64 @__expr_str_eq(i64, i64)
 
-declare i64 @Expr.Field()
+declare ptr @Expr.Field(i64)
 
 declare i64 @infer_field_expr_type(i64, i64)
 
@@ -2048,7 +2048,7 @@ merge118:                                         ; preds = %else117
 
 declare i64 @IndexExpr.__field_get_index(i64)
 
-declare i64 @Expr.Range()
+declare ptr @Expr.Range(i64)
 
 declare i64 @IndexExpr.__field_get_x(i64)
 
