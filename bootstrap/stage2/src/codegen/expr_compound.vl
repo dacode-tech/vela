@@ -532,7 +532,7 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         for ri in 0..init_count {
             const init_r = inits[ri]
             const rname = FieldInit.__field_get_name(init_r)
-            ctx.register_struct_field(sname, rname, ri)
+            ctx.register_struct_field(sname, rname, ri, "")
         }
         ctx.register_struct_count(sname, init_count)
         field_count = init_count

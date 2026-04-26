@@ -271,22 +271,23 @@ vela_library(
     # true Vela types (not the i64-default fallback that caused
     # P-LIVE-048's heap-pointer-as-int silent miscompile).
     #
-    # NOT YET ENABLED on compiler_ll: P-LIVE-055 (the original
-    # match-arm field-access fatality in src/ast/async_rewrite.vl) was
-    # fixed 2026-04-26 by migrating to the canonical
-    # Type.__field_get_field(&binder) getter pattern. With that fix
-    # `compiler_ll` itself builds cleanly under emit_meta=True, but the
-    # resulting velac2 mis-emits `.len()` symbols when self-compiling
-    # `src/hir/desugar.vl::simplify_block` (corrupted `_.len` and
-    # `_h��.len` strings → link failure). Filed as P-LIVE-056
-    # (P-LIVE-040 family — string corruption in method-dispatch name
-    # mangling under .vlmeta-loaded generic List<T> field types).
+    # ENABLED 2026-04-26 after P-LIVE-055 + P-LIVE-056 fixes:
+    #  - P-LIVE-055 (commit 9076f30): async_rewrite.vl match-arm binder
+    #    field-access migrated to Type.__field_get_field(&binder) getter
+    #    pattern.
+    #  - P-LIVE-056 (this commit): expr_compound.vl::register_struct_field
+    #    auto-registration call site was missing its 4th `field_type`
+    #    argument; uninitialized stack/register state was being pushed
+    #    into struct_field_types and later returned by
+    #    lookup_struct_field_type as a corrupted string, producing
+    #    garbage method-name symbols (`_.len`, `_h��.len`) when velac2
+    #    self-compiled hir/desugar.vl::simplify_block.
     # The infrastructure (vela_runtime_header_meta rule, runtime_meta
-    # filegroup, two-pass logic, .vlmeta enum-payload extension) is
-    # all landed and exercised by t655_xfile_emit_meta and the
-    # `runtime_header_metas` build target.
-    # emit_meta = True,
-    # runtime_meta = [":runtime_header_metas"],
+    # filegroup, two-pass logic, .vlmeta enum-payload extension) is all
+    # exercised by the `runtime_header_metas` build target plus
+    # t914_p_live_048_repro.
+    emit_meta = True,
+    runtime_meta = [":runtime_header_metas"],
     compiler = ":velac2_frozen",
 )
 
