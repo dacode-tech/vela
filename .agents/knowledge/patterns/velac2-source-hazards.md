@@ -35,20 +35,34 @@ colliding with `mir/mir.vl` and `hir/lower_async.vl`.
 **Known pre-existing dupes (P-LIVE-010 family, not to be disturbed):**
 `json_*`, `align_up`, `const_int`, `capability_name`, `phase_name`, plus ~14 others.
 
-## H-S2-002: `velac2_frozen` parses `a || b` as empty-closure + pipe
+## H-S2-002: `velac2_frozen` parses `a || b` as empty-closure + pipe — and `&&` produces malformed IR too
 
 **Symptom:** A boolean expression `if cond1 || cond2 { ... }` compiles but
 the parser enters an infinite loop (hits step budget) or emits malformed
 IR. Trigger: any `||` outside a type-parameter context.
 
-**Root cause:** `velac2_frozen`'s parser sees `||` and attempts empty-closure
-`|| body |` lowering before considering the logical-or form.
+`&&` has a related (different but equally fatal) bug: `if a == 1 && b == 1 { ... }`
+makes velac2_frozen's parser bail with literal-template error messages
+(`pos.format()}: error: expected token_name(kind)}, got token_name(self.cur_kind())}`),
+suggesting its error-format substitution itself fails when handling the
+`&&` token sequence. There are **zero** uses of `&&` anywhere in
+`bootstrap/stage2/src/` — confirmed via grep — so this is uncharted in
+production source.
 
-**Workaround:** Rewrite as early-return conditional:
+**Root cause:** `velac2_frozen`'s parser sees `||` and attempts empty-closure
+`|| body |` lowering before considering the logical-or form. `&&` likely
+suffers an analogous tokenizer/parser ambiguity.
+
+**Workaround:** Rewrite both `||` and `&&` as nested or sequential `if`s:
 ```vl
 // Instead of: if a || b { return true }
 if a { return true }
 return b
+
+// Instead of: if a && b { do_thing() }
+if a {
+    if b { do_thing() }
+}
 ```
 Or:
 ```vl
@@ -56,7 +70,10 @@ var ok: bool = false
 if a { ok = true } else { if b { ok = true } }
 ```
 
-Discovered during async-codegen iter-3 inside `async_rewrite.vl::names_contains`.
+Discovered for `||` during async-codegen iter-3 inside `async_rewrite.vl::names_contains`.
+`&&` form independently confirmed 2026-04-26 during vlmeta-unresolved-param-slot
+fix; the `if abi_is_typed() != 0 && any_unresolved == 0` form caused the
+same parser-bail symptom and was rewritten as nested `if`.
 
 ## H-S2-003: P-LIVE-050 field-access discipline extends to more AST node types
 
