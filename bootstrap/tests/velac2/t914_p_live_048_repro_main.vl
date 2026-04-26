@@ -1,0 +1,19 @@
+// t914_p_live_048_repro — main half. Cross-file caller using the
+// returned string in interpolation. Without --dep-meta, the call to
+// worker_state_name lowers to `call i64 @worker_state_name(...)` and
+// the interpolation receiver is a heap-pointer-as-int. With the lib
+// .vlmeta loaded, the call lowers to `call ptr @worker_state_name(...)`
+// and interpolation works correctly.
+//
+// IR-level assertions in BUILD.bazel:
+//   expect_ir = "ptr @worker_state_name"     — post-fix
+//   forbid_ir = "i64 @worker_state_name"     — pre-fix bug pattern
+
+fn main() i32 {
+    const s = worker_state_name(WorkerState.Busy)
+    // `msg` is intentionally unused — it exists only to put `s` in a
+    // string-interpolation context, which is what triggers the original
+    // P-LIVE-048 codegen path. Do not "fix" by removing.
+    const msg = "busy_state={s}"
+    return 0
+}

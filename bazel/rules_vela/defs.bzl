@@ -32,6 +32,41 @@ VelaInfo = provider(
 )
 
 # ============================================================
+# P-LIVE-050 Phase 5e.3 — flag hygiene
+# ============================================================
+#
+# `--p050-nonfatal` demotes single-file P-LIVE-050 codegen errors to
+# warnings (see bootstrap/stage2/src/main.vl::p050_nonfatal). It is
+# scaffolding for the chicken-and-egg of the two-pass .vlmeta pipeline
+# (pass 1 PRODUCES the metas pass 2 consumes; pass 1 cannot be fatal
+# on cross-file references that don't exist yet).
+#
+# Only TWO callers in this build system are allowed to set it:
+#   1. `_vela_library_impl` pass-1 (when emit_meta=True)
+#   2. `_vela_runtime_header_meta_impl`
+# Anything else (user `compiler_flags=[...]`, test rules, scripts) that
+# tries to slip the flag through would silently mask real cross-module
+# bugs in production builds. Reject at analysis time with a hard fail.
+
+def _reject_p050_nonfatal(target_name, compiler_flags):
+    # Elements are eventually concatenated into an unquoted shell command,
+    # so any shell whitespace (space, tab, newline) or quote can split a
+    # single starlark string into multiple argv tokens. Substring-scan
+    # each element after stripping quote characters: the flag name is
+    # unique enough that a substring match is a sufficient witness.
+    for raw in compiler_flags:
+        stripped = raw.replace("'", " ").replace("\"", " ").replace("\t", " ").replace("\n", " ")
+        for f in stripped.split(" "):
+            if f == "--p050-nonfatal" or f.startswith("--p050-nonfatal="):
+                fail(
+                    "{name}: --p050-nonfatal is reserved for the .vlmeta two-pass ".format(name = target_name) +
+                    "pipeline (see bazel/rules_vela/defs.bzl) and must not appear " +
+                    "in user-supplied compiler_flags. If you have a legitimate " +
+                    "case for relaxing P-LIVE-050 fatality, file a pitfall entry " +
+                    "or use emit_meta=True on vela_library.",
+                )
+
+# ============================================================
 # Compile command generator (shared by vela_compile + vela_library)
 # ============================================================
 
@@ -115,6 +150,7 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
 # ============================================================
 
 def _vela_compile_impl(ctx):
+    _reject_p050_nonfatal(ctx.label.name, ctx.attr.compiler_flags)
     src = ctx.file.src
     compiler = ctx.file.compiler
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
@@ -221,6 +257,7 @@ def _mangle_meta_basename(src_path):
     return safe
 
 def _vela_library_impl(ctx):
+    _reject_p050_nonfatal(ctx.label.name, ctx.attr.compiler_flags)
     compiler = ctx.file.compiler
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
     func_types = ctx.file.func_types if ctx.attr.func_types else None
@@ -803,6 +840,7 @@ def _vela_project_output_name(src_path, target_prefix):
     return target_prefix + "/" + safe
 
 def _vela_project_impl(ctx):
+    _reject_p050_nonfatal(ctx.label.name, ctx.attr.compiler_flags)
     compiler = ctx.file.compiler
     target_prefix = ctx.attr.name
 

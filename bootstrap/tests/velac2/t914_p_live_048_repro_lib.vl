@@ -1,0 +1,25 @@
+// t914_p_live_048_repro — lib half. Mirrors the exact P-LIVE-048
+// trigger pattern from bootstrap/stage2/src/runtime/security/process_ffi.vl
+// (worker_state_name): an enum-taking pub fn that returns a string via
+// match. When this fn is called from a sibling .vl in a string-interpolation
+// context, the cross-file callee defaulted to `i64` ret without .vlmeta —
+// the heap pointer was stored as int and string-interp dispatched to the
+// integer formatter, producing garbage like `busy_state=4295027840`
+// instead of `busy_state=busy`.
+//
+// See P-LIVE-048 in .agents/stage2/pitfalls-live.md and the Phase 5
+// .vlmeta architecture in docs/stage2/CROSS_MODULE_META.md.
+
+pub enum WorkerState {
+    Idle
+    Busy
+    Crashed
+}
+
+pub fn worker_state_name(s: WorkerState) string {
+    match s {
+        WorkerState.Idle => { return "idle" }
+        WorkerState.Busy => { return "busy" }
+        WorkerState.Crashed => { return "crashed" }
+    }
+}

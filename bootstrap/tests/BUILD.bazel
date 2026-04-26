@@ -1197,6 +1197,14 @@ _VLMETA_CONSUMER_TESTS = [
     # Local override: main re-declares dup_func returning string. With
     # local winning, the call must be `ptr` (string ret), NEVER `i64`.
     ("t913_vlmeta_consume_local_overrides", "ptr @dup_func", "i64 @dup_func"),
+    # t914: P-LIVE-048 reproducer. enum-returning pub fn called cross-file
+    # in string-interp context. Without dep-meta the cross-file call
+    # defaulted to `call i64 @worker_state_name(...)` and the heap-pointer
+    # got stored as int (manifesting as garbage `busy_state=4295027840`
+    # instead of `busy_state=busy`). With dep-meta loaded the call lowers
+    # to the typed `ptr` form. See .agents/stage2/pitfalls-live.md
+    # P-LIVE-048 and docs/stage2/CROSS_MODULE_META.md.
+    ("t914_p_live_048_repro", "ptr @worker_state_name", "i64 @worker_state_name"),
 ]
 
 [vela_dep_meta_test(
