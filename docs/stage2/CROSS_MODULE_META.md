@@ -77,6 +77,30 @@ the local file doesn't redeclare the symbol.
    pass-1 sibling metas + transitive dep metas + runtime header
    metas. P-LIVE-050 fatality is fully re-asserted (no nonfatal flag).
 
+#### `--p050-nonfatal` flag hygiene (5e.3)
+
+The `--p050-nonfatal` CLI flag is **scaffolding**, not a feature.
+It is the cycle-breaker for the pass-1 chicken-and-egg problem: pass-1
+PRODUCES the metas pass-2 needs, so pass-1 must tolerate cross-file
+references that don't yet have metadata.
+
+**Only TWO build-system callers may set the flag:**
+1. `_vela_library_impl` pass-1 (when `emit_meta=True`)
+2. `_vela_runtime_header_meta_impl`
+
+A guard in `defs.bzl::_reject_p050_nonfatal` rejects user-supplied
+`compiler_flags=["--p050-nonfatal"]` at analysis time on
+`vela_compile`, `vela_library`, and `vela_project`. Slipping the flag
+into a production build would silently mask real cross-module bugs;
+the analysis-time hard-fail prevents this.
+
+The flag is intended to die in the long term — see "How Rust solves
+it" discussion in session history. Three possible paths:
+- **A (now, Phase 5e):** narrow + audit (this section).
+- **B (mid-term):** new "metadata-only" compiler mode that runs the
+  checker without lowering, eliminating the egg.
+- **C (long-term):** real module system (post-stage3).
+
 ### Runtime Headers (`vela_runtime_header_meta`)
 
 Hand-authored `.vl` files in `bootstrap/stage2/runtime/*.vl` declare
@@ -102,9 +126,11 @@ discarded). The `runtime_header_metas` filegroup in
 | `runtime_header_metas` filegroup | ✅ Phase 5d.4 |
 | Enum-payload format extension | ✅ Phase 5d.4 |
 | Vestigial xstruct/struct/enum manifest rules | ✅ deleted 5d.5 |
+| `--p050-nonfatal` reject-guard on user rules | ✅ Phase 5e.3 |
+| P-LIVE-048 reproducer test (`t914`) | ✅ Phase 5e.1 |
 | `compiler_ll` flipped to two-pass | ⏳ blocked on P-LIVE-055 |
 | `manifest_helpers.bzl` deletion | ⏳ Phase 5e (after compiler_ll flip) |
-| P-LIVE-048 reproducer + FIXED | ⏳ Phase 5e |
+| P-LIVE-048 fully FIXED in production | ⏳ blocked on P-LIVE-055 |
 | Re-enable single-file P-LIVE-050 fatality | ⏳ Phase 5e |
 
 ## Why `vela_func_types_manifest` is Retained

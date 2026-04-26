@@ -681,17 +681,18 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Affected structs**: CodegenCtx (57 fields before Wave 1, now 58 with target_flags).
 - **Source**: AVR Wave 1 investigation (2025-07-14).
 
-## P-LIVE-048: Cross-file enum-returning `pub fn` returns garbage (interpolated string) — ROOT-CAUSED, BLOCKED ON P-LIVE-050 PHASE 5
+## P-LIVE-048: Cross-file enum-returning `pub fn` returns garbage (interpolated string) — ARCHITECTURE FIXED IN PHASE 5; PRODUCTION FIX GATED ON P-LIVE-055
 
 - **Severity**: MEDIUM — blocks decomposition of state-mutator helpers across files.
 - **Symptom**: A `pub fn` that takes/returns an enum (e.g. `pub fn worker_state_name(s: WorkerState) string`) when *called from another `.vl` file in the same package* returns a garbage value (raw heap-pointer integer) when the result is used in string interpolation. Defining the function in the same file as the caller works correctly.
+- **Status (Phase 5e, 2026-04-26)**: The `.vlmeta` two-pass pipeline (Phase 5d) eliminates the bug architecturally. Proven by `bootstrap/tests:t914_p_live_048_repro` — a vela_dep_meta_test mirroring the exact `worker_state_name` pattern: with `--dep-meta` loaded, the cross-file IR emits `call ptr @worker_state_name(...)` (typed); without it, the call would default to `call i64 @worker_state_name(...)` and produce the heap-pointer-as-int miscompile. Production `compiler_ll` does NOT yet consume `.vlmeta` (P-LIVE-055 blocks the flip on 2 legacy match-arm errors in `async_rewrite.vl`). Until that flip lands, the same-file workaround documented below remains in force for production source.
 - **Repro confirmed (2026-04-22)**: extracted `process_ffi_test_worker_transition_report` (verbatim body) into a sibling `process_ffi_reports.vl`, made the original delegate via `return process_ffi_test_worker_transition_report_split()`. t513 went from PASS to FAIL with output `busy_state=4295027840` (= 0x100004040, a heap-ptr) instead of `busy_state=busy`, plus `crash_kind=0` instead of `crash_kind=worker_crash`.
 - **Root cause** (2026-04-22): cross-module fn return-type registry only knows LLVM-level types extracted from `.ll` files via `vela_func_types_manifest` (defs.bzl). Per the comment in `manifest.vl:188-200` (`load_func_types_manifest`), the loader **deliberately skips** any LLVM-typed entries (`ptr`, `i64`, `void`) because registering "ptr" as a Vela ret type would actively poison `resolve_fn_ret_llvm_type` (it expects Vela source-level names like "string", "Pair"). With nothing registered, `worker_state_name`'s ret type defaults to `i64` at the cross-file call site — codegen emits `call i64 @worker_state_name(...)`, stores the heap pointer as i64, and string-interpolation `{busy_state}` dispatches to the int formatter. The injected `declare i64 @worker_state_name(i64)` (per the explicit decision in `bazel/rules_vela/inject.bzl:184-198` to keep local declares to "match call sites in this file") bypasses LLVM's type checker — the linker resolves by name only.
 - **Why same-file works**: `pre_register_fn_types` (`bootstrap/stage2/src/codegen/decl.vl:544`) registers the Vela source-level ret type ("string") for every fn declared in the current file's AST. Cross-file callers don't get this.
 - **Workaround**: Keep enum-name helpers and their interpolating callers in the same `.vl` file. Document the constraint with a comment so future refactors don't try to split them. The latent sites are listed alongside H-S2-007 in `.agents/knowledge/patterns/velac2-source-hazards.md`.
 - **Discovered**: 2026-04-12 during pf-2 review (process_ffi.vl LOC pressure refactor attempt). Root-caused 2026-04-22.
-- **Fix (deferred to P-LIVE-050 Phase 5)**: extract Vela source-level fn signatures (ret + param types) from `.vl` files into the func-types manifest TSV — not from `.ll` files (which only have LLVM types). The loader already gates on `lookup_fn_ret_type(name) == ""` so local FnDecl processing wins, but needs Vela-typed input to actually populate the registry. Then wire `compiler_ll` (`bootstrap/stage2/BUILD.bazel:253`) to use a two-pass `vela_library_xfunc` analogous to the existing `vela_multi_test cross_func_types` plumbing.
-- **Why not landed now**: Touches three layers (Bazel rule, .vl extractor, manifest loader pipeline) and changes the build for `compiler_ll` itself. Risk of self-host regression is non-trivial; better to land alongside P-LIVE-050 Phase 5 once a Vela-source extractor exists. Workaround is well-known and the `H-S2-007` audit table covers all current latent sites.
+- **Fix (Phase 5 architecture, landed 2026-04-26)**: velac2 emits Vela-source-level fn signatures (ret + param types) into per-file `.vlmeta` sidecars via `--emit-meta-dir`; the `vela_library` two-pass pipeline forwards them via `--dep-meta` so cross-module callers see the proper return type. The legacy LLVM-skipping awk path (`vela_func_types_manifest`) is retained only for the velac1→velac2_seed bootstrap. Reference test: `bootstrap/tests:t914_p_live_048_repro`. See `docs/stage2/CROSS_MODULE_META.md`.
+- **Production fix gated on**: P-LIVE-055 — `compiler_ll` cannot enable `emit_meta=True` until 2 legacy match-arm errors in `bootstrap/stage2/src/ast/async_rewrite.vl` are resolved (`Expr.Range(r) => r.start` and `Option<ForRange>.Some(fr) => fr.start`). Once unblocked, the flip is a 2-line uncomment in `bootstrap/stage2/BUILD.bazel::compiler_ll`.
 
 ## P-LIVE-049: velac2_frozen segfaults compiling codegen.vl on Linux ARM64 — FIXED 2026-04-19
 
@@ -766,12 +767,16 @@ If non-null → GEP to read tag byte. Merge via phi node.
   2. `__field_get_<list_field>(binder).len()` resolves to wrong symbol
      (e.g., `_MirBlock.len`); workaround: use free-fn form `List.len(x)`.
      Real fix is in dispatch resolution.
-  3. AWK extractors in `manifest_helpers.bzl` emit LLVM-level types
-     (`i64`/`ptr`/`void`); the velac2 manifest loaders skip those rows.
-     `vela_library_xstruct` is therefore test-only until the awks (or a
-     codegen-side sidecar) emit Vela-source-level types. Once fixed,
-     production self-compile can also use the two-pass path defensively
-     to catch newly-introduced latent sites.
+  3. **(closed in Phase 5)** AWK extractors in `manifest_helpers.bzl`
+     emitted LLVM-level types (`i64`/`ptr`/`void`); the velac2 manifest
+     loaders skipped those rows. **Resolved by Phase 5a–5d**: velac2
+     now emits proper `.vlmeta` sidecars at Vela-source-level types
+     (see `docs/stage2/CROSS_MODULE_META.md`) and the `vela_library`
+     two-pass pipeline consumes them via `--dep-meta`. The vestigial
+     `vela_library_xstruct` macro and `vela_struct_types_manifest` /
+     `vela_enum_types_manifest` rules were deleted in 5d.5; only
+     `vela_func_types_manifest` survives for the single-file velac1
+     bootstrap path. Production `compiler_ll` flip pending P-LIVE-055.
   4. Audit for other typo'd `obj.field` reads against types lacking
      that field (the `FnDecl.has_async` discovery suggests more may be
      latent, masked by the same silent fallback now eliminated).
