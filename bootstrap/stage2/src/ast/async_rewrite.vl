@@ -419,11 +419,18 @@ pub fn rewrite_expr(e: &Expr, params: &List<string>, lifted: &List<string>,
             return Expr.Block(nb)
         }
         Expr.Range(r) => {
-            const ns = rewrite_expr(&r.start, params, lifted, async_names)
-            const ne = rewrite_expr(&r.end, params, lifted, async_names)
+            // P-LIVE-050/055: cross-module match-arm binder field access.
+            // `r` is registered as RangeExpr (concrete enum payload) but the
+            // direct `r.start`/`r.end` reads still tripped the strict
+            // P-LIVE-050 fatality under pass-2 .vlmeta. Use explicit getters.
+            const r_start = RangeExpr.__field_get_start(r)
+            const r_end = RangeExpr.__field_get_end(r)
+            const r_pos = RangeExpr.__field_get_pos(r)
+            const ns = rewrite_expr(&r_start, params, lifted, async_names)
+            const ne = rewrite_expr(&r_end, params, lifted, async_names)
             const rinc = RangeExpr.__field_get_inclusive(r)
             return Expr.Range(RangeExpr{
-                start: ns, pos: r.pos, inclusive: rinc, end: ne,
+                start: ns, pos: r_pos, inclusive: rinc, end: ne,
             })
         }
         Expr.Closure(cl) => {
@@ -541,9 +548,15 @@ pub fn rewrite_stmt(s: &Stmt, params: &List<string>, lifted: &List<string>,
             var new_iter = Option<ForIter>.None
             match fs.iter {
                 Option.Some(fi) => {
-                    const ie = rewrite_expr(&fi.expr, params, lifted, async_names)
+                    // P-LIVE-050/055: same generic-Option binder hazard as
+                    // the ForRange arm below — pattern enum_type "Option"
+                    // can't resolve `fi` to ForIter via the payload registry.
+                    const fi_expr = ForIter.__field_get_expr(&fi)
+                    const fi_name = ForIter.__field_get_name(&fi)
+                    const fi_pos = ForIter.__field_get_pos(&fi)
+                    const ie = rewrite_expr(&fi_expr, params, lifted, async_names)
                     new_iter = Option<ForIter>.Some(ForIter{
-                        name: fi.name, pos: fi.pos, expr: ie,
+                        name: fi_name, pos: fi_pos, expr: ie,
                     })
                 }
                 Option.None => {}
@@ -551,11 +564,19 @@ pub fn rewrite_stmt(s: &Stmt, params: &List<string>, lifted: &List<string>,
             var new_range = Option<ForRange>.None
             match fs.range {
                 Option.Some(fr) => {
-                    const rs = rewrite_expr(&fr.start, params, lifted, async_names)
-                    const re = rewrite_expr(&fr.end, params, lifted, async_names)
+                    // P-LIVE-050/055: Option.Some binder. The pattern's
+                    // enum_type is "Option" (generic) so the codegen can't
+                    // resolve `fr` to ForRange via lookup_enum_payload_type.
+                    // Use explicit getters per the canonical workaround.
+                    const fr_start = ForRange.__field_get_start(&fr)
+                    const fr_end = ForRange.__field_get_end(&fr)
+                    const fr_name = ForRange.__field_get_name(&fr)
+                    const fr_pos = ForRange.__field_get_pos(&fr)
                     const fr_inc = ForRange.__field_get_inclusive(&fr)
+                    const rs = rewrite_expr(&fr_start, params, lifted, async_names)
+                    const re = rewrite_expr(&fr_end, params, lifted, async_names)
                     new_range = Option<ForRange>.Some(ForRange{
-                        name: fr.name, pos: fr.pos,
+                        name: fr_name, pos: fr_pos,
                         start: rs, end: re, inclusive: fr_inc,
                     })
                 }
