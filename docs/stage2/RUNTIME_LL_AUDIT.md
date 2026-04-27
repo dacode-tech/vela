@@ -14,28 +14,50 @@ risk?**
 
 | Verdict | Files | LOC | What it means |
 |---|---:|---:|---|
-| `KEEP-NATIVE` | 12 | ~3,100 | Genuine LLVM IR / inline asm / AS-safe — never convertible. |
+| `KEEP-NATIVE` | 14 | ~3,300 | Genuine LLVM IR / inline asm / AS-safe / link-time fallback — not convertible. |
 | `CONVERT-EASY` | 12 | ~1,900 | Pure logic + standard FFI — straightforward `.vl` rewrites. |
 | `CONVERT-HARD` |  3 |   ~890 | Pure logic but intricate platform-struct marshalling. |
-| `RETIRE`       |  2 |   ~206 | Linker-fallback stubs that never execute. |
+| `RETIRE`       |  0 |     0 | (None — see correction note below.) |
 
-**Recommended next move (p4-followup):** `RETIRE` first (2 files, near-zero
-risk), then `CONVERT-EASY` in waves of ~3 files each, gated by a full
-`stage2_all + bootstrap_chain` run between waves to catch P-LIVE-040-class
-link-order regressions early. Defer `CONVERT-HARD` until the easy work proves
-out the conversion methodology. The 12 `KEEP-NATIVE` files stay forever — they
-are not a tech-debt item.
+> **Correction (2026-04-27).** The initial audit pass classified
+> `debug_stubs.ll` (184 LOC) and `inline_test_stubs.ll` (22 LOC) as `RETIRE`,
+> reasoning that they "never execute at runtime". That conclusion was wrong:
+> they are required at **link time** for test binaries.
+>
+> - `debug_stubs.ll` provides strong defs of LLVM-C symbols (`LLVMCreateDIBuilder`,
+>   `LLVMFunctionType`, etc.) that are `declare`d by `debug_shims.ll`,
+>   `llvm_shims.ll`, and `target_helper.ll`. The compiler binary resolves these
+>   via `llvm_libs = ["core", "target", "analysis"]`; **test binaries do not
+>   link libLLVM**, so on Linux the unresolved symbols would cause PLT
+>   relocation failures at load. macOS hides this with
+>   `-Wl,-undefined,dynamic_lookup`, but Linux does not.
+> - `inline_test_stubs.ll` provides **weak** defs of three `List`/`Token`
+>   symbols that `token_list_shims.ll` references. Inline-test binaries
+>   deliberately don't link `stage2_lib.a`, so these weak stubs satisfy the
+>   link without preventing `--start-group` from finding the real defs in
+>   regular test binaries.
+>
+> Both are reclassified as `KEEP-NATIVE` (link-time fallback subcategory).
+> The follow-up `p4-retire-stubs` task is closed as INVALID.
+
+**Recommended next move (p4-followup):** Start with `CONVERT-EASY` in waves of
+~3 files each (smallest first), gated by a full `stage2_all + bootstrap_chain`
+run between waves to catch P-LIVE-040-class link-order regressions early.
+Defer `CONVERT-HARD` until the easy work proves out the conversion methodology.
+The 14 `KEEP-NATIVE` files stay forever — they are not a tech-debt item.
 
 ## Verdicts
 
-### KEEP-NATIVE (12 files — stay in `.ll` permanently)
+### KEEP-NATIVE (14 files — stay in `.ll` permanently)
 
 | File | LOC | Why it must stay |
 |---|---:|---|
 | `asm_shims.ll` | 387 | Direct libLLVM C API linkage. |
 | `async/atomic_shims.ll` | 221 | LLVM atomic IR primitives — no Vela construct expresses them. |
 | `debug_shims.ll` | 353 | LLVM `DIBuilder` C API. |
+| `debug_stubs.ll` | 184 | Link-time fallback: strong stubs for LLVM-C symbols in test binaries that don't link libLLVM (PLT failures on Linux without it). |
 | `ffi_shims.ll` |  21 | Phase F will need `mprotect`/`mquery` inline asm. |
+| `inline_test_stubs.ll` |  22 | Link-time fallback: weak stubs for `List.__index`/`List.len`/`Token.__field_get_kind` in inline-test binaries that don't link `stage2_lib.a`. |
 | `isolated_dispatch_shims.ll` |  78 | pf-4d will require volatile shmem stores. |
 | `llvm_shims.ll` | 449 | libLLVM C API. |
 | `platform/aarch64_crt0.ll` | 148 | Bare-metal naked fns + inline asm. |
@@ -47,8 +69,8 @@ are not a tech-debt item.
 | `security_shims_linux_x86_64.ll` | 151 | Same. |
 | `target_helper.ll` |  51 | libLLVM C API. |
 
-(14 entries because of the 5 platform crt0s being itemised — the totals row
-above counts crt0s as one bucket of 5.)
+(16 entries because the 5 platform crt0s are itemised — totals row counts
+crt0s as one bucket of 5.)
 
 ### CONVERT-EASY (12 files — actionable follow-up work)
 
@@ -58,17 +80,16 @@ Ordered by suggested conversion order (lowest risk + smallest first):
 |---:|---|---:|---|
 | 1 | `link_shims.ll` |  10 | Trivial `system()` wrapper. |
 | 2 | `token_list_shims.ll` |  18 | Two thin wrappers; could inline. |
-| 3 | `inline_test_stubs.ll`† |  22 | (Counted in RETIRE; mentioned for completeness.) |
-| 4 | `isolated_worker_main_shim.ll` |  25 | Weak `__vela_proc_exit` fallback. |
-| 5 | `test_entry.ll` |  39 | `main` → `__vela_user_main` trampoline. Already touched in pf-4d. |
-| 6 | `abi_flags.ll` |  40 | 4 globals + getters/setters. |
-| 7 | `security_shims_stub.ll` |  43 | No-op stubs. |
-| 8 | `marshal_shims.ll` |  49 | Bit-reinterpret identity + malloc/free FFI. |
-| 9 | `fmt_helpers.ll` | 100 | File I/O + string constants. |
-| 10 | `async/thread_shims.ll` | 160 | POSIX pthread FFI. |
-| 11 | `tui_helpers.ll` | 188 | POSIX read/write + ANSI sequences. |
-| 12 | `process_ffi_shims_stub.ll` | 185 | Fail-closed stubs (intentional). |
-| 13 | `test_assert.ll` | 295 | Test harness — moves to a Vela test library. |
+| 3 | `isolated_worker_main_shim.ll` |  25 | Weak `__vela_proc_exit` fallback. |
+| 4 | `test_entry.ll` |  39 | `main` → `__vela_user_main` trampoline. Already touched in pf-4d. |
+| 5 | `abi_flags.ll` |  40 | 4 globals + getters/setters. |
+| 6 | `security_shims_stub.ll` |  43 | No-op stubs. |
+| 7 | `marshal_shims.ll` |  49 | Bit-reinterpret identity + malloc/free FFI. |
+| 8 | `fmt_helpers.ll` | 100 | File I/O + string constants. |
+| 9 | `async/thread_shims.ll` | 160 | POSIX pthread FFI. |
+| 10 | `tui_helpers.ll` | 188 | POSIX read/write + ANSI sequences. |
+| 11 | `process_ffi_shims_stub.ll` | 185 | Fail-closed stubs (intentional). |
+| 12 | `test_assert.ll` | 295 | Test harness — moves to a Vela test library. |
 
 ### CONVERT-HARD (3 files — defer)
 
@@ -82,16 +103,11 @@ These are genuinely convertible (no inline asm, no AS-safety) but each is a
 multi-day effort with high P-LIVE-040 risk. Wait until `CONVERT-EASY` proves
 the methodology.
 
-### RETIRE (2 files — immediate cleanup candidates)
+### RETIRE — none
 
-| File | LOC | Why dead |
-|---|---:|---|
-| `debug_stubs.ll` | 184 | Test linker fallbacks; the real defs are always linked. |
-| `inline_test_stubs.ll` |  22 | Same — `--start-group` extraction always finds real defs first. |
-
-These can be deleted independently of any `.vl` conversion. Verify via
-`bazel test //bootstrap/tests:stage2_all //bootstrap/tests:bootstrap_chain`
-after each removal.
+Initial pass mis-classified `debug_stubs.ll` and `inline_test_stubs.ll` here.
+See the correction note at the top of the document; both are link-time
+fallbacks and have been moved to `KEEP-NATIVE`.
 
 ## Cross-cutting risks
 
@@ -118,8 +134,9 @@ after each removal.
 
 ## Follow-up work items (suggested SQL inserts, not yet created)
 
-- `p4-retire-stubs` — delete `debug_stubs.ll` + `inline_test_stubs.ll`
-  (2 files, ~206 LOC). Single commit, dual-review-eligible. **Lowest risk.**
+- ~~`p4-retire-stubs`~~ — INVALID. Initial pass misclassified both files
+  (debug_stubs, inline_test_stubs) as dead; they are link-time fallbacks.
+  See correction at top.
 - `p4-convert-easy-wave-1` — convert the 6 smallest CONVERT-EASY files
   (`link_shims`, `token_list_shims`, `isolated_worker_main_shim`,
   `test_entry`, `abi_flags`, `security_shims_stub` — 175 LOC combined).
@@ -147,5 +164,4 @@ confirm caller surface, and applying the verdict rubric:
   shmem wire format, sigaction).
 - `RETIRE` — no Vela-side caller path can reach the symbol at runtime.
 
-Total: 31 files, 5,858 LOC, ~3,100 KEEP / ~1,900 EASY / ~890 HARD / ~206
-RETIRE.
+Total: 31 files, 5,858 LOC, ~3,300 KEEP / ~1,900 EASY / ~890 HARD / 0 RETIRE.
