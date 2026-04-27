@@ -449,89 +449,13 @@ pub struct CodegenCtx {
     // ============================================================
     // Scope management
     // ============================================================
-
-    pub fn push_scope(self: &mut CodegenCtx) void {
-        self.scope_depth = self.scope_depth + 1
-    }
-
-    pub fn pop_scope(self: &mut CodegenCtx) void {
-        // Remove symbols at current depth
-        var i = self.sym_names.len()
-        for i > 0 {
-            i = i - 1
-            if self.sym_depth[i] == self.scope_depth {
-                // Workaround W-002: rebuild lists without this element
-                self.sym_names = list_remove_at_str(self.sym_names, i)
-                self.sym_values = list_remove_at_u64(self.sym_values, i)
-                self.sym_is_alloca = list_remove_at_bool(self.sym_is_alloca, i)
-                self.sym_depth = list_remove_at_u64(self.sym_depth, i)
-                self.sym_types = list_remove_at_str(self.sym_types, i)
-                self.sym_list_elem_types = list_remove_at_str(self.sym_list_elem_types, i)
-            }
-        }
-        self.scope_depth = self.scope_depth - 1
-    }
+    // push_scope, pop_scope, define_sym, define_sym_typed, lookup_sym,
+    // sym_needs_load, lookup_sym_type moved to codegen_symtab.vl as free
+    // functions (p3-codegen-ctx-decomp wave 3).
 
     // Loop stack helpers (push_loop, pop_loop, loop_break_bb, loop_cont_bb)
     // moved to codegen_loop_defer.vl as free functions
     // (p3-codegen-ctx-decomp wave 2).
-
-    // Define a symbol in current scope. is_alloca=true for var bindings.
-    pub fn define_sym(self: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void {
-        self.sym_names.push(name)
-        self.sym_values.push(val)
-        self.sym_is_alloca.push(is_alloca)
-        self.sym_depth.push(self.scope_depth)
-        self.sym_types.push("")
-        self.sym_list_elem_types.push("")
-    }
-
-    // Define a symbol with known type name (for struct field access).
-    pub fn define_sym_typed(self: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void {
-        self.sym_names.push(name)
-        self.sym_values.push(val)
-        self.sym_is_alloca.push(is_alloca)
-        self.sym_depth.push(self.scope_depth)
-        self.sym_types.push(type_name)
-        self.sym_list_elem_types.push("")
-    }
-
-    // Look up a symbol. Returns 0 if not found.
-    pub fn lookup_sym(self: &CodegenCtx, name: string) u64 {
-        // Search from end for innermost scope
-        var i = self.sym_names.len()
-        for i > 0 {
-            i = i - 1
-            if self.sym_names[i] == name {
-                return self.sym_values[i]
-            }
-        }
-        return 0
-    }
-
-    // Check if a symbol is an alloca (needs load before use).
-    pub fn sym_needs_load(self: &CodegenCtx, name: string) bool {
-        var i = self.sym_names.len()
-        for i > 0 {
-            i = i - 1
-            if self.sym_names[i] == name {
-                return self.sym_is_alloca[i]
-            }
-        }
-        return false
-    }
-
-    // Look up a symbol's type name. Returns "" if unknown.
-    pub fn lookup_sym_type(self: &CodegenCtx, name: string) string {
-        var i = self.sym_names.len()
-        for i > 0 {
-            i = i - 1
-            if self.sym_names[i] == name {
-                return self.sym_types[i]
-            }
-        }
-        return ""
-    }
 
     // Register a function's return type.
     pub fn register_fn_ret_type(self: &mut CodegenCtx, name: string, ret_type: string) void {

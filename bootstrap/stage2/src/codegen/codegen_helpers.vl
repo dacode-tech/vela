@@ -31,6 +31,14 @@ fn target_starts_with_prefix(s: string, prefix: string) bool
 // Target query helpers (free-standing, for cross-file callers)
 // ============================================================
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn push_scope(ctx: &mut CodegenCtx) void
+fn pop_scope(ctx: &mut CodegenCtx) void
+fn define_sym(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void
+fn lookup_sym(ctx: &CodegenCtx, name: string) u64
+fn sym_needs_load(ctx: &CodegenCtx, name: string) bool
+
 pub fn codegen_target_is_avr(ctx: &CodegenCtx) bool {
     return target_starts_with_prefix(ctx.target_triple, "avr")
 }
@@ -160,26 +168,26 @@ test "CodegenCtx type resolution for primitives" {
 
 test "CodegenCtx symbol table basics" {
     var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
-    ctx.define_sym("x", 42, false)
-    ctx.define_sym("y", 99, true)
-    assert_eq(ctx.lookup_sym("x"), 42)
-    assert_eq(ctx.lookup_sym("y"), 99)
-    assert_eq(ctx.lookup_sym("z"), 0)
-    assert_eq(ctx.sym_needs_load("x"), false)
-    assert_eq(ctx.sym_needs_load("y"), true)
+    define_sym(ctx, "x", 42, false)
+    define_sym(ctx, "y", 99, true)
+    assert_eq(lookup_sym(ctx, "x"), 42)
+    assert_eq(lookup_sym(ctx, "y"), 99)
+    assert_eq(lookup_sym(ctx, "z"), 0)
+    assert_eq(sym_needs_load(ctx, "x"), false)
+    assert_eq(sym_needs_load(ctx, "y"), true)
     ctx.dispose()
 }
 
 test "CodegenCtx scope push/pop" {
     var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
-    ctx.define_sym("outer", 1, false)
-    ctx.push_scope()
-    ctx.define_sym("inner", 2, true)
-    assert_eq(ctx.lookup_sym("inner"), 2)
-    assert_eq(ctx.lookup_sym("outer"), 1)
-    ctx.pop_scope()
-    assert_eq(ctx.lookup_sym("inner"), 0)
-    assert_eq(ctx.lookup_sym("outer"), 1)
+    define_sym(ctx, "outer", 1, false)
+    push_scope(ctx)
+    define_sym(ctx, "inner", 2, true)
+    assert_eq(lookup_sym(ctx, "inner"), 2)
+    assert_eq(lookup_sym(ctx, "outer"), 1)
+    pop_scope(ctx)
+    assert_eq(lookup_sym(ctx, "inner"), 0)
+    assert_eq(lookup_sym(ctx, "outer"), 1)
     ctx.dispose()
 }
 

@@ -125,6 +125,14 @@ fn infer_iter_elem_type(ctx: &CodegenCtx, expr: &Expr) string {
 // For loops
 // ============================================================
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn push_scope(ctx: &mut CodegenCtx) void
+fn pop_scope(ctx: &mut CodegenCtx) void
+fn define_sym(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void
+fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void
+fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+
 pub fn codegen_for(ctx: &mut CodegenCtx, s: &ForStmt) u64 {
     const fn_val = ctx.current_fn
 
@@ -184,10 +192,10 @@ fn codegen_for_range(ctx: &mut CodegenCtx, range: &ForRange, body: &Block) u64 {
 
     // Body
     LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
-    ctx.define_sym(range.name, i_alloca, true)
+    push_scope(ctx)
+    define_sym(ctx, range.name, i_alloca, true)
     const _body_val = codegen_block(ctx, body)
-    ctx.pop_scope()
+    pop_scope(ctx)
     LLVMBuildBr(b, inc_bb)
 
     // Increment: i = i + 1
@@ -217,7 +225,7 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     match iter.expr {
         Expr.StringLit(_) => { coll_is_str = true }
         Expr.Ident(id) => {
-            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            const t = lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
             if t == "string" { coll_is_str = true }
         }
         _ => {}
@@ -264,7 +272,7 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
 
     // Body: item = collection[i]
     LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
+    push_scope(ctx)
 
     const i_cur = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i.cur")
     var idx_fn_name = "List.__index"
@@ -295,13 +303,13 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     // a registered ret-type elem-type).
     const elem_ty_name = infer_iter_elem_type(ctx, &iter.expr)
     if not __expr_str_eq(elem_ty_name, "") {
-        ctx.define_sym_typed(iter.name, item_alloca, true, elem_ty_name)
+        define_sym_typed(ctx, iter.name, item_alloca, true, elem_ty_name)
     } else {
-        ctx.define_sym(iter.name, item_alloca, true)
+        define_sym(ctx, iter.name, item_alloca, true)
     }
 
     const _body_val = codegen_block(ctx, body)
-    ctx.pop_scope()
+    pop_scope(ctx)
 
     // Only add back-edge if block not already terminated
     const cur_bb = LLVMGetInsertBlock(b)
@@ -344,9 +352,9 @@ fn codegen_for_cond(ctx: &mut CodegenCtx, cond: &Expr, body: &Block) u64 {
     }
 
     LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
+    push_scope(ctx)
     const _body_val = codegen_block(ctx, body)
-    ctx.pop_scope()
+    pop_scope(ctx)
     // Only add back-edge if block not already terminated (break/continue/return)
     const cur_bb2 = LLVMGetInsertBlock(b)
     if LLVMGetBasicBlockTerminator(cur_bb2) == 0 {
@@ -368,9 +376,9 @@ fn codegen_for_cond_infinite(ctx: &mut CodegenCtx, body: &Block) u64 {
     push_loop(ctx, end_bb, body_bb)
     LLVMBuildBr(b, body_bb)
     LLVMPositionBuilderAtEnd(b, body_bb)
-    ctx.push_scope()
+    push_scope(ctx)
     const _val = codegen_block(ctx, body)
-    ctx.pop_scope()
+    pop_scope(ctx)
     // Only add back-edge if block not already terminated (break/continue/return)
     const cur_bb = LLVMGetInsertBlock(b)
     if LLVMGetBasicBlockTerminator(cur_bb) == 0 {
@@ -446,7 +454,7 @@ pub fn register_defer(ctx: &mut CodegenCtx, c: &CallExpr, is_err: bool) u64 {
             match rx {
                 Expr.Ident(rid) => {
                     const rn = IdentExpr.__field_get_name(rid)
-                    const st = ctx.lookup_sym_type(rn)
+                    const st = lookup_sym_type(ctx, rn)
                     if st != "" {
                         // Instance method: Type.method(self)
                         if List.len(c.args) > 0 {

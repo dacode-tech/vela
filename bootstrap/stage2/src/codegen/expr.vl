@@ -112,6 +112,12 @@ fn digit_str(n: u64) string
 // Target query helpers (from codegen.vl — Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn lookup_sym(ctx: &CodegenCtx, name: string) u64
+fn sym_needs_load(ctx: &CodegenCtx, name: string) bool
+fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+
 pub fn __expr_str_eq(a: string, b: string) bool {
     return str_eq(a, b) != 0
 }
@@ -195,15 +201,15 @@ fn LLVMInt1TypeInContext(ctx: u64) u64
 // ============================================================
 
 pub fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
-    const val = ctx.lookup_sym(e.name)
+    const val = lookup_sym(ctx, e.name)
     if val != 0 {
         // If symbol is an alloca (var binding), load the stored value
-        if ctx.sym_needs_load(e.name) {
+        if sym_needs_load(ctx, e.name) {
             if abi_is_typed() != 0 {
                 // Typed ABI: load as ptr for registered struct/enum/string types
                 // (alloca was created with ptr type). Then ptrtoint to preserve
                 // the i64 internal pipeline contract.
-                const sym_type = ctx.lookup_sym_type(e.name)
+                const sym_type = lookup_sym_type(ctx, e.name)
                 if ctx.lookup_struct_llvm_type(sym_type) != 0 or ctx.lookup_enum_llvm_type(sym_type) != 0 or __expr_str_eq(sym_type, "string") {
                     const loaded = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
                     return LLVMBuildPtrToInt(ctx.builder, loaded, codegen_target_ty_size(ctx), "v.i64")
@@ -228,7 +234,7 @@ pub fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
     match expr {
         Expr.StringLit(_) => { return true }
         Expr.Ident(id) => {
-            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            const t = lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
             if __expr_str_eq(t, "string") { return true }
             return false
         }
@@ -293,7 +299,7 @@ pub fn detect_callee_name(ctx: &CodegenCtx, ce: &CallExpr) string {
 pub fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
     match expr {
         Expr.Ident(id) => {
-            return ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            return lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
         }
         Expr.Field(fe) => {
             const fx = FieldExpr.__field_get_x(fe)
@@ -356,7 +362,7 @@ pub fn expr_is_float(ctx: &CodegenCtx, expr: &Expr) bool {
     match expr {
         Expr.FloatLit(_) => { return true }
         Expr.Ident(id) => {
-            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            const t = lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
             if __expr_str_eq(t, "f64") { return true }
             if __expr_str_eq(t, "f32") { return true }
             return false

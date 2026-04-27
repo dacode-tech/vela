@@ -120,6 +120,13 @@ fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void
 fn emit_isolated_module_registration(ctx: &mut CodegenCtx) void
 
 // codegen_decl — main dispatch for all declaration types.
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn push_scope(ctx: &mut CodegenCtx) void
+fn pop_scope(ctx: &mut CodegenCtx) void
+fn define_sym(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void
+fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void
+
 pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
     match decl {
         Decl.Fn(d) => {
@@ -188,7 +195,7 @@ pub fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
                 LLVMSetLinkage(global, 0)
             }
             // Register as alloca so codegen_ident emits load i64, ptr @NAME
-            ctx.define_sym(name, global, true)
+            define_sym(ctx, name, global, true)
         }
         i = i + 1
     }
@@ -326,7 +333,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     }
 
     // Push scope for function body
-    ctx.push_scope()
+    push_scope(ctx)
     clear_defers(ctx)
 
     // DEC-045: Detect @stackless — enable register-only codegen (no alloca)
@@ -357,9 +364,9 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             // DEC-045: SSA-direct mode — no alloca, use param value directly
             if use_typed {
                 const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
-                ctx.define_sym_typed(param_name, as_internal, false, param_type_name)
+                define_sym_typed(ctx, param_name, as_internal, false, param_type_name)
             } else {
-                ctx.define_sym_typed(param_name, param_val, false, param_type_name)
+                define_sym_typed(ctx, param_name, param_val, false, param_type_name)
             }
         } else if use_typed {
             // Use ptr alloca for registered struct/enum/string/ref types (typed_param_to_i64
@@ -372,11 +379,11 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
             // Use ABI name for conversion: &T → "&ref" → ptrtoint (not zext)
             const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
             LLVMBuildStore(ctx.builder, as_internal, alloca)
-            ctx.define_sym_typed(param_name, alloca, true, param_type_name)
+            define_sym_typed(ctx, param_name, alloca, true, param_type_name)
         } else {
             const alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), param_name)
             LLVMBuildStore(ctx.builder, param_val, alloca)
-            ctx.define_sym_typed(param_name, alloca, true, param_type_name)
+            define_sym_typed(ctx, param_name, alloca, true, param_type_name)
         }
         // P-LIVE-050 Phase 4: record param elem type if declared as List<T>
         // or &List<T>. resolve_param_type_for_abi already collapses &T to
@@ -423,7 +430,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     }
 
     // Pop scope
-    ctx.pop_scope()
+    pop_scope(ctx)
     stackless_pre_stack_set(saved_stackless)
     ctx.di_scope = prev_di_scope
     ctx.current_fn = prev_fn
@@ -709,7 +716,7 @@ fn codegen_module_const(ctx: &mut CodegenCtx, d: &ModuleConst) void {
     LLVMSetGlobalConstant(global, 1)
     const init = LLVMConstInt(codegen_target_ty_size(ctx), d.int_value, 0)
     LLVMSetInitializer(global, init)
-    ctx.define_sym(d.name, init, false)
+    define_sym(ctx, d.name, init, false)
 }
 
 fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
@@ -721,9 +728,9 @@ fn codegen_module_var(ctx: &mut CodegenCtx, d: &ModuleVar) void {
     // `__GLOBAL.field = expr` resolves to a struct setter instead of
     // falling into the silent-skip path in codegen_assign:Field.
     if d.type_name != "" {
-        ctx.define_sym_typed(d.name, global, true, d.type_name)
+        define_sym_typed(ctx, d.name, global, true, d.type_name)
     } else {
-        ctx.define_sym(d.name, global, true)
+        define_sym(ctx, d.name, global, true)
     }
 }
 

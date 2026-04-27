@@ -107,6 +107,12 @@ fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 // Match expressions
 // ============================================================
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn push_scope(ctx: &mut CodegenCtx) void
+fn pop_scope(ctx: &mut CodegenCtx) void
+fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void
+
 pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
     const subject = codegen_expr(ctx, &e.subject)
     const fn_val = ctx.current_fn
@@ -351,7 +357,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
             // Codegen arm body
             LLVMPositionBuilderAtEnd(b, body_bb)
-            ctx.push_scope()
+            push_scope(ctx)
 
             if has_payload {
                 if is_payload_enum {
@@ -362,13 +368,13 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                     const pay_gep = vela_build_struct_gep(b, e_ty, subj_ptr, 1, "pay.ptr")
                     const payload = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), pay_gep, "payload")
                     var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
-                    ctx.define_sym_typed(payload_name, payload, false, pt)
+                    define_sym_typed(ctx, payload_name, payload, false, pt)
                 } else {
                     // Non-typed: existing shift approach
                     const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                     const payload = LLVMBuildAShr(b, subject, eight, "payload")
                     var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
-                    ctx.define_sym_typed(payload_name, payload, false, pt)
+                    define_sym_typed(ctx, payload_name, payload, false, pt)
                 }
             }
 
@@ -376,7 +382,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             const exit_bb = LLVMGetInsertBlock(b)
             const has_term = LLVMGetBasicBlockTerminator(exit_bb) != 0
 
-            ctx.pop_scope()
+            pop_scope(ctx)
 
             if not has_term {
                 if body_val != 0 {

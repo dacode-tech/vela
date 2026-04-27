@@ -40,6 +40,10 @@ fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildLShr(b: u64, lhs: u64, rhs: u64, name: string) u64
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn lookup_sym(ctx: &CodegenCtx, name: string) u64
+
 pub fn auto_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
     // A.7: use registered typed fn type for runtime functions
     if abi_is_typed() != 0 {
@@ -191,7 +195,7 @@ pub fn codegen_inline_asm(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 
     // Store output to variable alloca if output binding present
     if n_outputs > 0 and strlen(out_var_name) > 0 and result != 0 {
-        const alloca = ctx.lookup_sym(out_var_name)
+        const alloca = lookup_sym(ctx, out_var_name)
         if alloca != 0 {
             LLVMBuildStore(ctx.builder, result, alloca)
         }

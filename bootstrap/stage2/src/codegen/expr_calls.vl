@@ -123,6 +123,10 @@ fn is_capabilities_trap_foreign_fn(fname: string) bool
 // Call expressions
 // ============================================================
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+
 pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // DEC-045: intercept __vela_asm synthetic calls (from parser asm block lowering)
     match e.func {
@@ -281,7 +285,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     }
 
                     // Try instance method: x.method(args) → Type.method(x, args)
-                    const sym_type = ctx.lookup_sym_type(id_name)
+                    const sym_type = lookup_sym_type(ctx, id_name)
                     if not __expr_str_eq(sym_type, "") {
                         if __expr_str_eq(sym_type, "string") {
                             // String methods use bare names: @method(self, args)

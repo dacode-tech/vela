@@ -104,6 +104,13 @@ fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
 // codegen_stmt — main dispatch
 // ============================================================
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn define_sym(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void
+fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void
+fn lookup_sym(ctx: &CodegenCtx, name: string) u64
+fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+
 pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
     match stmt {
         Stmt.VarDecl(s) => {
@@ -174,9 +181,9 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
             type_name = extract_type_annotation(&s.type_expr)
         }
         if type_name != "" {
-            ctx.define_sym_typed(s.name, val, false, type_name)
+            define_sym_typed(ctx, s.name, val, false, type_name)
         } else {
-            ctx.define_sym(s.name, val, false)
+            define_sym(ctx, s.name, val, false)
         }
         const stk_elem_t = extract_list_elem_type_annotation(&s.type_expr)
         if stk_elem_t != "" {
@@ -234,9 +241,9 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
 
     // Register in symbol table (alloca — needs load on read)
     if type_name != "" {
-        ctx.define_sym_typed(s.name, alloca, true, type_name)
+        define_sym_typed(ctx, s.name, alloca, true, type_name)
     } else {
-        ctx.define_sym(s.name, alloca, true)
+        define_sym(ctx, s.name, alloca, true)
     }
 
     // P-LIVE-050 Phase 4: also record element type when annotation is List<T>.
@@ -262,9 +269,9 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
         type_name = extract_type_annotation(&s.type_expr)
     }
     if type_name != "" {
-        ctx.define_sym_typed(s.name, val, false, type_name)
+        define_sym_typed(ctx, s.name, val, false, type_name)
     } else {
-        ctx.define_sym(s.name, val, false)
+        define_sym(ctx, s.name, val, false)
     }
 
     // P-LIVE-050 Phase 4: also record element type when annotation is List<T>.
@@ -406,11 +413,11 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 }
                 var effective_rhs = rhs
                 if is_compound_assign(s.op) != 0 {
-                    const cur = ctx.lookup_sym(id.name)
+                    const cur = lookup_sym(ctx, id.name)
                     effective_rhs = apply_compound_op(ctx, s.op, cur, rhs)
                 }
                 // Shadow the old entry (lookup_sym searches from end)
-                ctx.define_sym(id.name, effective_rhs, false)
+                define_sym(ctx, id.name, effective_rhs, false)
                 return effective_rhs
             }
             _ => {
@@ -432,7 +439,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 return 0
             }
 
-            const ptr = ctx.lookup_sym(id.name)
+            const ptr = lookup_sym(ctx, id.name)
             if ptr != 0 {
                 // DEC-045 Wave D: guard against store to SSA-direct value
                 // (pre-stack var reassigned after __vela_enable_stack)
@@ -489,7 +496,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
             match FieldExpr.__field_get_x(fe) {
                 Expr.Ident(id) => {
                     const id_name = IdentExpr.__field_get_name(id)
-                    const sym_type = ctx.lookup_sym_type(id_name)
+                    const sym_type = lookup_sym_type(ctx, id_name)
                     // H-S2-005 Layer 3: hard error on unresolvable type.
                     // Without this guard, x.field = expr emits ZERO IR
                     // and the mutation is silently dropped.
@@ -532,7 +539,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
             const bs_x = BitSliceExpr.__field_get_x(bs)
             match bs_x {
                 Expr.Ident(id) => {
-                    const ptr = ctx.lookup_sym(IdentExpr.__field_get_name(id))
+                    const ptr = lookup_sym(ctx, IdentExpr.__field_get_name(id))
                     if ptr != 0 {
                         const cur = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), ptr, "bs.cur")
                         const updated = bitslice_insert(ctx, cur, effective_rhs, &bs)
@@ -643,7 +650,7 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
         Expr.FloatLit(_) => { return "f64" }
         Expr.Ident(id) => {
             // Check if variable is already typed
-            const t = ctx.lookup_sym_type(IdentExpr.__field_get_name(id))
+            const t = lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
             if t != "" { return t }
         }
         Expr.Field(fe) => {
@@ -666,7 +673,7 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                     match x {
                         Expr.Ident(xid) => {
                             const obj_name = IdentExpr.__field_get_name(xid)
-                            const obj_type = ctx.lookup_sym_type(obj_name)
+                            const obj_type = lookup_sym_type(ctx, obj_name)
                             if obj_type != "" {
                                 const mangled = vela_str_concat3(obj_type, ".", field_name)
                                 const ret = ctx.lookup_fn_ret_type(mangled)
@@ -717,7 +724,7 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                 match left {
                     Expr.StringLit(_) => { return "string" }
                     Expr.Ident(lid) => {
-                        if ctx.lookup_sym_type(IdentExpr.__field_get_name(lid)) == "string" {
+                        if lookup_sym_type(ctx, IdentExpr.__field_get_name(lid)) == "string" {
                             return "string"
                         }
                     }
@@ -727,7 +734,7 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                 match right {
                     Expr.StringLit(_) => { return "string" }
                     Expr.Ident(rid) => {
-                        if ctx.lookup_sym_type(IdentExpr.__field_get_name(rid)) == "string" {
+                        if lookup_sym_type(ctx, IdentExpr.__field_get_name(rid)) == "string" {
                             return "string"
                         }
                     }

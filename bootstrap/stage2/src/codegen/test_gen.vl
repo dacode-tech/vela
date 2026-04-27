@@ -61,6 +61,11 @@ const ICMP_NE: u64 = 33
 // codegen_test_decl — Compile a single test block as a function
 // ============================================================
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn push_scope(ctx: &mut CodegenCtx) void
+fn pop_scope(ctx: &mut CodegenCtx) void
+
 pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
     // Generate function name: __vela_test_0, __vela_test_1, ...
     const fn_name = vela_str_concat3("__vela_test_", i64_to_string(index), "")
@@ -79,7 +84,7 @@ pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
     LLVMPositionBuilderAtEnd(ctx.builder, entry)
 
     // Push scope for test body
-    ctx.push_scope()
+    push_scope(ctx)
     clear_defers(ctx)
 
     // Compile the test body (same as a function body)
@@ -97,7 +102,7 @@ pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
     }
 
     // Pop scope and restore
-    ctx.pop_scope()
+    pop_scope(ctx)
     ctx.current_fn = prev_fn
 
     // Register the test

@@ -1,0 +1,104 @@
+// codegen/codegen_symtab.vl — symbol-table helpers on CodegenCtx.
+//
+// p3-codegen-ctx-decomp wave 3: extracted from codegen.vl to keep that file
+// under DEC-126's 800 LOC cap. Mirrors the wave-1/wave-2 pattern: methods
+// that previously lived inside `impl CodegenCtx` are now free functions
+// taking `ctx: &mut CodegenCtx` (or `&CodegenCtx`) as the first parameter.
+// Callers use `name(ctx, args)` (free-fn form), not UFCS.
+//
+// Bridge codegen.vl (legacy velac1-built bootstrap_chain path) does NOT
+// expose the sym_list_elem_types field added in P-LIVE-050 Phase 4, so this
+// file is excluded from the bridge build via _SRC_ONLY_EXCLUDES in
+// BUILD.bazel. All callsite files are already in _BRIDGE_OVERRIDES or
+// _SRC_ONLY_EXCLUDES so the bridge build keeps using its own inline
+// method-form copies of these helpers.
+//
+// Note: register_fn_ret_type and lookup_fn_ret_type intentionally remain
+// as methods on CodegenCtx because they are also called from manifest.vl
+// and manifest_meta.vl, which are NOT bridge overrides — extracting them
+// would require either bridge changes or duplicate free-fn shims in the
+// bridge codegen.vl. Out of scope for this wave.
+
+// -- Forward declarations from codegen.vl runtime helpers --
+fn list_remove_at_str(list: List<string>, idx: u64) List<string>
+fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
+fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool>
+
+pub fn push_scope(ctx: &mut CodegenCtx) void {
+    ctx.scope_depth = ctx.scope_depth + 1
+}
+
+pub fn pop_scope(ctx: &mut CodegenCtx) void {
+    // Remove symbols at current depth
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_depth[i] == ctx.scope_depth {
+            // Workaround W-002: rebuild lists without this element
+            ctx.sym_names = list_remove_at_str(ctx.sym_names, i)
+            ctx.sym_values = list_remove_at_u64(ctx.sym_values, i)
+            ctx.sym_is_alloca = list_remove_at_bool(ctx.sym_is_alloca, i)
+            ctx.sym_depth = list_remove_at_u64(ctx.sym_depth, i)
+            ctx.sym_types = list_remove_at_str(ctx.sym_types, i)
+            ctx.sym_list_elem_types = list_remove_at_str(ctx.sym_list_elem_types, i)
+        }
+    }
+    ctx.scope_depth = ctx.scope_depth - 1
+}
+
+// Define a symbol in current scope. is_alloca=true for var bindings.
+pub fn define_sym(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void {
+    ctx.sym_names.push(name)
+    ctx.sym_values.push(val)
+    ctx.sym_is_alloca.push(is_alloca)
+    ctx.sym_depth.push(ctx.scope_depth)
+    ctx.sym_types.push("")
+    ctx.sym_list_elem_types.push("")
+}
+
+// Define a symbol with known type name (for struct field access).
+pub fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void {
+    ctx.sym_names.push(name)
+    ctx.sym_values.push(val)
+    ctx.sym_is_alloca.push(is_alloca)
+    ctx.sym_depth.push(ctx.scope_depth)
+    ctx.sym_types.push(type_name)
+    ctx.sym_list_elem_types.push("")
+}
+
+// Look up a symbol. Returns 0 if not found.
+pub fn lookup_sym(ctx: &CodegenCtx, name: string) u64 {
+    // Search from end for innermost scope
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            return ctx.sym_values[i]
+        }
+    }
+    return 0
+}
+
+// Check if a symbol is an alloca (needs load before use).
+pub fn sym_needs_load(ctx: &CodegenCtx, name: string) bool {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            return ctx.sym_is_alloca[i]
+        }
+    }
+    return false
+}
+
+// Look up a symbol's type name. Returns "" if unknown.
+pub fn lookup_sym_type(ctx: &CodegenCtx, name: string) string {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            return ctx.sym_types[i]
+        }
+    }
+    return ""
+}

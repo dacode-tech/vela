@@ -113,6 +113,13 @@ fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 // If expressions
 // ============================================================
 
+
+// p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
+fn push_scope(ctx: &mut CodegenCtx) void
+fn pop_scope(ctx: &mut CodegenCtx) void
+fn lookup_sym(ctx: &CodegenCtx, name: string) u64
+fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+
 pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     const cond_raw = codegen_expr(ctx, &e.cond)
     if cond_raw == 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
@@ -128,9 +135,9 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
 
     // Then block
     LLVMPositionBuilderAtEnd(ctx.builder, then_bb)
-    ctx.push_scope()
+    push_scope(ctx)
     const then_val = codegen_block(ctx, &e.then_block)
-    ctx.pop_scope()
+    pop_scope(ctx)
     const then_exit_bb = LLVMGetInsertBlock(ctx.builder)
     const then_has_term = LLVMGetBasicBlockTerminator(then_exit_bb) != 0
     if not then_has_term {
@@ -262,14 +269,14 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
             // Cross-module enum: uppercase name + not a known local sym
             const first_byte = byte_at(id_name, 0)
             if first_byte >= 65 and first_byte <= 90 {
-                if ctx.lookup_sym(id_name) == 0 {
+                if lookup_sym(ctx, id_name) == 0 {
                     const xr = resolve_cross_module_enum(ctx, id_name, e.field)
                     return xr
                 }
             }
 
             // Check struct field access via type tracking
-            const sym_type = ctx.lookup_sym_type(id_name)
+            const sym_type = lookup_sym_type(ctx, id_name)
             const fcount = ctx.lookup_struct_field_count(sym_type)
             if fcount > 0 {
                 const fidx = ctx.lookup_struct_field_index(sym_type, e.field)
