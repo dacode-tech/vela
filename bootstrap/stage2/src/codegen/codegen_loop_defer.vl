@@ -1,0 +1,61 @@
+// codegen/codegen_loop_defer.vl — loop and defer stack helpers on CodegenCtx.
+//
+// p3-codegen-ctx-decomp wave 2: extracted from codegen.vl to keep that file
+// under DEC-126's 800 LOC cap. Mirrors the codegen_debug.vl extraction:
+// methods that previously lived inside `impl CodegenCtx` are now free
+// functions taking `ctx: &mut CodegenCtx` (or `&CodegenCtx`) as the first
+// parameter. Call sites still use `ctx.fn(args)` UFCS-style.
+//
+// Bridge codegen.vl (legacy velac1-built bootstrap_chain path) does NOT
+// expose CodegenCtx defer_* fields, so this file is excluded from the
+// bridge build via _SRC_ONLY_EXCLUDES in BUILD.bazel. Bridge has its own
+// inline copies of the loop helpers as well, and the three callsite files
+// (decl.vl, stmt_control.vl, test_gen.vl) are bridge overrides.
+
+// -- Forward declarations --
+fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
+
+// Push a loop context (break/continue targets) onto the stack.
+pub fn push_loop(ctx: &mut CodegenCtx, break_bb: u64, cont_bb: u64) void {
+    ctx.loop_break_bbs.push(break_bb)
+    ctx.loop_cont_bbs.push(cont_bb)
+}
+
+// Pop the current loop context.
+pub fn pop_loop(ctx: &mut CodegenCtx) void {
+    const n = ctx.loop_break_bbs.len()
+    if n > 0 {
+        ctx.loop_break_bbs = list_remove_at_u64(ctx.loop_break_bbs, n - 1)
+        ctx.loop_cont_bbs = list_remove_at_u64(ctx.loop_cont_bbs, n - 1)
+    }
+}
+
+// Get the current loop's break target block.
+pub fn loop_break_bb(ctx: &CodegenCtx) u64 {
+    const n = ctx.loop_break_bbs.len()
+    if n == 0 { return 0 }
+    return ctx.loop_break_bbs[n - 1]
+}
+
+// Get the current loop's continue target block.
+pub fn loop_cont_bb(ctx: &CodegenCtx) u64 {
+    const n = ctx.loop_cont_bbs.len()
+    if n == 0 { return 0 }
+    return ctx.loop_cont_bbs[n - 1]
+}
+
+// Push a deferred call onto the stack.
+pub fn push_defer(ctx: &mut CodegenCtx, fn_val: u64, arg_alloca: u64, arg_count: u64, is_errdefer: bool) void {
+    ctx.defer_fn_values.push(fn_val)
+    ctx.defer_arg_allocas.push(arg_alloca)
+    ctx.defer_arg_counts.push(arg_count)
+    ctx.defer_is_errdefer.push(is_errdefer)
+}
+
+// Clear all deferred calls (called at function entry).
+pub fn clear_defers(ctx: &mut CodegenCtx) void {
+    ctx.defer_fn_values = List<u64>.new()
+    ctx.defer_arg_allocas = List<u64>.new()
+    ctx.defer_arg_counts = List<u64>.new()
+    ctx.defer_is_errdefer = List<bool>.new()
+}

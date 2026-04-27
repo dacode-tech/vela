@@ -15,6 +15,9 @@ use ast {
 
 fn println(s: string) void
 fn eprintln(s: string) void
+
+// p3-codegen-ctx-decomp wave 2.
+fn clear_defers(ctx: &mut CodegenCtx) void
 fn eprint(s: string) void
 fn byte_at(s: string, idx: u64) u64
 fn strlen(s: string) u64
@@ -324,7 +327,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // Push scope for function body
     ctx.push_scope()
-    ctx.clear_defers()
+    clear_defers(ctx)
 
     // DEC-045: Detect @stackless — enable register-only codegen (no alloca)
     const saved_stackless = stackless_pre_stack_get()

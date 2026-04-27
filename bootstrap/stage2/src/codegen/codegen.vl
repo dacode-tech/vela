@@ -472,34 +472,9 @@ pub struct CodegenCtx {
         self.scope_depth = self.scope_depth - 1
     }
 
-    // Push a loop context (break/continue targets) onto the stack.
-    pub fn push_loop(self: &mut CodegenCtx, break_bb: u64, cont_bb: u64) void {
-        self.loop_break_bbs.push(break_bb)
-        self.loop_cont_bbs.push(cont_bb)
-    }
-
-    // Pop the current loop context.
-    pub fn pop_loop(self: &mut CodegenCtx) void {
-        const n = self.loop_break_bbs.len()
-        if n > 0 {
-            self.loop_break_bbs = list_remove_at_u64(self.loop_break_bbs, n - 1)
-            self.loop_cont_bbs = list_remove_at_u64(self.loop_cont_bbs, n - 1)
-        }
-    }
-
-    // Get the current loop's break target block.
-    pub fn loop_break_bb(self: &CodegenCtx) u64 {
-        const n = self.loop_break_bbs.len()
-        if n == 0 { return 0 }
-        return self.loop_break_bbs[n - 1]
-    }
-
-    // Get the current loop's continue target block.
-    pub fn loop_cont_bb(self: &CodegenCtx) u64 {
-        const n = self.loop_cont_bbs.len()
-        if n == 0 { return 0 }
-        return self.loop_cont_bbs[n - 1]
-    }
+    // Loop stack helpers (push_loop, pop_loop, loop_break_bb, loop_cont_bb)
+    // moved to codegen_loop_defer.vl as free functions
+    // (p3-codegen-ctx-decomp wave 2).
 
     // Define a symbol in current scope. is_alloca=true for var bindings.
     pub fn define_sym(self: &mut CodegenCtx, name: string, val: u64, is_alloca: bool) void {
@@ -616,22 +591,8 @@ pub struct CodegenCtx {
     // ============================================================
     // Defer stack management
     // ============================================================
-
-    // Push a deferred call onto the stack.
-    pub fn push_defer(self: &mut CodegenCtx, fn_val: u64, arg_alloca: u64, arg_count: u64, is_errdefer: bool) void {
-        self.defer_fn_values.push(fn_val)
-        self.defer_arg_allocas.push(arg_alloca)
-        self.defer_arg_counts.push(arg_count)
-        self.defer_is_errdefer.push(is_errdefer)
-    }
-
-    // Clear all deferred calls (called at function entry).
-    pub fn clear_defers(self: &mut CodegenCtx) void {
-        self.defer_fn_values = List<u64>.new()
-        self.defer_arg_allocas = List<u64>.new()
-        self.defer_arg_counts = List<u64>.new()
-        self.defer_is_errdefer = List<bool>.new()
-    }
+    // push_defer / clear_defers moved to codegen_loop_defer.vl as free
+    // functions (p3-codegen-ctx-decomp wave 2).
 
     // ============================================================
     // Type resolution

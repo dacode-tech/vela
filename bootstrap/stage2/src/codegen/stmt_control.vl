@@ -20,6 +20,13 @@ fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMGetInsertBlock(builder: u64) u64
 fn byte_at(s: string, idx: u64) u64
 
+// p3-codegen-ctx-decomp wave 2: free fns extracted from CodegenCtx.
+fn push_loop(ctx: &mut CodegenCtx, break_bb: u64, cont_bb: u64) void
+fn pop_loop(ctx: &mut CodegenCtx) void
+fn loop_break_bb(ctx: &CodegenCtx) u64
+fn loop_cont_bb(ctx: &CodegenCtx) u64
+fn push_defer(ctx: &mut CodegenCtx, fn_val: u64, arg_alloca: u64, arg_count: u64, is_errdefer: bool) void
+
 // -- LLVM C API (link-time resolved) --
 
 fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
@@ -246,7 +253,7 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     const inc_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.inc")
     const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "iter.end")
 
-    ctx.push_loop(end_bb, inc_bb)
+    push_loop(ctx, end_bb, inc_bb)
     LLVMBuildBr(b, cond_bb)
 
     // Condition: i < len
@@ -312,7 +319,7 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
 
     // After loop
     LLVMPositionBuilderAtEnd(b, end_bb)
-    ctx.pop_loop()
+    pop_loop(ctx)
     return 0
 }
 
@@ -324,7 +331,7 @@ fn codegen_for_cond(ctx: &mut CodegenCtx, cond: &Expr, body: &Block) u64 {
     const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.body")
     const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "while.end")
 
-    ctx.push_loop(end_bb, cond_bb)
+    push_loop(ctx, end_bb, cond_bb)
     LLVMBuildBr(b, cond_bb)
 
     LLVMPositionBuilderAtEnd(b, cond_bb)
@@ -345,7 +352,7 @@ fn codegen_for_cond(ctx: &mut CodegenCtx, cond: &Expr, body: &Block) u64 {
     if LLVMGetBasicBlockTerminator(cur_bb2) == 0 {
         LLVMBuildBr(b, cond_bb)
     }
-    ctx.pop_loop()
+    pop_loop(ctx)
 
     LLVMPositionBuilderAtEnd(b, end_bb)
     return 0
@@ -358,7 +365,7 @@ fn codegen_for_cond_infinite(ctx: &mut CodegenCtx, body: &Block) u64 {
     const body_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "loop.body")
     const end_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "loop.end")
 
-    ctx.push_loop(end_bb, body_bb)
+    push_loop(ctx, end_bb, body_bb)
     LLVMBuildBr(b, body_bb)
     LLVMPositionBuilderAtEnd(b, body_bb)
     ctx.push_scope()
@@ -369,7 +376,7 @@ fn codegen_for_cond_infinite(ctx: &mut CodegenCtx, body: &Block) u64 {
     if LLVMGetBasicBlockTerminator(cur_bb) == 0 {
         LLVMBuildBr(b, body_bb)
     }
-    ctx.pop_loop()
+    pop_loop(ctx)
 
     LLVMPositionBuilderAtEnd(b, end_bb)
     return 0
@@ -380,7 +387,7 @@ fn codegen_for_cond_infinite(ctx: &mut CodegenCtx, body: &Block) u64 {
 // ============================================================
 
 pub fn codegen_break(ctx: &mut CodegenCtx) u64 {
-    const bb = ctx.loop_break_bb()
+    const bb = loop_break_bb(ctx)
     if bb != 0 {
         LLVMBuildBr(ctx.builder, bb)
         // Create unreachable block for dead code after break
@@ -391,7 +398,7 @@ pub fn codegen_break(ctx: &mut CodegenCtx) u64 {
 }
 
 pub fn codegen_continue(ctx: &mut CodegenCtx) u64 {
-    const bb = ctx.loop_cont_bb()
+    const bb = loop_cont_bb(ctx)
     if bb != 0 {
         LLVMBuildBr(ctx.builder, bb)
         // Create unreachable block for dead code after continue
@@ -452,7 +459,7 @@ pub fn register_defer(ctx: &mut CodegenCtx, c: &CallExpr, is_err: bool) u64 {
                         const rv = codegen_expr(ctx, &rx)
                         arg_al = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), "d.recv")
                         LLVMBuildStore(ctx.builder, rv, arg_al)
-                        ctx.push_defer(fn_val, arg_al, 1, is_err)
+                        push_defer(ctx, fn_val, arg_al, 1, is_err)
                         return 0
                     }
                     // Qualified static call: Type.fn()
@@ -475,7 +482,7 @@ pub fn register_defer(ctx: &mut CodegenCtx, c: &CallExpr, is_err: bool) u64 {
         arg_al = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), "d.arg")
         LLVMBuildStore(ctx.builder, av, arg_al)
     }
-    ctx.push_defer(fn_val, arg_al, n_args, is_err)
+    push_defer(ctx, fn_val, arg_al, n_args, is_err)
     return 0
 }
 

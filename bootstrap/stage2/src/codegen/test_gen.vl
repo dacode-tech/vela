@@ -12,6 +12,9 @@ use ast { Decl, TestDecl, Block }
 fn println(s: string) void
 fn eprintln(s: string) void
 
+// p3-codegen-ctx-decomp wave 2.
+fn clear_defers(ctx: &mut CodegenCtx) void
+
 // -- LLVM C API (link-time resolved) --
 
 fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
@@ -77,7 +80,7 @@ pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
 
     // Push scope for test body
     ctx.push_scope()
-    ctx.clear_defers()
+    clear_defers(ctx)
 
     // Compile the test body (same as a function body)
     const body = td.body

@@ -133,6 +133,11 @@ _SRC_ONLY_EXCLUDES = [
     # CodegenCtx as free functions. References ctx.{enable_debug,di_*}
     # fields that bridge/codegen/codegen.vl does not expose.
     "src/codegen/codegen_debug.vl",
+    # p3-codegen-ctx-decomp wave 2: extracted loop+defer methods from
+    # CodegenCtx as free functions. References ctx.{loop_break_bbs,
+    # loop_cont_bbs, defer_*} fields. Bridge has its own inline copies of
+    # the loop helpers and lacks defer_* fields entirely.
+    "src/codegen/codegen_loop_defer.vl",
     # DEC-037 Phase D: ffi.vl uses new CodegenCtx methods that bridge/
     # codegen.vl doesn't expose. velac2_seed is legacy (bootstrap_chain
     # only); the production velac2 path has the real implementation.
