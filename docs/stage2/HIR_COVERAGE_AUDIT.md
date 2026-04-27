@@ -352,3 +352,37 @@ Expr: ✅ Ident ✅ IntLit ✅ FloatLit 🟡 StringLit ✅ BoolLit
 ```
 
 End of audit.
+
+---
+
+## Status update — superseded by AST-level pivot
+
+**`async-codegen-arch-1` (this audit) — DONE.** The audit shipped and informed the
+go/no-go on a full HIR migration.
+
+**`async-codegen-arch-2` (close HIR coverage gaps) — SUPERSEDED, closed.**
+The follow-on plan to add `BitfieldHirDecl`, `RegisterHirDecl`, `PeriphHirDecl`,
+`TestHirDecl`, `ConstHirDecl`, `VarHirDecl`, `FeatureHirDecl`, `ForeignBlockHirDecl`,
+plus expression-level gaps (`Slice`, `BitSlice`, `Spread`, full `Match`/`Range`/
+`Unsafe`/`Await` shape) and the MIR-side handling of the four async marker
+statements (`AwaitPoint`/`Suspend`/`Resume`/`EntrySwitch`) was estimated at
+~18–21 implement-review iterations and would not have produced any user-visible
+behavior change on its own — codegen was still going to consume AST until
+`arch-3` (the actual switch) shipped.
+
+Instead, the project pivoted to **AST-level async synthesis** (`async-codegen-emit`,
+commits across `bootstrap/stage2/src/ast/async_synth.vl`,
+`async_rewrite.vl`, `async_ast_helpers.vl`; tests t660–t670). That delivered a
+working executor + taskgroup + channel + select pipeline directly from AST,
+sidestepping the HIR refactor entirely. See
+[ASYNC_LOWERING_DESIGN.md](ASYNC_LOWERING_DESIGN.md) §9 ("AST-layer pivot")
+for the design rationale.
+
+**`async-codegen-arch-3` (switch codegen to consume HIR) — BLOCKED, intentional.**
+Re-opening this only makes sense if a future need for HIR-level optimization
+passes (escape analysis on async frames, monomorphization, etc.) appears. At
+that point this audit document is the starting point for the dispatch plan
+in §"Recommended dispatch order for arch-2" above.
+
+The audit content above remains accurate as a reference for any future
+HIR-migration effort — none of the gaps it lists have been closed.
