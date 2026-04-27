@@ -78,7 +78,9 @@ fn vela_di_insert_declare(builder: u64, alloca: u64, var_info: u64, loc: u64, bb
 fn LLVMGetInsertBlock(builder: u64) u64
 
 // String prefix check for target triples (inline, no cross-file deps).
-fn target_starts_with_prefix(s: string, prefix: string) bool {
+// Promoted to `pub fn` so codegen_helpers.vl::codegen_target_is_avr can
+// call it across files (p3-split-codegen).
+pub fn target_starts_with_prefix(s: string, prefix: string) bool {
     const slen = strlen(s)
     const plen = strlen(prefix)
     if plen > slen { return false }
@@ -1007,158 +1009,9 @@ pub struct CodegenCtx {
 }
 
 // ============================================================
-// Target query helpers (free-standing, for cross-file forward declarations)
+// String-helper tests (live next to the file-private fns above).
+// CodegenCtx + target-helper tests now live in codegen_helpers.vl.
 // ============================================================
-
-pub fn codegen_target_is_avr(ctx: &CodegenCtx) bool {
-    return target_starts_with_prefix(ctx.target_triple, "avr")
-}
-
-pub fn codegen_target_is_bare_metal(ctx: &CodegenCtx) bool {
-    return ctx.target_flags > 255
-}
-
-pub fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64 {
-    return ctx.target_flags % 256
-}
-
-// Get LLVM type for pointer-width integers (free-standing version).
-pub fn codegen_target_ty_size(ctx: &CodegenCtx) u64 {
-    const bits = ctx.target_flags % 256
-    if bits == 16 { return ctx.ty_i16 }
-    if bits == 32 { return ctx.ty_i32 }
-    return ctx.ty_i64
-}
-
-// ============================================================
-// Orchestration: codegen a file
-// ============================================================
-
-// Codegen an entire parsed file. Returns the module handle (for emit/opt).
-// Caller is responsible for calling ctx.dispose() when done.
-pub fn codegen_file(file: &File, triple: string) CodegenCtx {
-    var ctx = CodegenCtx.new(file.filename, triple)
-    const decls = file.decls
-    const n = List.len(decls)
-    // Pass 1: pre-register enum tags and trait methods so forward references resolve.
-    for i in 0..n {
-        const decl = decls[i]
-        match decl {
-            Decl.Enum(d) => { pre_register_enum(&mut ctx, &d) }
-            Decl.Trait(d) => { pre_register_trait(&mut ctx, &d) }
-            _ => {}
-        }
-    }
-    // Pass 1b: pre-register typed function types for forward references (typed ABI only).
-    pre_register_fn_types(&mut ctx, &decls)
-    // Pass 1c: pre-register typed signatures for runtime functions (A.7).
-    // Skip for bare-metal targets — host runtime shims are not linked.
-    if not codegen_target_is_bare_metal(&ctx) {
-        register_runtime_typed_fns(&mut ctx)
-    }
-    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
-    ctx.pre_register_payload_enum_types()
-    // Pass 1e: pre-register @isolated foreign blocks in source order so
-    // emit_isolated_module_registration sees the full registry even if
-    // fn main() appears above the @isolated block (DEC-039 pf-4c fix).
-    pre_register_isolated_foreign_blocks(&mut ctx, &decls)
-    // Pass 1f: pre-register capabilities(trap) foreign blocks (DEC-038 sw-5d).
-    pre_register_capabilities_foreign_blocks(&mut ctx, &decls)
-    // Pass 2: full codegen for all declarations.
-    for i in 0..n {
-        const decl = decls[i]
-        codegen_decl(&mut ctx, &decl)
-    }
-    // pf-4d-B: emit worker_main + dispatcher for @isolated modules.
-    emit_isolated_worker_mains(&mut ctx)
-    return ctx
-}
-
-// Codegen a list of declarations into an existing context.
-pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
-    // Use indexed loop: velac1 'for x in ref' doesn't iterate correctly (P-LIVE-012)
-    const n = decls.len()
-    // Pass 1: pre-register enum tags and trait methods so forward references resolve.
-    for i in 0..n {
-        const decl = decls[i]
-        match decl {
-            Decl.Enum(d) => { pre_register_enum(ctx, &d) }
-            Decl.Trait(d) => { pre_register_trait(ctx, &d) }
-            _ => {}
-        }
-    }
-    // Pass 1b: pre-register typed function types for forward references (typed ABI only).
-    pre_register_fn_types(ctx, decls)
-    // Pass 1c: pre-register typed signatures for runtime functions (A.7).
-    // Skip for bare-metal targets — host runtime shims are not linked.
-    if not codegen_target_is_bare_metal(ctx) {
-        register_runtime_typed_fns(ctx)
-    }
-    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
-    ctx.pre_register_payload_enum_types()
-    // Pass 1e: pre-register @isolated foreign blocks in source order
-    // (DEC-039 pf-4c fix Issue 1).
-    pre_register_isolated_foreign_blocks(ctx, decls)
-    // Pass 1f: pre-register capabilities(trap) foreign blocks (DEC-038 sw-5d).
-    pre_register_capabilities_foreign_blocks(ctx, decls)
-    // Pass 2: full codegen for all declarations.
-    for i in 0..n {
-        const decl = decls[i]
-        codegen_decl(ctx, &decl)
-    }
-    // pf-4d-B: emit worker_main + dispatcher for @isolated modules.
-    emit_isolated_worker_mains(ctx)
-    // Pass 3 (test mode only): generate test harness main
-    if ctx.test_mode {
-        codegen_test_harness(ctx)
-    }
-}
-
-// list_remove_at_* are in utils.vl (extracted for LOC limits)
-fn list_remove_at_str(list: List<string>, idx: u64) List<string>
-fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
-fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool>
-fn list_set_at_str(list: List<string>, idx: u64, val: string) List<string>
-
-// ============================================================
-// Tests
-// ============================================================
-
-test "CodegenCtx type resolution for primitives" {
-    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
-    // All types should be non-zero (valid LLVM type refs)
-    assert(ctx.ty_void != 0)
-    assert(ctx.ty_i1 != 0)
-    assert(codegen_target_ty_size(ctx) != 0)
-    assert(ctx.ty_f64 != 0)
-    assert(ctx.ty_ptr != 0)
-    ctx.dispose()
-}
-
-test "CodegenCtx symbol table basics" {
-    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
-    ctx.define_sym("x", 42, false)
-    ctx.define_sym("y", 99, true)
-    assert_eq(ctx.lookup_sym("x"), 42)
-    assert_eq(ctx.lookup_sym("y"), 99)
-    assert_eq(ctx.lookup_sym("z"), 0)
-    assert_eq(ctx.sym_needs_load("x"), false)
-    assert_eq(ctx.sym_needs_load("y"), true)
-    ctx.dispose()
-}
-
-test "CodegenCtx scope push/pop" {
-    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
-    ctx.define_sym("outer", 1, false)
-    ctx.push_scope()
-    ctx.define_sym("inner", 2, true)
-    assert_eq(ctx.lookup_sym("inner"), 2)
-    assert_eq(ctx.lookup_sym("outer"), 1)
-    ctx.pop_scope()
-    assert_eq(ctx.lookup_sym("inner"), 0)
-    assert_eq(ctx.lookup_sym("outer"), 1)
-    ctx.dispose()
-}
 
 test "target_starts_with_prefix basic cases" {
     assert_eq(target_starts_with_prefix("avr-atmel-none", "avr"), true)
@@ -1172,35 +1025,4 @@ test "codegen_str_contains and codegen_str_ends_with" {
     assert_eq(codegen_str_contains("x86_64-linux-gnu", "-none"), false)
     assert_eq(codegen_str_ends_with("riscv64-unknown-elf", "-elf"), true)
     assert_eq(codegen_str_ends_with("arm64-apple-macosx", "-elf"), false)
-}
-
-test "CodegenCtx target flags for AVR" {
-    var ctx = CodegenCtx.new("test", "avr-atmel-none")
-    assert_eq(ctx.get_ptr_bits(), 16)
-    assert_eq(ctx.get_is_bare_metal(), true)
-    assert_eq(ctx.get_is_avr(), true)
-    assert(ctx.get_ty_size() != 0)
-    assert_eq(codegen_target_is_avr(&ctx), true)
-    assert_eq(codegen_target_is_bare_metal(&ctx), true)
-    assert_eq(codegen_target_ptr_bits(&ctx), 16)
-    ctx.dispose()
-}
-
-test "CodegenCtx target flags for host" {
-    var ctx = CodegenCtx.new("test", "arm64-apple-macosx14.0.0")
-    assert_eq(ctx.get_ptr_bits(), 64)
-    assert_eq(ctx.get_is_bare_metal(), false)
-    assert_eq(ctx.get_is_avr(), false)
-    assert_eq(codegen_target_is_avr(&ctx), false)
-    assert_eq(codegen_target_is_bare_metal(&ctx), false)
-    assert_eq(codegen_target_ptr_bits(&ctx), 64)
-    ctx.dispose()
-}
-
-test "CodegenCtx target flags for ARM32 bare-metal" {
-    var ctx = CodegenCtx.new("test", "armv7-none-eabi")
-    assert_eq(ctx.get_ptr_bits(), 32)
-    assert_eq(ctx.get_is_bare_metal(), true)
-    assert_eq(ctx.get_is_avr(), false)
-    ctx.dispose()
 }

@@ -17,6 +17,7 @@
 #
 # bridge/ files (13):
 #   codegen/codegen.vl       — simplified CodegenCtx (no debug/defer/trait fields)
+#   codegen/codegen_helpers.vl — orchestration + free target helpers (src-only; not in bridge)
 #   codegen/decl.vl          — fn/use/impl/trait/block declarations
 #   codegen/decl_types.vl    — struct + enum declarations
 #   codegen/expr.vl          — core dispatch + literals + ident + binary/unary
@@ -123,6 +124,11 @@ _SRC_ONLY_EXCLUDES = [
     "src/codegen/target_init.vl",
     "src/codegen/test_gen.vl",
     "src/codegen/typed_abi.vl",
+    # p3-split-codegen: extracted from src/codegen/codegen.vl. Uses
+    # CodegenCtx fields (target_flags, test_mode) absent from
+    # bridge/codegen.vl, which already inlines these helpers and the
+    # codegen_file/codegen_decls orchestration directly.
+    "src/codegen/codegen_helpers.vl",
     # DEC-037 Phase D: ffi.vl uses new CodegenCtx methods that bridge/
     # codegen.vl doesn't expose. velac2_seed is legacy (bootstrap_chain
     # only); the production velac2 path has the real implementation.
