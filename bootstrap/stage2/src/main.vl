@@ -81,6 +81,9 @@ fn run_lsp() void
 fn abi_set_typed(val: u64) void
 fn link_invoke(target_triple: string, output_elf: string, input_objs: &List<string>, linker_script: string) i32
 
+// p3-codegen-ctx-decomp wave 1: debug-info free fns (from codegen_debug.vl)
+fn finalize_debug(ctx: &mut CodegenCtx) void
+
 // ============================================================
 // CLI argument parsing
 // ============================================================
@@ -544,7 +547,7 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
             const is_bm = codegen_target_is_bare_metal(&fctx)
             emit_vlmeta(&fdecls, meta_path, is_bm)
         }
-        CodegenCtx.finalize_debug(&mut fctx)
+        finalize_debug(&mut fctx)
         const fout = make_output_path(emit_dir, fpath)
         const fm = CodegenCtx.get_module(&fctx)
         const ferr = __vela_page_alloc(8)
@@ -1129,7 +1132,7 @@ fn main() void {
     }
 
     // Finalize debug info before output
-    CodegenCtx.finalize_debug(&mut ctx)
+    finalize_debug(&mut ctx)
 
     const m = CodegenCtx.get_module(&ctx)
 

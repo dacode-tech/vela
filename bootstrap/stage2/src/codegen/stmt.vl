@@ -28,6 +28,10 @@ fn stackless_pre_stack_set(val: i64) void
 
 // DEC-043: MMIO lookup/codegen (from mmio.vl)
 fn mmio_lookup_register(name: string) i64
+
+// p3-codegen-ctx-decomp wave 1: debug-info free fns (from codegen_debug.vl)
+fn set_debug_loc(ctx: &mut CodegenCtx, line: i64, col: i64) void
+fn emit_var_debug(ctx: &mut CodegenCtx, name: string, alloca: u64, line: i64) void
 fn mmio_lookup_periph(name: string) i64
 fn mmio_codegen_reg_write(ctx: &mut CodegenCtx, reg_idx: i64, field_name: string, val: u64) void
 fn mmio_codegen_reg_write_full(ctx: &mut CodegenCtx, reg_idx: i64, val: u64) void
@@ -103,19 +107,19 @@ fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
 pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
     match stmt {
         Stmt.VarDecl(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_var_decl(ctx, &s)
         }
         Stmt.ConstDecl(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_const_decl(ctx, &s)
         }
         Stmt.Assign(s) => {
-            ctx.set_debug_loc(pos_line(s.op_pos), pos_col(s.op_pos))
+            set_debug_loc(ctx, pos_line(s.op_pos), pos_col(s.op_pos))
             return codegen_assign(ctx, &s)
         }
         Stmt.Return(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_return(ctx, &s)
         }
         Stmt.Expr(s) => {
@@ -123,23 +127,23 @@ pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
             return codegen_expr(ctx, &s.expr)
         }
         Stmt.For(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_for(ctx, &s)
         }
         Stmt.Break(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_break(ctx)
         }
         Stmt.Continue(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_continue(ctx)
         }
         Stmt.Defer(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_defer_call(ctx, &s.call, false)
         }
         Stmt.Errdefer(s) => {
-            ctx.set_debug_loc(pos_line(s.pos), pos_col(s.pos))
+            set_debug_loc(ctx, pos_line(s.pos), pos_col(s.pos))
             return codegen_defer_call(ctx, &s.call, true)
         }
     }
@@ -242,7 +246,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     }
 
     // Emit DWARF debug variable info (DILocalVariable + InsertDeclare)
-    ctx.emit_var_debug(s.name, alloca, pos_line(s.pos))
+    emit_var_debug(ctx, s.name, alloca, pos_line(s.pos))
 
     return alloca
 }
@@ -275,7 +279,7 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     if ctx.enable_debug and ctx.di_scope != 0 and val != 0 and stackless_pre_stack_get() == 0 {
         const dbg_alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), s.name)
         LLVMBuildStore(ctx.builder, val, dbg_alloca)
-        ctx.emit_var_debug(s.name, dbg_alloca, pos_line(s.pos))
+        emit_var_debug(ctx, s.name, dbg_alloca, pos_line(s.pos))
     }
 
     return val

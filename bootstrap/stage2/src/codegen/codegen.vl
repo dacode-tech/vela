@@ -369,42 +369,10 @@ pub struct CodegenCtx {
         }
     }
 
-    // Set debug location for current IR insertion point.
-    pub fn set_debug_loc(self: &mut CodegenCtx, line: i64, col: i64) void {
-        if self.enable_debug and self.di_scope != 0 {
-            const loc = vela_di_create_debug_location(self.llvm_ctx, line, col, self.di_scope)
-            vela_di_set_location(self.builder, loc)
-        }
-    }
-
-    // Clear debug location (for synthetic instructions).
-    pub fn clear_debug_loc(self: &mut CodegenCtx) void {
-        if self.enable_debug {
-            vela_di_clear_location(self.builder)
-        }
-    }
-
-    // Emit DILocalVariable + InsertDeclare for an alloca'd variable.
-    // Currently uses di_type_i64 for all types (stage2 ABI is all-i64).
-    // di_type_f64/bool/ptr are pre-cached for when typed codegen lands.
-    pub fn emit_var_debug(self: &mut CodegenCtx, name: string, alloca: u64, line: i64) void {
-        if not self.enable_debug { return }
-        if self.di_scope == 0 { return }
-        const di_var = vela_di_create_auto_variable(self.di_builder, self.di_scope, name, self.di_type_i64, line)
-        if di_var == 0 { return }
-        const loc = vela_di_create_debug_location(self.llvm_ctx, line, 0, self.di_scope)
-        const bb = LLVMGetInsertBlock(self.builder)
-        vela_di_insert_declare(self.di_builder, alloca, di_var, loc, bb)
-    }
-
-    // Finalize debug info. Must be called after all codegen, before print_ir.
-    // Idempotent — safe to call multiple times or skip (dispose auto-finalizes).
-    pub fn finalize_debug(self: &mut CodegenCtx) void {
-        if self.enable_debug and not self.di_finalized {
-            vela_di_finalize(self.di_builder)
-            self.di_finalized = true
-        }
-    }
+    // Debug-info methods (set_debug_loc, clear_debug_loc, emit_var_debug,
+    // finalize_debug) live in codegen_debug.vl as free functions to keep
+    // this file under DEC-126's 800 LOC cap. Call sites still use the
+    // `ctx.fn(args)` UFCS form; the free-function form is `fn(ctx, args)`.
 
     // Dispose all LLVM resources. Auto-finalizes debug info if not already done.
     pub fn dispose(self: &mut CodegenCtx) void {

@@ -129,6 +129,10 @@ _SRC_ONLY_EXCLUDES = [
     # bridge/codegen.vl, which already inlines these helpers and the
     # codegen_file/codegen_decls orchestration directly.
     "src/codegen/codegen_helpers.vl",
+    # p3-codegen-ctx-decomp wave 1: extracted debug-info methods from
+    # CodegenCtx as free functions. References ctx.{enable_debug,di_*}
+    # fields that bridge/codegen/codegen.vl does not expose.
+    "src/codegen/codegen_debug.vl",
     # DEC-037 Phase D: ffi.vl uses new CodegenCtx methods that bridge/
     # codegen.vl doesn't expose. velac2_seed is legacy (bootstrap_chain
     # only); the production velac2 path has the real implementation.

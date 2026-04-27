@@ -1,0 +1,58 @@
+// codegen/codegen_debug.vl — debug-info free functions on CodegenCtx.
+//
+// p3-codegen-ctx-decomp wave 1: extracted from codegen.vl to keep that file
+// under DEC-126's 800 LOC cap. Mirrors the list_elem_types.vl extraction
+// pattern: methods that previously lived inside `impl CodegenCtx` are now
+// free functions taking `ctx: &mut CodegenCtx` (or `&CodegenCtx`) as the
+// first parameter. Call sites still use `ctx.fn(args)` UFCS-style; the
+// free-function form is `fn(ctx, args)`.
+//
+// Bridge codegen.vl (legacy velac1-built bootstrap_chain path) does NOT
+// expose CodegenCtx debug-info fields, so this file is excluded from the
+// bridge build via _SRC_ONLY_EXCLUDES in BUILD.bazel.
+
+// -- Forward declarations from codegen.vl runtime shims --
+fn vela_di_create_debug_location(ctx: u64, line: u64, col: u64, scope: u64) u64
+fn vela_di_set_location(irbuilder: u64, loc: u64) u64
+fn vela_di_clear_location(irbuilder: u64) u64
+fn vela_di_create_auto_variable(builder: u64, scope: u64, name: string, type_ref: u64, line: u64) u64
+fn vela_di_insert_declare(builder: u64, alloca: u64, var_info: u64, loc: u64, bb: u64) u64
+fn vela_di_finalize(builder: u64) u64
+fn LLVMGetInsertBlock(builder: u64) u64
+
+// Set debug location for current IR insertion point.
+pub fn set_debug_loc(ctx: &mut CodegenCtx, line: i64, col: i64) void {
+    if ctx.enable_debug and ctx.di_scope != 0 {
+        const loc = vela_di_create_debug_location(ctx.llvm_ctx, line, col, ctx.di_scope)
+        vela_di_set_location(ctx.builder, loc)
+    }
+}
+
+// Clear debug location (for synthetic instructions).
+pub fn clear_debug_loc(ctx: &mut CodegenCtx) void {
+    if ctx.enable_debug {
+        vela_di_clear_location(ctx.builder)
+    }
+}
+
+// Emit DILocalVariable + InsertDeclare for an alloca'd variable.
+// Currently uses di_type_i64 for all types (stage2 ABI is all-i64).
+// di_type_f64/bool/ptr are pre-cached for when typed codegen lands.
+pub fn emit_var_debug(ctx: &mut CodegenCtx, name: string, alloca: u64, line: i64) void {
+    if not ctx.enable_debug { return }
+    if ctx.di_scope == 0 { return }
+    const di_var = vela_di_create_auto_variable(ctx.di_builder, ctx.di_scope, name, ctx.di_type_i64, line)
+    if di_var == 0 { return }
+    const loc = vela_di_create_debug_location(ctx.llvm_ctx, line, 0, ctx.di_scope)
+    const bb = LLVMGetInsertBlock(ctx.builder)
+    vela_di_insert_declare(ctx.di_builder, alloca, di_var, loc, bb)
+}
+
+// Finalize debug info. Must be called after all codegen, before print_ir.
+// Idempotent — safe to call multiple times or skip (dispose auto-finalizes).
+pub fn finalize_debug(ctx: &mut CodegenCtx) void {
+    if ctx.enable_debug and not ctx.di_finalized {
+        vela_di_finalize(ctx.di_builder)
+        ctx.di_finalized = true
+    }
+}
