@@ -91,24 +91,32 @@ for ANY cross-module struct field read. When in doubt, use the accessor.
 Direct `s.field` access is only safe WITHIN the same module as the struct
 declaration.
 
-## H-S2-004: velac2 string interpolation only accepts simple identifiers
+## H-S2-004: velac2 string interpolation only accepts simple identifiers — **FIXED** (commits 30455b4, d631206)
 
-**Symptom:** String-interpolated expression like `"value: {f(x)}"` compiles
-but emits literal `f(x)}` at runtime instead of invoking `f`. velac1 handles
-nested-call interpolation fine — this is a velac2 regression.
+**Resolution:** Parser pre-parses each `{...}` slot into an
+`Expr.InterpStr(InterpStrExpr{ parts, exprs, pos })` AST variant so calls,
+field chains, and arbitrary expressions inside interpolation slots evaluate
+at runtime. Brace-finder is string-literal aware (handles `"..."`, `\"...\"`,
+and `r"..."` inside slots). Empty `{}`, unterminated `{`, and trailing-token
+slots are now hard parser errors (negative coverage in
+`bootstrap/tests/stage2/t675_interp_*.vl`). Type-driven `interp_to_string`
+applies for arbitrary expressions; bool slots print `true`/`false`.
 
-**Repro:** `println("x: {f(1)}")` in a velac2-compiled program emits
-`x: f(1)}` literally.
+**Known remaining gaps:**
+- f64 slots: no `__vela_f64_to_string` runtime helper exists yet — falls
+  through to i64 path (use explicit conversion until runtime gap closed).
+- Brace-string-with-`\"` inside slot text: sub-parser does not unescape
+  backslashes from outer string lexing — write the inner string
+  unescaped via raw `r"..."` if you need braces inside the slot.
+- Multi-line `"""..."""` interpolation: the lexer always emits these as
+  `MultiLineRawStringLit`, so interpolation is single-line-only.
 
-**Workaround:** Assign the call result to a local `const` first, then
-interpolate the binding:
-```vl
-const v = f(x)
-println("value: {v}")
-```
+**Original symptom (pre-fix):** `println("x: {f(1)}")` emitted `x: f(1)}`
+literally. The workaround `const v = f(x); println("v: {v}")` is no longer
+required for new code.
 
-Discovered during async-tests iter-1/iter-2 when writing runtime-API
-tests with FFI helper calls inside interpolations.
+Discovered during async-tests iter-1/iter-2; resolved as part of the
+H-S2-* hazard sweep.
 
 ## H-S2-005: List<T>[i].field reads unreliable after collection rebuild
 
