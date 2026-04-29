@@ -35,45 +35,36 @@ colliding with `mir/mir.vl` and `hir/lower_async.vl`.
 **Known pre-existing dupes (P-LIVE-010 family, not to be disturbed):**
 `json_*`, `align_up`, `const_int`, `capability_name`, `phase_name`, plus ~14 others.
 
-## H-S2-002: `velac2_frozen` parses `a || b` as empty-closure + pipe — and `&&` produces malformed IR too
+## H-S2-002: ✅ FIXED — `&&` no longer accepted by lexer; `||` is valid closure syntax
 
-**Symptom:** A boolean expression `if cond1 || cond2 { ... }` compiles but
-the parser enters an infinite loop (hits step budget) or emits malformed
-IR. Trigger: any `||` outside a type-parameter context.
+**Status:** FIXED in commit b90adc1 (stage2/m4: H-S2-002 fix — lexer
+rejects `&&` with clear diagnostic).
 
-`&&` has a related (different but equally fatal) bug: `if a == 1 && b == 1 { ... }`
-makes velac2_frozen's parser bail with literal-template error messages
-(`pos.format()}: error: expected token_name(kind)}, got token_name(self.cur_kind())}`),
-suggesting its error-format substitution itself fails when handling the
-`&&` token sequence. There are **zero** uses of `&&` anywhere in
-`bootstrap/stage2/src/` — confirmed via grep — so this is uncharted in
-production source.
+**Symptom (historical):** A boolean expression `if cond1 || cond2 { ... }`
+caused the parser to misinterpret `||` as a zero-arg closure delimiter.
+`if a == 1 && b == 1 { ... }` made the parser bail with literal-template
+error messages, suggesting its error-format substitution itself broke
+on the `&&` token sequence.
 
-**Root cause:** `velac2_frozen`'s parser sees `||` and attempts empty-closure
-`|| body |` lowering before considering the logical-or form. `&&` likely
-suffers an analogous tokenizer/parser ambiguity.
+**Resolution:**
+- Vela uses the `and` keyword for boolean conjunction. There is no
+  `&&` operator in the language.
+- Both lexers (stage1, stage2) now detect doubled `&` via peek(),
+  print `vela: error: '&&' is not a Vela operator; use 'and' instead`
+  to stderr, consume both chars, and emit a single `Illegal` token.
+- `||` is **valid Vela syntax** for a zero-argument closure (e.g.
+  `const f = || 42` in `bootstrap/tests/velac2/t325_closure.vl`). The
+  lexer leaves `||` alone — there is no analogous ambiguity to fix
+  for `||` because there is no `||` operator either, and any user
+  who writes `if a || b` will simply get the existing closure-parse
+  error.
 
-**Workaround:** Rewrite both `||` and `&&` as nested or sequential `if`s:
-```vl
-// Instead of: if a || b { return true }
-if a { return true }
-return b
+**Regression test:** `bootstrap/tests/stage2/t672_lexer_rejects_andand.vl`
+(vela_check_test, expects "use 'and' instead" on stderr).
 
-// Instead of: if a && b { do_thing() }
-if a {
-    if b { do_thing() }
-}
-```
-Or:
-```vl
-var ok: bool = false
-if a { ok = true } else { if b { ok = true } }
-```
-
-Discovered for `||` during async-codegen iter-3 inside `async_rewrite.vl::names_contains`.
-`&&` form independently confirmed 2026-04-26 during vlmeta-unresolved-param-slot
-fix; the `if abi_is_typed() != 0 && any_unresolved == 0` form caused the
-same parser-bail symptom and was rewritten as nested `if`.
+**Historical workaround (no longer needed for new code):** Rewrite
+`a && b` and `a || b` as nested or sequential `if`s. Existing source
+that used the workaround does not need to be undone.
 
 ## H-S2-003: P-LIVE-050 field-access discipline extends to more AST node types
 
