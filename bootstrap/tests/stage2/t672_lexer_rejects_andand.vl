@@ -1,0 +1,20 @@
+// Test: lexer rejects `&&` with a clear diagnostic.
+//
+// Vela uses the `and` keyword for boolean conjunction (DEC-002 area).
+// `&&` is not part of the language; the lexer emits an Illegal token
+// and prints a hint suggesting `and`.
+//
+// (`||` is left to the lexer because it is also valid syntax for a
+// zero-argument closure, e.g. `const f = || 42`. There is no analogous
+// ambiguity for `&&`.)
+//
+// vela_check_test runs the compiler and matches `expect_pattern` against
+// stderr. We match the unique "use 'and' instead" hint from the lexer.
+
+fn println(s: string) void
+
+fn main() void {
+    if 1 == 1 && 2 == 2 {
+        println("ok")
+    }
+}

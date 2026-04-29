@@ -9,6 +9,8 @@
 
 use token { Token, TokenKind, Pos, ends_stmt }
 
+fn eprintln(s: string) void
+
 pub struct Lexer {
     source: string
     filename: string
@@ -317,7 +319,15 @@ pub struct Lexer {
 
         // Amp: &, &=
         } else if self.ch == 38 { // &
-            if self.peek() == 61 {
+            if self.peek() == 38 { // &&
+                // Vela uses `and`, not `&&`. Reject early so the parser
+                // doesn't misinterpret the second `&` as the start of a
+                // reference expression.
+                eprintln("vela: error: '&&' is not a Vela operator; use 'and' instead")
+                self.advance()
+                self.advance()
+                tok = self.make_token(TokenKind.Illegal, "&&", pos)
+            } else if self.peek() == 61 {
                 self.advance()
                 tok = self.make_token(TokenKind.AmpEq, "&=", pos)
                 self.advance()
