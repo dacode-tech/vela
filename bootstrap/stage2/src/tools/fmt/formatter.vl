@@ -647,7 +647,7 @@ test "format_source collapses multiple blank lines" {
 }
 
 test "format_source idempotent" {
-    const input = "fn foo() {\n    return 1\n}\n"
+    const input = "fn foo() \{\n    return 1\n}\n"
     const r1 = format_source(input)
     const r2 = format_source(r1.output)
     assert_eq(r1.output == r2.output, true)

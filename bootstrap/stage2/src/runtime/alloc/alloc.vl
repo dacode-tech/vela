@@ -324,7 +324,7 @@ pub fn emit_alloc_globals(profile: &AllocProfile) string {
     if profile.alloc_config.hardened { hard_val = 1 }
     var gp_val: i64 = 0
     if profile.alloc_config.guard_pages { gp_val = 1 }
-    const lb = "{"
+    const lb = r"{"
     const rb = "}"
     var out = "; DEC-049 allocator configuration globals\n"
     out = "{out}@__vela_alloc_backend = internal constant i64 {backend_id}\n"

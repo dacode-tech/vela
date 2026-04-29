@@ -324,7 +324,7 @@ impl Parser {
 
         self.skip_newlines()
         if not self.check(TokenKind.LBrace) {
-            self.error(self.cur_pos(), "expected '{' after asm")
+            self.error(self.cur_pos(), "expected '\{' after asm")
             return Stmt.Expr(ExprStmt{ expr: Expr.IntLit(IntLitExpr{ value: "0", pos: asm_pos }) })
         }
         self.advance()  // consume {

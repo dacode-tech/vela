@@ -361,7 +361,7 @@ test "severity_name returns correct names" {
     assert_eq(severity_name(5) == "unknown", true)
 }
 test "extract_reason parses unsafe reason string" {
-    const line = "    unsafe(\"memory safety bypass\") {"
+    const line = "    unsafe(\"memory safety bypass\") \{"
     assert_eq(extract_reason(line) == "memory safety bypass", true)
     assert_eq(extract_reason("normal code") == "", true)
     assert_eq(extract_reason("") == "", true)

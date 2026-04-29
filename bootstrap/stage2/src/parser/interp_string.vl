@@ -1,0 +1,200 @@
+// parser/interp_string.vl — H-S2-004: pre-parse string interpolation.
+//
+// Split out of parser/expr.vl to keep both files under DEC-126's 700-LOC
+// hard cap. Helpers live on Parser (free `interpstr_*` helpers for pure
+// string scans) so they can surface diagnostics through `self.error`.
+
+use token { TokenKind, Pos }
+use ast {
+    Expr, StringLitExpr, InterpStrExpr,
+}
+use parser { Parser }
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+
+impl Parser {
+    pub fn parse_interpolation_expr(self: &mut Parser) Expr {
+        self.skip_newlines()
+        return self.parse_expr()
+    }
+
+    // H-S2-004: Pre-parse string interpolation at parse time.
+    // `value` is the raw lexed string-lit content (without quotes, with
+    // escapes). Returns Expr.StringLit when no `{` found, else
+    // Expr.InterpStr with parsed brace-expression children. Escape
+    // sequences are preserved verbatim in the emitted `parts` strings;
+    // codegen runs process_escape_sequences when emitting.
+    //
+    // Diagnostics are reported on `self` for malformed slots:
+    //   - empty `{}`             → "empty interpolation slot"
+    //   - unterminated `{...`    → "unterminated interpolation"
+    //   - extra tokens `{1 2}`   → "unexpected tokens in interpolation"
+    fn parse_interp_string(self: &mut Parser, value: string, pos: Pos, multiline: bool) Expr {
+        const len = strlen(value)
+        if not interpstr_has_brace(value, len) {
+            return Expr.StringLit(StringLitExpr{ value: value, pos: pos, raw: false, multiline: multiline })
+        }
+        var parts = List<string>.new()
+        var exprs = List<Expr>.new()
+        var current = ""
+        var part_start: u64 = 0
+        var i: u64 = 0
+        while i < len {
+            const ch = byte_at(value, i)
+            if ch == 92 and i + 1 < len {
+                // Escape sequence; preserve verbatim in the part.
+                i = i + 2
+                continue
+            }
+            if ch == 123 {
+                // String-literal-aware scan for matching `}`. Returns 0 if none.
+                const brace_end = interpstr_find_close(value, i + 1, len)
+                if brace_end == 0 {
+                    self.error(pos, "unterminated interpolation")
+                    if part_start < len {
+                        current = __vela_string_concat(current, value.slice(part_start, len))
+                    }
+                    part_start = len
+                    i = len
+                    break
+                }
+                const brace_start = i + 1
+                const brace_text = value.slice(brace_start, brace_end)
+                if strlen(brace_text) == 0 {
+                    self.error(pos, "empty interpolation slot")
+                    if i > part_start {
+                        current = __vela_string_concat(current, value.slice(part_start, i))
+                    }
+                    i = brace_end + 1
+                    part_start = i
+                    continue
+                }
+                // Flush literal segment up to `{` into current, push to parts.
+                if i > part_start {
+                    current = __vela_string_concat(current, value.slice(part_start, i))
+                }
+                parts.push(current)
+                current = ""
+                i = brace_end + 1
+                part_start = i
+                // Recursively parse the brace expression.
+                var sub = Parser.new(brace_text, "<interp>")
+                const e = sub.parse_interpolation_expr()
+                sub.skip_newlines()
+                if sub.error_count() != 0 {
+                    self.error(pos, "unexpected tokens in interpolation")
+                } else if sub.cur_kind() != TokenKind.EOF {
+                    self.error(pos, "unexpected tokens in interpolation")
+                }
+                exprs.push(e)
+                continue
+            }
+            i = i + 1
+        }
+        if part_start < len {
+            current = __vela_string_concat(current, value.slice(part_start, len))
+        }
+        parts.push(current)
+        if List.len(exprs) == 0 {
+            return Expr.StringLit(StringLitExpr{ value: value, pos: pos, raw: false, multiline: multiline })
+        }
+        return Expr.InterpStr(InterpStrExpr{ parts: parts, exprs: exprs, pos: pos })
+    }
+}
+
+fn interpstr_has_brace(s: string, len: u64) bool {
+    var i: u64 = 0
+    while i < len {
+        const ch = byte_at(s, i)
+        if ch == 92 and i + 1 < len {
+            i = i + 2
+            continue
+        }
+        if ch == 123 { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// Find the matching unescaped `}` for a `{` at index `start - 1`, while
+// tracking nested string literals so braces inside `"..."` / `r"..."`
+// segments inside the slot don't break the scan. Returns the index of the
+// matching `}`, or 0 if not found (0 is a sentinel — `}` cannot be at
+// index 0 because the opening `{` must precede it).
+//
+// Multi-line `"""..."""` / `r"""..."""` strings inside a slot are out of
+// scope for this scanner — the leading `"` is treated as the opener of a
+// normal string literal; if that misaligns the scan, the surrounding
+// brace mismatch is reported as `unterminated interpolation`.
+fn interpstr_find_close(s: string, start: u64, len: u64) u64 {
+    var i = start
+    var depth: u64 = 1
+    while i < len {
+        const cb = byte_at(s, i)
+        if cb == 92 and i + 1 < len {
+            const nx = byte_at(s, i + 1)
+            if nx == 34 {
+                // `\"` — opens an embedded `"..."` string literal whose
+                // internal quotes are encoded as `\"`. Scan until the
+                // matching `\"`, treating `\\` and other `\X` as escapes.
+                i = i + 2
+                for i < len {
+                    const sb = byte_at(s, i)
+                    if sb == 92 and i + 1 < len {
+                        if byte_at(s, i + 1) == 34 {
+                            i = i + 2
+                            break
+                        }
+                        i = i + 2
+                        continue
+                    }
+                    i = i + 1
+                }
+                continue
+            }
+            i = i + 2
+            continue
+        }
+        if cb == 34 {
+            // Bare `"` — opens an embedded string literal in a multi-line
+            // outer string (where internal quotes are not backslash-escaped).
+            // Scan until the matching `"`.
+            i = i + 1
+            for i < len {
+                const sb = byte_at(s, i)
+                if sb == 92 and i + 1 < len {
+                    i = i + 2
+                    continue
+                }
+                if sb == 34 {
+                    i = i + 1
+                    break
+                }
+                i = i + 1
+            }
+            continue
+        }
+        if cb == 114 and i + 1 < len and byte_at(s, i + 1) == 34 {
+            // Raw string `r"..."` — no escape processing; ends on first `"`.
+            i = i + 2
+            for i < len {
+                const sb = byte_at(s, i)
+                if sb == 34 {
+                    i = i + 1
+                    break
+                }
+                i = i + 1
+            }
+            continue
+        }
+        if cb == 123 { depth = depth + 1 }
+        if cb == 125 {
+            depth = depth - 1
+            if depth == 0 { return i }
+        }
+        i = i + 1
+    }
+    return 0
+}

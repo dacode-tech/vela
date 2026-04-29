@@ -252,7 +252,7 @@ fn parser_ascii_char(code: i64) string {
     if code == 94 { return "^" }
     if code == 95 { return "_" }
     if code == 96 { return "`" }
-    if code == 123 { return "{" }
+    if code == 123 { return r"{" }
     if code == 124 { return "|" }
     if code == 125 { return "}" }
     if code == 126 { return "~" }

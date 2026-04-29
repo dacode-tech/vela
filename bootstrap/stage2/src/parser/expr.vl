@@ -4,7 +4,6 @@ use token { Token, TokenKind, Pos, token_name }
 use ast {
     Expr, TypeExpr, Block, Stmt,
     IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
-    InterpStrExpr,
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, RangeExpr,
@@ -21,11 +20,6 @@ fn byte_at(s: string, idx: u64) u64
 impl Parser {
     fn parse_expr(self: &mut Parser) Expr {
         return self.parse_or_expr()
-    }
-
-    pub fn parse_interpolation_expr(self: &mut Parser) Expr {
-        self.skip_newlines()
-        return self.parse_expr()
     }
 
     fn parse_or_expr(self: &mut Parser) Expr {
@@ -245,14 +239,14 @@ impl Parser {
         }
         if self.check(TokenKind.StringLit) {
             const lex = self.advance_lexeme()
-            return interpstr_build(lex, pos, false)
+            return self.parse_interp_string(lex, pos, false)
         }
         if self.check(TokenKind.RawStringLit) {
             return Expr.StringLit(StringLitExpr{ value: self.advance_lexeme(), pos: pos, raw: true, multiline: false })
         }
         if self.check(TokenKind.MultiLineStringLit) {
             const lex = self.advance_lexeme()
-            return interpstr_build(lex, pos, true)
+            return self.parse_interp_string(lex, pos, true)
         }
         if self.check(TokenKind.MultiLineRawStringLit) {
             return Expr.StringLit(StringLitExpr{ value: self.advance_lexeme(), pos: pos, raw: true, multiline: true })
@@ -642,7 +636,7 @@ impl Parser {
         self.expect(TokenKind.RParen)
         self.skip_newlines()
         if not self.check(TokenKind.LBrace) {
-            self.error(self.cur_pos(), "expected '{' after unsafe(\"reason\")")
+            self.error(self.cur_pos(), "expected '\{' after unsafe(\"reason\")")
             return Expr.Unsafe(UnsafeExpr{
                 pos: kw_pos,
                 reason: reason,
@@ -653,110 +647,3 @@ impl Parser {
         return Expr.Unsafe(UnsafeExpr{ pos: kw_pos, reason: reason, body: body })
     }
 }
-
-// H-S2-004: Pre-parse string interpolation at parse time.
-// `value` is the raw lexed string-lit content (without quotes, with escapes).
-// Returns Expr.StringLit when no `{` found, else Expr.InterpStr with parsed
-// brace-expression children. Escape sequences are preserved verbatim in the
-// emitted `parts` strings; codegen runs process_escape_sequences when emitting.
-fn interpstr_build(value: string, pos: Pos, multiline: bool) Expr {
-    const len = strlen(value)
-    if not interpstr_has_brace(value, len) {
-        return Expr.StringLit(StringLitExpr{ value: value, pos: pos, raw: false, multiline: multiline })
-    }
-    var parts = List<string>.new()
-    var exprs = List<Expr>.new()
-    var current = ""
-    var part_start: u64 = 0
-    var i: u64 = 0
-    while i < len {
-        const ch = byte_at(value, i)
-        if ch == 92 and i + 1 < len {
-            // Escape sequence; preserve verbatim in the part.
-            i = i + 2
-            continue
-        }
-        if ch == 123 {
-            // Look ahead: must find a matching unescaped `}` to be a real
-            // interpolation. Otherwise leave the `{` as literal text.
-            const brace_end = interpstr_find_close(value, i + 1, len)
-            if brace_end == 0 {
-                // Unterminated — treat the rest as literal.
-                i = i + 1
-                continue
-            }
-            const brace_start = i + 1
-            const brace_text = value.slice(brace_start, brace_end)
-            // Empty brace `{}` — keep `{}` as literal in current segment.
-            if strlen(brace_text) == 0 {
-                if i > part_start {
-                    current = __vela_string_concat(current, value.slice(part_start, i))
-                }
-                current = __vela_string_concat(current, "{}")
-                i = brace_end + 1
-                part_start = i
-                continue
-            }
-            // Flush literal segment up to `{` into current, push to parts.
-            if i > part_start {
-                current = __vela_string_concat(current, value.slice(part_start, i))
-            }
-            parts.push(current)
-            current = ""
-            i = brace_end + 1
-            part_start = i
-            // Recursively parse the brace expression.
-            var sub = Parser.new(brace_text, "<interp>")
-            const e = sub.parse_interpolation_expr()
-            exprs.push(e)
-            continue
-        }
-        i = i + 1
-    }
-    if part_start < len {
-        current = __vela_string_concat(current, value.slice(part_start, len))
-    }
-    parts.push(current)
-    if List.len(exprs) == 0 {
-        return Expr.StringLit(StringLitExpr{ value: value, pos: pos, raw: false, multiline: multiline })
-    }
-    return Expr.InterpStr(InterpStrExpr{ parts: parts, exprs: exprs, pos: pos })
-}
-
-fn interpstr_has_brace(s: string, len: u64) bool {
-    var i: u64 = 0
-    while i < len {
-        const ch = byte_at(s, i)
-        if ch == 92 and i + 1 < len {
-            i = i + 2
-            continue
-        }
-        if ch == 123 { return true }
-        i = i + 1
-    }
-    return false
-}
-
-// Find the matching unescaped `}` for a `{` at index `start - 1`.
-// Returns the index of `}` if found, or 0 if not (0 is a sentinel because
-// the `}` cannot legally be at index 0 — there must be a `{` before it).
-fn interpstr_find_close(s: string, start: u64, len: u64) u64 {
-    var i = start
-    var depth: u64 = 1
-    while i < len {
-        const cb = byte_at(s, i)
-        if cb == 92 and i + 1 < len {
-            i = i + 2
-            continue
-        }
-        if cb == 123 { depth = depth + 1 }
-        if cb == 125 {
-            depth = depth - 1
-            if depth == 0 { return i }
-        }
-        i = i + 1
-    }
-    return 0
-}
-
-fn __vela_string_concat(a: string, b: string) string

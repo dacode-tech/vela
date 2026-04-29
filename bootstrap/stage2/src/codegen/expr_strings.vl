@@ -490,6 +490,9 @@ pub fn codegen_interpolated_string_expr(ctx: &mut CodegenCtx, e: &InterpStrExpr)
 // Returns a literal `{var.field}` string if `e` is a Field access on an
 // Ident whose type the codegen does not know (e.g. `use`-imported struct).
 // Returns "" if the expression should be codegened normally.
+// TODO(stage2, P-LIVE-050): cross-module struct field interpolation falls
+// back to literal text — drop this once cross-module field types are
+// reachable from this codegen pass.
 fn interpstr_field_fallback(ctx: &CodegenCtx, e: &Expr) string {
     match e {
         Expr.Field(fe) => {
@@ -502,7 +505,7 @@ fn interpstr_field_fallback(ctx: &CodegenCtx, e: &Expr) string {
                     // Type is known — let normal codegen handle it.
                     if str_eq(t, "") == 0 { return "" }
                     // Unknown type — emit the literal `{var.field}` text.
-                    return vela_str_concat3("{", vela_str_concat3(vname, ".", fname), "}")
+                    return vela_str_concat3(r"{", vela_str_concat3(vname, ".", fname), "}")
                 }
                 _ => { return "" }
             }
@@ -519,16 +522,16 @@ fn interpstr_infer_type(ctx: &CodegenCtx, e: &Expr) string {
     match e {
         Expr.Ident(id) => {
             const t = lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
-            if str_eq(t, "") != 0 { return t }
+            if str_eq(t, "") == 0 { return t }
         }
         Expr.Field(_) => {
             const t = infer_field_expr_type(ctx, e)
-            if str_eq(t, "") != 0 { return t }
+            if str_eq(t, "") == 0 { return t }
         }
         Expr.Call(ce) => {
             const cn = detect_callee_name(ctx, &ce)
             const rt = ctx.lookup_fn_ret_type(cn)
-            if str_eq(rt, "") != 0 { return rt }
+            if str_eq(rt, "") == 0 { return rt }
         }
         Expr.BoolLit(_) => { return "bool" }
         _ => {}
@@ -556,14 +559,14 @@ pub fn interp_concat(ctx: &mut CodegenCtx, a: u64, b: u64) u64 {
 
 fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) u64 {
     if interp_has_paren(expr_text) {
-        return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+        return emit_raw_string(ctx, vela_str_concat3(r"{", expr_text, "}"))
     }
     const dot_pos = interp_find_dot(expr_text)
     if dot_pos > 0 {
         const var_name = expr_text.slice(0, dot_pos)
         const field_name = expr_text.slice(dot_pos + 1, strlen(expr_text))
         if interp_find_dot(field_name) > 0 {
-            return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+            return emit_raw_string(ctx, vela_str_concat3(r"{", expr_text, "}"))
         }
         return interp_eval_field(ctx, var_name, field_name)
     }
@@ -580,7 +583,7 @@ fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) u64 {
         }
         return interp_to_string(ctx, val, lookup_sym_type(ctx, expr_text))
     }
-    return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+    return emit_raw_string(ctx, vela_str_concat3(r"{", expr_text, "}"))
 }
 
 fn interp_has_paren(s: string) bool {
@@ -596,7 +599,7 @@ fn interp_has_paren(s: string) bool {
 fn interp_eval_field(ctx: &mut CodegenCtx, var_name: string, field_name: string) u64 {
     const var_type = lookup_sym_type(ctx, var_name)
     if __expr_str_eq(var_type, "") {
-        return emit_raw_string(ctx, vela_str_concat3("{", vela_str_concat3(var_name, ".", field_name), "}"))
+        return emit_raw_string(ctx, vela_str_concat3(r"{", vela_str_concat3(var_name, ".", field_name), "}"))
     }
     const getter = vela_str_concat3(var_type, ".__field_get_", field_name)
     var fn_val = LLVMGetNamedFunction(ctx.module, getter)

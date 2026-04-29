@@ -178,14 +178,14 @@ pub fn interp_concat(ctx: &mut CodegenCtx, a: i64, b: i64) i64 {
 
 fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) i64 {
     if interp_has_paren(expr_text) {
-        return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+        return emit_raw_string(ctx, vela_str_concat3(r"{", expr_text, "}"))
     }
     const dot_pos = interp_find_dot(expr_text)
     if dot_pos > 0 {
         const var_name = expr_text.slice(0, dot_pos)
         const field_name = expr_text.slice(dot_pos + 1, strlen(expr_text))
         if interp_find_dot(field_name) > 0 {
-            return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+            return emit_raw_string(ctx, vela_str_concat3(r"{", expr_text, "}"))
         }
         return interp_eval_field(ctx, var_name, field_name)
     }
@@ -197,7 +197,7 @@ fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) i64 {
         }
         return interp_to_string(ctx, val, ctx.lookup_sym_type(expr_text))
     }
-    return emit_raw_string(ctx, vela_str_concat3("{", expr_text, "}"))
+    return emit_raw_string(ctx, vela_str_concat3(r"{", expr_text, "}"))
 }
 
 fn interp_has_paren(s: string) bool {
@@ -213,7 +213,7 @@ fn interp_has_paren(s: string) bool {
 fn interp_eval_field(ctx: &mut CodegenCtx, var_name: string, field_name: string) i64 {
     const var_type = ctx.lookup_sym_type(var_name)
     if str_eq(var_type, "") {
-        return emit_raw_string(ctx, vela_str_concat3("{", vela_str_concat3(var_name, ".", field_name), "}"))
+        return emit_raw_string(ctx, vela_str_concat3(r"{", vela_str_concat3(var_name, ".", field_name), "}"))
     }
     const getter = vela_str_concat3(var_type, ".__field_get_", field_name)
     var fn_val = LLVMGetNamedFunction(ctx.module, getter)

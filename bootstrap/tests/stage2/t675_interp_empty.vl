@@ -1,0 +1,8 @@
+// t675_interp_empty.vl — H-S2-004 fixup: empty interpolation slot is rejected.
+// vela_check_test expects --check to fail with the diagnostic below.
+
+fn println(s: string) void
+
+fn main() void {
+    println("x:{}")
+}

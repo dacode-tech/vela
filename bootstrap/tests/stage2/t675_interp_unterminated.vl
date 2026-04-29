@@ -1,0 +1,8 @@
+// t675_interp_unterminated.vl — H-S2-004 fixup: unterminated interpolation
+// slot (`{` with no matching `}`) is rejected.
+
+fn println(s: string) void
+
+fn main() void {
+    println("x:{abc")
+}

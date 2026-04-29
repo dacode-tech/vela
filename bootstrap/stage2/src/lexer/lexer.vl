@@ -112,7 +112,7 @@ pub struct Lexer {
             tok = self.make_token(TokenKind.RParen, ")", pos)
             self.advance()
         } else if self.ch == '{' {
-            tok = self.make_token(TokenKind.LBrace, "{", pos)
+            tok = self.make_token(TokenKind.LBrace, r"{", pos)
             self.advance()
         } else if self.ch == '}' {
             tok = self.make_token(TokenKind.RBrace, "}", pos)

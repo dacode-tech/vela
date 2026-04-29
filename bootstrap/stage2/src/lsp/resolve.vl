@@ -403,10 +403,10 @@ fn format_loc(uri: string, line: i64, col: i64, end_col: i64) string {
     const sc = json_format_kv("character", json_format_number(col))
     const el = json_format_kv("line", json_format_number(line))
     const ec = json_format_kv("character", json_format_number(end_col))
-    const s_obj = json_cat(json_cat("{", json_cat(sl, json_cat(", ", sc))), "}")
-    const e_obj = json_cat(json_cat("{", json_cat(el, json_cat(", ", ec))), "}")
-    const rng = json_cat(json_cat("{", json_cat(json_format_kv("start", s_obj), json_cat(", ", json_format_kv("end", e_obj)))), "}")
-    return json_cat(json_cat("{", json_cat(u, json_cat(", ", json_format_kv("range", rng)))), "}")
+    const s_obj = json_cat(json_cat(r"{", json_cat(sl, json_cat(", ", sc))), "}")
+    const e_obj = json_cat(json_cat(r"{", json_cat(el, json_cat(", ", ec))), "}")
+    const rng = json_cat(json_cat(r"{", json_cat(json_format_kv("start", s_obj), json_cat(", ", json_format_kv("end", e_obj)))), "}")
+    return json_cat(json_cat(r"{", json_cat(u, json_cat(", ", json_format_kv("range", rng)))), "}")
 }
 
 // ---------------------------------------------------------------------------

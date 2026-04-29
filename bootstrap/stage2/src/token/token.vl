@@ -342,7 +342,7 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.KwAwait => { return "await" }
         TokenKind.LParen => { return "(" }
         TokenKind.RParen => { return ")" }
-        TokenKind.LBrace => { return "{" }
+        TokenKind.LBrace => { return r"{" }
         TokenKind.RBrace => { return "}" }
         TokenKind.LBracket => { return "[" }
         TokenKind.RBracket => { return "]" }

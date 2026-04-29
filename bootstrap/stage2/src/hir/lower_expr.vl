@@ -41,8 +41,7 @@ impl Lowerer {
                 // H-S2-004: HIR has no interpolation node yet. Stage2 codegen
                 // operates on AST directly, so this lowering is informational
                 // only for HIR-based passes (currently HIR is not consumed by
-                // codegen). Lower as a placeholder string literal carrying the
-                // pre-parsed parts joined by "{}" markers.
+                // codegen). Lower as a placeholder string literal.
                 const ip = InterpStrExpr.__field_get_pos(x)
                 return hir_string_lit("<interp>", ip)
             }

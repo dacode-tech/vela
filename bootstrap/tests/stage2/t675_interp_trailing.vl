@@ -1,0 +1,8 @@
+// t675_interp_trailing.vl — H-S2-004 fixup: trailing tokens inside an
+// interpolation slot are rejected.
+
+fn println(s: string) void
+
+fn main() void {
+    println("x:{1 2}")
+}

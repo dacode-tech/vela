@@ -369,7 +369,7 @@ test "handle_shutdown sets state" {
 
 test "handle_did_open registers file" {
     var state = create_lsp_state()
-    handle_did_open(&mut state, "file:///main.vl", "fn test() void {}", 1)
+    handle_did_open(&mut state, "file:///main.vl", r"fn test() void {}", 1)
     assert_eq(state.open_files.len(), 1)
     assert_eq(state.open_files[0].uri, "file:///main.vl")
     assert_eq(state.open_files[0].version, 1)

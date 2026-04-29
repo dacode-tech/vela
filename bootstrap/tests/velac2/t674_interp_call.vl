@@ -3,6 +3,8 @@
 // EXPECT: field: 7
 // EXPECT: nested: 18
 // EXPECT: escape: {not interp}
+// EXPECT: bool: true
+// EXPECT: bool: false
 
 fn println(s: string) void
 
@@ -23,4 +25,9 @@ fn main() void {
     const p = make_point()
     println("nested: {double(p.y)}")
     println("escape: \{not interp\}")
+
+    const t: bool = true
+    const f: bool = false
+    println("bool: {t}")
+    println("bool: {f}")
 }

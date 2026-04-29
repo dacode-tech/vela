@@ -323,7 +323,7 @@ test "is_block_comment start and end" {
 test "is_import_line" {
     assert_eq(is_import_line("use std.io"), true)
     assert_eq(is_import_line("  use mymod"), true)
-    assert_eq(is_import_line("fn foo() {}"), false)
+    assert_eq(is_import_line(r"fn foo() {}"), false)
     assert_eq(is_import_line(""), false)
     assert_eq(is_import_line("// use std.io"), false)
 }
@@ -338,8 +338,8 @@ test "classify_import" {
 }
 
 test "should_indent_after" {
-    assert_eq(should_indent_after("fn foo() {"), true)
-    assert_eq(should_indent_after("if x > 0 {"), true)
+    assert_eq(should_indent_after(r"fn foo() {"), true)
+    assert_eq(should_indent_after(r"if x > 0 {"), true)
     assert_eq(should_indent_after("args("), true)
     assert_eq(should_indent_after("return 42"), false)
     assert_eq(should_indent_after(""), false)
@@ -354,8 +354,8 @@ test "should_dedent_before" {
 }
 
 test "needs_space_before_brace" {
-    assert_eq(needs_space_before_brace("fn foo(){"), true)
-    assert_eq(needs_space_before_brace("fn foo() {"), false)
+    assert_eq(needs_space_before_brace(r"fn foo(){"), true)
+    assert_eq(needs_space_before_brace(r"fn foo() {"), false)
     assert_eq(needs_space_before_brace("no brace"), false)
 }
 
