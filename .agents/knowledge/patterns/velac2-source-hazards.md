@@ -8,10 +8,18 @@
 
 ## H-S2-001: Cross-file `pub fn` name collisions silently link-corrupt velac2_frozen
 
-**Symptom:** After splitting a file or adding a new `pub fn`, `velac2_frozen`
-builds cleanly but crashes on unrelated inputs with `EXC_BAD_ACCESS` or
-segfaults deep inside an unrelated pass (e.g., MIR liveness). Stack trace
-often points to a struct field access hundreds of LOC away from the real
+**Status:** ✅ Pre-commit guard landed in commit 9f12f0b. The bazel
+test `//bootstrap/stage2:pub_fn_no_new_dupes_test` extracts the
+duplicate-name list at build time and fails when any new dupe appears
+outside the 19-name pre-existing allowlist. New `pub fn` additions
+that collide with another file are caught immediately — no runtime
+symptom required.
+
+**Symptom (historical, when guard wasn't running):** After splitting a
+file or adding a new `pub fn`, `velac2_frozen` builds cleanly but
+crashes on unrelated inputs with `EXC_BAD_ACCESS` or segfaults deep
+inside an unrelated pass (e.g., MIR liveness). Stack trace often
+points to a struct field access hundreds of LOC away from the real
 cause.
 
 **Root cause:** Two `pub fn` definitions with the same simple name in
