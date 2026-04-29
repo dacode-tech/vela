@@ -42,6 +42,7 @@
 
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary", "vela_runtime_header_meta")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
+load("//bazel/rules_vela:pub_fn_dup_test.bzl", "pub_fn_dup_test")
 
 # ============================================================
 # JSON parser tier selection (kconfig-style build configuration)
@@ -963,4 +964,41 @@ exports_files(
         "runtime/tui_helpers.ll",
     ],
     visibility = ["//bootstrap/tests:__pkg__"],
+)
+
+# H-S2-001 guard: detect new cross-file `pub fn` name collisions.
+# velac2 links every `pub fn` to a single global symbol per simple
+# name; two `pub fn foo` in different files silently corrupt calls
+# when signatures differ. See:
+#   .agents/knowledge/patterns/velac2-source-hazards.md (H-S2-001)
+#
+# The allowlist below is the baseline of pre-existing dupes (P-LIVE-010
+# family). Any NEW dupe fails the test and forces the contributor to
+# rename. To shrink the allowlist later, simply remove an entry and
+# verify the test still passes.
+pub_fn_dup_test(
+    name = "pub_fn_no_new_dupes_test",
+    size = "small",
+    srcs = glob(["src/**/*.vl"]),
+    allowlist = [
+        "align_up",
+        "capability_name",
+        "const_int",
+        "format_mode_name",
+        "is_power_of_two",
+        "json_array_count",
+        "json_array_get",
+        "json_detect_type",
+        "json_object_count",
+        "json_object_get",
+        "json_object_keys",
+        "json_parse_bool",
+        "json_parse_number",
+        "json_parse_string",
+        "json_skip_value",
+        "json_validate",
+        "json_validate_string",
+        "phase_name",
+        "profile_for_target",
+    ],
 )
