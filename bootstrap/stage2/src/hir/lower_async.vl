@@ -36,6 +36,7 @@ use ast {
     ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
     ForStmt, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
     IdentExpr, CallExpr, BinaryExpr, UnaryExpr, FieldExpr, IndexExpr,
+    InterpStrExpr,
     SliceExpr, BitSliceExpr, PropagateExpr, FallbackExpr,
     StructLitExpr, ArrayLitExpr, FieldInit,
     IfExpr, MatchExpr, MatchArm,
@@ -293,6 +294,18 @@ fn count_awaits_in_expr(e: &Expr) u64 {
         Expr.IntLit(_) => { return 0 }
         Expr.FloatLit(_) => { return 0 }
         Expr.StringLit(_) => { return 0 }
+        Expr.InterpStr(istr) => {
+            const exprs = InterpStrExpr.__field_get_exprs(istr)
+            const n = List.len(exprs)
+            var total: u64 = 0
+            var i: u64 = 0
+            while i < n {
+                const e2 = exprs[i]
+                total = total + count_awaits_in_expr(&e2)
+                i = i + 1
+            }
+            return total
+        }
         Expr.BoolLit(_) => { return 0 }
     }
 }

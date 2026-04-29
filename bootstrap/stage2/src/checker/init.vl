@@ -9,6 +9,7 @@
 use token { Pos }
 use ast {
     Stmt, Expr, Block,
+    InterpStrExpr,
     ForIter, ForRange,
 }
 use checker { Checker, Scope }
@@ -308,6 +309,16 @@ impl Checker {
             Expr.IntLit(_) => {}
             Expr.FloatLit(_) => {}
             Expr.StringLit(_) => {}
+            Expr.InterpStr(istr) => {
+                const exprs = InterpStrExpr.__field_get_exprs(istr)
+                const n = List.len(exprs)
+                var i: u64 = 0
+                while i < n {
+                    const e2 = exprs[i]
+                    self.check_init_expr(tracker, &e2)
+                    i = i + 1
+                }
+            }
             Expr.BoolLit(_) => {}
             Expr.Binary(b) => {
                 self.check_init_expr(tracker, &b.left)

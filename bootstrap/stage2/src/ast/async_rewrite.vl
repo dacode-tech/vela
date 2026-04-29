@@ -22,6 +22,7 @@ use ast {
     ForStmt, BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
     ForIter, ForRange,
     Block, Expr, IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    InterpStrExpr,
     BinaryExpr, UnaryExpr,
     CallExpr, FieldExpr, IndexExpr,
     SliceExpr, BitSliceExpr, PropagateExpr, FallbackExpr,
@@ -251,6 +252,29 @@ pub fn rewrite_expr(e: &Expr, params: &List<string>, lifted: &List<string>,
             return Expr.StringLit(StringLitExpr{
                 value: v.value, pos: v.pos,
                 raw: v.raw, multiline: v.multiline,
+            })
+        }
+        Expr.InterpStr(istr) => {
+            const old_parts = InterpStrExpr.__field_get_parts(istr)
+            const old_exprs = InterpStrExpr.__field_get_exprs(istr)
+            const istr_pos = InterpStrExpr.__field_get_pos(istr)
+            var new_parts = List<string>.new()
+            var pi: u64 = 0
+            const pn = List.len(old_parts)
+            while pi < pn {
+                new_parts.push(old_parts[pi])
+                pi = pi + 1
+            }
+            var new_exprs = List<Expr>.new()
+            const en = List.len(old_exprs)
+            var ei: u64 = 0
+            while ei < en {
+                const old_e = old_exprs[ei]
+                new_exprs.push(rewrite_expr(&old_e, params, lifted, async_names))
+                ei = ei + 1
+            }
+            return Expr.InterpStr(InterpStrExpr{
+                parts: new_parts, exprs: new_exprs, pos: istr_pos,
             })
         }
         Expr.BoolLit(v) => {

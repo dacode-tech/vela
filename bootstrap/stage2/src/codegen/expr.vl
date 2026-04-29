@@ -8,6 +8,7 @@
 use ast {
     Expr, Block,
     IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    InterpStrExpr,
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
@@ -135,6 +136,7 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         Expr.FloatLit(e) => { return codegen_float_lit(ctx, &e) }
         Expr.BoolLit(e) => { return codegen_bool_lit(ctx, &e) }
         Expr.StringLit(e) => { return codegen_string_lit(ctx, &e) }
+        Expr.InterpStr(e) => { return codegen_interpolated_string_expr(ctx, &e) }
         Expr.Ident(e) => { return codegen_ident(ctx, &e) }
         Expr.Binary(e) => { return codegen_binary(ctx, &e) }
         Expr.Unary(e) => { return codegen_unary(ctx, &e) }
@@ -233,6 +235,7 @@ pub fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
 pub fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
     match expr {
         Expr.StringLit(_) => { return true }
+        Expr.InterpStr(_) => { return true }
         Expr.Ident(id) => {
             const t = lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
             if __expr_str_eq(t, "string") { return true }

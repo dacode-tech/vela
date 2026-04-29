@@ -6,6 +6,7 @@
 use ast {
     Expr, Block,
     IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    InterpStrExpr,
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
@@ -436,6 +437,103 @@ pub fn codegen_interpolated_string(ctx: &mut CodegenCtx, raw: string) u64 {
         return emit_raw_string(ctx, "")
     }
     return result
+}
+
+// H-S2-004: codegen for pre-parsed interpolated strings.
+// Iterates parts/exprs in lockstep, emitting literal segments and converting
+// embedded expression values to strings via interp_to_string. Type inference
+// for the embedded exprs uses infer_field_expr_type (handles Ident/Field/
+// Call/Index roots); unknown types default to i64.
+pub fn codegen_interpolated_string_expr(ctx: &mut CodegenCtx, e: &InterpStrExpr) u64 {
+    var result: u64 = 0
+    const parts = InterpStrExpr.__field_get_parts(e)
+    const exprs = InterpStrExpr.__field_get_exprs(e)
+    const n = List.len(exprs)
+    var i: u64 = 0
+    while i < n {
+        const part_text = parts[i]
+        if strlen(part_text) > 0 {
+            const processed = process_escape_sequences(part_text)
+            const lit_val = emit_string_with_len(ctx, processed, g_escape_out_len)
+            result = interp_concat(ctx, result, lit_val)
+        }
+        const ex = exprs[i]
+        // Graceful fallback for Field access on a receiver of unknown type
+        // (e.g. cross-module struct via `use`, P-LIVE-050). The pre-Option-B
+        // path emitted the literal `{var.field}` text; preserve that behavior
+        // so existing call sites continue to compile.
+        const fallback = interpstr_field_fallback(ctx, &ex)
+        if str_eq(fallback, "") == 0 {
+            const lit_val = emit_raw_string(ctx, fallback)
+            result = interp_concat(ctx, result, lit_val)
+            i = i + 1
+            continue
+        }
+        const expr_val = codegen_expr(ctx, &ex)
+        const type_hint = interpstr_infer_type(ctx, &ex)
+        const str_val = interp_to_string(ctx, expr_val, type_hint)
+        result = interp_concat(ctx, result, str_val)
+        i = i + 1
+    }
+    const last_text = parts[n]
+    if strlen(last_text) > 0 {
+        const processed = process_escape_sequences(last_text)
+        const lit_val = emit_string_with_len(ctx, processed, g_escape_out_len)
+        result = interp_concat(ctx, result, lit_val)
+    }
+    if result == 0 {
+        return emit_raw_string(ctx, "")
+    }
+    return result
+}
+
+// Returns a literal `{var.field}` string if `e` is a Field access on an
+// Ident whose type the codegen does not know (e.g. `use`-imported struct).
+// Returns "" if the expression should be codegened normally.
+fn interpstr_field_fallback(ctx: &CodegenCtx, e: &Expr) string {
+    match e {
+        Expr.Field(fe) => {
+            const recv = FieldExpr.__field_get_x(fe)
+            const fname = FieldExpr.__field_get_field(fe)
+            match recv {
+                Expr.Ident(id) => {
+                    const vname = IdentExpr.__field_get_name(id)
+                    const t = lookup_sym_type(ctx, vname)
+                    // Type is known — let normal codegen handle it.
+                    if str_eq(t, "") == 0 { return "" }
+                    // Unknown type — emit the literal `{var.field}` text.
+                    return vela_str_concat3("{", vela_str_concat3(vname, ".", fname), "}")
+                }
+                _ => { return "" }
+            }
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// Best-effort type inference for an interpolation-embedded expression.
+// Returns one of "string", "bool", "i64", or "" (treated as i64 by interp_to_string).
+fn interpstr_infer_type(ctx: &CodegenCtx, e: &Expr) string {
+    if expr_is_string(ctx, e) { return "string" }
+    match e {
+        Expr.Ident(id) => {
+            const t = lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
+            if str_eq(t, "") != 0 { return t }
+        }
+        Expr.Field(_) => {
+            const t = infer_field_expr_type(ctx, e)
+            if str_eq(t, "") != 0 { return t }
+        }
+        Expr.Call(ce) => {
+            const cn = detect_callee_name(ctx, &ce)
+            const rt = ctx.lookup_fn_ret_type(cn)
+            if str_eq(rt, "") != 0 { return rt }
+        }
+        Expr.BoolLit(_) => { return "bool" }
+        _ => {}
+    }
+    return "i64"
 }
 
 pub fn interp_concat(ctx: &mut CodegenCtx, a: u64, b: u64) u64 {

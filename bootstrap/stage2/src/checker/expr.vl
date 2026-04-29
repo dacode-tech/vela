@@ -5,6 +5,7 @@ fn __vela_string_concat(a: string, b: string) string
 use token { TokenKind, Pos }
 use ast {
     Stmt, Expr, Block, CallExpr,
+    InterpStrExpr,
     ForIter, ForRange,
 }
 use types {
@@ -275,6 +276,18 @@ impl Checker {
                 return mk_f64()
             }
             Expr.StringLit(_) => {
+                return mk_string()
+            }
+            Expr.InterpStr(istr) => {
+                // H-S2-004: type-check embedded exprs for side effects, then return string.
+                const exprs = InterpStrExpr.__field_get_exprs(istr)
+                const n = List.len(exprs)
+                var i: u64 = 0
+                while i < n {
+                    const e2 = exprs[i]
+                    self.check_expr(&e2)
+                    i = i + 1
+                }
                 return mk_string()
             }
             Expr.BoolLit(_) => {

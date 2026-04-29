@@ -397,6 +397,7 @@ pub enum Expr {
     Spread(SpreadExpr)
     Unsafe(UnsafeExpr)
     Await(AwaitExpr)
+    InterpStr(InterpStrExpr)
 }
 
 pub struct IdentExpr {
@@ -419,6 +420,16 @@ pub struct StringLitExpr {
     pos: Pos
     raw: bool
     multiline: bool
+}
+
+// H-S2-004: pre-parsed interpolated string. Parts and exprs alternate;
+// reconstruction = parts[0] + render(exprs[0]) + parts[1] + ... + parts[N]
+// where N = exprs.len(). When exprs.len() == 0 the parser uses StringLit
+// instead, but consumers should still tolerate the empty case defensively.
+pub struct InterpStrExpr {
+    parts: List<string>
+    exprs: List<Expr>
+    pos: Pos
 }
 
 pub struct BoolLitExpr {

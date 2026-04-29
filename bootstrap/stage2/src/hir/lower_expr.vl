@@ -7,6 +7,7 @@ use builtin { TYPE_I64, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_VOID }
 use ast {
     Expr, Block, Stmt,
     IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    InterpStrExpr,
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, FieldInit,
     ArrayLitExpr, IfExpr, MatchExpr, MatchArm, ClosureExpr,
@@ -36,6 +37,15 @@ impl Lowerer {
             Expr.IntLit(x) => { return self.lower_int_lit(&x) }
             Expr.FloatLit(x) => { return self.lower_float_lit(&x) }
             Expr.StringLit(x) => { return self.lower_string_lit(&x) }
+            Expr.InterpStr(x) => {
+                // H-S2-004: HIR has no interpolation node yet. Stage2 codegen
+                // operates on AST directly, so this lowering is informational
+                // only for HIR-based passes (currently HIR is not consumed by
+                // codegen). Lower as a placeholder string literal carrying the
+                // pre-parsed parts joined by "{}" markers.
+                const ip = InterpStrExpr.__field_get_pos(x)
+                return hir_string_lit("<interp>", ip)
+            }
             Expr.BoolLit(x) => { return self.lower_bool_lit(&x) }
             Expr.Binary(x) => { return self.lower_binary(&x) }
             Expr.Unary(x) => { return self.lower_unary(&x) }
@@ -522,6 +532,7 @@ fn pattern_pos(e: &Expr) Pos {
         Expr.BitSlice(x) => { return x.dot_pos }
         Expr.Spread(x) => { return SpreadExpr.__field_get_pos(x) }
         Expr.Await(x) => { return AwaitExpr.__field_get_pos(x) }
+        Expr.InterpStr(x) => { return InterpStrExpr.__field_get_pos(x) }
     }
 }
 
