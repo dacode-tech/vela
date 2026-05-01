@@ -1,0 +1,33 @@
+// runtime/fs_helpers.vl -- Header for fs_helpers.ll (portable filesystem
+// libc shims).
+//
+// Forward-declares public symbols so velac2 emits a typed .vlmeta sidecar.
+// Platform-specific symbols (struct stat / dirent layout, errno location)
+// live in fs_helpers_<platform>.vl + .ll and are selected via Bazel.
+//
+// HEADER FILE -- no bodies.
+
+fn fs_open_read(path: string) i64
+fn fs_open_write(path: string, mode: i64) i64
+fn fs_open_append(path: string, mode: i64) i64
+fn fs_close(fd: i64) i64
+fn fs_read(fd: i64, buf: i64, count: i64) i64
+fn fs_write(fd: i64, buf: i64, count: i64) i64
+fn fs_unlink(path: string) i64
+fn fs_rename(old: string, new: string) i64
+fn fs_mkdir(path: string, mode: i64) i64
+fn fs_access_exists(path: string) i64
+fn fs_lseek_end(fd: i64) i64
+fn fs_lseek_set(fd: i64, off: i64) i64
+fn fs_realpath(path: string) i64
+fn fs_opendir(path: string) i64
+fn fs_closedir(dir: i64) i64
+fn fs_buf_alloc(size: i64) i64
+fn fs_buf_free(addr: i64) void
+fn fs_buf_store_byte(addr: i64, val: i64) void
+fn fs_cstr_strlen(addr: i64) i64
+fn fs_buf_memcpy(dst: i64, src: i64, size: i64) void
+fn fs_make_string(addr: i64, len: i64) string
+fn fs_cstr_to_string(addr: i64) string
+fn fs_libc_free(addr: i64) void
+fn fs_getpid() i64

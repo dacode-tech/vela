@@ -356,6 +356,7 @@ filegroup(
         "runtime/async/atomic_shims.ll",
         "runtime/async/thread_shims.ll",
         "runtime/net_helpers.ll",
+        "runtime/fs_helpers.ll",
         "runtime/abi_flags.ll",
         "runtime/tui_helpers.ll",
         "runtime/asm_shims.ll",
@@ -370,6 +371,11 @@ filegroup(
         ":linux_aarch64": ["runtime/process_ffi_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/process_ffi_shims_linux_x86_64.ll"],
         "//conditions:default": ["runtime/process_ffi_shims_stub.ll"],
+    }) + select({
+        ":linux_aarch64": ["runtime/fs_helpers_linux_aarch64.ll"],
+        ":linux_x86_64":  ["runtime/fs_helpers_linux_x86_64.ll"],
+        "@platforms//os:macos": ["runtime/fs_helpers_darwin.ll"],
+        "//conditions:default":  ["runtime/fs_helpers_stub.ll"],
     }) + [
         # pf-4d-B: weak fallback for worker_main dispatcher + __vela_proc_exit.
         "runtime/isolated_worker_main_shim.ll",
@@ -408,6 +414,7 @@ _RUNTIME_HEADERS = [
     "llvm_shims",
     "marshal_shims",
     "net_helpers",
+    "fs_helpers",
     "target_helper",
     "token_list_shims",
     "tui_helpers",
@@ -443,11 +450,23 @@ vela_runtime_header_meta(
     compiler = ":velac2_frozen",
 )
 
+vela_runtime_header_meta(
+    name = "runtime_meta_fs_helpers_platform",
+    src = select({
+        ":linux_aarch64": "runtime/fs_helpers_linux_aarch64.vl",
+        ":linux_x86_64":  "runtime/fs_helpers_linux_x86_64.vl",
+        "@platforms//os:macos": "runtime/fs_helpers_darwin.vl",
+        "//conditions:default": "runtime/fs_helpers_stub.vl",
+    }),
+    compiler = ":velac2_frozen",
+)
+
 filegroup(
     name = "runtime_header_metas",
     srcs = [":runtime_meta_" + h for h in _RUNTIME_HEADERS] + [
         ":runtime_meta_security_shims",
         ":runtime_meta_process_ffi_shims",
+        ":runtime_meta_fs_helpers_platform",
     ],
 )
 
@@ -521,7 +540,21 @@ llc_object(
     "marshal_shims.ll",
     "isolated_dispatch_shims.ll",
     "isolated_worker_main_shim.ll",
+    "fs_helpers.ll",
 ]]
+
+# Platform-specific fs_helpers (struct stat / dirent layout, errno location)
+llc_object(
+    name = "s2rt_fs_helpers_platform",
+    src = select({
+        ":linux_aarch64": "runtime/fs_helpers_linux_aarch64.ll",
+        ":linux_x86_64":  "runtime/fs_helpers_linux_x86_64.ll",
+        "@platforms//os:macos": "runtime/fs_helpers_darwin.ll",
+        "//conditions:default":  "runtime/fs_helpers_stub.ll",
+    }),
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
 
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
 llc_object(
@@ -613,6 +646,8 @@ filegroup(
         ":s2rt_process_ffi_shims",
         ":s2rt_marshal_shims",
         ":s2rt_isolated_worker_main_shim",
+        ":s2rt_fs_helpers",
+        ":s2rt_fs_helpers_platform",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -645,6 +680,8 @@ filegroup(
         ":s2rt_security_shims",
         ":s2rt_process_ffi_shims",
         ":s2rt_marshal_shims",
+        ":s2rt_fs_helpers",
+        ":s2rt_fs_helpers_platform",
         # DEC-039 pf-4d-A: shim KEPT here because tests using this
         # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
         # smoke tests that declare @isolated foreign blocks but never
@@ -670,6 +707,7 @@ _STDLIB_MODULES = [
     "src/stdlib/collections.vl",
     "src/stdlib/io.vl",
     "src/stdlib/fs.vl",
+    "src/stdlib/fs_io.vl",
     "src/stdlib/hash.vl",
     "src/stdlib/unicode.vl",
     "src/stdlib/time.vl",
@@ -940,6 +978,16 @@ exports_files(
         "runtime/marshal_shims.ll",
         "runtime/net_helpers.vl",
         "runtime/net_helpers.ll",
+        "runtime/fs_helpers.vl",
+        "runtime/fs_helpers.ll",
+        "runtime/fs_helpers_darwin.vl",
+        "runtime/fs_helpers_darwin.ll",
+        "runtime/fs_helpers_linux_aarch64.vl",
+        "runtime/fs_helpers_linux_aarch64.ll",
+        "runtime/fs_helpers_linux_x86_64.vl",
+        "runtime/fs_helpers_linux_x86_64.ll",
+        "runtime/fs_helpers_stub.vl",
+        "runtime/fs_helpers_stub.ll",
         "runtime/process_ffi_shims_linux_aarch64.vl",
         "runtime/process_ffi_shims_linux_aarch64.ll",
         "runtime/process_ffi_shims_linux_x86_64.vl",

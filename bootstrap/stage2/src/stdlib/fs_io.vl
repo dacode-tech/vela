@@ -1,0 +1,687 @@
+// stdlib/fs_io.vl -- Real filesystem I/O operations (p33-A1).
+//
+// Wraps libc syscalls (open/read/write/close/mkdir/rename/unlink/stat/
+// readdir/realpath) declared in runtime/fs_helpers.ll + the per-platform
+// fs_helpers_<platform>.ll companion.
+//
+// Result-type discipline: every public API returns a *flat* result struct
+// declared in this module (no embedded FsError / FileInfo from fs.vl).
+// All field reads of these results are therefore in-module reads, which
+// avoids H-S2-003 (cross-module struct-field reads return garbage). The
+// `error_code` field uses the same numeric space as fs_error_name in
+// fs.vl (0=none, 1=not_found, 2=permission, ...).
+//
+// Hazard discipline:
+//  * H-S2-001: all public symbols are `fs_*`-prefixed; no name collides
+//    with the existing fs.vl surface (fs_path_join, fs_basename, ...).
+//  * H-S2-003: result structs use only primitive fields + (one) string +
+//    (one) List<string>; no nested cross-module struct references.
+//  * H-S2-005/-007: only List<string> is used (read_dir/walk); pushing
+//    primitive-pointer string values is the safe variant.
+
+fn println(s: string) void
+
+// ---- Vela string -> raw byte primitives reused from io.vl runtime ----
+fn __libc_strlen(s: string) i64
+fn byte_at(s: string, i: i64) i64
+
+// ---- fs_helpers.ll FFI ----
+fn fs_open_read(path: string) i64
+fn fs_open_write(path: string, mode: i64) i64
+fn fs_close(fd: i64) i64
+fn fs_read(fd: i64, buf: i64, count: i64) i64
+fn fs_write(fd: i64, buf: i64, count: i64) i64
+fn fs_unlink(path: string) i64
+fn fs_rename(old: string, new: string) i64
+fn fs_mkdir(path: string, mode: i64) i64
+fn fs_access_exists(path: string) i64
+fn fs_lseek_end(fd: i64) i64
+fn fs_lseek_set(fd: i64, off: i64) i64
+fn fs_realpath(path: string) i64
+fn fs_opendir(path: string) i64
+fn fs_closedir(dir: i64) i64
+fn fs_buf_alloc(size: i64) i64
+fn fs_buf_free(addr: i64) void
+fn fs_buf_store_byte(addr: i64, val: i64) void
+fn fs_buf_memcpy(dst: i64, src: i64, size: i64) void
+fn fs_make_string(addr: i64, len: i64) string
+fn fs_cstr_to_string(addr: i64) string
+fn fs_cstr_strlen(addr: i64) i64
+fn fs_libc_free(addr: i64) void
+fn fs_getpid() i64
+fn fs_stat_size(path: string) i64
+fn fs_stat_mode(path: string) i64
+fn fs_stat_kind(path: string) i64
+fn fs_readdir_name(dir: i64) i64
+fn fs_errno() i64
+
+// ---------------------------------------------------------------------------
+// Result types (flat — no nested cross-module structs)
+// ---------------------------------------------------------------------------
+
+pub struct FsReadResult {
+    ok: bool
+    contents: string
+    error_code: i64
+    error_path: string
+}
+
+pub struct FsWriteResult {
+    ok: bool
+    bytes: i64
+    error_code: i64
+    error_path: string
+}
+
+pub struct FsListResult {
+    ok: bool
+    entries: List<string>
+    error_code: i64
+    error_path: string
+}
+
+pub struct FsStatResult {
+    ok: bool
+    size: i64
+    kind: i64
+    permissions: i64
+    error_code: i64
+    error_path: string
+}
+
+pub struct FsPathResult {
+    ok: bool
+    path: string
+    error_code: i64
+    error_path: string
+}
+
+// ---------------------------------------------------------------------------
+// Cross-module field accessors
+// External callers must use these to read fields (H-S2-003).
+// ---------------------------------------------------------------------------
+
+pub fn fs_read_ok(r: FsReadResult) bool { r.ok }
+pub fn fs_read_contents(r: FsReadResult) string { r.contents }
+pub fn fs_read_error_code(r: FsReadResult) i64 { r.error_code }
+
+pub fn fs_write_ok(r: FsWriteResult) bool { r.ok }
+pub fn fs_write_bytes(r: FsWriteResult) i64 { r.bytes }
+pub fn fs_write_error_code(r: FsWriteResult) i64 { r.error_code }
+
+pub fn fs_list_ok(r: FsListResult) bool { r.ok }
+pub fn fs_list_count(r: FsListResult) i64 { r.entries.len() }
+pub fn fs_list_contains(r: &FsListResult, name: string) bool {
+    if not r.ok { return false }
+    var i: i64 = 0
+    while i < r.entries.len() {
+        if r.entries[i] == name {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+pub fn fs_list_entry_at(r: FsListResult, i: i64) string { r.entries[i] }
+pub fn fs_list_error_code(r: FsListResult) i64 { r.error_code }
+
+pub fn fs_stat_ok(r: FsStatResult) bool { r.ok }
+pub fn fs_stat_result_size(r: FsStatResult) i64 { r.size }
+pub fn fs_stat_result_kind(r: FsStatResult) i64 { r.kind }
+pub fn fs_stat_error_code(r: FsStatResult) i64 { r.error_code }
+
+pub fn fs_path_ok(r: FsPathResult) bool { r.ok }
+pub fn fs_path_value(r: FsPathResult) string { r.path }
+pub fn fs_path_error_code(r: FsPathResult) i64 { r.error_code }
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+// Map a libc errno to the FsError code-space used by fs_error_name in fs.vl.
+//   0 = none, 1 = not_found, 2 = permission, 3 = exists, 4 = not_dir,
+//   5 = is_dir, 6 = not_empty, 7 = io_error, 8 = too_many_links,
+//   9 = name_too_long, 10 = no_space.
+// errno mappings (Linux + macOS share these numbers for the entries we map):
+//   ENOENT=2, EACCES=13, EEXIST=17, ENOTDIR=20, EISDIR=21, ENOTEMPTY=39
+//   (66 on macOS), EMLINK=31, ENAMETOOLONG=36 (63 on macOS), ENOSPC=28.
+fn fs_io_map_errno(e: i64) i64 {
+    if e == 2 { return 1 }
+    if e == 13 { return 2 }
+    if e == 17 { return 3 }
+    if e == 20 { return 4 }
+    if e == 21 { return 5 }
+    if e == 39 { return 6 }
+    if e == 66 { return 6 }
+    if e == 31 { return 8 }
+    if e == 36 { return 9 }
+    if e == 63 { return 9 }
+    if e == 28 { return 10 }
+    return 7
+}
+
+fn fs_io_current_errno_code() i64 {
+    return fs_io_map_errno(fs_errno())
+}
+
+// Process-local monotonic counter for tmp-name uniqueness within a process.
+// Combined with getpid() so concurrent processes do not collide either.
+// Documented as "single-writer atomic" — concurrent writers to the same
+// final path must coordinate at a higher layer.
+var __FS_IO_TMP_COUNTER: i64 = 0
+
+fn fs_io_next_tmp_id() i64 {
+    __FS_IO_TMP_COUNTER = __FS_IO_TMP_COUNTER + 1
+    return __FS_IO_TMP_COUNTER
+}
+
+fn fs_io_tmp_name(path: string) string {
+    const pid = fs_getpid()
+    const seq = fs_io_next_tmp_id()
+    return "{path}.tmp.{pid}.{seq}"
+}
+
+// ---------------------------------------------------------------------------
+// File reading
+// ---------------------------------------------------------------------------
+
+pub fn fs_read_file(path: string) FsReadResult {
+    const fd = fs_open_read(path)
+    if fd < 0 {
+        return FsReadResult{
+            ok: false,
+            contents: "",
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    const size = fs_lseek_end(fd)
+    if size < 0 {
+        const ec = fs_io_current_errno_code()
+        fs_close(fd)
+        return FsReadResult{
+            ok: false,
+            contents: "",
+            error_code: ec,
+            error_path: path,
+        }
+    }
+    fs_lseek_set(fd, 0)
+    if size == 0 {
+        fs_close(fd)
+        return FsReadResult{
+            ok: true,
+            contents: "",
+            error_code: 0,
+            error_path: "",
+        }
+    }
+    const buf = fs_buf_alloc(size + 1)
+    if buf == 0 {
+        fs_close(fd)
+        return FsReadResult{
+            ok: false,
+            contents: "",
+            error_code: 7,
+            error_path: path,
+        }
+    }
+    var total: i64 = 0
+    var read_err = false
+    for total < size {
+        const n = fs_read(fd, buf + total, size - total)
+        if n <= 0 {
+            if n == 0 {
+                // Premature EOF -- file shrunk between stat and read.
+                read_err = false
+                break
+            }
+            read_err = true
+            break
+        }
+        total = total + n
+    }
+    fs_close(fd)
+    if read_err {
+        const ec = fs_io_current_errno_code()
+        fs_buf_free(buf)
+        return FsReadResult{
+            ok: false,
+            contents: "",
+            error_code: ec,
+            error_path: path,
+        }
+    }
+    const s = fs_make_string(buf, total)
+    fs_buf_free(buf)
+    return FsReadResult{
+        ok: true,
+        contents: s,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+// ---------------------------------------------------------------------------
+// File writing
+// ---------------------------------------------------------------------------
+
+fn fs_io_write_inner(path: string, contents: string) FsWriteResult {
+    // Default permissions: 0o644 = 420.
+    const fd = fs_open_write(path, 420)
+    if fd < 0 {
+        return FsWriteResult{
+            ok: false,
+            bytes: 0,
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    const len = __libc_strlen(contents)
+    var total: i64 = 0
+    var write_err = false
+    for total < len {
+        const n = fs_write(fd, contents + total, len - total)
+        if n <= 0 {
+            write_err = true
+            break
+        }
+        total = total + n
+    }
+    fs_close(fd)
+    if write_err {
+        return FsWriteResult{
+            ok: false,
+            bytes: total,
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    return FsWriteResult{
+        ok: true,
+        bytes: total,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+pub fn fs_write_file(path: string, contents: string) FsWriteResult {
+    return fs_io_write_inner(path, contents)
+}
+
+// fs_write_file_atomic writes to a temp path then rename(2)s into place.
+// rename is atomic on POSIX when both paths live on the same filesystem.
+// API is "single-writer atomic" — tmp name embeds pid + per-process
+// monotonic counter, sufficient for our intended use (mod tidy / cache).
+pub fn fs_write_file_atomic(path: string, contents: string) FsWriteResult {
+    const tmp = fs_io_tmp_name(path)
+    const wr = fs_io_write_inner(tmp, contents)
+    if not wr.ok {
+        return wr
+    }
+    const rc = fs_rename(tmp, path)
+    if rc != 0 {
+        const ec = fs_io_current_errno_code()
+        // Best-effort cleanup; ignore unlink failure.
+        fs_unlink(tmp)
+        return FsWriteResult{
+            ok: false,
+            bytes: wr.bytes,
+            error_code: ec,
+            error_path: path,
+        }
+    }
+    return wr
+}
+
+// ---------------------------------------------------------------------------
+// Existence / stat
+// ---------------------------------------------------------------------------
+
+pub fn fs_file_exists(path: string) bool {
+    if fs_access_exists(path) != 1 { return false }
+    const k = fs_stat_kind(path)
+    return k == 0
+}
+
+pub fn fs_dir_exists(path: string) bool {
+    if fs_access_exists(path) != 1 { return false }
+    const k = fs_stat_kind(path)
+    return k == 1
+}
+
+pub fn fs_stat(path: string) FsStatResult {
+    if fs_access_exists(path) != 1 {
+        return FsStatResult{
+            ok: false,
+            size: 0,
+            kind: 0,
+            permissions: 0,
+            error_code: 1,
+            error_path: path,
+        }
+    }
+    const size = fs_stat_size(path)
+    const mode = fs_stat_mode(path)
+    const kind = fs_stat_kind(path)
+    if size < 0 or mode < 0 or kind < 0 {
+        return FsStatResult{
+            ok: false,
+            size: 0,
+            kind: 0,
+            permissions: 0,
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    // Lower 9 bits of mode are rwx for owner/group/other.
+    const perms = mode % 512
+    return FsStatResult{
+        ok: true,
+        size: size,
+        kind: kind,
+        permissions: perms,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+pub fn fs_canonicalize(path: string) FsPathResult {
+    const p = fs_realpath(path)
+    if p == 0 {
+        return FsPathResult{
+            ok: false,
+            path: "",
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    const s = fs_cstr_to_string(p)
+    // realpath(NULL) returned a malloc'd buffer; fs_cstr_to_string copied
+    // its contents into a Vela string, so we can safely free the original.
+    fs_libc_free(p)
+    return FsPathResult{
+        ok: true,
+        path: s,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Directory operations
+// ---------------------------------------------------------------------------
+
+pub fn fs_make_dir(path: string, mode: i64) FsWriteResult {
+    const rc = fs_mkdir(path, mode)
+    if rc != 0 {
+        return FsWriteResult{
+            ok: false,
+            bytes: 0,
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    return FsWriteResult{
+        ok: true,
+        bytes: 0,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+// fs_make_dir_p: recursive `mkdir -p` semantics. Existing directories are
+// not an error. Each parent is created with the given mode.
+pub fn fs_make_dir_p(path: string, mode: i64) FsWriteResult {
+    if path.len() == 0 {
+        return FsWriteResult{
+            ok: false,
+            bytes: 0,
+            error_code: 1,
+            error_path: path,
+        }
+    }
+    if fs_dir_exists(path) {
+        return FsWriteResult{
+            ok: true,
+            bytes: 0,
+            error_code: 0,
+            error_path: "",
+        }
+    }
+    var prefix = ""
+    if path[0] == 47 {
+        prefix = "/"
+    }
+    var seg_start: i64 = 0
+    if path[0] == 47 { seg_start = 1 }
+    var i: i64 = seg_start
+    for i <= path.len() {
+        var at_sep = false
+        if i == path.len() {
+            at_sep = true
+        } else {
+            if path[i] == 47 {
+                at_sep = true
+            }
+        }
+        if at_sep {
+            if i > seg_start {
+                const seg = path.slice(seg_start, i)
+                if prefix == "" {
+                    prefix = seg
+                } else {
+                    if prefix == "/" {
+                        prefix = "/{seg}"
+                    } else {
+                        prefix = "{prefix}/{seg}"
+                    }
+                }
+                if not fs_dir_exists(prefix) {
+                    const rc = fs_mkdir(prefix, mode)
+                    if rc != 0 {
+                        // EEXIST (17) is fine -- raced or already there.
+                        const e = fs_errno()
+                        if e != 17 {
+                            return FsWriteResult{
+                                ok: false,
+                                bytes: 0,
+                                error_code: fs_io_map_errno(e),
+                                error_path: prefix,
+                            }
+                        }
+                    }
+                }
+            }
+            seg_start = i + 1
+        }
+        i = i + 1
+    }
+    return FsWriteResult{
+        ok: true,
+        bytes: 0,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+pub fn fs_remove_file(path: string) FsWriteResult {
+    const rc = fs_unlink(path)
+    if rc != 0 {
+        return FsWriteResult{
+            ok: false,
+            bytes: 0,
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    return FsWriteResult{
+        ok: true,
+        bytes: 0,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+pub fn fs_copy_file(src: string, dst: string) FsWriteResult {
+    const rd = fs_read_file(src)
+    if not rd.ok {
+        return FsWriteResult{
+            ok: false,
+            bytes: 0,
+            error_code: rd.error_code,
+            error_path: rd.error_path,
+        }
+    }
+    return fs_io_write_inner(dst, rd.contents)
+}
+
+// fs_io_cstr_eq compares a Vela string to a C-string at `addr`.
+// Used to filter "." / ".." from readdir output. readdir is not a hot
+// path so the per-entry malloc/copy via fs_cstr_to_string is acceptable.
+fn fs_io_cstr_eq(addr: i64, s: string) bool {
+    const slen = s.len()
+    const cl = fs_cstr_strlen(addr)
+    if cl != slen { return false }
+    const v = fs_cstr_to_string(addr)
+    return v == s
+}
+
+pub fn fs_read_dir(path: string) FsListResult {
+    const dir = fs_opendir(path)
+    var entries = List<string>.new()
+    if dir == 0 {
+        return FsListResult{
+            ok: false,
+            entries: entries,
+            error_code: fs_io_current_errno_code(),
+            error_path: path,
+        }
+    }
+    var done = false
+    var read_err = false
+    var read_err_code: i64 = 0
+    for not done {
+        const name_addr = fs_readdir_name(dir)
+        if name_addr == 0 {
+            done = true
+        } else {
+            if name_addr < 0 {
+                read_err = true
+                read_err_code = fs_io_current_errno_code()
+                done = true
+            } else {
+                if fs_io_cstr_eq(name_addr, ".") {
+                    // skip
+                } else {
+                    if fs_io_cstr_eq(name_addr, "..") {
+                        // skip
+                    } else {
+                        const name = fs_cstr_to_string(name_addr)
+                        entries.push(name)
+                    }
+                }
+            }
+        }
+    }
+    fs_closedir(dir)
+    if read_err {
+        return FsListResult{
+            ok: false,
+            entries: entries,
+            error_code: read_err_code,
+            error_path: path,
+        }
+    }
+    return FsListResult{
+        ok: true,
+        entries: entries,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+// fs_walk: recursively collect file paths under `path`. `max_depth` is the
+// maximum nesting (0 = only `path`'s direct entries; <0 is rejected — pass
+// a large positive number for "unlimited"). Returned paths are full
+// relative paths starting with the input prefix.
+pub fn fs_walk(path: string, max_depth: i64) FsListResult {
+    var result = List<string>.new()
+    if max_depth < 0 {
+        return FsListResult{
+            ok: false,
+            entries: result,
+            error_code: 7,
+            error_path: path,
+        }
+    }
+    const r = fs_io_walk_into(path, max_depth, &mut result)
+    if not r.ok {
+        return FsListResult{
+            ok: false,
+            entries: result,
+            error_code: r.error_code,
+            error_path: r.error_path,
+        }
+    }
+    return FsListResult{
+        ok: true,
+        entries: result,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+fn fs_io_walk_into(path: string, depth: i64, out: &mut List<string>) FsWriteResult {
+    const ld = fs_read_dir(path)
+    if not ld.ok {
+        return FsWriteResult{
+            ok: false,
+            bytes: 0,
+            error_code: ld.error_code,
+            error_path: ld.error_path,
+        }
+    }
+    var i: i64 = 0
+    for i < ld.entries.len() {
+        const name = ld.entries[i]
+        const child = "{path}/{name}"
+        out.push(child)
+        if depth > 0 {
+            const k = fs_stat_kind(child)
+            if k == 1 {
+                const rec = fs_io_walk_into(child, depth - 1, out)
+                if not rec.ok {
+                    return rec
+                }
+            }
+        }
+        i = i + 1
+    }
+    return FsWriteResult{
+        ok: true,
+        bytes: 0,
+        error_code: 0,
+        error_path: "",
+    }
+}
+
+// ===========================================================================
+// Inline tests (sanity-only — proper integration tests live under
+// bootstrap/tests/velac2/t228_stdlib_fs_io.vl).
+// ===========================================================================
+
+test "fs_io_map_errno covers common errno values" {
+    assert(fs_io_map_errno(2) == 1)
+    assert(fs_io_map_errno(13) == 2)
+    assert(fs_io_map_errno(17) == 3)
+    assert(fs_io_map_errno(28) == 10)
+    assert(fs_io_map_errno(99) == 7)
+}
+
+test "fs_io_tmp_name embeds pid and unique counter" {
+    const a = fs_io_tmp_name("/tmp/foo")
+    const b = fs_io_tmp_name("/tmp/foo")
+    assert(a != b)
+    assert(a.len() > 8)
+}

@@ -1,0 +1,14 @@
+// runtime/fs_helpers_linux_aarch64.vl -- Header for fs_helpers_linux_aarch64.ll.
+//
+// Forward-declares the five platform-specific filesystem symbols defined
+// in the companion .ll. aarch64-Linux glibc has a distinct struct stat
+// layout (st_mode @ 16) from x86_64-Linux (st_mode @ 24); see the .ll
+// comments for the full layout reference.
+//
+// HEADER FILE -- no bodies.
+
+fn fs_stat_size(path: string) i64
+fn fs_stat_mode(path: string) i64
+fn fs_stat_kind(path: string) i64
+fn fs_readdir_name(dir: i64) i64
+fn fs_errno() i64

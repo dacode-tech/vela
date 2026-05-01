@@ -1,0 +1,14 @@
+// runtime/fs_helpers_darwin.vl -- Header for fs_helpers_darwin.ll.
+//
+// Forward-declares the five platform-specific filesystem symbols defined
+// in the companion .ll so velac2 emits a typed .vlmeta sidecar matching
+// the runtime layer. macOS struct stat / dirent layout details live in
+// the .ll comments.
+//
+// HEADER FILE -- no bodies.
+
+fn fs_stat_size(path: string) i64
+fn fs_stat_mode(path: string) i64
+fn fs_stat_kind(path: string) i64
+fn fs_readdir_name(dir: i64) i64
+fn fs_errno() i64

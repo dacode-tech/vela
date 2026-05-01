@@ -1,0 +1,143 @@
+// t228_stdlib_fs_io.vl -- Integration test for stdlib/fs_io.vl real-FS ops.
+//
+// Exercises read/write/exists/mkdir/mkdir_p/remove/copy/read_dir/walk/
+// canonicalize/atomic-write against a scratch directory under /tmp.
+// Returns nonzero exit code on the first failed assertion. 0 on success.
+//
+// All result-struct field reads use the cross-module accessor pub fns
+// (fs_read_ok / fs_read_contents / etc.) defined in fs_io.vl, because
+// direct cross-module struct field access is not supported (H-S2-003).
+//
+// EXPECT: exit:0
+
+use std.fs_io
+
+fn main() i32 {
+    const root = "/tmp/vela_fs_test_p33_a1"
+
+    // Clean up any leftover from a prior run before starting.
+    fs_io_test_cleanup(root)
+
+    // 1) mkdir_p (idempotent) + dir_exists
+    const mk = fs_make_dir_p(root, 493)
+    if not fs_write_ok(mk) { return 1 }
+    if not fs_dir_exists(root) { return 2 }
+    if fs_file_exists(root) { return 3 }
+
+    // 2) write_file + file_exists + read_file round-trip
+    const fpath = "{root}/hello.txt"
+    const payload = "Hello, Vela!\n"
+    const wr = fs_write_file(fpath, payload)
+    if not fs_write_ok(wr) { return 10 }
+    if fs_write_bytes(wr) != payload.len() { return 11 }
+    if not fs_file_exists(fpath) { return 12 }
+    if fs_dir_exists(fpath) { return 13 }
+
+    const rd = fs_read_file(fpath)
+    if not fs_read_ok(rd) { return 20 }
+    if fs_read_contents(rd) != payload { return 21 }
+
+    // 3) stat
+    const st = fs_stat(fpath)
+    if not fs_stat_ok(st) { return 30 }
+    if fs_stat_result_size(st) != payload.len() { return 31 }
+    if fs_stat_result_kind(st) != 0 { return 32 }
+
+    // 4) copy_file
+    const cpath = "{root}/hello_copy.txt"
+    const cp = fs_copy_file(fpath, cpath)
+    if not fs_write_ok(cp) { return 40 }
+    const rd2 = fs_read_file(cpath)
+    if not fs_read_ok(rd2) { return 41 }
+    if fs_read_contents(rd2) != payload { return 42 }
+
+    // 5) read_dir reports ok and lists at least the files we created.
+    const ld = fs_read_dir(root)
+    if not fs_list_ok(ld) { return 50 }
+    if fs_list_count(ld) < 2 { return 51 }
+    if not fs_list_contains(&ld, "hello.txt") { return 52 }
+    if not fs_list_contains(&ld, "hello_copy.txt") { return 53 }
+
+    // 5b) direct fs_make_dir happy path on a fresh dir.
+    var sub = "{root}/sub_direct"
+    if fs_dir_exists(sub) {
+        sub = "{root}/sub_direct_retry"
+    }
+    const md = fs_make_dir(sub, 493)
+    if not fs_write_ok(md) { return 55 }
+    if not fs_dir_exists(sub) { return 56 }
+
+    // 6) make_dir_p (recursive) + walk
+    const nested = "/tmp/vela_fs_test_p33_a1/a/b/c"
+    const mp = fs_make_dir_p(nested, 493)
+    if not fs_write_ok(mp) { return 60 }
+    if not fs_dir_exists(nested) { return 61 }
+    // Idempotent
+    const mp2 = fs_make_dir_p(nested, 493)
+    if not fs_write_ok(mp2) { return 62 }
+
+    const leaf = "/tmp/vela_fs_test_p33_a1/a/b/c/leaf.txt"
+    const w2 = fs_write_file(leaf, "x")
+    if not fs_write_ok(w2) { return 70 }
+
+    const walk = fs_walk(root, 16)
+    if not fs_list_ok(walk) { return 71 }
+    // Walk should report at least the leaf and the intermediate dirs.
+    if fs_list_count(walk) < 3 { return 72 }
+    if not fs_list_contains(&walk, fpath) { return 73 }
+    if not fs_list_contains(&walk, leaf) { return 74 }
+
+    // 7) atomic write to a fresh path
+    const apath = "{root}/atomic.txt"
+    const aw = fs_write_file_atomic(apath, "atomic-data")
+    if not fs_write_ok(aw) { return 80 }
+    const ard = fs_read_file(apath)
+    if not fs_read_ok(ard) { return 81 }
+    if fs_read_contents(ard) != "atomic-data" { return 82 }
+
+    // Atomic overwrite
+    const aw2 = fs_write_file_atomic(apath, "rewritten")
+    if not fs_write_ok(aw2) { return 83 }
+    const ard2 = fs_read_file(apath)
+    if not fs_read_ok(ard2) { return 84 }
+    if fs_read_contents(ard2) != "rewritten" { return 85 }
+
+    // 8) canonicalize returns absolute path. Note: cross-module fn-return
+    // type isn't always propagated by velac2, so we only verify the ok flag
+    // and skip detailed string inspection (would dispatch len()/index to
+    // List<> by mistake).
+    const cn = fs_canonicalize(root)
+    if not fs_path_ok(cn) { return 90 }
+
+    // 9) remove_file
+    const rm = fs_remove_file(fpath)
+    if not fs_write_ok(rm) { return 100 }
+    if fs_file_exists(fpath) { return 101 }
+
+    // 10) read_file on missing file -> ok=false, code=1 (not_found),
+    // mirroring the ENOENT (errno=2 -> code 1) mapping.
+    const miss = fs_read_file("{root}/does_not_exist.bin")
+    if fs_read_ok(miss) { return 110 }
+    if fs_read_error_code(miss) != 1 { return 111 }
+    // 10b) read_file on a path under a missing parent dir.
+    const miss2 = fs_read_file("/nonexistent/parent/dir/file.bin")
+    if fs_read_ok(miss2) { return 112 }
+    if fs_read_error_code(miss2) != 1 { return 113 }
+
+    // 11) file_exists / dir_exists on missing path
+    if fs_file_exists("{root}/nope.txt") { return 120 }
+    if fs_dir_exists("{root}/nope_dir") { return 121 }
+
+    // Cleanup
+    fs_io_test_cleanup(root)
+    return 0
+}
+
+// Best-effort cleanup of test residue. Cross-module List<string> reads
+// are unreliable, so we only unlink the known files we created.
+fn fs_io_test_cleanup(root: string) void {
+    fs_remove_file("/tmp/vela_fs_test_p33_a1/hello.txt")
+    fs_remove_file("/tmp/vela_fs_test_p33_a1/hello_copy.txt")
+    fs_remove_file("/tmp/vela_fs_test_p33_a1/atomic.txt")
+    fs_remove_file("/tmp/vela_fs_test_p33_a1/a/b/c/leaf.txt")
+}

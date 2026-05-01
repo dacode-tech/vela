@@ -1,0 +1,13 @@
+// runtime/fs_helpers_linux_x86_64.vl -- Header for fs_helpers_linux_x86_64.ll.
+//
+// Forward-declares the five platform-specific filesystem symbols defined
+// in the companion .ll. x86_64-Linux glibc places st_mode at offset 24
+// (vs 16 on aarch64) due to a 64-bit nlink_t; see .ll comments.
+//
+// HEADER FILE -- no bodies.
+
+fn fs_stat_size(path: string) i64
+fn fs_stat_mode(path: string) i64
+fn fs_stat_kind(path: string) i64
+fn fs_readdir_name(dir: i64) i64
+fn fs_errno() i64

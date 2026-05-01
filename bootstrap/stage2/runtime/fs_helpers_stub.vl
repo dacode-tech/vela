@@ -1,0 +1,13 @@
+// runtime/fs_helpers_stub.vl -- Header for fs_helpers_stub.ll.
+//
+// Sentinel stub used when no specific platform .ll matches. All five
+// symbols return -1 / 0; high-level fs_io APIs surface a generic IO
+// error rather than crashing on a missing symbol.
+//
+// HEADER FILE -- no bodies.
+
+fn fs_stat_size(path: string) i64
+fn fs_stat_mode(path: string) i64
+fn fs_stat_kind(path: string) i64
+fn fs_readdir_name(dir: i64) i64
+fn fs_errno() i64
