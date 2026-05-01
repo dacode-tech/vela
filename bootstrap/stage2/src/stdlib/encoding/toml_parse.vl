@@ -1,0 +1,584 @@
+// stdlib/encoding/toml_parse.vl — TOML parser for vela.mod tooling.
+//
+// This module owns the TomlValue / TomlDoc / TomlParseError types, the
+// scalar/array/inline-table parsers that touch them, the public
+// `toml_parse_into` entrypoint, and the `toml_doc_get_*` accessors.
+// All of these MUST stay co-located here per H-S2-003: the value type,
+// the document type, and any code that reads their fields share one
+// module so cross-module struct field reads are avoided entirely.
+//
+// The byte-level lexer (char predicates, whitespace/comment helpers,
+// quoted-string parser, dotted-key-path parser) lives in
+// `toml_lex.vl`. That split is safe because the lex module's result
+// structs (TomlTextParse, TomlPartsParse) are flat — primitives plus
+// List<string> only — and we read their fields here exclusively
+// through the auto-generated `__field_get_*` accessors per the
+// documented H-S2-003 workaround.
+//
+// Cross-module ABI surface (test/consumer side):
+//   pub fn toml_parse_into(source, &mut TomlDoc, &mut TomlParseError) bool
+//   pub fn toml_doc_get_string(&TomlDoc, key) Option<string>
+//   pub fn toml_doc_get_int(&TomlDoc, key)    Option<i64>
+//   pub fn toml_doc_get_bool(&TomlDoc, key)   Option<bool>
+//   pub fn toml_doc_get_string_array(&TomlDoc, key) Option<List<string>>
+//   pub fn toml_doc_has_key(&TomlDoc, key) bool
+//   pub fn toml_doc_keys(&TomlDoc) List<string>
+//   pub fn toml_doc_keys_in_section(&TomlDoc, section) List<string>
+//
+// Only primitives (i64, bool, string) and List<string>/Option<primitive>
+// cross the module boundary; struct payloads stay in-module.
+
+use std.encoding.toml_lex
+
+fn __vela_string_concat(a: string, b: string) string
+
+// Forward declarations for cross-module lex helpers (toml_lex.vl).
+fn toml_lex_is_digit(b: i64) bool
+fn toml_lex_trim(text: string) string
+fn toml_lex_first_non_ws(text: string) i64
+fn toml_lex_strip_comment(line: string) string
+fn toml_lex_find_equals(text: string) i64
+fn toml_lex_join_parts(parts: &List<string>) string
+fn toml_lex_parse_quoted(text: string, start: i64, line: i64, col: i64) TomlTextParse
+fn toml_lex_parse_key_path(text: string, line: i64, base_col: i64) TomlPartsParse
+
+pub struct TomlValue {
+    kind: i64
+    str_val: string
+    int_val: i64
+    bool_val: bool
+    str_arr: List<string>
+}
+
+pub struct TomlDoc {
+    keys: List<string>
+    vals: List<TomlValue>
+}
+
+pub struct TomlParseError {
+    line: i64
+    col: i64
+    message: string
+}
+
+struct TomlValueParse {
+    ok: bool
+    value: TomlValue
+    err_line: i64
+    err_col: i64
+    err_msg: string
+}
+
+// --- Constructors ---
+
+fn empty_value() TomlValue {
+    return TomlValue {
+        kind: 0,
+        str_val: "",
+        int_val: 0,
+        bool_val: false,
+        str_arr: List<string>.new()
+    }
+}
+
+fn v_string(s: string) TomlValue {
+    return TomlValue { kind: 0, str_val: s, int_val: 0, bool_val: false, str_arr: List<string>.new() }
+}
+
+fn v_int(n: i64) TomlValue {
+    return TomlValue { kind: 1, str_val: "", int_val: n, bool_val: false, str_arr: List<string>.new() }
+}
+
+fn v_bool(b: bool) TomlValue {
+    return TomlValue { kind: 2, str_val: "", int_val: 0, bool_val: b, str_arr: List<string>.new() }
+}
+
+fn v_str_arr(items: List<string>) TomlValue {
+    return TomlValue { kind: 3, str_val: "", int_val: 0, bool_val: false, str_arr: items }
+}
+
+fn value_ok(v: TomlValue) TomlValueParse {
+    return TomlValueParse { ok: true, value: v, err_line: 0, err_col: 0, err_msg: "" }
+}
+
+fn value_err(line: i64, col: i64, msg: string) TomlValueParse {
+    return TomlValueParse { ok: false, value: empty_value(), err_line: line, err_col: col, err_msg: msg }
+}
+
+fn scat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+// --- Scalar value parsers ---
+
+fn parse_int(text: string, line: i64, col: i64) TomlValueParse {
+    const n = text.len()
+    if n == 0 { return value_err(line, col, "expected integer") }
+    var i: i64 = 0
+    var sign: i64 = 1
+    if text[0] == 43 {
+        i = 1
+    } else if text[0] == 45 {
+        sign = 0 - 1
+        i = 1
+    }
+    if i >= n { return value_err(line, col, "expected digits after sign") }
+    if text[i] == 48 {
+        if i + 1 < n {
+            const nxt = text[i + 1]
+            if nxt == 120 or nxt == 111 or nxt == 98 {
+                return value_err(line, col, "non-decimal integers are not supported")
+            }
+        }
+    }
+    var value: i64 = 0
+    var digits: i64 = 0
+    var prev_us = false
+    for i < n {
+        const ch = text[i]
+        if toml_lex_is_digit(ch) {
+            value = value * 10 + (ch - 48)
+            digits = digits + 1
+            prev_us = false
+        } else if ch == 95 {
+            if digits == 0 or prev_us {
+                return value_err(line, col + i, "invalid integer underscore")
+            }
+            if i + 1 >= n or not toml_lex_is_digit(text[i + 1]) {
+                return value_err(line, col + i, "invalid integer underscore")
+            }
+            prev_us = true
+        } else if ch == 46 or ch == 101 or ch == 69 {
+            return value_err(line, col + i, "float literals are not supported")
+        } else {
+            return value_err(line, col + i, "invalid integer literal")
+        }
+        i = i + 1
+    }
+    if digits == 0 { return value_err(line, col, "expected integer") }
+    if prev_us { return value_err(line, col + n - 1, "invalid trailing underscore in integer") }
+    if sign < 0 { value = 0 - value }
+    return value_ok(v_int(value))
+}
+
+fn parse_array(text: string, line: i64, col: i64) TomlValueParse {
+    const n = text.len()
+    if n < 2 or text[n - 1] != 93 { return value_err(line, col, "unclosed array") }
+    var items = List<string>.new()
+    var item_start: i64 = 1
+    var array_kind: i64 = -1
+    var in_basic = false
+    var in_literal = false
+    var escape = false
+    var i: i64 = 1
+    for i < n - 1 {
+        const ch = text[i]
+        if in_basic {
+            if escape {
+                escape = false
+            } else if ch == 92 {
+                escape = true
+            } else if ch == 34 {
+                in_basic = false
+            }
+        } else if in_literal {
+            if ch == 39 { in_literal = false }
+        } else {
+            if ch == 34 {
+                in_basic = true
+            } else if ch == 39 {
+                in_literal = true
+            } else if ch == 91 {
+                return value_err(line, col + i, "nested arrays are not supported")
+            } else if ch == 123 {
+                return value_err(line, col + i, "inline tables in arrays are not supported")
+            } else if ch == 44 {
+                const vp = array_take_item(text, item_start, i, line, col, &items, array_kind)
+                if not vp.ok { return vp }
+                array_kind = vp.value.kind
+                item_start = i + 1
+            }
+        }
+        i = i + 1
+    }
+    if in_basic { return value_err(line, col, "unterminated string in array") }
+    if in_literal { return value_err(line, col, "unterminated literal string in array") }
+    const last_raw = toml_lex_trim(text.slice(item_start, n - 1))
+    if last_raw != "" {
+        const vp = array_take_item(text, item_start, n - 1, line, col, &items, array_kind)
+        if not vp.ok { return vp }
+        array_kind = vp.value.kind
+    }
+    return value_ok(v_str_arr(items))
+}
+
+// Parse and append one element to `items`. Returns the element kind in
+// `value.kind` so the caller can track the running array kind. The
+// returned value is otherwise a placeholder (the actual element is
+// already in `items`).
+fn array_take_item(text: string, item_start: i64, item_end: i64, line: i64, col: i64,
+                   items: &mut List<string>, array_kind: i64) TomlValueParse {
+    const raw = toml_lex_trim(text.slice(item_start, item_end))
+    if raw == "" { return value_err(line, col + item_start, "array element is empty") }
+    const item_col = col + item_start
+    const first_ch = raw[0]
+    if first_ch == 34 or first_ch == 39 {
+        if array_kind >= 0 and array_kind != 3 {
+            return value_err(line, item_col, "mixed-type arrays are not supported")
+        }
+        const tp = toml_lex_parse_quoted(raw, 0, line, item_col)
+        if not TomlTextParse.__field_get_ok(&tp) {
+            return value_err(
+                TomlTextParse.__field_get_err_line(&tp),
+                TomlTextParse.__field_get_err_col(&tp),
+                TomlTextParse.__field_get_err_msg(&tp))
+        }
+        if TomlTextParse.__field_get_end(&tp) != raw.len() {
+            return value_err(line, item_col + TomlTextParse.__field_get_end(&tp),
+                             "unexpected trailing content after string")
+        }
+        items.push(TomlTextParse.__field_get_value(&tp))
+        // Stash kind=3 in a placeholder TomlValue so caller sees it via .value.kind.
+        return value_ok(TomlValue { kind: 3, str_val: "", int_val: 0, bool_val: false, str_arr: List<string>.new() })
+    }
+    if first_ch == 91 or first_ch == 123 {
+        return value_err(line, item_col, "nested arrays or tables are not supported")
+    }
+    return value_err(line, item_col, "mixed-type arrays are not supported")
+}
+
+fn parse_value(text: string, line: i64, col: i64) TomlValueParse {
+    const t = toml_lex_trim(text)
+    if t == "" { return value_err(line, col, "expected value") }
+    const first = t[0]
+    if first == 34 or first == 39 {
+        const tp = toml_lex_parse_quoted(t, 0, line, col)
+        if not TomlTextParse.__field_get_ok(&tp) {
+            return value_err(
+                TomlTextParse.__field_get_err_line(&tp),
+                TomlTextParse.__field_get_err_col(&tp),
+                TomlTextParse.__field_get_err_msg(&tp))
+        }
+        if TomlTextParse.__field_get_end(&tp) != t.len() {
+            return value_err(line, col + TomlTextParse.__field_get_end(&tp),
+                             "unexpected trailing content after string")
+        }
+        return value_ok(v_string(TomlTextParse.__field_get_value(&tp)))
+    }
+    if first == 91 {
+        if t.len() >= 2 {
+            if t[1] == 91 { return value_err(line, col, "arrays of tables are not supported") }
+        }
+        return parse_array(t, line, col)
+    }
+    if first == 123 {
+        return value_err(line, col, "inline table values must be flattened by caller")
+    }
+    if t == "true" { return value_ok(v_bool(true)) }
+    if t == "false" { return value_ok(v_bool(false)) }
+    return parse_int(t, line, col)
+}
+
+// --- TomlDoc helpers ---
+
+fn doc_find_index(doc: &TomlDoc, key: string) i64 {
+    const keys = doc.keys
+    const n = List.len(&keys)
+    var i: i64 = 0
+    for i < n {
+        const k: string = keys[i]
+        if k == key { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn doc_add(doc: &mut TomlDoc, key: string, val: TomlValue) bool {
+    if doc_find_index(doc, key) >= 0 { return false }
+    doc.keys.push(key)
+    doc.vals.push(val)
+    return true
+}
+
+fn set_err(err: &mut TomlParseError, line: i64, col: i64, msg: string) bool {
+    err.line = line
+    err.col = col
+    err.message = msg
+    return false
+}
+
+// --- Inline table flattener ---
+//
+// Flattens `{ a = "x", b = 1 }` into doc[prefix.a] = "x", doc[prefix.b] = 1.
+// Returns false on error and writes to `err`.
+fn parse_inline_table(doc: &mut TomlDoc, prefix: string, text: string,
+                      line: i64, col: i64, err: &mut TomlParseError) bool {
+    const n = text.len()
+    if n < 2 or text[n - 1] != 125 { return set_err(err, line, col, "unclosed inline table") }
+    var in_basic = false
+    var in_literal = false
+    var escape = false
+    var array_depth: i64 = 0
+    var entry_start: i64 = 1
+    var i: i64 = 1
+    for i < n - 1 {
+        const ch = text[i]
+        if in_basic {
+            if escape {
+                escape = false
+            } else if ch == 92 {
+                escape = true
+            } else if ch == 34 {
+                in_basic = false
+            }
+        } else if in_literal {
+            if ch == 39 { in_literal = false }
+        } else {
+            if ch == 34 {
+                in_basic = true
+            } else if ch == 39 {
+                in_literal = true
+            } else if ch == 91 {
+                array_depth = array_depth + 1
+            } else if ch == 93 {
+                if array_depth > 0 { array_depth = array_depth - 1 }
+            } else if ch == 123 {
+                return set_err(err, line, col + i, "nested inline tables are not supported")
+            } else if ch == 44 {
+                if array_depth == 0 {
+                    if not inline_entry(doc, prefix, text, entry_start, i, line, col, err) {
+                        return false
+                    }
+                    entry_start = i + 1
+                }
+            }
+        }
+        i = i + 1
+    }
+    if in_basic { return set_err(err, line, col, "unterminated string in inline table") }
+    if in_literal { return set_err(err, line, col, "unterminated literal string in inline table") }
+    if array_depth != 0 { return set_err(err, line, col, "unclosed array in inline table") }
+    const last = toml_lex_trim(text.slice(entry_start, n - 1))
+    if last == "" { return true }
+    return inline_entry(doc, prefix, text, entry_start, n - 1, line, col, err)
+}
+
+fn inline_entry(doc: &mut TomlDoc, prefix: string, text: string,
+                entry_start: i64, entry_end: i64, line: i64, col: i64,
+                err: &mut TomlParseError) bool {
+    const entry = toml_lex_trim(text.slice(entry_start, entry_end))
+    if entry == "" { return set_err(err, line, col + entry_start, "inline table entry is empty") }
+    const eq_pos = toml_lex_find_equals(entry)
+    if eq_pos < 0 { return set_err(err, line, col + entry_start, "malformed inline table entry") }
+    const key_text = toml_lex_trim(entry.slice(0, eq_pos))
+    const value_text = toml_lex_trim(entry.slice(eq_pos + 1, entry.len()))
+    if value_text == "" {
+        return set_err(err, line, col + entry_start + eq_pos + 1, "expected inline table value")
+    }
+    if value_text[0] == 123 {
+        return set_err(err, line, col + entry_start + eq_pos + 1, "nested inline tables are not supported")
+    }
+    const kp = toml_lex_parse_key_path(key_text, line, col + entry_start)
+    if not TomlPartsParse.__field_get_ok(&kp) {
+        return set_err(err,
+            TomlPartsParse.__field_get_err_line(&kp),
+            TomlPartsParse.__field_get_err_col(&kp),
+            TomlPartsParse.__field_get_err_msg(&kp))
+    }
+    const kp_parts: List<string> = TomlPartsParse.__field_get_parts(&kp)
+    const full_key = scat(scat(prefix, "."), toml_lex_join_parts(&kp_parts))
+    const vp = parse_value(value_text, line, col + entry_start + eq_pos + 1)
+    if not vp.ok { return set_err(err, vp.err_line, vp.err_col, vp.err_msg) }
+    if not doc_add(doc, full_key, vp.value) {
+        return set_err(err, line, col + entry_start, "duplicate key '{full_key}'")
+    }
+    return true
+}
+
+// --- Public entrypoint ---
+
+struct LineResult {
+    ok: bool
+    section: string
+}
+
+fn line_ok(section: string) LineResult { return LineResult { ok: true, section: section } }
+fn line_err() LineResult { return LineResult { ok: false, section: "" } }
+
+pub fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool {
+    doc.keys = List<string>.new()
+    doc.vals = List<TomlValue>.new()
+    var current_section = ""
+    var line_no: i64 = 1
+    var line_start: i64 = 0
+    var pos: i64 = 0
+    const n = source.len()
+    for pos <= n {
+        var at_eol = false
+        if pos == n {
+            at_eol = true
+        } else if source[pos] == 10 {
+            at_eol = true
+        }
+        if at_eol {
+            const raw_line = source.slice(line_start, pos)
+            const stripped = toml_lex_strip_comment(raw_line)
+            if stripped != "" {
+                const lr = parse_line(doc, stripped, raw_line, line_no, current_section, err)
+                if not lr.ok { return false }
+                current_section = lr.section
+            }
+            line_start = pos + 1
+            line_no = line_no + 1
+        }
+        pos = pos + 1
+    }
+    err.line = 0
+    err.col = 0
+    err.message = ""
+    return true
+}
+
+fn parse_line(doc: &mut TomlDoc, stripped: string, raw_line: string, line_no: i64,
+              current_section: string, err: &mut TomlParseError) LineResult {
+    const fnw = toml_lex_first_non_ws(raw_line)
+    if stripped[0] == 91 {
+        if stripped.len() >= 2 {
+            if stripped[1] == 91 {
+                set_err(err, line_no, fnw + 1, "arrays of tables are not supported")
+                return line_err()
+            }
+        }
+        if stripped[stripped.len() - 1] != 93 {
+            set_err(err, line_no, fnw + 1, "unclosed section header")
+            return line_err()
+        }
+        const inner = toml_lex_trim(stripped.slice(1, stripped.len() - 1))
+        const kp = toml_lex_parse_key_path(inner, line_no, fnw + 2)
+        if not TomlPartsParse.__field_get_ok(&kp) {
+            set_err(err,
+                TomlPartsParse.__field_get_err_line(&kp),
+                TomlPartsParse.__field_get_err_col(&kp),
+                TomlPartsParse.__field_get_err_msg(&kp))
+            return line_err()
+        }
+        const kp_parts: List<string> = TomlPartsParse.__field_get_parts(&kp)
+        return line_ok(toml_lex_join_parts(&kp_parts))
+    }
+    const eq_pos = toml_lex_find_equals(stripped)
+    if eq_pos < 0 {
+        set_err(err, line_no, fnw + 1, "malformed key/value line; expected '='")
+        return line_err()
+    }
+    const lhs = toml_lex_trim(stripped.slice(0, eq_pos))
+    const rhs = toml_lex_trim(stripped.slice(eq_pos + 1, stripped.len()))
+    if lhs == "" {
+        set_err(err, line_no, fnw + 1, "missing key before '='")
+        return line_err()
+    }
+    if rhs == "" {
+        set_err(err, line_no, fnw + eq_pos + 2, "missing value after '='")
+        return line_err()
+    }
+    const kp = toml_lex_parse_key_path(lhs, line_no, fnw + 1)
+    if not TomlPartsParse.__field_get_ok(&kp) {
+        set_err(err,
+            TomlPartsParse.__field_get_err_line(&kp),
+            TomlPartsParse.__field_get_err_col(&kp),
+            TomlPartsParse.__field_get_err_msg(&kp))
+        return line_err()
+    }
+    const kp_parts: List<string> = TomlPartsParse.__field_get_parts(&kp)
+    var full_key = toml_lex_join_parts(&kp_parts)
+    if current_section != "" {
+        full_key = scat(scat(current_section, "."), full_key)
+    }
+    if rhs[0] == 123 {
+        if not parse_inline_table(doc, full_key, rhs, line_no, fnw + eq_pos + 2, err) {
+            return line_err()
+        }
+        return line_ok(current_section)
+    }
+    const vp = parse_value(rhs, line_no, fnw + eq_pos + 2)
+    if not vp.ok {
+        set_err(err, vp.err_line, vp.err_col, vp.err_msg)
+        return line_err()
+    }
+    if not doc_add(doc, full_key, vp.value) {
+        set_err(err, line_no, fnw + 1, "duplicate key '{full_key}'")
+        return line_err()
+    }
+    return line_ok(current_section)
+}
+
+// --- Cross-module accessors ---
+//
+// These read TomlDoc.keys/vals and TomlValue.* fields, so they must live
+// in the same module as TomlDoc/TomlValue (H-S2-003: cross-module struct
+// reads return garbage). All return types are primitives or
+// Option/List of primitives.
+
+pub fn toml_doc_has_key(doc: &TomlDoc, key: string) bool {
+    return doc_find_index(doc, key) >= 0
+}
+
+pub fn toml_doc_get_string(doc: &TomlDoc, key: string) Option<string> {
+    const idx = doc_find_index(doc, key)
+    if idx < 0 { return Option.None }
+    const vals = doc.vals
+    const v: TomlValue = vals[idx]
+    if v.kind != 0 { return Option.None }
+    return Option.Some(v.str_val)
+}
+
+pub fn toml_doc_get_int(doc: &TomlDoc, key: string) Option<i64> {
+    const idx = doc_find_index(doc, key)
+    if idx < 0 { return Option.None }
+    const vals = doc.vals
+    const v: TomlValue = vals[idx]
+    if v.kind != 1 { return Option.None }
+    return Option.Some(v.int_val)
+}
+
+pub fn toml_doc_get_bool(doc: &TomlDoc, key: string) Option<bool> {
+    const idx = doc_find_index(doc, key)
+    if idx < 0 { return Option.None }
+    const vals = doc.vals
+    const v: TomlValue = vals[idx]
+    if v.kind != 2 { return Option.None }
+    return Option.Some(v.bool_val)
+}
+
+pub fn toml_doc_get_string_array(doc: &TomlDoc, key: string) Option<List<string> > {
+    const idx = doc_find_index(doc, key)
+    if idx < 0 { return Option.None }
+    const vals = doc.vals
+    const v: TomlValue = vals[idx]
+    if v.kind != 3 { return Option.None }
+    return Option.Some(v.str_arr)
+}
+
+pub fn toml_doc_keys(doc: &TomlDoc) List<string> {
+    return doc.keys
+}
+
+pub fn toml_doc_keys_in_section(doc: &TomlDoc, section: string) List<string> {
+    var out = List<string>.new()
+    const keys = doc.keys
+    const n = List.len(&keys)
+    var prefix = section
+    if prefix != "" {
+        prefix = scat(prefix, ".")
+    }
+    const plen = prefix.len()
+    var i: i64 = 0
+    for i < n {
+        const k: string = keys[i]
+        if plen == 0 {
+            out.push(k)
+        } else if k.len() >= plen {
+            const head = k.slice(0, plen)
+            if head == prefix { out.push(k) }
+        }
+        i = i + 1
+    }
+    return out
+}

@@ -715,6 +715,9 @@ _STDLIB_MODULES = [
     "src/stdlib/json/json_error.vl",
     "src/stdlib/json/json_object.vl",
     "src/stdlib/json/json_naive.vl",
+    "src/stdlib/encoding/toml.vl",
+    "src/stdlib/encoding/toml_lex.vl",
+    "src/stdlib/encoding/toml_parse.vl",
 ]
 
 vela_library(

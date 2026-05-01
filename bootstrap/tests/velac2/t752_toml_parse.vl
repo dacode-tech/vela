@@ -1,0 +1,182 @@
+// TOML parser smoke + negative tests for stdlib/encoding/toml_parse.vl
+// EXPECT: exit:0
+
+use std.encoding.toml
+use std.encoding.toml_parse
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn fail(msg: string) bool {
+    println(msg)
+    return false
+}
+
+fn parse_ok(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool {
+    return toml_parse_into(source, doc, err)
+}
+
+fn expect_string(doc: &TomlDoc, key: string, expected: string) bool {
+    match toml_doc_get_string(doc, key) {
+        Option.Some(v) => {
+            if v == expected { return true }
+            return fail(tcat(tcat("string mismatch for ", key), tcat(": got ", v)))
+        }
+        Option.None => { return fail(tcat("missing string key ", key)) }
+    }
+}
+
+fn expect_int(doc: &TomlDoc, key: string, expected: i64) bool {
+    match toml_doc_get_int(doc, key) {
+        Option.Some(v) => {
+            if v == expected { return true }
+            return fail(tcat("int mismatch for ", key))
+        }
+        Option.None => { return fail(tcat("missing int key ", key)) }
+    }
+}
+
+fn expect_bool(doc: &TomlDoc, key: string, expected: bool) bool {
+    match toml_doc_get_bool(doc, key) {
+        Option.Some(v) => {
+            if v == expected { return true }
+            return fail(tcat("bool mismatch for ", key))
+        }
+        Option.None => { return fail(tcat("missing bool key ", key)) }
+    }
+}
+
+fn contains_key(keys: List<string>, want: string) bool {
+    const n = keys.len()
+    var i: i64 = 0
+    for i < n {
+        if keys[i] == want { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn str_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn empty_doc() TomlDoc {
+    return TomlDoc { keys: List<string>.new(), vals: List<TomlValue>.new() }
+}
+
+fn empty_err() TomlParseError {
+    return TomlParseError { line: 0, col: 0, message: "" }
+}
+
+fn test_round_trip() bool {
+    var src = ""
+    src = tcat(src, toml_format_kv("name", toml_format_string("myproject")))
+    src = tcat(src, "\n")
+    src = tcat(src, toml_format_kv("version", toml_format_string("0.1.0")))
+    src = tcat(src, "\n")
+    src = tcat(src, toml_format_kv("publish", toml_format_bool(true)))
+    src = tcat(src, "\n")
+    src = tcat(src, toml_format_kv("version_code", toml_format_number(42)))
+    src = tcat(src, "\n")
+    src = tcat(src, toml_format_section("dependencies"))
+    src = tcat(src, "\n")
+    src = tcat(src, toml_format_kv("@vela/http", toml_format_string("^0.9.0")))
+    src = tcat(src, "\n")
+    src = tcat(src, toml_format_kv("serde", toml_format_string("1.0.0")))
+    src = tcat(src, "\n")
+
+    var doc = empty_doc()
+    var err = empty_err()
+    if not parse_ok(src, &doc, &err) { return fail(err.message) }
+    if not expect_string(&doc, "name", "myproject") { return false }
+    if not expect_string(&doc, "version", "0.1.0") { return false }
+    if not expect_bool(&doc, "publish", true) { return false }
+    if not expect_int(&doc, "version_code", 42) { return false }
+    if not expect_string(&doc, "dependencies.@vela/http", "^0.9.0") { return false }
+    if not expect_string(&doc, "dependencies.serde", "1.0.0") { return false }
+    return true
+}
+
+fn test_fixture() bool {
+    const src = "# vela.mod\nname = \"myproject\"\nversion = \"0.1.0\"\npublish = true\nversion_code = 1_000_000\nincludes = [\"src\", \"tests\"]\n\n[dependencies]\n\"@vela/http\" = \"^0.9.0\"\nserde = \"1.0.0\"\nlocal = \{ path = \"../local-lib\" \}\n\n[dev-dependencies]\ntest-helpers = \"0.2.0\"\n"
+    var doc = empty_doc()
+    var err = empty_err()
+    if not parse_ok(src, &doc, &err) { return fail(err.message) }
+    if not expect_string(&doc, "name", "myproject") { return false }
+    if not expect_string(&doc, "version", "0.1.0") { return false }
+    if not expect_bool(&doc, "publish", true) { return false }
+    if not expect_int(&doc, "version_code", 1000000) { return false }
+    if not expect_string(&doc, "dependencies.@vela/http", "^0.9.0") { return false }
+    if not expect_string(&doc, "dependencies.serde", "1.0.0") { return false }
+    if not expect_string(&doc, "dependencies.local.path", "../local-lib") { return false }
+    if not expect_string(&doc, "dev-dependencies.test-helpers", "0.2.0") { return false }
+    match toml_doc_get_string_array(&doc, "includes") {
+        Option.Some(items) => {
+            if items.len() != 2 { return fail("includes length mismatch") }
+            if items[0] != "src" { return fail("includes[0] mismatch") }
+            if items[1] != "tests" { return fail("includes[1] mismatch") }
+        }
+        Option.None => { return fail("missing includes array") }
+    }
+    return true
+}
+
+fn test_comments_and_sections() bool {
+    const src = "\n  # comment\n[deps]\nfoo = \"1\"   # trailing\nbar = false\n"
+    var doc = empty_doc()
+    var err = empty_err()
+    if not parse_ok(src, &doc, &err) { return fail(err.message) }
+    if not toml_doc_has_key(&doc, "deps.foo") { return fail("missing deps.foo") }
+    if not expect_string(&doc, "deps.foo", "1") { return false }
+    if not expect_bool(&doc, "deps.bar", false) { return false }
+    const sec_keys = toml_doc_keys_in_section(&doc, "deps")
+    if not contains_key(sec_keys, "deps.foo") { return fail("section keys missing deps.foo") }
+    if not contains_key(sec_keys, "deps.bar") { return fail("section keys missing deps.bar") }
+    return true
+}
+
+fn test_inline_table() bool {
+    const src = "[dependencies]\nlocal = \{ path = \"../x\" \}\n"
+    var doc = empty_doc()
+    var err = empty_err()
+    if not parse_ok(src, &doc, &err) { return fail(err.message) }
+    if not expect_string(&doc, "dependencies.local.path", "../x") { return false }
+    const keys = toml_doc_keys(&doc)
+    if not contains_key(keys, "dependencies.local.path") {
+        return fail("keys missing inline-table path")
+    }
+    return true
+}
+
+fn expect_parse_error(source: string, want: string) bool {
+    var doc = empty_doc()
+    var err = empty_err()
+    if parse_ok(source, &doc, &err) { return fail(tcat("expected parse error containing ", want)) }
+    if str_has(err.message, want) { return true }
+    return fail(tcat("wrong parse error: ", err.message))
+}
+
+fn main() i32 {
+    if not test_round_trip() { return 1 }
+    if not test_fixture() { return 1 }
+    if not test_comments_and_sections() { return 1 }
+    if not test_inline_table() { return 1 }
+    if not expect_parse_error("name = \"oops\n", "unterminated string") { return 1 }
+    if not expect_parse_error("items = [\"a\", \"b\"\n", "unclosed array") { return 1 }
+    if not expect_parse_error("name \"bad\"\n", "expected '='") { return 1 }
+    if not expect_parse_error("[[package.includes]]\nname = \"x\"\n", "arrays of tables") { return 1 }
+    if not expect_parse_error("items = [\"a\", 1]\n", "mixed-type arrays") { return 1 }
+    return 0
+}
