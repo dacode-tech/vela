@@ -1,0 +1,396 @@
+// tools/mod/use_scan.vl -- Source-tree scanner for `use` declarations (P3.3 B1).
+//
+// Walks .vl files under a project root, extracts each `use a.b.c.d`
+// statement, and returns the deduplicated sorted set of dotted module
+// paths. Std-prefixed (`std.*`) imports are filtered out — those don't
+// become entries in `[dependencies]`.
+//
+// Result type is FLAT (List<string> + primitives) and read via
+// pub-fn accessors per H-S2-003. List indexing is done through typed
+// locals per H-S2-008.
+
+use std.fs_io
+
+fn fs_read_file(path: string) FsReadResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+fn fs_walk(path: string, max_depth: i64) FsListResult
+fn fs_list_ok(r: FsListResult) bool
+fn fs_list_count(r: FsListResult) i64
+fn fs_list_entry_at(r: FsListResult, i: i64) string
+fn fs_dir_exists(path: string) bool
+
+// ---- Result type ----
+
+pub struct UseScanResult {
+    ok: bool
+    error_msg: string
+    uses: List<string>
+}
+
+fn empty_scan() UseScanResult {
+    return UseScanResult{
+        ok: true,
+        error_msg: "",
+        uses: List<string>.new(),
+    }
+}
+
+// ---- Public accessors ----
+
+pub fn use_scan_ok(r: &UseScanResult) bool { r.ok }
+pub fn use_scan_error_msg(r: &UseScanResult) string { r.error_msg }
+pub fn use_scan_count(r: &UseScanResult) i64 { r.uses.len() }
+pub fn use_scan_at(r: &UseScanResult, i: i64) string {
+    const xs: List<string> = r.uses
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn use_scan_contains(r: &UseScanResult, name: string) bool {
+    const xs: List<string> = r.uses
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == name { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// ---- Scanner core ----
+//
+// Iterates over `text` byte-by-byte, tracking string-literal and comment
+// state, and looks for `use ` at the start of statements. Block comments
+// nest in Vela; we keep a depth counter.
+//
+// A `use` statement begins at the start of a line (after any whitespace)
+// and consists of `use ` followed by a dotted identifier path, terminated
+// by newline, space-then-{, comma, or EOF.
+fn scan_text_into(text: string, out: &mut List<string>) void {
+    const n = text.len()
+    var i: i64 = 0
+    var line_start = true
+    var in_basic = false
+    var in_raw = false
+    var in_line_comment = false
+    var block_depth: i64 = 0
+    var escape = false
+    for i < n {
+        const ch = text[i]
+        if in_line_comment {
+            if ch == 10 {
+                in_line_comment = false
+                line_start = true
+            }
+            i = i + 1
+        } else if block_depth > 0 {
+            if i + 1 < n {
+                if ch == 47 {
+                    if text[i + 1] == 42 {
+                        block_depth = block_depth + 1
+                        i = i + 2
+                    } else {
+                        i = i + 1
+                    }
+                } else if ch == 42 {
+                    if text[i + 1] == 47 {
+                        block_depth = block_depth - 1
+                        i = i + 2
+                    } else {
+                        i = i + 1
+                    }
+                } else {
+                    if ch == 10 { line_start = true }
+                    i = i + 1
+                }
+            } else {
+                i = i + 1
+            }
+        } else if in_basic {
+            if escape {
+                escape = false
+                i = i + 1
+            } else if ch == 92 {
+                escape = true
+                i = i + 1
+            } else if ch == 34 {
+                in_basic = false
+                i = i + 1
+            } else {
+                i = i + 1
+            }
+        } else if in_raw {
+            if ch == 34 {
+                in_raw = false
+            }
+            i = i + 1
+        } else {
+            // Open string / comment / inspect for `use`.
+            if ch == 34 {
+                in_basic = true
+                line_start = false
+                i = i + 1
+            } else if ch == 114 {
+                if i + 1 < n {
+                    if text[i + 1] == 34 {
+                        in_raw = true
+                        line_start = false
+                        i = i + 2
+                    } else {
+                        line_start = false
+                        i = i + 1
+                    }
+                } else {
+                    i = i + 1
+                }
+            } else if ch == 47 {
+                if i + 1 < n {
+                    if text[i + 1] == 47 {
+                        in_line_comment = true
+                        i = i + 2
+                    } else if text[i + 1] == 42 {
+                        block_depth = 1
+                        i = i + 2
+                    } else {
+                        line_start = false
+                        i = i + 1
+                    }
+                } else {
+                    i = i + 1
+                }
+            } else if ch == 10 {
+                line_start = true
+                i = i + 1
+            } else if ch == 32 or ch == 9 {
+                i = i + 1
+            } else if line_start and is_use_keyword_at(text, i) {
+                const after = i + 4
+                const end = path_end(text, after)
+                if end > after {
+                    const path = text.slice(after, end)
+                    if path.len() > 0 {
+                        if not list_has(out, path) {
+                            out.push(path)
+                        }
+                    }
+                }
+                i = end
+                line_start = false
+            } else {
+                line_start = false
+                i = i + 1
+            }
+        }
+    }
+}
+
+fn list_has(xs: &List<string>, v: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == v { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// Match `use ` at position p (followed by a path-start char).
+fn is_use_keyword_at(text: string, p: i64) bool {
+    if p + 4 > text.len() { return false }
+    if text[p] != 117 { return false }       // 'u'
+    if text[p + 1] != 115 { return false }   // 's'
+    if text[p + 2] != 101 { return false }   // 'e'
+    if text[p + 3] != 32 { return false }    // ' '
+    if p + 4 >= text.len() { return false }
+    const c = text[p + 4]
+    if is_path_char(c) { return true }
+    return false
+}
+
+fn is_path_char(b: i64) bool {
+    if b >= 48 { if b <= 57 { return true } }     // 0-9
+    if b >= 65 { if b <= 90 { return true } }     // A-Z
+    if b >= 97 { if b <= 122 { return true } }    // a-z
+    if b == 95 { return true }                     // _
+    if b == 46 { return true }                     // .
+    return false
+}
+
+// Returns the exclusive end index of a dotted-identifier path that
+// begins at `start`. Stops at first non-path-char.
+fn path_end(text: string, start: i64) i64 {
+    var i: i64 = start
+    for i < text.len() {
+        if is_path_char(text[i]) {
+            i = i + 1
+        } else {
+            return i
+        }
+    }
+    return i
+}
+
+fn scan_relative_entry(root: string, path: string) string {
+    if path.len() <= root.len() { return "" }
+    if path.slice(0, root.len()) != root { return path }
+    if path[root.len()] == 47 {
+        return path.slice(root.len() + 1, path.len())
+    }
+    return path.slice(root.len(), path.len())
+}
+
+fn scan_starts_with(text: string, prefix: string) bool {
+    if text.len() < prefix.len() { return false }
+    return text.slice(0, prefix.len()) == prefix
+}
+
+fn scan_should_skip_rel(rel: string) bool {
+    var start: i64 = 0
+    while start <= rel.len() {
+        var end = start
+        while end < rel.len() {
+            if rel[end] == 47 { break }
+            end = end + 1
+        }
+        const seg: string = rel.slice(start, end) // H-S2-008
+        const is_last = end == rel.len()
+        if not is_last and seg != "." and seg != ".." {
+            if seg == "vendor" or seg == "target" or seg == "node_modules" { return true }
+            if seg == ".git" or seg == ".svn" or seg == ".hg" { return true }
+            if scan_starts_with(seg, "bazel-") { return true }
+            if seg.len() > 0 and seg[0] == 46 { return true }
+        }
+        if is_last { break }
+        start = end + 1
+    }
+    return false
+}
+
+// ---- Public entrypoints ----
+
+pub fn scan_uses_in_file(path: string) UseScanResult {
+    const rd = fs_read_file(path)
+    if not fs_read_ok(rd) {
+        var r = empty_scan()
+        r.ok = false
+        r.error_msg = "could not read file"
+        return r
+    }
+    var r = empty_scan()
+    scan_text_into(fs_read_contents(rd), &mut r.uses)
+    r.uses = drop_stdlib(&r.uses)
+    return r
+}
+
+// Drop entries that begin with `std.` (stdlib imports never appear in
+// vela.mod's [dependencies]).
+fn drop_stdlib(xs: &List<string>) List<string> {
+    var out = List<string>.new()
+    var i: i64 = 0
+    for i < xs.len() {
+        const v: string = xs[i]
+        if v.len() < 4 {
+            out.push(v)
+        } else {
+            if v[0] == 115 and v[1] == 116 and v[2] == 100 and v[3] == 46 {
+                // skip
+            } else {
+                out.push(v)
+            }
+        }
+        i = i + 1
+    }
+    return out
+}
+
+pub fn scan_uses_in_tree(root: string) UseScanResult {
+    var r = empty_scan()
+    if not fs_dir_exists(root) {
+        r.ok = false
+        r.error_msg = "scan root does not exist"
+        return r
+    }
+    const ld = fs_walk(root, 64)
+    if not fs_list_ok(ld) {
+        r.ok = false
+        r.error_msg = "could not walk source tree"
+        return r
+    }
+    var combined = List<string>.new()
+    const n = fs_list_count(ld)
+    var i: i64 = 0
+    for i < n {
+        const path = fs_list_entry_at(ld, i)
+        const rel = scan_relative_entry(root, path)
+        if ends_with_vl(path) and not scan_should_skip_rel(rel) {
+            const rd = fs_read_file(path)
+            if fs_read_ok(rd) {
+                scan_text_into(fs_read_contents(rd), &mut combined)
+            }
+        }
+        i = i + 1
+    }
+    r.uses = drop_stdlib(&combined)
+    return r
+}
+
+fn ends_with_vl(s: string) bool {
+    const n = s.len()
+    if n < 3 { return false }
+    if s[n - 3] != 46 { return false }    // '.'
+    if s[n - 2] != 118 { return false }   // 'v'
+    if s[n - 1] != 108 { return false }   // 'l'
+    return true
+}
+
+// ---- Inline tests ----
+
+test "scan single use line" {
+    var out = List<string>.new()
+    scan_text_into("use acme.utils.string\n", &mut out)
+    assert(out.len() == 1)
+    const xs: List<string> = out
+    assert(xs[0] == "acme.utils.string")
+}
+
+test "scan ignores commented uses" {
+    var out = List<string>.new()
+    scan_text_into("// use ignored.lib\n/* use also.ignored */\nuse real.lib\n", &mut out)
+    assert(out.len() == 1)
+    const xs: List<string> = out
+    assert(xs[0] == "real.lib")
+}
+
+test "scan dedups repeated uses" {
+    var out = List<string>.new()
+    scan_text_into("use foo.bar\nuse foo.bar\nuse other\n", &mut out)
+    assert(out.len() == 2)
+}
+
+test "scan ignores use in string literal" {
+    var out = List<string>.new()
+    scan_text_into("const s = \"use not.real\"\nuse real\n", &mut out)
+    assert(out.len() == 1)
+    const xs: List<string> = out
+    assert(xs[0] == "real")
+}
+
+test "drop_stdlib filters std prefix" {
+    var xs = List<string>.new()
+    xs.push("std.fs_io")
+    xs.push("acme.utils")
+    xs.push("std.encoding.toml")
+    xs.push("foo")
+    const out = drop_stdlib(&xs)
+    assert(out.len() == 2)
+    const ys: List<string> = out
+    assert(ys[0] == "acme.utils")
+    assert(ys[1] == "foo")
+}
+
+test "ends_with_vl matches .vl" {
+    assert(ends_with_vl("foo.vl"))
+    assert(ends_with_vl("a/b/c.vl"))
+    assert(not ends_with_vl("foo.vlx"))
+    assert(not ends_with_vl("foo.txt"))
+    assert(not ends_with_vl("vl"))
+}

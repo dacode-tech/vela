@@ -1,0 +1,261 @@
+// tools/mod/mod_tidy.vl -- `vela mod tidy` orchestrator (P3.3 B1).
+//
+// Reads a project's vela.mod, scans its source tree for `use` decls,
+// diffs declared vs actually-imported dependencies, and writes a
+// vela.lock listing only the packages actually used. For B1 the
+// resolved version equals the declared version_req, the checksum is a
+// `sha256-pending` placeholder, and the source is `local` for path-deps
+// or `registry` otherwise.
+//
+// Side effects:
+//   - reads vela.mod and every *.vl under the project's src/ tree.
+//   - writes vela.lock atomically (rename(2)) on success.
+//   - never rewrites vela.mod (B1 only reports unused/missing deps).
+//
+// Hazard discipline: TidyResult is FLAT; cross-module reads of it use
+// the `mod_tidy_*` accessors. List indexing inside this file is on
+// locally-constructed lists, which avoids H-S2-008.
+
+use std.fs_io
+use tools.mod.manifest_parse
+use tools.mod.lockfile
+use tools.mod.use_scan
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn fs_dir_exists(path: string) bool
+fn fs_file_exists(path: string) bool
+fn fs_write_file_atomic(path: string, contents: string) FsWriteResult
+fn fs_write_ok(r: FsWriteResult) bool
+fn fs_write_error_code(r: FsWriteResult) i64
+
+fn parse_manifest_from_text(text: string) ManifestParseResult
+fn read_manifest_from_path(path: string) ManifestParseResult
+fn manifest_parse_ok(r: &ManifestParseResult) bool
+fn manifest_parse_error_msg(r: &ManifestParseResult) string
+fn manifest_parse_dep_count(r: &ManifestParseResult) i64
+fn manifest_parse_dep_name(r: &ManifestParseResult, i: i64) string
+fn manifest_parse_dep_version(r: &ManifestParseResult, i: i64) string
+fn manifest_parse_dep_kind(r: &ManifestParseResult, i: i64) i64
+fn manifest_parse_dep_path(r: &ManifestParseResult, i: i64) string
+fn manifest_parse_match_use(r: &ManifestParseResult, dotted_use: string) i64
+
+fn scan_uses_in_tree(root: string) UseScanResult
+fn use_scan_ok(r: &UseScanResult) bool
+fn use_scan_error_msg(r: &UseScanResult) string
+fn use_scan_count(r: &UseScanResult) i64
+fn use_scan_at(r: &UseScanResult, i: i64) string
+
+fn format_lockfile(lf: &Lockfile) string
+
+// ---- Result type ----
+
+pub struct TidyResult {
+    ok: bool
+    error_msg: string
+    added_count: i64
+    removed_count: i64
+    unchanged_count: i64
+    lockfile_path: string
+}
+
+fn empty_tidy() TidyResult {
+    return TidyResult{
+        ok: false,
+        error_msg: "",
+        added_count: 0,
+        removed_count: 0,
+        unchanged_count: 0,
+        lockfile_path: "",
+    }
+}
+
+fn mt_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+// ---- Public entrypoint ----
+
+pub fn run_mod_tidy(project_root: string) TidyResult {
+    var r = empty_tidy()
+
+    const manifest_path = mt_concat(project_root, "/vela.mod")
+    if not fs_file_exists(manifest_path) {
+        r.error_msg = mt_concat("no vela.mod at ", manifest_path)
+        return r
+    }
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) {
+        r.error_msg = mt_concat("manifest parse failed: ", manifest_parse_error_msg(&m))
+        return r
+    }
+
+    var src_root = mt_concat(project_root, "/src")
+    if not fs_dir_exists(src_root) {
+        src_root = project_root
+    }
+
+    const us = scan_uses_in_tree(src_root)
+    if not use_scan_ok(&us) {
+        r.error_msg = mt_concat("use scan failed: ", use_scan_error_msg(&us))
+        return r
+    }
+
+    // Mark which deps were referenced by the source tree.
+    const dep_count = manifest_parse_dep_count(&m)
+    var used_flags = List<i64>.new()
+    var d: i64 = 0
+    for d < dep_count {
+        used_flags.push(0)
+        d = d + 1
+    }
+
+    var added_uses = List<string>.new()
+    const uc = use_scan_count(&us)
+    var i: i64 = 0
+    for i < uc {
+        const u = use_scan_at(&us, i)
+        const idx = manifest_parse_match_use(&m, u)
+        if idx >= 0 {
+            used_flags = mark_used(&used_flags, idx)
+        } else {
+            if not list_has_str(&added_uses, u) {
+                added_uses.push(u)
+            }
+        }
+        i = i + 1
+    }
+
+    // Build lockfile entries from declared+used deps.
+    var entries = List<string>.new()
+    var entry_versions = List<string>.new()
+    var entry_checksums = List<string>.new()
+    var entry_sources = List<i64>.new()
+    var entry_urls = List<string>.new()
+
+    var unchanged: i64 = 0
+    var removed: i64 = 0
+    var k: i64 = 0
+    for k < dep_count {
+        const flag: i64 = used_flags[k]
+        const dep_name = manifest_parse_dep_name(&m, k)
+        if flag == 1 {
+            entries.push(dep_name)
+            entry_versions.push(manifest_parse_dep_version(&m, k))
+            // TODO(stage2): real sha256 once registry+download lands
+            entry_checksums.push("sha256-pending")
+            const path_str = manifest_parse_dep_path(&m, k)
+            if path_str.len() > 0 {
+                entry_sources.push(2)            // LockLocal
+                entry_urls.push(path_str)
+            } else {
+                entry_sources.push(0)            // LockRegistry
+                entry_urls.push("")
+            }
+            unchanged = unchanged + 1
+        } else {
+            removed = removed + 1
+            eprintln(mt_concat("vela mod tidy: declared but unused dependency: ", dep_name))
+        }
+        k = k + 1
+    }
+
+    // Warnings for `use` decls without a matching declared dep.
+    var w: i64 = 0
+    for w < added_uses.len() {
+        const u: string = added_uses[w]
+        eprintln(mt_concat("vela mod tidy: imported but undeclared package: ", u))
+        w = w + 1
+    }
+
+    const lf = Lockfile{
+        schema_version: 1,
+        vela_version: "",
+        entries: entries,
+        entry_versions: entry_versions,
+        entry_checksums: entry_checksums,
+        entry_sources: entry_sources,
+        entry_urls: entry_urls,
+        generated_at: "",
+        checksum: "",
+    }
+
+    const lock_text = format_lockfile(&lf)
+    const lock_path = mt_concat(project_root, "/vela.lock")
+    const wr = fs_write_file_atomic(lock_path, lock_text)
+    if not fs_write_ok(wr) {
+        r.error_msg = mt_concat("could not write vela.lock to ", lock_path)
+        return r
+    }
+
+    r.ok = true
+    r.added_count = added_uses.len()
+    r.removed_count = removed
+    r.unchanged_count = unchanged
+    r.lockfile_path = lock_path
+    return r
+}
+
+fn list_has_str(xs: &List<string>, name: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == name { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// Returns a new List<i64> with index `idx` set to 1.
+fn mark_used(xs: &List<i64>, idx: i64) List<i64> {
+    var out = List<i64>.new()
+    var i: i64 = 0
+    for i < xs.len() {
+        if i == idx {
+            out.push(1)
+        } else {
+            out.push(xs[i])
+        }
+        i = i + 1
+    }
+    return out
+}
+
+// ---- Cross-module accessors ----
+
+pub fn mod_tidy_ok(r: &TidyResult) bool { r.ok }
+pub fn mod_tidy_error_msg(r: &TidyResult) string { r.error_msg }
+pub fn mod_tidy_added_count(r: &TidyResult) i64 { r.added_count }
+pub fn mod_tidy_removed_count(r: &TidyResult) i64 { r.removed_count }
+pub fn mod_tidy_unchanged_count(r: &TidyResult) i64 { r.unchanged_count }
+pub fn mod_tidy_lockfile_path(r: &TidyResult) string { r.lockfile_path }
+
+// ---- Inline tests ----
+
+test "list_has_str basic" {
+    var xs = List<string>.new()
+    xs.push("a")
+    xs.push("b")
+    assert(list_has_str(&xs, "a"))
+    assert(list_has_str(&xs, "b"))
+    assert(not list_has_str(&xs, "c"))
+}
+
+test "mark_used flips correct index" {
+    var xs = List<i64>.new()
+    xs.push(0)
+    xs.push(0)
+    xs.push(0)
+    const out = mark_used(&xs, 1)
+    const ys: List<i64> = out
+    assert(ys[0] == 0)
+    assert(ys[1] == 1)
+    assert(ys[2] == 0)
+}
+
+test "empty_tidy defaults" {
+    const t = empty_tidy()
+    assert(not mod_tidy_ok(&t))
+    assert(mod_tidy_added_count(&t) == 0)
+    assert(mod_tidy_removed_count(&t) == 0)
+    assert(mod_tidy_unchanged_count(&t) == 0)
+}

@@ -1,0 +1,58 @@
+// t754_use_scan.vl -- end-to-end test of tools.mod.use_scan.
+// Builds a fixture under TEST_TMPDIR, scans, asserts deduped use-paths.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.mod.use_scan
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+
+fn main() i32 {
+    const tmp_ptr = getenv("TEST_TMPDIR")
+    if tmp_ptr == 0 { return 1 }
+    const tmp_root = string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
+    const root = fs_path_join(tmp_root, "t754_use_scan_case")
+    const src_dir = fs_path_join(root, "src")
+    const path_a = fs_path_join(src_dir, "a.vl")
+    const path_b = fs_path_join(src_dir, "b.vl")
+    const path_notes = fs_path_join(src_dir, "notes.txt")
+
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return 2 }
+
+    // File 1: two real `use`s, one stdlib `use` (filtered), a `use` inside a
+    // string literal (ignored), a duplicate of foo.bar (deduped), and a
+    // `use` inside a block comment.
+    const file_a = "use foo.bar\nuse acme.utils.string\nuse std.fs_io\n\nfn x() void \{\n    const s = \"use evil.pkg\"\n\}\n\n/* use ignored.in.comment */\nuse foo.bar\n"
+    if not fs_write_ok(fs_write_file(path_a, file_a)) { return 3 }
+
+    // File 2: nested-block comment + line comment around a `use`.
+    const file_b = "// use line.commented\n/* outer /* inner */ still */\nuse another.lib\n"
+    if not fs_write_ok(fs_write_file(path_b, file_b)) { return 4 }
+
+    // File 3: not a .vl file, ignored by the tree walker.
+    if not fs_write_ok(fs_write_file(path_notes, "use should.not.be.seen\n")) { return 5 }
+
+    const r = scan_uses_in_tree(src_dir)
+    if not use_scan_ok(&r) { return 10 }
+
+    // Expected: foo.bar, acme.utils.string, another.lib (3 entries).
+    if use_scan_count(&r) != 3 { return 20 }
+    if not use_scan_contains(&r, "foo.bar") { return 21 }
+    if not use_scan_contains(&r, "acme.utils.string") { return 22 }
+    if not use_scan_contains(&r, "another.lib") { return 23 }
+    if use_scan_contains(&r, "std.fs_io") { return 24 }
+    if use_scan_contains(&r, "evil.pkg") { return 25 }
+    if use_scan_contains(&r, "ignored.in.comment") { return 26 }
+    if use_scan_contains(&r, "line.commented") { return 27 }
+    if use_scan_contains(&r, "should.not.be.seen") { return 28 }
+
+    // Single-file API also works.
+    const r2 = scan_uses_in_file(path_b)
+    if not use_scan_ok(&r2) { return 30 }
+    if use_scan_count(&r2) != 1 { return 31 }
+    if not use_scan_contains(&r2, "another.lib") { return 32 }
+
+    return 0
+}

@@ -1,0 +1,95 @@
+// t756_mod_vendor.vl -- offline vendoring for local path dependencies.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.mod.mod_vendor
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+
+fn t756_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn main() i32 {
+    const tmp_ptr = getenv("TEST_TMPDIR")
+    if tmp_ptr == 0 { return 1 }
+    const tmp_root = string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
+    const base = fs_path_join(tmp_root, "t756_mod_vendor_case")
+    const project_root = fs_path_join(base, "project")
+    const dep_root = fs_path_join(base, "utils-lib")
+    const project_manifest = "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlocal.utils = \{ path = \"../utils-lib\", version = \"0.1\" \}\nacme.foo = \"1.0\"\n"
+    const dep_manifest = "[package]\nname = \"local.utils\"\nversion = \"0.1\"\n"
+    const dep_source = "pub fn hi() i64 \{ 42 \}\n"
+    const dep_gitignore = "build/\n"
+    const dep_license = "example license\n"
+    const dep_src_dir = fs_path_join(dep_root, "src")
+    const project_manifest_path = fs_path_join(project_root, "vela.mod")
+    const dep_manifest_path = fs_path_join(dep_root, "vela.mod")
+    const dep_source_path = fs_path_join(dep_src_dir, "lib.vl")
+    const dep_gitignore_path = fs_path_join(dep_root, ".gitignore")
+    const dep_license_path = fs_path_join(dep_root, "LICENSE")
+    const success_manifest = "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlocal.utils = \{ path = \"../utils-lib\", version = \"0.1\" \}\n"
+
+    const mk_project = fs_make_dir_p(project_root, 493)
+    if not fs_write_ok(mk_project) { return 2 }
+    const mk_dep_src = fs_make_dir_p(dep_src_dir, 493)
+    if not fs_write_ok(mk_dep_src) { return 3 }
+    const write_project = fs_write_file(project_manifest_path, project_manifest)
+    if not fs_write_ok(write_project) { return 30 + fs_write_error_code(write_project) }
+    const write_dep_manifest = fs_write_file(dep_manifest_path, dep_manifest)
+    if not fs_write_ok(write_dep_manifest) { return 40 + fs_write_error_code(write_dep_manifest) }
+    const write_dep_source = fs_write_file(dep_source_path, dep_source)
+    if not fs_write_ok(write_dep_source) { return 50 + fs_write_error_code(write_dep_source) }
+    const write_dep_gitignore = fs_write_file(dep_gitignore_path, dep_gitignore)
+    if not fs_write_ok(write_dep_gitignore) { return 55 + fs_write_error_code(write_dep_gitignore) }
+    const write_dep_license = fs_write_file(dep_license_path, dep_license)
+    if not fs_write_ok(write_dep_license) { return 57 + fs_write_error_code(write_dep_license) }
+
+    const result = run_mod_vendor(project_root)
+    if mod_vendor_result_ok(&result) { return 10 }
+    if mod_vendor_result_copied_count(&result) != 1 { return 11 }
+    if mod_vendor_result_files_copied(&result) < 2 { return 12 }
+    if mod_vendor_not_supported_count(&result) != 1 { return 13 }
+    if mod_vendor_not_supported_at(&result, 0) != "acme.foo v1.0" { return 14 }
+
+    const vendored_file = fs_path_join(project_root, "vendor/local_utils/src/lib.vl")
+    if not fs_file_exists(vendored_file) { return 20 }
+    const vendored_dep_manifest = fs_path_join(project_root, "vendor/local_utils/vela.mod")
+    if not fs_file_exists(vendored_dep_manifest) { return 21 }
+    const vendored_gitignore = fs_path_join(project_root, "vendor/local_utils/.gitignore")
+    if not fs_file_exists(vendored_gitignore) { return 211 }
+    const vendored_license = fs_path_join(project_root, "vendor/local_utils/LICENSE")
+    if not fs_file_exists(vendored_license) { return 212 }
+    const vendored_manifest = fs_path_join(project_root, "vendor/manifest.toml")
+    if not fs_file_exists(vendored_manifest) { return 22 }
+
+    const manifest_read = fs_read_file(vendored_manifest)
+    if not fs_read_ok(manifest_read) { return 23 }
+    const manifest_text = fs_read_contents(manifest_read)
+    if not t756_has(manifest_text, "local.utils") { return 24 }
+    if not t756_has(manifest_text, "0.1") { return 25 }
+    if not t756_has(manifest_text, "../utils-lib") { return 26 }
+    if t756_has(manifest_text, "acme.foo") { return 27 }
+
+    const src_read = fs_read_file(vendored_file)
+    if not fs_read_ok(src_read) { return 28 }
+    if not t756_has(fs_read_contents(src_read), "pub fn hi") { return 29 }
+
+    const rewrite_project = fs_write_file(project_manifest_path, success_manifest)
+    if not fs_write_ok(rewrite_project) { return 60 + fs_write_error_code(rewrite_project) }
+    const success = run_mod_vendor(project_root)
+    if not mod_vendor_result_ok(&success) { return 70 }
+    if mod_vendor_not_supported_count(&success) != 0 { return 71 }
+    if mod_vendor_result_copied_count(&success) != 1 { return 72 }
+    return 0
+}

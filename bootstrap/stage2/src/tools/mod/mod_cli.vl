@@ -1,6 +1,10 @@
 // tools/mod/mod_cli.vl -- CLI entry point for vela mod subcommand
-// Implements: mod init, mod add. Stubs for tidy/vendor (deferred).
+// Implements: mod init, mod add, and offline mod vendor support.
 // Uses string-based TOML manipulation to avoid ABI issues with List/Map.
+
+use std.fs_io
+use tools.mod.mod_vendor
+use tools.mod.mod_tidy
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -18,9 +22,17 @@ fn __libc_strlen(s: &u8) u64
 fn __libc_exit(code: i32) void
 fn __vela_page_alloc(size: u64) &u8
 fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
 fn fmt_newline_str() string
 fn mod_create_file(path: u64) i32
 fn mod_create_file_excl(path: u64) i32
+
+fn run_mod_tidy(project_root: string) TidyResult
+fn mod_tidy_ok(r: &TidyResult) bool
+fn mod_tidy_error_msg(r: &TidyResult) string
+fn mod_tidy_added_count(r: &TidyResult) i64
+fn mod_tidy_removed_count(r: &TidyResult) i64
+fn mod_tidy_unchanged_count(r: &TidyResult) i64
 
 // Cross-module entry points
 fn mod_init(name: string) string
@@ -106,14 +118,35 @@ fn mod_cstr_path(s: string) u64 {
     return s
 }
 
+fn mod_cli_cwd() string {
+    const path = fs_canonicalize(".")
+    if fs_path_ok(path) { return fs_path_value(path) }
+    return "."
+}
+
+fn mod_join_not_supported(result: &VendorRunResult) string {
+    var out = ""
+    var i: i64 = 0
+    while i < mod_vendor_not_supported_count(result) {
+        const item = mod_vendor_not_supported_at(result, i)
+        if out == "" {
+            out = item
+        } else {
+            out = "{out}, {item}"
+        }
+        i = i + 1
+    }
+    return out
+}
+
 fn print_mod_help() void {
     println("Usage: vela mod <command> [options]")
     const nl = fmt_newline_str()
     println("Commands:")
     println("  init [name]     Create a new vela.mod manifest")
     println("  add <dep>       Add a dependency (e.g., @ns/pkg@1.0.0)")
-    println("  tidy            Remove unused dependencies (not yet implemented)")
-    println("  vendor          Vendor dependencies locally (not yet implemented)")
+    println("  tidy            Diff vela.mod vs source uses; (re)write vela.lock")
+    println("  vendor          Vendor dependencies locally (offline subset; copies path-deps into vendor/)")
     println("")
     println("Examples:")
     println("  vela mod init myproject")
@@ -137,12 +170,38 @@ pub fn run_mod(argc: i32) void {
         return
     }
     if subcmd == "tidy" {
-        eprintln("vela mod tidy: not yet implemented (requires import analysis)")
-        __libc_exit(1)
+        const tr = run_mod_tidy(mod_cli_cwd())
+        if not mod_tidy_ok(&tr) {
+            eprint("vela mod tidy: ")
+            eprintln(mod_tidy_error_msg(&tr))
+            __libc_exit(1)
+        }
+        eprint("vela mod tidy: ")
+        eprint(__vela_i64_to_string(mod_tidy_added_count(&tr)))
+        eprint(" added, ")
+        eprint(__vela_i64_to_string(mod_tidy_removed_count(&tr)))
+        eprint(" removed, ")
+        eprint(__vela_i64_to_string(mod_tidy_unchanged_count(&tr)))
+        eprintln(" unchanged")
+        return
     }
     if subcmd == "vendor" {
-        eprintln("vela mod vendor: not yet implemented (requires network support)")
-        __libc_exit(1)
+        const result = run_mod_vendor(mod_cli_cwd())
+        if mod_vendor_not_supported_count(&result) > 0 {
+            eprint("vela mod vendor: requires --registry-fetch (not yet supported) for: ")
+            eprintln(mod_join_not_supported(&result))
+        }
+        const err = mod_vendor_result_error_msg(&result)
+        if err != "" { eprintln(err) }
+        if not mod_vendor_result_ok(&result) {
+            __libc_exit(1)
+        }
+        eprint("vela mod vendor: vendored ")
+        eprint(__vela_i64_to_string(mod_vendor_result_copied_count(&result)))
+        eprint(" dependency trees (")
+        eprint(__vela_i64_to_string(mod_vendor_result_files_copied(&result)))
+        eprintln(" files)")
+        return
     }
     if subcmd == "--help" or subcmd == "-h" {
         print_mod_help()

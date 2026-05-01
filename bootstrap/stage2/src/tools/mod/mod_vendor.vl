@@ -1,0 +1,333 @@
+// tools/mod/mod_vendor.vl -- offline `vela mod vendor` runner for path deps.
+// Copies local path dependencies into vendor/ and emits vendor/manifest.toml.
+
+use std.fs
+use std.fs_io
+use tools.mod.manifest_parse
+
+fn __vela_string_concat(a: string, b: string) string
+
+pub struct VendorRunResult {
+    ok: bool
+    error_msg: string
+    copied_count: i64
+    skipped_count: i64
+    failed_count: i64
+    files_copied: i64
+    not_supported_offline: List<string>
+}
+
+pub fn mod_vendor_result_ok(result: &VendorRunResult) bool { return result.ok }
+pub fn mod_vendor_result_error_msg(result: &VendorRunResult) string { return result.error_msg }
+pub fn mod_vendor_result_copied_count(result: &VendorRunResult) i64 { return result.copied_count }
+pub fn mod_vendor_result_skipped_count(result: &VendorRunResult) i64 { return result.skipped_count }
+pub fn mod_vendor_result_failed_count(result: &VendorRunResult) i64 { return result.failed_count }
+pub fn mod_vendor_result_files_copied(result: &VendorRunResult) i64 { return result.files_copied }
+pub fn mod_vendor_not_supported_count(result: &VendorRunResult) i64 { return result.not_supported_offline.len() }
+pub fn mod_vendor_not_supported_at(result: &VendorRunResult, index: i64) string {
+    const items: List<string> = result.not_supported_offline // H-S2-008
+    const item: string = items[index] // H-S2-008
+    return item
+}
+
+fn mod_vendor_new_result() VendorRunResult {
+    return VendorRunResult{
+        ok: true,
+        error_msg: "",
+        copied_count: 0,
+        skipped_count: 0,
+        failed_count: 0,
+        files_copied: 0,
+        not_supported_offline: List<string>.new(),
+    }
+}
+
+fn mod_vendor_concat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn mod_vendor_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn mod_vendor_list_contains(items: &List<string>, want: string) bool {
+    var i: i64 = 0
+    while i < items.len() {
+        const item: string = items[i] // H-S2-008
+        if item == want { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn mod_vendor_starts_with(text: string, prefix: string) bool {
+    if text.len() < prefix.len() { return false }
+    return text.slice(0, prefix.len()) == prefix
+}
+
+fn mod_vendor_lower_char(name: string, index: i64) string {
+    const b = name[index]
+    if b == 65 { return "a" }
+    if b == 66 { return "b" }
+    if b == 67 { return "c" }
+    if b == 68 { return "d" }
+    if b == 69 { return "e" }
+    if b == 70 { return "f" }
+    if b == 71 { return "g" }
+    if b == 72 { return "h" }
+    if b == 73 { return "i" }
+    if b == 74 { return "j" }
+    if b == 75 { return "k" }
+    if b == 76 { return "l" }
+    if b == 77 { return "m" }
+    if b == 78 { return "n" }
+    if b == 79 { return "o" }
+    if b == 80 { return "p" }
+    if b == 81 { return "q" }
+    if b == 82 { return "r" }
+    if b == 83 { return "s" }
+    if b == 84 { return "t" }
+    if b == 85 { return "u" }
+    if b == 86 { return "v" }
+    if b == 87 { return "w" }
+    if b == 88 { return "x" }
+    if b == 89 { return "y" }
+    if b == 90 { return "z" }
+    return name.slice(index, index + 1)
+}
+
+pub fn vendor_sanitize_name(name: string) string {
+    var out = ""
+    var i: i64 = 0
+    while i < name.len() {
+        const b = name[i]
+        if b == 47 or b == 46 or b == 32 {
+            out = mod_vendor_concat(out, "_")
+        } else {
+            out = mod_vendor_concat(out, mod_vendor_lower_char(name, i))
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn mod_vendor_append_error(existing: string, msg: string) string {
+    if msg == "" { return existing }
+    if existing == "" { return msg }
+    return "{existing}\n{msg}"
+}
+
+fn mod_vendor_relative_entry(root: string, path: string) string {
+    if path.len() <= root.len() { return "" }
+    if not mod_vendor_starts_with(path, root) { return path }
+    if path[root.len()] == 47 {
+        return path.slice(root.len() + 1, path.len())
+    }
+    return path.slice(root.len(), path.len())
+}
+
+fn mod_vendor_should_skip_rel(rel: string) bool {
+    var start: i64 = 0
+    while start <= rel.len() {
+        var end = start
+        while end < rel.len() {
+            if rel[end] == 47 { break }
+            end = end + 1
+        }
+        const seg = rel.slice(start, end)
+        if seg == ".git" or seg == ".svn" or seg == "target" or seg == "vendor" { return true }
+        if seg.len() > 0 and seg[0] == 46 and seg != ".gitignore" { return true }
+        if mod_vendor_starts_with(seg, "bazel-") { return true }
+        if mod_vendor_has(seg, ".bazel-") { return true }
+        if end == rel.len() { break }
+        start = end + 1
+    }
+    return false
+}
+
+fn mod_vendor_has_case_prefix(text: string, prefix: string) bool {
+    if text.len() < prefix.len() { return false }
+    var i: i64 = 0
+    while i < prefix.len() {
+        if mod_vendor_lower_char(text, i) != prefix.slice(i, i + 1) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn mod_vendor_should_copy_file(rel: string) bool {
+    const base = fs_path_basename(rel)
+    if base == "vela.mod" { return true }
+    if base == ".gitignore" { return true }
+    if mod_vendor_has_case_prefix(base, "license") { return true }
+    if mod_vendor_has_case_prefix(base, "readme") { return true }
+    if mod_vendor_has_case_prefix(base, "changelog") { return true }
+    if base.len() >= 3 {
+        if base.slice(base.len() - 3, base.len()) == ".vl" { return true }
+    }
+    return false
+}
+
+fn vendor_copy_tree(src_dir: string, dst_dir: string) i64 {
+    const mk = fs_make_dir_p(dst_dir, 493)
+    if not fs_write_ok(mk) { return -1 }
+    const walk = fs_walk(src_dir, 64)
+    if not fs_list_ok(walk) { return -1 }
+    var copied: i64 = 0
+    var i: i64 = 0
+    while i < fs_list_count(walk) {
+        const entry = fs_list_entry_at(walk, i)
+        const rel = mod_vendor_relative_entry(src_dir, entry)
+        if rel != "" and not mod_vendor_should_skip_rel(rel) {
+            const st = fs_stat(entry)
+            if not fs_stat_ok(st) { return -1 }
+            const dst = fs_path_join(dst_dir, rel)
+            if fs_stat_result_kind(st) == 1 {
+                const mkdir = fs_make_dir_p(dst, 493)
+                if not fs_write_ok(mkdir) { return -1 }
+            } else {
+                if mod_vendor_should_copy_file(rel) {
+                    const parent = fs_path_dirname(dst)
+                    const parent_mk = fs_make_dir_p(parent, 493)
+                    if not fs_write_ok(parent_mk) { return -1 }
+                    const cp = fs_copy_file(entry, dst)
+                    if not fs_write_ok(cp) { return -1 }
+                    copied = copied + 1
+                }
+            }
+        }
+        i = i + 1
+    }
+    return copied
+}
+
+fn mod_vendor_build_manifest(names: &List<string>, versions: &List<string>, source_dirs: &List<string>, vendor_dirs: &List<string>) string {
+    var out = "# generated by vela mod vendor\n"
+    var i: i64 = 0
+    while i < names.len() {
+        const name: string = names[i] // H-S2-008
+        const version: string = versions[i] // H-S2-008
+        const source_dir: string = source_dirs[i] // H-S2-008
+        const vendor_dir: string = vendor_dirs[i] // H-S2-008
+        out = "{out}[[package]]\n"
+        out = "{out}name = \"{name}\"\n"
+        out = "{out}version = \"{version}\"\n"
+        out = "{out}source_dir = \"{source_dir}\"\n"
+        out = "{out}vendor_dir = \"{vendor_dir}\"\n\n"
+        i = i + 1
+    }
+    return out
+}
+
+fn mod_vendor_format_dep(name: string, version: string) string {
+    if version == "" { return name }
+    return "{name} v{version}"
+}
+
+pub fn run_mod_vendor(project_root: string) VendorRunResult {
+    var result = mod_vendor_new_result()
+    const root_path = fs_canonicalize(project_root)
+    if not fs_path_ok(root_path) {
+        result.ok = false
+        result.failed_count = 1
+        result.error_msg = "vela mod vendor: could not resolve project root: {project_root}"
+        return result
+    }
+    const root = fs_path_value(root_path)
+    const manifest_path = fs_path_join(root, "vela.mod")
+    const manifest_read = fs_read_file(manifest_path)
+    if not fs_read_ok(manifest_read) {
+        result.ok = false
+        result.failed_count = 1
+        result.error_msg = "vela mod vendor: could not read {manifest_path}"
+        return result
+    }
+    const parsed = parse_manifest_from_text(fs_read_contents(manifest_read))
+    if not manifest_parse_ok(&parsed) {
+        result.ok = false
+        result.failed_count = 1
+        result.error_msg = "vela mod vendor: failed to parse vela.mod: {manifest_parse_error_msg(&parsed)}"
+        return result
+    }
+
+    const vendor_root = fs_path_join(root, "vendor")
+    const vendor_root_mk = fs_make_dir_p(vendor_root, 493)
+    if not fs_write_ok(vendor_root_mk) {
+        result.ok = false
+        result.failed_count = 1
+        result.error_msg = "vela mod vendor: could not create {vendor_root}"
+        return result
+    }
+
+    var vendored_names = List<string>.new()
+    var vendored_versions = List<string>.new()
+    var vendored_sources = List<string>.new()
+    var vendored_targets = List<string>.new()
+    var i: i64 = 0
+    while i < manifest_parse_dep_count(&parsed) {
+        const dep_name = manifest_parse_dep_name(&parsed, i)
+        const dep_version = manifest_parse_dep_version(&parsed, i)
+        const dep_path = manifest_parse_dep_path(&parsed, i)
+        if dep_path != "" {
+            var source_input = dep_path
+            if not fs_path_is_absolute(source_input) {
+                source_input = fs_path_join(root, dep_path)
+            }
+            const source_path = fs_canonicalize(source_input)
+            if not fs_path_ok(source_path) {
+                result.failed_count = result.failed_count + 1
+                result.error_msg = mod_vendor_append_error(result.error_msg, "vela mod vendor: path dependency {dep_name} not found: {dep_path}")
+            } else {
+                const source_dir = fs_path_value(source_path)
+                if not fs_dir_exists(source_dir) {
+                    result.failed_count = result.failed_count + 1
+                    result.error_msg = mod_vendor_append_error(result.error_msg, "vela mod vendor: path dependency {dep_name} is not a directory: {dep_path}")
+                } else {
+                    const sanitized = vendor_sanitize_name(dep_name)
+                    const target_rel = "vendor/{sanitized}"
+                    if mod_vendor_list_contains(&vendored_targets, target_rel) {
+                        result.failed_count = result.failed_count + 1
+                        result.error_msg = mod_vendor_append_error(result.error_msg, "vela mod vendor: sanitized vendor path collision for {dep_name}: {target_rel}")
+                        i = i + 1
+                        continue
+                    }
+                    const target_dir = fs_path_join(vendor_root, sanitized)
+                    const copied = vendor_copy_tree(source_dir, target_dir)
+                    if copied < 0 {
+                        result.failed_count = result.failed_count + 1
+                        result.error_msg = mod_vendor_append_error(result.error_msg, "vela mod vendor: failed to copy {dep_name} from {dep_path}")
+                    } else {
+                        vendored_names.push(dep_name)
+                        vendored_versions.push(dep_version)
+                        vendored_sources.push(dep_path)
+                        vendored_targets.push(target_rel)
+                        result.copied_count = result.copied_count + 1
+                        result.files_copied = result.files_copied + copied
+                    }
+                }
+            }
+        } else {
+            result.skipped_count = result.skipped_count + 1
+            result.not_supported_offline.push(mod_vendor_format_dep(dep_name, dep_version))
+        }
+        i = i + 1
+    }
+
+    const manifest_out = mod_vendor_build_manifest(&vendored_names, &vendored_versions, &vendored_sources, &vendored_targets)
+    const manifest_write = fs_write_file_atomic(fs_path_join(vendor_root, "manifest.toml"), manifest_out)
+    if not fs_write_ok(manifest_write) {
+        result.failed_count = result.failed_count + 1
+        result.error_msg = mod_vendor_append_error(result.error_msg, "vela mod vendor: failed to write vendor/manifest.toml")
+    }
+
+    result.ok = result.failed_count == 0 and result.not_supported_offline.len() == 0
+    return result
+}

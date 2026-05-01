@@ -1,0 +1,478 @@
+// tools/mod/manifest_parse.vl -- TOML -> ManifestParseResult decoder for vela.mod (P3.3 B1).
+//
+// Walks a TomlDoc produced by std.encoding.toml_parse and extracts the
+// fields a Vela manifest cares about: package identity, dependency lists
+// (normal / dev / build), features, and build_target. The result struct
+// is FLAT — primitive scalars + List<string>/List<i64> only — so all
+// cross-module reads via the accessor pub fns (manifest_parse_*) avoid
+// H-S2-003.
+//
+// Both the spec'd `[package]` section and mod_init's `[project]` section
+// are accepted. Both `[dependencies]` and `[deps]` (alongside `[deps.dev]`
+// / `[dev-dependencies]` and `[deps.build]` / `[build-dependencies]`) are
+// accepted, so this parser round-trips files produced by mod_init while
+// also matching the spec language used in the B1 task.
+//
+// Hazard discipline:
+//  * H-S2-001: every public symbol is `manifest_parse_*` (or the two
+//    spec'd entrypoints `parse_manifest_from_text` /
+//    `read_manifest_from_path`); none collide with existing pub fns.
+//  * H-S2-003: the result type lives here together with all field
+//    accessors; consumers never read a field directly.
+//  * H-S2-008: list-of-string indexing is done with a typed local
+//    (`const xs: List<string> = ...`) before subscripting.
+
+use std.encoding.toml_parse
+use std.fs_io
+
+fn __vela_string_concat(a: string, b: string) string
+
+// Cross-module primitives we delegate to.
+fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool
+fn toml_doc_get_string(doc: &TomlDoc, key: string) Option<string>
+fn toml_doc_keys(doc: &TomlDoc) List<string>
+fn fs_read_file(path: string) FsReadResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+fn fs_read_error_code(r: FsReadResult) i64
+
+// ---- Result type (FLAT) ----
+
+pub struct ManifestParseResult {
+    ok: bool
+    error_line: i64
+    error_col: i64
+    error_msg: string
+
+    module_path: string
+    version: string
+    description: string
+    license: string
+    vela_version: string
+    build_target: string
+
+    authors: List<string>
+
+    dep_names: List<string>
+    dep_versions: List<string>
+    dep_kinds: List<i64>
+    dep_paths: List<string>
+
+    features: List<string>
+    default_features: List<string>
+}
+
+// ---- Constructors ----
+
+fn empty_result() ManifestParseResult {
+    return ManifestParseResult{
+        ok: false,
+        error_line: 0,
+        error_col: 0,
+        error_msg: "",
+        module_path: "",
+        version: "",
+        description: "",
+        license: "",
+        vela_version: "",
+        build_target: "",
+        authors: List<string>.new(),
+        dep_names: List<string>.new(),
+        dep_versions: List<string>.new(),
+        dep_kinds: List<i64>.new(),
+        dep_paths: List<string>.new(),
+        features: List<string>.new(),
+        default_features: List<string>.new(),
+    }
+}
+
+fn mp_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+// ---- Helpers ----
+
+fn opt_string(doc: &TomlDoc, key: string) string {
+    match toml_doc_get_string(doc, key) {
+        Option.Some(v) => { return v }
+        Option.None => { return "" }
+    }
+}
+
+// First match wins among `keys`; returns "" if none set.
+fn first_string(doc: &TomlDoc, k1: string, k2: string) string {
+    const a = opt_string(doc, k1)
+    if a != "" { return a }
+    return opt_string(doc, k2)
+}
+
+fn starts_with(s: string, prefix: string) bool {
+    const pl = prefix.len()
+    if s.len() < pl { return false }
+    var i: i64 = 0
+    for i < pl {
+        if s[i] != prefix[i] { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Index of first '.' at or after `from`, or -1 if none.
+fn index_of_dot(s: string, from: i64) i64 {
+    var i: i64 = from
+    for i < s.len() {
+        if s[i] == 46 { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// Already-recorded?
+fn dep_index(r: &ManifestParseResult, name: string) i64 {
+    const xs: List<string> = r.dep_names
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == name { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// ---- Dependency section walker ----
+//
+// Given a section prefix ("dependencies." / "deps.") and a kind code,
+// scans all keys under that prefix in `doc`. Within a section a key may be:
+//   * <name>            -> simple form,  value = version_req string
+//   * <name>.version    -> inline table, value = version_req
+//   * <name>.path       -> inline table, value = path
+//   * <name>.<other>    -> currently ignored (e.g. .features = [...])
+// `<name>` itself may contain dots (TOML dotted-key path), e.g.
+// `acme.utils = "1.0"` becomes section key `acme.utils`. We strip a
+// trailing `.version`/`.path` only; the remainder IS the dep name.
+//
+// First pass collects unique dep names; second pass looks up version
+// and path values. This avoids list-element store hazards (H-S2-005
+// adjacent: assigning into List<T>[i] is not exercised elsewhere in
+// stage2/src so we steer clear).
+fn collect_section(doc: &TomlDoc, r: &mut ManifestParseResult,
+                   prefix: string, kind: i64) void {
+    collect_section_filtered(doc, r, prefix, kind, false)
+}
+
+fn collect_section_filtered(doc: &TomlDoc, r: &mut ManifestParseResult,
+                            prefix: string, kind: i64, skip_dev_build: bool) void {
+    const all_keys: List<string> = toml_doc_keys(doc)
+    const pl = prefix.len()
+    var unique = List<string>.new()
+    var i: i64 = 0
+    for i < all_keys.len() {
+        const k: string = all_keys[i]
+        if starts_with(k, prefix) {
+            const rest = k.slice(pl, k.len())
+            var skip = false
+            if skip_dev_build {
+                if starts_with(rest, "dev.") or starts_with(rest, "build.") {
+                    skip = true
+                }
+            }
+            if not skip {
+                var dep_name = rest
+                const last_dot = last_index_of_dot(rest)
+                if last_dot >= 0 {
+                    const tail = rest.slice(last_dot + 1, rest.len())
+                    if tail == "version" or tail == "path" {
+                        dep_name = rest.slice(0, last_dot)
+                    }
+                }
+                if dep_name.len() > 0 {
+                    if not name_in_list(&unique, dep_name) {
+                        if dep_index(r, dep_name) < 0 {
+                            unique.push(dep_name)
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    var j: i64 = 0
+    for j < unique.len() {
+        const dep_name: string = unique[j]
+        const inline_v = opt_string(doc, mp_concat(mp_concat(prefix, dep_name), ".version"))
+        var version_req = inline_v
+        if version_req == "" {
+            version_req = opt_string(doc, mp_concat(prefix, dep_name))
+        }
+        const path_val = opt_string(doc, mp_concat(mp_concat(prefix, dep_name), ".path"))
+        r.dep_names.push(dep_name)
+        r.dep_versions.push(version_req)
+        r.dep_kinds.push(kind)
+        r.dep_paths.push(path_val)
+        j = j + 1
+    }
+}
+
+fn name_in_list(xs: &List<string>, name: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == name { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn last_index_of_dot(s: string) i64 {
+    var i: i64 = s.len() - 1
+    for i >= 0 {
+        if s[i] == 46 { return i }
+        i = i - 1
+    }
+    return -1
+}
+
+// Walk a feature section: each key feature_name (possibly with dots)
+// becomes a feature; the "default" entry contributes to default_features.
+fn collect_features(doc: &TomlDoc, r: &mut ManifestParseResult) void {
+    const all_keys: List<string> = toml_doc_keys(doc)
+    const prefix = "features."
+    const pl = prefix.len()
+    var i: i64 = 0
+    for i < all_keys.len() {
+        const k: string = all_keys[i]
+        if starts_with(k, prefix) {
+            const dot = index_of_dot(k, pl)
+            var feat = ""
+            if dot < 0 {
+                feat = k.slice(pl, k.len())
+            } else {
+                feat = k.slice(pl, dot)
+            }
+            if feat.len() > 0 {
+                if not feature_known(r, feat) {
+                    r.features.push(feat)
+                    if feat == "default" {
+                        r.default_features.push(feat)
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+fn feature_known(r: &ManifestParseResult, name: string) bool {
+    const xs: List<string> = r.features
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == name { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// ---- Public entrypoints ----
+
+pub fn parse_manifest_from_text(text: string) ManifestParseResult {
+    var r = empty_result()
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+    var err = TomlParseError{ line: 0, col: 0, message: "" }
+    if not toml_parse_into(text, &mut doc, &mut err) {
+        r.error_line = err.line
+        r.error_col = err.col
+        r.error_msg = err.message
+        return r
+    }
+
+    // Package identity: accept both [package] and [project].
+    r.module_path = first_string(&doc, "package.name", "project.name")
+    if r.module_path == "" {
+        // Some manifests use "module_path" explicitly.
+        r.module_path = first_string(&doc, "package.module_path", "project.module_path")
+    }
+    r.version = first_string(&doc, "package.version", "project.version")
+    r.description = first_string(&doc, "package.description", "project.description")
+    r.license = first_string(&doc, "package.license", "project.license")
+    r.vela_version = first_string(&doc, "package.vela_version", "project.vela_version")
+    if r.vela_version == "" {
+        r.vela_version = first_string(&doc, "package.edition", "project.edition")
+    }
+
+    // [build]
+    r.build_target = opt_string(&doc, "build.target")
+
+    // Dependencies — accept both spec'd and mod_init forms.
+    collect_section(&doc, &mut r, "dependencies.", 0)
+    collect_section(&doc, &mut r, "deps.dev.", 1)
+    collect_section(&doc, &mut r, "deps.build.", 2)
+    collect_section(&doc, &mut r, "dev-dependencies.", 1)
+    collect_section(&doc, &mut r, "build-dependencies.", 2)
+    // Plain `[deps]` last so dev/build subsections aren't mis-attributed
+    // (their keys also start with "deps." so we exclude them by check).
+    collect_plain_deps(&doc, &mut r)
+
+    collect_features(&doc, &mut r)
+
+    r.ok = true
+    return r
+}
+
+// `[deps]` walker: like collect_section but skips entries under
+// `deps.dev.*` / `deps.build.*` (those are handled by their own kind-1
+// and kind-2 walks).
+fn collect_plain_deps(doc: &TomlDoc, r: &mut ManifestParseResult) void {
+    collect_section_filtered(doc, r, "deps.", 0, true)
+}
+
+pub fn read_manifest_from_path(path: string) ManifestParseResult {
+    const rd = fs_read_file(path)
+    if not fs_read_ok(rd) {
+        var r = empty_result()
+        r.error_msg = mp_concat("could not read manifest: ", path)
+        r.error_line = 0
+        r.error_col = fs_read_error_code(rd)
+        return r
+    }
+    return parse_manifest_from_text(fs_read_contents(rd))
+}
+
+// ---- Cross-module accessors (H-S2-003 discipline) ----
+
+pub fn manifest_parse_ok(r: &ManifestParseResult) bool { r.ok }
+pub fn manifest_parse_error_msg(r: &ManifestParseResult) string { r.error_msg }
+pub fn manifest_parse_error_line(r: &ManifestParseResult) i64 { r.error_line }
+pub fn manifest_parse_error_col(r: &ManifestParseResult) i64 { r.error_col }
+
+pub fn manifest_parse_module_path(r: &ManifestParseResult) string { r.module_path }
+pub fn manifest_parse_version(r: &ManifestParseResult) string { r.version }
+pub fn manifest_parse_description(r: &ManifestParseResult) string { r.description }
+pub fn manifest_parse_license(r: &ManifestParseResult) string { r.license }
+pub fn manifest_parse_vela_version(r: &ManifestParseResult) string { r.vela_version }
+pub fn manifest_parse_build_target(r: &ManifestParseResult) string { r.build_target }
+
+pub fn manifest_parse_dep_count(r: &ManifestParseResult) i64 { r.dep_names.len() }
+
+pub fn manifest_parse_dep_name(r: &ManifestParseResult, i: i64) string {
+    const xs: List<string> = r.dep_names
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn manifest_parse_dep_version(r: &ManifestParseResult, i: i64) string {
+    const xs: List<string> = r.dep_versions
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn manifest_parse_dep_kind(r: &ManifestParseResult, i: i64) i64 {
+    const xs: List<i64> = r.dep_kinds
+    if i < 0 or i >= xs.len() { return 0 }
+    return xs[i]
+}
+
+pub fn manifest_parse_dep_path(r: &ManifestParseResult, i: i64) string {
+    const xs: List<string> = r.dep_paths
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn manifest_parse_feature_count(r: &ManifestParseResult) i64 { r.features.len() }
+pub fn manifest_parse_feature_at(r: &ManifestParseResult, i: i64) string {
+    const xs: List<string> = r.features
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+// Return the dependency index whose stored module-path best matches
+// `dotted_use` by longest prefix. If `dotted_use` equals or is a
+// dot-extended prefix of a dep name, that dep wins. Returns -1 on no
+// match. Used by mod_tidy's diff phase.
+pub fn manifest_parse_match_use(r: &ManifestParseResult, dotted_use: string) i64 {
+    const xs: List<string> = r.dep_names
+    var best: i64 = -1
+    var best_len: i64 = 0
+    var i: i64 = 0
+    for i < xs.len() {
+        const name: string = xs[i]
+        const nl = name.len()
+        if nl > best_len {
+            if dotted_use == name {
+                best = i
+                best_len = nl
+            } else {
+                if dotted_use.len() > nl {
+                    if starts_with(dotted_use, name) {
+                        if dotted_use[nl] == 46 {
+                            best = i
+                            best_len = nl
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+// ---- Inline tests ----
+
+test "parse minimal package section" {
+    const src = "[package]\nname = \"acme.utils\"\nversion = \"1.0.0\"\n"
+    const r = parse_manifest_from_text(src)
+    assert(manifest_parse_ok(&r))
+    assert(manifest_parse_module_path(&r) == "acme.utils")
+    assert(manifest_parse_version(&r) == "1.0.0")
+    assert(manifest_parse_dep_count(&r) == 0)
+}
+
+test "parse project section (mod_init style)" {
+    const src = "[project]\nname = \"foo.bar\"\nversion = \"0.1.0\"\nedition = \"2026\"\nlicense = \"MIT\"\n"
+    const r = parse_manifest_from_text(src)
+    assert(manifest_parse_ok(&r))
+    assert(manifest_parse_module_path(&r) == "foo.bar")
+    assert(manifest_parse_license(&r) == "MIT")
+    assert(manifest_parse_vela_version(&r) == "2026")
+}
+
+test "parse dependencies section" {
+    const src = "[package]\nname = \"a.b\"\nversion = \"0.1.0\"\n[dependencies]\nacme.utils = \"1.0\"\nserde = \"2.0\"\n"
+    const r = parse_manifest_from_text(src)
+    assert(manifest_parse_ok(&r))
+    assert(manifest_parse_dep_count(&r) == 2)
+    assert(manifest_parse_dep_name(&r, 0) == "acme.utils")
+    assert(manifest_parse_dep_version(&r, 0) == "1.0")
+    assert(manifest_parse_dep_kind(&r, 0) == 0)
+    assert(manifest_parse_dep_name(&r, 1) == "serde")
+    assert(manifest_parse_dep_version(&r, 1) == "2.0")
+}
+
+test "parse inline-table dep with path" {
+    const src = "[package]\nname = \"a.b\"\nversion = \"0.1.0\"\n[dependencies]\nlocal = \{ path = \"../x\", version = \"0.1\" \}\n"
+    const r = parse_manifest_from_text(src)
+    assert(manifest_parse_ok(&r))
+    assert(manifest_parse_dep_count(&r) == 1)
+    assert(manifest_parse_dep_name(&r, 0) == "local")
+    assert(manifest_parse_dep_version(&r, 0) == "0.1")
+    assert(manifest_parse_dep_path(&r, 0) == "../x")
+}
+
+test "parse dev-dependencies as kind 1" {
+    const src = "[package]\nname = \"x.y\"\nversion = \"0.1.0\"\n[dev-dependencies]\ntest-helpers = \"0.2.0\"\n"
+    const r = parse_manifest_from_text(src)
+    assert(manifest_parse_ok(&r))
+    assert(manifest_parse_dep_count(&r) == 1)
+    assert(manifest_parse_dep_kind(&r, 0) == 1)
+}
+
+test "match_use uses longest-prefix" {
+    const src = "[package]\nname = \"x.y\"\nversion = \"0.1.0\"\n[dependencies]\nacme.utils = \"1.0\"\n"
+    const r = parse_manifest_from_text(src)
+    assert(manifest_parse_match_use(&r, "acme.utils.string") == 0)
+    assert(manifest_parse_match_use(&r, "acme") < 0)
+    assert(manifest_parse_match_use(&r, "other.lib") < 0)
+}
+
+test "parse error returns ok=false" {
+    const src = "name = \"oops\n"
+    const r = parse_manifest_from_text(src)
+    assert(not manifest_parse_ok(&r))
+    assert(manifest_parse_error_msg(&r).len() > 0)
+}

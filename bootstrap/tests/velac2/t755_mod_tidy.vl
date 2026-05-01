@@ -1,0 +1,85 @@
+// t755_mod_tidy.vl -- end-to-end test of `vela mod tidy` library entry.
+// Builds a project under TEST_TMPDIR, runs run_mod_tidy, asserts diff
+// counts and that vela.lock contains the surviving dep.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.mod.mod_tidy
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+
+fn t755_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn main() i32 {
+    const tmp_ptr = getenv("TEST_TMPDIR")
+    if tmp_ptr == 0 { return 1 }
+    const tmp_root = string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
+    const root = fs_path_join(tmp_root, "t755_mod_tidy_case")
+    const src_dir = fs_path_join(root, "src")
+    const manifest_path = fs_path_join(root, "vela.mod")
+    const main_path = fs_path_join(src_dir, "main.vl")
+    const lock_path = fs_path_join(root, "vela.lock")
+    const fallback_root = fs_path_join(tmp_root, "t755_mod_tidy_vendor_skip_case")
+    const fallback_manifest_path = fs_path_join(fallback_root, "vela.mod")
+    const fallback_main_path = fs_path_join(fallback_root, "main.vl")
+    const fallback_lock_path = fs_path_join(fallback_root, "vela.lock")
+    const fallback_vendor_dir = fs_path_join(fallback_root, "vendor/local_utils/src")
+    const fallback_vendor_path = fs_path_join(fallback_vendor_dir, "junk.vl")
+
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return 2 }
+
+    // vela.mod declares two deps; only one is `use`d below.
+    const manifest = "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\n\n[dependencies]\nacme.utils = \"1.0\"\nunused.lib = \"0.5\"\n"
+    if not fs_write_ok(fs_write_file(manifest_path, manifest)) { return 3 }
+
+    // Source references acme.utils (declared) and std.fs_io (filtered).
+    const main_vl = "use acme.utils.string\nuse std.fs_io\n\nfn main() i32 \{ 0 \}\n"
+    if not fs_write_ok(fs_write_file(main_path, main_vl)) { return 4 }
+
+    const r = run_mod_tidy(root)
+    if not mod_tidy_ok(&r) { return 10 }
+
+    if mod_tidy_added_count(&r) != 0 { return 11 }
+    if mod_tidy_removed_count(&r) != 1 { return 12 }
+    if mod_tidy_unchanged_count(&r) != 1 { return 13 }
+
+    if not fs_file_exists(lock_path) { return 20 }
+    const rd = fs_read_file(lock_path)
+    if not fs_read_ok(rd) { return 21 }
+    const lock_text = fs_read_contents(rd)
+
+    if not t755_has(lock_text, "acme.utils") { return 22 }
+    if t755_has(lock_text, "unused.lib") { return 23 }
+
+    if not fs_write_ok(fs_make_dir_p(fallback_vendor_dir, 493)) { return 24 }
+    if not fs_write_ok(fs_write_file(fallback_manifest_path, manifest)) { return 25 }
+    if not fs_write_ok(fs_write_file(fallback_main_path, main_vl)) { return 26 }
+    if not fs_write_ok(fs_write_file(fallback_vendor_path, "use evil.fake.lib\n")) { return 27 }
+
+    const fallback = run_mod_tidy(fallback_root)
+    if not mod_tidy_ok(&fallback) { return 28 }
+    if mod_tidy_added_count(&fallback) != 0 { return 29 }
+    if mod_tidy_removed_count(&fallback) != 1 { return 30 }
+    if mod_tidy_unchanged_count(&fallback) != 1 { return 31 }
+    if not fs_file_exists(fallback_lock_path) { return 32 }
+    const fallback_read = fs_read_file(fallback_lock_path)
+    if not fs_read_ok(fallback_read) { return 33 }
+    const fallback_lock = fs_read_contents(fallback_read)
+    if not t755_has(fallback_lock, "acme.utils") { return 34 }
+    if t755_has(fallback_lock, "unused.lib") { return 35 }
+    if t755_has(fallback_lock, "evil.fake.lib") { return 36 }
+
+    return 0
+}

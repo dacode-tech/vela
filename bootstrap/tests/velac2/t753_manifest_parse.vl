@@ -1,0 +1,62 @@
+// t753_manifest_parse.vl -- end-to-end test of tools.mod.manifest_parse.
+// Exercises ManifestParseResult through the public accessor surface.
+// EXPECT: exit:0
+
+use tools.mod.manifest_parse
+
+fn main() i32 {
+    // Case 1: minimal [package] block.
+    const src1 = "[package]\nname = \"demo.app\"\nversion = \"1.2.3\"\n"
+    const r1 = parse_manifest_from_text(src1)
+    if not manifest_parse_ok(&r1) { return 1 }
+    if manifest_parse_module_path(&r1) != "demo.app" { return 2 }
+    if manifest_parse_version(&r1) != "1.2.3" { return 3 }
+    if manifest_parse_dep_count(&r1) != 0 { return 4 }
+
+    // Case 2: legacy [project] alias still recognised.
+    const src2 = "[project]\nname = \"legacy.app\"\nversion = \"0.1\"\n"
+    const r2 = parse_manifest_from_text(src2)
+    if not manifest_parse_ok(&r2) { return 10 }
+    if manifest_parse_module_path(&r2) != "legacy.app" { return 11 }
+
+    // Case 3: dependencies including a dotted name and an inline path table.
+    const src3 = "[package]\nname = \"x.y\"\nversion = \"0.0.1\"\n\n[dependencies]\nacme.utils = \"1.0\"\nlocal = \{ path = \"../local\" \}\n"
+    const r3 = parse_manifest_from_text(src3)
+    if not manifest_parse_ok(&r3) { return 20 }
+    if manifest_parse_dep_count(&r3) != 2 { return 21 }
+    var saw_acme = false
+    var saw_local = false
+    var i: i64 = 0
+    while i < manifest_parse_dep_count(&r3) {
+        const name = manifest_parse_dep_name(&r3, i)
+        if name == "acme.utils" {
+            if manifest_parse_dep_version(&r3, i) != "1.0" { return 22 }
+            if manifest_parse_dep_kind(&r3, i) != 0 { return 23 }
+            saw_acme = true
+        }
+        if name == "local" {
+            if manifest_parse_dep_path(&r3, i) != "../local" { return 24 }
+            saw_local = true
+        }
+        i = i + 1
+    }
+    if not saw_acme { return 25 }
+    if not saw_local { return 26 }
+
+    // Case 4: dev-dependencies tagged kind == 1.
+    const src4 = "[package]\nname = \"d\"\nversion = \"0.1\"\n\n[dev-dependencies]\ntestkit = \"0.2\"\n"
+    const r4 = parse_manifest_from_text(src4)
+    if not manifest_parse_ok(&r4) { return 30 }
+    if manifest_parse_dep_count(&r4) != 1 { return 31 }
+    if manifest_parse_dep_name(&r4, 0) != "testkit" { return 32 }
+    if manifest_parse_dep_kind(&r4, 0) != 1 { return 33 }
+
+    // Case 5: longest-prefix match between a use-path and a dep name.
+    const idx = manifest_parse_match_use(&r3, "acme.utils.string")
+    if idx < 0 { return 40 }
+    if manifest_parse_dep_name(&r3, idx) != "acme.utils" { return 41 }
+    const idx2 = manifest_parse_match_use(&r3, "missing.pkg.x")
+    if idx2 >= 0 { return 42 }
+
+    return 0
+}
