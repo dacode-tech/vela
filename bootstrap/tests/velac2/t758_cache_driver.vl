@@ -1,0 +1,174 @@
+// t758_cache_driver.vl -- unit test for tools.build.cache_driver.
+// Exercises init / compose_key / store / try_hit / finalize without
+// invoking the real velac2 compile loop. Verifies:
+//   * compose_key is deterministic (same inputs → equal hashes).
+//   * Different source bytes yield different keys.
+//   * Different source PATHS yield different keys (cross-file collision
+//     guard; HIGH issue from p33-C2 dual-review #3).
+//   * Different flags yield different keys (via flags_hash).
+//   * Different manifests yield different keys (HIGH issue #4: manifest
+//     contents must be in the cache key).
+//   * store + try_hit round-trips a synthetic .ll byte-for-byte.
+//   * .vlmeta sidecar pairing: store w/ meta, hit w/ meta restores both
+//     (HIGH issue #1: paired-artifact storage).
+//   * Hit requested-with-meta against an entry that has no cached
+//     sidecar downgrades to a miss.
+//   * finalize → re-init reload preserves index entries and stats.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.build.cache
+use tools.build.cache_io
+use tools.build.cache_driver
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+
+fn ks_of(k: &CacheKey) string {
+    return cache_key_string(k)
+}
+
+fn main() i32 {
+    const tmp_ptr = getenv("TEST_TMPDIR")
+    if tmp_ptr == 0 { return 1 }
+    const tmp_root = string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
+    const cache_dir = fs_path_join(tmp_root, "t758_cache_driver_case")
+    if not fs_write_ok(fs_make_dir_p(cache_dir, 493)) { return 2 }
+    const work_dir = fs_path_join(tmp_root, "t758_cache_driver_work")
+    if not fs_write_ok(fs_make_dir_p(work_dir, 493)) { return 3 }
+
+    // ---- Init: disabled when cache_dir == "" ----
+    var sd = cache_driver_init("", "tgt-x86_64", true, false, "", true, true, false, false, "", "", "")
+    if cache_driver_enabled(&sd) { return 10 }
+
+    // ---- Init: enabled when cache_dir is set ----
+    var s1 = cache_driver_init(cache_dir, "tgt-x86_64", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_enabled(&s1) { return 20 }
+    if cache_driver_index_loaded(&s1) { return 21 }            // empty dir
+    if cache_driver_entries(&s1) != 0 { return 22 }
+    if cache_driver_hits(&s1) != 0 { return 23 }
+    if cache_driver_misses(&s1) != 0 { return 24 }
+    if cache_driver_cache_dir(&s1) != cache_dir { return 25 }
+
+    // ---- Determinism: same inputs → same key ----
+    const empty_deps = List<string>.new()
+    const src_a = r"pub fn foo() i32 { return 42 }"
+    const src_b = r"pub fn bar() i32 { return 99 }"
+    const k_a1 = cache_driver_compose_key(&s1, "a.vl", src_a, &empty_deps)
+    const k_a2 = cache_driver_compose_key(&s1, "a.vl", src_a, &empty_deps)
+    if ks_of(&k_a1) != ks_of(&k_a2) { return 30 }
+    const k_b = cache_driver_compose_key(&s1, "b.vl", src_b, &empty_deps)
+    if ks_of(&k_a1) == ks_of(&k_b) { return 31 }
+
+    // ---- HIGH #3: different source PATHS, identical bytes → distinct keys ----
+    const k_a_at_other_path = cache_driver_compose_key(&s1, "subdir/a.vl", src_a, &empty_deps)
+    if ks_of(&k_a1) == ks_of(&k_a_at_other_path) { return 32 }
+
+    // ---- Different flags → different flags_hash → different key ----
+    var s_other = cache_driver_init(cache_dir, "tgt-x86_64", false, false, "", true, true, false, false, "", "", "")
+    const k_other = cache_driver_compose_key(&s_other, "a.vl", src_a, &empty_deps)
+    if ks_of(&k_a1) == ks_of(&k_other) { return 33 }
+    if cache_driver_flags_hash(&s1) == cache_driver_flags_hash(&s_other) { return 34 }
+
+    // ---- HIGH #4: different manifests → different key ----
+    var s_with_struct_manifest = cache_driver_init(cache_dir, "tgt-x86_64", true, false, "", true, true, false, false, "MyStruct field0 i32\n", "", "")
+    const k_a_with_manifest = cache_driver_compose_key(&s_with_struct_manifest, "a.vl", src_a, &empty_deps)
+    if ks_of(&k_a1) == ks_of(&k_a_with_manifest) { return 35 }
+    if cache_driver_manifests_hash(&s1) == cache_driver_manifests_hash(&s_with_struct_manifest) { return 36 }
+    var s_with_func_manifest = cache_driver_init(cache_dir, "tgt-x86_64", true, false, "", true, true, false, false, "", "foo() i32\n", "")
+    if cache_driver_manifests_hash(&s_with_struct_manifest) == cache_driver_manifests_hash(&s_with_func_manifest) { return 37 }
+    var s_with_enum_manifest = cache_driver_init(cache_dir, "tgt-x86_64", true, false, "", true, true, false, false, "", "", "Color RED 0\n")
+    if cache_driver_manifests_hash(&s_with_func_manifest) == cache_driver_manifests_hash(&s_with_enum_manifest) { return 38 }
+
+    // ---- Different deps → different key ----
+    var deps_one = List<string>.new()
+    deps_one.push("dep-meta-A")
+    const k_a_with_dep = cache_driver_compose_key(&s1, "a.vl", src_a, &deps_one)
+    if ks_of(&k_a1) == ks_of(&k_a_with_dep) { return 39 }
+
+    // ---- Synthesise .ll inputs and store via the driver ----
+    const ll_a_path = fs_path_join(work_dir, "a.ll")
+    const ll_b_path = fs_path_join(work_dir, "b.ll")
+    const ll_a_body = __vela_string_concat("; module a\n", "define i32 @foo() ; body 42\n")
+    const ll_b_body = __vela_string_concat("; module b\n", "define i32 @bar() ; body 99\n")
+    if not fs_write_ok(fs_write_file_atomic(ll_a_path, ll_a_body)) { return 40 }
+    if not fs_write_ok(fs_write_file_atomic(ll_b_path, ll_b_body)) { return 41 }
+
+    // Store without paired sidecar (meta_src_path = "").
+    cache_driver_store(&mut s1, k_a1, "a.vl", ll_a_path, "")
+    cache_driver_store(&mut s1, k_b, "b.vl", ll_b_path, "")
+    if cache_driver_entries(&s1) != 2 { return 42 }
+
+    // ---- Hit on already-stored key copies bytes exactly (no meta) ----
+    const out_a = fs_path_join(work_dir, "out_a.ll")
+    if not cache_driver_try_hit(&mut s1, &k_a1, out_a, "") { return 50 }
+    if cache_driver_hits(&s1) != 1 { return 51 }
+    const rd_a = fs_read_file(out_a)
+    if not fs_read_ok(rd_a) { return 52 }
+    if fs_read_contents(rd_a) != ll_a_body { return 53 }
+
+    // ---- Miss on unknown key ----
+    const src_unknown = r"pub fn unknown() i32 { return 7 }"
+    const k_unknown = cache_driver_compose_key(&s1, "unknown.vl", src_unknown, &empty_deps)
+    const out_u = fs_path_join(work_dir, "out_u.ll")
+    if cache_driver_try_hit(&mut s1, &k_unknown, out_u, "") { return 60 }
+    if cache_driver_misses(&s1) != 1 { return 61 }
+
+    // ---- HIGH #1: requesting meta against an entry stored WITHOUT a
+    // sidecar must downgrade to a miss (warm-build artifact-set parity). ----
+    const out_a_meta_dst = fs_path_join(work_dir, "out_a_with_meta.ll")
+    const meta_a_dst_no_sidecar = fs_path_join(work_dir, "out_a.vlmeta")
+    if cache_driver_try_hit(&mut s1, &k_a1, out_a_meta_dst, meta_a_dst_no_sidecar) { return 62 }
+    if cache_driver_misses(&s1) != 2 { return 63 }
+
+    // ---- HIGH #1: store WITH paired sidecar, then hit restores both ----
+    const src_c = r"pub fn baz() i32 { return 1 }"
+    const k_c = cache_driver_compose_key(&s1, "c.vl", src_c, &empty_deps)
+    const ll_c_path = fs_path_join(work_dir, "c.ll")
+    const ll_c_body = __vela_string_concat("; module c\n", "define i32 @baz() ; body 1\n")
+    if not fs_write_ok(fs_write_file_atomic(ll_c_path, ll_c_body)) { return 64 }
+    const meta_c_src = fs_path_join(work_dir, "c.vlmeta")
+    const meta_c_body = __vela_string_concat("# vlmeta sidecar for c\n", "fn baz() i32\n")
+    if not fs_write_ok(fs_write_file_atomic(meta_c_src, meta_c_body)) { return 65 }
+    cache_driver_store(&mut s1, k_c, "c.vl", ll_c_path, meta_c_src)
+    if cache_driver_entries(&s1) != 3 { return 66 }
+    const out_c = fs_path_join(work_dir, "out_c.ll")
+    const meta_c_dst = fs_path_join(work_dir, "out_c.vlmeta")
+    if not cache_driver_try_hit(&mut s1, &k_c, out_c, meta_c_dst) { return 67 }
+    const rd_c = fs_read_file(out_c)
+    if not fs_read_ok(rd_c) { return 68 }
+    if fs_read_contents(rd_c) != ll_c_body { return 69 }
+    const rd_mc = fs_read_file(meta_c_dst)
+    if not fs_read_ok(rd_mc) { return 75 }
+    if fs_read_contents(rd_mc) != meta_c_body { return 76 }
+
+    // ---- Finalize and reload: index + stats persist ----
+    cache_driver_finalize(&mut s1)
+
+    var s2 = cache_driver_init(cache_dir, "tgt-x86_64", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_index_loaded(&s2) { return 80 }
+    if cache_driver_entries(&s2) != 3 { return 81 }
+    if cache_driver_hits(&s2) != 2 { return 82 }
+    if cache_driver_misses(&s2) != 2 { return 83 }
+
+    // Hit must succeed against the reloaded index using a re-composed key.
+    const k_a3 = cache_driver_compose_key(&s2, "a.vl", src_a, &empty_deps)
+    const out_a2 = fs_path_join(work_dir, "out_a2.ll")
+    if not cache_driver_try_hit(&mut s2, &k_a3, out_a2, "") { return 90 }
+    const rd_a2 = fs_read_file(out_a2)
+    if not fs_read_ok(rd_a2) { return 91 }
+    if fs_read_contents(rd_a2) != ll_a_body { return 92 }
+
+    // Paired sidecar survives reload.
+    const k_c2 = cache_driver_compose_key(&s2, "c.vl", src_c, &empty_deps)
+    const out_c2 = fs_path_join(work_dir, "out_c2.ll")
+    const meta_c2_dst = fs_path_join(work_dir, "out_c2.vlmeta")
+    if not cache_driver_try_hit(&mut s2, &k_c2, out_c2, meta_c2_dst) { return 100 }
+    const rd_mc2 = fs_read_file(meta_c2_dst)
+    if not fs_read_ok(rd_mc2) { return 101 }
+    if fs_read_contents(rd_mc2) != meta_c_body { return 102 }
+
+    return 0
+}

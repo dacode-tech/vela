@@ -1,0 +1,420 @@
+// tools/build/cache_driver.vl -- Glue between the stage2 compile loop and
+// the on-disk cache index from cache_io.vl. Owns:
+//   * Composition of the per-source CacheKey from {source bytes, CLI flags,
+//     dep-meta contents, target triple} via FNV-1a-64 (hash_util).
+//   * Hit detection: stored .ll is copied to the requested out_path on hit.
+//   * Miss store: the just-written .ll is read back and dropped into
+//     <cache_dir>/objects/<digest>.ll, with an entry recorded in the index.
+//   * Initial load + final persist of the index.
+//
+// Layout: --cache <dir> is the cache root; index lives at <dir>/index.toml
+// and objects at <dir>/objects/<digest>.ll (FLAT; sharding is a follow-up).
+// We DO NOT use cache_index_read/cache_index_write directly because those
+// hard-code a `.vela/cache` suffix relative to a project root; the driver
+// goes via cache_index_serialise + cache_index_load_from_doc so that the
+// caller's `--cache <dir>` path is taken at face value.
+//
+// Cache-key composition (anti-poisoning):
+//   * source_hash   : FNV-1a-64(lp(source_path) + lp(source_bytes))
+//                     where lp(s) = "<len>:<s>". Length-prefix framing
+//                     means a path or source body containing the prior
+//                     "\n" sentinel cannot alias a different (path,
+//                     bytes) pair into the same digest. Path is taken AS
+//                     PASSED on the CLI (relative recommended for
+//                     shareable caches). Two files with identical bytes
+//                     but different paths produce different .ll (LLVM
+//                     module name + DIFile use the path), so they MUST
+//                     get distinct keys.
+//   * flags_hash    : FNV-1a-64("compiler_version=<CACHE_FORMAT_VERSION>;..."
+//                     + canonical CLI flag string). Bumping
+//                     CACHE_FORMAT_VERSION invalidates every entry; do this
+//                     whenever ANY codegen-affecting change lands. There is
+//                     no automatic build-SHA injection yet (follow-up).
+//   * dep_hash      : FNV-1a-64(manifests_blob + concat(dep_meta_contents)).
+//                     Manifests (--struct-types/--func-types/--enum-types)
+//                     are loaded into every CodegenCtx and DO affect IR, so
+//                     they MUST be in the key.
+//   * target        : as passed (triple).
+//
+// Paired-artifact storage: when the caller emits a .vlmeta sidecar (i.e.
+// `--emit-meta-dir` was set), the sidecar is stored alongside the .ll as
+// `<cache_dir>/objects/<digest>.vlmeta`. On hit, both are restored. If the
+// caller requests vlmeta but the cached sidecar is absent, the hit is
+// downgraded to a miss to preserve the invariant that warm builds produce
+// the same artifact set as cold builds.
+
+use std.fs
+use std.fs_io
+use std.encoding.toml_parse
+use tools.build.cache
+use tools.build.cache_io
+use tools.build.cache_io_codec
+use tools.build.hash_util
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn eprintln(s: string) void
+fn eprint(s: string) void
+
+// Mixed into flags_hash so that codegen-affecting compiler changes can be
+// rolled out as a cache invalidation. Bump the suffix manually whenever
+// the IR shape changes (new instruction lowering, ABI tweak, manifest
+// schema change, etc). A future C3-era change should derive this from the
+// build-time git SHA.
+const CACHE_FORMAT_VERSION: string = "stage2-c2-v2"
+
+// ---- Public driver state ----
+
+pub struct CacheDriverState {
+    enabled: bool
+    cache_dir: string
+    index: CacheIndex
+    index_loaded: bool
+    flags_hash_str: string
+    manifests_hash_str: string
+    triple: string
+}
+
+// ---- Internal helpers ----
+
+fn cd_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn cd_concat3(a: string, b: string, c: string) string { return cd_concat(cd_concat(a, b), c) }
+
+// Length-prefixed framing: emit `<decimal_len>:<value>` so concatenated
+// frames are unambiguous regardless of what bytes the values contain.
+// This eliminates the alias risk from sentinel-based separators (a path
+// or manifest body containing the sentinel could otherwise collide).
+fn cd_lp(s: string) string {
+    const n: i64 = s.len()
+    return cd_concat3(__vela_i64_to_string(n), ":", s)
+}
+
+fn cd_bool_str(b: bool) string {
+    if b { return "1" }
+    return "0"
+}
+
+fn cd_index_path(cache_dir: string) string {
+    return fs_path_join(cache_dir, "index.toml")
+}
+
+fn cd_objects_dir(cache_dir: string) string {
+    return fs_path_join(cache_dir, "objects")
+}
+
+fn cd_object_path(cache_dir: string, digest: string) string {
+    const objs = cd_objects_dir(cache_dir)
+    return fs_path_join(objs, cd_concat(digest, ".ll"))
+}
+
+fn cd_meta_object_path(cache_dir: string, digest: string) string {
+    const objs = cd_objects_dir(cache_dir)
+    return fs_path_join(objs, cd_concat(digest, ".vlmeta"))
+}
+
+// Compose the canonical flags-hash input string. Stable ordering matters --
+// any reorder invalidates every previously cached entry. Adding a new flag
+// MUST extend this string at the end and bump the format.
+fn cd_compose_flags_string(triple: string, typed_abi: bool, test_mode: bool, test_filter: string, enable_hir: bool, enable_mir: bool, no_mir: bool, p050_nonfatal: bool) string {
+    var s = cd_concat("compiler_version=", CACHE_FORMAT_VERSION)
+    s = cd_concat3(s, ";triple=", triple)
+    s = cd_concat3(s, ";typed_abi=", cd_bool_str(typed_abi))
+    s = cd_concat3(s, ";test_mode=", cd_bool_str(test_mode))
+    s = cd_concat3(s, ";test_filter=", test_filter)
+    s = cd_concat3(s, ";enable_hir=", cd_bool_str(enable_hir))
+    s = cd_concat3(s, ";enable_mir=", cd_bool_str(enable_mir))
+    s = cd_concat3(s, ";no_mir=", cd_bool_str(no_mir))
+    s = cd_concat3(s, ";p050_nonfatal=", cd_bool_str(p050_nonfatal))
+    return s
+}
+
+fn cd_hash_string(s: string) string {
+    return hash_util_i64_to_hex16(hash_util_fnv1a64(s))
+}
+
+// Compose the dep-hash from the concatenation of every dep_meta_contents
+// entry in input order. Length-prefix framing prevents two adjacent
+// entries from aliasing across the boundary. H-S2-008: assign each
+// List<string> element to a typed local before passing into a string
+// sink.
+fn cd_compose_deps_hash(dep_meta_contents: &List<string>) string {
+    var blob = ""
+    var i: i64 = 0
+    const n = dep_meta_contents.len()
+    for i < n {
+        const entry: string = dep_meta_contents[i]
+        blob = cd_concat(blob, cd_lp(entry))
+        i = i + 1
+    }
+    return cd_hash_string(blob)
+}
+
+// Compose a single hash blob covering all three compile-time manifests.
+// Manifests are loaded into every CodegenCtx and influence struct field
+// layout / function ABI / enum tag layout, so any change to them must
+// invalidate cached IR. Length-prefix framing prevents collision between
+// e.g. {struct:"a", func:"b"} and {struct:"a\0b", func:""}.
+fn cd_compose_manifests_hash(struct_manifest: string, func_manifest: string, enum_manifest: string) string {
+    var blob = cd_lp(struct_manifest)
+    blob = cd_concat(blob, cd_lp(func_manifest))
+    blob = cd_concat(blob, cd_lp(enum_manifest))
+    return cd_hash_string(blob)
+}
+
+// ---- Init / load ----
+
+pub fn cache_driver_init(cache_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string, enable_hir: bool, enable_mir: bool, no_mir: bool, p050_nonfatal: bool, struct_manifest: string, func_manifest: string, enum_manifest: string) CacheDriverState {
+    const enabled = cache_dir.len() > 0
+    const flags_str = cd_compose_flags_string(triple, typed_abi, test_mode, test_filter, enable_hir, enable_mir, no_mir, p050_nonfatal)
+    const flags_hash = cd_hash_string(flags_str)
+    const manifests_hash = cd_compose_manifests_hash(struct_manifest, func_manifest, enum_manifest)
+    var idx = cache_index_default("velac2-stage2", triple)
+    var loaded = false
+    if enabled {
+        // Best-effort load. Errors are non-fatal: a corrupt index becomes
+        // an effectively-empty index for this run.
+        const mk = fs_make_dir_p(cache_dir, 493)
+        if not fs_write_ok(mk) {
+            eprintln("vela: cache: warning: could not create cache dir; disabling cache")
+            return CacheDriverState{
+                enabled: false,
+                cache_dir: cache_dir,
+                index: idx,
+                index_loaded: false,
+                flags_hash_str: flags_hash,
+                manifests_hash_str: manifests_hash,
+                triple: triple,
+            }
+        }
+        const ipath = cd_index_path(cache_dir)
+        if fs_file_exists(ipath) {
+            const rd = fs_read_file(ipath)
+            if fs_read_ok(rd) {
+                var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+                var perr = TomlParseError{ line: 0, col: 0, message: "" }
+                if toml_parse_into(fs_read_contents(rd), &mut doc, &mut perr) {
+                    cache_index_load_from_doc(&mut idx, &doc)
+                    loaded = true
+                } else {
+                    eprintln("vela: cache: warning: malformed index, starting fresh")
+                }
+            } else {
+                eprintln("vela: cache: warning: could not read index, starting fresh")
+            }
+        }
+    }
+    return CacheDriverState{
+        enabled: enabled,
+        cache_dir: cache_dir,
+        index: idx,
+        index_loaded: loaded,
+        flags_hash_str: flags_hash,
+        manifests_hash_str: manifests_hash,
+        triple: triple,
+    }
+}
+
+// ---- Key composition ----
+
+// `source_path` MUST be folded into the source hash because the LLVM
+// module name and DIFile entries are derived from the path -- two files
+// with byte-identical contents but different paths legitimately produce
+// different .ll. The path used here is the one passed on the CLI: for
+// shareable caches, callers should pass workspace-relative paths.
+pub fn cache_driver_compose_key(s: &CacheDriverState, source_path: string, source_bytes: string, dep_meta_contents: &List<string>) CacheKey {
+    // Length-prefix framing: `len(path):path:len(bytes):bytes` is
+    // injective regardless of byte content, so a path containing the
+    // earlier sentinel ("\n") cannot alias a different (path, bytes)
+    // pair into the same digest.
+    const src_blob = cd_concat(cd_lp(source_path), cd_lp(source_bytes))
+    const src_hash = cd_hash_string(src_blob)
+    const dep_only_hash = cd_compose_deps_hash(dep_meta_contents)
+    // Fold manifests_hash and dep_meta blob into a single dep-dimension
+    // digest. Labelled framing prevents collisions between "no manifest +
+    // dep X" and "manifest X + no dep".
+    var combined = cd_concat("manifests=", s.manifests_hash_str)
+    combined = cd_concat3(combined, ";deps=", dep_only_hash)
+    const dep_hash = cd_hash_string(combined)
+    return cache_create_key(src_hash, s.flags_hash_str, dep_hash, s.triple)
+}
+
+// ---- Hit / miss ----
+
+// Returns true on hit; copies cached .ll → out_path. Updates stats.
+//
+// `meta_dst_path` is the path the caller expects the .vlmeta sidecar to
+// be written to (typically `make_meta_path(emit_meta_dir, fpath)`); pass
+// "" when --emit-meta-dir was not requested. When non-empty we REQUIRE
+// the cached sidecar to exist and copy it; if the sidecar is absent in
+// the cache (e.g. it was deposited by a prior run that did not request
+// vlmeta), we downgrade to a miss so the caller compiles cleanly and the
+// next store deposits a complete pair. This preserves the invariant
+// "warm builds produce the same artifact set as cold builds."
+pub fn cache_driver_try_hit(s: &mut CacheDriverState, key: &CacheKey, out_path: string, meta_dst_path: string) bool {
+    if not s.enabled { return false }
+    const ks = cache_key_string(key)
+    const pos = cache_index_get_index(&s.index, ks)
+    if pos < 0 {
+        cache_index_record_miss(&mut s.index)
+        return false
+    }
+    const stored_rel = cache_index_entry_path(&s.index, pos)
+    if stored_rel.len() == 0 {
+        cache_index_record_miss(&mut s.index)
+        return false
+    }
+    const stored_abs = fs_path_join(s.cache_dir, stored_rel)
+    const rd = fs_read_file(stored_abs)
+    if not fs_read_ok(rd) {
+        // Stale index entry: recorded path is gone. Treat as miss.
+        cache_index_record_miss(&mut s.index)
+        return false
+    }
+    // If the caller wants a .vlmeta sidecar restored too, verify the
+    // paired artifact exists in the cache BEFORE we touch the destination
+    // .ll. Otherwise we'd leave the workspace half-restored.
+    if meta_dst_path.len() > 0 {
+        const digest = cache_index_key_digest(ks)
+        const meta_src = cd_meta_object_path(s.cache_dir, digest)
+        if not fs_file_exists(meta_src) {
+            cache_index_record_miss(&mut s.index)
+            return false
+        }
+        const mrd = fs_read_file(meta_src)
+        if not fs_read_ok(mrd) {
+            cache_index_record_miss(&mut s.index)
+            return false
+        }
+        const wr = fs_write_file_atomic(out_path, fs_read_contents(rd))
+        if not fs_write_ok(wr) {
+            cache_index_record_miss(&mut s.index)
+            return false
+        }
+        const mwr = fs_write_file_atomic(meta_dst_path, fs_read_contents(mrd))
+        if not fs_write_ok(mwr) {
+            cache_index_record_miss(&mut s.index)
+            return false
+        }
+        cache_index_record_hit(&mut s.index)
+        return true
+    }
+    const wr = fs_write_file_atomic(out_path, fs_read_contents(rd))
+    if not fs_write_ok(wr) {
+        cache_index_record_miss(&mut s.index)
+        return false
+    }
+    cache_index_record_hit(&mut s.index)
+    return true
+}
+
+// On miss: store produced_ll_path's bytes under <cache_dir>/objects/<digest>.ll
+// and insert/replace an index entry for `key`. Best-effort: failures emit a
+// warning and leave the in-memory index unchanged. Takes `key` by value so
+// we can move it straight into the CacheEntry without cross-module field
+// reads (CacheKey lives in cache.vl).
+//
+// `meta_src_path` -- if non-empty AND the file exists, the .vlmeta sidecar
+// is copied to <cache_dir>/objects/<digest>.vlmeta so a future try_hit
+// with --emit-meta-dir can restore both halves atomically. Pass "" when
+// --emit-meta-dir was not in effect.
+pub fn cache_driver_store(s: &mut CacheDriverState, key: CacheKey, source_path: string, produced_ll_path: string, meta_src_path: string) void {
+    if not s.enabled { return }
+    const rd = fs_read_file(produced_ll_path)
+    if not fs_read_ok(rd) {
+        eprintln("vela: cache: warning: could not read produced .ll for store")
+        return
+    }
+    const contents = fs_read_contents(rd)
+    const ks = cache_key_string(&key)
+    const digest = cache_index_key_digest(ks)
+    const obj_rel = cd_concat("objects/", cd_concat(digest, ".ll"))
+    const obj_abs = cd_object_path(s.cache_dir, digest)
+    const mk = fs_make_dir_p(cd_objects_dir(s.cache_dir), 493)
+    if not fs_write_ok(mk) {
+        eprintln("vela: cache: warning: could not create objects dir")
+        return
+    }
+    const wr = fs_write_file_atomic(obj_abs, contents)
+    if not fs_write_ok(wr) {
+        eprintln("vela: cache: warning: could not write cache object")
+        return
+    }
+    // Pair the sidecar when requested and present. We don't fail the
+    // store if the sidecar copy fails -- the .ll alone is still useful
+    // for non-vlmeta builds; the next vlmeta-requesting hit will simply
+    // miss and re-deposit the pair.
+    if meta_src_path.len() > 0 {
+        if fs_file_exists(meta_src_path) {
+            const mrd = fs_read_file(meta_src_path)
+            if fs_read_ok(mrd) {
+                const meta_obj_abs = cd_meta_object_path(s.cache_dir, digest)
+                const mwr = fs_write_file_atomic(meta_obj_abs, fs_read_contents(mrd))
+                if not fs_write_ok(mwr) {
+                    eprintln("vela: cache: warning: could not write cache .vlmeta sidecar")
+                }
+            }
+        }
+    }
+    const sz: i64 = contents.len()
+    const entry = cache_create_entry(key, obj_rel, sz)
+    cache_index_put(&mut s.index, entry)
+}
+
+// ---- Persist ----
+
+pub fn cache_driver_finalize(s: &mut CacheDriverState) void {
+    if not s.enabled { return }
+    // FOLLOW-UP (C3 era): concurrent-writer race. Each process loads the
+    // index once at init and overwrites the on-disk index here at finalize,
+    // so when two processes share a cache dir the last writer wins and
+    // drops entries the other process inserted. Acceptable for the current
+    // single-builder-per-cache-dir use case (Bazel sandboxes each action
+    // into its own outputs dir). Fix path: reload-and-merge under a file
+    // lock, or move to a content-addressed index (one file per entry).
+    // TODO(p33-C3): merge-on-finalize, or per-entry files keyed by digest.
+    const text = cache_index_serialise(&s.index)
+    const mk = fs_make_dir_p(s.cache_dir, 493)
+    if not fs_write_ok(mk) {
+        eprintln("vela: cache: warning: could not ensure cache dir at finalize")
+        return
+    }
+    const ipath = cd_index_path(s.cache_dir)
+    const wr = fs_write_file_atomic(ipath, text)
+    if not fs_write_ok(wr) {
+        eprintln("vela: cache: warning: could not persist cache index")
+    }
+}
+
+// ---- Public accessors (for callers in other modules / tests) ----
+
+pub fn cache_driver_enabled(s: &CacheDriverState) bool {
+    return s.enabled
+}
+
+pub fn cache_driver_index_loaded(s: &CacheDriverState) bool {
+    return s.index_loaded
+}
+
+pub fn cache_driver_cache_dir(s: &CacheDriverState) string {
+    return s.cache_dir
+}
+
+pub fn cache_driver_flags_hash(s: &CacheDriverState) string {
+    return s.flags_hash_str
+}
+
+pub fn cache_driver_manifests_hash(s: &CacheDriverState) string {
+    return s.manifests_hash_str
+}
+
+pub fn cache_driver_hits(s: &CacheDriverState) i64 {
+    return cache_index_hit_count(&s.index)
+}
+
+pub fn cache_driver_misses(s: &CacheDriverState) i64 {
+    return cache_index_miss_count(&s.index)
+}
+
+pub fn cache_driver_entries(s: &CacheDriverState) i64 {
+    return cache_index_entries_count(&s.index)
+}

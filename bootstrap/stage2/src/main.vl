@@ -22,6 +22,8 @@ use project { make_output_path, make_meta_path }
 use manifest { read_struct_types_file, load_struct_types_manifest, read_func_types_file, load_func_types_manifest, read_enum_types_file, load_enum_types_manifest }
 use emit { emit_vlmeta }
 use manifest_meta { read_dep_meta_file, load_vlmeta }
+use tools.build.cache_driver { CacheDriverState, cache_driver_init, cache_driver_compose_key, cache_driver_try_hit, cache_driver_store, cache_driver_finalize }
+use tools.build.cache { CacheKey }
 
 // External runtime/libc declarations
 fn __vela_get_argc() i32
@@ -119,6 +121,7 @@ struct CliOptions {
     emit_meta_dir: string
     dep_meta_paths: List<string>
     dep_meta_cstrs: List<u64>
+    cache_dir: string
 }
 
 fn make_arg_string(i: i32) string {
@@ -157,6 +160,7 @@ fn parse_cli(argc: i32) CliOptions {
         emit_meta_dir: "",
         dep_meta_paths: List<string>.new(),
         dep_meta_cstrs: List<u64>.new(),
+        cache_dir: "",
     }
 
     var i: i32 = 1
@@ -307,6 +311,23 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        // P3.3 C2: per-source-file .ll caching. When --cache <dir> is set
+        // and --emit-dir is in use, compile_multi consults the on-disk
+        // index at <dir>/index.toml and short-circuits files whose
+        // (source_hash, flags_hash, dep_hash, target) tuple is already
+        // present, copying the stored .ll from <dir>/objects/. Misses
+        // compile as normal and the produced .ll is deposited back. The
+        // index is persisted at end-of-run.
+        if arg == "--cache" {
+            i = i + 1
+            if i >= argc {
+                eprintln("vela: error: --cache requires an argument")
+                __libc_exit(1)
+            }
+            opts.cache_dir = make_arg_string(i)
+            i = i + 1
+            continue
+        }
         // P-LIVE-050 Phase 5b: repeatable cross-module .vlmeta loader.
         // Each occurrence appends one path to the dep-meta list. Order
         // is preserved; later .vlmeta entries can shadow earlier ones
@@ -419,6 +440,7 @@ fn is_valued_flag(arg: string) bool {
     if arg == "--test-filter" { return true }
     if arg == "--emit-dir" { return true }
     if arg == "--emit-meta-dir" { return true }
+    if arg == "--cache" { return true }
     if arg == "--enable" { return true }
     if arg == "--disable" { return true }
     if arg == "--config" { return true }
@@ -429,7 +451,7 @@ fn is_valued_flag(arg: string) bool {
     return false
 }
 
-fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string, struct_types_path: string, struct_types_cstr: u64, func_types_path: string, func_types_cstr: u64, enum_types_path: string, enum_types_cstr: u64, emit_meta_dir: string, dep_meta_paths: &List<string>, dep_meta_cstrs: &List<u64>) void {
+fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string, struct_types_path: string, struct_types_cstr: u64, func_types_path: string, func_types_cstr: u64, enum_types_path: string, enum_types_cstr: u64, emit_meta_dir: string, dep_meta_paths: &List<string>, dep_meta_cstrs: &List<u64>, cache_dir: string, enable_hir: bool, enable_mir: bool, no_mir: bool, p050_nonfatal: bool) void {
     if typed_abi {
         abi_set_typed(1)
     }
@@ -460,6 +482,10 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
     }
     var file_count: i64 = 0
     var error_count: i64 = 0
+    // P3.3 C2: per-source-file .ll cache. Disabled when cache_dir is "".
+    // Manifest contents are folded into the cache key so that any change
+    // to --struct-types/--func-types/--enum-types invalidates entries.
+    var cache = cache_driver_init(cache_dir, triple, typed_abi, test_mode, test_filter, enable_hir, enable_mir, no_mir, p050_nonfatal, manifest_content, func_manifest_content, enum_manifest_content)
     var i: i32 = 1
     for i < argc {
         const arg = make_arg_string(i)
@@ -480,6 +506,23 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         eprint("] compiling ")
         eprintln(fpath)
         const fsource = read_file(fcstr, fpath)
+        const fout = make_output_path(emit_dir, fpath)
+        // P-LIVE-050 Phase 5a: precompute the .vlmeta sidecar path so we
+        // can pass it to the cache for paired-artifact storage. Empty
+        // when --emit-meta-dir was not requested.
+        var fmeta_path = ""
+        if emit_meta_dir.len() > 0 {
+            fmeta_path = make_meta_path(emit_meta_dir, fpath)
+        }
+        if cache_driver_enabled(&cache) {
+            const ckey = cache_driver_compose_key(&cache, fpath, fsource, &dep_meta_contents)
+            if cache_driver_try_hit(&mut cache, &ckey, fout, fmeta_path) {
+                eprint("vela: cache hit ")
+                eprintln(fpath)
+                i = i + 1
+                continue
+            }
+        }
         var fparser = Parser.new(fsource, fpath)
         var fdecls = List<Decl>.new()
         fparser.parse_file(fpath, &mut fdecls)
@@ -548,7 +591,6 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
             emit_vlmeta(&fdecls, meta_path, is_bm)
         }
         finalize_debug(&mut fctx)
-        const fout = make_output_path(emit_dir, fpath)
         const fm = CodegenCtx.get_module(&fctx)
         const ferr = __vela_page_alloc(8)
         __vela_store_byte(ferr, 0, 0)
@@ -557,6 +599,19 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
             eprint("vela: error writing ")
             eprintln(fout)
             error_count = error_count + 1
+        } else {
+            // P3.3 C2: deposit the produced .ll into the cache (no-op if
+            // cache disabled or store fails). Skip on codegen errors so
+            // we never persist a half-compiled artifact under a key that
+            // would later be served as a hit. When --emit-meta-dir was
+            // requested, the .vlmeta sidecar is paired with the .ll so
+            // future hits can restore both halves.
+            if fctx.errors == 0 {
+                if cache_driver_enabled(&cache) {
+                    const ckey2 = cache_driver_compose_key(&cache, fpath, fsource, &dep_meta_contents)
+                    cache_driver_store(&mut cache, ckey2, fpath, fout, fmeta_path)
+                }
+            }
         }
         CodegenCtx.dispose(&mut fctx)
         i = i + 1
@@ -565,6 +620,7 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         eprintln("vela: error: --emit-dir requires input files")
         __libc_exit(1)
     }
+    cache_driver_finalize(&mut cache)
     eprint("vela: compiled ")
     eprint(__vela_i64_to_string(file_count))
     eprintln(" files")
@@ -674,7 +730,7 @@ fn main() void {
 
     // Multi-file compilation mode: --emit-dir <dir> with multiple .vl arguments
     if opts.emit_dir != "" {
-        compile_multi(argc, opts.emit_dir, triple, opts.typed_abi, opts.test_mode, opts.test_filter, opts.struct_types_path, opts.struct_types_cstr, opts.func_types_path, opts.func_types_cstr, opts.enum_types_path, opts.enum_types_cstr, opts.emit_meta_dir, &opts.dep_meta_paths, &opts.dep_meta_cstrs)
+        compile_multi(argc, opts.emit_dir, triple, opts.typed_abi, opts.test_mode, opts.test_filter, opts.struct_types_path, opts.struct_types_cstr, opts.func_types_path, opts.func_types_cstr, opts.enum_types_path, opts.enum_types_cstr, opts.emit_meta_dir, &opts.dep_meta_paths, &opts.dep_meta_cstrs, opts.cache_dir, opts.enable_hir, opts.enable_mir, opts.no_mir, opts.p050_nonfatal)
         return
     }
 
