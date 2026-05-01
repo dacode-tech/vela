@@ -1,0 +1,83 @@
+// t759_cache_repro.vl — input source for the p33-C3 cache reproducibility
+// test (driven by `vela_cache_repro_test` in BUILD.bazel).
+//
+// This file is *not* an exit-code test in the t758 style. The test driver
+// is the Bazel rule `//bazel/rules_vela:cache_repro_test.bzl`, which
+// compiles this source six times through `velac2` with combinations of
+// --emit-dir, --emit-meta-dir and --cache, then byte-diffs the produced
+// .ll and .vlmeta artifacts to prove three properties:
+//
+//   R1 (deterministic codegen)
+//        velac2 src.vl  ==  velac2 src.vl                 [no cache, twice]
+//   R2 (warm cache hit reproduces cold output byte-for-byte)
+//        velac2 --cache C src.vl  (cold)
+//                ==
+//        velac2 --cache C src.vl  (warm)
+//   R3 (paired .vlmeta sidecar also reproducible through the cache)
+//        velac2 --cache C --emit-meta-dir M src.vl  (cold)
+//                ==
+//        velac2 --cache C --emit-meta-dir M src.vl  (warm)
+//
+// Why this source: it has to actually exercise the codegen paths that the
+// cache restores, but must avoid anything that could plausibly emit
+// non-deterministic IR (timestamps, address-of-static-data ordering,
+// random IDs, etc.). Pure integer functions over fixed inputs satisfy
+// both. We include:
+//   * a leaf function (add)              — basic SSA + ret
+//   * a recursive function (fac)         — call edges, branch
+//   * a small data-flow chain (sum_to)   — loop, mutable var, accumulator
+//   * a struct + accessor (Pair)         — struct ABI, field load
+//   * a function that exercises all of the above (compute)
+// All return paths are i32 to keep the emitted IR small and stable.
+//
+// Do NOT add `fn main()` here: this source is fed to velac2 in
+// --emit-dir mode (the multi-file path), which does not require an entry
+// point — it simply compiles each input to .ll. The only consumer of this
+// file's .ll is `cmp` inside the cache_repro runner script.
+//
+// Syntax notes for stage2 velac2:
+//   * `struct` (no `pub`); fields separated by newlines, no trailing comma.
+//   * Top-level functions don't need `pub` for single-file compilation;
+//     the cache key folds the source path + bytes regardless.
+//   * Pass structs by value here — the test isn't about borrowing.
+
+struct Pair {
+    a: i32
+    b: i32
+}
+
+fn pair_first(p: Pair) i32 {
+    return p.a
+}
+
+fn pair_second(p: Pair) i32 {
+    return p.b
+}
+
+fn add(a: i32, b: i32) i32 {
+    return a + b
+}
+
+fn fac(n: i32) i32 {
+    if n <= 1 {
+        return 1
+    }
+    return n * fac(n - 1)
+}
+
+fn sum_to(n: i32) i32 {
+    var total: i32 = 0
+    var i: i32 = 1
+    for i <= n {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+
+fn compute(n: i32) i32 {
+    const p = Pair { a: n, b: n + 1 }
+    const f = fac(pair_first(p))
+    const s = sum_to(pair_second(p))
+    return add(f, s)
+}
