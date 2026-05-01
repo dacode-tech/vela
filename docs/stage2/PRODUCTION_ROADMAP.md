@@ -175,15 +175,34 @@ Missing: JSON-RPC framing (Content-Length header), request dispatch, response wr
 - Implement lint rules: unused variables, unreachable code, naming conventions
 - **LOC estimate:** ~300 lines
 
-### P3.3 — Module Manager (`vela mod`) ⬜
-**Current:** `tools/mod/mod_cli.vl` exists (shell only, 3 pub fns)
-**Missing:** Dependency resolution, version management, registry fetch
+### P3.3 — Module Manager (`vela mod`) 🟢 **Phases A–C complete**
+**Current:** Foundations (`fs_io`, TOML round-trip), `vela mod init`/`vela mod tidy`/`vela mod vendor`,
+and the on-disk compile cache (index + driver + reproducibility test) are landed and gated
+by `velac2_all` (which includes `t755_mod_tidy`, `t756_mod_vendor`, `t757_cache_index`,
+`t758_cache_driver`, `t759_cache_repro`). The general bootstrap chain is covered separately
+by `bootstrap_chain`.
 
-- `vela mod init` — create vela.toml
-- `vela mod tidy` — resolve and lock dependencies
-- `vela mod vendor` — download deps locally
-- **Depends on:** P1.2 (JSON/TOML parser), HTTP client
-- **LOC estimate:** ~600 lines (across multiple files)
+| Sub-phase | Status | Commit | Notes |
+|-----------|--------|--------|-------|
+| A1 — `fs_io` (atomic write, sha256, mtime/size) | ✅ done | e62fe66 | foundation for cache + tidy |
+| A2 — TOML parser (`stdlib/encoding/toml`, round-trip via codec in C1) | ✅ done | 8221411 | reused by manifest + cache index |
+| B1 — `vela mod tidy` (resolve `vela.mod` → write `vela.lock`) | ✅ done | e3388ff | manifest is read-only; lockfile is the output |
+| B2 — `vela mod vendor` (copy deps locally) | ✅ done | e3388ff | shares manifest reader with B1 |
+| C1 — Cache index persistence (TOML on disk) | ✅ done | 9ffe7f8 | 10 parallel lists, FNV-1a-64 keys, `t757` 11 cases |
+| C2 — Cache driver wired behind `--cache` flag | ✅ done | 647bce7 | `CACHE_FORMAT_VERSION=stage2-c2-v2`, paired `.vlmeta` storage |
+| C3 — Reproducibility verification | ✅ done | dc646e2 | `t759_cache_repro` — 7 byte-diff pairs + `vela: cache hit` assertions |
+
+(Note: `vela mod init` shipped earlier alongside the original `mod_cli.vl` shell; see
+`bootstrap/stage2/src/tools/mod/mod_init.vl` and the `init` subcommand in `mod_cli.vl`.)
+
+**Remaining (non-blocking follow-ups):**
+
+- Hex-prefix sharding for cache objects dir (avoids O(n) directory entries).
+- Concurrent multi-writer race in `cache_driver_finalize` — needs reload-and-merge or file lock (TODO marked).
+- Registry fetch (HTTP client) for non-vendored dependency download.
+- Investigate the 3 disputed velac2 hazards surfaced during C1 review on a clean tree.
+
+**Bootstrap-critical reminder:** `CACHE_FORMAT_VERSION` MUST be bumped on any IR-affecting compiler change.
 
 ### P3.4 — LSP Semantic Features ⬜
 **Current:** Static keyword/type completions, empty hover/goto-def
@@ -300,14 +319,16 @@ Missing: JSON-RPC framing (Content-Length header), request dispatch, response wr
 | ANSI color output | ⬜ Not started | LOW |
 | Error code index (E0001) | ⬜ Not started | LOW |
 
-### P6.2 — Incremental Compilation ⬜
-| Feature | Status | Priority |
-|---------|--------|----------|
-| Module dependency graph | ⬜ Not started | HIGH |
-| File hash invalidation | ⬜ Not started | HIGH |
-| Cached parse/check results | ⬜ Not started | MEDIUM |
-| Cached LLVM IR modules | ⬜ Not started | MEDIUM |
-| Parallel compilation | ⬜ Not started | LOW |
+### P6.2 — Incremental Compilation 🟡 **Cache infrastructure landed**
+| Feature | Status | Priority | Notes |
+|---------|--------|----------|-------|
+| File hash invalidation | ✅ done | HIGH | FNV-1a-64 over `source_path`+`source_bytes`+`flags`+`manifests`+`dep_metas` (P3.3 C2) |
+| Cached LLVM IR modules | ✅ done | MEDIUM | `--cache <dir>` opt-in; per-file `.ll` + paired `.vlmeta` (P3.3 C1+C2) |
+| Reproducibility (cold == warm) | ✅ done | HIGH | `t759_cache_repro` proves byte-equality + actual hits (P3.3 C3) |
+| Module dependency graph | ⬜ Not started | HIGH | Currently uses flat `dep_metas` blob; precise per-import edges TODO |
+| Cached parse/check results | ⬜ Not started | MEDIUM | Cache currently keys whole-file IR; AST/HIR-level caching not yet split |
+| Concurrent multi-writer safety | ⬜ Not started | MEDIUM | `cache_driver_finalize` is last-writer-wins (TODO in source) |
+| Parallel compilation | ⬜ Not started | LOW | |
 
 ### P6.3 — Debug Info ⬜
 - DWARF debug info in LLVM IR
