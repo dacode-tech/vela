@@ -362,3 +362,79 @@ counts, cross-fn analysis, codegen-capability matrix).
 
 **Cross-ref:** H-S2-005 (same family for the read side, FIXED);
 P-LIVE-050 (cross-module field access, FIXED Phase 5).
+
+---
+
+## H-S2-008 — Field-rooted `List<string>` indexing loses element type
+
+**Status (2026-04-26): documented; workaround simple.**
+
+When a `List<string>` value is read out of a struct field and immediately
+indexed via `const x = list[i]`, the inferred type of `x` is lost — calls
+like `x.len()` lower to `List.len` (the wrong method) instead of the
+string `len`. At runtime this typically produces a small/zero result and
+the caller mis-handles the value.
+
+### Repro (minimal)
+
+```vela
+struct Bag { items: List<string> }
+
+fn use_bag(b: &Bag) i64 {
+    var i: i64 = 0
+    var total: i64 = 0
+    while i < b.items.len() {
+        const x = b.items[i]        // <-- type info lost
+        total = total + x.len()     //     lowers to List.len, not string len
+        i = i + 1
+    }
+    total
+}
+```
+
+### Confirmed by gpt-5.4 reviewer (2026-04-26)
+
+> Minimal repro showed `const k = keys[i]` lowers `k.len()` to `List.len`;
+> `const k: string = keys[i]` lowers to string `len`.
+
+### Workaround — explicit type annotation on the binding
+
+```vela
+const x: string = b.items[i]        // OK
+```
+
+If you also need to pass the list to a helper, bind the list itself to a
+typed local first to keep the element type intact across the boundary:
+
+```vela
+const items: List<string> = b.items
+const x = items[0]                  // OK after typed-local rebind
+```
+
+### Where it bites
+
+Every cross-module accessor returning `List<string>` where the caller
+indexes a field-rooted result. Examples in the codebase:
+
+- `bootstrap/stage2/src/stdlib/encoding/toml_parse.vl` — keys iteration
+  in section/inline-table walk (added 2026-04-26).
+- `bootstrap/stage2/src/stdlib/fs_io.vl::fs_list_contains` —
+  field-rooted `r.entries[i] == name` works because the comparison RHS
+  forces string typing; pure `.len()` on the binding would not.
+
+### Why it happens (preliminary)
+
+`infer_expr_value_kind` in `checker/expr.vl` likely propagates the
+`List` type from the receiver but doesn't peel the generic argument
+when the receiver is a field-load operand. The `.len()` method
+resolution then picks `List.len` because the binding is opaque.
+
+### Fix priority
+
+Low — workaround is one extra annotation. Document each instance with
+an inline comment `// H-S2-008` so it's grep-able when the compiler
+fix lands.
+
+**Cross-ref:** H-S2-005 (`List<T>.push` of stack values), H-S2-007
+(read side of structured List elements), P-LIVE-050 (cross-module
+struct field access — FIXED Phase 5, but related).
