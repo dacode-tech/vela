@@ -294,6 +294,24 @@ pub fn cache_record_miss(stats: &mut CacheStats) void {
     stats.miss_count = stats.miss_count + 1
 }
 
+// CacheStats field accessors (H-S2-003): cross-module reads/writes of
+// CacheStats fields must go through these helpers rather than touching
+// `stats.hit_count` etc. directly. Used by tools.build.cache_io_codec
+// when (de)serialising the on-disk cache index.
+pub fn cache_stats_hits(s: &CacheStats) i64 { return s.hit_count }
+pub fn cache_stats_misses(s: &CacheStats) i64 { return s.miss_count }
+pub fn cache_stats_evictions(s: &CacheStats) i64 { return s.eviction_count }
+
+pub fn cache_stats_set_hits(s: &mut CacheStats, v: i64) void {
+    s.hit_count = v
+}
+pub fn cache_stats_set_misses(s: &mut CacheStats, v: i64) void {
+    s.miss_count = v
+}
+pub fn cache_stats_set_evictions(s: &mut CacheStats, v: i64) void {
+    s.eviction_count = v
+}
+
 pub fn cache_compute_hit_rate(stats: &CacheStats) i64 {
     const total = stats.hit_count + stats.miss_count
     if total == 0 { return 0 }

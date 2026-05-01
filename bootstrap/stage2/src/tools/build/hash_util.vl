@@ -1,0 +1,97 @@
+// tools/build/hash_util.vl -- small numeric / hex / FNV-1a-64 helpers
+// shared by cache_io.vl (P3.3 C1).
+//
+// Kept separate from cache_io.vl to keep that file under the 500 LOC
+// soft target. All helpers are pure: no I/O, no global state.
+//
+// Why not crypto.crypto_hex_encode / hash.hash_fnv1a?
+//   * crypto.vl is not a member of _STDLIB_MODULES, so it would couple
+//     cache_io.vl's link surface to a separate stage2_lib symbol.
+//   * hash.hash_fnv1a is in _STDLIB_MODULES and would be perfectly
+//     usable, but we already need a 16-char hex formatter that no
+//     stdlib module exposes -- so we keep both helpers co-located here
+//     for one-stop sourcing.
+//
+// Hazard discipline:
+//   * H-S2-001: every public symbol is hash_util_* (verified disjoint
+//     from existing pub fns).
+//   * H-S2-004: no string interpolation (velac2_frozen emits literal
+//     templates); use __vela_string_concat instead.
+//   * No struct types crossed across module boundaries.
+
+fn __vela_string_concat(a: string, b: string) string
+
+// FNV-1a-64 over the input bytes, with the sign bit cleared so the
+// result fits in a non-negative i64 (63-bit hash space). The mask is
+// applied AFTER the loop so collisions caused by the old `if h < 0 { h
+// = 0 - h }` (which halved space and was a no-op on i64::MIN) are
+// gone. Callers (e.g. hash_util_i64_to_hex16) may rely on the result
+// being >= 0.
+pub fn hash_util_fnv1a64(data: string) i64 {
+    var h: i64 = (0 - 3750763034362895579)
+    var i: i64 = 0
+    for i < data.len() {
+        const b = data[i]
+        h = h ^ b
+        h = h * 1099511628211
+        i = i + 1
+    }
+    h = h & 0x7fffffffffffffff
+    return h
+}
+
+pub fn hash_util_hex_nibble(n: i64) string {
+    if n == 0  { return "0" }
+    if n == 1  { return "1" }
+    if n == 2  { return "2" }
+    if n == 3  { return "3" }
+    if n == 4  { return "4" }
+    if n == 5  { return "5" }
+    if n == 6  { return "6" }
+    if n == 7  { return "7" }
+    if n == 8  { return "8" }
+    if n == 9  { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    return "f"
+}
+
+// 16-char zero-padded lowercase hex of `value`. Caller MUST pass a
+// non-negative value; normalise via `& 0x7fffffffffffffff` beforehand
+// (hash_util_fnv1a64 already does this internally).
+pub fn hash_util_i64_to_hex16(value: i64) string {
+    var v = value
+    var divisor: i64 = 1152921504606846976  // 16^15
+    var out = ""
+    var i: i64 = 0
+    for i < 16 {
+        const digit = v / divisor
+        const nibble = digit % 16
+        out = __vela_string_concat(out, hash_util_hex_nibble(nibble))
+        v = v % divisor
+        if divisor > 1 { divisor = divisor / 16 }
+        i = i + 1
+    }
+    return out
+}
+
+pub fn hash_util_i64_to_dec(value: i64) string {
+    if value == 0 { return "0" }
+    var v = value
+    var negative = false
+    if v < 0 {
+        negative = true
+        v = 0 - v
+    }
+    var out = ""
+    for v > 0 {
+        const d = v % 10
+        out = __vela_string_concat(hash_util_hex_nibble(d), out)  // nibbles 0..9 ARE decimal digits
+        v = v / 10
+    }
+    if negative { out = __vela_string_concat("-", out) }
+    return out
+}

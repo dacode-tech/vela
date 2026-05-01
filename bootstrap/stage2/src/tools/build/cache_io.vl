@@ -1,0 +1,554 @@
+// tools/build/cache_io.vl -- on-disk persistence of the build cache index (P3.3 C1).
+//
+// Owns the CacheIndex / CacheIndexResult types and read/write/mutate
+// primitives. On-disk format is TOML (re-uses std.encoding.toml_parse).
+// File: <project_root>/.vela/cache/index.toml -- [meta], [stats], and
+// one [entries.<digest>] section per cached output. <digest> is FNV-1a-64
+// of cache_key_string(key) rendered as 16 lowercase hex chars.
+//
+// C1 is the data plane only -- no driver wiring, no actual cache-hit
+// logic. C2 will consume this surface from main.vl.
+//
+// Module split (DEC-126): the byte-level TOML codec layer
+// (serialise / load_from_doc + all helpers) lives in
+// tools/build/cache_io_codec.vl. This module owns the type, the public
+// CRUD API (read/write/put/remove/get_index/...), and the cache_index_*
+// accessors. Codec calls back into here only via the
+// cache_index_load_push_row_{a,b,c} + cache_index_clear_entries
+// helpers, all arity <= 4.
+//
+// Hazards: H-S2-001 (pub fn names cache_index_*/cache_io_*); H-S2-003
+// (CacheEntry/CacheKey live in cache.vl, read via __field_get_<f>;
+// CacheStats access goes through cache_stats_* accessors); H-S2-005/-007
+// (entries are parallel primitive Lists, never List<CacheEntry>);
+// H-S2-008 (every field-rooted List<string> index site binds via
+// `const xs: List<string> = ...` first).
+
+use std.encoding.toml_parse
+use std.fs_io
+use std.fs
+use tools.build.cache
+use tools.build.cache_io_codec
+use tools.build.hash_util
+
+fn __vela_string_concat(a: string, b: string) string
+fn eprintln(s: string) void
+
+// ---- Forward declarations for cross-module callers ----
+
+fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool
+
+fn fs_read_file(path: string) FsReadResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+fn fs_read_error_code(r: FsReadResult) i64
+fn fs_write_file_atomic(path: string, contents: string) FsWriteResult
+fn fs_write_ok(r: FsWriteResult) bool
+fn fs_write_error_code(r: FsWriteResult) i64
+fn fs_make_dir_p(path: string, mode: i64) FsWriteResult
+fn fs_file_exists(path: string) bool
+fn fs_path_join(a: string, b: string) string
+
+// Codec layer (cache_io_codec.vl).
+fn cache_index_serialise(idx: &CacheIndex) string
+fn cache_index_load_from_doc(idx: &mut CacheIndex, doc: &TomlDoc) void
+
+// ---- Constants ----
+
+const CACHE_INDEX_VERSION_V1: i64 = 1
+const CACHE_INDEX_DIR_MODE: i64 = 493   // 0o755
+
+// ---- Public types ----
+//
+// INVARIANT: all 10 entry_* parallel lists must have the same length.
+// CacheEntry is decomposed into parallel primitive Lists to avoid
+// H-S2-005/-007 (List<StructT>.push hazards). When adding a new
+// CacheEntry field, you must add an 11th parallel list AND update
+// every cache_index_put / cache_index_remove / cache_index_load_from_doc
+// / cache_index_serialise call site. See ci_invariant_lengths_equal()
+// for a debug helper.
+
+pub struct CacheIndex {
+    version: i64
+    compiler_version: string
+    target: string
+    created_unix: i64
+
+    stats: CacheStats
+
+    // Parallel primitive arrays modelling List<CacheEntry> without the
+    // List<StructT> push hazard (H-S2-007) and without cross-module
+    // CacheEntry field reads (H-S2-003). All arrays are kept in lock
+    // step; entry_keys[i] is the composite cache_key_string for slot i.
+    entry_keys: List<string>
+    entry_src_hashes: List<string>
+    entry_flags_hashes: List<string>
+    entry_dep_hashes: List<string>
+    entry_targets: List<string>
+    entry_paths: List<string>
+    entry_sizes: List<i64>
+    entry_created: List<i64>
+    entry_last_used: List<i64>
+    entry_hit_counts: List<i64>
+
+    // Count of [entries.*] sections that were silently skipped during
+    // the most recent cache_index_load_from_doc call -- e.g. because a
+    // required field was missing or the section's digest did not match
+    // the recomputed FNV-1a-64 of the loaded fields. Surfaced via
+    // cache_index_load_skipped_count for tests / driver diagnostics.
+    load_skipped_count: i64
+}
+
+pub struct CacheIndexResult {
+    ok: bool
+    error_code: i64
+    error_message: string
+    index_present: bool
+}
+
+// ---- Internal helpers ----
+//
+// ci_concat* are duplicated (private) in cache_io_codec.vl. Keeping
+// them local avoids growing the H-S2-001 pub-fn surface.
+// TODO(orchestrator): verify workaround still needed; see C1 review notes.
+
+fn ci_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn ci_concat3(a: string, b: string, c: string) string { return ci_concat(ci_concat(a, b), c) }
+
+// Accessor helpers for CacheEntry / CacheKey -- both live in cache.vl,
+// so cross-module reads MUST go through the auto-generated
+// __field_get_<f> accessors (H-S2-003).
+fn ci_key_src(k: &CacheKey) string  { return CacheKey.__field_get_source_hash(k) }
+fn ci_key_flag(k: &CacheKey) string { return CacheKey.__field_get_flags_hash(k) }
+fn ci_key_dep(k: &CacheKey) string  { return CacheKey.__field_get_dep_hash(k) }
+fn ci_key_tgt(k: &CacheKey) string  { return CacheKey.__field_get_target(k) }
+
+fn ci_entry_key(e: &CacheEntry) CacheKey { return CacheEntry.__field_get_key(e) }
+fn ci_entry_path(e: &CacheEntry) string  { return CacheEntry.__field_get_artifact_path(e) }
+fn ci_entry_size(e: &CacheEntry) i64     { return CacheEntry.__field_get_size_bytes(e) }
+fn ci_entry_created(e: &CacheEntry) i64  { return CacheEntry.__field_get_created_at(e) }
+fn ci_entry_last(e: &CacheEntry) i64     { return CacheEntry.__field_get_last_accessed(e) }
+fn ci_entry_hits(e: &CacheEntry) i64     { return CacheEntry.__field_get_hit_count(e) }
+
+fn ci_compose_key_string(src: string, flags: string, dep: string, target: string) string {
+    return ci_concat3(ci_concat3(src, ":", flags), ":", ci_concat3(dep, ":", target))
+}
+
+// Invariant helper -- returns true iff all 9 parallel entry_* lists
+// have equal length. Called from cache_index_put/_remove as a
+// postcondition; on failure we eprintln a warning rather than panic to
+// keep behavior predictable for the C2 driver (no unwind from a writer
+// path).
+fn ci_invariant_lengths_equal(idx: &CacheIndex) bool {
+    const n = idx.entry_keys.len()
+    if idx.entry_src_hashes.len() != n { return false }
+    if idx.entry_flags_hashes.len() != n { return false }
+    if idx.entry_dep_hashes.len() != n { return false }
+    if idx.entry_targets.len() != n { return false }
+    if idx.entry_paths.len() != n { return false }
+    if idx.entry_sizes.len() != n { return false }
+    if idx.entry_created.len() != n { return false }
+    if idx.entry_last_used.len() != n { return false }
+    if idx.entry_hit_counts.len() != n { return false }
+    return true
+}
+
+fn ci_check_invariant(idx: &CacheIndex, where_: string) void {
+    if not ci_invariant_lengths_equal(idx) {
+        eprintln(ci_concat("cache_io: parallel-list invariant broken in ", where_))
+    }
+}
+
+// ---- Path helpers (public) ----
+
+pub fn cache_index_dir(project_root: string) string {
+    return fs_path_join(project_root, ".vela/cache")
+}
+
+pub fn cache_index_path(project_root: string) string {
+    return fs_path_join(cache_index_dir(project_root), "index.toml")
+}
+
+pub fn cache_index_objects_dir(project_root: string) string {
+    return fs_path_join(cache_index_dir(project_root), "objects")
+}
+
+// ---- Constructors ----
+
+pub fn cache_index_default(compiler_version: string, target: string) CacheIndex {
+    return CacheIndex{
+        version: CACHE_INDEX_VERSION_V1,
+        compiler_version: compiler_version,
+        target: target,
+        created_unix: 0,
+        stats: cache_stats_create(),
+        entry_keys: List<string>.new(),
+        entry_src_hashes: List<string>.new(),
+        entry_flags_hashes: List<string>.new(),
+        entry_dep_hashes: List<string>.new(),
+        entry_targets: List<string>.new(),
+        entry_paths: List<string>.new(),
+        entry_sizes: List<i64>.new(),
+        entry_created: List<i64>.new(),
+        entry_last_used: List<i64>.new(),
+        entry_hit_counts: List<i64>.new(),
+        load_skipped_count: 0,
+    }
+}
+
+// ---- Mutators ----
+
+// Linear scan; -1 if absent.
+pub fn cache_index_get_index(idx: &CacheIndex, key_string: string) i64 {
+    const keys: List<string> = idx.entry_keys
+    var i: i64 = 0
+    for i < keys.len() {
+        if keys[i] == key_string { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// Spec asks for an "_attached" alias for callers that want to make
+// intent explicit (mutator-vs-query); semantically identical.
+pub fn cache_index_get_index_attached(idx: &CacheIndex, key_string: string) i64 {
+    return cache_index_get_index(idx, key_string)
+}
+
+pub fn cache_index_size(idx: &CacheIndex) i64 {
+    const keys: List<string> = idx.entry_keys
+    return keys.len()
+}
+
+pub fn cache_index_entries_count(idx: &CacheIndex) i64 {
+    return cache_index_size(idx)
+}
+
+// Returns true iff an existing entry with the same key was replaced.
+pub fn cache_index_put(idx: &mut CacheIndex, e: CacheEntry) bool {
+    const k = ci_entry_key(&e)
+    const ks = ci_compose_key_string(ci_key_src(&k), ci_key_flag(&k), ci_key_dep(&k), ci_key_tgt(&k))
+    const existing = cache_index_get_index(idx, ks)
+    var replaced = false
+    if existing >= 0 {
+        cache_index_remove(idx, ks)
+        replaced = true
+    }
+    idx.entry_keys.push(ks)
+    idx.entry_src_hashes.push(ci_key_src(&k))
+    idx.entry_flags_hashes.push(ci_key_flag(&k))
+    idx.entry_dep_hashes.push(ci_key_dep(&k))
+    idx.entry_targets.push(ci_key_tgt(&k))
+    idx.entry_paths.push(ci_entry_path(&e))
+    idx.entry_sizes.push(ci_entry_size(&e))
+    idx.entry_created.push(ci_entry_created(&e))
+    idx.entry_last_used.push(ci_entry_last(&e))
+    idx.entry_hit_counts.push(ci_entry_hits(&e))
+    ci_check_invariant(idx, "cache_index_put")
+    return replaced
+}
+
+pub fn cache_index_remove(idx: &mut CacheIndex, key_string: string) bool {
+    const pos = cache_index_get_index(idx, key_string)
+    if pos < 0 { return false }
+    var nk = List<string>.new()
+    var nsh = List<string>.new()
+    var nfh = List<string>.new()
+    var ndh = List<string>.new()
+    var nt = List<string>.new()
+    var np = List<string>.new()
+    var nz = List<i64>.new()
+    var nc = List<i64>.new()
+    var nl = List<i64>.new()
+    var nh = List<i64>.new()
+    const old_keys: List<string> = idx.entry_keys
+    const old_src: List<string>  = idx.entry_src_hashes
+    const old_flg: List<string>  = idx.entry_flags_hashes
+    const old_dep: List<string>  = idx.entry_dep_hashes
+    const old_tgt: List<string>  = idx.entry_targets
+    const old_pth: List<string>  = idx.entry_paths
+    const old_sz: List<i64>      = idx.entry_sizes
+    const old_cr: List<i64>      = idx.entry_created
+    const old_lu: List<i64>      = idx.entry_last_used
+    const old_hc: List<i64>      = idx.entry_hit_counts
+    var i: i64 = 0
+    for i < old_keys.len() {
+        if i != pos {
+            const oks: string = old_keys[i]
+            const osr: string = old_src[i]
+            const ofl: string = old_flg[i]
+            const odp: string = old_dep[i]
+            const otg: string = old_tgt[i]
+            const opt: string = old_pth[i]
+            nk.push(oks)
+            nsh.push(osr)
+            nfh.push(ofl)
+            ndh.push(odp)
+            nt.push(otg)
+            np.push(opt)
+            nz.push(old_sz[i])
+            nc.push(old_cr[i])
+            nl.push(old_lu[i])
+            nh.push(old_hc[i])
+        }
+        i = i + 1
+    }
+    idx.entry_keys = nk
+    idx.entry_src_hashes = nsh
+    idx.entry_flags_hashes = nfh
+    idx.entry_dep_hashes = ndh
+    idx.entry_targets = nt
+    idx.entry_paths = np
+    idx.entry_sizes = nz
+    idx.entry_created = nc
+    idx.entry_last_used = nl
+    idx.entry_hit_counts = nh
+    ci_check_invariant(idx, "cache_index_remove")
+    return true
+}
+
+// ---- Codec callback helpers (called from cache_io_codec.vl) ----
+//
+// These are pub so the codec module can mutate the parallel-list state
+// without itself touching CacheIndex's fields cross-module (the H-S2-003
+// "writes via __field_set" pattern would be brittle for List<T>; safer
+// to do the push from inside the owning module). Three batches of
+// arity 4 (incl. self) keep us under the velac2 4->3 truncation hazard.
+
+pub fn cache_index_clear_entries(idx: &mut CacheIndex) void {
+    idx.entry_keys = List<string>.new()
+    idx.entry_src_hashes = List<string>.new()
+    idx.entry_flags_hashes = List<string>.new()
+    idx.entry_dep_hashes = List<string>.new()
+    idx.entry_targets = List<string>.new()
+    idx.entry_paths = List<string>.new()
+    idx.entry_sizes = List<i64>.new()
+    idx.entry_created = List<i64>.new()
+    idx.entry_last_used = List<i64>.new()
+    idx.entry_hit_counts = List<i64>.new()
+}
+
+pub fn cache_index_load_push_row_a(idx: &mut CacheIndex, key_string: string, src_hash: string, flags_hash: string) void {
+    idx.entry_keys.push(key_string)
+    idx.entry_src_hashes.push(src_hash)
+    idx.entry_flags_hashes.push(flags_hash)
+}
+
+pub fn cache_index_load_push_row_b(idx: &mut CacheIndex, dep_hash: string, target: string, output_path: string) void {
+    idx.entry_dep_hashes.push(dep_hash)
+    idx.entry_targets.push(target)
+    idx.entry_paths.push(output_path)
+}
+
+pub fn cache_index_load_push_row_c(idx: &mut CacheIndex, size: i64, created_unix: i64, last_used_unix: i64) void {
+    idx.entry_sizes.push(size)
+    idx.entry_created.push(created_unix)
+    idx.entry_last_used.push(last_used_unix)
+}
+
+pub fn cache_index_load_push_row_d(idx: &mut CacheIndex, hit_count: i64) void {
+    idx.entry_hit_counts.push(hit_count)
+}
+
+// Reset / increment the load-skipped counter. Codec calls these from
+// cache_index_load_from_doc; the reset happens once per load, the
+// increment fires for each [entries.*] section we drop.
+pub fn cache_index_reset_load_skipped(idx: &mut CacheIndex) void {
+    idx.load_skipped_count = 0
+}
+
+pub fn cache_index_inc_load_skipped(idx: &mut CacheIndex) void {
+    idx.load_skipped_count = idx.load_skipped_count + 1
+}
+
+// ---- Read ----
+
+// Index is returned via the `idx` out-parameter rather than embedded in
+// CacheIndexResult (the spec'd result struct only carries status flags).
+// Callers seed `idx` with cache_index_default(compiler_version, target);
+// on success the function overwrites idx with the parsed contents.
+pub fn cache_index_read(project_root: string, idx: &mut CacheIndex) CacheIndexResult {
+    const path = cache_index_path(project_root)
+    if not fs_file_exists(path) {
+        return CacheIndexResult{
+            ok: true,
+            error_code: 0,
+            error_message: "",
+            index_present: false,
+        }
+    }
+    const rd = fs_read_file(path)
+    if not fs_read_ok(rd) {
+        return CacheIndexResult{
+            ok: false,
+            error_code: fs_read_error_code(rd),
+            error_message: ci_concat("could not read cache index: ", path),
+            index_present: true,
+        }
+    }
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+    var perr = TomlParseError{ line: 0, col: 0, message: "" }
+    if not toml_parse_into(fs_read_contents(rd), &mut doc, &mut perr) {
+        return CacheIndexResult{
+            ok: false,
+            error_code: 2,
+            error_message: ci_concat("malformed cache index: ", perr.message),
+            index_present: true,
+        }
+    }
+    cache_index_load_from_doc(idx, &doc)
+    return CacheIndexResult{
+        ok: true,
+        error_code: 0,
+        error_message: "",
+        index_present: true,
+    }
+}
+
+// ---- Write ----
+
+pub fn cache_index_write(project_root: string, idx: &CacheIndex) CacheIndexResult {
+    const dir = cache_index_dir(project_root)
+    const mk = fs_make_dir_p(dir, CACHE_INDEX_DIR_MODE)
+    if not fs_write_ok(mk) {
+        return CacheIndexResult{
+            ok: false,
+            error_code: fs_write_error_code(mk),
+            error_message: ci_concat("could not create cache dir: ", dir),
+            index_present: false,
+        }
+    }
+    const text = cache_index_serialise(idx)
+    const path = cache_index_path(project_root)
+    const wr = fs_write_file_atomic(path, text)
+    if not fs_write_ok(wr) {
+        return CacheIndexResult{
+            ok: false,
+            error_code: fs_write_error_code(wr),
+            error_message: ci_concat("could not write cache index: ", path),
+            index_present: false,
+        }
+    }
+    return CacheIndexResult{
+        ok: true,
+        error_code: 0,
+        error_message: "",
+        index_present: true,
+    }
+}
+
+// ---- Public accessors (H-S2-003 discipline) ----
+
+pub fn cache_index_result_ok(r: &CacheIndexResult) bool { r.ok }
+pub fn cache_index_result_present(r: &CacheIndexResult) bool { r.index_present }
+pub fn cache_index_result_error(r: &CacheIndexResult) string { r.error_message }
+pub fn cache_index_result_error_code(r: &CacheIndexResult) i64 { r.error_code }
+
+pub fn cache_index_version(idx: &CacheIndex) i64 { return idx.version }
+pub fn cache_index_compiler_version(idx: &CacheIndex) string { return idx.compiler_version }
+pub fn cache_index_target(idx: &CacheIndex) string { return idx.target }
+pub fn cache_index_created_unix(idx: &CacheIndex) i64 { return idx.created_unix }
+
+pub fn cache_index_hit_count(idx: &CacheIndex) i64 { return cache_stats_hits(&idx.stats) }
+pub fn cache_index_miss_count(idx: &CacheIndex) i64 { return cache_stats_misses(&idx.stats) }
+pub fn cache_index_eviction_count(idx: &CacheIndex) i64 { return cache_stats_evictions(&idx.stats) }
+
+pub fn cache_index_entry_path(idx: &CacheIndex, i: i64) string {
+    const xs: List<string> = idx.entry_paths
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+pub fn cache_index_entry_size(idx: &CacheIndex, i: i64) i64 {
+    const xs: List<i64> = idx.entry_sizes
+    if i < 0 or i >= xs.len() { return 0 }
+    return xs[i]
+}
+pub fn cache_index_entry_key_string(idx: &CacheIndex, i: i64) string {
+    const xs: List<string> = idx.entry_keys
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+pub fn cache_index_entry_src_hash(idx: &CacheIndex, i: i64) string {
+    const xs: List<string> = idx.entry_src_hashes
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+pub fn cache_index_entry_flags_hash(idx: &CacheIndex, i: i64) string {
+    const xs: List<string> = idx.entry_flags_hashes
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+pub fn cache_index_entry_dep_hash(idx: &CacheIndex, i: i64) string {
+    const xs: List<string> = idx.entry_dep_hashes
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+pub fn cache_index_entry_target(idx: &CacheIndex, i: i64) string {
+    const xs: List<string> = idx.entry_targets
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+pub fn cache_index_entry_created_unix(idx: &CacheIndex, i: i64) i64 {
+    const xs: List<i64> = idx.entry_created
+    if i < 0 or i >= xs.len() { return 0 }
+    return xs[i]
+}
+pub fn cache_index_entry_last_used_unix(idx: &CacheIndex, i: i64) i64 {
+    const xs: List<i64> = idx.entry_last_used
+    if i < 0 or i >= xs.len() { return 0 }
+    return xs[i]
+}
+
+// Per-entry hit count -- looked up by composite key string (the same
+// cache_key_string a caller would compute via cache_key_string()).
+// Returns 0 if the key is not in the index.
+pub fn cache_index_entry_hit_count(idx: &CacheIndex, key_string: string) i64 {
+    const pos = cache_index_get_index(idx, key_string)
+    if pos < 0 { return 0 }
+    const xs: List<i64> = idx.entry_hit_counts
+    if pos >= xs.len() { return 0 }
+    return xs[pos]
+}
+
+// Number of [entries.*] sections that were silently dropped during the
+// most recent cache_index_load_from_doc -- because a required field
+// was missing or the section's digest didn't match the recomputed
+// FNV-1a-64 of the loaded fields.
+pub fn cache_index_load_skipped_count(idx: &CacheIndex) i64 {
+    return idx.load_skipped_count
+}
+
+// ---- Driver-facing mutators ----
+//
+// These exist so out-of-module callers (the C2 build driver, tests)
+// can mutate created_unix and stats without reaching across the
+// CacheIndex struct boundary directly. Hazard H-S2-003: cross-module
+// struct field writes are brittle, so we route through these helpers.
+
+pub fn cache_index_set_created_unix(idx: &mut CacheIndex, v: i64) void {
+    idx.created_unix = v
+}
+
+pub fn cache_index_record_hit(idx: &mut CacheIndex) void {
+    var s: CacheStats = idx.stats
+    cache_stats_set_hits(&mut s, cache_stats_hits(&s) + 1)
+    idx.stats = s
+}
+
+pub fn cache_index_record_miss(idx: &mut CacheIndex) void {
+    var s: CacheStats = idx.stats
+    cache_stats_set_misses(&mut s, cache_stats_misses(&s) + 1)
+    idx.stats = s
+}
+
+pub fn cache_index_record_eviction(idx: &mut CacheIndex) void {
+    var s: CacheStats = idx.stats
+    cache_stats_set_evictions(&mut s, cache_stats_evictions(&s) + 1)
+    idx.stats = s
+}
+
+// Hex-digest helper exposed for callers that want to know the on-disk
+// section name for a given composite key string.
+pub fn cache_index_key_digest(key_string: string) string {
+    return hash_util_i64_to_hex16(hash_util_fnv1a64(key_string))
+}

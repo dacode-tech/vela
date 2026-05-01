@@ -1,0 +1,396 @@
+// tools/build/cache_io_codec.vl -- TOML codec for the build cache index
+// (P3.3 C1).
+//
+// Split out of cache_io.vl per DEC-126 (700 LOC hard cap, 500 soft).
+// This module owns the byte-level (TOML) representation of CacheIndex:
+//   * cache_index_serialise: CacheIndex -> TOML text
+//   * cache_index_load_from_doc: TomlDoc -> CacheIndex (mutates &mut)
+//
+// Hazard discipline:
+//   * H-S2-001: only the two functions above are pub; everything else
+//     is private (cic_*) so we add zero new pub-fn surface beyond
+//     what cache_io.vl previously exported.
+//   * H-S2-003: all CacheIndex/CacheStats field accesses go through the
+//     auto-generated `Type.__field_get_*`/`__field_set_*` helpers (or
+//     dedicated cache_stats_* accessors for CacheStats), not direct
+//     `obj.field` syntax — CacheIndex/CacheStats are defined in other
+//     modules.
+//   * H-S2-004: no string interpolation; all concatenation goes through
+//     __vela_string_concat.
+
+use std.encoding.toml_parse
+use tools.build.cache
+use tools.build.cache_io
+use tools.build.hash_util
+
+fn __vela_string_concat(a: string, b: string) string
+
+// ---- Forward declarations for cross-module callers ----
+
+fn toml_doc_get_string(doc: &TomlDoc, key: string) Option<string>
+fn toml_doc_get_int(doc: &TomlDoc, key: string) Option<i64>
+fn toml_doc_keys(doc: &TomlDoc) List<string>
+fn toml_doc_has_key(doc: &TomlDoc, key: string) bool
+
+// ---- Internal concat helpers ----
+//
+// Duplicated (private) in cache_io.vl to keep both modules
+// self-contained without growing the H-S2-001 pub-fn surface.
+// TODO(orchestrator): verify workaround still needed; see C1 review notes.
+
+fn cic_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn cic_concat3(a: string, b: string, c: string) string { return cic_concat(cic_concat(a, b), c) }
+// Explicit-arity 4-helper avoids a velac2 4->3-arg truncation hazard
+// observed during C1 development.
+// TODO(orchestrator): verify workaround still needed; see C1 review notes.
+fn cic_concat4(a: string, b: string, c: string, d: string) string { return cic_concat(cic_concat3(a, b, c), d) }
+
+// ---- TOML escape / quote ----
+
+// Escape per TOML "basic string" rules. We MUST escape backslash and
+// quote, plus all control bytes (< 0x20). For \n/\r/\t we use the
+// short escapes (the toml_lex module decodes these symmetrically). For
+// other bytes < 0x20 we emit \uXXXX -- this produces VALID TOML even
+// though our toml_lex module does not currently decode \u escapes; a
+// round-trip of cache fields containing such bytes will fail with
+// error_code 2 rather than corrupt-and-load. In practice, cache fields
+// (compiler_version, target, output_path, hash hex strings) never
+// contain control bytes; this guard prevents accidental bricking if
+// they ever do.
+fn cic_toml_escape(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < s.len() {
+        const b = s[i]
+        if b == 92 {        // '\\'
+            out = cic_concat(out, "\\\\")
+        } else if b == 34 { // '"'
+            out = cic_concat(out, "\\\"")
+        } else if b == 10 { // '\n'
+            out = cic_concat(out, "\\n")
+        } else if b == 13 { // '\r'
+            out = cic_concat(out, "\\r")
+        } else if b == 9 {  // '\t'
+            out = cic_concat(out, "\\t")
+        } else if b < 32 {
+            // \u00XX -- two high nibbles always 0 for 1-byte controls.
+            const hi = (b / 16) % 16
+            const lo = b % 16
+            out = cic_concat(out, "\\u00")
+            out = cic_concat(out, hash_util_hex_nibble(hi))
+            out = cic_concat(out, hash_util_hex_nibble(lo))
+        } else {
+            out = cic_concat(out, s.slice(i, i + 1))
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn cic_quote(s: string) string {
+    return cic_concat3("\"", cic_toml_escape(s), "\"")
+}
+
+// ---- Key / digest helpers (private duplicates of cache_io.vl) ----
+
+fn cic_compose_key_string(src: string, flags: string, dep: string, target: string) string {
+    return cic_concat3(cic_concat3(src, ":", flags), ":", cic_concat3(dep, ":", target))
+}
+
+fn cic_key_digest(key_string: string) string {
+    return hash_util_i64_to_hex16(hash_util_fnv1a64(key_string))
+}
+
+// ---- Sort: byte-lex compare and selection sort over indices ----
+
+fn cic_str_lt(a: string, b: string) bool {
+    var i: i64 = 0
+    const an = a.len()
+    const bn = b.len()
+    var n = an
+    if bn < n { n = bn }
+    for i < n {
+        const ca = a[i]
+        const cb = b[i]
+        if ca < cb { return true }
+        if ca > cb { return false }
+        i = i + 1
+    }
+    return an < bn
+}
+
+fn cic_sorted_indices(idx: &CacheIndex) List<i64> {
+    var order = List<i64>.new()
+    const keys: List<string> = CacheIndex.__field_get_entry_keys(idx)
+    const n = keys.len()
+    var i: i64 = 0
+    for i < n {
+        order.push(i)
+        i = i + 1
+    }
+    var a: i64 = 0
+    for a < n {
+        var best = a
+        var b: i64 = a + 1
+        for b < n {
+            const ka: string = keys[order[best]]
+            const kb: string = keys[order[b]]
+            if cic_str_lt(cic_key_digest(kb), cic_key_digest(ka)) { best = b }
+            b = b + 1
+        }
+        if best != a {
+            const tmp = order[a]
+            var swapped = List<i64>.new()
+            var k: i64 = 0
+            for k < n {
+                if k == a {
+                    swapped.push(order[best])
+                } else if k == best {
+                    swapped.push(tmp)
+                } else {
+                    swapped.push(order[k])
+                }
+                k = k + 1
+            }
+            order = swapped
+        }
+        a = a + 1
+    }
+    return order
+}
+
+// ---- TomlDoc small accessors ----
+
+fn cic_digest_seen(xs: &List<string>, name: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == name { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn cic_doc_str(doc: &TomlDoc, key: string) string {
+    match toml_doc_get_string(doc, key) {
+        Option.Some(v) => { return v }
+        Option.None => { return "" }
+    }
+}
+
+fn cic_doc_int(doc: &TomlDoc, key: string) i64 {
+    match toml_doc_get_int(doc, key) {
+        Option.Some(v) => { return v }
+        Option.None => { return 0 }
+    }
+}
+
+fn cic_starts_with(s: string, prefix: string) bool {
+    const pl = prefix.len()
+    if s.len() < pl { return false }
+    var i: i64 = 0
+    for i < pl {
+        if s[i] != prefix[i] { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn cic_index_of_byte(s: string, b: i64, from: i64) i64 {
+    var i: i64 = from
+    for i < s.len() {
+        if s[i] == b { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// ---- Public codec API ----
+
+// Build the complete TOML payload. Keeps the on-disk byte order
+// deterministic by emitting [entries.*] sections sorted by digest.
+pub fn cache_index_serialise(idx: &CacheIndex) string {
+    var out = "# vela cache index v1\n"
+    out = cic_concat(out, "[meta]\n")
+    out = cic_concat3(out, "version = ", hash_util_i64_to_dec(CacheIndex.__field_get_version(idx)))
+    out = cic_concat(out, "\n")
+    out = cic_concat3(out, "compiler_version = ", cic_quote(CacheIndex.__field_get_compiler_version(idx)))
+    out = cic_concat(out, "\n")
+    out = cic_concat3(out, "target = ", cic_quote(CacheIndex.__field_get_target(idx)))
+    out = cic_concat(out, "\n")
+    out = cic_concat3(out, "created_unix = ", hash_util_i64_to_dec(CacheIndex.__field_get_created_unix(idx)))
+    out = cic_concat(out, "\n\n")
+
+    out = cic_concat(out, "[stats]\n")
+    const stats: CacheStats = CacheIndex.__field_get_stats(idx)
+    out = cic_concat3(out, "hits = ", hash_util_i64_to_dec(cache_stats_hits(&stats)))
+    out = cic_concat(out, "\n")
+    out = cic_concat3(out, "misses = ", hash_util_i64_to_dec(cache_stats_misses(&stats)))
+    out = cic_concat(out, "\n")
+    out = cic_concat3(out, "evictions = ", hash_util_i64_to_dec(cache_stats_evictions(&stats)))
+    out = cic_concat(out, "\n")
+
+    const order = cic_sorted_indices(idx)
+    const keys: List<string>     = CacheIndex.__field_get_entry_keys(idx)
+    const srcs: List<string>     = CacheIndex.__field_get_entry_src_hashes(idx)
+    const flags: List<string>    = CacheIndex.__field_get_entry_flags_hashes(idx)
+    const deps: List<string>     = CacheIndex.__field_get_entry_dep_hashes(idx)
+    const tgts: List<string>     = CacheIndex.__field_get_entry_targets(idx)
+    const paths: List<string>    = CacheIndex.__field_get_entry_paths(idx)
+    const sizes: List<i64>       = CacheIndex.__field_get_entry_sizes(idx)
+    const cres: List<i64>        = CacheIndex.__field_get_entry_created(idx)
+    const lasts: List<i64>       = CacheIndex.__field_get_entry_last_used(idx)
+    const hits: List<i64>        = CacheIndex.__field_get_entry_hit_counts(idx)
+    var i: i64 = 0
+    for i < order.len() {
+        const slot = order[i]
+        const ks: string  = keys[slot]
+        const src: string = srcs[slot]
+        const flg: string = flags[slot]
+        const dep: string = deps[slot]
+        const tgt: string = tgts[slot]
+        const pth: string = paths[slot]
+        const dgst = cic_key_digest(ks)
+        out = cic_concat(out, "\n")
+        out = cic_concat4(out, "[entries.", dgst, "]\n")
+        out = cic_concat4(out, "src_hash = ", cic_quote(src), "\n")
+        out = cic_concat4(out, "flags_hash = ", cic_quote(flg), "\n")
+        out = cic_concat4(out, "dep_hash = ", cic_quote(dep), "\n")
+        out = cic_concat4(out, "target = ", cic_quote(tgt), "\n")
+        out = cic_concat4(out, "output_path = ", cic_quote(pth), "\n")
+        out = cic_concat4(out, "size = ", hash_util_i64_to_dec(sizes[slot]), "\n")
+        out = cic_concat4(out, "created_unix = ", hash_util_i64_to_dec(cres[slot]), "\n")
+        out = cic_concat4(out, "last_used_unix = ", hash_util_i64_to_dec(lasts[slot]), "\n")
+        out = cic_concat4(out, "hit_count = ", hash_util_i64_to_dec(hits[slot]), "\n")
+        i = i + 1
+    }
+    return out
+}
+
+pub fn cache_index_load_from_doc(idx: &mut CacheIndex, doc: &TomlDoc) void {
+    // [meta]
+    match toml_doc_get_int(doc, "meta.version") {
+        Option.Some(v) => { CacheIndex.__field_set_version(idx, v) }
+        Option.None => { }
+    }
+    match toml_doc_get_string(doc, "meta.compiler_version") {
+        Option.Some(v) => { CacheIndex.__field_set_compiler_version(idx, v) }
+        Option.None => { }
+    }
+    match toml_doc_get_string(doc, "meta.target") {
+        Option.Some(v) => { CacheIndex.__field_set_target(idx, v) }
+        Option.None => { }
+    }
+    match toml_doc_get_int(doc, "meta.created_unix") {
+        Option.Some(v) => { CacheIndex.__field_set_created_unix(idx, v) }
+        Option.None => { }
+    }
+    // [stats] -- mutate via local CacheStats then write back to keep the
+    // mutation visible across the cross-module struct boundary.
+    var stats: CacheStats = CacheIndex.__field_get_stats(idx)
+    match toml_doc_get_int(doc, "stats.hits") {
+        Option.Some(v) => { cache_stats_set_hits(&mut stats, v) }
+        Option.None => { }
+    }
+    match toml_doc_get_int(doc, "stats.misses") {
+        Option.Some(v) => { cache_stats_set_misses(&mut stats, v) }
+        Option.None => { }
+    }
+    match toml_doc_get_int(doc, "stats.evictions") {
+        Option.Some(v) => { cache_stats_set_evictions(&mut stats, v) }
+        Option.None => { }
+    }
+    CacheIndex.__field_set_stats(idx, stats)
+
+    // Reset entries; we are loading fresh state.
+    cache_index_clear_entries(idx)
+    cache_index_reset_load_skipped(idx)
+
+    // Walk all keys, find unique digests under "entries.<digest>.*".
+    const all_keys: List<string> = toml_doc_keys(doc)
+    var digests = List<string>.new()
+    var i: i64 = 0
+    for i < all_keys.len() {
+        const k: string = all_keys[i]
+        if cic_starts_with(k, "entries.") {
+            const rest = k.slice(8, k.len())
+            const dot = cic_index_of_byte(rest, 46, 0)
+            if dot > 0 {
+                const dgst = rest.slice(0, dot)
+                if not cic_digest_seen(&digests, dgst) {
+                    digests.push(dgst)
+                }
+            }
+        }
+        i = i + 1
+    }
+    var j: i64 = 0
+    for j < digests.len() {
+        const dgst: string = digests[j]
+        const prefix = cic_concat3("entries.", dgst, ".")
+        // Required keys: any missing -> drop the row, bump skip counter.
+        // hit_count is OPTIONAL (defaults to 0) so older indices still load.
+        if cic_row_missing_required(doc, prefix) {
+            cache_index_inc_load_skipped(idx)
+            j = j + 1
+            continue
+        }
+        const src   = cic_doc_str(doc, cic_concat(prefix, "src_hash"))
+        const flags = cic_doc_str(doc, cic_concat(prefix, "flags_hash"))
+        const dep   = cic_doc_str(doc, cic_concat(prefix, "dep_hash"))
+        const tgt   = cic_doc_str(doc, cic_concat(prefix, "target"))
+        const path  = cic_doc_str(doc, cic_concat(prefix, "output_path"))
+        const size  = cic_doc_int(doc, cic_concat(prefix, "size"))
+        const cre   = cic_doc_int(doc, cic_concat(prefix, "created_unix"))
+        const lst   = cic_doc_int(doc, cic_concat(prefix, "last_used_unix"))
+        const hits  = cic_doc_int(doc, cic_concat(prefix, "hit_count"))
+        const ks    = cic_compose_key_string(src, flags, dep, tgt)
+        // Verify the section's digest matches the recomputed FNV-1a-64
+        // of the loaded fields. Catches hand-edited corruption + stops
+        // the decoded entry from silently shadowing a different key.
+        if cic_key_digest(ks) != dgst {
+            cache_index_inc_load_skipped(idx)
+            j = j + 1
+            continue
+        }
+        // Push the row in three arity-4 batches plus one arity-2 batch
+        // for hit_count (matching the public cache_index_load_push_row_*
+        // helpers exposed by cache_io.vl). Batched to dodge the 4->3
+        // arg truncation hazard observed at arity >=5 in C1.
+        cache_index_load_push_row_a(idx, ks, src, flags)
+        cache_index_load_push_row_b(idx, dep, tgt, path)
+        cache_index_load_push_row_c(idx, size, cre, lst)
+        cache_index_load_push_row_d(idx, hits)
+        j = j + 1
+    }
+}
+
+// Returns true if any required entry field is missing OR has the wrong
+// type under `prefix`. Uses the typed accessors so that wrong-typed
+// fields (e.g. `output_path = 42`, `size = "bad"`) are detected and the
+// row is dropped rather than silently loaded with default zero/empty
+// values. hit_count is intentionally optional (older indices may lack
+// it; we default to 0 in that case) and is therefore not checked.
+fn cic_row_missing_required(doc: &TomlDoc, prefix: string) bool {
+    if cic_doc_str_missing(doc, cic_concat(prefix, "src_hash"))     { return true }
+    if cic_doc_str_missing(doc, cic_concat(prefix, "flags_hash"))   { return true }
+    if cic_doc_str_missing(doc, cic_concat(prefix, "dep_hash"))     { return true }
+    if cic_doc_str_missing(doc, cic_concat(prefix, "target"))       { return true }
+    if cic_doc_str_missing(doc, cic_concat(prefix, "output_path"))  { return true }
+    if cic_doc_int_missing(doc, cic_concat(prefix, "size"))         { return true }
+    if cic_doc_int_missing(doc, cic_concat(prefix, "created_unix")) { return true }
+    return false
+}
+
+fn cic_doc_str_missing(doc: &TomlDoc, key: string) bool {
+    match toml_doc_get_string(doc, key) {
+        Option.Some(_) => { return false }
+        Option.None => { return true }
+    }
+}
+
+fn cic_doc_int_missing(doc: &TomlDoc, key: string) bool {
+    match toml_doc_get_int(doc, key) {
+        Option.Some(_) => { return false }
+        Option.None => { return true }
+    }
+}
