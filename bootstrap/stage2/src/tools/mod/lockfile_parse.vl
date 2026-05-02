@@ -1,0 +1,154 @@
+// tools/mod/lockfile_parse.vl -- TOML -> Lockfile decoder for vela.lock.
+
+use std.encoding.toml_parse
+use std.fs_io
+use tools.mod.lockfile
+
+pub struct LockfileParseResult {
+    ok: bool
+    error_msg: string
+    lockfile: Lockfile
+}
+
+fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool
+fn toml_doc_get_int(doc: &TomlDoc, key: string) Option<i64>
+fn toml_doc_get_string(doc: &TomlDoc, key: string) Option<string>
+fn toml_doc_aot_count(doc: &TomlDoc, name: string) i64
+fn toml_doc_aot_get_string(doc: &TomlDoc, name: string, i: i64, key: string) Option<string>
+fn toml_doc_aot_get_string_array(doc: &TomlDoc, name: string, i: i64, key: string) Option<List<string> >
+fn fs_read_file(path: string) FsReadResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+
+fn empty_lockfile_parse_result() LockfileParseResult {
+    return LockfileParseResult{
+        ok: false,
+        error_msg: "",
+        lockfile: new_lockfile(),
+    }
+}
+
+fn lockfile_parse_source_code(text: string) i64 {
+    if text == "registry" { return 0 }
+    if text == "git" { return 1 }
+    if text == "local" { return 2 }
+    if text == "vendored" { return 3 }
+    return -1
+}
+
+fn lockfile_parse_missing(i: i64, key: string) LockfileParseResult {
+    var r = empty_lockfile_parse_result()
+    r.error_msg = "lockfile package[{i}] missing {key}"
+    return r
+}
+
+pub fn lockfile_parse_ok(r: &LockfileParseResult) bool { return r.ok }
+pub fn lockfile_parse_error_msg(r: &LockfileParseResult) string { return r.error_msg }
+pub fn lockfile_parse_get(r: &LockfileParseResult) Lockfile { return r.lockfile }
+
+pub fn parse_lockfile_from_text(text: string) LockfileParseResult {
+    var r = empty_lockfile_parse_result()
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
+    var err = TomlParseError{ line: 0, col: 0, message: "" }
+    if not toml_parse_into(text, &mut doc, &mut err) {
+        r.error_msg = err.message
+        return r
+    }
+
+    var schema_version: i64 = 1
+    var vela_version = ""
+    var generated_at = ""
+    var checksum = ""
+    var entry_names = List<string>.new()
+    var entry_versions = List<string>.new()
+    var entry_checksums = List<string>.new()
+    var entry_sources = List<i64>.new()
+    var entry_urls = List<string>.new()
+    match toml_doc_get_int(&doc, "schema_version") {
+        Option.Some(v) => { schema_version = v }
+        Option.None => {}
+    }
+    match toml_doc_get_string(&doc, "vela_version") {
+        Option.Some(v) => { vela_version = v }
+        Option.None => {}
+    }
+    match toml_doc_get_string(&doc, "generated_at") {
+        Option.Some(v) => { generated_at = v }
+        Option.None => {}
+    }
+    match toml_doc_get_string(&doc, "checksum.hash") {
+        Option.Some(v) => { checksum = v }
+        Option.None => {}
+    }
+
+    const pkg_count = toml_doc_aot_count(&doc, "package")
+    var i: i64 = 0
+    while i < pkg_count {
+        var name = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "name") {
+            Option.Some(v) => { name = v }
+            Option.None => { return lockfile_parse_missing(i, "name") }
+        }
+        var version = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "version") {
+            Option.Some(v) => { version = v }
+            Option.None => { return lockfile_parse_missing(i, "version") }
+        }
+        var source_text = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "source") {
+            Option.Some(v) => { source_text = v }
+            Option.None => { return lockfile_parse_missing(i, "source") }
+        }
+        const source_code = lockfile_parse_source_code(source_text)
+        if source_code < 0 {
+            r.error_msg = "unknown lockfile source: {source_text}"
+            return r
+        }
+        var entry_checksum = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "checksum") {
+            Option.Some(v) => { entry_checksum = v }
+            Option.None => {}
+        }
+        match toml_doc_aot_get_string_array(&doc, "package", i, "dependencies") {
+            Option.Some(_deps) => {}
+            Option.None => {}
+        }
+        entry_names.push(name)
+        entry_versions.push(version)
+        entry_checksums.push(entry_checksum)
+        entry_sources.push(source_code)
+        entry_urls.push("")
+        i = i + 1
+    }
+
+    const lf = Lockfile{
+        schema_version: schema_version,
+        vela_version: vela_version,
+        entries: entry_names,
+        entry_versions: entry_versions,
+        entry_checksums: entry_checksums,
+        entry_sources: entry_sources,
+        entry_urls: entry_urls,
+        generated_at: generated_at,
+        checksum: checksum,
+    }
+    const validation = validate_lockfile(&lf)
+    if validation != "" {
+        r.error_msg = validation
+        r.lockfile = lf
+        return r
+    }
+    r.ok = true
+    r.lockfile = lf
+    return r
+}
+
+pub fn load_lockfile_from_path(path: string) LockfileParseResult {
+    var r = empty_lockfile_parse_result()
+    const rd = fs_read_file(path)
+    if not fs_read_ok(rd) {
+        r.error_msg = "could not read lockfile: {path}"
+        return r
+    }
+    return parse_lockfile_from_text(fs_read_contents(rd))
+}

@@ -1,0 +1,198 @@
+// t762_toml_aot.vl -- arrays-of-tables coverage for toml_parse.
+// EXPECT: exit:0
+
+use std.encoding.toml_parse
+
+fn println(s: string) void
+
+fn t762_doc() TomlDoc {
+    return TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
+}
+
+fn t762_err() TomlParseError {
+    return TomlParseError{ line: 0, col: 0, message: "" }
+}
+
+fn t762_pass(name: string) void {
+    println("OK {name}")
+}
+
+fn t762_parse(src: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool {
+    return toml_parse_into(src, doc, err)
+}
+
+fn t762_expect_none_string(doc: &TomlDoc, name: string, i: i64, key: string) bool {
+    match toml_doc_aot_get_string(doc, name, i, key) {
+        Option.Some(_) => { return false }
+        Option.None => { return true }
+    }
+}
+
+fn t762_test_zero_entries() bool {
+    var doc = t762_doc()
+    var err = t762_err()
+    if not t762_parse("title = \"demo\"\n", &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "package") != 0 { return false }
+    t762_pass("zero-entries")
+    return true
+}
+
+fn t762_test_one_entry_all_types() bool {
+    const src = "[[package]]\nname = \"foo\"\nversion = 7\nenabled = true\ndeps = [\"a\", \"b\"]\n"
+    var doc = t762_doc()
+    var err = t762_err()
+    if not t762_parse(src, &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "package") != 1 { return false }
+    match toml_doc_aot_get_string(&doc, "package", 0, "name") {
+        Option.Some(v) => { if v != "foo" { return false } }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_int(&doc, "package", 0, "version") {
+        Option.Some(v) => { if v != 7 { return false } }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_bool(&doc, "package", 0, "enabled") {
+        Option.Some(v) => { if not v { return false } }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_string_array(&doc, "package", 0, "deps") {
+        Option.Some(xs) => {
+            if xs.len() != 2 { return false }
+            if xs[0] != "a" { return false }
+            if xs[1] != "b" { return false }
+        }
+        Option.None => { return false }
+    }
+    t762_pass("one-entry-all-types")
+    return true
+}
+
+fn t762_test_three_entries_mixed() bool {
+    const src = "[[package]]\nname = \"a\"\n[[package]]\nname = \"b\"\nenabled = false\n[[package]]\nname = \"c\"\nversion = 9\n"
+    var doc = t762_doc()
+    var err = t762_err()
+    if not t762_parse(src, &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "package") != 3 { return false }
+    match toml_doc_aot_get_string(&doc, "package", 0, "name") {
+        Option.Some(v) => {
+            if v != "a" { return false }
+        }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_bool(&doc, "package", 1, "enabled") {
+        Option.Some(v) => {
+            if v { return false }
+        }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_int(&doc, "package", 2, "version") {
+        Option.Some(v) => {
+            if v != 9 { return false }
+        }
+        Option.None => { return false }
+    }
+    t762_pass("three-entries-mixed")
+    return true
+}
+
+fn t762_test_interleaved_aot_names() bool {
+    const src = "[[a]]\nname = \"first\"\n[[b]]\nname = \"other\"\n[[a]]\nname = \"second\"\n"
+    var doc = t762_doc()
+    var err = t762_err()
+    if not t762_parse(src, &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "a") != 2 { return false }
+    if toml_doc_aot_count(&doc, "b") != 1 { return false }
+    match toml_doc_aot_get_string(&doc, "a", 0, "name") {
+        Option.Some(v) => { if v != "first" { return false } }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_string(&doc, "a", 1, "name") {
+        Option.Some(v) => { if v != "second" { return false } }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_string(&doc, "b", 0, "name") {
+        Option.Some(v) => { if v != "other" { return false } }
+        Option.None => { return false }
+    }
+    t762_pass("interleaved-aot-names")
+    return true
+}
+
+fn t762_test_empty_entries_counted() bool {
+    var doc = t762_doc()
+    var err = t762_err()
+    if not t762_parse("[[a]]\n[[a]]\n", &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "a") != 2 { return false }
+
+    doc = t762_doc()
+    err = t762_err()
+    if not t762_parse("[[a]]\nname = \"x\"\n[[a]]\n", &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "a") != 2 { return false }
+    match toml_doc_aot_get_string(&doc, "a", 0, "name") {
+        Option.Some(v) => { if v != "x" { return false } }
+        Option.None => { return false }
+    }
+    if not t762_expect_none_string(&doc, "a", 1, "name") { return false }
+
+    doc = t762_doc()
+    err = t762_err()
+    if not t762_parse("[[a]]\n[[b]]\n[[a]]\n", &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "a") != 2 { return false }
+    if toml_doc_aot_count(&doc, "b") != 1 { return false }
+    t762_pass("empty-entries-counted")
+    return true
+}
+
+fn t762_test_subsection_after_aot_error() bool {
+    const src = "[[package]]\nname = \"foo\"\n[package.metadata]\nkind = \"x\"\n"
+    var doc = t762_doc()
+    var err = t762_err()
+    if t762_parse(src, &mut doc, &mut err) { return false }
+    if err.message != "subsections of arrays-of-tables are not supported" { return false }
+    t762_pass("subsection-after-aot-error")
+    return true
+}
+
+fn t762_test_single_block_scalars() bool {
+    const src = "[[pkg]]\nname = \"solo\"\ncount = 3\nenabled = false\n"
+    var doc = t762_doc()
+    var err = t762_err()
+    if not t762_parse(src, &mut doc, &mut err) { return false }
+    if toml_doc_aot_count(&doc, "pkg") != 1 { return false }
+    match toml_doc_aot_get_string(&doc, "pkg", 0, "name") {
+        Option.Some(v) => { if v != "solo" { return false } }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_int(&doc, "pkg", 0, "count") {
+        Option.Some(v) => { if v != 3 { return false } }
+        Option.None => { return false }
+    }
+    match toml_doc_aot_get_bool(&doc, "pkg", 0, "enabled") {
+        Option.Some(v) => { if v { return false } }
+        Option.None => { return false }
+    }
+    t762_pass("single-block-scalars")
+    return true
+}
+
+fn t762_test_unknown_key_none() bool {
+    const src = "[[package]]\nname = \"foo\"\n"
+    var doc = t762_doc()
+    var err = t762_err()
+    if not t762_parse(src, &mut doc, &mut err) { return false }
+    if not t762_expect_none_string(&doc, "package", 0, "missing") { return false }
+    t762_pass("unknown-key-none")
+    return true
+}
+
+fn main() i32 {
+    if not t762_test_zero_entries() { return 1 }
+    if not t762_test_one_entry_all_types() { return 2 }
+    if not t762_test_three_entries_mixed() { return 3 }
+    if not t762_test_interleaved_aot_names() { return 4 }
+    if not t762_test_empty_entries_counted() { return 5 }
+    if not t762_test_subsection_after_aot_error() { return 6 }
+    if not t762_test_single_block_scalars() { return 7 }
+    if not t762_test_unknown_key_none() { return 8 }
+    return 0
+}

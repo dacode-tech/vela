@@ -272,7 +272,7 @@ fn feature_known(r: &ManifestParseResult, name: string) bool {
 
 pub fn parse_manifest_from_text(text: string) ManifestParseResult {
     var r = empty_result()
-    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
     var err = TomlParseError{ line: 0, col: 0, message: "" }
     if not toml_parse_into(text, &mut doc, &mut err) {
         r.error_line = err.line

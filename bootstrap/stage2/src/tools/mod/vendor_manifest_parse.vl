@@ -1,0 +1,132 @@
+// tools/mod/vendor_manifest_parse.vl -- TOML -> VendorManifest decoder.
+
+use std.encoding.toml_parse
+use std.fs_io
+use tools.mod.vendor
+
+pub struct VendorManifestParseResult {
+    ok: bool
+    error_msg: string
+    manifest: VendorManifest
+}
+
+fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool
+fn toml_doc_aot_count(doc: &TomlDoc, name: string) i64
+fn toml_doc_aot_get_string(doc: &TomlDoc, name: string, i: i64, key: string) Option<string>
+fn fs_read_file(path: string) FsReadResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+
+fn empty_vendor_manifest_parse_result() VendorManifestParseResult {
+    return VendorManifestParseResult{
+        ok: false,
+        error_msg: "",
+        manifest: create_vendor_manifest(),
+    }
+}
+
+fn vendor_manifest_parse_missing(i: i64, key: string) VendorManifestParseResult {
+    var r = empty_vendor_manifest_parse_result()
+    r.error_msg = "vendor manifest package[{i}] missing {key}"
+    return r
+}
+
+pub fn vendor_manifest_parse_ok(r: &VendorManifestParseResult) bool { return r.ok }
+pub fn vendor_manifest_parse_error_msg(r: &VendorManifestParseResult) string { return r.error_msg }
+pub fn vendor_manifest_parse_get(r: &VendorManifestParseResult) VendorManifest { return r.manifest }
+
+pub fn parse_vendor_manifest_from_text(text: string) VendorManifestParseResult {
+    var r = empty_vendor_manifest_parse_result()
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
+    var err = TomlParseError{ line: 0, col: 0, message: "" }
+    if not toml_parse_into(text, &mut doc, &mut err) {
+        r.error_msg = err.message
+        return r
+    }
+
+    var pkg_names = List<string>.new()
+    var pkg_versions = List<string>.new()
+    var pkg_checksums = List<string>.new()
+    var pkg_source_urls = List<string>.new()
+    var pkg_local_paths = List<string>.new()
+    var pkg_vendored = List<i64>.new()
+    const pkg_count = toml_doc_aot_count(&doc, "package")
+    var i: i64 = 0
+    while i < pkg_count {
+        var name = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "name") {
+            Option.Some(v) => { name = v }
+            Option.None => { return vendor_manifest_parse_missing(i, "name") }
+        }
+        var version = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "version") {
+            Option.Some(v) => { version = v }
+            Option.None => { return vendor_manifest_parse_missing(i, "version") }
+        }
+        var source_dir = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "source_dir") {
+            Option.Some(v) => { source_dir = v }
+            Option.None => { return vendor_manifest_parse_missing(i, "source_dir") }
+        }
+        var vendor_dir = ""
+        match toml_doc_aot_get_string(&doc, "package", i, "vendor_dir") {
+            Option.Some(v) => { vendor_dir = v }
+            Option.None => { return vendor_manifest_parse_missing(i, "vendor_dir") }
+        }
+        const manifest_so_far = VendorManifest{
+            pkg_names: pkg_names,
+            pkg_versions: pkg_versions,
+            pkg_checksums: pkg_checksums,
+            pkg_source_urls: pkg_source_urls,
+            pkg_local_paths: pkg_local_paths,
+            pkg_vendored: pkg_vendored,
+            vendor_dir: "vendor/",
+            total_size: 0,
+            entry_count: pkg_names.len(),
+        }
+        const append_err = add_vendor_entry(&manifest_so_far, name, version, "", "", 1)
+        if append_err != "" {
+            r.error_msg = append_err
+            r.manifest = manifest_so_far
+            return r
+        }
+        pkg_names.push(name)
+        pkg_versions.push(version)
+        pkg_checksums.push("")
+        pkg_source_urls.push(source_dir)
+        pkg_local_paths.push(vendor_dir)
+        pkg_vendored.push(1)
+        i = i + 1
+    }
+
+    const manifest = VendorManifest{
+        pkg_names: pkg_names,
+        pkg_versions: pkg_versions,
+        pkg_checksums: pkg_checksums,
+        pkg_source_urls: pkg_source_urls,
+        pkg_local_paths: pkg_local_paths,
+        pkg_vendored: pkg_vendored,
+        vendor_dir: "vendor/",
+        total_size: 0,
+        entry_count: pkg_names.len(),
+    }
+    const validation = validate_vendor_manifest(&manifest)
+    if validation != "" {
+        r.error_msg = validation
+        r.manifest = manifest
+        return r
+    }
+    r.ok = true
+    r.manifest = manifest
+    return r
+}
+
+pub fn load_vendor_manifest_from_path(path: string) VendorManifestParseResult {
+    var r = empty_vendor_manifest_parse_result()
+    const rd = fs_read_file(path)
+    if not fs_read_ok(rd) {
+        r.error_msg = "could not read vendor manifest: {path}"
+        return r
+    }
+    return parse_vendor_manifest_from_text(fs_read_contents(rd))
+}

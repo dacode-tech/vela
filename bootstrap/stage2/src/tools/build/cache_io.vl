@@ -386,7 +386,7 @@ pub fn cache_index_read(project_root: string, idx: &mut CacheIndex) CacheIndexRe
             index_present: true,
         }
     }
-    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
     var perr = TomlParseError{ line: 0, col: 0, message: "" }
     if not toml_parse_into(fs_read_contents(rd), &mut doc, &mut perr) {
         return CacheIndexResult{

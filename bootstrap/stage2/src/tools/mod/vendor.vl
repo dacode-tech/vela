@@ -168,6 +168,28 @@ pub fn find_vendor_index(m: &VendorManifest, name: string) i64 {
     }
     return -1
 }
+
+pub fn vendor_manifest_entry_count(m: &VendorManifest) i64 { return m.entry_count }
+pub fn vendor_manifest_entry_name(m: &VendorManifest, i: i64) string {
+    if i < 0 or i >= m.pkg_names.len() { return "" }
+    return m.pkg_names[i]
+}
+pub fn vendor_manifest_entry_version(m: &VendorManifest, i: i64) string {
+    if i < 0 or i >= m.pkg_versions.len() { return "" }
+    return m.pkg_versions[i]
+}
+pub fn vendor_manifest_entry_source_dir(m: &VendorManifest, i: i64) string {
+    if i < 0 or i >= m.pkg_source_urls.len() { return "" }
+    return m.pkg_source_urls[i]
+}
+pub fn vendor_manifest_entry_vendor_dir(m: &VendorManifest, i: i64) string {
+    if i < 0 or i >= m.pkg_local_paths.len() { return "" }
+    return m.pkg_local_paths[i]
+}
+pub fn vendor_manifest_entry_vendored(m: &VendorManifest, i: i64) i64 {
+    if i < 0 or i >= m.pkg_vendored.len() { return 0 }
+    return m.pkg_vendored[i]
+}
 // -- Entry management --
 // Validates entry data. Returns error string or "" on success.
 // Caller pushes to manifest parallel lists after validation.

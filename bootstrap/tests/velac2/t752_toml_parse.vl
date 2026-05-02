@@ -73,7 +73,7 @@ fn str_has(haystack: string, needle: string) bool {
 }
 
 fn empty_doc() TomlDoc {
-    return TomlDoc { keys: List<string>.new(), vals: List<TomlValue>.new() }
+    return TomlDoc { keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
 }
 
 fn empty_err() TomlParseError {
@@ -176,7 +176,7 @@ fn main() i32 {
     if not expect_parse_error("name = \"oops\n", "unterminated string") { return 1 }
     if not expect_parse_error("items = [\"a\", \"b\"\n", "unclosed array") { return 1 }
     if not expect_parse_error("name \"bad\"\n", "expected '='") { return 1 }
-    if not expect_parse_error("[[package.includes]]\nname = \"x\"\n", "arrays of tables") { return 1 }
+    if not expect_parse_error("[[package]]\nname = \"x\"\n[package.metadata]\nkind = \"demo\"\n", "subsections of arrays-of-tables") { return 1 }
     if not expect_parse_error("items = [\"a\", 1]\n", "mixed-type arrays") { return 1 }
     return 0
 }

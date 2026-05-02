@@ -1,0 +1,136 @@
+// t763_lockfile_parse.vl -- lockfile parser coverage.
+// EXPECT: exit:0
+
+use tools.mod.lockfile
+use tools.mod.lockfile_parse
+
+fn println(s: string) void
+
+fn t763_pass(name: string) void {
+    println("OK {name}")
+}
+
+fn t763_has(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t763_test_round_trip() bool {
+    var names = List<string>.new()
+    names.push("foo")
+    names.push("bar")
+    var versions = List<string>.new()
+    versions.push("1.2.3")
+    versions.push("2.0.0")
+    var checksums = List<string>.new()
+    checksums.push("")
+    checksums.push("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+    var sources = List<i64>.new()
+    sources.push(0)
+    sources.push(3)
+    var urls = List<string>.new()
+    urls.push("")
+    urls.push("")
+    const lf = Lockfile{
+        schema_version: 1,
+        vela_version: "",
+        entries: names,
+        entry_versions: versions,
+        entry_checksums: checksums,
+        entry_sources: sources,
+        entry_urls: urls,
+        generated_at: "",
+        checksum: "",
+    }
+    const text = format_lockfile(&lf)
+    const parsed = parse_lockfile_from_text(text)
+    if not lockfile_parse_ok(&parsed) { return false }
+    const got = lockfile_parse_get(&parsed)
+    if entry_count(&got) != 2 { return false }
+    if not has_entry(&got, "foo") { return false }
+    if not has_entry(&got, "bar") { return false }
+    t763_pass("round-trip")
+    return true
+}
+
+fn t763_test_missing_fields() bool {
+    const missing_name = parse_lockfile_from_text("[[package]]\nversion = \"1.0.0\"\nsource = \"registry\"\n")
+    if lockfile_parse_ok(&missing_name) { return false }
+    if lockfile_parse_error_msg(&missing_name) != "lockfile package[0] missing name" { return false }
+    const missing_version = parse_lockfile_from_text("[[package]]\nname = \"foo\"\nsource = \"registry\"\n")
+    if lockfile_parse_ok(&missing_version) { return false }
+    if lockfile_parse_error_msg(&missing_version) != "lockfile package[0] missing version" { return false }
+    t763_pass("missing-fields")
+    return true
+}
+
+fn t763_test_unknown_source() bool {
+    const parsed = parse_lockfile_from_text("[[package]]\nname = \"foo\"\nversion = \"1.0.0\"\nsource = \"weird\"\n")
+    if lockfile_parse_ok(&parsed) { return false }
+    if lockfile_parse_error_msg(&parsed) != "unknown lockfile source: weird" { return false }
+    t763_pass("unknown-source")
+    return true
+}
+
+fn t763_test_empty_lockfile() bool {
+    const parsed = parse_lockfile_from_text("schema_version = 1\n")
+    if not lockfile_parse_ok(&parsed) { return false }
+    const lf = lockfile_parse_get(&parsed)
+    if entry_count(&lf) != 0 { return false }
+    t763_pass("empty-lockfile")
+    return true
+}
+
+fn t763_test_empty_package_errors() bool {
+    const parsed = parse_lockfile_from_text("schema_version = 1\n[[package]]\n")
+    if lockfile_parse_ok(&parsed) { return false }
+    const msg = lockfile_parse_error_msg(&parsed)
+    if not t763_has(msg, "missing") { return false }
+    if not t763_has(msg, "name") { return false }
+    t763_pass("empty-package-errors")
+    return true
+}
+
+fn t763_test_mixed_sources() bool {
+    const text = "schema_version = 1\n\n[[package]]\nname = \"r\"\nversion = \"1\"\nsource = \"registry\"\n\n[[package]]\nname = \"g\"\nversion = \"2\"\nsource = \"git\"\n\n[[package]]\nname = \"l\"\nversion = \"3\"\nsource = \"local\"\n\n[[package]]\nname = \"v\"\nversion = \"4\"\nsource = \"vendored\"\n"
+    const parsed = parse_lockfile_from_text(text)
+    if not lockfile_parse_ok(&parsed) { return false }
+    const lf = lockfile_parse_get(&parsed)
+    if entry_count(&lf) != 4 { return false }
+    const out = format_lockfile(&lf)
+    if not t763_has(out, "name = \"r\"\nversion = \"1\"\nsource = \"registry\"") { return false }
+    if not t763_has(out, "name = \"g\"\nversion = \"2\"\nsource = \"git\"") { return false }
+    if not t763_has(out, "name = \"l\"\nversion = \"3\"\nsource = \"local\"") { return false }
+    if not t763_has(out, "name = \"v\"\nversion = \"4\"\nsource = \"vendored\"") { return false }
+    t763_pass("mixed-sources")
+    return true
+}
+
+fn t763_test_optional_checksum() bool {
+    const hash = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    const parsed = parse_lockfile_from_text("schema_version = 1\n\n[[package]]\nname = \"foo\"\nversion = \"1.0.0\"\nsource = \"registry\"\nchecksum = \"{hash}\"\n")
+    if not lockfile_parse_ok(&parsed) { return false }
+    const lf = lockfile_parse_get(&parsed)
+    if entry_count(&lf) != 1 { return false }
+    if not t763_has(format_lockfile(&lf), hash) { return false }
+    t763_pass("optional-checksum")
+    return true
+}
+
+fn main() i32 {
+    if not t763_test_round_trip() { return 1 }
+    if not t763_test_missing_fields() { return 2 }
+    if not t763_test_unknown_source() { return 3 }
+    if not t763_test_empty_lockfile() { return 4 }
+    if not t763_test_empty_package_errors() { return 5 }
+    if not t763_test_mixed_sources() { return 6 }
+    if not t763_test_optional_checksum() { return 7 }
+    return 0
+}

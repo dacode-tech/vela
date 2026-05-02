@@ -53,6 +53,8 @@ pub struct TomlValue {
 pub struct TomlDoc {
     keys: List<string>
     vals: List<TomlValue>
+    aot_names: List<string>
+    aot_counts: List<i64>
 }
 
 pub struct TomlParseError {
@@ -398,15 +400,60 @@ fn inline_entry(doc: &mut TomlDoc, prefix: string, text: string,
 struct LineResult {
     ok: bool
     section: string
+    aot_name: string
 }
 
-fn line_ok(section: string) LineResult { return LineResult { ok: true, section: section } }
-fn line_err() LineResult { return LineResult { ok: false, section: "" } }
+fn line_ok(section: string, aot_name: string) LineResult {
+    return LineResult { ok: true, section: section, aot_name: aot_name }
+}
+fn line_err() LineResult { return LineResult { ok: false, section: "", aot_name: "" } }
 
-pub fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool {
+fn doc_init(doc: &mut TomlDoc) void {
     doc.keys = List<string>.new()
     doc.vals = List<TomlValue>.new()
+    doc.aot_names = List<string>.new()
+    doc.aot_counts = List<i64>.new()
+}
+
+fn aot_seen_count(names: &List<string>, name: string) i64 {
+    var count: i64 = 0
+    var i: i64 = 0
+    for i < names.len() {
+        const existing: string = names[i]
+        if existing == name { count = count + 1 }
+        i = i + 1
+    }
+    return count
+}
+
+fn aot_next_index(doc: &mut TomlDoc, name: string) i64 {
+    const next = aot_seen_count(&doc.aot_names, name)
+    doc.aot_names.push(name)
+    doc.aot_counts.push(next + 1)
+    return next
+}
+
+fn starts_with_prefix(text: string, prefix: string) bool {
+    if text.len() < prefix.len() { return false }
+    var i: i64 = 0
+    for i < prefix.len() {
+        if text[i] != prefix[i] { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn is_aot_subsection(section: string, aot_name: string) bool {
+    if aot_name == "" { return false }
+    if not starts_with_prefix(section, aot_name) { return false }
+    if section.len() <= aot_name.len() { return false }
+    return section[aot_name.len()] == 46
+}
+
+pub fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool {
+    doc_init(doc)
     var current_section = ""
+    var current_aot_name = ""
     var line_no: i64 = 1
     var line_start: i64 = 0
     var pos: i64 = 0
@@ -422,9 +469,10 @@ pub fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseErr
             const raw_line = source.slice(line_start, pos)
             const stripped = toml_lex_strip_comment(raw_line)
             if stripped != "" {
-                const lr = parse_line(doc, stripped, raw_line, line_no, current_section, err)
+                const lr = parse_line(doc, stripped, raw_line, line_no, current_section, current_aot_name, err)
                 if not lr.ok { return false }
                 current_section = lr.section
+                current_aot_name = lr.aot_name
             }
             line_start = pos + 1
             line_no = line_no + 1
@@ -438,13 +486,28 @@ pub fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseErr
 }
 
 fn parse_line(doc: &mut TomlDoc, stripped: string, raw_line: string, line_no: i64,
-              current_section: string, err: &mut TomlParseError) LineResult {
+              current_section: string, current_aot_name: string, err: &mut TomlParseError) LineResult {
     const fnw = toml_lex_first_non_ws(raw_line)
     if stripped[0] == 91 {
         if stripped.len() >= 2 {
             if stripped[1] == 91 {
-                set_err(err, line_no, fnw + 1, "arrays of tables are not supported")
-                return line_err()
+                if stripped.len() < 4 or stripped[stripped.len() - 1] != 93 or stripped[stripped.len() - 2] != 93 {
+                    set_err(err, line_no, fnw + 1, "unclosed array-of-tables header")
+                    return line_err()
+                }
+                const inner_aot = toml_lex_trim(stripped.slice(2, stripped.len() - 2))
+                const kp_aot = toml_lex_parse_key_path(inner_aot, line_no, fnw + 3)
+                if not TomlPartsParse.__field_get_ok(&kp_aot) {
+                    set_err(err,
+                        TomlPartsParse.__field_get_err_line(&kp_aot),
+                        TomlPartsParse.__field_get_err_col(&kp_aot),
+                        TomlPartsParse.__field_get_err_msg(&kp_aot))
+                    return line_err()
+                }
+                const kp_aot_parts: List<string> = TomlPartsParse.__field_get_parts(&kp_aot)
+                const aot_name = toml_lex_join_parts(&kp_aot_parts)
+                const aot_index = aot_next_index(doc, aot_name)
+                return line_ok("{aot_name}.{aot_index}", aot_name)
             }
         }
         if stripped[stripped.len() - 1] != 93 {
@@ -461,7 +524,12 @@ fn parse_line(doc: &mut TomlDoc, stripped: string, raw_line: string, line_no: i6
             return line_err()
         }
         const kp_parts: List<string> = TomlPartsParse.__field_get_parts(&kp)
-        return line_ok(toml_lex_join_parts(&kp_parts))
+        const next_section = toml_lex_join_parts(&kp_parts)
+        if is_aot_subsection(next_section, current_aot_name) {
+            set_err(err, line_no, fnw + 1, "subsections of arrays-of-tables are not supported")
+            return line_err()
+        }
+        return line_ok(next_section, "")
     }
     const eq_pos = toml_lex_find_equals(stripped)
     if eq_pos < 0 {
@@ -495,7 +563,7 @@ fn parse_line(doc: &mut TomlDoc, stripped: string, raw_line: string, line_no: i6
         if not parse_inline_table(doc, full_key, rhs, line_no, fnw + eq_pos + 2, err) {
             return line_err()
         }
-        return line_ok(current_section)
+        return line_ok(current_section, current_aot_name)
     }
     const vp = parse_value(rhs, line_no, fnw + eq_pos + 2)
     if not vp.ok {
@@ -506,7 +574,7 @@ fn parse_line(doc: &mut TomlDoc, stripped: string, raw_line: string, line_no: i6
         set_err(err, line_no, fnw + 1, "duplicate key '{full_key}'")
         return line_err()
     }
-    return line_ok(current_section)
+    return line_ok(current_section, current_aot_name)
 }
 
 // --- Cross-module accessors ---
@@ -581,4 +649,38 @@ pub fn toml_doc_keys_in_section(doc: &TomlDoc, section: string) List<string> {
         i = i + 1
     }
     return out
+}
+
+pub fn toml_doc_aot_count(doc: &TomlDoc, name: string) i64 {
+    var max_count: i64 = 0
+    var i: i64 = 0
+    for i < doc.aot_names.len() {
+        const existing: string = doc.aot_names[i]
+        if existing == name {
+            const count = doc.aot_counts[i]
+            if count > max_count { max_count = count }
+        }
+        i = i + 1
+    }
+    return max_count
+}
+
+fn toml_doc_aot_key(name: string, i: i64, key: string) string {
+    return "{name}.{i}.{key}"
+}
+
+pub fn toml_doc_aot_get_string(doc: &TomlDoc, name: string, i: i64, key: string) Option<string> {
+    return toml_doc_get_string(doc, toml_doc_aot_key(name, i, key))
+}
+
+pub fn toml_doc_aot_get_int(doc: &TomlDoc, name: string, i: i64, key: string) Option<i64> {
+    return toml_doc_get_int(doc, toml_doc_aot_key(name, i, key))
+}
+
+pub fn toml_doc_aot_get_bool(doc: &TomlDoc, name: string, i: i64, key: string) Option<bool> {
+    return toml_doc_get_bool(doc, toml_doc_aot_key(name, i, key))
+}
+
+pub fn toml_doc_aot_get_string_array(doc: &TomlDoc, name: string, i: i64, key: string) Option<List<string> > {
+    return toml_doc_get_string_array(doc, toml_doc_aot_key(name, i, key))
 }

@@ -264,7 +264,7 @@ pub fn cache_driver_init(cache_dir: string, triple: string, typed_abi: bool, tes
         if fs_file_exists(ipath) {
             const rd = fs_read_file(ipath)
             if fs_read_ok(rd) {
-                var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+                var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
                 var perr = TomlParseError{ line: 0, col: 0, message: "" }
                 if toml_parse_into(fs_read_contents(rd), &mut doc, &mut perr) {
                     cache_index_load_from_doc(&mut idx, &doc)
@@ -492,7 +492,7 @@ fn cd_reload_disk_index(cache_dir: string, out_idx: &mut CacheIndex) bool {
     if not fs_file_exists(ipath) { return true }
     const rd = fs_read_file(ipath)
     if not fs_read_ok(rd) { return false }
-    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
     var perr = TomlParseError{ line: 0, col: 0, message: "" }
     if not toml_parse_into(fs_read_contents(rd), &mut doc, &mut perr) { return false }
     cache_index_load_from_doc(out_idx, &doc)

@@ -193,6 +193,36 @@ pub fn entry_count(lf: &Lockfile) i64 {
     return lf.entries.len()
 }
 
+pub fn lockfile_schema_version(lf: &Lockfile) i64 { return lf.schema_version }
+pub fn lockfile_vela_version(lf: &Lockfile) string { return lf.vela_version }
+pub fn lockfile_generated_at(lf: &Lockfile) string { return lf.generated_at }
+pub fn lockfile_checksum_hash(lf: &Lockfile) string { return lf.checksum }
+
+pub fn lockfile_entry_name(lf: &Lockfile, i: i64) string {
+    if i < 0 or i >= lf.entries.len() { return "" }
+    return lf.entries[i]
+}
+
+pub fn lockfile_entry_version(lf: &Lockfile, i: i64) string {
+    if i < 0 or i >= lf.entry_versions.len() { return "" }
+    return lf.entry_versions[i]
+}
+
+pub fn lockfile_entry_checksum(lf: &Lockfile, i: i64) string {
+    if i < 0 or i >= lf.entry_checksums.len() { return "" }
+    return lf.entry_checksums[i]
+}
+
+pub fn lockfile_entry_source(lf: &Lockfile, i: i64) i64 {
+    if i < 0 or i >= lf.entry_sources.len() { return -1 }
+    return lf.entry_sources[i]
+}
+
+pub fn lockfile_entry_url(lf: &Lockfile, i: i64) string {
+    if i < 0 or i >= lf.entry_urls.len() { return "" }
+    return lf.entry_urls[i]
+}
+
 pub fn has_entry(lf: &Lockfile, name: string) bool {
     var i: i64 = 0
     for i < lf.entries.len() {
