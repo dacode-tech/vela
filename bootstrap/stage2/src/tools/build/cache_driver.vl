@@ -60,10 +60,11 @@
 //                     CACHE_FORMAT_VERSION invalidates every entry; do this
 //                     whenever ANY codegen-affecting change lands. There is
 //                     no automatic build-SHA injection yet (follow-up).
-//   * dep_hash      : FNV-1a-64(manifests_blob + concat(dep_meta_contents)).
-//                     Manifests (--struct-types/--func-types/--enum-types)
-//                     are loaded into every CodegenCtx and DO affect IR, so
-//                     they MUST be in the key.
+//   * dep_hash      : FNV-1a-64(manifests_blob + sorted dep edges).
+//                     Each dep contributes (canonical_name, content_hash);
+//                     pairs are stable-sorted by name then framed-
+//                     concatenated -- order-independent, name-bound. The
+//                     three manifests are also folded into this dimension.
 //   * target        : as passed (triple).
 //
 // Paired-artifact storage: when the caller emits a .vlmeta sidecar (i.e.
@@ -206,19 +207,104 @@ fn cd_hash_string(s: string) string {
     return hash_util_i64_to_hex16(hash_util_fnv1a64(s))
 }
 
-// Compose the dep-hash from the concatenation of every dep_meta_contents
-// entry in input order. Length-prefix framing prevents two adjacent
-// entries from aliasing across the boundary. H-S2-008: assign each
-// List<string> element to a typed local before passing into a string
-// sink.
-fn cd_compose_deps_hash(dep_meta_contents: &List<string>) string {
-    var blob = ""
+// Lex byte-wise less-than (mirrors mod_build's str_cmp_lt).
+fn cd_str_lt(a: string, b: string) bool {
     var i: i64 = 0
-    const n = dep_meta_contents.len()
-    for i < n {
-        const entry: string = dep_meta_contents[i]
-        blob = cd_concat(blob, cd_lp(entry))
+    const la = a.len()
+    const lb = b.len()
+    var lim = la
+    if lb < lim { lim = lb }
+    for i < lim {
+        const ca = a[i]
+        const cb = b[i]
+        if ca < cb { return true }
+        if ca > cb { return false }
         i = i + 1
+    }
+    return la < lb
+}
+
+// Stable identity of a dep: basename minus a trailing ".vlmeta" suffix.
+fn cd_dep_canonical_name(path: string) string {
+    const base = fs_path_basename(path)
+    const n: i64 = base.len()
+    if n > 7 {
+        const tail = base.slice(n - 7, n)
+        if tail == ".vlmeta" { return base.slice(0, n - 7) }
+    }
+    return base
+}
+
+// Stable selection-sort permutation by names[i]. Tie-break is implicit:
+// scan ascending, only swap on strict less-than. Builds a fresh
+// List<i64> because stage2 has no .set(i, v) primitive (cf. mod_build).
+fn cd_sort_indices_by_name(names: &List<string>) List<i64> {
+    const n = names.len()
+    var taken = List<i64>.new()
+    var ti: i64 = 0
+    for ti < n {
+        taken.push(0)
+        ti = ti + 1
+    }
+    var order = List<i64>.new()
+    var emitted: i64 = 0
+    for emitted < n {
+        var min_idx: i64 = -1
+        var k: i64 = 0
+        for k < n {
+            const t: i64 = taken[k]
+            if t == 0 {
+                if min_idx < 0 {
+                    min_idx = k
+                } else {
+                    const a: string = names[k]
+                    const b: string = names[min_idx]
+                    if cd_str_lt(a, b) { min_idx = k }
+                }
+            }
+            k = k + 1
+        }
+        if min_idx < 0 { return order }
+        order.push(min_idx)
+        var new_taken = List<i64>.new()
+        var u: i64 = 0
+        for u < n {
+            if u == min_idx { new_taken.push(1) } else { new_taken.push(taken[u]) }
+            u = u + 1
+        }
+        taken = new_taken
+        emitted = emitted + 1
+    }
+    return order
+}
+
+// Per-import dep-hash: (canonical_name, content_hash) pairs sorted by
+// name and framed-concatenated. Order-independent, name-bound.
+// dep_meta_paths/dep_meta_contents are parallel (H-S2-007); on length
+// mismatch we degrade to the empty-deps hash.
+fn cd_compose_deps_hash(dep_meta_paths: &List<string>, dep_meta_contents: &List<string>) string {
+    const n = dep_meta_paths.len()
+    if dep_meta_contents.len() != n { return cd_hash_string("") }
+    var names = List<string>.new()
+    var chashes = List<string>.new()
+    var i: i64 = 0
+    for i < n {
+        const p: string = dep_meta_paths[i]
+        const c: string = dep_meta_contents[i]
+        names.push(cd_dep_canonical_name(p))
+        chashes.push(cd_hash_string(c))
+        i = i + 1
+    }
+    const order = cd_sort_indices_by_name(&names)
+    var blob = ""
+    var k: i64 = 0
+    for k < n {
+        const idx: i64 = order[k]
+        const nm: string = names[idx]
+        const ch: string = chashes[idx]
+        blob = cd_concat(blob, cd_lp(nm))
+        blob = cd_concat(blob, cd_lp(ch))
+        k = k + 1
     }
     return cd_hash_string(blob)
 }
@@ -295,14 +381,14 @@ pub fn cache_driver_init(cache_dir: string, triple: string, typed_abi: bool, tes
 // with byte-identical contents but different paths legitimately produce
 // different .ll. The path used here is the one passed on the CLI: for
 // shareable caches, callers should pass workspace-relative paths.
-pub fn cache_driver_compose_key(s: &CacheDriverState, source_path: string, source_bytes: string, dep_meta_contents: &List<string>) CacheKey {
+pub fn cache_driver_compose_key(s: &CacheDriverState, source_path: string, source_bytes: string, dep_meta_paths: &List<string>, dep_meta_contents: &List<string>) CacheKey {
     // Length-prefix framing: `len(path):path:len(bytes):bytes` is
     // injective regardless of byte content, so a path containing the
     // earlier sentinel ("\n") cannot alias a different (path, bytes)
     // pair into the same digest.
     const src_blob = cd_concat(cd_lp(source_path), cd_lp(source_bytes))
     const src_hash = cd_hash_string(src_blob)
-    const dep_only_hash = cd_compose_deps_hash(dep_meta_contents)
+    const dep_only_hash = cd_compose_deps_hash(dep_meta_paths, dep_meta_contents)
     // Fold manifests_hash and dep_meta blob into a single dep-dimension
     // digest. Labelled framing prevents collisions between "no manifest +
     // dep X" and "manifest X + no dep".

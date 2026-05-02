@@ -61,6 +61,7 @@ fn main() i32 {
     if tmp_ptr == 0 { return 1 }
     const tmp_root = string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
     const empty_deps = List<string>.new()
+    const empty_paths = List<string>.new()
 
     // ---------------------------------------------------------------
     // Case 1: digest "<dd>..." produces sharded relative path
@@ -82,7 +83,7 @@ fn main() i32 {
         return 12
     }
     const src1 = r"pub fn one() i32 { return 1 }"
-    const k1 = cache_driver_compose_key(&s1, "one.vl", src1, &empty_deps)
+    const k1 = cache_driver_compose_key(&s1, "one.vl", src1, &empty_paths, &empty_deps)
     const ll1 = fs_path_join(c1_work, "one.ll")
     if not fs_write_ok(fs_write_file_atomic(ll1, "; ll one\n")) {
         fail("c1:writell")
@@ -110,7 +111,7 @@ fn main() i32 {
         return 20
     }
     const src2 = r"pub fn two() i32 { return 2 }"
-    const k2 = cache_driver_compose_key(&s1, "two.vl", src2, &empty_deps)
+    const k2 = cache_driver_compose_key(&s1, "two.vl", src2, &empty_paths, &empty_deps)
     const ll2 = fs_path_join(c1_work, "two.ll")
     if not fs_write_ok(fs_write_file_atomic(ll2, "; ll two\n")) {
         fail("c2:writell")
@@ -148,7 +149,7 @@ fn main() i32 {
         fail("c4:entries")
         return 41
     }
-    const k1b = cache_driver_compose_key(&s1b, "one.vl", src1, &empty_deps)
+    const k1b = cache_driver_compose_key(&s1b, "one.vl", src1, &empty_paths, &empty_deps)
     const out1 = fs_path_join(c1_work, "out_one.ll")
     if not cache_driver_try_hit(&mut s1b, &k1b, out1, "") {
         fail("c4:hit")
@@ -187,7 +188,7 @@ fn main() i32 {
     // driver once to learn flags_hash, then build a key with it.
     var s5_probe = cache_driver_init(c5_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
     const src5 = r"pub fn legacy() i32 { return 5 }"
-    const k5 = cache_driver_compose_key(&s5_probe, "legacy.vl", src5, &empty_deps)
+    const k5 = cache_driver_compose_key(&s5_probe, "legacy.vl", src5, &empty_paths, &empty_deps)
     const dgst5 = cache_index_key_digest(ks_of(&k5))
     const flat_rel = __vela_string_concat("objects/", __vela_string_concat(dgst5, ".ll"))
     const flat_abs = fs_path_join(c5_dir, flat_rel)
@@ -215,7 +216,7 @@ fn main() i32 {
         fail("c5:entries")
         return 55
     }
-    const k5b = cache_driver_compose_key(&s5, "legacy.vl", src5, &empty_deps)
+    const k5b = cache_driver_compose_key(&s5, "legacy.vl", src5, &empty_paths, &empty_deps)
     const c5_work = fs_path_join(tmp_root, "t760_c5_work")
     if not ensure_dir(c5_work) {
         fail("c5:work")
@@ -261,8 +262,8 @@ fn main() i32 {
     var sb = cache_driver_init(c6_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
     const src_x1 = r"pub fn x1() i32 { return 11 }"
     const src_x2 = r"pub fn x2() i32 { return 22 }"
-    const k_x1 = cache_driver_compose_key(&sa, "x1.vl", src_x1, &empty_deps)
-    const k_x2 = cache_driver_compose_key(&sb, "x2.vl", src_x2, &empty_deps)
+    const k_x1 = cache_driver_compose_key(&sa, "x1.vl", src_x1, &empty_paths, &empty_deps)
+    const k_x2 = cache_driver_compose_key(&sb, "x2.vl", src_x2, &empty_paths, &empty_deps)
     const ll_x1 = fs_path_join(c6_work, "x1.ll")
     const ll_x2 = fs_path_join(c6_work, "x2.ll")
     if not fs_write_ok(fs_write_file_atomic(ll_x1, "; x1\n")) {
@@ -286,8 +287,8 @@ fn main() i32 {
         fail("c6:entries")
         return 65
     }
-    const k_x1b = cache_driver_compose_key(&s_reload, "x1.vl", src_x1, &empty_deps)
-    const k_x2b = cache_driver_compose_key(&s_reload, "x2.vl", src_x2, &empty_deps)
+    const k_x1b = cache_driver_compose_key(&s_reload, "x1.vl", src_x1, &empty_paths, &empty_deps)
+    const k_x2b = cache_driver_compose_key(&s_reload, "x2.vl", src_x2, &empty_paths, &empty_deps)
     const out_x1 = fs_path_join(c6_work, "out_x1.ll")
     const out_x2 = fs_path_join(c6_work, "out_x2.ll")
     if not cache_driver_try_hit(&mut s_reload, &k_x1b, out_x1, "") {
@@ -340,7 +341,7 @@ fn main() i32 {
     }
     var s7 = cache_driver_init(c7_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
     const src7 = r"pub fn locked() i32 { return 7 }"
-    const k7 = cache_driver_compose_key(&s7, "locked.vl", src7, &empty_deps)
+    const k7 = cache_driver_compose_key(&s7, "locked.vl", src7, &empty_paths, &empty_deps)
     const ll7 = fs_path_join(c7_work, "locked.ll")
     if not fs_write_ok(fs_write_file_atomic(ll7, "; locked\n")) {
         fail("c7:wll")
@@ -406,7 +407,7 @@ fn main() i32 {
     // Pre-seed the on-disk index with X0 via a throwaway driver.
     var s_seed8 = cache_driver_init(c8_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
     const src_y0 = r"pub fn y0() i32 { return 100 }"
-    const k_y0 = cache_driver_compose_key(&s_seed8, "y0.vl", src_y0, &empty_deps)
+    const k_y0 = cache_driver_compose_key(&s_seed8, "y0.vl", src_y0, &empty_paths, &empty_deps)
     const ll_y0 = fs_path_join(c8_work, "y0.ll")
     if not fs_write_ok(fs_write_file_atomic(ll_y0, "; y0\n")) {
         fail("c8:wy0")
@@ -427,8 +428,8 @@ fn main() i32 {
     }
     const src_y1 = r"pub fn y1() i32 { return 101 }"
     const src_y2 = r"pub fn y2() i32 { return 202 }"
-    const k_y1 = cache_driver_compose_key(&sa8, "y1.vl", src_y1, &empty_deps)
-    const k_y2 = cache_driver_compose_key(&sb8, "y2.vl", src_y2, &empty_deps)
+    const k_y1 = cache_driver_compose_key(&sa8, "y1.vl", src_y1, &empty_paths, &empty_deps)
+    const k_y2 = cache_driver_compose_key(&sb8, "y2.vl", src_y2, &empty_paths, &empty_deps)
     const ll_y1 = fs_path_join(c8_work, "y1.ll")
     const ll_y2 = fs_path_join(c8_work, "y2.ll")
     if not fs_write_ok(fs_write_file_atomic(ll_y1, "; y1\n")) {
@@ -454,9 +455,9 @@ fn main() i32 {
         fail("c8:entries")
         return 98
     }
-    const k_y0b = cache_driver_compose_key(&s8r, "y0.vl", src_y0, &empty_deps)
-    const k_y1b = cache_driver_compose_key(&s8r, "y1.vl", src_y1, &empty_deps)
-    const k_y2b = cache_driver_compose_key(&s8r, "y2.vl", src_y2, &empty_deps)
+    const k_y0b = cache_driver_compose_key(&s8r, "y0.vl", src_y0, &empty_paths, &empty_deps)
+    const k_y1b = cache_driver_compose_key(&s8r, "y1.vl", src_y1, &empty_paths, &empty_deps)
+    const k_y2b = cache_driver_compose_key(&s8r, "y2.vl", src_y2, &empty_paths, &empty_deps)
     const out_y0 = fs_path_join(c8_work, "out_y0.ll")
     const out_y1 = fs_path_join(c8_work, "out_y1.ll")
     const out_y2 = fs_path_join(c8_work, "out_y2.ll")
@@ -498,7 +499,7 @@ fn main() i32 {
     // Pre-seed disk index with Z0 via a throwaway driver.
     var s_seed9 = cache_driver_init(c9_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
     const src_z0 = r"pub fn z0() i32 { return 900 }"
-    const k_z0 = cache_driver_compose_key(&s_seed9, "z0.vl", src_z0, &empty_deps)
+    const k_z0 = cache_driver_compose_key(&s_seed9, "z0.vl", src_z0, &empty_paths, &empty_deps)
     const ll_z0 = fs_path_join(c9_work, "z0.ll")
     if not fs_write_ok(fs_write_file_atomic(ll_z0, "; z0\n")) {
         fail("c9:wz0")
@@ -519,7 +520,7 @@ fn main() i32 {
         return 114
     }
     const src_z1 = r"pub fn z1() i32 { return 901 }"
-    const k_z1 = cache_driver_compose_key(&s9, "z1.vl", src_z1, &empty_deps)
+    const k_z1 = cache_driver_compose_key(&s9, "z1.vl", src_z1, &empty_paths, &empty_deps)
     const ll_z1 = fs_path_join(c9_work, "z1.ll")
     if not fs_write_ok(fs_write_file_atomic(ll_z1, "; z1\n")) {
         fail("c9:wz1")
@@ -547,13 +548,13 @@ fn main() i32 {
         fail("c9:entries_should_be_seed_only")
         return 118
     }
-    const k_z0b = cache_driver_compose_key(&s9r, "z0.vl", src_z0, &empty_deps)
+    const k_z0b = cache_driver_compose_key(&s9r, "z0.vl", src_z0, &empty_paths, &empty_deps)
     const out_z0 = fs_path_join(c9_work, "out_z0.ll")
     if not cache_driver_try_hit(&mut s9r, &k_z0b, out_z0, "") {
         fail("c9:hit_z0")
         return 119
     }
-    const k_z1b_miss = cache_driver_compose_key(&s9r, "z1.vl", src_z1, &empty_deps)
+    const k_z1b_miss = cache_driver_compose_key(&s9r, "z1.vl", src_z1, &empty_paths, &empty_deps)
     const out_z1_miss = fs_path_join(c9_work, "out_z1_miss.ll")
     if cache_driver_try_hit(&mut s9r, &k_z1b_miss, out_z1_miss, "") {
         fail("c9:z1_should_not_be_persisted")
@@ -579,7 +580,7 @@ fn main() i32 {
     }
     var s_seed10 = cache_driver_init(c10_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
     const src_w0 = r"pub fn w0() i32 { return 1000 }"
-    const k_w0 = cache_driver_compose_key(&s_seed10, "w0.vl", src_w0, &empty_deps)
+    const k_w0 = cache_driver_compose_key(&s_seed10, "w0.vl", src_w0, &empty_paths, &empty_deps)
     const ll_w0 = fs_path_join(c10_work, "w0.ll")
     if not fs_write_ok(fs_write_file_atomic(ll_w0, "; w0\n")) {
         fail("c10:ww0")
@@ -598,7 +599,7 @@ fn main() i32 {
         return 134
     }
     const src_w1 = r"pub fn w1() i32 { return 1001 }"
-    const k_w1 = cache_driver_compose_key(&s10, "w1.vl", src_w1, &empty_deps)
+    const k_w1 = cache_driver_compose_key(&s10, "w1.vl", src_w1, &empty_paths, &empty_deps)
     const ll_w1 = fs_path_join(c10_work, "w1.ll")
     if not fs_write_ok(fs_write_file_atomic(ll_w1, "; w1\n")) {
         fail("c10:ww1")
@@ -628,8 +629,8 @@ fn main() i32 {
         fail("c10:entries")
         return 139
     }
-    const k_w0b = cache_driver_compose_key(&s10r, "w0.vl", src_w0, &empty_deps)
-    const k_w1b = cache_driver_compose_key(&s10r, "w1.vl", src_w1, &empty_deps)
+    const k_w0b = cache_driver_compose_key(&s10r, "w0.vl", src_w0, &empty_paths, &empty_deps)
+    const k_w1b = cache_driver_compose_key(&s10r, "w1.vl", src_w1, &empty_paths, &empty_deps)
     const out_w0 = fs_path_join(c10_work, "out_w0.ll")
     const out_w1 = fs_path_join(c10_work, "out_w1.ll")
     if not cache_driver_try_hit(&mut s10r, &k_w0b, out_w0, "") {

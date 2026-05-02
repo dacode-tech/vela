@@ -515,7 +515,7 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
             fmeta_path = make_meta_path(emit_meta_dir, fpath)
         }
         if cache_driver_enabled(&cache) {
-            const ckey = cache_driver_compose_key(&cache, fpath, fsource, &dep_meta_contents)
+            const ckey = cache_driver_compose_key(&cache, fpath, fsource, dep_meta_paths, &dep_meta_contents)
             if cache_driver_try_hit(&mut cache, &ckey, fout, fmeta_path) {
                 eprint("vela: cache hit ")
                 eprintln(fpath)
@@ -608,7 +608,7 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
             // future hits can restore both halves.
             if fctx.errors == 0 {
                 if cache_driver_enabled(&cache) {
-                    const ckey2 = cache_driver_compose_key(&cache, fpath, fsource, &dep_meta_contents)
+                    const ckey2 = cache_driver_compose_key(&cache, fpath, fsource, dep_meta_paths, &dep_meta_contents)
                     cache_driver_store(&mut cache, ckey2, fpath, fout, fmeta_path)
                 }
             }

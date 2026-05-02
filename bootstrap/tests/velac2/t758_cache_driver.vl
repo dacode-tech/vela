@@ -54,27 +54,28 @@ fn main() i32 {
 
     // ---- Determinism: same inputs → same key ----
     const empty_deps = List<string>.new()
+    const empty_paths = List<string>.new()
     const src_a = r"pub fn foo() i32 { return 42 }"
     const src_b = r"pub fn bar() i32 { return 99 }"
-    const k_a1 = cache_driver_compose_key(&s1, "a.vl", src_a, &empty_deps)
-    const k_a2 = cache_driver_compose_key(&s1, "a.vl", src_a, &empty_deps)
+    const k_a1 = cache_driver_compose_key(&s1, "a.vl", src_a, &empty_paths, &empty_deps)
+    const k_a2 = cache_driver_compose_key(&s1, "a.vl", src_a, &empty_paths, &empty_deps)
     if ks_of(&k_a1) != ks_of(&k_a2) { return 30 }
-    const k_b = cache_driver_compose_key(&s1, "b.vl", src_b, &empty_deps)
+    const k_b = cache_driver_compose_key(&s1, "b.vl", src_b, &empty_paths, &empty_deps)
     if ks_of(&k_a1) == ks_of(&k_b) { return 31 }
 
     // ---- HIGH #3: different source PATHS, identical bytes → distinct keys ----
-    const k_a_at_other_path = cache_driver_compose_key(&s1, "subdir/a.vl", src_a, &empty_deps)
+    const k_a_at_other_path = cache_driver_compose_key(&s1, "subdir/a.vl", src_a, &empty_paths, &empty_deps)
     if ks_of(&k_a1) == ks_of(&k_a_at_other_path) { return 32 }
 
     // ---- Different flags → different flags_hash → different key ----
     var s_other = cache_driver_init(cache_dir, "tgt-x86_64", false, false, "", true, true, false, false, "", "", "")
-    const k_other = cache_driver_compose_key(&s_other, "a.vl", src_a, &empty_deps)
+    const k_other = cache_driver_compose_key(&s_other, "a.vl", src_a, &empty_paths, &empty_deps)
     if ks_of(&k_a1) == ks_of(&k_other) { return 33 }
     if cache_driver_flags_hash(&s1) == cache_driver_flags_hash(&s_other) { return 34 }
 
     // ---- HIGH #4: different manifests → different key ----
     var s_with_struct_manifest = cache_driver_init(cache_dir, "tgt-x86_64", true, false, "", true, true, false, false, "MyStruct field0 i32\n", "", "")
-    const k_a_with_manifest = cache_driver_compose_key(&s_with_struct_manifest, "a.vl", src_a, &empty_deps)
+    const k_a_with_manifest = cache_driver_compose_key(&s_with_struct_manifest, "a.vl", src_a, &empty_paths, &empty_deps)
     if ks_of(&k_a1) == ks_of(&k_a_with_manifest) { return 35 }
     if cache_driver_manifests_hash(&s1) == cache_driver_manifests_hash(&s_with_struct_manifest) { return 36 }
     var s_with_func_manifest = cache_driver_init(cache_dir, "tgt-x86_64", true, false, "", true, true, false, false, "", "foo() i32\n", "")
@@ -85,8 +86,77 @@ fn main() i32 {
     // ---- Different deps → different key ----
     var deps_one = List<string>.new()
     deps_one.push("dep-meta-A")
-    const k_a_with_dep = cache_driver_compose_key(&s1, "a.vl", src_a, &deps_one)
+    var paths_one = List<string>.new()
+    paths_one.push("a.vlmeta")
+    const k_a_with_dep = cache_driver_compose_key(&s1, "a.vl", src_a, &paths_one, &deps_one)
     if ks_of(&k_a1) == ks_of(&k_a_with_dep) { return 39 }
+
+    // ==== D2B (P6.2): per-import dep edges in cache key ====
+
+    // ---- D2B-1: dep order invariance ----
+    // Two deps in original vs swapped argv order → same key. Hash must
+    // be permutation-invariant on (path, content) pairs.
+    var paths_ab = List<string>.new()
+    paths_ab.push("a.vlmeta")
+    paths_ab.push("b.vlmeta")
+    var conts_ab = List<string>.new()
+    conts_ab.push("alpha")
+    conts_ab.push("beta")
+    var paths_ba = List<string>.new()
+    paths_ba.push("b.vlmeta")
+    paths_ba.push("a.vlmeta")
+    var conts_ba = List<string>.new()
+    conts_ba.push("beta")
+    conts_ba.push("alpha")
+    const k_ord_ab = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_ab, &conts_ab)
+    const k_ord_ba = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_ba, &conts_ba)
+    if ks_of(&k_ord_ab) != ks_of(&k_ord_ba) { return 200 }
+
+    // ---- D2B-2: dep name binding ----
+    // Same content list [alpha, beta] but names swapped → keys MUST
+    // differ, because the content of `a.vlmeta` is now "beta" not
+    // "alpha".
+    const k_name_orig = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_ab, &conts_ab)
+    const k_name_swap = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_ba, &conts_ab)
+    if ks_of(&k_name_orig) == ks_of(&k_name_swap) { return 201 }
+
+    // ---- D2B-3: dep content sensitivity ----
+    // Change one dep's content → key must change.
+    var conts_ab_mut = List<string>.new()
+    conts_ab_mut.push("alpha")
+    conts_ab_mut.push("beta-PRIME")
+    const k_content_orig = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_ab, &conts_ab)
+    const k_content_mut = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_ab, &conts_ab_mut)
+    if ks_of(&k_content_orig) == ks_of(&k_content_mut) { return 202 }
+
+    // ---- D2B-4: dep set membership ----
+    // Adding a new dep edge must change the key (no silent
+    // absorption of new transitive deps).
+    var paths_abc = List<string>.new()
+    paths_abc.push("a.vlmeta")
+    paths_abc.push("b.vlmeta")
+    paths_abc.push("c.vlmeta")
+    var conts_abc = List<string>.new()
+    conts_abc.push("alpha")
+    conts_abc.push("beta")
+    conts_abc.push("gamma")
+    const k_set2 = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_ab, &conts_ab)
+    const k_set3 = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_abc, &conts_abc)
+    if ks_of(&k_set2) == ks_of(&k_set3) { return 203 }
+
+    // ---- D2B-5: canonical name strips .vlmeta suffix ----
+    // Two units passing the same dep "foo" via different cache
+    // directories ("out/foo.vlmeta" vs "other/foo.vlmeta") must hash
+    // identically when contents match.
+    var paths_foo1 = List<string>.new()
+    paths_foo1.push("out/foo.vlmeta")
+    var paths_foo2 = List<string>.new()
+    paths_foo2.push("other/foo.vlmeta")
+    var conts_foo = List<string>.new()
+    conts_foo.push("foo-meta-body")
+    const k_foo1 = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_foo1, &conts_foo)
+    const k_foo2 = cache_driver_compose_key(&s1, "u.vl", src_a, &paths_foo2, &conts_foo)
+    if ks_of(&k_foo1) != ks_of(&k_foo2) { return 204 }
 
     // ---- Synthesise .ll inputs and store via the driver ----
     const ll_a_path = fs_path_join(work_dir, "a.ll")
@@ -111,7 +181,7 @@ fn main() i32 {
 
     // ---- Miss on unknown key ----
     const src_unknown = r"pub fn unknown() i32 { return 7 }"
-    const k_unknown = cache_driver_compose_key(&s1, "unknown.vl", src_unknown, &empty_deps)
+    const k_unknown = cache_driver_compose_key(&s1, "unknown.vl", src_unknown, &empty_paths, &empty_deps)
     const out_u = fs_path_join(work_dir, "out_u.ll")
     if cache_driver_try_hit(&mut s1, &k_unknown, out_u, "") { return 60 }
     if cache_driver_misses(&s1) != 1 { return 61 }
@@ -125,7 +195,7 @@ fn main() i32 {
 
     // ---- HIGH #1: store WITH paired sidecar, then hit restores both ----
     const src_c = r"pub fn baz() i32 { return 1 }"
-    const k_c = cache_driver_compose_key(&s1, "c.vl", src_c, &empty_deps)
+    const k_c = cache_driver_compose_key(&s1, "c.vl", src_c, &empty_paths, &empty_deps)
     const ll_c_path = fs_path_join(work_dir, "c.ll")
     const ll_c_body = __vela_string_concat("; module c\n", "define i32 @baz() ; body 1\n")
     if not fs_write_ok(fs_write_file_atomic(ll_c_path, ll_c_body)) { return 64 }
@@ -154,7 +224,7 @@ fn main() i32 {
     if cache_driver_misses(&s2) != 2 { return 83 }
 
     // Hit must succeed against the reloaded index using a re-composed key.
-    const k_a3 = cache_driver_compose_key(&s2, "a.vl", src_a, &empty_deps)
+    const k_a3 = cache_driver_compose_key(&s2, "a.vl", src_a, &empty_paths, &empty_deps)
     const out_a2 = fs_path_join(work_dir, "out_a2.ll")
     if not cache_driver_try_hit(&mut s2, &k_a3, out_a2, "") { return 90 }
     const rd_a2 = fs_read_file(out_a2)
@@ -162,7 +232,7 @@ fn main() i32 {
     if fs_read_contents(rd_a2) != ll_a_body { return 92 }
 
     // Paired sidecar survives reload.
-    const k_c2 = cache_driver_compose_key(&s2, "c.vl", src_c, &empty_deps)
+    const k_c2 = cache_driver_compose_key(&s2, "c.vl", src_c, &empty_paths, &empty_deps)
     const out_c2 = fs_path_join(work_dir, "out_c2.ll")
     const meta_c2_dst = fs_path_join(work_dir, "out_c2.vlmeta")
     if not cache_driver_try_hit(&mut s2, &k_c2, out_c2, meta_c2_dst) { return 100 }
