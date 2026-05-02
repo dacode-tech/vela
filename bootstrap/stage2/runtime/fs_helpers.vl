@@ -14,6 +14,7 @@ fn fs_close(fd: i64) i64
 fn fs_read(fd: i64, buf: i64, count: i64) i64
 fn fs_write(fd: i64, buf: i64, count: i64) i64
 fn fs_unlink(path: string) i64
+fn fs_rmdir(path: string) i64
 fn fs_rename(old: string, new: string) i64
 fn fs_mkdir(path: string, mode: i64) i64
 fn fs_access_exists(path: string) i64

@@ -15,6 +15,7 @@ declare i32 @close(i32)
 declare i64 @read(i32, ptr, i64)
 declare i64 @write(i32, ptr, i64)
 declare i32 @unlink(ptr)
+declare i32 @rmdir(ptr)
 declare i32 @rename(ptr, ptr)
 declare i32 @mkdir(ptr, i32)
 declare i32 @access(ptr, i32)
@@ -88,6 +89,15 @@ define i64 @fs_write(i64 %fd, ptr %buf, i64 %count) {
 
 define i64 @fs_unlink(ptr %path) {
   %r = call i32 @unlink(ptr %path)
+  %r64 = sext i32 %r to i64
+  ret i64 %r64
+}
+
+; fs_rmdir(path) -> 0 on success, -1 on error.
+; Used by cache_driver lockdir scheme — rmdir(2) succeeds only on empty
+; directories, providing a natural pair to mkdir-based locking.
+define i64 @fs_rmdir(ptr %path) {
+  %r = call i32 @rmdir(ptr %path)
   %r64 = sext i32 %r to i64
   ret i64 %r64
 }

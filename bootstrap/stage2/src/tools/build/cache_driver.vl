@@ -8,11 +8,41 @@
 //   * Initial load + final persist of the index.
 //
 // Layout: --cache <dir> is the cache root; index lives at <dir>/index.toml
-// and objects at <dir>/objects/<digest>.ll (FLAT; sharding is a follow-up).
+// and objects at <dir>/objects/<dd>/<digest>.ll where <dd> is the first
+// two hex chars of the digest (2-char shard prefix). The .vlmeta sidecar
+// lives next to its .ll in the SAME shard subdir. All NEW stores go via
+// the sharded layout; on hit, the relative path written into the index
+// at store time is the source of truth, so older indexes that recorded
+// the FLAT layout (objects/<digest>.ll) continue to resolve correctly.
+// Each shard subdir is mkdir'd on demand at store time. CACHE_FORMAT_VERSION
+// is bumped whenever the on-disk layout or hash composition changes; bumping
+// invalidates every previously cached entry by changing flags_hash, which
+// means stale flat entries are simply not looked up by new runs (no read
+// path needs to know the prior layout).
+//
 // We DO NOT use cache_index_read/cache_index_write directly because those
 // hard-code a `.vela/cache` suffix relative to a project root; the driver
 // goes via cache_index_serialise + cache_index_load_from_doc so that the
 // caller's `--cache <dir>` path is taken at face value.
+//
+// Concurrent writers: cache_driver_finalize is reload-and-merge under a
+// REQUIRED mkdir-based lockdir <cache_dir>/index.lock.d. Holding the
+// lockdir, we re-read the on-disk index (which may have changed since
+// init), union it with our in-memory entries (in-memory wins on key
+// conflicts since this run produced/refreshed those bytes), and write
+// the merged TOML atomically. The lockdir is mandatory because lock-free
+// reload-merge-write is NOT correctness-preserving: two racing writers
+// can each reload the same snapshot, each merge only their own entries,
+// and the second atomic rename clobbers the first writer's entries. To
+// turn that silent entry loss into a loud, recoverable failure, finalize
+// ABORTS without touching the index when lock acquisition fails (e.g. a
+// stale lockdir from a crashed prior holder — there is no forced
+// takeover). The in-memory entries from this run are simply not
+// persisted; the underlying .ll bytes remain on disk and the next run
+// will re-store them (cheap miss → store). Operators recover from a
+// stale lockdir by manually running `rmdir <cache_dir>/index.lock.d`
+// between runs. Stats fields are advisory and reflect THIS run only;
+// we don't sum across runs.
 //
 // Cache-key composition (anti-poisoning):
 //   * source_hash   : FNV-1a-64(lp(source_path) + lp(source_bytes))
@@ -55,13 +85,17 @@ fn __vela_string_concat(a: string, b: string) string
 fn __vela_i64_to_string(n: i64) string
 fn eprintln(s: string) void
 fn eprint(s: string) void
+fn fs_unlink(path: string) i64
+fn fs_rmdir(path: string) i64
+fn fs_mkdir(path: string, mode: i64) i64
+fn fs_getpid() i64
 
 // Mixed into flags_hash so that codegen-affecting compiler changes can be
 // rolled out as a cache invalidation. Bump the suffix manually whenever
 // the IR shape changes (new instruction lowering, ABI tweak, manifest
 // schema change, etc). A future C3-era change should derive this from the
 // build-time git SHA.
-const CACHE_FORMAT_VERSION: string = "stage2-c2-v2"
+const CACHE_FORMAT_VERSION: string = "stage2-c4-v3"
 
 // ---- Public driver state ----
 
@@ -102,14 +136,54 @@ fn cd_objects_dir(cache_dir: string) string {
     return fs_path_join(cache_dir, "objects")
 }
 
+// 2-char hex prefix shard. Inputs are FNV-1a-64 hex digests (16 chars),
+// but we guard against shorter strings by returning a fixed bucket so
+// callers never construct an invalid path. Two characters give 256 buckets,
+// keeping any single shard's directory entry count to roughly N/256, which
+// is fine for tens of thousands of entries on every filesystem we care
+// about (ext4, APFS, NTFS).
+fn cd_shard_prefix(digest: string) string {
+    if digest.len() < 2 { return "00" }
+    return digest.slice(0, 2)
+}
+
+fn cd_object_shard_dir(cache_dir: string, digest: string) string {
+    return fs_path_join(cd_objects_dir(cache_dir), cd_shard_prefix(digest))
+}
+
+// Sharded relative path for the .ll for a given digest, e.g.
+// "objects/ab/abcd….ll". Returned WITHOUT the cache_dir prefix because the
+// index records relative paths.
+fn cd_object_rel(digest: string) string {
+    const shard = cd_shard_prefix(digest)
+    return cd_concat3("objects/", shard, cd_concat3("/", digest, ".ll"))
+}
+
+fn cd_meta_object_rel(digest: string) string {
+    const shard = cd_shard_prefix(digest)
+    return cd_concat3("objects/", shard, cd_concat3("/", digest, ".vlmeta"))
+}
+
 fn cd_object_path(cache_dir: string, digest: string) string {
-    const objs = cd_objects_dir(cache_dir)
-    return fs_path_join(objs, cd_concat(digest, ".ll"))
+    return fs_path_join(cache_dir, cd_object_rel(digest))
 }
 
 fn cd_meta_object_path(cache_dir: string, digest: string) string {
-    const objs = cd_objects_dir(cache_dir)
-    return fs_path_join(objs, cd_concat(digest, ".vlmeta"))
+    return fs_path_join(cache_dir, cd_meta_object_rel(digest))
+}
+
+// Derive the .vlmeta sidecar's absolute path from the .ll path that was
+// recorded in the index. This is required for backward-compat with FLAT
+// indexes (objects/<digest>.ll) where the sidecar also lives flat — a
+// digest-derived path would only find sharded sidecars. The .ll path is
+// guaranteed to end in ".ll" because every code path that records a path
+// uses cd_object_rel (sharded) or, in legacy indexes, the previous flat
+// helper, both of which append ".ll".
+fn cd_derive_meta_abs_from_ll_abs(ll_abs: string) string {
+    const n: i64 = ll_abs.len()
+    if n < 3 { return cd_concat(ll_abs, ".vlmeta") }
+    const stem = ll_abs.slice(0, n - 3)
+    return cd_concat(stem, ".vlmeta")
 }
 
 // Compose the canonical flags-hash input string. Stable ordering matters --
@@ -272,10 +346,13 @@ pub fn cache_driver_try_hit(s: &mut CacheDriverState, key: &CacheKey, out_path: 
     }
     // If the caller wants a .vlmeta sidecar restored too, verify the
     // paired artifact exists in the cache BEFORE we touch the destination
-    // .ll. Otherwise we'd leave the workspace half-restored.
+    // .ll. Otherwise we'd leave the workspace half-restored. The sidecar
+    // is co-located with its .ll (same shard subdir for new entries; same
+    // flat directory for legacy entries), so we derive its path from the
+    // stored .ll path rather than recomputing from the digest — that keeps
+    // the read path indifferent to which layout deposited the entry.
     if meta_dst_path.len() > 0 {
-        const digest = cache_index_key_digest(ks)
-        const meta_src = cd_meta_object_path(s.cache_dir, digest)
+        const meta_src = cd_derive_meta_abs_from_ll_abs(stored_abs)
         if not fs_file_exists(meta_src) {
             cache_index_record_miss(&mut s.index)
             return false
@@ -327,11 +404,13 @@ pub fn cache_driver_store(s: &mut CacheDriverState, key: CacheKey, source_path: 
     const contents = fs_read_contents(rd)
     const ks = cache_key_string(&key)
     const digest = cache_index_key_digest(ks)
-    const obj_rel = cd_concat("objects/", cd_concat(digest, ".ll"))
+    const obj_rel = cd_object_rel(digest)
     const obj_abs = cd_object_path(s.cache_dir, digest)
-    const mk = fs_make_dir_p(cd_objects_dir(s.cache_dir), 493)
+    // mkdir -p the shard subdir (objects/<dd>/) on demand. fs_make_dir_p
+    // creates intermediate components, so this also covers objects/.
+    const mk = fs_make_dir_p(cd_object_shard_dir(s.cache_dir, digest), 493)
     if not fs_write_ok(mk) {
-        eprintln("vela: cache: warning: could not create objects dir")
+        eprintln("vela: cache: warning: could not create cache shard dir")
         return
     }
     const wr = fs_write_file_atomic(obj_abs, contents)
@@ -360,29 +439,154 @@ pub fn cache_driver_store(s: &mut CacheDriverState, key: CacheKey, source_path: 
     cache_index_put(&mut s.index, entry)
 }
 
-// ---- Persist ----
+// ---- Persist (merge-on-finalize) ----
 
-pub fn cache_driver_finalize(s: &mut CacheDriverState) void {
+fn cd_lock_path(cache_dir: string) string {
+    return fs_path_join(cache_dir, "index.lock")
+}
+
+fn cd_lockdir_path(cache_dir: string) string {
+    return fs_path_join(cache_dir, "index.lock.d")
+}
+
+const CD_LOCK_MAX_RETRIES: i64 = 1024
+
+// Acquire a cross-process lock for the cache index by atomically creating
+// a lockdir at <cache_dir>/index.lock.d. mkdir(2) is atomic at the kernel
+// level: exactly one concurrent caller observes rc == 0; every other
+// caller observes rc != 0 (errno EEXIST). Lock acquisition is REQUIRED
+// for finalize: lock-free reload-merge-write is not correctness-preserving
+// under contention (see cache_driver_finalize_with_merge for the rationale
+// and the abort path).
+//
+// On contention we spin up to CD_LOCK_MAX_RETRIES times. There is NO
+// forced takeover: a stale lockdir from a crashed prior holder will
+// block acquisition for the full retry budget, after which we return
+// false. The caller (finalize) then aborts with a stderr diagnostic
+// telling the operator to manually `rmdir <cache_dir>/index.lock.d`
+// to recover.
+fn cd_try_acquire_lock(cache_dir: string) bool {
+    const lock_dir = cd_lockdir_path(cache_dir)
+    var i: i64 = 0
+    for i < CD_LOCK_MAX_RETRIES {
+        const rc = fs_mkdir(lock_dir, 493)
+        if rc == 0 { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn cd_release_lock(cache_dir: string) void {
+    fs_rmdir(cd_lockdir_path(cache_dir))
+}
+
+// Re-read the on-disk index (if any) into `out_idx`. Returns true on
+// success — including when the file is absent (out_idx is left as the
+// caller seeded it, which for an empty seed yields an empty index that
+// merges into a no-op). Returns false ONLY when the file exists but the
+// read or parse fails. The caller MUST distinguish these two outcomes
+// to avoid clobbering a populated on-disk index when transient I/O hides
+// it. See cache_driver_finalize_with_merge for the abort-on-clobber path.
+fn cd_reload_disk_index(cache_dir: string, out_idx: &mut CacheIndex) bool {
+    const ipath = cd_index_path(cache_dir)
+    if not fs_file_exists(ipath) { return true }
+    const rd = fs_read_file(ipath)
+    if not fs_read_ok(rd) { return false }
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new() }
+    var perr = TomlParseError{ line: 0, col: 0, message: "" }
+    if not toml_parse_into(fs_read_contents(rd), &mut doc, &mut perr) { return false }
+    cache_index_load_from_doc(out_idx, &doc)
+    return true
+}
+
+// Merge in-memory entries from `mem` into the disk-loaded `disk` index.
+// Conflict resolution: per-digest, in-memory wins (cache_index_put replaces
+// any existing entry with the same key). Stats are NOT summed — disk's
+// stats are kept untouched here; the writer overwrites stats with the
+// in-memory run's stats just below in the finalize function (see comment
+// at the call site).
+fn cd_merge_into(disk: &mut CacheIndex, mem: &CacheIndex) void {
+    const n = cache_index_entries_count(mem)
+    var i: i64 = 0
+    for i < n {
+        const src   = cache_index_entry_src_hash(mem, i)
+        const flags = cache_index_entry_flags_hash(mem, i)
+        const dep   = cache_index_entry_dep_hash(mem, i)
+        const tgt   = cache_index_entry_target(mem, i)
+        const path: string = cache_index_entry_path(mem, i)
+        const sz    = cache_index_entry_size(mem, i)
+        const k     = cache_create_key(src, flags, dep, tgt)
+        const e     = cache_create_entry(k, path, sz)
+        cache_index_put(disk, e)
+        i = i + 1
+    }
+}
+
+// Public merge-aware finalize. Multi-writer safe via lockdir-protected
+// reload-and-merge: we acquire <cache_dir>/index.lock.d, re-read the
+// on-disk index, union it with our in-memory entries (in-memory wins
+// on key conflicts), and write the merged TOML atomically. The lock
+// is REQUIRED — lock-free reload-merge-write is not correctness-
+// preserving (two racing writers can each reload the same snapshot,
+// merge only their own entries, and the second rename clobbers the
+// first). If lock acquisition exhausts CD_LOCK_MAX_RETRIES (e.g. a
+// stale lockdir from a crashed prior holder — there is no forced
+// takeover), we ABORT finalize with a stderr diagnostic and DO NOT
+// touch the index. We similarly abort if the on-disk index FILE EXISTS
+// but cannot be reloaded; overwriting in either state would silently
+// drop entries. The lost in-memory entries are recoverable: the
+// underlying .ll bytes are on disk and the next run will re-store
+// them (cheap miss → store). Operators recover from a stale lockdir
+// by manually running `rmdir <cache_dir>/index.lock.d`.
+pub fn cache_driver_finalize_with_merge(s: &mut CacheDriverState) void {
     if not s.enabled { return }
-    // FOLLOW-UP (C3 era): concurrent-writer race. Each process loads the
-    // index once at init and overwrites the on-disk index here at finalize,
-    // so when two processes share a cache dir the last writer wins and
-    // drops entries the other process inserted. Acceptable for the current
-    // single-builder-per-cache-dir use case (Bazel sandboxes each action
-    // into its own outputs dir). Fix path: reload-and-merge under a file
-    // lock, or move to a content-addressed index (one file per entry).
-    // TODO(p33-C3): merge-on-finalize, or per-entry files keyed by digest.
-    const text = cache_index_serialise(&s.index)
     const mk = fs_make_dir_p(s.cache_dir, 493)
     if not fs_write_ok(mk) {
         eprintln("vela: cache: warning: could not ensure cache dir at finalize")
         return
     }
+    const have_lock = cd_try_acquire_lock(s.cache_dir)
+    if not have_lock {
+        eprintln("vela: cache: error: index lock acquisition exhausted after retries; another writer may be wedged or a prior crash left a stale lockdir")
+        eprintln("vela: cache: error: aborting finalize to avoid clobbering concurrent writers; in-memory entries from this run will NOT be persisted")
+        eprintln(cd_concat("vela: cache: error: to recover, manually remove the stale lockdir: rmdir ", cd_lockdir_path(s.cache_dir)))
+        return
+    }
+    // Reload the disk index into a fresh container so `s.index`'s stats
+    // for THIS run remain visible to the in-process accessors after
+    // finalize returns. We then merge in-memory → disk and copy this
+    // run's stats onto the merged index before serialising. Stats are
+    // advisory per the spec; this overwrite is the documented behaviour.
+    var disk_idx = cache_index_default("velac2-stage2", s.triple)
     const ipath = cd_index_path(s.cache_dir)
+    const had_index = fs_file_exists(ipath)
+    const reloaded = cd_reload_disk_index(s.cache_dir, &mut disk_idx)
+    if not reloaded {
+        if had_index {
+            eprintln("vela: cache: warning: could not reload on-disk index for merge; aborting finalize to avoid clobber")
+            cd_release_lock(s.cache_dir)
+            return
+        }
+        // File absent — disk_idx remains the empty seed; proceed.
+    }
+    cd_merge_into(&mut disk_idx, &s.index)
+    // Copy this run's stats (they reflect the work done in this process)
+    // onto the merged index. We do NOT sum across runs — the spec marks
+    // these as advisory and summing across racing finalizers would
+    // double-count anyway.
+    cache_index_set_stats(&mut disk_idx, cache_index_hit_count(&s.index), cache_index_miss_count(&s.index), cache_index_eviction_count(&s.index))
+    const text = cache_index_serialise(&disk_idx)
     const wr = fs_write_file_atomic(ipath, text)
     if not fs_write_ok(wr) {
         eprintln("vela: cache: warning: could not persist cache index")
     }
+    cd_release_lock(s.cache_dir)
+}
+
+// Backwards-compatible alias. main.vl and tests call cache_driver_finalize
+// — keep that as the public entry point and delegate to the merge variant.
+pub fn cache_driver_finalize(s: &mut CacheDriverState) void {
+    cache_driver_finalize_with_merge(s)
 }
 
 // ---- Public accessors (for callers in other modules / tests) ----

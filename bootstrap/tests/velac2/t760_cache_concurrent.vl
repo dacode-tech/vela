@@ -1,0 +1,646 @@
+// t760_cache_concurrent.vl -- p33-C4 follow-up coverage for
+// tools.build.cache_driver. Two C4 changes are exercised here:
+//   * Hex-prefix object sharding (objects/<dd>/<digest>.{ll,vlmeta}) for
+//     all NEW stores, with backward-compat read of legacy FLAT entries
+//     whose recorded path is objects/<digest>.ll.
+//   * Reload-and-merge finalize that unions on-disk entries with this
+//     run's in-memory entries, so two concurrent processes sharing one
+//     --cache dir don't drop each other's stores.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.build.cache
+use tools.build.cache_io
+use tools.build.cache_driver
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn fs_rmdir(path: string) i64
+
+fn ks_of(k: &CacheKey) string {
+    return cache_key_string(k)
+}
+
+fn pass(label: string) void {
+    println(__vela_string_concat("PASS ", label))
+}
+
+fn fail(label: string) void {
+    println(__vela_string_concat("FAIL ", label))
+}
+
+fn ensure_dir(p: string) bool {
+    return fs_write_ok(fs_make_dir_p(p, 493))
+}
+
+// Compose the absolute path that the driver SHOULD have written for a
+// given digest under the C4 sharded layout. Mirrors the private helpers
+// cd_object_rel / cd_meta_object_rel in cache_driver.vl.
+fn sharded_ll_abs(cache_dir: string, dgst: string) string {
+    const shard = dgst.slice(0, 2)
+    const rel = __vela_string_concat("objects/", __vela_string_concat(shard, __vela_string_concat("/", __vela_string_concat(dgst, ".ll"))))
+    return fs_path_join(cache_dir, rel)
+}
+
+fn sharded_meta_abs(cache_dir: string, dgst: string) string {
+    const shard = dgst.slice(0, 2)
+    const rel = __vela_string_concat("objects/", __vela_string_concat(shard, __vela_string_concat("/", __vela_string_concat(dgst, ".vlmeta"))))
+    return fs_path_join(cache_dir, rel)
+}
+
+fn sharded_dir_abs(cache_dir: string, dgst: string) string {
+    const shard = dgst.slice(0, 2)
+    return fs_path_join(cache_dir, __vela_string_concat("objects/", shard))
+}
+
+fn main() i32 {
+    const tmp_ptr = getenv("TEST_TMPDIR")
+    if tmp_ptr == 0 { return 1 }
+    const tmp_root = string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
+    const empty_deps = List<string>.new()
+
+    // ---------------------------------------------------------------
+    // Case 1: digest "<dd>..." produces sharded relative path
+    //         objects/<dd>/<digest>.ll on disk after a store.
+    // ---------------------------------------------------------------
+    const c1_dir = fs_path_join(tmp_root, "t760_c1")
+    if not ensure_dir(c1_dir) {
+        fail("c1:setup")
+        return 10
+    }
+    const c1_work = fs_path_join(tmp_root, "t760_c1_work")
+    if not ensure_dir(c1_work) {
+        fail("c1:work")
+        return 11
+    }
+    var s1 = cache_driver_init(c1_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_enabled(&s1) {
+        fail("c1:enabled")
+        return 12
+    }
+    const src1 = r"pub fn one() i32 { return 1 }"
+    const k1 = cache_driver_compose_key(&s1, "one.vl", src1, &empty_deps)
+    const ll1 = fs_path_join(c1_work, "one.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll1, "; ll one\n")) {
+        fail("c1:writell")
+        return 13
+    }
+    cache_driver_store(&mut s1, k1, "one.vl", ll1, "")
+    if cache_driver_entries(&s1) != 1 {
+        fail("c1:entries")
+        return 14
+    }
+    const dgst1 = cache_index_key_digest(ks_of(&k1))
+    const ll1_abs = sharded_ll_abs(c1_dir, dgst1)
+    if not fs_file_exists(ll1_abs) {
+        fail("c1:ll_at_shard")
+        return 15
+    }
+    pass("c1:sharded_ll_path")
+
+    // ---------------------------------------------------------------
+    // Case 2: sidecar lives in the SAME shard subdir as its .ll.
+    // ---------------------------------------------------------------
+    const meta_src_2 = fs_path_join(c1_work, "two.vlmeta")
+    if not fs_write_ok(fs_write_file_atomic(meta_src_2, "# meta two\n")) {
+        fail("c2:writemeta")
+        return 20
+    }
+    const src2 = r"pub fn two() i32 { return 2 }"
+    const k2 = cache_driver_compose_key(&s1, "two.vl", src2, &empty_deps)
+    const ll2 = fs_path_join(c1_work, "two.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll2, "; ll two\n")) {
+        fail("c2:writell")
+        return 21
+    }
+    cache_driver_store(&mut s1, k2, "two.vl", ll2, meta_src_2)
+    const dgst2 = cache_index_key_digest(ks_of(&k2))
+    const meta2_abs = sharded_meta_abs(c1_dir, dgst2)
+    if not fs_file_exists(meta2_abs) {
+        fail("c2:sidecar_at_shard")
+        return 22
+    }
+    pass("c2:sharded_sidecar_path")
+
+    // ---------------------------------------------------------------
+    // Case 3: shard subdir <cache_dir>/objects/<dd>/ exists on disk
+    //         after a store.
+    // ---------------------------------------------------------------
+    if not fs_dir_exists(sharded_dir_abs(c1_dir, dgst1)) {
+        fail("c3:shard_dir")
+        return 30
+    }
+    pass("c3:shard_subdir_created")
+
+    // ---------------------------------------------------------------
+    // Case 4: hit through sharded path after finalize+reload.
+    // ---------------------------------------------------------------
+    cache_driver_finalize(&mut s1)
+    var s1b = cache_driver_init(c1_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_index_loaded(&s1b) {
+        fail("c4:reload")
+        return 40
+    }
+    if cache_driver_entries(&s1b) != 2 {
+        fail("c4:entries")
+        return 41
+    }
+    const k1b = cache_driver_compose_key(&s1b, "one.vl", src1, &empty_deps)
+    const out1 = fs_path_join(c1_work, "out_one.ll")
+    if not cache_driver_try_hit(&mut s1b, &k1b, out1, "") {
+        fail("c4:hit")
+        return 42
+    }
+    const rd1 = fs_read_file(out1)
+    if not fs_read_ok(rd1) {
+        fail("c4:read")
+        return 43
+    }
+    if fs_read_contents(rd1) != "; ll one\n" {
+        fail("c4:bytes")
+        return 44
+    }
+    pass("c4:hit_through_shard")
+
+    // ---------------------------------------------------------------
+    // Case 5: backward-compat. Build a synthetic CacheIndex containing
+    //         a FLAT-layout entry (output_path = "objects/<digest>.ll"
+    //         and the .ll file at the flat absolute location). Serialise
+    //         it to <c5>/index.toml. Re-init the driver -> try_hit
+    //         must resolve via the recorded flat path.
+    // ---------------------------------------------------------------
+    const c5_dir = fs_path_join(tmp_root, "t760_c5")
+    if not ensure_dir(c5_dir) {
+        fail("c5:setup")
+        return 50
+    }
+    if not ensure_dir(fs_path_join(c5_dir, "objects")) {
+        fail("c5:objs")
+        return 51
+    }
+    // Compose the same key the driver would compose so the on-disk
+    // entry matches a future driver-side compose_key. The CACHE_FORMAT_VERSION
+    // bump in flags_hash is invisible to us here -- we just init the
+    // driver once to learn flags_hash, then build a key with it.
+    var s5_probe = cache_driver_init(c5_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    const src5 = r"pub fn legacy() i32 { return 5 }"
+    const k5 = cache_driver_compose_key(&s5_probe, "legacy.vl", src5, &empty_deps)
+    const dgst5 = cache_index_key_digest(ks_of(&k5))
+    const flat_rel = __vela_string_concat("objects/", __vela_string_concat(dgst5, ".ll"))
+    const flat_abs = fs_path_join(c5_dir, flat_rel)
+    const flat_body = "; legacy flat ll\n"
+    if not fs_write_ok(fs_write_file_atomic(flat_abs, flat_body)) {
+        fail("c5:writeflat")
+        return 52
+    }
+    // Build the synthetic index off to the side, serialise, write to
+    // <c5>/index.toml, then re-init the driver against c5_dir.
+    var seed_idx = cache_index_default("velac2-stage2", "tgt-x")
+    const flat_entry = cache_create_entry(k5, flat_rel, flat_body.len())
+    cache_index_put(&mut seed_idx, flat_entry)
+    const idx_text = cache_index_serialise(&seed_idx)
+    if not fs_write_ok(fs_write_file_atomic(fs_path_join(c5_dir, "index.toml"), idx_text)) {
+        fail("c5:writeidx")
+        return 53
+    }
+    var s5 = cache_driver_init(c5_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_index_loaded(&s5) {
+        fail("c5:reload")
+        return 54
+    }
+    if cache_driver_entries(&s5) != 1 {
+        fail("c5:entries")
+        return 55
+    }
+    const k5b = cache_driver_compose_key(&s5, "legacy.vl", src5, &empty_deps)
+    const c5_work = fs_path_join(tmp_root, "t760_c5_work")
+    if not ensure_dir(c5_work) {
+        fail("c5:work")
+        return 56
+    }
+    const out5 = fs_path_join(c5_work, "out_legacy.ll")
+    if not cache_driver_try_hit(&mut s5, &k5b, out5, "") {
+        fail("c5:hit")
+        return 57
+    }
+    const rd5 = fs_read_file(out5)
+    if not fs_read_ok(rd5) {
+        fail("c5:read")
+        return 58
+    }
+    if fs_read_contents(rd5) != flat_body {
+        fail("c5:bytes")
+        return 59
+    }
+    pass("c5:flat_backcompat_hit")
+
+    // ---------------------------------------------------------------
+    // Case 6: merge-on-finalize. Simulate two writers sharing one
+    //         --cache dir.
+    //         A: init -> store X1.
+    //         B: init at the SAME time as A (so B sees an empty
+    //            on-disk index).
+    //         Both store; A finalizes; B finalizes (B's reload-and-
+    //         merge must pick up X1 from the on-disk index A wrote).
+    //         Reload from disk: BOTH X1 and X2 must be present.
+    // ---------------------------------------------------------------
+    const c6_dir = fs_path_join(tmp_root, "t760_c6")
+    if not ensure_dir(c6_dir) {
+        fail("c6:setup")
+        return 60
+    }
+    const c6_work = fs_path_join(tmp_root, "t760_c6_work")
+    if not ensure_dir(c6_work) {
+        fail("c6:work")
+        return 61
+    }
+    var sa = cache_driver_init(c6_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    var sb = cache_driver_init(c6_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    const src_x1 = r"pub fn x1() i32 { return 11 }"
+    const src_x2 = r"pub fn x2() i32 { return 22 }"
+    const k_x1 = cache_driver_compose_key(&sa, "x1.vl", src_x1, &empty_deps)
+    const k_x2 = cache_driver_compose_key(&sb, "x2.vl", src_x2, &empty_deps)
+    const ll_x1 = fs_path_join(c6_work, "x1.ll")
+    const ll_x2 = fs_path_join(c6_work, "x2.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll_x1, "; x1\n")) {
+        fail("c6:wx1")
+        return 62
+    }
+    if not fs_write_ok(fs_write_file_atomic(ll_x2, "; x2\n")) {
+        fail("c6:wx2")
+        return 63
+    }
+    cache_driver_store(&mut sa, k_x1, "x1.vl", ll_x1, "")
+    cache_driver_store(&mut sb, k_x2, "x2.vl", ll_x2, "")
+    cache_driver_finalize(&mut sa)
+    cache_driver_finalize(&mut sb)
+    var s_reload = cache_driver_init(c6_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_index_loaded(&s_reload) {
+        fail("c6:reload")
+        return 64
+    }
+    if cache_driver_entries(&s_reload) != 2 {
+        fail("c6:entries")
+        return 65
+    }
+    const k_x1b = cache_driver_compose_key(&s_reload, "x1.vl", src_x1, &empty_deps)
+    const k_x2b = cache_driver_compose_key(&s_reload, "x2.vl", src_x2, &empty_deps)
+    const out_x1 = fs_path_join(c6_work, "out_x1.ll")
+    const out_x2 = fs_path_join(c6_work, "out_x2.ll")
+    if not cache_driver_try_hit(&mut s_reload, &k_x1b, out_x1, "") {
+        fail("c6:hit_x1")
+        return 66
+    }
+    if not cache_driver_try_hit(&mut s_reload, &k_x2b, out_x2, "") {
+        fail("c6:hit_x2")
+        return 67
+    }
+    const rdx1 = fs_read_file(out_x1)
+    const rdx2 = fs_read_file(out_x2)
+    if not fs_read_ok(rdx1) {
+        fail("c6:read_x1")
+        return 68
+    }
+    if not fs_read_ok(rdx2) {
+        fail("c6:read_x2")
+        return 69
+    }
+    if fs_read_contents(rdx1) != "; x1\n" {
+        fail("c6:bytes_x1")
+        return 70
+    }
+    if fs_read_contents(rdx2) != "; x2\n" {
+        fail("c6:bytes_x2")
+        return 71
+    }
+    pass("c6:merge_on_finalize")
+
+    // ---------------------------------------------------------------
+    // Case 7: lock contention without a pre-existing on-disk index.
+    //         Pre-create the lockdir at <cache_dir>/index.lock.d so
+    //         every mkdir in cd_try_acquire_lock fails. After
+    //         CD_LOCK_MAX_RETRIES the acquire returns false; finalize
+    //         emits the recovery diagnostic and aborts WITHOUT writing
+    //         any index file. There is NO forced takeover — the lockdir
+    //         is intentionally left in place. Operator recovery is
+    //         covered in case 10.
+    // ---------------------------------------------------------------
+    const c7_dir = fs_path_join(tmp_root, "t760_c7")
+    if not ensure_dir(c7_dir) {
+        fail("c7:setup")
+        return 80
+    }
+    const c7_work = fs_path_join(tmp_root, "t760_c7_work")
+    if not ensure_dir(c7_work) {
+        fail("c7:work")
+        return 81
+    }
+    var s7 = cache_driver_init(c7_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    const src7 = r"pub fn locked() i32 { return 7 }"
+    const k7 = cache_driver_compose_key(&s7, "locked.vl", src7, &empty_deps)
+    const ll7 = fs_path_join(c7_work, "locked.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll7, "; locked\n")) {
+        fail("c7:wll")
+        return 82
+    }
+    cache_driver_store(&mut s7, k7, "locked.vl", ll7, "")
+    // Hold the lock by pre-creating the lockdir.
+    const lock7 = fs_path_join(c7_dir, "index.lock.d")
+    if not ensure_dir(lock7) {
+        fail("c7:lock")
+        return 83
+    }
+    cache_driver_finalize(&mut s7)
+    // Lockdir must still be present — finalize must not silently clear
+    // someone else's lock.
+    if not fs_dir_exists(lock7) {
+        fail("c7:lockdir_gone")
+        return 84
+    }
+    // No on-disk index file should have been created.
+    var s7b = cache_driver_init(c7_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if cache_driver_index_loaded(&s7b) {
+        fail("c7:index_should_not_exist")
+        return 85
+    }
+    if cache_driver_entries(&s7b) != 0 {
+        fail("c7:entries_should_be_zero")
+        return 86
+    }
+    pass("c7:lock_contention_aborts_no_write")
+
+    // ---------------------------------------------------------------
+    // Case 8: truly interleaved RMW. With X0 pre-existing on disk,
+    //         A and B both init (each loads {X0}), each store an
+    //         entry, and finalize in B-then-A order so A's reload
+    //         observes B's merged write.
+    //
+    //         Sequence:
+    //           1. seed.init / store X0 / finalize → disk = {X0}
+    //           2. sa.init  → loads {X0}
+    //           3. sb.init  → loads {X0}
+    //           4. sa stores X1 → A in-memory {X0, X1}
+    //           5. sb stores X2 → B in-memory {X0, X2}
+    //           6. sb.finalize → reload {X0}, merge with {X0,X2},
+    //                            write {X0, X2}
+    //           7. sa.finalize → reload {X0, X2}, merge with
+    //                            {X0,X1}, write {X0, X1, X2}
+    //         A reloader sees ALL THREE entries (X0, X1, X2). The
+    //         critical assertion is that B's earlier write of X2
+    //         survives A's later finalize — that's the merge doing
+    //         its job.
+    // ---------------------------------------------------------------
+    const c8_dir = fs_path_join(tmp_root, "t760_c8")
+    if not ensure_dir(c8_dir) {
+        fail("c8:setup")
+        return 90
+    }
+    const c8_work = fs_path_join(tmp_root, "t760_c8_work")
+    if not ensure_dir(c8_work) {
+        fail("c8:work")
+        return 91
+    }
+    // Pre-seed the on-disk index with X0 via a throwaway driver.
+    var s_seed8 = cache_driver_init(c8_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    const src_y0 = r"pub fn y0() i32 { return 100 }"
+    const k_y0 = cache_driver_compose_key(&s_seed8, "y0.vl", src_y0, &empty_deps)
+    const ll_y0 = fs_path_join(c8_work, "y0.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll_y0, "; y0\n")) {
+        fail("c8:wy0")
+        return 92
+    }
+    cache_driver_store(&mut s_seed8, k_y0, "y0.vl", ll_y0, "")
+    cache_driver_finalize(&mut s_seed8)
+
+    var sa8 = cache_driver_init(c8_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    var sb8 = cache_driver_init(c8_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if cache_driver_entries(&sa8) != 1 {
+        fail("c8:sa_loads_x0")
+        return 93
+    }
+    if cache_driver_entries(&sb8) != 1 {
+        fail("c8:sb_loads_x0")
+        return 94
+    }
+    const src_y1 = r"pub fn y1() i32 { return 101 }"
+    const src_y2 = r"pub fn y2() i32 { return 202 }"
+    const k_y1 = cache_driver_compose_key(&sa8, "y1.vl", src_y1, &empty_deps)
+    const k_y2 = cache_driver_compose_key(&sb8, "y2.vl", src_y2, &empty_deps)
+    const ll_y1 = fs_path_join(c8_work, "y1.ll")
+    const ll_y2 = fs_path_join(c8_work, "y2.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll_y1, "; y1\n")) {
+        fail("c8:wy1")
+        return 95
+    }
+    if not fs_write_ok(fs_write_file_atomic(ll_y2, "; y2\n")) {
+        fail("c8:wy2")
+        return 96
+    }
+    // Interleaved: A and B both store; B finalizes first so A's later
+    // finalize must reload B's union and merge X1 onto it.
+    cache_driver_store(&mut sa8, k_y1, "y1.vl", ll_y1, "")
+    cache_driver_store(&mut sb8, k_y2, "y2.vl", ll_y2, "")
+    cache_driver_finalize(&mut sb8)
+    cache_driver_finalize(&mut sa8)
+    var s8r = cache_driver_init(c8_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_index_loaded(&s8r) {
+        fail("c8:reload")
+        return 97
+    }
+    if cache_driver_entries(&s8r) != 3 {
+        fail("c8:entries")
+        return 98
+    }
+    const k_y0b = cache_driver_compose_key(&s8r, "y0.vl", src_y0, &empty_deps)
+    const k_y1b = cache_driver_compose_key(&s8r, "y1.vl", src_y1, &empty_deps)
+    const k_y2b = cache_driver_compose_key(&s8r, "y2.vl", src_y2, &empty_deps)
+    const out_y0 = fs_path_join(c8_work, "out_y0.ll")
+    const out_y1 = fs_path_join(c8_work, "out_y1.ll")
+    const out_y2 = fs_path_join(c8_work, "out_y2.ll")
+    if not cache_driver_try_hit(&mut s8r, &k_y0b, out_y0, "") {
+        fail("c8:hit_y0")
+        return 99
+    }
+    if not cache_driver_try_hit(&mut s8r, &k_y1b, out_y1, "") {
+        fail("c8:hit_y1")
+        return 100
+    }
+    if not cache_driver_try_hit(&mut s8r, &k_y2b, out_y2, "") {
+        fail("c8:hit_y2")
+        return 101
+    }
+    pass("c8:interleaved_rmw_preserves_all_three")
+
+    // ---------------------------------------------------------------
+    // Case 9: stale lockdir from a "crashed" prior holder + populated
+    //         on-disk index. Verifies the no-takeover policy and the
+    //         abort-on-lock-failure contract: lock acquisition exhausts
+    //         CD_LOCK_MAX_RETRIES, finalize emits a stderr diagnostic
+    //         and returns WITHOUT touching the on-disk index. The
+    //         in-memory entry from this run is NOT persisted (it would
+    //         silently clobber a concurrent writer otherwise). The
+    //         lockdir is left in place for the operator to clear
+    //         manually — see case 10 for the recovery flow.
+    // ---------------------------------------------------------------
+    const c9_dir = fs_path_join(tmp_root, "t760_c9")
+    if not ensure_dir(c9_dir) {
+        fail("c9:setup")
+        return 110
+    }
+    const c9_work = fs_path_join(tmp_root, "t760_c9_work")
+    if not ensure_dir(c9_work) {
+        fail("c9:work")
+        return 111
+    }
+    // Pre-seed disk index with Z0 via a throwaway driver.
+    var s_seed9 = cache_driver_init(c9_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    const src_z0 = r"pub fn z0() i32 { return 900 }"
+    const k_z0 = cache_driver_compose_key(&s_seed9, "z0.vl", src_z0, &empty_deps)
+    const ll_z0 = fs_path_join(c9_work, "z0.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll_z0, "; z0\n")) {
+        fail("c9:wz0")
+        return 112
+    }
+    cache_driver_store(&mut s_seed9, k_z0, "z0.vl", ll_z0, "")
+    cache_driver_finalize(&mut s_seed9)
+    // Simulate a crashed prior holder: pre-create the lockdir AFTER
+    // the seed finalize so it stays for the next run.
+    const lock9 = fs_path_join(c9_dir, "index.lock.d")
+    if not ensure_dir(lock9) {
+        fail("c9:lock")
+        return 113
+    }
+    var s9 = cache_driver_init(c9_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if cache_driver_entries(&s9) != 1 {
+        fail("c9:loads_z0")
+        return 114
+    }
+    const src_z1 = r"pub fn z1() i32 { return 901 }"
+    const k_z1 = cache_driver_compose_key(&s9, "z1.vl", src_z1, &empty_deps)
+    const ll_z1 = fs_path_join(c9_work, "z1.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll_z1, "; z1\n")) {
+        fail("c9:wz1")
+        return 115
+    }
+    cache_driver_store(&mut s9, k_z1, "z1.vl", ll_z1, "")
+    // No takeover: this finalize will exhaust CD_LOCK_MAX_RETRIES,
+    // print the recovery diagnostic, and abort without touching the
+    // on-disk index. Z1 is NOT persisted.
+    cache_driver_finalize(&mut s9)
+    // Lockdir must still be present — finalize must not silently
+    // clear someone else's lock.
+    if not fs_dir_exists(lock9) {
+        fail("c9:lockdir_gone")
+        return 116
+    }
+    // Reload in a fresh driver and assert seed-only state: only Z0,
+    // not Z1, is persisted on disk.
+    var s9r = cache_driver_init(c9_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_index_loaded(&s9r) {
+        fail("c9:reload")
+        return 117
+    }
+    if cache_driver_entries(&s9r) != 1 {
+        fail("c9:entries_should_be_seed_only")
+        return 118
+    }
+    const k_z0b = cache_driver_compose_key(&s9r, "z0.vl", src_z0, &empty_deps)
+    const out_z0 = fs_path_join(c9_work, "out_z0.ll")
+    if not cache_driver_try_hit(&mut s9r, &k_z0b, out_z0, "") {
+        fail("c9:hit_z0")
+        return 119
+    }
+    const k_z1b_miss = cache_driver_compose_key(&s9r, "z1.vl", src_z1, &empty_deps)
+    const out_z1_miss = fs_path_join(c9_work, "out_z1_miss.ll")
+    if cache_driver_try_hit(&mut s9r, &k_z1b_miss, out_z1_miss, "") {
+        fail("c9:z1_should_not_be_persisted")
+        return 120
+    }
+    pass("c9:stale_lockdir_aborts_finalize_no_clobber")
+
+    // ---------------------------------------------------------------
+    // Case 10: operator recovery from a stale lockdir. Same setup as
+    //          case 9 (stale lockdir blocks first finalize), then the
+    //          operator manually rmdir's the lockdir and a subsequent
+    //          finalize succeeds and persists the in-memory entry.
+    // ---------------------------------------------------------------
+    const c10_dir = fs_path_join(tmp_root, "t760_c10")
+    if not ensure_dir(c10_dir) {
+        fail("c10:setup")
+        return 130
+    }
+    const c10_work = fs_path_join(tmp_root, "t760_c10_work")
+    if not ensure_dir(c10_work) {
+        fail("c10:work")
+        return 131
+    }
+    var s_seed10 = cache_driver_init(c10_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    const src_w0 = r"pub fn w0() i32 { return 1000 }"
+    const k_w0 = cache_driver_compose_key(&s_seed10, "w0.vl", src_w0, &empty_deps)
+    const ll_w0 = fs_path_join(c10_work, "w0.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll_w0, "; w0\n")) {
+        fail("c10:ww0")
+        return 132
+    }
+    cache_driver_store(&mut s_seed10, k_w0, "w0.vl", ll_w0, "")
+    cache_driver_finalize(&mut s_seed10)
+    const lock10 = fs_path_join(c10_dir, "index.lock.d")
+    if not ensure_dir(lock10) {
+        fail("c10:lock")
+        return 133
+    }
+    var s10 = cache_driver_init(c10_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if cache_driver_entries(&s10) != 1 {
+        fail("c10:loads_w0")
+        return 134
+    }
+    const src_w1 = r"pub fn w1() i32 { return 1001 }"
+    const k_w1 = cache_driver_compose_key(&s10, "w1.vl", src_w1, &empty_deps)
+    const ll_w1 = fs_path_join(c10_work, "w1.ll")
+    if not fs_write_ok(fs_write_file_atomic(ll_w1, "; w1\n")) {
+        fail("c10:ww1")
+        return 135
+    }
+    cache_driver_store(&mut s10, k_w1, "w1.vl", ll_w1, "")
+    // First finalize: blocked by stale lockdir, aborts.
+    cache_driver_finalize(&mut s10)
+    // Operator recovery: manually clear the stale lockdir.
+    if fs_rmdir(lock10) != 0 {
+        fail("c10:operator_rmdir")
+        return 136
+    }
+    if fs_dir_exists(lock10) {
+        fail("c10:lockdir_still_present")
+        return 137
+    }
+    // Second finalize: lock acquired, W1 merged into the on-disk
+    // index alongside the seeded W0.
+    cache_driver_finalize(&mut s10)
+    var s10r = cache_driver_init(c10_dir, "tgt-x", true, false, "", true, true, false, false, "", "", "")
+    if not cache_driver_index_loaded(&s10r) {
+        fail("c10:reload")
+        return 138
+    }
+    if cache_driver_entries(&s10r) != 2 {
+        fail("c10:entries")
+        return 139
+    }
+    const k_w0b = cache_driver_compose_key(&s10r, "w0.vl", src_w0, &empty_deps)
+    const k_w1b = cache_driver_compose_key(&s10r, "w1.vl", src_w1, &empty_deps)
+    const out_w0 = fs_path_join(c10_work, "out_w0.ll")
+    const out_w1 = fs_path_join(c10_work, "out_w1.ll")
+    if not cache_driver_try_hit(&mut s10r, &k_w0b, out_w0, "") {
+        fail("c10:hit_w0")
+        return 140
+    }
+    if not cache_driver_try_hit(&mut s10r, &k_w1b, out_w1, "") {
+        fail("c10:hit_w1")
+        return 141
+    }
+    pass("c10:operator_recovery_persists_after_rmdir")
+
+    return 0
+}

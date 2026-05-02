@@ -547,6 +547,18 @@ pub fn cache_index_record_eviction(idx: &mut CacheIndex) void {
     idx.stats = s
 }
 
+// Cross-module stats setter for callers (e.g. cache_driver finalize) that
+// need to overwrite stats with values produced in another scope rather
+// than incrementally via record_*. Stats are advisory; this is the
+// supported way to install an externally-computed snapshot.
+pub fn cache_index_set_stats(idx: &mut CacheIndex, hits: i64, misses: i64, evictions: i64) void {
+    var s: CacheStats = idx.stats
+    cache_stats_set_hits(&mut s, hits)
+    cache_stats_set_misses(&mut s, misses)
+    cache_stats_set_evictions(&mut s, evictions)
+    idx.stats = s
+}
+
 // Hex-digest helper exposed for callers that want to know the on-disk
 // section name for a given composite key string.
 pub fn cache_index_key_digest(key_string: string) string {
