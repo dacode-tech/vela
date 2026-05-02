@@ -18,11 +18,19 @@ use std.fs
 use std.fs_io
 use tools.mod.build_plan
 use tools.mod.build_detect
+use tools.mod.build_externals
 use tools.mod.use_scan
 use tools.mod.manifest_parse
 
-fn detect_external_uses(all_srcs: &List<string>, pkg_names: &List<string>) List<string>
 fn bd_build_unit_argv(plan: &BuildPlan, unit_i: i64, velac_path: string, cache_dir: string) List<string>
+
+fn ext_resolve_externals(project_root: string, project_pkg_names: &List<string>, project_uses: &List<string>) ExternalsResult
+fn ext_ok(r: &ExternalsResult) bool
+fn ext_error_msg(r: &ExternalsResult) string
+fn ext_unit_count(r: &ExternalsResult) i64
+fn ext_unit_name(r: &ExternalsResult, i: i64) string
+fn ext_unit_source_count(r: &ExternalsResult, i: i64) i64
+fn ext_unit_source_at(r: &ExternalsResult, unit_i: i64, src_i: i64) string
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -522,7 +530,48 @@ pub fn run_mod_build(
         return r
     }
 
-    // 4. Build BuildPlan.
+    // 4. Pre-scan project sources for the deduped set of `use` paths
+    //    (std.* already filtered by use_scan).
+    var project_uses = List<string>.new()
+    var ui: i64 = 0
+    for ui < pkg_src_flat.len() {
+        const sp: string = pkg_src_flat[ui]
+        const us = scan_uses_in_file(sp)
+        if use_scan_ok(&us) {
+            const uc = use_scan_count(&us)
+            var k: i64 = 0
+            for k < uc {
+                const u = use_scan_at(&us, k)
+                if not list_has(&project_uses, u) { project_uses.push(u) }
+                k = k + 1
+            }
+        }
+        ui = ui + 1
+    }
+
+    // 5. Resolve externals (vela.lock + vendor/<name>/<version>/...).
+    const ext = ext_resolve_externals(project_root, &pkg_names, &project_uses)
+    if not ext_ok(&ext) {
+        r.error_msg = ext_error_msg(&ext)
+        return r
+    }
+
+    // External pkg names participate in compute_pkg_deps so the topo sort
+    // can order externals before their consumers.
+    var all_pkg_names = List<string>.new()
+    var pn: i64 = 0
+    for pn < pkg_names.len() {
+        all_pkg_names.push(pkg_names[pn])
+        pn = pn + 1
+    }
+    const ext_n = ext_unit_count(&ext)
+    var en: i64 = 0
+    for en < ext_n {
+        all_pkg_names.push(ext_unit_name(&ext, en))
+        en = en + 1
+    }
+
+    // 6. Build BuildPlan: intra-project units, then external units.
     var plan = empty_build_plan()
     build_plan_set_paths(&mut plan, project_root, out_dir, cache_dir)
 
@@ -537,80 +586,51 @@ pub fn run_mod_build(
             srcs.push(pkg_src_flat[src_base + s])
             s = s + 1
         }
-        const deps = compute_pkg_deps(&srcs, name, &pkg_names)
+        const deps = compute_pkg_deps(&srcs, name, &all_pkg_names)
         build_plan_add_unit(&mut plan, name, &srcs, &deps)
         src_base = src_base + cnt
         p = p + 1
     }
 
-    // 5. Topo sort.
+    // TODO(D2B): close external→external transitive closure when vendored dep
+    // is not directly used by project.
+    // External units reuse known package-name scan for direct deps.
+    var eu: i64 = 0
+    for eu < ext_n {
+        const ename = ext_unit_name(&ext, eu)
+        const esc = ext_unit_source_count(&ext, eu)
+        var esrcs = List<string>.new()
+        var es: i64 = 0
+        for es < esc {
+            esrcs.push(ext_unit_source_at(&ext, eu, es))
+            es = es + 1
+        }
+        const edeps = compute_pkg_deps(&esrcs, ename, &all_pkg_names)
+        build_plan_add_unit(&mut plan, ename, &esrcs, &edeps)
+        eu = eu + 1
+    }
+
+    // 7. Topo sort.
     const ts = build_plan_topo_sort(&mut plan)
     if ts != 0 {
         r.error_msg = "dependency cycle detected"
         return r
     }
 
-    // 5b. Detect external dependencies (Gap A — fixup-2 review).
-    //
-    // `vela mod build` D1 has no plumbing for vela.lock / vendor metas →
-    // any `use` that doesn't resolve to an intra-project package would
-    // compile WITHOUT the corresponding `--dep-meta`, silently
-    // miscompiling under the heap-pointer-as-int default (P-LIVE-048
-    // class). We refuse to execute such a build.
-    //
-    // Note: `vela mod vendor` writes deps under `vendor/`, but discovery
-    // (find_packages) deliberately skips that segment because vendored
-    // packages have their own manifest semantics (vendor/manifest.toml)
-    // and currently aren't first-class intra-project packages. So
-    // vendoring is NOT a recovery path today — D2 must plumb both
-    // vela.lock and vendor metas into the argv builder.
-    //
-    // TODO(D2): plumb vela.lock + vendor `.vlmeta` files into the argv
-    // builder and remove this guard.
-    const externals = detect_external_uses(&pkg_src_flat, &pkg_names)
-    if externals.len() > 0 {
-        var ext_msg = "vela mod build does not yet support external dependencies. Found: ["
-        var ei: i64 = 0
-        for ei < externals.len() {
-            if ei > 0 { ext_msg = mb_concat(ext_msg, ", ") }
-            ext_msg = mb_concat(ext_msg, externals[ei])
-            ei = ei + 1
-        }
-        ext_msg = mb_concat(ext_msg, "]. External (vela.lock / vendor) dependencies are not yet supported by `vela mod build`; this will land in D2.")
-        if dry_run {
-            // Warn but proceed: dry-run is a planning aid, not an
-            // execution path, so it's safer to surface the plan.
-            r.ok = true
-            var pt = build_plan_format_dry_run(&plan)
-            pt = mb_concat(pt, "\n\nWARNING: external dependencies detected:\n")
-            var ej: i64 = 0
-            for ej < externals.len() {
-                pt = mb_concat(pt, "  [external] ")
-                pt = mb_concat(pt, externals[ej])
-                pt = mb_concat(pt, "\n")
-                ej = ej + 1
-            }
-            r.plan_text = pt
-            return r
-        }
-        r.error_msg = ext_msg
-        return r
-    }
-
-    // 6. Dry run shortcut.
+    // 8. Dry run shortcut.
     if dry_run {
         r.ok = true
         r.plan_text = build_plan_format_dry_run(&plan)
         return r
     }
 
-    // 7. Ensure out_dir exists.
+    // 9. Ensure out_dir exists.
     if not fs_write_ok(fs_make_dir_p(out_dir, 493)) {
         r.error_msg = mb_concat("could not create out dir: ", out_dir)
         return r
     }
 
-    // 8. Execute units sequentially.
+    // 10. Execute units sequentially.
     return execute_plan_local(&plan, velac_path, cache_dir, verbose)
 }
 

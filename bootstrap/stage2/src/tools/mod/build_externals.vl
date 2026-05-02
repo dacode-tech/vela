@@ -1,0 +1,341 @@
+// tools/mod/build_externals.vl -- resolve external (vendored) packages into
+// BuildPlan units for `vela mod build` (P3.3 phase D2A-W2).
+//
+// Pipeline:
+//   1. Classify project `use` paths into externals (those that don't resolve
+//      to an intra-project package, std.* already dropped by use_scan).
+//   2. Load <project_root>/vela.lock; for each external `use` path, longest-
+//      prefix match against lockfile entry names.
+//   3. For each matched lockfile entry, verify
+//      <project_root>/vendor/<name>/<version>/ exists and walk it for .vl
+//      files; emit one external unit per matched lockfile entry.
+//
+// Outputs are stored as parallel arrays per H-S2-005/-007.
+//
+// Hazards:
+//   - H-S2-001: all pub fns prefixed `ext_*`.
+//   - H-S2-002: NO `||` / `&&`; use `or` / `and` / `not`.
+//   - H-S2-003: cross-module struct field reads via pub-fn accessors only
+//     (lockfile_entry_*, entry_count, classify_external_uses).
+//   - H-S2-005/-007: parallel-array discipline.
+//   - H-S2-008: index a List<string> through a typed local.
+
+use std.fs
+use std.fs_io
+use tools.mod.lockfile
+use tools.mod.lockfile_parse
+use tools.mod.build_detect
+
+fn fs_dir_exists(path: string) bool
+fn fs_file_exists(path: string) bool
+fn fs_walk(path: string, max_depth: i64) FsListResult
+fn fs_list_ok(r: FsListResult) bool
+fn fs_list_count(r: FsListResult) i64
+fn fs_list_entry_at(r: FsListResult, i: i64) string
+fn fs_list_error_code(r: FsListResult) i64
+
+fn classify_external_uses(uses: &List<string>, pkg_names: &List<string>) List<string>
+
+fn entry_count(lf: &Lockfile) i64
+fn lockfile_entry_name(lf: &Lockfile, i: i64) string
+fn lockfile_entry_version(lf: &Lockfile, i: i64) string
+fn load_lockfile_from_path(path: string) LockfileParseResult
+fn lockfile_parse_ok(r: &LockfileParseResult) bool
+fn lockfile_parse_error_msg(r: &LockfileParseResult) string
+fn lockfile_parse_get(r: &LockfileParseResult) Lockfile
+
+fn __vela_string_concat(a: string, b: string) string
+
+// ---- Result type ----
+
+pub struct ExternalsResult {
+    ok: bool
+    error_msg: string
+    names: List<string>
+    versions: List<string>
+    vendor_dirs: List<string>
+    src_counts: List<i64>
+    src_flat: List<string>
+}
+
+pub fn ext_ok(r: &ExternalsResult) bool { r.ok }
+pub fn ext_error_msg(r: &ExternalsResult) string { r.error_msg }
+
+pub fn ext_unit_count(r: &ExternalsResult) i64 {
+    const xs: List<string> = r.names
+    return xs.len()
+}
+
+pub fn ext_unit_name(r: &ExternalsResult, i: i64) string {
+    const xs: List<string> = r.names              // H-S2-008
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn ext_unit_version(r: &ExternalsResult, i: i64) string {
+    const xs: List<string> = r.versions           // H-S2-008
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn ext_unit_vendor_dir(r: &ExternalsResult, i: i64) string {
+    const xs: List<string> = r.vendor_dirs        // H-S2-008
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn ext_unit_source_count(r: &ExternalsResult, i: i64) i64 {
+    const cs: List<i64> = r.src_counts            // H-S2-008
+    if i < 0 or i >= cs.len() { return 0 }
+    return cs[i]
+}
+
+pub fn ext_unit_source_at(r: &ExternalsResult, unit_i: i64, src_i: i64) string {
+    const cs: List<i64> = r.src_counts            // H-S2-008
+    if unit_i < 0 or unit_i >= cs.len() { return "" }
+    var base: i64 = 0
+    var k: i64 = 0
+    for k < unit_i {
+        base = base + cs[k]
+        k = k + 1
+    }
+    const cnt: i64 = cs[unit_i]
+    if src_i < 0 or src_i >= cnt { return "" }
+    const fs: List<string> = r.src_flat           // H-S2-008
+    return fs[base + src_i]
+}
+
+fn ext_empty_result() ExternalsResult {
+    return ExternalsResult{
+        ok: false,
+        error_msg: "",
+        names: List<string>.new(),
+        versions: List<string>.new(),
+        vendor_dirs: List<string>.new(),
+        src_counts: List<i64>.new(),
+        src_flat: List<string>.new(),
+    }
+}
+
+// ---- Helpers ----
+
+fn ext_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn ext_ends_with_vl(s: string) bool {
+    const n = s.len()
+    if n < 3 { return false }
+    if s[n - 3] != 46 { return false }    // '.'
+    if s[n - 2] != 118 { return false }   // 'v'
+    if s[n - 1] != 108 { return false }   // 'l'
+    return true
+}
+
+fn ext_list_has(xs: &List<string>, v: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == v { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn ext_list_has_i64(xs: &List<i64>, v: i64) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == v { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn ext_str_lt(a: string, b: string) bool {
+    var i: i64 = 0
+    const la = a.len()
+    const lb = b.len()
+    var lim = la
+    if lb < lim { lim = lb }
+    for i < lim {
+        const ca = a[i]
+        const cb = b[i]
+        if ca < cb { return true }
+        if ca > cb { return false }
+        i = i + 1
+    }
+    return la < lb
+}
+
+// TODO(stage2): replace with proper sort. O(n²) selection sort with O(n³) memory churn.
+// Acceptable for typical vendored packages (~dozen files).
+fn ext_sort_strings(xs: &List<string>) List<string> {
+    const n = xs.len()
+    var taken = List<i64>.new()
+    var i: i64 = 0
+    for i < n {
+        taken.push(0)
+        i = i + 1
+    }
+    var out = List<string>.new()
+    var emitted: i64 = 0
+    for emitted < n {
+        var min_idx: i64 = -1
+        var k: i64 = 0
+        for k < n {
+            const t: i64 = taken[k]
+            if t == 0 {
+                if min_idx < 0 {
+                    min_idx = k
+                } else {
+                    const a: string = xs[k]
+                    const b: string = xs[min_idx]
+                    if ext_str_lt(a, b) { min_idx = k }
+                }
+            }
+            k = k + 1
+        }
+        if min_idx < 0 { return out }
+        out.push(xs[min_idx])
+        var new_taken = List<i64>.new()
+        var t: i64 = 0
+        for t < n {
+            if t == min_idx { new_taken.push(1) } else { new_taken.push(taken[t]) }
+            t = t + 1
+        }
+        taken = new_taken
+        emitted = emitted + 1
+    }
+    return out
+}
+
+// Longest-prefix match: lockfile entry name "json" matches use path
+// "json" or "json.parse" (with '.' as separator). Returns the entry
+// index, or -1 if none.
+pub fn ext_match_use_to_lockfile(use_path: string, lf: &Lockfile) i64 {
+    var best_idx: i64 = -1
+    var best_len: i64 = -1
+    const n = entry_count(lf)
+    var i: i64 = 0
+    for i < n {
+        const name = lockfile_entry_name(lf, i)
+        const nl = name.len()
+        if use_path == name {
+            if nl > best_len {
+                best_idx = i
+                best_len = nl
+            }
+        } else {
+            if use_path.len() > nl {
+                if use_path.slice(0, nl) == name {
+                    if use_path[nl] == 46 {
+                        if nl > best_len {
+                            best_idx = i
+                            best_len = nl
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return best_idx
+}
+
+// ---- Main entry point ----
+//
+// `project_uses` is the deduped set of `use` paths gathered from project
+// source files (std.* already dropped by use_scan). This fn classifies
+// them, loads vela.lock, longest-prefix matches each external against a
+// lockfile entry, and walks the corresponding vendor dir.
+pub fn ext_resolve_externals(
+    project_root: string,
+    project_pkg_names: &List<string>,
+    project_uses: &List<string>,
+) ExternalsResult {
+    var r = ext_empty_result()
+
+    // 1. Classify externals.
+    var ext_uses = classify_external_uses(project_uses, project_pkg_names)
+    if ext_uses.len() == 0 {
+        r.ok = true
+        return r
+    }
+
+    // 2. Lockfile must exist + parse cleanly.
+    const lock_path = ext_concat(project_root, "/vela.lock")
+    if not fs_file_exists(lock_path) {
+        r.error_msg = "vela mod build: external dependencies require a lockfile; run `vela mod tidy` first"
+        return r
+    }
+    const lf_res = load_lockfile_from_path(lock_path)
+    if not lockfile_parse_ok(&lf_res) {
+        r.error_msg = ext_concat("vela mod build: failed to parse vela.lock: ", lockfile_parse_error_msg(&lf_res))
+        return r
+    }
+    const lf = lockfile_parse_get(&lf_res)
+
+    // 3. Map each external use → lockfile entry index.
+    var picked_idx = List<i64>.new()
+    var u: i64 = 0
+    for u < ext_uses.len() {
+        const up: string = ext_uses[u]
+        const idx = ext_match_use_to_lockfile(up, &lf)
+        if idx < 0 {
+            r.error_msg = "vela mod build: external use path '{up}' not found in vela.lock; run `vela mod tidy`"
+            return r
+        }
+        if not ext_list_has_i64(&picked_idx, idx) { picked_idx.push(idx) }
+        u = u + 1
+    }
+
+    // 4. For each unique lockfile entry: verify vendor dir exists, walk
+    //    it for .vl files, append to result arrays.
+    var pi: i64 = 0
+    for pi < picked_idx.len() {
+        const idx: i64 = picked_idx[pi]
+        const name = lockfile_entry_name(&lf, idx)
+        const version = lockfile_entry_version(&lf, idx)
+        const vdir = "{project_root}/vendor/{name}/{version}"
+        if not fs_dir_exists(vdir) {
+            r.error_msg = "vela mod build: vendor source missing for {name}@{version} (expected {vdir}); run `vela mod vendor`"
+            return r
+        }
+        var srcs = List<string>.new()
+        const ld = fs_walk(vdir, 64)
+        if not fs_list_ok(ld) {
+            const ec = fs_list_error_code(ld)
+            r.error_msg = "vela mod build: vendor walk failed for {name}@{version} at {vdir} (errno {ec}); run `vela mod vendor`"
+            return r
+        }
+        const cnt = fs_list_count(ld)
+        var k: i64 = 0
+        for k < cnt {
+            const path = fs_list_entry_at(ld, k)
+            const base = fs_path_basename(path)
+            if base.len() > 0 {
+                if base[0] == 46 {
+                    k = k + 1
+                    continue
+                }
+            }
+            if ext_ends_with_vl(path) { srcs.push(path) }
+            k = k + 1
+        }
+        if srcs.len() == 0 {
+            r.error_msg = "vela mod build: vendored package {name}@{version} contains no .vl source files (vendor dir corrupted?); run `vela mod vendor`"
+            return r
+        }
+        const sorted = ext_sort_strings(&srcs)
+        r.names.push(name)
+        r.versions.push(version)
+        r.vendor_dirs.push(vdir)
+        r.src_counts.push(sorted.len())
+        var s: i64 = 0
+        for s < sorted.len() {
+            r.src_flat.push(sorted[s])
+            s = s + 1
+        }
+        pi = pi + 1
+    }
+
+    r.ok = true
+    return r
+}

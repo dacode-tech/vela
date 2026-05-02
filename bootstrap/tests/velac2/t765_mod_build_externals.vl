@@ -1,0 +1,378 @@
+// t765_mod_build_externals.vl -- unit tests for ext_resolve_externals and
+// build_plan integration with external (vendored) packages.
+//
+// Tests are filesystem-based but DO NOT spawn subprocesses (proc FFI is
+// stubbed on macOS). End-to-end execution is exercised by t761 + the
+// canonical pipeline tests.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.mod.lockfile
+use tools.mod.build_plan
+use tools.mod.build_externals
+use tools.mod.build_detect
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+
+fn t765_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn t765_make_pair(a: string, b: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(a)
+    xs.push(b)
+    return xs
+}
+
+fn t765_make_one(a: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(a)
+    return xs
+}
+
+fn t765_empty() List<string> { return List<string>.new() }
+
+fn t765_has_substr(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t765_arg_contains(argv: &List<string>, s: string) bool {
+    var i: i64 = 0
+    for i < argv.len() {
+        if argv[i] == s { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t765_count_dep_meta_for(argv: &List<string>, wanted: string) i64 {
+    var c: i64 = 0
+    var i: i64 = 0
+    for i < argv.len() {
+        if argv[i] == "--dep-meta" {
+            if i + 1 < argv.len() {
+                const v: string = argv[i + 1]
+                if v == wanted { c = c + 1 }
+            }
+        }
+        i = i + 1
+    }
+    return c
+}
+
+fn t765_make_lf_one(name: string, version: string) Lockfile {
+    var names = List<string>.new()
+    names.push(name)
+    var versions = List<string>.new()
+    versions.push(version)
+    var checksums = List<string>.new()
+    checksums.push("")
+    var sources = List<i64>.new()
+    sources.push(3)   // vendored
+    var urls = List<string>.new()
+    urls.push("")
+    return Lockfile{
+        schema_version: 1,
+        vela_version: "",
+        entries: names,
+        entry_versions: versions,
+        entry_checksums: checksums,
+        entry_sources: sources,
+        entry_urls: urls,
+        generated_at: "",
+        checksum: "",
+    }
+}
+
+// ---- Test 1: smoke — empty inputs return ok with 0 units ----
+fn t765_test_smoke_empty() i32 {
+    const pkgs = t765_empty()
+    const uses = t765_empty()
+    const r = ext_resolve_externals("/no/such/path", &pkgs, &uses)
+    if not ext_ok(&r) { return 10 }
+    if ext_unit_count(&r) != 0 { return 11 }
+    return 0
+}
+
+// ---- Test 2: only intra-project uses → no externals, ok ----
+fn t765_test_only_intra() i32 {
+    var pkgs = List<string>.new()
+    pkgs.push("acme")
+    pkgs.push("acme.lib")
+    var uses = List<string>.new()
+    uses.push("acme.lib.foo")
+    uses.push("acme")
+    const r = ext_resolve_externals("/no/such/path", &pkgs, &uses)
+    if not ext_ok(&r) { return 20 }
+    if ext_unit_count(&r) != 0 { return 21 }
+    return 0
+}
+
+// ---- Test 3: external use but no lockfile → hard fail ----
+fn t765_test_missing_lockfile(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p3")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 30 }
+    const pkgs = t765_make_one("acme")
+    const uses = t765_make_one("json.parse")
+    const r = ext_resolve_externals(proj, &pkgs, &uses)
+    if ext_ok(&r) { return 31 }
+    if not t765_has_substr(ext_error_msg(&r), "vela mod tidy") { return 32 }
+    return 0
+}
+
+// ---- Test 4: lockfile exists but external use not in it → hard fail ----
+fn t765_test_use_not_in_lockfile(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p4")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 40 }
+    // Lockfile contains "json" only.
+    const lf = t765_make_lf_one("json", "1.0.0")
+    const lf_path = fs_path_join(proj, "vela.lock")
+    if not fs_write_ok(fs_write_file(lf_path, format_lockfile(&lf))) { return 41 }
+    const pkgs = t765_make_one("acme")
+    const uses = t765_make_one("yaml.parse")
+    const r = ext_resolve_externals(proj, &pkgs, &uses)
+    if ext_ok(&r) { return 42 }
+    const msg = ext_error_msg(&r)
+    if not t765_has_substr(msg, "yaml.parse") { return 43 }
+    if not t765_has_substr(msg, "vela mod tidy") { return 44 }
+    return 0
+}
+
+// ---- Test 5: lockfile entry exists but vendor dir missing → hard fail ----
+fn t765_test_vendor_dir_missing(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p5")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 50 }
+    const lf = t765_make_lf_one("json", "1.2.3")
+    const lf_path = fs_path_join(proj, "vela.lock")
+    if not fs_write_ok(fs_write_file(lf_path, format_lockfile(&lf))) { return 51 }
+    // Note: no vendor/json/1.2.3 directory created.
+    const pkgs = t765_make_one("acme")
+    const uses = t765_make_one("json.parse")
+    const r = ext_resolve_externals(proj, &pkgs, &uses)
+    if ext_ok(&r) { return 52 }
+    const msg = ext_error_msg(&r)
+    if not t765_has_substr(msg, "json") { return 53 }
+    if not t765_has_substr(msg, "1.2.3") { return 54 }
+    if not t765_has_substr(msg, "vela mod vendor") { return 55 }
+    return 0
+}
+
+// ---- Test 6: happy path — vendor dir present, sources discovered ----
+fn t765_test_happy_path(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p6")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 60 }
+    const lf = t765_make_lf_one("json", "1.2.3")
+    const lf_path = fs_path_join(proj, "vela.lock")
+    if not fs_write_ok(fs_write_file(lf_path, format_lockfile(&lf))) { return 61 }
+    const vdir = t765_concat(proj, "/vendor/json/1.2.3")
+    if not fs_write_ok(fs_make_dir_p(vdir, 493)) { return 62 }
+    const a_path = fs_path_join(vdir, "a.vl")
+    const b_path = fs_path_join(vdir, "b.vl")
+    const skip_path = fs_path_join(vdir, "README.md")
+    if not fs_write_ok(fs_write_file(a_path, "fn a() i32 \{ return 0 \}\n")) { return 63 }
+    if not fs_write_ok(fs_write_file(b_path, "fn b() i32 \{ return 0 \}\n")) { return 64 }
+    if not fs_write_ok(fs_write_file(skip_path, "ignore me\n")) { return 65 }
+    const pkgs = t765_make_one("acme")
+    const uses = t765_make_one("json.parse")
+    const r = ext_resolve_externals(proj, &pkgs, &uses)
+    if not ext_ok(&r) { return 66 }
+    if ext_unit_count(&r) != 1 { return 67 }
+    if ext_unit_name(&r, 0) != "json" { return 68 }
+    if ext_unit_version(&r, 0) != "1.2.3" { return 69 }
+    if ext_unit_source_count(&r, 0) != 2 { return 71 }
+    // Sources are sorted; check basenames end as expected (cross-module
+    // string equality on fs_path_join results is unreliable in current
+    // velac2; suffix matching is the robust shape).
+    const s0 = ext_unit_source_at(&r, 0, 0)
+    const s1 = ext_unit_source_at(&r, 0, 1)
+    if not t765_ends_with(s0, "/a.vl") { return 72 }
+    if not t765_ends_with(s1, "/b.vl") { return 73 }
+    return 0
+}
+
+fn t765_ends_with(s: string, suffix: string) bool {
+    if s.len() < suffix.len() { return false }
+    const start = s.len() - suffix.len()
+    return s.slice(start, s.len()) == suffix
+}
+
+// ---- Test 7: vendor dir exists but has no .vl files -> hard fail ----
+fn t765_test_vendor_dir_empty(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p7")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 80 }
+    const lf = t765_make_lf_one("json", "1.2.3")
+    const lf_path = fs_path_join(proj, "vela.lock")
+    if not fs_write_ok(fs_write_file(lf_path, format_lockfile(&lf))) { return 81 }
+    const vdir = t765_concat(proj, "/vendor/json/1.2.3")
+    if not fs_write_ok(fs_make_dir_p(vdir, 493)) { return 82 }
+    const readme_path = fs_path_join(vdir, "README.md")
+    if not fs_write_ok(fs_write_file(readme_path, "no sources\n")) { return 83 }
+    const pkgs = t765_make_one("acme")
+    const uses = t765_make_one("json.parse")
+    const r = ext_resolve_externals(proj, &pkgs, &uses)
+    if ext_ok(&r) { return 84 }
+    if not t765_has_substr(ext_error_msg(&r), "contains no .vl source files") { return 85 }
+    return 0
+}
+
+// ---- Test 8: vendor dir with dot-prefixed entries only -> hard fail ----
+fn t765_test_vendor_dir_dot_files_only(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p8")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 90 }
+    const lf = t765_make_lf_one("json", "1.2.3")
+    const lf_path = fs_path_join(proj, "vela.lock")
+    if not fs_write_ok(fs_write_file(lf_path, format_lockfile(&lf))) { return 91 }
+    const vdir = t765_concat(proj, "/vendor/json/1.2.3")
+    if not fs_write_ok(fs_make_dir_p(vdir, 493)) { return 92 }
+    const git_dir = t765_concat(vdir, "/.git")
+    if not fs_write_ok(fs_make_dir_p(git_dir, 493)) { return 93 }
+    const head_path = t765_concat(git_dir, "/HEAD")
+    const ds_store_path = t765_concat(vdir, "/.DS_Store")
+    if not fs_write_ok(fs_write_file(head_path, "ref: refs/heads/main\n")) { return 94 }
+    if not fs_write_ok(fs_write_file(ds_store_path, "junk\n")) { return 95 }
+    const pkgs = t765_make_one("acme")
+    const uses = t765_make_one("json.parse")
+    const r = ext_resolve_externals(proj, &pkgs, &uses)
+    if ext_ok(&r) { return 96 }
+    if not t765_has_substr(ext_error_msg(&r), "contains no .vl source files") { return 97 }
+    return 0
+}
+
+// ---- Test 9: longest-prefix match (json vs json_ext) ----
+fn t765_test_longest_prefix(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p9")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 100 }
+    // Lockfile with two entries; "acme.sub" should win over "acme" for use "acme.sub.x".
+    var names = List<string>.new()
+    names.push("acme")
+    names.push("acme.sub")
+    var versions = List<string>.new()
+    versions.push("1.0.0")
+    versions.push("2.0.0")
+    var checksums = List<string>.new()
+    checksums.push("")
+    checksums.push("")
+    var sources = List<i64>.new()
+    sources.push(3)
+    sources.push(3)
+    var urls = List<string>.new()
+    urls.push("")
+    urls.push("")
+    const lf = Lockfile{
+        schema_version: 1,
+        vela_version: "",
+        entries: names,
+        entry_versions: versions,
+        entry_checksums: checksums,
+        entry_sources: sources,
+        entry_urls: urls,
+        generated_at: "",
+        checksum: "",
+    }
+    const lf_path = fs_path_join(proj, "vela.lock")
+    if not fs_write_ok(fs_write_file(lf_path, format_lockfile(&lf))) { return 101 }
+    const idx_sub = ext_match_use_to_lockfile("acme.sub.x", &lf)
+    if idx_sub != 1 { return 102 }
+    const idx_root = ext_match_use_to_lockfile("acme.other", &lf)
+    if idx_root != 0 { return 103 }
+    const idx_none = ext_match_use_to_lockfile("foreign.thing", &lf)
+    if idx_none != -1 { return 104 }
+    return 0
+}
+
+// ---- Test 10: end-to-end argv assembly with external in BuildPlan ----
+//
+// Wire the external unit into a BuildPlan alongside a project consumer
+// and verify build_unit_argv emits --dep-meta for the external's per-
+// source meta paths (transitively, via compute_transitive_deps).
+fn t765_test_argv_for_external(tmp_root: string) i32 {
+    const proj = fs_path_join(tmp_root, "t765_p10")
+    if not fs_write_ok(fs_make_dir_p(proj, 493)) { return 110 }
+    const lf = t765_make_lf_one("json", "1.2.3")
+    const lf_path = fs_path_join(proj, "vela.lock")
+    if not fs_write_ok(fs_write_file(lf_path, format_lockfile(&lf))) { return 111 }
+    const vdir = t765_concat(proj, "/vendor/json/1.2.3")
+    if not fs_write_ok(fs_make_dir_p(vdir, 493)) { return 112 }
+    const a_path = fs_path_join(vdir, "a.vl")
+    if not fs_write_ok(fs_write_file(a_path, "fn a() i32 \{ return 0 \}\n")) { return 113 }
+
+    var pkgs = List<string>.new()
+    pkgs.push("myapp")
+    var uses = List<string>.new()
+    uses.push("json.parse")
+    const r = ext_resolve_externals(proj, &pkgs, &uses)
+    if not ext_ok(&r) { return 114 }
+    if ext_unit_count(&r) != 1 { return 115 }
+
+    // Build a plan: myapp depends on json (external).
+    const out_dir = "/p/out"
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, "/p", out_dir, "")
+    const m_srcs = t765_make_one("/p/src/main.vl")
+    const m_deps = t765_make_one("json")
+    build_plan_add_unit(&mut plan, "myapp", &m_srcs, &m_deps)
+
+    var ext_srcs = List<string>.new()
+    const esc = ext_unit_source_count(&r, 0)
+    var k: i64 = 0
+    for k < esc {
+        ext_srcs.push(ext_unit_source_at(&r, 0, k))
+        k = k + 1
+    }
+    const ext_deps = t765_empty()
+    build_plan_add_unit(&mut plan, "json", &ext_srcs, &ext_deps)
+
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 { return 116 }
+    // After topo sort, "json" precedes "myapp".
+    if build_plan_unit_name(&plan, 0) != "json" { return 117 }
+    if build_plan_unit_name(&plan, 1) != "myapp" { return 118 }
+
+    // myapp's argv should include --dep-meta for json's per-source meta.
+    const expected_meta = make_out_meta_path(out_dir, a_path)
+    const argv = bd_build_unit_argv(&plan, 1, "velac2", "")
+    if t765_count_dep_meta_for(&argv, expected_meta) != 1 { return 119 }
+    if not t765_arg_contains(&argv, "/p/src/main.vl") { return 120 }
+    if not t765_arg_contains(&argv, "--emit-dir") { return 121 }
+    return 0
+}
+
+fn main() i32 {
+    var rc: i32 = t765_test_smoke_empty()
+    if rc != 0 { return rc }
+    rc = t765_test_only_intra()
+    if rc != 0 { return rc }
+
+    const tmp_ptr = getenv("TEST_TMPDIR")
+    if tmp_ptr == 0 { return 200 }
+    const tmp_root = string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
+
+    rc = t765_test_missing_lockfile(tmp_root)
+    if rc != 0 { return rc }
+    rc = t765_test_use_not_in_lockfile(tmp_root)
+    if rc != 0 { return rc }
+    rc = t765_test_vendor_dir_missing(tmp_root)
+    if rc != 0 { return rc }
+    rc = t765_test_happy_path(tmp_root)
+    if rc != 0 { return rc }
+    rc = t765_test_vendor_dir_empty(tmp_root)
+    if rc != 0 { return rc }
+    rc = t765_test_vendor_dir_dot_files_only(tmp_root)
+    if rc != 0 { return rc }
+    rc = t765_test_longest_prefix(tmp_root)
+    if rc != 0 { return rc }
+    rc = t765_test_argv_for_external(tmp_root)
+    if rc != 0 { return rc }
+    return 0
+}
