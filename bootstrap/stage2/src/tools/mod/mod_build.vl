@@ -1,0 +1,676 @@
+// tools/mod/mod_build.vl -- `vela mod build` orchestrator (P3.3 phase D1).
+//
+// Reads vela.mod, walks src/ to discover packages, builds a BuildPlan via
+// build_plan.vl, and executes each unit by spawning the velac2 binary as a
+// subprocess. Provides clean seams for future RBE integration (D3) and
+// per-unit cache probes (D2).
+//
+// Concurrency model: SEQUENTIAL local executor only. RBE is a stub that
+// returns a clear "not implemented" error.
+//
+// Hazards:
+//   - H-S2-002: NO `||` / `&&`. Use `or` / `and`.
+//   - H-S2-003: cross-module accessors only (we expose mod_build_*).
+//   - H-S2-005/-007: parallel-array discipline (delegated to BuildPlan).
+//   - H-S2-008: indexing through typed locals.
+
+use std.fs
+use std.fs_io
+use tools.mod.build_plan
+use tools.mod.build_detect
+use tools.mod.use_scan
+use tools.mod.manifest_parse
+
+fn detect_external_uses(all_srcs: &List<string>, pkg_names: &List<string>) List<string>
+fn bd_build_unit_argv(plan: &BuildPlan, unit_i: i64, velac_path: string, cache_dir: string) List<string>
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __libc_exit(code: i32) void
+
+// Process FFI shims (real on Linux, stubbed on macOS — see
+// runtime/process_ffi_shims_*.ll). On macOS, fork() returns -1 and the
+// orchestrator below downgrades to a "exec not supported" warning.
+fn __vela_proc_fork() i64
+fn __vela_proc_execve(path: string, argv: u64, envp: u64) i64
+fn __vela_proc_waitpid(pid: u64, options: u64) i64
+
+// Used only to NUL-terminate cstring buffers we hand to execve. Sourced
+// from std.fs_io's byte-buffer surface so we don't add new shims.
+fn fs_buf_alloc(size: i64) i64
+fn fs_buf_store_byte(addr: i64, val: i64) void
+fn fs_make_string(addr: i64, len: i64) string
+
+fn fs_walk(path: string, max_depth: i64) FsListResult
+fn fs_list_ok(r: FsListResult) bool
+fn fs_list_count(r: FsListResult) i64
+fn fs_list_entry_at(r: FsListResult, i: i64) string
+fn fs_dir_exists(path: string) bool
+fn fs_stat_kind(path: string) i64
+fn fs_make_dir_p(path: string, mode: i64) FsWriteResult
+fn fs_write_ok(r: FsWriteResult) bool
+
+fn fs_path_dirname(path: string) string
+fn fs_path_join(a: string, b: string) string
+
+fn read_manifest_from_path(path: string) ManifestParseResult
+fn manifest_parse_ok(r: &ManifestParseResult) bool
+fn manifest_parse_error_msg(r: &ManifestParseResult) string
+fn manifest_parse_module_path(r: &ManifestParseResult) string
+
+fn scan_uses_in_file(path: string) UseScanResult
+fn use_scan_ok(r: &UseScanResult) bool
+fn use_scan_count(r: &UseScanResult) i64
+fn use_scan_at(r: &UseScanResult, i: i64) string
+
+// ---- Result type ----
+
+pub struct ModBuildResult {
+    ok: bool
+    error_msg: string
+    units_built: i64
+    units_skipped: i64       // CacheHit (D2 will populate); 0 today.
+    units_failed: i64
+    plan_text: string        // populated when dry_run=true
+}
+
+pub fn mod_build_ok(r: &ModBuildResult) bool { r.ok }
+pub fn mod_build_error_msg(r: &ModBuildResult) string { r.error_msg }
+pub fn mod_build_units_built(r: &ModBuildResult) i64 { r.units_built }
+pub fn mod_build_units_skipped(r: &ModBuildResult) i64 { r.units_skipped }
+pub fn mod_build_units_failed(r: &ModBuildResult) i64 { r.units_failed }
+pub fn mod_build_plan_text(r: &ModBuildResult) string { r.plan_text }
+
+fn empty_result() ModBuildResult {
+    return ModBuildResult{
+        ok: false,
+        error_msg: "",
+        units_built: 0,
+        units_skipped: 0,
+        units_failed: 0,
+        plan_text: "",
+    }
+}
+
+fn mb_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+// ---- Source-tree → package discovery ----
+//
+// A package = a directory containing at least one `.vl` file. Sub-directories
+// are sub-packages (recursive). The package name is the dotted relative path
+// from the source root, optionally prefixed by manifest.module_path.
+//
+// For the source root itself (relative path == "" or "."), the package name
+// is the manifest.module_path or "main" fallback.
+
+pub fn ends_with_vl_path(s: string) bool {
+    const n = s.len()
+    if n < 3 { return false }
+    if s[n - 3] != 46 { return false }   // '.'
+    if s[n - 2] != 118 { return false }  // 'v'
+    if s[n - 1] != 108 { return false }  // 'l'
+    return true
+}
+
+// Strip a leading prefix (with optional trailing '/') from path.
+pub fn strip_prefix(path: string, prefix: string) string {
+    if prefix.len() == 0 { return path }
+    if path.len() < prefix.len() { return path }
+    if path.slice(0, prefix.len()) != prefix { return path }
+    var rest_start = prefix.len()
+    if rest_start < path.len() {
+        if path[rest_start] == 47 { rest_start = rest_start + 1 }
+    }
+    return path.slice(rest_start, path.len())
+}
+
+// Replace '/' with '.' in a relative path. Empty input returns empty.
+pub fn slashes_to_dots(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < s.len() {
+        if s[i] == 47 {
+            out = mb_concat(out, ".")
+        } else {
+            out = mb_concat(out, s.slice(i, i + 1))
+        }
+        i = i + 1
+    }
+    return out
+}
+
+// Skip vendored / hidden / build-output directories.
+pub fn should_skip_dir_segment(seg: string) bool {
+    if seg == "vendor" or seg == "target" or seg == "node_modules" { return true }
+    if seg == ".git" or seg == ".svn" or seg == ".hg" { return true }
+    if seg.len() > 0 and seg[0] == 46 { return true }
+    if seg.len() > 6 {
+        if seg.slice(0, 6) == "bazel-" { return true }
+    }
+    return false
+}
+
+fn rel_should_skip(rel: string) bool {
+    var start: i64 = 0
+    while start < rel.len() {
+        var end = start
+        while end < rel.len() {
+            if rel[end] == 47 { break }
+            end = end + 1
+        }
+        const seg: string = rel.slice(start, end)
+        if should_skip_dir_segment(seg) { return true }
+        if end == rel.len() { break }
+        start = end + 1
+    }
+    return false
+}
+
+// ---- Package discovery ----
+//
+// Returns parallel arrays:
+//   out_pkg_names: dotted package names (sorted)
+//   out_pkg_src_count[i]: number of sources in pkg i
+//   out_pkg_src_flat: flattened source paths (in pkg order)
+//
+// Side effects: reads directory tree under src_root.
+
+fn collect_packages(
+    src_root: string,
+    module_path: string,
+    out_pkg_names: &mut List<string>,
+    out_pkg_src_count: &mut List<i64>,
+    out_pkg_src_flat: &mut List<string>,
+) bool {
+    if not fs_dir_exists(src_root) { return false }
+
+    const ld = fs_walk(src_root, 64)
+    if not fs_list_ok(ld) { return false }
+
+    // Step 1: collect (pkg_name, abs_path) pairs for every .vl file under
+    // src_root, skipping vendor/hidden/build dirs.
+    var pkg_per_file = List<string>.new()
+    var path_per_file = List<string>.new()
+
+    const n = fs_list_count(ld)
+    var i: i64 = 0
+    for i < n {
+        const path = fs_list_entry_at(ld, i)
+        const rel = strip_prefix(path, src_root)
+        const dir_rel = fs_path_dirname(rel)
+        var dir_use = dir_rel
+        if dir_use == "." { dir_use = "" }
+
+        if ends_with_vl_path(path) and not rel_should_skip(rel) {
+            const pkg = build_pkg_name(module_path, dir_use)
+            pkg_per_file.push(pkg)
+            path_per_file.push(path)
+        }
+        i = i + 1
+    }
+
+    // Step 2: build sorted unique package list.
+    var unique = List<string>.new()
+    var k: i64 = 0
+    for k < pkg_per_file.len() {
+        const name: string = pkg_per_file[k]
+        if not list_has(&unique, name) { unique.push(name) }
+        k = k + 1
+    }
+    var unique_sorted = sort_strings_value(&unique)
+
+    // Step 3: for each pkg, collect & sort its sources.
+    var p: i64 = 0
+    for p < unique_sorted.len() {
+        const name: string = unique_sorted[p]
+        var srcs = List<string>.new()
+        var f: i64 = 0
+        for f < pkg_per_file.len() {
+            if pkg_per_file[f] == name { srcs.push(path_per_file[f]) }
+            f = f + 1
+        }
+        const sorted_srcs = sort_strings_value(&srcs)
+        out_pkg_names.push(name)
+        out_pkg_src_count.push(sorted_srcs.len())
+        var s: i64 = 0
+        for s < sorted_srcs.len() {
+            out_pkg_src_flat.push(sorted_srcs[s])
+            s = s + 1
+        }
+        p = p + 1
+    }
+
+    return true
+}
+
+pub fn build_pkg_name(module_path: string, dir_rel: string) string {
+    const rel_dotted = slashes_to_dots(dir_rel)
+    if module_path.len() == 0 {
+        if rel_dotted.len() == 0 { return "main" }
+        return rel_dotted
+    }
+    if rel_dotted.len() == 0 { return module_path }
+    return "{module_path}.{rel_dotted}"
+}
+
+fn list_has(xs: &List<string>, v: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == v { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// Selection sort returning a NEW sorted list. We avoid in-place mutation
+// of List<string> via &mut because the codegen path for that is hazardous
+// (there is no .set(i, v) primitive). N is expected to be small (package
+// counts, source counts within a single package).
+fn sort_strings_value(xs: &List<string>) List<string> {
+    const n = xs.len()
+    var taken = List<i64>.new()
+    var i: i64 = 0
+    for i < n {
+        taken.push(0)
+        i = i + 1
+    }
+    var out = List<string>.new()
+    var emitted: i64 = 0
+    for emitted < n {
+        var min_idx: i64 = -1
+        var k: i64 = 0
+        for k < n {
+            const t: i64 = taken[k]
+            if t == 0 {
+                if min_idx < 0 {
+                    min_idx = k
+                } else {
+                    const a: string = xs[k]
+                    const b: string = xs[min_idx]
+                    if str_cmp_lt(a, b) { min_idx = k }
+                }
+            }
+            k = k + 1
+        }
+        if min_idx < 0 { return out }
+        out.push(xs[min_idx])
+        var new_taken = List<i64>.new()
+        var t: i64 = 0
+        for t < n {
+            if t == min_idx { new_taken.push(1) } else { new_taken.push(taken[t]) }
+            t = t + 1
+        }
+        taken = new_taken
+        emitted = emitted + 1
+    }
+    return out
+}
+
+fn str_cmp_lt(a: string, b: string) bool {
+    var i: i64 = 0
+    const la = a.len()
+    const lb = b.len()
+    var lim = la
+    if lb < lim { lim = lb }
+    for i < lim {
+        const ca = a[i]
+        const cb = b[i]
+        if ca < cb { return true }
+        if ca > cb { return false }
+        i = i + 1
+    }
+    return la < lb
+}
+
+// ---- Per-package dep computation ----
+//
+// For each source file in a package, scan its `use` decls. Filter to only
+// uses that resolve to OTHER packages within this project's discovered set.
+// (External deps go through vela.lock + --dep-meta, not through edges in
+// the build plan.)
+
+fn compute_pkg_deps(
+    sources: &List<string>,
+    self_name: string,
+    all_pkg_names: &List<string>,
+) List<string> {
+    var deps = List<string>.new()
+    var i: i64 = 0
+    for i < sources.len() {
+        const sp: string = sources[i]
+        const us = scan_uses_in_file(sp)
+        if use_scan_ok(&us) {
+            const uc = use_scan_count(&us)
+            var k: i64 = 0
+            for k < uc {
+                const u = use_scan_at(&us, k)
+                // Find longest prefix-match against a known package name.
+                const matched = match_use_to_pkg(u, all_pkg_names)
+                if matched != "" and matched != self_name {
+                    if not list_has(&deps, matched) { deps.push(matched) }
+                }
+                k = k + 1
+            }
+        }
+        i = i + 1
+    }
+    return deps
+}
+
+// `use foo.bar.baz` matches package "foo.bar" if "foo.bar" is in the set
+// AND the next char in `u` after the match is '.' or end-of-string.
+// Returns the longest such match, or "" for no match.
+pub fn match_use_to_pkg(u: string, all_pkg_names: &List<string>) string {
+    var best = ""
+    var i: i64 = 0
+    for i < all_pkg_names.len() {
+        const pkg: string = all_pkg_names[i]
+        if u == pkg {
+            if pkg.len() > best.len() { best = pkg }
+        } else {
+            if u.len() > pkg.len() {
+                if u.slice(0, pkg.len()) == pkg {
+                    if u[pkg.len()] == 46 {
+                        if pkg.len() > best.len() { best = pkg }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+// ---- Subprocess executor ----
+//
+// Builds an argv array of NUL-terminated C strings, then fork + execve +
+// waitpid. Returns the child's exit status (>=0), -1 if fork is not
+// supported (macOS today), or -2 on argv build failure.
+//
+// macOS gating: __vela_proc_fork returns -1 from the stub shim. We detect
+// that and report it cleanly.
+
+fn cstrify(s: string) i64 {
+    const n = s.len()
+    const buf = fs_buf_alloc(n + 1)
+    if buf == 0 { return 0 }
+    var i: i64 = 0
+    for i < n {
+        fs_buf_store_byte(buf + i, s[i])
+        i = i + 1
+    }
+    fs_buf_store_byte(buf + n, 0)
+    return buf
+}
+
+fn build_argv_array(argv: &List<string>) i64 {
+    const n = argv.len()
+    // (n+1) pointers, 8 bytes each, last slot = NULL.
+    const arr = fs_buf_alloc((n + 1) * 8)
+    if arr == 0 { return 0 }
+    var i: i64 = 0
+    for i < n {
+        const cs = cstrify(argv[i])
+        if cs == 0 { return 0 }
+        store_u64_le(arr + i * 8, cs)
+        i = i + 1
+    }
+    store_u64_le(arr + n * 8, 0)
+    return arr
+}
+
+fn store_u64_le(addr: i64, val: i64) void {
+    var v = val
+    var k: i64 = 0
+    for k < 8 {
+        const b = v % 256
+        var bb = b
+        if bb < 0 { bb = bb + 256 }
+        fs_buf_store_byte(addr + k, bb)
+        v = v / 256
+        k = k + 1
+    }
+}
+
+fn proc_run_local(argv: &List<string>) i64 {
+    if argv.len() == 0 { return 127 }
+    const path = argv[0]
+    const path_cstr = cstrify(path)
+    if path_cstr == 0 { return 127 }
+    const argv_buf = build_argv_array(argv)
+    if argv_buf == 0 { return 127 }
+
+    const pid = __vela_proc_fork()
+    if pid < 0 { return -1 }    // exec unsupported (macOS stub)
+    if pid == 0 {
+        // Child: exec. Pass NULL envp (inherit parent's env via execve(2)
+        // semantics — actually execve REPLACES env; we pass NULL which is
+        // an empty environment. For D1 this is acceptable; the velac2
+        // binary doesn't depend on env vars. TODO(D2): plumb VELA_* env
+        // through.
+        const path_str = fs_make_string(path_cstr, path.len())
+        const argv_u64: u64 = argv_buf
+        __vela_proc_execve(path_str, argv_u64, 0)
+        // execve returned -> failure
+        __libc_exit(127)
+    }
+    // Parent: waitpid
+    const pid_u64: u64 = pid
+    const wp = __vela_proc_waitpid(pid_u64, 0)
+    // High 32 bits = status (per shim ABI); low 32 = ret pid.
+    return wp / 4294967296
+}
+
+// ---- Driver ----
+
+pub fn default_velac_path() string {
+    const env = getenv("VELA_VELAC")
+    if env != 0 {
+        const len = __libc_strlen(env)
+        if len > 0 {
+            return string{ ptr: env, len: len }
+        }
+    }
+    // TODO(D2): readlink /proc/self/exe on Linux to find the running velac.
+    // For D1, callers should pass --velac explicitly.
+    return "velac2"
+}
+
+pub fn run_mod_build(
+    project_root: string,
+    out_dir_in: string,
+    cache_dir: string,
+    velac_path: string,
+    dry_run: bool,
+    verbose: bool,
+) ModBuildResult {
+    var r = empty_result()
+
+    var out_dir = out_dir_in
+    if out_dir == "" { out_dir = mb_concat(project_root, "/build") }
+
+    // 1. Read manifest.
+    const manifest_path = mb_concat(project_root, "/vela.mod")
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) {
+        r.error_msg = mb_concat("manifest parse failed: ", manifest_parse_error_msg(&m))
+        return r
+    }
+    const module_path = manifest_parse_module_path(&m)
+
+    // 2. Determine source root: <root>/src if present, else <root>.
+    var src_root = mb_concat(project_root, "/src")
+    if not fs_dir_exists(src_root) { src_root = project_root }
+
+    // 3. Walk tree → packages.
+    var pkg_names = List<string>.new()
+    var pkg_src_count = List<i64>.new()
+    var pkg_src_flat = List<string>.new()
+    if not collect_packages(src_root, module_path, &mut pkg_names, &mut pkg_src_count, &mut pkg_src_flat) {
+        r.error_msg = "failed to walk source tree"
+        return r
+    }
+
+    if pkg_names.len() == 0 {
+        r.ok = true
+        r.error_msg = "no .vl source files found"
+        return r
+    }
+
+    // 4. Build BuildPlan.
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, project_root, out_dir, cache_dir)
+
+    var src_base: i64 = 0
+    var p: i64 = 0
+    for p < pkg_names.len() {
+        const name: string = pkg_names[p]
+        const cnt: i64 = pkg_src_count[p]
+        var srcs = List<string>.new()
+        var s: i64 = 0
+        for s < cnt {
+            srcs.push(pkg_src_flat[src_base + s])
+            s = s + 1
+        }
+        const deps = compute_pkg_deps(&srcs, name, &pkg_names)
+        build_plan_add_unit(&mut plan, name, &srcs, &deps)
+        src_base = src_base + cnt
+        p = p + 1
+    }
+
+    // 5. Topo sort.
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 {
+        r.error_msg = "dependency cycle detected"
+        return r
+    }
+
+    // 5b. Detect external dependencies (Gap A — fixup-2 review).
+    //
+    // `vela mod build` D1 has no plumbing for vela.lock / vendor metas →
+    // any `use` that doesn't resolve to an intra-project package would
+    // compile WITHOUT the corresponding `--dep-meta`, silently
+    // miscompiling under the heap-pointer-as-int default (P-LIVE-048
+    // class). We refuse to execute such a build.
+    //
+    // Note: `vela mod vendor` writes deps under `vendor/`, but discovery
+    // (find_packages) deliberately skips that segment because vendored
+    // packages have their own manifest semantics (vendor/manifest.toml)
+    // and currently aren't first-class intra-project packages. So
+    // vendoring is NOT a recovery path today — D2 must plumb both
+    // vela.lock and vendor metas into the argv builder.
+    //
+    // TODO(D2): plumb vela.lock + vendor `.vlmeta` files into the argv
+    // builder and remove this guard.
+    const externals = detect_external_uses(&pkg_src_flat, &pkg_names)
+    if externals.len() > 0 {
+        var ext_msg = "vela mod build does not yet support external dependencies. Found: ["
+        var ei: i64 = 0
+        for ei < externals.len() {
+            if ei > 0 { ext_msg = mb_concat(ext_msg, ", ") }
+            ext_msg = mb_concat(ext_msg, externals[ei])
+            ei = ei + 1
+        }
+        ext_msg = mb_concat(ext_msg, "]. External (vela.lock / vendor) dependencies are not yet supported by `vela mod build`; this will land in D2.")
+        if dry_run {
+            // Warn but proceed: dry-run is a planning aid, not an
+            // execution path, so it's safer to surface the plan.
+            r.ok = true
+            var pt = build_plan_format_dry_run(&plan)
+            pt = mb_concat(pt, "\n\nWARNING: external dependencies detected:\n")
+            var ej: i64 = 0
+            for ej < externals.len() {
+                pt = mb_concat(pt, "  [external] ")
+                pt = mb_concat(pt, externals[ej])
+                pt = mb_concat(pt, "\n")
+                ej = ej + 1
+            }
+            r.plan_text = pt
+            return r
+        }
+        r.error_msg = ext_msg
+        return r
+    }
+
+    // 6. Dry run shortcut.
+    if dry_run {
+        r.ok = true
+        r.plan_text = build_plan_format_dry_run(&plan)
+        return r
+    }
+
+    // 7. Ensure out_dir exists.
+    if not fs_write_ok(fs_make_dir_p(out_dir, 493)) {
+        r.error_msg = mb_concat("could not create out dir: ", out_dir)
+        return r
+    }
+
+    // 8. Execute units sequentially.
+    return execute_plan_local(&plan, velac_path, cache_dir, verbose)
+}
+
+fn execute_plan_local(plan: &BuildPlan, velac_path: string, cache_dir: string, verbose: bool) ModBuildResult {
+    var r = empty_result()
+    const n = build_plan_unit_count(plan)
+
+    var i: i64 = 0
+    for i < n {
+        const action = build_plan_unit_action(plan, i)
+        if action == build_action_cache_hit() {
+            // Cache-hit units don't run velac2, but their per-source metas
+            // still exist on disk and are picked up via the plan when
+            // downstream units pass --dep-meta.
+            r.units_skipped = r.units_skipped + 1
+            i = i + 1
+        } else {
+            if action == build_action_remote() {
+                r.error_msg = "remote execution (RBE) not implemented yet"
+                return r
+            }
+            const argv = build_unit_argv(plan, i, velac_path, cache_dir)
+            if verbose {
+                eprintln(mb_concat("vela mod build: compiling ", build_plan_unit_name(plan, i)))
+            }
+            const rc = proc_run_local(&argv)
+            if rc < 0 {
+                r.error_msg = "subprocess execution not supported on this platform (macOS); use --dry-run"
+                return r
+            }
+            if rc != 0 {
+                r.units_failed = r.units_failed + 1
+                r.error_msg = mb_concat("compile failed for unit: ", build_plan_unit_name(plan, i))
+                return r
+            }
+            r.units_built = r.units_built + 1
+            i = i + 1
+        }
+    }
+    r.ok = true
+    return r
+}
+
+// Locate a unit by name in the (already topo-sorted) plan. Now lives in
+// build_detect.vl for testability and to keep this file under DEC-126's
+// 700 LOC ceiling.
+
+pub fn build_unit_argv(
+    plan: &BuildPlan,
+    unit_i: i64,
+    velac_path: string,
+    cache_dir: string,
+) List<string> {
+    return bd_build_unit_argv(plan, unit_i, velac_path, cache_dir)
+}
+
+// ---- Stub: remote (RBE) executor seam for D3 ----
+
+pub fn execute_plan_remote(plan: &BuildPlan) ModBuildResult {
+    var r = empty_result()
+    r.error_msg = "remote execution (RBE) not implemented yet"
+    return r
+}

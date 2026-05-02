@@ -1,0 +1,304 @@
+// tools/mod/build_detect.vl -- dep-meta plumbing detection helpers for D1.
+//
+// Splits two `vela mod build` correctness checks out of mod_build.vl so the
+// orchestrator file stays under DEC-126's 700 LOC ceiling and so the logic
+// is unit-testable in isolation:
+//
+//   1. detect_external_uses / classify_external_uses
+//        Find `use` paths that don't resolve to an intra-project package
+//        (and aren't std.*). D1 cannot generate `--dep-meta` for these
+//        (no vela.lock plumbing yet) so we abort cleanly instead of
+//        silently miscompiling — see Gap A in the fixup-2 review.
+//
+//   2. compute_transitive_deps
+//        BFS over BuildPlan dep edges from a given unit. mod_build's
+//        argv builder uses this to emit `--dep-meta` for the FULL
+//        transitive closure of a unit's upstream metas, matching the
+//        canonical pipeline (bootstrap/stage2/BUILD.bazel:290-293).
+//        See Gap B in the fixup-2 review.
+//
+// Hazards:
+//   - H-S2-002: NO `||` / `&&`. Use `or` / `and`.
+//   - H-S2-003: cross-module readers go through pub-fn accessors.
+//   - H-S2-007: parallel-array discipline (we touch BuildPlan only via
+//     build_plan_* accessors).
+//   - H-S2-008: index a List<string> through a typed local.
+
+use tools.mod.build_plan
+use tools.mod.use_scan
+
+fn scan_uses_in_file(path: string) UseScanResult
+fn use_scan_ok(r: &UseScanResult) bool
+fn use_scan_count(r: &UseScanResult) i64
+fn use_scan_at(r: &UseScanResult, i: i64) string
+
+// `use foo.bar.baz` matches package "foo.bar" if "foo.bar" is in the set
+// AND the next char in `u` after the match is '.' or end-of-string.
+// (Mirror of mod_build.match_use_to_pkg; we re-implement locally so this
+// module stays self-contained and can be unit-tested without dragging in
+// the orchestrator's I/O surface.)
+fn bd_match_use_to_pkg(u: string, all_pkg_names: &List<string>) string {
+    var best = ""
+    var i: i64 = 0
+    for i < all_pkg_names.len() {
+        const pkg: string = all_pkg_names[i]
+        if u == pkg {
+            if pkg.len() > best.len() { best = pkg }
+        } else {
+            if u.len() > pkg.len() {
+                if u.slice(0, pkg.len()) == pkg {
+                    if u[pkg.len()] == 46 {
+                        if pkg.len() > best.len() { best = pkg }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+fn bd_list_has(xs: &List<string>, v: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == v { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn bd_str_lt(a: string, b: string) bool {
+    var i: i64 = 0
+    const la = a.len()
+    const lb = b.len()
+    var lim = la
+    if lb < lim { lim = lb }
+    for i < lim {
+        const ca = a[i]
+        const cb = b[i]
+        if ca < cb { return true }
+        if ca > cb { return false }
+        i = i + 1
+    }
+    return la < lb
+}
+
+// Selection sort; returns a NEW list. N is small (handful of externals
+// per project, dep counts O(10..100)).
+fn bd_sort_strings(xs: &List<string>) List<string> {
+    const n = xs.len()
+    var taken = List<i64>.new()
+    var i: i64 = 0
+    for i < n {
+        taken.push(0)
+        i = i + 1
+    }
+    var out = List<string>.new()
+    var emitted: i64 = 0
+    for emitted < n {
+        var min_idx: i64 = -1
+        var k: i64 = 0
+        for k < n {
+            const t: i64 = taken[k]
+            if t == 0 {
+                if min_idx < 0 {
+                    min_idx = k
+                } else {
+                    const a: string = xs[k]
+                    const b: string = xs[min_idx]
+                    if bd_str_lt(a, b) { min_idx = k }
+                }
+            }
+            k = k + 1
+        }
+        if min_idx < 0 { return out }
+        out.push(xs[min_idx])
+        var new_taken = List<i64>.new()
+        var t: i64 = 0
+        for t < n {
+            if t == min_idx { new_taken.push(1) } else { new_taken.push(taken[t]) }
+            t = t + 1
+        }
+        taken = new_taken
+        emitted = emitted + 1
+    }
+    return out
+}
+
+// Pure classifier: given a set of `use` paths (std.* already dropped by
+// scan_uses_in_file) and the discovered intra-project package names,
+// return the sorted unique subset that does NOT match any intra-project
+// package. Each entry is the original full `use` path (e.g.
+// "external_lib.thing"), since we don't know how external boundaries
+// segment without vela.lock context.
+//
+// Promoted to `pub fn` so t761 can exercise it without touching disk.
+pub fn classify_external_uses(uses: &List<string>, pkg_names: &List<string>) List<string> {
+    var ext = List<string>.new()
+    var i: i64 = 0
+    for i < uses.len() {
+        const u: string = uses[i]
+        const matched = bd_match_use_to_pkg(u, pkg_names)
+        if matched == "" {
+            if not bd_list_has(&ext, u) { ext.push(u) }
+        }
+        i = i + 1
+    }
+    return bd_sort_strings(&ext)
+}
+
+// I/O wrapper: walks each source file, scans its `use` decls (which
+// internally drops std.* via use_scan.drop_stdlib), and returns the
+// sorted unique set of paths that don't resolve to an intra-project
+// package. `all_srcs` is the flattened source list collected during
+// package discovery; `pkg_names` is the discovered intra-project set.
+pub fn detect_external_uses(all_srcs: &List<string>, pkg_names: &List<string>) List<string> {
+    var collected = List<string>.new()
+    var i: i64 = 0
+    for i < all_srcs.len() {
+        const path: string = all_srcs[i]
+        const us = scan_uses_in_file(path)
+        if use_scan_ok(&us) {
+            const uc = use_scan_count(&us)
+            var k: i64 = 0
+            for k < uc {
+                const u = use_scan_at(&us, k)
+                if not bd_list_has(&collected, u) { collected.push(u) }
+                k = k + 1
+            }
+        }
+        i = i + 1
+    }
+    return classify_external_uses(&collected, pkg_names)
+}
+
+// BFS over BuildPlan dep edges from `unit_i`. Returns the transitive
+// closure of dependency unit names (NOT including `unit_i` itself,
+// NOT including names that don't resolve to a unit in the plan).
+//
+// Used by mod_build.build_unit_argv to emit `--dep-meta` for every
+// transitive upstream's per-source metas, matching the canonical
+// pipeline (sibling + runtime + transitive metas). See Gap B.
+pub fn compute_transitive_deps(plan: &BuildPlan, unit_i: i64) List<string> {
+    var out = List<string>.new()
+    const n = build_plan_unit_count(plan)
+    if unit_i < 0 { return out }
+    if unit_i >= n { return out }
+
+    // BFS frontier as a List<string>; visited via list_has on `out`.
+    var frontier = List<string>.new()
+    const dc0 = build_plan_unit_dep_count(plan, unit_i)
+    var d0: i64 = 0
+    for d0 < dc0 {
+        frontier.push(build_plan_unit_dep_at(plan, unit_i, d0))
+        d0 = d0 + 1
+    }
+
+    while frontier.len() > 0 {
+        var next = List<string>.new()
+        var fi: i64 = 0
+        for fi < frontier.len() {
+            const name: string = frontier[fi]
+            const self_name = build_plan_unit_name(plan, unit_i)
+            if name != self_name {
+                if not bd_list_has(&out, name) {
+                    // Resolve to a plan unit; only enqueue children of
+                    // names that exist in the plan (external names are
+                    // handled by detect_external_uses upstream).
+                    var found_idx: i64 = -1
+                    var u: i64 = 0
+                    for u < n {
+                        if build_plan_unit_name(plan, u) == name {
+                            found_idx = u
+                        }
+                        u = u + 1
+                    }
+                    if found_idx >= 0 {
+                        out.push(name)
+                        const dc = build_plan_unit_dep_count(plan, found_idx)
+                        var d: i64 = 0
+                        for d < dc {
+                            const child = build_plan_unit_dep_at(plan, found_idx, d)
+                            next.push(child)
+                            d = d + 1
+                        }
+                    }
+                }
+            }
+            fi = fi + 1
+        }
+        frontier = next
+    }
+    return out
+}
+
+fn bd_find_unit_idx(plan: &BuildPlan, name: string) i64 {
+    const n = build_plan_unit_count(plan)
+    var i: i64 = 0
+    for i < n {
+        if build_plan_unit_name(plan, i) == name { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// Build the argv array for compiling unit `unit_i` via velac2. Emits
+// `--dep-meta` for the FULL transitive closure of dep metas (Gap B).
+//
+// Promoted to `pub fn` so t761 can introspect the argv without spawning
+// subprocesses. mod_build.build_unit_argv is a thin re-export.
+pub fn bd_build_unit_argv(
+    plan: &BuildPlan,
+    unit_i: i64,
+    velac_path: string,
+    cache_dir: string,
+) List<string> {
+    var argv = List<string>.new()
+    argv.push(velac_path)
+
+    const sc = build_plan_unit_source_count(plan, unit_i)
+    var s: i64 = 0
+    for s < sc {
+        argv.push(build_plan_unit_source_at(plan, unit_i, s))
+        s = s + 1
+    }
+
+    // velac2 routes any non-empty --emit-dir to its multi-file driver,
+    // which writes one .ll per source via module/project.vl::make_output_path
+    // and IGNORES `-o`. We omit `-o` entirely; the BuildPlan's per-source
+    // unit_out_lls_flat slots already match what velac2 writes.
+    const out_dir = build_plan_out_dir(plan)
+    argv.push("--emit-dir")
+    argv.push(out_dir)
+    argv.push("--emit-meta-dir")
+    argv.push(out_dir)
+
+    if cache_dir != "" {
+        argv.push("--cache")
+        argv.push(cache_dir)
+    }
+
+    // --dep-meta for every per-source meta produced by each TRANSITIVE
+    // upstream unit. Direct-only would silently miscompile when a direct
+    // dep's exported signature references an indirect dep (Gap B from
+    // fixup-2). Matches the canonical pipeline's "sibling + runtime +
+    // transitive metas" at bootstrap/stage2/BUILD.bazel:290-293.
+    const tdeps = compute_transitive_deps(plan, unit_i)
+    var d: i64 = 0
+    for d < tdeps.len() {
+        const dep_name: string = tdeps[d]
+        const up_idx = bd_find_unit_idx(plan, dep_name)
+        if up_idx >= 0 {
+            const up_sc = build_plan_unit_source_count(plan, up_idx)
+            var k: i64 = 0
+            for k < up_sc {
+                argv.push("--dep-meta")
+                argv.push(build_plan_unit_out_meta_at(plan, up_idx, k))
+                k = k + 1
+            }
+        }
+        d = d + 1
+    }
+
+    return argv
+}

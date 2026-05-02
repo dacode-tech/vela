@@ -1,0 +1,576 @@
+// tools/mod/build_plan.vl -- Project build plan: compile units + topo order.
+//
+// D1 (P3.3 phase D): pure data + topological sort logic. NO I/O, NO subprocess;
+// everything that touches the filesystem or spawns children lives in
+// mod_build.vl. This separation lets the topo logic be unit-tested in
+// isolation (see bootstrap/tests/velac2/t761_mod_build_plan.vl).
+//
+// Forward-compat seams for RBE (BuildAction.Remote) and per-import partial
+// rebuild (BuildAction.CacheHit) live here. The actual executor switch on
+// these tags lives in mod_build.vl.
+//
+// Hazard discipline:
+//   - H-S2-005/-007: NO `List<small_struct>`. All per-unit fields live in
+//     parallel `List<primitive>` arrays indexed by the unit position.
+//   - H-S2-003: cross-module readers MUST go through pub-fn accessors.
+//   - H-S2-008: List<string> rooted in a struct field — assign to a typed
+//     local before indexing. We follow this strictly inside topo_sort below.
+
+use std.fs_io
+
+fn __vela_string_concat(a: string, b: string) string
+
+// ---- Action tags ----
+//
+// NOTE: enum value access is not used here -- we encode action as i64 in
+// `unit_actions` because parallel arrays of enums are awkward with current
+// codegen. The enum is kept as a documentation surface and so reviewers can
+// see the closed set of action kinds. Constants below mirror it 1:1.
+
+pub enum BuildAction {
+    Local
+    CacheHit
+    Remote
+}
+
+// Numeric tags used in `unit_actions`. Must match BuildAction order.
+pub fn build_action_local() i64 { return 0 }
+pub fn build_action_cache_hit() i64 { return 1 }
+pub fn build_action_remote() i64 { return 2 }
+
+pub fn build_action_name(a: i64) string {
+    if a == 0 { return "Local" }
+    if a == 1 { return "CacheHit" }
+    if a == 2 { return "Remote" }
+    return "Unknown"
+}
+
+// ---- Plan structure ----
+//
+// Per H-S2-005/-007, all per-unit data is stored in parallel arrays. The
+// `units` list holds names in topological order; the other arrays are
+// reordered together by `build_plan_topo_sort`.
+
+pub struct BuildPlan {
+    project_root: string
+    out_dir: string
+    cache_dir: string
+    units: List<string>
+    unit_sources_count: List<i64>
+    unit_sources_flat: List<string>
+    unit_deps_count: List<i64>
+    unit_deps_flat: List<string>
+    // Per-source outputs, parallel to `unit_sources_flat`. Length is the
+    // sum of `unit_sources_count`. velac2's --emit-dir/--emit-meta-dir
+    // path produces one .ll and one .vlmeta per input source file (see
+    // module/project.vl::make_output_path for the canonical mangling),
+    // so we record one slot per source rather than one per unit.
+    unit_out_lls_flat: List<string>
+    unit_out_metas_flat: List<string>
+    unit_actions: List<i64>
+}
+
+pub struct BuildPlanResult {
+    ok: bool
+    error_msg: string
+    plan: BuildPlan
+}
+
+pub fn empty_build_plan() BuildPlan {
+    return BuildPlan{
+        project_root: "",
+        out_dir: "",
+        cache_dir: "",
+        units: List<string>.new(),
+        unit_sources_count: List<i64>.new(),
+        unit_sources_flat: List<string>.new(),
+        unit_deps_count: List<i64>.new(),
+        unit_deps_flat: List<string>.new(),
+        unit_out_lls_flat: List<string>.new(),
+        unit_out_metas_flat: List<string>.new(),
+        unit_actions: List<i64>.new(),
+    }
+}
+
+pub fn build_plan_set_paths(p: &mut BuildPlan, project_root: string, out_dir: string, cache_dir: string) void {
+    p.project_root = project_root
+    p.out_dir = out_dir
+    p.cache_dir = cache_dir
+}
+
+pub fn build_plan_project_root(p: &BuildPlan) string { p.project_root }
+pub fn build_plan_out_dir(p: &BuildPlan) string { p.out_dir }
+pub fn build_plan_cache_dir(p: &BuildPlan) string { p.cache_dir }
+
+pub fn build_plan_unit_count(p: &BuildPlan) i64 {
+    const xs: List<string> = p.units
+    return xs.len()
+}
+
+pub fn build_plan_unit_name(p: &BuildPlan, i: i64) string {
+    const xs: List<string> = p.units                 // H-S2-008
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn build_plan_unit_source_count(p: &BuildPlan, i: i64) i64 {
+    const cs: List<i64> = p.unit_sources_count       // H-S2-008
+    if i < 0 or i >= cs.len() { return 0 }
+    return cs[i]
+}
+
+pub fn build_plan_unit_source_at(p: &BuildPlan, unit_i: i64, src_i: i64) string {
+    const cs: List<i64> = p.unit_sources_count       // H-S2-008
+    if unit_i < 0 or unit_i >= cs.len() { return "" }
+    var base: i64 = 0
+    var k: i64 = 0
+    for k < unit_i {
+        base = base + cs[k]
+        k = k + 1
+    }
+    const cnt: i64 = cs[unit_i]
+    if src_i < 0 or src_i >= cnt { return "" }
+    const fs: List<string> = p.unit_sources_flat     // H-S2-008
+    return fs[base + src_i]
+}
+
+pub fn build_plan_unit_dep_count(p: &BuildPlan, i: i64) i64 {
+    const cs: List<i64> = p.unit_deps_count          // H-S2-008
+    if i < 0 or i >= cs.len() { return 0 }
+    return cs[i]
+}
+
+pub fn build_plan_unit_dep_at(p: &BuildPlan, unit_i: i64, dep_i: i64) string {
+    const cs: List<i64> = p.unit_deps_count          // H-S2-008
+    if unit_i < 0 or unit_i >= cs.len() { return "" }
+    var base: i64 = 0
+    var k: i64 = 0
+    for k < unit_i {
+        base = base + cs[k]
+        k = k + 1
+    }
+    const cnt: i64 = cs[unit_i]
+    if dep_i < 0 or dep_i >= cnt { return "" }
+    const fs: List<string> = p.unit_deps_flat        // H-S2-008
+    return fs[base + dep_i]
+}
+
+pub fn build_plan_unit_out_ll_at(p: &BuildPlan, unit_i: i64, src_i: i64) string {
+    const cs: List<i64> = p.unit_sources_count       // H-S2-008
+    if unit_i < 0 or unit_i >= cs.len() { return "" }
+    var base: i64 = 0
+    var k: i64 = 0
+    for k < unit_i {
+        base = base + cs[k]
+        k = k + 1
+    }
+    const cnt: i64 = cs[unit_i]
+    if src_i < 0 or src_i >= cnt { return "" }
+    const fs: List<string> = p.unit_out_lls_flat     // H-S2-008
+    return fs[base + src_i]
+}
+
+pub fn build_plan_unit_out_meta_at(p: &BuildPlan, unit_i: i64, src_i: i64) string {
+    const cs: List<i64> = p.unit_sources_count       // H-S2-008
+    if unit_i < 0 or unit_i >= cs.len() { return "" }
+    var base: i64 = 0
+    var k: i64 = 0
+    for k < unit_i {
+        base = base + cs[k]
+        k = k + 1
+    }
+    const cnt: i64 = cs[unit_i]
+    if src_i < 0 or src_i >= cnt { return "" }
+    const fs: List<string> = p.unit_out_metas_flat   // H-S2-008
+    return fs[base + src_i]
+}
+
+pub fn build_plan_unit_action(p: &BuildPlan, i: i64) i64 {
+    const xs: List<i64> = p.unit_actions
+    if i < 0 or i >= xs.len() { return 0 }
+    return xs[i]
+}
+
+pub fn build_plan_unit_set_action(p: &mut BuildPlan, i: i64, action: i64) void {
+    // TODO(D2): used by per-unit cache probe to mark CacheHit.
+    var out = List<i64>.new()
+    var k: i64 = 0
+    const xs: List<i64> = p.unit_actions
+    for k < xs.len() {
+        if k == i {
+            out.push(action)
+        } else {
+            out.push(xs[k])
+        }
+        k = k + 1
+    }
+    p.unit_actions = out
+}
+
+// Replace dots with slashes for path encoding: "myapp.lib.foo" -> "myapp/lib/foo"
+pub fn dots_to_slashes(name: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < name.len() {
+        if name[i] == 46 {
+            out = "{out}/"
+        } else {
+            const c = name.slice(i, i + 1)
+            out = "{out}{c}"
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn join_path(a: string, b: string) string {
+    if a.len() == 0 { return b }
+    if b.len() == 0 { return a }
+    if a[a.len() - 1] == 47 { return __vela_string_concat(a, b) }
+    return "{a}/{b}"
+}
+
+// ---- Per-source output path mangling ----
+//
+// Mirrors module/project.vl::make_output_path / make_meta_path locally so
+// build_plan.vl stays decoupled from velac2's internal `module/` package.
+// Mangling rules (must stay in sync with the canonical implementation):
+//   * Replace every '/' in the input source path with '_'.
+//   * If the result ends in ".vl", swap that suffix for ".ll" / ".vlmeta".
+//   * Prepend "<dir>/".
+fn _bp_ends_dot_vl(s: string) bool {
+    const n = s.len()
+    if n < 3 { return false }
+    if s[n - 3] != 46 { return false }    // '.'
+    if s[n - 2] != 118 { return false }   // 'v'
+    if s[n - 1] != 108 { return false }   // 'l'
+    return true
+}
+
+fn _bp_mangle_basename(input_path: string) string {
+    var out = ""
+    var i: i64 = 0
+    for i < input_path.len() {
+        if input_path[i] == 47 {
+            out = "{out}_"
+        } else {
+            const c = input_path.slice(i, i + 1)
+            out = "{out}{c}"
+        }
+        i = i + 1
+    }
+    return out
+}
+
+pub fn make_out_ll_path(out_dir: string, input_path: string) string {
+    var safe = _bp_mangle_basename(input_path)
+    if _bp_ends_dot_vl(safe) {
+        const stem = safe.slice(0, safe.len() - 3)
+        safe = "{stem}.ll"
+    }
+    return "{out_dir}/{safe}"
+}
+
+pub fn make_out_meta_path(out_dir: string, input_path: string) string {
+    var safe = _bp_mangle_basename(input_path)
+    if _bp_ends_dot_vl(safe) {
+        const stem = safe.slice(0, safe.len() - 3)
+        safe = "{stem}.vlmeta"
+    }
+    return "{out_dir}/{safe}"
+}
+
+pub fn build_plan_add_unit(p: &mut BuildPlan, name: string, sources: &List<string>, deps: &List<string>) void {
+    p.units.push(name)
+    p.unit_actions.push(build_action_local())
+    p.unit_sources_count.push(sources.len())
+    const od = p.out_dir
+    var i: i64 = 0
+    for i < sources.len() {
+        const sp: string = sources[i]
+        p.unit_sources_flat.push(sp)
+        p.unit_out_lls_flat.push(make_out_ll_path(od, sp))
+        p.unit_out_metas_flat.push(make_out_meta_path(od, sp))
+        i = i + 1
+    }
+    p.unit_deps_count.push(deps.len())
+    var j: i64 = 0
+    for j < deps.len() {
+        p.unit_deps_flat.push(deps[j])
+        j = j + 1
+    }
+}
+
+// ---- Topological sort (Kahn's algorithm) ----
+//
+// Edges: unit U depends on each name in its deps list. Edges to names not
+// found in `units` are ignored (those packages are external -- resolved
+// from vela.lock by upstream tooling, not built here). Self-edges are
+// ignored.
+//
+// Return value:
+//   0 on success (all arrays reordered to topo order)
+//   -1 on cycle (no reordering done)
+fn find_unit_index(units: &List<string>, name: string) i64 {
+    var i: i64 = 0
+    for i < units.len() {
+        if units[i] == name { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+pub fn build_plan_topo_sort(p: &mut BuildPlan) i64 {
+    const n_units: List<string> = p.units
+    const n = n_units.len()
+    if n == 0 { return 0 }
+
+    // Build adjacency: for each unit u, list of unit-indices it depends on.
+    // We use a flat encoding: edges_count[u] + edges_flat (parallel arrays).
+    var edges_count = List<i64>.new()
+    var edges_flat = List<i64>.new()
+    var indegree = List<i64>.new()
+
+    var u: i64 = 0
+    for u < n {
+        indegree.push(0)
+        u = u + 1
+    }
+
+    // Walk per-unit deps via accessor pattern (typed locals).
+    var dc_local: List<i64> = p.unit_deps_count
+    var df_local: List<string> = p.unit_deps_flat
+    var dep_base: i64 = 0
+    u = 0
+    for u < n {
+        const cnt: i64 = dc_local[u]
+        var added: i64 = 0
+        var k: i64 = 0
+        for k < cnt {
+            const dep_name: string = df_local[dep_base + k]
+            const idx = find_unit_index(&p.units, dep_name)
+            // Ignore self-edges and external deps (idx < 0).
+            if idx >= 0 and idx != u {
+                edges_flat.push(idx)
+                added = added + 1
+                // dependents count: incoming edge into `u` from `idx`
+                // (i.e. u depends on idx -> idx must be built first ->
+                // edge idx -> u; so indegree[u] += 1).
+                const cur: i64 = indegree[u]
+                indegree = list_set_i64(&indegree, u, cur + 1)
+            }
+            k = k + 1
+        }
+        edges_count.push(added)
+        dep_base = dep_base + cnt
+        u = u + 1
+    }
+
+    // Kahn: start with all indegree==0 units (in their original order, so
+    // the result is deterministic).
+    var order = List<i64>.new()
+    var queue = List<i64>.new()
+    var q_head: i64 = 0
+    var v: i64 = 0
+    for v < n {
+        const d: i64 = indegree[v]
+        if d == 0 { queue.push(v) }
+        v = v + 1
+    }
+
+    for q_head < queue.len() {
+        const cur: i64 = queue[q_head]
+        q_head = q_head + 1
+        order.push(cur)
+        // For every other unit w that depends on `cur`, decrement indegree.
+        // edges_flat[base..base+edges_count[w]] holds the deps of unit w.
+        var w: i64 = 0
+        var base_w: i64 = 0
+        for w < n {
+            const ec: i64 = edges_count[w]
+            var e: i64 = 0
+            for e < ec {
+                const dep_idx: i64 = edges_flat[base_w + e]
+                if dep_idx == cur {
+                    const id: i64 = indegree[w]
+                    const new_id = id - 1
+                    indegree = list_set_i64(&indegree, w, new_id)
+                    if new_id == 0 { queue.push(w) }
+                }
+                e = e + 1
+            }
+            base_w = base_w + ec
+            w = w + 1
+        }
+    }
+
+    if order.len() != n { return -1 }   // cycle detected
+
+    // Reorder all parallel arrays per `order`.
+    reorder_plan(p, &order)
+    return 0
+}
+
+fn list_set_i64(xs: &List<i64>, i: i64, val: i64) List<i64> {
+    var out = List<i64>.new()
+    var k: i64 = 0
+    for k < xs.len() {
+        if k == i { out.push(val) } else { out.push(xs[k]) }
+        k = k + 1
+    }
+    return out
+}
+
+fn reorder_plan(p: &mut BuildPlan, order: &List<i64>) void {
+    const n = order.len()
+
+    // Snapshot all per-unit arrays into typed locals.
+    var old_units: List<string> = p.units
+    var old_sc: List<i64> = p.unit_sources_count
+    var old_sf: List<string> = p.unit_sources_flat
+    var old_dc: List<i64> = p.unit_deps_count
+    var old_df: List<string> = p.unit_deps_flat
+    var old_oll: List<string> = p.unit_out_lls_flat
+    var old_om: List<string> = p.unit_out_metas_flat
+    var old_acts: List<i64> = p.unit_actions
+
+    // Precompute per-old-index source/dep base offsets.
+    var src_base = List<i64>.new()
+    var dep_base = List<i64>.new()
+    var sb: i64 = 0
+    var db: i64 = 0
+    var u: i64 = 0
+    for u < old_sc.len() {
+        src_base.push(sb)
+        dep_base.push(db)
+        sb = sb + old_sc[u]
+        db = db + old_dc[u]
+        u = u + 1
+    }
+
+    var new_units = List<string>.new()
+    var new_sc = List<i64>.new()
+    var new_sf = List<string>.new()
+    var new_dc = List<i64>.new()
+    var new_df = List<string>.new()
+    var new_oll = List<string>.new()
+    var new_om = List<string>.new()
+    var new_acts = List<i64>.new()
+
+    var i: i64 = 0
+    for i < n {
+        const old_i: i64 = order[i]
+        new_units.push(old_units[old_i])
+        new_acts.push(old_acts[old_i])
+
+        const sc: i64 = old_sc[old_i]
+        new_sc.push(sc)
+        const sb_i: i64 = src_base[old_i]
+        var s: i64 = 0
+        for s < sc {
+            new_sf.push(old_sf[sb_i + s])
+            new_oll.push(old_oll[sb_i + s])
+            new_om.push(old_om[sb_i + s])
+            s = s + 1
+        }
+
+        const dc: i64 = old_dc[old_i]
+        new_dc.push(dc)
+        const db_i: i64 = dep_base[old_i]
+        var d: i64 = 0
+        for d < dc {
+            new_df.push(old_df[db_i + d])
+            d = d + 1
+        }
+
+        i = i + 1
+    }
+
+    p.units = new_units
+    p.unit_sources_count = new_sc
+    p.unit_sources_flat = new_sf
+    p.unit_deps_count = new_dc
+    p.unit_deps_flat = new_df
+    p.unit_out_lls_flat = new_oll
+    p.unit_out_metas_flat = new_om
+    p.unit_actions = new_acts
+}
+
+// ---- Dry-run formatting ----
+//
+// Deterministic, line-oriented dump intended for `vela mod build --dry-run`.
+// Two calls on the same plan must produce byte-identical output.
+
+pub fn build_plan_format_dry_run(p: &BuildPlan) string {
+    var out = ""
+    const proj = p.project_root
+    const odir = p.out_dir
+    out = "{out}project: {proj}\n"
+    out = "{out}out: {odir}\n"
+    var cache_show = p.cache_dir
+    if cache_show == "" { cache_show = "(none)" }
+    out = "{out}cache: {cache_show}\n"
+    const n = build_plan_unit_count(p)
+    const n_str = bp_i64_to_str(n)
+    out = "{out}units: {n_str}\n"
+    var i: i64 = 0
+    for i < n {
+        const idx_str = bp_i64_to_str(i)
+        const name = build_plan_unit_name(p, i)
+        const act = build_plan_unit_action(p, i)
+        const act_str = build_action_name(act)
+        out = "{out}[{idx_str}] {name}  action={act_str}\n"
+        out = "{out}    sources:\n"
+        const sc = build_plan_unit_source_count(p, i)
+        var s: i64 = 0
+        for s < sc {
+            const sp = build_plan_unit_source_at(p, i, s)
+            const ll = build_plan_unit_out_ll_at(p, i, s)
+            const mm = build_plan_unit_out_meta_at(p, i, s)
+            out = "{out}      {sp}  ->  {ll}  +  {mm}\n"
+            s = s + 1
+        }
+        out = "{out}    deps:\n"
+        const dc = build_plan_unit_dep_count(p, i)
+        var d: i64 = 0
+        for d < dc {
+            const dp = build_plan_unit_dep_at(p, i, d)
+            out = "{out}      {dp}\n"
+            d = d + 1
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn bp_i64_to_str(n: i64) string {
+    if n == 0 { return "0" }
+    var v = n
+    var neg = false
+    if v < 0 {
+        neg = true
+        v = -v
+    }
+    var digits = ""
+    for v > 0 {
+        const d = v % 10
+        const ch = bp_digit_char(d)
+        digits = "{ch}{digits}"
+        v = v / 10
+    }
+    if neg { return "-{digits}" }
+    return digits
+}
+
+fn bp_digit_char(d: i64) string {
+    if d == 0 { return "0" }
+    if d == 1 { return "1" }
+    if d == 2 { return "2" }
+    if d == 3 { return "3" }
+    if d == 4 { return "4" }
+    if d == 5 { return "5" }
+    if d == 6 { return "6" }
+    if d == 7 { return "7" }
+    if d == 8 { return "8" }
+    return "9"
+}

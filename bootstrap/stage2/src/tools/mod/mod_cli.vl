@@ -5,6 +5,7 @@
 use std.fs_io
 use tools.mod.mod_vendor
 use tools.mod.mod_tidy
+use tools.mod.mod_build
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -33,6 +34,23 @@ fn mod_tidy_error_msg(r: &TidyResult) string
 fn mod_tidy_added_count(r: &TidyResult) i64
 fn mod_tidy_removed_count(r: &TidyResult) i64
 fn mod_tidy_unchanged_count(r: &TidyResult) i64
+
+// p33-D1: vela mod build
+fn run_mod_build(
+    project_root: string,
+    out_dir: string,
+    cache_dir: string,
+    velac_path: string,
+    dry_run: bool,
+    verbose: bool,
+) ModBuildResult
+fn mod_build_ok(r: &ModBuildResult) bool
+fn mod_build_error_msg(r: &ModBuildResult) string
+fn mod_build_units_built(r: &ModBuildResult) i64
+fn mod_build_units_skipped(r: &ModBuildResult) i64
+fn mod_build_units_failed(r: &ModBuildResult) i64
+fn mod_build_plan_text(r: &ModBuildResult) string
+fn default_velac_path() string
 
 // Cross-module entry points
 fn mod_init(name: string) string
@@ -147,10 +165,17 @@ fn print_mod_help() void {
     println("  add <dep>       Add a dependency (e.g., @ns/pkg@1.0.0)")
     println("  tidy            Diff vela.mod vs source uses; (re)write vela.lock")
     println("  vendor          Vendor dependencies locally (offline subset; copies path-deps into vendor/)")
+    println("  build [opts]    Compile every package in the project (sequential local executor)")
+    println("                  --dry-run         Print compile plan and exit (no subprocesses)")
+    println("                  --out-dir DIR     Override build output directory (default: <root>/build)")
+    println("                  --cache-dir DIR   Persistent compile cache (default: $VELA_CACHE_DIR or none)")
+    println("                  --velac PATH      Path to velac binary (default: $VELA_VELAC or 'velac2')")
+    println("                  --verbose         Print one line per compile unit")
     println("")
     println("Examples:")
     println("  vela mod init myproject")
     println("  vela mod add @vela/http@0.9.0")
+    println("  vela mod build --dry-run")
 }
 
 pub fn run_mod(argc: i32) void {
@@ -201,6 +226,10 @@ pub fn run_mod(argc: i32) void {
         eprint(" dependency trees (")
         eprint(__vela_i64_to_string(mod_vendor_result_files_copied(&result)))
         eprintln(" files)")
+        return
+    }
+    if subcmd == "build" {
+        run_mod_build_cmd(argc)
         return
     }
     if subcmd == "--help" or subcmd == "-h" {
@@ -329,4 +358,90 @@ fn mod_has_dep(content: string, dep_name: string) bool {
         i = i + 1
     }
     return false
+}
+
+// p33-D1: vela mod build CLI handler.
+fn run_mod_build_cmd(argc: i32) void {
+    var dry_run = false
+    var verbose = false
+    var out_dir = ""
+    var cache_dir = ""
+    var velac_path = ""
+
+    var i: i32 = 3
+    for i < argc {
+        const a = mod_make_arg(i)
+        if a == "--dry-run" {
+            dry_run = true
+            i = i + 1
+        } else {
+            if a == "--verbose" or a == "-v" {
+                verbose = true
+                i = i + 1
+            } else {
+                if a == "--out-dir" or a == "--out" {
+                    if i + 1 >= argc {
+                        eprintln("vela mod build: --out-dir requires a value")
+                        __libc_exit(1)
+                    }
+                    out_dir = mod_make_arg(i + 1)
+                    i = i + 2
+                } else {
+                    if a == "--cache-dir" or a == "--cache" {
+                        if i + 1 >= argc {
+                            eprintln("vela mod build: --cache-dir requires a value")
+                            __libc_exit(1)
+                        }
+                        cache_dir = mod_make_arg(i + 1)
+                        i = i + 2
+                    } else {
+                        if a == "--velac" {
+                            if i + 1 >= argc {
+                                eprintln("vela mod build: --velac requires a value")
+                                __libc_exit(1)
+                            }
+                            velac_path = mod_make_arg(i + 1)
+                            i = i + 2
+                        } else {
+                            if a == "--help" or a == "-h" {
+                                print_mod_help()
+                                return
+                            }
+                            eprint("vela mod build: unknown flag: ")
+                            eprintln(a)
+                            __libc_exit(1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if velac_path == "" { velac_path = default_velac_path() }
+
+    const r = run_mod_build(mod_cli_cwd(), out_dir, cache_dir, velac_path, dry_run, verbose)
+
+    if dry_run {
+        const txt = mod_build_plan_text(&r)
+        print(txt)
+    }
+
+    if not mod_build_ok(&r) {
+        const msg = mod_build_error_msg(&r)
+        if msg != "" {
+            eprint("vela mod build: ")
+            eprintln(msg)
+        }
+        __libc_exit(1)
+    }
+
+    if not dry_run {
+        eprint("vela mod build: ")
+        eprint(__vela_i64_to_string(mod_build_units_built(&r)))
+        eprint(" built, ")
+        eprint(__vela_i64_to_string(mod_build_units_skipped(&r)))
+        eprint(" skipped, ")
+        eprint(__vela_i64_to_string(mod_build_units_failed(&r)))
+        eprintln(" failed")
+    }
 }
