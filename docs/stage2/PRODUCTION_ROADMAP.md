@@ -191,14 +191,13 @@ by `bootstrap_chain`.
 | C1 — Cache index persistence (TOML on disk) | ✅ done | 9ffe7f8 | 10 parallel lists, FNV-1a-64 keys, `t757` 11 cases |
 | C2 — Cache driver wired behind `--cache` flag | ✅ done | 647bce7 | `CACHE_FORMAT_VERSION=stage2-c2-v2`, paired `.vlmeta` storage |
 | C3 — Reproducibility verification | ✅ done | dc646e2 | `t759_cache_repro` — 7 byte-diff pairs + `vela: cache hit` assertions |
+| C4 — Objects sharding + multi-writer safety | ✅ done | cb6fcbb | `objects/<dd>/`, mkdir lockdir + reload-merge-write; abort+operator-rmdir on stale lock; `t760` 10 cases |
 
 (Note: `vela mod init` shipped earlier alongside the original `mod_cli.vl` shell; see
 `bootstrap/stage2/src/tools/mod/mod_init.vl` and the `init` subcommand in `mod_cli.vl`.)
 
 **Remaining (non-blocking follow-ups):**
 
-- Hex-prefix sharding for cache objects dir (avoids O(n) directory entries).
-- Concurrent multi-writer race in `cache_driver_finalize` — needs reload-and-merge or file lock (TODO marked).
 - Registry fetch (HTTP client) for non-vendored dependency download.
 - Investigate the 3 disputed velac2 hazards surfaced during C1 review on a clean tree.
 
