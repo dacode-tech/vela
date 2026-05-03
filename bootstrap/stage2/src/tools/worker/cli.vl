@@ -1,0 +1,137 @@
+// tools/worker/cli.vl -- D4D-1 subcommand dispatcher for `vela worker serve`.
+//
+// Usage:
+//   vela worker serve --port N --velac PATH [--workdir DIR]
+//                     [--bind any|loopback] [--max-requests N] [--verbose]
+
+use tools.worker.serve
+
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(i: i32) &u8
+fn __libc_exit(code: i32) void
+
+fn eprintln(s: string) void
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn worker_make_arg_string(i: i32) string {
+    return __vela_get_arg_cstr(i)
+}
+
+fn worker_arg_to_i64(s: string) i64 {
+    var v: i64 = 0
+    const n = s.len()
+    if n == 0 { return -1 }
+    var i: i64 = 0
+    while i < n {
+        const c = s[i]
+        if c < 48 { return -1 }
+        if c > 57 { return -1 }
+        v = v * 10 + (c - 48)
+        i = i + 1
+    }
+    return v
+}
+
+fn worker_print_usage() void {
+    eprintln("usage: vela worker serve --port N --velac PATH [--workdir DIR] [--bind any|loopback] [--max-requests N] [--verbose]")
+}
+
+fn worker_die(msg: string) void {
+    eprintln(msg)
+    worker_print_usage()
+    __libc_exit(1)
+}
+
+pub fn run_worker(argc: i32) void {
+    // Expect: argv[0]=vela, argv[1]=worker, argv[2]=serve, argv[3..]=flags.
+    if argc < 3 {
+        worker_print_usage()
+        __libc_exit(1)
+    }
+    const sub = worker_make_arg_string(2)
+    if sub != "serve" {
+        eprintln(__vela_string_concat("vela worker: unknown subcommand: ", sub))
+        worker_print_usage()
+        __libc_exit(1)
+    }
+
+    var port: i64 = -1
+    var velac_path = ""
+    var workdir = ""
+    var bind_loopback = true
+    var max_requests: i64 = 0
+    var verbose = false
+
+    var i: i32 = 3
+    for i < argc {
+        const arg = worker_make_arg_string(i)
+        if arg == "--port" {
+            if i + 1 >= argc { worker_die("vela worker: --port requires an argument") }
+            port = worker_arg_to_i64(worker_make_arg_string(i + 1))
+            if port < 0 { worker_die("vela worker: invalid --port value") }
+            i = i + 2
+            continue
+        }
+        if arg == "--velac" {
+            if i + 1 >= argc { worker_die("vela worker: --velac requires an argument") }
+            velac_path = worker_make_arg_string(i + 1)
+            i = i + 2
+            continue
+        }
+        if arg == "--workdir" {
+            if i + 1 >= argc { worker_die("vela worker: --workdir requires an argument") }
+            workdir = worker_make_arg_string(i + 1)
+            i = i + 2
+            continue
+        }
+        if arg == "--bind" {
+            if i + 1 >= argc { worker_die("vela worker: --bind requires an argument") }
+            const v = worker_make_arg_string(i + 1)
+            if v == "any" {
+                bind_loopback = false
+            } else if v == "loopback" {
+                bind_loopback = true
+            } else {
+                worker_die(__vela_string_concat("vela worker: invalid --bind value: ", v))
+            }
+            i = i + 2
+            continue
+        }
+        if arg == "--max-requests" {
+            if i + 1 >= argc { worker_die("vela worker: --max-requests requires an argument") }
+            max_requests = worker_arg_to_i64(worker_make_arg_string(i + 1))
+            if max_requests < 0 { worker_die("vela worker: invalid --max-requests value") }
+            i = i + 2
+            continue
+        }
+        if arg == "--verbose" {
+            verbose = true
+            i = i + 1
+            continue
+        }
+        worker_die(__vela_string_concat("vela worker: unknown flag: ", arg))
+    }
+
+    if port < 0 {
+        worker_die("vela worker: --port is required")
+    }
+    if velac_path == "" {
+        worker_die("vela worker: --velac is required")
+    }
+    if workdir == "" {
+        workdir = __vela_string_concat("/tmp/vela-worker-", __vela_i64_to_string(port))
+    }
+
+    const r = worker_serve(port, workdir, velac_path, max_requests, bind_loopback, verbose)
+    if not worker_serve_ok(&r) {
+        eprintln(worker_serve_error_msg(&r))
+        __libc_exit(1)
+    }
+    if verbose {
+        const handled_str = __vela_i64_to_string(worker_serve_requests_handled(&r))
+        const tail = __vela_string_concat(handled_str, " request(s)")
+        eprintln(__vela_string_concat("worker: handled ", tail))
+    }
+}

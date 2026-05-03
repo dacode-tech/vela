@@ -1,0 +1,362 @@
+// tools/worker/wire.vl -- D4D-1 wire protocol v1 codec for `vela worker serve`.
+//
+// Pure encoding/decoding. NO I/O. The serve layer drives socket reads and
+// hands fully-buffered request bytes here.
+//
+// Wire format (one compile per connection):
+//   COMPILE\n
+//   unit=<name>\n
+//   source=<basename>\n
+//   size=<decimal>\n
+//   \n
+//   <size bytes of body>
+//
+// Response:
+//   OK\n   or   ERR\n
+//   size=<decimal>\n
+//   \n
+//   <size bytes of body>
+//
+// Hazards observed:
+//   H-S2-001: all `pub fn` are wire_*-prefixed.
+//   H-S2-002: no `||`/`&&`.
+//   H-S2-003: every cross-module struct field has a wire_* accessor.
+//   H-S2-008: error messages built via __vela_string_concat chains, no
+//             cross-module string interpolation.
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+pub struct WireRequest {
+    op: string
+    unit: string
+    source: string
+    size: i64
+    body: string
+}
+
+pub struct WireResponse {
+    ok: bool
+    size: i64
+    body: string
+}
+
+pub struct WireParseResult {
+    ok: bool
+    error_msg: string
+    request: WireRequest
+}
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+pub fn wire_max_source_bytes() i64 { return 16 * 1024 * 1024 }
+
+// ---------------------------------------------------------------------------
+// Accessors (H-S2-003 — cross-module callers MUST use these)
+// ---------------------------------------------------------------------------
+
+pub fn wire_request_op(r: &WireRequest) string { return r.op }
+pub fn wire_request_unit(r: &WireRequest) string { return r.unit }
+pub fn wire_request_source(r: &WireRequest) string { return r.source }
+pub fn wire_request_size(r: &WireRequest) i64 { return r.size }
+pub fn wire_request_body(r: &WireRequest) string { return r.body }
+
+pub fn wire_parse_ok(r: &WireParseResult) bool { return r.ok }
+pub fn wire_parse_error_msg(r: &WireParseResult) string { return r.error_msg }
+pub fn wire_parse_request_get(r: &WireParseResult) WireRequest { return r.request }
+
+pub fn wire_response_ok(r: &WireResponse) bool { return r.ok }
+pub fn wire_response_size(r: &WireResponse) i64 { return r.size }
+pub fn wire_response_body(r: &WireResponse) string { return r.body }
+
+// ---------------------------------------------------------------------------
+// Local helpers
+// ---------------------------------------------------------------------------
+
+fn wcat2(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn wcat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn wcat5(a: string, b: string, c: string, d: string, e: string) string {
+    const ab = __vela_string_concat(a, b)
+    const abc = __vela_string_concat(ab, c)
+    const de = __vela_string_concat(d, e)
+    return __vela_string_concat(abc, de)
+}
+
+fn wire_empty_request() WireRequest {
+    return WireRequest{ op: "", unit: "", source: "", size: 0, body: "" }
+}
+
+fn wire_is_decimal(s: string) bool {
+    const n = s.len()
+    if n == 0 { return false }
+    var i: i64 = 0
+    while i < n {
+        const c = s[i]
+        if c < 48 { return false }
+        if c > 57 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn wire_parse_decimal(s: string) i64 {
+    var v: i64 = 0
+    const n = s.len()
+    var i: i64 = 0
+    while i < n {
+        v = v * 10 + (s[i] - 48)
+        i = i + 1
+    }
+    return v
+}
+
+// ---------------------------------------------------------------------------
+// wire_find_header_end
+//
+// Returns the index immediately after the first "\n\n" in buf — i.e. the
+// byte offset where the body begins. Returns -1 if no terminator yet.
+// ---------------------------------------------------------------------------
+
+pub fn wire_find_header_end(buf: string) i64 {
+    const n = buf.len()
+    if n < 2 { return -1 }
+    var i: i64 = 0
+    const limit = n - 1
+    while i < limit {
+        if buf[i] == 10 {
+            if buf[i + 1] == 10 { return i + 2 }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// ---------------------------------------------------------------------------
+// Encoding
+// ---------------------------------------------------------------------------
+
+pub fn wire_encode_request(req: &WireRequest) string {
+    const size_str = __vela_i64_to_string(req.size)
+    var s = wcat2(req.op, "\n")
+    s = wcat3(s, "unit=", req.unit)
+    s = wcat2(s, "\n")
+    s = wcat3(s, "source=", req.source)
+    s = wcat2(s, "\n")
+    s = wcat3(s, "size=", size_str)
+    s = wcat2(s, "\n\n")
+    s = wcat2(s, req.body)
+    return s
+}
+
+pub fn wire_encode_response(resp: &WireResponse) string {
+    var verb = "ERR"
+    if resp.ok { verb = "OK" }
+    const size_str = __vela_i64_to_string(resp.size)
+    var s = wcat2(verb, "\n")
+    s = wcat3(s, "size=", size_str)
+    s = wcat2(s, "\n\n")
+    s = wcat2(s, resp.body)
+    return s
+}
+
+pub fn wire_make_err_response(msg: string) WireResponse {
+    return WireResponse{ ok: false, size: msg.len(), body: msg }
+}
+
+pub fn wire_make_ok_response(body: string) WireResponse {
+    return WireResponse{ ok: true, size: body.len(), body: body }
+}
+
+// ---------------------------------------------------------------------------
+// Header line scanner
+// ---------------------------------------------------------------------------
+
+fn wire_next_line(buf: string, start: i64, header_end: i64) i64 {
+    // Returns the index of the '\n' terminating the line that begins at
+    // `start`. Caller guarantees start < header_end.
+    var i = start
+    const limit = header_end - 1   // header_end points just past final '\n'
+    while i < limit {
+        if buf[i] == 10 { return i }
+        i = i + 1
+    }
+    // Defensive: if no '\n' found before terminator, treat header_end-1 as it.
+    return header_end - 1
+}
+
+fn wire_split_kv(line: string) i64 {
+    // Returns index of first '=' in line, or -1 if none.
+    const n = line.len()
+    var i: i64 = 0
+    while i < n {
+        if line[i] == 61 { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// ---------------------------------------------------------------------------
+// wire_parse_request
+//
+// Parses a fully-buffered (or partially-buffered) request. On success:
+//   ok=true, request fully populated.
+// On incomplete-body (headers parsed OK but buf has < declared size):
+//   ok=false, error_msg="incomplete request", request fields populated so
+//   the caller can read req.size to know how much more to drain. body=""
+//   in that case.
+// On malformed headers / size validation failure:
+//   ok=false, error_msg=<reason>, request=empty.
+// ---------------------------------------------------------------------------
+
+pub fn wire_parse_request(buf: string) WireParseResult {
+    const header_end = wire_find_header_end(buf)
+    if header_end < 0 {
+        return WireParseResult{
+            ok: false,
+            error_msg: "incomplete request",
+            request: wire_empty_request(),
+        }
+    }
+
+    // Parse first line: verb (no '=').
+    const verb_eol = wire_next_line(buf, 0, header_end)
+    const verb = buf.slice(0, verb_eol)
+    if verb != "COMPILE" {
+        return WireParseResult{
+            ok: false,
+            error_msg: wcat2("unsupported op: ", verb),
+            request: wire_empty_request(),
+        }
+    }
+
+    var unit = ""
+    var source = ""
+    var size_str = ""
+    var have_unit = false
+    var have_source = false
+    var have_size = false
+
+    // Iterate remaining header lines. Stop at the empty line right before
+    // header_end. header_end points to first body byte; the empty line is
+    // the '\n' at index header_end - 1 (preceded by '\n' at header_end - 2).
+    var pos = verb_eol + 1
+    while pos < header_end - 1 {
+        const eol = wire_next_line(buf, pos, header_end)
+        if eol == pos {
+            // Empty line before reaching the trailing terminator — treat as
+            // end of headers (defensive).
+            pos = eol + 1
+            continue
+        }
+        const line = buf.slice(pos, eol)
+        const eq = wire_split_kv(line)
+        if eq < 0 {
+            return WireParseResult{
+                ok: false,
+                error_msg: wcat2("malformed header line: ", line),
+                request: wire_empty_request(),
+            }
+        }
+        const key = line.slice(0, eq)
+        const value = line.slice(eq + 1, line.len())
+        if key == "unit" {
+            unit = value
+            have_unit = true
+        } else if key == "source" {
+            source = value
+            have_source = true
+        } else if key == "size" {
+            size_str = value
+            have_size = true
+        }
+        // Unknown headers are ignored (forward-compatible).
+        pos = eol + 1
+    }
+
+    if not have_unit {
+        return WireParseResult{
+            ok: false,
+            error_msg: "missing required header: unit",
+            request: wire_empty_request(),
+        }
+    }
+    if not have_source {
+        return WireParseResult{
+            ok: false,
+            error_msg: "missing required header: source",
+            request: wire_empty_request(),
+        }
+    }
+    if not have_size {
+        return WireParseResult{
+            ok: false,
+            error_msg: "missing required header: size",
+            request: wire_empty_request(),
+        }
+    }
+
+    if not wire_is_decimal(size_str) {
+        return WireParseResult{
+            ok: false,
+            error_msg: wcat2("invalid size header: ", size_str),
+            request: wire_empty_request(),
+        }
+    }
+    const declared_size = wire_parse_decimal(size_str)
+    if declared_size < 0 {
+        return WireParseResult{
+            ok: false,
+            error_msg: wcat2("invalid size header: ", size_str),
+            request: wire_empty_request(),
+        }
+    }
+    const max_bytes = wire_max_source_bytes()
+    if declared_size > max_bytes {
+        const msg = wcat5("source too large: ", __vela_i64_to_string(declared_size), " bytes (max: ", __vela_i64_to_string(max_bytes), ")")
+        return WireParseResult{
+            ok: false,
+            error_msg: msg,
+            request: wire_empty_request(),
+        }
+    }
+
+    const available_body = buf.len() - header_end
+    if available_body < declared_size {
+        // Headers parsed; need more body bytes. Surface size so the serve
+        // loop knows how many more bytes to read.
+        return WireParseResult{
+            ok: false,
+            error_msg: "incomplete request",
+            request: WireRequest{
+                op: verb,
+                unit: unit,
+                source: source,
+                size: declared_size,
+                body: "",
+            },
+        }
+    }
+
+    const body = buf.slice(header_end, header_end + declared_size)
+    return WireParseResult{
+        ok: true,
+        error_msg: "",
+        request: WireRequest{
+            op: verb,
+            unit: unit,
+            source: source,
+            size: declared_size,
+            body: body,
+        },
+    }
+}

@@ -1,0 +1,297 @@
+// tools/worker/serve.vl -- D4D-1 socket server + per-request handler for
+// `vela worker serve`. Drives the TCP accept loop, spawns velac for each
+// COMPILE request, and returns OK/ERR responses per the wire protocol.
+//
+// Hazards:
+//   H-S2-001: pub fns are worker_*/serve_* prefixed (verified unique).
+//   H-S2-002: no `||`/`&&`.
+//   H-S2-003: cross-module struct reads via accessor pub fns.
+//   H-S2-008: error messages built via __vela_string_concat chains, never
+//             cross-module string interpolation.
+
+use std.fs
+use std.fs_io
+use tools.worker.wire
+use tools.mod.build_executor
+
+// ---- Foreign decls ----
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn __vela_thread_sleep_ns(ns: i64) void
+
+// TCP from stdlib/net_tcp.vl
+fn tcp_listen_loopback(port: i64) i64
+fn tcp_listen_any(port: i64) i64
+fn tcp_accept(server_fd: i64) i64
+fn tcp_close(fd: i64) i64
+fn tcp_close_now(fd: i64) i64
+fn tcp_recv_str(fd: i64, max_len: i64) string
+fn tcp_send_str(fd: i64, msg: string) i64
+
+// Process from build_executor.vl
+fn proc_spawn_local(argv: &List<string>) i64
+fn proc_wait_blocking(pid: i64) i64
+
+// fs from std.fs / std.fs_io
+fn fs_path_join(a: string, b: string) string
+fn fs_make_dir_p(path: string, mode: i64) FsWriteResult
+fn fs_write_file(path: string, contents: string) FsWriteResult
+fn fs_read_file(path: string) FsReadResult
+fn fs_write_ok(r: FsWriteResult) bool
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+
+// ---- Public result type ----
+
+pub struct WorkerServeResult {
+    ok: bool
+    error_msg: string
+    requests_handled: i64
+}
+
+pub fn worker_serve_ok(r: &WorkerServeResult) bool { return r.ok }
+pub fn worker_serve_error_msg(r: &WorkerServeResult) string { return r.error_msg }
+pub fn worker_serve_requests_handled(r: &WorkerServeResult) i64 { return r.requests_handled }
+
+// ---- Local helpers ----
+
+fn scat2(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn scat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// Detect "source too large" error_msg prefix without using string interpolation.
+// Used to distinguish hard-close (oversize) from ERR-response (other malformed).
+fn serve_msg_is_too_large(msg: string) bool {
+    const prefix = "source too large"
+    if msg.len() < prefix.len() { return false }
+    return msg.slice(0, prefix.len()) == prefix
+}
+
+// ---- serve_handle_buffer
+//
+// Pure(-ish) per-request handler used both by the live socket loop and by
+// unit tests. Takes a fully-buffered request, runs velac locally, returns
+// the wire response (OK or ERR) — never throws, never closes a socket.
+//
+// Steps:
+//   1. wire_parse_request — on failure return ERR with the parser msg.
+//   2. Validate op == COMPILE.
+//   3. mkdir <workdir>/req-<seq> (mode 0700 = 448).
+//   4. Write source, build argv = [velac_path, -o, out_ll, src].
+//   5. Spawn + blocking wait. Non-zero status → ERR.
+//   6. Read out_ll → OK with contents.
+// ---- 
+
+pub fn serve_handle_buffer(
+    buf: string,
+    velac_path: string,
+    workdir: string,
+    seq: i64,
+) WireResponse {
+    const parsed = wire_parse_request(buf)
+    if not wire_parse_ok(&parsed) {
+        return wire_make_err_response(wire_parse_error_msg(&parsed))
+    }
+    const req = wire_parse_request_get(&parsed)
+    if wire_request_op(&req) != "COMPILE" {
+        return wire_make_err_response(scat2("unsupported op: ", wire_request_op(&req)))
+    }
+
+    const seq_str = __vela_i64_to_string(seq)
+    const req_dir = fs_path_join(workdir, scat2("req-", seq_str))
+    const mk = fs_make_dir_p(req_dir, 448)
+    if not fs_write_ok(mk) {
+        return wire_make_err_response(scat2("worker: failed to create request dir: ", req_dir))
+    }
+
+    const src_basename = wire_request_source(&req)
+    const src_path = fs_path_join(req_dir, src_basename)
+    const out_ll_path = fs_path_join(req_dir, scat2(src_basename, ".ll"))
+
+    const wr = fs_write_file(src_path, wire_request_body(&req))
+    if not fs_write_ok(wr) {
+        return wire_make_err_response(scat2("worker: failed to write source: ", src_path))
+    }
+
+    var argv = List<string>.new()
+    argv.push(velac_path)
+    argv.push("-o")
+    argv.push(out_ll_path)
+    argv.push(src_path)
+
+    const pid = proc_spawn_local(&argv)
+    if pid <= 0 {
+        if pid == -1 {
+            return wire_make_err_response("worker: failed to spawn velac (fork unsupported)")
+        }
+        return wire_make_err_response(scat2("worker: failed to spawn velac: ", velac_path))
+    }
+    const status = proc_wait_blocking(pid)
+    if status != 0 {
+        return wire_make_err_response(scat2("velac exited with status ", __vela_i64_to_string(status)))
+    }
+
+    const rd = fs_read_file(out_ll_path)
+    if not fs_read_ok(rd) {
+        return wire_make_err_response(scat2("worker: failed to read output: ", out_ll_path))
+    }
+    return wire_make_ok_response(fs_read_contents(rd))
+}
+
+// ---- Socket loop
+
+fn serve_send_response(cfd: i64, resp: &WireResponse) void {
+    const wire_bytes = wire_encode_response(resp)
+    tcp_send_str(cfd, wire_bytes)
+}
+
+// Drain a single connection: read until headers parsed, then continue
+// reading until buf has the declared body size, then return the accumulated
+// buffer. Returns "" if the peer closed before completing the request.
+fn serve_drain_request(cfd: i64, max_bytes: i64) string {
+    var buf = ""
+    var have_headers = false
+    var declared_total: i64 = 0   // header_end + size, valid once have_headers
+    // Bound the loop to prevent runaway recv on adversarial peers.
+    var loops: i64 = 0
+    for loops < 65536 {
+        if have_headers {
+            if buf.len() >= declared_total { return buf }
+        }
+        const chunk = tcp_recv_str(cfd, 4096)
+        if chunk.len() == 0 {
+            // EOF or error before request complete.
+            return ""
+        }
+        buf = scat2(buf, chunk)
+        if not have_headers {
+            const he = wire_find_header_end(buf)
+            if he >= 0 {
+                // Parse headers to learn declared size.
+                const parsed = wire_parse_request(buf)
+                // If parse failed for a non-incomplete reason, surface via
+                // a sentinel so caller can ERR. We encode by returning the
+                // buffer as-is — caller will re-parse and emit ERR.
+                if wire_parse_ok(&parsed) {
+                    return buf
+                }
+                const msg = wire_parse_error_msg(&parsed)
+                if msg == "incomplete request" {
+                    const req = wire_parse_request_get(&parsed)
+                    const declared_size = wire_request_size(&req)
+                    if declared_size > max_bytes {
+                        // Hard close — no ERR per spec.
+                        return ""
+                    }
+                    declared_total = he + declared_size
+                    have_headers = true
+                    if buf.len() >= declared_total { return buf }
+                } else {
+                    // "source too large" → hard close per spec (no ERR).
+                    // Other malformed-header errors → return buf so caller emits ERR.
+                    if serve_msg_is_too_large(msg) {
+                        return ""
+                    }
+                    return buf
+                }
+            }
+        }
+        loops = loops + 1
+    }
+    return ""
+}
+
+pub fn worker_serve(
+    port: i64,
+    workdir: string,
+    velac_path: string,
+    max_requests: i64,
+    bind_loopback_only: bool,
+    verbose: bool,
+) WorkerServeResult {
+    const mk = fs_make_dir_p(workdir, 448)
+    if not fs_write_ok(mk) {
+        return WorkerServeResult{
+            ok: false,
+            error_msg: scat2("worker: failed to create workdir: ", workdir),
+            requests_handled: 0,
+        }
+    }
+
+    var server_fd: i64 = 0
+    if bind_loopback_only {
+        server_fd = tcp_listen_loopback(port)
+    } else {
+        server_fd = tcp_listen_any(port)
+    }
+    if server_fd <= 0 {
+        return WorkerServeResult{
+            ok: false,
+            error_msg: scat2("worker: failed to bind port ", __vela_i64_to_string(port)),
+            requests_handled: 0,
+        }
+    }
+
+    if verbose {
+        eprintln(scat3("worker: listening on port ", __vela_i64_to_string(port), ""))
+    }
+
+    var seq: i64 = 0
+    var handled: i64 = 0
+    var accept_failures: i64 = 0
+    const max_bytes = wire_max_source_bytes()
+
+    for true {
+        const cfd = tcp_accept(server_fd)
+        if cfd <= 0 {
+            accept_failures = accept_failures + 1
+            if accept_failures >= 100 {
+                tcp_close(server_fd)
+                return WorkerServeResult{
+                    ok: false,
+                    error_msg: "worker: too many consecutive accept failures",
+                    requests_handled: handled,
+                }
+            }
+            __vela_thread_sleep_ns(1000000)
+            continue
+        }
+        accept_failures = 0
+
+        const buf = serve_drain_request(cfd, max_bytes)
+        if buf.len() == 0 {
+            // Peer closed early or oversize body — hard close, no response.
+            tcp_close_now(cfd)
+            continue
+        }
+
+        const resp = serve_handle_buffer(buf, velac_path, workdir, seq)
+        serve_send_response(cfd, &resp)
+        tcp_close(cfd)
+
+        if verbose {
+            var status = "OK"
+            if not wire_response_ok(&resp) { status = "ERR" }
+            const head = scat3("worker: req#", __vela_i64_to_string(seq), " ")
+            const tail = scat3(" (", __vela_i64_to_string(wire_response_size(&resp)), " bytes)")
+            eprintln(scat3(head, status, tail))
+        }
+
+        seq = seq + 1
+        handled = handled + 1
+        if max_requests > 0 {
+            if handled >= max_requests { break }
+        }
+    }
+
+    tcp_close(server_fd)
+    return WorkerServeResult{
+        ok: true,
+        error_msg: "",
+        requests_handled: handled,
+    }
+}

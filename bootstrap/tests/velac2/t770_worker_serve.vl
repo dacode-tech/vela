@@ -1,0 +1,202 @@
+// t770_worker_serve.vl -- D4D-1 wire-protocol + per-request handler tests.
+// Covers wire encode/parse and serve_handle_buffer (no live socket; that's
+// deferred to D4D-2). Tests requiring fork (9, 10) skip when TEST_TMPDIR is
+// unset.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.worker.wire
+use tools.worker.serve
+use tools.mod.build_executor
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// ---- Helpers (mirrors t769) ----
+
+fn t770_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t770_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t770_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn t770_make_basic_request() WireRequest {
+    return WireRequest{
+        op: "COMPILE",
+        unit: "main",
+        source: "main.vl",
+        size: 5,
+        body: "hello",
+    }
+}
+
+// ---- Tests ----
+
+fn t770_test_wire_encode_request_basic() i32 {
+    const req = t770_make_basic_request()
+    const got = wire_encode_request(&req)
+    const want = "COMPILE\nunit=main\nsource=main.vl\nsize=5\n\nhello"
+    if got != want { return 1 }
+    return 0
+}
+
+fn t770_test_wire_encode_response_ok() i32 {
+    const resp = wire_make_ok_response("hi")
+    const got = wire_encode_response(&resp)
+    const want = "OK\nsize=2\n\nhi"
+    if got != want { return 11 }
+    return 0
+}
+
+fn t770_test_wire_encode_response_err() i32 {
+    const resp = wire_make_err_response("boom")
+    const got = wire_encode_response(&resp)
+    const want = "ERR\nsize=4\n\nboom"
+    if got != want { return 21 }
+    if got.slice(0, 4) != "ERR\n" { return 22 }
+    return 0
+}
+
+fn t770_test_wire_parse_request_basic() i32 {
+    const req = t770_make_basic_request()
+    const buf = wire_encode_request(&req)
+    const parsed = wire_parse_request(buf)
+    if not wire_parse_ok(&parsed) { return 31 }
+    const got = wire_parse_request_get(&parsed)
+    if wire_request_op(&got) != "COMPILE" { return 32 }
+    if wire_request_unit(&got) != "main" { return 33 }
+    if wire_request_source(&got) != "main.vl" { return 34 }
+    if wire_request_size(&got) != 5 { return 35 }
+    if wire_request_body(&got) != "hello" { return 36 }
+    return 0
+}
+
+fn t770_test_wire_parse_request_missing_unit() i32 {
+    const buf = "COMPILE\nsource=main.vl\nsize=5\n\nhello"
+    const parsed = wire_parse_request(buf)
+    if wire_parse_ok(&parsed) { return 41 }
+    if not t770_str_contains(wire_parse_error_msg(&parsed), "unit") { return 42 }
+    return 0
+}
+
+fn t770_test_wire_parse_request_size_mismatch() i32 {
+    // Declared size 100 but only 5 body bytes.
+    const buf = "COMPILE\nunit=main\nsource=main.vl\nsize=100\n\nhello"
+    const parsed = wire_parse_request(buf)
+    if wire_parse_ok(&parsed) { return 51 }
+    if not t770_str_contains(wire_parse_error_msg(&parsed), "incomplete") { return 52 }
+    // Request struct must surface declared size for the serve drain loop.
+    const req = wire_parse_request_get(&parsed)
+    if wire_request_size(&req) != 100 { return 53 }
+    return 0
+}
+
+fn t770_test_wire_parse_request_size_too_large() i32 {
+    const buf = "COMPILE\nunit=main\nsource=main.vl\nsize=17000000\n\n"
+    const parsed = wire_parse_request(buf)
+    if wire_parse_ok(&parsed) { return 61 }
+    if not t770_str_contains(wire_parse_error_msg(&parsed), "too large") { return 62 }
+    return 0
+}
+
+fn t770_test_wire_parse_request_negative_size() i32 {
+    const buf = "COMPILE\nunit=main\nsource=main.vl\nsize=-1\n\n"
+    const parsed = wire_parse_request(buf)
+    if wire_parse_ok(&parsed) { return 71 }
+    if not t770_str_contains(wire_parse_error_msg(&parsed), "invalid size") { return 72 }
+    return 0
+}
+
+fn t770_test_handle_buffer_velac_missing() i32 {
+    const tmp = t770_tmp_root()
+    if tmp == "" { return 0 }
+    const wd = fs_path_join(tmp, "t770_velac_missing")
+    const req = t770_make_basic_request()
+    const buf = wire_encode_request(&req)
+    const resp = serve_handle_buffer(buf, "/nonexistent/path/velac", wd, 0)
+    if wire_response_ok(&resp) { return 81 }
+    const body = wire_response_body(&resp)
+    const ok_msg = t770_str_contains(body, "velac") or t770_str_contains(body, "exited") or t770_str_contains(body, "spawn")
+    if not ok_msg { return 82 }
+    return 0
+}
+
+fn t770_test_handle_buffer_velac_fails() i32 {
+    const tmp = t770_tmp_root()
+    if tmp == "" { return 0 }
+    const wd = fs_path_join(tmp, "t770_velac_fails")
+    const req = t770_make_basic_request()
+    const buf = wire_encode_request(&req)
+    const resp = serve_handle_buffer(buf, "/bin/false", wd, 0)
+    if wire_response_ok(&resp) { return 91 }
+    const body = wire_response_body(&resp)
+    // Acceptable failure modes:
+    //   * "exited with status N"           (Linux: /bin/false ran, status=1)
+    //   * "spawn"                          (platform without working fork)
+    //   * "failed to read output"          (macOS stub fork: spawn returns
+    //                                       a fake pid, waitpid returns 0,
+    //                                       but velac never wrote out_ll)
+    const ok_msg = t770_str_contains(body, "exited with status") or t770_str_contains(body, "spawn") or t770_str_contains(body, "failed to read output")
+    if not ok_msg { return 92 }
+    return 0
+}
+
+fn t770_test_handle_buffer_unsupported_op() i32 {
+    const tmp = t770_tmp_root()
+    var wd = ""
+    if tmp == "" {
+        wd = "/tmp/t770_unsupported_op"
+    } else {
+        wd = fs_path_join(tmp, "t770_unsupported_op")
+    }
+    // Craft a buffer with op "PING" instead of "COMPILE".
+    const buf = "PING\nunit=main\nsource=main.vl\nsize=5\n\nhello"
+    const resp = serve_handle_buffer(buf, "/bin/true", wd, 0)
+    if wire_response_ok(&resp) { return 101 }
+    if not t770_str_contains(wire_response_body(&resp), "unsupported op") { return 102 }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t770_test_wire_encode_request_basic()
+    if rc != 0 { return rc }
+    rc = t770_test_wire_encode_response_ok()
+    if rc != 0 { return rc }
+    rc = t770_test_wire_encode_response_err()
+    if rc != 0 { return rc }
+    rc = t770_test_wire_parse_request_basic()
+    if rc != 0 { return rc }
+    rc = t770_test_wire_parse_request_missing_unit()
+    if rc != 0 { return rc }
+    rc = t770_test_wire_parse_request_size_mismatch()
+    if rc != 0 { return rc }
+    rc = t770_test_wire_parse_request_size_too_large()
+    if rc != 0 { return rc }
+    rc = t770_test_wire_parse_request_negative_size()
+    if rc != 0 { return rc }
+    rc = t770_test_handle_buffer_velac_missing()
+    if rc != 0 { return rc }
+    rc = t770_test_handle_buffer_velac_fails()
+    if rc != 0 { return rc }
+    rc = t770_test_handle_buffer_unsupported_op()
+    if rc != 0 { return rc }
+    return 0
+}
