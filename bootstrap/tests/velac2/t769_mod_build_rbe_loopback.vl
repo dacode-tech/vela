@@ -227,7 +227,7 @@ fn t769_test_mixed_cluster_falls_back_to_stub() i32 {
     specs.push("w2@10.0.0.1:5000")
     const r = execute_plan_remote(&plan, t769_true_path(), "", "", &specs, false)
     if mod_build_ok(&r) { return 71 }
-    if not t769_str_contains(mod_build_error_msg(&r), "remote dispatch protocol not yet implemented") { return 72 }
+    if not t769_str_contains(mod_build_error_msg(&r), "mixed loopback+TCP clusters not yet supported") { return 72 }
     return 0
 }
 

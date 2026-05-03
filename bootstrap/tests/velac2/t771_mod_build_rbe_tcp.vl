@@ -1,0 +1,237 @@
+// t771_mod_build_rbe_tcp.vl -- D4D-2 TCP dispatch tests.
+//
+// Pure tests verify brt_all_workers_tcp detection and address parsing.
+// The connect-refused integration test runs unconditionally and verifies
+// the brt dispatcher fail-fasts with a brt: prefixed error_msg when the
+// configured worker is not reachable.
+//
+// The full daemon-spawn integration test was deferred: locating the
+// runtime velac2 binary from inside a vela_test sandbox isn't trivial
+// (no fixed path / runfiles helper available in v1). Coverage of the
+// per-request handler is provided by t770_worker_serve.
+//
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.build.rbe
+use tools.mod.build_plan
+use tools.mod.build_executor
+use tools.mod.build_remote
+use tools.mod.build_remote_tcp
+use tools.mod.mod_build
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+
+fn t771_one(s: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(s)
+    return xs
+}
+fn t771_empty() List<string> { return List<string>.new() }
+
+fn t771_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t771_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t771_make_two_unit_plan(root: string) BuildPlan {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, root, fs_path_join(root, "build"), "")
+    const a_srcs = t771_one(fs_path_join(root, "src/a.vl"))
+    const a_deps = t771_empty()
+    build_plan_add_unit(&mut plan, "demo.a", &a_srcs, &a_deps)
+    const b_srcs = t771_one(fs_path_join(root, "src/b.vl"))
+    const b_deps = t771_empty()
+    build_plan_add_unit(&mut plan, "demo.b", &b_srcs, &b_deps)
+    const _ts = build_plan_topo_sort(&mut plan)
+    return plan
+}
+
+// ---- Pure detection tests ----
+
+fn t771_test_brt_all_workers_tcp_empty() i32 {
+    const cfg = rbe_default_config()
+    const cl = rbe_create_cluster(cfg)
+    if brt_all_workers_tcp(&cl) { return 10 }
+    return 0
+}
+
+fn t771_test_brt_all_workers_tcp_loopback_only() i32 {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    rbe_add_worker(&mut cl, "w1", "loopback:5000", 1)
+    if brt_all_workers_tcp(&cl) { return 20 }
+    return 0
+}
+
+fn t771_test_brt_all_workers_tcp_mixed() i32 {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    rbe_add_worker(&mut cl, "w1", "loopback:1", 1)
+    rbe_add_worker(&mut cl, "w2", "127.0.0.1:5000", 1)
+    if brt_all_workers_tcp(&cl) { return 30 }
+    return 0
+}
+
+fn t771_test_brt_all_workers_tcp_pure_tcp() i32 {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    rbe_add_worker(&mut cl, "w1", "127.0.0.1:5000", 1)
+    if not brt_all_workers_tcp(&cl) { return 40 }
+    return 0
+}
+
+fn t771_test_brt_all_workers_tcp_bad_port() i32 {
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    rbe_add_worker(&mut cl, "w1", "127.0.0.1:notaport", 1)
+    if brt_all_workers_tcp(&cl) { return 50 }
+    return 0
+}
+
+fn t771_test_brt_all_workers_tcp_two_colons() i32 {
+    // Two colons (e.g. would-be IPv6) → not accepted by brt v1.
+    const cfg = rbe_default_config()
+    var cl = rbe_create_cluster(cfg)
+    rbe_add_worker(&mut cl, "w1", "::1:5000", 1)
+    if brt_all_workers_tcp(&cl) { return 55 }
+    return 0
+}
+
+// ---- Address resolver tests ----
+
+fn t771_test_resolve_loopback_127() i32 {
+    const a = brt_resolve_address("127.0.0.1:5000")
+    if not brt_addr_ok(&a) { return 60 }
+    if brt_addr_port(&a) != 5000 { return 61 }
+    if brt_addr_ip(&a) != 2130706433 { return 62 }
+    return 0
+}
+
+fn t771_test_resolve_localhost() i32 {
+    const a = brt_resolve_address("localhost:1234")
+    if not brt_addr_ok(&a) { return 65 }
+    if brt_addr_port(&a) != 1234 { return 66 }
+    if brt_addr_ip(&a) != 2130706433 { return 67 }
+    return 0
+}
+
+fn t771_test_resolve_dotted_ipv4() i32 {
+    const a = brt_resolve_address("10.0.0.1:1")
+    if not brt_addr_ok(&a) { return 70 }
+    // (10<<24)|(0<<16)|(0<<8)|1 = 167772161
+    if brt_addr_ip(&a) != 167772161 { return 71 }
+    if brt_addr_port(&a) != 1 { return 72 }
+    return 0
+}
+
+fn t771_test_resolve_hostname_rejected() i32 {
+    const a = brt_resolve_address("example.com:80")
+    if brt_addr_ok(&a) { return 75 }
+    if not t771_str_contains(brt_addr_error_msg(&a), "cannot resolve host") { return 76 }
+    return 0
+}
+
+fn t771_test_resolve_bad_port() i32 {
+    const a = brt_resolve_address("127.0.0.1:0")
+    if brt_addr_ok(&a) { return 80 }
+    return 0
+}
+
+fn t771_test_resolve_no_colon() i32 {
+    const a = brt_resolve_address("127.0.0.1")
+    if brt_addr_ok(&a) { return 85 }
+    return 0
+}
+
+// ---- Connect-refused integration test (no daemon required) ----
+
+fn t771_test_dispatch_tcp_connect_refused() i32 {
+    const tmp_root = t771_tmp_root()
+    if tmp_root == "" { return 0 }
+    const root = fs_path_join(tmp_root, "t771_connect_refused")
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return 89 }
+    const stub = "fn main() i32 \{ return 0 \}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "a.vl"), stub)) { return 89 }
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "b.vl"), stub)) { return 89 }
+    const plan = t771_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    // Port 1 on localhost is reserved/unbindable for normal users — kernel
+    // refuses connections immediately.
+    specs.push("w1@127.0.0.1:1")
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
+    if mod_build_ok(&r) { return 90 }
+    if mod_build_units_built(&r) != 0 { return 91 }
+    if mod_build_units_failed(&r) <= 0 { return 92 }
+    const msg = mod_build_error_msg(&r)
+    if not t771_str_contains(msg, "brt:") { return 93 }
+    const ok_msg = t771_str_contains(msg, "connect failed") or t771_str_contains(msg, "send failed") or t771_str_contains(msg, "peer closed") or t771_str_contains(msg, "bad response")
+    if not ok_msg { return 94 }
+    if not t771_str_contains(msg, "not attempted") { return 95 }
+    return 0
+}
+
+// ---- Mixed cluster falls through to D4E stub ----
+
+fn t771_test_mixed_cluster_routes_to_stub() i32 {
+    const tmp_root = t771_tmp_root()
+    if tmp_root == "" { return 0 }
+    const plan = t771_make_two_unit_plan(fs_path_join(tmp_root, "t771_mixed"))
+    var specs = List<string>.new()
+    specs.push("w1@loopback:1")
+    specs.push("w2@127.0.0.1:5000")
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
+    if mod_build_ok(&r) { return 100 }
+    if not t771_str_contains(mod_build_error_msg(&r), "mixed loopback+TCP clusters not yet supported") { return 101 }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t771_test_brt_all_workers_tcp_empty()
+    if rc != 0 { return rc }
+    rc = t771_test_brt_all_workers_tcp_loopback_only()
+    if rc != 0 { return rc }
+    rc = t771_test_brt_all_workers_tcp_mixed()
+    if rc != 0 { return rc }
+    rc = t771_test_brt_all_workers_tcp_pure_tcp()
+    if rc != 0 { return rc }
+    rc = t771_test_brt_all_workers_tcp_bad_port()
+    if rc != 0 { return rc }
+    rc = t771_test_brt_all_workers_tcp_two_colons()
+    if rc != 0 { return rc }
+    rc = t771_test_resolve_loopback_127()
+    if rc != 0 { return rc }
+    rc = t771_test_resolve_localhost()
+    if rc != 0 { return rc }
+    rc = t771_test_resolve_dotted_ipv4()
+    if rc != 0 { return rc }
+    rc = t771_test_resolve_hostname_rejected()
+    if rc != 0 { return rc }
+    rc = t771_test_resolve_bad_port()
+    if rc != 0 { return rc }
+    rc = t771_test_resolve_no_colon()
+    if rc != 0 { return rc }
+    rc = t771_test_mixed_cluster_routes_to_stub()
+    if rc != 0 { return rc }
+    rc = t771_test_dispatch_tcp_connect_refused()
+    if rc != 0 { return rc }
+    return 0
+}

@@ -171,14 +171,15 @@ fn t768_test_execute_plan_remote_with_workers() i32 {
     if tmp_root == "" { return 200 }
     const plan = t768_make_two_unit_plan(fs_path_join(tmp_root, "t768_with_workers"))
     var specs = List<string>.new()
+    // Pure-TCP cluster (D4D-2). Port 5000 is unlikely to have a daemon
+    // listening in CI; the dispatch should fail-fast on connect refused.
     specs.push("w1@127.0.0.1:5000:4")
     const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
     if mod_build_ok(&r) { return 201 }
     const msg = mod_build_error_msg(&r)
-    if not t768_str_contains(msg, "remote dispatch protocol not yet implemented") { return 202 }
-    if mod_build_units_failed(&r) != 0 { return 203 }
-    if not t768_str_contains(msg, "queued 2") { return 204 }
-    if not t768_str_contains(msg, "assigned 2") { return 205 }
+    // Either connect-refused (no daemon) or some other brt error.
+    if not t768_str_contains(msg, "brt:") { return 202 }
+    if mod_build_units_failed(&r) <= 0 { return 203 }
     return 0
 }
 

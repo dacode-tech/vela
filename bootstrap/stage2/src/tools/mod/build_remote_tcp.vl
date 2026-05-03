@@ -1,0 +1,489 @@
+// tools/mod/build_remote_tcp.vl -- D4D-2 per-unit sequential TCP dispatch.
+//
+// Activates when every worker.address in the cluster looks like a TCP
+// "host:port" pair (no "loopback:" prefix, exactly one ':', positive port).
+// For each non-cache-hit unit, opens a TCP connection to a worker assigned
+// round-robin, ships a COMPILE request via the wire-protocol codec, awaits
+// the OK/ERR response, and writes any returned .ll body to the plan's
+// per-source out_ll path.
+//
+// Mirrors build_remote_local.vl shape so D4E can later route per-worker.
+//
+// Hazards:
+//   H-S2-001: pub fns are brt_*-prefixed (verified unique).
+//   H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
+//   H-S2-003: cross-module struct reads via accessor pub fns
+//             (rbe_cluster_worker_count / rbe_cluster_worker_address_at,
+//              wire_response_*).
+//   H-S2-008: error messages built via __vela_string_concat chains, no
+//             cross-module string interpolation.
+
+use std.fs_io
+use tools.build.rbe
+use tools.worker.wire
+use tools.mod.build_plan
+
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn fs_read_file(path: string) FsReadResult
+fn fs_write_file(path: string, contents: string) FsWriteResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+fn fs_write_ok(r: FsWriteResult) bool
+
+fn net_inaddr_loopback() i64
+fn tcp_connect(ip: i64, port: i64) i64
+fn tcp_send_str(fd: i64, msg: string) i64
+fn tcp_recv_str(fd: i64, max_len: i64) string
+fn tcp_close(fd: i64) i64
+fn tcp_close_now(fd: i64) i64
+
+fn brt_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn brt_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// ---------------------------------------------------------------------------
+// Public result type
+// ---------------------------------------------------------------------------
+
+pub struct BrtDispatchResult {
+    ok: bool
+    error_msg: string
+    units_built: i64
+    units_failed: i64
+}
+
+pub fn brt_dispatch_ok(r: &BrtDispatchResult) bool { return r.ok }
+pub fn brt_dispatch_error_msg(r: &BrtDispatchResult) string { return r.error_msg }
+pub fn brt_dispatch_units_built(r: &BrtDispatchResult) i64 { return r.units_built }
+pub fn brt_dispatch_units_failed(r: &BrtDispatchResult) i64 { return r.units_failed }
+
+// ---------------------------------------------------------------------------
+// Detection
+// ---------------------------------------------------------------------------
+
+fn brt_starts_with_loopback(s: string) bool {
+    const prefix = "loopback:"
+    if s.len() < prefix.len() { return false }
+    return s.slice(0, prefix.len()) == prefix
+}
+
+fn brt_count_colons(s: string) i64 {
+    var n: i64 = 0
+    var i: i64 = 0
+    for i < s.len() {
+        if s[i] == 58 { n = n + 1 }
+        i = i + 1
+    }
+    return n
+}
+
+fn brt_last_index_of_colon(s: string) i64 {
+    var i: i64 = s.len() - 1
+    for i >= 0 {
+        if s[i] == 58 { return i }
+        i = i - 1
+    }
+    return -1
+}
+
+fn brt_all_digits(s: string) bool {
+    if s.len() == 0 { return false }
+    var i: i64 = 0
+    for i < s.len() {
+        const c = s[i]
+        if c < 48 { return false }
+        if c > 57 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn brt_parse_digits(s: string) i64 {
+    var v: i64 = 0
+    var i: i64 = 0
+    for i < s.len() {
+        v = v * 10 + (s[i] - 48)
+        i = i + 1
+    }
+    return v
+}
+
+pub fn brt_all_workers_tcp(cluster: &RbeCluster) bool {
+    const n = rbe_cluster_worker_count(cluster)
+    if n == 0 { return false }
+    var i: i64 = 0
+    for i < n {
+        const addr = rbe_cluster_worker_address_at(cluster, i)
+        if brt_starts_with_loopback(addr) { return false }
+        if brt_count_colons(addr) != 1 { return false }
+        const ci = brt_last_index_of_colon(addr)
+        if ci <= 0 { return false }
+        const port_s = addr.slice(ci + 1, addr.len())
+        if not brt_all_digits(port_s) { return false }
+        const port_v = brt_parse_digits(port_s)
+        if port_v <= 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// Address parsing
+// ---------------------------------------------------------------------------
+
+pub struct BrtAddr {
+    ok: bool
+    error_msg: string
+    ip: i64
+    port: i64
+}
+
+pub fn brt_addr_ok(a: &BrtAddr) bool { return a.ok }
+pub fn brt_addr_error_msg(a: &BrtAddr) string { return a.error_msg }
+pub fn brt_addr_ip(a: &BrtAddr) i64 { return a.ip }
+pub fn brt_addr_port(a: &BrtAddr) i64 { return a.port }
+
+fn brt_count_dots(s: string) i64 {
+    var n: i64 = 0
+    var i: i64 = 0
+    for i < s.len() {
+        if s[i] == 46 { n = n + 1 }
+        i = i + 1
+    }
+    return n
+}
+
+fn brt_parse_dotted_ipv4(host: string) i64 {
+    // Returns IP in host-byte-order layout consumed by net_tcp_connect:
+    //   (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    // Returns -1 on parse failure.
+    if brt_count_dots(host) != 3 { return -1 }
+    var parts = List<i64>.new()
+    var cur: i64 = 0
+    var have_digit = false
+    var i: i64 = 0
+    for i < host.len() {
+        const c = host[i]
+        if c == 46 {
+            if not have_digit { return -1 }
+            parts.push(cur)
+            cur = 0
+            have_digit = false
+        } else {
+            if c < 48 { return -1 }
+            if c > 57 { return -1 }
+            cur = cur * 10 + (c - 48)
+            if cur > 255 { return -1 }
+            have_digit = true
+        }
+        i = i + 1
+    }
+    if not have_digit { return -1 }
+    parts.push(cur)
+    if parts.len() != 4 { return -1 }
+    const b0: i64 = parts[0]
+    const b1: i64 = parts[1]
+    const b2: i64 = parts[2]
+    const b3: i64 = parts[3]
+    return (b0 * 16777216) + (b1 * 65536) + (b2 * 256) + b3
+}
+
+pub fn brt_resolve_address(addr: string) BrtAddr {
+    var out = BrtAddr{ ok: false, error_msg: "", ip: 0, port: 0 }
+    if brt_count_colons(addr) != 1 {
+        out.error_msg = brt_cat3("brt: bad address '", addr, "': expected host:port")
+        return out
+    }
+    const ci = brt_last_index_of_colon(addr)
+    const host = addr.slice(0, ci)
+    const port_s = addr.slice(ci + 1, addr.len())
+    if host.len() == 0 {
+        out.error_msg = brt_cat3("brt: bad address '", addr, "': empty host")
+        return out
+    }
+    if not brt_all_digits(port_s) {
+        out.error_msg = brt_cat3("brt: bad address '", addr, "': port must be a positive integer")
+        return out
+    }
+    const port_v = brt_parse_digits(port_s)
+    if port_v <= 0 {
+        out.error_msg = brt_cat3("brt: bad address '", addr, "': port must be > 0")
+        return out
+    }
+    if port_v > 65535 {
+        out.error_msg = brt_cat3("brt: bad address '", addr, "': port out of range")
+        return out
+    }
+
+    var ip_v: i64 = 0
+    if host == "localhost" {
+        ip_v = net_inaddr_loopback()
+    } else if host == "127.0.0.1" {
+        ip_v = net_inaddr_loopback()
+    } else {
+        const dotted = brt_parse_dotted_ipv4(host)
+        if dotted < 0 {
+            out.error_msg = brt_cat3("brt: cannot resolve host '", host, "': only dotted IPv4 / 127.0.0.1 / localhost supported in v1")
+            return out
+        }
+        ip_v = dotted
+    }
+
+    out.ok = true
+    out.ip = ip_v
+    out.port = port_v
+    return out
+}
+
+// ---------------------------------------------------------------------------
+// Per-unit dispatch helpers
+// ---------------------------------------------------------------------------
+
+fn brt_count_remaining_dispatch_units(plan: &BuildPlan, start_i: i64) i64 {
+    const n = build_plan_unit_count(plan)
+    var remaining: i64 = 0
+    var i = start_i
+    for i < n {
+        if build_plan_unit_action(plan, i) != build_action_cache_hit() {
+            remaining = remaining + 1
+        }
+        i = i + 1
+    }
+    return remaining
+}
+
+fn brt_basename(path: string) string {
+    var i: i64 = path.len() - 1
+    for i >= 0 {
+        if path[i] == 47 { return path.slice(i + 1, path.len()) }
+        i = i - 1
+    }
+    return path
+}
+
+fn brt_send_all(fd: i64, payload: string) bool {
+    var sent: i64 = 0
+    const total = payload.len()
+    var attempts: i64 = 0
+    for sent < total {
+        const remaining = payload.slice(sent, total)
+        const n = tcp_send_str(fd, remaining)
+        if n <= 0 { return false }
+        sent = sent + n
+        attempts = attempts + 1
+        if attempts > 65536 { return false }
+    }
+    return true
+}
+
+// Read until headers parsed, then until declared body bytes are present.
+// Returns the parse result. On EOF before completion, returns ok=false with
+// an "incomplete response" or peer-close error.
+fn brt_recv_response(fd: i64) WireResponseParseResult {
+    var buf = ""
+    var have_headers = false
+    var declared_total: i64 = 0
+    var loops: i64 = 0
+    for loops < 65536 {
+        if have_headers {
+            if buf.len() >= declared_total {
+                return wire_parse_response(buf)
+            }
+        }
+        const chunk = tcp_recv_str(fd, 65536)
+        if chunk.len() == 0 {
+            if buf.len() == 0 {
+                return WireResponseParseResult{
+                    ok: false,
+                    error_msg: "brt: peer closed before any response",
+                    response: WireResponse{ ok: false, size: 0, body: "" },
+                }
+            }
+            // Have partial buffer — try to parse, surface its error.
+            return wire_parse_response(buf)
+        }
+        buf = brt_cat(buf, chunk)
+        if not have_headers {
+            const probe = wire_parse_response(buf)
+            if wire_response_parse_ok(&probe) {
+                return probe
+            }
+            const msg = wire_response_parse_error_msg(&probe)
+            if msg == "incomplete response" {
+                const r = wire_response_parse_get(&probe)
+                const declared_size = wire_response_size(&r)
+                if declared_size >= 0 {
+                    // header_end = buf.len() - 0-body offset; recompute via codec.
+                    const he = wire_find_header_end(buf)
+                    if he > 0 {
+                        declared_total = he + declared_size
+                        have_headers = true
+                        if buf.len() >= declared_total {
+                            return wire_parse_response(buf)
+                        }
+                    }
+                }
+            } else {
+                // Malformed headers — surface immediately.
+                return probe
+            }
+        }
+        loops = loops + 1
+    }
+    return WireResponseParseResult{
+        ok: false,
+        error_msg: "brt: response read loop bound exceeded",
+        response: WireResponse{ ok: false, size: 0, body: "" },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// brt_dispatch_tcp
+// ---------------------------------------------------------------------------
+
+pub fn brt_dispatch_tcp(
+    plan: &BuildPlan,
+    velac_path: string,
+    cache_dir: string,
+    cluster: &RbeCluster,
+    verbose: bool,
+) BrtDispatchResult {
+    var r = BrtDispatchResult{
+        ok: false,
+        error_msg: "",
+        units_built: 0,
+        units_failed: 0,
+    }
+
+    const wcount = rbe_cluster_worker_count(cluster)
+    if wcount == 0 {
+        r.error_msg = "brt: no workers in cluster"
+        return r
+    }
+
+    const n = build_plan_unit_count(plan)
+    var i: i64 = 0
+    var unit_idx: i64 = 0
+    var failed = false
+    for i < n {
+        const action = build_plan_unit_action(plan, i)
+        if action == build_action_cache_hit() {
+            i = i + 1
+        } else {
+            const unit_name = build_plan_unit_name(plan, i)
+            const worker_i = unit_idx % wcount
+            unit_idx = unit_idx + 1
+            const addr_s = rbe_cluster_worker_address_at(cluster, worker_i)
+            const addr = brt_resolve_address(addr_s)
+            if not brt_addr_ok(&addr) {
+                r.units_failed = r.units_failed + 1
+                var em = brt_cat3("brt: unit ", unit_name, ": ")
+                em = brt_cat(em, brt_addr_error_msg(&addr))
+                const remaining = brt_count_remaining_dispatch_units(plan, i + 1)
+                if remaining > 0 {
+                    em = brt_cat(em, "\nbrt: ")
+                    em = brt_cat(em, __vela_i64_to_string(remaining))
+                    em = brt_cat(em, " unit(s) not attempted after failure")
+                }
+                r.ok = false
+                r.error_msg = em
+                if verbose { eprintln(em) }
+                failed = true
+                break
+            }
+
+            const sc = build_plan_unit_source_count(plan, i)
+            var s: i64 = 0
+            var unit_ok = true
+            var unit_err = ""
+            for s < sc {
+                const src_path = build_plan_unit_source_at(plan, i, s)
+                const out_ll_path = build_plan_unit_out_ll_at(plan, i, s)
+                const rd = fs_read_file(src_path)
+                if not fs_read_ok(rd) {
+                    unit_ok = false
+                    unit_err = brt_cat("brt: failed to read source: ", src_path)
+                    break
+                }
+                const src_body = fs_read_contents(rd)
+                const src_basename = brt_basename(src_path)
+
+                const fd = tcp_connect(brt_addr_ip(&addr), brt_addr_port(&addr))
+                if fd <= 0 {
+                    unit_ok = false
+                    unit_err = brt_cat3("brt: connect failed to ", addr_s, brt_cat(" for unit ", unit_name))
+                    break
+                }
+
+                const req = WireRequest{
+                    op: "COMPILE",
+                    unit: unit_name,
+                    source: src_basename,
+                    size: src_body.len(),
+                    body: src_body,
+                }
+                const wire_bytes = wire_encode_request(&req)
+                if not brt_send_all(fd, wire_bytes) {
+                    tcp_close_now(fd)
+                    unit_ok = false
+                    unit_err = brt_cat("brt: send failed for unit ", unit_name)
+                    break
+                }
+
+                const parsed = brt_recv_response(fd)
+                tcp_close(fd)
+                if not wire_response_parse_ok(&parsed) {
+                    unit_ok = false
+                    unit_err = brt_cat3("brt: bad response for unit ", unit_name, brt_cat(": ", wire_response_parse_error_msg(&parsed)))
+                    break
+                }
+                const resp = wire_response_parse_get(&parsed)
+                if not wire_response_ok(&resp) {
+                    unit_ok = false
+                    unit_err = brt_cat3("brt: ERR for unit ", unit_name, brt_cat(": ", wire_response_body(&resp)))
+                    break
+                }
+
+                const wr = fs_write_file(out_ll_path, wire_response_body(&resp))
+                if not fs_write_ok(wr) {
+                    unit_ok = false
+                    unit_err = brt_cat("brt: failed to write out_ll: ", out_ll_path)
+                    break
+                }
+                s = s + 1
+            }
+
+            if not unit_ok {
+                r.units_failed = r.units_failed + 1
+                var em = unit_err
+                const remaining = brt_count_remaining_dispatch_units(plan, i + 1)
+                if remaining > 0 {
+                    em = brt_cat(em, "\nbrt: ")
+                    em = brt_cat(em, __vela_i64_to_string(remaining))
+                    em = brt_cat(em, " unit(s) not attempted after failure")
+                }
+                r.ok = false
+                r.error_msg = em
+                if verbose { eprintln(em) }
+                failed = true
+                break
+            }
+
+            r.units_built = r.units_built + 1
+            if verbose {
+                eprintln(brt_cat("vela mod build: RBE TCP OK ", unit_name))
+            }
+            i = i + 1
+        }
+    }
+
+    if not failed {
+        r.ok = true
+        r.error_msg = ""
+    }
+    return r
+}

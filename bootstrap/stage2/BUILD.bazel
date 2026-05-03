@@ -541,6 +541,7 @@ llc_object(
     "isolated_dispatch_shims.ll",
     "isolated_worker_main_shim.ll",
     "fs_helpers.ll",
+    "net_helpers.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -648,6 +649,7 @@ filegroup(
         ":s2rt_isolated_worker_main_shim",
         ":s2rt_fs_helpers",
         ":s2rt_fs_helpers_platform",
+        ":s2rt_net_helpers",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -682,6 +684,7 @@ filegroup(
         ":s2rt_marshal_shims",
         ":s2rt_fs_helpers",
         ":s2rt_fs_helpers_platform",
+        ":s2rt_net_helpers",
         # DEC-039 pf-4d-A: shim KEPT here because tests using this
         # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
         # smoke tests that declare @isolated foreign blocks but never

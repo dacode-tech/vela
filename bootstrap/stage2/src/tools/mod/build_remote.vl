@@ -12,6 +12,7 @@
 use tools.build.rbe
 use tools.mod.build_plan
 use tools.mod.build_remote_local
+use tools.mod.build_remote_tcp
 use tools.mod.mod_build
 use tools.mod.rbe_config_parse
 
@@ -275,7 +276,6 @@ pub fn execute_plan_remote(
     }
 
     // D4C: when every worker is loopback:*, perform real local dispatch.
-    // For mixed/non-loopback clusters, fall through to the D4D stub below.
     if brl_all_workers_loopback(&cluster) {
         const dr = brl_dispatch_loopback(plan, velac_path, cache_dir, &cluster, verbose)
         r.units_built = brl_dispatch_units_built(&dr)
@@ -289,15 +289,29 @@ pub fn execute_plan_remote(
         return r
     }
 
+    // D4D-2: when every worker is a parseable TCP host:port, perform real
+    // remote dispatch over the wire protocol.
+    if brt_all_workers_tcp(&cluster) {
+        const dr = brt_dispatch_tcp(plan, velac_path, cache_dir, &cluster, verbose)
+        r.units_built = brt_dispatch_units_built(&dr)
+        r.units_failed = brt_dispatch_units_failed(&dr)
+        r.ok = brt_dispatch_ok(&dr)
+        if r.ok {
+            r.error_msg = ""
+        } else {
+            r.error_msg = brt_dispatch_error_msg(&dr)
+        }
+        return r
+    }
+
+    // Mixed clusters (some loopback + some TCP) are not yet supported; that's
+    // D4E's per-worker routing job. Fall through with a stub error.
     const worker_n = rbe_worker_count(&cluster)
     var msg = br_cat("vela mod build: RBE workers configured (", __vela_i64_to_string(worker_n))
     msg = br_cat(msg, ") and ")
     msg = br_cat(msg, __vela_i64_to_string(queued_jobs))
-    msg = br_cat(msg, " jobs queued/assigned; remote dispatch protocol not yet implemented (D4D).")
+    msg = br_cat(msg, " jobs queued/assigned; mixed loopback+TCP clusters not yet supported (D4E).")
     msg = br_cat(msg, summary)
-    // TODO(D4D): replace this stub with real dispatch loop:
-    //   for each assigned job -> connect to worker.address -> ship sources ->
-    //   await artifact -> write to plan.unit out_ll path -> update RbeStats.
     r.error_msg = msg
     return r
 }
