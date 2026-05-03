@@ -11,6 +11,7 @@
 
 use tools.build.rbe
 use tools.mod.build_plan
+use tools.mod.build_remote_local
 use tools.mod.mod_build
 use tools.mod.rbe_config_parse
 
@@ -270,6 +271,21 @@ pub fn execute_plan_remote(
 
     if invalid_cluster {
         r.error_msg = br_cat(r.error_msg, summary)
+        return r
+    }
+
+    // D4C: when every worker is loopback:*, perform real local dispatch.
+    // For mixed/non-loopback clusters, fall through to the D4D stub below.
+    if brl_all_workers_loopback(&cluster) {
+        const dr = brl_dispatch_loopback(plan, velac_path, cache_dir, &cluster, verbose)
+        r.units_built = brl_dispatch_units_built(&dr)
+        r.units_failed = brl_dispatch_units_failed(&dr)
+        r.ok = brl_dispatch_ok(&dr)
+        if r.ok {
+            r.error_msg = ""
+        } else {
+            r.error_msg = brl_dispatch_error_msg(&dr)
+        }
         return r
     }
 

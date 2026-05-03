@@ -120,6 +120,20 @@ pub fn rbe_worker_count(cluster: &RbeCluster) i64 {
     return cluster.workers.len()
 }
 
+// D4C: cross-module accessors for RbeWorker fields. Required so
+// build_remote_local.vl can detect loopback addresses without violating
+// H-S2-003 (no cross-module struct field reads).
+pub fn rbe_cluster_worker_count(c: &RbeCluster) i64 { return c.workers.len() }
+pub fn rbe_cluster_worker_address_at(c: &RbeCluster, i: i64) string {
+    return c.workers[i].address
+}
+pub fn rbe_cluster_worker_id_at(c: &RbeCluster, i: i64) string {
+    return c.workers[i].id
+}
+pub fn rbe_cluster_worker_capacity_at(c: &RbeCluster, i: i64) i64 {
+    return c.workers[i].capacity
+}
+
 pub fn rbe_worker_status_name(status: i64) string {
     if status == 0 { return "idle" }
     if status == 1 { return "busy" }
