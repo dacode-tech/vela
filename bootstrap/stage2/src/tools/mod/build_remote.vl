@@ -1,0 +1,101 @@
+// tools/mod/build_remote.vl -- scaffold-only RBE wiring for `vela mod build`.
+//
+// This file intentionally stops at data-model wiring through tools/build/rbe.vl.
+// No remote dispatch, transport, or artifact download happens here yet.
+
+use tools.build.rbe
+use tools.mod.build_plan
+use tools.mod.mod_build
+
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn empty_result() ModBuildResult
+
+fn br_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn br_job_target(plan: &BuildPlan, unit_i: i64) string {
+    const first = build_plan_unit_out_ll_at(plan, unit_i, 0)
+    if first != "" { return first }
+    return build_plan_unit_name(plan, unit_i)
+}
+
+pub fn execute_plan_remote(
+    plan: &BuildPlan,
+    velac_path: string,
+    cache_dir: string,
+    rbe_config_path: string,
+    verbose: bool,
+) ModBuildResult {
+    var r = empty_result()
+    const cfg = rbe_default_config()
+    if rbe_config_path != "" {
+        // TODO(D4): load RbeConfig from TOML at rbe_config_path (parse via tools.mod.toml_parse)
+        r.error_msg = "vela mod build: --rbe-config not yet implemented; only --rbe (default config) supported in this stub"
+        return r
+    }
+
+    const cfg_v = rbe_validate_config(&cfg)
+    if not rbe_validation_ok(&cfg_v) {
+        r.error_msg = br_cat("vela mod build: invalid RBE config: ", rbe_validation_first_error(&cfg_v))
+        return r
+    }
+
+    // TODO(D4): worker registration via --rbe-add-worker CLI flag or config-driven
+    var cluster = rbe_create_cluster(cfg)
+    const cluster_text = rbe_format_cluster_text(&cluster)
+    if verbose { eprintln(cluster_text) }
+
+    const cluster_v = rbe_validate_cluster(&cluster)
+    var queued_jobs: i64 = 0
+    var assigned_jobs: i64 = 0
+    var unassigned_jobs: i64 = 0
+    const invalid_cluster = not rbe_validation_ok(&cluster_v)
+    if invalid_cluster {
+        r.error_msg = br_cat("vela mod build: --rbe enabled but no workers configured. RBE worker registration is not yet implemented (D3B stub); see the cluster status below.\n", cluster_text)
+    }
+
+    const n = build_plan_unit_count(plan)
+    var i: i64 = 0
+    for i < n {
+        const action = build_plan_unit_action(plan, i)
+        if action == build_action_cache_hit() {
+            r.units_skipped = r.units_skipped + 1
+        } else {
+            const unit_name = build_plan_unit_name(plan, i)
+            const job = rbe_create_job(unit_name, br_job_target(plan, i))
+            const assigned = rbe_assign_job(&mut cluster, job)
+            queued_jobs = queued_jobs + 1
+            if assigned == 1 {
+                assigned_jobs = assigned_jobs + 1
+            } else {
+                unassigned_jobs = unassigned_jobs + 1
+                r.units_failed = r.units_failed + 1
+            }
+            if verbose {
+                var status = "queued -> unassigned"
+                if assigned == 1 { status = "queued -> assigned" }
+                eprintln(br_cat(br_cat("vela mod build: RBE ", unit_name), br_cat(" ", status)))
+            }
+        }
+        i = i + 1
+    }
+
+    // TODO(D4): actual remote dispatch — connect to worker, ship sources, await artifact
+    // TODO(D4): hybrid mode — fall back to local execution per-unit on remote failure
+    var summary = br_cat("\nqueued ", __vela_i64_to_string(queued_jobs))
+    summary = br_cat(summary, " remote jobs; assigned ")
+    summary = br_cat(summary, __vela_i64_to_string(assigned_jobs))
+    summary = br_cat(summary, "; unassigned ")
+    summary = br_cat(summary, __vela_i64_to_string(unassigned_jobs))
+    if invalid_cluster {
+        r.error_msg = br_cat(r.error_msg, summary)
+    } else {
+        if assigned_jobs == queued_jobs and queued_jobs > 0 {
+            r.error_msg = br_cat("vela mod build: remote execution stub queued jobs but dispatch is not implemented yet", summary)
+        } else {
+            r.error_msg = br_cat("vela mod build: remote execution stub could not assign queued jobs", summary)
+        }
+    }
+    return r
+}

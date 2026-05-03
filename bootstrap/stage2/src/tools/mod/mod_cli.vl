@@ -44,6 +44,8 @@ fn run_mod_build(
     dry_run: bool,
     verbose: bool,
     jobs: i64,
+    rbe_enabled: bool,
+    rbe_config_path: string,
 ) ModBuildResult
 fn mod_build_ok(r: &ModBuildResult) bool
 fn mod_build_error_msg(r: &ModBuildResult) string
@@ -166,13 +168,15 @@ fn print_mod_help() void {
     println("  add <dep>       Add a dependency (e.g., @ns/pkg@1.0.0)")
     println("  tidy            Diff vela.mod vs source uses; (re)write vela.lock")
     println("  vendor          Vendor dependencies locally (offline subset; copies path-deps into vendor/)")
-    println("  build [opts]    Compile every package in the project (sequential local executor)")
+    println("  build [opts]    Compile every package in the project")
     println("                  --dry-run         Print compile plan and exit (no subprocesses)")
     println("                  --out-dir DIR     Override build output directory (default: <root>/build)")
     println("                  --cache-dir DIR   Persistent compile cache (default: $VELA_CACHE_DIR or none)")
     println("                  --velac PATH      Path to velac binary (default: $VELA_VELAC or 'velac2')")
     println("                  --verbose         Print one line per compile unit")
     println("                  --jobs N / -j N   Max concurrent compile units (default 1)")
+    println("                  --rbe             D3B stub: requires worker registration, not yet implemented")
+    println("                  --rbe-config P    D4 stub: config loading not yet implemented")
     println("")
     println("Examples:")
     println("  vela mod init myproject")
@@ -411,6 +415,8 @@ fn run_mod_build_cmd(argc: i32) void {
     var cache_dir = ""
     var velac_path = ""
     var jobs: i64 = 1
+    var rbe_enabled = false
+    var rbe_config_path = ""
 
     var i: i32 = 3
     for i < argc {
@@ -419,50 +425,65 @@ fn run_mod_build_cmd(argc: i32) void {
             dry_run = true
             i = i + 1
         } else {
-            if a == "--verbose" or a == "-v" {
-                verbose = true
+            if a == "--rbe" {
+                rbe_enabled = true
                 i = i + 1
             } else {
-                if a == "--out-dir" or a == "--out" {
+                if a == "--rbe-config" {
                     if i + 1 >= argc {
-                        eprintln("vela mod build: --out-dir requires a value")
+                        eprintln("vela mod build: --rbe-config requires a value")
                         __libc_exit(1)
                     }
-                    out_dir = mod_make_arg(i + 1)
+                    rbe_config_path = mod_make_arg(i + 1)
+                    rbe_enabled = true
                     i = i + 2
                 } else {
-                    if a == "--cache-dir" or a == "--cache" {
-                        if i + 1 >= argc {
-                            eprintln("vela mod build: --cache-dir requires a value")
-                            __libc_exit(1)
-                        }
-                        cache_dir = mod_make_arg(i + 1)
-                        i = i + 2
+                    if a == "--verbose" or a == "-v" {
+                        verbose = true
+                        i = i + 1
                     } else {
-                        if a == "--velac" {
+                        if a == "--out-dir" or a == "--out" {
                             if i + 1 >= argc {
-                                eprintln("vela mod build: --velac requires a value")
+                                eprintln("vela mod build: --out-dir requires a value")
                                 __libc_exit(1)
                             }
-                            velac_path = mod_make_arg(i + 1)
+                            out_dir = mod_make_arg(i + 1)
                             i = i + 2
                         } else {
-                            if a == "--jobs" or a == "-j" {
+                            if a == "--cache-dir" or a == "--cache" {
                                 if i + 1 >= argc {
-                                    eprintln("vela mod build: --jobs requires a value")
+                                    eprintln("vela mod build: --cache-dir requires a value")
                                     __libc_exit(1)
                                 }
-                                jobs = mb_parse_jobs(mod_make_arg(i + 1))
-                                if jobs > 256 { jobs = 256 }
+                                cache_dir = mod_make_arg(i + 1)
                                 i = i + 2
                             } else {
-                                if a == "--help" or a == "-h" {
-                                    print_mod_help()
-                                    return
+                                if a == "--velac" {
+                                    if i + 1 >= argc {
+                                        eprintln("vela mod build: --velac requires a value")
+                                        __libc_exit(1)
+                                    }
+                                    velac_path = mod_make_arg(i + 1)
+                                    i = i + 2
+                                } else {
+                                    if a == "--jobs" or a == "-j" {
+                                        if i + 1 >= argc {
+                                            eprintln("vela mod build: --jobs requires a value")
+                                            __libc_exit(1)
+                                        }
+                                        jobs = mb_parse_jobs(mod_make_arg(i + 1))
+                                        if jobs > 256 { jobs = 256 }
+                                        i = i + 2
+                                    } else {
+                                        if a == "--help" or a == "-h" {
+                                            print_mod_help()
+                                            return
+                                        }
+                                        eprint("vela mod build: unknown flag: ")
+                                        eprintln(a)
+                                        __libc_exit(1)
+                                    }
                                 }
-                                eprint("vela mod build: unknown flag: ")
-                                eprintln(a)
-                                __libc_exit(1)
                             }
                         }
                     }
@@ -473,7 +494,7 @@ fn run_mod_build_cmd(argc: i32) void {
 
     if velac_path == "" { velac_path = default_velac_path() }
 
-    const r = run_mod_build(mod_cli_cwd(), out_dir, cache_dir, velac_path, dry_run, verbose, jobs)
+    const r = run_mod_build(mod_cli_cwd(), out_dir, cache_dir, velac_path, dry_run, verbose, jobs, rbe_enabled, rbe_config_path)
 
     if dry_run {
         const txt = mod_build_plan_text(&r)
@@ -483,8 +504,12 @@ fn run_mod_build_cmd(argc: i32) void {
     if not mod_build_ok(&r) {
         const msg = mod_build_error_msg(&r)
         if msg != "" {
-            eprint("vela mod build: ")
-            eprintln(msg)
+            if msg.len() >= 16 and msg.slice(0, 16) == "vela mod build: " {
+                eprintln(msg)
+            } else {
+                eprint("vela mod build: ")
+                eprintln(msg)
+            }
         }
         __libc_exit(1)
     }

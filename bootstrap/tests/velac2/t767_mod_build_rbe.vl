@@ -1,0 +1,149 @@
+// t767_mod_build_rbe.vl -- scaffold-only tests for `vela mod build --rbe`.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.mod.build_plan
+use tools.mod.build_remote
+use tools.mod.mod_build
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+
+fn t767_one(s: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(s)
+    return xs
+}
+
+fn t767_empty() List<string> { return List<string>.new() }
+
+fn t767_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t767_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t767_write_project(root: string) bool {
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+    const manifest = "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+    const main_vl = "fn main() i32 \{ return 0 \}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "main.vl"), main_vl)) { return false }
+    return true
+}
+
+fn t767_make_basic_plan(root: string) BuildPlan {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, root, fs_path_join(root, "build"), "")
+    const srcs = t767_one(fs_path_join(root, "src/main.vl"))
+    const deps = t767_empty()
+    build_plan_add_unit(&mut plan, "demo.app", &srcs, &deps)
+    const _ts = build_plan_topo_sort(&mut plan)
+    return plan
+}
+
+fn t767_make_two_unit_plan(root: string) BuildPlan {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, root, fs_path_join(root, "build"), "")
+    const a_srcs = t767_one(fs_path_join(root, "src/a.vl"))
+    const a_deps = t767_empty()
+    build_plan_add_unit(&mut plan, "demo.a", &a_srcs, &a_deps)
+    const b_srcs = t767_one(fs_path_join(root, "src/b.vl"))
+    const b_deps = t767_empty()
+    build_plan_add_unit(&mut plan, "demo.b", &b_srcs, &b_deps)
+    const _ts = build_plan_topo_sort(&mut plan)
+    return plan
+}
+
+fn t767_test_rbe_disabled_default() i32 {
+    const tmp_root = t767_tmp_root()
+    if tmp_root == "" { return 1 }
+    const root = fs_path_join(tmp_root, "t767_rbe_disabled_default")
+    if not t767_write_project(root) { return 2 }
+    const routed = run_mod_build(root, "", "", "/bin/true", false, false, 1, false, "")
+    const plan = t767_make_basic_plan(root)
+    const local = execute_plan_local(&plan, "/bin/true", "", false)
+    if mod_build_ok(&routed) != mod_build_ok(&local) { return 10 }
+    if mod_build_units_built(&routed) != mod_build_units_built(&local) { return 11 }
+    if mod_build_units_skipped(&routed) != mod_build_units_skipped(&local) { return 12 }
+    if mod_build_units_failed(&routed) != mod_build_units_failed(&local) { return 13 }
+    if not mod_build_ok(&routed) and mod_build_error_msg(&routed) == "" { return 14 }
+    return 0
+}
+
+fn t767_test_rbe_no_workers() i32 {
+    const tmp_root = t767_tmp_root()
+    if tmp_root == "" { return 20 }
+    const root = fs_path_join(tmp_root, "t767_rbe_no_workers")
+    if not t767_write_project(root) { return 21 }
+    const r = run_mod_build(root, "", "", "/bin/true", false, false, 1, true, "")
+    if mod_build_ok(&r) { return 22 }
+    const msg = mod_build_error_msg(&r)
+    if not t767_str_contains(msg, "no workers configured") { return 23 }
+    if mod_build_units_failed(&r) != 1 { return 24 }
+    return 0
+}
+
+fn t767_test_rbe_config_path_unsupported() i32 {
+    const tmp_root = t767_tmp_root()
+    if tmp_root == "" { return 30 }
+    const root = fs_path_join(tmp_root, "t767_rbe_config_path")
+    if not t767_write_project(root) { return 31 }
+    const r = run_mod_build(root, "", "", "/bin/true", false, false, 1, true, "/some/path.toml")
+    if mod_build_ok(&r) { return 32 }
+    if not t767_str_contains(mod_build_error_msg(&r), "--rbe-config not yet implemented") { return 33 }
+    return 0
+}
+
+fn t767_test_rbe_takes_precedence_over_jobs() i32 {
+    const tmp_root = t767_tmp_root()
+    if tmp_root == "" { return 40 }
+    const root = fs_path_join(tmp_root, "t767_rbe_over_jobs")
+    if not t767_write_project(root) { return 41 }
+    const r = run_mod_build(root, "", "", "/bin/true", false, false, 4, true, "")
+    if mod_build_ok(&r) { return 42 }
+    if not t767_str_contains(mod_build_error_msg(&r), "no workers configured") { return 43 }
+    return 0
+}
+
+fn t767_test_execute_plan_remote_direct() i32 {
+    const tmp_root = t767_tmp_root()
+    if tmp_root == "" { return 50 }
+    const plan = t767_make_two_unit_plan(fs_path_join(tmp_root, "t767_direct_remote"))
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", false)
+    if mod_build_ok(&r) { return 51 }
+    const msg = mod_build_error_msg(&r)
+    if not t767_str_contains(msg, "no workers") { return 52 }
+    if not t767_str_contains(msg, "queued 2 remote jobs") { return 53 }
+    if mod_build_units_failed(&r) != 2 { return 54 }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t767_test_rbe_disabled_default()
+    if rc != 0 { return rc }
+    rc = t767_test_rbe_no_workers()
+    if rc != 0 { return rc }
+    rc = t767_test_rbe_config_path_unsupported()
+    if rc != 0 { return rc }
+    rc = t767_test_rbe_takes_precedence_over_jobs()
+    if rc != 0 { return rc }
+    rc = t767_test_execute_plan_remote_direct()
+    if rc != 0 { return rc }
+    return 0
+}

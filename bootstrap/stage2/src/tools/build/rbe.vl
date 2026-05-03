@@ -245,6 +245,14 @@ pub fn rbe_validate_cluster(cluster: &RbeCluster) RbeValidation {
     }
 }
 
+pub fn rbe_validation_ok(v: &RbeValidation) bool { return v.valid }
+
+pub fn rbe_validation_first_error(v: &RbeValidation) string {
+    const errs: List<string> = v.errors
+    if errs.len() == 0 { return "" }
+    return errs[0]
+}
+
 // --- Stats and formatting ---
 
 pub fn rbe_compute_success_rate(stats: &RbeStats) i64 {

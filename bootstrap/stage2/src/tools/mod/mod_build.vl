@@ -52,6 +52,13 @@ fn execute_plan_parallel(
     jobs: i64,
     verbose: bool,
 ) ModBuildResult
+fn execute_plan_remote(
+    plan: &BuildPlan,
+    velac_path: string,
+    cache_dir: string,
+    rbe_config_path: string,
+    verbose: bool,
+) ModBuildResult
 
 fn fs_walk(path: string, max_depth: i64) FsListResult
 fn fs_list_ok(r: FsListResult) bool
@@ -434,6 +441,8 @@ pub fn run_mod_build(
     dry_run: bool,
     verbose: bool,
     jobs: i64,
+    rbe_enabled: bool,
+    rbe_config_path: string,
 ) ModBuildResult {
     var r = empty_result()
 
@@ -568,10 +577,11 @@ pub fn run_mod_build(
         return r
     }
 
-    // 10. Execute units. Wavefront parallel scheduler when jobs>1, else
-    //     the sequential local executor. Future RBE hook lives next to
-    //     this branch (see DEC-126 forward seam in build_executor.vl).
-    //   if remote_enabled { return execute_plan_remote(&plan) }
+    // 10. Execute units. Remote takes precedence; local parallel/sequential
+    //     are fallbacks for non-RBE builds.
+    if rbe_enabled {
+        return execute_plan_remote(&plan, velac_path, cache_dir, rbe_config_path, verbose)
+    }
     if jobs > 1 {
         return execute_plan_parallel(&plan, velac_path, cache_dir, jobs, verbose)
     }
@@ -629,12 +639,4 @@ pub fn build_unit_argv(
     cache_dir: string,
 ) List<string> {
     return bd_build_unit_argv(plan, unit_i, velac_path, cache_dir)
-}
-
-// ---- Stub: remote (RBE) executor seam for D3 ----
-
-pub fn execute_plan_remote(plan: &BuildPlan) ModBuildResult {
-    var r = empty_result()
-    r.error_msg = "remote execution (RBE) not implemented yet"
-    return r
 }
