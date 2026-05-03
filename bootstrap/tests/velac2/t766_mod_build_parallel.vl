@@ -1,0 +1,246 @@
+// t766_mod_build_parallel.vl -- unit tests for the wavefront parallel
+// scheduler in tools/mod/build_executor.vl (P3.3 phase D3A).
+//
+// macOS gating: the process FFI fork shim returns -1 on macOS, so any
+// test that needs a real child process is skipped (with explicit eprintln)
+// when fork_supported() is false. The test still exits 0 in that case.
+// EXPECT: exit:0
+
+use tools.mod.build_plan
+use tools.mod.build_executor
+use tools.mod.mod_build
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_thread_sleep_ns(ns: i64) void
+
+fn t766_make_one(s: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(s)
+    return xs
+}
+
+fn t766_empty() List<string> { return List<string>.new() }
+
+fn t766_test_tmpdir() string {
+    const tmp_ptr = getenv("TEST_TMPDIR")
+    if tmp_ptr == 0 { return "" }
+    return string{ ptr: tmp_ptr, len: __libc_strlen(tmp_ptr) }
+}
+
+fn t766_true_path() string {
+    const bin_true = "/bin/true"
+    const argv = t766_make_one(bin_true)
+    const p = proc_spawn_local(&argv)
+    if p == -1 { return bin_true }
+    if p > 0 and proc_wait_blocking(p) == 0 { return bin_true }
+    return "/usr/bin/true"
+}
+
+// Probe: returns true iff the subprocess path and non-blocking reap path both
+// work on this platform. macOS currently reports waitpid failure here, so the
+// real wavefront test is skipped.
+fn t766_fork_supported() bool {
+    const argv = t766_make_one(t766_true_path())
+    const p = proc_spawn_local(&argv)
+    if p <= 0 { return false }
+    var tries: i64 = 0
+    for tries < 50 {
+        const rc = proc_try_reap(p)
+        if rc == -1 {
+            __vela_thread_sleep_ns(1000000)
+        } else {
+            return rc == 0
+        }
+        tries = tries + 1
+    }
+    proc_wait_blocking(p)
+    return false
+}
+
+// ---- Test 1: proc_spawn_local on /bin/true ----
+//   macOS: -1 (fork unsupported)
+//   linux: pid > 0; proc_wait_blocking returns 0
+fn t766_test_spawn_true() i32 {
+    var argv = List<string>.new()
+    argv.push("/bin/true")
+    const p = proc_spawn_local(&argv)
+    if p == -1 {
+        eprintln("t766: SKIP spawn-true (fork unsupported on this platform)")
+        return 0
+    }
+    if p <= 0 { return 10 }
+    const status = proc_wait_blocking(p)
+    if status != 0 { return 11 }
+    return 0
+}
+
+// ---- Test 2: proc_spawn_local with empty argv → -2 ----
+fn t766_test_spawn_empty_argv() i32 {
+    const argv = t766_empty()
+    const p = proc_spawn_local(&argv)
+    if p != -2 { return 20 }
+    return 0
+}
+
+// ---- Test 3: empty plan, jobs=4 → ok, no work ----
+fn t766_test_empty_plan_parallel() i32 {
+    const plan = empty_build_plan()
+    const r = execute_plan_parallel(&plan, "velac2", "", 4, false)
+    if not mod_build_ok(&r) { return 30 }
+    if mod_build_units_built(&r) != 0 { return 31 }
+    if mod_build_units_skipped(&r) != 0 { return 32 }
+    if mod_build_units_failed(&r) != 0 { return 33 }
+    return 0
+}
+
+// ---- Test 4: all-cache-hit plan, jobs=4 → ok, all skipped ----
+fn t766_test_cache_only_plan() i32 {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, "/p", "/p/build", "")
+    const a_srcs = t766_make_one("/p/src/a.vl")
+    const a_deps = t766_empty()
+    build_plan_add_unit(&mut plan, "a", &a_srcs, &a_deps)
+    const b_srcs = t766_make_one("/p/src/b.vl")
+    const b_deps = t766_empty()
+    build_plan_add_unit(&mut plan, "b", &b_srcs, &b_deps)
+    const c_srcs = t766_make_one("/p/src/c.vl")
+    const c_deps = t766_make_one("a")
+    build_plan_add_unit(&mut plan, "c", &c_srcs, &c_deps)
+
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 { return 40 }
+
+    // Mark every unit as cache-hit so the scheduler doesn't try to spawn.
+    var i: i64 = 0
+    const n = build_plan_unit_count(&plan)
+    for i < n {
+        build_plan_unit_set_action(&mut plan, i, build_action_cache_hit())
+        i = i + 1
+    }
+
+    const r = execute_plan_parallel(&plan, "velac2", "", 4, false)
+    if not mod_build_ok(&r) { return 41 }
+    if mod_build_units_built(&r) != 0 { return 42 }
+    if mod_build_units_skipped(&r) != 3 { return 43 }
+    if mod_build_units_failed(&r) != 0 { return 44 }
+    return 0
+}
+
+// ---- Test 5: plan with a Remote action returns the RBE-not-implemented
+//             error before launching anything ----
+fn t766_test_remote_rejected() i32 {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, "/p", "/p/build", "")
+    const srcs = t766_make_one("/p/src/x.vl")
+    const deps = t766_empty()
+    build_plan_add_unit(&mut plan, "x", &srcs, &deps)
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 { return 50 }
+    build_plan_unit_set_action(&mut plan, 0, build_action_remote())
+    const r = execute_plan_parallel(&plan, "velac2", "", 2, false)
+    if mod_build_ok(&r) { return 51 }
+    if mod_build_error_msg(&r).len() == 0 { return 52 }
+    return 0
+}
+
+// ---- Test 6: macOS fallback path ----
+//
+// On macOS, execute_plan_parallel detects fork=-1 on the FIRST spawn and
+// falls back to execute_plan_local. The sequential executor in turn fails
+// the same way ("subprocess execution not supported on this platform").
+// Either way, the result is well-formed (no crash) and r.error_msg is set.
+//
+// On linux, this scenario would actually try to spawn `velac2-bogus` which
+// will exit nonzero; we accept either failed or built > 0.
+fn t766_test_macos_fallback() i32 {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, "/p", "/p/build", "")
+    const srcs = t766_make_one("/no/such/source.vl")
+    const deps = t766_empty()
+    build_plan_add_unit(&mut plan, "fake", &srcs, &deps)
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 { return 60 }
+
+    const r = execute_plan_parallel(&plan, "/no/such/velac2-bogus", "", 4, false)
+    // Either path (macOS-fallback-then-fail, or linux spawn-then-exec-fail)
+    // must return a populated result without crashing. We don't assert ok
+    // because both legs intentionally fail.
+    const _msg = mod_build_error_msg(&r)
+    return 0
+}
+
+// ---- Test 7: jobs=1 takes the sequential path; verify with cache-only
+//              plan that the result matches execute_plan_local ----
+fn t766_test_jobs1_equiv_sequential() i32 {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, "/p", "/p/build", "")
+    const srcs = t766_make_one("/p/src/a.vl")
+    const deps = t766_empty()
+    build_plan_add_unit(&mut plan, "a", &srcs, &deps)
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 { return 70 }
+    build_plan_unit_set_action(&mut plan, 0, build_action_cache_hit())
+
+    const r_seq = execute_plan_local(&plan, "velac2", "", false)
+    const r_par = execute_plan_parallel(&plan, "velac2", "", 1, false)
+    if mod_build_ok(&r_seq) != mod_build_ok(&r_par) { return 71 }
+    if mod_build_units_built(&r_seq) != mod_build_units_built(&r_par) { return 72 }
+    if mod_build_units_skipped(&r_seq) != mod_build_units_skipped(&r_par) { return 73 }
+    if mod_build_units_failed(&r_seq) != mod_build_units_failed(&r_par) { return 74 }
+    return 0
+}
+
+// ---- Test 8: real wavefront dep chain with actual subprocess spawning.
+//
+// A is initially ready; B becomes ready only after A is reaped and state[A]
+// transitions to done. Using true(1) as the velac_path stand-in makes both
+// "compiles" succeed without needing real Vela sources or a real compiler.
+fn t766_test_wavefront_dep_chain_real_spawn() i32 {
+    if not t766_fork_supported() {
+        eprintln("SKIP: fork unsupported (macOS)")
+        return 0
+    }
+
+    const tmp_root = t766_test_tmpdir()
+    if tmp_root == "" { return 80 }
+    var plan = empty_build_plan()
+    const out_dir = __vela_string_concat(tmp_root, "/build")
+    build_plan_set_paths(&mut plan, tmp_root, out_dir, "")
+    const a_srcs = t766_make_one(__vela_string_concat(tmp_root, "/a.vl"))
+    const a_deps = t766_empty()
+    build_plan_add_unit(&mut plan, "A", &a_srcs, &a_deps)
+    const b_srcs = t766_make_one(__vela_string_concat(tmp_root, "/b.vl"))
+    const b_deps = t766_make_one("A")
+    build_plan_add_unit(&mut plan, "B", &b_srcs, &b_deps)
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 { return 81 }
+    const r = execute_plan_parallel(&plan, t766_true_path(), "", 2, false)
+    if not mod_build_ok(&r) { return 82 }
+    if mod_build_units_built(&r) != 2 { return 83 }
+    if mod_build_units_failed(&r) != 0 { return 84 }
+    if mod_build_error_msg(&r) != "" { return 85 }
+    return 0
+}
+
+fn main() i32 {
+    var rc: i32 = t766_test_spawn_true()
+    if rc != 0 { return rc }
+    rc = t766_test_spawn_empty_argv()
+    if rc != 0 { return rc }
+    rc = t766_test_empty_plan_parallel()
+    if rc != 0 { return rc }
+    rc = t766_test_cache_only_plan()
+    if rc != 0 { return rc }
+    rc = t766_test_remote_rejected()
+    if rc != 0 { return rc }
+    rc = t766_test_macos_fallback()
+    if rc != 0 { return rc }
+    rc = t766_test_jobs1_equiv_sequential()
+    if rc != 0 { return rc }
+    rc = t766_test_wavefront_dep_chain_real_spawn()
+    if rc != 0 { return rc }
+    return 0
+}

@@ -41,18 +41,17 @@ fn getenv(name: string) &u8
 fn __libc_strlen(s: &u8) u64
 fn __libc_exit(code: i32) void
 
-// Process FFI shims (real on Linux, stubbed on macOS — see
-// runtime/process_ffi_shims_*.ll). On macOS, fork() returns -1 and the
-// orchestrator below downgrades to a "exec not supported" warning.
-fn __vela_proc_fork() i64
-fn __vela_proc_execve(path: string, argv: u64, envp: u64) i64
-fn __vela_proc_waitpid(pid: u64, options: u64) i64
-
-// Used only to NUL-terminate cstring buffers we hand to execve. Sourced
-// from std.fs_io's byte-buffer surface so we don't add new shims.
-fn fs_buf_alloc(size: i64) i64
-fn fs_buf_store_byte(addr: i64, val: i64) void
-fn fs_make_string(addr: i64, len: i64) string
+// Process FFI shims now live in tools/mod/build_executor.vl. We forward-
+// declare the spawn/wait API here so proc_run_local can wrap them.
+fn proc_spawn_local(argv: &List<string>) i64
+fn proc_wait_blocking(pid: i64) i64
+fn execute_plan_parallel(
+    plan: &BuildPlan,
+    velac_path: string,
+    cache_dir: string,
+    jobs: i64,
+    verbose: bool,
+) ModBuildResult
 
 fn fs_walk(path: string, max_depth: i64) FsListResult
 fn fs_list_ok(r: FsListResult) bool
@@ -94,7 +93,7 @@ pub fn mod_build_units_skipped(r: &ModBuildResult) i64 { r.units_skipped }
 pub fn mod_build_units_failed(r: &ModBuildResult) i64 { r.units_failed }
 pub fn mod_build_plan_text(r: &ModBuildResult) string { r.plan_text }
 
-fn empty_result() ModBuildResult {
+pub fn empty_result() ModBuildResult {
     return ModBuildResult{
         ok: false,
         error_msg: "",
@@ -105,7 +104,7 @@ fn empty_result() ModBuildResult {
     }
 }
 
-fn mb_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+pub fn mb_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
 
 // ---- Source-tree → package discovery ----
 //
@@ -396,82 +395,20 @@ pub fn match_use_to_pkg(u: string, all_pkg_names: &List<string>) string {
 
 // ---- Subprocess executor ----
 //
-// Builds an argv array of NUL-terminated C strings, then fork + execve +
-// waitpid. Returns the child's exit status (>=0), -1 if fork is not
-// supported (macOS today), or -2 on argv build failure.
+// Sequential wrapper. The actual fork+execve+waitpid logic lives in
+// build_executor.vl (proc_spawn_local + proc_wait_blocking). Returns the
+// child's exit status (>=0), -1 if fork is not supported (macOS today),
+// or 127 if the spawn failed (argv-build failure).
 //
 // macOS gating: __vela_proc_fork returns -1 from the stub shim. We detect
 // that and report it cleanly.
 
-fn cstrify(s: string) i64 {
-    const n = s.len()
-    const buf = fs_buf_alloc(n + 1)
-    if buf == 0 { return 0 }
-    var i: i64 = 0
-    for i < n {
-        fs_buf_store_byte(buf + i, s[i])
-        i = i + 1
-    }
-    fs_buf_store_byte(buf + n, 0)
-    return buf
-}
-
-fn build_argv_array(argv: &List<string>) i64 {
-    const n = argv.len()
-    // (n+1) pointers, 8 bytes each, last slot = NULL.
-    const arr = fs_buf_alloc((n + 1) * 8)
-    if arr == 0 { return 0 }
-    var i: i64 = 0
-    for i < n {
-        const cs = cstrify(argv[i])
-        if cs == 0 { return 0 }
-        store_u64_le(arr + i * 8, cs)
-        i = i + 1
-    }
-    store_u64_le(arr + n * 8, 0)
-    return arr
-}
-
-fn store_u64_le(addr: i64, val: i64) void {
-    var v = val
-    var k: i64 = 0
-    for k < 8 {
-        const b = v % 256
-        var bb = b
-        if bb < 0 { bb = bb + 256 }
-        fs_buf_store_byte(addr + k, bb)
-        v = v / 256
-        k = k + 1
-    }
-}
-
 fn proc_run_local(argv: &List<string>) i64 {
     if argv.len() == 0 { return 127 }
-    const path = argv[0]
-    const path_cstr = cstrify(path)
-    if path_cstr == 0 { return 127 }
-    const argv_buf = build_argv_array(argv)
-    if argv_buf == 0 { return 127 }
-
-    const pid = __vela_proc_fork()
-    if pid < 0 { return -1 }    // exec unsupported (macOS stub)
-    if pid == 0 {
-        // Child: exec. Pass NULL envp (inherit parent's env via execve(2)
-        // semantics — actually execve REPLACES env; we pass NULL which is
-        // an empty environment. For D1 this is acceptable; the velac2
-        // binary doesn't depend on env vars. TODO(D2): plumb VELA_* env
-        // through.
-        const path_str = fs_make_string(path_cstr, path.len())
-        const argv_u64: u64 = argv_buf
-        __vela_proc_execve(path_str, argv_u64, 0)
-        // execve returned -> failure
-        __libc_exit(127)
-    }
-    // Parent: waitpid
-    const pid_u64: u64 = pid
-    const wp = __vela_proc_waitpid(pid_u64, 0)
-    // High 32 bits = status (per shim ABI); low 32 = ret pid.
-    return wp / 4294967296
+    const pid = proc_spawn_local(argv)
+    if pid == -1 { return -1 }
+    if pid < 0 { return 127 }
+    return proc_wait_blocking(pid)
 }
 
 // ---- Driver ----
@@ -496,6 +433,7 @@ pub fn run_mod_build(
     velac_path: string,
     dry_run: bool,
     verbose: bool,
+    jobs: i64,
 ) ModBuildResult {
     var r = empty_result()
 
@@ -630,11 +568,17 @@ pub fn run_mod_build(
         return r
     }
 
-    // 10. Execute units sequentially.
+    // 10. Execute units. Wavefront parallel scheduler when jobs>1, else
+    //     the sequential local executor. Future RBE hook lives next to
+    //     this branch (see DEC-126 forward seam in build_executor.vl).
+    //   if remote_enabled { return execute_plan_remote(&plan) }
+    if jobs > 1 {
+        return execute_plan_parallel(&plan, velac_path, cache_dir, jobs, verbose)
+    }
     return execute_plan_local(&plan, velac_path, cache_dir, verbose)
 }
 
-fn execute_plan_local(plan: &BuildPlan, velac_path: string, cache_dir: string, verbose: bool) ModBuildResult {
+pub fn execute_plan_local(plan: &BuildPlan, velac_path: string, cache_dir: string, verbose: bool) ModBuildResult {
     var r = empty_result()
     const n = build_plan_unit_count(plan)
 

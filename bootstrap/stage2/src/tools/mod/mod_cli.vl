@@ -35,7 +35,7 @@ fn mod_tidy_added_count(r: &TidyResult) i64
 fn mod_tidy_removed_count(r: &TidyResult) i64
 fn mod_tidy_unchanged_count(r: &TidyResult) i64
 
-// p33-D1: vela mod build
+// p33-D1: vela mod build (D3A added jobs param)
 fn run_mod_build(
     project_root: string,
     out_dir: string,
@@ -43,6 +43,7 @@ fn run_mod_build(
     velac_path: string,
     dry_run: bool,
     verbose: bool,
+    jobs: i64,
 ) ModBuildResult
 fn mod_build_ok(r: &ModBuildResult) bool
 fn mod_build_error_msg(r: &ModBuildResult) string
@@ -171,6 +172,7 @@ fn print_mod_help() void {
     println("                  --cache-dir DIR   Persistent compile cache (default: $VELA_CACHE_DIR or none)")
     println("                  --velac PATH      Path to velac binary (default: $VELA_VELAC or 'velac2')")
     println("                  --verbose         Print one line per compile unit")
+    println("                  --jobs N / -j N   Max concurrent compile units (default 1)")
     println("")
     println("Examples:")
     println("  vela mod init myproject")
@@ -360,6 +362,47 @@ fn mod_has_dep(content: string, dep_name: string) bool {
     return false
 }
 
+// Tiny integer parser for --jobs.
+//   * Empty / 0 / negative values clamp to 1 silently.
+//   * Values >256 are clamped by the caller.
+//   * Non-numeric input is a fatal CLI error.
+fn mb_parse_jobs(s: string) i64 {
+    if s.len() == 0 { return 1 }
+    if s[0] == 45 {
+        if s.len() == 1 { return 1 }
+        var neg_i: i64 = 1
+        for neg_i < s.len() {
+            const neg_c = s[neg_i]
+            if neg_c < 48 or neg_c > 57 {
+                eprint("vela mod build: --jobs requires a positive integer (1..256), got: ")
+                eprintln(s)
+                __libc_exit(1)
+            }
+            neg_i = neg_i + 1
+        }
+        return 1
+    }
+    if s[0] < 48 or s[0] > 57 {
+        eprint("vela mod build: --jobs requires a positive integer (1..256), got: ")
+        eprintln(s)
+        __libc_exit(1)
+    }
+    var v: i64 = 0
+    var i: i64 = 0
+    for i < s.len() {
+        const c = s[i]
+        if c < 48 or c > 57 {
+            eprint("vela mod build: --jobs requires a positive integer (1..256), got: ")
+            eprintln(s)
+            __libc_exit(1)
+        }
+        v = v * 10 + (c - 48)
+        i = i + 1
+    }
+    if v < 1 { return 1 }
+    return v
+}
+
 // p33-D1: vela mod build CLI handler.
 fn run_mod_build_cmd(argc: i32) void {
     var dry_run = false
@@ -367,6 +410,7 @@ fn run_mod_build_cmd(argc: i32) void {
     var out_dir = ""
     var cache_dir = ""
     var velac_path = ""
+    var jobs: i64 = 1
 
     var i: i32 = 3
     for i < argc {
@@ -403,13 +447,23 @@ fn run_mod_build_cmd(argc: i32) void {
                             velac_path = mod_make_arg(i + 1)
                             i = i + 2
                         } else {
-                            if a == "--help" or a == "-h" {
-                                print_mod_help()
-                                return
+                            if a == "--jobs" or a == "-j" {
+                                if i + 1 >= argc {
+                                    eprintln("vela mod build: --jobs requires a value")
+                                    __libc_exit(1)
+                                }
+                                jobs = mb_parse_jobs(mod_make_arg(i + 1))
+                                if jobs > 256 { jobs = 256 }
+                                i = i + 2
+                            } else {
+                                if a == "--help" or a == "-h" {
+                                    print_mod_help()
+                                    return
+                                }
+                                eprint("vela mod build: unknown flag: ")
+                                eprintln(a)
+                                __libc_exit(1)
                             }
-                            eprint("vela mod build: unknown flag: ")
-                            eprintln(a)
-                            __libc_exit(1)
                         }
                     }
                 }
@@ -419,7 +473,7 @@ fn run_mod_build_cmd(argc: i32) void {
 
     if velac_path == "" { velac_path = default_velac_path() }
 
-    const r = run_mod_build(mod_cli_cwd(), out_dir, cache_dir, velac_path, dry_run, verbose)
+    const r = run_mod_build(mod_cli_cwd(), out_dir, cache_dir, velac_path, dry_run, verbose, jobs)
 
     if dry_run {
         const txt = mod_build_plan_text(&r)

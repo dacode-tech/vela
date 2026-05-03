@@ -1,0 +1,362 @@
+// tools/mod/build_executor.vl -- subprocess + wavefront scheduler for
+// `vela mod build` (P3.3 phase D3A).
+//
+// Public surface:
+//   proc_spawn_local(argv) i64       fork+execve, returns pid (>0), -1 on
+//                                    fork-unsupported (macOS), -2 on argv-
+//                                    build failure.
+//   proc_try_reap(pid)     i64       non-blocking waitpid. -1=not ready,
+//                                    -2=waitpid error, >=0 child status.
+//   proc_wait_blocking(pid) i64      blocking waitpid; returns child status.
+//   execute_plan_parallel(plan, velac_path, cache_dir, jobs, verbose)
+//                                    wavefront scheduler with up to N
+//                                    concurrent compile units.
+//
+// Design notes for D3B (RBE) — see DEC-126 forward seam:
+//   The state[i] enum encoding is:
+//     0 = pending, 1 = local_running, 2 = done, 3 = failed, 4 = cache_hit
+//   When RBE arrives, state can grow:
+//     5 = remote_running (waited via the remote-dispatch channel rather than
+//         waitpid), pid[i] then stores a remote-handle id.
+//   The router in run_mod_build keeps execute_plan_parallel's signature
+//   stable so an RBE-aware scheduler can wrap it.
+//
+// Hazards:
+//   - H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
+//   - H-S2-003: cross-module struct reads via pub-fn accessors only.
+//   - H-S2-007: parallel-array discipline (state, pid stay lock-step).
+//   - H-S2-008: cross-module string interpolation may garble — use
+//     __vela_string_concat / mb_concat2 for error messages.
+
+use tools.mod.build_plan
+use tools.mod.build_detect
+use tools.mod.mod_build
+
+// ---- Foreign decls (moved here from mod_build.vl) ----
+
+fn __vela_proc_fork() i64
+fn __vela_proc_execve(path: string, argv: u64, envp: u64) i64
+fn __vela_proc_waitpid(pid: u64, options: u64) i64
+fn __vela_thread_sleep_ns(ns: i64) void
+
+fn fs_buf_alloc(size: i64) i64
+fn fs_buf_store_byte(addr: i64, val: i64) void
+fn fs_make_string(addr: i64, len: i64) string
+
+fn __libc_exit(code: i32) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn eprintln(s: string) void
+
+fn bd_build_unit_argv(plan: &BuildPlan, unit_i: i64, velac_path: string, cache_dir: string) List<string>
+
+// Forward declaration of the sequential executor for fallback. Defined in
+// mod_build.vl. We declare the same shape here so we can call it.
+fn execute_plan_local(plan: &BuildPlan, velac_path: string, cache_dir: string, verbose: bool) ModBuildResult
+
+// ---- Result type accessor (declared in mod_build.vl) ----
+//
+// We need the ModBuildResult struct shape; mod_build.vl owns it. Declaring
+// the symbol here is fine — these are extern-like signatures.
+fn empty_result() ModBuildResult
+fn mb_concat(a: string, b: string) string
+
+// ---- Local helpers ----
+
+fn be_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn be_store_u64_le(addr: i64, val: i64) void {
+    var v = val
+    var k: i64 = 0
+    for k < 8 {
+        const b = v % 256
+        var bb = b
+        if bb < 0 { bb = bb + 256 }
+        fs_buf_store_byte(addr + k, bb)
+        v = v / 256
+        k = k + 1
+    }
+}
+
+fn be_cstrify(s: string) i64 {
+    const n = s.len()
+    const buf = fs_buf_alloc(n + 1)
+    if buf == 0 { return 0 }
+    var i: i64 = 0
+    for i < n {
+        fs_buf_store_byte(buf + i, s[i])
+        i = i + 1
+    }
+    fs_buf_store_byte(buf + n, 0)
+    return buf
+}
+
+fn be_build_argv_array(argv: &List<string>) i64 {
+    const n = argv.len()
+    const arr = fs_buf_alloc((n + 1) * 8)
+    if arr == 0 { return 0 }
+    var i: i64 = 0
+    for i < n {
+        const cs = be_cstrify(argv[i])
+        if cs == 0 { return 0 }
+        be_store_u64_le(arr + i * 8, cs)
+        i = i + 1
+    }
+    be_store_u64_le(arr + n * 8, 0)
+    return arr
+}
+
+// ---- Spawn / wait API ----
+
+pub fn proc_spawn_local(argv: &List<string>) i64 {
+    if argv.len() == 0 { return -2 }
+    const path = argv[0]
+    const path_cstr = be_cstrify(path)
+    if path_cstr == 0 { return -2 }
+    const argv_buf = be_build_argv_array(argv)
+    if argv_buf == 0 { return -2 }
+
+    const pid = __vela_proc_fork()
+    if pid < 0 { return -1 }
+    if pid == 0 {
+        const path_str = fs_make_string(path_cstr, path.len())
+        const argv_u64: u64 = argv_buf
+        __vela_proc_execve(path_str, argv_u64, 0)
+        __libc_exit(127)
+    }
+    return pid
+}
+
+// Non-blocking waitpid (WNOHANG=1).
+//   ret = -1  → child not yet exited
+//   ret = -2  → waitpid error
+//   ret >= 0  → child exit status (high32 of packed return)
+pub fn proc_try_reap(pid: i64) i64 {
+    if pid <= 0 { return -2 }
+    const pid_u64: u64 = pid
+    const packed: u64 = __vela_proc_waitpid(pid_u64, 1)
+    const lo32: u64 = packed & 4294967295
+    if lo32 == 0 { return -1 }
+    const reaped_neg1: u64 = 4294967295
+    if lo32 == reaped_neg1 { return -2 }
+    // Reaped: high32 = exit status.
+    const status_i64: i64 = packed / 4294967296
+    return status_i64
+}
+
+pub fn proc_wait_blocking(pid: i64) i64 {
+    if pid <= 0 { return 127 }
+    const pid_u64: u64 = pid
+    const packed: u64 = __vela_proc_waitpid(pid_u64, 0)
+    const status_i64: i64 = packed / 4294967296
+    return status_i64
+}
+
+// ---- Wavefront scheduler ----
+
+fn list_i64_set(xs: &List<i64>, i: i64, v: i64) List<i64> {
+    var out = List<i64>.new()
+    var k: i64 = 0
+    const n = xs.len()
+    for k < n {
+        if k == i { out.push(v) } else { out.push(xs[k]) }
+        k = k + 1
+    }
+    return out
+}
+
+fn find_unit_idx(name_str: &List<string>, name: string) i64 {
+    var i: i64 = 0
+    const n = name_str.len()
+    for i < n {
+        if name_str[i] == name { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn deps_satisfied(plan: &BuildPlan, name_str: &List<string>, state: &List<i64>, i: i64) bool {
+    const dc = build_plan_unit_dep_count(plan, i)
+    var d: i64 = 0
+    for d < dc {
+        const dn = build_plan_unit_dep_at(plan, i, d)
+        const idx = find_unit_idx(name_str, dn)
+        if idx < 0 {
+            eprintln(be_concat("vela mod build: internal: dep not found in plan: ", dn))
+            return false
+        }
+        const st: i64 = state[idx]
+        if st != 2 and st != 4 { return false }
+        d = d + 1
+    }
+    return true
+}
+
+fn drain_all_running(state: &List<i64>, pid: &List<i64>) List<i64> {
+    var new_state = List<i64>.new()
+    var i: i64 = 0
+    const n = state.len()
+    for i < n {
+        const st: i64 = state[i]
+        if st == 1 {
+            const p: i64 = pid[i]
+            proc_wait_blocking(p)
+            new_state.push(2)
+        } else {
+            new_state.push(st)
+        }
+        i = i + 1
+    }
+    return new_state
+}
+
+pub fn execute_plan_parallel(
+    plan: &BuildPlan,
+    velac_path: string,
+    cache_dir: string,
+    jobs: i64,
+    verbose: bool,
+) ModBuildResult {
+    var r = empty_result()
+    const n = build_plan_unit_count(plan)
+
+    // Sanity: jobs >= 1.
+    var max_jobs = jobs
+    if max_jobs < 1 { max_jobs = 1 }
+
+    // Pre-pass: build state + name-index arrays.
+    var state = List<i64>.new()
+    var pid = List<i64>.new()
+    var name_str = List<string>.new()
+
+    var i: i64 = 0
+    for i < n {
+        name_str.push(build_plan_unit_name(plan, i))
+        pid.push(0)
+        const action = build_plan_unit_action(plan, i)
+        if action == build_action_remote() {
+            r.error_msg = "remote execution (RBE) not implemented yet"
+            return r
+        }
+        if action == build_action_cache_hit() {
+            state.push(4)
+            r.units_skipped = r.units_skipped + 1
+        } else {
+            state.push(0)
+        }
+        i = i + 1
+    }
+
+    // Count pending.
+    var pending_count: i64 = 0
+    var pi: i64 = 0
+    for pi < n {
+        if state[pi] == 0 { pending_count = pending_count + 1 }
+        pi = pi + 1
+    }
+
+    var running_count: i64 = 0
+    var fork_unsupported = false
+
+    for pending_count > 0 or running_count > 0 {
+        var made_progress = false
+
+        // Launch ready units up to max_jobs.
+        if running_count < max_jobs and pending_count > 0 and not fork_unsupported {
+            var li: i64 = 0
+            for li < n and running_count < max_jobs {
+                if state[li] == 0 and deps_satisfied(plan, &name_str, &state, li) {
+                    const argv = bd_build_unit_argv(plan, li, velac_path, cache_dir)
+                    if verbose {
+                        eprintln(be_concat("vela mod build: compiling ", name_str[li]))
+                    }
+                    const p = proc_spawn_local(&argv)
+                    if p == -1 {
+                        // Fork unsupported (macOS). On the FIRST attempt
+                        // with no other progress, fall back to sequential.
+                        if running_count == 0 and r.units_built == 0 {
+                            fork_unsupported = true
+                            li = n   // break inner
+                        } else {
+                            // Already partway through — drain and report.
+                            r.error_msg = be_concat(be_concat("fork unsupported mid-build (", __vela_i64_to_string(r.units_built)), " units already built)")
+                            drain_all_running(&state, &pid)
+                            return r
+                        }
+                    } else {
+                        if p < 0 {
+                            state = list_i64_set(&state, li, 3)
+                            r.units_failed = r.units_failed + 1
+                            r.error_msg = be_concat("spawn failed for unit: ", name_str[li])
+                            drain_all_running(&state, &pid)
+                            return r
+                        }
+                        state = list_i64_set(&state, li, 1)
+                        pid = list_i64_set(&pid, li, p)
+                        running_count = running_count + 1
+                        pending_count = pending_count - 1
+                        made_progress = true
+                    }
+                }
+                li = li + 1
+            }
+
+            if fork_unsupported {
+                eprintln("vela mod build: parallel execution unavailable on this platform; falling back to sequential")
+                return execute_plan_local(plan, velac_path, cache_dir, verbose)
+            }
+        }
+
+        // Poll all running pids non-blocking.
+        if running_count > 0 {
+            var j: i64 = 0
+            for j < n {
+                if state[j] == 1 {
+                    const p_j: i64 = pid[j]
+                    const rc = proc_try_reap(p_j)
+                    if rc >= 0 {
+                        if rc == 0 {
+                            state = list_i64_set(&state, j, 2)
+                            r.units_built = r.units_built + 1
+                        } else {
+                            state = list_i64_set(&state, j, 3)
+                            r.units_failed = r.units_failed + 1
+                            r.error_msg = be_concat("compile failed for unit: ", name_str[j])
+                        }
+                        pid = list_i64_set(&pid, j, 0)
+                        running_count = running_count - 1
+                        made_progress = true
+                    } else {
+                        if rc == -2 {
+                            state = list_i64_set(&state, j, 3)
+                            r.units_failed = r.units_failed + 1
+                            r.error_msg = be_concat("waitpid failed for unit: ", name_str[j])
+                            pid = list_i64_set(&pid, j, 0)
+                            running_count = running_count - 1
+                            made_progress = true
+                        }
+                    }
+                }
+                j = j + 1
+            }
+        }
+
+        if r.units_failed > 0 {
+            drain_all_running(&state, &pid)
+            return r
+        }
+
+        if not made_progress {
+            if running_count > 0 {
+                __vela_thread_sleep_ns(1000000)
+            } else {
+                r.error_msg = "internal: parallel scheduler deadlock (no ready units)"
+                return r
+            }
+        }
+    }
+
+    r.ok = true
+    return r
+}
