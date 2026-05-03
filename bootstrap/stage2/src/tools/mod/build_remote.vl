@@ -1,11 +1,18 @@
-// tools/mod/build_remote.vl -- scaffold-only RBE wiring for `vela mod build`.
+// tools/mod/build_remote.vl -- D4A+D4B RBE wiring for `vela mod build`.
 //
-// This file intentionally stops at data-model wiring through tools/build/rbe.vl.
-// No remote dispatch, transport, or artifact download happens here yet.
+// Loads --rbe-config TOML (rbe_config_parse), accepts CLI worker specs
+// from --rbe-add-worker, populates an RbeCluster, and walks the plan to
+// queue/assign jobs. Real network dispatch is still deferred (D4D); even
+// when every job is assigned, this returns ok=false with an error_msg
+// noting that "remote dispatch protocol not yet implemented".
+// Limitations: worker addresses are tokenised with bare ':' splits;
+// IPv6 hosts (`::1:5000`) misparse and must be expressed via DNS or
+// the bracketed form (D4D will add bracket-aware parsing).
 
 use tools.build.rbe
 use tools.mod.build_plan
 use tools.mod.mod_build
+use tools.mod.rbe_config_parse
 
 fn eprintln(s: string) void
 fn __vela_string_concat(a: string, b: string) string
@@ -20,19 +27,171 @@ fn br_job_target(plan: &BuildPlan, unit_i: i64) string {
     return build_plan_unit_name(plan, unit_i)
 }
 
+// ---- CLI worker spec parsing ----
+//
+// Accepted forms:
+//   id@host:port            -> capacity 1
+//   id@host:port:capacity   -> capacity from tail (digits)
+//   host:port               -> auto id "worker-<idx>", capacity 1
+//   host:port:capacity      -> auto id, capacity from tail
+//
+// When the worker tail contains two or more ':' separators, the trailing
+// token must be a non-empty all-digit capacity. A bare "host:port" keeps
+// the default capacity 1 and is not mis-parsed as "host:capacity".
+
+pub struct BrWorkerSpec {
+    ok: bool
+    error: string
+    id: string
+    address: string
+    capacity: i64
+}
+
+fn br_index_of_at(s: string) i64 {
+    var i: i64 = 0
+    for i < s.len() {
+        if s[i] == 64 { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn br_last_index_of_colon(s: string) i64 {
+    var i: i64 = s.len() - 1
+    for i >= 0 {
+        if s[i] == 58 { return i }
+        i = i - 1
+    }
+    return -1
+}
+
+fn br_count_colons(s: string) i64 {
+    var n: i64 = 0
+    var i: i64 = 0
+    for i < s.len() {
+        if s[i] == 58 { n = n + 1 }
+        i = i + 1
+    }
+    return n
+}
+
+fn br_all_digits(s: string) bool {
+    if s.len() == 0 { return false }
+    var i: i64 = 0
+    for i < s.len() {
+        const c = s[i]
+        if c < 48 or c > 57 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn br_parse_digits(s: string) i64 {
+    var v: i64 = 0
+    var i: i64 = 0
+    for i < s.len() {
+        v = v * 10 + (s[i] - 48)
+        i = i + 1
+    }
+    return v
+}
+
+// Used by tests; not part of the stable API.
+pub fn br_parse_worker_spec(spec: string, idx: i64) BrWorkerSpec {
+    var out = BrWorkerSpec{ ok: false, error: "", id: "", address: "", capacity: 1 }
+    if spec.len() == 0 {
+        out.error = "rbe-add-worker: empty spec"
+        return out
+    }
+    var rest = spec
+    const at = br_index_of_at(spec)
+    if at >= 0 {
+        const id_part = spec.slice(0, at)
+        if id_part.len() == 0 {
+            out.error = br_cat("rbe-add-worker: missing id before '@' in '", br_cat(spec, "'"))
+            return out
+        }
+        out.id = id_part
+        rest = spec.slice(at + 1, spec.len())
+    } else {
+        out.id = br_cat("worker-", __vela_i64_to_string(idx))
+    }
+    if rest.len() == 0 {
+        out.error = br_cat("rbe-add-worker: missing host:port in '", br_cat(spec, "'"))
+        return out
+    }
+
+    const colons = br_count_colons(rest)
+    if colons == 0 {
+        out.error = br_cat("rbe-add-worker: address must be host:port in '", br_cat(spec, "'"))
+        return out
+    }
+    if colons >= 2 {
+        const last_c = br_last_index_of_colon(rest)
+        const tail = rest.slice(last_c + 1, rest.len())
+        if tail.len() == 0 {
+            out.error = __vela_string_concat(__vela_string_concat("rbe worker spec '", spec), "': capacity must be a positive integer")
+            return out
+        }
+        if not br_all_digits(tail) {
+            out.error = __vela_string_concat(__vela_string_concat("rbe worker spec '", spec), "': capacity must be a positive integer")
+            return out
+        }
+        const cap_v = br_parse_digits(tail)
+        if cap_v <= 0 {
+            out.error = __vela_string_concat(__vela_string_concat("rbe worker spec '", spec), "': capacity must be > 0")
+            return out
+        }
+        out.address = rest.slice(0, last_c)
+        out.capacity = cap_v
+    } else {
+        out.address = rest
+        out.capacity = 1
+    }
+    if out.address.len() == 0 {
+        out.error = br_cat("rbe-add-worker: empty address in '", br_cat(spec, "'"))
+        return out
+    }
+    out.ok = true
+    return out
+}
+
+pub fn br_worker_spec_ok(s: &BrWorkerSpec) bool { s.ok }
+pub fn br_worker_spec_error(s: &BrWorkerSpec) string { s.error }
+pub fn br_worker_spec_id(s: &BrWorkerSpec) string { s.id }
+pub fn br_worker_spec_address(s: &BrWorkerSpec) string { s.address }
+pub fn br_worker_spec_capacity(s: &BrWorkerSpec) i64 { s.capacity }
+
 pub fn execute_plan_remote(
     plan: &BuildPlan,
     velac_path: string,
     cache_dir: string,
     rbe_config_path: string,
+    cli_worker_specs: &List<string>,
     verbose: bool,
 ) ModBuildResult {
     var r = empty_result()
-    const cfg = rbe_default_config()
+    var cfg = rbe_default_config()
+
+    var cfg_worker_ids = List<string>.new()
+    var cfg_worker_addrs = List<string>.new()
+    var cfg_worker_caps = List<i64>.new()
+
     if rbe_config_path != "" {
-        // TODO(D4): load RbeConfig from TOML at rbe_config_path (parse via tools.mod.toml_parse)
-        r.error_msg = "vela mod build: --rbe-config not yet implemented; only --rbe (default config) supported in this stub"
-        return r
+        const pr = parse_rbe_config_from_path(rbe_config_path)
+        if not rbe_config_parse_ok(&pr) {
+            r.error_msg = br_cat("vela mod build: ", rbe_config_parse_error_msg(&pr))
+            return r
+        }
+        cfg = rbe_config_parse_get_config(&pr)
+        const wn = rbe_config_parse_worker_count(&pr)
+        var wi: i64 = 0
+        for wi < wn {
+            cfg_worker_ids.push(rbe_config_parse_worker_id_at(&pr, wi))
+            cfg_worker_addrs.push(rbe_config_parse_worker_address_at(&pr, wi))
+            cfg_worker_caps.push(rbe_config_parse_worker_capacity_at(&pr, wi))
+            wi = wi + 1
+        }
     }
 
     const cfg_v = rbe_validate_config(&cfg)
@@ -41,20 +200,42 @@ pub fn execute_plan_remote(
         return r
     }
 
-    // TODO(D4): worker registration via --rbe-add-worker CLI flag or config-driven
     var cluster = rbe_create_cluster(cfg)
+
+    // Register workers loaded from TOML.
+    var ci: i64 = 0
+    for ci < cfg_worker_ids.len() {
+        rbe_add_worker(&mut cluster, cfg_worker_ids[ci], cfg_worker_addrs[ci], cfg_worker_caps[ci])
+        ci = ci + 1
+    }
+
+    // Register workers from --rbe-add-worker CLI flags.
+    var si: i64 = 0
+    for si < cli_worker_specs.len() {
+        const spec_str: string = cli_worker_specs[si]
+        const spec = br_parse_worker_spec(spec_str, si)
+        if not spec.ok {
+            r.error_msg = br_cat("vela mod build: ", spec.error)
+            return r
+        }
+        rbe_add_worker(&mut cluster, spec.id, spec.address, spec.capacity)
+        si = si + 1
+    }
+
     const cluster_text = rbe_format_cluster_text(&cluster)
     if verbose { eprintln(cluster_text) }
 
     const cluster_v = rbe_validate_cluster(&cluster)
+    const invalid_cluster = not rbe_validation_ok(&cluster_v)
+    if invalid_cluster {
+        r.error_msg = br_cat("vela mod build: --rbe enabled but cluster invalid: ", rbe_validation_first_error(&cluster_v))
+        r.error_msg = br_cat(r.error_msg, "\n")
+        r.error_msg = br_cat(r.error_msg, cluster_text)
+    }
+
     var queued_jobs: i64 = 0
     var assigned_jobs: i64 = 0
     var unassigned_jobs: i64 = 0
-    const invalid_cluster = not rbe_validation_ok(&cluster_v)
-    if invalid_cluster {
-        r.error_msg = br_cat("vela mod build: --rbe enabled but no workers configured. RBE worker registration is not yet implemented (D3B stub); see the cluster status below.\n", cluster_text)
-    }
-
     const n = build_plan_unit_count(plan)
     var i: i64 = 0
     for i < n {
@@ -70,7 +251,7 @@ pub fn execute_plan_remote(
                 assigned_jobs = assigned_jobs + 1
             } else {
                 unassigned_jobs = unassigned_jobs + 1
-                r.units_failed = r.units_failed + 1
+                if invalid_cluster { r.units_failed = r.units_failed + 1 }
             }
             if verbose {
                 var status = "queued -> unassigned"
@@ -81,21 +262,26 @@ pub fn execute_plan_remote(
         i = i + 1
     }
 
-    // TODO(D4): actual remote dispatch — connect to worker, ship sources, await artifact
-    // TODO(D4): hybrid mode — fall back to local execution per-unit on remote failure
     var summary = br_cat("\nqueued ", __vela_i64_to_string(queued_jobs))
     summary = br_cat(summary, " remote jobs; assigned ")
     summary = br_cat(summary, __vela_i64_to_string(assigned_jobs))
     summary = br_cat(summary, "; unassigned ")
     summary = br_cat(summary, __vela_i64_to_string(unassigned_jobs))
+
     if invalid_cluster {
         r.error_msg = br_cat(r.error_msg, summary)
-    } else {
-        if assigned_jobs == queued_jobs and queued_jobs > 0 {
-            r.error_msg = br_cat("vela mod build: remote execution stub queued jobs but dispatch is not implemented yet", summary)
-        } else {
-            r.error_msg = br_cat("vela mod build: remote execution stub could not assign queued jobs", summary)
-        }
+        return r
     }
+
+    const worker_n = rbe_worker_count(&cluster)
+    var msg = br_cat("vela mod build: RBE workers configured (", __vela_i64_to_string(worker_n))
+    msg = br_cat(msg, ") and ")
+    msg = br_cat(msg, __vela_i64_to_string(queued_jobs))
+    msg = br_cat(msg, " jobs queued/assigned; remote dispatch protocol not yet implemented (D4D).")
+    msg = br_cat(msg, summary)
+    // TODO(D4D): replace this stub with real dispatch loop:
+    //   for each assigned job -> connect to worker.address -> ship sources ->
+    //   await artifact -> write to plan.unit out_ll path -> update RbeStats.
+    r.error_msg = msg
     return r
 }

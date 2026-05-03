@@ -1,0 +1,226 @@
+// t768_mod_build_rbe_config.vl -- D4A+D4B tests for --rbe-config + --rbe-add-worker.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.build.rbe
+use tools.mod.build_plan
+use tools.mod.build_remote
+use tools.mod.mod_build
+use tools.mod.rbe_config_parse
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+
+fn t768_one(s: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(s)
+    return xs
+}
+fn t768_empty() List<string> { return List<string>.new() }
+
+fn t768_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t768_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t768_make_two_unit_plan(root: string) BuildPlan {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, root, fs_path_join(root, "build"), "")
+    const a_srcs = t768_one(fs_path_join(root, "src/a.vl"))
+    const a_deps = t768_empty()
+    build_plan_add_unit(&mut plan, "demo.a", &a_srcs, &a_deps)
+    const b_srcs = t768_one(fs_path_join(root, "src/b.vl"))
+    const b_deps = t768_empty()
+    build_plan_add_unit(&mut plan, "demo.b", &b_srcs, &b_deps)
+    const _ts = build_plan_topo_sort(&mut plan)
+    return plan
+}
+
+fn t768_test_parse_default_only_rbe_section() i32 {
+    const src = "[rbe]\nmax_workers = 16\nmax_retries = 5\ntimeout_secs = 600\nheartbeat_interval = 45\nartifact_cache_dir = \".cache/rbe\"\n"
+    const r = parse_rbe_config_from_text(src)
+    if not rbe_config_parse_ok(&r) { return 100 }
+    if rbe_config_parse_worker_count(&r) != 0 { return 101 }
+    if rbe_config_parse_max_workers(&r) != 16 { return 102 }
+    if rbe_config_parse_max_retries(&r) != 5 { return 103 }
+    if rbe_config_parse_timeout_secs(&r) != 600 { return 104 }
+    if rbe_config_parse_heartbeat_interval(&r) != 45 { return 105 }
+    if rbe_config_parse_artifact_cache_dir(&r) != ".cache/rbe" { return 106 }
+    return 0
+}
+
+fn t768_test_parse_workers_basic() i32 {
+    const src = "[rbe]\nmax_workers = 4\n[[worker]]\nid = \"w1\"\naddress = \"10.0.0.1:5000\"\ncapacity = 4\n[[worker]]\nid = \"w2\"\naddress = \"10.0.0.2:5000\"\n"
+    const r = parse_rbe_config_from_text(src)
+    if not rbe_config_parse_ok(&r) { return 110 }
+    if rbe_config_parse_worker_count(&r) != 2 { return 111 }
+    if rbe_config_parse_worker_id_at(&r, 0) != "w1" { return 112 }
+    if rbe_config_parse_worker_address_at(&r, 0) != "10.0.0.1:5000" { return 113 }
+    if rbe_config_parse_worker_capacity_at(&r, 0) != 4 { return 114 }
+    if rbe_config_parse_worker_id_at(&r, 1) != "w2" { return 115 }
+    if rbe_config_parse_worker_address_at(&r, 1) != "10.0.0.2:5000" { return 116 }
+    if rbe_config_parse_worker_capacity_at(&r, 1) != 1 { return 117 }
+    return 0
+}
+
+fn t768_test_parse_worker_missing_id() i32 {
+    const src = "[[worker]]\naddress = \"10.0.0.1:5000\"\n"
+    const r = parse_rbe_config_from_text(src)
+    if rbe_config_parse_ok(&r) { return 120 }
+    if not t768_str_contains(rbe_config_parse_error_msg(&r), "missing 'id'") { return 121 }
+    return 0
+}
+
+fn t768_test_parse_worker_duplicate_id() i32 {
+    const src = "[[worker]]\nid = \"dup\"\naddress = \"a:1\"\n[[worker]]\nid = \"dup\"\naddress = \"b:2\"\n"
+    const r = parse_rbe_config_from_text(src)
+    if rbe_config_parse_ok(&r) { return 130 }
+    if not t768_str_contains(rbe_config_parse_error_msg(&r), "duplicate worker id") { return 131 }
+    if not t768_str_contains(rbe_config_parse_error_msg(&r), "dup") { return 132 }
+    return 0
+}
+
+fn t768_test_parse_negative_capacity() i32 {
+    const src = "[[worker]]\nid = \"w\"\naddress = \"a:1\"\ncapacity = -1\n"
+    const r = parse_rbe_config_from_text(src)
+    if rbe_config_parse_ok(&r) { return 140 }
+    if not t768_str_contains(rbe_config_parse_error_msg(&r), "capacity") { return 141 }
+    return 0
+}
+
+fn t768_test_parse_file_not_found() i32 {
+    const r = parse_rbe_config_from_path("/nonexistent/path/rbe.toml")
+    if rbe_config_parse_ok(&r) { return 150 }
+    if not t768_str_contains(rbe_config_parse_error_msg(&r), "cannot read") { return 151 }
+    return 0
+}
+
+fn t768_test_cli_worker_spec_full() i32 {
+    const s = br_parse_worker_spec("w1@10.0.0.1:5000:4", 0)
+    if not br_worker_spec_ok(&s) { return 160 }
+    if br_worker_spec_id(&s) != "w1" { return 161 }
+    if br_worker_spec_address(&s) != "10.0.0.1:5000" { return 162 }
+    if br_worker_spec_capacity(&s) != 4 { return 163 }
+    return 0
+}
+
+fn t768_test_cli_worker_spec_no_id() i32 {
+    const s = br_parse_worker_spec("10.0.0.1:5000", 0)
+    if not br_worker_spec_ok(&s) { return 170 }
+    if br_worker_spec_id(&s) != "worker-0" { return 171 }
+    if br_worker_spec_address(&s) != "10.0.0.1:5000" { return 172 }
+    if br_worker_spec_capacity(&s) != 1 { return 173 }
+    return 0
+}
+
+fn t768_test_cli_worker_spec_no_id_with_capacity() i32 {
+    const w = br_parse_worker_spec("10.0.0.1:5000:8", 0)
+    if not br_worker_spec_ok(&w) { return 90 }
+    if br_worker_spec_id(&w) != "worker-0" { return 91 }
+    if br_worker_spec_address(&w) != "10.0.0.1:5000" { return 92 }
+    if br_worker_spec_capacity(&w) != 8 { return 93 }
+    return 0
+}
+
+fn t768_test_cli_worker_spec_no_capacity() i32 {
+    const s = br_parse_worker_spec("w1@10.0.0.1:5000", 7)
+    if not br_worker_spec_ok(&s) { return 180 }
+    if br_worker_spec_id(&s) != "w1" { return 181 }
+    if br_worker_spec_address(&s) != "10.0.0.1:5000" { return 182 }
+    if br_worker_spec_capacity(&s) != 1 { return 183 }
+    return 0
+}
+
+fn t768_test_cli_worker_spec_capacity_non_numeric() i32 {
+    const w = br_parse_worker_spec("10.0.0.1:5000:abc", 0)
+    if br_worker_spec_ok(&w) { return 100 }
+    const e = br_worker_spec_error(&w)
+    if not t768_str_contains(e, "capacity") { return 101 }
+    return 0
+}
+
+fn t768_test_cli_worker_spec_malformed() i32 {
+    const empty = br_parse_worker_spec("", 0)
+    if br_worker_spec_ok(&empty) { return 190 }
+    const no_addr = br_parse_worker_spec("w1@", 0)
+    if br_worker_spec_ok(&no_addr) { return 191 }
+    const no_colon = br_parse_worker_spec("w1@host", 0)
+    if br_worker_spec_ok(&no_colon) { return 192 }
+    const no_id = br_parse_worker_spec("@host:1", 0)
+    if br_worker_spec_ok(&no_id) { return 193 }
+    return 0
+}
+
+fn t768_test_execute_plan_remote_with_workers() i32 {
+    const tmp_root = t768_tmp_root()
+    if tmp_root == "" { return 200 }
+    const plan = t768_make_two_unit_plan(fs_path_join(tmp_root, "t768_with_workers"))
+    var specs = List<string>.new()
+    specs.push("w1@127.0.0.1:5000:4")
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
+    if mod_build_ok(&r) { return 201 }
+    const msg = mod_build_error_msg(&r)
+    if not t768_str_contains(msg, "remote dispatch protocol not yet implemented") { return 202 }
+    if mod_build_units_failed(&r) != 0 { return 203 }
+    if not t768_str_contains(msg, "queued 2") { return 204 }
+    if not t768_str_contains(msg, "assigned 2") { return 205 }
+    return 0
+}
+
+fn t768_test_execute_plan_remote_config_load_error() i32 {
+    const tmp_root = t768_tmp_root()
+    if tmp_root == "" { return 210 }
+    const plan = t768_make_two_unit_plan(fs_path_join(tmp_root, "t768_cfg_err"))
+    const specs = t768_empty()
+    const r = execute_plan_remote(&plan, "/bin/true", "", "/nonexistent/rbe.toml", &specs, false)
+    if mod_build_ok(&r) { return 211 }
+    if not t768_str_contains(mod_build_error_msg(&r), "cannot read") { return 212 }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t768_test_parse_default_only_rbe_section()
+    if rc != 0 { return rc }
+    rc = t768_test_parse_workers_basic()
+    if rc != 0 { return rc }
+    rc = t768_test_parse_worker_missing_id()
+    if rc != 0 { return rc }
+    rc = t768_test_parse_worker_duplicate_id()
+    if rc != 0 { return rc }
+    rc = t768_test_parse_negative_capacity()
+    if rc != 0 { return rc }
+    rc = t768_test_parse_file_not_found()
+    if rc != 0 { return rc }
+    rc = t768_test_cli_worker_spec_full()
+    if rc != 0 { return rc }
+    rc = t768_test_cli_worker_spec_no_id()
+    if rc != 0 { return rc }
+    rc = t768_test_cli_worker_spec_no_id_with_capacity()
+    if rc != 0 { return rc }
+    rc = t768_test_cli_worker_spec_no_capacity()
+    if rc != 0 { return rc }
+    rc = t768_test_cli_worker_spec_capacity_non_numeric()
+    if rc != 0 { return rc }
+    rc = t768_test_cli_worker_spec_malformed()
+    if rc != 0 { return rc }
+    rc = t768_test_execute_plan_remote_with_workers()
+    if rc != 0 { return rc }
+    rc = t768_test_execute_plan_remote_config_load_error()
+    if rc != 0 { return rc }
+    return 0
+}

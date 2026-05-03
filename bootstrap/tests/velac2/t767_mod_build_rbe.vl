@@ -18,6 +18,7 @@ fn t767_one(s: string) List<string> {
 }
 
 fn t767_empty() List<string> { return List<string>.new() }
+fn t767_empty_specs() List<string> { return List<string>.new() }
 
 fn t767_str_contains(haystack: string, needle: string) bool {
     if needle.len() == 0 { return true }
@@ -75,7 +76,8 @@ fn t767_test_rbe_disabled_default() i32 {
     if tmp_root == "" { return 1 }
     const root = fs_path_join(tmp_root, "t767_rbe_disabled_default")
     if not t767_write_project(root) { return 2 }
-    const routed = run_mod_build(root, "", "", "/bin/true", false, false, 1, false, "")
+    const specs0 = t767_empty_specs()
+    const routed = run_mod_build(root, "", "", "/bin/true", false, false, 1, false, "", &specs0)
     const plan = t767_make_basic_plan(root)
     const local = execute_plan_local(&plan, "/bin/true", "", false)
     if mod_build_ok(&routed) != mod_build_ok(&local) { return 10 }
@@ -91,10 +93,11 @@ fn t767_test_rbe_no_workers() i32 {
     if tmp_root == "" { return 20 }
     const root = fs_path_join(tmp_root, "t767_rbe_no_workers")
     if not t767_write_project(root) { return 21 }
-    const r = run_mod_build(root, "", "", "/bin/true", false, false, 1, true, "")
+    const specs1 = t767_empty_specs()
+    const r = run_mod_build(root, "", "", "/bin/true", false, false, 1, true, "", &specs1)
     if mod_build_ok(&r) { return 22 }
     const msg = mod_build_error_msg(&r)
-    if not t767_str_contains(msg, "no workers configured") { return 23 }
+    if not t767_str_contains(msg, "no workers") { return 23 }
     if mod_build_units_failed(&r) != 1 { return 24 }
     return 0
 }
@@ -104,9 +107,10 @@ fn t767_test_rbe_config_path_unsupported() i32 {
     if tmp_root == "" { return 30 }
     const root = fs_path_join(tmp_root, "t767_rbe_config_path")
     if not t767_write_project(root) { return 31 }
-    const r = run_mod_build(root, "", "", "/bin/true", false, false, 1, true, "/some/path.toml")
+    const specs2 = t767_empty_specs()
+    const r = run_mod_build(root, "", "", "/bin/true", false, false, 1, true, "/some/path.toml", &specs2)
     if mod_build_ok(&r) { return 32 }
-    if not t767_str_contains(mod_build_error_msg(&r), "--rbe-config not yet implemented") { return 33 }
+    if not t767_str_contains(mod_build_error_msg(&r), "cannot read") { return 33 }
     return 0
 }
 
@@ -115,9 +119,10 @@ fn t767_test_rbe_takes_precedence_over_jobs() i32 {
     if tmp_root == "" { return 40 }
     const root = fs_path_join(tmp_root, "t767_rbe_over_jobs")
     if not t767_write_project(root) { return 41 }
-    const r = run_mod_build(root, "", "", "/bin/true", false, false, 4, true, "")
+    const specs3 = t767_empty_specs()
+    const r = run_mod_build(root, "", "", "/bin/true", false, false, 4, true, "", &specs3)
     if mod_build_ok(&r) { return 42 }
-    if not t767_str_contains(mod_build_error_msg(&r), "no workers configured") { return 43 }
+    if not t767_str_contains(mod_build_error_msg(&r), "no workers") { return 43 }
     return 0
 }
 
@@ -125,7 +130,8 @@ fn t767_test_execute_plan_remote_direct() i32 {
     const tmp_root = t767_tmp_root()
     if tmp_root == "" { return 50 }
     const plan = t767_make_two_unit_plan(fs_path_join(tmp_root, "t767_direct_remote"))
-    const r = execute_plan_remote(&plan, "/bin/true", "", "", false)
+    const specs4 = t767_empty_specs()
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs4, false)
     if mod_build_ok(&r) { return 51 }
     const msg = mod_build_error_msg(&r)
     if not t767_str_contains(msg, "no workers") { return 52 }

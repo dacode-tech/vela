@@ -1,0 +1,256 @@
+// tools/mod/rbe_config_parse.vl -- TOML -> RBE config + worker-list decoder
+// for `vela mod build --rbe-config <path>`.
+//
+// Schema (all fields optional except worker.id and worker.address):
+//   [rbe]
+//   max_workers = 16
+//   max_retries = 3
+//   timeout_secs = 300
+//   heartbeat_interval = 30
+//   artifact_cache_dir = ".vela/rbe-cache"
+//
+//   [[worker]]
+//   id = "worker-1"
+//   address = "10.0.0.1:5000"
+//   capacity = 4
+//
+// Hazard discipline:
+//   * H-S2-001: every public symbol is `rbe_config_parse_*`,
+//     `parse_rbe_config_from_text`, or `parse_rbe_config_from_path`.
+//   * H-S2-003: result type lives here together with all field accessors;
+//     consumers never read its fields directly.
+//   * H-S2-007: workers stored as parallel List<string>/List<i64>.
+//   * H-S2-008: list-of-string indexing uses a typed local before subscripting.
+
+use std.encoding.toml_parse
+use std.fs_io
+use tools.build.rbe
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn toml_parse_into(source: string, doc: &mut TomlDoc, err: &mut TomlParseError) bool
+fn toml_doc_get_string(doc: &TomlDoc, key: string) Option<string>
+fn toml_doc_get_int(doc: &TomlDoc, key: string) Option<i64>
+fn toml_doc_aot_count(doc: &TomlDoc, name: string) i64
+fn toml_doc_aot_get_string(doc: &TomlDoc, name: string, i: i64, key: string) Option<string>
+fn toml_doc_aot_get_int(doc: &TomlDoc, name: string, i: i64, key: string) Option<i64>
+fn fs_read_file(path: string) FsReadResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+fn fs_read_error_code(r: FsReadResult) i64
+fn rbe_default_config() RbeConfig
+
+// ---- Result type (FLAT) ----
+
+pub struct RbeConfigParseResult {
+    ok: bool
+    error_msg: string
+    error_line: i64
+    config: RbeConfig
+    worker_ids: List<string>
+    worker_addresses: List<string>
+    worker_capacities: List<i64>
+}
+
+fn rcp_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn rcp_empty() RbeConfigParseResult {
+    return RbeConfigParseResult{
+        ok: false,
+        error_msg: "",
+        error_line: 0,
+        config: rbe_default_config(),
+        worker_ids: List<string>.new(),
+        worker_addresses: List<string>.new(),
+        worker_capacities: List<i64>.new(),
+    }
+}
+
+fn rcp_fail(msg: string) RbeConfigParseResult {
+    var r = rcp_empty()
+    r.error_msg = msg
+    return r
+}
+
+// ---- Helpers ----
+
+fn opt_str(doc: &TomlDoc, key: string) Option<string> {
+    return toml_doc_get_string(doc, key)
+}
+
+fn opt_int(doc: &TomlDoc, key: string) Option<i64> {
+    return toml_doc_get_int(doc, key)
+}
+
+fn name_in_list(xs: &List<string>, name: string) bool {
+    const xs_local: List<string> = xs
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs_local[i] == name { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// ---- Public entrypoints ----
+
+pub fn parse_rbe_config_from_text(text: string) RbeConfigParseResult {
+    var r = rcp_empty()
+    var doc = TomlDoc{ keys: List<string>.new(), vals: List<TomlValue>.new(), aot_names: List<string>.new(), aot_counts: List<i64>.new() }
+    var err = TomlParseError{ line: 0, col: 0, message: "" }
+    if not toml_parse_into(text, &mut doc, &mut err) {
+        r.error_msg = rcp_concat("rbe-config: TOML parse error: ", err.message)
+        r.error_line = err.line
+        return r
+    }
+
+    var cfg = rbe_default_config()
+
+    match opt_int(&doc, "rbe.max_workers") {
+        Option.Some(v) => {
+            if v <= 0 {
+                return rcp_fail("rbe-config: [rbe] max_workers must be positive")
+            }
+            cfg.max_workers = v
+        }
+        Option.None => {}
+    }
+    match opt_int(&doc, "rbe.max_retries") {
+        Option.Some(v) => {
+            if v < 0 {
+                return rcp_fail("rbe-config: [rbe] max_retries must be non-negative")
+            }
+            cfg.max_retries = v
+        }
+        Option.None => {}
+    }
+    match opt_int(&doc, "rbe.timeout_secs") {
+        Option.Some(v) => {
+            if v <= 0 {
+                return rcp_fail("rbe-config: [rbe] timeout_secs must be positive")
+            }
+            cfg.timeout_secs = v
+        }
+        Option.None => {}
+    }
+    match opt_int(&doc, "rbe.heartbeat_interval") {
+        Option.Some(v) => {
+            if v <= 0 {
+                return rcp_fail("rbe-config: [rbe] heartbeat_interval must be positive")
+            }
+            cfg.heartbeat_interval = v
+        }
+        Option.None => {}
+    }
+    match opt_str(&doc, "rbe.artifact_cache_dir") {
+        Option.Some(v) => {
+            if v.len() == 0 {
+                return rcp_fail("rbe-config: [rbe] artifact_cache_dir must not be empty")
+            }
+            cfg.artifact_cache_dir = v
+        }
+        Option.None => {}
+    }
+
+    r.config = cfg
+
+    const wcount = toml_doc_aot_count(&doc, "worker")
+    var ids = List<string>.new()
+    var addrs = List<string>.new()
+    var caps = List<i64>.new()
+    var i: i64 = 0
+    for i < wcount {
+        const idx_str = __vela_i64_to_string(i)
+        var wid = ""
+        match toml_doc_aot_get_string(&doc, "worker", i, "id") {
+            Option.Some(v) => { wid = v }
+            Option.None => {
+                return rcp_fail(rcp_concat(rcp_concat("rbe-config: [[worker]] index ", idx_str), " missing 'id'"))
+            }
+        }
+        if wid.len() == 0 {
+            return rcp_fail(rcp_concat(rcp_concat("rbe-config: [[worker]] index ", idx_str), " has empty 'id'"))
+        }
+        if name_in_list(&ids, wid) {
+            return rcp_fail(rcp_concat(rcp_concat("rbe-config: duplicate worker id '", wid), "'"))
+        }
+        var addr = ""
+        match toml_doc_aot_get_string(&doc, "worker", i, "address") {
+            Option.Some(v) => { addr = v }
+            Option.None => {
+                return rcp_fail(rcp_concat(rcp_concat("rbe-config: [[worker]] '", wid), "' missing 'address'"))
+            }
+        }
+        if addr.len() == 0 {
+            return rcp_fail(rcp_concat(rcp_concat("rbe-config: [[worker]] '", wid), "' has empty 'address'"))
+        }
+        var cap: i64 = 1
+        match toml_doc_aot_get_int(&doc, "worker", i, "capacity") {
+            Option.Some(v) => {
+                if v <= 0 {
+                    return rcp_fail(rcp_concat(rcp_concat("rbe-config: [[worker]] '", wid), "' capacity must be positive"))
+                }
+                cap = v
+            }
+            Option.None => {}
+        }
+        ids.push(wid)
+        addrs.push(addr)
+        caps.push(cap)
+        i = i + 1
+    }
+
+    r.worker_ids = ids
+    r.worker_addresses = addrs
+    r.worker_capacities = caps
+    r.ok = true
+    return r
+}
+
+pub fn parse_rbe_config_from_path(path: string) RbeConfigParseResult {
+    const rd = fs_read_file(path)
+    if not fs_read_ok(rd) {
+        const code = fs_read_error_code(rd)
+        var msg = rcp_concat("rbe-config: cannot read '", path)
+        msg = rcp_concat(msg, "': errno=")
+        msg = rcp_concat(msg, __vela_i64_to_string(code))
+        return rcp_fail(msg)
+    }
+    return parse_rbe_config_from_text(fs_read_contents(rd))
+}
+
+// ---- Cross-module accessors (H-S2-003 discipline) ----
+
+pub fn rbe_config_parse_ok(r: &RbeConfigParseResult) bool { r.ok }
+pub fn rbe_config_parse_error_msg(r: &RbeConfigParseResult) string { r.error_msg }
+pub fn rbe_config_parse_error_line(r: &RbeConfigParseResult) i64 { r.error_line }
+pub fn rbe_config_parse_get_config(r: &RbeConfigParseResult) RbeConfig { r.config }
+
+pub fn rbe_config_parse_max_workers(r: &RbeConfigParseResult) i64 { r.config.max_workers }
+pub fn rbe_config_parse_max_retries(r: &RbeConfigParseResult) i64 { r.config.max_retries }
+pub fn rbe_config_parse_timeout_secs(r: &RbeConfigParseResult) i64 { r.config.timeout_secs }
+pub fn rbe_config_parse_heartbeat_interval(r: &RbeConfigParseResult) i64 { r.config.heartbeat_interval }
+pub fn rbe_config_parse_artifact_cache_dir(r: &RbeConfigParseResult) string { r.config.artifact_cache_dir }
+
+pub fn rbe_config_parse_worker_count(r: &RbeConfigParseResult) i64 {
+    return r.worker_ids.len()
+}
+
+pub fn rbe_config_parse_worker_id_at(r: &RbeConfigParseResult, i: i64) string {
+    const xs: List<string> = r.worker_ids
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn rbe_config_parse_worker_address_at(r: &RbeConfigParseResult, i: i64) string {
+    const xs: List<string> = r.worker_addresses
+    if i < 0 or i >= xs.len() { return "" }
+    return xs[i]
+}
+
+pub fn rbe_config_parse_worker_capacity_at(r: &RbeConfigParseResult, i: i64) i64 {
+    const xs: List<i64> = r.worker_capacities
+    if i < 0 or i >= xs.len() { return 0 }
+    return xs[i]
+}
