@@ -60,6 +60,8 @@ pub struct ManifestParseResult {
 
     features: List<string>
     default_features: List<string>
+
+    registry_url: string
 }
 
 // ---- Constructors ----
@@ -83,6 +85,7 @@ fn empty_result() ManifestParseResult {
         dep_paths: List<string>.new(),
         features: List<string>.new(),
         default_features: List<string>.new(),
+        registry_url: "",
     }
 }
 
@@ -298,6 +301,9 @@ pub fn parse_manifest_from_text(text: string) ManifestParseResult {
     // [build]
     r.build_target = opt_string(&doc, "build.target")
 
+    // [registry] (R4-B)
+    r.registry_url = opt_string(&doc, "registry.url")
+
     // Dependencies — accept both spec'd and mod_init forms.
     collect_section(&doc, &mut r, "dependencies.", 0)
     collect_section(&doc, &mut r, "deps.dev.", 1)
@@ -346,6 +352,7 @@ pub fn manifest_parse_description(r: &ManifestParseResult) string { r.descriptio
 pub fn manifest_parse_license(r: &ManifestParseResult) string { r.license }
 pub fn manifest_parse_vela_version(r: &ManifestParseResult) string { r.vela_version }
 pub fn manifest_parse_build_target(r: &ManifestParseResult) string { r.build_target }
+pub fn manifest_parse_registry_url(r: &ManifestParseResult) string { r.registry_url }
 
 pub fn manifest_parse_dep_count(r: &ManifestParseResult) i64 { r.dep_names.len() }
 

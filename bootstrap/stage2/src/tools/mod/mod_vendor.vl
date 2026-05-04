@@ -1,11 +1,21 @@
 // tools/mod/mod_vendor.vl -- offline `vela mod vendor` runner for path deps.
 // Copies local path dependencies into vendor/ and emits vendor/manifest.toml.
+//
+// R4-B: when invoked via `run_mod_vendor_with_opts` with
+// `RegistryFetchOpts.enabled = true`, registry-style deps (no `path`)
+// are fetched from `<registry_url>/v1/packages/<pkg>/<ver>/<pkg>-<ver>.tar`,
+// the tar is parsed via std.tar, and entries are extracted under
+// vendor/<sanitized>/. Each tar entry name is checked against
+// `tar_name_is_safe` before any filesystem write.
 
 use std.fs
 use std.fs_io
+use std.tar
+use std.http_client
 use tools.mod.manifest_parse
 
 fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
 
 pub struct VendorRunResult {
     ok: bool
@@ -16,6 +26,20 @@ pub struct VendorRunResult {
     files_copied: i64
     not_supported_offline: List<string>
 }
+
+// R4-B: per-call options. Pure data — accessors below for cross-module use
+// (H-S2-003).
+pub struct RegistryFetchOpts {
+    enabled: bool
+    registry_url: string
+}
+
+pub fn make_registry_fetch_opts(enabled: bool, registry_url: string) RegistryFetchOpts {
+    return RegistryFetchOpts{ enabled: enabled, registry_url: registry_url }
+}
+
+pub fn registry_fetch_opts_enabled(opts: &RegistryFetchOpts) bool { return opts.enabled }
+pub fn registry_fetch_opts_url(opts: &RegistryFetchOpts) string { return opts.registry_url }
 
 pub fn mod_vendor_result_ok(result: &VendorRunResult) bool { return result.ok }
 pub fn mod_vendor_result_error_msg(result: &VendorRunResult) string { return result.error_msg }
@@ -232,7 +256,127 @@ fn mod_vendor_format_dep(name: string, version: string) string {
     return "{name} v{version}"
 }
 
+// R4-B: pure URL precedence resolver — CLI > env > manifest. Returns "" if
+// none configured. Kept pure (3 string params) so unit tests can exercise
+// every precedence ordering without touching the real environment.
+pub fn resolve_registry_url(cli_url: string, env_url: string, manifest_url: string) string {
+    if cli_url != "" { return cli_url }
+    if env_url != "" { return env_url }
+    return manifest_url
+}
+
+// R4-B: build the tarball URL for a single registry dep:
+//   <base>/v1/packages/<pkg>/<ver>/<pkg>-<ver>.tar
+// `base` may end with '/'; one trailing slash is stripped. Both pkg and
+// version are inserted verbatim (dots are preserved so dotted module
+// names like "acme.utils" round-trip).
+pub fn registry_tarball_url(base_url: string, pkg: string, ver: string) string {
+    var b = base_url
+    if b.len() > 0 {
+        if b[b.len() - 1] == 47 {
+            b = b.slice(0, b.len() - 1)
+        }
+    }
+    var s = mod_vendor_concat(b, "/v1/packages/")
+    s = mod_vendor_concat(s, pkg)
+    s = mod_vendor_concat(s, "/")
+    s = mod_vendor_concat(s, ver)
+    s = mod_vendor_concat(s, "/")
+    s = mod_vendor_concat(s, pkg)
+    s = mod_vendor_concat(s, "-")
+    s = mod_vendor_concat(s, ver)
+    s = mod_vendor_concat(s, ".tar")
+    return s
+}
+
+// R4-B: extract a parsed tar archive into `dst_dir`. Every entry name is
+// validated with `tar_name_is_safe` BEFORE any filesystem write. Returns
+// (files_written, err_msg) — err_msg == "" on success; files_written is -1
+// on failure. Two-tuple emulated via List<string> sink to avoid unsupported
+// `&mut string` deref assignments.
+fn vendor_extract_tar(arch: &TarArchive, dst_dir: string, err_out: &mut List<string>) i64 {
+    const mk = fs_make_dir_p(dst_dir, 493)
+    if not fs_write_ok(mk) {
+        err_out.push(mod_vendor_concat("could not create vendor target ", dst_dir))
+        return -1
+    }
+    var copied: i64 = 0
+    var i: i64 = 0
+    const n = tar_archive_entry_count(arch)
+    while i < n {
+        const name: string = tar_archive_entry_name(arch, i)
+        if not tar_name_is_safe(name) {
+            err_out.push(mod_vendor_concat("unsafe tar entry name: ", name))
+            return -1
+        }
+        const tf = tar_archive_entry_typeflag(arch, i)
+        const dst = fs_path_join(dst_dir, name)
+        if tar_entry_is_dir(tf) {
+            const mkdir = fs_make_dir_p(dst, 493)
+            if not fs_write_ok(mkdir) {
+                err_out.push(mod_vendor_concat("could not create dir ", dst))
+                return -1
+            }
+        } else {
+            if tar_entry_is_regular(tf) {
+                const parent = fs_path_dirname(dst)
+                const parent_mk = fs_make_dir_p(parent, 493)
+                if not fs_write_ok(parent_mk) {
+                    err_out.push(mod_vendor_concat("could not create parent dir ", parent))
+                    return -1
+                }
+                const body: string = tar_archive_entry_body(arch, i)
+                const wr = fs_write_file_atomic(dst, body)
+                if not fs_write_ok(wr) {
+                    err_out.push(mod_vendor_concat("could not write ", dst))
+                    return -1
+                }
+                copied = copied + 1
+            }
+        }
+        i = i + 1
+    }
+    return copied
+}
+
+// R4-B: fetch + extract a single registry dep. Returns files-copied, or -1
+// with an error pushed onto `err_out` on failure.
+fn vendor_fetch_registry_dep(base_url: string, pkg: string, ver: string,
+                             target_dir: string, err_out: &mut List<string>) i64 {
+    const url = registry_tarball_url(base_url, pkg, ver)
+    const resp = http_get(url)
+    if not http_response_ok(&resp) {
+        const code = http_response_status_code(&resp)
+        const emsg = http_response_error_msg(&resp)
+        var detail = emsg
+        if code != 0 {
+            detail = mod_vendor_concat(__vela_i64_to_string(code), mod_vendor_concat(": ", emsg))
+        }
+        err_out.push(mod_vendor_concat(mod_vendor_concat("registry fetch ", url), mod_vendor_concat(": HTTP ", detail)))
+        return -1
+    }
+    const body: string = http_response_body(&resp)
+    const arch = tar_parse(body)
+    if not tar_archive_ok_flag(&arch) {
+        const tmsg: string = tar_archive_error_msg(&arch)
+        err_out.push(mod_vendor_concat("registry tar: ", tmsg))
+        return -1
+    }
+    return vendor_extract_tar(&arch, target_dir, err_out)
+}
+
+// Local helper: i64 -> string (kept as a thin alias to make refactoring
+// future formatting changes easier).
+fn __vela_i64_to_string_local(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
 pub fn run_mod_vendor(project_root: string) VendorRunResult {
+    const opts = make_registry_fetch_opts(false, "")
+    return run_mod_vendor_with_opts(project_root, &opts)
+}
+
+pub fn run_mod_vendor_with_opts(project_root: string, opts: &RegistryFetchOpts) VendorRunResult {
     var result = mod_vendor_new_result()
     const root_path = fs_canonicalize(project_root)
     if not fs_path_ok(root_path) {
@@ -265,6 +409,25 @@ pub fn run_mod_vendor(project_root: string) VendorRunResult {
         result.failed_count = 1
         result.error_msg = "vela mod vendor: could not create {vendor_root}"
         return result
+    }
+
+    const fetch_enabled = registry_fetch_opts_enabled(opts)
+    const fetch_url = registry_fetch_opts_url(opts)
+
+    if fetch_enabled and fetch_url == "" {
+        var has_registry_dep = false
+        var k: i64 = 0
+        while k < manifest_parse_dep_count(&parsed) {
+            const p = manifest_parse_dep_path(&parsed, k)
+            if p == "" { has_registry_dep = true }
+            k = k + 1
+        }
+        if has_registry_dep {
+            result.ok = false
+            result.failed_count = 1
+            result.error_msg = "vela mod vendor: registry URL not configured (use --registry, VELA_REGISTRY_URL, or [registry] in vela.mod)"
+            return result
+        }
     }
 
     var vendored_names = List<string>.new()
@@ -315,8 +478,39 @@ pub fn run_mod_vendor(project_root: string) VendorRunResult {
                 }
             }
         } else {
-            result.skipped_count = result.skipped_count + 1
-            result.not_supported_offline.push(mod_vendor_format_dep(dep_name, dep_version))
+            if fetch_enabled {
+                const sanitized = vendor_sanitize_name(dep_name)
+                const target_rel = "vendor/{sanitized}"
+                if mod_vendor_list_contains(&vendored_targets, target_rel) {
+                    result.failed_count = result.failed_count + 1
+                    result.error_msg = mod_vendor_append_error(result.error_msg, "vela mod vendor: sanitized vendor path collision for {dep_name}: {target_rel}")
+                    i = i + 1
+                    continue
+                }
+                const target_dir = fs_path_join(vendor_root, sanitized)
+                var fetch_errs = List<string>.new()
+                const copied = vendor_fetch_registry_dep(fetch_url, dep_name, dep_version, target_dir, &mut fetch_errs)
+                if copied < 0 {
+                    var ferr = ""
+                    if fetch_errs.len() > 0 {
+                        const errs: List<string> = fetch_errs
+                        const e0: string = errs[0]
+                        ferr = e0
+                    }
+                    result.failed_count = result.failed_count + 1
+                    result.error_msg = mod_vendor_append_error(result.error_msg, mod_vendor_concat(mod_vendor_concat("vela mod vendor: ", dep_name), mod_vendor_concat(": ", ferr)))
+                } else {
+                    vendored_names.push(dep_name)
+                    vendored_versions.push(dep_version)
+                    vendored_sources.push(mod_vendor_concat("registry:", fetch_url))
+                    vendored_targets.push(target_rel)
+                    result.copied_count = result.copied_count + 1
+                    result.files_copied = result.files_copied + copied
+                }
+            } else {
+                result.skipped_count = result.skipped_count + 1
+                result.not_supported_offline.push(mod_vendor_format_dep(dep_name, dep_version))
+            }
         }
         i = i + 1
     }

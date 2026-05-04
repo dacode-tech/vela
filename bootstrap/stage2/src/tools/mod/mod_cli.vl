@@ -6,6 +6,7 @@ use std.fs_io
 use tools.mod.mod_vendor
 use tools.mod.mod_tidy
 use tools.mod.mod_build
+use tools.mod.manifest_parse
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -27,6 +28,7 @@ fn __vela_i64_to_string(n: i64) string
 fn fmt_newline_str() string
 fn mod_create_file(path: u64) i32
 fn mod_create_file_excl(path: u64) i32
+fn getenv(name: string) &u8
 
 fn run_mod_tidy(project_root: string) TidyResult
 fn mod_tidy_ok(r: &TidyResult) bool
@@ -161,6 +163,25 @@ fn mod_join_not_supported(result: &VendorRunResult) string {
     return out
 }
 
+// Read a string env var safely; returns "" when unset.
+fn mod_cli_getenv_str(name: string) string {
+    const raw = getenv(name)
+    if raw == 0 { return "" }
+    const slen = __libc_strlen(raw)
+    return string{ ptr: raw, len: slen }
+}
+
+// Read the [registry] url from the project's vela.mod; "" on any error.
+fn mod_cli_manifest_registry_url(project_root: string) string {
+    const manifest_path = fs_path_join(project_root, "vela.mod")
+    const rd = fs_read_file(manifest_path)
+    if not fs_read_ok(rd) { return "" }
+    const parsed = parse_manifest_from_text(fs_read_contents(rd))
+    if not manifest_parse_ok(&parsed) { return "" }
+    const u: string = manifest_parse_registry_url(&parsed)
+    return u
+}
+
 fn print_mod_help() void {
     println("Usage: vela mod <command> [options]")
     const nl = fmt_newline_str()
@@ -168,7 +189,7 @@ fn print_mod_help() void {
     println("  init [name]     Create a new vela.mod manifest")
     println("  add <dep>       Add a dependency (e.g., @ns/pkg@1.0.0)")
     println("  tidy            Diff vela.mod vs source uses; (re)write vela.lock")
-    println("  vendor          Vendor dependencies locally (offline subset; copies path-deps into vendor/)")
+    println("  vendor          Vendor deps (--registry URL, --registry-fetch; env: VELA_REGISTRY_URL)")
     println("  build [opts]    Compile every package in the project")
     println("                  --dry-run         Print compile plan and exit (no subprocesses)")
     println("                  --out-dir DIR     Override build output directory (default: <root>/build)")
@@ -187,23 +208,113 @@ fn print_mod_help() void {
     println("  vela mod build --dry-run")
 }
 
+// p4-R4-B: ModGlobalArgs holds argv after stripping global `--registry URL`.
+pub struct ModGlobalArgs {
+    cli_url: string
+    filtered: List<string>
+}
+
+pub fn mod_global_args_url(p: &ModGlobalArgs) string { return p.cli_url }
+pub fn mod_global_args_filtered_len(p: &ModGlobalArgs) i64 { return p.filtered.len() }
+pub fn mod_global_args_filtered_at(p: &ModGlobalArgs, i: i64) string {
+    const items: List<string> = p.filtered // H-S2-008
+    const item: string = items[i]          // H-S2-008
+    return item
+}
+
+// extract_global_registry scans argv[2..] for a leading `--registry URL`
+// pair before the subcommand and returns the URL plus argv with that pair
+// removed. Subcommand-position --registry wins over this value (see
+// run_mod_vendor_cmd_args). Missing value: returns ("", argv) unchanged so
+// the helper stays pure for unit testing.
+pub fn extract_global_registry(argv: &List<string>) ModGlobalArgs {
+    var url: string = ""
+    var out = List<string>.new()
+    const n: i64 = argv.len()
+    var k: i64 = 0
+
+    if n < 3 {
+        for k < n {
+            out.push(argv[k])
+            k = k + 1
+        }
+        return ModGlobalArgs{ cli_url: url, filtered: out }
+    }
+
+    out.push(argv[0])
+    out.push(argv[1])
+
+    var i: i64 = 2
+    var stopped: bool = false
+    for i < n {
+        const a: string = argv[i]
+        if not stopped and a == "--registry" {
+            if i + 1 >= n {
+                var out2 = List<string>.new()
+                for k < n {
+                    out2.push(argv[k])
+                    k = k + 1
+                }
+                return ModGlobalArgs{ cli_url: "", filtered: out2 }
+            }
+            url = argv[i + 1]
+            i = i + 2
+        } else {
+            stopped = true
+            out.push(a)
+            i = i + 1
+        }
+    }
+    return ModGlobalArgs{ cli_url: url, filtered: out }
+}
+
+fn mod_collect_argv(argc: i32) List<string> {
+    var out = List<string>.new()
+    var i: i32 = 0
+    for i < argc {
+        out.push(mod_make_arg(i))
+        i = i + 1
+    }
+    return out
+}
+
+fn mod_reject_global_registry(cli_url_global: string) void {
+    if cli_url_global != "" {
+        eprintln("vela mod: --registry is only valid with the 'vendor' subcommand")
+        __libc_exit(1)
+    }
+}
+
 pub fn run_mod(argc: i32) void {
     if argc < 3 {
         print_mod_help()
         return
     }
 
-    const subcmd = mod_make_arg(2)
+    const argv = mod_collect_argv(argc)
+    const parsed = extract_global_registry(&argv)
+    const cli_url_global: string = mod_global_args_url(&parsed)
+    const flen: i64 = mod_global_args_filtered_len(&parsed)
+
+    if flen < 3 {
+        print_mod_help()
+        return
+    }
+
+    const subcmd: string = mod_global_args_filtered_at(&parsed, 2)
 
     if subcmd == "init" {
+        mod_reject_global_registry(cli_url_global)
         run_mod_init(argc)
         return
     }
     if subcmd == "add" {
+        mod_reject_global_registry(cli_url_global)
         run_mod_add(argc)
         return
     }
     if subcmd == "tidy" {
+        mod_reject_global_registry(cli_url_global)
         const tr = run_mod_tidy(mod_cli_cwd())
         if not mod_tidy_ok(&tr) {
             eprint("vela mod tidy: ")
@@ -220,24 +331,11 @@ pub fn run_mod(argc: i32) void {
         return
     }
     if subcmd == "vendor" {
-        const result = run_mod_vendor(mod_cli_cwd())
-        if mod_vendor_not_supported_count(&result) > 0 {
-            eprint("vela mod vendor: requires --registry-fetch (not yet supported) for: ")
-            eprintln(mod_join_not_supported(&result))
-        }
-        const err = mod_vendor_result_error_msg(&result)
-        if err != "" { eprintln(err) }
-        if not mod_vendor_result_ok(&result) {
-            __libc_exit(1)
-        }
-        eprint("vela mod vendor: vendored ")
-        eprint(__vela_i64_to_string(mod_vendor_result_copied_count(&result)))
-        eprint(" dependency trees (")
-        eprint(__vela_i64_to_string(mod_vendor_result_files_copied(&result)))
-        eprintln(" files)")
+        run_mod_vendor_cmd_args(&parsed, cli_url_global)
         return
     }
     if subcmd == "build" {
+        mod_reject_global_registry(cli_url_global)
         run_mod_build_cmd(argc)
         return
     }
@@ -537,4 +635,63 @@ fn run_mod_build_cmd(argc: i32) void {
         eprint(__vela_i64_to_string(mod_build_units_failed(&r)))
         eprintln(" failed")
     }
+}
+
+// p4-R4-B: vela mod vendor CLI handler. Resolves registry URL via
+// subcommand-position --registry > global --registry > env > manifest
+// (subcommand-wins for explicitness — value closer to the subcommand wins).
+fn run_mod_vendor_cmd_args(parsed: &ModGlobalArgs, cli_url_global: string) void {
+    var fetch = false
+    var cli_url_sub = ""
+    const n: i64 = mod_global_args_filtered_len(parsed)
+    var i: i64 = 3
+    for i < n {
+        const a: string = mod_global_args_filtered_at(parsed, i)
+        if a == "--registry-fetch" {
+            fetch = true
+            i = i + 1
+        } else {
+            if a == "--registry" {
+                if i + 1 >= n {
+                    eprintln("vela mod vendor: --registry requires a value")
+                    __libc_exit(1)
+                }
+                cli_url_sub = mod_global_args_filtered_at(parsed, i + 1)
+                i = i + 2
+            } else {
+                if a == "--help" or a == "-h" {
+                    print_mod_help()
+                    return
+                }
+                eprint("vela mod vendor: unknown flag: ")
+                eprintln(a)
+                __libc_exit(1)
+            }
+        }
+    }
+
+    var cli_url: string = cli_url_sub
+    if cli_url == "" { cli_url = cli_url_global }
+
+    const cwd = mod_cli_cwd()
+    const env_url = mod_cli_getenv_str("VELA_REGISTRY_URL")
+    const manifest_url = mod_cli_manifest_registry_url(cwd)
+    const url = resolve_registry_url(cli_url, env_url, manifest_url)
+    const opts = make_registry_fetch_opts(fetch, url)
+
+    const result = run_mod_vendor_with_opts(cwd, &opts)
+    if mod_vendor_not_supported_count(&result) > 0 {
+        eprint("vela mod vendor: requires --registry-fetch (not yet supported) for: ")
+        eprintln(mod_join_not_supported(&result))
+    }
+    const err = mod_vendor_result_error_msg(&result)
+    if err != "" { eprintln(err) }
+    if not mod_vendor_result_ok(&result) {
+        __libc_exit(1)
+    }
+    eprint("vela mod vendor: vendored ")
+    eprint(__vela_i64_to_string(mod_vendor_result_copied_count(&result)))
+    eprint(" dependency trees (")
+    eprint(__vela_i64_to_string(mod_vendor_result_files_copied(&result)))
+    eprintln(" files)")
 }
