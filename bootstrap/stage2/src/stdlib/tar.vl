@@ -1,0 +1,448 @@
+// stdlib/tar.vl -- POSIX ustar archive reader (R4-A foundation).
+//
+// Read-only parser. The consumer decides where to materialize entries.
+// Any future writer or extraction layer is built on top of this module
+// (R4-B `vela mod vendor` will use it for registry tarballs).
+//
+// Format reference: POSIX 1003.1-1988 "ustar" + the old GNU `"ustar "`
+// magic. Each archive is a concatenation of 512-byte blocks; each entry
+// is one header block followed by `ceil(size / 512)` data blocks. The
+// archive ends at the first all-zero header block.
+//
+// Public API (every `pub fn` is `tar_*`-prefixed to avoid cross-file // pub-fn collisions per H-S2-001):
+//   - TarEntry, TarArchive structs + accessor pub fns
+//   - tar_parse(bytes) -> TarArchive
+//   - tar_archive_err / tar_archive_ok constructors
+//   - tar_entry_is_regular, tar_entry_is_dir
+//   - tar_name_is_safe (path-safety check; mandatory for callers //     that materialize entries to disk)
+//   - tar_parse_octal (exposed for tests)
+//   - tar_max_entry_size, tar_max_archive_size (DoS bounds)
+//
+// Hazards observed:
+//   H-S2-001: `tar_*` prefix verified unique against the dupes guard.
+//   H-S2-002: NO `||` / `&&`. Use `or` / `and` / `not` only.
+//   H-S2-003: cross-module struct reads via accessor pub fns.
+//   H-S2-007: TarArchive uses parallel `List<string>` / `List<i64>`
+//             arrays kept lock-step in `tar_push_entry`. Element reads
+//             use the H-S2-008 typed-binding workaround.
+//   H-S2-008: error messages built via __vela_string_concat chains,
+//             never via cross-module string interpolation.
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// ---------------------------------------------------------------------------
+// DoS bounds (tunable; chosen to match typical registry crate sizes).
+// ---------------------------------------------------------------------------
+
+pub fn tar_max_entry_size() i64 { return 67108864 }      // 64 MiB
+pub fn tar_max_archive_size() i64 { return 268435456 }   // 256 MiB
+pub fn tar_max_entries() i64 { return 16384 }
+pub fn tar_block_size() i64 { return 512 }
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+pub struct TarEntry {
+    name: string
+    typeflag: i64
+    size: i64
+    mode: i64
+    body: string
+}
+
+pub struct TarArchive {
+    ok: bool
+    error_msg: string
+    entry_count: i64
+    names: List<string>
+    typeflags: List<i64>
+    sizes: List<i64>
+    modes: List<i64>
+    bodies: List<string>
+}
+
+// ---------------------------------------------------------------------------
+// Constructors
+// ---------------------------------------------------------------------------
+
+pub fn tar_archive_err(msg: string) TarArchive {
+    return TarArchive{
+        ok: false,
+        error_msg: msg,
+        entry_count: 0,
+        names: List<string>.new(),
+        typeflags: List<i64>.new(),
+        sizes: List<i64>.new(),
+        modes: List<i64>.new(),
+        bodies: List<string>.new(),
+    }
+}
+
+pub fn tar_archive_ok() TarArchive {
+    return TarArchive{
+        ok: true,
+        error_msg: "",
+        entry_count: 0,
+        names: List<string>.new(),
+        typeflags: List<i64>.new(),
+        sizes: List<i64>.new(),
+        modes: List<i64>.new(),
+        bodies: List<string>.new(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Accessors (H-S2-003 — cross-module callers MUST use these)
+// ---------------------------------------------------------------------------
+
+pub fn tar_archive_ok_flag(a: &TarArchive) bool { return a.ok }
+pub fn tar_archive_error_msg(a: &TarArchive) string { return a.error_msg }
+pub fn tar_archive_entry_count(a: &TarArchive) i64 { return a.entry_count }
+
+pub fn tar_archive_entry_name(a: &TarArchive, i: i64) string {
+    const names: List<string> = a.names
+    const x: string = names[i]
+    return x
+}
+
+pub fn tar_archive_entry_typeflag(a: &TarArchive, i: i64) i64 {
+    const flags: List<i64> = a.typeflags
+    const x: i64 = flags[i]
+    return x
+}
+
+pub fn tar_archive_entry_size(a: &TarArchive, i: i64) i64 {
+    const sizes: List<i64> = a.sizes
+    const x: i64 = sizes[i]
+    return x
+}
+
+pub fn tar_archive_entry_mode(a: &TarArchive, i: i64) i64 {
+    const modes: List<i64> = a.modes
+    const x: i64 = modes[i]
+    return x
+}
+
+pub fn tar_archive_entry_body(a: &TarArchive, i: i64) string {
+    const bodies: List<string> = a.bodies
+    const x: string = bodies[i]
+    return x
+}
+
+// ---------------------------------------------------------------------------
+// Predicates
+// ---------------------------------------------------------------------------
+
+pub fn tar_entry_is_regular(typeflag: i64) bool {
+    if typeflag == 0 { return true }
+    if typeflag == 48 { return true }   // ASCII '0'
+    return false
+}
+
+pub fn tar_entry_is_dir(typeflag: i64) bool {
+    if typeflag == 53 { return true }   // ASCII '5'
+    return false
+}
+
+// ---------------------------------------------------------------------------
+// Path safety (mirrors registry path-safety; mandatory check before any // caller materializes an entry to disk).
+//
+// A single trailing '/' is permitted as the conventional POSIX directory
+// marker (e.g., "src/" or "src/sub/"). It is stripped once before
+// segmentation so the segment walker does not see a spurious empty
+// trailing segment. Multiple trailing slashes ("src//") and any interior
+// "//" remain rejected because the strip leaves the second slash, which
+// then produces an empty segment. A bare "/" or "//" is also rejected.
+// ---------------------------------------------------------------------------
+
+pub fn tar_name_is_safe(name: string) bool {
+    const orig_n = name.len()
+    if orig_n == 0 { return false }
+    if orig_n > 255 { return false }
+    if name[0] == 47 { return false }       // leading '/'
+
+    // Strip exactly one trailing '/' (directory marker). After the
+    // strip the input must still be non-empty: bare "/" → reject.
+    var n = orig_n
+    if name[n - 1] == 47 {
+        n = n - 1
+        if n == 0 { return false }
+    }
+
+    var seg_start: i64 = 0
+    var i: i64 = 0
+    for i <= n {
+        var at_term = false
+        if i == n {
+            at_term = true
+        } else {
+            const c = name[i]
+            if c == 0 { return false }      // NUL anywhere
+            if c == 47 { at_term = true }   // '/'
+        }
+        if at_term {
+            const seg_len = i - seg_start
+            if seg_len == 0 { return false }    // empty segment ('//' interior or "src//" tail)
+            const seg = name.slice(seg_start, i)
+            if seg == ".." { return false }
+            if seg == "." { return false }
+            if seg[0] == 46 { return false }    // any leading '.' segment
+            seg_start = i + 1
+        }
+        i = i + 1
+    }
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// Octal helper
+// ---------------------------------------------------------------------------
+//
+// POSIX tar octal fields are ASCII digits 0-7 followed by NUL or space
+// padding. Empty / all-NUL / all-space fields parse as 0. Returns -1 on
+// any invalid digit.
+
+pub fn tar_parse_octal(field: string) i64 {
+    const n = field.len()
+    if n == 0 { return 0 }
+    var i: i64 = 0
+    // Skip leading spaces (tolerant of right-aligned fields).
+    for i < n {
+        if field[i] != 32 { break }
+        i = i + 1
+    }
+    var v: i64 = 0
+    var saw_digit = false
+    var saw_terminator = false
+    for i < n {
+        const c = field[i]
+        if c == 0 {
+            saw_terminator = true
+            break
+        }
+        if c == 32 {
+            saw_terminator = true
+            break
+        }
+        if c < 48 { return 0 - 1 }
+        if c > 55 { return 0 - 1 }
+        v = v * 8 + (c - 48)
+        saw_digit = true
+        i = i + 1
+    }
+    // After NUL or space we accept only NUL/space until EOF.
+    if saw_terminator {
+        for i < n {
+            const c2 = field[i]
+            if c2 != 0 {
+                if c2 != 32 { return 0 - 1 }
+            }
+            i = i + 1
+        }
+    }
+    if not saw_digit {
+        // Empty / all-NUL / all-space field (no octal digits encountered):
+        // POSIX uses this for unused slots — treat as 0 in either case
+        // (terminator present or not).
+        return 0
+    }
+    return v
+}
+
+// ---------------------------------------------------------------------------
+// Parser internals
+// ---------------------------------------------------------------------------
+
+fn tar_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn tar_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// Read a NUL-terminated C-string field at [off, off+max). Stops at the
+// first NUL; returns the prefix as a Vela string. If no NUL is present,
+// returns the entire field.
+fn tar_read_cstr(buf: string, off: i64, max: i64) string {
+    var end = off
+    const limit = off + max
+    for end < limit {
+        if buf[end] == 0 { break }
+        end = end + 1
+    }
+    return buf.slice(off, end)
+}
+
+fn tar_read_field(buf: string, off: i64, max: i64) string {
+    return buf.slice(off, off + max)
+}
+
+// True if all bytes in [off, off+512) are zero.
+fn tar_block_is_zero(buf: string, off: i64) bool {
+    var i: i64 = 0
+    for i < 512 {
+        if buf[off + i] != 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// POSIX checksum: sum of all 512 header bytes treating the chksum field
+// (offset 148, length 8) as ASCII spaces (0x20).
+fn tar_compute_checksum(buf: string, off: i64) i64 {
+    var sum: i64 = 0
+    var i: i64 = 0
+    for i < 512 {
+        if i >= 148 {
+            if i < 156 {
+                sum = sum + 32
+                i = i + 1
+                continue
+            }
+        }
+        sum = sum + buf[off + i]
+        i = i + 1
+    }
+    return sum
+}
+
+fn tar_magic_is_ustar(buf: string, off: i64) bool {
+    // POSIX: "ustar\0" at offset 257 + version "00" at 263.
+    // Old GNU: "ustar \0" at offset 257 (space + NUL).
+    if buf[off + 257] != 117 { return false }   // 'u'
+    if buf[off + 258] != 115 { return false }   // 's'
+    if buf[off + 259] != 116 { return false }   // 't'
+    if buf[off + 260] != 97 { return false }    // 'a'
+    if buf[off + 261] != 114 { return false }   // 'r'
+    const c6 = buf[off + 262]
+    if c6 == 0 { return true }                  // POSIX ustar
+    if c6 == 32 { return true }                 // old GNU "ustar "
+    return false
+}
+
+fn tar_full_name(buf: string, off: i64) string {
+    const name = tar_read_cstr(buf, off, 100)
+    const prefix = tar_read_cstr(buf, off + 345, 155)
+    if prefix.len() == 0 { return name }
+    return tar_cat3(prefix, "/", name)
+}
+
+fn tar_push_entry(a: &mut TarArchive, name: string, typeflag: i64, size: i64, mode: i64, body: string) void {
+    a.names.push(name)
+    a.typeflags.push(typeflag)
+    a.sizes.push(size)
+    a.modes.push(mode)
+    a.bodies.push(body)
+    a.entry_count = a.entry_count + 1
+}
+
+// ---------------------------------------------------------------------------
+// tar_parse — entry point
+// ---------------------------------------------------------------------------
+
+pub fn tar_parse(bytes: string) TarArchive {
+    const total = bytes.len()
+    if total > tar_max_archive_size() {
+        return tar_archive_err(tar_cat( "tar: archive exceeds max size: ", __vela_i64_to_string(total) ))
+    }
+    const block = 512
+    if total == 0 {
+        return tar_archive_ok()
+    }
+    if total - ((total / block) * block) != 0 {
+        return tar_archive_err(tar_cat( "tar: input length not a multiple of 512: ", __vela_i64_to_string(total) ))
+    }
+
+    var archive = tar_archive_ok()
+    var off: i64 = 0
+    var entries: i64 = 0
+    for off < total {
+        // End-of-archive marker: a single zero block is sufficient.
+        if tar_block_is_zero(bytes, off) {
+            return archive
+        }
+
+        // Verify there's room for the header itself.
+        if off + block > total {
+            return tar_archive_err("tar: truncated header block")
+        }
+
+        // Magic check first — gives the cleanest diagnostic for non-tar input.
+        if not tar_magic_is_ustar(bytes, off) {
+            return tar_archive_err("tar: bad magic (not ustar)")
+        }
+
+        // Parse octal fields.
+        const mode_field = tar_read_field(bytes, off + 100, 8)
+        const mode = tar_parse_octal(mode_field)
+        if mode < 0 {
+            return tar_archive_err("tar: bad mode field (octal parse failed)")
+        }
+
+        const size_field = tar_read_field(bytes, off + 124, 12)
+        const size = tar_parse_octal(size_field)
+        if size < 0 {
+            return tar_archive_err("tar: bad size field (octal parse failed)")
+        }
+        if size > tar_max_entry_size() {
+            return tar_archive_err(tar_cat( "tar: entry exceeds max size: ", __vela_i64_to_string(size) ))
+        }
+
+        const chk_field = tar_read_field(bytes, off + 148, 8)
+        const stored_chk = tar_parse_octal(chk_field)
+        if stored_chk < 0 {
+            return tar_archive_err("tar: bad checksum field (octal parse failed)")
+        }
+        const computed_chk = tar_compute_checksum(bytes, off)
+        if stored_chk != computed_chk {
+            return tar_archive_err(tar_cat3( "tar: header checksum mismatch (got=", __vela_i64_to_string(stored_chk), tar_cat3(", want=", __vela_i64_to_string(computed_chk), ")") ))
+        }
+
+        const typeflag = bytes[off + 156]
+
+        // Reject GNU/PAX extended headers — long names not supported in v1.
+        if typeflag == 76 {     // 'L' GNU LongName
+            return tar_archive_err("tar: long names not supported (PAX/GNU extension)")
+        }
+        if typeflag == 75 {     // 'K' GNU LongLink
+            return tar_archive_err("tar: long names not supported (PAX/GNU extension)")
+        }
+
+        const data_blocks = (size + block - 1) / block
+        const data_bytes = data_blocks * block
+        if off + block + data_bytes > total {
+            return tar_archive_err("tar: truncated data block")
+        }
+
+        // PAX extensions ('x' / 'g'): consume + ignore entry; do NOT add.
+        if typeflag == 120 {     // 'x'
+            off = off + block + data_bytes
+            continue
+        }
+        if typeflag == 103 {     // 'g'
+            off = off + block + data_bytes
+            continue
+        }
+
+        const full_name = tar_full_name(bytes, off)
+
+        var body = ""
+        if size > 0 {
+            if tar_entry_is_regular(typeflag) {
+                body = bytes.slice(off + block, off + block + size)
+            }
+            // For non-regular entries with size > 0, we still consume the
+            // padded blocks but emit an empty body.
+        }
+
+        tar_push_entry(&mut archive, full_name, typeflag, size, mode, body)
+        entries = entries + 1
+        if entries > tar_max_entries() {
+            return tar_archive_err(tar_cat( "tar: entry count exceeds max: ", __vela_i64_to_string(entries) ))
+        }
+
+        off = off + block + data_bytes
+    }
+
+    return archive
+}
