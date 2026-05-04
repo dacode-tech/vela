@@ -209,6 +209,8 @@ are landed. All gated by `velac2_all` and `bootstrap_chain`.
 | R1 — stdlib HTTP/1.1 GET client (plain TCP) | ✅ done | c68c571 | `http_get`/`http_parse_response` + `HttpResponse`; case-insensitive chunked rejection; needs_eof drain for no-CL responses (2xx + 4xx/5xx); reuses `tcp_*`/`net_url_*`; `t776` 17 cases |
 | R3 — `vela registry serve` static HTTP server | ✅ done | c68c571 | GET/HEAD only; path traversal blocked (`..`/dotfiles/`//`); root-`/` containment fast-path; loop-strips trailing slashes; CT table; `t777` 17 unit + 1 env-gated E2E |
 | R2 — Registry client (mod-side glue, wraps R1) | ✅ done | 552bc34 | `registry_client_fetch_index/_file`; pre-flight validators mirror R3 path-safety; `translate_fields` exposes pure 404/non-2xx mapping for unit tests; preserves real HTTP status; `t778` 24 unit + 3 env-gated E2E |
+| R4-A — stdlib POSIX ustar tar reader | ✅ done | ff7cbb6 | `tar_parse`/`tar_archive_*`/`tar_name_is_safe`; PAX 'x'/'g' skip, 'L'/'K' rejected; DoS bounds 64 MiB/entry, 256 MiB/archive, 16384 entries; size-check before data read; trailing-slash dir name strip; `t779` 39 cases |
+| R4-B — Wire registry fetch into `vela mod vendor` | ✅ done | d45f6ef | `RegistryFetchOpts` + `run_mod_vendor_with_opts` (legacy signature preserved); `[registry] url=` in vela.mod; `--registry URL` (true global, stripped before subcommand dispatch) + `--registry-fetch` (vendor only); precedence subcmd-pos > global > `VELA_REGISTRY_URL` > manifest; per-entry `tar_name_is_safe` before `fs_*`; `t780` 18 unit + env-gated E2E |
 
 (Note: `vela mod init` shipped earlier alongside the original `mod_cli.vl` shell; see
 `bootstrap/stage2/src/tools/mod/mod_init.vl` and the `init` subcommand in `mod_cli.vl`.)
@@ -225,8 +227,9 @@ are landed. All gated by `velac2_all` and `bootstrap_chain`.
 
 **Remaining (non-blocking follow-ups):**
 
-- R4 — Wire registry into `vela mod add`/resolve flow.
 - HTTPS/TLS for registry (deferred until M9 crypto).
+- Failure-path tests for vendor-extract (`http_get` non-2xx, `tar_parse` errors, partial `fs_write` rollback) — requires in-process HTTP server or extractor refactor.
+- Wire registry into `vela mod add` / dependency resolver flow (R4-B covers `vendor`; `add` still TODO).
 - Investigate the 3 disputed velac2 hazards surfaced during C1 review on a clean tree.
 
 **Bootstrap-critical reminder:** `CACHE_FORMAT_VERSION` MUST be bumped on any IR-affecting compiler change.
