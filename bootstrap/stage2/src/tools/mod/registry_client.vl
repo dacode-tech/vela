@@ -1,0 +1,332 @@
+// tools/mod/registry_client.vl -- R2 registry client (mod-side glue).
+//
+// Wraps the R1 plain-HTTP client (stdlib/http_client.vl) and exposes a
+// small fetch API the package resolver (R4, future) can use to download
+// metadata and source files from a `vela registry serve` (R3) endpoint.
+//
+// Endpoint layout (v1, mirrors R3 static file root):
+//   <base_url>/v1/packages/<pkg>/index.json     -- versions list
+//   <base_url>/v1/packages/<pkg>/<ver>/<file>   -- individual files
+//
+// Public API (every `pub fn` is `registry_client_*`- or `registry_fetch_*`-
+// prefixed to avoid cross-file pub-fn collisions per H-S2-001):
+//   - RegistryFetchResult struct + accessor pub fns
+//   - registry_fetch_ok(body, content_type, status_code)
+//   - registry_fetch_err(msg)
+//   - registry_fetch_err_with_status(msg, status_code)
+//   - registry_client_validate_pkg_name(name)
+//   - registry_client_validate_version(ver)
+//   - registry_client_validate_filename(name)
+//   - registry_client_make_index_url(base_url, pkg)
+//   - registry_client_make_file_url(base_url, pkg, ver, filename)
+//   - registry_client_translate_fields(is_index, ok, status_code, error_msg, body, content_type)
+//   - registry_client_fetch_index(base_url, pkg)
+//   - registry_client_fetch_file(base_url, pkg, ver, filename)
+//
+// JSON parsing is intentionally NOT done here -- we return the raw body
+// bytes. The downstream resolver (R4) will parse vela.toml / index.json.
+//
+// Hazards:
+//   H-S2-001: every `pub fn` uses a unique `registry_client_*` /
+//             `registry_fetch_*` prefix (verified against the dupes test).
+//   H-S2-002: NO `||` / `&&`. Use `or` / `and` / `not` only.
+//   H-S2-003: cross-module struct reads via accessor pub fns
+//             (HttpResponse via http_response_*).
+//   H-S2-008: error / URL strings built via __vela_string_concat chains,
+//             never via cross-module string interpolation.
+
+use std.http_client
+
+// ---- Foreign decls ----
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// ---- Public result type ----
+
+pub struct RegistryFetchResult {
+    ok: bool
+    error_msg: string
+    status_code: i64
+    body: string
+    content_type: string
+}
+
+pub fn registry_fetch_result_ok(r: &RegistryFetchResult) bool { return r.ok }
+pub fn registry_fetch_result_error_msg(r: &RegistryFetchResult) string { return r.error_msg }
+pub fn registry_fetch_result_status_code(r: &RegistryFetchResult) i64 { return r.status_code }
+pub fn registry_fetch_result_body(r: &RegistryFetchResult) string { return r.body }
+pub fn registry_fetch_result_content_type(r: &RegistryFetchResult) string { return r.content_type }
+
+// ---- Constructors ----
+
+pub fn registry_fetch_ok(body: string, content_type: string, status_code: i64) RegistryFetchResult {
+    return RegistryFetchResult{
+        ok: true,
+        error_msg: "",
+        status_code: status_code,
+        body: body,
+        content_type: content_type,
+    }
+}
+
+pub fn registry_fetch_err(msg: string) RegistryFetchResult {
+    return RegistryFetchResult{
+        ok: false,
+        error_msg: msg,
+        status_code: 0,
+        body: "",
+        content_type: "",
+    }
+}
+
+pub fn registry_fetch_err_with_status(msg: string, status_code: i64) RegistryFetchResult {
+    return RegistryFetchResult{
+        ok: false,
+        error_msg: msg,
+        status_code: status_code,
+        body: "",
+        content_type: "",
+    }
+}
+
+// ---- Local string helpers ----
+
+fn rclient_cat2(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn rclient_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+fn rclient_cat4(a: string, b: string, c: string, d: string) string {
+    return __vela_string_concat(__vela_string_concat(__vela_string_concat(a, b), c), d)
+}
+
+
+// ---- Character classifiers (ASCII only) ----
+
+fn rclient_is_alnum(c: i64) bool {
+    if c >= 48 {
+        if c <= 57 { return true }
+    }
+    if c >= 65 {
+        if c <= 90 { return true }
+    }
+    if c >= 97 {
+        if c <= 122 { return true }
+    }
+    return false
+}
+
+// Allowed package-name segment chars: [a-zA-Z0-9_-]
+fn rclient_is_pkg_char(c: i64) bool {
+    if rclient_is_alnum(c) { return true }
+    if c == 95 { return true } // '_'
+    if c == 45 { return true } // '-'
+    return false
+}
+
+// Allowed version chars: [a-zA-Z0-9_.+-]
+fn rclient_is_ver_char(c: i64) bool {
+    if rclient_is_alnum(c) { return true }
+    if c == 95 { return true } // '_'
+    if c == 46 { return true } // '.'
+    if c == 43 { return true } // '+'
+    if c == 45 { return true } // '-'
+    return false
+}
+
+// Allowed filename chars: [a-zA-Z0-9_./-]
+fn rclient_is_file_char(c: i64) bool {
+    if rclient_is_alnum(c) { return true }
+    if c == 95 { return true } // '_'
+    if c == 46 { return true } // '.'
+    if c == 47 { return true } // '/'
+    if c == 45 { return true } // '-'
+    return false
+}
+
+// ---- Validators ----
+
+// Accept segments separated by '/'. Each segment must be non-empty,
+// composed only of [a-zA-Z0-9_-], and not equal to "..". A leading '.'
+// in any segment is rejected so we never allow ".hidden" or "..".
+pub fn registry_client_validate_pkg_name(name: string) bool {
+    const n = name.len()
+    if n == 0 { return false }
+    var seg_start: i64 = 0
+    var i: i64 = 0
+    for i <= n {
+        var at_term = false
+        if i == n {
+            at_term = true
+        } else {
+            if name[i] == 47 { at_term = true } // '/'
+        }
+        if at_term {
+            const seg_len = i - seg_start
+            if seg_len == 0 { return false }
+            const seg = name.slice(seg_start, i)
+            if seg == ".." { return false }
+            if seg[0] == 46 { return false } // leading '.'
+            var j: i64 = 0
+            for j < seg_len {
+                if not rclient_is_pkg_char(seg[j]) { return false }
+                j = j + 1
+            }
+            seg_start = i + 1
+        }
+        i = i + 1
+    }
+    return true
+}
+
+pub fn registry_client_validate_version(ver: string) bool {
+    const n = ver.len()
+    if n == 0 { return false }
+    if ver[0] == 46 { return false } // leading '.'
+    if ver == "." { return false }
+    if ver == ".." { return false }
+    var i: i64 = 0
+    for i < n {
+        if not rclient_is_ver_char(ver[i]) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Accept multi-segment paths like "src/foo.vl" but reject ".." segments,
+// leading '.' segments, empty segments (double slash), and non-allowed
+// chars. The whole filename must be non-empty.
+pub fn registry_client_validate_filename(name: string) bool {
+    const n = name.len()
+    if n == 0 { return false }
+    // Whole-string char check first (cheap and rejects e.g. spaces, ':').
+    var k: i64 = 0
+    for k < n {
+        if not rclient_is_file_char(name[k]) { return false }
+        k = k + 1
+    }
+    // Segment walk to reject "..", leading-dot, and empty segments.
+    var seg_start: i64 = 0
+    var i: i64 = 0
+    for i <= n {
+        var at_term = false
+        if i == n {
+            at_term = true
+        } else {
+            if name[i] == 47 { at_term = true }
+        }
+        if at_term {
+            const seg_len = i - seg_start
+            if seg_len == 0 { return false }
+            const seg = name.slice(seg_start, i)
+            if seg == ".." { return false }
+            if seg[0] == 46 { return false }
+            seg_start = i + 1
+        }
+        i = i + 1
+    }
+    return true
+}
+
+// ---- Base URL handling ----
+
+// Strip a single trailing '/' if present. Caller's choice beyond that is
+// preserved (unlike the R3 server's loop-strip which collapses many).
+fn rclient_strip_trailing_slash(base: string) string {
+    const n = base.len()
+    if n == 0 { return base }
+    if base[n - 1] == 47 {
+        return base.slice(0, n - 1)
+    }
+    return base
+}
+
+// ---- URL builders ----
+
+pub fn registry_client_make_index_url(base_url: string, pkg: string) string {
+    const base = rclient_strip_trailing_slash(base_url)
+    return rclient_cat4(base, "/v1/packages/", pkg, "/index.json")
+}
+
+pub fn registry_client_make_file_url(
+    base_url: string,
+    pkg: string,
+    ver: string,
+    filename: string,
+) string {
+    const base = rclient_strip_trailing_slash(base_url)
+    var s = rclient_cat3(base, "/v1/packages/", pkg)
+    s = rclient_cat2(s, "/")
+    s = rclient_cat2(s, ver)
+    s = rclient_cat2(s, "/")
+    s = rclient_cat2(s, filename)
+    return s
+}
+
+// ---- Fetch helpers ----
+
+// Translate an HttpResponse into a RegistryFetchResult. `is_index` chooses
+// the noun used in the not-found message (true => "package", false => "file").
+fn rclient_translate_response(resp: &HttpResponse, is_index: bool) RegistryFetchResult {
+    const ok = http_response_ok(resp)
+    const code = http_response_status_code(resp)
+    const emsg = http_response_error_msg(resp)
+    const body = http_response_body(resp)
+    const ct = http_response_content_type(resp)
+    return registry_client_translate_fields(is_index, ok, code, emsg, body, ct)
+}
+
+// Pure mapping from HTTP-shaped fields to RegistryFetchResult. Exposed so
+// unit tests can exercise 200/404/non-2xx mapping without a live server.
+pub fn registry_client_translate_fields(
+    is_index: bool,
+    ok: bool,
+    status_code: i64,
+    error_msg: string,
+    body: string,
+    content_type: string,
+) RegistryFetchResult {
+    if ok {
+        return registry_fetch_ok(body, content_type, status_code)
+    }
+    if status_code == 404 {
+        var subject = "package"
+        if not is_index { subject = "file" }
+        const nf_msg = rclient_cat3("registry: ", subject, " not found")
+        return registry_fetch_err_with_status(nf_msg, 404)
+    }
+    const code_str = __vela_i64_to_string(status_code)
+    const err = rclient_cat4("registry: HTTP ", code_str, ": ", error_msg)
+    return registry_fetch_err_with_status(err, status_code)
+}
+
+// ---- Public fetch APIs ----
+
+pub fn registry_client_fetch_index(base_url: string, pkg: string) RegistryFetchResult {
+    if not registry_client_validate_pkg_name(pkg) {
+        return registry_fetch_err(rclient_cat3("registry: invalid pkg name '", pkg, "'"))
+    }
+    const url = registry_client_make_index_url(base_url, pkg)
+    const resp = http_get(url)
+    return rclient_translate_response(&resp, true)
+}
+
+pub fn registry_client_fetch_file(
+    base_url: string,
+    pkg: string,
+    ver: string,
+    filename: string,
+) RegistryFetchResult {
+    if not registry_client_validate_pkg_name(pkg) {
+        return registry_fetch_err(rclient_cat3("registry: invalid pkg name '", pkg, "'"))
+    }
+    if not registry_client_validate_version(ver) {
+        return registry_fetch_err(rclient_cat3("registry: invalid version '", ver, "'"))
+    }
+    if not registry_client_validate_filename(filename) {
+        return registry_fetch_err(rclient_cat3("registry: invalid filename '", filename, "'"))
+    }
+    const url = registry_client_make_file_url(base_url, pkg, ver, filename)
+    const resp = http_get(url)
+    return rclient_translate_response(&resp, false)
+}

@@ -1,0 +1,381 @@
+// t778_registry_client.vl -- R2 registry client unit tests.
+//
+// Always-run tests cover URL builders, validators, validation gating
+// (no HTTP issued on bad input), and the result-constructor accessors.
+// Env-gated end-to-end tests exercise real HTTP exchanges (200 + 404
+// status_code/error_msg mapping) when VELA_REGISTRY_E2E_BASE_URL is set.
+//
+// Note: non-2xx mapping for codes other than 404 (e.g. 405 from the
+// `vela registry serve` handler) is not exercised here because http_get
+// is GET-only and always opens a real socket. Coverage of those paths
+// belongs in a dedicated integration harness.
+//
+// EXPECT: exit:0
+
+use std.http_client
+use tools.mod.registry_client
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+
+// ---- Local helpers ----
+
+fn t778_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t778_getenv_str(name: string) string {
+    const raw = getenv(name)
+    if raw == 0 { return "" }
+    return string{ ptr: raw, len: __libc_strlen(raw) }
+}
+
+// =====================================================================
+// URL builders
+// =====================================================================
+
+fn t778_test_make_index_url_basic() i32 {
+    const got = registry_client_make_index_url("http://localhost:8080", "foo")
+    if got != "http://localhost:8080/v1/packages/foo/index.json" { return 11 }
+    return 0
+}
+
+fn t778_test_make_index_url_trailing_slash() i32 {
+    const got = registry_client_make_index_url("http://localhost:8080/", "foo")
+    if got != "http://localhost:8080/v1/packages/foo/index.json" { return 21 }
+    return 0
+}
+
+fn t778_test_make_index_url_scoped_pkg() i32 {
+    const got = registry_client_make_index_url("http://127.0.0.1:9000", "acme/util")
+    if got != "http://127.0.0.1:9000/v1/packages/acme/util/index.json" { return 31 }
+    return 0
+}
+
+fn t778_test_make_file_url_flat() i32 {
+    const got = registry_client_make_file_url("http://localhost:8080", "foo", "1.0.0", "vela.toml")
+    if got != "http://localhost:8080/v1/packages/foo/1.0.0/vela.toml" { return 41 }
+    return 0
+}
+
+fn t778_test_make_file_url_nested() i32 {
+    const got = registry_client_make_file_url("http://localhost:8080", "foo", "1.0.0", "src/foo.vl")
+    if got != "http://localhost:8080/v1/packages/foo/1.0.0/src/foo.vl" { return 51 }
+    return 0
+}
+
+fn t778_test_make_file_url_trailing_slash_base() i32 {
+    const got = registry_client_make_file_url("http://localhost:8080/", "foo", "1.0.0", "vela.toml")
+    if got != "http://localhost:8080/v1/packages/foo/1.0.0/vela.toml" { return 61 }
+    return 0
+}
+
+// =====================================================================
+// Validators
+// =====================================================================
+
+fn t778_test_validate_pkg_name_positive() i32 {
+    if not registry_client_validate_pkg_name("foo") { return 101 }
+    if not registry_client_validate_pkg_name("foo_bar") { return 102 }
+    if not registry_client_validate_pkg_name("foo-bar") { return 103 }
+    if not registry_client_validate_pkg_name("acme/util") { return 104 }
+    if not registry_client_validate_pkg_name("a/b/c") { return 105 }
+    if not registry_client_validate_pkg_name("Foo123") { return 106 }
+    return 0
+}
+
+fn t778_test_validate_pkg_name_negative() i32 {
+    if registry_client_validate_pkg_name("") { return 121 }
+    if registry_client_validate_pkg_name("..") { return 122 }
+    if registry_client_validate_pkg_name(".foo") { return 123 }
+    if registry_client_validate_pkg_name("foo/../bar") { return 124 }
+    if registry_client_validate_pkg_name("foo//bar") { return 125 }
+    if registry_client_validate_pkg_name("/foo") { return 126 }
+    if registry_client_validate_pkg_name("foo/") { return 127 }
+    if registry_client_validate_pkg_name("foo bar") { return 128 }
+    if registry_client_validate_pkg_name("foo.bar") { return 129 }
+    return 0
+}
+
+fn t778_test_validate_version_positive() i32 {
+    if not registry_client_validate_version("1.0.0") { return 141 }
+    if not registry_client_validate_version("0.1.0-rc1") { return 142 }
+    if not registry_client_validate_version("2024.05.01+sha") { return 143 }
+    if not registry_client_validate_version("v1") { return 144 }
+    if not registry_client_validate_version("1_0_0") { return 145 }
+    return 0
+}
+
+fn t778_test_validate_version_negative() i32 {
+    if registry_client_validate_version("") { return 161 }
+    if registry_client_validate_version(".") { return 162 }
+    if registry_client_validate_version("..") { return 163 }
+    if registry_client_validate_version("1/0/0") { return 164 }
+    if registry_client_validate_version("1.0 0") { return 165 }
+    return 0
+}
+
+fn t778_test_validate_version_rejects_leading_dot() i32 {
+    if registry_client_validate_version(".foo") { return 171 }
+    if registry_client_validate_version(".1.0.0") { return 172 }
+    if registry_client_validate_version(".1") { return 173 }
+    return 0
+}
+
+fn t778_test_validate_filename_positive() i32 {
+    if not registry_client_validate_filename("vela.toml") { return 181 }
+    if not registry_client_validate_filename("src/foo.vl") { return 182 }
+    if not registry_client_validate_filename("a/b/c.vl") { return 183 }
+    if not registry_client_validate_filename("README-1.md") { return 184 }
+    return 0
+}
+
+fn t778_test_validate_filename_negative() i32 {
+    if registry_client_validate_filename("") { return 201 }
+    if registry_client_validate_filename("..") { return 202 }
+    if registry_client_validate_filename(".hidden") { return 203 }
+    if registry_client_validate_filename("src/../etc/passwd") { return 204 }
+    if registry_client_validate_filename("src//foo.vl") { return 205 }
+    if registry_client_validate_filename("src/.hidden") { return 206 }
+    if registry_client_validate_filename("foo bar.vl") { return 207 }
+    if registry_client_validate_filename("foo:bar") { return 208 }
+    return 0
+}
+
+// =====================================================================
+// Validation gating: bad inputs return error WITHOUT issuing HTTP
+// =====================================================================
+
+fn t778_test_fetch_index_invalid_pkg_name() i32 {
+    const r = registry_client_fetch_index("http://localhost:0", "../etc/passwd")
+    if registry_fetch_result_ok(&r) { return 301 }
+    const msg = registry_fetch_result_error_msg(&r)
+    if not t778_str_contains(msg, "invalid pkg name") { return 302 }
+    if registry_fetch_result_status_code(&r) != 0 { return 303 }
+    return 0
+}
+
+fn t778_test_fetch_file_invalid_pkg_name() i32 {
+    const r = registry_client_fetch_file("http://localhost:0", "..", "1.0.0", "vela.toml")
+    if registry_fetch_result_ok(&r) { return 311 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "invalid pkg name") { return 312 }
+    return 0
+}
+
+fn t778_test_fetch_file_invalid_version() i32 {
+    const r = registry_client_fetch_file("http://localhost:0", "foo", "..", "vela.toml")
+    if registry_fetch_result_ok(&r) { return 321 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "invalid version") { return 322 }
+    return 0
+}
+
+fn t778_test_fetch_file_invalid_filename() i32 {
+    const r = registry_client_fetch_file("http://localhost:0", "foo", "1.0.0", "../etc/passwd")
+    if registry_fetch_result_ok(&r) { return 331 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "invalid filename") { return 332 }
+    return 0
+}
+
+// =====================================================================
+// Constructors
+// =====================================================================
+
+fn t778_test_fetch_ok_constructor() i32 {
+    const r = registry_fetch_ok("hello", "text/plain", 200)
+    if not registry_fetch_result_ok(&r) { return 401 }
+    if registry_fetch_result_error_msg(&r) != "" { return 402 }
+    if registry_fetch_result_status_code(&r) != 200 { return 403 }
+    if registry_fetch_result_body(&r) != "hello" { return 404 }
+    if registry_fetch_result_content_type(&r) != "text/plain" { return 405 }
+    return 0
+}
+
+fn t778_test_fetch_err_constructor() i32 {
+    const r = registry_fetch_err("boom")
+    if registry_fetch_result_ok(&r) { return 411 }
+    if registry_fetch_result_error_msg(&r) != "boom" { return 412 }
+    if registry_fetch_result_status_code(&r) != 0 { return 413 }
+    if registry_fetch_result_body(&r) != "" { return 414 }
+    if registry_fetch_result_content_type(&r) != "" { return 415 }
+    return 0
+}
+
+// =====================================================================
+// translate_fields: pure mapping coverage (no HTTP)
+// =====================================================================
+
+fn t778_test_translate_fields_ok_200() i32 {
+    const r = registry_client_translate_fields(true, true, 200, "", "hello", "text/plain")
+    if not registry_fetch_result_ok(&r) { return 601 }
+    if registry_fetch_result_status_code(&r) != 200 { return 602 }
+    if registry_fetch_result_body(&r) != "hello" { return 603 }
+    if registry_fetch_result_content_type(&r) != "text/plain" { return 604 }
+    if registry_fetch_result_error_msg(&r) != "" { return 605 }
+    return 0
+}
+
+fn t778_test_translate_fields_404_index() i32 {
+    const r = registry_client_translate_fields(true, false, 404, "", "", "")
+    if registry_fetch_result_ok(&r) { return 611 }
+    if registry_fetch_result_status_code(&r) != 404 { return 612 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "package not found") { return 613 }
+    return 0
+}
+
+fn t778_test_translate_fields_404_file() i32 {
+    const r = registry_client_translate_fields(false, false, 404, "", "", "")
+    if registry_fetch_result_ok(&r) { return 621 }
+    if registry_fetch_result_status_code(&r) != 404 { return 622 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "file not found") { return 623 }
+    return 0
+}
+
+fn t778_test_translate_fields_500_other() i32 {
+    const r = registry_client_translate_fields(true, false, 500, "internal boom", "", "")
+    if registry_fetch_result_ok(&r) { return 631 }
+    if registry_fetch_result_status_code(&r) != 500 { return 632 }
+    const msg = registry_fetch_result_error_msg(&r)
+    if not t778_str_contains(msg, "HTTP 500") { return 633 }
+    if not t778_str_contains(msg, "internal boom") { return 634 }
+    return 0
+}
+
+fn t778_test_translate_fields_403() i32 {
+    const r = registry_client_translate_fields(false, false, 403, "forbidden", "", "")
+    if registry_fetch_result_ok(&r) { return 641 }
+    if registry_fetch_result_status_code(&r) != 403 { return 642 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "HTTP 403") { return 643 }
+    return 0
+}
+
+fn t778_test_fetch_err_with_status_constructor() i32 {
+    const r = registry_fetch_err_with_status("nope", 418)
+    if registry_fetch_result_ok(&r) { return 651 }
+    if registry_fetch_result_error_msg(&r) != "nope" { return 652 }
+    if registry_fetch_result_status_code(&r) != 418 { return 653 }
+    if registry_fetch_result_body(&r) != "" { return 654 }
+    if registry_fetch_result_content_type(&r) != "" { return 655 }
+    return 0
+}
+
+// =====================================================================
+// Env-gated E2E (skipped unless VELA_REGISTRY_E2E_BASE_URL is set)
+// =====================================================================
+
+fn t778_test_e2e_fetch_index() i32 {
+    const base = t778_getenv_str("VELA_REGISTRY_E2E_BASE_URL")
+    if base == "" {
+        eprintln("t778: SKIP e2e_fetch_index (VELA_REGISTRY_E2E_BASE_URL unset)")
+        return 0
+    }
+    const pkg = t778_getenv_str("VELA_REGISTRY_E2E_PKG")
+    var pkg_name = pkg
+    if pkg_name == "" { pkg_name = "foo" }
+    const r = registry_client_fetch_index(base, pkg_name)
+    if not registry_fetch_result_ok(&r) {
+        eprintln(__vela_string_concat("t778: e2e error: ", registry_fetch_result_error_msg(&r)))
+        return 501
+    }
+    if registry_fetch_result_body(&r).len() == 0 { return 502 }
+    return 0
+}
+
+fn t778_test_e2e_404_index() i32 {
+    const base = t778_getenv_str("VELA_REGISTRY_E2E_BASE_URL")
+    if base == "" {
+        eprintln("t778: SKIP e2e_404_index (VELA_REGISTRY_E2E_BASE_URL unset)")
+        return 0
+    }
+    const r = registry_client_fetch_index(base, "definitely-not-a-real-package-xyz")
+    if registry_fetch_result_ok(&r) { return 511 }
+    if registry_fetch_result_status_code(&r) != 404 { return 512 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "not found") { return 513 }
+    return 0
+}
+
+fn t778_test_e2e_404_file() i32 {
+    const base = t778_getenv_str("VELA_REGISTRY_E2E_BASE_URL")
+    if base == "" {
+        eprintln("t778: SKIP e2e_404_file (VELA_REGISTRY_E2E_BASE_URL unset)")
+        return 0
+    }
+    const r = registry_client_fetch_file(base, "definitely-not-a-real-package-xyz", "0.0.0", "vela.toml")
+    if registry_fetch_result_ok(&r) { return 521 }
+    if registry_fetch_result_status_code(&r) != 404 { return 522 }
+    if not t778_str_contains(registry_fetch_result_error_msg(&r), "not found") { return 523 }
+    return 0
+}
+
+// =====================================================================
+// Driver
+// =====================================================================
+
+fn main() i32 {
+    var rc = t778_test_make_index_url_basic()
+    if rc != 0 { return rc }
+    rc = t778_test_make_index_url_trailing_slash()
+    if rc != 0 { return rc }
+    rc = t778_test_make_index_url_scoped_pkg()
+    if rc != 0 { return rc }
+    rc = t778_test_make_file_url_flat()
+    if rc != 0 { return rc }
+    rc = t778_test_make_file_url_nested()
+    if rc != 0 { return rc }
+    rc = t778_test_make_file_url_trailing_slash_base()
+    if rc != 0 { return rc }
+    rc = t778_test_validate_pkg_name_positive()
+    if rc != 0 { return rc }
+    rc = t778_test_validate_pkg_name_negative()
+    if rc != 0 { return rc }
+    rc = t778_test_validate_version_positive()
+    if rc != 0 { return rc }
+    rc = t778_test_validate_version_negative()
+    if rc != 0 { return rc }
+    rc = t778_test_validate_version_rejects_leading_dot()
+    if rc != 0 { return rc }
+    rc = t778_test_validate_filename_positive()
+    if rc != 0 { return rc }
+    rc = t778_test_validate_filename_negative()
+    if rc != 0 { return rc }
+    rc = t778_test_fetch_index_invalid_pkg_name()
+    if rc != 0 { return rc }
+    rc = t778_test_fetch_file_invalid_pkg_name()
+    if rc != 0 { return rc }
+    rc = t778_test_fetch_file_invalid_version()
+    if rc != 0 { return rc }
+    rc = t778_test_fetch_file_invalid_filename()
+    if rc != 0 { return rc }
+    rc = t778_test_fetch_ok_constructor()
+    if rc != 0 { return rc }
+    rc = t778_test_fetch_err_constructor()
+    if rc != 0 { return rc }
+    rc = t778_test_fetch_err_with_status_constructor()
+    if rc != 0 { return rc }
+    rc = t778_test_translate_fields_ok_200()
+    if rc != 0 { return rc }
+    rc = t778_test_translate_fields_404_index()
+    if rc != 0 { return rc }
+    rc = t778_test_translate_fields_404_file()
+    if rc != 0 { return rc }
+    rc = t778_test_translate_fields_500_other()
+    if rc != 0 { return rc }
+    rc = t778_test_translate_fields_403()
+    if rc != 0 { return rc }
+    rc = t778_test_e2e_fetch_index()
+    if rc != 0 { return rc }
+    rc = t778_test_e2e_404_index()
+    if rc != 0 { return rc }
+    rc = t778_test_e2e_404_file()
+    if rc != 0 { return rc }
+    return 0
+}
