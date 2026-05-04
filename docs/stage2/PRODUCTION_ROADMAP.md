@@ -204,6 +204,8 @@ are landed. All gated by `velac2_all` and `bootstrap_chain`.
 | D4D-2 — Client-side TCP dispatch | ✅ done | 5b9be7f | `brt_dispatch_tcp`; `wire_parse_response`; `t771` 14 cases incl. connect-refused |
 | D4E — Per-worker mixed loopback+TCP cluster dispatch | ✅ done | a6d1f0c | `brm_dispatch_mixed`; round-robin per-unit; tightened mixed detection via `brt_resolve_address`; `t772` 12 cases |
 | D4F — Parallel TCP dispatch (`-j N`, fork-per-unit) | ✅ done | e21e879 | `brp_dispatch_tcp_parallel`; per-worker capacity + global cap; activates only on all-TCP + `jobs > 1`; `t773` 6 cases (4 routing + 2 fork-gated) |
+| D4G — Heartbeat / liveness + per-unit failover | ✅ done | d6cc472 | PING wire op; `ClusterHealth` tracker; brt/brm/brp skip down workers and retry on next healthy (bounded by wcount); network-failure heuristic; `t774` 14 cases |
+| D4H — Worker-side artifact cache | ✅ done | d6cc472 | `--cache-dir DIR` flag; FNV1a-64 of `source‖\\0‖velac_path`; `<dir>/<2hex>/<14hex>.ll` fanout; cache hit short-circuits spawn; cache stats scoped to COMPILE; `t775` 10 cases |
 
 (Note: `vela mod init` shipped earlier alongside the original `mod_cli.vl` shell; see
 `bootstrap/stage2/src/tools/mod/mod_init.vl` and the `init` subcommand in `mod_cli.vl`.)
@@ -220,8 +222,6 @@ are landed. All gated by `velac2_all` and `bootstrap_chain`.
 
 **Remaining (non-blocking follow-ups):**
 
-- **D4G** — Heartbeat / worker liveness + retry/failover.
-- **D4H** — Worker-side artifact cache integration.
 - Registry fetch (HTTP client) for non-vendored dependency download.
 - Investigate the 3 disputed velac2 hazards surfaced during C1 review on a clean tree.
 
