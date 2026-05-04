@@ -3,7 +3,7 @@
 > Tracks what's needed to grow velac2 into a production-ready single `vela` binary
 > with compilation, LSP, linting, formatting, module management, and more.
 
-**Last updated:** 2026-03-25
+**Last updated:** 2026-05-04
 **Current state:** 153 source files, 68K LOC, 185/185 tests passing, typed ABI default
 
 ---
@@ -175,12 +175,11 @@ Missing: JSON-RPC framing (Content-Length header), request dispatch, response wr
 - Implement lint rules: unused variables, unreachable code, naming conventions
 - **LOC estimate:** ~300 lines
 
-### P3.3 — Module Manager (`vela mod`) 🟢 **Phases A–C complete**
+### P3.3 — Module Manager (`vela mod`) 🟢 **Phases A–D complete**
 **Current:** Foundations (`fs_io`, TOML round-trip), `vela mod init`/`vela mod tidy`/`vela mod vendor`,
-and the on-disk compile cache (index + driver + reproducibility test) are landed and gated
-by `velac2_all` (which includes `t755_mod_tidy`, `t756_mod_vendor`, `t757_cache_index`,
-`t758_cache_driver`, `t759_cache_repro`). The general bootstrap chain is covered separately
-by `bootstrap_chain`.
+the on-disk compile cache (sharded objects + multi-writer safety), `vela mod build` with parallel
+local execution and end-to-end RBE (loopback in-process and TCP via `vela worker serve` daemon)
+are landed. All gated by `velac2_all` and `bootstrap_chain`.
 
 | Sub-phase | Status | Commit | Notes |
 |-----------|--------|--------|-------|
@@ -193,14 +192,34 @@ by `bootstrap_chain`.
 | C3 — Reproducibility verification | ✅ done | dc646e2 | `t759_cache_repro` — 7 byte-diff pairs + `vela: cache hit` assertions |
 | C4 — Objects sharding + multi-writer safety | ✅ done | cb6fcbb | `objects/<dd>/`, mkdir lockdir + reload-merge-write; abort+operator-rmdir on stale lock; `t760` 10 cases |
 | D1 — `vela mod build` (sequential local + RBE seams) | ✅ done | 00c53ab | scan→topo→exec via fork/execve; per-source outputs; transitive `--dep-meta`; external-dep guard; `t761` 25 tests; `BuildAction.Remote` stub |
+| D2A-W1 — TOML AOT + lockfile/vendor manifest parsers | ✅ done | — | replaces external-dep guard prep |
+| D2A-W2 — Integrate readers into `mod_build.vl`; remove external-dep guard; `--dep-meta` plumbing | ✅ done | — | `vela.lock` + vendor `.vlmeta` flow into argv |
+| D2B — Per-import dep edges in cache key (P6.2) | ✅ done | — | imports now invalidate the cache when their `.vlmeta` changes |
+| D3A — Parallel local executor with `-j N` wavefront scheduling | ✅ done | — | `proc_spawn_local` + `proc_wait_blocking`; macOS-aware fork probe |
+| D3B — `execute_plan_remote` → `tools/build/rbe.vl` wiring (stub) | ✅ done | — | stub error for non-loopback clusters |
+| D4A — TOML loader for `--rbe-config` | ✅ done | 605e3fd | `[rbe]` + `[[worker]]` schema |
+| D4B — `--rbe-add-worker host:port[:cap]` CLI flag | ✅ done | 605e3fd | repeatable, implies `--rbe`; auto-id `worker-N` |
+| D4C — In-process loopback dispatch (workers with `loopback:` prefix) | ✅ done | a65ac25 | sequential fail-fast; macOS-aware fork probe; `t769` 8 cases |
+| D4D-1 — `vela worker serve` daemon | ✅ done | f5a30f4 | text-headers + binary-payload wire; `serve_handle_buffer` for unit tests; `t770` 11 cases |
+| D4D-2 — Client-side TCP dispatch | ✅ done | 5b9be7f | `brt_dispatch_tcp`; `wire_parse_response`; `t771` 14 cases incl. connect-refused |
 
 (Note: `vela mod init` shipped earlier alongside the original `mod_cli.vl` shell; see
 `bootstrap/stage2/src/tools/mod/mod_init.vl` and the `init` subcommand in `mod_cli.vl`.)
 
+**Routing matrix (`execute_plan_remote`):**
+| Cluster | Behavior |
+|---|---|
+| Empty workers | Local stub (D4B) |
+| All-loopback (`loopback:*` only) | `brl_dispatch_loopback` (D4C) |
+| All-TCP (`host:port` only) | `brt_dispatch_tcp` (D4D-2) |
+| Mixed loopback + TCP | Stub error: "mixed loopback+TCP not yet supported" (D4E) |
+
 **Remaining (non-blocking follow-ups):**
 
-- D2 — plumb `vela.lock` + vendor `.vlmeta` files into `mod build` argv (removes the external-dep guard introduced by D1).
-- D3 — parallel local execution + RBE wiring (extend `execute_plan_local` and implement `execute_plan_remote`; `tools/build/rbe.vl` scaffolding already exists).
+- **D4E** — Mixed loopback+TCP cluster routing (per-worker dispatch).
+- **D4F** — Parallel TCP dispatch (concurrent connections; today `brt` is sequential per-unit).
+- **D4G** — Heartbeat / worker liveness + retry/failover.
+- **D4H** — Worker-side artifact cache integration.
 - Registry fetch (HTTP client) for non-vendored dependency download.
 - Investigate the 3 disputed velac2 hazards surfaced during C1 review on a clean tree.
 
