@@ -131,7 +131,7 @@ fn t767_test_execute_plan_remote_direct() i32 {
     if tmp_root == "" { return 50 }
     const plan = t767_make_two_unit_plan(fs_path_join(tmp_root, "t767_direct_remote"))
     const specs4 = t767_empty_specs()
-    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs4, false)
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs4, 1, false)
     if mod_build_ok(&r) { return 51 }
     const msg = mod_build_error_msg(&r)
     if not t767_str_contains(msg, "no workers") { return 52 }

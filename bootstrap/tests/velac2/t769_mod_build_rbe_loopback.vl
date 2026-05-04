@@ -157,7 +157,7 @@ fn t769_test_dispatch_loopback_succeeds() i32 {
     const plan = t769_make_two_unit_plan(fs_path_join(tmp_root, "t769_dispatch_ok"))
     var specs = List<string>.new()
     specs.push("w1@loopback:1")
-    const r = execute_plan_remote(&plan, t769_true_path(), "", "", &specs, false)
+    const r = execute_plan_remote(&plan, t769_true_path(), "", "", &specs, 1, false)
     if not mod_build_ok(&r) { return 41 }
     if mod_build_units_built(&r) != 2 { return 42 }
     if mod_build_units_failed(&r) != 0 { return 43 }
@@ -175,7 +175,7 @@ fn t769_test_dispatch_loopback_fails_on_velac_error() i32 {
     const plan = t769_make_two_unit_plan(fs_path_join(tmp_root, "t769_dispatch_fail"))
     var specs = List<string>.new()
     specs.push("w1@loopback:1")
-    const r = execute_plan_remote(&plan, t769_false_path(), "", "", &specs, false)
+    const r = execute_plan_remote(&plan, t769_false_path(), "", "", &specs, 1, false)
     if mod_build_ok(&r) { return 51 }
     if mod_build_units_failed(&r) <= 0 { return 52 }
     if not t769_str_contains(mod_build_error_msg(&r), "exited with status") { return 53 }
@@ -192,7 +192,7 @@ fn t769_test_dispatch_loopback_fail_fast_dep_chain() i32 {
     const plan = t769_make_dep_chain_plan(fs_path_join(tmp_root, "t769_dispatch_fail_fast"))
     var specs = List<string>.new()
     specs.push("w1@loopback:1")
-    const r = execute_plan_remote(&plan, t769_false_path(), "", "", &specs, false)
+    const r = execute_plan_remote(&plan, t769_false_path(), "", "", &specs, 1, false)
     if mod_build_ok(&r) { return 81 }
     if mod_build_units_built(&r) != 0 { return 82 }
     if mod_build_units_failed(&r) != 1 { return 83 }
@@ -225,7 +225,7 @@ fn t769_test_mixed_cluster_routes_to_mixed_dispatcher() i32 {
     var specs = List<string>.new()
     specs.push("w1@loopback:1")
     specs.push("w2@10.0.0.1:5000")
-    const r = execute_plan_remote(&plan, t769_true_path(), "", "", &specs, false)
+    const r = execute_plan_remote(&plan, t769_true_path(), "", "", &specs, 1, false)
     // D4E: router now dispatches mixed clusters via brm. Either the
     // platform lacks fork (stub-equivalent loopback error surfaces) OR
     // brm reaches the TCP unit and fails to connect to 10.0.0.1:5000.

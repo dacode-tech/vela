@@ -1,0 +1,348 @@
+// tools/mod/build_remote_parallel.vl -- D4F parallel TCP dispatch.
+//
+// Activates from execute_plan_remote when (a) every worker in the cluster
+// is a parseable TCP host:port and (b) jobs > 1. For each non-cache-hit
+// unit the parent forks a child that runs brt_dispatch_one synchronously
+// against a round-robin assigned worker; the parent reaps non-blocking
+// and respects each worker's per-worker capacity (worker_inflight <
+// worker_capacity).
+//
+// Pre-pass: every worker.address must resolve cleanly (brt_resolve_address)
+// before any fork. A single bad address aborts the whole dispatch with
+// units_failed=0 — matches D4F's strict-classification stance.
+//
+// Per-unit error messages: the child writes any failure body to
+// "<out_ll0>.err"; the parent reads it back when the child exits non-zero.
+// On fork-unsupported (macOS) at the FIRST attempt, a platform-unsupported
+// error is reported (mirrors D4C semantics) and the caller can advise the
+// user to drop --jobs.
+//
+// Hazards:
+//   H-S2-001: pub fns are brp_*-prefixed (verified unique against the 19
+//             baseline names + br_/brl_/brm_/brt_ existing pubs).
+//   H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
+//   H-S2-003: cross-module struct reads via accessor pub fns
+//             (rbe_cluster_*, brt_addr_*, brt_unit_outcome_*).
+//   H-S2-007: parallel arrays — worker_ip / worker_port / worker_addr_str /
+//             worker_capacity / worker_inflight stay lock-step; per-unit
+//             state / pid / worker_idx stay lock-step.
+//   H-S2-008: error messages built via __vela_string_concat chains.
+
+use std.fs_io
+use tools.build.rbe
+use tools.mod.build_plan
+use tools.mod.build_remote_tcp
+use tools.mod.build_executor
+
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn __vela_proc_fork() i64
+fn __vela_thread_sleep_ns(ns: i64) void
+fn __libc_exit(code: i32) void
+
+fn fs_read_file(path: string) FsReadResult
+fn fs_write_file(path: string, contents: string) FsWriteResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+fn fs_write_ok(r: FsWriteResult) bool
+
+fn brp_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn brp_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// ---------------------------------------------------------------------------
+// Public result type
+// ---------------------------------------------------------------------------
+
+pub struct BrpDispatchResult {
+    ok: bool
+    error_msg: string
+    units_built: i64
+    units_failed: i64
+}
+
+pub fn brp_dispatch_ok(r: &BrpDispatchResult) bool { return r.ok }
+pub fn brp_dispatch_error_msg(r: &BrpDispatchResult) string { return r.error_msg }
+pub fn brp_dispatch_units_built(r: &BrpDispatchResult) i64 { return r.units_built }
+pub fn brp_dispatch_units_failed(r: &BrpDispatchResult) i64 { return r.units_failed }
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+fn brp_list_i64_set(xs: &List<i64>, i: i64, v: i64) List<i64> {
+    var out = List<i64>.new()
+    var k: i64 = 0
+    const n = xs.len()
+    for k < n {
+        if k == i { out.push(v) } else { out.push(xs[k]) }
+        k = k + 1
+    }
+    return out
+}
+
+// Round-robin scan starting at start_w for a worker whose inflight < cap.
+// Returns -1 if every worker is at capacity.
+fn brp_pick_worker(
+    start_w: i64,
+    wcount: i64,
+    inflight: &List<i64>,
+    capacity: &List<i64>,
+) i64 {
+    var k: i64 = 0
+    for k < wcount {
+        const w = (start_w + k) % wcount
+        const inf: i64 = inflight[w]
+        const cap: i64 = capacity[w]
+        if inf < cap { return w }
+        k = k + 1
+    }
+    return -1
+}
+
+// Block on every still-running pid; mark each as failed (3) since the
+// caller has already decided to abandon the build.
+fn brp_drain_running(state: &List<i64>, pid: &List<i64>) List<i64> {
+    var new_state = List<i64>.new()
+    var i: i64 = 0
+    const n = state.len()
+    for i < n {
+        const st: i64 = state[i]
+        if st == 1 {
+            const p: i64 = pid[i]
+            proc_wait_blocking(p)
+            new_state.push(3)
+        } else {
+            new_state.push(st)
+        }
+        i = i + 1
+    }
+    return new_state
+}
+
+// ---------------------------------------------------------------------------
+// brp_dispatch_tcp_parallel
+// ---------------------------------------------------------------------------
+
+pub fn brp_dispatch_tcp_parallel(
+    plan: &BuildPlan,
+    velac_path: string,
+    cache_dir: string,
+    cluster: &RbeCluster,
+    jobs: i64,
+    verbose: bool,
+) BrpDispatchResult {
+    var r = BrpDispatchResult{
+        ok: false,
+        error_msg: "",
+        units_built: 0,
+        units_failed: 0,
+    }
+
+    var max_jobs = jobs
+    if max_jobs < 1 { max_jobs = 1 }
+
+    const wcount = rbe_cluster_worker_count(cluster)
+    if wcount == 0 {
+        r.error_msg = "brp: no workers in cluster"
+        return r
+    }
+
+    // Pre-pass: resolve every worker.address strictly. One bad worker
+    // aborts the whole dispatch with units_failed=0.
+    var worker_ip = List<i64>.new()
+    var worker_port = List<i64>.new()
+    var worker_addr_str = List<string>.new()
+    var worker_capacity = List<i64>.new()
+    var worker_inflight = List<i64>.new()
+
+    var wi: i64 = 0
+    for wi < wcount {
+        const addr_s = rbe_cluster_worker_address_at(cluster, wi)
+        const addr = brt_resolve_address(addr_s)
+        if not brt_addr_ok(&addr) {
+            var em = brp_cat("brp: worker ", __vela_i64_to_string(wi))
+            em = brp_cat(em, " has invalid address: ")
+            em = brp_cat(em, brt_addr_error_msg(&addr))
+            r.error_msg = em
+            return r
+        }
+        worker_ip.push(brt_addr_ip(&addr))
+        worker_port.push(brt_addr_port(&addr))
+        worker_addr_str.push(addr_s)
+        worker_capacity.push(rbe_cluster_worker_capacity_at(cluster, wi))
+        worker_inflight.push(0)
+        wi = wi + 1
+    }
+
+    // Per-unit state. state[i]: 0=pending, 1=running, 2=built, 3=failed,
+    // 4=cache-hit (skipped — not counted here; caller's earlier loop
+    // already accounted for units_skipped).
+    const n = build_plan_unit_count(plan)
+    var state = List<i64>.new()
+    var pid = List<i64>.new()
+    var worker_idx = List<i64>.new()
+    var pending_count: i64 = 0
+    var i: i64 = 0
+    for i < n {
+        const action = build_plan_unit_action(plan, i)
+        if action == build_action_cache_hit() {
+            state.push(4)
+        } else {
+            state.push(0)
+            pending_count = pending_count + 1
+        }
+        pid.push(0)
+        worker_idx.push(-1)
+        i = i + 1
+    }
+
+    var running_count: i64 = 0
+    var launched_count: i64 = 0
+    var fork_unsupported = false
+    var failed_seen = false
+    var next_worker: i64 = 0
+
+    for pending_count > 0 or running_count > 0 {
+        var made_progress = false
+
+        // ---- Launch phase ----
+        if (not fork_unsupported) and (not failed_seen) and pending_count > 0 and running_count < max_jobs {
+            var li: i64 = 0
+            for li < n {
+                if running_count >= max_jobs { break }
+                if state[li] == 0 {
+                    const w = brp_pick_worker(next_worker % wcount, wcount, &worker_inflight, &worker_capacity)
+                    if w < 0 { break }
+
+                    const ip = worker_ip[w]
+                    const port = worker_port[w]
+                    const addr_s = worker_addr_str[w]
+                    const unit_name = build_plan_unit_name(plan, li)
+
+                    const child = __vela_proc_fork()
+                    if child < 0 {
+                        if launched_count == 0 {
+                            fork_unsupported = true
+                        } else {
+                            var em = brp_cat("brp: fork unsupported mid-build (", __vela_i64_to_string(r.units_built))
+                            em = brp_cat(em, " units already built)")
+                            r.error_msg = em
+                            failed_seen = true
+                        }
+                        break
+                    }
+                    if child == 0 {
+                        // Child path: run brt_dispatch_one synchronously
+                        // and exit. On failure, persist the error_msg to
+                        // <out_ll0>.err so the parent can surface it.
+                        const addr_local = brt_make_addr(ip, port)
+                        const outc = brt_dispatch_one(plan, li, &addr_local, addr_s, false)
+                        if brt_unit_outcome_ok(&outc) {
+                            __libc_exit(0)
+                        }
+                        const out_ll0 = build_plan_unit_out_ll_at(plan, li, 0)
+                        const err_path = brp_cat(out_ll0, ".err")
+                        fs_write_file(err_path, brt_unit_outcome_error_msg(&outc))
+                        __libc_exit(1)
+                    }
+
+                    if verbose {
+                        eprintln(brp_cat3("vela mod build: RBE TCP-parallel dispatch ", unit_name, brp_cat(" -> ", addr_s)))
+                    }
+
+                    state = brp_list_i64_set(&state, li, 1)
+                    pid = brp_list_i64_set(&pid, li, child)
+                    worker_idx = brp_list_i64_set(&worker_idx, li, w)
+                    const new_inf = worker_inflight[w] + 1
+                    worker_inflight = brp_list_i64_set(&worker_inflight, w, new_inf)
+                    running_count = running_count + 1
+                    pending_count = pending_count - 1
+                    launched_count = launched_count + 1
+                    next_worker = w + 1
+                    made_progress = true
+                }
+                li = li + 1
+            }
+
+            if fork_unsupported {
+                r.ok = false
+                r.units_failed = 0
+                r.error_msg = "brp: fork/exec unsupported on this platform; recompile on Linux or use --jobs 1"
+                return r
+            }
+        }
+
+        // ---- Reap phase (non-blocking) ----
+        if running_count > 0 {
+            var j: i64 = 0
+            for j < n {
+                if state[j] == 1 {
+                    const p_j: i64 = pid[j]
+                    const rc = proc_try_reap(p_j)
+                    if rc != -1 {
+                        const w_j: i64 = worker_idx[j]
+                        const unit_name = build_plan_unit_name(plan, j)
+                        if rc == -2 {
+                            state = brp_list_i64_set(&state, j, 3)
+                            r.units_failed = r.units_failed + 1
+                            r.error_msg = brp_cat("brp: waitpid failed for unit ", unit_name)
+                            failed_seen = true
+                        } else {
+                            if rc == 0 {
+                                state = brp_list_i64_set(&state, j, 2)
+                                r.units_built = r.units_built + 1
+                            } else {
+                                const out_ll0 = build_plan_unit_out_ll_at(plan, j, 0)
+                                const err_path = brp_cat(out_ll0, ".err")
+                                var err_body = ""
+                                const rd = fs_read_file(err_path)
+                                if fs_read_ok(rd) {
+                                    err_body = fs_read_contents(rd)
+                                } else {
+                                    err_body = brp_cat("child exited ", __vela_i64_to_string(rc))
+                                    err_body = brp_cat(err_body, " (no .err)")
+                                }
+                                state = brp_list_i64_set(&state, j, 3)
+                                r.units_failed = r.units_failed + 1
+                                r.error_msg = brp_cat3("brp: unit ", unit_name, brp_cat(": ", err_body))
+                                failed_seen = true
+                            }
+                        }
+                        const new_inf = worker_inflight[w_j] - 1
+                        worker_inflight = brp_list_i64_set(&worker_inflight, w_j, new_inf)
+                        pid = brp_list_i64_set(&pid, j, 0)
+                        running_count = running_count - 1
+                        made_progress = true
+                    }
+                }
+                j = j + 1
+            }
+        }
+
+        if failed_seen {
+            state = brp_drain_running(&state, &pid)
+            r.ok = false
+            return r
+        }
+
+        if not made_progress {
+            if running_count > 0 {
+                __vela_thread_sleep_ns(1000000)
+            } else {
+                if pending_count > 0 {
+                    r.error_msg = "brp: scheduler deadlock"
+                    return r
+                }
+            }
+        }
+    }
+
+    if r.units_failed == 0 {
+        r.ok = true
+        r.error_msg = ""
+    }
+    return r
+}

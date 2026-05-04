@@ -151,6 +151,14 @@ pub fn brt_addr_error_msg(a: &BrtAddr) string { return a.error_msg }
 pub fn brt_addr_ip(a: &BrtAddr) i64 { return a.ip }
 pub fn brt_addr_port(a: &BrtAddr) i64 { return a.port }
 
+// Construct a successful BrtAddr from raw ip/port. Used by D4F parallel
+// dispatch (build_remote_parallel.vl) so worker resolution can be cached
+// in parallel arrays once and reused across forked children without
+// re-running brt_resolve_address per unit.
+pub fn brt_make_addr(ip: i64, port: i64) BrtAddr {
+    return BrtAddr{ ok: true, error_msg: "", ip: ip, port: port }
+}
+
 fn brt_count_dots(s: string) i64 {
     var n: i64 = 0
     var i: i64 = 0

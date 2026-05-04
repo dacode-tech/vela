@@ -58,6 +58,7 @@ fn execute_plan_remote(
     cache_dir: string,
     rbe_config_path: string,
     cli_worker_specs: &List<string>,
+    jobs: i64,
     verbose: bool,
 ) ModBuildResult
 
@@ -582,7 +583,7 @@ pub fn run_mod_build(
     // 10. Execute units. Remote takes precedence; local parallel/sequential
     //     are fallbacks for non-RBE builds.
     if rbe_enabled {
-        return execute_plan_remote(&plan, velac_path, cache_dir, rbe_config_path, rbe_worker_specs, verbose)
+        return execute_plan_remote(&plan, velac_path, cache_dir, rbe_config_path, rbe_worker_specs, jobs, verbose)
     }
     if jobs > 1 {
         return execute_plan_parallel(&plan, velac_path, cache_dir, jobs, verbose)

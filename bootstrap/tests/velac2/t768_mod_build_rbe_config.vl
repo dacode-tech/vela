@@ -174,7 +174,7 @@ fn t768_test_execute_plan_remote_with_workers() i32 {
     // Pure-TCP cluster (D4D-2). Port 5000 is unlikely to have a daemon
     // listening in CI; the dispatch should fail-fast on connect refused.
     specs.push("w1@127.0.0.1:5000:4")
-    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, 1, false)
     if mod_build_ok(&r) { return 201 }
     const msg = mod_build_error_msg(&r)
     // Either connect-refused (no daemon) or some other brt error.
@@ -188,7 +188,7 @@ fn t768_test_execute_plan_remote_config_load_error() i32 {
     if tmp_root == "" { return 210 }
     const plan = t768_make_two_unit_plan(fs_path_join(tmp_root, "t768_cfg_err"))
     const specs = t768_empty()
-    const r = execute_plan_remote(&plan, "/bin/true", "", "/nonexistent/rbe.toml", &specs, false)
+    const r = execute_plan_remote(&plan, "/bin/true", "", "/nonexistent/rbe.toml", &specs, 1, false)
     if mod_build_ok(&r) { return 211 }
     if not t768_str_contains(mod_build_error_msg(&r), "cannot read") { return 212 }
     return 0

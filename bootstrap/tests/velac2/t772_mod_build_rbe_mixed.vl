@@ -189,7 +189,7 @@ fn t772_test_router_picks_mixed_for_mixed_cluster() i32 {
     var specs = List<string>.new()
     specs.push("w1@loopback:1")
     specs.push("w2@127.0.0.1:1")
-    const r = execute_plan_remote(&plan, t772_true_path(), "", "", &specs, false)
+    const r = execute_plan_remote(&plan, t772_true_path(), "", "", &specs, 1, false)
     if mod_build_ok(&r) { return 21 }
     const em = mod_build_error_msg(&r)
     if t772_str_contains(em, "mixed loopback+TCP clusters not yet supported") { return 22 }
@@ -218,7 +218,7 @@ fn t772_test_dispatch_mixed_with_unreachable_tcp() i32 {
     var specs = List<string>.new()
     specs.push("w1@loopback:1")
     specs.push("w2@127.0.0.1:1")
-    const r = execute_plan_remote(&plan, t772_true_path(), "", "", &specs, false)
+    const r = execute_plan_remote(&plan, t772_true_path(), "", "", &specs, 1, false)
     if mod_build_ok(&r) { return 32 }
     if mod_build_units_built(&r) != 1 { return 33 }
     if mod_build_units_failed(&r) != 1 { return 34 }

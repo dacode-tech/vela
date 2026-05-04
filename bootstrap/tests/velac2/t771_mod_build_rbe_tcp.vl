@@ -177,7 +177,7 @@ fn t771_test_dispatch_tcp_connect_refused() i32 {
     // Port 1 on localhost is reserved/unbindable for normal users — kernel
     // refuses connections immediately.
     specs.push("w1@127.0.0.1:1")
-    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, 1, false)
     if mod_build_ok(&r) { return 90 }
     if mod_build_units_built(&r) != 0 { return 91 }
     if mod_build_units_failed(&r) <= 0 { return 92 }
@@ -198,7 +198,7 @@ fn t771_test_mixed_cluster_routes_to_brm() i32 {
     var specs = List<string>.new()
     specs.push("w1@loopback:1")
     specs.push("w2@127.0.0.1:5000")
-    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, 1, false)
     if mod_build_ok(&r) { return 100 }
     const em = mod_build_error_msg(&r)
     // Old stub message is gone.

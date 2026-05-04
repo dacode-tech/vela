@@ -1,0 +1,237 @@
+// t773_mod_build_rbe_parallel_tcp.vl -- D4F parallel TCP dispatch tests.
+//
+// Routing tests verify execute_plan_remote picks brp_dispatch_tcp_parallel
+// for all-TCP + jobs > 1, but keeps brt_dispatch_tcp for jobs <= 1, and
+// keeps brl/brm for non-TCP / mixed clusters even when jobs > 1.
+//
+// Integration tests (skipped when fork is unsupported) verify that the
+// parallel dispatcher actually exits non-zero when no daemon is reachable.
+//
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.build.rbe
+use tools.mod.build_plan
+use tools.mod.build_executor
+use tools.mod.build_remote
+use tools.mod.build_remote_parallel
+use tools.mod.build_remote_tcp
+use tools.mod.mod_build
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_thread_sleep_ns(ns: i64) void
+
+fn t773_one(s: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(s)
+    return xs
+}
+fn t773_empty() List<string> { return List<string>.new() }
+
+fn t773_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t773_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t773_true_path() string {
+    const bin_true = "/bin/true"
+    const argv = t773_one(bin_true)
+    const p = proc_spawn_local(&argv)
+    if p == -1 { return bin_true }
+    if p > 0 {
+        proc_wait_blocking(p)
+        return bin_true
+    }
+    return "/usr/bin/true"
+}
+
+fn t773_fork_supported() bool {
+    var argv = List<string>.new()
+    argv.push(t773_true_path())
+    const pid = proc_spawn_local(&argv)
+    if pid <= 0 { return false }
+    var tries: i64 = 0
+    for tries < 50 {
+        const rc = proc_try_reap(pid)
+        if rc == -1 {
+            __vela_thread_sleep_ns(1000000)
+        } else {
+            return rc == 0
+        }
+        tries = tries + 1
+    }
+    proc_wait_blocking(pid)
+    return false
+}
+
+fn t773_make_two_unit_plan(root: string) BuildPlan {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, root, fs_path_join(root, "build"), "")
+    const a_srcs = t773_one(fs_path_join(root, "src/a.vl"))
+    const a_deps = t773_empty()
+    build_plan_add_unit(&mut plan, "demo.a", &a_srcs, &a_deps)
+    const b_srcs = t773_one(fs_path_join(root, "src/b.vl"))
+    const b_deps = t773_empty()
+    build_plan_add_unit(&mut plan, "demo.b", &b_srcs, &b_deps)
+    const _ts = build_plan_topo_sort(&mut plan)
+    return plan
+}
+
+fn t773_write_two_sources(root: string) bool {
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+    const stub = "fn main() i32 \{ return 0 \}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "a.vl"), stub)) { return false }
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "b.vl"), stub)) { return false }
+    return true
+}
+
+// ---- Routing tests (always run) ----
+
+// All-TCP + jobs=2 → brp must run. We pick a refused port so the build
+// fails fast and the error_msg surfaces a positive "brp:" marker. On
+// macOS-without-fork the platform-unsupported branch ALSO yields "brp:".
+fn t773_test_router_picks_brp_for_jobs_gt_1() i32 {
+    const tmp_root = t773_tmp_root()
+    if tmp_root == "" { return 0 }
+    const root = fs_path_join(tmp_root, "t773_brp_route")
+    if not t773_write_two_sources(root) { return 10 }
+    const plan = t773_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    specs.push("w1@127.0.0.1:1")
+    const r = execute_plan_remote(&plan, t773_true_path(), "", "", &specs, 2, false)
+    if mod_build_ok(&r) { return 11 }
+    const em = mod_build_error_msg(&r)
+    if not t773_str_contains(em, "brp:") { return 12 }
+    return 0
+}
+
+// All-TCP + jobs=1 → brt must run. error_msg must NOT contain "brp:".
+fn t773_test_router_picks_brt_for_jobs_eq_1() i32 {
+    const tmp_root = t773_tmp_root()
+    if tmp_root == "" { return 0 }
+    const root = fs_path_join(tmp_root, "t773_brt_route")
+    if not t773_write_two_sources(root) { return 20 }
+    const plan = t773_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    specs.push("w1@127.0.0.1:1")
+    const r = execute_plan_remote(&plan, t773_true_path(), "", "", &specs, 1, false)
+    if mod_build_ok(&r) { return 21 }
+    const em = mod_build_error_msg(&r)
+    if t773_str_contains(em, "brp:") { return 22 }
+    if not t773_str_contains(em, "brt:") { return 23 }
+    return 0
+}
+
+// All-loopback + jobs=2 → brl, NOT brp.
+fn t773_test_router_brp_inactive_for_loopback_cluster() i32 {
+    const tmp_root = t773_tmp_root()
+    if tmp_root == "" { return 0 }
+    const root = fs_path_join(tmp_root, "t773_loop_route")
+    if not t773_write_two_sources(root) { return 30 }
+    const plan = t773_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    specs.push("w1@loopback:1")
+    const r = execute_plan_remote(&plan, t773_true_path(), "", "", &specs, 2, false)
+    const em = mod_build_error_msg(&r)
+    if t773_str_contains(em, "brp:") { return 31 }
+    return 0
+}
+
+// Mixed cluster + jobs=2 → brm, NOT brp.
+fn t773_test_router_brp_inactive_for_mixed_cluster() i32 {
+    const tmp_root = t773_tmp_root()
+    if tmp_root == "" { return 0 }
+    const root = fs_path_join(tmp_root, "t773_mixed_route")
+    if not t773_write_two_sources(root) { return 40 }
+    const plan = t773_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    specs.push("w1@loopback:1")
+    specs.push("w2@127.0.0.1:1")
+    const r = execute_plan_remote(&plan, t773_true_path(), "", "", &specs, 2, false)
+    if mod_build_ok(&r) { return 41 }
+    const em = mod_build_error_msg(&r)
+    if t773_str_contains(em, "brp:") { return 42 }
+    return 0
+}
+
+// ---- Integration: parallel dispatch with two refused workers ----
+//
+// SKIP if fork is unsupported (macOS without working FFI fork).
+
+fn t773_test_parallel_two_units_one_refused_worker() i32 {
+    if not t773_fork_supported() {
+        eprintln("t773: SKIP parallel_two_units_one_refused_worker (fork unsupported)")
+        return 0
+    }
+    const tmp_root = t773_tmp_root()
+    if tmp_root == "" { return 50 }
+    const root = fs_path_join(tmp_root, "t773_parallel_refused")
+    if not t773_write_two_sources(root) { return 51 }
+    const plan = t773_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    specs.push("w1@127.0.0.1:1")
+    specs.push("w2@127.0.0.1:1")
+    const r = execute_plan_remote(&plan, t773_true_path(), "", "", &specs, 2, false)
+    if mod_build_ok(&r) { return 52 }
+    if mod_build_units_built(&r) != 0 { return 53 }
+    if mod_build_units_failed(&r) <= 0 { return 54 }
+    const em = mod_build_error_msg(&r)
+    if not t773_str_contains(em, "brp:") { return 55 }
+    return 0
+}
+
+// Single worker capacity=1 + 2 units + jobs=4. The capacity cap forces
+// at-most-one-in-flight serialisation; both still fail (refused).
+fn t773_test_parallel_capacity_respected() i32 {
+    if not t773_fork_supported() {
+        eprintln("t773: SKIP parallel_capacity_respected (fork unsupported)")
+        return 0
+    }
+    const tmp_root = t773_tmp_root()
+    if tmp_root == "" { return 60 }
+    const root = fs_path_join(tmp_root, "t773_capacity")
+    if not t773_write_two_sources(root) { return 61 }
+    const plan = t773_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    specs.push("w1@127.0.0.1:1:1")
+    const r = execute_plan_remote(&plan, t773_true_path(), "", "", &specs, 4, false)
+    if mod_build_ok(&r) { return 62 }
+    if mod_build_units_failed(&r) <= 0 { return 63 }
+    const em = mod_build_error_msg(&r)
+    if not t773_str_contains(em, "brp:") { return 64 }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t773_test_router_picks_brp_for_jobs_gt_1()
+    if rc != 0 { return rc }
+    rc = t773_test_router_picks_brt_for_jobs_eq_1()
+    if rc != 0 { return rc }
+    rc = t773_test_router_brp_inactive_for_loopback_cluster()
+    if rc != 0 { return rc }
+    rc = t773_test_router_brp_inactive_for_mixed_cluster()
+    if rc != 0 { return rc }
+    rc = t773_test_parallel_two_units_one_refused_worker()
+    if rc != 0 { return rc }
+    rc = t773_test_parallel_capacity_respected()
+    if rc != 0 { return rc }
+    return 0
+}

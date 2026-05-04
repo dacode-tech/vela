@@ -13,6 +13,7 @@ use tools.build.rbe
 use tools.mod.build_plan
 use tools.mod.build_remote_local
 use tools.mod.build_remote_mixed
+use tools.mod.build_remote_parallel
 use tools.mod.build_remote_tcp
 use tools.mod.mod_build
 use tools.mod.rbe_config_parse
@@ -171,6 +172,7 @@ pub fn execute_plan_remote(
     cache_dir: string,
     rbe_config_path: string,
     cli_worker_specs: &List<string>,
+    jobs: i64,
     verbose: bool,
 ) ModBuildResult {
     var r = empty_result()
@@ -290,9 +292,23 @@ pub fn execute_plan_remote(
         return r
     }
 
-    // D4D-2: when every worker is a parseable TCP host:port, perform real
-    // remote dispatch over the wire protocol.
+    // D4D-2 / D4F: when every worker is a parseable TCP host:port, perform
+    // real remote dispatch over the wire protocol. With jobs > 1 use the
+    // D4F parallel dispatcher (fork-per-unit, capacity-aware); otherwise
+    // fall back to the D4D-2 sequential path.
     if brt_all_workers_tcp(&cluster) {
+        if jobs > 1 {
+            const dr = brp_dispatch_tcp_parallel(plan, velac_path, cache_dir, &cluster, jobs, verbose)
+            r.units_built = brp_dispatch_units_built(&dr)
+            r.units_failed = brp_dispatch_units_failed(&dr)
+            r.ok = brp_dispatch_ok(&dr)
+            if r.ok {
+                r.error_msg = ""
+            } else {
+                r.error_msg = brp_dispatch_error_msg(&dr)
+            }
+            return r
+        }
         const dr = brt_dispatch_tcp(plan, velac_path, cache_dir, &cluster, verbose)
         r.units_built = brt_dispatch_units_built(&dr)
         r.units_failed = brt_dispatch_units_failed(&dr)
